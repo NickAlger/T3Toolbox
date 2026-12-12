@@ -30,6 +30,7 @@ import t3toolbox.backend.algebra.ranks as ranks
 import t3toolbox.backend.algebra.sharing as sharing_module
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 import t3toolbox.backend.algebra.ufv_operations as ufv_operations
+from t3toolbox.backend.algebra.ufv_operations import _pad_trailing
 from t3toolbox.backend.base.common import *
 from t3toolbox.backend.algebra.fv_operations import ZERO_FRAME_SEED
 from t3toolbox.backend.algebra.padded_frames import (ALIGN_OVERSAMPLING, ALIGN_OVERSAMPLED_PASSES, ALIGN_MAX_PASSES,
@@ -46,9 +47,7 @@ __all__ = [
     'ufv_aligned_padded_frame',
 ]
 
-UFrameData = typ.Tuple[NDArray, NDArray, NDArray, NDArray, typ.Tuple[int, ...], typ.Tuple[NDArray, NDArray, NDArray, NDArray]]
-#   down (d,)+C+(nD, N), up (d,)+C+(rL, nU, rR), left (d,)+C+(rL, nD, rL), right (d,)+C+(rR, nD, rR), shape (len=d),
-#   masks HOST bool (down (d,)+C+(nD,), up (d,)+C+(nU,), left (d+1,)+C+(rL,), right (d+1,)+C+(rR,)); block layout: nU = nD, rL = rR
+UFrameData = ufv_operations.UFrameData   # in a block layout nU = nD and rL = rR
 UVariationsData = typ.Tuple[NDArray, NDArray, typ.Tuple[int, ...], typ.Tuple[NDArray, NDArray, NDArray, NDArray]]
 #   V (d,)+C+(nU, N), H (d,)+C+(rL, nD, rR), shape, variation masks; only V, H are read (masked with the frame's own masks)
 
@@ -69,15 +68,6 @@ def _rank_array(
         return arr
     raise ValueError('%s has shape %s; expected (%d,) or (%d,)+C = %s' % (name, arr.shape, length, length,
                                                                         (length,) + stack_shape))
-
-
-def _pad_trailing(
-        A:       NDArray,             # (...,)+(a1, ..., ak)
-        widths:  typ.Sequence[int],   # len=k, each >= a
-) -> NDArray:                         # (...,)+widths: A in the leading slots, zeros elsewhere
-    """Junk slots appended (zeros); nothing moves."""
-    nl = A.ndim - len(widths)
-    return linalg.pad_or_truncate(A, [(0, 0)] * nl + [(0, w - a) for w, a in zip(widths, A.shape[nl:])])
 
 
 def _pad_mask(

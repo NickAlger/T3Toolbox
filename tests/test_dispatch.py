@@ -24,6 +24,7 @@ import unittest.mock
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.frame_variations_format as bvf
+import t3toolbox.uniform_frame_variations_format as ubv
 import t3toolbox.manifold as t3m
 import t3toolbox.backend.algebra.fv_operations as fv_operations
 import t3toolbox.backend.algebra.ufv_operations as ufvo_
@@ -328,8 +329,8 @@ class TestDispatch(unittest.TestCase):
         self.assert_jit_jax(lambda a, b: a + b, self.v, self.w)
         self.assert_jit_jax(lambda a, b: a - b, self.v, self.w)
         self.assert_jit_jax(lambda a: 2.5 * a, self.v)
-        self.assert_jit_jax(lambda a, b: (2.5 * (a - b)).gauge_residual, self.v, self.w)
-        self.assert_eager_jax(lambda a, b: (2.5 * (a - b)).gauge_residual, self.v, self.w)
+        self.assert_jit_jax(lambda a, b: (2.5 * (a - b)).gauge_residual(), self.v, self.w)
+        self.assert_eager_jax(lambda a, b: (2.5 * (a - b)).gauge_residual(), self.v, self.w)
         self.assert_jit_jax(lambda a: t3m.MANIFOLD.riesz(bvf.T3Cotangent(a.frame, a.coordinates)), self.v)
         self.assert_jit_jax(lambda a: a.gauged(), self.v)
         self.assert_jit_jax(lambda xx: t3m.MANIFOLD.project_ambient(frame, xx), self.x_other)
@@ -351,6 +352,37 @@ class TestDispatch(unittest.TestCase):
         self.assert_jit_jax(
             lambda cc, i: t3m.T3Frame.entries_transpose(frame, i, c=cc),
             jnp.ones(()), tuple(jnp.array([1, 2, 3])))
+
+    # ---------------------------------------------------- jit bucket: the boundary rule; squash, cut and join
+    def test_jit_boundary_arguments(self):
+        """The members under the rule, with the legs open (``None``) on a frame of an open tensor and with the default
+        at boundary size 1, and the squash, cut and join, on both layers: jax in, jax out under ``jit`` (the boundary
+        arguments are static, closed over)."""
+        legs = dict(left_boundary=None, right_boundary=None)
+        x_open = t3.TuckerTensorTrain.randn((4, 5, 6), (3, 3, 3), (2, 2, 2, 3)).to_jax()
+        for layer, x in (('ragged', x_open), ('uniform', ut3.UniformTuckerTensorTrain.from_t3(x_open))):
+            with self.subTest(layer=layer):
+                p = t3m.MANIFOLD.base_point(x, **legs)
+                v = t3m.MANIFOLD.randn(p.frame, entrywise=True, **legs)
+                g = (ubv.UT3Cotangent if layer == 'uniform' else bvf.T3Cotangent)(p.frame, v.coordinates)
+                self.assert_jit_jax(lambda a, b: t3m.MANIFOLD.inner(a, b, **legs), v, v)
+                self.assert_jit_jax(lambda a: a.gauged(**legs), v)
+                self.assert_jit_jax(lambda a: a.gauge_residual(**legs), v)
+                self.assert_jit_jax(lambda c: t3m.MANIFOLD.riesz(c, **legs), g)
+                self.assert_jit_jax(lambda c, a: c.pair(a, **legs), g, v)
+                self.assert_jit_jax(lambda y: t3m.MANIFOLD.project_ambient(p.frame, y, **legs), x)
+                self.assert_jit_jax(lambda a: t3m.MANIFOLD.transport(a, p.frame, **legs), v)
+                self.assert_jit_jax(lambda a: a.to_dense(**legs), v)
+                self.assert_jit_jax(lambda a: a.squash_tails(jnp.ones(2), jnp.ones(3)), v)
+                self.assert_jit_jax(lambda q: q.squash_tails(), p)
+                self.assert_jit_jax(lambda a: type(a).concatenate([a.segment(0, 1), a.segment(1)]), v)
+                self.assert_jit_jax(lambda q: type(q).concatenate([q.segment(0, 2), q.segment(2)]), p)
+                if layer == 'uniform':
+                    self.assert_concrete_masks(jax.jit(lambda a: a.squash_tails())(v))
+                closed = t3m.MANIFOLD.base_point(x)                           # boundary size 1: the default
+                u = t3m.MANIFOLD.randn(closed.frame, entrywise=True)
+                self.assert_jit_jax(lambda a: t3m.MANIFOLD.norm(a), u)
+                self.assert_jit_jax(lambda a: a.allclose(a), u)
 
     # ---------------------------------------------------- jit bucket: symmetric probe derivatives
     def test_jit_the_interpreter_on_multi_group_strings(self):
@@ -2893,8 +2925,8 @@ class TestDispatch(unittest.TestCase):
         import t3toolbox.backend.algebra.utv_operations as utvo
         self.assert_jit_jax(lambda t, s: utvo.utv_gauge_residual(t.frame.data, t._variations, scale=s),
                             v, jnp.asarray(3.0))
-        self.assert_jit_jax(lambda a, b: (2.5 * (a - b)).gauge_residual, v, w)
-        self.assert_eager_jax(lambda a, b: (2.5 * (a - b)).gauge_residual, v, w)
+        self.assert_jit_jax(lambda a, b: (2.5 * (a - b)).gauge_residual(), v, w)
+        self.assert_eager_jax(lambda a, b: (2.5 * (a - b)).gauge_residual(), v, w)
         self.assert_jit_jax(lambda a, b: C.inner(a, b), cv, cv)
         self.assert_jit_jax(lambda b, gg: M.project_ambient(b, gg).to_dense(), frame, g)
         self.assert_jit_jax(lambda t, b: M.transport(t, b).to_dense(), v, frame)

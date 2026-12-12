@@ -183,7 +183,7 @@ class TestGaugeResidualScale(unittest.TestCase):
                         self.assertEqual(np.shape(default), K + C)
                         self.assertTrue(np.allclose(default, ref, rtol=1e-13, atol=0.0))
                         for got in (tv.tv_gauge_residual(frame.data, v.coordinates, scale=None),
-                                    v.gauge_residual):                      # a leaf tangent: the same code path
+                                    v.gauge_residual()):                      # a leaf tangent: the same code path
                             self.assertEqual(np.asarray(got).tobytes(), np.asarray(default).tobytes())
 
     def test_explicit_scale_is_a_floor(self):

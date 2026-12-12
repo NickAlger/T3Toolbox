@@ -24,6 +24,7 @@ import t3toolbox.backend.base.corewise as cw
 import t3toolbox.backend.algebra.ranks as ranks
 import t3toolbox.backend.algebra.stacking as stacking
 import t3toolbox.backend.algebra.ufv_operations as ufv_operations
+import t3toolbox.backend.algebra.fv_operations as fv_operations
 import t3toolbox.backend.algebra.ufv_masking as masking
 import t3toolbox.backend.algebra.uniform_padded_frames as uniform_padded_frames
 import t3toolbox.backend.algebra.utv_operations as utv_operations
@@ -287,43 +288,84 @@ class UT3Frame(common.ExplicitEquality):
 
     @ft.cached_property
     def minimal_ranks(self):  # (min_tucker (d,)+C, min_tt (d+1,)+C) -- host int, per stack element
+        """Structural minimal ranks ``(min_tucker_ranks, min_tt_ranks)``, each boundary leg closed:
+        :py:meth:`get_minimal_ranks` with its defaults."""
+        return self.get_minimal_ranks()
+
+    def get_minimal_ranks(
+            self,
+            left_boundary:   typ.Union[None, typ.Literal['ones']] = 'ones',
+            right_boundary:  typ.Union[None, typ.Literal['ones']] = 'ones',
+    ):                                                                      # (min_tucker (d,)+C, min_tt (d+1,)+C), host int
         """Structural minimal ranks ``(min_tucker_ranks, min_tt_ranks)`` for this frame's shape and ranks, per stack
-        element (the ranks may vary across the stack). Host integers. For a frame whose boundary legs have size 1;
-        ``ValueError`` on a frame of an open tensor with a wider leg."""
-        bvf._require_boundary_legs_of_size_one(self, 'UT3Frame.minimal_ranks', 'is defined')
-        return ranks.compute_minimal_ranks(self.shape, self.down_ranks, bvf._tensor_tt_ranks(self))
+        element (the ranks may vary across the stack). Host integers. The boundary arguments are those of
+        :py:meth:`T3Frame.get_minimal_ranks <t3toolbox.frame_variations_format.T3Frame.get_minimal_ranks>`."""
+        fv_operations.fv_require_legs_open_or_size_one(self.data, left_boundary, right_boundary,
+                                                       'UT3Frame.get_minimal_ranks')
+        return ranks.compute_minimal_ranks(self.shape, self.down_ranks, bvf._tensor_tt_ranks(self),
+                                           left_boundary=left_boundary, right_boundary=right_boundary)
 
     @ft.cached_property
     def has_minimal_ranks(self) -> NDArray:  # bool, shape=C
-        """True, per stack element, if the frame's ranks are structurally minimal: ``left == right``,
-        ``down == up``, and those ranks minimal for the shape (:py:attr:`minimal_ranks`). Integer arithmetic on the
-        masks; minimal rank is a precondition of no operation. For a frame whose boundary legs have size 1."""
+        """True, per stack element, if the frame's ranks are structurally minimal, each boundary leg closed:
+        :py:meth:`has_structurally_minimal_ranks` with its defaults."""
+        return self.has_structurally_minimal_ranks()
+
+    def has_structurally_minimal_ranks(
+            self,
+            left_boundary:   typ.Union[None, typ.Literal['ones']] = 'ones',
+            right_boundary:  typ.Union[None, typ.Literal['ones']] = 'ones',
+    ) -> NDArray:                                                           # bool, shape=C
+        """True, per stack element, if the frame's ranks are structurally minimal: ``left == right`` (not compared at
+        an open boundary bond), ``down == up``, and those ranks minimal for the shape (:py:meth:`get_minimal_ranks`,
+        with the boundary arguments). Integer arithmetic on the masks; minimal rank is a precondition of no
+        operation."""
         down, up = np.asarray(self.down_ranks), np.asarray(self.up_ranks)        # (d,)+stack
         left, right = np.asarray(self.left_ranks), np.asarray(self.right_ranks)  # (d+1,)+stack
-        mn_tk, mn_tt = self.minimal_ranks
-        return (np.all(left == right, axis=0) & np.all(down == up, axis=0)
+        mn_tk, mn_tt = self.get_minimal_ranks(left_boundary, right_boundary)
+        first = 1 if left_boundary is None else 0                                # the bonds whose two sizes agree
+        last = self.d if right_boundary is None else self.d + 1
+        return (np.all(left[first:last] == right[first:last], axis=0) & np.all(down == up, axis=0)
                 & np.all(down == np.asarray(mn_tk), axis=0)
                 & np.all(bvf._tensor_tt_ranks(self) == np.asarray(mn_tt), axis=0))
 
-    def has_numerically_minimal_ranks(self, atol: float = 1e-9) -> NDArray:  # bool, shape=C
+    def has_numerically_minimal_ranks(
+            self,
+            atol:            float = 1e-9,
+            left_boundary:   typ.Union[None, typ.Literal['ones']] = 'ones',
+            right_boundary:  typ.Union[None, typ.Literal['ones']] = 'ones',
+    ) -> NDArray:                                                           # bool, shape=C
         """True, per stack element, if the frame is orthonormal and its ranks are structurally minimal
-        (``is_orthogonal(atol) & has_minimal_ranks``: orthonormal cores have full rank, so no SVD is needed)."""
-        return self.is_orthogonal(atol=atol) & self.has_minimal_ranks
+        (``is_orthogonal(atol) & has_structurally_minimal_ranks(...)``: orthonormal cores have full rank, so no SVD is
+        needed)."""
+        return self.is_orthogonal(atol=atol) & self.has_structurally_minimal_ranks(left_boundary, right_boundary)
 
     @ft.cached_property
     def tangent_space_dimension(self):  # int (C = ()) or an int array of shape C
+        """The dimension of the tangent space at this frame, per stack element, each boundary leg closed:
+        :py:meth:`get_tangent_space_dimension` with its defaults."""
+        return self.get_tangent_space_dimension()
+
+    def get_tangent_space_dimension(
+            self,
+            left_boundary:   typ.Union[None, typ.Literal['ones']] = 'ones',
+            right_boundary:  typ.Union[None, typ.Literal['ones']] = 'ones',
+    ):                                                                      # int (C = ()) or an int array of shape C
         """The dimension of the tangent space at this frame, per stack element: that of the manifold of Tucker
         tensor trains of the frame's shape and ranks, after their reduction to minimal ranks
-        (:py:func:`~t3toolbox.backend.algebra.ranks.compute_manifold_dim`). Host integers. For a frame whose boundary
-        legs have size 1; ``ValueError`` on a frame of an open tensor with a wider leg."""
-        bvf._require_boundary_legs_of_size_one(self, 'UT3Frame.tangent_space_dimension', 'is defined')
+        (:py:func:`~t3toolbox.backend.algebra.ranks.compute_manifold_dim`). Host integers. The boundary arguments are
+        those of :py:meth:`T3Frame.get_tangent_space_dimension
+        <t3toolbox.frame_variations_format.T3Frame.get_tangent_space_dimension>`."""
+        fv_operations.fv_require_legs_open_or_size_one(self.data, left_boundary, right_boundary,
+                                                       'UT3Frame.get_tangent_space_dimension')
         down = np.asarray(self.down_ranks)    # (d,)   + C
         left = bvf._tensor_tt_ranks(self)     # (d+1,) + C: the tensors' TT ranks
 
         def dim_at(idx):  # idx: an index tuple into C
             sel = (slice(None),) + idx
             return ranks.compute_manifold_dim(self.shape, tuple(int(n) for n in down[sel]),
-                                              tuple(int(r) for r in left[sel]))
+                                              tuple(int(r) for r in left[sel]), left_boundary=left_boundary,
+                                              right_boundary=right_boundary)
 
         if self.stack_shape == ():
             return dim_at(())
@@ -392,6 +434,47 @@ class UT3Frame(common.ExplicitEquality):
     def reverse(self) -> 'UT3Frame':
         """The frame of the mode-reversed tensors: the stores reversed, left and right exchanged (masks too)."""
         return _frame_of(ufv_operations.ufv_frame_reverse(self.data))
+
+    def squash_tails(
+            self,
+            left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(k0,) or C+(k0,); k0 real slots
+            right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(kd,) or C+(kd,); kd real slots
+    ) -> 'UT3Frame':
+        """The uniform twin of :py:meth:`T3Frame.squash_tails <t3toolbox.frame_variations_format.T3Frame.squash_tails>`.
+        A closing vector has the leg's real length and closes its real slots in order, as for a uniform T3; a closed
+        leg is left with one real slot, slot 0 (:doc:`/boundary_legs`)."""
+        return _frame_of(ufv_operations.ufv_squash_tails(self.data, left_boundary, right_boundary))
+
+    def segment(
+            self,
+            start:  typ.Optional[int] = None,   # Python slice start (None -> 0; negatives wrap)
+            stop:   typ.Optional[int] = None,   # Python slice stop  (None -> d; negatives wrap)
+    ) -> 'UT3Frame':
+        """The piece at the sites ``start, ..., stop - 1``, at the same padded widths.
+
+        The uniform twin of :py:meth:`T3Frame.segment <t3toolbox.frame_variations_format.T3Frame.segment>`."""
+        return _frame_of(ufv_operations.ufv_segment(self.data, start, stop))
+
+    @staticmethod
+    def concatenate(
+            frames:  typ.Sequence['UT3Frame'],   # pieces in order, one stack C
+    ) -> 'UT3Frame':
+        """Join pieces end to end, padded to common widths.
+
+        The uniform twin of :py:meth:`T3Frame.concatenate <t3toolbox.frame_variations_format.T3Frame.concatenate>`. At
+        each seam the left and the right masks must agree slot by slot (``ValueError`` otherwise).
+
+        Examples
+        --------
+        >>> import t3toolbox.uniform_frame_variations_format as ubv
+        >>> frame = ubv.UT3Frame.random_orthogonal((5, 6, 7, 8), (2, 3, 2, 2), (1, 2, 3, 2, 1))
+        >>> a, b = frame.segment(0, 2), frame.segment(2)
+        >>> joined = ubv.UT3Frame.concatenate([a, b])
+        >>> print(joined.left_ranks.tolist(), bool(joined.allclose(frame)))
+        [1, 2, 3, 2, 1] True
+        """
+        frames = bvf._require_pieces(frames, UT3Frame, 'UT3Frame.from_t3frame(frame)')
+        return _frame_of(ufv_operations.ufv_concatenate([f.data for f in frames]))
 
     @staticmethod
     def random_orthogonal(
@@ -895,6 +978,42 @@ class UT3BasePoint(common.ExplicitEquality):
         return UT3BasePoint(self.frame.reverse(),
                             tuple(ufv_operations.ufv_variations_reverse(_variations_data(self.frame, self.centers))[:2]))
 
+    def squash_tails(
+            self,
+            left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(k0,) or C+(k0,); k0 real slots
+            right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(kd,) or C+(kd,); kd real slots
+    ) -> 'UT3BasePoint':
+        """The frame squashed (:py:meth:`UT3Frame.squash_tails`), and the centers with it.
+
+        The uniform twin of :py:meth:`T3BasePoint.squash_tails
+        <t3toolbox.frame_variations_format.T3BasePoint.squash_tails>`."""
+        frame, centers = utv_operations.utv_squash_tails(self.frame.data, self.centers, left_boundary, right_boundary)
+        return UT3BasePoint(_frame_of(frame), centers)
+
+    def segment(
+            self,
+            start:  typ.Optional[int] = None,   # Python slice start (None -> 0; negatives wrap)
+            stop:   typ.Optional[int] = None,   # Python slice stop  (None -> d; negatives wrap)
+    ) -> 'UT3BasePoint':
+        """The piece at the sites ``start, ..., stop - 1``: the frame's piece and the centers there.
+
+        The uniform twin of :py:meth:`T3BasePoint.segment <t3toolbox.frame_variations_format.T3BasePoint.segment>`,
+        which says what a piece of a base point is."""
+        frame, centers = utv_operations.utv_segment(self.frame.data, self.centers, start, stop)
+        return UT3BasePoint(_frame_of(frame), centers)
+
+    @staticmethod
+    def concatenate(
+            points:  typ.Sequence['UT3BasePoint'],   # pieces in order
+    ) -> 'UT3BasePoint':
+        """Join pieces end to end, the frames as in :py:meth:`UT3Frame.concatenate`.
+
+        The uniform twin of :py:meth:`T3BasePoint.concatenate
+        <t3toolbox.frame_variations_format.T3BasePoint.concatenate>`."""
+        points = bvf._require_pieces(points, UT3BasePoint, 'UT3BasePoint.from_t3basepoint(x)')
+        frame, centers = utv_operations.utv_concatenate([p.data for p in points])
+        return UT3BasePoint(_frame_of(frame), centers)
+
     def allclose(
             self,
             other: 'UT3BasePoint',
@@ -1203,6 +1322,27 @@ class _UniformCoordinatesAtFrame(common.ExplicitEquality):
         legs exchanged."""
         return self._like(ufv_operations.ufv_variations_reverse(self._variations)[:2], self.frame.reverse())
 
+    def segment(
+            self,
+            start:  typ.Optional[int] = None,   # Python slice start (None -> 0; negatives wrap)
+            stop:   typ.Optional[int] = None,   # Python slice stop  (None -> d; negatives wrap)
+    ):                                          # of this class, at the frame's piece
+        """The piece at the sites ``start, ..., stop - 1``: the frame's piece (:py:meth:`UT3Frame.segment`) and the
+        coordinates at those sites."""
+        frame, coordinates = utv_operations.utv_segment(self.frame.data, self.coordinates, start, stop)
+        return type(self)(_frame_of(frame), coordinates)
+
+    @classmethod
+    def concatenate(
+            cls,
+            pieces:  typ.Sequence,   # objects of this class, in order, one stack K + C
+    ):                               # of this class
+        """Join pieces end to end: the frames as in :py:meth:`UT3Frame.concatenate` (padded to common widths), the
+        coordinates padded alike and concatenated. The gauge is not kept across the join."""
+        pieces = bvf._require_pieces(pieces, cls, 'UT3Tangent.from_t3tangent(v) or UT3Cotangent.from_t3cotangent(g)')
+        frame, coordinates = utv_operations.utv_concatenate([v.data for v in pieces])
+        return cls(_frame_of(frame), coordinates)
+
     # ---- stacks ---------------------------------------------------------------------------------------------------
     def sum_tangents(self, axis=None):
         """The sum over the stack ``K`` (``axis`` indexes within ``K``; default all of it)."""
@@ -1305,14 +1445,42 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         tk, tt, shape, (tucker_mask, tt_mask) = utv_operations.utv_to_ut3(self.frame.data, self._variations)
         return ut3.UniformTuckerTensorTrain(tk, tt, shape, ut3.UT3Masks(tucker_mask, tt_mask))
 
-    def to_dense(self) -> NDArray:  # shape=K+C+(N0,...,N(d-1))
-        """The vector's dense tensor (``to_ut3().to_dense()``)."""
-        return self.to_ut3().to_dense()
+    def to_dense(
+            self,
+            left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(k0,), C+(k0,) or K+C+(k0,); k0 real slots
+            right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(kd,), C+(kd,) or K+C+(kd,); kd real slots
+    ) -> NDArray:                                                                     # shape=K+C+[k0]+(N0,...,N(d-1))+[kd]
+        """The vector's dense tensor (``to_ut3().to_dense(left_boundary, right_boundary)``): its boundary legs are the
+        frame's ``left[0]`` and ``right[d]``, closed or kept as for a uniform T3 (:doc:`/boundary_legs`); a closing
+        vector per frame (``C + (k,)``) is shared by the stack ``K``."""
+        def over(b):   # a closing vector per frame, broadcast over K
+            if b is None or isinstance(b, str) or np.ndim(b) <= 1:
+                return b
+            return common.get_backend(False, is_jax_ndarray(b))[0].broadcast_to(b, self.stack_shape + np.shape(b)[-1:])
+        return self.to_ut3().to_dense(left_boundary=over(left_boundary), right_boundary=over(right_boundary))
+
+    def squash_tails(
+            self,
+            left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(k0,) or C+(k0,); k0 real slots
+            right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(kd,) or C+(kd,); kd real slots
+    ) -> 'UT3Tangent':
+        """The vector at the squashed frame (:py:meth:`UT3Frame.squash_tails`), with the same closed tensor.
+
+        The uniform twin of :py:meth:`T3Tangent.squash_tails
+        <t3toolbox.frame_variations_format.T3Tangent.squash_tails>`."""
+        frame, coordinates = utv_operations.utv_squash_tails(self.frame.data, self.coordinates, left_boundary,
+                                                             right_boundary)
+        return UT3Tangent(_frame_of(frame), coordinates)
 
     # ---- the gauge ------------------------------------------------------------------------------------------------
-    def gauged(self) -> 'UT3Tangent':
+    def gauged(
+            self,
+            left_boundary:   typ.Union[None, typ.Literal['ones']] = 'ones',
+            right_boundary:  typ.Union[None, typ.Literal['ones']] = 'ones',
+    ) -> 'UT3Tangent':
         """The same vector in gauged coordinates (the oblique projection along the gauge directions). Needs an
-        orthonormal frame, checked in safe mode.
+        orthonormal frame, checked in safe mode. Each boundary leg must be open (``None``) or of size 1 (``'ones'``,
+        the default) (:doc:`/boundary_legs`).
 
         Examples
         --------
@@ -1324,23 +1492,36 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         >>> frame = t3m.MANIFOLD.base_point(ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1)))).frame
         >>> v = t3m.MANIFOLD.randn(frame, entrywise=True)
         >>> g = v.gauged()
-        >>> print(type(g).__name__, float(g.gauge_residual) < 1e-12, bool(np.allclose(g.to_dense(), v.to_dense())))
+        >>> print(type(g).__name__, float(g.gauge_residual()) < 1e-12, bool(np.allclose(g.to_dense(), v.to_dense())))
         UT3Tangent True True
         """
-        _require_orthogonal_frame(self.frame, 'UT3Tangent.gauged')
+        return self._gauged(left_boundary, right_boundary, 'UT3Tangent.gauged')
+
+    def _gauged(self, left_boundary, right_boundary, who: str) -> 'UT3Tangent':
+        """:py:meth:`gauged`, naming ``who`` in its errors."""
+        _require_orthogonal_frame(self.frame, who)
         return UT3Tangent(self.frame, tuple(utv_operations.utv_oblique_gauge_projection(
-            self.frame.data, self._variations)[:2]))
+            self.frame.data, self._variations, left_boundary, right_boundary, who=who)[:2]))
 
-    @ft.cached_property
-    def gauge_residual(self) -> NDArray:  # shape=K+C
-        """The largest violation of the gauge conditions relative to the coordinates' norm, per vector (cached): the
-        conditions of :py:attr:`T3Tangent.gauge_residual <t3toolbox.frame_variations_format.T3Tangent.gauge_residual>`,
-        on the real entries. A zero vector is gauged."""
-        return utv_operations.utv_gauge_residual(self.frame.data, self._variations)
+    def gauge_residual(
+            self,
+            left_boundary:   typ.Union[None, typ.Literal['ones']] = 'ones',
+            right_boundary:  typ.Union[None, typ.Literal['ones']] = 'ones',
+    ) -> NDArray:                                                           # shape=K+C
+        """The largest violation of the gauge conditions relative to the coordinates' norm, per vector: the
+        conditions of :py:meth:`T3Tangent.gauge_residual <t3toolbox.frame_variations_format.T3Tangent.gauge_residual>`,
+        on the real entries. A zero vector is gauged. The boundary arguments are those of :py:meth:`gauged`."""
+        return utv_operations.utv_gauge_residual(self.frame.data, self._variations, left_boundary=left_boundary,
+                                                 right_boundary=right_boundary, who='UT3Tangent.gauge_residual')
 
-    def is_gauged(self, atol: float = 1e-9) -> NDArray:  # bool, shape=K+C
-        """True, per vector, where :py:attr:`gauge_residual` is at most ``atol``."""
-        return self.gauge_residual <= atol
+    def is_gauged(
+            self,
+            atol:            float = 1e-9,
+            left_boundary:   typ.Union[None, typ.Literal['ones']] = 'ones',
+            right_boundary:  typ.Union[None, typ.Literal['ones']] = 'ones',
+    ) -> NDArray:                                                           # bool, shape=K+C
+        """True, per vector, where :py:meth:`gauge_residual` is at most ``atol``."""
+        return self.gauge_residual(left_boundary, right_boundary) <= atol
 
     # ---- coordinates ----------------------------------------------------------------------------------------------
     def coordinate_dot(self, other: 'UT3Tangent') -> NDArray:  # shape=K+C
@@ -1371,9 +1552,14 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         xnp, _, _ = get_backend(True, self.contains_jax)
         return xnp.sqrt(self._coordinate_dot(self))
 
-    def normalized(self) -> 'UT3Tangent':
+    def normalized(
+            self,
+            left_boundary:   typ.Union[None, typ.Literal['ones']] = 'ones',
+            right_boundary:  typ.Union[None, typ.Literal['ones']] = 'ones',
+    ) -> 'UT3Tangent':
         """Each vector scaled to norm 1: divided by the norm of its tensor, the coordinate norm of its gauged
-        coordinates (as ``MANIFOLD.norm``). Needs an orthonormal frame, checked in safe mode.
+        coordinates (as ``MANIFOLD.norm``, with the same boundary arguments). Needs an orthonormal frame, checked in
+        safe mode.
 
         Examples
         --------
@@ -1387,21 +1573,24 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         >>> print(np.round(np.linalg.norm(n.to_dense().reshape(2, -1), axis=1), 12))
         [1. 1.]
         """
-        norm = self.gauged().coordinate_norm()
+        norm = self._gauged(left_boundary, right_boundary, 'UT3Tangent.normalized').coordinate_norm()
         n_stack = len(self.stack_shape)
         scale = lambda sc: sc * (1.0 / norm).reshape((1,) + self.stack_shape + (1,) * (sc.ndim - 1 - n_stack))
         return UT3Tangent(self.frame, tuple(scale(sc) for sc in self.coordinates))
 
     def allclose(
             self,
-            other:  'UT3Tangent',
+            other:           'UT3Tangent',
 
-            rtol:   typ.Optional[float] = None,  # None: the jax-aware default (safety.comparison_rtol)
-            atol:   float = 0.0,
-    ) -> NDArray:  # bool, shape=K+C
+            rtol:            typ.Optional[float] = None,                    # None: the jax-aware default (safety.comparison_rtol)
+            atol:            float = 0.0,
+            left_boundary:   typ.Union[None, typ.Literal['ones']] = 'ones',
+            right_boundary:  typ.Union[None, typ.Literal['ones']] = 'ones',
+    ) -> NDArray:                                                           # bool, shape=K+C
         """True, per vector, where the two are the same vector: ``||v - w|| <= atol + rtol * max(||v||, ||w||)``,
         the norms of the tensors. Both at the same frame, which must be orthonormal (checked in safe mode): the
-        coordinates are gauged before their real entries are compared.
+        coordinates are gauged before their real entries are compared. The boundary arguments are those of
+        :py:meth:`gauged`.
 
         Examples
         --------
@@ -1416,7 +1605,8 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         True False
         """
         self._check_same_frame(other, 'UT3Tangent.allclose')
-        a, b = self.gauged(), other.gauged()
+        a = self._gauged(left_boundary, right_boundary, 'UT3Tangent.allclose')
+        b = other._gauged(left_boundary, right_boundary, 'UT3Tangent.allclose')
         if rtol is None:
             rtol = safety_mod.comparison_rtol(a.coordinates + b.coordinates)
         xnp, _, _ = common.get_backend(True, a.contains_jax or b.contains_jax)
@@ -1630,9 +1820,15 @@ class UT3Cotangent(_UniformCoordinatesAtFrame):
     """
     _ragged_class = bvf.T3Cotangent
 
-    def pair(self, v: UT3Tangent) -> NDArray:  # shape=K+C
+    def pair(
+            self,
+            v:               UT3Tangent,
+            left_boundary:   typ.Union[None, typ.Literal['ones']] = 'ones',
+            right_boundary:  typ.Union[None, typ.Literal['ones']] = 'ones',
+    ) -> NDArray:                                                           # shape=K+C
         """The covector applied to the vector ``v``: ``v`` gauged, then the coordinate dot of the real entries. Both
-        at the same frame, which must be orthonormal (checked in safe mode).
+        at the same frame, which must be orthonormal (checked in safe mode). The boundary arguments are those of
+        :py:meth:`UT3Tangent.gauged`.
 
         Examples
         --------
@@ -1653,7 +1849,7 @@ class UT3Cotangent(_UniformCoordinatesAtFrame):
         True
         """
         self._check_same_frame(v, 'UT3Cotangent.pair', UT3Tangent)
-        return self._coordinate_dot(v.gauged())
+        return self._coordinate_dot(v._gauged(left_boundary, right_boundary, 'UT3Cotangent.pair'))
 
     def coordinate_dot(self, v: UT3Tangent) -> NDArray:  # shape=K+C
         """The bare dot of the coordinates' real entries with ``v``'s, per vector; equal to :py:meth:`pair` when ``v``
@@ -1663,18 +1859,21 @@ class UT3Cotangent(_UniformCoordinatesAtFrame):
 
     def allclose(
             self,
-            other:  'UT3Cotangent',
+            other:           'UT3Cotangent',
 
-            rtol:   typ.Optional[float] = None,  # None: the jax-aware default (safety.comparison_rtol)
-            atol:   float = 0.0,
-    ) -> NDArray:  # bool, shape=K+C
+            rtol:            typ.Optional[float] = None,                    # None: the jax-aware default (safety.comparison_rtol)
+            atol:            float = 0.0,
+            left_boundary:   typ.Union[None, typ.Literal['ones']] = 'ones',
+            right_boundary:  typ.Union[None, typ.Literal['ones']] = 'ones',
+    ) -> NDArray:                                                           # bool, shape=K+C
         """True, per covector, where the two are the same covector: their Riesz images are close as vectors
         (``||Π(g - h)|| <= atol + rtol * max(||Π g||, ||Π h||)``). Both at the same frame, which must be orthonormal
-        (checked in safe mode)."""
+        (checked in safe mode). The boundary arguments are those of :py:meth:`pair`."""
         self._check_same_frame(other, 'UT3Cotangent.allclose')
         _require_orthogonal_frame(self.frame, 'UT3Cotangent.allclose')
         project = lambda g: UT3Tangent(self.frame, tuple(utv_operations.utv_orthogonal_gauge_projection(
-            self.frame.data, g._variations)[:2]))
+            self.frame.data, g._variations, left_boundary=left_boundary, right_boundary=right_boundary,
+            who='UT3Cotangent.allclose')[:2]))
         a, b = project(self), project(other)
         if rtol is None:
             rtol = safety_mod.comparison_rtol(a.coordinates + b.coordinates)

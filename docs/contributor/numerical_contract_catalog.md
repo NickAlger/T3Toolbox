@@ -73,14 +73,13 @@ if safety.checks_active(frame.data):
   ([`batching_and_stacking.md`](../batching_and_stacking.md) §9).
 - **Same-frame**: `a.frame is b.frame or safety.frames_equal_or_skip(a.frame.data, b.frame.data)`. The
   identity test keeps the common case O(1); the value compare runs only when the objects differ.
-- **Cache the residual, not the verdict**: `T3Frame.orthogonality_residual` and
-  `T3Tangent.gauge_residual` are cached properties and `is_orthogonal(atol)`/`is_gauged(atol)` compare
-  against them, so a fixed frame or tangent in an inner loop is contracted once and the tolerance stays
-  free.
-- **The gauge residual is scaled by the operands** for a tangent built by `±`, scalar `*` or
-  `stack_tangents` (the user page, "The gauge-check scale"); the frontend records the scale in a cached
-  slot ([`precompute_and_caching.md`](precompute_and_caching.md), "The one seeded cache"), and the
-  backend takes it as `tv_gauge_residual`/`utv_gauge_residual(..., scale=)`.
+- **Cache the residual, not the verdict**: `T3Frame.orthogonality_residual` is a cached property and
+  `is_orthogonal(atol)` compares against it, so a fixed frame in an inner loop is contracted once and the
+  tolerance stays free. `T3Tangent.gauge_residual(...)` is a method, since it takes the boundary
+  arguments, and is not cached; no frontend precondition reads it.
+- **The gauge residual can be scaled by the operands** for a tangent built by cancellation (`a - b`): the
+  backend takes the scale as `tv_gauge_residual`/`utv_gauge_residual(..., scale=)`. The frontend records no
+  scale; its `gauge_residual()` is relative to the tangent's own norm.
 - **Trace detection** must also catch a closed-over concrete operand inside a jit trace, where a jnp op
   still yields a tracer. `safety.is_tracing` checks the operands for tracers and, failing that, probes
   an op on a committed array; the probe detects jit only (under `grad`/`vmap` with concrete operands the

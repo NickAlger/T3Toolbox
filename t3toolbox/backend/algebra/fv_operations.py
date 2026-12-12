@@ -33,7 +33,11 @@ __all__ = [
     'fv_variations_zeros',
     'fv_variations_randn',
     'fv_variations_unit',
+    'fv_require_legs_open_or_size_one',
     'fv_frame_reverse',
+    'fv_squash_tails',
+    'fv_segment',
+    'fv_concatenate',
     'fv_frame_orthogonality_residual',
     'fv_point_cores',
     'fv_point_coordinates',
@@ -161,6 +165,46 @@ def fv_variations_unit(
     return tuple(tucker), tuple(tt)
 
 
+_CLOSE_THE_POINT_FIRST = ('xc = MANIFOLD.base_point(x.to_t3(), left_boundary=a, right_boundary=b); '
+                         'vc = MANIFOLD.transport(v.squash_tails(left_boundary=a, right_boundary=b), xc.frame)')
+
+
+def fv_require_legs_open_or_size_one(
+        frame:           typ.Tuple,                                        # ragged (D, U, L, R), or uniform frame .data
+        left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']],
+        right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']],
+        who:             str,                                              # the caller, for the message
+) -> None:
+    """Raise ``ValueError`` unless each boundary leg of the frame's tensors is open (``None``), or has size 1 and is
+    closed with ``'ones'``.
+
+    The coordinate metric and the gauge are those of the tensors with their boundary legs open; closing a leg wider
+    than 1 with a vector is a change of frame, which they cannot see through. An array closes the leg with a vector,
+    so it raises at any size. The legs are ``rL[0]`` and ``rR[d]``; on a uniform frame (``.data`` of six members) a
+    leg's size is its largest number of real slots over the stack. Structural: it runs in every mode and under
+    ``jit``. See :doc:`/boundary_legs`.
+    """
+    if len(frame) == 6:                                               # uniform: (D, U, L, R, shape, masks), HOST masks
+        left_size = int(np.max(np.asarray(frame[5][2])[0].sum(axis=-1), initial=0))
+        right_size = int(np.max(np.asarray(frame[5][3])[-1].sum(axis=-1), initial=0))
+    else:
+        left_size, right_size = int(frame[2][0].shape[-3]), int(frame[3][-1].shape[-1])
+    for side, boundary, size in (('left', left_boundary, left_size), ('right', right_boundary, right_size)):
+        if tt_operations.tt_boundary_is_open(boundary):
+            continue
+        if not isinstance(boundary, str):
+            raise ValueError(
+                '%s takes no closing vector (%s_boundary is an array): the coordinate metric and the gauge need each '
+                'boundary leg open or of size 1, and closing a leg is a change of frame. Close the point first: %s'
+                % (who, side, _CLOSE_THE_POINT_FIRST))
+        if size > 1:
+            raise ValueError(
+                "%s: the %s boundary leg has size %d, and %s_boundary='ones' would close it with ones, which the "
+                'coordinate metric and the gauge cannot see through. Pass %s_boundary=None for the metric of the '
+                'tensor with that leg open, or close the point first: %s'
+                % (who, side, size, side, side, _CLOSE_THE_POINT_FIRST))
+
+
 def fv_frame_reverse(
         frame: typ.Tuple[
             typ.Sequence[NDArray],  # down_tucker_cores
@@ -187,6 +231,72 @@ def fv_frame_reverse(
             rev(up_tt_cores),
             rev(right_tt_cores),   # old right -> new left
             rev(left_tt_cores))    # old left  -> new right
+
+
+def fv_squash_tails(
+        frame:           typ.Tuple[
+            typ.Sequence[NDArray],  # down_tucker_cores. len=d, elm_shape=C+(nDi, Ni)
+            typ.Sequence[NDArray],  # up_tt_cores.       len=d, elm_shape=C+(rLi, nUi, rR(i+1))
+            typ.Sequence[NDArray],  # left_tt_cores.     len=d, elm_shape=C+(rLi, nDi, rL(i+1))
+            typ.Sequence[NDArray],  # right_tt_cores.    len=d, elm_shape=C+(rRi, nDi, rR(i+1))
+        ],
+        left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(rL0,) or C+(rL0,)
+        right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(rRd,) or C+(rRd,)
+) -> typ.Tuple[
+    typ.Tuple[NDArray, ...],        # down_tucker_cores, unchanged
+    typ.Tuple[NDArray, ...],        # up_tt_cores: U[0] closed on the left, U[d-1] on the right
+    typ.Tuple[NDArray, ...],        # left_tt_cores: L[0] closed on the left
+    typ.Tuple[NDArray, ...],        # right_tt_cores: R[d-1] closed on the right
+]:
+    """The frame with the closing vectors contracted into every core that carries the tensor's boundary legs:
+    ``L[0]`` and ``U[0]`` on the left leg ``rL[0]``, ``R[d-1]`` and ``U[d-1]`` on the right leg ``rR[d]``.
+
+    Each closed leg is left with size 1, as by :py:func:`~t3toolbox.backend.algebra.tt_operations.tt_squash_tails`;
+    ``None`` leaves a leg as it is, and the far legs ``rR[0]``, ``rL[d]`` are untouched. Every tensor at the frame,
+    closed with ones afterwards, is the tensor closed with the vectors before. On a leg wider than 1 the squashed end
+    cores are not orthonormal. The coordinates' twin is :py:func:`~t3toolbox.backend.algebra.tv_operations.tv_squash_tails`.
+    """
+    down_tucker_cores, up_tt_cores, left_tt_cores, right_tt_cores = frame
+    squash = tt_operations.tt_squash_tails
+    return (tuple(down_tucker_cores),
+            squash(up_tt_cores, left_boundary, right_boundary),
+            squash(left_tt_cores, left_boundary, None),
+            squash(right_tt_cores, None, right_boundary))
+
+
+def fv_segment(
+        frame:  typ.Tuple[typ.Sequence[NDArray], ...],  # (D, U, L, R), len=d each
+        start:  typ.Optional[int] = None,               # Python slice start (None -> 0; negatives wrap)
+        stop:   typ.Optional[int] = None,               # Python slice stop  (None -> d; negatives wrap)
+) -> typ.Tuple[typ.Tuple[NDArray, ...], ...]:           # (D, U, L, R) at the sites start .. stop-1
+    """The piece of a frame at the sites ``start, ..., stop - 1``: every store sliced. A piece with no site raises
+    ``ValueError``. Inverse of :py:func:`fv_concatenate`."""
+    sites = range(len(frame[0]))[slice(start, stop)]
+    if len(sites) < 1:
+        raise ValueError('a segment has at least one site; got start=%r, stop=%r for d=%d' % (start, stop, len(frame[0])))
+    return tuple(tuple(store[sites.start:sites.stop]) for store in frame)
+
+
+def fv_concatenate(
+        frames:  typ.Sequence[typ.Tuple[typ.Sequence[NDArray], ...]],  # pieces (D, U, L, R), in order; equal stacks C
+) -> typ.Tuple[typ.Tuple[NDArray, ...], ...]:                          # (D, U, L, R), the stores joined
+    """Join frame pieces end to end: every store concatenated (inverse of :py:func:`fv_segment`).
+
+    At each seam both bases must agree in size: the last left core's right leg ``rL`` and the next piece's first left
+    core's left leg, and the same for the right cores; the pieces must have one stack ``C``. Otherwise ``ValueError``.
+    Orthonormality survives a join; a gauge or a set of centers made on the pieces separately does not.
+    """
+    if len(frames) < 1:
+        raise ValueError('fv_concatenate needs at least one piece; got none')
+    stacks = {tuple(f[0][0].shape[:-2]) for f in frames}
+    if len(stacks) > 1:
+        raise ValueError('fv_concatenate: the pieces have different stacks C %s' % sorted(stacks))
+    for i, (a, b) in enumerate(zip(frames[:-1], frames[1:])):
+        for name, store in (('left', 2), ('right', 3)):
+            if a[store][-1].shape[-1] != b[store][0].shape[-3]:
+                raise ValueError('fv_concatenate: at seam %d the %s basis has size %d on one piece and %d on the next; '
+                                 'they must agree' % (i, name, a[store][-1].shape[-1], b[store][0].shape[-3]))
+    return tuple(sum((tuple(f[k]) for f in frames), ()) for k in range(4))
 
 
 def fv_frame_orthogonality_residual(
@@ -874,6 +984,9 @@ def fv_lift_factors(
         ],
         curvature_damping:  typ.Union[float, NDArray],  # RELATIVE: eps = curvature_damping * ||X||_HS, >= 0
         rcond:              typ.Optional[float] = None, # relative clip (linalg.damped_pseudo_inverse)
+        left_boundary:      typ.Union[None, typ.Literal['ones']] = 'ones',
+        right_boundary:     typ.Union[None, typ.Literal['ones']] = 'ones',
+        who:                typ.Optional[str] = None,                   # the caller named in an error; None: this function
 ) -> LiftFactors:
     '''The damped pseudo-inverses that lift frame coordinates to raw core variations.
 
@@ -911,7 +1024,9 @@ def fv_lift_factors(
 
     Requires an orthogonal frame and its own centers (the identities presume them; check-free, like all
     backend functions). Stack-aware: the factors and ``eps`` carry the frame stack ``C``; they broadcast over a
-    tangent stack ``K`` in the lift. Dispatch is inferred.
+    tangent stack ``K`` in the lift. Dispatch is inferred. Each boundary leg must be open (``None``) or of size 1
+    (``'ones'``), as for the metric (:py:func:`fv_require_legs_open_or_size_one`); with ``None`` the lift is that of
+    the tensor with the leg open.
 
     Examples
     --------
@@ -937,6 +1052,7 @@ def fv_lift_factors(
     if isinstance(curvature_damping, (int, float)) and curvature_damping < 0:
         raise ValueError('fv_lift_factors: curvature_damping must be >= 0 (it is relative to ||X||_HS); '
                          'got %r' % (curvature_damping,))
+    fv_require_legs_open_or_size_one(frame, left_boundary, right_boundary, who or 'fv_lift_factors')
     tucker_factors_T, bond_factors = fv_center_factors(frame, centers)
 
     xnp, _, _ = get_backend(False, tree_contains_jax((tucker_factors_T, curvature_damping)))

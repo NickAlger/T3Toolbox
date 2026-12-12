@@ -908,7 +908,7 @@ class TestGarbageInputRobustness(unittest.TestCase):
                 self.assertTrue(np.allclose(M.norm(vc), M.norm(v), rtol=1e-9, atol=0.0))
                 self.assertTrue(np.allclose(M.inner(vc, vc), M.inner(v, v), rtol=1e-9, atol=0.0))
                 self.assertTrue(np.allclose(vc.coordinate_norm(), v.coordinate_norm(), rtol=1e-12, atol=0.0))
-                self.assertTrue(np.allclose(vc.gauge_residual, v.gauge_residual, atol=1e-9))
+                self.assertTrue(np.allclose(vc.gauge_residual(), v.gauge_residual(), atol=1e-9))
                 self.assertTrue(bool(np.all(vc.gauged().is_gauged())))
 
 
@@ -992,10 +992,10 @@ class TestGauge(unittest.TestCase):
         for ss in [(), (2,)]:
             B, V = _uniform_frame(t3.TuckerTensorTrain.randn(*_STRUCT, stack_shape=ss))
             v = ut3m.UT3Tangent(B, V)
-            ures = np.asarray(v.gauge_residual).reshape(-1)
+            ures = np.asarray(v.gauge_residual()).reshape(-1)
             for i, leaf in enumerate(_full_unstack(v)):
                 with self.subTest(ss=ss, i=i):
-                    self.assertAlmostEqual(float(ures[i]), float(np.asarray(self._ragged(leaf).gauge_residual)), places=10)
+                    self.assertAlmostEqual(float(ures[i]), float(np.asarray(self._ragged(leaf).gauge_residual())), places=10)
 
     def test_is_gauged_false_then_true(self):
         B, V = _uniform_frame(t3.TuckerTensorTrain.randn(*_STRUCT))
@@ -1034,8 +1034,8 @@ class TestGauge(unittest.TestCase):
         us, rs = _hetero_tangents()
         v = ut3m.UT3Tangent.stack_frame(us)
         # per-element residual matches each ragged model
-        ures = np.asarray(v.gauge_residual)
-        self.assertTrue(np.allclose(ures, [float(np.asarray(r.gauge_residual)) for r in rs]))
+        ures = np.asarray(v.gauge_residual())
+        self.assertTrue(np.allclose(ures, [float(np.asarray(r.gauge_residual())) for r in rs]))
         # both projections gauge a varying-C stack; oblique preserves it
         self.assertTrue(bool(self._gauged_tangent(v, 'utv_orthogonal_gauge_projection').is_gauged().all()))
         ob = self._gauged_tangent(v, 'utv_oblique_gauge_projection')
@@ -1047,8 +1047,8 @@ class TestGauge(unittest.TestCase):
     def test_jit_gauge(self):
         B, V = _uniform_frame(t3.TuckerTensorTrain.randn(*_STRUCT))
         v = ut3m.UT3Tangent(B, V).to_jax()
-        res = jax.jit(lambda t: t.gauge_residual)(v)                        # gauge_residual under a trace
-        self.assertTrue(np.allclose(float(res), float(ut3m.UT3Tangent(B, V).gauge_residual), atol=1e-4))
+        res = jax.jit(lambda t: t.gauge_residual())(v)                        # gauge_residual under a trace
+        self.assertTrue(np.allclose(float(res), float(ut3m.UT3Tangent(B, V).gauge_residual()), atol=1e-4))
 
     @unittest.skipUnless(HAS_JAX, "jax not installed")
     def test_jit_oblique_scan(self):
@@ -1577,7 +1577,7 @@ class TestUniformGaugeResidualBackend(unittest.TestCase):
                     self.assertEqual(np.shape(default), v.stack_shape)
                     self.assertTrue(np.allclose(default, ref, rtol=1e-13, atol=0.0))
                     for got in (utv_operations.utv_gauge_residual(v.frame.data, v._variations, scale=None),
-                                v.gauge_residual):                          # the frontend: the same code path
+                                v.gauge_residual()):                          # the frontend: the same code path
                         self.assertEqual(np.asarray(got).tobytes(), np.asarray(default).tobytes())
 
     def test_explicit_scale_floor_and_shape_check(self):

@@ -17,7 +17,8 @@ different pages are collected at the end, in [Symbols](#symbols).
   [The three batch blocks](batching_and_stacking.md#2-the-three-batch-blocks-c-w-k)
 - **boundary bonds** (also: boundary legs, tails; `r0`, `rd`). The first and last TT ranks. Usually 1. A function
   whose result depends on them takes `left_boundary=` and `right_boundary=`: closed with ones (the default), closed
-  with a given vector, or open (`None`). [Boundary legs](boundary_legs.md)
+  with a given vector, or open (`None`). The metric and the gauge of a frame need each leg open or of size 1.
+  [Boundary legs](boundary_legs.md)
 - **central core** (also: central Tucker core; `C` in the `t3m` page). The `n0 × … × n(d-1)` core tensor of the Tucker
   decomposition, which a T3 stores as a tensor train. Never called a "Tucker core" here.
   [What there is to truncate](t3m_methods.md#what-there-is-to-truncate)
@@ -149,6 +150,9 @@ different pages are collected at the end, in [Symbols](#symbols).
   [User guide](user_guide.rst)
 - **resize** (`resize`). Change a T3's shape and ranks: zero-pad cores to grow (the represented tensor is unchanged),
   truncate cores to shrink. Growing ranks this way gives rank continuation's warm start. [How to use it](rank_continuation.md#how-to-use-it)
+- **segment** (`segment`, `concatenate`; also: piece, cut and join). The sites `start .. stop-1` of a T3, frame, base
+  point, tangent or cotangent, every store sliced; `concatenate` joins pieces whose bases agree at each seam.
+  [Cut and join](boundary_legs.md#cut-and-join)
 - **shape mask** (`shape_mask`). The `(d, N)` mask of real entries along each padded mode axis, rebuilt on the host
   from the static `shape` ints rather than stored. Always a prefix: the shape never changes under arithmetic.
   [Canonical form vs working form](uniform_masks_vs_ranks.md#canonical-form-vs-working-form)
@@ -163,7 +167,8 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **sharing spec** (`sharing=`). A length-`d` tuple of hashable labels, one per mode; equal labels share one Tucker
   factor. `None` means unshared. [Shared Tucker factors](sharing.md)
 - **squash tails** (`squash_tails`). Contract the closing vectors (ones by default) into the end cores, so the closed
-  boundary bonds become 1; the closed tensor is unchanged. [Boundary legs](boundary_legs.md)
+  boundary bonds become 1; the closed tensor is unchanged. On a frame, base point or tangent, into every core that
+  carries the tensor's legs; the result is not orthonormal on a wide leg. [Boundary legs](boundary_legs.md)
 - **stack** (also: stacking, batching). Three meanings: (1) the leading `stack_shape` axes on one object's cores;
   (2) `backend/algebra/stacking.py`'s conversion between a tree of objects and one stacked object; (3) the uniform supercore.
   [Three meanings](batching_and_stacking.md#1-stacking-means-three-different-things)

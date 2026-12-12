@@ -9,7 +9,6 @@ a frontend object.
 | I am adding a precomputed object. What do I check? | [Checklist](#checklist-for-adding-a-precomputed-object) |
 | Where should it live? | [The scope ladder](#the-scope-ladder) |
 | May I cache on the object itself? | [Three mechanisms](#three-mechanisms) |
-| Why does a tangent carry a hidden `_gauge_scale`? | [The one seeded cache](#the-one-seeded-cache) |
 
 ## The question to ask
 
@@ -24,9 +23,9 @@ object lives and what invalidates it**.
 
 | Mechanism | Invalidated by | Safe for | Examples |
 |---|---|---|---|
-| A lazy cache on an immutable object: `functools.cached_property` on a frozen dataclass | nothing needed: the object cannot change | what follows from that one object | `T3Frame.orthogonality_residual`, `T3Frame.consistency_residual`, `T3Tangent.gauge_residual` |
+| A lazy cache on an immutable object: `functools.cached_property` on a frozen dataclass | nothing needed: the object cannot change | what follows from that one object | `T3Frame.orthogonality_residual`, `T3BasePoint.consistency_residual` |
 | A value passed along explicitly, computed when its inputs settle | structure: a new frame simply has a new value | anything, including data from several objects | the oracle's `held`; the geometry's `precompute` (the SF-T3 companion), kept as `LocalModel.geom_aux`; the packed sample |
-| A hidden cache on a data object: a memo dict on a frame | nothing reliable | nothing, apart from [one exception](#the-one-seeded-cache) | — |
+| A hidden cache on a data object: a memo dict on a frame | nothing reliable | nothing | — |
 
 The second is the pure form of caching: reuse follows **provenance** (the same object flowing
 through the loop), invalidation is structural, and it works with `jit`, because the value is a pytree
@@ -66,29 +65,6 @@ doing. Creating a new channel for a gain under a percent usually is not.
 4. **Check every place that consumes it.** A caller that omits the aux either recomputes the object
    every time or, where it cannot, raises: a shared geometry's `retract` called without `aux` rebuilds
    the companion on every call, and its `project` refuses.
-
-## The one seeded cache
-
-`UT3Tangent._gauge_scale` is a `cached_property` slot whose value does
-*not* follow from the object alone. Tangent arithmetic (`+`, `-`, scalar `*`, `stack_tangents`)
-writes its operands' scale into the result's slot, so the safe-mode gauge check measures a
-cancellation `a − b` against `max(‖a‖, ‖b‖)` rather than against its own tiny norm
-([`numerical_contracts.md`](../numerical_contracts.md)).
-
-In form this is hidden state on a data object. It is harmless because it has three properties, and a
-candidate lacking any of them belongs in an explicit channel instead:
-
-- **It does not change a result.** It feeds a safe-mode check, never a computed number.
-- **Losing it is conservative.** A dropped value (a pytree round trip, any rebuild) makes the check
-  self-relative again, which is stricter, never blind.
-- **It is never traced.** It is recorded only while checks are active (safe mode, eager), so no
-  tracer lands in it, and it is neither a pytree leaf nor aux, so recompile keys and the dataclass's
-  cores-only contents are untouched.
-
-Its price is paid eagerly and in safe mode only: every `+` or `-` computes both operands' norms
-whether or not the result is ever checked. Measured on numpy, a safe-mode add of two mid-size leaf
-tangents cost about 4–6 times the bare add, and nothing extra under `unsafe()`. The optimizers' inner
-loops work on backend `.data` and do not pay it; frontend tangent arithmetic does.
 
 ## Not built: fusing the retraction with the next base point
 

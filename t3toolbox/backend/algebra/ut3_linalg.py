@@ -28,6 +28,7 @@ if jax_available:          # the custom_jvp rules below need jax itself, not onl
     import jax
 
 __all__ = [
+    'ut3_zipper_boundary',
     'ut3_scale',
     'ut3_add',
     'ut3_sum_stack',
@@ -137,17 +138,30 @@ def _ut3_inner_product_step(
     return M_cd, (0,)
 
 
-def _ut3_zipper_boundary(
+def ut3_zipper_boundary(
         boundary: typ.Union[NDArray, None, typ.Literal['ones']],  # a boundary argument; an array has the leg's real length
         mask_x:   NDArray,                                        # HOST bool, C+(rx,): x's end mask at this leg
         mask_y:   NDArray,                                        # HOST bool, C+(ry,): y's end mask at this leg
         side:     typ.Literal['left', 'right'],                   # which end
         like:     NDArray,                                        # a supercore: dtype and numpy or jax
 ) -> NDArray:  # C+(rx, ry): what the zipper of x against y starts from (left) or ends on (right)
-    """The boundary matrix of the uniform zipper at one leg: ``v_x v_y^T`` for a closed leg (each operand's
-    closing vector in its own slots), or the matrix pairing the ``k``-th real slot of ``x`` with the ``k``-th
-    real slot of ``y`` for an open leg (the real lengths must agree). The uniform form of the identity start
-    of :py:func:`~t3toolbox.backend.algebra.tt_operations.tt_zipper_left_to_right`."""
+    """The matrix a uniform zipper of ``x`` against ``y`` starts from (left) or ends on (right), at one boundary leg.
+
+    For a closed leg ``v_x v_y^T``, each operand's closing vector in its own real slots (``'ones'``: ones on the real
+    slots; an array: the leg's real length). For an open leg (``None``) the 0/1 matrix pairing the ``k``-th real slot
+    of ``x`` with the ``k``-th real slot of ``y``, whatever the gaps and the padded widths; the real lengths must agree
+    (``ValueError`` otherwise). It is the uniform form of the start of
+    :py:func:`~t3toolbox.backend.algebra.tt_operations.tt_zipper_left_to_right` (pass it as ``start=``). An open leg
+    gives a host array (static structure). See :doc:`/boundary_legs`.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.backend.algebra.ut3_linalg as ut3la
+    >>> mask_x, mask_y = np.array([True, False, True]), np.array([False, True, True, False])
+    >>> ut3la.ut3_zipper_boundary(None, mask_x, mask_y, 'left', np.zeros(1)).tolist()   # slot 0 with 1, slot 2 with 2
+    [[0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]]
+    """
     if boundary is None:
         E_x = ut3_masking.ut3_end_slots(mask_x, side)
         E_y = ut3_masking.ut3_end_slots(mask_y, side)
@@ -183,8 +197,8 @@ def ut3_inner_product(
 
     ttm_x, ttm_y = x[3][1], y[3][1]
     dtype = xnp.result_type(big_x, big_y)
-    M0 = _ut3_zipper_boundary(left_boundary, ttm_x[0], ttm_y[0], 'left', big_x)
-    M_end = _ut3_zipper_boundary(right_boundary, ttm_x[-1], ttm_y[-1], 'right', big_x)
+    M0 = ut3_zipper_boundary(left_boundary, ttm_x[0], ttm_y[0], 'left', big_x)
+    M_end = ut3_zipper_boundary(right_boundary, ttm_x[-1], ttm_y[-1], 'right', big_x)
     M0 = xnp.asarray(xnp.broadcast_to(M0, mtk_x.shape[1:-2] + M0.shape[-2:]), dtype=dtype)
     Mf, _ = xscan(_ut3_inner_product_step, M0, (big_x, big_y))
     return contractions.contract('Cab,Cab->C', Mf, M_end)
@@ -402,7 +416,7 @@ def _corewise_inputs(
 ]:
     """What the ragged kernels take for the uniform ``<z, Phi(theta)>``. With ``'ones'`` on both legs: the masked
     cores, closed with ones by the kernel. Otherwise both are padded to one width ``r``, each of z's legs is
-    contracted with the uniform boundary matrix (:py:func:`_ut3_zipper_boundary`), which leaves it in theta's
+    contracted with the uniform boundary matrix (:py:func:`ut3_zipper_boundary`), which leaves it in theta's
     slots, and the kernel contracts the legs slot by slot (``None``); the caller cuts the output back to
     theta's width."""
     if all(isinstance(b, str) and not tt_operations.tt_boundary_is_open(b) for b in (left_boundary, right_boundary)):
@@ -412,8 +426,8 @@ def _corewise_inputs(
     z = ut3_operations.ut3_pad_ranks(z, z[0].shape[-2], r)
     theta = ut3_operations.ut3_pad_ranks(theta, theta[0].shape[-2], r)
     z_tk, z_tt = _masked_core_pair(z)
-    Q_L = xnp.asarray(_ut3_zipper_boundary(left_boundary, z[3][1][0], theta[3][1][0], 'left', z_tt))
-    Q_R = xnp.asarray(_ut3_zipper_boundary(right_boundary, z[3][1][-1], theta[3][1][-1], 'right', z_tt))
+    Q_L = xnp.asarray(ut3_zipper_boundary(left_boundary, z[3][1][0], theta[3][1][0], 'left', z_tt))
+    Q_R = xnp.asarray(ut3_zipper_boundary(right_boundary, z[3][1][-1], theta[3][1][-1], 'right', z_tt))
     G0_Caib = contractions.contract('Cxa,Cxib->Caib', Q_L, z_tt[0])
     z_tt = xnp.concatenate([G0_Caib[None], z_tt[1:]], axis=0)
     Gf_Caib = contractions.contract('Caix,Cxb->Caib', z_tt[-1], Q_R)

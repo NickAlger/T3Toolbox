@@ -28,6 +28,8 @@ import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 import t3toolbox.backend.algebra.ut3_svd as ut3_svd
 import t3toolbox.backend.algebra.ut3_operations as ut3_operations
+import t3toolbox.backend.algebra.ut3_linalg as ut3_linalg
+import t3toolbox.backend.algebra.fv_operations as fv_operations
 import t3toolbox.backend.algebra.tv_operations as tv_operations
 import t3toolbox.backend.algebra.sharing as sharing_module
 import t3toolbox.backend.base.contractions as contractions
@@ -50,6 +52,9 @@ __all__ = [
     'utv_unstack_frame_stack',
     'utv_stack_frame_stack',
     'utv_sum_tangent_stack',
+    'utv_squash_tails',
+    'utv_segment',
+    'utv_concatenate',
     'ufv_weighted_norm',
     'ufv_weighted_inner',
 ]
@@ -467,6 +472,9 @@ def utv_orthogonal_gauge_projection(
         frame_data,       # UT3Frame .data
         variations_data,  # uniform variations .data
         shared_data: typ.Optional['sharing_module.SharedFrameData'] = None,  # tied post-pass (SF-T3)
+        left_boundary:   typ.Union[None, typ.Literal['ones']] = 'ones',
+        right_boundary:  typ.Union[None, typ.Literal['ones']] = 'ones',
+        who:             typ.Optional[str] = None,                       # the caller named in an error; None: this function
 ):  # -> gauged variations .data (same masks; the tangent VECTOR changes)
     """Orthogonally project the variations onto the gauge-satisfying subspace (the uniform mirror of
     :py:func:`tv_operations.tv_orthogonal_gauge_projection`). Removes the component of each Tucker
@@ -480,7 +488,15 @@ def utv_orthogonal_gauge_projection(
 
     With ``shared_data`` (the frame's uniform SF-T3 companion,
     :py:func:`~t3toolbox.backend.algebra.sharing.ufv_shared_frame_data`), the tied post-pass fires after the
-    gauge loops (``P_tied = P_tied o P_gauge``, tied within gauged), mirroring the ragged threading."""
+    gauge loops (``P_tied = P_tied o P_gauge``, tied within gauged), mirroring the ragged threading. Each boundary
+    leg must be open or of size 1 (:py:func:`~t3toolbox.backend.algebra.fv_operations.fv_require_legs_open_or_size_one`)."""
+    fv_operations.fv_require_legs_open_or_size_one(frame_data, left_boundary, right_boundary,
+                                                   who or 'utv_orthogonal_gauge_projection')
+    return _orthogonal_gauge_projection(frame_data, variations_data, shared_data)
+
+
+def _orthogonal_gauge_projection(frame_data, variations_data, shared_data):
+    """:py:func:`utv_orthogonal_gauge_projection` after its check of the boundary legs."""
     down_sc, _up, left_sc, _right = ufv_masking.ufv_apply_frame_masks(frame_data)
     tkv, ttv = ufv_masking.ufv_apply_variations_masks(variations_data)
     _tkv0, _ttv0, shape, masks = variations_data
@@ -517,6 +533,9 @@ def _utv_oblique_gauge_step(
 def utv_oblique_gauge_projection(
         frame_data,       # UT3Frame .data
         variations_data,  # uniform variations .data
+        left_boundary:   typ.Union[None, typ.Literal['ones']] = 'ones',
+        right_boundary:  typ.Union[None, typ.Literal['ones']] = 'ones',
+        who:             typ.Optional[str] = None,                       # the caller named in an error; None: this function
 ):  # -> gauged variations .data (same masks; the tangent VECTOR is PRESERVED)
     """Project the variations onto the gauge-satisfying subspace while PRESERVING the tangent vector (the
     uniform mirror of :py:func:`tv_operations.tv_oblique_gauge_projection`). The Tucker perturbation is
@@ -527,7 +546,9 @@ def utv_oblique_gauge_projection(
     forward to the next core (a left-to-right sweep), implemented as an ``xscan`` over ``d`` -- NOT a Python
     loop: an unrolled loop bakes ``d`` copies of the step into the jit graph (compile time superlinear in
     the tensor order ``d``), while a scan compiles the body once. Mask-once up front. Enforces the gauge
-    conditions."""
+    conditions. Each boundary leg must be open or of size 1, as for the ragged twin."""
+    fv_operations.fv_require_legs_open_or_size_one(frame_data, left_boundary, right_boundary,
+                                                   who or 'utv_oblique_gauge_projection')
     down_sc, up_sc, left_sc, right_sc = ufv_masking.ufv_apply_frame_masks(frame_data)
     tkv, ttv = ufv_masking.ufv_apply_variations_masks(variations_data)
     _tkv0, _ttv0, shape, masks = variations_data
@@ -556,6 +577,9 @@ def utv_gauge_residual(
         variations_data,  # uniform variations .data
 
         scale:  typ.Optional[NDArray] = None,  # operand scale, broadcastable to K+C (trailing axes), >= 0; None = own norm
+        left_boundary:   typ.Union[None, typ.Literal['ones']] = 'ones',
+        right_boundary:  typ.Union[None, typ.Literal['ones']] = 'ones',
+        who:             typ.Optional[str] = None,                       # the caller named in an error; None: this function
 ) -> NDArray:  # shape = variation stack (K+C); per stack element (scalar/0-d when unstacked)
     """Max violation of the gauge conditions for a uniform tangent vector, **per stack element** (the
     uniform mirror of :py:func:`tv_operations.tv_gauge_residual`).
@@ -572,7 +596,10 @@ def utv_gauge_residual(
     ``max(||v||, scale)``, a floor that never makes the check stricter; ``None`` (the default) is the
     self-relative residual, unchanged. Per stack element, broadcast against ``K+C`` by the trailing-axis rule
     (a scalar, ``C`` or ``K+C``; any other shape raises); the norms are the MASKED coordinate norms
-    (:py:func:`utv_corewise_inner`), padding don't-care. See :py:func:`tv_operations.tv_gauge_residual`."""
+    (:py:func:`utv_corewise_inner`), padding don't-care. See :py:func:`tv_operations.tv_gauge_residual`. Each boundary
+    leg must be open or of size 1, as for the ragged twin."""
+    fv_operations.fv_require_legs_open_or_size_one(frame_data, left_boundary, right_boundary,
+                                                   who or 'utv_gauge_residual')
     down_sc, _up, left_sc, _right = ufv_masking.ufv_apply_frame_masks(frame_data)
     tkv, ttv = ufv_masking.ufv_apply_variations_masks(variations_data)
     xnp, _, _ = get_backend(True, tree_contains_jax((down_sc, left_sc, tkv, ttv, scale)))
@@ -599,6 +626,9 @@ def utv_project_ut3_onto_tangent_space(
         x_data,      # UniformTuckerTensorTrain .data to project, supercore stack = K + C (K tangents at the frame)
 
         shared_data: typ.Optional['sharing_module.SharedFrameData'] = None,  # tied post-pass (SF-T3)
+        left_boundary:   typ.Union[None, typ.Literal['ones']] = 'ones',
+        right_boundary:  typ.Union[None, typ.Literal['ones']] = 'ones',
+        who:             typ.Optional[str] = None,                       # the caller named in an error; None: this function
 ):  # -> gauged variations .data (the orthogonal projection of x onto the tangent space at the frame); stack K + C
     """Orthogonal projection of a uniform Tucker tensor train onto the tangent space at an orthogonal frame
     (the uniform mirror of :py:func:`tv_operations.tv_project_t3_onto_tangent_space`). Returns gauged
@@ -610,7 +640,13 @@ def utv_project_ut3_onto_tangent_space(
     Mask-once up front, then: re-express ``x``'s TT cores in the frame's down-Tucker basis (a per-core map
     vectorized over ``d``); accumulate the left/right TT environments with the polymorphic
     :py:func:`tv_operations.tt_zipper_*` (uniform ``xscan``, mask-free since the operands are masked);
-    contract each environment into the ungauged Tucker/TT variations (a ``d``-axis map); then gauge."""
+    contract each environment into the ungauged Tucker/TT variations (a ``d``-axis map); then gauge.
+
+    Each boundary leg of the frame must be open or of size 1. With ``'ones'`` the leg of ``x`` is closed with ones;
+    with ``None`` it is contracted with the frame's open leg real slot by real slot, and their real lengths must
+    agree (``ValueError`` otherwise), as in :py:func:`~t3toolbox.backend.algebra.ut3_linalg.ut3_inner_product`."""
+    fv_operations.fv_require_legs_open_or_size_one(frame_data, left_boundary, right_boundary,
+                                                   who or 'utv_project_ut3_onto_tangent_space')
     down_sc, up_sc, left_sc, right_sc = ufv_masking.ufv_apply_frame_masks(frame_data)
     other_tk, other_tt = ut3_masking.ut3_apply_masks(x_data)
     shape = frame_data[4]
@@ -621,9 +657,17 @@ def utv_project_ut3_onto_tangent_space(
     BD1 = xnp.einsum('d...iz,d...xz->d...ix', other_tk, down_sc)               # B_x D^T, (d,)+stack+(n_x, nD)
     other_tt2 = xnp.einsum('d...aib,d...ix->d...axb', other_tt, BD1)           # (d,)+stack+(rA, nD, rB)
 
-    # Accumulate the left/right TT environments (polymorphic zippers -> tuples; stack into supercores).
-    zl = xnp.stack(tt_operations.tt_zipper_left_to_right(other_tt2[:-1], left_sc[:-1]), axis=0)
-    zr = xnp.stack(tt_operations.tt_zipper_right_to_left(other_tt2[1:], right_sc[1:]), axis=0)
+    # Accumulate the left/right TT environments, each from its boundary matrix: x's leg against the frame's
+    # (ut3_inner_product's boundary, so an open leg pairs real slots in order; masks may have gaps).
+    stack = other_tt2.shape[1:-3]                                              # K + C: the scan's carry keeps it
+    def start(boundary, side, end):   # the boundary matrix at one end, (K+C)+(rA, r_frame)
+        mask = frame_left_mask[0] if side == 'left' else frame_right_mask[-1]
+        M = ut3_linalg.ut3_zipper_boundary(boundary, x_data[3][1][end], mask, side, other_tt2)
+        return xnp.asarray(xnp.broadcast_to(M, stack + M.shape[-2:]), dtype=other_tt2.dtype)
+    zl = xnp.stack(tt_operations.tt_zipper_left_to_right(other_tt2[:-1], left_sc[:-1],
+                                                         start=start(left_boundary, 'left', 0)), axis=0)
+    zr = xnp.stack(tt_operations.tt_zipper_right_to_left(other_tt2[1:], right_sc[1:],
+                                                         start=start(right_boundary, 'right', -1)), axis=0)
 
     # Contract the environments into the ungauged variations (vectorized over d).
     env = xnp.einsum('d...ax,d...aib,d...by->d...xiy', zl, other_tt, zr)       # (d,)+stack+(rL, n_x, rR)
@@ -637,7 +681,7 @@ def utv_project_ut3_onto_tangent_space(
     # a C-stacked frame over x's extra leading K for free because C is innermost)
     gauge_masks = ufv_masking.ufv_variation_masks_over_stack(
         (down_mask, up_mask, frame_left_mask, frame_right_mask), frame_data[0].shape[1:-2], V.shape[1:-2])
-    return utv_orthogonal_gauge_projection(frame_data, (V, H, shape, gauge_masks), shared_data=shared_data)
+    return _orthogonal_gauge_projection(frame_data, (V, H, shape, gauge_masks), shared_data)
 
 
 def _check_uniform_lift_factors(
@@ -829,3 +873,67 @@ def ufv_weighted_inner(
     weighted_a = ufv_operations.ufv_absorb_weights(variations_a, weights)
     weighted_b = ufv_operations.ufv_absorb_weights(variations_b, weights)
     return utv_corewise_inner(weighted_a, weighted_b, n_stack)
+
+
+def utv_squash_tails(
+        frame_data,                                                               # UT3Frame .data, stack C
+        coordinates:     typ.Tuple[NDArray, NDArray],                             # bare (V, H), stack K + C
+        left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(k0,) or C+(k0,); k0 real slots
+        right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(kd,) or C+(kd,); kd real slots
+) -> typ.Tuple[
+    typ.Tuple,                                                                    # the frame, squashed (ufv_squash_tails)
+    typ.Tuple[NDArray, NDArray],                                                  # (V, H): H[0], H[d-1] closed
+]:
+    """The uniform twin of :py:func:`~t3toolbox.backend.algebra.tv_operations.tv_squash_tails`: the frame squashed
+    (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_squash_tails`), and ``H[0]``, ``H[d-1]`` closed on the
+    tensor's legs. A closing vector has the leg's real length and the frame's stack ``C`` (or none); the coordinates
+    are bare supercores read through the frame's masks (centers too), masked first."""
+    D, U, L, R, shape, masks = frame_data
+    V, H = coordinates
+    squashed = ufv_operations.ufv_squash_tails(frame_data, left_boundary, right_boundary)
+    var_masks = ufv_masking.ufv_variation_masks_over_stack(masks, D.shape[1:-2], V.shape[1:-2])
+    V, H = ufv_masking.ufv_apply_variations_masks((V, H, shape, var_masks))
+    xnp, _, _ = get_backend(True, tree_contains_jax((V, H, left_boundary, right_boundary)))
+    stack = H.shape[1:-3]                                                         # K + C
+
+    def over_K(boundary, mask, side):   # the vector at the padded slots, broadcast from C to K + C
+        b = ut3_masking.ut3_boundary_vector(boundary, mask, side, H)
+        return None if b is None else xnp.broadcast_to(b, stack + b.shape[-1:])
+
+    H = tt_operations.tt_squash_tails(H, over_K(left_boundary, masks[2][0], 'left'),
+                                      over_K(right_boundary, masks[3][-1], 'right'))
+    return squashed, (V, H)
+
+
+def utv_segment(
+        frame_data,                                         # UT3Frame .data
+        coordinates:  typ.Tuple[NDArray, NDArray],          # bare (V, H)
+        start:        typ.Optional[int] = None,             # Python slice start (None -> 0; negatives wrap)
+        stop:         typ.Optional[int] = None,             # Python slice stop  (None -> d; negatives wrap)
+) -> typ.Tuple[typ.Tuple, typ.Tuple[NDArray, NDArray]]:     # (the frame's piece, (V, H) at the sites start .. stop-1)
+    """The uniform twin of :py:func:`~t3toolbox.backend.algebra.tv_operations.tv_segment`: the frame's piece
+    (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_segment`) and the coordinates (or centers) sliced over
+    the same sites."""
+    piece = ufv_operations.ufv_segment(frame_data, start, stop)          # checks the sites
+    sites = range(frame_data[0].shape[0])[slice(start, stop)]
+    return piece, tuple(c[sites.start:sites.stop] for c in coordinates)
+
+
+def utv_concatenate(
+        pieces:  typ.Sequence[typ.Tuple[typ.Tuple, typ.Tuple[NDArray, NDArray]]],   # (frame .data, (V, H)) in order
+) -> typ.Tuple[typ.Tuple, typ.Tuple[NDArray, NDArray]]:                            # (the frame, (V, H)), joined
+    """The uniform twin of :py:func:`~t3toolbox.backend.algebra.tv_operations.tv_concatenate`: the frames joined
+    (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_concatenate`, which pads to common widths), and the
+    coordinates zero-padded to the same widths and concatenated. The coordinates must have one stack ``K + C``."""
+    if len(pieces) < 1:
+        raise ValueError('utv_concatenate needs at least one piece; got none')
+    frame = ufv_operations.ufv_concatenate([f for f, _ in pieces])
+    stacks = {tuple(c[0].shape[1:-2]) for _, c in pieces}
+    if len(stacks) > 1:
+        raise ValueError('utv_concatenate: the pieces have different stacks K + C %s' % sorted(stacks))
+    D, U, L, R = frame[:4]
+    N, nD, nU, rL, rR = D.shape[-1], D.shape[-2], U.shape[-2], L.shape[-1], R.shape[-1]
+    xnp, _, _ = get_backend(True, tree_contains_jax([c for _, c in pieces]))
+    V = xnp.concatenate([ufv_operations._pad_trailing(c[0], (nU, N)) for _, c in pieces], axis=0)
+    H = xnp.concatenate([ufv_operations._pad_trailing(c[1], (rL, nD, rR)) for _, c in pieces], axis=0)
+    return frame, (V, H)

@@ -304,7 +304,7 @@ g = t3t.MANIFOLD.randn(frame, entrywise=True)   # random coordinates at the same
 U, G = u.to_dense(), g.to_dense()
 
 print(u.is_gauged(), g.is_gauged())
-print(u.gauge_residual < 1e-12, g.gauge_residual > 0.1)
+print(u.gauge_residual() < 1e-12, g.gauge_residual() > 0.1)
 ```
 
 ```text

@@ -20,7 +20,7 @@ frame = t3t.MANIFOLD.base_point(x).frame
 u = t3t.MANIFOLD.randn(frame)
 g = t3t.MANIFOLD.randn(frame, entrywise=True)  # not gauged
 print(frame.is_orthogonal(), frame.orthogonality_residual < 1e-12)
-print(u.is_gauged(), g.is_gauged(), u.gauge_residual < 1e-12, g.gauge_residual > 1e-3)
+print(u.is_gauged(), g.is_gauged(), u.gauge_residual() < 1e-12, g.gauge_residual() > 1e-3)
 
 p_z = t3t.MANIFOLD.base_point(z)  # z is x, rounded: the same point
 frame_z = p_z.frame

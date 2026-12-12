@@ -25,6 +25,8 @@ import t3toolbox.backend.algebra.ufv_operations as ufo
 import t3toolbox.backend.algebra.utv_operations as utvo
 import t3toolbox.backend.algebra.ut3_conversions as ut3c
 
+OPEN = dict(left_boundary=None, right_boundary=None)   # the lift's legs: open (a leg of size 1 reads the same)
+
 
 # Minimal ranks, so that the lift is exact (at d = 2 minimality leaves no room for the ranks to differ).
 #        shape             Tucker ranks     TT ranks          stack
@@ -153,7 +155,7 @@ class TestJunkInTheEndCores(unittest.TestCase):
             functions = {
                 'fv_point_cores':                   lambda f: fvo.fv_point_cores(f, centers),
                 'fv_center_factors':                lambda f: fvo.fv_center_factors(f, centers),
-                'fv_lift_factors':                  lambda f: fvo.fv_lift_factors(f, centers, 1e-3),
+                'fv_lift_factors':                  lambda f: fvo.fv_lift_factors(f, centers, 1e-3, **OPEN),
                 'fv_centers_consistency_residual':  lambda f: fvo.fv_centers_consistency_residual(f, centers),
                 'tv_retract':                       lambda f: tvo.tv_retract(f, centers, v),
                 'tv_to_t3':                         lambda f: tvo.tv_to_t3(f, v),
@@ -191,7 +193,7 @@ class TestJunkInTheEndCores(unittest.TestCase):
                   uframe[3].shape[-1]))
             functions = {
                 'ufv_point_cores':                   lambda f: ufo.ufv_point_cores(f, ucenters)[:2],
-                'ufv_lift_factors':                  lambda f: ufo.ufv_lift_factors(f, ucenters, 1e-3),
+                'ufv_lift_factors':                  lambda f: ufo.ufv_lift_factors(f, ucenters, 1e-3, **OPEN),
                 'ufv_centers_consistency_residual':  lambda f: ufo.ufv_centers_consistency_residual(f, ucenters),
             }
             if len(CASES[case][0]) > 1:          # the uniform doubled-rank tangent does not exist at d = 1
@@ -216,7 +218,7 @@ class TestJunkInTheEndCores(unittest.TestCase):
             functions = {
                 'ufv_point_cores':                   lambda f: ufo.ufv_point_cores(f, ucenters)[:2],
                 'ufv_centers_consistency_residual':  lambda f: ufo.ufv_centers_consistency_residual(f, ucenters),
-                'ufv_lift_factors':                  lambda f: ufo.ufv_lift_factors(f, ucenters, 1e-3),
+                'ufv_lift_factors':                  lambda f: ufo.ufv_lift_factors(f, ucenters, 1e-3, **OPEN),
             }
             if len(CASES[case][0]) > 1:
                 functions['utv_retract'] = lambda f: utvo.utv_retract(f, ucenters, uv)[:2]
@@ -323,7 +325,7 @@ class TestTheRetractionKeepsTheLegs(unittest.TestCase):
     def test_open_legs(self):
         rng = np.random.default_rng(5)
         x, frame, centers = _point('d=4, tails', rng)
-        X = t3c.t3_to_dense(x.data, left_boundary=None, right_boundary=None)        # (2, N0, .., N3, 3)
+        X = t3c.t3_to_dense(x.data, **OPEN)        # (2, N0, .., N3, 3)
         v = fvo.fv_variations_randn(fvo.fv_variation_shapes(frame))
         T = _tangent_dense(frame, v, open_legs=True)
         t = 1e-4
@@ -409,12 +411,12 @@ class TestTheFactorsAndTheLift(unittest.TestCase):
 
     def lifts(self, frame, centers, v):
         """The ragged and the uniform lift of ``v`` (``eps = 0``), the uniform one cut to the ragged shapes."""
-        theta_hat = tvo.tv_corewise_lift(frame, v, fvo.fv_lift_factors(frame, centers, 0.0))
+        theta_hat = tvo.tv_corewise_lift(frame, v, fvo.fv_lift_factors(frame, centers, 0.0, **OPEN))
         uframe, ucenters = _uniform(frame, centers)
         widths = (uframe[0].shape[-1], uframe[0].shape[-2], uframe[1].shape[-2], uframe[2].shape[-1],
                   uframe[3].shape[-1])
         dB, dG, _, _ = utvo.utv_corewise_lift(uframe, ufc.t3variations_to_ut3variations(v, *widths),
-                                              ufo.ufv_lift_factors(uframe, ucenters, 0.0))
+                                              ufo.ufv_lift_factors(uframe, ucenters, 0.0, **OPEN))
         cut = lambda A, ref: A[tuple(slice(0, n) for n in ref.shape)]
         return theta_hat, (tuple(cut(dB[i], B) for i, B in enumerate(theta_hat[0])),
                            tuple(cut(dG[i], G) for i, G in enumerate(theta_hat[1])))
@@ -437,8 +439,9 @@ class TestTheFactorsAndTheLift(unittest.TestCase):
         x, frame, centers = _point('d=4', self.rng)
         uframe, ucenters = _uniform(frame, centers)
         norm = np.linalg.norm(x.to_dense())
-        self.assertAlmostEqual(float(fvo.fv_lift_factors(frame, centers, 1e-3).eps), 1e-3 * norm, delta=1e-12 * norm)
-        self.assertAlmostEqual(float(ufo.ufv_lift_factors(uframe, ucenters, 1e-3).eps), 1e-3 * norm,
+        self.assertAlmostEqual(float(fvo.fv_lift_factors(frame, centers, 1e-3, **OPEN).eps), 1e-3 * norm,
+                               delta=1e-12 * norm)
+        self.assertAlmostEqual(float(ufo.ufv_lift_factors(uframe, ucenters, 1e-3, **OPEN).eps), 1e-3 * norm,
                                delta=1e-12 * norm)
 
     def test_the_shared_companion(self):

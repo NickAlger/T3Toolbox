@@ -307,7 +307,8 @@ class _Open(_Layers):
                 np.testing.assert_allclose(v.to_t3().to_dense(left_boundary=None, right_boundary=None), V,
                                            atol=1e-10 * np.max(np.abs(V)))
                 np.testing.assert_allclose(v.to_dense(), _ones_closed(V), atol=1e-10 * np.max(np.abs(V)))
-                a, b = v.gauged(), w.gauged()
+                legs = (_as_frame_closure(lb), _as_frame_closure(rb))   # the metric needs each leg open or of size 1
+                a, b = v.gauged(*legs), w.gauged(*legs)
                 A, B = sum(_slot_terms(frame.data, a.coordinates)), sum(_slot_terms(frame.data, b.coordinates))
                 self.assertAlmostEqual(float(a.coordinate_dot(b)), float(np.vdot(A, B)),
                                        delta=1e-10 * float(np.linalg.norm(A) * np.linalg.norm(B)))
@@ -340,7 +341,8 @@ class TestUniformOpen(_Open, unittest.TestCase):
                 continue                         # the uniform doubled-rank tangent does not exist at d = 1 (README row 5)
             with self.subTest(case=label):
                 (q,) = _elements(p)
-                v = t3m.MANIFOLD.randn(p.frame, entrywise=True)
+                v = t3m.MANIFOLD.randn(p.frame, entrywise=True, left_boundary=_as_frame_closure(lb),
+                                       right_boundary=_as_frame_closure(rb))
                 V = sum(_slot_terms(q.frame.data, v.to_t3tangent().coordinates))
                 np.testing.assert_allclose(v.to_ut3().to_dense(left_boundary=None, right_boundary=None), V,
                                            atol=1e-10 * np.max(np.abs(V)))
@@ -394,9 +396,10 @@ class TestOneRealSlotNotFirst(unittest.TestCase):
                     np.testing.assert_allclose(q.to_t3().to_dense(), X, atol=1e-10 * np.max(np.abs(X)))
 
 
-class TestOpenFramesWhereNotYetAvailable(unittest.TestCase):
-    """On a frame of an open tensor with a leg wider than 1, ``project_ambient`` and ``transport`` raise, and the
-    frame's rank properties raise; ``random_orthogonal_like`` keeps the legs."""
+class TestOpenFramesUnderTheBoundaryRule(unittest.TestCase):
+    """On a frame of an open tensor with a leg wider than 1, ``project_ambient``, ``transport`` and the frame's rank
+    properties raise under the default (the message names ``None``) and work with the legs open;
+    ``random_orthogonal_like`` keeps the legs. The numbers are checked in ``tests/test_boundary_rule_frames.py``."""
 
     def setUp(self):
         np.random.seed(3)
@@ -408,23 +411,26 @@ class TestOpenFramesWhereNotYetAvailable(unittest.TestCase):
             for layer, y in (('ragged', x), ('uniform', ut3.UniformTuckerTensorTrain.from_t3(x))):
                 yield name + ', ' + layer, geometry, y, geometry.base_point(y, left_boundary=None, right_boundary=None)
 
-    def test_project_ambient_and_transport_raise(self):
+    def test_project_ambient_and_transport(self):
+        legs = dict(left_boundary=None, right_boundary=None)
         for label, geometry, y, p in self.points():
             with self.subTest(case=label):
                 shared = geometry is not t3m.MANIFOLD
                 at = p if shared else p.frame
-                v = t3m.MANIFOLD.randn(p.frame)
-                with self.assertRaisesRegex(ValueError, 'frame of an open tensor'):
+                v = t3m.MANIFOLD.randn(p.frame, **legs)
+                with self.assertRaisesRegex(ValueError, 'boundary=None'):
                     geometry.project_ambient(at, y)
-                with self.assertRaisesRegex(ValueError, 'frame of an open tensor'):
+                with self.assertRaisesRegex(ValueError, 'boundary=None'):
                     geometry.transport(v, at)
+                self.assertEqual(type(geometry.project_ambient(at, y, **legs)), type(v))
+                self.assertEqual(type(geometry.transport(v, at, **legs)), type(v))
 
     def test_the_rank_properties_raise(self):
         for label, geometry, y, p in self.points():
             for name in ('minimal_ranks', 'has_minimal_ranks', 'tangent_space_dimension'):
-                with self.subTest(case=label, member=name), self.assertRaisesRegex(ValueError, 'open tensor'):
+                with self.subTest(case=label, member=name), self.assertRaisesRegex(ValueError, 'boundary=None'):
                     getattr(p.frame, name)
-            with self.subTest(case=label), self.assertRaisesRegex(ValueError, 'open tensor'):
+            with self.subTest(case=label), self.assertRaisesRegex(ValueError, 'boundary=None'):
                 p.frame.has_numerically_minimal_ranks()
 
     def test_the_rank_properties_read_the_tensor_ranks_at_boundary_size_one(self):

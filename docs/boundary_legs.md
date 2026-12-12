@@ -62,11 +62,14 @@ closing vectors `a` and `b`, `x.squash_tails(a, b).to_dense()` is `x.to_dense(a,
 | `get_minimal_ranks`, `oversampled_ranks`, `continuation_ranks` | its minimal size is 1 | keeps its size, and bounds the bonds next to it |
 | `left_svd_tt_core` at the last core, `right_svd_tt_core` at the first | the factor is contracted with the vector | raises |
 | `t3_orthogonal_representations`, `MANIFOLD.base_point` | contracted into the end core first, so the frame has that leg of size 1 | kept: a frame of the tensor with that leg open ([below](#frames-of-open-tensors)) |
+| the metric and the gauge of a frame: `inner`, `riesz`, `gauged`, ... | `'ones'` on a leg of size 1; a wider leg, or any array, raises | the metric of the tensors with that leg open ([below](#the-metric-and-the-gauge-need-each-leg-open-or-of-size-1)) |
+| a tangent's `to_dense` | contracted with its vector | an axis of the result |
 
 ## Sums and products take no boundary arguments
 
 `x + y`, `x - y`, `x * y`, scaling, `sum_stack`, `segment`, `concatenate` and `reverse` are operations
-on chains. They keep the legs, and the caller closes the result.
+on chains. They keep the legs, and the caller closes the result. On frames, base points, tangents and cotangents,
+`segment`, `concatenate` and `reverse` are such operations too ([below](#cut-and-join)).
 
 - A **sum** is the direct sum of the chains: its legs have sizes `r0x + r0y` and `rdx + rdy`. Closed
   with ones, it is the sum of the operands closed with ones. (Operands closed with vectors `a` and
@@ -98,10 +101,7 @@ it and sums over those bonds, which is rarely what you want; pass `None`.
 
 With a leg open, [`t3_orthogonal_representations`](#t3toolbox.frame_variations_format.t3_orthogonal_representations)
 returns a frame of the tensor with that leg as an axis: every core is orthonormal as a 3-tensor, and every center
-alone in its slot is the open tensor. The coordinate dot of two gauged tangents there is the inner product of their
-tensors with the leg open. On a frame with a leg wider than 1, `project_ambient` and `transport` are not yet
-available, and the frame's rank properties (`minimal_ranks`, `has_minimal_ranks`, `tangent_space_dimension`), which
-are defined for boundary size 1, raise `ValueError`.
+alone in its slot is the open tensor.
 
 Each end of a frame has two sizes. The tensor's own legs are `left_ranks[0]` and `right_ranks[d]`; the other two,
 `right_ranks[0]` and `left_ranks[d]`, are the outer legs of the end cores `R[0]` and `L[d-1]`. They are
@@ -129,6 +129,113 @@ True
 
 ```
 
+A tangent at such a frame has the frame's legs `left_ranks[0]` and `right_ranks[d]`, and its `to_dense` takes the
+two arguments as a T3's does.
+
+## The metric and the gauge need each leg open or of size 1
+
+On a frame whose cores are orthonormal, the coordinate dot of gauged coordinates is the inner product of the tensors
+**with their boundary legs open**, and the Riesz map and the projections are those of the open tensors. Closing a
+wide leg with a vector changes the frame, and the coordinate metric cannot see through it. So every function that
+uses the metric or the gauge takes the two arguments, and each leg must be open or of size 1:
+
+| Argument | Leg of size 1 | Wider leg |
+|---|---|---|
+| `'ones'`, the default | as before | raises `ValueError`; the message names `None` and the way to close |
+| `None` | the same numbers as `'ones'`; a dense input or output carries the leg as an axis of size 1 | the metric of the tensors with that leg open |
+| an array | raises: close the point first | raises: close the point first |
+
+It is a structural check: it raises in every mode, safe or not. The functions under it:
+`MANIFOLD.inner`, `norm`, `riesz`, `project_ambient`, `transport`, `randn` (not with `entrywise=True`, whose
+white noise does not depend on the legs), and the same on
+`shared(MANIFOLD, s)` with `project_tied`; a tangent's `gauged`, `gauge_residual`, `is_gauged`, `normalized`,
+`allclose`; a cotangent's `pair` and `allclose`; a frame's `get_minimal_ranks`, `get_tangent_space_dimension`,
+`has_structurally_minimal_ranks`, `has_numerically_minimal_ranks` (the properties `minimal_ranks`,
+`has_minimal_ranks` and `tangent_space_dimension` are these with the default). With two operands
+(`project_ambient(frame, z)`, `transport(v, frame)`): with `'ones'` the frame's leg has size 1 and a leg of `z` or
+`v` of any size is closed with ones; with `None` the leg is open on both and the sizes must agree. A dense `z` then
+has the open legs as axes, the left one first and the right one last, as `to_dense` returns them.
+
+```python
+>>> import numpy as np
+>>> import t3toolbox.tucker_tensor_train as t3
+>>> import t3toolbox.manifold as t3m
+>>> np.random.seed(0)
+>>> legs = dict(left_boundary=None, right_boundary=None)
+>>> x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (2, 2, 2, 3))
+>>> p = t3m.MANIFOLD.base_point(x, **legs)
+>>> u, v = t3m.MANIFOLD.randn(p.frame, **legs), t3m.MANIFOLD.randn(p.frame, **legs)
+>>> round(float(t3m.MANIFOLD.inner(u, v, **legs)), 6)
+6.102937
+>>> U, V = u.to_dense(**legs), v.to_dense(**legs)
+>>> U.shape                                            # the legs 2 and 3 first and last
+(2, 5, 6, 7, 3)
+>>> bool(np.isclose(t3m.MANIFOLD.inner(u, v, **legs), np.sum(U * V)))
+True
+>>> t3m.MANIFOLD.inner(u, v)                           # doctest: +IGNORE_EXCEPTION_DETAIL
+Traceback (most recent call last):
+ValueError: ManifoldGeometry.inner: the left boundary leg has size 2, and left_boundary='ones' would close it ...
+
+```
+
+The optimizers and the local model take no boundary arguments. A start given as a T3 has its legs closed with ones,
+as `base_point` does by default: they fit the tensor closed with ones. A start given as a base point (`start_frame=`,
+`local_model(frame=)`) must have boundary legs of size 1, since closing a frame changes it: squash the T3 first
+(`x.squash_tails()`) and make its base point.
+
+## Squashing a frame or a tangent
+
+`squash_tails(left_boundary, right_boundary)` on a [`T3Frame`](#t3toolbox.frame_variations_format.T3Frame.squash_tails),
+a [`T3BasePoint`](#t3toolbox.frame_variations_format.T3BasePoint.squash_tails) or a
+[`T3Tangent`](#t3toolbox.frame_variations_format.T3Tangent.squash_tails) contracts the vectors into every core that
+carries the tensor's legs: `L[0]`, `U[0]` and the slot `H[0]` (`Hc[0]` of a base point) on the left, `R[d-1]`,
+`U[d-1]` and `H[d-1]` on the right. The closed tensor does not change: `v.squash_tails(a, b).to_dense()` is
+`v.to_dense(a, b)`, and a squashed base point's centers are the centers of the closed point. The far legs are
+untouched, and `None` keeps a leg. A cotangent has no squash: closing maps vectors, and covectors go the other way.
+
+Orthonormality and the gauge do not survive a squash on a wide leg. To come back to an orthonormal frame at the
+closed point, make its base point and transport the squashed vector there; the transport is exact, since the closed
+vector lies in the new tangent space:
+
+    xc = MANIFOLD.base_point(x.to_t3(), left_boundary=a, right_boundary=b)
+    vc = MANIFOLD.transport(v.squash_tails(left_boundary=a, right_boundary=b), xc.frame)
+
+```python
+>>> a, b = np.random.randn(2), np.random.randn(3)
+>>> w = u.squash_tails(a, b)
+>>> w.frame.left_ranks, w.frame.right_ranks, bool(w.frame.is_orthogonal())
+((1, 2, 2, 3), (2, 2, 2, 1), False)
+>>> bool(np.allclose(w.to_dense(), u.to_dense(a, b)))
+True
+>>> xc = t3m.MANIFOLD.base_point(p.to_t3(), left_boundary=a, right_boundary=b)
+>>> uc = t3m.MANIFOLD.transport(u.squash_tails(a, b), xc.frame)
+>>> vc = t3m.MANIFOLD.transport(v.squash_tails(a, b), xc.frame)
+>>> bool(xc.frame.is_orthogonal()), bool(np.allclose(uc.to_dense(), u.to_dense(a, b)))
+(True, True)
+>>> bool(np.isclose(uc.coordinate_dot(vc), np.sum(u.to_dense(a, b) * v.to_dense(a, b))))
+True
+
+```
+
+## Cut and join
+
+`segment(start, stop)` cuts a frame, a base point, a tangent or a cotangent: every store sliced to the sites
+`start, ..., stop - 1`. `concatenate` joins pieces, and checks that both bases agree in size at each seam (on the
+uniform layer, that the masks agree slot by slot). A piece's legs at the cut are interior bonds, so a piece is read
+with them open. Orthonormality survives a cut and a join; the gauge does not survive a join, and neither do the
+centers of base points made separately.
+
+```python
+>>> u = t3m.MANIFOLD.randn(p.frame, entrywise=True, **legs)          # any coordinates, not gauged
+>>> first, second = u.segment(0, 1), u.segment(1)
+>>> first.shape, second.shape
+((5,), (6, 7))
+>>> g = type(u).concatenate([first.gauged(**legs), second.gauged(**legs)])
+>>> bool(g.is_gauged(**legs)), bool(np.allclose(g.to_dense(**legs), u.to_dense(**legs)))
+(False, True)
+
+```
+
 ## The uniform layer
 
 A [`UniformTuckerTensorTrain`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain) takes the same two
@@ -145,6 +252,8 @@ arguments, with the same meanings. Its boundary legs are padded like every bond,
 - [`segment`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.segment) keeps the padded widths;
   [`concatenate`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.concatenate) pads the pieces to
   common widths and requires the masks at each seam to agree slot by slot, since the join contracts slot with slot.
+  The same holds on the uniform frames, base points, tangents and cotangents.
+- The metric's rule reads a uniform leg's real slots: one real slot is size 1, wherever it sits in the mask.
 
 ```python
 >>> import numpy as np

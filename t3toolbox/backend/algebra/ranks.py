@@ -807,19 +807,26 @@ def frame_has_minimal_ranks(
         right_ranks:    typ.Sequence[int],
 
         sharing:        typ.Optional[typ.Sequence] = None,  # len=d, static; one hashable group label per mode (None = unshared)
+
+        left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # only whether it is None is read
+        right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # only whether it is None is read
 ) -> bool:
     '''True if a T3Frame with these (redundant) ranks is structurally minimal.
 
-    Requires the left/right and down/up rank stores to agree, and the down/left ranks to equal the
-    minimal ranks for the shape. With ``sharing``, minimality is the SHARED notion
+    Requires the left/right and down/up rank stores to agree, and the down ranks and the tensors' TT ranks (the left
+    ranks at bonds ``0 .. d-1``, the right rank at bond ``d``) to equal the minimal ranks for the shape. At an open
+    boundary bond (``None``) the two sizes are not compared: there the end core's outer leg may be smaller than the
+    open leg, and the open leg keeps its size (:py:func:`compute_minimal_ranks`). With ``sharing``, minimality is the SHARED notion
     (:py:func:`compute_minimal_ranks` with ``sharing``): down ranks must additionally be equal within
     each group (False otherwise -- untied ranks cannot carry tied factors), and the group ceiling
     can keep a rank the per-mode reduction would clip. A diagnostic, never a precondition (minimal
     rank -- shared or not -- is not a correctness precondition for any verified operation, and a
-    freshly rank-padded warm start legitimately sits below full shared rank). For a frame whose boundary legs have
-    size 1.
+    freshly rank-padded warm start legitimately sits below full shared rank).
     '''
-    if tuple(left_ranks) != tuple(right_ranks):
+    d = len(shape)
+    first = 1 if tt_operations.tt_boundary_is_open(left_boundary) else 0     # the bonds whose two sizes must agree
+    last = d if tt_operations.tt_boundary_is_open(right_boundary) else d + 1
+    if tuple(left_ranks[first:last]) != tuple(right_ranks[first:last]):
         return False
     if tuple(down_ranks) != tuple(up_ranks):
         return False
@@ -827,6 +834,8 @@ def frame_has_minimal_ranks(
         for group in sharing_module.validate_sharing(sharing, shape):
             if len(set(int(down_ranks[jj]) for jj in group)) > 1:   # untied ranks: not shared-minimal
                 return False
-    min_tucker_ranks, min_tt_ranks = compute_minimal_ranks(shape, down_ranks, left_ranks, sharing=sharing)
+    tt_ranks = tuple(left_ranks[:-1]) + tuple(right_ranks[-1:])            # the tensors' TT ranks
+    min_tucker_ranks, min_tt_ranks = compute_minimal_ranks(shape, down_ranks, tt_ranks, sharing=sharing,
+                                                           left_boundary=left_boundary, right_boundary=right_boundary)
     return (tuple(int(n) for n in min_tucker_ranks) == tuple(int(n) for n in down_ranks)
-            and tuple(int(r) for r in min_tt_ranks) == tuple(int(r) for r in left_ranks))
+            and tuple(int(r) for r in min_tt_ranks) == tuple(int(r) for r in tt_ranks))

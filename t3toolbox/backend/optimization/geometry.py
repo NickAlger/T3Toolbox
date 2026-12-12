@@ -188,9 +188,11 @@ def _manifold_curvature_data(
     ``d = 1`` the normal space is trivial and the term this data feeds is exactly zero). With ``shared_data``
     the lift is the TIED one (:py:func:`~t3toolbox.backend.algebra.sharing.fv_tied_lift_factors`) and
     ``misfit_gradient`` is the shared (tied) gradient, so ``z`` is the shared ``grad f`` and the normal part
-    ``A^T r - grad f`` is the shared manifold's."""
+    ``A^T r - grad f`` is the shared manifold's. The frame's boundary legs must have size 1 (the optimizers work
+    there; ``ValueError`` otherwise)."""
     if shared_data is None:
-        lift_factors = fv_operations.fv_lift_factors(frame, centers, curvature_damping)
+        lift_factors = fv_operations.fv_lift_factors(frame, centers, curvature_damping,
+                                                     who='ManifoldGeometryOps.curvature_precompute')
     else:
         lift_factors = sharing_module.fv_tied_lift_factors(frame, centers, curvature_damping, shared_data)
     point = fv_operations.fv_point_cores(frame, centers)
@@ -261,6 +263,19 @@ def _require_point_cores(
         raise ValueError('%s: expected the point\'s cores, a pair; got %s. The point of a frame with its centers is '
                          'point_cores(frame, centers)' % (who, 'a structure of %d elements' % len(x)
                                                             if isinstance(x, (tuple, list)) else type(x).__name__))
+
+
+def _require_boundary_legs_of_size_one(
+        left:   int,   # the start's left boundary leg (uniform: its most real slots over the stack)
+        right:  int,   # its right boundary leg
+        who:    str,   # the member, for the message
+) -> None:
+    """Structural, every mode: the optimizers and the local model take no boundary arguments, and a start that cannot
+    be closed silently (a frame, or a uniform point held at its masks) needs boundary legs of size 1."""
+    if left > 1 or right > 1:
+        raise ValueError('%s: the optimizers and the local model work at boundary size 1; this start has boundary legs '
+                         'of sizes %d and %d. Close the T3 first with x.squash_tails() (with ones, or with the vectors '
+                         'that close them) and start from it or from its base point' % (who, left, right))
 
 
 def _require_aux(
@@ -492,6 +507,9 @@ class ManifoldGeometryOps(ValueHashedFields):
             frame:    typ.Tuple,   # a candidate frame of x_cores
     ) -> None:                     # raises ValueError unless `frame` has the structure of this geometry's frame at x_cores
         """Check ``frame``'s core shapes against the stores of ``x_cores``'s ranks (integers only; never orthogonalizes)."""
+        if len(frame) == 4:                                                  # the given frame's own legs
+            _require_boundary_legs_of_size_one(int(frame[2][0].shape[-3]), int(frame[3][-1].shape[-1]),
+                                               'a given start frame')
         tucker = tuple(int(B.shape[-2]) for B in x_cores[0])
         tt = (int(x_cores[1][0].shape[-3]),) + tuple(int(G.shape[-1]) for G in x_cores[1])
         shape = tuple(int(B.shape[-1]) for B in x_cores[0])
@@ -742,9 +760,11 @@ def _uniform_manifold_curvature_data(
     the point's cores (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_point_cores`, the layout of the lift's
     output), ``grad f`` as a doubled-rank uniform T3 ``z`` (masked once) and its inner-product sweep against the point,
     and the real-slot ``sigma_min``. The fields are the ragged :py:class:`ManifoldCurvatureData`'s, supercore-valued;
-    ``point`` and ``z`` are plain-UT3 ``.data`` (their masks ride as static structure under jax)."""
+    ``point`` and ``z`` are plain-UT3 ``.data`` (their masks ride as static structure under jax). The frame's
+    boundary legs must have size 1, as for the ragged twin."""
     if shared_data is None:
-        lift_factors = ufv_operations.ufv_lift_factors(frame_data, centers, curvature_damping)
+        lift_factors = ufv_operations.ufv_lift_factors(frame_data, centers, curvature_damping,
+                                                       who='UniformManifoldGeometryOps.curvature_precompute')
     else:
         lift_factors = ufv_operations.ufv_tied_lift_factors(frame_data, centers, curvature_damping, shared_data)
     variations = (misfit_gradient[0], misfit_gradient[1], tuple(frame_data[4]),
@@ -799,6 +819,8 @@ class UniformManifoldGeometryOps(ValueHashedFields):
         _tk_sc, _tt_sc, shape, base_masks = x0_data
         require_concrete_masks(*base_masks)
         tucker_ranks, tt_ranks = (np.asarray(m).sum(axis=-1) for m in base_masks)
+        _require_boundary_legs_of_size_one(int(np.max(tt_ranks[0], initial=0)), int(np.max(tt_ranks[-1], initial=0)),
+                                           'UniformManifoldGeometryOps.from_point')
         min_tucker, min_tt = ranks.compute_minimal_ranks(tuple(shape), tucker_ranks, tt_ranks, sharing=sharing)
         if not (np.array_equal(tucker_ranks, np.asarray(min_tucker)) and np.array_equal(tt_ranks, np.asarray(min_tt))):
             raise ValueError(
@@ -828,6 +850,9 @@ class UniformManifoldGeometryOps(ValueHashedFields):
 
         For a caller that already holds the frame -- a local model building its backend geometry once per
         frame -- rather than a point."""
+        left, right = (np.asarray(m).sum(axis=-1) for m in (frame_data[5][2][0], frame_data[5][3][-1]))
+        _require_boundary_legs_of_size_one(int(np.max(left, initial=0)), int(np.max(right, initial=0)),
+                                           'a given start frame')                 # the frame's own legs: rL[0], rR[d]
         shape = tuple(frame_data[4])
         return cls(shape, readonly_mask_copies(plain_masks),
                    readonly_mask_copies(ufv_masking.ufv_variation_masks(frame_data[5])),

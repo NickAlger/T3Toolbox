@@ -34,6 +34,8 @@ import t3toolbox.backend.sampling.packing as packing
 import t3toolbox.backend.sampling.probing as probing
 import t3toolbox.backend.sampling.sampling_variables as sv
 
+OPEN = dict(left_boundary=None, right_boundary=None)   # the lift's legs: open (a leg of size 1 reads the same)
+
 
 #        shape             Tucker ranks    TT ranks           (genuine end cores: rL[d] < rR[d] at d = 3)
 CASES = {'d=1':           ((7,),            (3,),           (2, 3)),
@@ -51,7 +53,7 @@ def _point(case, rng, stack=()):
     shape, tucker, tt = CASES[case]
     np.random.seed(int(rng.integers(1 << 30)))
     x = t3.TuckerTensorTrain.randn(shape, tucker, tt, stack_shape=stack) * SCALE
-    frame, centers = fvc.t3_orthogonal_representations(x.data, left_boundary=None, right_boundary=None)
+    frame, centers = fvc.t3_orthogonal_representations(x.data, **OPEN)
     return x, tuple(tuple(s) for s in frame), tuple(tuple(c) for c in centers)
 
 
@@ -343,12 +345,12 @@ class TestTheUniformLift(unittest.TestCase):
         rng = np.random.default_rng(3)
         x, frame, centers = _point('d=3, wide ends', rng)
         v = fvo.fv_variations_randn(fvo.fv_variation_shapes(frame))
-        ragged = tvo.tv_corewise_lift(frame, v, fvo.fv_lift_factors(frame, centers, 0.0))
+        ragged = tvo.tv_corewise_lift(frame, v, fvo.fv_lift_factors(frame, centers, 0.0, **OPEN))
         widths = _widths(frame)
         uframe, ucenters = ufc.t3frame_to_ut3frame(frame, **widths), ufc.t3variations_to_ut3variations(centers,
                                                                                                          **widths)[:2]
         uv = ufc.t3variations_to_ut3variations(v, **widths)
-        lift_factors = ufo.ufv_lift_factors(uframe, ucenters, 0.0)
+        lift_factors = ufo.ufv_lift_factors(uframe, ucenters, 0.0, **OPEN)
         dB, dG, _, (down_mask, tt_mask) = utvo.utv_corewise_lift(uframe, uv, lift_factors)
         np.testing.assert_array_equal(tt_mask, ufo.ufv_point_cores(uframe, ucenters)[3][1])     # the point's layout
         uniform = (_cut(dB, ragged[0]), _cut(dG, ragged[1]))
@@ -377,7 +379,7 @@ class TestTheUniformLift(unittest.TestCase):
         rng = np.random.default_rng(5)
         np.random.seed(5)
         x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 3, 2, 5)) * SCALE
-        frame, centers = fvc.t3_orthogonal_representations(x.data, left_boundary=None, right_boundary=None)
+        frame, centers = fvc.t3_orthogonal_representations(x.data, **OPEN)
         frame, centers = tuple(tuple(s) for s in frame), tuple(tuple(c) for c in centers)
         self.assertEqual((frame[2][-1].shape[-1], frame[3][-1].shape[-1]), (4, 5))
         ww = [rng.standard_normal((3, n)) for n in x.shape]
@@ -406,14 +408,14 @@ class TestTheUniformLift(unittest.TestCase):
         x, frame, centers = _point('d=3, wide ends', rng)
         ww = [rng.standard_normal((3, n)) for n in x.shape]
         theta = fvo.fv_variations_randn(fvo.fv_variation_shapes(frame))
-        ragged_lift = tvo.tv_corewise_lift(frame, theta, fvo.fv_lift_factors(frame, centers, 0.0))
+        ragged_lift = tvo.tv_corewise_lift(frame, theta, fvo.fv_lift_factors(frame, centers, 0.0, **OPEN))
         z, Jp = sv.sampling_variables('apply', frame, ww, ('z', 'Jp'), centers=centers, core_directions=ragged_lift)
         for rL, rR in ((6, 7), (5, 7)):                     # the right basis's 5 real slots at bond d fit in rL
             widths = dict(_widths(frame), rL=rL, rR=rR)
             uframe = ufc.t3frame_to_ut3frame(frame, **widths)
             ucenters = ufc.t3variations_to_ut3variations(centers, **widths)[:2]
             lift = utvo.utv_corewise_lift(uframe, ufc.t3variations_to_ut3variations(theta, **widths),
-                                          ufo.ufv_lift_factors(uframe, ucenters, 0.0))
+                                          ufo.ufv_lift_factors(uframe, ucenters, 0.0, **OPEN))
             packed = packing.pack_vectors(ww, N=widths['N'])
             uz, uJp = sv.sampling_variables('apply', uframe, packed, ('z', 'Jp'), centers=ucenters,
                                             core_directions=lift[:2])

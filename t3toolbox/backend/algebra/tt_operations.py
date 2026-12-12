@@ -164,26 +164,28 @@ def _tt_squash_tails_ragged(
 
 
 def _tt_squash_tails_uniform(
-        tt_supercore:   NDArray,                                        # shape=(d,)+C+(r,n,r)
-        left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']],  # shape=(r,) or C+(r,)
-        right_boundary: typ.Union[NDArray, None, typ.Literal['ones']],  # shape=(r,) or C+(r,)
-) -> NDArray:  # shape=(d,)+C+(r,n,r); a closed end's leg contracted into slot 0, its other slots zero
-    """The uniform path of :py:func:`tt_squash_tails`. With ``d = 1`` both ends are the one core."""
+        tt_supercore:   NDArray,                                        # shape=(d,)+C+(rl,n,rr)
+        left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']],  # shape=(rl,) or C+(rl,)
+        right_boundary: typ.Union[NDArray, None, typ.Literal['ones']],  # shape=(rr,) or C+(rr,)
+) -> NDArray:  # shape=(d,)+C+(rl,n,rr); a closed end's leg contracted into slot 0, its other slots zero
+    """The uniform path of :py:func:`tt_squash_tails`. With ``d = 1`` both ends are the one core. The two bond legs
+    may have different padded widths (a frame's up store, ``(rL, n, rR)``)."""
     G = tt_supercore
-    e0 = np.eye(G.shape[-1], dtype=G.dtype)[0]                        # slot 0 of the padded leg, HOST
+    e0_left = np.eye(G.shape[-3], dtype=G.dtype)[0]                   # slot 0 of the padded left leg, HOST
+    e0_right = np.eye(G.shape[-1], dtype=G.dtype)[0]                  # slot 0 of the padded right leg, HOST
 
     b_L_Ca = tt_boundary_vector(left_boundary, G[0], 'left')
     if b_L_Ca is not None:
         xnp, _, _ = get_backend(True, tree_contains_jax((G, b_L_Ca)))
         G0_Cib = contractions.contract('Ca,Caib->Cib', b_L_Ca, G[0])
-        G0_Caib = e0[:, None, None] * G0_Cib[..., None, :, :]
+        G0_Caib = e0_left[:, None, None] * G0_Cib[..., None, :, :]
         G = xnp.concatenate([G0_Caib[None], G[1:]], axis=0)
 
     b_R_Cb = tt_boundary_vector(right_boundary, G[-1], 'right')
     if b_R_Cb is not None:
         xnp, _, _ = get_backend(True, tree_contains_jax((G, b_R_Cb)))
         Gf_Cai = contractions.contract('Caib,Cb->Cai', G[-1], b_R_Cb)
-        Gf_Caib = Gf_Cai[..., None] * e0
+        Gf_Caib = Gf_Cai[..., None] * e0_right
         G = xnp.concatenate([G[:-1], Gf_Caib[None]], axis=0)
 
     return G
@@ -261,13 +263,16 @@ def tt_zipper_left_to_right(
         coresB:         typ.Sequence[NDArray],  # len=d, elm_shape=stack_shape+(rBi, ni, rB(i+1))
 
         left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(r0,) or stack_shape+(r0,)
+        start:          typ.Optional[NDArray] = None,                            # Z_0 itself, shape=stack_shape+(rA0, rB0)
 ) -> typ.Tuple[NDArray, ...]:  # zipper matrices, len=d+1, elm_shape=stack_shape+(rAi, rBi)
     """Accumulate left-to-right the partial contractions of two TT chains sharing tensor indices.
 
     Returns d+1 matrices Z_i; Z_0 is the left boundary and Z_(i+1) contracts Z_i with cores A_i, B_i.
     ``left_boundary`` sets ``Z_0``: ``'ones'`` closes each chain's left leg with ones of its own size, an
     array closes both with that vector (``Z_0 = b b^T``), ``None`` contracts the leg between the chains
-    (``Z_0 = I``, the sizes must agree). See :doc:`/boundary_legs`.
+    (``Z_0 = I``, the sizes must agree). See :doc:`/boundary_legs`. ``start``, when given, is ``Z_0`` and
+    ``left_boundary`` is not read (a uniform chain: :py:func:`~t3toolbox.backend.algebra.ut3_linalg.ut3_zipper_boundary`;
+    it carries the full stack, which the scan keeps).
 
     Stack-aware. **Polymorphic over the representation** (the scan reuse rule): a ragged
     core tuple gives a ragged ``xscan`` and a tuple of d+1 matrices; a uniform TT *supercore*
@@ -275,7 +280,7 @@ def tt_zipper_left_to_right(
     mode axis -- still returned as a tuple of d+1 matrices (the caller stacks if it wants a supercore).
     """
     is_uniform = is_ndarray(coresA)   # uniform: ONE supercore; ragged: a tuple of cores
-    Z0 = _tt_zipper_start(left_boundary, coresA[0], coresB[0])
+    Z0 = _tt_zipper_start(left_boundary, coresA[0], coresB[0]) if start is None else start
     use_jax = tree_contains_jax((coresA, coresB, Z0))
     xnp, _, xscan = get_backend(is_uniform, use_jax)
 
@@ -288,10 +293,11 @@ def tt_zipper_right_to_left(
         coresB:         typ.Sequence[NDArray],  # len=d, elm_shape=stack_shape+(rBi, ni, rB(i+1))
 
         right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(rd,) or stack_shape+(rd,)
+        start:          typ.Optional[NDArray] = None,                            # Z_d itself, shape=stack_shape+(rAd, rBd)
 ) -> typ.Tuple[NDArray, ...]:  # zipper matrices, len=d+1, elm_shape=stack_shape+(rA(i+1), rB(i+1))
-    """As :py:func:`tt_zipper_left_to_right`, accumulating right-to-left from ``right_boundary``.
+    """As :py:func:`tt_zipper_left_to_right`, accumulating right-to-left from ``right_boundary`` (or from ``start``).
     Polymorphic via :py:func:`tt_reverse` (ragged core tuple or uniform supercore)."""
-    rev = tt_zipper_left_to_right(tt_reverse(coresA), tt_reverse(coresB), left_boundary=right_boundary)
+    rev = tt_zipper_left_to_right(tt_reverse(coresA), tt_reverse(coresB), left_boundary=right_boundary, start=start)
     return rev[::-1]
 
 

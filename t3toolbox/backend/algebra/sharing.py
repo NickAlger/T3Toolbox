@@ -738,6 +738,9 @@ def fv_tied_lift_factors(
     per nontrivial sharing group, the damped filter of the group's tied solve -- so that
     :py:func:`~t3toolbox.backend.algebra.tv_operations.tv_corewise_lift` lifts the group's Tucker slots TIED.
 
+    It is the optimizers' (the exact Hessian), which work at boundary size 1: the frame's boundary legs must have
+    size 1 (``ValueError`` otherwise, :doc:`/boundary_legs`).
+
     On the shared set the point is ``Phi(T theta_sh)``, with ``T`` copying each group's factor to all its modes,
     and a tied coordinate ``V_i = S_i^T Bdot`` has ONE raw factor direction per group. The lift recovers it
     from all the group's coordinates at once,
@@ -800,7 +803,7 @@ def fv_tied_lift_factors(
     ...                                          tvo.tv_to_dense(frame, v)), np.allclose(Bdot_pm[0], Bdot_pm[1]))
     2 True False
     '''
-    lift_factors = fv_operations.fv_lift_factors(frame, centers, curvature_damping, rcond)
+    lift_factors = fv_operations.fv_lift_factors(frame, centers, curvature_damping, rcond, who='fv_tied_lift_factors')
     tied_filters = tuple(_tied_filter(shared_data, gi, lift_factors.eps, rcond)
                          for gi in range(len(nontrivial_groups(shared_data.groups))))
     return dc.replace(lift_factors, shared_data=shared_data, tied_filters=tied_filters)

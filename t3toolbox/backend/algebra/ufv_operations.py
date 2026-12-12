@@ -24,6 +24,7 @@ import t3toolbox.backend.algebra.tt_operations as tt_operations
 import t3toolbox.backend.algebra.stacking as stacking
 import t3toolbox.backend.algebra.ut3_operations as ut3_operations
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
+import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 import t3toolbox.backend.algebra.fv_operations as fv_operations
 import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
 import t3toolbox.backend.base.contractions as contractions
@@ -40,6 +41,9 @@ __all__ = [
     'ufv_variations_sum_stack',
     'ufv_frame_reverse',
     'ufv_variations_reverse',
+    'ufv_squash_tails',
+    'ufv_segment',
+    'ufv_concatenate',
     'ufv_save',
     'ufv_load',
     'ufv_frame_orthogonality_residual',
@@ -254,6 +258,100 @@ def ufv_variations_reverse(data):  # uniform variations .data -> reversed unifor
         tuple(shape[::-1]),
         (vdown[::-1], vup[::-1], vright[::-1], vleft[::-1]),   # down/up reverse; left/right swap + reverse
     )
+
+
+UFrameData = typ.Tuple[NDArray, NDArray, NDArray, NDArray, typ.Tuple[int, ...], typ.Tuple[NDArray, NDArray, NDArray, NDArray]]
+#   a UT3Frame's .data: down (d,)+C+(nD, N), up (d,)+C+(rL, nU, rR), left (d,)+C+(rL, nD, rL), right (d,)+C+(rR, nD, rR),
+#   shape (len=d), masks HOST bool (down (d,)+C+(nD,), up (d,)+C+(nU,), left (d+1,)+C+(rL,), right (d+1,)+C+(rR,))
+
+
+def ufv_squash_tails(
+        frame_data:      UFrameData,                                              # stack C
+        left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(k0,) or C+(k0,); k0 real slots
+        right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(kd,) or C+(kd,); kd real slots
+) -> UFrameData:                                                                  # a closed leg: one real slot, slot 0
+    """The uniform twin of :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_squash_tails`: the closing vectors
+    contracted into ``L[0]``, ``U[0]`` (left leg) and ``R[d-1]``, ``U[d-1]`` (right leg).
+
+    A closing vector has the leg's real length and closes its real slots in order, as for a uniform T3
+    (:py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails`); a closed leg is left with one real slot,
+    slot 0. The supercores are masked first. ``None`` leaves a leg as it is.
+    """
+    D, U, L, R, shape, (dm, um, lm, rm) = frame_data
+    require_concrete_masks(dm, um, lm, rm)
+    D, U, L, R = ufv_masking.ufv_apply_frame_masks(frame_data)
+    b_L_Cr = ut3_masking.ut3_boundary_vector(left_boundary, lm[0], 'left', L)
+    b_R_Cr = ut3_masking.ut3_boundary_vector(right_boundary, rm[-1], 'right', R)
+    squash = tt_operations.tt_squash_tails
+    U, L, R = squash(U, b_L_Cr, b_R_Cr), squash(L, b_L_Cr, None), squash(R, None, b_R_Cr)
+    # np (host): the one-slot boundary masks are static structure.
+    one_slot = lambda m: np.broadcast_to(prefix_mask(1, m.shape[-1]), m.shape[1:])[None]
+    lm = lm if b_L_Cr is None else np.concatenate([one_slot(lm), lm[1:]], axis=0)
+    rm = rm if b_R_Cr is None else np.concatenate([rm[:-1], one_slot(rm)], axis=0)
+    return D, U, L, R, tuple(shape), (dm, um, lm, rm)
+
+
+def ufv_segment(
+        frame_data:  UFrameData,
+        start:       typ.Optional[int] = None,   # Python slice start (None -> 0; negatives wrap)
+        stop:        typ.Optional[int] = None,   # Python slice stop  (None -> d; negatives wrap)
+) -> UFrameData:                                 # the sites start..stop-1 with the bonds start..stop, the same widths
+    """The piece of a uniform frame at the sites ``start, ..., stop - 1``: the uniform twin of
+    :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_segment`. The supercores and the down and up masks are
+    sliced over the sites, the left and right masks over the bonds ``start .. stop``; the padded widths stay."""
+    D, U, L, R, shape, (dm, um, lm, rm) = frame_data
+    sites = range(D.shape[0])[slice(start, stop)]
+    if len(sites) < 1 or sites.step != 1:
+        raise ValueError('a segment has at least one site; got start=%r, stop=%r for d=%d' % (start, stop, D.shape[0]))
+    i0, i1 = sites.start, sites.stop
+    return (D[i0:i1], U[i0:i1], L[i0:i1], R[i0:i1], tuple(shape[i0:i1]),
+            (dm[i0:i1], um[i0:i1], lm[i0:i1 + 1], rm[i0:i1 + 1]))
+
+
+def _pad_trailing(
+        A:       NDArray,             # (...,)+(a1, ..., ak), a supercore (numpy or jax) or a HOST mask
+        widths:  typ.Sequence[int],   # len=k, each >= a
+) -> NDArray:                         # (...,)+widths: A in the leading slots, zeros (False) elsewhere
+    """Junk slots appended (zeros); nothing moves."""
+    nl = A.ndim - len(widths)
+    return linalg.pad_or_truncate(A, [(0, 0)] * nl + [(0, w - a) for w, a in zip(widths, A.shape[nl:])])
+
+
+def ufv_concatenate(
+        frames:  typ.Sequence[UFrameData],   # pieces in order; equal stacks C; seam masks equal slot by slot
+) -> UFrameData:                             # the joined frame, at the largest padded widths of the pieces
+    """Join uniform frame pieces end to end: the uniform twin of
+    :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_concatenate` (inverse of :py:func:`ufv_segment`).
+
+    The pieces are zero-padded to common widths ``N, nD, nU, rL, rR``. At each seam the last left and right masks
+    of one piece must equal the first ones of the next, slot by slot (the join contracts slot with slot), and the
+    pieces must have one stack ``C``; otherwise ``ValueError``.
+    """
+    if len(frames) < 1:
+        raise ValueError('ufv_concatenate needs at least one piece; got none')
+    stacks = {tuple(f[0].shape[1:-2]) for f in frames}
+    if len(stacks) > 1:
+        raise ValueError('ufv_concatenate: the pieces have different stacks C %s' % sorted(stacks))
+    N, nD, nU = (max(f[k].shape[-j] for f in frames) for k, j in ((0, 1), (0, 2), (1, 2)))
+    rL, rR = max(f[2].shape[-1] for f in frames), max(f[3].shape[-1] for f in frames)
+    xnp, _, _ = get_backend(True, tree_contains_jax([f[:4] for f in frames]))
+    padded = []
+    for D, U, L, R, shape, (dm, um, lm, rm) in frames:
+        padded.append((_pad_trailing(D, (nD, N)), _pad_trailing(U, (rL, nU, rR)),
+                       _pad_trailing(L, (rL, nD, rL)), _pad_trailing(R, (rR, nD, rR)), tuple(shape),
+                       (_pad_trailing(dm, (nD,)), _pad_trailing(um, (nU,)),
+                        _pad_trailing(lm, (rL,)), _pad_trailing(rm, (rR,)))))
+    for i, (a, b) in enumerate(zip(padded[:-1], padded[1:])):
+        for name, k in (('left', 2), ('right', 3)):
+            if not np.array_equal(a[5][k][-1], b[5][k][0]):
+                raise ValueError('ufv_concatenate: at seam %d the %s mask of one piece and of the next differ (%s and '
+                                 '%s); they must agree slot by slot' % (i, name, a[5][k][-1].astype(int).tolist(),
+                                                                        b[5][k][0].astype(int).tolist()))
+    stores = tuple(xnp.concatenate([f[k] for f in padded], axis=0) for k in range(4))
+    shape = sum((f[4] for f in padded), ())
+    masks = tuple(np.concatenate([f[5][k] for f in padded], axis=0) for k in (0, 1)) + tuple(   # host np
+        np.concatenate([padded[0][5][k]] + [f[5][k][1:] for f in padded[1:]], axis=0) for k in (2, 3))
+    return stores + (shape, masks)
 
 
 def ufv_save(file, data, kind=None) -> None:  # data: (*supercores, shape, masks), e.g. a UT3Frame's .data
@@ -568,6 +666,9 @@ def ufv_lift_factors(
         ],
         curvature_damping:  typ.Union[float, NDArray],  # RELATIVE: eps = curvature_damping * ||X||_HS, >= 0
         rcond:              typ.Optional[float] = None, # relative clip; None -> the ragged default per REAL block
+        left_boundary:      typ.Union[None, typ.Literal['ones']] = 'ones',
+        right_boundary:     typ.Union[None, typ.Literal['ones']] = 'ones',
+        who:                typ.Optional[str] = None,                   # the caller named in an error; None: this function
 ) -> fv_operations.LiftFactors:                         # SUPERCORE-valued, stack C (the field shapes below)
     '''The uniform twin of :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_lift_factors`: the damped
     pseudo-inverses that lift a uniform frame's coordinates to raw core variations of its point.
@@ -597,7 +698,7 @@ def ufv_lift_factors(
     does, from the same masks).
 
     Requires an orthogonal frame (check-free, like all backend functions). Dispatch is inferred; the masks
-    stay host numpy.
+    stay host numpy. The boundary arguments are those of the ragged twin: each leg open or of size 1.
 
     Examples
     --------
@@ -630,6 +731,8 @@ def ufv_lift_factors(
     if isinstance(curvature_damping, (int, float)) and curvature_damping < 0:
         raise ValueError('ufv_lift_factors: curvature_damping must be >= 0 (it is relative to ||X||_HS); '
                          'got %r' % (curvature_damping,))
+    fv_operations.fv_require_legs_open_or_size_one(frame_data, left_boundary, right_boundary,
+                                                   who or 'ufv_lift_factors')
     down_mask, up_mask, left_mask, right_mask = frame_data[5]
     shape = frame_data[4]
     down_sc, up_sc, left_sc, right_sc = ufv_masking.ufv_apply_frame_masks(frame_data)   # guards: host masks
@@ -712,7 +815,8 @@ def ufv_tied_lift_factors(
     SHARED point -- :py:func:`ufv_lift_factors` plus, per nontrivial sharing group, the damped filter of the group's
     tied solve -- so that :py:func:`~t3toolbox.backend.algebra.utv_operations.utv_corewise_lift` lifts each group's Tucker
     slots to ONE factor direction, ``Bdot_g = M_g^{+eps} [V_i1; ...]``, solved against the companion's stacked-``S``
-    SVD (:py:func:`~t3toolbox.backend.algebra.sharing.ufv_shared_frame_data`).
+    SVD (:py:func:`~t3toolbox.backend.algebra.sharing.ufv_shared_frame_data`). The frame's boundary legs must have
+    size 1, as for the ragged twin.
 
     **The padded levels.** The uniform companion is built on the frame's padded supercores, so its group spectrum
     ``s_g`` carries, beyond the group's real levels, padded levels that the SVD does not guarantee to be exact
@@ -761,7 +865,7 @@ def ufv_tied_lift_factors(
     >>> bool(np.array_equal(theta_hat[0][0], theta_hat[0][1]))                   # one factor direction per group
     True
     '''
-    lift_factors = ufv_lift_factors(frame_data, centers, curvature_damping, rcond)
+    lift_factors = ufv_lift_factors(frame_data, centers, curvature_damping, rcond, who='ufv_tied_lift_factors')
     frame_masks = frame_data[5]
     tied_filters = []
     for gi, group in enumerate(sharing_module.nontrivial_groups(shared_data.groups)):

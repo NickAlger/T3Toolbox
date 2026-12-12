@@ -62,8 +62,8 @@ geometries, sampling kinds), whose equality decides compiled-program reuse
 
 Checkers are **per stack element** (they return a verdict of shape `stack_shape`); a safe-mode
 precondition requires **all** elements to pass. The checks are cheap in loops: the underlying
-residuals (`T3Frame.orthogonality_residual`, `T3Tangent.gauge_residual`) are cached on the frozen
-objects, so a fixed frame or tangent reused across an inner loop is contracted once. The tolerance
+residual (`T3Frame.orthogonality_residual`) is cached on the frozen frame, so a fixed frame reused
+across an inner loop is contracted once. The tolerance
 is jax-aware (`rtol_jax`, looser, when any operand is a jax array — jax defaults to float32 — else
 `rtol_numpy`).
 
