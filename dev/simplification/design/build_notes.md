@@ -465,3 +465,62 @@ eager (by 1.5 in a test case) while `L`, `R` agree to 2e-15; it is the same befo
 in an SVD, so a legitimate other frame, but frames made under `jit` and eagerly are then not equal and their
 tangents do not combine. Worth a look. A rank-0 frame now gives left ranks `(1,0,0,0)` and right ranks `(0,0,0,1)`
 with `has_minimal_ranks` False (it crashed before); rank 0 is an open question of the arc.
+
+## Step 5b: the boundary rule on the metric and gauge members; squash, cut and join (2026-12-12)
+
+**For the changelog:**
+
+- `left_boundary=`, `right_boundary=` on: `MANIFOLD` and `shared(MANIFOLD, s)`: `riesz`, `inner`, `norm`,
+  `project_ambient`, `transport`, `randn` (and the shared `project_tied`); tangents: `gauged`, `gauge_residual`,
+  `is_gauged`, `normalized`, `allclose`, `to_dense`; cotangents: `pair`, `allclose`; both layers. Each boundary leg
+  must be open or of size 1: with the default a wider leg raises `ValueError` in every mode and names `None` and
+  the way to close; with `None` the result is that of the tensor with the leg open; an array raises (a tangent's
+  `to_dense` takes closing vectors, as a T3's does).
+- `project_ambient` and `transport` work on frames of open tensors; a dense input carries the open legs as its
+  first and last axes.
+- `gauge_residual` is a method on both layers (it was a cached property).
+- Frame methods `get_minimal_ranks`, `get_tangent_space_dimension`, `has_structurally_minimal_ranks`,
+  `has_numerically_minimal_ranks(atol, …)` take the two arguments; the properties keep the default's meaning.
+- `squash_tails` on frames, base points and tangents; `segment` and `concatenate` on frames, base points, tangents
+  and cotangents; both layers. Backend: `fv_`/`tv_`/`ufv_`/`utv_squash_tails`, `_segment`, `_concatenate`;
+  `fv_require_legs_open_or_size_one`.
+- A given start frame for a fit must have boundary legs of size 1 (it raises otherwise). A start given as a T3 with
+  wide legs is closed with ones by the optimizers' first step, as before.
+- `fv_lift_factors`, `ufv_lift_factors` take the arguments; the tied lift factors and the curvature need boundary
+  size 1.
+- Fixed: the uniform `tt_squash_tails` on supercores whose two legs have different padded widths.
+
+**Checks:** a reviewer's dense reference with open legs (the open tensor with its legs as axes; the tangent space
+as the span of the slot terms; the Riesz map and projectors from it; the tied space from a tied parametrization)
+agrees with every member under the rule to 1e-14, in both layers, including uniform frames with gappy boundary
+masks and junk in the padding, and under `jit`; sampled covariances of `randn` match the projectors within Monte
+Carlo noise; 25 members per layer raise under the default, with an array, and in unsafe mode; squash, cut and join
+hold their defining identities; everything at boundary size 1 is bitwise what it was.
+
+**A correction to something I asked for.** I had the implementer make the optimizers refuse a start with wide
+boundary legs. The reviewer found the optimizers never reach that guard (their first step is a rank reduction, a
+truncation tool that closes a leg with ones by default), so `local_model` raised while the optimizers did not. On
+reflection the refusal was wrong by the project's own rule: a property is checked where the result would be wrong
+without it, and closing a T3 start with ones is harmless and is what a T3 means by default. So a T3 start is closed,
+as before, on every entry; only a given start *frame* with a wide leg is refused, since closing a frame changes it.
+
+**Calls made:**
+
+| Call | Alternative |
+|---|---|
+| The frame's rank members stay properties with the default's meaning; the open forms are methods taking the two arguments (`get_minimal_ranks`, `get_tangent_space_dimension`, `has_structurally_minimal_ranks`, `has_numerically_minimal_ranks`). **For the maintainer:** two of these are new words, and `get_minimal_ranks` is a static method of shapes on the tensor class | turn the properties into methods under their existing names, as `gauge_residual` was (about 95 call sites match `has_minimal_ranks`, many of them the tensor's own property) |
+| `gauge_residual` is a method | a cached property for the default, plus a method |
+| The rule is checked once per call, in the backend, with the message naming the member the user called | check in the frontend too |
+| A tangent's `squash_tails` takes a closing vector per frame (`(r,)` or `C + (r,)`); its `to_dense` takes that or one per tangent (`K + C + (r,)`) | one convention for both |
+| `randn(entrywise=True)` does not check the legs: its result does not depend on them | check anyway |
+| `project_ambient(method='t3svd')` raises with an open leg | carry the legs through the T3-SVD |
+| The new `utv_squash_tails`, `utv_segment`, `utv_concatenate` take bare `(V, H)`; their older neighbours take a 4-tuple with masks | the 4-tuple; settle both with the naming slice |
+
+**Noticed and left:** on a uniform stack whose elements have open legs of different real lengths,
+`project_ambient` and `transport` with `None` raise (the limitation of one real length per leg across a stack);
+`inner` and the gauge work element by element. A companion (`shared_data=`) built at another base point of the same
+layer is accepted and gives a wrong answer (7% in a test case): the existing contract, since a companion carries no
+identity. The uniform `project_ambient` fails at `d = 1` with an unhelpful error, as before this work.
+
+**Docstring guidelines, observations:** a `:py:meth:` role in a docstring's first line that wraps to a second line
+makes the docs' summary table warn; the guidelines' advice to link neighbours meets a limit of the tooling there.
