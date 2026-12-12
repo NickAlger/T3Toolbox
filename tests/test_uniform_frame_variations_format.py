@@ -48,6 +48,14 @@ _DOWN_R, _UP_R = [2, 3, 4], [3, 4, 5]            # (d,)
 _LEFT_R, _RIGHT_R = [1, 2, 3, 1], [1, 2, 2, 1]   # (d+1,)
 
 
+
+def _point_dense(frame):
+    """The point a frame holds, dense. A uniform frame still holds it; for a ragged frame converted from one (or made by
+    the backend) it is the Tucker cores under the right cores, which read the carrier ``R[0]``."""
+    if isinstance(frame, bvf.T3Frame):
+        return t3.TuckerTensorTrain(frame.down_tucker_cores, frame.right_tt_cores).to_dense()
+    return frame.to_dense()
+
 class TestUT3Frame(unittest.TestCase):
     def setUp(self):
         np.random.seed(0)
@@ -165,7 +173,7 @@ class TestUT3Frame(unittest.TestCase):
         supercores: the down supercore holds the Tucker factors at width nD, the up supercore the TT-shaped cores at
         width nU, whether the widths are passed by position (N, nD, nU, rL, rR) or by keyword."""
         np.random.seed(0)
-        F = bvf.T3Frame.from_t3(t3.TuckerTensorTrain.randn((5, 6, 7), (3, 6, 2), (1, 2, 5, 1)))
+        F = bvf.t3_orthogonal_representations(t3.TuckerTensorTrain.randn((5, 6, 7), (3, 6, 2), (1, 2, 5, 1))).frame
         down, up = [c.shape[0] for c in F.data[0]], [c.shape[1] for c in F.data[1]]      # [3, 6, 2], [2, 4, 2]
         packed = ufv_conversions.t3frame_to_ut3frame(F.data, N=8, nD=7, nU=5, rL=6, rR=3)
         masks = ufv_masking.ufv_make_frame_masks(
@@ -278,10 +286,11 @@ class TestUT3Variations(unittest.TestCase):
         section 5.2), against the ragged source variations at a frame whose stores and padded widths all differ: the
         Tucker variations' rows are the up store's (width nU), the TT variations' middle leg the down store's (nD)."""
         np.random.seed(0)
-        F, V = bvf.t3_orthogonal_representations(t3.TuckerTensorTrain.randn((5, 6, 7), (3, 6, 2), (1, 2, 5, 1)))
-        down, up = [h.shape[1] for h in V.tt_variations], [g.shape[0] for g in V.tucker_variations]   # [3,6,2], [2,4,2]
+        _p = bvf.t3_orthogonal_representations(t3.TuckerTensorTrain.randn((5, 6, 7), (3, 6, 2), (1, 2, 5, 1)))
+        F, V = _p.frame, _p.centers
+        down, up = [h.shape[1] for h in V[1]], [g.shape[0] for g in V[0]]   # [3,6,2], [2,4,2]
         self.assertEqual((down, up), ([c.shape[0] for c in F.data[0]], [c.shape[1] for c in F.data[1]]))
-        packed = ufv_conversions.t3variations_to_ut3variations(V.data, N=8, nD=7, nU=5, rL=6, rR=3)
+        packed = ufv_conversions.t3variations_to_ut3variations(V, N=8, nD=7, nU=5, rL=6, rR=3)
         named = ubv.UT3VariationsMasks(variations_down_mask=packed[3][0], variations_up_mask=packed[3][1],
                                        variations_left_mask=packed[3][2], variations_right_mask=packed[3][3])
         variations = {'positional': ubv.UT3Variations.from_t3variations(V, 8, 7, 5, 6, 3),
@@ -292,7 +301,7 @@ class TestUT3Variations(unittest.TestCase):
             with self.subTest(variations=name):
                 self.assertEqual((uV.nD, uV.nU), (7, 5))
                 self.assertEqual((uV.tucker_variations.shape, uV.tt_variations.shape), ((3, 5, 8), (3, 6, 7, 3)))
-                for i, (g, h) in enumerate(zip(V.tucker_variations, V.tt_variations)):
+                for i, (g, h) in enumerate(zip(V[0], V[1])):
                     self.assertTrue(np.array_equal(uV.tucker_variations[i][:g.shape[0], :g.shape[1]], g))
                     self.assertTrue(np.array_equal(uV.tt_variations[i][:h.shape[0], :h.shape[1], :h.shape[2]], h))
                 self.assertEqual((uV.down_ranks.tolist(), uV.up_ranks.tolist()), (down, up))
@@ -410,9 +419,9 @@ class TestUt3OrthogonalRepresentations(unittest.TestCase):
         frame, variations = ubv.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x))
         frame.validate(); variations.validate(); ubv.check_ufv_pair(frame, variations)
         rb = frame.to_t3frame()                                  # uniform frame -> ragged T3Frame
-        self.assertLess(float(np.linalg.norm(rb.to_dense() - x.to_dense())), 1e-10)
-        rframe, _ = bvf.t3_orthogonal_representations(x)                     # uniform == ragged on real parts
-        self.assertLess(float(np.linalg.norm(rb.to_dense() - rframe.to_dense())), 1e-10)
+        self.assertLess(float(np.linalg.norm(_point_dense(rb) - x.to_dense())), 1e-10)
+        rframe = bvf.t3_orthogonal_representations(x).frame                     # uniform == ragged on real parts
+        self.assertLess(float(np.linalg.norm(_point_dense(rb) - _point_dense(rframe))), 1e-10)
 
     def test_stacked_roundtrip_per_element(self):
         import t3toolbox.tucker_tensor_train as t3
@@ -422,7 +431,7 @@ class TestUt3OrthogonalRepresentations(unittest.TestCase):
         tree = frame.to_t3frame()                               # nested tree of T3Frame
         xd = x.to_dense()
         for i in range(2):
-            self.assertLess(float(np.linalg.norm(tree[i].to_dense() - xd[i])), 1e-10)
+            self.assertLess(float(np.linalg.norm(_point_dense(tree[i]) - xd[i])), 1e-10)
 
     def test_backend_path_on_raw_data(self):
         # the backend twin: raw plain-UT3 .data in -> raw (frame, variation) .data out, NO frontend objects.
@@ -438,7 +447,7 @@ class TestUt3OrthogonalRepresentations(unittest.TestCase):
         self.assertEqual(frame_data[4], (4, 5, 6))    # shape carried through
         self.assertEqual(len(frame_data[5]), 4)       # four frame rank masks
         ragged_cores = ubvc.ut3frame_to_t3frame(frame_data)   # backend uniform->ragged, all on raw .data
-        self.assertLess(float(np.linalg.norm(bvf.T3Frame(*ragged_cores).to_dense() - x.to_dense())), 1e-10)
+        self.assertLess(float(np.linalg.norm(_point_dense(bvf.T3Frame(*ragged_cores)) - x.to_dense())), 1e-10)
 
 
 class TestCrossLayerConverters(unittest.TestCase):
@@ -451,7 +460,8 @@ class TestCrossLayerConverters(unittest.TestCase):
         import t3toolbox.tucker_tensor_train as t3
         import t3toolbox.frame_variations_format as bvf
         x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1), stack_shape=ss)
-        frame, variations = bvf.t3_orthogonal_representations(x)
+        _p = bvf.t3_orthogonal_representations(x)
+        frame, variations = _p.frame, _p.centers
         return x, frame, variations
 
     def test_from_t3frame_roundtrip_unstacked(self):
@@ -459,16 +469,16 @@ class TestCrossLayerConverters(unittest.TestCase):
         UB = ubv.UT3Frame.from_t3frame(frame)              # ragged frame -> uniform
         UB.validate()
         B2 = UB.to_t3frame()                               # unstacked -> back to ragged T3Frame
-        self.assertLess(float(np.linalg.norm(B2.to_dense() - frame.to_dense())), 1e-10)
+        self.assertLess(float(np.linalg.norm(_point_dense(B2) - _point_dense(frame))), 1e-10)
 
     def test_from_t3frame_roundtrip_stacked(self):
         _, frame, _ = self._ragged_pair(ss=(2,))
         UB = ubv.UT3Frame.from_t3frame(frame)
         UB.validate()
         tree = UB.to_t3frame()                            # nested tree of T3Frame
-        bd = frame.to_dense()
+        bd = _point_dense(frame)
         for i in range(2):
-            self.assertLess(float(np.linalg.norm(tree[i].to_dense() - bd[i])), 1e-10)
+            self.assertLess(float(np.linalg.norm(_point_dense(tree[i]) - bd[i])), 1e-10)
 
     def test_from_t3frame_extra_padding_still_roundtrips(self):
         # padding-invariance: forcing larger pad than the natural max must not change the represented point.
@@ -476,7 +486,7 @@ class TestCrossLayerConverters(unittest.TestCase):
         UB = ubv.UT3Frame.from_t3frame(frame, N=10, nD=8, nU=8, rL=6, rR=6)
         UB.validate()
         self.assertEqual((UB.N, UB.nD, UB.nU, UB.rL, UB.rR), (10, 8, 8, 6, 6))
-        self.assertLess(float(np.linalg.norm(UB.to_t3frame().to_dense() - frame.to_dense())), 1e-10)
+        self.assertLess(float(np.linalg.norm(_point_dense(UB.to_t3frame()) - _point_dense(frame))), 1e-10)
 
     def test_padded_sizes_below_raise(self):
         # padding never truncates: each size one below the largest it pads raises, backend and frontend.
@@ -487,7 +497,7 @@ class TestCrossLayerConverters(unittest.TestCase):
             converters = {
                 'frame backend':       lambda **kw: ufv_conversions.t3frame_to_ut3frame(frame.data, **kw),
                 'frame frontend':      lambda **kw: ubv.UT3Frame.from_t3frame(frame, **kw),
-                'variations backend':  lambda **kw: ufv_conversions.t3variations_to_ut3variations(variations.data, **kw),
+                'variations backend':  lambda **kw: ufv_conversions.t3variations_to_ut3variations(variations, **kw),
                 'variations frontend': lambda **kw: ubv.UT3Variations.from_t3variations(variations, **kw),
             }
             for name, size in tight.items():
@@ -502,19 +512,19 @@ class TestCrossLayerConverters(unittest.TestCase):
         _, _, variations = self._ragged_pair()
         UV = ubv.UT3Variations.from_t3variations(variations)   # ragged variations -> uniform
         UV.validate()
-        V2 = UV.to_t3variations()                              # unstacked -> back to ragged T3Variations
-        self.assertTrue(np.allclose(cw.corewise_norm(cw.corewise_sub(V2.data, variations.data)), 0.0))
+        V2 = UV.to_t3variations()                              # unstacked -> back to ragged coordinates
+        self.assertTrue(np.allclose(cw.corewise_norm(cw.corewise_sub(V2, variations)), 0.0))
 
     def test_from_t3variations_roundtrip_stacked(self):
         import t3toolbox.backend.base.corewise as cw
         _, _, variations = self._ragged_pair(ss=(2,))
         UV = ubv.UT3Variations.from_t3variations(variations)
         UV.validate()
-        tree = UV.to_t3variations()                           # nested tree of T3Variations
-        unstacked = variations.unstack()
+        tree = UV.to_t3variations()                           # nested tree of ragged coordinates
+        unstacked = [tuple(tuple(c[i] for c in fam) for fam in variations) for i in range(2)]
         for i in range(2):
             self.assertTrue(np.allclose(
-                cw.corewise_norm(cw.corewise_sub(tree[i].data, unstacked[i].data)), 0.0))
+                cw.corewise_norm(cw.corewise_sub(tree[i], unstacked[i])), 0.0))
 
 
 class TestBasePointAndDtype(unittest.TestCase):
@@ -533,32 +543,32 @@ class TestBasePointAndDtype(unittest.TestCase):
 
     def test_to_dense_reconstructs_base_point(self):
         x, _, frame, _ = self._frame()
-        self.assertLess(float(np.linalg.norm(frame.to_dense() - x.to_dense())), 1e-10)
+        self.assertLess(float(np.linalg.norm(_point_dense(frame) - x.to_dense())), 1e-10)
 
     def test_to_ut3_matches_to_dense_and_x(self):
         import t3toolbox.uniform_tucker_tensor_train as ut3
         x, _, frame, _ = self._frame()
         ub = frame.to_ut3()
         self.assertIsInstance(ub, ut3.UniformTuckerTensorTrain)
-        self.assertTrue(np.allclose(ub.to_dense(), frame.to_dense()))   # to_dense == to_ut3().to_dense()
+        self.assertTrue(np.allclose(_point_dense(ub), _point_dense(frame)))   # to_dense == to_ut3().to_dense()
         self.assertTrue(np.allclose(ub.to_dense(), x.to_dense()))       # and reconstructs x
 
     def test_to_dense_stacked(self):
         x, _, frame, _ = self._frame(ss=(2,))
         self.assertEqual(frame.stack_shape, (2,))
-        self.assertTrue(np.allclose(frame.to_dense(), x.to_dense()))
+        self.assertTrue(np.allclose(_point_dense(frame), x.to_dense()))
 
     def test_from_ut3_reconstructs_x(self):
         x, ux, _, _ = self._frame()
         frame2 = ubv.UT3Frame.from_ut3(ux)
         self.assertIsInstance(frame2, ubv.UT3Frame)
-        self.assertLess(float(np.linalg.norm(frame2.to_dense() - x.to_dense())), 1e-10)
+        self.assertLess(float(np.linalg.norm(_point_dense(frame2) - x.to_dense())), 1e-10)
 
     def test_frame_dtype_copy_repr(self):
         import t3toolbox.backend.base.common as common
         _, _, frame, _ = self._frame()
         cp = frame.copy()
-        self.assertTrue(np.allclose(cp.to_dense(), frame.to_dense()))
+        self.assertTrue(np.allclose(_point_dense(cp), _point_dense(frame)))
         # deep copy: supercores are independent arrays (mirrors ragged T3Frame.copy)
         self.assertTrue(all(not np.shares_memory(a, b) for a, b in zip(cp.supercores, frame.supercores)))
         self.assertFalse(frame.contains_jax)
@@ -626,7 +636,7 @@ class TestStackUnstack(unittest.TestCase):
         xd = x.to_dense()
         for i in range(2):
             tree[i].validate()
-            self.assertLess(float(np.linalg.norm(tree[i].to_dense() - xd[i])), 1e-10)
+            self.assertLess(float(np.linalg.norm(_point_dense(tree[i]) - xd[i])), 1e-10)
 
     def test_unstacked_unstack_returns_single_object(self):
         _, frame, _ = self._frame(())
@@ -640,14 +650,14 @@ class TestStackUnstack(unittest.TestCase):
         xs = [t3.TuckerTensorTrain.randn((4, 5, 6), (2, 2, 2), (1, 2, 2, 1)),
               t3.TuckerTensorTrain.randn((4, 5, 6), (3, 3, 2), (1, 1, 2, 1))]
         pad = dict(N=6, nD=4, nU=4, rL=3, rR=3)        # common padded dims so they stack
-        ubases = [ubv.UT3Frame.from_t3frame(bvf.t3_orthogonal_representations(x)[0], **pad) for x in xs]
+        ubases = [ubv.UT3Frame.from_t3frame(bvf.t3_orthogonal_representations(x).frame, **pad) for x in xs]
         stacked = ubv.UT3Frame.stack(ubases)
         stacked.validate()
         self.assertEqual(stacked.stack_shape, (2,))
         self.assertFalse(np.array_equal(stacked.masks.down_mask[:, 0], stacked.masks.down_mask[:, 1]))  # ranks vary
         tree = stacked.unstack()
         for i, x in enumerate(xs):
-            self.assertLess(float(np.linalg.norm(tree[i].to_dense() - x.to_dense())), 1e-10)
+            self.assertLess(float(np.linalg.norm(_point_dense(tree[i]) - x.to_dense())), 1e-10)
 
 
 class TestVariationLinearAlgebra(unittest.TestCase):
@@ -669,12 +679,13 @@ class TestVariationLinearAlgebra(unittest.TestCase):
     def test_vector_space_ops_match_ragged(self):
         frame, v = self._pair()
         w = ubv.UT3Variations.randn_like(frame)          # second tangent at the SAME frame (same mask)
-        rv, rw = v.to_t3variations(), w.to_t3variations()
-        self.assertEqual(self._cerr((v + w).to_t3variations().data, (rv + rw).data), 0.0)
-        self.assertEqual(self._cerr((v - w).to_t3variations().data, (rv - rw).data), 0.0)
-        self.assertEqual(self._cerr((2.5 * v).to_t3variations().data, (2.5 * rv).data), 0.0)
-        self.assertEqual(self._cerr((v * 2.5).to_t3variations().data, (2.5 * rv).data), 0.0)  # __rmul__
-        self.assertEqual(self._cerr((-v).to_t3variations().data, (-rv).data), 0.0)
+        import t3toolbox.backend.base.corewise as cw
+        rv, rw = v.to_t3variations(), w.to_t3variations()         # ragged coordinates
+        self.assertEqual(self._cerr((v + w).to_t3variations(), cw.corewise_add(rv, rw)), 0.0)
+        self.assertEqual(self._cerr((v - w).to_t3variations(), cw.corewise_sub(rv, rw)), 0.0)
+        self.assertEqual(self._cerr((2.5 * v).to_t3variations(), cw.corewise_scale(rv, 2.5)), 0.0)
+        self.assertEqual(self._cerr((v * 2.5).to_t3variations(), cw.corewise_scale(rv, 2.5)), 0.0)  # __rmul__
+        self.assertEqual(self._cerr((-v).to_t3variations(), cw.corewise_neg(rv)), 0.0)
 
     def test_ops_preserve_mask(self):
         frame, v = self._pair()
@@ -687,8 +698,10 @@ class TestVariationLinearAlgebra(unittest.TestCase):
         s = v.sum_stack()
         s.validate()
         self.assertEqual(s.stack_shape, ())
-        tree = v.to_t3variations()                       # 3 ragged T3Variations
-        self.assertEqual(self._cerr(s.to_t3variations().data, (tree[0] + tree[1] + tree[2]).data), 0.0)
+        import t3toolbox.backend.base.corewise as cw
+        tree = v.to_t3variations()                       # 3 ragged coordinate pairs
+        self.assertEqual(self._cerr(s.to_t3variations(), cw.corewise_add(cw.corewise_add(tree[0], tree[1]), tree[2])),
+                         0.0)
 
     def test_sum_stack_over_varying_masks_ignores_garbage(self):
         # The masks OR over the stack, so a slot that is padding in one element can be real in the sum; the
@@ -797,9 +810,9 @@ class TestVariationLinearAlgebra(unittest.TestCase):
         import t3toolbox.frame_variations_format as bvf
         pad = dict(N=6, nD=4, nU=4, rL=3, rR=3)
         v1 = ubv.UT3Variations.from_t3variations(
-            bvf.t3_orthogonal_representations(t3.TuckerTensorTrain.randn((4, 5, 6), (2, 2, 2), (1, 2, 2, 1)))[1], **pad)
+            bvf.t3_orthogonal_representations(t3.TuckerTensorTrain.randn((4, 5, 6), (2, 2, 2), (1, 2, 2, 1))).centers, **pad)
         v2 = ubv.UT3Variations.from_t3variations(
-            bvf.t3_orthogonal_representations(t3.TuckerTensorTrain.randn((4, 5, 6), (3, 3, 2), (1, 1, 2, 1)))[1], **pad)
+            bvf.t3_orthogonal_representations(t3.TuckerTensorTrain.randn((4, 5, 6), (3, 3, 2), (1, 1, 2, 1))).centers, **pad)
         self.assertEqual(v1.uniform_structure, v2.uniform_structure)   # same padded structure...
         self.assertNotEqual(v1.masks, v2.masks)                        # ...but different rank masks
         with self.assertRaises(ValueError):
@@ -827,7 +840,7 @@ class TestReverseOrthogonalizeRandom(unittest.TestCase):
         frame.reverse().validate()
         # Nick's correctness lens: reverse commutes with conversion
         self.assertLess(float(np.linalg.norm(
-            frame.reverse().to_t3frame().to_dense() - frame.to_t3frame().reverse().to_dense())), 1e-10)
+            _point_dense(frame.reverse().to_t3frame()) - _point_dense(frame.to_t3frame().reverse()))), 1e-10)
 
     def test_frame_reverse_involution(self):
         for ss in [(), (2,)]:
@@ -839,10 +852,10 @@ class TestReverseOrthogonalizeRandom(unittest.TestCase):
     def test_variations_reverse_commutes_and_involution(self):
         _, _, var = self._pair()
         var.reverse().validate()
-        self.assertEqual(self._cerr(var.reverse().to_t3variations().data,
-                                    var.to_t3variations().reverse().data), 0.0)
-        self.assertEqual(self._cerr(var.reverse().reverse().to_t3variations().data,
-                                    var.to_t3variations().data), 0.0)
+        import t3toolbox.backend.algebra.tt_operations as tt_operations
+        reverse = lambda c: (tuple(c[0][::-1]), tt_operations.tt_reverse(c[1]))
+        self.assertEqual(self._cerr(var.reverse().to_t3variations(), reverse(var.to_t3variations())), 0.0)
+        self.assertEqual(self._cerr(var.reverse().reverse().to_t3variations(), var.to_t3variations()), 0.0)
 
     def test_orthogonalize_reconstructs_base_point(self):
         x, frame, _ = self._pair()
@@ -951,15 +964,18 @@ class TestUT3FrameCheckers(unittest.TestCase):
 
     def test_is_consistent_matches_oracle(self):
         frame = self._frame(ss=(2,))
-        self.assertTrue(np.array_equal(frame.is_consistent(), self._oracle(frame, lambda b: b.is_consistent())))
+        import t3toolbox.backend.algebra.fv_operations as fvo
+        self.assertTrue(np.array_equal(frame.is_consistent(), self._oracle(
+            frame, lambda b: fvo.fv_frame_consistency_residual(b.data) <= 1e-9)))
         self.assertTrue(frame.is_consistent().all())
 
     # ---- is_consistent through the cached consistency_residual and the uniform twin (graded messages, P4) ----
     def _ragged_residuals(self, frame):  # the ragged residual of every stack element, via to_t3frame
+        import t3toolbox.backend.algebra.fv_operations as fvo
         tree = frame.to_t3frame()
         if frame.stack_shape == ():
-            return np.asarray(tree.consistency_residual)
-        return np.array([float(tree[i].consistency_residual) for i in range(frame.stack_shape[0])])
+            return np.asarray(fvo.fv_frame_consistency_residual(tree.data))
+        return np.array([float(fvo.fv_frame_consistency_residual(tree[i].data)) for i in range(frame.stack_shape[0])])
 
     def _with_right(self, frame, right_sc):
         return ubv.UT3Frame(frame.down_tucker_supercore, frame.up_tt_supercore, frame.left_tt_supercore,
@@ -988,7 +1004,9 @@ class TestUT3FrameCheckers(unittest.TestCase):
         right_sc[1, 2] *= 1.5                                             # site 1, stack element 2 only
         bad = self._with_right(frame, right_sc)
         self.assertTrue(np.array_equal(bad.is_consistent(), np.array([True, True, False])))
-        self.assertTrue(np.array_equal(bad.is_consistent(), self._oracle(bad, lambda b: b.is_consistent())))
+        import t3toolbox.backend.algebra.fv_operations as fvo
+        self.assertTrue(np.array_equal(bad.is_consistent(), self._oracle(
+            bad, lambda b: fvo.fv_frame_consistency_residual(b.data) <= 1e-9)))
         self.assertTrue(bad.is_consistent(rtol=10.0).all())               # rtol is the threshold
 
     def test_consistency_residual_is_computed_once(self):
@@ -1051,8 +1069,8 @@ class TestNonMinimalUniformFrame(unittest.TestCase):
                 self.assertFalse(bool(np.all(x.has_minimal_ranks)))
                 uf = ubv.UT3Frame.from_ut3(ut3.UniformTuckerTensorTrain.from_t3(x))
                 self.assertTrue(bool(np.all(uf.is_orthogonal())), float(np.max(np.asarray(uf.orthogonality_residual))))
-                rf = fvf.T3Frame.from_t3(x)
-                self.assertLess(float(np.max(np.abs(np.asarray(uf.to_dense()) - np.asarray(rf.to_dense())))),
+                rf = fvf.t3_orthogonal_representations(x).frame
+                self.assertLess(float(np.max(np.abs(np.asarray(uf.to_dense()) - np.asarray(x.to_dense())))),
                                 1e-9 * (1 + float(np.max(np.abs(np.asarray(x.to_dense()))))))
                 down, up, left, right = uf.data[5]
                 ref = (tuple(D.shape[-2] for D in rf.down_tucker_cores), tuple(U.shape[-2] for U in rf.up_tt_cores),
@@ -1146,7 +1164,7 @@ class TestPadSafeFrame(unittest.TestCase):
         gauge-invariant quantities are comparable across representations."""
         np.random.seed(0)
         x = t3.TuckerTensorTrain.randn((5, 6, 7), (3, 3, 3), (1, 3, 3, 1))   # numerically full rank
-        rframe, _ = bvf.t3_orthogonal_representations(x)
+        rframe = bvf.t3_orthogonal_representations(x).frame
         uf = ubv.UT3Frame.from_ut3(ut3.UniformTuckerTensorTrain.from_t3(x))
         mdown = ufv_masking.ufv_apply_frame_masks(uf.data)[0]
         for i, D_r in enumerate(rframe.data[0]):             # down_tucker_cores, (n_i, N_i) each
@@ -1221,13 +1239,13 @@ class TestGarbageInputRobustness(unittest.TestCase):
                 for a, b in zip(Bg.apply_masks().supercores, B.apply_masks().supercores):
                     self.assertLessEqual(_relerr(a, b), 1e-12)
                 if not ss:                                     # cross-layer converter on a dirty frame
-                    self.assertLessEqual(_relerr(Bg.to_t3frame().to_dense(), B.to_t3frame().to_dense()), 1e-9)
+                    self.assertLessEqual(_relerr(_point_dense(Bg.to_t3frame()), _point_dense(B.to_t3frame())), 1e-9)
 
     def test_frame_to_t3frame_stacked_garbage_robust(self):
         B, _ = ubv.ut3_orthogonal_representations(self._ux((2,), False))
         tree_c, tree_g = B.to_t3frame(), _corrupt(B).to_t3frame()
         for i in range(2):
-            self.assertLessEqual(_relerr(tree_g[i].to_dense(), tree_c[i].to_dense()), 1e-9)
+            self.assertLessEqual(_relerr(_point_dense(tree_g[i]), _point_dense(tree_c[i])), 1e-9)
 
     def test_variations_garbage_robust(self):
         for ss, fp in self._CONFIGS:

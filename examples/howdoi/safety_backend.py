@@ -15,10 +15,10 @@ from t3toolbox.backend.algebra import fv_operations, tv_operations
 
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-point = t3t.MANIFOLD.frame(x)
+point = t3t.MANIFOLD.base_point(x).frame
 frame = point.data                             # (down, up, left, right) cores
-u = t3t.MANIFOLD.randn(point).variations.data  # (tucker_variations, tt_variations), gauged
-g = t3t.COREWISE.randn(point).variations.data  # not gauged
+u = t3t.MANIFOLD.randn(point).coordinates  # (tucker_variations, tt_variations), gauged
+g = t3t.COREWISE.randn(point).coordinates  # not gauged
 U, G = tv_operations.tv_to_dense(frame, u), tv_operations.tv_to_dense(frame, g)
 
 print(np.isclose(cw.corewise_dot(u, g), np.sum(U * G)))  # wrong, and no error
@@ -41,7 +41,7 @@ except ValueError as e:
 with safety.unsafe():
     checked_inner(frame, u, g)  # not checked
 
-other = t3t.MANIFOLD.frame(t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))).data
+other = t3t.MANIFOLD.base_point(t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))).frame.data
 print(safety.frames_equal(frame, frame), safety.frames_equal(frame, other))
 
 from t3toolbox.backend.algebra import sharing as backend_sharing

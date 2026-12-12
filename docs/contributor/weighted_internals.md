@@ -56,11 +56,12 @@ canonical Grasedyck–Kramer weight `T3FrameWeights.from_t3weights(T3Weights.fro
 ### Two checks, for two pairings
 
 - **`fv_weights_consistent(variations, weights)`: the trailing rule, blind to the frame.** The
-  weight's stack is the trailing part of the variations' stack, the same rule `check_fv_pair` applies to
-  a frame and its variations, with the weight in the frame's place. It is blind to the frame because the
+  weight's stack is the trailing part of the variations' stack, the same rule a `T3Tangent` applies to
+  its frame and its coordinates, with the weight in the frame's place. It is blind to the frame because the
   variations are, and because the standalone `fv_absorb_weights(variations, weights)` has no frame to
   consult.
-- **`check_fw_pair(frame, weights)`: the exact stack, where the frame is present.** A `K + C` weight
+- **`_check_fw_pair(frame, weights)` (private, in `frame_variations_format`): the exact stack, where the
+  frame is present.** A `K + C` weight
   passes the trailing rule (it reads as `K + C` base points with one tangent each, a coherent object but
   not this frame's metric), so only here is there enough information to reject it.
   `T3Tangent.weighted_norm`, `weighted_inner` and `absorb_weights` call it.

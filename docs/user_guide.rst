@@ -152,10 +152,11 @@ Under certain *gauge conditions*, the representation of a tangent vector by its 
 and performing linear algebra with the variation is equivalent to performing the corresponding linear
 algebra operations with the dense tensor.
 
-In the frontend these are the ``T3Frame`` / ``T3Variations`` classes
-(:py:func:`~t3toolbox.frame_variations_format.t3_orthogonal_representations` builds them from a
-``TuckerTensorTrain``), and a ``T3Tangent`` bundles the pair. The Hilbert-Schmidt metric lives on
-the ``MANIFOLD`` geometry (``MANIFOLD.inner`` / ``norm`` / ``project`` / ``retract`` / ``transport``);
+In the frontend the frame is a ``T3Frame``; the point with its frame is a ``T3BasePoint``
+(:py:func:`~t3toolbox.frame_variations_format.t3_orthogonal_representations` builds it from a
+``TuckerTensorTrain``), a ``T3Tangent`` is a frame with the variations as its coordinates, and a
+``T3Cotangent`` a covector at a frame. The Hilbert-Schmidt metric lives on the ``MANIFOLD`` geometry
+(``MANIFOLD.inner`` / ``norm`` / ``riesz`` / ``retract`` / ``transport``);
 the Euclidean coordinate metric on the same tangent coordinates is the ``COREWISE`` geometry.
 To optimize with the Tucker factors constrained equal within groups of modes, wrap either geometry
 with ``shared(geometry, sharing)`` -- the shared-factor (SF-T3) submanifold, :doc:`sharing`.
@@ -201,7 +202,7 @@ looks like this::
 Batching and stacking
 ---------------------
 
-A single ``TuckerTensorTrain`` / ``T3Frame`` / ``T3Variations`` can hold a whole **batch** of objects
+A single ``TuckerTensorTrain`` / ``T3Frame`` / ``T3Tangent`` can hold a whole **batch** of objects
 at once. Every core is stored as ``core.shape == stack_shape + (tensor/rank axes)``, so operations
 vectorize over the leading ``stack_shape``.
 
@@ -215,7 +216,7 @@ Axes are ordered **frame-inner**: ``W + K + C + (tensor axes)``. For example, wi
 (``C``), 3 tangent vectors at each (``K``), probed by 4 probe-sets (``W``), every array's shape is::
 
     frame Tucker core  D_i   (T3Frame)        C            (2,)      + (n_i, N_i)
-    variation core    V_i   (T3Variations)   K + C        (3, 2)    + (n_i, N_i)
+    variation core    V_i   (T3Tangent)      K + C        (3, 2)    + (n_i, N_i)
     probe vector      w_i   (ww)             W            (4,)      + (N_i,)
     forward probe     z_i   (tangent.probe)  W + K + C     (4, 3, 2) + (N_i,)
 
@@ -298,7 +299,7 @@ The one exception is **pure constructors with no array inputs** -- ``TuckerTenso
 ``zeros`` / ``ones`` / ``load`` and their backend twins -- which take a ``use_jax`` flag, because
 there is nothing to infer from. Factories that do take an existing object infer from it.
 
-The frontend classes (``TuckerTensorTrain``, ``T3Frame``, ``T3Variations``, ``T3Tangent``, their
+The frontend classes (``TuckerTensorTrain``, ``T3Frame``, ``T3BasePoint``, ``T3Tangent``, ``T3Cotangent``, their
 uniform twins ``UniformTuckerTensorTrain`` / ``UT3Frame`` / ``UT3Variations`` / ``UT3Tangent``, the
 weight classes, the local model ``fitting.LocalModel``) are registered jax **pytrees**, so ``jax.jit``
 / ``grad`` / ``vmap`` apply to frontend methods directly. Two design points make jit practical:

@@ -14,10 +14,10 @@ from t3toolbox.backend.algebra import tv_operations
 
 np.random.seed(0)
 xs = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), stack_shape=(2,))
-point = t3t.MANIFOLD.frame(xs)
+point = t3t.MANIFOLD.base_point(xs).frame
 frame = point.data                                                 # stack C = (2,)
-u = t3t.MANIFOLD.randn(point, stack_shape=(4,)).variations.data   # stack K + C = (4, 2)
-v = t3t.MANIFOLD.randn(point, stack_shape=(4,)).variations.data
+u = t3t.MANIFOLD.randn(point, stack_shape=(4,)).coordinates   # stack K + C = (4, 2)
+v = t3t.MANIFOLD.randn(point, stack_shape=(4,)).coordinates
 U, V = tv_operations.tv_to_dense(frame, u), tv_operations.tv_to_dense(frame, v)
 print(frame[0][0].shape[:-2], u[0][0].shape[:-2], U.shape)
 

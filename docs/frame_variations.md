@@ -1,7 +1,7 @@
 # The frame-variations representation (and why the cores are numbered as they are)
 
-A tangent vector to the fixed-rank manifold is stored as a **frame** plus **variations**
-(`T3Frame` + `T3Variations`, bundled as a `T3Tangent`). This note explains what those cores *mean*, why
+A tangent vector to the fixed-rank manifold is stored as a **frame** plus **variations**, its
+coordinates (`T3Frame` and a pair of tuples of arrays, bundled as a `T3Tangent`). This note explains what those cores *mean*, why
 there are `d` of each but `d+1` rank/bond indices, and why the variations behave like plain **coordinates**
 — which is what makes `corewise` linear algebra (and the weighted metric, `T3FrameWeights`) work.
 
@@ -43,7 +43,7 @@ gauged tangent, `v_X`, whose only nonzero variation is the **last TT variation**
 `L(d-1)`-adjacent slot). Keeping the carriers `L(d-1)` / `R0` means:
 
 - there is a **canonical, non-arbitrary place** to put the base-point term (rather than picking one of the
-  `d` cores by fiat), so `T3Tangent.to_t3(include_shift=True)` can fold the point back in; and
+  `d` cores by fiat), so `x + v` is `(x.as_tangent() + v).to_t3()` with `x` a `T3BasePoint`; and
 - every family has a **uniform length `d`** with uniform bond indexing, which is an enormous win for **code
   reuse and off-by-one safety** — the numbering headaches (the "`0`-th right core sits in a different place
   than the `0`-th left core") largely disappear. This was a deliberate, hard-won choice: the austere
@@ -58,8 +58,8 @@ genuinely per-mode are the variation cores and their adjacent edges.
 When the frame is **orthonormal** and the variations are **gauged** (`Dᵢ Vᵢᵀ = 0`; `Lᵢ` left-orthogonal
 against all but the last `Hᵢ` — Appendix A.3 of the T4S paper), something powerful happens: **plain
 "dumb" corewise linear algebra on the variation cores faithfully equals Hilbert–Schmidt linear algebra on
-the tangent vectors they represent.** Adding variations adds tangents; `corewise_norm`/`corewise_inner`
-of the variations *is* the HS norm/inner (see `T3Tangent.corewise_norm` vs `MANIFOLD.norm`). The variation
+the tangent vectors they represent.** Adding variations adds tangents; `coordinate_norm`/`coordinate_dot`
+of the variations *is* the HS norm/inner (see `T3Tangent.coordinate_norm` vs `MANIFOLD.norm`). The variation
 cores are, in this gauge, an orthonormal **coordinate system** for the tangent space.
 
 That is exactly why the minimal `T3Tangent` stores only `(frame, variations)` and derives everything else,

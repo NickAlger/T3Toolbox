@@ -43,7 +43,7 @@ class TestStackConverters(unittest.TestCase):
 
     def _fv(self, K, C):
         x = t3.TuckerTensorTrain.randn(*_STRUCT, stack_shape=C)
-        frame = t3m.MANIFOLD.frame(x)
+        frame = t3m.MANIFOLD.base_point(x).frame
         v = t3m.COREWISE.randn(frame, stack_shape=K)
         return frame, v
 
@@ -51,20 +51,20 @@ class TestStackConverters(unittest.TestCase):
         for K, C in [((2, 3), (2, 2)), ((2,), ()), ((2, 3), ())]:
             with self.subTest(K=K, C=C):
                 frame, v = self._fv(K, C)
-                fd, vd = frame.data, v.variations.data
+                fd, vd = frame.data, v.coordinates
                 tree = tv.tv_unstack_tangent_stack(fd, vd)       # K-shaped tree of variations (stack C)
                 for kk in np.ndindex(*K):
                     self.assertLess(_tree_relerr(_slice_tree(vd, kk), _leaf(tree, kk)), 1e-15)
                 self.assertLess(_tree_relerr(vd, tv.tv_stack_tangent_stack(tree)), 1e-15)
                 # frontend round-trip
                 v2 = t3m.T3Tangent.stack_tangents(v.unstack_tangents())
-                self.assertLess(_tree_relerr(vd, v2.variations.data), 1e-15)
+                self.assertLess(_tree_relerr(vd, v2.coordinates), 1e-15)
 
     def test_frame_stack_roundtrip_and_leaves(self):
         for K, C in [((2, 3), (2, 2)), ((), (3,)), ((2,), (2, 2))]:
             with self.subTest(K=K, C=C):
                 frame, v = self._fv(K, C)
-                fd, vd = frame.data, v.variations.data
+                fd, vd = frame.data, v.coordinates
                 tree = tv.tv_unstack_frame_stack(fd, vd)         # C-shaped tree of (frame, vars) pairs
                 for cc in np.ndindex(*C):
                     fl, vl = _leaf(tree, cc)
@@ -79,12 +79,12 @@ class TestStackConverters(unittest.TestCase):
                 self.assertLess(_tree_relerr(vd, vd2), 1e-15)
                 # frontend round-trip
                 v3 = t3m.T3Tangent.stack_frame(v.unstack_frame())
-                self.assertLess(_tree_relerr(vd, v3.variations.data), 1e-15)
+                self.assertLess(_tree_relerr(vd, v3.coordinates), 1e-15)
                 self.assertLess(_tree_relerr(fd, v3.frame.data), 1e-15)
 
     def test_frame_stack_empty_C_is_identity(self):
         frame, v = self._fv((2,), ())
-        fd, vd = frame.data, v.variations.data
+        fd, vd = frame.data, v.coordinates
         fl, vl = tv.tv_unstack_frame_stack(fd, vd)               # C=(): a single (frame, vars) pair
         self.assertLess(_tree_relerr(fd, fl) + _tree_relerr(vd, vl), 1e-15)
         fd2, vd2 = tv.tv_stack_frame_stack((fl, vl))
@@ -107,9 +107,9 @@ class TestObliqueGaugeProjection(unittest.TestCase):
                     shape, tr, ttr = struct
                     d = len(shape)
                     x = t3.TuckerTensorTrain.randn(shape, tr, ttr, stack_shape=C)
-                    frame = t3m.MANIFOLD.frame(x)
+                    frame = t3m.MANIFOLD.base_point(x).frame
                     v = t3m.COREWISE.randn(frame, stack_shape=K)
-                    fd, vd = frame.data, v.variations.data
+                    fd, vd = frame.data, v.coordinates
                     ob = tv.tv_oblique_gauge_projection(fd, vd)
                     dense = tv.tv_to_dense(fd, vd)
                     self.assertLess(float(np.linalg.norm(tv.tv_to_dense(fd, ob) - dense)),
@@ -168,7 +168,7 @@ class TestGaugeResidualScale(unittest.TestCase):
     _STACKS = [((), ()), ((2,), ()), ((), (3,)), ((2,), (3,)), ((2, 3), (2,))]   # (K, C)
 
     def _tangents(self, K, C, struct=_STRUCT):
-        frame = t3m.MANIFOLD.frame(t3.TuckerTensorTrain.randn(*struct, stack_shape=C))
+        frame = t3m.MANIFOLD.base_point(t3.TuckerTensorTrain.randn(*struct, stack_shape=C)).frame
         return frame, (t3m.MANIFOLD.randn(frame, stack_shape=K), t3m.COREWISE.randn(frame, stack_shape=K),
                        t3m.MANIFOLD.randn(frame, stack_shape=K) * 1e10, t3m.T3Tangent.zeros(frame, stack_shape=K))
 
@@ -178,18 +178,18 @@ class TestGaugeResidualScale(unittest.TestCase):
                 frame, vs = self._tangents(K, C, struct)
                 for i, v in enumerate(vs):
                     with self.subTest(struct=struct, K=K, C=C, i=i):
-                        ref = _tv_gauge_residual_b6ad78b(frame.data, v.variations.data)
-                        default = tv.tv_gauge_residual(frame.data, v.variations.data)
+                        ref = _tv_gauge_residual_b6ad78b(frame.data, v.coordinates)
+                        default = tv.tv_gauge_residual(frame.data, v.coordinates)
                         self.assertEqual(np.shape(default), K + C)
                         self.assertTrue(np.allclose(default, ref, rtol=1e-13, atol=0.0))
-                        for got in (tv.tv_gauge_residual(frame.data, v.variations.data, scale=None),
+                        for got in (tv.tv_gauge_residual(frame.data, v.coordinates, scale=None),
                                     v.gauge_residual):                      # a leaf tangent: the same code path
                             self.assertEqual(np.asarray(got).tobytes(), np.asarray(default).tobytes())
 
     def test_explicit_scale_is_a_floor(self):
         for K, C in self._STACKS:
             frame, (_, v, _, _) = self._tangents(K, C)                     # ungauged: residual O(1)
-            fd, vd = frame.data, v.variations.data
+            fd, vd = frame.data, v.coordinates
             own = cw.corewise_stack_norm(vd, len(K + C))
             default = tv.tv_gauge_residual(fd, vd)
             with self.subTest(K=K, C=C):
@@ -204,7 +204,7 @@ class TestGaugeResidualScale(unittest.TestCase):
     def test_scale_broadcasts_over_the_stack(self):
         for K, C in self._STACKS:
             frame, (_, v, _, _) = self._tangents(K, C)
-            fd, vd = frame.data, v.variations.data
+            fd, vd = frame.data, v.coordinates
             full = np.broadcast_to(7.5e3, K + C)
             ref = tv.tv_gauge_residual(fd, vd, scale=full)
             with self.subTest(K=K, C=C):
@@ -221,4 +221,4 @@ class TestGaugeResidualScale(unittest.TestCase):
         for bad in (np.ones(2), np.ones((4, 2, 3)), np.ones((2, 3, 1)), np.ones(5)):
             with self.subTest(shape=bad.shape):
                 with self.assertRaises(ValueError):
-                    tv.tv_gauge_residual(frame.data, v.variations.data, scale=bad)
+                    tv.tv_gauge_residual(frame.data, v.coordinates, scale=bad)

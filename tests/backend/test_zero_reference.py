@@ -171,8 +171,8 @@ class TestZeroPointFrame(unittest.TestCase):
     def test_structural_errors(self):
         """A stacked template is not supported (the optimizers' unstacked contract), on either layer; a
         sharing group needs one factor shape."""
-        stacked = t3m.MANIFOLD.frame(t3.TuckerTensorTrain.randn((5, 6, 7), (2, 2, 2), (1, 2, 2, 1),
-                                                                stack_shape=(2,))).data
+        stacked = t3m.MANIFOLD.base_point(t3.TuckerTensorTrain.randn((5, 6, 7), (2, 2, 2), (1, 2, 2, 1),
+                                                                stack_shape=(2,))).frame.data
         with self.assertRaisesRegex(NotImplementedError, '_require_unstacked'):
             fvo.fv_zero_point_frame(stacked)
         ux = ut3.UniformTuckerTensorTrain.from_t3(

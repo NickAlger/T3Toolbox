@@ -78,7 +78,7 @@ def forward(obj, kind, sample, pp, order):
 
 def tangent_transpose(cls, kind, residual, sample, pp, frame, order, sum_over_probes=False):
     """``cls.<kind>_derivatives_transpose(residual, sample, pp, frame, order, sum_over_probes)``,
-    ``cls`` the ``T3Tangent`` or the ``UT3Tangent`` class."""
+    ``cls`` the ``T3Frame`` (the transposes are its methods) or the ``UT3Tangent`` class."""
     method, jet = _jet(kind, sample, pp, frame.shape)
     c = _scale(method, order, residual)
     if cls is ut3m.UT3Tangent:

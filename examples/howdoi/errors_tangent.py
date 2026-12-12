@@ -13,7 +13,7 @@ import t3toolbox as t3t
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 x2 = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-frame, frame2 = t3t.MANIFOLD.frame(x), t3t.MANIFOLD.frame(x2)
+frame, frame2 = t3t.MANIFOLD.base_point(x).frame, t3t.MANIFOLD.base_point(x2).frame
 u = t3t.MANIFOLD.randn(frame)
 u2 = t3t.MANIFOLD.randn(frame2)
 try:
@@ -22,7 +22,7 @@ except ValueError as e:
     print('ValueError:', e)
 
 y = t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))
-uy = t3t.MANIFOLD.randn(t3t.MANIFOLD.frame(y))
+uy = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(y).frame)
 try:
     u + uy
 except ValueError as e:
@@ -39,7 +39,7 @@ print(np.allclose(t.to_dense(), u.to_dense() + u2.to_dense()))
 
 xs = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), stack_shape=(4,))
 u_k = t3t.MANIFOLD.randn(frame, stack_shape=(4,))  # K = (4,), C = ()
-u_c = t3t.MANIFOLD.randn(t3t.MANIFOLD.frame(xs))   # K = (), C = (4,)
+u_c = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(xs).frame)   # K = (), C = (4,)
 print(u_k.stack_shape, u_k.tangent_stack_shape, u_k.frame_stack_shape)
 print(u_c.stack_shape, u_c.tangent_stack_shape, u_c.frame_stack_shape)
 
@@ -48,23 +48,23 @@ try:
 except ValueError as e:
     print('ValueError:', str(e).split(' (')[0])  # the message goes on to list every core shape
 
-u_kc = t3t.MANIFOLD.randn(t3t.MANIFOLD.frame(xs), stack_shape=(4,))
+u_kc = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(xs).frame, stack_shape=(4,))
 print(u_kc.stack_shape)
 try:
     u_kc + u_c
 except ValueError as e:
     print('ValueError:', e)
 
-# --- A tangent vector from a frame and variations ---
+# --- A tangent vector from a frame and coordinates ---
 
 y = t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))
-for other_frame in [t3t.MANIFOLD.frame(xs), t3t.MANIFOLD.frame(y)]:
+for other_frame in [t3t.MANIFOLD.base_point(xs).frame, t3t.MANIFOLD.base_point(y).frame]:
     try:
-        t3t.T3Tangent(other_frame, u.variations)
+        t3t.T3Tangent(other_frame, u.coordinates)
     except ValueError as e:
         print('ValueError:', e)
 
-print(t3t.MANIFOLD.frame(y).variation_shapes)
+print(t3t.MANIFOLD.base_point(y).frame.coordinate_shapes)
 
 # --- Ragged and uniform tangent vectors ---
 
@@ -75,7 +75,7 @@ for expr in ['uu + u', 'u + uu', 't3t.UNIFORM_MANIFOLD.randn(frame)',
              't3t.MANIFOLD.randn(uframe)', 't3t.UNIFORM_MANIFOLD.frame(x)']:
     try:
         eval(expr)
-    except (AttributeError, ValueError) as e:
+    except (AttributeError, TypeError, ValueError) as e:
         print(expr, '->', type(e).__name__ + ':', e)
 
 ut = t3t.UT3Tangent.from_t3tangent(u)

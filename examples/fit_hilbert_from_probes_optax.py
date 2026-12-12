@@ -6,14 +6,14 @@ Adam. It exists to work out, in practice, **how T3Toolbox objects interact with 
 users will hit, and one we want answered before we design the optimizer module.
 
 The key fact: a ``TuckerTensorTrain``'s ``.data = (tucker_cores, tt_cores)`` is a **native JAX pytree** (a
-nested tuple of arrays), and so is the corewise gradient (``model.gradient.variations.data``). optax is
+nested tuple of arrays), and so is the corewise gradient (``model.gradient.coordinates``). optax is
 built to operate on pytrees, so it hooks in with **no glue** -- no flat ``to_vector``/``from_vector``
 bridge (that is for non-pytree optimizers like scipy), no per-leaf bookkeeping:
 
     optimizer = optax.adam(optax.cosine_decay_schedule(lr, n_steps))
     opt_state = optimizer.init(cores)                       # cores = (tucker_cores, tt_cores) pytree
     ...
-    grad = model.gradient.variations.data                  # matching pytree of core gradients
+    grad = model.gradient.coordinates                  # matching pytree of core gradients
     updates, opt_state = optimizer.update(grad, opt_state, cores)
     cores = optax.apply_updates(cores, updates)            # new (tucker_cores, tt_cores)
 
@@ -126,7 +126,7 @@ def corewise_optax(X0, ww, data, rng, optimizer, batch=OPTAX_BATCH, max_iter=OPT
         X = t3.TuckerTensorTrain(*cores)                  # jax cores -> jax dispatch throughout
         drawn = fitting.LeastSquaresBatch('probe', (), ww_B, data_B)
         model = fitting.local_model(t3m.COREWISE, fitting.LeastSquaresOracle(), drawn, X)   # the minibatch's objective
-        grad = model.gradient.variations.data
+        grad = model.gradient.coordinates
         updates, opt_state = optimizer.update(grad, opt_state, cores)
         return optax.apply_updates(cores, updates), opt_state
 

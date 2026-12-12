@@ -208,7 +208,7 @@ class TestTheCheck(unittest.TestCase):
         np.random.seed(0)
         self.rng = np.random.default_rng(0)
         self.x = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT, stack_shape=(2,))
-        self.frame = t3m.MANIFOLD.frame(self.x).data
+        self.frame = t3m.MANIFOLD.base_point(self.x).frame.data
 
     def call(self, kind, sample, **arguments):
         return sv.sampling_variables(kind, self.frame, sample, ('f',), **arguments, centers=_centers.of(self.frame))
@@ -380,7 +380,7 @@ class TestAZeroWeightDeletesASample(unittest.TestCase):
         rng = np.random.default_rng(1)
         np.random.seed(1)
         x = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT)
-        frame, variations = t3m.MANIFOLD.frame(x).data, None
+        frame, variations = t3m.MANIFOLD.base_point(x).frame.data, None
         V = [rng.standard_normal(np.shape(U)[-2:-1] + (n,)) for U, n in zip(frame[1], SHAPE)]
         H = [rng.standard_normal(np.shape(L)[:-1] + np.shape(R)[-1:]) for L, R in zip(frame[2], frame[3])]
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
@@ -475,7 +475,7 @@ class TestStackedDataAreSeparateFits(unittest.TestCase):
         np.random.seed(2)
         C, W = (2,), (3,)
         x = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT, stack_shape=C)
-        frame = t3m.MANIFOLD.frame(x).data
+        frame = t3m.MANIFOLD.base_point(x).frame.data
         names = ('f', 'r', 'g', 'w_tilde')
         for kind in ('probe', 'apply', 'entries'):
             for order in (((), (1,)) if kind != 'entries' else ((),)):
@@ -525,7 +525,7 @@ class TestTheUniformEdgeOfOne(unittest.TestCase):
         np.random.seed(3)
         self.C, self.W = (2,), (3,)
         x = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT, stack_shape=self.C)
-        ragged_frame = t3m.MANIFOLD.frame(x)
+        ragged_frame = t3m.MANIFOLD.base_point(x).frame
         self.frame, self.ufr = ragged_frame.data, ufv.UT3Frame.from_t3frame(ragged_frame).data
 
     def uniform_sample(self, sample, order):
@@ -707,7 +707,7 @@ class TestAHeldSeedIsNotWeighted(unittest.TestCase):
         np.random.seed(5)
         self.rng = np.random.default_rng(5)
         self.x = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT)
-        self.frame = t3m.MANIFOLD.frame(self.x).data
+        self.frame = t3m.MANIFOLD.base_point(self.x).frame.data
 
     def flip(self, kind, order, c):
         m = len(order)
@@ -756,7 +756,7 @@ class TestAHeldSeedIsNotWeighted(unittest.TestCase):
                     (one,) = sv.sampling_variables(kind, self.frame, sample, ('JtJp',), order=order,
                                                    held=sv.HeldVariables(JtJp_seed=seed_k))
                     close(self, ([v[k] for v in V], [h[k] for h in H]), one)
-                other = t3m.MANIFOLD.randn(t3m.MANIFOLD.frame(self.x), stack_shape=(3,)).variations.data
+                other = t3m.MANIFOLD.randn(t3m.MANIFOLD.base_point(self.x).frame, stack_shape=(3,)).coordinates
                 with self.assertRaisesRegex(ValueError, r'the held JtJp_seed has the stack of directions K = \(2,\), '
                                                         r'where the directions give K = \(3,\)'):
                     sv.sampling_variables(kind, self.frame, sample, ('JtJp',), order=order, held=held,

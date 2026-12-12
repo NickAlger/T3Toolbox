@@ -80,7 +80,7 @@ def _uframe(frame):
 
 
 def _uvariations(variations):
-    return ubv.UT3Variations.from_t3variations(bvf.T3Variations(*variations))
+    return ubv.UT3Variations.from_t3variations(tuple(variations))
 
 
 def _upoint(x):
@@ -140,7 +140,7 @@ def forwards_and_tangents(kind, order):
          lambda b, s, p: _unpacked(kind, getattr(ut3s, 'ut3_%s_corewise_tangent' % kind)(
              _upoint(b).data, _packed(s, order), _upoint(p).data[:2], **o))),
         ('T3Tangent.%s' % kind, 'frame', 'variations',
-         lambda b, s, p: getattr(t3m.T3Tangent(bvf.T3Frame(*b), bvf.T3Variations(*p)), kind)(s, **o)),
+         lambda b, s, p: getattr(t3m.T3Tangent(bvf.T3Frame(*b), tuple(p)), kind)(s, **o)),
         ('UT3Tangent.%s' % kind, 'frame', 'variations',
          lambda b, s, p: _ragged(getattr(ut3m.UT3Tangent(_uframe(b), _uvariations(p)), kind)(_pv(s, order), **o))),
         ('TuckerTensorTrain.%s_corewise_tangent' % kind, 'point', 'core',
@@ -157,8 +157,8 @@ class Fixture(unittest.TestCase):
         self.rng = np.random.default_rng(31)
         np.random.seed(31)
         self.x = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT)
-        self.frame = t3m.MANIFOLD.frame(self.x).data
-        zero = t3m.T3Tangent.zeros(t3m.MANIFOLD.frame(self.x)).variations.data
+        self.frame = t3m.MANIFOLD.base_point(self.x).frame.data
+        zero = t3m.T3Tangent.zeros(t3m.MANIFOLD.base_point(self.x).frame).coordinates
         self.variations = (tuple(self.rng.standard_normal(V.shape) for V in zero[0]),
                            tuple(self.rng.standard_normal(H.shape) for H in zero[1]))
         self.core = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT).data

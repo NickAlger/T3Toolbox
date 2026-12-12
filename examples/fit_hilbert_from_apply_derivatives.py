@@ -41,11 +41,11 @@ of base points** ``X`` (a few ``X``, with *all* their directions ``P`` -- base p
 resource, directions the cheap one), so the per-step work is a fraction of the full batch. On that
 minibatch it forms the gauged stochastic gradient ``g = Pi J^T r`` (the forward ``Z.apply`` at the jet
 works on a ``TuckerTensorTrain`` point or a ``T3Tangent`` direction; the transpose, which sums the samples,
-is ``J^T r``; ``Pi = MANIFOLD.project`` gauges it), then sets the step length by
+is the covector ``J^T r``; ``Pi = MANIFOLD.riesz`` turns it into a gauged vector), then sets the step length by
 the **Cauchy rule** ``alpha = ||g||^2 / ||J g||^2`` -- the exact 1D minimizer of the local Gauss-Newton
 quadratic model along ``-g``. That costs one extra forward Jacobian-vector product ``J g`` and needs **no
 learning-rate schedule** (the "Cauchy" in MC-SGD; "manifold" because we retract). The step is
-``X <- retract(-alpha * g)``, and a fixed-rank stage stops when an exponentially-smoothed minibatch loss
+``X <- retract(X, -alpha * g)``, and a fixed-rank stage stops when an exponentially-smoothed minibatch loss
 stops decreasing. (``g`` and ``||J g||^2`` are exactly ``fitting.LocalModel.gradient`` /
 ``.gn_quadratic``; this example inlines them against the apply-derivative closures.)
 
@@ -60,7 +60,6 @@ import time
 import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
-import t3toolbox.frame_variations_format as bvf
 import t3toolbox.manifold as t3m
 from t3toolbox.backend.sampling.apply import dense_apply
 from t3toolbox.fitting import affine_jet, apply_taylor_to_derivatives
@@ -143,8 +142,8 @@ def apply_derivative_operator(ww, pp, order, s_vec):
     # converts by apply_taylor_to_derivatives, c_t[k] = k! c_d[k], the opposite of the data's
     # apply_derivatives_to_taylor)
     forward = lambda Z: apply_taylor_to_derivatives((order,), np.asarray(Z.apply(jet, (order,)))) / sv
-    transpose = lambda r, frame: t3m.T3Tangent.apply_transpose(
-        frame, jet, apply_taylor_to_derivatives((order,), np.asarray(r) / sv), (order,))
+    transpose = lambda r, frame: frame.apply_transpose(
+        jet, apply_taylor_to_derivatives((order,), np.asarray(r) / sv), (order,))
     meas_dot = lambda a, b: float(np.sum(np.asarray(a) * np.asarray(b)))
     return forward, transpose, meas_dot
 
@@ -155,12 +154,12 @@ def apply_derivative_operator(ww, pp, order, s_vec):
 # A tuning-free stochastic Riemannian method. Each iteration:
 #   * draw a fresh minibatch of base points X (a few X, with ALL their directions P -- the cheap,
 #     plentiful resource), so the per-step work is a fraction of the full batch;
-#   * form the gauged stochastic gradient  g = Pi Jᵀr  on that minibatch (transpose, then the gauge
-#     projection Pi = MANIFOLD.project) -- a T3Tangent at the current frame;
+#   * form the gauged stochastic gradient  g = Pi Jᵀr  on that minibatch (transpose, then the
+#     Riesz map Pi = MANIFOLD.riesz) -- a T3Tangent at the current frame;
 #   * set the step length by the *Cauchy rule*  alpha = ‖g‖² / ‖J g‖²  -- the 1D minimizer of the local
 #     Gauss-Newton quadratic model along -g. It costs one extra forward Jacobian-vector product J g and
 #     needs NO learning-rate schedule (this is the "Cauchy" in MC-SGD; "manifold" because we retract).
-#   * step and retract:  X <- retract(-alpha * g).
+#   * step and retract:  X <- retract(X, -alpha * g).
 # We stop a fixed-rank stage when an exponentially-smoothed FULL-batch loss stops decreasing (checked
 # once per epoch -- the single-minibatch loss is too noisy a stop signal; see below).
 # (The same g and ‖J g‖² are exactly what fitting.LocalModel.gradient / .gn_quadratic compute -- the model
@@ -191,16 +190,16 @@ def manifold_cauchy_sgd(X0, ww, pp, b, order, s_vec, rng,
         b_B = b[:, :, idx]
         fwd_B, T_B, mdot_B = apply_derivative_operator(ww_B, pp_B, order, s_vec)
 
-        frame, _ = bvf.t3_orthogonal_representations(X)
+        x_p = t3m.MANIFOLD.base_point(X)                  # X at its orthonormal frame
         r_B = fwd_B(X) - b_B
-        g = t3m.MANIFOLD.project(T_B(r_B, frame))          # gauged stochastic gradient  g = Pi Jᵀr
-        gg = float(g.corewise_inner(g))                   # ‖g‖²  (HS, since g is gauged at an orth frame)
+        g = t3m.MANIFOLD.riesz(T_B(r_B, x_p.frame))       # stochastic Riemannian gradient  g = Pi Jᵀr (gauged)
+        gg = float(g.coordinate_dot(g))                   # ‖g‖²  (the inner product, since g is gauged)
         if gg <= 1e-30:                                   # converged on this minibatch
             break
         Jg = fwd_B(g)                                     # one forward Jacobian-vector product  J g
         denom = float(mdot_B(Jg, Jg))                     # ‖J g‖² = gᵀ(JᵀJ)g  (the GN curvature along g)
         alpha = gg / max(denom, 1e-12 * gg)               # Cauchy step length (guarded against ‖Jg‖≈0)
-        X = t3m.MANIFOLD.retract((-alpha) * g)
+        X = t3m.MANIFOLD.retract(x_p, (-alpha) * g)
 
         if n_iter % iters_per_epoch == 0:                 # once-per-epoch full-batch stopping check
             L = full_loss(X)

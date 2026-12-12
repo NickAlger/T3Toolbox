@@ -13,9 +13,9 @@ from t3toolbox.backend.algebra import tv_operations, ufv_conversions, ut3_conver
 
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-point = t3t.MANIFOLD.frame(x)
+point = t3t.MANIFOLD.base_point(x).frame
 frame = point.data                             # (down, up, left, right) cores
-u = t3t.MANIFOLD.randn(point).variations.data  # (tucker_variations, tt_variations)
+u = t3t.MANIFOLD.randn(point).coordinates  # (tucker_variations, tt_variations)
 U = tv_operations.tv_to_dense(frame, u)
 
 uframe = ufv_conversions.t3frame_to_ut3frame(frame)

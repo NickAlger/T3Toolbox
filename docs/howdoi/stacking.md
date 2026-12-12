@@ -35,12 +35,12 @@ the section its heading links to.
 
 | To do | [Frontend](#stacked-tangent-vectors) | [Ragged backend](#ragged-variations) | [Uniform backend](#uniform-variations) |
 |---|---|---|---|
-| Frame stack `C` | [`MANIFOLD.frame(x)`](#t3toolbox.manifold.ManifoldGeometry.frame) of a stacked `x` | `frame[0][0].shape[:-2]` | `frame[0].shape[1:-2]` |
+| Frame stack `C` | [`MANIFOLD.base_point(x).frame`](#t3toolbox.manifold.ManifoldGeometry.base_point) of a stacked `x` | `frame[0][0].shape[:-2]` | `frame[0].shape[1:-2]` |
 | Tangent stack `K` at each frame | [`MANIFOLD.randn(frame, stack_shape=(4,))`](#t3toolbox.manifold.ManifoldGeometry.randn) | `u[0][0].shape[:-2]` is `K + C` | `u[0].shape[1:-2]` is `K + C` |
-| Read the stack shapes | [`u.tangent_stack_shape`](#t3toolbox.manifold.T3Tangent.tangent_stack_shape), [`u.frame_stack_shape`](#t3toolbox.manifold.T3Tangent.frame_stack_shape), [`u.stack_shape`](#t3toolbox.manifold.T3Tangent.stack_shape) | as above | as above |
-| Split, join `K` | [`u.unstack_tangents()`](#t3toolbox.manifold.T3Tangent.unstack_tangents), [`T3Tangent.stack_tangents(tree)`](#t3toolbox.manifold.T3Tangent.stack_tangents) | [`tv_unstack_tangent_stack(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_unstack_tangent_stack), [`tv_stack_tangent_stack(tree)`](#t3toolbox.backend.algebra.tv_operations.tv_stack_tangent_stack) | [`utv_unstack_tangent_stack(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_unstack_tangent_stack), [`utv_stack_tangent_stack(tree)`](#t3toolbox.backend.algebra.utv_operations.utv_stack_tangent_stack) |
-| Split, join `C` | [`u.unstack_frame()`](#t3toolbox.manifold.T3Tangent.unstack_frame), [`T3Tangent.stack_frame(tree)`](#t3toolbox.manifold.T3Tangent.stack_frame) | [`tv_unstack_frame_stack(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_unstack_frame_stack), [`tv_stack_frame_stack(tree)`](#t3toolbox.backend.algebra.tv_operations.tv_stack_frame_stack) | [`utv_unstack_frame_stack(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_unstack_frame_stack), [`utv_stack_frame_stack(tree)`](#t3toolbox.backend.algebra.utv_operations.utv_stack_frame_stack) |
-| Sum over `K` | [`u.sum_tangents()`](#t3toolbox.manifold.T3Tangent.sum_tangents) | [`corewise_stack_sum(u, None, len(K))`](#t3toolbox.backend.base.corewise.corewise_stack_sum) | [`utv_sum_tangent_stack(u, len(K))`](#t3toolbox.backend.algebra.utv_operations.utv_sum_tangent_stack) |
+| Read the stack shapes | [`u.tangent_stack_shape`](#t3toolbox.frame_variations_format.T3Tangent.tangent_stack_shape), [`u.frame_stack_shape`](#t3toolbox.frame_variations_format.T3Tangent.frame_stack_shape), [`u.stack_shape`](#t3toolbox.frame_variations_format.T3Tangent.stack_shape) | as above | as above |
+| Split, join `K` | [`u.unstack_tangents()`](#t3toolbox.frame_variations_format.T3Tangent.unstack_tangents), [`T3Tangent.stack_tangents(tree)`](#t3toolbox.frame_variations_format.T3Tangent.stack_tangents) | [`tv_unstack_tangent_stack(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_unstack_tangent_stack), [`tv_stack_tangent_stack(tree)`](#t3toolbox.backend.algebra.tv_operations.tv_stack_tangent_stack) | [`utv_unstack_tangent_stack(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_unstack_tangent_stack), [`utv_stack_tangent_stack(tree)`](#t3toolbox.backend.algebra.utv_operations.utv_stack_tangent_stack) |
+| Split, join `C` | [`u.unstack_frame()`](#t3toolbox.frame_variations_format.T3Tangent.unstack_frame), [`T3Tangent.stack_frame(tree)`](#t3toolbox.frame_variations_format.T3Tangent.stack_frame) | [`tv_unstack_frame_stack(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_unstack_frame_stack), [`tv_stack_frame_stack(tree)`](#t3toolbox.backend.algebra.tv_operations.tv_stack_frame_stack) | [`utv_unstack_frame_stack(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_unstack_frame_stack), [`utv_stack_frame_stack(tree)`](#t3toolbox.backend.algebra.utv_operations.utv_stack_frame_stack) |
+| Sum over `K` | [`u.sum_tangents()`](#t3toolbox.frame_variations_format.T3Tangent.sum_tangents) | [`corewise_stack_sum(u, None, len(K))`](#t3toolbox.backend.base.corewise.corewise_stack_sum) | [`utv_sum_tangent_stack(u, len(K))`](#t3toolbox.backend.algebra.utv_operations.utv_sum_tangent_stack) |
 | Inner product of each element (gauged) | [`MANIFOLD.inner(u, v)`](#t3toolbox.manifold.ManifoldGeometry.inner) | [`corewise_stack_dot(u, v, len(K + C))`](#t3toolbox.backend.base.corewise.corewise_stack_dot) | [`utv_corewise_inner(u, v, len(K + C))`](#t3toolbox.backend.algebra.utv_operations.utv_corewise_inner) |
 | Norm of each element (gauged) | [`MANIFOLD.norm(u)`](#t3toolbox.manifold.ManifoldGeometry.norm) | [`corewise_stack_norm(u, len(K + C))`](#t3toolbox.backend.base.corewise.corewise_stack_norm) | `utv_corewise_inner(u, u, len(K + C)) ** 0.5` |
 
@@ -377,13 +377,13 @@ import t3toolbox as t3t
 
 np.random.seed(0)
 xs = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), stack_shape=(2,))
-frame = t3t.MANIFOLD.frame(xs)                # C = (2,): two base points
+frame = t3t.MANIFOLD.base_point(xs).frame                # C = (2,): two base points
 u = t3t.MANIFOLD.randn(frame, stack_shape=(4,))  # K = (4,): four vectors at each
 v = t3t.MANIFOLD.randn(frame, stack_shape=(4,))
 U, V = u.to_dense(), v.to_dense()
 
 print(u.tangent_stack_shape, u.frame_stack_shape, u.stack_shape)
-print(frame.stack_shape, [V_i.shape for V_i in u.variations.tucker_variations])
+print(frame.stack_shape, [V_i.shape for V_i in u.tucker_coordinates])
 print(U.shape)
 ```
 
@@ -427,9 +427,9 @@ except ValueError:
 
 ### Split and join the tangent stack
 
-[`unstack_tangents`](#t3toolbox.manifold.T3Tangent.unstack_tangents) splits off `K`. The pieces
+[`unstack_tangents`](#t3toolbox.frame_variations_format.T3Tangent.unstack_tangents) splits off `K`. The pieces
 share one frame, so they can be added to each other.
-[`stack_tangents`](#t3toolbox.manifold.T3Tangent.stack_tangents) joins vectors at one frame:
+[`stack_tangents`](#t3toolbox.frame_variations_format.T3Tangent.stack_tangents) joins vectors at one frame:
 
 ```python
 uu = u.unstack_tangents()
@@ -446,7 +446,7 @@ True
 (4,) True
 ```
 
-[`sum_tangents`](#t3toolbox.manifold.T3Tangent.sum_tangents) adds the vectors of the tangent stack
+[`sum_tangents`](#t3toolbox.frame_variations_format.T3Tangent.sum_tangents) adds the vectors of the tangent stack
 and keeps the frame stack:
 
 ```python
@@ -462,7 +462,7 @@ print(s.tangent_stack_shape, s.frame_stack_shape, np.allclose(s.to_dense(), U.su
 steps each base point along its own vector:
 
 ```python
-x_new = t3t.MANIFOLD.retract(0.01 * s)
+x_new = t3t.MANIFOLD.retract(t3t.MANIFOLD.base_point(xs), 0.01 * s)
 print(x_new.stack_shape, x_new.tucker_ranks)
 ```
 
@@ -472,10 +472,10 @@ print(x_new.stack_shape, x_new.tucker_ranks)
 
 ### Split and join the frame stack
 
-[`unstack_frame`](#t3toolbox.manifold.T3Tangent.unstack_frame) splits off `C`: one tangent per base
+[`unstack_frame`](#t3toolbox.frame_variations_format.T3Tangent.unstack_frame) splits off `C`: one tangent per base
 point, each still carrying its `K` vectors. They live in different tangent spaces, so they cannot be
 added, and `stack_tangents` refuses them.
-[`stack_frame`](#t3toolbox.manifold.T3Tangent.stack_frame) joins them back:
+[`stack_frame`](#t3toolbox.frame_variations_format.T3Tangent.stack_frame) joins them back:
 
 ```python
 ff = u.unstack_frame()
@@ -505,8 +505,8 @@ t3t.T3Tangent.stack_tangents(ff) raises ValueError
 ```python
 p0 = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 p1 = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-t0 = t3t.MANIFOLD.randn(t3t.MANIFOLD.frame(p0))
-t1 = t3t.MANIFOLD.randn(t3t.MANIFOLD.frame(p1))
+t0 = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(p0).frame)
+t1 = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(p1).frame)
 tt = t3t.T3Tangent.stack_frame((t0, t1))
 print(tt.tangent_stack_shape, tt.frame_stack_shape)
 ```
@@ -686,10 +686,10 @@ from t3toolbox.backend.algebra import tv_operations
 
 np.random.seed(0)
 xs = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), stack_shape=(2,))
-point = t3t.MANIFOLD.frame(xs)
+point = t3t.MANIFOLD.base_point(xs).frame
 frame = point.data                                                 # stack C = (2,)
-u = t3t.MANIFOLD.randn(point, stack_shape=(4,)).variations.data   # stack K + C = (4, 2)
-v = t3t.MANIFOLD.randn(point, stack_shape=(4,)).variations.data
+u = t3t.MANIFOLD.randn(point, stack_shape=(4,)).coordinates   # stack K + C = (4, 2)
+v = t3t.MANIFOLD.randn(point, stack_shape=(4,)).coordinates
 U, V = tv_operations.tv_to_dense(frame, u), tv_operations.tv_to_dense(frame, v)
 print(frame[0][0].shape[:-2], u[0][0].shape[:-2], U.shape)
 
@@ -818,17 +818,17 @@ Everything used on this page.
 [`norm`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.norm),
 [`sum_stack`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.sum_stack)
 
-[`T3Tangent`](#t3toolbox.manifold.T3Tangent):
-[`tangent_stack_shape`](#t3toolbox.manifold.T3Tangent.tangent_stack_shape),
-[`frame_stack_shape`](#t3toolbox.manifold.T3Tangent.frame_stack_shape),
-[`stack_shape`](#t3toolbox.manifold.T3Tangent.stack_shape),
-[`unstack_tangents`](#t3toolbox.manifold.T3Tangent.unstack_tangents),
-[`stack_tangents`](#t3toolbox.manifold.T3Tangent.stack_tangents),
-[`unstack_frame`](#t3toolbox.manifold.T3Tangent.unstack_frame),
-[`stack_frame`](#t3toolbox.manifold.T3Tangent.stack_frame),
-[`sum_tangents`](#t3toolbox.manifold.T3Tangent.sum_tangents),
-[`to_dense`](#t3toolbox.manifold.T3Tangent.to_dense),
-[`variations`](#t3toolbox.manifold.T3Tangent.variations)
+[`T3Tangent`](#t3toolbox.frame_variations_format.T3Tangent):
+[`tangent_stack_shape`](#t3toolbox.frame_variations_format.T3Tangent.tangent_stack_shape),
+[`frame_stack_shape`](#t3toolbox.frame_variations_format.T3Tangent.frame_stack_shape),
+[`stack_shape`](#t3toolbox.frame_variations_format.T3Tangent.stack_shape),
+[`unstack_tangents`](#t3toolbox.frame_variations_format.T3Tangent.unstack_tangents),
+[`stack_tangents`](#t3toolbox.frame_variations_format.T3Tangent.stack_tangents),
+[`unstack_frame`](#t3toolbox.frame_variations_format.T3Tangent.unstack_frame),
+[`stack_frame`](#t3toolbox.frame_variations_format.T3Tangent.stack_frame),
+[`sum_tangents`](#t3toolbox.frame_variations_format.T3Tangent.sum_tangents),
+[`to_dense`](#t3toolbox.frame_variations_format.T3Tangent.to_dense),
+[`coordinates`](#t3toolbox.frame_variations_format.T3Tangent.coordinates)
 
 [`UT3Tangent`](#t3toolbox.uniform_manifold.UT3Tangent):
 [`tangent_stack_shape`](#t3toolbox.uniform_manifold.UT3Tangent.tangent_stack_shape),
@@ -843,7 +843,7 @@ Everything used on this page.
 
 Geometries. [`MANIFOLD`](#t3toolbox.manifold.MANIFOLD) is a
 [`ManifoldGeometry`](#t3toolbox.manifold.ManifoldGeometry):
-[`frame`](#t3toolbox.manifold.ManifoldGeometry.frame),
+[`base_point`](#t3toolbox.manifold.ManifoldGeometry.base_point),
 [`randn`](#t3toolbox.manifold.ManifoldGeometry.randn),
 [`inner`](#t3toolbox.manifold.ManifoldGeometry.inner),
 [`norm`](#t3toolbox.manifold.ManifoldGeometry.norm),

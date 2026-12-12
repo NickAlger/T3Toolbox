@@ -203,7 +203,7 @@ class TestAgainstDenseSums(unittest.TestCase):
         for kind, order in CASES:
             for C in [(), (2,)]:
                 x = t3.TuckerTensorTrain.randn(SHAPE, *RANKS, stack_shape=C)
-                frame = t3m.MANIFOLD.frame(x).data
+                frame = t3m.MANIFOLD.base_point(x).frame.data
                 xu = ut3.UniformTuckerTensorTrain.from_t3(x, N=NPACK, n=4, r=4)
                 sample = sample_of(kind, rng, order, W)
                 full = z_shapes(kind, order, W, C)
@@ -253,7 +253,7 @@ class TestSharedData(unittest.TestCase):
         np.random.seed(5)
         C, Wb = (3,), (4,)
         x = t3.TuckerTensorTrain.randn(SHAPE, *RANKS, stack_shape=C)
-        frame = t3m.MANIFOLD.frame(x).data
+        frame = t3m.MANIFOLD.base_point(x).frame.data
         for kind, order in [('probe', (1,)), ('apply', (1,)), ('entries', ())]:
             m = len(order)
             sample = sample_of(kind, rng, order, Wb)
@@ -287,7 +287,7 @@ class TestNoWeight(unittest.TestCase):
         for kind, order in CASES:
             for C in [(), (2,)]:
                 x = t3.TuckerTensorTrain.randn(SHAPE, *RANKS, stack_shape=C)
-                frame = t3m.MANIFOLD.frame(x).data
+                frame = t3m.MANIFOLD.base_point(x).frame.data
                 sample = sample_of(kind, rng, order, W)
                 full = z_shapes(kind, order, W, C)
                 y = of_type(kind, [rng.standard_normal(s) for s in full])
@@ -324,7 +324,7 @@ class TestTheScale(unittest.TestCase):
         np.random.seed(11)
         Wn, indices = (6,), np.array([1, 4])
         x = t3.TuckerTensorTrain.randn(SHAPE, *RANKS)
-        frame = t3m.MANIFOLD.frame(x).data
+        frame = t3m.MANIFOLD.base_point(x).frame.data
         for kind, order in [('probe', (1,)), ('apply', (2,)), ('entries', ())]:
             sample = sample_of(kind, rng, order, Wn)
             full = z_shapes(kind, order, Wn, ())

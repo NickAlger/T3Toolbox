@@ -3151,13 +3151,13 @@ class TestEntriesIndexSemantics(unittest.TestCase):
         x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
         ww = tuple(np.random.randn(n) for n in x.shape)
         idx = np.array([1, 2, 3])
-        frame = t3m.MANIFOLD.frame(x)
+        frame = t3m.MANIFOLD.base_point(x).frame
         for c in (1.7, np.float64(1.7), np.asarray(1.7)):
             with self.subTest(type=type(c).__name__):
                 ga = x.apply_corewise_transpose(ww, c=c, sum_over_samples=False)
                 ge = x.entries_corewise_transpose(tuple(idx), c=c, sum_over_samples=False)
-                ta = t3m.T3Tangent.apply_transpose(frame, ww, c=c, sum_over_samples=False)
-                te = t3m.T3Tangent.entries_transpose(frame, tuple(idx), c=c, sum_over_samples=False)
+                ta = t3m.T3Frame.apply_transpose(frame, ww, c=c, sum_over_samples=False)
+                te = t3m.T3Frame.entries_transpose(frame, tuple(idx), c=c, sum_over_samples=False)
                 ref = x.apply_corewise_transpose(ww, c=np.asarray(1.7), sum_over_samples=False)
                 for a, b in zip(ga[0] + ga[1], ref[0] + ref[1]):
                     self.assertLess(norm(np.asarray(a) - np.asarray(b)), 1e-12)

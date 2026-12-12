@@ -45,11 +45,11 @@ it lacks, you get by building a ragged T3 and converting it
 | To do | [Frontend](#tangent-vectors) | [Ragged backend](#ragged-frame-and-variations) | [Uniform backend](#uniform-frame-and-variations) |
 |---|---|---|---|
 | Make one | [`MANIFOLD.randn(frame)`](#t3toolbox.manifold.ManifoldGeometry.randn), and [more ways](tangent_vectors.md#make-tangent-vectors) | [more ways](tangent_vectors.md#backend-ragged-frames-and-variations) | [more ways](tangent_vectors.md#backend-uniform-frames-and-variations) |
-| Dense tensor | [`u.to_dense()`](#t3toolbox.manifold.T3Tangent.to_dense) | [`tv_to_dense(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_dense) | `ut3_to_dense(utv_to_ut3(frame, u))` |
-| Frame and variations | [`u.frame`](#t3toolbox.manifold.T3Tangent.frame), [`u.variations`](#t3toolbox.manifold.T3Tangent.variations) | two separate tuples | two separate tuples |
-| Save | [`u.save('u.npz')`](#t3toolbox.manifold.T3Tangent.save), ragged only | `save_core_families('u.npz', frame + u)` | [`ufv_save`](#t3toolbox.backend.algebra.ufv_operations.ufv_save) the frame and the variations |
-| Load | [`T3Tangent.load('u.npz')`](#t3toolbox.manifold.T3Tangent.load), ragged only | `load_core_families('u.npz')` | [`ufv_load`](#t3toolbox.backend.algebra.ufv_operations.ufv_load) each |
-| Save, load a frame or variations alone | [`frame.save`](#t3toolbox.frame_variations_format.T3Frame.save), [`T3Frame.load`](#t3toolbox.frame_variations_format.T3Frame.load); [`T3Variations.save`](#t3toolbox.frame_variations_format.T3Variations.save), [`T3Variations.load`](#t3toolbox.frame_variations_format.T3Variations.load); uniform: [`UT3Frame`](#t3toolbox.uniform_frame_variations_format.UT3Frame.save), [`UT3Variations`](#t3toolbox.uniform_frame_variations_format.UT3Variations.save) | `save_core_families('f.npz', frame)`, `load_core_families('f.npz')` | [`ufv_save('f.npz', frame)`](#t3toolbox.backend.algebra.ufv_operations.ufv_save), [`ufv_load('f.npz')`](#t3toolbox.backend.algebra.ufv_operations.ufv_load) |
+| Dense tensor | [`u.to_dense()`](#t3toolbox.frame_variations_format.T3Tangent.to_dense) | [`tv_to_dense(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_dense) | `ut3_to_dense(utv_to_ut3(frame, u))` |
+| Frame and coordinates | `u.frame`, [`u.coordinates`](#t3toolbox.frame_variations_format.T3Tangent.coordinates) | two separate tuples | two separate tuples |
+| Save | [`u.save('u.npz')`](#t3toolbox.frame_variations_format.T3Tangent.save), ragged only | `save_core_families('u.npz', frame + u)` | [`ufv_save`](#t3toolbox.backend.algebra.ufv_operations.ufv_save) the frame and the variations |
+| Load | [`T3Tangent.load('u.npz')`](#t3toolbox.frame_variations_format.T3Tangent.load), ragged only | `load_core_families('u.npz')` | [`ufv_load`](#t3toolbox.backend.algebra.ufv_operations.ufv_load) each |
+| Save, load a frame alone | [`frame.save`](#t3toolbox.frame_variations_format.T3Frame.save), [`T3Frame.load`](#t3toolbox.frame_variations_format.T3Frame.load); uniform: [`UT3Frame`](#t3toolbox.uniform_frame_variations_format.UT3Frame.save), [`UT3Variations`](#t3toolbox.uniform_frame_variations_format.UT3Variations.save) | `save_core_families('f.npz', frame)`, `load_core_families('f.npz')` | [`ufv_save('f.npz', frame)`](#t3toolbox.backend.algebra.ufv_operations.ufv_save), [`ufv_load('f.npz')`](#t3toolbox.backend.algebra.ufv_operations.ufv_load) |
 
 On uniform objects the geometry is `UNIFORM_MANIFOLD` and the class is `UT3Tangent`, which has no
 `save`; [save its frame and variations](#uniform-tangent-vectors) instead.
@@ -469,10 +469,10 @@ and the padded sizes.
 
 Complete program: [create_tangent.py](../../examples/howdoi/create_tangent.py)
 
-A [`T3Tangent`](#t3toolbox.manifold.T3Tangent) is a tangent vector to the manifold of fixed-rank
+A [`T3Tangent`](#t3toolbox.frame_variations_format.T3Tangent) is a tangent vector to the manifold of fixed-rank
 T3s at a point `x`: a **frame**, the orthogonal representation of `x`, plus **variations**, the
 coordinates of the vector. Here the frame comes from
-[`MANIFOLD.frame`](#t3toolbox.manifold.ManifoldGeometry.frame) and the vector from
+[`MANIFOLD.base_point`](#t3toolbox.manifold.ManifoldGeometry.base_point) and the vector from
 [`MANIFOLD.randn`](#t3toolbox.manifold.ManifoldGeometry.randn);
 [How do I work with tangent vectors?](tangent_vectors.md#make-tangent-vectors) shows the other ways
 to make one, in every layer:
@@ -483,16 +483,16 @@ import t3toolbox as t3t
 
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-frame = t3t.MANIFOLD.frame(x)  # the tangent space at x
+frame = t3t.MANIFOLD.base_point(x).frame  # the tangent space at x
 u = t3t.MANIFOLD.randn(frame)  # a random tangent vector at x
 print(u)
 ```
 
 ```text
-T3Tangent(shape=(10, 11, 12), tucker_ranks=(3, 5, 2), tt_ranks=(1, 3, 2, 1), tangent_stack=(), frame_stack=())
+T3Tangent(shape=(10, 11, 12), down_ranks=(3, 5, 2), left_ranks=(1, 3, 2, 1), tangent_stack=(), frame_stack=())
 ```
 
-Read it back as a dense tensor, as a T3 of doubled ranks, or as its frame and variations:
+Read it back as a dense tensor, as a T3 of doubled ranks, or as its frame and coordinates:
 
 ```python
 U = u.to_dense()
@@ -507,7 +507,7 @@ print(u.frame)
 T3Frame(shape=(10, 11, 12), down_ranks=(3, 5, 2), left_ranks=(1, 3, 2, 1))
 ```
 
-[`save`](#t3toolbox.manifold.T3Tangent.save) writes the frame and the variations to one file. The
+[`save`](#t3toolbox.frame_variations_format.T3Tangent.save) writes the frame and the coordinates to one file. The
 loaded vector is at the same point, so it combines with the original:
 
 ```python
@@ -522,16 +522,16 @@ True
 True
 ```
 
-The frame and the variations also save on their own, with
-[`T3Frame.save`](#t3toolbox.frame_variations_format.T3Frame.save) and
-[`T3Variations.save`](#t3toolbox.frame_variations_format.T3Variations.save). Save the frame once
-and the variations of each vector, then pair them again with the class:
+The frame also saves on its own, with
+[`T3Frame.save`](#t3toolbox.frame_variations_format.T3Frame.save); the coordinates are plain
+arrays. Save the frame once and the coordinates of each vector, then pair them again with the class:
 
 ```python
 frame.save('frame.npz')
-u.variations.save('u_variations.npz')
+np.savez('u_coordinates.npz', *u.tucker_coordinates, *u.tt_coordinates)
 f = t3t.T3Frame.load('frame.npz')
-w = t3t.T3Tangent(f, t3t.T3Variations.load('u_variations.npz'))
+arrays = list(np.load('u_coordinates.npz').values())
+w = t3t.T3Tangent(f, (tuple(arrays[:3]), tuple(arrays[3:])))
 print(np.allclose(w.to_dense(), U))
 ```
 
@@ -753,9 +753,9 @@ from t3toolbox.backend.algebra import tv_operations
 
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-point = t3t.MANIFOLD.frame(x)
+point = t3t.MANIFOLD.base_point(x).frame
 frame = point.data                             # (down, up, left, right) cores
-u = t3t.MANIFOLD.randn(point).variations.data  # (tucker_variations, tt_variations)
+u = t3t.MANIFOLD.randn(point).coordinates  # (tucker_variations, tt_variations)
 U = tv_operations.tv_to_dense(frame, u)
 print(U.shape)
 
@@ -880,22 +880,18 @@ Everything used on this page.
 [`save`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.save),
 [`load`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.load)
 
-Tangent vectors. [`T3Tangent`](#t3toolbox.manifold.T3Tangent):
-[`to_dense`](#t3toolbox.manifold.T3Tangent.to_dense),
-[`to_t3`](#t3toolbox.manifold.T3Tangent.to_t3),
-[`frame`](#t3toolbox.manifold.T3Tangent.frame),
-[`variations`](#t3toolbox.manifold.T3Tangent.variations),
-[`save`](#t3toolbox.manifold.T3Tangent.save),
-[`load`](#t3toolbox.manifold.T3Tangent.load).
+Tangent vectors. [`T3Tangent`](#t3toolbox.frame_variations_format.T3Tangent):
+[`to_dense`](#t3toolbox.frame_variations_format.T3Tangent.to_dense),
+[`to_t3`](#t3toolbox.frame_variations_format.T3Tangent.to_t3),
+[`coordinates`](#t3toolbox.frame_variations_format.T3Tangent.coordinates),
+[`save`](#t3toolbox.frame_variations_format.T3Tangent.save),
+[`load`](#t3toolbox.frame_variations_format.T3Tangent.load).
 [`T3Frame`](#t3toolbox.frame_variations_format.T3Frame):
 [`save`](#t3toolbox.frame_variations_format.T3Frame.save),
 [`load`](#t3toolbox.frame_variations_format.T3Frame.load).
-[`T3Variations`](#t3toolbox.frame_variations_format.T3Variations):
-[`save`](#t3toolbox.frame_variations_format.T3Variations.save),
-[`load`](#t3toolbox.frame_variations_format.T3Variations.load).
 [`MANIFOLD`](#t3toolbox.manifold.MANIFOLD) is a
 [`ManifoldGeometry`](#t3toolbox.manifold.ManifoldGeometry):
-[`frame`](#t3toolbox.manifold.ManifoldGeometry.frame),
+[`base_point`](#t3toolbox.manifold.ManifoldGeometry.base_point),
 [`randn`](#t3toolbox.manifold.ManifoldGeometry.randn),
 [`inner`](#t3toolbox.manifold.ManifoldGeometry.inner)
 

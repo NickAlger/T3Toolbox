@@ -83,6 +83,26 @@ SHAPE_MATRIX = [
 # A NEW library subscript must be added here (TestVocabularyCompleteness enforces it) -- decide its
 # expected supplement by hand first; the test then pins the solver against your analysis.
 HISTORICAL = {
+    # 2026-12-11, the end cores and boundary legs (ut3_conversions, tt_/ut3_ kernels): every group of each string
+    # appears alone in some input term (C everywhere, X beside C in a term whose other term pins C), so all
+    # are determined from the ndims.
+    'CXb,Ckb->CXk': '',
+    'Ca,Caib->Cib': '',
+    'Ca,Caob->Cob': '',
+    'Ca,Cax,Cx,Cxjc->Cxjc': '',
+    'CaX,Cka->CkX': '',
+    'Cab,Cab->C': '',
+    'Caib,Caic->Cbc': '',
+    'Caib,Cb->Cai': '',
+    'Cais,Cjs->Caij': '',
+    'Caix,Cxb->Caib': '',
+    'Caob,Cb->Cao': '',
+    'Ciax,Cx,Cxb,Cb->Ciax': '',
+    'Cjs,Csib->Cjib': '',
+    'Ck,Ckr->Cr': '',
+    'Cxa,Cxib->Caib': '',
+    'Cxu,Cun->Cxn': '',
+    'dCaib,dCaic->dCbc': '',
     'CWa,Caib,CiW->CWb': '',
     'CWa,Caib,Wo,Cio->CWb': '',
     'Caib,kWCi->kWCab': '',
@@ -593,8 +613,10 @@ class TestSupplementContract(unittest.TestCase):
 
     def test_demands_match_the_frozen_analysis(self):
         rng = np.random.default_rng(0)
-        shapes = {'W': (2, 3), 'K': (2, 2), 'C': (2, 3)}    # generic multi-axis point (ndim-only)
         for subs, req in HISTORICAL.items():
+            shapes = {'W': (2, 3), 'K': (2, 2), 'C': (2, 3)}    # generic multi-axis point (ndim-only)
+            for g in groups_of(subs):                           # another group (X, an open end leg)
+                shapes.setdefault(g, (2, 2))
             with self.subTest(subs=subs, req=req):
                 ops = build_operands(subs, shapes, rng)
                 if req:
@@ -614,8 +636,10 @@ class TestCallSiteConsistency(unittest.TestCase):
         rng = np.random.default_rng(0)
         sites = scan_literal_call_sites()
         self.assertGreater(len(sites), 90, 'the AST scan found suspiciously few call sites')
-        shapes = {'W': (2, 3), 'K': (2, 2), 'C': (2, 3)}
         for path, lineno, subs, lens in sites:
+            shapes = {'W': (2, 3), 'K': (2, 2), 'C': (2, 3)}
+            for g in groups_of(subs):                       # another group (X, an open end leg): multi-axis too
+                shapes.setdefault(g, (2, 2))
             with self.subTest(site='%s:%d' % (path, lineno), subs=subs, lens=sorted(lens)):
                 self.assertTrue(set(lens) <= set(groups_of(subs)),
                                 'call site supplies len_* for a letter not in its subscripts')

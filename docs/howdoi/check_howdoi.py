@@ -179,6 +179,23 @@ def output_matches(expected: str, actual: str) -> bool:
     return re.fullmatch(pattern, actual, flags=re.DOTALL) is not None
 
 
+def _inherited_from_a_private_base(target: str, defined: str) -> bool:
+    """True if ``target`` (``module.Class.member``) names a member that ``Class`` inherits from a private base class
+    (``module._Base.member``): the API reference documents such a member on the public class."""
+    module, _, rest = target.rpartition('.')
+    owner_path, member = module, rest
+    defined_owner, _, defined_member = defined.rpartition('.')
+    if defined_member != member or not defined_owner.rpartition('.')[2].startswith('_'):
+        return False
+    owner_module, _, owner_name = owner_path.rpartition('.')
+    try:
+        owner = getattr(importlib.import_module(owner_module), owner_name)
+    except Exception:
+        return False
+    return isinstance(owner, type) and any(
+        f'{b.__module__}.{b.__qualname__}' == defined_owner for b in owner.__mro__[1:])
+
+
 def check_api(target: str) -> typ.Optional[str]:
     """None if a target such as 't3toolbox.manifold.T3Tangent.to_t3' imports under the name of the
     place it is defined; otherwise what is wrong with it."""
@@ -197,8 +214,8 @@ def check_api(target: str) -> typ.Optional[str]:
                 try:
                     obj = inspect.getattr_static(obj, attr)     # do not run properties
                 except AttributeError:
-                    if attr in getattr(obj, '__annotations__', {}):
-                        return None                             # a dataclass field
+                    if any(attr in vars(k).get('__annotations__', {}) for k in obj.__mro__):
+                        return None                             # a dataclass field, its own or inherited
                     return f'API link does not resolve: {target}'
             elif hasattr(obj, attr):
                 obj = getattr(obj, attr)
@@ -209,6 +226,8 @@ def check_api(target: str) -> typ.Optional[str]:
         if inspect.ismodule(obj) or not hasattr(obj, '__qualname__'):
             return None
         defined = f'{obj.__module__}.{obj.__qualname__}'
+        if defined != target and _inherited_from_a_private_base(target, defined):
+            return None                                 # documented on the public class (docs/conf.py)
         if defined != target:
             return f'API link {target} is defined as {defined}: link to that name'
         return None

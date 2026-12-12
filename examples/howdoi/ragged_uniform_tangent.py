@@ -12,7 +12,7 @@ import t3toolbox as t3t
 
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-frame = t3t.MANIFOLD.frame(x)  # the tangent space at x
+frame = t3t.MANIFOLD.base_point(x).frame  # the tangent space at x
 u = t3t.MANIFOLD.randn(frame)  # a tangent vector at x
 U = u.to_dense()
 
@@ -40,8 +40,8 @@ print(len(tree), np.allclose(t3t.T3Tangent.stack_tangents(tree).to_dense(), us.t
 # --- Frames and variations ---
 
 uf = t3t.UT3Frame.from_t3frame(frame)
-uv = t3t.UT3Variations.from_t3variations(u.variations)
+uv = t3t.UT3Variations.from_t3variations(u.coordinates)
 print(uf)
 print(uv)
 print(np.allclose(t3t.UT3Tangent(uf, uv).to_dense(), U))
-print(type(uf.to_t3frame()).__name__, type(uv.to_t3variations()).__name__)
+print(type(uf.to_t3frame()).__name__, type(uv.to_t3variations()).__name__)  # the coordinates: a tuple

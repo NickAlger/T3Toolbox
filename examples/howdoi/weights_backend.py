@@ -33,7 +33,7 @@ print(np.allclose(t3_to_dense(t3_operations.t3_absorb_weights(t3_linalg.t3_add(x
 wp = t3_operations.t3_kronecker_weights(w, wy)
 print(np.allclose(t3_to_dense(t3_operations.t3_absorb_weights(t3_linalg.t3_mult(x, y), wp)), XW * YW))
 
-frame, _ = fv_conversions.t3_orthogonal_representations(x)
+frame = fv_conversions.t3_orthogonal_representations(x)[0]
 fw = fv_operations.t3weights_to_t3frameweights(w)
 shapes = fv_operations.fv_variation_shapes(frame)
 u = tv_operations.tv_orthogonal_gauge_projection(frame, fv_operations.fv_variations_randn(shapes))

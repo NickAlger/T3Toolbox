@@ -139,7 +139,7 @@ True
 ```
 
 The same index goes to `T3Tangent.entries` and to the transposes (`entries_corewise_transpose`,
-`entries_ambient_transpose`, `T3Tangent.entries_transpose`), and it is the `sample` of an entries fit
+`entries_ambient_transpose`, `T3Frame.entries_transpose`), and it is the `sample` of an entries fit
 (`examples/fit_hilbert_from_entries_lbfgs.py` draws its training and validation samples as tuples).
 
 ##### On the uniform layer
@@ -290,25 +290,25 @@ Each op has a forward (`TuckerTensorTrain` Euclidean, `T3Tangent` the bare Jacob
 **three** transpose flavors — **tangent / corewise / ambient**. Full taxonomy, costs, and the decision
 guide live in **[`docs/transposes.md`](transposes.md)**; the quick map:
 
-| op | forward | tangent `𝒥ᵀ` (`T3Tangent` → tangent) | corewise (`TuckerTensorTrain` → core grads) | ambient (`TuckerTensorTrain` → CP factors) |
+| op | forward | tangent `𝒥ᵀ` (`T3Frame` → `T3Cotangent`) | corewise (`TuckerTensorTrain` → core grads) | ambient (`TuckerTensorTrain` → CP factors) |
 |---|---|---|---|---|
-| entries | `entries(index)` | `T3Tangent.entries_transpose(c, index, frame, …)` | `entries_corewise_transpose(c, index, …)` | `entries_ambient_transpose(c, index, shape, …)` |
-| apply   | `apply(ww)`      | `T3Tangent.apply_transpose(c, ww, frame, …)`      | `apply_corewise_transpose(c, ww, …)`      | `apply_ambient_transpose(c, ww, …)`            |
-| probe   | `probe(ww)`      | `probe_transpose(ztildes, ww, frame, …)` | `probe_corewise_transpose(ztildes, ww, …)` | `probe_ambient_transpose(ztildes, ww, …)`      |
+| entries | `entries(index)` | `frame.entries_transpose(index, c, …)` | `entries_corewise_transpose(c, index, …)` | `entries_ambient_transpose(c, index, shape, …)` |
+| apply   | `apply(ww)`      | `frame.apply_transpose(ww, c, …)`      | `apply_corewise_transpose(c, ww, …)`      | `apply_ambient_transpose(c, ww, …)`            |
+| probe   | `probe(ww)`      | `frame.probe_transpose(ww, ztildes, …)` | `probe_corewise_transpose(ztildes, ww, …)` | `probe_ambient_transpose(ztildes, ww, …)`      |
 
 Notes:
 
 - **The forward tangent op is linear in the tangent direction** (it *is* the Jacobian `𝒥⁽ˢ⁾` applied to
   a gauged variation), so the same `.entries/.apply/.probe` names on `T3Tangent` mean "apply `𝒥`,"
   not "evaluate a point."
-- **The three transpose flavors** (see `docs/transposes.md`): **tangent** = Riemannian gradient (a
-  `T3Tangent`); **corewise** = gradient w.r.t. a frame's cores (raw core-grad tuple, for Adam/L-BFGS);
+- **The three transpose flavors** (see `docs/transposes.md`): **tangent** = a covector at the frame (a
+  `T3Cotangent`; its Riesz map is the Riemannian gradient); **corewise** = gradient w.r.t. a frame's cores (raw core-grad tuple, for Adam/L-BFGS);
   **ambient** = the frame-free adjoint on the full tensor space (CP factors, via `from_canonical`). All
   three exist for all three ops.
 - **Bare `𝒥` / `𝒥ᵀ`, no gauge projector.** The tangent methods are the bare single-sample Jacobian and
   its adjoint. The full Riemannian operators factor as **`J = 𝒥 ∘ Π`** and **`Jᵀ = Π ∘ 𝒥ᵀ`**, where
-  `Π = MANIFOLD.project` projects onto gauged variations. Compose `Π` yourself: take the
-  gradient as `MANIFOLD.project(op_transpose(r, …, sum_over_samples=True))`.
+  `Π = MANIFOLD.riesz` maps a covector to the vector that represents it. Compose `Π` yourself: take the
+  gradient as `MANIFOLD.riesz(frame.op_transpose(…, r, sum_over_samples=True))`.
 - **`sum_over_probes`** (transpose only): `False` (primary) keeps the probe stack `W` — one
   tangent per sample; `True` sums it — the Gauss-Newton data-misfit gradient `Jᵀr` (a single tangent
   when `W` is the only extra stack). See [`batching_and_stacking.md`](batching_and_stacking.md) §11.
@@ -317,7 +317,7 @@ Notes:
 
 For the least-squares objective `f(X) = ½‖S(X) − y‖²` on the fixed-rank manifold, with `S` any of the
 three operations, the matrix-free Riemannian gradient
-`g = MANIFOLD.project(op_transpose(r, …, sum_over_samples=True))` and the Gauss-Newton
+`g = MANIFOLD.riesz(frame.op_transpose(…, r, sum_over_samples=True))` and the Gauss-Newton
 Hessian `H V = (𝒥ᵀ 𝒥 V)` gauged were checked end-to-end at an orthogonal, minimal-rank frame: the
 adjoint identity holds exactly, gradients match finite differences along the retraction, and the
 Gauss-Newton Hessian is symmetric PSD, for all three operators (the recorded verification numbers:
@@ -382,7 +382,7 @@ sum-of-products: `Σ aᵢbᵢ` for the scalar cases, `Σ_modes Σ a[m]·b[m]` fo
 
 How `backend/sampling/probing.py` maps to Section 6 of the paper (algorithm numbers per the arXiv version,
 which is current). The Riemannian least-squares operators factor as **`J = 𝒥 ∘ Π`** and **`Jᵀ = Π ∘ 𝒥ᵀ`**:
-`Π` is the orthogonal gauge projector (`MANIFOLD.project`; backend `tv_orthogonal_gauge_projection`,
+`Π` is the orthogonal gauge projector (`MANIFOLD.riesz` on a covector; backend `tv_orthogonal_gauge_projection`,
 enforcing gauge conditions (47)–(48)), and `𝒥` is the bare tangent sampling op below.
 Notation: hat `^` = base-point quantities, `δ` = perturbation, tilde `~` = adjoint (transpose sweep).
 Letters are the paper's: T4S writes U, O, P, Q for our D, U, L, R; its δU is our V (`tucker_variations`), its δG

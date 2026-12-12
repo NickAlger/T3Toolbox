@@ -50,10 +50,10 @@ class TestGeometryStackSemantics(unittest.TestCase):
         geom = bgeo.ManifoldGeometryOps()
         fr3 = geom.base_point(x3.data)[0]
         v = t3m.MANIFOLD.randn(bvf.T3Frame(*fr3))
-        got = geom.inner(v.variations.data, v.variations.data)
+        got = geom.inner(v.coordinates, v.coordinates)
         self.assertEqual(np.shape(got), (3,))
         for i in range(3):
-            sl = tuple(tuple(c[i] for c in fam) for fam in v.variations.data)
+            sl = tuple(tuple(c[i] for c in fam) for fam in v.coordinates)
             ref = float(cw.corewise_dot(sl, sl))
             self.assertLess(abs(float(got[i]) - ref), 1e-9 * (abs(ref) + 1))
         pn = geom.point_norm_sq(x3.data)
@@ -258,7 +258,7 @@ class TestBasePointTangent(unittest.TestCase):
                 geom = bgeo.ManifoldGeometryOps()
                 frame, centers = geom.base_point(A.data)
                 v_x = geom.point_tangent(frame, centers)
-                tangent = t3m.T3Tangent(bvf.T3Frame(*frame), bvf.T3Variations(*v_x))
+                tangent = t3m.T3Tangent(bvf.T3Frame(*frame), tuple(v_x))
                 self.assertLess(float(np.linalg.norm(np.asarray(tangent.to_dense()) - dense)) / hs_norm, 1e-13)
                 self.assertLess(abs(float(geom.inner(v_x, v_x)) ** 0.5 - hs_norm) / hs_norm, 1e-13)
 
@@ -370,10 +370,12 @@ class TestAuxKeyHygiene(unittest.TestCase):
 
         class MySG(sgm.SharedGeometry):                        # R7-13: subclass survives the round-trip
             pass
-        leaves, treedef = jax.tree_util.tree_flatten(MySG(t3m_mod.MANIFOLD, (0, 0, 1)))
+        leaves, treedef = jax.tree_util.tree_flatten(MySG(t3m_mod.COREWISE, (0, 0, 1)))
         back = jax.tree_util.tree_unflatten(treedef, leaves)
         self.assertIs(type(back), MySG)
-        self.assertEqual(back, MySG(t3m_mod.MANIFOLD, ('x', 'x', 'y')))
+        self.assertEqual(back, MySG(t3m_mod.COREWISE, ('x', 'x', 'y')))
+        leaves, treedef = jax.tree_util.tree_flatten(a)        # the ragged shared manifold geometry
+        self.assertEqual(jax.tree_util.tree_unflatten(treedef, leaves), b)
 
 
 class TestTheFrameReturnsTheCenters(unittest.TestCase):

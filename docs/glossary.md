@@ -229,8 +229,9 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **ambient projection** (`project_ambient`). Project an ambient tensor (a T3 or a dense array) onto the tangent
   space at a frame; applied to an ambient gradient it gives the Riemannian gradient.
   [The geometries](numerical_contracts.md#the-geometries-the-semantic-innernorm-live-here)
-- **base point** (also: point). The T3 at which a tangent space is attached; the frame encodes it. In the
-  derivative examples, "base points X" are sample locations instead.
+- **base point** (`T3BasePoint`; also: point). The T3 at which a tangent space is attached, held as its
+  orthonormal frame and its **centers**; `to_t3` gives the point. On the uniform layer the frame still encodes
+  it. In the derivative examples, "base points X" are sample locations instead.
   [A tangent is a sum of terms](frame_variations.md#a-tangent-is-a-sum-of-2d-terms)
 - **base-point tangent** (`v_X`; `fv_point_coordinates`). The point written as a gauged tangent at its own frame: all
   variations zero except the last TT variation, the last TT center `Hc[d-1]`, so `‖X‖² = ‖Hc[d-1]‖²`.
@@ -241,6 +242,9 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **captured hint energy** (`E = ‖Π_{T(F)} hint‖²`). How much of the hint a frame's tangent space holds. The
   alignment's fixed point is stationary for it but not a maximum: a saddle (proved for matrices; on T3s, stationarity
   and the upward single-store rotations are measured). [The alignment](aligned_padded_frame.md#the-alignment)
+- **centers** (`T3BasePoint.centers`, `tucker_centers` `Vc`, `tt_centers` `Hc`; also: center cores, the point's
+  coordinates). The `2d` arrays of a base point, one in each slot of its frame, each of which alone in its slot gives
+  the point. `consistency_residual` measures how far they are from that. [Frame-variations](frame_variations.md)
 - **carrier** (`left[d-1]`, `right[0]`; also: `Ld` / `R0`, frame-internal padding cores, base-point padding). The last
   left and first right frame cores. They hold the base point, not an edge's frame; a padded frame keeps their old
   content only. [`d` cores, `d+1` bonds](frame_variations.md#d-cores-d1-bonds--and-the-carriers-ld-1-r0)
@@ -249,9 +253,19 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **completion** (also: orthonormal completion). The orthonormal content of a store's new block, orthogonal to the
   old block. Also: the orthonormal vectors an SVD supplies at zero singular values.
   [The padded frame](aligned_padded_frame.md#the-padded-frame)
+- **coordinate dot** (`T3Tangent.coordinate_dot`, `coordinate_norm`, `T3Cotangent.coordinate_dot`; uniform:
+  `corewise_inner`, `corewise_norm`). The bare dot of two coordinate arrays at one frame. The inner product of the
+  tensors only for gauged coordinates at an orthonormal frame; the metric is `MANIFOLD.inner`.
+  [Inner products and norms](howdoi/arithmetic.md#inner-products-and-norms)
+- **coordinates** (`T3Tangent.coordinates`, `T3Cotangent.coordinates`, `(V, H)`; also: variations, variation
+  cores). The `2d` arrays in a frame's slots that make a tangent or a cotangent; see **variations**.
 - **cone merit** (`m_c(F)`). The share of the hint's normal part that the new directions represent on one side of
   every edge. Measured fixed points of the alignment are strict local maxima of it, one of many.
   [The alignment](aligned_padded_frame.md#the-alignment)
+- **cotangent** (`T3Cotangent`; also: covector, the transpose's output). A linear functional on the tangent vectors
+  at a frame, held as coordinates `γ` in the frame's slots: `v ↦ γ · (v's gauged coordinates)` (`pair`). The
+  transposes of the sampling maps return one; the Riesz map turns it into a vector.
+  [Transposes](transposes.md)
 - **`COREWISE`** (`CorewiseGeometry`, `CorewiseGeometryOps`). The Euclidean geometry of the raw cores: corewise frame,
   identity projection, additive retraction. Its Gauss-Newton Hessian is gauge-singular.
   [Choosing a geometry](fitting_and_optimization.md#24-choosing-a-geometry)
@@ -259,9 +273,9 @@ different pages are collected at the end, in [Symbols](#symbols).
   whose up, left and right cores are the TT cores `G` and whose down cores are the Tucker cores `B`, so a tangent is a
   raw core perturbation. `COREWISE` uses it.
   [Corewise transpose](transposes.md#corewise--xapply_corewise_transposec-ww-sum_over_probes--instance)
-- **doubled-rank representation** (`T3Tangent.to_t3`, `tv_to_t3`; `include_shift`). The tangent as one T3 of about
-  twice the frame's ranks; `include_shift=True` on the tangent adds the base point (in the backend: add
-  `fv_point_coordinates` to the variations first). [Frame-variations](frame_variations.md)
+- **doubled-rank representation** (`T3Tangent.to_t3`, `tv_to_t3`; uniform: `include_shift`). The tangent as one
+  T3 of about twice the frame's ranks. `x + v` is `(x.as_tangent() + v).to_t3()` for a base point `x` (in the
+  backend: add `fv_point_coordinates` to the variations first; the uniform `to_ut3(include_shift=True)`). [Frame-variations](frame_variations.md)
 - **empty frame** (`fv_empty_frame`). The frame of a rank-0 T3: every rank axis has width 0 except the boundary bonds,
   so every slot of a padded frame built from it is a completion. [The zero point](aligned_padded_frame.md#the-zero-point)
 - **fixed point** (of the alignment). Every store's completion spans the leading new directions of its own content,
@@ -269,7 +283,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   minimum (proved for matrices); measured to be a strict local maximum of the cone merit.
   [The alignment](aligned_padded_frame.md#the-alignment)
 - **frame** (`T3Frame`, `UT3Frame`; also: orthogonal frame, orthonormal frame). The four stores of orthonormal frame
-  cores that encode a base point and span its tangent space. Not a basis: at a non-minimal point it is overcomplete.
+  cores that span the tangent space at a base point (a `UT3Frame` also encodes the point). Not a basis: at a non-minimal point it is overcomplete.
   [Frame-variations](frame_variations.md)
 - **frame cores** (down `Di`, up `Ui`, left `Li`, right `Ri`; `down_tucker_cores`, `up_tt_cores`, `left_tt_cores`,
   `right_tt_cores`; also: "outer" for up, T4S's letters (see **T4S**),
@@ -287,12 +301,14 @@ different pages are collected at the end, in [Symbols](#symbols).
   internal edge, e.g. column signs or rotations at a singular-value tie. Compare gauge-invariant quantities.
   [Gauge-carrying operations](uniform_equivalence_contract.md#gauge-carrying-operations)
 - **gauge projection** (`Π`; also: gauge projector). Map raw variations to gauged ones; two kinds. *Orthogonal*
-  (`MANIFOLD.project`, `tv_orthogonal_gauge_projection`): the coordinate-orthogonal projection onto the gauged
+  (`MANIFOLD.riesz`, `tv_orthogonal_gauge_projection`): the coordinate-orthogonal projection onto the gauged
   subspace; it keeps the gauged part and changes the represented tangent, and applied after a bare transpose it gives
-  the Riemannian gradient. *Oblique* (`MANIFOLD.project_oblique`, `tv_oblique_gauge_projection`; also: oblique
+  the Riemannian gradient. *Oblique* (`T3Tangent.gauged`, `tv_oblique_gauge_projection`; also: oblique
   projection): not orthogonal; it enforces the gauge while preserving the represented tangent, compensating through
   the up and right cores. (An ambient tensor goes through **ambient projection** instead.)
   [Notes](entries_apply_probe.md#4-the-riemannian--tangent-versions-and-their-transposes)
+- **gauged** (`T3Tangent.gauged`; uniform: `UNIFORM_MANIFOLD.project_oblique`). The same tangent vector in coordinates
+  that satisfy the **gauge conditions**: the oblique **gauge projection**. Needs an orthonormal frame.
 - **geometry** (`MANIFOLD`, `COREWISE`, `UNIFORM_MANIFOLD`, `UNIFORM_COREWISE`; backend `*GeometryOps`; protocol
   `optimizers.Geometry`). Where optimization happens: the frame, the projection `Π`, the retraction and the metric,
   bundled. [Choosing a geometry](fitting_and_optimization.md#24-choosing-a-geometry)
@@ -303,7 +319,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   `1/σ` from the base point's singular values, penalizing poorly determined directions. [Edge weighting](weighting.md)
 - **hint**. A tensor whose projection onto the frame's tangent space the alignment makes large: a T3, a dense array, or
   anything the `project` callable accepts. `newton_cg` uses the misfit gradient. [The alignment](aligned_padded_frame.md#the-alignment)
-- **hint-free start** (`T3Frame.padded`, `UT3Frame.padded`; `max_passes=0`; also: seeded start, hint-free padded
+- **hint-free start** (`T3BasePoint.padded`, `UT3Frame.padded`; `max_passes=0`; also: seeded start, hint-free padded
   frame). The padded frame by a data-independent convention: seed rows completed against the old block by a
   sign-fixed QR. [The padded frame](aligned_padded_frame.md#the-padded-frame)
 - **manifold** (also: fixed-rank T3 manifold, `M`, `T_xM` its tangent space). The set of T3s with fixed minimal ranks,
@@ -319,11 +335,13 @@ different pages are collected at the end, in [Symbols](#symbols).
   leading slots holding `x_old`'s frame bitwise, and the trailing slots the rank increase adds.
   [The padded frame](aligned_padded_frame.md#the-padded-frame)
 - **orthogonal representation** (`t3_orthogonal_representations`, `ut3_…`; `t3svd_orthogonal_representations`). A point
-  factored into an orthonormal frame plus gauged variations (which include the base-point term). The `t3svd_` form
+  factored into an orthonormal frame plus its **centers**: a `T3BasePoint`. The `t3svd_` form
   uses the T3-SVD gauge and also returns the singular values. [Frame-variations](frame_variations.md)
 - **padded frame** (`fv_padded_frame`). A frame of `x0` (= `x_old` zero-padded) that keeps `x_old`'s frame bitwise in
   the old block of every store and fills the new block with an orthonormal completion.
   [The padded frame](aligned_padded_frame.md#the-padded-frame)
+- **pair** (`T3Cotangent.pair`). A covector applied to a tangent vector at the same frame: the vector gauged, then
+  the coordinate dot. Independent of the vector's coordinates. [Gauge a vector, or represent a covector](howdoi/tangent_vectors.md#gauge-a-vector-or-represent-a-covector)
 - **pinned completion** (`linalg.pinned_completion`; masked `pad_safe_pinned_completion`). The `k` columns that
   continue a fixed orthonormal block to an orthonormal set, from seeds in order: the sign-fixed Householder QR of
   `[pinned | seeds]`, with no tolerance. The hint-free start's completion.
@@ -331,6 +349,9 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **representation dependence**. The hint-free start depends on how `x_old`'s frame is represented, slot signs and
   bases at singular-value ties included, so layers and BLAS builds differ; the aligned frame does not, up to `tol`.
   [Representation dependence](aligned_padded_frame.md#representation-dependence)
+- **Riesz map** (`MANIFOLD.riesz`; uniform: `UNIFORM_MANIFOLD.project`; also: `Π`, orthogonal gauge projection). The
+  vector that represents a covector in the Hilbert–Schmidt metric: `inner(riesz(g), v) = g.pair(v)`. On a transpose
+  it gives the Riemannian gradient. [Gauge a vector, or represent a covector](howdoi/tangent_vectors.md#gauge-a-vector-or-represent-a-covector)
 - **retraction** (`retract`). Map a base point plus a tangent step back onto the set. `MANIFOLD`: truncate the shifted
   doubled-rank T3 to the frame's ranks by the implicit T3-SVD. `COREWISE`: add the step to the cores.
   [Choosing a geometry](fitting_and_optimization.md#24-choosing-a-geometry)
@@ -364,7 +385,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   Its frame is the empty frame. [The zero point](aligned_padded_frame.md#the-zero-point)
 - **T3-SVD gauge**. The frame whose Tucker bases are the T3-SVD's singular bases, as `t3svd_orthogonal_representations`
   returns it with its singular values. [`T3FrameWeights`](weighting.md#t3frameweights--a-metric-on-a-tangent)
-- **tangent** (`T3Tangent`, `UT3Tangent`, `tv_`; also: tangent vector). A (frame, variations) pair representing a sum
+- **tangent** (`T3Tangent`, `UT3Tangent`, `tv_`; also: tangent vector). A frame and coordinates representing a sum
   of `2d` terms, each with one variation core in place of a frame core (T4S eq. 46).
   [A tangent is a sum of terms](frame_variations.md#a-tangent-is-a-sum-of-2d-terms)
 - **tangent cone**. At a point of lower rank than the target ranks (the zero tensor, a zero-padded point), the
@@ -373,7 +394,8 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **tangent metric** (`T3FrameWeights`, `UT3FrameWeights`). Diagonal weights on a tangent's coordinates (`down`, `up`,
   `left`, `right`, each length `d`), absorbed into the variations but batched with the frame stack `C`.
   [`T3FrameWeights`](weighting.md#t3frameweights--a-metric-on-a-tangent)
-- **tied projection** (`Π_sh`; `SharedGeometry.project`). The projection onto the tied tangent subspace in the
+- **tied projection** (`Π_sh`; `shared(MANIFOLD, s).project_tied`, `SharedGeometry.project` on the other
+  geometries; also: `project_tied`). The projection onto the tied tangent subspace in the
   geometry's own metric: a tilted post-pass on the manifold, the per-group mean on corewise.
   [Optimizing over shared factors](sharing.md#optimizing-over-shared-factors)
 - **two-colour pass** (`('D', 'L')`, `('U', 'R')`; `alternate=True`). A pass updating the down and left stores, then
@@ -382,7 +404,7 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **variation masks** (`ufv_variation_masks`; also: gauge-shifted masks). A uniform tangent's variation masks, derived
   from the frame's as `(down, up, left[:-1], right[1:])`; tangent `+`/`−`/scale leave them unchanged.
   [Tangent masks](uniform_masks_vs_ranks.md#tangent-variation-masks-a-different-algebra)
-- **variations** (`T3Variations`, `UT3Variations`; `tucker_variations` `Vi`, `tt_variations` `Hi`; also: variation
+- **variations** (`T3Tangent.coordinates`, `UT3Variations`; `tucker_variations` `Vi`, `tt_variations` `Hi`; also: variation
   cores, T4S's letters (see **T4S**)). The cores that fill the frame's holes and encode a tangent's direction. Gauged,
   they are orthonormal coordinates. [Frame-variations](frame_variations.md)
 - **vector transport** (`MANIFOLD.transport`). Move a tangent to the tangent space at another frame by projection.
@@ -475,8 +497,8 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **symmetric directional derivatives** (`*_derivatives`, `'*_derivatives'` kinds). `y⁽ᵗ⁾ = dᵗ/dsᵗ op(X + sP)` at
   `s = 0`, for `t = 0..order`, in one repeated direction `P`; returned as a jet.
   [Symmetric directional derivatives](entries_apply_probe.md#symmetric-directional-derivatives-a-fourth-dimension)
-- **tangent transpose** (`T3Tangent.*_transpose`; also: `𝒥ᵀ`). Back-project a residual into a tangent at a frame,
-  without gauge projection. [Transposes](transposes.md)
+- **tangent transpose** (`T3Frame.*_transpose`, uniform `UT3Tangent.*_transpose`; also: `𝒥ᵀ`). Back-project a
+  residual into a covector at a frame (`T3Cotangent`), without the Riesz map. [Transposes](transposes.md)
 - **`trs`** (also: binomial convolution tensor; `_trs` twins; banded recurrence, order scan). `trs[t,r,s] =
   C(t,r)·[r+s=t]`, the jet product rule. Shipped kernels never contract it (a banded recurrence or an order scan);
   dense `_trs` twins live in the tests. [Semantic markers](naming_conventions.md#semantic-markers-load-bearing--you-can-trust-them)
@@ -790,7 +812,7 @@ The letters below also carry other meanings on some pages.
 | `ρ` | the regularizer `ρ(x)`; the trust-region ratio of actual to predicted change |
 | `τ` | the continuation's threshold `tau` (grow an edge whose `κi` is a factor `tau` below the worst; rank continuation); the switch's hit threshold `τ = switch_tau` (§4.14); the tangent edge variables `τ`, `τ̃` (probing, the T4S paper ↔ code map) |
 | `η`, `σ` | `η`: the central edge variable and the CG forcing term; `σ`: singular values, a tangent edge variable, and `lift_sigma_min` in the display |
-| `Π` | the gauge projection on variations (`MANIFOLD.project`); `Π_{T(F)}`, the ambient projection onto a frame's tangent space (aligned-frame pages) |
+| `Π` | the gauge projection on variations (`MANIFOLD.riesz`); `Π_{T(F)}`, the ambient projection onto a frame's tangent space (aligned-frame pages) |
 | `Ψ` | the padded-frame messages and products (`Ψ_{a→b}` in the padded-frame note, `Ψ` in `contributor/padded_frame_internals.md`, `Psi` in code), beside the note's edge frame `F_{x→t}`; before 2026.5.0 written `D` |
 | `X`, `x` | the T3 iterate; the sample location of a derivative measurement (derivative examples, "probe vectors X" in derivative-model docstrings) |
 | `T` | the frame factors `Ti` (exact-Hessian note); the tangent space `T(F)` (padded-frame pages); the represented tensor (shared-factor note) |

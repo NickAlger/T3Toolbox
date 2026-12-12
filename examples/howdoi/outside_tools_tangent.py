@@ -12,13 +12,13 @@ import t3toolbox as t3t
 
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-frame = t3t.MANIFOLD.frame(x)  # the tangent space at x
+frame = t3t.MANIFOLD.base_point(x).frame  # the tangent space at x
 u = t3t.MANIFOLD.randn(frame)  # two gauged tangent vectors at x
 w = t3t.MANIFOLD.randn(frame)
 U, W = u.to_dense(), w.to_dense()
 
 c = u.to_vector()
-print(c.shape, u.variations.data_size, u.data_size)
+print(c.shape, u.data_size)
 
 u_again = t3t.T3Tangent.from_vector(c, frame)
 print(np.allclose(u_again.to_dense(), U))
@@ -28,7 +28,7 @@ c[0] += 1.0  # something writes into c
 print(np.allclose(u_again.to_dense(), U), np.allclose(u_kept.to_dense(), U))
 c[0] -= 1.0
 
-print(u.tangent_space_dimension, c.size)
+print(t3t.manifold.manifold_dim(x.structure), c.size)
 
 us = t3t.MANIFOLD.randn(frame, stack_shape=(4,))
 us_again = t3t.T3Tangent.from_vector(us.to_vector(), frame, tangent_stack_shape=(4,))
@@ -39,9 +39,9 @@ print(us.to_vector().shape, np.allclose(us_again.to_dense(), us.to_dense()))
 print(np.isclose(u.to_vector() @ w.to_vector(), np.sum(U * W)))
 print(np.isclose(np.linalg.norm(u.to_vector()), np.linalg.norm(U)))
 
-g = t3t.COREWISE.randn(frame)  # a tangent vector at x that is not gauged
+g = t3t.MANIFOLD.randn(frame, entrywise=True)  # a tangent vector at x that is not gauged
 G = g.to_dense()
 print(np.isclose(u.to_vector() @ g.to_vector(), np.sum(U * G)))  # wrong
 
-g_gauged = t3t.MANIFOLD.project_oblique(g)
+g_gauged = g.gauged()
 print(np.isclose(u.to_vector() @ g_gauged.to_vector(), np.sum(U * G)))

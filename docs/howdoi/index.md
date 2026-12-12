@@ -162,7 +162,7 @@ and backend), and every section is a complete program you can download and run.
 - [make random, zero and unit tangent vectors](tangent_vectors.md#random-zero-and-unit-vectors)
 - [project a T3 or a dense tensor onto the tangent space](tangent_vectors.md#project-a-tensor-onto-the-tangent-space)
 - [check and fix the gauge](tangent_vectors.md#the-gauge), and choose between
-  [`project` and `project_oblique`](tangent_vectors.md#project-or-project-oblique)
+  [`gauged` and the Riesz map](tangent_vectors.md#gauge-a-vector-or-represent-a-covector)
 - [retract to the manifold](tangent_vectors.md#retract) and
   [transport to another tangent space](tangent_vectors.md#transport)
 - [choose between the `MANIFOLD` and `COREWISE` geometries](tangent_vectors.md#the-two-geometries)

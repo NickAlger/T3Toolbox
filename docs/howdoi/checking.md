@@ -26,11 +26,11 @@ objects hold (`.data`), `frame` is the frame's raw arrays, and the functions are
 
 | To check | [Frontend](#tangent-vectors) | [Ragged backend](#ragged-variations) | [Uniform backend](#uniform-variations) |
 |---|---|---|---|
-| The dense tensor | [`u.to_dense()`](#t3toolbox.manifold.T3Tangent.to_dense) | [`tv_to_dense(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_dense) | `ut3_to_dense(utv_to_ut3(frame, u))` |
-| Distance (gauged vectors, same frame) | [`MANIFOLD.norm(u - v)`](#t3toolbox.manifold.ManifoldGeometry.norm) | [`corewise_err(u, v)`](#t3toolbox.backend.base.corewise.corewise_err) | `utv_corewise_inner(w, w, 0) ** 0.5`, `w` the difference |
-| Same vector, to a tolerance (same frame, same gauge) | [`u.allclose(v)`](#t3toolbox.manifold.T3Tangent.allclose) | `corewise_err(u, v) <= rtol * max(corewise_norm(u), corewise_norm(v))` | as for the distance |
+| The dense tensor | [`u.to_dense()`](#t3toolbox.frame_variations_format.T3Tangent.to_dense) | [`tv_to_dense(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_dense) | `ut3_to_dense(utv_to_ut3(frame, u))` |
+| Distance (same frame) | [`MANIFOLD.norm(u - v)`](#t3toolbox.manifold.ManifoldGeometry.norm) | [`corewise_err(u, v)`](#t3toolbox.backend.base.corewise.corewise_err) | `utv_corewise_inner(w, w, 0) ** 0.5`, `w` the difference |
+| Same vector, to a tolerance (same frame) | [`u.allclose(v)`](#t3toolbox.frame_variations_format.T3Tangent.allclose) | `corewise_err(u, v) <= rtol * max(corewise_norm(u), corewise_norm(v))` | as for the distance |
 | Same tensor, any gauge or frame | `u.to_t3().allclose(v.to_t3())` | through [`tv_to_t3`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) | through [`utv_to_ut3`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) |
-| Same stored arrays | [`u.corewise_equal(v)`](#t3toolbox.manifold.T3Tangent.corewise_equal) | `corewise_equal(u, v)` | `corewise_equal(u, v)` |
+| Same stored arrays | `corewise_equal(u.data, v.data)` | `corewise_equal(u, v)` | `corewise_equal(u, v)` |
 
 On uniform objects the geometry is `UNIFORM_MANIFOLD` and the conversion is `u.to_ut3()`.
 
@@ -40,7 +40,7 @@ On uniform objects the geometry is `UNIFORM_MANIFOLD` and the conversion is `u.t
 |---|---|---|---|
 | T3 in orthogonal form | [`x.is_left_orthogonal()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.is_left_orthogonal), [`x.is_right_orthogonal()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.is_right_orthogonal) | [`t3_orthogonality_residual(x, 'left')`](#t3toolbox.backend.algebra.t3_orthogonalization.t3_orthogonality_residual) | [`ut3_orthogonality_residual(x, 'left')`](#t3toolbox.backend.algebra.ut3_orthogonalization.ut3_orthogonality_residual) |
 | Frame orthogonal | [`frame.is_orthogonal()`](#t3toolbox.frame_variations_format.T3Frame.is_orthogonal), [`frame.orthogonality_residual`](#t3toolbox.frame_variations_format.T3Frame.orthogonality_residual) | [`fv_frame_orthogonality_residual(frame)`](#t3toolbox.backend.algebra.fv_operations.fv_frame_orthogonality_residual) | [`ufv_frame_orthogonality_residual(frame)`](#t3toolbox.backend.algebra.ufv_operations.ufv_frame_orthogonality_residual) |
-| Tangent vector gauged | [`u.is_gauged()`](#t3toolbox.manifold.T3Tangent.is_gauged), [`u.gauge_residual`](#t3toolbox.manifold.T3Tangent.gauge_residual) | [`tv_gauge_residual(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_gauge_residual) | [`utv_gauge_residual(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_gauge_residual) |
+| Tangent vector gauged | [`u.is_gauged()`](#t3toolbox.frame_variations_format.T3Tangent.is_gauged), [`u.gauge_residual`](#t3toolbox.frame_variations_format.T3Tangent.gauge_residual) | [`tv_gauge_residual(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_gauge_residual) | [`utv_gauge_residual(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_gauge_residual) |
 | Same frame | [`frames_equal(f1.data, f2.data)`](#t3toolbox.safety.frames_equal), ragged only (uniform: mask first, as in the uniform backend) | `frames_equal(f1, f2)` | `frames_equal(ufv_apply_frame_masks(f1), ufv_apply_frame_masks(f2))` |
 | Minimal ranks | [`x.has_minimal_ranks`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.has_minimal_ranks), [`x.has_numerically_minimal_ranks()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.has_numerically_minimal_ranks) (ragged only) | [`compute_minimal_ranks(shape, n, r)`](#t3toolbox.backend.algebra.ranks.compute_minimal_ranks) | `compute_minimal_ranks(shape, n, r)` |
 
@@ -295,9 +295,9 @@ True True
 
 Complete program: [checking_tangent.py](../../examples/howdoi/checking_tangent.py)
 
-A [`T3Tangent`](#t3toolbox.manifold.T3Tangent) is a tangent vector to the manifold of fixed-rank
+A [`T3Tangent`](#t3toolbox.frame_variations_format.T3Tangent) is a tangent vector to the manifold of fixed-rank
 T3s at a point `x`: a **frame** (orthogonal cores for the point) plus **variations** (the
-coordinates of the vector). Its [`to_dense`](#t3toolbox.manifold.T3Tangent.to_dense) is the ground
+coordinates of the vector). Its [`to_dense`](#t3toolbox.frame_variations_format.T3Tangent.to_dense) is the ground
 truth. Where a result has no closed form, check a property it must have. Here the projection `P` of
 `Y` onto the tangent space is orthogonal, so `P` is perpendicular to `Y − P`:
 
@@ -308,7 +308,7 @@ import t3toolbox as t3t
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 y = t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))
-frame = t3t.MANIFOLD.frame(x)  # the tangent space at x
+frame = t3t.MANIFOLD.base_point(x).frame  # the tangent space at x
 p = t3t.MANIFOLD.project_ambient(frame, y)
 P, Y = p.to_dense(), y.to_dense()
 print(abs(np.sum(P * (Y - P))) < 1e-12 * np.linalg.norm(P) * np.linalg.norm(Y))
@@ -321,17 +321,19 @@ True
 ### Compare two tangent vectors
 
 The distance is [`MANIFOLD.norm(u - v)`](#t3toolbox.manifold.ManifoldGeometry.norm), and
-[`allclose`](#t3toolbox.manifold.T3Tangent.allclose) and
-[`corewise_equal`](#t3toolbox.manifold.T3Tangent.corewise_equal) work as for T3s:
+[`allclose`](#t3toolbox.frame_variations_format.T3Tangent.allclose) works as for T3s. The stored
+arrays compare with [`corewise_equal`](#t3toolbox.backend.base.corewise.corewise_equal) on `.data`:
 
 ```python
+import t3toolbox.backend.base.corewise as cw
+
 u = t3t.MANIFOLD.randn(frame)  # two gauged tangent vectors at x
 v = t3t.MANIFOLD.randn(frame)
 U, V = u.to_dense(), v.to_dense()
 
 print(np.isclose(t3t.MANIFOLD.norm(u - v), np.linalg.norm(U - V)))
 print(u.allclose(u + 1e-12 * v), u.allclose(v))
-print(u.corewise_equal(u), u.corewise_equal(1.0 * u + 0.0 * v))
+print(cw.corewise_equal(u.data, u.data), cw.corewise_equal(u.data, (1.0 * u + 0.0 * v).data))
 ```
 
 ```text
@@ -344,7 +346,7 @@ Two things differ from T3s. First, both vectors must be at the same frame, as fo
 
 ```python
 x2 = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-u2 = t3t.MANIFOLD.randn(t3t.MANIFOLD.frame(x2))
+u2 = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(x2).frame)
 try:
     u.allclose(u2)
 except ValueError as e:
@@ -352,32 +354,32 @@ except ValueError as e:
 ```
 
 ```text
-ValueError: Tangent vectors are in different tangent spaces (their frames are not the same frame).
+ValueError: T3Tangent.allclose: the two are at different frames. Coordinates combine at the same frame; run inside safety.unsafe() to skip this numerical check.
 ```
 
-Second, `allclose` compares the **coordinates**, which equals comparing the tensors for **gauged**
-vectors; for vectors in general it does not. Vectors from `MANIFOLD.randn` and `MANIFOLD.project` are gauged; a vector
-built another way may not be. The same tangent vector in two gauges is then not `allclose`.
-(`MANIFOLD.norm` checks the gauge, and raises on an ungauged difference.) Compare the tensors with
-`to_t3()` instead, which works for any gauge and any frame:
+Second, `allclose` compares the **vectors**: it gauges both first, so the same tangent vector in
+two sets of coordinates is `allclose`. The bare
+[`coordinate_dot`](#t3toolbox.frame_variations_format.T3Tangent.coordinate_dot) and
+[`coordinate_norm`](#t3toolbox.frame_variations_format.T3Tangent.coordinate_norm) compare coordinates.
+For vectors at different frames, compare the tensors with `to_t3()`:
 
 ```python
-g = t3t.COREWISE.randn(frame)                # not gauged
-g_gauged = t3t.MANIFOLD.project_oblique(g)  # the same vector, gauged
+g = t3t.MANIFOLD.randn(frame, entrywise=True)  # not gauged
+g_gauged = g.gauged()  # the same vector, gauged
 print(np.allclose(g.to_dense(), g_gauged.to_dense()))
-print(g.allclose(g_gauged))                  # compares coordinates
-print(g.to_t3().allclose(g_gauged.to_t3()))  # compares tensors
+print(g.allclose(g_gauged))                  # compares vectors
+print(np.isclose((g - g_gauged).coordinate_norm(), 0.0))   # the coordinates differ
 print(u.to_t3().allclose(u2.to_t3()))        # different frames: no error
 ```
 
 ```text
 True
-False
 True
+False
 False
 ```
 
-[How do I do arithmetic with Tucker tensor trains?](arithmetic.md#inner-products-and-norms-gauge-first)
+[How do I do arithmetic with Tucker tensor trains?](arithmetic.md#inner-products-and-norms)
 shows the same trap for inner products.
 
 ### Uniform tangent vectors
@@ -449,7 +451,7 @@ The checkers do not compute a distance, and their residuals stay near float32 ro
 `is_gauged` and `is_left_orthogonal` on float32 objects:
 
 ```python
-frame = t3t.MANIFOLD.frame(x.to_jax())
+frame = t3t.MANIFOLD.base_point(x.to_jax()).frame
 print(frame.is_orthogonal(), frame.is_orthogonal(atol=1e-5))
 ```
 
@@ -495,13 +497,13 @@ print(x.is_left_orthogonal(), z.is_left_orthogonal(), z.is_right_orthogonal())
 False True False
 ```
 
-A frame must be orthogonal, and the variations of a tangent vector gauged. Each check is a
-residual against a tolerance:
+A frame must be orthogonal; the coordinates of a tangent vector may be gauged or not, and some
+operations read them as gauged. Each check is a residual against a tolerance:
 
 ```python
-frame = t3t.MANIFOLD.frame(x)
+frame = t3t.MANIFOLD.base_point(x).frame
 u = t3t.MANIFOLD.randn(frame)
-g = t3t.COREWISE.randn(frame)  # not gauged
+g = t3t.MANIFOLD.randn(frame, entrywise=True)  # not gauged
 print(frame.is_orthogonal(), frame.orthogonality_residual < 1e-12)
 print(u.is_gauged(), g.is_gauged(), u.gauge_residual < 1e-12, g.gauge_residual > 1e-3)
 ```
@@ -511,21 +513,23 @@ True True
 True False True True
 ```
 
-Two frames can represent the same point in different gauges. Tangent vectors at those two frames
-cannot be added ([transport](tangent_vectors.md#transport) moves one to the other's frame). [`frames_equal`](#t3toolbox.safety.frames_equal) asks whether the frames are the
-same, which is what `+` needs, and
-[`T3Frame.allclose`](#t3toolbox.frame_variations_format.T3Frame.allclose) asks whether they
-represent the same point. `frames_equal` takes the raw arrays:
+Two frames can belong to the same point in different gauges. Tangent vectors at those two frames
+cannot be added ([transport](tangent_vectors.md#transport) moves one to the other's frame).
+[`frames_equal`](#t3toolbox.safety.frames_equal) and
+[`T3Frame.allclose`](#t3toolbox.frame_variations_format.T3Frame.allclose) ask whether the frames have
+the same cores, which is what `+` needs; whether two base points are the same point is
+`to_t3().allclose`. `frames_equal` takes the raw arrays:
 
 ```python
-frame_z = t3t.MANIFOLD.frame(z)  # z is x, rounded: the same point
-print(t3t.safety.frames_equal(frame.data, t3t.MANIFOLD.frame(x).data))
-print(t3t.safety.frames_equal(frame.data, frame_z.data), frame.allclose(frame_z))
+p_z = t3t.MANIFOLD.base_point(z)  # z is x, rounded: the same point
+frame_z = p_z.frame
+print(t3t.safety.frames_equal(frame.data, t3t.MANIFOLD.base_point(x).frame.data))
+print(t3t.safety.frames_equal(frame.data, frame_z.data), frame.allclose(frame_z), p_z.to_t3().allclose(x))
 ```
 
 ```text
 True
-False True
+False False True
 ```
 
 Minimal ranks are a property no operation needs;
@@ -652,11 +656,11 @@ from t3toolbox.backend.algebra import fv_operations, tv_operations
 
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-point = t3t.MANIFOLD.frame(x)
+point = t3t.MANIFOLD.base_point(x).frame
 frame = point.data                             # (down, up, left, right) cores
-u = t3t.MANIFOLD.randn(point).variations.data  # (tucker_variations, tt_variations), gauged
-v = t3t.MANIFOLD.randn(point).variations.data
-g = t3t.COREWISE.randn(point).variations.data  # not gauged
+u = t3t.MANIFOLD.randn(point).coordinates  # (V, H), gauged
+v = t3t.MANIFOLD.randn(point).coordinates
+g = t3t.MANIFOLD.randn(point, entrywise=True).coordinates  # not gauged
 U, V = tv_operations.tv_to_dense(frame, u), tv_operations.tv_to_dense(frame, v)
 
 print(fv_operations.fv_frame_orthogonality_residual(frame) < 1e-12)
@@ -783,14 +787,14 @@ Everything used on this page.
 [`is_left_orthogonal`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.is_left_orthogonal),
 [`has_minimal_ranks`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.has_minimal_ranks)
 
-[`T3Tangent`](#t3toolbox.manifold.T3Tangent):
-[`to_dense`](#t3toolbox.manifold.T3Tangent.to_dense),
-[`to_t3`](#t3toolbox.manifold.T3Tangent.to_t3),
-[`allclose`](#t3toolbox.manifold.T3Tangent.allclose),
-[`corewise_equal`](#t3toolbox.manifold.T3Tangent.corewise_equal),
-[`is_gauged`](#t3toolbox.manifold.T3Tangent.is_gauged),
-[`gauge_residual`](#t3toolbox.manifold.T3Tangent.gauge_residual),
-[`variations`](#t3toolbox.manifold.T3Tangent.variations).
+[`T3Tangent`](#t3toolbox.frame_variations_format.T3Tangent):
+[`to_dense`](#t3toolbox.frame_variations_format.T3Tangent.to_dense),
+[`to_t3`](#t3toolbox.frame_variations_format.T3Tangent.to_t3),
+[`allclose`](#t3toolbox.frame_variations_format.T3Tangent.allclose),
+[`allclose`](#t3toolbox.frame_variations_format.T3Tangent.allclose),
+[`is_gauged`](#t3toolbox.frame_variations_format.T3Tangent.is_gauged),
+[`gauge_residual`](#t3toolbox.frame_variations_format.T3Tangent.gauge_residual),
+[`coordinates`](#t3toolbox.frame_variations_format.T3Tangent.coordinates).
 [`UT3Tangent`](#t3toolbox.uniform_manifold.UT3Tangent):
 [`to_ut3`](#t3toolbox.uniform_manifold.UT3Tangent.to_ut3),
 [`allclose`](#t3toolbox.uniform_manifold.UT3Tangent.allclose),
@@ -807,11 +811,11 @@ Frames. [`T3Frame`](#t3toolbox.frame_variations_format.T3Frame):
 [`orthogonality_residual`](#t3toolbox.uniform_frame_variations_format.UT3Frame.orthogonality_residual)
 
 Geometries. [`MANIFOLD`](#t3toolbox.manifold.MANIFOLD):
-[`frame`](#t3toolbox.manifold.ManifoldGeometry.frame),
+[`base_point`](#t3toolbox.manifold.ManifoldGeometry.base_point),
 [`randn`](#t3toolbox.manifold.ManifoldGeometry.randn),
 [`norm`](#t3toolbox.manifold.ManifoldGeometry.norm),
 [`project_ambient`](#t3toolbox.manifold.ManifoldGeometry.project_ambient),
-[`project_oblique`](#t3toolbox.manifold.ManifoldGeometry.project_oblique).
+[`gauged`](#t3toolbox.frame_variations_format.T3Tangent.gauged).
 [`UNIFORM_MANIFOLD`](#t3toolbox.uniform_manifold.UNIFORM_MANIFOLD):
 [`frame`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.frame),
 [`randn`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.randn),

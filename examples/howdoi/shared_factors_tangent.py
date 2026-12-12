@@ -17,66 +17,67 @@ sharing = (0, 0, 1)
 x = t3t.TuckerTensorTrain.randn((10, 10, 12), (3, 3, 2), (1, 2, 2, 1)).share(sharing, max_tucker_ranks=3)
 
 geom = t3t.shared_manifold(sharing)
-frame = geom.frame(x)
-u = geom.randn(frame)  # a random tied vector
-print(geom, type(frame).__name__, type(u).__name__)
+p = geom.base_point(x)
+frame = p.frame
+u = geom.randn(p)  # a random tied vector
+print(geom, type(p).__name__, type(u).__name__)
 print(u.is_gauged())
 
 # --- Count the dimensions ---
 
-us = geom.randn(frame, stack_shape=(100,))  # 100 tied vectors
+us = geom.randn(p, stack_shape=(100,))  # 100 tied vectors
 spanned = np.linalg.matrix_rank(us.to_dense().reshape(100, -1), tol=1e-8)
-print(spanned, t3m.manifold_dim(x.structure, sharing=sharing), u.tangent_space_dimension)
+print(spanned, t3m.manifold_dim(x.structure, sharing=sharing), t3m.manifold_dim(x.structure))
 
 # --- Tie a vector, or project a tensor ---
 
 g = t3m.MANIFOLD.randn(frame)  # an untied vector
-p = geom.project(g)
-G, P, U = g.to_dense(), p.to_dense(), u.to_dense()
-print(np.allclose(geom.project(p).to_dense(), P))  # p is tied
-print(np.isclose(np.sum((G - P) * U), 0.0))         # G - P is orthogonal to the tied vector u
+t = geom.project_tied(p, g)
+G, T, U = g.to_dense(), t.to_dense(), u.to_dense()
+print(np.allclose(geom.project_tied(p, t).to_dense(), T))  # t is tied
+print(np.isclose(np.sum((G - T) * U), 0.0))              # G - T is orthogonal to the tied vector u
 
 Y = np.random.randn(10, 10, 12)
-q = geom.project_ambient(frame, Y)
-print(np.allclose(geom.project(q).to_dense(), q.to_dense()))
-print(np.isclose(geom.inner(u, p), np.sum(U * P)))
+q = geom.project_ambient(p, Y)
+print(np.allclose(geom.project_tied(p, q).to_dense(), q.to_dense()))
+print(np.isclose(geom.inner(u, t), np.sum(U * T)))
 
 # --- Retract and transport ---
 
-x_new = geom.retract(0.1 * u)
+x_new = geom.retract(p, 0.1 * u)
 print(x_new.ranks, x_new.tucker_cores[0] is x_new.tucker_cores[1])
-print(bool(t3m.MANIFOLD.retract(0.1 * u).has_shared_tucker_factors(sharing)))
+print(bool(t3m.MANIFOLD.retract(p, 0.1 * u).has_shared_tucker_factors(sharing)))
 
 def gap(t):  # distance between the retraction and x + t * u
-    return np.linalg.norm(geom.retract(t * u).to_dense() - x.to_dense() - t * U)
+    return np.linalg.norm(geom.retract(p, t * u).to_dense() - x.to_dense() - t * U)
 print(gap(1e-3) < gap(1e-2) / 50)  # shrinks like t ** 2: they agree to first order
 
 print(u.to_t3().tucker_ranks)
 
-sd = geom.shared_frame_data(frame)
-tied = t3t.TuckerTensorTrain(*tv_operations.tv_to_t3(frame.data, u.variations.data, shared_data=sd))
+sd = geom.shared_frame_data(p)
+tied = t3t.TuckerTensorTrain(*tv_operations.tv_to_t3(frame.data, u.coordinates, shared_data=sd))
 print(tied.tucker_ranks, tied.tucker_cores[0] is tied.tucker_cores[1], np.allclose(tied.to_dense(), U))
 
-new_frame = geom.frame(x_new)
-v = geom.transport(u, new_frame)
-print(v.is_gauged(), np.allclose(geom.project(v).to_dense(), v.to_dense()))
+new_p = geom.base_point(x_new)
+v = geom.transport(u, new_p)
+print(v.is_gauged(), np.allclose(geom.project_tied(new_p, v).to_dense(), v.to_dense()))
 
 # --- What the shared geometry checks ---
 
 try:
-    geom.retract(g)
+    geom.retract(p, g)
 except ValueError:
     print('retract of an untied vector raises ValueError')
 
 y = t3t.TuckerTensorTrain.randn((10, 10, 12), (3, 3, 2), (1, 2, 2, 1))  # untied
-print(geom.frame(y).to_t3().allclose(y))
+print(geom.base_point(y).to_t3().allclose(y))
 
 # --- The corewise geometry ---
 
 cgeom = t3t.shared_corewise(sharing)
 cframe = cgeom.frame(x)
 c = cgeom.project(t3t.COREWISE.randn(cframe))
-dB = c.variations.tucker_variations
+dB = c.tucker_coordinates
 print(np.allclose(dB[0], dB[1]))
 
 x_c = cgeom.retract(c)

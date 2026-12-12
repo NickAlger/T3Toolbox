@@ -596,13 +596,13 @@ CK_STACKS = [((), ()), ((), (2,)), ((2,), ()), ((2,), (3,)), ((2,), (2, 3))]   #
 
 def make_ragged_tangent(struct, C, K):
     x = t3.TuckerTensorTrain.randn(*struct, stack_shape=C)
-    frame, _ = bvf.t3_orthogonal_representations(x)
+    frame = bvf.t3_orthogonal_representations(x).frame
     return t3m.COREWISE.randn(frame, stack_shape=K)   # variations stack = K + C
 
 
 def rand_ragged_frame_weights(v, rng, stack_shape=None):
     """A random ragged T3FrameWeights at v's frame. FRAME-LIKE: stack C, not the variations' K + C."""
-    V, H = v.variations.data
+    V, H = v.coordinates
     ss = v.frame.stack_shape if stack_shape is None else stack_shape
     d = len(V)
     return bvf.T3FrameWeights(
@@ -753,7 +753,7 @@ class TestUT3FrameWeights(unittest.TestCase):
         got = np.asarray(v.weighted_norm(gk))
         self.assertTrue(np.isfinite(got).all())
 
-        rframe, _ = bvf.t3_orthogonal_representations(x)
+        rframe = bvf.t3_orthogonal_representations(x).frame
         rgk = bvf.T3FrameWeights.from_t3weights(t3.T3Weights.from_t3svd(x)).reciprocal()
         rv = t3m.T3Tangent(rframe, v.variations.to_t3variations())
         self.assertLess(np.abs(got - np.asarray(rv.weighted_norm(rgk))).max(), 1e-7 * (got.max() + 1))
@@ -843,7 +843,7 @@ class TestUT3FrameWeights(unittest.TestCase):
         (``from_t3weights`` copies one Tucker vector into both): the down weights, sized by the Tucker factors' rows,
         go to the down supercore at width nD; the up weights, sized by the TT-shaped cores' middle legs, to width nU."""
         np.random.seed(0)
-        F = bvf.T3Frame.from_t3(t3.TuckerTensorTrain.randn((5, 6, 7), (3, 6, 2), (1, 2, 5, 1)))
+        F = bvf.t3_orthogonal_representations(t3.TuckerTensorTrain.randn((5, 6, 7), (3, 6, 2), (1, 2, 5, 1))).frame
         W = bvf.T3FrameWeights(*(tuple(np.arange(1.0, c.shape[axis] + 1) for c in cores)
                                  for cores, axis in zip(F.data, (0, 1, 0, 2))))
         down, up = [c.shape[0] for c in F.data[0]], [c.shape[1] for c in F.data[1]]      # [3, 6, 2], [2, 4, 2]

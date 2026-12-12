@@ -88,10 +88,60 @@ def _flatten_tangents(tree) -> typ.List['UT3Tangent']:
     return out
 
 
+# ---- The operand scale of the safe-mode gauge check. The uniform tangent (UT3Tangent) exposes `_gauge_scale` (the cached-property slot, None = a leaf), `corewise_norm()` (per K+C element;
+# masked for uniform) and `.variations.data[:2]` (the variation arrays). The scale is RECORDED into the result's
+# instance __dict__ -- the slot functools.cached_property itself fills, which a frozen dataclass permits -- so the
+# dataclass stays cores-only and the scale is neither a pytree leaf nor aux (a jax round-trip drops it: the
+# rebuilt tangent is a leaf, measured self-relative -- conservative). Recorded only with checks active (safe
+# mode, eager): it serves the safe-mode check alone, so unsafe()/a trace pays nothing.
+
+def _operand_gauge_scale(t) -> NDArray:  # shape = t.stack_shape (K+C)
+    """The scale ``t`` contributes as an operand: its recorded operand scale, or (a leaf) its own norm."""
+    s = t._gauge_scale
+    return t.corewise_norm() if s is None else s
+
+
+def _record_gauge_scale(t, scale):
+    """Write ``scale`` into ``t``'s (fresh, still unread) ``_gauge_scale`` cached-property slot; return ``t``."""
+    vars(t)['_gauge_scale'] = scale
+    return t
+
+
+def _record_sum_gauge_scale(out, a, b):
+    """``out = a +- b``: record ``max(scale(a), scale(b))`` per ``K+C`` element on ``out``."""
+    if safety.checks_active(a.variations.data[:2], b.variations.data[:2]):
+        sa, sb = _operand_gauge_scale(a), _operand_gauge_scale(b)
+        xnp, _, _ = get_backend(False, tree_contains_jax((sa, sb)))
+        _record_gauge_scale(out, xnp.maximum(sa, sb))
+    return out
+
+
+def _record_scaled_gauge_scale(out, a, c):
+    """``out = c a``: record ``|c| scale(a)`` -- only when ``a`` carries an operand scale (a scaled leaf is a leaf:
+    its own norm is exactly ``|c| ||a||``) and ``c`` is a scalar."""
+    s = a._gauge_scale
+    if s is not None and np.ndim(c) == 0 and safety.checks_active(a.variations.data[:2], c):
+        _record_gauge_scale(out, abs(c) * s)
+    return out
+
+
+def _record_stacked_gauge_scale(out, leaves):
+    """``out = stack_tangents(leaves)``: stack the leaves' operand scales into ``out``'s ``K+C`` (row-major, the
+    leaves' flatten order) -- only when some leaf carries one (an all-leaf stack stays self-relative per element,
+    exactly as before)."""
+    if (any(t._gauge_scale is not None for t in leaves)
+            and safety.checks_active(*(t.variations.data[:2] for t in leaves))):
+        scales = [_operand_gauge_scale(t) for t in leaves]
+        xnp, _, _ = get_backend(False, tree_contains_jax(scales))
+        _record_gauge_scale(out, xnp.reshape(xnp.stack(scales), out.stack_shape))
+    return out
+
+
+
 @dataclass(frozen=True, eq=False)   # eq=False -> the ExplicitEquality mixin stands
 class UT3Tangent(common.ExplicitEquality):
     """Tangent vector to the uniform manifold of fixed-rank Tucker tensor trains (uniform analog of
-    :py:class:`~t3toolbox.manifold.T3Tangent`).
+    :py:class:`~t3toolbox.frame_variations_format.T3Tangent`).
 
     A ``UT3Tangent`` bundles a :py:class:`~t3toolbox.uniform_frame_variations_format.UT3Frame` (the frame
     at the base point where the tangent space is attached) with a
@@ -155,7 +205,7 @@ class UT3Tangent(common.ExplicitEquality):
         NDArray,          # movement, shape = frame stack C
     ]:
         """One alignment step of this tangent's block-layout padded frame: the uniform twin of
-        :py:meth:`~t3toolbox.manifold.T3Tangent.align_padded`. The old blocks are the leading ``split = (Na, Rb)``
+        :py:meth:`~t3toolbox.frame_variations_format.T3Tangent.align_padded`. The old blocks are the leading ``split = (Na, Rb)``
         slots (:py:meth:`~t3toolbox.uniform_frame_variations_format.UT3Frame.padded` returns it); the new blocks come
         out real-first at the output counts' widths. It works on block-layout frames only, where the old blocks are
         the leading slots; a compacted frame (the loop twin's output) has no split. See :doc:`/aligned_padded_frame`.
@@ -272,13 +322,13 @@ class UT3Tangent(common.ExplicitEquality):
         """Add tangent vectors. Requires the same frame + matching stack/masks (same tangent space). The sum
         records its operands' scale for the safe-mode gauge check (:py:attr:`gauge_residual`)."""
         self._check_same_tangent_space(other)
-        return t3m._record_sum_gauge_scale(UT3Tangent(self.frame, self.variations + other.variations), self, other)
+        return _record_sum_gauge_scale(UT3Tangent(self.frame, self.variations + other.variations), self, other)
 
     def __sub__(self, other: 'UT3Tangent') -> 'UT3Tangent':
         """Subtract tangent vectors. Requires the same frame + matching stack/masks. The difference records its
         operands' scale for the safe-mode gauge check (:py:attr:`gauge_residual`)."""
         self._check_same_tangent_space(other)
-        return t3m._record_sum_gauge_scale(UT3Tangent(self.frame, self.variations - other.variations), self, other)
+        return _record_sum_gauge_scale(UT3Tangent(self.frame, self.variations - other.variations), self, other)
 
 
     def corewise_equal(
@@ -293,12 +343,12 @@ class UT3Tangent(common.ExplicitEquality):
     def __mul__(self, scalar) -> 'UT3Tangent':
         """Scale a tangent vector by a scalar (the base point is unchanged; a recorded operand scale is carried
         along, times ``|scalar|``)."""
-        return t3m._record_scaled_gauge_scale(UT3Tangent(self.frame, self.variations * scalar), self, scalar)
+        return _record_scaled_gauge_scale(UT3Tangent(self.frame, self.variations * scalar), self, scalar)
 
     __rmul__ = __mul__
 
     def __neg__(self) -> 'UT3Tangent':
-        return t3m._record_scaled_gauge_scale(UT3Tangent(self.frame, -self.variations), self, -1.0)
+        return _record_scaled_gauge_scale(UT3Tangent(self.frame, -self.variations), self, -1.0)
 
     def corewise_inner(self, other: 'UT3Tangent') -> NDArray:  # shape = stack_shape (K+C); scalar unstacked
         """The raw corewise (coordinate) dot of two tangents' variations -- **not** the HS inner product.
@@ -329,7 +379,7 @@ class UT3Tangent(common.ExplicitEquality):
         conditions (the frame's orthogonality is untouched), so the returned tangent is a *coordinate*
         reweighting: :py:meth:`corewise_norm` / :py:meth:`corewise_inner` are correct on it, but the
         Hilbert-Schmidt geometry needs a gauged tangent. Re-gauge with ``project_oblique`` if you need HS
-        semantics. Uniform twin of :py:meth:`~t3toolbox.manifold.T3Tangent.absorb_weights`.
+        semantics. Uniform twin of :py:meth:`~t3toolbox.frame_variations_format.T3Tangent.absorb_weights`.
         """
         ubv.check_ufw_pair(self.frame, weights)
         return UT3Tangent(self.frame, ubv.ufv_absorb_weights(self.variations, weights))
@@ -464,7 +514,7 @@ class UT3Tangent(common.ExplicitEquality):
         product) is contracted once. See :py:func:`~t3toolbox.backend.algebra.utv_operations.utv_gauge_residual`.
 
         The scale is the ragged twin's (:py:attr:`T3Tangent.gauge_residual
-        <t3toolbox.manifold.T3Tangent.gauge_residual>`): a tangent built by ``+``/``-``/scalar ``*`` /
+        <t3toolbox.frame_variations_format.T3Tangent.gauge_residual>`): a tangent built by ``+``/``-``/scalar ``*`` /
         :py:meth:`stack_tangents` is measured against its operands' scale (``max(||a||, ||b||)``,
         ``|c| ||a||``, per stack element, as a floor under its own norm), so a near-cancelling difference of
         gauged tangents passes the safe-mode check; any other tangent -- and one rebuilt by a jax pytree
@@ -509,7 +559,7 @@ class UT3Tangent(common.ExplicitEquality):
         return self.to_ut3(include_shift).to_dense()
 
     def to_t3tangent(self):  # -> T3Tangent (unstacked) or a nested tree (shaped K+C) of unstacked T3Tangents
-        """Convert to a ragged :py:class:`~t3toolbox.manifold.T3Tangent` (the cross-layer converter; uniform
+        """Convert to a ragged :py:class:`~t3toolbox.frame_variations_format.T3Tangent` (the cross-layer converter; uniform
         analog of pairing :py:meth:`UT3Frame.to_t3frame` with :py:meth:`UT3Variations.to_t3variations`).
 
         Unstacked: one :py:class:`T3Tangent`. Stacked: a nested tree (shaped ``K + C``) of *unstacked*
@@ -529,7 +579,7 @@ class UT3Tangent(common.ExplicitEquality):
             rL:  typ.Optional[int] = None,   # padded left rank  (default max(left_ranks))
             rR:  typ.Optional[int] = None,   # padded right rank (default max(right_ranks))
     ) -> 'UT3Tangent':
-        """Pack a ragged :py:class:`~t3toolbox.manifold.T3Tangent` into a uniform one (inverse of
+        """Pack a ragged :py:class:`~t3toolbox.frame_variations_format.T3Tangent` into a uniform one (inverse of
         :py:meth:`to_t3tangent` on a single tangent). The frame and variations are padded to the **same**
         dims (derived from the frame if not given) so the masks come out consistent.
 
@@ -546,7 +596,7 @@ class UT3Tangent(common.ExplicitEquality):
         rR = int(max(b.right_ranks)) if rR is None else rR
         pad = dict(N=N, nD=nD, nU=nU, rL=rL, rR=rR)
         return UT3Tangent(ubv.UT3Frame.from_t3frame(b, **pad),
-                          ubv.UT3Variations.from_t3variations(tangent.variations, **pad))
+                          ubv.UT3Variations.from_t3variations(tangent.coordinates, **pad))
 
     def reverse(self) -> 'UT3Tangent':
         """Reverse the mode order of this tangent (reverses both the frame and the variations).
@@ -564,7 +614,7 @@ class UT3Tangent(common.ExplicitEquality):
             order:             typ.Tuple[int, ...] = (),   # the jet shape; F=tuple(n+1 for n in order)
     ) -> ut3.PackedVectors:                                # Jp: P⊗V_i*, (d,)+F+W+K+C+(N,), mode_sizes = self.shape
         """Probe this tangent vector: the single-sample bare Jacobian ``𝒥`` (contract all-but-one mode, for each mode).
-        Uniform twin of :py:meth:`~t3toolbox.manifold.T3Tangent.probe`. ``ww`` is a
+        Uniform twin of :py:meth:`~t3toolbox.frame_variations_format.T3Tangent.probe`. ``ww`` is a
         :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors` of this tangent's mode sizes and its frame's
         ``N``; the result is a ``PackedVectors``
         of the same mode sizes, ``(d,) + F + W + K + C + (N,)``. The bare ``𝒥`` (no gauge
@@ -599,7 +649,7 @@ class UT3Tangent(common.ExplicitEquality):
             order:             typ.Tuple[int, ...] = (),   # the jet shape; F=tuple(n+1 for n in order)
     ) -> NDArray:                                          # Jp: P, shape=F+W+K+C
         """Apply this tangent vector in all modes (the all-modes special case of :py:meth:`probe`; a scalar per stack
-        element, stacked ``W+K+C``). The bare ``𝒥``. Uniform twin of :py:meth:`~t3toolbox.manifold.T3Tangent.apply`;
+        element, stacked ``W+K+C``). The bare ``𝒥``. Uniform twin of :py:meth:`~t3toolbox.frame_variations_format.T3Tangent.apply`;
         ``ww`` a :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors`, as for :py:meth:`probe`.
 
         Examples
@@ -625,7 +675,7 @@ class UT3Tangent(common.ExplicitEquality):
                                                            #   one array
     ) -> NDArray:                                          # Jp: ℝ, shape=W+K+C
         """Entries of the dense tangent at ``index`` (= :py:meth:`apply` with unit vectors, by fiber slicing). The bare
-        ``𝒥``. Uniform twin of :py:meth:`~t3toolbox.manifold.T3Tangent.entries`. ``index`` is one integer array ``(d,) +
+        ``𝒥``. Uniform twin of :py:meth:`~t3toolbox.frame_variations_format.T3Tangent.entries`. ``index`` is one integer array ``(d,) +
         W``, as for :py:meth:`~t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.entries` (a tuple or a
         list is refused, naming ``packing.pack_index``).
 
@@ -655,7 +705,7 @@ class UT3Tangent(common.ExplicitEquality):
     ) -> 'UT3Tangent':                                     # X*, in a UT3Tangent at frame (before the projection);
                                                            #   tangent stack [W]+[K], frame stack C
         """Apply the transpose ``𝒥ᵀ`` of the probe map to ``c``; returns a :py:class:`UT3Tangent` at ``frame``. The
-        adjoint of :py:meth:`probe`. Uniform twin of :py:meth:`~t3toolbox.manifold.T3Tangent.probe_transpose`: ``ww``
+        adjoint of :py:meth:`probe`. Uniform twin of :py:meth:`~t3toolbox.frame_variations_format.T3Frame.probe_transpose`: ``ww``
         and ``c`` are :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors` of the frame's mode sizes and
         ``N``, ``c`` (an element of ``Y``, with no metric, as there) of the forward probe shape (``W+K+C``).
         ``sum_over_samples=True`` (default) sums the
@@ -706,7 +756,7 @@ class UT3Tangent(common.ExplicitEquality):
     ) -> 'UT3Tangent':                                     # X*, in a UT3Tangent at frame (before the projection);
                                                            #   tangent stack [W]+[K], frame stack C
         """Apply the transpose ``𝒥ᵀ`` of :py:meth:`apply` -- back-project ``c`` into a tangent at ``frame``. The adjoint
-        of :py:meth:`apply`. Uniform twin of :py:meth:`~t3toolbox.manifold.T3Tangent.apply_transpose` (``c`` an element
+        of :py:meth:`apply`. Uniform twin of :py:meth:`~t3toolbox.frame_variations_format.T3Frame.apply_transpose` (``c`` an element
         of ``Y``, one array, with no metric, as there); ``ww`` a
         :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors` of the frame's mode sizes and ``N``, as in
         :py:meth:`probe_transpose`; ``sum_over_samples`` as there. The bare ``𝒥ᵀ`` (no gauge projector ``Π``): ``X*`` in
@@ -727,7 +777,7 @@ class UT3Tangent(common.ExplicitEquality):
                                                            #   tangent stack [W]+[K], frame stack C
         """Apply the transpose ``𝒥ᵀ`` of :py:meth:`entries` -- scatter ``c`` at ``index`` into a tangent at ``frame``.
         The adjoint of :py:meth:`entries` (= :py:meth:`apply_transpose` with one-hot vectors). Uniform twin of
-        :py:meth:`~t3toolbox.manifold.T3Tangent.entries_transpose`; ``index`` one integer array ``(d,) + W``, as for
+        :py:meth:`~t3toolbox.frame_variations_format.T3Frame.entries_transpose`; ``index`` one integer array ``(d,) + W``, as for
         :py:meth:`entries`. The bare ``𝒥ᵀ``: ``X*`` in a ``UT3Tangent``, before the projection."""
         index = ut3._require_index_array(index, 'UT3Tangent.entries_transpose')
         c = ut3._require_no_edge(c, 'c', 'UT3Tangent.entries_transpose')                   # U7
@@ -833,7 +883,7 @@ class UT3Tangent(common.ExplicitEquality):
                     '(Run inside safety.unsafe() to skip this numerical check.)')
         variations_tree = stacking.apply_func_to_leaf_subtrees(tree, lambda t: t.variations.data, None)
         vd = utv_operations.utv_stack_tangent_stack(variations_tree)
-        return t3m._record_stacked_gauge_scale(UT3Tangent(frame, _ut3variations_from_data(vd)), leaves)
+        return _record_stacked_gauge_scale(UT3Tangent(frame, _ut3variations_from_data(vd)), leaves)
 
     @staticmethod
     def stack_frame(tree) -> 'UT3Tangent':

@@ -45,7 +45,7 @@ print(np.isclose(np.sum((Y - P) * U), 0.0))
 x_new = tv_operations.tv_retract(frame, centers, cw.corewise_scale(u, 0.1))
 print([core.shape for core in x_new[1]])  # the TT cores keep the ranks of x
 
-new_frame, _ = fv_conversions.t3_orthogonal_representations(x_new)
+new_frame = fv_conversions.t3_orthogonal_representations(x_new)[0]
 u_moved = tv_operations.tv_project_t3_onto_tangent_space(new_frame, tv_operations.tv_to_t3(frame, u))
 print(tv_operations.tv_gauge_residual(new_frame, u_moved) < 1e-12)
 

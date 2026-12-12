@@ -8,7 +8,7 @@ To lower them, round with `t3svd` ([Rounding](rounding.md)); `resize` to smaller
 cores off and changes the tensor. To choose the ranks, the library tells you the
 [minimal ranks](#choose-the-ranks) of a structure, its size and manifold dimension, and which
 ranks the data can use next. If you work with tangent vectors at the grown point,
-[`T3Frame.padded`](#frames-for-a-grown-point) gives it a frame that keeps the old one.
+[`T3BasePoint.padded`](#frames-for-a-grown-point) gives it a frame that keeps the old one.
 
 The tables give each operation in each layer, and each column is run as a complete program in the
 section its heading links to. Frontend: `x` is an object; `n` and `r` are the new Tucker and TT
@@ -31,9 +31,9 @@ A frame at the grown point, for tangent vectors there (`x_old` is the point befo
 
 | To do | [Frontend](#frames-for-a-grown-point) | [Ragged backend](#ragged-frame-data) | [Uniform backend](#uniform-frame-data) |
 |---|---|---|---|
-| A frame that keeps the old one | [`T3Frame.padded(x_old, n, r)`](#t3toolbox.frame_variations_format.T3Frame.padded); uniform: [`UT3Frame.padded`](#t3toolbox.uniform_frame_variations_format.UT3Frame.padded) | [`fv_padded_frame(old_frame, n, r)`](#t3toolbox.backend.algebra.padded_frames.fv_padded_frame) | [`ufv_padded_frame(old_frame, n, r)`](#t3toolbox.backend.algebra.uniform_padded_frames.ufv_padded_frame) |
+| A frame that keeps the old one | [`T3BasePoint.padded(x_old, n, r)`](#t3toolbox.frame_variations_format.T3BasePoint.padded); uniform: [`UT3Frame.padded`](#t3toolbox.uniform_frame_variations_format.UT3Frame.padded) | [`fv_padded_frame(old_frame, n, r)`](#t3toolbox.backend.algebra.padded_frames.fv_padded_frame) | [`ufv_padded_frame(old_frame, n, r)`](#t3toolbox.backend.algebra.uniform_padded_frames.ufv_padded_frame) |
 | Its new directions aligned with a tensor | [`fv_aligned_padded_frame(x_old, n, r, hint)`](#t3toolbox.frame_variations_format.fv_aligned_padded_frame); uniform: [`ufv_aligned_padded_frame`](#t3toolbox.uniform_frame_variations_format.ufv_aligned_padded_frame) | [`fv_aligned_padded_frame(old_frame, n, r, hint, project)`](#t3toolbox.backend.algebra.padded_frames.fv_aligned_padded_frame) | [`ufv_aligned_padded_frame(old_frame, n, r, hint, project, widths)`](#t3toolbox.backend.algebra.uniform_padded_frames.ufv_aligned_padded_frame) |
-| One alignment pass | [`u.align_padded(*x_old.minimal_ranks)`](#t3toolbox.manifold.T3Tangent.align_padded); uniform: [`u.align_padded(split)`](#t3toolbox.uniform_manifold.UT3Tangent.align_padded) | [`tv_align_padded_frame(frame, variations, old_n, old_r)`](#t3toolbox.backend.algebra.padded_frames.tv_align_padded_frame), the old frame's ranks | [`utv_align_padded_frame(frame, variations, split)`](#t3toolbox.backend.algebra.uniform_padded_frames.utv_align_padded_frame) |
+| One alignment pass | [`u.align_padded(*x_old.minimal_ranks)`](#t3toolbox.frame_variations_format.T3Tangent.align_padded); uniform: [`u.align_padded(split)`](#t3toolbox.uniform_manifold.UT3Tangent.align_padded) | [`tv_align_padded_frame(frame, variations, old_n, old_r)`](#t3toolbox.backend.algebra.padded_frames.tv_align_padded_frame), the old frame's ranks | [`utv_align_padded_frame(frame, variations, split)`](#t3toolbox.backend.algebra.uniform_padded_frames.utv_align_padded_frame) |
 | Start from the zero tensor | `x_old = TuckerTensorTrain.zeros(shape, (0, 0, 0), (1, 0, 0, 1))` | [`fv_empty_frame(shape)`](#t3toolbox.backend.algebra.padded_frames.fv_empty_frame) | [`ufv_empty_frame(shape)`](#t3toolbox.backend.algebra.uniform_padded_frames.ufv_empty_frame) |
 
 ## Tucker tensor trains
@@ -276,10 +276,10 @@ Complete program: [ranks_frames.py](../../examples/howdoi/ranks_frames.py)
 A tangent vector lives on a frame: orthonormal cores at the point (see
 [Tangent vectors](tangent_vectors.md)). After `resize`, the new rank slots of the point are zero,
 so a frame there must choose its new directions, and the tangent space depends on that choice.
-[`T3Frame.padded(x_old, n, r)`](#t3toolbox.frame_variations_format.T3Frame.padded) reduces `x_old`
-to minimal ranks (the same tensor), keeps its frame in the leading slots of every store, and fills
-the new slots with a seeded orthonormal completion (`seed=`; the same on every call, whatever the
-state of `np.random`). Its base point is `x_old` zero-padded:
+[`T3BasePoint.padded(x_old, n, r)`](#t3toolbox.frame_variations_format.T3BasePoint.padded) reduces
+`x_old` to minimal ranks (the same tensor), keeps its frame in the leading slots of every store, and
+fills the new slots with a seeded orthonormal completion (`seed=`; the same on every call, whatever
+the state of `np.random`). It returns `x_old` zero-padded, at that frame:
 
 ```python
 import numpy as np
@@ -293,15 +293,16 @@ x, _, _ = y.t3svd(max_tucker_ranks=(3, 5, 2), max_tt_ranks=(1, 3, 2, 1))  # an a
 n, r = (4, 6, 3), (1, 4, 3, 1)
 x0 = x.resize(x.shape, n, r)
 
-F = t3t.T3Frame.padded(x, n, r)
+P = t3t.T3BasePoint.padded(x, n, r)
+F = P.frame
 print(F.down_ranks, F.left_ranks, F.is_orthogonal())
-print(F.to_t3().allclose(x0))
+print(P.to_t3().allclose(x0))
 
-old = t3m.MANIFOLD.frame(x)
+old = t3m.MANIFOLD.base_point(x).frame
 print(np.array_equal(F.down_tucker_cores[0][:3], old.down_tucker_cores[0]))  # the old frame, bitwise
 
 u = t3m.MANIFOLD.randn(F)
-print(u.tangent_space_dimension == t3m.manifold_dim(x0.structure))
+print(F.tangent_space_dimension == t3m.manifold_dim(x0.structure))
 ```
 
 ```text
@@ -311,20 +312,21 @@ True
 True
 ```
 
-`MANIFOLD.frame(x0)` is a valid frame too, but its new directions are whatever the SVD of the zero
+`MANIFOLD.base_point(x0).frame` is a valid frame too, but its new directions are whatever the SVD of the zero
 slots produces.
 
 ### Align the new directions with a tensor
 
 [`fv_aligned_padded_frame(x_old, n, r, hint)`](#t3toolbox.frame_variations_format.fv_aligned_padded_frame)
-starts from `T3Frame.padded` and turns the new directions toward a **hint**: a tensor whose
+starts from `T3BasePoint.padded` and turns the new directions toward a **hint**: a tensor whose
 projection onto the tangent space should be large. A natural hint is the residual of the
 approximation. The returned frame's tangent space holds much more of it:
 
 ```python
 hint = y - x  # a T3, or a dense array of the same shape
-Fa, movements = fv_aligned_padded_frame(x, n, r, hint)
-print(Fa.down_ranks, Fa.is_orthogonal(), Fa.to_t3().allclose(x0))
+Pa, movements = fv_aligned_padded_frame(x, n, r, hint)
+Fa = Pa.frame
+print(Fa.down_ranks, Fa.is_orthogonal(), Pa.to_t3().allclose(x0))
 
 captured = lambda frame, h: float(t3m.MANIFOLD.norm(t3m.MANIFOLD.project_ambient(frame, h)))  # norm of the projection
 print(captured(Fa, hint) > 1.5 * captured(F, hint))
@@ -340,7 +342,7 @@ directions. It stops after a pair of passes that both move less than `tol` (defa
 or after `max_passes` passes (default 10). [The aligned padded frame](../aligned_padded_frame.md) explains the
 method, its schedule, and what the fixed point does and does not guarantee.
 
-One pass is [`align_padded`](#t3toolbox.manifold.T3Tangent.align_padded) on a tangent vector at a
+One pass is [`align_padded`](#t3toolbox.frame_variations_format.T3Tangent.align_padded) on a tangent vector at a
 padded frame, given the ranks of the old block: the **minimal** ranks of `x_old`. At a converged
 frame it no longer moves:
 
@@ -349,8 +351,8 @@ v = t3m.MANIFOLD.project_ambient(F, hint)
 F1, movement = v.align_padded(*x.minimal_ranks)
 print(F1.down_ranks, float(movement) > 0.1)
 
-Fc, _ = fv_aligned_padded_frame(x, n, r, hint, tol=1e-10, max_passes=300)
-_, movement = t3m.MANIFOLD.project_ambient(Fc, hint).align_padded(*x.minimal_ranks)
+Pc, _ = fv_aligned_padded_frame(x, n, r, hint, tol=1e-10, max_passes=300)
+_, movement = t3m.MANIFOLD.project_ambient(Pc.frame, hint).align_padded(*x.minimal_ranks)
 print(float(movement) < 1e-8)
 ```
 
@@ -364,7 +366,7 @@ is not orthogonal, without an error:
 
 ```python
 x_big = x.resize(x.shape, (3, 5, 2), (1, 3, 5, 1))  # the same tensor, TT rank 2 not minimal
-v_big = t3m.MANIFOLD.project_ambient(t3t.T3Frame.padded(x_big, n, (1, 4, 5, 1)), hint)
+v_big = t3m.MANIFOLD.project_ambient(t3t.T3BasePoint.padded(x_big, n, (1, 4, 5, 1)).frame, hint)
 print(v_big.align_padded(*x_big.minimal_ranks)[0].is_orthogonal())
 print(v_big.align_padded(x_big.tucker_ranks, x_big.tt_ranks)[0].is_orthogonal())  # wrong
 ```
@@ -381,9 +383,10 @@ ranks from scratch, here aligned with the target `y`:
 
 ```python
 zero = t3t.TuckerTensorTrain.zeros((10, 11, 12), (0, 0, 0), (1, 0, 0, 1))
-Fz, _ = fv_aligned_padded_frame(zero, n, r, y)
-print(Fz.down_ranks, Fz.is_orthogonal(), np.allclose(Fz.to_t3().to_dense(), 0))
-print(captured(Fz, y) > 1.5 * captured(t3t.T3Frame.padded(zero, n, r), y))
+Pz, _ = fv_aligned_padded_frame(zero, n, r, y)
+Fz = Pz.frame
+print(Fz.down_ranks, Fz.is_orthogonal(), np.allclose(Pz.to_t3().to_dense(), 0))
+print(captured(Fz, y) > 1.5 * captured(t3t.T3BasePoint.padded(zero, n, r).frame, y))
 ```
 
 ```text
@@ -555,7 +558,7 @@ hint = (y - x).data
 x = x.data
 n, r = (4, 6, 3), (1, 4, 3, 1)
 
-old_frame, _ = fv_conversions.t3_orthogonal_representations(x)
+old_frame = fv_conversions.t3_orthogonal_representations(x)[0]
 F = padded_frames.fv_padded_frame(old_frame, n, r)
 print([D.shape for D in F[0]], fv_operations.fv_frame_orthogonality_residual(F) < 1e-12)
 down, up, left, right = F
@@ -710,14 +713,14 @@ Everything used on this page.
 [`tt_ranks`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.tt_ranks)
 
 Frames and tangent vectors.
-[`T3Frame.padded`](#t3toolbox.frame_variations_format.T3Frame.padded),
-[`T3Frame.to_t3`](#t3toolbox.frame_variations_format.T3Frame.to_t3),
+[`T3BasePoint.padded`](#t3toolbox.frame_variations_format.T3BasePoint.padded),
+[`T3Frame.to_t3`](#t3toolbox.frame_variations_format.T3BasePoint.to_t3),
 [`fv_aligned_padded_frame`](#t3toolbox.frame_variations_format.fv_aligned_padded_frame),
-[`T3Tangent.align_padded`](#t3toolbox.manifold.T3Tangent.align_padded),
+[`T3Tangent.align_padded`](#t3toolbox.frame_variations_format.T3Tangent.align_padded),
 [`manifold_dim`](#t3toolbox.manifold.manifold_dim).
 [`MANIFOLD`](#t3toolbox.manifold.MANIFOLD) is a
 [`ManifoldGeometry`](#t3toolbox.manifold.ManifoldGeometry):
-[`frame`](#t3toolbox.manifold.ManifoldGeometry.frame),
+[`base_point`](#t3toolbox.manifold.ManifoldGeometry.base_point),
 [`randn`](#t3toolbox.manifold.ManifoldGeometry.randn),
 [`project_ambient`](#t3toolbox.manifold.ManifoldGeometry.project_ambient),
 [`norm`](#t3toolbox.manifold.ManifoldGeometry.norm).

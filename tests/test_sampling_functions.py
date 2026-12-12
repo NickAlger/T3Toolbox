@@ -131,7 +131,7 @@ class TestTheHeldJpRoute(unittest.TestCase):
     def setUp(self):
         rng = np.random.default_rng(0)
         x = point(rng, (2,))
-        self.frames = {'manifold': t3m.MANIFOLD.frame(x).data, 'corewise': x.data}
+        self.frames = {'manifold': t3m.MANIFOLD.base_point(x).frame.data, 'corewise': x.data}
         self.samples = {kind: sample_of(kind, rng) for kind in KINDS}
         self.rng = rng
 
@@ -176,10 +176,10 @@ class TestTheHeldJpRoute(unittest.TestCase):
                 held = sv.HeldVariables(Jp=c)
                 (alone,) = sv.sampling_variables(kind, frame, self.samples[kind], ('JtJp',), held=held)
                 np.random.seed(5)
-                v2 = t3m.COREWISE.randn(bvf.T3Frame(*frame), stack_shape=(2,)).variations.data
+                v2 = t3m.COREWISE.randn(bvf.T3Frame(*frame), stack_shape=(2,)).coordinates
                 (both,) = sv.sampling_variables(kind, frame, self.samples[kind], ('JtJp',), held=held, variations=v2)
                 self.assertLess(relerr(both, alone), 1e-14)                 # J^T of the held Jp either way
-                v3 = t3m.COREWISE.randn(bvf.T3Frame(*frame), stack_shape=(3,)).variations.data
+                v3 = t3m.COREWISE.randn(bvf.T3Frame(*frame), stack_shape=(3,)).coordinates
                 with self.assertRaisesRegex(ValueError, r'the held Jp has the stack of directions K = \(2,\), where '
                                                         r'the directions give K = \(3,\)'):
                     sv.sampling_variables(kind, frame, self.samples[kind], ('JtJp',), held=held, variations=v3)
@@ -219,7 +219,7 @@ class TestTheRaggedModeSize(unittest.TestCase):
                                                 % (i, i, STRUCT[0][i])):
                         call(kind, 't3_%s', x.data, bad)
                     with self.assertRaisesRegex(ValueError, r'mode size N_i'):
-                        call(kind, 'tv_%s_transpose', t3m.MANIFOLD.frame(x).data, bad,
+                        call(kind, 'tv_%s_transpose', t3m.MANIFOLD.base_point(x).frame.data, bad,
                              residual_like(kind, rng, call(kind, 't3_%s', x.data, ww)))
 
 
@@ -269,7 +269,7 @@ class TestTheCoreSizesOfTheDirections(unittest.TestCase):
         return sv.sampling_variables('apply', frame, sample, ('z',), **kw)
 
     def test_a_core_axis_of_size_one_raises(self):
-        layouts = {'ragged': (self.x.data, t3m.MANIFOLD.frame(self.x).data)}
+        layouts = {'ragged': (self.x.data, t3m.MANIFOLD.base_point(self.x).frame.data)}
         xu = ut3.UniformTuckerTensorTrain.from_t3(self.x, N=6, n=4, r=4)
         layouts['uniform'] = (xu.data, ut3m.UNIFORM_MANIFOLD.frame(xu).data)
         for layout, (point_data, frame_data) in layouts.items():
@@ -303,10 +303,10 @@ class TestAResidualWithAStack(unittest.TestCase):
     def test_per_element_and_adjoint(self):
         rng = np.random.default_rng(12)
         x = point(rng, (2,))
-        frame = t3m.MANIFOLD.frame(x).data
+        frame = t3m.MANIFOLD.base_point(x).frame.data
         cf = fvc.t3_corewise_frame(x.data)
         np.random.seed(13)
-        v = t3m.COREWISE.randn(bvf.T3Frame(*frame)).variations.data
+        v = t3m.COREWISE.randn(bvf.T3Frame(*frame)).coordinates
         x_dot = randn_like(rng, x.data)
         lead = len(W)
         for kind in KINDS:
@@ -353,7 +353,7 @@ class TestTheRaggedFunctions(unittest.TestCase):
 
     def test_the_tangent_values_by_definition(self):
         x = point(self.rng, (2,))
-        frame = t3m.MANIFOLD.frame(x)
+        frame = t3m.MANIFOLD.base_point(x).frame
         np.random.seed(7)
         v = t3m.COREWISE.randn(frame, stack_shape=(3,))
         T = v.to_dense()                                                    # K+C+shape
@@ -361,15 +361,15 @@ class TestTheRaggedFunctions(unittest.TestCase):
             for order in ([(), (2,)] if kind != 'entries' else [()]):
                 with self.subTest(kind=kind, order=order):
                     s = sample_of(kind, self.rng, order=order)
-                    got = call(kind, 'tv_%s', frame.data, v.variations.data, s, **order_kw(kind, order))
+                    got = call(kind, 'tv_%s', frame.data, v.coordinates, s, **order_kw(kind, order))
                     self.assertLess(relerr(got, dense_of(kind, T, s, order)), 1e-12)
 
     def test_the_tangent_transposes_are_adjoint(self):
         """``<J v, c> = <v, J^T c>`` per element of a stack ``K`` of residuals; the default sums the samples."""
         x = point(self.rng)
-        frame = t3m.MANIFOLD.frame(x).data
+        frame = t3m.MANIFOLD.base_point(x).frame.data
         np.random.seed(8)
-        v = t3m.COREWISE.randn(bvf.T3Frame(*frame)).variations.data
+        v = t3m.COREWISE.randn(bvf.T3Frame(*frame)).coordinates
         for kind in KINDS:
             for order in ([(), (2,)] if kind != 'entries' else [()]):
                 with self.subTest(kind=kind, order=order):
@@ -664,9 +664,9 @@ class TestTheUniformTwins(unittest.TestCase):
         np.random.seed(25)
         self.dt = t3.TuckerTensorTrain.randn(*STRUCT, stack_shape=(2, 2))           # K + C
         self.du = corrupt(ut3.UniformTuckerTensorTrain.from_t3(self.dt, **PAD))
-        self.rf = t3m.MANIFOLD.frame(self.x)
+        self.rf = t3m.MANIFOLD.base_point(self.x).frame
         self.uf = corrupt(ubv.UT3Frame.from_t3frame(self.rf, **FPAD))
-        self.rv = t3m.COREWISE.randn(self.rf, stack_shape=(2,)).variations
+        self.rv = t3m.COREWISE.randn(self.rf, stack_shape=(2,)).coordinates
         self.uv = corrupt(ubv.UT3Variations.from_t3variations(self.rv, **FPAD))
         self.N = PAD['N']
 
@@ -719,7 +719,7 @@ class TestTheUniformTwins(unittest.TestCase):
                                 xu, s, cu, self.du.data[:2], sum_over_samples=sos, **kw), Kp)
 
     def test_the_tangent_twins(self):
-        rf, uf, rv, uv = self.rf.data, self.uf.data, self.rv.data, self.uv.data
+        rf, uf, rv, uv = self.rf.data, self.uf.data, self.rv, self.uv.data
         for kind in KINDS:
             for order in ORDERS[kind]:
                 kw = order_kw(kind, order)

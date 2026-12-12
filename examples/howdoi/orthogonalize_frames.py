@@ -14,28 +14,30 @@ np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 X = x.to_dense()
 
-frame = t3t.T3Frame.from_t3(x)
+p = t3t.t3_orthogonal_representations(x)
+frame = p.frame
 print(frame.is_orthogonal())
-xl = t3t.TuckerTensorTrain(frame.down_tucker_cores, frame.left_tt_cores)
-xr = frame.to_t3()  # down_tucker_cores with right_tt_cores
+xl = p.to_t3()  # the left cores, then the last TT center
+xr = t3t.TuckerTensorTrain(frame.down_tucker_cores, (p.tt_centers[0],) + frame.right_tt_cores[1:])
 print(xl.is_left_orthogonal(), xr.is_right_orthogonal())
 print(np.allclose(xl.to_dense(), X), np.allclose(xr.to_dense(), X))
 
 cf = t3t.COREWISE.frame(x)
-of = cf.orthogonalize()
-print(cf.is_orthogonal(), of.is_orthogonal(), np.allclose(of.to_dense(), X))
+op = t3t.MANIFOLD.base_point(x)
+print(cf.is_orthogonal(), op.frame.is_orthogonal(), np.allclose(op.to_t3().to_dense(), X))
 
 ux = t3t.UniformTuckerTensorTrain.from_t3(x)
 print(t3t.UT3Frame.from_ut3(ux).is_orthogonal(), t3t.UNIFORM_COREWISE.frame(ux).orthogonalize().is_orthogonal())
 
 # --- Every relative form at once ---
 
-frame, var = t3t.t3_orthogonal_representations(x)
+p = t3t.t3_orthogonal_representations(x)
+frame = p.frame
 D, U, L, R = frame.down_tucker_cores, frame.up_tt_cores, frame.left_tt_cores, frame.right_tt_cores
 k = 1
-around_tt = t3t.TuckerTensorTrain(D, L[:k] + (var.tt_variations[k],) + R[k + 1:])
-around_tucker = t3t.TuckerTensorTrain(D[:k] + (var.tucker_variations[k],) + D[k + 1:],
+around_tt = t3t.TuckerTensorTrain(D, L[:k] + (p.tt_centers[k],) + R[k + 1:])
+around_tucker = t3t.TuckerTensorTrain(D[:k] + (p.tucker_centers[k],) + D[k + 1:],
                                       L[:k] + (U[k],) + R[k + 1:])
 print(np.allclose(around_tt.to_dense(), X), np.allclose(around_tucker.to_dense(), X))
-print([bool(np.isclose(np.linalg.norm(H), np.linalg.norm(X))) for H in var.tt_variations],
-      [bool(np.isclose(np.linalg.norm(V), np.linalg.norm(X))) for V in var.tucker_variations])
+print([bool(np.isclose(np.linalg.norm(H), np.linalg.norm(X))) for H in p.tt_centers],
+      [bool(np.isclose(np.linalg.norm(V), np.linalg.norm(X))) for V in p.tucker_centers])

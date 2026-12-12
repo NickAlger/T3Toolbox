@@ -111,11 +111,10 @@ Within the **uniform** classes, `t3`-flavored names mean "the ragged layer":
 `UniformTuckerTensorTrain.from_t3(x, ...)` converts a *ragged* T3 to uniform, and
 `UT3Frame.from_t3frame` / `UT3Tangent.to_t3tangent` are the cross-layer converters, while
 `from_ut3`/`to_ut3` are same-layer. On the ragged classes there is no such ambiguity, so
-`T3Frame.from_t3`/`to_t3` are same-layer. The names carry the types.
+`T3BasePoint.to_t3` and `T3Tangent.to_t3` are same-layer. The names carry the types.
 
 Some frontend modules also export a **same-named function pair** with the backend: e.g.
-`frame_variations_format.t3_orthogonal_representations` (returns `T3Frame`/`T3Variations`
-objects) wraps `backend.algebra.fv_conversions.t3_orthogonal_representations` (returns raw data), and
+`frame_variations_format.t3_orthogonal_representations` (returns a `T3BasePoint`) wraps `backend.algebra.fv_conversions.t3_orthogonal_representations` (returns raw data), and
 likewise `ut3_orthogonal_representations`. Same name = same operation; the module tells you
 which layer you are holding.
 

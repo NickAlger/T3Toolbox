@@ -18,19 +18,20 @@ X = x.to_dense()
 frame = t3t.COREWISE.frame(x)
 g = t3t.COREWISE.randn(frame)
 G = g.to_dense()
-print(np.allclose(frame.to_t3().to_dense(), X), frame.is_orthogonal())
+print(cw.corewise_equal((frame.down_tucker_cores, frame.left_tt_cores), x.data), frame.is_orthogonal())
 print(np.isclose(t3t.COREWISE.norm(g), np.linalg.norm(G)))  # a coordinate norm, not the tensor norm
 
 x_new = t3t.COREWISE.retract(g)
-print(cw.corewise_equal(x_new.data, cw.corewise_add(x.data, g.variations.data)))
+print(cw.corewise_equal(x_new.data, cw.corewise_add(x.data, g.coordinates)))
 print(np.linalg.norm(t3t.COREWISE.retract(0.001 * g).to_dense() - (X + 0.001 * G)) < 0.01 * np.linalg.norm(0.001 * G))
 
-u = t3t.MANIFOLD.randn(t3t.MANIFOLD.frame(x))
+p = t3t.MANIFOLD.base_point(x)
+u = t3t.MANIFOLD.randn(p.frame)
 U = u.to_dense()
 try:
-    t3t.MANIFOLD.retract(g)
+    t3t.MANIFOLD.retract(p, g)
 except ValueError:
-    print('MANIFOLD.retract(g) raises ValueError')
+    print('MANIFOLD.retract(p, g) raises ValueError')
 
 wrong = t3t.COREWISE.retract(0.001 * u)  # no error raised
 print(np.linalg.norm(wrong.to_dense() - (X + 0.001 * U)) > 10 * np.linalg.norm(0.001 * U))  # far from x + 0.001 u

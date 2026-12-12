@@ -263,7 +263,7 @@ def _padded_start_keywords(
         geometry,                              # the frontend geometry
         s:              _Setup,                # the backend setup (x0 reduced)
         x0:             Point,                 # the frontend start (as given)
-        start_frame:    typ.Any,               # a T3Frame / UT3Frame, or None
+        start_frame:    typ.Any,               # a T3BasePoint (ragged) / UT3Frame (uniform), or None
         padded_from:    typ.Any,               # the old point, or None
         to_jax:         bool,
         g0_reference:   typ.Optional[str],
@@ -277,9 +277,9 @@ def _padded_start_keywords(
     uniform = isinstance(x0, ut3.UniformTuckerTensorTrain)
     sharing = _fitting._sharing_of(geometry)
     if start_frame is not None:
-        centers = _fitting._given_frame_centers(start_frame, s.x0, 'newton_cg: start_frame')
-        _fitting.check_given_frame(geometry, start_frame, centers, s.x0, 'newton_cg: start_frame')
-        data = start_frame.data
+        frame, centers = _fitting._given_start(start_frame, s.x0, 'newton_cg: start_frame')
+        _fitting.check_given_frame(geometry, frame, centers, s.x0, 'newton_cg: start_frame')
+        data = frame.data
         if to_jax:
             data = (tuple(common.to_jax(a) for a in data[:4]) + tuple(data[4:]) if uniform
                     else common.tree_to_jax(data))
@@ -353,7 +353,7 @@ def newton_cg(
         step_control:           typ.Optional[str]   = None,  # None = 'line_search' (GN) / 'trust_region' (exact, switch)
         tr_radius0:             typ.Optional[float] = None,  # trust region only: Δ0 > 0; None = the GN Cauchy length
         *,
-        start_frame:                typ.Optional[typ.Any] = None,   # a T3Frame / UT3Frame of x0 (after its reduction) for iteration 0
+        start_frame:                typ.Optional[typ.Any] = None,   # x0 (after its reduction) as a T3BasePoint / x0's UT3Frame, for iteration 0
         padded_from:                typ.Optional[Point] = None,   # the old point; rank 0 = the zero tensor
 
         padded_oversampling:        typ.Optional[int]   = None,   # None = 5; padded_from only
@@ -433,7 +433,8 @@ def newton_cg(
     hint-free padded frame). ``x_old`` must be ``x0``'s layer, shape, stack and padded ``N``; it is reduced to minimal
     ranks first, and a structurally zero ``x_old`` (any Tucker or interior TT rank 0) is the zero tensor. In safe
     mode ``x0`` must equal ``x_old`` (the zero padding) and, with sharing, ``x_old``'s factors must be tied.
-    ``start_frame`` gives the frame directly (a ``T3Frame`` / ``UT3Frame`` of ``x0`` after its reduction; checked
+    ``start_frame`` gives the start directly (ragged: ``x0`` after its reduction as a ``T3BasePoint``; uniform: a
+    ``UT3Frame`` of it; checked
     structurally, and in safe mode orthonormal, consistent, tied on a shared geometry and representing ``x0``).
     ``g0_reference='cone'`` takes the reference
     ``‖g0‖`` at the zero tensor at the frame aligned with the data gradient there (the ``cone_*`` options;

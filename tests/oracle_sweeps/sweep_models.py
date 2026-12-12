@@ -121,6 +121,11 @@ def tangent_ragged(v):
     return v.to_t3tangent() if isinstance(v, ut3m.UT3Tangent) else v
 
 
+def coordinate_dot(a, b):
+    """The coordinate inner product: ``coordinate_dot`` on ragged tangents, ``corewise_inner`` on uniform ones."""
+    return a.corewise_inner(b) if isinstance(a, ut3m.UT3Tangent) else a.coordinate_dot(b)
+
+
 def run_case(d, rep, geom_name, shared, kind, order, wspec, regspec, W, seed):
     np.random.seed(seed)    # local change (2026.3.0): the global stream (geom.randn, randn shapes) is seeded per case
     x, sharing = build_point(d, shared, seed)
@@ -154,10 +159,15 @@ def run_case(d, rep, geom_name, shared, kind, order, wspec, regspec, W, seed):
 
     # tangents at the model frame
     junk = {} if rep == 'ragged' else {'zero_padding': False}   # uniform: the raw draw in the padding
-    p = geom.randn(model.frame, **junk)
-    q = geom.randn(model.frame, **junk)
-    Pp = geom.project(p) if geom_name == 'manifold' or shared else p
-    Pq = geom.project(q) if geom_name == 'manifold' or shared else q
+    ragged_manifold = rep == 'ragged' and geom_name == 'manifold'
+    at = geom.base_point(pt) if ragged_manifold and shared else model.frame   # the shared one draws at a point
+    p = geom.randn(at, **junk)
+    q = geom.randn(at, **junk)
+    if ragged_manifold:      # its randn draws in the (tied) gauged space already: the projection is the identity
+        Pp, Pq = p, q
+    else:
+        Pp = geom.project(p) if geom_name == 'manifold' or shared else p
+        Pq = geom.project(q) if geom_name == 'manifold' or shared else q
     # 2. jacobian vs S_lin(dense(Πp))
     Jp_lib = model.jacobian(p)
     if kind.startswith('probe') and not isinstance(Jp_lib, (list, tuple)):   # uniform: a PackedVectors
@@ -179,12 +189,12 @@ def run_case(d, rep, geom_name, shared, kind, order, wspec, regspec, W, seed):
         if isinstance(a, (list, tuple)):
             return float(sum(np.sum(np.asarray(u) * np.asarray(v)) for u, v in zip(a, b)))
         return float(np.sum(np.asarray(a) * np.asarray(b)))
-    reg_pp = LAM * float(Pp.corewise_inner(Pp)) if reg else 0.0
-    reg_pq = LAM * float(Pp.corewise_inner(Pq)) if reg else 0.0
+    reg_pp = LAM * float(coordinate_dot(Pp, Pp)) if reg else 0.0
+    reg_pq = LAM * float(coordinate_dot(Pp, Pq)) if reg else 0.0
     res['gn_quadratic'] = rel(model.gn_quadratic(p), pair(wJp, wJp) + reg_pp)
     # 4. <q, H p>
     Hp = model.gn_hessian(p)
-    res['gn_hessian'] = rel(float(q.corewise_inner(Hp)), pair(wJq, wJp) + reg_pq)
+    res['gn_hessian'] = rel(float(coordinate_dot(q, Hp)), pair(wJq, wJp) + reg_pq)
     # 5. gradient adjoint identity (unregularized part) : <g, v> = <ωr, ω J v> + reg pairing
     g = model.gradient
     wr = O.weighted_residual(kind, Sx, y, weight, order)
@@ -193,13 +203,13 @@ def run_case(d, rep, geom_name, shared, kind, order, wspec, regspec, W, seed):
             reg_gv = LAM * float(np.sum(X * dense_of(Pp)))
         else:
             vr = tangent_ragged(Pp)
-            reg_gv = LAM * float(cw.corewise_dot(x.data, vr.variations.data))
+            reg_gv = LAM * float(cw.corewise_dot(x.data, vr.coordinates))
     else:
         reg_gv = 0.0
-    res['grad_adjoint'] = rel(float(g.corewise_inner(Pp)), pair(wr, wJp) + reg_gv)
+    res['grad_adjoint'] = rel(float(coordinate_dot(g, Pp)), pair(wr, wJp) + reg_gv)
     # 6. gradient vs finite difference of the hand objective along the retraction
     def f_along(t):
-        pt_t = geom.retract(Pp * t)
+        pt_t = model.retract(Pp * t)
         Xt = np.asarray(pt_t.to_dense())
         c = point_cores(pt_t)
         return O.misfit(kind, Xt, sample, y, weight, order) + (reg_value(geom_name, Xt, c) if reg else 0.0)
@@ -207,8 +217,8 @@ def run_case(d, rep, geom_name, shared, kind, order, wspec, regspec, W, seed):
     d1 = (f_along(h) - f_along(-h)) / (2 * h)
     d2 = (f_along(h / 2) - f_along(-h / 2)) / h
     fd = (4 * d2 - d1) / 3
-    res['grad_fd'] = abs(fd - float(g.corewise_inner(Pp))) / (abs(fd) + 1e-300)
-    res['_gnorm'] = float(g.corewise_norm())
+    res['grad_fd'] = abs(fd - float(coordinate_dot(g, Pp))) / (abs(fd) + 1e-300)
+    res['_gnorm'] = float(np.sqrt(coordinate_dot(g, g)))
     res['_gdense'] = dense_of(g)
     res['_obj'] = float(model.objective_value)
     res['_gnq'] = float(model.gn_quadratic(g))

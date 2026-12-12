@@ -559,9 +559,9 @@ class TestAZeroWeightDeletesASample(Base):
         with no block weight and with one (K1 part 4: the two weights; the full weight written out on its jet axes and
         edge, the values identical)."""
         W, j = (5,), 2
-        frame = t3m.MANIFOLD.frame(self.x)
+        frame = t3m.MANIFOLD.base_point(self.x).frame
         self.centers = t3_orthogonal_representations(self.x.data)[1]          # the point at frame
-        v = t3m.COREWISE.randn(frame).variations.data
+        v = t3m.COREWISE.randn(frame).coordinates
         xu = ut3.UniformTuckerTensorTrain.from_t3(self.x, N=NPACK, n=4, r=4)
         uframe = ut3m.UNIFORM_MANIFOLD.frame(xu)
         self.ucenters = tuple(ut3_orthogonal_representations(xu.data)[1][:2])  # the point at uframe
@@ -635,7 +635,7 @@ class TestStackedDataAreSeparateFits(Base):
         x = t3.TuckerTensorTrain.randn(SHAPE, *RANKS, stack_shape=C)
         target = t3.TuckerTensorTrain.randn(SHAPE, *RANKS, stack_shape=C)
         frame, centers = t3_orthogonal_representations(x.data)
-        v = t3m.COREWISE.randn(t3m.MANIFOLD.frame(x)).variations.data
+        v = t3m.COREWISE.randn(t3m.MANIFOLD.base_point(x).frame).coordinates
         xu = ut3.UniformTuckerTensorTrain.from_t3(x, N=NPACK, n=4, r=4)
         want = ('f', 'g', 'JtJp', 'f_resolution')
         for kind in ('probe', 'apply', 'entries'):

@@ -2,11 +2,11 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""The shared-Tucker-factors (SF-T3) geometry wrapper: ``shared(base, sharing)``.
+"""The shared-Tucker-factors (SF-T3) geometry wrapper for the corewise and the uniform geometries.
 
-Wraps :py:data:`~t3toolbox.manifold.MANIFOLD` / :py:data:`~t3toolbox.manifold.COREWISE` (or their
-uniform twins :py:data:`~t3toolbox.uniform_manifold.UNIFORM_MANIFOLD` /
-:py:data:`~t3toolbox.uniform_manifold.UNIFORM_COREWISE`) so every
+``shared(MANIFOLD, sharing)`` is :py:class:`~t3toolbox.manifold.SharedManifoldGeometry`; this module's
+:py:class:`SharedGeometry` wraps :py:data:`~t3toolbox.manifold.COREWISE` and the uniform geometries
+:py:data:`~t3toolbox.uniform_manifold.UNIFORM_MANIFOLD` / :py:data:`~t3toolbox.uniform_manifold.UNIFORM_COREWISE` so every
 projection lands on the TIED tangent subspace (one Tucker factor per sharing group) and the
 retraction stays on the shared set. One principle, two formulas -- each geometry ties by
 orthogonal projection onto ITS tied subspace in ITS metric on ITS coordinates: the manifold
@@ -29,9 +29,7 @@ import t3toolbox.uniform_frame_variations_format as ubv
 import t3toolbox.uniform_manifold as um
 import t3toolbox.safety as safety
 import t3toolbox.backend.algebra.sharing as backend_sharing
-import t3toolbox.backend.algebra.fv_operations as fv_operations
 import t3toolbox.backend.algebra.ufv_operations as ufv_operations
-import t3toolbox.backend.algebra.tv_operations as tv_operations
 import t3toolbox.backend.algebra.utv_operations as utv_operations
 from t3toolbox.backend.base.common import *
 
@@ -41,22 +39,6 @@ __all__ = [
     'shared_manifold',
     'shared_corewise',
 ]
-
-
-def _require_tied_factors(
-        data,               # (tucker_cores, tt_cores) raw data (a point or a frame's (D, L))
-        sharing,            # len=d; group labels
-        who:        str,    # the operation name, for the message
-) -> None:
-    '''Safe-mode TIED precondition: ``who`` requires the Tucker factors tied within each group.'''
-    if safety.checks_active(data):
-        atol = safety.effective_rtol(data)
-        residual = backend_sharing.t3_sharing_residual(data, sharing)
-        safety.require(
-            bool((residual <= atol).all()),
-            '{} requires the Tucker factors to be tied within each sharing group. Enter the '
-            'shared format first (TuckerTensorTrain.share, or t3_tie_tucker_factors for a '
-            'nearly-tied point), or run in unsafe mode (safety.unsafe()).'.format(who))
 
 
 def _require_tied_factors_uniform(
@@ -77,14 +59,15 @@ def _require_tied_factors_uniform(
 class SharedGeometry:
     '''The shared (SF-T3) geometry: a base geometry restricted to tied Tucker factors.
 
-    Construct via :py:func:`shared` / :py:func:`shared_manifold` / :py:func:`shared_corewise`.
+    Construct via :py:func:`shared` / :py:func:`shared_corewise`.
     The wrapper is stateless up to its static ``(base, sharing)`` identity (value-based
     ``__eq__``/``__hash__``, so it is a stable jit aux); the per-frame companion
     (:py:class:`~t3toolbox.backend.algebra.sharing.SharedFrameData`) is DERIVED from a frame on
     demand -- pass it explicitly (``shared_data=``) to amortize across calls at one frame, as
     the fitting models do via :py:meth:`precompute`.
 
-    On a MANIFOLD base the full surface is available (``frame``/``project``/``project_oblique``/
+    On a manifold base (``UNIFORM_MANIFOLD``; the ragged ``MANIFOLD`` has its own
+    :py:class:`~t3toolbox.manifold.SharedManifoldGeometry`) the full surface is available (``frame``/``project``/``project_oblique``/
     ``inner``/``norm``/``retract``/``project_ambient``/``transport``/``randn``); on a COREWISE
     base the surface matches the base (no ambient projection / transport). Safe mode enforces
     the base geometry's preconditions plus tied factors at ``frame``/``retract``/``transport``
@@ -100,29 +83,25 @@ class SharedGeometry:
     >>> import t3toolbox.shared_geometry as sg
     >>> np.random.seed(0)
     >>> x = t3.TuckerTensorTrain.randn((6, 6, 5), (3, 3, 2), (1, 2, 2, 1)).share((0, 0, 1))
-    >>> geom = sg.shared_manifold((0, 0, 1))
-    >>> frame = geom.frame(x)                       # safe-mode tied check + orthonormal frame
-    >>> v = geom.randn(frame)                       # a standard Gaussian on the TIED tangent space
-    >>> print(v.is_gauged())
-    True
-    >>> y = geom.retract(v)                         # grouped retraction: stays exactly tied
+    >>> geom = sg.shared_corewise((0, 0, 1))
+    >>> frame = geom.frame(x)                       # the (B, G, G, G) frame of the tied point
+    >>> v = geom.randn(frame)                       # tied: the group mean of a raw draw
+    >>> y = geom.retract(v)                         # stays exactly tied
     >>> print(y.data[0][0] is y.data[0][1])
-    True
-    >>> y0 = geom.retract(t3m.T3Tangent.zeros(frame))
-    >>> print(bool(np.allclose(y0.to_dense(), x.to_dense())))   # retract(0) == the base point
     True
     '''
 
     def __init__(
             self,
-            base,                       # t3m.MANIFOLD or t3m.COREWISE (the ragged singletons)
+            base,                       # t3m.COREWISE, um.UNIFORM_MANIFOLD or um.UNIFORM_COREWISE
             sharing:    typ.Sequence,   # len=d; one hashable group label per mode
     ):
-        if (base is not t3m.MANIFOLD and base is not t3m.COREWISE
+        if (base is not t3m.COREWISE
                 and base is not um.UNIFORM_MANIFOLD and base is not um.UNIFORM_COREWISE):
             raise ValueError(
-                'SharedGeometry wraps a geometry singleton (manifold.MANIFOLD / manifold.COREWISE / '
-                'uniform_manifold.UNIFORM_MANIFOLD / UNIFORM_COREWISE); got %r.' % (base,))
+                'SharedGeometry wraps a geometry singleton (manifold.COREWISE / '
+                'uniform_manifold.UNIFORM_MANIFOLD / UNIFORM_COREWISE; shared(MANIFOLD, sharing) is a '
+                'manifold.SharedManifoldGeometry); got %r.' % (base,))
         self.base = base
         self.sharing = tuple(sharing)
         for ii, label in enumerate(self.sharing):
@@ -138,7 +117,7 @@ class SharedGeometry:
     # ---- static identity (a stable jit-aux key: rebuilt-equal wrappers are the same geometry) ----
     @property
     def base_name(self) -> str:
-        return {id(t3m.MANIFOLD): 'manifold', id(t3m.COREWISE): 'corewise',
+        return {id(t3m.COREWISE): 'corewise',
                 id(um.UNIFORM_MANIFOLD): 'uniform_manifold',
                 id(um.UNIFORM_COREWISE): 'uniform_corewise'}[id(self.base)]
 
@@ -149,7 +128,7 @@ class SharedGeometry:
 
     @property
     def _is_manifold_kind(self) -> bool:
-        return self.base is t3m.MANIFOLD or self.base is um.UNIFORM_MANIFOLD
+        return self.base is um.UNIFORM_MANIFOLD
 
     def __eq__(self, other) -> bool:
         # type(self), NOT the hardcoded class: a SUBCLASS is a different geometry, and this pair is a jit
@@ -210,11 +189,11 @@ class SharedGeometry:
         if not self.is_uniform and not isinstance(frame, bvf.T3Frame):
             raise TypeError('this SharedGeometry wraps the RAGGED base %s: expected a T3Frame, got %s'
                             % (self.base_name, type(frame).__name__))
-        if self.is_uniform:   # the centers from the frame's carriers (temporary)
-            centers = ufv_operations.ufv_centers_from_carrier_frame(frame.data)
-            return backend_sharing.ufv_shared_frame_data(frame.data, centers, self.groups(frame.shape))
-        centers = fv_operations.fv_centers_from_carrier_frame(frame.data)
-        return backend_sharing.fv_shared_frame_data(frame.data, centers, self.groups(frame.shape))
+        if not self.is_uniform:
+            raise AttributeError('shared_frame_data is a manifold-geometry operation')
+        # the centers from the frame's carriers (temporary)
+        centers = ufv_operations.ufv_centers_from_carrier_frame(frame.data)
+        return backend_sharing.ufv_shared_frame_data(frame.data, centers, self.groups(frame.shape))
 
     def precompute(self, frame):
         """The fitting models' once-per-frame hook: the companion (manifold bases) or ``None``
@@ -230,9 +209,9 @@ class SharedGeometry:
         post-pass; corewise: the per-group mean). Inherits the base's safe-mode preconditions.
         Ragged bases take/return ``T3Tangent``; uniform bases take/return ``UT3Tangent``."""
         if self.base is t3m.COREWISE:
-            new_variations = backend_sharing.fv_share_tucker_variations_corewise(
-                v.variations.data, self.groups(v.shape))
-            return t3m.T3Tangent(v.frame, bvf.T3Variations(*new_variations))
+            new_coordinates = backend_sharing.fv_share_tucker_variations_corewise(
+                v.coordinates, self.groups(v.shape))
+            return t3m.T3Tangent(v.frame, new_coordinates)
         if self.base is um.UNIFORM_COREWISE:
             new_variations = backend_sharing.ufv_share_tucker_variations_corewise(
                 v.variations.data, self.groups(v.shape))
@@ -244,12 +223,7 @@ class SharedGeometry:
             new_variations = utv_operations.utv_orthogonal_gauge_projection(
                 v.frame.data, v.variations.data, shared_data=shared_data)
             return um.UT3Tangent(v.frame, um._ut3variations_from_data(new_variations))
-        t3m._require_orthogonal_frame(v.frame, 'SharedGeometry.project')
-        if shared_data is None:
-            shared_data = self.shared_frame_data(v.frame)
-        new_variations = tv_operations.tv_orthogonal_gauge_projection(
-            v.frame.data, v.variations.data, shared_data=shared_data)
-        return t3m.T3Tangent(v.frame, bvf.T3Variations(*new_variations))
+        raise TypeError('SharedGeometry.project: unexpected base %r' % (self.base,))
 
     def project_oblique(self, v):
         """The base geometry's vector-preserving gauge fix (manifold bases only). Note it does
@@ -259,17 +233,16 @@ class SharedGeometry:
             raise AttributeError('project_oblique is a manifold-geometry operation')
         return self.base.project_oblique(v)
 
-    def inner(self, t1: t3m.T3Tangent, t2: t3m.T3Tangent):
+    def inner(self, t1, t2):
         """The base geometry's inner product -- the tied subspace is linear, so the restricted
         metric is the metric (never reweighted by sharing)."""
         return self.base.inner(t1, t2)
 
-    def norm(self, t: t3m.T3Tangent):
+    def norm(self, t):
         """The base geometry's norm (see :py:meth:`inner`)."""
         return self.base.norm(t)
 
-    def randn(self, frame: bvf.T3Frame, stack_shape: typ.Tuple[int, ...] = (),
-              zero_padding: bool = True) -> t3m.T3Tangent:
+    def randn(self, frame, stack_shape: typ.Tuple[int, ...] = (), zero_padding: bool = True):
         """A standard Gaussian on the TIED tangent space: the base draw, tied-projected
         (uniform bases only: ``zero_padding=False`` keeps the base's raw draw in the padding)."""
         if zero_padding:
@@ -277,7 +250,7 @@ class SharedGeometry:
         raw = self.base.randn(frame, stack_shape=stack_shape, zero_padding=False)
         return um._keep_raw_padding(self.project(raw), raw)
 
-    def randn_like(self, tangent: t3m.T3Tangent, zero_padding: bool = True) -> t3m.T3Tangent:
+    def randn_like(self, tangent, zero_padding: bool = True):
         """A tied random tangent at ``tangent``'s frame, with its tangent stack ``K`` (``zero_padding``
         as in :py:meth:`randn`)."""
         return self.randn(tangent.frame, stack_shape=tangent.tangent_stack_shape, zero_padding=zero_padding)
@@ -317,7 +290,7 @@ class SharedGeometry:
                 p.frame.data, ufv_operations.ufv_centers_from_carrier_frame(p.frame.data), p.variations.data,
                 shared_data=shared_data))
         if self.base is t3m.COREWISE:
-            new_variations = backend_sharing.fv_share_tucker_variations_corewise(p.variations.data, groups)
+            new_variations = backend_sharing.fv_share_tucker_variations_corewise(p.coordinates, groups)
             x_data = (p.frame.down_tucker_cores, p.frame.left_tt_cores)
             new = cw.corewise_add(x_data, new_variations)
             # Tie the SUM rather than aliasing one mode's copy of it. Because
@@ -328,22 +301,7 @@ class SharedGeometry:
             # already identical and ``t3_tie_tucker_factors`` is a bitwise fixed point, so the sanctioned
             # path is unchanged to the last ulp; it also gives ONE array per group, as before.
             return t3.TuckerTensorTrain(*backend_sharing.t3_tie_tucker_factors(new, self.sharing))
-        t3m._require_orthogonal_frame(p.frame, 'SharedGeometry.retract')
-        _require_tied_factors((p.frame.down_tucker_cores, p.frame.left_tt_cores), self.sharing,
-                              'SharedGeometry.retract')
-        if shared_data is None:
-            shared_data = self.shared_frame_data(p.frame)
-        if safety.checks_active(p.frame.data, p.variations.data):
-            atol = safety.effective_rtol(p.frame.data, p.variations.data)
-            residual = backend_sharing.fv_tied_variations_residual(p.variations.data, shared_data)
-            safety.require(
-                bool((residual <= atol).all()),
-                'SharedGeometry.retract requires TIED tangent coordinates (project '
-                'with this geometry first); an untied tangent would be silently '
-                'tied-projected. Run in unsafe mode (safety.unsafe()) to skip.')
-        cores = tv_operations.tv_retract(p.frame.data, fv_operations.fv_centers_from_carrier_frame(p.frame.data),
-                                         p.variations.data, shared_data=shared_data)
-        return t3.TuckerTensorTrain(*cores)
+        raise TypeError('SharedGeometry.retract: unexpected base %r' % (self.base,))
 
     def project_ambient(self, frame, grad, method: str = 'contraction',
                         shared_data=None):
@@ -358,24 +316,7 @@ class SharedGeometry:
             raw = self.base.project_ambient(frame, grad)             # gauge projection (ORTH-checked)
             tied = backend_sharing.ufv_share_tucker_variations(raw.variations.data, shared_data)
             return um.UT3Tangent(frame, um._ut3variations_from_data(tied))
-        t3m._require_orthogonal_frame(frame, 'SharedGeometry.project_ambient')
-        if shared_data is None:
-            shared_data = self.shared_frame_data(frame)
-        if isinstance(grad, t3.TuckerTensorTrain):
-            variations = tv_operations.tv_project_t3_onto_tangent_space(
-                frame.data, grad.data, shared_data=shared_data)
-            return t3m.T3Tangent(frame, bvf.T3Variations(*variations))
-        if method == 'contraction':
-            variations = tv_operations.tv_project_dense_onto_tangent_space(
-                frame.data, grad, shared_data=shared_data)
-            return t3m.T3Tangent(frame, bvf.T3Variations(*variations))
-        elif method == 't3svd':
-            d = len(frame.shape)
-            stack_shape = tuple(grad.shape[:grad.ndim - d])
-            xg, _, _ = t3.TuckerTensorTrain.t3svd_dense(grad, stack_shape=stack_shape)
-            return self.project_ambient(frame, xg, shared_data=shared_data)
-        raise ValueError("project_ambient: method must be 'contraction' or 't3svd', got %r"
-                         % (method,))
+        raise TypeError('SharedGeometry.project_ambient: unexpected base %r' % (self.base,))
 
     def transport(self, v, new_frame, shared_data=None):
         """Projective transport onto the TIED tangent space at ``new_frame`` (manifold bases
@@ -388,25 +329,15 @@ class SharedGeometry:
                  (new_frame.data[5][0], new_frame.data[5][2])),
                 self.sharing, 'SharedGeometry.transport')
             return self.project_ambient(new_frame, v.to_ut3(), shared_data=shared_data)
-        _require_tied_factors((new_frame.down_tucker_cores, new_frame.left_tt_cores), self.sharing,
-                              'SharedGeometry.transport')
-        return self.project_ambient(new_frame, v.to_t3(), shared_data=shared_data)
+        raise TypeError('SharedGeometry.transport: unexpected base %r' % (self.base,))
 
 
-def shared(
-        base,                       # MANIFOLD / COREWISE / UNIFORM_MANIFOLD / UNIFORM_COREWISE
-        sharing:    typ.Sequence,   # len=d; one hashable group label per mode
-) -> SharedGeometry:
-    '''The shared (SF-T3) geometry over a base geometry: optimize with the Tucker factors tied
-    within each sharing group. Equal wrappers compare equal (a stable jit aux). Uniform bases
-    take/return the uniform objects (``UniformTuckerTensorTrain`` / ``UT3Frame`` / ``UT3Tangent``)
-    and run the packed compile-once fitting path.'''
-    return SharedGeometry(base, sharing)
+shared = t3m.shared
 
 
-def shared_manifold(sharing: typ.Sequence) -> SharedGeometry:
+def shared_manifold(sharing: typ.Sequence) -> t3m.SharedManifoldGeometry:
     '''``shared(MANIFOLD, sharing)`` -- the shared fixed-rank Riemannian geometry.'''
-    return SharedGeometry(t3m.MANIFOLD, sharing)
+    return t3m.shared(t3m.MANIFOLD, sharing)
 
 
 def shared_corewise(sharing: typ.Sequence) -> SharedGeometry:
@@ -419,7 +350,7 @@ if jax_available:
 
     # Zero-leaf pytree with a value-based static identity: a SharedGeometry passes through
     # jit/vmap as an ordinary argument and reconstructs to an equal wrapper (same aux key).
-    _BASES_BY_NAME = {'manifold': t3m.MANIFOLD, 'corewise': t3m.COREWISE,
+    _BASES_BY_NAME = {'corewise': t3m.COREWISE,
                       'uniform_manifold': um.UNIFORM_MANIFOLD,
                       'uniform_corewise': um.UNIFORM_COREWISE}
     def _labels_from_partition(partition, d):

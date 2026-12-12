@@ -201,7 +201,7 @@ and identity-prefix TT cores with `L[d−1] = R[0] = 0`. Three properties hold b
 
 ```python
 >>> def zero_frame(tucker_ranks, tt_ranks):
-...     f, _ = fvc.t3_orthogonal_representations(t3.TuckerTensorTrain.randn((6, 7, 8), tucker_ranks, tt_ranks).data)
+...     f = fvc.t3_orthogonal_representations(t3.TuckerTensorTrain.randn((6, 7, 8), tucker_ranks, tt_ranks).data)[0]
 ...     return fvo.fv_zero_point_frame(f)
 >>> lo, hi = zero_frame((3, 2, 2), (1, 2, 2, 1)), zero_frame((4, 2, 3), (1, 3, 3, 1))
 >>> lo[0][0].shape, hi[0][0].shape
@@ -256,7 +256,8 @@ square, so the tests use **group-ceiling** structures (a group rank above some m
 
 ## The operand-scaled gauge check
 
-`MANIFOLD.norm` and `inner` check that their operands are gauged, relative to a scale. A tangent computed
+The uniform `UNIFORM_MANIFOLD.norm` and `inner` check that their operands are gauged, relative to a
+scale (the ragged `MANIFOLD.norm` and `inner` gauge their operands instead, and check nothing of it). A tangent computed
 directly (a projection, a gradient) is measured against its own coordinate norm. A tangent built by
 arithmetic carries its operands' scale (`max(‖a‖, ‖b‖)` for `a ± b`, `|c|·‖a‖` for scalar `*` and `/`, per
 `K + C` element, recursively, through `stack_tangents`) as a **floor** under its own norm, `max(own, scale)`.

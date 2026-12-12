@@ -13,7 +13,7 @@ from scipy.sparse.linalg import LinearOperator, cg
 
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-frame = t3t.MANIFOLD.frame(x)
+frame = t3t.MANIFOLD.base_point(x).frame
 y = t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))
 a = y * y + 1.0  # entries at least 1
 z = t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 2, 2), (1, 2, 2, 1))
@@ -43,5 +43,5 @@ print(np.isclose(p @ matvec(r), r @ matvec(p)))
 g = t3t.COREWISE.randn(frame)  # not gauged
 _, info = cg(M, g.to_vector(), rtol=1e-10, maxiter=300)
 print(info)
-_, info = cg(M, t3t.MANIFOLD.project_oblique(g).to_vector(), rtol=1e-10)
+_, info = cg(M, g.gauged().to_vector(), rtol=1e-10)
 print(info)

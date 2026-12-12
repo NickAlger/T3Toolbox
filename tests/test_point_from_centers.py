@@ -360,11 +360,12 @@ class TestThePointPlusAStackOfTangents(unittest.TestCase):
         uv = ufc.t3variations_to_ut3variations(v, **_widths(frame))
         expected = [X + _tangent_dense(frame, _element(v, k)) for k in range(2)]
         shifted = utvo._add_point_coordinates(ucenters, uv)
-        tangent = t3m.T3Tangent(bvf.T3Frame(*frame), bvf.T3Variations(*v))
+        tangent = t3m.T3Tangent(bvf.T3Frame(*frame), tuple(v))
         got = {'utv_to_ut3 after the shift': ut3c.ut3_to_dense(utvo.utv_to_ut3(uframe, shifted)),
                'UT3Tangent.to_ut3(include_shift=True)': np.asarray(
                    utm.UT3Tangent.from_t3tangent(tangent, **_widths(frame)).to_dense(include_shift=True)),
-               'T3Tangent.to_dense(include_shift=True)': tangent.to_dense(include_shift=True)}
+               'x.as_tangent() + v': (t3m.T3Tangent.stack_tangents(
+                   [bvf.T3BasePoint(bvf.T3Frame(*frame), centers).as_tangent()] * 2) + tangent).to_dense()}
         for name, dense in got.items():
             for k in range(2):
                 with self.subTest(path=name, k=k):

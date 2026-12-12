@@ -181,7 +181,7 @@ class TestT3Weights(unittest.TestCase):
 
 def make_tangent(struct, C, K):
     x = t3.TuckerTensorTrain.randn(*struct, stack_shape=C)
-    frame, _ = bvf.t3_orthogonal_representations(x)
+    frame = bvf.t3_orthogonal_representations(x).frame
     return t3m.COREWISE.randn(frame, stack_shape=K)   # variations stack = K + C
 
 
@@ -189,7 +189,7 @@ def rand_frame_weights(v, rng, stack_shape=None):
     """A random metric at v's frame. A T3FrameWeights is FRAME-LIKE: it carries the frame stack C, NOT
     the variations' K + C (one metric per base point, shared by the K tangents there). Pass
     ``stack_shape`` to override (the tests use it to build a deliberately non-frame-like weight)."""
-    V, H = v.variations.data
+    V, H = v.coordinates
     ss = v.frame.stack_shape if stack_shape is None else stack_shape   # C
     d = len(V)
     return bvf.T3FrameWeights(
@@ -204,8 +204,8 @@ def hand_frame_metric_sq(v, W):
 
     Does its own C -> K + C broadcast (numpy right-alignment on the reshaped weight), so it checks the
     library's broadcast rather than borrowing it."""
-    V, H = v.variations.data
-    ss = v.variations.stack_shape        # K + C
+    V, H = v.coordinates
+    ss = v.stack_shape                   # K + C
     wss = W.stack_shape                  # C (frame-like); broadcasts over the K axes by right-alignment
     ns, d = len(ss), len(V)
     down, up, lf, rt = W.data
@@ -238,7 +238,7 @@ class TestT3FrameWeights(unittest.TestCase):
                     ref = np.sqrt(np.asarray(hand_frame_metric_sq(v, W)))
                     self.assertLess(np.abs(np.asarray(v.weighted_norm(W)) - ref).max(), 1e-10 * (ref.max() + 1))
                     ones = bvf.T3FrameWeights(*[tuple(np.ones_like(w) for w in fam) for fam in W.data])
-                    self.assertLess(np.abs(np.asarray(v.weighted_norm(ones)) - np.asarray(v.corewise_norm())).max(), 1e-11)
+                    self.assertLess(np.abs(np.asarray(v.weighted_norm(ones)) - np.asarray(v.coordinate_norm())).max(), 1e-11)
 
     def test_weighted_inner(self):
         """weighted_inner(self) == weighted_norm^2; symmetric; matches the metric."""
@@ -260,9 +260,9 @@ class TestT3FrameWeights(unittest.TestCase):
         rng = np.random.default_rng(2)
         v = make_tangent(STRUCTURES[0], (), (2,))
         W = rand_frame_weights(v, rng)
-        wvar = fv.fv_absorb_weights(v.variations.data, W.data)
+        wvar = fv.fv_absorb_weights(v.coordinates, W.data)
         back = fv.fv_absorb_weights(wvar, W.reciprocal().data)
-        self.assertLess(cw.corewise_norm(cw.corewise_sub(back, v.variations.data)), 1e-9)
+        self.assertLess(cw.corewise_norm(cw.corewise_sub(back, v.coordinates)), 1e-9)
 
     def test_consistent_and_validate(self):
         """is_consistent_with rejects a wrong rank; validate rejects a wrong family length / ragged stack."""
@@ -285,7 +285,7 @@ class TestT3FrameWeights(unittest.TestCase):
         C, K = (3,), (5,)
         v = make_tangent(STRUCTURES[0], C, K)
         self.assertEqual(v.frame.stack_shape, C)
-        self.assertEqual(v.variations.stack_shape, K + C)
+        self.assertEqual(v.stack_shape, K + C)
 
         W = rand_frame_weights(v, rng)                    # stack C -- frame-like
         self.assertEqual(W.stack_shape, C)
@@ -296,13 +296,13 @@ class TestT3FrameWeights(unittest.TestCase):
         W_tiled = bvf.T3FrameWeights(*[tuple(np.broadcast_to(w, K + w.shape).copy() for w in fam)
                                        for fam in W.data])
         got = np.asarray(v.weighted_norm(W))
-        ref = np.asarray(fv.fv_weighted_norm(v.variations.data, W_tiled.data, len(K + C)))
+        ref = np.asarray(fv.fv_weighted_norm(v.coordinates, W_tiled.data, len(K + C)))
         self.assertEqual(got.shape, K + C)
         self.assertLess(np.abs(got - ref).max(), 1e-12 * (ref.max() + 1))
 
         # The GK metric really is C-stacked, and really does pair with a K-stack of tangents.
         x = t3.TuckerTensorTrain.randn(*STRUCTURES[0], stack_shape=C)
-        frame, _ = bvf.t3_orthogonal_representations(x)
+        frame = bvf.t3_orthogonal_representations(x).frame
         gk = bvf.T3FrameWeights.from_t3weights(t3.T3Weights.from_t3svd(x)).reciprocal()
         self.assertEqual(gk.stack_shape, C)
         self.assertEqual(np.asarray(t3m.COREWISE.randn(frame, stack_shape=K).weighted_norm(gk)).shape, K + C)
@@ -338,26 +338,26 @@ class TestT3FrameWeights(unittest.TestCase):
         v = make_tangent(STRUCTURES[0], (), (2,))
         w = t3m.COREWISE.randn(v.frame, stack_shape=(2,))
         W = rand_frame_weights(v, rng)
-        ns = len(v.variations.stack_shape)
-        self.assertTrue(np.allclose(np.asarray(fv.fv_weighted_norm(v.variations.data, W.data, ns)),
+        ns = len(v.stack_shape)
+        self.assertTrue(np.allclose(np.asarray(fv.fv_weighted_norm(v.coordinates, W.data, ns)),
                                     np.asarray(v.weighted_norm(W))))
-        self.assertTrue(np.allclose(np.asarray(fv.fv_weighted_inner(v.variations.data, w.variations.data, W.data, ns)),
+        self.assertTrue(np.allclose(np.asarray(fv.fv_weighted_inner(v.coordinates, w.coordinates, W.data, ns)),
                                     np.asarray(v.weighted_inner(w, W))))
 
     def test_absorb_weights_frontend(self):
-        """standalone absorb_weights -> T3Variations; T3Tangent.absorb_weights -> T3Tangent (same frame,
-        weighted variations); corewise_norm of the result equals weighted_norm; the result is not gauged."""
+        """the backend fv_absorb_weights -> coordinates; T3Tangent.absorb_weights -> T3Tangent (same frame,
+        weighted coordinates); coordinate_norm of the result equals weighted_norm."""
+        import t3toolbox.backend.algebra.fv_operations as fv
         rng = np.random.default_rng(8)
         v = make_tangent(STRUCTURES[1], (), (2,))
         W = rand_frame_weights(v, rng)
-        wv_s = bvf.fv_absorb_weights(v.variations, W)
+        wv_s = fv.fv_absorb_weights(v.coordinates, W.data)
         vw = v.absorb_weights(W)
-        self.assertIsInstance(wv_s, bvf.T3Variations)
         self.assertIsInstance(vw, t3m.T3Tangent)
         self.assertIs(vw.frame, v.frame)                          # same frame (untouched)
-        self.assertTrue(all(np.array_equal(a, b)                  # method's variations == standalone
-                            for fa, fb in zip(wv_s.data, vw.variations.data) for a, b in zip(fa, fb)))
-        self.assertTrue(np.allclose(np.asarray(vw.corewise_norm()), np.asarray(v.weighted_norm(W))))
+        self.assertTrue(all(np.array_equal(a, b)                  # method's coordinates == the backend's
+                            for fa, fb in zip(wv_s, vw.coordinates) for a, b in zip(fa, fb)))
+        self.assertTrue(np.allclose(np.asarray(vw.coordinate_norm()), np.asarray(v.weighted_norm(W))))
 
     def test_from_t3weights(self):
         """from_t3weights: down=up=tucker, left=tt[:-1], right=tt[1:]; consistent with a minimal tangent."""
@@ -370,7 +370,7 @@ class TestT3FrameWeights(unittest.TestCase):
                 for a, b in zip(Wf.up_weights, Wt.tucker_weights):     self.assertTrue(np.array_equal(a, b))
                 for a, b in zip(Wf.left_weights, Wt.tt_weights[:-1]):  self.assertTrue(np.array_equal(a, b))
                 for a, b in zip(Wf.right_weights, Wt.tt_weights[1:]):  self.assertTrue(np.array_equal(a, b))
-                frame, _ = bvf.t3_orthogonal_representations(x)        # nU==nD for minimal x
+                frame = bvf.t3_orthogonal_representations(x).frame        # nU==nD for minimal x
                 self.assertTrue(Wf.is_consistent_with(t3m.COREWISE.randn(frame)))
 
     def test_concat_kron_reverse(self):
@@ -390,7 +390,7 @@ class TestT3FrameWeights(unittest.TestCase):
         ``down_weights`` are sized by the Tucker factors' rows, the TT variations' middle leg; ``up_weights`` by the
         TT-shaped cores' middle leg, the Tucker variations' rows."""
         np.random.seed(0)
-        F = bvf.T3Frame.from_t3(t3.TuckerTensorTrain.randn((5, 6, 7), (3, 6, 2), (1, 2, 5, 1)))
+        F = bvf.t3_orthogonal_representations(t3.TuckerTensorTrain.randn((5, 6, 7), (3, 6, 2), (1, 2, 5, 1))).frame
         down, up, left, right = (tuple(np.arange(1.0, c.shape[axis] + 1) for c in cores)
                                  for cores, axis in zip(F.data, (0, 1, 0, 2)))
         W = bvf.T3FrameWeights(down_weights=down, up_weights=up, left_weights=left, right_weights=right)
@@ -399,8 +399,8 @@ class TestT3FrameWeights(unittest.TestCase):
         self.assertEqual(W.down_ranks, tuple(c.shape[0] for c in F.data[0]))          # (3, 6, 2)
         self.assertEqual(W.up_ranks, tuple(c.shape[1] for c in F.data[1]))            # (2, 4, 2)
         v = t3m.MANIFOLD.project_ambient(F, t3.TuckerTensorTrain.randn((5, 6, 7), (5, 6, 7), (1, 5, 7, 1)))
-        self.assertEqual(W.down_ranks, tuple(h.shape[1] for h in v.variations.tt_variations))
-        self.assertEqual(W.up_ranks, tuple(g.shape[0] for g in v.variations.tucker_variations))
+        self.assertEqual(W.down_ranks, tuple(h.shape[1] for h in v.tt_coordinates))
+        self.assertEqual(W.up_ranks, tuple(g.shape[0] for g in v.tucker_coordinates))
         self.assertTrue(W.is_consistent_with(v))
 
 
@@ -415,19 +415,20 @@ class TestT3svdFrameGauge(unittest.TestCase):
                 with self.subTest(structure=structure, stack=C):
                     np.random.seed(1)
                     x = t3.TuckerTensorTrain.randn(*structure, stack_shape=C)
-                    frame, variations, sigma = bvf.t3svd_orthogonal_representations(x)
+                    p, sigma = bvf.t3svd_orthogonal_representations(x)
+                    frame = p.frame
                     xs, st, stt = x.t3svd()
                     for D, Bx in zip(frame.down_tucker_cores, xs.tucker_cores):
                         self.assertLess(float(np.max(np.abs(np.asarray(D) - np.asarray(Bx)))), 1e-12)
                     self.assertTrue(np.all(frame.is_orthogonal()))
-                    self.assertLess(float(np.max(np.abs(np.asarray(frame.to_dense()) - np.asarray(x.to_dense())))),
+                    self.assertLess(float(np.max(np.abs(np.asarray(p.to_t3().to_dense()) - np.asarray(x.to_dense())))),
                                     1e-9 * (1 + float(np.max(np.abs(np.asarray(x.to_dense()))))))
                     W = bvf.T3FrameWeights.from_t3weights(sigma)
-                    self.assertTrue(W.is_consistent_with(variations))
+                    self.assertTrue(W.is_consistent_with(bvf.T3Tangent(frame, p.centers)))
                     self.assertTrue(all(np.allclose(a, b) for a, b in zip(sigma.tucker_weights, st)))
                     # the default sweep (no flag) is NOT in that gauge -- the bug the helper exists for
                     if max(structure[1]) > 1:
-                        default_frame, _ = bvf.t3_orthogonal_representations(xs)
+                        default_frame = bvf.t3_orthogonal_representations(xs).frame
                         dev = max(float(np.max(np.abs(np.abs(np.einsum('...ai,...bi->...ab', np.asarray(D), np.asarray(Bx)))
                                                          - np.eye(D.shape[-2]))))
                                   for D, Bx in zip(default_frame.down_tucker_cores, xs.tucker_cores) if D.shape[-2] > 1)
@@ -441,11 +442,12 @@ class TestT3svdFrameGauge(unittest.TestCase):
                 with self.subTest(structure=structure, stack=C):
                     np.random.seed(2)
                     x = t3.TuckerTensorTrain.randn(*structure, stack_shape=C)
-                    frame, _, sigma = bvf.t3svd_orthogonal_representations(x)
+                    p, sigma = bvf.t3svd_orthogonal_representations(x)
+                    frame = p.frame
                     uframe, uvar, usigma = ubvf.ut3svd_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x))
                     self.assertTrue(ubvf.UT3FrameWeights.from_ut3weights(usigma).is_consistent_with(uvar))
                     self.assertTrue(np.all(uframe.is_orthogonal()))
-                    self.assertLess(float(np.max(np.abs(np.asarray(uframe.to_dense()) - np.asarray(frame.to_dense())))),
+                    self.assertLess(float(np.max(np.abs(np.asarray(uframe.to_dense()) - np.asarray(p.to_t3().to_dense())))),
                                     1e-9 * (1 + float(np.max(np.abs(np.asarray(x.to_dense()))))))
                     if not C:                                     # to_t3frame() is a tree when stacked
                         rf = uframe.to_t3frame()
@@ -477,13 +479,12 @@ class TestWeightsConsistencyGuards(unittest.TestCase):
 
     def test_use_orthogonalization_kwarg_parity(self):
         """H2-6 / R10-7: the ragged weighted frontends take use_orthogonalization (backend/uniform
-        parity), and check_fw_pair is exported."""
+        parity)."""
         a = float(t3.t3_weighted_norm(self.x, self.W))
         b = float(t3.t3_weighted_norm(self.x, self.W, use_orthogonalization=False))
         self.assertLess(abs(a - b), 1e-8 * (abs(a) + 1))
         c = float(t3.t3_weighted_inner(self.x, self.W, self.x, self.W, use_orthogonalization=False))
         self.assertLess(abs(c - a * a), 1e-6 * (a * a + 1))
-        self.assertIn('check_fw_pair', bvf.__all__)
 
     def test_stack_mismatch_raises_but_broadcast_is_kept(self):
         x3 = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 3), (1, 2, 3, 1), stack_shape=(3,))

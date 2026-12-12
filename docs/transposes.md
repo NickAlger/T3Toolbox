@@ -29,7 +29,7 @@ The other two transposes are *that same object, **projected** onto a smaller spa
 |---|---|---|---|---|
 | **ambient** — `TuckerTensorTrain.apply_ambient_transpose(c, ww)` | `apply` on the full tensor space | raw tuple of **canonical (CP) factors** (`c·⊗w`) | **no** (static) | you want the literal back-projection: a building block, a rank-1 update, to combine back-projections across base points, or to hand off to a CP/general-tensor library |
 | **corewise** — `X.apply_corewise_transpose(c, ww)` | the **core parametrization** at `X` | raw tuple `(tucker_grads, tt_grads)` | **yes** (`self`) | you optimize the cores directly with a **core-wise optimizer** (Adam, L-BFGS, plain SGD) |
-| **tangent** — `T3Tangent.apply_transpose(c, ww, frame)` | the **manifold tangent** map at `X` | a `T3Tangent` | **yes** (orthogonal, gauged) | you do **Riemannian** optimization on the fixed-rank manifold |
+| **tangent** — `frame.apply_transpose(ww, c)` | the **manifold tangent** map at `X` | a `T3Cotangent` (its `MANIFOLD.riesz` is a vector) | **yes** (the frame) | you do **Riemannian** optimization on the fixed-rank manifold |
 
 The relationships:
 
@@ -40,8 +40,8 @@ The relationships:
 - **tangent** = the ambient back-projection **projected onto the gauged manifold tangent space** at `X`.
 
 Everything below is identical for `entries` (`entries_ambient_transpose`,
-`entries_corewise_transpose`, `T3Tangent.entries_transpose`) and for `probe`
-(`probe_ambient_transpose`, `probe_corewise_transpose`, `T3Tangent.probe_transpose`) — all three
+`entries_corewise_transpose`, `T3Frame.entries_transpose`) and for `probe`
+(`probe_ambient_transpose`, `probe_corewise_transpose`, `T3Frame.probe_transpose`) — all three
 sampling operations have all three transposes. `probe` has one structural twist; see *Probe transposes*
 below.
 
@@ -133,13 +133,12 @@ variables. Returns a **raw tuple** `(tucker_grads, tt_grads)` whose arrays have 
   Core-wise optimizers do it anyway and it works in practice; just know that is what is happening. If
   you want the principled version, use the **tangent** transpose.
 
-### Tangent — `T3Tangent.apply_transpose(c, ww, frame, sum_over_probes=…)`  *(static, takes a frame)*
+### Tangent — `frame.apply_transpose(ww, c, sum_over_samples=…)`  *(a method of the frame)*
 
-The bare Jacobian transpose `𝒥ᵀ` (compose with `MANIFOLD.project` for `Jᵀ`): back-projects `c` into a **tangent
-vector** at a base point on the fixed-rank manifold. Returns a `T3Tangent`. Requires an orthogonal (gauged)
-frame; the resulting tangent is the Riemannian gradient after the gauge projection. This is the operation for
-Riemannian optimization (Newton-CG, RGD); see the worked example `examples/fit_hilbert_tensor_newton_cg.py`. It
-lives on `T3Tangent`, so the class name already says "tangent" — no qualifier needed.
+The bare Jacobian transpose `𝒥ᵀ`: back-projects `c` into a **covector** at a base point on the
+fixed-rank manifold. Returns a `T3Cotangent`; `MANIFOLD.riesz` of it is the vector that represents it, at an orthogonal
+frame the Riemannian gradient. This is the operation for Riemannian optimization (Newton-CG, RGD); see the worked
+example `examples/fit_hilbert_tensor_newton_cg.py`. It lives on `T3Frame`: it needs a frame and no point.
 
 ---
 
@@ -192,7 +191,7 @@ Are you optimizing the cores directly with Adam / L-BFGS / SGD?
         └── yes → X.apply_corewise_transpose         (raw (tucker_grads, tt_grads))
 
 Are you doing Riemannian optimization on the fixed-rank manifold?
-        └── yes → T3Tangent.apply_transpose          (a T3Tangent)
+        └── yes → frame.apply_transpose              (a T3Cotangent)
 ```
 
 All three have `entries` **and `probe`** counterparts with the same semantics, and **all three take
@@ -217,8 +216,8 @@ transposes:
 - **`X.probe_corewise_transpose(ztildes, ww)`** (instance) — the gradient of `X.probe(ww)` w.r.t. `X`'s
   cores, for non-manifold optimizers fitting from probes. Raw `(tucker_grads, tt_grads)`, no `|W|`
   blow-up.
-- **`T3Tangent.probe_transpose`** — the Riemannian gradient (the paper's original probing Jacobian
-  transpose).
+- **`T3Frame.probe_transpose`** — a covector whose Riesz map is the Riemannian gradient (the paper's
+  original probing Jacobian transpose).
 
 Probing is the paper's exemplar operation, so this completes the full 3×3 grid
 (`entries`/`apply`/`probe` × ambient/corewise/tangent).

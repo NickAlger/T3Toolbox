@@ -13,7 +13,7 @@ import t3toolbox as t3t
 
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)).to_jax()
-frame = t3t.MANIFOLD.frame(x)
+frame = t3t.MANIFOLD.base_point(x).frame
 print(t3t.safety.effective_rtol(frame.data))
 print(1e-9 < float(frame.orthogonality_residual) < 1e-5)
 u = t3t.MANIFOLD.randn(frame)  # checked, and accepted

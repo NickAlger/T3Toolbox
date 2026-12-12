@@ -33,13 +33,13 @@ from t3toolbox.backend.algebra import fv_operations
 
 point = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 other = t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))
-frame = t3t.MANIFOLD.frame(point).data
-v = t3t.MANIFOLD.randn(t3t.MANIFOLD.frame(other)).variations.data
+frame = t3t.MANIFOLD.base_point(point).frame.data
+v = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(other).frame).coordinates
 print(fv_operations.fv_variation_shapes(frame)[0])
 print(tuple(V.shape for V in v[0]))
 
 try:
-    t3t.T3Tangent(t3t.T3Frame(*frame), t3t.T3Variations(*v))
+    t3t.T3Tangent(t3t.T3Frame(*frame), v)
 except ValueError as e:
     print('ValueError:', e)
 

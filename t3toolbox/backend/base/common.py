@@ -509,7 +509,7 @@ def save_core_families(
     """Save a sequence of core-families (each a sequence of arrays) to a ``.npz`` file.
 
     Uses ``'f{family_index}_{core_index}'`` keys so :py:func:`load_core_families` can regroup them.
-    Shared by the frontend ``save`` methods (T3Frame, T3Variations, T3Tangent).
+    Shared by the frontend ``save`` methods (T3Frame, T3BasePoint, T3Tangent, T3Cotangent).
     """
     np.savez(file, **{'f%d_%d' % (fi, ci): np.asarray(c)
                       for fi, fam in enumerate(families) for ci, c in enumerate(fam)})
@@ -559,11 +559,11 @@ class ExplicitEquality:
     (two representations of the same tensor differ in the last ulp), and a tolerance-based ``==``
     is not an equivalence relation. So the user says which equality they mean:
 
-    - ``a.allclose(b[, rtol=, atol=])`` -- numerical equality of what the objects REPRESENT
-      (per stack element; for frames: the base point, with ``safety.frames_equal`` answering the
-      same-FRAME question);
-    - ``a.corewise_equal(b)`` -- bitwise equality of the stored representation (of a uniform
-      object: its masks, and its supercores on the real slots; the padding is not compared);
+    - ``a.allclose(b[, rtol=, atol=])`` -- numerical equality, per stack element (each class says of
+      what: a tensor, a vector, or the stored cores of a frame);
+    - ``a.corewise_equal(b)``, where a class has it -- bitwise equality of the stored representation
+      (of a uniform object: its masks, and its supercores on the real slots; the padding is not
+      compared); elsewhere ``np.array_equal`` on the arrays of ``.data``;
     - ``a is b`` -- object identity (``x == x`` is True via the identity fast path).
 
     Consequences: instances are **unhashable** (no dict keys / sets -- key by ``id(obj)`` and keep
@@ -575,13 +575,14 @@ class ExplicitEquality:
     def __eq__(self, other):
         if self is other:
             return True
+        bitwise = ('a.corewise_equal(b) compares the stored representation bitwise (a uniform object\'s real '
+                   'slots)' if hasattr(type(self), 'corewise_equal') else
+                   'np.array_equal on the arrays of a.data and b.data compares the stored arrays bitwise')
         raise TypeError(
             '%s does not define ==: say which equality you mean. a.allclose(b[, rtol=, atol=]) '
-            'compares what the objects REPRESENT (numerically, per stack element); '
-            'a.corewise_equal(b) compares the stored representation bitwise (a uniform object\'s '
-            'real slots); `a is b` is object '
+            'compares numerically, per stack element; %s; `a is b` is object '
             'identity. (Unhashable for the same reason -- key by id(obj) if you must.)'
-            % type(self).__name__)
+            % (type(self).__name__, bitwise))
 
     __hash__ = None
 

@@ -647,7 +647,7 @@ class TestTheRuleAgreesWithTheEngine(unittest.TestCase):
                 rng = np.random.default_rng(0)
                 np.random.seed(0)
                 x = t3.TuckerTensorTrain.randn(SHAPE, (2, 3, 2), (1, 2, 2, 1), stack_shape=C)
-                frame = t3m.MANIFOLD.frame(x).data
+                frame = t3m.MANIFOLD.base_point(x).frame.data
                 m, F = len(order), tuple(n + 1 for n in order)
                 if kind == 'entries':
                     sample = np.stack([rng.integers(0, N, size=RULE_W) for N in SHAPE])
@@ -700,7 +700,7 @@ class TestFrameStackShape(unittest.TestCase):
             np.random.seed(0)
             x = t3.TuckerTensorTrain.randn(SHAPE, (2, 3, 2), (1, 2, 2, 1), stack_shape=C)
             ux = ut3.UniformTuckerTensorTrain.from_t3(x)
-            forms = {'ragged frame': t3m.MANIFOLD.frame(x).data, 'ragged point': x.data,
+            forms = {'ragged frame': t3m.MANIFOLD.base_point(x).frame.data, 'ragged point': x.data,
                      'uniform frame': uniform_manifold.UNIFORM_MANIFOLD.frame(ux).data, 'uniform point': ux.data}
             for label, frame in forms.items():
                 with self.subTest(C=C, form=label):

@@ -24,7 +24,7 @@ except Exception:
 print(uxs.norm().shape)
 
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), use_jax=True)
-frame = t3t.MANIFOLD.frame(x)
+frame = t3t.MANIFOLD.base_point(x).frame
 us = t3t.MANIFOLD.randn(frame, stack_shape=(4,))  # four vectors at one frame
-norms = jax.vmap(lambda vd: t3t.MANIFOLD.norm(t3t.T3Tangent(frame, t3t.T3Variations(*vd))))(us.variations.data)
+norms = jax.vmap(lambda vd: t3t.MANIFOLD.norm(t3t.T3Tangent(frame, vd)))(us.coordinates)
 print(norms.shape, np.allclose(norms, t3t.MANIFOLD.norm(us), rtol=1e-5))

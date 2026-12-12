@@ -165,7 +165,7 @@ def _ragged_tangent(v):
 
 def _coords(v):
     v = _ragged_tangent(v)
-    return np.concatenate([np.ravel(np.asarray(a)) for a in v.variations.data[0] + v.variations.data[1]])
+    return np.concatenate([np.ravel(np.asarray(a)) for a in v.coordinates[0] + v.coordinates[1]])
 
 
 def rel(a, b):
@@ -206,8 +206,12 @@ def run_case(d, rep, geom_name, shared, kind, order, wspec, regspec, seed=13, W=
     geom = sg.shared(base, sharing) if shared else base
     model = build_exact_model(geom, pt, kind, sample, y, order, weight, reg,
                               0.0 if geom_name == 'manifold' else None)
-    p = geom.project(geom.randn(model.frame))
-    q = geom.project(geom.randn(model.frame))
+    if rep == 'ragged' and geom_name == 'manifold':   # its randn draws in the (tied) gauged space already
+        at = geom.base_point(pt) if shared else model.frame
+        p, q = geom.randn(at), geom.randn(at)
+    else:
+        p = geom.project(geom.randn(model.frame))
+        q = geom.project(geom.randn(model.frame))
 
     # the dense objective at X
     slots = list(x.data[0]) + list(x.data[1])

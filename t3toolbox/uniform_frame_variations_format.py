@@ -242,7 +242,7 @@ class UT3Frame(common.ExplicitEquality):
         typ.Tuple[int, int],   # split (Na, Rb), for UT3Tangent.align_padded
     ]:
         """The hint-free padded frame of ``x_old`` at larger ranks, in block layout: the uniform twin of
-        :py:meth:`~t3toolbox.frame_variations_format.T3Frame.padded`.
+        :py:meth:`~t3toolbox.frame_variations_format.T3BasePoint.padded`.
 
         Every rank slot is ``[old block | new block]``: ``x_old``'s own frame as its orthogonal representation gives
         it, then the completion, each with its own mask (the masks are the only truth: gappy patterns are fine). The
@@ -306,7 +306,7 @@ class UT3Frame(common.ExplicitEquality):
     def consistency_residual(self) -> NDArray:  # shape = stack_shape (scalar/0-d when unstacked)
         """Relative mismatch between the left- and right-canonical reconstructions of the base point,
         ``||T(D, L) - T(D, R)|| / max(1, ||T(D, R)||)``, **per stack element** (uniform analog of
-        :py:attr:`~t3toolbox.frame_variations_format.T3Frame.consistency_residual`; through the cores, no
+        :py:attr:`~t3toolbox.frame_variations_format.T3BasePoint.consistency_residual`; through the cores, no
         dense tensor -- see :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_frame_consistency_residual`).
         **cached**."""
         return ufv_operations.ufv_frame_consistency_residual(self.data)
@@ -575,7 +575,7 @@ class UT3VariationsMasks(common.ValueHashedMasks):
 class UT3Variations(common.ExplicitEquality):
     """Variation cores for the frame-variations representation of uniform Tucker tensor trains.
 
-    Uniform analog of :py:class:`~t3toolbox.frame_variations_format.T3Variations`: two padded supercores
+    Uniform analog of :py:class:`~t3toolbox.frame_variations_format.T3Tangent`: two padded supercores
     (``tucker_variations``, ``tt_variations``) + the static physical ``shape`` (an int tuple, shared across
     the stack) + a :py:class:`UT3VariationsMasks` holder. The variations fit in the "holes" of a
     :py:class:`UT3Frame`.
@@ -742,14 +742,15 @@ class UT3Variations(common.ExplicitEquality):
     # ------------------------------------------------------------- ragged <-> uniform conversions
     @staticmethod
     def from_t3variations(
-            variations: bvf.T3Variations,
+            variations: typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],   # ragged coordinates (V, H)
             N:  typ.Optional[int] = None,   # padded mode dim   (default max(shape))
             nD: typ.Optional[int] = None,   # padded down rank  (default max(down_ranks))
             nU: typ.Optional[int] = None,   # padded up rank    (default max(up_ranks))
             rL: typ.Optional[int] = None,   # padded left rank  (default max(left_ranks))
             rR: typ.Optional[int] = None,   # padded right rank (default max(right_ranks))
     ) -> 'UT3Variations':
-        """Pack a ragged :py:class:`~t3toolbox.frame_variations_format.T3Variations` into uniform variations.
+        """Pack ragged coordinates ``(V, H)`` (a :py:class:`~t3toolbox.frame_variations_format.T3Tangent`'s
+        ``coordinates``) into uniform variations.
 
         Raises
         ------
@@ -757,17 +758,16 @@ class UT3Variations(common.ExplicitEquality):
             If a padded size is too small for the object: ``N`` below a mode size, or a padded rank below a rank.
         """
         tkv, ttv, shape, masks = ufv_conversions.t3variations_to_ut3variations(
-            variations.data, N=N, nD=nD, nU=nU, rL=rL, rR=rR)
+            tuple(variations), N=N, nD=nD, nU=nU, rL=rL, rR=rR)
         return UT3Variations(tkv, ttv, shape, UT3VariationsMasks(*masks))
 
-    def to_t3variations(self):  # -> bvf.T3Variations, or a nested tree (shaped like stack_shape) of them if stacked
-        """Convert to ragged :py:class:`~t3toolbox.frame_variations_format.T3Variations` (or, if stacked, an
-        array-like tree of them)."""
+    def to_t3variations(self):  # -> ragged coordinates (V, H), or a nested tree (shaped like stack_shape) of them
+        """Convert to ragged coordinates ``(V, H)`` (or, if stacked, a nested tree of them)."""
         d = self.d
         result = ufv_conversions.ut3variations_to_t3variations(self.apply_masks().data)
         return stacking.apply_func_to_leaf_subtrees(
             result,
-            lambda c: bvf.T3Variations(*c),
+            lambda c: (tuple(c[0]), tuple(c[1])),
             ((None,) * d,) * 2,  # leaf_structure: 2 core-families, each a length-d tuple
         )
 
@@ -1171,7 +1171,7 @@ def ut3_orthogonal_representations(
     >>> frame.shape
     (4, 5, 6)
     >>> # the orthogonal frame still represents the original tensor:
-    >>> bool(np.allclose(frame.to_t3frame().to_dense(), x.to_dense()))
+    >>> bool(np.allclose(frame.to_dense(), x.to_dense()))
     True
 
     '''
@@ -1469,8 +1469,9 @@ def check_ufw_pair(
 ) -> None:
     """Check that ``weights`` is a metric on the tangent coordinates **at this frame**.
 
-    The uniform twin of :py:func:`~t3toolbox.frame_variations_format.check_fw_pair`, and the weight
-    analog of :py:func:`check_ufv_pair`. The stack must equal ``frame.stack_shape`` **exactly** (not
+    The uniform twin of the ragged tangent's weight check (made by
+    :py:meth:`~t3toolbox.frame_variations_format.T3Tangent.weighted_norm`), and the weight analog of
+    :py:func:`check_ufv_pair`. The stack must equal ``frame.stack_shape`` **exactly** (not
     merely be a trailing part of it, as when pairing with variations alone), and the four families must
     match the frame's variation holes -- ``down`` <-> ``nD``, ``up`` <-> ``nU``, ``left`` <-> ``rL``,
     ``right`` <-> ``rR`` -- in both padded width and **rank mask**.
@@ -1520,7 +1521,7 @@ def ufv_absorb_weights(variations: UT3Variations, weights: UT3FrameWeights) -> U
     preserved -- absorb is rank-preserving).
 
     The ``C``-stacked metric broadcasts over the variations' ``K`` for free. Uniform twin of
-    :py:func:`t3toolbox.frame_variations_format.fv_absorb_weights`; see
+    :py:func:`t3toolbox.backend.algebra.fv_operations.fv_absorb_weights`; see
     :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_absorb_weights`."""
     if not weights.is_consistent_with(variations):
         raise ValueError(
@@ -1678,7 +1679,7 @@ def ufv_aligned_padded_frame(
     >>> hint = t3.TuckerTensorTrain.randn(shape, (5, 6, 5, 6), (1, 5, 25, 6, 1))
     >>> ux_old, uhint = ut3.UniformTuckerTensorTrain.from_t3(x_old), ut3.UniformTuckerTensorTrain.from_t3(hint)
     >>> UF, movements = ubv.ufv_aligned_padded_frame(ux_old, *target, uhint, tol=1e-10, max_passes=300)
-    >>> F, _ = bvf.fv_aligned_padded_frame(x_old, *target, hint, tol=1e-10, max_passes=300)
+    >>> F = bvf.fv_aligned_padded_frame(x_old, *target, hint, tol=1e-10, max_passes=300)[0].frame
     >>> uniform = float(ut3m.UNIFORM_MANIFOLD.norm(ut3m.UNIFORM_MANIFOLD.project_ambient(UF, uhint)))
     >>> ragged = float(t3m.MANIFOLD.norm(t3m.MANIFOLD.project_ambient(F, hint)))
     >>> bool(abs(uniform - ragged) < 1e-8 * ragged)

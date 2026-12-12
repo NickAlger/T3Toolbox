@@ -769,7 +769,7 @@ def tv_gauge_residual(
     stricter than the default and ``scale = 0`` is the default. ``scale`` is broadcast against the stack
     ``K+C`` by numpy's trailing-axis rule (a scalar, a ``C``-shaped or a ``K+C``-shaped array); any other
     shape raises. ``scale=None`` (the default) is the self-relative residual, unchanged. The frontend
-    ``T3Tangent`` tracks this for you (:py:attr:`~t3toolbox.manifold.T3Tangent.gauge_residual`).
+    ``T3Tangent`` tracks this for you (:py:attr:`~t3toolbox.frame_variations_format.T3Tangent.gauge_residual`).
 
     Examples
     --------
@@ -782,9 +782,9 @@ def tv_gauge_residual(
     >>> import t3toolbox.backend.base.corewise as cw
     >>> import t3toolbox.backend.algebra.tv_operations as tvo
     >>> np.random.seed(0)
-    >>> frame = t3m.MANIFOLD.frame(t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1)))
-    >>> a = t3m.MANIFOLD.randn(frame).variations.data                            # gauged to roundoff
-    >>> b = cw.corewise_add(a, cw.corewise_scale(t3m.MANIFOLD.randn(frame).variations.data, 1e-8))
+    >>> frame = t3m.MANIFOLD.base_point(t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))).frame
+    >>> a = t3m.MANIFOLD.randn(frame).coordinates                                # gauged to roundoff
+    >>> b = cw.corewise_add(a, cw.corewise_scale(t3m.MANIFOLD.randn(frame).coordinates, 1e-8))
     >>> diff = cw.corewise_sub(a, b)                                             # norm ~1e-8 * ||a||
     >>> print(float(tvo.tv_gauge_residual(frame.data, diff)) > 1e-9)             # self-relative: noise / tiny norm
     True

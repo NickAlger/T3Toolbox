@@ -153,13 +153,13 @@ def _tangent_cg(H, rhs, frame, tol, maxiter):
     x = t3m.T3Tangent.zeros(frame)
     res = rhs                                  # residual = rhs - H(0) = rhs
     p = res
-    rs = float(res.corewise_inner(res))
+    rs = float(res.coordinate_dot(res))
     if np.sqrt(rs) <= tol:
         return x, 0
     i = 0
     for i in range(1, maxiter + 1):
         Hp = H(p)
-        pHp = float(p.corewise_inner(Hp))
+        pHp = float(p.coordinate_dot(Hp))
         if pHp <= 1e-30:                       # nonpositive curvature guard (GN is PSD; rarely hit)
             if i == 1:
                 x = rhs                         # fall back to the gradient direction
@@ -167,7 +167,7 @@ def _tangent_cg(H, rhs, frame, tol, maxiter):
         alpha = rs / pHp
         x = x + alpha * p
         res = res - alpha * Hp
-        rs_new = float(res.corewise_inner(res))
+        rs_new = float(res.coordinate_dot(res))
         if np.sqrt(rs_new) <= tol:
             break
         p = res + (rs_new / rs) * p
@@ -191,7 +191,7 @@ def riemannian_newton_cg(X0, forward, model_builder, meas_dot, b,
         f = float(model.objective_value)                 # = 1/2 ||r||^2
 
         g = model.gradient                               # Riemannian gradient Pi J^T r (already gauged)
-        gnorm = float(g.corewise_norm())
+        gnorm = float(g.coordinate_norm())
         if g0norm is None:
             g0norm = gnorm if gnorm > 0.0 else 1.0
         if verbose:
@@ -208,7 +208,7 @@ def riemannian_newton_cg(X0, forward, model_builder, meas_dot, b,
         p, cg_iters = _tangent_cg(H, -g, frame, tol=eta * gnorm, maxiter=cg_maxiter)
         cg_total += cg_iters
 
-        slope = float(g.corewise_inner(p))
+        slope = float(g.coordinate_dot(p))
         if (not np.isfinite(slope)) or slope >= 0.0:     # ensure a descent direction
             p, slope = -g, -gnorm * gnorm
 
@@ -216,7 +216,7 @@ def riemannian_newton_cg(X0, forward, model_builder, meas_dot, b,
         alpha = 1.0
         X_trial = X
         for _ in range(40):
-            X_trial = t3m.MANIFOLD.retract(alpha * p)
+            X_trial = model.retract(alpha * p)
             r_trial = forward(X_trial) - b
             f_trial = 0.5 * meas_dot(r_trial, r_trial)
             if f_trial <= f + c_armijo * alpha * slope:

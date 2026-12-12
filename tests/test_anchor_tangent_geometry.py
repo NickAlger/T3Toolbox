@@ -100,8 +100,8 @@ class _Anchors:
     def ragged_frame(self, d):
         """``(x, frame, centers)``: the dense point and its ragged orthogonal representation for this kind."""
         x = _point(d, self.kind != 'one')
-        frame, centers = bvf.t3_orthogonal_representations(x, squash_tails=self.kind != 'tailed_frame')
-        return x.to_dense(), frame, centers
+        p = bvf.t3_orthogonal_representations(x, squash_tails=self.kind != 'tailed_frame')
+        return x.to_dense(), p.frame, p.centers
 
     def tangent(self, frame, coordinates):
         """A tangent in the layer under test. The uniform frame is the ragged one padded, one wider than the largest
@@ -114,7 +114,7 @@ class _Anchors:
             rL=max(frame.left_ranks) + 1, rR=max(frame.right_ranks) + 1)
 
     def random_tangent(self, frame):
-        return self.tangent(frame, bvf.T3Variations.randn(frame.variation_shapes, (), False))
+        return self.tangent(frame, fvo.fv_variations_randn(frame.coordinate_shapes, (), False))
 
     @property
     def geometry(self):
@@ -126,10 +126,30 @@ class _Anchors:
     def dense(self, v):
         """The tangent's tensor by hand: the sum of its slot terms."""
         r = self.to_ragged(v)
-        return sum(_slot_terms(r.frame.data, r.variations.data))
+        return sum(_slot_terms(r.frame.data, r.coordinates))
 
     def coordinates(self, v):
-        return self.to_ragged(v).variations.data
+        return self.to_ragged(v).coordinates
+
+    def gauged(self, v):
+        """The same vector, gauged (the oblique projection)."""
+        return self.geometry.project_oblique(v) if self.uniform else v.gauged()
+
+    def project(self, v):
+        """The orthogonal projection of the coordinates onto the gauged subspace: on the ragged layer, the Riesz map
+        of the same arrays read as a covector."""
+        if self.uniform:
+            return self.geometry.project(v)
+        return self.geometry.riesz(bvf.T3Cotangent(v.frame, v.coordinates))
+
+    def base_point(self, frame, centers):
+        return bvf.T3BasePoint(frame, centers)
+
+    def transpose(self, kind, v, *args):
+        """The transpose of a sampling map at ``v``'s frame, applied to ``args``."""
+        if self.uniform:
+            return getattr(type(v), kind + '_transpose')(v.frame, *args)
+        return getattr(v.frame, kind + '_transpose')(*args)
 
     def ds(self, uses_doubled_rank=False):
         """The orders to run. The uniform doubled-rank tangent does not exist at d = 1 (a known wrong answer, tested
@@ -139,7 +159,7 @@ class _Anchors:
     # -- the orthogonal representation of a point
     def orthogonal_representation(self, x):
         if not self.uniform:
-            return bvf.t3_orthogonal_representations(x, squash_tails=self.kind != 'tailed_frame')
+            return bvf.t3_orthogonal_representations(x, squash_tails=self.kind != 'tailed_frame').data
         if self.kind == 'tailed_frame':
             ux = ut3.UniformTuckerTensorTrain.from_t3(x)
             uf, uc = ubv.ut3_orthogonal_representations(ux, squash_tails=False)
@@ -158,6 +178,7 @@ class _Anchors:
             x = _point(d, self.kind != 'one')
             X = x.to_dense()
             frame, centers = self.orthogonal_representation(x)
+            frame = frame if isinstance(frame, bvf.T3Frame) else bvf.T3Frame(*frame)
             D, U, L, R = frame.data
             for i in range(d):
                 np.testing.assert_allclose(D[i] @ D[i].T, np.eye(D[i].shape[0]), atol=1e-10, err_msg='D, d=%d' % d)
@@ -168,8 +189,9 @@ class _Anchors:
                 np.testing.assert_allclose(Li.T @ Li, np.eye(Li.shape[1]), atol=1e-10, err_msg='L, d=%d' % d)
                 Ri = R[i + 1].reshape(R[i + 1].shape[0], -1)
                 np.testing.assert_allclose(Ri @ Ri.T, np.eye(Ri.shape[0]), atol=1e-10, err_msg='R, d=%d' % d)
-            np.testing.assert_allclose(frame.to_dense(), X, atol=1e-10, err_msg='base point, d=%d' % d)
-            for k, term in enumerate(_slot_terms(frame.data, centers.data)):
+            np.testing.assert_allclose(self.base_point(frame, centers).to_t3().to_dense(), X, atol=1e-10,
+                                       err_msg='base point, d=%d' % d)
+            for k, term in enumerate(_slot_terms(frame.data, centers)):
                 np.testing.assert_allclose(term, X, atol=1e-10, err_msg='center %d, d=%d' % (k, d))
 
     # -- a tangent's tensor
@@ -184,13 +206,17 @@ class _Anchors:
             np.testing.assert_allclose(doubled.to_dense(), T, atol=1e-10, err_msg='doubled rank, d=%d' % d)
 
     def test_shifted_tangent_dense(self):
-        """With ``include_shift=True`` the tensor is ``x + v``."""
+        """The tensor ``x + v``: ``include_shift=True`` on the uniform layer, ``x.as_tangent() + v`` on the ragged."""
         for d in self.ds(uses_doubled_rank=True):
-            X, frame, _ = self.ragged_frame(d)
+            X, frame, centers = self.ragged_frame(d)
             v = self.random_tangent(frame)
             T = self.dense(v)
-            doubled = v.to_ut3(include_shift=True) if self.uniform else v.to_t3(include_shift=True)
-            np.testing.assert_allclose(v.to_dense(include_shift=True), X + T, atol=1e-10, err_msg='d=%d' % d)
+            if self.uniform:
+                doubled, shifted = v.to_ut3(include_shift=True), v.to_dense(include_shift=True)
+            else:
+                s = self.base_point(frame, centers).as_tangent() + v
+                doubled, shifted = s.to_t3(), s.to_dense()
+            np.testing.assert_allclose(shifted, X + T, atol=1e-10, err_msg='d=%d' % d)
             np.testing.assert_allclose(doubled.to_dense(), X + T, atol=1e-10, err_msg='doubled rank, d=%d' % d)
 
     # -- the gauge projections
@@ -199,10 +225,10 @@ class _Anchors:
         for d in DS:
             X, frame, _ = self.ragged_frame(d)
             v = self.random_tangent(frame)
-            w = self.geometry.project_oblique(v)
+            w = self.gauged(v)
             np.testing.assert_allclose(self.dense(w), self.dense(v), atol=1e-10, err_msg='d=%d' % d)
             r = self.to_ragged(w)
-            self.assertLess(_max_cross_inner(_slot_terms(r.frame.data, r.variations.data)), 1e-10, 'd=%d' % d)
+            self.assertLess(_max_cross_inner(_slot_terms(r.frame.data, r.coordinates)), 1e-10, 'd=%d' % d)
 
     def test_orthogonal_projection(self):
         """The orthogonal projection is idempotent, its result is gauged, and what it removes is orthogonal (as
@@ -210,13 +236,13 @@ class _Anchors:
         for d in DS:
             X, frame, _ = self.ragged_frame(d)
             v = self.random_tangent(frame)
-            w = self.geometry.project(v)
-            ww = self.geometry.project(w)
+            w = self.project(v)
+            ww = self.project(w)
             for a, b in zip(sum(self.coordinates(w), ()), sum(self.coordinates(ww), ())):
                 np.testing.assert_allclose(a, b, atol=1e-10, err_msg='idempotent, d=%d' % d)
             r = self.to_ragged(w)
-            self.assertLess(_max_cross_inner(_slot_terms(r.frame.data, r.variations.data)), 1e-10, 'd=%d' % d)
-            g = self.geometry.project(self.random_tangent(frame))
+            self.assertLess(_max_cross_inner(_slot_terms(r.frame.data, r.coordinates)), 1e-10, 'd=%d' % d)
+            g = self.project(self.random_tangent(frame))
             removed = tuple(tuple(a - b for a, b in zip(p, q)) for p, q in zip(self.coordinates(v), self.coordinates(w)))
             self.assertAlmostEqual(_coordinate_dot(removed, self.coordinates(g)), 0.0, places=9, msg='d=%d' % d)
 
@@ -225,8 +251,8 @@ class _Anchors:
         """The inner product of two gauged tangents is the dense inner product of their tensors."""
         for d in DS:
             X, frame, _ = self.ragged_frame(d)
-            a = self.geometry.project(self.random_tangent(frame))
-            b = self.geometry.project(self.random_tangent(frame))
+            a = self.project(self.random_tangent(frame))
+            b = self.project(self.random_tangent(frame))
             self.assertAlmostEqual(float(self.geometry.inner(a, b)), float(np.vdot(self.dense(a), self.dense(b))),
                                    places=9, msg='d=%d' % d)
 
@@ -235,25 +261,29 @@ class _Anchors:
         """``retract(0) = x``; ``retract(t v) = x + t v + O(t^2)``; the result has the frame's Tucker and internal TT
         ranks."""
         for d in self.ds(uses_doubled_rank=True):
-            X, frame, _ = self.ragged_frame(d)
+            X, frame, centers = self.ragged_frame(d)
             v = self.random_tangent(frame)
             T = self.dense(v)
-            zero = utm.UT3Tangent.zeros(v.frame) if self.uniform else t3m.T3Tangent.zeros(frame)
-            np.testing.assert_allclose(self.geometry.retract(zero).to_dense(), X, atol=1e-10, err_msg='d=%d' % d)
+            if self.uniform:
+                retract = self.geometry.retract
+                zero = utm.UT3Tangent.zeros(v.frame)
+            else:
+                retract = lambda u: self.geometry.retract(self.base_point(frame, centers), u)
+                zero = t3m.T3Tangent.zeros(frame)
+            np.testing.assert_allclose(retract(zero).to_dense(), X, atol=1e-10, err_msg='d=%d' % d)
             t = 1e-3
-            y = self.geometry.retract(v * t)
+            y = retract(v * t)
             self.assertLess(np.linalg.norm(y.to_dense() - X - t * T), 1e-2 * t * np.linalg.norm(T), 'd=%d' % d)
             y = y.to_t3() if self.uniform else y
             self.assertEqual(y.tucker_ranks, frame.down_ranks, 'd=%d' % d)
             self.assertEqual(y.tt_ranks[1:-1], frame.left_ranks[1:-1], 'd=%d' % d)
 
     # -- the lift used by the exact Hessian
-    def lift(self, v):
-        """``(dB, dG)``, ragged: the lift of ``v`` to a direction of the frame's own cores ``(D, L)``."""
+    def lift(self, v, centers):
+        """``(dB, dG)``, ragged: the lift of ``v`` to a direction of the point's cores ``(D, L[0], ..., L[d-2],
+        Hc[d-1])``. ``centers`` are the point's, ragged."""
         if not self.uniform:
-            centers = fvo.fv_centers_from_carrier_frame(v.frame.data)
-            return tvo.tv_corewise_lift(v.frame.data, v.variations.data,
-                                        fvo.fv_lift_factors(v.frame.data, centers, 0.0))
+            return tvo.tv_corewise_lift(v.frame.data, v.coordinates, fvo.fv_lift_factors(v.frame.data, centers, 0.0))
         centers = ufo.ufv_centers_from_carrier_frame(v.frame.data)
         dB, dG, _, _ = utvo.utv_corewise_lift(v.frame.data, v.variations.data,
                                               ufo.ufv_lift_factors(v.frame.data, centers, 0.0))
@@ -265,10 +295,10 @@ class _Anchors:
         """The derivative of the cores-to-tensor map at the frame's cores ``(D, L)``, along the lift of ``v``, is the
         tensor of ``v`` (a central difference)."""
         for d in DS:
-            X, frame, _ = self.ragged_frame(d)
+            X, frame, centers = self.ragged_frame(d)
             v = self.random_tangent(frame)
-            dB, dG = self.lift(v)
-            D, _, L, _ = frame.data
+            dB, dG = self.lift(v, centers)
+            D, L = fvo.fv_point_cores(frame.data, centers)
             np.testing.assert_allclose(_dense(D, L), X, atol=1e-10, err_msg='the cores are x, d=%d' % d)
             h = 1e-5
             plus = _dense(tuple(a + h * b for a, b in zip(D, dB)), tuple(a + h * b for a, b in zip(L, dG)))
@@ -297,7 +327,7 @@ class _Anchors:
                 expected = np.stack([self._probe_one(T, [w[s] for w in ww], i) for s in range(3)])
                 np.testing.assert_allclose(z[i], expected, atol=1e-10, err_msg='mode %d, d=%d' % (i, d))
             c = [np.random.randn(*zi.shape) for zi in z]
-            cT = type(v).probe_transpose(v.frame, self.pack(ww, v.frame), self.pack(c, v.frame))
+            cT = self.transpose('probe', v, self.pack(ww, v.frame), self.pack(c, v.frame))
             self.assertAlmostEqual(_coordinate_dot(self.coordinates(cT), self.coordinates(v)),
                                    sum(float(np.vdot(a, b)) for a, b in zip(c, z)), places=9, msg='d=%d' % d)
 
@@ -321,7 +351,7 @@ class _Anchors:
             expected = [self._probe_one(T, [w[s] for w in ww], -1) for s in range(3)]
             np.testing.assert_allclose(a, expected, atol=1e-10, err_msg='d=%d' % d)
             c = np.random.randn(3)
-            cT = type(v).apply_transpose(v.frame, self.pack(ww, v.frame), c)
+            cT = self.transpose('apply', v, self.pack(ww, v.frame), c)
             self.assertAlmostEqual(_coordinate_dot(self.coordinates(cT), self.coordinates(v)), float(c @ a),
                                    places=9, msg='d=%d' % d)
 
@@ -335,7 +365,7 @@ class _Anchors:
             e = v.entries(np.stack(index) if self.uniform else index)
             np.testing.assert_allclose(e, T[index], atol=1e-10, err_msg='d=%d' % d)
             c = np.random.randn(4)
-            cT = type(v).entries_transpose(v.frame, np.stack(index) if self.uniform else index, c)
+            cT = self.transpose('entries', v, np.stack(index) if self.uniform else index, c)
             self.assertAlmostEqual(_coordinate_dot(self.coordinates(cT), self.coordinates(v)), float(c @ e),
                                    places=9, msg='d=%d' % d)
 
@@ -347,17 +377,18 @@ class _TailedFrame(_Anchors):
 
     def assert_raises_for_tails(self, operation):
         for d in DS:
-            X, frame, _ = self.ragged_frame(d)
+            X, frame, centers = self.ragged_frame(d)
+            self.centers = centers
             with self.assertRaisesRegex(ValueError, 'squash_tails'):
                 operation(self.random_tangent(frame), self.random_tangent(frame))
 
     @unittest.expectedFailure  # slice 4
     def test_oblique_projection(self):
-        self.assert_raises_for_tails(lambda a, b: self.geometry.project_oblique(a))
+        self.assert_raises_for_tails(lambda a, b: self.gauged(a))
 
     @unittest.expectedFailure  # slice 4
     def test_orthogonal_projection(self):
-        self.assert_raises_for_tails(lambda a, b: self.geometry.project(a))
+        self.assert_raises_for_tails(lambda a, b: self.project(a))
 
     @unittest.expectedFailure  # slice 4
     def test_inner_product(self):
@@ -365,7 +396,7 @@ class _TailedFrame(_Anchors):
 
     @unittest.expectedFailure  # slice 4; in the uniform layer also README row 3 (the last slot's pass-through)
     def test_lift(self):
-        self.assert_raises_for_tails(lambda a, b: self.lift(a))
+        self.assert_raises_for_tails(lambda a, b: self.lift(a, self.centers))
 
 
 class TestRaggedBoundaryOne(_Anchors, unittest.TestCase):
@@ -410,9 +441,9 @@ class TestKnownWrongAnswers(unittest.TestCase):
         retraction at zero is the point, as on the ragged layer."""
         x = _point(1, tails=False)
         X = x.to_dense()
-        frame, _ = bvf.t3_orthogonal_representations(x)
-        v = utm.UT3Tangent.from_t3tangent(t3m.T3Tangent(frame, bvf.T3Variations.randn(frame.variation_shapes, (), False)))
-        np.testing.assert_allclose(v.to_dense(), sum(_slot_terms(frame.data, v.to_t3tangent().variations.data)),
+        frame = bvf.t3_orthogonal_representations(x).frame
+        v = utm.UT3Tangent.from_t3tangent(t3m.T3Tangent(frame, fvo.fv_variations_randn(frame.coordinate_shapes, (), False)))
+        np.testing.assert_allclose(v.to_dense(), sum(_slot_terms(frame.data, v.to_t3tangent().coordinates)),
                                    atol=1e-10)
         np.testing.assert_allclose(utm.UNIFORM_MANIFOLD.retract(utm.UT3Tangent.zeros(v.frame)).to_dense(), X,
                                    atol=1e-10)
@@ -421,8 +452,8 @@ class TestKnownWrongAnswers(unittest.TestCase):
     def test_tangents_at_x_and_2x_add(self):
         """``x`` and ``2x`` have one tangent space, so tangents there add, to the sum of their tensors."""
         x = _point(2, tails=False)
-        a = t3m.MANIFOLD.randn(t3m.MANIFOLD.frame(x))
-        b = t3m.MANIFOLD.randn(t3m.MANIFOLD.frame(x * 2.0))
+        a = t3m.MANIFOLD.randn(t3m.MANIFOLD.base_point(x).frame)
+        b = t3m.MANIFOLD.randn(t3m.MANIFOLD.base_point(x * 2.0).frame)
         np.testing.assert_allclose((a + b).to_dense(), a.to_dense() + b.to_dense(), atol=1e-10)
 
 

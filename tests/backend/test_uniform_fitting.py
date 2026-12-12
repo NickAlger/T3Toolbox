@@ -158,7 +158,7 @@ class TestUniformProblem(unittest.TestCase):
         # per-geometry trial tangent at x0's frame (ragged .data + its uniform supercores)
         self.trial = {}
         for name, _bg, fg in self._GEOMS:
-            p = fg.randn(fg.frame(self.x0))
+            p = fg.randn(fg.base_point(self.x0).frame if name == 'manifold' else fg.frame(self.x0))
             if name == 'manifold':
                 # The uniform manifold frame is gauge-EQUIVALENT to ragged, not bit-identical (the
                 # pad-safe sweep, review S1b), so the same coordinate array means a DIFFERENT tangent
@@ -171,8 +171,8 @@ class TestUniformProblem(unittest.TestCase):
                 p_u = (proj[0], proj[1])
             else:
                 # corewise: the "frame" is the point's own cores -- identical across representations
-                p_u = ubv.UT3Variations.from_t3variations(p.variations).supercores
-            self.trial[name] = (p.variations.data, p_u)
+                p_u = ubv.UT3Variations.from_t3variations(p.coordinates).supercores
+            self.trial[name] = (p.coordinates, p_u)
 
     def _check(self, geom, prob_r):
         p_r, p_u = self.trial[geom]

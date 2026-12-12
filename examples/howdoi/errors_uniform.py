@@ -27,7 +27,10 @@ try:
 except TypeError:
     print('z.to_dense() raises TypeError')
 
-print(t3t.MANIFOLD.frame(ux))  # shape (12, 12, 12): wrong
+try:
+    t3t.MANIFOLD.base_point(ux)
+except TypeError as e:
+    print('TypeError:', e)
 
 print(np.allclose((ux + t3t.UniformTuckerTensorTrain.from_t3(x)).to_dense(), 2 * x.to_dense()))
 print(np.allclose((x + ux.to_t3()).to_dense(), 2 * x.to_dense()))

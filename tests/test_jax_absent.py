@@ -67,8 +67,9 @@ ppe = [rng.standard_normal((8, n)) for n in shape]
 import t3toolbox.backend.sampling.jets as jets_
 derivatives = lambda y: jets_.probe_taylor_to_derivatives((order,), y.probe(jets_.affine_jet(wwe, ppe), (order,)))
 data = derivatives(target)
-frame, centers = bvf.t3_orthogonal_representations(xe)
-lift = fvo.fv_lift_factors(frame.data, centers.data, 1e-6)
+_p = bvf.t3_orthogonal_representations(xe)
+frame, centers = _p.frame, _p.centers
+lift = fvo.fv_lift_factors(frame.data, centers, 1e-6)
 assert type(lift) is fvo.LiftFactors
 geom = bgeo.ManifoldGeometryOps()
 line = jets_.affine_jet(wwe, ppe)
@@ -86,8 +87,8 @@ model = fitting.local_model(t3m.MANIFOLD, oracle, front, xe, hessian='exact')
 assert type(model) is fitting.LocalModel and model.is_exact
 p = t3m.MANIFOLD.randn(model.frame)
 Hp = model.hessian(p)
-assert isinstance(Hp.variations.data[0][0], np.ndarray)
-assert abs(float(p.corewise_inner(Hp)) - float(model.quadratic(p))) <= 1e-10 * abs(float(model.quadratic(p)))
+assert isinstance(Hp.coordinates[0][0], np.ndarray)
+assert abs(float(p.coordinate_dot(Hp)) - float(model.quadratic(p))) <= 1e-10 * abs(float(model.quadratic(p)))
 common._JAX_WARNED.clear()          # the warning is once per call site; re-arm it for the exact run
 with warnings.catch_warnings(record=True) as w2:
     warnings.simplefilter('always')
@@ -276,16 +277,17 @@ np.random.seed(0)
 with warnings.catch_warnings():
     warnings.simplefilter('error')       # nothing here may ask for jax (the jax-absent warning would be an error)
     x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1), stack_shape=(2,))
-    frame, centers = bvf.t3_orthogonal_representations(x)
+    _p = bvf.t3_orthogonal_representations(x)
+    frame, centers = _p.frame, _p.centers
     uframe, ucenters = ubv.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x))
     residuals = [fvo.fv_frame_consistency_residual(frame.data),
-                 fvo.fv_centers_consistency_residual(frame.data, centers.data),
+                 fvo.fv_centers_consistency_residual(frame.data, centers),
                  ufvo.ufv_frame_consistency_residual(uframe.data),
                  ufvo.ufv_centers_consistency_residual(uframe.data, tuple(ucenters.supercores)),
-                 frame.consistency_residual, uframe.consistency_residual]
+                 _p.consistency_residual, uframe.consistency_residual]
     for residual in residuals:
         assert isinstance(residual, np.ndarray) and residual.shape == (2,) and np.all(residual < 1e-12), residual
-    assert frame.is_consistent().all() and uframe.is_consistent().all()
+    assert _p.is_consistent().all() and uframe.is_consistent().all()
 print('JAX_ABSENT_OK')
 '''
 

@@ -440,7 +440,7 @@ class TestSharedFrameHasMinimalRanks(unittest.TestCase):
         np.random.seed(0)
         for structure, minimal in ((((5, 6, 7), (3, 6, 2), (1, 2, 5, 1)), False),
                                    (((5, 6, 7), (3, 5, 3), (1, 3, 3, 1)), True)):
-            F = bvf.T3Frame.from_t3(t3.TuckerTensorTrain.randn(*structure))
+            F = bvf.t3_orthogonal_representations(t3.TuckerTensorTrain.randn(*structure)).frame
             stores = dict(down_ranks=tuple(c.shape[0] for c in F.data[0]),
                           up_ranks=tuple(c.shape[1] for c in F.data[1]),
                           left_ranks=tuple(c.shape[0] for c in F.data[2]) + (1,),
@@ -461,7 +461,7 @@ class TestOrthogonalRepresentationRanks(unittest.TestCase):
     @staticmethod
     def _actual(x):
         import t3toolbox.frame_variations_format as fvf
-        fr = fvf.T3Frame.from_t3(x)
+        fr = fvf.t3_orthogonal_representations(x).frame
         down = tuple(D.shape[-2] for D in fr.down_tucker_cores)
         up = tuple(U.shape[-2] for U in fr.up_tt_cores)
         left = tuple(L.shape[-3] for L in fr.left_tt_cores) + (fr.left_tt_cores[-1].shape[-1],)

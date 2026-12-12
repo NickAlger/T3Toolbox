@@ -31,15 +31,15 @@ print(flat.dtype, np.allclose(flat, x.to_vector()), type(unravel(flat)).__name__
 
 # --- Tangent vectors: the frame is a leaf ---
 
-frame = t3t.MANIFOLD.frame(x)
+frame = t3t.MANIFOLD.base_point(x).frame
 u = t3t.MANIFOLD.randn(frame)
 gu = t3t.MANIFOLD.randn(frame)  # stands in for a gradient
-print(len(jax.tree_util.tree_leaves(u)), len(jax.tree_util.tree_leaves(u.variations)))
+print(len(jax.tree_util.tree_leaves(u)), len(jax.tree_util.tree_leaves(u.coordinates)))
 
 moved = jax.tree_util.tree_map(lambda p, g: p - 0.1 * g, u, gu)
-print(moved.frame.corewise_equal(frame))
+print(bool(moved.frame.allclose(frame)))
 
-step = jax.tree_util.tree_map(lambda p, g: p - 0.1 * g, u.variations, gu.variations)
+step = jax.tree_util.tree_map(lambda p, g: p - 0.1 * g, u.coordinates, gu.coordinates)
 u_new = t3t.T3Tangent(frame, step)
 print(np.allclose(u_new.to_dense(), u.to_dense() - 0.1 * gu.to_dense()), u_new.is_gauged())
 

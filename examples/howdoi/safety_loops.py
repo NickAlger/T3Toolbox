@@ -12,12 +12,10 @@ import t3toolbox as t3t
 
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-frame = t3t.MANIFOLD.frame(x)
+frame = t3t.MANIFOLD.base_point(x).frame
 u = t3t.MANIFOLD.randn(frame)
 v = t3t.MANIFOLD.randn(frame)
 u_near = u + 1e-10 * v
 
-d_safe = u_near - u
-with t3t.unsafe():
-    d_unsafe = u_near - u
-print(d_safe.is_gauged(), d_unsafe.is_gauged())
+d = u_near - u
+print(d.is_gauged(), np.isclose(t3t.MANIFOLD.norm(d), np.linalg.norm(d.to_dense())))

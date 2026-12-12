@@ -24,7 +24,7 @@ increase every store gains slots. A **padded frame** keeps `x_old`'s own frame i
 bitwise, and fills the new slots with an orthonormal completion. Whatever the completion, the frame represents `x0`
 (the carriers `left[d-1]` and `right[0]` keep the old content only).
 
-**The hint-free start** (`T3Frame.padded`, `newton_cg(..., padded_max_passes=0)`) fills the new slots by a
+**The hint-free start** (`T3BasePoint.padded`, `newton_cg(..., padded_max_passes=0)`) fills the new slots by a
 data-independent convention. In every store, new slot `s` is seeded by row `s` of a keyed Gaussian stream, and the
 seeds are completed against the old block by a sign-fixed QR. It is cheap and isotropic (a random subspace of the old
 block's complement) and well conditioned. Because it is slot-indexed, successive starts never reuse a seed.

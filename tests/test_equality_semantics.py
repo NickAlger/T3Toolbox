@@ -32,11 +32,13 @@ import t3toolbox.backend.base.common as common
 
 
 def _fixtures():
-    """One instance of each of the twelve classes (+ a same-value rebuild where meaningful)."""
+    """One instance of each of the thirteen classes (+ a same-value rebuild where meaningful)."""
     np.random.seed(0)
     x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 3), (1, 2, 3, 1))
-    fr, var = bvf.t3_orthogonal_representations(x)
+    p = bvf.t3_orthogonal_representations(x)
+    fr = p.frame
     v = t3m.MANIFOLD.randn(fr)
+    g = bvf.T3Cotangent(fr, t3m.MANIFOLD.randn(fr, entrywise=True).coordinates)
     W = t3.T3Weights.from_t3svd(x)
     fw = bvf.T3FrameWeights.from_t3weights(W)
     ux = ut3.UniformTuckerTensorTrain.from_t3(x)
@@ -44,7 +46,12 @@ def _fixtures():
     uv = ut3m.UNIFORM_MANIFOLD.randn(uf)
     uW = ut3.UT3Weights.from_ut3svd(ux)
     ufw = ubvf.UT3FrameWeights.from_ut3weights(uW)
-    return x, fr, var, v, W, fw, ux, uf, uvar, uv, uW, ufw
+    return x, fr, p, v, g, W, fw, ux, uf, uvar, uv, uW, ufw
+
+
+def _leaves(tree):
+    """The arrays of nested tuples, in order."""
+    return [tree] if not isinstance(tree, (tuple, list)) else [a for t in tree for a in _leaves(t)]
 
 
 class TestNamedEqualityChecks(unittest.TestCase):
@@ -74,20 +81,22 @@ class TestNamedEqualityChecks(unittest.TestCase):
     def test_frame_equality_is_the_same_tangent_space_question(self):
         np.random.seed(0)
         x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 3), (1, 2, 3, 1))
-        fr, _ = bvf.t3_orthogonal_representations(x)
-        fr2, _ = bvf.t3_orthogonal_representations(t3.TuckerTensorTrain(*x.data))   # rebuilt
-        fr_other, _ = bvf.t3_orthogonal_representations(
-            t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 3), (1, 2, 3, 1)))
+        fr = bvf.t3_orthogonal_representations(x).frame
+        fr2 = bvf.t3_orthogonal_representations(t3.TuckerTensorTrain(*x.data)).frame   # rebuilt
+        fr_other = bvf.t3_orthogonal_representations(
+            t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 3), (1, 2, 3, 1))).frame
         self.assertTrue(bool(fr.allclose(fr2).all()))  # the jit-round-trip / rebuild case
         self.assertFalse(bool(fr.allclose(fr_other).all()))
-        # the three frame questions: same BASE POINT (gauge-invariant) vs same FRAME vs bitwise
-        frg = bvf.t3svd_orthogonal_representations(x)[0]        # same base point, t3svd gauge
-        self.assertTrue(bool(fr.allclose(frg).all()))           # allclose: same base point
+        # the three questions: same POINT (any frame) vs same FRAME (numerically equal cores) vs bitwise
+        pg = bvf.t3svd_orthogonal_representations(x)[0]         # same point, t3svd gauge
+        frg = pg.frame
+        self.assertTrue(bool(bvf.t3_orthogonal_representations(x).to_t3().allclose(pg.to_t3()).all()))  # same point
+        self.assertFalse(bool(fr.allclose(frg).all()))          # allclose: the cores differ
         self.assertFalse(safety.frames_equal(fr.data, frg.data))  # frames_equal: different FRAME
-        self.assertFalse(fr.corewise_equal(frg))                # corewise: different representation
+        self.assertFalse(all(np.array_equal(a, b) for fa, fb in zip(fr.data, frg.data) for a, b in zip(fa, fb)))
         with self.assertRaises(ValueError):
             fr.allclose(bvf.t3_orthogonal_representations(
-                t3.TuckerTensorTrain.randn((4, 4), (2, 2), (1, 2, 1)))[0])
+                t3.TuckerTensorTrain.randn((4, 4), (2, 2), (1, 2, 1))).frame)
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
         uf, _ = ubvf.ut3_orthogonal_representations(ux)
         uf2, _ = ubvf.ut3_orthogonal_representations(
@@ -96,11 +105,15 @@ class TestNamedEqualityChecks(unittest.TestCase):
         self.assertTrue(uf.corewise_equal(uf2))                 # deterministic sweep: bitwise too
 
     def test_tangent_weights_variations_checks(self):
-        x, fr, var, v, W, fw, ux, uf, uvar, uv, uW, ufw = _fixtures()
-        for obj in (var, v, W, fw, uvar, uv, uW, ufw):
+        x, fr, p, v, g, W, fw, ux, uf, uvar, uv, uW, ufw = _fixtures()
+        for obj in (fr, p, v, g, W, fw, uvar, uv, uW, ufw):
             with self.subTest(cls=type(obj).__name__):
                 self.assertTrue(bool(np.all(obj.allclose(obj))))
-                self.assertTrue(obj.corewise_equal(obj))
+                if hasattr(obj, 'corewise_equal'):
+                    self.assertTrue(obj.corewise_equal(obj))
+                else:                                            # bitwise: the arrays of .data
+                    self.assertTrue(all(np.array_equal(a, b) for a, b in zip(_leaves(obj.data),
+                                                                            _leaves(obj.copy().data))))
         self.assertFalse(bool(np.all(v.allclose(v * 1.001))))
         self.assertTrue(bool(np.all(v.allclose(v * (1.0 + 1e-12), rtol=1e-9))))
         vk = t3m.MANIFOLD.randn(fr, stack_shape=(2,))            # per-element over the tangent stack K
@@ -128,7 +141,7 @@ class TestExplicitEqOperator(unittest.TestCase):
 
     def test_eq_raises_hash_raises_identity_holds(self):
         objs = _fixtures()
-        self.assertEqual(len(objs), 12)
+        self.assertEqual(len(objs), 13)
         for obj in objs:
             with self.subTest(cls=type(obj).__name__):
                 self.assertTrue(obj == obj)                      # identity fast path
@@ -137,7 +150,7 @@ class TestExplicitEqOperator(unittest.TestCase):
                     obj == 0
                 msg = str(cm.exception)
                 self.assertIn('allclose', msg)
-                self.assertIn('corewise_equal', msg)
+                self.assertIn('corewise_equal' if hasattr(obj, 'corewise_equal') else 'np.array_equal', msg)
                 with self.assertRaises(TypeError):
                     hash(obj)
 
@@ -156,6 +169,8 @@ class TestExplicitEqOperator(unittest.TestCase):
 
 def _ones_like(ragged):
     """The same ragged object with every core entry one (its ranks and shapes unchanged)."""
+    if type(ragged) is tuple:                       # coordinates (V, H)
+        return cw.corewise_map(np.ones_like, ragged)
     return type(ragged)(*cw.corewise_map(np.ones_like, ragged.data))
 
 
@@ -168,7 +183,8 @@ class TestUniformEqualityReadsTheRealSlots(unittest.TestCase):
     def setUp(self):
         np.random.seed(0)
         x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 3), (1, 2, 3, 1))
-        fr, var = bvf.t3_orthogonal_representations(x)
+        _p = bvf.t3_orthogonal_representations(x)
+        fr, var = _p.frame, _p.centers
         W = t3.T3Weights.from_t3svd(x)
         pads = dict(N=8, nD=4, nU=5, rL=4, rR=5)
         conv = dict(   # name: (ragged, its converter at padded widths)
@@ -245,18 +261,23 @@ class TestUniformEqualityReadsTheRealSlots(unittest.TestCase):
                 self.assertTrue(ut3m.UT3Tangent(self.junked('frame', junk), tj.variations).corewise_equal(t))
 
 class TestAllcloseOfFramesAndVariations(unittest.TestCase):
-    """``T3Frame``, ``T3Variations`` and ``UT3Variations`` each defined ``allclose`` twice until 2026-12, and the
-    older one-sided definition (``||a - b|| <= atol + rtol * ||b||``, default ``rtol=1e-9``) was the live one. The
-    intended one: the symmetric reference ``max(||a||, ||b||)`` and a default ``rtol`` that follows the array type."""
+    """``allclose`` uses the symmetric reference ``max(||a||, ||b||)`` and a default ``rtol`` that follows the array
+    type, on frames, base points, tangents, cotangents and uniform variations."""
 
     def setUp(self):
         np.random.seed(0)
         x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 3), (1, 2, 3, 1), stack_shape=(2,))
-        fr, var = bvf.t3_orthogonal_representations(x)
+        p = bvf.t3_orthogonal_representations(x)
+        fr = p.frame
+        v = t3m.MANIFOLD.randn(fr, entrywise=True)
+        g = bvf.T3Cotangent(fr, v.coordinates)
+        scaled_frame = lambda s: bvf.T3Frame(*cw.corewise_scale(fr.data, s))
         uvar = ubvf.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x))[1]
         self.pairs = dict(   # name: (a, a scaled by s): s -> the same object scaled
-            frame=(fr, lambda s: bvf.T3Frame.from_t3(x * s)),
-            variations=(var, lambda s: var * s),
+            frame=(fr, scaled_frame),
+            base_point=(p, lambda s: bvf.T3BasePoint(scaled_frame(s), cw.corewise_scale(p.centers, s))),
+            tangent=(v, lambda s: v * s),
+            cotangent=(g, lambda s: g * s),
             uniform_variations=(uvar, lambda s: uvar * s))
 
     def test_the_reference_is_symmetric(self):
@@ -282,11 +303,13 @@ class TestAllcloseOfFramesAndVariations(unittest.TestCase):
                 self.assertTrue(bool(np.all(b.to_jax().allclose(a.to_jax()))))
 
     def test_a_stack_mismatch_raises(self):
-        var = self.pairs['variations'][0]
-        one = bvf.T3Variations(*(tuple(c[0] for c in cores) for cores in var.data))
-        for a, b in ((var, one), (one, var)):
-            with self.assertRaises(ValueError):
-                a.allclose(b)
+        for name in ('frame', 'base_point', 'tangent', 'cotangent'):
+            a = self.pairs[name][0]
+            one = (a.unstack() if name in ('frame', 'base_point') else a.unstack_frame())[0]
+            for u, w in ((a, one), (one, a)):
+                with self.subTest(name=name):
+                    with self.assertRaises(ValueError):
+                        u.allclose(w)
 
 
 class TestNoMethodDefinedTwice(unittest.TestCase):

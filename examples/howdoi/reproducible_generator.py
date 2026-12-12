@@ -21,11 +21,11 @@ print(x.structure)
 print(x_again.corewise_equal(x))
 
 rng = np.random.default_rng(0)
-frame = t3t.MANIFOLD.frame(x)
-tucker_shapes, tt_shapes = frame.variation_shapes
-g = t3t.T3Variations(tuple(rng.standard_normal(s) for s in tucker_shapes),
-                     tuple(rng.standard_normal(s) for s in tt_shapes))
-u = t3t.MANIFOLD.project(t3t.T3Tangent(frame, g))
+frame = t3t.MANIFOLD.base_point(x).frame
+tucker_shapes, tt_shapes = frame.coordinate_shapes
+g = t3t.T3Cotangent(frame, (tuple(rng.standard_normal(s) for s in tucker_shapes),
+                            tuple(rng.standard_normal(s) for s in tt_shapes)))
+u = t3t.MANIFOLD.riesz(g)
 print(u.is_gauged())
 
 ux = t3t.UniformTuckerTensorTrain.from_t3(x)

@@ -69,7 +69,7 @@ doing. Creating a new channel for a gain under a percent usually is not.
 
 ## The one seeded cache
 
-`T3Tangent._gauge_scale` and `UT3Tangent._gauge_scale` are `cached_property` slots whose value does
+`UT3Tangent._gauge_scale` is a `cached_property` slot whose value does
 *not* follow from the object alone. Tangent arithmetic (`+`, `-`, scalar `*`, `stack_tangents`)
 writes its operands' scale into the result's slot, so the safe-mode gauge check measures a
 cancellation `a − b` against `max(‖a‖, ‖b‖)` rather than against its own tiny norm

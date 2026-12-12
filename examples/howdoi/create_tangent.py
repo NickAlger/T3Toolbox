@@ -12,7 +12,7 @@ import t3toolbox as t3t
 
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-frame = t3t.MANIFOLD.frame(x)  # the tangent space at x
+frame = t3t.MANIFOLD.base_point(x).frame  # the tangent space at x
 u = t3t.MANIFOLD.randn(frame)  # a random tangent vector at x
 print(u)
 
@@ -27,7 +27,8 @@ print(np.allclose(u_loaded.to_dense(), U))
 print(np.isclose(t3t.MANIFOLD.inner(u, u_loaded), np.sum(U * U)))
 
 frame.save('frame.npz')
-u.variations.save('u_variations.npz')
+np.savez('u_coordinates.npz', *u.tucker_coordinates, *u.tt_coordinates)
 f = t3t.T3Frame.load('frame.npz')
-w = t3t.T3Tangent(f, t3t.T3Variations.load('u_variations.npz'))
+arrays = list(np.load('u_coordinates.npz').values())
+w = t3t.T3Tangent(f, (tuple(arrays[:3]), tuple(arrays[3:])))
 print(np.allclose(w.to_dense(), U))

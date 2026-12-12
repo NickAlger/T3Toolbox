@@ -93,7 +93,8 @@ def _varying_C_tangent(seed=0):
     np.random.seed(seed)
     us = []
     for s in _HETERO:
-        rb, rv = bvf.t3_orthogonal_representations(t3.TuckerTensorTrain.randn(*s))
+        _p = bvf.t3_orthogonal_representations(t3.TuckerTensorTrain.randn(*s))
+        rb, rv = _p.frame, _p.centers
         ub = ubv.UT3Frame.from_t3frame(rb, **_HETERO_PAD)
         uv = ubv.UT3Variations.from_t3variations(rv, **_HETERO_PAD)
         us.append(ut3m.UT3Tangent(ub, uv))
@@ -853,14 +854,14 @@ class TestTransposeOutputHygiene(unittest.TestCase):
             for fp in (False, True):
                 xu = ut3.UniformTuckerTensorTrain.from_t3(x, **_PAD_T3) if fp \
                     else ut3.UniformTuckerTensorTrain.from_t3(x)
-                cases.append(('manifold C=%s pad=%s' % (C, fp), ut3m.UNIFORM_MANIFOLD.frame(xu), [t3m.MANIFOLD.frame(x)]))
+                cases.append(('manifold C=%s pad=%s' % (C, fp), ut3m.UNIFORM_MANIFOLD.frame(xu), [t3m.MANIFOLD.base_point(x).frame]))
                 cases.append(('corewise C=%s pad=%s' % (C, fp), ut3m.UNIFORM_COREWISE.frame(xu), [t3m.COREWISE.frame(x)]))
-        rfs = [bvf.t3_orthogonal_representations(t3.TuckerTensorTrain.randn(*s))[0] for s in _HETERO]
+        rfs = [bvf.t3_orthogonal_representations(t3.TuckerTensorTrain.randn(*s)).frame for s in _HETERO]
         cases.append(('varying C', ubv.UT3Frame.stack([ubv.UT3Frame.from_t3frame(f, **_HETERO_PAD) for f in rfs]), rfs))
         xn = t3.TuckerTensorTrain.randn(*_NONMIN)
         self.assertFalse(bool(np.all(xn.has_minimal_ranks)))
         cases.append(('non-minimal', ut3m.UNIFORM_MANIFOLD.frame(ut3.UniformTuckerTensorTrain.from_t3(xn)),
-                      [t3m.MANIFOLD.frame(xn)]))
+                      [t3m.MANIFOLD.base_point(xn).frame]))
         return cases
 
     def _tangent_wrappers(self, shape, N, C, K):

@@ -658,8 +658,8 @@ class TestTheCarriedCases(unittest.TestCase):
         np.random.seed(0)
         self.rng = np.random.default_rng(0)
         self.x = t3.TuckerTensorTrain.randn(self.SHAPE, (2, 3, 2), (1, 2, 2, 1))
-        self.rf = t3m.MANIFOLD.frame(self.x)
-        self.rv = t3m.MANIFOLD.randn(self.rf).variations
+        self.rf = t3m.MANIFOLD.base_point(self.x).frame
+        self.rv = t3m.MANIFOLD.randn(self.rf).coordinates
 
     def test_unequal_padded_bond_widths(self):
         """Decision 153: a frame whose left and right TT widths differ, every width its own (``N=7, nD=4, nU=5, rL=3,
@@ -668,7 +668,7 @@ class TestTheCarriedCases(unittest.TestCase):
         one width for the other would not run, or would read another block)."""
         widths = dict(N=7, nD=4, nU=5, rL=3, rR=5)
         uf = ufv_conversions.t3frame_to_ut3frame(self.rf.data, **widths)
-        uv = ufv_conversions.t3variations_to_ut3variations(self.rv.data, **widths)
+        uv = ufv_conversions.t3variations_to_ut3variations(self.rv, **widths)
         self.assertEqual((uf[2].shape[-3], uf[3].shape[-3], uv[1].shape[-3], uv[1].shape[-1]), (3, 5, 3, 5))
         names = ('z', 'r', 'f', 'r_block_sumsq', 'g', 'Jp', 'Jp_norm_sq', 'JtJp')
         ww = [self.rng.standard_normal((6, n)) for n in self.SHAPE]
@@ -680,7 +680,7 @@ class TestTheCarriedCases(unittest.TestCase):
                  ('entries', index, packing.pack_index(index), y, y))
         for kind, sample, packed, y_ragged, y_packed in cases:
             got = sv.sampling_variables(kind, uf, packed, names, y=y_packed, variations=uv[:2], centers=_centers.of(uf))
-            want = sv.sampling_variables(kind, self.rf.data, sample, names, y=y_ragged, variations=self.rv.data,
+            want = sv.sampling_variables(kind, self.rf.data, sample, names, y=y_ragged, variations=self.rv,
                                          centers=_centers.of(self.rf.data))
             for name, u, r in zip(names, got, want):
                 with self.subTest(kind=kind, name=name):

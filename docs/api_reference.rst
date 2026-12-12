@@ -23,21 +23,18 @@ Everything below is importable directly from ``t3toolbox``.
 
 **Frames, variations, tangents**
 
-- :py:class:`~t3toolbox.frame_variations_format.T3Frame`,
-  :py:class:`~t3toolbox.frame_variations_format.T3Variations`,
-  :py:func:`~t3toolbox.frame_variations_format.t3_orthogonal_representations` -- the orthogonal
-  frame + gauged variations of a tangent direction;
-  :py:func:`~t3toolbox.frame_variations_format.t3svd_orthogonal_representations` -- the same frame in
+- :py:class:`~t3toolbox.frame_variations_format.T3Frame` -- the orthonormal cores at a point;
+  :py:class:`~t3toolbox.frame_variations_format.T3BasePoint` -- a point with its frame and centers;
+  :py:func:`~t3toolbox.frame_variations_format.t3_orthogonal_representations` -- the base point of a T3;
+  :py:func:`~t3toolbox.frame_variations_format.t3svd_orthogonal_representations` -- the same in
   the T3-SVD gauge together with its singular values (what a singular-value metric pairs with).
-- :py:class:`~t3toolbox.manifold.T3Tangent` -- a tangent vector: one (frame, variations) pair.
+- :py:class:`~t3toolbox.frame_variations_format.T3Tangent` -- a tangent vector: a frame and coordinates;
+  :py:class:`~t3toolbox.frame_variations_format.T3Cotangent` -- a covector at a frame.
 - :py:class:`~t3toolbox.uniform_frame_variations_format.UT3Frame`,
   :py:class:`~t3toolbox.uniform_frame_variations_format.UT3Variations`,
   :py:func:`~t3toolbox.uniform_frame_variations_format.ut3_orthogonal_representations`,
   :py:class:`~t3toolbox.uniform_manifold.UT3Tangent` -- the uniform mirrors.
-- Module-level (not at the root): the pair guards ``check_fv_pair`` / ``check_ufv_pair`` /
-  ``check_fw_pair`` / ``check_ufw_pair``, and
-  :py:func:`~t3toolbox.frame_variations_format.fv_to_t3` (substitute one variation core into the
-  frame -- the single-term tangent word).
+- Module-level (not at the root): the uniform pair guards ``check_ufv_pair`` / ``check_ufw_pair``.
 
 **Geometries**
 

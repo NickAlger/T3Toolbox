@@ -32,7 +32,7 @@ def _value_and_gradient(geometry, batch, x, regularizer=None):
     '''``(f, g)`` read off the frontend local model: the objective and the gradient with respect to the cores, a
     pair of core tuples (on a uniform ``x`` the supercore pair).'''
     model = fitting.local_model(geometry, ORACLE, batch, x, regularizer=regularizer)
-    return model.objective_value, tuple(model.gradient.variations.data[:2])
+    return model.objective_value, tuple(getattr(model.gradient, "coordinates", None) or model.gradient.variations.data[:2])
 
 
 # ------------------------------------------------------------------ the dense objective

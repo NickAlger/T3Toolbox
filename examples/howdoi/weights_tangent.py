@@ -15,7 +15,7 @@ x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 w = t3t.T3Weights(tuple(np.random.rand(n) + 0.5 for n in x.tucker_ranks),
                   tuple(np.random.rand(r) + 0.5 for r in x.tt_ranks))
 fw = t3t.T3FrameWeights.from_t3weights(w)  # a metric on tangent coordinates at x
-frame = t3t.MANIFOLD.frame(x)
+frame = t3t.MANIFOLD.base_point(x).frame
 u = t3t.MANIFOLD.randn(frame)              # two tangent vectors at x
 v = t3t.MANIFOLD.randn(frame)
 
@@ -24,13 +24,16 @@ print(fw.is_consistent_with(u))
 
 # --- What the metric does ---
 
+import t3toolbox.backend.base.corewise as cw
+from t3toolbox.backend.algebra import fv_operations
+
 uw, vw = u.absorb_weights(fw), v.absorb_weights(fw)
-print(np.isclose(u.weighted_norm(fw), uw.corewise_norm(), atol=0))
-print(np.isclose(u.weighted_inner(v, fw), uw.corewise_inner(vw), atol=0))
-print(t3t.fv_absorb_weights(u.variations, fw).corewise_equal(uw.variations))
+print(np.isclose(u.weighted_norm(fw), uw.coordinate_norm(), atol=0))
+print(np.isclose(u.weighted_inner(v, fw), uw.coordinate_dot(vw), atol=0))
+print(cw.corewise_equal(fv_operations.fv_absorb_weights(u.coordinates, fw.data), uw.coordinates))
 
 total = 0.0
-for V, H, dn, up, lf, rt in zip(*u.variations.data, *fw.data):
+for V, H, dn, up, lf, rt in zip(*u.coordinates, *fw.data):
     total += np.sum((up[:, None] * V) ** 2)
     total += np.sum((lf[:, None, None] * dn[None, :, None] * rt[None, None, :] * H) ** 2)
 print(np.isclose(u.weighted_norm(fw), np.sqrt(total), atol=0))
@@ -38,4 +41,4 @@ print(np.isclose(u.weighted_norm(fw), np.sqrt(total), atol=0))
 ones = t3t.T3FrameWeights(*(tuple(np.ones_like(a) for a in f) for f in fw.data))
 print(np.isclose(u.weighted_norm(ones), np.linalg.norm(u.to_dense()), atol=0))
 
-print(uw.is_gauged(), t3t.MANIFOLD.project_oblique(uw).is_gauged())
+print(uw.is_gauged(), uw.gauged().is_gauged())

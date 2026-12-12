@@ -78,7 +78,7 @@ class Fixture(unittest.TestCase):
         np.random.seed(31)
         self.x = t3.TuckerTensorTrain.randn(*STRUCT)
         self.y = t3.TuckerTensorTrain.randn(*STRUCT)                    # a direction of the cores' shapes
-        self.frame = t3m.MANIFOLD.frame(self.x)
+        self.frame = t3m.MANIFOLD.base_point(self.x).frame
         self.v = t3m.COREWISE.randn(self.frame)
         self.xu = ut3.UniformTuckerTensorTrain.from_t3(self.x, N=6, n=4, r=4)
         self.yu = ut3.UniformTuckerTensorTrain.from_t3(self.y, N=6, n=4, r=4)
@@ -116,11 +116,11 @@ class TestEachMethodIsItsBackendFunction(Fixture):
                 with self.subTest(kind=kind, order=order):
                     s, kw = tuple(sample_of(kind, self.rng, order)), okw(kind, order)
                     Jp = getattr(v, kind)(s, **kw)
-                    self.assertEqual(relerr(Jp, getattr(m, 'tv_%s' % kind)(fd, v.variations.data, s, **kw)), 0.0)
+                    self.assertEqual(relerr(Jp, getattr(m, 'tv_%s' % kind)(fd, v.coordinates, s, **kw)), 0.0)
                     c = residual_like(kind, self.rng, Jp)
-                    t = getattr(t3m.T3Tangent, '%s_transpose' % kind)(self.frame, s, c=c, **kw)
-                    self.assertIsInstance(t, t3m.T3Tangent)
-                    self.assertEqual(relerr(t.variations.data, getattr(m, 'tv_%s_transpose' % kind)(fd, s, c, **kw)), 0.0)
+                    t = getattr(self.frame, '%s_transpose' % kind)(s, c=c, **kw)
+                    self.assertIsInstance(t, t3m.T3Cotangent)
+                    self.assertEqual(relerr(t.coordinates, getattr(m, 'tv_%s_transpose' % kind)(fd, s, c, **kw)), 0.0)
 
     def test_the_uniform_classes(self):
         """Against the ragged methods on the real parts: the packed sample as a ``PackedVectors`` (probe returns
@@ -158,7 +158,7 @@ class TestTheChecks(Fixture):
         x, xu, v, vu, fr = self.x, self.xu, self.v, self.vu, self.frame
         kw = okw(kind, order)
         c = np.zeros(W) if kind != 'probe' else [np.zeros(W + (N,)) for N in STRUCT[0]]
-        T = t3m.T3Tangent if True else None
+        T = t3m.T3Frame
         out = {
             'TT.%s' % kind: lambda s: getattr(x, kind)(s, **kw),
             'TT.%s_corewise_tangent' % kind: lambda s: getattr(x, kind + '_corewise_tangent')(s, self.y.data, **kw),
@@ -166,7 +166,7 @@ class TestTheChecks(Fixture):
             'TT.%s_corewise_hessian' % kind: lambda s: getattr(x, kind + '_corewise_hessian')(
                 s, c=c, core_directions=self.y.data, **kw),
             'T3Tangent.%s' % kind: lambda s: getattr(v, kind)(s, **kw),
-            'T3Tangent.%s_transpose' % kind: lambda s: getattr(T, kind + '_transpose')(fr, s, c=c, **kw),
+            'T3Frame.%s_transpose' % kind: lambda s: getattr(T, kind + '_transpose')(fr, s, c=c, **kw),
             'UT3.%s' % kind: lambda s: getattr(xu, kind)(s, **kw),
             'UT3Tangent.%s' % kind: lambda s: getattr(vu, kind)(s, **kw),
         }
@@ -208,7 +208,7 @@ class TestTheChecks(Fixture):
         for label, s in {'d - 1 rows': idx[:2], 'a float index': idx.astype(float)}.items():
             for name, call in self.methods('entries').items():
                 with self.subTest(case=label, method=name):
-                    if name.startswith(('TT.', 'T3Tangent.')):      # ragged: one array refused, then the row's rule
+                    if name.startswith(('TT.', 'T3Tangent.', 'T3Frame.')):   # ragged: one array refused, then the row's rule
                         with self.assertRaises(TypeError):
                             call(s)
                         with self.assertRaises(ValueError):
@@ -257,8 +257,8 @@ class TestTheChecks(Fixture):
             (self.x.entries_corewise_tangent(as_list, self.y.data), self.x.entries_corewise_tangent(tuple(idx), self.y.data)),
             (t3.TuckerTensorTrain.entries_ambient_transpose(as_list, self.x.shape, c=c),
              t3.TuckerTensorTrain.entries_ambient_transpose(tuple(idx), self.x.shape, c=c)),
-            (t3m.T3Tangent.entries_transpose(self.frame, as_list, c=c).variations.data,
-             t3m.T3Tangent.entries_transpose(self.frame, tuple(idx), c=c).variations.data),
+            (t3m.T3Frame.entries_transpose(self.frame, as_list, c=c).coordinates,
+             t3m.T3Frame.entries_transpose(self.frame, tuple(idx), c=c).coordinates),
             (self.x.entries_corewise_hessian(as_list, c, self.y.data),
              self.x.entries_corewise_hessian(tuple(idx), c, self.y.data)),
         ]
@@ -336,8 +336,8 @@ class TestTheSumFlag(Fixture):
                     (lambda f: getattr(self.x, kind + '_corewise_transpose')(tuple(s), c=c, sum_over_samples=f), 0),
                     (lambda f: getattr(self.x, kind + '_corewise_hessian')(tuple(s), c=c, core_directions=self.y.data,
                                                                           sum_over_samples=f), 0),
-                    (lambda f: getattr(t3m.T3Tangent, kind + '_transpose')(self.frame, tuple(s), c=c,
-                                                                           sum_over_samples=f).variations.data, 0),
+                    (lambda f: getattr(t3m.T3Frame, kind + '_transpose')(self.frame, tuple(s), c=c,
+                                                                           sum_over_samples=f).coordinates, 0),
                     (lambda f: getattr(self.xu, kind + '_corewise_transpose')(su, c=cu, sum_over_samples=f), 1),
                 ]
                 for k, (call, axis) in enumerate(calls):

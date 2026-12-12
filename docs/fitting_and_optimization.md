@@ -162,10 +162,10 @@ If you want to write your own iteration (a custom trust region, a different line
 >>> v  = t3m.MANIFOLD.randn(model.frame)  # any tangent at the model's frame
 >>> Hv = model.gn_hessian(v)              # Π 𝒥ᵀ𝒥Π v (the GN normal operator; symmetric PSD)
 >>> q  = model.gn_quadratic(v)            # ‖Jv‖²   (ONE forward — the cheap Cauchy/line-search denominator)
->>> bool(np.allclose(float(q), float(v.corewise_inner(Hv))))        # vᵀHv = ‖Jv‖², one forward vs two
+>>> bool(np.allclose(float(q), float(v.coordinate_dot(Hv))))        # vᵀHv = ‖Jv‖², one forward vs two
 True
->>> α  = float(g.corewise_inner(g)) / float(model.gn_quadratic(g))  # the Cauchy step length
->>> x_new = t3m.MANIFOLD.retract(-α * g)
+>>> α  = float(g.coordinate_dot(g)) / float(model.gn_quadratic(g))  # the Cauchy step length
+>>> x_new = model.retract(-α * g)
 >>> bool(0.5 * np.sum((x_new.apply(ww) - data) ** 2) < float(model.objective_value))
 True
 
@@ -197,7 +197,7 @@ curvature term of §4.12 to the Hessian actions and leaves everything else as it
 >>> bool(np.allclose(float(emodel.quadratic(v)),                    # exact = Gauss-Newton + curvature
 ...                  float(emodel.gn_quadratic(v) + emodel.curvature_quadratic(v))))
 True
->>> bool(np.allclose(float(emodel.quadratic(v)), float(v.corewise_inner(emodel.hessian(v)))))
+>>> bool(np.allclose(float(emodel.quadratic(v)), float(v.coordinate_dot(emodel.hessian(v)))))
 True
 
 ```

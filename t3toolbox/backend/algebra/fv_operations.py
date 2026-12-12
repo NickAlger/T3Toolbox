@@ -1122,14 +1122,14 @@ def fv_weights_consistent(
     Stacks -- the **trailing rule**: a weight is **frame-like**, carrying the frame stack ``C``, while the
     variations carry ``K + C`` (a ``K``-batch of tangents at one frame shares the one metric). So the
     weight's stack must be the **trailing (inner) part** of the variation stack -- exactly the rule
-    ``check_fv_pair`` applies to a (frame, variations) pair, with the weight playing the frame's role.
+    a tangent applies to its (frame, coordinates) pair, with the weight playing the frame's role.
     Absorption then broadcasts ``C`` over ``K + C`` for free through the leading ``'...'`` (which works
     because ``C`` is innermost). ``K`` may be empty, the common case.
 
     Like the variations themselves, this predicate is **blind to the frame**: a weight whose stack is the
     whole variation stack also passes, reading as ``C_w = K + C`` (that many base points, one tangent each)
     -- a legitimate absorption. Whether the weight is the metric of *this* tangent's frame needs the frame,
-    and is checked by ``frame_variations_format.check_fw_pair`` at the tangent level.
+    and is checked by the weighted members of ``T3Tangent`` at the tangent level.
     """
     V_cores, H_cores = variations
     down, up, left, right = weights

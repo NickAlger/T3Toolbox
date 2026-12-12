@@ -33,11 +33,11 @@ Some messages come from numpy and differ between numpy versions; the table gives
 | `unsupported operand type(s) for +: ... and 'UniformTuckerTensorTrain'`, `invalid data type for einsum`, `Cannot cast ufunc ... from dtype('O')` | [a T3 built by `x + ux`, `x - ux` or `x * ux`](#ragged-and-uniform-together), which did not raise | convert one side before combining |
 | `different padded mode widths N`, `must share the same static layout` | [two uniform T3s padded differently](#different-padded-sizes) | `from_t3(x, N=, n=, r=)`, padding up |
 | `padded size ... is too small` (from `from_t3` and the other converters to uniform) | [a padded size below the object's ranks](#different-padded-sizes) | pad up; to lower the ranks, `resize` or `t3svd` first |
-| `different tangent spaces (their frames are not the same frame)` | [tangent vectors at different frames](#tangent-vectors-at-different-frames) | `transport` one to the other's frame, or add them as T3s |
-| `different tangent spaces: their frames have different core shapes` | [tangent vectors at frames of different ranks](#tangent-vectors-at-different-frames), or [the frame stack and the tangent stack confused](#the-frame-stack-and-the-tangent-stack) | as above; `C` for base points, `K` for vectors at one point |
-| `different stack shapes` (tangent vectors) | [different tangent stacks `K`](#the-frame-stack-and-the-tangent-stack) | the same `K` on both |
-| `Inconsistent (T3Frame, T3Variations) pair` | [variations that do not fit the frame](#a-tangent-vector-from-a-frame-and-variations) | compare with `frame.variation_shapes` |
-| `'T3Variations' object has no attribute 'masks'`, `'int' object has no attribute 'shape'`, `'T3Frame' object has no attribute 'masks'`, `'UT3Frame' object has no attribute 'variation_shapes'`, `not enough values to unpack (expected 4, got 2)` | [ragged and uniform tangent vectors, frames or geometries mixed](#ragged-and-uniform-tangent-vectors) | `MANIFOLD` for ragged objects, `UNIFORM_MANIFOLD` for uniform ones; convert one vector and transport the other |
+| `the two are at different frames` (uniform: `different tangent spaces (their frames are not the same frame)`) | [tangent vectors at different frames](#tangent-vectors-at-different-frames) | `transport` one to the other's frame, or add them as T3s |
+| `the two frames have different core shapes` | [tangent vectors at frames of different ranks](#tangent-vectors-at-different-frames), or [the frame stack and the tangent stack confused](#the-frame-stack-and-the-tangent-stack) | as above; `C` for base points, `K` for vectors at one point |
+| `different stacks K + C` (tangent vectors) | [different tangent stacks `K`](#the-frame-stack-and-the-tangent-stack) | the same `K` on both |
+| `T3Tangent: the coordinates have the stack`, `T3Tangent: coordinates V[0] has shape` | [coordinates that do not fit the frame](#a-tangent-vector-from-a-frame-and-coordinates) | compare with `frame.coordinate_shapes` |
+| `'T3Tangent' object has no attribute 'variations'`, `+ takes a T3Tangent, not a UT3Tangent`, `'T3Frame' object has no attribute 'masks'`, `frame must be a T3Frame, got UT3Frame`, `not enough values to unpack (expected 4, got 2)` | [ragged and uniform tangent vectors, frames or geometries mixed](#ragged-and-uniform-tangent-vectors) | `MANIFOLD` for ragged objects, `UNIFORM_MANIFOLD` for uniform ones; convert one vector and transport the other |
 | `stack_shape mismatch`, or a numpy error (`could not be broadcast`, `must match exactly`) raised inside a backend function | [raw data with a wrong shape](#backend-raw-data) | build the class from the data to find the mistake |
 
 ## Look at an object
@@ -105,19 +105,19 @@ UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=5, r=3)
 
 A tangent vector prints its frame's ranks and its two stack shapes, the tangent stack `K` and the
 frame stack `C` ([the frame stack and the tangent stack](#the-frame-stack-and-the-tangent-stack)).
-[`variation_shapes`](#t3toolbox.frame_variations_format.T3Frame.variation_shapes) of the frame gives
-the shapes its variation cores must have, without stack axes:
+[`coordinate_shapes`](#t3toolbox.frame_variations_format.T3Frame.coordinate_shapes) of the frame gives
+the shapes its coordinates must have, without stack axes:
 
 ```python
-u = t3t.MANIFOLD.randn(t3t.MANIFOLD.frame(x), stack_shape=(4,))  # four tangent vectors at x
+u = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(x).frame, stack_shape=(4,))  # four tangent vectors at x
 print(u)
 print(u.frame)
-print(u.frame.variation_shapes)
-print([V.shape for V in u.variations.tucker_variations])
+print(u.frame.coordinate_shapes)
+print([V.shape for V in u.tucker_coordinates])
 ```
 
 ```text
-T3Tangent(shape=(10, 11, 12), tucker_ranks=(3, 5, 2), tt_ranks=(1, 3, 2, 1), tangent_stack=(4,), frame_stack=())
+T3Tangent(shape=(10, 11, 12), down_ranks=(3, 5, 2), left_ranks=(1, 3, 2, 1), tangent_stack=(4,), frame_stack=())
 T3Frame(shape=(10, 11, 12), down_ranks=(3, 5, 2), left_ranks=(1, 3, 2, 1))
 (((3, 10), (5, 11), (2, 12)), ((1, 3, 3), (3, 5, 2), (2, 2, 1)))
 [(4, 3, 10), (4, 5, 11), (4, 2, 12)]
@@ -500,9 +500,8 @@ ux * x -> ValueError: Cannot multiply: the array has shape (1, 5, 12), expected 
 The other way round can be worse. `x + ux`, `x - ux` and `x * ux` do not raise: they treat `ux` as
 a number and build a T3 that fails later, in `to_dense`, `norm` or `allclose`, with a message
 about types (`unsupported operand type(s) for +: ... and 'UniformTuckerTensorTrain'`, `invalid data type for einsum`, or
-`Cannot cast ufunc ... from dtype('O')`, depending on the call and the numpy version). And
-[`MANIFOLD.frame`](#t3toolbox.manifold.ManifoldGeometry.frame) of a uniform T3 returns a frame
-without complaint: the frame of `x` padded with zeros to `N` in every mode:
+`Cannot cast ufunc ... from dtype('O')`, depending on the call and the numpy version).
+[`MANIFOLD.base_point`](#t3toolbox.manifold.ManifoldGeometry.base_point) of a uniform T3 does say so:
 
 ```python
 z = x + ux
@@ -512,13 +511,16 @@ try:
 except TypeError:
     print('z.to_dense() raises TypeError')
 
-print(t3t.MANIFOLD.frame(ux))  # shape (12, 12, 12): wrong
+try:
+    t3t.MANIFOLD.base_point(ux)
+except TypeError as e:
+    print('TypeError:', e)
 ```
 
 ```text
 ((4, 6, 3), (2, 4, 3, 2))
 z.to_dense() raises TypeError
-T3Frame(shape=(12, 12, 12), down_ranks=(5, 5, 5), left_ranks=(3, 3, 3, 3))
+TypeError: ManifoldGeometry.base_point: x must be a TuckerTensorTrain, got UniformTuckerTensorTrain
 ```
 
 Convert one side, with
@@ -606,7 +608,7 @@ import t3toolbox as t3t
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 x2 = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-frame, frame2 = t3t.MANIFOLD.frame(x), t3t.MANIFOLD.frame(x2)
+frame, frame2 = t3t.MANIFOLD.base_point(x).frame, t3t.MANIFOLD.base_point(x2).frame
 u = t3t.MANIFOLD.randn(frame)
 u2 = t3t.MANIFOLD.randn(frame2)
 try:
@@ -616,15 +618,14 @@ except ValueError as e:
 ```
 
 ```text
-ValueError: Tangent vectors are in different tangent spaces (their frames are not the same frame).
-Linear algebra between tangent vectors requires the same frame; run inside safety.unsafe() to skip this numerical check.
+ValueError: +: the two are at different frames. Coordinates combine at the same frame; run inside safety.unsafe() to skip this numerical check.
 ```
 
 When the frames have different ranks, the message says so instead:
 
 ```python
 y = t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))
-uy = t3t.MANIFOLD.randn(t3t.MANIFOLD.frame(y))
+uy = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(y).frame)
 try:
     u + uy
 except ValueError as e:
@@ -632,7 +633,7 @@ except ValueError as e:
 ```
 
 ```text
-ValueError: Tangent vectors are in different tangent spaces: their frames have different core shapes
+ValueError: +: the two frames have different core shapes
 ```
 
 There are two fixes, and they give different results.
@@ -670,7 +671,7 @@ of four points:
 ```python
 xs = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), stack_shape=(4,))
 u_k = t3t.MANIFOLD.randn(frame, stack_shape=(4,))  # K = (4,), C = ()
-u_c = t3t.MANIFOLD.randn(t3t.MANIFOLD.frame(xs))   # K = (), C = (4,)
+u_c = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(xs).frame)   # K = (), C = (4,)
 print(u_k.stack_shape, u_k.tangent_stack_shape, u_k.frame_stack_shape)
 print(u_c.stack_shape, u_c.tangent_stack_shape, u_c.frame_stack_shape)
 
@@ -683,14 +684,14 @@ except ValueError as e:
 ```text
 (4,) (4,) ()
 (4,) () (4,)
-ValueError: Tangent vectors are in different tangent spaces: their frames have different core shapes
+ValueError: +: the two frames have different core shapes
 ```
 
 Passing `stack_shape=(4,)` to `randn` at the stacked frame makes four vectors at each of four
 points, `K + C = (4, 4)`. That does not add to `u_c` either:
 
 ```python
-u_kc = t3t.MANIFOLD.randn(t3t.MANIFOLD.frame(xs), stack_shape=(4,))
+u_kc = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(xs).frame, stack_shape=(4,))
 print(u_kc.stack_shape)
 try:
     u_kc + u_c
@@ -700,44 +701,40 @@ except ValueError as e:
 
 ```text
 (4, 4)
-ValueError: Tangent vectors have different stack shapes; elementwise linear algebra requires matching stacks (same tangent stack K over the shared frame stack C).
-(4, 4) = self.stack_shape != other.stack_shape = (4,)
+ValueError: +: different stacks K + C: (4, 4) and (4,)
 ```
 
 [Stacked tangent vectors](stacking.md#stacked-tangent-vectors) shows how to split and join each
 stack.
 
-### A tangent vector from a frame and variations
+### A tangent vector from a frame and coordinates
 
-A [`T3Tangent`](#t3toolbox.manifold.T3Tangent) built from a frame and variations checks that they
-fit. The frame stack must be the trailing part of the variations' stack, and each variation core
+A [`T3Tangent`](#t3toolbox.frame_variations_format.T3Tangent) built from a frame and coordinates checks that they
+fit. The frame stack must be the trailing part of the coordinates' stack, and each coordinate
 must have the shape in
-[`variation_shapes`](#t3toolbox.frame_variations_format.T3Frame.variation_shapes):
+[`coordinate_shapes`](#t3toolbox.frame_variations_format.T3Frame.coordinate_shapes):
 
 ```python
 y = t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))
-for other_frame in [t3t.MANIFOLD.frame(xs), t3t.MANIFOLD.frame(y)]:
+for other_frame in [t3t.MANIFOLD.base_point(xs).frame, t3t.MANIFOLD.base_point(y).frame]:
     try:
-        t3t.T3Tangent(other_frame, u.variations)
+        t3t.T3Tangent(other_frame, u.coordinates)
     except ValueError as e:
         print('ValueError:', e)
 
-print(t3t.MANIFOLD.frame(y).variation_shapes)
+print(t3t.MANIFOLD.base_point(y).frame.coordinate_shapes)
 ```
 
 ```text
-ValueError: Inconsistent (T3Frame, T3Variations) pair.
-The frame stack_shape must be the trailing (inner) part of the variation stack_shape.
-(4,) = frame.stack_shape is not a suffix of () = variations.stack_shape
-ValueError: Inconsistent (T3Frame, T3Variations) pair.
-0-th Tucker variation shape(3, 10) does not fit frame hole (2, 10)
+ValueError: T3Tangent: the coordinates have the stack (); it must be K + the frame stack C = (4,)
+ValueError: T3Tangent: coordinates V[0] has shape (3, 10); the frame's slot needs (2, 10)
 (((2, 10), (3, 11), (2, 12)), ((1, 2, 2), (2, 3, 2), (2, 2, 1)))
 ```
 
 ### Ragged and uniform tangent vectors
 
 A ragged tangent vector does not mix with a uniform one, nor a geometry with the other kind of
-object, and the messages do not say why. `MANIFOLD` is for ragged objects and `UNIFORM_MANIFOLD`
+object, and some of the messages do not say why. `MANIFOLD` is for ragged objects and `UNIFORM_MANIFOLD`
 for uniform ones:
 
 ```python
@@ -748,15 +745,15 @@ for expr in ['uu + u', 'u + uu', 't3t.UNIFORM_MANIFOLD.randn(frame)',
              't3t.MANIFOLD.randn(uframe)', 't3t.UNIFORM_MANIFOLD.frame(x)']:
     try:
         eval(expr)
-    except (AttributeError, ValueError) as e:
+    except (AttributeError, TypeError, ValueError) as e:
         print(expr, '->', type(e).__name__ + ':', e)
 ```
 
 ```text
-uu + u -> AttributeError: 'T3Variations' object has no attribute 'masks'
-u + uu -> AttributeError: 'int' object has no attribute 'shape'
+uu + u -> AttributeError: 'T3Tangent' object has no attribute 'variations'
+u + uu -> TypeError: + takes a T3Tangent, not a UT3Tangent
 t3t.UNIFORM_MANIFOLD.randn(frame) -> AttributeError: 'T3Frame' object has no attribute 'masks'
-t3t.MANIFOLD.randn(uframe) -> AttributeError: 'UT3Frame' object has no attribute 'variation_shapes'
+t3t.MANIFOLD.randn(uframe) -> TypeError: ManifoldGeometry.randn: frame must be a T3Frame, got UT3Frame
 t3t.UNIFORM_MANIFOLD.frame(x) -> ValueError: not enough values to unpack (expected 4, got 2)
 ```
 
@@ -835,7 +832,7 @@ For the raw data of a tangent vector, a frame `(down, up, left, right)` and vari
 `(tucker_variations, tt_variations)`,
 [`fv_variation_shapes`](#t3toolbox.backend.algebra.fv_operations.fv_variation_shapes) gives the shapes the
 variations must have at that frame (without stack axes), and building
-[`T3Tangent`](#t3toolbox.manifold.T3Tangent) checks the pair. Here the variations belong to a
+[`T3Tangent`](#t3toolbox.frame_variations_format.T3Tangent) checks the pair. Here the variations belong to a
 point of other ranks:
 
 ```python
@@ -843,13 +840,13 @@ from t3toolbox.backend.algebra import fv_operations
 
 point = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 other = t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))
-frame = t3t.MANIFOLD.frame(point).data
-v = t3t.MANIFOLD.randn(t3t.MANIFOLD.frame(other)).variations.data
+frame = t3t.MANIFOLD.base_point(point).frame.data
+v = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(other).frame).coordinates
 print(fv_operations.fv_variation_shapes(frame)[0])
 print(tuple(V.shape for V in v[0]))
 
 try:
-    t3t.T3Tangent(t3t.T3Frame(*frame), t3t.T3Variations(*v))
+    t3t.T3Tangent(t3t.T3Frame(*frame), v)
 except ValueError as e:
     print('ValueError:', e)
 ```
@@ -857,8 +854,7 @@ except ValueError as e:
 ```text
 ((3, 10), (5, 11), (2, 12))
 ((2, 10), (3, 11), (2, 12))
-ValueError: Inconsistent (T3Frame, T3Variations) pair.
-0-th Tucker variation shape(2, 10) does not fit frame hole (3, 10)
+ValueError: T3Tangent: coordinates V[0] has shape (2, 10); the frame's slot needs (3, 10)
 ```
 
 The raw data of a uniform T3 is `(tucker_supercore, tt_supercore, shape, masks)`, with the masks
@@ -939,20 +935,18 @@ Everything used on this page.
 [`stack`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.stack);
 the masks: [`UT3Masks`](#t3toolbox.uniform_tucker_tensor_train.UT3Masks)
 
-[`T3Tangent`](#t3toolbox.manifold.T3Tangent):
-[`frame`](#t3toolbox.manifold.T3Tangent.frame),
-[`variations`](#t3toolbox.manifold.T3Tangent.variations),
-[`stack_shape`](#t3toolbox.manifold.T3Tangent.stack_shape),
-[`tangent_stack_shape`](#t3toolbox.manifold.T3Tangent.tangent_stack_shape),
-[`frame_stack_shape`](#t3toolbox.manifold.T3Tangent.frame_stack_shape),
-[`to_t3`](#t3toolbox.manifold.T3Tangent.to_t3).
+[`T3Tangent`](#t3toolbox.frame_variations_format.T3Tangent):
+[`coordinates`](#t3toolbox.frame_variations_format.T3Tangent.coordinates),
+[`stack_shape`](#t3toolbox.frame_variations_format.T3Tangent.stack_shape),
+[`tangent_stack_shape`](#t3toolbox.frame_variations_format.T3Tangent.tangent_stack_shape),
+[`frame_stack_shape`](#t3toolbox.frame_variations_format.T3Tangent.frame_stack_shape),
+[`to_t3`](#t3toolbox.frame_variations_format.T3Tangent.to_t3).
 [`T3Frame`](#t3toolbox.frame_variations_format.T3Frame):
-[`variation_shapes`](#t3toolbox.frame_variations_format.T3Frame.variation_shapes).
-[`T3Variations`](#t3toolbox.frame_variations_format.T3Variations).
+[`coordinate_shapes`](#t3toolbox.frame_variations_format.T3Frame.coordinate_shapes).
 [`UT3Tangent`](#t3toolbox.uniform_manifold.UT3Tangent):
 [`from_t3tangent`](#t3toolbox.uniform_manifold.UT3Tangent.from_t3tangent).
 
-Geometries: [`MANIFOLD.frame`](#t3toolbox.manifold.ManifoldGeometry.frame),
+Geometries: [`MANIFOLD.base_point`](#t3toolbox.manifold.ManifoldGeometry.base_point),
 [`MANIFOLD.randn`](#t3toolbox.manifold.ManifoldGeometry.randn),
 [`MANIFOLD.transport`](#t3toolbox.manifold.ManifoldGeometry.transport),
 [`UNIFORM_MANIFOLD.frame`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.frame),

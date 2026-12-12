@@ -62,7 +62,7 @@ FORTY_TWO = (
     + [(t3.TuckerTensorTrain, '%s_%s' % (k, f)) for k in KINDS
        for f in ('ambient_transpose', 'corewise_transpose', 'corewise_hessian')]
     + [(ut3.UniformTuckerTensorTrain, '%s_%s' % (k, f)) for k in KINDS for f in ('corewise_transpose', 'corewise_hessian')]
-    + [(t3m.T3Tangent, '%s_transpose' % k) for k in KINDS]
+    + [(t3m.T3Frame, '%s_transpose' % k) for k in KINDS]
     + [(ut3m.UT3Tangent, '%s_transpose' % k) for k in KINDS])
 
 
@@ -92,7 +92,7 @@ class TestTheSignatures(unittest.TestCase):
         with self.assertRaises(TypeError):
             x.apply_corewise_transpose(ww, residual=np.ones(2))
         with self.assertRaises(TypeError):
-            bapply.tv_apply_transpose(t3m.MANIFOLD.frame(x).data, ww, residual=np.ones(2))
+            bapply.tv_apply_transpose(t3m.MANIFOLD.base_point(x).frame.data, ww, residual=np.ones(2))
 
 
 class Fixture(unittest.TestCase):
@@ -101,7 +101,7 @@ class Fixture(unittest.TestCase):
         self.rng = np.random.default_rng(17)
         np.random.seed(17)
         self.x = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT)
-        self.frame = t3m.MANIFOLD.frame(self.x).data
+        self.frame = t3m.MANIFOLD.base_point(self.x).frame.data
         self.dirs = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT).data
         self.law = InputLaw([0.5 + 1.5 * self.rng.random(n) for n in SHAPE])
 
@@ -164,8 +164,8 @@ def families(kind, order):
          lambda b, s, c, dd: getattr(ut3s, 'ut3_%s_corewise_hessian' % kind)(_upoint(b).data, _packed(s, order),
                                                                             _packed(c), _upoint(dd).data[:2], **o),
          'packed'),
-        ('T3Tangent', 'frame',
-         lambda b, s, c, dd: getattr(t3m.T3Tangent, '%s_transpose' % kind)(bvf.T3Frame(*b), s, c, **o).variations.data,
+        ('T3Frame', 'frame',
+         lambda b, s, c, dd: getattr(bvf.T3Frame(*b), '%s_transpose' % kind)(s, c, **o).coordinates,
          'variations'),
         ('UT3Tangent', 'frame',
          lambda b, s, c, dd: getattr(ut3m.UT3Tangent, '%s_transpose' % kind)(_uframe(b), _pv(s, order), _pv(c),

@@ -12,24 +12,20 @@ import t3toolbox as t3t
 
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-frame = t3t.MANIFOLD.frame(x)
+p = t3t.MANIFOLD.base_point(x)
+frame = p.frame
 u = t3t.MANIFOLD.randn(frame)
 U = u.to_dense()
 
 ur = u.reverse()
-print(ur.frame.is_orthogonal(), ur.frame.allclose(t3t.MANIFOLD.frame(x.reverse())))
+print(ur.frame.is_orthogonal(), p.reverse().to_t3().allclose(x.reverse()))  # at the frame of p.reverse()
 print(np.allclose(ur.to_dense(), U.transpose(2, 1, 0)))
 
 print(ur.is_gauged())
-try:
-    t3t.MANIFOLD.norm(ur)
-except ValueError:
-    print('MANIFOLD.norm raises')
-with t3t.unsafe():
-    print(np.isclose(t3t.MANIFOLD.norm(ur), np.linalg.norm(U)))
-print(np.allclose(t3t.MANIFOLD.project(ur).to_dense(), U.transpose(2, 1, 0)))
+print(np.isclose(t3t.MANIFOLD.norm(ur), np.linalg.norm(U)), np.isclose(ur.coordinate_norm(), np.linalg.norm(U)))
+print(np.allclose(t3t.MANIFOLD.riesz(t3t.T3Cotangent(ur.frame, ur.coordinates)).to_dense(), U.transpose(2, 1, 0)))
 
-ug = t3t.MANIFOLD.project_oblique(ur)
+ug = ur.gauged()
 print(ug.is_gauged(), np.allclose(ug.to_dense(), U.transpose(2, 1, 0)))
 print(np.isclose(t3t.MANIFOLD.norm(ug), np.linalg.norm(U)))
 

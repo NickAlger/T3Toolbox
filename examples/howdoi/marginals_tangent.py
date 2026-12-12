@@ -12,7 +12,7 @@ import t3toolbox as t3t
 
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-u = t3t.MANIFOLD.randn(t3t.MANIFOLD.frame(x))  # a tangent vector at x
+u = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(x).frame)  # a tangent vector at x
 U = u.to_dense()
 
 print(np.allclose(u.to_t3().sum(axis=0).to_dense(), U.sum(axis=0)))

@@ -62,6 +62,11 @@ def close(a, b):
     return bool(np.allclose(np.asarray(a), np.asarray(b), rtol=1e-10, atol=1e-10))
 
 
+def coordinates_close(a, b):
+    """Two coordinate pairs ``(V, H)`` close array by array (a covector has no tensor to compare)."""
+    return all(close(u, w) for fa, fb in zip(a, b) for u, w in zip(fa, fb))
+
+
 class TestPackedVectors(unittest.TestCase):
 
     def setUp(self):
@@ -351,13 +356,13 @@ class TestEveryUniformMethod(unittest.TestCase):
                 c = [rng.standard_normal(np.shape(a)) for a in vr.probe(ww, order)]
                 with self.subTest(case=label, method='probe_transpose'):
                     got = ut3m.UT3Tangent.probe_transpose(v.frame, pw, junked(PackedVectors.pack(c, N=7)), order)
-                    want = t3m.T3Tangent.probe_transpose(vr.frame, ww, c, order)
-                    self.assertTrue(close(got.to_dense(), want.to_dense()))
+                    want = t3m.T3Frame.probe_transpose(vr.frame, ww, c, order)
+                    self.assertTrue(coordinates_close(got.to_t3tangent().coordinates, want.coordinates))
                 ca = rng.standard_normal(np.shape(vr.apply(ww, order)))
                 with self.subTest(case=label, method='apply_transpose'):
                     got = ut3m.UT3Tangent.apply_transpose(v.frame, pw, ca, order)
-                    want = t3m.T3Tangent.apply_transpose(vr.frame, ww, ca, order)
-                    self.assertTrue(close(got.to_dense(), want.to_dense()))
+                    want = t3m.T3Frame.apply_transpose(vr.frame, ww, ca, order)
+                    self.assertTrue(coordinates_close(got.to_t3tangent().coordinates, want.coordinates))
 
     def test_entries_methods(self):
         '''The six entries methods given one index array ``(d,) + W``, against the ragged layer at ``tuple(index)``,
@@ -398,8 +403,8 @@ class TestEveryUniformMethod(unittest.TestCase):
         c = rng.standard_normal(4)
         with self.subTest(method='UT3Tangent.entries_transpose'):
             got = ut3m.UT3Tangent.entries_transpose(v.frame, index, c)
-            want = t3m.T3Tangent.entries_transpose(vr.frame, tuple(index), c)
-            self.assertTrue(close(got.to_dense(), want.to_dense()))
+            want = t3m.T3Frame.entries_transpose(vr.frame, tuple(index), c)
+            self.assertTrue(coordinates_close(got.to_t3tangent().coordinates, want.coordinates))
 
     def test_mode_sizes_and_width_compared(self):
         x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
@@ -1071,7 +1076,7 @@ class TestARaggedMethodGivenAPackedVectors(unittest.TestCase):
     def calls(self):
         '''(row, the call, the per-mode object it is given in another form, a call taking that form, the words before
         the ending).'''
-        x, vr, ww, c, T = self.x, self.vr, self.ww, self.c, t3m.T3Tangent
+        x, vr, ww, c, T = self.x, self.vr, self.ww, self.c, t3m.T3Frame
         return [
             ('O5a', 'TuckerTensorTrain.probe, ww', ww, lambda a: x.probe(a), self.VECTORS),
             ('O5a', 'TuckerTensorTrain.apply, ww', ww, lambda a: x.apply(a), self.VECTORS),
@@ -1085,7 +1090,7 @@ class TestARaggedMethodGivenAPackedVectors(unittest.TestCase):
              lambda a: x.probe_corewise_transpose(ww, a), self.SEED),
             ('O5c', 'TuckerTensorTrain.probe_corewise_hessian, c', c,
              lambda a: x.probe_corewise_hessian(ww, a, x.data), self.W_TILDE),
-            ('O5c', 'T3Tangent.probe_transpose, c', c, lambda a: T.probe_transpose(vr.frame, ww, a), self.SEED),
+            ('O5c', 'T3Frame.probe_transpose, c', c, lambda a: T.probe_transpose(vr.frame, ww, a), self.SEED),
             ('O5d', 'a ragged fit, the batch of the backend: check, y', c,
              lambda a: fb.LeastSquaresBatch('probe', (), ww, a).check(SHAPE),
              'the data y of the probe kind is a tuple or a list of d arrays, one per mode (the ragged form: check '

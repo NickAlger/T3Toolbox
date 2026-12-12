@@ -202,7 +202,7 @@ of a Hessian. A tangent built by `+` / `-` / scalar `*` / `stack_tangents` is ch
 scale; a tangent computed directly (a projection, a gradient) keeps the self-relative check, so the check
 is never stricter than before. Its documented limit: dividing a finite-difference quotient by its step
 divides the recorded scale too, so to certify a computed tangent's gauge, check that tangent itself (see
-[`numerical_contracts.md`](numerical_contracts.md#the-gauge-check-scale-own-norm-or-operand-scale)).
+[`numerical_contracts.md`](numerical_contracts.md#the-gauge-check-relative-to-the-own-norm)).
 Backend callers of `tv_gauge_residual` / `utv_gauge_residual` get the old behaviour bit for bit unless they
 pass the new `scale=`.
 

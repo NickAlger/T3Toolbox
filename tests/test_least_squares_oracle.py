@@ -116,9 +116,9 @@ class Fixture(unittest.TestCase):
         self.rng = np.random.default_rng(41)
         np.random.seed(41)
         self.x, self.target = (t3.TuckerTensorTrain.randn(SHAPE, *RANKS) for _ in range(2))
-        self.frame = t3m.MANIFOLD.frame(self.x)
+        self.frame = t3m.MANIFOLD.base_point(self.x).frame
         self.centers = t3_orthogonal_representations(self.x.data)[1]           # the point at self.frame
-        self.v = t3m.COREWISE.randn(self.frame).variations.data
+        self.v = t3m.COREWISE.randn(self.frame).coordinates
         self.dirs = t3.TuckerTensorTrain.randn(SHAPE, *RANKS).data          # raw directions at (D, L) or (B, G)
 
     def batch(self, kind, order, scale=None):
@@ -246,7 +246,7 @@ class TestTheEngineAdditions(Fixture):
         for C in [(), (2,)]:
             x = t3.TuckerTensorTrain.randn(SHAPE, *RANKS, stack_shape=C)
             xu = ut3.UniformTuckerTensorTrain.from_t3(x, N=7, n=4, r=4)
-            forms = {'ragged frame': t3m.MANIFOLD.frame(x).data, 'ragged point': x.data,
+            forms = {'ragged frame': t3m.MANIFOLD.base_point(x).frame.data, 'ragged point': x.data,
                      'uniform frame': ut3m.UNIFORM_MANIFOLD.frame(xu).data, 'uniform point': xu.data}
             for label, frame in forms.items():
                 with self.subTest(C=C, form=label):

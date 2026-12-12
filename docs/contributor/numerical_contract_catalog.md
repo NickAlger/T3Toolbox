@@ -18,9 +18,9 @@ The question to ask of a property is therefore not "is it usually true here?" bu
 wrong without it?".
 
 The common trap: orthogonality and gauge are **caveats** for a raw coordinate inner product (valid on
-any frame; they only make it equal HS). So `T3Tangent.corewise_inner` checks only same-frame and
-`corewise_norm`, which takes one tangent, checks nothing; the HS `MANIFOLD.inner` checks same-frame,
-orthogonal frame and gauged operands, and `MANIFOLD.norm` the last two.
+any frame; they only make it equal HS). So `T3Tangent.coordinate_dot` checks only same-frame and
+`coordinate_norm`, which takes one tangent, checks nothing; the HS `MANIFOLD.inner` checks same-frame and the
+orthogonal frame and gauges its operands, and `MANIFOLD.norm` checks the orthogonal frame.
 
 ## Reasons for the less obvious entries
 
@@ -30,11 +30,11 @@ orthogonal frame and gauged operands, and `MANIFOLD.norm` the last two.
   frame be a pytree leaf.
 - **`retract` needs an orthogonal frame only, not gauged variations**: it is gauge-invariant (the gauge
   relabels the variations, not the represented step).
-- **`MANIFOLD.project` needs an orthogonal frame**: only then is the gauge projection the HS-orthogonal
-  one.
+- **`MANIFOLD.riesz` and `T3Tangent.gauged` need an orthogonal frame**: only then are the gauge
+  projections the HS-orthogonal one and the tangent-preserving one.
 - **`fitting.LocalModel`** checks only same-frame per call. The frame's orthogonality is a construction
-  invariant (`geometry.frame(x)` produces it), and `evaluate` and the quadratic forms pair through
-  `corewise_inner`, the coordinate metric, so they make no HS claim to check.
+  invariant (`geometry.base_point(x)` produces it), and `evaluate` and the quadratic forms pair through
+  `coordinate_dot`, the coordinate metric, so they make no HS claim to check.
 - **Minimal rank is a precondition of nothing.** Each operation was compared on a minimal and a
   non-minimal orthogonal frame against the dense oracle (the table in the user page): orthogonal plus
   gauged suffices everywhere. Minimal rank survives as the `retract` rank-preservation caveat and as
@@ -51,18 +51,16 @@ orthogonal frame and gauged operands, and `MANIFOLD.norm` the last two.
 
 ## Writing a check
 
-`ManifoldGeometry.norm` (`manifold.py`) shows the whole pattern:
+`_require_orthogonal_frame` (`frame_variations_format.py`), which `ManifoldGeometry.norm` and the other
+members needing an orthonormal frame call, shows the whole pattern:
 
 ```python
-if safety.checks_active(t.frame.data, t.variations.data):
-    atol = safety.effective_rtol(t.frame.data, t.variations.data)
-    safety.require(t.frame.is_orthogonal(atol=atol).all(),
-                   'ManifoldGeometry.norm is the Hilbert-Schmidt metric and requires an '
-                   'orthogonal frame. Use T3Tangent.corewise_norm, or run in unsafe mode.')
-    safety.require(t.is_gauged(atol=atol).all(),
-                   'ManifoldGeometry.norm requires gauged variations. Gauge via '
-                   'ManifoldGeometry.project / project_oblique, use T3Tangent.corewise_norm, '
-                   'or run in unsafe mode.')
+if safety.checks_active(frame.data):
+    atol = safety.effective_rtol(frame.data)
+    safety.require(
+        frame.is_orthogonal(atol=atol).all(),
+        '{} requires an orthonormal frame. Make one with MANIFOLD.base_point(x) or '
+        't3_orthogonal_representations(x), or run in unsafe mode (safety.unsafe()).'.format(who))
 ```
 
 - **The frontend checks; the backend does not.** The backend offers the checkers and residual

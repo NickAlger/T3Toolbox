@@ -46,7 +46,7 @@ and uniform objects except where marked. Backend: `x` is the raw data (`.data`).
 | The non-orthogonal core for every `k` at once | [`t3_orthogonal_representations(x)`](#t3toolbox.frame_variations_format.t3_orthogonal_representations), [`ut3_orthogonal_representations(x)`](#t3toolbox.uniform_frame_variations_format.ut3_orthogonal_representations): the variations | [`t3_orthogonal_representations(x)[1]`](#t3toolbox.backend.algebra.fv_conversions.t3_orthogonal_representations) | [`ut3_orthogonal_representations(x)[1]`](#t3toolbox.backend.algebra.ufv_conversions.ut3_orthogonal_representations) |
 | One SVD at one edge | [`x.down_svd_tucker_core(i)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.down_svd_tucker_core), [`left_svd_tt_core`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.left_svd_tt_core), [`right_svd_tt_core`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.right_svd_tt_core), [`up_svd_tt_core`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.up_svd_tt_core), ragged only | [`t3_down_svd_tucker_core(x, i)`](#t3toolbox.backend.algebra.t3_orthogonalization.t3_down_svd_tucker_core), [`t3_left_svd_tt_core`](#t3toolbox.backend.algebra.t3_orthogonalization.t3_left_svd_tt_core), [`t3_right_svd_tt_core`](#t3toolbox.backend.algebra.t3_orthogonalization.t3_right_svd_tt_core), [`t3_up_svd_tt_core`](#t3toolbox.backend.algebra.t3_orthogonalization.t3_up_svd_tt_core) | none |
 | Is it in left or right form? | [`x.is_left_orthogonal()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.is_left_orthogonal), [`x.is_right_orthogonal()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.is_right_orthogonal) | [`t3_orthogonality_residual(x, 'left')`](#t3toolbox.backend.algebra.t3_orthogonalization.t3_orthogonality_residual) | [`ut3_orthogonality_residual(x, 'left')`](#t3toolbox.backend.algebra.ut3_orthogonalization.ut3_orthogonality_residual) |
-| All four forms at once: the frame | [`T3Frame.from_t3(x)`](#t3toolbox.frame_variations_format.T3Frame.from_t3), [`frame.orthogonalize()`](#t3toolbox.frame_variations_format.T3Frame.orthogonalize) | [`t3_orthogonal_representations(x)[0]`](#t3toolbox.backend.algebra.fv_conversions.t3_orthogonal_representations) | [`ut3_orthogonal_representations(x)[0]`](#t3toolbox.backend.algebra.ufv_conversions.ut3_orthogonal_representations) |
+| All four forms at once: the frame | [`t3_orthogonal_representations(x).frame`](#t3toolbox.frame_variations_format.t3_orthogonal_representations) | [`t3_orthogonal_representations(x)[0]`](#t3toolbox.backend.algebra.fv_conversions.t3_orthogonal_representations) | [`ut3_orthogonal_representations(x)[0]`](#t3toolbox.backend.algebra.ufv_conversions.ut3_orthogonal_representations) |
 | Is the frame orthogonal? | [`frame.is_orthogonal()`](#t3toolbox.frame_variations_format.T3Frame.is_orthogonal) | [`fv_frame_orthogonality_residual(frame)`](#t3toolbox.backend.algebra.fv_operations.fv_frame_orthogonality_residual) | [`ufv_frame_orthogonality_residual(frame)`](#t3toolbox.backend.algebra.ufv_operations.ufv_frame_orthogonality_residual) |
 
 On uniform objects the frame is a `UT3Frame`, built with
@@ -318,15 +318,20 @@ False False
 False False
 ```
 
-`is_right_orthogonal` alone is not enough: a sum has boundary TT ranks 2, its right form passes the
-check, and squashing inside `t3svd` then spoils it. Squash first:
+`is_right_orthogonal` alone is not enough: a sum has boundary TT ranks 2, and its right form passes
+the check. `t3svd` closes the boundary legs with ones, which contracts a vector into the end core and
+spoils its orthogonality, so with `assume_orthogonal=True` it refuses such a leg. Squash the legs
+first, then orthogonalize:
 
 ```python
 s = x + t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 b, _, _ = s.t3svd(max_tt_ranks=2)
 sr = s.down_orthogonalize_tucker_cores().right_orthogonalize_tt_cores()
-a, _, _ = sr.t3svd(max_tt_ranks=2, assume_orthogonal=True)
-print(sr.is_right_orthogonal(), sr.tt_ranks, np.allclose(a.to_dense(), b.to_dense()))
+print(sr.is_right_orthogonal(), sr.tt_ranks)
+try:
+    sr.t3svd(max_tt_ranks=2, assume_orthogonal=True)
+except ValueError as e:
+    print('ValueError:', str(e).split(':')[0])
 
 sr = s.squash_tails().down_orthogonalize_tucker_cores().right_orthogonalize_tt_cores()
 a, _, _ = sr.t3svd(max_tt_ranks=2, assume_orthogonal=True)
@@ -334,7 +339,8 @@ print(sr.is_right_orthogonal(), sr.tt_ranks, np.allclose(a.to_dense(), b.to_dens
 ```
 
 ```text
-True (2, 6, 4, 2) False
+True (2, 6, 4, 2)
+ValueError: t3svd(assume_orthogonal=True) needs the right end core orthogonal, but the right boundary leg is closed and has size 2
 True (1, 6, 4, 1) True
 ```
 
@@ -456,11 +462,12 @@ True
 Complete program: [orthogonalize_frames.py](../../examples/howdoi/orthogonalize_frames.py)
 
 A frame ([`T3Frame`](#t3toolbox.frame_variations_format.T3Frame)) stores four sets of orthonormal
-cores for one point: the down Tucker cores, and the up, left and right TT cores. So it holds the
-left- and right-orthogonal forms of the point side by side; the right one is
-[`frame.to_t3()`](#t3toolbox.frame_variations_format.T3Frame.to_t3).
-[`T3Frame.from_t3`](#t3toolbox.frame_variations_format.T3Frame.from_t3) builds it, the same frame
-as [`MANIFOLD.frame`](#t3toolbox.manifold.ManifoldGeometry.frame):
+cores: the down Tucker cores, and the up, left and right TT cores. With the point's centers it is a
+base point ([`T3BasePoint`](#t3toolbox.frame_variations_format.T3BasePoint)), which holds the
+left- and right-orthogonal forms of the point side by side; the left one is
+[`p.to_t3()`](#t3toolbox.frame_variations_format.T3BasePoint.to_t3).
+[`t3_orthogonal_representations`](#t3toolbox.frame_variations_format.t3_orthogonal_representations)
+builds it, as [`MANIFOLD.base_point`](#t3toolbox.manifold.ManifoldGeometry.base_point) does:
 
 ```python
 import numpy as np
@@ -470,10 +477,11 @@ np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 X = x.to_dense()
 
-frame = t3t.T3Frame.from_t3(x)
+p = t3t.t3_orthogonal_representations(x)
+frame = p.frame
 print(frame.is_orthogonal())
-xl = t3t.TuckerTensorTrain(frame.down_tucker_cores, frame.left_tt_cores)
-xr = frame.to_t3()  # down_tucker_cores with right_tt_cores
+xl = p.to_t3()  # the left cores, then the last TT center
+xr = t3t.TuckerTensorTrain(frame.down_tucker_cores, (p.tt_centers[0],) + frame.right_tt_cores[1:])
 print(xl.is_left_orthogonal(), xr.is_right_orthogonal())
 print(np.allclose(xl.to_dense(), X), np.allclose(xr.to_dense(), X))
 ```
@@ -484,14 +492,13 @@ True True
 True True
 ```
 
-[`frame.orthogonalize()`](#t3toolbox.frame_variations_format.T3Frame.orthogonalize) rebuilds an
-orthogonal frame for the point a frame represents. The `COREWISE` frame, which holds the cores of
-`x` unchanged, is not orthogonal:
+The `COREWISE` frame, which holds the cores of `x` unchanged, is not orthogonal;
+`MANIFOLD.base_point(x)` gives an orthogonal one at the same point:
 
 ```python
 cf = t3t.COREWISE.frame(x)
-of = cf.orthogonalize()
-print(cf.is_orthogonal(), of.is_orthogonal(), np.allclose(of.to_dense(), X))
+op = t3t.MANIFOLD.base_point(x)
+print(cf.is_orthogonal(), op.frame.is_orthogonal(), np.allclose(op.to_t3().to_dense(), X))
 ```
 
 ```text
@@ -514,21 +521,22 @@ True True
 ### Every relative form at once
 
 [`t3_orthogonal_representations`](#t3toolbox.frame_variations_format.t3_orthogonal_representations)
-returns the frame and the **variations**. For this point, variation `k` is the non-orthogonal core of
-the form orthogonal relative to that core: `tt_variations[k]` goes with TT core `k`, and
-`tucker_variations[k]` with Tucker core `k`. Placed between the frame's cores, each rebuilds `x`, and
-each holds its norm. One sweep thus gives all `2d` relative forms:
+returns the frame and the point's **centers**. Center `k` is the non-orthogonal core of the form
+orthogonal relative to that core: `tt_centers[k]` goes with TT core `k`, and `tucker_centers[k]`
+with Tucker core `k`. Placed between the frame's cores, each rebuilds `x`, and each holds its norm.
+One sweep thus gives all `2d` relative forms:
 
 ```python
-frame, var = t3t.t3_orthogonal_representations(x)
+p = t3t.t3_orthogonal_representations(x)
+frame = p.frame
 D, U, L, R = frame.down_tucker_cores, frame.up_tt_cores, frame.left_tt_cores, frame.right_tt_cores
 k = 1
-around_tt = t3t.TuckerTensorTrain(D, L[:k] + (var.tt_variations[k],) + R[k + 1:])
-around_tucker = t3t.TuckerTensorTrain(D[:k] + (var.tucker_variations[k],) + D[k + 1:],
+around_tt = t3t.TuckerTensorTrain(D, L[:k] + (p.tt_centers[k],) + R[k + 1:])
+around_tucker = t3t.TuckerTensorTrain(D[:k] + (p.tucker_centers[k],) + D[k + 1:],
                                       L[:k] + (U[k],) + R[k + 1:])
 print(np.allclose(around_tt.to_dense(), X), np.allclose(around_tucker.to_dense(), X))
-print([bool(np.isclose(np.linalg.norm(H), np.linalg.norm(X))) for H in var.tt_variations],
-      [bool(np.isclose(np.linalg.norm(V), np.linalg.norm(X))) for V in var.tucker_variations])
+print([bool(np.isclose(np.linalg.norm(H), np.linalg.norm(X))) for H in p.tt_centers],
+      [bool(np.isclose(np.linalg.norm(V), np.linalg.norm(X))) for V in p.tucker_centers])
 ```
 
 ```text
@@ -536,7 +544,7 @@ True True
 [True, True, True] [True, True, True]
 ```
 
-Paired with the frame as a tangent vector, these variations are not `x` but `2d` copies of it. What
+Paired with the frame as a tangent vector, these centers are not `x` but `2d` copies of it. What
 frames are for, and the rest of their API: [Tangent vectors](tangent_vectors.md#frames-and-tangent-spaces).
 
 ## Backend
@@ -740,18 +748,15 @@ Everything used on this page.
 [`tt_ranks`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.tt_ranks)
 
 Frames. [`T3Frame`](#t3toolbox.frame_variations_format.T3Frame):
-[`from_t3`](#t3toolbox.frame_variations_format.T3Frame.from_t3),
-[`orthogonalize`](#t3toolbox.frame_variations_format.T3Frame.orthogonalize),
 [`is_orthogonal`](#t3toolbox.frame_variations_format.T3Frame.is_orthogonal),
 [`down_tucker_cores`](#t3toolbox.frame_variations_format.T3Frame.down_tucker_cores),
 [`left_tt_cores`](#t3toolbox.frame_variations_format.T3Frame.left_tt_cores),
 [`up_tt_cores`](#t3toolbox.frame_variations_format.T3Frame.up_tt_cores),
-[`right_tt_cores`](#t3toolbox.frame_variations_format.T3Frame.right_tt_cores),
-[`to_t3`](#t3toolbox.frame_variations_format.T3Frame.to_t3).
+[`right_tt_cores`](#t3toolbox.frame_variations_format.T3Frame.right_tt_cores).
 [`t3_orthogonal_representations`](#t3toolbox.frame_variations_format.t3_orthogonal_representations);
-[`T3Variations`](#t3toolbox.frame_variations_format.T3Variations):
-[`tucker_variations`](#t3toolbox.frame_variations_format.T3Variations.tucker_variations),
-[`tt_variations`](#t3toolbox.frame_variations_format.T3Variations.tt_variations).
+[`T3BasePoint`](#t3toolbox.frame_variations_format.T3BasePoint):
+[`to_t3`](#t3toolbox.frame_variations_format.T3BasePoint.to_t3),
+[`tt_centers`](#t3toolbox.frame_variations_format.T3BasePoint.tt_centers).
 [`ut3_orthogonal_representations`](#t3toolbox.uniform_frame_variations_format.ut3_orthogonal_representations);
 [`UT3Variations`](#t3toolbox.uniform_frame_variations_format.UT3Variations):
 [`tucker_variations`](#t3toolbox.uniform_frame_variations_format.UT3Variations.tucker_variations),
@@ -760,7 +765,7 @@ Frames. [`T3Frame`](#t3toolbox.frame_variations_format.T3Frame):
 [`from_ut3`](#t3toolbox.uniform_frame_variations_format.UT3Frame.from_ut3),
 [`orthogonalize`](#t3toolbox.uniform_frame_variations_format.UT3Frame.orthogonalize),
 [`is_orthogonal`](#t3toolbox.uniform_frame_variations_format.UT3Frame.is_orthogonal).
-[`MANIFOLD.frame`](#t3toolbox.manifold.ManifoldGeometry.frame),
+[`MANIFOLD.base_point`](#t3toolbox.manifold.ManifoldGeometry.base_point),
 [`COREWISE`](#t3toolbox.manifold.COREWISE),
 [`UNIFORM_COREWISE`](#t3toolbox.uniform_manifold.UNIFORM_COREWISE)
 

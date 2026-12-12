@@ -19,14 +19,16 @@ print(zz.allclose(z), zz.corewise_equal(z), same_up_to_sign)
 
 # --- A tangent vector needs its own frame ---
 
-frame = t3t.MANIFOLD.frame(x)
+p = t3t.MANIFOLD.base_point(x)
+frame = p.frame
 u = t3t.MANIFOLD.randn(frame)
-frame_z = t3t.MANIFOLD.frame(z)  # the same point, computed from other cores
+p_z = t3t.MANIFOLD.base_point(z)  # the same point, computed from other cores
+frame_z = p_z.frame
 
-print(frame_z.to_t3().allclose(frame.to_t3()))  # the same point ...
+print(p_z.to_t3().allclose(p.to_t3()))  # the same point ...
 print(t3t.safety.frames_equal(frame_z.data, frame.data))  # ... but another frame
 
-wrong = t3t.T3Tangent(frame_z, u.variations)
+wrong = t3t.T3Tangent(frame_z, u.coordinates)
 moved = t3t.MANIFOLD.transport(u, frame_z)
 print(wrong.to_t3().allclose(u.to_t3()), moved.to_t3().allclose(u.to_t3()))
 try:
@@ -40,4 +42,5 @@ z.save('z.npz')
 print(t3t.TuckerTensorTrain.load('z.npz').corewise_equal(z))
 
 u.save('u.npz')
-print(t3t.T3Tangent.load('u.npz').corewise_equal(u))
+u_loaded = t3t.T3Tangent.load('u.npz')
+print(np.array_equal(u_loaded.to_vector(), u.to_vector()) and bool(u_loaded.frame.allclose(u.frame, rtol=0.0)))

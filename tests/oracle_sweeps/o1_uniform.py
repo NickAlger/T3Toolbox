@@ -6,6 +6,7 @@ import t3toolbox.backend.algebra.ut3_conversions as ut3c
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))   # tests/
 import _derivative_data as dd       # derivative data from the merged methods (P13b)
+import _centers                     # the centers of a carrier frame (temporary bridge)
 
 ORDER = 3
 PAD = dict(N=8, n=5, r=5)
@@ -160,12 +161,13 @@ def sweep(sname, struct, sh, force_pad):
             check('u_retract_fd_jacobian', sname, rep, C, (), K, sh, _retr_fd, tol=1e-2)
             # retract vs ragged retract on the converted tangent (unstacked K, any C): compare dense
             if K == ():
-                rframe, _ = bvf.t3_orthogonal_representations(x)
+                rframe = bvf.t3_orthogonal_representations(x).frame
                 def _retr_vs_ragged():
                     # same tangent in both layers: build ragged tangent from the uniform one via to_t3tangent when unstacked
                     if C: return 0.0
-                    rt = v.to_t3tangent()
-                    return relerr(udense(ut3m.UNIFORM_MANIFOLD.retract(v)), t3m.MANIFOLD.retract(rt).to_dense())
+                    rt = v.to_t3tangent()                      # at the converted frame, with its centers (bridge)
+                    xp = bvf.T3BasePoint(rt.frame, _centers.of(rt.frame.data))
+                    return relerr(udense(ut3m.UNIFORM_MANIFOLD.retract(v)), t3m.MANIFOLD.retract(xp, rt).to_dense())
                 check('u_retract_vs_ragged', sname, rep, C, (), K, sh, _retr_vs_ragged, tol=1e-7)
             # transport / project_ambient (UT3 grad)
             g = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn(shape, tr, ttr, stack_shape=K + C), **(PAD if force_pad else {}))
@@ -211,7 +213,8 @@ def varying_rank():
         # tangents at varying-rank frames
         ts = []
         for x in xs:
-            rb, rv = bvf.t3_orthogonal_representations(x)
+            _p = bvf.t3_orthogonal_representations(x)
+            rb, rv = _p.frame, _p.centers
             ub = ubv.UT3Frame.from_t3frame(rb, **PADB); uv = ubv.UT3Variations.from_t3variations(rv, **PADB)
             ts.append(ut3m.UT3Tangent(ub, uv))
         for K in KS:

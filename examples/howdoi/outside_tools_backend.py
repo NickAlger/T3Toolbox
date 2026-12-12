@@ -21,10 +21,10 @@ v = t3_to_vector(x)
 x_again = t3_from_vector(v, shape, tucker_ranks, tt_ranks)
 print(v.shape, np.allclose(t3_to_dense(x_again), t3_to_dense(x)))
 
-point = t3t.MANIFOLD.frame(t3t.TuckerTensorTrain(*x))
+point = t3t.MANIFOLD.base_point(t3t.TuckerTensorTrain(*x)).frame
 frame = point.data                             # (down, up, left, right) cores
-u = t3t.MANIFOLD.randn(point).variations.data  # (tucker_variations, tt_variations), gauged
-w = t3t.MANIFOLD.randn(point).variations.data
+u = t3t.MANIFOLD.randn(point).coordinates  # (tucker_variations, tt_variations), gauged
+w = t3t.MANIFOLD.randn(point).coordinates
 U, W = tv_operations.tv_to_dense(frame, u), tv_operations.tv_to_dense(frame, w)
 
 c = t3_to_vector(u)

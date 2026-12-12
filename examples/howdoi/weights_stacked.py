@@ -23,7 +23,7 @@ w1 = ws.unstack()[1]
 print(t3t.t3_weighted_norm(xs, w1).shape, w1.is_consistent_with(xs))
 print(np.isclose(t3t.t3_weighted_norm(xs, w1)[0], t3t.t3_weighted_norm(xs.unstack()[0], w1), atol=0))
 
-frame = t3t.MANIFOLD.frame(xs)                  # C = (2,)
+frame = t3t.MANIFOLD.base_point(xs).frame                  # C = (2,)
 fw = t3t.T3FrameWeights.from_t3weights(ws)
 u = t3t.MANIFOLD.randn(frame, stack_shape=(3,))  # K = (3,)
 print(frame.stack_shape, fw.stack_shape, u.stack_shape)
@@ -37,12 +37,12 @@ try:
 except ValueError:
     print('an unstacked metric raises ValueError')
 
-from t3toolbox.frame_variations_format import check_fw_pair
+from t3toolbox.backend.algebra import fv_operations
 
 fw_kc = t3t.T3FrameWeights(*(tuple(np.stack([a, a, a]) for a in f) for f in fw.data))
 print(fw_kc.is_consistent_with(u))
 try:
-    check_fw_pair(frame, fw_kc)  # u.weighted_norm(fw_kc) raises the same error
+    u.weighted_norm(fw_kc)
 except ValueError as e:
     print('ValueError:', str(e).splitlines()[-1])
-print(t3t.fv_absorb_weights(u.variations, fw_kc).stack_shape)
+print(fv_operations.fv_absorb_weights(u.coordinates, fw_kc.data)[0][0].shape[:-2])

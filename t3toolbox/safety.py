@@ -5,7 +5,7 @@
 
 The library distinguishes (see ``docs/contributor/numerical_contract_catalog.md``):
 
-- **consistency / well-formedness** checks (shapes, ranks, ``check_fv_pair``) -- always run, in both
+- **consistency / well-formedness** checks (shapes, ranks, a tangent's coordinates against its frame) -- always run, in both
   modes, at construction. These are *not* governed by this module.
 - **preconditions** -- the operation is numerically wrong without them, but a violation is not
   *malformedness*. These run **only in safe mode**, and every one of them is **numerical**

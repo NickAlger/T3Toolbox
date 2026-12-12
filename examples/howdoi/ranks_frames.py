@@ -18,21 +18,23 @@ x, _, _ = y.t3svd(max_tucker_ranks=(3, 5, 2), max_tt_ranks=(1, 3, 2, 1))  # an a
 n, r = (4, 6, 3), (1, 4, 3, 1)
 x0 = x.resize(x.shape, n, r)
 
-F = t3t.T3Frame.padded(x, n, r)
+P = t3t.T3BasePoint.padded(x, n, r)
+F = P.frame
 print(F.down_ranks, F.left_ranks, F.is_orthogonal())
-print(F.to_t3().allclose(x0))
+print(P.to_t3().allclose(x0))
 
-old = t3m.MANIFOLD.frame(x)
+old = t3m.MANIFOLD.base_point(x).frame
 print(np.array_equal(F.down_tucker_cores[0][:3], old.down_tucker_cores[0]))  # the old frame, bitwise
 
 u = t3m.MANIFOLD.randn(F)
-print(u.tangent_space_dimension == t3m.manifold_dim(x0.structure))
+print(F.tangent_space_dimension == t3m.manifold_dim(x0.structure))
 
 # --- Align the new directions with a tensor ---
 
 hint = y - x  # a T3, or a dense array of the same shape
-Fa, movements = fv_aligned_padded_frame(x, n, r, hint)
-print(Fa.down_ranks, Fa.is_orthogonal(), Fa.to_t3().allclose(x0))
+Pa, movements = fv_aligned_padded_frame(x, n, r, hint)
+Fa = Pa.frame
+print(Fa.down_ranks, Fa.is_orthogonal(), Pa.to_t3().allclose(x0))
 
 captured = lambda frame, h: float(t3m.MANIFOLD.norm(t3m.MANIFOLD.project_ambient(frame, h)))  # norm of the projection
 print(captured(Fa, hint) > 1.5 * captured(F, hint))
@@ -41,18 +43,19 @@ v = t3m.MANIFOLD.project_ambient(F, hint)
 F1, movement = v.align_padded(*x.minimal_ranks)
 print(F1.down_ranks, float(movement) > 0.1)
 
-Fc, _ = fv_aligned_padded_frame(x, n, r, hint, tol=1e-10, max_passes=300)
-_, movement = t3m.MANIFOLD.project_ambient(Fc, hint).align_padded(*x.minimal_ranks)
+Pc, _ = fv_aligned_padded_frame(x, n, r, hint, tol=1e-10, max_passes=300)
+_, movement = t3m.MANIFOLD.project_ambient(Pc.frame, hint).align_padded(*x.minimal_ranks)
 print(float(movement) < 1e-8)
 
 x_big = x.resize(x.shape, (3, 5, 2), (1, 3, 5, 1))  # the same tensor, TT rank 2 not minimal
-v_big = t3m.MANIFOLD.project_ambient(t3t.T3Frame.padded(x_big, n, (1, 4, 5, 1)), hint)
+v_big = t3m.MANIFOLD.project_ambient(t3t.T3BasePoint.padded(x_big, n, (1, 4, 5, 1)).frame, hint)
 print(v_big.align_padded(*x_big.minimal_ranks)[0].is_orthogonal())
 print(v_big.align_padded(x_big.tucker_ranks, x_big.tt_ranks)[0].is_orthogonal())  # wrong
 
 # --- Start from the zero tensor ---
 
 zero = t3t.TuckerTensorTrain.zeros((10, 11, 12), (0, 0, 0), (1, 0, 0, 1))
-Fz, _ = fv_aligned_padded_frame(zero, n, r, y)
-print(Fz.down_ranks, Fz.is_orthogonal(), np.allclose(Fz.to_t3().to_dense(), 0))
-print(captured(Fz, y) > 1.5 * captured(t3t.T3Frame.padded(zero, n, r), y))
+Pz, _ = fv_aligned_padded_frame(zero, n, r, y)
+Fz = Pz.frame
+print(Fz.down_ranks, Fz.is_orthogonal(), np.allclose(Pz.to_t3().to_dense(), 0))
+print(captured(Fz, y) > 1.5 * captured(t3t.T3BasePoint.padded(zero, n, r).frame, y))

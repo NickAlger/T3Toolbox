@@ -278,7 +278,7 @@ class TestLiftAdjoint(unittest.TestCase):
                 for cd in (0.0, 1e-3, 1e-1, 10.0):
                     with self.subTest(structure=name, K=K, C=C, curvature_damping=cd):
                         if name == 'padded':
-                            frame, _ = fvc.t3_orthogonal_representations(padded.data)
+                            frame = fvc.t3_orthogonal_representations(padded.data)[0]
                         else:
                             _, frame, _ = _point_and_frame(struct, C)
                         lf = fvo.fv_lift_factors(frame, fvo.fv_centers_from_carrier_frame(frame), cd)
@@ -325,7 +325,7 @@ class TestDamping(unittest.TestCase):
     def test_finite_at_a_zero_padded_restart(self):
         y = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 2, 2), (1, 2, 2, 1)).t3svd()[0]
         yp = y.resize((5, 6, 7), (3, 3, 2), (1, 3, 2, 1))
-        frame, _ = fvc.t3_orthogonal_representations(yp.data)
+        frame = fvc.t3_orthogonal_representations(yp.data)[0]
         rng = np.random.default_rng(4)
         for K in [(), (3,)]:
             v = _random_variations(frame, K)
@@ -355,7 +355,7 @@ class TestDamping(unittest.TestCase):
             for cd in (0.0, 1e-6):
                 with self.subTest(shape=struct[0], curvature_damping=cd):
                     z = t3.TuckerTensorTrain.zeros(*struct)
-                    frame, _ = fvc.t3_orthogonal_representations(z.data)
+                    frame = fvc.t3_orthogonal_representations(z.data)[0]
                     lf = fvo.fv_lift_factors(frame, fvo.fv_centers_from_carrier_frame(frame), cd)
                     self.assertEqual(float(lf.eps), 0.0)
                     v = _random_variations(frame, (2,))
@@ -404,7 +404,7 @@ class TestDamping(unittest.TestCase):
                             shape, tuple(t + 1 for t in tr), tuple(1 if k in (0, len(shape)) else t + 1
                                                                    for k, t in enumerate(ttr)),
                             sharing=labels)
-                    frame, _ = fvc.t3_orthogonal_representations(x.data)
+                    frame = fvc.t3_orthogonal_representations(x.data)[0]
                     sfd = sharing.fv_shared_frame_data(frame, fvo.fv_centers_from_carrier_frame(frame), groups)
                     vs = fvo.fv_variations_randn(fvo.fv_variation_shapes(frame), (2,))
                     udots = sharing.fv_tied_ambient_directions(vs, sfd)
@@ -851,7 +851,7 @@ class TestFlatSlotsAndVerticalDirections(unittest.TestCase):
     @staticmethod
     def _setup(struct, rng):
         x = t3.TuckerTensorTrain.randn(*struct)
-        frame, _ = fvc.t3_orthogonal_representations(x.data)
+        frame = fvc.t3_orthogonal_representations(x.data)[0]
         theta = (tuple(frame[0]), tuple(frame[2]))                 # the frame's own raw cores (D, L)
         R = rng.standard_normal(struct[0])                         # an ambient tensor (A^T r)
         g = tv.tv_project_dense_onto_tangent_space(frame, R)       # P_X R, gauged coordinates
@@ -914,7 +914,7 @@ class TestFlatSlotsAndVerticalDirections(unittest.TestCase):
         rng = np.random.default_rng(12)
         struct = ((4, 5, 3), (2, 2, 2), (1, 2, 2, 1))
         x = t3.TuckerTensorTrain.randn(*struct)
-        frame, _ = fvc.t3_orthogonal_representations(x.data)
+        frame = fvc.t3_orthogonal_representations(x.data)[0]
         theta = (tuple(frame[0]), tuple(frame[2]))
         A = rng.standard_normal((40, 60))
         y = rng.standard_normal(40)
@@ -2223,7 +2223,7 @@ class TestSharedExactLift(unittest.TestCase):
             for K, C in (((), ()), ((3,), ()), ((), (2,)), ((2,), (2,))):
                 with self.subTest(structure=name, K=K, C=C):
                     x = _shared_unit_point(struct, labels, C)
-                    frame, _ = fvc.t3_orthogonal_representations(x)
+                    frame = fvc.t3_orthogonal_representations(x)[0]
                     sfd = sharing.fv_shared_frame_data(frame, fvo.fv_centers_from_carrier_frame(frame), sharing.validate_sharing(labels, struct[0]))
                     v = tv.tv_orthogonal_gauge_projection(frame, _random_variations(frame, K + C), shared_data=sfd)
                     th = tv.tv_corewise_lift(frame, v, sharing.fv_tied_lift_factors(frame, fvo.fv_centers_from_carrier_frame(frame), 0.0, sfd))
@@ -2252,7 +2252,7 @@ class TestSharedExactLift(unittest.TestCase):
             for K, C in (((), ()), ((3,), ()), ((2,), (2,))):
                 for cd in (0.0, 1e-2, 0.3, 10.0):
                     with self.subTest(structure=name, K=K, C=C, curvature_damping=cd):
-                        frame, _ = fvc.t3_orthogonal_representations(_shared_unit_point(struct, labels, C))
+                        frame = fvc.t3_orthogonal_representations(_shared_unit_point(struct, labels, C))[0]
                         sfd = sharing.fv_shared_frame_data(frame, fvo.fv_centers_from_carrier_frame(frame), sharing.validate_sharing(labels, struct[0]))
                         lf = sharing.fv_tied_lift_factors(frame, fvo.fv_centers_from_carrier_frame(frame), cd, sfd)
                         v = _random_variations(frame, K + C)
@@ -2271,7 +2271,7 @@ class TestSharedExactLift(unittest.TestCase):
         absolute ``eps``; at ``curvature_damping = 0`` it is the tied projection's clipped filter, and the lift
         of a tied tangent recovers exactly the ambient direction the retraction's tied embedding uses."""
         struct, labels = _SH_CEILING
-        frame, _ = fvc.t3_orthogonal_representations(_shared_unit_point(struct, labels))
+        frame = fvc.t3_orthogonal_representations(_shared_unit_point(struct, labels))[0]
         sfd = sharing.fv_shared_frame_data(frame, fvo.fv_centers_from_carrier_frame(frame), sharing.validate_sharing(labels, struct[0]))
         for cd in (0.0, 1e-3):
             lf = sharing.fv_tied_lift_factors(frame, fvo.fv_centers_from_carrier_frame(frame), cd, sfd)

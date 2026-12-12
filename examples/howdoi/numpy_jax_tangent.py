@@ -17,13 +17,13 @@ x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)).to_jax()
 traces = []
 
 @jax.jit
-def step(u):
+def step(p, u):
     traces.append(1)
-    return t3t.MANIFOLD.retract(0.1 * u)
+    return t3t.MANIFOLD.retract(p, 0.1 * u)
 
 for _ in range(3):
-    frame = t3t.MANIFOLD.frame(x)  # a new frame each step
-    x = step(t3t.MANIFOLD.randn(frame))
+    p = t3t.MANIFOLD.base_point(x)  # a new frame each step
+    x = step(p, t3t.MANIFOLD.randn(p.frame))
 print(len(traces), x.tucker_ranks, x.tt_ranks)
 
 ux = t3t.UniformTuckerTensorTrain.from_t3(x)
@@ -40,7 +40,7 @@ print(len(traces), ux.tucker_ranks, ux.tt_ranks)
 
 # --- Safe mode is off under jit ---
 
-frame = t3t.MANIFOLD.frame(x)
+frame = t3t.MANIFOLD.base_point(x).frame
 u = t3t.MANIFOLD.randn(frame)
 g = t3t.COREWISE.randn(frame)  # not gauged
 try:

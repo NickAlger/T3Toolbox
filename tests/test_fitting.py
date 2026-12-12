@@ -51,15 +51,81 @@ GEOMS = {'manifold': t3m.MANIFOLD, 'corewise': t3m.COREWISE}
 RTOL, ATOL = 1e-9, 1e-9
 
 
+def _ragged(t):
+    return isinstance(t, (bvf.T3Tangent, bvf.T3Cotangent))
+
+
+def _raw(t):
+    """The coordinates of a tangent of either layer: ragged ``(V, H)``; uniform the variations' data."""
+    return t.coordinates if _ragged(t) else t.variations.data
+
+
+def _dot(a, b):
+    """The bare coordinate dot of two tangents of either layer."""
+    return a.coordinate_dot(b) if _ragged(a) else a.corewise_inner(b)
+
+
+def _norm(a):
+    return a.coordinate_norm() if _ragged(a) else a.corewise_norm()
+
+
+def _coordinates_close(a, b, rtol, atol):
+    """Per stack element, ``||a - b|| <= atol + rtol * max(||a||, ||b||)`` on the coordinates of two tangents at one
+    frame (what the corewise geometry's vectors are; on the manifold the model's outputs are gauged, so this compares
+    the vectors there too)."""
+    n = len(a.stack_shape)
+    ra, rb = _raw(a)[:2], _raw(b)[:2]
+    dn = cw.corewise_stack_norm(cw.corewise_sub(ra, rb), n)
+    return dn <= atol + rtol * np.maximum(cw.corewise_stack_norm(ra, n), cw.corewise_stack_norm(rb, n))
+
+
+def _randn(geometry, model, stack_shape=(), **kw):
+    """A random tangent at the model's frame (on a shared manifold, at its base point)."""
+    if isinstance(geometry, t3m.SharedManifoldGeometry):
+        return geometry.randn(model._base_point, stack_shape)
+    return geometry.randn(model.frame, stack_shape=stack_shape, **kw)
+
+
+def _retract(geometry, model, p):
+    """The geometry's retraction of ``p`` from the model's point (the companion computed afresh)."""
+    if isinstance(geometry, (t3m.ManifoldGeometry, t3m.SharedManifoldGeometry)):
+        return geometry.retract(model._base_point, p)
+    return geometry.retract(p)
+
+
+def _frames_bitwise(a, b):
+    """Bitwise equal frames of either layer."""
+    return a.corewise_equal(b) if hasattr(a, 'corewise_equal') else cw.corewise_equal(a.data, b.data)
+
+
+def _frame(geometry, x):
+    """The frame a geometry puts at ``x``: the manifold's orthonormal frame, the corewise ``(B, G, G, G)``."""
+    if isinstance(geometry, (t3m.ManifoldGeometry, t3m.SharedManifoldGeometry)):
+        return geometry.base_point(x).frame
+    return geometry.frame(x)
+
+
+def _project(geometry, p, model=None):
+    """``Π p``: the orthogonal gauge projection of ``p``'s coordinates (tied on a shared geometry; the identity on a
+    corewise one). On the ragged manifold, the Riesz map of the same arrays read as a covector."""
+    if isinstance(geometry, t3m.ManifoldGeometry):
+        return geometry.riesz(bvf.T3Cotangent(p.frame, p.coordinates))
+    if isinstance(geometry, t3m.SharedManifoldGeometry):
+        return geometry.riesz(model._base_point, bvf.T3Cotangent(p.frame, p.coordinates),
+                              shared_data=model.backend.geom_aux)
+    return geometry.project(p)
+
+
 def _backend_geometry(geometry, x):
     '''The backend geometry of a frontend one at ``x``, built here, independently of ``fitting.backend_geometry``
     (uniform: ``from_point``, so ``x`` must be minimal).'''
-    sharing = geometry.sharing if isinstance(geometry, sg.SharedGeometry) else None
-    base = geometry.base if isinstance(geometry, sg.SharedGeometry) else geometry
+    sharing = geometry.sharing if isinstance(geometry, (sg.SharedGeometry, t3m.SharedManifoldGeometry)) else None
+    base = (geometry.base if isinstance(geometry, sg.SharedGeometry)
+            else t3m.MANIFOLD if isinstance(geometry, t3m.SharedManifoldGeometry) else geometry)
     if isinstance(x, ut3.UniformTuckerTensorTrain):
         cls = bgeo.UniformManifoldGeometryOps if base is ut3m.UNIFORM_MANIFOLD else bgeo.UniformCorewiseGeometryOps
         return cls.from_point(x.data, sharing)
-    geom = bgeo.ManifoldGeometryOps() if base is t3m.MANIFOLD else bgeo.CorewiseGeometryOps()
+    geom = bgeo.ManifoldGeometryOps() if isinstance(base, t3m.ManifoldGeometry) else bgeo.CorewiseGeometryOps()
     return geom if sharing is None else geom.with_sharing(sharing, x.shape)
 
 
@@ -121,8 +187,8 @@ def dense_probe(T, ww, n_c):
     return out
 
 
-_TRANSPOSE = {'apply': t3m.T3Tangent.apply_transpose, 'entries': t3m.T3Tangent.entries_transpose,
-              'probe': t3m.T3Tangent.probe_transpose}
+_TRANSPOSE = {'apply': t3m.T3Frame.apply_transpose, 'entries': t3m.T3Frame.entries_transpose,
+              'probe': t3m.T3Frame.probe_transpose}
 
 
 def _setup(kind, geom_name, C):
@@ -182,7 +248,7 @@ class TestLocalModel(unittest.TestCase):
                     with self.subTest(kind=kind, geom=geom_name, C=C):
                         s = _setup(kind, geom_name, C)
                         p = _raw_step(s)
-                        Pp_dense = s['geometry'].project(p).to_dense()   # dense(𝒥 Π p); corewise: sum-of-swaps
+                        Pp_dense = _project(s['geometry'], p, s['model']).to_dense()   # dense(𝒥 Π p); corewise: sum-of-swaps
                         res = s['samp_add'](s['r'], s['dense_fwd'](Pp_dense))
                         oracle = 0.5 * s['samp_dot'](res, res)
                         self.assertTrue(np.allclose(s['model'].evaluate(p), oracle, rtol=RTOL, atol=ATOL))
@@ -197,8 +263,8 @@ class TestLocalModel(unittest.TestCase):
                     with self.subTest(kind=kind, geom=geom_name, C=C):
                         s = _setup(kind, geom_name, C)
                         model, p = s['model'], _raw_step(s)
-                        two_form = (model.objective_value + model.gradient.corewise_inner(p)
-                                    + 0.5 * p.corewise_inner(model.gn_hessian(p)))
+                        two_form = (model.objective_value + _dot(model.gradient, p)
+                                    + 0.5 * _dot(p, model.gn_hessian(p)))
                         self.assertTrue(np.allclose(model.evaluate(p), two_form, rtol=RTOL, atol=ATOL))
 
     def test_regularizer(self):
@@ -214,11 +280,11 @@ class TestLocalModel(unittest.TestCase):
                     R = bopt.IdentityRegularizer(lam)
                     model = fitting.local_model(s['geometry'], s['oracle'], s['batch'], s['x'], regularizer=R)
                     p = _raw_step(s)
-                    two_form = (model.objective_value + model.gradient.corewise_inner(p)
-                                + 0.5 * p.corewise_inner(model.gn_hessian(p)))
+                    two_form = (model.objective_value + _dot(model.gradient, p)
+                                + 0.5 * _dot(p, model.gn_hessian(p)))
                     self.assertTrue(np.allclose(model.evaluate(p), two_form, rtol=RTOL, atol=ATOL))
                     self.assertTrue(np.allclose(model.gn_quadratic(p),
-                                                p.corewise_inner(model.gn_hessian(p)), rtol=RTOL, atol=ATOL))
+                                                _dot(p, model.gn_hessian(p)), rtol=RTOL, atol=ATOL))
                     rho = float(R.value(BOPS[geom_name], (model.frame.data[0], model.frame.data[2])))
                     self.assertTrue(np.allclose(model.objective_value, s['c'] + rho, rtol=RTOL, atol=ATOL))
 
@@ -238,11 +304,11 @@ class TestLocalModel(unittest.TestCase):
                 um = fitting.local_model(ug, oracle, batch.pack(N=Xu.N), Xu, regularizer=R)
                 rm = fitting.local_model(rg, oracle, batch, Xr, regularizer=R)
                 p = ug.randn(um.frame)
-                two_form = (um.objective_value + um.gradient.corewise_inner(p)
-                            + 0.5 * p.corewise_inner(um.gn_hessian(p)))
+                two_form = (um.objective_value + _dot(um.gradient, p)
+                            + 0.5 * _dot(p, um.gn_hessian(p)))
                 self.assertTrue(np.allclose(um.evaluate(p), two_form, rtol=RTOL, atol=1e-7))
                 self.assertTrue(np.allclose(um.gn_quadratic(p),
-                                            p.corewise_inner(um.gn_hessian(p)), rtol=RTOL, atol=1e-7))
+                                            _dot(p, um.gn_hessian(p)), rtol=RTOL, atol=1e-7))
                 self.assertTrue(np.allclose(um.objective_value, rm.objective_value, rtol=RTOL, atol=1e-7))
 
     def test_razor_self_containment(self):
@@ -253,10 +319,10 @@ class TestLocalModel(unittest.TestCase):
                     with self.subTest(kind=kind, geom=geom_name, C=C):
                         s = _setup(kind, geom_name, C)
                         model, p = s['model'], _raw_step(s)
-                        Pp = s['geometry'].project(p)
+                        Pp = _project(s['geometry'], p, s['model'])
                         self.assertTrue(np.allclose(model.evaluate(p), model.evaluate(Pp), rtol=RTOL, atol=ATOL))
-                        self.assertTrue(model.gn_hessian(p).allclose(model.gn_hessian(Pp), rtol=RTOL,
-                                                                     atol=ATOL).all())
+                        self.assertTrue(_coordinates_close(model.gn_hessian(p), model.gn_hessian(Pp), RTOL,
+                                                           ATOL).all())
 
     def test_matched_pair(self):
         '''The structural matched pair: MANIFOLD gauges (g, H gauged); COREWISE does NOT (g == the bare 𝒥ᵀr, the
@@ -269,8 +335,8 @@ class TestLocalModel(unittest.TestCase):
                     self.assertTrue(sm['model'].gn_hessian(_raw_step(sm)).is_gauged().all())
 
                     sc = _setup(kind, 'corewise', C)
-                    bare = _TRANSPOSE[kind](sc['frame'], sc['sample'], c=sc['r']).variations.data
-                    gd = sc['model'].gradient.variations.data
+                    bare = _raw(_TRANSPOSE[kind](sc['frame'], sc['sample'], c=sc['r']))
+                    gd = _raw(sc['model'].gradient)
                     for a, b in zip(gd[0] + gd[1], bare[0] + bare[1]):   # corewise gradient == bare 𝒥ᵀr, no Π
                         self.assertTrue(np.allclose(a, b, rtol=1e-10, atol=1e-10))
 
@@ -281,8 +347,8 @@ class TestLocalModel(unittest.TestCase):
                 with self.subTest(kind=kind, geom=geom_name):
                     s = _setup(kind, geom_name, ())
                     model, p, q = s['model'], _raw_step(s), _raw_step(s)
-                    lhs = float(q.corewise_inner(model.gn_hessian(p)))
-                    rhs = float(p.corewise_inner(model.gn_hessian(q)))
+                    lhs = float(_dot(q, model.gn_hessian(p)))
+                    rhs = float(_dot(p, model.gn_hessian(q)))
                     self.assertTrue(np.allclose(lhs, rhs, rtol=RTOL, atol=ATOL))
 
     def test_jacobian_gradient_adjoint(self):
@@ -296,9 +362,9 @@ class TestLocalModel(unittest.TestCase):
                         model, geometry, p = s['model'], s['geometry'], _raw_step(s)
                         Jp = model.jacobian(p)                                    # J p = 𝒥(Π p)
                         z = s['rand_like'](Jp)
-                        gz = geometry.project(_TRANSPOSE[kind](s['frame'], s['sample'], c=z))   # Π 𝒥ᵀ z
+                        gz = _project(geometry, _TRANSPOSE[kind](s['frame'], s['sample'], c=z), s['model'])   # Π 𝒥ᵀ z
                         lhs = s['samp_dot'](z, Jp)
-                        rhs = gz.corewise_inner(p)
+                        rhs = _dot(gz, p)
                         self.assertTrue(np.allclose(lhs, rhs, rtol=RTOL, atol=ATOL))
 
     def test_jacobian_and_gn_quadratic(self):
@@ -311,10 +377,10 @@ class TestLocalModel(unittest.TestCase):
                         model, p = s['model'], _raw_step(s)
                         # gn_quadratic == pᵀ H p (the cheap Cauchy / line-search denominator)
                         self.assertTrue(np.allclose(model.gn_quadratic(p),
-                                                    p.corewise_inner(model.gn_hessian(p)), rtol=RTOL, atol=ATOL))
+                                                    _dot(p, model.gn_hessian(p)), rtol=RTOL, atol=ATOL))
                         # jacobian == the dense forward of the projected tangent (a sequence for probe)
                         Jp = model.jacobian(p)
-                        Jp_oracle = s['dense_fwd'](s['geometry'].project(p).to_dense())
+                        Jp_oracle = s['dense_fwd'](_project(s['geometry'], p, s['model']).to_dense())
                         seq = lambda v: list(v) if isinstance(v, (list, tuple)) else [v]
                         for a, b in zip(seq(Jp), seq(Jp_oracle)):
                             self.assertTrue(np.allclose(a, b, rtol=RTOL, atol=ATOL))
@@ -336,7 +402,7 @@ class TestLocalModel(unittest.TestCase):
                 with self.subTest(kind=kind, geom=geom_name):
                     s = _setup(kind, geom_name, ())
                     other_x = t3.TuckerTensorTrain.randn(SHAPE, TUCKER_RANKS, TT_RANKS)
-                    p_other = s['geometry'].randn(s['geometry'].frame(other_x))
+                    p_other = s['geometry'].randn(_frame(s['geometry'], other_x))
                     with self.assertRaises(ValueError):
                         s['model'].gn_hessian(p_other)
                     with self.assertRaises(ValueError):
@@ -354,15 +420,15 @@ class TestLocalModel(unittest.TestCase):
         '''Manifold gradient/Hessian == the established bare T3Tangent transpose + MANIFOLD.project (apply).'''
         s = _setup('apply', 'manifold', ())
         frame, ww, r, model = s['frame'], s['sample'], s['r'], s['model']
-        ref_g = t3m.MANIFOLD.project(t3m.T3Tangent.apply_transpose(frame, ww, c=r))
-        gd = model.gradient.variations.data
-        for a, b in zip(gd[0] + gd[1], ref_g.variations.data[0] + ref_g.variations.data[1]):
+        ref_g = t3m.MANIFOLD.riesz(frame.apply_transpose(ww, c=r))
+        gd = _raw(model.gradient)
+        for a, b in zip(gd[0] + gd[1], _raw(ref_g)[0] + _raw(ref_g)[1]):
             self.assertTrue(np.allclose(a, b, rtol=0, atol=1e-11))
         V = t3m.MANIFOLD.randn(frame)
-        ref_HV = t3m.MANIFOLD.project(t3m.T3Tangent.apply_transpose(frame, ww, c=V.apply(ww)))
+        ref_HV = t3m.MANIFOLD.riesz(frame.apply_transpose(ww, c=V.apply(ww)))
         Hv = model.gn_hessian(V)
-        for a, b in zip(Hv.variations.data[0] + Hv.variations.data[1],
-                        ref_HV.variations.data[0] + ref_HV.variations.data[1]):
+        for a, b in zip(_raw(Hv)[0] + _raw(Hv)[1],
+                        _raw(ref_HV)[0] + _raw(ref_HV)[1]):
             self.assertTrue(np.allclose(a, b, rtol=0, atol=1e-12))
 
     def test_matches_established_corewise(self):
@@ -376,7 +442,7 @@ class TestLocalModel(unittest.TestCase):
                 with self.subTest(kind=kind, C=C):
                     s = _setup(kind, 'corewise', C)
                     g_ref = getattr(s['x'], ref_method[kind])(s['sample'], c=s['r'])
-                    gd = s['model'].gradient.variations.data
+                    gd = _raw(s['model'].gradient)
                     for a, b in zip(gd[0] + gd[1], g_ref[0] + g_ref[1]):
                         self.assertTrue(np.allclose(a, b, rtol=1e-10, atol=1e-10))
 
@@ -407,15 +473,15 @@ class TestLocalModel(unittest.TestCase):
                     truth = dense_oracle.misfit(kind, Xd, sample, data, omega, order)
                     self.assertTrue(np.allclose(float(fmodel.objective_value), truth, rtol=1e-10))
                     pt = geom.randn(fmodel.frame)
-                    Pp = geom.project(pt).to_dense()
+                    Pp = _project(geom, pt, fmodel).to_dense()
                     for t in (1.0, 2.0):
                         self.assertTrue(np.allclose(float(fmodel.evaluate(pt * t)),
                                                     dense_oracle.misfit(kind, Xd + t * Pp, sample, data, omega, order),
                                                     rtol=1e-9))
-                    self.assertTrue(_bitwise(fmodel.gradient.variations.data, lm.gradient))
-                    p = pt.variations.data
+                    self.assertTrue(_bitwise(_raw(fmodel.gradient), lm.gradient))
+                    p = _raw(pt)
                     self.assertEqual(float(fmodel.gn_quadratic(pt)), float(lm.gn_quadratic(p)))
-                    self.assertTrue(_bitwise(fmodel.gn_hessian(pt).variations.data, lm.hvp(p)))
+                    self.assertTrue(_bitwise(_raw(fmodel.gn_hessian(pt)), lm.hvp(p)))
 
 
 class TestResidualWeighting(unittest.TestCase):
@@ -459,12 +525,12 @@ class TestResidualWeighting(unittest.TestCase):
                 self.assertTrue(np.allclose(float(w.objective_value),
                                             dense_oracle.misfit(kind, s['xd'], sample, y, W, order)))
                 u2 = _model(geom, s['x'], kind, sample, y2, order)
-                self.assertTrue(w.gradient.allclose(u2.gradient, rtol=1e-9, atol=1e-11).all())
+                self.assertTrue(_coordinates_close(w.gradient, u2.gradient, 1e-9, 1e-11).all())
                 p = t3m.COREWISE.randn(w.frame)
                 Jp = w.jacobian(p)                                # Taylor coefficients 𝒥Πp (a list of d arrays)
                 q_oracle = sum(np.sum((W[i].reshape((order + 1, 1, 1)) * fact * Jp[i]) ** 2) for i in range(d))
                 self.assertTrue(np.allclose(float(w.gn_quadratic(p)), q_oracle))
-                self.assertTrue(np.allclose(float(w.gn_quadratic(p)), float(p.corewise_inner(w.gn_hessian(p)))))
+                self.assertTrue(np.allclose(float(w.gn_quadratic(p)), float(_dot(p, w.gn_hessian(p)))))
 
     def test_apply_entries_order_only(self):
         '''apply / entries derivatives take an ORDER-only weight (the dense ½Σ_t (ω_t r_t)²); a per-mode weight
@@ -502,9 +568,9 @@ class TestResidualWeighting(unittest.TestCase):
                 obj_oracle = 0.5 * sum((omega[i] ** 2) * np.sum(r[i] ** 2) for i in range(d))
                 self.assertTrue(np.allclose(float(w.objective_value), obj_oracle))
                 u = fitting.local_model(geom, oracle, LeastSquaresBatch('probe', (), ww, y2), x)
-                self.assertTrue(w.gradient.allclose(u.gradient, rtol=1e-9, atol=1e-11).all())
+                self.assertTrue(_coordinates_close(w.gradient, u.gradient, 1e-9, 1e-11).all())
                 p = t3m.COREWISE.randn(w.frame)
-                self.assertTrue(np.allclose(float(w.gn_quadratic(p)), float(p.corewise_inner(w.gn_hessian(p)))))
+                self.assertTrue(np.allclose(float(w.gn_quadratic(p)), float(_dot(p, w.gn_hessian(p)))))
 
 
 class TestPerModeWeightRowCount(unittest.TestCase):
@@ -602,7 +668,7 @@ class TestUniformLayerLocalModel(unittest.TestCase):
                     self.assertEqual(bool(m.gradient.is_gauged().all()), want_gauged)
                     p = geom.randn(m.frame)
                     self.assertTrue(np.allclose(float(m.gn_quadratic(p)),
-                                                float(p.corewise_inner(m.gn_hessian(p))), rtol=1e-9))
+                                                float(_dot(p, m.gn_hessian(p))), rtol=1e-9))
 
     def test_representation_geometry_must_match(self):
         '''A uniform x with a ragged geometry (or a ragged x with a uniform geometry) is a structural error.'''
@@ -706,7 +772,7 @@ class TestTheUniformSameFrameGuard(unittest.TestCase):
         return ut3m.UT3Tangent(frame, self.variations)
 
     def assert_same_values(self, got, want):
-        for a, b in zip(got.variations.data[:2], want.variations.data[:2]):
+        for a, b in zip(_raw(got)[:2], _raw(want)[:2]):
             self.assertTrue(np.array_equal(np.asarray(a), np.asarray(b)))
 
     def test_a_frame_differing_only_in_its_padding_is_the_model_s_frame(self):
@@ -722,7 +788,7 @@ class TestTheUniformSameFrameGuard(unittest.TestCase):
     @unittest.skipUnless(jax_available, 'jax is not installed')
     def test_a_frame_differing_only_in_its_padding_under_jit(self):
         import jax
-        f = jax.jit(lambda m, q: m.gn_hessian(q).variations.data[:2])
+        f = jax.jit(lambda m, q: _raw(m.gn_hessian(q))[:2])
         want = f(self.model, self.at(self.frame))
         got = f(self.model, self.at(self.junk_frame()))
         for a, b in zip(got, want):
@@ -761,7 +827,7 @@ class TestTheUniformSameFrameGuard(unittest.TestCase):
     def test_a_frame_of_other_rank_masks_is_refused_under_jit(self):
         import jax
         p = self.at(self.other_masks_frame())
-        self.refused(lambda: jax.jit(lambda m, q: m.gn_hessian(q).variations.data[0])(self.model, p),
+        self.refused(lambda: jax.jit(lambda m, q: _raw(m.gn_hessian(q))[0])(self.model, p),
                      "trial tangent must live at the model's frame: its frame has other rank masks, a different "
                      'tangent space')
 
@@ -778,7 +844,7 @@ class TestTheUniformSameFrameGuard(unittest.TestCase):
         if jax_available:
             import jax
             with self.subTest(mode='jit'):
-                self.refused(lambda: jax.jit(lambda m, q: m.gn_hessian(q).variations.data[0])(self.model, p), words)
+                self.refused(lambda: jax.jit(lambda m, q: _raw(m.gn_hessian(q))[0])(self.model, p), words)
 
     def test_a_frame_of_other_mode_sizes_is_refused_in_every_mode(self):
         rng = np.random.default_rng(1)
@@ -809,15 +875,16 @@ class TestTheCallersFrameIsCarried(unittest.TestCase):
         return [('ragged', t3m.MANIFOLD, x, batch), ('uniform', ut3m.UNIFORM_MANIFOLD, ux, batch.pack(N=ux.N))]
 
     def models(self, geometry, x, batch):
-        F_ = geometry.frame(x)
-        given = fitting.local_model(geometry, LeastSquaresOracle(), batch, x, frame=F_)
-        derived = fitting.local_model(geometry, LeastSquaresOracle(), batch, x, frame=F_)
+        start = geometry.base_point(x) if isinstance(geometry, t3m.ManifoldGeometry) else geometry.frame(x)
+        F_ = start.frame if isinstance(start, bvf.T3BasePoint) else start     # ragged: a base point is given
+        given = fitting.local_model(geometry, LeastSquaresOracle(), batch, x, frame=start)
+        derived = fitting.local_model(geometry, LeastSquaresOracle(), batch, x, frame=start)
         derived.__dict__.pop('frame', None)                   # the same backend model, its frame derived
         return F_, given, derived
 
     @staticmethod
     def raw(tangent):
-        return tangent.variations.supercores if isinstance(tangent, ut3m.UT3Tangent) else tangent.variations.data
+        return tangent.variations.supercores if isinstance(tangent, ut3m.UT3Tangent) else _raw(tangent)
 
     def test_the_model_and_its_tangents_are_at_the_callers_frame(self):
         for name, geometry, x, batch in self.cases():
@@ -835,7 +902,7 @@ class TestTheCallersFrameIsCarried(unittest.TestCase):
                 self.assertIsNot(derived.frame, F_)
                 p = geometry.randn(F_)
                 q = (ut3m.UT3Tangent(derived.frame, p.variations) if name == 'uniform'
-                     else t3m.T3Tangent(derived.frame, p.variations))
+                     else t3m.T3Tangent(derived.frame, p.coordinates))
                 self.assertTrue(np.array_equal(given.objective_value, derived.objective_value))
                 self.assertTrue(cw.corewise_equal(self.raw(given.gradient), self.raw(derived.gradient)))
                 self.assertTrue(cw.corewise_equal(self.raw(given.gn_hessian(p)), self.raw(derived.gn_hessian(q))))
@@ -846,7 +913,7 @@ class TestTheCallersFrameIsCarried(unittest.TestCase):
                 model = fitting.local_model(geometry, LeastSquaresOracle(), batch, x)
                 self.assertIsInstance(model.frame, ubv.UT3Frame if name == 'uniform' else bvf.T3Frame)
                 self.assertIs(model.gradient.frame, model.frame)
-                self.assertTrue(model.frame.corewise_equal(geometry.frame(x)))
+                self.assertTrue(_frames_bitwise(model.frame, _frame(geometry, x)))
 
     @unittest.skipUnless(jax_available, 'jax is not installed')
     def test_rebuilt_from_its_pytree_the_frame_is_derived(self):
@@ -858,7 +925,7 @@ class TestTheCallersFrameIsCarried(unittest.TestCase):
                 leaves, treedef = jax.tree_util.tree_flatten(model)
                 rebuilt = jax.tree_util.tree_unflatten(treedef, leaves)
                 self.assertIsNot(rebuilt.frame, F_)
-                self.assertTrue(rebuilt.frame.corewise_equal(F_))
+                self.assertTrue(_frames_bitwise(rebuilt.frame, F_))
                 self.assertTrue(cw.corewise_equal(self.raw(rebuilt.gn_hessian(p)), self.raw(model.gn_hessian(p))))
                 value = jax.jit(lambda m, t: m.gn_quadratic(t))(model, p)          # the guard under a trace
                 self.assertTrue(np.allclose(np.asarray(value), model.gn_quadratic(p), rtol=1e-4))
@@ -992,9 +1059,9 @@ class TestUniformBackendGeometryFromFrame(unittest.TestCase):
                     rm = fitting.local_model(t3m.MANIFOLD, oracle, batch, rx)
                     p = ut3m.UNIFORM_MANIFOLD.randn(m.frame)
                     self.assertTrue(np.allclose(float(m.objective_value), float(rm.objective_value), rtol=1e-10))
-                    self.assertTrue(np.allclose(float(m.gradient.corewise_norm()), float(rm.gradient.corewise_norm()),
+                    self.assertTrue(np.allclose(float(_norm(m.gradient)), float(_norm(rm.gradient)),
                                                 rtol=1e-9))
-                    self.assertTrue(np.allclose(float(m.gn_quadratic(p)), float(p.corewise_inner(m.gn_hessian(p))),
+                    self.assertTrue(np.allclose(float(m.gn_quadratic(p)), float(_dot(p, m.gn_hessian(p))),
                                                 rtol=1e-9))
                     continue
                 reference = bgeo.UniformManifoldGeometryOps.from_point(x.data, sharing)
@@ -1076,7 +1143,7 @@ class TestExactLocalModel(unittest.TestCase):
         self.assertTrue(_bitwise(m.backend.curvature.misfit_gradient, blm.curvature.misfit_gradient))
         junk = {'zero_padding': False} if isinstance(m.frame, ubv.UT3Frame) else {}   # uniform: raw draw in the padding
         for K in Ks:
-            p = geom.randn(m.frame, stack_shape=K, **junk)
+            p = _randn(geom, m, K, **junk)
             raw = coords(p)
             spy = mock.patch.object(bsharing, companion, wraps=getattr(bsharing, companion)) if companion else None
             with (spy if spy is not None else _no_spy()) as called:
@@ -1110,7 +1177,7 @@ class TestExactLocalModel(unittest.TestCase):
                      'matrix': rng.uniform(0.3, 2.0, (d, order + 1))}[wkind]
                 m, blm = _pair(geom, x, 'probe_derivatives', sample, data, order, w, regularizer=reg,
                                hessian='exact')
-                self._check_actions(m, blm, geom, lambda t: t.variations.data)
+                self._check_actions(m, blm, geom, lambda t: _raw(t))
 
     def test_uniform_matches_the_backend_exact_local_model(self):
         '''S8: the exact frontend model on the UNIFORM layer is its backend twin on the same supercores -- every action
@@ -1183,7 +1250,7 @@ class TestExactLocalModel(unittest.TestCase):
                         self.assertIn('g', spy.call_args.args[3])               # it wants g
                         g_ex = ex.gradient
                         self.assertEqual(spy.call_count, 1)                    # read, not recomputed
-                    self.assertTrue(_bitwise(g_ex.variations.data, gn.gradient.variations.data))
+                    self.assertTrue(_bitwise(_raw(g_ex), _raw(gn.gradient)))
 
     def test_hessian_quadratic_and_evaluate_are_mode_dependent(self):
         '''Gauss-Newton: ``hessian`` / ``quadratic`` ARE ``gn_hessian`` / ``gn_quadratic`` and ``evaluate`` is
@@ -1196,28 +1263,28 @@ class TestExactLocalModel(unittest.TestCase):
         gn = _model(t3m.MANIFOLD, x, 'probe_derivatives', sample, data, 1, regularizer=R)
         ex = _model(t3m.MANIFOLD, x, 'probe_derivatives', sample, data, 1, regularizer=R, hessian='exact')
         p = t3m.MANIFOLD.randn(gn.frame)
-        self.assertTrue(_bitwise(gn.hessian(p).variations.data, gn.gn_hessian(p).variations.data))
+        self.assertTrue(_bitwise(_raw(gn.hessian(p)), _raw(gn.gn_hessian(p))))
         self.assertEqual(float(gn.quadratic(p)), float(gn.gn_quadratic(p)))
         Jp_sq = sum(float(np.sum(np.asarray(z) ** 2)) for z in gn.jacobian(p))   # unweighted: ‖𝒥Πp‖²
-        reg_q = float(R.quadratic(gn.backend.geom, gn.backend.frame, p.variations.data))
-        self.assertAlmostEqual(float(gn.evaluate(p)), float(gn.objective_value + gn.gradient.corewise_inner(p))
+        reg_q = float(R.quadratic(gn.backend.geom, gn.backend.frame, _raw(p)))
+        self.assertAlmostEqual(float(gn.evaluate(p)), float(gn.objective_value + _dot(gn.gradient, p))
                                + 0.5 * (Jp_sq + reg_q), delta=1e-12 * abs(float(gn.evaluate(p))))
         for member in ('gn_hessian', 'jacobian'):
             self.assertTrue(_bitwise(getattr(ex, member)(p) if member == 'jacobian'
-                                     else getattr(ex, member)(p).variations.data,
+                                     else _raw(getattr(ex, member)(p)),
                                      getattr(gn, member)(p) if member == 'jacobian'
-                                     else getattr(gn, member)(p).variations.data))
+                                     else _raw(getattr(gn, member)(p))))
         self.assertEqual(float(ex.gn_quadratic(p)), float(gn.gn_quadratic(p)))
         self.assertEqual(float(ex.objective_value), float(gn.objective_value))
         Hp = ex.hessian(p)
-        self.assertLess(_relerr_trees(Hp.variations.data, (ex.gn_hessian(p) + ex.curvature_hessian(p)).variations.data),
+        self.assertLess(_relerr_trees(_raw(Hp), _raw(ex.gn_hessian(p) + ex.curvature_hessian(p))),
                         1e-13)
         q = float(ex.quadratic(p))
         self.assertAlmostEqual(q, float(ex.gn_quadratic(p) + ex.curvature_quadratic(p)), delta=1e-13 * abs(q))
-        self.assertAlmostEqual(q, float(p.corewise_inner(Hp)), delta=1e-12 * abs(q))
+        self.assertAlmostEqual(q, float(_dot(p, Hp)), delta=1e-12 * abs(q))
         self.assertGreater(abs(q - float(gn.quadratic(p))), 1e-3 * abs(q))     # the curvature term is there
         self.assertAlmostEqual(float(ex.evaluate(p)),
-                               float(ex.objective_value + ex.gradient.corewise_inner(p)) + 0.5 * q,
+                               float(ex.objective_value + _dot(ex.gradient, p)) + 0.5 * q,
                                delta=1e-12 * abs(float(ex.evaluate(p))))
 
     def test_hessian_against_a_finite_difference_of_the_riemannian_gradient(self):
@@ -1245,8 +1312,8 @@ class TestExactLocalModel(unittest.TestCase):
                     return t3m.MANIFOLD.project_ambient(m.frame, g.to_t3())
 
                 fd = (grad_at(h) - grad_at(-h)) * (1.0 / (2.0 * h))
-                exact_err = _relerr_trees(m.hessian(p).variations.data, fd.variations.data)
-                gn_err = _relerr_trees(m.gn_hessian(p).variations.data, fd.variations.data)
+                exact_err = _relerr_trees(_raw(m.hessian(p)), _raw(fd))
+                gn_err = _relerr_trees(_raw(m.gn_hessian(p)), _raw(fd))
                 self.assertLess(exact_err, 1e-5)
                 self.assertGreater(gn_err, 1e3 * exact_err)
 
@@ -1263,26 +1330,21 @@ class TestExactLocalModel(unittest.TestCase):
             with self.subTest(case=name):
                 x, sample, data = _ex_problem(_EX_SHAREABLE, 1, 7, rng, sharing=(0, 0, 1))
                 m, blm = _pair(geom, x, 'probe_derivatives', sample, data, 1)
-                p = geom.randn(m.frame) * 0.1
-                with mock.patch.object(sg.SharedGeometry, 'shared_frame_data',
-                                       wraps=sg.SharedGeometry.shared_frame_data, autospec=True) as spy:
+                p = _randn(geom, m) * 0.1
+                with mock.patch.object(bsharing, 'fv_shared_frame_data', wraps=bsharing.fv_shared_frame_data) as spy:
                     y = m.retract(p)
                 self.assertEqual(spy.call_count, 0)                                   # the stored companion
                 self.assertIsInstance(y, t3.TuckerTensorTrain)
-                # the backend model reads the point through its centers (and builds a shared companion from them),
-                # the frontend geometry through the frame's carriers (the bridge, until the frontend has a base
-                # point): equal to rounding
                 dense = lambda cores: np.asarray(t3.TuckerTensorTrain(*cores).to_dense())
-                self.assertLess(_relerr_trees(dense(y.data), dense(geom.retract(p).data)), 1e-12)
-                self.assertLess(_relerr_trees(dense(y.data), dense(blm.retract(p.variations.data))), 1e-12)
+                self.assertLess(_relerr_trees(dense(y.data), dense(_retract(geom, m, p).data)), 1e-12)
+                self.assertLess(_relerr_trees(dense(y.data), dense(blm.retract(_raw(p)))), 1e-12)
                 ex = _model(geom, x, 'probe_derivatives', sample, data, 1, hessian='exact')
-                with mock.patch.object(sg.SharedGeometry, 'shared_frame_data',
-                                       wraps=sg.SharedGeometry.shared_frame_data, autospec=True) as spy:
+                with mock.patch.object(bsharing, 'fv_shared_frame_data', wraps=bsharing.fv_shared_frame_data) as spy:
                     y_ex = ex.retract(p)
                 self.assertEqual(spy.call_count, 0)
                 self.assertTrue(_bitwise(y_ex.data, y.data))
-                self.assertLess(_relerr_trees(dense(y_ex.data), dense(ex.backend.retract(p.variations.data))), 1e-12)
-        other = t3m.MANIFOLD.randn(t3m.MANIFOLD.frame(t3.TuckerTensorTrain.randn(*_EX_SHAREABLE)))
+                self.assertLess(_relerr_trees(dense(y_ex.data), dense(ex.backend.retract(_raw(p)))), 1e-12)
+        other = t3m.MANIFOLD.randn(t3m.MANIFOLD.base_point(t3.TuckerTensorTrain.randn(*_EX_SHAREABLE)).frame)
         with self.assertRaises(ValueError):
             m.retract(other)
         # uniform: the uniform geometry's retract, and the backend uniform model's
@@ -1333,7 +1395,7 @@ class TestExactLocalModel(unittest.TestCase):
         x, sample, data = _ex_problem(_EX_SHAREABLE, 1, 8, rng, sharing=(0, 0, 1))
         geom = sg.shared_corewise((0, 0, 1))
         m, blm = _pair(geom, x, 'probe_derivatives', sample, data, 1, hessian='exact')
-        self._check_actions(m, blm, geom, lambda t: t.variations.data)
+        self._check_actions(m, blm, geom, lambda t: _raw(t))
 
     def test_plain_kinds_match_the_backend_exact_local_model(self):
         '''S10 / S11: the exact frontend model of the plain probe / apply / entries fits is its backend twin -- every
@@ -1363,7 +1425,7 @@ class TestExactLocalModel(unittest.TestCase):
                     setups = [('shared uniform manifold', sg.shared(ut3m.UNIFORM_MANIFOLD, labels), ux)]
                 for name, geom, xx in setups:
                     with self.subTest(kind=kind, setup=name):
-                        coords = ((lambda t: t.variations.supercores) if xx is ux else (lambda t: t.variations.data))
+                        coords = ((lambda t: t.variations.supercores) if xx is ux else (lambda t: _raw(t)))
                         s = tuple(sample) if kind == 'entries' and xx is x else sample   # ragged: d members
                         m, blm = _pair(geom, xx, kind, s, data, None, w, hessian='exact')
                         self.assertTrue(m.is_exact)
@@ -1397,7 +1459,7 @@ class TestExactLocalModel(unittest.TestCase):
                     setups = [('shared uniform manifold', sg.shared(ut3m.UNIFORM_MANIFOLD, labels), ux)]
                 for name, geom, xx in setups:
                     with self.subTest(kind=kind, setup=name):
-                        coords = ((lambda t: t.variations.supercores) if xx is ux else (lambda t: t.variations.data))
+                        coords = ((lambda t: t.variations.supercores) if xx is ux else (lambda t: _raw(t)))
                         m, blm = _pair(geom, xx, kind, (first, pp), data, order, w, hessian='exact')
                         self.assertTrue(m.is_exact)
                         self._check_actions(m, blm, geom, coords)
@@ -1458,23 +1520,24 @@ class TestExactLocalModel(unittest.TestCase):
                 m, blm = _pair(geom, x, 'probe_derivatives', sample, data, order, w, hessian='exact')
                 self.assertTrue(m.is_exact)
                 self.assertIs(m.backend.curvature.geometry_data.lift_factors.shared_data, m.backend.geom_aux)
-                self._check_actions(m, blm, geom, lambda t: t.variations.data, companion='fv_shared_frame_data')
-                p = geom.randn(m.frame)
+                self._check_actions(m, blm, geom, lambda t: _raw(t), companion='fv_shared_frame_data')
+                p = _randn(geom, m)
                 with mock.patch.object(bsharing, 'fv_shared_frame_data', wraps=bsharing.fv_shared_frame_data) as spy:
                     ev, q = m.evaluate(p), m.quadratic(p)
                 self.assertEqual(spy.call_count, 0)                                # the stored companion
-                self.assertAlmostEqual(float(ev), float(m.objective_value + m.gradient.corewise_inner(p))
+                self.assertAlmostEqual(float(ev), float(m.objective_value + _dot(m.gradient, p))
                                        + 0.5 * float(q), delta=1e-12 * abs(float(ev)))
-                p = geom.randn(m.frame) * 0.1
-                self.assertTrue(_bitwise(m.retract(p).data, blm.retract(p.variations.data)))
+                p = _randn(geom, m) * 0.1           # the shared retraction gauges p first: equal to rounding
+                dense = lambda cores: np.asarray(t3.TuckerTensorTrain(*cores).to_dense())
+                self.assertLess(_relerr_trees(dense(m.retract(p).data), dense(blm.retract(_raw(p)))), 1e-12)
                 if name == 'ceiling':                                                   # the tied lift matters
                     gd = blm.curvature.geometry_data
                     untied = dataclasses.replace(blm, curvature=bopt.CurvatureState(blm.curvature.misfit_gradient,
                         dataclasses.replace(gd, lift_factors=fvo.fv_lift_factors(
-                            blm.frame, fvo.fv_centers_from_carrier_frame(blm.frame), 0.0))))
-                    p = geom.randn(m.frame)
-                    self.assertGreater(_relerr_trees(m.curvature_hessian(p).variations.data,
-                                                     untied.curvature_hvp(p.variations.data)), 1e-3)
+                            blm.frame, blm.centers, 0.0))))
+                    p = _randn(geom, m)
+                    self.assertGreater(_relerr_trees(_raw(m.curvature_hessian(p)),
+                                                     untied.curvature_hvp(_raw(p))), 1e-3)
 
     def test_d1_manifold_is_gauss_newton(self):
         '''At d = 1 the manifold's curvature term vanishes (every slot is at maximal rank): the exact model is
@@ -1485,17 +1548,16 @@ class TestExactLocalModel(unittest.TestCase):
         self.assertTrue(m.is_exact)
         self.assertIsNone(m.backend.curvature.geometry_data)
         p = t3m.MANIFOLD.randn(m.frame)
-        self.assertTrue(_bitwise(m.hessian(p).variations.data, m.gn_hessian(p).variations.data))
+        self.assertTrue(_bitwise(_raw(m.hessian(p)), _raw(m.gn_hessian(p))))
         self.assertEqual(float(m.quadratic(p)), float(m.gn_quadratic(p)))
         self.assertEqual(float(m.curvature_quadratic(p)), 0.0)
-        self.assertTrue(all(not np.any(a) for a in _flat(m.curvature_hessian(p).variations.data)))
+        self.assertTrue(all(not np.any(a) for a in _flat(_raw(m.curvature_hessian(p)))))
 
 
 class TestFiniteDifferenceHessianCheckInSafeMode(unittest.TestCase):
-    """S7b (I-38, the S0b report's section 5 finding): ``MANIFOLD.norm(H_fd - hessian(p))`` -- the
-    finite-difference verification of the exact Hessian along the retraction -- used to raise in safe mode,
-    because the near-cancelling difference was gauge-checked against its own tiny norm. Measured against its
-    operands' scale it passes, at every step size."""
+    """``MANIFOLD.norm(H_fd - hessian(p))`` -- the finite-difference verification of the exact Hessian along the
+    retraction -- runs in safe mode at every step size: the near-cancelling difference, whose coordinates are gauged
+    only to roundoff relative to the operands, is gauged by the metric itself."""
 
     def setUp(self):
         np.random.seed(0)
@@ -1519,14 +1581,14 @@ class TestFiniteDifferenceHessianCheckInSafeMode(unittest.TestCase):
             Hp = mx.hessian(p)
             for h in (1e-4, 1e-6):
                 with self.subTest(direction=name, h=h):
-                    gp = M.project_ambient(mx.frame, model_at(M.retract(p * h)).gradient.to_t3())
-                    gm = M.project_ambient(mx.frame, model_at(M.retract(p * (-h))).gradient.to_t3())
+                    gp = M.project_ambient(mx.frame, model_at(M.retract(mx._base_point, p * h)).gradient.to_t3())
+                    gm = M.project_ambient(mx.frame, model_at(M.retract(mx._base_point, p * (-h))).gradient.to_t3())
                     D = (gp - gm) * (1.0 / (2 * h)) - Hp
-                    self.assertLess(float(D.corewise_norm() / Hp.corewise_norm()), 1e-5)     # FD agrees
-                    # discriminating: self-relative, the difference looks ungauged (the pre-S7b raise)
-                    self.assertGreater(float(tvo.tv_gauge_residual(mx.frame.data, D.variations.data)), 1e-9)
-                    self.assertLess(float(D.gauge_residual), 1e-13)
-                    self.assertTrue(np.isclose(float(M.norm(D)), float(D.corewise_norm())))   # no raise
+                    self.assertLess(float(_norm(D) / _norm(Hp)), 1e-5)     # FD agrees
+                    # discriminating: self-relative, the difference looks ungauged (what the gauge check used to read)
+                    self.assertGreater(float(tvo.tv_gauge_residual(mx.frame.data, _raw(D))), 1e-9)
+                    self.assertTrue(np.isclose(float(M.norm(D)), float(np.linalg.norm(D.to_dense())),
+                                               rtol=1e-8, atol=0.0))                    # no raise: the tensor's norm
 
 
 if __name__ == '__main__':

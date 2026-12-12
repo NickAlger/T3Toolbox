@@ -6,8 +6,11 @@ import unittest
 
 import t3toolbox.frame_variations_format as bvf
 import t3toolbox.tucker_tensor_train as t3
+import t3toolbox.manifold as t3m
 import t3toolbox.backend.base.corewise as cw
 import t3toolbox.backend.algebra.fv_conversions as fvc
+import t3toolbox.backend.algebra.fv_operations as fvo
+import t3toolbox.backend.algebra.t3_operations as t3_operations
 
 np.random.seed(0)
 tol = 1e-9
@@ -16,7 +19,7 @@ randn = np.random.randn
 
 
 def _random_frame_variations(structure):
-    """Build a consistent (T3Frame, T3Variations) pair from a rank spec.
+    """Build a frame and coordinates ``(V, H)`` that fill its slots, from a rank spec.
 
     structure = (shape, down_ranks, up_ranks, left_ranks, right_ranks, stack_shape)
         down_ranks, up_ranks:  len=d
@@ -36,7 +39,7 @@ def _random_frame_variations(structure):
     V = tuple(rnd(*(stack_shape + (nU, N)))       for nU, N       in zip(up_ranks, shape))
     H = tuple(rnd(*(stack_shape + (rL, nD, rRn))) for rL, nD, rRn in zip(left_ranks[:-1], down_ranks, right_ranks[1:]))
 
-    return bvf.T3Frame(D, U, L, R), bvf.T3Variations(V, H)
+    return bvf.T3Frame(D, U, L, R), (V, H)
 
 
 def _good_frame_cores():
@@ -55,10 +58,16 @@ def _slice_frame(frame, idx):
     return bvf.T3Frame(tuple(map(s, down)), tuple(map(s, up)), tuple(map(s, left)), tuple(map(s, right)))
 
 
-def _slice_variations(var, idx):
-    """The unstacked T3Variations at stack index ``idx``."""
+def _slice_coordinates(var, idx):
+    """The unstacked coordinates at stack index ``idx``."""
     s = lambda C: np.asarray(C)[idx]
-    return bvf.T3Variations(tuple(map(s, var.tucker_variations)), tuple(map(s, var.tt_variations)))
+    return tuple(map(s, var[0])), tuple(map(s, var[1]))
+
+
+def _slot_t3(index, frame, coordinates):
+    """The T3 of one slot term (the backend ``fv_to_t3``), its frame cores broadcast to the coordinates' stack."""
+    return t3.TuckerTensorTrain(*t3_operations.t3_broadcast_to_common_stack(
+        *fvc.fv_to_t3(index, frame.data, coordinates)))
 
 
 class TestFrameVariationsFormat(unittest.TestCase):
@@ -102,23 +111,27 @@ class TestFrameVariationsFormat(unittest.TestCase):
                     self.assertEqual(right_ranks, frame.right_ranks)
                     self.assertEqual(STACK_SHAPE, frame.stack_shape)
                     self.assertEqual(structure, frame.structure)
-                    self.assertEqual(self._expected_variation_shapes(structure), frame.variation_shapes)
+                    self.assertEqual(self._expected_variation_shapes(structure), frame.coordinate_shapes)
                     self.assertEqual((frame.down_tucker_cores, frame.up_tt_cores,
                                       frame.left_tt_cores, frame.right_tt_cores), frame.data)
 
-    def test_t3variations_properties(self):
+    def test_tangent_properties(self):
         for FRAME_STRUCTURE in self.frame_structures:
             shape, down_ranks, up_ranks, left_ranks, right_ranks = FRAME_STRUCTURE
             for STACK_SHAPE in self.stack_shapes:
                 structure = FRAME_STRUCTURE + (STACK_SHAPE,)
                 with self.subTest(FRAME_STRUCTURE=FRAME_STRUCTURE, STACK_SHAPE=STACK_SHAPE):
-                    _, variations = _random_frame_variations(structure)
-
-                    self.assertEqual(len(shape), variations.d)
-                    self.assertEqual(shape, variations.shape)
-                    self.assertEqual(STACK_SHAPE, variations.stack_shape)
-                    self.assertEqual(self._expected_variation_shapes(structure), variations.variation_shapes)
-                    self.assertEqual((variations.tucker_variations, variations.tt_variations), variations.data)
+                    frame, coordinates = _random_frame_variations(structure)
+                    for cls in (bvf.T3Tangent, bvf.T3Cotangent):
+                        v = cls(frame, coordinates)
+                        self.assertEqual(len(shape), v.d)
+                        self.assertEqual(shape, v.shape)
+                        self.assertEqual((), v.tangent_stack_shape)
+                        self.assertEqual(STACK_SHAPE, v.frame_stack_shape)
+                        self.assertEqual(self._expected_variation_shapes(structure),
+                                         tuple(tuple(c.shape[len(STACK_SHAPE):] for c in fam) for fam in v.coordinates))
+                        self.assertEqual((v.tucker_coordinates, v.tt_coordinates), v.coordinates)
+                        self.assertEqual((frame.data, v.coordinates), v.data)
 
     def test_t3frame_validate_raises(self):
         # Each corruption introduces exactly one inconsistency into an otherwise-valid set of cores.
@@ -143,7 +156,9 @@ class TestFrameVariationsFormat(unittest.TestCase):
         D, U, L, R = _good_frame_cores()
         bvf.T3Frame(D, U, L, R)  # must not raise
 
-    def test_t3variations_validate_raises(self):
+    def test_coordinates_validate_raises(self):
+        # Coordinates that do not fill the frame's slots raise, for a tangent, a cotangent and a base point's centers.
+        frame = bvf.T3Frame(*_good_frame_cores())
         def good():
             V = (randn(3, 14), randn(4, 15))         # (nU_i, N_i)
             H = (randn(1, 4, 2), randn(2, 5, 1))     # (rL_i, nD_i, rR_(i+1))
@@ -155,37 +170,37 @@ class TestFrameVariationsFormat(unittest.TestCase):
             ("tt variation not 3-tensor", lambda V, H: (V, (randn(1, 4),) + H[1:])),
             ("inconsistent stack shape", lambda V, H: ((randn(2, 3, 14),) + V[1:], H)),
         ]
-        for label, corrupt in corruptions:
-            with self.subTest(corruption=label):
-                V, H = good()
-                with self.assertRaises(ValueError):
-                    bvf.T3Variations(*corrupt(V, H))
+        for cls in (bvf.T3Tangent, bvf.T3Cotangent, bvf.T3BasePoint):
+            cls(frame, good())                                   # consistent: must not raise
+            for label, corrupt in corruptions:
+                with self.subTest(cls=cls.__name__, corruption=label):
+                    V, H = good()
+                    with self.assertRaises(ValueError):
+                        cls(frame, corrupt(V, H))
 
-    def test_check_fv_pair(self):
+    def test_coordinates_fit_the_slots(self):
         structure = ((14, 15, 16), (4, 5, 6), (3, 4, 5), (1, 2, 3, 1), (1, 3, 2, 1), ())
-        frame, variations = _random_frame_variations(structure)
-        bvf.check_fv_pair(frame, variations)  # consistent: must not raise
+        frame, (V, H) = _random_frame_variations(structure)
+        bvf.T3Tangent(frame, (V, H))  # consistent: must not raise
 
-        V, H = variations.tucker_variations, variations.tt_variations
-
-        # Tucker variation does not fit a frame hole
+        # Tucker coordinates do not fit a slot
         badV = (randn(V[0].shape[-2] + 1, V[0].shape[-1]),) + V[1:]
         with self.assertRaises(ValueError):
-            bvf.check_fv_pair(frame, bvf.T3Variations(badV, H))
+            bvf.T3Tangent(frame, (badV, H))
 
-        # TT variation does not fit a frame hole
+        # TT coordinates do not fit a slot
         badH = (randn(H[0].shape[-3] + 1, H[0].shape[-2], H[0].shape[-1]),) + H[1:]
         with self.assertRaises(ValueError):
-            bvf.check_fv_pair(frame, bvf.T3Variations(V, badH))
+            bvf.T3Tangent(frame, (V, badH))
 
-    def test_check_fv_pair_stacking(self):
-        # A variation may carry extra OUTER tangent-stack axes V; consistency requires the frame
-        # stack G to be the trailing (inner) part of the variation stack (variation stack = V + G).
+    def test_coordinates_stacking(self):
+        # Coordinates may carry extra OUTER stack axes K; the frame stack C must be the trailing (inner) part of the
+        # coordinates' stack (K + C). A base point's centers have the stack C exactly.
         def variations_with_stack(frame, full_stack):
-            VV_shapes, HH_shapes = frame.variation_shapes
+            VV_shapes, HH_shapes = frame.coordinate_shapes
             VV = tuple(randn(*(full_stack + s)) for s in VV_shapes)
             HH = tuple(randn(*(full_stack + s)) for s in HH_shapes)
-            return bvf.T3Variations(VV, HH)
+            return VV, HH
 
         STRUCT = ((14, 15, 16), (4, 5, 6), (3, 4, 5), (1, 2, 3, 1), (1, 3, 2, 1))
 
@@ -193,14 +208,18 @@ class TestFrameVariationsFormat(unittest.TestCase):
         for FRAME_STACK, TANGENT_STACK in [((), ()), ((), (4,)), ((2,), ()), ((2,), (4,)), ((2, 3), (4,))]:
             with self.subTest(case="ok", FRAME_STACK=FRAME_STACK, TANGENT_STACK=TANGENT_STACK):
                 frame, _ = _random_frame_variations(STRUCT + (FRAME_STACK,))
-                bvf.check_fv_pair(frame, variations_with_stack(frame, TANGENT_STACK + FRAME_STACK))
+                v = bvf.T3Tangent(frame, variations_with_stack(frame, TANGENT_STACK + FRAME_STACK))
+                self.assertEqual((TANGENT_STACK, FRAME_STACK), (v.tangent_stack_shape, v.frame_stack_shape))
+                if TANGENT_STACK:
+                    with self.assertRaises(ValueError):
+                        bvf.T3BasePoint(frame, variations_with_stack(frame, TANGENT_STACK + FRAME_STACK))
 
         # frame stack G is NOT a suffix of the variation stack -> raises
         for FRAME_STACK, VAR_STACK in [((2,), (3,)), ((2,), ()), ((2, 3), (2,)), ((2, 3), (4, 2))]:
             with self.subTest(case="bad", FRAME_STACK=FRAME_STACK, VAR_STACK=VAR_STACK):
                 frame, _ = _random_frame_variations(STRUCT + (FRAME_STACK,))
                 with self.assertRaises(ValueError):
-                    bvf.check_fv_pair(frame, variations_with_stack(frame, VAR_STACK))
+                    bvf.T3Tangent(frame, variations_with_stack(frame, VAR_STACK))
 
     def test_stack_unstack(self):
         for FRAME_STRUCTURE in self.frame_structures:
@@ -212,8 +231,13 @@ class TestFrameVariationsFormat(unittest.TestCase):
                     # round trips
                     frame2 = bvf.T3Frame.stack(frame.unstack())
                     self.assertLessEqual(float(cw.corewise_norm(cw.corewise_sub(frame.data, frame2.data))), tol)
-                    variations2 = bvf.T3Variations.stack(variations.unstack())
-                    self.assertLessEqual(float(cw.corewise_norm(cw.corewise_sub(variations.data, variations2.data))), tol)
+                    for cls in (bvf.T3Tangent, bvf.T3Cotangent):
+                        v = cls(frame, variations)
+                        v2 = cls.stack_frame(v.unstack_frame())
+                        self.assertLessEqual(float(cw.corewise_norm(cw.corewise_sub(v.data, v2.data))), tol)
+                    p = bvf.T3BasePoint(frame, variations)
+                    p2 = bvf.T3BasePoint.stack(p.unstack())
+                    self.assertLessEqual(float(cw.corewise_norm(cw.corewise_sub(p.data, p2.data))), tol)
 
                     # an unstacked leaf equals the manually sliced sub-frame
                     idx = tuple(0 for _ in STACK_SHAPE)
@@ -236,17 +260,17 @@ class TestFrameVariationsFormat(unittest.TestCase):
                 structure = FRAME_STRUCTURE + (STACK_SHAPE,)
                 frame, variations = _random_frame_variations(structure)
                 D, U, L, R = frame.data
-                V, H = variations.data
+                V, H = variations
                 for ii in range(d):
                     with self.subTest(FRAME_STRUCTURE=FRAME_STRUCTURE, STACK_SHAPE=STACK_SHAPE,
                                       ii=ii, kind="TT"):
-                        x = bvf.fv_to_t3((True, ii), frame, variations)
+                        x = _slot_t3((True, ii), frame, variations)
                         self._equal_cores(x.tucker_cores, D)
                         self._equal_cores(x.tt_cores, L[:ii] + (H[ii],) + R[ii + 1:])
 
                     with self.subTest(FRAME_STRUCTURE=FRAME_STRUCTURE, STACK_SHAPE=STACK_SHAPE,
                                       ii=ii, kind="Tucker"):
-                        x = bvf.fv_to_t3((False, ii), frame, variations)
+                        x = _slot_t3((False, ii), frame, variations)
                         self._equal_cores(x.tucker_cores, D[:ii] + (V[ii],) + D[ii + 1:])
                         self._equal_cores(x.tt_cores, L[:ii] + (U[ii],) + R[ii + 1:])
 
@@ -262,20 +286,20 @@ class TestFrameVariationsFormat(unittest.TestCase):
                     frame, _ = _random_frame_variations(FRAME_STRUCTURE + (BASE_G,))
                     rnd = lambda *s: np.random.randn(*s)
                     VG = V + BASE_G
-                    tuck_shapes, tt_shapes = frame.variation_shapes
-                    var = bvf.T3Variations(
+                    tuck_shapes, tt_shapes = frame.coordinate_shapes
+                    var = (
                         tuple(rnd(*(VG + s)) for s in tuck_shapes),
                         tuple(rnd(*(VG + s)) for s in tt_shapes),
                     )
                     for ii in range(d):
                         for use_tt in (True, False):
-                            term = bvf.fv_to_t3((use_tt, ii), frame, var)
+                            term = _slot_t3((use_tt, ii), frame, var)
                             self.assertEqual(VG, term.stack_shape)  # valid uniform-stack T3
                             term_dense = np.asarray(term.to_dense())
                             for idx in np.ndindex(*VG):
                                 g_idx = idx[len(idx) - len(BASE_G):] if BASE_G else ()
-                                ref = bvf.fv_to_t3((use_tt, ii), _slice_frame(frame, g_idx),
-                                                   _slice_variations(var, idx))
+                                ref = _slot_t3((use_tt, ii), _slice_frame(frame, g_idx),
+                                               _slice_coordinates(var, idx))
                                 self.check_relerr(np.asarray(ref.to_dense()), term_dense[idx])
 
     # ----------------------------------------------------------------------
@@ -299,13 +323,16 @@ class TestFrameVariationsFormat(unittest.TestCase):
         STRUCT = ((5, 6, 4), (2, 3, 2), (1, 2, 2, 1))
         for C in [(), (2,)]:
             x = t3.TuckerTensorTrain.randn(*STRUCT, stack_shape=C)
-            frame, var = bvf.t3_orthogonal_representations(x)
-            for obj in (frame, var):
+            p = bvf.t3_orthogonal_representations(x)
+            frame = p.frame
+            var = t3m.MANIFOLD.randn(frame, (3,))
+            for obj in (frame, p, var, bvf.T3Cotangent(frame, var.coordinates)):
                 self.assertEqual(int(np.prod(STRUCT[0])), obj.size)            # dense element count
-                self.assertEqual(sum(int(c.size) for fam in obj.data for c in fam), obj.data_size)
+                arrays = obj.data if obj is frame else obj.data[0] + obj.data[1]
+                self.assertEqual(sum(int(c.size) for fam in arrays for c in fam), obj.data_size)
                 self.assertFalse(obj.contains_jax)
-                cp = obj.copy(); cp.data[0][0][...] = 7.0                      # copy is independent
-                self.assertFalse(np.allclose(np.asarray(obj.data[0][0]), 7.0))
+                cp = obj.copy(); (cp.data if obj is frame else cp.data[1])[0][0][...] = 7.0   # copy is independent
+                self.assertFalse(np.allclose(np.asarray((obj.data if obj is frame else obj.data[1])[0][0]), 7.0))
                 self.assertIn(type(obj).__name__, repr(obj))                   # concise repr (no array dump)
                 self.assertNotIn("array", repr(obj))
             self.assertEqual(                                                  # structural minimal ranks
@@ -313,17 +340,18 @@ class TestFrameVariationsFormat(unittest.TestCase):
                 frame.minimal_ranks)
             try:
                 import jax  # noqa: F401
-                self.assertTrue(frame.to_jax().contains_jax and var.to_jax().contains_jax)
-                self.assertFalse(frame.to_jax().to_numpy().contains_jax)
+                self.assertTrue(frame.to_jax().contains_jax and var.to_jax().contains_jax and p.to_jax().contains_jax)
+                self.assertFalse(frame.to_jax().to_numpy().contains_jax or p.to_jax().to_numpy().contains_jax)
             except ImportError:
                 pass
 
     def test_constructors(self):
-        # T3Frame.from_t3 / random_orthogonal / random_orthogonal_like; T3Variations zeros/randn/unit/_like.
+        # the frame of t3_orthogonal_representations / random_orthogonal / random_orthogonal_like; zeros / unit /
+        # zeros_like on tangents and cotangents.
         STRUCT = ((5, 6, 4), (2, 3, 2), (1, 2, 2, 1))
         x = t3.TuckerTensorTrain.randn(*STRUCT, stack_shape=(2,))
-        b = bvf.T3Frame.from_t3(x)
-        b2, _ = bvf.t3_orthogonal_representations(x)
+        b = bvf.t3_orthogonal_representations(x).frame
+        b2 = bvf.t3_orthogonal_representations(x).frame
         self.assertEqual(b.structure, b2.structure)
         self.assertTrue(b.is_orthogonal().all())
         ro = bvf.T3Frame.random_orthogonal(*STRUCT, stack_shape=(2,))
@@ -331,33 +359,42 @@ class TestFrameVariationsFormat(unittest.TestCase):
         self.assertEqual((STRUCT[0], STRUCT[1], STRUCT[2], (2,)),
                          (ro.shape, ro.down_ranks, ro.left_ranks, ro.stack_shape))
         self.assertEqual(b.structure, bvf.T3Frame.random_orthogonal_like(b).structure)
-        vs = b.variation_shapes
-        z = bvf.T3Variations.zeros(vs, stack_shape=(2,))
-        self.assertTrue(all(np.all(np.asarray(c) == 0) for c in z.tucker_variations + z.tt_variations))
-        self.assertEqual((5, 6, 4), bvf.T3Variations.randn(vs, stack_shape=(2,)).shape)
-        u = bvf.T3Variations.unit(vs, (True, 1, (0, 1, 0)), stack_shape=(2,))   # tt core 1, entry (0,1,0)
-        self.assertEqual(2, sum(int(np.count_nonzero(np.asarray(c)))            # one '1' per stack element
-                                for c in u.tucker_variations + u.tt_variations))
-        self.assertEqual(b.stack_shape, bvf.T3Variations.zeros_like(b).stack_shape)
-        self.assertEqual(z.stack_shape, bvf.T3Variations.randn_like(z).stack_shape)
+        for cls in (bvf.T3Tangent, bvf.T3Cotangent):
+            z = cls.zeros(b, stack_shape=(3,))
+            self.assertEqual(((3,), (2,)), (z.tangent_stack_shape, z.frame_stack_shape))
+            self.assertTrue(all(np.all(np.asarray(c) == 0) for c in z.tucker_coordinates + z.tt_coordinates))
+            u = cls.unit(b, (True, 1, (0, 1, 0)))                               # tt core 1, entry (0,1,0)
+            self.assertEqual(2, sum(int(np.count_nonzero(np.asarray(c)))        # one '1' per stack element
+                                    for c in u.tucker_coordinates + u.tt_coordinates))
+            self.assertEqual(((3,), (2,)), (cls.zeros_like(z).tangent_stack_shape, cls.zeros_like(z).frame_stack_shape))
+        self.assertEqual((5, 6, 4), t3m.MANIFOLD.randn(b, stack_shape=(2,), entrywise=True).shape)
 
     def test_to_from_vector(self):
-        # T3Variations.to_vector / from_vector round-trip (flat length == stored DOF).
+        # to_vector / from_vector round-trip (flat length == the coordinates' entries).
         frame = bvf.T3Frame.random_orthogonal((5, 6, 4), (2, 3, 2), (1, 2, 2, 1), stack_shape=(2,))
-        var = bvf.T3Variations.randn(frame.variation_shapes, stack_shape=(3, 2))
-        flat = var.to_vector()
-        self.assertEqual((var.data_size,), flat.shape)
-        var2 = bvf.T3Variations.from_vector(flat, frame.variation_shapes, stack_shape=(3, 2))
-        self.assertEqual(0.0, cw.corewise_relerr(var.data, var2.data))
+        for cls in (bvf.T3Tangent, bvf.T3Cotangent):
+            var = cls(frame, t3m.MANIFOLD.randn(frame, stack_shape=(3,), entrywise=True).coordinates)
+            flat = var.to_vector()
+            self.assertEqual((var.data_size - frame.data_size,), flat.shape)
+            var2 = cls.from_vector(flat, frame, tangent_stack_shape=(3,))
+            self.assertEqual(0.0, cw.corewise_relerr(var.coordinates, var2.coordinates))
 
     def test_save_load(self):
         import tempfile, os
-        frame = bvf.T3Frame.random_orthogonal((5, 6, 4), (2, 3, 2), (1, 2, 2, 1), stack_shape=(2,))
-        var = bvf.T3Variations.randn(frame.variation_shapes, stack_shape=(2,))
+        p = bvf.t3_orthogonal_representations(t3.TuckerTensorTrain.randn((5, 6, 4), (2, 3, 2), (1, 2, 2, 1),
+                                                                          stack_shape=(2,)))
+        frame = p.frame
+        var = t3m.MANIFOLD.randn(frame, stack_shape=(3,), entrywise=True)
         d = tempfile.mkdtemp()
-        for obj, loader, name in [(frame, bvf.T3Frame.load, 'b'), (var, bvf.T3Variations.load, 'v')]:
+        for obj, loader, name in [(frame, bvf.T3Frame.load, 'b'), (p, bvf.T3BasePoint.load, 'p'),
+                                  (var, bvf.T3Tangent.load, 'v'),
+                                  (bvf.T3Cotangent(frame, var.coordinates), bvf.T3Cotangent.load, 'g')]:
             f = os.path.join(d, name + '.npz'); obj.save(f)
-            self.assertEqual(0.0, cw.corewise_relerr(obj.data, loader(f).data))
+            loaded = loader(f)
+            self.assertIs(type(loaded), type(obj))
+            self.assertTrue(all(np.array_equal(a, b) for a, b in zip(*(
+                [c for fam in (o.data if o is frame or isinstance(o, bvf.T3Frame) else o.data[0] + o.data[1])
+                 for c in fam] for o in (obj, loaded)))))
 
     def test_reverse(self):
         # T3Frame.reverse stays orthogonal with reversed shape; reverse is an involution.
@@ -367,148 +404,154 @@ class TestFrameVariationsFormat(unittest.TestCase):
         self.assertEqual(STRUCT[0][::-1], rb.shape)
         self.assertTrue(rb.is_orthogonal().all())
         self.assertEqual(frame.structure, rb.reverse().structure)
-        var = bvf.T3Variations.randn(frame.variation_shapes, stack_shape=(2,))
-        self.assertEqual(0.0, cw.corewise_relerr(var.data, var.reverse().reverse().data))
+        var = t3m.MANIFOLD.randn(frame, stack_shape=(3,), entrywise=True)
+        self.assertEqual(0.0, cw.corewise_relerr(var.coordinates, var.reverse().reverse().coordinates))
+        self.check_relerr(var.to_dense().transpose(0, 1, 4, 3, 2), var.reverse().to_dense())   # K + C + modes
+        x = t3.TuckerTensorTrain.randn(*STRUCT, stack_shape=(2,))
+        p = bvf.t3_orthogonal_representations(x)
+        self.check_relerr(x.to_dense().transpose(0, 3, 2, 1), p.reverse().to_t3().to_dense())
 
-    def test_variations_arithmetic(self):
-        # T3Variations corewise +,-,*,neg correspond to tangent linearity; sum_stack reduces the stack.
-        import t3toolbox.manifold as t3m
+    def test_tangent_arithmetic(self):
+        # +, -, *, / and unary - on coordinates are the tensors' linear algebra; sum_tangents sums the stack K.
         frame = bvf.T3Frame.random_orthogonal((5, 6, 4), (2, 3, 2), (1, 2, 2, 1))
-        a = t3m.COREWISE.randn(frame).variations
-        b = t3m.COREWISE.randn(frame).variations
-        dn = lambda var: np.asarray(t3m.T3Tangent(frame, var).to_dense())
+        a = t3m.MANIFOLD.randn(frame, entrywise=True)
+        b = t3m.MANIFOLD.randn(frame, entrywise=True)
+        dn = lambda v: np.asarray(v.to_dense())
         self.check_relerr(dn(a) + dn(b), dn(a + b))
         self.check_relerr(dn(a) - dn(b), dn(a - b))
         self.check_relerr(2.5 * dn(a), dn(2.5 * a))
+        self.check_relerr(dn(a) / 4.0, dn(a / 4.0))
         self.check_relerr(-dn(a), dn(-a))
-        vs = bvf.T3Variations.randn(frame.variation_shapes, stack_shape=(3,))
-        self.assertEqual((), vs.sum_stack().stack_shape)
+        vs = t3m.MANIFOLD.randn(frame, stack_shape=(3,), entrywise=True)
+        self.assertEqual((), vs.sum_tangents().tangent_stack_shape)
+        self.check_relerr(dn(vs).sum(axis=0), dn(vs.sum_tangents()))
 
-    def test_to_t3_to_dense(self):
-        # T3Frame.to_t3 / to_dense reconstruct the base point (== the original T3 for a consistent frame).
+    def test_base_point_to_t3(self):
+        # T3BasePoint.to_t3 is the point; as_tangent is the point as a vector of its own tangent space.
         STRUCT = ((5, 6, 4), (2, 3, 2), (1, 2, 2, 1))
         for C in [(), (2,)]:
             x = t3.TuckerTensorTrain.randn(*STRUCT, stack_shape=C)
-            frame = bvf.T3Frame.from_t3(x)
-            self.check_relerr(np.asarray(x.to_dense()), np.asarray(frame.to_dense()))
-            self.check_relerr(np.asarray(x.to_dense()), np.asarray(frame.to_t3().to_dense()))
-            self.assertEqual(x.shape, frame.to_t3().shape)
+            p = bvf.t3_orthogonal_representations(x)
+            self.check_relerr(np.asarray(x.to_dense()), np.asarray(p.to_t3().to_dense()))
+            self.check_relerr(np.asarray(x.to_dense()), np.asarray(p.as_tangent().to_dense()))
+            self.assertEqual(x.shape, p.to_t3().shape)
 
-    def test_orthogonalize_is_consistent(self):
-        # orthogonalize() reconstructs the same base point as a valid orthogonal frame; is_consistent()
-        # is True for a from_t3 frame and False when the left/right reconstructions disagree.
-        for C in [(), (2,)]:
-            x = t3.TuckerTensorTrain.randn((5, 6, 4), (3, 4, 3), (1, 2, 3, 1), stack_shape=C)
-            frame = bvf.T3Frame.from_t3(x)
-            b2 = frame.orthogonalize()
-            b2.validate()
-            self.assertTrue(b2.is_orthogonal().all())
-            self.check_relerr(np.asarray(x.to_dense()), np.asarray(b2.to_dense()))
-            self.assertTrue(frame.is_consistent().all())
-            # perturb the left cores only -> left/right reconstructions no longer agree
-            bad = bvf.T3Frame(frame.down_tucker_cores, frame.up_tt_cores,
-                              tuple(c + 0.1 * np.random.randn(*c.shape) for c in frame.left_tt_cores),
-                              frame.right_tt_cores)
-            self.assertFalse(bad.is_consistent().all())
+    @staticmethod
+    def _center_terms(frame, centers):
+        """The dense tensor of every center alone in its slot (Tucker slots, then TT slots), and the point ``P``
+        (``Hc[d-1]`` in its slot), for one unstacked frame, contracted here: boundary legs closed with ones."""
+        def dense(tucker, tt):
+            out = np.ones(tt[0].shape[0])
+            for B, G in zip(tucker, tt):
+                out = np.einsum('...a,anb,nN->...Nb', out, G, B)
+            return out @ np.ones(out.shape[-1])
+        D, U, L, R = frame
+        V, H = centers
+        d = len(D)
+        terms = [dense(D[:i] + (V[i],) + D[i + 1:], L[:i] + (U[i],) + R[i + 1:]) for i in range(d)]
+        terms += [dense(D, L[:i] + (H[i],) + R[i + 1:]) for i in range(d)]
+        return terms, terms[-1]
 
-    # ---- is_consistent through the cached consistency_residual (graded messages, P4) ----
     def test_consistency_residual_is_the_dense_definition(self):
-        # ||T(D, L) - T(D, R)|| / max(1, ||T(D, R)||) per stack element, on hand-made (inconsistent) frames:
-        # the stores' two dense reconstructions, formed here, against the residual through the cores.
+        # max over the 2d centers of ||T_i - P|| / max(1, ||P||), per stack element, P = Hc[d-1] in its slot: on
+        # random frames and centers (tails in both stores), against dense tensors formed here.
         structure = ((5, 6, 4), (3, 4, 2), (2, 3, 3), (2, 2, 3, 2), (3, 2, 2, 1))     # tails in both stores
         for C in [(), (2,), (2, 3)]:
             with self.subTest(C=C):
-                frame, _ = _random_frame_variations(structure + (C,))
-                through_left = t3.TuckerTensorTrain(frame.down_tucker_cores, frame.left_tt_cores).to_dense()
-                through_right = t3.TuckerTensorTrain(frame.down_tucker_cores, frame.right_tt_cores).to_dense()
-                modes = tuple(range(len(C), through_left.ndim))
-                expected = (np.sqrt(np.sum((through_left - through_right) ** 2, axis=modes))
-                            / np.maximum(1.0, np.sqrt(np.sum(through_right ** 2, axis=modes))))
-                residual = frame.consistency_residual
+                frame, centers = _random_frame_variations(structure + (C,))
+                p = bvf.T3BasePoint(frame, centers)
+                residual = p.consistency_residual
                 self.assertEqual(residual.shape, C)
-                self.assertTrue(np.all(expected > 1e-3))
-                self.assertLess(float(np.max(np.abs(residual - expected) / expected)), 1e-12)
-                self.assertFalse(frame.is_consistent().any())
+                for idx in np.ndindex(*C):
+                    at = lambda fams: tuple(tuple(np.asarray(c)[idx] for c in fam) for fam in fams)
+                    terms, P = self._center_terms(at(frame.data), at(centers))
+                    expected = max(np.linalg.norm(T - P) for T in terms) / max(1.0, np.linalg.norm(P))
+                    self.assertGreater(expected, 1e-3)
+                    self.assertLess(abs(float(residual[idx]) - expected) / expected, 1e-12)
+                    np.testing.assert_allclose(np.asarray(p.to_t3().to_dense())[idx], P,
+                                               atol=1e-12 * np.linalg.norm(P))
+                self.assertFalse(p.is_consistent().any())
 
-    def test_is_consistent_passes_a_library_built_frame_and_fails_a_perturbed_store(self):
+    def test_is_consistent_passes_a_library_built_base_point_and_fails_a_perturbed_center(self):
         for C in [(), (2,), (2, 3)]:
             with self.subTest(C=C):
                 x = t3.TuckerTensorTrain.randn((5, 6, 4), (3, 4, 3), (1, 2, 3, 1), stack_shape=C)
-                frame = bvf.T3Frame.from_t3(x)
-                self.assertEqual(frame.is_consistent().shape, C)
-                self.assertTrue(frame.is_consistent().all())
-                self.assertLess(float(np.max(frame.consistency_residual)), 1e-12)
-                self.assertTrue(frame.is_consistent(rtol=1e-12).all())                # rtol is the threshold
-                for name in ('left_tt_cores', 'right_tt_cores'):
-                    for site in range(3):
-                        cores = list(getattr(frame, name))
-                        cores[site] = cores[site] * (1.0 + 0.1 * np.random.randn(*cores[site].shape))
-                        stores = dict(down_tucker_cores=frame.down_tucker_cores, up_tt_cores=frame.up_tt_cores,
-                                      left_tt_cores=frame.left_tt_cores, right_tt_cores=frame.right_tt_cores)
-                        stores[name] = tuple(cores)
-                        bad = bvf.T3Frame(**stores)
-                        self.assertFalse(bad.is_consistent().any(), (name, site))
+                p = bvf.t3_orthogonal_representations(x)
+                self.assertEqual(p.is_consistent().shape, C)
+                self.assertTrue(p.is_consistent().all())
+                self.assertLess(float(np.max(p.consistency_residual)), 1e-12)
+                self.assertTrue(p.is_consistent(rtol=1e-12).all())                    # rtol is the threshold
+                for family in (0, 1):
+                    for site in range(3 - family):                                  # Hc[d-1] is the point itself
+                        centers = [list(p.centers[0]), list(p.centers[1])]
+                        c = centers[family][site]
+                        centers[family][site] = c * (1.0 + 0.1 * np.random.randn(*c.shape))
+                        bad = bvf.T3BasePoint(p.frame, (tuple(centers[0]), tuple(centers[1])))
+                        self.assertFalse(bad.is_consistent().any(), (family, site))
                         self.assertTrue(bad.is_consistent(rtol=10.0).all())           # a loose threshold passes it
 
     def test_is_consistent_is_per_stack_element(self):
         x = t3.TuckerTensorTrain.randn((5, 6, 4), (3, 4, 3), (1, 2, 3, 1), stack_shape=(3,))
-        frame = bvf.T3Frame.from_t3(x)
-        right = list(frame.right_tt_cores)
-        core = right[1].copy()
+        p = bvf.t3_orthogonal_representations(x)
+        H = list(p.tt_centers)
+        core = H[1].copy()
         core[2] *= 1.5                                                    # stack element 2 only
-        right[1] = core
-        bad = bvf.T3Frame(frame.down_tucker_cores, frame.up_tt_cores, frame.left_tt_cores, tuple(right))
+        H[1] = core
+        bad = bvf.T3BasePoint(p.frame, (p.tucker_centers, tuple(H)))
         self.assertTrue(np.array_equal(bad.is_consistent(), np.array([True, True, False])))
 
     def test_consistency_residual_is_computed_once(self):
-        # cached like orthogonality_residual: a frame checked again and again is contracted once, and the cache
-        # is the frame's own (another frame computes its own).
+        # cached like orthogonality_residual: a base point checked again and again is contracted once, and the cache
+        # is the base point's own (another computes its own).
         import unittest.mock as mock
-        import t3toolbox.backend.algebra.fv_operations as fvo
         x = t3.TuckerTensorTrain.randn((10, 11, 12), (3, 4, 3), (1, 2, 2, 1))
-        frame = bvf.T3Frame.from_t3(x)
-        other = bvf.T3Frame.from_t3(x)
-        with mock.patch.object(fvo, 'fv_frame_consistency_residual',
-                               wraps=fvo.fv_frame_consistency_residual) as backend_checker:
-            self.assertNotIn('consistency_residual', frame.__dict__)
-            self.assertTrue(frame.is_consistent())
+        p = bvf.t3_orthogonal_representations(x)
+        other = bvf.t3_orthogonal_representations(x)
+        with mock.patch.object(fvo, 'fv_centers_consistency_residual',
+                               wraps=fvo.fv_centers_consistency_residual) as backend_checker:
+            self.assertNotIn('consistency_residual', p.__dict__)
+            self.assertTrue(p.is_consistent())
             self.assertEqual(backend_checker.call_count, 1)
-            self.assertIn('consistency_residual', frame.__dict__)
-            self.assertTrue(frame.is_consistent(rtol=1e-12))
-            first = frame.consistency_residual
-            self.assertIs(frame.consistency_residual, first)
+            self.assertIn('consistency_residual', p.__dict__)
+            self.assertTrue(p.is_consistent(rtol=1e-12))
+            first = p.consistency_residual
+            self.assertIs(p.consistency_residual, first)
             self.assertEqual(backend_checker.call_count, 1)                # three more uses, no more calls
-            self.assertIs(backend_checker.call_args.args[0], frame.data)   # the frame's raw data, as it is
+            self.assertIs(backend_checker.call_args.args[0], p.frame.data)  # the frame's raw data, as it is
             self.assertTrue(other.is_consistent())
             self.assertEqual(backend_checker.call_count, 2)
 
     def test_is_consistent_forms_no_dense_tensor(self):
         # d = 12, N = 100: the dense tensor has 1e24 entries and could not be allocated; the check returns.
         x = t3.TuckerTensorTrain.randn((100,) * 12, (5,) * 12, (1,) + (4,) * 11 + (1,))
-        frame = bvf.T3Frame.from_t3(x)
-        verdict = frame.is_consistent(rtol=1e-12)
-        self.assertTrue(bool(verdict))
-        right = list(frame.right_tt_cores)
-        right[7] = 1.01 * right[7]
-        bad = bvf.T3Frame(frame.down_tucker_cores, frame.up_tt_cores, frame.left_tt_cores, tuple(right))
-        self.assertLess(abs(float(bad.consistency_residual) - 0.01 / 1.01), 1e-10)
+        p = bvf.t3_orthogonal_representations(x)
+        self.assertTrue(bool(p.is_consistent(rtol=1e-12)))
+        H = list(p.tt_centers)
+        H[7] = 1.01 * H[7]                                          # that center's tensor is 1.01 x
+        bad = bvf.T3BasePoint(p.frame, (p.tucker_centers, tuple(H)))
+        xn = float(x.norm())
+        self.assertLess(abs(float(bad.consistency_residual) - 0.01 * xn / max(1.0, xn)), 1e-10)
         self.assertFalse(bool(bad.is_consistent()))
 
     def test_allclose(self):
-        # T3Frame.allclose compares represented base points (gauge-invariant); T3Variations.allclose
-        # compares variations corewise.
+        # T3Frame.allclose and T3BasePoint.allclose compare the stored arrays; a tangent's compares vectors.
         for C in [(), (2,)]:
             x = t3.TuckerTensorTrain.randn((5, 6, 4), (3, 4, 3), (1, 2, 3, 1), stack_shape=C)
-            frame = bvf.T3Frame.from_t3(x)
+            p = bvf.t3_orthogonal_representations(x)
+            frame = p.frame
             self.assertTrue(frame.allclose(frame).all())
-            self.assertTrue(frame.allclose(frame.orthogonalize()).all())  # same point, possibly different gauge
+            self.assertTrue(frame.allclose(frame.copy()).all())
+            self.assertFalse(frame.allclose(bvf.t3_orthogonal_representations(-x).frame).all())  # same space, other cores
             y = t3.TuckerTensorTrain.randn((5, 6, 4), (3, 4, 3), (1, 2, 3, 1), stack_shape=C)
-            self.assertFalse(frame.allclose(bvf.T3Frame.from_t3(y)).all())
+            self.assertFalse(frame.allclose(bvf.t3_orthogonal_representations(y).frame).all())
+            self.assertTrue(p.allclose(p.copy()).all())
+            self.assertFalse(p.allclose(bvf.T3BasePoint(frame, (p.tucker_centers, tuple(2 * c for c in p.tt_centers)))).all())
 
-            _, variations = bvf.t3_orthogonal_representations(x)
-            self.assertTrue(variations.allclose(variations).all())
-            self.assertFalse(variations.allclose(variations * 2.0).all())
-            self.assertTrue(variations.allclose(variations + variations * 1e-12).all())
+            v = t3m.MANIFOLD.randn(frame, entrywise=True)
+            self.assertTrue(v.allclose(v).all())
+            self.assertFalse(v.allclose(v * 2.0).all())
+            self.assertTrue(v.allclose(v + v * 1e-12).all())
+            self.assertTrue(v.allclose(v.gauged()).all())                   # the same vector in other coordinates
 
     def _assert_orthonormal(self, gram, n):
         # gram has shape stack_shape + (n, n); each stacked block must be the identity
@@ -520,11 +563,11 @@ class TestFrameVariationsFormat(unittest.TestCase):
             for STACK_SHAPE in self.stack_shapes:
                 x = t3.TuckerTensorTrain.randn(*T3_STRUCTURE, stack_shape=STACK_SHAPE)
                 with self.subTest(T3_STRUCTURE=T3_STRUCTURE, STACK_SHAPE=STACK_SHAPE):
-                    frame, variations = bvf.t3_orthogonal_representations(x)
+                    p = bvf.t3_orthogonal_representations(x)
                     x_dense = x.to_dense()
                     for ii in range(x.d):
-                        self.check_relerr(x_dense, bvf.fv_to_t3((True, ii), frame, variations).to_dense())
-                        self.check_relerr(x_dense, bvf.fv_to_t3((False, ii), frame, variations).to_dense())
+                        self.check_relerr(x_dense, _slot_t3((True, ii), p.frame, p.centers).to_dense())
+                        self.check_relerr(x_dense, _slot_t3((False, ii), p.frame, p.centers).to_dense())
 
     def test_orthogonal_representations_frame_orthogonality(self):
         # D: down-orthogonal (all i); U: up-orthogonal (all i);
@@ -533,7 +576,7 @@ class TestFrameVariationsFormat(unittest.TestCase):
             for STACK_SHAPE in self.stack_shapes:
                 x = t3.TuckerTensorTrain.randn(*T3_STRUCTURE, stack_shape=STACK_SHAPE)
                 with self.subTest(T3_STRUCTURE=T3_STRUCTURE, STACK_SHAPE=STACK_SHAPE):
-                    frame, _ = bvf.t3_orthogonal_representations(x)
+                    frame = bvf.t3_orthogonal_representations(x).frame
                     D = [np.asarray(c) for c in frame.down_tucker_cores]
                     U = [np.asarray(c) for c in frame.up_tt_cores]
                     L = [np.asarray(c) for c in frame.left_tt_cores]
@@ -561,9 +604,9 @@ class TestFrameVariationsFormat(unittest.TestCase):
 
         y = (x + x).data                                             # boundary bonds become 2
         self.assertEqual(np.asarray(y[1][0]).shape[-3], 2)
-        frame_t2, _ = fvc.t3_orthogonal_representations(y, squash_tails=True)
+        frame_t2 = fvc.t3_orthogonal_representations(y, squash_tails=True)[0]
         self.assertEqual(np.asarray(frame_t2[2][0]).shape[-3], 1)    # left-chain boundary squashed
-        frame_f2, _ = fvc.t3_orthogonal_representations(y, squash_tails=False)
+        frame_f2 = fvc.t3_orthogonal_representations(y, squash_tails=False)[0]
         self.assertEqual(np.asarray(frame_f2[2][0]).shape[-3], 2)    # ...preserved when skipped
 
     def test_t3frame_is_orthogonal(self):
@@ -573,7 +616,7 @@ class TestFrameVariationsFormat(unittest.TestCase):
             for STACK_SHAPE in [(), (2,)]:
                 with self.subTest(T3_STRUCTURE=T3_STRUCTURE, STACK_SHAPE=STACK_SHAPE):
                     x = t3.TuckerTensorTrain.randn(*T3_STRUCTURE, stack_shape=STACK_SHAPE)
-                    frame, _ = bvf.t3_orthogonal_representations(x)
+                    frame = bvf.t3_orthogonal_representations(x).frame
                     self.assertTrue(frame.is_orthogonal().all())
 
         # a generic (non-orthogonal) frame is not orthogonal
@@ -586,12 +629,12 @@ class TestFrameVariationsFormat(unittest.TestCase):
         for STACK_SHAPE in [(), (2,), (2, 3)]:
             x = t3.TuckerTensorTrain.randn((6, 7, 5), (2, 2, 2), (1, 2, 2, 1), stack_shape=STACK_SHAPE)
             self.assertTrue(x.has_minimal_ranks)
-            frame, _ = bvf.t3_orthogonal_representations(x)
+            frame = bvf.t3_orthogonal_representations(x).frame
             self.assertTrue(frame.has_minimal_ranks)
 
         # non-minimal Tucker rank (4 > rL*rR = 1*3) -> down_ranks != up_ranks -> not minimal
         x2 = t3.TuckerTensorTrain.randn((14, 15, 16), (4, 5, 6), (1, 3, 2, 1))
-        frame2, _ = bvf.t3_orthogonal_representations(x2)
+        frame2 = bvf.t3_orthogonal_representations(x2).frame
         self.assertFalse(frame2.has_minimal_ranks)
 
         # hand-built frame with left_ranks != right_ranks and down_ranks != up_ranks -> not minimal
@@ -601,13 +644,13 @@ class TestFrameVariationsFormat(unittest.TestCase):
 
     def test_t3frame_has_numerically_minimal_ranks(self):
         # frame numerical minimality is certified WITHOUT an SVD: orthogonal AND structurally minimal.
-        frame, _ = bvf.t3_orthogonal_representations(
-            t3.TuckerTensorTrain.randn((6, 7, 5), (2, 2, 2), (1, 2, 2, 1)))     # orthogonal + minimal
+        frame = bvf.t3_orthogonal_representations(
+            t3.TuckerTensorTrain.randn((6, 7, 5), (2, 2, 2), (1, 2, 2, 1))).frame     # orthogonal + minimal
         self.assertTrue(frame.is_orthogonal().all() and frame.has_minimal_ranks)
         self.assertTrue(frame.has_numerically_minimal_ranks().all())
 
-        nb, _ = bvf.t3_orthogonal_representations(
-            t3.TuckerTensorTrain.randn((10, 11, 12), (4, 5, 4), (1, 2, 3, 1)))  # orthogonal, NON-minimal
+        nb = bvf.t3_orthogonal_representations(
+            t3.TuckerTensorTrain.randn((10, 11, 12), (4, 5, 4), (1, 2, 3, 1))).frame  # orthogonal, NON-minimal
         self.assertTrue(nb.is_orthogonal().all())
         self.assertFalse(nb.has_minimal_ranks)
         self.assertFalse(nb.has_numerically_minimal_ranks().all())                   # structural fail -> False
@@ -623,7 +666,7 @@ class TestFrameVariationsFormat(unittest.TestCase):
         whose four stores all differ: the down store is ``data[0]``, the Tucker factors ``(n, N)`` below each Tucker
         edge; the up store is ``data[1]``, the TT-shaped cores above it, counted by their middle leg."""
         np.random.seed(0)
-        F = bvf.T3Frame.from_t3(t3.TuckerTensorTrain.randn((5, 6, 7), (3, 6, 2), (1, 2, 5, 1)))
+        F = bvf.t3_orthogonal_representations(t3.TuckerTensorTrain.randn((5, 6, 7), (3, 6, 2), (1, 2, 5, 1))).frame
         self.assertEqual([c.shape for c in F.data[0]], [(3, 5), (6, 6), (2, 7)])      # the Tucker factors
         self.assertEqual(F.down_ranks, tuple(c.shape[0] for c in F.data[0]))          # (3, 6, 2)
         self.assertEqual(F.up_ranks, tuple(c.shape[1] for c in F.data[1]))            # (2, 4, 2)
@@ -635,20 +678,20 @@ class TestReviewC13Frames(unittest.TestCase):
     def setUp(self):
         np.random.seed(0)
 
-    def test_check_fv_pair_rejects_a_d_mismatch(self):
+    def test_coordinates_reject_a_d_mismatch(self):
         np.random.seed(3)
         x3 = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 2, 2), (1, 2, 2, 1))
         x2 = t3.TuckerTensorTrain.randn((5, 6), (2, 2), (1, 2, 1))
-        frame3, _ = bvf.t3_orthogonal_representations(x3)
-        _, var2 = bvf.t3_orthogonal_representations(x2)
+        frame3 = bvf.t3_orthogonal_representations(x3).frame
+        var2 = bvf.t3_orthogonal_representations(x2).centers
         with self.assertRaises(ValueError) as cm:
-            bvf.check_fv_pair(frame3, var2)
+            bvf.T3Tangent(frame3, var2)
         self.assertIn('d=3', str(cm.exception))
 
     def test_validate_message_reports_the_ranks_not_the_stack(self):
         np.random.seed(4)
         x = t3.TuckerTensorTrain.randn((5, 6, 7), (3, 3, 3), (1, 2, 2, 1), stack_shape=(2, 3))
-        frame, _ = bvf.t3_orthogonal_representations(x)
+        frame = bvf.t3_orthogonal_representations(x).frame
         down = list(frame.down_tucker_cores)
         down[1] = np.random.randn(2, 3, 4, 6)                      # Tucker rank 4 where L/R say 3
         with self.assertRaises(ValueError) as cm:

@@ -251,7 +251,7 @@ import t3toolbox as t3t
 
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-frame = t3t.MANIFOLD.frame(x)  # the tangent space at x
+frame = t3t.MANIFOLD.base_point(x).frame  # the tangent space at x
 u = t3t.MANIFOLD.randn(frame)  # a tangent vector at x
 U = u.to_dense()
 
@@ -295,7 +295,7 @@ True
 ```
 
 A stack of tangent vectors comes back as a tuple of unstacked ones;
-[`T3Tangent.stack_tangents`](#t3toolbox.manifold.T3Tangent.stack_tangents) restacks them:
+[`T3Tangent.stack_tangents`](#t3toolbox.frame_variations_format.T3Tangent.stack_tangents) restacks them:
 
 ```python
 us = t3t.MANIFOLD.randn(frame, stack_shape=(3,))  # 3 tangent vectors at x
@@ -316,18 +316,18 @@ They pair into a tangent vector when padded to the same sizes, which the default
 
 ```python
 uf = t3t.UT3Frame.from_t3frame(frame)
-uv = t3t.UT3Variations.from_t3variations(u.variations)
+uv = t3t.UT3Variations.from_t3variations(u.coordinates)
 print(uf)
 print(uv)
 print(np.allclose(t3t.UT3Tangent(uf, uv).to_dense(), U))
-print(type(uf.to_t3frame()).__name__, type(uv.to_t3variations()).__name__)
+print(type(uf.to_t3frame()).__name__, type(uv.to_t3variations()).__name__)  # the coordinates: a tuple
 ```
 
 ```text
 UT3Frame(shape=(10, 11, 12), N=12, nD=5, nU=5, rL=3, rR=3)
 UT3Variations(shape=(10, 11, 12), N=12, nD=5, nU=5, rL=3, rR=3)
 True
-T3Frame T3Variations
+T3Frame tuple
 ```
 
 ## Weights
@@ -380,7 +380,7 @@ converts a metric on tangent vectors. Pad it like the tangent's frame, with `nD`
 
 ```python
 frame_weights = t3t.T3FrameWeights.from_t3weights(weights)
-u = t3t.MANIFOLD.randn(t3t.MANIFOLD.frame(x))
+u = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(x).frame)
 uu = t3t.UT3Tangent.from_t3tangent(u)
 
 ufw = t3t.UT3FrameWeights.from_t3frameweights(frame_weights)
@@ -475,9 +475,9 @@ from t3toolbox.backend.algebra import tv_operations, ufv_conversions, ut3_conver
 
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-point = t3t.MANIFOLD.frame(x)
+point = t3t.MANIFOLD.base_point(x).frame
 frame = point.data                             # (down, up, left, right) cores
-u = t3t.MANIFOLD.randn(point).variations.data  # (tucker_variations, tt_variations)
+u = t3t.MANIFOLD.randn(point).coordinates  # (tucker_variations, tt_variations)
 U = tv_operations.tv_to_dense(frame, u)
 
 uframe = ufv_conversions.t3frame_to_ut3frame(frame)
@@ -573,10 +573,10 @@ Everything used on this page.
 [`+`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.__add__);
 the masks: [`UT3Masks`](#t3toolbox.uniform_tucker_tensor_train.UT3Masks)
 
-[`T3Tangent`](#t3toolbox.manifold.T3Tangent):
-[`variations`](#t3toolbox.manifold.T3Tangent.variations),
-[`stack_tangents`](#t3toolbox.manifold.T3Tangent.stack_tangents),
-[`weighted_norm`](#t3toolbox.manifold.T3Tangent.weighted_norm).
+[`T3Tangent`](#t3toolbox.frame_variations_format.T3Tangent):
+[`coordinates`](#t3toolbox.frame_variations_format.T3Tangent.coordinates),
+[`stack_tangents`](#t3toolbox.frame_variations_format.T3Tangent.stack_tangents),
+[`weighted_norm`](#t3toolbox.frame_variations_format.T3Tangent.weighted_norm).
 [`UT3Tangent`](#t3toolbox.uniform_manifold.UT3Tangent):
 [`from_t3tangent`](#t3toolbox.uniform_manifold.UT3Tangent.from_t3tangent),
 [`to_t3tangent`](#t3toolbox.uniform_manifold.UT3Tangent.to_t3tangent),
@@ -590,7 +590,7 @@ the masks: [`UT3Masks`](#t3toolbox.uniform_tucker_tensor_train.UT3Masks)
 [`UT3Variations`](#t3toolbox.uniform_frame_variations_format.UT3Variations):
 [`from_t3variations`](#t3toolbox.uniform_frame_variations_format.UT3Variations.from_t3variations),
 [`to_t3variations`](#t3toolbox.uniform_frame_variations_format.UT3Variations.to_t3variations).
-Geometries: [`MANIFOLD.frame`](#t3toolbox.manifold.ManifoldGeometry.frame),
+Geometries: [`MANIFOLD.base_point`](#t3toolbox.manifold.ManifoldGeometry.base_point),
 [`MANIFOLD.randn`](#t3toolbox.manifold.ManifoldGeometry.randn),
 [`UNIFORM_MANIFOLD.frame`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.frame),
 [`UNIFORM_MANIFOLD.randn`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.randn)

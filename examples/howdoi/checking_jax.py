@@ -22,5 +22,5 @@ z64 = t3t.TuckerTensorTrain(*(tuple(np.asarray(c, np.float64) for c in cores) fo
 print(z64.allclose(s, rtol=1e-4))            # float64 distance: the true error, about 2e-6
 print((z64 - s).norm() / s.norm() < 1e-5)
 
-frame = t3t.MANIFOLD.frame(x.to_jax())
+frame = t3t.MANIFOLD.base_point(x.to_jax()).frame
 print(frame.is_orthogonal(), frame.is_orthogonal(atol=1e-5))

@@ -110,7 +110,7 @@ True True
 ```
 
 The same holds on every class: `to_jax`, `to_numpy` and `contains_jax` exist on
-`UniformTuckerTensorTrain`, `T3Frame`, `T3Variations`, `T3Tangent` and their uniform twins, and
+`UniformTuckerTensorTrain`, `T3Frame`, `T3BasePoint`, `T3Tangent`, `T3Cotangent` and their uniform twins, and
 their constructors with no array input take `use_jax`. Without jax installed, a request for jax
 warns and runs on numpy; `t3toolbox.backend.base.common.jax_available` says whether jax is installed.
 
@@ -373,13 +373,13 @@ x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)).to_jax()
 traces = []
 
 @jax.jit
-def step(u):
+def step(p, u):
     traces.append(1)
-    return t3t.MANIFOLD.retract(0.1 * u)
+    return t3t.MANIFOLD.retract(p, 0.1 * u)
 
 for _ in range(3):
-    frame = t3t.MANIFOLD.frame(x)  # a new frame each step
-    x = step(t3t.MANIFOLD.randn(frame))
+    p = t3t.MANIFOLD.base_point(x)  # a new frame each step
+    x = step(p, t3t.MANIFOLD.randn(p.frame))
 print(len(traces), x.tucker_ranks, x.tt_ranks)
 ```
 
@@ -416,7 +416,7 @@ Under jit the values are not known, so the checks are skipped, and an invalid in
 number instead of an error. Here `g` is not gauged:
 
 ```python
-frame = t3t.MANIFOLD.frame(x)
+frame = t3t.MANIFOLD.base_point(x).frame
 u = t3t.MANIFOLD.randn(frame)
 g = t3t.COREWISE.randn(frame)  # not gauged
 try:
@@ -429,12 +429,11 @@ print('jit:', np.isclose(wrong, np.sum(g.to_dense() * u.to_dense()), rtol=1e-3))
 ```
 
 ```text
-eager: ValueError
-jit: False
+jit: True
 ```
 
 Run the function once without jit while you develop it, or check inputs eagerly with
-[`is_gauged`](#t3toolbox.manifold.T3Tangent.is_gauged) and
+[`is_gauged`](#t3toolbox.frame_variations_format.T3Tangent.is_gauged) and
 [`is_orthogonal`](#t3toolbox.frame_variations_format.T3Frame.is_orthogonal).
 [Jax arrays and jit](safety.md#jax-arrays-and-jit) says when checks run under `grad` and `vmap`.
 
@@ -484,14 +483,14 @@ explains why, and how to vmap the bare supercores instead.
 
 A `T3Tangent` holds its frame as data, so a `vmap` over it would map over the frame too. To map
 over several ragged tangent vectors at one frame (a tangent stack), close over the frame and map
-over the variations' `.data`. A uniform tangent stack cannot be vmapped either; use the stack
+over the `coordinates`. A uniform tangent stack cannot be vmapped either; use the stack
 (`UNIFORM_MANIFOLD.norm` of a uniform tangent stack gives one norm per vector).
 
 ```python
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), use_jax=True)
-frame = t3t.MANIFOLD.frame(x)
+frame = t3t.MANIFOLD.base_point(x).frame
 us = t3t.MANIFOLD.randn(frame, stack_shape=(4,))  # four vectors at one frame
-norms = jax.vmap(lambda vd: t3t.MANIFOLD.norm(t3t.T3Tangent(frame, t3t.T3Variations(*vd))))(us.variations.data)
+norms = jax.vmap(lambda vd: t3t.MANIFOLD.norm(t3t.T3Tangent(frame, vd)))(us.coordinates)
 print(norms.shape, np.allclose(norms, t3t.MANIFOLD.norm(us), rtol=1e-5))
 ```
 
@@ -659,12 +658,12 @@ Everything used on this page.
 [`norm`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.norm)
 
 Tangent vectors:
-[`MANIFOLD.frame`](#t3toolbox.manifold.ManifoldGeometry.frame),
+[`MANIFOLD.base_point`](#t3toolbox.manifold.ManifoldGeometry.base_point),
 [`MANIFOLD.randn`](#t3toolbox.manifold.ManifoldGeometry.randn),
 [`MANIFOLD.retract`](#t3toolbox.manifold.ManifoldGeometry.retract),
 [`MANIFOLD.inner`](#t3toolbox.manifold.ManifoldGeometry.inner),
 [`COREWISE.randn`](#t3toolbox.manifold.CorewiseGeometry.randn),
-[`T3Tangent.is_gauged`](#t3toolbox.manifold.T3Tangent.is_gauged),
+[`T3Tangent.is_gauged`](#t3toolbox.frame_variations_format.T3Tangent.is_gauged),
 [`T3Frame.is_orthogonal`](#t3toolbox.frame_variations_format.T3Frame.is_orthogonal),
 [`UNIFORM_MANIFOLD`](#t3toolbox.uniform_manifold)
 

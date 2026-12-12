@@ -31,21 +31,21 @@ for ragged and uniform objects except where marked. Backend: they are the raw da
 | Which ranks to raise next | [`x.continuation_ranks(sharing=sharing)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.continuation_ranks), ragged and unstacked only | [`compute_continuation_ranks(shape, ss_tucker, ss_tt, sharing=sharing)`](#t3toolbox.backend.algebra.ranks.compute_continuation_ranks) | none; convert to ragged |
 | Degrees of freedom | [`manifold_dim(x.structure, sharing=sharing)`](#t3toolbox.manifold.manifold_dim) | [`compute_manifold_dim(shape, n, r, sharing=sharing)`](#t3toolbox.backend.algebra.ranks.compute_manifold_dim) | the same, one call per stack element |
 
-**Tangent vectors.** `geom = shared_manifold(sharing)`; on uniform objects,
+**Tangent vectors.** `geom = shared(MANIFOLD, sharing)` and `p = geom.base_point(x)`; on uniform objects,
 `geom = shared(UNIFORM_MANIFOLD, sharing)`, and the corewise twins are `shared_corewise(sharing)` and
 `shared(UNIFORM_COREWISE, sharing)`. In the backend, `sd` is the frame's companion data.
 
 | To do | [Frontend](#tangent-vectors) | [Ragged backend](#ragged-frames-and-variations) | [Uniform backend](#uniform-supercores-and-frames) |
 |---|---|---|---|
-| Frame at `x` | [`geom.frame(x)`](#t3toolbox.shared_geometry.SharedGeometry.frame) | `frame, centers =` [`t3_orthogonal_representations(x)`](#t3toolbox.backend.algebra.fv_conversions.t3_orthogonal_representations), then `sd =` [`fv_shared_frame_data(frame, centers, groups)`](#t3toolbox.backend.algebra.sharing.fv_shared_frame_data) | [`ut3_orthogonal_representations(x)[0]`](#t3toolbox.backend.algebra.ufv_conversions.ut3_orthogonal_representations) (frame, and centers `[:2]` of the second result), then `sd =` [`ufv_shared_frame_data(frame, centers, groups)`](#t3toolbox.backend.algebra.sharing.ufv_shared_frame_data) |
-| Random tied vector | [`geom.randn(frame)`](#t3toolbox.shared_geometry.SharedGeometry.randn) | random variations, then the next row | random supercores, then the next row |
-| Tie a vector (orthogonal projection) | [`geom.project(g)`](#t3toolbox.shared_geometry.SharedGeometry.project) | [`tv_orthogonal_gauge_projection(frame, g, shared_data=sd)`](#t3toolbox.backend.algebra.tv_operations.tv_orthogonal_gauge_projection) | [`utv_orthogonal_gauge_projection(frame, g, shared_data=sd)`](#t3toolbox.backend.algebra.utv_operations.utv_orthogonal_gauge_projection) |
-| Is a vector tied? | `geom.project(u)` equals `u` | [`fv_tied_variations_residual(u, sd)`](#t3toolbox.backend.algebra.sharing.fv_tied_variations_residual) | [`ufv_tied_variations_residual(u, sd)`](#t3toolbox.backend.algebra.sharing.ufv_tied_variations_residual) |
-| Project a T3 or a dense tensor | [`geom.project_ambient(frame, y)`](#t3toolbox.shared_geometry.SharedGeometry.project_ambient) (dense: ragged only) | [`tv_project_t3_onto_tangent_space(frame, y, shared_data=sd)`](#t3toolbox.backend.algebra.tv_operations.tv_project_t3_onto_tangent_space), [`tv_project_dense_onto_tangent_space`](#t3toolbox.backend.algebra.tv_operations.tv_project_dense_onto_tangent_space) | [`utv_project_ut3_onto_tangent_space(frame, y, shared_data=sd)`](#t3toolbox.backend.algebra.utv_operations.utv_project_ut3_onto_tangent_space) |
-| Inner product, norm | [`geom.inner(u, v)`](#t3toolbox.shared_geometry.SharedGeometry.inner), [`geom.norm(u)`](#t3toolbox.shared_geometry.SharedGeometry.norm): unchanged by sharing | as without sharing ([Arithmetic](arithmetic.md#tangent-vectors)) | as without sharing |
-| Step to a new point, keeping the ties | [`geom.retract(u)`](#t3toolbox.shared_geometry.SharedGeometry.retract) | [`tv_retract(frame, centers, u, shared_data=sd)`](#t3toolbox.backend.algebra.tv_operations.tv_retract) | [`utv_retract(frame, centers, u, shared_data=sd)`](#t3toolbox.backend.algebra.utv_operations.utv_retract) |
-| A vector as a tied T3 | none; ragged: `TuckerTensorTrain(*tv_to_t3(frame.data, u.variations.data, shared_data=`[`geom.shared_frame_data(frame)`](#t3toolbox.shared_geometry.SharedGeometry.shared_frame_data)`))` | [`tv_to_t3(frame, u, shared_data=sd)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) | [`utv_to_ut3(frame, u, shared_data=sd)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) |
-| Move a vector to another tangent space | [`geom.transport(u, new_frame)`](#t3toolbox.shared_geometry.SharedGeometry.transport) | `tv_project_t3_onto_tangent_space(new_frame, tv_to_t3(frame, u), shared_data=new_sd)` | `utv_project_ut3_onto_tangent_space(new_frame, utv_to_ut3(frame, u), shared_data=new_sd)` |
+| `x`, tied, at its frame | [`geom.base_point(x)`](#t3toolbox.manifold.SharedManifoldGeometry.base_point); uniform: [`geom.frame(x)`](#t3toolbox.shared_geometry.SharedGeometry.frame) | `frame, centers =` [`t3_orthogonal_representations(x)`](#t3toolbox.backend.algebra.fv_conversions.t3_orthogonal_representations), then `sd =` [`fv_shared_frame_data(frame, centers, groups)`](#t3toolbox.backend.algebra.sharing.fv_shared_frame_data) | [`ut3_orthogonal_representations(x)[0]`](#t3toolbox.backend.algebra.ufv_conversions.ut3_orthogonal_representations) (frame, and centers `[:2]` of the second result), then `sd =` [`ufv_shared_frame_data(frame, centers, groups)`](#t3toolbox.backend.algebra.sharing.ufv_shared_frame_data) |
+| Random tied vector | [`geom.randn(p)`](#t3toolbox.manifold.SharedManifoldGeometry.randn); uniform: `geom.randn(frame)` | random variations, then the next row | random supercores, then the next row |
+| Tie a vector (orthogonal projection) | [`geom.project_tied(p, g)`](#t3toolbox.manifold.SharedManifoldGeometry.project_tied); uniform: [`geom.project(g)`](#t3toolbox.shared_geometry.SharedGeometry.project) | [`tv_orthogonal_gauge_projection(frame, g, shared_data=sd)`](#t3toolbox.backend.algebra.tv_operations.tv_orthogonal_gauge_projection) | [`utv_orthogonal_gauge_projection(frame, g, shared_data=sd)`](#t3toolbox.backend.algebra.utv_operations.utv_orthogonal_gauge_projection) |
+| Is a vector tied? | `geom.project_tied(p, u)` equals `u` | [`fv_tied_variations_residual(u, sd)`](#t3toolbox.backend.algebra.sharing.fv_tied_variations_residual) | [`ufv_tied_variations_residual(u, sd)`](#t3toolbox.backend.algebra.sharing.ufv_tied_variations_residual) |
+| Project a T3 or a dense tensor | [`geom.project_ambient(p, y)`](#t3toolbox.manifold.SharedManifoldGeometry.project_ambient) (dense: ragged only); uniform: `geom.project_ambient(frame, y)` | [`tv_project_t3_onto_tangent_space(frame, y, shared_data=sd)`](#t3toolbox.backend.algebra.tv_operations.tv_project_t3_onto_tangent_space), [`tv_project_dense_onto_tangent_space`](#t3toolbox.backend.algebra.tv_operations.tv_project_dense_onto_tangent_space) | [`utv_project_ut3_onto_tangent_space(frame, y, shared_data=sd)`](#t3toolbox.backend.algebra.utv_operations.utv_project_ut3_onto_tangent_space) |
+| Inner product, norm | [`geom.inner(u, v)`](#t3toolbox.manifold.SharedManifoldGeometry.inner), [`geom.norm(u)`](#t3toolbox.manifold.SharedManifoldGeometry.norm): unchanged by sharing | as without sharing ([Arithmetic](arithmetic.md#tangent-vectors)) | as without sharing |
+| Step to a new point, keeping the ties | [`geom.retract(p, u)`](#t3toolbox.manifold.SharedManifoldGeometry.retract); uniform: `geom.retract(u)` | [`tv_retract(frame, centers, u, shared_data=sd)`](#t3toolbox.backend.algebra.tv_operations.tv_retract) | [`utv_retract(frame, centers, u, shared_data=sd)`](#t3toolbox.backend.algebra.utv_operations.utv_retract) |
+| A vector as a tied T3 | none; ragged: `TuckerTensorTrain(*tv_to_t3(frame.data, u.coordinates, shared_data=`[`geom.shared_frame_data(p)`](#t3toolbox.manifold.SharedManifoldGeometry.shared_frame_data)`))` | [`tv_to_t3(frame, u, shared_data=sd)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) | [`utv_to_ut3(frame, u, shared_data=sd)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) |
+| Move a vector to another tangent space | [`geom.transport(u, new_p)`](#t3toolbox.manifold.SharedManifoldGeometry.transport); uniform: `geom.transport(u, new_frame)` | `tv_project_t3_onto_tangent_space(new_frame, tv_to_t3(frame, u), shared_data=new_sd)` | `utv_project_ut3_onto_tangent_space(new_frame, utv_to_ut3(frame, u), shared_data=new_sd)` |
 | Corewise geometry: tie a vector | [`shared_corewise(sharing).project(g)`](#t3toolbox.shared_geometry.shared_corewise) | [`fv_share_tucker_variations_corewise(g, groups)`](#t3toolbox.backend.algebra.sharing.fv_share_tucker_variations_corewise) | [`ufv_share_tucker_variations_corewise(g, groups)`](#t3toolbox.backend.algebra.sharing.ufv_share_tucker_variations_corewise) |
 
 An optimizer takes a shared geometry wherever it takes `MANIFOLD`, and keeps every iterate tied
@@ -250,7 +250,7 @@ False True
 
 [`oversampled_ranks(p, sharing=...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.oversampled_ranks)
 also takes `sharing=`, on ragged and uniform T3s. For a frame at the grown point,
-`T3Frame.padded(x, n, r, sharing=sharing)` or `UT3Frame.padded`
+`T3BasePoint.padded(x, n, r, sharing=sharing)` or `UT3Frame.padded`
 ([Frames for a grown point](ranks.md#frames-for-a-grown-point)).
 
 ## When sharing fits
@@ -415,11 +415,13 @@ UT3Frame UT3Tangent True
 Complete program: [shared_factors_tangent.py](../../examples/howdoi/shared_factors_tangent.py)
 
 The shared T3s of fixed ranks form a smaller manifold inside the manifold of all T3s of those
-ranks. [`shared_manifold(sharing)`](#t3toolbox.shared_geometry.shared_manifold), short for
-[`shared(MANIFOLD, sharing)`](#t3toolbox.shared_geometry.shared), is its geometry: use it wherever
-you would use `MANIFOLD` ([Tangent vectors](tangent_vectors.md)). Its frame is the ordinary
-`T3Frame`, and its vectors are ordinary `T3Tangent`s that are **tied**: they move the group's
-factors together.
+ranks. [`shared(MANIFOLD, sharing)`](#t3toolbox.manifold.shared), or
+[`shared_manifold(sharing)`](#t3toolbox.shared_geometry.shared_manifold), is its geometry, a
+[`SharedManifoldGeometry`](#t3toolbox.manifold.SharedManifoldGeometry): use it wherever you would use
+`MANIFOLD` ([Tangent vectors](tangent_vectors.md)). Its tangent space depends on the point, not only on
+the frame, so its members take the base point where `MANIFOLD`'s take a frame. Its base point is the
+ordinary `T3BasePoint`, and its vectors are ordinary `T3Tangent`s that are **tied**: they move the
+group's factors together.
 
 ```python
 import numpy as np
@@ -432,28 +434,28 @@ sharing = (0, 0, 1)
 x = t3t.TuckerTensorTrain.randn((10, 10, 12), (3, 3, 2), (1, 2, 2, 1)).share(sharing, max_tucker_ranks=3)
 
 geom = t3t.shared_manifold(sharing)
-frame = geom.frame(x)
-u = geom.randn(frame)  # a random tied vector
-print(geom, type(frame).__name__, type(u).__name__)
+p = geom.base_point(x)
+frame = p.frame
+u = geom.randn(p)  # a random tied vector
+print(geom, type(p).__name__, type(u).__name__)
 print(u.is_gauged())
 ```
 
 ```text
-SharedGeometry(MANIFOLD, sharing=(0, 0, 1)) T3Frame T3Tangent
+shared(MANIFOLD, (0, 0, 1)) T3BasePoint T3Tangent
 True
 ```
 
 ### Count the dimensions
 
 [`manifold_dim(..., sharing=...)`](#t3toolbox.manifold.manifold_dim) is the dimension of the
-shared tangent space. The vector's own
-[`tangent_space_dimension`](#t3toolbox.manifold.T3Tangent.tangent_space_dimension) counts the
-unshared one, which is larger. Random tied vectors span exactly the shared dimension:
+shared tangent space; without `sharing=` it counts the unshared one, which is larger. Random tied
+vectors span exactly the shared dimension:
 
 ```python
-us = geom.randn(frame, stack_shape=(100,))  # 100 tied vectors
+us = geom.randn(p, stack_shape=(100,))  # 100 tied vectors
 spanned = np.linalg.matrix_rank(us.to_dense().reshape(100, -1), tol=1e-8)
-print(spanned, t3m.manifold_dim(x.structure, sharing=sharing), u.tangent_space_dimension)
+print(spanned, t3m.manifold_dim(x.structure, sharing=sharing), t3m.manifold_dim(x.structure))
 ```
 
 ```text
@@ -462,23 +464,23 @@ print(spanned, t3m.manifold_dim(x.structure, sharing=sharing), u.tangent_space_d
 
 ### Tie a vector, or project a tensor
 
-[`geom.project`](#t3toolbox.shared_geometry.SharedGeometry.project) is the orthogonal projection
-onto the tied vectors: it moves a vector of the unshared tangent space as little as possible, in
-the Hilbert-Schmidt metric of the tensors.
-[`geom.project_ambient`](#t3toolbox.shared_geometry.SharedGeometry.project_ambient) projects a T3
+[`geom.project_tied`](#t3toolbox.manifold.SharedManifoldGeometry.project_tied) is the orthogonal
+projection onto the tied vectors: it moves a vector of the unshared tangent space as little as
+possible, in the Hilbert-Schmidt metric of the tensors.
+[`geom.project_ambient`](#t3toolbox.manifold.SharedManifoldGeometry.project_ambient) projects a T3
 or a dense tensor straight onto them. Inner products and norms are those of the base geometry:
 
 ```python
 g = t3m.MANIFOLD.randn(frame)  # an untied vector
-p = geom.project(g)
-G, P, U = g.to_dense(), p.to_dense(), u.to_dense()
-print(np.allclose(geom.project(p).to_dense(), P))  # p is tied
-print(np.isclose(np.sum((G - P) * U), 0.0))         # G - P is orthogonal to the tied vector u
+t = geom.project_tied(p, g)
+G, T, U = g.to_dense(), t.to_dense(), u.to_dense()
+print(np.allclose(geom.project_tied(p, t).to_dense(), T))  # t is tied
+print(np.isclose(np.sum((G - T) * U), 0.0))              # G - T is orthogonal to the tied vector u
 
 Y = np.random.randn(10, 10, 12)
-q = geom.project_ambient(frame, Y)
-print(np.allclose(geom.project(q).to_dense(), q.to_dense()))
-print(np.isclose(geom.inner(u, p), np.sum(U * P)))
+q = geom.project_ambient(p, Y)
+print(np.allclose(geom.project_tied(p, q).to_dense(), q.to_dense()))
+print(np.isclose(geom.inner(u, t), np.sum(U * T)))
 ```
 
 ```text
@@ -490,17 +492,17 @@ True
 
 ### Retract and transport
 
-[`geom.retract`](#t3toolbox.shared_geometry.SharedGeometry.retract) steps from `x` along a tied
+[`geom.retract`](#t3toolbox.manifold.SharedManifoldGeometry.retract) steps from `x` along a tied
 vector and lands on a shared T3 at the ranks of `x`. `MANIFOLD.retract` would round each mode on
 its own and untie the group:
 
 ```python
-x_new = geom.retract(0.1 * u)
+x_new = geom.retract(p, 0.1 * u)
 print(x_new.ranks, x_new.tucker_cores[0] is x_new.tucker_cores[1])
-print(bool(t3m.MANIFOLD.retract(0.1 * u).has_shared_tucker_factors(sharing)))
+print(bool(t3m.MANIFOLD.retract(p, 0.1 * u).has_shared_tucker_factors(sharing)))
 
 def gap(t):  # distance between the retraction and x + t * u
-    return np.linalg.norm(geom.retract(t * u).to_dense() - x.to_dense() - t * U)
+    return np.linalg.norm(geom.retract(p, t * u).to_dense() - x.to_dense() - t * U)
 print(gap(1e-3) < gap(1e-2) / 50)  # shrinks like t ** 2: they agree to first order
 ```
 
@@ -517,8 +519,8 @@ builds it tied:
 ```python
 print(u.to_t3().tucker_ranks)
 
-sd = geom.shared_frame_data(frame)
-tied = t3t.TuckerTensorTrain(*tv_operations.tv_to_t3(frame.data, u.variations.data, shared_data=sd))
+sd = geom.shared_frame_data(p)
+tied = t3t.TuckerTensorTrain(*tv_operations.tv_to_t3(frame.data, u.coordinates, shared_data=sd))
 print(tied.tucker_ranks, tied.tucker_cores[0] is tied.tucker_cores[1], np.allclose(tied.to_dense(), U))
 ```
 
@@ -527,13 +529,13 @@ print(tied.tucker_ranks, tied.tucker_cores[0] is tied.tucker_cores[1], np.allclo
 (6, 6, 4) True True
 ```
 
-[`geom.transport`](#t3toolbox.shared_geometry.SharedGeometry.transport) moves a vector to the
+[`geom.transport`](#t3toolbox.manifold.SharedManifoldGeometry.transport) moves a vector to the
 tangent space at the new point, tied there:
 
 ```python
-new_frame = geom.frame(x_new)
-v = geom.transport(u, new_frame)
-print(v.is_gauged(), np.allclose(geom.project(v).to_dense(), v.to_dense()))
+new_p = geom.base_point(x_new)
+v = geom.transport(u, new_p)
+print(v.is_gauged(), np.allclose(geom.project_tied(new_p, v).to_dense(), v.to_dense()))
 ```
 
 ```text
@@ -543,17 +545,17 @@ True True
 ### What the shared geometry checks
 
 In safe mode, the manifold geometry's `retract` raises on an untied vector, so that a vector is
-never tied behind your back (the corewise one ties it itself). `frame` behaves the other way: it ties untied factors silently by averaging them, so the
-frame can sit at a different point than the one you passed:
+never tied behind your back (the corewise one ties it itself). `base_point` behaves the other way: it ties untied factors silently by averaging them, so the
+base point can be a different point than the one you passed:
 
 ```python
 try:
-    geom.retract(g)
+    geom.retract(p, g)
 except ValueError:
     print('retract of an untied vector raises ValueError')
 
 y = t3t.TuckerTensorTrain.randn((10, 10, 12), (3, 3, 2), (1, 2, 2, 1))  # untied
-print(geom.frame(y).to_t3().allclose(y))
+print(geom.base_point(y).to_t3().allclose(y))
 ```
 
 ```text
@@ -574,7 +576,7 @@ variations, and the retraction adds the vector to the cores:
 cgeom = t3t.shared_corewise(sharing)
 cframe = cgeom.frame(x)
 c = cgeom.project(t3t.COREWISE.randn(cframe))
-dB = c.variations.tucker_variations
+dB = c.tucker_coordinates
 print(np.allclose(dB[0], dB[1]))
 
 x_c = cgeom.retract(c)
@@ -865,10 +867,19 @@ Everything used on this page.
 [`t3svd`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.t3svd),
 [`rank_adjustment_sweep`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.rank_adjustment_sweep)
 
-Geometries. [`shared`](#t3toolbox.shared_geometry.shared),
-[`shared_manifold`](#t3toolbox.shared_geometry.shared_manifold),
-[`shared_corewise`](#t3toolbox.shared_geometry.shared_corewise) return a
-[`SharedGeometry`](#t3toolbox.shared_geometry.SharedGeometry):
+Geometries. [`shared`](#t3toolbox.manifold.shared) and
+[`shared_manifold`](#t3toolbox.shared_geometry.shared_manifold) return a
+[`SharedManifoldGeometry`](#t3toolbox.manifold.SharedManifoldGeometry) on `MANIFOLD`:
+[`base_point`](#t3toolbox.manifold.SharedManifoldGeometry.base_point),
+[`randn`](#t3toolbox.manifold.SharedManifoldGeometry.randn),
+[`project_tied`](#t3toolbox.manifold.SharedManifoldGeometry.project_tied),
+[`project_ambient`](#t3toolbox.manifold.SharedManifoldGeometry.project_ambient),
+[`inner`](#t3toolbox.manifold.SharedManifoldGeometry.inner),
+[`retract`](#t3toolbox.manifold.SharedManifoldGeometry.retract),
+[`transport`](#t3toolbox.manifold.SharedManifoldGeometry.transport),
+[`shared_frame_data`](#t3toolbox.manifold.SharedManifoldGeometry.shared_frame_data).
+On the other geometries `shared` and [`shared_corewise`](#t3toolbox.shared_geometry.shared_corewise)
+return a [`SharedGeometry`](#t3toolbox.shared_geometry.SharedGeometry):
 [`frame`](#t3toolbox.shared_geometry.SharedGeometry.frame),
 [`randn`](#t3toolbox.shared_geometry.SharedGeometry.randn),
 [`project`](#t3toolbox.shared_geometry.SharedGeometry.project),
@@ -876,14 +887,12 @@ Geometries. [`shared`](#t3toolbox.shared_geometry.shared),
 [`inner`](#t3toolbox.shared_geometry.SharedGeometry.inner),
 [`norm`](#t3toolbox.shared_geometry.SharedGeometry.norm),
 [`retract`](#t3toolbox.shared_geometry.SharedGeometry.retract),
-[`transport`](#t3toolbox.shared_geometry.SharedGeometry.transport),
-[`shared_frame_data`](#t3toolbox.shared_geometry.SharedGeometry.shared_frame_data).
+[`transport`](#t3toolbox.shared_geometry.SharedGeometry.transport).
 [`manifold_dim`](#t3toolbox.manifold.manifold_dim),
 [`MANIFOLD`](#t3toolbox.manifold.MANIFOLD), [`COREWISE`](#t3toolbox.manifold.COREWISE),
 [`UNIFORM_MANIFOLD`](#t3toolbox.uniform_manifold.UNIFORM_MANIFOLD),
-[`T3Tangent.tangent_space_dimension`](#t3toolbox.manifold.T3Tangent.tangent_space_dimension),
-[`T3Tangent.is_gauged`](#t3toolbox.manifold.T3Tangent.is_gauged),
-[`T3Frame.padded`](#t3toolbox.frame_variations_format.T3Frame.padded),
+[`T3Tangent.is_gauged`](#t3toolbox.frame_variations_format.T3Tangent.is_gauged),
+[`T3BasePoint.padded`](#t3toolbox.frame_variations_format.T3BasePoint.padded),
 [`UT3Frame.padded`](#t3toolbox.uniform_frame_variations_format.UT3Frame.padded),
 [`UNIFORM_COREWISE`](#t3toolbox.uniform_manifold.UNIFORM_COREWISE),
 [`UniformTuckerTensorTrain.oversampled_ranks`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.oversampled_ranks)

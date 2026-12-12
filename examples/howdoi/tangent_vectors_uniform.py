@@ -26,7 +26,7 @@ U = u.to_dense()
 print(u.tangent_space_dimension, u.is_gauged())
 
 p = t3t.UNIFORM_MANIFOLD.project_ambient(frame, uy)
-p_ragged = t3t.MANIFOLD.project_ambient(t3t.MANIFOLD.frame(x), y)
+p_ragged = t3t.MANIFOLD.project_ambient(t3t.MANIFOLD.base_point(x).frame, y)
 print(np.allclose(p.to_dense(), p_ragged.to_dense()))
 
 g = t3t.UNIFORM_COREWISE.randn(frame)  # not gauged

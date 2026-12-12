@@ -27,7 +27,7 @@ print(uw.to_t3weights().allclose(weights))
 print(t3t.UT3Weights.from_t3weights(weights).is_consistent_with(ux))
 
 frame_weights = t3t.T3FrameWeights.from_t3weights(weights)
-u = t3t.MANIFOLD.randn(t3t.MANIFOLD.frame(x))
+u = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(x).frame)
 uu = t3t.UT3Tangent.from_t3tangent(u)
 
 ufw = t3t.UT3FrameWeights.from_t3frameweights(frame_weights)

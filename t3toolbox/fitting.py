@@ -18,11 +18,11 @@ down) with tangents in and out. The geometry is one of
     ``Π``), their uniform twins, or a shared wrapper over one. **Manifold ⟺ Π, corewise ⟺ no Π is structural**
     (bundled in the geometry), never a flag.
 
-Every input and output is a :py:class:`~t3toolbox.manifold.T3Tangent` (``UT3Tangent``) at ``model.frame`` --
+Every input and output is a :py:class:`~t3toolbox.frame_variations_format.T3Tangent` (``UT3Tangent``) at ``model.frame`` --
 including the **corewise** case, where the tangent lives at the non-orthonormal frame ``(B,G,G,G)`` (a core
 perturbation; see :py:class:`~t3toolbox.manifold.CorewiseGeometry`). Build trial steps at ``model.frame``
 (e.g. ``geometry.randn(model.frame)``); a step at a different frame is refused by the same-frame guard, like
-:py:class:`~t3toolbox.manifold.T3Tangent`'s: other core shapes, mode sizes or rank masks always (a structural check,
+:py:class:`~t3toolbox.frame_variations_format.T3Tangent`'s: other core shapes, mode sizes or rank masks always (a structural check,
 in safe mode, under ``safety.unsafe()`` and under a jax trace), other values on the real slots by a numerical check
 (made in safe mode, skipped under ``safety.unsafe()`` and a jax trace).
 
@@ -692,7 +692,11 @@ def _require_at_frame(frame, p) -> None:
     ``stack_tangents``: once the four supercores' shapes agree (frames padded to other widths are refused below, as
     of different core shapes), the mode sizes and the rank masks are compared (structural, always: different masks
     are a different tangent space), then the four supercores masked (``ufv_masking.ufv_apply_frame_masks``), since
-    the tangent space depends only on the real slots and frames equal up to don't-care padding are the same frame.'''
+    the tangent space depends only on the real slots and frames equal up to don't-care padding are the same frame.
+    Ragged: :py:func:`~t3toolbox.frame_variations_format._require_same_frame`, the tangents' own check.'''
+    if isinstance(frame, bvf.T3Frame) and isinstance(p.frame, bvf.T3Frame):
+        bvf._require_same_frame(frame, p.frame, "LocalModel (the trial tangent and the model's frame)")
+        return
     if _is_uniform_frame(frame) and isinstance(p.frame, ubv.UT3Frame):
         same_shapes = all(np.shape(u) == np.shape(v) for u, v in zip(p.frame.data[:4], frame.data[:4]))
         if p.frame is not frame and same_shapes and (tuple(p.frame.shape) != tuple(frame.shape)
@@ -719,7 +723,7 @@ def _require_at_frame(frame, p) -> None:
 def _tangent_at(frame, raw):
     '''Wrap raw backend variation coordinates as the frontend tangent of this frame's layer.
 
-    Ragged: a ``(tucker_variations, tt_variations)`` core-tuple pair -> :py:class:`~t3toolbox.manifold.T3Tangent`.
+    Ragged: a ``(tucker_variations, tt_variations)`` core-tuple pair -> :py:class:`~t3toolbox.frame_variations_format.T3Tangent`.
     Uniform: a bare supercore pair -> :py:class:`~t3toolbox.uniform_manifold.UT3Tangent`, carrying the
     frame's gauge-shifted variation masks -- broadcast over a tangent stack ``K`` when the pair carries one
     (``K + C`` coordinates at a ``C`` frame, as a ``K``-stacked trial tangent's actions return).'''
@@ -729,12 +733,12 @@ def _tangent_at(frame, raw):
         if K:
             masks = ut3m._broadcast_variation_masks_over_K(masks, K)
         return ut3m.UT3Tangent(frame, ubv.UT3Variations(raw[0], raw[1], frame.shape, masks))
-    return t3m.T3Tangent(frame, bvf.T3Variations(*raw))
+    return t3m.T3Tangent(frame, raw)
 
 
 def _coordinates_of(p):
     '''The raw backend variation coordinates of a frontend tangent -- what the sampling kind consumes.'''
-    return p.variations.supercores if isinstance(p, ut3m.UT3Tangent) else p.variations.data
+    return p.variations.supercores if isinstance(p, ut3m.UT3Tangent) else p.coordinates
 
 
 def ragged_backend_geometry(geometry, shape=None):
@@ -745,13 +749,14 @@ def ragged_backend_geometry(geometry, shape=None):
     the optimizer adapter in :py:mod:`t3toolbox.optimizers` -- want the same mapping but different error
     messages, and duplicating the mapping to get them is how the two copies drifted. A shared wrapper
     needs ``shape`` to canonicalize its partition.'''
-    if geometry is t3m.MANIFOLD:
+    if isinstance(geometry, t3m.ManifoldGeometry):
         return bgeo.ManifoldGeometryOps()
     if geometry is t3m.COREWISE:
         return bgeo.CorewiseGeometryOps()
+    if isinstance(geometry, t3m.SharedManifoldGeometry) and shape is not None:
+        return bgeo.ManifoldGeometryOps().with_sharing(geometry.sharing, shape)
     if isinstance(geometry, sg.SharedGeometry) and not geometry.is_uniform and shape is not None:
-        base = bgeo.ManifoldGeometryOps() if geometry.base is t3m.MANIFOLD else bgeo.CorewiseGeometryOps()
-        return base.with_sharing(geometry.sharing, shape)
+        return bgeo.CorewiseGeometryOps().with_sharing(geometry.sharing, shape)
     return None
 
 
@@ -810,13 +815,13 @@ class LocalModel:
     action:
 
     >>> hp = model.gn_hessian(p)
-    >>> m_built = float(model.objective_value + model.gradient.corewise_inner(p) + 0.5 * p.corewise_inner(hp))
+    >>> m_built = float(model.objective_value + model.gradient.coordinate_dot(p) + 0.5 * p.coordinate_dot(hp))
     >>> bool(np.allclose(float(model.evaluate(p)), m_built))
     True
 
     The Gauss-Newton quadratic form ``pᵀHp = ‖Jp‖²`` is one forward (no ``H p`` assembly):
 
-    >>> bool(np.allclose(float(model.gn_quadratic(p)), float(p.corewise_inner(model.gn_hessian(p)))))
+    >>> bool(np.allclose(float(model.gn_quadratic(p)), float(p.coordinate_dot(model.gn_hessian(p)))))
     True
 
     The **corewise** geometry is the same call with a different geometry: the gradient is a tangent at the
@@ -827,8 +832,8 @@ class LocalModel:
     False
     >>> cp = t3m.COREWISE.randn(cmodel.frame)
     >>> bool(np.allclose(float(cmodel.evaluate(cp)),
-    ...                  float(cmodel.objective_value + cmodel.gradient.corewise_inner(cp)
-    ...                        + 0.5 * cp.corewise_inner(cmodel.gn_hessian(cp)))))
+    ...                  float(cmodel.objective_value + cmodel.gradient.coordinate_dot(cp)
+    ...                        + 0.5 * cp.coordinate_dot(cmodel.gn_hessian(cp)))))
     True
 
     The **uniform** layer is the same call with a uniform ``x`` (and a uniform geometry) and the batch packed once for
@@ -849,12 +854,12 @@ class LocalModel:
     A trial step at a *different* frame raises (the model is tied to its frame):
 
     >>> other = t3.TuckerTensorTrain.randn((6, 7, 8), (2, 3, 2), (1, 2, 2, 1))
-    >>> model.gn_hessian(t3m.MANIFOLD.randn(t3m.MANIFOLD.frame(other)))   # doctest: +IGNORE_EXCEPTION_DETAIL
+    >>> model.gn_hessian(t3m.MANIFOLD.randn(t3m.MANIFOLD.base_point(other).frame))   # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
     ValueError: trial tangent must live at the model's frame (it is at a different frame)
     '''
 
-    geometry:  typ.Any             # the frontend geometry (MANIFOLD / COREWISE / UNIFORM_* / a SharedGeometry)
+    geometry:  typ.Any             # the frontend geometry (MANIFOLD, COREWISE, UNIFORM_*, or shared(...) of one)
     backend:   bopt.LocalModel     # the backend model: oracle, batch, frame, centers, held, f, ...
 
     # ------------------------------------------------------------------ what the model holds
@@ -884,6 +889,10 @@ class LocalModel:
         ``frame=``, else derived from the backend frame: ``T3Frame(D, U, L, R)`` / ``UT3Frame``; on a corewise geometry
         the ``(B, G, G, G)`` frame of the point.'''
         return _frontend_frame(self.backend.frame)
+
+    @ft.cached_property
+    def _base_point(self):                       # ragged manifold: the model's point at its frame
+        return bvf.T3BasePoint(self.frame, self.backend.centers)
 
     @property
     def is_exact(self) -> bool:
@@ -960,10 +969,16 @@ class LocalModel:
         raw = self._coordinates(p)
         b = self.backend
         Pp = self._tangent(b.geom.project(b.frame, raw, aux=b.geom_aux))
-        return self.objective_value + self.gradient.corewise_inner(Pp) + 0.5 * b.quadratic(raw)
+        g = self.gradient
+        dot = g.corewise_inner(Pp) if isinstance(g, ut3m.UT3Tangent) else g.coordinate_dot(Pp)
+        return self.objective_value + dot + 0.5 * b.quadratic(raw)
 
-    def retract(self, p):                        # the geometry's retraction from this frame: a frontend point
+    def retract(self, p):                        # the geometry's retraction from this point: a frontend point
         _require_at_frame(self.frame, p)
+        if isinstance(self.geometry, t3m.SharedManifoldGeometry):   # the companion the build computed
+            return self.geometry.retract(self._base_point, p, shared_data=self.backend.geom_aux)
+        if isinstance(self.geometry, t3m.ManifoldGeometry):
+            return self.geometry.retract(self._base_point, p)
         if isinstance(self.geometry, sg.SharedGeometry):        # the companion the build computed (geom.precompute)
             return self.geometry.retract(p, shared_data=self.backend.geom_aux)
         return self.geometry.retract(p)
@@ -994,10 +1009,10 @@ def _require_layer(geometry, x) -> None:
                              "(uniform_manifold.UNIFORM_MANIFOLD / UNIFORM_COREWISE, or a "
                              "shared_geometry.SharedGeometry over one).")
     elif isinstance(x, t3.TuckerTensorTrain):
-        if not (geometry is t3m.MANIFOLD or geometry is t3m.COREWISE
+        if not (isinstance(geometry, (t3m.ManifoldGeometry, t3m.SharedManifoldGeometry)) or geometry is t3m.COREWISE
                 or (isinstance(geometry, sg.SharedGeometry) and not geometry.is_uniform)):
             raise ValueError("a ragged TuckerTensorTrain requires a ragged geometry (manifold.MANIFOLD / "
-                             "manifold.COREWISE, or a shared_geometry.SharedGeometry over one); for a "
+                             "manifold.COREWISE, or shared(...) of one); for a "
                              "UniformTuckerTensorTrain use the uniform geometries "
                              "(uniform_manifold.UNIFORM_MANIFOLD / UNIFORM_COREWISE, or a SharedGeometry "
                              "over one).")
@@ -1009,11 +1024,12 @@ def _is_manifold(geometry) -> bool:
     '''Whether ``geometry`` is (a shared wrapper over) a manifold geometry, ragged or uniform.'''
     if isinstance(geometry, sg.SharedGeometry):
         return geometry._is_manifold_kind
-    return geometry is t3m.MANIFOLD or geometry is ut3m.UNIFORM_MANIFOLD
+    return (isinstance(geometry, (t3m.ManifoldGeometry, t3m.SharedManifoldGeometry))
+            or geometry is ut3m.UNIFORM_MANIFOLD)
 
 
 def _sharing_of(geometry):
-    return geometry.sharing if isinstance(geometry, sg.SharedGeometry) else None
+    return geometry.sharing if isinstance(geometry, (sg.SharedGeometry, t3m.SharedManifoldGeometry)) else None
 
 
 def backend_geometry(
@@ -1037,13 +1053,13 @@ def backend_geometry(
 
 
 def _tied(geometry, x):
-    '''``x`` with its Tucker factors tied by the geometry's sharing (a shared geometry's frame describes a point on
-    the shared set; :py:meth:`~t3toolbox.shared_geometry.SharedGeometry.frame`); ``x`` itself otherwise.'''
+    '''``x`` with its Tucker factors tied by the geometry's sharing (a shared geometry's base point is on the shared
+    set; :py:meth:`~t3toolbox.manifold.SharedManifoldGeometry.base_point`); ``x`` itself otherwise.'''
     sharing = _sharing_of(geometry)
     if sharing is None:
         return x
-    geometry.groups(x.shape)                                         # structural validation
     import t3toolbox.backend.algebra.sharing as backend_sharing
+    backend_sharing.validate_sharing(sharing, x.shape)              # structural validation
     if isinstance(x, ut3.UniformTuckerTensorTrain):
         return ut3m._ut3_from_data(backend_sharing.ut3_tie_tucker_factors(x.data, sharing))
     return t3.TuckerTensorTrain(*backend_sharing.t3_tie_tucker_factors(x.data, sharing))
@@ -1100,22 +1116,23 @@ def prepare_batch(
     return batch.data
 
 
-def _given_frame_centers(
-        frame,                       # a T3Frame / UT3Frame the caller supplied
-        x,                           # the point it must be a frame of
+def _given_start(
+        start,                       # a T3BasePoint (ragged) / UT3Frame (uniform) the caller supplied
+        x,                           # the point it must be
         who:  str,
-) -> typ.Tuple:                      # the centers (Vc, Hc) of the frame's point (uniform: two supercores)
-    '''The point of a frame the caller gives, as centers, read through the frame's carriers (temporary: the frontend
-    frames still carry the point; :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_centers_from_carrier_frame`).
-    Its type is checked first (structural).'''
-    uniform = isinstance(x, ut3.UniformTuckerTensorTrain)
-    frame_type = ubv.UT3Frame if uniform else bvf.T3Frame
-    if not isinstance(frame, frame_type):
-        raise TypeError('%s: the frame must be a %s for a %s, got %s'
-                        % (who, frame_type.__name__, type(x).__name__, type(frame).__name__))
-    if uniform:
-        return ufv_operations.ufv_centers_from_carrier_frame(frame.data)
-    return fv_operations.fv_centers_from_carrier_frame(frame.data)
+) -> typ.Tuple:                      # (the frame object, its point's centers (Vc, Hc); uniform: two supercores)
+    '''A given start: its type checked (structural), and its frame and centers. Ragged: a base point. Uniform: a frame,
+    whose centers are read through its carriers (temporary,
+    :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_centers_from_carrier_frame`).'''
+    if isinstance(x, ut3.UniformTuckerTensorTrain):
+        if not isinstance(start, ubv.UT3Frame):
+            raise TypeError('%s: the frame must be a UT3Frame for a UniformTuckerTensorTrain, got %s'
+                            % (who, type(start).__name__))
+        return start, ufv_operations.ufv_centers_from_carrier_frame(start.data)
+    if not isinstance(start, bvf.T3BasePoint):
+        raise TypeError('%s: a given start for a TuckerTensorTrain is a T3BasePoint (e.g. MANIFOLD.base_point(x)), '
+                        'got %s' % (who, type(start).__name__))
+    return start.frame, start.centers
 
 
 def check_given_frame(
@@ -1126,9 +1143,10 @@ def check_given_frame(
         who:       str,
 ) -> None:
     '''Safe mode: a base point the caller supplies is checked once, numerically: that the frame is orthonormal
-    and consistent (``orthogonality_residual`` and ``consistency_residual`` within ``safety.effective_rtol``, so a
-    float32 frame passes), that the point's cores (``fv_point_cores``) represent ``x``, and on a shared geometry that
-    the frame's down cores are tied under the geometry's sharing. Skipped in unsafe mode and under a jax trace.'''
+    and the base point consistent (within ``safety.effective_rtol``, so a float32 frame passes; ragged: the centers'
+    :py:attr:`~t3toolbox.frame_variations_format.T3BasePoint.consistency_residual`, uniform: the frame's), that the
+    point's cores (``fv_point_cores``) represent ``x``, and on a shared geometry that the frame's down cores are tied
+    under the geometry's sharing. Skipped in unsafe mode and under a jax trace.'''
     uniform = isinstance(x, ut3.UniformTuckerTensorTrain)
     data = frame.data
     arrays = data[:4] if uniform else data[0]
@@ -1137,13 +1155,15 @@ def check_given_frame(
     if uniform:
         D, G, shape, (tucker_mask, tt_mask) = ufv_operations.ufv_point_cores(data, centers)
         base = ut3.UniformTuckerTensorTrain(D, G, tuple(shape), ut3.UT3Masks(tucker_mask, tt_mask))
+        consistency = frame.consistency_residual
     else:
         base = t3.TuckerTensorTrain(*fv_operations.fv_point_cores(data, centers))
+        consistency = fv_operations.fv_centers_consistency_residual(data, centers)
     rtol = safety.effective_rtol(*arrays)
     safety.require(bool(np.all(frame.is_orthogonal(atol=rtol))), '%s: the frame is not orthonormal' % who)
-    safety.require(bool(np.all(np.asarray(frame.consistency_residual) <= rtol)),
-                   '%s: the frame is not consistent (its left and right cores do not describe one point through '
-                   'its down cores; consistency_residual above %.1e)' % (who, rtol))
+    safety.require(bool(np.all(np.asarray(consistency) <= rtol)),
+                   '%s: the base point is not consistent (its frame and centers do not describe one point; '
+                   'consistency_residual above %.1e)' % (who, rtol))
     sharing = _sharing_of(geometry)
     if sharing is not None:
         safety.require(bool(np.all(base.has_shared_tucker_factors(sharing, rtol=rtol))),
@@ -1160,21 +1180,22 @@ def local_model(
         regularizer:        typ.Any = None,        # e.g. IdentityRegularizer(lam)
         hessian:            str = 'gauss_newton',  # or 'exact'
         curvature_damping:  typ.Optional[float] = None,   # exact only; None = the geometry's default
-        frame:              typ.Any = None,        # manifold only: a T3Frame / UT3Frame of x the caller supplies (O-5)
+        frame:              typ.Any = None,        # manifold only: x as a T3BasePoint (ragged) / x's UT3Frame (uniform)
 ) -> LocalModel:                                   # tangents in and out, the same-frame guard
     '''The local model of ``oracle`` on ``batch`` at ``x`` through ``geometry`` (:py:class:`LocalModel`).
 
     It takes the batch in the point's form (a frontend :py:class:`LeastSquaresBatch`, ragged for a ragged ``x``, packed
     with :py:meth:`LeastSquaresBatch.pack` for a uniform one, of its mode sizes and ``N``; a batch of a user's own type
     passes with its arrays unread), checks it structurally before any work (``batch.check``), and in safe
-    mode checks a ``frame`` the caller gives (:py:func:`check_given_frame`: orthonormal, consistent, tied on a shared
+    mode checks a start the caller gives as ``frame=`` (ragged: ``x`` as a :py:class:`~t3toolbox.frame_variations_format.T3BasePoint`;
+    uniform: a ``UT3Frame`` of ``x``) (:py:func:`check_given_frame`: orthonormal, consistent, tied on a shared
     geometry, representing ``x``), then calls the
     backend :py:func:`~t3toolbox.backend.optimization.optimizers.local_model`. The model keeps the user's point: no reduction to
     minimal ranks (the tangents the user builds live at its frame). A shared geometry ties ``x``'s factors first, as
     its ``frame`` does. A uniform manifold model is built from the frame (``from_frame``), so a non-minimal ``x``
     works (D5). ``frame=`` is for a manifold geometry; on a corewise one the frame is the point itself, and a given
     frame raises (structural). On a corewise geometry, ``model.objective_value`` and
-    ``model.gradient.variations.data`` (the partial derivatives with respect to the cores; on a shared one, each
+    ``model.gradient.coordinates`` (the partial derivatives with respect to the cores; on a shared one, each
     group's mean), flattened by ``model.gradient.to_vector()`` in the layout of ``x.to_vector()``, are what an external
     optimizer needs.
 
@@ -1206,8 +1227,8 @@ def local_model(
         raise ValueError('local_model: frame= needs a manifold geometry (MANIFOLD / UNIFORM_MANIFOLD, or a shared '
                          'wrapper over one); on a corewise geometry the frame is the point itself: pass frame=None')
     frame_data = centers = None
-    if frame is not None:                                                # the caller's frame, its centers by the bridge
-        centers = _given_frame_centers(frame, x, 'local_model')
+    if frame is not None:                                                # the caller's start: its frame and centers
+        frame, centers = _given_start(frame, x, 'local_model')
         check_given_frame(geometry, frame, centers, x, 'local_model')
         frame_data = frame.data
     else:

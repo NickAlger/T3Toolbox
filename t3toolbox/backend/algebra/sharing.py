@@ -525,13 +525,13 @@ def fv_shared_frame_data(
     >>> x = t3.TuckerTensorTrain.randn((6, 6, 6), (3, 3, 3), (1, 2, 2, 1))
     >>> tk, tt = x.data
     >>> x = t3.TuckerTensorTrain((tk[0],) * 3, tt)                # tie all three modes
-    >>> frame, centers = bvf.t3_orthogonal_representations(x)
+    >>> p = bvf.t3_orthogonal_representations(x)
     >>> groups = sharing.validate_sharing((0, 0, 0), x.shape)
-    >>> sfd = sharing.fv_shared_frame_data(frame.data, centers.data, groups)
+    >>> sfd = sharing.fv_shared_frame_data(p.frame.data, p.centers, groups)
     >>> print(len(sfd.centers[0]), sfd.svd_s[0].shape, sfd.row_splits[0])
     3 (3,) (0, 2, 5, 7)
     >>> print(all(np.allclose(np.asarray(H), np.asarray(V))
-    ...           for H, V in zip(sfd.centers[0], centers.tt_variations)))
+    ...           for H, V in zip(sfd.centers[0], p.tt_centers)))
     True
     >>> Xd = np.asarray(x.to_dense())
     >>> mats = [np.moveaxis(Xd, ii, 0).reshape(6, -1) for ii in range(3)]
@@ -869,17 +869,17 @@ def fv_tied_variations_residual(
     >>> np.random.seed(0)
     >>> sh = (0, 0, 1)
     >>> x = t3.TuckerTensorTrain.randn((6, 6, 5), (2, 2, 2), (1, 2, 2, 1)).share(sh)
-    >>> geom = sg.shared_manifold(sh)
-    >>> frame = geom.frame(x)
-    >>> companion = geom.shared_frame_data(frame)
+    >>> geom = t3m.shared(t3m.MANIFOLD, sh)
+    >>> p = geom.base_point(x)
+    >>> companion = geom.shared_frame_data(p)
 
     A tangent produced by the shared geometry is already tied; a raw one from the base geometry is not:
 
-    >>> tied = geom.randn(frame)
-    >>> print(bool(sharing.fv_tied_variations_residual(tied.variations.data, companion) < 1e-12))
+    >>> tied = geom.randn(p)
+    >>> print(bool(sharing.fv_tied_variations_residual(tied.coordinates, companion) < 1e-12))
     True
-    >>> raw = t3m.MANIFOLD.randn(frame)
-    >>> print(bool(sharing.fv_tied_variations_residual(raw.variations.data, companion) > 0.1))
+    >>> raw = t3m.MANIFOLD.randn(p.frame)
+    >>> print(bool(sharing.fv_tied_variations_residual(raw.coordinates, companion) > 0.1))
     True
     '''
     tucker_variations, _ = variations

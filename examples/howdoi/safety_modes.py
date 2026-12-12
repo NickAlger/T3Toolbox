@@ -13,8 +13,8 @@ import t3toolbox as t3t
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 y = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-u = t3t.MANIFOLD.randn(t3t.MANIFOLD.frame(x))  # a tangent vector at x
-v = t3t.MANIFOLD.randn(t3t.MANIFOLD.frame(y))  # a tangent vector at y
+u = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(x).frame)  # a tangent vector at x
+v = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(y).frame)  # a tangent vector at y
 U, V = u.to_dense(), v.to_dense()
 
 print(t3t.safety.current_safety())  # safe mode: the two tolerances
@@ -66,7 +66,7 @@ print(t3t.safety.current_safety())
 # --- Structural problems always raise ---
 
 z = t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 4, 2), (1, 2, 2, 1))
-u_other_ranks = t3t.MANIFOLD.randn(t3t.MANIFOLD.frame(z))
+u_other_ranks = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(z).frame)
 with t3t.unsafe():
     try:
         u + u_other_ranks

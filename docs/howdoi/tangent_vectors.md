@@ -3,12 +3,13 @@
 [← All "How do I ...?" pages](index.md)
 
 The T3s of fixed ranks form a smooth manifold, and a tangent vector at a point `x` of it is a
-[`T3Tangent`](#t3toolbox.manifold.T3Tangent): a **frame**, orthonormal cores that fix the point
-`x`, plus **variations**, the coordinates of the vector in that frame
-([Frames and variations](../frame_variations.md) explains both). Make the frame with
-`MANIFOLD.frame(x)`, make vectors with `MANIFOLD.randn` or by projecting a tensor with
-`MANIFOLD.project_ambient`, and step back onto the manifold with `MANIFOLD.retract`. Keep the
-variations **gauged**: inner products and norms rely on it.
+[`T3Tangent`](#t3toolbox.frame_variations_format.T3Tangent): a **frame**, orthonormal cores that fix the
+tangent space at `x`, plus **coordinates** of the vector in that frame
+([Frames and variations](../frame_variations.md) explains both). `MANIFOLD.base_point(x)` gives `x`
+with its frame, a [`T3BasePoint`](#t3toolbox.frame_variations_format.T3BasePoint); make vectors with
+`MANIFOLD.randn` or by projecting a tensor with `MANIFOLD.project_ambient`, and step back onto the
+manifold with `MANIFOLD.retract(x, u)`. Many coordinates give the same vector; the **gauged** ones are
+those on which the coordinate dot is the inner product of the tensors.
 
 The table gives every operation in every layer, and each column is run as a complete program in
 the sections its heading links to.
@@ -21,23 +22,23 @@ the sections its heading links to.
 
 | To do | [Frontend](#frames-and-tangent-spaces) | [Ragged backend](#backend-ragged-frames-and-variations) | [Uniform backend](#backend-uniform-frames-and-variations) |
 |---|---|---|---|
-| Frame at `x` | [`MANIFOLD.frame(x)`](#t3toolbox.manifold.ManifoldGeometry.frame), [`T3Frame.from_t3(x)`](#t3toolbox.frame_variations_format.T3Frame.from_t3) | [`t3_orthogonal_representations(x)[0]`](#t3toolbox.backend.algebra.fv_conversions.t3_orthogonal_representations) | [`ut3_orthogonal_representations(x)[0]`](#t3toolbox.backend.algebra.ufv_conversions.ut3_orthogonal_representations) |
+| `x` at its frame | [`MANIFOLD.base_point(x)`](#t3toolbox.manifold.ManifoldGeometry.base_point), [`t3_orthogonal_representations(x)`](#t3toolbox.frame_variations_format.t3_orthogonal_representations) | [`t3_orthogonal_representations(x)[0]`](#t3toolbox.backend.algebra.fv_conversions.t3_orthogonal_representations) | [`ut3_orthogonal_representations(x)[0]`](#t3toolbox.backend.algebra.ufv_conversions.ut3_orthogonal_representations) |
 | Frame at a random point | [`T3Frame.random_orthogonal(shape, tucker_ranks, tt_ranks)`](#t3toolbox.frame_variations_format.T3Frame.random_orthogonal) | `t3_orthogonal_representations(`[`t3_corewise_randn(shape, tucker_ranks, tt_ranks)`](#t3toolbox.backend.algebra.t3_constructors.t3_corewise_randn)`)[0]` | `ut3_orthogonal_representations(`[`ut3_corewise_randn(shape, tucker_ranks, tt_ranks)`](#t3toolbox.backend.algebra.ut3_constructors.ut3_corewise_randn)`)[0]` |
-| The point a frame fixes | [`frame.to_t3()`](#t3toolbox.frame_variations_format.T3Frame.to_t3); uniform: [`frame.to_ut3()`](#t3toolbox.uniform_frame_variations_format.UT3Frame.to_ut3) | `(frame[0], frame[3])` | `(frame[0], frame[3], frame[4], (frame[5][0], frame[5][3]))` |
+| The point of a base point | [`p.to_t3()`](#t3toolbox.frame_variations_format.T3BasePoint.to_t3); uniform: [`frame.to_ut3()`](#t3toolbox.uniform_frame_variations_format.UT3Frame.to_ut3) | [`fv_point_cores(frame, centers)`](#t3toolbox.backend.algebra.fv_operations.fv_point_cores) | `(frame[0], frame[3], frame[4], (frame[5][0], frame[5][3]))` |
 | Is the frame orthogonal | [`frame.is_orthogonal()`](#t3toolbox.frame_variations_format.T3Frame.is_orthogonal) | [`fv_frame_orthogonality_residual(frame)`](#t3toolbox.backend.algebra.fv_operations.fv_frame_orthogonality_residual) | [`ufv_frame_orthogonality_residual(frame)`](#t3toolbox.backend.algebra.ufv_operations.ufv_frame_orthogonality_residual) |
-| Dimension of the tangent space | [`u.tangent_space_dimension`](#t3toolbox.manifold.T3Tangent.tangent_space_dimension), [`manifold_dim(x.structure)`](#t3toolbox.manifold.manifold_dim) | [`compute_manifold_dim(shape, tucker_ranks, tt_ranks)`](#t3toolbox.backend.algebra.ranks.compute_manifold_dim) | the same |
-| Random vector (gauged) | [`MANIFOLD.randn(frame)`](#t3toolbox.manifold.ManifoldGeometry.randn), [`MANIFOLD.randn_like(u)`](#t3toolbox.manifold.ManifoldGeometry.randn_like) | [`fv_variations_randn`](#t3toolbox.backend.algebra.fv_operations.fv_variations_randn), then [`tv_orthogonal_gauge_projection`](#t3toolbox.backend.algebra.tv_operations.tv_orthogonal_gauge_projection) | random supercores, then [`utv_orthogonal_gauge_projection`](#t3toolbox.backend.algebra.utv_operations.utv_orthogonal_gauge_projection) |
-| Zero vector | [`T3Tangent.zeros(frame)`](#t3toolbox.manifold.T3Tangent.zeros), [`T3Tangent.zeros_like(u)`](#t3toolbox.manifold.T3Tangent.zeros_like) | [`fv_variations_zeros(fv_variation_shapes(frame))`](#t3toolbox.backend.algebra.fv_operations.fv_variations_zeros) | zero supercores |
-| One coordinate set to 1 (not gauged) | [`T3Tangent.unit(frame, index)`](#t3toolbox.manifold.T3Tangent.unit) | [`fv_variations_unit(shapes, index)`](#t3toolbox.backend.algebra.fv_operations.fv_variations_unit) | zero supercores with one entry set to 1 |
+| Dimension of the tangent space | [`manifold_dim(x.structure)`](#t3toolbox.manifold.manifold_dim) | [`compute_manifold_dim(shape, tucker_ranks, tt_ranks)`](#t3toolbox.backend.algebra.ranks.compute_manifold_dim) | the same |
+| Random vector (gauged) | [`MANIFOLD.randn(frame)`](#t3toolbox.manifold.ManifoldGeometry.randn) | [`fv_variations_randn`](#t3toolbox.backend.algebra.fv_operations.fv_variations_randn), then [`tv_orthogonal_gauge_projection`](#t3toolbox.backend.algebra.tv_operations.tv_orthogonal_gauge_projection) | random supercores, then [`utv_orthogonal_gauge_projection`](#t3toolbox.backend.algebra.utv_operations.utv_orthogonal_gauge_projection) |
+| Zero vector | [`T3Tangent.zeros(frame)`](#t3toolbox.frame_variations_format.T3Tangent.zeros), [`T3Tangent.zeros_like(u)`](#t3toolbox.frame_variations_format.T3Tangent.zeros_like) | [`fv_variations_zeros(fv_variation_shapes(frame))`](#t3toolbox.backend.algebra.fv_operations.fv_variations_zeros) | zero supercores |
+| One coordinate set to 1 (not gauged) | [`T3Tangent.unit(frame, index)`](#t3toolbox.frame_variations_format.T3Tangent.unit) | [`fv_variations_unit(shapes, index)`](#t3toolbox.backend.algebra.fv_operations.fv_variations_unit) | zero supercores with one entry set to 1 |
 | Project a T3 onto the tangent space | [`MANIFOLD.project_ambient(frame, y)`](#t3toolbox.manifold.ManifoldGeometry.project_ambient) | [`tv_project_t3_onto_tangent_space(frame, y)`](#t3toolbox.backend.algebra.tv_operations.tv_project_t3_onto_tangent_space) | [`utv_project_ut3_onto_tangent_space(frame, y)`](#t3toolbox.backend.algebra.utv_operations.utv_project_ut3_onto_tangent_space) |
 | Project a dense tensor | [`MANIFOLD.project_ambient(frame, Y)`](#t3toolbox.manifold.ManifoldGeometry.project_ambient), ragged only | [`tv_project_dense_onto_tangent_space(frame, Y)`](#t3toolbox.backend.algebra.tv_operations.tv_project_dense_onto_tangent_space) | none |
-| Is it gauged | [`u.is_gauged()`](#t3toolbox.manifold.T3Tangent.is_gauged), [`u.gauge_residual`](#t3toolbox.manifold.T3Tangent.gauge_residual) | [`tv_gauge_residual(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_gauge_residual) | [`utv_gauge_residual(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_gauge_residual) |
-| Gauge, keeping the vector | [`MANIFOLD.project_oblique(g)`](#t3toolbox.manifold.ManifoldGeometry.project_oblique) | [`tv_oblique_gauge_projection(frame, g)`](#t3toolbox.backend.algebra.tv_operations.tv_oblique_gauge_projection) | [`utv_oblique_gauge_projection(frame, g)`](#t3toolbox.backend.algebra.utv_operations.utv_oblique_gauge_projection) |
-| Gauge, keeping coordinate inner products | [`MANIFOLD.project(g)`](#t3toolbox.manifold.ManifoldGeometry.project) | [`tv_orthogonal_gauge_projection(frame, g)`](#t3toolbox.backend.algebra.tv_operations.tv_orthogonal_gauge_projection) | [`utv_orthogonal_gauge_projection(frame, g)`](#t3toolbox.backend.algebra.utv_operations.utv_orthogonal_gauge_projection) |
-| Convert to a T3, or dense | [`u.to_t3()`](#t3toolbox.manifold.T3Tangent.to_t3), [`u.to_dense()`](#t3toolbox.manifold.T3Tangent.to_dense); uniform: [`u.to_ut3()`](#t3toolbox.uniform_manifold.UT3Tangent.to_ut3) | [`tv_to_t3(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3), [`tv_to_dense(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_dense) | [`utv_to_ut3(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3), `ut3_to_dense(utv_to_ut3(frame, u))` |
-| Step to a new point (retract) | [`MANIFOLD.retract(u)`](#t3toolbox.manifold.ManifoldGeometry.retract) | [`tv_retract(frame, centers, u)`](#t3toolbox.backend.algebra.tv_operations.tv_retract) | [`utv_retract(frame, centers, u)`](#t3toolbox.backend.algebra.utv_operations.utv_retract) |
+| Is it gauged | [`u.is_gauged()`](#t3toolbox.frame_variations_format.T3Tangent.is_gauged), [`u.gauge_residual`](#t3toolbox.frame_variations_format.T3Tangent.gauge_residual) | [`tv_gauge_residual(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_gauge_residual) | [`utv_gauge_residual(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_gauge_residual) |
+| Gauge, keeping the vector | [`g.gauged()`](#t3toolbox.frame_variations_format.T3Tangent.gauged); uniform: [`UNIFORM_MANIFOLD.project_oblique(g)`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.project_oblique) | [`tv_oblique_gauge_projection(frame, g)`](#t3toolbox.backend.algebra.tv_operations.tv_oblique_gauge_projection) | [`utv_oblique_gauge_projection(frame, g)`](#t3toolbox.backend.algebra.utv_operations.utv_oblique_gauge_projection) |
+| The vector a covector represents (Riesz map) | [`MANIFOLD.riesz(c)`](#t3toolbox.manifold.ManifoldGeometry.riesz); uniform, on a vector holding the covector's coordinates: [`UNIFORM_MANIFOLD.project(g)`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.project) | [`tv_orthogonal_gauge_projection(frame, g)`](#t3toolbox.backend.algebra.tv_operations.tv_orthogonal_gauge_projection) | [`utv_orthogonal_gauge_projection(frame, g)`](#t3toolbox.backend.algebra.utv_operations.utv_orthogonal_gauge_projection) |
+| Convert to a T3, or dense | [`u.to_t3()`](#t3toolbox.frame_variations_format.T3Tangent.to_t3) (uniform: [`u.to_ut3()`](#t3toolbox.uniform_manifold.UT3Tangent.to_ut3)), [`u.to_dense()`](#t3toolbox.frame_variations_format.T3Tangent.to_dense) | [`tv_to_t3(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3), [`tv_to_dense(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_dense) | [`utv_to_ut3(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3), `ut3_to_dense(utv_to_ut3(frame, u))` |
+| Step to a new point (retract) | [`MANIFOLD.retract(p, u)`](#t3toolbox.manifold.ManifoldGeometry.retract), `p` the base point; uniform: [`UNIFORM_MANIFOLD.retract(u)`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.retract) | [`tv_retract(frame, centers, u)`](#t3toolbox.backend.algebra.tv_operations.tv_retract) | [`utv_retract(frame, centers, u)`](#t3toolbox.backend.algebra.utv_operations.utv_retract) |
 | Move a vector to another tangent space | [`MANIFOLD.transport(u, new_frame)`](#t3toolbox.manifold.ManifoldGeometry.transport) | `tv_project_t3_onto_tangent_space(new_frame, tv_to_t3(frame, u))` | `utv_project_ut3_onto_tangent_space(new_frame, utv_to_ut3(frame, u))` |
-| Scale each vector to unit norm | [`u.normalized()`](#t3toolbox.manifold.T3Tangent.normalized) | [`corewise_stack_scale(u, 1 / corewise_stack_norm(u, len(K + C)))`](#t3toolbox.backend.base.corewise.corewise_stack_scale) | `(u[0] / s[..., None, None], u[1] / s[..., None, None, None]) + u[2:]`, `s = utv_corewise_inner(u, u, len(K + C)) ** 0.5` |
+| Scale each vector to unit norm | [`u.normalized()`](#t3toolbox.frame_variations_format.T3Tangent.normalized) (uniform: to unit coordinate norm) | [`corewise_stack_scale(u, 1 / corewise_stack_norm(tv_oblique_gauge_projection(frame, u), len(K + C)))`](#t3toolbox.backend.base.corewise.corewise_stack_scale) | `(u[0] / s[..., None, None], u[1] / s[..., None, None, None]) + u[2:]`, `s = utv_corewise_inner(u, u, len(K + C)) ** 0.5` |
 
 The frontend sections are [frames and tangent spaces](#frames-and-tangent-spaces),
 [making tangent vectors](#make-tangent-vectors), [the gauge](#the-gauge),
@@ -51,9 +52,9 @@ tangent vectors are on [the arithmetic page](arithmetic.md#tangent-vectors).
 
 Complete program: [tangent_vectors_frames.py](../../examples/howdoi/tangent_vectors_frames.py)
 
-[`MANIFOLD.frame`](#t3toolbox.manifold.ManifoldGeometry.frame) builds the orthonormal frame at `x`.
-It stands for the tangent space at `x`: every tangent vector there is built on it. The frame
-remembers its point:
+[`MANIFOLD.base_point`](#t3toolbox.manifold.ManifoldGeometry.base_point) gives `x` with the orthonormal
+frame at it. The frame stands for the tangent space at `x`: every tangent vector there is built on it.
+The base point holds the point:
 
 ```python
 import numpy as np
@@ -64,9 +65,10 @@ np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))  # shape, Tucker ranks, TT ranks
 X = x.to_dense()  # a dense copy, used only to check the results
 
-frame = t3t.MANIFOLD.frame(x)  # the tangent space at x
+p = t3t.MANIFOLD.base_point(x)  # x at its frame
+frame = p.frame                 # the tangent space at x
 print(frame)
-print(frame.is_orthogonal(), np.allclose(frame.to_t3().to_dense(), X))
+print(frame.is_orthogonal(), np.allclose(p.to_t3().to_dense(), X))
 ```
 
 ```text
@@ -74,12 +76,13 @@ T3Frame(shape=(10, 11, 12), down_ranks=(3, 5, 2), left_ranks=(1, 3, 2, 1))
 True True
 ```
 
-[`T3Frame.from_t3`](#t3toolbox.frame_variations_format.T3Frame.from_t3) is the same frame, and
+[`t3_orthogonal_representations`](#t3toolbox.frame_variations_format.t3_orthogonal_representations)
+gives the same frame, and
 [`T3Frame.random_orthogonal`](#t3toolbox.frame_variations_format.T3Frame.random_orthogonal) makes
 the frame at a random point of given ranks:
 
 ```python
-print(t3t.T3Frame.from_t3(x).corewise_equal(frame))
+print(t3t.t3_orthogonal_representations(x).frame.allclose(frame))
 
 frame_r = t3t.T3Frame.random_orthogonal((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 print(frame_r.is_orthogonal(), frame_r.down_ranks, frame_r.left_ranks)
@@ -90,18 +93,19 @@ True
 True (3, 5, 2) (1, 3, 2, 1)
 ```
 
-`MANIFOLD.frame(x)` and `T3Frame.from_t3(x)` are both the first output of
-[`t3_orthogonal_representations`](#t3toolbox.frame_variations_format.t3_orthogonal_representations).
-Its second output is not a tangent vector you will want: it puts the cores of `x` in every slot, so
-paired with the frame it represents `2d` copies of `x` (here `d = 3`):
+A base point holds the frame and the point's **centers**: arrays in the frame's slots, each of
+which, alone in its slot, is `x`. All of them at once are not a tangent vector you will want: as
+coordinates they represent `2d` copies of `x` (here `d = 3`). The point as a vector of its own tangent
+space is [`as_tangent`](#t3toolbox.frame_variations_format.T3BasePoint.as_tangent):
 
 ```python
-frame_2, variations = t3t.t3_orthogonal_representations(x)
-print(frame_2.corewise_equal(frame))
-print(np.allclose(t3t.T3Tangent(frame_2, variations).to_dense(), 6 * X))
+print(p.is_consistent())
+print(np.allclose(t3t.T3Tangent(frame, p.centers).to_dense(), 6 * X))
+print(np.allclose(p.as_tangent().to_dense(), X))
 ```
 
 ```text
+True
 True
 True
 ```
@@ -109,18 +113,17 @@ True
 ### Count the dimensions
 
 The tangent space has the dimension of the manifold,
-[`tangent_space_dimension`](#t3toolbox.manifold.T3Tangent.tangent_space_dimension) on a vector, or
-[`manifold_dim`](#t3toolbox.manifold.manifold_dim) from the structure of `x`. The variations hold
+[`manifold_dim`](#t3toolbox.manifold.manifold_dim) from the structure of `x`. The coordinates hold
 more numbers than that; [the gauge](#the-gauge) takes up the difference:
 
 ```python
 u = t3t.MANIFOLD.randn(frame)
-print(u.tangent_space_dimension, t3m.manifold_dim(x.structure))
-print(u.to_vector().size)  # number of variation coordinates
+print(t3m.manifold_dim(x.structure))
+print(u.to_vector().size)  # number of coordinates
 ```
 
 ```text
-101 101
+101
 152
 ```
 
@@ -152,9 +155,9 @@ Complete program: [tangent_vectors_make.py](../../examples/howdoi/tangent_vector
 ### Random, zero and unit vectors
 
 [`MANIFOLD.randn`](#t3toolbox.manifold.ManifoldGeometry.randn) draws a standard Gaussian on the
-tangent space, [`randn_like`](#t3toolbox.manifold.ManifoldGeometry.randn_like) draws one at another
-vector's frame, and [`zeros`](#t3toolbox.manifold.T3Tangent.zeros) and
-[`zeros_like`](#t3toolbox.manifold.T3Tangent.zeros_like) make the zero vector:
+tangent space (at another vector's frame: `MANIFOLD.randn(u.frame)`), and
+[`zeros`](#t3toolbox.frame_variations_format.T3Tangent.zeros) and
+[`zeros_like`](#t3toolbox.frame_variations_format.T3Tangent.zeros_like) make the zero vector:
 
 ```python
 import numpy as np
@@ -163,10 +166,10 @@ import t3toolbox as t3t
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 X = x.to_dense()
-frame = t3t.MANIFOLD.frame(x)
+frame = t3t.MANIFOLD.base_point(x).frame
 
 u = t3t.MANIFOLD.randn(frame)
-v = t3t.MANIFOLD.randn_like(u)  # another random vector at u's frame
+v = t3t.MANIFOLD.randn(u.frame)  # another random vector at u's frame
 z = t3t.T3Tangent.zeros(frame)
 print(u.is_gauged(), v.is_gauged(), z.is_gauged())
 print(np.allclose((u + z).to_dense(), u.to_dense()))
@@ -177,30 +180,31 @@ True True True
 True
 ```
 
-[`MANIFOLD.random_orthogonal`](#t3toolbox.manifold.ManifoldGeometry.random_orthogonal) does both
-steps at once, a random vector at a random point. `stack_shape=` makes several vectors at one frame
+A random vector at a random point is `MANIFOLD.randn` at
+[`T3Frame.random_orthogonal`](#t3toolbox.frame_variations_format.T3Frame.random_orthogonal).
+`stack_shape=` makes several vectors at one frame
 ([How do I work with stacked objects?](stacking.md#stacked-tangent-vectors)):
 
 ```python
-w = t3t.MANIFOLD.random_orthogonal((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
+w = t3t.MANIFOLD.randn(t3t.T3Frame.random_orthogonal((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
 us = t3t.MANIFOLD.randn(frame, stack_shape=(4,))  # four vectors at x
-print(w.frame, us.stack_shape)
+print(w.frame, us.tangent_stack_shape)
 ```
 
 ```text
 T3Frame(shape=(10, 11, 12), down_ranks=(3, 5, 2), left_ranks=(1, 3, 2, 1)) (4,)
 ```
 
-[`T3Tangent.unit`](#t3toolbox.manifold.T3Tangent.unit) sets one variation coordinate to 1. The
-index is `(use_tt_coordinate, i, within_index)`: which family (Tucker or TT variations), which core,
+[`T3Tangent.unit`](#t3toolbox.frame_variations_format.T3Tangent.unit) sets one coordinate to 1. The
+index is `(use_tt_coordinate, i, within_index)`: which family (Tucker or TT slots), which core,
 which entry. Unit vectors span the tangent space but are not gauged.
-[`to_vector`](#t3toolbox.manifold.T3Tangent.to_vector) and
-[`from_vector`](#t3toolbox.manifold.T3Tangent.from_vector) (ragged only; [more](outside_tools.md#tangent-vectors-as-flat-vectors)) flatten the coordinates and
+[`to_vector`](#t3toolbox.frame_variations_format.T3Tangent.to_vector) and
+[`from_vector`](#t3toolbox.frame_variations_format.T3Tangent.from_vector) (ragged only; [more](outside_tools.md#tangent-vectors-as-flat-vectors)) flatten the coordinates and
 rebuild a vector from them, which is not gauged either unless the coordinates came from a gauged
 vector:
 
 ```python
-e = t3t.T3Tangent.unit(frame, (False, 0, (0, 0)))  # Tucker variation 0, entry (0, 0)
+e = t3t.T3Tangent.unit(frame, (False, 0, (0, 0)))  # Tucker slot 0, entry (0, 0)
 print(e.is_gauged())
 
 u2 = t3t.T3Tangent.from_vector(u.to_vector(), frame)
@@ -270,21 +274,22 @@ topic for another page.
 
 Complete program: [tangent_vectors_gauge.py](../../examples/howdoi/tangent_vectors_gauge.py)
 
-The variations have more coordinates than the tangent space has dimensions, so many variations
-represent the same tangent vector. The **gauge conditions** pick one of them. Variations that meet
-them are **gauged**, and for gauged variations the coordinate inner product equals the inner
-product of the tensors; for variations in general it does not. (A
+There are more coordinates than the tangent space has dimensions, so many coordinates
+represent the same tangent vector. The **gauge conditions** pick one of them. Coordinates that meet
+them are **gauged**, and for gauged coordinates the coordinate dot equals the inner product of the
+tensors; for coordinates in general it does not. `MANIFOLD.inner` and `MANIFOLD.norm` gauge first, so
+they are right on any coordinates. (A
 [reversed vector](modes.md#tangent-vectors) meets the mirror image of these conditions, which also
 gives the right inner product, but `is_gauged` says `False`.)
 
-Vectors from `MANIFOLD.randn`, `MANIFOLD.project` and `MANIFOLD.project_ambient` are gauged, and so
-are their sums and multiples. Vectors from `T3Tangent.unit`, `from_vector`, `COREWISE.randn` or
-variations you build yourself in general are not.
+Vectors from `MANIFOLD.randn`, `MANIFOLD.riesz` and `MANIFOLD.project_ambient` are gauged, and so
+are their sums and multiples. Vectors from `T3Tangent.unit`, `from_vector`,
+`MANIFOLD.randn(frame, entrywise=True)` or coordinates you build yourself in general are not.
 
 ### Check the gauge
 
-[`is_gauged`](#t3toolbox.manifold.T3Tangent.is_gauged) answers yes or no, and
-[`gauge_residual`](#t3toolbox.manifold.T3Tangent.gauge_residual) says by how much the conditions
+[`is_gauged`](#t3toolbox.frame_variations_format.T3Tangent.is_gauged) answers yes or no, and
+[`gauge_residual`](#t3toolbox.frame_variations_format.T3Tangent.gauge_residual) says by how much the conditions
 fail, relative to the size of the vector:
 
 ```python
@@ -293,9 +298,9 @@ import t3toolbox as t3t
 
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-frame = t3t.MANIFOLD.frame(x)
+frame = t3t.MANIFOLD.base_point(x).frame
 u = t3t.MANIFOLD.randn(frame)   # gauged
-g = t3t.COREWISE.randn(frame)   # random coordinates at the same frame: not gauged
+g = t3t.MANIFOLD.randn(frame, entrywise=True)   # random coordinates at the same frame: not gauged
 U, G = u.to_dense(), g.to_dense()
 
 print(u.is_gauged(), g.is_gauged())
@@ -307,24 +312,25 @@ True False
 True True
 ```
 
-### Project or project oblique
+### Gauge a vector, or represent a covector
 
-There are two ways to gauge `g`, and they answer different needs.
+Two operations give gauged coordinates, and they answer different needs.
 
-- [`MANIFOLD.project_oblique`](#t3toolbox.manifold.ManifoldGeometry.project_oblique) keeps the
-  tensor: the result is the same tangent vector, in gauged coordinates. Use it to gauge a vector
-  you mean to keep.
-- [`MANIFOLD.project`](#t3toolbox.manifold.ManifoldGeometry.project) projects the coordinates
-  orthogonally onto the gauged ones. The tensor changes, but the coordinate inner product with
-  every gauged vector stays the same. Use it on a vector given in coordinates, such as a
-  derivative with respect to the variations.
+- [`gauged`](#t3toolbox.frame_variations_format.T3Tangent.gauged) keeps the tensor: the result is the
+  same tangent vector, in gauged coordinates.
+- [`MANIFOLD.riesz`](#t3toolbox.manifold.ManifoldGeometry.riesz) takes a covector, a
+  [`T3Cotangent`](#t3toolbox.frame_variations_format.T3Cotangent): coordinates read as the linear
+  function `v -> (coordinates) . (gauged coordinates of v)`, such as a derivative with respect to the
+  coordinates. It returns the vector that represents it: its inner product with every vector is the
+  covector's value there.
 
 ```python
-g_oblique = t3t.MANIFOLD.project_oblique(g)
-g_project = t3t.MANIFOLD.project(g)
+g_oblique = g.gauged()
+c = t3t.T3Cotangent(frame, g.coordinates)  # the same arrays, read as a covector
+g_riesz = t3t.MANIFOLD.riesz(c)
 print(g_oblique.is_gauged(), np.allclose(g_oblique.to_dense(), G))
-print(g_project.is_gauged(), np.allclose(g_project.to_dense(), G))
-print(np.isclose(t3t.MANIFOLD.inner(g_project, u), g.corewise_inner(u)))
+print(g_riesz.is_gauged(), np.allclose(g_riesz.to_dense(), G))
+print(np.isclose(t3t.MANIFOLD.inner(g_riesz, u), c.pair(u)))
 ```
 
 ```text
@@ -333,11 +339,11 @@ True False
 True
 ```
 
-On a vector that is already gauged, both return it unchanged:
+On the coordinates of a vector that is already gauged, both return it unchanged:
 
 ```python
-print(np.allclose(t3t.MANIFOLD.project(u).to_dense(), U))
-print(np.allclose(t3t.MANIFOLD.project_oblique(u).to_dense(), U))
+print(np.allclose(t3t.MANIFOLD.riesz(t3t.T3Cotangent(frame, u.coordinates)).to_dense(), U))
+print(np.allclose(u.gauged().to_dense(), U))
 ```
 
 ```text
@@ -347,23 +353,21 @@ True
 
 ### What safe mode checks
 
-The manifold operations need an orthogonal frame, and the inner product and norm also need gauged
-variations. In safe mode, the default, the library checks these and raises; inside
-[`unsafe()`](#t3toolbox.safety.unsafe), or under `jit`, it skips the checks.
+The manifold operations need an orthogonal frame. In safe mode, the default, the library checks
+this and raises; inside [`unsafe()`](#t3toolbox.safety.unsafe), or under `jit`, it skips the checks.
 
 | Operation | Needs |
 |---|---|
-| `MANIFOLD.inner` | the same frame, orthogonal frame, gauged variations |
-| `MANIFOLD.norm` | orthogonal frame, gauged variations |
-| `MANIFOLD.randn`, `project`, `project_oblique`, `project_ambient`, `retract` | orthogonal frame |
+| `MANIFOLD.inner` | the same frame, orthogonal frame |
+| `MANIFOLD.norm`, `MANIFOLD.randn`, `riesz`, `gauged`, `normalized`, `project_ambient` | orthogonal frame |
+| `MANIFOLD.retract(p, u)` | `u` at the frame of `p` |
 | `MANIFOLD.transport(u, new_frame)` | orthogonal `new_frame` |
 | `+`, `-` | the same frame |
 | `COREWISE.inner` | the same frame |
-| `to_t3`, `to_dense`, scaling, `normalized`, `COREWISE.norm` | nothing |
+| `to_t3`, `to_dense`, scaling, `COREWISE.norm` | nothing |
 
-A frame from `MANIFOLD.frame` or `T3Frame.random_orthogonal` is orthogonal. The frame of the
-corewise geometry ([below](#the-two-geometries)) is not, and the manifold operations refuse it.
-`randn` gauges through `project`, so the message names `project`:
+A frame from `MANIFOLD.base_point` or `T3Frame.random_orthogonal` is orthogonal. The frame of the
+corewise geometry ([below](#the-two-geometries)) is not, and the manifold operations refuse it:
 
 ```python
 corewise_frame = t3t.COREWISE.frame(x)
@@ -376,12 +380,12 @@ except ValueError as e:
 
 ```text
 False
-ValueError: ManifoldGeometry.project requires an orthogonal frame (the manifold geometry needs an orthonormal frame to be the Hilbert-Schmidt-orthogonal projection). Build the frame with ManifoldGeometry.frame / T3Frame.random_orthogonal, or run in unsafe mode (safety.unsafe()).
+ValueError: ManifoldGeometry.randn requires an orthonormal frame. Make one with MANIFOLD.base_point(x) or t3_orthogonal_representations(x), or run in unsafe mode (safety.unsafe()).
 ```
 
 [Numerical contracts](../numerical_contracts.md) lists what every operation checks, and
-[the arithmetic page](arithmetic.md#inner-products-and-norms-gauge-first) shows the wrong number an
-inner product of ungauged vectors gives when the check is off.
+[the arithmetic page](arithmetic.md#inner-products-and-norms) shows the wrong number the bare
+coordinate dot of ungauged vectors gives.
 [How do I turn the numerical safety checks on and off?](safety.md) shows how to turn them off and
 on.
 
@@ -389,9 +393,10 @@ on.
 
 Complete program: [tangent_vectors_move.py](../../examples/howdoi/tangent_vectors_move.py)
 
-[`to_t3`](#t3toolbox.manifold.T3Tangent.to_t3) and [`to_dense`](#t3toolbox.manifold.T3Tangent.to_dense)
-return the tensor a tangent vector represents, a T3 of doubled ranks. `include_shift=True` adds the
-point, giving `x + u` (as on [the arithmetic page](arithmetic.md#add-a-tangent-vector-to-a-t3)):
+[`to_t3`](#t3toolbox.frame_variations_format.T3Tangent.to_t3) and [`to_dense`](#t3toolbox.frame_variations_format.T3Tangent.to_dense)
+return the tensor a tangent vector represents, a T3 of doubled ranks. Adding the point as a vector,
+[`p.as_tangent()`](#t3toolbox.frame_variations_format.T3BasePoint.as_tangent), gives `x + u` (as on
+[the arithmetic page](arithmetic.md#add-a-tangent-vector-to-a-t3)):
 
 ```python
 import numpy as np
@@ -400,12 +405,13 @@ import t3toolbox as t3t
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 X = x.to_dense()
-frame = t3t.MANIFOLD.frame(x)
+p = t3t.MANIFOLD.base_point(x)
+frame = p.frame
 u = t3t.MANIFOLD.randn(frame)
 U = u.to_dense()
 
 print(u.to_t3().tucker_ranks, u.to_t3().tt_ranks)
-print(np.allclose(u.to_t3(include_shift=True).to_dense(), X + U))
+print(np.allclose((p.as_tangent() + u).to_t3().to_dense(), X + U))
 ```
 
 ```text
@@ -416,16 +422,15 @@ True
 ### Retract
 
 [`MANIFOLD.retract`](#t3toolbox.manifold.ManifoldGeometry.retract) steps from `x` along `u` and lands
-on the manifold, at the ranks of `x`. The point comes from the frame, so it takes only the vector.
-The result agrees with `x + u` up to an error quadratic in the step: a step ten times shorter has an
+on the manifold, at the ranks of `x`; `u` must be at the frame of `p`. The result agrees with `x + u` up to an error quadratic in the step: a step ten times shorter has an
 error a hundred times smaller.
 
 ```python
-x_new = t3t.MANIFOLD.retract(0.1 * u)
+x_new = t3t.MANIFOLD.retract(p, 0.1 * u)
 print(x_new.tucker_ranks, x_new.tt_ranks)
 
 def error(h):
-    return np.linalg.norm(t3t.MANIFOLD.retract(h * u).to_dense() - (X + h * U))
+    return np.linalg.norm(t3t.MANIFOLD.retract(p, h * u).to_dense() - (X + h * U))
 
 print(f'{error(0.01) / error(0.1):.2f}')
 ```
@@ -444,7 +449,7 @@ A vector at `x` cannot be added to a vector at `x_new`: they live in different t
 space at a new frame by projecting it there:
 
 ```python
-new_frame = t3t.MANIFOLD.frame(x_new)
+new_frame = t3t.MANIFOLD.base_point(x_new).frame
 v = t3t.MANIFOLD.randn(new_frame)
 try:
     u + v
@@ -463,12 +468,13 @@ True
 ```
 
 Two frames of the same point are different tangent spaces too, because their cores differ. A
-vector at `MANIFOLD.frame(x)` does not add to one at the frame of a rounded copy of `x`. Transport
+vector at `MANIFOLD.base_point(x).frame` does not add to one at the frame of a rounded copy of `x`. Transport
 between them leaves the vector unchanged:
 
 ```python
-other_frame = t3t.MANIFOLD.frame(x.t3svd()[0])  # the same point, another frame
-print(other_frame.allclose(frame).all())       # the same point
+other = t3t.MANIFOLD.base_point(x.t3svd()[0])  # the same point, another frame
+other_frame = other.frame
+print(other.to_t3().allclose(x), other_frame.allclose(frame))       # the same point, other cores
 try:
     u + t3t.MANIFOLD.randn(other_frame)
 except ValueError:
@@ -477,7 +483,7 @@ print(np.allclose(t3t.MANIFOLD.transport(u, other_frame).to_dense(), U))
 ```
 
 ```text
-True
+True False
 u + (vector at other_frame) raises ValueError
 True
 ```
@@ -487,21 +493,19 @@ shows how to test whether two frames are the same.
 
 ### Normalize
 
-[`normalized`](#t3toolbox.manifold.T3Tangent.normalized) scales each vector to coordinate norm 1. For
-a gauged vector that is the norm of the tensor; for an ungauged one it is not, so gauge first:
+[`normalized`](#t3toolbox.frame_variations_format.T3Tangent.normalized) scales each vector so that its tensor has
+norm 1, whatever its coordinates:
 
 ```python
 n = (3 * u).normalized()
 print(np.isclose(np.linalg.norm(n.to_dense()), 1.0))
 
-g = t3t.COREWISE.randn(frame)  # not gauged
+g = t3t.MANIFOLD.randn(frame, entrywise=True)  # not gauged
 print(np.isclose(np.linalg.norm(g.normalized().to_dense()), 1.0))
-print(np.isclose(np.linalg.norm(t3t.MANIFOLD.project_oblique(g).normalized().to_dense()), 1.0))
 ```
 
 ```text
 True
-False
 True
 ```
 
@@ -509,7 +513,7 @@ True
 
 Complete program: [tangent_vectors_corewise.py](../../examples/howdoi/tangent_vectors_corewise.py)
 
-A geometry bundles a choice of frame, inner product, projection and retraction.
+A geometry bundles a choice of frame, inner product, Riesz map and retraction.
 [`MANIFOLD`](#t3toolbox.manifold.MANIFOLD) is the Riemannian geometry of the fixed-rank manifold,
 used on everything above. [`COREWISE`](#t3toolbox.manifold.COREWISE) treats the cores of `x` as
 plain parameters: a tangent vector is a change of the cores, the inner product is the dot product of
@@ -518,11 +522,11 @@ the raw cores.
 
 | | [`MANIFOLD`](#t3toolbox.manifold.ManifoldGeometry) | [`COREWISE`](#t3toolbox.manifold.CorewiseGeometry) |
 |---|---|---|
-| Frame | orthonormal: [`MANIFOLD.frame(x)`](#t3toolbox.manifold.ManifoldGeometry.frame) | the cores of `x`: [`COREWISE.frame(x)`](#t3toolbox.manifold.CorewiseGeometry.frame) |
+| Frame | orthonormal: [`MANIFOLD.base_point(x).frame`](#t3toolbox.manifold.ManifoldGeometry.base_point) | the cores of `x`: [`COREWISE.frame(x)`](#t3toolbox.manifold.CorewiseGeometry.frame) |
 | Random vector | gauged: [`MANIFOLD.randn`](#t3toolbox.manifold.ManifoldGeometry.randn) | raw: [`COREWISE.randn`](#t3toolbox.manifold.CorewiseGeometry.randn) |
-| Inner product, norm | of the tensors (needs the gauge): [`MANIFOLD.inner`](#t3toolbox.manifold.ManifoldGeometry.inner), [`MANIFOLD.norm`](#t3toolbox.manifold.ManifoldGeometry.norm) | of the coordinates: [`COREWISE.inner`](#t3toolbox.manifold.CorewiseGeometry.inner), [`COREWISE.norm`](#t3toolbox.manifold.CorewiseGeometry.norm) |
-| `project` | [`MANIFOLD.project`](#t3toolbox.manifold.ManifoldGeometry.project): the gauge projection | [`COREWISE.project`](#t3toolbox.manifold.CorewiseGeometry.project): the identity |
-| `retract` | [`MANIFOLD.retract`](#t3toolbox.manifold.ManifoldGeometry.retract): rounds `x + u` back to the ranks of `x` | [`COREWISE.retract`](#t3toolbox.manifold.CorewiseGeometry.retract): adds the variations to the cores |
+| Inner product, norm | of the tensors (gauges first): [`MANIFOLD.inner`](#t3toolbox.manifold.ManifoldGeometry.inner), [`MANIFOLD.norm`](#t3toolbox.manifold.ManifoldGeometry.norm) | of the coordinates: [`COREWISE.inner`](#t3toolbox.manifold.CorewiseGeometry.inner), [`COREWISE.norm`](#t3toolbox.manifold.CorewiseGeometry.norm) |
+| Riesz map | [`MANIFOLD.riesz`](#t3toolbox.manifold.ManifoldGeometry.riesz): the orthogonal gauge projection of a covector | [`COREWISE.project`](#t3toolbox.manifold.CorewiseGeometry.project): the identity |
+| `retract` | [`MANIFOLD.retract`](#t3toolbox.manifold.ManifoldGeometry.retract): rounds `x + u` back to the ranks of `x` | [`COREWISE.retract`](#t3toolbox.manifold.CorewiseGeometry.retract): adds the coordinates to the cores |
 | `project_ambient`, `transport` | [`MANIFOLD.project_ambient`](#t3toolbox.manifold.ManifoldGeometry.project_ambient), [`MANIFOLD.transport`](#t3toolbox.manifold.ManifoldGeometry.transport) | none |
 
 ```python
@@ -537,11 +541,11 @@ X = x.to_dense()
 frame = t3t.COREWISE.frame(x)
 g = t3t.COREWISE.randn(frame)
 G = g.to_dense()
-print(np.allclose(frame.to_t3().to_dense(), X), frame.is_orthogonal())
+print(cw.corewise_equal((frame.down_tucker_cores, frame.left_tt_cores), x.data), frame.is_orthogonal())
 print(np.isclose(t3t.COREWISE.norm(g), np.linalg.norm(G)))  # a coordinate norm, not the tensor norm
 
 x_new = t3t.COREWISE.retract(g)
-print(cw.corewise_equal(x_new.data, cw.corewise_add(x.data, g.variations.data)))
+print(cw.corewise_equal(x_new.data, cw.corewise_add(x.data, g.coordinates)))
 print(np.linalg.norm(t3t.COREWISE.retract(0.001 * g).to_dense() - (X + 0.001 * G)) < 0.01 * np.linalg.norm(0.001 * G))
 ```
 
@@ -552,24 +556,25 @@ True
 True
 ```
 
-Pair each geometry with its own frames. In safe mode `MANIFOLD.retract` refuses a corewise vector, but
+Pair each geometry with its own frames. `MANIFOLD.retract` refuses a corewise vector, but
 `COREWISE.retract` cannot always tell a manifold vector from a corewise one, and then it returns a
 wrong point without raising:
 
 ```python
-u = t3t.MANIFOLD.randn(t3t.MANIFOLD.frame(x))
+p = t3t.MANIFOLD.base_point(x)
+u = t3t.MANIFOLD.randn(p.frame)
 U = u.to_dense()
 try:
-    t3t.MANIFOLD.retract(g)
+    t3t.MANIFOLD.retract(p, g)
 except ValueError:
-    print('MANIFOLD.retract(g) raises ValueError')
+    print('MANIFOLD.retract(p, g) raises ValueError')
 
 wrong = t3t.COREWISE.retract(0.001 * u)  # no error raised
 print(np.linalg.norm(wrong.to_dense() - (X + 0.001 * U)) > 10 * np.linalg.norm(0.001 * U))  # far from x + 0.001 u
 ```
 
 ```text
-MANIFOLD.retract(g) raises ValueError
+MANIFOLD.retract(p, g) raises ValueError
 True
 ```
 
@@ -605,7 +610,7 @@ U = u.to_dense()
 print(u.tangent_space_dimension, u.is_gauged())
 
 p = t3t.UNIFORM_MANIFOLD.project_ambient(frame, uy)
-p_ragged = t3t.MANIFOLD.project_ambient(t3t.MANIFOLD.frame(x), y)
+p_ragged = t3t.MANIFOLD.project_ambient(t3t.MANIFOLD.base_point(x).frame, y)
 print(np.allclose(p.to_dense(), p_ragged.to_dense()))
 
 g = t3t.UNIFORM_COREWISE.randn(frame)  # not gauged
@@ -722,7 +727,7 @@ print(np.isclose(np.sum((Y - P) * U), 0.0))
 x_new = tv_operations.tv_retract(frame, centers, cw.corewise_scale(u, 0.1))
 print([core.shape for core in x_new[1]])  # the TT cores keep the ranks of x
 
-new_frame, _ = fv_conversions.t3_orthogonal_representations(x_new)
+new_frame = fv_conversions.t3_orthogonal_representations(x_new)[0]
 u_moved = tv_operations.tv_project_t3_onto_tangent_space(new_frame, tv_operations.tv_to_t3(frame, u))
 print(tv_operations.tv_gauge_residual(new_frame, u_moved) < 1e-12)
 
@@ -883,44 +888,43 @@ True
 Everything used on this page.
 
 [`T3Frame`](#t3toolbox.frame_variations_format.T3Frame):
-[`from_t3`](#t3toolbox.frame_variations_format.T3Frame.from_t3),
 [`random_orthogonal`](#t3toolbox.frame_variations_format.T3Frame.random_orthogonal),
-[`to_t3`](#t3toolbox.frame_variations_format.T3Frame.to_t3),
 [`is_orthogonal`](#t3toolbox.frame_variations_format.T3Frame.is_orthogonal),
 [`has_minimal_ranks`](#t3toolbox.frame_variations_format.T3Frame.has_minimal_ranks),
 [`down_ranks`](#t3toolbox.frame_variations_format.T3Frame.down_ranks),
 [`up_ranks`](#t3toolbox.frame_variations_format.T3Frame.up_ranks),
 [`left_ranks`](#t3toolbox.frame_variations_format.T3Frame.left_ranks),
-[`corewise_equal`](#t3toolbox.frame_variations_format.T3Frame.corewise_equal).
+[`allclose`](#t3toolbox.frame_variations_format.T3Frame.allclose).
 [`t3_orthogonal_representations`](#t3toolbox.frame_variations_format.t3_orthogonal_representations)
+[`T3BasePoint`](#t3toolbox.frame_variations_format.T3BasePoint):
+[`to_t3`](#t3toolbox.frame_variations_format.T3BasePoint.to_t3),
+[`as_tangent`](#t3toolbox.frame_variations_format.T3BasePoint.as_tangent),
+[`is_consistent`](#t3toolbox.frame_variations_format.T3BasePoint.is_consistent).
+[`T3Cotangent`](#t3toolbox.frame_variations_format.T3Cotangent):
+[`pair`](#t3toolbox.frame_variations_format.T3Cotangent.pair)
 
-[`T3Tangent`](#t3toolbox.manifold.T3Tangent):
-[`zeros`](#t3toolbox.manifold.T3Tangent.zeros),
-[`zeros_like`](#t3toolbox.manifold.T3Tangent.zeros_like),
-[`unit`](#t3toolbox.manifold.T3Tangent.unit),
-[`to_vector`](#t3toolbox.manifold.T3Tangent.to_vector),
-[`from_vector`](#t3toolbox.manifold.T3Tangent.from_vector),
-[`to_t3`](#t3toolbox.manifold.T3Tangent.to_t3),
-[`to_dense`](#t3toolbox.manifold.T3Tangent.to_dense),
-[`normalized`](#t3toolbox.manifold.T3Tangent.normalized),
-[`is_gauged`](#t3toolbox.manifold.T3Tangent.is_gauged),
-[`gauge_residual`](#t3toolbox.manifold.T3Tangent.gauge_residual),
-[`tangent_space_dimension`](#t3toolbox.manifold.T3Tangent.tangent_space_dimension),
-[`tangent_stack_shape`](#t3toolbox.manifold.T3Tangent.tangent_stack_shape),
-[`corewise_inner`](#t3toolbox.manifold.T3Tangent.corewise_inner),
-[`frame`](#t3toolbox.manifold.T3Tangent.frame),
-[`variations`](#t3toolbox.manifold.T3Tangent.variations).
+[`T3Tangent`](#t3toolbox.frame_variations_format.T3Tangent):
+[`zeros`](#t3toolbox.frame_variations_format.T3Tangent.zeros),
+[`zeros_like`](#t3toolbox.frame_variations_format.T3Tangent.zeros_like),
+[`unit`](#t3toolbox.frame_variations_format.T3Tangent.unit),
+[`to_vector`](#t3toolbox.frame_variations_format.T3Tangent.to_vector),
+[`from_vector`](#t3toolbox.frame_variations_format.T3Tangent.from_vector),
+[`to_t3`](#t3toolbox.frame_variations_format.T3Tangent.to_t3),
+[`to_dense`](#t3toolbox.frame_variations_format.T3Tangent.to_dense),
+[`normalized`](#t3toolbox.frame_variations_format.T3Tangent.normalized),
+[`is_gauged`](#t3toolbox.frame_variations_format.T3Tangent.is_gauged),
+[`gauge_residual`](#t3toolbox.frame_variations_format.T3Tangent.gauge_residual),
+[`gauged`](#t3toolbox.frame_variations_format.T3Tangent.gauged),
+[`tangent_stack_shape`](#t3toolbox.frame_variations_format.T3Tangent.tangent_stack_shape),
+[`coordinates`](#t3toolbox.frame_variations_format.T3Tangent.coordinates).
 [`manifold_dim`](#t3toolbox.manifold.manifold_dim)
 
 Geometries. [`MANIFOLD`](#t3toolbox.manifold.MANIFOLD) is a
 [`ManifoldGeometry`](#t3toolbox.manifold.ManifoldGeometry):
-[`frame`](#t3toolbox.manifold.ManifoldGeometry.frame),
+[`base_point`](#t3toolbox.manifold.ManifoldGeometry.base_point),
 [`randn`](#t3toolbox.manifold.ManifoldGeometry.randn),
-[`randn_like`](#t3toolbox.manifold.ManifoldGeometry.randn_like),
-[`random_orthogonal`](#t3toolbox.manifold.ManifoldGeometry.random_orthogonal),
 [`project_ambient`](#t3toolbox.manifold.ManifoldGeometry.project_ambient),
-[`project`](#t3toolbox.manifold.ManifoldGeometry.project),
-[`project_oblique`](#t3toolbox.manifold.ManifoldGeometry.project_oblique),
+[`riesz`](#t3toolbox.manifold.ManifoldGeometry.riesz),
 [`inner`](#t3toolbox.manifold.ManifoldGeometry.inner),
 [`retract`](#t3toolbox.manifold.ManifoldGeometry.retract),
 [`transport`](#t3toolbox.manifold.ManifoldGeometry.transport).

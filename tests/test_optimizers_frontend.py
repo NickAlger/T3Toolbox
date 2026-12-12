@@ -13,6 +13,7 @@ import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
 import t3toolbox.uniform_manifold as ut3m
+import t3toolbox.backend.algebra.sharing as bsharing
 import t3toolbox.optimizers as topt
 from t3toolbox.backend.base.common import jax_available
 from t3toolbox.fitting import LeastSquaresOracle, LeastSquaresBatch
@@ -478,7 +479,7 @@ class TestFrontendHeadsAndKeywords(unittest.TestCase):
         g_tucker, g_tt = bopt.local_model(s.geom, self.oracle, s.batch, s.x0_cores).gradient
         model = fitting.local_model(t3m.MANIFOLD, self.oracle, self.batch, self.x0)
         self.assertIsInstance(model, fitting.LocalModel)
-        f_tucker, f_tt = model.gradient.variations.data
+        f_tucker, f_tt = model.gradient.coordinates
         for a, b in zip(tuple(g_tucker) + tuple(g_tt), tuple(f_tucker) + tuple(f_tt)):
             self.assertTrue(np.allclose(a, b, rtol=1e-12, atol=1e-14))
 
@@ -670,14 +671,15 @@ def _twin(geometry, oracle, batch, x0):
     import t3toolbox.backend.optimization.geometry as bgeo
     import t3toolbox.backend.optimization.uniform_fitting as ufit
     import t3toolbox.shared_geometry as sg
-    sharing = geometry.sharing if isinstance(geometry, sg.SharedGeometry) else None
-    base = geometry.base if isinstance(geometry, sg.SharedGeometry) else geometry
+    sharing = geometry.sharing if isinstance(geometry, (sg.SharedGeometry, t3m.SharedManifoldGeometry)) else None
+    base = (geometry.base if isinstance(geometry, sg.SharedGeometry)
+            else t3m.MANIFOLD if isinstance(geometry, t3m.SharedManifoldGeometry) else geometry)
     if isinstance(x0, ut3.UniformTuckerTensorTrain):
         x = ufit.uniform_minimal(x0, sharing=sharing)
         cls = bgeo.UniformManifoldGeometryOps if base is ut3m.UNIFORM_MANIFOLD else bgeo.UniformCorewiseGeometryOps
         return _Twin(cls.from_point(x.data, sharing), (x.data[0], x.data[1]),
                      ufit.pack_batch(batch, x.N))
-    manifold = base is t3m.MANIFOLD
+    manifold = isinstance(base, t3m.ManifoldGeometry)
     geom = bgeo.ManifoldGeometryOps() if manifold else bgeo.CorewiseGeometryOps()
     if sharing is not None:
         geom = geom.with_sharing(sharing, x0.shape)
@@ -1182,13 +1184,14 @@ class TestReview4aChecks(unittest.TestCase):
         import jax.numpy as jnp
         f32 = lambda cores: tuple(jnp.asarray(c, dtype=jnp.float32) for c in cores)
         xj = t3.TuckerTensorTrain(f32(self.x.data[0]), f32(self.x.data[1]))   # float32 whatever jax's x64 flag
-        frame = t3m.MANIFOLD.frame(xj)
+        start = t3m.MANIFOLD.base_point(xj)
+        frame = start.frame
         self.assertEqual(str(frame.data[0][0].dtype), 'float32')
         self.assertGreater(float(np.max(np.asarray(frame.orthogonality_residual))), 1e-9)   # fails a fixed 1e-9
-        model = fitting.local_model(t3m.MANIFOLD, self.oracle, self.batch, xj, frame=frame)
+        model = fitting.local_model(t3m.MANIFOLD, self.oracle, self.batch, xj, frame=start)
         self.assertIs(model.backend.frame[0], frame.data[0])                                 # the caller's frame
         D, U, L, R = frame.data
-        scaled = bvf.T3Frame(tuple(d * 1.01 for d in D), U, L, R)
+        scaled = bvf.T3BasePoint(bvf.T3Frame(tuple(d * 1.01 for d in D), U, L, R), start.centers)
         with self.assertRaisesRegex(ValueError, 'not orthonormal'):
             fitting.local_model(t3m.MANIFOLD, self.oracle, self.batch, xj, frame=scaled)
 
@@ -1224,6 +1227,7 @@ class TestReview4aChecks(unittest.TestCase):
         ux, utied = (ut3.UniformTuckerTensorTrain.from_t3(a) for a in (self.x, tied))
         for base, untied, good in ((t3m.MANIFOLD, self.x, tied), (ut3m.UNIFORM_MANIFOLD, ux, utied)):
             geometry = sg.shared(base, sharing)
+            start = base.base_point if base is t3m.MANIFOLD else base.frame    # ragged: a base point; uniform: a frame
             batch = self.batch.pack(N=untied.N) if base is ut3m.UNIFORM_MANIFOLD else self.batch   # uniform: packed
             calls = (('local_model', lambda x, f: fitting.local_model(geometry, self.oracle, batch, x, frame=f)),
                      ('newton_cg', lambda x, f: topt.newton_cg(geometry, self.oracle, batch, x, start_frame=f,
@@ -1232,10 +1236,10 @@ class TestReview4aChecks(unittest.TestCase):
                 with self.subTest(layer=type(untied).__name__, call=name):
                     self.assertFalse(bool(np.all(untied.has_shared_tucker_factors(sharing))))
                     with self.assertRaisesRegex(ValueError, 'not tied'):
-                        call(untied, base.frame(untied))
+                        call(untied, start(untied))
                     with safety.unsafe():
-                        call(untied, base.frame(untied))
-                    call(good, base.frame(good))
+                        call(untied, start(untied))
+                    call(good, start(good))
 
     def test_the_batch_is_checked_where_it_enters(self):
         """``prepare_batch`` takes the frontend batch in the point's form, compares a packed one with the point and
@@ -1279,10 +1283,15 @@ class TestReview4aChecks(unittest.TestCase):
                 batch = self.batch.pack(N=x.N) if isinstance(x, ut3.UniformTuckerTensorTrain) else self.batch
                 model = fitting.local_model(geometry, self.oracle, batch, x)
                 p = model.gradient
-                with mock.patch.object(sg.SharedGeometry, 'precompute', wraps=geometry.precompute) as spy:
+                companion = 'ufv_shared_frame_data' if base is ut3m.UNIFORM_MANIFOLD else 'fv_shared_frame_data'
+                with mock.patch.object(bsharing, companion, wraps=getattr(bsharing, companion)) as spy:
                     moved = model.retract(p)
                 spy.assert_not_called()
-                again = geometry.retract(p, shared_data=geometry.precompute(model.frame))
+                if base is ut3m.UNIFORM_MANIFOLD:
+                    again = geometry.retract(p, shared_data=geometry.precompute(model.frame))
+                else:
+                    x_p = model._base_point
+                    again = geometry.retract(x_p, p, shared_data=geometry.shared_frame_data(x_p))
                 self.assertTrue(all(np.array_equal(a, b) for a, b in
                                     zip(cw_leaves(moved.data[:2]), cw_leaves(again.data[:2]))))
 

@@ -64,11 +64,9 @@ Many entries at once take ``d`` integer arrays of one shape (numpy's multi-index
 Tangents and retraction
 -----------------------
 
-At a minimal-rank point, the fixed-rank T3s form a manifold.
-:py:func:`~t3toolbox.frame_variations_format.t3_orthogonal_representations` factors a point into an
-orthogonal frame (``T3Frame``) plus gauged variations; a ``T3Tangent`` is one (frame, variations)
-pair, and the ``MANIFOLD`` geometry provides the Hilbert-Schmidt metric, projections, and
-retraction::
+At a minimal-rank point, the fixed-rank T3s form a manifold. ``MANIFOLD.base_point(x)`` gives ``x`` with an
+orthonormal frame at it (a ``T3BasePoint``); a ``T3Tangent`` is a frame and coordinates in its slots, and the
+``MANIFOLD`` geometry provides the Hilbert-Schmidt metric, the Riesz map and the retraction::
 
 	>>> import numpy as np
 	>>> import t3toolbox as t3t
@@ -76,13 +74,13 @@ retraction::
 	>>> x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 6, 2), (1, 3, 2, 1))
 	>>> print(x.has_minimal_ranks)                           # a manifold point
 	True
-	>>> frame, variations = t3t.t3_orthogonal_representations(x)
-	>>> print(type(frame).__name__, type(variations).__name__)
-	T3Frame T3Variations
-	>>> v = t3t.MANIFOLD.randn(frame)                        # a random tangent vector at x
+	>>> p = t3t.MANIFOLD.base_point(x)
+	>>> print(type(p).__name__, type(p.frame).__name__)
+	T3BasePoint T3Frame
+	>>> v = t3t.MANIFOLD.randn(p.frame)                      # a random tangent vector at x
 	>>> print(type(v).__name__, bool(t3t.MANIFOLD.norm(v) > 0))
 	T3Tangent True
-	>>> x_new = t3t.MANIFOLD.retract(0.1 * v)                # step along v, back onto the manifold
+	>>> x_new = t3t.MANIFOLD.retract(p, 0.1 * v)             # step along v, back onto the manifold
 	>>> print(type(x_new).__name__)
 	TuckerTensorTrain
 	>>> print(x_new.tucker_ranks == x.tucker_ranks, x_new.tt_ranks == x.tt_ranks)

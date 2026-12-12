@@ -3896,7 +3896,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         ``TuckerTensorTrain`` with :py:meth:`from_canonical`.
 
         The other two probe transposes are ``probe_corewise_transpose`` (gradient w.r.t. a frame's cores,
-        for Adam / L-BFGS) and ``T3Tangent.probe_transpose`` (the Riemannian gradient).
+        for Adam / L-BFGS) and ``T3Frame.probe_transpose`` (a covector at a frame; the Riemannian gradient is its ``MANIFOLD.riesz``).
 
         ``sum_over_samples=False`` (the default) keeps the probe stack ``W`` (a ``W (+ C)`` stack of rank-``d`` CPs);
         ``True`` folds ``W`` into the CP rank (one rank-``d|W|`` CP, the ambient ``J^T c``), cheap as CP.
@@ -3963,7 +3963,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         Computed by the Section 6.3 corewise simplification -- the tangent probe transpose with this tensor's own cores
         substituted for the orthogonal frames. See ``docs/transposes.md`` for the ambient/corewise/tangent distinction;
         the ambient and Riemannian probe transposes are :py:meth:`probe_ambient_transpose` and
-        ``T3Tangent.probe_transpose``. ``c`` is an element of ``Y`` (``P*⊗V_i`` per mode), paired with ``probe``'s
+        ``T3Frame.probe_transpose``. ``c`` is an element of ``Y`` (``P*⊗V_i`` per mode), paired with ``probe``'s
         output slot by slot. It carries no metric, and none is applied here: for the gradient of a weighted
         least-squares fit pass ``batch.data_metric(r)`` (or ``probe_data_metric``), which is ``r``
         itself with no weight and no scale. ``sum_over_samples=True`` (the default) is the summed ``J^T c`` (the
@@ -4018,8 +4018,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
         - **corewise** (``apply_corewise_transpose``): the gradient w.r.t. a base point's cores, for
           core-wise optimizers (Adam, L-BFGS). Most users who reach for "the transpose to get a
           gradient" actually want *this* -- hence the explicit names, so neither is the silent default.
-        - **tangent** (``T3Tangent.apply_transpose``): the Riemannian gradient, returned as a tangent
-          vector, for manifold optimization.
+        - **tangent** (``T3Frame.apply_transpose``): a covector at a frame, whose Riesz map is the Riemannian
+          gradient, for manifold optimization.
 
         ``sum_over_samples`` (default ``False``) chooses where the probe stack ``W`` lands (both modes are cheap,
         ``O(d|W|N)``):
@@ -4083,7 +4083,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         back-projection is ``c * e_{idx_0} (x) ... (x) e_{idx_{d-1}}``. See that method (and
         ``docs/transposes.md``) for the **ambient vs corewise vs tangent** distinction -- this is the
         *ambient* one (the frame-free adjoint on the full tensor space); the gradient-for-optimizers
-        versions are ``entries_corewise_transpose`` and ``T3Tangent.entries_transpose``.
+        versions are ``entries_corewise_transpose`` and ``T3Frame.entries_transpose``.
 
         ``sum_over_samples=True`` makes ``W`` the CP rank (scatter-adding colliding indices -- the ``J^T c`` for entry
         sampling); ``False`` keeps ``W`` as a stacking axis. ``shape`` supplies the ambient dims ``(N0, ..., N(d-1))``,
@@ -4146,7 +4146,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
           with it. No ``|W|`` blow-up: the probe stack collapses into the fixed-size cores.
         - **ambient** (:py:meth:`apply_ambient_transpose`): the frame-free adjoint, returned as the CP
           factors of ``c * (w0 (x) ... (x) w_{d-1})``.
-        - **tangent** (``T3Tangent.apply_transpose``): the Riemannian gradient, a tangent vector.
+        - **tangent** (``T3Frame.apply_transpose``): a covector at the frame; its Riesz map is the Riemannian gradient.
 
         Computed by the Section 6.3 corewise simplification -- the tangent transpose with this tensor's own cores
         substituted for the orthogonal frames (orthogonality is not required). ``c`` is an element of ``Y`` (``P*`` per

@@ -249,8 +249,8 @@ class TestBackendOptimizers(unittest.TestCase):
                     r = flat(zfun(self.X.to_dense())) - flat(zfun(self.A))
                     self.assertLess(abs(float(lm.objective) - 0.5 * float(r @ r)) / (0.5 * float(r @ r)), 1e-11)
                     np.random.seed(5)
-                    frame_f = geom_f.frame(self.X)
-                    p = geom_b.project(lm.frame, geom_f.randn(frame_f).variations.data)
+                    frame_f = geom_f.base_point(self.X).frame if gname == 'manifold' else geom_f.frame(self.X)
+                    p = geom_b.project(lm.frame, geom_f.randn(frame_f).coordinates)
                     if gname == 'manifold':                            # the tangent's dense tensor at the frame
                         dX = tvo.tv_to_dense(lm.frame, p)
                     else:                                              # d/dt T(cores + t p) at 0: T is of degree 2d = 6

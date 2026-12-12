@@ -13,19 +13,19 @@ import t3toolbox as t3t
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 X = x.to_dense()
-frame = t3t.MANIFOLD.frame(x)
+frame = t3t.MANIFOLD.base_point(x).frame
 
 u = t3t.MANIFOLD.randn(frame)
-v = t3t.MANIFOLD.randn_like(u)  # another random vector at u's frame
+v = t3t.MANIFOLD.randn(u.frame)  # another random vector at u's frame
 z = t3t.T3Tangent.zeros(frame)
 print(u.is_gauged(), v.is_gauged(), z.is_gauged())
 print(np.allclose((u + z).to_dense(), u.to_dense()))
 
-w = t3t.MANIFOLD.random_orthogonal((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
+w = t3t.MANIFOLD.randn(t3t.T3Frame.random_orthogonal((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
 us = t3t.MANIFOLD.randn(frame, stack_shape=(4,))  # four vectors at x
-print(w.frame, us.stack_shape)
+print(w.frame, us.tangent_stack_shape)
 
-e = t3t.T3Tangent.unit(frame, (False, 0, (0, 0)))  # Tucker variation 0, entry (0, 0)
+e = t3t.T3Tangent.unit(frame, (False, 0, (0, 0)))  # Tucker slot 0, entry (0, 0)
 print(e.is_gauged())
 
 u2 = t3t.T3Tangent.from_vector(u.to_vector(), frame)

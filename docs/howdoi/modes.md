@@ -34,10 +34,10 @@ how to do each.
 | To do | [Frontend](#tangent-vectors) | [Ragged backend](#ragged-frame-and-variations) | [Uniform backend](#uniform-frame-and-variations) |
 |---|---|---|---|
 | Reverse a frame | [`frame.reverse()`](#t3toolbox.frame_variations_format.T3Frame.reverse) | [`fv_frame_reverse(frame)`](#t3toolbox.backend.algebra.fv_operations.fv_frame_reverse) | [`ufv_frame_reverse(frame)`](#t3toolbox.backend.algebra.ufv_operations.ufv_frame_reverse) |
-| Reverse variations | [`variations.reverse()`](#t3toolbox.frame_variations_format.T3Variations.reverse) | `(v[0][::-1], `[`tt_reverse(v[1])`](#t3toolbox.backend.algebra.tt_operations.tt_reverse)`)` | [`ufv_variations_reverse(v)`](#t3toolbox.backend.algebra.ufv_operations.ufv_variations_reverse) |
-| Reverse a tangent vector | [`u.reverse()`](#t3toolbox.manifold.T3Tangent.reverse) | both of the above | both of the above |
-| Gauge it again | [`MANIFOLD.project_oblique(u.reverse())`](#t3toolbox.manifold.ManifoldGeometry.project_oblique) | [`tv_oblique_gauge_projection(frame, v)`](#t3toolbox.backend.algebra.tv_operations.tv_oblique_gauge_projection) | [`utv_oblique_gauge_projection(frame, v)`](#t3toolbox.backend.algebra.utv_operations.utv_oblique_gauge_projection) |
-| Take a segment, or join | none: [`u.to_t3()`](#t3toolbox.manifold.T3Tangent.to_t3) first | none: [`tv_to_t3(frame, v)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) first | none: [`utv_to_ut3(frame, v)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) first |
+| Reverse variations | [`variations.reverse()`](#t3toolbox.frame_variations_format.T3Tangent.reverse) | `(v[0][::-1], `[`tt_reverse(v[1])`](#t3toolbox.backend.algebra.tt_operations.tt_reverse)`)` | [`ufv_variations_reverse(v)`](#t3toolbox.backend.algebra.ufv_operations.ufv_variations_reverse) |
+| Reverse a tangent vector | [`u.reverse()`](#t3toolbox.frame_variations_format.T3Tangent.reverse) | both of the above | both of the above |
+| Gauge it again | [`(u.reverse()).gauged()`](#t3toolbox.frame_variations_format.T3Tangent.gauged) | [`tv_oblique_gauge_projection(frame, v)`](#t3toolbox.backend.algebra.tv_operations.tv_oblique_gauge_projection) | [`utv_oblique_gauge_projection(frame, v)`](#t3toolbox.backend.algebra.utv_operations.utv_oblique_gauge_projection) |
+| Take a segment, or join | none: [`u.to_t3()`](#t3toolbox.frame_variations_format.T3Tangent.to_t3) first | none: [`tv_to_t3(frame, v)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) first | none: [`utv_to_ut3(frame, v)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) first |
 
 A reversed tangent vector is in the [mirror image of the library's gauge](#tangent-vectors), hence
 the "gauge it again" row (on uniform objects, with `UNIFORM_MANIFOLD`).
@@ -311,7 +311,7 @@ True
 
 Complete program: [modes_tangent.py](../../examples/howdoi/modes_tangent.py)
 
-[`u.reverse()`](#t3toolbox.manifold.T3Tangent.reverse) reverses the frame and the variations. The
+[`u.reverse()`](#t3toolbox.frame_variations_format.T3Tangent.reverse) reverses the frame and the variations. The
 reversed frame is the frame at the reversed point, and the reversed vector is the same tangent
 vector of the reversed T3:
 
@@ -321,12 +321,13 @@ import t3toolbox as t3t
 
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-frame = t3t.MANIFOLD.frame(x)
+p = t3t.MANIFOLD.base_point(x)
+frame = p.frame
 u = t3t.MANIFOLD.randn(frame)
 U = u.to_dense()
 
 ur = u.reverse()
-print(ur.frame.is_orthogonal(), ur.frame.allclose(t3t.MANIFOLD.frame(x.reverse())))
+print(ur.frame.is_orthogonal(), p.reverse().to_t3().allclose(x.reverse()))  # at the frame of p.reverse()
 print(np.allclose(ur.to_dense(), U.transpose(2, 1, 0)))
 ```
 
@@ -338,33 +339,27 @@ True
 Its variations are in the mirror image of the library's [gauge](../frame_variations.md): each TT
 variation but the first is orthogonal to the right core at its mode, instead of each but the last
 to the left core. That gauge also makes the coordinate inner product equal the inner product of the
-tensors, so the unchecked norm, inside [`unsafe()`](#t3toolbox.safety.unsafe), is right. But
-[`is_gauged`](#t3toolbox.manifold.T3Tangent.is_gauged) checks the library's gauge only, so in safe
-mode the `MANIFOLD` inner product and norm refuse the vector
-([Numerical contracts](../numerical_contracts.md)). `to_dense`, `retract` and `transport` need no gauge; `MANIFOLD.project` (which changes the vector), the weighted
-norms, and an inner product or `allclose` with a gauged vector need the library's own.
-[`project_oblique`](#t3toolbox.manifold.ManifoldGeometry.project_oblique) puts it back in the
+tensors, so the bare coordinate norm is right. But
+[`is_gauged`](#t3toolbox.frame_variations_format.T3Tangent.is_gauged) checks the library's gauge only.
+The `MANIFOLD` inner product and norm gauge first, so they are right anyway. `to_dense`, `retract` and
+`transport` need no gauge; the weighted norms, a coordinate dot with a gauged vector, and the
+coordinates read as a covector (`T3Cotangent`, whose Riesz map is another vector) need the library's
+own. [`gauged`](#t3toolbox.frame_variations_format.T3Tangent.gauged) puts it back in the
 library's gauge without changing the tensor it represents:
 
 ```python
 print(ur.is_gauged())
-try:
-    t3t.MANIFOLD.norm(ur)
-except ValueError:
-    print('MANIFOLD.norm raises')
-with t3t.unsafe():
-    print(np.isclose(t3t.MANIFOLD.norm(ur), np.linalg.norm(U)))
-print(np.allclose(t3t.MANIFOLD.project(ur).to_dense(), U.transpose(2, 1, 0)))
+print(np.isclose(t3t.MANIFOLD.norm(ur), np.linalg.norm(U)), np.isclose(ur.coordinate_norm(), np.linalg.norm(U)))
+print(np.allclose(t3t.MANIFOLD.riesz(t3t.T3Cotangent(ur.frame, ur.coordinates)).to_dense(), U.transpose(2, 1, 0)))
 
-ug = t3t.MANIFOLD.project_oblique(ur)
+ug = ur.gauged()
 print(ug.is_gauged(), np.allclose(ug.to_dense(), U.transpose(2, 1, 0)))
 print(np.isclose(t3t.MANIFOLD.norm(ug), np.linalg.norm(U)))
 ```
 
 ```text
 False
-MANIFOLD.norm raises
-True
+True True
 False
 True True
 True
@@ -386,7 +381,7 @@ True True
 ```
 
 To take a segment of a tangent vector or join it to something, convert it to a T3 with
-[`to_t3`](#t3toolbox.manifold.T3Tangent.to_t3) (uniform:
+[`to_t3`](#t3toolbox.frame_variations_format.T3Tangent.to_t3) (uniform:
 [`to_ut3`](#t3toolbox.uniform_manifold.UT3Tangent.to_ut3)) first.
 
 ## Backend: Tucker tensor trains
@@ -508,7 +503,7 @@ from t3toolbox.backend.algebra import fv_conversions, fv_operations, t3_construc
 
 np.random.seed(0)
 x = t3_constructors.t3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-frame, _ = fv_conversions.t3_orthogonal_representations(x)
+frame = fv_conversions.t3_orthogonal_representations(x)[0]
 g = fv_operations.fv_variations_randn(fv_operations.fv_variation_shapes(frame))
 v = tv_operations.tv_orthogonal_gauge_projection(frame, g)  # a gauged tangent vector
 V = tv_operations.tv_to_dense(frame, v)
@@ -600,16 +595,16 @@ Everything used on this page.
 Weights: [`T3Weights.reverse`](#t3toolbox.tucker_tensor_train.T3Weights.reverse),
 [`T3FrameWeights.reverse`](#t3toolbox.frame_variations_format.T3FrameWeights.reverse)
 
-Tangent vectors: [`T3Tangent.reverse`](#t3toolbox.manifold.T3Tangent.reverse),
-[`T3Tangent.is_gauged`](#t3toolbox.manifold.T3Tangent.is_gauged),
-[`T3Tangent.to_t3`](#t3toolbox.manifold.T3Tangent.to_t3),
+Tangent vectors: [`T3Tangent.reverse`](#t3toolbox.frame_variations_format.T3Tangent.reverse),
+[`T3Tangent.is_gauged`](#t3toolbox.frame_variations_format.T3Tangent.is_gauged),
+[`T3Tangent.to_t3`](#t3toolbox.frame_variations_format.T3Tangent.to_t3),
 [`T3Frame.reverse`](#t3toolbox.frame_variations_format.T3Frame.reverse),
-[`T3Variations.reverse`](#t3toolbox.frame_variations_format.T3Variations.reverse),
-[`MANIFOLD.frame`](#t3toolbox.manifold.ManifoldGeometry.frame),
+[`T3BasePoint.reverse`](#t3toolbox.frame_variations_format.T3BasePoint.reverse),
+[`MANIFOLD.base_point`](#t3toolbox.manifold.ManifoldGeometry.base_point),
 [`MANIFOLD.randn`](#t3toolbox.manifold.ManifoldGeometry.randn),
 [`MANIFOLD.norm`](#t3toolbox.manifold.ManifoldGeometry.norm),
-[`MANIFOLD.project`](#t3toolbox.manifold.ManifoldGeometry.project),
-[`MANIFOLD.project_oblique`](#t3toolbox.manifold.ManifoldGeometry.project_oblique),
+[`MANIFOLD.riesz`](#t3toolbox.manifold.ManifoldGeometry.riesz),
+[`T3Tangent.gauged`](#t3toolbox.frame_variations_format.T3Tangent.gauged),
 [`unsafe`](#t3toolbox.safety.unsafe),
 [`UT3Tangent.reverse`](#t3toolbox.uniform_manifold.UT3Tangent.reverse),
 [`UT3Tangent.to_ut3`](#t3toolbox.uniform_manifold.UT3Tangent.to_ut3),

@@ -42,7 +42,6 @@ import time
 import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
-import t3toolbox.frame_variations_format as bvf
 import t3toolbox.manifold as t3m
 from t3toolbox.backend.sampling.apply import dense_apply
 from t3toolbox.fitting import affine_jet, apply_taylor_to_derivatives
@@ -138,8 +137,8 @@ def apply_derivative_operator(ww, pp, order, s_vec):
     # converts by apply_taylor_to_derivatives, c_t[k] = k! c_d[k], the opposite of the data's
     # apply_derivatives_to_taylor)
     forward = lambda Z: apply_taylor_to_derivatives((order,), np.asarray(Z.apply(jet, (order,)))) / sv
-    transpose = lambda r, frame: t3m.T3Tangent.apply_transpose(
-        frame, jet, apply_taylor_to_derivatives((order,), np.asarray(r) / sv), (order,))
+    transpose = lambda r, frame: frame.apply_transpose(
+        jet, apply_taylor_to_derivatives((order,), np.asarray(r) / sv), (order,))
     meas_dot = lambda a, b: float(np.sum(np.asarray(a) * np.asarray(b)))
     return forward, transpose, meas_dot
 
@@ -152,9 +151,9 @@ def apply_derivative_operator(ww, pp, order, s_vec):
 #   * draw a fresh minibatch of `batch` (X, P) PAIRS uniformly at random from the n_pairs = N_P*N_X
 #     flat training pairs -- mixed across base points (vs the reference's few-X-all-their-P scheme);
 #   * form the gauged stochastic gradient  g = Pi Jᵀr  on that minibatch (transpose with
-#     the transpose sums the pairs, then Pi = MANIFOLD.project gauges) -- a T3Tangent;
+#     the transpose sums the pairs, then the Riesz map Pi = MANIFOLD.riesz) -- a T3Tangent;
 #   * Cauchy step length  alpha = ‖g‖² / ‖J g‖²  (1D GN-quadratic minimizer along -g; one extra J·v);
-#   * step and retract:  X <- retract(-alpha * g).
+#   * step and retract:  X <- retract(X, -alpha * g).
 # Stop a fixed-rank stage when an exponentially-smoothed FULL-batch loss stops decreasing (checked once
 # per epoch; the single-minibatch loss is too noisy a stop signal).
 def manifold_cauchy_sgd(X0, ww, pp, b, order, s_vec, rng,
@@ -181,16 +180,16 @@ def manifold_cauchy_sgd(X0, ww, pp, b, order, s_vec, rng,
         b_B = b[:, idx]
         fwd_B, T_B, mdot_B = apply_derivative_operator(ww_B, pp_B, order, s_vec)
 
-        frame, _ = bvf.t3_orthogonal_representations(X)
+        x_p = t3m.MANIFOLD.base_point(X)                  # X at its orthonormal frame
         r_B = fwd_B(X) - b_B
-        g = t3m.MANIFOLD.project(T_B(r_B, frame))          # gauged stochastic gradient  g = Pi Jᵀr
-        gg = float(g.corewise_inner(g))                   # ‖g‖²  (HS, since g is gauged at an orth frame)
+        g = t3m.MANIFOLD.riesz(T_B(r_B, x_p.frame))       # stochastic Riemannian gradient  g = Pi Jᵀr (gauged)
+        gg = float(g.coordinate_dot(g))                   # ‖g‖²  (the inner product, since g is gauged)
         if gg <= 1e-30:                                   # converged on this minibatch
             break
         Jg = fwd_B(g)                                     # one forward Jacobian-vector product  J g
         denom = float(mdot_B(Jg, Jg))                     # ‖J g‖² = gᵀ(JᵀJ)g  (the GN curvature along g)
         alpha = gg / max(denom, 1e-12 * gg)               # Cauchy step length (guarded against ‖Jg‖≈0)
-        X = t3m.MANIFOLD.retract((-alpha) * g)
+        X = t3m.MANIFOLD.retract(x_p, (-alpha) * g)
 
         if n_iter % iters_per_epoch == 0:                 # once-per-epoch full-batch stopping check
             L = full_loss(X)

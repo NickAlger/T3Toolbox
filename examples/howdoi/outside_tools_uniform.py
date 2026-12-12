@@ -26,8 +26,8 @@ u = t3t.UNIFORM_MANIFOLD.randn(frame)
 w = t3t.UNIFORM_MANIFOLD.randn(frame)
 
 c = u.to_t3tangent().to_vector()
-variations = t3t.T3Variations.from_vector(c, frame.to_t3frame().variation_shapes)
+coordinates = t3t.T3Tangent.from_vector(c, frame.to_t3frame()).coordinates
 u_again = t3t.UT3Tangent(frame, t3t.UT3Variations.from_t3variations(
-    variations, N=frame.N, nD=frame.nD, nU=frame.nU, rL=frame.rL, rR=frame.rR))
+    coordinates, N=frame.N, nD=frame.nD, nU=frame.nU, rL=frame.rL, rR=frame.rR))
 print(np.allclose((u_again - u).to_dense(), 0.0))
 print(np.isclose(c @ w.to_t3tangent().to_vector(), np.sum(u.to_dense() * w.to_dense())))

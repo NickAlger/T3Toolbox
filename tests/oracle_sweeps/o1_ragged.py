@@ -69,15 +69,16 @@ def sweep_structure(sname, struct, sh):
             return e
         check('rank_adjustment_sweep', sname, 'ragged', C, (), (), sh, _ras)
         # ---- orthogonal representations
-        frame, var = bvf.t3_orthogonal_representations(x)
+        _p = bvf.t3_orthogonal_representations(x)
+        frame, var = _p.frame, _p.centers
         def _orep():
-            e = relerr(frame.to_dense(), X)
+            e = relerr(_p.to_t3().to_dense(), X)
             if not bool(np.all(frame.is_orthogonal())): e = max(e, 1.0)
             tv = t3m.T3Tangent(frame, var)
             e = max(e, relerr(tv.to_dense(), 2 * d * X))   # each of the 2d single-core terms represents X
             return e
         check('orthogonal_representations', sname, 'ragged', C, (), (), sh, _orep)
-        Bd = np.asarray(frame.to_dense())
+        Bd = np.asarray(_p.to_t3().to_dense())
         for W in WS:
             ww = rand_ww(shape, W, 7); pp = rand_ww(shape, W, 8); index = tuple(rand_index(shape, W, 9))
             ww_n = [w / np.linalg.norm(w, axis=-1, keepdims=True) for w in ww]
@@ -138,7 +139,7 @@ def sweep_structure(sname, struct, sh):
             # ---- corewise transposes: adjoint vs the COREWISE tangent forward (which is checked vs dense below)
             cframe = t3m.COREWISE.frame(x)
             np.random.seed(5)
-            dl = bvf.T3Variations.randn(cframe.variation_shapes, C)
+            dl = tuple(tuple(np.random.randn(*(C + sh_)) for sh_ in ss) for ss in cframe.coordinate_shapes)
             tdl = t3m.T3Tangent(cframe, dl)
             def _cw(kind, sum_):
                 if kind == 'apply':
@@ -148,7 +149,7 @@ def sweep_structure(sname, struct, sh):
                 else:
                     Jd = tdl.probe(ww); g = x.probe_corewise_transpose(ww, c=zt, sum_over_samples=sum_); r = zt
                 lhs = sum(tdot(a, b) for a, b in zip(r, Jd)) if kind == 'probe' else tdot(r, Jd)
-                rhs = var_dot(g, dl.data)
+                rhs = var_dot(g, dl)
                 return abs(lhs - rhs) / max(abs(lhs), 1e-300)
             for sum_ in (False, True):
                 for kind in ('apply', 'entries', 'probe'):
@@ -164,7 +165,7 @@ def sweep_structure(sname, struct, sh):
                 else:
                     Jd = dd.forward(tdl, 'probe', ww, pp, ORDER); g = dd.corewise_transpose(x, 'probe', ztj, ww, pp, ORDER, sum_over_probes=sum_); r = ztj
                 lhs = sum(tdot(a, b) for a, b in zip(r, Jd)) if kind == 'probe' else tdot(r, Jd)
-                rhs = var_dot(g, dl.data)
+                rhs = var_dot(g, dl)
                 return abs(lhs - rhs) / max(abs(lhs), 1e-300)
             for sum_ in (False, True):
                 for kind in ('apply', 'entries', 'probe'):
@@ -195,31 +196,31 @@ def sweep_structure(sname, struct, sh):
                 ztkj = [rng.randn(*((ORDER + 1,) + W + K + C + (N,))) for N in shape]
                 def _adj(kind, sum_):
                     if kind == 'apply':
-                        Jv = v.apply(ww); t = t3m.T3Tangent.apply_transpose(frame, ww, c=rk, sum_over_samples=sum_); r = rk
+                        Jv = v.apply(ww); t = t3m.T3Frame.apply_transpose(frame, ww, c=rk, sum_over_samples=sum_); r = rk
                     elif kind == 'entries':
-                        Jv = v.entries(index); t = t3m.T3Tangent.entries_transpose(frame, index, c=rk, sum_over_samples=sum_); r = rk
+                        Jv = v.entries(index); t = t3m.T3Frame.entries_transpose(frame, index, c=rk, sum_over_samples=sum_); r = rk
                     else:
-                        Jv = v.probe(ww); t = t3m.T3Tangent.probe_transpose(frame, ww, c=ztk, sum_over_samples=sum_); r = ztk
+                        Jv = v.probe(ww); t = t3m.T3Frame.probe_transpose(frame, ww, c=ztk, sum_over_samples=sum_); r = ztk
                     lhs = sum(tdot(a, b) for a, b in zip(r, Jv)) if kind == 'probe' else tdot(r, Jv)
-                    rhs = var_dot(t.variations.data, v.variations.data)
+                    rhs = var_dot(t.coordinates, v.coordinates)
                     exp_stack = (W if not sum_ else ()) + K + C
                     e = abs(lhs - rhs) / max(abs(lhs), 1e-300)
-                    if t.variations.stack_shape != exp_stack:
-                        return (1.0, 'stack %s != expected %s' % (t.variations.stack_shape, exp_stack))
+                    if t.stack_shape != exp_stack:
+                        return (1.0, 'stack %s != expected %s' % (t.stack_shape, exp_stack))
                     return e
                 def _adjd(kind, sum_):
                     if kind == 'apply':
-                        Jv = dd.forward(v, 'apply', ww, pp, ORDER); t = dd.tangent_transpose(t3m.T3Tangent, 'apply', rkj, ww, pp, frame, ORDER, sum_over_probes=sum_); r = rkj
+                        Jv = dd.forward(v, 'apply', ww, pp, ORDER); t = dd.tangent_transpose(t3m.T3Frame, 'apply', rkj, ww, pp, frame, ORDER, sum_over_probes=sum_); r = rkj
                     elif kind == 'entries':
-                        Jv = dd.forward(v, 'entries', index, pp, ORDER); t = dd.tangent_transpose(t3m.T3Tangent, 'entries', rkj, index, pp, frame, ORDER, sum_over_probes=sum_); r = rkj
+                        Jv = dd.forward(v, 'entries', index, pp, ORDER); t = dd.tangent_transpose(t3m.T3Frame, 'entries', rkj, index, pp, frame, ORDER, sum_over_probes=sum_); r = rkj
                     else:
-                        Jv = dd.forward(v, 'probe', ww, pp, ORDER); t = dd.tangent_transpose(t3m.T3Tangent, 'probe', ztkj, ww, pp, frame, ORDER, sum_over_probes=sum_); r = ztkj
+                        Jv = dd.forward(v, 'probe', ww, pp, ORDER); t = dd.tangent_transpose(t3m.T3Frame, 'probe', ztkj, ww, pp, frame, ORDER, sum_over_probes=sum_); r = ztkj
                     lhs = sum(tdot(a, b) for a, b in zip(r, Jv)) if kind == 'probe' else tdot(r, Jv)
-                    rhs = var_dot(t.variations.data, v.variations.data)
+                    rhs = var_dot(t.coordinates, v.coordinates)
                     exp_stack = (W if not sum_ else ()) + K + C
                     e = abs(lhs - rhs) / max(abs(lhs), 1e-300)
-                    if t.variations.stack_shape != exp_stack:
-                        return (1.0, 'stack %s != expected %s' % (t.variations.stack_shape, exp_stack))
+                    if t.stack_shape != exp_stack:
+                        return (1.0, 'stack %s != expected %s' % (t.stack_shape, exp_stack))
                     return e
                 for sum_ in (False, True):
                     for kind in ('apply', 'entries', 'probe'):
@@ -230,19 +231,19 @@ def sweep_structure(sname, struct, sh):
             np.random.seed(4)
             v = t3m.MANIFOLD.randn(frame, stack_shape=K)
             u = t3m.MANIFOLD.randn(frame, stack_shape=K)
-            raw = t3m.T3Tangent(frame, bvf.T3Variations.randn(frame.variation_shapes, K + C))
+            raw = t3m.T3Tangent(frame, tuple(tuple(np.random.randn(*(K + C + s)) for s in ss) for ss in frame.coordinate_shapes))
             Vd = np.asarray(v.to_dense()); Ud = np.asarray(u.to_dense())
             check('gauge_project_idempotent', sname, 'ragged', C, (), K, sh,
-                  lambda: relerr(t3m.MANIFOLD.project(v).to_vector(), v.to_vector()))
+                  lambda: relerr(t3m.MANIFOLD.riesz(bvf.T3Cotangent(frame, v.coordinates)).to_vector(), v.to_vector()))
             def _proj_orth():
-                pv = t3m.MANIFOLD.project(raw)
+                pv = t3m.MANIFOLD.riesz(bvf.T3Cotangent(frame, raw.coordinates))
                 e = 0.0 if bool(np.all(pv.is_gauged())) else 1.0
                 # orthogonal projection in coordinates: <u, P raw> == <u, raw> for gauged u
-                lhs = var_dot(u.variations.data, pv.variations.data); rhs = var_dot(u.variations.data, raw.variations.data)
+                lhs = var_dot(u.coordinates, pv.coordinates); rhs = var_dot(u.coordinates, raw.coordinates)
                 return max(e, abs(lhs - rhs) / max(abs(lhs), 1e-300))
             check('gauge_project_orthogonal', sname, 'ragged', C, (), K, sh, _proj_orth)
             def _proj_obl():
-                pv = t3m.MANIFOLD.project_oblique(raw)
+                pv = raw.gauged()
                 e = 0.0 if bool(np.all(pv.is_gauged())) else 1.0
                 return max(e, relerr(pv.to_dense(), raw.to_dense()))
             check('gauge_project_oblique', sname, 'ragged', C, (), K, sh, _proj_obl)
@@ -279,13 +280,13 @@ def sweep_structure(sname, struct, sh):
                       lambda: relerr(t3m.MANIFOLD.project_ambient(frame, Z, method='t3svd').to_dense(), t3m.MANIFOLD.project_ambient(frame, Z).to_dense()))
             # retract
             def _retr0():
-                return relerr(t3m.MANIFOLD.retract(t3m.T3Tangent.zeros(frame, stack_shape=K)).to_dense(), np.broadcast_to(Bd, K + C + shape))
+                return relerr(t3m.MANIFOLD.retract(_p, t3m.T3Tangent.zeros(frame, stack_shape=K)).to_dense(), np.broadcast_to(Bd, K + C + shape))
             check('retract_zero', sname, 'ragged', C, (), K, sh, _retr0)
             def _retr_fd():
                 # central difference of retract(h v) around 0 vs dense(v); h^2 scaling
                 errs = []
                 for h in (1e-3, 5e-4):
-                    rp = np.asarray(t3m.MANIFOLD.retract(v * h).to_dense()); rm = np.asarray(t3m.MANIFOLD.retract(v * (-h)).to_dense())
+                    rp = np.asarray(t3m.MANIFOLD.retract(_p, v * h).to_dense()); rm = np.asarray(t3m.MANIFOLD.retract(_p, v * (-h)).to_dense())
                     errs.append(np.linalg.norm(((rp - rm) / (2 * h) - Vd).reshape(-1)) / np.linalg.norm(Vd.reshape(-1)))
                 ratio = errs[0] / max(errs[1], 1e-300)
                 # accept if small error and ratio ~4 (2..8), or error already at roundoff
@@ -296,10 +297,10 @@ def sweep_structure(sname, struct, sh):
                 def _retr_svd():
                     shifted = Bd + Vd
                     ref, _, _ = t3.TuckerTensorTrain.t3svd_dense(shifted, max_tucker_ranks=tuple(frame.down_ranks), max_tt_ranks=tuple(frame.left_ranks))
-                    return relerr(t3m.MANIFOLD.retract(v).to_dense(), ref.to_dense())
+                    return relerr(t3m.MANIFOLD.retract(_p, v).to_dense(), ref.to_dense())
                 check('retract_vs_t3svd_dense', sname, 'ragged', C, (), K, sh, _retr_svd, tol=1e-6)
             # transport
-            frame2, _ = bvf.t3_orthogonal_representations(t3.TuckerTensorTrain.randn(shape, tr, ttr, stack_shape=C))
+            frame2 = bvf.t3_orthogonal_representations(t3.TuckerTensorTrain.randn(shape, tr, ttr, stack_shape=C)).frame
             check('transport_identity', sname, 'ragged', C, (), K, sh,
                   lambda: relerr(t3m.MANIFOLD.transport(v, frame).to_dense(), Vd))
             check('transport_vs_project_ambient', sname, 'ragged', C, (), K, sh,
@@ -309,7 +310,7 @@ def sweep_structure(sname, struct, sh):
             cv = t3m.COREWISE.randn(cf, stack_shape=K) if K == () else None
             if cv is not None:
                 def _cwr():
-                    B, G = x.data; V, H = cv.variations.data
+                    B, G = x.data; V, H = cv.coordinates
                     ref = t3.TuckerTensorTrain(tuple(np.asarray(b) + np.asarray(vv) for b, vv in zip(B, V)),
                                                tuple(np.asarray(g) + np.asarray(h) for g, h in zip(G, H))).to_dense()
                     return relerr(t3m.COREWISE.retract(cv).to_dense(), ref)
