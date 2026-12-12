@@ -349,3 +349,68 @@ source-scanning tests, the how-do-I guard and the quickstart doctests as well; t
   implementer working from a specification of the future.
 - Every docstring still has an `Examples` heading (third reviewer to note it).
 - The diagrams help, most of all the two slot diagrams of `T3Frame` (reviewer).
+
+## Step 5a-U: the uniform frontend nouns; one manifold geometry for both layers (2026-12-13)
+
+**For the changelog** (uniform frontend):
+
+- New `UT3BasePoint(frame, centers)`, `UT3Cotangent(frame, coordinates)`. `UT3Variations`, `UT3VariationsMasks` are
+  gone: coordinates are bare supercores `(V, H)`, read through the frame's masks. `UT3Tangent` lives in
+  `uniform_frame_variations_format` (re-exported from `uniform_manifold` for now).
+- `UT3Frame`: `uniform_variation_shapes` → `coordinate_shapes`; `allclose` compares the cores' real entries; new `size`,
+  `data_size`, `tangent_space_dimension`; the transposes are its methods and return a `UT3Cotangent`; gone: `to_ut3`,
+  `to_dense`, `orthogonalize`, `from_ut3`, `consistency_residual`, `is_consistent`, `padded`, `corewise_equal`.
+- `UT3Tangent`: `gauged()`; `coordinate_dot`, `coordinate_norm`; `allclose` compares vectors; `normalized` divides by the
+  tensor's norm; `save`, `load`; `to_ut3()` without `include_shift`; gone: `corewise_equal`, `corewise_inner`,
+  `corewise_norm`, the delegating frame members, the recorded gauge scale.
+- `MANIFOLD` and `shared(MANIFOLD, s)` take uniform objects; a mixed-layer call raises `TypeError` and names the
+  conversion. `UNIFORM_MANIFOLD`, `UniformManifoldGeometry` are gone. `randn(…, zero_padding=None)` is uniform only,
+  `project_ambient(…, method=None)` ragged only; each raises on the other layer.
+- `ut3_orthogonal_representations` returns a `UT3BasePoint`; `ut3svd_orthogonal_representations` a pair with the
+  weights; `ufv_aligned_padded_frame` a pair with the movements. A given uniform start is a `UT3BasePoint`.
+- `UT3FrameWeights` takes a `UT3FrameWeightsMasks` (experimental).
+- Frontend exports gone: `check_ufv_pair`, `check_ufw_pair`, `ufv_absorb_weights`.
+- Backend: `fv_centers_from_carrier_frame`, `ufv_centers_from_carrier_frame`, `fv_frame_consistency_residual`,
+  `ufv_frame_consistency_residual` are deleted (the bridge and the residual of a carrier frame).
+- On the uniform shared geometry an ungauged tied vector is retracted correctly (it raised in safe mode, and gave a
+  point off by 1e-6 to 5e-5 in unsafe mode). `randn` and `project_ambient` are one projection each; their results
+  are unchanged to rounding, `randn` draws included.
+- A saved tangent, cotangent or base point records its class; `load` refuses a file of another class.
+- Fixed, predating this work: `safety._inside_jax_trace` cached a tracer when the first safe-mode check of a process
+  ran inside a `jit` trace, after which every fresh trace raised `UnexpectedTracerError`.
+
+**What remains of the old wrappers:** `SharedGeometry` (`shared_geometry.py`) wraps `COREWISE` and `UNIFORM_COREWISE`
+only; `uniform_manifold.py` holds `UniformCorewiseGeometry` / `UNIFORM_COREWISE`; `shared_manifold`, `shared_corewise`
+stay. All of this goes with the corewise slice.
+
+**Checks:** a reviewer's dense reference (frames embedded by hand into padded supercores with gappy masks not
+starting at slot 0 and junk in every padded entry; projectors from the Jacobian of its own parametrization) agrees
+with every uniform typed operation to 1e-14, eagerly and under `jit`; fits are bitwise equal to before (a shared fit
+with a given start at 1e-14). 34 mutations of the uniform frontend: three were caught by no test (two same-frame
+guards and one orthonormality guard), now tested.
+
+**Found in review and fixed:** a companion (`shared_data=`) from the other layer was accepted and gave `project_tied`
+off by 45% to 69%; the companion now records its layer. The mask rule of a shared uniform point (equal Tucker masks
+within a group) was checked only in safe mode.
+
+**Calls made:**
+
+| Call | Alternative |
+|---|---|
+| The backend `utv_*` functions keep their 4-tuple `(V, H, shape, masks)`; one frontend helper builds it from the frame's masks | change about 20 backend signatures to bare coordinates now (the specification's section 8 lists it; left for the naming slice) |
+| The uniform tangent and cotangent have no `to_vector` / `from_vector` | flatten with the padding |
+| `zeros`, `unit` give float64 numpy zeros whatever the frame's dtype, on both layers, as before | follow the frame |
+| The implementer of this step used four helper agents (Sonnet) to port tests and docs; its diffs were then reviewed with that in mind | |
+
+**Noticed and left:** a companion computed at another point of the same layer is accepted and gives wrong results
+(50% off): the existing contract of `shared_data=`, a candidate for a cheap check. Nan in padding breaks most uniform
+operations (masking multiplies): the known rough edge.
+
+**Docstring guidelines, observations:**
+
+- Fourth reviewer to note it: the guidelines say "without numpydoc section headings", and every docstring written in
+  this arc uses an `Examples` heading, consistently with the rest of the library. Following the guideline would
+  make new docstrings inconsistent with old ones; that line is the one to revise.
+- Docs edited by pattern (a class name replaced) left a section wrong in substance (`uniform_masks_vs_ranks.md`), and
+  a how-do-I example whose expected raise no longer happens kept passing its guard because the shown output omitted
+  the line. A guard that compares printed output cannot see prose that became false.
