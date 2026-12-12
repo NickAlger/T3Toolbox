@@ -103,8 +103,8 @@ for the full tour with verified outputs.
 - The three **sampling operations** — `entries`, `apply`, `probe` — evaluating the represented
   tensor without forming it, plus their **symmetric directional derivatives** (jets) and the
   ambient/corewise/tangent **transposes**.
-- The **fixed-rank T3 manifold**: orthogonal frame + gauged variations (`T3Frame`,
-  `T3Variations`, `T3Tangent`), gauge projections, retraction, and two geometries — the
+- The **fixed-rank T3 manifold**: base points, tangent vectors and covectors (`T3Frame`,
+  `T3BasePoint`, `T3Tangent`, `T3Cotangent`), the Riesz map, retraction, and two geometries — the
   Hilbert-Schmidt `MANIFOLD` and the Euclidean-coordinate `COREWISE`.
 - **Least-squares fitting** from any of the sampling operations or their derivatives
   (Gauss-Newton or exact-Hessian local models) with four optimizers: `gradient_descent`, `mc_sgd`,
