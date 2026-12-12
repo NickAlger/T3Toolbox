@@ -414,3 +414,54 @@ operations (masking multiplies): the known rough edge.
 - Docs edited by pattern (a class name replaced) left a section wrong in substance (`uniform_masks_vs_ranks.md`), and
   a how-do-I example whose expected raise no longer happens kept passing its guard because the shown output omitted
   the line. A guard that compares printed output cannot see prose that became false.
+
+## Step 4: genuine end cores; frames of open tensors (2026-12-12)
+
+**For the changelog:**
+
+- The two end cores of a frame, `L[d−1]` and `R[0]`, are orthonormal cores like the others: at boundary size 1,
+  `Hc[d−1]/‖Hc[d−1]‖` and `Hc[0]/‖Hc[0]‖`; a fixed unit core at `x = 0`. The left chain and the right chain of a
+  frame, closed, are `+x/‖x‖`. `is_orthogonal` and `orthogonality_residual` check every core.
+- Tangents at `x` and at a positive multiple of `x` combine (their frames are equal); at `x` and `−x` they need a
+  transport.
+- A base point or frame saved before this change has the old remainders in its end cores: `is_orthogonal` is False
+  for it. Rebuild it from the point (`MANIFOLD.base_point(p.to_t3())`).
+- `left_boundary=`, `right_boundary=` replace `squash_tails=` on `t3_orthogonal_representations`,
+  `ut3_orthogonal_representations`, the `t3svd_` variants, their backend twins, and the manifold geometries'
+  `base_point`. `None` gives a frame of the tensor with that leg open.
+- Frames of open tensors: each end has two sizes, `rL[d] = min(rL[d−1]·nD[d−1], rR[d])` and
+  `rR[0] = min(rL[0], nD[0]·rR[1])`. On such a frame `project_ambient`, `transport` and the frame's rank properties
+  raise for now (the next step gives them the boundary arguments).
+- `compute_orthogonal_representation_ranks` takes the boundary arguments and returns the far sizes; a rank-0 frame
+  has far sizes 0, so the shapes of `fv_empty_frame` and `ufv_empty_frame` changed.
+- `fv_zero_point_frame` and the padded and aligned starts from the zero tensor have unit end cores (they were zero).
+- Fixed: the uniform orthogonal representation with open legs (README row 2); tangents at `x` and `2x` refused
+  (row 13); `compute_minimal_ranks` shrank an open leg (from slice 2a of this work).
+- Fits are unchanged, bitwise.
+
+**Checks:** replacing the two end cores of a library-made frame by their negatives or by random orthonormal cores
+moves none of about 79 results per case on the ragged layer and 63 on the uniform one (the point, tangents, sampling
+and its transposes, both geometries, the local model with Gauss-Newton and exact Hessian, `newton_cg` from a given
+start) (reviewer). All cores other than the two end cores, the centers and the masks are bitwise equal to before
+over 174 arrays. Fits bitwise equal: exact, switch, regularizer, cone reference, padded from zero, rank continuation
+with six alignment passes, shared, gradient descent, Adam, both layers.
+
+**Five tests had been reading the point through the old end cores** (the lift and curvature tests used `(D, L)`;
+one read the norm from `R[0]`; the regularizer's test). They failed loudly at this step and were corrected.
+
+**Calls made:**
+
+| Call | Alternative |
+|---|---|
+| On a wide open leg the end core is an SVD factor; its sign is not fixed (so `−x` gives the same frame there) | a sign convention; it would not make two orthogonalizations equal anyway, since interior cores come from SVDs too |
+| Uniform frames keep the input's boundary masks, gaps included | compact the boundary legs to prefixes |
+| Both padded starts from the zero tensor use the fixed unit core | seed the plain start's end core |
+| An empty core has orthogonality residual 0 | raise on a zero-size reduction |
+| Until the boundary arguments land on them, `project_ambient`, `transport` and the frame's rank properties raise on a frame of an open tensor | leave `None` off `base_point` until then |
+| A flag that claims orthogonality (`already_left_orthogonal`) refuses a closing array | |
+
+**Noticed and left:** on the uniform layer the orthogonal representation's `U` store differs between `jit` and
+eager (by 1.5 in a test case) while `L`, `R` agree to 2e-15; it is the same before this step. Probably a sign choice
+in an SVD, so a legitimate other frame, but frames made under `jit` and eagerly are then not equal and their
+tangents do not combine. Worth a look. A rank-0 frame now gives left ranks `(1,0,0,0)` and right ranks `(0,0,0,1)`
+with `has_minimal_ranks` False (it crashed before); rank 0 is an open question of the arc.
