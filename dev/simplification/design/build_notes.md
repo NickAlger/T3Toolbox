@@ -603,3 +603,53 @@ exists to show unsafe mode skips the check).
 because its fits were short and mostly unregularized; the reviewer found it by instrumenting late iterations of
 tight, regularized and shared fits. A comparison "against the code before" is only as good as the paths it runs to
 convergence.
+
+## Slice 8: the corewise vector classes; one corewise geometry (2026-12-12)
+
+**For the changelog:**
+
+- New `T3CorewiseTangent`, `T3CorewiseCotangent`, `UT3CorewiseTangent`, `UT3CorewiseCotangent` (module
+  `corewise_vectors`), with converters between the layers; `TuckerTensorTrain.pushforward`,
+  `UniformTuckerTensorTrain.pushforward`; backend `t3_pushforward`, `ut3_pushforward`.
+- The nine corewise sampling methods take a corewise tangent as the direction (a raw tuple is refused, with a
+  message naming the class) and return a corewise cotangent from transposes and Hessian products. Values unchanged.
+- `COREWISE` serves both layers: `base_point`, `riesz`, `inner`, `norm`, `retract(x, v)`,
+  `randn(x, K, zero_padding=)`. Gone: `COREWISE.frame`, `COREWISE.project`, `randn_like`, `UNIFORM_COREWISE`,
+  `UniformCorewiseGeometry`, `SharedGeometry`, `shared_corewise`, `shared_manifold`, and the modules
+  `uniform_manifold` and `shared_geometry`. Use `shared(COREWISE, s)`, `shared(MANIFOLD, s)`; `shared` is exported
+  from `manifold` and from the package root.
+- `x + v` with a corewise vector raises (`COREWISE.retract(x, v)` adds cores; `x.pushforward(v)` is its tensor).
+- On a corewise geometry the frontend local model's `gradient` and Hessian products are corewise cotangents. On
+  `shared(COREWISE, s)` the gradient's coordinates are the raw partial derivatives where they were the group mean;
+  the group mean is `geometry.riesz(model.gradient)`.
+- `shared(COREWISE, s).retract` requires a tied point and vector (safe mode) and returns the tied point nearest
+  `x + v` on both layers. The uniform corewise Riesz map no longer zeroes the padding.
+- **Fixed, predating this work:** (a) optimizers on a shared geometry, manifold or corewise, tie the start `x0`.
+  Before, a shared manifold fit from an untied start ran its companion and retraction at a point off the shared
+  manifold, reported the untied point's loss at step 0, and gave different results on the two layers; a shared
+  corewise fit from an untied start also differed between the layers. (b) The uniform optimizers on `COREWISE` no
+  longer reduce a non-minimal start to minimal ranks: that replaced the given cores by others for the same tensor,
+  so the uniform run started elsewhere in the core space (and reported another objective under a corewise
+  regularizer) than the ragged one.
+
+**Checks:** the nine methods and 57 tied or unshared corewise fits are bitwise equal to before, on both layers,
+including eight fits of 60 Newton steps (reviewer). `pushforward` agrees with the exact sum of one-core-switched
+dense tensors to 6e-16 with open legs, closing vectors, stacks, non-minimal ranks, and on the uniform layer with
+gappy masks and junk padding; on its result `to_dense`, `norm`, `inner`, `squash_tails`, the sampling methods, `+`
+and `t3svd` match dense. Each transpose satisfies `g.pair(v) = ⟨c, J v⟩` to 4e-15; Hessian products match mixed
+second differences with error falling as `h²`. 11 mutations all caught.
+
+**Calls made:**
+
+| Call | Alternative |
+|---|---|
+| The four classes live in one module, `corewise_vectors.py` | one module per layer; another name (the naming slice) |
+| A ragged corewise vector carries one leading stack (no separate `K` and `C`); a uniform one carries the point's masks | separate stacks |
+| The corewise cotangent has `pair` and no `coordinate_dot`; its `allclose` compares arrays (in the core space a covector is its arrays) | mirror `T3Cotangent` |
+| `stack` / `unstack` are named as on the T3 | `stack_tangents` |
+| `zeros(x, K)`, `from_vector(flat, x, K)` take the point | take core shapes |
+| `model.frame` on a corewise local model is the point (keeps `geometry.randn(model.frame)` one call on every geometry) | a member `point`; for the naming slice |
+| The optimizers tie an untied start on a shared geometry | refuse it in safe mode |
+
+**Noticed and left:** `ut3_corewise_frame` is no longer used by the library (a backend function for users, with its
+tests).
