@@ -11,7 +11,7 @@ a frontend user does (design record + the razor check: ``docs/contributor/fittin
 
 The interface is **geometry-agnostic**: each method receives a geometry (an ``optimizers.Geometry``, e.g.
 ``ManifoldGeometryOps``) and leans only on its primitives (``point_norm_sq`` / ``point_tangent`` /
-``project`` / ``inner``), so the SAME regularizer works on manifold or corewise. Extending to a new
+``inner``), so the SAME regularizer works on manifold or corewise. Extending to a new
 regularizer (e.g. the Grasedyck-Kramer inverse-singular-value weighting of the matricizations and unfoldings)
 is a new subclass with the same four methods -- ``LocalModel`` / the optimizers are untouched.
 
@@ -57,18 +57,19 @@ __all__ = [
 class Regularizer:
     """Protocol for a quadratic regularizer ``ρ(X)`` added to the fitting objective.
 
-    A concrete subclass supplies the four contributions the local GN model needs. ``geom`` is a
-    :py:mod:`t3toolbox.backend.optimization.geometry`'s geometry classes; ``frame`` = ``(D,U,L,R)`` and ``centers`` =
-    ``(Vc, Hc)``, the point at that frame (a corewise frame is the point, with ``centers=None``); ``p`` a tangent
-    ``(tucker_var, tt_var)``; ``x_cores`` = ``(tucker_cores, tt_cores)``. Tangent-valued methods return a
-    gauged/projected tangent."""
+    A concrete subclass supplies the four contributions the local model needs, typed as the model's own: the gradient
+    and the Hessian product are covectors (``T*``, coordinates read on gauged coordinates), the Hessian takes a
+    vector. ``geom`` is a :py:mod:`t3toolbox.backend.optimization.geometry`'s geometry classes; ``frame`` =
+    ``(D,U,L,R)`` and ``centers`` = ``(Vc, Hc)``, the point at that frame (a corewise frame is the point, with
+    ``centers=None``); ``p`` the gauged coordinates ``(tucker_var, tt_var)`` of a vector (tied on a shared
+    geometry), as the model's members require; ``x_cores`` = ``(tucker_cores, tt_cores)``."""
     def value(self, geom, x_cores):        # ρ(X)          -- for point_objective / line search (any point)
         raise NotImplementedError
-    def gradient(self, geom, frame, centers, aux=None):   # g_R = Π∇ρ  -- a tangent at frame
+    def gradient(self, geom, frame, centers, aux=None):   # g_R = dρ  -- a covector (T*) at frame
         raise NotImplementedError
-    def hessian(self, geom, frame, p, aux=None):   # H_R p      -- a tangent at frame
+    def hessian(self, geom, frame, p, aux=None):   # H_R p      -- a covector (T*) at frame
         raise NotImplementedError
-    def quadratic(self, geom, frame, p, aux=None): # ⟨p, H_R p⟩ -- scalar, for gn_quadratic
+    def quadratic(self, geom, frame, p, aux=None): # ⟨H_R p, p⟩ -- scalar, for gn_quadratic
         raise NotImplementedError
 
 
@@ -76,8 +77,9 @@ class Regularizer:
 class IdentityRegularizer(Regularizer):
     """Identity (Tikhonov) regularization ``ρ(X) = ½·strength·‖X‖²`` in the geometry's own tangent metric.
 
-    On the **manifold** this is the Hilbert-Schmidt ridge ``½λ‖X‖²_HS`` -- ``H_R = λ·Π`` (``= λp`` on a
-    gauged tangent), which is the **exact** Riemannian Hessian (``∇ρ = X`` is fully tangent, so the
+    On the **manifold** this is the Hilbert-Schmidt ridge ``½λ‖X‖²_HS`` -- ``H_R`` is ``λ`` times the lowering map
+    ``T -> T*``, whose coordinates on a gauged ``p`` are ``λp`` (a covector's coordinates act on gauged ones), which
+    is the **exact** Riemannian Hessian (``∇ρ = X`` is fully tangent, so the
     curvature term vanishes). On **corewise** it is core weight-decay ``½λ Σ‖core_i‖²``, which also makes
     the gauge-singular corewise Gauss-Newton Hessian strictly positive-definite -- a better-conditioned
     Newton system (though CG already converges on the singular ``H`` since the gradient ``g = 𝒥ᵀr`` lies in
@@ -88,12 +90,11 @@ class IdentityRegularizer(Regularizer):
     def value(self, geom, x_cores):
         return 0.5 * self.strength * geom.point_norm_sq(x_cores)
 
-    def gradient(self, geom, frame, centers, aux=None):   # λ·Π(X) = λ·v_X  (point_tangent is gauged; aux unused)
+    def gradient(self, geom, frame, centers, aux=None):   # T*: λ·v_X, the lowered point (point_tangent is gauged)
         return cw.corewise_scale(geom.point_tangent(frame, centers), self.strength)
 
-    def hessian(self, geom, frame, p, aux=None):   # λ·Π p  (aux = the per-frame geometry companion, e.g. SF-T3)
-        return cw.corewise_scale(geom.project(frame, p, aux=aux), self.strength)
+    def hessian(self, geom, frame, p, aux=None):   # T*: λ·p, the lowered p (p gauged; aux unused)
+        return cw.corewise_scale(p, self.strength)
 
-    def quadratic(self, geom, frame, p, aux=None): # ⟨p, λ·Π p⟩ = λ‖Π p‖²
-        projected = geom.project(frame, p, aux=aux)
-        return self.strength * geom.inner(projected, projected)
+    def quadratic(self, geom, frame, p, aux=None): # ⟨λ·p, p⟩ = λ‖p‖² (p gauged)
+        return self.strength * geom.inner(p, p)

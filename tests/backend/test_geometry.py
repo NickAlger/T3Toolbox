@@ -510,7 +510,7 @@ class TestTheCorewiseFrameIsThePoint(unittest.TestCase):
                 for K in [(), (3,)]:
                     v = self.direction(x, K)
                     new = geom.retract(frame, centers, v)
-                    v_tied = geom.project(frame, v)
+                    v_tied = geom.riesz(frame, v)
                     for k in np.ndindex(*K):
                         new_k = t3.TuckerTensorTrain(*(tuple(a[k] for a in part) for part in new))
                         want = t3.TuckerTensorTrain(*(tuple(a + b[k] for a, b in zip(p, q))

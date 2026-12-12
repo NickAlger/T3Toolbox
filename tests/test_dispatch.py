@@ -82,6 +82,7 @@ tol = 1e-9
 norm = np.linalg.norm
 
 
+
 @unittest.skipUnless(HAS_JAX, "jax not available")
 class TestDispatch(unittest.TestCase):
     @classmethod
@@ -1910,7 +1911,7 @@ class TestDispatch(unittest.TestCase):
         def step(X):
             traces[0] += 1                                       # +1 per TRACE (compile), not per call
             model = _fmodel(t3m.MANIFOLD, X, 'apply', ww, b)
-            g = model.gradient
+            g = t3m.MANIFOLD.riesz(model.gradient)                       # the Riemannian gradient
             alpha = g.coordinate_dot(g) / model.gn_quadratic(g)           # Cauchy step (one forward; no H assembly)
             return t3m.MANIFOLD.retract(model._base_point, (-alpha) * g)
         X = self.x
@@ -2158,7 +2159,7 @@ class TestDispatch(unittest.TestCase):
         leaves, treedef = jax.tree_util.tree_flatten(lf)
         self.assertTrue(all(hasattr(l, 'dtype') for l in leaves))                    # partition: aux, not a leaf
         self.assertIsInstance(jax.tree_util.tree_unflatten(treedef, leaves), fv_operations.LiftFactors)
-        vk = geom.project(fd, fv_operations.fv_variations_randn(fv_operations.fv_variation_shapes(fd), (3,)), sfd)
+        vk = geom.riesz(fd, fv_operations.fv_variations_randn(fv_operations.fv_variation_shapes(fd), (3,)), sfd)
         vk = jax.tree_util.tree_map(jnp.asarray, vk)
         self.assert_jit_jax(lambda f, c, v, s: tops.tv_corewise_lift(f, v, bsharing.fv_tied_lift_factors(f, c, 1e-6, s)),
                             fd, fc, vk, sfd)
@@ -2176,7 +2177,7 @@ class TestDispatch(unittest.TestCase):
 
         for x, cd in ((x0, None), (tied_point(), 1e-3), (tied_point(), 0.0)):
             lm = problem.local_model(x.data, hessian='exact', curvature_damping=cd)
-            q = geom.project(lm.frame, fv_operations.fv_variations_randn(fv_operations.fv_variation_shapes(lm.frame),
+            q = geom.riesz(lm.frame, fv_operations.fv_variations_randn(fv_operations.fv_variation_shapes(lm.frame),
                                                                           (2,)), lm.geom_aux)
             q = jax.tree_util.tree_map(jnp.asarray, q)                                     # K = (2,)
             out = every(lm, q)
@@ -2286,7 +2287,7 @@ class TestDispatch(unittest.TestCase):
                     t3.TuckerTensorTrain.randn(*STRUCT)).data[:2]) for _ in range(2)]
                 for x, cd in zip(points, dampings):
                     lm = prob.local_model(x, hessian='exact', curvature_damping=cd)
-                    q = prob.geom.project(lm.frame, tuple(jnp.stack([a, -2.0 * a], axis=1) for a in lm.gradient))
+                    q = prob.geom.riesz(lm.frame, tuple(jnp.stack([a, -2.0 * a], axis=1) for a in lm.gradient))
                     out = every(lm, q)
                     jax.block_until_ready(out[1])
                 self.assertEqual(traces[0], 1, "the uniform exact LocalModel recompiled across points / dampings")
@@ -2400,7 +2401,7 @@ class TestDispatch(unittest.TestCase):
 
                 for ux, cd in zip((ux0, tied_point(), tied_point()), dampings):
                     lm = gprob.local_model((ux.data[0], ux.data[1]), hessian='exact', curvature_damping=cd)
-                    q = gprob.geom.project(lm.frame, tuple(jnp.stack([a, -2.0 * a], axis=1) for a in lm.gradient),
+                    q = gprob.geom.riesz(lm.frame, tuple(jnp.stack([a, -2.0 * a], axis=1) for a in lm.gradient),
                                            lm.geom_aux)
                     out = every(lm, q)
                     jax.block_until_ready(out[1])
@@ -2471,6 +2472,24 @@ class TestDispatch(unittest.TestCase):
             counts.append(int(i))
         self.assertEqual(counts, sorted(counts), f"iterations must grow as tol tightens; got {counts}")
         self.assertGreater(counts[-1], counts[0], f"tolerance ignored (stale): {counts}")
+
+    def test_cg_solve_under_jit(self):
+        """The CG solve compiled is the eager one (the residual kept in gauged coordinates by the model's Riesz map),
+        with jax leaves, and its solution is gauged."""
+        problem, _solution = self._apply_problem_jax()
+        np.random.seed(2)
+        lm = problem.local_model(t3.TuckerTensorTrain.randn(*STRUCT).to_jax().data)   # away from the solution
+        neg_g = _cw.corewise_scale(lm.gradient, -1.0)                                  # a covector
+        g = lm.riesz(lm.gradient)
+        tol = 1e-8 * float(problem.geom.inner(g, g)) ** 0.5
+        flat = lambda t: np.concatenate([np.ravel(np.asarray(a)) for a in t[0] + t[1]])
+        dense = lambda p: np.ravel(np.asarray(tops.tv_to_dense(lm.frame, p)))           # the vector's tensor
+        p_jit, i, rr, _ok, _b = bopt._cg_solve(lm, neg_g, tol, 200, True)
+        p_eager = bopt._cg_solve(lm, neg_g, tol, 200, False)[0]
+        self._leaves_all_jax(p_jit)
+        self.assertGreaterEqual(float(rr), 0.0)
+        self.assertLess(norm(dense(p_jit) - dense(p_eager)), 1e-6 * norm(dense(p_eager)))   # as in
+        self.assertLess(norm(flat(lm.riesz(p_jit)) - flat(p_jit)), 1e-6 * norm(flat(p_jit)))   # test_cg_radius_...
 
     def test_cg_radius_is_not_stale(self):
         """The trust-region radius changes every Newton step, so -- like the tolerance -- it rides in the CG loop

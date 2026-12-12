@@ -482,6 +482,11 @@ def _relerr_tree(a, b):
     return num / max(_norm_flat(b), 1e-300)
 
 
+def _Rhvp(model, v):
+    """The model's Hessian product of the gauged vector ``v``, a covector, as the vector that represents it."""
+    return model.riesz(model.hvp(v))
+
+
 class TestTangentZipper(unittest.TestCase):
     """The tangent zippers: the product rule of the zipper, both directions, both representations."""
 
@@ -1000,7 +1005,7 @@ def _unit_tangent(geom, frame, K=(), C=(), aux=None):
         shapes = (tuple(b.shape[-2:] for b in frame[0]), tuple(g.shape[-3:] for g in frame[1]))
     else:
         shapes = fvo.fv_variation_shapes(frame)
-    v = geom.project(frame, fvo.fv_variations_randn(shapes, K + C), aux)
+    v = geom.riesz(frame, fvo.fv_variations_randn(shapes, K + C), aux)
     if K + C:
         return v
     return cw.corewise_scale(v, 1.0 / float(geom.inner(v, v)) ** 0.5)
@@ -1112,8 +1117,10 @@ class TestExactLocalModel(unittest.TestCase):
 
     def test_gauge_laws(self):
         """T8: the normal curvature annihilates a lifted vertical direction (K_N L p_vert = 0, the Lagrangian null
-        space), and the exact Hessian lives on gauged coordinates: hvp(p) == hvp(Pi p) and Pi hvp == hvp. (A
-        vertical p_vert itself is NOT in the kernel of hvp under the orthogonal Pi: Pi p_vert != 0.)"""
+        space), so the exact Hessian is a map of vectors: adding a gauge direction to p changes no covector the model
+        returns (compared by their Riesz images), and every one annihilates the gauge directions. The quadratic
+        forms are the pairing <H p, p> on gauged coordinates. (Pi p_vert != 0: a gauge direction is not
+        orthogonal to the gauged coordinates.)"""
         rng = np.random.default_rng(32)
         for name, struct in (('d3', _MINIMAL), ('d4', _D4), ('d2', _D2), ('tucker_slack', _TUCKER_SLACK),
                              ('tt_slack', _TT_SLACK)):
@@ -1139,24 +1146,24 @@ class TestExactLocalModel(unittest.TestCase):
                 K_N = cw.corewise_sub(K_r, geom.tangential_curvature(frame, theta_hat, data))
                 self.assertGreater(_norm_flat(K_r), 1e-3)
                 self.assertLess(_norm_flat(K_N), 1e-11 * _norm_flat(K_r))
-                self.assertGreater(_norm_flat(geom.project(frame, p_vert)), 0.1 * _norm_flat(p_vert))   # F8
+                self.assertGreater(_norm_flat(geom.riesz(frame, p_vert)), 0.1 * _norm_flat(p_vert))   # F8
 
-                p = fvo.fv_variations_randn(fvo.fv_variation_shapes(frame))              # UNGAUGED
-                Hp = lm.hvp(p)
-                self.assertLess(_relerr_tree(lm.hvp(geom.project(frame, p)), Hp), 1e-12)
-                self.assertLess(_relerr_tree(geom.project(frame, Hp), Hp), 1e-12)
-                pg = geom.project(frame, p)
-                self.assertLess(_relerr_tree(lm.curvature_hvp(pg), lm.curvature_hvp(p)), 1e-12)
-                # the quadratic forms project too: an ungauged p reads its gauged part, <Pi p, curvature_hvp(Pi p)>
-                cq, cq_g = float(lm.curvature_quadratic(p)), float(lm.curvature_quadratic(pg))
-                self.assertLess(abs(cq - cq_g), 1e-12 * abs(cq_g))
-                self.assertLess(abs(cq_g - float(geom.inner(pg, lm.curvature_hvp(pg)))), 1e-12 * abs(cq_g))
-                q, q_g = float(lm.quadratic(p)), float(lm.quadratic(pg))
-                self.assertLess(abs(q - q_g), 1e-12 * abs(q_g))
-                self.assertGreater(_relerr_tree(p, pg), 1e-2)                  # p is genuinely ungauged
+                pg = tv.tv_oblique_gauge_projection(frame, fvo.fv_variations_randn(fvo.fv_variation_shapes(frame)))
+                p = cw.corewise_add(pg, p_vert)                                  # the same vector, ungauged
+                self.assertGreater(_relerr_tree(p, pg), 1e-2)
+                R = lambda c: geom.riesz(frame, c)
+                for member in (lm.hvp, lm.curvature_hvp):
+                    Hg = member(pg)
+                    self.assertLess(_relerr_tree(R(member(p)), R(Hg)), 1e-12)            # one vector, one covector
+                    self.assertLess(abs(float(geom.inner(Hg, p_vert))),                  # annihilates the gauge
+                                    1e-12 * _norm_flat(Hg) * _norm_flat(p_vert))
+                cq = float(lm.curvature_quadratic(pg))
+                self.assertLess(abs(cq - float(geom.inner(lm.curvature_hvp(pg), pg))), 1e-12 * abs(cq))
+                q = float(lm.quadratic(pg))
+                self.assertLess(abs(q - float(geom.inner(lm.hvp(pg), pg))), 1e-12 * abs(q))
 
     def test_against_the_dense_lagrangian_hessian(self):
-        """T9: on gauged coordinates the exact Hessian is ``Pi L^T H_lag L Pi`` with ``H_lag`` the (exact, dense)
+        """T9: on gauged coordinates the exact Hessian is the covector ``L^T H_lag L p`` with ``H_lag`` the (exact, dense)
         core-coordinate Hessian of the Lagrangian ``f(Phi(theta)) - <grad f, Phi(theta)>`` at the base point, for
         the dense measurement matrix of the probe-derivative operator (columns = the operator on unit tensors)."""
         rng = np.random.default_rng(33)
@@ -1182,14 +1189,14 @@ class TestExactLocalModel(unittest.TestCase):
                 y = A @ np.asarray(t3c.t3_to_dense(x)).ravel() - np.concatenate(
                     [(r * omega[i].reshape(-1, 1, 1)).ravel() for i, r in enumerate(lm.residual)])   # A X - y = omega r
                 theta = (tuple(frame[0]), tuple(frame[2]))
-                G = tv.tv_to_dense(frame, lm.curvature.misfit_gradient)          # grad f, dense
+                G = tv.tv_to_dense(frame, lm.riesz(lm.curvature.misfit_gradient))   # grad f, dense
                 lf = fvo.fv_lift_factors(frame, centers, 0.0)
                 for _ in range(2):
                     p = fvo.fv_variations_randn(fvo.fv_variation_shapes(frame))
                     pg = tv.tv_orthogonal_gauge_projection(frame, p)
                     H_theta = oracles.dense_lagrangian_hessian(A, y, theta, tv.tv_corewise_lift(frame, pg, lf), G)
                     ref = tv.tv_orthogonal_gauge_projection(frame, tv.tv_corewise_lift_transpose(frame, H_theta, lf))
-                    self.assertLess(_relerr_tree(lm.hvp(p), ref), 1e-10)
+                    self.assertLess(_relerr_tree(lm.riesz(lm.hvp(pg)), ref), 1e-10)   # covectors, by Riesz image
 
     def test_regularized(self):
         """T10: with ``IdentityRegularizer(lambda)`` (H_R = lambda Pi, already exact on the manifold) the exact model
@@ -1769,16 +1776,16 @@ class TestDerivativeKindsExactLocalModel(unittest.TestCase):
 
                 def grad_at(t):                    # P_x grad_sh f(R(t v)): the ambient gradient, projected at x
                     lm_y = prob.local_model(lm.retract(cw.corewise_scale(v, t)))
-                    return tv.tv_project_t3_onto_tangent_space(frame, tv.tv_to_t3(lm_y.frame, lm_y.gradient),
+                    return tv.tv_project_t3_onto_tangent_space(frame, tv.tv_to_t3(lm_y.frame, lm_y.riesz(lm_y.gradient)),
                                                                 shared_data=aux)
 
                 h = 1e-4
                 fd = cw.corewise_scale(cw.corewise_sub(grad_at(h), grad_at(-h)), 0.5 / h)
-                Hv = lm.hvp(v)
+                Hv = _Rhvp(lm, v)
                 err = _relerr_tree(Hv, fd)
                 self.assertLess(err, 1e-5)
-                self.assertGreater(_relerr_tree(prob.local_model(x).hvp(v), fd), 1e2 * err)
-                self.assertGreater(_relerr_tree(_per_mode_twin(lm).hvp(v), fd), 1e2 * err)
+                self.assertGreater(_relerr_tree(_Rhvp(prob.local_model(x), v), fd), 1e2 * err)
+                self.assertGreater(_relerr_tree(_Rhvp(_per_mode_twin(lm), v), fd), 1e2 * err)
                 self.assertLess(float(np.max(sharing.fv_tied_variations_residual(Hv, aux))), 1e-12)
 
 
@@ -1814,8 +1821,9 @@ class TestCorewiseExact(unittest.TestCase):
 
     def test_shared_corewise(self):
         """Shared corewise (tied factors, Pi the per-group mean): the generic exact body is the Hessian of the tied
-        objective, ``Pi H Pi`` on the copies -- the unshared exact model's hvp, projected -- its output is tied, and
-        it is the derivative of the shared gradient along a tied direction (the additive retraction keeps tying)."""
+        objective -- on a tied direction the unshared exact model's hvp, whose Riesz image (the group mean) is tied --
+        and it is the derivative of the shared gradient along a tied direction (the additive retraction keeps
+        tying)."""
         rng = np.random.default_rng(49)
         struct, labels = ((5, 5, 4), (2, 2, 2), (1, 2, 2, 1)), (0, 0, 1)
         geom = _COREWISE.with_sharing(labels, struct[0])
@@ -1825,17 +1833,18 @@ class TestCorewiseExact(unittest.TestCase):
                 x = ((x[0][0], x[0][0], x[0][2]), x[1])                          # a tied point
                 lm = prob.local_model(x, hessian='exact')
                 lm_untied = prob.with_(geom=_COREWISE).local_model(x, hessian='exact')
-                p = geom.project(lm.frame, (tuple(rng.standard_normal(u.shape) for u in x[0]),
+                p = geom.riesz(lm.frame, (tuple(rng.standard_normal(u.shape) for u in x[0]),
                                             tuple(rng.standard_normal(g.shape) for g in x[1])))
-                Hp = lm.hvp(p)
-                self.assertTrue(np.array_equal(Hp[0][0], Hp[0][1]))              # the output is tied
-                self.assertLess(_relerr_tree(Hp, geom.project(lm.frame, lm_untied.hvp(p))), 1e-13)
-                grad = lambda t: prob.local_model(geom.retract(lm.frame, lm.centers, cw.corewise_scale(p, t))).gradient
+                Hp = _Rhvp(lm, p)
+                self.assertTrue(np.array_equal(Hp[0][0], Hp[0][1]))              # its Riesz image is tied
+                self.assertLess(_relerr_tree(lm.hvp(p), lm_untied.hvp(p)), 1e-13)
+                grad = lambda t: (lambda m: m.riesz(m.gradient))(prob.local_model(
+                    geom.retract(lm.frame, lm.centers, cw.corewise_scale(p, t))))
                 d1 = lambda h: cw.corewise_scale(cw.corewise_sub(grad(h), grad(-h)), 0.5 / h)
                 h = 1e-3
                 fd = cw.corewise_sub(cw.corewise_scale(d1(0.5 * h), 4.0 / 3.0), cw.corewise_scale(d1(h), 1.0 / 3.0))
                 self.assertLess(_relerr_tree(Hp, fd), 1e-8)
-                self.assertGreater(_relerr_tree(prob.local_model(x).hvp(p), fd), 1e-3)
+                self.assertGreater(_relerr_tree(_Rhvp(prob.local_model(x), p), fd), 1e-3)
 
 
 class TestFlatSlotsModel(unittest.TestCase):
@@ -1873,7 +1882,7 @@ class TestFlatSlotsModel(unittest.TestCase):
                     geom, frame = prob.geom, lm.frame
                     data = lm.curvature.geometry_data
                     if data is None:                                             # d = 1: bypass the shortcut
-                        data = bgeo._manifold_curvature_data(frame, lm.centers, lm.curvature.misfit_gradient,
+                        data = bgeo._manifold_curvature_data(frame, lm.centers, lm.riesz(lm.curvature.misfit_gradient),
                                                              bgeo.DEFAULT_CURVATURE_DAMPING if cd is None else cd)
                     p = _unit_tangent(geom, frame)
                     theta_hat = geom.lift(frame, p, data)
@@ -2345,7 +2354,7 @@ class TestSharedExactLocalModel(unittest.TestCase):
         D, U, L, _ = frame
         raw = (tuple(rng.standard_normal(o.shape[-2:-1] + u.shape[-1:]) for o, u in zip(U, D)),
                tuple(rng.standard_normal(l.shape) for l in L))
-        v = geom.project(frame, raw, aux)
+        v = geom.riesz(frame, raw, aux)
         v = cw.corewise_scale(v, 1.0 / np.linalg.norm(tv.tv_to_dense(frame, v)))
         lm = prob.local_model(x.data, hessian='exact', curvature_damping=0.0)
         q, q_gn = float(lm.quadratic(v)), float(lm.gn_quadratic(v))
@@ -2374,16 +2383,16 @@ class TestSharedExactLocalModel(unittest.TestCase):
                 def grad_at(t):                    # P_x grad_sh f(R(t v)): the ambient gradient, projected at x
                     y = lm.retract(cw.corewise_scale(v, t))
                     lm_y = prob.local_model(y)
-                    return tv.tv_project_t3_onto_tangent_space(frame, tv.tv_to_t3(lm_y.frame, lm_y.gradient),
+                    return tv.tv_project_t3_onto_tangent_space(frame, tv.tv_to_t3(lm_y.frame, lm_y.riesz(lm_y.gradient)),
                                                                 shared_data=aux)
 
                 h = 1e-4
                 fd = cw.corewise_scale(cw.corewise_sub(grad_at(h), grad_at(-h)), 0.5 / h)
-                err = _relerr_tree(lm.hvp(v), fd)
+                err = _relerr_tree(_Rhvp(lm, v), fd)
                 self.assertLess(err, 1e-5)
-                self.assertGreater(_relerr_tree(prob.local_model(x).hvp(v), fd), 1e2 * err)
+                self.assertGreater(_relerr_tree(_Rhvp(prob.local_model(x), v), fd), 1e2 * err)
                 if name != 'minimal':
-                    self.assertGreater(_relerr_tree(_per_mode_twin(lm).hvp(v), fd), 1e2 * err)
+                    self.assertGreater(_relerr_tree(_Rhvp(_per_mode_twin(lm), v), fd), 1e2 * err)
 
     def test_against_the_dense_lagrangian_hessian(self):
         """``Pi_sh L^T H_lag L Pi_sh`` with ``H_lag`` the exact dense core-coordinate Hessian of the Lagrangian
@@ -2416,20 +2425,20 @@ class TestSharedExactLocalModel(unittest.TestCase):
                 y = A @ np.asarray(t3c.t3_to_dense(x)).ravel() - np.concatenate(
                     [(r * omega[i].reshape(-1, 1, 1)).ravel() for i, r in enumerate(lm.residual)])
                 theta = fvo.fv_point_cores(frame, lm.centers)
-                G = tv.tv_to_dense(frame, lm.curvature.misfit_gradient)          # grad_sh f, dense
+                G = tv.tv_to_dense(frame, lm.riesz(lm.curvature.misfit_gradient))   # grad_sh f, dense
                 groups = sharing.validate_sharing(labels, shape)
                 for _ in range(2):
                     p = fvo.fv_variations_randn(fvo.fv_variation_shapes(frame))
-                    pg = prob.geom.project(frame, p, aux)
+                    pg = prob.geom.riesz(frame, p, aux)
                     H_theta = oracles.dense_lagrangian_hessian(A, y, theta, oracles.tied_lift(frame, lm.centers, groups, pg), G)
-                    ref = prob.geom.project(frame, oracles.tied_lift_transpose(frame, lm.centers, groups, H_theta), aux)
-                    err = _relerr_tree(lm.hvp(p), ref)
+                    ref = prob.geom.riesz(frame, oracles.tied_lift_transpose(frame, lm.centers, groups, H_theta), aux)
+                    err = _relerr_tree(_Rhvp(lm, pg), ref)
                     self.assertLess(err, 1e-10)
-                    self.assertGreater(_relerr_tree(_per_mode_twin(lm).hvp(p), ref), 1e4 * err)
+                    self.assertGreater(_relerr_tree(_Rhvp(_per_mode_twin(lm), pg), ref), 1e4 * err)
 
     def test_gauge_laws_symmetry_and_stacks(self):
-        """``hvp(p) == hvp(Pi_sh p)``, ``Pi_sh hvp == hvp`` and the output TIED; the K-stack Gram matrix symmetric;
-        a C-stacked shared model's hvp / quadratic per element (K + C)."""
+        """On a tied gauged ``p`` the Riesz images of ``hvp(p)`` and ``curvature_hvp(p)`` are TIED; the K-stack Gram
+        matrix symmetric; a C-stacked shared model's hvp / quadratic per element (K + C)."""
         rng = np.random.default_rng(56)
         for name in ('ceiling', 'two_groups', 'one_group'):
             struct, labels = _SH_STRUCTURES[name]
@@ -2437,12 +2446,9 @@ class TestSharedExactLocalModel(unittest.TestCase):
                 prob, x = _shared_fit(struct, labels, 2, (8,), rng)
                 lm = prob.local_model(x, hessian='exact')
                 geom, frame, aux = prob.geom, lm.frame, lm.geom_aux
-                p = fvo.fv_variations_randn(fvo.fv_variation_shapes(frame))           # ungauged, untied
-                Hp = lm.hvp(p)
-                self.assertLess(_relerr_tree(lm.hvp(geom.project(frame, p, aux)), Hp), 1e-12)
-                self.assertLess(_relerr_tree(geom.project(frame, Hp, aux), Hp), 1e-12)
-                self.assertLess(float(sharing.fv_tied_variations_residual(Hp, aux)), 1e-12)
-                self.assertLess(float(sharing.fv_tied_variations_residual(lm.curvature_hvp(p), aux)), 1e-12)
+                p = geom.riesz(frame, fvo.fv_variations_randn(fvo.fv_variation_shapes(frame)), aux)   # tied, gauged
+                self.assertLess(float(sharing.fv_tied_variations_residual(_Rhvp(lm, p), aux)), 1e-12)
+                self.assertLess(float(sharing.fv_tied_variations_residual(lm.riesz(lm.curvature_hvp(p)), aux)), 1e-12)
                 n_dir = 4
                 P = _unit_tangent(geom, frame, K=(n_dir,), aux=aux)
                 HP = lm.hvp(P)
@@ -2510,7 +2516,7 @@ class TestSharedExactLocalModel(unittest.TestCase):
                 x = t3.TuckerTensorTrain.randn(shape, (2, 3, 3, 2), (1, 2, 3, 2, 1), stack_shape=C)
                 frame, centers = geom.base_point(sharing.t3_tie_tucker_factors(x.data, labels))
                 aux = geom.precompute(frame, centers)
-                g = geom.project(frame, fvo.fv_variations_randn(fvo.fv_variation_shapes(frame), C), aux)
+                g = geom.riesz(frame, fvo.fv_variations_randn(fvo.fv_variation_shapes(frame), C), aux)
                 for cd in (0.0, 1e-3):
                     a = leaves(geom.curvature_precompute(frame, centers, g, aux, cd))
                     b = leaves(geom.curvature_precompute(frame, centers, g, None, cd))

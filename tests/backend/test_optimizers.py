@@ -79,8 +79,8 @@ def unit_vecs(M, shape, rng):
 
 
 class _ToyModel:
-    """The whole interface CG needs of a local model: `hvp` and `geom.inner`. A toy diagonal operator on a
-    `(tucker=[vec], tt=[])` tangent tree exercises every CG branch deterministically."""
+    """The whole interface CG needs of a local model: `hvp`, `riesz` (here the identity) and `geom.inner`. A toy
+    diagonal operator on a `(tucker=[vec], tt=[])` tangent tree exercises every CG branch deterministically."""
     def __init__(self, diagonal):
         self.diagonal = np.asarray(diagonal, dtype=float)
         self.geom = types.SimpleNamespace(inner=cw.corewise_dot)
@@ -88,30 +88,35 @@ class _ToyModel:
     def hvp(self, t):
         return ([self.diagonal * t[0][0]], [])
 
+    def riesz(self, c):
+        return c
+
 
 def _toy_rhs(n=3):
     return ([np.ones(n)], [])
 
 
 def _plain_cg_reference(lm, rhs, tol, maxiter):
-    """FROZEN copy of the pre-trust-region (2026.2.0) eager CG -- the arithmetic `_cg_solve` with
-    `radius = inf` must reproduce bit for bit (I-5). Do not modernize."""
+    """Plain CG with no trust region on the tangent space, the residual kept in gauged coordinates by the model's
+    Riesz map -- the arithmetic `_cg_solve` with `radius = inf` must reproduce bit for bit (I-5). Written out once;
+    do not modernize."""
     inner = lm.geom.inner
-    rs0 = inner(rhs, rhs)
+    r = lm.riesz(rhs)
+    rr0 = inner(r, r)
     tol2 = tol * tol
-    p, r, d, rs, i, ok = cw.corewise_zeros_like(rhs), rhs, rhs, rs0, 0, rs0 > tol2
-    while bool((rs > tol2) & (i < maxiter) & ok):
+    p, d, rr, i, ok = cw.corewise_zeros_like(r), r, rr0, 0, rr0 > tol2
+    while bool((rr > tol2) & (i < maxiter) & ok):
         Hd = lm.hvp(d)
-        dHd = inner(d, Hd)
+        dHd = inner(Hd, d)
         pos = dHd > 0.0
-        alpha = np.where(pos, rs / np.where(pos, dHd, 1.0), 0.0)
+        alpha = np.where(pos, rr / np.where(pos, dHd, 1.0), 0.0)
         p = cw.corewise_add(p, cw.corewise_scale(d, alpha))
-        r = cw.corewise_sub(r, cw.corewise_scale(Hd, alpha))
-        rs_new = inner(r, r)
-        beta = np.where(pos, rs_new / rs, 0.0)
+        r = lm.riesz(cw.corewise_sub(r, cw.corewise_scale(Hd, alpha)))
+        rr_new = inner(r, r)
+        beta = np.where(pos, rr_new / rr, 0.0)
         d = cw.corewise_add(r, cw.corewise_scale(d, beta))
-        rs, i, ok = rs_new, i + 1, pos
-    return p, i, rs, ok
+        rr, i, ok = rr_new, i + 1, pos
+    return p, i, rr, ok
 
 
 def _tree_bytes(t):
@@ -162,7 +167,7 @@ class TestSteihaugCG(unittest.TestCase):
         self.assertLessEqual(float(rs) ** 0.5, 1e-12)
 
     def test_infinite_radius_is_the_plain_cg_bit_for_bit(self):
-        """I-5: `radius = inf` (the default, and the line-search mode) is the pre-trust-region CG, BIT FOR BIT
+        """I-5: `radius = inf` (the default, and the line-search mode) is plain CG on the tangent space, BIT FOR BIT
         on eager numpy -- the solution, the iteration count, the residual and the curvature flag -- on PD and
         indefinite toys and on a real Gauss-Newton local model (where the Steihaug arithmetic also runs)."""
         rng = np.random.default_rng(0)
@@ -175,8 +180,8 @@ class TestSteihaugCG(unittest.TestCase):
         for gname, geom in (('manifold', bgeo.ManifoldGeometryOps()), ('corewise', bgeo.CorewiseGeometryOps())):
             pr = F.fit(geom, 'probe', ww, data)
             lm = pr.local_model(t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT).data)
-            g = lm.gradient
-            cases.append((gname, lm, cw.corewise_scale(g, -1.0), 1e-3 * float(geom.inner(g, g)) ** 0.5))
+            g = lm.riesz(lm.gradient)
+            cases.append((gname, lm, cw.corewise_scale(lm.gradient, -1.0), 1e-3 * float(geom.inner(g, g)) ** 0.5))
         for name, lm, rhs, tol in cases:
             with self.subTest(case=name):
                 p0, i0, rs0, ok0 = _plain_cg_reference(lm, rhs, tol, 40)
@@ -250,7 +255,7 @@ class TestBackendOptimizers(unittest.TestCase):
                     self.assertLess(abs(float(lm.objective) - 0.5 * float(r @ r)) / (0.5 * float(r @ r)), 1e-11)
                     np.random.seed(5)
                     frame_f = geom_f.base_point(self.X).frame if gname == 'manifold' else geom_f.frame(self.X)
-                    p = geom_b.project(lm.frame, geom_f.randn(frame_f).coordinates)
+                    p = geom_b.riesz(lm.frame, geom_f.randn(frame_f).coordinates)
                     if gname == 'manifold':                            # the tangent's dense tensor at the frame
                         dX = tvo.tv_to_dense(lm.frame, p)
                     else:                                              # d/dt T(cores + t p) at 0: T is of degree 2d = 6
@@ -262,9 +267,12 @@ class TestBackendOptimizers(unittest.TestCase):
                     self.assertLess(abs(float(lm.gn_quadratic(p)) - float(Jp @ Jp)) / float(Jp @ Jp), 1e-9)
                     Hp = lm.hvp(p)
                     self.assertLess(abs(float(geom_b.inner(p, Hp)) - float(Jp @ Jp)) / float(Jp @ Jp), 1e-9)
-                    PHp = geom_b.project(lm.frame, Hp)                         # hvp lies in the gauged space
-                    self.assertLess(float(cw.corewise_norm(cw.corewise_sub(PHp, Hp))) / float(cw.corewise_norm(Hp)),
-                                    1e-12)
+                    if gname == 'manifold':                            # H p, a transpose's covector, annihilates
+                        q = geom_f.randn(frame_f, entrywise=True).coordinates                        # the gauge
+                        q = cw.corewise_sub(q, tvo.tv_oblique_gauge_projection(lm.frame, q))       # directions
+                        self.assertGreater(float(cw.corewise_norm(q)), 0.1)
+                        self.assertLess(abs(float(geom_b.inner(Hp, q))),
+                                        1e-12 * float(cw.corewise_norm(Hp)) * float(cw.corewise_norm(q)))
                     self.assertLess(np.max(np.abs(flat(lm.jacobian(p)) - Jp)) / np.max(np.abs(Jp)), 1e-9)
                     self.assertLess(np.max(np.abs(flat(lm.residual) - r)) / np.max(np.abs(r)), 1e-12)
 
@@ -582,14 +590,14 @@ class TestBackendOptimizers(unittest.TestCase):
                     rho_true = 0.5 * lam * sum(float(np.sum(c * c)) for c in tuple(base[0]) + tuple(base[1]))
                 self.assertAlmostEqual(float(reg.value(geom, base)), rho_true, places=5)
                 # the TOTAL (data + reg) gradient FD-matches the objective along a projected direction
-                p = geom.project(frame, t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT).data)
-                slope = float(cw.corewise_dot(lm.gradient, geom.project(frame, p)))
+                p = geom.riesz(frame, t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT).data)
+                slope = float(cw.corewise_dot(lm.gradient, geom.riesz(frame, p)))
                 eps = 1e-6
                 fd = (float(prob.objective(geom.retract(frame, centers, cw.corewise_scale(p, eps))))
                       - float(prob.objective(geom.retract(frame, centers, cw.corewise_scale(p, -eps))))) / (2 * eps)
                 self.assertLess(abs(slope - fd) / abs(fd), 1e-5)
                 # reg contribution to gn_quadratic is exactly λ‖Πp‖²
-                Pp = geom.project(frame, p)
+                Pp = geom.riesz(frame, p)
                 self.assertAlmostEqual(float(lm.gn_quadratic(p)) - float(lm0.gn_quadratic(p)),
                                        lam * float(cw.corewise_dot(Pp, Pp)), places=5)
 
@@ -991,7 +999,7 @@ class TestTrustRegionNewton(unittest.TestCase):
         problem = _pd_problem(0)
         x0 = _rank2_start()
         lm = problem.local_model(x0)
-        g = lm.gradient
+        g = lm.riesz(lm.gradient)
         gnorm = float(problem.geom.inner(g, g)) ** 0.5
         cauchy = gnorm ** 3 / float(lm.gn_quadratic(g))
         cases = {'default': dict(), 'large': dict(tr_radius0=1e3), 'tiny': dict(tr_radius0=1e-6 * cauchy)}
@@ -1027,12 +1035,13 @@ class TestTrustRegionNewton(unittest.TestCase):
         p = −g·min(1, Δ/‖g‖) (and the line-search step is −g, as before). CG is replaced by an ascent stub."""
         problem = _pd_problem(0)
         x0 = _rank2_start()
-        g = problem.local_model(x0).gradient
+        lm0 = problem.local_model(x0)
+        g = lm0.riesz(lm0.gradient)                                          # the Riemannian gradient
         gnorm = float(problem.geom.inner(g, g)) ** 0.5
         x_norm = float(cw.corewise_norm(x0))
 
-        def ascent(lm, rhs, tol, maxiter, use_jit, radius=math.inf):         # p = +g: slope ≥ 0 -> the guard fires
-            return cw.corewise_scale(rhs, -1.0), 1, 0.0, True, False
+        def ascent(lm, rhs, tol, maxiter, use_jit, radius=math.inf):         # p = +riesz(g): slope ≥ 0 -> the guard
+            return cw.corewise_scale(lm.riesz(rhs), -1.0), 1, 0.0, True, False                           # fires
 
         for step_control, r0 in (('trust_region', 0.1 * gnorm), ('trust_region', 10.0 * gnorm), ('line_search', None)):
             with self.subTest(step_control=step_control, radius0=r0):
@@ -1265,11 +1274,11 @@ class TestOracleSeam(unittest.TestCase):
         frame, centers = geom.base_point(x)
         aux = geom.precompute(frame, centers)
         (f, g), _ = oracle.query(frame, batch, ('f', 'g'), centers=centers)
-        g = geom.project(frame, g, aux=aux)
+        g = geom.riesz(frame, g, aux=aux)
         if reg is not None:
             g = cw.corewise_add(g, reg.gradient(geom, frame, centers, aux=aux))
             f = f + reg.value(geom, geom.point_cores(frame, centers))
-        (q,), _ = oracle.query(frame, batch, ('Jp_norm_sq',), centers=centers, variations=geom.project(frame, g, aux=aux))
+        (q,), _ = oracle.query(frame, batch, ('Jp_norm_sq',), centers=centers, variations=geom.riesz(frame, g, aux=aux))
         if reg is not None:
             q = q + reg.quadratic(geom, frame, g, aux=aux)
         return (frame, centers), aux, g, q, f
@@ -1770,7 +1779,7 @@ class TestWeightCombinations(unittest.TestCase):
 
     def test_weighted_and_regularized_objective_splits_exactly(self):
         """A residual weight and a regularizer together: `objective == misfit + regularization` exactly,
-        and the regularizer's quadratic term is λ‖Πp‖² regardless of the weight."""
+        and the regularizer's quadratic term on a gauged vector p is λ‖p‖² regardless of the weight."""
         order, lam = 2, 0.25
         ww = unit_vecs(16, SHAPE, self.rng)
         pp = [self.rng.standard_normal((16, n)) for n in SHAPE]
@@ -1788,9 +1797,9 @@ class TestWeightCombinations(unittest.TestCase):
                                        float(lm.misfit) + float(lm.regularization), places=10)
                 np.random.seed(2)
                 p = cw.corewise_map(lambda z: np.random.randn(*z.shape), lm.gradient)
-                projected = geom.project(lm.frame, p)
+                projected = geom.riesz(lm.frame, p)                      # gauged, as the model's members need
                 self.assertAlmostEqual(
-                    float(reg.quadratic(geom, lm.frame, p)),
+                    float(reg.quadratic(geom, lm.frame, projected)),
                     lam * float(geom.inner(projected, projected)), places=10)
 
 
@@ -2134,8 +2143,10 @@ class TestNewtonTiming(unittest.TestCase):
                               'reference', 'forms', 'cg', 'forms', 'trial_retraction', 'trial_objective'])
             self.assertTrue(row0[0][0] is lm.frame and row0[0][1] is lm.centers)
             self.assertTrue(row0[1][0] is lm.f and row0[1][1] is lm.held)
-            for got, want in zip(row0[2:5], (lm.geom_aux, lm.curvature.misfit_gradient, lm.curvature)):
-                self.assertIs(got, want)
+            self.assertIs(row0[2], lm.geom_aux)
+            self.assertIs(row0[4], lm.curvature)
+            riesz_g = lm.riesz(lm.curvature.misfit_gradient)               # the build's gradient lap: the Riesz image
+            self.assertTrue(all(np.array_equal(a, b) for a, b in zip(row0[3][0] + row0[3][1], riesz_g[0] + riesz_g[1])))
             gradient, reference, radius, cg, forms, retraction, objective = row0[5:]
             self.assertEqual((gradient, reference, radius, objective), (None, None, None, None))
             self.assertEqual((len(cg), len(forms), len(retraction), len(retraction[0])), (5, 2, 2, len(x0[0])))

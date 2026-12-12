@@ -78,7 +78,7 @@ batch = bfit.LeastSquaresBatch('probe', (order,), line, target.probe(line, (orde
 lm = bopt.local_model(geom, oracle, batch, xe.data, hessian='exact')
 assert type(lm.curvature) is bopt.CurvatureState and lm.is_exact
 assert type(lm.curvature.geometry_data) is bgeo.ManifoldCurvatureData
-cdata = geom.curvature_precompute(lm.frame, lm.centers, lm.curvature.misfit_gradient, lm.geom_aux, None)
+cdata = geom.curvature_precompute(lm.frame, lm.centers, lm.riesz(lm.curvature.misfit_gradient), lm.geom_aux, None)
 assert type(cdata) is bgeo.ManifoldCurvatureData
 state = bopt.CurvatureState(lm.curvature.misfit_gradient, cdata)
 assert type(state) is bopt.CurvatureState
@@ -88,7 +88,7 @@ assert type(model) is fitting.LocalModel and model.is_exact
 p = t3m.MANIFOLD.randn(model.frame)
 Hp = model.hessian(p)
 assert isinstance(Hp.coordinates[0][0], np.ndarray)
-assert abs(float(p.coordinate_dot(Hp)) - float(model.quadratic(p))) <= 1e-10 * abs(float(model.quadratic(p)))
+assert abs(float(Hp.pair(p)) - float(model.quadratic(p))) <= 1e-10 * abs(float(model.quadratic(p)))
 common._JAX_WARNED.clear()          # the warning is once per call site; re-arm it for the exact run
 with warnings.catch_warnings(record=True) as w2:
     warnings.simplefilter('always')

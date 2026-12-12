@@ -9,6 +9,7 @@ Hessian has its own page, [`curvature_internals.md`](curvature_internals.md).
 |---|---|
 | Where does a new optimizer, or a check, go? | [Backend-first](#backend-first-the-razor) |
 | Why does the apply or entries gradient recompute a sweep? | [Store or recompute](#store-or-recompute-the-gradients-right-context) |
+| What does the local model return, and how does CG use it? | [The Newton system](#the-newton-system-and-its-solver) |
 | How do I add a regularizer, or change the identity one? | [Regularization](#regularization) |
 | Is this feature already planned? | [Not built yet](#not-built-yet) |
 
@@ -69,11 +70,51 @@ probe ('xi', 'mu', 'nu', 'eta', 'r')
 How `contract` chooses between numpy and jax, and its pairwise path, is in
 [`contractions_internals.md`](contractions_internals.md#6-dispatch-and-why-the-pairwise-path-is-computed-on-the-grouped-string).
 
+## The Newton system and its solver
+
+With `J: T → Y*` the derivative of the sampling map, `M: Y* → Y` the data metric and `r` the residual, the local
+model states
+
+    H p = −g,      H = Jᵀ M J : T → T*  (symmetric),      g = Jᵀ M r  ∈ T*
+
+and applies no projection: `LocalModel.gradient` is the covector `g` and `LocalModel.hvp(p)` the covector `H p`,
+coordinate arrays read on gauged coordinates. The geometry supplies the Riesz map `Π: T* → T`
+(`geom.riesz`, `LocalModel.riesz`): on the manifold the orthogonal projection onto the gauged coordinates, onto the
+tied ones when shared; on the corewise geometries the identity or the per-group mean. An optimizer that needs a
+direction applies it to the gradient (`gradient_descent`, `mc_sgd`, `adam`, the references `‖g0‖`).
+
+Newton-CG solves the system by conjugate gradients on the tangent space, applying `Π` once per iteration
+(`_cg_core`), to the residual:
+
+| quantity | type | what it is |
+|---|---|---|
+| `r = Π(−g − H p)` | `T` | the residual covector of the Newton system, kept in its gauged coordinates |
+| `p`, `d` | `T` | the iterate and the direction, gauged (tied) |
+| `⟨r, r⟩ = ‖Π(−g − H p)‖²` | number | the squared norm the loop stops on (the reported CG residual is its square root) |
+| `α = ⟨r, r⟩ / ⟨H d, d⟩` | number | `⟨H d, d⟩` the pairing; `≤ 0` is the negative-curvature exit |
+| `‖p‖`, `⟨p, d⟩` | numbers | the geometry's metric on vectors: the trust-region test |
+
+The residual is kept in gauged coordinates because a covector's raw coordinates can carry a large part orthogonal to
+the gauged (tied) ones that CG never reduces, and the pairing `⟨r, Π r⟩` would lose its digits to it: a regularizer's
+terms (the misfit's covectors annihilate the gauge directions, the regularizer's are gauged) and the untied part of a
+shared gradient, up to 4e8 times the tied part late in a shared fit. `Π r` represents the same covector, since a
+covector's coordinates are defined up to something orthogonal to the gauged coordinates. In exact arithmetic the loop
+is CG preconditioned by `Π`; its iterates are those of plain CG on the sandwiched system `Π H Π p = −Π g`, without
+that system's redundant inner `Π` (the direction is gauged already). It relies on `Π` being the orthogonal projection
+of the metric `geom.inner`, so it takes no other preconditioner. `tests/backend/test_newton_system.py` checks it on a
+dense model of a real local model.
+
+**What the vector arguments must satisfy.** The Gauss-Newton product reads only the vector, since `J p` is the
+same for every representative of `p`. The exact mode's lift, the regularizer's terms and the quadratic forms read
+coordinates, so every member of the model that takes a vector requires gauged coordinates, tied on a shared
+geometry ([`curvature_internals.md`](curvature_internals.md#the-formula-and-where-each-piece-lives)). CG's iterates
+and Riesz images are; the frontend model gauges a tangent before handing it down.
+
 ## Regularization
 
 A regularizer is a term `ρ(x)` of the objective. It enters the backend `LocalModel` (`objective`,
 `gradient`, `gn_quadratic`, `hvp`) and `point_objective`, which are all the optimizers ever touch, so it
-reaches every optimizer and every kind. It lives in `backend/optimization/regularization.py`, with no
+reaches every optimizer and every kind. Its gradient and Hessian product are covectors, like the model's. It lives in `backend/optimization/regularization.py`, with no
 checks, and the frontend `optimizers.py` re-exports it, so a raw-`.data` user attaches it with the same
 keyword. A new regularizer is a subclass of `Regularizer` with its four methods, `value`, `gradient`,
 `hessian` and `quadratic`; `LocalModel` and the optimizers need no change.
@@ -82,8 +123,9 @@ It is a term of the objective, and not a damping of the Newton Hessian, because 
 alone is invisible to the objective and the gradient: the first-order optimizers (`gradient_descent`,
 `mc_sgd`, `adam`), and even Newton's line search, would then run unregularized.
 
-**The identity regularizer** is `ρ = ½λ‖x‖²` in the geometry's own tangent metric, so `H_R = λΠ`
-(`λp` on a gauged tangent). On the manifold the tangent coordinate metric is the Hilbert–Schmidt metric,
+**The identity regularizer** is `ρ = ½λ‖x‖²` in the geometry's own tangent metric, so `H_R` is `λ` times the
+lowering map `T → T*`, `u ↦ ⟨p, u⟩`: a covector's coordinates act on gauged coordinates, so on a gauged `p` its
+coordinates are `λp`, and the regularizer returns `λp` for the gauged `p` it is given. On the manifold the tangent coordinate metric is the Hilbert–Schmidt metric,
 so this is exactly the ambient ridge `½λ‖x‖²_HS`. On the corewise geometry it is weight decay
 `½λΣ‖core‖²`, which also makes the otherwise gauge-singular corewise Newton Hessian positive definite.
 Working in each geometry's own metric is also what keeps the uniform layer right (below).
@@ -101,7 +143,7 @@ has norm `√rank` whatever the tensor (measured 42291.8 against the true `‖X�
 isometry (T4S, Appendix A.3) is stated for the space centred at zero, and it extends to `X` because
 `v_X` is itself gauged.
 
-A consequence: on the manifold, `H_R = λΠ` is the exact Riemannian Hessian of `ρ`, not a Gauss–Newton
+A consequence: on the manifold, `H_R` is the exact Riemannian Hessian of `ρ`, not a Gauss–Newton
 approximation. Its gradient is `λx`, which is tangent (scaling keeps the rank), so the curvature term
 vanishes.
 
@@ -114,7 +156,7 @@ orthogonalization, and is right only for a point already left-orthogonal (the po
 
 `ρ` is a reduction, so summing `½λ·Σ(supercore²)` directly would add up whatever is in the padding:
 a wrong value, and a different one on each run. The regularizer reads the point only through
-`geom.inner`, `geom.project` and the uniform tangent norms, which mask, so its value does not depend on
+`geom.inner`, `geom.point_tangent` and the uniform tangent norms, which mask, so its value does not depend on
 the padding.
 
 ### Minibatches
@@ -134,7 +176,7 @@ Each of these is reachable from what exists. The wider ledger is
 | A Riemannian L-BFGS with vector transport | The quasi-Newton method only this library can provide. The Euclidean one is left to the scipy bridge on purpose. | |
 | Order-slicing minibatches; continuation in order or polynomial degree | Research, probably outer loops. Order is an output-only axis (the forward computes the whole jet at once), so subsetting orders masks the output rather than slicing the input, and is not a `draw`. | |
 | Per-sample gradients, multi-source fits (SVRG; applies and entries together) | Packaged support. | Reachable in the backend: `sum_over_samples=False`, and a user `Oracle` for a multi-source fit. |
-| Grasedyck–Kramer regularization | A `SingularValueRegularizer` with a frame-dependent SPD `M` built from the matricization and unfolding singular values, penalizing the poorly determined, small-σ directions more. The sharper tool for denoising a good fit, where identity `λ` is a modest knob (user doc §5). | The same four `Regularizer` methods, with no change to `local_model`, `LocalModel`, the optimizers or the oracle; `point_tangent` and `project` composed with an `M`-apply on tangents, which is absorb ([`weighted_internals.md`](weighted_internals.md#not-built-yet)). |
+| Grasedyck–Kramer regularization | A `SingularValueRegularizer` with a frame-dependent SPD `M` built from the matricization and unfolding singular values, penalizing the poorly determined, small-σ directions more. The sharper tool for denoising a good fit, where identity `λ` is a modest knob (user doc §5). | The same four `Regularizer` methods, with no change to `local_model`, `LocalModel`, the optimizers or the oracle; `point_tangent` composed with an `M`-apply on gauged tangents, which is absorb ([`weighted_internals.md`](weighted_internals.md#not-built-yet)). |
 | The base point as a tangent, in the frontend | A `T3Tangent` / `UT3Tangent` factory for `v_X`, which is useful beyond the regularizer. | The backend functions `fv_point_coordinates`, `ufv_point_coordinates`. |
 | Reusing the retraction's orthogonality | `MANIFOLD.retract` (`t3svd`) returns left-orthogonal cores, and the next step's `t3_orthogonal_representations` orthogonalizes again from scratch; `already_left_orthogonal=True` skips that sweep, on every Newton step. | The optimizer would carry a "came from a retraction" flag. |
 

@@ -847,6 +847,26 @@ class SharedManifoldGeometry:
     def retract(self, x: ubv.UT3BasePoint, v: ubv.UT3Tangent,
                 shared_data: typ.Optional[backend_sharing.SharedFrameData] = None) -> ut3.UniformTuckerTensorTrain: ...
 
+    @staticmethod
+    def _require_tied_vector(
+            coordinates,      # gauged coordinates: ragged (V, H), or the uniform variations .data
+            companion,        # the base point's companion (shared_frame_data)
+            who:       str,   # the caller, for the message
+            why:       str,   # what an untied vector would give, for the message
+    ) -> None:
+        """Safe mode: the gauged ``coordinates`` are a tied vector, a tangent of the shared manifold (their tied
+        residual within ``safety.effective_rtol``). Skipped in unsafe mode and under a jax trace."""
+        uniform = not isinstance(coordinates[0], (tuple, list))
+        arrays = coordinates[:2] if uniform else coordinates
+        residual = (backend_sharing.ufv_tied_variations_residual if uniform
+                    else backend_sharing.fv_tied_variations_residual)
+        if safety.checks_active(arrays):
+            atol = safety.effective_rtol(arrays)
+            safety.require(
+                bool((residual(coordinates, companion) <= atol).all()),
+                '%s requires a tied vector (project_tied makes one); %s. Run in unsafe mode (safety.unsafe()) to '
+                'skip.' % (who, why))
+
     def retract(self, x, v, shared_data=None):   # v tied, at x's frame; -> tied, at x's ranks
         """The tied point ``x + v`` truncated to ``x``'s ranks by the grouped T3-SVD; it stays exactly tied.
 
@@ -858,18 +878,8 @@ class SharedManifoldGeometry:
         _require_at(x, v, who)
         self._require_point(x, who)
         companion = self._companion(x, shared_data)
-        if uniform:
-            coordinates = _gauged_coordinates(v, None, None, who)   # the gauge of the open tensor: right at any leg
-            arrays, residual = coordinates[:2], backend_sharing.ufv_tied_variations_residual
-        else:
-            coordinates = _gauged_coordinates(v, None, None, who)
-            arrays, residual = coordinates, backend_sharing.fv_tied_variations_residual
-        if safety.checks_active(arrays):
-            atol = safety.effective_rtol(arrays)
-            safety.require(
-                bool((residual(coordinates, companion) <= atol).all()),
-                'SharedManifoldGeometry.retract requires a tied vector (project_tied makes one); an untied one '
-                'would be silently projected. Run in unsafe mode (safety.unsafe()) to skip.')
+        coordinates = _gauged_coordinates(v, None, None, who)       # the gauge of the open tensor: right at any leg
+        self._require_tied_vector(coordinates, companion, who, 'an untied one would be silently projected')
         if uniform:
             return ubv._ut3_from_data(utv_operations.utv_retract(x.frame.data, x.centers, coordinates,
                                                              shared_data=companion))

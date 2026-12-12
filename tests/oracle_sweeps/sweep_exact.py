@@ -242,8 +242,9 @@ def run_case(d, rep, geom_name, shared, kind, order, wspec, regspec, seed=13, W=
 
         Hp_or, Wp, xp = oracle_hess(p)
         Hq_or, _, xq = oracle_hess(q)
-        Hp_lib = np.ravel(np.asarray(_ragged_tangent(model.hessian(p)).to_dense()))
-        Hq_lib = np.ravel(np.asarray(_ragged_tangent(model.hessian(q)).to_dense()))
+        H_vec = lambda v: SM.as_vector(geom, model, model.hessian(v))   # the covector H v, as its Riesz image
+        Hp_lib = np.ravel(np.asarray(_ragged_tangent(H_vec(p)).to_dense()))
+        Hq_lib = np.ravel(np.asarray(_ragged_tangent(H_vec(q)).to_dense()))
         res['hvp'] = rel(Hp_lib, Hp_or)
         res['quadratic'] = abs(float(model.quadratic(p)) - float(xp @ Hp_or)) / (np.linalg.norm(xp) *
                                                                                  np.linalg.norm(Hp_or))

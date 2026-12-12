@@ -6,13 +6,13 @@ kind and jet shape (static), the sample, ``y``, the weights, the minibatch scale
 against a model, draws from itself, counts its samples and applies its data metric. :py:class:`LeastSquaresOracle` is
 the objective's rule, with no fields: it answers what an optimizer asks at a frame or a corewise point (``f``, ``g``,
 ``Jp``, ``JtJp``, ``Kp``, the block sums, ...) on a batch, through one call of the engine
-:py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables`. What the oracle returns is bare, before any
-projection: ``Jp = 𝒥p``, ``g = 𝒥ᵀ(M r)`` and
-``JtJp = 𝒥ᵀ M 𝒥p``, with ``𝒥`` the Jacobian of ``z`` at the frame and ``M`` the batch's data metric (its minibatch
-scale inside). The geometry (manifold or corewise, :py:mod:`t3toolbox.backend.optimization.geometry`) is the other half of a
-fit: it supplies the projection ``Π`` (``geometry.project``: the gauge projection on the manifold; on the
-corewise geometry the identity, or the per-group mean of tied factors), so that the forward is ``J = 𝒥∘Π`` and
-the gradient ``Jᵀr = Π∘𝒥ᵀr``; :py:mod:`t3toolbox.backend.optimization.optimizers` composes the two.
+:py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables`. What the oracle returns is ``Jp = 𝒥p``
+(in ``Y*``), and the covectors ``g = 𝒥ᵀ(M r)`` and ``JtJp = 𝒥ᵀ M 𝒥p`` (in ``T*``), with ``𝒥`` the Jacobian of
+``z`` at the frame and ``M`` the batch's data metric (its minibatch scale inside). The geometry (manifold or corewise,
+:py:mod:`t3toolbox.backend.optimization.geometry`) is the other half of a fit: it supplies the Riesz map ``T* -> T``
+(``geometry.riesz``: the orthogonal projection onto the gauged coordinates on the manifold; on the corewise geometry
+the identity, or the per-group mean of tied factors), which turns a covector into a direction;
+:py:mod:`t3toolbox.backend.optimization.optimizers` composes the two.
 '''
 
 import math
@@ -603,7 +603,7 @@ class LeastSquaresOracle(ValueHashedFields):
     ``ValueError``.
 
     **The outputs, typed** (the glossary's Symbols): ``r`` and ``Jp`` are in ``Y*``, of the type of ``z``; ``g``,
-    ``JtJp`` and ``Kp`` in ``X*``, the blocks before the geometry's projection; ``f``, ``Jp_norm_sq`` and
+    ``JtJp`` and ``Kp`` in ``T*``, covectors; ``f``, ``Jp_norm_sq`` and
     ``f_resolution`` are numbers, ``ℝ`` per element of ``C`` (``K + C`` for ``Jp_norm_sq``); the two block sums
     ``ℝ`` per block.
 
@@ -659,9 +659,9 @@ class LeastSquaresOracle(ValueHashedFields):
             core_directions:  typ.Optional[typ.Tuple] = None, # X, (D_dot, G_dot): Kp
             held:             typ.Any = None,                 # a HeldVariables from an earlier query here, or None
     ) -> typ.Tuple[
-            typ.Tuple[typ.Any, ...],                          # values, aligned with want: r, Jp Y*; g, JtJp, Kp X*
-                                                              #   (before the projection); f, Jp_norm_sq, f_resolution
-                                                              #   ℝ; r_block_sumsq, y_block_sumsq ℝ per block
+            typ.Tuple[typ.Any, ...],                          # values, aligned with want: r, Jp Y*; g, JtJp, Kp T*;
+                                                              #   f, Jp_norm_sq, f_resolution ℝ; r_block_sumsq,
+                                                              #   y_block_sumsq ℝ per block
             typ.Any,                                          # held: a HeldVariables
     ]:
         '''The values ``want`` at ``frame`` on ``batch``, and what to hold for a later query here (the class doc).'''

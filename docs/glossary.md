@@ -316,10 +316,10 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **gauged** (`T3Tangent.gauged`, `UT3Tangent.gauged`). The same tangent vector in coordinates
   that satisfy the **gauge conditions**: the oblique **gauge projection**. Needs an orthonormal frame.
 - **geometry** (`MANIFOLD`, `COREWISE`, `UNIFORM_COREWISE`; backend `*GeometryOps`; protocol
-  `optimizers.Geometry`). Where optimization happens: the frame, the projection `Π`, the retraction and the metric,
+  `optimizers.Geometry`). Where optimization happens: the frame, the Riesz map `Π`, the retraction and the metric,
   bundled. [Choosing a geometry](fitting_and_optimization.md#24-choosing-a-geometry)
 - **geometry aux** (`precompute`, `geometry_aux`, `geom_aux`; also: companion). Per-frame data a geometry computes
-  once per local model and hands to `project`/`retract`; `None` for the plain geometries.
+  once per local model and hands to `riesz`/`retract`; `None` for the plain geometries.
   [The pieces](fitting_and_optimization.md#3-the-pieces-structure)
 - **Grasedyck–Kramer metric** (also: Grasedyck–Kramer preconditioner, inverse-σ weighting). Tangent-coordinate weights
   `1/σ` from the base point's singular values, penalizing poorly determined directions. [Edge weighting](weighting.md)
@@ -355,9 +355,11 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **representation dependence**. The hint-free start depends on how `x_old`'s frame is represented, slot signs and
   bases at singular-value ties included, so layers and BLAS builds differ; the aligned frame does not, up to `tol`.
   [Representation dependence](aligned_padded_frame.md#representation-dependence)
-- **Riesz map** (`MANIFOLD.riesz`; also: `Π`, orthogonal gauge projection). The
+- **Riesz map** (`MANIFOLD.riesz`, the backend geometries' `riesz`; also: `Π`, orthogonal gauge projection). The
   vector that represents a covector in the Hilbert–Schmidt metric: `inner(riesz(g), v) = g.pair(v)`. On a transpose
-  it gives the Riemannian gradient. [Gauge a vector, or represent a covector](howdoi/tangent_vectors.md#gauge-a-vector-or-represent-a-covector)
+  it gives the Riemannian gradient; Newton-CG applies it once per CG iteration (its **preconditioner**). On the
+  corewise geometries the identity (the
+  per-group mean when shared). [Gauge a vector, or represent a covector](howdoi/tangent_vectors.md#gauge-a-vector-or-represent-a-covector)
 - **retraction** (`retract`). Map a base point plus a tangent step back onto the set. `MANIFOLD`: truncate the shifted
   doubled-rank T3 to the frame's ranks by the implicit T3-SVD. `COREWISE`: add the step to the cores.
   [Choosing a geometry](fitting_and_optimization.md#24-choosing-a-geometry)
@@ -456,8 +458,8 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **frame sweep** (`sweep`, `SamplingKind.precompute`, `*_from_sweep`; lean `(xi, mu)`, full `(xi, mu, nu, eta)`). The
   frame's edge variables for a sample, computed once per local model and reused by every `J`/`Jᵀ`.
   [Frame-sweep reuse](fitting_and_optimization.md#43-frame-sweep-reuse-inner-iterations-are-cheap)
-- **Jacobian** (`J = 𝒥 ∘ Π`, `Jᵀ = Π ∘ 𝒥ᵀ`). The Riemannian forward and adjoint of a fit: the bare Jacobian composed
-  with the gauge projection. `Jᵀr` is the Gauss-Newton gradient.
+- **Jacobian** (`J: T → Y*`, `Jᵀ: Y → T*`). The derivative of the sampling map at the point, on tangent vectors, and
+  its transpose; `J p` is the same for every representative of `p`. `Jᵀ M r` is the gradient, a covector.
   [The one idea](fitting_and_optimization.md#1-the-one-idea-a-fit-factors-into-four-orthogonal-axes)
 - **jet** (order axis `t`; `order`). The order-stacked derivatives `(y⁽⁰⁾, …, y⁽ᵒʳᵈᵉʳ⁾)` on a leading axis of length
   `order + 1`; order 0 is the plain operation. The maximum order is spelled `order`, never `K`.
@@ -559,8 +561,8 @@ different pages are collected at the end, in [Symbols](#symbols).
   Newton reference, `‖g0‖`). The gradient norm the relative stop and forcing term divide by. `None` is the geometry's
   own: `'zero'` on manifold geometries, `'warm_start'` on corewise ones. Explicit `g0norm_*` values win.
   [Practical guidance](fitting_and_optimization.md#5-practical-guidance-from-the-field)
-- **Gauss-Newton model** (`hessian='gauss_newton'`; `gn_hessian`, `gn_quadratic`). `m(p) = c + gᵀp + ½pᵀHp` with
-  `H = Π𝒥ᵀω²𝒥Π` (plus the regularizer's); exact on the tangent space, positive semidefinite.
+- **Gauss-Newton model** (`hessian='gauss_newton'`; `gn_hessian`, `gn_quadratic`). `m(p) = c + ⟨g, p⟩ + ½⟨H p, p⟩`
+  with `H = 𝒥ᵀω²𝒥: T → T*` (plus the regularizer's); exact on the tangent space, positive semidefinite.
   [The Gauss-Newton model](fitting_and_optimization.md#42-the-gauss-newton-model-is-exact-not-an-approximation)
 - **Gauss-Newton view** (switch mode; `_gauss_newton_view`, the callback's `info.lm`). Each Gauss-Newton-phase point
   is built once, in exact mode; CG, the step control and the row use that build with its curvature dropped, so they are
@@ -586,7 +588,8 @@ different pages are collected at the end, in [Symbols](#symbols).
   smallest singular value it inverts. [The exact Hessian](fitting_and_optimization.md#412-the-exact-hessian-and-the-trust-region)
 - **local model** (`fitting.LocalModel`, `backend.optimization.optimizers.LocalModel`; formerly `GaussNewtonModel`). The objective's
   model at a base point, over one geometry: value, gradient, Hessian actions and retraction, with the frame sweep
-  computed once. Built by the `*_model` factories. It has one Hessian, so `'switch'` is a `newton_cg` option only.
+  computed once; it states the **Newton system**. Built by the `*_model` factories. It has one Hessian, so `'switch'` is
+  a `newton_cg` option only.
   [Build the local model](fitting_and_optimization.md#22-build-the-local-model-roll-your-own-optimizer)
 - **`mc_sgd`** (also: Manifold Cauchy SGD, MC-SGD). Each step draws a minibatch, takes the Cauchy step along the
   gradient, and retracts; tuning-free (T4S §5.3.2). [Drive a library optimizer](fitting_and_optimization.md#21-drive-a-library-optimizer-the-common-case)
@@ -594,9 +597,15 @@ different pages are collected at the end, in [Symbols](#symbols).
   model missed the actual change of the objective along the step `s`: `e_GN = |Δf − m_GN(s)|`, `e_N = |Δf − m_N(s)|`.
   A hit is `e_N < τ·e_GN` on a countable step.
   [The switch](fitting_and_optimization.md#414-starting-with-gauss-newton-and-switching-to-the-exact-hessian)
-- **`newton_cg`** (also: inexact Riemannian Newton-CG). Each step builds the local model, solves `Hp = −g` by CG to the
-  forcing tolerance, then a line search or trust region. `hessian=` picks Gauss-Newton (default), exact or the switch.
+- **`newton_cg`** (also: inexact Riemannian Newton-CG). Each step builds the local model, solves the Newton system
+  `Hp = −g` by CG on the tangent space (the Riesz map once per iteration) to the forcing tolerance, then a line
+  search or trust region.
+  `hessian=` picks Gauss-Newton (default), exact or the switch.
   [Drive a library optimizer](fitting_and_optimization.md#21-drive-a-library-optimizer-the-common-case)
+- **Newton system** (`H p = −g`; `LocalModel.gradient`, `LocalModel.hvp`). With `J: T → Y*`, `M: Y* → Y` and the
+  residual `r`: `H = Jᵀ M J: T → T*`, symmetric, and `g = Jᵀ M r ∈ T*`. The gradient and the Hessian products are
+  covectors; the local model applies no Riesz map.
+  [The Newton system](contributor/fitting_internals.md#the-newton-system-and-its-solver)
 - **oversampled ranks** (`oversampled_ranks`; also: working ranks). The ranks plus `p` on every Tucker rank and
   interior bond, made structurally minimal and never below the input: the alignment's ranks before truncation.
   [The schedule](aligned_padded_frame.md#the-schedule)
@@ -608,6 +617,10 @@ different pages are collected at the end, in [Symbols](#symbols).
   the gradient, the reference, CG, the step's forms, the trials, the tracking product, the remainder), with jax's
   compile wait beside each, plus the run's one-offs. Changes no number; on jax its waits serialize the run.
   [Timing a Newton run](fitting_and_optimization.md#413-timing-a-newton-run)
+- **preconditioner**. A map `T* → T` that conjugate gradients applies to its residual covector each iteration.
+  Newton-CG runs CG on the tangent space with the **Riesz map** applied once per iteration, which in exact arithmetic
+  is CG preconditioned by `Π`; it takes no other. Not a **precondition** (a property an input must have).
+  [The Newton system](contributor/fitting_internals.md#the-newton-system-and-its-solver)
 - **`Problem`** (backend `optimizers.Problem`). The least-squares oracle `(geometry, kind, sample, data)`;
   `local_model(x)` linearizes at a point. [The pieces](fitting_and_optimization.md#3-the-pieces-structure)
 - **rank continuation**. Fit at small ranks, grow the ranks, re-fit warm-started, and stop when more rank stops
@@ -643,7 +656,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   the row's `pHp`. Its seconds are the `tracking` phase.
   [The switch](fitting_and_optimization.md#414-starting-with-gauss-newton-and-switching-to-the-exact-hessian)
 - **trust region** (Steihaug–Toint CG; `tr_radius0` = `Δ0`; ratio `ρ`). CG inside `‖p‖ ≤ Δ`, then one trial
-  retraction accepted iff `ρ = Δf / (gᵀp + ½pᵀHp) > 0.1`; `Δ0` defaults to the Gauss-Newton Cauchy length.
+  retraction accepted iff `ρ = Δf / (⟨g, p⟩ + ½⟨Hp, p⟩) > 0.1`; `Δ0` defaults to the Gauss-Newton Cauchy length.
   [The exact Hessian](fitting_and_optimization.md#412-the-exact-hessian-and-the-trust-region)
 - **uniform continuation**. Growing every Tucker rank and TT bond together; the baseline the condition-number scheme
   improves on. Unrelated to the uniform layer. [Why not grow every rank together?](rank_continuation.md#why-not-just-grow-every-rank-together)
@@ -809,7 +822,7 @@ The letters below also carry other meanings on some pages.
 | `Q` | the dual-jet group (dual jets held in the sampling engine's flipped form); reserved, in no string yet |
 | `F` | the box `F = (n_1 + 1, ..., n_m + 1)` of a jet shape `order = (n_1, ..., n_m)`, the sizes of a full jet's axes; `F_in,i`, the jet sizes of the input jets `w[i]`, written `F_in_i` in shape comments (packed for the uniform layout, `F_in`: the largest `F_in_i` on each axis); a frame in `P_F`, `T(F)`, `Π_{T(F)}` and the padded-frame note's edge frame `F_{x→t}` |
 | `M` | the data metric `M: Y* → Y`, `γ · diag(ω²)` in the misfit `½ <r, M r>`, possibly a loss Hessian later; the manifold (**manifold**, `T_xM`), a collision accepted |
-| `Y*`, `Y` | `Y*`: the measurements, the type of `z`, `y` and the residual `r` (the Jacobian maps `X → Y*`); `Y`: its predual, where `M` lands and the transposes start (`Jᵀ: Y → X*`). `*` is the algebraic dual throughout (`P*`, `V_i*`, `X*`) |
+| `Y*`, `Y` | `Y*`: the measurements, the type of `z`, `y` and the residual `r` (the Jacobian maps `T → Y*`); `Y`: its predual, where `M` lands and the transposes start (`Jᵀ: Y → T*`). `*` is the algebraic dual throughout (`P*`, `V_i*`, `X*`, `T*`) |
 | `L` | the left frame cores `Li` and the left store's letter (user guide, `frame_variations.md`, `update`); the lift `L` (§4.12, curvature pages) |
 | `H` | the TT variations `Hi` (frame pages); the Hessian `H` (fitting pages); the centers `Hi = Li Ti` (`curvature_internals.md`, CHANGELOG 2026.3.0); `H_R`, the regularizer's Hessian |
 | `S` | the sampling operator `S(x)` (fitting pages); the hint `S` (padded-frame note); the frame factors `Si` (`sharing.md`, `curvature_internals.md`); `S` in the T/S transforms (`curvature_internals.md`) |

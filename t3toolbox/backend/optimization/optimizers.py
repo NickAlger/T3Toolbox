@@ -16,7 +16,7 @@ numpy/jax dispatch (the per-step kernels jit via ``_jitted``; the inner CG runs 
 
 An optimizer touches four things (graded messages, P16), and knows nothing of what is fitted:
 
-* ``Geometry``    -- the *where you optimize* axis: frame / project / retract / inner on raw data.
+* ``Geometry``    -- the *where you optimize* axis: base_point / riesz / retract / inner on raw data.
   This module declares only the **protocol** it needs; the T3 implementations live in
   :py:mod:`t3toolbox.backend.optimization.geometry`, so nothing here depends on the T3 representation.
 * ``Oracle``      -- *what is fitted*: one operation, ``query``, which answers the values an optimizer asks for at a
@@ -26,12 +26,14 @@ An optimizer touches four things (graded messages, P16), and knows nothing of wh
 * ``Regularizer`` -- an optional term ``rho(x)`` of the objective
   (:py:mod:`t3toolbox.backend.optimization.regularization`).
 * ``LocalModel``  -- the geometry, the oracle, the batch and the regularizer at one frame, built by
-  :py:func:`local_model` (``.gradient`` / ``.objective`` / ``.hvp`` / ``.gn_quadratic`` / ``.retract``; Gauss-Newton
-  by default, the exact Riemannian Hessian with ``hessian='exact'``), the backend twin of the frontend
-  ``fitting.LocalModel``.
+  :py:func:`local_model` (``.gradient`` / ``.objective`` / ``.hvp`` / ``.gn_quadratic`` / ``.riesz`` / ``.retract``;
+  Gauss-Newton by default, the exact Riemannian Hessian with ``hessian='exact'``), the backend twin of the frontend
+  ``fitting.LocalModel``. Its gradient and Hessian products are covectors (``T*``); the optimizers turn a covector into
+  a direction with the geometry's Riesz map.
 
 The value of the objective at a point with no model is :py:func:`point_objective` (a trial point, a full-batch
-check). Tangent vectors are raw ``(tucker_var, tt_var)`` tuples; vector arithmetic is the ``corewise`` ops.
+check). Vectors and covectors are raw ``(tucker_var, tt_var)`` tuples of coordinates; their arithmetic is the
+``corewise`` ops.
 """
 import dataclasses as dc
 import functools as ft
@@ -77,8 +79,12 @@ class Geometry(typ.Protocol):
 
     The T3 implementations are in :py:mod:`t3toolbox.backend.optimization.geometry`
     (``ManifoldGeometryOps`` / ``CorewiseGeometryOps`` + their uniform twins). Anything supplying these
-    methods works: the optimizers only ever build tangents through ``project`` / ``retract`` /
+    methods works: the optimizers only ever build directions through ``riesz`` / ``retract`` /
     ``point_tangent`` and combine them with the layer-agnostic ``corewise`` tree arithmetic.
+
+    ``riesz(frame, coordinates, aux)`` is the Riesz map ``T* -> T``: the gauged coordinates of the vector that
+    represents a covector, ``inner(riesz(g), v) = g . v`` for every gauged ``v``; on the built-in geometries an
+    orthogonal projection in ``inner``. Newton-CG applies it once per CG iteration.
 
     Implementations should hash and compare **by value** (their parameters, not their identity) --
     a geometry rides as jax ``aux_data``, so identity semantics recompile on every rebuild. See
@@ -134,11 +140,12 @@ class Geometry(typ.Protocol):
     ``local_model(hessian='exact')`` checks that all four exist (a structural ``ValueError`` naming
     the missing ones), so a Gauss-Newton-only custom geometry keeps working:
 
-    * ``curvature_precompute(frame, centers, misfit_gradient, aux, curvature_damping)`` -- the per-frame curvature
-      data at the point ``(frame, centers)``, built once per local model from the model's one misfit gradient
-      ``Pi J^T omega^2 r``, this frame's ``aux`` and the solver's ``curvature_damping`` (a relative float, or ``None``
-      for the geometry's own default; passed through opaquely); returns ``None`` iff the curvature term vanishes at
-      this frame.
+    * ``curvature_precompute(frame, centers, misfit_riemannian_gradient, aux, curvature_damping)`` -- the per-frame
+      curvature data at the point ``(frame, centers)``, built once per local model from the Riesz image of the model's
+      one misfit derivative, ``misfit_riemannian_gradient = riesz(J^T omega^2 r)`` (a vector), this frame's ``aux``
+      and the solver's
+      ``curvature_damping`` (a relative float, or ``None`` for the geometry's own default; passed through opaquely);
+      returns ``None`` iff the curvature term vanishes at this frame.
       The returned data may carry two read-only diagnostics, ``sigma_min`` (the smallest lift singular
       value) and ``eps`` (the absolute damping used), which ``newton_cg`` reports as ``lift_sigma_min`` /
       ``lift_eps`` (looked up duck-typed; absent means ``None``).
@@ -160,7 +167,7 @@ class Geometry(typ.Protocol):
     def precompute(self, frame, centers):              # per-frame companion (None if none)
         ...
 
-    def project(self, frame, variations, aux=None):    # gauge Pi (identity for corewise)
+    def riesz(self, frame, coordinates, aux=None):     # T* -> T: Pi (identity for corewise)
         ...
 
     def retract(self, frame, centers, variations, aux=None):   # chart step -> new x_cores
@@ -195,7 +202,8 @@ class Oracle(typ.Protocol):
     passed back unread by the optimizers; in a compiled program it must be something jax can carry (arrays,
     tuples, ``None`` or a registered record). The required outputs are ``f``, ``g``, ``JtJp`` and
     ``Jp_norm_sq``; ``optional_outputs`` names which of ``Kp``, ``Jp``, ``r``, ``r_block_sumsq``, ``y_block_sumsq``
-    and ``f_resolution`` it supplies. The blocks are returned before the geometry's projection. The two block
+    and ``f_resolution`` it supplies. ``g``, ``JtJp`` and ``Kp`` are the coordinates of covectors (``T*``; on a
+    corewise point, of the core space's dual). The two block
     sums are what the display divides, per block (:py:func:`~t3toolbox.backend.optimization.optimizer_display.relative_errors`):
     the least-squares oracle's are ``<r, M r>`` and ``<y, M y>``, weighted and scaled like ``f``, so a user oracle
     that returns plain sums of squares gets plain ratios.
@@ -231,9 +239,9 @@ class Oracle(typ.Protocol):
             core_directions:  typ.Optional[typ.Tuple] = None, # X, (D_dot, G_dot): Kp
             held:             typ.Any = None,                 # what an earlier query at this frame and batch returned
     ) -> typ.Tuple[
-            typ.Tuple[typ.Any, ...],                          # values, aligned with want: r, Jp Y*; g, JtJp, Kp X*
-                                                              #   (before the projection); f, Jp_norm_sq, f_resolution
-                                                              #   ℝ; r_block_sumsq, y_block_sumsq ℝ per block
+            typ.Tuple[typ.Any, ...],                          # values, aligned with want: r, Jp Y*; g, JtJp, Kp T*;
+                                                              #   f, Jp_norm_sq, f_resolution ℝ; r_block_sumsq,
+                                                              #   y_block_sumsq ℝ per block
             typ.Any,                                          # held: any object jax can carry in a compiled program
     ]:
         ...
@@ -289,13 +297,13 @@ class CurvatureState:
     """The exact-mode companion of a :py:class:`~t3toolbox.backend.optimization.optimizers.LocalModel` (``hessian='exact'``):
     a pytree LEAF beside ``held`` / ``geom_aux``, built once per model by :py:func:`local_model`.
 
-    ``misfit_gradient`` is the misfit's Riemannian gradient ``Pi J^T omega^2 r`` -- the projection of the build's
-    one ``g``, read by both :py:attr:`~t3toolbox.backend.optimization.optimizers.LocalModel.gradient` and the geometry's curvature
-    data, so exact mode costs no second transpose. ``geometry_data`` is ``geom.curvature_precompute(...)``;
-    ``None`` means the curvature term vanishes at this frame (the manifold at ``d = 1``), and ``hvp`` is then
-    the Gauss-Newton one."""
-    misfit_gradient:  typ.Any   # Pi J^T omega^2 r (no regularizer): the projection of the build's g
-    geometry_data:    typ.Any   # geom.curvature_precompute(frame, misfit_gradient, aux, curvature_damping)
+    ``misfit_gradient`` is the misfit's derivative ``J^T omega^2 r``, a covector: the build's one ``g``, read by
+    :py:attr:`~t3toolbox.backend.optimization.optimizers.LocalModel.gradient`; its Riesz image is the geometry's
+    curvature data's gradient, so exact mode costs no second transpose. ``geometry_data`` is
+    ``geom.curvature_precompute(...)``; ``None`` means the curvature term vanishes at this frame (the manifold at
+    ``d = 1``), and ``hvp`` is then the Gauss-Newton one."""
+    misfit_gradient:  typ.Any   # T*: J^T omega^2 r (no regularizer), the build's g
+    geometry_data:    typ.Any   # geom.curvature_precompute(frame, centers, riesz(misfit_gradient), aux, damping)
 
 
 @dc.dataclass(frozen=True)
@@ -306,14 +314,24 @@ class LocalModel:
     changed after: its ``f`` and ``held`` are the build's, and every method below is one oracle query at the frame on
     the batch, with ``held`` passed back and a literal ``want``.
 
+    **The Newton system.** With ``J: T -> Y*`` the derivative of the sampling map, ``M: Y* -> Y`` the batch's data
+    metric (``gamma * omega**2``; in this module ``omega`` is the product of the batch's two weights,
+    ``block_weight * full_weight``) and ``r`` the residual, the model states::
+
+        H p = -g,      H = J^T M J : T -> T*  (symmetric),      g = J^T M r  in T*
+
+    :py:attr:`gradient` is the covector ``g`` and :py:meth:`hvp` takes a vector ``p`` and returns the covector
+    ``H p``; both are coordinate arrays (``T*`` read on gauged coordinates, :py:class:`Geometry`). Nothing here
+    applies the Riesz map: a solver or an optimizer that needs a direction applies :py:meth:`riesz`. A regularizer
+    adds its terms (covectors too).
+
     **Two modes**, derived rather than stored (:py:attr:`is_exact` is ``curvature is not None``):
 
-    * **Gauss-Newton** (``hessian='gauss_newton'``, the default): ``hvp(p) = Pi J^T M J Pi p (+ H_R p)``, the
-      oracle's ``JtJp`` at ``Pi p``, projected (``M`` the batch's data metric, ``gamma * omega**2``; in this module
-      ``omega`` is the product of the batch's two weights, ``block_weight * full_weight``).
+    * **Gauss-Newton** (``hessian='gauss_newton'``, the default): ``hvp(p) = J^T M J p (+ H_R p)``, the oracle's
+      ``JtJp`` at ``p``.
     * **Exact** (``hessian='exact'``): the exact Riemannian Hessian,
 
-      ``hvp(p) = Pi [J^T M J Pi p + L^T (K_{A^T M r} - K_{grad f}) L Pi p] (+ H_R p)``,
+      ``hvp(p) = J^T M J p + L^T (K_{A^T M r} - K_{grad f}) L p (+ H_R p)``,
 
       with ``L`` the geometry's lift from coordinates to raw core variations, ``K_{A^T M r}`` the oracle's
       ``Kp`` along the lifted direction (the second derivative of ``<M r, z>`` at the fixed residual; one query
@@ -322,10 +340,17 @@ class LocalModel:
       of ``A^T M r``). On a corewise geometry it is the plain Hessian of ``f o Phi`` (no lift, no tangential
       term).
 
+    **What must hold of a vector argument** ``p`` (coordinates, stack ``K + C``): its coordinates are gauged (on a
+    shared geometry, also tied), as the iterates of Newton-CG and the Riesz images of covectors are. The
+    Gauss-Newton product ``J^T M J p`` and :py:meth:`jacobian` do not need it (``J p`` is the same for every
+    representative of ``p``); the exact mode's lift, the regularizer's terms and the quadratic forms do (a gauge
+    direction added to ``p`` moves the shared exact product by a few per cent). Gauge an arbitrary vector first
+    (:py:func:`~t3toolbox.backend.algebra.tv_operations.tv_oblique_gauge_projection`).
+
     ``gn_quadratic`` (the oracle's ``Jp_norm_sq``) / ``jacobian`` / ``residual`` / ``retract`` mean the same in both
-    modes (``gn_quadratic`` is always ``<M J Pi p, J Pi p> (+ <p, H_R p>)``); ``quadratic`` is the mode's model
-    ``<p, H p>``. On a drawn batch every misfit value is the oracle's scaled one (an estimate of the full batch's),
-    the regularizer's terms unscaled."""
+    modes (``gn_quadratic`` is always ``<M J p, J p> (+ <H_R p, p>)``); ``quadratic`` is the mode's ``<H p, p>``.
+    On a drawn batch every misfit value is the oracle's scaled one (an estimate of the full batch's), the
+    regularizer's terms unscaled."""
     geom:     typ.Any        # a Geometry (backend.optimization.geometry.*GeometryOps); aux_data, so it must hash by VALUE
     oracle:   typ.Any        # an Oracle (backend.optimization.fitting.LeastSquaresOracle); aux_data, value-hashed
     batch:    typ.Any        # the oracle's data (a LeastSquaresBatch); leaves; held belongs to it
@@ -372,50 +397,47 @@ class LocalModel:
         return r
 
     @property
-    def gradient(self) -> Tangent:                       # g = Π Jᵀ(M r)  (+ g_R), M = gamma * omega**2
-        if self.curvature is not None:                   # exact: the build's g, projected once already
+    def gradient(self) -> Tangent:                       # T*: g = Jᵀ(M r)  (+ g_R), M = gamma * omega**2
+        if self.curvature is not None:                   # exact: the build's g
             g = self.curvature.misfit_gradient
         else:
             (g,), _ = self.oracle.query(self.frame, self.batch, ('g',), centers=self.centers, held=self.held)
-            g = self.geom.project(self.frame, g, aux=self.geom_aux)
         if self.regularizer is not None:
             g = cw.corewise_add(g, self.regularizer.gradient(self.geom, self.frame, self.centers, aux=self.geom_aux))
         return g
 
-    def jacobian(self, p: Tangent):                      # J Π p: Y*, of the type of z with K (the oracle's optional Jp)
+    def riesz(self, covector: Tangent) -> Tangent:       # T* -> T: the geometry's Riesz map at this frame
+        return self.geom.riesz(self.frame, covector, aux=self.geom_aux)
+
+    def jacobian(self, p: Tangent):                      # J p: Y*, of the type of z with K (the oracle's optional Jp)
         _require_output(self.oracle, 'Jp', 'LocalModel.jacobian')
-        pp = self.geom.project(self.frame, p, aux=self.geom_aux)
-        (Jp,), _ = self.oracle.query(self.frame, self.batch, ('Jp',), centers=self.centers, variations=pp,
+        (Jp,), _ = self.oracle.query(self.frame, self.batch, ('Jp',), centers=self.centers, variations=p,
                                      held=self.held)
         return Jp
 
-    def gn_quadratic(self, p: Tangent):                  # <M JΠp, JΠp>  (+ ⟨p, H_R p⟩) -- the Cauchy denominator; K+C
-        pp = self.geom.project(self.frame, p, aux=self.geom_aux)
-        (q,), _ = self.oracle.query(self.frame, self.batch, ('Jp_norm_sq',), centers=self.centers, variations=pp,
+    def gn_quadratic(self, p: Tangent):                  # <M Jp, Jp>  (+ ⟨H_R p, p⟩) -- the Cauchy denominator; K+C
+        (q,), _ = self.oracle.query(self.frame, self.batch, ('Jp_norm_sq',), centers=self.centers, variations=p,
                                     held=self.held)
         if self.regularizer is not None:
             q = q + self.regularizer.quadratic(self.geom, self.frame, p, aux=self.geom_aux)
         return q
 
-    def hvp(self, p: Tangent) -> Tangent:                # GN: H p = Π Jᵀ M J Π p  (+ H_R p)
-        pp = self.geom.project(self.frame, p, aux=self.geom_aux)
-        if not self._has_curvature_term:                 # exact: Π [Jᵀ M J Πp + Lᵀ K_N L Πp]  (+ H_R p)
-            (JtJp,), _ = self.oracle.query(self.frame, self.batch, ('JtJp',), centers=self.centers, variations=pp,
-                                           held=self.held)
-            Hp = self.geom.project(self.frame, JtJp, aux=self.geom_aux)
+    def hvp(self, p: Tangent) -> Tangent:                # T -> T*. GN: H p = Jᵀ M J p  (+ H_R p)
+        if not self._has_curvature_term:                 # exact: Jᵀ M J p + Lᵀ K_N L p  (+ H_R p)
+            (Hp,), _ = self.oracle.query(self.frame, self.batch, ('JtJp',), centers=self.centers, variations=p,
+                                         held=self.held)
         else:
-            theta_hat = self.geom.lift(self.frame, pp, self.curvature.geometry_data)   # raw core directions
+            theta_hat = self.geom.lift(self.frame, p, self.curvature.geometry_data)    # raw core directions
             (JtJp, Kp), _ = self.oracle.query(self.frame, self.batch, ('JtJp', 'Kp'), centers=self.centers,
-                                              variations=pp, core_directions=theta_hat, held=self.held)
-            Hp = self.geom.project(self.frame, cw.corewise_add(JtJp, self._curvature_from(theta_hat, Kp)),
-                                   aux=self.geom_aux)
+                                              variations=p, core_directions=theta_hat, held=self.held)
+            Hp = cw.corewise_add(JtJp, self._curvature_from(theta_hat, Kp))
         if self.regularizer is not None:
             Hp = cw.corewise_add(Hp, self.regularizer.hessian(self.geom, self.frame, p, aux=self.geom_aux))
         return Hp
 
-    def _curvature_from(                                 # Lᵀ (K_{Aᵀ M r} − K_{grad f}) θ̂ -- UNGAUGED, K+C
+    def _curvature_from(                                 # T*: Lᵀ (K_{Aᵀ M r} − K_{grad f}) θ̂, K+C
             self,
-            theta_hat:  Tangent,                         # the lifted direction L Π p (raw core directions)
+            theta_hat:  Tangent,                         # the lifted direction L p (raw core directions)
             Kp:         Tangent,                         # the oracle's Kp along it: K_{Aᵀ M r} θ̂ (M inside)
     ) -> Tangent:
         geom, data = self.geom, self.curvature.geometry_data
@@ -423,31 +445,29 @@ class LocalModel:
         K = Kp if K_grad is None else cw.corewise_sub(Kp, K_grad)
         return geom.lift_transpose(self.frame, K, data)
 
-    def _curvature_block(self, pp: Tangent) -> Tangent:  # Lᵀ (K_{Aᵀ M r} − K_{grad f}) L pp -- UNGAUGED, K+C
-        theta_hat = self.geom.lift(self.frame, pp, self.curvature.geometry_data)
+    def _curvature_block(self, p: Tangent) -> Tangent:   # T*: Lᵀ (K_{Aᵀ M r} − K_{grad f}) L p, K+C
+        theta_hat = self.geom.lift(self.frame, p, self.curvature.geometry_data)
         (Kp,), _ = self.oracle.query(self.frame, self.batch, ('Kp',), centers=self.centers, core_directions=theta_hat,
                                      held=self.held)
         return self._curvature_from(theta_hat, Kp)
 
-    def curvature_hvp(self, p: Tangent) -> Tangent:      # Π Lᵀ K_N L Π p -- the exact Hessian's curvature term alone
+    def curvature_hvp(self, p: Tangent) -> Tangent:      # T -> T*: Lᵀ K_N L p, the exact Hessian's curvature term alone
         self._require_exact('curvature_hvp')
-        pp = self.geom.project(self.frame, p, aux=self.geom_aux)
         if self.curvature.geometry_data is None:         # the term vanishes at this frame
-            return cw.corewise_zeros_like(pp)
-        return self.geom.project(self.frame, self._curvature_block(pp), aux=self.geom_aux)
+            return cw.corewise_zeros_like(p)
+        return self._curvature_block(p)
 
-    def quadratic(self, p: Tangent):                     # <p, H p> of this mode: gn_quadratic (+ curvature_quadratic)
+    def quadratic(self, p: Tangent):                     # ⟨H p, p⟩ of this mode: gn_quadratic (+ curvature_quadratic)
         q = self.gn_quadratic(p)
         if self._has_curvature_term:
             q = q + self.curvature_quadratic(p)
         return q
 
-    def curvature_quadratic(self, p: Tangent):           # <Π p, Lᵀ K_N L Π p>, per K+C element
+    def curvature_quadratic(self, p: Tangent):           # ⟨Lᵀ K_N L p, p⟩, per K+C element
         self._require_exact('curvature_quadratic')
-        pp = self.geom.project(self.frame, p, aux=self.geom_aux)
         if self.curvature.geometry_data is None:         # the term vanishes: an exact 0 of the stack's shape
-            return self.geom.inner(pp, cw.corewise_zeros_like(pp))
-        return self.geom.inner(pp, self._curvature_block(pp))
+            return self.geom.inner(p, cw.corewise_zeros_like(p))
+        return self.geom.inner(p, self._curvature_block(p))
 
     def retract(self, p: Tangent) -> Cores:              # chart step from this point -> new x_cores
         return self.geom.retract(self.frame, self.centers, p, aux=self.geom_aux)
@@ -468,7 +488,8 @@ def local_model(
     query wanting ``f`` (and ``g`` in exact mode), at the point the centers give. The model keeps the build's ``f``
     and the ``held`` the query returned, and every later method of the model is one query at this frame on this batch
     with that ``held`` (:py:class:`LocalModel`). On a corewise geometry the model's ``objective`` and ``gradient`` (the partial
-    derivatives with respect to the cores; on a shared one, each group's mean) are what an external optimizer needs.
+    derivatives with respect to the cores; on a shared one ``model.riesz(model.gradient)``, each group's mean) are what
+    an external optimizer needs.
 
     It checks only what is structural, before any work: the ``hessian`` mode; ``hessian='exact'`` needs an oracle that
     supplies ``Kp`` (``'Kp'`` in ``oracle.optional_outputs``) and a geometry with the four exact-mode members (see
@@ -505,8 +526,11 @@ def local_model(
     >>> model = bopt.local_model(geom, oracle, batch, x)
     >>> print(model.held.keys(), bool(np.isclose(model.objective, bopt.point_objective(geom, oracle, batch, x))))
     ('xi', 'mu', 'nu', 'eta', 'r') True
-    >>> g = model.gradient
-    >>> print(bool(np.isclose(geom.inner(g, model.hvp(g)), model.gn_quadratic(g))))     # <g, H g> = ‖J g‖²
+    >>> g = model.gradient                                        # a covector (T*)
+    >>> v = model.riesz(g)                                        # the Riemannian gradient, a vector (T)
+    >>> print(bool(np.isclose(geom.inner(g, v), geom.inner(v, v))))          # <g, v> = ‖v‖²: v represents g
+    True
+    >>> print(bool(np.isclose(geom.inner(model.hvp(v), v), model.gn_quadratic(v))))   # <H v, v> = ‖J v‖²
     True
 
     The exact model's quadratic form is the objective's second derivative along the retraction (the T3-SVD retraction
@@ -514,7 +538,7 @@ def local_model(
     curvature term:
 
     >>> exact = bopt.local_model(geom, oracle, batch, x, hessian='exact')
-    >>> p = cw.corewise_scale(g, 1.0 / float(geom.inner(g, g)) ** 0.5)
+    >>> p = cw.corewise_scale(v, 1.0 / float(geom.inner(v, v)) ** 0.5)
     >>> f = lambda t: float(bopt.point_objective(geom, oracle, batch, exact.retract(cw.corewise_scale(p, t))))
     >>> fd = (f(1e-3) - 2 * f(0.0) + f(-1e-3)) / 1e-6
     >>> bool(abs(float(exact.quadratic(p)) - fd) < 1e-4 * abs(fd)), bool(abs(float(model.quadratic(p)) - fd) < 1e-2 * abs(fd))
@@ -537,7 +561,7 @@ def _local_model_phases(
         clock:              typ.Optional['_PhaseClock'],   # None: no synchronization, no clock reading
 ) -> LocalModel:
     """:py:func:`local_model`'s body (the build phase), its parts lapped on ``clock`` in run order: ``frame``,
-    ``oracle`` (the one query), ``companion`` and, in exact mode, ``gradient`` (the projection of the build's ``g``)
+    ``oracle`` (the one query), ``companion`` and, in exact mode, ``gradient`` (the Riesz image of the build's ``g``)
     then ``curvature``. ``local_model`` calls it with ``clock=None``: the same operations in the same order, nothing
     else; ``newton_cg(timing=True)`` calls it with its clock."""
     exact = _check_hessian(hessian, 'local_model') == 'exact'
@@ -568,11 +592,10 @@ def _local_model_phases(
     geom_aux = geom.precompute(frame, centers)    # None when the geometry has no companion
     _lap(clock, 'companion', geom_aux)
     curvature = None
-    if exact:                                     # the build's g, projected once (LocalModel.gradient reads it)
-        misfit_gradient = geom.project(frame, g, aux=geom_aux)
-        _lap(clock, 'gradient', misfit_gradient)
-        curvature = CurvatureState(misfit_gradient, geom.curvature_precompute(
-            frame, centers, misfit_gradient, geom_aux, curvature_damping))
+    if exact:                                     # the build's g (LocalModel.gradient reads it); its Riesz image
+        riesz_g = geom.riesz(frame, g, aux=geom_aux)   #   is the gradient the curvature data holds
+        _lap(clock, 'gradient', riesz_g)
+        curvature = CurvatureState(g, geom.curvature_precompute(frame, centers, riesz_g, geom_aux, curvature_damping))
         _lap(clock, 'curvature', curvature)
     return LocalModel(geom, oracle, batch, frame, centers, held, f, regularizer, geom_aux, curvature)
 
@@ -778,7 +801,7 @@ def _jitted(fn, static_argnums=()):
 # be compiled as one program; with use_jit the CG solve and the stochastic step are, as before P16.
 def _model_gradient(
         lm:  LocalModel,
-) -> Tangent:                # the model's gradient, Π 𝒥ᵀ ω² r (+ g_R)
+) -> Tangent:                # T*: the model's gradient, 𝒥ᵀ ω² r (+ g_R)
     """The gradient phase: :py:attr:`LocalModel.gradient` (one query wanting ``g`` with the model's ``held``)."""
     return lm.gradient
 
@@ -791,13 +814,14 @@ def _mc_sgd_step(
         batch_B,             # the drawn batch (its misfit scaled by the oracle; the regularizer is not)
 ) -> Tangent:                # the retracted next point
     """One Manifold Cauchy SGD step on the drawn batch: a model built afresh there (nothing held across draws), its
-    gradient, the tuning-free Cauchy length ``α = ‖g‖²/‖𝒥g‖²``, retract. The step objective is ``s misfit_B + rho``
-    (``s`` the batch's minibatch scale), an estimate of the full objective; the Cauchy step is invariant under scaling
-    the objective, so ``s`` does not change it (a regularizer weighs ``rho`` against the misfit's estimate).
+    gradient's Riesz image ``g``, the tuning-free Cauchy length ``α = ‖g‖²/‖𝒥g‖²``, retract. The step objective is
+    ``s misfit_B + rho`` (``s`` the batch's minibatch scale), an estimate of the full objective; the Cauchy step is
+    invariant under scaling the objective, so ``s`` does not change it (a regularizer weighs ``rho`` against the
+    misfit's estimate).
 
     Module-level and closure-free so the jit wrapper memoized on it is stable -- see :py:func:`_jitted`."""
     lm = local_model(geom, oracle, batch_B, cores, regularizer)
-    g = lm.gradient
+    g = lm.riesz(lm.gradient)                           # the direction: the Riesz image of the gradient
     gg = geom.inner(g, g)
     xnp, _, _ = get_backend(False, tree_contains_jax(g))
     alpha = gg / xnp.maximum(lm.gn_quadratic(g), 1e-30)
@@ -818,10 +842,11 @@ def _adam_step(
         b2,                  # beta_2
         eps,                 # denominator floor
 ) -> typ.Tuple[Tangent, Tangent, Tangent]:   # (next point, m, v)
-    """One Adam step over the cores, elementwise (so this IS per-core Adam), on a model built afresh at the drawn batch.
-    Module-level and closure-free; ``lr_t`` / ``t`` flow in as arguments so the schedule forces no recompile."""
+    """One Adam step over the cores, elementwise (so this IS per-core Adam), on a model built afresh at the drawn batch,
+    its moments taken of the gradient's Riesz image. Module-level and closure-free; ``lr_t`` / ``t`` flow in as
+    arguments so the schedule forces no recompile."""
     lm = local_model(geom, oracle, batch_B, cores, regularizer)
-    g = lm.gradient
+    g = lm.riesz(lm.gradient)
     m = cw.corewise_map(lambda mi, gi: b1 * mi + (1.0 - b1) * gi, m, g)
     v = cw.corewise_map(lambda vi, gi: b2 * vi + (1.0 - b2) * gi * gi, v, g)
     bc1, bc2 = 1.0 - b1 ** t, 1.0 - b2 ** t            # bias corrections
@@ -867,15 +892,15 @@ def _zero_reference_gnorm(
         batch:     typ.Any,    # the full batch
         frame0:    typ.Any,    # the canonical frame at the zero tensor (geom.zero_point_frame(frame)[0])
         centers0:  typ.Any,    # the zero tensor's centers there: zeros (geom.zero_point_frame(frame)[1])
-) -> float:                    # ‖Π 𝒥ᵀ ω² r(0)‖ at frame0 -- the zero reference
+) -> float:                    # ‖riesz(𝒥ᵀ ω² r(0))‖ at frame0 -- the zero reference
     """The gradient norm at the zero tensor of the frame's ranks, evaluated at the canonical zero-point frame.
 
-    One query wanting ``g`` at ``(frame0, centers0)``, then the projection: the cost of one Newton gradient. The
+    One query wanting ``g`` at ``(frame0, centers0)``, then its Riesz image: the cost of one Newton gradient. The
     centers are zero, so the point is the zero tensor exactly and the oracle's residual there is ``z(0) - y`` (``-y``
     for the least-squares oracle). A regularizer is not included: its gradient vanishes at the zero tensor, so the
     reference is the data-gradient scale alone."""
     (g,), _ = oracle.query(frame0, batch, ('g',), centers=centers0)
-    g = geom.project(frame0, g, aux=geom.precompute(frame0, centers0))
+    g = geom.riesz(frame0, g, aux=geom.precompute(frame0, centers0))
     return float(geom.inner(g, g)) ** 0.5
 
 
@@ -944,13 +969,13 @@ _ALIGNMENT_OPTIONS = ('oversampling', 'oversampled_passes', 'max_passes', 'tol',
 def _alignment_projector(
         geom:    typ.Any,     # the fit's geometry (value-hashed)
         oracle:  typ.Any,     # the fit's oracle (value-hashed)
-) -> typ.Callable:            # project(frame, centers, batch) -> Π 𝒥ᵀ ω² r there (ragged variations / uniform bare pair)
+) -> typ.Callable:            # project(frame, centers, batch) -> riesz(𝒥ᵀ ω² r) there (ragged / uniform bare pair)
     """The alignment loops' projector of the misfit gradient: at each pass's ``frame``, one query wanting ``g`` on the
-    batch (the loop's ``hint``) at the point the ``centers`` give, projected by the geometry **at that frame's
-    structure** (``geom.with_frame(frame)``: the loop's frames change width, and on the uniform layout the projection's
-    masks are the frame's own). Nothing is held across passes: each pass has its own frame. The geometry's member
-    hands each pass the centers of the loop's point (``x0``, or the zero tensor at the cone) at its frame, so the
-    residual each pass reads is the one the alignment is for.
+    batch (the loop's ``hint``) at the point the ``centers`` give, and its Riesz image by the geometry **at that frame's
+    structure** (``geom.with_frame(frame)``: the loop's frames change width, and on the uniform layout the Riesz map's
+    masks are the frame's own). Nothing is held across passes: each pass has its own frame. The geometry's member hands
+    each pass the centers of the loop's point (``x0``, or the zero tensor at the cone) at its frame, so the residual
+    each pass reads is the one the alignment is for.
 
     A factory memoized on its two value-hashed statics (``scan_body_principles.md``, rule 4): the projector is a stable
     function object per ``(geom, oracle)``, a static argument of the uniform whole-loop jit, and the batch rides as
@@ -958,7 +983,7 @@ def _alignment_projector(
     def project(frame, centers, batch):
         frame_geom = geom.with_frame(frame)
         (g,), _ = oracle.query(frame, batch, ('g',), centers=centers)
-        return frame_geom.project(frame, g, aux=frame_geom.precompute(frame, centers))
+        return frame_geom.riesz(frame, g, aux=frame_geom.precompute(frame, centers))
     return project
 
 
@@ -1126,7 +1151,7 @@ def _cone_reference(
         hint:     str,                       # what to pass instead, for the vanishing-reference ValueError
         timing:   bool,                      # True: ask the member for its seconds per pass (_aligned_padded_frame)
 ) -> typ.Tuple[
-    float,                                   # ‖Π 𝒥ᵀ ω² r(0)‖ at the aligned frame of the zero tensor
+    float,                                   # ‖riesz(𝒥ᵀ ω² r(0))‖ at the aligned frame of the zero tensor
     typ.Tuple[float, ...],                   # the alignment's movements, one per pass
     typ.Optional[typ.Tuple[float, ...]],     # the seconds per pass; None unless timing and the member reports them
 ]:
@@ -1175,7 +1200,8 @@ def gradient_descent(
         cone_alternate:           typ.Optional[bool]  = None,   # None = True
         cone_seed:                typ.Optional[int]   = None,   # None = ZERO_FRAME_SEED
 ) -> typ.Tuple[Tangent, dict]:    # (x_cores, stats)
-    """Steepest descent with a Cauchy initial step and an **Armijo backtracking line search**. The step
+    """Steepest descent with a Cauchy initial step and an **Armijo backtracking line search**, along ``−g`` with ``g``
+    the Riesz image of the model's gradient (the Riemannian gradient). The step
     length starts at the Cauchy value ``α = ‖g‖² / ‖𝒥g‖²`` (the 1D minimizer of the local GN quadratic
     along ``−g``) and backtracks (``α ← α/2``) until ``f(retract(−α g)) ≤ f − c·α‖g‖²`` -- so it descends
     on any geometry, including the additive corewise chart where a bare Cauchy step overshoots the
@@ -1211,7 +1237,7 @@ def gradient_descent(
         if f is None:
             f = float(point_objective(geom, oracle, batch, x, regularizer))
         losses.append(f)
-        g = _model_gradient(lm)
+        g = lm.riesz(_model_gradient(lm))                   # the direction: the gradient's Riesz image
         gg = float(geom.inner(g, g))                        # ‖g‖²
         if g0norm is None and ref_selector == 'cone':       # iteration 0: the cone reference (once)
             g0norm, extra['cone_movements'], _ = _cone_reference(geom, oracle, batch, x0, cone_options, False,
@@ -1356,38 +1382,43 @@ def adam(
 # loop-carried invariant like a constant, so this costs nothing (measured in the tier-2 chunking work).
 # --------------------------------------------------------------------------------------------------
 def _cg_cond(
-        state:  typ.Tuple,   # (p, r, d, rs, i, ok, local_model, tol2, maxiter, radius, boundary)
+        state:  typ.Tuple,   # (p, r, d, rr, i, ok, local_model, tol2, maxiter, radius, boundary)
 ) -> NDArray:                # 0-d bool: keep iterating
     """Continue while the residual is above tolerance, the cap is unreached, curvature stayed positive, and
     the iterate has not stopped on the trust-region boundary."""
-    _p, _r, _d, rs, i, ok, _lm, tol2, maxiter, _radius, boundary = state
-    return (rs > tol2) & (i < maxiter) & ok & ~boundary
+    _p, _r, _d, rr, i, ok, _lm, tol2, maxiter, _radius, boundary = state
+    return (rr > tol2) & (i < maxiter) & ok & ~boundary
 
 
 def _cg_body(
-        state:  typ.Tuple,   # (p, r, d, rs, i, ok, local_model, tol2, maxiter, radius, boundary)
+        state:  typ.Tuple,   # (p, r, d, rr, i, ok, local_model, tol2, maxiter, radius, boundary)
 ) -> typ.Tuple:              # the same, advanced one CG iteration
-    """One Steihaug-Toint CG iteration (Steihaug 1983; Nocedal & Wright, *Numerical Optimization*, Alg. 7.2).
-    **Backend-agnostic and branch-free** -- every branch is an ``xnp.where``, so the same body drives the eager
-    Python loop and ``lax.while_loop``.
+    """One Steihaug-Toint CG iteration (Steihaug 1983; Nocedal & Wright, *Numerical Optimization*, Alg. 7.2) on the
+    typed Newton system ``H p = rhs`` with ``H: T -> T*``, in the tangent space: the iterate ``p`` and the direction
+    ``d`` are vectors (``T``, gauged), and the residual covector ``rhs - H p`` is stored as ``r``, its gauged
+    coordinates (its Riesz image ``Π(rhs - H p)``), with ``rr = <r, r>`` the squared norm the loop stops on. The
+    residual is kept in gauged coordinates because a covector's raw coordinates can carry a large part orthogonal to
+    the gauged (tied) ones that CG never reduces (a regularizer's terms, the untied part of a shared gradient), and
+    ``<r, Π r>`` would then lose all its digits to it. The Riesz map is applied once per iteration; in exact
+    arithmetic this is CG preconditioned by ``Π``. **Backend-agnostic and branch-free** -- every branch is an
+    ``xnp.where``, so the same body drives the eager Python loop and ``lax.while_loop``.
 
-    * Inside the trust region it is a plain CG step.
-    * If the step would leave the region (``‖p + αd‖ > Δ``), or ``dᵀHd ≤ 0`` with a **finite** radius, it
+    * Inside the trust region it is a plain CG step: ``alpha = <r, r> / <H d, d>``.
+    * If the step would leave the region (``‖p + αd‖ > Δ``), or ``<H d, d> ≤ 0`` with a **finite** radius, it
       steps to the boundary instead -- ``p + τd`` with ``τ ≥ 0`` and ``‖p + τd‖ = Δ`` -- and sets
-      ``boundary``, which stops the loop.
-    * ``dᵀHd ≤ 0`` with ``radius = inf`` (no trust region) takes a zero step and clears ``ok``, which stops
-      the loop: truncated CG, exactly the pre-trust-region behaviour (a gauge direction of the singular
-      corewise ``H``). With ``radius = inf`` the selected arithmetic is the plain CG body's, bit for bit.
+      ``boundary``, which stops the loop. ``‖·‖`` is the geometry's metric on vectors.
+    * ``<H d, d> ≤ 0`` with ``radius = inf`` (no trust region) takes a zero step and clears ``ok``, which stops
+      the loop: truncated CG (a gauge direction of the singular corewise ``H``).
 
     No ``inf`` enters any arithmetic: the boundary test compares a finite norm against the radius, and the
     boundary length ``τ`` is computed from a radius that is ``where``-replaced by 0 wherever it is unused."""
-    p, r, d, rs, i, ok, lm, tol2, maxiter, radius, boundary = state
+    p, r, d, rr, i, ok, lm, tol2, maxiter, radius, boundary = state
     xnp, _, _ = get_backend(False, tree_contains_jax(r))
-    inner = lm.geom.inner
-    Hd = lm.hvp(d)
-    dHd = inner(d, Hd)
+    inner = lm.geom.inner                     # the metric on vectors; on a covector and a gauged vector, the pairing
+    Hd = lm.hvp(d)                                                     # T*
+    dHd = inner(Hd, d)                                                 # <H d, d>
     pos = dHd > 0.0
-    alpha = xnp.where(pos, rs / xnp.where(pos, dHd, 1.0), 0.0)        # 0 step on nonpositive curvature
+    alpha = xnp.where(pos, rr / xnp.where(pos, dHd, 1.0), 0.0)        # 0 step on nonpositive curvature
     pp, pd, dd = inner(p, p), inner(p, d), inner(d, d)
     outside = xnp.sqrt(xnp.maximum(pp + 2.0 * alpha * pd + alpha * alpha * dd, 0.0)) > radius  # ‖p+αd‖ > Δ
     to_boundary = (pos & outside) | (~pos & xnp.isfinite(radius))
@@ -1396,42 +1427,50 @@ def _cg_body(
     tau = (-pd + xnp.sqrt(xnp.maximum(pd * pd + dd * (rad * rad - pp), 0.0))) / dd_safe   # ‖p + τd‖ = Δ, τ ≥ 0
     step = xnp.where(to_boundary, tau, alpha)
     p = cw.corewise_add(p, cw.corewise_scale(d, step))
-    r = cw.corewise_sub(r, cw.corewise_scale(Hd, step))
-    rs_new = inner(r, r)
-    beta = xnp.where(pos, rs_new / rs, 0.0)
+    r = lm.riesz(cw.corewise_sub(r, cw.corewise_scale(Hd, step)))      # the residual, in gauged coordinates: T
+    rr_new = inner(r, r)                                               # <r, r> = ‖Π(rhs − H p)‖²
+    beta = xnp.where(pos, rr_new / rr, 0.0)
     d = cw.corewise_add(r, cw.corewise_scale(d, beta))
-    return (p, r, d, rs_new, i + 1, pos, lm, tol2, maxiter, radius, boundary | to_boundary)
+    return (p, r, d, rr_new, i + 1, pos, lm, tol2, maxiter, radius, boundary | to_boundary)
 
 
 def _cg_core(
-        local_model,            # the LocalModel supplying H (`hvp`) and the coordinate inner product
-        rhs:      Tangent,      # the right-hand side (= −g)
-        tol:      typ.Any,      # stop at ‖H p − rhs‖ ≤ tol
+        local_model,            # the LocalModel supplying H (`hvp`, T -> T*), `riesz` and the metric (`geom.inner`)
+        rhs:      Tangent,      # T*: the right-hand side (= −g)
+        tol:      typ.Any,      # stop at ‖Π(rhs − H p)‖ ≤ tol
         maxiter:  typ.Any,      # iteration cap
         use_jit:  bool,         # STATIC: selects lax.while_loop vs the eager Python loop
         radius:   typ.Any,      # the trust-region radius Δ (‖p‖ ≤ Δ); inf = none (plain truncated CG)
 ) -> typ.Tuple[
-    Tangent,                    # p: the (approximate) solution, ‖p‖ ≤ radius
+    Tangent,                    # p: T, the (approximate) solution, ‖p‖ ≤ radius
     typ.Any,                    # i: CG iterations run
-    typ.Any,                    # rs: the residual² ‖H p − rhs‖² at p
-    typ.Any,                    # ok: the last curvature dᵀHd was positive (False: stopped on nonpositive curvature)
+    typ.Any,                    # rr: ‖Π(rhs − H p)‖², the squared norm of the residual's Riesz image
+    typ.Any,                    # ok: the last curvature <H d, d> was positive (False: stopped on nonpositive curvature)
     typ.Any,                    # boundary: stopped on the trust-region boundary ‖p‖ = Δ
 ]:
-    """Solve ``H p = rhs`` by Steihaug-Toint conjugate gradients to residual ``‖r‖ ≤ tol`` inside the trust
-    region ``‖p‖ ≤ radius`` (``H`` symmetric; indefinite allowed with a finite radius).
+    """Solve the Newton system ``H p = rhs`` (``H: T -> T*`` symmetric, ``rhs`` in ``T*``) by Steihaug-Toint
+    conjugate gradients on the tangent space, to ``‖Π(rhs − H p)‖ ≤ tol`` inside the trust region ``‖p‖ ≤ radius``
+    (indefinite ``H`` allowed with a finite radius).
+
+    The model's Riesz map ``Π`` (:py:meth:`LocalModel.riesz`, the orthogonal projection onto the gauged, tied
+    coordinates on the manifold) is applied once per iteration, to the residual, which the loop keeps in gauged
+    coordinates; every iterate is gauged (tied). In exact arithmetic this is CG preconditioned by ``Π``, and its
+    iterates are those of plain CG on the sandwiched system ``Π H Π p = Π rhs`` (that system is this one
+    split-preconditioned by ``Π = Q Qᵀ``, ``Q`` an orthonormal basis of the gauged coordinates). ``Π`` must be
+    the orthogonal projection of the metric ``geom.inner``: the loop relies on it.
 
     Returns the solution plus the loop state the caller needs for diagnostics. The outcome is derived from
-    ``(rs, i, ok, boundary)``: on the boundary (``boundary``), converged (``rs ≤ tol²``), truncated on
-    nonpositive curvature (``not ok``, only with ``radius = inf``), or the iteration cap. With
-    ``radius = inf`` it is the plain truncated CG, bit for bit on eager numpy."""
+    ``(rr, i, ok, boundary)``: on the boundary (``boundary``), converged (``rr ≤ tol²``), truncated on
+    nonpositive curvature (``not ok``, only with ``radius = inf``), or the iteration cap."""
     xnp, _, _ = get_backend(False, tree_contains_jax(rhs))
-    rs0 = local_model.geom.inner(rhs, rhs)
+    r0 = local_model.riesz(rhs)                                        # the residual at p = 0, gauged: T
+    rr0 = local_model.geom.inner(r0, r0)
     tol2 = tol * tol
-    radius = xnp.asarray(radius, dtype=xnp.result_type(rs0))           # the iterate's dtype (a float32 solve stays float32)
-    state0 = (cw.corewise_zeros_like(rhs), rhs, rhs, rs0, 0, rs0 > tol2, local_model, tol2, maxiter,
-              radius, xnp.asarray(rs0 < 0.0))                          # boundary0: False, as a 0-d bool array
-    p, _r, _d, rs, i, ok, _lm, _tol2, _maxiter, _radius, boundary = xwhile(_cg_cond, _cg_body, state0, use_jit)
-    return p, i, rs, ok, boundary
+    radius = xnp.asarray(radius, dtype=xnp.result_type(rr0))           # the iterate's dtype (float32 stays float32)
+    state0 = (cw.corewise_zeros_like(r0), r0, r0, rr0, 0, rr0 > tol2, local_model, tol2, maxiter,
+              radius, xnp.asarray(rr0 < 0.0))                          # boundary0: False, as a 0-d bool array
+    p, _r, _d, rr, i, ok, _lm, _tol2, _maxiter, _radius, boundary = xwhile(_cg_cond, _cg_body, state0, use_jit)
+    return p, i, rr, ok, boundary
 
 
 def _cg_solve(local_model, rhs, tol, maxiter, use_jit, radius=math.inf):
@@ -1442,7 +1481,7 @@ def _cg_solve(local_model, rhs, tol, maxiter, use_jit, radius=math.inf):
     **value-hashed** aux) plus the argument shapes. ``tol``, ``maxiter`` and ``radius`` are traced
     arguments, so a Newton loop that tightens the forcing term (or moves the trust region) every iteration
     reuses one compiled program instead of recompiling -- and cannot go stale. Returns
-    ``(p, i, rs, ok, boundary)`` (:py:func:`_cg_core`)."""
+    ``(p, i, rr, ok, boundary)`` (:py:func:`_cg_core`)."""
     if use_jit and jax_available and tree_contains_jax(rhs):
         return _jitted(_cg_core, (4,))(local_model, rhs, tol, maxiter, True, radius)
     return _cg_core(local_model, rhs, tol, maxiter, False, radius)
@@ -1469,8 +1508,8 @@ class PhaseSeconds:
       exact mode), ``geom.precompute``, and in exact mode ``geom.curvature_precompute`` (with ``hessian='switch'``
       every build is exact-mode, the Gauss-Newton phase's included). ``None`` on a row that reuses the model (after a
       rejected trust-region trial); ``curvature`` also in Gauss-Newton mode.
-    * ``gradient`` -- the misfit gradient's query and projection ``Π 𝒥ᵀ ω² r`` (in exact mode, and with
-      ``hessian='switch'``, the projection of the build's ``g``, inside the build and counted here), the misfit and
+    * ``gradient`` -- the misfit gradient's query ``𝒥ᵀ ω² r`` and its Riesz image (in exact mode, and with
+      ``hessian='switch'``, the Riesz image of the build's ``g``, inside the build and counted here), the misfit and
       regularization values, the gradient, ``‖g‖`` and the lift diagnostics; ``None`` as ``frame``.
     * ``reference`` -- resolving the reference ``‖g0‖`` (``g0_reference``; the ``'cone'`` loop included): row 0 only.
     * ``cg`` -- the CG solve (under ``use_jit``, one compiled call); ``forms`` -- the first trust-region radius, the
@@ -1750,7 +1789,7 @@ class NewtonInfo:
     iteration:    int              # Newton iteration index (0-based)
     objective:    float            # total objective ½‖ω⊙r‖² + ρ(X) at x (= misfit + regularization), point_objective's
                                    # value (the one the acceptance compares; lm.objective is the frame route's, = to rounding)
-    gnorm:        float            # ‖g‖ (Riemannian gradient norm, geom.inner)
+    gnorm:        float            # ‖g‖ = ‖riesz(g)‖ (the Riemannian gradient's norm, geom.inner)
     g0norm:       float            # ‖g₀‖ Newton-stop reference in effect (its kind: g0_reference)
     converged:    bool             # gnorm <= gtol_rel*g0norm -- this is the final line (step fields None)
     x_cores:      typ.Any = None                       # the point BEFORE the step (for a val forward)
@@ -1761,13 +1800,13 @@ class NewtonInfo:
     cg_tol:       typ.Optional[float] = None           # CG stop tolerance = η·‖g‖
     cg_iters:     typ.Optional[int]   = None           # CG iterations run
     cg_maxiter:   typ.Optional[int]   = None           # CG iteration cap (for the "iters/maxiter" display)
-    cg_resid:     typ.Optional[float] = None           # achieved ‖H p + g‖ (CG residual)
+    cg_resid:     typ.Optional[float] = None           # achieved ‖riesz(H p + g)‖ (CG residual)
     cg_converged: typ.Optional[bool]  = None           # CG hit its tolerance inside the region (not boundary / truncated / maxiter)
     cg_truncated: typ.Optional[bool]  = None           # CG stopped on nonpositive curvature with no trust region (gauge-singular H)
     ls_steps:     typ.Optional[int]   = None           # Armijo backtracks (0 = full step; 40 = exhausted); None in trust-region mode
     ls_failed:    typ.Optional[bool]  = None           # Armijo exhausted all 40 halvings ('stop' rejected the step; 'accept' took it); None in TR mode
     alpha:        typ.Optional[float] = None           # step length of the LAST TRIAL (= the step taken, unless ls_failed under 'stop'); 1.0 in TR mode
-    slope:        typ.Optional[float] = None           # gᵀp (the directional derivative along the step)
+    slope:        typ.Optional[float] = None           # ⟨g, p⟩ (the directional derivative along the step)
     pHp:          typ.Optional[float] = None           # pᵀHp of the mode's model (GN: ‖𝒥p‖² (+ reg); exact: + pKp)
     delta_f:      typ.Optional[float] = None           # actual objective change f_new − f
     rho:          typ.Optional[float] = None           # actual / predicted reduction (model trust)
@@ -1890,11 +1929,11 @@ _TINY = float(np.finfo(np.float64).tiny)   # the smallest positive normal float 
 
 def _initial_radius(
         lm:     LocalModel,          # iteration 0's local model
-        g:      Tangent,             # its gradient
+        g:      Tangent,             # T: the Riesz image of its gradient
         gnorm:  float,               # ‖g‖ > 0
 ) -> float:                          # Δ0 > 0
     """The default initial trust-region radius: the length of the Gauss-Newton Cauchy step,
-    ``‖g‖³ / ⟨g, H_GN g⟩`` (the minimizer of the GN model along ``−g``), whatever the Hessian; ``‖g‖`` when
+    ``‖g‖³ / ⟨H_GN g, g⟩`` (the minimizer of the GN model along ``−g``), whatever the Hessian; ``‖g‖`` when
     that is not a positive finite number (a vanishing or non-finite ``⟨g, H_GN g⟩``)."""
     q = float(lm.gn_quadratic(g))
     radius0 = (gnorm * gnorm * gnorm) / max(q, _TINY)     # products, not **: inf, never OverflowError
@@ -2069,10 +2108,15 @@ def newton_cg(
     returns a jax-backed result (jax's default float32 unless x64 is enabled); if jax is not installed it
     runs eager with a warning.
 
-    **The Hessian** (``hessian``). ``'gauss_newton'`` (default): ``H = Π 𝒥ᵀω²𝒥 Π`` (+ the regularizer's),
-    positive semidefinite -- the gauged ``H`` is positive-definite on the manifold, and CG truncates on the
+    **The Newton system** ``H p = −g`` (``H: T -> T*``, ``g`` in ``T*``; :py:class:`LocalModel`) is solved by CG on
+    the tangent space with the geometry's Riesz map applied once per iteration (CG preconditioned by it, in exact
+    arithmetic), which keeps every iterate gauged.
+    The norms it reports are the geometry's: ``‖g‖ = ‖riesz(g)‖`` and the CG residual ``‖riesz(H p + g)‖``.
+
+    **The Hessian** (``hessian``). ``'gauss_newton'`` (default): ``H = 𝒥ᵀω²𝒥`` (+ the regularizer's),
+    positive semidefinite -- positive-definite on the gauged vectors of the manifold, and CG truncates on the
     gauge-singular corewise ``H``. ``'exact'``: the exact Riemannian Hessian, which adds the curvature term
-    ``Π Lᵀ(K_{Aᵀω²r} − K_{grad f}) L Π`` (:py:func:`local_model`; it needs an oracle supplying ``Kp`` and a geometry
+    ``Lᵀ(K_{Aᵀω²r} − K_{grad f}) L`` (:py:func:`local_model`; it needs an oracle supplying ``Kp`` and a geometry
     with the four exact-mode members). Gauss-Newton converges linearly at
     a rate set by that missing term (``|1 − ρ|`` measures it); the exact Hessian gives the superlinear Newton
     tail -- q-quadratic with ``cg_forcing_power=1.0``, order about 1.5 at the default ``0.5``. It costs a
@@ -2084,7 +2128,7 @@ def newton_cg(
     at the call). Each point of the Gauss-Newton phase is linearized once in exact mode (one misfit transpose, as in
     either pure mode, plus the geometry's curvature data); CG, the step control and the row use its Gauss-Newton view,
     so the steps are a Gauss-Newton run's. After a step, ``e_GN = |Δf − m_GN(s)|`` (``m_GN(s)`` the row's predicted
-    change) and, on a *countable* row, ``e_N = |Δf − m_N(s)|`` with ``m_N(s) = m_GN(s) + ½α²⟨s, Π Lᵀ K_N L Π s⟩`` (one
+    change) and, on a *countable* row, ``e_N = |Δf − m_N(s)|`` with ``m_N(s) = m_GN(s) + ½α²⟨Lᵀ K_N L s, s⟩`` (one
     curvature product). A countable row with ``e_N < switch_tau·e_GN`` (default ``0.25``) is a hit; ``switch_k``
     (default ``2``) consecutive hits switch to the exact Hessian for good, from the next point on: **the exact model
     must have predicted the objective at least four times better, on two clean steps in a row**. A row is countable
@@ -2342,8 +2386,9 @@ def newton_cg(
                     lm_track, lm = lm, _gauss_newton_view(lm)           #   CG, the step and the row use its GN view
                 start_frame = start_centers = None                      # iteration 0 only
                 _mark(clock)
-                g = _model_gradient(lm if lm_track is None else lm_track)   # GN view: the exact build's g, read
-                gnorm = float(geom.inner(g, g)) ** 0.5
+                g = _model_gradient(lm if lm_track is None else lm_track)   # T*; GN view: the exact build's g, read
+                g_vec = lm.riesz(g)                                     # T: the Riemannian gradient
+                gnorm = float(geom.inner(g_vec, g_vec)) ** 0.5          # ‖g‖ = <g, riesz(g)>^½
                 lift_sigma_min, lift_eps = _lift_diagnostics(lm)
                 _lap(clock, 'gradient')
             if newton_ref is None:                                       # iteration 0: resolve the references
@@ -2399,7 +2444,7 @@ def newton_cg(
             neg_g = cw.corewise_scale(g, -1.0)
             if trust_region and radius is None:                          # the first step: the initial radius
                 _mark(clock)
-                radius0 = float(tr_radius0) if tr_radius0 is not None else _initial_radius(lm, g, gnorm)
+                radius0 = float(tr_radius0) if tr_radius0 is not None else _initial_radius(lm, g_vec, gnorm)
                 radius, radius_max = radius0, _TR_RADIUS_MAX_REL * radius0
                 _lap(clock, 'forms')
             tr_radius = radius if trust_region else None                 # the radius THIS trial is bounded by
@@ -2412,14 +2457,14 @@ def newton_cg(
             cg_truncated = (not cg_converged) and (not cg_ok) and (not cg_boundary)
             on_boundary = cg_boundary                                    # the step was limited by Δ
             _mark(clock)
-            slope = float(geom.inner(g, p))
+            slope = float(geom.inner(g, p))                              # <g, p>: p is gauged
             fallback = (not math.isfinite(slope)) or slope >= 0.0
-            if fallback:                                                 # ensure a descent direction
+            if fallback:                                                 # ensure a descent direction: -riesz(g)
                 if trust_region:                                         #   ... inside the region
                     scale = min(1.0, radius / gnorm)
-                    p, slope, on_boundary = cw.corewise_scale(g, -scale), -scale * gnorm * gnorm, scale < 1.0
+                    p, slope, on_boundary = cw.corewise_scale(g_vec, -scale), -scale * gnorm * gnorm, scale < 1.0
                 else:
-                    p, slope = neg_g, -gnorm * gnorm
+                    p, slope = cw.corewise_scale(g_vec, -1.0), -gnorm * gnorm
             if exact or switched:                                        # pᵀHp = GN part + curvature part (once each)
                 pKp = lm.curvature_quadratic(p)
                 pHp = float(lm.gn_quadratic(p) + pKp)                    # == lm.quadratic(p)

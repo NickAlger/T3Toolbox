@@ -50,7 +50,7 @@ cross-references.
   existing primitives. Meanwhile the ragged detour (`to_t3()` → `sum_stack(axis)` → `from_t3`) or
   unstack and restack covers it; the `sum_stack` docstring states the asymmetry.
 - **The uniform tied projection's clip.** `ufv_share_tucker_variations`, the shared uniform
-  manifold's Gauss-Newton `project`, clips at the PADDED dims and does not mask padded `s_g` levels,
+  manifold's Riesz map `riesz`, clips at the PADDED dims and does not mask padded `s_g` levels,
   unlike the tied lift, which clips at the REAL dims × the group rank mask. A level between the two
   clips (~1e-15 relative) is kept by the lift and the ragged layer but dropped by the projection: 17 %
   off ragged at a near-singular point, which the equivalence contract exempts (at the default damping

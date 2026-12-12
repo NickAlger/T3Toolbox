@@ -8,19 +8,20 @@
 ragged for a ``TuckerTensorTrain``, packed once with :py:meth:`LeastSquaresBatch.pack` for a
 ``UniformTuckerTensorTrain``) at a point ``X``, linearized through a **geometry**: a :py:class:`LocalModel`
 exposing the objective value ``c``, the gradient ``g``, the Gauss-Newton Hessian action ``H p = JᵀJ p`` and the
-quadratic-model value ``m(p) = c + gᵀp + ½ pᵀ H p``. Built with ``hessian='exact'`` its
+quadratic-model value ``m(p) = c + <g, p> + ½ <H p, p>``. Built with ``hessian='exact'`` its
 :py:meth:`~LocalModel.hessian` is the **exact** Riemannian Hessian instead (the Gauss-Newton term plus the
 curvature term). It wraps the backend :py:class:`~t3toolbox.backend.optimization.optimizers.LocalModel` (same name, one level
-down) with tangents in and out. The geometry is one of
+down) with frontend vectors and covectors in and out. The geometry is one of
 
-  * :py:data:`~t3toolbox.manifold.MANIFOLD` (optimize on the fixed-rank manifold; the gauge projection ``Π``
-    makes ``g`` / ``H`` Riemannian) or :py:data:`~t3toolbox.manifold.COREWISE` (optimize the raw cores; no
-    ``Π``), their uniform twins, or a shared wrapper over one. **Manifold ⟺ Π, corewise ⟺ no Π is structural**
-    (bundled in the geometry), never a flag.
+  * :py:data:`~t3toolbox.manifold.MANIFOLD` (optimize on the fixed-rank manifold) or
+    :py:data:`~t3toolbox.manifold.COREWISE` (optimize the raw cores), their uniform twins, or a shared wrapper over one.
 
-Every input and output is a :py:class:`~t3toolbox.frame_variations_format.T3Tangent` (``UT3Tangent``) at ``model.frame`` --
-including the **corewise** case, where the tangent lives at the non-orthonormal frame ``(B,G,G,G)`` (a core
-perturbation; see :py:class:`~t3toolbox.manifold.CorewiseGeometry`). Build trial steps at ``model.frame``
+On a manifold geometry the gradient and the Hessian products are covectors
+(:py:class:`~t3toolbox.frame_variations_format.T3Cotangent`, ``UT3Cotangent``) and the steps are vectors
+(:py:class:`~t3toolbox.frame_variations_format.T3Tangent`, ``UT3Tangent``), all at ``model.frame``; the Riemannian
+gradient is ``MANIFOLD.riesz(model.gradient)``. On a corewise geometry every input and output is a tangent at the
+non-orthonormal frame ``(B,G,G,G)`` (a core perturbation; see :py:class:`~t3toolbox.manifold.CorewiseGeometry`).
+Build trial steps at ``model.frame``
 (e.g. ``geometry.randn(model.frame)``); a step at a different frame is refused by the same-frame guard, like
 :py:class:`~t3toolbox.frame_variations_format.T3Tangent`'s: other core shapes, mode sizes or rank masks always (a structural check,
 in safe mode, under ``safety.unsafe()`` and under a jax trace), other values on the real slots by a numerical check
@@ -88,6 +89,8 @@ import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
 import t3toolbox.backend.algebra.fv_operations as fv_operations
 import t3toolbox.backend.algebra.ufv_operations as ufv_operations
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
+import t3toolbox.backend.algebra.tv_operations as tv_operations
+import t3toolbox.backend.algebra.utv_operations as utv_operations
 import t3toolbox.backend.base.common as common
 from t3toolbox.backend.optimization.fitting import LeastSquaresOracle   # one oracle class for both tiers; each tier has its batch
 from t3toolbox.backend.sampling.jets import (       # reachable here under their backend names
@@ -756,12 +759,22 @@ def ragged_backend_geometry(geometry, shape=None):
 @dataclass(frozen=True)
 class LocalModel:
     '''The local model of a least-squares objective at a point, generic over the geometry: the objective value,
-    the gradient, and the curvature actions there, with ``T3Tangent`` / ``UT3Tangent`` in and out. The frontend twin
-    of the backend :py:class:`~t3toolbox.backend.optimization.optimizers.LocalModel`, which it holds (D6): ``geometry`` is the
+    the gradient, and the curvature actions there. The frontend twin of the backend
+    :py:class:`~t3toolbox.backend.optimization.optimizers.LocalModel`, which it holds (D6): ``geometry`` is the
     frontend geometry, ``backend`` the backend model (its oracle, batch, frame, centers and ``held``), and
     :py:attr:`frame` the frontend frame the tangents live at, derived from the backend one (a ``T3Frame`` or
     ``UT3Frame``; on a corewise geometry the ``(B, G, G, G)`` frame of the point). Build it with
     :py:func:`local_model`, not directly.
+
+    **The Newton system** ``H p = -g``. On a manifold geometry the model's derivatives are typed: :py:attr:`gradient`
+    is the covector ``g = Jᵀ(M r) (+ g_R)`` (a :py:class:`~t3toolbox.frame_variations_format.T3Cotangent` or
+    :py:class:`~t3toolbox.uniform_frame_variations_format.UT3Cotangent`), and :py:meth:`hessian` takes a tangent vector
+    ``p`` and returns the covector ``H p``. The Riemannian gradient is ``MANIFOLD.riesz(model.gradient)``. Each member
+    that takes ``p`` reads the vector, whatever coordinates represent it (it gauges them first); on a shared geometry
+    ``p`` must be a tangent of the shared manifold (tied, e.g. from ``project_tied``), checked in safe mode (a
+    ``ValueError``; skipped under ``safety.unsafe()`` and a jax trace). On a corewise geometry the
+    model keeps vectors throughout: the gradient and the Hessian products are tangents, the Riesz images of the
+    covectors (the per-group mean on a shared one).
 
     **Two modes**, chosen by :py:func:`local_model`'s ``hessian`` and derived rather than stored
     (:py:attr:`is_exact`):
@@ -769,7 +782,7 @@ class LocalModel:
     * **Gauss-Newton** (``hessian='gauss_newton'``, the default): :py:meth:`hessian` / :py:meth:`quadratic`
       are :py:meth:`gn_hessian` / :py:meth:`gn_quadratic`.
     * **Exact** (``hessian='exact'``): :py:meth:`hessian` is the exact Riemannian Hessian -- the Gauss-Newton
-      term plus the curvature term :py:meth:`curvature_hessian` (``Π Lᵀ(K_{Aᵀ M r} − K_{grad f}) L Π``), and
+      term plus the curvature term :py:meth:`curvature_hessian` (``Lᵀ(K_{Aᵀ M r} − K_{grad f}) L``), and
       :py:meth:`quadratic` likewise.
 
     ``gradient``, ``jacobian``, ``residual``, ``gn_hessian``, ``gn_quadratic``, ``objective_value`` and
@@ -792,29 +805,32 @@ class LocalModel:
     >>> oracle = fitting.LeastSquaresOracle()
     >>> batch = fitting.LeastSquaresBatch('apply', (), ww, y)
 
-    On the **manifold** geometry the gradient ``g = Π Jᵀ(M r)`` is a gauged tangent and ``H p`` stays on the
-    gauged tangent space:
+    On the **manifold** geometry the gradient ``g = Jᵀ(M r)`` is a covector, and its Riesz image the Riemannian
+    gradient:
 
     >>> model = fitting.local_model(t3m.MANIFOLD, oracle, batch, x)
     >>> print(round(float(model.objective_value), 6))
     8.295196
-    >>> print(model.gradient.is_gauged())
-    True
-    >>> p = t3m.MANIFOLD.randn(model.frame)                  # a gauged trial step at the model's frame
-    >>> print(model.gn_hessian(p).is_gauged())
-    True
+    >>> g = model.gradient
+    >>> print(type(g).__name__, t3m.MANIFOLD.riesz(g).is_gauged())
+    T3Cotangent True
 
-    ``evaluate(p)`` is the quadratic-model value, consistent with assembling it from ``c``, ``g`` and the Hessian
-    action:
+    ``H p`` is a covector too, the same for every representative of the vector ``p``:
 
+    >>> p = t3m.MANIFOLD.randn(model.frame, entrywise=True)   # a vector in ungauged coordinates
     >>> hp = model.gn_hessian(p)
-    >>> m_built = float(model.objective_value + model.gradient.coordinate_dot(p) + 0.5 * p.coordinate_dot(hp))
+    >>> print(type(hp).__name__, bool(hp.allclose(model.gn_hessian(p.gauged()))))
+    T3Cotangent True
+
+    ``evaluate(p)`` is the quadratic-model value ``f + <g, p> + ½<H p, p>``:
+
+    >>> m_built = float(model.objective_value + g.pair(p) + 0.5 * hp.pair(p))
     >>> bool(np.allclose(float(model.evaluate(p)), m_built))
     True
 
-    The Gauss-Newton quadratic form ``pᵀHp = ‖Jp‖²`` is one forward (no ``H p`` assembly):
+    The Gauss-Newton quadratic form ``<H p, p> = ‖Jp‖²`` is one forward (no ``H p`` assembly):
 
-    >>> bool(np.allclose(float(model.gn_quadratic(p)), float(p.coordinate_dot(model.gn_hessian(p)))))
+    >>> bool(np.allclose(float(model.gn_quadratic(p)), float(hp.pair(p))))
     True
 
     The **corewise** geometry is the same call with a different geometry: the gradient is a tangent at the
@@ -836,11 +852,11 @@ class LocalModel:
     >>> ux = ut3.UniformTuckerTensorTrain.from_t3(x)
     >>> umodel = fitting.local_model(t3m.MANIFOLD, oracle, batch.pack(), ux)
     >>> type(umodel).__name__, type(umodel.gradient).__name__
-    ('LocalModel', 'UT3Tangent')
+    ('LocalModel', 'UT3Cotangent')
     >>> print(umodel.batch)                                  # the frontend batch, packed
     t3toolbox.fitting.LeastSquaresBatch(kind='apply', order=(), packed, mode_sizes=(6, 7, 8), N=8)
     >>> up = t3m.MANIFOLD.randn(umodel.frame)
-    >>> bool(np.allclose(float(umodel.gn_quadratic(up)), float(up.coordinate_dot(umodel.gn_hessian(up)))))
+    >>> bool(np.allclose(float(umodel.gn_quadratic(up)), float(umodel.gn_hessian(up).pair(up))))
     True
 
     A trial step at a *different* frame raises (the model is tied to its frame):
@@ -902,6 +918,26 @@ class LocalModel:
         _require_at_frame(self.frame, p)
         return _coordinates_of(p)
 
+    def _vector(self, p):                        # T: the coordinates of the vector p as the backend model reads them
+        raw = self._coordinates(p)               #   (gauged on a manifold; tied by the Riesz map on a corewise one)
+        if not _is_manifold(self.geometry):
+            return self.backend.riesz(raw)
+        if _is_uniform_frame(self.frame):
+            gauged = utv_operations.utv_oblique_gauge_projection(self.frame.data, p._variations)
+        else:
+            gauged = tv_operations.tv_oblique_gauge_projection(self.frame.data, raw)
+        if isinstance(self.geometry, t3m.SharedManifoldGeometry):     # safe mode: a tangent of the shared manifold
+            self.geometry._require_tied_vector(gauged, self.backend.geom_aux, 'LocalModel',
+                                               'an untied one is not a tangent of the shared manifold')
+        return tuple(gauged[:2]) if _is_uniform_frame(self.frame) else gauged
+
+    def _covector(self, raw):                    # T* coordinates -> a cotangent at frame; corewise: its Riesz image
+        if not _is_manifold(self.geometry):
+            return self._tangent(self.backend.riesz(raw))
+        if _is_uniform_frame(self.frame):
+            return ubv.UT3Cotangent(self.frame, (raw[0], raw[1]))
+        return bvf.T3Cotangent(self.frame, raw)
+
     def _per_mode(self, value):                  # a probe-type value on a uniform frame -> a PackedVectors
         b = self.backend.batch
         if not (_is_uniform_frame(self.frame) and isinstance(b, fb.LeastSquaresBatch) and b.kind == 'probe'
@@ -924,46 +960,43 @@ class LocalModel:
         return self._per_mode(self.backend.residual)
 
     @ft.cached_property
-    def gradient(self):                          # g = Π Jᵀ(M r) (+ g_R), M = gamma * omega**2: a tangent at frame
-        return self._tangent(self.backend.gradient)
+    def gradient(self):                          # T*: g = Jᵀ(M r) (+ g_R), M = gamma * omega**2, a cotangent at frame
+        return self._covector(self.backend.gradient)    #   (corewise: its Riesz image, a tangent)
 
     def jacobian(
             self,
             p,      # a trial tangent at this model's frame
-    ) -> typ.Any:   # J p = J(Π p): Y*, of the type of z with p's stack K; a PackedVectors for the probe kind on a
-                    #   uniform point
-        return self._per_mode(self.backend.jacobian(self._coordinates(p)))
+    ) -> typ.Any:   # J p: Y*, of the type of z with p's stack K; a PackedVectors for the probe kind on a uniform point
+        return self._per_mode(self.backend.jacobian(self._vector(p)))
 
     def gn_quadratic(
             self,
             p,      # a trial tangent at this model's frame
-    ) -> NDArray:   # pᵀ H p = <M J p, J p> (+ ⟨p, H_R p⟩), shape K+C
-        return self.backend.gn_quadratic(self._coordinates(p))
+    ) -> NDArray:   # <H p, p> = <M J p, J p> (+ <H_R p, p>), shape K+C
+        return self.backend.gn_quadratic(self._vector(p))
 
-    def gn_hessian(self, p):                     # H p = Π Jᵀ M J Π p (+ H_R p): Gauss-Newton in either mode
-        raw = self._coordinates(p)
+    def gn_hessian(self, p):                     # T -> T*: H p = Jᵀ M J p (+ H_R p), Gauss-Newton in either mode
         model = bopt._gauss_newton_view(self.backend) if self.is_exact else self.backend
-        return self._tangent(model.hvp(raw))
+        return self._covector(model.hvp(self._vector(p)))
 
-    def hessian(self, p):                        # the mode's Hessian: gn_hessian, or the exact one
-        return self._tangent(self.backend.hvp(self._coordinates(p)))
+    def hessian(self, p):                        # T -> T*: the mode's Hessian, gn_hessian or the exact one
+        return self._covector(self.backend.hvp(self._vector(p)))
 
-    def quadratic(self, p) -> NDArray:           # pᵀ H p of this mode, shape K+C
-        return self.backend.quadratic(self._coordinates(p))
+    def quadratic(self, p) -> NDArray:           # <H p, p> of this mode, shape K+C
+        return self.backend.quadratic(self._vector(p))
 
-    def curvature_hessian(self, p):              # Π Lᵀ K_N L Π p, the exact Hessian's curvature term
+    def curvature_hessian(self, p):              # T -> T*: Lᵀ K_N L p, the exact Hessian's curvature term
         self._require_exact('curvature_hessian')
-        return self._tangent(self.backend.curvature_hvp(self._coordinates(p)))
+        return self._covector(self.backend.curvature_hvp(self._vector(p)))
 
-    def curvature_quadratic(self, p) -> NDArray:  # ⟨Πp, Lᵀ K_N L Πp⟩, shape K+C
+    def curvature_quadratic(self, p) -> NDArray:  # <Lᵀ K_N L p, p>, shape K+C
         self._require_exact('curvature_quadratic')
-        return self.backend.curvature_quadratic(self._coordinates(p))
+        return self.backend.curvature_quadratic(self._vector(p))
 
-    def evaluate(self, p) -> NDArray:            # m(p) = f + ⟨g, Π p⟩ + ½ pᵀ H p, shape K+C
-        raw = self._coordinates(p)
-        b = self.backend
-        Pp = self._tangent(b.geom.project(b.frame, raw, aux=b.geom_aux))
-        return self.objective_value + self.gradient.coordinate_dot(Pp) + 0.5 * b.quadratic(raw)
+    def evaluate(self, p) -> NDArray:            # m(p) = f + <g, p> + ½ <H p, p>, shape K+C
+        v = self._vector(p)
+        return (self.objective_value + self.gradient.coordinate_dot(self._tangent(v))
+                + 0.5 * self.backend.quadratic(v))
 
     def retract(self, p):                        # the geometry's retraction from this point: a frontend point
         _require_at_frame(self.frame, p)

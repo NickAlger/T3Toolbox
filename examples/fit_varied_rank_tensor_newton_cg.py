@@ -140,29 +140,32 @@ def apply_operator(ww):
 # Riemannian inexact Newton-CG with Armijo line search (identical to fit_hilbert_tensor_newton_cg.py)
 # --------------------------------------------------------------------------------------------------
 def _tangent_cg(H, rhs, frame, tol, maxiter):
-    """Solve H x = rhs in the tangent space at ``frame`` (symmetric PSD Gauss-Newton, inexact stop)."""
+    """Solve the Newton system H x = rhs (H: vectors to covectors, rhs a covector) in the tangent space at ``frame``
+    by CG preconditioned by the Riesz map (symmetric PSD Gauss-Newton, inexact stop)."""
     x = t3m.T3Tangent.zeros(frame)
-    res = rhs                                  # residual = rhs - H(0) = rhs
-    p = res
-    rs = float(res.coordinate_dot(res))
-    if np.sqrt(rs) <= tol:
+    res = rhs                                  # residual = rhs - H(0) = rhs, a covector
+    z = t3m.MANIFOLD.riesz(res)                # its preconditioned vector: the Riesz map, once per iteration
+    p = z
+    rz = float(res.coordinate_dot(z))          # <res, z> = ||z||^2 (z gauged: the bare dot is the pairing)
+    if np.sqrt(rz) <= tol:
         return x, 0
     i = 0
     for i in range(1, maxiter + 1):
-        Hp = H(p)
-        pHp = float(p.coordinate_dot(Hp))
+        Hp = H(p)                              # a covector
+        pHp = float(Hp.coordinate_dot(p))
         if pHp <= 1e-30:                       # nonpositive curvature guard (GN is PSD; rarely hit)
             if i == 1:
-                x = rhs
+                x = z                          # fall back to the gradient direction
             break
-        alpha = rs / pHp
+        alpha = rz / pHp
         x = x + alpha * p
         res = res - alpha * Hp
-        rs_new = float(res.coordinate_dot(res))
-        if np.sqrt(rs_new) <= tol:
+        z = t3m.MANIFOLD.riesz(res)
+        rz_new = float(res.coordinate_dot(z))
+        if np.sqrt(rz_new) <= tol:
             break
-        p = res + (rs_new / rs) * p
-        rs = rs_new
+        p = z + (rz_new / rz) * p
+        rz = rz_new
     return x, i
 
 
@@ -183,8 +186,9 @@ def riemannian_newton_cg(X0, forward, model_builder, meas_dot, b,
         frame = model.frame
         f = float(model.objective_value)       # = 1/2 ||r||^2
 
-        g = model.gradient                     # Riemannian gradient Pi J^T r (already gauged)
-        gnorm = float(g.coordinate_norm())
+        g = model.gradient                     # J^T r, a covector
+        g_vec = t3m.MANIFOLD.riesz(g)          # the Riemannian gradient, a gauged vector
+        gnorm = float(g_vec.coordinate_norm())
         if g0norm is None:
             g0norm = gnorm if gnorm > 0.0 else 1.0
         if gnorm <= gtol_rel * g0norm:
@@ -195,9 +199,9 @@ def riemannian_newton_cg(X0, forward, model_builder, meas_dot, b,
         eta = min(0.5, np.sqrt(gnorm / g0norm))                       # inexact-Newton forcing term
         p, _ = _tangent_cg(H, -g, frame, tol=eta * gnorm, maxiter=cg_maxiter)
 
-        slope = float(g.coordinate_dot(p))
+        slope = float(g.coordinate_dot(p))     # <g, p> (p gauged)
         if (not np.isfinite(slope)) or slope >= 0.0:
-            p, slope = -g, -gnorm * gnorm
+            p, slope = -g_vec, -gnorm * gnorm
 
         alpha = 1.0                            # Armijo backtracking along the retraction curve
         X_trial = X

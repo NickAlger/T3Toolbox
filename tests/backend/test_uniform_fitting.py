@@ -75,13 +75,13 @@ class TestUniformGeometryOps(unittest.TestCase):
         v1 = t3m.MANIFOLD.randn(frame_front, entrywise=True, zero_padding=False)
         v2 = t3m.MANIFOLD.randn(frame_front, entrywise=True, zero_padding=False)
 
-        if manifold:   # the backend's project is the Riesz map of the coordinates read as a covector
+        if manifold:   # the backend's riesz is the Riesz map of the coordinates read as a covector
             proj_front = geom_front.riesz(ubv.UT3Cotangent(frame_front, v1.coordinates)).coordinates
             retr_front = geom_front.retract(point_front, v1)                     # UniformTuckerTensorTrain
         else:
             proj_front = geom_front.project(v1).coordinates
             retr_front = geom_front.retract(v1)
-        self.assertTrue(_sc_close(proj_front, ops.project(frame_back, v1.coordinates)), 'project')
+        self.assertTrue(_sc_close(proj_front, ops.riesz(frame_back, v1.coordinates)), 'riesz')
         self.assertTrue(_sc_close((retr_front.data[0], retr_front.data[1]),
                                   ops.retract(frame_back, centers_back, v1.coordinates)), 'retract')
 

@@ -865,19 +865,20 @@ class TestSharedGeometry(unittest.TestCase):
                 self.assertLess(abs(fd - ip), 1e-4 * max(1.0, abs(ip)))
 
     def test_fitting_model_gates_and_tied_pipeline(self):
-        # the model factories accept the wrapper; the gradient and Hessian actions are tied
-        # (fixed points of the post-pass); the companion rides the model once per frame
+        # the model factories accept the wrapper; the Riesz images of the gradient and of a Hessian action are
+        # tied (fixed points of the post-pass); the companion rides the model once per frame
         x, spec, groups = self._tied_point(SHARED_STRUCTURES[2])
         ww = [np.random.randn(60, N) for N in x.shape]
         y = np.random.randn(60)
         geom = sg.shared_manifold(spec)
         model = _apply_model(geom, x, ww, y)
         self.assertIsInstance(model.backend.geom_aux, sharing.SharedFrameData)
-        g = model.gradient
+        R = lambda c: geom.riesz(model._base_point, c, shared_data=model.backend.geom_aux)
+        g = R(model.gradient)
         tied_again = sharing.fv_share_tucker_variations(g.coordinates, model.backend.geom_aux)
         for A, B in zip(tied_again[0], g.tucker_coordinates):
             self.assertTrue(np.allclose(np.asarray(A), np.asarray(B), atol=1e-9))
-        Hp = model.gn_hessian(geom.randn(model._base_point))
+        Hp = R(model.gn_hessian(geom.randn(model._base_point)))
         tied_H = sharing.fv_share_tucker_variations(Hp.coordinates, model.backend.geom_aux)
         for A, B in zip(tied_H[0], Hp.tucker_coordinates):
             self.assertTrue(np.allclose(np.asarray(A), np.asarray(B), atol=1e-9))
@@ -1353,12 +1354,11 @@ class TestUniformSharedGeometry(unittest.TestCase):
         mu = _apply_model(t3m.shared(t3m.MANIFOLD, spec), ux, ww, y)
         self.assertIsInstance(mu.backend.geom_aux, sharing.SharedFrameData)
         self.assertTrue(np.isclose(float(mr.objective_value), float(mu.objective_value)))
-        self.assertTrue(np.isclose(float(mr.gradient.coordinate_dot(mr.gradient)),
-                                   float(mu.gradient.coordinate_dot(mu.gradient))))
-        self.assertTrue(np.isclose(float(mr.gn_quadratic(mr.gradient)),
-                                   float(mu.gn_quadratic(mu.gradient))))
-        self.assertTrue(np.isclose(float(mr.gradient.coordinate_dot(mr.gn_hessian(mr.gradient))),
-                                   float(mu.gradient.coordinate_dot(mu.gn_hessian(mu.gradient)))))
+        grad = lambda m: m.geometry.riesz(m._base_point, m.gradient, shared_data=m.backend.geom_aux)   # a vector
+        gr, gu = grad(mr), grad(mu)
+        self.assertTrue(np.isclose(float(gr.coordinate_dot(gr)), float(gu.coordinate_dot(gu))))
+        self.assertTrue(np.isclose(float(mr.gn_quadratic(gr)), float(mu.gn_quadratic(gu))))
+        self.assertTrue(np.isclose(float(mr.gn_hessian(gr).pair(gr)), float(mu.gn_hessian(gu).pair(gu))))
         mu_reg = _apply_model(t3m.shared(t3m.MANIFOLD, spec), ux, ww, y, regularizer=IdentityRegularizer(0.1))
         mr_reg = _apply_model(sg.shared_manifold(spec), x, ww, y, regularizer=IdentityRegularizer(0.1))
         self.assertTrue(np.isclose(float(mu_reg.objective_value), float(mr_reg.objective_value)))
@@ -1990,3 +1990,30 @@ class TestUniformSharedTangentStacked(unittest.TestCase):
         from t3toolbox.uniform_tucker_tensor_train import _from_data
         self.assertTrue(np.allclose(np.asarray(rr.to_dense()),
                                     np.asarray(_from_data(ret_u).to_dense())))
+
+
+class TestSharedLocalModelTakesTiedVectors(unittest.TestCase):
+    '''The frontend local model on a shared manifold reads a step as a tangent of the shared manifold: an untied
+    vector is refused in safe mode (its Hessian would be that of a vector outside the shared tangent space); unsafe
+    mode skips the check. Both layers, both Hessians.'''
+
+    def test_untied_vector_raises_in_safe_mode_only(self):
+        import t3toolbox.safety as safety
+        np.random.seed(3)
+        spec = (0, 0, 1)
+        x = _tied_t3((6, 6, 5), (3, 3, 2), (1, 3, 2, 1), spec)
+        ww = [np.random.randn(15, N) for N in x.shape]
+        y = np.random.randn(15)
+        for xx in (x, ut3.UniformTuckerTensorTrain.from_t3(x)):
+            for hessian in ('gauss_newton', 'exact'):
+                with self.subTest(layer=type(xx).__name__, hessian=hessian):
+                    geom = t3m.shared(t3m.MANIFOLD, spec)
+                    m = _apply_model(geom, xx, ww, y, hessian=hessian)
+                    tied = geom.randn(m._base_point)
+                    untied = t3m.MANIFOLD.randn(m.frame)                 # gauged, not tied
+                    m.hessian(tied), m.quadratic(tied), m.evaluate(tied)   # a tied vector passes
+                    for member in (m.hessian, m.gn_hessian, m.quadratic, m.gn_quadratic, m.evaluate, m.jacobian):
+                        with self.assertRaisesRegex(ValueError, 'requires a tied vector'):
+                            member(untied)
+                    with safety.unsafe():
+                        m.hessian(untied)

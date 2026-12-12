@@ -5,7 +5,7 @@
 """Backend geometries on raw data -- the *where you optimize* axis of a fit.
 
 A geometry bundles the chart-level choices an optimizer needs and nothing else: the ``base_point`` at a point
-(a frame and the point's centers at it), the gauge projection ``project`` (``Pi``), the ``retract``, the coordinate
+(a frame and the point's centers at it), the Riesz map ``riesz`` (``Pi``), the ``retract``, the coordinate
 ``inner``, and the optional per-frame ``precompute`` companion. The members that need the point take the centers
 beside the frame: the frame alone does not determine the point. The frontend twins are
 :py:class:`t3toolbox.manifold.ManifoldGeometry` / ``CorewiseGeometry`` and their uniform counterparts;
@@ -147,7 +147,7 @@ class ManifoldCurvatureData:
     frame, a new gradient or a new damping changes leaf values only -- never the compilation key."""
     lift_factors:  fv_operations.LiftFactors   # the frame's damped lift factors (fv_lift_factors); eps a leaf
     point:         typ.Tuple                   # the point's cores: fv_point_cores(frame, centers) (uniform: ufv_)
-    z:             typ.Tuple                   # grad f as a doubled-rank T3: tv_to_t3(frame, misfit_gradient)
+    z:             typ.Tuple                   # grad f as a doubled-rank T3, tv_to_t3 of the Riemannian gradient
     z_sweep:       typ.Tuple                   # t3_precompute_inner_product_sweep(z, point)
     sigma_min:     NDArray                     # the smallest lift singular value (Tucker, bond; s_g if shared), shape=C
 
@@ -178,16 +178,16 @@ def _lift_sigma_min(
 
 
 def _manifold_curvature_data(
-        frame:              typ.Tuple,   # (D, U, L, R) -- an orthogonal frame
-        centers:            typ.Tuple,   # (Vc, Hc): the point's centers at the frame
-        misfit_gradient:    typ.Tuple,   # gauged coordinates of grad f (the misfit's Riemannian gradient), stack C
-        curvature_damping:  float,       # RELATIVE: eps = curvature_damping * ||X||_HS, >= 0
-        shared_data:        typ.Optional[sharing_module.SharedFrameData] = None,   # shared: the frame's companion
+        frame:                       typ.Tuple,   # (D, U, L, R) -- an orthogonal frame
+        centers:                     typ.Tuple,   # (Vc, Hc): the point's centers at the frame
+        misfit_riemannian_gradient:  typ.Tuple,   # T: gauged coordinates of grad f, stack C
+        curvature_damping:           float,       # RELATIVE: eps = curvature_damping * ||X||_HS, >= 0
+        shared_data:                 typ.Optional[sharing_module.SharedFrameData] = None,   # shared: the frame's companion
 ) -> ManifoldCurvatureData:
     """:py:meth:`ManifoldGeometryOps.curvature_precompute`'s body, without its ``d = 1`` shortcut (at
     ``d = 1`` the normal space is trivial and the term this data feeds is exactly zero). With ``shared_data``
     the lift is the TIED one (:py:func:`~t3toolbox.backend.algebra.sharing.fv_tied_lift_factors`) and
-    ``misfit_gradient`` is the shared (tied) gradient, so ``z`` is the shared ``grad f`` and the normal part
+    ``misfit_riemannian_gradient`` is the shared (tied) gradient, so ``z`` is the shared ``grad f`` and the normal part
     ``A^T r - grad f`` is the shared manifold's. The frame's boundary legs must have size 1 (the optimizers work
     there; ``ValueError`` otherwise)."""
     if shared_data is None:
@@ -196,7 +196,7 @@ def _manifold_curvature_data(
     else:
         lift_factors = sharing_module.fv_tied_lift_factors(frame, centers, curvature_damping, shared_data)
     point = fv_operations.fv_point_cores(frame, centers)
-    z = tops.tv_to_t3(frame, misfit_gradient)
+    z = tops.tv_to_t3(frame, misfit_riemannian_gradient)
     z_sweep = t3_linalg.t3_precompute_inner_product_sweep(z, point)
     return ManifoldCurvatureData(lift_factors, point, z, z_sweep, _lift_sigma_min(lift_factors))
 
@@ -282,10 +282,10 @@ def _require_aux(
         aux:  typ.Any,      # a shared geometry's precompute(frame, centers) companion, or None
         who:  str,          # the member, for the message
 ) -> typ.Any:               # aux
-    """Structural: a shared geometry's projection needs its companion, which depends on the point and not only on the
-    frame, so the projection cannot rebuild it from the frame alone."""
+    """Structural: a shared geometry's Riesz map needs its companion, which depends on the point and not only on the
+    frame, so the map cannot rebuild it from the frame alone."""
     if aux is None:
-        raise ValueError('%s: a shared geometry projects with its companion: pass aux=geom.precompute(frame, centers)'
+        raise ValueError('%s: a shared geometry needs its companion here: pass aux=geom.precompute(frame, centers)'
                          % who)
     return aux
 
@@ -310,12 +310,13 @@ class ManifoldGeometryOps(ValueHashedFields):
     """The fixed-rank T3 manifold geometry on raw ``(tucker_cores, tt_cores)`` data -- the check-free twin
     of :py:data:`t3toolbox.manifold.MANIFOLD`.
 
-    ``base_point`` is the orthonormal frame (swept left-then-right) with the point's centers, ``project`` the gauge
-    projection ``Pi``, ``retract`` the implicit truncated T3-SVD retraction, and ``inner`` the ragged coordinate dot
+    ``base_point`` is the orthonormal frame (swept left-then-right) with the point's centers, ``riesz`` the Riesz map
+    ``Pi`` (the orthogonal projection onto the gauged coordinates), ``retract`` the implicit truncated T3-SVD
+    retraction, and ``inner`` the ragged coordinate dot
     (equal to Hilbert-Schmidt on an orthonormal, gauged frame). With a non-empty ``groups`` this is the SF-T3
     geometry: ``precompute`` derives the per-frame companion
     (:py:func:`~t3toolbox.backend.algebra.sharing.fv_shared_frame_data`, built once per local model),
-    ``project`` composes the gauge projection with the tied post-pass, and ``retract`` builds the tied
+    ``riesz`` composes the gauge projection with the tied post-pass, and ``retract`` builds the tied
     doubled-rank embedding and truncates with the grouped ``t3svd``. ``inner`` / ``point_norm_sq`` /
     ``point_tangent`` are unaffected by tying (the tied subspace is linear, so the restriction of the
     metric is itself, and the base-point tangent has zero Tucker variations, hence is trivially tied)."""
@@ -372,20 +373,22 @@ class ManifoldGeometryOps(ValueHashedFields):
             frame:    typ.Tuple,   # (D, U, L, R)
             centers:  typ.Tuple,   # (Vc, Hc): the point's centers at the frame
     ) -> typ.Any:                  # the per-frame geometry companion, or None when there is none
-        """The per-frame companion ``project`` / ``retract`` reuse -- the SF-T3 shared-frame data when
+        """The per-frame companion ``riesz`` / ``retract`` reuse -- the SF-T3 shared-frame data when
         tied (it depends on the point, not only on the frame), ``None`` otherwise. Computed ONCE per local model
         (the ``sweep`` pattern) rather than once per matvec; see ``docs/contributor/precompute_and_caching.md``."""
         if not self.groups:
             return None
         return sharing_module.fv_shared_frame_data(frame, centers, self.groups)
 
-    def project(self, frame, variations, aux=None):
-        """The gauge projection ``Pi`` (plus the tied post-pass when shared). ``aux`` is this frame's
-        :py:meth:`precompute` companion, which a shared geometry needs (a ``ValueError`` without it)."""
+    def riesz(self, frame, coordinates, aux=None):
+        """The Riesz map ``T* -> T``: the vector that represents the covector with these coordinates, its gauged
+        coordinates ``Pi gamma`` (``Pi`` the orthogonal projection onto the gauged coordinates; onto the tied ones
+        when shared). ``aux`` is this frame's :py:meth:`precompute` companion, which a shared geometry needs (a
+        ``ValueError`` without it)."""
         if not self.groups:
-            return tops.tv_orthogonal_gauge_projection(frame, variations)
+            return tops.tv_orthogonal_gauge_projection(frame, coordinates)
         return tops.tv_orthogonal_gauge_projection(
-            frame, variations, shared_data=_require_aux(aux, 'ManifoldGeometryOps.project'))
+            frame, coordinates, shared_data=_require_aux(aux, 'ManifoldGeometryOps.riesz'))
 
     def retract(self, frame, centers, variations, aux=None):
         """The manifold retraction of the point ``(frame, centers)`` along ``variations``: shift the doubled-rank
@@ -528,14 +531,14 @@ class ManifoldGeometryOps(ValueHashedFields):
     # ---- the exact Hessian (hessian='exact' only) -------------------------------------------------
     def curvature_precompute(
             self,
-            frame:              typ.Tuple,                   # (D, U, L, R)
-            centers:            typ.Tuple,                   # (Vc, Hc): the point's centers at the frame
-            misfit_gradient:    typ.Tuple,                   # Pi J^T omega^2 r: the model's ONE misfit transpose
-            aux:                typ.Any,                     # self.precompute(frame, centers)
-            curvature_damping:  typ.Optional[float],         # RELATIVE to ||X||_HS; None -> DEFAULT_CURVATURE_DAMPING
+            frame:                       typ.Tuple,             # (D, U, L, R)
+            centers:                     typ.Tuple,             # (Vc, Hc): the point's centers at the frame
+            misfit_riemannian_gradient:  typ.Tuple,             # T: riesz of the misfit's derivative J^T omega^2 r
+            aux:                         typ.Any,               # self.precompute(frame, centers)
+            curvature_damping:           typ.Optional[float],   # RELATIVE to ||X||_HS; None -> DEFAULT_CURVATURE_DAMPING
     ) -> typ.Optional[ManifoldCurvatureData]:                # None iff the curvature term vanishes here (d = 1)
         """The per-frame curvature data of the exact Riemannian Hessian
-        ``H p = Pi J^T omega^2 J Pi p + Pi L^T (K_{A^T omega^2 r} - K_{grad f}) L Pi p`` at the point
+        ``H p = J^T omega^2 J p + L^T (K_{A^T omega^2 r} - K_{grad f}) L p`` (``T -> T*``) at the point
         ``(frame, centers)``: the lift ``L``'s damped factors at ``eps = curvature_damping * ||X||_HS``
         (:py:func:`~t3toolbox.backend.algebra.fv_operations.fv_lift_factors`), the point's cores, the misfit gradient as
         a doubled-rank T3 ``z`` and its inner-product sweep against the point (the tangential term ``K_{grad f}``),
@@ -549,8 +552,8 @@ class ManifoldGeometryOps(ValueHashedFields):
         group's factor, so its Hessian is the same formula through the TIED lift -- one factor direction per
         group, ``Bdot_g = M_g^{+eps} [V_i1; ...]`` against ``aux``'s stacked-``S`` SVD
         (:py:func:`~t3toolbox.backend.algebra.sharing.fv_tied_lift_factors`), its adjoint summing the group's copies --
-        with ``misfit_gradient`` the TIED gradient (what :py:meth:`project` with ``aux`` returns), so the
-        normal part is the shared manifold's; ``hvp``'s outer projection ties the result. The smallest lift
+        with ``misfit_riemannian_gradient`` the TIED gradient (what :py:meth:`riesz` with ``aux`` returns), so the
+        normal part is the shared manifold's. The smallest lift
         singular value then reads each group's spectrum ``s_g`` in place of its modes' own. A zero-padded
         restart's new ``s_g`` levels filter to exactly 0, so the gated tied channel gets no curvature."""
         cd = DEFAULT_CURVATURE_DAMPING if curvature_damping is None else float(curvature_damping)
@@ -560,8 +563,8 @@ class ManifoldGeometryOps(ValueHashedFields):
         if len(frame[0]) == 1:
             return None
         if not self.groups:
-            return _manifold_curvature_data(frame, centers, misfit_gradient, cd)
-        return _manifold_curvature_data(frame, centers, misfit_gradient, cd,
+            return _manifold_curvature_data(frame, centers, misfit_riemannian_gradient, cd)
+        return _manifold_curvature_data(frame, centers, misfit_riemannian_gradient, cd,
                                         shared_data=aux if aux is not None else self.precompute(frame, centers))
 
     def lift(self, frame, variations, curvature_data):
@@ -590,7 +593,7 @@ class CorewiseGeometryOps(ValueHashedFields):
     **The frame is the point** ``(B, G)`` itself (graded messages, P16): the engine reads a pair of core tuples as a
     corewise call, with one basis on each edge and each sweep run once
     (:py:func:`~t3toolbox.backend.sampling.sampling_variables.frame_form`). There is no gauge, and the retraction is additive
-    (``cores += variations``). With a non-empty ``groups`` the projection is the per-group arithmetic mean (the
+    (``cores += variations``). With a non-empty ``groups`` the Riesz map is the per-group arithmetic mean (the
     corewise coordinates are raw factor copies, so that IS the orthogonal projection onto the tied subspace) and the
     additive retraction preserves tying exactly, so ``retract`` only mean-ties its input first -- a bitwise no-op on
     already-tied input.
@@ -634,16 +637,16 @@ class CorewiseGeometryOps(ValueHashedFields):
         """No per-frame companion on this geometry -- the tied mean needs only the static partition."""
         return None
 
-    def project(self, frame, variations, aux=None):
-        """The gauge projection: the identity (Euclidean core space), or the per-group mean when tied."""
+    def riesz(self, frame, coordinates, aux=None):
+        """The Riesz map: the identity (Euclidean core space), or the per-group mean when tied."""
         if not self.groups:
-            return variations
-        return sharing_module.fv_share_tucker_variations_corewise(variations, self.groups)
+            return coordinates
+        return sharing_module.fv_share_tucker_variations_corewise(coordinates, self.groups)
 
     def retract(self, frame, centers, variations, aux=None):
         """The additive retraction ``(B, G) += variations`` (mean-tied first when shared, which keeps
         tied-in giving tied-out; the group's factors come back as one aliased array)."""
-        new = cw.corewise_add(self.point_cores(frame, centers), self.project(frame, variations))
+        new = cw.corewise_add(self.point_cores(frame, centers), self.riesz(frame, variations))
         if not self.groups:
             return new
         return (t3_alias_tied_tucker_factors(new[0], self.groups), new[1])
@@ -659,7 +662,7 @@ class CorewiseGeometryOps(ValueHashedFields):
         return cw.corewise_stack_dot(x_cores, x_cores, x_cores[0][0].ndim - 2)
 
     def point_tangent(self, frame, centers):
-        """The cores ``(B, G)`` as a tangent (the projection is the identity here; ``X_ref = 0``)."""
+        """The cores ``(B, G)`` as a tangent (``X_ref = 0``)."""
         return self.point_cores(frame, centers)
 
     def point_data(
@@ -677,7 +680,7 @@ class CorewiseGeometryOps(ValueHashedFields):
         return None
 
     # ---- the exact Hessian (hessian='exact' only) -------------------------------------------------
-    def curvature_precompute(self, frame, centers, misfit_gradient, aux, curvature_damping):
+    def curvature_precompute(self, frame, centers, misfit_riemannian_gradient, aux, curvature_damping):
         """``()``: the corewise exact Hessian is ``J^T omega^2 J + K_{A^T omega^2 r}`` (the full Hessian of
         ``f o Phi``), with no lift and no tangential term, so there is no per-frame data -- and nothing for a
         ``curvature_damping`` to damp (a non-``None`` value raises, rather than being silently ignored)."""
@@ -748,15 +751,16 @@ def _uniform_lift_sigma_min(
 
 
 def _uniform_manifold_curvature_data(
-        frame_data:         typ.Tuple,   # uniform frame .data -- an orthogonal frame, stack C
-        centers:            typ.Tuple,   # (Vc_sc, Hc_sc): the point's centers at the frame
-        misfit_gradient:    typ.Tuple,   # bare gauged variation supercore pair of grad f, stack C
-        curvature_damping:  float,       # RELATIVE: eps = curvature_damping * ||X||_HS, >= 0
-        shared_data:        typ.Optional[sharing_module.SharedFrameData] = None,   # shared: the UNIFORM companion
+        frame_data:                  typ.Tuple,   # uniform frame .data -- an orthogonal frame, stack C
+        centers:                     typ.Tuple,   # (Vc_sc, Hc_sc): the point's centers at the frame
+        misfit_riemannian_gradient:  typ.Tuple,   # bare gauged variation supercore pair of grad f, stack C
+        curvature_damping:           float,       # RELATIVE: eps = curvature_damping * ||X||_HS, >= 0
+        shared_data:                 typ.Optional[sharing_module.SharedFrameData] = None,   # shared: the UNIFORM companion
 ) -> ManifoldCurvatureData:
     """:py:meth:`UniformManifoldGeometryOps.curvature_precompute`'s body (no ``d = 1`` shortcut): the uniform
     lift factors (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_lift_factors`; with ``shared_data`` the TIED ones,
-    :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_tied_lift_factors`, and ``misfit_gradient`` the tied gradient),
+    :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_tied_lift_factors`, and ``misfit_riemannian_gradient``
+    the tied gradient),
     the point's cores (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_point_cores`, the layout of the lift's
     output), ``grad f`` as a doubled-rank uniform T3 ``z`` (masked once) and its inner-product sweep against the point,
     and the real-slot ``sigma_min``. The fields are the ragged :py:class:`ManifoldCurvatureData`'s, supercore-valued;
@@ -767,7 +771,7 @@ def _uniform_manifold_curvature_data(
                                                        who='UniformManifoldGeometryOps.curvature_precompute')
     else:
         lift_factors = ufv_operations.ufv_tied_lift_factors(frame_data, centers, curvature_damping, shared_data)
-    variations = (misfit_gradient[0], misfit_gradient[1], tuple(frame_data[4]),
+    variations = (misfit_riemannian_gradient[0], misfit_riemannian_gradient[1], tuple(frame_data[4]),
                   ufv_masking.ufv_variation_masks(frame_data[5]))
     z = utv_ops.utv_to_ut3(frame_data, variations)
     z = tuple(ut3_masking.ut3_apply_masks(z)) + (z[2], z[3])
@@ -911,15 +915,15 @@ class UniformManifoldGeometryOps(ValueHashedFields):
             return None
         return sharing_module.ufv_shared_frame_data(frame_data, centers, self.groups)
 
-    def project(self, frame_data, var_sc, aux=None):
-        """The gauge projection ``Pi`` (plus the tied post-pass when shared, which needs ``aux``, this frame's
-        :py:meth:`precompute` companion); bare pair in and out."""
+    def riesz(self, frame_data, var_sc, aux=None):
+        """The Riesz map ``Pi`` (see :py:meth:`ManifoldGeometryOps.riesz`; the tied post-pass when shared, which
+        needs ``aux``, this frame's :py:meth:`precompute` companion); bare pair in and out."""
         variations = self._variations(var_sc)
         if not self.groups:
             gauged = utv_ops.utv_orthogonal_gauge_projection(frame_data, variations)
         else:
             gauged = utv_ops.utv_orthogonal_gauge_projection(
-                frame_data, variations, shared_data=_require_aux(aux, 'UniformManifoldGeometryOps.project'))
+                frame_data, variations, shared_data=_require_aux(aux, 'UniformManifoldGeometryOps.riesz'))
         return (gauged[0], gauged[1])
 
     def retract(self, frame_data, centers, var_sc, aux=None):
@@ -1082,11 +1086,11 @@ class UniformManifoldGeometryOps(ValueHashedFields):
     # ---- the exact Hessian (hessian='exact' only) -------------------------------------------------
     def curvature_precompute(
             self,
-            frame_data:         typ.Tuple,                   # uniform frame .data = (D, U, L, R, shape, masks)
-            centers:            typ.Tuple,                   # (Vc_sc, Hc_sc): the point's centers at the frame
-            misfit_gradient:    typ.Tuple,                   # bare pair Pi J^T omega^2 r: the ONE misfit transpose
-            aux:                typ.Any,                     # self.precompute(frame_data, centers)
-            curvature_damping:  typ.Optional[float],         # RELATIVE to ||X||_HS; None -> DEFAULT_CURVATURE_DAMPING
+            frame_data:                  typ.Tuple,             # uniform frame .data = (D, U, L, R, shape, masks)
+            centers:                     typ.Tuple,             # (Vc_sc, Hc_sc): the point's centers at the frame
+            misfit_riemannian_gradient:  typ.Tuple,             # T, bare pair: riesz of the misfit's J^T omega^2 r
+            aux:                         typ.Any,               # self.precompute(frame_data, centers)
+            curvature_damping:           typ.Optional[float],   # RELATIVE to ||X||_HS; None -> DEFAULT_CURVATURE_DAMPING
     ) -> typ.Optional[ManifoldCurvatureData]:                # None iff the curvature term vanishes here (d = 1)
         """The uniform twin of :py:meth:`ManifoldGeometryOps.curvature_precompute`: the same per-frame data on
         the supercores -- the lift factors (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_lift_factors`), the
@@ -1097,7 +1101,8 @@ class UniformManifoldGeometryOps(ValueHashedFields):
 
         **Shared** (``groups``): the ragged geometry's tied lift on the supercores
         (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_tied_lift_factors`, against ``aux``, the frame's uniform
-        companion), with ``misfit_gradient`` the tied gradient; each group's filter is zeroed on the companion's
+        companion), with ``misfit_riemannian_gradient`` the tied gradient; each group's filter is zeroed on the
+        companion's
         padded ``s_g`` levels by the frame's masks (an SVD does not guarantee exact zeros there), and
         ``sigma_min`` reads the group's REAL ``s_g`` levels in place of its modes' own spectra. A zero-padded
         restart's new levels are real and filter to exactly 0, as on the ragged layer."""
@@ -1108,9 +1113,9 @@ class UniformManifoldGeometryOps(ValueHashedFields):
         if frame_data[0].shape[0] == 1:
             return None
         if not self.groups:
-            return _uniform_manifold_curvature_data(frame_data, centers, misfit_gradient, cd)
+            return _uniform_manifold_curvature_data(frame_data, centers, misfit_riemannian_gradient, cd)
         return _uniform_manifold_curvature_data(
-            frame_data, centers, misfit_gradient, cd,
+            frame_data, centers, misfit_riemannian_gradient, cd,
             shared_data=aux if aux is not None else self.precompute(frame_data, centers))
 
     def lift(self, frame_data, var_sc, curvature_data):
@@ -1232,16 +1237,16 @@ class UniformCorewiseGeometryOps(ValueHashedFields):
         """No per-frame companion on this geometry."""
         return None
 
-    def project(self, frame_data, var_sc, aux=None):
-        """The identity (Euclidean core space), or the per-group mean when tied; a new direction, so its padding is
-        selected to zero."""
+    def riesz(self, frame_data, var_sc, aux=None):
+        """The Riesz map: the identity (Euclidean core space), or the per-group mean when tied; a new direction, so
+        its padding is selected to zero."""
         if self.groups:
             var_sc = sharing_module.ufv_share_tucker_variations_corewise(self._variations(var_sc), self.groups)[:2]
         return _select_real_slots(ufv_masking.ufv_apply_variations_masks, var_sc[:2], self._variations(var_sc)[2:])
 
     def retract(self, frame_data, centers, var_sc, aux=None):
         """The additive retraction (mean-tied first when shared, which keeps tied-in giving tied-out)."""
-        return _uniform_additive_retraction(self.point_cores(frame_data, centers), self.project(frame_data, var_sc),
+        return _uniform_additive_retraction(self.point_cores(frame_data, centers), self.riesz(frame_data, var_sc),
                                             (self.shape, self.masks))
 
     def inner(self, a_sc, b_sc):
@@ -1253,7 +1258,7 @@ class UniformCorewiseGeometryOps(ValueHashedFields):
         return self.inner(x_sc, x_sc)
 
     def point_tangent(self, frame_data, centers):
-        """The cores ``(B, G)`` as a tangent (the projection is the identity here)."""
+        """The cores ``(B, G)`` as a tangent."""
         return self.point_cores(frame_data, centers)
 
     def point_data(
@@ -1270,10 +1275,10 @@ class UniformCorewiseGeometryOps(ValueHashedFields):
         return None
 
     # ---- the exact Hessian (hessian='exact' only) -------------------------------------------------
-    def curvature_precompute(self, frame_data, centers, misfit_gradient, aux, curvature_damping):
+    def curvature_precompute(self, frame_data, centers, misfit_riemannian_gradient, aux, curvature_damping):
         """``()``, as :py:meth:`CorewiseGeometryOps.curvature_precompute` (no lift, no tangential term; a
         non-``None`` ``curvature_damping`` raises). Shared (``groups``) as well: the exact Hessian is then the
-        per-group mean of the plain one -- the model's outer :py:meth:`project` -- with nothing per frame."""
+        per-group mean of the plain one (the Riesz map applied to it), with nothing per frame."""
         if curvature_damping is not None:
             raise ValueError("curvature_damping has no effect on a corewise geometry (there is no lift to damp)")
         return ()

@@ -97,10 +97,10 @@ to `1e-8` of itself, has the right norm in safe mode. (The backend `tv_gauge_res
 >>> model = fitting.local_model(M, oracle, batch, x0.to_t3(), hessian='exact', frame=x0)
 >>> p = M.randn(model.frame)
 >>> p = p / float(M.norm(p))
->>> grad_at = lambda t: M.project_ambient(model.frame, model_at(M.retract(x0, p * t)).gradient.to_t3())
+>>> grad_at = lambda t: M.project_ambient(model.frame, M.riesz(model_at(M.retract(x0, p * t)).gradient).to_t3())
 >>> h = 1e-5
 >>> H_fd = (grad_at(h) - grad_at(-h)) / (2 * h)     # central difference of the Riemannian gradient
->>> Hp = model.hessian(p)
+>>> Hp = M.riesz(model.hessian(p))                   # the covector H p, as the vector that represents it
 >>> print(bool(M.norm(H_fd - Hp) < 1e-6 * M.norm(Hp)))   # the near-cancelling difference, in safe mode
 True
 >>> diff = H_fd - Hp
@@ -172,7 +172,7 @@ would silently discard the differences), so safe mode checks it at the entry poi
 
 | op | precondition |
 |---|---|
-| `gradient`, `gn_hessian(p)`, `jacobian(p)`, `gn_quadratic(p)`, `evaluate(p)` | **FRAMES** — `p` must live at the model's frame (checked numerically, identity fast path). The frame's orthogonality is a construction invariant (`geometry.base_point(x)` produces it), not a per-op check. |
+| `gradient`, `gn_hessian(p)`, `jacobian(p)`, `gn_quadratic(p)`, `evaluate(p)` | **FRAMES** — `p` must live at the model's frame (checked numerically, identity fast path). The frame's orthogonality is a construction invariant (`geometry.base_point(x)` produces it), not a per-op check. Any coordinates of `p` will do (the model gauges them); on a shared manifold geometry `p` must be a tangent of the shared manifold (**TIED tangent coordinates**, checked in safe mode). |
 | `hessian(p)`, `quadratic(p)`, `curvature_hessian(p)`, `curvature_quadratic(p)`, `retract(p)` | **FRAMES** (the same check). `curvature_*` on a Gauss-Newton model is a **structural** error, as is building an exact model from a kind without `corewise_hessian` or a geometry without the four exact-mode members. `retract` adds the geometry's own preconditions. |
 
 ### The exact Hessian (`hessian='exact'`)

@@ -59,12 +59,12 @@ doing. Creating a new channel for a gain under a percent usually is not.
    decision worth raising rather than a refactor.
 2. **Keep a recompute fallback** (`aux=None`) so that a standalone call stays correct, as the
    geometries' `retract(frame, centers, ..., aux=None)` does. Where the inputs cannot rebuild the object, the
-   call raises instead: a shared geometry's `project(frame, ..., aux=None)` has no centers to build its
+   call raises instead: a shared geometry's `riesz(frame, ..., aux=None)` has no centers to build its
    companion from.
 3. **Arrays travel as pytree leaves**; only hashable statics go in aux.
 4. **Check every place that consumes it.** A caller that omits the aux either recomputes the object
    every time or, where it cannot, raises: a shared geometry's `retract` called without `aux` rebuilds
-   the companion on every call, and its `project` refuses.
+   the companion on every call, and its `riesz` refuses.
 
 ## Not built: fusing the retraction with the next base point
 

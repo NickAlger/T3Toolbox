@@ -177,7 +177,7 @@ Python control flow on traced values. The two remedies combine; the body-level o
 helps everywhere.
 
 **Where jitting the caller is the right remedy.** Conjugate gradients in `optimizers` read the
-model's Hessian-apply, the geometry's inner product, the CG tolerance, the iteration cap and the
+model's Hessian-apply and Riesz map, the geometry's inner product, the CG tolerance, the iteration cap and the
 Steihaug radius. Three of those change every Newton iteration, so principle 5 applies; but a
 module-level body alone does not help, because the cache it would hit is keyed on identity.
 
@@ -186,8 +186,8 @@ So the boundary is moved as well as the body. `_cg_core` is a plain function of
 then jax's own: the model's pytree structure, whose aux is value-hashed, and the argument shapes.
 `tol`, `maxiter` and `radius` are traced arguments, so they cannot go stale. The loop bodies
 (`_cg_cond`, `_cg_body`) are module-level, so the same pair drives the eager loop: the state is
-`(p, r, d, rs, i, ok, local_model, tol2, maxiter, radius, boundary)`, every branch is a `where` (a
-boundary step, a nonpositive-curvature stop), and a radius of `inf` gives plain CG (bit for bit
+`(p, r, d, rr, i, ok, local_model, tol2, maxiter, radius, boundary)`, every branch is a `where` (a
+boundary step, a nonpositive-curvature stop), and a radius of `inf` gives plain CG on the tangent space (bit for bit
 eagerly, to rounding under jit). On the uniform probe-derivative Newton-CG path this took the
 compiles per Newton iteration from 1 to 0.
 

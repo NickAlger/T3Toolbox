@@ -27,12 +27,12 @@ The measurements from the verification runs are in
 
 ## The formula, and where each piece lives
 
-At a point `X = Φ(θ)` with orthogonal frame `(D, U, L, R)` (`T3Frame.data`), gauged coordinates
-`v = (V_i, H_i)` and the gauge projection `Π`, the exact Riemannian Hessian of
-`f(X) = ½⟨A X − y, M (A X − y)⟩` (`M` the data metric, `γ·block_weight²·full_weight²`) is
+At a point `X = Φ(θ)` with orthogonal frame `(D, U, L, R)` (`T3Frame.data`) and gauged coordinates
+`p = (V_i, H_i)`, the exact Riemannian Hessian of `f(X) = ½⟨A X − y, M (A X − y)⟩` (`M` the data metric,
+`γ·block_weight²·full_weight²`) maps the vector `p` to the covector
 
 ```
-H p = Π 𝒥ᵀM𝒥 Π p  +  Π Lᵀ (K_{AᵀMr} − K_{grad f}) L Π p  +  H_R p
+H p = 𝒥ᵀM𝒥 p  +  Lᵀ (K_{AᵀMr} − K_{grad f}) L p  +  H_R p            (T → T*)
 ```
 
 the Gauss-Newton term plus the Weingarten term (Absil, Mahony & Trumpf 2013, "An extrinsic look at the
@@ -48,16 +48,25 @@ retraction.
 | the filter `f(σ) = σ/(σ²+ε²)`, clipped, `f(0) = 0` | `linalg.filtered_reciprocal`, `damped_pseudo_inverse` | `ε = curvature_damping·‖X‖_HS`; `eps=None` is the tied solve's filter, bit for bit |
 | `K_c θ̂ = d/ds ∇_θ⟨c, S(Φ(θ + sθ̂))⟩` | `t3_{probe,apply,entries}_corewise_hessian` and the `ut3_*` twins (`backend/sampling/`), each one engine call wanting `Kp`; in a fit, the oracle's `Kp` | the two-hole sweep; raw `K + C` |
 | `Z = grad f` as a doubled-rank T3; `K_Z θ̂` | `tv_to_t3(frame, g)`; `t3_linalg.t3_inner_product_corewise_hessian[_from_sweep]` | the geometry's `tangential_curvature` |
-| the model | `backend.optimization.optimizers.LocalModel.hvp`, `curvature_hvp`; `optimizers.local_model(..., hessian='exact')` | `hvp` projects `𝒥ᵀz + y` once |
+| the model | `backend.optimization.optimizers.LocalModel.hvp`, `curvature_hvp`; `optimizers.local_model(..., hessian='exact')` | a covector, no Riesz map; `p` must be gauged (below) |
 | corewise exact | `GN + K_{AᵀMr}` | no lift and no gradient term: the plain Hessian of `f ∘ Φ` |
-| regularizer | `H_R = λΠ` | already exact (`X` lies in its own tangent space); the curvature uses the **misfit** gradient only |
+| regularizer | `H_R p = λp` (the lowered `p`, on gauged coordinates) | already exact (`X` lies in its own tangent space); the curvature uses the **misfit** gradient only |
 
 The curvature part of `LocalModel.hvp` (with `_curvature_from`) is four calls, each a member of the
-geometry or the oracle: `θ̂ = geom.lift(frame, Πp, data)`; one `oracle.query(..., ('JtJp', 'Kp'),
+geometry or the oracle: `θ̂ = geom.lift(frame, p, data)`; one `oracle.query(..., ('JtJp', 'Kp'),
 core_directions=θ̂)`, shared with the Gauss-Newton product; `k = Kp − geom.tangential_curvature(frame, θ̂,
 data)` (`None` on corewise); and `y = geom.lift_transpose(frame, k, data)`. Everything specific to T3s is
 behind those members, so `backend/optimization/optimizers.py` imports no T3 module. A change that needs
 T3 knowledge in the optimizer probably belongs in the geometry.
+
+**The exact product needs gauged coordinates.** The Gauss-Newton term reads only the vector (`𝒥 p` is the
+same for every representative of `p`). The curvature term reads `p` through the lift, and there the coordinates
+matter on the shared manifold: adding a gauge direction to a tied `p` moves `Lᵀ K_N L p`, as a covector, by 2 to 4
+per cent (the tied lift reads the Tucker coordinates). On the unshared manifold it does not, up to the damping: at
+`curvature_damping = 0` the covector moves by 5e-15, at the default `1e-6` by about 1e-9 (a vertical lifted
+direction has zero normal curvature, `K_N L p_vert = 0`; the damped lift is not exactly the undamped one). So every
+member of the model that takes a vector requires gauged coordinates (tied on a shared geometry). Newton-CG's iterates
+are gauged, being Riesz images; the frontend model gauges a tangent before handing it down.
 
 ## The lift and its one-sided exactness
 
@@ -124,9 +133,9 @@ dotted zippers `tt_zipper_tangent_*`. Its cost does not depend on the number of 
 
 ## Model-level rules
 
-**The misfit gradient is computed once.** Exact mode costs no second transpose: `local_model` computes
-`g = Π 𝒥ᵀMr` once and stores it in `CurvatureState.misfit_gradient`, and both `LocalModel.gradient`
-(plus `g_R`) and the geometry's `curvature_precompute` read it. So an exact model's gradient is the
+**The misfit gradient is computed once.** Exact mode costs no second transpose: `local_model` computes the
+covector `g = 𝒥ᵀMr` once and stores it in `CurvatureState.misfit_gradient`; `LocalModel.gradient` (plus `g_R`)
+reads it, and the geometry's `curvature_precompute` is given its Riesz image. So an exact model's gradient is the
 Gauss-Newton one bit for bit, and the overhead per Newton step is the `Z` build, one T3-to-T3 sweep and
 `2d − 1` small SVDs (the lift's `d` Tucker and `d − 1` bond pseudo-inverses).
 
@@ -176,7 +185,7 @@ numerically, and a test checks this. The manifold geometry's `curvature_precompu
 
 ## The canonical zero-point frame (the default Newton reference)
 
-The default Newton reference (`g0_reference='zero'` on the manifolds) is `‖Π𝒥ᵀ(−ω²y)‖` at the zero
+The default Newton reference (`g0_reference='zero'` on the manifolds) is `‖Π𝒥ᵀ(−ω²y)‖` (`Π` the Riesz map) at the zero
 tensor of `x0`'s ranks. At `X = 0` every orthonormal completion is a valid frame, and the gradient norm
 depends on the choice, so the library fixes one: `fv_zero_point_frame(frame, groups, seed=ZERO_FRAME_SEED)`.
 Per sharing group `g` (a singleton is its own group), with `k_g` its first mode index:
@@ -251,8 +260,8 @@ square, so the tests use **group-ceiling** structures (a group rank above some m
   The group part of the lift stays exact there (a tied tangent's group coordinates lie in the range of
   `M_g`; 8.8e-16).
 - **The uniform padded `s_g` mask**: [`sharing_internals.md`](sharing_internals.md#the-uniform-mirror).
-- **The shared corewise geometry** needs no lift: its exact Hessian is the plain one followed by its
-  `project`, a per-group mean, applied to `K θ̂`. The shared retraction's second order is measured
+- **The shared corewise geometry** needs no lift: its exact Hessian on a tied direction is the plain one; its
+  Riesz map, a per-group mean, turns the result into a tied direction. The shared retraction's second order is measured
   (O(h²) finite differences), not proven.
 
 ## The gauge check of a difference
@@ -267,13 +276,15 @@ take one explicitly.
 ## The trust region (Steihaug–Toint)
 
 One CG body serves both step controls: its state carries `radius` and `boundary`, and with
-`radius = inf` it is the plain CG, bit for bit on eager numpy. Steihaug stops on the boundary at
+`radius = inf` it is plain CG on the tangent space, bit for bit on eager numpy (the Riesz map once per iteration:
+[`fitting_internals.md`](fitting_internals.md#the-newton-system-and-its-solver)). Steihaug stops on the boundary at
 nonpositive curvature or when the next iterate would leave the region; a boundary stop is not a
 truncation (`cg_truncated` excludes it).
 
 Each row makes one trial `retract(p)`, accepted when `ρ > 0.1`. The radius rules and constants (0.1,
 0.25, 0.75; `¼‖p‖`; `2Δ`; `Δ_max = 10⁴Δ0`; `Δ0` the Gauss-Newton Cauchy length `‖g‖³/⟨g, H_GN g⟩`) are the
-module constants `_TR_*` in `backend/optimization/optimizers.py`. A descent-guard step with scale < 1
+module constants `_TR_*` in `backend/optimization/optimizers.py`. `‖g‖` is the norm of the gradient's Riesz
+image, and the descent guard steps along `−riesz(g)`. A descent-guard step with scale < 1
 counts as a boundary step for the `2Δ` rule. `pHp` is `gn_quadratic(p) + curvature_quadratic(p)` with one
 two-hole (`== lm.quadratic(p)`).
 

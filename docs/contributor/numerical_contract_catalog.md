@@ -32,9 +32,11 @@ orthogonal frame and gauges its operands, and `MANIFOLD.norm` checks the orthogo
   relabels the variations, not the represented step).
 - **`MANIFOLD.riesz` and `T3Tangent.gauged` need an orthogonal frame**: only then are the gauge
   projections the HS-orthogonal one and the tangent-preserving one.
-- **`fitting.LocalModel`** checks only same-frame per call. The frame's orthogonality is a construction
-  invariant (`geometry.base_point(x)` produces it), and `evaluate` and the quadratic forms pair through
-  `coordinate_dot`, the coordinate metric, so they make no HS claim to check.
+- **`fitting.LocalModel`** checks same-frame per call, and on a shared manifold geometry that a step is a tied
+  vector (an untied one gives the Hessian of a vector outside the shared tangent space, off by 1 to 11 % in a
+  measured case). The frame's orthogonality is a construction invariant (`geometry.base_point(x)` produces it),
+  and `evaluate` and the quadratic forms pair through `coordinate_dot`, the coordinate metric, so they make no
+  HS claim to check.
 - **Minimal rank is a precondition of nothing.** Each operation was compared on a minimal and a
   non-minimal orthogonal frame against the dense oracle (the table in the user page): orthogonal plus
   gauged suffices everywhere. Minimal rank survives as the `retract` rank-preservation caveat and as

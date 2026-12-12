@@ -354,8 +354,9 @@ find a T3 of the chosen ranks that matches them.
 - ``fitting.LocalModel`` is the geometry-generic local model: gradient, Hessian-vector products --
   Gauss-Newton by default, the exact Riemannian Hessian with ``hessian='exact'`` -- and retraction at a
   base point, over either the ``MANIFOLD`` or ``COREWISE`` geometry. One class serves both
-  representations -- hand it a ragged ``TuckerTensorTrain`` and its gradient is a ``T3Tangent``, hand it
-  a ``UniformTuckerTensorTrain`` and you get a ``UT3Tangent``. (Its backend twin, which works on raw
+  representations -- on the manifold, hand it a ragged ``TuckerTensorTrain`` and its gradient is a
+  ``T3Cotangent`` (``MANIFOLD.riesz`` of it is the Riemannian gradient), hand it a
+  ``UniformTuckerTensorTrain`` and you get a ``UT3Cotangent``. (Its backend twin, which works on raw
   ``.data`` tuples, is ``backend.optimization.optimizers.LocalModel``.)
 - The six factories -- ``entries_model`` / ``apply_model`` / ``probe_model`` and their
   ``*_derivatives_model`` twins -- assemble the model from sample data.

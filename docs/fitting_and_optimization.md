@@ -17,13 +17,15 @@ combinatorial code**:
 | axis | what it answers | the object |
 |---|---|---|
 | **kind** | *what* you measure | `SamplingKind` — the bare Jacobian `𝒥`, its transpose `𝒥ᵀ`, the point op `S(x)`, the `‖·‖²` reduction |
-| **geometry** | *where* you optimize | `Geometry` — the frame `frame(x)`, the gauge projector `Π`, the `retract` |
+| **geometry** | *where* you optimize | `Geometry` — the frame `base_point(x)`, the Riesz map `riesz` (`Π`), the `retract` |
 | **draw** | *how* you subsample | a `draw(rng) → (sample_B, data_B)` function |
 | **optimizer** | *how* you step | `gradient_descent` / `mc_sgd` / `adam` / `newton_cg` |
 
-The Gauss-Newton model that the optimizers consume — `m(p) = c + gᵀp + ½ pᵀ(JᵀJ)p` — is built by composing
-the **kind** (the bare `𝒥`/`𝒥ᵀ`) with the **geometry** (the gauge `Π`): the Riemannian forward is
-`J = 𝒥∘Π` and the gradient is `Jᵀr = Π∘𝒥ᵀr`. Neither axis knows about the other.
+The Gauss-Newton model that the optimizers consume — `m(p) = c + ⟨g, p⟩ + ½⟨H p, p⟩` — is the **Newton system**
+`H p = −g`, with `H = 𝒥ᵀω²𝒥: T → T*` and `g = 𝒥ᵀω²r` in `T*`, built from the **kind** alone (the bare `𝒥`/`𝒥ᵀ`):
+the gradient and the Hessian products are covectors. The **geometry** supplies the Riesz map `Π: T* → T`, which turns
+a covector into a direction (the Riemannian gradient is `Π g`); Newton-CG applies it once per CG iteration. Neither axis
+knows about the other.
 
 ---
 
@@ -158,14 +160,15 @@ If you want to write your own iteration (a custom trust region, a different line
 >>> oracle = fitting.LeastSquaresOracle()                            # the objective ½‖apply(x) − y‖²
 >>> batch = fitting.LeastSquaresBatch('apply', (), ww, data)         # its data: apply at no jets
 >>> model = fitting.local_model(t3m.MANIFOLD, oracle, batch, x)
->>> g  = model.gradient                   # Π 𝒥ᵀr   (a gauged T3Tangent)
+>>> g  = model.gradient                   # 𝒥ᵀr, a covector (T3Cotangent)
 >>> v  = t3m.MANIFOLD.randn(model.frame)  # any tangent at the model's frame
->>> Hv = model.gn_hessian(v)              # Π 𝒥ᵀ𝒥Π v (the GN normal operator; symmetric PSD)
+>>> Hv = model.gn_hessian(v)              # 𝒥ᵀ𝒥 v, a covector (the GN normal operator; symmetric PSD)
 >>> q  = model.gn_quadratic(v)            # ‖Jv‖²   (ONE forward — the cheap Cauchy/line-search denominator)
->>> bool(np.allclose(float(q), float(v.coordinate_dot(Hv))))        # vᵀHv = ‖Jv‖², one forward vs two
+>>> bool(np.allclose(float(q), float(Hv.pair(v))))                  # ⟨Hv, v⟩ = ‖Jv‖², one forward vs two
 True
->>> α  = float(g.coordinate_dot(g)) / float(model.gn_quadratic(g))  # the Cauchy step length
->>> x_new = model.retract(-α * g)
+>>> d  = t3m.MANIFOLD.riesz(g)            # the Riemannian gradient, a gauged T3Tangent
+>>> α  = float(t3m.MANIFOLD.inner(d, d)) / float(model.gn_quadratic(d))  # the Cauchy step length
+>>> x_new = model.retract(-α * d)
 >>> bool(0.5 * np.sum((x_new.apply(ww) - data) ** 2) < float(model.objective_value))
 True
 
@@ -173,9 +176,10 @@ True
 
 `fitting.local_model(geometry, oracle, batch, x)` takes any oracle and its batch: the kind (`'apply'`, `'entries'`,
 `'probe'`) and the jet shape `order` are the oracle's; the sample, the data and an optional weight (§4.6) the batch's.
-The model is generic over the geometry — pass `t3m.MANIFOLD` or `t3m.COREWISE`. Everything in and out is a
-`T3Tangent` at `model.frame`. The build queries the oracle once and keeps what it computed, so an inner CG does not
-repeat the sweep per matvec.
+The model is generic over the geometry — pass `t3m.MANIFOLD` or `t3m.COREWISE`. Steps are `T3Tangent`s at
+`model.frame`; on a manifold geometry the gradient and the Hessian products are `T3Cotangent`s there (each member that
+takes a step reads the vector, whatever coordinates represent it), on a corewise one they are tangents. The build
+queries the oracle once and keeps what it computed, so an inner CG does not repeat the sweep per matvec.
 
 `local_model` also takes `hessian='gauss_newton'` (the default) or `'exact'`, and the model it returns is a
 `fitting.LocalModel` in that **mode** — derived, never stored: `model.is_exact`. The exact model adds the
@@ -183,11 +187,11 @@ curvature term of §4.12 to the Hessian actions and leaves everything else as it
 
 | member | Gauss-Newton model | exact model (`hessian='exact'`) |
 |---|---|---|
-| `objective_value`, `gradient`, `jacobian(p)` | `½‖ω⊙r‖²` (+ `ρ`), `Π𝒥ᵀω²r` (+ `g_R`), `𝒥Πp` | the same (the gradient bit for bit) |
+| `objective_value`, `gradient`, `jacobian(p)` | `½‖ω⊙r‖²` (+ `ρ`), `𝒥ᵀω²r` (+ `g_R`, a covector), `𝒥p` | the same (the gradient bit for bit) |
 | `gn_hessian(p)`, `gn_quadratic(p)` | the Gauss-Newton action / form | the same — the Gauss-Newton term alone |
 | `hessian(p)`, `quadratic(p)` | `gn_hessian(p)`, `gn_quadratic(p)` | plus the curvature term: the exact Riemannian Hessian |
 | `curvature_hessian(p)`, `curvature_quadratic(p)` | raise (structural) | the curvature term alone (it can be negative) |
-| `evaluate(p)` | `c + gᵀp + ½ gn_quadratic(p)` | `c + gᵀp + ½ quadratic(p)` |
+| `evaluate(p)` | `c + ⟨g, p⟩ + ½ gn_quadratic(p)` | `c + ⟨g, p⟩ + ½ quadratic(p)` |
 | `retract(p)` | `geometry.retract(p)` at the model's frame | the same |
 
 ```python
@@ -197,7 +201,7 @@ curvature term of §4.12 to the Hessian actions and leaves everything else as it
 >>> bool(np.allclose(float(emodel.quadratic(v)),                    # exact = Gauss-Newton + curvature
 ...                  float(emodel.gn_quadratic(v) + emodel.curvature_quadratic(v))))
 True
->>> bool(np.allclose(float(emodel.quadratic(v)), float(v.coordinate_dot(emodel.hessian(v)))))
+>>> bool(np.allclose(float(emodel.quadratic(v)), float(emodel.hessian(v).pair(v))))
 True
 
 ```
@@ -229,7 +233,7 @@ unconstrained Python/numpy — or write it in jax on device-resident data to kee
 
 | | **`MANIFOLD`** | **`COREWISE`** |
 |---|---|---|
-| optimizes | on the fixed-rank manifold (the gauge `Π` makes `g`/`H` Riemannian) | the raw cores `(B,G,G,G)`, Euclidean metric |
+| optimizes | on the fixed-rank manifold (the Riesz map `Π` turns `g` into the Riemannian gradient) | the raw cores `(B,G,G,G)`, Euclidean metric |
 | retraction | implicit truncated T3-SVD | additive (`cores += step`) |
 | start `x0` | the **zero** tensor (orthonormal frame completion makes `J≠0`) | **nonzero** small random (zero cores ⇒ `J=0`) |
 | pairs with | `newton_cg`, `mc_sgd` (the gauged `H` is PD) | `adam`, scipy/optax bridges (the corewise `H` is gauge-singular) |
@@ -259,7 +263,7 @@ shared-factor submanifold, and every optimizer works on it unchanged. See [`shar
         backend/optimization/fitting.py     (SamplingKind: APPLY/ENTRIES/PROBE + *_derivatives_kind; sumsq helpers)
         backend/sampling/probing.py         (the bare 𝒥/𝒥ᵀ for apply/entries/probe + frame-sweep reuse hooks)
         backend/sampling_derivatives.py     (the derivative 𝒥/𝒥ᵀ + frame-sweep-jets reuse hooks)
-        manifold.py               (MANIFOLD/COREWISE geometries; T3Tangent; retract/project/frame)
+        manifold.py               (MANIFOLD/COREWISE geometries; T3Tangent; base_point/riesz/retract)
 ```
 
 - **`SamplingKind`** (`backend/optimization/fitting.py`) — the operations the GN model needs for one measurement
@@ -287,9 +291,9 @@ shared-factor submanifold, and every optimizer works on it unchanged. See [`shar
   variant is a subclass, hence a distinct type.
 - **`Geometry`** (`manifold.py` `MANIFOLD`/`COREWISE`; `backend/optimization/geometry.py`) — the nine members the
   `Geometry` protocol in `backend/optimization/optimizers.py` declares: `base_point(x)` (the frame and the
-  point's centers at it), `point_cores(frame, centers)`, `stack_shape(x)`, `project` (the gauge `Π`), `retract`, the
-  coordinate `inner`, `point_norm_sq` / `point_tangent` (the regularizer's hooks), and `precompute(frame, centers)`
-  returning a per-frame **geometry aux** that `project`/`retract` then receive. The
+  point's centers at it), `point_cores(frame, centers)`, `stack_shape(x)`, `riesz` (the Riesz map `Π: T* → T`),
+  `retract`, the coordinate `inner`, `point_norm_sq` / `point_tangent` (the regularizer's hooks), and
+  `precompute(frame, centers)` returning a per-frame **geometry aux** that `riesz`/`retract` then receive. The
   aux exists so a geometry with per-frame setup pays for it once per local model rather than once per
   matvec (the shared-factor wrapper's SVD companion is the motivating case); it is `None` for
   `MANIFOLD`/`COREWISE`, and a custom geometry need only accept and ignore `aux=None`. It is
@@ -312,11 +316,12 @@ shared-factor submanifold, and every optimizer works on it unchanged. See [`shar
   linearizes at a point on the full data or an explicit minibatch, returning a
   `backend.optimization.optimizers.LocalModel` with `.gradient` / `.objective` / `.hvp` / `.gn_quadratic` /
   `.retract` / `.quadratic` (the mode's form; built with `hessian='exact'` it adds the curvature term, and
-  `.curvature_hvp` / `.curvature_quadratic` give that term alone; §4.12). The frame sweep is computed once and shared. **`fitting.LocalModel`** (`fitting.py`) is its
-  interactive frontend twin (same name, one level up; `T3Tangent` in/out), verified bit-identical — except
-  the exact `hessian(p)`, which sums its two gauged halves (`gn_hessian(p) + curvature_hessian(p)`) where
-  the backend `hvp` projects once, so the two agree to rounding (~1e-12), not bitwise; the curvature actions,
-  the gradient and the quadratic forms are bitwise.
+  `.curvature_hvp` / `.curvature_quadratic` give that term alone; §4.12). Its `.gradient` and `.hvp(p)` are
+  covectors and apply no Riesz map; the members that take a vector read gauged coordinates (tied on a shared
+  geometry), as CG's iterates are. The frame sweep is computed once and shared. **`fitting.LocalModel`**
+  (`fitting.py`) is its interactive frontend twin (same name, one level up; tangents in, cotangents out on a manifold
+  geometry): it gauges a tangent's coordinates before handing them down, and is otherwise the backend model's numbers
+  bit for bit.
   To get a `Problem` from the frontend vocabulary (a geometry singleton, a kind name, `order` / `weight`,
   a ragged or uniform `x0`) — say, to drive a backend optimizer or build local models in a research
   script — call **`optimizers.least_squares_problem(geometry, kind, sample, data, x0, ...)`**, the
@@ -444,7 +449,7 @@ on both layers.
 >>> # plain probe: one value per mode, the block weight as it is:
 >>> batch = fitting.LeastSquaresBatch('probe', (), ww, pdata, block_weight=np.array([0.5, 1.0, 2.0]))
 >>> model = fitting.local_model(t3m.MANIFOLD, fitting.LeastSquaresOracle(), batch, x)
->>> print(model.gradient.is_gauged())
+>>> print(t3m.MANIFOLD.riesz(model.gradient).is_gauged())                     # the Riemannian gradient
 True
 
 ```
@@ -542,7 +547,7 @@ is evaluated at a canonical zero-point frame whose real blocks are the same on b
 `newton_cg(..., hessian='exact')` solves each Newton step with the **exact Riemannian Hessian**,
 
 ```
-H p = Π𝒥ᵀω²𝒥Π p  +  Π Lᵀ(K_{Aᵀω²r} − K_{grad f}) L Π p  (+ H_R p)
+H p = 𝒥ᵀω²𝒥 p  +  Lᵀ(K_{Aᵀω²r} − K_{grad f}) L p  (+ H_R p)        a covector, for p in gauged coordinates
 ```
 
 the Gauss-Newton term plus the manifold's curvature (the Weingarten term of Absil, Mahony & Trumpf 2013):
@@ -607,7 +612,8 @@ True
 
 An option where it would have no effect raises (structural): `tr_radius0` with the line search,
 `on_line_search_failure='accept'` with the trust region, `curvature_damping` with Gauss-Newton or on a
-corewise geometry. The trust region is Steihaug–Toint: CG inside `‖p‖ ≤ Δ` steps to the boundary on
+corewise geometry. The trust region is Steihaug–Toint: CG (on the tangent space, the geometry's Riesz map applied once per
+iteration, so its iterates are gauged and `‖p‖` is the geometry's norm) inside `‖p‖ ≤ Δ` steps to the boundary on
 nonpositive curvature or when it would leave the region, then **one** trial retraction is accepted iff
 the actual-over-predicted decrease `ρ > 0.1`; `Δ` shrinks to `¼‖p‖` when `ρ < 0.25` and doubles (capped at
 `10⁴·Δ0`) when `ρ > 0.75` on a boundary step. A rejected trial keeps `x` and its local model, and counts
@@ -722,7 +728,7 @@ last callback tile the run (the fourth); the window is the same float as the row
 | `companion` | the geometry's per-frame data (`geom.precompute`) | as `frame` |
 | `residual` | the residual `S(x) − y` | as `frame` |
 | `curvature` | the exact Hessian's curvature data (`geom.curvature_precompute`): with `hessian='exact'`, and with `'switch'` on every build, the Gauss-Newton phase's included (§4.14) | `hessian='gauss_newton'`; as `frame` |
-| `gradient` | the misfit transpose `Π 𝒥ᵀ r` (in every mode; exact and switch mode run it inside the build), the objective's parts, the gradient, `‖g‖`, the lift diagnostics | as `frame` |
+| `gradient` | the misfit transpose `𝒥ᵀ r` and its Riesz image (in every mode; exact and switch mode run them inside the build), the objective's parts, the gradient, `‖g‖`, the lift diagnostics | as `frame` |
 | `reference` | the reference `‖g0‖` (`g0_reference`): one sweep and transpose for `'zero'`, the alignment loop for `'cone'` | every row but row 0 |
 | `cg` | the CG solve (under `use_jit`, one compiled call) | the converged row |
 | `forms` | the step's scalars: the first trust radius, the slope, the descent fallback, `pᵀHp`, `‖p‖` | the converged row |
@@ -907,8 +913,8 @@ take the same keywords.
 
 ```
 Δf       = f(R_x(s)) − f(x)                    the actual change                (the row's delta_f)
-m_GN(s)  = ⟨g, s⟩ + ½⟨s, H_GN s⟩               Gauss-Newton's predicted change  (the row's α·slope + ½α²·pHp)
-m_N(s)   = m_GN(s) + ½⟨s, Π Lᵀ K_N L Π s⟩      the exact model's                (one curvature product)
+m_GN(s)  = ⟨g, s⟩ + ½⟨H_GN s, s⟩               Gauss-Newton's predicted change  (the row's α·slope + ½α²·pHp)
+m_N(s)   = m_GN(s) + ½⟨Lᵀ K_N L s, s⟩          the exact model's                (one curvature product)
 ```
 
 with `K_N = K_{Aᵀω²r} − K_{grad f}` and `L` the lift of §4.12 (on a corewise geometry `L = I` and
@@ -926,7 +932,7 @@ switch : k consecutive hits                    k = switch_k, default 2; for good
 
 In words, with the defaults: **the exact model must have predicted the objective at least four times better than
 Gauss-Newton, on two clean steps in a row.** Why it works: near a minimizer with a nonzero residual, along a
-second-order retraction, `e_GN = ½|⟨s, Π Lᵀ K_N L Π s⟩| + O(‖s‖³)` (the term Gauss-Newton drops) while
+second-order retraction, `e_GN = ½|⟨Lᵀ K_N L s, s⟩| + O(‖s‖³)` (the term Gauss-Newton drops) while
 `e_N = O(‖s‖³)`, so `e_N / e_GN → 0`; in the transient far from it the ratio is about 1 or more, and a threshold well
 below 1, required on consecutive steps, rarely fires early. Equivalently, with `δ = Δf − m_GN(s)` (Gauss-Newton's
 signed miss) and `c = m_N(s) − m_GN(s)` (the curvature term's prediction of it), a hit is `|δ − c| < τ·|δ|`: the

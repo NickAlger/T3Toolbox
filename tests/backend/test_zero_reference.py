@@ -104,8 +104,8 @@ class TestZeroPointFrame(unittest.TestCase):
                     self.assertAlmostEqual(float(np.linalg.norm(t3c.t3_to_dense((F0[0], chain)))), 1.0, places=14)
                 aux = geom.precompute(F0, C0)
                 v = fvo.fv_variations_randn(fvo.fv_variation_shapes(F0))
-                p1 = geom.project(F0, v, aux=aux)
-                p2 = geom.project(F0, p1, aux=aux)
+                p1 = geom.riesz(F0, v, aux=aux)
+                p2 = geom.riesz(F0, p1, aux=aux)
                 scale = float(cw.corewise_norm(p1))
                 self.assertGreater(scale, 0.0)
                 self.assertLessEqual(float(cw.corewise_norm(cw.corewise_sub(p2, p1))), 1e-12 * scale)
@@ -234,7 +234,7 @@ class _NineMemberGeometry:
     def point_cores(self, frame, centers):                   return self._base.point_cores(frame, centers)
     def stack_shape(self, x_cores):                          return self._base.stack_shape(x_cores)
     def precompute(self, frame, centers):                    return self._base.precompute(frame, centers)
-    def project(self, frame, variations, aux=None):          return self._base.project(frame, variations, aux)
+    def riesz(self, frame, variations, aux=None):            return self._base.riesz(frame, variations, aux)
     def retract(self, frame, centers, variations, aux=None): return self._base.retract(frame, centers, variations, aux)
     def inner(self, a, b):                                   return self._base.inner(a, b)
     def point_norm_sq(self, x_cores):                        return self._base.point_norm_sq(x_cores)
@@ -360,7 +360,8 @@ class TestReferenceResolution(unittest.TestCase):
                          (bgeo.CorewiseGeometryOps(), {})):
             with self.subTest(geometry=type(geom).__name__):
                 problem = self._problem(geom)
-                g = problem.local_model(self.x0.data).gradient
+                lm = problem.local_model(self.x0.data)
+                g = lm.riesz(lm.gradient)                                     # the Riemannian gradient
                 g0 = float(problem.geom.inner(g, g)) ** 0.5                   # the 2026.2.0 computed_g0norm
                 _, stats = problem.newton_cg(self.x0.data, max_newton=3, **kw)
                 for row in stats['history']:

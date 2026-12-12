@@ -219,7 +219,7 @@ def _hvp_term_scale(m, p, K, curvature_only=False):
     moved the error 3.9e-14 -> 1.2e-13 (numpy 2.5 -> 2.4). Against this scale that subtest is 7e-15 and every one
     is <= 1.3e-14 (numpy 1.26) / 8.5e-15 (2.x): the rest is the lift's conditioning (|th| / |Pi p| ~ 125 there)."""
     geom, data = m.geom, m.curvature.geometry_data
-    pp = geom.project(m.frame, p, aux=m.geom_aux)
+    pp = geom.riesz(m.frame, p, aux=m.geom_aux)
     terms = [] if curvature_only else [
         m.oracle.query(m.frame, m.batch, ('JtJp',), centers=m.centers, variations=pp, held=m.held)[0][0]]
     if data is not None:
@@ -238,7 +238,7 @@ def _quadratic_term_scale(m, p, label):
     form cancels where the curvature is negative (``|q|`` a sixth of its terms in the 'd4 varying' case), so its
     rounding is relative to its terms, not to itself (as ``_hvp_term_scale``'s for the hvp)."""
     geom, data = m.geom, m.curvature.geometry_data
-    pp = geom.project(m.frame, p, aux=m.geom_aux)
+    pp = geom.riesz(m.frame, p, aux=m.geom_aux)
     scale = np.abs(np.asarray(m.gn_quadratic(p))) if label == 'quadratic' else 0.0
     if data is not None:
         th = geom.lift(m.frame, pp, data)
@@ -266,6 +266,15 @@ def _random_variation_sc(uframe, K, rng):
     C = tuple(uframe[0].shape[1:-2])
     return (rng.standard_normal(tk_shape[:1] + tuple(K) + C + tk_shape[1 + len(C):]),
             rng.standard_normal(tt_shape[:1] + tuple(K) + C + tt_shape[1 + len(C):]))
+
+
+def _gauged_variation_sc(lm, uframe, K, rng):
+    """A random direction in gauged coordinates (tied on a shared geometry; the model's Riesz image of a random one),
+    as the models' vector arguments are, with garbage back in its padding."""
+    from t3toolbox.backend.base.common import _select_real_slots
+    p0 = _random_variation_sc(uframe, K, rng)
+    real = _select_real_slots(ufm.ufv_apply_variations_masks, p0, lm.geom._variations(p0)[2:])
+    return tuple(a + (b - c) for a, b, c in zip(lm.riesz(p0), p0, real))
 
 
 def _random_theta_sc(uframe, K, rng):
@@ -640,7 +649,7 @@ class TestUniformGeometryExactMembers(unittest.TestCase):
                     _points, rframes, rcenters, uframe, ucenters, _dims, n = _case(name, 20)
                     geom = bgeo.UniformManifoldGeometryOps.from_frame(uframe, (uframe[5][0], uframe[5][2]))
                     shape = tuple(uframe[4])
-                    mg_sc = geom.project(uframe, _random_variation_sc(uframe, (), rng))
+                    mg_sc = geom.riesz(uframe, _random_variation_sc(uframe, (), rng))
                     mg_r = [tuple(_ragged_slices(mg_sc[j], (), n, lambda c, j=j: _var_shapes(rframes[c])[j])[c]
                                   for j in range(2)) for c in range(n)]
                     cd_u = geom.curvature_precompute(uframe, ucenters, mg_sc, None,
@@ -713,7 +722,7 @@ class TestUniformGeometryExactMembers(unittest.TestCase):
         rng = np.random.default_rng(21)
         _points, rframes, rcenters, uframe, ucenters, _dims, _n = _case('d1 varying', 22)
         geom = bgeo.UniformManifoldGeometryOps.from_frame(uframe, (uframe[5][0], uframe[5][2]))
-        mg = geom.project(uframe, _random_variation_sc(uframe, (), rng))
+        mg = geom.riesz(uframe, _random_variation_sc(uframe, (), rng))
         self.assertIsNone(geom.curvature_precompute(uframe, ucenters, mg, None, None))           # flat: d = 1
         with self.assertRaisesRegex(ValueError, 'curvature_damping must be >= 0'):
             geom.curvature_precompute(uframe, ucenters, mg, None, -1.0)
@@ -728,7 +737,7 @@ class TestUniformGeometryExactMembers(unittest.TestCase):
                 aux = shared.precompute(f, c)
                 v = (_random_variation_sc(f, (), rng) if len(f) == 6                   # corewise: the frame is the
                      else (rng.standard_normal(f[0].shape), rng.standard_normal(f[1].shape)))   # point: core directions
-                mg = shared.project(f, v, aux)
+                mg = shared.riesz(f, v, aux)
                 data = shared.curvature_precompute(f, c, mg, aux, None)
                 if isinstance(base, bgeo.UniformCorewiseGeometryOps):
                     self.assertEqual(data, ())
@@ -811,15 +820,22 @@ class TestUniformExactLocalModel(unittest.TestCase):
                 for K in _KS:
                     with self.subTest(geometry=geometry, case=name, K=K):
                         lm, rlm, uframe, vshapes, n = _exact_models(name, 26, rng, geometry)
-                        p = _random_variation_sc(uframe, K, rng)
+                        p = _gauged_variation_sc(lm, uframe, K, rng)
                         p_r = [tuple(_ragged_slices(p[j], K, n, lambda cc, j=j: vshapes(cc)[j])[c] for j in range(2))
                                for c in range(n)]
                         for label, act in (('hvp', lambda m, q: m.hvp(q)),
                                            ('curvature_hvp', lambda m, q: m.curvature_hvp(q))):
                             out = act(lm, p)
                             refs = [act(rlm[c], p_r[c]) for c in range(n)]
+                            if geometry == 'manifold':       # a cancelled sum: relative to its terms (_hvp_term_scale)
+                                scales = [_hvp_term_scale(rlm[c], p_r[c], K, curvature_only=label == 'curvature_hvp')
+                                          for c in range(n)]
+                                scale_of = lambda c, k: scales[c][k]
+                            else:
+                                scale_of = None
                             for j in range(2):
-                                _compare(self, out[j], lambda c, j=j: refs[c][j], K, n, '%s %d' % (label, j))
+                                _compare(self, out[j], lambda c, j=j: refs[c][j], K, n, '%s %d' % (label, j),
+                                         scale_of=scale_of)
                         for label, act in (('quadratic', lambda m, q: m.quadratic(q)),
                                            ('curvature_quadratic', lambda m, q: m.curvature_quadratic(q))):
                             got = np.asarray(act(lm, p))
@@ -889,7 +905,7 @@ class TestUniformExactLocalModel(unittest.TestCase):
         uprob = F.uniform(rprob, ux)[0]
         rlm = rprob.local_model(x.data, hessian='exact')
         ulm = uprob.local_model((ux.data[0], ux.data[1]), hessian='exact')
-        p = rprob.geom.project(rlm.frame, fvo.fv_variations_randn(fvo.fv_variation_shapes(rlm.frame), (2,)))
+        p = rprob.geom.riesz(rlm.frame, fvo.fv_variations_randn(fvo.fv_variation_shapes(rlm.frame), (2,)))
         p_u = []
         for k in range(2):
             pk = tuple(tuple(a[k] for a in fam) for fam in p)
@@ -922,7 +938,7 @@ class TestUniformExactLocalModel(unittest.TestCase):
                 data = [z + rng.standard_normal(z.shape) for z in _derivatives(x.data, ww, pp, 1)]
                 prob, sc = F.uniform(_pd(_MANIFOLD, ww, pp, data, 1), ux)
                 ex, gn = prob.local_model(sc, hessian='exact'), prob.local_model(sc)
-                p = prob.geom.project(ex.frame, _random_variation_sc(ex.frame, (), rng))
+                p = prob.geom.riesz(ex.frame, _random_variation_sc(ex.frame, (), rng))
                 if len(struct[0]) == 1:
                     self.assertIsNone(ex.curvature.geometry_data)
                     self.assertTrue(all(np.array_equal(a, b) for a, b in zip(ex.hvp(p), gn.hvp(p))))
@@ -975,7 +991,7 @@ class TestUniformPlainKindsExactLocalModel(unittest.TestCase):
     _KINDS = _PLAIN_KINDS
 
     def _per_element(self, lm, rlm, uframe, vshapes, n, K, rng):
-        p = _random_variation_sc(uframe, K, rng)
+        p = _gauged_variation_sc(lm, uframe, K, rng)
         p_r = [tuple(_ragged_slices(p[j], K, n, lambda cc, j=j: vshapes(cc)[j])[c] for j in range(2)) for c in range(n)]
         refs_of = {}
         for label, act in (('hvp', lambda m, q: m.hvp(q)), ('curvature_hvp', lambda m, q: m.curvature_hvp(q))):
@@ -1043,8 +1059,8 @@ class TestUniformPlainKindsExactLocalModel(unittest.TestCase):
             for geometry in ('manifold', 'corewise'):
                 with self.subTest(kind=kind, geometry=geometry):
                     lm, rlm, uframe, vshapes, n = _shared_exact_models('ceiling varying', 107, rng, geometry, kind=kind)
-                    out = self._per_element(lm, rlm, uframe, vshapes, n, (2,), rng)
-                    if geometry == 'manifold':                             # the output is TIED
+                    out = lm.riesz(self._per_element(lm, rlm, uframe, vshapes, n, (2,), rng))
+                    if geometry == 'manifold':                             # its Riesz image is TIED
                         vm = ufm.ufv_variation_masks_over_stack(uframe[5], uframe[0].shape[1:-2],
                                                                 (2,) + uframe[0].shape[1:-2])
                         res = sharing.ufv_tied_variations_residual((out[0], out[1], tuple(uframe[4]), vm), lm.geom_aux)
@@ -1367,7 +1383,7 @@ class TestUniformSharedTiedLift(unittest.TestCase):
                     geom = bgeo.UniformManifoldGeometryOps.from_frame(uframe, (uframe[5][0], uframe[5][2]),
                                                                       _SH_CASES[name][1])
                     aux = geom.precompute(uframe, ucenters)
-                    v = geom.project(uframe, _random_variation_sc(uframe, K, rng), aux)
+                    v = geom.riesz(uframe, _random_variation_sc(uframe, K, rng), aux)
                     shape = tuple(uframe[4])
                     vmasks = ufm.ufv_variation_masks_over_stack(uframe[5], uframe[0].shape[1:-2],
                                                                 tuple(K) + uframe[0].shape[1:-2])
@@ -1518,7 +1534,7 @@ class TestUniformSharedExactModel(unittest.TestCase):
                 for K in _KS:
                     with self.subTest(geometry=geometry, case=name, K=K):
                         lm, rlm, uframe, vshapes, n = _shared_exact_models(name, 76, rng, geometry)
-                        p = _random_variation_sc(uframe, K, rng)
+                        p = _gauged_variation_sc(lm, uframe, K, rng)
                         p_r = [tuple(_ragged_slices(p[j], K, n, lambda cc, j=j: vshapes(cc)[j])[c] for j in range(2))
                                for c in range(n)]
                         for label, act in (('hvp', lambda m, q: m.hvp(q)),
@@ -1527,7 +1543,8 @@ class TestUniformSharedExactModel(unittest.TestCase):
                             refs = [act(rlm[c], p_r[c]) for c in range(n)]
                             for j in range(2):
                                 _compare(self, out[j], lambda c, j=j: refs[c][j], K, n, '%s %d' % (label, j))
-                            if geometry == 'manifold':                          # the output is TIED
+                            out = lm.riesz(out)
+                            if geometry == 'manifold':                          # its Riesz image is TIED
                                 vm = ufm.ufv_variation_masks_over_stack(uframe[5], uframe[0].shape[1:-2],
                                                                         tuple(K) + uframe[0].shape[1:-2])
                                 res = sharing.ufv_tied_variations_residual(
@@ -1669,7 +1686,7 @@ class TestUniformSharedExactModel(unittest.TestCase):
         ref = rlm.hvp(P_r)
         for j in range(2):
             _compare(self, HP[j], lambda c, j=j: ref[j], (3,), 1, 'restart hvp %d' % j, tol=1e-12)
-        PP = geom.project(uframe, P, lm.geom_aux)
+        PP = geom.riesz(uframe, P, lm.geom_aux)
         vm = ufm.ufv_variation_masks_over_stack(uframe[5], (), (3,))
         a = ufm.ufv_apply_variations_masks((PP[0], PP[1], shape, vm))
         b = ufm.ufv_apply_variations_masks(tuple(lm.hvp(PP)) + (shape, vm))
@@ -1697,7 +1714,7 @@ class TestUniformSharedExactModel(unittest.TestCase):
                     prob, xu = F.uniform(_pd(_MANIFOLD.with_sharing(labels, struct[0]), ww, pp, data, order, weight),
                                          ux, labels)
                     lm = prob.local_model(xu, hessian='exact', curvature_damping=cd)
-                    v = prob.geom.project(lm.frame, _random_variation_sc(lm.frame, (), rng), lm.geom_aux)
+                    v = prob.geom.riesz(lm.frame, _random_variation_sc(lm.frame, (), rng), lm.geom_aux)
                     v = cw.corewise_scale(v, 1.0 / float(prob.geom.inner(v, v)) ** 0.5)
                     q, q_gn = float(lm.quadratic(v)), float(lm.gn_quadratic(v))
                     self.assertLess(abs(float(prob.geom.inner(v, lm.hvp(v))) - q), 1e-12 * abs(q))
@@ -1728,7 +1745,7 @@ class TestUniformSharedExactModel(unittest.TestCase):
         prob = F.uniform(_pd(_MANIFOLD.with_sharing(labels, shape), ww, pp, data, 2), ux, labels)[0]
         sc = (ux.data[0], ux.data[1])
         lm = prob.local_model(sc, hessian='exact', curvature_damping=0.0)
-        v = prob.geom.project(lm.frame, _random_variation_sc(lm.frame, (), rng), lm.geom_aux)
+        v = prob.geom.riesz(lm.frame, _random_variation_sc(lm.frame, (), rng), lm.geom_aux)
         v = cw.corewise_scale(v, 1.0 / float(prob.geom.inner(v, v)) ** 0.5)
         q, q_gn = float(lm.quadratic(v)), float(lm.gn_quadratic(v))
         f0 = float(prob.objective(sc))
@@ -1780,17 +1797,19 @@ class TestUniformSharedExactModel(unittest.TestCase):
         y = A @ np.asarray(t3c.t3_to_dense(x)).ravel() - np.concatenate(
             [(r * omega[i].reshape(-1, 1, 1)).ravel() for i, r in enumerate(rlm.residual)])
         theta = (tuple(rframe[0]), tuple(rframe[2]))
-        G = tvo.tv_to_dense(rframe, rlm.curvature.misfit_gradient)              # grad_sh f, dense
+        G = tvo.tv_to_dense(rframe, rlm.riesz(rlm.curvature.misfit_gradient))   # grad_sh f, dense
         groups = sharing.validate_sharing(labels, shape)
         for _ in range(2):
             p = _random_variation_sc(uframe, (), rng)                            # garbage padding
             p_r = tuple(_ragged_slices(p[j], (), 1, lambda c, j=j: _var_shapes(rframe)[j])[0] for j in range(2))
-            pg = rgeom.project(rframe, p_r, aux)
+            pg = rgeom.riesz(rframe, p_r, aux)
             H_theta = oracles.dense_lagrangian_hessian(A, y, theta, oracles.tied_lift(rframe, rcenters, groups, pg), G)
-            ref = rgeom.project(rframe, oracles.tied_lift_transpose(rframe, rcenters, groups, H_theta), aux)
-            got = ulm.hvp(p)
+            ref = rgeom.riesz(rframe, oracles.tied_lift_transpose(rframe, rcenters, groups, H_theta), aux)
+            pu = ulm.riesz(p)                                                     # gauged and tied
+            got = ulm.riesz(ulm.hvp(pu))                                         # a covector, by its Riesz image
             err = max(_compare(self, got[j], lambda c, j=j: ref[j], (), 1, 'hvp %d' % j, tol=1e-10) for j in range(2))
-            pm = _uniform_per_mode_twin(ulm, 0.0).hvp(p)
+            twin = _uniform_per_mode_twin(ulm, 0.0)
+            pm = twin.riesz(twin.hvp(pu))
             pm_err = max(np.linalg.norm(np.asarray(pm[j])[(i,) + tuple(slice(0, s) for s in R.shape)] - R)
                          / np.linalg.norm(R) for j in range(2) for i, R in enumerate(ref[j]))
             self.assertGreater(pm_err, 1e4 * max(err, 1e-16))

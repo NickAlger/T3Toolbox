@@ -1283,7 +1283,7 @@ class TestReview4aChecks(unittest.TestCase):
                 geometry = sg.shared(base, sharing)
                 batch = self.batch.pack(N=x.N) if isinstance(x, ut3.UniformTuckerTensorTrain) else self.batch
                 model = fitting.local_model(geometry, self.oracle, batch, x)
-                p = model.gradient
+                p = geometry.riesz(model._base_point, model.gradient, shared_data=model.backend.geom_aux)
                 uniform = isinstance(x, ut3.UniformTuckerTensorTrain)
                 companion = 'ufv_shared_frame_data' if uniform else 'fv_shared_frame_data'
                 with mock.patch.object(bsharing, companion, wraps=getattr(bsharing, companion)) as spy:
@@ -1496,3 +1496,53 @@ _NoResolutionOracle = _ls_subclass('_NoResolutionOracle',
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def _tail_problem(seed=0, n=60):
+    '''Noisy probes of a rank-3 target, and a rank-2 start, on shape (5, 5, 6): the tails of these fits are where a
+    covector's raw coordinates are dominated by their part outside the gauged (tied) coordinates (a regularizer's
+    terms, the untied part of a shared gradient).'''
+    shape = (5, 5, 6)
+    rng = np.random.default_rng(seed)
+    np.random.seed(seed + 100)
+    target = t3.TuckerTensorTrain.randn(shape, (3, 3, 3), (1, 3, 3, 1))
+    ww = [rng.standard_normal((n, N)) / np.sqrt(N) for N in shape]
+    y = [z + 0.05 * rng.standard_normal(z.shape) for z in target.probe(ww)]
+    np.random.seed(5)
+    x0 = t3.TuckerTensorTrain.randn(shape, (2, 2, 3), (1, 2, 3, 1))
+    return LeastSquaresBatch('probe', (), ww, y), x0
+
+
+class TestNewtonTailsRegularizedAndShared(unittest.TestCase):
+    '''Newton-CG keeps CG's residual in gauged coordinates: the raw residual covector's part outside them (which CG
+    never reduces) does not swamp the stopping quantity. Regularized and shared fits converge to a tight gradient, the
+    reported CG residual is a nonnegative real number, and the verbose display runs.'''
+
+    def _check_rows(self, stats):
+        for row in stats['history']:
+            if row['cg_resid'] is not None:
+                self.assertIsInstance(row['cg_resid'], float)
+                self.assertGreaterEqual(row['cg_resid'], 0.0)
+
+    def test_regularized_and_shared_fits_converge(self):
+        batch, x0 = _tail_problem()
+        tied = t3.TuckerTensorTrain(*bsharing.t3_tie_tucker_factors(x0.data, (0, 0, 1)))
+        cases = [('manifold, lam 0.01, uniform', t3m.MANIFOLD, x0, 1e-2, True),
+                 ('shared, lam 0.3, uniform', t3m.shared(t3m.MANIFOLD, (0, 0, 1)), tied, 0.3, True),
+                 ('shared, lam 0.3, ragged', t3m.shared(t3m.MANIFOLD, (0, 0, 1)), tied, 0.3, False)]
+        for name, geometry, x, lam, uniform in cases:
+            with self.subTest(case=name):
+                xx = ut3.UniformTuckerTensorTrain.from_t3(x) if uniform else x
+                b = batch.pack(N=xx.N) if uniform else batch
+                _, stats = topt.newton_cg(geometry, LeastSquaresOracle(), b, xx, max_newton=40,
+                                          regularizer=topt.IdentityRegularizer(lam))
+                self.assertEqual(stats['stop_reason'], 'gradient')
+                self._check_rows(stats)
+
+    def test_regularized_verbose_run(self):
+        import contextlib, io
+        batch, x0 = _tail_problem()
+        with contextlib.redirect_stdout(io.StringIO()):
+            _, stats = topt.newton_cg(t3m.MANIFOLD, LeastSquaresOracle(), batch, x0, max_newton=40,
+                                      regularizer=topt.IdentityRegularizer(0.3), verbose=True)
+        self._check_rows(stats)

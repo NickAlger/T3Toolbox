@@ -34,7 +34,7 @@ says where we are and what is next, and points to where the detail lives. Keep i
   by the orchestrating session on its own (the maintainer's word, 2026-12-12). Slices 1 to 4 and the frontend nouns and manifold geometry of both layers (steps 5a-R, 5a-U) are built; nothing reads the
   point out of a frame any more. The order of the rest is in `dev/simplification/design/build_notes.md` ("The order of the
   remaining slices"): steps 4 (genuine end cores; frames of open tensors) and 5b (the boundary rule on the metric and gauge members; squash, cut
-  and join on the four classes) are built too; next is the solver (slice 7), the corewise slice (which removes the last of the old `SharedGeometry` wrapper and
+  and join on the four classes) and the solver (slice 7: the Newton system typed, CG on the tangent space with one Riesz map per iteration) are built too; next is the corewise slice (which removes the last of the old `SharedGeometry` wrapper and
   `UNIFORM_COREWISE`), the engine's boundary, and names. Each step ends with the full gate and the how-do-I guard, since the
   per-step selection misses tests that scan source text.** The principle is the maintainer's: layouts are algebraic
   (chains of cores with consistent shapes, nothing more) and requirements are analytic (orthonormality, gauge,

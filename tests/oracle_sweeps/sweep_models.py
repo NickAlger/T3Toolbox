@@ -122,8 +122,19 @@ def tangent_ragged(v):
 
 
 def coordinate_dot(a, b):
-    """The coordinate inner product of two tangents (``coordinate_dot``, on either layer)."""
+    """The coordinate inner product of two tangents, or of a covector with a gauged tangent (its pairing), on either
+    layer (``coordinate_dot``; a covector first)."""
     return a.coordinate_dot(b)
+
+
+def as_vector(geom, model, c):
+    """A manifold model's covector as the vector that represents it (the geometry's Riesz map); a corewise model's
+    outputs are vectors already."""
+    if isinstance(geom, t3m.SharedManifoldGeometry):
+        return geom.riesz(model._base_point, c, shared_data=model.backend.geom_aux)
+    if isinstance(geom, t3m.ManifoldGeometry):
+        return geom.riesz(c)
+    return c
 
 
 def run_case(d, rep, geom_name, shared, kind, order, wspec, regspec, W, seed):
@@ -194,7 +205,7 @@ def run_case(d, rep, geom_name, shared, kind, order, wspec, regspec, W, seed):
     res['gn_quadratic'] = rel(model.gn_quadratic(p), pair(wJp, wJp) + reg_pp)
     # 4. <q, H p>
     Hp = model.gn_hessian(p)
-    res['gn_hessian'] = rel(float(coordinate_dot(q, Hp)), pair(wJq, wJp) + reg_pq)
+    res['gn_hessian'] = rel(float(coordinate_dot(Hp, q)), pair(wJq, wJp) + reg_pq)
     # 5. gradient adjoint identity (unregularized part) : <g, v> = <ωr, ω J v> + reg pairing
     g = model.gradient
     wr = O.weighted_residual(kind, Sx, y, weight, order)
@@ -218,10 +229,11 @@ def run_case(d, rep, geom_name, shared, kind, order, wspec, regspec, W, seed):
     d2 = (f_along(h / 2) - f_along(-h / 2)) / h
     fd = (4 * d2 - d1) / 3
     res['grad_fd'] = abs(fd - float(coordinate_dot(g, Pp))) / (abs(fd) + 1e-300)
-    res['_gnorm'] = float(np.sqrt(coordinate_dot(g, g)))
-    res['_gdense'] = dense_of(g)
+    gv = as_vector(geom, model, g)                    # the Riemannian gradient (corewise: g itself)
+    res['_gnorm'] = float(np.sqrt(coordinate_dot(gv, gv)))
+    res['_gdense'] = dense_of(gv)
     res['_obj'] = float(model.objective_value)
-    res['_gnq'] = float(model.gn_quadratic(g))
+    res['_gnq'] = float(model.gn_quadratic(gv))
     return res
 
 

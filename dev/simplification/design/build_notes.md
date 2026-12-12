@@ -527,10 +527,12 @@ makes the docs' summary table warn; the guidelines' advice to link neighbours me
 
 ## Slice 7: the Newton system typed; the solver (2026-12-12)
 
-**For the changelog** (to be completed from the implementer's final list):
+**For the changelog:**
 
 - Backend geometries: the member `project` is renamed `riesz(frame, coordinates, aux)`; a custom geometry must
-  rename it.
+  rename it. `curvature_precompute`'s parameter is renamed `misfit_riemannian_gradient` (the Riesz image of the
+  gradient, a vector); `CurvatureState.misfit_gradient` is the covector.
+- The reported CG residual is `‖riesz(H p + g)‖`, never negative.
 - Backend `LocalModel`: `gradient`, `hvp`, `curvature_hvp` return covectors, with no projection applied; new
   `riesz`; the quadratic forms and the exact operator take gauged (and, on a shared geometry, tied) vectors.
 - The regularizer's `gradient` and `hessian` are covectors (`hessian(p) = λ p` for gauged `p`).
@@ -583,6 +585,19 @@ and 0.61 s; 0.77 s and 0.75 s); the sampling sweeps dominate there.
 
 **Noticed and left:** `docs/fitting_and_optimization.md` section 3 describes types that no longer exist
 (`Problem`, `SamplingKind`, `least_squares_problem`); it predates this work and belongs to the documentation slice.
+
+**After the remedy, against the code before** (149 fits, with the tight, regularized and shared ones run to
+convergence; float32 through `use_jit`; the verbose display): CG iteration counts differ in 103 of about 2,800
+rows, by one, deep in a solve; the old code against itself with its data perturbed by 1e-15 differs in 239. Final
+iterates agree within each path's sensitivity. Two stop reasons differ, both in runs that ask for a tolerance
+(1e-13) the fit cannot reach, where the perturbed old code diverges at the same row. Checked on three such rows: in
+both codes the recursive residual equals the true `‖Π(rhs − H p)‖`, so neither is wrong; the rounding differs
+(`Π` on the residual, where the old code applied it to `d` before `H` and to `H d`), and matching it exactly would
+take the second `Π` back.
+
+**Noticed and left:** in unsafe mode on a deliberately non-orthonormal start frame the Riesz map is not a
+projection, and re-applying it to the residual each iteration makes it grow (overflow warnings in one test that
+exists to show unsafe mode skips the check).
 
 **Process observation.** The implementer's comparison (117 fits, zero differences in CG counts) missed the fault
 because its fits were short and mostly unregularized; the reviewer found it by instrumenting late iterations of

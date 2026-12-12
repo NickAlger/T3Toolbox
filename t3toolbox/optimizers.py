@@ -547,8 +547,8 @@ def newton_cg(
       at the point, the sampling kind's sweep at it, the geometry's per-frame data, the residual, and with
       ``hessian='exact'`` or ``'switch'`` the curvature data. ``None`` on a row that reuses the model (after a rejected
       trust-region trial).
-    * ``gradient`` -- the misfit transpose ``Π 𝒥ᵀ r`` (in every mode) and what reads it: the objective's parts, the
-      gradient and its norm.
+    * ``gradient`` -- the misfit transpose ``𝒥ᵀ r`` and its Riesz image (in every mode) and what reads them: the
+      objective's parts, the gradient and its norm.
     * ``reference`` -- row 0 only: the reference ``‖g0‖`` of ``g0_reference``, the ``'cone'`` alignment included.
     * ``cg`` -- the CG solve (under ``use_jit``, one compiled call). ``forms`` -- the step's scalars (the slope,
       ``pᵀHp``, ``‖p‖``, the first trust radius).
