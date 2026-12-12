@@ -31,25 +31,24 @@ Everything below is importable directly from ``t3toolbox``.
 - :py:class:`~t3toolbox.frame_variations_format.T3Tangent` -- a tangent vector: a frame and coordinates;
   :py:class:`~t3toolbox.frame_variations_format.T3Cotangent` -- a covector at a frame.
 - :py:class:`~t3toolbox.uniform_frame_variations_format.UT3Frame`,
-  :py:class:`~t3toolbox.uniform_frame_variations_format.UT3Variations`,
-  :py:func:`~t3toolbox.uniform_frame_variations_format.ut3_orthogonal_representations`,
-  :py:class:`~t3toolbox.uniform_manifold.UT3Tangent` -- the uniform mirrors.
-- Module-level (not at the root): the uniform pair guards ``check_ufv_pair`` / ``check_ufw_pair``.
+  :py:class:`~t3toolbox.uniform_frame_variations_format.UT3BasePoint`,
+  :py:class:`~t3toolbox.uniform_frame_variations_format.UT3Tangent`,
+  :py:class:`~t3toolbox.uniform_frame_variations_format.UT3Cotangent`,
+  :py:func:`~t3toolbox.uniform_frame_variations_format.ut3_orthogonal_representations` -- the uniform mirrors.
 
 **Geometries**
 
 - ``MANIFOLD`` / ``COREWISE`` (in :py:mod:`~t3toolbox.manifold`) -- the Hilbert-Schmidt manifold
-  geometry and the Euclidean coordinate geometry.
-- ``UNIFORM_MANIFOLD`` / ``UNIFORM_COREWISE`` (in :py:mod:`~t3toolbox.uniform_manifold`) -- their
-  uniform twins.
-- :py:func:`~t3toolbox.shared_geometry.shared` with the shorthands
+  geometry and the Euclidean coordinate geometry. ``MANIFOLD`` serves ragged and uniform objects.
+- ``UNIFORM_COREWISE`` (in :py:mod:`~t3toolbox.uniform_manifold`) -- the uniform twin of ``COREWISE``.
+- :py:func:`~t3toolbox.manifold.shared` with the shorthands
   :py:func:`~t3toolbox.shared_geometry.shared_manifold` /
-  :py:func:`~t3toolbox.shared_geometry.shared_corewise` -- wrap any of the four geometries to
+  :py:func:`~t3toolbox.shared_geometry.shared_corewise` -- wrap any of the three geometries to
   constrain the Tucker factors equal within groups of modes (:doc:`sharing`).
 - Module-level (not at the root): the classes behind the singletons and ``shared(...)`` --
   :py:class:`~t3toolbox.manifold.ManifoldGeometry` / :py:class:`~t3toolbox.manifold.CorewiseGeometry`,
-  :py:class:`~t3toolbox.uniform_manifold.UniformManifoldGeometry` /
   :py:class:`~t3toolbox.uniform_manifold.UniformCorewiseGeometry`,
+  :py:class:`~t3toolbox.manifold.SharedManifoldGeometry`,
   :py:class:`~t3toolbox.shared_geometry.SharedGeometry` -- and
   :py:func:`~t3toolbox.manifold.manifold_dim` (the tangent-space dimension).
 

@@ -13,20 +13,23 @@ import t3toolbox as t3t
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 ux = t3t.UniformTuckerTensorTrain.from_t3(x)
-frame = t3t.UNIFORM_MANIFOLD.frame(ux)
-u = t3t.UNIFORM_MANIFOLD.randn(frame)
-v = t3t.UNIFORM_MANIFOLD.randn(frame)
+p = t3t.MANIFOLD.base_point(ux)
+frame = p.frame
+u = t3t.MANIFOLD.randn(frame)
+v = t3t.MANIFOLD.randn(frame)
 X, U, V = x.to_dense(), u.to_dense(), v.to_dense()
 
 w = u + 2 * v - 0.25 * u
 print(np.allclose(w.to_dense(), U + 2 * V - 0.25 * U))
-print(np.isclose(t3t.UNIFORM_MANIFOLD.inner(u, v), np.sum(U * V)))
-print(np.isclose(t3t.UNIFORM_MANIFOLD.norm(u), np.linalg.norm(U)))
+print(np.isclose(t3t.MANIFOLD.inner(u, v), np.sum(U * V)))
+print(np.isclose(t3t.MANIFOLD.norm(u), np.linalg.norm(U)))
 
-g = t3t.UNIFORM_COREWISE.randn(frame)  # not gauged
-g_gauged = t3t.UNIFORM_MANIFOLD.project_oblique(g)
+g = t3t.MANIFOLD.randn(frame, entrywise=True)  # not gauged
+G = g.to_dense()
+g_gauged = g.gauged()
 print(g.is_gauged(), g_gauged.is_gauged())
-print(np.isclose(t3t.UNIFORM_MANIFOLD.inner(u, g_gauged), np.sum(U * g.to_dense())))
+print(np.isclose(t3t.MANIFOLD.inner(u, g), np.sum(U * G)))
+print(np.isclose(u.coordinate_dot(g), np.sum(U * G)))  # the bare dot: wrong
 
-s = u.to_ut3(include_shift=True)  # x + u as a uniform T3
+s = (p.as_tangent() + u).to_ut3()  # x + u as a uniform T3
 print(np.allclose(s.to_dense(), X + U))

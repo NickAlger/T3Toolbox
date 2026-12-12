@@ -49,9 +49,9 @@ print(np.isclose(t3t.ut3_weighted_norm(upad, inv), t3t.t3_weighted_norm(x, w.rec
 # --- Uniform tangent vectors ---
 
 ufw = t3t.UT3FrameWeights.from_ut3weights(uw)
-uu = t3t.UNIFORM_MANIFOLD.randn(t3t.UNIFORM_MANIFOLD.frame(ux))
+uu = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(ux).frame)
 print(ufw)
-print(np.isclose(uu.weighted_norm(ufw), uu.absorb_weights(ufw).corewise_norm(), atol=0))
+print(np.isclose(uu.weighted_norm(ufw), uu.absorb_weights(ufw).coordinate_norm(), atol=0))
 
 fw = t3t.T3FrameWeights.from_t3weights(w)  # the ragged twin
 print(np.isclose(uu.weighted_norm(ufw), uu.to_t3tangent().weighted_norm(fw), atol=0))

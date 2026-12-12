@@ -9,15 +9,16 @@ https://nickalger.github.io/T3Toolbox/howdoi/stacking.html
 
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend.algebra import utv_operations
+from t3toolbox.backend.algebra import ufv_masking, utv_operations
 from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 
 np.random.seed(0)
 xs = t3t.UniformTuckerTensorTrain.from_t3(
     t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), stack_shape=(2,)))
-point = t3t.UNIFORM_MANIFOLD.frame(xs)
+point = t3t.MANIFOLD.base_point(xs).frame
 frame = point.data                                                         # stack C = (2,)
-u = t3t.UNIFORM_MANIFOLD.randn(point, stack_shape=(4,)).variations.data   # stack K + C = (4, 2)
+vmasks = ufv_masking.ufv_variation_masks_over_stack(frame[5], (2,), (4, 2))  # the variations' masks, over K + C
+u = tuple(t3t.MANIFOLD.randn(point, stack_shape=(4,)).coordinates) + (frame[4], vmasks)   # stack K + C = (4, 2)
 
 
 def dense(frame, u):

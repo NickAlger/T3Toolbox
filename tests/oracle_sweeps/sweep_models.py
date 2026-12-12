@@ -122,8 +122,8 @@ def tangent_ragged(v):
 
 
 def coordinate_dot(a, b):
-    """The coordinate inner product: ``coordinate_dot`` on ragged tangents, ``corewise_inner`` on uniform ones."""
-    return a.corewise_inner(b) if isinstance(a, ut3m.UT3Tangent) else a.coordinate_dot(b)
+    """The coordinate inner product of two tangents (``coordinate_dot``, on either layer)."""
+    return a.coordinate_dot(b)
 
 
 def run_case(d, rep, geom_name, shared, kind, order, wspec, regspec, W, seed):
@@ -147,7 +147,7 @@ def run_case(d, rep, geom_name, shared, kind, order, wspec, regspec, W, seed):
         base = t3m.MANIFOLD if geom_name == 'manifold' else t3m.COREWISE
         pt = x
     else:
-        base = ut3m.UNIFORM_MANIFOLD if geom_name == 'manifold' else ut3m.UNIFORM_COREWISE
+        base = t3m.MANIFOLD if geom_name == 'manifold' else ut3m.UNIFORM_COREWISE
         pt = ut3.UniformTuckerTensorTrain.from_t3(x)
     geom = sg.shared(base, sharing) if shared else base
 
@@ -159,7 +159,7 @@ def run_case(d, rep, geom_name, shared, kind, order, wspec, regspec, W, seed):
 
     # tangents at the model frame
     junk = {} if rep == 'ragged' else {'zero_padding': False}   # uniform: the raw draw in the padding
-    ragged_manifold = rep == 'ragged' and geom_name == 'manifold'
+    ragged_manifold = geom_name == 'manifold'      # (either layer: the manifold's randn is gauged already)
     at = geom.base_point(pt) if ragged_manifold and shared else model.frame   # the shared one draws at a point
     p = geom.randn(at, **junk)
     q = geom.randn(at, **junk)

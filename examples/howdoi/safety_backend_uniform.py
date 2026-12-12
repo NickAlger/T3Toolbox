@@ -15,10 +15,11 @@ from t3toolbox.backend.algebra import ufv_masking, ufv_operations, utv_operation
 np.random.seed(0)
 ux = t3t.UniformTuckerTensorTrain.from_t3(
     t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
-point = t3t.UNIFORM_MANIFOLD.frame(ux)
-frame = point.data                                     # (down, up, left, right, shape, masks)
-u = t3t.UNIFORM_MANIFOLD.randn(point).variations.data  # (tucker_variations, tt_variations, shape, masks)
-g = t3t.UNIFORM_COREWISE.randn(point).variations.data  # not gauged
+F = t3t.MANIFOLD.base_point(ux).frame
+frame = F.data                                     # (down, up, left, right, shape, masks)
+vmasks = ufv_masking.ufv_variation_masks(frame[5])  # the variations' masks, from the frame's
+u = tuple(t3t.MANIFOLD.randn(F).coordinates) + (frame[4], vmasks)  # (tucker_variations, tt_variations, shape, masks)
+g = tuple(t3t.MANIFOLD.randn(F, entrywise=True).coordinates) + (frame[4], vmasks)  # not gauged
 
 if safety.checks_active(frame[:4], u[:2], g[:2]):
     tol = safety.effective_rtol(frame[:4], u[:2], g[:2])

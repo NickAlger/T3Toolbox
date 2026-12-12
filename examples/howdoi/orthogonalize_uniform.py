@@ -29,9 +29,9 @@ uwl = uw.down_orthogonalize_tucker_cores().left_orthogonalize_tt_cores()
 print(uwl)
 print(uw.tt_ranks, uwl.tt_ranks, np.allclose(uwl.to_dense(), w.to_dense()))
 
-uframe, uvar = t3t.ut3_orthogonal_representations(ux)
-print(np.isclose(np.linalg.norm(uvar.tt_variations[1]), np.linalg.norm(X)),
-      np.isclose(np.linalg.norm(uvar.tucker_variations[1]), np.linalg.norm(X)))
+up = t3t.ut3_orthogonal_representations(ux)
+print(np.isclose(np.linalg.norm(up.tt_centers[1]), np.linalg.norm(X)),
+      np.isclose(np.linalg.norm(up.tucker_centers[1]), np.linalg.norm(X)))
 X_1 = np.moveaxis(X, 1, 0).reshape(11, -1)
-ss = np.linalg.svd(uvar.tucker_variations[1], compute_uv=False)
+ss = np.linalg.svd(up.tucker_centers[1], compute_uv=False)
 print(np.allclose(ss, np.linalg.svd(X_1, compute_uv=False)[:5]))

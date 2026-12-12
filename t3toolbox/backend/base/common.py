@@ -503,20 +503,25 @@ def items_are_uniform(
 
 
 def save_core_families(
-        file,      # path or open file object to write the .npz to
-        families,  # sequence of core-families, each a sequence of arrays
+        file,                                # path or open file object to write the .npz to
+        families,                            # sequence of core-families, each a sequence of arrays
+        kind:      typ.Optional[str] = None, # the name of what is saved (a class name), recorded in the file
 ) -> None:
     """Save a sequence of core-families (each a sequence of arrays) to a ``.npz`` file.
 
-    Uses ``'f{family_index}_{core_index}'`` keys so :py:func:`load_core_families` can regroup them.
-    Shared by the frontend ``save`` methods (T3Frame, T3BasePoint, T3Tangent, T3Cotangent).
+    Uses ``'f{family_index}_{core_index}'`` keys so :py:func:`load_core_families` can regroup them, and records
+    ``kind`` under the key ``'kind'`` when given. Shared by the frontend ``save`` methods (T3Frame, T3BasePoint,
+    T3Tangent, T3Cotangent and their uniform twins).
     """
-    np.savez(file, **{'f%d_%d' % (fi, ci): np.asarray(c)
-                      for fi, fam in enumerate(families) for ci, c in enumerate(fam)})
+    arrays = {'f%d_%d' % (fi, ci): np.asarray(c) for fi, fam in enumerate(families) for ci, c in enumerate(fam)}
+    if kind is not None:
+        arrays['kind'] = np.asarray(kind)
+    np.savez(file, **arrays)
 
 
 def load_core_families(
-        file,  # path or open file object to read the .npz from
+        file,                                # path or open file object to read the .npz from
+        kind:      typ.Optional[str] = None, # the name the file must record, if it records one
 ) -> typ.Tuple[
     typ.Tuple[NDArray, ...],  # one core-family per element
     ...,
@@ -524,12 +529,16 @@ def load_core_families(
     """Inverse of :py:func:`save_core_families`: load a ``.npz`` file into a tuple of core-families.
 
     The number of families is inferred from the highest ``'f{fi}_...'`` key; each family is returned
-    as a tuple of arrays ordered by core index.
+    as a tuple of arrays ordered by core index. With ``kind``, a file that records another kind raises
+    ``ValueError`` (a file that records none is read as it is).
     """
     npz = np.load(file)
-    num_families = 1 + max(int(k.split('_', 1)[0][1:]) for k in npz.files)
+    if kind is not None and 'kind' in npz.files and str(npz['kind']) != kind:
+        raise ValueError('the file holds a saved %s, not a %s; load it with %s.load' % (npz['kind'], kind, npz['kind']))
+    keys = [k for k in npz.files if k != 'kind']
+    num_families = 1 + max(int(k.split('_', 1)[0][1:]) for k in keys)
     def fam(fi):
-        ks = sorted((k for k in npz.files if k.startswith('f%d_' % fi)),
+        ks = sorted((k for k in keys if k.startswith('f%d_' % fi)),
                     key=lambda k: int(k.split('_', 1)[1]))
         return tuple(npz[k] for k in ks)
     return tuple(fam(fi) for fi in range(num_families))

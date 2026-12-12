@@ -86,7 +86,7 @@ True
   | An option is worth an example when it | For example |
   |---|---|
   | is the default path | every function |
-  | changes the shape, type or meaning of the result | `include_shift`, `sum_over_samples` |
+  | changes the shape, type or meaning of the result | `entrywise`, `sum_over_samples` |
   | has a precondition or caveat a user can trip over | `rtol` on a stacked T3 |
   | does something the signature would not predict | |
   | **and probably not when it** | |

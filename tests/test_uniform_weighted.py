@@ -459,7 +459,7 @@ class TestUT3WeightsFromSvd(unittest.TestCase):
             t3.T3Weights.from_t3svd(ux.to_t3()), n=ux.n, r=ux.r)
         ref = float(ut3.ut3_weighted_norm(ux, detour))
         self.assertLess(abs(got - ref), 1e-9 * (abs(ref) + 1))
-        frame, _ = ubvf.ut3_orthogonal_representations(ux)               # the headline GK route
+        frame = ubvf.ut3_orthogonal_representations(ux).frame            # the headline GK route
         gk = ubvf.UT3FrameWeights.from_ut3weights(W).reciprocal()
         v = ut3m.UNIFORM_COREWISE.randn(frame)
         self.assertTrue(np.isfinite(float(v.weighted_norm(gk))))
@@ -615,7 +615,7 @@ def rand_ragged_frame_weights(v, rng, stack_shape=None):
 def to_uniform_tangent_pair(v, W):
     """(ragged tangent, ragged metric) -> (uniform tangent, uniform metric) padded consistently."""
     uv = ut3m.UT3Tangent.from_t3tangent(v)
-    _, _, nD, nU, rL, rR, _ = uv.variations.uniform_structure
+    _, _, nD, nU, rL, rR, _ = uv.frame.uniform_structure
     return uv, ubvf.UT3FrameWeights.from_t3frameweights(W, nD=nD, nU=nU, rL=rL, rR=rR)
 
 
@@ -628,7 +628,7 @@ class TestUT3FrameWeights(unittest.TestCase):
             v = make_ragged_tangent(STRUCTURES[0], C, ())
             W = rand_ragged_frame_weights(v, rng)
             uv, uW = to_uniform_tangent_pair(v, W)
-            _, N, nD, nU, rL, rR, _ = uv.variations.uniform_structure
+            _, N, nD, nU, rL, rR, _ = uv.frame.uniform_structure
             tight = dict(N=N, nD=nD, nU=nU, rL=rL, rR=rR)
             for name, size in tight.items():
                 small = {name: size - 1}
@@ -663,7 +663,7 @@ class TestUT3FrameWeights(unittest.TestCase):
                     self.assertLess(np.abs(got - ref).max(), 1e-9 * (ref.max() + 1))
 
                     w2 = t3m.COREWISE.randn(v.frame, stack_shape=K)
-                    uw2 = ut3m.UT3Tangent(uv.frame, to_uniform_tangent_pair(w2, W)[0].variations)
+                    uw2 = ut3m.UT3Tangent(uv.frame, to_uniform_tangent_pair(w2, W)[0].coordinates)
                     gi = np.asarray(uv.weighted_inner(uw2, uW))
                     ri = np.asarray(v.weighted_inner(w2, W))
                     self.assertLess(np.abs(gi - ri).max(), 1e-9 * (np.abs(ri).max() + 1))
@@ -684,7 +684,7 @@ class TestUT3FrameWeights(unittest.TestCase):
 
         n_stack = len(uv.stack_shape)
         got = np.asarray(uv.weighted_norm(uW))
-        ref = np.asarray(utv_operations.ufv_weighted_norm(uv.variations.data, tiled, n_stack))
+        ref = np.asarray(utv_operations.ufv_weighted_norm(uv._variations, tiled, n_stack))
         self.assertTrue(np.array_equal(got, ref))    # exactly, not approximately
 
     def test_all_ones_metric_is_corewise_norm(self):
@@ -696,20 +696,20 @@ class TestUT3FrameWeights(unittest.TestCase):
                 uv, uW = to_uniform_tangent_pair(v, rand_ragged_frame_weights(v, rng))
                 ones = ubvf.UT3FrameWeights(*[np.ones_like(a) for a in uW.supercores], uW.masks)
                 self.assertLess(np.abs(np.asarray(uv.weighted_norm(ones))
-                                       - np.asarray(uv.corewise_norm())).max(), 1e-12)
+                                       - np.asarray(uv.coordinate_norm())).max(), 1e-12)
 
     def test_absorb_weights_and_gauge(self):
-        """absorb_weights returns the weighted tangent at the SAME frame; its corewise_norm equals
+        """absorb_weights returns the weighted tangent at the SAME frame; its coordinate_norm equals
         weighted_norm; and it is NOT gauged (weighting breaks the gauge, as in ragged)."""
         rng = np.random.default_rng(33)
         v = make_ragged_tangent(STRUCTURES[0], (), (2,))
         uv, uW = to_uniform_tangent_pair(v, rand_ragged_frame_weights(v, rng))
-        gauged = ut3m.UNIFORM_MANIFOLD.project_oblique(uv)
+        gauged = uv.gauged()
 
         vw = gauged.absorb_weights(uW)
         self.assertIs(vw.frame, gauged.frame)                       # same frame object, untouched
-        self.assertEqual(vw.variations.masks, gauged.variations.masks)   # absorb preserves the masks
-        self.assertLess(np.abs(np.asarray(vw.corewise_norm())
+        self.assertIs(vw.frame.masks, gauged.frame.masks)               # absorb preserves the masks
+        self.assertLess(np.abs(np.asarray(vw.coordinate_norm())
                                - np.asarray(gauged.weighted_norm(uW))).max(), 1e-12)
         self.assertTrue(np.all(gauged.is_gauged()))
         self.assertFalse(np.all(vw.is_gauged()))                    # weighting breaks the gauge
@@ -745,7 +745,7 @@ class TestUT3FrameWeights(unittest.TestCase):
         rng = np.random.default_rng(35)
         x = t3.TuckerTensorTrain.randn(*STRUCTURES[0])
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
-        frame, _ = ubvf.ut3_orthogonal_representations(ux)
+        frame = ubvf.ut3_orthogonal_representations(ux).frame
         gk = ubvf.UT3FrameWeights.from_ut3weights(ut3.UT3Weights.from_ut3svd(ux)).reciprocal()
         self.assertTrue(all(np.isfinite(a).all() for a in gk.supercores))
 
@@ -755,7 +755,7 @@ class TestUT3FrameWeights(unittest.TestCase):
 
         rframe = bvf.t3_orthogonal_representations(x).frame
         rgk = bvf.T3FrameWeights.from_t3weights(t3.T3Weights.from_t3svd(x)).reciprocal()
-        rv = t3m.T3Tangent(rframe, v.variations.to_t3variations())
+        rv = t3m.T3Tangent(rframe, v.to_t3tangent().coordinates)
         self.assertLess(np.abs(got - np.asarray(rv.weighted_norm(rgk))).max(), 1e-7 * (got.max() + 1))
 
     def test_reciprocal_padding_is_guarded(self):
@@ -767,7 +767,7 @@ class TestUT3FrameWeights(unittest.TestCase):
         # Force padding to exist on every family.
         wide = ubvf.UT3FrameWeights(
             *[np.pad(a, ((0, 0),) * (a.ndim - 1) + ((0, 2),)) for a in uW.supercores],
-            ubvf.UT3VariationsMasks(*[np.pad(m, ((0, 0),) * (m.ndim - 1) + ((0, 2),)) for m in uW.masks.data]))
+            ubvf.UT3FrameWeightsMasks(*[np.pad(m, ((0, 0),) * (m.ndim - 1) + ((0, 2),)) for m in uW.masks.data]))
         with np.errstate(divide='ignore'):
             self.assertTrue(np.isinf(1.0 / wide.down_weight_supercore).any())   # the hazard is real
         out = wide.reciprocal()
@@ -776,7 +776,7 @@ class TestUT3FrameWeights(unittest.TestCase):
             self.assertTrue((a[~m] == 0).all())
 
     def test_frame_like_precondition(self):
-        """check_ufw_pair rejects a metric whose stack is not the frame's C -- a K+C metric would weight
+        """_check_ufw_pair rejects a metric whose stack is not the frame's C -- a K+C metric would weight
         one frame's K tangents with K DIFFERENT metrics. The blind backend predicate still accepts it
         (it reads as C_w = K+C), exactly as in the ragged layer: two levels, both deliberate."""
         rng = np.random.default_rng(37)
@@ -810,7 +810,7 @@ class TestUT3FrameWeights(unittest.TestCase):
             masks = [m.copy() for m in uW.masks.data]
             last_real = int(masks[fam][0].sum()) - 1
             masks[fam][0, last_real] = False             # declare a REAL slot to be padding
-            bad = ubvf.UT3FrameWeights(*uW.supercores, ubvf.UT3VariationsMasks(*masks))
+            bad = ubvf.UT3FrameWeights(*uW.supercores, ubvf.UT3FrameWeightsMasks(*masks))
             with self.subTest(family=name):
                 # Every supercore is byte-identical to the good metric -- only the mask differs.
                 for a, b in zip(bad.supercores, uW.supercores):
@@ -852,7 +852,7 @@ class TestUT3FrameWeights(unittest.TestCase):
                    'keywords': ubvf.UT3FrameWeights.from_t3frameweights(W, nD=7, nU=5, rL=6, rR=3),
                    'field keywords': ubvf.UT3FrameWeights(
                        down_weight_supercore=packed[0], up_weight_supercore=packed[1], left_weight_supercore=packed[2],
-                       right_weight_supercore=packed[3], masks=ubvf.UT3VariationsMasks(*packed[4]))}
+                       right_weight_supercore=packed[3], masks=ubvf.UT3FrameWeightsMasks(*packed[4]))}
         for name, uW in weights.items():
             with self.subTest(weights=name):
                 self.assertEqual((uW.nD, uW.nU), (7, 5))

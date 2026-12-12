@@ -243,7 +243,7 @@ the idiomatic term in manifold optimization for exactly this kind of possibly-re
 Where a uniform class or method offers **less surface** than its ragged twin, the gap is a design
 decision, not an unfinished port:
 
-- **`UT3Tangent` has no `save`/`load`/`to_vector`/`from_vector`** (all four exist on `T3Tangent`).
+- **`UT3Tangent` has no `to_vector`/`from_vector`** (both exist on `T3Tangent`).
   A varying-rank uniform stack has no single flat-vector signature to reconstruct from; jax-native
   optimization works on the pytree directly, and flat-vector interop (e.g. scipy) routes through
   the ragged layer.

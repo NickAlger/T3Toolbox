@@ -15,16 +15,17 @@ re-wraps the result. Design: ``docs/contributor/fitting_internals.md`` §"Backen
 
 **Two representations, inferred from** ``x0`` (the library-wide ragged/uniform dispatch):
 
-* a **ragged** ``TuckerTensorTrain`` x0 with a ragged geometry (``manifold.MANIFOLD`` / ``COREWISE``) --
-  the optimizer runs on the raw cores; the frame is re-orthogonalized internally each step.
-* a **uniform** ``UniformTuckerTensorTrain`` x0 with a uniform geometry
-  (``uniform_manifold.UNIFORM_MANIFOLD`` / ``UNIFORM_COREWISE``) -- the optimizer runs on the packed
-  supercore pair (``lax.scan`` over the mode axis; the speed path). The uniform path requires a
-  **minimal-rank** start; it calls :py:func:`~t3toolbox.backend.optimization.uniform_fitting.uniform_minimal`
-  transparently so a frontend user never meets that requirement.
+* a **ragged** ``TuckerTensorTrain`` x0 (with ``manifold.MANIFOLD`` or ``COREWISE``) -- the optimizer runs on
+  the raw cores; the frame is re-orthogonalized internally each step.
+* a **uniform** ``UniformTuckerTensorTrain`` x0 (with ``manifold.MANIFOLD`` or
+  ``uniform_manifold.UNIFORM_COREWISE``) -- the optimizer runs on the packed supercore pair (``lax.scan`` over
+  the mode axis; the speed path). The uniform path requires a **minimal-rank** start; it calls
+  :py:func:`~t3toolbox.backend.optimization.uniform_fitting.uniform_minimal` transparently so a frontend user
+  never meets that requirement.
 
-The geometry must match ``x0``'s representation (a uniform x0 with a ragged geometry, or vice versa, is a
-structural error). The result is returned in the same representation as ``x0``.
+A manifold geometry (``MANIFOLD``, ``shared(MANIFOLD, sharing)``) serves both representations; a corewise geometry
+must match ``x0``'s (a uniform x0 with ``COREWISE``, or a ragged one with ``UNIFORM_COREWISE``, is a structural
+error). The result is returned in the same representation as ``x0``.
 
 **``use_jit=True``** (an explicit kwarg on ``mc_sgd`` / ``adam`` / ``newton_cg``) opts into jax: the
 optimizer **auto-converts** ``x0`` and the batch onto jax and jit-compiles, so the result comes
@@ -33,7 +34,7 @@ runs eager on numpy with a one-time warning (the jax-absent policy, ``backend.ba
 :py:func:`t3toolbox.backend.optimization.optimizers.newton_cg`.
 
     >>> # x_opt, stats = optimizers.newton_cg(MANIFOLD, oracle, batch, x0)       # ragged
-    >>> # x_opt, stats = optimizers.newton_cg(UNIFORM_MANIFOLD, oracle, batch, ux0)  # uniform
+    >>> # x_opt, stats = optimizers.newton_cg(MANIFOLD, oracle, batch, ux0)          # uniform
 """
 import dataclasses as dc
 import typing as typ
@@ -170,7 +171,7 @@ def gradient_descent(
     ``batch`` (plus ``regularizer``'s ``ρ(x)``).
 
     Accepts a ragged ``TuckerTensorTrain`` (with ``manifold.MANIFOLD`` / ``COREWISE``) or a uniform
-    ``UniformTuckerTensorTrain`` (with ``uniform_manifold.UNIFORM_MANIFOLD`` / ``UNIFORM_COREWISE``); the
+    ``UniformTuckerTensorTrain`` (with ``manifold.MANIFOLD`` / ``uniform_manifold.UNIFORM_COREWISE``); the
     representation is inferred from ``x0`` and returned in kind. **Eager only**: there is no ``use_jit`` here (that
     kwarg lives on :py:func:`mc_sgd` / :py:func:`adam` / :py:func:`newton_cg`); this is the reference/pedagogical
     optimizer, ``newton_cg`` the performance path. ``on_line_search_failure`` ('stop' default / 'accept') controls
@@ -263,7 +264,7 @@ def _padded_start_keywords(
         geometry,                              # the frontend geometry
         s:              _Setup,                # the backend setup (x0 reduced)
         x0:             Point,                 # the frontend start (as given)
-        start_frame:    typ.Any,               # a T3BasePoint (ragged) / UT3Frame (uniform), or None
+        start_frame:    typ.Any,               # a T3BasePoint (ragged) / UT3BasePoint (uniform), or None
         padded_from:    typ.Any,               # the old point, or None
         to_jax:         bool,
         g0_reference:   typ.Optional[str],
@@ -273,7 +274,7 @@ def _padded_start_keywords(
     cone = g0_reference is not None and str(g0_reference).lower() == 'cone'
     if (start_frame is not None or padded_from is not None or cone) and not _fitting._is_manifold(geometry):
         raise ValueError('newton_cg: start_frame, padded_from and g0_reference=\'cone\' need a manifold geometry '
-                         '(MANIFOLD / UNIFORM_MANIFOLD, or a shared wrapper over one)')
+                         '(MANIFOLD, or shared(MANIFOLD, ...))')
     uniform = isinstance(x0, ut3.UniformTuckerTensorTrain)
     sharing = _fitting._sharing_of(geometry)
     if start_frame is not None:
@@ -353,7 +354,7 @@ def newton_cg(
         step_control:           typ.Optional[str]   = None,  # None = 'line_search' (GN) / 'trust_region' (exact, switch)
         tr_radius0:             typ.Optional[float] = None,  # trust region only: Δ0 > 0; None = the GN Cauchy length
         *,
-        start_frame:                typ.Optional[typ.Any] = None,   # x0 (after its reduction) as a T3BasePoint / x0's UT3Frame, for iteration 0
+        start_frame:                typ.Optional[typ.Any] = None,   # x0 (after its reduction) as a T3BasePoint / UT3BasePoint, for iteration 0
         padded_from:                typ.Optional[Point] = None,   # the old point; rank 0 = the zero tensor
 
         padded_oversampling:        typ.Optional[int]   = None,   # None = 5; padded_from only
@@ -433,8 +434,8 @@ def newton_cg(
     hint-free padded frame). ``x_old`` must be ``x0``'s layer, shape, stack and padded ``N``; it is reduced to minimal
     ranks first, and a structurally zero ``x_old`` (any Tucker or interior TT rank 0) is the zero tensor. In safe
     mode ``x0`` must equal ``x_old`` (the zero padding) and, with sharing, ``x_old``'s factors must be tied.
-    ``start_frame`` gives the start directly (ragged: ``x0`` after its reduction as a ``T3BasePoint``; uniform: a
-    ``UT3Frame`` of it; checked
+    ``start_frame`` gives the start directly (``x0`` after its reduction as a base point of its layer, a
+    ``T3BasePoint`` or a ``UT3BasePoint``; checked
     structurally, and in safe mode orthonormal, consistent, tied on a shared geometry and representing ``x0``).
     ``g0_reference='cone'`` takes the reference
     ``‖g0‖`` at the zero tensor at the frame aligned with the data gradient there (the ``cone_*`` options;
@@ -590,13 +591,13 @@ def newton_cg(
     Examples
     --------
     Recover a low-rank tensor from noiseless ``apply`` measurements on the **uniform** layer -- a uniform
-    ``x0`` (with ``UNIFORM_MANIFOLD``) returns a ``UniformTuckerTensorTrain`` (a zero start is fine on the
+    ``x0`` returns a ``UniformTuckerTensorTrain`` (a zero start is fine on the
     manifold; unit-norm probe rows keep the least-squares well-conditioned):
 
     >>> import numpy as np
     >>> import t3toolbox.tucker_tensor_train as t3
     >>> import t3toolbox.uniform_tucker_tensor_train as ut3
-    >>> import t3toolbox.uniform_manifold as ut3m
+    >>> import t3toolbox.manifold as t3m
     >>> import t3toolbox.optimizers as optimizers
     >>> from t3toolbox.fitting import LeastSquaresOracle, LeastSquaresBatch
     >>> np.random.seed(0)
@@ -605,15 +606,14 @@ def newton_cg(
     >>> ww = [w / np.linalg.norm(w, axis=1, keepdims=True) for w in ww]   # unit-norm rows
     >>> b = A.apply(ww)
     >>> x0 = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.zeros((6, 7, 8), (2, 2, 2), (1, 2, 2, 1)))
-    >>> x_opt, stats = optimizers.newton_cg(ut3m.UNIFORM_MANIFOLD, LeastSquaresOracle(),
+    >>> x_opt, stats = optimizers.newton_cg(t3m.MANIFOLD, LeastSquaresOracle(),
     ...                                     LeastSquaresBatch('apply', (), ww, b).pack(), x0, max_newton=30)
     >>> type(x_opt).__name__                              # returned in the same (uniform) representation
     'UniformTuckerTensorTrain'
     >>> bool(np.linalg.norm(x_opt.to_dense() - A.to_dense()) / np.linalg.norm(A.to_dense()) < 1e-6)
     True
 
-    For a **ragged** fit pass ``t3m.MANIFOLD`` and a ``TuckerTensorTrain`` ``x0`` instead; the call is
-    otherwise identical.
+    For a **ragged** fit pass a ``TuckerTensorTrain`` ``x0`` instead; the call is otherwise identical.
 
     **The exact Hessian.** On a noisy ``probe_derivatives`` fit warm-started near the solution, the exact
     Hessian (with its default trust region, and ``cg_forcing_power=1.0`` for the q-quadratic tail) converges

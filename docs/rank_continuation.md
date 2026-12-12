@@ -226,7 +226,7 @@ keep every tangent direction — see `uniform_equivalence_contract.md`, "Gauge-c
 x = x0                                        # ragged
 for level in range(max_levels):
     ux = UniformTuckerTensorTrain.from_t3(x)              # pack for the fit
-    ux, stats = newton_cg(UNIFORM_MANIFOLD, oracle, batch.pack(N=ux.N), ux)   # zero reference at this level's ranks
+    ux, stats = newton_cg(MANIFOLD, oracle, batch.pack(N=ux.N), ux)   # zero reference at this level's ranks
     x = ux.to_t3()                                        # back to ragged for the bookkeeping
     new_tucker, new_tt = x.continuation_ranks()
     if (new_tucker, new_tt) == (x.tucker_ranks, x.tt_ranks):
@@ -234,7 +234,7 @@ for level in range(max_levels):
     x = x.resize(x.shape, new_tucker, new_tt)
 ```
 
-The start frame's twins exist on both layers: inside this loop, `newton_cg(UNIFORM_MANIFOLD, ...,
+The start frame's twins exist on both layers: inside this loop, `newton_cg(MANIFOLD, ...,
 padded_from=ux_old)` takes the previous level's uniform point (same padded `N`) and aligns on the uniform layer,
 and `ufv_aligned_padded_frame` returns the frame at the level's widths. Only the bookkeeping (`continuation_ranks`,
 `resize`) stays ragged.

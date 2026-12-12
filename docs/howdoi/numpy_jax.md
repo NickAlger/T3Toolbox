@@ -395,12 +395,13 @@ ux = t3t.UniformTuckerTensorTrain.from_t3(x)
 traces = []
 
 @jax.jit
-def ustep(u):
+def ustep(p, u):
     traces.append(1)
-    return t3t.UNIFORM_MANIFOLD.retract(0.1 * u)
+    return t3t.MANIFOLD.retract(p, 0.1 * u)
 
 for _ in range(3):
-    ux = ustep(t3t.UNIFORM_MANIFOLD.randn(t3t.UNIFORM_MANIFOLD.frame(ux)))
+    p = t3t.MANIFOLD.base_point(ux)
+    ux = ustep(p, t3t.MANIFOLD.randn(p.frame))
 print(len(traces), ux.tucker_ranks, ux.tt_ranks)
 ```
 
@@ -410,31 +411,32 @@ print(len(traces), ux.tucker_ranks, ux.tt_ranks)
 
 ### Safe mode is off under jit
 
-In safe mode the manifold operations check their inputs and raise: an orthogonal frame, gauged
-variations, the same frame ([what safe mode checks](tangent_vectors.md#what-safe-mode-checks)).
-Under jit the values are not known, so the checks are skipped, and an invalid input gives a wrong
-number instead of an error. Here `g` is not gauged:
+In safe mode the manifold operations check their inputs and raise: an orthonormal frame, the same
+frame ([what safe mode checks](tangent_vectors.md#what-safe-mode-checks)). Under jit the values are
+not known, so the numerical checks are skipped, and an invalid input gives a wrong number instead of
+an error. Here `u` and `w` are tangents at two different points, with frames of the same shapes:
 
 ```python
-frame = t3t.MANIFOLD.base_point(x).frame
-u = t3t.MANIFOLD.randn(frame)
-g = t3t.COREWISE.randn(frame)  # not gauged
+u = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(x).frame)
+y = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)).to_jax()   # another point
+w = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(y).frame)
 try:
-    t3t.MANIFOLD.inner(g, u)
+    t3t.MANIFOLD.inner(u, w)
 except ValueError:
     print('eager: ValueError')
 
-wrong = jax.jit(t3t.MANIFOLD.inner)(g, u)
-print('jit:', np.isclose(wrong, np.sum(g.to_dense() * u.to_dense()), rtol=1e-3))
+wrong = jax.jit(t3t.MANIFOLD.inner)(u, w)
+print('jit:', bool(np.isclose(wrong, np.sum(u.to_dense() * w.to_dense()), rtol=1e-3)))
 ```
 
 ```text
-jit: True
+eager: ValueError
+jit: False
 ```
 
-Run the function once without jit while you develop it, or check inputs eagerly with
-[`is_gauged`](#t3toolbox.frame_variations_format.T3Tangent.is_gauged) and
-[`is_orthogonal`](#t3toolbox.frame_variations_format.T3Frame.is_orthogonal).
+Run the function once without jit while you develop it, or check inputs eagerly, for example with
+[`is_orthogonal`](#t3toolbox.frame_variations_format.T3Frame.is_orthogonal) or
+[`allclose`](#t3toolbox.frame_variations_format.T3Frame.allclose) of the two frames.
 [Jax arrays and jit](safety.md#jax-arrays-and-jit) says when checks run under `grad` and `vmap`.
 
 ## vmap and the stack
@@ -483,8 +485,8 @@ explains why, and how to vmap the bare supercores instead.
 
 A `T3Tangent` holds its frame as data, so a `vmap` over it would map over the frame too. To map
 over several ragged tangent vectors at one frame (a tangent stack), close over the frame and map
-over the `coordinates`. A uniform tangent stack cannot be vmapped either; use the stack
-(`UNIFORM_MANIFOLD.norm` of a uniform tangent stack gives one norm per vector).
+over the `coordinates`. For a uniform tangent stack the stack axis of the coordinates is axis 1, after
+the mode axis, so map with `in_axes=1`.
 
 ```python
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), use_jax=True)
@@ -492,9 +494,15 @@ frame = t3t.MANIFOLD.base_point(x).frame
 us = t3t.MANIFOLD.randn(frame, stack_shape=(4,))  # four vectors at one frame
 norms = jax.vmap(lambda vd: t3t.MANIFOLD.norm(t3t.T3Tangent(frame, vd)))(us.coordinates)
 print(norms.shape, np.allclose(norms, t3t.MANIFOLD.norm(us), rtol=1e-5))
+
+uframe = t3t.MANIFOLD.base_point(t3t.UniformTuckerTensorTrain.from_t3(x)).frame
+uus = t3t.MANIFOLD.randn(uframe, stack_shape=(4,))
+unorms = jax.vmap(lambda vd: t3t.MANIFOLD.norm(t3t.UT3Tangent(uframe, vd)), in_axes=1)(uus.coordinates)
+print(unorms.shape, np.allclose(unorms, t3t.MANIFOLD.norm(uus), rtol=1e-5))
 ```
 
 ```text
+(4,) True
 (4,) True
 ```
 
@@ -665,7 +673,7 @@ Tangent vectors:
 [`COREWISE.randn`](#t3toolbox.manifold.CorewiseGeometry.randn),
 [`T3Tangent.is_gauged`](#t3toolbox.frame_variations_format.T3Tangent.is_gauged),
 [`T3Frame.is_orthogonal`](#t3toolbox.frame_variations_format.T3Frame.is_orthogonal),
-[`UNIFORM_MANIFOLD`](#t3toolbox.uniform_manifold)
+[`UT3Tangent`](#t3toolbox.uniform_frame_variations_format.UT3Tangent)
 
 [`backend.base.common`](#t3toolbox.backend.base.common):
 [`to_jax`](#t3toolbox.backend.base.common.to_jax),

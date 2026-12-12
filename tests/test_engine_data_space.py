@@ -53,14 +53,12 @@ import numpy as np
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
-import t3toolbox.uniform_manifold as ut3m
-import t3toolbox.uniform_frame_variations_format as ufv
+import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
 import t3toolbox.backend.sampling.packing as packing
 import t3toolbox.backend.sampling.sampling_variables as sv
 import t3toolbox.backend.reference.sampling_definitions as sdef
 from t3toolbox.backend.sampling.jets import affine_jet
 
-import _centers                                 # the centers of a carrier frame
 from _typing_laws import JetLaw, InputLaw, assert_law
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -208,10 +206,11 @@ class TestTheCheck(unittest.TestCase):
         np.random.seed(0)
         self.rng = np.random.default_rng(0)
         self.x = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT, stack_shape=(2,))
-        self.frame = t3m.MANIFOLD.base_point(self.x).frame.data
+        base = t3m.MANIFOLD.base_point(self.x)
+        self.frame, self.centers = base.frame.data, base.centers
 
     def call(self, kind, sample, **arguments):
-        return sv.sampling_variables(kind, self.frame, sample, ('f',), **arguments, centers=_centers.of(self.frame))
+        return sv.sampling_variables(kind, self.frame, sample, ('f',), **arguments, centers=self.centers)
 
     def test_a_y_without_C_on_a_stack_raises_where_plain_broadcasting_would_not(self):
         """``W = C = (2,)`` with no jets: a ``y`` of shape ``W + (N_i,)`` against ``z``'s ``W + C + (N_i,)``. Plain
@@ -356,7 +355,8 @@ class TestTheCheck(unittest.TestCase):
         """On the uniform layout a packed probe ``y`` or full weight has the edge ``N`` (since K1's part 2: an edge of
         1 is refused, as a size-1 structural axis)."""
         ux = ut3.UniformTuckerTensorTrain.from_t3(self.x)
-        frame = ut3m.UNIFORM_MANIFOLD.frame(ux).data
+        frame, (Vc_sc, Hc_sc, _, _) = ufv_conversions.ut3_orthogonal_representations(ux.data)
+        centers = (Vc_sc, Hc_sc)
         N = max(SHAPE)
         W = (3,)
         sample = packing.pack_vectors(sample_of(self.rng, 'probe', (), W), N=N)
@@ -368,10 +368,9 @@ class TestTheCheck(unittest.TestCase):
                     arguments = dict(y=value) if name == 'y' else dict(y=y_N, full_weight=value)
                     if raises:
                         with self.assertRaises(ValueError):
-                            sv.sampling_variables('probe', frame, sample, ('f',), **arguments,
-                                                  centers=_centers.of(frame))
+                            sv.sampling_variables('probe', frame, sample, ('f',), **arguments, centers=centers)
                     else:
-                        sv.sampling_variables('probe', frame, sample, ('f',), **arguments, centers=_centers.of(frame))
+                        sv.sampling_variables('probe', frame, sample, ('f',), **arguments, centers=centers)
 
 
 class TestAZeroWeightDeletesASample(unittest.TestCase):
@@ -380,11 +379,12 @@ class TestAZeroWeightDeletesASample(unittest.TestCase):
         rng = np.random.default_rng(1)
         np.random.seed(1)
         x = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT)
-        frame, variations = t3m.MANIFOLD.base_point(x).frame.data, None
+        base = t3m.MANIFOLD.base_point(x)
+        frame, centers, variations = base.frame.data, base.centers, None
         V = [rng.standard_normal(np.shape(U)[-2:-1] + (n,)) for U, n in zip(frame[1], SHAPE)]
         H = [rng.standard_normal(np.shape(L)[:-1] + np.shape(R)[-1:]) for L, R in zip(frame[2], frame[3])]
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
-        ufr = ut3m.UNIFORM_MANIFOLD.frame(ux).data
+        ufr, (Vc_sc, Hc_sc, _, _) = ufv_conversions.ut3_orthogonal_representations(ux.data)
         names = ('f', 'g', 'Jp_norm_sq', 'JtJp')
         W, drop = (5,), 2
         keep = [j for j in range(W[0]) if j != drop]
@@ -402,25 +402,25 @@ class TestAZeroWeightDeletesASample(unittest.TestCase):
                 sample_without = (tuple(take(sample, 1)) if kind == 'entries' else [take(w, m) for w in sample])
                 y_without = of_kind(kind, [take(a, m) for a in leaves(y)])
                 weight_without = of_kind(kind, [take(w, m) for w in per_sample])
-                layouts = [('ragged', frame, (V, H), lambda v, len_P=0: v)]
+                layouts = [('ragged', frame, centers, (V, H), lambda v, len_P=0: v)]
                 if kind == 'probe':
                     pad = ufr[0].shape[-1]
                     Vu = np.stack([np.pad(v, ((0, ufr[1].shape[-2] - v.shape[0]), (0, pad - v.shape[1]))) for v in V])
                     Hu = np.stack([np.pad(h, [(0, a - b) for a, b in zip(ufr[2].shape[1:], h.shape)]) for h in H])
-                    layouts.append(('uniform', ufr, (Vu, Hu),          # the uniform calls take the packed form
+                    layouts.append(('uniform', ufr, (Vc_sc, Hc_sc), (Vu, Hu),          # the uniform calls take the packed form
                                     lambda v, len_P=0: packing.pack_vectors(v, N=pad, len_P=len_P)))
-                for layout, fr, direction, pk in layouts:
+                for layout, fr, cen, direction, pk in layouts:
                     with self.subTest(kind=kind, order=repr(order), layout=layout):
                         got = sv.sampling_variables(kind, fr, pk(sample, m), names, order=order, y=pk(y),
                                                     full_weight=pk(of_kind(kind, zeroed)), variations=direction,
-                                                    centers=_centers.of(fr))
+                                                    centers=cen)
                         without = sv.sampling_variables(kind, fr, pk(sample_without, m), names, order=order,
                                                         y=pk(y_without), full_weight=pk(weight_without),
-                                                        variations=direction, centers=_centers.of(fr))
+                                                        variations=direction, centers=cen)
                         close(self, got, without)
                         (f_kept,) = sv.sampling_variables(kind, fr, pk(sample, m), ('f',), order=order, y=pk(y),
                                                           full_weight=pk(of_kind(kind, per_sample)),
-                                                          centers=_centers.of(fr))
+                                                          centers=cen)
                         self.assertGreater(abs(float(f_kept) - float(got[0])), 1e-3 * abs(float(got[0])))
 
 
@@ -475,7 +475,8 @@ class TestStackedDataAreSeparateFits(unittest.TestCase):
         np.random.seed(2)
         C, W = (2,), (3,)
         x = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT, stack_shape=C)
-        frame = t3m.MANIFOLD.base_point(x).frame.data
+        base = t3m.MANIFOLD.base_point(x)
+        frame, centers = base.frame.data, base.centers
         names = ('f', 'r', 'g', 'w_tilde')
         for kind in ('probe', 'apply', 'entries'):
             for order in (((), (1,)) if kind != 'entries' else ((),)):
@@ -488,25 +489,27 @@ class TestStackedDataAreSeparateFits(unittest.TestCase):
                 with self.subTest(kind=kind, order=repr(order)):
                     stacked = dict(zip(names, sv.sampling_variables(kind, frame, sample, names, order=order, y=y,
                                                                     block_weight=block, full_weight=weight,
-                                                                    centers=_centers.of(frame))))
+                                                                    centers=centers)))
                     lead = m + len(W)
                     for c in range(C[0]):
                         at = lambda v: of_kind(kind, [a[(slice(None),) * lead + (c,)] for a in leaves(v)])
                         frame_c = tuple(tuple(core[c] for core in store) for store in frame)
+                        centers_c = tuple(tuple(core[c] for core in store) for store in centers)
                         alone = dict(zip(names, sv.sampling_variables(kind, frame_c, sample, names, order=order,
                                                                       y=at(y), block_weight=block,
                                                                       full_weight=at(weight),
-                                                                      centers=_centers.of(frame_c))))
+                                                                      centers=centers_c)))
                         close(self, np.asarray(stacked['f'])[c], alone['f'])
                         close(self, at(stacked['r']), alone['r'])
                         close(self, at(stacked['w_tilde']), alone['w_tilde'])
                         close(self, [b[c] for b in leaves(stacked['g'])], alone['g'])
                     frame_1 = tuple(tuple(core[1] for core in store) for store in frame)
+                    centers_1 = tuple(tuple(core[1] for core in store) for store in centers)
                     other = dict(zip(names, sv.sampling_variables(kind, frame_1, sample, names,
                                                                   order=order, y=of_kind(kind, [a[(slice(None),) *
                                                                   lead + (0,)] for a in leaves(y)]),
                                                                   block_weight=block, full_weight=None,
-                                                                  centers=_centers.of(frame_1))))
+                                                                  centers=centers_1)))
                     self.assertGreater(abs(float(other['f']) - float(np.asarray(stacked['f'])[1])), 1e-6)
 
 
@@ -525,8 +528,10 @@ class TestTheUniformEdgeOfOne(unittest.TestCase):
         np.random.seed(3)
         self.C, self.W = (2,), (3,)
         x = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT, stack_shape=self.C)
-        ragged_frame = t3m.MANIFOLD.base_point(x).frame
-        self.frame, self.ufr = ragged_frame.data, ufv.UT3Frame.from_t3frame(ragged_frame).data
+        base = t3m.MANIFOLD.base_point(x)
+        self.frame, self.centers = base.frame.data, base.centers
+        self.ufr = ufv_conversions.t3frame_to_ut3frame(self.frame)
+        self.ucenters = ufv_conversions.t3variations_to_ut3variations(self.centers)[:2]
 
     def uniform_sample(self, sample, order):
         """The sample packed to the uniform frame's ``N``, for the uniform calls."""
@@ -554,15 +559,16 @@ class TestTheUniformEdgeOfOne(unittest.TestCase):
             samples = dict(ragged=sample, uniform=self.uniform_sample(sample, order))
             y_of = dict(ragged=y, uniform=packing.pack_vectors(y, N=self.ufr[0].shape[-1]))  # beside a full weight
             for key, value, with_y in (('y', y_1, False), ('full_weight', w_1, True)):
-                for layout, frame, form in (('ragged', self.frame, list), ('uniform', self.ufr, list),
-                                            ('uniform', self.ufr, np.stack)):
+                for layout, frame, centers, form in (('ragged', self.frame, self.centers, list),
+                                                     ('uniform', self.ufr, self.ucenters, list),
+                                                     ('uniform', self.ufr, self.ucenters, np.stack)):
                     refused, words = ((TypeError, 'of the probe kind is one packed array') if (layout, form) == (
                         'uniform', list) else (ValueError, ''))
                     with self.subTest(order=repr(order), object=key, layout=layout, form=form.__name__):
                         with self.assertRaisesRegex(refused, words):
                             sv.sampling_variables('probe', frame, samples[layout], self.NAMES, order=order,
                                                   **{key: form(value)}, **(dict(y=y_of[layout]) if with_y else {}),
-                                                  centers=_centers.of(frame))
+                                                  centers=centers)
 
     def test_mixed_edges(self):
         """Given ragged, the edge 1 in some modes and ``N_i`` in others: refused (M2 broadcast the edges of 1 over
@@ -581,7 +587,7 @@ class TestTheUniformEdgeOfOne(unittest.TestCase):
                     with self.subTest(order=repr(order), object=label, layout=layout):
                         with self.assertRaises(ValueError):
                             sv.sampling_variables('probe', frame, samples[layout], self.NAMES, order=order,
-                                                  **arguments, centers=_centers.of(frame))
+                                                  **arguments, centers=self.centers)
 
     def test_modes_with_different_size_1_axes(self):
         """Given ragged, each mode legal alone, the modes differing in their size-1 stack axes: ``y`` with ``C`` of 1
@@ -602,7 +608,7 @@ class TestTheUniformEdgeOfOne(unittest.TestCase):
                 with self.subTest(object=label, layout=layout):
                     with self.assertRaisesRegex(ValueError, 'np.broadcast_to'):
                         sv.sampling_variables('probe', frame, samples[layout], self.NAMES, order=order, **arguments,
-                                              centers=_centers.of(frame))
+                                              centers=self.centers)
 
     def test_finite_junk_in_the_padding_of_y_and_the_full_weight(self):
         """Packed ``y`` and full weight (``W`` of 1) with finite junk in their padding, and a block weight (drawn at
@@ -622,19 +628,19 @@ class TestTheUniformEdgeOfOne(unittest.TestCase):
             for i, n in enumerate(SHAPE):
                 y_packed[i, ..., :n], w_packed[i, ..., :n] = y[i], weight[i]
             ragged = sv.sampling_variables('probe', self.frame, sample, self.NAMES, order=order, y=y,
-                                           block_weight=block, full_weight=weight, centers=_centers.of(self.frame))
+                                           block_weight=block, full_weight=weight, centers=self.centers)
             sample_u = self.uniform_sample(sample, order)
             for form, (y_u, w_u) in (('packed, junk in the padding', (y_packed, w_packed)),):
                 with self.subTest(order=repr(order), form=form):
                     self.assert_same(sv.sampling_variables('probe', self.ufr, sample_u, self.NAMES, order=order,
                                                            y=y_u, block_weight=block, full_weight=w_u,
-                                                           centers=_centers.of(self.ufr)), ragged)
+                                                           centers=self.ucenters), ragged)
             alone = sv.sampling_variables('probe', self.frame, sample, self.NAMES, order=order, y=y, block_weight=block,
-                                          centers=_centers.of(self.frame))
+                                          centers=self.centers)
             with self.subTest(order=repr(order), form='packed y alone, junk in the padding, no full weight'):
                 self.assert_same(sv.sampling_variables('probe', self.ufr, sample_u, self.NAMES, order=order,
                                                        y=y_packed, block_weight=block,
-                                                       centers=_centers.of(self.ufr)), alone)
+                                                       centers=self.ucenters), alone)
 
 class TestTheLaws(unittest.TestCase):
     """The jet law (``s_j -> ell_j s_j``) and the input law (``w_i -> Delta_i w_i``) on the engine's outputs at a
@@ -652,7 +658,7 @@ class TestTheLaws(unittest.TestCase):
     def run_engine(self, kind, order):
         def function(x, sample, y, weight, cd):
             return sv.sampling_variables(kind, x, sample, self.NAMES, order=order, y=y, full_weight=weight,
-                                         core_directions=cd, centers=_centers.of(x))
+                                         core_directions=cd, centers=None)
         return function
 
     def test_the_jet_law(self):
@@ -707,7 +713,8 @@ class TestAHeldSeedIsNotWeighted(unittest.TestCase):
         np.random.seed(5)
         self.rng = np.random.default_rng(5)
         self.x = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT)
-        self.frame = t3m.MANIFOLD.base_point(self.x).frame.data
+        base = t3m.MANIFOLD.base_point(self.x)
+        self.frame, self.centers = base.frame.data, base.centers
 
     def flip(self, kind, order, c):
         m = len(order)
@@ -728,12 +735,12 @@ class TestAHeldSeedIsNotWeighted(unittest.TestCase):
             seed = self.flip(kind, order, c)
             full = of_kind(kind, [np.full(s, 2.0) for s in z_shapes(kind, order, W)])
             block = 0.5 + self.rng.random(((d,) if kind == 'probe' else ()) + F)
-            for base in (self.frame, self.x.data):
+            for base, centers in ((self.frame, self.centers), (self.x.data, None)):
                 with self.subTest(kind=kind, order=order, base=len(base)):
                     held = sv.HeldVariables(JtJp_seed=seed)
                     (bare,) = sv.sampling_variables(kind, base, sample, ('JtJp',), order=order, held=held)
                     (weighted,) = sv.sampling_variables(kind, base, sample, ('JtJp',), order=order, held=held,
-                                                        full_weight=full, block_weight=block, centers=_centers.of(base))
+                                                        full_weight=full, block_weight=block, centers=centers)
                     close(self, weighted, bare, tol=0.0)
                     frame = base if len(base) == 4 else (base[0], base[1], base[1], base[1])
                     close(self, bare, sdef.g(kind, frame, sample, None, order, w_tilde=seed))     # J^T c
@@ -786,7 +793,7 @@ class TestAHeldSeedIsNotWeighted(unittest.TestCase):
                 'held w_tilde': lambda: sv.sampling_variables(kind, self.x.data, sample, ('Kp',), order=order,
                                                               core_directions=cd,
                                                               held=sv.HeldVariables(w_tilde=self.flip(kind, order, c)),
-                                                              centers=_centers.of(self.x.data)),
+                                                              centers=None),
                 'ragged hessian': lambda: getattr(module, 't3_%s_corewise_hessian' % kind)(self.x.data, sample, c, cd,
                                                                                            **o),
                 'uniform hessian': lambda: getattr(ut3_sampling, 'ut3_%s_corewise_hessian' % kind)(

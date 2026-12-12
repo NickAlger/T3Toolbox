@@ -11,7 +11,7 @@ Two tools come out of it:
 - **`g0_reference='cone'`** measures the reference gradient norm `‖g₀‖` of the relative stopping test at the zero
   tensor, on a frame aligned with the data gradient there.
 
-The frame twins behind them are public: `T3Frame.padded` / `UT3Frame.padded` (the hint-free start),
+The frame twins behind them are public: `T3BasePoint.padded` / `UT3BasePoint.padded` (the hint-free start),
 `fv_aligned_padded_frame` / `ufv_aligned_padded_frame` (the alignment with any hint), and `T3Tangent.align_padded` /
 `UT3Tangent.align_padded` (one pass).
 
@@ -120,7 +120,7 @@ rows, which have no sign gauge.
 
 The uniform loop works internally in **block layout**: every rank slot is `[old block | new block]`, each padded to
 one width with its own mask. The old block is `x_old`'s frame as its masks give it (gappy masks are fine); the split
-`(Na, Rb)` is the old block's Tucker and bond widths. `UT3Frame.padded` returns this layout and the split, which
+`(Na, Rb)` is the old block's Tucker and bond widths. `UT3BasePoint.padded` returns this layout and the split, which
 `UT3Tangent.align_padded` takes.
 
 `ufv_aligned_padded_frame` returns the frame **compacted** to the level's widths: real slots first, with the prefix

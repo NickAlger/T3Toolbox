@@ -25,7 +25,6 @@ import t3toolbox.frame_variations_format as bvf
 import t3toolbox.manifold as t3m
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.uniform_frame_variations_format as ubv
-import t3toolbox.uniform_manifold as utm
 import t3toolbox.backend.algebra.fv_operations as fvo
 import t3toolbox.backend.algebra.tv_operations as tvo
 import t3toolbox.backend.algebra.ufv_operations as ufo
@@ -103,24 +102,30 @@ class _Anchors:
         p = bvf.t3_orthogonal_representations(x, squash_tails=self.kind != 'tailed_frame')
         return x.to_dense(), p.frame, p.centers
 
+    @staticmethod
+    def widths(frame):
+        """The uniform padded widths: one wider than the largest real size everywhere."""
+        return dict(N=max(frame.shape) + 1, nD=max(frame.down_ranks) + 1, nU=max(frame.up_ranks) + 1,
+                    rL=max(frame.left_ranks) + 1, rR=max(frame.right_ranks) + 1)
+
     def tangent(self, frame, coordinates):
-        """A tangent in the layer under test. The uniform frame is the ragged one padded, one wider than the largest
-        real size everywhere (the uniform orthogonal representation has its own test)."""
+        """A tangent in the layer under test. The uniform frame is the ragged one padded (:py:meth:`widths`; the
+        uniform orthogonal representation has its own test)."""
         v = t3m.T3Tangent(frame, coordinates)
         if not self.uniform:
             return v
-        return utm.UT3Tangent.from_t3tangent(
-            v, N=max(frame.shape) + 1, nD=max(frame.down_ranks) + 1, nU=max(frame.up_ranks) + 1,
-            rL=max(frame.left_ranks) + 1, rR=max(frame.right_ranks) + 1)
+        return ubv.UT3Tangent.from_t3tangent(v, **self.widths(frame))
 
     def random_tangent(self, frame):
         return self.tangent(frame, fvo.fv_variations_randn(frame.coordinate_shapes, (), False))
 
     @property
     def geometry(self):
-        return utm.UNIFORM_MANIFOLD if self.uniform else t3m.MANIFOLD
+        return t3m.MANIFOLD
 
     def to_ragged(self, v):
+        if isinstance(v, ubv.UT3Cotangent):
+            return v.to_t3cotangent()
         return v.to_t3tangent() if self.uniform else v
 
     def dense(self, v):
@@ -133,22 +138,21 @@ class _Anchors:
 
     def gauged(self, v):
         """The same vector, gauged (the oblique projection)."""
-        return self.geometry.project_oblique(v) if self.uniform else v.gauged()
+        return v.gauged()
 
     def project(self, v):
-        """The orthogonal projection of the coordinates onto the gauged subspace: on the ragged layer, the Riesz map
-        of the same arrays read as a covector."""
-        if self.uniform:
-            return self.geometry.project(v)
-        return self.geometry.riesz(bvf.T3Cotangent(v.frame, v.coordinates))
+        """The orthogonal projection of the coordinates onto the gauged subspace: the Riesz map of the same arrays
+        read as a covector."""
+        cotangent = ubv.UT3Cotangent if self.uniform else bvf.T3Cotangent
+        return self.geometry.riesz(cotangent(v.frame, v.coordinates))
 
     def base_point(self, frame, centers):
-        return bvf.T3BasePoint(frame, centers)
+        """The ragged base point ``(frame, centers)`` in the layer under test (uniform: at :py:meth:`widths`)."""
+        p = bvf.T3BasePoint(frame, centers)
+        return ubv.UT3BasePoint.from_t3basepoint(p, **self.widths(frame)) if self.uniform else p
 
     def transpose(self, kind, v, *args):
         """The transpose of a sampling map at ``v``'s frame, applied to ``args``."""
-        if self.uniform:
-            return getattr(type(v), kind + '_transpose')(v.frame, *args)
         return getattr(v.frame, kind + '_transpose')(*args)
 
     def ds(self, uses_doubled_rank=False):
@@ -160,12 +164,9 @@ class _Anchors:
     def orthogonal_representation(self, x):
         if not self.uniform:
             return bvf.t3_orthogonal_representations(x, squash_tails=self.kind != 'tailed_frame').data
-        if self.kind == 'tailed_frame':
-            ux = ut3.UniformTuckerTensorTrain.from_t3(x)
-            uf, uc = ubv.ut3_orthogonal_representations(ux, squash_tails=False)
-        else:
-            uf, uc = ubv.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x))
-        return uf.to_t3frame(), uc.to_t3variations()
+        up = ubv.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x),
+                                                squash_tails=self.kind != 'tailed_frame').to_t3basepoint()
+        return up.frame, up.centers
 
     def test_orthogonal_representation(self):
         """The frame is orthonormal, its base point is ``x``, and each of the ``2d`` centers alone in its slot is ``x``.
@@ -189,7 +190,7 @@ class _Anchors:
                 np.testing.assert_allclose(Li.T @ Li, np.eye(Li.shape[1]), atol=1e-10, err_msg='L, d=%d' % d)
                 Ri = R[i + 1].reshape(R[i + 1].shape[0], -1)
                 np.testing.assert_allclose(Ri @ Ri.T, np.eye(Ri.shape[0]), atol=1e-10, err_msg='R, d=%d' % d)
-            np.testing.assert_allclose(self.base_point(frame, centers).to_t3().to_dense(), X, atol=1e-10,
+            np.testing.assert_allclose(bvf.T3BasePoint(frame, centers).to_t3().to_dense(), X, atol=1e-10,
                                        err_msg='base point, d=%d' % d)
             for k, term in enumerate(_slot_terms(frame.data, centers)):
                 np.testing.assert_allclose(term, X, atol=1e-10, err_msg='center %d, d=%d' % (k, d))
@@ -206,16 +207,13 @@ class _Anchors:
             np.testing.assert_allclose(doubled.to_dense(), T, atol=1e-10, err_msg='doubled rank, d=%d' % d)
 
     def test_shifted_tangent_dense(self):
-        """The tensor ``x + v``: ``include_shift=True`` on the uniform layer, ``x.as_tangent() + v`` on the ragged."""
+        """The tensor ``x + v``: ``x.as_tangent() + v``."""
         for d in self.ds(uses_doubled_rank=True):
             X, frame, centers = self.ragged_frame(d)
             v = self.random_tangent(frame)
             T = self.dense(v)
-            if self.uniform:
-                doubled, shifted = v.to_ut3(include_shift=True), v.to_dense(include_shift=True)
-            else:
-                s = self.base_point(frame, centers).as_tangent() + v
-                doubled, shifted = s.to_t3(), s.to_dense()
+            s = self.base_point(frame, centers).as_tangent() + v
+            doubled, shifted = (s.to_ut3() if self.uniform else s.to_t3()), s.to_dense()
             np.testing.assert_allclose(shifted, X + T, atol=1e-10, err_msg='d=%d' % d)
             np.testing.assert_allclose(doubled.to_dense(), X + T, atol=1e-10, err_msg='doubled rank, d=%d' % d)
 
@@ -264,12 +262,8 @@ class _Anchors:
             X, frame, centers = self.ragged_frame(d)
             v = self.random_tangent(frame)
             T = self.dense(v)
-            if self.uniform:
-                retract = self.geometry.retract
-                zero = utm.UT3Tangent.zeros(v.frame)
-            else:
-                retract = lambda u: self.geometry.retract(self.base_point(frame, centers), u)
-                zero = t3m.T3Tangent.zeros(frame)
+            retract = lambda u: self.geometry.retract(self.base_point(frame, centers), u)
+            zero = type(v).zeros(v.frame)
             np.testing.assert_allclose(retract(zero).to_dense(), X, atol=1e-10, err_msg='d=%d' % d)
             t = 1e-3
             y = retract(v * t)
@@ -284,8 +278,8 @@ class _Anchors:
         Hc[d-1])``. ``centers`` are the point's, ragged."""
         if not self.uniform:
             return tvo.tv_corewise_lift(v.frame.data, v.coordinates, fvo.fv_lift_factors(v.frame.data, centers, 0.0))
-        centers = ufo.ufv_centers_from_carrier_frame(v.frame.data)
-        dB, dG, _, _ = utvo.utv_corewise_lift(v.frame.data, v.variations.data,
+        centers = self.base_point(self.to_ragged(v).frame, centers).centers
+        dB, dG, _, _ = utvo.utv_corewise_lift(v.frame.data, v._variations,
                                               ufo.ufv_lift_factors(v.frame.data, centers, 0.0))
         D, _, L, _ = self.to_ragged(v).frame.data
         return (tuple(dB[i][:D[i].shape[0], :D[i].shape[1]] for i in range(len(D))),
@@ -441,11 +435,14 @@ class TestKnownWrongAnswers(unittest.TestCase):
         retraction at zero is the point, as on the ragged layer."""
         x = _point(1, tails=False)
         X = x.to_dense()
-        frame = bvf.t3_orthogonal_representations(x).frame
-        v = utm.UT3Tangent.from_t3tangent(t3m.T3Tangent(frame, fvo.fv_variations_randn(frame.coordinate_shapes, (), False)))
+        p = bvf.t3_orthogonal_representations(x)
+        frame = p.frame
+        up = ubv.UT3BasePoint.from_t3basepoint(p)
+        v = ubv.UT3Tangent(up.frame, ubv.UT3Tangent.from_t3tangent(
+            t3m.T3Tangent(frame, fvo.fv_variations_randn(frame.coordinate_shapes, (), False))).coordinates)
         np.testing.assert_allclose(v.to_dense(), sum(_slot_terms(frame.data, v.to_t3tangent().coordinates)),
                                    atol=1e-10)
-        np.testing.assert_allclose(utm.UNIFORM_MANIFOLD.retract(utm.UT3Tangent.zeros(v.frame)).to_dense(), X,
+        np.testing.assert_allclose(t3m.MANIFOLD.retract(up, ubv.UT3Tangent.zeros(up.frame)).to_dense(), X,
                                    atol=1e-10)
 
     @unittest.expectedFailure  # README row 13

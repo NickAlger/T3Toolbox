@@ -37,8 +37,6 @@ __all__ = [
     'fv_frame_orthogonality_residual',
     'fv_point_cores',
     'fv_point_coordinates',
-    'fv_centers_from_carrier_frame',
-    'fv_frame_consistency_residual',
     'fv_centers_consistency_residual',
     'fv_zero_point_frame',
     'fv_center_factors',
@@ -313,49 +311,6 @@ def fv_point_coordinates(
             tuple(xnp.zeros_like(H) for H in Hc[:-1]) + (Hc[-1],))
 
 
-def fv_centers_from_carrier_frame(
-        frame:  typ.Tuple[
-            typ.Sequence[NDArray],  # down_tucker_cores. len=d, elm_shape=C+(nDi, Ni)
-            typ.Sequence[NDArray],  # up_tt_cores.       len=d, elm_shape=C+(rLi, nUi, rR(i+1))
-            typ.Sequence[NDArray],  # left_tt_cores.     len=d, elm_shape=C+(rLi, nDi, rL(i+1)); L[d-1] a carrier
-            typ.Sequence[NDArray],  # right_tt_cores.    len=d, elm_shape=C+(rRi, nDi, rR(i+1)); R[0] a carrier
-        ],
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],        # Vc, the Tucker centers. len=d, elm_shape=C+(nUi, Ni)
-    typ.Tuple[NDArray, ...],        # Hc, the TT centers.     len=d, elm_shape=C+(rLi, nDi, rR(i+1))
-]:
-    '''The centers ``(Vc, Hc)`` of the point a carrier frame holds. Temporary: for code that has only a frame
-    whose last left core ``L[d-1]`` is the last TT center (a carrier, as
-    :py:func:`~t3toolbox.backend.algebra.fv_conversions.t3_orthogonal_representations` builds it today). It reads
-    the point through that carrier, and goes when frames stop holding the point.
-
-    ``Hc[i] = L[i] Z[i+1]`` with ``Z`` the right-to-left zipper of the left store against the right store,
-    started from the identity on the right boundary leg, so ``Hc[d-1] = L[d-1]``; and ``Vc[i] = <U_i, Hc_i> D_i``
-    (:py:func:`fv_center_factors`). On an orthogonal carrier frame these are the centers
-    ``t3_orthogonal_representations`` returns beside it, to rounding. On a frame whose end cores are not
-    carriers the result is not the point's centers.
-
-    Examples
-    --------
-    >>> import numpy as np
-    >>> import t3toolbox.tucker_tensor_train as t3
-    >>> import t3toolbox.backend.algebra.fv_conversions as fvc
-    >>> import t3toolbox.backend.algebra.fv_operations as fvo
-    >>> np.random.seed(0)
-    >>> x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
-    >>> frame, (Vc, Hc) = fvc.t3_orthogonal_representations(x.data)
-    >>> Vc2, Hc2 = fvo.fv_centers_from_carrier_frame(frame)
-    >>> all(np.allclose(a, b) for a, b in zip(Vc + Hc, Vc2 + Hc2))
-    True
-    '''
-    down_tucker_cores, up_tt_cores, left_tt_cores, right_tt_cores = frame
-    ZZ = tt_operations.tt_zipper_right_to_left(left_tt_cores, right_tt_cores, right_boundary=None)
-    Hc = tuple(contractions.contract('Caib,Cbc->Caic', L_aib, Z_bc) for L_aib, Z_bc in zip(left_tt_cores, ZZ[1:]))
-    tucker_factors_T, _ = fv_center_factors(frame, (None, Hc))
-    Vc = tuple(contractions.contract('Cxu,Cun->Cxn', S_xu, D_un) for S_xu, D_un in zip(tucker_factors_T, down_tucker_cores))
-    return Vc, Hc
-
-
 # ---- the consistency residuals: norms of differences of T3s, through the cores ---------------------------------
 # Four of the helpers below repeat a few lines that live in modules this one cannot import without an import
 # cycle (t3_linalg and geometry reach fv_operations through ranks and sharing; tests/test_import_graph.py). Each
@@ -516,19 +471,6 @@ def _per_stack_element_if_the_svd_fails(
         return out
 
 
-def _frame_residual_of(
-        families:  typ.Tuple,   # (D, L, R), every core finite
-) -> NDArray:                   # shape=C
-    """The frame's residual on finite cores (:py:func:`fv_frame_consistency_residual`)."""
-    DD, LL, RR = families
-    factors = _tucker_down_factors(DD)                                    # D is shared: once for both terms
-    through_left = _tt_left_orthogonal_form(_tt_absorb_down_factors(LL, factors))
-    through_right = _tt_left_orthogonal_form(_tt_absorb_down_factors(RR, factors))
-    num = _tt_difference_norm(through_left, through_right)
-    den = _tt_left_orthogonal_norm(through_right)
-    return _relative_residual(num, den)
-
-
 def _centers_residual_of(
         families:  typ.Tuple,   # (D, L[:d-1], R[1:], U or (), Vc or (), Hc), every core finite; () = not given
 ) -> NDArray:                   # shape=C
@@ -565,78 +507,6 @@ def _centers_residual_of(
     return _relative_residual(xnp.max(xnp.stack(nums), axis=0), norm)
 
 
-def fv_frame_consistency_residual(
-        frame: typ.Tuple[
-            typ.Sequence[NDArray],  # down_tucker_cores. len=d, elm_shape=C+(nDi, Ni)
-            typ.Sequence[NDArray],  # up_tt_cores.       len=d, elm_shape=C+(rLi, nUi, rR(i+1))
-            typ.Sequence[NDArray],  # left_tt_cores.     len=d, elm_shape=C+(rLi, nDi, rL(i+1))
-            typ.Sequence[NDArray],  # right_tt_cores.    len=d, elm_shape=C+(rRi, nDi, rR(i+1))
-        ],
-) -> NDArray:  # shape = stack_shape (per stack element; scalar/0-d when unstacked)
-    '''Relative Frobenius mismatch between the left- and right-canonical reconstructions of the base
-    point (``down`` over ``left`` vs ``down`` over ``right``), **per stack element**.
-
-    Returns ``||T(D, L) - T(D, R)|| / max(1, ||T(D, R)||)`` (shape ``stack_shape``); a caller thresholds it
-    (``<= rtol``) for a per-element boolean consistency test. A checker: it returns the residual and never
-    raises on its value. The up store ``U`` is not read
-    (:py:func:`fv_centers_consistency_residual` is the check that reads it).
-
-    **No dense tensor is formed.** The two reconstructions share their Tucker cores, so each Tucker core is
-    factored once (``D[i] = R[i]^T Q[i]``, ``Q[i]`` of orthonormal rows) and its factor absorbed into both TT
-    cores above it; the two tensors then differ by the difference of two TTs. Each TT is brought to
-    left-orthogonal form (so both stand in one gauge, with the norm in the last core); their difference is the
-    TT of the block-diagonal cores, and its norm is read off its last core after one more left
-    orthogonalization.
-
-    **Cost.** One SVD of each Tucker core (``Ni x nDi``: linear in the mode size) and three left
-    orthogonalizations of a TT: the two reconstructions at their own ranks, and their difference at the sum of
-    the two (so about eight times the work of one). Several times the cost of building the frame.
-
-    **Accuracy.** On a frame the library built the residual is at rounding level, about ``1e-14`` in float64
-    and ``1e-6`` in float32, whatever the norm of the tensor; an inconsistency of relative size ``delta`` shows
-    as ``delta`` (as ``delta ||T||`` where ``||T|| < 1``: the formula's ``max(1, .)``).
-
-    Any cores are accepted: nothing here assumes the frame is orthogonal. Tails are supported: an end bond
-    larger than one stands for a sum over its index, in each reconstruction separately.
-
-    **Where the residual cannot be had** it is ``nan``, which fails every threshold, and never 0: for a
-    stack element with a ``nan`` or an ``inf`` in a core that is read; where a norm is not representable in the
-    dtype; and where the orthogonalization overflows or fails (finite cores whose products overflow). The other
-    stack elements keep their residual.
-
-    Examples
-    --------
-    A frame the library builds is consistent; one whose right store was scaled is not:
-
-    >>> import numpy as np
-    >>> import t3toolbox.backend.algebra.t3_constructors as t3c
-    >>> import t3toolbox.backend.algebra.fv_conversions as fvc
-    >>> import t3toolbox.backend.algebra.fv_operations as fvo
-    >>> np.random.seed(0)
-    >>> x = t3c.t3_corewise_randn((14, 15, 16), (4, 5, 6), (1, 3, 2, 1))
-    >>> (down, up, left, right), _ = fvc.t3_orthogonal_representations(x)
-    >>> bool(fvo.fv_frame_consistency_residual((down, up, left, right)) < 1e-12)
-    True
-    >>> bad_right = (2.0 * right[0],) + tuple(right[1:])
-    >>> bool(np.isclose(fvo.fv_frame_consistency_residual((down, up, left, bad_right)), 0.5))
-    True
-
-    The dense tensor of this frame would have ``100**12`` entries:
-
-    >>> big = t3c.t3_corewise_randn((100,) * 12, (5,) * 12, (1,) + (4,) * 11 + (1,))
-    >>> big_frame, _ = fvc.t3_orthogonal_representations(big)
-    >>> bool(fvo.fv_frame_consistency_residual(big_frame) < 1e-12)
-    True
-    '''
-    down_tucker_cores, _up_tt_cores, left_tt_cores, right_tt_cores = frame
-    xnp, _, _ = get_backend(False, tree_contains_jax(frame))
-    n_stack = down_tucker_cores[0].ndim - 2
-    finite_C, families = _zero_stack_elements_that_are_not_finite(
-        (down_tucker_cores, left_tt_cores, right_tt_cores), n_stack)
-    residual = _per_stack_element_if_the_svd_fails(_frame_residual_of, families, n_stack)
-    return xnp.where(finite_C, residual, xnp.full_like(residual, xnp.nan))
-
-
 def fv_centers_consistency_residual(
         frame: typ.Tuple[
             typ.Sequence[NDArray],  # down_tucker_cores. len=d, elm_shape=C+(nDi, Ni)
@@ -670,17 +540,23 @@ def fv_centers_consistency_residual(
     consistent by construction. A checker: it returns the residual and never raises on its value; a caller
     thresholds it (``<= rtol``).
 
-    **No dense tensor is formed.** Each ``T_V[i]`` and ``T_H[i]`` is a T3, and its distance to ``P`` is taken
-    through the cores as in :py:func:`fv_frame_consistency_residual`, to the same accuracy (at site ``i`` the two
-    Tucker cores ``Vc[i]`` and ``D[i]`` are factored together, so both terms stand on one basis there).
+    **No dense tensor is formed.** Each ``T_V[i]`` and ``T_H[i]`` is a T3 sharing its Tucker cores with ``P`` away
+    from site ``i``, so each Tucker core is factored once (``D[i] = R[i]^T Q[i]``, ``Q[i]`` of orthonormal rows) and
+    its factor absorbed into the TT core above it (at site ``i`` the two Tucker cores ``Vc[i]`` and ``D[i]`` are
+    factored together, so both terms stand on one basis there). Each TT is brought to left-orthogonal form; the
+    difference of two is the TT of the block-diagonal cores, whose norm is read off its last core after one more
+    left orthogonalization. On centers the library built the residual is at rounding level, about ``1e-14`` in
+    float64 and ``1e-6`` in float32, whatever the norm of the tensor; an inconsistency of relative size ``delta``
+    shows as ``delta`` (as ``delta ||P||`` where ``||P|| < 1``: the formula's ``max(1, .)``).
 
     **Cost.** Up to ``2 d - 1`` differences, each two or three left orthogonalizations of a TT of ``d`` cores
     (one of them at doubled ranks), so the work grows like ``d**2``. In the mode sizes it is linear (SVDs of the
     Tucker cores).
 
     Any cores are accepted: nothing here assumes the frame is orthogonal. A boundary leg wider than one is closed
-    with ones on every term. Where the residual cannot be had it is ``nan``, never 0, as in
-    :py:func:`fv_frame_consistency_residual`.
+    with ones on every term. Where the residual cannot be had it is ``nan``, which fails every threshold, and never
+    0: for a stack element with a ``nan`` or an ``inf`` in a core that is read; where a norm is not representable in
+    the dtype; and where the orthogonalization overflows or fails. The other stack elements keep their residual.
 
     Examples
     --------

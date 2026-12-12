@@ -81,7 +81,7 @@ def ut3_orthogonal_representations(
     '''Orthogonal (frame, variations) representation of a uniform Tucker tensor train, on raw ``.data``.
 
     Backend twin of the frontend ``ut3_orthogonal_representations`` (which wraps this into the OO
-    ``UT3Frame`` / ``UT3Variations``). Takes a plain ``UniformTuckerTensorTrain.data`` and returns the
+    ``UT3BasePoint``). Takes a plain ``UniformTuckerTensorTrain.data`` and returns the
     **frame** and **variation** ``.data`` tuples (supercores + ``shape`` + the rank masks).
 
     WHY THIS IS A BACKEND FUNCTION (and not something to open-code): the output frame masks are **prefix**
@@ -272,7 +272,7 @@ def ut3variations_to_t3variations(
     typ.Tuple[typ.Tuple[NDArray, ...], typ.Tuple[NDArray, ...]],  # (tucker_variations, tt_variations), if unstacked
     typ.Tuple,                                                    # else a nested tree (shape stack_shape) of those
 ]:
-    '''Convert uniform ``UT3Variations`` ``.data`` to ragged ``T3Variations`` core-tuples (or a tree, if stacked).
+    '''Convert uniform variations ``.data`` to ragged coordinates ``(V, H)`` (or a tree of them, if stacked).
 
     Variations twin of :py:func:`ut3frame_to_t3frame`. The physical mode dim is a prefix (slices ``[:Ni]``
     from ``shape``); the rank masks scatter, so they extract with ``np.argwhere`` (HOST numpy). The
@@ -324,7 +324,7 @@ def t3variations_to_ut3variations(
     typ.Tuple[int, ...],              # shape
     typ.Tuple[NDArray, NDArray, NDArray, NDArray],  # (variations down, up, left, right) masks, all (d,)-leading
 ]:
-    '''Pack a ragged ``T3Variations`` core-tuple into uniform variation ``.data``.
+    '''Pack ragged coordinates ``(V, H)`` into uniform variation ``.data``.
 
     Inverse of :py:func:`ut3variations_to_t3variations`. The variation masks are all ``(d,)``-leading (a
     variation occupies one TT slot, not a boundary edge), so the left/right ranks are the per-slot bonds

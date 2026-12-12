@@ -27,6 +27,8 @@ import numpy as np
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
+import t3toolbox.frame_variations_format as bvf
+import t3toolbox.uniform_frame_variations_format as ubv
 import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.backend.sampling.jets as jets
 import t3toolbox.backend.sampling.packing as packing
@@ -82,7 +84,7 @@ class Fixture(unittest.TestCase):
         self.v = t3m.COREWISE.randn(self.frame)
         self.xu = ut3.UniformTuckerTensorTrain.from_t3(self.x, N=6, n=4, r=4)
         self.yu = ut3.UniformTuckerTensorTrain.from_t3(self.y, N=6, n=4, r=4)
-        self.vu = ut3m.UNIFORM_COREWISE.randn(ut3m.UNIFORM_MANIFOLD.frame(self.xu))
+        self.vu = ut3m.UNIFORM_COREWISE.randn(t3m.MANIFOLD.base_point(self.xu).frame)
 
 
 class TestEachMethodIsItsBackendFunction(Fixture):
@@ -228,7 +230,8 @@ class TestTheChecks(Fixture):
                 call()
 
     def test_entries_takes_no_order_and_converts_a_nested_list(self):
-        for owner in (t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain, t3m.T3Tangent, ut3m.UT3Tangent):
+        for owner in (t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain, t3m.T3Tangent, ut3m.UT3Tangent,
+                      bvf.T3Frame, ubv.UT3Frame):
             for name in ('entries', 'entries_transpose', 'entries_corewise_transpose', 'entries_corewise_tangent',
                          'entries_corewise_hessian', 'entries_ambient_transpose'):
                 if hasattr(owner, name):
@@ -240,7 +243,7 @@ class TestTheChecks(Fixture):
         uniform = {                                     # the uniform layer takes one array: a nested list is I1
             'UT3.entries': lambda i: self.xu.entries(i),
             'UT3Tangent.entries': lambda i: self.vu.entries(i),
-            'UT3Tangent.entries_transpose': lambda i: ut3m.UT3Tangent.entries_transpose(self.vu.frame, i, c=c),
+            'UT3Tangent.entries_transpose': lambda i: self.vu.frame.entries_transpose(i, c=c),
             'UT3.entries_corewise_transpose': lambda i: self.xu.entries_corewise_transpose(i, c=c),
             'UT3.entries_corewise_tangent': lambda i: self.xu.entries_corewise_tangent(i, self.yu.data[:2]),
             'UT3.entries_corewise_hessian': lambda i: self.xu.entries_corewise_hessian(i, c, self.yu.data[:2]),

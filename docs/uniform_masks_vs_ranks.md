@@ -1,6 +1,6 @@
 # How the rank masks behave
 
-> Every `UniformTuckerTensorTrain` (and uniform frame/variation) tracks the *real* extent of each
+> Every `UniformTuckerTensorTrain` and uniform frame tracks the *real* extent of each
 > padded edge with a **boolean mask**. This page is how to read and work with those masks: what a
 > mask means, how it changes under arithmetic (it can go non-prefix — that is normal), what the
 > masks do for you during optimization, and the one structural precondition they add. The decision
@@ -72,32 +72,24 @@ Two practical consequences:
   exactly what lets `to_dense` take a *static* prefix-slice on the physical axes. Only the edge
   (rank) masks go gappy.
 
-## Tangent (variation) masks: a different algebra
+## Tangent masks: the frame's
 
-Everything above is **tensor** algebra. The frame-variations / tangent layer (`UT3Variations`, the
-tangent space of a `UT3Frame`) runs a **different algebra**, and the mask behavior is different —
-**identical, not combined.** A variation is a tangent vector: a point in the fixed-dimensional
-tangent space at a base point `B`, whose rank structure (the mask) is a property of **`B`'s
-gauge**, shared by every tangent at `B`:
+Everything above is **tensor** algebra. A tangent vector or a covector at a frame (`UT3Tangent`,
+`UT3Cotangent`) holds no masks of its own: its coordinates are bare supercores, read through the
+**frame's** masks. Every vector at one frame, every member of a `K` stack included, has the same
+real slots.
 
-| op | mask |
+| op | real slots |
 |---|---|
-| `v + w`, `v - w` (both tangents at `B`) | **identical** — `v` and `w` carry `B`'s mask; the sum is another vector of the same space with the *same* mask. No concat. |
-| `α · v`, `-v` | unchanged (scaling cannot change which slots are real) |
-| `sum_stack` (sum a batch of tangents) | OR over the summed stack axes — a **no-op** when the batch shares a frame (`K`-stack, one mask); a genuine union only for a varying-rank stack |
+| `v + w`, `v - w`, `α · v`, `-v` | the frame's; the result is at the same frame |
+| `v.sum_tangents()` (sum over `K`) | the frame's |
 
-This mirrors the ragged layer exactly: tangent addition is a *corewise* add of equal-shaped cores,
-staying inside one fixed-dimensional space — the concat/Kronecker story never applies.
-
-Because add/sub/scale **do not change the mask**, they create no new static structure: no fresh
-jit cache key, no recompile, and the result still pairs with its frame.
-
-**The one precondition uniform adds.** In ragged, adding mismatched variations fails loudly (a
-shape error). In uniform the supercores are *padded to a common shape*, so two variations with
-**different masks but equal padded shape** would silently add to a **wrong** result — the padding
-hides the mismatch. So uniform variation add/sub carries an explicit **same-mask structural
-precondition** (`shape` and the masks must match — a cheap host-side `array_equal`, valid even
-under jit). It is the variation-level analog of the same-frame guard on tangents.
+Nothing here concatenates or multiplies masks, so no new static structure arises: no fresh jit cache
+key, no recompile. Two vectors combine only at **the same frame**: the same padded shapes, mode
+sizes and masks (structural, checked in every mode, a cheap host-side comparison valid under jit),
+and numerically equal real entries (checked in safe mode). In ragged a mismatch would show as a shape
+error; in uniform the padding hides it, so the structural part of the same-frame guard is what
+catches it.
 
 ## Masks are host numpy
 

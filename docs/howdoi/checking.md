@@ -32,7 +32,7 @@ objects hold (`.data`), `frame` is the frame's raw arrays, and the functions are
 | Same tensor, any gauge or frame | `u.to_t3().allclose(v.to_t3())` | through [`tv_to_t3`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) | through [`utv_to_ut3`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) |
 | Same stored arrays | `corewise_equal(u.data, v.data)` | `corewise_equal(u, v)` | `corewise_equal(u, v)` |
 
-On uniform objects the geometry is `UNIFORM_MANIFOLD` and the conversion is `u.to_ut3()`.
+On uniform objects the geometry is the same `MANIFOLD` and the conversion is `u.to_ut3()`.
 
 **The properties operations rely on**
 
@@ -386,29 +386,33 @@ shows the same trap for inner products.
 
 Complete program: [checking_uniform_tangent.py](../../examples/howdoi/checking_uniform_tangent.py)
 
-The uniform twins are [`UT3Tangent`](#t3toolbox.uniform_manifold.UT3Tangent) and
-`UNIFORM_MANIFOLD`, with [`to_ut3`](#t3toolbox.uniform_manifold.UT3Tangent.to_ut3) in place of
-`to_t3`. Everything above is spelled the same, with one trap at the end:
+The uniform twin is [`UT3Tangent`](#t3toolbox.uniform_frame_variations_format.UT3Tangent), and the geometry
+`MANIFOLD` is the same. Everything above is spelled the same, with
+[`to_ut3`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.to_ut3) in place of `to_t3`. Like the
+ragged `allclose`, the uniform one compares vectors and ignores the padding:
 
 ```python
 import numpy as np
 import t3toolbox as t3t
+import t3toolbox.backend.base.corewise as cw
 
 np.random.seed(0)
 ux = t3t.UniformTuckerTensorTrain.from_t3(
     t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
-frame = t3t.UNIFORM_MANIFOLD.frame(ux)
-u = t3t.UNIFORM_MANIFOLD.randn(frame)
-v = t3t.UNIFORM_MANIFOLD.randn(frame)
+frame = t3t.MANIFOLD.base_point(ux).frame
+u = t3t.MANIFOLD.randn(frame)
+v = t3t.MANIFOLD.randn(frame)
 U, V = u.to_dense(), v.to_dense()
 
-print(np.isclose(t3t.UNIFORM_MANIFOLD.norm(u - v), np.linalg.norm(U - V)))
-print(u.allclose(u + 1e-12 * v), u.allclose(v), u.corewise_equal(u))
+print(np.isclose(t3t.MANIFOLD.norm(u - v), np.linalg.norm(U - V)))
+print(u.allclose(u + 1e-12 * v), u.allclose(v))
+print(cw.corewise_equal(u.data, u.data), cw.corewise_equal(u.data, (1.0 * u + 0.0 * v).data))
 ```
 
 ```text
 True
-True False True
+True False
+True True
 ```
 
 ## Float32 and jax
@@ -712,10 +716,11 @@ from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 np.random.seed(0)
 x = t3t.UniformTuckerTensorTrain.from_t3(
     t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
-point = t3t.UNIFORM_MANIFOLD.frame(x)
-frame = point.data                                     # (down, up, left, right, shape, masks)
-u = t3t.UNIFORM_MANIFOLD.randn(point).variations.data  # (tucker_variations, tt_variations, shape, masks)
-v = t3t.UNIFORM_MANIFOLD.randn(point).variations.data
+point = t3t.MANIFOLD.base_point(x).frame
+frame = point.data                                  # (down, up, left, right, shape, masks)
+vmasks = ufv_masking.ufv_variation_masks(frame[5])  # the variations' masks, from the frame's
+u = tuple(t3t.MANIFOLD.randn(point).coordinates) + (frame[4], vmasks)  # (tucker_variations, tt_variations, shape, masks)
+v = tuple(t3t.MANIFOLD.randn(point).coordinates) + (frame[4], vmasks)
 U = ut3_to_dense(utv_operations.utv_to_ut3(frame, u))
 V = ut3_to_dense(utv_operations.utv_to_ut3(frame, v))
 
@@ -795,12 +800,12 @@ Everything used on this page.
 [`is_gauged`](#t3toolbox.frame_variations_format.T3Tangent.is_gauged),
 [`gauge_residual`](#t3toolbox.frame_variations_format.T3Tangent.gauge_residual),
 [`coordinates`](#t3toolbox.frame_variations_format.T3Tangent.coordinates).
-[`UT3Tangent`](#t3toolbox.uniform_manifold.UT3Tangent):
-[`to_ut3`](#t3toolbox.uniform_manifold.UT3Tangent.to_ut3),
-[`allclose`](#t3toolbox.uniform_manifold.UT3Tangent.allclose),
-[`corewise_equal`](#t3toolbox.uniform_manifold.UT3Tangent.corewise_equal),
-[`is_gauged`](#t3toolbox.uniform_manifold.UT3Tangent.is_gauged),
-[`gauge_residual`](#t3toolbox.uniform_manifold.UT3Tangent.gauge_residual)
+[`UT3Tangent`](#t3toolbox.uniform_frame_variations_format.UT3Tangent):
+[`to_ut3`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.to_ut3),
+[`allclose`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.allclose),
+[`is_gauged`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.is_gauged),
+[`gauge_residual`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.gauge_residual),
+[`coordinates`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.coordinates)
 
 Frames. [`T3Frame`](#t3toolbox.frame_variations_format.T3Frame):
 [`is_orthogonal`](#t3toolbox.frame_variations_format.T3Frame.is_orthogonal),
@@ -816,13 +821,7 @@ Geometries. [`MANIFOLD`](#t3toolbox.manifold.MANIFOLD):
 [`norm`](#t3toolbox.manifold.ManifoldGeometry.norm),
 [`project_ambient`](#t3toolbox.manifold.ManifoldGeometry.project_ambient),
 [`gauged`](#t3toolbox.frame_variations_format.T3Tangent.gauged).
-[`UNIFORM_MANIFOLD`](#t3toolbox.uniform_manifold.UNIFORM_MANIFOLD):
-[`frame`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.frame),
-[`randn`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.randn),
-[`norm`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.norm),
-[`project_oblique`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.project_oblique).
-Not gauged: [`COREWISE.randn`](#t3toolbox.manifold.CorewiseGeometry.randn),
-[`UNIFORM_COREWISE.randn`](#t3toolbox.uniform_manifold.UniformCorewiseGeometry.randn).
+Not gauged: [`COREWISE.randn`](#t3toolbox.manifold.CorewiseGeometry.randn).
 Safety: [`frames_equal`](#t3toolbox.safety.frames_equal),
 [`comparison_rtol`](#t3toolbox.safety.comparison_rtol)
 

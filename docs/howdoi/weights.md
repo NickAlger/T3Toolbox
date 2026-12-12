@@ -36,10 +36,10 @@ residuals.)
 | To do | [Frontend, ragged](#tangent-vectors) | [Frontend, uniform](#uniform-tangent-vectors) | [Backend, ragged](#backend-ragged) | [Backend, uniform](#backend-uniform) |
 |---|---|---|---|---|
 | Metric from T3 weights | [`T3FrameWeights.from_t3weights(w)`](#t3toolbox.frame_variations_format.T3FrameWeights.from_t3weights) | [`UT3FrameWeights.from_ut3weights(w)`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights.from_ut3weights) | [`t3weights_to_t3frameweights(w)`](#t3toolbox.backend.algebra.fv_operations.t3weights_to_t3frameweights) | [`ufv_weights_from_ut3_weights(w)`](#t3toolbox.backend.algebra.ufv_operations.ufv_weights_from_ut3_weights) |
-| Check that it fits | [`fw.is_consistent_with(u)`](#t3toolbox.frame_variations_format.T3FrameWeights.is_consistent_with); against the frame, `u.weighted_norm(fw)` raises | [`fw.is_consistent_with(u)`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights.is_consistent_with); against the frame, [`check_ufw_pair(frame, fw)`](#t3toolbox.uniform_frame_variations_format.check_ufw_pair) (raises) | [`fv_weights_consistent(u, fw)`](#t3toolbox.backend.algebra.fv_operations.fv_weights_consistent) | [`ufv_weights_consistent(u, fw)`](#t3toolbox.backend.algebra.ufv_operations.ufv_weights_consistent) |
-| Absorb into the coordinates | [`u.absorb_weights(fw)`](#t3toolbox.frame_variations_format.T3Tangent.absorb_weights); on bare coordinates, the backend's `fv_absorb_weights(u.coordinates, fw.data)` | [`u.absorb_weights(fw)`](#t3toolbox.uniform_manifold.UT3Tangent.absorb_weights); on bare variations, [`ufv_absorb_weights(u.variations, fw)`](#t3toolbox.uniform_frame_variations_format.ufv_absorb_weights) | [`fv_absorb_weights(u, fw)`](#t3toolbox.backend.algebra.fv_operations.fv_absorb_weights) | [`ufv_absorb_weights(u, fw)`](#t3toolbox.backend.algebra.ufv_operations.ufv_absorb_weights) |
-| Weighted norm | [`u.weighted_norm(fw)`](#t3toolbox.frame_variations_format.T3Tangent.weighted_norm) | [`u.weighted_norm(fw)`](#t3toolbox.uniform_manifold.UT3Tangent.weighted_norm) | [`fv_weighted_norm(u, fw, 0)`](#t3toolbox.backend.algebra.fv_operations.fv_weighted_norm) | [`ufv_weighted_norm(u, fw, 0)`](#t3toolbox.backend.algebra.utv_operations.ufv_weighted_norm) |
-| Weighted inner product | [`u.weighted_inner(v, fw)`](#t3toolbox.frame_variations_format.T3Tangent.weighted_inner) | [`u.weighted_inner(v, fw)`](#t3toolbox.uniform_manifold.UT3Tangent.weighted_inner) | [`fv_weighted_inner(u, v, fw, 0)`](#t3toolbox.backend.algebra.fv_operations.fv_weighted_inner) | [`ufv_weighted_inner(u, v, fw, 0)`](#t3toolbox.backend.algebra.utv_operations.ufv_weighted_inner) |
+| Check that it fits | [`fw.is_consistent_with(u)`](#t3toolbox.frame_variations_format.T3FrameWeights.is_consistent_with); against the frame, `u.weighted_norm(fw)` raises | [`fw.is_consistent_with(u)`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights.is_consistent_with); against the frame, `u.weighted_norm(fw)` raises | [`fv_weights_consistent(u, fw)`](#t3toolbox.backend.algebra.fv_operations.fv_weights_consistent) | [`ufv_weights_consistent(u, fw)`](#t3toolbox.backend.algebra.ufv_operations.ufv_weights_consistent) |
+| Absorb into the coordinates | [`u.absorb_weights(fw)`](#t3toolbox.frame_variations_format.T3Tangent.absorb_weights); on bare coordinates, the backend's `fv_absorb_weights(u.coordinates, fw.data)` | [`u.absorb_weights(fw)`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.absorb_weights); on bare variations, the backend's `ufv_absorb_weights` | [`fv_absorb_weights(u, fw)`](#t3toolbox.backend.algebra.fv_operations.fv_absorb_weights) | [`ufv_absorb_weights(u, fw)`](#t3toolbox.backend.algebra.ufv_operations.ufv_absorb_weights) |
+| Weighted norm | [`u.weighted_norm(fw)`](#t3toolbox.frame_variations_format.T3Tangent.weighted_norm) | [`u.weighted_norm(fw)`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.weighted_norm) | [`fv_weighted_norm(u, fw, 0)`](#t3toolbox.backend.algebra.fv_operations.fv_weighted_norm) | [`ufv_weighted_norm(u, fw, 0)`](#t3toolbox.backend.algebra.utv_operations.ufv_weighted_norm) |
+| Weighted inner product | [`u.weighted_inner(v, fw)`](#t3toolbox.frame_variations_format.T3Tangent.weighted_inner) | [`u.weighted_inner(v, fw)`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.weighted_inner) | [`fv_weighted_inner(u, v, fw, 0)`](#t3toolbox.backend.algebra.fv_operations.fv_weighted_inner) | [`ufv_weighted_inner(u, v, fw, 0)`](#t3toolbox.backend.algebra.utv_operations.ufv_weighted_inner) |
 | Reciprocal, square root | [`fw.reciprocal()`](#t3toolbox.frame_variations_format.T3FrameWeights.reciprocal), [`fw.sqrt()`](#t3toolbox.frame_variations_format.T3FrameWeights.sqrt) | [`fw.reciprocal()`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights.reciprocal), [`fw.sqrt()`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights.sqrt) | `tuple(tuple(1 / a for a in f) for f in fw)`, `tuple(tuple(np.sqrt(a) for a in f) for f in fw)` | [`ufv_reciprocal_weights(fw)`](#t3toolbox.backend.algebra.ufv_operations.ufv_reciprocal_weights), [`ufv_sqrt_weights(fw)`](#t3toolbox.backend.algebra.ufv_operations.ufv_sqrt_weights) |
 | Concatenate, Kronecker | [`fw.concatenate(f2)`](#t3toolbox.frame_variations_format.T3FrameWeights.concatenate), [`fw.kronecker(f2)`](#t3toolbox.frame_variations_format.T3FrameWeights.kronecker) | [`fw.concatenate(f2)`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights.concatenate), [`fw.kronecker(f2)`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights.kronecker) | [`fv_concatenate_weights`](#t3toolbox.backend.algebra.fv_operations.fv_concatenate_weights), [`fv_kronecker_weights`](#t3toolbox.backend.algebra.fv_operations.fv_kronecker_weights) | [`ufv_concatenate_weights`](#t3toolbox.backend.algebra.ufv_operations.ufv_concatenate_weights), [`ufv_kronecker_weights`](#t3toolbox.backend.algebra.ufv_operations.ufv_kronecker_weights) |
 
@@ -473,14 +473,14 @@ True
 ### Uniform tangent vectors
 
 [`UT3FrameWeights.from_ut3weights`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights.from_ut3weights)
-builds the metric, and the [`UT3Tangent`](#t3toolbox.uniform_manifold.UT3Tangent) methods are spelled
+builds the metric, and the [`UT3Tangent`](#t3toolbox.uniform_frame_variations_format.UT3Tangent) methods are spelled
 as in ragged:
 
 ```python
 ufw = t3t.UT3FrameWeights.from_ut3weights(uw)
-uu = t3t.UNIFORM_MANIFOLD.randn(t3t.UNIFORM_MANIFOLD.frame(ux))
+uu = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(ux).frame)
 print(ufw)
-print(np.isclose(uu.weighted_norm(ufw), uu.absorb_weights(ufw).corewise_norm(), atol=0))
+print(np.isclose(uu.weighted_norm(ufw), uu.absorb_weights(ufw).coordinate_norm(), atol=0))
 
 fw = t3t.T3FrameWeights.from_t3weights(w)  # the ragged twin
 print(np.isclose(uu.weighted_norm(ufw), uu.to_t3tangent().weighted_norm(fw), atol=0))
@@ -743,17 +743,12 @@ Functions: [`ut3_absorb_weights`](#t3toolbox.uniform_tucker_tensor_train.ut3_abs
 [`sqrt`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights.sqrt),
 [`concatenate`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights.concatenate),
 [`kronecker`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights.kronecker).
-Functions: [`ufv_absorb_weights`](#t3toolbox.uniform_frame_variations_format.ufv_absorb_weights),
-[`check_ufw_pair`](#t3toolbox.uniform_frame_variations_format.check_ufw_pair).
-[`UT3Tangent`](#t3toolbox.uniform_manifold.UT3Tangent):
-[`absorb_weights`](#t3toolbox.uniform_manifold.UT3Tangent.absorb_weights),
-[`weighted_norm`](#t3toolbox.uniform_manifold.UT3Tangent.weighted_norm),
-[`weighted_inner`](#t3toolbox.uniform_manifold.UT3Tangent.weighted_inner),
-[`corewise_norm`](#t3toolbox.uniform_manifold.UT3Tangent.corewise_norm),
-[`to_t3tangent`](#t3toolbox.uniform_manifold.UT3Tangent.to_t3tangent).
-[`UNIFORM_MANIFOLD`](#t3toolbox.uniform_manifold.UNIFORM_MANIFOLD):
-[`frame`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.frame),
-[`randn`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.randn)
+[`UT3Tangent`](#t3toolbox.uniform_frame_variations_format.UT3Tangent):
+[`absorb_weights`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.absorb_weights),
+[`weighted_norm`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.weighted_norm),
+[`weighted_inner`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.weighted_inner),
+[`coordinate_norm`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.coordinate_norm),
+[`to_t3tangent`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.to_t3tangent)
 
 Backend, ragged. [`t3_operations`](#t3toolbox.backend.algebra.t3_operations):
 [`t3_absorb_weights`](#t3toolbox.backend.algebra.t3_operations.t3_absorb_weights),

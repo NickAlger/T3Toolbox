@@ -40,7 +40,7 @@ how to do each.
 | Take a segment, or join | none: [`u.to_t3()`](#t3toolbox.frame_variations_format.T3Tangent.to_t3) first | none: [`tv_to_t3(frame, v)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) first | none: [`utv_to_ut3(frame, v)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) first |
 
 A reversed tangent vector is in the [mirror image of the library's gauge](#tangent-vectors), hence
-the "gauge it again" row (on uniform objects, with `UNIFORM_MANIFOLD`).
+the "gauge it again" row.
 [`T3Weights`](#t3toolbox.tucker_tensor_train.T3Weights.reverse) and
 [`T3FrameWeights`](#t3toolbox.frame_variations_format.T3FrameWeights.reverse) have `reverse` too
 (ragged only); their `concatenate` is something else, the weights of a sum `x + y`.
@@ -365,13 +365,13 @@ True True
 True
 ```
 
-The same holds for uniform tangent vectors, with `UNIFORM_MANIFOLD`:
+The same holds for uniform tangent vectors:
 
 ```python
-uu = t3t.UNIFORM_MANIFOLD.randn(t3t.UNIFORM_MANIFOLD.frame(t3t.UniformTuckerTensorTrain.from_t3(x)))
+uu = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(t3t.UniformTuckerTensorTrain.from_t3(x)).frame)
 uur = uu.reverse()
 print(np.allclose(uur.to_dense(), uu.to_dense().transpose(2, 1, 0)), uur.is_gauged())
-uug = t3t.UNIFORM_MANIFOLD.project_oblique(uur)
+uug = uur.gauged()
 print(uug.is_gauged(), np.allclose(uug.to_dense(), uur.to_dense()))
 ```
 
@@ -382,7 +382,7 @@ True True
 
 To take a segment of a tangent vector or join it to something, convert it to a T3 with
 [`to_t3`](#t3toolbox.frame_variations_format.T3Tangent.to_t3) (uniform:
-[`to_ut3`](#t3toolbox.uniform_manifold.UT3Tangent.to_ut3)) first.
+[`to_ut3`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.to_ut3)) first.
 
 ## Backend: Tucker tensor trains
 
@@ -606,11 +606,10 @@ Tangent vectors: [`T3Tangent.reverse`](#t3toolbox.frame_variations_format.T3Tang
 [`MANIFOLD.riesz`](#t3toolbox.manifold.ManifoldGeometry.riesz),
 [`T3Tangent.gauged`](#t3toolbox.frame_variations_format.T3Tangent.gauged),
 [`unsafe`](#t3toolbox.safety.unsafe),
-[`UT3Tangent.reverse`](#t3toolbox.uniform_manifold.UT3Tangent.reverse),
-[`UT3Tangent.to_ut3`](#t3toolbox.uniform_manifold.UT3Tangent.to_ut3),
+[`UT3Tangent.reverse`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.reverse),
+[`UT3Tangent.to_ut3`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.to_ut3),
 [`UT3Frame.reverse`](#t3toolbox.uniform_frame_variations_format.UT3Frame.reverse),
-[`UT3Variations.reverse`](#t3toolbox.uniform_frame_variations_format.UT3Variations.reverse),
-[`UNIFORM_MANIFOLD.project_oblique`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.project_oblique)
+[`UT3Tangent.gauged`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.gauged)
 
 Backend, ragged. [`t3_operations`](#t3toolbox.backend.algebra.t3_operations):
 [`t3_segment`](#t3toolbox.backend.algebra.t3_operations.t3_segment),

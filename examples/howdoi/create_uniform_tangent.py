@@ -12,15 +12,13 @@ import t3toolbox as t3t
 
 np.random.seed(0)
 ux = t3t.UniformTuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-frame = t3t.UNIFORM_MANIFOLD.frame(ux)
-u = t3t.UNIFORM_MANIFOLD.randn(frame)
+frame = t3t.MANIFOLD.base_point(ux).frame
+u = t3t.MANIFOLD.randn(frame)
 U = u.to_dense()
 print(u.frame)
 print(np.allclose(u.to_ut3().to_dense(), U))
 
-u.frame.save('frame.npz')
-u.variations.save('u_variations.npz')
-u_loaded = t3t.UT3Tangent(t3t.UT3Frame.load('frame.npz'),
-                          t3t.UT3Variations.load('u_variations.npz'))
+u.save('u.npz')
+u_loaded = t3t.UT3Tangent.load('u.npz')
 print(np.allclose(u_loaded.to_dense(), U))
-print(np.isclose(t3t.UNIFORM_MANIFOLD.inner(u, u_loaded), np.sum(U * U)))
+print(np.isclose(t3t.MANIFOLD.inner(u, u_loaded), np.sum(U * U)))

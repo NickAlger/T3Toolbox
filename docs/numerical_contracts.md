@@ -34,13 +34,13 @@ ulp), and a tolerance inside `==` would not be an equivalence relation. The name
   stack element (reduce with `.all()`), via `‖a − b‖ ≤ atol + rtol·max(‖a‖, ‖b‖)` with the
   difference formed in the representation and its norm taken through orthogonalization (stable
   exactly when `a ≈ b`). For trains this is gauge- and padding-invariant tensor equality; for
-  a ragged `T3Frame` it compares the cores (uniform frames: the **base point**, gauge-invariant) -- the
+  a `T3Frame` or `UT3Frame` it compares the cores (a base point's frame and centers) -- the
   same-FRAME / same-tangent-space question is `safety.frames_equal`; for tangents it checks the
-  same-frame precondition first and compares the vectors (ragged: gauged first); for a `T3Cotangent`, the
+  same-frame precondition first and compares the vectors (gauged first); for a `T3Cotangent`, the
   Riesz images. Default
   `rtol` is the ambient jax-aware tolerance (`safety.comparison_rtol`).
-- **`a.corewise_equal(b)`** (trains, weights and the uniform classes; on the ragged `T3Frame`,
-  `T3BasePoint`, `T3Tangent` and `T3Cotangent`, compare `.data` with `corewise.corewise_equal`) -- bitwise
+- **`a.corewise_equal(b)`** (trains and weights, ragged and uniform; on frames, base points, tangents and
+  cotangents of either layer, compare `.data` with `corewise.corewise_equal`) -- bitwise
   equality of the stored representation (shape, masks, and
   cores exactly; `False` on any mismatch, never raises). A uniform object's cores are compared on
   their real slots only: the padding is don't-care, so junk there (even `nan`) does not count. To
@@ -71,11 +71,10 @@ is jax-aware (`rtol_jax`, looser, when any operand is a jax array — jax defaul
 
 The gauge residual is **relative** — the gauge grams `D Vᵀ`, `Lᵀ H` over the tangent's own coordinate
 norm — so a correctly gauged tangent passes at any magnitude and a tiny ungauged one fails. Nothing
-in the ragged frontend requires gauged coordinates: `MANIFOLD.inner` and `MANIFOLD.norm` gauge their
+in the frontend requires gauged coordinates: `MANIFOLD.inner` and `MANIFOLD.norm` gauge their
 operands first. So the near-cancelling difference of two gauged tangents, `a − b` when they agree to
 `1e-8` (the finite-difference check of a Hessian), which is gauged to `1e-16` of its operands but only
-to `1e-8` of itself, has the right norm in safe mode. (The uniform tangent records its operands' scale
-for its own gauge check; `tv_gauge_residual(frame, variations, scale=...)` takes one explicitly.)
+to `1e-8` of itself, has the right norm in safe mode. (The backend `tv_gauge_residual(frame, variations, scale=...)` takes a scale explicitly.)
 
 ```python
 >>> import numpy as np
@@ -161,9 +160,9 @@ would silently discard the differences), so safe mode checks it at the entry poi
 |---|---|---|
 | `t3svd(sharing=…)`, `rank_adjustment_sweep(…, sharing=…)`, `resize(…, sharing=…)` (ragged and uniform) | **TIED** | |
 | `continuation_ranks(sharing=…)` | **TIED** (via its internal grouped `t3svd`) | |
-| `shared(…)`: `transport(v, new_point)` (uniform: `new_frame`) | **TIED** (the new point's factors) + the base geometry's preconditions | |
+| `shared(…)`: `transport(v, new_point)` | **TIED** (the new point's factors) + the base geometry's preconditions | |
 | `shared(MANIFOLD).base_point(x)`, `shared(…).frame(x)` | none: it *ties* an untied `x` itself (quasi-optimally) | |
-| `shared(MANIFOLD).retract(x, v)`, `shared(UNIFORM_MANIFOLD).retract(p)` | **ORTH + TIED factors + TIED tangent coordinates** (the embedding's solve would silently tied-project an untied tangent; the ragged one gauges `v` first) | minimal (the base retract's rank-preservation caveat) |
+| `shared(MANIFOLD).retract(x, v)` | **ORTH + TIED factors + TIED tangent coordinates** (the embedding's solve would silently tied-project an untied tangent; `v` is gauged first, on both layers) | minimal (the base retract's rank-preservation caveat) |
 | `shared(…)`: `riesz` / `project`, `project_ambient`, `randn`, `project_tied` | the base geometry's preconditions only (they *produce* tied output) | |
 | `shared(…).inner` / `norm` | the base geometry's (sharing never reweights the metric) | |
 | `x.share(sharing, …)` | — (it is how you *enter* the format; untied input is the point) | |
@@ -203,7 +202,7 @@ region; a non-positive `g0norm_*`). What the result *means* carries caveats, nev
 
 | op | precondition | contract |
 |---|---|---|
-| `T3Frame.padded` / `UT3Frame.padded`, `fv_aligned_padded_frame` / `ufv_aligned_padded_frame`, `newton_cg(padded_from=x_old)` | **TIED** for `x_old` under sharing (safe mode); `newton_cg` also checks that `x0` is `x_old` zero-padded (safe mode). Structural: the target ranks contain `x_old`'s structure; layer, shape, stack and padded `N` match | `x_old` is reduced to minimal ranks first. The old block of every store is `x_old`'s frame **bitwise**; the completions are orthonormal and **orthogonal to the old block**; the frame represents `x_old` zero-padded. A store whose content (or seed) has no information gives an **arbitrary valid completion** there (degenerate content). The hint-free start depends on the representation of `x_old`'s frame, slot signs included; the aligned output does not, to `tol` |
+| `T3BasePoint.padded` / `UT3BasePoint.padded`, `fv_aligned_padded_frame` / `ufv_aligned_padded_frame`, `newton_cg(padded_from=x_old)` | **TIED** for `x_old` under sharing (safe mode); `newton_cg` also checks that `x0` is `x_old` zero-padded (safe mode). Structural: the target ranks contain `x_old`'s structure; layer, shape, stack and padded `N` match | `x_old` is reduced to minimal ranks first. The old block of every store is `x_old`'s frame **bitwise**; the completions are orthonormal and **orthogonal to the old block**; the frame represents `x_old` zero-padded. A store whose content (or seed) has no information gives an **arbitrary valid completion** there (degenerate content). The hint-free start depends on the representation of `x_old`'s frame, slot signs included; the aligned output does not, to `tol` |
 | `T3Tangent.align_padded` / `UT3Tangent.align_padded` | the tangent's frame is a padded frame of the given old ranks (structural) | one pass; a store not in `update` is transported. Output ranks below the frame's truncate, and **no transport is allowed with truncation** (structural error) |
 | `newton_cg(start_frame=F)` | **ORTH** and **F represents `x0`** (safe mode; numerical); its structure is checked always (`require_frame_structure`: integers and held masks) | iteration 0's local model is built at `F` |
 

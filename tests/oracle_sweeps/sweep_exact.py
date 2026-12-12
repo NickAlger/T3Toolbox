@@ -201,12 +201,12 @@ def run_case(d, rep, geom_name, shared, kind, order, wspec, regspec, seed=13, W=
     if rep == 'ragged':
         base, pt = (t3m.MANIFOLD if geom_name == 'manifold' else t3m.COREWISE), x
     else:
-        base = ut3m.UNIFORM_MANIFOLD if geom_name == 'manifold' else ut3m.UNIFORM_COREWISE
+        base = t3m.MANIFOLD if geom_name == 'manifold' else ut3m.UNIFORM_COREWISE
         pt = ut3.UniformTuckerTensorTrain.from_t3(x)
     geom = sg.shared(base, sharing) if shared else base
     model = build_exact_model(geom, pt, kind, sample, y, order, weight, reg,
                               0.0 if geom_name == 'manifold' else None)
-    if rep == 'ragged' and geom_name == 'manifold':   # its randn draws in the (tied) gauged space already
+    if geom_name == 'manifold':   # its randn draws in the (tied) gauged space already
         at = geom.base_point(pt) if shared else model.frame
         p, q = geom.randn(at), geom.randn(at)
     else:

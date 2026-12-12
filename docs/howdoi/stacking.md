@@ -44,7 +44,7 @@ the section its heading links to.
 | Inner product of each element (gauged) | [`MANIFOLD.inner(u, v)`](#t3toolbox.manifold.ManifoldGeometry.inner) | [`corewise_stack_dot(u, v, len(K + C))`](#t3toolbox.backend.base.corewise.corewise_stack_dot) | [`utv_corewise_inner(u, v, len(K + C))`](#t3toolbox.backend.algebra.utv_operations.utv_corewise_inner) |
 | Norm of each element (gauged) | [`MANIFOLD.norm(u)`](#t3toolbox.manifold.ManifoldGeometry.norm) | [`corewise_stack_norm(u, len(K + C))`](#t3toolbox.backend.base.corewise.corewise_stack_norm) | `utv_corewise_inner(u, u, len(K + C)) ** 0.5` |
 
-On uniform objects the class is `UT3Tangent` and the geometry is `UNIFORM_MANIFOLD`.
+On uniform objects the class is `UT3Tangent` and the geometry is the same `MANIFOLD`.
 
 The sections build up from the simplest case: [stacked T3s](#stacked-tucker-tensor-trains),
 [uniform](#stacked-uniform-tucker-tensor-trains) ones, then
@@ -519,7 +519,7 @@ print(tt.tangent_stack_shape, tt.frame_stack_shape)
 
 Complete program: [stacking_uniform_tangent.py](../../examples/howdoi/stacking_uniform_tangent.py)
 
-[`UT3Tangent`](#t3toolbox.uniform_manifold.UT3Tangent) spells all of the above the same. The
+[`UT3Tangent`](#t3toolbox.uniform_frame_variations_format.UT3Tangent) spells all of the above the same. The
 variation supercores are `(d,) + K + C + (core shape)`, and the frame may stack base points of
 different ranks:
 
@@ -532,13 +532,13 @@ a = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 b = t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 4, 2), (1, 2, 2, 1))
 ua = t3t.UniformTuckerTensorTrain.from_t3(a)
 uab = t3t.UniformTuckerTensorTrain.stack((ua, t3t.UniformTuckerTensorTrain.from_t3(b, n=ua.n, r=ua.r)))
-frame = t3t.UNIFORM_MANIFOLD.frame(uab)                 # C = (2,)
-u = t3t.UNIFORM_MANIFOLD.randn(frame, stack_shape=(4,))  # K = (4,)
+frame = t3t.MANIFOLD.base_point(uab).frame                 # C = (2,)
+u = t3t.MANIFOLD.randn(frame, stack_shape=(4,))  # K = (4,)
 U = u.to_dense()
 
 print(u.tangent_stack_shape, u.frame_stack_shape, u.stack_shape)
-print(u.variations.tucker_variations.shape, U.shape)
-print(np.allclose(t3t.UNIFORM_MANIFOLD.norm(u), np.linalg.norm(U.reshape(4, 2, -1), axis=-1)))
+print(u.tucker_coordinates.shape, U.shape)
+print(np.allclose(t3t.MANIFOLD.norm(u), np.linalg.norm(U.reshape(4, 2, -1), axis=-1)))
 
 uu, ff = u.unstack_tangents(), u.unstack_frame()
 print(len(uu), len(ff))
@@ -730,15 +730,16 @@ axis 1 of the supercores:
 ```python
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend.algebra import utv_operations
+from t3toolbox.backend.algebra import ufv_masking, utv_operations
 from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 
 np.random.seed(0)
 xs = t3t.UniformTuckerTensorTrain.from_t3(
     t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), stack_shape=(2,)))
-point = t3t.UNIFORM_MANIFOLD.frame(xs)
+point = t3t.MANIFOLD.base_point(xs).frame
 frame = point.data                                                         # stack C = (2,)
-u = t3t.UNIFORM_MANIFOLD.randn(point, stack_shape=(4,)).variations.data   # stack K + C = (4, 2)
+vmasks = ufv_masking.ufv_variation_masks_over_stack(frame[5], (2,), (4, 2))  # the variations' masks, over K + C
+u = tuple(t3t.MANIFOLD.randn(point, stack_shape=(4,)).coordinates) + (frame[4], vmasks)   # stack K + C = (4, 2)
 
 
 def dense(frame, u):
@@ -830,16 +831,16 @@ Everything used on this page.
 [`to_dense`](#t3toolbox.frame_variations_format.T3Tangent.to_dense),
 [`coordinates`](#t3toolbox.frame_variations_format.T3Tangent.coordinates)
 
-[`UT3Tangent`](#t3toolbox.uniform_manifold.UT3Tangent):
-[`tangent_stack_shape`](#t3toolbox.uniform_manifold.UT3Tangent.tangent_stack_shape),
-[`frame_stack_shape`](#t3toolbox.uniform_manifold.UT3Tangent.frame_stack_shape),
-[`stack_shape`](#t3toolbox.uniform_manifold.UT3Tangent.stack_shape),
-[`unstack_tangents`](#t3toolbox.uniform_manifold.UT3Tangent.unstack_tangents),
-[`stack_tangents`](#t3toolbox.uniform_manifold.UT3Tangent.stack_tangents),
-[`unstack_frame`](#t3toolbox.uniform_manifold.UT3Tangent.unstack_frame),
-[`stack_frame`](#t3toolbox.uniform_manifold.UT3Tangent.stack_frame),
-[`sum_tangents`](#t3toolbox.uniform_manifold.UT3Tangent.sum_tangents),
-[`to_dense`](#t3toolbox.uniform_manifold.UT3Tangent.to_dense)
+[`UT3Tangent`](#t3toolbox.uniform_frame_variations_format.UT3Tangent):
+[`tangent_stack_shape`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.tangent_stack_shape),
+[`frame_stack_shape`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.frame_stack_shape),
+[`stack_shape`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.stack_shape),
+[`unstack_tangents`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.unstack_tangents),
+[`stack_tangents`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.stack_tangents),
+[`unstack_frame`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.unstack_frame),
+[`stack_frame`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.stack_frame),
+[`sum_tangents`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.sum_tangents),
+[`to_dense`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.to_dense)
 
 Geometries. [`MANIFOLD`](#t3toolbox.manifold.MANIFOLD) is a
 [`ManifoldGeometry`](#t3toolbox.manifold.ManifoldGeometry):
@@ -848,11 +849,6 @@ Geometries. [`MANIFOLD`](#t3toolbox.manifold.MANIFOLD) is a
 [`inner`](#t3toolbox.manifold.ManifoldGeometry.inner),
 [`norm`](#t3toolbox.manifold.ManifoldGeometry.norm),
 [`retract`](#t3toolbox.manifold.ManifoldGeometry.retract).
-[`UNIFORM_MANIFOLD`](#t3toolbox.uniform_manifold.UNIFORM_MANIFOLD) is a
-[`UniformManifoldGeometry`](#t3toolbox.uniform_manifold.UniformManifoldGeometry):
-[`frame`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.frame),
-[`randn`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.randn),
-[`norm`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.norm).
 [`T3Frame`](#t3toolbox.frame_variations_format.T3Frame):
 [`stack_shape`](#t3toolbox.frame_variations_format.T3Frame.stack_shape)
 

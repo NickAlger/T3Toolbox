@@ -127,8 +127,8 @@ for the full tour with verified outputs.
   compile-once `jit` (optimizers included).
 - **NumPy / JAX** backends with dispatch inferred from the input arrays; frontend classes are
   registered jax pytrees.
-- **Safe mode**: numerical preconditions (same tangent space, orthogonal frame, gauged
-  variations, tied factors) checked by default, skippable for speed (`t3toolbox.unsafe()`);
+- **Safe mode**: numerical preconditions (same tangent space, orthogonal frame, tied factors)
+  checked by default, skippable for speed (`t3toolbox.unsafe()`);
   structural problems always error.
 
 ## Documentation

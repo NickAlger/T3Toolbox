@@ -382,7 +382,7 @@ print(x_new.ranks, np.allclose(x_new.to_dense(), by_hand.to_dense()))
 ((3, 5, 2), (1, 3, 2, 1)) True
 ```
 
-The uniform twin is `UNIFORM_MANIFOLD.retract`, and the backend functions are
+`MANIFOLD.retract` takes a uniform base point and tangent vector too (the frame needs `d >= 2`), and the backend functions are
 [`tv_retract`](#t3toolbox.backend.algebra.tv_operations.tv_retract) and
 [`utv_retract`](#t3toolbox.backend.algebra.utv_operations.utv_retract).
 [How do I work with tangent vectors?](tangent_vectors.md#retract) covers `retract` with the rest of
@@ -547,8 +547,7 @@ Tangent vectors. [`MANIFOLD`](#t3toolbox.manifold.MANIFOLD) is a
 [`base_point`](#t3toolbox.manifold.ManifoldGeometry.base_point),
 [`randn`](#t3toolbox.manifold.ManifoldGeometry.randn),
 [`retract`](#t3toolbox.manifold.ManifoldGeometry.retract).
-[`T3Tangent.to_t3`](#t3toolbox.frame_variations_format.T3Tangent.to_t3).
-[`UniformManifoldGeometry.retract`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.retract)
+[`T3Tangent.to_t3`](#t3toolbox.frame_variations_format.T3Tangent.to_t3)
 
 Backend, ragged T3s. [`t3_svd`](#t3toolbox.backend.algebra.t3_svd):
 [`t3svd`](#t3toolbox.backend.algebra.t3_svd.t3svd),

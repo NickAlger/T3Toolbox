@@ -684,9 +684,9 @@ class TestUniformGarbageAndDegenerate(unittest.TestCase):
                 self.assertLessEqual(relerr(ux.rank_adjustment_sweep('right_to_left').to_dense(), xd), TOL)
                 self.assertLessEqual(relerr(ux.rank_adjustment_sweep('left_to_right').to_dense(), xd), TOL)
                 self.assertTrue(np.all(ux.t3svd()[0].is_left_orthogonal()))
-                frame = ufvf.UT3Frame.from_ut3(ux)
-                self.assertTrue(np.all(frame.is_orthogonal()))
-                self.assertLessEqual(relerr(frame.to_dense(), xd), TOL)
+                p = ufvf.ut3_orthogonal_representations(ux)
+                self.assertTrue(np.all(p.frame.is_orthogonal()))
+                self.assertLessEqual(relerr(p.to_ut3().to_dense(), xd), TOL)
 
 
 

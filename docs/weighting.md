@@ -198,12 +198,13 @@ directly with a `K`-stack of tangents there, broadcasting over `K` for free.
 
 ```python
 >>> import t3toolbox.uniform_frame_variations_format as ubvf
->>> import t3toolbox.uniform_manifold as ut3m
+>>> import t3toolbox.manifold as t3m
 >>> xs  = t3.TuckerTensorTrain.randn((6, 7, 8), (2, 2, 2), (1, 2, 2, 1), stack_shape=(2,))
 >>> uxs = ut3.UniformTuckerTensorTrain.from_t3(xs)                   # C = 2 base points
->>> frame, _, sigma = ubvf.ut3svd_orthogonal_representations(uxs)    # the T3-SVD gauge, as in ragged
+>>> p, sigma = ubvf.ut3svd_orthogonal_representations(uxs)           # the T3-SVD gauge, as in ragged
+>>> frame = p.frame
 >>> gk = ubvf.UT3FrameWeights.from_ut3weights(sigma).reciprocal()
->>> tangent = ut3m.UNIFORM_MANIFOLD.randn(frame, stack_shape=(3,))   # K = 3 tangents at each base point
+>>> tangent = t3m.MANIFOLD.randn(frame, stack_shape=(3,))            # K = 3 tangents at each base point
 >>> n  = tangent.weighted_norm(gk)     # + weighted_inner / absorb_weights; gk.stack_shape == frame.stack_shape
 >>> print(gk.stack_shape == frame.stack_shape)   # the metric is FRAME-like: it carries C, not K + C
 True

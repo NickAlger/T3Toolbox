@@ -28,7 +28,6 @@ import t3toolbox.safety as safety
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
-import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.frame_variations_format as bvf
 import t3toolbox.uniform_frame_variations_format as ubv
 import t3toolbox.backend.sampling.apply as bapply
@@ -63,7 +62,7 @@ FORTY_TWO = (
        for f in ('ambient_transpose', 'corewise_transpose', 'corewise_hessian')]
     + [(ut3.UniformTuckerTensorTrain, '%s_%s' % (k, f)) for k in KINDS for f in ('corewise_transpose', 'corewise_hessian')]
     + [(t3m.T3Frame, '%s_transpose' % k) for k in KINDS]
-    + [(ut3m.UT3Tangent, '%s_transpose' % k) for k in KINDS])
+    + [(ubv.UT3Frame, '%s_transpose' % k) for k in KINDS])
 
 
 def cp_dense(factors):
@@ -167,9 +166,8 @@ def families(kind, order):
         ('T3Frame', 'frame',
          lambda b, s, c, dd: getattr(bvf.T3Frame(*b), '%s_transpose' % kind)(s, c, **o).coordinates,
          'variations'),
-        ('UT3Tangent', 'frame',
-         lambda b, s, c, dd: getattr(ut3m.UT3Tangent, '%s_transpose' % kind)(_uframe(b), _pv(s, order), _pv(c),
-                                                                             **o).variations.data[:2],
+        ('UT3Frame', 'frame',
+         lambda b, s, c, dd: getattr(_uframe(b), '%s_transpose' % kind)(_pv(s, order), _pv(c), **o).coordinates,
          'packed'),
         ('TT corewise transpose', 'point',
          lambda b, s, c, dd: getattr(T(*b), '%s_corewise_transpose' % kind)(s, c, **o), 'tucker'),

@@ -32,7 +32,7 @@ def ufv_variation_masks(
     A variation occupies one TT slot, not a boundary edge, so it takes the frame's left masks without
     the last and the right masks without the first. The down/up masks pass through. This one line is
     the whole convention, and it was previously open-coded at four sites; call it rather than slicing
-    by hand. (The frontend twin is ``UT3Variations._variation_masks_of``.)"""
+    by hand."""
     down_mask, up_mask, frame_left_mask, frame_right_mask = frame_masks
     return (down_mask, up_mask, frame_left_mask[:-1], frame_right_mask[1:])
 

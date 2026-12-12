@@ -225,7 +225,7 @@ The optimization surface mirrors, under the usual contract
 `rank_adjustment_sweep(…, sharing=…)` on `UniformTuckerTensorTrain` (the backend function is
 `ut3svd`; mask-only truncation — one group rank mask at every group mode; no `rtol`/`atol`, as
 always on uniform),
-`has_shared_tucker_factors` on masked content, and `shared(UNIFORM_MANIFOLD, sharing)` /
+`has_shared_tucker_factors` on masked content, and `shared(MANIFOLD, sharing)` on uniform objects /
 `shared(UNIFORM_COREWISE, sharing)` running the packed, compile-once fitting path (the sharing
 partition is a value-hashed *field* of the geometry beside the masks, so a rebuilt geometry is the same
 jit cache key; the per-frame companion flows as traced data, so a shared fit compiles once like an
@@ -234,7 +234,7 @@ as everywhere:
 
 ```python
 >>> ux0 = t3t.UniformTuckerTensorTrain.from_t3(x0)
->>> ux_fit, _ = t3t.newton_cg(t3t.shared(t3t.UNIFORM_MANIFOLD, sharing), oracle, batch.pack(N=ux0.N), ux0,
+>>> ux_fit, _ = t3t.newton_cg(t3t.shared(t3t.MANIFOLD, sharing), oracle, batch.pack(N=ux0.N), ux0,
 ...                           max_newton=30)
 >>> print(bool(np.all(ux_fit.has_shared_tucker_factors(sharing))))
 True

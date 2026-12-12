@@ -32,11 +32,11 @@ from t3toolbox.frame_variations_format import (
     T3FrameWeights,
 )
 from t3toolbox.uniform_frame_variations_format import (
-    UT3Frame, UT3Variations, ut3_orthogonal_representations, ut3svd_orthogonal_representations,
-    UT3FrameWeights, ufv_absorb_weights,
+    UT3Frame, UT3BasePoint, UT3Tangent, UT3Cotangent, ut3_orthogonal_representations,
+    ut3svd_orthogonal_representations, UT3FrameWeights,
 )
 from t3toolbox.manifold import MANIFOLD, COREWISE
-from t3toolbox.uniform_manifold import UT3Tangent, UNIFORM_MANIFOLD, UNIFORM_COREWISE
+from t3toolbox.uniform_manifold import UNIFORM_COREWISE
 from t3toolbox.shared_geometry import shared, shared_manifold, shared_corewise
 from t3toolbox.fitting import (
     LocalModel,
@@ -67,8 +67,9 @@ __all__ = [
     'T3Tangent',
     'T3Cotangent',
     'UT3Frame',
-    'UT3Variations',
+    'UT3BasePoint',
     'UT3Tangent',
+    'UT3Cotangent',
     't3_orthogonal_representations',
     'ut3_orthogonal_representations',
     # the frame in the T3-SVD gauge, with its singular values (one SVD) -- what a sigma-metric pairs with
@@ -84,7 +85,6 @@ __all__ = [
     'UT3FrameWeights',
     't3_absorb_weights',
     'ut3_absorb_weights',
-    'ufv_absorb_weights',
     't3_weighted_norm',
     't3_weighted_inner',
     'ut3_weighted_norm',
@@ -92,7 +92,6 @@ __all__ = [
     # geometries
     'MANIFOLD',
     'COREWISE',
-    'UNIFORM_MANIFOLD',
     'UNIFORM_COREWISE',
     # shared-factor geometry wrappers (Tucker factors tied within sharing groups) -- docs/sharing.md.
     # shared(MANIFOLD, sharing) wraps a base geometry; shared_manifold/shared_corewise are shorthands.

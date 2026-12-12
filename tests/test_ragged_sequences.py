@@ -21,7 +21,6 @@ import numpy as np
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
-import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.uniform_frame_variations_format as ufv
 import t3toolbox.frame_variations_format as bvf
 import t3toolbox.optimizers as topt
@@ -40,8 +39,6 @@ import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
 from t3toolbox.backend.optimization.fitting import LeastSquaresBatch, LeastSquaresOracle
 from t3toolbox.backend.optimization.uniform_fitting import pack_batch
 from t3toolbox.backend.base.common import jax_available
-
-import _centers                                 # the centers of a carrier frame
 
 if jax_available:
     import jax
@@ -128,7 +125,7 @@ class _Setting:
             ('t3_entries', lambda i: entries.t3_entries(x.data, i), same, _loop(self.X, idx)),
             ('dense_entries', lambda i: entries.dense_entries(self.X, i), same, _loop(self.X, idx)),
             ('TuckerTensorTrain.entries', lambda i: x.entries(i), same, _loop(self.X, idx)),
-            ('the dense reference', lambda i: sdef.z('entries', fr.data, i, centers=_centers.of(fr.data)), same,
+            ('the dense reference', lambda i: sdef.z('entries', fr.data, i, centers=var), same,
              _loop(self.X, idx)),
             ('tv_entries', lambda i: entries.tv_entries(fr.data, var, i), same, _loop(self.V, idx)),
             ('T3Tangent.entries', lambda i: v.entries(i), same, _loop(self.V, idx)),
@@ -307,7 +304,7 @@ def _refusal_rows():
         for label, index, exc, words in cases:
             rows.append((name, label, lambda call=call, index=index: call(index), exc, words))
     # the dense reference states the rule in its own lines
-    ref = lambda i: sdef.z('entries', fr.data, i, centers=_centers.of(fr.data))
+    ref = lambda i: sdef.z('entries', fr.data, i, centers=var)
     for label, index, exc, words in [
             ('one array (d,)+W', packed, TypeError,
              "the dense reference: the index is a tuple or a list of d integer arrays, each of shape W (numpy's "
@@ -371,20 +368,20 @@ def _refusal_rows():
         ('T3Tangent.probe', 'one packed array', lambda: v.probe(packed_ww), TypeError, vectors),
         ('the engine, probe y', 'one array', lambda: sv.sampling_variables('probe', fr.data, ww, ('r',),
                                                                            y=np.zeros((3, 2, 6)),
-                                                                           centers=_centers.of(fr.data)),
+                                                                           centers=var),
          TypeError, 'sampling_variables: on a ragged frame y of the probe kind is a tuple or a list of d '
                     'arrays, one per mode'),
         ('the engine, probe full weight', 'one array',
          lambda: sv.sampling_variables('probe', fr.data, ww, ('r',), y=[np.zeros((2, N)) for N in SHAPE],
-                                       full_weight=np.ones((3, 1, 6)), centers=_centers.of(fr.data)),
+                                       full_weight=np.ones((3, 1, 6)), centers=var),
          TypeError, 'sampling_variables: on a ragged frame the full weight of the probe kind is a tuple or a list of '
                     'd arrays, one per mode'),
         ('the engine, apply y', 'a tuple', lambda: sv.sampling_variables('apply', fr.data, ww, ('r',),
-                                                                         y=[np.zeros(2)], centers=_centers.of(fr.data)),
+                                                                         y=[np.zeros(2)], centers=var),
          TypeError, 'the data y of the apply kind is one array, of the type of z'),
         ('the engine, entries y', 'a list', lambda: sv.sampling_variables('entries', fr.data, idx, ('r',),
                                                                           y=[np.zeros(7)],
-                                                                          centers=_centers.of(fr.data)),
+                                                                          centers=var),
          TypeError, 'the data y of the entries kind is one array, of the type of z'),
         ('check_probe_data', 'one packed array',
          lambda: packing.check_probe_data(np.ones((3, 2, 6)), ww, (), ()), TypeError,
@@ -419,21 +416,21 @@ def _refusal_rows():
         ('dense_apply', 'ww one packed array', lambda: apply.dense_apply(X, packed_ww), TypeError,
          'dense_apply: the input jets ww are a tuple or a list of d arrays, one per mode'),
         ('the dense reference', 'ww one packed array', lambda: sdef.z('probe', fr.data, packed_ww,
-                                                                      centers=_centers.of(fr.data)), TypeError,
+                                                                      centers=var), TypeError,
          'the dense reference: the input jets ww are a tuple or a list of d arrays, one per mode'),
         ('the dense reference', 'a probe y as one array',
-         lambda: sdef.f('probe', fr.data, ww, y=np.ones((3, 2, 4)), centers=_centers.of(fr.data)), TypeError,
+         lambda: sdef.f('probe', fr.data, ww, y=np.ones((3, 2, 4)), centers=var), TypeError,
          'the dense reference: the data y of the probe kind is a tuple or a list of d arrays, one per mode'),
         ('the dense reference', 'an apply y as a tuple',
-         lambda: sdef.f('apply', fr.data, ww, y=(np.ones(2),), centers=_centers.of(fr.data)), TypeError,
+         lambda: sdef.f('apply', fr.data, ww, y=(np.ones(2),), centers=var), TypeError,
          'the dense reference: the data y of the apply kind is one array, got a tuple'),
     ]
     # a held indexed variable given as one array on a ragged frame: its count, and what its tuple runs over
-    mu, xi, z = sv.sampling_variables('probe', fr.data, ww, ('mu', 'xi', 'z'), centers=_centers.of(fr.data))
+    mu, xi, z = sv.sampling_variables('probe', fr.data, ww, ('mu', 'xi', 'z'), centers=var)
     g, = sv.sampling_variables('probe', fr.data, ww, ('g',), y=[np.zeros((2, N)) for N in SHAPE],
-                               centers=_centers.of(fr.data))
+                               centers=var)
     held = lambda **kw: sv.sampling_variables('probe', fr.data, ww, ('w',), held=sv.HeldVariables(**kw),
-                                              centers=_centers.of(fr.data))
+                                              centers=var)
     rows += [
         ('t3_probe_corewise_transpose', 'c one packed array',
          lambda: probing.t3_probe_corewise_transpose(x.data, ww, np.zeros((3, 2, 6))), TypeError,
@@ -543,7 +540,7 @@ class TestRaggedFacesRefuseAUniformObject(unittest.TestCase):
     def test_each_refuses_a_uniform_object_naming_its_twin(self):
         x, fr, _ = _point()
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
-        uframe = ut3m.UNIFORM_MANIFOLD.frame(ux).data
+        uframe = ufv.ut3_orthogonal_representations(ux).frame.data
         for module, faces in self.FACES.items():
             for face in faces:
                 function = getattr(module, face)
@@ -624,7 +621,7 @@ class TestTheBatchReadsAnIndexInItsForm(unittest.TestCase):
         '''On a ragged frame ``y_block_sumsq`` alone (computed without the engine) refuses what ``f`` (the engine)
         refuses, with the same exception and the same message: an entries index as one array, input jets as one packed
         array, an index of ``d - 1`` members; and both take the ragged index.'''
-        x, fr, _ = _point()
+        x, fr, var = _point()
         idx = _index((7,))
         ww = [np.ones((7, N)) for N in SHAPE]
         cases = (('entries', 'one array (packed)', np.stack(idx), np.ones(7), TypeError,
@@ -641,7 +638,7 @@ class TestTheBatchReadsAnIndexInItsForm(unittest.TestCase):
             for want in (('y_block_sumsq',), ('f',)):
                 with self.subTest(kind=kind, case=label, want=want[0]):
                     with self.assertRaises(exc) as caught:
-                        LeastSquaresOracle().query(fr.data, batch, want, centers=_centers.of(fr.data))
+                        LeastSquaresOracle().query(fr.data, batch, want, centers=var)
                     self.assertEqual(str(caught.exception).split(';')[0], words)
                     messages.append(str(caught.exception))
             with self.subTest(kind=kind, case=label, want='both'):
@@ -721,7 +718,7 @@ class TestTheUniformLayer(unittest.TestCase):
     def test_a_dtype_that_is_not_an_integer_one_is_refused(self):
         words = r'^sampling_variables: the entries index must be an integer array; got dtype '
         packed = np.stack(self.idx)
-        frame = ut3m.UNIFORM_MANIFOLD.frame(self.ux).data
+        frame, (Vc_sc, Hc_sc, _, _) = ufv_conversions.ut3_orthogonal_representations(self.ux.data)
         for label, index in (('bool', packed > 2), ('float', packed.astype(float))):
             with self.subTest(dtype=label, path='ut3_entries'):
                 with self.assertRaisesRegex(ValueError, words):
@@ -732,10 +729,10 @@ class TestTheUniformLayer(unittest.TestCase):
             batch = LeastSquaresBatch('entries', (), index, np.zeros(7))
             with self.subTest(dtype=label, path='the oracle, a packed batch'):
                 with self.assertRaisesRegex(ValueError, words):
-                    LeastSquaresOracle().query(frame, batch, ('f',), centers=_centers.of(frame))
+                    LeastSquaresOracle().query(frame, batch, ('f',), centers=(Vc_sc, Hc_sc))
             with self.subTest(dtype=label, path='newton_cg, a packed batch (checked where it enters)'):
                 with self.assertRaisesRegex(ValueError, '^unpack_index: index must be an integer array; got dtype'):
-                    topt.newton_cg(ut3m.UNIFORM_MANIFOLD, LeastSquaresOracle(),
+                    topt.newton_cg(t3m.MANIFOLD, LeastSquaresOracle(),
                                    fitting.LeastSquaresBatch('entries', (), index, np.zeros(7)), self.ux, max_newton=1)
             if jax_available:
                 with self.subTest(dtype=label, path='ut3_entries under jit'):
@@ -773,7 +770,7 @@ class TestAnEntriesFitInEveryFormOfIndex(unittest.TestCase):
     def test_entries(self):
         index, data = _old_entries_problem()
         for uniform in (False, True):
-            geometry = ut3m.UNIFORM_MANIFOLD if uniform else t3m.MANIFOLD
+            geometry = t3m.MANIFOLD
             def fit(s, y):
                 batch = fitting.LeastSquaresBatch('entries', (), s, y)
                 return topt.newton_cg(geometry, LeastSquaresOracle(), batch.pack() if uniform else batch,
@@ -815,10 +812,12 @@ class TestTheUniformBackend(unittest.TestCase):
         self.rng = np.random.default_rng(0)
         self.x = t3.TuckerTensorTrain.randn(self.SHAPE, (2, 3, 2), (1, 2, 2, 1))
         self.u = ut3.UniformTuckerTensorTrain.from_t3(self.x, N=self.N)
-        self.rf = t3m.MANIFOLD.base_point(self.x).frame
+        base = t3m.MANIFOLD.base_point(self.x)
+        self.rf, self.rc = base.frame, base.centers
         self.uf = ufv.UT3Frame.from_t3frame(self.rf, N=self.N)
+        self.uc = ufv_conversions.t3variations_to_ut3variations(self.rc, N=self.N)[:2]
         self.rv = t3m.COREWISE.randn(self.rf, stack_shape=(2,)).coordinates                # K = (2,)
-        self.uv = ufv.UT3Variations.from_t3variations(self.rv, N=self.N)
+        self.uv = ufv.UT3Tangent.from_t3tangent(t3m.T3Tangent(self.rf, self.rv), N=self.N)
         self.ww = [self.rng.standard_normal(self.W + (n,)) for n in self.SHAPE]
         self.jets = [self.rng.standard_normal((2,) + self.W + (n,)) for n in self.SHAPE]   # order (1,): F_in = (2,)
         self.y = [self.rng.standard_normal(self.W + (n,)) for n in self.SHAPE]
@@ -964,13 +963,13 @@ class TestTheUniformBackend(unittest.TestCase):
 
     def test_E8_E9_E10_the_directions_and_Vc(self):
         packed_ww = packing.pack_vectors(self.ww, N=7)
-        V, H = self.uv.data[:2]
+        V, H = self.uv.coordinates
         rV, rH = self.rv
         D_dot, L_dot = self.ud.data[:2]
         widest = lambda store, axis: max(np.shape(core)[axis] for core in store)    # the default widths
         nD, nU = widest(self.rf.data[0], -2), widest(self.rf.data[1], -2)
         rL, rR = widest(self.rf.data[2], -3), widest(self.rf.data[3], -3)
-        fix8 = ("a UT3Variations' .data[:2] is (V, H), and ufv_conversions.t3variations_to_ut3variations("
+        fix8 = ("a UT3Tangent's .coordinates is (V, H), and ufv_conversions.t3variations_to_ut3variations("
                 "variations, N=7, nD=%d, nU=%d, rL=%d, rR=%d) converts ragged variations at this frame's widths"
                 % (nD, nU, rL, rR))
         n, r = widest(self.x.data[0], -2), max(widest(self.x.data[1], -3), widest(self.x.data[1], -1))
@@ -999,7 +998,7 @@ class TestTheUniformBackend(unittest.TestCase):
         (Jp,) = sv.sampling_variables('probe', self.u.data, packed_ww, ('Jp',), core_directions=(D_dot, L_dot))
         self.assert_probe_close(Jp, probing.t3_probe_corewise_tangent(self.x.data, self.ww, self.direction.data))
         words = 'sampling_variables: on a uniform frame the center Vc is one supercore, (d,)+C+(nU,N)'
-        Vc_u, Hc_u = _centers.of(self.uf.data)
+        Vc_u, Hc_u = self.uc
         self.refused(TypeError, words, "converts ragged centers at this frame's widths", lambda: sv.sampling_variables(
             'probe', self.uf.data, packed_ww, ('z',), centers=(tuple(Vc_u), Hc_u)))
         self.refused(TypeError, words, 'got a PackedVectors (its .array is the packed array)',
@@ -1014,51 +1013,52 @@ class TestTheUniformBackend(unittest.TestCase):
         (``N=7, n=4, r=4``)."""
         packed_ww = packing.pack_vectors(self.ww, N=7)
         frame = ufv_conversions.t3frame_to_ut3frame(self.rf.data, N=7, nD=4, nU=5, rL=3, rR=5)
+        centers = ufv_conversions.t3variations_to_ut3variations(self.rc, N=7, nD=4, nU=5, rL=3, rR=5)[:2]
         point = ut3_conversions.t3_to_ut3(self.x.data, N=7, n=4, r=4)
         rv = tuple(tuple(cores) for cores in self.rv)
         rd = tuple(tuple(cores) for cores in self.direction.data)
-        rows = (   # (label, frame or point, argument, the ragged direction, the words' end, the fix as named, ragged)
-            ('E8 V on the unequal frame', frame, 'variations', rv,
-             "got a tuple (ragged); a UT3Variations' .data[:2] is (V, H), and ufv_conversions."
+        rows = (   # (label, frame or point, its centers, argument, the ragged direction, the words' end, the fix as named, ragged)
+            ('E8 V on the unequal frame', frame, centers, 'variations', rv,
+             "got a tuple (ragged); a UT3Tangent's .coordinates is (V, H), and ufv_conversions."
              't3variations_to_ut3variations(variations, N=7, nD=4, nU=5, rL=3, rR=5) converts ragged variations at '
              "this frame's widths",
              lambda: ufv_conversions.t3variations_to_ut3variations(self.rv, N=7, nD=4, nU=5, rL=3, rR=5)[:2],
              lambda: ufv_conversions.t3variations_to_ut3variations(self.rv, N=7)[:2],
              lambda: probing.tv_probe(self.rf.data, self.rv, self.ww)),
-            ('E9 D_dot on the unequal frame', frame, 'core_directions', rd,
+            ('E9 D_dot on the unequal frame', frame, centers, 'core_directions', rd,
              "got a tuple (ragged); a uniform tensor's .data[:2] is (D_dot, G_dot), and ut3_conversions.t3_to_ut3("
              "direction, N=7, n=4, r=3) converts a ragged one at this frame's widths",
              lambda: ut3_conversions.t3_to_ut3(self.direction.data, N=7, n=4, r=3)[:2],
              lambda: ut3_conversions.t3_to_ut3(self.direction.data)[:2],
              lambda: sv.sampling_variables('probe', self.rf.data, self.ww, ('Jp',),
-                                           core_directions=self.direction.data, centers=_centers.of(self.rf.data))[0]),
-            ('E9 D_dot on the wider point', point, 'core_directions', rd,
+                                           core_directions=self.direction.data, centers=self.rc)[0]),
+            ('E9 D_dot on the wider point', point, None, 'core_directions', rd,
              "got a tuple (ragged); a uniform tensor's .data[:2] is (D_dot, G_dot), and ut3_conversions.t3_to_ut3("
              "direction, N=7, n=4, r=4) converts a ragged one at this frame's widths",
              lambda: ut3_conversions.t3_to_ut3(self.direction.data, N=7, n=4, r=4)[:2],
              lambda: ut3_conversions.t3_to_ut3(self.direction.data)[:2],
              lambda: probing.t3_probe_corewise_tangent(self.x.data, self.ww, self.direction.data)),
         )
-        for label, fr, argument, ragged, end, fix, default, reference in rows:
+        for label, fr, cen, argument, ragged, end, fix, default, reference in rows:
             name = 'V' if argument == 'variations' else 'D_dot'
             with self.subTest(row=label):
                 with self.assertRaises(TypeError) as caught:
-                    sv.sampling_variables('probe', fr, packed_ww, ('Jp',), centers=_centers.of(fr),
+                    sv.sampling_variables('probe', fr, packed_ww, ('Jp',), centers=cen,
                                           **{argument: ragged})
                 core = {'V': '(nU,N)', 'D_dot': '(nD,N)'}[name]
                 self.assertEqual(str(caught.exception), 'sampling_variables: on a uniform frame the direction %s is '
                                  'one supercore, (d,)+K+C+%s; %s' % (name, core, end))
-                (Jp,) = sv.sampling_variables('probe', fr, packed_ww, ('Jp',), centers=_centers.of(fr),
+                (Jp,) = sv.sampling_variables('probe', fr, packed_ww, ('Jp',), centers=cen,
                                               **{argument: fix()})                                  # the fix, run
                 self.assert_probe_close(Jp, reference())
                 with self.assertRaises(ValueError):                                 # at the default widths: E12
-                    sv.sampling_variables('probe', fr, packed_ww, ('Jp',), centers=_centers.of(fr),
+                    sv.sampling_variables('probe', fr, packed_ww, ('Jp',), centers=cen,
                                           **{argument: default()})
 
     def test_E11_E12_E13_the_supercores_whole(self):
         packed_ww = packing.pack_vectors(self.ww, N=7)
         D, U, L, R, shape, masks = self.uf.data
-        V, H = self.uv.data[:2]
+        V, H = self.uv.coordinates
         rows = (
             ('a size-1 C on U', (D, U[:, None][:, :1], L, R, shape, masks), {},
              "sampling_variables: every supercore must have the frame's d and its stack C, read off D: U has shape "
@@ -1098,7 +1098,7 @@ class TestTheUniformBackend(unittest.TestCase):
         cd = self.ud.data[:2]
         c_probe_K = packing.pack_vectors([self.rng.standard_normal(self.W + (2, n)) for n in self.SHAPE], N=7)
         c_apply_K, c_entries_K = self.rng.standard_normal(self.W + (2,)), self.rng.standard_normal((6, 2))
-        uv = self.uv.data
+        uv = self.uv._variations
         return {
             'ut3_probe': ('probing.t3_probe', 'point', lambda p, s: ut3_sampling.ut3_probe(p, s)),
             'ut3_apply': ('apply.t3_apply', 'point', lambda p, s: ut3_sampling.ut3_apply(p, s)),
@@ -1175,7 +1175,7 @@ class TestTheUniformBackend(unittest.TestCase):
         self.assertLess(_rel(ut3_sampling.ut3_apply(self.u.data, packed), apply.t3_apply(self.x.data, self.ww)), 1e-12)
         self.assertLess(_rel(ut3_sampling.ut3_entries(self.u.data, packing.pack_index(self.index)),
                              entries.t3_entries(self.x.data, self.index)), 1e-12)
-        self.assert_probe_close(utv_sampling.utv_probe(self.uf.data, self.uv.data, packed),
+        self.assert_probe_close(utv_sampling.utv_probe(self.uf.data, self.uv._variations, packed),
                                 probing.tv_probe(self.rf.data, self.rv, self.ww))
         self.assertLess(_rel(ut3_sampling.ut3_full_sum(self.u.data), np.sum(self.x.to_dense())), 1e-12)
 
@@ -1291,19 +1291,19 @@ class TestTheUniformBackend(unittest.TestCase):
                 'first, {first}); got {S} as {given}; for d cores of one shape pass tuple({S}), and convert a uniform '
                 '{what} whole with {converter}')
 
-    def store_readers(self, frame, uniform):
+    def store_readers(self, frame, centers, uniform):
         """The readers of a frame or a point that reach ``frame_form``: the engine, the twin of its module, the oracle
         and the public reader ``frame_stack_shape``."""
         ww = packing.pack_vectors(self.ww, N=7) if uniform else self.ww
         batch = LeastSquaresBatch('probe', (), list(self.ww), list(self.y))
         batch = pack_batch(batch, 7) if uniform else batch
-        twin = {(True, 6): lambda: utv_sampling.utv_probe(frame, self.uv.data, ww),
+        twin = {(True, 6): lambda: utv_sampling.utv_probe(frame, self.uv._variations, ww),
                 (True, 4): lambda: ut3_sampling.ut3_probe(frame, ww),
                 (False, 4): lambda: probing.tv_probe(frame, self.rv, ww),
                 (False, 2): lambda: probing.t3_probe(frame, ww)}[uniform, len(frame)]
         return (('the engine', lambda: sv.sampling_variables('probe', frame, ww, ('z',))),
                 ('the twin', twin),
-                ('the oracle', lambda: LeastSquaresOracle().query(frame, batch, ('f',), centers=_centers.of(frame))),
+                ('the oracle', lambda: LeastSquaresOracle().query(frame, batch, ('f',), centers=centers)),
                 ('frame_stack_shape', lambda: sv.frame_stack_shape(frame)))
 
     def test_F1_to_F4_a_store_in_the_other_layout_s_form(self):
@@ -1315,7 +1315,8 @@ class TestTheUniformBackend(unittest.TestCase):
         padded slices ran, a list of ragged cores met numpy's error, and a ragged store given as one array ran in some
         readers.)"""
         tight_x = t3.TuckerTensorTrain.randn((4, 4, 4), (2, 2, 2), (1, 1, 1, 1))   # every U, L, R core of one shape
-        tight = t3m.MANIFOLD.base_point(tight_x).frame.data
+        tight_base = t3m.MANIFOLD.base_point(tight_x)
+        tight, tight_centers = tight_base.frame.data, tight_base.centers
         D, U, L, R = self.uf.data[:4]
         rest, urest = tuple(self.uf.data[4:]), tuple(self.u.data[2:])
         B, G = self.u.data[:2]
@@ -1324,44 +1325,50 @@ class TestTheUniformBackend(unittest.TestCase):
         rframe = dict(whose="frame's stores", first='D', what='frame', converter='ufv_conversions.ut3frame_to_t3frame')
         rpoint = dict(whose="point's cores", first='B', what='point', converter='ut3_conversions.ut3_to_t3')
         to_uniform_frame = lambda fr: ufv_conversions.t3frame_to_ut3frame(fr, N=7)
-        rows = (   # (label, the mixed frame or point, uniform, words, (the fix, its reference, bitwise))
-            ('F1 U a list of padded slices', (D, list(U), L, R) + rest, True, self.F_UNIFORM.format(
-                S='U', given='a list (ragged)', **uframe), ((D, np.stack(list(U)), L, R) + rest, self.uf.data, True)),
-            ('F1 R a tuple of padded slices', (D, U, L, tuple(R)) + rest, True, self.F_UNIFORM.format(
-                S='R', given='a tuple (ragged)', **uframe), ((D, U, L, np.stack(tuple(R))) + rest, self.uf.data, True)),
-            ('F1 L a list of ragged cores', (D, U, list(self.rf.data[2]), R) + rest, True, self.F_UNIFORM.format(
-                S='L', given='a list (ragged)', **uframe), (to_uniform_frame(self.rf.data), self.rf.data, False)),
-            ('F1 U a PackedVectors', (D, ut3.PackedVectors(np.zeros((3, 7)), self.SHAPE), L, R) + rest, True,
-             self.F_UNIFORM.format(S='U', given='a PackedVectors', **uframe), None),
-            ('F2 G a tuple of padded slices', (B, tuple(G)) + urest, True, self.F_UNIFORM.format(
-                S='G', given='a tuple (ragged)', **upoint), ((B, np.stack(tuple(G))) + urest, self.u.data, True)),
-            ('F2 G a list of ragged cores', (B, list(self.x.data[1])) + urest, True, self.F_UNIFORM.format(
-                S='G', given='a list (ragged)', **upoint),
-             (ut3_conversions.t3_to_ut3(self.x.data, N=7), self.x.data, False)),
-            ('F3 U a padded supercore', (self.rf.data[0], U) + tuple(self.rf.data[2:]), False, self.F_RAGGED.format(
-                S='U', given='one array (packed)', **rframe),
-             (ufv_conversions.ut3frame_to_t3frame(self.uf.data), self.uf.data, False)),
-            ('F3 R a padded supercore', tuple(self.rf.data[:3]) + (R,), False, self.F_RAGGED.format(
-                S='R', given='one array (packed)', **rframe), None),
-            ('F3 L one array of d cores of one shape', (tight[0], tight[1], np.stack(tight[2]), tight[3]), False,
+        uc7 = ufv_conversions.t3variations_to_ut3variations(self.rc, N=7)[:2]
+        rows = (   # (label, the mixed frame or point, its centers, uniform, words,
+                   #  (the fix, its centers, its reference, their centers, bitwise))
+            ('F1 U a list of padded slices', (D, list(U), L, R) + rest, self.uc, True, self.F_UNIFORM.format(
+                S='U', given='a list (ragged)', **uframe),
+             ((D, np.stack(list(U)), L, R) + rest, self.uc, self.uf.data, self.uc, True)),
+            ('F1 R a tuple of padded slices', (D, U, L, tuple(R)) + rest, self.uc, True, self.F_UNIFORM.format(
+                S='R', given='a tuple (ragged)', **uframe),
+             ((D, U, L, np.stack(tuple(R))) + rest, self.uc, self.uf.data, self.uc, True)),
+            ('F1 L a list of ragged cores', (D, U, list(self.rf.data[2]), R) + rest, self.uc, True,
+             self.F_UNIFORM.format(S='L', given='a list (ragged)', **uframe),
+             (to_uniform_frame(self.rf.data), uc7, self.rf.data, self.rc, False)),
+            ('F1 U a PackedVectors', (D, ut3.PackedVectors(np.zeros((3, 7)), self.SHAPE), L, R) + rest, self.uc,
+             True, self.F_UNIFORM.format(S='U', given='a PackedVectors', **uframe), None),
+            ('F2 G a tuple of padded slices', (B, tuple(G)) + urest, None, True, self.F_UNIFORM.format(
+                S='G', given='a tuple (ragged)', **upoint),
+             ((B, np.stack(tuple(G))) + urest, None, self.u.data, None, True)),
+            ('F2 G a list of ragged cores', (B, list(self.x.data[1])) + urest, None, True,
+             self.F_UNIFORM.format(S='G', given='a list (ragged)', **upoint),
+             (ut3_conversions.t3_to_ut3(self.x.data, N=7), None, self.x.data, None, False)),
+            ('F3 U a padded supercore', (self.rf.data[0], U) + tuple(self.rf.data[2:]), self.rc, False,
+             self.F_RAGGED.format(S='U', given='one array (packed)', **rframe),
+             (ufv_conversions.ut3frame_to_t3frame(self.uf.data), self.rc, self.uf.data, self.uc, False)),
+            ('F3 R a padded supercore', tuple(self.rf.data[:3]) + (R,), self.rc, False,
+             self.F_RAGGED.format(S='R', given='one array (packed)', **rframe), None),
+            ('F3 L one array of d cores of one shape', (tight[0], tight[1], np.stack(tight[2]), tight[3]), tight_centers, False,
              self.F_RAGGED.format(S='L', given='one array (packed)', **rframe),
-             ((tight[0], tight[1], tuple(np.stack(tight[2])), tight[3]), tight, True)),
-            ('F4 G a padded supercore', (self.x.data[0], G), False, self.F_RAGGED.format(
+             ((tight[0], tight[1], tuple(np.stack(tight[2])), tight[3]), tight_centers, tight, tight_centers, True)),
+            ('F4 G a padded supercore', (self.x.data[0], G), None, False, self.F_RAGGED.format(
                 S='G', given='one array (packed)', **rpoint),
-             (ut3_conversions.ut3_to_t3(self.u.data), self.u.data, False)),
-            ('F4 G one array of d cores of one shape', (tight_x.data[0], np.stack(tight_x.data[1])), False,
+             (ut3_conversions.ut3_to_t3(self.u.data), None, self.u.data, None, False)),
+            ('F4 G one array of d cores of one shape', (tight_x.data[0], np.stack(tight_x.data[1])), None, False,
              self.F_RAGGED.format(S='G', given='one array (packed)', **rpoint),
-             ((tight_x.data[0], tuple(np.stack(tight_x.data[1]))), tight_x.data, True)),
+             ((tight_x.data[0], tuple(np.stack(tight_x.data[1]))), None, tight_x.data, None, True)),
         )
-        for label, frame, uniform, words, fix in rows:
-            for reader, call in self.store_readers(frame, uniform):
+        for label, frame, centers, uniform, words, fix in rows:
+            for reader, call in self.store_readers(frame, centers, uniform):
                 with self.subTest(row=label, reader=reader):
                     with self.assertRaises(TypeError) as caught:
                         call()
                     self.assertEqual(str(caught.exception), words)
             if fix is None:
                 continue
-            fixed, reference, bitwise = fix
+            fixed, fixed_centers, reference, reference_centers, bitwise = fix
             with self.subTest(row=label, fix='run'):
                 tight_ww = [self.rng.standard_normal(self.W + (4,)) for _ in range(3)]
                 ww = tight_ww if fixed[0] is tight[0] or fixed[0] is tight_x.data[0] else self.ww
@@ -1369,9 +1376,9 @@ class TestTheUniformBackend(unittest.TestCase):
                 y = [self.rng.standard_normal(self.W + (np.shape(w)[-1],)) for w in ww]
                 data = lambda fr: packing.pack_vectors(y, N=7) if packing._form(fr[0]) == 'packed' else y
                 got = sv.sampling_variables('probe', fixed, sample(fixed), ('z', 'g'), y=data(fixed),
-                                            centers=_centers.of(fixed))
+                                            centers=fixed_centers)
                 want = sv.sampling_variables('probe', reference, sample(reference), ('z', 'g'), y=data(reference),
-                                             centers=_centers.of(reference))
+                                             centers=reference_centers)
                 if bitwise:
                     self.assertTrue(all(np.array_equal(a, b) for a, b in zip(_leaves(got), _leaves(want))))
                 else:                                           # the other layer: z's real slots, mode by mode
@@ -1392,7 +1399,7 @@ class TestTheUniformBackend(unittest.TestCase):
         def z(D, U, L, R):
             seen.append(sv.frame_stack_shape((D, U, L, R) + rest))
             return sv.sampling_variables('probe', (D, U, L, R) + rest, ww, ('z',), centers=centers)[0]
-        centers = _centers.of(self.uf.data)
+        centers = self.uc
         out = jax.jit(z)(*stores)
         (want,) = sv.sampling_variables('probe', self.uf.data, packing.pack_vectors(self.ww, N=7), ('z',),
                                         centers=centers)
@@ -1413,7 +1420,7 @@ class TestTheUniformBackend(unittest.TestCase):
         c_apply, c_entries = self.rng.standard_normal(self.W), self.rng.standard_normal((6,))
         c_apply_K, c_entries_K = self.rng.standard_normal(self.W + (2,)), self.rng.standard_normal((6, 2))
         cd, rcd = self.ud.data[:2], tuple(tuple(cores) for cores in self.direction.data)
-        u, uf, uv, rv = self.u.data, self.uf.data, self.uv.data, tuple(tuple(cores) for cores in self.rv)
+        u, uf, uv, rv = self.u.data, self.uf.data, self.uv._variations, tuple(tuple(cores) for cores in self.rv)
         E5 = 'sampling_variables: on a uniform frame the held %s is one packed array, (d,)+F+W+[K]+C+(N,)'
         E6 = r'^sampling_variables: the held %s is one array of shape \([0-9, ]*\); got a tuple of length 1$'
         E8 = 'sampling_variables: on a uniform frame the direction V is one supercore, (d,)+K+C+(nU,N)'

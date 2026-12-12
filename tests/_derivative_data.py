@@ -25,7 +25,7 @@ import numpy as np
 
 import t3toolbox.backend.sampling.jets as jets
 import t3toolbox.backend.sampling.packing as packing
-import t3toolbox.uniform_manifold as ut3m
+import t3toolbox.uniform_frame_variations_format as ubv
 import t3toolbox.uniform_tucker_tensor_train as ut3
 
 import _junk
@@ -70,7 +70,7 @@ def _ragged(z):
 def forward(obj, kind, sample, pp, order):
     """``obj.<kind>_derivatives(sample, pp, order)``, for any of the four classes."""
     method, jet = _jet(kind, sample, pp, obj.shape)
-    if isinstance(obj, ut3.UniformTuckerTensorTrain) or isinstance(obj, ut3m.UT3Tangent):
+    if isinstance(obj, ut3.UniformTuckerTensorTrain) or isinstance(obj, ubv.UT3Tangent):
         N = obj.N if isinstance(obj, ut3.UniformTuckerTensorTrain) else obj.frame.N
         return _scale(method, order, _ragged(getattr(obj, method)(_packed(jet, N, (order,)), (order,))))
     return _scale(method, order, getattr(obj, method)(jet, (order,)))
@@ -78,10 +78,10 @@ def forward(obj, kind, sample, pp, order):
 
 def tangent_transpose(cls, kind, residual, sample, pp, frame, order, sum_over_probes=False):
     """``cls.<kind>_derivatives_transpose(residual, sample, pp, frame, order, sum_over_probes)``,
-    ``cls`` the ``T3Frame`` (the transposes are its methods) or the ``UT3Tangent`` class."""
+    ``cls`` the ``T3Frame`` or the ``UT3Frame`` class (the transposes are its methods)."""
     method, jet = _jet(kind, sample, pp, frame.shape)
     c = _scale(method, order, residual)
-    if cls is ut3m.UT3Tangent:
+    if cls is ubv.UT3Frame:
         jet, c = _packed(jet, frame.N, (order,)), _packed(c, frame.N)
     return getattr(cls, method + '_transpose')(frame, jet, c, (order,), sum_over_samples=sum_over_probes)
 

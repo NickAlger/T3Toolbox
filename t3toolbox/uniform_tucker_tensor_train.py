@@ -2041,7 +2041,7 @@ def _check_weights_pair(x: 'UniformTuckerTensorTrain', weights: UT3Weights, op: 
     """Structural precondition for every ``(train, weights)`` op: the weights must fit ``x`` and declare
     the SAME edge masks. Enforced in the frontend (the backend twin is the non-raising
     ``ut3_weights_consistent``), because uniform padding hides a mismatch that ragged would catch as a
-    numpy shape error -- the ``UT3Variations`` same-mask precedent. Masks are host numpy, so this is a
+    numpy shape error. Masks are host numpy, so this is a
     cheap ``array_equal``, valid even under jit."""
     if not weights.is_consistent_with(x):
         raise ValueError(

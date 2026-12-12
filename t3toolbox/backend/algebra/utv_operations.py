@@ -187,7 +187,7 @@ def utv_sum_tangent_stack(
 
 def utv_to_ut3(
         frame_data,       # UT3Frame .data:      (down, up, left, right, shape, (4 masks)),  supercore stack = C
-        variations_data,  # UT3Variations .data: (tkv, ttv, shape, (4 masks)),               supercore stack = K + C
+        variations_data,  # uniform variations .data: (tkv, ttv, shape, (4 masks)),               supercore stack = K + C
         shared_data: typ.Optional['sharing_module.SharedFrameData'] = None,  # tied embedding (SF-T3)
 ):  # -> doubled-rank UniformTuckerTensorTrain .data: (tucker_supercore, tt_supercore, shape, (tucker_mask, tt_mask))
     """Doubled-rank uniform Tucker tensor train representing a uniform frame-variations tangent vector.
@@ -331,7 +331,7 @@ def utv_retract(
             NDArray,      # Vc_sc, the Tucker centers. (d,)+C+(nU, N)
             NDArray,      # Hc_sc, the TT centers.     (d,)+C+(rL, nD, rR)
         ],
-        variations_data,  # UT3Variations .data: supercore stack = K + C
+        variations_data,  # uniform variations .data: supercore stack = K + C
         shared_data: typ.Optional['sharing_module.SharedFrameData'] = None,  # tied retraction (SF-T3)
 ):  # -> retracted UniformTuckerTensorTrain .data (at the point's ranks; stack = K + C)
     """The uniform twin of :py:func:`~t3toolbox.backend.algebra.tv_operations.tv_retract`: ``x + v`` truncated back
@@ -396,7 +396,7 @@ def _add_point_coordinates(
 
 def utv_corewise_retract(
         frame_data,       # UT3Frame .data: the (B, G, G, G) corewise frame, supercore stack = C
-        variations_data,  # UT3Variations .data: free core perturbations (dB, dG), stack = K + C
+        variations_data,  # uniform variations .data: free core perturbations (dB, dG), stack = K + C
 ):  # -> retracted UniformTuckerTensorTrain .data (at the base point's ranks; stack = K + C)
     """Additive (corewise) retraction: ``cores += variations``.
 
@@ -435,8 +435,8 @@ def utv_corewise_retract(
 
 
 def utv_corewise_inner(
-        variations_a:  typ.Tuple,  # UT3Variations .data: (tkv, ttv, shape, masks), supercore stack = K + C
-        variations_b:  typ.Tuple,  # UT3Variations .data: same structure as variations_a
+        variations_a:  typ.Tuple,  # uniform variations .data: (tkv, ttv, shape, masks), supercore stack = K + C
+        variations_b:  typ.Tuple,  # uniform variations .data: same structure as variations_a
         n_stack:       int,        # number of leading stack axes (K + C) to keep; 0 -> a single scalar
 ) -> NDArray:                      # coordinate inner product, shape = stack_shape[:n_stack] (scalar if n_stack==0)
     """The raw coordinate (corewise) inner product of two uniform tangents' variations -- mask-applied and
@@ -465,7 +465,7 @@ def utv_corewise_inner(
 
 def utv_orthogonal_gauge_projection(
         frame_data,       # UT3Frame .data
-        variations_data,  # UT3Variations .data
+        variations_data,  # uniform variations .data
         shared_data: typ.Optional['sharing_module.SharedFrameData'] = None,  # tied post-pass (SF-T3)
 ):  # -> gauged variations .data (same masks; the tangent VECTOR changes)
     """Orthogonally project the variations onto the gauge-satisfying subspace (the uniform mirror of
@@ -516,7 +516,7 @@ def _utv_oblique_gauge_step(
 
 def utv_oblique_gauge_projection(
         frame_data,       # UT3Frame .data
-        variations_data,  # UT3Variations .data
+        variations_data,  # uniform variations .data
 ):  # -> gauged variations .data (same masks; the tangent VECTOR is PRESERVED)
     """Project the variations onto the gauge-satisfying subspace while PRESERVING the tangent vector (the
     uniform mirror of :py:func:`tv_operations.tv_oblique_gauge_projection`). The Tucker perturbation is
@@ -553,7 +553,7 @@ def utv_oblique_gauge_projection(
 
 def utv_gauge_residual(
         frame_data,       # UT3Frame .data
-        variations_data,  # UT3Variations .data
+        variations_data,  # uniform variations .data
 
         scale:  typ.Optional[NDArray] = None,  # operand scale, broadcastable to K+C (trailing axes), >= 0; None = own norm
 ) -> NDArray:  # shape = variation stack (K+C); per stack element (scalar/0-d when unstacked)
@@ -689,7 +689,7 @@ def _group_sum(sc, group):   # (d,)+K+C+(...) -> (K+C)+(...): the sum of a group
 
 def utv_corewise_lift(
         frame_data,         # UT3Frame .data (an orthogonal frame), supercore stack = C
-        variations_data,    # UT3Variations .data, supercore stack = K + C (masks over K + C)
+        variations_data,    # uniform variations .data, supercore stack = K + C (masks over K + C)
         lift_factors,       # fv_operations.LiftFactors of the frame, ufv_operations.ufv_lift_factors; stack C
 ):  # -> plain-UT3 .data of the raw direction theta_hat = (Bdot, Gdot, shape, (down, left) masks over K + C)
     """The uniform twin of :py:func:`~t3toolbox.backend.algebra.tv_operations.tv_corewise_lift`: frame coordinates ->
@@ -759,7 +759,7 @@ def utv_corewise_lift_transpose(
         frame_data,         # UT3Frame .data (an orthogonal frame), supercore stack = C
         core_variations,    # plain-UT3 .data of raw core variations (Bdot, Gdot, shape, masks), stack K + C
         lift_factors,       # fv_operations.LiftFactors of the frame, ufv_operations.ufv_lift_factors; stack C
-):  # -> UNGAUGED UT3Variations .data (V, H, shape, the frame's variation masks over K + C)
+):  # -> UNGAUGED uniform variations .data (V, H, shape, the frame's variation masks over K + C)
     """The uniform twin of :py:func:`~t3toolbox.backend.algebra.tv_operations.tv_corewise_lift_transpose`: raw core
     variations back to frame coordinates, ``V_i = ((S_i^T)^{+eps})^T Bdot_i``, ``H_i = Gdot_i x_3 (T_i^{+eps})^T``
     (the last TT slot through the boundary pass-through), the exact adjoint of :py:func:`utv_corewise_lift` in the
@@ -786,7 +786,7 @@ def utv_corewise_lift_transpose(
 
 
 def ufv_weighted_norm(
-        variations: typ.Tuple,  # UT3Variations .data: (tkv, ttv, shape, masks), stack = K + C
+        variations: typ.Tuple,  # uniform variations .data: (tkv, ttv, shape, masks), stack = K + C
         weights:    typ.Tuple,  # UT3FrameWeights .data: (down, up, left, right, masks), stack = C
         n_stack:    int,        # leading K+C stack axes to keep; 0 -> a single scalar
 ) -> NDArray:                   # weighted coordinate norm, shape = stack_shape[:n_stack]
@@ -817,8 +817,8 @@ def ufv_weighted_norm(
 
 
 def ufv_weighted_inner(
-        variations_a: typ.Tuple,  # UT3Variations .data of A, stack = K + C
-        variations_b: typ.Tuple,  # UT3Variations .data of B, stack = K + C (same frame as A)
+        variations_a: typ.Tuple,  # uniform variations .data of A, stack = K + C
+        variations_b: typ.Tuple,  # uniform variations .data of B, stack = K + C (same frame as A)
         weights:      typ.Tuple,  # ONE metric: UT3FrameWeights .data, stack = C
         n_stack:      int,        # leading K+C stack axes to keep; 0 -> a single scalar
 ) -> NDArray:                     # weighted coordinate inner product, shape = stack_shape[:n_stack]

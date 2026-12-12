@@ -9,7 +9,7 @@ https://nickalger.github.io/T3Toolbox/howdoi/marginals.html
 
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend.algebra import t3_operations, ut3_conversions, ut3_linalg, utv_operations
+from t3toolbox.backend.algebra import t3_operations, ufv_masking, ut3_conversions, ut3_linalg, utv_operations
 from t3toolbox.backend.sampling import ut3_sampling
 from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 
@@ -37,9 +37,10 @@ print(np.isclose(ut3_linalg.ut3_inner(x, W), np.einsum('ijk,i,j,k->', X, *ws)))
 m = t3_operations.t3_sum(ut3_conversions.ut3_to_t3(x), axis=1)
 print(np.allclose(t3t.TuckerTensorTrain(*m).to_dense(), X.sum(axis=1)))
 
-point = t3t.UNIFORM_MANIFOLD.frame(x_object)
+point = t3t.MANIFOLD.base_point(x_object).frame
 frame = point.data                                     # (down, up, left, right, shape, masks)
-u = t3t.UNIFORM_MANIFOLD.randn(point).variations.data  # (tucker_variations, tt_variations, shape, masks)
+vmasks = ufv_masking.ufv_variation_masks(frame[5])  # the variations' masks, from the frame's
+u = tuple(t3t.MANIFOLD.randn(point).coordinates) + (frame[4], vmasks)  # (tucker_variations, tt_variations, shape, masks)
 U = ut3_to_dense(utv_operations.utv_to_ut3(frame, u))
 
 print(np.isclose(ut3_sampling.ut3_full_sum(utv_operations.utv_to_ut3(frame, u)), U.sum()))

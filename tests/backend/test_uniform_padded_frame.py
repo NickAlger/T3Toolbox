@@ -625,13 +625,13 @@ class TestCompaction(unittest.TestCase):
         rng = np.random.default_rng(seed)
         np.random.seed(seed)
         x_old = t3.TuckerTensorTrain.randn(shape, *old_ranks)
-        old = fvc.t3_orthogonal_representations(x_old.data)[0]
+        old, old_centers = fvc.t3_orthogonal_representations(x_old.data)
         F = padded_frames.fv_padded_frame(old, *target)
         frame = testing.scatter_frame(rng, F, (4, 3, 4, 4, 7), old_stores=testing.stores_of(old))[0]
-        return x_old, F, frame, shape, target
+        return x_old, F, frame, shape, target, old_centers
 
     def test_masks_entries_and_junk(self):
-        _, F, frame, shape, target = self.padded()
+        _, F, frame, shape, target, _ = self.padded()
         stores = ranks.compute_orthogonal_representation_ranks(shape, *target)
         for widths in ((5, 5, 5, 5), (7, 6, 9, 8), (6, 5, 5, 6)):                # level, wider, mixed
             with self.subTest(widths=widths):
@@ -655,14 +655,14 @@ class TestCompaction(unittest.TestCase):
     def test_the_level_geometry(self):
         """At the level: the zero tangent retracts to X_old, and the compacted frame's variation masks are the
         zero-padded point's (from_frame vs from_point)."""
-        x_old, _, frame, shape, target = self.padded()
+        x_old, _, frame, shape, target, old_centers = self.padded()
         upoint, widths = level_of(x_old, shape, target)
         Fc = uniform_padded_frames.ufv_compact_frame(frame, widths)
         d = len(shape)
         zero = (np.zeros((d, widths[1], Fc[0].shape[-1])), np.zeros((d, widths[2], widths[0], widths[3])), Fc[4],
                 ufv_masking.ufv_variation_masks(Fc[5]))
-        import t3toolbox.backend.algebra.ufv_operations as ufvo
-        X = ut3_conversions.ut3_to_dense(utvo.utv_retract(Fc, ufvo.ufv_centers_from_carrier_frame(Fc), zero))
+        centers = uniform_padded_frames.ufv_padded_centers(ufc.t3variations_to_ut3variations(old_centers), Fc)
+        X = ut3_conversions.ut3_to_dense(utvo.utv_retract(Fc, centers, zero))
         X_old = x_old.to_dense()
         self.assertLessEqual(np.linalg.norm(X - X_old), 1e-12 * np.linalg.norm(X_old))
         from_frame = geometry.UniformManifoldGeometryOps.from_frame(Fc, upoint.masks.data)
@@ -670,7 +670,7 @@ class TestCompaction(unittest.TestCase):
         self.assertTrue(all(np.array_equal(a, b) for a, b in zip(from_frame.var_masks, from_point.var_masks)))
 
     def test_a_count_above_its_width(self):
-        _, _, frame, _, _ = self.padded()
+        _, _, frame, _, _, _ = self.padded()
         with self.assertRaisesRegex(ValueError, 'exceeds its level width'):
             uniform_padded_frames.ufv_compact_frame(frame, (5, 5, 4, 5))
 

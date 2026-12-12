@@ -110,7 +110,7 @@ fine on the manifold, and unit-norm probe rows keep the least-squares well-condi
 	True
 
 The same call runs **fully packed and jit-compiled on the uniform layer** if you pass a
-``UniformTuckerTensorTrain`` start and the ``UNIFORM_MANIFOLD`` geometry -- ragged vs uniform is
+``UniformTuckerTensorTrain`` start with the same ``MANIFOLD`` geometry -- ragged vs uniform is
 inferred from ``x0``. End-to-end examples (noise, validation, rank continuation) are in the
 repository's `examples/ <https://github.com/NickAlger/T3Toolbox/tree/main/examples>`_ directory.
 

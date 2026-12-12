@@ -4,16 +4,16 @@ The **uniform-layer** companion to ``examples/fit_hilbert_tensor_newton_cg.py``.
 method (Riemannian inexact Newton-CG with rank continuation), but the fit runs on a
 ``UniformTuckerTensorTrain`` -- padded supercores + boolean rank masks, laid out so the tensor-train
 sweeps compile to ``jax.lax.scan`` over the mode axis (the GPU/jit speed path; see the ``docs/uniform_*``
-notes). This is the minimal on-ramp: read it next to the ragged example and note that **the only changes
-are the two marked lines** -- the start point is uniform and the geometry is ``UNIFORM_MANIFOLD``.
+notes). This is the minimal on-ramp: read it next to the ragged example and note that **the only change
+is the marked line** -- the start point is uniform (the geometry ``MANIFOLD`` serves both layers).
 
 The uniform pipeline (what actually differs from ragged)
 --------------------------------------------------------
 Everything is driven by the batteries-included optimizer :py:func:`t3toolbox.optimizers.newton_cg`, which
 accepts **either** representation and infers it from ``x0``:
 
-    x_opt, stats = optimizers.newton_cg(t3m.MANIFOLD,          oracle, batch,        x0_ragged)   # ragged
-    x_opt, stats = optimizers.newton_cg(ut3m.UNIFORM_MANIFOLD, oracle, batch.pack(), x0_uniform)  # uniform  <-- here
+    x_opt, stats = optimizers.newton_cg(t3m.MANIFOLD, oracle, batch,        x0_ragged)   # ragged
+    x_opt, stats = optimizers.newton_cg(t3m.MANIFOLD, oracle, batch.pack(), x0_uniform)  # uniform  <-- here
 
 (``oracle = LeastSquaresOracle()``, ``batch = LeastSquaresBatch('apply', (), ww, b)``; a uniform ``x0`` takes the batch
 packed once with ``batch.pack()``.)
@@ -32,7 +32,7 @@ the ranks with fixed masks, so we keep the cheap continuation bookkeeping (``res
 
     X = X.resize(SHAPE, tucker_ranks, tt_ranks)          # ragged: zero-pad the previous solution
     ux0 = UniformTuckerTensorTrain.from_t3(X)            # -> uniform for the fit
-    ux, stats = optimizers.newton_cg(UNIFORM_MANIFOLD, oracle, batch.pack(), ux0)
+    ux, stats = optimizers.newton_cg(t3m.MANIFOLD, oracle, batch.pack(), ux0)
     X = ux.to_t3()                                       # -> ragged for the next resize
 
 A zero-padded start is numerically rank-deficient but **structurally** minimal (its nominal ranks are
@@ -50,8 +50,7 @@ import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
-import t3toolbox.manifold as t3m                     # for manifold_dim (the tangent-space DOF)
-import t3toolbox.uniform_manifold as ut3m            # UNIFORM_MANIFOLD  <-- the uniform geometry
+import t3toolbox.manifold as t3m                     # MANIFOLD (both layers), manifold_dim (the tangent-space DOF)
 import t3toolbox.optimizers as optimizers
 import t3toolbox.fitting as fitting
 
@@ -152,10 +151,10 @@ def main():
         dof = t3m.manifold_dim((SHAPE, tucker_ranks, tt_ranks))
 
         X0 = X.resize(SHAPE, tucker_ranks, tt_ranks)         # ragged: zero-pad the previous solution
-        ux0 = ut3.UniformTuckerTensorTrain.from_t3(X0)       # ------> UNIFORM start point   (diff #1)
+        ux0 = ut3.UniformTuckerTensorTrain.from_t3(X0)       # ------> UNIFORM start point   (the one difference)
         # (no reference bookkeeping: each level's Newton stop is relative to the zero tensor of its ranks)
         ux, stats = optimizers.newton_cg(
-            ut3m.UNIFORM_MANIFOLD, oracle, ubatch, ux0, max_newton=MAX_NEWTON)  # UNIFORM geometry (diff #2)
+            t3m.MANIFOLD, oracle, ubatch, ux0, max_newton=MAX_NEWTON)
         X = ux.to_t3()                                       # ragged again, for the next resize
 
         train_e = rms(X.apply(ww_train) - b_train) / b_rms

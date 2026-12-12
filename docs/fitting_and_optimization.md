@@ -241,8 +241,7 @@ gauge and have no meaning on the manifold.
 The geometry is **structural, never a flag** — `MANIFOLD ⟺ Π`, `COREWISE ⟺ no Π` is bundled in the
 geometry object. Mixing them silently corrupts the result, so they cannot be mixed by accident.
 
-Each has a uniform twin (`UNIFORM_MANIFOLD` / `UNIFORM_COREWISE`, chosen to match a uniform `x0`), and
-**any of the four can be wrapped** to constrain the Tucker factors equal within groups of modes:
+`MANIFOLD` serves a uniform `x0` too, and `COREWISE` has a uniform twin (`UNIFORM_COREWISE`), chosen to match a uniform `x0`. **Any of the three can be wrapped** to constrain the Tucker factors equal within groups of modes:
 `shared(MANIFOLD, sharing)` — shorthand `shared_manifold(sharing)` — restricts the search to the
 shared-factor submanifold, and every optimizer works on it unchanged. See [`sharing.md`](sharing.md).
 
@@ -1162,7 +1161,7 @@ repo, maintainer-local):
 
   | `g0_reference` | the reference `‖g₀‖` |
   |---|---|
-  | `None` (default) | the geometry's own: `'zero'` on `MANIFOLD` / `UNIFORM_MANIFOLD` and their shared wrappers, `'warm_start'` on the corewise geometries |
+  | `None` (default) | the geometry's own: `'zero'` on `MANIFOLD` and its shared wrappers, `'warm_start'` on the corewise geometries |
   | `'zero'` | the gradient norm at the **zero tensor of `x0`'s ranks** (one extra sweep and transpose per run) |
   | `'warm_start'` | the initial gradient norm `‖g(x0)‖` — the 2026.2.0 default; with a start frame (`start_frame` / `padded_from`), `‖g‖` at that frame |
   | `'cone'` | the gradient norm at the zero tensor of `x0`'s ranks on the frame **aligned with the data gradient there** (options `cone_*`), like-for-like with the gradient norms the stop compares; use it with a looser `gtol_rel` (about `1e-4`). Manifold geometries only; [`aligned_padded_frame.md`](aligned_padded_frame.md) |

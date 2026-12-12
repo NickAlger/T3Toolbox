@@ -45,6 +45,6 @@ print(np.allclose(t3t.UniformTuckerTensorTrain.from_t3(x).to_dense(), X))
 state = np.random.get_state()
 z, _, _ = (x + y).t3svd()
 f = t3t.MANIFOLD.base_point(x).frame
-uf = t3t.UNIFORM_MANIFOLD.frame(ux)
+uf = t3t.MANIFOLD.base_point(ux).frame
 p = t3t.T3BasePoint.padded(x, (4, 6, 3), (1, 4, 3, 1))
 print(all(np.array_equal(a, b) for a, b in zip(state, np.random.get_state())))

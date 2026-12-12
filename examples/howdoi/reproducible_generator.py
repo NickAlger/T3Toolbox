@@ -29,9 +29,8 @@ u = t3t.MANIFOLD.riesz(g)
 print(u.is_gauged())
 
 ux = t3t.UniformTuckerTensorTrain.from_t3(x)
-uframe = t3t.UNIFORM_MANIFOLD.frame(ux)
-zero = t3t.UT3Tangent.zeros(uframe).variations
-g = t3t.UT3Variations(rng.standard_normal(zero.tucker_variations.shape),
-                      rng.standard_normal(zero.tt_variations.shape), zero.shape, zero.masks)
-uu = t3t.UNIFORM_MANIFOLD.project(t3t.UT3Tangent(uframe, g))
+uframe = t3t.MANIFOLD.base_point(ux).frame
+V_shape, H_shape = uframe.coordinate_shapes
+ug = t3t.UT3Cotangent(uframe, (rng.standard_normal(V_shape), rng.standard_normal(H_shape)))
+uu = t3t.MANIFOLD.riesz(ug)
 print(uu.is_gauged().all())

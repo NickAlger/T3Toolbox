@@ -30,23 +30,24 @@ ux = t3t.UniformTuckerTensorTrain.from_t3(x)
 traces = []
 
 @jax.jit
-def ustep(u):
+def ustep(p, u):
     traces.append(1)
-    return t3t.UNIFORM_MANIFOLD.retract(0.1 * u)
+    return t3t.MANIFOLD.retract(p, 0.1 * u)
 
 for _ in range(3):
-    ux = ustep(t3t.UNIFORM_MANIFOLD.randn(t3t.UNIFORM_MANIFOLD.frame(ux)))
+    p = t3t.MANIFOLD.base_point(ux)
+    ux = ustep(p, t3t.MANIFOLD.randn(p.frame))
 print(len(traces), ux.tucker_ranks, ux.tt_ranks)
 
 # --- Safe mode is off under jit ---
 
-frame = t3t.MANIFOLD.base_point(x).frame
-u = t3t.MANIFOLD.randn(frame)
-g = t3t.COREWISE.randn(frame)  # not gauged
+u = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(x).frame)
+y = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)).to_jax()   # another point
+w = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(y).frame)
 try:
-    t3t.MANIFOLD.inner(g, u)
+    t3t.MANIFOLD.inner(u, w)
 except ValueError:
     print('eager: ValueError')
 
-wrong = jax.jit(t3t.MANIFOLD.inner)(g, u)
-print('jit:', np.isclose(wrong, np.sum(g.to_dense() * u.to_dense()), rtol=1e-3))
+wrong = jax.jit(t3t.MANIFOLD.inner)(u, w)
+print('jit:', bool(np.isclose(wrong, np.sum(u.to_dense() * w.to_dense()), rtol=1e-3)))

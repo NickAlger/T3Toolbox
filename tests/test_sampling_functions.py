@@ -38,7 +38,6 @@ import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
-import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.uniform_frame_variations_format as ubv
 import t3toolbox.backend.algebra.t3_conversions as t3c
 import t3toolbox.backend.sampling.packing as packing
@@ -47,13 +46,14 @@ import t3toolbox.backend.sampling.utv_sampling as utvs
 import t3toolbox.frame_variations_format as bvf
 import t3toolbox.manifold as t3m
 import t3toolbox.backend.algebra.fv_conversions as fvc
+import t3toolbox.backend.algebra.ufv_conversions as ufvc
 import t3toolbox.backend.sampling.jets as jets
+import t3toolbox.backend.base.common as common
+import t3toolbox.backend.algebra.ufv_masking as masking
 import t3toolbox.backend.sampling.sampling_variables as sv
 from t3toolbox.backend.sampling import apply as bapply
 from t3toolbox.backend.sampling import entries as bentries
 from t3toolbox.backend.sampling import probing
-
-import _centers                                 # the centers of a carrier frame
 
 STRUCT = ((4, 5, 3), (2, 3, 2), (1, 2, 2, 1))
 W = (3,)
@@ -131,12 +131,14 @@ class TestTheHeldJpRoute(unittest.TestCase):
     def setUp(self):
         rng = np.random.default_rng(0)
         x = point(rng, (2,))
-        self.frames = {'manifold': t3m.MANIFOLD.base_point(x).frame.data, 'corewise': x.data}
+        base = t3m.MANIFOLD.base_point(x)
+        self.frames = {'manifold': base.frame.data, 'corewise': x.data}
+        self.centers = {'manifold': base.centers, 'corewise': None}
         self.samples = {kind: sample_of(kind, rng) for kind in KINDS}
         self.rng = rng
 
-    def residual(self, kind, frame, K=()):
-        (z,) = sv.sampling_variables(kind, frame, self.samples[kind], ('z',), centers=_centers.of(frame))
+    def residual(self, kind, frame, centers, K=()):
+        (z,) = sv.sampling_variables(kind, frame, self.samples[kind], ('z',), centers=centers)
         lead = len(W)
         if kind == 'probe':
             return [self.rng.standard_normal(a.shape[:lead] + K + a.shape[lead:]) for a in z]
@@ -146,11 +148,11 @@ class TestTheHeldJpRoute(unittest.TestCase):
         for kind in KINDS:
             for call_type, frame in self.frames.items():
                 with self.subTest(kind=kind, call=call_type):
-                    c = self.residual(kind, frame)
+                    c = self.residual(kind, frame, self.centers[call_type])
                     (JtJp,) = sv.sampling_variables(kind, frame, self.samples[kind], ('JtJp',),
                                                     held=sv.HeldVariables(Jp=c))
                     (g,) = sv.sampling_variables(kind, frame, self.samples[kind], ('g',), held=sv.HeldVariables(r=c),
-                                                 centers=_centers.of(frame))
+                                                 centers=self.centers[call_type])
                     self.assertLess(relerr(JtJp, g), 1e-14)
 
     def test_a_residual_with_a_stack_K_is_the_per_element_g(self):
@@ -158,13 +160,13 @@ class TestTheHeldJpRoute(unittest.TestCase):
         for kind in KINDS:
             for call_type, frame in self.frames.items():
                 with self.subTest(kind=kind, call=call_type):
-                    c = self.residual(kind, frame, K)
+                    c = self.residual(kind, frame, self.centers[call_type], K)
                     (JtJp,) = sv.sampling_variables(kind, frame, self.samples[kind], ('JtJp',),
                                                     held=sv.HeldVariables(Jp=c))
                     for k in range(K[0]):
                         ck = [a[:, k] for a in c] if kind == 'probe' else c[:, k]
                         (g,) = sv.sampling_variables(kind, frame, self.samples[kind], ('g',),
-                                                     held=sv.HeldVariables(r=ck), centers=_centers.of(frame))
+                                                     held=sv.HeldVariables(r=ck), centers=self.centers[call_type])
                         self.assertLess(relerr([B[k] for B in JtJp[0]] + [G[k] for G in JtJp[1]],
                                                list(g[0]) + list(g[1])), 1e-14)
 
@@ -172,7 +174,7 @@ class TestTheHeldJpRoute(unittest.TestCase):
         frame = self.frames['manifold']
         for kind in KINDS:
             with self.subTest(kind=kind):
-                c = self.residual(kind, frame, (2,))
+                c = self.residual(kind, frame, self.centers['manifold'], (2,))
                 held = sv.HeldVariables(Jp=c)
                 (alone,) = sv.sampling_variables(kind, frame, self.samples[kind], ('JtJp',), held=held)
                 np.random.seed(5)
@@ -260,23 +262,25 @@ class TestTheCoreSizesOfTheDirections(unittest.TestCase):
             out.append(('Vc', out[2][1]))
         return out
 
-    def call(self, frame, sample, corewise, cores, name, value):
+    def call(self, frame, centers, sample, corewise, cores, name, value):
         given = dict(cores)
         given[name] = value
         kw = dict(core_directions=(given['D_dot'], given['G_dot']))
         if not corewise:
-            kw.update(variations=(given['V'], given['H']), centers=(given['Vc'], _centers.of(frame)[1]))
+            kw.update(variations=(given['V'], given['H']), centers=(given['Vc'], centers[1]))
         return sv.sampling_variables('apply', frame, sample, ('z',), **kw)
 
     def test_a_core_axis_of_size_one_raises(self):
-        layouts = {'ragged': (self.x.data, t3m.MANIFOLD.base_point(self.x).frame.data)}
+        base = t3m.MANIFOLD.base_point(self.x)
+        layouts = {'ragged': (self.x.data, base.frame.data, base.centers)}
         xu = ut3.UniformTuckerTensorTrain.from_t3(self.x, N=6, n=4, r=4)
-        layouts['uniform'] = (xu.data, ut3m.UNIFORM_MANIFOLD.frame(xu).data)
-        for layout, (point_data, frame_data) in layouts.items():
+        uframe_data, (Vc_sc, Hc_sc, _, _) = ufvc.ut3_orthogonal_representations(xu.data)
+        layouts['uniform'] = (xu.data, uframe_data, (Vc_sc, Hc_sc))
+        for layout, (point_data, frame_data, centers_data) in layouts.items():
             ww = self.ww if layout == 'ragged' else packing.pack_vectors(self.ww, N=xu.N)   # the uniform calls: packed
-            for corewise, frame in ((True, point_data), (False, frame_data)):
+            for corewise, frame, centers in ((True, point_data, None), (False, frame_data, centers_data)):
                 cores = dict(self.operands(frame, corewise, layout == 'uniform', self.rng))
-                self.call(frame, ww, corewise, cores, 'D_dot', cores['D_dot'])              # the good call runs
+                self.call(frame, centers, ww, corewise, cores, 'D_dot', cores['D_dot'])              # the good call runs
                 for name, good in cores.items():
                     seen = 0
                     for i in range(1 if layout == 'uniform' else len(good)):
@@ -291,7 +295,7 @@ class TestTheCoreSizesOfTheDirections(unittest.TestCase):
                                          if layout == 'ragged' else
                                          r"the frame's d and its core sizes: %s has shape" % name)
                                 with self.assertRaisesRegex(ValueError, words):
-                                    self.call(frame, ww, corewise, cores, name, bad)
+                                    self.call(frame, centers, ww, corewise, cores, name, bad)
                             seen += 1
                     self.assertGreater(seen, 0)
 
@@ -504,6 +508,16 @@ def corrupt(obj):
     return type(obj)(*([sc + GARBAGE * (1.0 - i) for sc, i in zip(scs, ind)] + [obj.shape, obj.masks]))
 
 
+def corrupt_tangent(tangent, frame):
+    """``tangent`` with garbage in every padded slot of its coordinates, at ``frame`` (a corrupted frame of the same
+    masks); the real slots unchanged."""
+    V, H = tangent.coordinates
+    ones = tangent._like((np.ones_like(V), np.ones_like(H)))
+    indicator = common._supercore_real_slots(masking.ufv_apply_variations_masks, ones.coordinates,
+                                             (tangent.shape, ones._variations[3]))
+    return ubv.UT3Tangent(frame, tuple(a + GARBAGE * (1.0 - i) for a, i in zip(tangent.coordinates, indicator)))
+
+
 def packed_with_garbage(vectors, N, len_P=0):
     """Pack ragged per-mode vectors to ``N``, with garbage beyond each mode's ``N_i`` (the mode padding)."""
     packed = np.array(packing.pack_vectors(vectors, N, len_P=len_P))
@@ -667,7 +681,7 @@ class TestTheUniformTwins(unittest.TestCase):
         self.rf = t3m.MANIFOLD.base_point(self.x).frame
         self.uf = corrupt(ubv.UT3Frame.from_t3frame(self.rf, **FPAD))
         self.rv = t3m.COREWISE.randn(self.rf, stack_shape=(2,)).coordinates
-        self.uv = corrupt(ubv.UT3Variations.from_t3variations(self.rv, **FPAD))
+        self.uv = corrupt_tangent(ubv.UT3Tangent.from_t3tangent(t3m.T3Tangent(self.rf, self.rv), **FPAD), self.uf)
         self.N = PAD['N']
 
     def assert_vectors(self, kind, got, ref, packed):
@@ -719,7 +733,7 @@ class TestTheUniformTwins(unittest.TestCase):
                                 xu, s, cu, self.du.data[:2], sum_over_samples=sos, **kw), Kp)
 
     def test_the_tangent_twins(self):
-        rf, uf, rv, uv = self.rf.data, self.uf.data, self.rv, self.uv.data
+        rf, uf, rv, uv = self.rf.data, self.uf.data, self.rv, self.uv._variations
         for kind in KINDS:
             for order in ORDERS[kind]:
                 kw = order_kw(kind, order)

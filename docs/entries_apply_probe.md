@@ -210,7 +210,7 @@ ValueError: sampling_variables: the entries index must be an integer array; got 
 >>> zs = t3t.UniformTuckerTensorTrain.from_t3(xs).entries(packed)
 >>> print(zs.shape, bool(np.allclose(zs, np.moveaxis(xs.to_dense()[(slice(None),) + idx], 0, -1))))     # W + C
 (4, 2) True
->>> v = t3t.UNIFORM_COREWISE.randn(t3t.UNIFORM_MANIFOLD.frame(ux))    # a uniform tangent takes the same index
+>>> v = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(ux).frame)    # a uniform tangent takes the same index
 >>> print(bool(np.allclose(v.entries(packed), v.to_dense()[idx])))
 True
 >>> batch = t3t.LeastSquaresBatch('entries', (), idx, X[idx]).pack()   # a fit: the batch packs its index once

@@ -300,7 +300,7 @@ The one exception is **pure constructors with no array inputs** -- ``TuckerTenso
 there is nothing to infer from. Factories that do take an existing object infer from it.
 
 The frontend classes (``TuckerTensorTrain``, ``T3Frame``, ``T3BasePoint``, ``T3Tangent``, ``T3Cotangent``, their
-uniform twins ``UniformTuckerTensorTrain`` / ``UT3Frame`` / ``UT3Variations`` / ``UT3Tangent``, the
+uniform twins ``UniformTuckerTensorTrain`` / ``UT3Frame`` / ``UT3BasePoint`` / ``UT3Tangent`` / ``UT3Cotangent``, the
 weight classes, the local model ``fitting.LocalModel``) are registered jax **pytrees**, so ``jax.jit``
 / ``grad`` / ``vmap`` apply to frontend methods directly. Two design points make jit practical:
 

@@ -21,11 +21,10 @@ import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.fitting as fitting
 import t3toolbox.backend.optimization.fitting as fb
 import t3toolbox.backend.sampling.sampling_variables as sv
+import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
 from t3toolbox import PackedVectors
 import t3toolbox.optimizers as topt
 from t3toolbox.backend.base.common import jax_available
-
-import _centers                                 # the centers of a carrier frame
 
 JUNK = 1e3
 
@@ -341,7 +340,7 @@ class TestEveryUniformMethod(unittest.TestCase):
             for W in ((), (3,)):
                 x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
                 ux = ut3.UniformTuckerTensorTrain.from_t3(x, N=7)
-                v = ut3m.UNIFORM_COREWISE.randn(ut3m.UNIFORM_MANIFOLD.frame(ux))
+                v = ut3m.UNIFORM_COREWISE.randn(t3m.MANIFOLD.base_point(ux).frame)
                 vr = v.to_t3tangent()
                 ww = jets(x.shape, W, order, rng)
                 pw = junked(PackedVectors.pack(ww, N=7, order=order))
@@ -355,14 +354,14 @@ class TestEveryUniformMethod(unittest.TestCase):
                     self.assertTrue(close(v.apply(pw, order), vr.apply(ww, order)))
                 c = [rng.standard_normal(np.shape(a)) for a in vr.probe(ww, order)]
                 with self.subTest(case=label, method='probe_transpose'):
-                    got = ut3m.UT3Tangent.probe_transpose(v.frame, pw, junked(PackedVectors.pack(c, N=7)), order)
+                    got = v.frame.probe_transpose(pw, junked(PackedVectors.pack(c, N=7)), order)
                     want = t3m.T3Frame.probe_transpose(vr.frame, ww, c, order)
-                    self.assertTrue(coordinates_close(got.to_t3tangent().coordinates, want.coordinates))
+                    self.assertTrue(coordinates_close(got.to_t3cotangent().coordinates, want.coordinates))
                 ca = rng.standard_normal(np.shape(vr.apply(ww, order)))
                 with self.subTest(case=label, method='apply_transpose'):
-                    got = ut3m.UT3Tangent.apply_transpose(v.frame, pw, ca, order)
+                    got = v.frame.apply_transpose(pw, ca, order)
                     want = t3m.T3Frame.apply_transpose(vr.frame, ww, ca, order)
-                    self.assertTrue(coordinates_close(got.to_t3tangent().coordinates, want.coordinates))
+                    self.assertTrue(coordinates_close(got.to_t3cotangent().coordinates, want.coordinates))
 
     def test_entries_methods(self):
         '''The six entries methods given one index array ``(d,) + W``, against the ragged layer at ``tuple(index)``,
@@ -394,22 +393,22 @@ class TestEveryUniformMethod(unittest.TestCase):
                     self.blocks_equal(ux.entries_corewise_hessian(index, c, dirs_u),
                                       x.entries_corewise_hessian(tuple(index), c, dirs_r), x)
         x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
-        v = ut3m.UNIFORM_COREWISE.randn(ut3m.UNIFORM_MANIFOLD.frame(ut3.UniformTuckerTensorTrain.from_t3(x, N=7)))
+        v = ut3m.UNIFORM_COREWISE.randn(t3m.MANIFOLD.base_point(ut3.UniformTuckerTensorTrain.from_t3(x, N=7)).frame)
         vr = v.to_t3tangent()
         index = np.stack([rng.integers(0, n, size=(4,)) for n in x.shape])
         with self.subTest(method='UT3Tangent.entries'):
             self.assertTrue(close(v.entries(index), vr.entries(tuple(index))))
             self.assertTrue(close(v.entries(index), v.to_dense()[tuple(index)]))
         c = rng.standard_normal(4)
-        with self.subTest(method='UT3Tangent.entries_transpose'):
-            got = ut3m.UT3Tangent.entries_transpose(v.frame, index, c)
+        with self.subTest(method='UT3Frame.entries_transpose'):
+            got = v.frame.entries_transpose(index, c)
             want = t3m.T3Frame.entries_transpose(vr.frame, tuple(index), c)
-            self.assertTrue(coordinates_close(got.to_t3tangent().coordinates, want.coordinates))
+            self.assertTrue(coordinates_close(got.to_t3cotangent().coordinates, want.coordinates))
 
     def test_mode_sizes_and_width_compared(self):
         x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
-        v = ut3m.UNIFORM_COREWISE.randn(ut3m.UNIFORM_MANIFOLD.frame(ux))
+        v = ut3m.UNIFORM_COREWISE.randn(t3m.MANIFOLD.base_point(ux).frame)
         other = PackedVectors.pack([np.ones((3, n)) for n in (4, 5, 5)])
         wide = PackedVectors.pack([np.ones((3, n)) for n in (4, 5, 6)], N=8)
         rows = [('U4', ValueError,
@@ -420,8 +419,8 @@ class TestEveryUniformMethod(unittest.TestCase):
                  'N = 6', lambda: ux.apply(wide)),
                 ('U4t', ValueError, 'UT3Tangent.probe: ww has the mode sizes .* where this tangent has',
                  lambda: v.probe(other)),
-                ('U5f', ValueError, 'UT3Tangent.apply_transpose: ww is packed to N = 8, where the frame is padded',
-                 lambda: ut3m.UT3Tangent.apply_transpose(v.frame, wide, np.ones(3))),
+                ('U5f', ValueError, 'UT3Frame.apply_transpose: ww is packed to N = 8, where the frame is padded',
+                 lambda: v.frame.apply_transpose(wide, np.ones(3))),
                 ('U6 (the backend S3)', ValueError, r'ut3_unscale_coordinates: scales has shape \(3, 2, 6\); one '
                  r'scale per coordinate, packed: \(d, N\) = \(3, 6\)',
                  lambda: ux.unscale_coordinates(PackedVectors(np.ones((3, 2, 6)), (4, 5, 6))))]
@@ -571,21 +570,21 @@ class TestTheFrontendBatch(unittest.TestCase):
         ux = ut3.UniformTuckerTensorTrain.from_t3(self.x)
         oracle = fitting.LeastSquaresOracle()
         p = self.batch.pack()
-        model = fitting.local_model(ut3m.UNIFORM_MANIFOLD, oracle, p, ux)
+        model = fitting.local_model(t3m.MANIFOLD, oracle, p, ux)
         ragged = fitting.local_model(t3m.MANIFOLD, oracle, self.batch, self.x)
         self.assertTrue(close(model.objective_value, ragged.objective_value))
         rows = [('E3', ValueError,
                  r'local_model: the batch has the mode sizes \(4, 5, 6\), where the point has the shape',
-                 lambda: fitting.local_model(ut3m.UNIFORM_MANIFOLD, oracle, p,
+                 lambda: fitting.local_model(t3m.MANIFOLD, oracle, p,
                                              ut3.UniformTuckerTensorTrain.from_t3(
                                                  t3.TuckerTensorTrain.randn((4, 5, 7), (2, 3, 2), (1, 2, 2, 1))))),
                 ('E4', ValueError, 'local_model: the batch is packed to N = 9, where the point is padded to N = 6',
-                 lambda: fitting.local_model(ut3m.UNIFORM_MANIFOLD, oracle, self.batch.pack(N=9), ux)),
+                 lambda: fitting.local_model(t3m.MANIFOLD, oracle, self.batch.pack(N=9), ux)),
                 ('E5', TypeError, 'local_model: a TuckerTensorTrain takes a ragged batch; the batch is packed',
                  lambda: fitting.local_model(t3m.MANIFOLD, oracle, p, self.x)),
                 ('checked at entry', ValueError,                                 # the batch's check, not the engine's
                  r'the data y of the probe kind \(mode 0\) has shape \(9, 4\); it is of the type of z',
-                 lambda: fitting.local_model(ut3m.UNIFORM_MANIFOLD, oracle,
+                 lambda: fitting.local_model(t3m.MANIFOLD, oracle,
                                              dc.replace(self.batch, y=[a[:9] for a in self.y]).pack(), ux))]
         for row, error, words, call in rows:
             with self.subTest(row=row):
@@ -667,7 +666,7 @@ def uniform_point(seed=11):
     np.random.seed(seed)
     x = t3.TuckerTensorTrain.randn(SHAPE, (2, 3, 2), (1, 2, 2, 1))
     ux = ut3.UniformTuckerTensorTrain.from_t3(x)
-    return x, ux, ut3m.UNIFORM_COREWISE.randn(ut3m.UNIFORM_MANIFOLD.frame(ux))
+    return x, ux, ut3m.UNIFORM_COREWISE.randn(t3m.MANIFOLD.base_point(ux).frame)
 
 
 def dense_probe(D, ww):
@@ -693,7 +692,7 @@ class TestTheRefusals(unittest.TestCase):
 
     def per_mode_calls(self):
         '''(who, the parameter, a call taking it) for every per-mode parameter of the uniform frontend.'''
-        ux, v, fr, T, U = self.ux, self.v, self.v.frame, ut3m.UT3Tangent, 'UniformTuckerTensorTrain.'
+        ux, v, fr, U = self.ux, self.v, self.v.frame, 'UniformTuckerTensorTrain.'
         pw, pc, ca, dirs = self.pw, self.pc, self.ca, self.dirs
         return [(U + 'apply', 'ww', lambda a: ux.apply(a)),
                 (U + 'probe', 'ww', lambda a: ux.probe(a)),
@@ -708,19 +707,19 @@ class TestTheRefusals(unittest.TestCase):
                 (U + 'unscale_coordinates', 'scales', lambda a: ux.unscale_coordinates(a)),
                 ('UT3Tangent.probe', 'ww', lambda a: v.probe(a)),
                 ('UT3Tangent.apply', 'ww', lambda a: v.apply(a)),
-                ('UT3Tangent.probe_transpose', 'ww', lambda a: T.probe_transpose(fr, a, pc)),
-                ('UT3Tangent.probe_transpose', 'c', lambda a: T.probe_transpose(fr, pw, a)),
-                ('UT3Tangent.apply_transpose', 'ww', lambda a: T.apply_transpose(fr, a, ca))]
+                ('UT3Frame.probe_transpose', 'ww', lambda a: fr.probe_transpose(a, pc)),
+                ('UT3Frame.probe_transpose', 'c', lambda a: fr.probe_transpose(pw, a)),
+                ('UT3Frame.apply_transpose', 'ww', lambda a: fr.apply_transpose(a, ca))]
 
     def index_calls(self):
-        ux, v, fr, T, U = self.ux, self.v, self.v.frame, ut3m.UT3Tangent, 'UniformTuckerTensorTrain.'
+        ux, v, fr, U = self.ux, self.v, self.v.frame, 'UniformTuckerTensorTrain.'
         ca, dirs = self.ca, self.dirs
         return [(U + 'entries', lambda i: ux.entries(i)),
                 (U + 'entries_corewise_transpose', lambda i: ux.entries_corewise_transpose(i, ca)),
                 (U + 'entries_corewise_tangent', lambda i: ux.entries_corewise_tangent(i, dirs)),
                 (U + 'entries_corewise_hessian', lambda i: ux.entries_corewise_hessian(i, ca, dirs)),
                 ('UT3Tangent.entries', lambda i: v.entries(i)),
-                ('UT3Tangent.entries_transpose', lambda i: T.entries_transpose(fr, i, ca))]
+                ('UT3Frame.entries_transpose', lambda i: fr.entries_transpose(i, ca))]
 
     def test_U1_to_U3(self):
         N, shape = self.ux.N, SHAPE
@@ -742,13 +741,13 @@ class TestTheRefusals(unittest.TestCase):
             self.ux.probe(jets, (1,))
 
     def test_U7(self):
-        ux, fr, T, U, pc = self.ux, self.v.frame, ut3m.UT3Tangent, 'UniformTuckerTensorTrain.', self.pc
+        ux, fr, U, pc = self.ux, self.v.frame, 'UniformTuckerTensorTrain.', self.pc
         calls = [(U + 'apply_corewise_transpose', lambda: ux.apply_corewise_transpose(self.pw, pc)),
                  (U + 'entries_corewise_transpose', lambda: ux.entries_corewise_transpose(self.index, pc)),
                  (U + 'apply_corewise_hessian', lambda: ux.apply_corewise_hessian(self.pw, pc, self.dirs)),
                  (U + 'entries_corewise_hessian', lambda: ux.entries_corewise_hessian(self.index, pc, self.dirs)),
-                 ('UT3Tangent.apply_transpose', lambda: T.apply_transpose(fr, self.pw, pc)),
-                 ('UT3Tangent.entries_transpose', lambda: T.entries_transpose(fr, self.index, pc))]
+                 ('UT3Frame.apply_transpose', lambda: fr.apply_transpose(self.pw, pc)),
+                 ('UT3Frame.entries_transpose', lambda: fr.entries_transpose(self.index, pc))]
         for who, call in calls:
             with self.subTest(method=who):
                 with self.assertRaisesRegex(TypeError, exactly('%s: c is one array (it has no mode axis); got a '
@@ -867,7 +866,7 @@ class TestWhereABatchEnters(unittest.TestCase):
             ('E1 local_model, ragged', TypeError, E1_WORDS % ('local_model', 'the batch'),
              lambda: fitting.local_model(t3m.MANIFOLD, o, rg.data, x)),
             ('E1 local_model, uniform', TypeError, E1_WORDS % ('local_model', 'the batch'),
-             lambda: fitting.local_model(ut3m.UNIFORM_MANIFOLD, o, pk.data, ux)),
+             lambda: fitting.local_model(t3m.MANIFOLD, o, pk.data, ux)),
             ('E1 a subclass of the backend batch', TypeError, E1_WORDS % ('local_model', 'the batch'),
              lambda: fitting.local_model(t3m.MANIFOLD, o, mine('apply', (), self.ww, rg.y), x)),
             ('E1 gradient_descent', TypeError, E1_WORDS % ('gradient_descent', 'the batch'),
@@ -883,25 +882,25 @@ class TestWhereABatchEnters(unittest.TestCase):
              E1_WORDS % ('newton_cg', 'the validation batch'),
              lambda: topt.newton_cg(t3m.MANIFOLD, o, rg, x, val_batch=other_order, max_newton=1)),
             ('E2 local_model', TypeError, e2 % ('local_model', 'the batch'),
-             lambda: fitting.local_model(ut3m.UNIFORM_MANIFOLD, o, rg, ux)),
+             lambda: fitting.local_model(t3m.MANIFOLD, o, rg, ux)),
             ('E2 newton_cg', TypeError, e2 % ('newton_cg', 'the batch'),
-             lambda: topt.newton_cg(ut3m.UNIFORM_MANIFOLD, o, rg, ux, max_newton=1)),
+             lambda: topt.newton_cg(t3m.MANIFOLD, o, rg, ux, max_newton=1)),
             ('E2 adam', TypeError, e2 % ('adam', 'the batch'),
              lambda: topt.adam(ut3m.UNIFORM_COREWISE, o, rg, ux, rng(0), 8, max_iter=1)),
             ('E2 mc_sgd, a draw', TypeError, e2 % ('mc_sgd', 'the batch a draw returned'),
-             lambda: topt.mc_sgd(ut3m.UNIFORM_MANIFOLD, o, pk, ux, rng(0), 8,
+             lambda: topt.mc_sgd(t3m.MANIFOLD, o, pk, ux, rng(0), 8,
                                  draw=self.draw_of(rg.take(np.arange(8))), max_iter=1)),
             ('E3 mc_sgd, a draw of other mode sizes', ValueError,
              'mc_sgd: the batch a draw returned has the mode sizes (4, 5, 5), where the point has the shape (4, 5, 6)',
-             lambda: topt.mc_sgd(ut3m.UNIFORM_MANIFOLD, o, pk, ux, rng(0), 8, draw=self.draw_of(narrow.pack(N=6)),
+             lambda: topt.mc_sgd(t3m.MANIFOLD, o, pk, ux, rng(0), 8, draw=self.draw_of(narrow.pack(N=6)),
                                  max_iter=1)),
             ('E3 before E4', ValueError,
              'local_model: the batch has the mode sizes (4, 5, 5), where the point has the shape (4, 5, 6)',
-             lambda: fitting.local_model(ut3m.UNIFORM_MANIFOLD, o, narrow.pack(N=8), ux)),
+             lambda: fitting.local_model(t3m.MANIFOLD, o, narrow.pack(N=8), ux)),
             ('E4 newton_cg, the validation batch', ValueError,
              'newton_cg: the validation batch is packed to N = 8, where the point is padded to N = 6; pack its ragged '
              'form with batch.pack(N=6)',
-             lambda: topt.newton_cg(ut3m.UNIFORM_MANIFOLD, o, pk, ux, val_batch=rg.pack(N=8), max_newton=1)),
+             lambda: topt.newton_cg(t3m.MANIFOLD, o, pk, ux, val_batch=rg.pack(N=8), max_newton=1)),
             ('E5 gradient_descent', TypeError,
              'gradient_descent: a TuckerTensorTrain takes a ragged batch; the batch is packed (for a '
              'UniformTuckerTensorTrain): batch.unpack() is the ragged batch',
@@ -933,13 +932,13 @@ class TestTheLocalModel(unittest.TestCase):
         ww = [rng.standard_normal((10, n)) for n in SHAPE]
         y = [rng.standard_normal((10, n)) for n in SHAPE]
         batch = junked_batch(fitting.LeastSquaresBatch('probe', (), ww, y).pack())
-        model = fitting.local_model(ut3m.UNIFORM_MANIFOLD, fitting.LeastSquaresOracle(), batch, ux)
+        model = fitting.local_model(t3m.MANIFOLD, fitting.LeastSquaresOracle(), batch, ux)
         r = model.residual
         self.assertIsInstance(r, PackedVectors)
         self.assertTrue(r.mode_sizes == SHAPE and padding_is_zero(r))
         for a, z, yi in zip(r.unpack(), dense_probe(x.to_dense(), ww), y):
             self.assertTrue(close(a, z - yi))
-        p = ut3m.UNIFORM_MANIFOLD.randn(model.frame)                       # gauged: Π p = p
+        p = t3m.MANIFOLD.randn(model.frame)                       # gauged: Π p = p
         Jp = model.jacobian(p)
         self.assertIsInstance(Jp, PackedVectors)
         self.assertTrue(Jp.mode_sizes == SHAPE and padding_is_zero(Jp))
@@ -984,10 +983,10 @@ class TestAUniformFitNamesNoBackendModule(unittest.TestCase):
         for kind, sample, y in (('probe', ww, target.probe(ww)), ('entries', index, target.entries(index))):
             with self.subTest(kind=kind):
                 batch = t3t.LeastSquaresBatch(kind, (), sample, y).pack()
-                x, stats = t3t.newton_cg(t3t.UNIFORM_MANIFOLD, t3t.LeastSquaresOracle(), batch, ux0, max_newton=5)
+                x, stats = t3t.newton_cg(t3t.MANIFOLD, t3t.LeastSquaresOracle(), batch, ux0, max_newton=5)
                 self.assertIsInstance(x, t3t.UniformTuckerTensorTrain)
                 self.assertLess(stats['losses'][-1], stats['losses'][0])
-                model = t3t.local_model(t3t.UNIFORM_MANIFOLD, t3t.LeastSquaresOracle(), batch, x)
+                model = t3t.local_model(t3t.MANIFOLD, t3t.LeastSquaresOracle(), batch, x)
                 self.assertEqual(isinstance(model.residual, t3t.PackedVectors), kind == 'probe')
         self.assertNotIn('back' + 'end', inspect.getsource(TestAUniformFitNamesNoBackendModule))   # the word, split
 
@@ -1009,7 +1008,7 @@ class TestAdamOnAUniformManifold(unittest.TestCase):
         def loss(x):
             return 0.5 * float(np.sum((x.to_t3().apply(ww) - ya) ** 2))
         with self.assertWarnsRegex(RuntimeWarning, 'ill-advised and unsupported'):
-            x, _ = topt.adam(ut3m.UNIFORM_MANIFOLD, fitting.LeastSquaresOracle(), batch, x0, np.random.default_rng(0),
+            x, _ = topt.adam(t3m.MANIFOLD, fitting.LeastSquaresOracle(), batch, x0, np.random.default_rng(0),
                              20, max_iter=10)
         self.assertIsInstance(x, ut3.UniformTuckerTensorTrain)
         self.assertLess(loss(x), loss(x0))
@@ -1030,7 +1029,7 @@ class TestAFitAtAPaddedWidth(unittest.TestCase):
 
     def fits(self, batch, start):
         '''(name, the fitted tensor dense) of newton_cg and mc_sgd from ``start`` on ``batch``.'''
-        G = ut3m.UNIFORM_MANIFOLD if isinstance(start, ut3.UniformTuckerTensorTrain) else t3m.MANIFOLD
+        G = t3m.MANIFOLD
         o = fitting.LeastSquaresOracle()
         xn, _ = topt.newton_cg(G, o, batch, start, max_newton=4)
         xs, _ = topt.mc_sgd(G, o, batch, start, np.random.default_rng(0), 20, max_iter=4)
@@ -1069,6 +1068,8 @@ class TestARaggedMethodGivenAPackedVectors(unittest.TestCase):
     def setUp(self):
         self.x, self.ux, v = uniform_point()
         self.vr = v.to_t3tangent()
+        _, uniform_centers = ufv_conversions.ut3_orthogonal_representations(self.ux.data)
+        self.centers = ufv_conversions.ut3variations_to_t3variations(uniform_centers)         # the frame's point's
         rng = np.random.default_rng(13)
         self.ww = [rng.standard_normal((3, n)) for n in SHAPE]
         self.c = [rng.standard_normal((3, n)) for n in SHAPE]
@@ -1097,7 +1098,7 @@ class TestARaggedMethodGivenAPackedVectors(unittest.TestCase):
              'before packing, since a packed array has lost the widths N_i)'),
             ('O5d', 'a ragged fit, the engine: y', c,
              lambda a: sv.sampling_variables('probe', vr.frame.data, ww, ('r',), y=a,
-                                             centers=_centers.of(vr.frame.data)),
+                                             centers=self.centers),
              'sampling_variables: on a ragged frame y of the probe kind is a tuple or a list of d arrays, one per '
              'mode')]
 

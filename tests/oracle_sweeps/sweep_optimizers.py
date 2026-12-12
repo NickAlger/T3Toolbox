@@ -52,7 +52,7 @@ def geometry_for(rep, geom_name, shared, sharing):
     if rep == 'ragged':
         base = t3m.MANIFOLD if geom_name == 'manifold' else t3m.COREWISE
     else:
-        base = ut3m.UNIFORM_MANIFOLD if geom_name == 'manifold' else ut3m.UNIFORM_COREWISE
+        base = t3m.MANIFOLD if geom_name == 'manifold' else ut3m.UNIFORM_COREWISE
     return sg.shared(base, sharing) if shared else base
 
 

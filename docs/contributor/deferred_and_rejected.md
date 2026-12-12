@@ -129,10 +129,6 @@ cross-references.
 
 - **The ambient derivative transpose.** Its back-projection has intrinsically exponential rank, and
   there is no use case. Its mathematics is kept in the maintainers' working notes, not in the library.
-- **The operand-scaled gauge check's follow-ups** ([`curvature_internals.md`](curvature_internals.md)).
-  Carry the operand scale through `normalized` / `sum_tangents` / `unstack_tangents`; give `UT3Tangent`
-  a `__truediv__` (ragged has `/`); and a faster `corewise_stack_norm` would remove most of the
-  safe-mode `±` cost (a leaf add 55 → 314 µs at 3.2k dof).
 - **Consolidating the sharing-partition normalization.** "`None` or all singletons → skip the shared
   path" is open-coded at seven sites in `backend/algebra/ranks.py`, `t3_svd.py` and `ut3_svd.py`, each
   normalizing to a `None` sentinel. `sharing.canonical_groups` is the named form (it normalizes to

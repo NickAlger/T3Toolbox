@@ -11,8 +11,8 @@ jitting a uniform function. How to jit one, on raw `.data` or through the fronte
 | `shape` | `aux_data`: static | an int tuple | value |
 | `masks` (a `UT3Masks`) | `aux_data`: static | host numpy, always | value: the mask contents |
 
-`UT3Frame` and `UT3Variations` are built the same way, with their own holders (`UT3FrameMasks`,
-`UT3VariationsMasks`). The weights (`UT3Weights`, `UT3FrameWeights`) carry the mask holder of what
+`UT3Frame` is built the same way, with its own holder (`UT3FrameMasks`); a `UT3BasePoint`, `UT3Tangent`
+and `UT3Cotangent` hold a frame and plain coordinate arrays, and carry the frame's masks. The weights (`UT3Weights`, `UT3FrameWeights`) carry the mask holder of what
 they weight and no `shape`, since weights have no physical legs.
 
 ## The forcing constraint: masks are static, and static lives in `aux_data`

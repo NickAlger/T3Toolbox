@@ -6,10 +6,21 @@ import t3toolbox.backend.algebra.ut3_conversions as ut3c
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))   # tests/
 import _derivative_data as dd       # derivative data from the merged methods (P13b)
-import _centers                     # the centers of a carrier frame (temporary bridge)
+import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 
 ORDER = 3
 PAD = dict(N=8, n=5, r=5)
+
+def real_coordinates(t):  # the real entries of a uniform tangent's or cotangent's coordinates: (V, H), padding zeroed
+    return ufv_masking.ufv_apply_variations_masks(t._variations)
+
+def var_dot_u(t, v):  # <t, v> over the real entries; t may have extra stack axes (W) after the site axis, which v broadcasts over
+    tot = 0.0
+    for a, b in zip(real_coordinates(t), real_coordinates(v)):
+        a = np.asarray(a); b = np.asarray(b)
+        b = b.reshape(b.shape[:1] + (1,) * (a.ndim - b.ndim) + b.shape[1:])
+        tot += float(np.sum(a * b))
+    return tot
 
 def udense(u):  # UniformTuckerTensorTrain -> dense (stacked or not)
     return np.asarray(u.to_dense())
@@ -54,15 +65,15 @@ def sweep(sname, struct, sh, force_pad):
             rs, _, _ = x.t3svd(max_tucker_ranks=caps, sharing=sh)
             return relerr(udense(xs), rs.to_dense())
         check('u_t3svd_trunc_vs_ragged', sname, rep, C, (), (), sh, _svd_trunc, tol=1e-7)
-        frame, var = ubv.ut3_orthogonal_representations(ux)
+        P = ubv.ut3_orthogonal_representations(ux); frame = P.frame
         if not bool(np.all(frame.is_orthogonal())):
             record('u_orthogonal_representations_NOT_ORTHOGONAL', sname, rep, C, (), (), sh, 'FAIL', float(np.max(np.asarray(frame.orthogonality_residual))), 'frame from ut3_orthogonal_representations is not orthogonal; tangent section below uses a rank-minimized ux instead')
             ux = ux.t3svd(sharing=sh)[0].rank_adjustment_sweep('right_to_left', sharing=sh)
-            frame, var = ubv.ut3_orthogonal_representations(ux)
-        Bd = udense(frame.to_ut3())
+            P = ubv.ut3_orthogonal_representations(ux); frame = P.frame
+        Bd = udense(P.to_ut3())
         check('u_orthogonal_representations', sname, rep, C, (), (), sh,
               lambda: max(relerr(Bd, X), 0.0 if bool(np.all(frame.is_orthogonal())) else 1.0,
-                          relerr(ut3m.UT3Tangent(frame, var).to_dense(), 2 * d * X)))
+                          relerr(ubv.UT3Tangent(frame, P.centers).to_dense(), 2 * d * X)))
         for W in WS:
             ww = rand_ww(shape, W, 7); pp = rand_ww(shape, W, 8); index = rand_index(shape, W, 9)
             pw = ut3.PackedVectors.pack(ww, N=ux.N)              # the uniform calls' ww (K4); ux, frame, v share N
@@ -106,7 +117,7 @@ def sweep(sname, struct, sh, force_pad):
                         check('u_%s_corewise%s_transpose(sum=%s)_vs_ragged' % (kind, '_derivatives' if deriv else '', sum_), sname, rep, C, W, (), sh, lambda: _cw_vs_ragged(kind, sum_, deriv))
             for K in KS:
                 np.random.seed(3)
-                v = ut3m.UNIFORM_MANIFOLD.randn(frame, stack_shape=K)
+                v = t3m.MANIFOLD.randn(frame, K)
                 Vd = np.asarray(v.to_dense())
                 check('utv_apply', sname, rep, C, W, K, sh, lambda: relerr(v.apply(pw), dense_apply(Vd, ww, d)))
                 check('utv_entries', sname, rep, C, W, K, sh, lambda: relerr(v.entries(index), dense_entries(Vd, index, d, shape)))
@@ -120,21 +131,19 @@ def sweep(sname, struct, sh, force_pad):
                 rkj = np.asarray(rng.randn(*((ORDER + 1,) + W + K + C))); ztkj = [rng.randn(*((ORDER + 1,) + W + K + C + (N,))) for N in shape]
                 def _adj(kind, sum_, deriv):
                     if deriv:
-                        if kind == 'apply': Jv = dd.forward(v, 'apply', ww, pp, ORDER); t = dd.tangent_transpose(ut3m.UT3Tangent, 'apply', rkj, ww, pp, frame, ORDER, sum_over_probes=sum_); r = rkj
-                        elif kind == 'entries': Jv = dd.forward(v, 'entries', tuple(index), pp, ORDER); t = dd.tangent_transpose(ut3m.UT3Tangent, 'entries', rkj, tuple(index), pp, frame, ORDER, sum_over_probes=sum_); r = rkj
-                        else: Jv = dd.forward(v, 'probe', ww, pp, ORDER); t = dd.tangent_transpose(ut3m.UT3Tangent, 'probe', ztkj, ww, pp, frame, ORDER, sum_over_probes=sum_); r = ztkj
+                        if kind == 'apply': Jv = dd.forward(v, 'apply', ww, pp, ORDER); t = dd.tangent_transpose(ubv.UT3Frame, 'apply', rkj, ww, pp, frame, ORDER, sum_over_probes=sum_); r = rkj
+                        elif kind == 'entries': Jv = dd.forward(v, 'entries', tuple(index), pp, ORDER); t = dd.tangent_transpose(ubv.UT3Frame, 'entries', rkj, tuple(index), pp, frame, ORDER, sum_over_probes=sum_); r = rkj
+                        else: Jv = dd.forward(v, 'probe', ww, pp, ORDER); t = dd.tangent_transpose(ubv.UT3Frame, 'probe', ztkj, ww, pp, frame, ORDER, sum_over_probes=sum_); r = ztkj
                     else:
-                        if kind == 'apply': Jv = v.apply(pw); t = ut3m.UT3Tangent.apply_transpose(frame, pw, c=rk, sum_over_samples=sum_); r = rk
-                        elif kind == 'entries': Jv = v.entries(index); t = ut3m.UT3Tangent.entries_transpose(frame, index, c=rk, sum_over_samples=sum_); r = rk
-                        else: Jv = v.probe(pw).unpack(); t = ut3m.UT3Tangent.probe_transpose(frame, pw, c=pztk, sum_over_samples=sum_); r = ztk
+                        if kind == 'apply': Jv = v.apply(pw); t = frame.apply_transpose(pw, c=rk, sum_over_samples=sum_); r = rk
+                        elif kind == 'entries': Jv = v.entries(index); t = frame.entries_transpose(index, c=rk, sum_over_samples=sum_); r = rk
+                        else: Jv = v.probe(pw).unpack(); t = frame.probe_transpose(pw, c=pztk, sum_over_samples=sum_); r = ztk
                     lhs = sum(tdot(a, b) for a, b in zip(r, Jv)) if kind == 'probe' else tdot(r, Jv)
                     # <t, v> via masked corewise inner: sum over the tangent stack of t with v broadcast
-                    tm = t.variations.apply_masks() if hasattr(t.variations, 'apply_masks') else t.variations
-                    vm = v.variations.apply_masks() if hasattr(v.variations, 'apply_masks') else v.variations
-                    rhs = var_dot(tm.supercores, vm.supercores) if hasattr(tm, 'supercores') else var_dot(tm.data[:2], vm.data[:2])
+                    rhs = var_dot_u(t, v)
                     exp_stack = (W if not sum_ else ()) + K + C
-                    if t.variations.stack_shape != exp_stack:
-                        return (1.0, 'stack %s != expected %s' % (t.variations.stack_shape, exp_stack))
+                    if t.stack_shape != exp_stack:
+                        return (1.0, 'stack %s != expected %s' % (t.stack_shape, exp_stack))
                     return abs(lhs - rhs) / max(abs(lhs), 1e-300)
                 for deriv in (False, True):
                     for sum_ in (False, True):
@@ -142,18 +151,18 @@ def sweep(sname, struct, sh, force_pad):
                             check('utv_%s%s_transpose_adjoint(sum=%s)' % (kind, '_derivatives' if deriv else '', sum_), sname, rep, C, W, K, sh, lambda: _adj(kind, sum_, deriv))
         for K in KS:
             np.random.seed(4)
-            v = ut3m.UNIFORM_MANIFOLD.randn(frame, stack_shape=K); u = ut3m.UNIFORM_MANIFOLD.randn(frame, stack_shape=K)
+            v = t3m.MANIFOLD.randn(frame, K); u = t3m.MANIFOLD.randn(frame, K)
             Vd = np.asarray(v.to_dense()); Ud = np.asarray(u.to_dense())
-            check('u_manifold_inner', sname, rep, C, (), K, sh, lambda: relerr(ut3m.UNIFORM_MANIFOLD.inner(u, v), np.sum((Ud * Vd).reshape(K + C + (-1,)), -1)))
-            check('u_manifold_norm', sname, rep, C, (), K, sh, lambda: relerr(ut3m.UNIFORM_MANIFOLD.norm(v), np.linalg.norm(Vd.reshape(K + C + (-1,)), axis=-1)))
-            check('u_gauge_project_idempotent', sname, rep, C, (), K, sh, lambda: relerr(ut3m.UNIFORM_MANIFOLD.project(v).to_dense(), Vd))
+            check('u_manifold_inner', sname, rep, C, (), K, sh, lambda: relerr(t3m.MANIFOLD.inner(u, v), np.sum((Ud * Vd).reshape(K + C + (-1,)), -1)))
+            check('u_manifold_norm', sname, rep, C, (), K, sh, lambda: relerr(t3m.MANIFOLD.norm(v), np.linalg.norm(Vd.reshape(K + C + (-1,)), axis=-1)))
+            check('u_gauge_project_idempotent', sname, rep, C, (), K, sh, lambda: relerr(t3m.MANIFOLD.riesz(ubv.UT3Cotangent(v.frame, v.coordinates)).to_dense(), Vd))
             check('u_tangent_add_scale', sname, rep, C, (), K, sh, lambda: relerr((v + u * 0.5 - v * 2.0).to_dense(), Vd + 0.5 * Ud - 2.0 * Vd))
             check('u_tangent_reverse', sname, rep, C, (), K, sh, lambda: relerr(v.reverse().to_dense(), np.transpose(Vd, tuple(range(len(K + C))) + tuple(range(Vd.ndim - 1, len(K + C) - 1, -1)))))
-            check('u_retract_zero', sname, rep, C, (), K, sh, lambda: relerr(udense(ut3m.UNIFORM_MANIFOLD.retract(ut3m.UT3Tangent.zeros(frame, stack_shape=K))), np.broadcast_to(Bd, K + C + shape)))
+            check('u_retract_zero', sname, rep, C, (), K, sh, lambda: relerr(udense(t3m.MANIFOLD.retract(P, ubv.UT3Tangent.zeros(frame, K))), np.broadcast_to(Bd, K + C + shape)))
             def _retr_fd():
                 errs = []
                 for h in (1e-3, 5e-4):
-                    rp = udense(ut3m.UNIFORM_MANIFOLD.retract(v * h)); rm = udense(ut3m.UNIFORM_MANIFOLD.retract(v * (-h)))
+                    rp = udense(t3m.MANIFOLD.retract(P, v * h)); rm = udense(t3m.MANIFOLD.retract(P, v * (-h)))
                     errs.append(np.linalg.norm(((rp - rm) / (2 * h) - Vd).reshape(-1)) / np.linalg.norm(Vd.reshape(-1)))
                 ratio = errs[0] / max(errs[1], 1e-300)
                 if errs[1] < 1e-8: return errs[1]
@@ -165,24 +174,23 @@ def sweep(sname, struct, sh, force_pad):
                 def _retr_vs_ragged():
                     # same tangent in both layers: build ragged tangent from the uniform one via to_t3tangent when unstacked
                     if C: return 0.0
-                    rt = v.to_t3tangent()                      # at the converted frame, with its centers (bridge)
-                    xp = bvf.T3BasePoint(rt.frame, _centers.of(rt.frame.data))
-                    return relerr(udense(ut3m.UNIFORM_MANIFOLD.retract(v)), t3m.MANIFOLD.retract(xp, rt).to_dense())
+                    rt = v.to_t3tangent(); xp = P.to_t3basepoint()      # the same point and tangent, ragged
+                    return relerr(udense(t3m.MANIFOLD.retract(P, v)), t3m.MANIFOLD.retract(xp, rt).to_dense())
                 check('u_retract_vs_ragged', sname, rep, C, (), K, sh, _retr_vs_ragged, tol=1e-7)
             # transport / project_ambient (UT3 grad)
             g = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn(shape, tr, ttr, stack_shape=K + C), **(PAD if force_pad else {}))
             Gd = udense(g)
             def _pa():
-                P = ut3m.UNIFORM_MANIFOLD.project_ambient(frame, g)
+                P = t3m.MANIFOLD.project_ambient(frame, g)
                 e = 0.0 if bool(np.all(P.is_gauged())) else 1.0
                 Pd = np.asarray(P.to_dense())
                 lhs = np.sum((Pd * Ud).reshape(K + C + (-1,)), -1); rhs = np.sum((Gd * Ud).reshape(K + C + (-1,)), -1)
                 return max(e, relerr(lhs, rhs))
             check('u_project_ambient', sname, rep, C, (), K, sh, _pa)
-            check('u_transport_identity', sname, rep, C, (), K, sh, lambda: relerr(ut3m.UNIFORM_MANIFOLD.transport(v, frame).to_dense(), Vd))
-            frame2, _ = ubv.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn(shape, tr, ttr, stack_shape=C), **(PAD if force_pad else {})))
+            check('u_transport_identity', sname, rep, C, (), K, sh, lambda: relerr(t3m.MANIFOLD.transport(v, frame).to_dense(), Vd))
+            frame2 = ubv.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn(shape, tr, ttr, stack_shape=C), **(PAD if force_pad else {}))).frame
             def _tr():
-                vt = ut3m.UNIFORM_MANIFOLD.transport(v, frame2)
+                vt = t3m.MANIFOLD.transport(v, frame2)
                 # reference: ragged projection of dense Vd onto frame2's tangent space
                 rf2 = frame2.to_t3frame()
                 if C:
@@ -211,15 +219,10 @@ def varying_rank():
         check('vr_probe_derivatives', 'vary', 'uniform', C, W, (), None, lambda: max(relerr(a, b) for a, b in zip(dd.forward(U, 'probe', ww, pp, ORDER), dense_probe_jets(Xs, ww, pp, d, ORDER))))
         check('vr_apply_derivatives', 'vary', 'uniform', C, W, (), None, lambda: relerr(dd.forward(U, 'apply', ww, pp, ORDER), dense_apply_jets(Xs, ww, pp, d, ORDER)))
         # tangents at varying-rank frames
-        ts = []
-        for x in xs:
-            _p = bvf.t3_orthogonal_representations(x)
-            rb, rv = _p.frame, _p.centers
-            ub = ubv.UT3Frame.from_t3frame(rb, **PADB); uv = ubv.UT3Variations.from_t3variations(rv, **PADB)
-            ts.append(ut3m.UT3Tangent(ub, uv))
+        ps = [ubv.UT3BasePoint.from_t3basepoint(bvf.t3_orthogonal_representations(x), **PADB) for x in xs]
         for K in KS:
-            tsK = [ut3m.UNIFORM_MANIFOLD.randn(t.frame, stack_shape=K) for t in ts]
-            V = ut3m.UT3Tangent.stack_frame(tsK)
+            tsK = [t3m.MANIFOLD.randn(p.frame, K) for p in ps]
+            V = ubv.UT3Tangent.stack_frame(tsK)
             Vd = np.asarray(V.to_dense())
             Vref = np.stack([np.asarray(t.to_dense()) for t in tsK], axis=len(K))
             check('vr_tangent_to_dense', 'vary', 'uniform', C, W, K, None, lambda: relerr(Vd, Vref))
@@ -232,17 +235,17 @@ def varying_rank():
             pztk = ut3.PackedVectors.pack(ztk, N=U.N)
             def _adj(sum_):
                 Jv = V.probe(pw).unpack()
-                t = ut3m.UT3Tangent.probe_transpose(V.frame, pw, c=pztk, sum_over_samples=sum_)
+                t = V.frame.probe_transpose(pw, c=pztk, sum_over_samples=sum_)
                 lhs = sum(tdot(a, b) for a, b in zip(ztk, Jv))
-                rhs = var_dot(t.variations.apply_masks().supercores, V.variations.apply_masks().supercores)
+                rhs = var_dot_u(t, V)
                 return abs(lhs - rhs) / max(abs(lhs), 1e-300)
             for sum_ in (False, True):
                 check('vr_tv_probe_transpose_adjoint(sum=%s)' % sum_, 'vary', 'uniform', C, W, K, None, lambda: _adj(sum_))
-            Ud = np.asarray(ut3m.UNIFORM_MANIFOLD.randn(V.frame, stack_shape=K).to_dense())
-            check('vr_manifold_norm', 'vary', 'uniform', C, W, K, None, lambda: relerr(ut3m.UNIFORM_MANIFOLD.norm(V), np.linalg.norm(Vd.reshape(K + C + (-1,)), axis=-1)))
+            Ud = np.asarray(t3m.MANIFOLD.randn(V.frame, K).to_dense())
+            check('vr_manifold_norm', 'vary', 'uniform', C, W, K, None, lambda: relerr(t3m.MANIFOLD.norm(V), np.linalg.norm(Vd.reshape(K + C + (-1,)), axis=-1)))
             def _retr():
-                R = udense(ut3m.UNIFORM_MANIFOLD.retract(V * 1e-3))
-                Rref = np.stack([udense(ut3m.UNIFORM_MANIFOLD.retract(t * 1e-3)) for t in tsK], axis=len(K))
+                R = udense(t3m.MANIFOLD.retract(ubv.UT3BasePoint.stack(ps), V * 1e-3))
+                Rref = np.stack([udense(t3m.MANIFOLD.retract(p, t * 1e-3)) for p, t in zip(ps, tsK)], axis=len(K))
                 return relerr(R, Rref)
             check('vr_retract_per_element', 'vary', 'uniform', C, W, K, None, _retr)
 

@@ -28,3 +28,8 @@ frame = t3t.MANIFOLD.base_point(x).frame
 us = t3t.MANIFOLD.randn(frame, stack_shape=(4,))  # four vectors at one frame
 norms = jax.vmap(lambda vd: t3t.MANIFOLD.norm(t3t.T3Tangent(frame, vd)))(us.coordinates)
 print(norms.shape, np.allclose(norms, t3t.MANIFOLD.norm(us), rtol=1e-5))
+
+uframe = t3t.MANIFOLD.base_point(t3t.UniformTuckerTensorTrain.from_t3(x)).frame
+uus = t3t.MANIFOLD.randn(uframe, stack_shape=(4,))
+unorms = jax.vmap(lambda vd: t3t.MANIFOLD.norm(t3t.UT3Tangent(uframe, vd)), in_axes=1)(uus.coordinates)
+print(unorms.shape, np.allclose(unorms, t3t.MANIFOLD.norm(uus), rtol=1e-5))

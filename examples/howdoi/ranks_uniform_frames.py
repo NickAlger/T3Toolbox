@@ -19,24 +19,26 @@ ux = t3t.UniformTuckerTensorTrain.from_t3(x)
 ux0 = t3t.UniformTuckerTensorTrain.from_t3(x.resize(x.shape, n, r))
 uhint = t3t.UniformTuckerTensorTrain.from_t3(y - x)
 
-UF, split = t3t.UT3Frame.padded(ux, n, r)
+UP, split = t3t.UT3BasePoint.padded(ux, n, r)
+UF = UP.frame
 print(UF, split, UF.is_orthogonal())
 
-UFa, movements = ufv_aligned_padded_frame(ux, n, r, uhint)
+UPa, movements = ufv_aligned_padded_frame(ux, n, r, uhint)
+UFa = UPa.frame
 print(UFa)
-print(t3t.UNIFORM_MANIFOLD.frame(ux0))
-print(UFa.is_orthogonal(), np.allclose(UFa.to_ut3().to_dense(), ux0.to_dense()))
+print(t3t.MANIFOLD.base_point(ux0).frame)
+print(UFa.is_orthogonal(), np.allclose(UPa.to_ut3().to_dense(), ux0.to_dense()))
 
-captured = lambda frame: float(t3t.UNIFORM_MANIFOLD.norm(t3t.UNIFORM_MANIFOLD.project_ambient(frame, uhint)))
+captured = lambda frame: float(t3t.MANIFOLD.norm(t3t.MANIFOLD.project_ambient(frame, uhint)))
 print(captured(UFa) > 1.5 * captured(UF))
 
-UF1, movement = t3t.UNIFORM_MANIFOLD.project_ambient(UF, uhint).align_padded(split)
+UF1, movement = t3t.MANIFOLD.project_ambient(UF, uhint).align_padded(split)
 print(UF1.is_orthogonal(), float(movement) > 0.1)
 
 from t3toolbox.backend.algebra.ufv_masking import ufv_frame_widths
 
 uw = t3t.UniformTuckerTensorTrain.from_t3(x, n=8, r=6)
 uw0 = t3t.UniformTuckerTensorTrain.from_t3(x.resize(x.shape, n, r), n=8, r=6)
-print(t3t.UNIFORM_MANIFOLD.frame(uw0))
-print(ufv_aligned_padded_frame(uw, n, r, uhint)[0])  # the default: narrower
-print(ufv_aligned_padded_frame(uw, n, r, uhint, level_widths=ufv_frame_widths(uw0.N, uw0.n, uw0.r))[0])
+print(t3t.MANIFOLD.base_point(uw0).frame)
+print(ufv_aligned_padded_frame(uw, n, r, uhint)[0].frame)  # the default: narrower
+print(ufv_aligned_padded_frame(uw, n, r, uhint, level_widths=ufv_frame_widths(uw0.N, uw0.n, uw0.r))[0].frame)

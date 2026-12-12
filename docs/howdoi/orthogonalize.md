@@ -43,14 +43,15 @@ and uniform objects except where marked. Backend: `x` is the raw data (`.data`).
 | Up-orthogonalize the TT cores | [`x.up_orthogonalize_tt_cores()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.up_orthogonalize_tt_cores) | [`t3_up_orthogonalize_tt_cores(x)`](#t3toolbox.backend.algebra.t3_orthogonalization.t3_up_orthogonalize_tt_cores) | [`ut3_up_orthogonalize_tt_cores(x)`](#t3toolbox.backend.algebra.ut3_orthogonalization.ut3_up_orthogonalize_tt_cores) |
 | All cores but TT core `k` | [`x.orthogonalize_relative_to_tt_core(k)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.orthogonalize_relative_to_tt_core), ragged only | [`t3_orthogonalize_relative_to_tt_core(x, k)`](#t3toolbox.backend.algebra.t3_orthogonalization.t3_orthogonalize_relative_to_tt_core) | the core: `ut3_orthogonal_representations(x)[1][1][k]` |
 | All cores but Tucker core `k` | [`x.orthogonalize_relative_to_tucker_core(k)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.orthogonalize_relative_to_tucker_core), ragged only | [`t3_orthogonalize_relative_to_tucker_core(x, k)`](#t3toolbox.backend.algebra.t3_orthogonalization.t3_orthogonalize_relative_to_tucker_core) | the core: `ut3_orthogonal_representations(x)[1][0][k]` |
-| The non-orthogonal core for every `k` at once | [`t3_orthogonal_representations(x)`](#t3toolbox.frame_variations_format.t3_orthogonal_representations), [`ut3_orthogonal_representations(x)`](#t3toolbox.uniform_frame_variations_format.ut3_orthogonal_representations): the variations | [`t3_orthogonal_representations(x)[1]`](#t3toolbox.backend.algebra.fv_conversions.t3_orthogonal_representations) | [`ut3_orthogonal_representations(x)[1]`](#t3toolbox.backend.algebra.ufv_conversions.ut3_orthogonal_representations) |
+| The non-orthogonal core for every `k` at once | [`t3_orthogonal_representations(x)`](#t3toolbox.frame_variations_format.t3_orthogonal_representations), [`ut3_orthogonal_representations(x)`](#t3toolbox.uniform_frame_variations_format.ut3_orthogonal_representations): the centers | [`t3_orthogonal_representations(x)[1]`](#t3toolbox.backend.algebra.fv_conversions.t3_orthogonal_representations) | [`ut3_orthogonal_representations(x)[1]`](#t3toolbox.backend.algebra.ufv_conversions.ut3_orthogonal_representations) |
 | One SVD at one edge | [`x.down_svd_tucker_core(i)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.down_svd_tucker_core), [`left_svd_tt_core`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.left_svd_tt_core), [`right_svd_tt_core`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.right_svd_tt_core), [`up_svd_tt_core`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.up_svd_tt_core), ragged only | [`t3_down_svd_tucker_core(x, i)`](#t3toolbox.backend.algebra.t3_orthogonalization.t3_down_svd_tucker_core), [`t3_left_svd_tt_core`](#t3toolbox.backend.algebra.t3_orthogonalization.t3_left_svd_tt_core), [`t3_right_svd_tt_core`](#t3toolbox.backend.algebra.t3_orthogonalization.t3_right_svd_tt_core), [`t3_up_svd_tt_core`](#t3toolbox.backend.algebra.t3_orthogonalization.t3_up_svd_tt_core) | none |
 | Is it in left or right form? | [`x.is_left_orthogonal()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.is_left_orthogonal), [`x.is_right_orthogonal()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.is_right_orthogonal) | [`t3_orthogonality_residual(x, 'left')`](#t3toolbox.backend.algebra.t3_orthogonalization.t3_orthogonality_residual) | [`ut3_orthogonality_residual(x, 'left')`](#t3toolbox.backend.algebra.ut3_orthogonalization.ut3_orthogonality_residual) |
 | All four forms at once: the frame | [`t3_orthogonal_representations(x).frame`](#t3toolbox.frame_variations_format.t3_orthogonal_representations) | [`t3_orthogonal_representations(x)[0]`](#t3toolbox.backend.algebra.fv_conversions.t3_orthogonal_representations) | [`ut3_orthogonal_representations(x)[0]`](#t3toolbox.backend.algebra.ufv_conversions.ut3_orthogonal_representations) |
 | Is the frame orthogonal? | [`frame.is_orthogonal()`](#t3toolbox.frame_variations_format.T3Frame.is_orthogonal) | [`fv_frame_orthogonality_residual(frame)`](#t3toolbox.backend.algebra.fv_operations.fv_frame_orthogonality_residual) | [`ufv_frame_orthogonality_residual(frame)`](#t3toolbox.backend.algebra.ufv_operations.ufv_frame_orthogonality_residual) |
 
 On uniform objects the frame is a `UT3Frame`, built with
-[`UT3Frame.from_ut3(x)`](#t3toolbox.uniform_frame_variations_format.UT3Frame.from_ut3).
+[`ut3_orthogonal_representations(x).frame`](#t3toolbox.uniform_frame_variations_format.ut3_orthogonal_representations)
+or `MANIFOLD.base_point(x).frame`.
 Orthogonalizing never changes the tensor and never raises a rank; it can lower ranks that the core
 shapes prove redundant ([Ranks](#ranks)).
 
@@ -439,16 +440,16 @@ The uniform sweeps use SVDs rather than QR so that the real slots stay a prefix 
 
 There is no uniform `orthogonalize_relative_to_*` and no single SVD step.
 [`ut3_orthogonal_representations`](#t3toolbox.uniform_frame_variations_format.ut3_orthogonal_representations)
-gives the non-orthogonal core of every relative form instead, as rows of its variations' supercores
+gives the non-orthogonal core of every relative form instead, as rows of its centers' supercores
 ([explained below](#every-relative-form-at-once)). An SVD of one of them gives the singular values at
 that edge, followed by zeros where the rank is below the padded size:
 
 ```python
-uframe, uvar = t3t.ut3_orthogonal_representations(ux)
-print(np.isclose(np.linalg.norm(uvar.tt_variations[1]), np.linalg.norm(X)),
-      np.isclose(np.linalg.norm(uvar.tucker_variations[1]), np.linalg.norm(X)))
+up = t3t.ut3_orthogonal_representations(ux)
+print(np.isclose(np.linalg.norm(up.tt_centers[1]), np.linalg.norm(X)),
+      np.isclose(np.linalg.norm(up.tucker_centers[1]), np.linalg.norm(X)))
 X_1 = np.moveaxis(X, 1, 0).reshape(11, -1)
-ss = np.linalg.svd(uvar.tucker_variations[1], compute_uv=False)
+ss = np.linalg.svd(up.tucker_centers[1], compute_uv=False)
 print(np.allclose(ss, np.linalg.svd(X_1, compute_uv=False)[:5]))
 ```
 
@@ -506,16 +507,17 @@ False True True
 ```
 
 The uniform frame is [`UT3Frame`](#t3toolbox.uniform_frame_variations_format.UT3Frame), with the
-same `is_orthogonal` and
-[`orthogonalize`](#t3toolbox.uniform_frame_variations_format.UT3Frame.orthogonalize):
+same `is_orthogonal`, and the uniform base point is
+[`UT3BasePoint`](#t3toolbox.uniform_frame_variations_format.UT3BasePoint):
 
 ```python
 ux = t3t.UniformTuckerTensorTrain.from_t3(x)
-print(t3t.UT3Frame.from_ut3(ux).is_orthogonal(), t3t.UNIFORM_COREWISE.frame(ux).orthogonalize().is_orthogonal())
+up = t3t.MANIFOLD.base_point(ux)
+print(t3t.UNIFORM_COREWISE.frame(ux).is_orthogonal(), up.frame.is_orthogonal(), np.allclose(up.to_ut3().to_dense(), X))
 ```
 
 ```text
-True True
+False True True
 ```
 
 ### Every relative form at once
@@ -758,12 +760,11 @@ Frames. [`T3Frame`](#t3toolbox.frame_variations_format.T3Frame):
 [`to_t3`](#t3toolbox.frame_variations_format.T3BasePoint.to_t3),
 [`tt_centers`](#t3toolbox.frame_variations_format.T3BasePoint.tt_centers).
 [`ut3_orthogonal_representations`](#t3toolbox.uniform_frame_variations_format.ut3_orthogonal_representations);
-[`UT3Variations`](#t3toolbox.uniform_frame_variations_format.UT3Variations):
-[`tucker_variations`](#t3toolbox.uniform_frame_variations_format.UT3Variations.tucker_variations),
-[`tt_variations`](#t3toolbox.uniform_frame_variations_format.UT3Variations.tt_variations).
+[`UT3BasePoint`](#t3toolbox.uniform_frame_variations_format.UT3BasePoint):
+[`to_ut3`](#t3toolbox.uniform_frame_variations_format.UT3BasePoint.to_ut3),
+[`tucker_centers`](#t3toolbox.uniform_frame_variations_format.UT3BasePoint.tucker_centers),
+[`tt_centers`](#t3toolbox.uniform_frame_variations_format.UT3BasePoint.tt_centers).
 [`UT3Frame`](#t3toolbox.uniform_frame_variations_format.UT3Frame):
-[`from_ut3`](#t3toolbox.uniform_frame_variations_format.UT3Frame.from_ut3),
-[`orthogonalize`](#t3toolbox.uniform_frame_variations_format.UT3Frame.orthogonalize),
 [`is_orthogonal`](#t3toolbox.uniform_frame_variations_format.UT3Frame.is_orthogonal).
 [`MANIFOLD.base_point`](#t3toolbox.manifold.ManifoldGeometry.base_point),
 [`COREWISE`](#t3toolbox.manifold.COREWISE),

@@ -7,7 +7,7 @@ examples shows one of --
     ``probe`` operation (the jet analogue of ``examples/fit_hilbert_uniform_newton_cg.py``, which fits
     ordinary applies), driving the full ``probe_derivatives`` Jacobian ``J`` / transpose ``Jᵀ``;
   * the **uniform layer** -- the fit runs on ``UniformTuckerTensorTrain`` supercores (the ``lax.scan``
-    speed path), via the batteries-included ``optimizers.newton_cg`` with ``UNIFORM_MANIFOLD``;
+    speed path), via the batteries-included ``optimizers.newton_cg`` with a uniform start;
   * **rank continuation** -- start at rank 1 and grow, picking the rank by held-out validation.
 
 If you are new to the uniform layer, read ``examples/fit_hilbert_uniform_newton_cg.py`` first (the plain
@@ -35,7 +35,7 @@ free and contracts the other ``d-1``, so the restriction to the line ``X + sP`` 
 
 The method + rank continuation
 ------------------------------
-Riemannian inexact Newton-CG on the fixed-rank manifold, via ``optimizers.newton_cg(UNIFORM_MANIFOLD,
+Riemannian inexact Newton-CG on the fixed-rank manifold, via ``optimizers.newton_cg(t3m.MANIFOLD,
 LeastSquaresOracle(), batch, ux0)``, the batch made from the derivative data and ω by
 ``prepare_probe_derivative_data``. Continuation keeps the cheap ``resize`` /
 zero-pad bookkeeping in the **ragged** layer and drops into the **uniform** layer only for the fit (see
@@ -49,8 +49,7 @@ import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
-import t3toolbox.manifold as t3m                     # for manifold_dim (the tangent-space DOF)
-import t3toolbox.uniform_manifold as ut3m            # UNIFORM_MANIFOLD
+import t3toolbox.manifold as t3m                     # MANIFOLD (both layers), manifold_dim (the tangent-space DOF)
 import t3toolbox.optimizers as optimizers
 from t3toolbox.backend.sampling.probing import dense_probe  # dense ground-truth jets (data generation only)
 from t3toolbox.fitting import (affine_jet, probe_taylor_to_derivatives, prepare_probe_derivative_data,
@@ -170,7 +169,7 @@ def main():
         ux0 = ut3.UniformTuckerTensorTrain.from_t3(X0)       # -> uniform for the fit
         # (no reference bookkeeping: each level's Newton stop is relative to the zero tensor of its ranks)
         ux, stats = optimizers.newton_cg(
-            ut3m.UNIFORM_MANIFOLD, LeastSquaresOracle(), batch, ux0, max_newton=MAX_NEWTON)
+            t3m.MANIFOLD, LeastSquaresOracle(), batch, ux0, max_newton=MAX_NEWTON)
         X = ux.to_t3()                                       # -> ragged for the next resize
 
         train_e = weighted_misfit([np.asarray(z) for z in probe_taylor_to_derivatives(

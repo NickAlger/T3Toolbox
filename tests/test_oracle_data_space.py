@@ -563,9 +563,9 @@ class TestAZeroWeightDeletesASample(Base):
         self.centers = t3_orthogonal_representations(self.x.data)[1]          # the point at frame
         v = t3m.COREWISE.randn(frame).coordinates
         xu = ut3.UniformTuckerTensorTrain.from_t3(self.x, N=NPACK, n=4, r=4)
-        uframe = ut3m.UNIFORM_MANIFOLD.frame(xu)
+        uframe = t3m.MANIFOLD.base_point(xu).frame
         self.ucenters = tuple(ut3_orthogonal_representations(xu.data)[1][:2])  # the point at uframe
-        uv = ut3m.UNIFORM_COREWISE.randn(uframe).variations.data[:2]
+        uv = ut3m.UNIFORM_COREWISE.randn(uframe).coordinates
         want = ('f', 'g', 'JtJp')
         for kind in ('probe', 'apply', 'entries'):
             for order in ORDERS[kind]:

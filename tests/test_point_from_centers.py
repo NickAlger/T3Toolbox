@@ -350,7 +350,7 @@ class TestThePointPlusAStackOfTangents(unittest.TestCase):
 
     def test_k_equals_d(self):
         import t3toolbox.manifold as t3m
-        import t3toolbox.uniform_manifold as utm
+        import t3toolbox.uniform_frame_variations_format as ubv
         import t3toolbox.frame_variations_format as bvf
         rng = np.random.default_rng(6)
         x, frame, centers = _point('d=2', rng)
@@ -362,8 +362,10 @@ class TestThePointPlusAStackOfTangents(unittest.TestCase):
         shifted = utvo._add_point_coordinates(ucenters, uv)
         tangent = t3m.T3Tangent(bvf.T3Frame(*frame), tuple(v))
         got = {'utv_to_ut3 after the shift': ut3c.ut3_to_dense(utvo.utv_to_ut3(uframe, shifted)),
-               'UT3Tangent.to_ut3(include_shift=True)': np.asarray(
-                   utm.UT3Tangent.from_t3tangent(tangent, **_widths(frame)).to_dense(include_shift=True)),
+               'x.as_tangent() + v, uniform': np.asarray((ubv.UT3Tangent.stack_tangents(
+                   [ubv.UT3BasePoint.from_t3basepoint(bvf.T3BasePoint(bvf.T3Frame(*frame), centers),
+                                                      **_widths(frame)).as_tangent()] * 2)
+                   + ubv.UT3Tangent.from_t3tangent(tangent, **_widths(frame))).to_dense()),
                'x.as_tangent() + v': (t3m.T3Tangent.stack_tangents(
                    [bvf.T3BasePoint(bvf.T3Frame(*frame), centers).as_tangent()] * 2) + tangent).to_dense()}
         for name, dense in got.items():
@@ -454,23 +456,6 @@ class TestTheFactorsAndTheLift(unittest.TestCase):
                 uframe, ucenters = _uniform(frame, centers)
                 us = sharing.ufv_shared_frame_data(uframe, ucenters, groups).svd_s[0]
                 np.testing.assert_allclose(us[:len(s)], s, atol=1e-10 * s_dense[0])
-
-
-class TestTheCarrierBridge(unittest.TestCase):
-    """The bridge recovers the centers the orthogonalization returns beside its carrier frame, both layers."""
-
-    def test_it_returns_the_construction_s_centers(self):
-        rng = np.random.default_rng(3)
-        for case in CASES:
-            with self.subTest(case=case):
-                x, frame, centers = _point(case, rng)
-                scale = np.abs(x.to_dense()).max()
-                for a, b in zip(fvo.fv_centers_from_carrier_frame(frame), centers):
-                    for A, B in zip(a, b):
-                        np.testing.assert_allclose(A, B, atol=1e-10 * scale)
-                uframe, ucenters = _uniform(frame, centers)
-                for A, B in zip(ufo.ufv_centers_from_carrier_frame(uframe), ucenters):
-                    np.testing.assert_allclose(A, B, atol=1e-10 * scale)
 
 
 class TestTheCentersResidual(unittest.TestCase):

@@ -143,9 +143,9 @@ class TestTheEngineAdditions(Fixture):
 
     def test_computed_names_is_what_the_engine_runs(self):
         xu = ut3.UniformTuckerTensorTrain.from_t3(self.x, N=6, n=4, r=4)
-        uf = ut3m.UNIFORM_MANIFOLD.frame(xu)
+        uf = t3m.MANIFOLD.base_point(xu).frame
         ucenters = tuple(ut3_orthogonal_representations(xu.data)[1][:2])     # the point at uf
-        uv = ut3m.UNIFORM_COREWISE.randn(uf).variations.data[:2]
+        uv = ut3m.UNIFORM_COREWISE.randn(uf).coordinates
         ud = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain(*self.dirs), N=6, n=4, r=4).data[:2]
         layouts = {
             ('ragged', 'manifold'): (self.frame.data, dict(variations=self.v, core_directions=self.dirs)),
@@ -247,7 +247,7 @@ class TestTheEngineAdditions(Fixture):
             x = t3.TuckerTensorTrain.randn(SHAPE, *RANKS, stack_shape=C)
             xu = ut3.UniformTuckerTensorTrain.from_t3(x, N=7, n=4, r=4)
             forms = {'ragged frame': t3m.MANIFOLD.base_point(x).frame.data, 'ragged point': x.data,
-                     'uniform frame': ut3m.UNIFORM_MANIFOLD.frame(xu).data, 'uniform point': xu.data}
+                     'uniform frame': t3m.MANIFOLD.base_point(xu).frame.data, 'uniform point': xu.data}
             for label, frame in forms.items():
                 with self.subTest(C=C, form=label):
                     shape = sv.frame_shape(frame)
@@ -259,7 +259,7 @@ class TestTheEngineAdditions(Fixture):
 
     def test_frame_form(self):
         xu = ut3.UniformTuckerTensorTrain.from_t3(self.x)
-        uf = ut3m.UNIFORM_MANIFOLD.frame(xu)
+        uf = t3m.MANIFOLD.base_point(xu).frame
         cases = {'ragged frame': (self.frame.data, ('ragged', 'manifold')),
                  'ragged point': (self.x.data, ('ragged', 'corewise')),
                  'uniform frame': (uf.data, ('uniform', 'manifold')),

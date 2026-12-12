@@ -1,7 +1,7 @@
 """Tests for the uniform-layer fitting seams (backend/optimization/uniform_fitting.py) -- optimizers-on-uniform U2.
 
 Correctness gold standard: the backend uniform ``GeometryOps`` factories (raw supercore pairs, masks
-closed over) must reproduce the already-verified frontend ``UNIFORM_MANIFOLD`` / ``UNIFORM_COREWISE``
+closed over) must reproduce the already-verified frontend ``MANIFOLD`` (on uniform data) / ``UNIFORM_COREWISE``
 geometry ``.data`` path exactly (same math through the same ``utv_operations`` primitives). The
 factory captures the loop-invariant masks at ``x0``'s fixed rank; a second test evaluates the ops at a
 DIFFERENT same-rank point to confirm the masks are correctly reused (the property the optimizer loop
@@ -33,7 +33,7 @@ _STRUCT = ((10, 11, 12), (2, 4, 2), (1, 2, 2, 1))   # (shape, tucker, tt); MINIM
 
 # name -> (frontend geometry singleton, backend GeometryOps factory)
 _GEOMS = {
-    'manifold': (ut3m.UNIFORM_MANIFOLD, bgeo.UniformManifoldGeometryOps.from_point),
+    'manifold': (t3m.MANIFOLD, bgeo.UniformManifoldGeometryOps.from_point),
     'corewise': (ut3m.UNIFORM_COREWISE, bgeo.UniformCorewiseGeometryOps.from_point),
 }
 
@@ -57,7 +57,10 @@ class TestUniformGeometryOps(unittest.TestCase):
     def _compare_ops(self, geom_front, ops, x):
         """Backend ops (on bare supercore pairs) vs the frontend geometry (on typed objects), at point x."""
         x_sc = (x.data[0], x.data[1])
-        frame_front, (frame_back, centers_back) = geom_front.frame(x), ops.base_point(x_sc)
+        manifold = geom_front is t3m.MANIFOLD
+        point_front = geom_front.base_point(x) if manifold else None
+        frame_front = point_front.frame if manifold else geom_front.frame(x)
+        frame_back, centers_back = ops.base_point(x_sc)
         if len(frame_back) == 4:                    # a corewise geometry: its frame is the point (P16); the frontend's
             fd = frame_front.data                   #   is still (B, G, G, G, shape, (tk, tk, tt, tt) masks) until part 4
             self.assertTrue(_sc_close((fd[0], fd[2]), frame_back[:2]) and np.array_equal(fd[2], fd[1])
@@ -66,20 +69,25 @@ class TestUniformGeometryOps(unittest.TestCase):
                             and np.array_equal(fd[5][2], frame_back[3][1]), 'frame')
         else:
             self.assertTrue(_frame_close(frame_front.data, frame_back), 'frame')
+            self.assertTrue(_sc_close(point_front.centers, centers_back), 'centers')
 
-        v1 = ubv.UT3Variations.randn_like(frame_front, zero_padding=False)   # ungauged, the raw draw in the padding
-        v2 = ubv.UT3Variations.randn_like(frame_front, zero_padding=False)
+        # ungauged, the raw draw in the padding
+        v1 = t3m.MANIFOLD.randn(frame_front, entrywise=True, zero_padding=False)
+        v2 = t3m.MANIFOLD.randn(frame_front, entrywise=True, zero_padding=False)
 
-        proj_front = geom_front.project(ut3m.UT3Tangent(frame_front, v1)).variations.supercores
-        self.assertTrue(_sc_close(proj_front, ops.project(frame_back, v1.supercores)), 'project')
-
-        retr_front = geom_front.retract(ut3m.UT3Tangent(frame_front, v1))   # UniformTuckerTensorTrain
+        if manifold:   # the backend's project is the Riesz map of the coordinates read as a covector
+            proj_front = geom_front.riesz(ubv.UT3Cotangent(frame_front, v1.coordinates)).coordinates
+            retr_front = geom_front.retract(point_front, v1)                     # UniformTuckerTensorTrain
+        else:
+            proj_front = geom_front.project(v1).coordinates
+            retr_front = geom_front.retract(v1)
+        self.assertTrue(_sc_close(proj_front, ops.project(frame_back, v1.coordinates)), 'project')
         self.assertTrue(_sc_close((retr_front.data[0], retr_front.data[1]),
-                                  ops.retract(frame_back, centers_back, v1.supercores)), 'retract')
+                                  ops.retract(frame_back, centers_back, v1.coordinates)), 'retract')
 
-        # GeometryOps.inner is the check-free COORDINATE dot == UT3Tangent.corewise_inner (not HS)
-        inner_front = float(ut3m.UT3Tangent(frame_front, v1).corewise_inner(ut3m.UT3Tangent(frame_front, v2)))
-        self.assertTrue(np.isclose(inner_front, float(ops.inner(v1.supercores, v2.supercores))), 'inner')
+        # GeometryOps.inner is the check-free COORDINATE dot == UT3Tangent.coordinate_dot (not HS)
+        inner_front = float(v1.coordinate_dot(v2))
+        self.assertTrue(np.isclose(inner_front, float(ops.inner(v1.coordinates, v2.coordinates))), 'inner')
 
     def test_ops_match_frontend(self):
         for name, (geom_front, factory) in _GEOMS.items():
@@ -165,13 +173,13 @@ class TestUniformProblem(unittest.TestCase):
                 # at the uniform frame. Transport p through the ambient embedding instead: project
                 # p's doubled-rank T3 onto the tangent space at the frame the uniform problem builds
                 # (exact -- p already lies in that tangent space, which is gauge-independent).
-                uframe = ubv.UT3Frame.from_ut3(self.ux0)
+                uframe = ubv.ut3_orthogonal_representations(self.ux0).frame
                 proj = utv_operations.utv_project_ut3_onto_tangent_space(
                     uframe.data, ut3.UniformTuckerTensorTrain.from_t3(p.to_t3()).data)
                 p_u = (proj[0], proj[1])
             else:
                 # corewise: the "frame" is the point's own cores -- identical across representations
-                p_u = ubv.UT3Variations.from_t3variations(p.coordinates).supercores
+                p_u = ubv.UT3Tangent.from_t3tangent(p).coordinates
             self.trial[name] = (p.coordinates, p_u)
 
     def _check(self, geom, prob_r):
@@ -435,8 +443,8 @@ class TestSlackPaddedStart(unittest.TestCase):
         ux0 = ut3.UniformTuckerTensorTrain.from_t3(x0, n=5, r=4)              # old (3, 3, 2) first); slack: real
         self.assertEqual((ux0.n, ux0.r), (5, 4))                              # max (3, 2)
         self.assertTrue(bool(np.all(ux0.has_minimal_ranks)))
-        frame = ut3m.UNIFORM_MANIFOLD.frame(ux0)
-        y = ut3m.UNIFORM_MANIFOLD.retract(ut3m.UNIFORM_MANIFOLD.randn(frame) * 1e-3)
+        bp = t3m.MANIFOLD.base_point(ux0)
+        y = t3m.MANIFOLD.retract(bp, t3m.MANIFOLD.randn(bp.frame) * 1e-3)
         self.assertEqual((y.n, y.r), (5, 4))                                   # the frame's padded dims
         self.assertTrue(bool(np.all(np.asarray(y.tucker_ranks) == np.asarray(ux0.tucker_ranks))))
         rng = np.random.default_rng(0)

@@ -81,7 +81,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   form); that last or first core is the orthogonality center. `t3svd` returns left form; `assume_orthogonal=True`
   asserts right form.
   [How to minimize](t3svd_minimal_ranks.md#how-to-minimize-rank_adjustment_sweep)
-- **mask holder** (`UT3Masks`, `UT3FrameMasks`, `UT3VariationsMasks`). The frozen frontend object that carries a
+- **mask holder** (`UT3Masks`, `UT3FrameMasks`, `UT3FrameWeightsMasks`). The frozen frontend object that carries a
   uniform object's masks as jax `aux_data`, hashed by mask content.
   [The decision](contributor/uniform_pytree_composition.md#the-decision-a-small-structure-holder-value-hashed-by-mask-content)
 - **matricization** (`X_(i)`; also: mode-`i` matricization). The matrix formed by cutting a Tucker–TT edge: mode `i`'s
@@ -206,7 +206,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   `1 × (N0N1N2)`, `N0 × (N1N2)`, `(N0N1) × N2`, `(N0N1N2) × 1`, the two vector-shaped ones included or not by
   convention. Its rank is the minimal TT rank of that bond. Compare **matricization**.
   [Notation](contributor/t3svd_verification.md#notation)
-- **uniform layer** (`UniformTuckerTensorTrain`, `UT3Frame`, `UT3Variations`, `UT3Tangent`; also: UT3, uniform
+- **uniform layer** (`UniformTuckerTensorTrain`, `UT3Frame`, `UT3BasePoint`, `UT3Tangent`, `UT3Cotangent`; also: UT3, uniform
   representation). The padded mirror of the ragged layer: supercores plus host edge masks, so operations run under
   `lax.scan` and compile once. Raw `.data = (tucker_supercore, tt_supercore, shape, masks)`.
   [Equivalence contract](uniform_equivalence_contract.md)
@@ -229,9 +229,8 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **ambient projection** (`project_ambient`). Project an ambient tensor (a T3 or a dense array) onto the tangent
   space at a frame; applied to an ambient gradient it gives the Riemannian gradient.
   [The geometries](numerical_contracts.md#the-geometries-the-semantic-innernorm-live-here)
-- **base point** (`T3BasePoint`; also: point). The T3 at which a tangent space is attached, held as its
-  orthonormal frame and its **centers**; `to_t3` gives the point. On the uniform layer the frame still encodes
-  it. In the derivative examples, "base points X" are sample locations instead.
+- **base point** (`T3BasePoint`, `UT3BasePoint`; also: point). The T3 at which a tangent space is attached, held as its
+  orthonormal frame and its **centers**; `to_t3` gives the point (uniform: `to_ut3`). In the derivative examples, "base points X" are sample locations instead.
   [A tangent is a sum of terms](frame_variations.md#a-tangent-is-a-sum-of-2d-terms)
 - **base-point tangent** (`v_X`; `fv_point_coordinates`). The point written as a gauged tangent at its own frame: all
   variations zero except the last TT variation, the last TT center `Hc[d-1]`, so `‖X‖² = ‖Hc[d-1]‖²`.
@@ -242,7 +241,7 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **captured hint energy** (`E = ‖Π_{T(F)} hint‖²`). How much of the hint a frame's tangent space holds. The
   alignment's fixed point is stationary for it but not a maximum: a saddle (proved for matrices; on T3s, stationarity
   and the upward single-store rotations are measured). [The alignment](aligned_padded_frame.md#the-alignment)
-- **centers** (`T3BasePoint.centers`, `tucker_centers` `Vc`, `tt_centers` `Hc`; also: center cores, the point's
+- **centers** (`T3BasePoint.centers`, `UT3BasePoint.centers`, `tucker_centers` `Vc`, `tt_centers` `Hc`; also: center cores, the point's
   coordinates). The `2d` arrays of a base point, one in each slot of its frame, each of which alone in its slot gives
   the point. `consistency_residual` measures how far they are from that. [Frame-variations](frame_variations.md)
 - **carrier** (`left[d-1]`, `right[0]`; also: `Ld` / `R0`, frame-internal padding cores, base-point padding). The last
@@ -253,8 +252,8 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **completion** (also: orthonormal completion). The orthonormal content of a store's new block, orthogonal to the
   old block. Also: the orthonormal vectors an SVD supplies at zero singular values.
   [The padded frame](aligned_padded_frame.md#the-padded-frame)
-- **coordinate dot** (`T3Tangent.coordinate_dot`, `coordinate_norm`, `T3Cotangent.coordinate_dot`; uniform:
-  `corewise_inner`, `corewise_norm`). The bare dot of two coordinate arrays at one frame. The inner product of the
+- **coordinate dot** (`T3Tangent.coordinate_dot`, `coordinate_norm`, `T3Cotangent.coordinate_dot`, and the same on
+  `UT3Tangent`, which count the real entries only). The bare dot of two coordinate arrays at one frame. The inner product of the
   tensors only for gauged coordinates at an orthonormal frame; the metric is `MANIFOLD.inner`.
   [Inner products and norms](howdoi/arithmetic.md#inner-products-and-norms)
 - **coordinates** (`T3Tangent.coordinates`, `T3Cotangent.coordinates`, `(V, H)`; also: variations, variation
@@ -262,7 +261,7 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **cone merit** (`m_c(F)`). The share of the hint's normal part that the new directions represent on one side of
   every edge. Measured fixed points of the alignment are strict local maxima of it, one of many.
   [The alignment](aligned_padded_frame.md#the-alignment)
-- **cotangent** (`T3Cotangent`; also: covector, the transpose's output). A linear functional on the tangent vectors
+- **cotangent** (`T3Cotangent`, `UT3Cotangent`; also: covector, the transpose's output). A linear functional on the tangent vectors
   at a frame, held as coordinates `γ` in the frame's slots: `v ↦ γ · (v's gauged coordinates)` (`pair`). The
   transposes of the sampling maps return one; the Riesz map turns it into a vector.
   [Transposes](transposes.md)
@@ -273,9 +272,9 @@ different pages are collected at the end, in [Symbols](#symbols).
   whose up, left and right cores are the TT cores `G` and whose down cores are the Tucker cores `B`, so a tangent is a
   raw core perturbation. `COREWISE` uses it.
   [Corewise transpose](transposes.md#corewise--xapply_corewise_transposec-ww-sum_over_probes--instance)
-- **doubled-rank representation** (`T3Tangent.to_t3`, `tv_to_t3`; uniform: `include_shift`). The tangent as one
-  T3 of about twice the frame's ranks. `x + v` is `(x.as_tangent() + v).to_t3()` for a base point `x` (in the
-  backend: add `fv_point_coordinates` to the variations first; the uniform `to_ut3(include_shift=True)`). [Frame-variations](frame_variations.md)
+- **doubled-rank representation** (`T3Tangent.to_t3`, `tv_to_t3`; uniform: `UT3Tangent.to_ut3`). The tangent as one
+  T3 of about twice the frame's ranks. `x + v` is `(x.as_tangent() + v).to_t3()` for a base point `x` (uniform: `.to_ut3()`; in the
+  backend: add `fv_point_coordinates` to the variations first). [Frame-variations](frame_variations.md)
 - **empty frame** (`fv_empty_frame`). The frame of a rank-0 T3: every rank axis has width 0 except the boundary bonds,
   so every slot of a padded frame built from it is a completion. [The zero point](aligned_padded_frame.md#the-zero-point)
 - **fixed point** (of the alignment). Every store's completion spans the leading new directions of its own content,
@@ -283,7 +282,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   minimum (proved for matrices); measured to be a strict local maximum of the cone merit.
   [The alignment](aligned_padded_frame.md#the-alignment)
 - **frame** (`T3Frame`, `UT3Frame`; also: orthogonal frame, orthonormal frame). The four stores of orthonormal frame
-  cores that span the tangent space at a base point (a `UT3Frame` also encodes the point). Not a basis: at a non-minimal point it is overcomplete.
+  cores that span the tangent space at a base point. Not a basis: at a non-minimal point it is overcomplete.
   [Frame-variations](frame_variations.md)
 - **frame cores** (down `Di`, up `Ui`, left `Li`, right `Ri`; `down_tucker_cores`, `up_tt_cores`, `left_tt_cores`,
   `right_tt_cores`; also: "outer" for up, T4S's letters (see **T4S**),
@@ -307,9 +306,9 @@ different pages are collected at the end, in [Symbols](#symbols).
   projection): not orthogonal; it enforces the gauge while preserving the represented tangent, compensating through
   the up and right cores. (An ambient tensor goes through **ambient projection** instead.)
   [Notes](entries_apply_probe.md#4-the-riemannian--tangent-versions-and-their-transposes)
-- **gauged** (`T3Tangent.gauged`; uniform: `UNIFORM_MANIFOLD.project_oblique`). The same tangent vector in coordinates
+- **gauged** (`T3Tangent.gauged`, `UT3Tangent.gauged`). The same tangent vector in coordinates
   that satisfy the **gauge conditions**: the oblique **gauge projection**. Needs an orthonormal frame.
-- **geometry** (`MANIFOLD`, `COREWISE`, `UNIFORM_MANIFOLD`, `UNIFORM_COREWISE`; backend `*GeometryOps`; protocol
+- **geometry** (`MANIFOLD`, `COREWISE`, `UNIFORM_COREWISE`; backend `*GeometryOps`; protocol
   `optimizers.Geometry`). Where optimization happens: the frame, the projection `Π`, the retraction and the metric,
   bundled. [Choosing a geometry](fitting_and_optimization.md#24-choosing-a-geometry)
 - **geometry aux** (`precompute`, `geometry_aux`, `geom_aux`; also: companion). Per-frame data a geometry computes
@@ -319,7 +318,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   `1/σ` from the base point's singular values, penalizing poorly determined directions. [Edge weighting](weighting.md)
 - **hint**. A tensor whose projection onto the frame's tangent space the alignment makes large: a T3, a dense array, or
   anything the `project` callable accepts. `newton_cg` uses the misfit gradient. [The alignment](aligned_padded_frame.md#the-alignment)
-- **hint-free start** (`T3BasePoint.padded`, `UT3Frame.padded`; `max_passes=0`; also: seeded start, hint-free padded
+- **hint-free start** (`T3BasePoint.padded`, `UT3BasePoint.padded`; `max_passes=0`; also: seeded start, hint-free padded
   frame). The padded frame by a data-independent convention: seed rows completed against the old block by a
   sign-fixed QR. [The padded frame](aligned_padded_frame.md#the-padded-frame)
 - **manifold** (also: fixed-rank T3 manifold, `M`, `T_xM` its tangent space). The set of T3s with fixed minimal ranks,
@@ -349,7 +348,7 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **representation dependence**. The hint-free start depends on how `x_old`'s frame is represented, slot signs and
   bases at singular-value ties included, so layers and BLAS builds differ; the aligned frame does not, up to `tol`.
   [Representation dependence](aligned_padded_frame.md#representation-dependence)
-- **Riesz map** (`MANIFOLD.riesz`; uniform: `UNIFORM_MANIFOLD.project`; also: `Π`, orthogonal gauge projection). The
+- **Riesz map** (`MANIFOLD.riesz`; also: `Π`, orthogonal gauge projection). The
   vector that represents a covector in the Hilbert–Schmidt metric: `inner(riesz(g), v) = g.pair(v)`. On a transpose
   it gives the Riemannian gradient. [Gauge a vector, or represent a covector](howdoi/tangent_vectors.md#gauge-a-vector-or-represent-a-covector)
 - **retraction** (`retract`). Map a base point plus a tangent step back onto the set. `MANIFOLD`: truncate the shifted
@@ -358,8 +357,9 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **same-frame** (`safety.frames_equal`; also: same tangent space, `FRAMES` in the contract tables, formerly `SF`).
   Two tangents share a tangent space iff their frames are numerically equal (identity is a fast path). Checked in
   safe mode. [`T3Tangent`](numerical_contracts.md#t3tangent)
-- **same-mask precondition**. Uniform tangent add/subtract and weight absorption require equal masks, a structural
-  host-side check, since padding would hide a mismatch. [Tangent masks](uniform_masks_vs_ranks.md#tangent-variation-masks-a-different-algebra)
+- **same-mask precondition**. Uniform tangents combine at the same frame, whose structural part compares the frames'
+  masks; weight absorption requires the weights' masks to equal the frame's. A host-side check, since padding would
+  hide a mismatch. [Tangent masks](uniform_masks_vs_ranks.md#tangent-masks-the-frames)
 - **schedule** (`oversampling`, `oversampled_passes`, `max_passes`, `tol`, `alternate`; mirrored by `padded_*`,
   `cone_*`). Oversampled passes, one truncating pass, then two-colour pairs until both movements of a pair are below
   `tol` (0.05) or `max_passes` (10) is reached. [The schedule](aligned_padded_frame.md#the-schedule)
@@ -401,10 +401,10 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **two-colour pass** (`('D', 'L')`, `('U', 'R')`; `alternate=True`). A pass updating the down and left stores, then
   one updating the up and right stores, the other colour transported; avoids the period-2 cycle of simultaneous updates.
   [The schedule](aligned_padded_frame.md#the-schedule)
-- **variation masks** (`ufv_variation_masks`; also: gauge-shifted masks). A uniform tangent's variation masks, derived
-  from the frame's as `(down, up, left[:-1], right[1:])`; tangent `+`/`−`/scale leave them unchanged.
-  [Tangent masks](uniform_masks_vs_ranks.md#tangent-variation-masks-a-different-algebra)
-- **variations** (`T3Tangent.coordinates`, `UT3Variations`; `tucker_variations` `Vi`, `tt_variations` `Hi`; also: variation
+- **variation masks** (`ufv_variation_masks`; also: gauge-shifted masks). The masks of a uniform frame's slots, derived
+  from the frame's as `(down, up, left[:-1], right[1:])`: the masks a uniform tangent's coordinates are read through.
+  [Tangent masks](uniform_masks_vs_ranks.md#tangent-masks-the-frames)
+- **variations** (`T3Tangent.coordinates`, `UT3Tangent.coordinates`; `tucker_variations` `Vi`, `tt_variations` `Hi`; also: variation
   cores, T4S's letters (see **T4S**)). The cores that fill the frame's holes and encode a tangent's direction. Gauged,
   they are orthonormal coordinates. [Frame-variations](frame_variations.md)
 - **vector transport** (`MANIFOLD.transport`). Move a tangent to the tangent space at another frame by projection.
@@ -497,7 +497,7 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **symmetric directional derivatives** (`*_derivatives`, `'*_derivatives'` kinds). `y⁽ᵗ⁾ = dᵗ/dsᵗ op(X + sP)` at
   `s = 0`, for `t = 0..order`, in one repeated direction `P`; returned as a jet.
   [Symmetric directional derivatives](entries_apply_probe.md#symmetric-directional-derivatives-a-fourth-dimension)
-- **tangent transpose** (`T3Frame.*_transpose`, uniform `UT3Tangent.*_transpose`; also: `𝒥ᵀ`). Back-project a
+- **tangent transpose** (`T3Frame.*_transpose`, uniform `UT3Frame.*_transpose`; also: `𝒥ᵀ`). Back-project a
   residual into a covector at a frame (`T3Cotangent`), without the Riesz map. [Transposes](transposes.md)
 - **`trs`** (also: binomial convolution tensor; `_trs` twins; banded recurrence, order scan). `trs[t,r,s] =
   C(t,r)·[r+s=t]`, the jet product rule. Shipped kernels never contract it (a banded recurrence or an order scan);

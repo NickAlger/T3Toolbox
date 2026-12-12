@@ -279,15 +279,14 @@ with warnings.catch_warnings():
     x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1), stack_shape=(2,))
     _p = bvf.t3_orthogonal_representations(x)
     frame, centers = _p.frame, _p.centers
-    uframe, ucenters = ubv.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x))
-    residuals = [fvo.fv_frame_consistency_residual(frame.data),
-                 fvo.fv_centers_consistency_residual(frame.data, centers),
-                 ufvo.ufv_frame_consistency_residual(uframe.data),
-                 ufvo.ufv_centers_consistency_residual(uframe.data, tuple(ucenters.supercores)),
-                 _p.consistency_residual, uframe.consistency_residual]
+    _up = ubv.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x))
+    uframe, ucenters = _up.frame, _up.centers
+    residuals = [fvo.fv_centers_consistency_residual(frame.data, centers),
+                 ufvo.ufv_centers_consistency_residual(uframe.data, tuple(ucenters)),
+                 _p.consistency_residual, _up.consistency_residual]
     for residual in residuals:
         assert isinstance(residual, np.ndarray) and residual.shape == (2,) and np.all(residual < 1e-12), residual
-    assert _p.is_consistent().all() and uframe.is_consistent().all()
+    assert _p.is_consistent().all() and _up.is_consistent().all()
 print('JAX_ABSENT_OK')
 '''
 

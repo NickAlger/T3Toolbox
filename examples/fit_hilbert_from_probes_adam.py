@@ -149,7 +149,7 @@ def corewise_adam(X0, ww, data, rng,
     ``X.data = (tucker_cores, tt_cores)`` directly -- no flat ``to_vector``/``from_vector`` copies: the
     moments ``m``/``v`` are trees of the same shape and each update is a pytree map over the cores
     (``_tmap``). Adam is elementwise, so this is exactly per-core Adam. The corewise gradient is
-    ``local_model(...).gradient.variations.data``, a tree matching the cores. (An *external* optimizer that
+    ``local_model(...).gradient.coordinates``, a tree matching the cores. (An *external* optimizer that
     wants a flat array uses the bridge instead -- see the entries/L-BFGS example; our own optimizer steps
     the cores in place.)"""
     b1, b2 = betas

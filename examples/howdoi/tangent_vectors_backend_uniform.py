@@ -58,5 +58,5 @@ print(np.allclose(np.linalg.norm(dense(ns).reshape(3, -1), axis=1), 1.0))
 corewise_frame = t3t.UNIFORM_COREWISE.frame(t3t.UniformTuckerTensorTrain.from_t3(
     t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))))
 g = t3t.UNIFORM_COREWISE.randn(corewise_frame)
-x_step = utv_operations.utv_corewise_retract(corewise_frame.data, g.variations.data)
+x_step = utv_operations.utv_corewise_retract(corewise_frame.data, g.coordinates)
 print(np.allclose(ut3_to_dense(x_step), t3t.UNIFORM_COREWISE.retract(g).to_dense()))

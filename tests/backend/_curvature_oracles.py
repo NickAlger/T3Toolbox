@@ -160,12 +160,12 @@ def dense_lagrangian_hessian(A, y, theta, theta_hat, G_dense):
     return unflatten(gn + curv, theta)
 
 
-def _tied_lift_matrices(frame, groups):
+def _tied_lift_matrices(frame, centers, groups):
     """The eps = 0 lift's matrices by plain ``numpy.linalg.pinv`` (unstacked): per nontrivial sharing group the
     pseudo-inverse of the stacked ``M_g = [S_i1^T; ...]`` with its row splits, per other mode ``(S_i^T)^+``, per
     bond ``T_i^+``. The center factors are ``fv_center_factors``'s (pinned to the dense spectra in T1)."""
     import t3toolbox.backend.algebra.fv_operations as fvo
-    STs, Ts = fvo.fv_center_factors(frame, fvo.fv_centers_from_carrier_frame(frame))
+    STs, Ts = fvo.fv_center_factors(frame, centers)
     tied = [g for g in groups if len(g) > 1]
     group_pinvs = []
     for g in tied:
@@ -176,12 +176,12 @@ def _tied_lift_matrices(frame, groups):
     return group_pinvs, mode_pinvs, bond_pinvs
 
 
-def tied_lift(frame, groups, v):
+def tied_lift(frame, centers, groups, v):
     """An independent TIED lift at eps = 0 (unstacked coordinates ``v``): one factor direction per nontrivial group,
     ``Bdot_g = pinv(M_g) [V_i1; ...]``, copied to the group's modes; the per-mode and bond lifts elsewhere -- the
     lift of the tied parametrization ``Phi(T theta_sh)``, built from dense pseudo-inverses (no SVD of the shared
     companion, no ``tv_corewise_lift``)."""
-    group_pinvs, mode_pinvs, bond_pinvs = _tied_lift_matrices(frame, groups)
+    group_pinvs, mode_pinvs, bond_pinvs = _tied_lift_matrices(frame, centers, groups)
     V, H = v
     d = len(V)
     Bd = [mode_pinvs[i] @ np.asarray(V[i]) for i in range(d)]
@@ -193,10 +193,10 @@ def tied_lift(frame, groups, v):
     return tuple(Bd), tuple(Gd)
 
 
-def tied_lift_transpose(frame, groups, y):
+def tied_lift_transpose(frame, centers, groups, y):
     """The adjoint of :py:func:`tied_lift` (unstacked raw ``y``): each group's copies summed, then ``pinv(M_g)^T``
     split by the row splits; the per-mode and bond transposes elsewhere."""
-    group_pinvs, mode_pinvs, bond_pinvs = _tied_lift_matrices(frame, groups)
+    group_pinvs, mode_pinvs, bond_pinvs = _tied_lift_matrices(frame, centers, groups)
     Y, Z = y
     d = len(Y)
     V = [mode_pinvs[i].T @ np.asarray(Y[i]) for i in range(d)]

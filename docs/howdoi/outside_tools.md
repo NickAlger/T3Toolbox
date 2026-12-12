@@ -33,7 +33,7 @@ classes](#uniform-objects).
 | [`T3Tangent`](#t3toolbox.frame_variations_format.T3Tangent) | the frame's cores **and** the coordinates | |
 | [`T3Frame`](#t3toolbox.frame_variations_format.T3Frame) | its cores | |
 | [`UniformTuckerTensorTrain`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain) | the two supercores | the shape and the masks |
-| [`UT3Tangent`](#t3toolbox.uniform_manifold.UT3Tangent) | the frame's four supercores and the variations' two | the shape and the masks |
+| [`UT3Tangent`](#t3toolbox.uniform_frame_variations_format.UT3Tangent) | the frame's four supercores and the coordinates' two | the shape and the masks |
 | Raw ragged data, `x.data` | every core | |
 | Raw uniform data, `ux.data` | the supercores, **and** the shape's ints and the mask arrays | |
 
@@ -385,14 +385,14 @@ For a tangent vector, flatten the ragged twin and rebuild only the coordinates, 
 of the frame, so the result is a tangent vector at the same uniform frame:
 
 ```python
-frame = t3t.UNIFORM_MANIFOLD.frame(ux)
-u = t3t.UNIFORM_MANIFOLD.randn(frame)
-w = t3t.UNIFORM_MANIFOLD.randn(frame)
+frame = t3t.MANIFOLD.base_point(ux).frame
+u = t3t.MANIFOLD.randn(frame)
+w = t3t.MANIFOLD.randn(frame)
 
 c = u.to_t3tangent().to_vector()
-coordinates = t3t.T3Tangent.from_vector(c, frame.to_t3frame()).coordinates
-u_again = t3t.UT3Tangent(frame, t3t.UT3Variations.from_t3variations(
-    coordinates, N=frame.N, nD=frame.nD, nU=frame.nU, rL=frame.rL, rR=frame.rR))
+u_again = t3t.UT3Tangent.from_t3tangent(
+    t3t.T3Tangent.from_vector(c, frame.to_t3frame()),
+    N=frame.N, nD=frame.nD, nU=frame.nU, rL=frame.rL, rR=frame.rR)
 print(np.allclose((u_again - u).to_dense(), 0.0))
 print(np.isclose(c @ w.to_t3tangent().to_vector(), np.sum(u.to_dense() * w.to_dense())))
 ```
@@ -466,7 +466,7 @@ print(flat.dtype, np.allclose(flat, x.to_vector()), type(unravel(flat)).__name__
 float32 True TuckerTensorTrain
 ```
 
-For a tangent vector, ravel `u.variations`: `ravel_pytree(u)` includes the frame. For a uniform
+For a tangent vector, ravel `u.coordinates`: `ravel_pytree(u)` includes the frame. For a uniform
 object the raveled vector includes the padding.
 
 ### Tangent vectors: the frame is a leaf
@@ -521,8 +521,8 @@ print(type(ux_new).__name__, np.allclose(ux_new.to_dense(), x_new.to_dense()))
 UniformTuckerTensorTrain True
 ```
 
-A `UT3Tangent` has six leaves, four frame supercores and two variation supercores; map over
-`u.variations` (on a `T3Tangent`, over `u.coordinates`).
+A `UT3Tangent` has six leaves, four frame supercores and two coordinate supercores; map over
+`u.coordinates`, as on a `T3Tangent`.
 
 ### Raw data
 
@@ -660,7 +660,7 @@ so that the round trip returns the same structure, and the ranks off the ragged 
 ```python
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend.algebra import fv_operations, ufv_conversions, utv_operations
+from t3toolbox.backend.algebra import fv_operations, ufv_conversions, ufv_masking, utv_operations
 from t3toolbox.backend.algebra.t3_conversions import t3_from_vector, t3_to_vector
 from t3toolbox.backend.algebra.ut3_conversions import t3_to_ut3, ut3_to_dense, ut3_to_t3
 
@@ -679,9 +679,10 @@ r = x[1].shape[-1]
 x_again = t3_to_ut3(t3_from_vector(v, shape, tucker_ranks, tt_ranks), N=N, n=n, r=r)
 print(v.shape, np.allclose(ut3_to_dense(x_again), ut3_to_dense(x)))
 
-point = t3t.UNIFORM_MANIFOLD.frame(ux)
+point = t3t.MANIFOLD.base_point(ux).frame
 frame = point.data                                     # (down, up, left, right, shape, masks)
-u = t3t.UNIFORM_MANIFOLD.randn(point).variations.data  # (tucker_variations, tt_variations, shape, masks)
+vmasks = ufv_masking.ufv_variation_masks(frame[5])  # the variations' masks, from the frame's
+u = tuple(t3t.MANIFOLD.randn(point).coordinates) + (frame[4], vmasks)  # (tucker_variations, tt_variations, shape, masks)
 
 c = t3_to_vector(ufv_conversions.ut3variations_to_t3variations(u))
 shapes = fv_operations.fv_variation_shapes(ufv_conversions.ut3frame_to_t3frame(frame))
@@ -743,20 +744,16 @@ Geometries: [`MANIFOLD`](#t3toolbox.manifold.MANIFOLD)
 [`randn`](#t3toolbox.manifold.ManifoldGeometry.randn),
 [`project_ambient`](#t3toolbox.manifold.ManifoldGeometry.project_ambient),
 [`gauged`](#t3toolbox.frame_variations_format.T3Tangent.gauged)),
-[`COREWISE.randn`](#t3toolbox.manifold.CorewiseGeometry.randn),
-[`UNIFORM_MANIFOLD`](#t3toolbox.uniform_manifold.UNIFORM_MANIFOLD)
-([`frame`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.frame),
-[`randn`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.randn))
+[`COREWISE.randn`](#t3toolbox.manifold.CorewiseGeometry.randn)
 
 Uniform classes: [`UniformTuckerTensorTrain`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain)
 ([`from_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.from_t3),
 [`to_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.to_t3)),
-[`UT3Tangent`](#t3toolbox.uniform_manifold.UT3Tangent)
-([`to_t3tangent`](#t3toolbox.uniform_manifold.UT3Tangent.to_t3tangent)),
+[`UT3Tangent`](#t3toolbox.uniform_frame_variations_format.UT3Tangent)
+([`to_t3tangent`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.to_t3tangent),
+[`from_t3tangent`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.from_t3tangent)),
 [`UT3Frame`](#t3toolbox.uniform_frame_variations_format.UT3Frame)
-([`to_t3frame`](#t3toolbox.uniform_frame_variations_format.UT3Frame.to_t3frame)),
-[`UT3Variations`](#t3toolbox.uniform_frame_variations_format.UT3Variations)
-([`from_t3variations`](#t3toolbox.uniform_frame_variations_format.UT3Variations.from_t3variations))
+([`to_t3frame`](#t3toolbox.uniform_frame_variations_format.UT3Frame.to_t3frame))
 
 Backend: [`t3_conversions`](#t3toolbox.backend.algebra.t3_conversions)
 ([`t3_to_vector`](#t3toolbox.backend.algebra.t3_conversions.t3_to_vector),

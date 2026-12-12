@@ -21,13 +21,13 @@ ux_again = t3t.UniformTuckerTensorTrain.from_t3(
 print(v.shape, ux_again)
 print(np.allclose(ux_again.to_dense(), ux.to_dense()))
 
-frame = t3t.UNIFORM_MANIFOLD.frame(ux)
-u = t3t.UNIFORM_MANIFOLD.randn(frame)
-w = t3t.UNIFORM_MANIFOLD.randn(frame)
+frame = t3t.MANIFOLD.base_point(ux).frame
+u = t3t.MANIFOLD.randn(frame)
+w = t3t.MANIFOLD.randn(frame)
 
 c = u.to_t3tangent().to_vector()
-coordinates = t3t.T3Tangent.from_vector(c, frame.to_t3frame()).coordinates
-u_again = t3t.UT3Tangent(frame, t3t.UT3Variations.from_t3variations(
-    coordinates, N=frame.N, nD=frame.nD, nU=frame.nU, rL=frame.rL, rR=frame.rR))
+u_again = t3t.UT3Tangent.from_t3tangent(
+    t3t.T3Tangent.from_vector(c, frame.to_t3frame()),
+    N=frame.N, nD=frame.nD, nU=frame.nU, rL=frame.rL, rR=frame.rR)
 print(np.allclose((u_again - u).to_dense(), 0.0))
 print(np.isclose(c @ w.to_t3tangent().to_vector(), np.sum(u.to_dense() * w.to_dense())))

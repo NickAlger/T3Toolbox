@@ -16,10 +16,11 @@ from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 np.random.seed(0)
 x = t3t.UniformTuckerTensorTrain.from_t3(
     t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
-point = t3t.UNIFORM_MANIFOLD.frame(x)
-frame = point.data                                     # (down, up, left, right, shape, masks)
-u = t3t.UNIFORM_MANIFOLD.randn(point).variations.data  # (tucker_variations, tt_variations, shape, masks)
-v = t3t.UNIFORM_MANIFOLD.randn(point).variations.data
+point = t3t.MANIFOLD.base_point(x).frame
+frame = point.data                                  # (down, up, left, right, shape, masks)
+vmasks = ufv_masking.ufv_variation_masks(frame[5])  # the variations' masks, from the frame's
+u = tuple(t3t.MANIFOLD.randn(point).coordinates) + (frame[4], vmasks)  # (tucker_variations, tt_variations, shape, masks)
+v = tuple(t3t.MANIFOLD.randn(point).coordinates) + (frame[4], vmasks)
 U = ut3_to_dense(utv_operations.utv_to_ut3(frame, u))
 V = ut3_to_dense(utv_operations.utv_to_ut3(frame, v))
 

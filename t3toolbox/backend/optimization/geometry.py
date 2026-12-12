@@ -760,7 +760,7 @@ def _uniform_manifold_curvature_data(
 @dc.dataclass(frozen=True, eq=False)
 class UniformManifoldGeometryOps(ValueHashedFields):
     """The uniform **manifold** geometry at a fixed rank -- the raw-supercore twin of
-    :py:data:`t3toolbox.uniform_manifold.UNIFORM_MANIFOLD`.
+    :py:data:`t3toolbox.manifold.MANIFOLD` on uniform data.
 
     The uniform layer's optimizer state is a bare ``(tucker_supercore, tt_supercore)`` pair, so the rank
     structure the operations need -- the mode ``shape``, the plain-UT3 ``masks``, and the variation

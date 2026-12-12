@@ -36,12 +36,12 @@ program in the section its heading links to.
 |---|---|---|---|
 | Sum, difference | [`u + v`](#t3toolbox.frame_variations_format.T3Tangent.__add__), [`u - v`](#t3toolbox.frame_variations_format.T3Tangent.__sub__) | [`corewise_add(u, v)`](#t3toolbox.backend.base.corewise.corewise_add), [`corewise_sub(u, v)`](#t3toolbox.backend.base.corewise.corewise_sub) | `(u[0] + v[0], u[1] + v[1]) + u[2:]` |
 | Scalar multiple | [`2.5 * u`](#t3toolbox.frame_variations_format.T3Tangent.__mul__) | [`corewise_scale(u, 2.5)`](#t3toolbox.backend.base.corewise.corewise_scale) | `(2.5 * u[0], 2.5 * u[1]) + u[2:]` |
-| Inner product (gauged vectors) | [`MANIFOLD.inner(u, v)`](#t3toolbox.manifold.ManifoldGeometry.inner) | [`corewise_dot(u, v)`](#t3toolbox.backend.base.corewise.corewise_dot) | [`utv_corewise_inner(u, v, 0)`](#t3toolbox.backend.algebra.utv_operations.utv_corewise_inner) |
-| Norm (gauged vectors) | [`MANIFOLD.norm(u)`](#t3toolbox.manifold.ManifoldGeometry.norm) | [`corewise_norm(u)`](#t3toolbox.backend.base.corewise.corewise_norm) | `utv_corewise_inner(u, u, 0) ** 0.5` |
+| Inner product (backend: of gauged coordinates) | [`MANIFOLD.inner(u, v)`](#t3toolbox.manifold.ManifoldGeometry.inner) | [`corewise_dot(u, v)`](#t3toolbox.backend.base.corewise.corewise_dot) | [`utv_corewise_inner(u, v, 0)`](#t3toolbox.backend.algebra.utv_operations.utv_corewise_inner) |
+| Norm (backend: of gauged coordinates) | [`MANIFOLD.norm(u)`](#t3toolbox.manifold.ManifoldGeometry.norm) | [`corewise_norm(u)`](#t3toolbox.backend.base.corewise.corewise_norm) | `utv_corewise_inner(u, u, 0) ** 0.5` |
 | Gauge a vector | [`g.gauged()`](#t3toolbox.frame_variations_format.T3Tangent.gauged) | [`tv_oblique_gauge_projection(frame, g)`](#t3toolbox.backend.algebra.tv_operations.tv_oblique_gauge_projection) | [`utv_oblique_gauge_projection(frame, g)`](#t3toolbox.backend.algebra.utv_operations.utv_oblique_gauge_projection) |
 | Convert to a T3 | [`u.to_t3()`](#t3toolbox.frame_variations_format.T3Tangent.to_t3) | [`tv_to_t3(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) | [`utv_to_ut3(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) |
 
-On uniform objects the frontend geometry is `UNIFORM_MANIFOLD` and the conversion is `u.to_ut3()`.
+On uniform objects the geometry is the same `MANIFOLD` and the conversion is `u.to_ut3()`.
 
 The sections build up from the simplest case: [Tucker tensor trains](#tucker-tensor-trains), then
 [stacked](#stacked-tucker-tensor-trains) and [uniform](#uniform-tucker-tensor-trains) T3s, then
@@ -519,9 +519,9 @@ and transport.
 
 Complete program: [arithmetic_uniform_tangent.py](../../examples/howdoi/arithmetic_uniform_tangent.py)
 
-The uniform twins are [`UT3Tangent`](#t3toolbox.uniform_manifold.UT3Tangent) and
-`UNIFORM_MANIFOLD`. Everything above is spelled the same, with
-[`to_ut3`](#t3toolbox.uniform_manifold.UT3Tangent.to_ut3) in place of `to_t3`:
+The uniform twin is [`UT3Tangent`](#t3toolbox.uniform_frame_variations_format.UT3Tangent), and the geometry
+`MANIFOLD` is the same. Everything above is spelled the same, with
+[`to_ut3`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.to_ut3) in place of `to_t3`:
 
 ```python
 import numpy as np
@@ -530,22 +530,25 @@ import t3toolbox as t3t
 np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 ux = t3t.UniformTuckerTensorTrain.from_t3(x)
-frame = t3t.UNIFORM_MANIFOLD.frame(ux)
-u = t3t.UNIFORM_MANIFOLD.randn(frame)
-v = t3t.UNIFORM_MANIFOLD.randn(frame)
+p = t3t.MANIFOLD.base_point(ux)
+frame = p.frame
+u = t3t.MANIFOLD.randn(frame)
+v = t3t.MANIFOLD.randn(frame)
 X, U, V = x.to_dense(), u.to_dense(), v.to_dense()
 
 w = u + 2 * v - 0.25 * u
 print(np.allclose(w.to_dense(), U + 2 * V - 0.25 * U))
-print(np.isclose(t3t.UNIFORM_MANIFOLD.inner(u, v), np.sum(U * V)))
-print(np.isclose(t3t.UNIFORM_MANIFOLD.norm(u), np.linalg.norm(U)))
+print(np.isclose(t3t.MANIFOLD.inner(u, v), np.sum(U * V)))
+print(np.isclose(t3t.MANIFOLD.norm(u), np.linalg.norm(U)))
 
-g = t3t.UNIFORM_COREWISE.randn(frame)  # not gauged
-g_gauged = t3t.UNIFORM_MANIFOLD.project_oblique(g)
+g = t3t.MANIFOLD.randn(frame, entrywise=True)  # not gauged
+G = g.to_dense()
+g_gauged = g.gauged()
 print(g.is_gauged(), g_gauged.is_gauged())
-print(np.isclose(t3t.UNIFORM_MANIFOLD.inner(u, g_gauged), np.sum(U * g.to_dense())))
+print(np.isclose(t3t.MANIFOLD.inner(u, g), np.sum(U * G)))
+print(np.isclose(u.coordinate_dot(g), np.sum(U * G)))  # the bare dot: wrong
 
-s = u.to_ut3(include_shift=True)  # x + u as a uniform T3
+s = (p.as_tangent() + u).to_ut3()  # x + u as a uniform T3
 print(np.allclose(s.to_dense(), X + U))
 ```
 
@@ -555,6 +558,7 @@ True
 True
 False True
 True
+False
 True
 ```
 
@@ -763,17 +767,23 @@ supercores as arrays and keep the shape and masks. The other operations are in
 ```python
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend.algebra import utv_operations
+from t3toolbox.backend.algebra import ufv_masking, utv_operations
 from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 
 np.random.seed(0)
 x = t3t.UniformTuckerTensorTrain.from_t3(
     t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
-point, centers = t3t.ut3_orthogonal_representations(x)  # the frame, and the point's centers
-frame = point.data                                     # (down, up, left, right, shape, masks)
-u = t3t.UNIFORM_MANIFOLD.randn(point).variations.data  # (tucker_variations, tt_variations, shape, masks)
-v = t3t.UNIFORM_MANIFOLD.randn(point).variations.data
-g = t3t.UNIFORM_COREWISE.randn(point).variations.data  # not gauged
+p = t3t.ut3_orthogonal_representations(x)
+point, centers = p.frame, p.centers  # the frame, and the point's centers
+frame = point.data                   # (down, up, left, right, shape, masks)
+vmasks = ufv_masking.ufv_variation_masks(frame[5])  # the variations' masks, from the frame's
+
+def variations(t):  # (tucker_variations, tt_variations, shape, masks)
+    return tuple(t.coordinates) + (frame[4], vmasks)
+
+u = variations(t3t.MANIFOLD.randn(point))
+v = variations(t3t.MANIFOLD.randn(point))
+g = variations(t3t.MANIFOLD.randn(point, entrywise=True))  # not gauged
 X = x.to_dense()
 U, V, G = (ut3_to_dense(utv_operations.utv_to_ut3(frame, t)) for t in (u, v, g))
 
@@ -786,7 +796,7 @@ print(np.isclose(utv_operations.utv_corewise_inner(u, g, 0), np.sum(U * G)))  # 
 g_gauged = utv_operations.utv_oblique_gauge_projection(frame, g)
 print(np.isclose(utv_operations.utv_corewise_inner(u, g_gauged, 0), np.sum(U * G)))
 
-Vc, Hc = centers.data[:2]  # x + u: add Hc[d-1] to the last TT slice, a slice (adding supercores is wrong on a stack)
+Vc, Hc = centers  # x + u: add Hc[d-1] to the last TT slice, a slice (adding supercores is wrong on a stack)
 s = utv_operations.utv_to_ut3(frame, (u[0], np.concatenate([u[1][:-1], (u[1][-1] + Hc[-1])[None]])) + u[2:])
 print(np.allclose(ut3_to_dense(s), X + U))
 ```
@@ -864,15 +874,18 @@ Everything used on this page.
 [`is_gauged`](#t3toolbox.frame_variations_format.T3Tangent.is_gauged),
 [`coordinates`](#t3toolbox.frame_variations_format.T3Tangent.coordinates)
 
-[`UT3Tangent`](#t3toolbox.uniform_manifold.UT3Tangent):
-[`+`](#t3toolbox.uniform_manifold.UT3Tangent.__add__),
-[`-`](#t3toolbox.uniform_manifold.UT3Tangent.__sub__),
-[unary `-`](#t3toolbox.uniform_manifold.UT3Tangent.__neg__),
-[`*`](#t3toolbox.uniform_manifold.UT3Tangent.__mul__),
-[`to_ut3`](#t3toolbox.uniform_manifold.UT3Tangent.to_ut3),
-[`to_dense`](#t3toolbox.uniform_manifold.UT3Tangent.to_dense),
-[`is_gauged`](#t3toolbox.uniform_manifold.UT3Tangent.is_gauged),
-[`variations`](#t3toolbox.uniform_manifold.UT3Tangent.variations)
+[`UT3Tangent`](#t3toolbox.uniform_frame_variations_format.UT3Tangent):
+[`+`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.__add__),
+[`-`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.__sub__),
+[unary `-`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.__neg__),
+[`*`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.__mul__),
+[`to_ut3`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.to_ut3),
+[`to_dense`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.to_dense),
+[`is_gauged`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.is_gauged),
+[`gauged`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.gauged),
+[`coordinate_dot`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.coordinate_dot),
+[`coordinates`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.coordinates).
+[`UT3BasePoint.as_tangent`](#t3toolbox.uniform_frame_variations_format.UT3BasePoint.as_tangent)
 
 Geometries. [`MANIFOLD`](#t3toolbox.manifold.MANIFOLD) is a
 [`ManifoldGeometry`](#t3toolbox.manifold.ManifoldGeometry):
@@ -882,13 +895,6 @@ Geometries. [`MANIFOLD`](#t3toolbox.manifold.MANIFOLD) is a
 [`norm`](#t3toolbox.manifold.ManifoldGeometry.norm),
 [`gauged`](#t3toolbox.frame_variations_format.T3Tangent.gauged),
 [`retract`](#t3toolbox.manifold.ManifoldGeometry.retract).
-[`UNIFORM_MANIFOLD`](#t3toolbox.uniform_manifold.UNIFORM_MANIFOLD) is a
-[`UniformManifoldGeometry`](#t3toolbox.uniform_manifold.UniformManifoldGeometry):
-[`frame`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.frame),
-[`randn`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.randn),
-[`inner`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.inner),
-[`norm`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.norm),
-[`project_oblique`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.project_oblique).
 Not gauged: [`COREWISE.randn`](#t3toolbox.manifold.CorewiseGeometry.randn),
 [`UNIFORM_COREWISE.randn`](#t3toolbox.uniform_manifold.UniformCorewiseGeometry.randn).
 Safety: [`unsafe`](#t3toolbox.safety.unsafe)

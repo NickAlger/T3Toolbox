@@ -19,11 +19,11 @@ objects hold (`.data`); `rng` is a `np.random.Generator`.
 | Fix every random draw | `np.random.seed(0)`, before the draws | the same | the same |
 | Random T3 | [`TuckerTensorTrain.randn(...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.randn); uniform: [`UniformTuckerTensorTrain.randn(...)`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.randn) | [`t3_corewise_randn(...)`](#t3toolbox.backend.algebra.t3_constructors.t3_corewise_randn) | [`ut3_corewise_randn(...)`](#t3toolbox.backend.algebra.ut3_constructors.ut3_corewise_randn) |
 | Frame at a random point | [`T3Frame.random_orthogonal(...)`](#t3toolbox.frame_variations_format.T3Frame.random_orthogonal); uniform: [`UT3Frame.random_orthogonal(...)`](#t3toolbox.uniform_frame_variations_format.UT3Frame.random_orthogonal) | [`t3_orthogonal_representations`](#t3toolbox.backend.algebra.fv_conversions.t3_orthogonal_representations) of a random T3 | [`ut3_orthogonal_representations`](#t3toolbox.backend.algebra.ufv_conversions.ut3_orthogonal_representations) of a random T3 |
-| Random tangent vector | [`MANIFOLD.randn(frame)`](#t3toolbox.manifold.ManifoldGeometry.randn); uniform: `UNIFORM_MANIFOLD` | [`fv_variations_randn`](#t3toolbox.backend.algebra.fv_operations.fv_variations_randn), then [`tv_orthogonal_gauge_projection`](#t3toolbox.backend.algebra.tv_operations.tv_orthogonal_gauge_projection) | `np.random.randn` supercores, then [`utv_orthogonal_gauge_projection`](#t3toolbox.backend.algebra.utv_operations.utv_orthogonal_gauge_projection) |
+| Random tangent vector | [`MANIFOLD.randn(frame)`](#t3toolbox.manifold.ManifoldGeometry.randn) | [`fv_variations_randn`](#t3toolbox.backend.algebra.fv_operations.fv_variations_randn), then [`tv_orthogonal_gauge_projection`](#t3toolbox.backend.algebra.tv_operations.tv_orthogonal_gauge_projection) | `np.random.randn` supercores, then [`utv_orthogonal_gauge_projection`](#t3toolbox.backend.algebra.utv_operations.utv_orthogonal_gauge_projection) |
 | Draw from your own generator | [build from your cores](#use-your-own-generator): [`TuckerTensorTrain(B, G)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain), [`T3Cotangent`](#t3toolbox.frame_variations_format.T3Cotangent) then `MANIFOLD.riesz` | tuples of `rng` draws | `rng` supercores, with the masks from a template |
 | Compare a T3 from elsewhere | [`x.allclose(y)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.allclose), not `corewise_equal` | [the relative distance](checking.md#ragged-cores) | [the relative distance](checking.md#uniform-supercores) |
-| Compare a tangent vector from elsewhere | [`u.to_t3().allclose(v.to_t3())`](#t3toolbox.frame_variations_format.T3Tangent.to_t3) ([more](checking.md#compare-two-tangent-vectors)); uniform: [`u.to_ut3()`](#t3toolbox.uniform_manifold.UT3Tangent.to_ut3)`.allclose(v.to_ut3())` | through [`tv_to_t3`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) | through [`utv_to_ut3`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) ([more](checking.md#uniform-tangent-vectors)) |
-| Keep a result exactly | [`save`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.save), [`load`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.load); a tangent vector keeps its frame | [`save_core_families`](#t3toolbox.backend.base.common.save_core_families) of `x`, or of `frame + u` ([more](create.md#ragged-frame-and-variations)) | [`ut3_save`](#t3toolbox.backend.algebra.ut3_constructors.ut3_save); [`ufv_save`](#t3toolbox.backend.algebra.ufv_operations.ufv_save) the frame and the variations ([more](create.md#uniform-frame-and-variations)) |
+| Compare a tangent vector from elsewhere | [`u.to_t3().allclose(v.to_t3())`](#t3toolbox.frame_variations_format.T3Tangent.to_t3) ([more](checking.md#compare-two-tangent-vectors)); uniform: [`u.to_ut3()`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.to_ut3)`.allclose(v.to_ut3())` | through [`tv_to_t3`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) | through [`utv_to_ut3`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) ([more](checking.md#uniform-tangent-vectors)) |
+| Keep a result exactly | [`save`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.save), [`load`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.load); a tangent vector keeps its frame; uniform: the same | [`save_core_families`](#t3toolbox.backend.base.common.save_core_families) of `x`, or of `frame + u` ([more](create.md#ragged-frame-and-variations)) | [`ut3_save`](#t3toolbox.backend.algebra.ut3_constructors.ut3_save); [`ufv_save`](#t3toolbox.backend.algebra.ufv_operations.ufv_save) the frame and the variations ([more](create.md#uniform-frame-and-variations)) |
 
 Optimizers that draw minibatches take a `np.random.Generator` of their own, `rng`; see
 [Fitting and optimization](../fitting_and_optimization.md).
@@ -113,7 +113,7 @@ and use a separate stream.) So seeding once at the top fixes the whole program:
 state = np.random.get_state()
 z, _, _ = (x + y).t3svd()
 f = t3t.MANIFOLD.base_point(x).frame
-uf = t3t.UNIFORM_MANIFOLD.frame(ux)
+uf = t3t.MANIFOLD.base_point(ux).frame
 p = t3t.T3BasePoint.padded(x, (4, 6, 3), (1, 4, 3, 1))
 print(all(np.array_equal(a, b) for a, b in zip(state, np.random.get_state())))
 ```
@@ -170,15 +170,15 @@ True
 
 For a uniform T3, convert one drawn this way with
 [`from_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.from_t3). For a
-uniform tangent vector, take the shapes and masks from the zero vector at the frame:
+uniform tangent vector, draw the covector in the shapes of the uniform frame, padding included
+(the padding is ignored):
 
 ```python
 ux = t3t.UniformTuckerTensorTrain.from_t3(x)
-uframe = t3t.UNIFORM_MANIFOLD.frame(ux)
-zero = t3t.UT3Tangent.zeros(uframe).variations
-g = t3t.UT3Variations(rng.standard_normal(zero.tucker_variations.shape),
-                      rng.standard_normal(zero.tt_variations.shape), zero.shape, zero.masks)
-uu = t3t.UNIFORM_MANIFOLD.project(t3t.UT3Tangent(uframe, g))
+uframe = t3t.MANIFOLD.base_point(ux).frame
+V_shape, H_shape = uframe.coordinate_shapes
+ug = t3t.UT3Cotangent(uframe, (rng.standard_normal(V_shape), rng.standard_normal(H_shape)))
+uu = t3t.MANIFOLD.riesz(ug)
 print(uu.is_gauged().all())
 ```
 
@@ -428,8 +428,9 @@ Everything used on this page.
 [`T3Cotangent`](#t3toolbox.frame_variations_format.T3Cotangent)
 
 [`UT3Frame`](#t3toolbox.uniform_frame_variations_format.UT3Frame):
-[`random_orthogonal`](#t3toolbox.uniform_frame_variations_format.UT3Frame.random_orthogonal);
-[`UT3Variations`](#t3toolbox.uniform_frame_variations_format.UT3Variations)
+[`random_orthogonal`](#t3toolbox.uniform_frame_variations_format.UT3Frame.random_orthogonal),
+[`coordinate_shapes`](#t3toolbox.uniform_frame_variations_format.UT3Frame.coordinate_shapes);
+[`UT3Cotangent`](#t3toolbox.uniform_frame_variations_format.UT3Cotangent)
 
 [`T3Tangent`](#t3toolbox.frame_variations_format.T3Tangent):
 [`is_gauged`](#t3toolbox.frame_variations_format.T3Tangent.is_gauged),
@@ -438,18 +439,14 @@ Everything used on this page.
 [`allclose`](#t3toolbox.frame_variations_format.T3Tangent.allclose),
 [`save`](#t3toolbox.frame_variations_format.T3Tangent.save),
 [`load`](#t3toolbox.frame_variations_format.T3Tangent.load);
-[`UT3Tangent`](#t3toolbox.uniform_manifold.UT3Tangent):
-[`zeros`](#t3toolbox.uniform_manifold.UT3Tangent.zeros),
-[`to_ut3`](#t3toolbox.uniform_manifold.UT3Tangent.to_ut3)
+[`UT3Tangent`](#t3toolbox.uniform_frame_variations_format.UT3Tangent):
+[`to_ut3`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.to_ut3)
 
 [`MANIFOLD`](#t3toolbox.manifold.ManifoldGeometry):
 [`base_point`](#t3toolbox.manifold.ManifoldGeometry.base_point),
 [`randn`](#t3toolbox.manifold.ManifoldGeometry.randn),
 [`riesz`](#t3toolbox.manifold.ManifoldGeometry.riesz),
 [`transport`](#t3toolbox.manifold.ManifoldGeometry.transport);
-[`UNIFORM_MANIFOLD`](#t3toolbox.uniform_manifold.UniformManifoldGeometry):
-[`frame`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.frame),
-[`project`](#t3toolbox.uniform_manifold.UniformManifoldGeometry.project);
 [`frames_equal`](#t3toolbox.safety.frames_equal)
 
 Backend: [`t3_corewise_randn`](#t3toolbox.backend.algebra.t3_constructors.t3_corewise_randn),

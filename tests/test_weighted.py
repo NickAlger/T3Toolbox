@@ -444,10 +444,11 @@ class TestT3svdFrameGauge(unittest.TestCase):
                     x = t3.TuckerTensorTrain.randn(*structure, stack_shape=C)
                     p, sigma = bvf.t3svd_orthogonal_representations(x)
                     frame = p.frame
-                    uframe, uvar, usigma = ubvf.ut3svd_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x))
-                    self.assertTrue(ubvf.UT3FrameWeights.from_ut3weights(usigma).is_consistent_with(uvar))
+                    up, usigma = ubvf.ut3svd_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x))
+                    uframe = up.frame
+                    self.assertTrue(ubvf.UT3FrameWeights.from_ut3weights(usigma).is_consistent_with(up.as_tangent()))
                     self.assertTrue(np.all(uframe.is_orthogonal()))
-                    self.assertLess(float(np.max(np.abs(np.asarray(uframe.to_dense()) - np.asarray(p.to_t3().to_dense())))),
+                    self.assertLess(float(np.max(np.abs(np.asarray(up.to_ut3().to_dense()) - np.asarray(p.to_t3().to_dense())))),
                                     1e-9 * (1 + float(np.max(np.abs(np.asarray(x.to_dense()))))))
                     if not C:                                     # to_t3frame() is a tree when stacked
                         rf = uframe.to_t3frame()

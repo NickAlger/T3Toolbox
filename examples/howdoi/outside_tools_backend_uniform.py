@@ -9,7 +9,7 @@ https://nickalger.github.io/T3Toolbox/howdoi/outside_tools.html
 
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend.algebra import fv_operations, ufv_conversions, utv_operations
+from t3toolbox.backend.algebra import fv_operations, ufv_conversions, ufv_masking, utv_operations
 from t3toolbox.backend.algebra.t3_conversions import t3_from_vector, t3_to_vector
 from t3toolbox.backend.algebra.ut3_conversions import t3_to_ut3, ut3_to_dense, ut3_to_t3
 
@@ -28,9 +28,10 @@ r = x[1].shape[-1]
 x_again = t3_to_ut3(t3_from_vector(v, shape, tucker_ranks, tt_ranks), N=N, n=n, r=r)
 print(v.shape, np.allclose(ut3_to_dense(x_again), ut3_to_dense(x)))
 
-point = t3t.UNIFORM_MANIFOLD.frame(ux)
+point = t3t.MANIFOLD.base_point(ux).frame
 frame = point.data                                     # (down, up, left, right, shape, masks)
-u = t3t.UNIFORM_MANIFOLD.randn(point).variations.data  # (tucker_variations, tt_variations, shape, masks)
+vmasks = ufv_masking.ufv_variation_masks(frame[5])  # the variations' masks, from the frame's
+u = tuple(t3t.MANIFOLD.randn(point).coordinates) + (frame[4], vmasks)  # (tucker_variations, tt_variations, shape, masks)
 
 c = t3_to_vector(ufv_conversions.ut3variations_to_t3variations(u))
 shapes = fv_operations.fv_variation_shapes(ufv_conversions.ut3frame_to_t3frame(frame))

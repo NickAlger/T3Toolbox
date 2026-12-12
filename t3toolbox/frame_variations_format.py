@@ -514,15 +514,15 @@ class T3Frame(common.ExplicitEquality):
 
     def save(self, file) -> None:
         """Save the frame cores to a ``.npz`` file (load with :py:meth:`load`)."""
-        save_core_families(file, self.data)
+        save_core_families(file, self.data, kind='T3Frame')
 
     @staticmethod
     def load(
             file,                       # path or file-like (.npz saved by save)
             use_jax:    bool = False,
     ) -> 'T3Frame':
-        """Load a frame saved by :py:meth:`save`."""
-        f = load_core_families(file)
+        """Load a frame saved by :py:meth:`save`; a file saved by another class raises ``ValueError``."""
+        f = load_core_families(file, kind='T3Frame')
         b = T3Frame(f[0], f[1], f[2], f[3])
         return b.to_jax() if use_jax else b
 
@@ -794,12 +794,12 @@ class T3BasePoint(common.ExplicitEquality):
 
     def save(self, file) -> None:
         """Save the frame and the centers to a ``.npz`` file (load with :py:meth:`load`)."""
-        save_core_families(file, self.frame.data + self.centers)
+        save_core_families(file, self.frame.data + self.centers, kind='T3BasePoint')
 
     @staticmethod
     def load(file, use_jax: bool = False) -> 'T3BasePoint':
-        """Load a base point saved by :py:meth:`save`."""
-        f = load_core_families(file)
+        """Load a base point saved by :py:meth:`save`; a file saved by another class raises ``ValueError``."""
+        f = load_core_families(file, kind='T3BasePoint')
         p = T3BasePoint(T3Frame(f[0], f[1], f[2], f[3]), (f[4], f[5]))
         return p.to_jax() if use_jax else p
 
@@ -1179,12 +1179,12 @@ class _CoordinatesAtFrame(common.ExplicitEquality):
 
     def save(self, file) -> None:
         """Save the frame and the coordinates to a ``.npz`` file (load with :py:meth:`load`)."""
-        save_core_families(file, self.frame.data + self.coordinates)
+        save_core_families(file, self.frame.data + self.coordinates, kind=type(self).__name__)
 
     @classmethod
     def load(cls, file, use_jax: bool = False):
-        """Load what :py:meth:`save` saved."""
-        f = load_core_families(file)
+        """Load what :py:meth:`save` saved; a file saved by another class raises ``ValueError``."""
+        f = load_core_families(file, kind=cls.__name__)
         v = cls(T3Frame(f[0], f[1], f[2], f[3]), (f[4], f[5]))
         return v.to_jax() if use_jax else v
 

@@ -2,7 +2,7 @@
 
 For someone about to change the code behind `hessian='exact'` and `hessian='switch'`: the lift, the
 two-hole rows of the sampling engine, the curvature companions, the Gauss-Newton view, the zero-point
-frame, the operand-scaled gauge check or the trust region. It says how the exact Riemannian Hessian is
+frame, the gauge check of a difference or the trust region. It says how the exact Riemannian Hessian is
 assembled from the library's own sweeps, what each piece relies on, and why.
 
 When to use it, the API and the display are in
@@ -21,7 +21,7 @@ The measurements from the verification runs are in
 | Which masks does a uniform direction use? | [Masking from the frame](#masking-from-the-frame-uniform) |
 | Where does the default Newton reference come from? | [The zero-point frame](#the-canonical-zero-point-frame-the-default-newton-reference) |
 | What changes with shared factors? | [Shared factors](#shared-factors) |
-| Why does `M.norm(a - b)` not false-fail its gauge check? | [The operand-scaled gauge check](#the-operand-scaled-gauge-check) |
+| Why does `M.norm(a - b)` not false-fail its gauge check? | [The gauge check of a difference](#the-gauge-check-of-a-difference) |
 | How does the trust region accept and stop? | [The trust region](#the-trust-region-steihaugtoint) |
 | How do I test a change here? | [Testing](#testing) |
 
@@ -254,32 +254,14 @@ square, so the tests use **group-ceiling** structures (a group rank above some m
   `project`, a per-group mean, applied to `K θ̂`. The shared retraction's second order is measured
   (O(h²) finite differences), not proven.
 
-## The operand-scaled gauge check
+## The gauge check of a difference
 
-The uniform `UNIFORM_MANIFOLD.norm` and `inner` check that their operands are gauged, relative to a
-scale (the ragged `MANIFOLD.norm` and `inner` gauge their operands instead, and check nothing of it). A tangent computed
-directly (a projection, a gradient) is measured against its own coordinate norm. A tangent built by
-arithmetic carries its operands' scale (`max(‖a‖, ‖b‖)` for `a ± b`, `|c|·‖a‖` for scalar `*` and `/`, per
-`K + C` element, recursively, through `stack_tangents`) as a **floor** under its own norm, `max(own, scale)`.
-It is never stricter than the self-relative check; replacing the self-relative scale would false-fail
-chains of sums.
-
-The case it serves is the finite-difference check of a Hessian, `M.norm(H_fd − hessian(p))`, whose
-operands agree to 1e-8 while each carries a gauge violation of 1e-16 relative. The scale rides the cached
-`gauge_residual` slot, not a dataclass field (the classes hold only their cores); it is recorded only in
-safe mode and eagerly, and it is not pytree state (after a jit round trip the check is self-relative
-again). Backend: `tv_gauge_residual(frame, variations, scale=None)` and `utv_gauge_residual`.
-
-Two limits, both accepted:
-
-- Dividing an FD quotient by `2h` divides the recorded scale too, so `M.norm(H_fd − hessian(p))`
-  certifies the gauge only to `1e-9·‖grad‖/(2h)` (about 1.6e6·‖Hp‖ at `h = 1e-5`). To certify a computed
-  tangent's gauge, check that tangent ([`../numerical_contracts.md`](../numerical_contracts.md)).
-- A safe-mode `±` of two leaves computes both operand norms eagerly (55 → 314 µs at 3.2k dof). The
-  optimizers run on backend `.data` and are unaffected.
-
-Not built yet: carrying the scale through `normalized`, `sum_tangents` and `unstack_tangents`, and a
-`UT3Tangent.__truediv__` (ragged has `/`, uniform does not).
+`MANIFOLD.norm` and `inner` gauge their operands first, on both layers, and check nothing of it. So
+the finite-difference check of a Hessian, `M.norm(H_fd − hessian(p))`, needs no tolerance on the gauge:
+the operands agree to 1e-8 and each carries a gauge violation of 1e-16 relative, so their difference
+is gauged only to 1e-8 of itself, and its norm is right all the same. The tangents hold no scale of
+their operands. The backend `tv_gauge_residual(frame, variations, scale=None)` and `utv_gauge_residual`
+take one explicitly.
 
 ## The trust region (Steihaug–Toint)
 

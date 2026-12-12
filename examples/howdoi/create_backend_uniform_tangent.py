@@ -9,14 +9,15 @@ https://nickalger.github.io/T3Toolbox/howdoi/create.html
 
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend.algebra import ufv_operations, utv_operations
+from t3toolbox.backend.algebra import ufv_masking, ufv_operations, utv_operations
 from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 
 np.random.seed(0)
 ux = t3t.UniformTuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-point = t3t.UNIFORM_MANIFOLD.frame(ux)
-frame = point.data                                     # (down, up, left, right, shape, masks)
-u = t3t.UNIFORM_MANIFOLD.randn(point).variations.data  # (tucker_variations, tt_variations, shape, masks)
+point = t3t.MANIFOLD.base_point(ux).frame
+frame = point.data                                  # (down, up, left, right, shape, masks)
+vmasks = ufv_masking.ufv_variation_masks(frame[5])  # the variations' masks, from the frame's
+u = tuple(t3t.MANIFOLD.randn(point).coordinates) + (frame[4], vmasks)  # (tucker_variations, tt_variations, shape, masks)
 U = ut3_to_dense(utv_operations.utv_to_ut3(frame, u))
 
 ufv_operations.ufv_save('frame.npz', frame)

@@ -144,7 +144,8 @@ Two consequences follow, and they are the whole story:
   the same tangent space. The first retraction collapses the slack, which is why retraction preserves ranks
   only on a minimal frame.
 
-So the precondition for the whole tangent machinery is **orthonormality plus the gauge**, full stop.
+So the precondition for the whole tangent machinery is **orthonormality**, full stop; the metric gauges
+the coordinates it is given (`MANIFOLD.inner`, `norm`).
 Minimality is a property of how the base point is *stored*, not of the geometry built on it.
 
 ## Weights are a diagonal metric on those coordinates

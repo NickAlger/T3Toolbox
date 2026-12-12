@@ -2117,14 +2117,14 @@ def _require_uniform_engine_arguments(
     widths = dict(N=N, nD=np.shape(frame[0])[-2], nU=np.shape(frame[1 if manifold else 0])[-2],
                   rL=np.shape(frame[2 if manifold else 1])[-3], rR=np.shape(frame[3 if manifold else 1])[-3])
     widths['rG'] = widths['rL']
-    for names, given, fix in ((('V', 'H'), variations, "a UT3Variations' .data[:2] is (V, H), and "
+    for names, given, fix in ((('V', 'H'), variations, "a UT3Tangent's .coordinates is (V, H), and "
                                'ufv_conversions.t3variations_to_ut3variations(variations, N=%(N)d, nD=%(nD)d, '
                                'nU=%(nU)d, rL=%(rL)d, rR=%(rR)d) converts ragged variations at this frame\'s widths'
                                % widths),
                               (('D_dot', 'G_dot'), core_directions, "a uniform tensor's .data[:2] is (D_dot, G_dot), "
                                'and ut3_conversions.t3_to_ut3(direction, N=%(N)d, n=%(nD)d, r=%(rG)d) converts a '
                                "ragged one at this frame's widths" % widths),
-                              (('Vc', 'Hc'), centers, "a UT3Variations' .data[:2] is the form of (Vc, Hc), and "
+                              (('Vc', 'Hc'), centers, "a UT3BasePoint's .centers is (Vc, Hc), and "
                                'ufv_conversions.t3variations_to_ut3variations(centers, N=%(N)d, nD=%(nD)d, '
                                'nU=%(nU)d, rL=%(rL)d, rR=%(rR)d) converts ragged centers at this frame\'s widths'
                                % widths)):

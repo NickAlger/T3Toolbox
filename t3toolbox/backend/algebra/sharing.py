@@ -480,6 +480,7 @@ class SharedFrameData:
     svd_U:      tuple  # per nontrivial group: left factor of thin SVD of M_g,  shape=C+(sum_nU, q)
     svd_s:      tuple  # per nontrivial group: singular values of M_g = the group spectrum s_g, C+(q,)
     svd_Vt:     tuple  # per nontrivial group: right factor of thin SVD of M_g, shape=C+(q, n_g)
+    layout:     str = 'ragged'   # static; 'ragged' (fv_shared_frame_data) or 'uniform' (ufv_shared_frame_data)
 
 
 def fv_shared_frame_data(
@@ -1015,11 +1016,12 @@ def ufv_shared_frame_data(
     '''
     masked_centers = ufv_masking.ufv_apply_variations_masks(
         tuple(centers) + (frame_data[4], ufv_masking.ufv_variation_masks(frame_data[5])))
-    return fv_shared_frame_data(tuple(ufv_masking.ufv_apply_frame_masks(frame_data)), masked_centers, groups)
+    ragged_form = fv_shared_frame_data(tuple(ufv_masking.ufv_apply_frame_masks(frame_data)), masked_centers, groups)
+    return dc.replace(ragged_form, layout='uniform')
 
 
 def ufv_share_tucker_variations(
-        variations_data,   # UT3Variations .data: (tkv_sc, ttv_sc, shape, (4 masks)); stack = K + C
+        variations_data,   # uniform variations .data: (tkv_sc, ttv_sc, shape, (4 masks)); stack = K + C
         shared_data:    'SharedFrameData',    # the frame's UNIFORM companion (ufv_shared_frame_data)
         rcond:          float = None,         # relative clip on the group spectrum; None -> dtype eps * max dim
 ):  # -> tied variations .data (same masks; padded rows come back exactly zero)
@@ -1039,7 +1041,7 @@ def ufv_share_tucker_variations(
 
 
 def ufv_share_tucker_variations_corewise(
-        variations_data,   # UT3Variations .data at the corewise (B,G,G,G) frame; stack = K + C
+        variations_data,   # uniform variations .data at the corewise (B,G,G,G) frame; stack = K + C
         groups:         typ.Tuple[typ.Tuple[int, ...], ...],  # static; canonical (validate_sharing)
 ):  # -> tied variations .data (per-group drift-form mean; same masks)
     '''The uniform twin of :py:func:`fv_share_tucker_variations_corewise` (the corewise tied post-pass):
@@ -1053,7 +1055,7 @@ def ufv_share_tucker_variations_corewise(
 
 
 def ufv_tied_variations_residual(
-        variations_data,    # UT3Variations .data: (tkv_sc, ttv_sc, shape, (4 masks)); stack = K + C
+        variations_data,    # uniform variations .data: (tkv_sc, ttv_sc, shape, (4 masks)); stack = K + C
         shared_data:    'SharedFrameData',  # the frame's UNIFORM companion (ufv_shared_frame_data)
         rcond:          typ.Optional[float] = None,  # relative clip on the group spectrum; None -> dtype eps
 ) -> NDArray:  # shape = K + C; relative deviation per stack element (0 == already tied)
@@ -1207,7 +1209,7 @@ if jax_available:
     # aux_data -- so a companion crossing a jit boundary keeps a stable, static structure key.
     jax.tree_util.register_pytree_node(
         SharedFrameData,
-        lambda s: ((s.centers, s.svd_U, s.svd_s, s.svd_Vt), (s.groups, s.row_splits)),
+        lambda s: ((s.centers, s.svd_U, s.svd_s, s.svd_Vt), (s.groups, s.row_splits, s.layout)),
         lambda aux, ch: SharedFrameData(groups=aux[0], row_splits=aux[1], centers=ch[0],
-                                          svd_U=ch[1], svd_s=ch[2], svd_Vt=ch[3]),
+                                          svd_U=ch[1], svd_s=ch[2], svd_Vt=ch[3], layout=aux[2]),
     )

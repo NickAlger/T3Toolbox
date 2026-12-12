@@ -40,7 +40,6 @@ import t3toolbox.safety as safety
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
-import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.frame_variations_format as bvf
 import t3toolbox.uniform_frame_variations_format as ubv
 import t3toolbox.backend.sampling.apply as bapply
@@ -57,7 +56,6 @@ import t3toolbox.backend.algebra.fv_conversions as fv_conversions
 import t3toolbox.backend.algebra.tv_operations as tv_operations
 from t3toolbox.backend.optimization.fitting import LeastSquaresOracle, LeastSquaresBatch
 
-import _centers                                 # the centers of a carrier frame
 from _typing_laws import JetLaw, InputLaw, assert_law, law_error
 
 SHAPE, TUCKER, TT = (4, 5, 3), (2, 3, 2), (1, 2, 2, 1)
@@ -79,8 +77,8 @@ def _uframe(frame):
     return ubv.UT3Frame.from_t3frame(bvf.T3Frame(*frame))
 
 
-def _uvariations(variations):
-    return ubv.UT3Variations.from_t3variations(tuple(variations))
+def _utangent(frame, variations):
+    return ubv.UT3Tangent.from_t3tangent(t3m.T3Tangent(bvf.T3Frame(*frame), tuple(variations)))
 
 
 def _upoint(x):
@@ -132,7 +130,7 @@ def forwards_and_tangents(kind, order):
          lambda b, s, p: _ragged(getattr(_upoint(b), kind)(_pv(s, order), **o))),
         ('tv_%s' % kind, 'frame', 'variations', lambda b, s, p: getattr(m, 'tv_%s' % kind)(b, p, s, **o)),
         ('utv_%s' % kind, 'frame', 'variations',
-         lambda b, s, p: _unpacked(kind, getattr(utvs, 'utv_%s' % kind)(_uframe(b).data, _uvariations(p).data,
+         lambda b, s, p: _unpacked(kind, getattr(utvs, 'utv_%s' % kind)(_uframe(b).data, _utangent(b, p)._variations,
                                                                          _packed(s, order), **o))),
         ('t3_%s_corewise_tangent' % kind, 'point', 'core',
          lambda b, s, p: getattr(m, 't3_%s_corewise_tangent' % kind)(b, s, p, **o)),
@@ -142,7 +140,7 @@ def forwards_and_tangents(kind, order):
         ('T3Tangent.%s' % kind, 'frame', 'variations',
          lambda b, s, p: getattr(t3m.T3Tangent(bvf.T3Frame(*b), tuple(p)), kind)(s, **o)),
         ('UT3Tangent.%s' % kind, 'frame', 'variations',
-         lambda b, s, p: _ragged(getattr(ut3m.UT3Tangent(_uframe(b), _uvariations(p)), kind)(_pv(s, order), **o))),
+         lambda b, s, p: _ragged(getattr(_utangent(b, p), kind)(_pv(s, order), **o))),
         ('TuckerTensorTrain.%s_corewise_tangent' % kind, 'point', 'core',
          lambda b, s, p: getattr(T(*b), '%s_corewise_tangent' % kind)(s, p, **o)),
         ('UniformTuckerTensorTrain.%s_corewise_tangent' % kind, 'point', 'core',
@@ -158,6 +156,7 @@ class Fixture(unittest.TestCase):
         np.random.seed(31)
         self.x = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT)
         self.frame = t3m.MANIFOLD.base_point(self.x).frame.data
+        self.centers = t3m.MANIFOLD.base_point(self.x).centers
         zero = t3m.T3Tangent.zeros(t3m.MANIFOLD.base_point(self.x).frame).coordinates
         self.variations = (tuple(self.rng.standard_normal(V.shape) for V in zero[0]),
                            tuple(self.rng.standard_normal(H.shape) for H in zero[1]))
@@ -359,11 +358,11 @@ class TestTheOracle(Fixture):
         weight = [0.5 + self.rng.random(s) for s in shapes]          # per entry: a full edge for probe
         return (y, weight) if kind == 'probe' else (y[0], weight[0])
 
-    def query(self, kind, order, base, sample, y, weight, directions):
+    def query(self, kind, order, base, centers, sample, y, weight, directions):
         oracle = LeastSquaresOracle()
         drawn = LeastSquaresBatch(kind, order, sample, y, full_weight=weight).take(self.INDICES)
         self.assertEqual(float(drawn.minibatch_scale), 2.0)
-        values, _ = oracle.query(base, drawn, self.WANT, **directions, centers=_centers.of(base))
+        values, _ = oracle.query(base, drawn, self.WANT, **directions, centers=centers)
         return values
 
     def full_sample(self, kind, order):
@@ -394,6 +393,8 @@ class TestTheOracle(Fixture):
             y, weight = self.data(kind, order, (6,))
             base = self.frame if base_name == 'frame' else self.x.data
             moved_base = law.frame(base) if base_name == 'frame' else law.tucker(base)
+            centers = self.centers if base_name == 'frame' else None
+            moved_centers = law.variations(centers) if base_name == 'frame' else None
             directions = self.directions(base_name)
             drawn_index = None if kind != 'entries' else tuple(m[self.INDICES] for m in sample)
             meas = self.measurement(kind, drawn_index)
@@ -407,9 +408,9 @@ class TestTheOracle(Fixture):
                 return f, blocks(g), blocks(JtJp), Jp_norm_sq, blocks(Kp), meas(Jp), meas(r), rb, yb, fres
             with self.subTest(kind=kind, base=base_name):
                 with safety.unsafe():
-                    assert_law(self, lambda b, s, y, w, dd: self.query(kind, order, b, s, y, w, dd),
-                               (base, sample, y, weight, directions),
-                               (moved_base, sample if kind == 'entries' else law.inputs(sample), moved_y, moved_weight,
+                    assert_law(self, lambda b, c, s, y, w, dd: self.query(kind, order, b, c, s, y, w, dd),
+                               (base, centers, sample, y, weight, directions),
+                               (moved_base, moved_centers, sample if kind == 'entries' else law.inputs(sample), moved_y, moved_weight,
                                 self.moved_directions(law, directions)), move_out, rtol=1e-11)
 
     def test_the_jet_law(self):
@@ -419,13 +420,14 @@ class TestTheOracle(Fixture):
             sample = self.full_sample(kind, order)
             y, weight = self.data(kind, order, (6,))
             base = self.frame if base_name == 'frame' else self.x.data
+            centers = self.centers if base_name == 'frame' else None
             directions = self.directions(base_name)
 
             def move_out(out):
                 f, g, JtJp, Jp_norm_sq, Kp, Jp, r, rb, yb, fres = out
                 return f, g, JtJp, Jp_norm_sq, Kp, law.P(Jp), law.P(r), rb, yb, fres
             with self.subTest(kind=kind, order=order, base=base_name):
-                assert_law(self, lambda s, y, w: self.query(kind, order, base, s, y, w, directions),
+                assert_law(self, lambda s, y, w: self.query(kind, order, base, centers, s, y, w, directions),
                            (sample, y, weight), (law.inputs(sample), law.P(y), law.P_star(weight)), move_out,
                            rtol=1e-11)
 
@@ -470,9 +472,9 @@ class TestTheEngineTypeColumn(Fixture):
                                            tuple(self.rng.standard_normal(L.shape) for L in self.frame[2]))) \
             if base_name == 'frame' else dict(core_directions=self.core)
 
-        def run(base, sample, y, weight, dd):
+        def run(base, centers, sample, y, weight, dd):
             return sv.sampling_variables(kind, base, sample, names, order=order, y=y, full_weight=weight, **dd,
-                                         centers=_centers.of(base))
+                                         centers=centers)
         return run, directions
 
     def public(self, kind, base_name):
@@ -492,8 +494,9 @@ class TestTheEngineTypeColumn(Fixture):
                 self.rng.standard_normal(F + W)
             weight = jax_free_like(self.rng, y)
             base = self.frame if base_name == 'frame' else self.x.data
-            out = run(base, sample, y, weight, dd)
-            moved = run(base, law.inputs(sample), law.P(y), law.P_star(weight), dd)
+            centers = self.centers if base_name == 'frame' else None
+            out = run(base, centers, sample, y, weight, dd)
+            moved = run(base, centers, law.inputs(sample), law.P(y), law.P_star(weight), dd)
             mover = {'P': law.P, 'Y*': law.P, 'Y flipped': law.P_star_flipped, 'P* flipped': law.P_star_flipped,
                      'X*': lambda v: v}
             for name, a, b in zip(names, out, moved):
@@ -515,8 +518,10 @@ class TestTheEngineTypeColumn(Fixture):
             base = self.frame if base_name == 'frame' else self.x.data
             moved_base = law.frame(base) if base_name == 'frame' else law.tucker(base)
             moved_dd = TestTheOracle.moved_directions(law, dd)
-            out = run(base, sample, y, weight, dd)
-            moved = run(moved_base, law.inputs(sample), meas(y), dual(weight), moved_dd)
+            centers = self.centers if base_name == 'frame' else None
+            moved_centers = law.variations(centers) if base_name == 'frame' else None
+            out = run(base, centers, sample, y, weight, dd)
+            moved = run(moved_base, moved_centers, law.inputs(sample), meas(y), dual(weight), moved_dd)
             for name, a, b in zip(names, out, moved):
                 index, size, kind_of = column[name]
                 mover = {'P': lambda v: v, 'P* flipped': lambda v: v, 'Y*': meas, 'Y flipped': dual,
@@ -536,7 +541,7 @@ class TestTheEngineTypeColumn(Fixture):
                 self.rng.standard_normal(F + W)
             weight = jax_free_like(self.rng, y)
             with self.subTest(kind=kind, order=order):
-                assert_law(self, lambda s, y, w: run(self.x.data, s, y, w, dd), (sample, y, weight),
+                assert_law(self, lambda s, y, w: run(self.x.data, None, s, y, w, dd), (sample, y, weight),
                            (law.inputs(sample), law.P(y), law.P_star(weight)), lambda v: v, rtol=1e-11)
 
 

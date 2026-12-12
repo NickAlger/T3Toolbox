@@ -35,9 +35,7 @@ exactly). Three choices follow.
    TT center the construction returns beside its frame, which pairs with the stored `U_i` exactly. Matrix
    products only, exact to roundoff. A re-SVD would face sign and degenerate-block hazards (symmetric
    tensors have repeated `Γ` eigenvalues), and a re-sweep reproduces the construction's signs only on the
-   same arrays, not on a frame converted between layers. (Code that has only a frame whose end cores
-   hold the point recovers the centers by the right-to-left zipper of the left chain against the right
-   chain, `H_i = L_i Z_{i+1}`: `fv_centers_from_carrier_frame`, temporary.)
+   same arrays, not on a frame converted between layers. (A base point holds its centers, so the companion is built from it directly.)
 3. **The companion holds a thin SVD of the stacked `M_g = concat_i(S_iᵀ)`, not a Cholesky or Gram
    factorization.** Squaring destroys the trailing spectrum in float32 (measured below). The SVD also
    solves the projection with sensitivity `κ_g` rather than the normal equations' `κ_g²`, and gives a

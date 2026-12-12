@@ -186,7 +186,8 @@ def _inside_jax_trace():
     global _trace_probe
     try:
         if _trace_probe is None:
-            _trace_probe = jax.numpy.zeros(1)
+            with jax.ensure_compile_time_eval():   # a concrete array even when first made inside a trace
+                _trace_probe = jax.numpy.zeros(1)
         return isinstance(_trace_probe + _trace_probe, jax.core.Tracer)
     except Exception:
         return False

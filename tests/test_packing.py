@@ -24,10 +24,9 @@ import t3toolbox.backend.sampling.packing as packing
 import t3toolbox.backend.sampling.sampling_variables as sv
 import t3toolbox.manifold as t3m
 import t3toolbox.tucker_tensor_train as t3
-import t3toolbox.uniform_manifold as uniform_manifold
+import t3toolbox.uniform_frame_variations_format as ubv
 import t3toolbox.uniform_tucker_tensor_train as ut3
 
-import _centers                                 # the centers of a carrier frame
 
 try:
     import jax
@@ -647,7 +646,8 @@ class TestTheRuleAgreesWithTheEngine(unittest.TestCase):
                 rng = np.random.default_rng(0)
                 np.random.seed(0)
                 x = t3.TuckerTensorTrain.randn(SHAPE, (2, 3, 2), (1, 2, 2, 1), stack_shape=C)
-                frame = t3m.MANIFOLD.base_point(x).frame.data
+                base = t3m.MANIFOLD.base_point(x)
+                frame, centers = base.frame.data, base.centers
                 m, F = len(order), tuple(n + 1 for n in order)
                 if kind == 'entries':
                     sample = np.stack([rng.integers(0, N, size=RULE_W) for N in SHAPE])
@@ -677,7 +677,7 @@ class TestTheRuleAgreesWithTheEngine(unittest.TestCase):
                         checker = (lambda: data_check(kind, y, ragged, order, C)) if which == 'y' else \
                             (lambda: full_check(kind, full, ragged, order, C))
                         engine = lambda: sv.sampling_variables(kind, frame, tuple(sample), ('f',), order=order, y=y,
-                                                               full_weight=full, centers=_centers.of(frame))
+                                                               full_weight=full, centers=centers)
                         with self.subTest(kind=kind, order=order, C=C, object=which, change=change):
                             self.assertEqual(expected, _verdict(checker))
                             self.assertEqual(expected, _verdict(engine))
@@ -701,7 +701,7 @@ class TestFrameStackShape(unittest.TestCase):
             x = t3.TuckerTensorTrain.randn(SHAPE, (2, 3, 2), (1, 2, 2, 1), stack_shape=C)
             ux = ut3.UniformTuckerTensorTrain.from_t3(x)
             forms = {'ragged frame': t3m.MANIFOLD.base_point(x).frame.data, 'ragged point': x.data,
-                     'uniform frame': uniform_manifold.UNIFORM_MANIFOLD.frame(ux).data, 'uniform point': ux.data}
+                     'uniform frame': ubv.ut3_orthogonal_representations(ux).frame.data, 'uniform point': ux.data}
             for label, frame in forms.items():
                 with self.subTest(C=C, form=label):
                     got = sv.frame_stack_shape(frame)
