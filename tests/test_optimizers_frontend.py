@@ -12,7 +12,6 @@ import numpy as np
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
-import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.backend.algebra.sharing as bsharing
 import t3toolbox.optimizers as topt
 from t3toolbox.backend.base.common import jax_available
@@ -359,19 +358,17 @@ class TestFrontendUniformOptimizers(unittest.TestCase):
                              np.random.default_rng(5), batch_size=40, max_iter=400)
         self.assertIsInstance(x_m, ut3.UniformTuckerTensorTrain)
         self.assertLess(self._true_err(x_m), 0.4 * e0)
-        x_a, _ = topt.adam(ut3m.UNIFORM_COREWISE, self.oracle, self.ubatch, self.uX0,
+        x_a, _ = topt.adam(t3m.COREWISE, self.oracle, self.ubatch, self.uX0,
                            np.random.default_rng(5), batch_size=40, lr=2e-2, max_iter=500)
         self.assertIsInstance(x_a, ut3.UniformTuckerTensorTrain)
         self.assertLess(self._true_err(x_a), 0.4 * e0)
 
-    def test_representation_geometry_must_match(self):
-        """A uniform x0 with a ragged geometry (or a ragged x0 with a uniform geometry) is a structural
-        error -- the geometry must match x0's representation. (The manifold geometry serves both layers: only the
-        corewise geometries are layer-bound.)"""
-        with self.assertRaises(ValueError):   # uniform x0 + ragged geometry
-            topt.newton_cg(t3m.COREWISE, self.oracle, self.ubatch, self.uX0, max_newton=1)
-        with self.assertRaises(ValueError):   # ragged x0 + uniform geometry
-            topt.newton_cg(ut3m.UNIFORM_COREWISE, self.oracle, self.batch, self.X0, max_newton=1)
+    def test_every_geometry_serves_both_layers(self):
+        """COREWISE, like MANIFOLD, serves both layers: the result is in x0's representation."""
+        y, _ = topt.newton_cg(t3m.COREWISE, self.oracle, self.ubatch, self.uX0, max_newton=1)
+        self.assertIsInstance(y, ut3.UniformTuckerTensorTrain)
+        y, _ = topt.newton_cg(t3m.COREWISE, self.oracle, self.batch, self.X0, max_newton=1)
+        self.assertIsInstance(y, t3.TuckerTensorTrain)
 
     def test_nonminimal_x0_handled_transparently(self):
         """The frontend reduces a non-minimal x0 to minimal ranks (uniform_minimal) transparently -- unlike
@@ -411,6 +408,59 @@ class TestReview20260822Frontend(unittest.TestCase):
         x_min = t3.TuckerTensorTrain.randn((4, 5, 3), (2, 2, 2), (1, 2, 2, 1))
         x_opt, _ = topt.newton_cg(t3m.MANIFOLD, self.oracle, self.batch, x_min, max_newton=1)
         self.assertEqual(x_opt.ranks, x_min.ranks)
+
+
+class TestTheStart(unittest.TestCase):
+    """What the frontend does to ``x0`` before the backend: a shared geometry runs from its base point (``x0``'s
+    factors tied), a manifold geometry from minimal ranks, a corewise one from the cores it was given; on both
+    layers alike."""
+
+    def setUp(self):
+        np.random.seed(21)
+        rng = np.random.default_rng(21)
+        self.shape = (5, 4, 5)
+        ww = [rng.standard_normal((40, N)) for N in self.shape]
+        y = t3.TuckerTensorTrain.randn(self.shape, (2, 3, 2), (1, 2, 2, 1)).share((0, 1, 0)).probe(ww)
+        self.oracle, self.batch = LeastSquaresOracle(), LeastSquaresBatch('probe', (), ww, y)
+        self.runs = {
+            'gradient_descent': lambda g, b, x, reg=None: topt.gradient_descent(g, self.oracle, b, x, reg, n_iter=2),
+            'newton_cg': lambda g, b, x, reg=None: topt.newton_cg(g, self.oracle, b, x, reg, max_newton=2),
+            'mc_sgd': lambda g, b, x, reg=None: topt.mc_sgd(g, self.oracle, b, x, np.random.default_rng(0), 20, reg,
+                                                            max_iter=2),
+            'adam': lambda g, b, x, reg=None: topt.adam(g, self.oracle, b, x, np.random.default_rng(0), 20, reg,
+                                                        max_iter=2),
+        }
+
+    def assert_same_tensor(self, a, b):
+        a, b = np.asarray(a.to_dense()), np.asarray(b.to_dense())
+        self.assertLess(float(np.linalg.norm(a - b)), 1e-10 * float(np.linalg.norm(b)))
+
+    def test_shared_manifold_from_an_untied_start(self):
+        labels = (0, 1, 0)
+        geom = t3m.shared(t3m.MANIFOLD, labels)
+        x0 = t3.TuckerTensorTrain.randn(self.shape, (2, 3, 2), (1, 2, 2, 1))           # untied
+        tied = t3.TuckerTensorTrain(*bsharing.t3_tie_tucker_factors(x0.data, labels))
+        for name, run in self.runs.items():
+            with self.subTest(name), warnings.catch_warnings():
+                warnings.simplefilter('ignore')
+                ragged, _ = run(geom, self.batch, x0)
+                self.assert_same_tensor(ragged, run(geom, self.batch, tied)[0])
+                ub, pack = self.batch.pack(), ut3.UniformTuckerTensorTrain.from_t3
+                uniform, _ = run(geom, ub, pack(x0))
+                self.assert_same_tensor(uniform, run(geom, ub, pack(tied))[0])
+                if name != 'adam':      # adam's moments are coordinates: the layers' gauges differ on the manifold
+                    self.assert_same_tensor(uniform, ragged)
+
+    def test_corewise_from_a_non_minimal_start(self):
+        x0 = t3.TuckerTensorTrain.randn(self.shape, (3, 3, 3), (1, 4, 4, 1))           # TT ranks above minimal
+        self.assertFalse(x0.has_minimal_ranks)
+        reg = topt.IdentityRegularizer(1e-2)
+        for name, run in self.runs.items():
+            with self.subTest(name):
+                ragged, _ = run(t3m.COREWISE, self.batch, x0, reg)
+                uniform, _ = run(t3m.COREWISE, self.batch.pack(), ut3.UniformTuckerTensorTrain.from_t3(x0), reg)
+                self.assertEqual(tuple(uniform.to_t3().tt_ranks), tuple(x0.tt_ranks))   # the cores it was given
+                self.assert_same_tensor(uniform, ragged)
 
 
 class TestFrontendHeadsAndKeywords(unittest.TestCase):
@@ -667,20 +717,23 @@ class _Twin(typ.NamedTuple):
 
 def _twin(geometry, oracle, batch, x0):
     """The backend twin of a frontend call, built independently of ``optimizers._setup``: the backend geometry
-    (shared: ``with_sharing``), ``x0`` reduced to minimal ranks (on a manifold geometry; always on the uniform
-    layer), the batch packed for a uniform ``x0``."""
+    (shared: ``with_sharing``), ``x0`` tied (shared) and reduced to minimal ranks (on a manifold geometry), the batch
+    packed for a uniform ``x0``."""
     import t3toolbox.backend.optimization.geometry as bgeo
     import t3toolbox.backend.optimization.uniform_fitting as ufit
-    import t3toolbox.shared_geometry as sg
-    sharing = geometry.sharing if isinstance(geometry, (sg.SharedGeometry, t3m.SharedManifoldGeometry)) else None
-    base = (geometry.base if isinstance(geometry, sg.SharedGeometry)
+    sharing = geometry.sharing if isinstance(geometry, (t3m.CorewiseGeometry, t3m.SharedManifoldGeometry)) else None
+    base = (t3m.COREWISE if isinstance(geometry, t3m.CorewiseGeometry)
             else t3m.MANIFOLD if isinstance(geometry, t3m.SharedManifoldGeometry) else geometry)
+    if sharing is not None:                                          # the shared base point: x0 tied
+        x0 = (ut3.UniformTuckerTensorTrain(*bsharing.ut3_tie_tucker_factors(x0.data, sharing)[:3], x0.masks)
+              if isinstance(x0, ut3.UniformTuckerTensorTrain)
+              else t3.TuckerTensorTrain(*bsharing.t3_tie_tucker_factors(x0.data, sharing)))
+    manifold = isinstance(base, t3m.ManifoldGeometry)
     if isinstance(x0, ut3.UniformTuckerTensorTrain):
-        x = ufit.uniform_minimal(x0, sharing=sharing)
+        x = ufit.uniform_minimal(x0, sharing=sharing) if manifold else x0
         cls = bgeo.UniformManifoldGeometryOps if isinstance(base, t3m.ManifoldGeometry) else bgeo.UniformCorewiseGeometryOps
         return _Twin(cls.from_point(x.data, sharing), (x.data[0], x.data[1]),
                      ufit.pack_batch(batch, x.N))
-    manifold = isinstance(base, t3m.ManifoldGeometry)
     geom = bgeo.ManifoldGeometryOps() if manifold else bgeo.CorewiseGeometryOps()
     if sharing is not None:
         geom = geom.with_sharing(sharing, x0.shape)
@@ -745,7 +798,6 @@ class TestFrontendExactNewton(unittest.TestCase):
         power, and for Gauss-Newton; and the uniform Gauss-Newton run likewise."""
         import t3toolbox.backend.optimization.optimizers as bopt
         import t3toolbox.uniform_tucker_tensor_train as ut3
-        import t3toolbox.uniform_manifold as ut3m
         oracle, batch, restart = _restart_problem(40)
         runs = [dict(hessian='exact'),
                 dict(hessian='exact', curvature_damping=0.0, cg_forcing_power=1.0, tr_radius0=0.3),
@@ -802,7 +854,6 @@ class TestFrontendExactNewton(unittest.TestCase):
         """The backend's structural rules, through the frontend: ``curvature_damping`` with Gauss-Newton or on a
         corewise geometry, ``tr_radius0`` with the line search, an unknown ``step_control``; the exact Hessian
         runs on both shared geometries (the shared manifold's tied lift: S7) and on their uniform twins (S9)."""
-        import t3toolbox.shared_geometry as sg
         import t3toolbox.backend.algebra.sharing as bsharing
         oracle, batch, restart = _restart_problem(30)
         call = lambda geom, x, **kw: topt.newton_cg(geom, oracle, F.frontend_batch(batch, x), x,
@@ -822,18 +873,18 @@ class TestFrontendExactNewton(unittest.TestCase):
         setup.assert_not_called()
         tied = t3.TuckerTensorTrain(*bsharing.t3_tie_tucker_factors(restart.data, (0, 0, 1)))
         utied = ut3.UniformTuckerTensorTrain.from_t3(tied)
-        for geom, x in ((sg.shared_manifold((0, 0, 1)), tied), (sg.shared_corewise((0, 0, 1)), tied),
-                        (sg.shared(t3m.MANIFOLD, (0, 0, 1)), utied),
-                        (sg.shared(ut3m.UNIFORM_COREWISE, (0, 0, 1)), utied)):
+        for geom, x in ((t3m.shared(t3m.MANIFOLD, (0, 0, 1)), tied), (t3m.shared(t3m.COREWISE, (0, 0, 1)), tied),
+                        (t3m.shared(t3m.MANIFOLD, (0, 0, 1)), utied),
+                        (t3m.shared(t3m.COREWISE, (0, 0, 1)), utied)):
             with self.subTest(geometry=repr(geom)):
                 _, stats = call(geom, x, hessian='exact')      # (uniform: skip the 'auto' estimate)
                 self.assertEqual(stats['history'][0]['hessian'], 'exact')
         with self.assertRaisesRegex(ValueError, 'curvature_damping must be >= 0'):
-            call(sg.shared_manifold((0, 0, 1)), tied, hessian='exact', curvature_damping=-1.0)
+            call(t3m.shared(t3m.MANIFOLD, (0, 0, 1)), tied, hessian='exact', curvature_damping=-1.0)
         with self.assertRaisesRegex(ValueError, 'curvature_damping must be >= 0'):
-            call(sg.shared(t3m.MANIFOLD, (0, 0, 1)), utied, hessian='exact', curvature_damping=-1.0)
+            call(t3m.shared(t3m.MANIFOLD, (0, 0, 1)), utied, hessian='exact', curvature_damping=-1.0)
         with self.assertRaisesRegex(ValueError, 'no effect on a corewise geometry'):
-            call(sg.shared(ut3m.UNIFORM_COREWISE, (0, 0, 1)), utied, hessian='exact', curvature_damping=1e-6)
+            call(t3m.shared(t3m.COREWISE, (0, 0, 1)), utied, hessian='exact', curvature_damping=1e-6)
 
     def test_zero_padded_shared_restart_through_the_frontend(self):
         """T22 through the frontend (S7): ``newton_cg(shared_manifold((0, 0, 1)), ..., hessian='exact')`` from a
@@ -842,9 +893,8 @@ class TestFrontendExactNewton(unittest.TestCase):
         its backend twin (``_twin``), bit for bit. |W| = 40 here (the backend T22 uses 60); observed 8
         outer steps, 0 rejected, 31 CG iterations."""
         import t3toolbox.backend.optimization.optimizers as bopt
-        import t3toolbox.shared_geometry as sg
         oracle, batch, restart = _shared_restart_problem(40)
-        geom = sg.shared_manifold((0, 0, 1))
+        geom = t3m.shared(t3m.MANIFOLD, (0, 0, 1))
         xf, sf = topt.newton_cg(geom, oracle, F.frontend_batch(batch, restart), restart, max_newton=40, hessian='exact')
         h = sf['history']
         self.assertEqual(sf['stop_reason'], 'gradient')
@@ -868,10 +918,9 @@ class TestFrontendExactNewton(unittest.TestCase):
         |W| = 40 (the ragged frontend twin above); observed 11 outer steps, 0 rejected, 44 CG iterations (ragged
         8 / 0 / 31), the same final objective."""
         import t3toolbox.backend.optimization.optimizers as bopt
-        import t3toolbox.shared_geometry as sg
         oracle, batch, restart = _shared_restart_problem(40)
         urestart = ut3.UniformTuckerTensorTrain.from_t3(restart)
-        geom = sg.shared(t3m.MANIFOLD, (0, 0, 1))
+        geom = t3m.shared(t3m.MANIFOLD, (0, 0, 1))
         xf, sf = topt.newton_cg(geom, oracle, F.frontend_batch(batch, urestart), urestart, max_newton=40,
                                 hessian='exact')
         h = sf['history']
@@ -885,7 +934,7 @@ class TestFrontendExactNewton(unittest.TestCase):
         self.assertEqual(sf['losses'], sb['losses'])
         self.assertTrue(_histories_equal(sf['history'], sb['history']))
         self.assertTrue(all(np.array_equal(a, b) for a, b in zip(xf.data[:2], xb)))
-        _, sr = topt.newton_cg(sg.shared_manifold((0, 0, 1)), oracle, F.frontend_batch(batch, restart), restart,
+        _, sr = topt.newton_cg(t3m.shared(t3m.MANIFOLD, (0, 0, 1)), oracle, F.frontend_batch(batch, restart), restart,
                                max_newton=40, hessian='exact')
         self.assertLess(abs(sf['losses'][-1] - sr['losses'][-1]) / sr['losses'][-1], 1e-9)   # the same minimizer
 
@@ -1201,12 +1250,11 @@ class TestReview4aChecks(unittest.TestCase):
         unsafe mode too, ragged, uniform and shared."""
         import t3toolbox.fitting as fitting
         import t3toolbox.safety as safety
-        import t3toolbox.shared_geometry as sg
         ux = ut3.UniformTuckerTensorTrain.from_t3(self.x)
-        for geometry, x in ((t3m.COREWISE, self.x), (ut3m.UNIFORM_COREWISE, ux),
-                            (sg.shared_corewise((0, 1, 0)), self.x.share((0, 1, 0)))):
+        for geometry, x in ((t3m.COREWISE, self.x), (t3m.COREWISE, ux),
+                            (t3m.shared(t3m.COREWISE, (0, 1, 0)), self.x.share((0, 1, 0)))):
             with self.subTest(geometry=type(geometry).__name__, layer=type(x).__name__):
-                frame = geometry.frame(x)
+                frame = t3m.MANIFOLD.base_point(x)                            # a frame: the manifold's base point
                 batch = self.batch.pack(N=x.N) if x is ux else self.batch     # the batch in the point's form
                 for unsafe in (False, True):
                     with self.assertRaisesRegex(ValueError, 'frame= needs a manifold geometry'):
@@ -1222,12 +1270,11 @@ class TestReview4aChecks(unittest.TestCase):
         skips the check."""
         import t3toolbox.fitting as fitting
         import t3toolbox.safety as safety
-        import t3toolbox.shared_geometry as sg
         sharing = (0, 1, 0)
         tied = self.x.share(sharing)
         ux, utied = (ut3.UniformTuckerTensorTrain.from_t3(a) for a in (self.x, tied))
         for base, untied, good in ((t3m.MANIFOLD, self.x, tied), (t3m.MANIFOLD, ux, utied)):
-            geometry = sg.shared(base, sharing)
+            geometry = t3m.shared(base, sharing)
             start = base.base_point                                            # both layers: a base point
             batch = self.batch.pack(N=untied.N) if untied is ux else self.batch   # uniform: packed
             calls = (('local_model', lambda x, f: fitting.local_model(geometry, self.oracle, batch, x, frame=f)),
@@ -1274,13 +1321,12 @@ class TestReview4aChecks(unittest.TestCase):
         """The frontend model's ``retract`` on a shared manifold geometry is the geometry's retraction with the
         companion the build computed (``backend.geom_aux``), bit for bit the one recomputed from the frame."""
         import t3toolbox.fitting as fitting
-        import t3toolbox.shared_geometry as sg
         from unittest import mock
         sharing = (0, 1, 0)
         tied = self.x.share(sharing)
         for base, x in ((t3m.MANIFOLD, tied), (t3m.MANIFOLD, ut3.UniformTuckerTensorTrain.from_t3(tied))):
             with self.subTest(layer=type(x).__name__):
-                geometry = sg.shared(base, sharing)
+                geometry = t3m.shared(base, sharing)
                 batch = self.batch.pack(N=x.N) if isinstance(x, ut3.UniformTuckerTensorTrain) else self.batch
                 model = fitting.local_model(geometry, self.oracle, batch, x)
                 p = geometry.riesz(model._base_point, model.gradient, shared_data=model.backend.geom_aux)

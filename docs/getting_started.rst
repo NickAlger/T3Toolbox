@@ -139,7 +139,7 @@ label per mode; equal labels share one Tucker factor. A symmetric target is the 
 	>>> b = A.apply(ww)
 	>>> x0 = t3t.TuckerTensorTrain.zeros(A.shape, xs.tucker_ranks, xs.tt_ranks)
 	>>> batch = t3t.LeastSquaresBatch('apply', (), ww, b)
-	>>> x_fit, stats = t3t.newton_cg(t3t.shared_manifold((0, 0, 0)), t3t.LeastSquaresOracle(), batch, x0, max_newton=30)
+	>>> x_fit, stats = t3t.newton_cg(t3t.shared(t3t.MANIFOLD, (0, 0, 0)), t3t.LeastSquaresOracle(), batch, x0, max_newton=30)
 	>>> rel = np.linalg.norm(x_fit.to_dense() - A.to_dense()) / np.linalg.norm(A.to_dense())
 	>>> print(bool(np.all(x_fit.has_shared_tucker_factors((0, 0, 0)))), bool(rel < 1e-3))
 	True True

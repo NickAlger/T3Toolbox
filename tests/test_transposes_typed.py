@@ -42,6 +42,7 @@ from _typing_laws import JetLaw, InputLaw, assert_law
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'oracle_sweeps'))
 import oracle as dense_oracle                    # noqa: E402  the dense misfit (misfit_full) and S_taylor
+import _corewise as _cwd
 
 SHAPE, TUCKER, TT = (4, 5, 3), (2, 3, 2), (1, 2, 2, 1)
 W = (3,)
@@ -170,14 +171,16 @@ def families(kind, order):
          lambda b, s, c, dd: getattr(_uframe(b), '%s_transpose' % kind)(_pv(s, order), _pv(c), **o).coordinates,
          'packed'),
         ('TT corewise transpose', 'point',
-         lambda b, s, c, dd: getattr(T(*b), '%s_corewise_transpose' % kind)(s, c, **o), 'tucker'),
+         lambda b, s, c, dd: getattr(T(*b), '%s_corewise_transpose' % kind)(s, c, **o).coordinates, 'tucker'),
         ('TT corewise hessian', 'point',
-         lambda b, s, c, dd: getattr(T(*b), '%s_corewise_hessian' % kind)(s, c, dd, **o), 'tucker'),
+         lambda b, s, c, dd: getattr(T(*b), '%s_corewise_hessian' % kind)(
+             s, c, _cwd.direction(T(*b), dd), **o).coordinates, 'tucker'),
         ('UTT corewise transpose', 'point',
-         lambda b, s, c, dd: getattr(_upoint(b), '%s_corewise_transpose' % kind)(_pv(s, order), _pv(c), **o), 'packed'),
+         lambda b, s, c, dd: getattr(_upoint(b), '%s_corewise_transpose' % kind)(_pv(s, order), _pv(c),
+                                                                                 **o).coordinates, 'packed'),
         ('UTT corewise hessian', 'point',
-         lambda b, s, c, dd: getattr(_upoint(b), '%s_corewise_hessian' % kind)(_pv(s, order), _pv(c),
-                                                                               _upoint(dd).data[:2], **o),
+         lambda b, s, c, dd: getattr(_upoint(b), '%s_corewise_hessian' % kind)(
+             _pv(s, order), _pv(c), _cwd.direction(_upoint(b), _upoint(dd).data[:2]), **o).coordinates,
          'packed'),
     ]
     if kind == 'entries':
@@ -276,7 +279,7 @@ class TestTheGradientOfAWeightedFit(unittest.TestCase):
             z = forward(x)
             r = [zi - yi for zi, yi in zip(z, drawn.y)] if kind == 'probe' else z - drawn.y
             o = {} if kind == 'entries' else {'order': order}
-            gB, gG = getattr(x, '%s_corewise_transpose' % kind)(drawn.sample, drawn.data_metric(r), **o)
+            gB, gG = getattr(x, '%s_corewise_transpose' % kind)(drawn.sample, drawn.data_metric(r), **o).coordinates
             dense_sample = drawn.sample if kind == 'entries' else ([s[0] for s in drawn.sample],
                                                                      [s[1] for s in drawn.sample])
 

@@ -9,23 +9,22 @@ frontend geometry, the objective's **oracle** (e.g. :py:class:`~t3toolbox.fittin
 of data (e.g. :py:class:`~t3toolbox.fitting.LeastSquaresBatch`) and the start. This layer (1) takes the batch in
 ``x0``'s form (ragged for a ``TuckerTensorTrain``, packed once with :py:meth:`~t3toolbox.fitting.LeastSquaresBatch.pack`
 for a ``UniformTuckerTensorTrain``, of its mode sizes and ``N``) and checks it (``batch.check``, structural, before any
-work), (2) maps the geometry to the backend one and reduces ``x0`` to minimal ranks (a manifold geometry; always on the
-uniform layer), (3) hands the backend the batch's ``.data``, (4) calls the backend optimizer on the raw cores, and (5)
+work), (2) maps the geometry to the backend one, ties ``x0``'s factors on a shared geometry (the geometry's base
+point) and, on a manifold geometry, reduces ``x0`` to minimal ranks (the same tensor; a corewise geometry keeps
+the cores it was given), (3) hands the backend the batch's ``.data``, (4) calls the backend optimizer on the raw cores, and (5)
 re-wraps the result. Design: ``docs/contributor/fitting_internals.md`` §"Backend-first".
 
 **Two representations, inferred from** ``x0`` (the library-wide ragged/uniform dispatch):
 
-* a **ragged** ``TuckerTensorTrain`` x0 (with ``manifold.MANIFOLD`` or ``COREWISE``) -- the optimizer runs on
-  the raw cores; the frame is re-orthogonalized internally each step.
-* a **uniform** ``UniformTuckerTensorTrain`` x0 (with ``manifold.MANIFOLD`` or
-  ``uniform_manifold.UNIFORM_COREWISE``) -- the optimizer runs on the packed supercore pair (``lax.scan`` over
-  the mode axis; the speed path). The uniform path requires a **minimal-rank** start; it calls
+* a **ragged** ``TuckerTensorTrain`` x0 -- the optimizer runs on the raw cores; on a manifold geometry the frame is
+  re-orthogonalized internally each step.
+* a **uniform** ``UniformTuckerTensorTrain`` x0 -- the optimizer runs on the packed supercore pair (``lax.scan`` over
+  the mode axis; the speed path). On a manifold geometry the uniform path requires a **minimal-rank** start; it calls
   :py:func:`~t3toolbox.backend.optimization.uniform_fitting.uniform_minimal` transparently so a frontend user
   never meets that requirement.
 
-A manifold geometry (``MANIFOLD``, ``shared(MANIFOLD, sharing)``) serves both representations; a corewise geometry
-must match ``x0``'s (a uniform x0 with ``COREWISE``, or a ragged one with ``UNIFORM_COREWISE``, is a structural
-error). The result is returned in the same representation as ``x0``.
+Every geometry (``MANIFOLD``, ``COREWISE``, ``shared(...)`` of one) serves both representations. The result is
+returned in the same representation as ``x0``.
 
 **``use_jit=True``** (an explicit kwarg on ``mc_sgd`` / ``adam`` / ``newton_cg``) opts into jax: the
 optimizer **auto-converts** ``x0`` and the batch onto jax and jit-compiles, so the result comes
@@ -97,15 +96,18 @@ class _Setup:
 
 def _setup(geometry, batch, x0: Point, who: str) -> _Setup:
     """The frontend's work before a backend optimizer: the layer check, the batch's form, mode sizes and ``N`` against
-    x0 and its check (structural, before any work: :py:func:`~t3toolbox.fitting.prepare_batch`), x0's reduction to
-    minimal ranks (which keeps the padded width N), the backend geometry, and the batch's ``.data``."""
+    x0 and its check (structural, before any work: :py:func:`~t3toolbox.fitting.prepare_batch`), x0's factors tied on a
+    shared geometry, its reduction to minimal ranks on a manifold geometry (which keeps the padded width N), the backend
+    geometry, and the batch's ``.data``."""
     _fitting._require_layer(geometry, x0)
     bbatch = _fitting.prepare_batch(batch, x0, who)
     sharing = _fitting._sharing_of(geometry)
-    if isinstance(x0, ut3.UniformTuckerTensorTrain):
-        x0 = uf.uniform_minimal(x0, sharing=sharing)          # transparent SHARED-minimal reduction (no-op if minimal)
-    elif _fitting._is_manifold(geometry):
-        x0 = _ragged_minimal(x0, sharing)                     # mirror of uniform_minimal (no-op if minimal)
+    x0 = _fitting._tied(geometry, x0)                         # a shared geometry's base point (tied x0: a fixed point)
+    if _fitting._is_manifold(geometry):                       # the manifold: x0 at minimal ranks, the same tensor
+        if isinstance(x0, ut3.UniformTuckerTensorTrain):      #   (a corewise geometry keeps the cores it was given)
+            x0 = uf.uniform_minimal(x0, sharing=sharing)      # transparent SHARED-minimal reduction (no-op if minimal)
+        else:
+            x0 = _ragged_minimal(x0, sharing)                 # mirror of uniform_minimal (no-op if minimal)
     return _Setup(_fitting.backend_geometry(geometry, x0), x0, (x0.data[0], x0.data[1]), bbatch)
 
 
@@ -170,11 +172,10 @@ def gradient_descent(
     """Fit by steepest descent (Cauchy step + Armijo line search) on ``geometry``: minimize ``oracle``'s objective on
     ``batch`` (plus ``regularizer``'s ``ρ(x)``).
 
-    Accepts a ragged ``TuckerTensorTrain`` (with ``manifold.MANIFOLD`` / ``COREWISE``) or a uniform
-    ``UniformTuckerTensorTrain`` (with ``manifold.MANIFOLD`` / ``uniform_manifold.UNIFORM_COREWISE``); the
-    representation is inferred from ``x0`` and returned in kind. **Eager only**: there is no ``use_jit`` here (that
-    kwarg lives on :py:func:`mc_sgd` / :py:func:`adam` / :py:func:`newton_cg`); this is the reference/pedagogical
-    optimizer, ``newton_cg`` the performance path. ``on_line_search_failure`` ('stop' default / 'accept') controls
+    Accepts a ragged ``TuckerTensorTrain`` or a uniform ``UniformTuckerTensorTrain`` with any geometry (``MANIFOLD``,
+    ``COREWISE``, ``shared(...)`` of one); the representation is inferred from ``x0`` and returned in kind. **Eager
+    only**: there is no ``use_jit`` here (that kwarg lives on :py:func:`mc_sgd` / :py:func:`adam` /
+    :py:func:`newton_cg`); this is the reference/pedagogical optimizer, ``newton_cg`` the performance path. ``on_line_search_failure`` ('stop' default / 'accept') controls
     Armijo-exhaustion behavior as in :py:func:`newton_cg`, and ``g0_reference`` picks the reference ``‖g0‖`` of the
     relative stop as there (by default the zero tensor of ``x0``'s ranks on a manifold geometry).
     ``g0_reference='cone'`` and its six ``cone_*`` options (``cone_oversampling``, ``cone_oversampled_passes``,
@@ -204,7 +205,7 @@ def gradient_descent(
 
 
 def mc_sgd(
-        geometry,                       # ragged/uniform MANIFOLD (intended) / COREWISE (must match x0)
+        geometry,                       # MANIFOLD (intended), COREWISE, or shared(...) of one
         oracle,                         # the objective
         batch,                          # its full data (with n_measurements / take for the default draw)
         x0:       Point,                # initial point
@@ -229,7 +230,7 @@ def mc_sgd(
 
 
 def adam(
-        geometry,                       # ragged/uniform COREWISE (intended) / MANIFOLD (must match x0)
+        geometry,                       # COREWISE (intended), MANIFOLD, or shared(...) of one
         oracle,                         # the objective
         batch,                          # its full data (with n_measurements / take for the default draw)
         x0:       Point,                # initial point
@@ -323,7 +324,7 @@ def _old_point_data(
 
 
 def newton_cg(
-        geometry,                   # ragged/uniform MANIFOLD (intended) / COREWISE (must match x0)
+        geometry,                   # MANIFOLD (intended), COREWISE, or shared(...) of one
         oracle,                     # the objective, e.g. LeastSquaresOracle()
         batch,                      # its data, e.g. LeastSquaresBatch('probe', (1,), affine_jet(ww, pp), y)
         x0:                     Point,    # initial point (zero is fine on the manifold)
@@ -391,8 +392,8 @@ def newton_cg(
     predicts the objective clearly better (below; its default step control is the trust region too).
     ``tr_radius0`` is the initial trust radius and ``curvature_damping`` the exact Hessian's lift damping
     (relative to ``‖X‖``; ``None`` = the geometry's default); each raises where it would have no effect. The
-    exact Hessian is implemented for every sampling kind, on every geometry (``MANIFOLD`` / ``COREWISE``, their
-    uniform twins, and the shared wrappers of all four); it needs an oracle that supplies ``Kp`` (the
+    exact Hessian is implemented for every sampling kind, on every geometry (``MANIFOLD``, ``COREWISE`` and
+    ``shared(...)`` of each, on both layers); it needs an oracle that supplies ``Kp`` (the
     least-squares oracle does). Details,
     stop reasons and the trust-region rules: the backend :py:func:`t3toolbox.backend.optimization.optimizers.newton_cg`.
 

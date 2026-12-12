@@ -34,9 +34,9 @@ print(np.allclose(u.gauged().to_dense(), U))
 
 # --- What safe mode checks ---
 
-corewise_frame = t3t.COREWISE.frame(x)
-print(corewise_frame.is_orthogonal())
+scaled_frame = t3t.T3Frame(*[tuple(2.0 * core for core in store) for store in frame.data])
+print(scaled_frame.is_orthogonal())
 try:
-    t3t.MANIFOLD.randn(corewise_frame)
+    t3t.MANIFOLD.randn(scaled_frame)
 except ValueError as e:
     print('ValueError:', e)

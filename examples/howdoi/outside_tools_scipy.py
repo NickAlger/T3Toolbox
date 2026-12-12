@@ -36,11 +36,11 @@ for _ in range(3):
 
 p = t3t.MANIFOLD.randn(frame).to_vector()  # gauged
 q = t3t.MANIFOLD.randn(frame).to_vector()
-r = t3t.COREWISE.randn(frame).to_vector()  # not gauged
+r = t3t.MANIFOLD.randn(frame, entrywise=True).to_vector()  # not gauged
 print(np.isclose(p @ matvec(q), q @ matvec(p)))
 print(np.isclose(p @ matvec(r), r @ matvec(p)))
 
-g = t3t.COREWISE.randn(frame)  # not gauged
+g = t3t.MANIFOLD.randn(frame, entrywise=True)  # not gauged
 _, info = cg(M, g.to_vector(), rtol=1e-10, maxiter=300)
 print(info)
 _, info = cg(M, g.gauged().to_vector(), rtol=1e-10)

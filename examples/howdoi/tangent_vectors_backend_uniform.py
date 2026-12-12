@@ -9,7 +9,7 @@ https://nickalger.github.io/T3Toolbox/howdoi/tangent_vectors.html
 
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend.algebra import ufv_conversions, ufv_operations, ut3_constructors, utv_operations
+from t3toolbox.backend.algebra import ufv_conversions, ufv_operations, ut3_constructors, ut3_operations, utv_operations
 from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 
 np.random.seed(0)
@@ -55,8 +55,7 @@ s = utv_operations.utv_corewise_inner(us, us, 1) ** 0.5  # one norm per vector; 
 ns = (us[0] / s[..., None, None], us[1] / s[..., None, None, None]) + us[2:]
 print(np.allclose(np.linalg.norm(dense(ns).reshape(3, -1), axis=1), 1.0))
 
-corewise_frame = t3t.UNIFORM_COREWISE.frame(t3t.UniformTuckerTensorTrain.from_t3(
-    t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))))
-g = t3t.UNIFORM_COREWISE.randn(corewise_frame)
-x_step = utv_operations.utv_corewise_retract(corewise_frame.data, g.coordinates)
-print(np.allclose(ut3_to_dense(x_step), t3t.UNIFORM_COREWISE.retract(g).to_dense()))
+ux = t3t.UniformTuckerTensorTrain.from_t3(t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
+g = t3t.COREWISE.randn(ux)
+x_step = ut3_operations.ut3_corewise_add(ux.data, g.coordinates)
+print(np.allclose(ut3_to_dense(x_step), t3t.COREWISE.retract(ux, g).to_dense()))

@@ -29,12 +29,12 @@ import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
 import t3toolbox.frame_variations_format as bvf
 import t3toolbox.uniform_frame_variations_format as ubv
-import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.backend.sampling.jets as jets
 import t3toolbox.backend.sampling.packing as packing
 from t3toolbox.backend.sampling import apply as bapply
 from t3toolbox.backend.sampling import entries as bentries
 from t3toolbox.backend.sampling import probing
+import _corewise as _cwd
 
 STRUCT = ((4, 5, 3), (2, 3, 2), (1, 2, 2, 1))
 W = (3,)
@@ -81,10 +81,10 @@ class Fixture(unittest.TestCase):
         self.x = t3.TuckerTensorTrain.randn(*STRUCT)
         self.y = t3.TuckerTensorTrain.randn(*STRUCT)                    # a direction of the cores' shapes
         self.frame = t3m.MANIFOLD.base_point(self.x).frame
-        self.v = t3m.COREWISE.randn(self.frame)
+        self.v = t3m.MANIFOLD.randn(self.frame, entrywise=True)
         self.xu = ut3.UniformTuckerTensorTrain.from_t3(self.x, N=6, n=4, r=4)
         self.yu = ut3.UniformTuckerTensorTrain.from_t3(self.y, N=6, n=4, r=4)
-        self.vu = ut3m.UNIFORM_COREWISE.randn(t3m.MANIFOLD.base_point(self.xu).frame)
+        self.vu = t3m.MANIFOLD.randn(t3m.MANIFOLD.base_point(self.xu).frame, entrywise=True)
 
 
 class TestEachMethodIsItsBackendFunction(Fixture):
@@ -100,11 +100,11 @@ class TestEachMethodIsItsBackendFunction(Fixture):
                     self.assertEqual(relerr(z, getattr(m, 't3_%s' % kind)(x.data, s, **kw)), 0.0)
                     c = residual_like(kind, self.rng, z)
                     pairs = [
-                        (getattr(x, '%s_corewise_tangent' % kind)(s, y.data, **kw),
+                        (getattr(x, '%s_corewise_tangent' % kind)(s, _cwd.direction(x, y.data), **kw),
                          getattr(m, 't3_%s_corewise_tangent' % kind)(x.data, s, y.data, **kw)),
-                        (getattr(x, '%s_corewise_transpose' % kind)(s, c=c, **kw),
+                        (getattr(x, '%s_corewise_transpose' % kind)(s, c=c, **kw).coordinates,
                          getattr(m, 't3_%s_corewise_transpose' % kind)(x.data, s, c, **kw)),
-                        (getattr(x, '%s_corewise_hessian' % kind)(s, c=c, core_directions=y.data, **kw),
+                        (getattr(x, '%s_corewise_hessian' % kind)(s, c=c, core_directions=_cwd.direction(x, y.data), **kw).coordinates,
                          getattr(m, 't3_%s_corewise_hessian' % kind)(x.data, s, c, y.data, **kw)),
                     ]
                     for got, ref in pairs:
@@ -138,8 +138,8 @@ class TestEachMethodIsItsBackendFunction(Fixture):
                         su = ut3.PackedVectors(su, x.shape)
                     with self.subTest(kind=kind, order=order, sample=form):
                         for name, args in (('', ()), ('_corewise_tangent', (None,))):
-                            ref = getattr(x, kind + name)(tuple(s), *([y.data] if args else []), **kw)
-                            call = lambda: getattr(xu, kind + name)(su, *([yu.data[:2]] if args else []), **kw)
+                            ref = getattr(x, kind + name)(tuple(s), *([_cwd.direction(x, y.data)] if args else []), **kw)
+                            call = lambda: getattr(xu, kind + name)(su, *([_cwd.direction(xu, yu.data[:2])] if args else []), **kw)
                             if kind != 'entries' and form == 'ragged':        # the old form: refused (U1)
                                 with self.assertRaisesRegex(TypeError, r'ww is a PackedVectors, .*; got a (list|tuple) '
                                                                        r'\(ragged\); pack it once with '
@@ -163,10 +163,10 @@ class TestTheChecks(Fixture):
         T = t3m.T3Frame
         out = {
             'TT.%s' % kind: lambda s: getattr(x, kind)(s, **kw),
-            'TT.%s_corewise_tangent' % kind: lambda s: getattr(x, kind + '_corewise_tangent')(s, self.y.data, **kw),
+            'TT.%s_corewise_tangent' % kind: lambda s: getattr(x, kind + '_corewise_tangent')(s, _cwd.direction(x, self.y.data), **kw),
             'TT.%s_corewise_transpose' % kind: lambda s: getattr(x, kind + '_corewise_transpose')(s, c=c, **kw),
             'TT.%s_corewise_hessian' % kind: lambda s: getattr(x, kind + '_corewise_hessian')(
-                s, c=c, core_directions=self.y.data, **kw),
+                s, c=c, core_directions=_cwd.direction(x, self.y.data), **kw),
             'T3Tangent.%s' % kind: lambda s: getattr(v, kind)(s, **kw),
             'T3Frame.%s_transpose' % kind: lambda s: getattr(T, kind + '_transpose')(fr, s, c=c, **kw),
             'UT3.%s' % kind: lambda s: getattr(xu, kind)(s, **kw),
@@ -230,7 +230,7 @@ class TestTheChecks(Fixture):
                 call()
 
     def test_entries_takes_no_order_and_converts_a_nested_list(self):
-        for owner in (t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain, t3m.T3Tangent, ut3m.UT3Tangent,
+        for owner in (t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain, t3m.T3Tangent, ubv.UT3Tangent,
                       bvf.T3Frame, ubv.UT3Frame):
             for name in ('entries', 'entries_transpose', 'entries_corewise_transpose', 'entries_corewise_tangent',
                          'entries_corewise_hessian', 'entries_ambient_transpose'):
@@ -244,9 +244,9 @@ class TestTheChecks(Fixture):
             'UT3.entries': lambda i: self.xu.entries(i),
             'UT3Tangent.entries': lambda i: self.vu.entries(i),
             'UT3Tangent.entries_transpose': lambda i: self.vu.frame.entries_transpose(i, c=c),
-            'UT3.entries_corewise_transpose': lambda i: self.xu.entries_corewise_transpose(i, c=c),
-            'UT3.entries_corewise_tangent': lambda i: self.xu.entries_corewise_tangent(i, self.yu.data[:2]),
-            'UT3.entries_corewise_hessian': lambda i: self.xu.entries_corewise_hessian(i, c, self.yu.data[:2]),
+            'UT3.entries_corewise_transpose': lambda i: self.xu.entries_corewise_transpose(i, c=c).coordinates,
+            'UT3.entries_corewise_tangent': lambda i: self.xu.entries_corewise_tangent(i, _cwd.direction(self.xu, self.yu.data[:2])),
+            'UT3.entries_corewise_hessian': lambda i: self.xu.entries_corewise_hessian(i, c, _cwd.direction(self.xu, self.yu.data[:2])).coordinates,
         }
         for name, call in uniform.items():
             with self.subTest(method=name, index='a nested list'):
@@ -256,38 +256,52 @@ class TestTheChecks(Fixture):
         pairs = [
             (self.x.entries(as_list), self.x.entries(tuple(idx))),
             (self.v.entries(as_list), self.v.entries(tuple(idx))),
-            (self.x.entries_corewise_transpose(as_list, c=c), self.x.entries_corewise_transpose(tuple(idx), c=c)),
-            (self.x.entries_corewise_tangent(as_list, self.y.data), self.x.entries_corewise_tangent(tuple(idx), self.y.data)),
+            (self.x.entries_corewise_transpose(as_list, c=c).coordinates, self.x.entries_corewise_transpose(tuple(idx), c=c).coordinates),
+            (self.x.entries_corewise_tangent(as_list, _cwd.direction(self.x, self.y.data)), self.x.entries_corewise_tangent(tuple(idx), _cwd.direction(self.x, self.y.data))),
             (t3.TuckerTensorTrain.entries_ambient_transpose(as_list, self.x.shape, c=c),
              t3.TuckerTensorTrain.entries_ambient_transpose(tuple(idx), self.x.shape, c=c)),
             (t3m.T3Frame.entries_transpose(self.frame, as_list, c=c).coordinates,
              t3m.T3Frame.entries_transpose(self.frame, tuple(idx), c=c).coordinates),
-            (self.x.entries_corewise_hessian(as_list, c, self.y.data),
-             self.x.entries_corewise_hessian(tuple(idx), c, self.y.data)),
+            (self.x.entries_corewise_hessian(as_list, c, _cwd.direction(self.x, self.y.data)).coordinates,
+             self.x.entries_corewise_hessian(tuple(idx), c, _cwd.direction(self.x, self.y.data)).coordinates),
         ]
         for k, (a, b) in enumerate(pairs):
             with self.subTest(pair=k):
                 self.assertEqual(relerr(a, b), 0.0)
 
-    def test_a_direction_is_a_pair_of_core_sequences(self):
+    def test_a_direction_is_a_corewise_tangent_of_the_layer(self):
+        """A direction in the cores is a corewise tangent of the receiver's layer, of its core shapes: anything else (a
+        tensor, a manifold tangent, raw arrays, a covector, the other layer's vector) is a ``TypeError`` naming the class;
+        a vector of other core shapes or masks a ``ValueError``."""
         ww = sample_of('probe', self.rng)
         c = [np.zeros(W + (N,)) for N in STRUCT[0]]
+        g = self.x.probe_corewise_transpose(ww, c=c)                       # a covector
+        dyu = _cwd.direction(self.xu, self.yu.data[:2])
         wrong = {'TuckerTensorTrain': self.y, 'UniformTuckerTensorTrain': self.yu, 'T3Tangent': self.v,
-                 'three parts': self.y.data + (self.y.data[0],), 'a pair of arrays': (np.zeros(3), np.zeros(3))}
+                 'raw core tuples': self.y.data, 'a covector': g, 'the uniform vector': dyu}
         for label, d in wrong.items():
             for name, call in (('tangent', lambda: self.x.probe_corewise_tangent(ww, d)),
-                               ('hessian', lambda: self.x.probe_corewise_hessian(ww, c=c, core_directions=d))):
+                               ('hessian', lambda: self.x.probe_corewise_hessian(ww, c=c, core_directions=d)),
+                               ('pushforward', lambda: self.x.pushforward(d))):
                 with self.subTest(case=label, method=name):
-                    with self.assertRaisesRegex(TypeError, r'pass y\.data'):
+                    with self.assertRaisesRegex(TypeError, r'(core_directions|v) must be a T3CorewiseTangent'):
                         call()
-        uwrong = {'UniformTuckerTensorTrain': self.yu, 'its whole .data': self.yu.data,
-                  'TuckerTensorTrain': self.y, 'ragged core tuples': self.y.data}
+        uw = ut3.PackedVectors.pack(ww, N=self.xu.N)
+        uwrong = {'UniformTuckerTensorTrain': self.yu, 'its supercores': self.yu.data[:2],
+                  'the ragged vector': _cwd.direction(self.x, self.y.data),
+                  'a covector': self.xu.probe_corewise_transpose(uw, ut3.PackedVectors.pack(c, N=self.xu.N))}
         for label, d in uwrong.items():
             with self.subTest(case=label, method='uniform tangent'):
-                with self.assertRaisesRegex(TypeError, r'pass y\.data\[:2\]'):
-                    self.xu.probe_corewise_tangent(ut3.PackedVectors.pack(ww, N=self.xu.N), d)
-        self.x.probe_corewise_tangent(ww, list(self.y.data))                  # a list pair is fine
-        self.xu.probe_corewise_tangent(ut3.PackedVectors.pack(ww, N=self.xu.N), self.yu.data[:2])
+                with self.assertRaisesRegex(TypeError, r'core_directions must be a UT3CorewiseTangent'):
+                    self.xu.probe_corewise_tangent(uw, d)
+        other = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 2, 2), (1, 2, 2, 1))   # other core shapes
+        with self.assertRaisesRegex(ValueError, 'core shapes'):
+            self.x.probe_corewise_tangent(ww, _cwd.direction(other, other.data))
+        wider = ut3.UniformTuckerTensorTrain.from_t3(self.y, N=6, n=4, r=5)        # other padded widths
+        with self.assertRaisesRegex(ValueError, 'padded cores'):
+            self.xu.probe_corewise_tangent(uw, _cwd.direction(wider, wider.data[:2]))
+        self.x.probe_corewise_tangent(ww, _cwd.direction(self.x, self.y.data))
+        self.xu.probe_corewise_tangent(uw, dyu)
 
 
 class TestTheCorewiseHessianMethods(Fixture):
@@ -300,7 +314,8 @@ class TestTheCorewiseHessianMethods(Fixture):
             with self.subTest(kind=kind):
                 s = tuple(sample_of(kind, self.rng))
                 c = residual_like(kind, self.rng, getattr(self.x, kind)(s))
-                H = lambda d: getattr(self.x, kind + '_corewise_hessian')(s, c=c, core_directions=d)
+                H = lambda d: getattr(self.x, kind + '_corewise_hessian')(
+                    s, c=c, core_directions=_cwd.direction(self.x, d)).coordinates
                 self.assertLess(abs(dot(self.y.data, H(z.data)) - dot(z.data, H(self.y.data))),
                                 1e-12 * max(abs(dot(self.y.data, H(z.data))), 1.0))
 
@@ -316,13 +331,14 @@ class TestTheCorewiseHessianMethods(Fixture):
                     c = residual_like(kind, self.rng, getattr(self.x, kind)(s, **kw))
                     at = lambda t: t3.TuckerTensorTrain(*[tuple(a + t * b for a, b in zip(p, q))
                                                          for p, q in zip(self.x.data, self.y.data)])
-                    G = [leaves(getattr(at(t), kind + '_corewise_transpose')(s, c=c, **kw)) for t in ts]
+                    G = [leaves(getattr(at(t), kind + '_corewise_transpose')(s, c=c, **kw).coordinates) for t in ts]
                     slope = []
                     for j in range(len(G[0])):
                         stack = np.stack([g[j].ravel() for g in G])                    # (2d, size)
                         coef = np.polynomial.polynomial.polyfit(ts, stack, 2 * d - 1)  # (2d, size)
                         slope.append(coef[1].reshape(G[0][j].shape))
-                    H = getattr(self.x, kind + '_corewise_hessian')(s, c=c, core_directions=self.y.data, **kw)
+                    H = getattr(self.x, kind + '_corewise_hessian')(
+                        s, c=c, core_directions=_cwd.direction(self.x, self.y.data), **kw).coordinates
                     self.assertLess(relerr(H, slope), 1e-9)
 
 
@@ -336,12 +352,15 @@ class TestTheSumFlag(Fixture):
                 su = s if kind == 'entries' else ut3.PackedVectors.pack(s, N=self.xu.N)     # the uniform call's
                 cu = ut3.PackedVectors.pack(c, N=self.xu.N) if kind == 'probe' else c
                 calls = [          # (the call, the axis of W: 0 on core tuples, 1 on supercores, after d)
-                    (lambda f: getattr(self.x, kind + '_corewise_transpose')(tuple(s), c=c, sum_over_samples=f), 0),
-                    (lambda f: getattr(self.x, kind + '_corewise_hessian')(tuple(s), c=c, core_directions=self.y.data,
-                                                                          sum_over_samples=f), 0),
+                    (lambda f: getattr(self.x, kind + '_corewise_transpose')(tuple(s), c=c,
+                                                                            sum_over_samples=f).coordinates, 0),
+                    (lambda f: getattr(self.x, kind + '_corewise_hessian')(
+                        tuple(s), c=c, core_directions=_cwd.direction(self.x, self.y.data),
+                        sum_over_samples=f).coordinates, 0),
                     (lambda f: getattr(t3m.T3Frame, kind + '_transpose')(self.frame, tuple(s), c=c,
                                                                            sum_over_samples=f).coordinates, 0),
-                    (lambda f: getattr(self.xu, kind + '_corewise_transpose')(su, c=cu, sum_over_samples=f), 1),
+                    (lambda f: getattr(self.xu, kind + '_corewise_transpose')(su, c=cu,
+                                                                             sum_over_samples=f).coordinates, 1),
                 ]
                 for k, (call, axis) in enumerate(calls):
                     kept, summed = leaves(call(False)), leaves(call(True))
@@ -393,8 +412,8 @@ class TestNoSymmetricProblem(Fixture):
         """At ``d = 3`` the probe corewise and ambient transposes are not symmetric in ``ww`` and the residual: a
         call with the two swapped (an old positional call) gives different numbers."""
         ww, zt = sample_of('probe', self.rng), sample_of('probe', self.rng)
-        right = self.x.probe_corewise_transpose(ww, c=zt)
-        swapped = self.x.probe_corewise_transpose(zt, c=ww)
+        right = self.x.probe_corewise_transpose(ww, c=zt).coordinates
+        swapped = self.x.probe_corewise_transpose(zt, c=ww).coordinates
         self.assertGreater(relerr(swapped, right), 1e-2)
         right = t3.TuckerTensorTrain.probe_ambient_transpose(ww, c=zt, sum_over_samples=True)
         swapped = t3.TuckerTensorTrain.probe_ambient_transpose(zt, c=ww, sum_over_samples=True)

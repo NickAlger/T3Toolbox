@@ -103,5 +103,5 @@ different manifold from one at another rank, so the rank belongs in the object's
 - **Backend frames and tangents as types that carry shape and masks**, so that a geometry could be
   stateless. Not taken: the backend's data would stop being plain tuples of arrays.
 - **Sharing as a wrapper class in the backend.** It is a `groups` field on the geometry, so shared
-  and unshared run one code path. The frontend `SharedGeometry` remains as the constructor users
+  and unshared run one code path. The frontend `shared(geometry, sharing)` remains as the constructor users
   see.

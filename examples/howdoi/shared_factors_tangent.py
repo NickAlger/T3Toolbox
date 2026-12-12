@@ -16,7 +16,7 @@ np.random.seed(0)
 sharing = (0, 0, 1)
 x = t3t.TuckerTensorTrain.randn((10, 10, 12), (3, 3, 2), (1, 2, 2, 1)).share(sharing, max_tucker_ranks=3)
 
-geom = t3t.shared_manifold(sharing)
+geom = t3t.shared(t3t.MANIFOLD, sharing)
 p = geom.base_point(x)
 frame = p.frame
 u = geom.randn(p)  # a random tied vector
@@ -74,12 +74,12 @@ print(geom.base_point(y).to_t3().allclose(y))
 
 # --- The corewise geometry ---
 
-cgeom = t3t.shared_corewise(sharing)
-cframe = cgeom.frame(x)
-c = cgeom.project(t3t.COREWISE.randn(cframe))
+cgeom = t3t.shared(t3t.COREWISE, sharing)
+g = x.apply_corewise_transpose([np.random.randn(5, N) for N in x.shape], np.random.randn(5))   # a covector
+c = cgeom.riesz(g)  # the tied vector that represents it
 dB = c.tucker_coordinates
-print(np.allclose(dB[0], dB[1]))
+print(np.allclose(dB[0], dB[1]), np.allclose(dB[0], (g.tucker_coordinates[0] + g.tucker_coordinates[1]) / 2))
 
-x_c = cgeom.retract(c)
+x_c = cgeom.retract(x, c)
 print(x_c.tucker_cores[0] is x_c.tucker_cores[1])
 print(np.allclose(x_c.tucker_cores[0], x.tucker_cores[0] + dB[0]))

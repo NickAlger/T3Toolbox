@@ -8,7 +8,7 @@ A geometry bundles the chart-level choices an optimizer needs and nothing else: 
 (a frame and the point's centers at it), the Riesz map ``riesz`` (``Pi``), the ``retract``, the coordinate
 ``inner``, and the optional per-frame ``precompute`` companion. The members that need the point take the centers
 beside the frame: the frame alone does not determine the point. The frontend twins are
-:py:class:`t3toolbox.manifold.ManifoldGeometry` / ``CorewiseGeometry`` and their uniform counterparts;
+:py:class:`t3toolbox.manifold.ManifoldGeometry` and ``CorewiseGeometry``, which serve both layers;
 these are the check-free versions a raw-``.data`` user calls directly.
 
 **Parameters are fields, not closures.** Each geometry is a frozen dataclass whose fields *are* its
@@ -1165,7 +1165,7 @@ def _uniform_additive_retraction(
 @dc.dataclass(frozen=True, eq=False)
 class UniformCorewiseGeometryOps(ValueHashedFields):
     """The uniform **corewise** geometry at a fixed rank -- the raw-supercore twin of
-    :py:data:`t3toolbox.uniform_manifold.UNIFORM_COREWISE`.
+    :py:data:`t3toolbox.manifold.COREWISE` on uniform data.
 
     As :py:class:`CorewiseGeometryOps`: the frame is the point, no gauge, additive retraction; and as
     :py:class:`UniformManifoldGeometryOps`, the rank structure is held here because the optimizer state

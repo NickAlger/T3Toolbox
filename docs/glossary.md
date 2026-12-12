@@ -267,13 +267,19 @@ different pages are collected at the end, in [Symbols](#symbols).
   at a frame, held as coordinates `γ` in the frame's slots: `v ↦ γ · (v's gauged coordinates)` (`pair`). The
   transposes of the sampling maps return one; the Riesz map turns it into a vector.
   [Transposes](transposes.md)
-- **`COREWISE`** (`CorewiseGeometry`, `CorewiseGeometryOps`). The Euclidean geometry of the raw cores: corewise frame,
-  identity projection, additive retraction. Its Gauss-Newton Hessian is gauge-singular.
-  [Choosing a geometry](fitting_and_optimization.md#24-choosing-a-geometry)
+- **`COREWISE`** (`CorewiseGeometry`, `shared(COREWISE, s)`; backend `CorewiseGeometryOps`). The flat geometry of the
+  core space, on both layers: a point is a T3's cores, a vector a **corewise vector**; the metric is the coordinate
+  dot, the Riesz map the identity (the group mean when shared), the retraction the addition of cores. Its
+  Gauss-Newton Hessian is gauge-singular. [Choosing a geometry](fitting_and_optimization.md#24-choosing-a-geometry)
 - **corewise frame** (`(B, G, G, G)`; `t3_corewise_frame`; also: (2026.4.0: `(U, G, G, G)`)). The non-orthonormal frame
-  whose up, left and right cores are the TT cores `G` and whose down cores are the Tucker cores `B`, so a tangent is a
-  raw core perturbation. `COREWISE` uses it.
-  [Corewise transpose](transposes.md#corewise--xapply_corewise_transposec-ww-sum_over_probes--instance)
+  whose up, left and right cores are the TT cores `G` and whose down cores are the Tucker cores `B`; its tangents'
+  tensors are the **pushforward** of core directions. A backend function; the frontend core space has no frame.
+  [Corewise transpose](transposes.md#corewise--xapply_corewise_transposeww-c-sum_over_samples--instance)
+- **corewise vector, covector** (`T3CorewiseTangent`, `T3CorewiseCotangent`; uniform `UT3CorewiseTangent`,
+  `UT3CorewiseCotangent`; module `corewise_vectors`; also: core direction, `core_directions`). Arrays `(dB, dG)` of
+  the shapes of a T3's cores, with a stack in front and no frame: a vector of the core space, or a covector read as
+  `v ↦ Σ ⟨g, v⟩` (`pair`). The corewise transposes and Hessian products return covectors.
+  [Transposes](transposes.md#corewise--xapply_corewise_transposeww-c-sum_over_samples--instance)
 - **doubled-rank representation** (`T3Tangent.to_t3`, `tv_to_t3`; uniform: `UT3Tangent.to_ut3`). The tangent as one
   T3 of about twice the frame's ranks. `x + v` is `(x.as_tangent() + v).to_t3()` for a base point `x` (uniform: `.to_ut3()`; in the
   backend: add `fv_point_coordinates` to the variations first). [Frame-variations](frame_variations.md)
@@ -315,7 +321,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   [Notes](entries_apply_probe.md#4-the-riemannian--tangent-versions-and-their-transposes)
 - **gauged** (`T3Tangent.gauged`, `UT3Tangent.gauged`). The same tangent vector in coordinates
   that satisfy the **gauge conditions**: the oblique **gauge projection**. Needs an orthonormal frame.
-- **geometry** (`MANIFOLD`, `COREWISE`, `UNIFORM_COREWISE`; backend `*GeometryOps`; protocol
+- **geometry** (`MANIFOLD`, `COREWISE`, `shared(...)` of each; backend `*GeometryOps`; protocol
   `optimizers.Geometry`). Where optimization happens: the frame, the Riesz map `Π`, the retraction and the metric,
   bundled. [Choosing a geometry](fitting_and_optimization.md#24-choosing-a-geometry)
 - **geometry aux** (`precompute`, `geometry_aux`, `geom_aux`; also: companion). Per-frame data a geometry computes
@@ -346,12 +352,17 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **padded frame** (`fv_padded_frame`). A frame of `x0` (= `x_old` zero-padded) that keeps `x_old`'s frame bitwise in
   the old block of every store and fills the new block with an orthonormal completion.
   [The padded frame](aligned_padded_frame.md#the-padded-frame)
-- **pair** (`T3Cotangent.pair`). A covector applied to a tangent vector at the same frame: the vector gauged, then
-  the coordinate dot. Independent of the vector's coordinates. [Gauge a vector, or represent a covector](howdoi/tangent_vectors.md#gauge-a-vector-or-represent-a-covector)
+- **pair** (`T3Cotangent.pair`, `T3CorewiseCotangent.pair`). A covector applied to a vector: at a frame, the vector
+  gauged, then the coordinate dot (independent of the vector's coordinates); in the core space, the dot of all
+  entries. [Gauge a vector, or represent a covector](howdoi/tangent_vectors.md#gauge-a-vector-or-represent-a-covector)
 - **pinned completion** (`linalg.pinned_completion`; masked `pad_safe_pinned_completion`). The `k` columns that
   continue a fixed orthonormal block to an orthonormal set, from seeds in order: the sign-fixed Householder QR of
   `[pinned | seeds]`, with no tolerance. The hint-free start's completion.
   [Why a QR](contributor/padded_frame_internals.md#the-start-the-pad-safe-pinned-completion-and-why-a-qr)
+- **pushforward** (`TuckerTensorTrain.pushforward`, `UniformTuckerTensorTrain.pushforward`; backend `t3_pushforward`,
+  `ut3_pushforward`; also: `J v`, the tensor of a corewise vector). The derivative of `(B, G) ↦` the tensor along a
+  corewise vector `v`: the sum of the `2d` T3s with one core replaced by its direction, as a T3 of doubled ranks with
+  the point's boundary legs. [Transposes](transposes.md#corewise--xapply_corewise_transposeww-c-sum_over_samples--instance)
 - **representation dependence**. The hint-free start depends on how `x_old`'s frame is represented, slot signs and
   bases at singular-value ties included, so layers and BLAS builds differ; the aligned frame does not, up to `tol`.
   [Representation dependence](aligned_padded_frame.md#representation-dependence)
@@ -375,8 +386,8 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **seed rows** (`padded_seed`, `cone_seed`, `ZERO_FRAME_SEED`; also: keyed Gaussian stream, slot-indexed seeds). New
   slot `s` of a store is seeded by row `s` of a Gaussian stream keyed by seed, store and mode (or a group's first mode).
   [The padded frame](aligned_padded_frame.md#the-padded-frame)
-- **shared geometry** (`shared(geometry, sharing)`, `shared_manifold`, `shared_corewise`; `SharedGeometry`). Any of the
-  four geometries restricted to tied Tucker factors: projections land on the tied tangent subspace.
+- **shared geometry** (`shared(geometry, sharing)`; `SharedManifoldGeometry`, `CorewiseGeometry` with `sharing`). A
+  geometry restricted to tied Tucker factors: its vectors are tied, and its Riesz map lands on the tied subspace.
   [Optimizing over shared factors](sharing.md#optimizing-over-shared-factors)
 - **slack** (Tucker slack, TT slack; also: excess rank). Rank requested beyond what the network supports, carried as
   differences between the stores' ranks. Geometrically inert; the first retraction collapses it.
@@ -403,9 +414,9 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **tangent metric** (`T3FrameWeights`, `UT3FrameWeights`). Diagonal weights on a tangent's coordinates (`down`, `up`,
   `left`, `right`, each length `d`), absorbed into the variations but batched with the frame stack `C`.
   [`T3FrameWeights`](weighting.md#t3frameweights--a-metric-on-a-tangent)
-- **tied projection** (`Π_sh`; `shared(MANIFOLD, s).project_tied`, `SharedGeometry.project` on the other
-  geometries; also: `project_tied`). The projection onto the tied tangent subspace in the
-  geometry's own metric: a tilted post-pass on the manifold, the per-group mean on corewise.
+- **tied projection** (`Π_sh`; `shared(MANIFOLD, s).project_tied`, the Riesz map of `shared(COREWISE, s)`; also:
+  `project_tied`). The projection onto the tied tangent subspace in the geometry's own metric: a tilted post-pass on
+  the manifold, the per-group mean on corewise.
   [Optimizing over shared factors](sharing.md#optimizing-over-shared-factors)
 - **two-colour pass** (`('D', 'L')`, `('U', 'R')`; `alternate=True`). A pass updating the down and left stores, then
   one updating the up and right stores, the other colour transported; avoids the period-2 cycle of simultaneous updates.
@@ -441,8 +452,8 @@ different pages are collected at the end, in [Symbols](#symbols).
   uniform + jax path.
 - **containment** (`probe ⊃ apply ⊃ entries`). `apply` is `probe` with the free mode contracted too; `entries` is
   `apply` with one-hot vectors. [How they relate](entries_apply_probe.md#2-how-they-relate-the-containment-hierarchy)
-- **corewise transpose** (`*_corewise_transpose`). The gradient of a sampling operation with respect to a T3's own
-  cores, as a raw `(tucker_grads, tt_grads)` tuple; for Adam or L-BFGS. [Transposes](transposes.md)
+- **corewise transpose** (`*_corewise_transpose`). The derivative of a sampling operation with respect to a T3's own
+  cores, a corewise covector; for Adam or L-BFGS. [Transposes](transposes.md)
 - **data** (`data=`; `y`, also `b`). The observed measurements, laid out like the forward `S(x)`. Not the `.data` raw
   tuple. [Drive a library optimizer](fitting_and_optimization.md#21-drive-a-library-optimizer-the-common-case)
 - **draw** (`draw(rng)`, `flat_draw`; also: minibatch). A user function `rng → (sample_B, data_B)` called each step by

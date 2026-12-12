@@ -24,13 +24,11 @@ functions never check. Structural problems (shapes and ranks that do not fit) ra
 | Raise `ValueError` in your own check | [`t3t.safety.require(condition, message)`](#t3toolbox.safety.require) |
 
 **What each operation checks in safe mode.** The spelling is the same on uniform objects, with
-`UNIFORM_COREWISE` for the corewise geometry and `UT3BasePoint.padded` for the padded
-frame.
+`UT3BasePoint.padded` for the padded frame.
 
 | Operation | [Checks](#what-each-operation-checks) |
 |---|---|
 | [`u + v`](#t3toolbox.frame_variations_format.T3Tangent.__add__), [`u - v`](#t3toolbox.frame_variations_format.T3Tangent.__sub__), [`u.allclose(v)`](#t3toolbox.frame_variations_format.T3Tangent.allclose), [`u.coordinate_dot(v)`](#t3toolbox.frame_variations_format.T3Tangent.coordinate_dot), [`u.weighted_inner(v, w)`](#t3toolbox.frame_variations_format.T3Tangent.weighted_inner), [`T3Tangent.stack_tangents`](#t3toolbox.frame_variations_format.T3Tangent.stack_tangents) | the same frame |
-| [`COREWISE.inner(u, v)`](#t3toolbox.manifold.CorewiseGeometry.inner) | the same frame |
 | [`MANIFOLD.inner(u, v)`](#t3toolbox.manifold.ManifoldGeometry.inner) | the same frame, an orthogonal frame |
 | [`MANIFOLD.norm(u)`](#t3toolbox.manifold.ManifoldGeometry.norm), [`MANIFOLD.riesz`](#t3toolbox.manifold.ManifoldGeometry.riesz), [`gauged`](#t3toolbox.frame_variations_format.T3Tangent.gauged), [`project_ambient`](#t3toolbox.manifold.ManifoldGeometry.project_ambient), [`randn`](#t3toolbox.manifold.ManifoldGeometry.randn) | an orthogonal frame |
 | [`MANIFOLD.retract(p, u)`](#t3toolbox.manifold.ManifoldGeometry.retract) | `u` at the frame of `p` |
@@ -39,7 +37,8 @@ frame.
 | [`shared(MANIFOLD, sharing)`](#t3toolbox.manifold.shared): `riesz`, `project_ambient`, `randn`, `project_tied` | an orthogonal frame, tied factors (and for `riesz`, `project_tied`: the argument at the frame of `p`) |
 | `shared(MANIFOLD, sharing).retract(p, u)` | an orthogonal frame, `u` at the frame of `p`, tied factors, `u` tied |
 | `shared(MANIFOLD, sharing).transport(u, x_new)` | the base point `x_new`: an orthogonal frame, tied factors |
-| Everything else: `TuckerTensorTrain` operations, scaling a tangent vector, `to_t3`, `to_dense`, `u.coordinate_norm()`, `MANIFOLD.base_point`, `COREWISE.norm`, `COREWISE.randn`, `COREWISE.project`, `COREWISE.retract`, `shared(COREWISE, sharing)`, the checkers, the [`corewise`](#t3toolbox.backend.base.corewise) module, every backend function | nothing numerical |
+| [`shared(COREWISE, sharing).retract(x, v)`](#t3toolbox.manifold.CorewiseGeometry.retract) | tied factors, `v` tied |
+| Everything else: `TuckerTensorTrain` operations, scaling a tangent vector, `to_t3`, `to_dense`, `u.coordinate_norm()`, `MANIFOLD.base_point`, `COREWISE` and the rest of `shared(COREWISE, sharing)`, the checkers, the [`corewise`](#t3toolbox.backend.base.corewise) module, every backend function | nothing numerical |
 
 The sections run each part: [turn the checks off and on](#turn-the-checks-off-and-on),
 [what each operation checks](#what-each-operation-checks), [tolerances](#tolerances),
@@ -444,24 +443,25 @@ uy = t3t.UniformTuckerTensorTrain.from_t3(
     t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
 u = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(ux).frame)
 v = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(uy).frame)
-corewise_frame = t3t.UNIFORM_COREWISE.frame(ux)  # not an orthogonal frame
+F = t3t.MANIFOLD.base_point(ux).frame
+scaled_frame = t3t.UT3Frame(*(2.0 * core for core in F.supercores), F.shape, F.masks)  # not an orthogonal frame
 
 try:
     u + v
 except ValueError:
     print('u + v raises ValueError')
 try:
-    t3t.MANIFOLD.randn(corewise_frame)
+    t3t.MANIFOLD.randn(scaled_frame)
 except ValueError:
-    print('MANIFOLD.randn(corewise_frame) raises ValueError')
+    print('MANIFOLD.randn(scaled_frame) raises ValueError')
 with t3t.unsafe():
     print(np.allclose((u + v).to_dense(), u.to_dense() + v.to_dense()))
-    print(t3t.MANIFOLD.randn(corewise_frame).is_gauged())
+    print(t3t.MANIFOLD.randn(scaled_frame).is_gauged())
 ```
 
 ```text
 u + v raises ValueError
-MANIFOLD.randn(corewise_frame) raises ValueError
+MANIFOLD.randn(scaled_frame) raises ValueError
 False
 False
 ```
@@ -490,7 +490,7 @@ x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 F = t3t.MANIFOLD.base_point(x).frame
 frame = F.data                             # (down, up, left, right) cores
 u = t3t.MANIFOLD.randn(F).coordinates  # (tucker_variations, tt_variations), gauged
-g = t3t.COREWISE.randn(F).coordinates  # not gauged
+g = t3t.MANIFOLD.randn(F, entrywise=True).coordinates  # not gauged
 U, G = tv_operations.tv_to_dense(frame, u), tv_operations.tv_to_dense(frame, g)
 
 print(np.isclose(cw.corewise_dot(u, g), np.sum(U * G)))  # wrong, and no error
@@ -662,9 +662,8 @@ Geometries. [`MANIFOLD`](#t3toolbox.manifold.MANIFOLD):
 [`randn`](#t3toolbox.manifold.ManifoldGeometry.randn),
 [`transport`](#t3toolbox.manifold.ManifoldGeometry.transport).
 [`COREWISE`](#t3toolbox.manifold.COREWISE):
-[`randn`](#t3toolbox.manifold.CorewiseGeometry.randn).
-[`UNIFORM_COREWISE`](#t3toolbox.uniform_manifold.UNIFORM_COREWISE):
-[`frame`](#t3toolbox.uniform_manifold.UniformCorewiseGeometry.frame).
+[`retract`](#t3toolbox.manifold.CorewiseGeometry.retract).
+[`UT3Frame`](#t3toolbox.uniform_frame_variations_format.UT3Frame).
 [`UniformTuckerTensorTrain.from_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.from_t3)
 
 Backend. [`corewise_dot`](#t3toolbox.backend.base.corewise.corewise_dot);

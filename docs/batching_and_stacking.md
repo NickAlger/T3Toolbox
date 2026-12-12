@@ -482,7 +482,7 @@ an output stack; `True` sums `W` away; `K` and `C` always pass through.
 | `T3Frame.probe_transpose` | `ztildes[i]`: `W + K + C + (Nᵢ,)` | cotangent stack `W + K`, frame `C` | cotangent stack `K`, frame `C` |
 | `T3Frame.apply_transpose` / `entries_transpose` | `c`: `W + C` | cotangent stack `W`, frame `C` | cotangent stack `()`, frame `C` |
 | `TuckerTensorTrain.apply_ambient_transpose` / `entries_ambient_transpose` | `c`: `W + C` | CP factors, stack `W + C` (CP rank 1) | CP factors, stack `C` (`W` becomes the CP rank) |
-| `TuckerTensorTrain.apply_corewise_transpose` / `entries_corewise_transpose` | `c`: `W + C` | core grads, stack `W + C` | core grads, stack `C` |
+| `TuckerTensorTrain.apply_corewise_transpose` / `entries_corewise_transpose` | `c`: `W + C` | corewise covector, stack `W + C` | corewise covector, stack `C` |
 
 The `apply`/`entries` adjoints accept a `K` block in the residual too — it is optional, so a residual
 of shape `W + C` and one of shape `W + K + C` are both valid. Their forward outputs

@@ -322,7 +322,7 @@ On coordinates that are not gauged, the symmetry fails:
 ```python
 p = t3t.MANIFOLD.randn(frame).to_vector()  # gauged
 q = t3t.MANIFOLD.randn(frame).to_vector()
-r = t3t.COREWISE.randn(frame).to_vector()  # not gauged
+r = t3t.MANIFOLD.randn(frame, entrywise=True).to_vector()  # not gauged
 print(np.isclose(p @ matvec(q), q @ matvec(p)))
 print(np.isclose(p @ matvec(r), r @ matvec(p)))
 ```
@@ -337,7 +337,7 @@ converge (`info` is the iteration count). Gauge it first with
 [`gauged`](#t3toolbox.frame_variations_format.T3Tangent.gauged):
 
 ```python
-g = t3t.COREWISE.randn(frame)  # not gauged
+g = t3t.MANIFOLD.randn(frame, entrywise=True)  # not gauged
 _, info = cg(M, g.to_vector(), rtol=1e-10, maxiter=300)
 print(info)
 _, info = cg(M, g.gauged().to_vector(), rtol=1e-10)
@@ -743,8 +743,7 @@ Geometries: [`MANIFOLD`](#t3toolbox.manifold.MANIFOLD)
 ([`base_point`](#t3toolbox.manifold.ManifoldGeometry.base_point),
 [`randn`](#t3toolbox.manifold.ManifoldGeometry.randn),
 [`project_ambient`](#t3toolbox.manifold.ManifoldGeometry.project_ambient),
-[`gauged`](#t3toolbox.frame_variations_format.T3Tangent.gauged)),
-[`COREWISE.randn`](#t3toolbox.manifold.CorewiseGeometry.randn)
+[`gauged`](#t3toolbox.frame_variations_format.T3Tangent.gauged))
 
 Uniform classes: [`UniformTuckerTensorTrain`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain)
 ([`from_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.from_t3),

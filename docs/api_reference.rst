@@ -35,21 +35,20 @@ Everything below is importable directly from ``t3toolbox``.
   :py:class:`~t3toolbox.uniform_frame_variations_format.UT3Tangent`,
   :py:class:`~t3toolbox.uniform_frame_variations_format.UT3Cotangent`,
   :py:func:`~t3toolbox.uniform_frame_variations_format.ut3_orthogonal_representations` -- the uniform mirrors.
+- :py:class:`~t3toolbox.corewise_vectors.T3CorewiseTangent` / :py:class:`~t3toolbox.corewise_vectors.T3CorewiseCotangent`
+  -- a vector and a covector of the core space: arrays of a T3's core shapes, no frame (their uniform mirrors
+  :py:class:`~t3toolbox.corewise_vectors.UT3CorewiseTangent`, :py:class:`~t3toolbox.corewise_vectors.UT3CorewiseCotangent`).
+  The tensor of one at ``x`` is :py:meth:`x.pushforward(v) <t3toolbox.tucker_tensor_train.TuckerTensorTrain.pushforward>`.
 
 **Geometries**
 
 - ``MANIFOLD`` / ``COREWISE`` (in :py:mod:`~t3toolbox.manifold`) -- the Hilbert-Schmidt manifold
-  geometry and the Euclidean coordinate geometry. ``MANIFOLD`` serves ragged and uniform objects.
-- ``UNIFORM_COREWISE`` (in :py:mod:`~t3toolbox.uniform_manifold`) -- the uniform twin of ``COREWISE``.
-- :py:func:`~t3toolbox.manifold.shared` with the shorthands
-  :py:func:`~t3toolbox.shared_geometry.shared_manifold` /
-  :py:func:`~t3toolbox.shared_geometry.shared_corewise` -- wrap any of the three geometries to
-  constrain the Tucker factors equal within groups of modes (:doc:`sharing`).
+  geometry and the flat geometry of the core space. Each serves ragged and uniform objects.
+- :py:func:`~t3toolbox.manifold.shared` -- ``shared(MANIFOLD, sharing)``, ``shared(COREWISE, sharing)``: the
+  geometry with the Tucker factors equal within groups of modes (:doc:`sharing`).
 - Module-level (not at the root): the classes behind the singletons and ``shared(...)`` --
-  :py:class:`~t3toolbox.manifold.ManifoldGeometry` / :py:class:`~t3toolbox.manifold.CorewiseGeometry`,
-  :py:class:`~t3toolbox.uniform_manifold.UniformCorewiseGeometry`,
-  :py:class:`~t3toolbox.manifold.SharedManifoldGeometry`,
-  :py:class:`~t3toolbox.shared_geometry.SharedGeometry` -- and
+  :py:class:`~t3toolbox.manifold.ManifoldGeometry`, :py:class:`~t3toolbox.manifold.SharedManifoldGeometry`,
+  :py:class:`~t3toolbox.manifold.CorewiseGeometry` -- and
   :py:func:`~t3toolbox.manifold.manifold_dim` (the tangent-space dimension).
 
 **Weights**
@@ -124,7 +123,7 @@ Backend modules follow the family-prefix grammar (``t3_`` ragged tensor, ``ut3_`
   user gets the identical output).
 - **Shared Tucker factors**: :py:mod:`~t3toolbox.backend.algebra.sharing` -- partition validation, the
   tied-factor checkers, the shared-frame companion and the tied post-passes (:doc:`sharing`); the
-  frontend geometry wrapper lives in :py:mod:`~t3toolbox.shared_geometry`.
+  frontend shared geometries are in :py:mod:`~t3toolbox.manifold`.
 - **Infrastructure**: :py:mod:`~t3toolbox.backend.base.common`, :py:mod:`~t3toolbox.backend.base.corewise` (the
   layer-agnostic tree arithmetic on core tuples -- a backend-style module that lives at the top level),
   :py:func:`~t3toolbox.backend.base.contractions.contract` (the grouped-einsum interpreter --

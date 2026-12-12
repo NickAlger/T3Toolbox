@@ -363,17 +363,16 @@ this and raises; inside [`unsafe()`](#t3toolbox.safety.unsafe), or under `jit`, 
 | `MANIFOLD.retract(p, u)` | `u` at the frame of `p` |
 | `MANIFOLD.transport(u, new_frame)` | orthogonal `new_frame` |
 | `+`, `-` | the same frame |
-| `COREWISE.inner` | the same frame |
-| `to_t3`, `to_dense`, scaling, `COREWISE.norm` | nothing |
+| `to_t3`, `to_dense`, scaling | nothing |
 
-A frame from `MANIFOLD.base_point` or `T3Frame.random_orthogonal` is orthogonal. The frame of the
-corewise geometry ([below](#the-two-geometries)) is not, and the manifold operations refuse it:
+A frame from `MANIFOLD.base_point` or `T3Frame.random_orthogonal` is orthogonal. A frame with its cores
+scaled is not, and the manifold operations refuse it:
 
 ```python
-corewise_frame = t3t.COREWISE.frame(x)
-print(corewise_frame.is_orthogonal())
+scaled_frame = t3t.T3Frame(*[tuple(2.0 * core for core in store) for store in frame.data])
+print(scaled_frame.is_orthogonal())
 try:
-    t3t.MANIFOLD.randn(corewise_frame)
+    t3t.MANIFOLD.randn(scaled_frame)
 except ValueError as e:
     print('ValueError:', e)
 ```
@@ -516,17 +515,18 @@ Complete program: [tangent_vectors_corewise.py](../../examples/howdoi/tangent_ve
 A geometry bundles a choice of frame, inner product, Riesz map and retraction.
 [`MANIFOLD`](#t3toolbox.manifold.MANIFOLD) is the Riemannian geometry of the fixed-rank manifold,
 used on everything above. [`COREWISE`](#t3toolbox.manifold.COREWISE) treats the cores of `x` as
-plain parameters: a tangent vector is a change of the cores, the inner product is the dot product of
-the cores, and a step adds to the cores. It is the geometry of optimizers such as Adam that work on
-the raw cores.
+plain parameters: a vector is a change of the cores, arrays of their shapes with no frame, the inner
+product is the dot product of the arrays, and a step adds to the cores. It is the geometry of
+optimizers such as Adam that work on the raw cores.
 
 | | [`MANIFOLD`](#t3toolbox.manifold.ManifoldGeometry) | [`COREWISE`](#t3toolbox.manifold.CorewiseGeometry) |
 |---|---|---|
-| Frame | orthonormal: [`MANIFOLD.base_point(x).frame`](#t3toolbox.manifold.ManifoldGeometry.base_point) | the cores of `x`: [`COREWISE.frame(x)`](#t3toolbox.manifold.CorewiseGeometry.frame) |
-| Random vector | gauged: [`MANIFOLD.randn`](#t3toolbox.manifold.ManifoldGeometry.randn) | raw: [`COREWISE.randn`](#t3toolbox.manifold.CorewiseGeometry.randn) |
-| Inner product, norm | of the tensors (gauges first): [`MANIFOLD.inner`](#t3toolbox.manifold.ManifoldGeometry.inner), [`MANIFOLD.norm`](#t3toolbox.manifold.ManifoldGeometry.norm) | of the coordinates: [`COREWISE.inner`](#t3toolbox.manifold.CorewiseGeometry.inner), [`COREWISE.norm`](#t3toolbox.manifold.CorewiseGeometry.norm) |
-| Riesz map | [`MANIFOLD.riesz`](#t3toolbox.manifold.ManifoldGeometry.riesz): the orthogonal gauge projection of a covector | [`COREWISE.project`](#t3toolbox.manifold.CorewiseGeometry.project): the identity |
-| `retract` | [`MANIFOLD.retract`](#t3toolbox.manifold.ManifoldGeometry.retract): rounds `x + u` back to the ranks of `x` | [`COREWISE.retract`](#t3toolbox.manifold.CorewiseGeometry.retract): adds the coordinates to the cores |
+| Vector | a frame and coordinates, [`T3Tangent`](#t3toolbox.frame_variations_format.T3Tangent), at [`MANIFOLD.base_point(x).frame`](#t3toolbox.manifold.ManifoldGeometry.base_point) | arrays of the cores' shapes, [`T3CorewiseTangent`](#t3toolbox.corewise_vectors.T3CorewiseTangent); [`COREWISE.base_point(x)`](#t3toolbox.manifold.CorewiseGeometry.base_point) is `x` |
+| Random vector | gauged: [`MANIFOLD.randn(frame)`](#t3toolbox.manifold.ManifoldGeometry.randn) | Gaussian arrays: [`COREWISE.randn(x)`](#t3toolbox.manifold.CorewiseGeometry.randn) |
+| Its tensor | [`u.to_t3()`](#t3toolbox.frame_variations_format.T3Tangent.to_t3) | the derivative of the tensor along it: [`x.pushforward(g)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.pushforward) |
+| Inner product, norm | of the tensors (gauges first): [`MANIFOLD.inner`](#t3toolbox.manifold.ManifoldGeometry.inner), [`MANIFOLD.norm`](#t3toolbox.manifold.ManifoldGeometry.norm) | of the arrays: [`COREWISE.inner`](#t3toolbox.manifold.CorewiseGeometry.inner), [`COREWISE.norm`](#t3toolbox.manifold.CorewiseGeometry.norm) |
+| Riesz map | [`MANIFOLD.riesz`](#t3toolbox.manifold.ManifoldGeometry.riesz): the orthogonal gauge projection of a covector | [`COREWISE.riesz`](#t3toolbox.manifold.CorewiseGeometry.riesz): the identity |
+| `retract` | [`MANIFOLD.retract(p, u)`](#t3toolbox.manifold.ManifoldGeometry.retract): rounds `x + u` back to the ranks of `x` | [`COREWISE.retract(x, g)`](#t3toolbox.manifold.CorewiseGeometry.retract): adds the arrays to the cores |
 | `project_ambient`, `transport` | [`MANIFOLD.project_ambient`](#t3toolbox.manifold.ManifoldGeometry.project_ambient), [`MANIFOLD.transport`](#t3toolbox.manifold.ManifoldGeometry.transport) | none |
 
 ```python
@@ -538,44 +538,39 @@ np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 X = x.to_dense()
 
-frame = t3t.COREWISE.frame(x)
-g = t3t.COREWISE.randn(frame)
-G = g.to_dense()
-print(cw.corewise_equal((frame.down_tucker_cores, frame.left_tt_cores), x.data), frame.is_orthogonal())
-print(np.isclose(t3t.COREWISE.norm(g), np.linalg.norm(G)))  # a coordinate norm, not the tensor norm
+g = t3t.COREWISE.randn(x)
+print(type(g).__name__, [B.shape for B in g.tucker_coordinates])
+G = x.pushforward(g).to_dense()  # the tensor of g at x
+print(np.isclose(t3t.COREWISE.norm(g), np.linalg.norm(g.to_vector())), np.isclose(t3t.COREWISE.norm(g), np.linalg.norm(G)))
 
-x_new = t3t.COREWISE.retract(g)
+x_new = t3t.COREWISE.retract(x, g)
 print(cw.corewise_equal(x_new.data, cw.corewise_add(x.data, g.coordinates)))
-print(np.linalg.norm(t3t.COREWISE.retract(0.001 * g).to_dense() - (X + 0.001 * G)) < 0.01 * np.linalg.norm(0.001 * G))
+print(np.linalg.norm(t3t.COREWISE.retract(x, 0.001 * g).to_dense() - (X + 0.001 * G)) < 0.01 * np.linalg.norm(0.001 * G))
 ```
 
 ```text
+T3CorewiseTangent [(3, 10), (5, 11), (2, 12)]
 True False
-False
 True
 True
 ```
 
-Pair each geometry with its own frames. `MANIFOLD.retract` refuses a corewise vector, but
-`COREWISE.retract` cannot always tell a manifold vector from a corewise one, and then it returns a
-wrong point without raising:
+A vector belongs to its geometry: each refuses the other's vectors with a `TypeError`.
 
 ```python
 p = t3t.MANIFOLD.base_point(x)
 u = t3t.MANIFOLD.randn(p.frame)
-U = u.to_dense()
-try:
-    t3t.MANIFOLD.retract(p, g)
-except ValueError:
-    print('MANIFOLD.retract(p, g) raises ValueError')
-
-wrong = t3t.COREWISE.retract(0.001 * u)  # no error raised
-print(np.linalg.norm(wrong.to_dense() - (X + 0.001 * U)) > 10 * np.linalg.norm(0.001 * U))  # far from x + 0.001 u
+for name, step in (('MANIFOLD.retract(p, g)', lambda: t3t.MANIFOLD.retract(p, g)),
+                   ('COREWISE.retract(x, u)', lambda: t3t.COREWISE.retract(x, u))):
+    try:
+        step()
+    except TypeError:
+        print(name, 'raises TypeError')
 ```
 
 ```text
-MANIFOLD.retract(p, g) raises ValueError
-True
+MANIFOLD.retract(p, g) raises TypeError
+COREWISE.retract(x, u) raises TypeError
 ```
 
 ## Uniform tangent vectors
@@ -584,9 +579,10 @@ Complete program: [tangent_vectors_uniform.py](../../examples/howdoi/tangent_vec
 
 The uniform twins are [`UT3Frame`](#t3toolbox.uniform_frame_variations_format.UT3Frame),
 [`UT3BasePoint`](#t3toolbox.uniform_frame_variations_format.UT3BasePoint),
-[`UT3Tangent`](#t3toolbox.uniform_frame_variations_format.UT3Tangent) and
-[`UNIFORM_COREWISE`](#t3toolbox.uniform_manifold.UNIFORM_COREWISE). The geometry is the same
-[`MANIFOLD`](#t3toolbox.manifold.MANIFOLD): it follows the layer of what it is given. Everything above
+[`UT3Tangent`](#t3toolbox.uniform_frame_variations_format.UT3Tangent) and, in the core space,
+[`UT3CorewiseTangent`](#t3toolbox.corewise_vectors.UT3CorewiseTangent). The geometries are the same
+[`MANIFOLD`](#t3toolbox.manifold.MANIFOLD) and [`COREWISE`](#t3toolbox.manifold.COREWISE): each follows
+the layer of what it is given. Everything above
 is spelled the same, with [`to_ut3`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.to_ut3) in place
 of `to_t3`. The differences are `to_vector` and `from_vector` (ragged only) and a dense `project_ambient`
 ([below](#uniform-tangent-vectors)); `MANIFOLD.randn` takes `zero_padding=False` to keep its raw
@@ -778,7 +774,7 @@ there do no harm.
 ```python
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend.algebra import ufv_conversions, ufv_operations, ut3_constructors, utv_operations
+from t3toolbox.backend.algebra import ufv_conversions, ufv_operations, ut3_constructors, ut3_operations, utv_operations
 from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 
 np.random.seed(0)
@@ -845,19 +841,15 @@ True
 True
 ```
 
-The uniform corewise frame is
-[`ut3_corewise_frame(x)`](#t3toolbox.backend.algebra.ufv_conversions.ut3_corewise_frame), and its
-retraction is [`utv_corewise_retract(frame, g)`](#t3toolbox.backend.algebra.utv_operations.utv_corewise_retract).
-Its variations have the supercores' shapes, and
-[`ufv_variation_masks`](#t3toolbox.backend.algebra.ufv_masking.ufv_variation_masks) gives their masks from
-the frame's; for brevity this program builds them in the frontend and takes `.data`:
+The uniform corewise retraction, the cores plus a direction of their padded shapes, is
+[`ut3_corewise_add(x, g)`](#t3toolbox.backend.algebra.ut3_operations.ut3_corewise_add). For brevity this
+program draws the direction in the frontend and takes `.coordinates`:
 
 ```python
-corewise_frame = t3t.UNIFORM_COREWISE.frame(t3t.UniformTuckerTensorTrain.from_t3(
-    t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))))
-g = t3t.UNIFORM_COREWISE.randn(corewise_frame)
-x_step = utv_operations.utv_corewise_retract(corewise_frame.data, g.coordinates)
-print(np.allclose(ut3_to_dense(x_step), t3t.UNIFORM_COREWISE.retract(g).to_dense()))
+ux = t3t.UniformTuckerTensorTrain.from_t3(t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
+g = t3t.COREWISE.randn(ux)
+x_step = ut3_operations.ut3_corewise_add(ux.data, g.coordinates)
+print(np.allclose(ut3_to_dense(x_step), t3t.COREWISE.retract(ux, g).to_dense()))
 ```
 
 ```text
@@ -934,12 +926,15 @@ Geometries. [`MANIFOLD`](#t3toolbox.manifold.MANIFOLD) is a
 [`transport`](#t3toolbox.manifold.ManifoldGeometry.transport).
 [`COREWISE`](#t3toolbox.manifold.COREWISE) is a
 [`CorewiseGeometry`](#t3toolbox.manifold.CorewiseGeometry):
-[`frame`](#t3toolbox.manifold.CorewiseGeometry.frame),
+[`base_point`](#t3toolbox.manifold.CorewiseGeometry.base_point),
 [`randn`](#t3toolbox.manifold.CorewiseGeometry.randn),
 [`inner`](#t3toolbox.manifold.CorewiseGeometry.inner),
 [`norm`](#t3toolbox.manifold.CorewiseGeometry.norm),
-[`project`](#t3toolbox.manifold.CorewiseGeometry.project),
+[`riesz`](#t3toolbox.manifold.CorewiseGeometry.riesz),
 [`retract`](#t3toolbox.manifold.CorewiseGeometry.retract).
+Its vectors: [`T3CorewiseTangent`](#t3toolbox.corewise_vectors.T3CorewiseTangent),
+[`T3CorewiseCotangent`](#t3toolbox.corewise_vectors.T3CorewiseCotangent);
+their tensor: [`pushforward`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.pushforward).
 Safety: [`unsafe`](#t3toolbox.safety.unsafe)
 
 Uniform. [`UT3Frame`](#t3toolbox.uniform_frame_variations_format.UT3Frame):
@@ -950,9 +945,7 @@ Uniform. [`UT3Frame`](#t3toolbox.uniform_frame_variations_format.UT3Frame):
 [`UT3Tangent`](#t3toolbox.uniform_frame_variations_format.UT3Tangent):
 [`to_ut3`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.to_ut3),
 [`from_t3tangent`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.from_t3tangent).
-[`UNIFORM_COREWISE`](#t3toolbox.uniform_manifold.UNIFORM_COREWISE) is a
-[`UniformCorewiseGeometry`](#t3toolbox.uniform_manifold.UniformCorewiseGeometry):
-[`randn`](#t3toolbox.uniform_manifold.UniformCorewiseGeometry.randn)
+[`UT3CorewiseTangent`](#t3toolbox.corewise_vectors.UT3CorewiseTangent).
 
 Backend, ragged. [`fv_conversions`](#t3toolbox.backend.algebra.fv_conversions):
 [`t3_orthogonal_representations`](#t3toolbox.backend.algebra.fv_conversions.t3_orthogonal_representations),
@@ -986,8 +979,7 @@ Backend, ragged. [`fv_conversions`](#t3toolbox.backend.algebra.fv_conversions):
 [`t3_to_dense`](#t3toolbox.backend.algebra.t3_conversions.t3_to_dense)
 
 Backend, uniform. [`ufv_conversions`](#t3toolbox.backend.algebra.ufv_conversions):
-[`ut3_orthogonal_representations`](#t3toolbox.backend.algebra.ufv_conversions.ut3_orthogonal_representations),
-[`ut3_corewise_frame`](#t3toolbox.backend.algebra.ufv_conversions.ut3_corewise_frame).
+[`ut3_orthogonal_representations`](#t3toolbox.backend.algebra.ufv_conversions.ut3_orthogonal_representations).
 [`ufv_operations`](#t3toolbox.backend.algebra.ufv_operations):
 [`ufv_frame_orthogonality_residual`](#t3toolbox.backend.algebra.ufv_operations.ufv_frame_orthogonality_residual),
 [`ufv_variation_shapes`](#t3toolbox.backend.algebra.ufv_operations.ufv_variation_shapes).
@@ -999,7 +991,7 @@ Backend, uniform. [`ufv_conversions`](#t3toolbox.backend.algebra.ufv_conversions
 [`utv_gauge_residual`](#t3toolbox.backend.algebra.utv_operations.utv_gauge_residual),
 [`utv_project_ut3_onto_tangent_space`](#t3toolbox.backend.algebra.utv_operations.utv_project_ut3_onto_tangent_space),
 [`utv_retract`](#t3toolbox.backend.algebra.utv_operations.utv_retract),
-[`utv_corewise_retract`](#t3toolbox.backend.algebra.utv_operations.utv_corewise_retract),
+[`ut3_operations.ut3_corewise_add`](#t3toolbox.backend.algebra.ut3_operations.ut3_corewise_add),
 [`utv_corewise_inner`](#t3toolbox.backend.algebra.utv_operations.utv_corewise_inner),
 [`utv_to_ut3`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3),
 [`utv_stack_tangent_stack`](#t3toolbox.backend.algebra.utv_operations.utv_stack_tangent_stack).

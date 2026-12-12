@@ -176,9 +176,10 @@ True
 
 `fitting.local_model(geometry, oracle, batch, x)` takes any oracle and its batch: the kind (`'apply'`, `'entries'`,
 `'probe'`) and the jet shape `order` are the oracle's; the sample, the data and an optional weight (§4.6) the batch's.
-The model is generic over the geometry — pass `t3m.MANIFOLD` or `t3m.COREWISE`. Steps are `T3Tangent`s at
-`model.frame`; on a manifold geometry the gradient and the Hessian products are `T3Cotangent`s there (each member that
-takes a step reads the vector, whatever coordinates represent it), on a corewise one they are tangents. The build
+The model is generic over the geometry — pass `t3m.MANIFOLD` or `t3m.COREWISE`. On a manifold geometry steps are
+`T3Tangent`s at `model.frame` and the gradient and the Hessian products are `T3Cotangent`s there (each member that
+takes a step reads the vector, whatever coordinates represent it); on a corewise one `model.frame` is the point, steps
+are `T3CorewiseTangent`s and the gradient and the Hessian products `T3CorewiseCotangent`s. The build
 queries the oracle once and keeps what it computed, so an inner CG does not repeat the sweep per matvec.
 
 `local_model` also takes `hessian='gauss_newton'` (the default) or `'exact'`, and the model it returns is a
@@ -233,7 +234,7 @@ unconstrained Python/numpy — or write it in jax on device-resident data to kee
 
 | | **`MANIFOLD`** | **`COREWISE`** |
 |---|---|---|
-| optimizes | on the fixed-rank manifold (the Riesz map `Π` turns `g` into the Riemannian gradient) | the raw cores `(B,G,G,G)`, Euclidean metric |
+| optimizes | on the fixed-rank manifold (the Riesz map `Π` turns `g` into the Riemannian gradient) | the raw cores `(B, G)`, Euclidean metric |
 | retraction | implicit truncated T3-SVD | additive (`cores += step`) |
 | start `x0` | the **zero** tensor (orthonormal frame completion makes `J≠0`) | **nonzero** small random (zero cores ⇒ `J=0`) |
 | pairs with | `newton_cg`, `mc_sgd` (the gauged `H` is PD) | `adam`, scipy/optax bridges (the corewise `H` is gauge-singular) |
@@ -245,9 +246,10 @@ gauge and have no meaning on the manifold.
 The geometry is **structural, never a flag** — `MANIFOLD ⟺ Π`, `COREWISE ⟺ no Π` is bundled in the
 geometry object. Mixing them silently corrupts the result, so they cannot be mixed by accident.
 
-`MANIFOLD` serves a uniform `x0` too, and `COREWISE` has a uniform twin (`UNIFORM_COREWISE`), chosen to match a uniform `x0`. **Any of the three can be wrapped** to constrain the Tucker factors equal within groups of modes:
-`shared(MANIFOLD, sharing)` — shorthand `shared_manifold(sharing)` — restricts the search to the
-shared-factor submanifold, and every optimizer works on it unchanged. See [`sharing.md`](sharing.md).
+`MANIFOLD` and `COREWISE` each serve a ragged and a uniform `x0`. **Either can be shared** to constrain the Tucker
+factors equal within groups of modes: `shared(MANIFOLD, sharing)` restricts the search to the shared-factor
+submanifold, `shared(COREWISE, sharing)` to tied cores, and every optimizer works on them unchanged. See
+[`sharing.md`](sharing.md).
 
 ---
 
@@ -556,8 +558,7 @@ the Gauss-Newton term plus the manifold's curvature (the Weingarten term of Absi
 `K_{grad f}` the same second derivative of `⟨grad f, Φ(θ)⟩` at the misfit gradient — together, the
 residual's normal part paired with the manifold's second fundamental form. On a corewise geometry it is
 the plain Hessian of `f ∘ Φ` in the cores (no lift, no gradient term). Every sampling kind implements it,
-on every geometry and representation — `MANIFOLD` / `COREWISE`, the uniform twins and the shared wrappers
-of all four. The same `hessian='exact'` builds an exact `fitting.LocalModel` from any `*_model` factory
+on every geometry and representation — `MANIFOLD` / `COREWISE` and `shared(...)` of each, on both layers. The same `hessian='exact'` builds an exact `fitting.LocalModel` from any `*_model` factory
 (§2.2) or an exact backend model from `Problem.local_model`. The derivation is the math note
 [`exact_hessian_two_hole.pdf`](exact_hessian_two_hole.pdf); the design record is
 [`contributor/curvature_internals.md`](contributor/curvature_internals.md).

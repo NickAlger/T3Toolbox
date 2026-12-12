@@ -39,7 +39,6 @@ from t3toolbox.backend.base.common import _supercore_real_slots, _select_real_sl
 __all__ = [
     'utv_to_ut3',
     'utv_retract',
-    'utv_corewise_retract',
     'utv_corewise_inner',
     'utv_orthogonal_gauge_projection',
     'utv_oblique_gauge_projection',
@@ -399,46 +398,6 @@ def _add_point_coordinates(
     return (tkv, xnp.concatenate([ttv[:-1], last[None]], axis=0)) + tuple(variations_data[2:])
 
 
-def utv_corewise_retract(
-        frame_data,       # UT3Frame .data: the (B, G, G, G) corewise frame, supercore stack = C
-        variations_data,  # uniform variations .data: free core perturbations (dB, dG), stack = K + C
-):  # -> retracted UniformTuckerTensorTrain .data (at the base point's ranks; stack = K + C)
-    """Additive (corewise) retraction: ``cores += variations``.
-
-    The uniform mirror of the additive retraction on the corewise frame ``(B, G, G, G)`` (the
-    ``(U, L, R) -> G`` substitution): recovers the point ``(B, G)`` from the frame
-    (``down_tucker_supercore`` and ``left_tt_supercore``, which the corewise frame sets to the single core
-    ``G``) and adds the variation supercores, giving a uniform Tucker tensor train at the base point's own
-    ranks. Mirrors ``CorewiseGeometry.utv_retract`` / ``corewise.corewise_add`` -- but the uniform supercores are
-    ``d``-leading (stack interior), so a ``K`` tangent stack cannot be added by plain numpy broadcasting (it
-    would misalign ``d`` with ``K``): the base point (stack ``C``) is broadcast up to ``K + C`` by inserting
-    ``n_K`` size-1 axes *after* the leading mode axis -- the ``K`` perturbations share one base point. The
-    result masks are the frame plain-UT3 masks (``down_mask``, ``frame_left_mask``) broadcast over ``K``, and it is
-    masked with them.
-    """
-    down_sc = frame_data[0]     # (d,)   + C + (n, N)         -- the point's Tucker core B
-    G_sc    = frame_data[2]     # (d,)   + C + (rL, n, rR)    -- the point's TT core G (left == right == G)
-    shape   = frame_data[4]
-    down_mask, _up_mask, frame_left_mask, _frame_right_mask = frame_data[5]
-
-    dB, dG = variations_data[0], variations_data[1]   # (d,) + K + C + (n, N), (d,) + K + C + (rL, n, rR)
-    C  = down_sc.shape[1:-2]    # frame stack C
-    ss = dB.shape[1:-2]         # K + C (the variation stack)
-    n_K = len(ss) - len(C)
-
-    def bcast_sc(sc):    # (d,)+C+core -> (d,)+(1,)*n_K+C+core: insert K size-1 axes after the leading mode axis
-        return sc.reshape(sc.shape[:1] + (1,) * n_K + sc.shape[1:])
-
-    def bcast_mask(m):   # (L,)+C+(rank,) -> (L,)+K+C+(rank,); host numpy (masks are np)
-        return np.broadcast_to(m.reshape(m.shape[:1] + (1,) * n_K + m.shape[1:]),
-                               m.shape[:1] + ss + m.shape[-1:])
-
-    masks = (bcast_mask(down_mask), bcast_mask(frame_left_mask))
-    new_tk, new_tt = _select_real_slots(   # a new point, masked
-        ut3_masking.ut3_apply_masks, (bcast_sc(down_sc) + dB, bcast_sc(G_sc) + dG), (shape, masks))
-    return (new_tk, new_tt, shape, masks)
-
-
 def utv_corewise_inner(
         variations_a:  typ.Tuple,  # uniform variations .data: (tkv, ttv, shape, masks), supercore stack = K + C
         variations_b:  typ.Tuple,  # uniform variations .data: same structure as variations_a
@@ -447,8 +406,9 @@ def utv_corewise_inner(
     """The raw coordinate (corewise) inner product of two uniform tangents' variations -- mask-applied and
     stack-keeping; **not** the Hilbert-Schmidt metric.
 
-    The raw-tuple backend twin of :py:meth:`~t3toolbox.uniform_manifold.UT3Tangent.corewise_inner` (which
-    delegates here). Masks both variation supercores once (each by its own masks -- so the garbage
+    The raw-tuple backend twin of
+    :py:meth:`UT3Tangent.coordinate_dot <t3toolbox.uniform_frame_variations_format.UT3Tangent.coordinate_dot>`
+    (which delegates here). Masks both variation supercores once (each by its own masks -- so the garbage
     padding is zeroed, never summed into the dot), then sums the elementwise product over the leading mode
     index ``d`` and the trailing core axes, **keeping the first** ``n_stack`` **stack axes** (one dot per
     stacked tangent). Pass ``n_stack = len(stack_shape)`` to keep the whole ``K + C`` stack, or

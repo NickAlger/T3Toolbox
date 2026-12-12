@@ -22,13 +22,9 @@ xr = t3t.TuckerTensorTrain(frame.down_tucker_cores, (p.tt_centers[0],) + frame.r
 print(xl.is_left_orthogonal(), xr.is_right_orthogonal())
 print(np.allclose(xl.to_dense(), X), np.allclose(xr.to_dense(), X))
 
-cf = t3t.COREWISE.frame(x)
-op = t3t.MANIFOLD.base_point(x)
-print(cf.is_orthogonal(), op.frame.is_orthogonal(), np.allclose(op.to_t3().to_dense(), X))
-
 ux = t3t.UniformTuckerTensorTrain.from_t3(x)
 up = t3t.MANIFOLD.base_point(ux)
-print(t3t.UNIFORM_COREWISE.frame(ux).is_orthogonal(), up.frame.is_orthogonal(), np.allclose(up.to_ut3().to_dense(), X))
+print(up.frame.is_orthogonal(), np.allclose(up.to_ut3().to_dense(), X))
 
 # --- Every relative form at once ---
 

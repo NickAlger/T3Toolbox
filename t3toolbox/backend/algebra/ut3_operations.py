@@ -22,9 +22,12 @@ import t3toolbox.backend.algebra.stacking as stacking
 import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 from t3toolbox.backend.base.common import *
 from t3toolbox.backend.algebra.tt_operations import tt_reverse, tt_squash_tails
+from t3toolbox.backend.algebra.t3_operations import _jet_cores
 
 __all__ = [
     'ut3_squash_tails',
+    'ut3_corewise_add',
+    'ut3_pushforward',
     'ut3_reverse',
     'ut3_segment',
     'ut3_concatenate',
@@ -94,6 +97,81 @@ def ut3_squash_tails(
     new_ttm = np.concatenate([(ttm[0] if b_L_Cr is None else one_slot)[None], ttm[1:-1],
                               (ttm[-1] if b_R_Cr is None else one_slot)[None]], axis=0)
     return tk, new_tt, shape, (tkm, new_ttm)
+
+
+def ut3_corewise_add(
+        x:           UT3Data,                       # the point: (B_sc, G_sc, shape, masks), stack C
+        directions:  typ.Tuple[NDArray, NDArray],   # (dB_sc, dG_sc), the same padded shapes, stack K+C
+) -> UT3Data:                                       # the cores x + directions, stack K+C, x's masks over K
+    """The uniform T3 whose supercores are ``x``'s plus the directions: the corewise sum, the retraction of the
+    core space. A stack ``K`` in front of ``x``'s stack gives ``K`` sums: the supercores lead with the site axis, so
+    ``x`` gets ``len(K)`` size-1 axes after it rather than numpy's leading broadcast. The padding is don't-care.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.tucker_tensor_train as t3
+    >>> import t3toolbox.uniform_tucker_tensor_train as ut3
+    >>> import t3toolbox.backend.algebra.ut3_operations as ut3_operations
+    >>> np.random.seed(0)
+    >>> ux = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1)))
+    >>> dB, dG = (np.random.randn(*((3, 2) + sc.shape[1:])) for sc in ux.supercores)   # K = (2,)
+    >>> tk, tt, shape, (tkm, ttm) = ut3_operations.ut3_corewise_add(ux.data, (dB, dG))
+    >>> print(tt.shape, ttm.shape, bool(np.allclose(tt[:, 1], ux.tt_supercore + dG[:, 1])))
+    (3, 2, 2, 3, 2) (4, 2, 2) True
+    """
+    B, G, shape, (tkm, ttm) = x
+    dB, dG = directions
+    S = tuple(dB.shape[1:-2])
+    n_K = dB.ndim - B.ndim
+    over_K = lambda a: a.reshape(a.shape[:1] + (1,) * n_K + a.shape[1:])     # (L,)+C+... -> (L,)+(1,)*|K|+C+...
+    masks = tuple(np.broadcast_to(over_K(m), m.shape[:1] + S + m.shape[-1:]) for m in (tkm, ttm))
+    return over_K(B) + dB, over_K(G) + dG, shape, masks
+
+
+def ut3_pushforward(
+        x:           UT3Data,                       # the point: (B_sc, G_sc, shape, masks), stack C
+        directions:  typ.Tuple[NDArray, NDArray],   # (dB_sc, dG_sc): (d,)+K+C+(n, N), (d,)+K+C+(r, n, r)
+) -> UT3Data:                                       # padded widths 2n, 2r; stack K+C
+    """The derivative of the uniform T3 ``x`` along core directions, as a uniform T3 of doubled ranks.
+
+    The uniform twin of :py:func:`~t3toolbox.backend.algebra.t3_operations.t3_pushforward`. Every slice is the full block core; the ends are closed by the masks instead of by slicing: bond 0 keeps the
+    top block's real slots and bond ``d`` the right block's, so the result has ``x``'s boundary legs. The padding of
+    ``x`` and of the directions is don't-care, as everywhere on this layer.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.tucker_tensor_train as t3
+    >>> import t3toolbox.uniform_tucker_tensor_train as ut3
+    >>> import t3toolbox.backend.algebra.t3_operations as t3_operations
+    >>> import t3toolbox.backend.algebra.ut3_operations as ut3_operations
+    >>> np.random.seed(0)
+    >>> x, y = (t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 3, 1)) for _ in range(2))
+    >>> ux, uy = ut3.UniformTuckerTensorTrain.from_t3(x), ut3.UniformTuckerTensorTrain.from_t3(y)
+    >>> tk, tt, shape, masks = ut3_operations.ut3_pushforward(ux.data, uy.data[:2])
+    >>> J = ut3.UniformTuckerTensorTrain(tk, tt, shape, ut3.UT3Masks(*masks))
+    >>> print(J.tt_ranks.tolist())
+    [1, 4, 6, 1]
+    >>> ragged = t3.TuckerTensorTrain(*t3_operations.t3_pushforward(x.data, y.data))
+    >>> bool(np.allclose(J.to_dense(), ragged.to_dense()))
+    True
+    """
+    B, G, shape, (tkm, ttm) = x
+    dB, dG = directions
+    require_concrete_masks(tkm, ttm)
+    xnp, _, _ = get_backend(True, tree_contains_jax((B, G, dB, dG)))
+    C, S = tuple(B.shape[1:-2]), tuple(dB.shape[1:-2])
+    n_K = len(S) - len(C)
+    over_K = lambda a: a.reshape(a.shape[:1] + (1,) * n_K + a.shape[1:])     # (L,)+C+... -> (L,)+(1,)*|K|+C+...
+    tucker, tt = _jet_cores(over_K(B), over_K(G), dB, dG, xnp)
+    m_tk = np.broadcast_to(over_K(tkm), tkm.shape[:1] + S + tkm.shape[-1:])
+    m_tt = np.broadcast_to(over_K(ttm), ttm.shape[:1] + S + ttm.shape[-1:])
+    none = np.zeros_like(m_tt[0])
+    new_ttm = np.concatenate([np.concatenate([m_tt[0], none], axis=-1)[None],         # bond 0: the top block row
+                              np.concatenate([m_tt[1:-1], m_tt[1:-1]], axis=-1),
+                              np.concatenate([none, m_tt[-1]], axis=-1)[None]], axis=0)  # bond d: the right column
+    return tucker, tt, shape, (np.concatenate([m_tk, m_tk], axis=-1), new_ttm)
 
 
 def ut3_pad_ranks(

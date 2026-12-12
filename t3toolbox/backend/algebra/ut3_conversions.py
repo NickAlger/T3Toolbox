@@ -21,6 +21,7 @@ from t3toolbox.backend.base.common import *
 import t3toolbox.backend.base.contractions as contractions
 
 __all__ = [
+    'ut3_corewise_from_t3',
     't3_to_ut3',
     'ut3_to_t3',
     'ut3_to_dense',
@@ -135,6 +136,70 @@ def ut3_to_dense(
         E_L = ut3_masking.ut3_end_slots(ttm[0], 'left').astype(T.dtype)   # C+(k0, r)
         T = contractions.contract('CaX,Cka->CkX', T, E_L)
     return T
+
+
+def ut3_corewise_from_t3(
+        x:           typ.Tuple[NDArray, NDArray, typ.Tuple[int, ...], typ.Tuple[NDArray, NDArray]],  # point, stack C
+        directions:  typ.Tuple[
+            typ.Sequence[NDArray],  # dB, len=d, elm_shape=S+(ni, Ni): the real Tucker ranks of x
+            typ.Sequence[NDArray],  # dG, len=d, elm_shape=S+(ri, ni, r(i+1)): the real TT ranks of x
+        ],
+) -> typ.Tuple[NDArray, NDArray]:   # (dB_sc, dG_sc) in x's padded shapes and slots, stack S, the padding zero
+    """Ragged core directions placed in the real slots of the uniform point ``x``: the supercores whose real entries,
+    read through ``x``'s masks, are the given arrays. ``S`` ends with ``x``'s stack ``C``; every element of ``C`` must
+    have the arrays' ranks (``x``'s real slot counts), which may sit at gaps. The inverse is :py:func:`ut3_to_t3` on
+    the supercores with ``x``'s masks over ``S``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.tucker_tensor_train as t3
+    >>> import t3toolbox.uniform_tucker_tensor_train as ut3
+    >>> import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
+    >>> np.random.seed(0)
+    >>> x, y = (t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1)) for _ in range(2))
+    >>> ux = ut3.UniformTuckerTensorTrain.from_t3(x, N=7, n=4, r=3)
+    >>> dB, dG = ut3_conversions.ut3_corewise_from_t3(ux.data, y.data)
+    >>> print(dG.shape)
+    (3, 3, 4, 3)
+    >>> back = ut3_conversions.ut3_to_t3((dB, dG) + ux.data[2:])
+    >>> print(all(np.array_equal(a, b) for a, b in zip(back[1], y.tt_cores)))
+    True
+    """
+    tkm, ttm = x[3]
+    shape = tuple(x[2])
+    n, r, N = x[0].shape[-2], x[1].shape[-1], x[0].shape[-1]
+    dB, dG = directions
+    d = len(dB)
+    C = tuple(tkm.shape[1:-1])
+    S = tuple(np.shape(dB[0]))[:-2]
+    if len(S) < len(C) or S[len(S) - len(C):] != C:
+        raise ValueError('ut3_corewise_from_t3: the directions\' stack %s must end with the point\'s stack %s' % (S, C))
+    counts_n = tkm.sum(axis=-1)                                     # (d,)+C
+    counts_r = ttm.sum(axis=-1)                                     # (d+1,)+C
+    want_n = np.array([np.shape(b)[-2] for b in dB]).reshape((d,) + (1,) * len(C))
+    want_r = np.array([np.shape(dG[0])[-3]] + [np.shape(g)[-1] for g in dG]).reshape((d + 1,) + (1,) * len(C))
+    if not (np.all(counts_n == want_n) and np.all(counts_r == want_r)
+            and all(np.shape(b)[-1] == shape[i] for i, b in enumerate(dB))):
+        raise ValueError('ut3_corewise_from_t3: the directions have core shapes %s; the point has real ranks %s, %s '
+                         'and shape %s on every stack element' % (
+                             [np.shape(g)[len(S):] for g in dG], counts_n.reshape(d, -1)[:, 0].tolist(),
+                             counts_r.reshape(d + 1, -1)[:, 0].tolist(), shape))
+    pB, pG, _, _ = t3_to_ut3((tuple(dB), tuple(dG)), N=N, n=n, r=r)   # real entries in the prefix slots, stack S
+    xnp, _, _ = get_backend(True, tree_contains_jax((pB, pG)))
+    n_K = len(S) - len(C)
+    over = lambda m: np.broadcast_to(m.reshape(m.shape[:1] + (1,) * n_K + m.shape[1:]), m.shape[:1] + S + m.shape[-1:])
+    mk, ml, mr = over(tkm), over(ttm[:-1]), over(ttm[1:])
+    source = lambda m: np.where(m, np.cumsum(m, axis=-1) - 1, 0)   # target slot -> its prefix slot (junk where padded)
+    expand = lambda idx, axis, ndim: np.expand_dims(idx, tuple(a for a in range(-ndim, 0) if a != axis))
+    B = xnp.take_along_axis(pB, expand(source(mk), -2, 2), axis=-2)
+    G = xnp.take_along_axis(pG, expand(source(ml), -3, 3), axis=-3)
+    G = xnp.take_along_axis(G, expand(source(mk), -2, 3), axis=-2)
+    G = xnp.take_along_axis(G, expand(source(mr), -1, 3), axis=-1)
+    real_B = mk[..., :, None]
+    real_G = ml[..., :, None, None] & mk[..., None, :, None] & mr[..., None, None, :]
+    zero = lambda a: xnp.zeros((), dtype=a.dtype)
+    return xnp.where(real_B, B, zero(B)), xnp.where(real_G, G, zero(G))
 
 
 def ut3_to_t3(

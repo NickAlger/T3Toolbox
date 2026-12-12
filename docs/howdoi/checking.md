@@ -821,7 +821,7 @@ Geometries. [`MANIFOLD`](#t3toolbox.manifold.MANIFOLD):
 [`norm`](#t3toolbox.manifold.ManifoldGeometry.norm),
 [`project_ambient`](#t3toolbox.manifold.ManifoldGeometry.project_ambient),
 [`gauged`](#t3toolbox.frame_variations_format.T3Tangent.gauged).
-Not gauged: [`COREWISE.randn`](#t3toolbox.manifold.CorewiseGeometry.randn).
+
 Safety: [`frames_equal`](#t3toolbox.safety.frames_equal),
 [`comparison_rtol`](#t3toolbox.safety.comparison_rtol)
 

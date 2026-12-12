@@ -137,9 +137,9 @@ oracle's `held`, and passes it back to `riesz` and `retract` as `aux=`. It is a 
 `LocalModel` (`geom_aux`): it holds arrays, so it is traced data, never jit aux.
 
 Sharing itself is the `groups` field of the backend geometry, so shared and unshared run one code path
-([`parameters_not_closures.md`](parameters_not_closures.md)). The frontend `SharedGeometry` is
-compared and hashed by value over `(base, sharing)`, so wrappers rebuilt equal are one jit cache key and
-a shared fit compiles once.
+([`parameters_not_closures.md`](parameters_not_closures.md)). The frontend shared geometries
+(`SharedManifoldGeometry`, `CorewiseGeometry` with a `sharing`) are compared and hashed by value over the
+partition, so geometries rebuilt equal are one jit cache key and a shared fit compiles once.
 
 The regularizer uses the stored companion too: `Regularizer.gradient`, `hessian` and `quadratic` take
 `aux=`, and the models pass their companion through
@@ -191,8 +191,8 @@ ceiling admits (`(4,4,2) → (2,4,2)` on the canonical test structure), untying 
 
 - **The checker is a method.** `has_shared_tucker_factors` follows `has_minimal_ranks`: a property of
   the T3 together with a specification, not of two objects (so the free-function pattern of the weights
-  does not apply), and the uniform twin is a method too. The root exports only the three geometry
-  constructors (`shared`, `shared_manifold`, `shared_corewise`); `x.share(…)` is the frontend of
+  does not apply), and the uniform twin is a method too. The root exports only the geometry
+  constructor `shared`; `x.share(…)` is the frontend of
   `t3_share_tucker_factors`.
 - **Spectra in continuation are compared with `array_equal`.** The grouped `t3svd` assigns one `s_g`
   array per group, so unequal spectra at the modes of a group mean the input is not a shared spectrum

@@ -670,7 +670,6 @@ Tangent vectors:
 [`MANIFOLD.randn`](#t3toolbox.manifold.ManifoldGeometry.randn),
 [`MANIFOLD.retract`](#t3toolbox.manifold.ManifoldGeometry.retract),
 [`MANIFOLD.inner`](#t3toolbox.manifold.ManifoldGeometry.inner),
-[`COREWISE.randn`](#t3toolbox.manifold.CorewiseGeometry.randn),
 [`T3Tangent.is_gauged`](#t3toolbox.frame_variations_format.T3Tangent.is_gauged),
 [`T3Frame.is_orthogonal`](#t3toolbox.frame_variations_format.T3Frame.is_orthogonal),
 [`UT3Tangent`](#t3toolbox.uniform_frame_variations_format.UT3Tangent)

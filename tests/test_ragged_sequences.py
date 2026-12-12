@@ -39,6 +39,7 @@ import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
 from t3toolbox.backend.optimization.fitting import LeastSquaresBatch, LeastSquaresOracle
 from t3toolbox.backend.optimization.uniform_fitting import pack_batch
 from t3toolbox.backend.base.common import jax_available
+import _corewise as _cwd
 
 if jax_available:
     import jax
@@ -131,15 +132,15 @@ class _Setting:
             ('T3Tangent.entries', lambda i: v.entries(i), same, _loop(self.V, idx)),
             ('t3_entries_corewise_tangent', lambda i: entries.t3_entries_corewise_tangent(x.data, i, dx), same,
              _loop(self.T_dx, idx)),
-            ('TuckerTensorTrain.entries_corewise_tangent', lambda i: x.entries_corewise_tangent(i, dx), same,
+            ('TuckerTensorTrain.entries_corewise_tangent', lambda i: x.entries_corewise_tangent(i, _cwd.direction(x, dx)), same,
              _loop(self.T_dx, idx)),
             ('t3_entries_corewise_transpose', lambda i: entries.t3_entries_corewise_transpose(x.data, i, c),
              lambda out: _inner(dx, out), at_c(self.T_dx)),
-            ('TuckerTensorTrain.entries_corewise_transpose', lambda i: x.entries_corewise_transpose(i, c),
+            ('TuckerTensorTrain.entries_corewise_transpose', lambda i: x.entries_corewise_transpose(i, c).coordinates,
              lambda out: _inner(dx, out), at_c(self.T_dx)),
             ('t3_entries_corewise_hessian', lambda i: entries.t3_entries_corewise_hessian(x.data, i, c, dx),
              lambda out: _inner(dy, out), at_c(self.S)),
-            ('TuckerTensorTrain.entries_corewise_hessian', lambda i: x.entries_corewise_hessian(i, c, dx),
+            ('TuckerTensorTrain.entries_corewise_hessian', lambda i: x.entries_corewise_hessian(i, c, _cwd.direction(x, dx)).coordinates,
              lambda out: _inner(dy, out), at_c(self.S)),
             ('tv_entries_transpose', lambda i: entries.tv_entries_transpose(fr.data, i, c),
              lambda out: _inner(var, out), at_c(self.V)),
@@ -254,10 +255,10 @@ def _refusal_rows():
         + ('index_to_one_hot: the index has one member per mode, len(shape) = 3',),
         'check_index': (lambda i: packing.check_index(i, SHAPE),) + frontend,
         'TuckerTensorTrain.entries': (lambda i: x.entries(i),) + frontend,
-        'TuckerTensorTrain.entries_corewise_transpose': (lambda i: x.entries_corewise_transpose(i, c),) + frontend,
-        'TuckerTensorTrain.entries_corewise_tangent': (lambda i: x.entries_corewise_tangent(i, x.data),) + frontend,
+        'TuckerTensorTrain.entries_corewise_transpose': (lambda i: x.entries_corewise_transpose(i, c).coordinates,) + frontend,
+        'TuckerTensorTrain.entries_corewise_tangent': (lambda i: x.entries_corewise_tangent(i, _cwd.direction(x, x.data)),) + frontend,
         'TuckerTensorTrain.entries_corewise_hessian':
-            (lambda i: x.entries_corewise_hessian(i, c, x.data),) + frontend,
+            (lambda i: x.entries_corewise_hessian(i, c, _cwd.direction(x, x.data)).coordinates,) + frontend,
         'TuckerTensorTrain.entries_ambient_transpose':
             (lambda i: t3.TuckerTensorTrain.entries_ambient_transpose(i, SHAPE, c),) + frontend,
         'T3Tangent.entries': (lambda i: v.entries(i),) + frontend,
@@ -816,7 +817,7 @@ class TestTheUniformBackend(unittest.TestCase):
         self.rf, self.rc = base.frame, base.centers
         self.uf = ufv.UT3Frame.from_t3frame(self.rf, N=self.N)
         self.uc = ufv_conversions.t3variations_to_ut3variations(self.rc, N=self.N)[:2]
-        self.rv = t3m.COREWISE.randn(self.rf, stack_shape=(2,)).coordinates                # K = (2,)
+        self.rv = t3m.MANIFOLD.randn(self.rf, stack_shape=(2,), entrywise=True).coordinates                # K = (2,)
         self.uv = ufv.UT3Tangent.from_t3tangent(t3m.T3Tangent(self.rf, self.rv), N=self.N)
         self.ww = [self.rng.standard_normal(self.W + (n,)) for n in self.SHAPE]
         self.jets = [self.rng.standard_normal((2,) + self.W + (n,)) for n in self.SHAPE]   # order (1,): F_in = (2,)

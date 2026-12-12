@@ -25,8 +25,7 @@ import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.uniform_frame_variations_format as ubv
 import t3toolbox.frame_variations_format as bvf
 import t3toolbox.manifold as t3m
-import t3toolbox.uniform_manifold as ut3m
-import t3toolbox.shared_geometry as sg
+import t3toolbox.corewise_vectors as cv
 import t3toolbox.backend.optimization.geometry as bgeo
 import t3toolbox.backend.algebra.sharing as bsharing
 import t3toolbox.backend.optimization.optimizers as bopt
@@ -72,11 +71,9 @@ def _norm(a):
 
 
 def _act(c, v):
-    '''A covector applied to a vector: ``c.pair(v)`` for a cotangent (what a manifold model's gradient and Hessian
-    products are); the bare coordinate dot for a corewise model's outputs, which are tangents.'''
-    if isinstance(c, (bvf.T3Cotangent, ubv.UT3Cotangent)):
-        return c.pair(v)
-    return c.coordinate_dot(v)
+    '''A covector applied to a vector: ``c.pair(v)``, what a model's gradient and Hessian products are on every
+    geometry.'''
+    return c.pair(v)
 
 
 def _cnorm(t):
@@ -91,9 +88,9 @@ def _vector_of(geometry, blm, p):
 
 
 def _view_of(geometry, blm, c):
-    '''What the frontend model returns for the backend model's covector ``c``: ``c``'s coordinates on a manifold
-    geometry, its Riesz image on a corewise one (where the frontend keeps vectors).'''
-    return c if fitting._is_manifold(geometry) else blm.riesz(c)
+    '''What the frontend model returns for the backend model's covector ``c``: ``c``'s coordinates, on every
+    geometry.'''
+    return c
 
 
 def _coordinates_close(a, b, rtol, atol):
@@ -114,42 +111,55 @@ def _randn(geometry, model, stack_shape=(), **kw):
 
 
 def _retract(geometry, model, p):
-    """The geometry's retraction of ``p`` from the model's point (the companion computed afresh)."""
+    """The geometry's retraction of ``p`` from the model's point (the companion computed afresh; on a corewise
+    geometry the model's frame is the point)."""
     if isinstance(geometry, (t3m.ManifoldGeometry, t3m.SharedManifoldGeometry)):
         return geometry.retract(model._base_point, p)
-    return geometry.retract(p)
+    return geometry.retract(model.frame, p)
 
 
 def _frames_bitwise(a, b):
-    """Bitwise equal frames of either layer (the uniform ones: supercores, padding included, and masks)."""
-    if isinstance(a, ubv.UT3Frame):
+    """Bitwise equal frames of either layer (the uniform ones: supercores, padding included, and masks); on a corewise
+    geometry the frames are points."""
+    if isinstance(a, (ubv.UT3Frame, ut3.UniformTuckerTensorTrain)):
         return a.masks == b.masks and cw.corewise_equal(a.supercores, b.supercores)
     return cw.corewise_equal(a.data, b.data)
 
 
 def _frame(geometry, x):
-    """The frame a geometry puts at ``x``: the manifold's orthonormal frame, the corewise ``(B, G, G, G)``."""
+    """The frame a geometry puts at ``x``: the manifold's orthonormal frame; on a corewise geometry the point."""
     if isinstance(geometry, (t3m.ManifoldGeometry, t3m.SharedManifoldGeometry)):
         return geometry.base_point(x).frame
-    return geometry.frame(x)
+    return geometry.base_point(x)
 
 
 def _project(geometry, p, model=None):
     """The vector the model reads for the tangent ``p``: on a manifold geometry ``p`` itself, in gauged coordinates;
-    on a corewise one the geometry's projection (the per-group mean when shared, the identity otherwise)."""
+    on a corewise one ``p`` through the backend's Riesz map (the per-group mean when shared, the identity otherwise)."""
     if isinstance(geometry, (t3m.ManifoldGeometry, t3m.SharedManifoldGeometry)):
         return p.gauged()
-    return geometry.project(p)
+    raw = model.backend.riesz(p.coordinates)
+    if isinstance(p, cv.UT3CorewiseTangent):
+        return cv.UT3CorewiseTangent(tuple(raw[:2]), p.shape, p.masks)
+    return cv.T3CorewiseTangent(raw)
+
+
+def _dense(geometry, p, model):
+    """The dense tensor of the vector ``p`` at the model's point: the manifold tangent's, or on a corewise geometry
+    the pushforward at the point."""
+    if isinstance(geometry, (t3m.ManifoldGeometry, t3m.SharedManifoldGeometry)):
+        return p.to_dense()
+    return model.frame.pushforward(p).to_dense()
 
 
 def _backend_geometry(geometry, x):
     '''The backend geometry of a frontend one at ``x``, built here, independently of ``fitting.backend_geometry``
     (uniform: ``from_point``, so ``x`` must be minimal).'''
-    sharing = geometry.sharing if isinstance(geometry, (sg.SharedGeometry, t3m.SharedManifoldGeometry)) else None
-    base = (geometry.base if isinstance(geometry, sg.SharedGeometry)
+    sharing = geometry.sharing if isinstance(geometry, (t3m.CorewiseGeometry, t3m.SharedManifoldGeometry)) else None
+    base = (t3m.COREWISE if isinstance(geometry, t3m.CorewiseGeometry)
             else t3m.MANIFOLD if isinstance(geometry, t3m.SharedManifoldGeometry) else geometry)
     if isinstance(x, ut3.UniformTuckerTensorTrain):
-        cls = bgeo.UniformCorewiseGeometryOps if base is ut3m.UNIFORM_COREWISE else bgeo.UniformManifoldGeometryOps
+        cls = bgeo.UniformCorewiseGeometryOps if base is t3m.COREWISE else bgeo.UniformManifoldGeometryOps
         return cls.from_point(x.data, sharing)
     geom = bgeo.ManifoldGeometryOps() if isinstance(base, t3m.ManifoldGeometry) else bgeo.CorewiseGeometryOps()
     return geom if sharing is None else geom.with_sharing(sharing, x.shape)
@@ -217,6 +227,14 @@ _TRANSPOSE = {'apply': t3m.T3Frame.apply_transpose, 'entries': t3m.T3Frame.entri
               'probe': t3m.T3Frame.probe_transpose}
 
 
+def _transpose(s, c):
+    '''𝒥ᵀ c at the model of ``s``: the frame's transpose on a manifold geometry, the point's corewise transpose on a
+    corewise one (the model's frame is the point); a covector.'''
+    if fitting._is_manifold(s['geometry']):
+        return _TRANSPOSE[s['kind']](s['frame'], s['sample'], c=c)
+    return getattr(s['frame'], s['kind'] + '_corewise_transpose')(s['sample'], c=c)
+
+
 def _setup(kind, geom_name, C):
     '''Build a model of one (kind, geometry, frame-stack C), plus the dense forward oracle and the kind-aware
     sample-space reducers (samp_add / samp_dot / rand_like). The data ``y`` are one dataset shared by the stack
@@ -258,7 +276,9 @@ def _setup(kind, geom_name, C):
 
 def _raw_step(s):
     '''A raw (any-gauge) trial tangent at the model's frame -- ungauged coordinates on the manifold (the model must
-    read the vector), a raw core perturbation on the corewise frame.'''
+    read the vector), a Gaussian core-space vector at the point on a corewise geometry.'''
+    if fitting._is_manifold(s['geometry']):
+        return t3m.MANIFOLD.randn(s['frame'], entrywise=True)
     return t3m.COREWISE.randn(s['frame'])
 
 
@@ -274,7 +294,7 @@ class TestLocalModel(unittest.TestCase):
                     with self.subTest(kind=kind, geom=geom_name, C=C):
                         s = _setup(kind, geom_name, C)
                         p = _raw_step(s)
-                        Pp_dense = _project(s['geometry'], p, s['model']).to_dense()   # dense p; corewise: sum-of-swaps
+                        Pp_dense = _dense(s['geometry'], _project(s['geometry'], p, s['model']), s['model'])
                         res = s['samp_add'](s['r'], s['dense_fwd'](Pp_dense))
                         oracle = 0.5 * s['samp_dot'](res, res)
                         self.assertTrue(np.allclose(s['model'].evaluate(p), oracle, rtol=RTOL, atol=ATOL))
@@ -325,7 +345,7 @@ class TestLocalModel(unittest.TestCase):
         ww = [np.random.randn(20, N) for N in (6, 7, 8)]
         y = [np.random.randn(20, N) for N in (6, 7, 8)]
         oracle, batch = LeastSquaresOracle(), LeastSquaresBatch('probe', (), ww, y)
-        for ug, rg in [(t3m.MANIFOLD, t3m.MANIFOLD), (ut3m.UNIFORM_COREWISE, t3m.COREWISE)]:
+        for ug, rg in [(t3m.MANIFOLD, t3m.MANIFOLD), (t3m.COREWISE, t3m.COREWISE)]:
             with self.subTest(geom=type(ug).__name__):
                 um = fitting.local_model(ug, oracle, batch.pack(N=Xu.N), Xu, regularizer=R)
                 rm = fitting.local_model(rg, oracle, batch, Xr, regularizer=R)
@@ -354,7 +374,7 @@ class TestLocalModel(unittest.TestCase):
     def test_matched_pair(self):
         '''The structural matched pair: on MANIFOLD the gradient and the Hessian products are covectors whose
         coordinates annihilate the gauge directions (they come from the transposes); on COREWISE g is the bare 𝒥ᵀr
-        (the transpose at the corewise frame ``(B, G, G, G)``, with r from the dense forward).'''
+        (the point's corewise transpose, with r from the dense forward).'''
         for kind in KINDS:
             for C in [(), (2,)]:
                 with self.subTest(kind=kind, C=C):
@@ -366,7 +386,7 @@ class TestLocalModel(unittest.TestCase):
                         self.assertTrue(np.all(np.abs(c.coordinate_dot(n)) <= 1e-10 * _cnorm(c) * _cnorm(n)))
 
                     sc = _setup(kind, 'corewise', C)
-                    bare = _raw(_TRANSPOSE[kind](sc['frame'], sc['sample'], c=sc['r']))
+                    bare = _raw(_transpose(sc, sc['r']))
                     gd = _raw(sc['model'].gradient)
                     for a, b in zip(gd[0] + gd[1], bare[0] + bare[1]):   # corewise gradient == bare 𝒥ᵀr, no Π
                         self.assertTrue(np.allclose(a, b, rtol=1e-10, atol=1e-10))
@@ -394,9 +414,9 @@ class TestLocalModel(unittest.TestCase):
                         model, geometry, p = s['model'], s['geometry'], _raw_step(s)
                         Jp = model.jacobian(p)                                    # J p
                         z = s['rand_like'](Jp)
-                        gz = _TRANSPOSE[kind](s['frame'], s['sample'], c=z)       # 𝒥ᵀ z, a covector
+                        gz = _transpose(s, z)                                     # 𝒥ᵀ z, a covector
                         lhs = s['samp_dot'](z, Jp)
-                        rhs = gz.coordinate_dot(p)
+                        rhs = gz.coordinate_dot(p) if fitting._is_manifold(geometry) else gz.pair(p)
                         self.assertTrue(np.allclose(lhs, rhs, rtol=RTOL, atol=ATOL))
 
     def test_jacobian_and_gn_quadratic(self):
@@ -413,7 +433,7 @@ class TestLocalModel(unittest.TestCase):
                                                     _act(model.gn_hessian(p), p), rtol=RTOL, atol=ATOL))
                         # jacobian == the dense forward of the tangent (a sequence for probe)
                         Jp = model.jacobian(p)
-                        Jp_oracle = s['dense_fwd'](_project(s['geometry'], p, s['model']).to_dense())
+                        Jp_oracle = s['dense_fwd'](_dense(s['geometry'], _project(s['geometry'], p, s['model']), s['model']))
                         seq = lambda v: list(v) if isinstance(v, (list, tuple)) else [v]
                         for a, b in zip(seq(Jp), seq(Jp_oracle)):
                             self.assertTrue(np.allclose(a, b, rtol=RTOL, atol=ATOL))
@@ -429,12 +449,14 @@ class TestLocalModel(unittest.TestCase):
                         self.assertTrue(np.allclose(a, b, rtol=RTOL, atol=ATOL))
 
     def test_same_frame_guard(self):
-        '''A trial tangent at a different frame is a structural error (identity, not value), both geometries.'''
+        '''A trial tangent at a different frame is refused (a ValueError), both geometries. A core-space vector has no
+        frame: on the corewise geometry a vector of other core shapes is refused.'''
         for kind in KINDS:
             for geom_name in GEOMS:
                 with self.subTest(kind=kind, geom=geom_name):
                     s = _setup(kind, geom_name, ())
-                    other_x = t3.TuckerTensorTrain.randn(SHAPE, TUCKER_RANKS, TT_RANKS)
+                    ranks = TT_RANKS if geom_name == 'manifold' else (1, 3, 3, 1)
+                    other_x = t3.TuckerTensorTrain.randn(SHAPE, TUCKER_RANKS, ranks)
                     p_other = s['geometry'].randn(_frame(s['geometry'], other_x))
                     with self.assertRaises(ValueError):
                         s['model'].gn_hessian(p_other)
@@ -474,7 +496,7 @@ class TestLocalModel(unittest.TestCase):
             for C in [(), (2,)]:
                 with self.subTest(kind=kind, C=C):
                     s = _setup(kind, 'corewise', C)
-                    g_ref = getattr(s['x'], ref_method[kind])(s['sample'], c=s['r'])
+                    g_ref = getattr(s['x'], ref_method[kind])(s['sample'], c=s['r']).coordinates
                     gd = _raw(s['model'].gradient)
                     for a, b in zip(gd[0] + gd[1], g_ref[0] + g_ref[1]):
                         self.assertTrue(np.allclose(a, b, rtol=1e-10, atol=1e-10))
@@ -506,7 +528,7 @@ class TestLocalModel(unittest.TestCase):
                     truth = dense_oracle.misfit(kind, Xd, sample, data, omega, order)
                     self.assertTrue(np.allclose(float(fmodel.objective_value), truth, rtol=1e-10))
                     pt = geom.randn(fmodel.frame)
-                    Pp = _project(geom, pt, fmodel).to_dense()
+                    Pp = _dense(geom, _project(geom, pt, fmodel), fmodel)
                     for t in (1.0, 2.0):
                         self.assertTrue(np.allclose(float(fmodel.evaluate(pt * t)),
                                                     dense_oracle.misfit(kind, Xd + t * Pp, sample, data, omega, order),
@@ -559,7 +581,7 @@ class TestResidualWeighting(unittest.TestCase):
                                             dense_oracle.misfit(kind, s['xd'], sample, y, W, order)))
                 u2 = _model(geom, s['x'], kind, sample, y2, order)
                 self.assertTrue(_coordinates_close(w.gradient, u2.gradient, 1e-9, 1e-11).all())
-                p = t3m.COREWISE.randn(w.frame)
+                p = t3m.MANIFOLD.randn(w.frame, entrywise=True) if geom is t3m.MANIFOLD else geom.randn(w.frame)
                 Jp = w.jacobian(p)                                # Taylor coefficients 𝒥p (a list of d arrays)
                 q_oracle = sum(np.sum((W[i].reshape((order + 1, 1, 1)) * fact * Jp[i]) ** 2) for i in range(d))
                 self.assertTrue(np.allclose(float(w.gn_quadratic(p)), q_oracle))
@@ -602,7 +624,7 @@ class TestResidualWeighting(unittest.TestCase):
                 self.assertTrue(np.allclose(float(w.objective_value), obj_oracle))
                 u = fitting.local_model(geom, oracle, LeastSquaresBatch('probe', (), ww, y2), x)
                 self.assertTrue(_coordinates_close(w.gradient, u.gradient, 1e-9, 1e-11).all())
-                p = t3m.COREWISE.randn(w.frame)
+                p = t3m.MANIFOLD.randn(w.frame, entrywise=True) if geom is t3m.MANIFOLD else geom.randn(w.frame)
                 self.assertTrue(np.allclose(float(w.gn_quadratic(p)), float(_act(w.gn_hessian(p), p))))
 
 
@@ -671,13 +693,14 @@ class TestUniformLayerLocalModel(unittest.TestCase):
 
     def test_matches_backend_local_model(self):
         x, cases = self._cases()
-        geoms = [('manifold', t3m.MANIFOLD, t3m.MANIFOLD), ('corewise', ut3m.UNIFORM_COREWISE, t3m.COREWISE)]
+        geoms = [('manifold', t3m.MANIFOLD, t3m.MANIFOLD), ('corewise', t3m.COREWISE, t3m.COREWISE)]
         for gname, geom, rgeom in geoms:
             for kind, sample, data, o, w in cases:
                 with self.subTest(geom=gname, kind=kind, wshape=None if w is None else np.shape(w)):
                     fmodel, lm = _pair(geom, x, kind, sample, data, o, w)
                     self.assertIsInstance(fmodel, fitting.LocalModel)
-                    self.assertIsInstance(fmodel.frame, ubv.UT3Frame)   # the uniform layer, one model class
+                    self.assertIsInstance(fmodel.frame, ubv.UT3Frame if gname == 'manifold'   # the uniform layer
+                                          else ut3.UniformTuckerTensorTrain)
                     self.assertEqual(float(fmodel.objective_value), float(lm.objective))
                     self.assertTrue(_bitwise(fmodel.gradient.coordinates, _view_of(geom, lm, lm.gradient)))
                     pt = geom.randn(fmodel.frame, zero_padding=False)     # the raw draw in the padding
@@ -691,35 +714,32 @@ class TestUniformLayerLocalModel(unittest.TestCase):
 
     def test_gauged_gradient_and_self_consistency(self):
         '''On the manifold the gradient is a covector whose Riesz image is gauged, and ``⟨Hp, p⟩ == ‖J p‖²`` (the
-        GN quadratic form matches the Hessian action); the corewise gradient is a tangent, NOT gauged.'''
+        GN quadratic form matches the Hessian action); the corewise gradient is a covector of the core space.'''
         x, cases = self._cases()
         for kind, sample, data, o, w in cases:
-            for gname, geom in [('manifold', t3m.MANIFOLD), ('corewise', ut3m.UNIFORM_COREWISE)]:
+            for gname, geom in [('manifold', t3m.MANIFOLD), ('corewise', t3m.COREWISE)]:
                 with self.subTest(kind=kind, geom=gname, wshape=None if w is None else np.shape(w)):
                     m = _model(geom, x, kind, sample, data, o, w)
                     if gname == 'manifold':
                         self.assertIsInstance(m.gradient, ubv.UT3Cotangent)
                         self.assertTrue(bool(t3m.MANIFOLD.riesz(m.gradient).is_gauged().all()))
                     else:
-                        self.assertFalse(bool(m.gradient.is_gauged().all()))
+                        self.assertIsInstance(m.gradient, cv.UT3CorewiseCotangent)
                     p = geom.randn(m.frame)
                     self.assertTrue(np.allclose(float(m.gn_quadratic(p)),
                                                 float(_act(m.gn_hessian(p), p)), rtol=1e-9))
 
-    def test_representation_geometry_must_match(self):
-        '''A uniform x with the ragged corewise geometry (or a ragged x with the uniform one) is a structural error;
-        the manifold serves both layers.'''
+    def test_every_geometry_serves_both_layers(self):
+        '''MANIFOLD and COREWISE each serve both layers: the model's frame is of the point's layer (on COREWISE the
+        point itself).'''
         rng = np.random.default_rng(0)
         shape = (5, 6, 7)
         ux = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn(shape, (2, 3, 2), (1, 2, 2, 1)))
         rx = t3.TuckerTensorTrain.randn(shape, (2, 3, 2), (1, 2, 2, 1))
         oracle = LeastSquaresOracle()
         batch = LeastSquaresBatch('apply', (), [rng.standard_normal((10, N)) for N in shape], rng.standard_normal(10))
-        with self.assertRaises(ValueError):   # uniform x + ragged corewise geometry
-            fitting.local_model(t3m.COREWISE, oracle, batch.pack(N=ux.N), ux)
-        with self.assertRaises(ValueError):   # ragged x + uniform corewise geometry
-            fitting.local_model(ut3m.UNIFORM_COREWISE, oracle, batch, rx)
-        # MANIFOLD serves both layers
+        self.assertIs(fitting.local_model(t3m.COREWISE, oracle, batch.pack(N=ux.N), ux).frame, ux)
+        self.assertIs(fitting.local_model(t3m.COREWISE, oracle, batch, rx).frame, rx)
         self.assertIsInstance(fitting.local_model(t3m.MANIFOLD, oracle, batch.pack(N=ux.N), ux).frame, ubv.UT3Frame)
         self.assertIsInstance(fitting.local_model(t3m.MANIFOLD, oracle, batch, rx).frame, bvf.T3Frame)
 
@@ -1230,15 +1250,15 @@ class TestExactLocalModel(unittest.TestCase):
             x, sample, data = _ex_problem(struct, order, 7, rng)
             ux = ut3.UniformTuckerTensorTrain.from_t3(x)
             w = rng.uniform(0.3, 2.0, (len(struct[0]), order + 1))
-            for geom, name in ((t3m.MANIFOLD, 'manifold'), (ut3m.UNIFORM_COREWISE, 'corewise')):
+            for geom, name in ((t3m.MANIFOLD, 'manifold'), (t3m.COREWISE, 'corewise')):
                 with self.subTest(struct=struct, geometry=name):
                     m, blm = _pair(geom, ux, 'probe_derivatives', sample, data, order, w, hessian='exact')
                     gn = _model(geom, ux, 'probe_derivatives', sample, data, order, w)
                     self.assertTrue(m.is_exact)
                     self._check_actions(m, blm, geom, lambda t: t.coordinates)
                     self.assertTrue(_bitwise(m.gradient.coordinates, gn.gradient.coordinates))
-                    self.assertTrue(all(np.array_equal(a, b) for a, b in zip(m.gradient.frame.masks.data,
-                                                                             gn.gradient.frame.masks.data)))
+                    masks = lambda g: (g.frame.masks if name == 'manifold' else g.masks).data   # a corewise one has no frame
+                    self.assertTrue(all(np.array_equal(a, b) for a, b in zip(masks(m.gradient), masks(gn.gradient))))
 
     def test_shared_uniform_matches_the_backend_exact_local_model(self):
         '''S9: the exact frontend model on a SHARED uniform geometry is its backend twin -- every action bit for bit, a
@@ -1255,9 +1275,9 @@ class TestExactLocalModel(unittest.TestCase):
             x, sample, data = _ex_problem(struct, order, 7, rng, sharing=labels)
             ux = ut3.UniformTuckerTensorTrain.from_t3(x)
             w = None if wkind is None else rng.uniform(0.3, 2.0, order + 1)
-            for base, gname in ((t3m.MANIFOLD, 'manifold'), (ut3m.UNIFORM_COREWISE, 'corewise')):
+            for base, gname in ((t3m.MANIFOLD, 'manifold'), (t3m.COREWISE, 'corewise')):
                 with self.subTest(case=name, geometry=gname):
-                    geom = sg.shared(base, labels)
+                    geom = t3m.shared(base, labels)
                     m, blm = _pair(geom, ux, 'probe_derivatives', sample, data, order, w, hessian='exact')
                     self.assertTrue(m.is_exact)
                     if gname == 'manifold':
@@ -1366,8 +1386,8 @@ class TestExactLocalModel(unittest.TestCase):
         from unittest import mock
         rng = np.random.default_rng(76)
         cases = [('manifold', t3m.MANIFOLD), ('corewise', t3m.COREWISE),
-                 ('shared_manifold', sg.shared_manifold((0, 0, 1))),
-                 ('shared_corewise', sg.shared_corewise((0, 0, 1)))]
+                 ('shared_manifold', t3m.shared(t3m.MANIFOLD, (0, 0, 1))),
+                 ('shared_corewise', t3m.shared(t3m.COREWISE, (0, 0, 1)))]
         for name, geom in cases:
             with self.subTest(case=name):
                 x, sample, data = _ex_problem(_EX_SHAREABLE, 1, 7, rng, sharing=(0, 0, 1))
@@ -1387,8 +1407,11 @@ class TestExactLocalModel(unittest.TestCase):
                 self.assertTrue(_bitwise(y_ex.data, y.data))
                 self.assertLess(_relerr_trees(dense(y_ex.data), dense(ex.backend.retract(_raw(p)))), 1e-12)
         other = t3m.MANIFOLD.randn(t3m.MANIFOLD.base_point(t3.TuckerTensorTrain.randn(*_EX_SHAREABLE)).frame)
-        with self.assertRaises(ValueError):
+        with self.assertRaises(TypeError):                         # m is the shared corewise model: a manifold tangent
             m.retract(other)
+        mm, _ = _pair(t3m.MANIFOLD, x, 'probe_derivatives', sample, data, 1)
+        with self.assertRaises(ValueError):                        # at another frame
+            mm.retract(other)
         # uniform: the uniform geometry's retract, and the backend uniform model's
         x, sample, data = _ex_problem(_EX_MINIMAL, 1, 7, rng)
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
@@ -1424,7 +1447,7 @@ class TestExactLocalModel(unittest.TestCase):
             _model(t3m.MANIFOLD, x, 'probe_derivatives', sample, data, 1, hessian='exact', curvature_damping=-1.0)
         xs, ssample, sdata = _ex_problem(_EX_SHAREABLE, 1, 8, rng, sharing=(0, 0, 1))
         for name, geom, xx, ss, dd_ in (('corewise', t3m.COREWISE, x, sample, data),
-                                        ('shared_corewise', sg.shared_corewise((0, 0, 1)), xs, ssample, sdata)):
+                                        ('shared_corewise', t3m.shared(t3m.COREWISE, (0, 0, 1)), xs, ssample, sdata)):
             with self.subTest(exact=name):
                 self.assertTrue(_model(geom, xx, 'probe_derivatives', ss, dd_, 1, hessian='exact').is_exact)
                 for cd in (0.0, 1e-6):
@@ -1435,7 +1458,7 @@ class TestExactLocalModel(unittest.TestCase):
         '''Shared COREWISE exact mode is live (the tied Hessian): the frontend model is its backend twin.'''
         rng = np.random.default_rng(78)
         x, sample, data = _ex_problem(_EX_SHAREABLE, 1, 8, rng, sharing=(0, 0, 1))
-        geom = sg.shared_corewise((0, 0, 1))
+        geom = t3m.shared(t3m.COREWISE, (0, 0, 1))
         m, blm = _pair(geom, x, 'probe_derivatives', sample, data, 1, hessian='exact')
         self._check_actions(m, blm, geom, lambda t: _raw(t))
 
@@ -1462,7 +1485,7 @@ class TestExactLocalModel(unittest.TestCase):
                 if labels is None:
                     setups = [('ragged manifold', t3m.MANIFOLD, x), ('ragged corewise', t3m.COREWISE, x),
                               ('uniform manifold', t3m.MANIFOLD, ux),
-                              ('uniform corewise', ut3m.UNIFORM_COREWISE, ux)]
+                              ('uniform corewise', t3m.COREWISE, ux)]
                 else:
                     setups = [('shared uniform manifold', t3m.shared(t3m.MANIFOLD, labels), ux)]
                 for name, geom, xx in setups:
@@ -1496,7 +1519,7 @@ class TestExactLocalModel(unittest.TestCase):
                 if labels is None:
                     setups = [('ragged manifold', t3m.MANIFOLD, x), ('ragged corewise', t3m.COREWISE, x),
                               ('uniform manifold', t3m.MANIFOLD, ux),
-                              ('uniform corewise', ut3m.UNIFORM_COREWISE, ux)]
+                              ('uniform corewise', t3m.COREWISE, ux)]
                 else:
                     setups = [('shared uniform manifold', t3m.shared(t3m.MANIFOLD, labels), ux)]
                 for name, geom, xx in setups:
@@ -1522,7 +1545,7 @@ class TestExactLocalModel(unittest.TestCase):
                   'probe_derivatives': ((ww, pp), dd.forward(x, 'probe', ww, pp, 1), 1)}
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
         for name, (sample, data, order) in builds.items():
-            for geom, xx in ((t3m.MANIFOLD, x), (t3m.MANIFOLD, ux), (ut3m.UNIFORM_COREWISE, ux)):
+            for geom, xx in ((t3m.MANIFOLD, x), (t3m.MANIFOLD, ux), (t3m.COREWISE, ux)):
                 with self.subTest(kind=name, geometry=type(geom).__name__):
                     self.assertFalse(_model(geom, xx, name, sample, data, order).is_exact)
                     self.assertTrue(_model(geom, xx, name, sample, data, order, hessian='exact').is_exact)
@@ -1531,13 +1554,13 @@ class TestExactLocalModel(unittest.TestCase):
         uxt = ut3.UniformTuckerTensorTrain.from_t3(xt)
         wws, pps = [rng.standard_normal((6, N)) for N in xt.shape], [rng.standard_normal((6, N)) for N in xt.shape]
         dt = dd.forward(xt, 'probe', wws, pps, 1)
-        for base in (t3m.MANIFOLD, ut3m.UNIFORM_COREWISE):
+        for base in (t3m.MANIFOLD, t3m.COREWISE):
             with self.subTest(shared_uniform=type(base).__name__):
-                ugeom = sg.shared(base, (0, 0, 1))
+                ugeom = t3m.shared(base, (0, 0, 1))
                 self.assertFalse(_model(ugeom, uxt, 'probe_derivatives', (wws, pps), dt, 1).is_exact)
                 self.assertTrue(_model(ugeom, uxt, 'probe_derivatives', (wws, pps), dt, 1, hessian='exact').is_exact)
         xs, ssample, sdata = _ex_problem(_EX_SHAREABLE, 1, 8, rng, sharing=(0, 0, 1))
-        geom = sg.shared_manifold((0, 0, 1))
+        geom = t3m.shared(t3m.MANIFOLD, (0, 0, 1))
         self.assertFalse(_model(geom, xs, 'probe_derivatives', ssample, sdata, 1).is_exact)
         self.assertTrue(_model(geom, xs, 'probe_derivatives', ssample, sdata, 1, hessian='exact').is_exact)
 
@@ -1558,7 +1581,7 @@ class TestExactLocalModel(unittest.TestCase):
             with self.subTest(case=name):
                 x, sample, data = _ex_problem(struct, order, 7, rng, sharing=labels)
                 w = None if wkind is None else rng.uniform(0.3, 2.0, order + 1)
-                geom = sg.shared_manifold(labels)
+                geom = t3m.shared(t3m.MANIFOLD, labels)
                 m, blm = _pair(geom, x, 'probe_derivatives', sample, data, order, w, hessian='exact')
                 self.assertTrue(m.is_exact)
                 self.assertIs(m.backend.curvature.geometry_data.lift_factors.shared_data, m.backend.geom_aux)

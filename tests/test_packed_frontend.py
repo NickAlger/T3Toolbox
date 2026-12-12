@@ -17,7 +17,6 @@ import t3toolbox as t3t
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
-import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.fitting as fitting
 import t3toolbox.backend.optimization.fitting as fb
 import t3toolbox.backend.sampling.sampling_variables as sv
@@ -25,6 +24,7 @@ import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
 from t3toolbox import PackedVectors
 import t3toolbox.optimizers as topt
 from t3toolbox.backend.base.common import jax_available
+import _corewise as _cwd
 
 JUNK = 1e3
 
@@ -300,29 +300,29 @@ class TestEveryUniformMethod(unittest.TestCase):
             c = [rng.standard_normal(np.shape(a)) for a in zr]
             pc = junked(PackedVectors.pack(c, N=ux.N))
             with self.subTest(case=label, method='probe_corewise_transpose'):
-                self.blocks_equal(ux.probe_corewise_transpose(pw, pc, order),
-                                  x.probe_corewise_transpose(ww, c, order), x)
+                self.blocks_equal(ux.probe_corewise_transpose(pw, pc, order).coordinates,
+                                  x.probe_corewise_transpose(ww, c, order).coordinates, x)
             ca = rng.standard_normal(np.shape(x.apply(ww, order)))
             with self.subTest(case=label, method='apply_corewise_transpose'):
-                self.blocks_equal(ux.apply_corewise_transpose(pw, ca, order),
-                                  x.apply_corewise_transpose(ww, ca, order), x)
+                self.blocks_equal(ux.apply_corewise_transpose(pw, ca, order).coordinates,
+                                  x.apply_corewise_transpose(ww, ca, order).coordinates, x)
             dx = t3.TuckerTensorTrain.randn(x.shape, x.tucker_ranks, x.tt_ranks, stack_shape=x.stack_shape)
             ud = ut3.UniformTuckerTensorTrain.from_t3(dx, N=ux.N)
             dirs_u, dirs_r = (ud.data[0], ud.data[1]), dx.data
             with self.subTest(case=label, method='probe_corewise_tangent'):
-                z = ux.probe_corewise_tangent(pw, dirs_u, order)
+                z = ux.probe_corewise_tangent(pw, _cwd.direction(ux, dirs_u), order)
                 self.assertTrue(padding_is_zero(z) and z.mode_sizes == x.shape)
-                for a, b in zip(z.unpack(), x.probe_corewise_tangent(ww, dirs_r, order)):
+                for a, b in zip(z.unpack(), x.probe_corewise_tangent(ww, _cwd.direction(x, dirs_r), order)):
                     self.assertTrue(close(a, b))
             with self.subTest(case=label, method='apply_corewise_tangent'):
-                self.assertTrue(close(ux.apply_corewise_tangent(pw, dirs_u, order),
-                                      x.apply_corewise_tangent(ww, dirs_r, order)))
+                self.assertTrue(close(ux.apply_corewise_tangent(pw, _cwd.direction(ux, dirs_u), order),
+                                      x.apply_corewise_tangent(ww, _cwd.direction(x, dirs_r), order)))
             with self.subTest(case=label, method='probe_corewise_hessian'):
-                self.blocks_equal(ux.probe_corewise_hessian(pw, pc, dirs_u, order),
-                                  x.probe_corewise_hessian(ww, c, dirs_r, order), x)
+                self.blocks_equal(ux.probe_corewise_hessian(pw, pc, _cwd.direction(ux, dirs_u), order).coordinates,
+                                  x.probe_corewise_hessian(ww, c, _cwd.direction(x, dirs_r), order).coordinates, x)
             with self.subTest(case=label, method='apply_corewise_hessian'):
-                self.blocks_equal(ux.apply_corewise_hessian(pw, ca, dirs_u, order),
-                                  x.apply_corewise_hessian(ww, ca, dirs_r, order), x)
+                self.blocks_equal(ux.apply_corewise_hessian(pw, ca, _cwd.direction(ux, dirs_u), order).coordinates,
+                                  x.apply_corewise_hessian(ww, ca, _cwd.direction(x, dirs_r), order).coordinates, x)
 
     def test_unscale_coordinates(self):
         rng = np.random.default_rng(2)
@@ -340,7 +340,7 @@ class TestEveryUniformMethod(unittest.TestCase):
             for W in ((), (3,)):
                 x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
                 ux = ut3.UniformTuckerTensorTrain.from_t3(x, N=7)
-                v = ut3m.UNIFORM_COREWISE.randn(t3m.MANIFOLD.base_point(ux).frame)
+                v = t3m.MANIFOLD.randn(t3m.MANIFOLD.base_point(ux).frame, entrywise=True)
                 vr = v.to_t3tangent()
                 ww = jets(x.shape, W, order, rng)
                 pw = junked(PackedVectors.pack(ww, N=7, order=order))
@@ -381,19 +381,19 @@ class TestEveryUniformMethod(unittest.TestCase):
                     self.assertTrue(close(z, want))
                 c = rng.standard_normal(W + C)
                 with self.subTest(case=label, method='entries_corewise_transpose'):
-                    self.blocks_equal(ux.entries_corewise_transpose(index, c),
-                                      x.entries_corewise_transpose(tuple(index), c), x)
+                    self.blocks_equal(ux.entries_corewise_transpose(index, c).coordinates,
+                                      x.entries_corewise_transpose(tuple(index), c).coordinates, x)
                 dx = t3.TuckerTensorTrain.randn(x.shape, x.tucker_ranks, x.tt_ranks, stack_shape=C)
                 ud = ut3.UniformTuckerTensorTrain.from_t3(dx, N=ux.N)
                 dirs_u, dirs_r = (ud.data[0], ud.data[1]), dx.data
                 with self.subTest(case=label, method='entries_corewise_tangent'):
-                    self.assertTrue(close(ux.entries_corewise_tangent(index, dirs_u),
-                                          x.entries_corewise_tangent(tuple(index), dirs_r)))
+                    self.assertTrue(close(ux.entries_corewise_tangent(index, _cwd.direction(ux, dirs_u)),
+                                          x.entries_corewise_tangent(tuple(index), _cwd.direction(x, dirs_r))))
                 with self.subTest(case=label, method='entries_corewise_hessian'):
-                    self.blocks_equal(ux.entries_corewise_hessian(index, c, dirs_u),
-                                      x.entries_corewise_hessian(tuple(index), c, dirs_r), x)
+                    self.blocks_equal(ux.entries_corewise_hessian(index, c, _cwd.direction(ux, dirs_u)).coordinates,
+                                      x.entries_corewise_hessian(tuple(index), c, _cwd.direction(x, dirs_r)).coordinates, x)
         x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
-        v = ut3m.UNIFORM_COREWISE.randn(t3m.MANIFOLD.base_point(ut3.UniformTuckerTensorTrain.from_t3(x, N=7)).frame)
+        v = t3m.MANIFOLD.randn(t3m.MANIFOLD.base_point(ut3.UniformTuckerTensorTrain.from_t3(x, N=7)).frame, entrywise=True)
         vr = v.to_t3tangent()
         index = np.stack([rng.integers(0, n, size=(4,)) for n in x.shape])
         with self.subTest(method='UT3Tangent.entries'):
@@ -408,7 +408,7 @@ class TestEveryUniformMethod(unittest.TestCase):
     def test_mode_sizes_and_width_compared(self):
         x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
-        v = ut3m.UNIFORM_COREWISE.randn(t3m.MANIFOLD.base_point(ux).frame)
+        v = t3m.MANIFOLD.randn(t3m.MANIFOLD.base_point(ux).frame, entrywise=True)
         other = PackedVectors.pack([np.ones((3, n)) for n in (4, 5, 5)])
         wide = PackedVectors.pack([np.ones((3, n)) for n in (4, 5, 6)], N=8)
         rows = [('U4', ValueError,
@@ -613,7 +613,7 @@ class TestTheFrontendBatch(unittest.TestCase):
         back = jax.jit(lambda b: b.unpack())(p)
         self.assertTrue(all(np.allclose(np.asarray(a), c, rtol=1e-5) for a, c in zip(back.y, self.y)))   # float32
         ux = ut3.UniformTuckerTensorTrain.from_t3(self.x)
-        shape = jax.eval_shape(lambda u, b: fitting.local_model(ut3m.UNIFORM_COREWISE, fitting.LeastSquaresOracle(),
+        shape = jax.eval_shape(lambda u, b: fitting.local_model(t3m.COREWISE, fitting.LeastSquaresOracle(),
                                                                 b, u).objective_value, ux, p)
         self.assertEqual(tuple(shape.shape), ())
 
@@ -641,8 +641,8 @@ class TestTheCustomLossWalk(unittest.TestCase):
         y_p = PackedVectors.pack(y)
         z = ux.probe(ww_p)                                     # PackedVectors; mode sizes checked against ux.shape
         c = dc.replace(z, array=loss_gradient(z.array, y_p.array))    # any array computation
-        g = ux.probe_corewise_transpose(ww_p, c)               # the gradient blocks
-        gr = x.probe_corewise_transpose(ww, list(c.unpack()))
+        g = ux.probe_corewise_transpose(ww_p, c).coordinates               # the gradient blocks
+        gr = x.probe_corewise_transpose(ww, list(c.unpack())).coordinates
         for i, (gB, gG) in enumerate(zip(*gr)):
             self.assertTrue(close(g[0][i][:gB.shape[0], :gB.shape[1]], gB))
             self.assertTrue(close(g[1][i][:gG.shape[0], :gG.shape[1], :gG.shape[2]], gG))
@@ -666,7 +666,7 @@ def uniform_point(seed=11):
     np.random.seed(seed)
     x = t3.TuckerTensorTrain.randn(SHAPE, (2, 3, 2), (1, 2, 2, 1))
     ux = ut3.UniformTuckerTensorTrain.from_t3(x)
-    return x, ux, ut3m.UNIFORM_COREWISE.randn(t3m.MANIFOLD.base_point(ux).frame)
+    return x, ux, t3m.MANIFOLD.randn(t3m.MANIFOLD.base_point(ux).frame, entrywise=True)
 
 
 def dense_probe(D, ww):
@@ -696,14 +696,14 @@ class TestTheRefusals(unittest.TestCase):
         pw, pc, ca, dirs = self.pw, self.pc, self.ca, self.dirs
         return [(U + 'apply', 'ww', lambda a: ux.apply(a)),
                 (U + 'probe', 'ww', lambda a: ux.probe(a)),
-                (U + 'apply_corewise_transpose', 'ww', lambda a: ux.apply_corewise_transpose(a, ca)),
-                (U + 'probe_corewise_transpose', 'ww', lambda a: ux.probe_corewise_transpose(a, pc)),
-                (U + 'probe_corewise_transpose', 'c', lambda a: ux.probe_corewise_transpose(pw, a)),
-                (U + 'probe_corewise_tangent', 'ww', lambda a: ux.probe_corewise_tangent(a, dirs)),
-                (U + 'probe_corewise_hessian', 'ww', lambda a: ux.probe_corewise_hessian(a, pc, dirs)),
-                (U + 'probe_corewise_hessian', 'c', lambda a: ux.probe_corewise_hessian(pw, a, dirs)),
-                (U + 'apply_corewise_tangent', 'ww', lambda a: ux.apply_corewise_tangent(a, dirs)),
-                (U + 'apply_corewise_hessian', 'ww', lambda a: ux.apply_corewise_hessian(a, ca, dirs)),
+                (U + 'apply_corewise_transpose', 'ww', lambda a: ux.apply_corewise_transpose(a, ca).coordinates),
+                (U + 'probe_corewise_transpose', 'ww', lambda a: ux.probe_corewise_transpose(a, pc).coordinates),
+                (U + 'probe_corewise_transpose', 'c', lambda a: ux.probe_corewise_transpose(pw, a).coordinates),
+                (U + 'probe_corewise_tangent', 'ww', lambda a: ux.probe_corewise_tangent(a, _cwd.direction(ux, dirs))),
+                (U + 'probe_corewise_hessian', 'ww', lambda a: ux.probe_corewise_hessian(a, pc, _cwd.direction(ux, dirs)).coordinates),
+                (U + 'probe_corewise_hessian', 'c', lambda a: ux.probe_corewise_hessian(pw, a, _cwd.direction(ux, dirs)).coordinates),
+                (U + 'apply_corewise_tangent', 'ww', lambda a: ux.apply_corewise_tangent(a, _cwd.direction(ux, dirs))),
+                (U + 'apply_corewise_hessian', 'ww', lambda a: ux.apply_corewise_hessian(a, ca, _cwd.direction(ux, dirs)).coordinates),
                 (U + 'unscale_coordinates', 'scales', lambda a: ux.unscale_coordinates(a)),
                 ('UT3Tangent.probe', 'ww', lambda a: v.probe(a)),
                 ('UT3Tangent.apply', 'ww', lambda a: v.apply(a)),
@@ -715,9 +715,9 @@ class TestTheRefusals(unittest.TestCase):
         ux, v, fr, U = self.ux, self.v, self.v.frame, 'UniformTuckerTensorTrain.'
         ca, dirs = self.ca, self.dirs
         return [(U + 'entries', lambda i: ux.entries(i)),
-                (U + 'entries_corewise_transpose', lambda i: ux.entries_corewise_transpose(i, ca)),
-                (U + 'entries_corewise_tangent', lambda i: ux.entries_corewise_tangent(i, dirs)),
-                (U + 'entries_corewise_hessian', lambda i: ux.entries_corewise_hessian(i, ca, dirs)),
+                (U + 'entries_corewise_transpose', lambda i: ux.entries_corewise_transpose(i, ca).coordinates),
+                (U + 'entries_corewise_tangent', lambda i: ux.entries_corewise_tangent(i, _cwd.direction(ux, dirs))),
+                (U + 'entries_corewise_hessian', lambda i: ux.entries_corewise_hessian(i, ca, _cwd.direction(ux, dirs)).coordinates),
                 ('UT3Tangent.entries', lambda i: v.entries(i)),
                 ('UT3Frame.entries_transpose', lambda i: fr.entries_transpose(i, ca))]
 
@@ -742,10 +742,10 @@ class TestTheRefusals(unittest.TestCase):
 
     def test_U7(self):
         ux, fr, U, pc = self.ux, self.v.frame, 'UniformTuckerTensorTrain.', self.pc
-        calls = [(U + 'apply_corewise_transpose', lambda: ux.apply_corewise_transpose(self.pw, pc)),
-                 (U + 'entries_corewise_transpose', lambda: ux.entries_corewise_transpose(self.index, pc)),
-                 (U + 'apply_corewise_hessian', lambda: ux.apply_corewise_hessian(self.pw, pc, self.dirs)),
-                 (U + 'entries_corewise_hessian', lambda: ux.entries_corewise_hessian(self.index, pc, self.dirs)),
+        calls = [(U + 'apply_corewise_transpose', lambda: ux.apply_corewise_transpose(self.pw, pc).coordinates),
+                 (U + 'entries_corewise_transpose', lambda: ux.entries_corewise_transpose(self.index, pc).coordinates),
+                 (U + 'apply_corewise_hessian', lambda: ux.apply_corewise_hessian(self.pw, pc, _cwd.direction(ux, self.dirs)).coordinates),
+                 (U + 'entries_corewise_hessian', lambda: ux.entries_corewise_hessian(self.index, pc, _cwd.direction(ux, self.dirs)).coordinates),
                  ('UT3Frame.apply_transpose', lambda: fr.apply_transpose(self.pw, pc)),
                  ('UT3Frame.entries_transpose', lambda: fr.entries_transpose(self.index, pc))]
         for who, call in calls:
@@ -789,7 +789,7 @@ class TestTheRefusals(unittest.TestCase):
                      'other widths are not data of this tensor' % U),
              lambda: self.ux.probe(PackedVectors.pack([np.ones((3, n)) for n in (4, 5, 5)], N=8))),
             ('ww before c', TypeError, '^' + re.escape(U_HEAD % (U + 'apply_corewise_transpose', 'ww')),
-             lambda: self.ux.apply_corewise_transpose(list(self.ww), self.pc)),
+             lambda: self.ux.apply_corewise_transpose(list(self.ww), self.pc).coordinates),
             ("the index's container before the engine's d", TypeError,
              exactly(I_HEAD % (U + 'entries') + 'a tuple (ragged)' + I_FIX),
              lambda: self.ux.entries(tuple(self.index[:2])))]
@@ -804,12 +804,12 @@ class TestTheRefusals(unittest.TestCase):
         ux, U = self.ux, 'UniformTuckerTensorTrain.'
         bad_dirs = (1, 2)
         ragged_c = list(self.pc.unpack())
-        rows = [('probe_corewise_hessian', lambda: ux.probe_corewise_hessian(self.pw, ragged_c, bad_dirs),
+        rows = [('probe_corewise_hessian', lambda: ux.probe_corewise_hessian(self.pw, ragged_c, bad_dirs).coordinates,
                  U + 'probe_corewise_hessian: c is a PackedVectors, the packed array with the mode sizes it was packed '
                      'from; got a list (ragged)'),
-                ('apply_corewise_hessian', lambda: ux.apply_corewise_hessian(self.pw, self.pc, bad_dirs),
+                ('apply_corewise_hessian', lambda: ux.apply_corewise_hessian(self.pw, self.pc, bad_dirs).coordinates,
                  U + 'apply_corewise_hessian: c is one array (it has no mode axis); got a PackedVectors'),
-                ('entries_corewise_hessian', lambda: ux.entries_corewise_hessian(self.index, self.pc, bad_dirs),
+                ('entries_corewise_hessian', lambda: ux.entries_corewise_hessian(self.index, self.pc, bad_dirs).coordinates,
                  U + 'entries_corewise_hessian: c is one array (it has no mode axis); got a PackedVectors')]
         for method, call, words in rows:
             with self.subTest(method=method):
@@ -886,7 +886,7 @@ class TestWhereABatchEnters(unittest.TestCase):
             ('E2 newton_cg', TypeError, e2 % ('newton_cg', 'the batch'),
              lambda: topt.newton_cg(t3m.MANIFOLD, o, rg, ux, max_newton=1)),
             ('E2 adam', TypeError, e2 % ('adam', 'the batch'),
-             lambda: topt.adam(ut3m.UNIFORM_COREWISE, o, rg, ux, rng(0), 8, max_iter=1)),
+             lambda: topt.adam(t3m.COREWISE, o, rg, ux, rng(0), 8, max_iter=1)),
             ('E2 mc_sgd, a draw', TypeError, e2 % ('mc_sgd', 'the batch a draw returned'),
              lambda: topt.mc_sgd(t3m.MANIFOLD, o, pk, ux, rng(0), 8,
                                  draw=self.draw_of(rg.take(np.arange(8))), max_iter=1)),
@@ -960,11 +960,11 @@ class TestTheLocalModel(unittest.TestCase):
         for kind, sample, y in (('apply', ww, rng.standard_normal(10)), ('entries', index, rng.standard_normal(10))):
             with self.subTest(kind=kind):
                 batch = fitting.LeastSquaresBatch(kind, (), sample, y).pack()
-                model = fitting.local_model(ut3m.UNIFORM_COREWISE, fitting.LeastSquaresOracle(), batch, ux)
+                model = fitting.local_model(t3m.COREWISE, fitting.LeastSquaresOracle(), batch, ux)
                 z = x.apply(ww) if kind == 'apply' else x.to_dense()[index]
                 self.assertIs(type(model.residual), np.ndarray)
                 self.assertTrue(close(model.residual, z - y))
-                self.assertIs(type(model.jacobian(ut3m.UNIFORM_COREWISE.randn(model.frame))), np.ndarray)
+                self.assertIs(type(model.jacobian(t3m.COREWISE.randn(model.frame))), np.ndarray)
                 self.assertIsInstance(model.batch, fitting.LeastSquaresBatch)
 
 
@@ -1082,15 +1082,15 @@ class TestARaggedMethodGivenAPackedVectors(unittest.TestCase):
             ('O5a', 'TuckerTensorTrain.probe, ww', ww, lambda a: x.probe(a), self.VECTORS),
             ('O5a', 'TuckerTensorTrain.apply, ww', ww, lambda a: x.apply(a), self.VECTORS),
             ('O5a', 'TuckerTensorTrain.probe_corewise_transpose, ww', ww,
-             lambda a: x.probe_corewise_transpose(a, c), self.VECTORS),
+             lambda a: x.probe_corewise_transpose(a, c).coordinates, self.VECTORS),
             ('O5a', 'T3Tangent.probe, ww', ww, lambda a: vr.probe(a), self.VECTORS),
             ('O5b', 'TuckerTensorTrain.probe_ambient_transpose, c', c,
              lambda a: t3.TuckerTensorTrain.probe_ambient_transpose(ww, a),
              't3_probe_ambient_transpose: c is a tuple or a list of d arrays, one per mode'),
             ('O5c', 'TuckerTensorTrain.probe_corewise_transpose, c', c,
-             lambda a: x.probe_corewise_transpose(ww, a), self.SEED),
+             lambda a: x.probe_corewise_transpose(ww, a).coordinates, self.SEED),
             ('O5c', 'TuckerTensorTrain.probe_corewise_hessian, c', c,
-             lambda a: x.probe_corewise_hessian(ww, a, x.data), self.W_TILDE),
+             lambda a: x.probe_corewise_hessian(ww, a, _cwd.direction(x, x.data)).coordinates, self.W_TILDE),
             ('O5c', 'T3Frame.probe_transpose, c', c, lambda a: T.probe_transpose(vr.frame, ww, a), self.SEED),
             ('O5d', 'a ragged fit, the batch of the backend: check, y', c,
              lambda a: fb.LeastSquaresBatch('probe', (), ww, a).check(SHAPE),

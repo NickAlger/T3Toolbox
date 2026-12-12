@@ -40,6 +40,7 @@ import t3toolbox.backend.algebra.sharing as backend_sharing
 import t3toolbox.backend.base.common as common
 import t3toolbox.safety as safety
 import t3toolbox.backend.base.corewise as cw
+import t3toolbox.corewise_vectors as cv
 from t3toolbox.backend.base.common import NDArray
 
 if common.jax_available:
@@ -755,6 +756,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
     def __mul__(self, s) -> 'UniformTuckerTensorTrain':
         """Scale by a scalar. (Scalar-only: the elementwise/Hadamard product of two trains is a ragged
         operation -- convert with ``.to_t3()`` and use ragged ``*``.)"""
+        cv._refuse_tensor_arithmetic(s, 'x * v')
         if isinstance(s, UniformTuckerTensorTrain) or np.ndim(s) != 0:
             raise TypeError(
                 'UniformTuckerTensorTrain.__mul__ takes a SCALAR (got %s). The elementwise product of '
@@ -817,6 +819,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         ones it is the sum of the tensors closed with ones (:doc:`/boundary_legs`); :py:meth:`squash_tails`
         brings the legs back to one slot. Requires matching shape / d / stack_shape (structural ValueError);
         padded ``n``/``r`` need not match."""
+        cv._refuse_tensor_arithmetic(other, 'x + v, x - v')
         if self.shape != other.shape:
             raise ValueError('Cannot add UniformTuckerTensorTrains with different shapes: %s vs %s.'
                              % (self.shape, other.shape))
@@ -1052,17 +1055,16 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             c:                 NDArray,                    # P*, shape=F+W+[K]+C
             order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
             sum_over_samples:  bool = True,                # False: W joins the stack
-    ) -> Tuple[NDArray, NDArray]:                          # (tucker, tt) supercores: X*, (d,)+[W]+[K]+C+(...)
-        """Corewise (non-manifold) transpose of :py:meth:`apply`: gradient of ``apply(X(cores), ww)`` w.r.t. the
-        supercores (treated as free variables) -- for a core-wise optimizer (Adam, L-BFGS).
+    ) -> 'cv.UT3CorewiseCotangent':                        # X*, stack [W]+[K]+C, this tensor's masks
+        """Corewise (non-manifold) transpose of :py:meth:`apply`: the derivative of ``⟨c, apply(ww)⟩`` in the
+        supercores, a covector of the uniform core space -- for a core-wise optimizer (Adam, L-BFGS).
 
-        Returns the raw gradient supercores ``(tucker_grad, tt_grad)`` (a gradient, NOT a tensor). The Section 6.3
-        ``(U,L,R)->G`` substitution; no orthogonality required. ``ww`` is a :py:class:`~.PackedVectors` of this tensor's
-        mode sizes and ``N``, as for :py:meth:`apply`; ``c`` is an element of ``Y`` (``P*`` per sample), one array, with
-        no metric, as in the ragged method. ``sum_over_samples=True`` (default) sums the apply stack ``W`` (``Jᵀc``; the
-        Gauss-Newton gradient when ``c = M r``), so the grads are shaped exactly like the supercores; ``False`` keeps
-        ``W`` as a leading grad stack. Uniform twin of
-        :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.apply_corewise_transpose`. ``ww`` is refused as in
+        The uniform twin of :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.apply_corewise_transpose`: it
+        returns a :py:class:`~t3toolbox.corewise_vectors.UT3CorewiseCotangent` with this tensor's masks, a covector
+        and not a tensor. No orthogonality required. ``ww`` is a :py:class:`~.PackedVectors` of this tensor's mode
+        sizes and ``N``, as for :py:meth:`apply`; ``c`` is an element of ``Y`` (``P*`` per sample), one array, with no
+        metric, as in the ragged method. ``sum_over_samples=True`` (default) sums the apply stack ``W`` (``Jᵀc``; the
+        Gauss-Newton gradient when ``c = M r``); ``False`` keeps ``W`` as a leading stack. ``ww`` is refused as in
         :py:meth:`apply`; ``c`` given as a ``PackedVectors`` raises a ``TypeError`` (it has no mode axis: its ``.array``
         is meant).
 
@@ -1075,22 +1077,25 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         >>> import numpy as np
         >>> import t3toolbox.tucker_tensor_train as t3
         >>> import t3toolbox.uniform_tucker_tensor_train as ut3
+        >>> import t3toolbox.manifold as t3m
         >>> np.random.seed(0)
         >>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1)))
         >>> ww = ut3.PackedVectors.pack([np.random.randn(2, N) for N in (10, 11, 12)])   # apply stack W=(2,)
         >>> c = np.random.randn(2)                                 # c, shape=W
-        >>> gB, gG = x.apply_corewise_transpose(ww, c=c)
-        >>> print(gB.shape == x.tucker_supercore.shape, gG.shape == x.tt_supercore.shape)   # sum W -> core shapes
-        True True
-        >>> kB, kG = x.apply_corewise_transpose(ww, c=c, sum_over_samples=False)
-        >>> print(kB.shape, kG.shape)                              # keep W: a leading (2,) grad stack
-        (3, 2, 6, 12) (3, 2, 3, 6, 3)
+        >>> g = x.apply_corewise_transpose(ww, c=c)
+        >>> print(type(g).__name__, g.tucker_coordinates.shape == x.tucker_supercore.shape)   # sum W -> core shapes
+        UT3CorewiseCotangent True
+        >>> print(x.apply_corewise_transpose(ww, c=c, sum_over_samples=False).stack_shape)   # keep W
+        (2,)
+        >>> v = t3m.COREWISE.randn(x)
+        >>> bool(np.isclose(g.pair(v), c @ x.apply_corewise_tangent(ww, v)))
+        True
         """
         ww = _require_packed(ww, 'ww', 'UniformTuckerTensorTrain.apply_corewise_transpose', 'this tensor', self.shape,
                              self.N, order)
         c = _require_no_edge(c, 'c', 'UniformTuckerTensorTrain.apply_corewise_transpose')
-        return ut3_sampling.ut3_apply_corewise_transpose(self.data, ww, c, order=order,
-                                                         sum_over_samples=sum_over_samples)
+        return self._cotangent(ut3_sampling.ut3_apply_corewise_transpose(self.data, ww, c, order=order,
+                                                                         sum_over_samples=sum_over_samples))
 
     def entries_corewise_transpose(
             self,
@@ -1098,15 +1103,15 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
                                                            #   one array
             c:                 NDArray,                    # ℝ, shape=W+[K]+C
             sum_over_samples:  bool = True,                # False: W joins the stack
-    ) -> Tuple[NDArray, NDArray]:                          # (tucker, tt) supercores: X*, (d,)+[W]+[K]+C+(...)
-        """Corewise transpose of :py:meth:`entries`: gradient w.r.t. the supercores (= the one-hot
-        :py:meth:`apply_corewise_transpose`, scattering ``c`` at ``index``). ``index`` is one integer array ``(d,) +
-        W``, as for :py:meth:`entries` (a tuple or a list is refused, naming ``packing.pack_index``); ``c`` one array.
-        See :py:meth:`apply_corewise_transpose` for the return contract and ``sum_over_samples``."""
+    ) -> 'cv.UT3CorewiseCotangent':                        # X*, stack [W]+[K]+C, this tensor's masks
+        """Corewise transpose of :py:meth:`entries`: the derivative of ``⟨c, entries(index)⟩`` in the supercores (the
+        one-hot :py:meth:`apply_corewise_transpose`, scattering ``c`` at ``index``). ``index`` is one integer array
+        ``(d,) + W``, as for :py:meth:`entries` (a tuple or a list is refused, naming ``packing.pack_index``); ``c`` one
+        array. See :py:meth:`apply_corewise_transpose` for what is returned and ``sum_over_samples``."""
         index = _require_index_array(index, 'UniformTuckerTensorTrain.entries_corewise_transpose')
         c = _require_no_edge(c, 'c', 'UniformTuckerTensorTrain.entries_corewise_transpose')
-        return ut3_sampling.ut3_entries_corewise_transpose(self.data, index, c,
-                                                           sum_over_samples=sum_over_samples)
+        return self._cotangent(ut3_sampling.ut3_entries_corewise_transpose(self.data, index, c,
+                                                                           sum_over_samples=sum_over_samples))
 
     def probe_corewise_transpose(
             self,
@@ -1115,39 +1120,77 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             c:                 'PackedVectors',            # P*⊗V_i, (d,)+F+W+[K]+C+(N,), mode_sizes = self.shape
             order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
             sum_over_samples:  bool = True,                # False: W joins the stack
-    ) -> Tuple[NDArray, NDArray]:                          # (tucker, tt) supercores: X*, (d,)+[W]+[K]+C+(...)
-        """Corewise transpose of :py:meth:`probe`: gradient w.r.t. the supercores. Like
+    ) -> 'cv.UT3CorewiseCotangent':                        # X*, stack [W]+[K]+C, this tensor's masks
+        """Corewise transpose of :py:meth:`probe`: the derivative of ``⟨c, probe(ww)⟩`` in the supercores. Like
         :py:meth:`apply_corewise_transpose` but ``c`` carries one free mode per probe: ``ww`` and ``c`` are
         :py:class:`~.PackedVectors` of this tensor's mode sizes and ``N`` (``c`` as :py:meth:`probe` returns it, or
         ``dataclasses.replace(z, array=...)`` of it), each refused as in :py:meth:`probe`.
-        See :py:meth:`apply_corewise_transpose` for the return contract
-        and ``sum_over_samples``."""
+        See :py:meth:`apply_corewise_transpose` for what is returned and ``sum_over_samples``."""
         ww = _require_packed(ww, 'ww', 'UniformTuckerTensorTrain.probe_corewise_transpose', 'this tensor', self.shape,
                              self.N, order)
         c = _require_packed(c, 'c', 'UniformTuckerTensorTrain.probe_corewise_transpose', 'this tensor', self.shape,
                             self.N)
-        return ut3_sampling.ut3_probe_corewise_transpose(self.data, ww, c, order=order,
-                                                         sum_over_samples=sum_over_samples)
+        return self._cotangent(ut3_sampling.ut3_probe_corewise_transpose(self.data, ww, c, order=order,
+                                                                         sum_over_samples=sum_over_samples))
+
+    def _cotangent(self, arrays) -> 'cv.UT3CorewiseCotangent':   # two supercores -> a covector with this tensor's masks
+        return cv.UT3CorewiseCotangent((arrays[0], arrays[1]), self.shape, self.masks)
+
+    def pushforward(
+            self,
+            v:  'cv.UT3CorewiseTangent',    # stack K+C, this tensor's masks
+    ) -> 'UniformTuckerTensorTrain':        # padded widths 2n, 2r, stack K+C, this tensor's boundary legs
+        """The tensor of the core-space vector ``v`` at this point, a uniform T3 of doubled ranks.
+
+        The uniform twin of :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.pushforward`: the sum of the
+        ``2d`` trains that each have one core replaced by its direction.
+
+        Each doubled slot axis is this tensor's masks twice, ``[m, m]``, so where ``x`` is padded the masks have gaps,
+        interior ones included. The boundary legs are this tensor's, closed by the masks: bond 0 keeps the first
+        block, ``[m0, False]``, and bond ``d`` the second, ``[False, md]`` (:doc:`/boundary_legs`). ``v`` must be a
+        :py:class:`~t3toolbox.corewise_vectors.UT3CorewiseTangent` with this tensor's padded shapes and masks.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.tucker_tensor_train as t3
+        >>> import t3toolbox.uniform_tucker_tensor_train as ut3
+        >>> import t3toolbox.manifold as t3m
+        >>> np.random.seed(0)
+        >>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 3, 1)))
+        >>> v = t3m.COREWISE.randn(x, (2,))
+        >>> Jv = x.pushforward(v)
+        >>> print(Jv.stack_shape, Jv.tt_ranks[:, 0].tolist())
+        (2,) [1, 4, 6, 1]
+        >>> s = 1e-6
+        >>> fd = (t3m.COREWISE.retract(x, s * v).to_dense() - x.to_dense()) / s
+        >>> bool(np.allclose(Jv.to_dense(), fd, atol=1e-4))
+        True
+        """
+        directions = t3._core_directions(self, v, 'UniformTuckerTensorTrain.pushforward', 'v')
+        return _from_data(ut3_operations.ut3_pushforward(self.data, directions))
 
 
     def probe_corewise_tangent(
             self,
             ww:                'PackedVectors',            # input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,), mode_sizes =
                                                            #   self.shape
-            core_directions:   Tuple[NDArray, NDArray],    # X, (tucker, tt) supercores (d,)+K+C+(...): the point's
-                                                           #   sizes
+            core_directions:   'cv.UT3CorewiseTangent',    # X, stack K+C, this tensor's masks
             order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
-    ) -> 'PackedVectors':                                  # J x_dot: P⊗V_i*, (d,)+F+W+K+C+(N,), mode_sizes =
+    ) -> 'PackedVectors':                                  # J v: P⊗V_i*, (d,)+F+W+K+C+(N,), mode_sizes =
                                                            #   self.shape
-        """The corewise forward derivative of :py:meth:`probe` on supercores: ``J x_dot`` along ``core_directions``, the
-        pair of supercores (``y.data[:2]`` of a uniform train ``y`` holding the direction). The uniform mirror of
+        """The corewise forward derivative of :py:meth:`probe` on supercores: ``J v`` along the core-space vector
+        ``core_directions``.
+
+        ``core_directions`` is a :py:class:`~t3toolbox.corewise_vectors.UT3CorewiseTangent` with this tensor's padded
+        shapes and masks. The uniform mirror of
         :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.probe_corewise_tangent`.
         ``ww`` is a :py:class:`~.PackedVectors`, as for :py:meth:`probe`, and the result is one: this
         tensor's mode sizes, ``(d,) + F + W + K + C + (N,)``."""
         ww = _require_packed(ww, 'ww', 'UniformTuckerTensorTrain.probe_corewise_tangent', 'this tensor', self.shape,
                              self.N, order)
-        t3._check_core_directions(core_directions, uniform=True)
-        z = ut3_sampling.ut3_probe_corewise_tangent(self.data, ww, core_directions, order=order)
+        directions = t3._core_directions(self, core_directions, 'UniformTuckerTensorTrain.probe_corewise_tangent')
+        z = ut3_sampling.ut3_probe_corewise_tangent(self.data, ww, directions, order=order)
         return PackedVectors(z, self.shape)
 
     def probe_corewise_hessian(
@@ -1155,99 +1198,89 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             ww:                'PackedVectors',            # input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,), mode_sizes =
                                                            #   self.shape
             c:                 'PackedVectors',            # P*⊗V_i, (d,)+F+W+C+(N,), mode_sizes = self.shape
-            core_directions:   Tuple[NDArray, NDArray],    # X, (tucker, tt) supercores (d,)+K+C+(...): the point's
-                                                           #   sizes
+            core_directions:   'cv.UT3CorewiseTangent',    # X, stack K+C, this tensor's masks
             order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
             sum_over_samples:  bool = True,                # False: W joins the stack
-    ) -> Tuple[NDArray, NDArray]:                          # (tucker, tt) blocks: X*, (d,)+[W]+K+C+(...)
+    ) -> 'cv.UT3CorewiseCotangent':                        # X*, stack [W]+K+C, this tensor's masks
         """The corewise Hessian of :py:meth:`probe` on supercores: the second derivative of ``<c, z>`` in the
-        supercores, applied to ``core_directions`` (as :py:meth:`probe_corewise_tangent` takes them). The uniform mirror
-        of :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.probe_corewise_hessian`. ``ww`` and ``c`` are :py:class:`~.PackedVectors` of this tensor's mode sizes and ``N``, each
-        refused as in :py:meth:`probe`. It is the Hessian of ``phi_c(x) = <c, z(x)>``, not of a fit; at ``c = M r``
-        it is the term the exact Hessian adds to Gauss-Newton."""
+        supercores, applied to ``core_directions`` (as :py:meth:`probe_corewise_tangent` takes it), a covector. The
+        uniform mirror of :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.probe_corewise_hessian`. ``ww``
+        and ``c`` are :py:class:`~.PackedVectors` of this tensor's mode sizes and ``N``, each refused as in
+        :py:meth:`probe`. It is the Hessian of ``phi_c(x) = <c, z(x)>``, not of a fit; at ``c = M r`` it is the term
+        the exact Hessian adds to Gauss-Newton."""
         ww = _require_packed(ww, 'ww', 'UniformTuckerTensorTrain.probe_corewise_hessian', 'this tensor', self.shape,
                              self.N, order)
         c = _require_packed(c, 'c', 'UniformTuckerTensorTrain.probe_corewise_hessian', 'this tensor', self.shape,
                             self.N)
-        t3._check_core_directions(core_directions, uniform=True)
-        return ut3_sampling.ut3_probe_corewise_hessian(self.data, ww, c, core_directions, order=order,
-                                                      sum_over_samples=sum_over_samples)
+        directions = t3._core_directions(self, core_directions, 'UniformTuckerTensorTrain.probe_corewise_hessian')
+        return self._cotangent(ut3_sampling.ut3_probe_corewise_hessian(self.data, ww, c, directions, order=order,
+                                                                       sum_over_samples=sum_over_samples))
 
     def apply_corewise_tangent(
             self,
             ww:                'PackedVectors',            # input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,), mode_sizes =
                                                            #   self.shape
-            core_directions:   Tuple[NDArray, NDArray],    # X, (tucker, tt) supercores (d,)+K+C+(...): the point's
-                                                           #   sizes
+            core_directions:   'cv.UT3CorewiseTangent',    # X, stack K+C, this tensor's masks
             order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
-    ) -> NDArray:                                          # J x_dot: P, shape=F+W+K+C
-        """The corewise forward derivative of :py:meth:`apply` on supercores: ``J x_dot`` along ``core_directions``, the
-        pair of supercores (``y.data[:2]`` of a uniform train ``y`` holding the direction). The uniform mirror of
-        :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.apply_corewise_tangent`. ``ww`` is a
-        :py:class:`~.PackedVectors`, as for :py:meth:`apply`."""
+    ) -> NDArray:                                          # J v: P, shape=F+W+K+C
+        """The corewise forward derivative of :py:meth:`apply` on supercores, as :py:meth:`probe_corewise_tangent`. The
+        uniform mirror of :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.apply_corewise_tangent`. ``ww``
+        is a :py:class:`~.PackedVectors`, as for :py:meth:`apply`."""
         ww = _require_packed(ww, 'ww', 'UniformTuckerTensorTrain.apply_corewise_tangent', 'this tensor', self.shape,
                              self.N, order)
-        t3._check_core_directions(core_directions, uniform=True)
-        return ut3_sampling.ut3_apply_corewise_tangent(self.data, ww, core_directions, order=order)
+        directions = t3._core_directions(self, core_directions, 'UniformTuckerTensorTrain.apply_corewise_tangent')
+        return ut3_sampling.ut3_apply_corewise_tangent(self.data, ww, directions, order=order)
 
     def apply_corewise_hessian(
             self,
             ww:                'PackedVectors',            # input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,), mode_sizes =
                                                            #   self.shape
             c:                 NDArray,                    # P*, shape=F+W+C
-            core_directions:   Tuple[NDArray, NDArray],    # X, (tucker, tt) supercores (d,)+K+C+(...): the point's
-                                                           #   sizes
+            core_directions:   'cv.UT3CorewiseTangent',    # X, stack K+C, this tensor's masks
             order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
             sum_over_samples:  bool = True,                # False: W joins the stack
-    ) -> Tuple[NDArray, NDArray]:                          # (tucker, tt) blocks: X*, (d,)+[W]+K+C+(...)
-        """The corewise Hessian of :py:meth:`apply` on supercores: the second derivative of ``<c, z>`` in the
-        supercores, applied to ``core_directions`` (as :py:meth:`apply_corewise_tangent` takes them). The uniform mirror
-        of :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.apply_corewise_hessian`. ``ww`` is a
-        :py:class:`~.PackedVectors`, as for :py:meth:`apply`; ``c`` one array (a
-        ``PackedVectors`` there raises a ``TypeError``: it has no mode axis). It is the Hessian of
-        ``phi_c(x) = <c, z(x)>``, not of a fit; at ``c = M r`` it is the term the exact Hessian adds to Gauss-Newton."""
+    ) -> 'cv.UT3CorewiseCotangent':                        # X*, stack [W]+K+C, this tensor's masks
+        """The corewise Hessian of :py:meth:`apply` on supercores, as :py:meth:`probe_corewise_hessian`. ``ww`` is a
+        :py:class:`~.PackedVectors`, as for :py:meth:`apply`; ``c`` one array (a ``PackedVectors`` there raises a
+        ``TypeError``: it has no mode axis). It is the Hessian of ``phi_c(x) = <c, z(x)>``, not of a fit; at
+        ``c = M r`` it is the term the exact Hessian adds to Gauss-Newton."""
         ww = _require_packed(ww, 'ww', 'UniformTuckerTensorTrain.apply_corewise_hessian', 'this tensor', self.shape,
                              self.N, order)
         c = _require_no_edge(c, 'c', 'UniformTuckerTensorTrain.apply_corewise_hessian')
-        t3._check_core_directions(core_directions, uniform=True)
-        return ut3_sampling.ut3_apply_corewise_hessian(self.data, ww, c, core_directions, order=order,
-                                                      sum_over_samples=sum_over_samples)
+        directions = t3._core_directions(self, core_directions, 'UniformTuckerTensorTrain.apply_corewise_hessian')
+        return self._cotangent(ut3_sampling.ut3_apply_corewise_hessian(self.data, ww, c, directions, order=order,
+                                                                       sum_over_samples=sum_over_samples))
 
     def entries_corewise_tangent(
             self,
             index:             NDArray,                    # index^d, shape=(d,)+W, an integer dtype (not bool):
                                                            #   one array
-            core_directions:   Tuple[NDArray, NDArray],    # X, (tucker, tt) supercores (d,)+K+C+(...): the point's
-                                                           #   sizes
-    ) -> NDArray:                                          # J x_dot: ℝ, shape=W+K+C
-        """The corewise forward derivative of :py:meth:`entries` on supercores: ``J x_dot`` along ``core_directions``,
-        the pair of supercores (``y.data[:2]`` of a uniform train ``y`` holding the direction). The uniform mirror of
-        :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.entries_corewise_tangent`. ``index``
-        is one integer array ``(d,) + W``, as for :py:meth:`entries`."""
+            core_directions:   'cv.UT3CorewiseTangent',    # X, stack K+C, this tensor's masks
+    ) -> NDArray:                                          # J v: ℝ, shape=W+K+C
+        """The corewise forward derivative of :py:meth:`entries` on supercores, as :py:meth:`probe_corewise_tangent`.
+        The uniform mirror of :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.entries_corewise_tangent`.
+        ``index`` is one integer array ``(d,) + W``, as for :py:meth:`entries`."""
         index = _require_index_array(index, 'UniformTuckerTensorTrain.entries_corewise_tangent')
-        t3._check_core_directions(core_directions, uniform=True)
-        return ut3_sampling.ut3_entries_corewise_tangent(self.data, index, core_directions)
+        directions = t3._core_directions(self, core_directions, 'UniformTuckerTensorTrain.entries_corewise_tangent')
+        return ut3_sampling.ut3_entries_corewise_tangent(self.data, index, directions)
 
     def entries_corewise_hessian(
             self,
             index:             NDArray,                    # index^d, shape=(d,)+W, an integer dtype (not bool):
                                                            #   one array
             c:                 NDArray,                    # ℝ, shape=W+C
-            core_directions:   Tuple[NDArray, NDArray],    # X, (tucker, tt) supercores (d,)+K+C+(...): the point's
-                                                           #   sizes
+            core_directions:   'cv.UT3CorewiseTangent',    # X, stack K+C, this tensor's masks
             sum_over_samples:  bool = True,                # False: W joins the stack
-    ) -> Tuple[NDArray, NDArray]:                          # (tucker, tt) blocks: X*, (d,)+[W]+K+C+(...)
-        """The corewise Hessian of :py:meth:`entries` on supercores: the second derivative of ``<c, z>`` in the
-        supercores, applied to ``core_directions`` (as :py:meth:`entries_corewise_tangent` takes them). The uniform
-        mirror of :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.entries_corewise_hessian`.
-        ``index`` is one integer array ``(d,) + W``, as for :py:meth:`entries`; ``c`` one
-        array. It is the Hessian of ``phi_c(x) = <c, z(x)>``, not of a fit; at ``c = M r`` it is the term the exact
-        Hessian adds to Gauss-Newton."""
+    ) -> 'cv.UT3CorewiseCotangent':                        # X*, stack [W]+K+C, this tensor's masks
+        """The corewise Hessian of :py:meth:`entries` on supercores, as :py:meth:`probe_corewise_hessian`. The uniform
+        mirror of :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.entries_corewise_hessian`. ``index`` is
+        one integer array ``(d,) + W``, as for :py:meth:`entries`; ``c`` one array. It is the Hessian of
+        ``phi_c(x) = <c, z(x)>``, not of a fit; at ``c = M r`` it is the term the exact Hessian adds to Gauss-Newton."""
         index = _require_index_array(index, 'UniformTuckerTensorTrain.entries_corewise_hessian')
         c = _require_no_edge(c, 'c', 'UniformTuckerTensorTrain.entries_corewise_hessian')
-        t3._check_core_directions(core_directions, uniform=True)
-        return ut3_sampling.ut3_entries_corewise_hessian(self.data, index, c, core_directions,
-                                                      sum_over_samples=sum_over_samples)
+        directions = t3._core_directions(self, core_directions, 'UniformTuckerTensorTrain.entries_corewise_hessian')
+        return self._cotangent(ut3_sampling.ut3_entries_corewise_hessian(self.data, index, c, directions,
+                                                                         sum_over_samples=sum_over_samples))
 
     def sum(self, axis=None) -> NDArray:
         """Sum the represented tensor over all physical modes (shape=stack_shape). A partial sum (``axis``

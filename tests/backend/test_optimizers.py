@@ -39,8 +39,6 @@ import t3toolbox.backend.optimization.geometry as bgeo
 import t3toolbox.backend.optimization.optimizers as opt
 import t3toolbox.backend.base.corewise as cw
 import t3toolbox.optimizers as topt
-import t3toolbox.shared_geometry as sgm
-import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.uniform_tucker_tensor_train as ut3
 from t3toolbox.backend.base.common import is_jax_ndarray
 from t3toolbox.backend.optimization.fitting import LeastSquaresOracle, LeastSquaresBatch
@@ -254,7 +252,7 @@ class TestBackendOptimizers(unittest.TestCase):
                     r = flat(zfun(self.X.to_dense())) - flat(zfun(self.A))
                     self.assertLess(abs(float(lm.objective) - 0.5 * float(r @ r)) / (0.5 * float(r @ r)), 1e-11)
                     np.random.seed(5)
-                    frame_f = geom_f.base_point(self.X).frame if gname == 'manifold' else geom_f.frame(self.X)
+                    frame_f = geom_f.base_point(self.X).frame if gname == 'manifold' else self.X   # corewise: the point
                     p = geom_b.riesz(lm.frame, geom_f.randn(frame_f).coordinates)
                     if gname == 'manifold':                            # the tangent's dense tensor at the frame
                         dX = tvo.tv_to_dense(lm.frame, p)

@@ -57,6 +57,7 @@ import t3toolbox.backend.algebra.tv_operations as tv_operations
 from t3toolbox.backend.optimization.fitting import LeastSquaresOracle, LeastSquaresBatch
 
 from _typing_laws import JetLaw, InputLaw, assert_law, law_error
+import _corewise as _cwd
 
 SHAPE, TUCKER, TT = (4, 5, 3), (2, 3, 2), (1, 2, 2, 1)
 W = (3,)
@@ -142,10 +143,10 @@ def forwards_and_tangents(kind, order):
         ('UT3Tangent.%s' % kind, 'frame', 'variations',
          lambda b, s, p: _ragged(getattr(_utangent(b, p), kind)(_pv(s, order), **o))),
         ('TuckerTensorTrain.%s_corewise_tangent' % kind, 'point', 'core',
-         lambda b, s, p: getattr(T(*b), '%s_corewise_tangent' % kind)(s, p, **o)),
+         lambda b, s, p: getattr(T(*b), '%s_corewise_tangent' % kind)(s, _cwd.direction(T(*b), p), **o)),
         ('UniformTuckerTensorTrain.%s_corewise_tangent' % kind, 'point', 'core',
-         lambda b, s, p: _ragged(getattr(_upoint(b), '%s_corewise_tangent' % kind)(_pv(s, order), _upoint(p).data[:2],
-                                                                                   **o))),
+         lambda b, s, p: _ragged(getattr(_upoint(b), '%s_corewise_tangent' % kind)(
+             _pv(s, order), _cwd.direction(_upoint(b), _upoint(p).data[:2]), **o))),
     ]
 
 

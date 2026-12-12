@@ -24,7 +24,6 @@ import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.frame_variations_format as bvf
 import t3toolbox.uniform_frame_variations_format as ubvf
 import t3toolbox.manifold as t3m
-import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.backend.base.corewise as cw
 import t3toolbox.safety as safety
 import t3toolbox.backend.base.common as common

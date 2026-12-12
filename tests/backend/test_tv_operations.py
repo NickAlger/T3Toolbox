@@ -44,7 +44,7 @@ class TestStackConverters(unittest.TestCase):
     def _fv(self, K, C):
         x = t3.TuckerTensorTrain.randn(*_STRUCT, stack_shape=C)
         frame = t3m.MANIFOLD.base_point(x).frame
-        v = t3m.COREWISE.randn(frame, stack_shape=K)
+        v = t3m.MANIFOLD.randn(frame, stack_shape=K, entrywise=True)
         return frame, v
 
     def test_tangent_stack_roundtrip_and_leaves(self):
@@ -108,7 +108,7 @@ class TestObliqueGaugeProjection(unittest.TestCase):
                     d = len(shape)
                     x = t3.TuckerTensorTrain.randn(shape, tr, ttr, stack_shape=C)
                     frame = t3m.MANIFOLD.base_point(x).frame
-                    v = t3m.COREWISE.randn(frame, stack_shape=K)
+                    v = t3m.MANIFOLD.randn(frame, stack_shape=K, entrywise=True)
                     fd, vd = frame.data, v.coordinates
                     ob = tv.tv_oblique_gauge_projection(fd, vd)
                     dense = tv.tv_to_dense(fd, vd)
@@ -169,7 +169,7 @@ class TestGaugeResidualScale(unittest.TestCase):
 
     def _tangents(self, K, C, struct=_STRUCT):
         frame = t3m.MANIFOLD.base_point(t3.TuckerTensorTrain.randn(*struct, stack_shape=C)).frame
-        return frame, (t3m.MANIFOLD.randn(frame, stack_shape=K), t3m.COREWISE.randn(frame, stack_shape=K),
+        return frame, (t3m.MANIFOLD.randn(frame, stack_shape=K), t3m.MANIFOLD.randn(frame, stack_shape=K, entrywise=True),
                        t3m.MANIFOLD.randn(frame, stack_shape=K) * 1e10, t3m.T3Tangent.zeros(frame, stack_shape=K))
 
     def test_scale_none_is_the_pre_s7b_residual(self):

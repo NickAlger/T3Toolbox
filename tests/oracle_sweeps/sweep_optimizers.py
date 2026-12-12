@@ -10,8 +10,6 @@ import _fits as F
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
-import t3toolbox.uniform_manifold as ut3m
-import t3toolbox.shared_geometry as sg
 import t3toolbox.optimizers as topt
 from t3toolbox.backend.optimization.regularization import IdentityRegularizer
 
@@ -52,8 +50,8 @@ def geometry_for(rep, geom_name, shared, sharing):
     if rep == 'ragged':
         base = t3m.MANIFOLD if geom_name == 'manifold' else t3m.COREWISE
     else:
-        base = t3m.MANIFOLD if geom_name == 'manifold' else ut3m.UNIFORM_COREWISE
-    return sg.shared(base, sharing) if shared else base
+        base = t3m.MANIFOLD if geom_name == 'manifold' else t3m.COREWISE
+    return t3m.shared(base, sharing) if shared else base
 
 
 def run_case(d, rep, geom_name, shared, kind, order, wspec, regspec, seed=11):

@@ -9,7 +9,7 @@ https://nickalger.github.io/T3Toolbox/howdoi/shared_factors.html
 
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend.algebra import sharing, ufv_conversions, ufv_masking, ut3_svd, utv_operations
+from t3toolbox.backend.algebra import sharing, ufv_conversions, ufv_masking, ut3_operations, ut3_svd, utv_operations
 from t3toolbox.backend.algebra.ut3_conversions import t3_to_ut3, ut3_to_dense
 
 np.random.seed(0)
@@ -41,5 +41,5 @@ gc = (np.random.randn(*ux[0].shape), np.random.randn(*ux[1].shape), ux[2],
 c = sharing.ufv_share_tucker_variations_corewise(gc, groups)
 print(np.allclose(c[0][0], c[0][1]))
 
-ux_c = utv_operations.utv_corewise_retract(corewise_frame, c)
+ux_c = ut3_operations.ut3_corewise_add(ux, c[:2])
 print(sharing.ut3_tucker_factors_shared(ux_c, labels))

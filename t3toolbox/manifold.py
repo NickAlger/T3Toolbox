@@ -2,14 +2,14 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""The geometries: ``MANIFOLD`` (the fixed-rank manifold), ``shared(MANIFOLD, sharing)`` (tied Tucker factors) and
-``COREWISE`` (the core parameter space).
+"""The geometries: ``MANIFOLD`` (the fixed-rank manifold), ``COREWISE`` (the flat core space), and
+``shared(MANIFOLD, sharing)``, ``shared(COREWISE, sharing)`` (tied Tucker factors).
 
 A geometry is three choices: how a frame is put at a point (``base_point``), the metric (``inner``, ``norm``, the Riesz
-map ``riesz``) and the retraction. The objects it acts on (``T3Frame``, ``T3BasePoint``, ``T3Tangent``,
-``T3Cotangent``) are in :py:mod:`t3toolbox.frame_variations_format`, their uniform twins in
-:py:mod:`t3toolbox.uniform_frame_variations_format`. ``MANIFOLD`` and ``shared(MANIFOLD, sharing)`` serve both layers,
-one layer per call.
+map ``riesz``) and the retraction. The objects the manifold geometries act on (``T3Frame``, ``T3BasePoint``,
+``T3Tangent``, ``T3Cotangent``) are in :py:mod:`t3toolbox.frame_variations_format`, their uniform twins in
+:py:mod:`t3toolbox.uniform_frame_variations_format`; the vectors and covectors of the core space in
+:py:mod:`t3toolbox.corewise_vectors`. Every geometry serves both layers, one layer per call.
 """
 from __future__ import annotations
 
@@ -21,13 +21,14 @@ import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.frame_variations_format as bvf
 import t3toolbox.uniform_frame_variations_format as ubv
+import t3toolbox.corewise_vectors as cv
 from t3toolbox.frame_variations_format import T3Frame, T3BasePoint, T3Tangent, T3Cotangent
 import t3toolbox.backend.base.common as common
 import t3toolbox.backend.base.corewise as cw
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 import t3toolbox.backend.algebra.utv_operations as utv_operations
 import t3toolbox.backend.algebra.fv_operations as fv_operations
-import t3toolbox.backend.algebra.fv_conversions as fv_conversions
+import t3toolbox.backend.algebra.ut3_operations as ut3_operations
 import t3toolbox.backend.algebra.sharing as backend_sharing
 import t3toolbox.safety as safety
 import t3toolbox.backend.algebra.tv_operations as tv_operations
@@ -114,11 +115,15 @@ _CONVERSIONS = (
     (T3BasePoint,                    'ragged',  'UT3BasePoint.from_t3basepoint(x)'),
     (T3Tangent,                      'ragged',  'UT3Tangent.from_t3tangent(v)'),
     (T3Cotangent,                    'ragged',  'UT3Cotangent.from_t3cotangent(g)'),
+    (cv.T3CorewiseTangent,           'ragged',  'UT3CorewiseTangent.from_t3corewisetangent(v, ux)'),
+    (cv.T3CorewiseCotangent,         'ragged',  'UT3CorewiseCotangent.from_t3corewisecotangent(g, ux)'),
     (ut3.UniformTuckerTensorTrain,   'uniform', 'x.to_t3()'),
     (ubv.UT3Frame,                   'uniform', 'frame.to_t3frame()'),
     (ubv.UT3BasePoint,               'uniform', 'x.to_t3basepoint()'),
     (ubv.UT3Tangent,                 'uniform', 'v.to_t3tangent()'),
     (ubv.UT3Cotangent,               'uniform', 'g.to_t3cotangent()'),
+    (cv.UT3CorewiseTangent,          'uniform', 'v.to_t3corewisetangent()'),
+    (cv.UT3CorewiseCotangent,        'uniform', 'g.to_t3corewisecotangent()'),
 )
 
 
@@ -1032,17 +1037,35 @@ class SharedManifoldGeometry:
 ##########    The core space    ############
 ############################################
 
-class CorewiseGeometry:
-    """The Euclidean geometry of the core parameter space ``P`` (the over-parametrized cover of ``M``).
+def _tied_check(arrays, residual, who: str, what: str) -> None:
+    """Safe mode: ``residual()`` (relative, per stack element) is within ``safety.effective_rtol``."""
+    if safety.checks_active(arrays):
+        atol = safety.effective_rtol(arrays)
+        safety.require(bool((residual() <= atol).all()),
+                       '%s requires %s tied within each sharing group. Make a tied point with this geometry\'s '
+                       'base_point and a tied vector with its randn or riesz, or run in unsafe mode '
+                       '(safety.unsafe()).' % (who, what))
 
-    Optimization happens *on* the raw cores: tangents are perturbations of the cores ``(B, G, G, G)``
-    (the non-orthonormal frame whose up/left/right cores are all the TT cores ``G``), the metric is
-    the plain Euclidean (coordinate) inner product, the "projection" is the identity (no gauge), and the
-    retraction is vector addition in the cores. The corewise gradient is a
-    :py:class:`T3Tangent` at this frame. Gauge directions lie in the kernel of the
-    pushforward, so the Gauss-Newton Hessian is gauge-singular (fine for Adam / L-BFGS, needs
-    regularization for Newton). Use the module singleton :py:data:`COREWISE`. The manifold counterpart is
-    :py:class:`ManifoldGeometry`.
+
+@dataclass(frozen=True, eq=False)
+class CorewiseGeometry:
+    """The flat geometry of the core space: a point is a T3's cores ``(B, G)``, a vector is arrays ``(dB, dG)`` of
+    the cores' shapes, on either layer.
+
+    The metric is the coordinate dot of the arrays, the Riesz map the identity, the retraction the addition of the
+    cores. A vector has no frame and no base point; its tensor at ``x`` is ``x.pushforward(v)``, which is zero along
+    the gauge directions of the cores, so a fit's Gauss-Newton Hessian here is singular (fine for first-order and
+    quasi-Newton methods; Newton needs a regularizer). The instance is :py:data:`COREWISE`.
+
+    With ``sharing`` (``shared(COREWISE, sharing)``: one hashable group label per mode), the Tucker factors are tied
+    within each group: the vectors are those whose ``dB[i]`` are equal within each group, a subspace that does not
+    depend on the point, the Riesz map is the mean over each group, and safe mode checks that a point and a
+    vector given to :py:meth:`retract` are tied. Equal partitions give equal geometries.
+
+    **One layer per call**, as for :py:class:`ManifoldGeometry`: ragged objects (``TuckerTensorTrain``,
+    ``T3CorewiseTangent``, ``T3CorewiseCotangent``) or uniform ones (``UniformTuckerTensorTrain``,
+    ``UT3CorewiseTangent``, ``UT3CorewiseCotangent``); a mixed call raises ``TypeError`` in every mode. ``zero_padding=``
+    of :py:meth:`randn` is of the uniform layer only.
 
     Examples
     --------
@@ -1051,102 +1074,284 @@ class CorewiseGeometry:
     >>> import t3toolbox.manifold as t3m
     >>> np.random.seed(0)
     >>> x = t3.TuckerTensorTrain.randn((10, 11, 12), (3, 4, 3), (1, 2, 2, 1))
-    >>> frame = t3m.COREWISE.frame(x)            # the (B, G, G, G) frame
-    >>> v = t3m.COREWISE.randn(frame)            # raw randn cores (no gauge)
-    >>> y = t3m.COREWISE.retract(v)              # additive: cores += v (a multilinear curve on M)
-    >>> B, G = x.data
-    >>> dB, dG = v.coordinates
-    >>> ref = t3.TuckerTensorTrain(tuple(b + db for b, db in zip(B, dB)),
-    ...                            tuple(g + dg for g, dg in zip(G, dG)))
-    >>> print(bool(np.allclose(y.to_dense(), ref.to_dense())))
+    >>> v = t3m.COREWISE.randn(x)                       # Gaussian arrays of x's core shapes
+    >>> y = t3m.COREWISE.retract(x, v)                  # the cores x + v
+    >>> print(type(v).__name__, y.tucker_ranks, y.tt_ranks)
+    T3CorewiseTangent (3, 4, 3) (1, 2, 2, 1)
+    >>> bool(np.allclose(y.tt_cores[1], x.tt_cores[1] + v.tt_coordinates[1]))
     True
-    """
 
-    def frame(
-            self,
-            x:  t3.TuckerTensorTrain,
-    ) -> T3Frame:  # the (B, G, G, G) non-orthonormal frame at x
-        """The core-parameter frame at ``x``: ``(B, G, G, G)`` (up/left/right all the TT cores ``G``)."""
-        return T3Frame(*fv_conversions.t3_corewise_frame(x.data))
+    Shared: the vectors and the points are tied, and the retraction stays tied.
+
+    >>> geom = t3m.shared(t3m.COREWISE, (0, 0, 1))
+    >>> x = geom.base_point(t3.TuckerTensorTrain.randn((6, 6, 5), (3, 3, 2), (1, 2, 2, 1)))   # tied by the mean
+    >>> y = geom.retract(x, geom.randn(x))
+    >>> print(geom, bool(np.array_equal(y.tucker_cores[0], y.tucker_cores[1])))
+    shared(COREWISE, (0, 0, 1)) True
+    """
+    sharing: typ.Optional[typ.Tuple] = None   # len=d; one hashable group label per mode; None: unshared
+
+    def __post_init__(self):
+        if self.sharing is None:
+            return
+        labels = tuple(self.sharing)
+        for ii, label in enumerate(labels):
+            try:
+                hash(label)
+            except TypeError:
+                raise ValueError('sharing labels must be hashable; got %r at mode %d' % (label, ii))
+        object.__setattr__(self, 'sharing', labels)
+
+    @property
+    def _partition(self):   # the canonical partition, or None
+        if self.sharing is None:
+            return None
+        return backend_sharing._groups_from_labels(self.sharing, len(self.sharing))
+
+    def __eq__(self, other) -> bool:
+        return type(other) is type(self) and other._partition == self._partition
+
+    def __hash__(self) -> int:
+        return hash((type(self), self._partition))
+
+    def __repr__(self) -> str:
+        return 'COREWISE' if self.sharing is None else 'shared(COREWISE, %r)' % (self.sharing,)
+
+    def _groups(self, obj) -> typ.Tuple[typ.Tuple[int, ...], ...]:   # obj: a point, a corewise vector or covector
+        """The canonical partition, checked against ``obj``'s mode sizes and Tucker ranks: the modes of a group have
+        one tied factor, so equal Tucker ranks (structural)."""
+        groups = backend_sharing.validate_sharing(self.sharing, obj.shape)
+        if isinstance(obj, (ut3.UniformTuckerTensorTrain, cv.UT3CorewiseTangent, cv.UT3CorewiseCotangent)):
+            backend_sharing._validate_group_tucker_rank_masks(obj.masks.tucker_edge_mask, groups)
+        else:
+            tucker = obj.data[0] if isinstance(obj, t3.TuckerTensorTrain) else obj.coordinates[0]
+            backend_sharing._validate_group_tucker_ranks(tucker, groups)
+        return groups
+
+    @typ.overload
+    def base_point(self, x: t3.TuckerTensorTrain) -> t3.TuckerTensorTrain: ...
+    @typ.overload
+    def base_point(self, x: ut3.UniformTuckerTensorTrain) -> ut3.UniformTuckerTensorTrain: ...
+
+    def base_point(self, x):   # TuckerTensorTrain or UniformTuckerTensorTrain; -> the same layer
+        """The point ``x`` itself: the core space puts no frame at it. Shared, ``x`` with its Tucker factors tied by
+        the mean over each group (a tied ``x`` is a fixed point, bit for bit)."""
+        if isinstance(x, ut3.UniformTuckerTensorTrain):
+            if self.sharing is None:
+                return x
+            self._groups(x)
+            return ubv._ut3_from_data(backend_sharing.ut3_tie_tucker_factors(x.data, self.sharing))
+        _require_type(x, t3.TuckerTensorTrain, 'CorewiseGeometry.base_point', 'x')
+        if self.sharing is None:
+            return x
+        self._groups(x)
+        return t3.TuckerTensorTrain(*backend_sharing.t3_tie_tucker_factors(x.data, self.sharing))
+
+    @typ.overload
+    def riesz(self, g: cv.T3CorewiseCotangent) -> cv.T3CorewiseTangent: ...
+    @typ.overload
+    def riesz(self, g: cv.UT3CorewiseCotangent) -> cv.UT3CorewiseTangent: ...
+
+    def riesz(self, g):   # T3CorewiseCotangent or UT3CorewiseCotangent; -> the vector of its layer
+        """The vector that represents the covector ``g``: ``inner(riesz(g), v) = g.pair(v)`` for every vector ``v``.
+
+        The identity on the arrays. Shared, the mean of ``g``'s Tucker arrays over each group: the vector of the
+        tied subspace that represents ``g`` restricted to it.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.tucker_tensor_train as t3
+        >>> import t3toolbox.manifold as t3m
+        >>> np.random.seed(0)
+        >>> x = t3.TuckerTensorTrain.randn((5, 5, 7), (2, 2, 3), (1, 2, 2, 1))
+        >>> g = x.apply_corewise_transpose([np.random.randn(4, N) for N in x.shape], np.random.randn(4))
+        >>> geom = t3m.shared(t3m.COREWISE, (0, 0, 1))
+        >>> r = geom.riesz(g)
+        >>> print(type(r).__name__, bool(np.allclose(r.tucker_coordinates[0], (g.tucker_coordinates[0] + g.tucker_coordinates[1]) / 2)))
+        T3CorewiseTangent True
+        >>> v = geom.randn(x)                               # a tied vector
+        >>> bool(np.isclose(geom.inner(r, v), g.pair(v)))
+        True
+        """
+        who = 'CorewiseGeometry.riesz'
+        if _layer(who, g) == 'uniform':
+            _require_type(g, cv.UT3CorewiseCotangent, who, 'g')
+            if self.sharing is None:
+                return cv.UT3CorewiseTangent(g.coordinates, g.shape, g.masks)
+            tied = backend_sharing.ufv_share_tucker_variations_corewise(g._variations, self._groups(g))
+            return cv.UT3CorewiseTangent(tuple(tied[:2]), g.shape, g.masks)
+        _require_type(g, cv.T3CorewiseCotangent, who, 'g')
+        if self.sharing is None:
+            return cv.T3CorewiseTangent(g.coordinates)
+        return cv.T3CorewiseTangent(backend_sharing.fv_share_tucker_variations_corewise(
+            g.coordinates, self._groups(g)))
+
+    @typ.overload
+    def inner(self, u: cv.T3CorewiseTangent, v: cv.T3CorewiseTangent) -> NDArray: ...
+    @typ.overload
+    def inner(self, u: cv.UT3CorewiseTangent, v: cv.UT3CorewiseTangent) -> NDArray: ...
+
+    def inner(self, u, v) -> NDArray:   # -> shape=stack_shape
+        """The coordinate dot of two vectors, per stack element; the same on the tied subspace.
+
+        It is the vectors' :py:meth:`~t3toolbox.corewise_vectors.T3CorewiseTangent.coordinate_dot`."""
+        who = 'CorewiseGeometry.inner'
+        cls = cv.UT3CorewiseTangent if _layer(who, u, v) == 'uniform' else cv.T3CorewiseTangent
+        _require_type(u, cls, who, 'u')
+        _require_type(v, cls, who, 'v')
+        if self.sharing is not None:
+            self._groups(u)
+        return u.coordinate_dot(v)
+
+    @typ.overload
+    def norm(self, v: cv.T3CorewiseTangent) -> NDArray: ...
+    @typ.overload
+    def norm(self, v: cv.UT3CorewiseTangent) -> NDArray: ...
+
+    def norm(self, v) -> NDArray:   # -> shape=stack_shape
+        """The coordinate norm of a vector, per stack element."""
+        who = 'CorewiseGeometry.norm'
+        _require_type(v, cv.UT3CorewiseTangent if _layer(who, v) == 'uniform' else cv.T3CorewiseTangent,
+                      who, 'v')
+        if self.sharing is not None:
+            self._groups(v)
+        return v.coordinate_norm()
+
+    @typ.overload
+    def retract(self, x: t3.TuckerTensorTrain, v: cv.T3CorewiseTangent) -> t3.TuckerTensorTrain: ...
+    @typ.overload
+    def retract(self, x: ut3.UniformTuckerTensorTrain, v: cv.UT3CorewiseTangent) -> ut3.UniformTuckerTensorTrain: ...
+
+    def retract(self, x, v):   # v of x's core shapes, stack K + C; -> stack K + C
+        """The point with the cores ``x + v``.
+
+        ``v`` has ``x``'s core shapes (uniform: padded shapes and masks), checked in every mode; a stack ``K`` in
+        front of ``x``'s gives ``K`` points. Shared, the result is the tied point nearest ``x + v`` (the mean of
+        each group's Tucker cores), which is ``x + v`` itself when both are tied: safe mode checks that they are.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.tucker_tensor_train as t3
+        >>> import t3toolbox.manifold as t3m
+        >>> np.random.seed(0)
+        >>> x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
+        >>> v = t3m.COREWISE.randn(x, (3,))                 # three vectors: three points
+        >>> y = t3m.COREWISE.retract(x, v)
+        >>> print(y.stack_shape, bool(np.allclose(y.tucker_cores[2][1], x.tucker_cores[2] + v.tucker_coordinates[2][1])))
+        (3,) True
+        """
+        who = 'CorewiseGeometry.retract'
+        uniform = _layer(who, x, v) == 'uniform'
+        _require_type(x, ut3.UniformTuckerTensorTrain if uniform else t3.TuckerTensorTrain, who, 'x')
+        cv._require_at_point(x, v, who, 'v', cv.UT3CorewiseTangent if uniform else cv.T3CorewiseTangent)
+        if self.sharing is not None:
+            self._groups(x)
+            if uniform:
+                _tied_check(x.supercores, lambda: backend_sharing.ut3_sharing_residual(x.data, self.sharing),
+                            who, 'the point\'s Tucker factors')
+                _tied_check(v.coordinates, lambda: backend_sharing.ut3_sharing_residual(
+                    v.coordinates + (v.shape, v._full_masks), self.sharing), who, 'the vector\'s Tucker arrays')
+            else:
+                _tied_check(x.data[0], lambda: backend_sharing.t3_sharing_residual(x.data, self.sharing),
+                            who, 'the point\'s Tucker factors')
+                _tied_check(v.coordinates[0], lambda: backend_sharing.t3_sharing_residual(v.coordinates, self.sharing),
+                            who, 'the vector\'s Tucker arrays')
+        if uniform:
+            data = ut3_operations.ut3_corewise_add(x.data, v.coordinates)
+            if self.sharing is not None:
+                data = backend_sharing.ut3_tie_tucker_factors(data, self.sharing)
+            return ubv._ut3_from_data(data)
+        data = cw.corewise_add(x.data, v.coordinates)
+        if self.sharing is not None:
+            data = backend_sharing.t3_tie_tucker_factors(data, self.sharing)
+        return t3.TuckerTensorTrain(*data)
+
+    @typ.overload
+    def randn(self, x: t3.TuckerTensorTrain, stack_shape: typ.Tuple[int, ...] = (),
+              zero_padding: None = None) -> cv.T3CorewiseTangent: ...
+    @typ.overload
+    def randn(self, x: ut3.UniformTuckerTensorTrain, stack_shape: typ.Tuple[int, ...] = (),
+              zero_padding: typ.Optional[bool] = None) -> cv.UT3CorewiseTangent: ...
 
     def randn(
             self,
-            frame:          T3Frame,
-            stack_shape:    typ.Tuple[int, ...] = (),  # K
-    ) -> T3Tangent:  # raw random tangent at frame (ungauged)
-        """Random tangent at ``frame``: i.i.d. N(0, 1) coordinates (the natural corewise Gaussian)."""
-        full_stack = tuple(stack_shape) + frame.stack_shape  # K + C
-        return T3Tangent(frame, fv_operations.fv_variations_randn(frame.coordinate_shapes, full_stack,
-                                                                  frame.contains_jax))
+            x,                                                  # TuckerTensorTrain or UniformTuckerTensorTrain
+            stack_shape:   typ.Tuple[int, ...] = (),            # K
+            zero_padding:  typ.Optional[bool] = None,           # uniform only; None: True. False: the padding is the raw draw
+    ):                                                          # stack K + C
+        """A standard Gaussian vector at ``x``, with a stack ``K``: i.i.d. N(0, 1) arrays of ``x``'s core shapes.
 
-    def project(
-            self,
-            v:  T3Tangent,
-    ) -> T3Tangent:  # v unchanged (no gauge on the core parameter space)
-        """The identity: the core parameter space is Euclidean, with no gauge projection."""
-        return v
+        Shared, their mean over each group: the standard Gaussian on the tied subspace. On the uniform layer the
+        padding is zero, or with ``zero_padding=False`` the raw draw (the real entries are the same either way).
 
-    def inner(
-            self,
-            t1: T3Tangent,
-            t2: T3Tangent,
-    ) -> NDArray:  # shape=K+C
-        """The **Euclidean** (coordinate) inner product of two tangents on the core parameter space:
-        :py:meth:`T3Tangent.coordinate_dot`, with the same-frame check."""
-        return t1.coordinate_dot(t2)
-
-    def norm(
-            self,
-            t:  T3Tangent,
-    ) -> NDArray:  # shape=K+C
-        """The **Euclidean** (coordinate) norm of a tangent (:py:meth:`T3Tangent.coordinate_norm`)."""
-        return t.coordinate_norm()
-
-    def retract(
-            self,
-            p:  T3Tangent,  # step (a corewise tangent at frame = (B, G, G, G))
-    ) -> t3.TuckerTensorTrain:  # additive retraction: cores += p
-        """Additive retraction: add the coordinates to the point's cores (``cores += p``).
-
-        Recovers the point ``(B, G)`` from ``p.frame`` (which :py:meth:`frame` built as ``(B, G, G, G)``)
-        and adds the coordinates. ``p`` must be a corewise tangent (a frame from :py:meth:`frame`).
-
-        A MANIFOLD-frame tangent is rejected whenever that is structurally detectable (its up/left
-        slots hold different cores, e.g. a slack frame with ``nU != nD``); when the
-        manifold frame happens to have identically-shaped slots the two frame kinds are structurally
-        indistinguishable, and pairing each geometry with its own frames is the caller's contract.
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.tucker_tensor_train as t3
+        >>> import t3toolbox.manifold as t3m
+        >>> np.random.seed(0)
+        >>> x = t3.TuckerTensorTrain.randn((6, 6, 5), (3, 3, 2), (1, 2, 2, 1), stack_shape=(2,))
+        >>> v = t3m.shared(t3m.COREWISE, (0, 0, 1)).randn(x, (4,))
+        >>> print(v.stack_shape, bool(np.array_equal(v.tucker_coordinates[0], v.tucker_coordinates[1])))
+        (4, 2) True
         """
-        up_shapes = tuple(np.shape(c) for c in p.frame.up_tt_cores)
-        left_shapes = tuple(np.shape(c) for c in p.frame.left_tt_cores)
-        if up_shapes != left_shapes:
-            raise ValueError(
-                'COREWISE.retract needs a tangent at a COREWISE frame (COREWISE.frame(x) / .randn), '
-                'whose up/left/right slots hold the SAME cores (B, G, G, G); this tangent lives at a '
-                'MANIFOLD frame (up core shapes %s vs left core shapes %s) -- use MANIFOLD.retract.'
-                % (up_shapes, left_shapes))
-        x_data = (p.frame.down_tucker_cores, p.frame.left_tt_cores)  # (B, G) from the (B, G, G, G) frame
-        return t3.TuckerTensorTrain(*cw.corewise_add(x_data, p.coordinates))
+        who = 'CorewiseGeometry.randn'
+        full = tuple(stack_shape) + tuple(x.stack_shape)
+        if _layer(who, x) == 'uniform':
+            _require_type(x, ut3.UniformTuckerTensorTrain, who, 'x')
+            use_jax = common.tree_contains_jax(x.supercores)
+            noise = (common.randn(*((x.d,) + full + (x.n, x.N)), use_jax=use_jax),
+                     common.randn(*((x.d,) + full + (x.r, x.n, x.r)), use_jax=use_jax))
+            v = cv.UT3CorewiseTangent(noise, x.shape, x.masks)
+            if self.sharing is not None:
+                v = cv.UT3CorewiseTangent(tuple(backend_sharing.ufv_share_tucker_variations_corewise(
+                    v._variations, self._groups(x))[:2]), x.shape, x.masks)
+            vd = v._variations
+            real = common._supercore_real_slots(ufv_masking.ufv_apply_variations_masks, vd[:2], vd[2:])
+            xnp, _, _ = common.get_backend(True, use_jax)
+            padding = noise if zero_padding is False else tuple(xnp.zeros((), dtype=c.dtype) for c in noise)
+            return cv.UT3CorewiseTangent(tuple(xnp.where(m, c, p) for m, c, p in zip(real, vd[:2], padding)),
+                                         x.shape, x.masks)
+        if zero_padding is not None:
+            raise TypeError('%s: zero_padding= is an argument of the uniform layer (a ragged T3 has no padding)' % who)
+        _require_type(x, t3.TuckerTensorTrain, who, 'x')
+        noise = fv_operations.fv_variations_randn(cv._core_shapes(x.data), full, common.tree_contains_jax(x.data))
+        if self.sharing is not None:
+            noise = backend_sharing.fv_share_tucker_variations_corewise(noise, self._groups(x))
+        return cv.T3CorewiseTangent(noise)
 
 
 MANIFOLD = ManifoldGeometry()    # the fixed-rank Riemannian geometry
-COREWISE = CorewiseGeometry()    # the core parameter-space Euclidean geometry (no gauge, additive retraction)
+COREWISE = CorewiseGeometry()    # the flat geometry of the core space
 
 
 def shared(
-        geometry,                   # MANIFOLD, COREWISE or UNIFORM_COREWISE
-        sharing:    typ.Sequence,   # len=d; one hashable group label per mode
-):
+        geometry:  typ.Union[ManifoldGeometry, CorewiseGeometry],   # MANIFOLD or COREWISE
+        sharing:   typ.Sequence,                                    # len=d; one hashable group label per mode
+) -> typ.Union[SharedManifoldGeometry, CorewiseGeometry]:
     '''The geometry with the Tucker factors tied within each sharing group.
 
-    ``shared(MANIFOLD, sharing)`` is a :py:class:`SharedManifoldGeometry`, for both layers. On the corewise geometries
-    it is the wrapper :py:class:`~t3toolbox.shared_geometry.SharedGeometry`. Equal partitions give equal
-    geometries.'''
+    ``shared(MANIFOLD, sharing)`` is a :py:class:`SharedManifoldGeometry`, ``shared(COREWISE, sharing)`` a
+    :py:class:`CorewiseGeometry` with that ``sharing``; each serves both layers. Equal partitions give equal
+    geometries; a geometry already shared raises ``ValueError``.
+
+    Examples
+    --------
+    >>> import t3toolbox.manifold as t3m
+    >>> print(t3m.shared(t3m.MANIFOLD, (0, 0, 1)), t3m.shared(t3m.COREWISE, (0, 0, 1)))
+    shared(MANIFOLD, (0, 0, 1)) shared(COREWISE, (0, 0, 1))
+    >>> t3m.shared(t3m.COREWISE, ('a', 'a', 'b')) == t3m.shared(t3m.COREWISE, (0, 0, 1))
+    True
+    '''
     if isinstance(geometry, ManifoldGeometry):
         return SharedManifoldGeometry(tuple(sharing))
-    if isinstance(geometry, SharedManifoldGeometry):
+    if isinstance(geometry, CorewiseGeometry) and geometry.sharing is None:
+        return CorewiseGeometry(tuple(sharing))
+    if isinstance(geometry, (SharedManifoldGeometry, CorewiseGeometry)):
         raise ValueError('shared: the geometry is already shared (%r); share the base geometry' % (geometry,))
-    import t3toolbox.shared_geometry as sg
-    return sg.SharedGeometry(geometry, sharing)
+    raise TypeError('shared: geometry must be MANIFOLD or COREWISE, got %r' % (geometry,))
 
 
 # Note: exp / log / geodesic (the true Riemannian exponential, logarithm, and geodesics) are
@@ -1160,7 +1365,5 @@ if jax_available:
 
     # The geometries as zero-leaf pytrees whose aux is the geometry itself (value equality and hash): they pass
     # through jit as ordinary arguments, and equal geometries share a compiled program.
-    for _cls in (ManifoldGeometry, SharedManifoldGeometry):
+    for _cls in (ManifoldGeometry, SharedManifoldGeometry, CorewiseGeometry):
         jax.tree_util.register_pytree_node(_cls, lambda g: ((), g), lambda aux, children: aux)
-    jax.tree_util.register_pytree_node(
-        CorewiseGeometry, lambda g: ((), None), lambda aux, children: CorewiseGeometry())

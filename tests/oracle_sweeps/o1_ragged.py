@@ -136,18 +136,19 @@ def sweep_structure(sname, struct, sh):
                 check('apply_ambient_transpose(sum=%s)' % sum_, sname, 'ragged', C, W, (), sh, lambda: _amb_apply(sum_))
                 check('entries_ambient_transpose(sum=%s)' % sum_, sname, 'ragged', C, W, (), sh, lambda: _amb_entries(sum_))
                 check('probe_ambient_transpose(sum=%s)' % sum_, sname, 'ragged', C, W, (), sh, lambda: _amb_probe(sum_))
-            # ---- corewise transposes: adjoint vs the COREWISE tangent forward (which is checked vs dense below)
-            cframe = t3m.COREWISE.frame(x)
+            # ---- corewise transposes: adjoint vs the tangent forward at the corewise frame (B, G, G, G) (checked vs dense
+            # below): its tensor is the pushforward of the core directions
+            cframe = t3m.T3Frame(*fv_conversions.t3_corewise_frame(x.data))
             np.random.seed(5)
             dl = tuple(tuple(np.random.randn(*(C + sh_)) for sh_ in ss) for ss in cframe.coordinate_shapes)
             tdl = t3m.T3Tangent(cframe, dl)
             def _cw(kind, sum_):
                 if kind == 'apply':
-                    Jd = tdl.apply(ww); g = x.apply_corewise_transpose(ww, c=c, sum_over_samples=sum_); r = c
+                    Jd = tdl.apply(ww); g = x.apply_corewise_transpose(ww, c=c, sum_over_samples=sum_).coordinates; r = c
                 elif kind == 'entries':
-                    Jd = tdl.entries(index); g = x.entries_corewise_transpose(index, c=c, sum_over_samples=sum_); r = c
+                    Jd = tdl.entries(index); g = x.entries_corewise_transpose(index, c=c, sum_over_samples=sum_).coordinates; r = c
                 else:
-                    Jd = tdl.probe(ww); g = x.probe_corewise_transpose(ww, c=zt, sum_over_samples=sum_); r = zt
+                    Jd = tdl.probe(ww); g = x.probe_corewise_transpose(ww, c=zt, sum_over_samples=sum_).coordinates; r = zt
                 lhs = sum(tdot(a, b) for a, b in zip(r, Jd)) if kind == 'probe' else tdot(r, Jd)
                 rhs = var_dot(g, dl)
                 return abs(lhs - rhs) / max(abs(lhs), 1e-300)
@@ -306,14 +307,13 @@ def sweep_structure(sname, struct, sh):
             check('transport_vs_project_ambient', sname, 'ragged', C, (), K, sh,
                   lambda: relerr(t3m.MANIFOLD.transport(v, frame2).to_dense(), t3m.MANIFOLD.project_ambient(frame2, Vd).to_dense()))
             # corewise geometry retract: additive
-            cf = t3m.COREWISE.frame(x)
-            cv = t3m.COREWISE.randn(cf, stack_shape=K) if K == () else None
+            cv = t3m.COREWISE.randn(x, K) if K == () else None
             if cv is not None:
                 def _cwr():
                     B, G = x.data; V, H = cv.coordinates
                     ref = t3.TuckerTensorTrain(tuple(np.asarray(b) + np.asarray(vv) for b, vv in zip(B, V)),
                                                tuple(np.asarray(g) + np.asarray(h) for g, h in zip(G, H))).to_dense()
-                    return relerr(t3m.COREWISE.retract(cv).to_dense(), ref)
+                    return relerr(t3m.COREWISE.retract(x, cv).to_dense(), ref)
                 check('corewise_retract', sname, 'ragged', C, (), K, sh, _cwr)
 
 if __name__ == '__main__':

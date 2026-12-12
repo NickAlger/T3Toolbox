@@ -208,9 +208,9 @@ the idiomatic term in manifold optimization for exactly this kind of possibly-re
   better than a bare family prefix would.
 - **Fitting/optimization is role-named**: `uniform_minimal` and `pack_batch` are fitting infrastructure, not family data ops; the
   packers and the form reader are `backend.sampling.packing`'s.
-- **`MANIFOLD` / `COREWISE`** are the frontend geometry singletons; the backend twins are the
-  classes `ManifoldGeometryOps` / `CorewiseGeometryOps` in `backend/optimization/geometry.py` (with
-  `Uniform`-prefixed versions carrying the fixed rank). The `Ops` suffix distinguishes the
+- **`MANIFOLD` / `COREWISE`** are the frontend geometry singletons, each serving both layers; the backend
+  twins are the classes `ManifoldGeometryOps` / `CorewiseGeometryOps` in `backend/optimization/geometry.py`
+  (with `Uniform`-prefixed versions carrying the fixed rank). The `Ops` suffix distinguishes the
   backend class from the frontend class of the same concept.
 - **Frontend methods stay unprefixed** even when a same-named backend function exists at a
   different level (e.g. the method `x.rank_adjustment_sweep()` vs backend

@@ -21,6 +21,7 @@ __all__ = [
     't3_absorb_tucker_into_tt',
     't3_broadcast_to_common_stack',
     't3_squash_tails',
+    't3_pushforward',
     't3_segment',
     't3_concatenate',
     'tucker_change_core_shapes',
@@ -87,6 +88,74 @@ def t3_absorb_tucker_into_tt(
     if is_uniform:
         return xnp.einsum('d...anb,d...no->d...aob', tt_cores, tucker_cores)
     return tuple(xnp.einsum('...anb,...no->...aob', G, B) for G, B in zip(tt_cores, tucker_cores))
+
+
+def _jet_cores(
+        B:   NDArray,   # the point's Tucker core, shape=lead+(n, N), broadcastable to dB
+        G:   NDArray,   # the point's TT core, shape=lead+(rl, n, rr), broadcastable to dG
+        dB:  NDArray,   # its direction, shape=lead+(n, N)
+        dG:  NDArray,   # its direction, shape=lead+(rl, n, rr)
+        xnp,            # numpy or jax.numpy
+) -> typ.Tuple[
+    NDArray,            # [B; dB], shape=lead+(2n, N)
+    NDArray,            # the block core, shape=lead+(2rl, 2n, 2rr)
+]:
+    """One site of the first-order jet of a T3: the Tucker core ``[B; dB]`` and the TT core whose first ``n`` mode
+    slots (read through ``B``) hold ``[[G, dG], [0, G]]`` and last ``n`` (read through ``dB``) ``[[0, G], [0, 0]]``,
+    so that the site contracts to ``[[G B, dG B + G dB], [0, G B]]``. Shared by both layers."""
+    B, G = xnp.broadcast_to(B, dB.shape), xnp.broadcast_to(G, dG.shape)
+    Z = xnp.zeros_like(G)
+    block = lambda a, b, c, e: xnp.concatenate([xnp.concatenate([a, b], axis=-1),
+                                                xnp.concatenate([c, e], axis=-1)], axis=-3)
+    return (xnp.concatenate([B, dB], axis=-2),
+            xnp.concatenate([block(G, dG, Z, G), block(Z, G, Z, Z)], axis=-2))
+
+
+def t3_pushforward(
+        x:           typ.Tuple[
+            typ.Sequence[NDArray],  # tucker_cores B. len=d, elm_shape=C+(ni, Ni)
+            typ.Sequence[NDArray],  # tt_cores G.     len=d, elm_shape=C+(ri, ni, r(i+1))
+        ],
+        directions:  typ.Tuple[
+            typ.Sequence[NDArray],  # dB. len=d, elm_shape=K+C+(ni, Ni)
+            typ.Sequence[NDArray],  # dG. len=d, elm_shape=K+C+(ri, ni, r(i+1))
+        ],
+) -> typ.Tuple[
+    typ.Tuple[NDArray, ...],        # tucker_cores. len=d, elm_shape=K+C+(2ni, Ni)
+    typ.Tuple[NDArray, ...],        # tt_cores.     len=d, elm_shape=K+C+(2ri, 2ni, 2r(i+1)), the ends (r0, ...), (..., rd)
+]:
+    """The derivative of ``(B, G) ↦ the tensor of (B, G)`` along ``(dB, dG)``, as a T3 of doubled ranks.
+
+    It is the sum of the ``2d`` T3s that each have one core of ``x`` replaced by its direction. Site ``i`` is the
+    block core of :py:func:`_jet_cores`; the first TT core keeps its top block row and the last its right block
+    column, so the result has ``x``'s boundary legs ``r0`` and ``rd``. The direction may carry a stack ``K`` in front
+    of ``x``'s stack ``C``. The uniform twin is :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_pushforward`.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.tucker_tensor_train as t3
+    >>> import t3toolbox.backend.algebra.t3_operations as t3_operations
+    >>> np.random.seed(0)
+    >>> x, y = (t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 3, 1)) for _ in range(2))
+    >>> J = t3.TuckerTensorTrain(*t3_operations.t3_pushforward(x.data, y.data))
+    >>> print(J.tucker_ranks, J.tt_ranks)
+    (4, 6, 4) (1, 4, 6, 1)
+    >>> s = 1e-6                                        # the tensor is multilinear in the cores
+    >>> step = t3.TuckerTensorTrain(*[tuple(a + s * b for a, b in zip(p, q)) for p, q in zip(x.data, y.data)])
+    >>> bool(np.allclose(J.to_dense(), (step.to_dense() - x.to_dense()) / s, atol=1e-4))
+    True
+    """
+    tucker_cores, tt_cores = x
+    dB, dG = directions
+    xnp, _, _ = get_backend(False, tree_contains_jax((x, directions)))
+    sites = [_jet_cores(B, G, b, g, xnp) for B, G, b, g in zip(tucker_cores, tt_cores, dB, dG)]
+    new_tucker = tuple(s[0] for s in sites)
+    new_tt = [s[1] for s in sites]
+    r0, rd = tt_cores[0].shape[-3], tt_cores[-1].shape[-1]
+    new_tt[0] = new_tt[0][..., :r0, :, :]               # [1 0] closes the block rows at bond 0
+    new_tt[-1] = new_tt[-1][..., :, :, rd:]             # [0 1] closes the block columns at bond d
+    return new_tucker, tuple(new_tt)
 
 
 def t3_squash_tails(

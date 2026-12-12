@@ -652,4 +652,9 @@ second differences with error falling as `h²`. 11 mutations all caught.
 | The optimizers tie an untied start on a shared geometry | refuse it in safe mode |
 
 **Noticed and left:** `ut3_corewise_frame` is no longer used by the library (a backend function for users, with its
-tests).
+tests). `utv_corewise_retract` is removed in favour of `ut3_corewise_add(x, v)`, which takes the point
+itself. `adam` on the manifold gives different results on the two layers even from a tied start (relative 2e-3):
+its moments live in coordinates and the layers use different gauges; so before this work. `optimizers._padded_from`
+(rank continuation) still reduces the old point to minimal ranks on a corewise geometry. `docs/transposes.md` and
+the ambient column of `docs/entries_apply_probe.md` still show the old argument order `(c, ww)` and
+`sum_over_probes`.

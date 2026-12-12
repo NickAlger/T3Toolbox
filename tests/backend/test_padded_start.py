@@ -71,8 +71,6 @@ import numpy as np
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
-import t3toolbox.uniform_manifold as ut3m
-import t3toolbox.shared_geometry as sgm
 import t3toolbox.backend.optimization.optimizers as bopt
 import t3toolbox.backend.optimization.geometry as bgeo
 import t3toolbox.backend.algebra.padded_frames as padded_frames

@@ -290,11 +290,11 @@ Each op has a forward (`TuckerTensorTrain` Euclidean, `T3Tangent` the bare Jacob
 **three** transpose flavors — **tangent / corewise / ambient**. Full taxonomy, costs, and the decision
 guide live in **[`docs/transposes.md`](transposes.md)**; the quick map:
 
-| op | forward | tangent `𝒥ᵀ` (`T3Frame` → `T3Cotangent`) | corewise (`TuckerTensorTrain` → core grads) | ambient (`TuckerTensorTrain` → CP factors) |
+| op | forward | tangent `𝒥ᵀ` (`T3Frame` → `T3Cotangent`) | corewise (`TuckerTensorTrain` → `T3CorewiseCotangent`) | ambient (`TuckerTensorTrain` → CP factors) |
 |---|---|---|---|---|
-| entries | `entries(index)` | `frame.entries_transpose(index, c, …)` | `entries_corewise_transpose(c, index, …)` | `entries_ambient_transpose(c, index, shape, …)` |
-| apply   | `apply(ww)`      | `frame.apply_transpose(ww, c, …)`      | `apply_corewise_transpose(c, ww, …)`      | `apply_ambient_transpose(c, ww, …)`            |
-| probe   | `probe(ww)`      | `frame.probe_transpose(ww, ztildes, …)` | `probe_corewise_transpose(ztildes, ww, …)` | `probe_ambient_transpose(ztildes, ww, …)`      |
+| entries | `entries(index)` | `frame.entries_transpose(index, c, …)` | `entries_corewise_transpose(index, c, …)` | `entries_ambient_transpose(c, index, shape, …)` |
+| apply   | `apply(ww)`      | `frame.apply_transpose(ww, c, …)`      | `apply_corewise_transpose(ww, c, …)`      | `apply_ambient_transpose(c, ww, …)`            |
+| probe   | `probe(ww)`      | `frame.probe_transpose(ww, ztildes, …)` | `probe_corewise_transpose(ww, ztildes, …)` | `probe_ambient_transpose(ztildes, ww, …)`      |
 
 Notes:
 
@@ -302,7 +302,7 @@ Notes:
   a gauged variation), so the same `.entries/.apply/.probe` names on `T3Tangent` mean "apply `𝒥`,"
   not "evaluate a point."
 - **The three transpose flavors** (see `docs/transposes.md`): **tangent** = a covector at the frame (a
-  `T3Cotangent`; its Riesz map is the Riemannian gradient); **corewise** = gradient w.r.t. a frame's cores (raw core-grad tuple, for Adam/L-BFGS);
+  `T3Cotangent`; its Riesz map is the Riemannian gradient); **corewise** = the derivative w.r.t. a T3's cores (a `T3CorewiseCotangent`, arrays of the cores' shapes, for Adam/L-BFGS);
   **ambient** = the frame-free adjoint on the full tensor space (CP factors, via `from_canonical`). All
   three exist for all three ops.
 - **Bare `𝒥` / `𝒥ᵀ`, no gauge projector.** The tangent methods are the bare single-sample Jacobian and

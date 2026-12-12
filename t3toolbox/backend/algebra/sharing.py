@@ -868,7 +868,6 @@ def fv_tied_variations_residual(
     >>> import numpy as np
     >>> import t3toolbox.tucker_tensor_train as t3
     >>> import t3toolbox.manifold as t3m
-    >>> import t3toolbox.shared_geometry as sg
     >>> import t3toolbox.backend.algebra.sharing as sharing
     >>> np.random.seed(0)
     >>> sh = (0, 0, 1)

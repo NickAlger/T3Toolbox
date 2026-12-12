@@ -2263,7 +2263,7 @@ class TestTuckerTensorTrain(unittest.TestCase):
                            + sum(np.asarray(replace(x, 'G', i, dG[i]).apply(ww)) for i in range(d))  # W+C
 
                         # summed (J^T r): gradients shaped exactly like the cores (no |W| anywhere)
-                        gB, gG = x.apply_corewise_transpose(ww, c=c)
+                        gB, gG = x.apply_corewise_transpose(ww, c=c).coordinates
                         self.assertEqual([b.shape for b in tk], [g.shape for g in gB])
                         self.assertEqual([g.shape for g in tt], [g.shape for g in gG])
                         lhs = core_dot(([np.asarray(g) for g in gB], [np.asarray(g) for g in gG]), (dB, dG), nC)
@@ -2271,7 +2271,7 @@ class TestTuckerTensorTrain(unittest.TestCase):
                         self.check_relerr(rhs, lhs)
 
                         # unsummed: W is a leading stack on each gradient; sum=True == sum_W of sum=False
-                        gBk, gGk = x.apply_corewise_transpose(ww, c=c, sum_over_samples=False)
+                        gBk, gGk = x.apply_corewise_transpose(ww, c=c, sum_over_samples=False).coordinates
                         self.assertEqual(W + tk[0].shape, gBk[0].shape)
                         for s, k in zip(gB, gBk):
                             self.check_relerr(np.asarray(s), np.asarray(k).sum(axis=tuple(range(nW))))
@@ -2308,14 +2308,14 @@ class TestTuckerTensorTrain(unittest.TestCase):
                         Jd = sum(np.asarray(replace(x, 'B', i, dB[i]).entries(idx)) for i in range(d)) \
                            + sum(np.asarray(replace(x, 'G', i, dG[i]).entries(idx)) for i in range(d))
 
-                        gB, gG = x.entries_corewise_transpose(idx, c=c)
+                        gB, gG = x.entries_corewise_transpose(idx, c=c).coordinates
                         self.assertEqual([b.shape for b in tk], [g.shape for g in gB])
                         self.assertEqual([g.shape for g in tt], [g.shape for g in gG])
                         lhs = core_dot(([np.asarray(g) for g in gB], [np.asarray(g) for g in gG]), (dB, dG), nC)
                         rhs = np.sum(c * Jd, axis=tuple(range(nW)))
                         self.check_relerr(rhs, lhs)
 
-                        gBk, gGk = x.entries_corewise_transpose(idx, c=c, sum_over_samples=False)
+                        gBk, gGk = x.entries_corewise_transpose(idx, c=c, sum_over_samples=False).coordinates
                         self.assertEqual(W + tk[0].shape, gBk[0].shape)
                         for s, k in zip(gB, gBk):
                             self.check_relerr(np.asarray(s), np.asarray(k).sum(axis=tuple(range(nW))))
@@ -2403,14 +2403,14 @@ class TestTuckerTensorTrain(unittest.TestCase):
                         zJ = sum(np.sum(zt[m] * Jm[m], axis=-1) for m in range(d))   # W + C
                         rhs = np.sum(zJ, axis=tuple(range(nW)))                      # C
 
-                        gB, gG = x.probe_corewise_transpose(ww, c=zt)
+                        gB, gG = x.probe_corewise_transpose(ww, c=zt).coordinates
                         self.assertEqual([b.shape for b in tk], [g.shape for g in gB])
                         self.assertEqual([g.shape for g in tt], [g.shape for g in gG])
                         lhs = core_dot(([np.asarray(g) for g in gB], [np.asarray(g) for g in gG]), (dB, dG), nC)
                         self.check_relerr(rhs, lhs)
 
                         # unsummed: W leads each gradient; sum=True == sum_W of sum=False
-                        gBk, gGk = x.probe_corewise_transpose(ww, c=zt, sum_over_samples=False)
+                        gBk, gGk = x.probe_corewise_transpose(ww, c=zt, sum_over_samples=False).coordinates
                         self.assertEqual(W + tk[0].shape, gBk[0].shape)
                         for s, k in zip(gB, gBk):
                             self.check_relerr(np.asarray(s), np.asarray(k).sum(axis=tuple(range(nW))))
@@ -3118,9 +3118,9 @@ class TestEntriesIndexSemantics(unittest.TestCase):
                 lhs = float(np.sum(np.asarray(T.to_dense()) * xd))
                 self.assertLess(abs(lhs - float(np.sum(c * e))) / max(1.0, abs(lhs)), 1e-12)
                 # corewise transpose: negative indices == the wrapped positive ones, core by core
-                g_neg = x.entries_corewise_transpose(tuple(idx), c=c, sum_over_samples=False)
+                g_neg = x.entries_corewise_transpose(tuple(idx), c=c, sum_over_samples=False).coordinates
                 g_pos = x.entries_corewise_transpose(tuple(idx % np.array(x.shape)[:, None] if idx.ndim > 1
-                                                           else idx % np.array(x.shape)), c=c, sum_over_samples=False)
+                                                           else idx % np.array(x.shape)), c=c, sum_over_samples=False).coordinates
                 for a, b in zip(g_neg[0] + g_neg[1], g_pos[0] + g_pos[1]):
                     self.assertLess(norm(np.asarray(a) - np.asarray(b)), 1e-12)
 
@@ -3154,11 +3154,11 @@ class TestEntriesIndexSemantics(unittest.TestCase):
         frame = t3m.MANIFOLD.base_point(x).frame
         for c in (1.7, np.float64(1.7), np.asarray(1.7)):
             with self.subTest(type=type(c).__name__):
-                ga = x.apply_corewise_transpose(ww, c=c, sum_over_samples=False)
-                ge = x.entries_corewise_transpose(tuple(idx), c=c, sum_over_samples=False)
+                ga = x.apply_corewise_transpose(ww, c=c, sum_over_samples=False).coordinates
+                ge = x.entries_corewise_transpose(tuple(idx), c=c, sum_over_samples=False).coordinates
                 ta = t3m.T3Frame.apply_transpose(frame, ww, c=c, sum_over_samples=False)
                 te = t3m.T3Frame.entries_transpose(frame, tuple(idx), c=c, sum_over_samples=False)
-                ref = x.apply_corewise_transpose(ww, c=np.asarray(1.7), sum_over_samples=False)
+                ref = x.apply_corewise_transpose(ww, c=np.asarray(1.7), sum_over_samples=False).coordinates
                 for a, b in zip(ga[0] + ga[1], ref[0] + ref[1]):
                     self.assertLess(norm(np.asarray(a) - np.asarray(b)), 1e-12)
                 self.assertEqual(len(ge), 2)

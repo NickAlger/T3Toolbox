@@ -18,7 +18,7 @@ x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 F = t3t.MANIFOLD.base_point(x).frame
 frame = F.data                             # (down, up, left, right) cores
 u = t3t.MANIFOLD.randn(F).coordinates  # (tucker_variations, tt_variations), gauged
-g = t3t.COREWISE.randn(F).coordinates  # not gauged
+g = t3t.MANIFOLD.randn(F, entrywise=True).coordinates  # not gauged
 U, G = tv_operations.tv_to_dense(frame, u), tv_operations.tv_to_dense(frame, g)
 
 print(np.isclose(cw.corewise_dot(u, g), np.sum(U * G)))  # wrong, and no error

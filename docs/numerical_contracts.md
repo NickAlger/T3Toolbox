@@ -140,14 +140,14 @@ always, in both modes).
 |---|---|---|
 | `MANIFOLD.inner(t1, t2)` | **FRAMES + ORTH** (it gauges both operands) | minimal (for *strict* HS exactness — see the verdict: not needed) |
 | `MANIFOLD.norm(t)` | **ORTH** (unary — no FRAMES; it gauges) | minimal |
-| `COREWISE.inner(t1, t2)` | **FRAMES** | — (Euclidean by design; no ORTH/GAUGE) |
+| `COREWISE.inner(t1, t2)` | — (the same core shapes, structural; Euclidean by design, no frame) | |
 | `COREWISE.norm(t)` | — | |
 | `MANIFOLD.riesz` (`Π`, on a covector) | **ORTH** | |
 | `MANIFOLD.retract(x, v)` | **FRAMES** (`v` at `x`'s frame) **+ ORTH** (gauge-invariant) | minimal (strict rank preservation — without it, retract drops numerically-redundant rank) |
 | `MANIFOLD.project_ambient(frame, grad)` | **ORTH** | — |
 | `MANIFOLD.transport(v, new_frame)` | **ORTH** (the new frame) | — |
 | `MANIFOLD.randn` | **ORTH** (via the Riesz map) | minimal (for a *true* Gaussian on `T_xM`) |
-| `MANIFOLD.base_point`, `COREWISE.frame`, `COREWISE.{randn, project, retract}` | — | `base_point` *produces* the orthonormal frame; corewise ops are gauge-free by design |
+| `MANIFOLD.base_point`, `COREWISE.{base_point, randn, riesz, inner, norm, retract}` | — | `base_point` *produces* the orthonormal frame; the core space has no frame and no gauge |
 
 ### The shared (SF-T3) surface
 
@@ -161,9 +161,10 @@ would silently discard the differences), so safe mode checks it at the entry poi
 | `t3svd(sharing=…)`, `rank_adjustment_sweep(…, sharing=…)`, `resize(…, sharing=…)` (ragged and uniform) | **TIED** | |
 | `continuation_ranks(sharing=…)` | **TIED** (via its internal grouped `t3svd`) | |
 | `shared(…)`: `transport(v, new_point)` | **TIED** (the new point's factors) + the base geometry's preconditions | |
-| `shared(MANIFOLD).base_point(x)`, `shared(…).frame(x)` | none: it *ties* an untied `x` itself (quasi-optimally) | |
+| `shared(…).base_point(x)` | none: it *ties* an untied `x` itself (quasi-optimally on the manifold, by the group mean on the core space) | |
 | `shared(MANIFOLD).retract(x, v)` | **ORTH + TIED factors + TIED tangent coordinates** (the embedding's solve would silently tied-project an untied tangent; `v` is gauged first, on both layers) | minimal (the base retract's rank-preservation caveat) |
-| `shared(…)`: `riesz` / `project`, `project_ambient`, `randn`, `project_tied` | the base geometry's preconditions only (they *produce* tied output) | |
+| `shared(COREWISE).retract(x, v)` | **TIED factors + TIED vector** (both layers; in unsafe mode the result is the tied point nearest `x + v`) | |
+| `shared(…)`: `riesz`, `project_ambient`, `randn`, `project_tied` | the base geometry's preconditions only (they *produce* tied output) | |
 | `shared(…).inner` / `norm` | the base geometry's (sharing never reweights the metric) | |
 | `x.share(sharing, …)` | — (it is how you *enter* the format; untied input is the point) | |
 | **full shared rank** (`s_{g,min} > 0`) | **never enforced** — a zero-padded warm start sits *on* the lower-rank stratum by construction ([`sharing.md`](sharing.md)); the projection solve is a clipped pseudoinverse, well-defined there | diagnostic via the group spectrum |
@@ -172,7 +173,7 @@ would silently discard the differences), so safe mode checks it at the entry poi
 
 | op | precondition |
 |---|---|
-| `gradient`, `gn_hessian(p)`, `jacobian(p)`, `gn_quadratic(p)`, `evaluate(p)` | **FRAMES** — `p` must live at the model's frame (checked numerically, identity fast path). The frame's orthogonality is a construction invariant (`geometry.base_point(x)` produces it), not a per-op check. Any coordinates of `p` will do (the model gauges them); on a shared manifold geometry `p` must be a tangent of the shared manifold (**TIED tangent coordinates**, checked in safe mode). |
+| `gradient`, `gn_hessian(p)`, `jacobian(p)`, `gn_quadratic(p)`, `evaluate(p)` | **FRAMES** — `p` must live at the model's frame (checked numerically, identity fast path). The frame's orthogonality is a construction invariant (`geometry.base_point(x)` produces it), not a per-op check. Any coordinates of `p` will do (the model gauges them); on a shared manifold geometry `p` must be a tangent of the shared manifold (**TIED tangent coordinates**, checked in safe mode). On a corewise geometry `p` is a core-space vector of the point's core shapes (structural), tied on a shared one (**TIED**, safe mode). |
 | `hessian(p)`, `quadratic(p)`, `curvature_hessian(p)`, `curvature_quadratic(p)`, `retract(p)` | **FRAMES** (the same check). `curvature_*` on a Gauss-Newton model is a **structural** error, as is building an exact model from a kind without `corewise_hessian` or a geometry without the four exact-mode members. `retract` adds the geometry's own preconditions. |
 
 ### The exact Hessian (`hessian='exact'`)

@@ -448,7 +448,6 @@ class TestUT3WeightsFromSvd(unittest.TestCase):
         make the weights pair with the train itself, so the headline GK route needs no ragged
         detour. The default stays tight (pairs with the t3svd result); shrinking pads raises."""
         import t3toolbox.uniform_frame_variations_format as ubvf
-        import t3toolbox.uniform_manifold as ut3m
         np.random.seed(0)
         x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 3), (1, 2, 3, 1))
         ux = ut3.UniformTuckerTensorTrain.from_t3(x, n=4, r=4)          # padded above minimal
@@ -461,7 +460,7 @@ class TestUT3WeightsFromSvd(unittest.TestCase):
         self.assertLess(abs(got - ref), 1e-9 * (abs(ref) + 1))
         frame = ubvf.ut3_orthogonal_representations(ux).frame            # the headline GK route
         gk = ubvf.UT3FrameWeights.from_ut3weights(W).reciprocal()
-        v = ut3m.UNIFORM_COREWISE.randn(frame)
+        v = t3m.MANIFOLD.randn(frame, entrywise=True)
         self.assertTrue(np.isfinite(float(v.weighted_norm(gk))))
         W0 = ut3.UT3Weights.from_ut3svd(ux)                              # default: tight, unchanged
         xs, _, _ = ux.t3svd()
@@ -585,8 +584,8 @@ if __name__ == '__main__':
 # ---------------------------------------------------------------------------------------------------
 import t3toolbox.frame_variations_format as bvf
 import t3toolbox.manifold as t3m
+import t3toolbox.uniform_frame_variations_format as ubv
 import t3toolbox.uniform_frame_variations_format as ubvf
-import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.backend.algebra.ufv_operations as ufv_operations
 import t3toolbox.backend.algebra.utv_operations as utv_operations
 import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
@@ -597,7 +596,7 @@ CK_STACKS = [((), ()), ((), (2,)), ((2,), ()), ((2,), (3,)), ((2,), (2, 3))]   #
 def make_ragged_tangent(struct, C, K):
     x = t3.TuckerTensorTrain.randn(*struct, stack_shape=C)
     frame = bvf.t3_orthogonal_representations(x).frame
-    return t3m.COREWISE.randn(frame, stack_shape=K)   # variations stack = K + C
+    return t3m.MANIFOLD.randn(frame, stack_shape=K, entrywise=True)   # variations stack = K + C
 
 
 def rand_ragged_frame_weights(v, rng, stack_shape=None):
@@ -614,7 +613,7 @@ def rand_ragged_frame_weights(v, rng, stack_shape=None):
 
 def to_uniform_tangent_pair(v, W):
     """(ragged tangent, ragged metric) -> (uniform tangent, uniform metric) padded consistently."""
-    uv = ut3m.UT3Tangent.from_t3tangent(v)
+    uv = ubv.UT3Tangent.from_t3tangent(v)
     _, _, nD, nU, rL, rR, _ = uv.frame.uniform_structure
     return uv, ubvf.UT3FrameWeights.from_t3frameweights(W, nD=nD, nU=nU, rL=rL, rR=rR)
 
@@ -632,7 +631,7 @@ class TestUT3FrameWeights(unittest.TestCase):
             tight = dict(N=N, nD=nD, nU=nU, rL=rL, rR=rR)
             for name, size in tight.items():
                 small = {name: size - 1}
-                converters = [('tangent', lambda: ut3m.UT3Tangent.from_t3tangent(v, **small))]
+                converters = [('tangent', lambda: ubv.UT3Tangent.from_t3tangent(v, **small))]
                 if name != 'N':
                     converters += [
                         ('weights backend', lambda: ufv_conversions.t3frameweights_to_ut3frameweights(W.data, **small)),
@@ -662,8 +661,8 @@ class TestUT3FrameWeights(unittest.TestCase):
                     self.assertEqual(got.shape, K + C)
                     self.assertLess(np.abs(got - ref).max(), 1e-9 * (ref.max() + 1))
 
-                    w2 = t3m.COREWISE.randn(v.frame, stack_shape=K)
-                    uw2 = ut3m.UT3Tangent(uv.frame, to_uniform_tangent_pair(w2, W)[0].coordinates)
+                    w2 = t3m.MANIFOLD.randn(v.frame, stack_shape=K, entrywise=True)
+                    uw2 = ubv.UT3Tangent(uv.frame, to_uniform_tangent_pair(w2, W)[0].coordinates)
                     gi = np.asarray(uv.weighted_inner(uw2, uW))
                     ri = np.asarray(v.weighted_inner(w2, W))
                     self.assertLess(np.abs(gi - ri).max(), 1e-9 * (np.abs(ri).max() + 1))
@@ -749,7 +748,7 @@ class TestUT3FrameWeights(unittest.TestCase):
         gk = ubvf.UT3FrameWeights.from_ut3weights(ut3.UT3Weights.from_ut3svd(ux)).reciprocal()
         self.assertTrue(all(np.isfinite(a).all() for a in gk.supercores))
 
-        v = ut3m.UNIFORM_COREWISE.randn(frame)          # unstacked: to_t3variations gives one object
+        v = t3m.MANIFOLD.randn(frame, entrywise=True)          # unstacked: to_t3variations gives one object
         got = np.asarray(v.weighted_norm(gk))
         self.assertTrue(np.isfinite(got).all())
 

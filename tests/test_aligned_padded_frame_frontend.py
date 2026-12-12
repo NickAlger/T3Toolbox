@@ -26,7 +26,6 @@ import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.frame_variations_format as bvf
 import t3toolbox.uniform_frame_variations_format as ubv
 import t3toolbox.manifold as t3m
-import t3toolbox.shared_geometry as sgm
 import t3toolbox.optimizers as topt
 import t3toolbox.safety as safety
 import t3toolbox.backend.optimization.optimizers as bopt
@@ -299,7 +298,7 @@ class TestNewtonValidation(unittest.TestCase):
         cases = ((dict(padded_from=other), 'different tensors'), (dict(start_frame=scaled), 'not orthonormal'),
                  (dict(start_frame=bvf.t3_orthogonal_representations(other.resize(SHAPE, *TARGET))),
                   'does not represent the point'),
-                 (dict(geometry=sgm.shared(t3m.MANIFOLD, shared), padded_from=untied,
+                 (dict(geometry=t3m.shared(t3m.MANIFOLD, shared), padded_from=untied,
                        x0=untied.resize(SHAPE, *TARGET).share(shared, max_tucker_ranks=TARGET[0],
                                                                max_tt_ranks=TARGET[1])), 'tied'))
         for kw, message in cases:

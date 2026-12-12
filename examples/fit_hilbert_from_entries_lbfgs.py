@@ -138,7 +138,7 @@ def corewise_lbfgs(X0, index, y, tucker_ranks, tt_ranks,
 
     Each scipy evaluation: rebuild the point from the flat core vector, build the corewise local model of the
     entries fit there, and return ``(f, grad_flat)``. The gradient is the *corewise* ``J^T r`` (no gauge
-    projection -- ``COREWISE.project`` is the identity); its ``to_vector()`` shares the point's flat layout,
+    projection -- ``COREWISE.riesz`` is the identity); its ``to_vector()`` shares the point's flat layout,
     which is what makes the round-trip exact."""
     oracle = fitting.LeastSquaresOracle()                        # the objective 1/2 ||X[index] - y||^2
     batch = fitting.LeastSquaresBatch('entries', (), index, y)   # its data

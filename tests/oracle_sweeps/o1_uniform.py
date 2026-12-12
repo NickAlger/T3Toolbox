@@ -94,9 +94,9 @@ def sweep(sname, struct, sh, force_pad):
                     elif kind == 'entries': gu = dd.corewise_transpose(ux, 'entries', cj, tuple(index), pp, ORDER, sum_over_probes=sum_); gr = dd.corewise_transpose(x, 'entries', cj, tuple(index), pp, ORDER, sum_over_probes=sum_)
                     else: gu = dd.corewise_transpose(ux, 'probe', ztj, ww, pp, ORDER, sum_over_probes=sum_); gr = dd.corewise_transpose(x, 'probe', ztj, ww, pp, ORDER, sum_over_probes=sum_)
                 else:
-                    if kind == 'apply': gu = ux.apply_corewise_transpose(pw, c=c, sum_over_samples=sum_); gr = x.apply_corewise_transpose(ww, c=c, sum_over_samples=sum_)
-                    elif kind == 'entries': gu = ux.entries_corewise_transpose(index, c=c, sum_over_samples=sum_); gr = x.entries_corewise_transpose(tuple(index), c=c, sum_over_samples=sum_)
-                    else: gu = ux.probe_corewise_transpose(pw, c=pzt, sum_over_samples=sum_); gr = x.probe_corewise_transpose(ww, c=zt, sum_over_samples=sum_)
+                    if kind == 'apply': gu = ux.apply_corewise_transpose(pw, c=c, sum_over_samples=sum_).coordinates; gr = x.apply_corewise_transpose(ww, c=c, sum_over_samples=sum_).coordinates
+                    elif kind == 'entries': gu = ux.entries_corewise_transpose(index, c=c, sum_over_samples=sum_).coordinates; gr = x.entries_corewise_transpose(tuple(index), c=c, sum_over_samples=sum_).coordinates
+                    else: gu = ux.probe_corewise_transpose(pw, c=pzt, sum_over_samples=sum_).coordinates; gr = x.probe_corewise_transpose(ww, c=zt, sum_over_samples=sum_).coordinates
                 # gu: uniform grads -> compare to ragged grads via adjoint identity with a random ragged delta
                 # (convert uniform grad supercores to ragged by slicing real parts using ux's masks)
                 tk_sc, tt_sc = gu[0], gu[1]

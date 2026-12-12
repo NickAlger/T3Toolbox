@@ -92,4 +92,4 @@ def corewise_transpose(x, kind, residual, sample, pp, order, sum_over_probes=Fal
     c = _scale(method, order, residual)
     if isinstance(x, ut3.UniformTuckerTensorTrain):
         jet, c = _packed(jet, x.N, (order,)), _packed(c, x.N)
-    return getattr(x, method + '_corewise_transpose')(jet, c, (order,), sum_over_samples=sum_over_probes)
+    return getattr(x, method + '_corewise_transpose')(jet, c, (order,), sum_over_samples=sum_over_probes).coordinates

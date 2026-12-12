@@ -13,8 +13,6 @@ import numpy as np
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
-import t3toolbox.uniform_manifold as ut3m
-import t3toolbox.shared_geometry as sg
 import t3toolbox.fitting as fitting
 import t3toolbox.backend.optimization.geometry as bgeo
 import t3toolbox.backend.optimization.optimizers as bopt
@@ -29,10 +27,11 @@ ORACLE = fitting.LeastSquaresOracle()
 
 
 def _value_and_gradient(geometry, batch, x, regularizer=None):
-    '''``(f, g)`` read off the frontend local model: the objective and the gradient with respect to the cores, a
-    pair of core tuples (on a uniform ``x`` the supercore pair).'''
+    '''``(f, g)`` read off the frontend local model: the objective and the gradient vector with respect to the cores
+    (the Riesz image of the model's covector: on a shared geometry each group's mean), a pair of core tuples (on a
+    uniform ``x`` the supercore pair).'''
     model = fitting.local_model(geometry, ORACLE, batch, x, regularizer=regularizer)
-    return model.objective_value, tuple(getattr(model.gradient, "coordinates", None) or model.gradient.variations.data[:2])
+    return model.objective_value, tuple(geometry.riesz(model.gradient).coordinates)
 
 
 # ------------------------------------------------------------------ the dense objective
@@ -140,7 +139,7 @@ class TestValueAndGradient(unittest.TestCase):
 
     def test_shared_factors_slope_along_a_tied_direction(self):
         sharing = (0, 1, 0)                                                     # modes 0 and 2 share one factor
-        geometry = sg.shared_corewise(sharing)
+        geometry = t3m.shared(t3m.COREWISE, sharing)
         x = _tied_point()
         sample = [np.random.randn(W, N) for N in x.shape]
         y = np.random.randn(W)
@@ -167,7 +166,7 @@ class TestValueAndGradient(unittest.TestCase):
         x = t3.TuckerTensorTrain.randn((5, 4, 5), (2, 3, 2), TT_RANKS)
         sample = [np.random.randn(W, N) for N in x.shape]
         y = np.random.randn(W)
-        f, g = _value_and_gradient(sg.shared_corewise(sharing), fitting.LeastSquaresBatch('apply', (), sample, y), x)
+        f, g = _value_and_gradient(t3m.shared(t3m.COREWISE, sharing), fitting.LeastSquaresBatch('apply', (), sample, y), x)
 
         def fd(cores):                            # f(tied x), the tie written out: modes 0 and 2 averaged
             (B0, B1, B2), G = cores
@@ -219,8 +218,8 @@ class TestValueAndGradient(unittest.TestCase):
                 sample = [np.random.randn(W, N) for N in x.shape]
                 y = np.random.randn(W) if kind == 'apply' else [np.random.randn(W, N) for N in x.shape]
             batch = fitting.LeastSquaresBatch(kind, (), sample, y)
-            for ragged, uniform in ((t3m.COREWISE, ut3m.UNIFORM_COREWISE),
-                                    (sg.shared_corewise((0, 1, 0)), sg.shared(ut3m.UNIFORM_COREWISE, (0, 1, 0)))):
+            for ragged, uniform in ((t3m.COREWISE, t3m.COREWISE),
+                                    (t3m.shared(t3m.COREWISE, (0, 1, 0)), t3m.shared(t3m.COREWISE, (0, 1, 0)))):
                 with self.subTest(kind=kind, geometry=repr(ragged)):
                     f, g = _value_and_gradient(ragged, batch, x)
                     uf, ug = _value_and_gradient(uniform, batch.pack(), ux)

@@ -31,8 +31,8 @@ import sweep_models as SM
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
-import t3toolbox.uniform_manifold as ut3m
-import t3toolbox.shared_geometry as sg
+import t3toolbox.uniform_frame_variations_format as ubv
+import t3toolbox.corewise_vectors as cv
 import t3toolbox.fitting as fitting
 from t3toolbox.backend.optimization.regularization import IdentityRegularizer
 
@@ -160,7 +160,9 @@ def build_exact_model(geom, x, kind, sample, y, order, weight, reg, damping):
 
 
 def _ragged_tangent(v):
-    return v.to_t3tangent() if isinstance(v, ut3m.UT3Tangent) else v
+    if isinstance(v, ubv.UT3Tangent):
+        return v.to_t3tangent()
+    return v.to_t3corewisetangent() if isinstance(v, cv.UT3CorewiseTangent) else v
 
 
 def _coords(v):
@@ -201,17 +203,16 @@ def run_case(d, rep, geom_name, shared, kind, order, wspec, regspec, seed=13, W=
     if rep == 'ragged':
         base, pt = (t3m.MANIFOLD if geom_name == 'manifold' else t3m.COREWISE), x
     else:
-        base = t3m.MANIFOLD if geom_name == 'manifold' else ut3m.UNIFORM_COREWISE
+        base = t3m.MANIFOLD if geom_name == 'manifold' else t3m.COREWISE
         pt = ut3.UniformTuckerTensorTrain.from_t3(x)
-    geom = sg.shared(base, sharing) if shared else base
+    geom = t3m.shared(base, sharing) if shared else base
     model = build_exact_model(geom, pt, kind, sample, y, order, weight, reg,
                               0.0 if geom_name == 'manifold' else None)
     if geom_name == 'manifold':   # its randn draws in the (tied) gauged space already
         at = geom.base_point(pt) if shared else model.frame
         p, q = geom.randn(at), geom.randn(at)
-    else:
-        p = geom.project(geom.randn(model.frame))
-        q = geom.project(geom.randn(model.frame))
+    else:                         # the corewise geometry's randn: Gaussian arrays (tied when shared) at the point
+        p, q = geom.randn(model.frame), geom.randn(model.frame)
 
     # the dense objective at X
     slots = list(x.data[0]) + list(x.data[1])
@@ -267,7 +268,7 @@ def run_case(d, rep, geom_name, shared, kind, order, wspec, regspec, seed=13, W=
 
         Hp_or, Cp, pv = oracle_hess(p)
         Hq_or, _, qv = oracle_hess(q)
-        Hp_lib, Hq_lib = _coords(model.hessian(p)), _coords(model.hessian(q))
+        Hp_lib, Hq_lib = _coords(geom.riesz(model.hessian(p))), _coords(geom.riesz(model.hessian(q)))   # vectors
         res['hvp'] = rel(Hp_lib, Hp_or)
         res['quadratic'] = abs(float(model.quadratic(p)) - float(pv @ Hp_or)) / (np.linalg.norm(pv) *
                                                                                  np.linalg.norm(Hp_or))

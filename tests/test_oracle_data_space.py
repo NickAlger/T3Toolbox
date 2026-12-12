@@ -42,7 +42,6 @@ import numpy as np
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
-import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.backend.sampling.jets as jets
 from t3toolbox.backend.optimization.fitting import LeastSquaresOracle, LeastSquaresBatch
 from t3toolbox.backend.optimization.uniform_fitting import pack_batch
@@ -561,11 +560,11 @@ class TestAZeroWeightDeletesASample(Base):
         W, j = (5,), 2
         frame = t3m.MANIFOLD.base_point(self.x).frame
         self.centers = t3_orthogonal_representations(self.x.data)[1]          # the point at frame
-        v = t3m.COREWISE.randn(frame).coordinates
+        v = t3m.MANIFOLD.randn(frame, entrywise=True).coordinates
         xu = ut3.UniformTuckerTensorTrain.from_t3(self.x, N=NPACK, n=4, r=4)
         uframe = t3m.MANIFOLD.base_point(xu).frame
         self.ucenters = tuple(ut3_orthogonal_representations(xu.data)[1][:2])  # the point at uframe
-        uv = ut3m.UNIFORM_COREWISE.randn(uframe).coordinates
+        uv = t3m.MANIFOLD.randn(uframe, entrywise=True).coordinates
         want = ('f', 'g', 'JtJp')
         for kind in ('probe', 'apply', 'entries'):
             for order in ORDERS[kind]:
@@ -635,7 +634,7 @@ class TestStackedDataAreSeparateFits(Base):
         x = t3.TuckerTensorTrain.randn(SHAPE, *RANKS, stack_shape=C)
         target = t3.TuckerTensorTrain.randn(SHAPE, *RANKS, stack_shape=C)
         frame, centers = t3_orthogonal_representations(x.data)
-        v = t3m.COREWISE.randn(t3m.MANIFOLD.base_point(x).frame).coordinates
+        v = t3m.MANIFOLD.randn(t3m.MANIFOLD.base_point(x).frame, entrywise=True).coordinates
         xu = ut3.UniformTuckerTensorTrain.from_t3(x, N=NPACK, n=4, r=4)
         want = ('f', 'g', 'JtJp', 'f_resolution')
         for kind in ('probe', 'apply', 'entries'):

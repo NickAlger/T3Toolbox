@@ -53,7 +53,7 @@ class TestVariationsConstructors(unittest.TestCase):
                     back = fvo.fv_variations_from_vector(t3c.t3_to_vector(r), vs, K + C)
                     self.assertEqual(_tree_relerr(r, back), 0.0)
                     # the frontend twin round-trip
-                    tng = t3m.COREWISE.randn(frame, stack_shape=K)
+                    tng = t3m.MANIFOLD.randn(frame, stack_shape=K, entrywise=True)
                     tng2 = t3m.T3Tangent.from_vector(tng.to_vector(), frame, tangent_stack_shape=K)
                     self.assertEqual(_tree_relerr(tng.coordinates, tng2.coordinates), 0.0)
 

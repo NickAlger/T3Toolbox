@@ -44,7 +44,6 @@ import numpy as np
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
-import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.backend.sampling.sampling_variables as sv
 import t3toolbox.backend.sampling.packing as packing
 from t3toolbox.backend.optimization.fitting import LeastSquaresOracle, LeastSquaresBatch
@@ -118,7 +117,7 @@ class Fixture(unittest.TestCase):
         self.x, self.target = (t3.TuckerTensorTrain.randn(SHAPE, *RANKS) for _ in range(2))
         self.frame = t3m.MANIFOLD.base_point(self.x).frame
         self.centers = t3_orthogonal_representations(self.x.data)[1]           # the point at self.frame
-        self.v = t3m.COREWISE.randn(self.frame).coordinates
+        self.v = t3m.MANIFOLD.randn(self.frame, entrywise=True).coordinates
         self.dirs = t3.TuckerTensorTrain.randn(SHAPE, *RANKS).data          # raw directions at (D, L) or (B, G)
 
     def batch(self, kind, order, scale=None):
@@ -145,7 +144,7 @@ class TestTheEngineAdditions(Fixture):
         xu = ut3.UniformTuckerTensorTrain.from_t3(self.x, N=6, n=4, r=4)
         uf = t3m.MANIFOLD.base_point(xu).frame
         ucenters = tuple(ut3_orthogonal_representations(xu.data)[1][:2])     # the point at uf
-        uv = ut3m.UNIFORM_COREWISE.randn(uf).coordinates
+        uv = t3m.MANIFOLD.randn(uf, entrywise=True).coordinates
         ud = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain(*self.dirs), N=6, n=4, r=4).data[:2]
         layouts = {
             ('ragged', 'manifold'): (self.frame.data, dict(variations=self.v, core_directions=self.dirs)),

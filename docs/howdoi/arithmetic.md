@@ -895,8 +895,6 @@ Geometries. [`MANIFOLD`](#t3toolbox.manifold.MANIFOLD) is a
 [`norm`](#t3toolbox.manifold.ManifoldGeometry.norm),
 [`gauged`](#t3toolbox.frame_variations_format.T3Tangent.gauged),
 [`retract`](#t3toolbox.manifold.ManifoldGeometry.retract).
-Not gauged: [`COREWISE.randn`](#t3toolbox.manifold.CorewiseGeometry.randn),
-[`UNIFORM_COREWISE.randn`](#t3toolbox.uniform_manifold.UniformCorewiseGeometry.randn).
 Safety: [`unsafe`](#t3toolbox.safety.unsafe)
 
 Backend, ragged T3s. [`t3_linalg`](#t3toolbox.backend.algebra.t3_linalg):

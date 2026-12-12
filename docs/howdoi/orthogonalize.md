@@ -493,19 +493,6 @@ True True
 True True
 ```
 
-The `COREWISE` frame, which holds the cores of `x` unchanged, is not orthogonal;
-`MANIFOLD.base_point(x)` gives an orthogonal one at the same point:
-
-```python
-cf = t3t.COREWISE.frame(x)
-op = t3t.MANIFOLD.base_point(x)
-print(cf.is_orthogonal(), op.frame.is_orthogonal(), np.allclose(op.to_t3().to_dense(), X))
-```
-
-```text
-False True True
-```
-
 The uniform frame is [`UT3Frame`](#t3toolbox.uniform_frame_variations_format.UT3Frame), with the
 same `is_orthogonal`, and the uniform base point is
 [`UT3BasePoint`](#t3toolbox.uniform_frame_variations_format.UT3BasePoint):
@@ -513,11 +500,11 @@ same `is_orthogonal`, and the uniform base point is
 ```python
 ux = t3t.UniformTuckerTensorTrain.from_t3(x)
 up = t3t.MANIFOLD.base_point(ux)
-print(t3t.UNIFORM_COREWISE.frame(ux).is_orthogonal(), up.frame.is_orthogonal(), np.allclose(up.to_ut3().to_dense(), X))
+print(up.frame.is_orthogonal(), np.allclose(up.to_ut3().to_dense(), X))
 ```
 
 ```text
-False True True
+True True
 ```
 
 ### Every relative form at once
@@ -767,9 +754,7 @@ Frames. [`T3Frame`](#t3toolbox.frame_variations_format.T3Frame):
 [`tt_centers`](#t3toolbox.uniform_frame_variations_format.UT3BasePoint.tt_centers).
 [`UT3Frame`](#t3toolbox.uniform_frame_variations_format.UT3Frame):
 [`is_orthogonal`](#t3toolbox.uniform_frame_variations_format.UT3Frame.is_orthogonal).
-[`MANIFOLD.base_point`](#t3toolbox.manifold.ManifoldGeometry.base_point),
-[`COREWISE`](#t3toolbox.manifold.COREWISE),
-[`UNIFORM_COREWISE`](#t3toolbox.uniform_manifold.UNIFORM_COREWISE)
+[`MANIFOLD.base_point`](#t3toolbox.manifold.ManifoldGeometry.base_point)
 
 Backend, ragged T3s. [`t3_orthogonalization`](#t3toolbox.backend.algebra.t3_orthogonalization):
 [`t3_left_orthogonalize`](#t3toolbox.backend.algebra.t3_orthogonalization.t3_left_orthogonalize),

@@ -182,7 +182,7 @@ class TestT3Weights(unittest.TestCase):
 def make_tangent(struct, C, K):
     x = t3.TuckerTensorTrain.randn(*struct, stack_shape=C)
     frame = bvf.t3_orthogonal_representations(x).frame
-    return t3m.COREWISE.randn(frame, stack_shape=K)   # variations stack = K + C
+    return t3m.MANIFOLD.randn(frame, stack_shape=K, entrywise=True)   # variations stack = K + C
 
 
 def rand_frame_weights(v, rng, stack_shape=None):
@@ -250,7 +250,7 @@ class TestT3FrameWeights(unittest.TestCase):
                     W = rand_frame_weights(v, rng)
                     self.assertLess(np.abs(np.asarray(v.weighted_inner(v, W))
                                            - np.asarray(v.weighted_norm(W)) ** 2).max(), 1e-9)
-                    w2 = t3m.COREWISE.randn(v.frame, stack_shape=K)  # another tangent at the SAME frame
+                    w2 = t3m.MANIFOLD.randn(v.frame, stack_shape=K, entrywise=True)  # another tangent at the SAME frame
                     a = np.asarray(v.weighted_inner(w2, W)); b = np.asarray(w2.weighted_inner(v, W))
                     self.assertLess(np.abs(a - b).max(), 1e-9)       # symmetry
 
@@ -305,7 +305,7 @@ class TestT3FrameWeights(unittest.TestCase):
         frame = bvf.t3_orthogonal_representations(x).frame
         gk = bvf.T3FrameWeights.from_t3weights(t3.T3Weights.from_t3svd(x)).reciprocal()
         self.assertEqual(gk.stack_shape, C)
-        self.assertEqual(np.asarray(t3m.COREWISE.randn(frame, stack_shape=K).weighted_norm(gk)).shape, K + C)
+        self.assertEqual(np.asarray(t3m.MANIFOLD.randn(frame, stack_shape=K, entrywise=True).weighted_norm(gk)).shape, K + C)
 
     def test_tangent_rejects_non_frame_stack(self):
         """check_fw_pair rejects a weight whose stack is not the frame's C: a K+C weight would silently
@@ -336,7 +336,7 @@ class TestT3FrameWeights(unittest.TestCase):
         import t3toolbox.backend.algebra.fv_operations as fv
         rng = np.random.default_rng(7)
         v = make_tangent(STRUCTURES[0], (), (2,))
-        w = t3m.COREWISE.randn(v.frame, stack_shape=(2,))
+        w = t3m.MANIFOLD.randn(v.frame, stack_shape=(2,), entrywise=True)
         W = rand_frame_weights(v, rng)
         ns = len(v.stack_shape)
         self.assertTrue(np.allclose(np.asarray(fv.fv_weighted_norm(v.coordinates, W.data, ns)),
@@ -371,7 +371,7 @@ class TestT3FrameWeights(unittest.TestCase):
                 for a, b in zip(Wf.left_weights, Wt.tt_weights[:-1]):  self.assertTrue(np.array_equal(a, b))
                 for a, b in zip(Wf.right_weights, Wt.tt_weights[1:]):  self.assertTrue(np.array_equal(a, b))
                 frame = bvf.t3_orthogonal_representations(x).frame        # nU==nD for minimal x
-                self.assertTrue(Wf.is_consistent_with(t3m.COREWISE.randn(frame)))
+                self.assertTrue(Wf.is_consistent_with(t3m.MANIFOLD.randn(frame, entrywise=True)))
 
     def test_concat_kron_reverse(self):
         """concatenate ranks add; kronecker ranks multiply; reverse swaps left<->right and reverses."""

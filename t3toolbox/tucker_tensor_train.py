@@ -31,6 +31,7 @@ import t3toolbox.backend.algebra.sharing as backend_sharing
 import t3toolbox.backend.algebra.stacking as stacking
 import t3toolbox.backend.base.corewise as corewise
 import t3toolbox.safety as safety
+import t3toolbox.corewise_vectors as cv
 
 import t3toolbox.backend.base.common as common
 from t3toolbox.backend.base.common import NDArray
@@ -70,24 +71,17 @@ def _sample_shape(
     return tuple(np.shape(w)[-1] for w in ww) if isinstance(ww, (tuple, list)) else None
 
 
-def _check_core_directions(
-        core_directions,    # (tucker sequence, tt sequence); or, uniform, (tucker supercore, tt supercore)
-        uniform:  bool = False,
-) -> None:
-    '''A direction in the cores has one form (O-49): the pair of core tuples of the point's shapes with ``K`` in
-    front, or on the uniform layout the pair of supercores. Anything else, a ``TuckerTensorTrain`` among them,
-    raises a ``TypeError``: a ``TuckerTensorTrain`` holding a direction is a trap (its ``+`` concatenates ranks).'''
-    is_pair = isinstance(core_directions, (tuple, list)) and len(core_directions) == 2
-    if uniform:
-        good = is_pair and all(common.is_ndarray(part) for part in core_directions)
-        how = ('the pair of supercores (tucker_supercore, tt_supercore); for a UniformTuckerTensorTrain y holding '
-               'a direction, pass y.data[:2]')
-    else:
-        good = is_pair and all(isinstance(part, (tuple, list)) for part in core_directions)
-        how = ('the pair of core tuples (tucker_cores, tt_cores); for a TuckerTensorTrain y holding a direction, '
-               'pass y.data')
-    if not good:
-        raise TypeError('core_directions must be %s; got a %s' % (how, type(core_directions).__name__))
+def _core_directions(
+        x,                                   # the point: a TuckerTensorTrain or a UniformTuckerTensorTrain
+        core_directions,                     # a T3CorewiseTangent (ragged) or a UT3CorewiseTangent (uniform)
+        who:      str,                       # the method, for the messages
+        what:     str = 'core_directions',   # the argument, for the messages
+):                                           # its arrays, as the backend takes them: (dB, dG), or the two supercores
+    '''A direction in the cores is a corewise tangent of ``x``'s layer, of ``x``'s core shapes with a stack ``K`` in
+    front of ``x``'s (structural, every mode; a covector, a raw tuple or a ``TuckerTensorTrain`` raises ``TypeError``).'''
+    cls = cv.T3CorewiseTangent if isinstance(x, TuckerTensorTrain) else cv.UT3CorewiseTangent
+    cv._require_at_point(x, core_directions, who, what, cls)
+    return core_directions.coordinates
 
 
 @dataclass(frozen=True, eq=False)   # eq=False -> the ExplicitEquality mixin stands
@@ -894,7 +888,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         ``sharing`` length, unequal mode sizes or Tucker ranks within a group -- raise
         unconditionally. **Per-stack-element bool array** (scalar when unstacked); reduce with
         ``.all()`` for a single verdict. A tied T3 is what :py:meth:`share` returns and what the
-        shared geometries (``shared_manifold``/``shared_corewise``) preserve along an optimization.
+        shared geometries (``shared(MANIFOLD, sharing)``, ``shared(COREWISE, sharing)``) preserve along an optimization.
         Note sharing ties the **factors** within groups -- it is not tensor symmetry.
 
         Examples
@@ -2058,6 +2052,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(z.structure)
         ((14, 15, 16), (5, 6, 7), (2, 4, 3, 2), ())
         """
+        cv._refuse_tensor_arithmetic(other, 'x + v, x - v')
         if isinstance(other, TuckerTensorTrain):
             if self.shape != other.shape:
                 raise ValueError(
@@ -2172,6 +2167,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(xy.tt_ranks)                            # and the TT bonds: 1*3, 3*2, 2*3, 1*2
         (3, 6, 6, 2)
         """
+        cv._refuse_tensor_arithmetic(other, 'x * v')
         if common.is_ndarray(other):
             if other.shape == ():
                 return TuckerTensorTrain(*ragged_linalg.t3_scale(self.data, other))
@@ -3951,23 +3947,14 @@ class TuckerTensorTrain(common.ExplicitEquality):
             c:                 Sequence[NDArray],          # P*⊗V_i, len=d, elm_shape=F+W+[K]+C+(Ni,)
             order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
             sum_over_samples:  bool = True,                # False: W joins the stack
-    ) -> Tuple[
-            Tuple[NDArray, ...],                  # Tucker-core blocks: X*, len=d, elm_shape=[W]+[K]+C+(ni,Ni)
-            Tuple[NDArray, ...],                  # TT-core blocks:     X*, len=d, elm_shape=[W]+[K]+C+(ri,ni,r(i+1))
-    ]:
-        """Corewise (non-manifold) transpose of :py:meth:`probe`: gradient w.r.t. *this tensor's cores*.
+    ) -> 'cv.T3CorewiseCotangent':                         # X*, stack [W]+[K]+C
+        """Corewise (non-manifold) transpose of :py:meth:`probe`: the derivative of ``⟨c, self.probe(ww)⟩`` in this
+        tensor's cores, a covector of the core space.
 
-        The probe counterpart of :py:meth:`apply_corewise_transpose` -- the gradient of ``self.probe(ww)`` w.r.t.
-        ``self``'s cores (for core-wise optimizers, Adam / L-BFGS, fitting from probes), returned as a raw
-        ``(tucker_grads, tt_grads)`` tuple shaped like ``self.data`` (a gradient, not a tensor; no ``|W|`` blow-up).
-        Computed by the Section 6.3 corewise simplification -- the tangent probe transpose with this tensor's own cores
-        substituted for the orthogonal frames. See ``docs/transposes.md`` for the ambient/corewise/tangent distinction;
-        the ambient and Riemannian probe transposes are :py:meth:`probe_ambient_transpose` and
-        ``T3Frame.probe_transpose``. ``c`` is an element of ``Y`` (``P*⊗V_i`` per mode), paired with ``probe``'s
-        output slot by slot. It carries no metric, and none is applied here: for the gradient of a weighted
-        least-squares fit pass ``batch.data_metric(r)`` (or ``probe_data_metric``), which is ``r``
-        itself with no weight and no scale. ``sum_over_samples=True`` (the default) is the summed ``J^T c`` (the
-        Gauss-Newton gradient ``J^T(M r)`` when ``c = batch.data_metric(r)``); ``False`` keeps the
+        The probe counterpart of :py:meth:`apply_corewise_transpose`, which says what the three transposes are
+        (``docs/transposes.md``). ``c`` is an element of ``Y`` (``P*⊗V_i`` per mode), paired with ``probe``'s output
+        slot by slot, with no metric: for the gradient of a weighted least-squares fit pass ``batch.data_metric(r)``
+        (or ``probe_data_metric``). ``sum_over_samples=True`` (the default) is the summed ``Jᵀc``; ``False`` keeps the
         probe stack ``W``.
 
         See Also
@@ -3981,23 +3968,24 @@ class TuckerTensorTrain(common.ExplicitEquality):
         **The argument order** (changed in this release: the sample first, then ``c``, as everywhere in the library).
         ``c`` and the sample are both ``d`` vectors here, so a call in the old order ``(c, ww)`` runs, and returns the
         transpose of a different problem. Checked against the forward derivative at the intended sample,
-        ``<c, J x_dot> = <x_dot, J^T c>``:
+        ``⟨c, J v⟩ = (Jᵀc)(v)``:
 
         >>> import numpy as np
         >>> import t3toolbox.tucker_tensor_train as t3
+        >>> import t3toolbox.manifold as t3m
         >>> np.random.seed(0)
-        >>> x, x_dot = (t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1)) for _ in range(2))
+        >>> x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
+        >>> v = t3m.COREWISE.randn(x)
         >>> ww, c = ([np.random.randn(3, N) for N in x.shape] for _ in range(2))
-        >>> lhs = sum(float(np.sum(a * b)) for a, b in zip(c, x.probe_corewise_tangent(ww, x_dot.data)))
-        >>> pair = lambda g: sum(float(np.sum(a * b)) for p, q in zip(g, x_dot.data) for a, b in zip(p, q))
+        >>> lhs = sum(float(np.sum(a * b)) for a, b in zip(c, x.probe_corewise_tangent(ww, v)))
         >>> right = x.probe_corewise_transpose(ww, c)                 # the sample, then c
         >>> wrong = x.probe_corewise_transpose(c, ww)                 # the old order: runs, and is wrong
-        >>> print(abs(lhs - pair(right)) < 1e-12 * abs(lhs), abs(lhs - pair(wrong)) < 1e-12 * abs(lhs))
-        True False
+        >>> print(type(right).__name__, abs(lhs - right.pair(v)) < 1e-12 * abs(lhs), abs(lhs - wrong.pair(v)) < 1e-12 * abs(lhs))
+        T3CorewiseCotangent True False
         """
         packing.check_vectors(ww, order, self.shape)
-        return probing.t3_probe_corewise_transpose(self.data, ww, c, order=order,
-                                                   sum_over_samples=sum_over_samples)
+        return cv.T3CorewiseCotangent(probing.t3_probe_corewise_transpose(self.data, ww, c, order=order,
+                                                                          sum_over_samples=sum_over_samples))
 
     @staticmethod
     def apply_ambient_transpose(
@@ -4130,60 +4118,59 @@ class TuckerTensorTrain(common.ExplicitEquality):
             c:                 NDArray,                    # P*, shape=F+W+[K]+C
             order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
             sum_over_samples:  bool = True,                # False: W joins the stack
-    ) -> Tuple[
-            Tuple[NDArray, ...],                  # Tucker-core blocks: X*, len=d, elm_shape=[W]+[K]+C+(ni,Ni)
-            Tuple[NDArray, ...],                  # TT-core blocks:     X*, len=d, elm_shape=[W]+[K]+C+(ri,ni,r(i+1))
-    ]:
-        """Corewise (non-manifold) transpose of :py:meth:`apply`: gradient w.r.t. *this tensor's cores*.
+    ) -> 'cv.T3CorewiseCotangent':                         # X*, stack [W]+[K]+C
+        """Corewise (non-manifold) transpose of :py:meth:`apply`: the derivative of ``⟨c, self.apply(ww)⟩`` in this
+        tensor's cores, a covector of the core space.
 
         One of **three** transposes of ``apply`` -- pick the one you want (full taxonomy and costs in
         ``docs/transposes.md``):
 
-        - **corewise** (this method): the gradient of ``self.apply(ww)`` with respect to ``self``'s
-          cores, treated as independent optimization variables -- what a **core-wise optimizer** (Adam,
-          L-BFGS, SGD) needs. Returns a **raw tuple** ``(tucker_grads, tt_grads)`` whose arrays have the
-          exact shapes of ``self.data``. It is a *gradient, not a tensor* -- do not do T3 arithmetic
-          with it. No ``|W|`` blow-up: the probe stack collapses into the fixed-size cores.
+        - **corewise** (this method): the derivative with respect to ``self``'s cores, treated as independent
+          variables -- what a **core-wise optimizer** (Adam, L-BFGS, SGD) needs. It returns a
+          :py:class:`~t3toolbox.corewise_vectors.T3CorewiseCotangent`, arrays of the cores' shapes read as a
+          linear functional on core directions: a *covector, not a tensor* (``COREWISE.riesz`` gives the gradient
+          vector). No ``|W|`` blow-up: the probe stack collapses into the fixed-size cores.
         - **ambient** (:py:meth:`apply_ambient_transpose`): the frame-free adjoint, returned as the CP
           factors of ``c * (w0 (x) ... (x) w_{d-1})``.
         - **tangent** (``T3Frame.apply_transpose``): a covector at the frame; its Riesz map is the Riemannian gradient.
 
-        Computed by the Section 6.3 corewise simplification -- the tangent transpose with this tensor's own cores
-        substituted for the orthogonal frames (orthogonality is not required). ``c`` is an element of ``Y`` (``P*`` per
-        sample), paired with ``apply``'s output slot by slot. It carries no metric, and none is applied here: for the
-        gradient of a weighted least-squares fit pass ``batch.data_metric(r)`` (or
-        ``apply_data_metric``), which is ``r`` itself with no weight and no scale. ``sum_over_samples=True`` (the
-        default) is the summed ``J^T c`` (the Gauss-Newton gradient ``J^T(M r)`` when
-        ``c = batch.data_metric(r)``); ``False`` keeps the probe stack ``W`` (one gradient set per
-        probe, e.g. to assemble ``J^T J``).
+        ``c`` is an element of ``Y`` (``P*`` per sample), paired with ``apply``'s output slot by slot. It carries no
+        metric, and none is applied here: for the gradient of a weighted least-squares fit pass
+        ``batch.data_metric(r)`` (or ``apply_data_metric``). ``sum_over_samples=True`` (the default) is the summed
+        ``Jᵀc`` (the Gauss-Newton gradient ``Jᵀ(M r)`` when ``c = batch.data_metric(r)``); ``False`` keeps the probe
+        stack ``W`` (one covector per probe, e.g. to assemble ``JᵀJ``). No orthogonality is required.
 
-        Note: a corewise gradient is meaningful only at the base point where it is taken (the cores are
-        a representation, not intrinsic), so combining them across base points (as L-BFGS history does)
-        is a heuristic; for the principled version use the tangent transpose.
+        A corewise covector is meaningful only at the point where it is taken (the cores are a representation, not
+        intrinsic), so combining them across points (as L-BFGS history does) is a heuristic; for the principled
+        version use the tangent transpose.
 
         See Also
         --------
         apply
         apply_ambient_transpose
         entries_corewise_transpose
+        apply_corewise_tangent
 
         Examples
         --------
-        The gradient has the same structure as the cores (not a tensor):
+        The covector pairs with a core direction as the derivative of ``⟨c, apply⟩`` along it:
 
         >>> import numpy as np
         >>> import t3toolbox.tucker_tensor_train as t3
+        >>> import t3toolbox.manifold as t3m
+        >>> np.random.seed(0)
         >>> x = t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1))
         >>> ww = (np.random.randn(10), np.random.randn(11), np.random.randn(12))
-        >>> gB, gG = x.apply_corewise_transpose(ww, c=np.asarray(2.0))
-        >>> print([g.shape for g in gB] == [b.shape for b in x.tucker_cores])   # matches Tucker cores
-        True
-        >>> print([g.shape for g in gG] == [g.shape for g in x.tt_cores])       # matches TT cores
+        >>> g = x.apply_corewise_transpose(ww, c=np.asarray(2.0))
+        >>> print(type(g).__name__, [a.shape for a in g.tucker_coordinates])
+        T3CorewiseCotangent [(5, 10), (6, 11), (4, 12)]
+        >>> v = t3m.COREWISE.randn(x)
+        >>> bool(np.isclose(g.pair(v), 2.0 * x.apply_corewise_tangent(ww, v)))
         True
         """
         packing.check_vectors(ww, order, self.shape)
-        return apply.t3_apply_corewise_transpose(self.data, ww, c, order=order,
-                                                 sum_over_samples=sum_over_samples)
+        return cv.T3CorewiseCotangent(apply.t3_apply_corewise_transpose(self.data, ww, c, order=order,
+                                                                        sum_over_samples=sum_over_samples))
 
     def entries_corewise_transpose(
             self,
@@ -4193,18 +4180,14 @@ class TuckerTensorTrain(common.ExplicitEquality):
                                    typ.Sequence]],
             c:                 NDArray,                    # ℝ, shape=W+[K]+C
             sum_over_samples:  bool = True,                # False: W joins the stack
-    ) -> Tuple[
-            Tuple[NDArray, ...],                  # Tucker-core blocks: X*, len=d, elm_shape=[W]+[K]+C+(ni,Ni)
-            Tuple[NDArray, ...],                  # TT-core blocks:     X*, len=d, elm_shape=[W]+[K]+C+(ri,ni,r(i+1))
-    ]:
-        """Corewise (non-manifold) transpose of :py:meth:`entries`: gradient w.r.t. *this tensor's cores*.
+    ) -> 'cv.T3CorewiseCotangent':                         # X*, stack [W]+[K]+C
+        """Corewise (non-manifold) transpose of :py:meth:`entries`: the derivative of ``⟨c, self.entries(index)⟩`` in
+        this tensor's cores, a covector of the core space.
 
         The ``entries`` counterpart of :py:meth:`apply_corewise_transpose` -- see it (and ``docs/transposes.md``) for
-        the ambient-vs-corewise-vs-tangent distinction; this is the *corewise* gradient (w.r.t. the cores, for Adam /
-        L-BFGS), returned as a raw ``(tucker_grads, tt_grads)`` tuple. Unlike :py:meth:`entries_ambient_transpose` it
-        needs **no** ``shape`` argument -- the ambient dims come from ``self``. ``c`` is an element of ``Y`` (``ℝ`` per
-        sample), with no metric, as there. ``sum_over_samples=True`` (the default) scatter-adds colliding indices
-        (``J^T c``).
+        the ambient-vs-corewise-vs-tangent distinction. Unlike :py:meth:`entries_ambient_transpose` it needs **no**
+        ``shape`` argument -- the ambient dims come from ``self``. ``c`` is an element of ``Y`` (``ℝ`` per sample),
+        with no metric, as there. ``sum_over_samples=True`` (the default) scatter-adds colliding indices (``Jᵀc``).
 
         See Also
         --------
@@ -4213,28 +4196,67 @@ class TuckerTensorTrain(common.ExplicitEquality):
         apply_corewise_transpose
         """
         packing.check_index(index, self.shape)
-        return entries.t3_entries_corewise_transpose(self.data, index, c, sum_over_samples=sum_over_samples)
+        return cv.T3CorewiseCotangent(entries.t3_entries_corewise_transpose(self.data, index, c,
+                                                                            sum_over_samples=sum_over_samples))
+
+    def pushforward(
+            self,
+            v:  'cv.T3CorewiseTangent',     # stack K+C
+    ) -> 'TuckerTensorTrain':               # doubled ranks, stack K+C, this tensor's boundary legs
+        """The tensor of the core-space vector ``v`` at this point: the derivative of ``(B, G) ↦`` the tensor along
+        ``v``, as a T3 of doubled ranks.
+
+        It is the sum of the ``2d`` T3s that each have one core of ``self`` replaced by its direction in ``v``::
+
+            J v  =  Σ_i  x with B[i] replaced by dB[i]   +   Σ_i  x with G[i] replaced by dG[i]
+
+        and the first-order term of ``x + s v`` as a tensor. It keeps this tensor's boundary legs (``r0``, ``rd``): close
+        them in ``to_dense`` as for any T3. The corewise sampling methods agree with it: ``x.apply_corewise_tangent(ww,
+        v)`` is ``x.pushforward(v).apply(ww)``. ``v`` must be a
+        :py:class:`~t3toolbox.corewise_vectors.T3CorewiseTangent` of this tensor's core shapes, its stack ``K`` in front
+        of this tensor's; anything else raises (a covector is a ``TypeError``: it has no tensor).
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.tucker_tensor_train as t3
+        >>> import t3toolbox.manifold as t3m
+        >>> np.random.seed(0)
+        >>> x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 3, 1))
+        >>> v = t3m.COREWISE.randn(x)
+        >>> Jv = x.pushforward(v)
+        >>> print(Jv.tucker_ranks, Jv.tt_ranks)
+        (4, 6, 4) (1, 4, 6, 1)
+        >>> s = 1e-6                                     # the derivative of the tensor of x + s v at s = 0
+        >>> fd = (t3m.COREWISE.retract(x, s * v).to_dense() - x.to_dense()) / s
+        >>> bool(np.allclose(Jv.to_dense(), fd, atol=1e-4))
+        True
+        """
+        return TuckerTensorTrain(*ragged_operations.t3_pushforward(
+            self.data, _core_directions(self, v, 'TuckerTensorTrain.pushforward', 'v')))
 
 
     def probe_corewise_tangent(
             self,
             ww:                Sequence[NDArray],          # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
-            core_directions:   Tuple,                      # X, (tucker_dirs, tt_dirs): the cores' shapes with K
+            core_directions:   'cv.T3CorewiseTangent',     # X, stack K+C
             order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
-    ) -> Tuple[NDArray, ...]:                              # J x_dot: P⊗V_i*, len=d, elm_shape=F+W+K+C+(Ni,)
-        """The corewise forward derivative of :py:meth:`probe`: ``J x_dot``, the derivative of ``self.probe(ww)``
-        along ``core_directions`` in the cores.
+    ) -> Tuple[NDArray, ...]:                              # J v: P⊗V_i*, len=d, elm_shape=F+W+K+C+(Ni,)
+        """The corewise forward derivative of :py:meth:`probe`: ``J v``, the derivative of ``self.probe(ww)``
+        along the core-space vector ``core_directions``, which is ``self.pushforward(v).probe(ww)``.
 
-        ``core_directions`` is the pair of core tuples of the shapes of ``self``'s cores with a stack ``K`` in front:
-        the form :py:meth:`probe_corewise_transpose` returns, so a gradient can be passed on as a direction. (A
-        ``TuckerTensorTrain`` holding a direction is refused: its ``+`` is the tensor sum, not the sum of
-        directions; pass ``y.data``.) Per sample; no sum. With :py:meth:`probe_corewise_transpose` and
-        :py:meth:`probe_corewise_hessian` it is the trio of the corewise geometry at ``self``.
+        ``core_directions`` is a :py:class:`~t3toolbox.corewise_vectors.T3CorewiseTangent` of this tensor's core
+        shapes, with a stack ``K`` in front of this tensor's (``COREWISE.riesz`` of a transpose's covector is one).
+        Anything else raises ``TypeError``: a covector, a raw tuple, or a ``TuckerTensorTrain`` holding a direction
+        (its ``+`` is the tensor sum, not the sum of directions). Per sample; no sum. With
+        :py:meth:`probe_corewise_transpose` and :py:meth:`probe_corewise_hessian` it is the trio of the corewise
+        geometry at ``self``.
 
         See Also
         --------
         probe_corewise_transpose
         probe_corewise_hessian
+        pushforward
 
         Examples
         --------
@@ -4243,30 +4265,31 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
         >>> import numpy as np
         >>> import t3toolbox.tucker_tensor_train as t3
+        >>> import t3toolbox.corewise_vectors as cv
         >>> np.random.seed(0)
         >>> x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
         >>> ww = [np.random.randn(3, N) for N in x.shape]                       # W = (3,)
         >>> B_dot = (np.zeros((2, 4)), np.random.randn(3, 5), np.zeros((2, 6)))  # changes the second Tucker core
         >>> G_dot = tuple(np.zeros(G.shape) for G in x.tt_cores)
-        >>> Jx = x.probe_corewise_tangent(ww, (B_dot, G_dot))
+        >>> Jx = x.probe_corewise_tangent(ww, cv.T3CorewiseTangent((B_dot, G_dot)))
         >>> y = t3.TuckerTensorTrain((x.tucker_cores[0], B_dot[1], x.tucker_cores[2]), x.tt_cores)
         >>> print([a.shape for a in Jx], all(np.allclose(a, b) for a, b in zip(Jx, y.probe(ww))))
         [(3, 4), (3, 5), (3, 6)] True
         """
         packing.check_vectors(ww, order, self.shape)
-        _check_core_directions(core_directions)
-        return probing.t3_probe_corewise_tangent(self.data, ww, core_directions, order=order)
+        directions = _core_directions(self, core_directions, 'TuckerTensorTrain.probe_corewise_tangent')
+        return probing.t3_probe_corewise_tangent(self.data, ww, directions, order=order)
 
     def apply_corewise_tangent(
             self,
             ww:                Sequence[NDArray],          # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
-            core_directions:   Tuple,                      # X, (tucker_dirs, tt_dirs): the cores' shapes with K
+            core_directions:   'cv.T3CorewiseTangent',     # X, stack K+C
             order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
-    ) -> NDArray:                                          # J x_dot: P, shape=F+W+K+C
+    ) -> NDArray:                                          # J v: P, shape=F+W+K+C
         """The corewise forward derivative of :py:meth:`apply`, as :py:meth:`probe_corewise_tangent`."""
         packing.check_vectors(ww, order, self.shape)
-        _check_core_directions(core_directions)
-        return apply.t3_apply_corewise_tangent(self.data, ww, core_directions, order=order)
+        directions = _core_directions(self, core_directions, 'TuckerTensorTrain.apply_corewise_tangent')
+        return apply.t3_apply_corewise_tangent(self.data, ww, directions, order=order)
 
     def entries_corewise_tangent(
             self,
@@ -4274,32 +4297,30 @@ class TuckerTensorTrain(common.ExplicitEquality):
                                    NDArray,                #   one W exactly (not broadcast); a member is an array, an
                                    numbers.Integral,       #   integer or a (nested) list of integers
                                    typ.Sequence]],
-            core_directions:   Tuple,                      # X, (tucker_dirs, tt_dirs): the cores' shapes with K
-    ) -> NDArray:                                          # J x_dot: ℝ, shape=W+K+C
+            core_directions:   'cv.T3CorewiseTangent',     # X, stack K+C
+    ) -> NDArray:                                          # J v: ℝ, shape=W+K+C
         """The corewise forward derivative of :py:meth:`entries`, as :py:meth:`probe_corewise_tangent`."""
         packing.check_index(index, self.shape)
-        _check_core_directions(core_directions)
-        return entries.t3_entries_corewise_tangent(self.data, index, core_directions)
+        directions = _core_directions(self, core_directions, 'TuckerTensorTrain.entries_corewise_tangent')
+        return entries.t3_entries_corewise_tangent(self.data, index, directions)
 
     def probe_corewise_hessian(
             self,
             ww:                Sequence[NDArray],          # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
             c:                 Sequence[NDArray],          # P*⊗V_i, len=d, elm_shape=F+W+C+(Ni,)
-            core_directions:   Tuple,                      # X, (tucker_dirs, tt_dirs): the cores' shapes with K
+            core_directions:   'cv.T3CorewiseTangent',     # X, stack K+C
             order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
             sum_over_samples:  bool = True,                # False: W joins the blocks' stack
-    ) -> Tuple[
-            Tuple[NDArray, ...],                           # Tucker blocks: X*, len=d, elm_shape=[W]+K+C+(ni,Ni)
-            Tuple[NDArray, ...],                           # TT blocks:     X*, len=d, elm_shape=[W]+K+C+(ri,ni,r(i+1))
-    ]:
+    ) -> 'cv.T3CorewiseCotangent':                         # X*, stack [W]+K+C
         """The corewise Hessian of probing: the second derivative of ``phi(x) = <c, x.probe(ww)>`` in the cores at
-        ``self``, applied to ``core_directions`` (the derivative of :py:meth:`probe_corewise_transpose` along them).
+        ``self``, applied to ``core_directions`` (the derivative of :py:meth:`probe_corewise_transpose` along it), a
+        covector of the core space.
+
         It is the Hessian of ``phi_c``, not of a fit; at ``c = M r`` it is the term the exact Hessian adds to
-        Gauss-Newton.
-        ``c`` is an element of ``Y`` (``P*⊗V_i`` per mode), paired with ``probe``'s output slot by slot, with no metric
-        (for the curvature term of a weighted fit, ``Kp`` at ``c = M r``, pass
-        ``batch.data_metric(r)`` or ``probe_data_metric``). ``core_directions`` as in :py:meth:`probe_corewise_tangent`.
-        Summed over the samples unless ``sum_over_samples=False``.
+        Gauss-Newton. ``c`` is an element of ``Y`` (``P*⊗V_i`` per mode), paired with ``probe``'s output slot by slot,
+        with no metric (for the curvature term of a weighted fit, ``Kp`` at ``c = M r``, pass ``batch.data_metric(r)``
+        or ``probe_data_metric``). ``core_directions`` as in :py:meth:`probe_corewise_tangent`. Summed over the
+        samples unless ``sum_over_samples=False``.
 
         See Also
         --------
@@ -4313,40 +4334,36 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
         >>> import numpy as np
         >>> import t3toolbox.tucker_tensor_train as t3
+        >>> import t3toolbox.manifold as t3m
         >>> np.random.seed(0)
-        >>> x, y = (t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1)) for _ in range(2))
+        >>> x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
+        >>> v = t3m.COREWISE.randn(x)
         >>> ww, c = ([np.random.randn(3, N) for N in x.shape] for _ in range(2))
-        >>> KB, KG = x.probe_corewise_hessian(ww, c=c, core_directions=y.data)
+        >>> K = x.probe_corewise_hessian(ww, c=c, core_directions=v)
         >>> h = 1e-5
-        >>> step = lambda s: t3.TuckerTensorTrain(*[tuple(a + s * b for a, b in zip(p, q))
-        ...                                         for p, q in zip(x.data, y.data)])
-        >>> gp, gm = (step(s).probe_corewise_transpose(ww, c=c) for s in (h, -h))
-        >>> fd = [(p - m) / (2 * h) for p, m in zip(gp[1], gm[1])]
-        >>> print(all(np.allclose(a, b, atol=1e-6) for a, b in zip(KG, fd)))
-        True
+        >>> gp, gm = (t3m.COREWISE.retract(x, s * v).probe_corewise_transpose(ww, c=c) for s in (h, -h))
+        >>> print(type(K).__name__, bool(np.all(K.allclose((gp - gm) / (2 * h), rtol=1e-6))))
+        T3CorewiseCotangent True
         """
         packing.check_vectors(ww, order, self.shape)
-        _check_core_directions(core_directions)
-        return probing.t3_probe_corewise_hessian(self.data, ww, c, core_directions, order=order,
-                                                 sum_over_samples=sum_over_samples)
+        directions = _core_directions(self, core_directions, 'TuckerTensorTrain.probe_corewise_hessian')
+        return cv.T3CorewiseCotangent(probing.t3_probe_corewise_hessian(
+            self.data, ww, c, directions, order=order, sum_over_samples=sum_over_samples))
 
     def apply_corewise_hessian(
             self,
             ww:                Sequence[NDArray],          # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
             c:                 NDArray,                    # P*, shape=F+W+C
-            core_directions:   Tuple,                      # X, (tucker_dirs, tt_dirs): the cores' shapes with K
+            core_directions:   'cv.T3CorewiseTangent',     # X, stack K+C
             order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
             sum_over_samples:  bool = True,                # False: W joins the blocks' stack
-    ) -> Tuple[
-            Tuple[NDArray, ...],                           # Tucker blocks: X*, len=d, elm_shape=[W]+K+C+(ni,Ni)
-            Tuple[NDArray, ...],                           # TT blocks:     X*, len=d, elm_shape=[W]+K+C+(ri,ni,r(i+1))
-    ]:
+    ) -> 'cv.T3CorewiseCotangent':                         # X*, stack [W]+K+C
         """The corewise Hessian of :py:meth:`apply`, as :py:meth:`probe_corewise_hessian`. It is the Hessian of
         ``phi_c(x) = <c, z(x)>``, not of a fit; at ``c = M r`` it is the term the exact Hessian adds to Gauss-Newton."""
         packing.check_vectors(ww, order, self.shape)
-        _check_core_directions(core_directions)
-        return apply.t3_apply_corewise_hessian(self.data, ww, c, core_directions, order=order,
-                                               sum_over_samples=sum_over_samples)
+        directions = _core_directions(self, core_directions, 'TuckerTensorTrain.apply_corewise_hessian')
+        return cv.T3CorewiseCotangent(apply.t3_apply_corewise_hessian(
+            self.data, ww, c, directions, order=order, sum_over_samples=sum_over_samples))
 
     def entries_corewise_hessian(
             self,
@@ -4355,18 +4372,15 @@ class TuckerTensorTrain(common.ExplicitEquality):
                                    numbers.Integral,       #   integer or a (nested) list of integers
                                    typ.Sequence]],
             c:                 NDArray,                    # ℝ, shape=W+C
-            core_directions:   Tuple,                      # X, (tucker_dirs, tt_dirs): the cores' shapes with K
+            core_directions:   'cv.T3CorewiseTangent',     # X, stack K+C
             sum_over_samples:  bool = True,                # False: W joins the blocks' stack
-    ) -> Tuple[
-            Tuple[NDArray, ...],                           # Tucker blocks: X*, len=d, elm_shape=[W]+K+C+(ni,Ni)
-            Tuple[NDArray, ...],                           # TT blocks:     X*, len=d, elm_shape=[W]+K+C+(ri,ni,r(i+1))
-    ]:
+    ) -> 'cv.T3CorewiseCotangent':                         # X*, stack [W]+K+C
         """The corewise Hessian of :py:meth:`entries`, as :py:meth:`probe_corewise_hessian`. It is the Hessian of
         ``phi_c(x) = <c, z(x)>``, not of a fit; at ``c = M r`` it is the term the exact Hessian adds to Gauss-Newton."""
         packing.check_index(index, self.shape)
-        _check_core_directions(core_directions)
-        return entries.t3_entries_corewise_hessian(self.data, index, c, core_directions,
-                                                   sum_over_samples=sum_over_samples)
+        directions = _core_directions(self, core_directions, 'TuckerTensorTrain.entries_corewise_hessian')
+        return cv.T3CorewiseCotangent(entries.t3_entries_corewise_hessian(
+            self.data, index, c, directions, sum_over_samples=sum_over_samples))
 
     ##############################################################
     ########################    T3-SVD    ########################

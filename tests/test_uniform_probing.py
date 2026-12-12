@@ -16,9 +16,10 @@ import numpy as np
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.frame_variations_format as bvf
 import t3toolbox.manifold as t3m
+import t3toolbox.backend.algebra.fv_conversions as fv_conversions
+import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.uniform_frame_variations_format as ubv
-import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.backend.sampling.apply as bapply
 import t3toolbox.backend.sampling.entries as bentries
 import t3toolbox.backend.sampling.packing as packing
@@ -54,7 +55,7 @@ def _uniform_tangent(C=(), K=(), force_pad=False, seed=0):
     x = t3.TuckerTensorTrain.randn(*_STRUCT, stack_shape=C)
     xu = ut3.UniformTuckerTensorTrain.from_t3(x, **_PAD_T3) if force_pad \
         else ut3.UniformTuckerTensorTrain.from_t3(x)
-    return ut3m.UNIFORM_COREWISE.randn(t3m.MANIFOLD.base_point(xu).frame, stack_shape=K)
+    return t3m.MANIFOLD.randn(t3m.MANIFOLD.base_point(xu).frame, stack_shape=K, entrywise=True)
 
 
 def _corrupt(obj, scale=1e3):
@@ -436,8 +437,8 @@ class TestUT3CorewiseTranspose(unittest.TestCase):
             with self.subTest(C=C):
                 x, xu = self._xs(C)
                 c = np.random.randn(*((2,) + C))                       # residual W+C
-                self._cmp(*xu.apply_corewise_transpose(ut3.PackedVectors.pack(ww, N=xu.N), c=c),
-                          *x.apply_corewise_transpose(ww, c=c))
+                self._cmp(*xu.apply_corewise_transpose(ut3.PackedVectors.pack(ww, N=xu.N), c=c).coordinates,
+                          *x.apply_corewise_transpose(ww, c=c).coordinates)
 
     def test_entries_corewise(self):
         index = _index((2,))
@@ -445,8 +446,8 @@ class TestUT3CorewiseTranspose(unittest.TestCase):
             with self.subTest(C=C):
                 x, xu = self._xs(C)
                 c = np.random.randn(*((2,) + C))
-                self._cmp(*xu.entries_corewise_transpose(index, c=c),
-                          *x.entries_corewise_transpose(tuple(index), c=c))
+                self._cmp(*xu.entries_corewise_transpose(index, c=c).coordinates,
+                          *x.entries_corewise_transpose(tuple(index), c=c).coordinates)
 
     def test_probe_corewise(self):
         ww = _probe_vectors((2,))
@@ -455,8 +456,8 @@ class TestUT3CorewiseTranspose(unittest.TestCase):
                 x, xu = self._xs(C)
                 zt = [np.random.randn(*((2,) + C + (N,))) for N in _STRUCT[0]]
                 self._cmp(*xu.probe_corewise_transpose(ut3.PackedVectors.pack(ww, N=xu.N),
-                                                       c=ut3.PackedVectors.pack(zt, N=xu.N)),
-                          *x.probe_corewise_transpose(ww, c=zt))
+                                                       c=ut3.PackedVectors.pack(zt, N=xu.N)).coordinates,
+                          *x.probe_corewise_transpose(ww, c=zt).coordinates)
 
 
 class TestUT3TangentTransposeDerivatives(unittest.TestCase):
@@ -660,12 +661,12 @@ class TestUT3ProbingHardening(unittest.TestCase):
                 c = np.random.randn(*((2,) + C))
                 zt = [np.random.randn(*((2,) + C + (N,))) for N in _STRUCT[0]]
                 pw, pz = ut3.PackedVectors.pack(ww, N=xu.N), ut3.PackedVectors.pack(zt, N=xu.N)
-                self.assertTrue(self._equal_supercores(xu.apply_corewise_transpose(pw, c=c),
-                                                       xd.apply_corewise_transpose(pw, c=c)))
-                self.assertTrue(self._equal_supercores(xu.entries_corewise_transpose(index, c=c),
-                                                       xd.entries_corewise_transpose(index, c=c)))
-                self.assertTrue(self._equal_supercores(xu.probe_corewise_transpose(pw, c=pz),
-                                                       xd.probe_corewise_transpose(pw, c=pz)))
+                self.assertTrue(self._equal_supercores(xu.apply_corewise_transpose(pw, c=c).coordinates,
+                                                       xd.apply_corewise_transpose(pw, c=c).coordinates))
+                self.assertTrue(self._equal_supercores(xu.entries_corewise_transpose(index, c=c).coordinates,
+                                                       xd.entries_corewise_transpose(index, c=c).coordinates))
+                self.assertTrue(self._equal_supercores(xu.probe_corewise_transpose(pw, c=pz).coordinates,
+                                                       xd.probe_corewise_transpose(pw, c=pz).coordinates))
 
 
 class TestUT3DerivativeHardening(unittest.TestCase):
@@ -857,7 +858,8 @@ class TestTransposeOutputHygiene(unittest.TestCase):
                 xu = ut3.UniformTuckerTensorTrain.from_t3(x, **_PAD_T3) if fp \
                     else ut3.UniformTuckerTensorTrain.from_t3(x)
                 cases.append(('manifold C=%s pad=%s' % (C, fp), t3m.MANIFOLD.base_point(xu).frame, [t3m.MANIFOLD.base_point(x).frame]))
-                cases.append(('corewise C=%s pad=%s' % (C, fp), ut3m.UNIFORM_COREWISE.frame(xu), [t3m.COREWISE.frame(x)]))
+                cases.append(('corewise C=%s pad=%s' % (C, fp), ubv._frame_of(ufv_conversions.ut3_corewise_frame(xu.data)),
+                              [bvf.T3Frame(*fv_conversions.t3_corewise_frame(x.data))]))
         rfs = [bvf.t3_orthogonal_representations(t3.TuckerTensorTrain.randn(*s)).frame for s in _HETERO]
         cases.append(('varying C', ubv.UT3Frame.stack([ubv.UT3Frame.from_t3frame(f, **_HETERO_PAD) for f in rfs]), rfs))
         xn = t3.TuckerTensorTrain.randn(*_NONMIN)

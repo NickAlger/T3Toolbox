@@ -26,6 +26,7 @@ import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.frame_variations_format as bvf
 import t3toolbox.uniform_frame_variations_format as ubv
 import t3toolbox.manifold as t3m
+import t3toolbox.corewise_vectors as cv
 import t3toolbox.backend.algebra.fv_operations as fv_operations
 import t3toolbox.backend.algebra.ufv_operations as ufvo_
 import t3toolbox.backend.algebra.padded_frames as padded_frames
@@ -42,7 +43,6 @@ import t3toolbox.backend.base.linalg as linalg
 import t3toolbox.backend.sampling.packing as packing
 import t3toolbox.backend.sampling.probing as probing
 import t3toolbox.backend.algebra.sharing as bsharing
-import t3toolbox.shared_geometry as sgm
 import t3toolbox.fitting as fitting
 import t3toolbox.optimizers as topt
 
@@ -93,8 +93,8 @@ class TestDispatch(unittest.TestCase):
         cls.p = bvf.t3_orthogonal_representations(cls.x)
         cls.frame, cls.var = cls.p.frame, cls.p.centers
         cls.v = t3m.T3Tangent(cls.frame, cls.var)
-        cls.w = t3m.COREWISE.randn(cls.frame)
-        cls.v_vstack = t3m.COREWISE.randn(cls.frame, stack_shape=(3,))  # K=(3,)
+        cls.w = t3m.MANIFOLD.randn(cls.frame, entrywise=True)
+        cls.v_vstack = t3m.MANIFOLD.randn(cls.frame, stack_shape=(3,), entrywise=True)  # K=(3,)
         cls.ww = tuple(jnp.array(np.random.randn(2, N)) for N in STRUCT[0])  # probe stack W=(2,)
         cls.zz = tuple(jnp.array(np.random.randn(2, N)) for N in STRUCT[0])  # W + C + (N,), C=()
         cls.zz_vstack = tuple(jnp.array(np.random.randn(2, 3, N)) for N in STRUCT[0])  # W + K + C, K=(3,)
@@ -263,14 +263,14 @@ class TestDispatch(unittest.TestCase):
             jnp.ones(2), tuple(jnp.array([[1, 2], [2, 3], [3, 0]])))  # d members, W=(2,)
         # corewise (non-manifold) adjoints: gradient w.r.t. the cores (frame x passed as a traced pytree)
         self.assert_jit_jax(
-            lambda xx, cc, *ws: xx.apply_corewise_transpose(ws, c=cc, sum_over_samples=False), self.x, jnp.ones(2), *self.ww)
+            lambda xx, cc, *ws: xx.apply_corewise_transpose(ws, c=cc, sum_over_samples=False).coordinates, self.x, jnp.ones(2), *self.ww)
         self.assert_jit_jax(
-            lambda xx, cc, *ws: xx.apply_corewise_transpose(ws, c=cc),
+            lambda xx, cc, *ws: xx.apply_corewise_transpose(ws, c=cc).coordinates,
             self.x, jnp.ones(2), *self.ww)
         self.assert_jit_jax(
-            lambda xx, cc, i: xx.entries_corewise_transpose(i, c=cc, sum_over_samples=False), self.x, jnp.ones(()), idx)
+            lambda xx, cc, i: xx.entries_corewise_transpose(i, c=cc, sum_over_samples=False).coordinates, self.x, jnp.ones(()), idx)
         self.assert_jit_jax(
-            lambda xx, cc, i: xx.entries_corewise_transpose(i, c=cc),
+            lambda xx, cc, i: xx.entries_corewise_transpose(i, c=cc).coordinates,
             self.x, jnp.ones(2), tuple(jnp.array([[1, 2], [2, 3], [3, 0]])))  # d members, W=(2,)
         # probe transposes: residuals zz (d vecs, W+C+(N,)), probe vecs ww; ambient -> CP, corewise -> grads
         self.assert_jit_jax(
@@ -279,9 +279,9 @@ class TestDispatch(unittest.TestCase):
             lambda zt, w: t3.TuckerTensorTrain.probe_ambient_transpose(w, c=zt, sum_over_samples=True),
             list(self.zz), list(self.ww))
         self.assert_jit_jax(
-            lambda xx, zt, w: xx.probe_corewise_transpose(w, c=zt, sum_over_samples=False), self.x, list(self.zz), list(self.ww))
+            lambda xx, zt, w: xx.probe_corewise_transpose(w, c=zt, sum_over_samples=False).coordinates, self.x, list(self.zz), list(self.ww))
         self.assert_jit_jax(
-            lambda xx, zt, w: xx.probe_corewise_transpose(w, c=zt),
+            lambda xx, zt, w: xx.probe_corewise_transpose(w, c=zt).coordinates,
             self.x, list(self.zz), list(self.ww))
 
     def test_jit_boundary_arguments(self):
@@ -716,6 +716,19 @@ class TestDispatch(unittest.TestCase):
                         self._leaves_all_jax(out)
                         for a in jax.tree_util.tree_leaves(out):
                             self.assertEqual(a.dtype, dtype)
+
+    def test_jit_the_corewise_conversions(self):
+        """A ragged corewise vector placed at a uniform point, and read back, under jit: jax leaves, and the numpy
+        numbers."""
+        v_np = t3m.COREWISE.randn(self.x_np, (2,))
+        ux_np = ut3.UniformTuckerTensorTrain.from_t3(self.x_np)
+        on_numpy = cv.UT3CorewiseTangent.from_t3corewisetangent(v_np, ux_np)
+        place = jax.jit(lambda v: cv.UT3CorewiseTangent.from_t3corewisetangent(v, self.ux).coordinates)
+        out = place(cv.T3CorewiseTangent(jax.tree_util.tree_map(jnp.asarray, v_np.coordinates)))
+        self._leaves_all_jax(out)
+        self.assertLess(norm(np.asarray(out[1]) - on_numpy.coordinates[1]), 1e-12 * norm(on_numpy.coordinates[1]))
+        back = jax.jit(lambda c: cv.UT3CorewiseTangent(c, self.ux.shape, self.ux.masks).to_t3corewisetangent())(out)
+        self._leaves_all_jax(back)
 
     def test_jit_ut3_unscale_coordinates(self):
         """The uniform twin under jit: the Tucker supercore is a jax array, the masks stay host numpy arrays, and
@@ -1849,12 +1862,12 @@ class TestDispatch(unittest.TestCase):
                     self.assertEqual(mtraces[0], 1, "the %s exact LocalModel recompiled across points" % name)
 
     def test_jit_shared_geometry_fitting(self):
-        # a SharedGeometry model: the wrapper is value-hashed aux, the companion a leaf; the
+        # a shared-geometry model: the geometry is value-hashed aux, the companion a leaf; the
         # matvec (tied projections on both sides) compiles clean
         xt = t3.TuckerTensorTrain((jnp.asarray(np.random.randn(2, 6)),) * 2,
                                   (jnp.asarray(np.random.randn(1, 2, 2)),
                                    jnp.asarray(np.random.randn(2, 2, 1))))
-        geom = sgm.shared_manifold((0, 0))
+        geom = t3m.shared(t3m.MANIFOLD, (0, 0))
         ww = tuple(jnp.asarray(np.random.randn(5, 6)) for _ in range(2))
         y = jnp.asarray(np.random.randn(5))
         model = _fmodel(geom, xt, 'apply', ww, y)
@@ -1898,8 +1911,26 @@ class TestDispatch(unittest.TestCase):
         # the stateless geometry singletons are zero-leaf pytrees -> pass as ordinary traced args
         self.assert_jit_jax(lambda gm, t: gm.norm(gm.riesz(bvf.T3Cotangent(t.frame, t.coordinates))), t3m.MANIFOLD,
                             self.w)
-        self.assert_jit_jax(lambda gm, t: gm.norm(t), sgm.shared(t3m.MANIFOLD, (0, 0, 1)), self.w)
-        self.assert_jit_jax(lambda gm, t: gm.norm(gm.project(t)), t3m.COREWISE, self.w)
+        self.assert_jit_jax(lambda gm, t: gm.norm(t), t3m.shared(t3m.MANIFOLD, (0, 0, 1)), self.w)
+        g = cv.T3CorewiseCotangent(t3m.COREWISE.randn(self.x).coordinates)
+        self.assert_jit_jax(lambda gm, c: gm.norm(gm.riesz(c)), t3m.COREWISE, g)
+
+    def test_jit_corewise_vectors_and_geometry(self):
+        # the core-space vectors and the corewise geometry, both layers, under jit: pushforward, retract, riesz, inner,
+        # the vector arithmetic and the covector pairing (jax in, jax out; uniform masks stay host numpy)
+        for x, ww in ((self.x, self.ww), (self.ux, ut3.PackedVectors.pack(self.uww))):
+            v = t3m.COREWISE.randn(x, (2,))
+            g = x.apply_corewise_transpose(ww, jnp.ones(2))
+            self.assert_jit_jax(lambda y, u: y.pushforward(u), x, v)
+            self.assert_jit_jax(lambda y, u: t3m.COREWISE.retract(y, u), x, v)
+            self.assert_jit_jax(lambda y: y.pushforward(type(v).zeros(y)), x)
+            self.assert_jit_jax(lambda u: t3m.COREWISE.inner(u, 2.0 * u - u), v)
+            self.assert_jit_jax(lambda u: (u + u).coordinate_norm(), v)
+            self.assert_jit_jax(lambda c, u: t3m.COREWISE.riesz(c).coordinate_dot(u), g, t3m.COREWISE.randn(x))
+            self.assert_jit_jax(lambda c, u: c.pair(u), g, t3m.COREWISE.randn(x))
+            self.assert_jit_jax(lambda c: t3m.shared(t3m.COREWISE, (0, 1, 2)).riesz(c).coordinate_norm(), g)
+        self.assert_concrete_masks(jax.jit(lambda y, u: y.pushforward(u))(self.ux, t3m.COREWISE.randn(self.ux)))
+        self.assert_concrete_masks(jax.jit(lambda y, u: t3m.COREWISE.retract(y, u))(self.ux, t3m.COREWISE.randn(self.ux)))
 
     def test_jit_optimizer_wholestep(self):
         # Pattern 1 (the per-step jit): jit the WHOLE step, X in / X_new out, model built INSIDE. The frame
@@ -1957,7 +1988,6 @@ class TestDispatch(unittest.TestCase):
         # the value-hashed aux design: the model's aux is the frontend geometry and the backend model's geometry
         # and oracle -- all value-hashable -- and its data (frame, batch, held) are leaves. One clean trace also
         # proves the matvec is jit-clean (UT3Tangent wrap/unwrap + gauge projection, no stray np on a tracer).
-        import t3toolbox.uniform_manifold as ut3m
         SH, TK, TT = STRUCT
         W = 12
         ww = [np.random.randn(W, n) for n in SH]
@@ -2084,7 +2114,6 @@ class TestDispatch(unittest.TestCase):
         gradient -- jits to pure jax, ONCE across models rebuilt at new points with new dampings (the
         ``curvature`` child's arrays are leaves); jit == eager; the mode is tree structure; and since the
         frontend flatten partitions statics, a uniform model's mode sizes are aux, not traced leaves."""
-        import t3toolbox.uniform_manifold as ut3m
         SH, TK, TT = STRUCT
         W, ORDER = 9, 1
         rng = np.random.default_rng(3)
@@ -2196,7 +2225,7 @@ class TestDispatch(unittest.TestCase):
             ftraces[0] += 1
             return model.curvature_quadratic(q)
 
-        sgeom = sgm.shared_manifold(labels)
+        sgeom = t3m.shared(t3m.MANIFOLD, labels)
         for x, cd in ((x0, None), (tied_point(), 1e-3)):
             fm = _fmodel(sgeom, x, 'probe_derivatives', (ww, pp), data, order, hessian='exact', curvature_damping=cd)
             fout = fcurvature(fm, sgeom.randn(fm._base_point))
@@ -2309,7 +2338,6 @@ class TestDispatch(unittest.TestCase):
         for this structure and for (6,6,6,6) at |W| = 200, order 2, against ~9.5 s for the same Gauss-Newton runs --
         inside the GN uniform jit tests' 11-43 s band; the bound below is a 20x guard, not a benchmark."""
         import time
-        import t3toolbox.uniform_manifold as ut3m
         prob, sc, sample, data, weight, ux0 = self._uniform_pd_problem_jax('manifold', seed=9, W=7, chunk_size=2)
         cg = bopt._jitted(bopt._cg_core, (4,))
         before = cg._cache_size() if hasattr(cg, '_cache_size') else None
@@ -2347,7 +2375,6 @@ class TestDispatch(unittest.TestCase):
         import t3toolbox.backend.algebra.ufv_masking as ufm
         import t3toolbox.backend.algebra.utv_operations as utvo
         import t3toolbox.backend.optimization.uniform_fitting as uf
-        import t3toolbox.uniform_manifold as ut3m
         SH, TK, TT = (5, 5, 6), (2, 2, 2), (1, 2, 2, 1)
         labels, order, W = (0, 0, 1), 1, 9
         rng = np.random.default_rng(13)
@@ -2428,7 +2455,7 @@ class TestDispatch(unittest.TestCase):
             (np.asarray(x[0]), np.asarray(x[1])) + ux0.data[2:], labels))))
         y, block, _ = fitting.prepare_probe_derivative_data((order,), data)
         fbatch = fitting.LeastSquaresBatch('probe', (order,), fitting.affine_jet(ww, pp), y, block_weight=block)
-        xf, fst = topt.newton_cg(sgm.shared(t3m.MANIFOLD, labels), fitting.LeastSquaresOracle(),
+        xf, fst = topt.newton_cg(t3m.shared(t3m.MANIFOLD, labels), fitting.LeastSquaresOracle(),
                                  fbatch.pack(N=ux0.N), ux0, max_newton=2, hessian='exact', use_jit=True)
         self._leaves_all_jax(xf)
         self.assertEqual(fst['history'][0]['hessian'], 'exact')
@@ -2688,12 +2715,10 @@ class TestDispatch(unittest.TestCase):
         # The SHARED uniform model (slice 11): shared(MANIFOLD, sharing) is value-hashed
         # aux, the SF-T3 companion rides as the geometry_aux LEAF, and the tied matvec (companion-fed
         # projections on both sides) compiles ONCE across rebuilt same-rank models.
-        import t3toolbox.uniform_manifold as ut3m
-        import t3toolbox.shared_geometry as sgm
         SH, TK, TT = (5, 5, 4), (3, 3, 2), (1, 3, 2, 1)     # tied group {0,1}; shared-minimal
         W = 12
         ww = [np.random.randn(W, n) for n in SH]
-        geom = sgm.shared(t3m.MANIFOLD, (0, 0, 1))
+        geom = t3m.shared(t3m.MANIFOLD, (0, 0, 1))
 
         def build(seed):
             np.random.seed(seed)
@@ -2722,7 +2747,6 @@ class TestDispatch(unittest.TestCase):
         # A WEIGHTED uniform fitting.LocalModel (per-mode plain probe + full ω[mode,order] probe_derivatives)
         # must keep compile-once across rebuilds: the ω matrix rides in the value-hashed aux as a nested
         # tuple (a numpy-array aux would be unhashable / a fresh object each rebuild -> a recompile).
-        import t3toolbox.uniform_manifold as ut3m
         SH, TK, TT = STRUCT
         W, d, order = 12, len(STRUCT[0]), 2
         ww = [np.random.randn(W, n) for n in SH]
@@ -2902,24 +2926,23 @@ class TestDispatch(unittest.TestCase):
         # 3b-5: the manifold on the uniform layer, and the uniform corewise geometry, jit cleanly -- supercores
         # trace to jax, masks stay host constants, and the per-element safe-mode preconditions skip under the
         # trace (the uniform mirror of test_jit_tangent).
-        import t3toolbox.uniform_manifold as ut3m
         import t3toolbox.uniform_frame_variations_format as ubv
-        M, C = t3m.MANIFOLD, ut3m.UNIFORM_COREWISE
+        M, C = t3m.MANIFOLD, t3m.COREWISE
         ux_np = ut3.UniformTuckerTensorTrain.from_t3(self.x_np)
         base_np = M.base_point(ux_np)
         v = M.randn(base_np.frame).to_jax()                  # gauged jax tangent (built on numpy then to_jax)
         w = M.randn(base_np.frame).to_jax()
-        cv = C.randn(C.frame(ux_np)).to_jax()
+        cv = C.randn(ux_np).to_jax()                         # a core-space vector at the uniform point (jax)
         bp = base_np.to_jax()                                # a jax base point
         frame, g = bp.frame, self.uy                         # an orthogonal jax frame + a jax UniformTTT grad
         cot = ubv.UT3Cotangent(frame, v.coordinates)
 
-        # base_point returns a UT3BasePoint (and the corewise frame a UT3Frame); retract a UniformTTT -- masks must
-        # stay concrete (the tracer-leak mode)
+        # base_point returns a UT3BasePoint (the corewise one the point); retract a UniformTTT -- masks must stay
+        # concrete (the tracer-leak mode)
         self.assert_jit_uniform(lambda u: M.base_point(u), self.ux, returns_ut3=True)
-        self.assert_jit_uniform(lambda u: C.frame(u), self.ux, returns_ut3=True)
+        self.assert_jit_uniform(lambda u: C.base_point(u), self.ux, returns_ut3=True)
         self.assert_jit_uniform(lambda p, t: M.retract(p, t), bp, v, returns_ut3=True)
-        self.assert_jit_uniform(lambda t: C.retract(t), cv, returns_ut3=True)
+        self.assert_jit_uniform(lambda p, t: C.retract(p, t), ux_np.to_jax(), cv, returns_ut3=True)
         self.assert_jit_uniform(lambda p: p.to_ut3(), bp, returns_ut3=True)                 # UT3BasePoint.to_ut3
         self.assert_jit_uniform(lambda p: p.as_tangent(), bp, returns_ut3=True)             # ... as_tangent
         self.assert_jit_jax(lambda p: p.consistency_residual, bp)                           # ... consistency_residual
@@ -2959,9 +2982,8 @@ class TestDispatch(unittest.TestCase):
         # 3b-6b: the bare forward 𝒥 (probe / apply / entries on UT3Tangent) jits -- the supercores trace to
         # jax (through the d-prefixed WKC contractions + the scan sweeps), the masks stay host, and pack /
         # unpack slice with static shapes (the int-tuple shape). K-stacked to exercise the W/K/C blocks.
-        import t3toolbox.uniform_manifold as ut3m
         frame = t3m.MANIFOLD.base_point(ut3.UniformTuckerTensorTrain.from_t3(self.x_np)).frame
-        v = ut3m.UNIFORM_COREWISE.randn(frame, stack_shape=(2,)).to_jax()   # K = (2,)
+        v = t3m.MANIFOLD.randn(frame, stack_shape=(2,), entrywise=True).to_jax()   # K = (2,)
         ww = tuple(jnp.array(np.random.randn(2, N)) for N in STRUCT[0])     # W = (2,)
         idx = jnp.array([[1, 2], [2, 3], [3, 0]])                           # (d,) + W
         pw = ut3.PackedVectors.pack(ww, N=v.frame.N)                        # the uniform methods' form (K4)
@@ -2996,9 +3018,9 @@ class TestDispatch(unittest.TestCase):
         idx = jnp.array([[1, 2], [2, 3], [3, 0]])
         cc = jnp.array(np.random.randn(2))
         pw = ut3.PackedVectors.pack(ww, N=xu.N)                             # the uniform methods' form (K4)
-        self.assert_jit_jax(lambda u, c, w: u.apply_corewise_transpose(w, c=c), xu, cc, pw)
-        self.assert_jit_jax(lambda u, c, i: u.entries_corewise_transpose(i, c=c), xu, cc, idx)
-        self.assert_jit_jax(lambda u, w, c: u.probe_corewise_transpose(w, c=c),
+        self.assert_jit_jax(lambda u, c, w: u.apply_corewise_transpose(w, c=c).coordinates, xu, cc, pw)
+        self.assert_jit_jax(lambda u, c, i: u.entries_corewise_transpose(i, c=c).coordinates, xu, cc, idx)
+        self.assert_jit_jax(lambda u, w, c: u.probe_corewise_transpose(w, c=c).coordinates,
                             xu, pw, pw)
 
     # ---------------------------------------------------- jit bucket: uniform forward derivatives (3b-6'b)
@@ -3007,7 +3029,6 @@ class TestDispatch(unittest.TestCase):
         # methods at an input jet, the engine) jit -- the supercores trace through the engine's jet sweeps, the
         # masks stay host constants. order is a Python int (static; sets the jet axis' length). Plain UT3 and a
         # K-stacked UT3Tangent.
-        import t3toolbox.uniform_manifold as ut3m
         import t3toolbox.uniform_frame_variations_format as ubv
         ww = tuple(jnp.array(np.random.randn(2, N)) for N in STRUCT[0])    # W = (2,)
         pp = tuple(jnp.array(np.random.randn(2, N)) for N in STRUCT[0])
@@ -3018,7 +3039,7 @@ class TestDispatch(unittest.TestCase):
         self.assert_jit_jax(lambda u, *w: dd.forward(u, 'apply', w[:3], w[3:], 2), xu, *ww, *pp)
         self.assert_jit_jax(lambda u, i, *w: dd.forward(u, 'entries', i, w, 2), xu, idx, *pp)
 
-        v = ut3m.UNIFORM_COREWISE.randn(t3m.MANIFOLD.base_point(xu).frame, stack_shape=(2,)).to_jax()  # K=(2,)
+        v = t3m.MANIFOLD.randn(t3m.MANIFOLD.base_point(xu).frame, stack_shape=(2,), entrywise=True).to_jax()  # K=(2,)
         self.assert_jit_jax(lambda t, *w: dd.forward(t, 'probe', w[:3], w[3:], 2), v, *ww, *pp)
         self.assert_jit_jax(lambda t, *w: dd.forward(t, 'apply', w[:3], w[3:], 2), v, *ww, *pp)
         self.assert_jit_jax(lambda t, i, *w: dd.forward(t, 'entries', i, w, 2), v, idx, *pp)
@@ -4155,7 +4176,6 @@ class TestAlignedPaddedFrameFrontend(unittest.TestCase):
     def test_twins(self):
         import t3toolbox.frame_variations_format as bvf_
         import t3toolbox.uniform_frame_variations_format as ubv
-        import t3toolbox.uniform_manifold as ut3m
         import t3toolbox.backend.algebra.padded_frames as pf
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'backend'))
         import _padded_frame_oracles as oracles
@@ -4206,7 +4226,6 @@ class TestAlignedPaddedFrameFrontend(unittest.TestCase):
     def test_newton_cg_keywords(self):
         """The frontend newton_cg with padded_from and 'cone' under use_jit: a jax result equal to the eager run."""
         import t3toolbox.optimizers as topt_
-        import t3toolbox.uniform_manifold as ut3m
         np.random.seed(7)
         shape = (4, 5, 4)
         ww = [np.random.randn(50, n) for n in shape]
@@ -4270,7 +4289,6 @@ class TestJetDtypeUnderX64(unittest.TestCase):
     uniform supercores, numpy eager, jax eager and jitted."""
 
     def test_float32_in_float32_out(self):
-        import t3toolbox.uniform_manifold as ut3m
         import t3toolbox.backend.sampling.apply as bapply
         import t3toolbox.backend.sampling.entries as bentries
         import t3toolbox.backend.sampling.ut3_sampling as ut3s
@@ -4417,9 +4435,8 @@ class TestJitUniformWeighted(unittest.TestCase):
 
     def setUp(self):
         np.random.seed(0)
-        import t3toolbox.uniform_manifold as ut3m
         import t3toolbox.uniform_frame_variations_format as ubv
-        self.ut3m, self.ubv = ut3m, ubv
+        self.ubv = ubv
         self.x = t3.TuckerTensorTrain.randn(*STRUCT, use_jax=True)
         self.ux = ut3.UniformTuckerTensorTrain.from_t3(self.x)
         self.W = ut3.UT3Weights.from_ut3svd(self.ux)
@@ -4635,7 +4652,6 @@ class TestTheProgramIsTheSameInD(unittest.TestCase):
 
     def setting(self, d, kind):
         import t3toolbox.backend.sampling.packing as packing
-        import t3toolbox.uniform_manifold as ut3m
         import t3toolbox.backend.algebra.ufv_conversions as ufvc
         rng = np.random.default_rng(0)
         np.random.seed(0)

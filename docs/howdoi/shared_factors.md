@@ -8,7 +8,7 @@ equal labels share a factor, so `(0, 0, 1)` ties modes 0 and 1 and leaves mode 2
 need equal mode sizes. Enter the shared format with
 [`x.share(sharing)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.share), then pass `sharing=`
 to every operation that could untie it: rounding, rank changes, and, for tangent vectors, the
-geometry [`shared_manifold(sharing)`](#t3toolbox.shared_geometry.shared_manifold) in place of
+geometry [`shared(MANIFOLD, sharing)`](#t3toolbox.manifold.shared) in place of
 `MANIFOLD`. A shared T3 is an ordinary `TuckerTensorTrain`; what sharing buys is fewer degrees of
 freedom and one basis informed by all the tied modes, not a smaller object.
 
@@ -23,7 +23,7 @@ for ragged and uniform objects except where marked. Backend: they are the raw da
 |---|---|---|---|
 | Enter the shared format | [`x.share(sharing, ...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.share), ragged only | [`t3_share_tucker_factors(x, sharing, ...)`](#t3toolbox.backend.algebra.t3_svd.t3_share_tucker_factors) | none; share the ragged data, then [`t3_to_ut3`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3) |
 | Are the factors tied? | [`x.has_shared_tucker_factors(sharing)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.has_shared_tucker_factors) | [`t3_tucker_factors_shared(x, sharing)`](#t3toolbox.backend.algebra.sharing.t3_tucker_factors_shared), [`t3_sharing_residual(x, sharing)`](#t3toolbox.backend.algebra.sharing.t3_sharing_residual) | [`ut3_tucker_factors_shared(x, sharing)`](#t3toolbox.backend.algebra.sharing.ut3_tucker_factors_shared), [`ut3_sharing_residual(x, sharing)`](#t3toolbox.backend.algebra.sharing.ut3_sharing_residual) |
-| Tie nearly-tied factors by averaging | none; ragged: `TuckerTensorTrain(*t3_tie_tucker_factors(x.data, sharing))`; `geom.frame(x)` ties as a side effect | [`t3_tie_tucker_factors(x, sharing)`](#t3toolbox.backend.algebra.sharing.t3_tie_tucker_factors) | [`ut3_tie_tucker_factors(x, sharing)`](#t3toolbox.backend.algebra.sharing.ut3_tie_tucker_factors) |
+| Tie nearly-tied factors by averaging | [`shared(COREWISE, sharing).base_point(x)`](#t3toolbox.manifold.CorewiseGeometry.base_point) | [`t3_tie_tucker_factors(x, sharing)`](#t3toolbox.backend.algebra.sharing.t3_tie_tucker_factors) | [`ut3_tie_tucker_factors(x, sharing)`](#t3toolbox.backend.algebra.sharing.ut3_tie_tucker_factors) |
 | Round, and get the group spectrum | [`x.t3svd(sharing=sharing, ...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd) | [`t3svd(x, sharing=sharing, ...)`](#t3toolbox.backend.algebra.t3_svd.t3svd) | [`ut3svd(x, sharing=sharing, ...)`](#t3toolbox.backend.algebra.ut3_svd.ut3svd) |
 | Minimal ranks | [`TuckerTensorTrain.get_minimal_ranks(shape, n, r, sharing=sharing)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.get_minimal_ranks) | [`compute_minimal_ranks(shape, n, r, sharing=sharing)`](#t3toolbox.backend.algebra.ranks.compute_minimal_ranks) | the same, rank arrays |
 | Remove wasted rank | [`x.rank_adjustment_sweep('right_to_left', sharing=sharing)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.rank_adjustment_sweep) | [`t3_rank_adjustment_sweep(x, 'right_to_left', sharing=sharing)`](#t3toolbox.backend.algebra.t3_svd.t3_rank_adjustment_sweep) | [`ut3_rank_adjustment_sweep(x, 'right_to_left', sharing=sharing)`](#t3toolbox.backend.algebra.ut3_svd.ut3_rank_adjustment_sweep) |
@@ -32,7 +32,7 @@ for ragged and uniform objects except where marked. Backend: they are the raw da
 | Degrees of freedom | [`manifold_dim(x.structure, sharing=sharing)`](#t3toolbox.manifold.manifold_dim) | [`compute_manifold_dim(shape, n, r, sharing=sharing)`](#t3toolbox.backend.algebra.ranks.compute_manifold_dim) | the same, one call per stack element |
 
 **Tangent vectors.** `geom = shared(MANIFOLD, sharing)` and `p = geom.base_point(x)`, for ragged and uniform objects alike; the
-corewise twins are `shared_corewise(sharing)` and `shared(UNIFORM_COREWISE, sharing)`. In the backend, `sd` is the frame's companion data.
+corewise twin is `shared(COREWISE, sharing)`, also for both layers. In the backend, `sd` is the frame's companion data.
 
 | To do | [Frontend](#tangent-vectors) | [Ragged backend](#ragged-frames-and-variations) | [Uniform backend](#uniform-supercores-and-frames) |
 |---|---|---|---|
@@ -45,7 +45,7 @@ corewise twins are `shared_corewise(sharing)` and `shared(UNIFORM_COREWISE, shar
 | Step to a new point, keeping the ties | [`geom.retract(p, u)`](#t3toolbox.manifold.SharedManifoldGeometry.retract) | [`tv_retract(frame, centers, u, shared_data=sd)`](#t3toolbox.backend.algebra.tv_operations.tv_retract) | [`utv_retract(frame, centers, u, shared_data=sd)`](#t3toolbox.backend.algebra.utv_operations.utv_retract) |
 | A vector as a tied T3 | none; ragged: `TuckerTensorTrain(*tv_to_t3(frame.data, u.coordinates, shared_data=`[`geom.shared_frame_data(p)`](#t3toolbox.manifold.SharedManifoldGeometry.shared_frame_data)`))` | [`tv_to_t3(frame, u, shared_data=sd)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) | [`utv_to_ut3(frame, u, shared_data=sd)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) |
 | Move a vector to another tangent space | [`geom.transport(u, new_p)`](#t3toolbox.manifold.SharedManifoldGeometry.transport) | `tv_project_t3_onto_tangent_space(new_frame, tv_to_t3(frame, u), shared_data=new_sd)` | `utv_project_ut3_onto_tangent_space(new_frame, utv_to_ut3(frame, u), shared_data=new_sd)` |
-| Corewise geometry: tie a vector | [`shared_corewise(sharing).project(g)`](#t3toolbox.shared_geometry.shared_corewise) | [`fv_share_tucker_variations_corewise(g, groups)`](#t3toolbox.backend.algebra.sharing.fv_share_tucker_variations_corewise) | [`ufv_share_tucker_variations_corewise(g, groups)`](#t3toolbox.backend.algebra.sharing.ufv_share_tucker_variations_corewise) |
+| Corewise geometry: the tied vector of a covector | [`shared(COREWISE, sharing).riesz(g)`](#t3toolbox.manifold.CorewiseGeometry.riesz) | [`fv_share_tucker_variations_corewise(g, groups)`](#t3toolbox.backend.algebra.sharing.fv_share_tucker_variations_corewise) | [`ufv_share_tucker_variations_corewise(g, groups)`](#t3toolbox.backend.algebra.sharing.ufv_share_tucker_variations_corewise) |
 
 An optimizer takes a shared geometry wherever it takes `MANIFOLD`, and keeps every iterate tied
 ([Optimizing over shared factors](../sharing.md#optimizing-over-shared-factors)).
@@ -414,8 +414,7 @@ UT3BasePoint UT3Tangent True
 Complete program: [shared_factors_tangent.py](../../examples/howdoi/shared_factors_tangent.py)
 
 The shared T3s of fixed ranks form a smaller manifold inside the manifold of all T3s of those
-ranks. [`shared(MANIFOLD, sharing)`](#t3toolbox.manifold.shared), or
-[`shared_manifold(sharing)`](#t3toolbox.shared_geometry.shared_manifold), is its geometry, a
+ranks. [`shared(MANIFOLD, sharing)`](#t3toolbox.manifold.shared) is its geometry, a
 [`SharedManifoldGeometry`](#t3toolbox.manifold.SharedManifoldGeometry): use it wherever you would use
 `MANIFOLD` ([Tangent vectors](tangent_vectors.md)). Its tangent space depends on the point, not only on
 the frame, so its members take the base point where `MANIFOLD`'s take a frame. Its base point is the
@@ -432,7 +431,7 @@ np.random.seed(0)
 sharing = (0, 0, 1)
 x = t3t.TuckerTensorTrain.randn((10, 10, 12), (3, 3, 2), (1, 2, 2, 1)).share(sharing, max_tucker_ranks=3)
 
-geom = t3t.shared_manifold(sharing)
+geom = t3t.shared(t3t.MANIFOLD, sharing)
 p = geom.base_point(x)
 frame = p.frame
 u = geom.randn(p)  # a random tied vector
@@ -543,8 +542,7 @@ True True
 
 ### What the shared geometry checks
 
-In safe mode, the manifold geometry's `retract` raises on an untied vector, so that a vector is
-never tied behind your back (the corewise one ties it itself). `base_point` behaves the other way: it ties untied factors silently by averaging them, so the
+In safe mode, `retract` raises on an untied vector, so that a vector is never tied behind your back. `base_point` behaves the other way: it ties untied factors silently by averaging them, so the
 base point can be a different point than the one you passed:
 
 ```python
@@ -567,24 +565,24 @@ False
 
 ### The corewise geometry
 
-[`shared_corewise(sharing)`](#t3toolbox.shared_geometry.shared_corewise) wraps `COREWISE`, where
-a vector is a plain change of the cores. There, tying a vector averages the group's Tucker
-variations, and the retraction adds the vector to the cores:
+[`shared(COREWISE, sharing)`](#t3toolbox.manifold.shared) is `COREWISE` with tied factors, where
+a vector is a plain change of the cores, tied when the group's Tucker arrays are equal. Its Riesz map
+averages them, its random vectors are tied, and the retraction adds the vector to the cores:
 
 ```python
-cgeom = t3t.shared_corewise(sharing)
-cframe = cgeom.frame(x)
-c = cgeom.project(t3t.COREWISE.randn(cframe))
+cgeom = t3t.shared(t3t.COREWISE, sharing)
+g = x.apply_corewise_transpose([np.random.randn(5, N) for N in x.shape], np.random.randn(5))   # a covector
+c = cgeom.riesz(g)  # the tied vector that represents it
 dB = c.tucker_coordinates
-print(np.allclose(dB[0], dB[1]))
+print(np.allclose(dB[0], dB[1]), np.allclose(dB[0], (g.tucker_coordinates[0] + g.tucker_coordinates[1]) / 2))
 
-x_c = cgeom.retract(c)
+x_c = cgeom.retract(x, c)
 print(x_c.tucker_cores[0] is x_c.tucker_cores[1])
 print(np.allclose(x_c.tucker_cores[0], x.tucker_cores[0] + dB[0]))
 ```
 
 ```text
-True
+True True
 True
 True
 ```
@@ -771,7 +769,7 @@ supercores of the variations `ut3_orthogonal_representations` returns.
 ```python
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend.algebra import sharing, ufv_conversions, ufv_masking, ut3_svd, utv_operations
+from t3toolbox.backend.algebra import sharing, ufv_conversions, ufv_masking, ut3_operations, ut3_svd, utv_operations
 from t3toolbox.backend.algebra.ut3_conversions import t3_to_ut3, ut3_to_dense
 
 np.random.seed(0)
@@ -810,8 +808,8 @@ True
 The corewise frame is [`ut3_corewise_frame(x)`](#t3toolbox.backend.algebra.ufv_conversions.ut3_corewise_frame).
 Corewise variations have the supercores' shapes, and
 [`ufv_variation_masks`](#t3toolbox.backend.algebra.ufv_masking.ufv_variation_masks) gives their masks from
-the frame's. Tie them, then retract with
-[`utv_corewise_retract`](#t3toolbox.backend.algebra.utv_operations.utv_corewise_retract):
+the frame's. Tie them, then add them to the cores with
+[`ut3_corewise_add`](#t3toolbox.backend.algebra.ut3_operations.ut3_corewise_add):
 
 ```python
 corewise_frame = ufv_conversions.ut3_corewise_frame(ux)
@@ -820,7 +818,7 @@ gc = (np.random.randn(*ux[0].shape), np.random.randn(*ux[1].shape), ux[2],
 c = sharing.ufv_share_tucker_variations_corewise(gc, groups)
 print(np.allclose(c[0][0], c[0][1]))
 
-ux_c = utv_operations.utv_corewise_retract(corewise_frame, c)
+ux_c = ut3_operations.ut3_corewise_add(ux, c[:2])
 print(sharing.ut3_tucker_factors_shared(ux_c, labels))
 ```
 
@@ -866,8 +864,7 @@ Everything used on this page.
 [`t3svd`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.t3svd),
 [`rank_adjustment_sweep`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.rank_adjustment_sweep)
 
-Geometries. [`shared`](#t3toolbox.manifold.shared) and
-[`shared_manifold`](#t3toolbox.shared_geometry.shared_manifold) return a
+Geometries. [`shared`](#t3toolbox.manifold.shared) returns a
 [`SharedManifoldGeometry`](#t3toolbox.manifold.SharedManifoldGeometry) on `MANIFOLD`:
 [`base_point`](#t3toolbox.manifold.SharedManifoldGeometry.base_point),
 [`randn`](#t3toolbox.manifold.SharedManifoldGeometry.randn),
@@ -877,20 +874,17 @@ Geometries. [`shared`](#t3toolbox.manifold.shared) and
 [`retract`](#t3toolbox.manifold.SharedManifoldGeometry.retract),
 [`transport`](#t3toolbox.manifold.SharedManifoldGeometry.transport),
 [`shared_frame_data`](#t3toolbox.manifold.SharedManifoldGeometry.shared_frame_data).
-On the other geometries `shared` and [`shared_corewise`](#t3toolbox.shared_geometry.shared_corewise)
-return a [`SharedGeometry`](#t3toolbox.shared_geometry.SharedGeometry):
-[`frame`](#t3toolbox.shared_geometry.SharedGeometry.frame),
-[`randn`](#t3toolbox.shared_geometry.SharedGeometry.randn),
-[`project`](#t3toolbox.shared_geometry.SharedGeometry.project),
-[`inner`](#t3toolbox.shared_geometry.SharedGeometry.inner),
-[`norm`](#t3toolbox.shared_geometry.SharedGeometry.norm),
-[`retract`](#t3toolbox.shared_geometry.SharedGeometry.retract).
+On `COREWISE` it returns a [`CorewiseGeometry`](#t3toolbox.manifold.CorewiseGeometry) with the sharing:
+[`base_point`](#t3toolbox.manifold.CorewiseGeometry.base_point),
+[`randn`](#t3toolbox.manifold.CorewiseGeometry.randn),
+[`riesz`](#t3toolbox.manifold.CorewiseGeometry.riesz),
+[`retract`](#t3toolbox.manifold.CorewiseGeometry.retract);
+[`apply_corewise_transpose`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.apply_corewise_transpose).
 [`manifold_dim`](#t3toolbox.manifold.manifold_dim),
 [`MANIFOLD`](#t3toolbox.manifold.MANIFOLD), [`COREWISE`](#t3toolbox.manifold.COREWISE),
 [`T3Tangent.is_gauged`](#t3toolbox.frame_variations_format.T3Tangent.is_gauged),
 [`T3BasePoint.padded`](#t3toolbox.frame_variations_format.T3BasePoint.padded),
 [`UT3BasePoint.padded`](#t3toolbox.uniform_frame_variations_format.UT3BasePoint.padded),
-[`UNIFORM_COREWISE`](#t3toolbox.uniform_manifold.UNIFORM_COREWISE),
 [`UniformTuckerTensorTrain.oversampled_ranks`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.oversampled_ranks)
 
 Backend. [`sharing`](#t3toolbox.backend.algebra.sharing):
@@ -940,7 +934,7 @@ Backend. [`sharing`](#t3toolbox.backend.algebra.sharing):
 [`utv_orthogonal_gauge_projection`](#t3toolbox.backend.algebra.utv_operations.utv_orthogonal_gauge_projection),
 [`utv_retract`](#t3toolbox.backend.algebra.utv_operations.utv_retract),
 [`utv_to_ut3`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3),
-[`utv_corewise_retract`](#t3toolbox.backend.algebra.utv_operations.utv_corewise_retract),
+[`ut3_corewise_add`](#t3toolbox.backend.algebra.ut3_operations.ut3_corewise_add),
 [`utv_project_ut3_onto_tangent_space`](#t3toolbox.backend.algebra.utv_operations.utv_project_ut3_onto_tangent_space).
 [`t3_conversions.t3_to_dense`](#t3toolbox.backend.algebra.t3_conversions.t3_to_dense),
 [`ut3_conversions`](#t3toolbox.backend.algebra.ut3_conversions):

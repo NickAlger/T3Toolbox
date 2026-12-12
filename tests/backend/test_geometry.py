@@ -356,24 +356,28 @@ class TestAuxKeyHygiene(unittest.TestCase):
         self.assertFalse(x.masks.tucker_edge_mask.flags.writeable)   # holders copy too
 
     def test_shared_geometry_partition_identity_and_roundtrip(self):
-        import t3toolbox.shared_geometry as sgm
         import t3toolbox.manifold as t3m_mod
-        a = sgm.shared(t3m_mod.MANIFOLD, ('a', 'a', 'b'))
-        b = sgm.shared(t3m_mod.MANIFOLD, (0, 0, 1))
+        a = t3m.shared(t3m_mod.MANIFOLD, ('a', 'a', 'b'))
+        b = t3m.shared(t3m_mod.MANIFOLD, (0, 0, 1))
         self.assertEqual(a, b)                                 # label spelling is irrelevant (H2-8)
         self.assertEqual(hash(a), hash(b))
-        self.assertNotEqual(a, sgm.shared(t3m_mod.MANIFOLD, (0, 1, 1)))
+        self.assertNotEqual(a, t3m.shared(t3m_mod.MANIFOLD, (0, 1, 1)))
         try:
             import jax
         except ImportError:
             self.skipTest('jax not installed')
 
-        class MySG(sgm.SharedGeometry):                        # R7-13: subclass survives the round-trip
+        class MySG(t3m_mod.CorewiseGeometry):                  # R7-13: subclass survives the round-trip
             pass
-        leaves, treedef = jax.tree_util.tree_flatten(MySG(t3m_mod.COREWISE, (0, 0, 1)))
+        leaves, treedef = jax.tree_util.tree_flatten(MySG((0, 0, 1)))
         back = jax.tree_util.tree_unflatten(treedef, leaves)
         self.assertIs(type(back), MySG)
-        self.assertEqual(back, MySG(t3m_mod.COREWISE, ('x', 'x', 'y')))
+        self.assertEqual(back, MySG(('x', 'x', 'y')))
+        self.assertNotEqual(back, t3m.shared(t3m_mod.COREWISE, (0, 0, 1)))   # a subclass is another geometry
+        c = t3m.shared(t3m_mod.COREWISE, ('a', 'a', 'b'))                # the shared corewise geometry
+        leaves, treedef = jax.tree_util.tree_flatten(c)
+        self.assertEqual(jax.tree_util.tree_unflatten(treedef, leaves), t3m.shared(t3m_mod.COREWISE, (0, 0, 1)))
+        self.assertEqual(hash(c), hash(t3m.shared(t3m_mod.COREWISE, (0, 0, 1))))
         leaves, treedef = jax.tree_util.tree_flatten(a)        # the ragged shared manifold geometry
         self.assertEqual(jax.tree_util.tree_unflatten(treedef, leaves), b)
 

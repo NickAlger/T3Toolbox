@@ -111,8 +111,8 @@ The headline: wrap a geometry, and every optimizer works unchanged.
 
 ```python
 >>> sharing = (0, 0, 1)
->>> geom  = t3t.shared_manifold(sharing)      # = t3t.shared(t3t.MANIFOLD, sharing)
->>> geomc = t3t.shared_corewise(sharing)      # = t3t.shared(t3t.COREWISE, sharing)
+>>> geom  = t3t.shared(t3t.MANIFOLD, sharing)
+>>> geomc = t3t.shared(t3t.COREWISE, sharing)
 
 >>> A  = t3t.TuckerTensorTrain.randn((5, 5, 4), (2, 2, 2), (1, 2, 2, 1)).share(sharing)
 >>> ww = [np.random.randn(200, N) for N in A.shape]
@@ -133,7 +133,7 @@ True
 Every iterate stays exactly tied (one factor array per group). At a shared point the tied tangent
 directions are: **TT variations unrestricted**, and per group **one common gauged ambient direction
 `Ḋ`** driving all the group's Tucker variations (`V_i = S_iᵀ Ḋ` in the frame's coordinates — the
-`S_i` factors are part of the orthogonal frame's own factorization). The wrapper's projection lands
+`S_i` factors are part of the orthogonal frame's own factorization). The geometry's projection lands
 on this subspace, and its retraction goes through a *tied* doubled-rank embedding truncated by the
 grouped T3-SVD, so tying is preserved by construction rather than repaired after the fact.
 
@@ -144,15 +144,15 @@ subspace in *its* metric on *its* coordinates — and the formulas genuinely dif
   tied projection is a *tilted* least-squares solve against the group's stacked-`S` SVD (solved at
   sensitivity `κ_g`, with a clipped pseudoinverse — well-defined even at rank-deficient points).
 - **`shared(COREWISE, …)`** works on raw core perturbations, where the tied subspace is simply
-  "the `Ḃ_i` are equal" and the projection is the per-group **arithmetic mean**.
+  "the `Ḃ_i` are equal" and the projection, its Riesz map, is the per-group **arithmetic mean**.
 
-Swapping the formulas would give wrong projections in both directions; the wrapper owns this so you
+Swapping the formulas would give wrong projections in both directions; each geometry owns its own so you
 never have to. Inner products are untouched (the tied subspace is linear — the restricted metric
 *is* the metric), and `IdentityRegularizer` and the residual weights compose unchanged.
 
 **The exact Hessian** (`newton_cg(..., hessian='exact')`, ragged and uniform) works on both shared geometries.
-On `shared_corewise` it is the plain Hessian of the objective in the tied cores, tied by the same
-per-group mean. On `shared_manifold` the curvature term needs the *tied lift*: the shared set is the
+On `shared(COREWISE, …)` it is the plain Hessian of the objective in the tied cores, tied by the same
+per-group mean. On `shared(MANIFOLD, …)` the curvature term needs the *tied lift*: the shared set is the
 tied parametrization (one factor per group, copied to the group's modes), so each group's tied
 coordinates lift to **one** raw factor direction, `Ḃ = M_g⁺ [V_{i₁}; …]` — the same stacked-`S` solve
 the projection uses, damped like the rest of the lift — and the normal part of the curvature is taken
@@ -214,7 +214,7 @@ group (so the zero point is exactly tied), not the deflated gradient of the zero
 
 The `sharing` spec is static structure (like masks): a stacked shared T3 is a `C`-stack of tied
 points with **one partition** for the whole stack, and the checkers give per-stack-element verdicts.
-The per-frame companion the manifold wrapper derives (the group centers and stacked-`S` SVD) carries
+The per-frame companion the shared manifold geometry derives (the group centers and stacked-`S` SVD) carries
 the frame stack `C` and broadcasts over a tangent stack `K` for free — the standard frame-inner
 `W + K + C` story of [`batching_and_stacking.md`](batching_and_stacking.md).
 
@@ -225,8 +225,8 @@ The optimization surface mirrors, under the usual contract
 `rank_adjustment_sweep(…, sharing=…)` on `UniformTuckerTensorTrain` (the backend function is
 `ut3svd`; mask-only truncation — one group rank mask at every group mode; no `rtol`/`atol`, as
 always on uniform),
-`has_shared_tucker_factors` on masked content, and `shared(MANIFOLD, sharing)` on uniform objects /
-`shared(UNIFORM_COREWISE, sharing)` running the packed, compile-once fitting path (the sharing
+`has_shared_tucker_factors` on masked content, and `shared(MANIFOLD, sharing)` /
+`shared(COREWISE, sharing)` on uniform objects running the packed, compile-once fitting path (the sharing
 partition is a value-hashed *field* of the geometry beside the masks, so a rebuilt geometry is the same
 jit cache key; the per-frame companion flows as traced data, so a shared fit compiles once like an
 unshared one). Ragged vs uniform is inferred from `x0`,
@@ -244,7 +244,7 @@ True
 
 ```
 
-One uniform-specific note: a shared uniform start is reduced to *shared*-minimal ranks
+One uniform-specific note: on `shared(MANIFOLD, …)` a uniform start is reduced to *shared*-minimal ranks
 transparently (`uniform_minimal(x0, sharing=…)`) — the per-mode reduction would silently untie it.
 
 ## Scope
@@ -272,7 +272,7 @@ transparently (`uniform_minimal(x0, sharing=…)`) — the per-mode reduction wo
 - **The partition is user-provided.** Automatic selection of what to share is permanently out of
   scope.
 - **Safe mode** checks tied factors at the shared entry points (`t3svd(sharing=…)`,
-  `rank_adjustment_sweep(…, sharing=…)`, the wrapper's `frame`/`retract`/`transport`,
+  `rank_adjustment_sweep(…, sharing=…)`, the shared geometries' `retract`/`transport`,
   `resize(…, sharing=…)`) and tied tangent *coordinates* at the
   manifold retraction; see [`numerical_contracts.md`](numerical_contracts.md). Full shared rank is
   never enforced (the continuation-restart argument above).

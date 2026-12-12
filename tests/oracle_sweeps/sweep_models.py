@@ -7,8 +7,8 @@ import oracle as O
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
-import t3toolbox.uniform_manifold as ut3m
-import t3toolbox.shared_geometry as sg
+import t3toolbox.uniform_frame_variations_format as ubv
+import t3toolbox.corewise_vectors as cv
 import t3toolbox.fitting as fitting
 import t3toolbox.backend.sampling.jets as jets
 import t3toolbox.backend.base.corewise as cw
@@ -118,23 +118,22 @@ def point_cores(pt):
 
 
 def tangent_ragged(v):
-    return v.to_t3tangent() if isinstance(v, ut3m.UT3Tangent) else v
+    return v.to_t3tangent() if isinstance(v, ubv.UT3Tangent) else v
 
 
 def coordinate_dot(a, b):
     """The coordinate inner product of two tangents, or of a covector with a gauged tangent (its pairing), on either
-    layer (``coordinate_dot``; a covector first)."""
+    layer (``coordinate_dot``; a covector first; a corewise covector's ``pair``)."""
+    if isinstance(a, (cv.T3CorewiseCotangent, cv.UT3CorewiseCotangent)):
+        return a.pair(b)
     return a.coordinate_dot(b)
 
 
 def as_vector(geom, model, c):
-    """A manifold model's covector as the vector that represents it (the geometry's Riesz map); a corewise model's
-    outputs are vectors already."""
+    """A model's covector as the vector that represents it (the geometry's Riesz map)."""
     if isinstance(geom, t3m.SharedManifoldGeometry):
         return geom.riesz(model._base_point, c, shared_data=model.backend.geom_aux)
-    if isinstance(geom, t3m.ManifoldGeometry):
-        return geom.riesz(c)
-    return c
+    return geom.riesz(c)
 
 
 def run_case(d, rep, geom_name, shared, kind, order, wspec, regspec, W, seed):
@@ -158,9 +157,9 @@ def run_case(d, rep, geom_name, shared, kind, order, wspec, regspec, W, seed):
         base = t3m.MANIFOLD if geom_name == 'manifold' else t3m.COREWISE
         pt = x
     else:
-        base = t3m.MANIFOLD if geom_name == 'manifold' else ut3m.UNIFORM_COREWISE
+        base = t3m.MANIFOLD if geom_name == 'manifold' else t3m.COREWISE
         pt = ut3.UniformTuckerTensorTrain.from_t3(x)
-    geom = sg.shared(base, sharing) if shared else base
+    geom = t3m.shared(base, sharing) if shared else base
 
     model = build_model(geom, pt, kind, sample, y, order, weight, reg)
     res = {}
@@ -174,11 +173,9 @@ def run_case(d, rep, geom_name, shared, kind, order, wspec, regspec, W, seed):
     at = geom.base_point(pt) if ragged_manifold and shared else model.frame   # the shared one draws at a point
     p = geom.randn(at, **junk)
     q = geom.randn(at, **junk)
-    if ragged_manifold:      # its randn draws in the (tied) gauged space already: the projection is the identity
-        Pp, Pq = p, q
-    else:
-        Pp = geom.project(p) if geom_name == 'manifold' or shared else p
-        Pq = geom.project(q) if geom_name == 'manifold' or shared else q
+    Pp, Pq = p, q            # randn draws in the (tied, on the manifold gauged) space already
+    dense_v = (dense_of if geom_name == 'manifold' else          # the tensor of a vector: corewise, its pushforward
+               lambda v: np.asarray(pt.pushforward(v).to_dense()))
     # 2. jacobian vs S_lin(dense(Πp))
     Jp_lib = model.jacobian(p)
     if kind.startswith('probe') and not isinstance(Jp_lib, (list, tuple)):   # uniform: a PackedVectors
@@ -189,8 +186,8 @@ def run_case(d, rep, geom_name, shared, kind, order, wspec, regspec, W, seed):
     if kind.endswith('_derivatives'):        # the model's J p is in Taylor coefficients; the oracle's in derivatives
         Jp_lib = {'probe': jets.probe_taylor_to_derivatives, 'apply': jets.apply_taylor_to_derivatives}[
             'probe' if kind.startswith('probe') else 'apply']((order,), Jp_lib)
-    Jp_hand = O.S(kind, dense_of(Pp), sample, order)
-    Jq_hand = O.S(kind, dense_of(Pq), sample, order)
+    Jp_hand = O.S(kind, dense_v(Pp), sample, order)
+    Jq_hand = O.S(kind, dense_v(Pq), sample, order)
     res['jacobian'] = rel_list(Jp_lib, Jp_hand) if kind.startswith('probe') else rel(Jp_lib, Jp_hand)
     # 3. gn_quadratic
     zero = [np.zeros_like(np.asarray(a)) for a in Jp_hand] if kind.startswith('probe') else np.zeros_like(Jp_hand)
@@ -211,9 +208,9 @@ def run_case(d, rep, geom_name, shared, kind, order, wspec, regspec, W, seed):
     wr = O.weighted_residual(kind, Sx, y, weight, order)
     if reg:
         if geom_name == 'manifold':
-            reg_gv = LAM * float(np.sum(X * dense_of(Pp)))
+            reg_gv = LAM * float(np.sum(X * dense_v(Pp)))
         else:
-            vr = tangent_ragged(Pp)
+            vr = Pp.to_t3corewisetangent() if isinstance(Pp, cv.UT3CorewiseTangent) else Pp
             reg_gv = LAM * float(cw.corewise_dot(x.data, vr.coordinates))
     else:
         reg_gv = 0.0
@@ -231,7 +228,7 @@ def run_case(d, rep, geom_name, shared, kind, order, wspec, regspec, W, seed):
     res['grad_fd'] = abs(fd - float(coordinate_dot(g, Pp))) / (abs(fd) + 1e-300)
     gv = as_vector(geom, model, g)                    # the Riemannian gradient (corewise: g itself)
     res['_gnorm'] = float(np.sqrt(coordinate_dot(gv, gv)))
-    res['_gdense'] = dense_of(gv)
+    res['_gdense'] = dense_v(gv)
     res['_obj'] = float(model.objective_value)
     res['_gnq'] = float(model.gn_quadratic(gv))
     return res

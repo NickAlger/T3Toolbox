@@ -17,16 +17,16 @@ import numpy as np
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.uniform_frame_variations_format as ubv
-import t3toolbox.uniform_manifold as ut3m
 import t3toolbox.frame_variations_format as bvf
 import t3toolbox.manifold as t3m
-import t3toolbox.shared_geometry as sg
+import t3toolbox.corewise_vectors as cv
 import t3toolbox.safety as safety
 import t3toolbox.backend.algebra.utv_operations as utv_operations
 import t3toolbox.backend.algebra.ufv_operations as ufv_operations
 import t3toolbox.backend.algebra.fv_operations as fv_operations
 import t3toolbox.backend.base.common as common
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
+import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
 
 try:
     import jax
@@ -201,7 +201,7 @@ def _make_point_tangent(stack_shape=(), K=(), force_pad=False, seed=0):
     """A base point x and a (K-stacked) tangent at its frame."""
     np.random.seed(seed)
     p = _point(t3.TuckerTensorTrain.randn(*_STRUCT, stack_shape=stack_shape), force_pad=force_pad)
-    return p, ut3m.UT3Tangent(p.frame, _K_variations(p.frame, K) if K else p.centers)
+    return p, ubv.UT3Tangent(p.frame, _K_variations(p.frame, K) if K else p.centers)
 
 
 def _make_tangent(stack_shape=(), K=(), force_pad=False, seed=0):
@@ -214,32 +214,32 @@ class TestStructureAndInference(unittest.TestCase):
 
     def test_unstacked_structure(self):
         x = t3.TuckerTensorTrain.randn(*_STRUCT)
-        v = ut3m.UT3Tangent(*_uniform_frame(x))
+        v = ubv.UT3Tangent(*_uniform_frame(x))
         self.assertEqual(v.shape, (4, 5, 6))
         self.assertEqual(v.d, 3)
         self.assertEqual((v.stack_shape, v.frame_stack_shape, v.tangent_stack_shape), ((), (), ()))
 
     def test_frame_stack_inference(self):
         x = t3.TuckerTensorTrain.randn(*_STRUCT, stack_shape=(2,))
-        v = ut3m.UT3Tangent(*_uniform_frame(x))
+        v = ubv.UT3Tangent(*_uniform_frame(x))
         self.assertEqual((v.stack_shape, v.frame_stack_shape, v.tangent_stack_shape), ((2,), (2,), ()))
 
     def test_tangent_stack_inference(self):
         x = t3.TuckerTensorTrain.randn(*_STRUCT)
         B, _ = _uniform_frame(x)
-        v = ut3m.UT3Tangent(B, _K_variations(B, (3,)))
+        v = ubv.UT3Tangent(B, _K_variations(B, (3,)))
         self.assertEqual((v.stack_shape, v.frame_stack_shape, v.tangent_stack_shape), ((3,), (), (3,)))
 
     def test_tangent_plus_frame_stack_inference(self):
         x = t3.TuckerTensorTrain.randn(*_STRUCT, stack_shape=(2,))
         B, _ = _uniform_frame(x)
-        v = ut3m.UT3Tangent(B, _K_variations(B, (3,)))      # stack K+C = (3, 2)
+        v = ubv.UT3Tangent(B, _K_variations(B, (3,)))      # stack K+C = (3, 2)
         self.assertEqual((v.stack_shape, v.frame_stack_shape, v.tangent_stack_shape), ((3, 2), (2,), (3,)))
 
     def test_repr_and_data(self):
         x = t3.TuckerTensorTrain.randn(*_STRUCT)
         B, V = _uniform_frame(x)
-        v = ut3m.UT3Tangent(B, V)
+        v = ubv.UT3Tangent(B, V)
         self.assertIn('UT3Tangent', repr(v))
         self.assertIs(v.frame, B)
         self.assertEqual(len(v.data), 2)
@@ -252,9 +252,9 @@ class TestStructureAndInference(unittest.TestCase):
         x = t3.TuckerTensorTrain.randn(*_STRUCT)
         B, V = _uniform_frame(x)
         with self.assertRaises(ValueError):
-            ut3m.UT3Tangent(B, (V[0][..., :-1], V[1]))
+            ubv.UT3Tangent(B, (V[0][..., :-1], V[1]))
         with self.assertRaises(ValueError):
-            ut3m.UT3Tangent(B, (V[0], V[1][..., :-1]))
+            ubv.UT3Tangent(B, (V[0], V[1][..., :-1]))
 
 
 class TestVectorSpace(unittest.TestCase):
@@ -266,7 +266,7 @@ class TestVectorSpace(unittest.TestCase):
         B, V = _uniform_frame(x)
         if K:
             V = _K_variations(B, K)
-        return ut3m.UT3Tangent(B, V)
+        return ubv.UT3Tangent(B, V)
 
     def test_add_sub_scale_neg(self):
         for stack_shape, K in [((), ()), ((2,), ()), ((), (3,)), ((2,), (3,))]:
@@ -280,11 +280,11 @@ class TestVectorSpace(unittest.TestCase):
     def test_add_requires_same_frame(self):
         x1 = t3.TuckerTensorTrain.randn(*_STRUCT)
         B, V = _uniform_frame(x1)
-        v = ut3m.UT3Tangent(B, V)
+        v = ubv.UT3Tangent(B, V)
         # a DIFFERENT frame with the SAME masks/shape (perturb the supercores, keep masks) -> frames differ.
         B2 = ubv.UT3Frame(B.down_tucker_supercore + 0.1, B.up_tt_supercore + 0.1,
                           B.left_tt_supercore + 0.1, B.right_tt_supercore + 0.1, B.shape, B.masks)
-        v2 = ut3m.UT3Tangent(B2, tuple(c.copy() for c in V))
+        v2 = ubv.UT3Tangent(B2, tuple(c.copy() for c in V))
         with self.assertRaises(ValueError):
             v + v2
         with safety.unsafe():                                 # numerical check skipped -> no raise
@@ -300,18 +300,18 @@ class TestVectorSpace(unittest.TestCase):
         ind = ufv_masking.ufv_apply_frame_masks(ones + (B.shape, B.masks.data))   # 1 on real slots, 0 on pad
         garbage = tuple(c * i + 999.0 * (1.0 - i) for c, i in zip(B.data[:4], ind))
         B2 = ubv.UT3Frame(*garbage, B.shape, B.masks)
-        v = ut3m.UT3Tangent(B, V)
-        v2 = ut3m.UT3Tangent(B2, tuple(c.copy() for c in V))
+        v = ubv.UT3Tangent(B, V)
+        v2 = ubv.UT3Tangent(B2, tuple(c.copy() for c in V))
         w = v + v2                                            # same real content -> same frame -> no raise
         self.assertTrue(w.allclose(2.0 * v).all())
-        s = ut3m.UT3Tangent.stack_tangents([v, v2])           # stack_tangents guard masked too
+        s = ubv.UT3Tangent.stack_tangents([v, v2])           # stack_tangents guard masked too
         self.assertEqual(s.tangent_stack_shape, (2,))
 
     def test_add_requires_same_stack(self):
         x = t3.TuckerTensorTrain.randn(*_STRUCT)
         B, V = _uniform_frame(x)
-        v = ut3m.UT3Tangent(B, V)
-        vK = ut3m.UT3Tangent(B, _K_variations(B, (2,)))
+        v = ubv.UT3Tangent(B, V)
+        vK = ubv.UT3Tangent(B, _K_variations(B, (2,)))
         with self.assertRaises(ValueError):
             v + vK
 
@@ -319,8 +319,8 @@ class TestVectorSpace(unittest.TestCase):
         # tangents at bases of DIFFERENT rank -> different masks (structural) -> raises (even unsafe).
         xa = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
         xb = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 2, 2), (1, 2, 1, 1))
-        va = ut3m.UT3Tangent(*_uniform_frame(xa))
-        vb = ut3m.UT3Tangent(*_uniform_frame(xb))
+        va = ubv.UT3Tangent(*_uniform_frame(xa))
+        vb = ubv.UT3Tangent(*_uniform_frame(xb))
         with self.assertRaises(ValueError):
             va + vb
         with self.assertRaises(ValueError), safety.unsafe():   # structural -> raises even unsafe
@@ -336,7 +336,7 @@ class TestCoordinateMetricVsRagged(unittest.TestCase):
         """A random ragged tangent (not gauged) and the same coordinates packed: one vector in both layers."""
         x = t3.TuckerTensorTrain.randn(*_STRUCT, stack_shape=stack_shape)
         rv = t3m.MANIFOLD.randn(bvf.t3_orthogonal_representations(x).frame, entrywise=True)
-        return ut3m.UT3Tangent.from_t3tangent(rv), rv
+        return ubv.UT3Tangent.from_t3tangent(rv), rv
 
     def test_corewise_norm_matches_ragged(self):
         for stack_shape in [(), (2,)]:
@@ -348,7 +348,7 @@ class TestCoordinateMetricVsRagged(unittest.TestCase):
     def test_corewise_inner_matches_ragged(self):
         uv, rv = self._pair((2,))
         rw = t3m.MANIFOLD.randn(rv.frame, entrywise=True)                    # another vector at the same frame
-        uw = ut3m.UT3Tangent(uv.frame, ut3m.UT3Tangent.from_t3tangent(rw).coordinates)
+        uw = ubv.UT3Tangent(uv.frame, ubv.UT3Tangent.from_t3tangent(rw).coordinates)
         self.assertTrue(np.allclose(np.asarray(uv.coordinate_dot(uw)), np.asarray(rv.coordinate_dot(rw)),
                                     rtol=1e-12))
 
@@ -362,11 +362,11 @@ class TestCoordinateMetricVsRagged(unittest.TestCase):
         # the uniform layer is a faster ragged: garbage in the masked-out padding must not affect the norm.
         x = t3.TuckerTensorTrain.randn(*_STRUCT)
         B, V = _uniform_frame(x)
-        clean = float(ut3m.UT3Tangent(B, V).coordinate_norm())
+        clean = float(ubv.UT3Tangent(B, V).coordinate_norm())
         # clean real content (padding zeroed), then garbage ONLY in the padding
         real_only = tuple(np.where(r, c, 0.0) for c, r in zip(V, _real_slots(B, V)))
         corrupt = _corrupt_coordinates(B, real_only, 100.0)
-        self.assertTrue(np.allclose(float(ut3m.UT3Tangent(B, corrupt).coordinate_norm()), clean))
+        self.assertTrue(np.allclose(float(ubv.UT3Tangent(B, corrupt).coordinate_norm()), clean))
 
     def test_ufv_corewise_inner_backend_entry_point(self):
         # The raw-tuple backend twin `utv_corewise_inner` (which `coordinate_dot` delegates to) is a
@@ -399,20 +399,20 @@ class TestCheckersAndDimension(unittest.TestCase):
     def test_is_orthogonal_matches_frame(self):
         x = t3.TuckerTensorTrain.randn(*_STRUCT, stack_shape=(2,))
         B, V = _uniform_frame(x)
-        v = ut3m.UT3Tangent(B, V)
+        v = ubv.UT3Tangent(B, V)
         self.assertTrue(np.array_equal(np.asarray(v.frame.is_orthogonal()), np.asarray(B.is_orthogonal())))
         self.assertTrue(v.frame.is_orthogonal().all())
 
     def test_minimal_rank_checkers_delegate(self):
         x = t3.TuckerTensorTrain.randn(*_STRUCT)
         B, V = _uniform_frame(x)
-        v = ut3m.UT3Tangent(B, V)
+        v = ubv.UT3Tangent(B, V)
         self.assertEqual(bool(v.frame.has_minimal_ranks), bool(B.has_minimal_ranks))
         self.assertEqual(bool(v.frame.has_numerically_minimal_ranks()), bool(B.has_numerically_minimal_ranks()))
 
     def test_tangent_space_dimension_unstacked_int_matches_ragged(self):
         x = t3.TuckerTensorTrain.randn(*_STRUCT)
-        v = ut3m.UT3Tangent(*_uniform_frame(x))
+        v = ubv.UT3Tangent(*_uniform_frame(x))
         _p = bvf.t3_orthogonal_representations(x)
         rb, rv = _p.frame, _p.centers
         d = v.frame.tangent_space_dimension
@@ -421,7 +421,7 @@ class TestCheckersAndDimension(unittest.TestCase):
 
     def test_tangent_space_dimension_stacked_array(self):
         x = t3.TuckerTensorTrain.randn(*_STRUCT, stack_shape=(2,))
-        v = ut3m.UT3Tangent(*_uniform_frame(x))
+        v = ubv.UT3Tangent(*_uniform_frame(x))
         d = v.frame.tangent_space_dimension
         self.assertEqual(np.asarray(d).shape, (2,))
         # each base point has the same structure here, so the per-element dims agree with the ragged dim.
@@ -434,7 +434,7 @@ class TestCheckersAndDimension(unittest.TestCase):
         # K vectors share the frame -> the tangent-space dimension is per base point (shape C), not K+C.
         x = t3.TuckerTensorTrain.randn(*_STRUCT, stack_shape=(2,))
         B, _ = _uniform_frame(x)
-        v = ut3m.UT3Tangent(B, _K_variations(B, (3,)))         # stack K+C=(3,2)
+        v = ubv.UT3Tangent(B, _K_variations(B, (3,)))         # stack K+C=(3,2)
         self.assertEqual(np.asarray(v.frame.tangent_space_dimension).shape, (2,))   # == frame stack C
 
 
@@ -445,7 +445,7 @@ class TestReverseAndDtype(unittest.TestCase):
     def test_reverse_reverses_both(self):
         x = t3.TuckerTensorTrain.randn(*_STRUCT)
         B, V = _uniform_frame(x)
-        v = ut3m.UT3Tangent(B, V)
+        v = ubv.UT3Tangent(B, V)
         r = v.reverse()
         self.assertEqual(r.shape, (6, 5, 4))
         # reversing twice is identity (on the real content)
@@ -453,7 +453,7 @@ class TestReverseAndDtype(unittest.TestCase):
 
     def test_copy_is_independent(self):
         x = t3.TuckerTensorTrain.randn(*_STRUCT)
-        v = ut3m.UT3Tangent(*_uniform_frame(x))
+        v = ubv.UT3Tangent(*_uniform_frame(x))
         c = v.copy()
         self.assertTrue(c.allclose(v).all())
         self.assertIsNot(c.frame.down_tucker_supercore, v.frame.down_tucker_supercore)
@@ -461,7 +461,7 @@ class TestReverseAndDtype(unittest.TestCase):
     @unittest.skipUnless(HAS_JAX, "jax not installed")
     def test_to_jax_to_numpy_roundtrip(self):
         x = t3.TuckerTensorTrain.randn(*_STRUCT)
-        v = ut3m.UT3Tangent(*_uniform_frame(x))
+        v = ubv.UT3Tangent(*_uniform_frame(x))
         vj = v.to_jax()
         self.assertTrue(vj.contains_jax)
         vn = vj.to_numpy()
@@ -480,15 +480,15 @@ class TestConstructors(unittest.TestCase):
     def test_zeros_is_additive_identity(self):
         x = t3.TuckerTensorTrain.randn(*_STRUCT)
         B, V = _uniform_frame(x)
-        v = ut3m.UT3Tangent(B, V)
-        z = ut3m.UT3Tangent.zeros(B)
+        v = ubv.UT3Tangent(B, V)
+        z = ubv.UT3Tangent.zeros(B)
         self.assertTrue((v + z).allclose(v).all())
         self.assertTrue(np.allclose(float(z.coordinate_norm()), 0.0))
 
     def test_zeros_K_stack_masks_match_frame(self):
         x = t3.TuckerTensorTrain.randn(*_STRUCT, stack_shape=(2,))
         B, _ = _uniform_frame(x)
-        z = ut3m.UT3Tangent.zeros(B, stack_shape=(3,))
+        z = ubv.UT3Tangent.zeros(B, stack_shape=(3,))
         self.assertEqual(z.stack_shape, (3, 2))
         self.assertEqual(z.tangent_stack_shape, (3,))          # validated against the frame at construction
         self.assertTrue(np.allclose(np.asarray(z.coordinate_norm()), 0.0))
@@ -496,15 +496,15 @@ class TestConstructors(unittest.TestCase):
     def test_zeros_like(self):
         x = t3.TuckerTensorTrain.randn(*_STRUCT)
         B, _ = _uniform_frame(x)
-        v = ut3m.UT3Tangent(B, _K_variations(B, (3,)))
-        z = ut3m.UT3Tangent.zeros_like(v)
+        v = ubv.UT3Tangent(B, _K_variations(B, (3,)))
+        z = ubv.UT3Tangent.zeros_like(v)
         self.assertEqual(z.stack_shape, v.stack_shape)
         self.assertTrue(np.allclose(np.asarray(z.coordinate_norm()), 0.0))
 
     def test_unit_is_nonzero_single_entry(self):
         x = t3.TuckerTensorTrain.randn(*_STRUCT)
         B, _ = _uniform_frame(x)
-        u = ut3m.UT3Tangent.unit(B, (False, 0, (0, 0)))        # one tucker-variation entry
+        u = ubv.UT3Tangent.unit(B, (False, 0, (0, 0)))        # one tucker-variation entry
         self.assertGreater(float(u.coordinate_norm()), 0.0)
 
 
@@ -515,7 +515,7 @@ class TestPytree(unittest.TestCase):
 
     def test_flatten_unflatten_roundtrip(self):
         x = t3.TuckerTensorTrain.randn(*_STRUCT)
-        v = ut3m.UT3Tangent(*_uniform_frame(x)).to_jax()
+        v = ubv.UT3Tangent(*_uniform_frame(x)).to_jax()
         leaves, treedef = jax.tree_util.tree_flatten(v)
         v2 = jax.tree_util.tree_unflatten(treedef, leaves)
         self.assertTrue(all(np.array_equal(np.asarray(a), np.asarray(b)) for a, b in
@@ -525,7 +525,7 @@ class TestPytree(unittest.TestCase):
     def test_jit_identity_keeps_masks_concrete(self):
         # the frame flows as a traced leaf; the masks ride as static aux -> a jitted identity round-trips.
         x = t3.TuckerTensorTrain.randn(*_STRUCT)
-        v = ut3m.UT3Tangent(*_uniform_frame(x)).to_jax()
+        v = ubv.UT3Tangent(*_uniform_frame(x)).to_jax()
         out = jax.jit(lambda t: t * 2.0)(v)
         want = (v * 2.0)
         self.assertTrue(all(np.allclose(np.asarray(a), np.asarray(b)) for a, b in zip(out.coordinates, want.coordinates)))
@@ -534,7 +534,7 @@ class TestPytree(unittest.TestCase):
     def test_jit_corewise_norm(self):
         # the xnp reduction path under a trace: a stray np.* on a tracer would raise. Masks stay host.
         x = t3.TuckerTensorTrain.randn(*_STRUCT)
-        v = ut3m.UT3Tangent(*_uniform_frame(x)).to_jax()
+        v = ubv.UT3Tangent(*_uniform_frame(x)).to_jax()
         n = jax.jit(lambda t: t.coordinate_norm())(v)
         self.assertGreater(float(n), 0.0)
 
@@ -547,7 +547,7 @@ class TestStackUnstack(unittest.TestCase):
     def _v(self, stack_shape=(), K=()):
         x = t3.TuckerTensorTrain.randn(*_STRUCT, stack_shape=stack_shape)
         B, V = _uniform_frame(x)
-        return ut3m.UT3Tangent(B, _K_variations(B, K) if K else V)
+        return ubv.UT3Tangent(B, _K_variations(B, K) if K else V)
 
     # ------- tangent (K) stack -------
     def test_unstack_stack_tangents_roundtrip(self):
@@ -556,25 +556,25 @@ class TestStackUnstack(unittest.TestCase):
         self.assertEqual(len(leaves), 3)
         self.assertTrue(all(t.tangent_stack_shape == () and t.frame_stack_shape == () for t in leaves))
         self.assertTrue(all(t.frame is v.frame for t in leaves))            # one shared frame across K
-        self.assertTrue(ut3m.UT3Tangent.stack_tangents(leaves).allclose(v).all())
+        self.assertTrue(ubv.UT3Tangent.stack_tangents(leaves).allclose(v).all())
 
     def test_unstack_stack_tangents_over_frame_stack(self):
         v = self._v(stack_shape=(2,), K=(3,))                               # K+C = (3, 2)
         leaves = v.unstack_tangents()                                       # peel K=3, each leaf frame_stack=(2,)
         self.assertEqual(len(leaves), 3)
         self.assertTrue(all(t.frame_stack_shape == (2,) and t.tangent_stack_shape == () for t in leaves))
-        self.assertTrue(ut3m.UT3Tangent.stack_tangents(leaves).allclose(v).all())
+        self.assertTrue(ubv.UT3Tangent.stack_tangents(leaves).allclose(v).all())
 
     def test_stack_tangents_requires_same_frame(self):
         v = self._v(K=())
         B2 = ubv.UT3Frame(v.frame.down_tucker_supercore + 0.1, v.frame.up_tt_supercore + 0.1,
                           v.frame.left_tt_supercore + 0.1, v.frame.right_tt_supercore + 0.1,
                           v.frame.shape, v.frame.masks)
-        v2 = ut3m.UT3Tangent(B2, tuple(c.copy() for c in v.coordinates))
+        v2 = ubv.UT3Tangent(B2, tuple(c.copy() for c in v.coordinates))
         with self.assertRaises(ValueError):
-            ut3m.UT3Tangent.stack_tangents((v, v2))
+            ubv.UT3Tangent.stack_tangents((v, v2))
         with safety.unsafe():                                              # numerical check skipped
-            self.assertEqual(ut3m.UT3Tangent.stack_tangents((v, v2)).tangent_stack_shape, (2,))
+            self.assertEqual(ubv.UT3Tangent.stack_tangents((v, v2)).tangent_stack_shape, (2,))
 
     # ------- frame (C) stack -------
     def test_unstack_stack_frame_roundtrip(self):
@@ -582,19 +582,19 @@ class TestStackUnstack(unittest.TestCase):
         leaves = v.unstack_frame()                                          # peel C=2, each leaf tangent_stack=(3,)
         self.assertEqual(len(leaves), 2)
         self.assertTrue(all(t.frame_stack_shape == () and t.tangent_stack_shape == (3,) for t in leaves))
-        self.assertTrue(ut3m.UT3Tangent.stack_frame(leaves).allclose(v).all())
+        self.assertTrue(ubv.UT3Tangent.stack_frame(leaves).allclose(v).all())
 
     def test_stack_frame_requires_matching_padded_dims_and_K(self):
         a = self._v(stack_shape=(), K=())
         # different tangent stack K -> reject
         b = self._v(stack_shape=(), K=(2,))
         with self.assertRaises(ValueError):
-            ut3m.UT3Tangent.stack_frame((a, b))
+            ubv.UT3Tangent.stack_frame((a, b))
 
     # ------- varying ranks across C (the rank-sweep use case) -------
     def test_stack_frame_varying_C_ranks(self):
         us, rs = _hetero_tangents()
-        stacked = ut3m.UT3Tangent.stack_frame(us)                          # different frame ranks in one C batch
+        stacked = ubv.UT3Tangent.stack_frame(us)                          # different frame ranks in one C batch
         self.assertEqual(stacked.frame_stack_shape, (2,))
         # per-element tangent-space dims differ and match the per-model ragged dims
         dims = np.asarray(stacked.frame.tangent_space_dimension)
@@ -607,7 +607,7 @@ class TestStackUnstack(unittest.TestCase):
 
     def test_varying_C_corewise_norm_per_element_vs_ragged(self):
         us, rs = _hetero_tangents()
-        stacked = ut3m.UT3Tangent.stack_frame(us)
+        stacked = ubv.UT3Tangent.stack_frame(us)
         un = np.asarray(stacked.coordinate_norm())
         self.assertTrue(np.allclose(un, [float(rs[0].coordinate_norm()), float(rs[1].coordinate_norm())]))
 
@@ -630,7 +630,7 @@ class TestStackUnstack(unittest.TestCase):
     def test_sum_tangents_single_axis(self):
         x = t3.TuckerTensorTrain.randn(*_STRUCT)
         B, _ = _uniform_frame(x)
-        v = ut3m.UT3Tangent(B, _K_variations(B, (2, 3)))                   # K = (2, 3)
+        v = ubv.UT3Tangent(B, _K_variations(B, (2, 3)))                   # K = (2, 3)
         s = v.sum_tangents(axis=0)                                         # sum the outer K axis -> K=(3,)
         self.assertEqual(s.tangent_stack_shape, (3,))
         # cross-check against an explicit sum over that axis of the masked supercores
@@ -640,7 +640,7 @@ class TestStackUnstack(unittest.TestCase):
     @unittest.skipUnless(HAS_JAX, "jax not installed")
     def test_stack_frame_jax_supercores_host_masks(self):
         us, _ = _hetero_tangents()
-        stacked = ut3m.UT3Tangent.stack_frame([t.to_jax() for t in us])
+        stacked = ubv.UT3Tangent.stack_frame([t.to_jax() for t in us])
         import t3toolbox.backend.base.common as common
         self.assertTrue(stacked.contains_jax)
         self.assertTrue(all(common.is_jax_ndarray(sc) for sc in stacked.coordinates + stacked.frame.supercores))
@@ -707,7 +707,7 @@ class TestDoubledRankToDense(unittest.TestCase):
             p = _uniform_point(t3.TuckerTensorTrain.randn(*s))
             for shift in (False, True):
                 with self.subTest(s=s, shift=shift):
-                    self._check(p, ut3m.UT3Tangent(p.frame, p.centers), shift)
+                    self._check(p, ubv.UT3Tangent(p.frame, p.centers), shift)
 
     def test_frame_and_tangent_stacks(self):
         # all of _CONFIGS: C / K / K+C / forced-pad / multi-axis C / multi-axis K (D, E)
@@ -719,14 +719,14 @@ class TestDoubledRankToDense(unittest.TestCase):
 
     def test_varying_C_ranks(self):
         ps, us, _, _ = _hetero_points()
-        x, v = ubv.UT3BasePoint.stack(ps), ut3m.UT3Tangent.stack_frame(us)   # different ranks across C
+        x, v = ubv.UT3BasePoint.stack(ps), ubv.UT3Tangent.stack_frame(us)   # different ranks across C
         for shift in (False, True):
             with self.subTest(shift=shift):
                 self._check(x, v, shift)
 
     def test_to_ut3_is_doubled_uniform_t3(self):
         B, V = _uniform_frame(t3.TuckerTensorTrain.randn(*_STRUCT))
-        du = ut3m.UT3Tangent(B, V).to_ut3()
+        du = ubv.UT3Tangent(B, V).to_ut3()
         self.assertIsInstance(du, ut3.UniformTuckerTensorTrain)
         self.assertEqual(du.n, B.nD + B.nU)                                # doubled Tucker padding
         self.assertEqual(du.r, B.rL + B.rR)                                # doubled TT bond padding
@@ -757,7 +757,7 @@ class TestDoubledRankToDense(unittest.TestCase):
     def test_jit_to_dense(self):
         # the doubled build + dense under a trace: supercores flow through xnp, masks stay host constants.
         B, V = _uniform_frame(t3.TuckerTensorTrain.randn(*_STRUCT))
-        v = ut3m.UT3Tangent(B, V).to_jax()
+        v = ubv.UT3Tangent(B, V).to_jax()
         dense = jax.jit(lambda t: t.to_dense())(v)
         self.assertTrue(np.allclose(np.asarray(dense), np.asarray(v.to_numpy().to_dense()), atol=1e-5))
 
@@ -811,23 +811,23 @@ class TestExactMasks(unittest.TestCase):
                   if fp else ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn(*_STRUCT, stack_shape=ss)))
             pv = self.utv_operations.utv_project_ut3_onto_tangent_space(B.data, xu.data)
             with self.subTest(ss=ss, fp=fp):
-                self.assertTrue(all(np.array_equal(a, b) for a, b in zip(pv[3], ut3m.UT3Tangent.zeros(B)._variations[3])))
+                self.assertTrue(all(np.array_equal(a, b) for a, b in zip(pv[3], ubv.UT3Tangent.zeros(B)._variations[3])))
 
     def test_stack_unstack_preserves_masks(self):
         # full unstack then restack: the masks must round-trip exactly (array-level, not just dense)
         v = _make_tangent((2,), (3,))
         for leaf in _full_unstack(v):
-            back = ut3m.UT3Tangent.from_t3tangent(leaf.to_t3tangent())
+            back = ubv.UT3Tangent.from_t3tangent(leaf.to_t3tangent())
             self.assertEqual(back.frame.masks, leaf.frame.masks)
         # varying-C stack_frame preserves each element's (different) masks
         us, _ = _hetero_tangents()
-        stacked = ut3m.UT3Tangent.stack_frame(us)
+        stacked = ubv.UT3Tangent.stack_frame(us)
         for i, leaf in enumerate(stacked.unstack_frame()):
             self.assertEqual(leaf.frame.masks, us[i].frame.masks)
 
     def test_doubled_masks_varying_C(self):
         us, _ = _hetero_tangents()
-        v = ut3m.UT3Tangent.stack_frame(us)
+        v = ubv.UT3Tangent.stack_frame(us)
         exp_tk, exp_tt = _expected_doubled_masks(v.frame)
         du = v.to_ut3()
         self.assertTrue(np.array_equal(du.masks.tucker_edge_mask, exp_tk))
@@ -848,7 +848,7 @@ class TestGarbageInputRobustness(unittest.TestCase):
         for ss, K, fp in _CONFIGS:
             x, v = _make_point_tangent(ss, K, fp)
             xc = _corrupt(x)
-            vc = ut3m.UT3Tangent(xc.frame, _corrupt_coordinates(xc.frame, v.coordinates))
+            vc = ubv.UT3Tangent(xc.frame, _corrupt_coordinates(xc.frame, v.coordinates))
             for shift in (False, True):
                 clean = np.asarray((_shifted(x, v) if shift else v).to_dense())
                 dirty = np.asarray((_shifted(xc, vc) if shift else vc).to_dense())
@@ -872,8 +872,8 @@ class TestGarbageInputRobustness(unittest.TestCase):
                 v = _make_tangent(ss, K, fp)
                 vc = _corrupt(v)
                 proj = getattr(self.utv_operations, which)
-                clean = np.asarray(ut3m.UT3Tangent(v.frame, proj(v.frame.data, v._variations)[:2]).to_dense())
-                dirty = np.asarray(ut3m.UT3Tangent(
+                clean = np.asarray(ubv.UT3Tangent(v.frame, proj(v.frame.data, v._variations)[:2]).to_dense())
+                dirty = np.asarray(ubv.UT3Tangent(
                     v.frame, proj(vc.frame.data, vc._variations)[:2]).to_dense())
                 with self.subTest(which=which, ss=ss, K=K, fp=fp):
                     self.assertTrue(np.allclose(clean, dirty, atol=1e-9))
@@ -892,9 +892,9 @@ class TestGarbageInputRobustness(unittest.TestCase):
             B, _ = _frame(t3.TuckerTensorTrain.randn(*_STRUCT, stack_shape=ss), force_pad=fp)
             xt = t3.TuckerTensorTrain.randn(*_STRUCT, stack_shape=ss)
             xu = ut3.UniformTuckerTensorTrain.from_t3(xt, **_PAD_T3) if fp else ut3.UniformTuckerTensorTrain.from_t3(xt)
-            clean = np.asarray(ut3m.UT3Tangent(B, self.utv_operations.utv_project_ut3_onto_tangent_space(B.data, xu.data)[:2]).to_dense())
+            clean = np.asarray(ubv.UT3Tangent(B, self.utv_operations.utv_project_ut3_onto_tangent_space(B.data, xu.data)[:2]).to_dense())
             Bc = _corrupt(B)
-            dirty = np.asarray(ut3m.UT3Tangent(Bc, self.utv_operations.utv_project_ut3_onto_tangent_space(Bc.data, _corrupt(xu).data)[:2]).to_dense())
+            dirty = np.asarray(ubv.UT3Tangent(Bc, self.utv_operations.utv_project_ut3_onto_tangent_space(Bc.data, _corrupt(xu).data)[:2]).to_dense())
             with self.subTest(ss=ss, fp=fp):
                 self.assertTrue(np.allclose(clean, dirty, atol=1e-9))
 
@@ -951,7 +951,7 @@ class TestRetract(unittest.TestCase):
 
     def test_varying_C_ranks(self):
         ps, us, _, _ = _hetero_points()
-        self._check(ubv.UT3BasePoint.stack(ps), ut3m.UT3Tangent.stack_frame(us))
+        self._check(ubv.UT3BasePoint.stack(ps), ubv.UT3Tangent.stack_frame(us))
 
     @unittest.skipUnless(HAS_JAX, "jax not installed")
     def test_jit_retract(self):
@@ -968,7 +968,7 @@ class TestRetract(unittest.TestCase):
 
         dense = np.asarray(jax.jit(f)(Bj.data[0], Bj.data[1], Bj.data[2], Bj.data[3], Vj[0], Vj[1], Cj[0], Cj[1]))
         ref = np.asarray(_wrap_ut3(self.utv_operations.utv_retract(
-            B.data, x.centers, ut3m.UT3Tangent(B, V)._variations)).to_dense())   # float64 ground truth
+            B.data, x.centers, ubv.UT3Tangent(B, V)._variations)).to_dense())   # float64 ground truth
         self.assertTrue(np.allclose(dense, ref, rtol=1e-3, atol=1e-3))              # jit is float32
 
 
@@ -983,7 +983,7 @@ class TestGauge(unittest.TestCase):
 
     def _gauged_tangent(self, v, which):  # apply a backend gauge projection -> a new UT3Tangent
         proj = getattr(self.utv_operations, which)
-        return ut3m.UT3Tangent(v.frame, proj(v.frame.data, v._variations)[:2])
+        return ubv.UT3Tangent(v.frame, proj(v.frame.data, v._variations)[:2])
 
     def _ragged(self, leaf):
         return leaf.to_t3tangent()
@@ -991,7 +991,7 @@ class TestGauge(unittest.TestCase):
     def test_gauge_residual_matches_ragged(self):
         for ss in [(), (2,)]:
             B, V = _uniform_frame(t3.TuckerTensorTrain.randn(*_STRUCT, stack_shape=ss))
-            v = ut3m.UT3Tangent(B, V)
+            v = ubv.UT3Tangent(B, V)
             ures = np.asarray(v.gauge_residual()).reshape(-1)
             for i, leaf in enumerate(_full_unstack(v)):
                 with self.subTest(ss=ss, i=i):
@@ -999,7 +999,7 @@ class TestGauge(unittest.TestCase):
 
     def test_is_gauged_false_then_true(self):
         B, V = _uniform_frame(t3.TuckerTensorTrain.randn(*_STRUCT))
-        v = ut3m.UT3Tangent(B, V)
+        v = ubv.UT3Tangent(B, V)
         self.assertFalse(bool(v.is_gauged().all()))                         # random variations: ungauged
         for which in ('utv_orthogonal_gauge_projection', 'utv_oblique_gauge_projection'):
             with self.subTest(which=which):
@@ -1032,7 +1032,7 @@ class TestGauge(unittest.TestCase):
 
     def test_varying_C(self):
         us, rs = _hetero_tangents()
-        v = ut3m.UT3Tangent.stack_frame(us)
+        v = ubv.UT3Tangent.stack_frame(us)
         # per-element residual matches each ragged model
         ures = np.asarray(v.gauge_residual())
         self.assertTrue(np.allclose(ures, [float(np.asarray(r.gauge_residual())) for r in rs]))
@@ -1046,9 +1046,9 @@ class TestGauge(unittest.TestCase):
     @unittest.skipUnless(HAS_JAX, "jax not installed")
     def test_jit_gauge(self):
         B, V = _uniform_frame(t3.TuckerTensorTrain.randn(*_STRUCT))
-        v = ut3m.UT3Tangent(B, V).to_jax()
+        v = ubv.UT3Tangent(B, V).to_jax()
         res = jax.jit(lambda t: t.gauge_residual())(v)                        # gauge_residual under a trace
-        self.assertTrue(np.allclose(float(res), float(ut3m.UT3Tangent(B, V).gauge_residual()), atol=1e-4))
+        self.assertTrue(np.allclose(float(res), float(ubv.UT3Tangent(B, V).gauge_residual()), atol=1e-4))
 
     @unittest.skipUnless(HAS_JAX, "jax not installed")
     def test_jit_oblique_scan(self):
@@ -1062,10 +1062,10 @@ class TestGauge(unittest.TestCase):
         def f(u, dn, lt, rt, tk, tt):
             bd = (u, dn, lt, rt, bsh, bmk)
             vd = self.utv_operations.utv_oblique_gauge_projection(bd, (tk, tt, vsh, vmk))
-            return ut3m.UT3Tangent(ubv._frame_of(bd), tuple(vd[:2])).to_dense()
+            return ubv.UT3Tangent(ubv._frame_of(bd), tuple(vd[:2])).to_dense()
 
         dense = np.asarray(jax.jit(f)(Bj.data[0], Bj.data[1], Bj.data[2], Bj.data[3], Vj[0], Vj[1]))
-        ref = np.asarray(ut3m.UT3Tangent(B, V).to_dense())                  # oblique preserves the tangent
+        ref = np.asarray(ubv.UT3Tangent(B, V).to_dense())                  # oblique preserves the tangent
         self.assertTrue(np.allclose(dense, ref, rtol=1e-3, atol=1e-3))
 
 
@@ -1081,7 +1081,7 @@ class TestProjectOntoTangent(unittest.TestCase):
     def _check_pair(self, p, x):  # p, x: ragged TuckerTensorTrains (same shape); project x onto tangent at p's frame
         B = ubv.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(p)).frame
         xu = ut3.UniformTuckerTensorTrain.from_t3(x)
-        uv = ut3m.UT3Tangent(B, self.utv_operations.utv_project_ut3_onto_tangent_space(B.data, xu.data)[:2])
+        uv = ubv.UT3Tangent(B, self.utv_operations.utv_project_ut3_onto_tangent_space(B.data, xu.data)[:2])
         rb = B.to_t3frame()
         rvar = self.tops.tv_project_t3_onto_tangent_space(rb.data, x.data)
         rd = t3m.T3Tangent(rb, tuple(rvar)).to_dense()
@@ -1103,7 +1103,7 @@ class TestProjectOntoTangent(unittest.TestCase):
             ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn(S, (2, 3, 2), (1, 2, 2, 1), stack_shape=(2,)))).frame
         xs = t3.TuckerTensorTrain.randn(S, (2, 3, 2), (1, 2, 2, 1), stack_shape=(2,))
         xu = ut3.UniformTuckerTensorTrain.from_t3(xs)
-        uv = ut3m.UT3Tangent(B, self.utv_operations.utv_project_ut3_onto_tangent_space(B.data, xu.data)[:2])
+        uv = ubv.UT3Tangent(B, self.utv_operations.utv_project_ut3_onto_tangent_space(B.data, xu.data)[:2])
         ud = np.asarray(uv.to_dense())
         rb_tree, x_tree = B.to_t3frame(), xs.unstack()
         for i in range(2):
@@ -1123,7 +1123,7 @@ class TestProjectOntoTangent(unittest.TestCase):
             xs.append((ut3.UniformTuckerTensorTrain.from_t3(x, N=6, n=4, r=3), x))
         B = ubv.UT3Frame.stack(bases)
         xu = ut3.UniformTuckerTensorTrain.stack([xe[0] for xe in xs])
-        uv = ut3m.UT3Tangent(B, self.utv_operations.utv_project_ut3_onto_tangent_space(B.data, xu.data)[:2])
+        uv = ubv.UT3Tangent(B, self.utv_operations.utv_project_ut3_onto_tangent_space(B.data, xu.data)[:2])
         ud = np.asarray(uv.to_dense())
         for i in range(2):
             rvar = self.tops.tv_project_t3_onto_tangent_space(bases[i].to_t3frame().data, xs[i][1].data)
@@ -1140,10 +1140,10 @@ class TestProjectOntoTangent(unittest.TestCase):
 
         def f(u, dn, lt, rt, xtk, xtt):
             vd = self.utv_operations.utv_project_ut3_onto_tangent_space((u, dn, lt, rt, bsh, bmk), (xtk, xtt, xsh, xmk))
-            return ut3m.UT3Tangent(ubv._frame_of((u, dn, lt, rt, bsh, bmk)), tuple(vd[:2])).to_dense()
+            return ubv.UT3Tangent(ubv._frame_of((u, dn, lt, rt, bsh, bmk)), tuple(vd[:2])).to_dense()
 
         dense = np.asarray(jax.jit(f)(B.data[0], B.data[1], B.data[2], B.data[3], xu.data[0], xu.data[1]))
-        ref = np.asarray(ut3m.UT3Tangent(B.to_numpy(), self.utv_operations.utv_project_ut3_onto_tangent_space(
+        ref = np.asarray(ubv.UT3Tangent(B.to_numpy(), self.utv_operations.utv_project_ut3_onto_tangent_space(
             B.to_numpy().data, xu.to_numpy().data)[:2]).to_dense())
         self.assertTrue(np.allclose(dense, ref, rtol=1e-3, atol=1e-3))
 
@@ -1155,7 +1155,7 @@ class TestCrossLayerConverters(unittest.TestCase):
 
     def test_to_t3tangent_unstacked(self):
         p = _uniform_point(t3.TuckerTensorTrain.randn(*_STRUCT))
-        v = ut3m.UT3Tangent(p.frame, p.centers)
+        v = ubv.UT3Tangent(p.frame, p.centers)
         rt = v.to_t3tangent()
         self.assertIsInstance(rt, t3m.T3Tangent)
         rx = p.to_t3basepoint()
@@ -1166,16 +1166,16 @@ class TestCrossLayerConverters(unittest.TestCase):
     def test_roundtrip_preserves_tangent(self):
         for ss, K in [((), ()), ((2,), ()), ((), (3,))]:
             B, V = _uniform_frame(t3.TuckerTensorTrain.randn(*_STRUCT, stack_shape=ss))
-            v = ut3m.UT3Tangent(B, _K_variations(B, K) if K else V)
+            v = ubv.UT3Tangent(B, _K_variations(B, K) if K else V)
             # for a stacked v, to_t3tangent is a tree -> round-trip per leaf
             for leaf in _full_unstack(v):
-                back = ut3m.UT3Tangent.from_t3tangent(leaf.to_t3tangent())
+                back = ubv.UT3Tangent.from_t3tangent(leaf.to_t3tangent())
                 with self.subTest(ss=ss, K=K):
                     self.assertLess(float(np.linalg.norm(np.asarray(back.to_dense()) - np.asarray(leaf.to_dense()))), 1e-10)
 
     def test_to_t3tangent_stacked_tree(self):
         B, V = _uniform_frame(t3.TuckerTensorTrain.randn(*_STRUCT))
-        v = ut3m.UT3Tangent(B, _K_variations(B, (3,)))
+        v = ubv.UT3Tangent(B, _K_variations(B, (3,)))
         tree = v.to_t3tangent()
         self.assertEqual(len(tree), 3)
         vd = np.asarray(v.to_dense())
@@ -1186,14 +1186,14 @@ class TestCrossLayerConverters(unittest.TestCase):
         x = t3.TuckerTensorTrain.randn(*_STRUCT)
         rb = bvf.t3_orthogonal_representations(x).frame
         rt = t3m.MANIFOLD.randn(rb, stack_shape=(3,), entrywise=True)
-        u = ut3m.UT3Tangent.from_t3tangent(rt)
+        u = ubv.UT3Tangent.from_t3tangent(rt)
         self.assertEqual(u.stack_shape, (3,))
         ud = np.asarray(u.to_dense())
         self.assertTrue(np.allclose(ud, np.asarray(rt.to_dense()), atol=1e-10))
 
     def test_varying_C_to_t3tangent_tree(self):
         us, rs = _hetero_tangents()
-        v = ut3m.UT3Tangent.stack_frame(us)
+        v = ubv.UT3Tangent.stack_frame(us)
         tree = v.to_t3tangent()                                             # different ranks per element
         self.assertEqual(len(tree), 2)
         for i in range(2):
@@ -1206,8 +1206,8 @@ class TestCrossLayerConverters(unittest.TestCase):
         np.random.seed(0)
         F = bvf.t3_orthogonal_representations(t3.TuckerTensorTrain.randn((5, 6, 7), (3, 6, 2), (1, 2, 5, 1))).frame
         v = t3m.MANIFOLD.project_ambient(F, t3.TuckerTensorTrain.randn((5, 6, 7), (5, 6, 7), (1, 5, 7, 1)))
-        for name, uv in (('positional', ut3m.UT3Tangent.from_t3tangent(v, 8, 7, 5, 6, 3)),
-                         ('keywords', ut3m.UT3Tangent.from_t3tangent(v, N=8, nD=7, nU=5, rL=6, rR=3))):
+        for name, uv in (('positional', ubv.UT3Tangent.from_t3tangent(v, 8, 7, 5, 6, 3)),
+                         ('keywords', ubv.UT3Tangent.from_t3tangent(v, N=8, nD=7, nU=5, rL=6, rR=3))):
             with self.subTest(call=name):
                 self.assertEqual((uv.frame.down_tucker_supercore.shape, uv.frame.up_tt_supercore.shape),
                                  ((3, 7, 8), (3, 6, 5, 3)))
@@ -1240,23 +1240,32 @@ def _per_element_scalar(testcase, v, u_arr, rop, atol=1e-9):
         testcase.assertTrue(np.allclose(uf[i], float(rop(leaf.to_t3tangent())), atol=atol))
 
 
-def _make_corewise_tangent(stack_shape=(), K=(), force_pad=False, seed=0):
-    """A random tangent at the corewise ``(B, G, G, G)`` frame of a (possibly stacked) random point."""
+def _make_corewise(stack_shape=(), K=(), force_pad=False, seed=0, zero_padding=None):
+    """A (possibly stacked) random uniform point and a corewise vector at it, with a stack ``K``."""
     np.random.seed(seed)
     x = t3.TuckerTensorTrain.randn(*_STRUCT, stack_shape=stack_shape)
     xu = ut3.UniformTuckerTensorTrain.from_t3(x, **_PAD_T3) if force_pad else ut3.UniformTuckerTensorTrain.from_t3(x)
-    return ut3m.UNIFORM_COREWISE.randn(ut3m.UNIFORM_COREWISE.frame(xu), stack_shape=K)
+    return xu, t3m.COREWISE.randn(xu, K, zero_padding=zero_padding)
 
 
-def _hetero_corewise(seed=0):
-    """Corewise tangents at DIFFERENT frame ranks (the varying-C case), padded to common dims so they stack."""
-    np.random.seed(seed)
-    us = []
-    for s in _HETERO:
-        xu = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn(*s),
-                                                  N=_HETERO_PAD['N'], n=_HETERO_PAD['nD'], r=_HETERO_PAD['rL'])
-        us.append(ut3m.UNIFORM_COREWISE.randn(ut3m.UNIFORM_COREWISE.frame(xu)))
-    return us
+def _corewise_real(v):
+    """The real entries of a uniform corewise vector, per element of its whole stack: a flat list of ragged
+    ``(dB, dG)`` (row-major), read through its masks like the cores of a uniform T3."""
+    data = ut3.UniformTuckerTensorTrain(v.coordinates[0], v.coordinates[1], v.shape, ut3.UT3Masks(*v._full_masks))
+    out = [data] if not v.stack_shape else _flatten_tree(data.to_t3())
+    return [y.data if isinstance(y, t3.TuckerTensorTrain) else y.to_t3().data for y in out]
+
+
+def _flatten_tree(tree):
+    if isinstance(tree, t3.TuckerTensorTrain):
+        return [tree]
+    return [leaf for sub in tree for leaf in _flatten_tree(sub)]
+
+
+def _point_list(xu, K):
+    """The ragged point of each element of a ``K + C`` stack at the uniform point ``xu`` (stack ``C``), row-major."""
+    pts = [xu.to_t3()] if not xu.stack_shape else _flatten_tree(xu.to_t3())
+    return [pts[i % len(pts)] for i in range(int(np.prod(K, dtype=int)) * len(pts))]
 
 
 class TestUniformManifoldGeometry(unittest.TestCase):
@@ -1266,11 +1275,11 @@ class TestUniformManifoldGeometry(unittest.TestCase):
     orthonormal-frame precondition. The metric gauges its operands: it never refuses an ungauged tangent."""
     def setUp(self):
         np.random.seed(0)
-        self.M, self.C, self.RM = t3m.MANIFOLD, ut3m.UNIFORM_COREWISE, t3m.MANIFOLD
+        self.M, self.C, self.RM = t3m.MANIFOLD, t3m.COREWISE, t3m.MANIFOLD
 
     def _varying_C(self):
         ps, us, _, _ = _hetero_points()
-        return ubv.UT3BasePoint.stack(ps), ut3m.UT3Tangent.stack_frame(us)    # orthogonal frames, different ranks
+        return ubv.UT3BasePoint.stack(ps), ubv.UT3Tangent.stack_frame(us)    # orthogonal frames, different ranks
 
     def test_base_point(self):
         for ss in [(), (2,), (2, 3)]:
@@ -1354,8 +1363,8 @@ class TestUniformManifoldGeometry(unittest.TestCase):
                 np.random.seed(4)
                 x = t3.TuckerTensorTrain.randn(*_STRUCT, stack_shape=ss)
                 x2 = t3.TuckerTensorTrain.randn(*_STRUCT, stack_shape=ss)
-                gv_r = _ragged_riesz(t3m.COREWISE.randn(self.RM.base_point(x).frame))   # gauged ragged tangent, stack ss
-                v_u = ut3m.UT3Tangent.from_t3tangent(gv_r)                     # same data, uniform-padded
+                gv_r = _ragged_riesz(t3m.MANIFOLD.randn(self.RM.base_point(x).frame, entrywise=True))   # gauged ragged tangent, stack ss
+                v_u = ubv.UT3Tangent.from_t3tangent(gv_r)                     # same data, uniform-padded
                 b2u = self.M.base_point(ut3.UniformTuckerTensorTrain.from_t3(x2)).frame
                 tu = np.asarray(self.M.transport(v_u, b2u).to_dense())
                 tr = np.asarray(self.RM.transport(gv_r, self.RM.base_point(x2).frame).to_dense())
@@ -1375,9 +1384,9 @@ class TestUniformManifoldGeometry(unittest.TestCase):
         # its result depends on the tensor x + v only)
         x = t3.TuckerTensorTrain.randn(*_STRUCT)
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
-        cframe = self.C.frame(ux)                                              # the non-orthogonal (B,G,G,G) frame
+        cframe = ubv._frame_of(ufv_conversions.ut3_corewise_frame(ux.data))    # the non-orthogonal (B,G,G,G) frame
         self.assertFalse(bool(cframe.is_orthogonal().all()))
-        v = ut3m.UT3Tangent.zeros(cframe)
+        v = ubv.UT3Tangent.zeros(cframe)
         ops = (lambda: self.M.riesz(ubv.UT3Cotangent(cframe, v.coordinates)), lambda: v.gauged(),
                lambda: self.M.inner(v, v), lambda: self.M.norm(v), lambda: self.M.randn(cframe))
         for op in ops:
@@ -1388,108 +1397,116 @@ class TestUniformManifoldGeometry(unittest.TestCase):
                 op()
 
 
-class TestUniformCorewiseGeometry(unittest.TestCase):
-    """3b-5: UNIFORM_COREWISE (the Euclidean core-parameter geometry) verified against the ragged
-    t3m.COREWISE -- frame (the (B,G,G,G) frame + EXACT masks) / project (identity) / inner / norm / additive
-    retract -- across _CONFIGS and the varying-C rank sweep."""
-    def setUp(self):
-        np.random.seed(0)
-        self.C, self.RC = ut3m.UNIFORM_COREWISE, t3m.COREWISE
-
-    def test_frame_dense_and_masks(self):
-        for ss in [(), (2,), (2, 3)]:
-            with self.subTest(ss=ss):
-                x = t3.TuckerTensorTrain.randn(*_STRUCT, stack_shape=ss)
-                xu = ut3.UniformTuckerTensorTrain.from_t3(x)
-                cb = self.C.frame(xu)
-                # the point of the (B, G, G, G) frame: the additive retraction of the zero step
-                self.assertTrue(np.allclose(np.asarray(self.C.retract(ut3m.UT3Tangent.zeros(cb)).to_dense()),
-                                            np.asarray(x.to_dense())))
-                # EXACT masks: down == up == tucker_edge_mask; left == right == tt_edge_mask (no slicing)
-                tkm, ttm = xu.masks.data
-                self.assertTrue(np.array_equal(cb.masks.down_mask, tkm))
-                self.assertTrue(np.array_equal(cb.masks.up_mask, tkm))
-                self.assertTrue(np.array_equal(cb.masks.frame_left_mask, ttm))
-                self.assertTrue(np.array_equal(cb.masks.frame_right_mask, ttm))
-
-    def test_project_is_identity(self):
-        """The identity on the real slots, at the SAME frame object."""
-        frame = _make_corewise_tangent().frame
-        v = self.C.randn(frame, zero_padding=False)                        # the raw draw: junk in the padding
-        p = self.C.project(v)
-        self.assertIs(p.frame, v.frame)
-        real = _real_slots(frame, v.coordinates)
-        for a, b, r in zip(p.coordinates, v.coordinates, real):
-            self.assertTrue(np.array_equal(a[r], b[r]))
+class TestUniformManifoldRandnPadding(unittest.TestCase):
 
     def test_randn_zero_padding_keyword(self):
-        """randn of the uniform geometries (plain and shared): by default the padding is exactly zero;
+        """randn of the uniform manifold geometries (plain and shared): by default the padding is exactly zero;
         with zero_padding=False it is the raw draw's (the same seed); the real slots are identical in both (for the
-        manifold, the gauged values); the frame is the given object. Ranks vary over C = (2,); the tangent stack
-        is K = (3,)."""
+        plain manifold, the gauged values of the draw); the frame is the given object. Ranks vary over C = (2,); the
+        tangent stack is K = (3,)."""
         np.random.seed(0)
         x = ut3.UniformTuckerTensorTrain.randn((6, 6, 7), np.array([[3, 3], [3, 3], [2, 3]]),
                                                np.array([[1, 1], [2, 3], [2, 3], [1, 1]]), stack_shape=(2,))
         K = (3,)
-        M, SM = t3m.MANIFOLD, sg.shared(t3m.MANIFOLD, (0, 0, 1))
-        SC = sg.shared(ut3m.UNIFORM_COREWISE, (0, 0, 1))
+        M, SM = t3m.MANIFOLD, t3m.shared(t3m.MANIFOLD, (0, 0, 1))
         point = M.base_point(x)
         with safety.unsafe():                       # x is not tied: the shared geometry's tie check is skipped
             spoint = SM.base_point(x)
         geoms = {'manifold': (point.frame, lambda **kw: M.randn(point.frame, K, **kw)),
-                 'corewise': (self.C.frame(x), None),
-                 'shared manifold': (spoint.frame, lambda **kw: SM.randn(spoint, K, **kw)),
-                 'shared corewise': (SC.frame(x), None)}
-        coregeoms = {'corewise': self.C, 'shared corewise': SC}
-        for gname, (frame, make) in geoms.items():
-            if gname in coregeoms:
-                geom = coregeoms[gname]
-                at = geom.randn(frame, stack_shape=K)
-                makes = {'randn': lambda **kw: geom.randn(frame, stack_shape=K, **kw),
-                         'randn_like': lambda **kw: geom.randn_like(at, **kw)}
-            else:
-                makes = {'randn': make}
-            for fname, mk in makes.items():
-                with self.subTest(geometry=gname, function=fname):
-                    shapes = frame.coordinate_shapes
-                    np.random.seed(7)
-                    raw = tuple(np.random.randn(*((s[0],) + K + frame.stack_shape + tuple(s[1:]))) for s in shapes)
-                    with safety.unsafe() if gname.startswith('shared') else safety.safe():
-                        np.random.seed(7); clean = mk()
-                        np.random.seed(7); junk = mk(zero_padding=False)
-                    self.assertIs(clean.frame, frame)
-                    self.assertIs(junk.frame, frame)
-                    self.assertEqual(junk.stack_shape, K + (2,))
-                    real = _real_slots(frame, clean.coordinates)
-                    self.assertFalse(all(m.all() for m in real))                 # there is padding
-                    if gname == 'manifold':                                       # the gauged values
-                        want = _uniform_riesz(ut3m.UT3Tangent(frame, raw)).coordinates
-                        self.assertTrue(bool(junk.is_gauged().all()))
-                    elif gname == 'corewise':                                     # the raw draw itself
-                        want = raw
-                    else:
-                        want = clean.coordinates
-                    for c, j, r, w, m in zip(clean.coordinates, junk.coordinates, raw, want, real):
-                        self.assertTrue(np.array_equal(c[m], j[m]))              # the real slots: identical
-                        self.assertTrue(np.array_equal(j[m], np.asarray(w)[m]))
-                        self.assertTrue(np.all(c[~m] == 0))                      # default: zero padding
-                        self.assertTrue(np.array_equal(j[~m], r[~m]))            # False: the raw draw's padding
-                        self.assertTrue(np.any(j[~m] != 0))
+                 'shared manifold': (spoint.frame, lambda **kw: SM.randn(spoint, K, **kw))}
+        for gname, (frame, mk) in geoms.items():
+            with self.subTest(geometry=gname):
+                shapes = frame.coordinate_shapes
+                np.random.seed(7)
+                raw = tuple(np.random.randn(*((s[0],) + K + frame.stack_shape + tuple(s[1:]))) for s in shapes)
+                with safety.unsafe() if gname.startswith('shared') else safety.safe():
+                    np.random.seed(7); clean = mk()
+                    np.random.seed(7); junk = mk(zero_padding=False)
+                self.assertIs(clean.frame, frame)
+                self.assertIs(junk.frame, frame)
+                self.assertEqual(junk.stack_shape, K + (2,))
+                real = _real_slots(frame, clean.coordinates)
+                self.assertFalse(all(m.all() for m in real))                 # there is padding
+                if gname == 'manifold':                                       # the gauged values
+                    want = _uniform_riesz(ubv.UT3Tangent(frame, raw)).coordinates
+                    self.assertTrue(bool(junk.is_gauged().all()))
+                else:
+                    want = clean.coordinates
+                for c, j, r, w, m in zip(clean.coordinates, junk.coordinates, raw, want, real):
+                    self.assertTrue(np.array_equal(c[m], j[m]))              # the real slots: identical
+                    self.assertTrue(np.array_equal(j[m], np.asarray(w)[m]))
+                    self.assertTrue(np.all(c[~m] == 0))                      # default: zero padding
+                    self.assertTrue(np.array_equal(j[~m], r[~m]))            # False: the raw draw's padding
+                    self.assertTrue(np.any(j[~m] != 0))
+
+
+class TestUniformCorewiseGeometry(unittest.TestCase):
+    """COREWISE on the uniform layer against the same geometry on the ragged layer, per stack element, across _CONFIGS:
+    base_point (the point), riesz (the identity: every entry, the padding included, kept), inner, norm, randn (the
+    padding keyword) and the additive retraction."""
+    def setUp(self):
+        np.random.seed(0)
+        self.C = t3m.COREWISE
+
+    def test_base_point_is_the_point(self):
+        xu, _ = _make_corewise((2,))
+        self.assertIs(self.C.base_point(xu), xu)
+
+    def test_riesz_is_the_identity(self):
+        """Every entry, the padding included: the Riesz map acts on the real entries and leaves the padding as it
+        is (the ragged twin is the identity)."""
+        xu, v = _make_corewise(force_pad=True, zero_padding=False)            # the raw draw: junk in the padding
+        g = cv.UT3CorewiseCotangent(v.coordinates, v.shape, v.masks)
+        r = self.C.riesz(g)
+        self.assertIsInstance(r, cv.UT3CorewiseTangent)
+        for a, b in zip(r.coordinates, v.coordinates):
+            self.assertTrue(np.array_equal(a, b))
+
+    def test_randn_zero_padding_keyword(self):
+        """randn of the uniform corewise geometries (plain and shared): by default the padding is exactly zero; with
+        zero_padding=False it is the raw draw's (the same seed); the real entries are the same in both. Ranks vary over
+        C = (2,); the stack is K = (3,)."""
+        x = ut3.UniformTuckerTensorTrain.randn((6, 6, 7), np.array([[3, 3], [3, 3], [2, 3]]),
+                                               np.array([[1, 1], [2, 3], [2, 3], [1, 1]]), stack_shape=(2,))
+        K = (3,)
+        for gname, geom in (('corewise', self.C), ('shared corewise', t3m.shared(self.C, (0, 0, 1)))):
+            with self.subTest(geometry=gname):
+                np.random.seed(7)
+                raw = (np.random.randn(*((x.d,) + K + x.stack_shape + (x.n, x.N))),
+                       np.random.randn(*((x.d,) + K + x.stack_shape + (x.r, x.n, x.r))))
+                np.random.seed(7); clean = geom.randn(x, K)
+                np.random.seed(7); junk = geom.randn(x, K, zero_padding=False)
+                self.assertEqual(junk.stack_shape, K + (2,))
+                real = common._supercore_real_slots(ufv_masking.ufv_apply_variations_masks, clean.coordinates,
+                                                    tuple(clean._variations[2:]))
+                self.assertFalse(all(m.all() for m in real))                     # there is padding
+                want = raw if gname == 'corewise' else clean.coordinates
+                for c, j, r, w, m in zip(clean.coordinates, junk.coordinates, raw, want, real):
+                    self.assertTrue(np.array_equal(c[m], j[m]))                  # the real entries: identical
+                    self.assertTrue(np.array_equal(j[m], np.asarray(w)[m]))
+                    self.assertTrue(np.all(c[~m] == 0))                          # default: zero padding
+                    self.assertTrue(np.array_equal(j[~m], r[~m]))                # False: the raw draw's padding
 
     def test_inner_and_norm(self):
         for ss, K, fp in _CONFIGS:
             with self.subTest(ss=ss, K=K, fp=fp):
-                v = _make_corewise_tangent(ss, K, fp)
-                _per_element_scalar(self, v, self.C.inner(v, v), lambda r: self.RC.inner(r, r))
-                _per_element_scalar(self, v, self.C.norm(v), self.RC.norm)
+                xu, v = _make_corewise(ss, K, fp, zero_padding=False)
+                w = self.C.randn(xu, K, zero_padding=False)
+                ip = np.asarray(self.C.inner(v, w)).reshape(-1)
+                nv = np.asarray(self.C.norm(v)).reshape(-1)
+                for i, (a, b) in enumerate(zip(_corewise_real(v), _corewise_real(w))):
+                    ra, rb = cv.T3CorewiseTangent(a), cv.T3CorewiseTangent(b)
+                    self.assertTrue(np.allclose(ip[i], float(self.C.inner(ra, rb))))
+                    self.assertTrue(np.allclose(nv[i], float(self.C.norm(ra))))
 
     def test_retract(self):
         for ss, K, fp in _CONFIGS:
             with self.subTest(ss=ss, K=K, fp=fp):
-                _per_element_dense(self, _make_corewise_tangent(ss, K, fp), self.C.retract, self.RC.retract)
-        with self.subTest('varying_C'):
-            v = ut3m.UT3Tangent.stack_frame(_hetero_corewise())
-            _per_element_dense(self, v, self.C.retract, self.RC.retract)
+                xu, v = _make_corewise(ss, K, fp, zero_padding=False)
+                y = np.asarray(self.C.retract(xu, v).to_dense()).reshape((-1,) + xu.shape)
+                for i, (a, p) in enumerate(zip(_corewise_real(v), _point_list(xu, K))):
+                    r = np.asarray(self.C.retract(p, cv.T3CorewiseTangent(a)).to_dense())
+                    self.assertLess(np.linalg.norm(y[i] - r) / np.linalg.norm(r), 1e-12)
 
 
 class TestUniformGaugeResidualIsRelative(unittest.TestCase):
@@ -1500,14 +1517,14 @@ class TestUniformGaugeResidualIsRelative(unittest.TestCase):
         np.random.seed(42)
         ux = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1)))
         frame = t3m.MANIFOLD.base_point(ux).frame
-        v = t3m.MANIFOLD.riesz(ubv.UT3Cotangent(frame, ut3m.UNIFORM_COREWISE.randn(frame).coordinates))
+        v = t3m.MANIFOLD.riesz(ubv.UT3Cotangent(frame, t3m.MANIFOLD.randn(frame, entrywise=True).coordinates))
         for s in (1e-8, 1.0, 1e8, 1e12):
             with self.subTest(scale=s):
                 w = v * s
                 self.assertTrue(bool(np.all(w.is_gauged())))
                 t3m.MANIFOLD.norm(w)                                     # safe mode accepts it
                 t3m.MANIFOLD.inner(w, w)
-        u = ut3m.UNIFORM_COREWISE.randn(frame) * 1e-12                    # tiny but NOT gauged
+        u = t3m.MANIFOLD.randn(frame, entrywise=True) * 1e-12                    # tiny but NOT gauged
         self.assertFalse(bool(np.all(u.is_gauged())))
         self.assertAlmostEqual(float(t3m.MANIFOLD.norm(u)) / 1e-12, float(np.linalg.norm(u.to_dense())) / 1e-12)   # it gauges
 
@@ -1570,7 +1587,7 @@ class TestUniformGaugeResidualBackend(unittest.TestCase):
                 if which == 'manifold':
                     v = _uniform_riesz(v)
                 elif which == 'zeros':
-                    v = ut3m.UT3Tangent.zeros(v.frame, stack_shape=K)
+                    v = ubv.UT3Tangent.zeros(v.frame, stack_shape=K)
                 with self.subTest(ss=ss, K=K, fp=fp, which=which):
                     ref = _utv_gauge_residual_b6ad78b(v.frame.data, v._variations)
                     default = utv_operations.utv_gauge_residual(v.frame.data, v._variations)
@@ -1613,8 +1630,8 @@ class TestUniformNoGaugePrecondition(unittest.TestCase):
         for ss, K, fp in _CONFIGS:
             np.random.seed(1)
             out.append(('%s/%s/%s' % (ss, K, fp), _frame(t3.TuckerTensorTrain.randn(*_STRUCT, stack_shape=ss), force_pad=fp)[0], K))
-        out.append(('hetero-C', ut3m.UT3Tangent.stack_frame(_hetero_tangents()[0]).frame, ()))
-        out.append(('hetero-C/K', ut3m.UT3Tangent.stack_frame(_hetero_tangents()[0]).frame, (2,)))
+        out.append(('hetero-C', ubv.UT3Tangent.stack_frame(_hetero_tangents()[0]).frame, ()))
+        out.append(('hetero-C/K', ubv.UT3Tangent.stack_frame(_hetero_tangents()[0]).frame, (2,)))
         return out
 
     def _dense_norm(self, v):
@@ -1662,7 +1679,7 @@ class TestUniformNoGaugePrecondition(unittest.TestCase):
         self.assertEqual(len(leaves), len(jax.tree_util.tree_leaves((frame.supercores, d.coordinates))))   # arrays only
         d2 = jax.tree_util.tree_unflatten(treedef, leaves)
         self.assertIsNot(d2, d)
-        self.assertIs(type(d2), ut3m.UT3Tangent)
+        self.assertIs(type(d2), ubv.UT3Tangent)
         self.assertTrue(all(np.array_equal(a, b) for a, b in zip(jax.tree_util.tree_leaves((d2.frame.supercores, d2.coordinates)), leaves)))
         with self.assertRaises(TypeError):                                       # equality rules untouched
             d == d2

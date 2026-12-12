@@ -6,7 +6,8 @@
 stored as a tensor train.
 
 This package root re-exports the **frontend** surface: the tensor classes (ragged and uniform) and the uniform layer's
-per-mode object ``PackedVectors``, the frame/variations/tangent classes, the geometry singletons, the local model
+per-mode object ``PackedVectors``, the frame/variations/tangent classes, the core-space vector classes, the geometry
+singletons, the local model
 (``local_model``, ``LocalModel``, the least-squares ``LeastSquaresOracle`` and the frontend ``LeastSquaresBatch``), and
 the optimizers. **Backend users import submodules explicitly** (e.g.
 ``from t3toolbox.backend.sampling import probing``) -- the backend is namespaced by module and
@@ -35,9 +36,8 @@ from t3toolbox.uniform_frame_variations_format import (
     UT3Frame, UT3BasePoint, UT3Tangent, UT3Cotangent, ut3_orthogonal_representations,
     ut3svd_orthogonal_representations, UT3FrameWeights,
 )
-from t3toolbox.manifold import MANIFOLD, COREWISE
-from t3toolbox.uniform_manifold import UNIFORM_COREWISE
-from t3toolbox.shared_geometry import shared, shared_manifold, shared_corewise
+from t3toolbox.corewise_vectors import T3CorewiseTangent, T3CorewiseCotangent, UT3CorewiseTangent, UT3CorewiseCotangent
+from t3toolbox.manifold import MANIFOLD, COREWISE, shared
 from t3toolbox.fitting import (
     LocalModel,
     local_model,
@@ -75,6 +75,11 @@ __all__ = [
     # the frame in the T3-SVD gauge, with its singular values (one SVD) -- what a sigma-metric pairs with
     't3svd_orthogonal_representations',
     'ut3svd_orthogonal_representations',
+    # the vectors and covectors of the core space (no frame)
+    'T3CorewiseTangent',
+    'T3CorewiseCotangent',
+    'UT3CorewiseTangent',
+    'UT3CorewiseCotangent',
     # weights (edge weights on a tensor; a metric on a tangent's coordinates) -- docs/weighting.md.
     # The free functions carry the family prefix because, unlike a method, they have no class namespace
     # to disambiguate them -- the t3_orthogonal_representations pattern. Without it the
@@ -92,12 +97,8 @@ __all__ = [
     # geometries
     'MANIFOLD',
     'COREWISE',
-    'UNIFORM_COREWISE',
-    # shared-factor geometry wrappers (Tucker factors tied within sharing groups) -- docs/sharing.md.
-    # shared(MANIFOLD, sharing) wraps a base geometry; shared_manifold/shared_corewise are shorthands.
+    # shared(MANIFOLD, sharing), shared(COREWISE, sharing): Tucker factors tied within sharing groups -- docs/sharing.md
     'shared',
-    'shared_manifold',
-    'shared_corewise',
     # fitting models
     'LocalModel',
     'local_model',
