@@ -12,12 +12,13 @@ The maintainer's plan for the arc (his opening message, 2026-12-08), with its st
 |---|---|---|
 | 1 | Survey the library with agents | done, twice (`survey/`, `survey2/`) |
 | 2 | Categorize what is overcomplicated; write a briefing | done, twice: `v1/briefing.html` (superseded), `briefing.html` |
-| 3 | Talk the candidates through, one at a time | **in progress**: the maintainer has read both reports and corrected their aim; the first topic is the design of point, frame and tangent (`design_point_frame_tangent.md`). On 2026-12-09 he delegated the complete design; it was decided with him by 2026-12-11: `design/PLAN.html` (final form), `design/SPEC.md` (revision 4) |
+| 3 | Talk the candidates through, one at a time | **in progress**: the maintainer has read both reports and corrected their aim; the first topic is the design of point, frame and tangent (`design_point_frame_tangent.md`). On 2026-12-09 he delegated the complete design; it was decided with him by 2026-12-11: `design/PLAN.html` (final form), `design/SPEC.md` (revision 5). **That first topic (candidate T1) is built, 2026-12-14: `design/FINAL_REPORT.html`.** The other candidates have not been talked through |
 | 4 | Validate the agent's judgement on a few unforeseen examples | not done. The briefing proposes T10, T11 and T7 as the first examples |
 | 5 | A detailed plan document | not started |
 | 6 | Implementation with implementer and reviewer agents | not started |
 
-Nothing in the library has been changed by the arc except the microslice of 2026-12-08 (below).
+The arc has changed the library twice: the microslice of 2026-12-08 (below), and the build of the design of point,
+frame and tangent (2026-12-12 to 12-14; `design/FINAL_REPORT.html`).
 
 ## The aim, as corrected by the maintainer
 
@@ -188,7 +189,7 @@ More, of the same kind but smaller, are at the end of `readability_by_area.html`
 | `sampling_variable_types.html` | the review page for the types of the sampling variables (its three questions are answered; the result is in the library and in `docs/sampling_variables.md`) |
 | `design_point_frame_tangent.md` | the starting notes of the design session |
 | `design/` | the complete design of T1: `SPEC.md` (revision 5, the document to build from), `PLAN.html` (for review), the docstring guidelines on trial, and maps of the code in `lanes/` and `engine_graph/` |
-| `design/SEGMENTS_AND_ENVIRONMENTS.md` | the intended end state of the boundary work (a chain is a segment in an environment; tier 3) and the assumptions that must not be built in before it exists; `design/SEGMENT_VIEW.html` is the analysis the maintainer read; `design/build_notes.md` the record of the build; `design/BUILD_REPORT.html` the check-in after slice 8 |
+| `design/SEGMENTS_AND_ENVIRONMENTS.md` | the intended end state of the boundary work (a chain is a segment in an environment; tier 3) and the assumptions that must not be built in before it exists; `design/SEGMENT_VIEW.html` is the analysis the maintainer read; `design/build_notes.md` the record of the build; `design/BUILD_REPORT.html` the check-in after slice 8; `design/FINAL_REPORT.html` the report at its end; `design/IDEA_open_leg_leaves_for_part2.md` a question for Part 2 |
 | `redesign/` | the redesign proposal of 2026-12-11 and the maintainer's twelve decisions (`REDESIGN.md`, `REPORT.html`), merged into `design/SPEC.md`; the evidence in `scout/` |
 | `survey2/` | the second round: `BRIEF_ROUND2.md`, the twelve reports `R1` to `R12`, the call-graph measurements and the scripts behind the checks |
 | `survey/` | the first round: `BRIEF_COMMON.md`, fifteen lane reports, the per-function measurements and the usage census |
@@ -208,8 +209,9 @@ library (arrays against what the arrays represent). The design settles it for fr
 
 1. Read this file, then `survey2/BRIEF_ROUND2.md` for the standard, then `briefing.html`.
 2. The design of point, frame and tangent comes first: it is decided and merged into one specification
-   (`design/SPEC.md` revision 5, `design/PLAN.html`; 2026-12-12). Slice 1 of ten is built; the build resumes at slice 2
-   on the maintainer's word, after he has looked at the six calls made in merging (first table of `PLAN.html`). The
+   (`design/SPEC.md` revision 5, `design/PLAN.html`; 2026-12-12). **All ten slices are built (2026-12-14): `design/FINAL_REPORT.html`** is the
+   report, `design/build_notes.md` the record; the names in this file and in the surveys are those of before the
+   build ("variations" is now "coordinates"; `frame_variations_format.py` is `tangent_vectors.py`). The design
    session's record is `design_point_frame_tangent.md`; the evidence is in `redesign/scout/`; `design/lanes/` and
    `survey2/R11_frames_tangents_geometry_inventory.md` map the code for a replaced layout.
 3. Then the unanswered questions above, one at a time.

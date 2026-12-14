@@ -12,7 +12,7 @@ says where we are and what is next, and points to where the detail lives. Keep i
   messages") and the arcs that grew out of it. Built: Part 1's slices P0 to P16, the jets (P4a to P4d),
   the data metric (M0 to M5), the packing arc (K0 to K7, which includes the old P20), seven small
   pieces on 2026-12-05, the `from_t3` slice on 2026-12-07, and on 2026-12-07/08 the word "flip" (for
-  "turned"), the seed route for `c`, P17 and P18. The suite collects 2,090 tests.
+  "turned"), the seed route for `c`, P17 and P18. The suite collected 2,090 tests then; 2,413 after the redesign below.
 - **Not built:** the rest of Part 1: P19 (the documentation slice) and the check-in on `t3_corewise_frame`. The
   examples and the pages' code use the new interface; the pages' prose and the CHANGELOG still describe 2026.5.0. Nothing of the refactor is released,
   and the draft pull request #26 (which gives CI on every push) is not to be merged before Part 1 and
@@ -30,16 +30,19 @@ says where we are and what is next, and points to where the detail lives. Keep i
   that standard. Done in the library that day: the T4S paper's citations removed from the code; a new
   `docs/sampling_variables.md` with the naming grammar, the definitions and the types; the types' legs declared in
   the engine module and tested, with the docs page checked against them.
-- **The design is decided and merged into one specification (2026-12-12); the build is under way, slice by slice,
-  by the orchestrating session on its own (the maintainer's word, 2026-12-12). Slices 1 to 4 and the frontend nouns and manifold geometry of both layers (steps 5a-R, 5a-U) are built; nothing reads the
-  point out of a frame any more. The order of the rest is in `dev/simplification/design/build_notes.md` ("The order of the
-  remaining slices"): steps 4 (genuine end cores; frames of open tensors) and 5b (the boundary rule on the metric and gauge members; squash, cut
-  and join on the four classes) and the solver (slice 7: the Newton system typed, CG on the tangent space with one Riesz map per iteration) and the corewise slice (slice 8: typed corewise vectors, one `CorewiseGeometry` for both layers, `pushforward`; the old
-  `SharedGeometry` wrapper, `UNIFORM_COREWISE` and the modules `uniform_manifold.py`, `shared_geometry.py` are gone) are built
-  too. Slice 9 (sampling with boundary data and open legs: tiers 1 and 2 of the segment view, below) is built too, and CG is
-  back to two projections per iteration (the maintainer's decision). Left: names (slice 10), from the maintainer's answers of
-  2026-12-13 in `dev/simplification/design/build_notes.md`; then the final report. Each step ends with the full gate and the how-do-I guard, since the
-  per-step selection misses tests that scan source text.** The principle is the maintainer's: layouts are algebraic
+- **The redesign of frame, base point, tangent, cotangent and geometry is built (2026-12-12 to 12-14): all ten
+  slices of `dev/simplification/design/PLAN.html`, reviewed, committed and pushed. The report for the maintainer is
+  `dev/simplification/design/FINAL_REPORT.html`** (what was built, an example, what looks different in the code, four
+  small decisions waiting for him, the calls he might have made differently, what was left). The record, slice by
+  slice, with every item for the changelog, is `dev/simplification/design/build_notes.md`. What a reader of older
+  notes needs to know: a frame holds orthonormal cores only and the point is passed as its centers `(Vc, Hc)`; the
+  classes are `T3Frame`, `T3BasePoint`, `T3Tangent`, `T3Cotangent` (in `tangent_vectors.py`; uniform twins in
+  `uniform_tangent_vectors.py`) and the corewise vectors (`corewise_vectors.py`); "coordinates" replaced
+  "variations"; `MANIFOLD`, `COREWISE` and `shared(geometry, s)` each serve both layers; the solver is plain CG on
+  the sandwiched system, two projections per iteration (the maintainer's decision); the sampling functions take
+  boundary data (tiers 1 and 2 of the segment view, below). `CLAUDE.md` still shows the names of before the arc.
+  A step that touches much ends with the full gate and the how-do-I guard, since the per-step selection misses
+  tests that scan source text. The principle is the maintainer's: layouts are algebraic
   (chains of cores with consistent shapes, nothing more) and requirements are analytic (orthonormality, gauge,
   boundary legs, minimal ranks), stated at the functions that need them; segments (cut and join) are added; boundary
   vectors are keyword arguments of functions (`left_boundary=`, `right_boundary=`: default ones, `None` open).
@@ -76,28 +79,15 @@ says where we are and what is next, and points to where the detail lives. Keep i
     shapes); the two "carrier" slots become genuine cores and the point's centers are separate data; the metric
     functions need each boundary leg open or of size 1; frame, base point, tangent, cotangent and the corewise
     vectors are separate classes; the Riesz map takes a covector only; the local model states the Newton system and
-    CG takes the Riesz map as preconditioner; one geometry object serves both layers; the shared manifold geometry
+    the solver applies the projections; one geometry object serves both layers; the shared manifold geometry
     is a class of its own. `backend/algebra/` is not split (decided).
-  - **Built so far:** slices 1 and 2. Slice 2 (2026-12-12): `left_boundary=`, `right_boundary=` on the T3 functions
-    of both layers outside the sampling engine; the uniform layer no longer squashes in `+`, `sum_stack`, `from_t3`;
-    uniform `segment` and `concatenate`; two uniform wrong answers fixed; user page `docs/boundary_legs.md`; tests
-    `tests/test_boundary_arguments_t3.py`, `_ut3.py`. What a user sees change, the calls made and the docstring
-    trial's observations are kept slice by slice in `dev/simplification/design/build_notes.md`: the raw material
-    of the final report and of the changelog. Slice 1: the length guard in the ragged scan and map, and the anchor tests
-    `tests/test_anchor_tangent_geometry.py`. Slice 1 still owes anchors for the
-    wrong answers of the specification's section 14, and dense tests with closing vectors and open legs; its
-    expected failures marked "slice 4" keep their contract and are renumbered (`PLAN.html`, the build table).
-  - **Still to work out** (the specification's section 15): the uniform widths of the engine's `G` store and of open
-    frames; how open legs are written in the engine, which slice 9 opens with a table of public shapes for the
-    maintainer.
   - **Evidence and maps:** `dev/simplification/redesign/` (the proposal `REDESIGN.md` and its report, now merged;
     `scout/`: seven numerical checks, a classification of about 1,300 functions as algebraic, analytic or tool, the
     46 functions that read the point through a carrier); `dev/simplification/design/lanes/` and `engine_graph/`
     (maps of the code with `file:line`, written for a replaced layout).
-  - **Wrong answers found and not yet fixed** are listed in `dev/simplification/README.md` and, with the slice that
-    fixes each, in the specification's section 14; the uniform `norm()` with a left boundary rank above 1 is
-    reachable by a user today.
-  - **How the build is run:** slice by slice, one implementer per slice and a reviewer where a mistake would be a
+  - **Wrong answers:** those the arc found are fixed (the table in `design/BUILD_REPORT.html`); two expected
+    failures remain in the suite, one of them the uniform tangent at `d = 1`, unimplemented by the maintainer's ruling.
+  - **How the build was run:** slice by slice, one implementer per slice and a reviewer where a mistake would be a
     wrong answer, a commit and push after each. Docstrings follow
     `dev/simplification/design/DOCSTRING_GUIDELINES.md` (a trial scoped to this arc); a reviewer judges docstrings
     by that page and its own judgement only; the briefs ask by name for tensor network diagrams in the class

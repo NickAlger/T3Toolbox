@@ -841,3 +841,57 @@ and history.
 **A mistake of the orchestrating session:** a notes commit (`61687421`) swept in the implementer's two staged file
 moves without the import fixes, so the package does not import at that one commit; the next commit completes it.
 Pushed history was not rewritten.
+
+## Slice 10, second part: bare uniform coordinates; the fixes from the review of the renames (2026-12-14)
+
+Commit `7f4318cb`. The implementer's table of every function whose form changed, with the source of its masks, is in
+that commit's diff; in brief:
+
+| Masks come from | Functions |
+|---|---|
+| the frame in the same call (its masks, shifted to the coordinate arrays' legs and broadcast over `K`) | `utv_to_ut3`, `utv_retract`, the two gauge projections, `utv_gauge_residual`, `utv_project_ut3_onto_tangent_space`, `utv_corewise_lift` and its transpose, `utv_align_padded_frame`, the six `utv_` sampling functions |
+| an argument `masks = (down, up, left, right)` of the legs, with `shape` | `ufv_apply_coordinates_masks`, `utv_corewise_inner`, `ufv_weighted_norm`, `ufv_weighted_inner`, `ufv_weights_consistent`, the three `ufv_` sharing functions, `ut3coordinates_to_t3coordinates`, `ufv_coordinates_sum_stack` (which returns `(coordinates, masks)`) |
+| nothing: no mask is read | the stack, unstack and sum-over-`K` functions, `ufv_coordinates_reverse`, `ufv_absorb_weights` |
+
+New: `ufv_masking.ufv_corewise_coordinate_masks(point_masks)`, the masks of the corewise frame `(B, G, G, G)`, the
+one place where a point's two masks are dressed as four. Gone: the frontend's `_variations_data`, `_variations`, the
+geometries' `_variations(var_sc)`, the alias `UCoordinatesData`. The lift's core directions are a bare pair
+`(Bdot, Gdot)` and the uniform geometries' argument is `core_directions`.
+
+**Checks:** 1,308 arrays bitwise equal against the tree before (201 backend, on frames with gappy masks, real slots
+away from index 0, junk in the padding, `K = (3,)`, `C = (2,)` with differing masks; 1,107 frontend, fits
+included). Before moving `riesz` and `retract` from the geometry's held masks to the frame's, the implementer
+instrumented the old tree: the two agreed at all 9,722 calls made by 16 test files. Full gate and guard pass
+(2,413 tests).
+
+**Calls made:**
+
+| Call | Alternative |
+|---|---|
+| `t3coordinates_to_ut3coordinates` returns bare `(V, H)`; the masks are those of the frame converted at the same widths | return `((V, H), masks)` |
+| `ufv_padded_centers(old_centers, old_masks, frame)` reads `shape` from the new frame (a padded frame of the old point has the same mode sizes) | pass `shape` |
+| The uniform `UT3FrameWeights.is_consistent_with` takes a tangent only; `ufv_weights_consistent(coordinates, masks, weights)` is the form for raw data. The ragged twin still takes a tangent or a bare pair | accept a pair with masks on the frontend |
+| Two tests that asserted a backend function's output masks now assert a bare pair of the input's shapes | |
+
+**Left:** the stacking helpers' `n_supercores` argument (only frames use it now); `UT3CorewiseTangent.data` is still
+a plain-UT3 tuple; the prefixes `fv_`, `ufv_` and the aliases `bvf`, `ubvf` no longer spell their words.
+
+**The review of `7f4318cb`:** no number on real entries changed or can change: read function by function, the masks
+are provably those of before on every path the library reaches; 2,108 arrays bitwise equal by the reviewer's own
+experiment, padding included (16 configurations: `K` of `()`, `(1,)`, `(2,)`, `(2, 3)`; `C` up to two axes with
+masks differing per element; four different widths; junk in all padding; boundary legs up to size 4 left open).
+Found, and fixed in the commit that follows: the backend-uniform column of seven how-do-I tables still showed the
+4-tuple forms (the programs under them were right); the lift test's check of the padding had been narrowed to one
+leg (now every leg of `Gdot` and `Bdot`); `ufv_coordinates_sum_stack` had no test, before or after (one written by
+hand, with masks differing along the summed axis); leftover `[:2]` on bare pairs; three signature comments without
+shapes; a tuple passed to the uniform `is_consistent_with` raises a `TypeError` naming the backend function.
+
+**Noted by the reviewer, left:** the uniform manifold geometry's `inner` reads the masks the geometry holds while
+`riesz`, `retract` and `lift` read the frame's. They agree on every path the optimizers reach (`base_point` builds
+the frame from the held masks; a given base point is checked for exact mask equality; the alignment loops call
+`with_frame` first); a direct backend caller who passes a frame the geometry was not built for gets the two on
+different masks, as before this change. `ufv_padded_centers` takes two arguments that are `None` together; it
+could take the old frame's data and read the masks from it. `n_supercores` in the stacking helpers is now always 4.
+
+**For the changelog, in addition:** `stats['start_frame']` is `stats['start_base_point']`; code that reads the old
+key gets a `KeyError`.

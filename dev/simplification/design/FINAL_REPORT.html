@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The frame, tangent and geometry redesign: built</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>The frame, tangent and geometry redesign: built</h1>
+<p class="meta">For Nick. 2026-12-14. The final report of the build you started on 2026-12-12. All ten slices of the
+plan are built, reviewed, committed and pushed on <code>graded-messages</code>; the library's head is <code>f1fd8bb0</code>. Nothing is merged to <code>main</code>.</p>
+
+<p class="ask"><strong>What I need from you:</strong> nothing blocks. Four small things to decide when you have a
+moment, in the table <a href="#ask">For you to decide</a>; and the table of <a href="#calls">calls made since the
+check-in</a> is the part worth reading with a critical eye. If you read the check-in report after slice 8, the
+sections on slices 9 and 10 and the two tables just named are what is new.</p>
+
+<nav>
+<a href="#asked">Asked and built</a>
+<a href="#see">See it working</a>
+<a href="#code">What looks different</a>
+<a href="#ask">For you to decide</a>
+<a href="#calls">Calls since the check-in</a>
+<a href="#checked">How it was checked</a>
+<a href="#left">Left alone</a>
+<a href="#next">What is next</a>
+</nav>
+
+<h2 id="asked">What was asked, and what was built</h2>
+<p>You asked for the design of frame, base point, tangent, cotangent and geometry to be rebuilt on one principle:
+<strong>layouts are algebraic, requirements are analytic.</strong> A data structure is a chain of cores with
+consistent shapes and nothing more. A property (orthonormal, gauged, tied, a boundary leg open or of size 1, minimal
+ranks) is stated at the function that would be wrong without it. A boundary leg is closed by the caller, as an
+argument of the function, never silently by the library.</p>
+
+<table>
+<thead><tr><th>Value of <code>left_boundary=</code>, <code>right_boundary=</code></th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>'ones'</code> (the default)</td><td>the leg is contracted with the vector of ones, as the library always did</td></tr>
+<tr><td>an array <code>(r,)</code>, <code>C + (r,)</code>, in sampling also <code>W + C + (r,)</code></td><td>the leg is contracted with that vector</td></tr>
+<tr><td><code>None</code></td><td>the leg stays open: the result has it as an axis, and a metric is the metric of the open tensor</td></tr>
+</tbody>
+</table>
+
+<table>
+<thead><tr><th>Slice</th><th>The mathematics, and what a user sees</th><th>The independent check that passed</th></tr></thead>
+<tbody>
+<tr><td>1, 2. Boundary arguments on T3s</td><td>The two arguments on <code>to_dense</code>, <code>squash_tails</code>, <code>inner</code>, <code>norm</code>, <code>sum</code>, the truncation tools and the rank functions, both layers. The uniform layer no longer squashes inside <code>+</code>, <code>sum_stack</code>, <code>from_t3</code>. Cut and join: <code>segment</code>, <code>concatenate</code>.</td><td>plain <code>einsum</code> with closing vectors and open legs; cut then join is the identity</td></tr>
+<tr><td>3. The point from its centers</td><td>The point is passed as its centers <code>(Vc, Hc)</code> everywhere in the backend; a frame holds no part of the point.</td><td>junk written into a frame's end cores changes no result, up to whole fits</td></tr>
+<tr><td>4. Genuine end cores</td><td>Every core of a frame is orthonormal, the end ones included. Tangents at <code>x</code> and <code>2x</code> share a frame. A frame of the open tensor exists.</td><td>the end cores replaced by other orthonormal cores move no result</td></tr>
+<tr><td>5, 6. The typed nouns</td><td><code>T3Frame</code>, <code>T3BasePoint</code>, <code>T3Tangent</code>, <code>T3Cotangent</code> and their uniform twins. A transpose returns a cotangent; <code>riesz</code> takes a cotangent to a tangent; <code>inner</code> takes tangents and gauges. One <code>MANIFOLD</code> for both layers; <code>shared(MANIFOLD, s)</code> a class of its own. The metric and gauge members follow the boundary rule: each leg open or of size 1, and the default on a wide leg raises, naming <code>None</code>.</td><td>a reviewer's own dense tangent space, gauge directions and projectors, to 1e-14; dense ground truth with the legs as axes</td></tr>
+<tr><td>7. The Newton system</td><td><code>H p = −g</code> with <code>H = JᵀMJ</code> from tangents to cotangents. The local model returns covectors and projects nothing. The solver is plain CG on <code>Π H Π p = −Π g</code>, two projections per iteration, by your decision of 2026-12-13.</td><td>157 fits against the code before: every path without a regularizer bitwise equal</td></tr>
+<tr><td>8. Corewise</td><td><code>T3CorewiseTangent</code>, <code>T3CorewiseCotangent</code>; <code>x.pushforward(v)</code>; one <code>COREWISE</code> for both layers.</td><td>57 fits bitwise equal; <code>pushforward</code> against dense to 6e-16</td></tr>
+<tr><td>9. Sampling with boundary data</td><td><code>entries</code>, <code>apply</code>, <code>probe</code>, their tangents, transposes and Hessian products take the two arguments, both layers. With an open leg a value gains the leg as an axis: <code>W + K + C + (r0, rd)</code>, and for a probe <code>W + K + C + (r0, N_i, rd)</code>. A closing vector may differ per sample. This is tiers 1 and 2 of the segment view; tier 3 (graded boundary messages) is recorded as the intended end state.</td><td>a reviewer's dense ground truth on about 1,000 cases; a chain cut in two and reassembled from the pieces' open results; default calls bitwise equal</td></tr>
+<tr><td>10. Names</td><td>"coordinates" for "variations"; modules <code>tangent_vectors.py</code>, <code>uniform_tangent_vectors.py</code>; rank members as methods with the boundary arguments; <code>tangent_stack_shape=</code>; a given start is a base point; uniform coordinates are bare <code>(V, H)</code> in the backend.</td><td>no number changed: 1,760 arrays bitwise equal by a reviewer for the renames, 1,308 by the implementer and 2,108 by a reviewer for the bare coordinates, on frames with gappy masks and junk in the padding</td></tr>
+</tbody>
+</table>
+<p>Size, against the commit before slice 2: 311 files; in the library 14,900 lines added and 11,200 removed, in the
+tests 12,600 added and 5,500 removed. The suite went from 2,090 tests to 2,414. The expected failures that recorded
+wrong answers went from 13 to 2. The wrong answers found and fixed on the way (most of them on the uniform
+layer with wide legs or gappy masks, and older than this work) are tabled in the
+<a href="BUILD_REPORT.html#wrong">check-in report</a>; none was found after it.</p>
+
+<h2 id="see">See it working</h2>
+<pre><code>import numpy as np
+import t3toolbox.tucker_tensor_train as t3
+from t3toolbox.manifold import MANIFOLD
+np.random.seed(0)
+
+x = t3.TuckerTensorTrain.randn((10, 11, 12), (3, 4, 3), (2, 5, 5, 1))     # left leg of size 2
+x.to_dense().shape                          # (10, 11, 12)        closed with ones
+x.to_dense(left_boundary=None).shape        # (2, 10, 11, 12)     left leg open
+x.minimal_ranks()                           # ((3, 4, 3), (1, 3, 3, 1))
+x.minimal_ranks(left_boundary=None)         # ((3, 4, 3), (2, 5, 3, 1))
+
+p = MANIFOLD.base_point(x)                  # T3BasePoint; legs closed, as before
+u, v = MANIFOLD.randn(p.frame), MANIFOLD.randn(p.frame)
+ww = tuple(np.random.randn(7, n) for n in (10, 11, 12));  c = np.random.randn(7)
+g = p.frame.apply_transpose(ww, c)          # T3Cotangent
+MANIFOLD.riesz(g)                           # T3Tangent
+g.pair(v);  np.sum(c * v.apply(ww))         # -1.36727418426, twice
+MANIFOLD.inner(u, v)                        # 17.9143535126 = np.sum(u.to_dense() * v.to_dense())
+
+q = MANIFOLD.base_point(x, left_boundary=None)            # a frame of the open tensor
+a, b = MANIFOLD.randn(q.frame, left_boundary=None), MANIFOLD.randn(q.frame, left_boundary=None)
+MANIFOLD.inner(a, b)                        # raises: the left boundary leg has size 2 ... names None
+MANIFOLD.inner(a, b, left_boundary=None)    # -20.2517839831, the inner product of the open tensors
+
+x.apply(ww, left_boundary=None).shape       # (7, 2)   = einsum('aijk,wi,wj,wk->wa', dense, *ww)
+e = np.random.randn(2)
+x.apply(ww, left_boundary=e)                # = x.apply(ww, left_boundary=None) @ e
+MANIFOLD.randn(p.frame, tangent_stack_shape=(4,)).stack_shape    # (4,)</code></pre>
+<p>I ran this at the head commit; the comments are what it printed, or identities it confirmed. The user page is
+<code>docs/boundary_legs.md</code>. The tests to read for what each slice means, each with its expected values from
+dense arithmetic written in the test: <code>tests/test_boundary_arguments_t3.py</code>,
+<code>test_base_point_cotangent.py</code>, <code>test_genuine_end_cores.py</code>,
+<code>test_boundary_rule_frames.py</code>, <code>tests/backend/test_newton_system.py</code>,
+<code>test_corewise_vectors.py</code>, <code>test_sampling_boundary.py</code>.</p>
+
+<h2 id="code">What will look different in the code</h2>
+<table>
+<thead><tr><th>Where</th><th>Before the arc</th><th>Now</th></tr></thead>
+<tbody>
+<tr><td>Frontend modules</td><td><code>frame_variations_format.py</code>, <code>uniform_frame_variations_format.py</code>, <code>manifold.py</code>, <code>uniform_manifold.py</code>, <code>shared_geometry.py</code></td><td><code>tangent_vectors.py</code>, <code>uniform_tangent_vectors.py</code> (frames, base points, tangents, cotangents); <code>corewise_vectors.py</code>; <code>manifold.py</code> (the geometries only)</td></tr>
+<tr><td>Classes</td><td><code>T3Frame</code> (holding the point in two "carrier" slots), <code>T3Variations</code>, <code>T3Tangent</code></td><td><code>T3Frame</code> (orthonormal cores only), <code>T3BasePoint</code> (frame and centers), <code>T3Tangent</code>, <code>T3Cotangent</code> (frame and coordinates as plain arrays); <code>T3CorewiseTangent</code>, <code>T3CorewiseCotangent</code>; a <code>UT3…</code> twin of each</td></tr>
+<tr><td>Geometries</td><td><code>MANIFOLD</code>, <code>UNIFORM_MANIFOLD</code>, <code>COREWISE</code>, <code>UNIFORM_COREWISE</code>, <code>SharedGeometry</code>, <code>shared_manifold</code>, <code>shared_corewise</code></td><td><code>MANIFOLD</code>, <code>COREWISE</code>, <code>shared(geometry, s)</code>; each serves both layers, and a call mixing the layers raises</td></tr>
+<tr><td>Geometry members</td><td><code>project</code> on anything; <code>frame(x)</code></td><td><code>base_point(x)</code>; <code>riesz</code> (cotangent to tangent); <code>gauged</code>; <code>project_ambient</code>; <code>transport</code>; <code>inner</code>, <code>norm</code>, <code>retract(x, v)</code>; the metric and gauge ones take the boundary arguments</td></tr>
+<tr><td>Words</td><td>variations; carrier; the frame's point</td><td>coordinates; centers <code>(Vc, Hc)</code>; base point. <code>docs/glossary.md</code> lists "variations" as the earlier word</td></tr>
+<tr><td>Fitting</td><td><code>local_model(frame=)</code>, <code>newton_cg(start_frame=)</code>; a gradient that was a projected tangent</td><td><code>local_model(base_point=)</code>, <code>newton_cg(start_base_point=)</code>; <code>model.base_point</code>; <code>model.gradient</code> and Hessian products are cotangents; <code>stats['start_base_point']</code></td></tr>
+<tr><td>Rank members</td><td>properties <code>minimal_ranks</code>, <code>has_minimal_ranks</code>, <code>tangent_space_dimension</code></td><td>methods of the same names taking the boundary arguments: <code>x.minimal_ranks()</code></td></tr>
+<tr><td>Data preparation</td><td><code>…rescale_coordinates</code>, <code>unscale_coordinates</code>, <code>check_coordinate_scales</code></td><td><code>…rescale_modes</code>, <code>unscale_modes</code>, <code>check_mode_scales</code>; the prose says "mode coordinates" for the tensor's inputs</td></tr>
+<tr><td>Backend algebra</td><td>functions reading the point out of a frame; <code>fv_variation_*</code>; uniform coordinates as <code>(V, H, shape, masks)</code></td><td>the point as <code>centers</code>; <code>fv_coordinate_*</code>; uniform coordinates as bare <code>(V, H)</code>, masks from the frame or as an argument; <code>tt_squash_tails(cores, lb, rb)</code>; <code>fv_/tv_/ufv_/utv_</code> <code>_squash_tails</code>, <code>_segment</code>, <code>_concatenate</code></td></tr>
+<tr><td>Sampling engine</td><td><code>Vc=</code>, <code>variations=</code>; sweeps starting from ones</td><td><code>centers=</code>, <code>coordinates=</code>; <code>b_left</code>, <code>b_right</code> are arguments of the graph and the start of the plain sweeps; an open leg runs as extra sample axes</td></tr>
+<tr><td>Working notes</td><td></td><td><code>SPEC.md</code> (revision 5), <code>build_notes.md</code> (the record, slice by slice, with every changelog item), <code>SEGMENTS_AND_ENVIRONMENTS.md</code> (tier 3 and the nine assumptions not to build in), <code>IDEA_open_leg_leaves_for_part2.md</code></td></tr>
+</tbody>
+</table>
+
+<h2 id="ask">For you to decide</h2>
+<table>
+<thead><tr><th>#</th><th>Question</th><th>What I would do</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><strong>The project guide.</strong> <code>CLAUDE.md</code> is yours and I have not touched it. It still names <code>frame_variations_format</code>, <code>T3Variations</code>, <code>(tucker_variations, tt_variations)</code> and the prefix meaning "frame, variations", and does not state the arc's principle.</td><td>Let me bring the names in line (about six lines) and add the short paragraph proposed in <code>dev/HANDOFF.md</code>: layouts are algebraic; a requirement is stated at the function that needs it; a chain is a segment in an environment; no function closes a leg, reduces ranks or orthogonalizes on its own to make another function work.</td><td>You edit it, or it waits for the documentation slice. Until then every new session reads the old names first.</td><td>None.</td></tr>
+<tr><td>2</td><td><strong>One commit on the branch does not import.</strong> My notes commit <code>61687421</code> swept in the renaming agent's two staged file moves without the import fixes. The next commit completes it; the head is fine.</td><td>Leave it. It matters only to a bisect that lands on that one commit, and the branch will be squashed or merged by pull request.</td><td>Rewrite pushed history on the branch (a force push) to fold the two commits.</td><td>A force push cannot be taken back.</td></tr>
+<tr><td>3</td><td><strong>An open right leg on the uniform frontend's <code>probe</code>.</strong> It raises today: the return type <code>PackedVectors</code> ends in the mode axis, and an open right leg comes after it. The uniform backend supports it.</td><td>Leave it refused until tier 3 is designed, since that design decides what leaves the engine at the right boundary.</td><td>Return a bare array there (a return type that depends on an argument), or let <code>PackedVectors</code> carry trailing axes.</td><td>An addition either way.</td></tr>
+<tr><td>4</td><td><strong>The leaves under an open leg</strong> (your note of today). The change made on a CPU timing is still in the code; the question is recorded for Part 2.</td><td>Leave it in until Part 2: default calls are bitwise unchanged either way, and it is a few lines.</td><td>Revert it now, so that nothing structural rests on that timing.</td><td>A few lines either way.</td></tr>
+</tbody>
+</table>
+
+<h2 id="calls">Calls made since the check-in that you might have made differently</h2>
+<p>The calls of slices 2 to 8 are in the <a href="BUILD_REPORT.html#calls">check-in report</a>, and you accepted them
+with the caveat that the boundary ones get a second look at tier 3; they are listed for that in
+<code>SEGMENTS_AND_ENVIRONMENTS.md</code>, section 4. These are from slices 9 and 10.</p>
+<table>
+<thead><tr><th>Call</th><th>Why</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td><strong>A backend function that takes uniform coordinates with no frame takes the four masks of the arrays' legs</strong> <code>(down, up, left, right)</code>. A corewise caller passes the masks of the corewise frame <code>(B, G, G, G)</code>: the point's two, dressed as four in one function.</td><td>Your ruling said "the frame's masks as an argument of its own"; the implementer stopped because a corewise point has two mask families, not four. The four are what the function's mathematics reads (one mask per leg), and the corewise case is then the same function at another frame.</td><td>Two forms of each such function, or the point's two masks accepted as well.</td><td>About eight signatures.</td></tr>
+<tr><td><strong><code>t3coordinates_to_ut3coordinates</code> returns bare <code>(V, H)</code>, no masks.</strong></td><td>Every caller in the library discarded them; they are the masks of the frame converted at the same widths.</td><td>Return <code>((V, H), masks)</code>, for a user who has ragged coordinates and no frame.</td><td>One function.</td></tr>
+<tr><td><strong>The uniform <code>UT3FrameWeights.is_consistent_with</code> accepts a tangent only.</strong> It also accepted backend coordinate data, which was the 4-tuple.</td><td>The 4-tuple no longer exists, and a bare pair carries no masks to compare. The backend function <code>ufv_weights_consistent(coordinates, masks, weights)</code> serves a user working on raw data. The ragged twin still accepts a tangent or a bare <code>(V, H)</code>, which there needs no masks.</td><td>Accept a pair together with its masks on the frontend too.</td><td>Small.</td></tr>
+<tr><td><strong><code>core_variations</code> became <code>core_directions</code></strong>, not "coordinates".</td><td>Your caution about other senses of "variation": this argument of the lift's transpose is a direction of the point's cores, which the library already calls core directions. About thirty other occurrences in that sense ("raw core variations") were left as they are.</td><td>Leave the name.</td><td>Ten sites.</td></tr>
+<tr><td><strong>The tensor's input coordinates are "mode coordinates" in prose</strong>, and <code>check_coordinate_scales</code> is <code>check_mode_scales</code>.</td><td>You chose <code>rescale_modes</code>; the third public function of the family and the docstrings still used the bare word in a module that also says "coordinates" for a tangent's arrays.</td><td>Leave the function's name.</td><td>One name.</td></tr>
+<tr><td><strong>Two names beyond your list:</strong> <code>stats['start_frame']</code> → <code>stats['start_base_point']</code>, <code>check_given_frame</code> → <code>check_given_base_point</code>.</td><td>They named a base point "frame" beside the new keyword <code>start_base_point=</code>.</td><td>Keep the old names.</td><td>Two names.</td></tr>
+<tr><td><strong><code>t3toolbox.manifold</code> re-exports none of the four classes</strong> (you were asked about <code>T3Tangent</code> only).</td><td>They shared one import line; about 110 uses of <code>t3m.T3…</code> now name the module that defines them. It also serves your separation of frames from manifolds.</td><td>Keep the other three re-exports.</td><td>One line.</td></tr>
+<tr><td><strong>The rank methods keep no cache.</strong></td><td>They were cached properties; a method with arguments would need a cache per argument, and the default call is <code>O(d)</code> integer arithmetic.</td><td>Cache the default call.</td><td>Small.</td></tr>
+<tr><td><strong>A tensor's <code>has_minimal_ranks()</code> on a wide leg answers for the legs closed with ones; a frame's raises.</strong> The two methods now have the same signature and differ there.</td><td>Closing a T3 with ones is what a T3 means by default. A frame's cores are orthonormal only with the leg open or of size 1 (your rule 4.1). <code>docs/boundary_legs.md</code> says so.</td><td>Make the tensor's raise too: stricter than the rest of the tensor class.</td><td>Small.</td></tr>
+<tr><td><strong>In sampling, an open leg runs as extra sample axes.</strong> Every sweep costs a factor <code>r0 · rd</code>.</td><td>You confirmed it, and it may be forced by tier 3. The alternative below is a performance matter.</td><td>A leg letter in each of about 92 step contractions: <code>r0</code> on left sweeps, <code>rd</code> on right ones. Recorded for Part 2 with the leaves.</td><td>Internal; public shapes are the same.</td></tr>
+<tr><td><strong>With open legs, the data <code>y</code> and a full weight must have the legs' exact sizes.</strong></td><td>Size 1 there would broadcast silently along a leg.</td><td>Allow size 1, as for <code>W</code> and <code>C</code>.</td><td>One check.</td></tr>
+<tr><td><strong>The uniform manifold geometry in the backend reads masks from two places:</strong> <code>inner</code> from the masks the geometry object holds, <code>riesz</code>, <code>retract</code>, <code>lift</code> from the frame in the call.</td><td>Rule 1 of your ruling (masks from the frame in the same call) applies where there is a frame; <code>inner</code> receives none. The two agree on every path the optimizers reach, and a given base point is checked for exact mask equality. A direct backend caller who passes a frame the geometry was not built for gets them on different masks, as was already so before.</td><td>A check in the geometry that the frame's masks are the held ones; or <code>inner</code> taking the masks.</td><td>Small.</td></tr>
+</tbody>
+</table>
+
+<h2 id="checked">How it was checked</h2>
+<table>
+<thead><tr><th>What</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td>The full gate at <code>7f4318cb</code>: suite, slow tests, three kinds of doctest, the examples, the docs check, a full Sphinx build; then the how-do-I guard with nothing changed in between</td><td>2,413 passed, 6 skipped, 2 expected failures; slow 79 passed; 408 module doctests; 48 pages; 14 examples; docs check and Sphinx with 0 warnings; guard 21 pages ok</td></tr>
+<tr><td>At the head, one small commit later (table cells in seven how-do-I pages, two tests, comments, one error message): the tests that commit can reach, the page doctests, the docs check, the guard</td><td>2,339 tests, 394 doctests, 48 pages, 21 guard pages: all pass. The slow tests, the examples and Sphinx were not rerun for it.</td></tr>
+<tr><td>Each slice</td><td>one implementer; a reviewer who was given the goal and the diff and built its own ground truth. Every review found something real, and the fixes are in the same commits.</td></tr>
+<tr><td>Slices that should change no number (3, 4 at boundary size 1, 8, 9 by default, 10)</td><td>bitwise comparison against the tree before, fits included, by the implementer and again by the reviewer on inputs of its own</td></tr>
+<tr><td>What the checks cannot see</td><td>Scale: everything was run on small problems on a CPU in numpy, with jax and <code>jit</code> covered by the dispatch tests only. No conclusion about cost is drawn from this build.</td></tr>
+</tbody>
+</table>
+<p>Two things went wrong in the process and are worth knowing. The quick per-step test selection misses tests that
+scan source text, so three faults sat on the branch for five steps early on; from then each step ended with the full
+gate. And I asked for a structural change in the engine on a small CPU timing, which you corrected today.</p>
+
+<h2 id="left">Noticed and left alone</h2>
+<table>
+<thead><tr><th>What</th><th>Where it stands</th></tr></thead>
+<tbody>
+<tr><td>The CHANGELOG has no entry for any of this. <strong>An upgrade note is needed</strong> for anyone with their own geometry or oracle: the protocol members were renamed, and one fails silently (a geometry that still defines <code>zero_point_frame</code> falls back to the warm-start reference).</td><td>every item is listed per slice in <code>build_notes.md</code>; the documentation slice (P19)</td></tr>
+<tr><td>Prose in <code>docs/transposes.md</code>, the ambient column of <code>docs/entries_apply_probe.md</code> (its section 8 names functions that no longer exist), <code>docs/fitting_and_optimization.md</code> section 3; <code>docs/padded_frame_cone.pdf</code> not rebuilt; the page file is still <code>docs/frame_variations.md</code></td><td>the documentation slice</td></tr>
+<tr><td><code>SPEC.md</code> section 8 still words the solver as preconditioned CG</td><td>a dev file; the docs and the code say two projections</td></tr>
+<tr><td>The prefixes <code>fv_</code>, <code>ufv_</code>, <code>tv_</code>, <code>utv_</code> no longer spell their words ("frame, coordinates"); the import aliases <code>bvf</code>, <code>ubvf</code> likewise</td><td>a rename of about 150 functions; not asked</td></tr>
+<tr><td><code>UT3CorewiseTangent.data</code> is still a plain-UT3 tuple with shape and masks; the stacking helpers keep an <code>n_supercores</code> argument only frames now use</td><td>frontend data and public signatures; outside slice 10</td></tr>
+<tr><td>A shared companion (<code>shared_data=</code>) computed at another base point of the same layer is accepted and gives a wrong answer (7% in a case)</td><td>it carries no identity; a cheap check is possible</td></tr>
+<tr><td>The uniform orthogonal representation's <code>U</code> store differs between <code>jit</code> and eager (a legitimate other frame); <code>adam</code> on the manifold differs between the layers by gauge (2e-3)</td><td>older than this work</td></tr>
+<tr><td>A frame of rank 0; the uniform tangent at <code>d = 1</code>; nan in padding</td><td>your open question; your ruling; the known rough edge</td></tr>
+</tbody>
+</table>
+
+<h2 id="next">What is next</h2>
+<table>
+<thead><tr><th>What</th><th>Note</th></tr></thead>
+<tbody>
+<tr><td>The <code>allclose</code> audit you asked for after this arc</td><td>not started; a survey first, then a table for you</td></tr>
+<tr><td>The rest of the simplification arc</td><td>candidates T2 to T20 and your open questions, in <code>dev/simplification/README.md</code></td></tr>
+<tr><td>Tier 3: graded boundary messages at the engine's entry</td><td>the intended end state; a design of its own, starting from <code>SEGMENTS_AND_ENVIRONMENTS.md</code></td></tr>
+<tr><td>P19, the documentation slice, with the CHANGELOG and the upgrade note</td><td>the last piece of Part 1</td></tr>
+<tr><td>Part 2 (performance)</td><td>three notes wait for it: traced masks, vectorization over sites, the leaves and open legs</td></tr>
+</tbody>
+</table>
+
+<h2>Files</h2>
+<table>
+<thead><tr><th>File</th><th>What</th></tr></thead>
+<tbody>
+<tr><td><a href="build_notes.md">build_notes.md</a></td><td>the record, slice by slice: changelog items, checks, every call with its alternative, what was left</td></tr>
+<tr><td><a href="BUILD_REPORT.html">BUILD_REPORT.html</a></td><td>the check-in after slice 8: wrong answers fixed, the calls of slices 2 to 8, the docstring trial</td></tr>
+<tr><td><a href="SPEC.md">SPEC.md</a>, <a href="PLAN.html">PLAN.html</a></td><td>the specification (revision 5) and the plan</td></tr>
+<tr><td><a href="SEGMENTS_AND_ENVIRONMENTS.md">SEGMENTS_AND_ENVIRONMENTS.md</a>, <a href="SEGMENT_VIEW.html">SEGMENT_VIEW.html</a></td><td>the segment view: the intended end state, and the analysis you read</td></tr>
+<tr><td><a href="IDEA_open_leg_leaves_for_part2.md">IDEA_open_leg_leaves_for_part2.md</a></td><td>the Part 2 note on the leaves and open legs</td></tr>
+</tbody>
+</table>
+
+</main>
+</body>
+</html>
