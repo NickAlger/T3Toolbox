@@ -658,3 +658,26 @@ its moments live in coordinates and the layers use different gauges; so before t
 (rank continuation) still reduces the old point to minimal ranks on a corewise geometry. `docs/transposes.md` and
 the ambient column of `docs/entries_apply_probe.md` still show the old argument order `(c, ww)` and
 `sum_over_probes`.
+
+## The maintainer's first reading of the check-in (2026-12-13)
+
+- **Docstring guidelines: left alone.** He is pleased with the documentation written in this arc: it speaks to the
+  right audience and shows judgement, which are the main aims; the deviations the reviewers listed seem minor to
+  him and sometimes read better. The guidance may be adjusted later. **One reviewer's observation was wrong:** the
+  rendered docs do show a function's full signature with its signature comments (autoapi prints the source of the
+  signature; the comments lose their column alignment but remain), so "type information is not repeated in
+  docstrings" does not remove shapes from the rendered page.
+- **CG: two projections per iteration.** Numerical stability comes first and projections are cheap, so the solver
+  goes back to the old sandwiched iteration (`Π` on the direction before the Hessian product and on the product).
+  No general preconditioner argument for now (a lean; to revisit if a good preconditioner turns up). The typed local
+  model (covectors, no projection inside) stays. Being restored, with bitwise agreement against commit `3a715d61`
+  as the check.
+- **The boundary in sampling: which viewpoint?** He asked for the consequences of treating a T3 as a segment in an
+  arbitrary environment, taken to its end, before deciding slice 9. The analysis is `SEGMENT_VIEW.html`. Its
+  findings: boundary data is whatever the environment contracts to, of a type that depends on the function (a
+  vector; a vector per sample; a pair for a tangent; a Gram matrix for a bilinear function); in the engine it is
+  the incoming graded messages at the two boundary bonds; the open form is universal, so open legs already are the
+  complete first-order segment interface; rule 4.1 is "the environment is an isometry"; every datum is realizable
+  provided the caller supplies environment data and never the start of an individual sweep. Recommended scope for
+  slice 9: open legs, and closing vectors with stack `C` and, in sampling, `W + C`; the graded partners at the
+  engine's entry are a design of their own after this arc. Awaiting his decision.

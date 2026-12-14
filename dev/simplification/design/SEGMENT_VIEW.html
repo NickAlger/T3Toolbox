@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A T3 as a segment in an environment: where the idea leads</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>A T3 as a segment in an environment: where the idea leads</h1>
+<p class="meta">For Nick. 2026-12-13. You asked me to follow the second viewpoint to its end: a T3 is one segment of
+a larger network, and the caller supplies what the rest of the network contributes. This page is reasoning, not
+measurement: the claims are algebra, except where a check is named. Nothing was built for it.</p>
+
+<p class="ask"><strong>What I need from you:</strong> one decision, the <a href="#scope">scope of slice 9</a>
+(three options at the end). My recommendation is the middle one. The short version of the finding: the segment view
+is the right meaning for what is already built, it explains several things we found by experiment, and it leads to
+a small architecture, provided the caller supplies <em>environment data</em> and never the start of an individual
+sweep.</p>
+
+<nav>
+<a href="#short">Short answers</a>
+<a href="#env">What an environment is</a>
+<a href="#explains">What it explains</a>
+<a href="#open">The universal form</a>
+<a href="#messages">Messages</a>
+<a href="#footguns">Realizability</a>
+<a href="#cost">Cost</a>
+<a href="#arch">Architecture</a>
+<a href="#scope">Decision</a>
+</nav>
+
+<h2 id="short">Your questions, answered briefly</h2>
+<table>
+<thead><tr><th>Question</th><th>Answer</th></tr></thead>
+<tbody>
+<tr><td>What architecture naturally emerges?</td><td>Boundary data is whatever the rest of the network contracts to, and its type depends on the function: a vector for a function linear in the tensor, a vector per sample for sampling, a pair for a tangent, a matrix for an inner product. In the sampling engine it is the <strong>incoming messages at the two boundary bonds</strong>, graded as the engine's chains already are (plain, dot, tilde, tilde-dot), with the outgoing messages as outputs. The branch is named for these.</td></tr>
+<tr><td>Do we lose anything?</td><td>No capability. With the defaults, everything is what it is today. What it costs is surface: more kinds of argument, and for a caller who composes pieces, the need to call in rounds that follow the engine's graph.</td></tr>
+<tr><td>Does it add edge cases or remove them?</td><td>It removes several that we carry as oddities today (next section but one), and adds real ones only at the top end: tilde and second-order messages, and environments that are not isometries in the metric functions.</td></tr>
+<tr><td>Can the user supply inconsistent boundary data?</td><td>Only under one design: letting the user set the start of each sweep variable separately on today's graph. If the user supplies environment data and the engine derives every start from it, every datum is the datum of some environment.</td></tr>
+<tr><td>Is every boundary datum realized by a hypothetical environment?</td><td>Yes for vectors, per-sample vectors, and each graded family, by an explicit construction. For the metric functions, yes with a condition: the environment must be injective, and the one case that is not is exactly the case our rule 4.1 refuses.</td></tr>
+</tbody>
+</table>
+
+<h2 id="env">What an environment is, function by function</h2>
+<pre><code>        environment (left)            the segment              environment (right)
+   [ everything left of bond a ] --a-- G[a] -- ... -- G[b-1] --b-- [ everything right of bond b ]
+                                       |               |
+                                     modes           modes
+
+for one sample w:     value = mu_in(w) · T(w) · nu_in(w)        T(w) = the segment's cores contracted with the
+                                                                 sample's inputs: a matrix, bond a to bond b</code></pre>
+<table>
+<thead><tr><th>Kind of function</th><th>What the environment contributes at a boundary bond</th><th>The default (closed with ones)</th><th>"Open" (<code>None</code>)</th></tr></thead>
+<tbody>
+<tr><td>Linear in the tensor: <code>to_dense</code>, a full sum</td><td>a vector on the leg, possibly with extra axes of its own (the environment's modes), which pass to the output</td><td>the ones vector</td><td>the identity: a basis of vectors, whose index is the new axis</td></tr>
+<tr><td>Sampling a value: <code>apply</code>, <code>entries</code>, <code>probe</code></td><td>a vector <strong>per sample</strong>: the left part of the network contracted with that sample's left inputs. This is the engine's <code>mu</code> at the cut; on the right, <code>nu</code></td><td>ones, the same for every sample</td><td>the identity</td></tr>
+<tr><td>A tangent's value, <code>J p</code></td><td>a <strong>pair</strong>: the plain vector, and the dot vector (the environment with one of its own cores varied). For a tangent at a frame the two live in the two bases: left pair <code>[mu, mu_R_dot]</code> of sizes <code>rL[a]</code>, <code>rR[a]</code>; right pair <code>[nu_L_dot, nu]</code> of sizes <code>rL[b]</code>, <code>rR[b]</code></td><td><code>[1, 0]</code> and <code>[0, 1]</code></td><td>identity on the tangent's own leg, zero on the far one</td></tr>
+<tr><td>A transpose, <code>Jᵀ c</code></td><td>nothing new for the apply and entries kinds: the plain vectors and the seed. For the probe kind, also the tilde vector: the environment with the seed inserted at one of its own modes</td><td>ones; zero tilde</td><td>the seed carries the legs</td></tr>
+<tr><td>Bilinear: <code>inner</code>, <code>norm</code>, the coordinate metric</td><td>a <strong>matrix</strong> on the pair of legs: the environment's Gram matrix</td><td>the rank-one matrix <code>1 1ᵀ</code></td><td>the identity matrix</td></tr>
+<tr><td>Tools: truncation, orthogonalization</td><td>the same Gram matrix: a truncation is optimal in the environment's metric</td><td><code>1 1ᵀ</code>, absorbed first (the squash)</td><td>the identity: optimal for the open tensor</td></tr>
+</tbody>
+</table>
+<p>So there is no single thing called "the boundary vector". The pair <code>left_boundary=</code>,
+<code>right_boundary=</code> we built is the environment in its simplest form: one vector <code>b</code> for the
+linear functions, and for the bilinear ones the rank-one matrix <code>b bᵀ</code>. The first viewpoint you describe
+(the boundary is part of the T3, supplied late) is this special case and nothing more.</p>
+
+<h2 id="explains">What the view explains about what we already built</h2>
+<table>
+<thead><tr><th>Something we found or decided</th><th>What it is, in the segment view</th></tr></thead>
+<tbody>
+<tr><td>Rule 4.1: the metric and gauge functions need each boundary leg open or of size 1. We found it by experiment (the coordinate dot was 27.446 for the open tensors and 70.67 closed with ones).</td><td><strong>Open means the environment is an isometry.</strong> If the rest of the chain is orthogonalized towards the segment, its Gram matrix is the identity and the segment's open-leg norm is the norm of the whole: the standard fact about canonical forms. A wide leg closed with a vector is the environment with Gram matrix <code>b bᵀ</code>, of rank one: not injective, so the segment's cores are not determined by the whole tensor and there is no tangent-space metric to speak of. The rule refuses exactly the non-injective environment.</td></tr>
+<tr><td>The two end cores of a frame, <code>R[0]</code> and <code>L[d−1]</code>, "read by no closed-chain output".</td><td>They are the cores that carry the environment's variation through the segment: <code>R[0]</code> multiplies the incoming <code>mu_R_dot</code>, <code>L[d−1]</code> the incoming <code>nu_L_dot</code>. On a closed chain those messages are zero.</td></tr>
+<tr><td>Each end of a frame has two sizes; you saw that closing a frame seems to need four vectors.</td><td>It does, in general: a pair at each end. The far legs are the legs of the incoming dot messages. Squashing with two vectors is the case where the dot parts are zero, a true end.</td></tr>
+<tr><td>The engine computes <code>mu[d]</code> and <code>nu[0]</code> and nobody reads them ("the drivers do not skip").</td><td>They are the outgoing messages: what this segment contributes to its neighbours' environments.</td></tr>
+<tr><td>The engine's three kinds of start: ones, zeros, a node.</td><td>The default messages of a closed chain: ones for the plain chains, zero for the dot and tilde chains, the seed for the apply kind's adjoint chain.</td></tr>
+<tr><td>Closing a point "takes a second step": squash, then orthogonalize again.</td><td>Absorbing an environment into the end core and restoring the isometry. For a general environment the first step absorbs a square root of its Gram matrix, which is what the experimental edge weights do on interior edges.</td></tr>
+</tbody>
+</table>
+
+<h2 id="open">The universal form is the open one</h2>
+<p>Every function here is multilinear in the environment's data. So the open form, with the legs kept as axes,
+already contains every environment: whatever an environment would give is a contraction of the open result with
+that environment's data.</p>
+<table>
+<thead><tr><th>Open result</th><th>What it is</th><th>Any environment's answer</th></tr></thead>
+<tbody>
+<tr><td><code>apply</code> with both legs open: <code>W + K + C + (r_a, r_b)</code></td><td>the transfer matrix <code>T(w)</code> of the segment, one per sample</td><td><code>mu_in(w) · T(w) · nu_in(w)</code>; the outgoing messages are <code>mu_in · T</code> and <code>T · nu_in</code></td></tr>
+<tr><td>a tangent's <code>apply</code>, open</td><td>the tangent block of the block transfer matrix <code>[[T_L, Ṫ], [0, T_R]]</code>; <code>T_L</code>, <code>T_R</code> are the open <code>apply</code> of the T3s <code>(D, L)</code> and <code>(D, R)</code></td><td>the pair <code>[mu, mu_dot]</code> times the block matrix times the pair <code>[nu_dot, nu]</code></td></tr>
+<tr><td>a transpose whose seed carries the legs: <code>c: W + (r_a, r_b)</code></td><td>the adjoint of <code>cores ↦ T(w)</code></td><td>the gradient of any objective the environment builds on the segment, with seed <code>∂(objective)/∂T(w)</code>. For a closed chain that seed is <code>c(w) · mu_in(w) ⊗ nu_in(w)</code>.</td></tr>
+</tbody>
+</table>
+<p>This matters for the footgun question. In the open form the caller supplies data only on the side dual to the
+outputs (a seed), or contracts the outputs afterwards. There is nothing that could be inconsistent, and every seed
+with legs is the seed of some environment (take the objective <code>Σ_w ⟨S(w), T(w)⟩</code>). The price is a factor:
+the open value costs <code>r_a · r_b</code> times a closed one. So slice 9's open legs, as proposed, are already the
+complete segment interface for first-order sampling. Everything beyond is efficiency.</p>
+
+<h2 id="messages">Messages: the efficient form</h2>
+<p>A chain environment contributes, for each sample, a rank-one datum on the two legs: a left vector times a right
+vector. Passing those vectors, with a <code>W</code> stack, saves the factor <code>r_a · r_b</code>. This is
+"sampling a piece".</p>
+<table>
+<thead><tr><th>Quantity of a piece</th><th>Incoming data it needs</th><th>Stacks on that data</th></tr></thead>
+<tbody>
+<tr><td>values <code>z</code>; the chains <code>mu</code>, <code>nu</code>, <code>eta</code></td><td>the plain vectors <code>mu_in</code>, <code>nu_in</code></td><td><code>W + C</code></td></tr>
+<tr><td><code>J p</code> of a tangent that also varies outside the piece</td><td>plus the dot partners <code>mu_R_dot_in</code>, <code>nu_L_dot_in</code> (zero if the tangent is zero outside)</td><td><code>W + K + C</code></td></tr>
+<tr><td>the blocks of <code>g</code>, <code>JᵀJ p</code> for the apply and entries kinds</td><td>the plain vectors and the seed. Nothing else crosses the cut: the value is one pairing at the far end.</td><td><code>W + C</code></td></tr>
+<tr><td>the same for the probe kind</td><td>plus the tilde partners: the environment with the seed at one of its own modes</td><td><code>W + C</code></td></tr>
+<tr><td>the curvature rows of the exact Hessian</td><td>plus the tilde-dot partners</td><td><code>W + K + C</code></td></tr>
+<tr><td>jets of any of these</td><td>the same data carrying the jet axes</td><td></td></tr>
+</tbody>
+</table>
+<p>Outgoing data is there today: the far entry of each chain is a public output. Two pieces reproduce the whole when
+they are called <strong>in rounds that follow the graph</strong>: the plain chains across the cut, then the values
+and the seed, then the tilde chains across, then the blocks. The engine scout ran this for the apply value and the
+blocks of <code>g</code> (<code>redesign/scout/S3_check.py</code>, case C5: 1e-15). One call of the engine cannot do
+it, because a piece's adjoint chains need the other piece's forward chains first.</p>
+
+<h2 id="footguns">Realizability, and where a footgun could hide</h2>
+<table>
+<thead><tr><th>What the caller supplies</th><th>Is every datum the datum of some environment?</th><th>Can it be inconsistent?</th></tr></thead>
+<tbody>
+<tr><td>Nothing; reads open results and contracts them</td><td>not applicable</td><td>no</td></tr>
+<tr><td>A seed with legs, to a transpose</td><td>yes: the objective <code>Σ_w ⟨S(w), T(w)⟩</code></td><td>no</td></tr>
+<tr><td>A plain vector per end, with stack <code>C</code> or <code>W + C</code></td><td>yes: a single environment core <code>E</code> whose input is the one-hot of the sample index gives any <code>mu_in(w)</code></td><td>no</td></tr>
+<tr><td>The graded family at an end: plain, dot, tilde, tilde-dot</td><td>yes, all four independently: with one environment core <code>E[w]</code>, input <code>x_w</code>, seed <code>c_w</code> and variation <code>Ė[w]</code>, the four are <code>E x</code>, <code>Ė x</code>, <code>E c</code>, <code>Ė c</code>, and for independent <code>x_w</code>, <code>c_w</code> they are arbitrary</td><td>no datum is invalid. A caller can pass a dot partner from one environment with a plain vector from another; that is a mistake about meaning, of the same kind as passing the wrong samples.</td></tr>
+<tr><td><strong>The start of each sweep variable, separately, on today's graph</strong></td><td><strong>no.</strong> In the apply kind the adjoint chain's start is the seed times the right vector: <code>nu_tilde</code> at bond <code>d</code> is <code>c · nu</code>. A caller who sets <code>nu_tilde</code>'s start, <code>nu</code>'s start and <code>c</code> independently can ask for the adjoint of no function.</td><td><strong>yes. This is the footgun</strong>, and it comes from exposing the engine's variables instead of the environment's data.</td></tr>
+<tr><td>A Gram matrix to a metric function (not offered today)</td><td>yes if positive definite</td><td>a singular matrix is a non-injective environment: no metric on the tangent space. The rank-one case on a wide leg is what rule 4.1 already refuses.</td></tr>
+</tbody>
+</table>
+<p>So the design rule that follows: <strong>the caller supplies environment data; the engine derives every sweep's
+start from it.</strong> Then realizability holds by construction. The four grades of environment data are few and
+each has a meaning a mathematician can state; the engine's forty-odd chain variables are not an interface.</p>
+
+<h2 id="cost">What it adds, what it removes</h2>
+<table>
+<thead><tr><th>Removes or unifies</th><th>Adds</th></tr></thead>
+<tbody>
+<tr><td>Three special values (<code>'ones'</code>, an array, <code>None</code>) become one notion: an environment, with ones and the identity as its two named cases</td><td>A <code>W</code> stack on boundary vectors in the sampling functions (the boundary vector then varies with the sample, like the inputs)</td></tr>
+<tr><td>The far legs, the two end cores, the unused end step, the three kinds of start all get a meaning (table above)</td><td>For tangents in an environment that also varies: the dot partners, in the other basis. An optional second datum per end</td></tr>
+<tr><td>Rule 4.1 stops being an empirical rule</td><td>For probe-kind transposes and the exact Hessian across a cut: tilde and tilde-dot partners. Only the engine's entry needs them</td></tr>
+<tr><td>"Closing a frame is a tool" and "squash needs four vectors" become one statement about pairs</td><td>Composing pieces needs rounds. A driver above the engine, or left to the caller</td></tr>
+<tr><td></td><td>In the uniform layer: masks and padded widths for each incoming message, as for the chain entries they replace</td></tr>
+<tr><td></td><td>If ever wanted: a Gram matrix as the boundary datum of <code>inner</code>, <code>norm</code> and the metric (a weighted metric at the boundary; the zipper already accepts a start matrix). I would not go there now.</td></tr>
+</tbody>
+</table>
+<p>One thing the view makes plain and I would leave alone: for a piece, closing with ones by default is an arbitrary
+environment; the principled default for a piece would be open. At boundary size 1 the two coincide, which is nearly
+every T3 a user has, and the ones default is what makes <code>+</code> and <code>*</code> close correctly.</p>
+
+<h2 id="arch">The architecture that emerges</h2>
+<table>
+<thead><tr><th>Tier</th><th>What the caller supplies</th><th>Who needs it</th><th>State</th></tr></thead>
+<tbody>
+<tr><td>1. Open</td><td>nothing, or a seed with legs</td><td>anyone composing pieces by hand; the complete first-order interface</td><td>slice 9 as proposed</td></tr>
+<tr><td>2. Plain environment vectors</td><td><code>left_boundary=</code>, <code>right_boundary=</code> as vectors with stack <code>C</code>, and in sampling functions also <code>W + C</code>; outgoing <code>mu</code>, <code>nu</code> read from the engine's public chains</td><td>sampling a piece without the factor <code>r_a · r_b</code>: values, <code>J p</code> of a tangent supported on the piece, and the apply and entries transposes</td><td>a small addition to slice 9: the vector broadcasts against <code>W</code></td></tr>
+<tr><td>3. Graded messages</td><td>at the engine's entry, a record per end of the partners (dot, tilde, tilde-dot); the engine derives the starts</td><td>tangents that vary outside the piece; probe-kind transposes and the exact Hessian across a cut; a driver that runs the rounds</td><td>after this arc; a design of its own, in the vocabulary of the graded messages</td></tr>
+</tbody>
+</table>
+<p>The frontend's sampling methods would stay at tiers 1 and 2. Tier 3 belongs at the engine's entry, for the same
+reason the engine's variables are not frontend arguments today.</p>
+
+<h3>Your three bullets</h3>
+<table>
+<thead><tr><th>Question</th><th>Under the segment view</th></tr></thead>
+<tbody>
+<tr><td>How should transposes treat the legs?</td><td>The seed is the environment's datum on the dual of the value, so it carries the legs; the result is a covector on the segment's own cores and has no legs. As proposed.</td></tr>
+<tr><td>What stacks should a closing vector support?</td><td><code>C</code> everywhere (one environment per point). <code>W + C</code> in the sampling functions (the environment depends on the sample). <code>K</code> only on a dot partner, which is tier 3.</td></tr>
+<tr><td>Should we support sampling a piece?</td><td>The open form already does, completely, at a cost. Tier 2 makes the common cases cheap for a few lines. Tier 3 completes it and is a design of its own.</td></tr>
+</tbody>
+</table>
+
+<h2 id="scope">The decision: the scope of slice 9</h2>
+<table>
+<thead><tr><th>Option</th><th>What is built now</th><th>For</th><th>Against</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td>A. The first viewpoint</td><td>Closing vectors with stack <code>C</code> only; open legs</td><td>smallest</td><td>Sampling a piece only through the open form, at the factor <code>r_a · r_b</code>. Says less than we now understand.</td><td>none: B adds to it</td></tr>
+<tr><td><strong>B. Tiers 1 and 2.</strong> What I would do.</td><td>A, plus: in the sampling functions a closing vector may carry <code>W + C</code>; the docs describe a T3 as a segment in an environment, name the outgoing messages, and show two pieces reproducing the whole for the apply value and its gradient blocks; a test does the same</td><td>The segment meaning is stated and exercised. Every datum is realizable. No new argument, only a wider shape for an existing one.</td><td>Not complete: tangents varying outside the piece, probe transposes and curvature across a cut wait for tier 3.</td><td>none: C adds to it</td></tr>
+<tr><td>C. All three tiers</td><td>B, plus the record of graded partners at the engine's entry, the uniform masks for them, and a driver for the rounds</td><td>complete</td><td>The one real piece of new design, built at the end of a long arc; touches the engine's rule language (a start that reads an argument); needs its own review of what the partners are called. No user is waiting for it.</td><td>high once public names exist</td></tr>
+</tbody>
+</table>
+<p>If you choose B, tier 3 should be written down as the intended direction, so that nothing in B closes it off:
+in particular, B must not let anyone set a sweep variable's start directly.</p>
+
+</main>
+</body>
+</html>
