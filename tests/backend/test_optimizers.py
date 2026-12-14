@@ -95,26 +95,26 @@ def _toy_rhs(n=3):
 
 
 def _plain_cg_reference(lm, rhs, tol, maxiter):
-    """Plain CG with no trust region on the tangent space, the residual kept in gauged coordinates by the model's
-    Riesz map -- the arithmetic `_cg_solve` with `radius = inf` must reproduce bit for bit (I-5). Written out once;
-    do not modernize."""
+    """Plain CG with no trust region on the sandwiched system ``Π H Π p = Π rhs``, ``Π`` the model's Riesz map: the
+    pre-trust-region (2026.2.0) eager CG, with the projections the model applied then written out here -- the
+    arithmetic `_cg_solve` with `radius = inf` must reproduce bit for bit (I-5). Do not modernize."""
     inner = lm.geom.inner
-    r = lm.riesz(rhs)
-    rr0 = inner(r, r)
+    b = lm.riesz(rhs)
+    rs0 = inner(b, b)
     tol2 = tol * tol
-    p, d, rr, i, ok = cw.corewise_zeros_like(r), r, rr0, 0, rr0 > tol2
-    while bool((rr > tol2) & (i < maxiter) & ok):
-        Hd = lm.hvp(d)
-        dHd = inner(Hd, d)
+    p, r, d, rs, i, ok = cw.corewise_zeros_like(b), b, b, rs0, 0, rs0 > tol2
+    while bool((rs > tol2) & (i < maxiter) & ok):
+        Hd = lm.riesz(lm.hvp(lm.riesz(d)))
+        dHd = inner(d, Hd)
         pos = dHd > 0.0
-        alpha = np.where(pos, rr / np.where(pos, dHd, 1.0), 0.0)
+        alpha = np.where(pos, rs / np.where(pos, dHd, 1.0), 0.0)
         p = cw.corewise_add(p, cw.corewise_scale(d, alpha))
-        r = lm.riesz(cw.corewise_sub(r, cw.corewise_scale(Hd, alpha)))
-        rr_new = inner(r, r)
-        beta = np.where(pos, rr_new / rr, 0.0)
+        r = cw.corewise_sub(r, cw.corewise_scale(Hd, alpha))
+        rs_new = inner(r, r)
+        beta = np.where(pos, rs_new / rs, 0.0)
         d = cw.corewise_add(r, cw.corewise_scale(d, beta))
-        rr, i, ok = rr_new, i + 1, pos
-    return p, i, rr, ok
+        rs, i, ok = rs_new, i + 1, pos
+    return p, i, rs, ok
 
 
 def _tree_bytes(t):

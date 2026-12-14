@@ -689,3 +689,26 @@ the ambient column of `docs/entries_apply_probe.md` still show the old argument 
   assumptions that must not be built in (each with its guard), how to pin tier 3's meaning now with tests written
   from the open form, and an assessment that tier 2 subtracts from tier 3's work provided it is built as tier 3's
   plain member (the boundary vector as the start value of the plain sweeps, never a squash of the end cores).
+
+## CG restored to two projections per iteration (2026-12-13)
+
+By the maintainer's decision. The loop is plain CG on the sandwiched system again: `Hd = Π H Π d`, `r0 = Π rhs`,
+the residual updated recursively. The local model still returns covectors and applies no projection: the two
+projections are the solver's.
+
+**Against the code before the solver slice (`3a715d61`), 157 fits:** every path without a regularizer is bitwise
+equal (117 runs: Gauss-Newton, exact, switch; tight and converged; all four geometries; both layers; trust region,
+negative curvature, padded starts, rank continuation, `use_jit`), and so are corewise runs with a regularizer. The
+40 runs with a regularizer on `MANIFOLD` or the shared manifold are not bitwise: the regularizer's term `λ d` now
+sits inside the covector that the solver projects, where the old model added it after its own projection, and a
+floating-point projection is neither exactly distributive nor exactly idempotent (differences of 1.5e-16 relative
+in `H d`). Making it bitwise would mean the solver knowing the regularizer's split. In 30 of the 40 the counts,
+statuses and stops are identical and the final iterates differ by 1e-15 to 1e-14; in 10 the last rows differ,
+where the old code perturbed by 1e-15 differs in the same rows.
+
+**Also changed, to keep the old arithmetic of the reported quantities:** the slope is `⟨Π g, p⟩`; `pHp`, `pKp` are
+read at `Π p` (one more `Π` per Newton step); the initial radius reads the quadratic at `Π(Π g)`.
+
+**For the changelog:** Newton-CG is plain CG on the sandwiched system `Π H Π p = −Π g`, as before this arc; the
+local model's `gradient` and Hessian products are covectors and the solver applies the projections. No
+preconditioner argument.

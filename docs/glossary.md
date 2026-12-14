@@ -368,9 +368,8 @@ different pages are collected at the end, in [Symbols](#symbols).
   [Representation dependence](aligned_padded_frame.md#representation-dependence)
 - **Riesz map** (`MANIFOLD.riesz`, the backend geometries' `riesz`; also: `Π`, orthogonal gauge projection). The
   vector that represents a covector in the Hilbert–Schmidt metric: `inner(riesz(g), v) = g.pair(v)`. On a transpose
-  it gives the Riemannian gradient; Newton-CG applies it once per CG iteration (its **preconditioner**). On the
-  corewise geometries the identity (the
-  per-group mean when shared). [Gauge a vector, or represent a covector](howdoi/tangent_vectors.md#gauge-a-vector-or-represent-a-covector)
+  it gives the Riemannian gradient; Newton-CG's CG applies it twice per iteration, to the direction and to its Hessian
+  product. On the corewise geometries the identity (the per-group mean when shared). [Gauge a vector, or represent a covector](howdoi/tangent_vectors.md#gauge-a-vector-or-represent-a-covector)
 - **retraction** (`retract`). Map a base point plus a tangent step back onto the set. `MANIFOLD`: truncate the shifted
   doubled-rank T3 to the frame's ranks by the implicit T3-SVD. `COREWISE`: add the step to the cores.
   [Choosing a geometry](fitting_and_optimization.md#24-choosing-a-geometry)
@@ -609,13 +608,13 @@ different pages are collected at the end, in [Symbols](#symbols).
   A hit is `e_N < τ·e_GN` on a countable step.
   [The switch](fitting_and_optimization.md#414-starting-with-gauss-newton-and-switching-to-the-exact-hessian)
 - **`newton_cg`** (also: inexact Riemannian Newton-CG). Each step builds the local model, solves the Newton system
-  `Hp = −g` by CG on the tangent space (the Riesz map once per iteration) to the forcing tolerance, then a line
+  `Hp = −g` by CG on the sandwiched system `Π H Π p = −Π g` to the forcing tolerance, then a line
   search or trust region.
   `hessian=` picks Gauss-Newton (default), exact or the switch.
   [Drive a library optimizer](fitting_and_optimization.md#21-drive-a-library-optimizer-the-common-case)
 - **Newton system** (`H p = −g`; `LocalModel.gradient`, `LocalModel.hvp`). With `J: T → Y*`, `M: Y* → Y` and the
   residual `r`: `H = Jᵀ M J: T → T*`, symmetric, and `g = Jᵀ M r ∈ T*`. The gradient and the Hessian products are
-  covectors; the local model applies no Riesz map.
+  covectors; the local model applies no Riesz map, the solver does.
   [The Newton system](contributor/fitting_internals.md#the-newton-system-and-its-solver)
 - **oversampled ranks** (`oversampled_ranks`; also: working ranks). The ranks plus `p` on every Tucker rank and
   interior bond, made structurally minimal and never below the input: the alignment's ranks before truncation.
@@ -629,8 +628,8 @@ different pages are collected at the end, in [Symbols](#symbols).
   compile wait beside each, plus the run's one-offs. Changes no number; on jax its waits serialize the run.
   [Timing a Newton run](fitting_and_optimization.md#413-timing-a-newton-run)
 - **preconditioner**. A map `T* → T` that conjugate gradients applies to its residual covector each iteration.
-  Newton-CG runs CG on the tangent space with the **Riesz map** applied once per iteration, which in exact arithmetic
-  is CG preconditioned by `Π`; it takes no other. Not a **precondition** (a property an input must have).
+  Newton-CG takes none: it runs plain CG on the sandwiched system `Π H Π p = −Π g`, which in exact arithmetic is CG
+  preconditioned by the **Riesz map** `Π`. Not a **precondition** (a property an input must have).
   [The Newton system](contributor/fitting_internals.md#the-newton-system-and-its-solver)
 - **`Problem`** (backend `optimizers.Problem`). The least-squares oracle `(geometry, kind, sample, data)`;
   `local_model(x)` linearizes at a point. [The pieces](fitting_and_optimization.md#3-the-pieces-structure)

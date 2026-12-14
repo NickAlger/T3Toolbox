@@ -83,26 +83,28 @@ coordinate arrays read on gauged coordinates. The geometry supplies the Riesz ma
 tied ones when shared; on the corewise geometries the identity or the per-group mean. An optimizer that needs a
 direction applies it to the gradient (`gradient_descent`, `mc_sgd`, `adam`, the references `‖g0‖`).
 
-Newton-CG solves the system by conjugate gradients on the tangent space, applying `Π` once per iteration
-(`_cg_core`), to the residual:
+Newton-CG solves the system by plain conjugate gradients on the sandwiched system `Π H Π p = −Π g` (`_cg_core`):
+`Π` is applied to the right-hand side once, and in each iteration twice, to the direction before the Hessian product
+and to the product after it:
 
 | quantity | type | what it is |
 |---|---|---|
-| `r = Π(−g − H p)` | `T` | the residual covector of the Newton system, kept in its gauged coordinates |
+| `Π H Π d` | `T` | the operator applied to the direction: `Π d` handed to `hvp`, its covector projected |
+| `r = −Π g − Π H Π p` | `T` | the residual of the sandwiched system (updated recursively) |
 | `p`, `d` | `T` | the iterate and the direction, gauged (tied) |
-| `⟨r, r⟩ = ‖Π(−g − H p)‖²` | number | the squared norm the loop stops on (the reported CG residual is its square root) |
-| `α = ⟨r, r⟩ / ⟨H d, d⟩` | number | `⟨H d, d⟩` the pairing; `≤ 0` is the negative-curvature exit |
+| `⟨r, r⟩` | number | the squared norm the loop stops on (the reported CG residual is its square root) |
+| `α = ⟨r, r⟩ / ⟨d, Π H Π d⟩` | number | `⟨d, Π H Π d⟩ ≤ 0` is the negative-curvature exit |
 | `‖p‖`, `⟨p, d⟩` | numbers | the geometry's metric on vectors: the trust-region test |
 
-The residual is kept in gauged coordinates because a covector's raw coordinates can carry a large part orthogonal to
-the gauged (tied) ones that CG never reduces, and the pairing `⟨r, Π r⟩` would lose its digits to it: a regularizer's
-terms (the misfit's covectors annihilate the gauge directions, the regularizer's are gauged) and the untied part of a
-shared gradient, up to 4e8 times the tied part late in a shared fit. `Π r` represents the same covector, since a
-covector's coordinates are defined up to something orthogonal to the gauged coordinates. In exact arithmetic the loop
-is CG preconditioned by `Π`; its iterates are those of plain CG on the sandwiched system `Π H Π p = −Π g`, without
-that system's redundant inner `Π` (the direction is gauged already). It relies on `Π` being the orthogonal projection
-of the metric `geom.inner`, so it takes no other preconditioner. `tests/backend/test_newton_system.py` checks it on a
-dense model of a real local model.
+Every quantity the loop forms is a vector in gauged coordinates. A covector's raw coordinates can carry a large part
+orthogonal to the gauged (tied) ones that CG never reduces: a regularizer's terms (the misfit's covectors annihilate
+the gauge directions, the regularizer's are gauged) and the untied part of a shared gradient, up to 4e8 times the tied
+part late in a shared fit. Projecting the gradient and each product removes it, so it never reaches a norm the loop
+reads. Applying `Π` once per iteration, to the residual (CG preconditioned by `Π`), has the same iterates in exact
+arithmetic; the second projection is kept for numerical stability, and a projection is cheap beside a Hessian
+product. The loop relies on `Π` being the orthogonal projection of the metric `geom.inner`. The step's quadratic
+forms (`pHp`, `pKp`, the Cauchy length of `Δ0`) are read at `Π p` likewise. `tests/backend/test_newton_system.py`
+checks the iterates on a dense model of a real local model.
 
 **What the vector arguments must satisfy.** The Gauss-Newton product reads only the vector, since `J p` is the
 same for every representative of `p`. The exact mode's lift, the regularizer's terms and the quadratic forms read

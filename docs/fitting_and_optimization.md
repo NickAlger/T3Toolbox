@@ -24,7 +24,7 @@ combinatorial code**:
 The Gauss-Newton model that the optimizers consume — `m(p) = c + ⟨g, p⟩ + ½⟨H p, p⟩` — is the **Newton system**
 `H p = −g`, with `H = 𝒥ᵀω²𝒥: T → T*` and `g = 𝒥ᵀω²r` in `T*`, built from the **kind** alone (the bare `𝒥`/`𝒥ᵀ`):
 the gradient and the Hessian products are covectors. The **geometry** supplies the Riesz map `Π: T* → T`, which turns
-a covector into a direction (the Riemannian gradient is `Π g`); Newton-CG applies it once per CG iteration. Neither axis
+a covector into a direction (the Riemannian gradient is `Π g`); Newton-CG applies it twice per CG iteration. Neither axis
 knows about the other.
 
 ---
@@ -613,8 +613,8 @@ True
 
 An option where it would have no effect raises (structural): `tr_radius0` with the line search,
 `on_line_search_failure='accept'` with the trust region, `curvature_damping` with Gauss-Newton or on a
-corewise geometry. The trust region is Steihaug–Toint: CG (on the tangent space, the geometry's Riesz map applied once per
-iteration, so its iterates are gauged and `‖p‖` is the geometry's norm) inside `‖p‖ ≤ Δ` steps to the boundary on
+corewise geometry. The trust region is Steihaug–Toint: CG (on the sandwiched system `Π H Π p = −Π g`, `Π` the geometry's Riesz map,
+so its iterates are gauged and `‖p‖` is the geometry's norm) inside `‖p‖ ≤ Δ` steps to the boundary on
 nonpositive curvature or when it would leave the region, then **one** trial retraction is accepted iff
 the actual-over-predicted decrease `ρ > 0.1`; `Δ` shrinks to `¼‖p‖` when `ρ < 0.25` and doubles (capped at
 `10⁴·Δ0`) when `ρ > 0.75` on a boundary step. A rejected trial keeps `x` and its local model, and counts

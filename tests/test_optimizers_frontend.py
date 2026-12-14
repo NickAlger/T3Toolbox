@@ -1560,9 +1560,9 @@ def _tail_problem(seed=0, n=60):
 
 
 class TestNewtonTailsRegularizedAndShared(unittest.TestCase):
-    '''Newton-CG keeps CG's residual in gauged coordinates: the raw residual covector's part outside them (which CG
-    never reduces) does not swamp the stopping quantity. Regularized and shared fits converge to a tight gradient, the
-    reported CG residual is a nonnegative real number, and the verbose display runs.'''
+    '''Newton-CG's residual is that of the sandwiched system, in gauged coordinates: the raw gradient covector's part
+    outside them (which CG never reduces) does not swamp the stopping quantity. Regularized and shared fits converge to
+    a tight gradient, the reported CG residual is a nonnegative real number, and the verbose display runs.'''
 
     def _check_rows(self, stats):
         for row in stats['history']:

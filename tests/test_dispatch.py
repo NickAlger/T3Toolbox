@@ -2501,8 +2501,8 @@ class TestDispatch(unittest.TestCase):
         self.assertGreater(counts[-1], counts[0], f"tolerance ignored (stale): {counts}")
 
     def test_cg_solve_under_jit(self):
-        """The CG solve compiled is the eager one (the residual kept in gauged coordinates by the model's Riesz map),
-        with jax leaves, and its solution is gauged."""
+        """The CG solve compiled is the eager one (plain CG on the sandwiched system, the model's Riesz map applied to
+        the direction and to its Hessian product), with jax leaves, and its solution is gauged."""
         problem, _solution = self._apply_problem_jax()
         np.random.seed(2)
         lm = problem.local_model(t3.TuckerTensorTrain.randn(*STRUCT).to_jax().data)   # away from the solution

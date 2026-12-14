@@ -84,7 +84,8 @@ class Geometry(typ.Protocol):
 
     ``riesz(frame, coordinates, aux)`` is the Riesz map ``T* -> T``: the gauged coordinates of the vector that
     represents a covector, ``inner(riesz(g), v) = g . v`` for every gauged ``v``; on the built-in geometries an
-    orthogonal projection in ``inner``. Newton-CG applies it once per CG iteration.
+    orthogonal projection in ``inner``. Newton-CG applies it twice per CG iteration, to the direction and to its
+    Hessian product.
 
     Implementations should hash and compare **by value** (their parameters, not their identity) --
     a geometry rides as jax ``aux_data``, so identity semantics recompile on every rebuild. See
@@ -1394,29 +1395,28 @@ def _cg_body(
         state:  typ.Tuple,   # (p, r, d, rr, i, ok, local_model, tol2, maxiter, radius, boundary)
 ) -> typ.Tuple:              # the same, advanced one CG iteration
     """One Steihaug-Toint CG iteration (Steihaug 1983; Nocedal & Wright, *Numerical Optimization*, Alg. 7.2) on the
-    typed Newton system ``H p = rhs`` with ``H: T -> T*``, in the tangent space: the iterate ``p`` and the direction
-    ``d`` are vectors (``T``, gauged), and the residual covector ``rhs - H p`` is stored as ``r``, its gauged
-    coordinates (its Riesz image ``Π(rhs - H p)``), with ``rr = <r, r>`` the squared norm the loop stops on. The
-    residual is kept in gauged coordinates because a covector's raw coordinates can carry a large part orthogonal to
-    the gauged (tied) ones that CG never reduces (a regularizer's terms, the untied part of a shared gradient), and
-    ``<r, Π r>`` would then lose all its digits to it. The Riesz map is applied once per iteration; in exact
-    arithmetic this is CG preconditioned by ``Π``. **Backend-agnostic and branch-free** -- every branch is an
-    ``xnp.where``, so the same body drives the eager Python loop and ``lax.while_loop``.
+    sandwiched Newton system ``Π H Π p = Π rhs`` (``H: T -> T*``, ``rhs`` in ``T*``), plain CG in gauged coordinates:
+    the iterate ``p``, the direction ``d`` and the residual ``r = Π rhs − Π H Π p`` are vectors (``T``), and
+    ``rr = <r, r>`` is the squared norm the loop stops on. ``Π`` (the model's Riesz map) is applied twice per
+    iteration, to the direction before the Hessian product and to the product after it. Applying it once (CG
+    preconditioned by ``Π``) has the same iterates in exact arithmetic; the second projection is kept for numerical
+    stability, and projections are cheap beside the Hessian product. **Backend-agnostic and branch-free** -- every
+    branch is an ``xnp.where``, so the same body drives the eager Python loop and ``lax.while_loop``.
 
-    * Inside the trust region it is a plain CG step: ``alpha = <r, r> / <H d, d>``.
-    * If the step would leave the region (``‖p + αd‖ > Δ``), or ``<H d, d> ≤ 0`` with a **finite** radius, it
+    * Inside the trust region it is a plain CG step: ``alpha = <r, r> / <d, Π H Π d>``.
+    * If the step would leave the region (``‖p + αd‖ > Δ``), or ``<d, Π H Π d> ≤ 0`` with a **finite** radius, it
       steps to the boundary instead -- ``p + τd`` with ``τ ≥ 0`` and ``‖p + τd‖ = Δ`` -- and sets
       ``boundary``, which stops the loop. ``‖·‖`` is the geometry's metric on vectors.
-    * ``<H d, d> ≤ 0`` with ``radius = inf`` (no trust region) takes a zero step and clears ``ok``, which stops
+    * ``<d, Π H Π d> ≤ 0`` with ``radius = inf`` (no trust region) takes a zero step and clears ``ok``, which stops
       the loop: truncated CG (a gauge direction of the singular corewise ``H``).
 
     No ``inf`` enters any arithmetic: the boundary test compares a finite norm against the radius, and the
     boundary length ``τ`` is computed from a radius that is ``where``-replaced by 0 wherever it is unused."""
     p, r, d, rr, i, ok, lm, tol2, maxiter, radius, boundary = state
     xnp, _, _ = get_backend(False, tree_contains_jax(r))
-    inner = lm.geom.inner                     # the metric on vectors; on a covector and a gauged vector, the pairing
-    Hd = lm.hvp(d)                                                     # T*
-    dHd = inner(Hd, d)                                                 # <H d, d>
+    inner = lm.geom.inner                                              # the metric on vectors
+    Hd = lm.riesz(lm.hvp(lm.riesz(d)))                                 # T: Π H Π d
+    dHd = inner(d, Hd)                                                 # <d, Π H Π d>
     pos = dHd > 0.0
     alpha = xnp.where(pos, rr / xnp.where(pos, dHd, 1.0), 0.0)        # 0 step on nonpositive curvature
     pp, pd, dd = inner(p, p), inner(p, d), inner(d, d)
@@ -1427,8 +1427,8 @@ def _cg_body(
     tau = (-pd + xnp.sqrt(xnp.maximum(pd * pd + dd * (rad * rad - pp), 0.0))) / dd_safe   # ‖p + τd‖ = Δ, τ ≥ 0
     step = xnp.where(to_boundary, tau, alpha)
     p = cw.corewise_add(p, cw.corewise_scale(d, step))
-    r = lm.riesz(cw.corewise_sub(r, cw.corewise_scale(Hd, step)))      # the residual, in gauged coordinates: T
-    rr_new = inner(r, r)                                               # <r, r> = ‖Π(rhs − H p)‖²
+    r = cw.corewise_sub(r, cw.corewise_scale(Hd, step))                # T: Π rhs − Π H Π p
+    rr_new = inner(r, r)
     beta = xnp.where(pos, rr_new / rr, 0.0)
     d = cw.corewise_add(r, cw.corewise_scale(d, beta))
     return (p, r, d, rr_new, i + 1, pos, lm, tol2, maxiter, radius, boundary | to_boundary)
@@ -1437,27 +1437,26 @@ def _cg_body(
 def _cg_core(
         local_model,            # the LocalModel supplying H (`hvp`, T -> T*), `riesz` and the metric (`geom.inner`)
         rhs:      Tangent,      # T*: the right-hand side (= −g)
-        tol:      typ.Any,      # stop at ‖Π(rhs − H p)‖ ≤ tol
+        tol:      typ.Any,      # stop at ‖Π rhs − Π H Π p‖ ≤ tol
         maxiter:  typ.Any,      # iteration cap
         use_jit:  bool,         # STATIC: selects lax.while_loop vs the eager Python loop
         radius:   typ.Any,      # the trust-region radius Δ (‖p‖ ≤ Δ); inf = none (plain truncated CG)
 ) -> typ.Tuple[
     Tangent,                    # p: T, the (approximate) solution, ‖p‖ ≤ radius
     typ.Any,                    # i: CG iterations run
-    typ.Any,                    # rr: ‖Π(rhs − H p)‖², the squared norm of the residual's Riesz image
-    typ.Any,                    # ok: the last curvature <H d, d> was positive (False: stopped on nonpositive curvature)
+    typ.Any,                    # rr: ‖Π rhs − Π H Π p‖², the squared norm of CG's (recursively updated) residual
+    typ.Any,                    # ok: the last curvature <d, Π H Π d> was positive (False: stopped on nonpositive curvature)
     typ.Any,                    # boundary: stopped on the trust-region boundary ‖p‖ = Δ
 ]:
     """Solve the Newton system ``H p = rhs`` (``H: T -> T*`` symmetric, ``rhs`` in ``T*``) by Steihaug-Toint
-    conjugate gradients on the tangent space, to ``‖Π(rhs − H p)‖ ≤ tol`` inside the trust region ``‖p‖ ≤ radius``
-    (indefinite ``H`` allowed with a finite radius).
+    conjugate gradients on the tangent space, to ``‖Π rhs − Π H Π p‖ ≤ tol`` inside the trust region
+    ``‖p‖ ≤ radius`` (indefinite ``H`` allowed with a finite radius).
 
-    The model's Riesz map ``Π`` (:py:meth:`LocalModel.riesz`, the orthogonal projection onto the gauged, tied
-    coordinates on the manifold) is applied once per iteration, to the residual, which the loop keeps in gauged
-    coordinates; every iterate is gauged (tied). In exact arithmetic this is CG preconditioned by ``Π``, and its
-    iterates are those of plain CG on the sandwiched system ``Π H Π p = Π rhs`` (that system is this one
-    split-preconditioned by ``Π = Q Qᵀ``, ``Q`` an orthonormal basis of the gauged coordinates). ``Π`` must be
-    the orthogonal projection of the metric ``geom.inner``: the loop relies on it.
+    The loop is plain CG on the sandwiched system ``Π H Π p = Π rhs``, with ``Π`` the model's Riesz map
+    (:py:meth:`LocalModel.riesz`, the orthogonal projection onto the gauged, tied coordinates on the manifold): the
+    right-hand side is projected once, and each iteration projects the direction before the Hessian product and the
+    product after it (:py:func:`_cg_body`), so every iterate is gauged (tied). ``Π`` must be the orthogonal
+    projection of the metric ``geom.inner``: the loop relies on it.
 
     Returns the solution plus the loop state the caller needs for diagnostics. The outcome is derived from
     ``(rr, i, ok, boundary)``: on the boundary (``boundary``), converged (``rr ≤ tol²``), truncated on
@@ -1800,7 +1799,7 @@ class NewtonInfo:
     cg_tol:       typ.Optional[float] = None           # CG stop tolerance = η·‖g‖
     cg_iters:     typ.Optional[int]   = None           # CG iterations run
     cg_maxiter:   typ.Optional[int]   = None           # CG iteration cap (for the "iters/maxiter" display)
-    cg_resid:     typ.Optional[float] = None           # achieved ‖riesz(H p + g)‖ (CG residual)
+    cg_resid:     typ.Optional[float] = None           # achieved ‖Π H Π p + Π g‖ (CG residual)
     cg_converged: typ.Optional[bool]  = None           # CG hit its tolerance inside the region (not boundary / truncated / maxiter)
     cg_truncated: typ.Optional[bool]  = None           # CG stopped on nonpositive curvature with no trust region (gauge-singular H)
     ls_steps:     typ.Optional[int]   = None           # Armijo backtracks (0 = full step; 40 = exhausted); None in trust-region mode
@@ -1935,7 +1934,7 @@ def _initial_radius(
     """The default initial trust-region radius: the length of the Gauss-Newton Cauchy step,
     ``‖g‖³ / ⟨H_GN g, g⟩`` (the minimizer of the GN model along ``−g``), whatever the Hessian; ``‖g‖`` when
     that is not a positive finite number (a vanishing or non-finite ``⟨g, H_GN g⟩``)."""
-    q = float(lm.gn_quadratic(g))
+    q = float(lm.gn_quadratic(lm.riesz(g)))               # <H_GN Π g, Π g>, as the step's quadratic forms read
     radius0 = (gnorm * gnorm * gnorm) / max(q, _TINY)     # products, not **: inf, never OverflowError
     return radius0 if (math.isfinite(radius0) and radius0 > 0.0) else gnorm
 
@@ -2109,9 +2108,9 @@ def newton_cg(
     runs eager with a warning.
 
     **The Newton system** ``H p = −g`` (``H: T -> T*``, ``g`` in ``T*``; :py:class:`LocalModel`) is solved by CG on
-    the tangent space with the geometry's Riesz map applied once per iteration (CG preconditioned by it, in exact
-    arithmetic), which keeps every iterate gauged.
-    The norms it reports are the geometry's: ``‖g‖ = ‖riesz(g)‖`` and the CG residual ``‖riesz(H p + g)‖``.
+    the tangent space as the sandwiched system ``Π H Π p = −Π g``, ``Π`` the geometry's Riesz map: two projections
+    per CG iteration, which keep every iterate gauged (:py:func:`_cg_core`).
+    The norms it reports are the geometry's: ``‖g‖ = ‖Π g‖`` and the CG residual ``‖Π H Π p + Π g‖``.
 
     **The Hessian** (``hessian``). ``'gauss_newton'`` (default): ``H = 𝒥ᵀω²𝒥`` (+ the regularizer's),
     positive semidefinite -- positive-definite on the gauged vectors of the manifold, and CG truncates on the
@@ -2457,7 +2456,7 @@ def newton_cg(
             cg_truncated = (not cg_converged) and (not cg_ok) and (not cg_boundary)
             on_boundary = cg_boundary                                    # the step was limited by Δ
             _mark(clock)
-            slope = float(geom.inner(g, p))                              # <g, p>: p is gauged
+            slope = float(geom.inner(g_vec, p))                          # <g, p> = <Π g, p>: p is gauged
             fallback = (not math.isfinite(slope)) or slope >= 0.0
             if fallback:                                                 # ensure a descent direction: -riesz(g)
                 if trust_region:                                         #   ... inside the region
@@ -2465,12 +2464,13 @@ def newton_cg(
                     p, slope, on_boundary = cw.corewise_scale(g_vec, -scale), -scale * gnorm * gnorm, scale < 1.0
                 else:
                     p, slope = cw.corewise_scale(g_vec, -1.0), -gnorm * gnorm
+            p_gauged = lm.riesz(p)                                       # Π p: the quadratic forms read <Π p, H Π p>
             if exact or switched:                                        # pᵀHp = GN part + curvature part (once each)
-                pKp = lm.curvature_quadratic(p)
-                pHp = float(lm.gn_quadratic(p) + pKp)                    # == lm.quadratic(p)
+                pKp = lm.curvature_quadratic(p_gauged)
+                pHp = float(lm.gn_quadratic(p_gauged) + pKp)             # == lm.quadratic(p_gauged)
                 pKp = float(pKp)
             else:
-                pHp, pKp = float(lm.quadratic(p)), None                  # pᵀHp = ‖𝒥p‖² (+ reg) (for ρ)
+                pHp, pKp = float(lm.quadratic(p_gauged)), None           # pᵀHp = ‖𝒥p‖² (+ reg) (for ρ)
             p_norm = float(geom.inner(p, p)) ** 0.5
             _lap(clock, 'forms', p)
             stop_now = False
@@ -2531,7 +2531,7 @@ def newton_cg(
                 e_gn, e_n, pKp_track, hit = abs(delta_f - predicted), None, None, False
                 if countable or track == 'all':                          # the tracked rows: one curvature product
                     _mark(clock)
-                    pKp_track = float(lm_track.curvature_quadratic(p))
+                    pKp_track = float(lm_track.curvature_quadratic(p_gauged))
                     _lap(clock, 'tracking')
                     floor = _SWITCH_ROUNDING * _TR_RESOLUTION_FACTOR * _objective_resolution(lm, reg_val)
                     e_gn, e_n, _, hit = _switch_sample(delta_f, predicted, 0.5 * alpha * alpha * pKp_track, floor, tau)

@@ -276,8 +276,8 @@ take one explicitly.
 ## The trust region (Steihaug–Toint)
 
 One CG body serves both step controls: its state carries `radius` and `boundary`, and with
-`radius = inf` it is plain CG on the tangent space, bit for bit on eager numpy (the Riesz map once per iteration:
-[`fitting_internals.md`](fitting_internals.md#the-newton-system-and-its-solver)). Steihaug stops on the boundary at
+`radius = inf` it is plain CG on the sandwiched system `Π H Π p = −Π g`, bit for bit on eager numpy
+([`fitting_internals.md`](fitting_internals.md#the-newton-system-and-its-solver)). Steihaug stops on the boundary at
 nonpositive curvature or when the next iterate would leave the region; a boundary stop is not a
 truncation (`cg_truncated` excludes it).
 
@@ -285,8 +285,8 @@ Each row makes one trial `retract(p)`, accepted when `ρ > 0.1`. The radius rule
 0.25, 0.75; `¼‖p‖`; `2Δ`; `Δ_max = 10⁴Δ0`; `Δ0` the Gauss-Newton Cauchy length `‖g‖³/⟨g, H_GN g⟩`) are the
 module constants `_TR_*` in `backend/optimization/optimizers.py`. `‖g‖` is the norm of the gradient's Riesz
 image, and the descent guard steps along `−riesz(g)`. A descent-guard step with scale < 1
-counts as a boundary step for the `2Δ` rule. `pHp` is `gn_quadratic(p) + curvature_quadratic(p)` with one
-two-hole (`== lm.quadratic(p)`).
+counts as a boundary step for the `2Δ` rule. `pHp` is `gn_quadratic(Π p) + curvature_quadratic(Π p)` with one
+two-hole (`== lm.quadratic(Π p)`), the step's form read at its projection as CG's products are.
 
 The floors are checked only after a rejection (an accepted step never stops the run). First
 `objective_floor`, when `|pred| ≤ 10·res`, where `res = _objective_resolution(lm, ρ)` is the oracle's

@@ -2,7 +2,7 @@
 
 With ``J: T -> Y*`` the derivative of the sampling map at the point, ``M: Y* -> Y`` the data metric and ``r`` the
 residual, a local model states ``H p = -g`` with ``H = Jᵀ M J (+ λ): T -> T*`` and ``g = Jᵀ M r (+ λ X)`` in ``T*``;
-Newton-CG solves it on the tangent space with the geometry's Riesz map applied once per iteration.
+Newton-CG solves it on the tangent space as the sandwiched system ``R H R p = -R g``, ``R`` the geometry's Riesz map.
 
 The ground truth uses none of the library's projections, gauges, lifts or sampling. The tangent space is the span of
 ``D``, the derivatives of the core parametrization ``θ -> X(θ)`` (a shared factor perturbed in every mode of its group),
@@ -17,7 +17,9 @@ Checked, unshared and shared, ragged and uniform, with and without the regulariz
   to ``u`` (no regularizer, unshared); the exact form is the Lagrangian's;
 * the CG solution to tight tolerance is the dense Newton step on span ``D``; its residual norm is never negative;
 * with a radius that binds, the step has that length;
-* the iterates are those of the old algorithm, plain CG on the sandwiched system ``R H R p = -R g`` in numpy.
+* the iterates are those of plain CG on the sandwiched system ``R H R p = -R g`` in numpy;
+* each CG iteration hands the Hessian the projected direction ``R d`` and projects the product: ``R`` is applied
+  twice per iteration, once more at the start.
 '''
 
 import unittest
@@ -265,6 +267,39 @@ class TestNewtonSystem(unittest.TestCase):
                         p, i, _, _, _ = bopt._cg_solve(lm, neg_g, 0.0, k, False)
                         self.assertEqual(int(i), k)
                         self.assertLess(np.linalg.norm(X.flat(p) - x_old), 1e-10 * np.linalg.norm(x_old))
+
+
+    def test_each_iteration_projects_the_direction_and_the_product(self):
+        for layer, sharing in CASES:
+            with self.subTest(layer=layer, shared=sharing is not None):
+                lm, X, *_ = _problem(layer, sharing, 0.3)
+                spy = _Spy(lm)
+                neg_g = cw.corewise_scale(lm.gradient, -1.0)
+                k = 5
+                _, i, _, _, _ = bopt._cg_solve(spy, neg_g, 0.0, k, False)
+                self.assertEqual(int(i), k)
+                self.assertEqual([name for name, _, _ in spy.calls], ['riesz'] + ['riesz', 'hvp', 'riesz'] * k)
+                for j in range(1, len(spy.calls) - 1, 3):     # the Hessian's argument is the projection just made
+                    self.assertIs(spy.calls[j + 1][1], spy.calls[j][2])
+                    d = X.flat(spy.calls[j + 1][1])
+                    self.assertLess(np.linalg.norm(X.flat(lm.riesz(X.tree(d))) - d), 1e-12 * np.linalg.norm(d))
+
+
+class _Spy:
+    """The local model, recording each call CG makes to ``riesz`` and ``hvp``: ``(name, argument, result)``."""
+
+    def __init__(self, lm):
+        self.lm, self.geom, self.calls = lm, lm.geom, []
+
+    def riesz(self, t):
+        out = self.lm.riesz(t)
+        self.calls.append(('riesz', t, out))
+        return out
+
+    def hvp(self, t):
+        out = self.lm.hvp(t)
+        self.calls.append(('hvp', t, out))
+        return out
 
 
 def _uniform_gauged(lm, t):
