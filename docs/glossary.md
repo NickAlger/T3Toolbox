@@ -99,11 +99,15 @@ different pages are collected at the end, in [Symbols](#symbols).
   [Notation](contributor/t3svd_verification.md#notation)
 - **minimal ranks** (`has_minimal_ranks`, `minimal_ranks`; also: structurally minimal). Ranks with no structural
   redundancy, judged by integer arithmetic: `ni ≤ Ni`, `ni ≤ ri·r(i+1)`, `ri ≤ ni·r(i+1)`, `r(i+1) ≤ ri·ni`. No
-  operation needs them for correctness. The fitting layer reduces `x0` itself (on the uniform layer always, since that
-  path needs a minimal-rank frame; on the ragged layer on manifold geometries).
+  operation needs them for correctness. The members are methods taking `left_boundary=`, `right_boundary=`, since
+  an open leg counts as a mode. The fitting layer reduces `x0` itself on a manifold geometry, on both layers; a
+  corewise geometry keeps the ranks it is given.
   [What minimal ranks means](t3svd_minimal_ranks.md#what-minimal-ranks-means)
 - **mode** (also: index, physical index, leg; `d` = number of modes, the tensor's order). One index of the represented
   tensor. "Order" also means derivative order; see **jet**. [Notation](entries_apply_probe.md#notation)
+- **mode coordinates** (`probe_rescale_modes`, `apply_rescale_modes`, `unscale_modes`, `check_mode_scales`). The entries
+  of a mode's input vector: coordinate `j` of mode `i`. Rescaling them changes the unknowns of a fit, and
+  `unscale_modes` turns the fitted tensor back. Not the **coordinates** of a tangent.
 - **mode size** (`Ni`; `shape`). The length of mode `i` of the represented tensor, `shape = (N0, …, N(d-1))`. On the
   uniform layer `N` is the padded width instead. [User guide](user_guide.rst)
 - **numerically minimal** (`has_numerically_minimal_ranks`; marker `numerically_`). No stored rank is numerically
@@ -338,7 +342,7 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **geometry** (`MANIFOLD`, `COREWISE`, `shared(...)` of each; backend `*GeometryOps`; protocol
   `optimizers.Geometry`). Where optimization happens: the frame, the Riesz map `Π`, the retraction and the metric,
   bundled. [Choosing a geometry](fitting_and_optimization.md#24-choosing-a-geometry)
-- **geometry aux** (`precompute`, `geometry_aux`, `geom_aux`; also: companion). Per-frame data a geometry computes
+- **geometry aux** (`precompute`, `geom_aux`; the frontend's `shared_data=`; also: companion). Per-frame data a geometry computes
   once per local model and hands to `riesz`/`retract`; `None` for the plain geometries.
   [The pieces](fitting_and_optimization.md#3-the-pieces-structure)
 - **Grasedyck–Kramer metric** (also: Grasedyck–Kramer preconditioner, inverse-σ weighting). Tangent-coordinate weights
@@ -438,7 +442,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   [The geometries](numerical_contracts.md#the-geometries-the-semantic-innernorm-live-here)
 - **zero-point frame** (`fv_zero_point_frame`; also: canonical zero-point frame). The fixed frame at the zero tensor:
   seeded Haar (uniformly random orthonormal) Tucker cores, one per sharing group, and identity-prefix TT cores. The
-  `'zero'` reference uses it.
+  `'zero'` reference uses it, as the base point with zero centers (the backend geometries' `zero_base_point`).
   [The zero-point frame](contributor/curvature_internals.md#the-canonical-zero-point-frame-the-default-newton-reference)
 
 ## Fitting and sampling
@@ -725,8 +729,10 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **corewise** (marker; `COREWISE`, `corewise_dot`, `sum_stack_corewise`). Coordinate-space math on the core arrays,
   never Hilbert–Schmidt. `corewise_dot`/`corewise_norm` collapse every axis, stacks included.
   [Semantic markers](naming_conventions.md#semantic-markers-load-bearing--you-can-trust-them)
-- **`.data`** (also: raw tuple). The raw tuple a frontend object wraps: `(tucker_cores, tt_cores)`; a frame's
-  `(down, up, left, right)`; `(tucker_coordinates, tt_coordinates)`; uniform `(supercores…, shape, masks)`.
+- **`.data`** (also: raw tuple). The raw tuple a frontend object wraps: a T3's `(tucker_cores, tt_cores)`; a frame's
+  `(down, up, left, right)`; a base point's `(frame.data, centers)`; a tangent's or cotangent's
+  `(frame.data, coordinates)`, with coordinates `(tucker_coordinates, tt_coordinates)`. Uniform: a T3's and a frame's
+  `(supercores…, shape, masks)`; coordinates and centers are a bare pair of supercores, read through the frame's masks.
   [Naming conventions](naming_conventions.md#parameter-names)
 - **dispatch** (`get_backend` → `xnp`, `xmap`, `xscan`; `tree_contains_jax`; also: inferred dispatch). numpy vs jax
   is inferred from the input arrays at the lowest level, and ragged vs uniform from the operand types; no `use_jax`
