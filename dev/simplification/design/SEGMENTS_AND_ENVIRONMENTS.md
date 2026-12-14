@@ -115,6 +115,20 @@ the rounds or a clear statement that the caller runs them.
 7. Whether the metric functions should take a general Gram matrix (a weighted metric at the boundary, which is
    what the experimental edge weights are on interior edges). The zipper already accepts a start matrix.
 8. Which side carries the apply kind's seed when a leg is open (today: the right).
+9. **A second look at the boundary calls made during the build** (the maintainer, 2026-12-13: they stand, and are
+   worth revisiting when tier 3 is designed). Each was decided with only closing vectors and open legs in view:
+   - a partial `sum` keeps its legs and contracts only an explicit vector; `t3m` and the truncating products close
+     their operands with ones; `+`, `*`, `to_t3`, the retraction and `pushforward` take no boundary arguments;
+   - the truncation tools squash a closed leg first; a flag that claims orthogonality (`assume_orthogonal`,
+     `already_left_orthogonal`) raises on a wide closed leg;
+   - the metric and gauge members accept `'ones'` or `None` and refuse an array (rule 4.1); with two operands the
+     default closes a T3 operand with ones and needs the frame's leg of size 1;
+   - `squash_tails` on a frame, a base point and a tangent contracts two vectors into the cores carrying the
+     tangent's own legs and leaves the far legs alone (in the segment view: the dot parts of the pairs are zero);
+   - the optimizers close a T3 start's wide legs with ones; a given start frame with a wide leg raises;
+   - rank functions read the arguments only for `None`; the frame's rank members are defined for open legs or legs
+     of size 1;
+   - a closing vector on the uniform layer has the leg's real length; one real length per leg across a stack.
 
 ## 5. Building tier 2 now and tier 3 later: what must not be assumed meanwhile
 

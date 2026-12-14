@@ -712,3 +712,26 @@ read at `Π p` (one more `Π` per Newton step); the initial radius reads the qua
 **For the changelog:** Newton-CG is plain CG on the sandwiched system `Π H Π p = −Π g`, as before this arc; the
 local model's `gradient` and Hessian products are covectors and the solver applies the projections. No
 preconditioner argument.
+
+## The maintainer's answers to the check-in (2026-12-13)
+
+**Slice 9:** the sampling methods and the engine's entry take the two arguments; the oracle, optimization and
+fitting do not ("for now they make many assumptions such as this, and this is fine"). Open legs computed as a stack
+of unit boundary vectors along the sample axes ("this may be forced by the perspective for C"). Tiers 1 and 2 now,
+tier 3 later.
+
+**Slice 10 (names):**
+
+| # | Decision | Firmness |
+|---|---|---|
+| 1 | The frame's rank members become methods under their existing names, taking the two boundary arguments (`minimal_ranks(…)`, `has_minimal_ranks(…)`, `tangent_space_dimension(…)`, `has_numerically_minimal_ranks(atol, …)`), as `gauge_residual` did; the same on the tensor class. The methods added in step 5b (`get_minimal_ranks`, `get_tangent_space_dimension`, `has_structurally_minimal_ranks` on frames) go | a lean |
+| 2 | The keyword for the `K` stack on `randn`, `zeros` is `tangent_stack_shape` | decided |
+| 3 | A given start: `base_point=` on `local_model`, `start_base_point=` on the optimizers | a lean |
+| 4 | `model.base_point` on every local model (`frame` only on manifold models) | decided |
+| 5 | Modules: `tangent_vectors.py`, `uniform_tangent_vectors.py` hold frames, base points, coordinates, tangents and cotangents. The geometries stay in `manifold.py` (a lean). His reason for keeping them apart: frames and coordinates are a self-consistent way to give the coordinates of a T3 in a linear subspace, not necessarily anything to do with a manifold; if frames are filed with tangent vectors and tangent vectors with manifold optimization, restrictions that belong to optimization creep onto frames | the names decided; the separation a lean |
+| 6 | "coordinates" for "variations" throughout the backend. **Not a blind rename:** check whether "variation" is used in another sense anywhere, and change only what means coordinates in a frame's slots | decided, with the caution |
+| 7 | Bare `(V, H)` for uniform coordinates everywhere in the backend, the shape and masks coming from the frame data in the same call. Where a function takes coordinates with no frame and needs the masks (`utv_corewise_inner`, the stack and sum functions, `ut3variations_to_t3variations`), it takes the frame's masks as an argument of its own | decided, on that understanding |
+| 8 | `zero_base_point` for `zero_point_frame`; drop the `T3Tangent` re-export from `manifold`; keep `misfit_riemannian_gradient` | the orchestrating session's call |
+
+**The calls of the build:** accepted, "with the caveat that the calls related to boundaries are worth taking a
+second look at when we later do C". They are listed for that purpose in `SEGMENTS_AND_ENVIRONMENTS.md`, section 4.
