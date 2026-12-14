@@ -1,0 +1,218 @@
+_PER_MODE_OF = {'probe': ('sample', 'y', 'full_weight'), 'apply': ('sample',), 'entries': ()}   # PackedVectors when packed
+_BATCH_FIELDS = ('sample', 'y', 'block_weight', 'full_weight', 'minibatch_scale', 'drawn_indices')
+
+
+def _member_form(
+        kind:   str,
+        name:   str,                        # the field
+        value:  typ.Any,
+) -> typ.Optional[str]:                     # 'ragged' | 'packed' | None (no form: absent, or an object of no mode axis)
+    '''The form of one member of a frontend batch, or a TypeError for an object that is neither of its member's forms.'''
+    if value is None:
+        return None
+    per_mode = name in _PER_MODE_OF[kind]
+    index = kind == 'entries' and name == 'sample'
+    if per_mode:
+        if isinstance(value, ut3.PackedVectors):
+            return 'packed'
+        if isinstance(value, (tuple, list)):
+            return 'ragged'
+        raise TypeError('t3toolbox.fitting.LeastSquaresBatch: the %s of the %s kind is a tuple or a list of d arrays '
+                        '(ragged) or a PackedVectors (packed: PackedVectors.pack(%s), or batch.pack() for the whole '
+                        'batch); got %s' % (_FIELD_WORDS[name], kind, name, ut3._given_where_packed(value)))
+    if index:
+        if isinstance(value, (tuple, list)):
+            return 'ragged'
+        if is_ndarray(value) and not isinstance(value, ut3.PackedVectors):
+            return 'packed'
+        raise TypeError('t3toolbox.fitting.LeastSquaresBatch: the index of the entries kind is a tuple or a list of d '
+                        'integer arrays (ragged, numpy\'s multi-index) or one integer array of shape (d,)+W (packed); '
+                        'got a %s' % type(value).__name__)
+    if isinstance(value, (tuple, list, ut3.PackedVectors)):
+        raise TypeError('t3toolbox.fitting.LeastSquaresBatch: the %s of the %s kind is one array (it has no mode axis, '
+                        'so no forms); got %s' % (_FIELD_WORDS[name], kind, ut3._given_where_packed(value)))
+    return None
+
+
+_FIELD_WORDS = {'sample': 'sample', 'y': 'data y', 'full_weight': 'full weight', 'block_weight': 'block weight',
+                'minibatch_scale': 'minibatch scale', 'drawn_indices': 'drawn indices'}
+
+
+def _unwrapped(value):
+    return value.array if isinstance(value, ut3.PackedVectors) else value
+
+
+@dataclass(frozen=True, eq=False, init=False)
+class LeastSquaresBatch:
+    """PROTOTYPE: the frontend batch (docstring in k4/prose_edits.md)."""
+    kind:             str
+    order:            typ.Tuple[int, ...]
+    sample:           typ.Any
+    y:                typ.Any = None
+    block_weight:     typ.Any = None
+    full_weight:      typ.Any = None
+    minibatch_scale:  typ.Any = None
+    drawn_indices:    typ.Any = None
+
+    def __init__(self, kind, order, sample, y=None, *, block_weight=None, full_weight=None, minibatch_scale=None,
+                 drawn_indices=None):
+        backend = fb.LeastSquaresBatch(kind, order, None)           # the kind and the order: the backend's checks
+        kind, order = backend.kind, backend.order
+        values = dict(sample=sample, y=y, block_weight=block_weight, full_weight=full_weight,
+                      minibatch_scale=minibatch_scale, drawn_indices=drawn_indices)
+        forms = {name: _member_form(kind, name, value) for name, value in values.items()}
+        given = {name: form for name, form in forms.items() if form is not None}
+        if len(set(given.values())) > 1:
+            raise TypeError('t3toolbox.fitting.LeastSquaresBatch: the per-mode members of a batch are in one form; got '
+                            '%s' % ', '.join('the %s %s' % (_FIELD_WORDS[n], f) for n, f in given.items()))
+        packed = [(name, value) for name, value in values.items() if isinstance(value, ut3.PackedVectors)]
+        for name, value in packed[1:]:
+            first, ref = packed[0]
+            if value.mode_sizes != ref.mode_sizes:
+                raise ValueError('t3toolbox.fitting.LeastSquaresBatch: the %s has the mode sizes %s, where the %s has %s'
+                                 % (_FIELD_WORDS[name], value.mode_sizes, _FIELD_WORDS[first], ref.mode_sizes))
+            if value.N != ref.N:
+                raise ValueError('t3toolbox.fitting.LeastSquaresBatch: the %s is packed to N = %d, where the %s is '
+                                 'packed to N = %d' % (_FIELD_WORDS[name], value.N, _FIELD_WORDS[first], ref.N))
+        for name, value in (('kind', kind), ('order', order), *values.items()):
+            object.__setattr__(self, name, value)
+
+    def __eq__(self, other):
+        raise TypeError('t3toolbox.fitting.LeastSquaresBatch: == is not defined on array-carrying records; compare the '
+                        'fields you mean')
+
+    __hash__ = None
+
+    def _form(self) -> typ.Optional[str]:
+        forms = [_member_form(self.kind, name, getattr(self, name)) for name in _BATCH_FIELDS]
+        forms = [f for f in forms if f is not None]
+        return forms[0] if forms else None
+
+    def _mode_sizes(self) -> typ.Optional[typ.Tuple[int, ...]]:
+        for name in _BATCH_FIELDS:
+            value = getattr(self, name)
+            if isinstance(value, ut3.PackedVectors):
+                return value.mode_sizes, value.N
+        return None
+
+    def __repr__(self) -> str:
+        sizes = self._mode_sizes()
+        return ('t3toolbox.fitting.LeastSquaresBatch(kind=%r, order=%r, %s%s)'
+                % (self.kind, self.order, self._form() or 'no per-mode member',
+                   '' if sizes is None else ', mode_sizes=%s, N=%d' % sizes))
+
+    @property
+    def data(self) -> fb.LeastSquaresBatch:
+        return fb.LeastSquaresBatch(self.kind, self.order, _unwrapped(self.sample), _unwrapped(self.y),
+                                    block_weight=self.block_weight, full_weight=_unwrapped(self.full_weight),
+                                    minibatch_scale=self.minibatch_scale, drawn_indices=self.drawn_indices)
+
+    @classmethod
+    def _from_data(cls, b, mode_sizes=None):
+        '''The frontend batch of a backend one: packed per-mode members wrapped with mode_sizes.'''
+        def wrap(name, value):
+            if mode_sizes is not None and name in _PER_MODE_OF[b.kind] and is_ndarray(value):
+                return ut3.PackedVectors(value, mode_sizes)
+            return value
+        return cls(b.kind, b.order, wrap('sample', b.sample), wrap('y', b.y), block_weight=b.block_weight,
+                   full_weight=wrap('full_weight', b.full_weight), minibatch_scale=b.minibatch_scale,
+                   drawn_indices=b.drawn_indices)
+
+    def pack(self, N=None) -> 'LeastSquaresBatch':
+        if self._form() == 'packed':
+            raise TypeError('t3toolbox.fitting.LeastSquaresBatch.pack: this batch is packed already')
+        b = ufit.pack_batch(self.data, N)
+        sizes = None
+        for name in _PER_MODE_OF[self.kind]:
+            value = getattr(self, name)
+            if isinstance(value, (tuple, list)):
+                sizes = tuple(int(np.shape(a)[-1]) for a in value)
+                break
+        return LeastSquaresBatch._from_data(b, sizes)
+
+    def take(self, indices) -> 'LeastSquaresBatch':
+        sizes = self._mode_sizes()
+        return LeastSquaresBatch._from_data(self.data.take(indices), None if sizes is None else sizes[0])
+
+    @property
+    def n_measurements(self) -> int:
+        return self.data.n_measurements
+
+    def data_metric(self, r):
+        sizes = self._mode_sizes()
+        if self.kind == 'probe' and sizes is not None:
+            arr = ut3._require_packed(r, 'r', 't3toolbox.fitting.LeastSquaresBatch.data_metric', sizes[0], sizes[1])
+            return dc.replace(r, array=self.data.data_metric(arr))
+        if isinstance(r, ut3.PackedVectors):
+            raise TypeError('t3toolbox.fitting.LeastSquaresBatch.data_metric: r is in the form of the batch; got a '
+                            'PackedVectors for a %s batch' % (self._form(),))
+        return self.data.data_metric(r)
+
+    def check(self, shape, stack_shape=()) -> None:
+        if self._form() == 'packed':
+            sizes = self._mode_sizes()
+            if sizes is not None and sizes[0] != tuple(shape):
+                raise ValueError('t3toolbox.fitting.LeastSquaresBatch.check: the batch has the mode sizes %s, where '
+                                 'the shape is %s' % (sizes[0], tuple(shape)))
+            ragged = self.data
+            ragged = fb.LeastSquaresBatch(
+                self.kind, self.order,
+                tuple(self.sample) if self.kind == 'entries' else
+                (self.sample.unpack() if isinstance(self.sample, ut3.PackedVectors) else self.sample),
+                self.y.unpack() if isinstance(self.y, ut3.PackedVectors) else self.y,
+                block_weight=self.block_weight,
+                full_weight=self.full_weight.unpack() if isinstance(self.full_weight, ut3.PackedVectors)
+                else self.full_weight)
+            return ragged.check(shape, stack_shape)
+        return self.data.check(shape, stack_shape)
+
+
+if jax_available:
+    import jax as _jax
+    _jax.tree_util.register_pytree_node(
+        LeastSquaresBatch,
+        lambda b: (tuple(getattr(b, name) for name in _BATCH_FIELDS), (b.kind, b.order)),
+        lambda aux, children: LeastSquaresBatch(*aux, **dict(zip(_BATCH_FIELDS, children))))
+
+
+def _backend_batch_refused(who):
+    return TypeError(
+        '%s: the batch is a t3toolbox.backend.fitting.LeastSquaresBatch, the backend\'s; the frontend takes a '
+        't3toolbox.fitting.LeastSquaresBatch (the same arguments; its packed per-mode members are PackedVectors), '
+        'and hands the backend its .data' % who)
+
+
+def prepare_batch(
+        batch,
+        x,                           # the point: its shape, and on the uniform layer its width N
+        check:  bool = True,         # False: no check of a ragged batch (a draw's batch, made by the caller's draw)
+):                                   # the batch the backend takes: the frontend batch's .data
+    if batch is None:
+        return None
+    if isinstance(batch, fb.LeastSquaresBatch):
+        raise _backend_batch_refused('the batch')
+    if not isinstance(batch, LeastSquaresBatch):         # a batch of a user's type: its own check if it has one
+        if check and callable(getattr(batch, 'check', None)):
+            batch.check(tuple(x.shape), stack_shape=tuple(x.stack_shape))
+        return batch
+    uniform = isinstance(x, ut3.UniformTuckerTensorTrain)
+    form = batch._form()
+    if uniform:
+        if form == 'ragged':
+            raise TypeError('a UniformTuckerTensorTrain takes a packed batch: pack it once with batch.pack(N=%d)'
+                            % x.N)
+        sizes = batch._mode_sizes()
+        if sizes is not None:
+            if sizes[0] != tuple(x.shape):
+                raise ValueError('the batch has the mode sizes %s, where the point has the shape %s'
+                                 % (sizes[0], tuple(x.shape)))
+            if sizes[1] != x.N:
+                raise ValueError('the batch is packed to N = %d, where the point is padded to N = %d; pack it with '
+                                 'batch.pack(N=%d)' % (sizes[1], x.N, x.N))
+    else:
+        if form == 'packed':
+            raise TypeError('a TuckerTensorTrain takes a ragged batch; this one is packed (for a '
+                            'UniformTuckerTensorTrain)')
+        if check:
+            batch.check(tuple(x.shape), stack_shape=tuple(x.stack_shape))
+    return batch.data

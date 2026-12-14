@@ -18,10 +18,9 @@ too-permissive mask (``docs/contributor/testing_strategy.md``), so each operatio
   per-element check too. A negative control shows the direction mask is load-bearing (F15 / F18).
 
 Pieces (T17): ``ufv_lift_factors``; ``utv_corewise_lift[_transpose]`` (+ the adjoint identity on ``K`` and ``C``
-stacks); the T3-T3 two-hole ``ut3_inner_product_corewise_*``; the probe-derivative two-hole
-``ut3_probe_corewise_derivatives_hessian[_from_sweep]`` (+ chunked); ``UniformProbeDerivativesKind.corewise_hessian``
-(T24: the theta_hat mask, the masks read off the FRAME at TT slack, T23 after the override); the uniform
-geometries' exact members (``d = 1`` -> ``None``; shared -> the tied lift on the companion); the backend exact
+stacks); the T3-T3 two-hole ``ut3_inner_product_corewise_*``; the plain kinds' two-holes
+``ut3_{probe,apply,entries}_corewise_hessian``; the uniform geometries' exact members (``d = 1`` -> ``None``;
+shared -> the tied lift on the companion); the backend exact
 ``LocalModel`` (hvp / curvature_hvp / quadratic / curvature_quadratic / gradient, ``K`` stacks) per element and,
 through ``uniform_least_squares_problem``, against the ragged problem's dense actions; the Gauss-Newton forward and
 hvp on a ``K`` stack (the S0c m1 gap); the uniform m27 (the exact gradient IS the Gauss-Newton one); T20 (flat
@@ -44,31 +43,32 @@ import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
-import t3toolbox.corewise as cw
-import t3toolbox.backend.fitting as bfit
-import t3toolbox.backend.fv_conversions as fvc
-import t3toolbox.backend.fv_operations as fvo
-import t3toolbox.backend.geometry as bgeo
-import t3toolbox.backend.optimizers as bopt
-import t3toolbox.backend.sampling_derivatives as sd
-import t3toolbox.backend.sharing as sharing
-import t3toolbox.backend.t3_conversions as t3c
-import t3toolbox.backend.t3_linalg as t3la
-import t3toolbox.backend.tv_operations as tvo
-import t3toolbox.backend.ufv_conversions as ufc
-import t3toolbox.backend.ufv_masking as ufm
-import t3toolbox.backend.ufv_operations as ufo
-import t3toolbox.backend.uniform_fitting as uf
-import t3toolbox.backend.ut3_conversions as ut3c
-import t3toolbox.backend.ut3_linalg as ut3la
-import t3toolbox.backend.ut3_masking as ut3mask
-import t3toolbox.backend.ut3_operations as ut3o
-import t3toolbox.backend.ut3_sampling as ut3s
-import t3toolbox.backend.utv_operations as utvo
-import t3toolbox.backend.utv_sampling as utvs
+import t3toolbox.backend.base.corewise as cw
+import t3toolbox.backend.algebra.fv_conversions as fvc
+import t3toolbox.backend.algebra.fv_operations as fvo
+import t3toolbox.backend.optimization.geometry as bgeo
+import t3toolbox.backend.optimization.optimizers as bopt
+import t3toolbox.backend.algebra.sharing as sharing
+import t3toolbox.backend.algebra.t3_conversions as t3c
+import t3toolbox.backend.algebra.t3_linalg as t3la
+import t3toolbox.backend.algebra.tv_operations as tvo
+import t3toolbox.backend.algebra.ufv_conversions as ufc
+import t3toolbox.backend.algebra.ufv_masking as ufm
+import t3toolbox.backend.algebra.ufv_operations as ufo
+import t3toolbox.backend.optimization.uniform_fitting as uf
+import t3toolbox.backend.algebra.ut3_conversions as ut3c
+import t3toolbox.backend.algebra.ut3_linalg as ut3la
+import t3toolbox.backend.algebra.ut3_masking as ut3mask
+import t3toolbox.backend.sampling.packing as packing
+import t3toolbox.backend.sampling.ut3_sampling as ut3s
+import t3toolbox.backend.algebra.utv_operations as utvo
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _curvature_oracles as oracles
+import t3toolbox.backend.sampling.probing as probing
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # tests/
+import _derivative_data as dd       # derivative data from the merged methods (P13b)
+import _fits as F                   # a backend fit (geometry, oracle, batch, regularizer) from plain specs (P16)
 
 # Per case: the ragged structures of the stack elements (one -> C = (); two, of different ranks -> C = (2,)).
 _CASES = {
@@ -108,6 +108,13 @@ def _pack_frames(rframes, dims):
     N, nD, nU, rL, rR = dims
     packed = [ufc.t3frame_to_ut3frame(f, N=N, nD=nD, nU=nU, rL=rL, rR=rR) for f in rframes]
     return packed[0] if len(packed) == 1 else ufo.ufv_stack(tuple(packed), 4)
+
+
+def _pack_centers(rcenters, dims):
+    """The bare centers (Vc, Hc) of the frames' points, padded and stacked like :py:func:`_pack_frames`."""
+    N, nD, nU, rL, rR = dims
+    packed = [ufc.t3variations_to_ut3variations(c, N=N, nD=nD, nU=nU, rL=rL, rR=rR) for c in rcenters]
+    return (packed[0] if len(packed) == 1 else ufo.ufv_stack(tuple(packed), 2))[:2]
 
 
 def _idx(k, c, n_elements):
@@ -212,28 +219,45 @@ def _hvp_term_scale(m, p, K, curvature_only=False):
     moved the error 3.9e-14 -> 1.2e-13 (numpy 2.5 -> 2.4). Against this scale that subtest is 7e-15 and every one
     is <= 1.3e-14 (numpy 1.26) / 8.5e-15 (2.x): the rest is the lift's conditioning (|th| / |Pi p| ~ 125 there)."""
     geom, data = m.geom, m.curvature.geometry_data
-    pp = geom.project(m.frame, p, aux=m.geom_aux)
+    pp = geom.riesz(m.frame, p, aux=m.geom_aux)
     terms = [] if curvature_only else [
-        m.kind.transpose(m.kind.forward(pp, m.sample, m.frame, m.sweep), m.sample, m.frame, m.sweep)]
+        m.oracle.query(m.frame, m.batch, ('JtJp',), centers=m.centers, variations=pp, held=m.held)[0][0]]
     if data is not None:
         th = geom.lift(m.frame, pp, data)
         k_g = geom.tangential_curvature(m.frame, th, data)
-        terms += [geom.lift_transpose(m.frame, kt, data) for kt in (
-            m.kind.corewise_hessian(th, m.residual, m.sample, m.frame, m.sweep, geom.base_point(m.frame)), k_g)
-            if kt is not None]
+        terms += [geom.lift_transpose(m.frame, kt, data) for kt in (_K_r(m, th), k_g) if kt is not None]
     knorm = lambda t: np.sqrt(sum(np.sum(np.asarray(a) ** 2, axis=tuple(range(len(K), np.ndim(a))))
                                   for a in t[0] + t[1]))
     return sum((knorm(t) for t in terms), np.zeros(K))
 
 
+def _quadratic_term_scale(m, p, label):
+    """The rounding scale of the ragged model ``m``'s ``quadratic(p)`` (``label`` 'quadratic') or
+    ``curvature_quadratic(p)``, per ``K`` element: the sum of the absolute values of the terms it adds --
+    ``|<Pi p, GN Pi p>| + |<Pi p, L^T K_a th>| + |<Pi p, L^T K_g th>|`` (the GN term only for 'quadratic'). A quadratic
+    form cancels where the curvature is negative (``|q|`` a sixth of its terms in the 'd4 varying' case), so its
+    rounding is relative to its terms, not to itself (as ``_hvp_term_scale``'s for the hvp)."""
+    geom, data = m.geom, m.curvature.geometry_data
+    pp = geom.riesz(m.frame, p, aux=m.geom_aux)
+    scale = np.abs(np.asarray(m.gn_quadratic(p))) if label == 'quadratic' else 0.0
+    if data is not None:
+        th = geom.lift(m.frame, pp, data)
+        for kt in (_K_r(m, th), geom.tangential_curvature(m.frame, th, data)):
+            if kt is not None:
+                scale = scale + np.abs(np.asarray(geom.inner(pp, geom.lift_transpose(m.frame, kt, data))))
+    return scale
+
+
 def _case(name, seed, K=()):
-    """(ragged points, ragged frames, the packed uniform frame, dims, n_elements) for a case."""
+    """(ragged points, ragged frames, their centers, the packed uniform frame, its centers, dims, n_elements) for a
+    case."""
     np.random.seed(seed)
     structs = _CASES[name]
     points = [_unit_point(s) for s in structs]
-    rframes = [fvc.t3_orthogonal_representations(x)[0] for x in points]
+    rframes, rcenters = zip(*[fvc.t3_orthogonal_representations(x) for x in points])
+    rframes, rcenters = list(rframes), list(rcenters)
     dims = _frame_dims(rframes)
-    return points, rframes, _pack_frames(rframes, dims), dims, len(structs)
+    return points, rframes, rcenters, _pack_frames(rframes, dims), _pack_centers(rcenters, dims), dims, len(structs)
 
 
 def _random_variation_sc(uframe, K, rng):
@@ -242,6 +266,15 @@ def _random_variation_sc(uframe, K, rng):
     C = tuple(uframe[0].shape[1:-2])
     return (rng.standard_normal(tk_shape[:1] + tuple(K) + C + tk_shape[1 + len(C):]),
             rng.standard_normal(tt_shape[:1] + tuple(K) + C + tt_shape[1 + len(C):]))
+
+
+def _gauged_variation_sc(lm, uframe, K, rng):
+    """A random direction in gauged coordinates (tied on a shared geometry; the model's Riesz image of a random one),
+    as the models' vector arguments are, with garbage back in its padding."""
+    from t3toolbox.backend.base.common import _select_real_slots
+    p0 = _random_variation_sc(uframe, K, rng)
+    real = _select_real_slots(ufm.ufv_apply_variations_masks, p0, lm.geom._variations(p0)[2:])
+    return tuple(a + (b - c) for a, b, c in zip(lm.riesz(p0), p0, real))
 
 
 def _random_theta_sc(uframe, K, rng):
@@ -264,9 +297,9 @@ class TestUniformLiftFactors(unittest.TestCase):
         for name in _CASES:
             for cd in (0.0, 1e-3):
                 with self.subTest(case=name, curvature_damping=cd):
-                    _points, rframes, uframe, _dims, n = _case(name, 1)
-                    lf = [fvo.fv_lift_factors(f, cd) for f in rframes]
-                    ulf = ufo.ufv_lift_factors(uframe, cd)
+                    _points, rframes, rcenters, uframe, ucenters, _dims, n = _case(name, 1)
+                    lf = [fvo.fv_lift_factors(f, c_, cd) for f, c_ in zip(rframes, rcenters)]
+                    ulf = ufo.ufv_lift_factors(uframe, ucenters, cd)
                     _compare(self, ulf.tucker_pinvs, lambda c: lf[c].tucker_pinvs, (), n, 'tucker_pinvs')
                     _compare(self, ulf.bond_pinvs, lambda c: lf[c].bond_pinvs + (np.ones((1, 1)),), (), n,
                              'bond_pinvs + the boundary slot')
@@ -276,7 +309,7 @@ class TestUniformLiftFactors(unittest.TestCase):
                     self.assertEqual(ulf.bond_svals.shape[0], len(rframes[0][0]) - 1)
                     eps = np.asarray(ulf.eps).reshape(-1)
                     self.assertTrue(np.allclose(eps, [float(l.eps) for l in lf], rtol=1e-13, atol=0.0))
-                    dirty = ufo.ufv_lift_factors(_dirty_frame(uframe), cd)
+                    dirty = ufo.ufv_lift_factors(_dirty_frame(uframe), ucenters, cd)
                     for a, b in zip((ulf.tucker_pinvs, ulf.bond_pinvs, ulf.tucker_svals, ulf.bond_svals, ulf.eps),
                                     (dirty.tucker_pinvs, dirty.bond_pinvs, dirty.tucker_svals, dirty.bond_svals,
                                      dirty.eps)):
@@ -288,11 +321,12 @@ class TestUniformLiftFactors(unittest.TestCase):
         loosen the clip)."""
         np.random.seed(3)
         x = t3.TuckerTensorTrain.randn((6, 6, 6), (2, 2, 2), (1, 2, 2, 1)).resize((6, 6, 6), (3, 3, 3), (1, 3, 3, 1))
-        frame = fvc.t3_orthogonal_representations(x.data)[0]
+        frame, centers = fvc.t3_orthogonal_representations(x.data)
         uframe = _pack_frames([frame], _frame_dims([frame]))
+        ucenters = _pack_centers([centers], _frame_dims([frame]))
         for cd in (0.0, 1e-6):
             with self.subTest(curvature_damping=cd):
-                lf, ulf = fvo.fv_lift_factors(frame, cd), ufo.ufv_lift_factors(uframe, cd)
+                lf, ulf = fvo.fv_lift_factors(frame, centers, cd), ufo.ufv_lift_factors(uframe, ucenters, cd)
                 _compare(self, ulf.tucker_pinvs, lambda c: lf.tucker_pinvs, (), 1, 'tucker_pinvs', tol=1e-12)
                 _compare(self, ulf.bond_pinvs, lambda c: lf.bond_pinvs + (np.ones((1, 1)),), (), 1, 'bond_pinvs',
                          tol=1e-12)
@@ -309,9 +343,10 @@ class TestUniformLiftFactors(unittest.TestCase):
         shape = (5, 6, 7)
         x1, x2 = (t3.TuckerTensorTrain.randn(shape, (1, 1, 1), (1, 1, 1, 1)) for _ in range(2))
         x = x1 * (1.0 / float(np.linalg.norm(x1.to_dense()))) + x2 * (1e-15 / float(np.linalg.norm(x2.to_dense())))
-        frame = fvc.t3_orthogonal_representations(x.data)[0]
-        lf = fvo.fv_lift_factors(frame, 0.0)
-        ulf = ufo.ufv_lift_factors(ufc.t3frame_to_ut3frame(frame, N=8, nD=8, nU=8, rL=8, rR=8), 0.0)
+        frame, centers = fvc.t3_orthogonal_representations(x.data)
+        lf = fvo.fv_lift_factors(frame, centers, 0.0)
+        ulf = ufo.ufv_lift_factors(ufc.t3frame_to_ut3frame(frame, N=8, nD=8, nU=8, rL=8, rR=8),
+                                   ufc.t3variations_to_ut3variations(centers, N=8, nD=8, nU=8, rL=8, rR=8)[:2], 0.0)
         for ragged, uniform in ((lf.tucker_pinvs, ulf.tucker_pinvs), (lf.bond_pinvs, ulf.bond_pinvs[:-1])):
             for P, U in zip(ragged, uniform):
                 self.assertGreater(np.linalg.norm(P), 1e14)                     # kept by the ragged clip
@@ -328,9 +363,9 @@ class TestUniformLift(unittest.TestCase):
         for name in _CASES:
             for K in _KS:
                 with self.subTest(case=name, K=K):
-                    _points, rframes, uframe, _dims, n = _case(name, 6)
-                    lf = [fvo.fv_lift_factors(f, 1e-3) for f in rframes]
-                    ulf = ufo.ufv_lift_factors(uframe, 1e-3)
+                    _points, rframes, rcenters, uframe, ucenters, _dims, n = _case(name, 6)
+                    lf = [fvo.fv_lift_factors(f, c_, 1e-3) for f, c_ in zip(rframes, rcenters)]
+                    ulf = ufo.ufv_lift_factors(uframe, ucenters, 1e-3)
                     shape = tuple(uframe[4])
                     vmasks = ufm.ufv_variation_masks_over_stack(uframe[5], uframe[0].shape[1:-2],
                                                                 tuple(K) + uframe[0].shape[1:-2])
@@ -359,8 +394,8 @@ class TestUniformLift(unittest.TestCase):
             for K in ((), (3,), (2, 2)):
                 for cd in (0.0, 1e-2):
                     with self.subTest(case=name, K=K, curvature_damping=cd):
-                        _points, rframes, uframe, _dims, n = _case(name, 8)
-                        ulf = ufo.ufv_lift_factors(uframe, cd)
+                        _points, rframes, rcenters, uframe, ucenters, _dims, n = _case(name, 8)
+                        ulf = ufo.ufv_lift_factors(uframe, ucenters, cd)
                         shape = tuple(uframe[4])
                         KC = tuple(K) + uframe[0].shape[1:-2]
                         vmasks = ufm.ufv_variation_masks_over_stack(uframe[5], uframe[0].shape[1:-2], KC)
@@ -423,14 +458,16 @@ class TestUniformInnerProductTwoHole(unittest.TestCase):
                     if n == 1 and not K and len(structs[0][0]) > 1:      # negative control: the mask matters
                         bare = t3la.t3_inner_product_corewise_hessian_from_sweep(
                             ut3mask.ut3_apply_masks(Z), ut3mask.ut3_apply_masks(TH), D,
-                            ut3la.ut3_precompute_inner_product_sweep(Z, TH))
+                            ut3la.ut3_precompute_inner_product_sweep(Z, TH)[2])   # the kernel's sweep
                         masked = ut3mask.ut3_apply_masks(bare + TH[2:])
                         self.assertFalse(np.allclose(masked[1], out[1]), 'an unmasked direction went unnoticed')
 
 
 # ---------------------------------------------------------------------------------------------------
-# The probe-derivative two-hole
+# Shared helpers: a jet sample, and garbage beyond N_i in a packed array
 # ---------------------------------------------------------------------------------------------------
+
+
 def _pd_sample(shape, W, order, n, rng):
     ww = [rng.standard_normal((W, N)) for N in shape]
     pp = [rng.standard_normal((W, N)) for N in shape]
@@ -446,166 +483,45 @@ def _dirty_packed_vectors(packed, shape, seed):
     return _garbage(packed, np.broadcast_to(ind, packed.shape).astype(float), seed=seed)
 
 
-class TestUniformProbeDerivativesTwoHole(unittest.TestCase):
-    """``ut3_probe_corewise_derivatives_hessian[_from_sweep]``: per element the ragged two-hole (orders 0-2,
-    ``K`` stacks, ``d`` = 1, 3, 4, varying ranks, dense and W-chunked), exact output masks, and garbage in the
-    padding of theta, theta_hat, the residual jets and the probe / perturbation vectors ignored; the
-    sweep-reusing form equals the one-shot form."""
-
-    def test_per_element_vs_ragged(self):
-        rng = np.random.default_rng(11)
-        W = 7
-        for name in _CASES:
-            for K in _KS:
-                for order, chunk in ((0, None), (2, None), (1, 3)):
-                    with self.subTest(case=name, K=K, order=order, chunk_size=chunk):
-                        _points, rframes, uframe, _dims, n = _case(name, 12)
-                        shape = tuple(uframe[4])
-                        ww, pp, zt = _pd_sample(shape, W, order, n, rng)
-                        theta = _theta_data(uframe)
-                        D = _random_theta_sc(uframe, K, rng)
-                        D_r = [tuple(_ragged_slices(D[j], K, n, lambda cc, j=j: _theta_shapes(rframes[cc])[j])[c]
-                                     for j in range(2)) for c in range(n)]
-                        out = ut3s.ut3_probe_corewise_derivatives_hessian(zt, ww, pp, theta, D, order, chunk_size=chunk)
-                        ref = []
-                        for c in range(n):
-                            ztc = [z[..., c, :] for z in zt] if n > 1 else zt
-                            ref.append(sd.t3_probe_corewise_derivatives_hessian(
-                                ztc, ww, pp, (rframes[c][0], rframes[c][2]), D_r[c], order, chunk_size=chunk))
-                        for j in range(2):
-                            _compare(self, out[j], lambda c, j=j: ref[c][j], K, n, 'two-hole %d' % j)
-                        # garbage everywhere padded: theta (the frame), the jets and vectors (beyond N_i)
-                        N = uframe[0].shape[-1]
-                        dirty_theta = _dirty_ut3(theta[:2], theta[2], theta[3], seed=3) + theta[2:]
-                        pk = lambda v, s: _dirty_packed_vectors(ut3o.pack_if_ragged(v, N), shape, s)
-                        again = ut3s.ut3_probe_corewise_derivatives_hessian(
-                            pk(zt, 4), pk(ww, 5), pk(pp, 6), dirty_theta, D, order, chunk_size=chunk)
-                        self.assertTrue(all(np.array_equal(a, b) for a, b in zip(out, again)), 'garbage leaked')
-                        sweep = utvs.utv_precompute_apply_frame_sweep_jets(ufc.ut3_corewise_frame(theta), ww, pp,
-                                                                           order)
-                        reuse = ut3s.ut3_probe_corewise_derivatives_hessian_from_sweep(zt, theta, D, order, sweep,
-                                                                                        chunk_size=chunk)
-                        self.assertLess(_pair_relerr(reuse, out), _TOL)
-
-    def test_the_direction_mask_is_load_bearing(self):
-        """Negative control (F15 / F18): the kernel on the masked theta but the UNmasked direction corrupts the
-        real block -- what the wrapper's second mask prevents."""
-        rng = np.random.default_rng(13)
-        _points, rframes, uframe, _dims, n = _case('d3', 14)
-        shape, order, W = tuple(uframe[4]), 2, 6
-        ww, pp, zt = _pd_sample(shape, W, order, n, rng)
-        theta = _theta_data(uframe)
-        D = _random_theta_sc(uframe, (), rng)
-        good = ut3s.ut3_probe_corewise_derivatives_hessian(zt, ww, pp, theta, D, order)
-        N = uframe[0].shape[-1]
-        pk = lambda v: ut3o.pack_if_ragged(v, N)
-        bare = sd.t3_probe_corewise_derivatives_hessian(pk(zt), pk(ww), pk(pp), ut3mask.ut3_apply_masks(theta), D,
-                                                        order)
-        bare = ut3mask.ut3_apply_masks(bare + theta[2:])                       # even re-masked, the real block is off
-        self.assertGreater(np.linalg.norm(bare[1] - good[1]), 1e-3 * np.linalg.norm(good[1]))
-
-
 # ---------------------------------------------------------------------------------------------------
-# The uniform kind's corewise_hessian (T24, T23 after the override)
+# A TT-slack point and its frame (shared helper)
 # ---------------------------------------------------------------------------------------------------
 def _tt_slack_uniform(seed):
     """A TT-slack point (non-minimal: its frame's left ranks [1,4,9,1] < the point's [1,9,9,1]), ragged and as a
-    uniform point, and its RAGGED frame packed at the point's padded sizes -- so the frame's (down, left) masks are a
+    uniform point, and its RAGGED frame (and centers) packed at the point's padded sizes -- so the frame's (down, left) masks are a
     strict subset of the point's (F23) and its coordinates are the ragged frame's slot for slot."""
     np.random.seed(seed)
     x = t3.TuckerTensorTrain.randn((6, 6, 6), (4, 4, 4), (1, 9, 9, 1))
     ux = ut3.UniformTuckerTensorTrain.from_t3(x)
-    rframe = fvc.t3_orthogonal_representations(x.data)[0]
+    rframe, rcenters = fvc.t3_orthogonal_representations(x.data)
     n, r = ux.data[0].shape[-2], ux.data[1].shape[-1]
-    return x, ux, rframe, ufc.t3frame_to_ut3frame(rframe, N=ux.N, nD=n, nU=n, rL=r, rR=r)
-
-
-class TestUniformKindCorewiseHessian(unittest.TestCase):
-    """``UniformProbeDerivativesKind.corewise_hessian``: its own masked override (T23); its masks are
-    the FRAME's ``(down, left)`` (m29: at TT slack ``frame[5]`` is a strict subset of ``self.masks``, and the
-    point masks would let the frame's padded completions into theta); T24: theta masked == the sweep's
-    ``(mb[0], mb[2])``, and garbage in theta_hat's padded slots (every edge) == zeroed padding, the real block
-    bitwise."""
-
-    def test_the_override_is_its_own(self):
-        self.assertIn('corewise_hessian', vars(uf.UniformProbeDerivativesKind))          # its own masked override
-        self.assertIsNot(uf.UniformProbeDerivativesKind.corewise_hessian, bfit.ProbeDerivativesKind.corewise_hessian)
-        self.assertFalse(getattr(uf.UniformProbeDerivativesKind.corewise_hessian, '__isabstractmethod__', False))
-        mro = uf.UniformProbeDerivativesKind.__mro__
-        self.assertLess(mro.index(uf._UniformLayerMixin), mro.index(bfit.ProbeDerivativesKind))   # precedes
-
-    def test_masks_from_the_frame_at_tt_slack(self):
-        rng = np.random.default_rng(15)
-        x, ux, rframe, frame = _tt_slack_uniform(16)
-        point_down, point_left = ux.data[3]
-        self.assertTrue(np.all(frame[5][2] <= point_left) and not np.array_equal(frame[5][2], point_left))   # F23
-        order, W = 1, 8
-        shape = x.shape
-        ww = [rng.standard_normal((W, N)) for N in shape]
-        pp = [rng.standard_normal((W, N)) for N in shape]
-        kind = uf.UniformProbeDerivativesKind.from_point(ux.data, order=order, weight=[1.0, 0.5], chunk_size=None)
-        sample = uf.pack_sample('probe_derivatives', (ww, pp), ux.N)
-        sweep = kind.precompute(frame, sample)
-        r = [rng.standard_normal((order + 1, W, N)) for N in shape]
-        rp = uf.pack_data('probe_derivatives', r, ux.N)
-        base = (frame[0], frame[2])
-        for K in _KS:
-            with self.subTest(K=K):
-                D = _random_theta_sc(frame, K, rng)
-                out = kind.corewise_hessian(D, rp, sample, frame, sweep, base)
-                D_r = tuple(_ragged_slices(D[j], K, 1, lambda c, j=j: _theta_shapes(rframe)[j])[0] for j in range(2))
-                ragged_kind = bfit.ProbeDerivativesKind(order=order, weight=[1.0, 0.5], chunk_size=None)
-                rsweep = ragged_kind.precompute(rframe, (ww, pp))
-                ref = ragged_kind.corewise_hessian(D_r, r, (ww, pp), rframe, rsweep, (rframe[0], rframe[2]))
-                for j in range(2):                         # the extent is the FRAME's (the ragged frame's shapes)
-                    _compare(self, out[j], lambda c, j=j: ref[j], K, 1, 'kind %d' % j)
-                wrong = ut3s.ut3_probe_corewise_derivatives_hessian_from_sweep(        # the point's masks instead
-                    kind._apply_weight(rp, 2), (base[0], base[1], ux.data[2], ux.data[3]), D, order, sweep,
-                    chunk_size=None)
-                self.assertFalse(np.allclose(wrong[1], out[1]), 'the point masks gave the same answer')
-
-    def test_theta_hat_masking_unit(self):
-        """T24 (F18, F25): masked theta == the sweep's (mb[0], mb[2]); garbage in theta_hat's padded slots (every
-        edge padded) gives the zeroed-padding answer, the real block bitwise."""
-        rng = np.random.default_rng(17)
-        _points, rframes, uframe, _dims, n = _case('d3 varying', 18)
-        shape, order, W = tuple(uframe[4]), 1, 5
-        masks = (uframe[5][0], uframe[5][2])
-        for m in masks:                                                  # every edge has padding
-            self.assertTrue(np.all(~m[..., -1]))
-        kind = uf.UniformProbeDerivativesKind.from_point((None, None, shape, masks), order=order)
-        ww, pp, _zt = _pd_sample(shape, W, order, n, rng)
-        sample = uf.pack_sample('probe_derivatives', (ww, pp), uframe[0].shape[-1])
-        sweep = kind.precompute(uframe, sample)
-        theta = ut3mask.ut3_apply_masks(_theta_data(uframe))
-        self.assertTrue(np.array_equal(theta[0], sweep[0][0]) and np.array_equal(theta[1], sweep[0][2]))
-        r = rng.standard_normal((len(shape), order + 1, W, n, uframe[0].shape[-1]))
-        D = _random_theta_sc(uframe, (2,), rng)
-        clean = ut3mask.ut3_apply_masks(D + (shape, masks))
-        a = kind.corewise_hessian(D, r, sample, uframe, sweep, (uframe[0], uframe[2]))
-        b = kind.corewise_hessian(tuple(clean), r, sample, uframe, sweep, (uframe[0], uframe[2]))
-        self.assertTrue(all(np.array_equal(x, y) for x, y in zip(a, b)))
-        self.assertGreater(min(np.abs(np.asarray(D[j]) - np.asarray(clean[j])).max() for j in range(2)), 1.0)
+    dims = dict(N=ux.N, nD=n, nU=n, rL=r, rR=r)
+    return (x, ux, rframe, rcenters, ufc.t3frame_to_ut3frame(rframe, **dims),
+            ufc.t3variations_to_ut3variations(rcenters, **dims)[:2])
 
 
 # ---------------------------------------------------------------------------------------------------
 # The plain kinds' uniform two-holes (S10 / S11): probe, apply, entries
 # ---------------------------------------------------------------------------------------------------
 _PLAIN_KINDS = ('probe', 'apply', 'entries')
-_PLAIN_UNIFORM = {'probe': (ut3s.ut3_probe_corewise_hessian, ut3s.ut3_probe_corewise_hessian_from_sweep,
-                            utvs.utv_precompute_probe_frame_sweep),
-                  'apply': (ut3s.ut3_apply_corewise_hessian, ut3s.ut3_apply_corewise_hessian_from_sweep,
-                            utvs.utv_precompute_apply_frame_sweep),
-                  'entries': (ut3s.ut3_entries_corewise_hessian, ut3s.ut3_entries_corewise_hessian_from_sweep,
-                              utvs.utv_precompute_entries_frame_sweep)}
+
+
+def _by_old_order(hess):
+    """A uniform corewise Hessian called in the tests' order (residual, sample, point, directions); P12b moved the
+    twins to the object first, ``hess(x, sample, residual, core_directions)``."""
+    return lambda c, s, theta, D: hess(theta, s, c, D)
+_PLAIN_UNIFORM = {'probe': _by_old_order(ut3s.ut3_probe_corewise_hessian),
+                  'apply': _by_old_order(ut3s.ut3_apply_corewise_hessian),
+                  'entries': _by_old_order(ut3s.ut3_entries_corewise_hessian)}
 
 
 def _plain_ragged_hessian(kind):
-    import t3toolbox.backend.apply as bapply
-    import t3toolbox.backend.entries as bentries
-    import t3toolbox.backend.probing as probing
-    return {'probe': probing.t3_probe_corewise_hessian, 'apply': bapply.t3_apply_corewise_hessian,
-            'entries': bentries.t3_entries_corewise_hessian}[kind]
+    import t3toolbox.backend.sampling.apply as bapply
+    import t3toolbox.backend.sampling.entries as bentries
+    import t3toolbox.backend.sampling.probing as probing
+    new = {'probe': probing.t3_probe_corewise_hessian, 'apply': bapply.t3_apply_corewise_hessian,
+           'entries': bentries.t3_entries_corewise_hessian}[kind]
+    return lambda c, s, theta, D: new(theta, s, c, D)          # the tests' order (c, sample, point, directions)
 
 
 def _plain_sample(kind, shape, W, n, rng):
@@ -622,324 +538,100 @@ def _plain_sample(kind, shape, W, n, rng):
 
 
 class TestUniformPlainKindsTwoHole(unittest.TestCase):
-    """``ut3_{probe,apply,entries}_corewise_hessian[_from_sweep]`` (T17): per element the ragged two-hole (``K``
-    stacks, ``d`` = 1, 3, 4, varying ranks, TT slack), exact output masks, and garbage in the padding of theta,
-    theta_hat, the residual and the vectors ignored (bitwise); the sweep-reusing form equals the one-shot form; and the
-    direction mask is load-bearing (the theta_hat-mask-removed mutant corrupts the real block)."""
+    """``ut3_{probe,apply,entries}_corewise_hessian`` (T17): per element the ragged two-hole (``K`` stacks, ``d`` = 1,
+    3, 4, varying ranks, TT slack), exact output masks, and garbage in the padding of theta, theta_hat, the residual
+    and the vectors ignored (bitwise)."""
 
     def test_per_element_vs_ragged(self):
         rng = np.random.default_rng(91)
         W = 7
         for kind in _PLAIN_KINDS:
-            hess, from_sweep, precompute = _PLAIN_UNIFORM[kind]
+            hess = _PLAIN_UNIFORM[kind]
             ragged_hess = _plain_ragged_hessian(kind)
             for name in _CASES:
                 for K in _KS:
                     with self.subTest(kind=kind, case=name, K=K):
-                        _points, rframes, uframe, _dims, n = _case(name, 92)
+                        _points, rframes, rcenters, uframe, ucenters, _dims, n = _case(name, 92)
                         shape = tuple(uframe[4])
                         s, z, z_of = _plain_sample(kind, shape, W, n, rng)
                         theta = _theta_data(uframe)
                         D = _random_theta_sc(uframe, K, rng)
                         D_r = [tuple(_ragged_slices(D[j], K, n, lambda cc, j=j: _theta_shapes(rframes[cc])[j])[c]
                                      for j in range(2)) for c in range(n)]
-                        out = hess(z, s, theta, D)
-                        ref = [ragged_hess(z_of(c), s, (rframes[c][0], rframes[c][2]), D_r[c]) for c in range(n)]
+                        N = uframe[0].shape[-1]                                  # the uniform calls: packed
+                        su = s if kind == 'entries' else packing.pack_vectors(s, N=N)
+                        zu = packing.pack_vectors(z, N=N) if kind == 'probe' else z
+                        out = hess(zu, su, theta, D)
+                        ref = [ragged_hess(z_of(c), tuple(s), (rframes[c][0], rframes[c][2]), D_r[c]) for c in range(n)]
                         for j in range(2):
                             _compare(self, out[j], lambda c, j=j: ref[c][j], K, n, 'two-hole %d' % j)
                         # garbage everywhere padded: theta (the frame), the residual and the vectors (beyond N_i)
-                        N = uframe[0].shape[-1]
                         dirty_theta = _dirty_ut3(theta[:2], theta[2], theta[3], seed=3) + theta[2:]
-                        pk = lambda v, sd_: _dirty_packed_vectors(ut3o.pack_if_ragged(v, N), shape, sd_)
+                        pk = lambda v, sd_: _dirty_packed_vectors(packing.pack_vectors(v, N), shape, sd_)
                         dz = pk(z, 4) if kind == 'probe' else z
                         ds = s if kind == 'entries' else pk(s, 5)
                         again = hess(dz, ds, dirty_theta, D)
                         self.assertTrue(all(np.array_equal(a, b) for a, b in zip(out, again)), 'garbage leaked')
-                        sweep = precompute(ufc.ut3_corewise_frame(theta), s)
-                        reuse = from_sweep(z, theta, D, sweep)
-                        self.assertLess(_pair_relerr(reuse, out), _TOL)
-
-    def test_the_direction_mask_is_load_bearing(self):
-        """Negative control, per kind (F15 / F18): the kernel on the masked theta but the UNmasked direction corrupts
-        the real block -- what the wrapper's second mask prevents (even re-masked, the real block is off)."""
-        rng = np.random.default_rng(93)
-        for kind in _PLAIN_KINDS:
-            with self.subTest(kind=kind):
-                _points, rframes, uframe, _dims, n = _case('d3', 94)
-                shape = tuple(uframe[4])
-                s, z, _ = _plain_sample(kind, shape, 6, n, rng)
-                theta = _theta_data(uframe)
-                D = _random_theta_sc(uframe, (), rng)
-                good = _PLAIN_UNIFORM[kind][0](z, s, theta, D)
-                N = uframe[0].shape[-1]
-                pk = lambda v: ut3o.pack_if_ragged(v, N)
-                bare = _plain_ragged_hessian(kind)(pk(z) if kind == 'probe' else z, s if kind == 'entries' else pk(s),
-                                                   ut3mask.ut3_apply_masks(theta), D)
-                bare = ut3mask.ut3_apply_masks(bare + theta[2:])
-                self.assertGreater(np.linalg.norm(bare[1] - good[1]), 1e-3 * np.linalg.norm(good[1]))
-
-
-class TestUniformPlainKindCorewiseHessian(unittest.TestCase):
-    """``UniformProbeKind`` / ``UniformApplyKind`` / ``UniformEntriesKind.corewise_hessian`` (T23 after the override,
-    T24, m29), in the S8 shape: each is its own masked override; its masks are the FRAME's ``(down, left)`` -- at
-    TT slack ``frame[5]`` is a strict subset of ``self.masks``, and the point masks give a different answer (the
-    ``self.masks``-instead-of-frame mutant); garbage in theta_hat's padded slots == zeroed padding, bitwise."""
-
-    _UKIND = {'probe': lambda d: uf.UniformProbeKind.from_point(d, weight=[0.5, 1.0, 2.0]),
-              'apply': lambda d: uf.UniformApplyKind.from_point(d),
-              'entries': lambda d: uf.UniformEntriesKind.from_point(d)}
-    _RKIND = {'probe': lambda: bfit.ProbeKind(weight=[0.5, 1.0, 2.0]), 'apply': lambda: bfit.APPLY,
-              'entries': lambda: bfit.ENTRIES}
-
-    _CLASSES = ((uf.UniformProbeKind, bfit.ProbeKind), (uf.UniformApplyKind, bfit.ApplyKind),
-                (uf.UniformEntriesKind, bfit.EntriesKind))
-
-    def test_the_override_is_its_own(self):
-        for cls, ragged in self._CLASSES:
-            with self.subTest(kind=cls.__name__):
-                self.assertIn('corewise_hessian', vars(cls))                         # its own masked override
-                self.assertIsNot(cls.corewise_hessian, ragged.corewise_hessian)      # never the mask-free ragged one
-                self.assertFalse(getattr(cls.corewise_hessian, '__isabstractmethod__', False))
-                mro = cls.__mro__
-                self.assertLess(mro.index(uf._UniformLayerMixin), mro.index(ragged))      # precedes
-
-    def test_masks_from_the_frame_at_tt_slack(self):
-        rng = np.random.default_rng(95)
-        x, ux, rframe, frame = _tt_slack_uniform(96)
-        point_down, point_left = ux.data[3]
-        self.assertTrue(np.all(frame[5][2] <= point_left) and not np.array_equal(frame[5][2], point_left))   # F23
-        shape, W = x.shape, 8
-        base = (frame[0], frame[2])
-        for kind in _PLAIN_KINDS:
-            ukind, rkind = self._UKIND[kind](ux.data), self._RKIND[kind]()
-            s, z, _ = _plain_sample(kind, shape, W, 1, rng)
-            sample = uf.pack_sample(kind, s, ux.N)
-            sweep = ukind.precompute(frame, sample)
-            zp = uf.pack_data(kind, z, ux.N)
-            rsweep = rkind.precompute(rframe, s)
-            for K in _KS:
-                with self.subTest(kind=kind, K=K):
-                    D = _random_theta_sc(frame, K, rng)
-                    out = ukind.corewise_hessian(D, zp, sample, frame, sweep, base)
-                    D_r = tuple(_ragged_slices(D[j], K, 1, lambda c, j=j: _theta_shapes(rframe)[j])[0] for j in range(2))
-                    ref = rkind.corewise_hessian(D_r, z, s, rframe, rsweep, (rframe[0], rframe[2]))
-                    for j in range(2):                     # the extent is the FRAME's (the ragged frame's shapes)
-                        _compare(self, out[j], lambda c, j=j: ref[j], K, 1, 'kind %d' % j)
-                    wrong = _PLAIN_UNIFORM[kind][1](                                    # the point's masks instead
-                        ukind._apply_weight(zp, 2), (base[0], base[1], ux.data[2], ux.data[3]), D, sweep)
-                    self.assertFalse(np.allclose(wrong[1], out[1]), 'the point masks gave the same answer')
-
-    def test_theta_hat_masking_unit(self):
-        """T24: garbage in theta_hat's padded slots (every edge padded) gives the zeroed-padding answer, bitwise."""
-        rng = np.random.default_rng(97)
-        _points, rframes, uframe, _dims, n = _case('d3 varying', 98)
-        shape, W = tuple(uframe[4]), 5
-        masks = (uframe[5][0], uframe[5][2])
-        for m in masks:                                                  # every edge has padding
-            self.assertTrue(np.all(~m[..., -1]))
-        for kind in _PLAIN_KINDS:
-            with self.subTest(kind=kind):
-                ukind = self._UKIND[kind]((None, None, shape, masks))
-                s, z, _ = _plain_sample(kind, shape, W, n, rng)
-                sample = uf.pack_sample(kind, s, uframe[0].shape[-1])
-                zp = uf.pack_data(kind, z, uframe[0].shape[-1])
-                sweep = ukind.precompute(uframe, sample)
-                D = _random_theta_sc(uframe, (2,), rng)
-                clean = ut3mask.ut3_apply_masks(D + (shape, masks))
-                a = ukind.corewise_hessian(D, zp, sample, uframe, sweep, (uframe[0], uframe[2]))
-                b = ukind.corewise_hessian(tuple(clean), zp, sample, uframe, sweep, (uframe[0], uframe[2]))
-                self.assertTrue(all(np.array_equal(p, q) for p, q in zip(a, b)))
-                self.assertGreater(min(np.abs(np.asarray(D[j]) - np.asarray(clean[j])).max() for j in range(2)), 1.0)
 
 
 # ---------------------------------------------------------------------------------------------------
-# The apply / entries derivative kinds' uniform two-holes (S12)
+# The apply / entries derivative kinds (S12), for the exact local model below
 # ---------------------------------------------------------------------------------------------------
 _DERIV_KINDS = ('apply_derivatives', 'entries_derivatives')
-
-
-def _deriv_uniform(kind, order):
-    """(the uniform two-hole, its from-sweep form, the uniform jet sweep builder, the ragged two-hole) for a derivative
-    kind at ``order``, in one call shape: ``s`` is the paired sample ``(ww, pp)`` / ``(index, pp)``."""
-    if kind == 'apply_derivatives':
-        return (lambda c, s, th, dd: ut3s.ut3_apply_corewise_derivatives_hessian(c, s[0], s[1], th, dd, order),
-                lambda c, th, dd, sw: ut3s.ut3_apply_corewise_derivatives_hessian_from_sweep(c, th, dd, order, sw),
-                lambda f, s: utvs.utv_precompute_apply_frame_sweep_jets(f, s[0], s[1], order),
-                lambda c, s, th, dd: sd.t3_apply_corewise_derivatives_hessian(c, s[0], s[1], th, dd, order))
-    return (lambda c, s, th, dd: ut3s.ut3_entries_corewise_derivatives_hessian(c, s[0], s[1], th, dd, order),
-            lambda c, th, dd, sw: ut3s.ut3_entries_corewise_derivatives_hessian_from_sweep(c, th, dd, order, sw),
-            lambda f, s: utvs.utv_precompute_entries_frame_sweep_jets(f, s[0], s[1], order),
-            lambda c, s, th, dd: sd.t3_entries_corewise_derivatives_hessian(c, s[0], s[1], th, dd, order))
-
-
-def _deriv_uniform_sample(kind, shape, W, order, n, rng):
-    """A ragged paired sample, a residual jet ``(order+1, W)+C`` (``C = (n,)`` when ``n > 1``) and the per-element
-    residual ``c_of(c)``."""
-    C = (n,) if n > 1 else ()
-    first = (np.stack([rng.integers(0, N, size=W) for N in shape]) if kind == 'entries_derivatives'
-             else [rng.standard_normal((W, N)) for N in shape])
-    pp = [rng.standard_normal((W, N)) for N in shape]
-    c = rng.standard_normal((order + 1, W) + C)
-    return (first, pp), c, (lambda cc: c[..., cc] if n > 1 else c)
-
-
-def _dirty_deriv_sample(kind, s, shape, N, seed):
-    """The paired sample packed to ``N`` with garbage beyond each ``N_i`` (entries: the index is never packed)."""
-    pk = lambda v, sd_: _dirty_packed_vectors(ut3o.pack_if_ragged(v, N), shape, sd_)
-    return (s[0] if kind == 'entries_derivatives' else pk(s[0], seed), pk(s[1], seed + 1))
-
-
-class TestUniformDerivativeKindsTwoHole(unittest.TestCase):
-    """``ut3_{apply,entries}_corewise_derivatives_hessian[_from_sweep]`` (T17): per element the ragged two-hole (orders
-    0 and 2, ``K`` stacks, ``d`` = 1, 3, 4, varying ranks, TT slack), exact output masks, and garbage in the padding of
-    theta, theta_hat and the vectors ignored (bitwise); the sweep-reusing form equals the one-shot form; and the
-    direction mask is load-bearing (the theta_hat-mask-removed mutant corrupts the real block)."""
-
-    def test_per_element_vs_ragged(self):
-        rng = np.random.default_rng(111)
-        W = 7
-        for kind in _DERIV_KINDS:
-            for order in (0, 2):
-                hess, from_sweep, precompute, ragged_hess = _deriv_uniform(kind, order)
-                for name in _CASES:
-                    for K in _KS:
-                        with self.subTest(kind=kind, order=order, case=name, K=K):
-                            _points, rframes, uframe, _dims, n = _case(name, 112)
-                            shape = tuple(uframe[4])
-                            s, c, c_of = _deriv_uniform_sample(kind, shape, W, order, n, rng)
-                            theta = _theta_data(uframe)
-                            D = _random_theta_sc(uframe, K, rng)
-                            D_r = [tuple(_ragged_slices(D[j], K, n, lambda cc, j=j: _theta_shapes(rframes[cc])[j])[c_]
-                                         for j in range(2)) for c_ in range(n)]
-                            out = hess(c, s, theta, D)
-                            ref = [ragged_hess(c_of(c_), s, (rframes[c_][0], rframes[c_][2]), D_r[c_])
-                                   for c_ in range(n)]
-                            for j in range(2):
-                                _compare(self, out[j], lambda c_, j=j: ref[c_][j], K, n, 'two-hole %d' % j)
-                            # garbage everywhere padded: theta (the frame) and the vectors (beyond N_i)
-                            dirty_theta = _dirty_ut3(theta[:2], theta[2], theta[3], seed=3) + theta[2:]
-                            again = hess(c, _dirty_deriv_sample(kind, s, shape, uframe[0].shape[-1], 5), dirty_theta, D)
-                            self.assertTrue(all(np.array_equal(a, b) for a, b in zip(out, again)), 'garbage leaked')
-                            reuse = from_sweep(c, theta, D, precompute(ufc.ut3_corewise_frame(theta), s))
-                            self.assertLess(_pair_relerr(reuse, out), _TOL)
-
-    def test_the_direction_mask_is_load_bearing(self):
-        """Negative control, per kind (F15 / F18): the kernel on the masked theta but the UNmasked direction corrupts
-        the real block -- what the wrapper's second mask prevents (even re-masked, the real block is off)."""
-        rng = np.random.default_rng(113)
-        for kind in _DERIV_KINDS:
-            with self.subTest(kind=kind):
-                hess, _, _, ragged_hess = _deriv_uniform(kind, 2)
-                _points, rframes, uframe, _dims, n = _case('d3', 114)
-                shape = tuple(uframe[4])
-                s, c, _ = _deriv_uniform_sample(kind, shape, 6, 2, n, rng)
-                theta = _theta_data(uframe)
-                D = _random_theta_sc(uframe, (), rng)
-                good = hess(c, s, theta, D)
-                N = uframe[0].shape[-1]
-                packed = (s[0] if kind == 'entries_derivatives' else ut3o.pack_if_ragged(s[0], N),
-                          ut3o.pack_if_ragged(s[1], N))
-                bare = ragged_hess(c, packed, ut3mask.ut3_apply_masks(theta), D)
-                bare = ut3mask.ut3_apply_masks(bare + theta[2:])
-                self.assertGreater(np.linalg.norm(bare[1] - good[1]), 1e-3 * np.linalg.norm(good[1]))
-
-
-class TestUniformDerivativeKindCorewiseHessian(unittest.TestCase):
-    """``UniformApplyDerivativesKind`` / ``UniformEntriesDerivativesKind.corewise_hessian`` (T23, T24, m29), in the S8
-    shape: each is its own masked override; its masks are the FRAME's ``(down, left)`` -- at TT slack ``frame[5]`` is a
-    strict subset of ``self.masks``, and the point masks give a different answer (the ``self.masks``-instead-of-frame
-    mutant); the per-order weight enters as ``omega^2 r``; garbage in theta_hat's padded slots == zeroed padding,
-    bitwise."""
-
-    _ORDER, _WEIGHT = 1, [1.0, 0.5]
-    _UCLS = {'apply_derivatives': uf.UniformApplyDerivativesKind,
-             'entries_derivatives': uf.UniformEntriesDerivativesKind}
-    _RCLS = {'apply_derivatives': bfit.ApplyDerivativesKind, 'entries_derivatives': bfit.EntriesDerivativesKind}
-
-    def test_the_override_is_its_own(self):
-        for kind in _DERIV_KINDS:
-            cls, ragged = self._UCLS[kind], self._RCLS[kind]
-            with self.subTest(kind=cls.__name__):
-                self.assertIn('corewise_hessian', vars(cls))                         # its own masked override
-                self.assertIsNot(cls.corewise_hessian, ragged.corewise_hessian)      # never the mask-free ragged one
-                self.assertFalse(getattr(cls.corewise_hessian, '__isabstractmethod__', False))
-                mro = cls.__mro__
-                self.assertLess(mro.index(uf._UniformLayerMixin), mro.index(ragged))
-
-    def test_masks_from_the_frame_at_tt_slack(self):
-        rng = np.random.default_rng(115)
-        x, ux, rframe, frame = _tt_slack_uniform(116)
-        point_down, point_left = ux.data[3]
-        self.assertTrue(np.all(frame[5][2] <= point_left) and not np.array_equal(frame[5][2], point_left))   # F23
-        shape, W, order = x.shape, 8, self._ORDER
-        base = (frame[0], frame[2])
-        for kind in _DERIV_KINDS:
-            ukind = self._UCLS[kind].from_point(ux.data, order=order, weight=self._WEIGHT)
-            rkind = self._RCLS[kind](order=order, weight=self._WEIGHT)
-            s, c, _ = _deriv_uniform_sample(kind, shape, W, order, 1, rng)
-            sample = uf.pack_sample(kind, s, ux.N)
-            sweep = ukind.precompute(frame, sample)
-            rsweep = rkind.precompute(rframe, s)
-            for K in _KS:
-                with self.subTest(kind=kind, K=K):
-                    D = _random_theta_sc(frame, K, rng)
-                    out = ukind.corewise_hessian(D, c, sample, frame, sweep, base)
-                    D_r = tuple(_ragged_slices(D[j], K, 1, lambda c_, j=j: _theta_shapes(rframe)[j])[0] for j in range(2))
-                    ref = rkind.corewise_hessian(D_r, c, s, rframe, rsweep, (rframe[0], rframe[2]))
-                    for j in range(2):                     # the extent is the FRAME's (the ragged frame's shapes)
-                        _compare(self, out[j], lambda c_, j=j: ref[j], K, 1, 'kind %d' % j)
-                    from_sweep = _deriv_uniform(kind, order)[1]
-                    weighted = ukind._apply_weight(c, 2)
-                    right = from_sweep(weighted, _theta_data(frame), D, sweep)
-                    self.assertTrue(all(np.array_equal(a, b) for a, b in zip(right, out)))         # omega^2 r, frame masks
-                    wrong = from_sweep(weighted, (base[0], base[1], ux.data[2], ux.data[3]), D, sweep)   # point masks
-                    self.assertFalse(np.allclose(wrong[1], out[1]), 'the point masks gave the same answer')
-
-    def test_theta_hat_masking_unit(self):
-        """T24: garbage in theta_hat's padded slots (every edge padded) gives the zeroed-padding answer, bitwise."""
-        rng = np.random.default_rng(117)
-        _points, rframes, uframe, _dims, n = _case('d3 varying', 118)
-        shape, W, order = tuple(uframe[4]), 5, self._ORDER
-        masks = (uframe[5][0], uframe[5][2])
-        for m in masks:                                                  # every edge has padding
-            self.assertTrue(np.all(~m[..., -1]))
-        for kind in _DERIV_KINDS:
-            with self.subTest(kind=kind):
-                ukind = self._UCLS[kind].from_point((None, None, shape, masks), order=order, weight=self._WEIGHT)
-                s, c, _ = _deriv_uniform_sample(kind, shape, W, order, n, rng)
-                sample = uf.pack_sample(kind, s, uframe[0].shape[-1])
-                sweep = ukind.precompute(uframe, sample)
-                D = _random_theta_sc(uframe, (2,), rng)
-                clean = ut3mask.ut3_apply_masks(D + (shape, masks))
-                a = ukind.corewise_hessian(D, c, sample, uframe, sweep, (uframe[0], uframe[2]))
-                b = ukind.corewise_hessian(tuple(clean), c, sample, uframe, sweep, (uframe[0], uframe[2]))
-                self.assertTrue(all(np.array_equal(p, q) for p, q in zip(a, b)))
-                self.assertGreater(min(np.abs(np.asarray(D[j]) - np.asarray(clean[j])).max() for j in range(2)), 1.0)
 
 
 # ---------------------------------------------------------------------------------------------------
 # The uniform geometries' exact members and the exact LocalModel
 # ---------------------------------------------------------------------------------------------------
-def _uniform_exact_model(uframe, plain_masks, kind, sample, residual, curvature_damping=None, geom=None):
-    """A backend exact LocalModel AT A GIVEN uniform frame (``Problem.local_model`` builds its own frame, which is
-    only gauge-equivalent to the ragged one): so the coordinates match the ragged model's slot for slot. A shared
-    geometry's companion is built once, as ``Problem.local_model`` does (``None`` unshared)."""
+def _K_r(lm, theta_hat):
+    """``K_{A^T omega^2 r} theta_hat``: the oracle's ``Kp`` along raw core directions at the model's frame (its held)."""
+    (Kp,), _ = lm.oracle.query(lm.frame, lm.batch, ('Kp',), centers=lm.centers, core_directions=theta_hat, held=lm.held)
+    return Kp
+
+
+def _uniform_exact_model(uframe, plain_masks, oracle, batch, curvature_damping=None, geom=None, centers=None):
+    """A backend exact LocalModel AT A GIVEN uniform frame (``local_model(frame=, centers=)``: ``geom.base_point`` would
+    build its own, only gauge-equivalent to the ragged one), so the coordinates match the ragged model's slot for slot;
+    ``centers`` are the bare centers of that point. On a corewise geometry the frame is the point: a six-element
+    ``(B, G, G, G, shape, masks)`` is read as the point ``(B, G)``."""
     geom = geom or bgeo.UniformManifoldGeometryOps.from_frame(uframe, plain_masks)
-    aux = geom.precompute(uframe)
-    sweep = kind.precompute(uframe, sample)
-    mg = geom.project(uframe, kind.transpose(residual, sample, uframe, sweep), aux)
-    cd = geom.curvature_precompute(uframe, mg, aux, curvature_damping)
-    return bopt.LocalModel(geom, kind, sample, uframe, sweep, residual, kind.w_axes(sample), None, aux,
-                           bopt.CurvatureState(mg, cd))
+    if isinstance(geom, bgeo.UniformCorewiseGeometryOps):
+        return bopt.local_model(geom, oracle, batch, (uframe[0], uframe[1]), hessian='exact',
+                                curvature_damping=curvature_damping)
+    return bopt.local_model(geom, oracle, batch, (uframe[0], uframe[2]), hessian='exact',
+                            curvature_damping=curvature_damping, frame=uframe,
+                            centers=centers)
 
 
-def _ragged_exact_model(rframe, kind, sample, residual, curvature_damping=None, geom=_MANIFOLD):
-    aux = geom.precompute(rframe)
-    sweep = kind.precompute(rframe, sample)
-    mg = geom.project(rframe, kind.transpose(residual, sample, rframe, sweep), aux)
-    cd = geom.curvature_precompute(rframe, mg, aux, curvature_damping)
-    return bopt.LocalModel(geom, kind, sample, rframe, sweep, residual, kind.w_axes(sample), None, aux,
-                           bopt.CurvatureState(mg, cd))
+def _ragged_exact_model(rframe, oracle, batch, curvature_damping=None, geom=_MANIFOLD, centers=None):
+    """The ragged twin: at the frame ``rframe`` (corewise: the point ``(B, G)`` of a four-store frame)."""
+    if isinstance(geom, bgeo.CorewiseGeometryOps):
+        return bopt.local_model(geom, oracle, batch, (tuple(rframe[0]), tuple(rframe[1])), hessian='exact',
+                                curvature_damping=curvature_damping)
+    return bopt.local_model(geom, oracle, batch, (rframe[0], rframe[2]), hessian='exact',
+                            curvature_damping=curvature_damping, frame=rframe,
+                            centers=centers)
+
+
+def _pd(geom, ww, pp, data, order, block_weight=None):
+    """A fit of probe-derivative data along lines on ``geom`` (the probe oracle at the jet shape ``(order,)``);
+    ``block_weight`` the old per-order row, on every mode."""
+    w = None if block_weight is None else np.tile(np.asarray(block_weight, dtype=float), (len(ww), 1))
+    return F.derivative_fit(geom, 'probe', order, ww, pp, data, block_weight=w)
+
+
+def _derivatives(cores, ww, pp, order):
+    """The derivative data of the T3 ``cores`` along the lines ``w + s p`` (the merged probe, ``tests/_derivative_data``)."""
+    return dd.forward(t3.TuckerTensorTrain(*cores), 'probe', ww, pp, order)
+
+
+def _uniform_batch(fit, shape, N, seed=31):
+    """``fit``'s batch packed to ``N`` with garbage beyond each ``N_i`` in the packed sample and probe data (the
+    engine masks them on entry: padding is not data)."""
+    ub = uf.pack_batch(fit.batch, N)
+    sample = ub.sample if fit.batch.kind == 'entries' else _dirty_packed_vectors(ub.sample, shape, seed + 1)
+    y = _dirty_packed_vectors(ub.y, shape, seed) if fit.batch.kind == 'probe' else ub.y
+    return dc.replace(ub, sample=sample, y=y)
 
 
 class TestUniformGeometryExactMembers(unittest.TestCase):
@@ -954,14 +646,16 @@ class TestUniformGeometryExactMembers(unittest.TestCase):
         for name in ('d3', 'd3 varying', 'd4 varying', 'tt slack'):
             for K in _KS:
                 with self.subTest(case=name, K=K):
-                    _points, rframes, uframe, _dims, n = _case(name, 20)
+                    _points, rframes, rcenters, uframe, ucenters, _dims, n = _case(name, 20)
                     geom = bgeo.UniformManifoldGeometryOps.from_frame(uframe, (uframe[5][0], uframe[5][2]))
                     shape = tuple(uframe[4])
-                    mg_sc = geom.project(uframe, _random_variation_sc(uframe, (), rng))
+                    mg_sc = geom.riesz(uframe, _random_variation_sc(uframe, (), rng))
                     mg_r = [tuple(_ragged_slices(mg_sc[j], (), n, lambda c, j=j: _var_shapes(rframes[c])[j])[c]
                                   for j in range(2)) for c in range(n)]
-                    cd_u = geom.curvature_precompute(uframe, mg_sc, None, 1e-3)
-                    cd_r = [_MANIFOLD.curvature_precompute(rframes[c], mg_r[c], None, 1e-3) for c in range(n)]
+                    cd_u = geom.curvature_precompute(uframe, ucenters, mg_sc, None,
+                                                     1e-3)
+                    cd_r = [_MANIFOLD.curvature_precompute(rframes[c], rcenters[c],
+                                                           mg_r[c], None, 1e-3) for c in range(n)]
                     Zd = np.asarray(ut3c.ut3_to_dense(cd_u.z))
                     for c in range(n):
                         Zr = np.asarray(t3.TuckerTensorTrain(*cd_r[c].z).to_dense())
@@ -998,20 +692,19 @@ class TestUniformGeometryExactMembers(unittest.TestCase):
         model and, per element, the ragged model's at the slack frame. (A ``tangential_curvature`` masking theta with
         ``self.masks`` passes every clean-frame check and fails here.)"""
         rng = np.random.default_rng(41)
-        x, ux, rframe, frame = _tt_slack_uniform(42)
+        x, ux, rframe, rcenters, frame, ucenters = _tt_slack_uniform(42)
         shape, order, W = x.shape, 1, 6
         ww = [rng.standard_normal((W, N)) for N in shape]
         pp = [rng.standard_normal((W, N)) for N in shape]
-        r = [rng.standard_normal((order + 1, W, N)) for N in shape]
-        kind = uf.UniformProbeDerivativesKind.from_point(ux.data, order=order, weight=[1.0, 0.5], chunk_size=None)
-        sample = uf.pack_sample('probe_derivatives', (ww, pp), ux.N)
-        rp = uf.pack_data('probe_derivatives', r, ux.N)
+        r = [rng.standard_normal((order + 1, W, N)) for N in shape]                   # the data (random)
+        fit = F.derivative_fit(_MANIFOLD, 'probe', order, ww, pp, r, block_weight=np.tile([1.0, 0.5], (len(shape), 1)))
+        ubatch = _uniform_batch(fit, shape, ux.N)
         geom = bgeo.UniformManifoldGeometryOps.from_frame(frame, ux.data[3])          # held masks: the POINT's
         self.assertFalse(np.array_equal(geom.masks[1], frame[5][2]))
-        clean = _uniform_exact_model(frame, ux.data[3], kind, sample, rp, 1e-5, geom=geom)
-        dirty = _uniform_exact_model(_dirty_frame(frame, seed=43), ux.data[3], kind, sample, rp, 1e-5, geom=geom)
-        rkind = bfit.ProbeDerivativesKind(order=order, weight=[1.0, 0.5], chunk_size=None)
-        ragged = _ragged_exact_model(rframe, rkind, (ww, pp), r, 1e-5)
+        clean = _uniform_exact_model(frame, ux.data[3], fit.oracle, ubatch, 1e-5, geom=geom, centers=ucenters)
+        dirty = _uniform_exact_model(_dirty_frame(frame, seed=43), ux.data[3], fit.oracle, ubatch, 1e-5, geom=geom,
+                                     centers=ucenters)
+        ragged = _ragged_exact_model(rframe, fit.oracle, fit.batch, 1e-5, centers=rcenters)
         for K in _KS:
             with self.subTest(K=K):
                 p = _random_variation_sc(frame, K, rng)
@@ -1027,12 +720,12 @@ class TestUniformGeometryExactMembers(unittest.TestCase):
 
     def test_d1_and_shared_and_corewise(self):
         rng = np.random.default_rng(21)
-        _points, rframes, uframe, _dims, _n = _case('d1 varying', 22)
+        _points, rframes, rcenters, uframe, ucenters, _dims, _n = _case('d1 varying', 22)
         geom = bgeo.UniformManifoldGeometryOps.from_frame(uframe, (uframe[5][0], uframe[5][2]))
-        mg = geom.project(uframe, _random_variation_sc(uframe, (), rng))
-        self.assertIsNone(geom.curvature_precompute(uframe, mg, None, None))           # flat: d = 1
+        mg = geom.riesz(uframe, _random_variation_sc(uframe, (), rng))
+        self.assertIsNone(geom.curvature_precompute(uframe, ucenters, mg, None, None))           # flat: d = 1
         with self.assertRaisesRegex(ValueError, 'curvature_damping must be >= 0'):
-            geom.curvature_precompute(uframe, mg, None, -1.0)
+            geom.curvature_precompute(uframe, ucenters, mg, None, -1.0)
         np.random.seed(23)
         x = t3.TuckerTensorTrain.randn((5, 5, 6), (2, 2, 2), (1, 2, 2, 1))
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
@@ -1040,93 +733,75 @@ class TestUniformGeometryExactMembers(unittest.TestCase):
                      bgeo.UniformCorewiseGeometryOps.from_point(ux.data)):
             with self.subTest(shared=type(base).__name__):
                 shared = base.with_sharing((0, 0, 1))
-                f = shared.frame((ux.data[0], ux.data[1]))
-                aux = shared.precompute(f)
-                mg = shared.project(f, _random_variation_sc(f, (), rng), aux)
-                data = shared.curvature_precompute(f, mg, aux, None)
+                f, c = shared.base_point((ux.data[0], ux.data[1]))
+                aux = shared.precompute(f, c)
+                v = (_random_variation_sc(f, (), rng) if len(f) == 6                   # corewise: the frame is the
+                     else (rng.standard_normal(f[0].shape), rng.standard_normal(f[1].shape)))   # point: core directions
+                mg = shared.riesz(f, v, aux)
+                data = shared.curvature_precompute(f, c, mg, aux, None)
                 if isinstance(base, bgeo.UniformCorewiseGeometryOps):
                     self.assertEqual(data, ())
                     continue
                 self.assertIs(data.lift_factors.shared_data, aux)                     # the TIED lift, on the companion
                 self.assertEqual(len(data.lift_factors.tied_filters), 1)
-                again = shared.curvature_precompute(f, mg, None, None)                # aux=None: recomputed, equal
+                again = shared.curvature_precompute(f, c, mg, None, None)             # aux=None: recomputed, equal
                 self.assertTrue(np.array_equal(again.lift_factors.tied_filters[0], data.lift_factors.tied_filters[0]))
         cgeo = bgeo.UniformCorewiseGeometryOps.from_point(ux.data)
-        f = cgeo.frame((ux.data[0], ux.data[1]))
-        self.assertEqual(cgeo.curvature_precompute(f, None, None, None), ())
+        f = cgeo.base_point((ux.data[0], ux.data[1]))[0]
+        self.assertEqual(cgeo.curvature_precompute(f, None, None, None, None), ())
         with self.assertRaisesRegex(ValueError, 'no effect on a corewise geometry'):
-            cgeo.curvature_precompute(f, None, None, 1e-6)
+            cgeo.curvature_precompute(f, None, None, None, 1e-6)
         v = (ux.data[0], ux.data[1])
         self.assertIs(cgeo.lift(f, v, ()), v)
         self.assertIs(cgeo.lift_transpose(f, v, ()), v)
         self.assertIsNone(cgeo.tangential_curvature(f, v, ()))
 
 
-def _kind_setup(kind, shape, W, n, rng, masks, N, order=1, weight=(1.0, 0.5)):
-    """The uniform and ragged kinds of ``kind`` at the frame masks ``masks``, the ragged sample, the packed sample and
-    residual (garbage-padded beyond each N_i where they are packed), and the per-element ragged residual ``r_of(c)``.
-    ``weight`` is the derivative kinds' per-order row; plain probe takes a per-mode row (its first d entries of
-    ``(0.5, ..., 2.0)``); apply / entries are unweighted. The apply / entries derivative residual is a scalar jet
-    ``(order+1, W)+C`` (not packed); their vectors are packed garbage-padded (entries: ``pp`` only)."""
-    C = (n,) if n > 1 else ()
-    if kind == 'probe_derivatives':                  # (the original S8 draw order, so its tests are unchanged)
-        ww, pp, _ = _pd_sample(shape, W, order, n, rng)
-        r = [rng.standard_normal((order + 1, W) + C + (N_,)) for N_ in shape]
-        rp = _dirty_packed_vectors(ut3o.pack_if_ragged(r, N), shape, 31)        # garbage beyond N_i
-        sample = (_dirty_packed_vectors(ut3o.pack_if_ragged(ww, N), shape, 32),
-                  _dirty_packed_vectors(ut3o.pack_if_ragged(pp, N), shape, 33))
-        ukind = uf.UniformProbeDerivativesKind.from_point((None, None, shape, masks), order=order,
-                                                          weight=list(weight), chunk_size=None)
-        rkind = bfit.ProbeDerivativesKind(order=order, weight=list(weight), chunk_size=None)
-        return ukind, rkind, (ww, pp), sample, rp, (lambda c: [z[..., c, :] for z in r] if n > 1 else r)
-    if kind in _DERIV_KINDS:                         # S12: the apply / entries derivatives (a per-order weight)
-        entries = kind == 'entries_derivatives'
-        first = (np.stack([rng.integers(0, N_, size=W) for N_ in shape]) if entries
+def _kind_setup(kind, shape, W, n, rng, masks, N, order=1, block_weight=(1.0, 0.5)):
+    """The fit of ``kind`` (``_MANIFOLD``; the caller sets the geometry) on random data, and its packed batch with
+    garbage beyond each N_i (``_uniform_batch``). Derivative kinds are along lines: the oracle at the jet shape
+    ``(order,)`` (entries: apply at the one-hot jet), the data and the per-order ``block_weight`` through the
+    harness's ``derivative_fit``; plain probe takes a per-mode block weight (``linspace(0.5, 2.0, d)``); apply / entries
+    are unweighted. One ``y`` for every stack element (the packed batch's ``y`` shared by the stack ``C = (n,)``,
+    size-1 ``C`` axes; the returned ragged fit is an element's): the residuals differ per element through the points.
+    (``masks`` is accepted for the callers' signature and unread.)"""
+    d = len(shape)
+    if kind == 'probe_derivatives' or kind in _DERIV_KINDS:
+        base = kind[:-len('_derivatives')]
+        first = (tuple(rng.integers(0, N_, size=W) for N_ in shape) if base == 'entries'
                  else [rng.standard_normal((W, N_)) for N_ in shape])
         pp = [rng.standard_normal((W, N_)) for N_ in shape]
-        r = rng.standard_normal((order + 1, W) + C)                              # a scalar jet: never packed
-        sample = (first if entries else _dirty_packed_vectors(ut3o.pack_if_ragged(first, N), shape, 32),
-                  _dirty_packed_vectors(ut3o.pack_if_ragged(pp, N), shape, 33))
-        ucls, rcls = ((uf.UniformEntriesDerivativesKind, bfit.EntriesDerivativesKind) if entries
-                      else (uf.UniformApplyDerivativesKind, bfit.ApplyDerivativesKind))
-        return (ucls.from_point((None, None, shape, masks), order=order, weight=list(weight)),
-                rcls(order=order, weight=list(weight)), (first, pp), sample, r, (lambda c: r[..., c] if n > 1 else r))
-    if kind == 'entries':
-        rsample = np.stack([rng.integers(0, N_, size=W) for N_ in shape])
-        sample = rsample                                                         # an integer grid: never packed
+        y = ([rng.standard_normal((order + 1, W, N_)) for N_ in shape] if base == 'probe'
+             else rng.standard_normal((order + 1, W)))
+        w = np.tile(np.asarray(block_weight, float), (d, 1)) if base == 'probe' else np.asarray(block_weight, float)
+        fit = F.derivative_fit(_MANIFOLD, base, order, first, pp, y, block_weight=w, shape=shape)
     else:
-        rsample = [rng.standard_normal((W, N_)) for N_ in shape]
-        sample = _dirty_packed_vectors(ut3o.pack_if_ragged(rsample, N), shape, 32)
-    if kind == 'probe':
-        w = list(np.linspace(0.5, 2.0, len(shape)))                              # per mode
-        r = [rng.standard_normal((W,) + C + (N_,)) for N_ in shape]
-        rp = _dirty_packed_vectors(ut3o.pack_if_ragged(r, N), shape, 31)
-        return (uf.UniformProbeKind.from_point((None, None, shape, masks), weight=w), bfit.ProbeKind(weight=w),
-                rsample, sample, rp, (lambda c: [z[..., c, :] for z in r] if n > 1 else r))
-    r = rng.standard_normal((W,) + C)
-    ukind = (uf.UniformApplyKind if kind == 'apply' else uf.UniformEntriesKind).from_point((None, None, shape, masks))
-    return ukind, (bfit.APPLY if kind == 'apply' else bfit.ENTRIES), rsample, sample, r, (
-        lambda c: r[..., c] if n > 1 else r)
+        sample = (tuple(rng.integers(0, N_, size=W) for N_ in shape) if kind == 'entries'
+                  else [rng.standard_normal((W, N_)) for N_ in shape])
+        y = [rng.standard_normal((W, N_)) for N_ in shape] if kind == 'probe' else rng.standard_normal(W)
+        fit = F.fit(_MANIFOLD, kind, sample, y, block_weight=np.linspace(0.5, 2.0, d) if kind == 'probe' else None)
+    return fit, _uniform_batch(F.shared_over(fit, (n,) if n > 1 else ()), shape, N)
 
 
-def _exact_models(name, seed, rng, geometry='manifold', order=1, W=7, weight=(1.0, 0.5), kind='probe_derivatives'):
+def _exact_models(name, seed, rng, geometry='manifold', order=1, W=7, block_weight=(1.0, 0.5),
+                  kind='probe_derivatives'):
     """(uniform exact model at a frame packed from the ragged ones, the ragged exact models per element,
     the uniform frame, the per-element variation shapes, n_elements): residual and sample garbage-padded."""
-    _points, rframes, uframe, dims, n = _case(name, seed)
+    _points, rframes, rcenters, uframe, ucenters, dims, n = _case(name, seed)
     shape = tuple(uframe[4])
     N = uframe[0].shape[-1]
     masks = (uframe[5][0], uframe[5][2])
-    ukind, rkind, rsample, sample, rp, r_of = _kind_setup(kind, shape, W, n, rng, masks, N, order, weight)
+    fit, ubatch = _kind_setup(kind, shape, W, n, rng, masks, N, order, block_weight)
     if geometry == 'manifold':
-        lm = _uniform_exact_model(uframe, masks, ukind, sample, rp, 1e-4)
-        rlm = [_ragged_exact_model(rframes[c], rkind, rsample, r_of(c), 1e-4) for c in range(n)]
+        lm = _uniform_exact_model(uframe, masks, fit.oracle, ubatch, 1e-4, centers=ucenters)
+        rlm = [_ragged_exact_model(rframes[c], fit.oracle, fit.batch, 1e-4, centers=rcenters[c]) for c in range(n)]
         vshapes = lambda c: _var_shapes(rframes[c])
-    else:
+    else:                                       # the corewise frame is the point; cframe (B, G, G, G, ...) for shapes
         cframe = ufc.ut3_corewise_frame(_theta_data(uframe))
         geom = bgeo.UniformCorewiseGeometryOps(shape, masks)
-        lm = _uniform_exact_model(cframe, masks, ukind, sample, rp, None, geom=geom)
+        lm = _uniform_exact_model(cframe, masks, fit.oracle, ubatch, None, geom=geom)
         rcf = [fvc.t3_corewise_frame((f[0], f[2])) for f in rframes]
-        rlm = [_ragged_exact_model(rcf[c], rkind, rsample, r_of(c), None, geom=_COREWISE) for c in range(n)]
+        rlm = [_ragged_exact_model(rcf[c], fit.oracle, fit.batch, None, geom=_COREWISE) for c in range(n)]
         vshapes = lambda c: _var_shapes(rcf[c])
         uframe = cframe
     return lm, rlm, uframe, vshapes, n
@@ -1145,15 +820,22 @@ class TestUniformExactLocalModel(unittest.TestCase):
                 for K in _KS:
                     with self.subTest(geometry=geometry, case=name, K=K):
                         lm, rlm, uframe, vshapes, n = _exact_models(name, 26, rng, geometry)
-                        p = _random_variation_sc(uframe, K, rng)
+                        p = _gauged_variation_sc(lm, uframe, K, rng)
                         p_r = [tuple(_ragged_slices(p[j], K, n, lambda cc, j=j: vshapes(cc)[j])[c] for j in range(2))
                                for c in range(n)]
                         for label, act in (('hvp', lambda m, q: m.hvp(q)),
                                            ('curvature_hvp', lambda m, q: m.curvature_hvp(q))):
                             out = act(lm, p)
                             refs = [act(rlm[c], p_r[c]) for c in range(n)]
+                            if geometry == 'manifold':       # a cancelled sum: relative to its terms (_hvp_term_scale)
+                                scales = [_hvp_term_scale(rlm[c], p_r[c], K, curvature_only=label == 'curvature_hvp')
+                                          for c in range(n)]
+                                scale_of = lambda c, k: scales[c][k]
+                            else:
+                                scale_of = None
                             for j in range(2):
-                                _compare(self, out[j], lambda c, j=j: refs[c][j], K, n, '%s %d' % (label, j))
+                                _compare(self, out[j], lambda c, j=j: refs[c][j], K, n, '%s %d' % (label, j),
+                                         scale_of=scale_of)
                         for label, act in (('quadratic', lambda m, q: m.quadratic(q)),
                                            ('curvature_quadratic', lambda m, q: m.curvature_quadratic(q))):
                             got = np.asarray(act(lm, p))
@@ -1161,7 +843,8 @@ class TestUniformExactLocalModel(unittest.TestCase):
                             for c in range(n):
                                 want = np.asarray(act(rlm[c], p_r[c]))
                                 g = got[..., c] if n > 1 else got
-                                self.assertLess(float(np.max(np.abs(g - want) / np.abs(want))), _TOL, label)
+                                scale = _quadratic_term_scale(rlm[c], p_r[c], label)       # its terms (cancellation)
+                                self.assertLess(float(np.max(np.abs(g - want) / scale)), _TOL, label)
                         for j in range(2):
                             _compare(self, lm.gradient[j], lambda c, j=j: rlm[c].gradient[j], (), n, 'gradient')
 
@@ -1180,9 +863,10 @@ class TestUniformExactLocalModel(unittest.TestCase):
                     left = uframe[5][2]
                     self.assertTrue(np.all(~left[0][..., 1:]) and np.all(~left[-1][..., 1:]))   # the boundary pads
                     self.assertGreater(float(np.abs(dirty[2][0][..., 1:, :, :]).max()), 1.0)    # ... hold garbage
-                lmd = _uniform_exact_model(dirty, (uframe[5][0], uframe[5][2]), lm.kind, lm.sample, lm.residual,
+                lmd = _uniform_exact_model(dirty, (uframe[5][0], uframe[5][2]), lm.oracle, lm.batch,
                                            1e-4 if geometry == 'manifold' else None,
-                                           geom=None if geometry == 'manifold' else lm.geom)
+                                           geom=None if geometry == 'manifold' else lm.geom,
+                                           centers=lm.centers)
                 p = _random_variation_sc(uframe, (2,), rng)
                 for act in (lambda m: m.hvp(p), lambda m: m.curvature_hvp(p), lambda m: m.gradient,
                             lambda m: (m.quadratic(p), m.curvature_quadratic(p))):
@@ -1196,12 +880,11 @@ class TestUniformExactLocalModel(unittest.TestCase):
         x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
         ww, pp, _ = _pd_sample(x.shape, 9, 2, 1, rng)
-        data = sd.t3_probe_derivatives(ww, pp, _unit_point(((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))), 2)
+        data = _derivatives(_unit_point(((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))), ww, pp, 2)
         for geometry in ('manifold', 'corewise'):
             with self.subTest(geometry=geometry):
-                prob = uf.uniform_least_squares_problem(geometry, 'probe_derivatives', ux, (ww, pp), data, order=2,
-                                                        weight=[1.0, 0.5, 0.25])
-                sc = (ux.data[0], ux.data[1])
+                prob, sc = F.uniform(_pd(_MANIFOLD if geometry == 'manifold' else _COREWISE, ww, pp, data, 2,
+                                         [1.0, 0.5, 0.25]), ux)
                 gn, ex = prob.local_model(sc), prob.local_model(sc, hessian='exact')
                 self.assertTrue(ex.is_exact)
                 self.assertTrue(all(np.array_equal(a, b) for a, b in zip(gn.gradient, ex.gradient)))
@@ -1216,14 +899,13 @@ class TestUniformExactLocalModel(unittest.TestCase):
         x = t3.TuckerTensorTrain(*_unit_point(struct))
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
         ww, pp, _ = _pd_sample(x.shape, 9, 2, 1, rng)
-        data = [z + 0.1 * rng.standard_normal(z.shape) for z in sd.t3_probe_derivatives(ww, pp, _unit_point(struct), 2)]
+        data = [z + 0.1 * rng.standard_normal(z.shape) for z in _derivatives(_unit_point(struct), ww, pp, 2)]
         weight = [1.0, 0.5, 0.25]
-        rprob = bopt.least_squares_problem(_MANIFOLD, bfit.ProbeDerivativesKind(order=2, weight=weight), (ww, pp), data)
-        uprob = uf.uniform_least_squares_problem('manifold', 'probe_derivatives', ux, (ww, pp), data, order=2,
-                                                 weight=weight)
+        rprob = _pd(_MANIFOLD, ww, pp, data, 2, weight)
+        uprob = F.uniform(rprob, ux)[0]
         rlm = rprob.local_model(x.data, hessian='exact')
         ulm = uprob.local_model((ux.data[0], ux.data[1]), hessian='exact')
-        p = rprob.geom.project(rlm.frame, fvo.fv_variations_randn(fvo.fv_variation_shapes(rlm.frame), (2,)))
+        p = rprob.geom.riesz(rlm.frame, fvo.fv_variations_randn(fvo.fv_variation_shapes(rlm.frame), (2,)))
         p_u = []
         for k in range(2):
             pk = tuple(tuple(a[k] for a in fam) for fam in p)
@@ -1253,19 +935,17 @@ class TestUniformExactLocalModel(unittest.TestCase):
                 x = t3.TuckerTensorTrain(*_unit_point(struct))
                 ux = ut3.UniformTuckerTensorTrain.from_t3(x)
                 ww, pp, _ = _pd_sample(x.shape, 8, 1, 1, rng)
-                data = [z + rng.standard_normal(z.shape) for z in sd.t3_probe_derivatives(ww, pp, x.data, 1)]
-                prob = uf.uniform_least_squares_problem('manifold', 'probe_derivatives', ux, (ww, pp), data, order=1)
-                sc = (ux.data[0], ux.data[1])
+                data = [z + rng.standard_normal(z.shape) for z in _derivatives(x.data, ww, pp, 1)]
+                prob, sc = F.uniform(_pd(_MANIFOLD, ww, pp, data, 1), ux)
                 ex, gn = prob.local_model(sc, hessian='exact'), prob.local_model(sc)
-                p = prob.geom.project(ex.frame, _random_variation_sc(ex.frame, (), rng))
+                p = prob.geom.riesz(ex.frame, _random_variation_sc(ex.frame, (), rng))
                 if len(struct[0]) == 1:
                     self.assertIsNone(ex.curvature.geometry_data)
                     self.assertTrue(all(np.array_equal(a, b) for a, b in zip(ex.hvp(p), gn.hvp(p))))
                     continue
                 cd = ex.curvature.geometry_data
                 theta_hat = prob.geom.lift(ex.frame, p, cd)
-                K_r = ex.kind.corewise_hessian(theta_hat, ex.residual, ex.sample, ex.frame, ex.sweep,
-                                               prob.geom.base_point(ex.frame))
+                K_r = _K_r(ex, theta_hat)
                 LT_Kr = prob.geom.lift_transpose(ex.frame, K_r, cd)
                 nrm = lambda t: float(np.sqrt(sum(np.sum(np.asarray(a) ** 2) for a in t)))
                 self.assertGreater(nrm(LT_Kr), 1e-3)
@@ -1287,9 +967,9 @@ class TestUniformKStackedGaussNewton(unittest.TestCase):
                 p = _random_variation_sc(uframe, K, rng)
                 p_r = [tuple(_ragged_slices(p[j], K, n, lambda cc, j=j: vshapes(cc)[j])[c] for j in range(2))
                        for c in range(n)]
-                z = gn.kind.forward(p, gn.sample, gn.frame, gn.sweep)               # (d,)+(o+1,)+W+K+C+(N,)
+                z = gn.jacobian(p)                                    # J Pi p: (d,)+(o+1,)+W+K+C+(N,)
                 for c in range(n):
-                    zr = rgn[c].kind.forward(p_r[c], rgn[c].sample, rgn[c].frame, rgn[c].sweep)
+                    zr = rgn[c].jacobian(p_r[c])
                     for i, zi in enumerate(zr):
                         zu = np.asarray(z)[i][..., c, :zi.shape[-1]] if n > 1 else np.asarray(z)[i][..., :zi.shape[-1]]
                         self.assertLess(np.linalg.norm(zu - zi) / np.linalg.norm(zi), _TOL)
@@ -1311,7 +991,7 @@ class TestUniformPlainKindsExactLocalModel(unittest.TestCase):
     _KINDS = _PLAIN_KINDS
 
     def _per_element(self, lm, rlm, uframe, vshapes, n, K, rng):
-        p = _random_variation_sc(uframe, K, rng)
+        p = _gauged_variation_sc(lm, uframe, K, rng)
         p_r = [tuple(_ragged_slices(p[j], K, n, lambda cc, j=j: vshapes(cc)[j])[c] for j in range(2)) for c in range(n)]
         refs_of = {}
         for label, act in (('hvp', lambda m, q: m.hvp(q)), ('curvature_hvp', lambda m, q: m.curvature_hvp(q))):
@@ -1364,9 +1044,10 @@ class TestUniformPlainKindsExactLocalModel(unittest.TestCase):
                         left = uframe[5][2]
                         self.assertTrue(np.all(~left[0][..., 1:]) and np.all(~left[-1][..., 1:]))   # the boundary pads
                         self.assertGreater(float(np.abs(dirty[2][0][..., 1:, :, :]).max()), 1.0)    # ... hold garbage
-                    lmd = _uniform_exact_model(dirty, (uframe[5][0], uframe[5][2]), lm.kind, lm.sample, lm.residual,
+                    lmd = _uniform_exact_model(dirty, (uframe[5][0], uframe[5][2]), lm.oracle, lm.batch,
                                                1e-4 if geometry == 'manifold' else None,
-                                               geom=None if geometry == 'manifold' else lm.geom)
+                                               geom=None if geometry == 'manifold' else lm.geom,
+                                           centers=lm.centers)
                     p = _random_variation_sc(uframe, (2,), rng)
                     for act in (lambda m: m.hvp(p), lambda m: m.curvature_hvp(p), lambda m: m.gradient,
                                 lambda m: (m.quadratic(p), m.curvature_quadratic(p))):
@@ -1378,8 +1059,8 @@ class TestUniformPlainKindsExactLocalModel(unittest.TestCase):
             for geometry in ('manifold', 'corewise'):
                 with self.subTest(kind=kind, geometry=geometry):
                     lm, rlm, uframe, vshapes, n = _shared_exact_models('ceiling varying', 107, rng, geometry, kind=kind)
-                    out = self._per_element(lm, rlm, uframe, vshapes, n, (2,), rng)
-                    if geometry == 'manifold':                             # the output is TIED
+                    out = lm.riesz(self._per_element(lm, rlm, uframe, vshapes, n, (2,), rng))
+                    if geometry == 'manifold':                             # its Riesz image is TIED
                         vm = ufm.ufv_variation_masks_over_stack(uframe[5], uframe[0].shape[1:-2],
                                                                 (2,) + uframe[0].shape[1:-2])
                         res = sharing.ufv_tied_variations_residual((out[0], out[1], tuple(uframe[4]), vm), lm.geom_aux)
@@ -1428,12 +1109,11 @@ def _restart_template(W, level1_max_newton=80):
     ww = [rng.standard_normal((W, N)) for N in shape]
     pp = [rng.standard_normal((W, N)) for N in shape]
     weight = np.array([1.0, 0.5, 0.25])
-    kind = bfit.probe_derivatives_kind(2, weight)
     data = [z + 0.05 * np.linalg.norm(z) / z.size ** 0.5 * rng.standard_normal(z.shape)
-            for z in kind.point_forward(target.data, (ww, pp))]
-    problem = bopt.least_squares_problem(_MANIFOLD, kind, (ww, pp), data)
-    x1, _ = bopt.newton_cg(problem, t3.TuckerTensorTrain.randn(shape, (2, 2, 2), (1, 2, 2, 1)).data,
-                           max_newton=level1_max_newton, gtol_rel=1e-10)
+            for z in _derivatives(target.data, ww, pp, 2)]
+    problem = _pd(_MANIFOLD, ww, pp, data, 2, weight)
+    x1, _ = problem.newton_cg(t3.TuckerTensorTrain.randn(shape, (2, 2, 2), (1, 2, 2, 1)).data,
+                              max_newton=level1_max_newton, gtol_rel=1e-10)
     restart = t3.TuckerTensorTrain(*x1).resize(shape, (3, 3, 3), (1, 3, 3, 1))
     return problem, (ww, pp), data, weight, restart
 
@@ -1469,15 +1149,12 @@ class TestUniformExactNewton(unittest.TestCase):
         self._restart(level1_max_newton=80)             # the ragged T21's template; observed 8 / 0 / 27 both
 
     def _restart(self, level1_max_newton):
-        import t3toolbox.optimizers as topt
-        import t3toolbox.uniform_manifold as ut3m
         problem, sample, data, weight, restart = _restart_template(60, level1_max_newton)
-        _, ragged = bopt.newton_cg(problem, restart.data, max_newton=40, hessian='exact')
+        _, ragged = problem.newton_cg(restart.data, max_newton=40, hessian='exact')
         self.assertEqual(ragged['stop_reason'], 'gradient')
         ux = ut3.UniformTuckerTensorTrain.from_t3(restart)
-        uprob = uf.uniform_least_squares_problem('manifold', 'probe_derivatives', ux, sample, data, order=2,
-                                                 weight=weight, chunk_size=problem.kind.chunk_size)
-        _, ub = bopt.newton_cg(uprob, (ux.data[0], ux.data[1]), max_newton=40, hessian='exact')
+        uprob, xu = F.uniform(problem, ux)
+        _, ub = uprob.newton_cg(xu, max_newton=40, hessian='exact')
         h = ub['history']
         self.assertEqual(ub['stop_reason'], 'gradient')
         self.assertLessEqual(sum(row['tr_accepted'] is False for row in h), 2)
@@ -1485,10 +1162,7 @@ class TestUniformExactNewton(unittest.TestCase):
         self.assertTrue(all(np.isfinite(row['pKp']) for row in h if not row['converged']))
         self.assertLessEqual(ub['newton_steps'], 12)
         self.assertLess(abs(ub['losses'][-1] - ragged['losses'][-1]) / ragged['losses'][-1], 1e-9)   # same minimizer
-        _, uf_ = topt.newton_cg(ut3m.UNIFORM_MANIFOLD, 'probe_derivatives', sample, data, ux, order=2, weight=weight,
-                                max_newton=40, hessian='exact', chunk_size=problem.kind.chunk_size)
-        self.assertEqual(uf_['losses'], ub['losses'])                       # the frontend IS the backend run
-        self.assertEqual([row['cg_iters'] for row in uf_['history']], [row['cg_iters'] for row in h])
+        # (the frontend-IS-the-backend check moves to the frontend's own tests with the new frontend, P16 part 4)
 
     def test_tucker_slack_start_backend_and_frontend(self):
         self._slack_start(100, 1, ((4, 4, 4), (1, 2, 2, 1)))         # observed: 14 outer / 1 rejected / 26 CG
@@ -1505,33 +1179,26 @@ class TestUniformExactNewton(unittest.TestCase):
         tensor (T25: the same run as from the slack start), against the uniform backend from that minimal tensor and
         the uniform FRONTEND from the slack start itself (which reduces it to minimal ranks, on the uniform layer).
         ``max_newton`` < 80 compares the first rows only (every run then stops on ``max_newton``)."""
-        import t3toolbox.optimizers as topt
-        import t3toolbox.uniform_manifold as ut3m
         rng = np.random.default_rng(11)
         np.random.seed(11)
         shape = (6, 6, 6)
         target = t3.TuckerTensorTrain.randn(shape, (3, 3, 3), (1, 3, 3, 1))
         ww = [rng.standard_normal((W, N)) for N in shape]
         pp = [rng.standard_normal((W, N)) for N in shape]
-        kind = bfit.ProbeDerivativesKind(order=order)
         data = [z + 0.02 * np.linalg.norm(z) / z.size ** 0.5 * rng.standard_normal(z.shape)
-                for z in kind.point_forward(target.data, (ww, pp))]
+                for z in _derivatives(target.data, ww, pp, order)]
         x0 = t3.TuckerTensorTrain.randn(shape, *ranks)
-        problem = bopt.least_squares_problem(_MANIFOLD, kind, (ww, pp), data)
+        problem = _pd(_MANIFOLD, ww, pp, data, order)
         minimal = x0.t3svd()[0].rank_adjustment_sweep('right_to_left')
-        _, ragged = bopt.newton_cg(problem, minimal.data, max_newton=max_newton, hessian='exact')
+        _, ragged = problem.newton_cg(minimal.data, max_newton=max_newton, hessian='exact')
         self.assertEqual(ragged['stop_reason'], 'gradient' if max_newton == 80 else 'max_newton')
         if max_newton < 80:
             self.assertTrue(any(row['tr_accepted'] is False for row in ragged['history']))   # still discriminating
         um = ut3.UniformTuckerTensorTrain.from_t3(minimal)                       # the backend, minimal start
-        uprob = uf.uniform_least_squares_problem('manifold', 'probe_derivatives', um, (ww, pp), data,
-                                                 order=order, chunk_size=kind.chunk_size)
-        _, ub = bopt.newton_cg(uprob, (um.data[0], um.data[1]), max_newton=max_newton, hessian='exact')
+        uprob, xu = F.uniform(problem, um)
+        _, ub = uprob.newton_cg(xu, max_newton=max_newton, hessian='exact')
         _same_run(self, ub, ragged)
-        ux0 = ut3.UniformTuckerTensorTrain.from_t3(x0)                           # the frontend, slack start
-        _, uni = topt.newton_cg(ut3m.UNIFORM_MANIFOLD, 'probe_derivatives', (ww, pp), data, ux0, order=order,
-                                max_newton=max_newton, hessian='exact', chunk_size=kind.chunk_size)
-        _same_run(self, uni, ragged)
+        # (the uniform FRONTEND from the slack start moves to the frontend's own tests, P16 part 4)
 
 
 # ---------------------------------------------------------------------------------------------------
@@ -1559,12 +1226,15 @@ def _shared_unit_point(struct, labels):
 
 
 def _shared_case(name, seed):
-    """(ragged tied points, their ragged frames, the packed uniform frame, the canonical groups, n_elements)."""
+    """(ragged tied points, their ragged frames, their centers, the packed uniform frame, its centers, the
+    canonical groups, n_elements)."""
     np.random.seed(seed)
     structs, labels = _SH_CASES[name]
     points = [_shared_unit_point(s, labels) for s in structs]
-    rframes = [fvc.t3_orthogonal_representations(x)[0] for x in points]
-    return (points, rframes, _pack_frames(rframes, _frame_dims(rframes)),
+    rframes, rcenters = zip(*[fvc.t3_orthogonal_representations(x) for x in points])
+    rframes, rcenters = list(rframes), list(rcenters)
+    dims = _frame_dims(rframes)
+    return (points, rframes, rcenters, _pack_frames(rframes, dims), _pack_centers(rcenters, dims),
             sharing.validate_sharing(labels, structs[0][0]), len(structs))
 
 
@@ -1578,8 +1248,9 @@ def _compare_levels(test, u, refs, n, label, tol=_TOL):
         test.assertTrue(np.all(uc[r.shape[-1]:] == 0.0), '%s: a padded level is not exactly 0' % label)
 
 
-def _ragged_tied_factors(rframes, groups, cd):
-    return [sharing.fv_tied_lift_factors(f, cd, sharing.fv_shared_frame_data(f, groups)) for f in rframes]
+def _ragged_tied_factors(rframes, rcenters, groups, cd):
+    return [sharing.fv_tied_lift_factors(f, c, cd, sharing.fv_shared_frame_data(f, c, groups))
+            for f, c in zip(rframes, rcenters)]
 
 
 def _dirty_companion(sfd, rframes, nU_pad, seed=0, scale=1e3):
@@ -1623,16 +1294,16 @@ class TestUniformSharedTiedLift(unittest.TestCase):
         for name in _SH_CASES:
             for cd in (0.0, 1e-3):
                 with self.subTest(case=name, curvature_damping=cd):
-                    _pts, rframes, uframe, groups, n = _shared_case(name, 61)
-                    usfd = sharing.ufv_shared_frame_data(uframe, groups)
-                    ulf = ufo.ufv_tied_lift_factors(uframe, cd, usfd)
-                    plain = ufo.ufv_lift_factors(uframe, cd)
+                    _pts, rframes, rcenters, uframe, ucenters, groups, n = _shared_case(name, 61)
+                    usfd = sharing.ufv_shared_frame_data(uframe, ucenters, groups)
+                    ulf = ufo.ufv_tied_lift_factors(uframe, ucenters, cd, usfd)
+                    plain = ufo.ufv_lift_factors(uframe, ucenters, cd)
                     for a, b in zip((ulf.tucker_pinvs, ulf.bond_pinvs, ulf.tucker_svals, ulf.bond_svals, ulf.eps),
                                     (plain.tucker_pinvs, plain.bond_pinvs, plain.tucker_svals, plain.bond_svals,
                                      plain.eps)):
                         self.assertTrue(np.array_equal(a, b))                     # the per-mode fields, bit for bit
                     self.assertIs(ulf.shared_data, usfd)
-                    rlf = _ragged_tied_factors(rframes, groups, cd)
+                    rlf = _ragged_tied_factors(rframes, rcenters, groups, cd)
                     self.assertEqual(len(ulf.tied_filters), len(rlf[0].tied_filters))
                     for gi in range(len(ulf.tied_filters)):
                         _compare_levels(self, ulf.tied_filters[gi], [lf.tied_filters[gi] for lf in rlf], n,
@@ -1642,7 +1313,7 @@ class TestUniformSharedTiedLift(unittest.TestCase):
                                                 atol=0.0), sig)
                     self.assertTrue(np.all(sig > 0.0))                            # never a padded level's 0
                     dirty = _dirty_frame(uframe, seed=62)
-                    dlf = ufo.ufv_tied_lift_factors(dirty, cd, sharing.ufv_shared_frame_data(dirty, groups))
+                    dlf = ufo.ufv_tied_lift_factors(dirty, ucenters, cd, sharing.ufv_shared_frame_data(dirty, ucenters, groups))
                     self.assertTrue(all(np.array_equal(a, b) for a, b in zip(dlf.tied_filters, ulf.tied_filters)))
 
     def test_lift_and_transpose_per_element(self):
@@ -1650,9 +1321,9 @@ class TestUniformSharedTiedLift(unittest.TestCase):
         for name in _SH_CASES:
             for K in _KS:
                 with self.subTest(case=name, K=K):
-                    _pts, rframes, uframe, groups, n = _shared_case(name, 64)
-                    ulf = ufo.ufv_tied_lift_factors(uframe, 1e-3, sharing.ufv_shared_frame_data(uframe, groups))
-                    rlf = _ragged_tied_factors(rframes, groups, 1e-3)
+                    _pts, rframes, rcenters, uframe, ucenters, groups, n = _shared_case(name, 64)
+                    ulf = ufo.ufv_tied_lift_factors(uframe, ucenters, 1e-3, sharing.ufv_shared_frame_data(uframe, ucenters, groups))
+                    rlf = _ragged_tied_factors(rframes, rcenters, groups, 1e-3)
                     shape = tuple(uframe[4])
                     vmasks = ufm.ufv_variation_masks_over_stack(uframe[5], uframe[0].shape[1:-2],
                                                                 tuple(K) + uframe[0].shape[1:-2])
@@ -1682,8 +1353,8 @@ class TestUniformSharedTiedLift(unittest.TestCase):
             for K in ((), (3,), (2, 2)):
                 for cd in (0.0, 1e-2, 10.0):
                     with self.subTest(case=name, K=K, curvature_damping=cd):
-                        _pts, _rf, uframe, groups, _n = _shared_case(name, 66)
-                        ulf = ufo.ufv_tied_lift_factors(uframe, cd, sharing.ufv_shared_frame_data(uframe, groups))
+                        _pts, _rf, _rc, uframe, ucenters, groups, _n = _shared_case(name, 66)
+                        ulf = ufo.ufv_tied_lift_factors(uframe, ucenters, cd, sharing.ufv_shared_frame_data(uframe, ucenters, groups))
                         shape = tuple(uframe[4])
                         KC = tuple(K) + uframe[0].shape[1:-2]
                         vmasks = ufm.ufv_variation_masks_over_stack(uframe[5], uframe[0].shape[1:-2], KC)
@@ -1708,16 +1379,16 @@ class TestUniformSharedTiedLift(unittest.TestCase):
         for name in _SH_CASES:
             for K in _KS:
                 with self.subTest(case=name, K=K):
-                    _pts, rframes, uframe, groups, n = _shared_case(name, 68)
+                    _pts, rframes, rcenters, uframe, ucenters, groups, n = _shared_case(name, 68)
                     geom = bgeo.UniformManifoldGeometryOps.from_frame(uframe, (uframe[5][0], uframe[5][2]),
                                                                       _SH_CASES[name][1])
-                    aux = geom.precompute(uframe)
-                    v = geom.project(uframe, _random_variation_sc(uframe, K, rng), aux)
+                    aux = geom.precompute(uframe, ucenters)
+                    v = geom.riesz(uframe, _random_variation_sc(uframe, K, rng), aux)
                     shape = tuple(uframe[4])
                     vmasks = ufm.ufv_variation_masks_over_stack(uframe[5], uframe[0].shape[1:-2],
                                                                 tuple(K) + uframe[0].shape[1:-2])
                     th = utvo.utv_corewise_lift(uframe, v + (shape, vmasks),
-                                                ufo.ufv_tied_lift_factors(uframe, 0.0, aux))
+                                                ufo.ufv_tied_lift_factors(uframe, ucenters, 0.0, aux))
                     for c in range(n):
                         v_r = tuple(_ragged_slices(v[j], K, n, lambda cc, j=j: _var_shapes(rframes[cc])[j])[c]
                                     for j in range(2))
@@ -1735,13 +1406,13 @@ class TestUniformSharedTiedLift(unittest.TestCase):
         rng = np.random.default_rng(69)
         for name in _SH_DISCRIMINATING:
             with self.subTest(case=name):
-                _pts, rframes, uframe, groups, n = _shared_case(name, 70)
-                usfd = sharing.ufv_shared_frame_data(uframe, groups)
+                _pts, rframes, rcenters, uframe, ucenters, groups, n = _shared_case(name, 70)
+                usfd = sharing.ufv_shared_frame_data(uframe, ucenters, groups)
                 dirty = _dirty_companion(usfd, rframes, uframe[1].shape[-2], seed=71)
                 self.assertGreater(max(float(np.abs(np.asarray(a) - np.asarray(b)).max())
                                        for a, b in zip(dirty.svd_s, usfd.svd_s)), 1e3)
-                clean_lf = ufo.ufv_tied_lift_factors(uframe, 1e-3, usfd)
-                dirty_lf = ufo.ufv_tied_lift_factors(uframe, 1e-3, dirty)
+                clean_lf = ufo.ufv_tied_lift_factors(uframe, ucenters, 1e-3, usfd)
+                dirty_lf = ufo.ufv_tied_lift_factors(uframe, ucenters, 1e-3, dirty)
                 self.assertTrue(all(np.array_equal(a, b) for a, b in zip(clean_lf.tied_filters, dirty_lf.tied_filters)))
                 self.assertTrue(np.array_equal(bgeo._uniform_lift_sigma_min(clean_lf, uframe[5]),
                                                bgeo._uniform_lift_sigma_min(dirty_lf, uframe[5])))
@@ -1770,25 +1441,26 @@ class TestUniformSharedTiedLift(unittest.TestCase):
         x1, x2 = (t3.TuckerTensorTrain(*sharing.t3_tie_tucker_factors(
             t3.TuckerTensorTrain.randn(shape, (1, 1, 1), (1, 1, 1, 1)).data, labels)) for _ in range(2))
         x = x1 * (1.0 / float(np.linalg.norm(x1.to_dense()))) + x2 * (2.5e-15 / float(np.linalg.norm(x2.to_dense())))
-        frame = fvc.t3_orthogonal_representations(sharing.t3_tie_tucker_factors(x.data, labels))[0]
+        frame, centers = fvc.t3_orthogonal_representations(sharing.t3_tie_tucker_factors(x.data, labels))
         groups = sharing.validate_sharing(labels, shape)
-        sfd = sharing.fv_shared_frame_data(frame, groups)
+        sfd = sharing.fv_shared_frame_data(frame, centers, groups)
         eps = np.finfo(float).eps
         ratio = float(sfd.svd_s[0][1] / sfd.svd_s[0][0])
         self.assertTrue(4 * eps < ratio < 16 * eps, ratio)                      # between the two clips
-        f = sharing.fv_tied_lift_factors(frame, 0.0, sfd).tied_filters[0]
+        f = sharing.fv_tied_lift_factors(frame, centers, 0.0, sfd).tied_filters[0]
         uframe = ufc.t3frame_to_ut3frame(frame, N=8, nD=8, nU=8, rL=8, rR=8)
-        uf_ = np.asarray(ufo.ufv_tied_lift_factors(uframe, 0.0, sharing.ufv_shared_frame_data(uframe, groups))
+        ucenters = ufc.t3variations_to_ut3variations(centers, N=8, nD=8, nU=8, rL=8, rR=8)[:2]
+        uf_ = np.asarray(ufo.ufv_tied_lift_factors(uframe, ucenters, 0.0, sharing.ufv_shared_frame_data(uframe, ucenters, groups))
                          .tied_filters[0])
         self.assertGreater(float(f[1]), 1e14)                                   # kept by the ragged clip
         self.assertLess(abs(float(uf_[1]) / float(f[1]) - 1.0), 1e-2)           # ... and by the uniform one
         self.assertTrue(np.all(uf_[2:] == 0.0))
 
     def test_a_companion_of_another_layout_is_a_structural_error(self):
-        _pts, rframes, uframe, groups, _n = _shared_case('one group', 72)
+        _pts, rframes, rcenters, uframe, ucenters, groups, _n = _shared_case('one group', 72)
         rng = np.random.default_rng(72)
-        ragged = sharing.fv_tied_lift_factors(rframes[0], 0.0, sharing.fv_shared_frame_data(rframes[0], groups))
-        tied = ufo.ufv_tied_lift_factors(uframe, 0.0, sharing.ufv_shared_frame_data(uframe, groups))
+        ragged = sharing.fv_tied_lift_factors(rframes[0], rcenters[0], 0.0, sharing.fv_shared_frame_data(rframes[0], rcenters[0], groups))
+        tied = ufo.ufv_tied_lift_factors(uframe, ucenters, 0.0, sharing.ufv_shared_frame_data(uframe, ucenters, groups))
         wrong = dc.replace(tied, shared_data=ragged.shared_data, tied_filters=ragged.tied_filters)
         v = _random_variation_sc(uframe, (), rng) + (tuple(uframe[4]), ufm.ufv_variation_masks(uframe[5]))
         y = _random_theta_sc(uframe, (), rng) + _theta_data(uframe)[2:]
@@ -1800,30 +1472,31 @@ class TestUniformSharedTiedLift(unittest.TestCase):
             utvo.utv_corewise_lift(uframe, v, dc.replace(tied, tied_filters=()))
 
 
-def _shared_exact_models(name, seed, rng, geometry='manifold', order=1, W=7, weight=(1.0, 0.5), cd=1e-4,
+def _shared_exact_models(name, seed, rng, geometry='manifold', order=1, W=7, block_weight=(1.0, 0.5), cd=1e-4,
                          kind='probe_derivatives'):
     """The shared twin of :py:func:`_exact_models`: the uniform shared exact model at the frame packed from the
     ragged ones (its companion built once), the ragged shared exact models per element, the uniform frame, the
     per-element variation shapes, n_elements, and the damping; residual and sample garbage-padded."""
-    _pts, rframes, uframe, groups, n = _shared_case(name, seed)
+    _pts, rframes, rcenters, uframe, ucenters, groups, n = _shared_case(name, seed)
     labels = _SH_CASES[name][1]
     shape = tuple(uframe[4])
     N = uframe[0].shape[-1]
     masks = (uframe[5][0], uframe[5][2])
-    ukind, rkind, rsample, sample, rp, r_of = _kind_setup(kind, shape, W, n, rng, masks, N, order, weight)
+    fit, ubatch = _kind_setup(kind, shape, W, n, rng, masks, N, order, block_weight)
     if geometry == 'manifold':
         geom = bgeo.UniformManifoldGeometryOps.from_frame(uframe, masks, labels)
-        lm = _uniform_exact_model(uframe, masks, ukind, sample, rp, cd, geom=geom)
+        lm = _uniform_exact_model(uframe, masks, fit.oracle, ubatch, cd, geom=geom, centers=ucenters)
         rgeom = _MANIFOLD.with_sharing(labels, shape)
-        rlm = [_ragged_exact_model(rframes[c], rkind, rsample, r_of(c), cd, geom=rgeom) for c in range(n)]
+        rlm = [_ragged_exact_model(rframes[c], fit.oracle, fit.batch, cd, geom=rgeom, centers=rcenters[c])
+               for c in range(n)]
         vshapes = lambda c: _var_shapes(rframes[c])
     else:
         cframe = ufc.ut3_corewise_frame(_theta_data(uframe))
         geom = bgeo.UniformCorewiseGeometryOps(shape, masks, bgeo.canonical_groups(labels, shape))
-        lm = _uniform_exact_model(cframe, masks, ukind, sample, rp, None, geom=geom)
+        lm = _uniform_exact_model(cframe, masks, fit.oracle, ubatch, None, geom=geom)
         rcf = [fvc.t3_corewise_frame((f[0], f[2])) for f in rframes]
         rgeom = _COREWISE.with_sharing(labels, shape)
-        rlm = [_ragged_exact_model(rcf[c], rkind, rsample, r_of(c), None, geom=rgeom) for c in range(n)]
+        rlm = [_ragged_exact_model(rcf[c], fit.oracle, fit.batch, None, geom=rgeom) for c in range(n)]
         vshapes = lambda c: _var_shapes(rcf[c])
         uframe = cframe
     return lm, rlm, uframe, vshapes, n
@@ -1833,7 +1506,7 @@ def _uniform_per_mode_twin(lm, cd):
     """The same uniform exact model with the UNTIED (per-mode) lift factors -- the mutation the tied lift exists to
     prevent (the uniform twin of test_curvature's ``_per_mode_twin``)."""
     data = lm.curvature.geometry_data
-    untied = dc.replace(data, lift_factors=ufo.ufv_lift_factors(lm.frame, cd))
+    untied = dc.replace(data, lift_factors=ufo.ufv_lift_factors(lm.frame, lm.centers, cd))
     return dc.replace(lm, curvature=bopt.CurvatureState(lm.curvature.misfit_gradient, untied))
 
 
@@ -1861,7 +1534,7 @@ class TestUniformSharedExactModel(unittest.TestCase):
                 for K in _KS:
                     with self.subTest(geometry=geometry, case=name, K=K):
                         lm, rlm, uframe, vshapes, n = _shared_exact_models(name, 76, rng, geometry)
-                        p = _random_variation_sc(uframe, K, rng)
+                        p = _gauged_variation_sc(lm, uframe, K, rng)
                         p_r = [tuple(_ragged_slices(p[j], K, n, lambda cc, j=j: vshapes(cc)[j])[c] for j in range(2))
                                for c in range(n)]
                         for label, act in (('hvp', lambda m, q: m.hvp(q)),
@@ -1870,7 +1543,8 @@ class TestUniformSharedExactModel(unittest.TestCase):
                             refs = [act(rlm[c], p_r[c]) for c in range(n)]
                             for j in range(2):
                                 _compare(self, out[j], lambda c, j=j: refs[c][j], K, n, '%s %d' % (label, j))
-                            if geometry == 'manifold':                          # the output is TIED
+                            out = lm.riesz(out)
+                            if geometry == 'manifold':                          # its Riesz image is TIED
                                 vm = ufm.ufv_variation_masks_over_stack(uframe[5], uframe[0].shape[1:-2],
                                                                         tuple(K) + uframe[0].shape[1:-2])
                                 res = sharing.ufv_tied_variations_residual(
@@ -1887,7 +1561,8 @@ class TestUniformSharedExactModel(unittest.TestCase):
                             for c in range(n):
                                 want = np.asarray(act(rlm[c], p_r[c]))
                                 g = got[..., c] if n > 1 else got
-                                self.assertLess(float(np.max(np.abs(g - want) / np.abs(want))), _TOL, label)
+                                scale = _quadratic_term_scale(rlm[c], p_r[c], label)       # its terms (cancellation)
+                                self.assertLess(float(np.max(np.abs(g - want) / scale)), _TOL, label)
                         for j in range(2):
                             _compare(self, lm.gradient[j], lambda c, j=j: rlm[c].gradient[j], (), n, 'gradient')
                         if geometry == 'manifold' and name in _SH_DISCRIMINATING:   # the tied lift is load-bearing
@@ -1904,8 +1579,9 @@ class TestUniformSharedExactModel(unittest.TestCase):
                 dirty = _dirty_frame(uframe, seed=79)
                 if geometry == 'corewise':                     # (B, G, G, G): ONE garbage-padded G, three times
                     dirty = (dirty[0], dirty[2], dirty[2], dirty[2]) + tuple(uframe[4:])
-                lmd = _uniform_exact_model(dirty, (uframe[5][0], uframe[5][2]), lm.kind, lm.sample, lm.residual,
-                                           1e-4 if geometry == 'manifold' else None, geom=lm.geom)
+                lmd = _uniform_exact_model(dirty, (uframe[5][0], uframe[5][2]), lm.oracle, lm.batch,
+                                           1e-4 if geometry == 'manifold' else None, geom=lm.geom,
+                                           centers=lm.centers)
                 p = _random_variation_sc(uframe, (2,), rng)
                 for act in (lambda m: m.hvp(p), lambda m: m.curvature_hvp(p), lambda m: m.gradient,
                             lambda m: (m.quadratic(p), m.curvature_quadratic(p))):
@@ -1921,22 +1597,23 @@ class TestUniformSharedExactModel(unittest.TestCase):
         x = t3.TuckerTensorTrain(*sharing.t3_tie_tucker_factors(
             t3.TuckerTensorTrain.randn((6, 6, 6), (4, 4, 4), (1, 9, 9, 1)).data, labels))
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
-        rframe = fvc.t3_orthogonal_representations(x.data)[0]
+        rframe, rcenters = fvc.t3_orthogonal_representations(x.data)
         nn, rr = ux.data[0].shape[-2], ux.data[1].shape[-1]
         frame = ufc.t3frame_to_ut3frame(rframe, N=ux.N, nD=nn, nU=nn, rL=rr, rR=rr)
+        ucenters = ufc.t3variations_to_ut3variations(rcenters, N=ux.N, nD=nn, nU=nn, rL=rr, rR=rr)[:2]
         shape, order, W = x.shape, 1, 6
         ww = [rng.standard_normal((W, N)) for N in shape]
         pp = [rng.standard_normal((W, N)) for N in shape]
-        r = [rng.standard_normal((order + 1, W, N)) for N in shape]
-        kind = uf.UniformProbeDerivativesKind.from_point(ux.data, order=order, weight=[1.0, 0.5], chunk_size=None)
-        sample = uf.pack_sample('probe_derivatives', (ww, pp), ux.N)
-        rp = uf.pack_data('probe_derivatives', r, ux.N)
+        r = [rng.standard_normal((order + 1, W, N)) for N in shape]                   # the data (random)
+        fit = _pd(_MANIFOLD, ww, pp, r, order, [1.0, 0.5])
+        ubatch = _uniform_batch(fit, shape, ux.N)
         geom = bgeo.UniformManifoldGeometryOps.from_frame(frame, ux.data[3], labels)    # held masks: the POINT's
         self.assertFalse(np.array_equal(geom.masks[1], frame[5][2]))
-        clean = _uniform_exact_model(frame, ux.data[3], kind, sample, rp, 1e-5, geom=geom)
-        dirty = _uniform_exact_model(_dirty_frame(frame, seed=83), ux.data[3], kind, sample, rp, 1e-5, geom=geom)
-        rkind = bfit.ProbeDerivativesKind(order=order, weight=[1.0, 0.5], chunk_size=None)
-        ragged = _ragged_exact_model(rframe, rkind, (ww, pp), r, 1e-5, geom=_MANIFOLD.with_sharing(labels, shape))
+        clean = _uniform_exact_model(frame, ux.data[3], fit.oracle, ubatch, 1e-5, geom=geom, centers=ucenters)
+        dirty = _uniform_exact_model(_dirty_frame(frame, seed=83), ux.data[3], fit.oracle, ubatch, 1e-5, geom=geom,
+                                     centers=ucenters)
+        ragged = _ragged_exact_model(rframe, fit.oracle, fit.batch, 1e-5, geom=_MANIFOLD.with_sharing(labels, shape),
+                                     centers=rcenters)
         for K in _KS:
             with self.subTest(K=K):
                 p = _random_variation_sc(frame, K, rng)
@@ -1962,16 +1639,17 @@ class TestUniformSharedExactModel(unittest.TestCase):
         level1 = t3.TuckerTensorTrain(*_shared_unit_point((shape, (2, 2, 2), (1, 2, 2, 1)), labels))
         restart = level1.t3svd(sharing=labels)[0].resize(shape, (3, 3, 2), (1, 2, 2, 1), sharing=labels)
         self.assertTrue(bool(np.all(restart.has_shared_tucker_factors(labels))))
-        rframe = fvc.t3_orthogonal_representations(restart.data)[0]
+        rframe, rcenters = fvc.t3_orthogonal_representations(restart.data)
         dims = _frame_dims([rframe])
         uframe = _pack_frames([rframe], dims)
-        rsfd, usfd = sharing.fv_shared_frame_data(rframe, groups), sharing.ufv_shared_frame_data(uframe, groups)
+        ucenters = _pack_centers([rcenters], dims)
+        rsfd, usfd = sharing.fv_shared_frame_data(rframe, rcenters, groups), sharing.ufv_shared_frame_data(uframe, ucenters, groups)
         q = rsfd.svd_s[0].shape[-1]                                              # the real level count (ragged)
         self.assertLess(float(rsfd.svd_s[0][-1]), 1e-12 * float(rsfd.svd_s[0][0]))   # the new level: zero
         for cd in (0.0, 1e-6):
             with self.subTest(curvature_damping=cd):
-                ulf = ufo.ufv_tied_lift_factors(uframe, cd, usfd)
-                rlf = sharing.fv_tied_lift_factors(rframe, cd, rsfd)
+                ulf = ufo.ufv_tied_lift_factors(uframe, ucenters, cd, usfd)
+                rlf = sharing.fv_tied_lift_factors(rframe, rcenters, cd, rsfd)
                 _compare_levels(self, ulf.tied_filters[0], [rlf.tied_filters[0]], 1, 'restart filter', tol=1e-12)
                 f = np.asarray(ulf.tied_filters[0])
                 self.assertEqual(int(np.sum(f[:q] == 0.0)), 1)                   # the new real level: exactly 0
@@ -1980,9 +1658,10 @@ class TestUniformSharedExactModel(unittest.TestCase):
                 self.assertLess(abs(sig_u - float(bgeo._lift_sigma_min(rlf))), 1e-14)
                 self.assertLess(sig_u, 1e-12)
         ux = ut3.UniformTuckerTensorTrain.from_t3(restart, N=dims[0], n=dims[1], r=dims[3])
-        uframe2 = ufc.ut3_orthogonal_representations(ux.data)[0]                 # built on the uniform layer
-        usfd2 = sharing.ufv_shared_frame_data(uframe2, groups)
-        lf2 = ufo.ufv_tied_lift_factors(uframe2, 0.0, usfd2)
+        uframe2, (Vc2, Hc2, _, _) = ufc.ut3_orthogonal_representations(ux.data)  # built on the uniform layer
+        ucenters2 = (Vc2, Hc2)
+        usfd2 = sharing.ufv_shared_frame_data(uframe2, ucenters2, groups)
+        lf2 = ufo.ufv_tied_lift_factors(uframe2, ucenters2, 0.0, usfd2)
         s2 = np.asarray(usfd2.svd_s[0])
         self.assertGreater(s2.shape[-1], q)                                      # padded levels exist
         # the smallest lift singular value is the new REAL level (observed 2.4e-31 here, the padded ones 0.0), never
@@ -1995,12 +1674,11 @@ class TestUniformSharedExactModel(unittest.TestCase):
         r = [rng.standard_normal((2, 8, N)) for N in shape]
         N = uframe[0].shape[-1]
         masks = (uframe[5][0], uframe[5][2])
-        kind = uf.UniformProbeDerivativesKind.from_point((None, None, shape, masks), order=1, chunk_size=None)
+        fit = _pd(_MANIFOLD, ww, pp, r, 1)
         geom = bgeo.UniformManifoldGeometryOps.from_frame(uframe, masks, labels)
-        lm = _uniform_exact_model(uframe, masks, kind, (ut3o.pack_if_ragged(ww, N), ut3o.pack_if_ragged(pp, N)),
-                                  ut3o.pack_if_ragged(r, N), None, geom=geom)
-        rlm = _ragged_exact_model(rframe, bfit.ProbeDerivativesKind(order=1, chunk_size=None), (ww, pp), r, None,
-                                  geom=_MANIFOLD.with_sharing(labels, shape))
+        lm = _uniform_exact_model(uframe, masks, fit.oracle, uf.pack_batch(fit.batch, N), None, geom=geom, centers=ucenters)
+        rlm = _ragged_exact_model(rframe, fit.oracle, fit.batch, None, geom=_MANIFOLD.with_sharing(labels, shape),
+                                  centers=rcenters)
         P = _random_variation_sc(uframe, (3,), rng)
         HP = lm.hvp(P)
         self.assertTrue(all(np.all(np.isfinite(a)) for a in HP))
@@ -2008,7 +1686,7 @@ class TestUniformSharedExactModel(unittest.TestCase):
         ref = rlm.hvp(P_r)
         for j in range(2):
             _compare(self, HP[j], lambda c, j=j: ref[j], (3,), 1, 'restart hvp %d' % j, tol=1e-12)
-        PP = geom.project(uframe, P, lm.geom_aux)
+        PP = geom.riesz(uframe, P, lm.geom_aux)
         vm = ufm.ufv_variation_masks_over_stack(uframe[5], (), (3,))
         a = ufm.ufv_apply_variations_masks((PP[0], PP[1], shape, vm))
         b = ufm.ufv_apply_variations_masks(tuple(lm.hvp(PP)) + (shape, vm))
@@ -2031,14 +1709,12 @@ class TestUniformSharedExactModel(unittest.TestCase):
                     x, other = _shared_unit_point(struct, labels), _shared_unit_point(struct, labels)
                     ww = [rng.standard_normal((12, N)) for N in struct[0]]
                     pp = [rng.standard_normal((12, N)) for N in struct[0]]
-                    data = [z + 0.1 * rng.standard_normal(z.shape) for z in sd.t3_probe_derivatives(ww, pp, other,
-                                                                                                    order)]
+                    data = [z + 0.1 * rng.standard_normal(z.shape) for z in _derivatives(other, ww, pp, order)]
                     ux = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain(*x))
-                    prob = uf.uniform_least_squares_problem('manifold', 'probe_derivatives', ux, (ww, pp), data,
-                                                            order=order, weight=weight, chunk_size=None,
-                                                            sharing=labels)
-                    lm = prob.local_model((ux.data[0], ux.data[1]), hessian='exact', curvature_damping=cd)
-                    v = prob.geom.project(lm.frame, _random_variation_sc(lm.frame, (), rng), lm.geom_aux)
+                    prob, xu = F.uniform(_pd(_MANIFOLD.with_sharing(labels, struct[0]), ww, pp, data, order, weight),
+                                         ux, labels)
+                    lm = prob.local_model(xu, hessian='exact', curvature_damping=cd)
+                    v = prob.geom.riesz(lm.frame, _random_variation_sc(lm.frame, (), rng), lm.geom_aux)
                     v = cw.corewise_scale(v, 1.0 / float(prob.geom.inner(v, v)) ** 0.5)
                     q, q_gn = float(lm.quadratic(v)), float(lm.gn_quadratic(v))
                     self.assertLess(abs(float(prob.geom.inner(v, lm.hvp(v))) - q), 1e-12 * abs(q))
@@ -2064,13 +1740,12 @@ class TestUniformSharedExactModel(unittest.TestCase):
         x = x.rank_adjustment_sweep('right_to_left', sharing=labels)
         ww = [rng.standard_normal((60, N)) for N in shape]
         pp = [rng.standard_normal((60, N)) for N in shape]
-        data = [z + 0.3 * rng.standard_normal(z.shape) for z in sd.t3_probe_derivatives(ww, pp, x.data, 2)]
+        data = [z + 0.3 * rng.standard_normal(z.shape) for z in _derivatives(x.data, ww, pp, 2)]
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
-        prob = uf.uniform_least_squares_problem('manifold', 'probe_derivatives', ux, (ww, pp), data, order=2,
-                                                chunk_size=None, sharing=labels)
+        prob = F.uniform(_pd(_MANIFOLD.with_sharing(labels, shape), ww, pp, data, 2), ux, labels)[0]
         sc = (ux.data[0], ux.data[1])
         lm = prob.local_model(sc, hessian='exact', curvature_damping=0.0)
-        v = prob.geom.project(lm.frame, _random_variation_sc(lm.frame, (), rng), lm.geom_aux)
+        v = prob.geom.riesz(lm.frame, _random_variation_sc(lm.frame, (), rng), lm.geom_aux)
         v = cw.corewise_scale(v, 1.0 / float(prob.geom.inner(v, v)) ** 0.5)
         q, q_gn = float(lm.quadratic(v)), float(lm.gn_quadratic(v))
         f0 = float(prob.objective(sc))
@@ -2096,28 +1771,23 @@ class TestUniformSharedExactModel(unittest.TestCase):
         x, other = _shared_unit_point(struct, labels), _shared_unit_point(struct, labels)
         ww = [rng.standard_normal((W, N)) for N in shape]
         pp = [rng.standard_normal((W, N)) for N in shape]
-        data = [z + 0.1 * rng.standard_normal(z.shape) for z in sd.t3_probe_derivatives(ww, pp, other, order)]
+        data = [z + 0.1 * rng.standard_normal(z.shape) for z in _derivatives(other, ww, pp, order)]
         rgeom = _MANIFOLD.with_sharing(labels, shape)
-        rprob = bopt.least_squares_problem(rgeom, bfit.ProbeDerivativesKind(order=order, weight=weight,
-                                                                            chunk_size=None), (ww, pp), data)
+        rprob = _pd(rgeom, ww, pp, data, order, weight)
         rlm = rprob.local_model(x, hessian='exact', curvature_damping=0.0)
-        rframe, aux = rlm.frame, rlm.geom_aux
+        rframe, rcenters, aux = rlm.frame, rlm.centers, rlm.geom_aux
         uframe = _pack_frames([rframe], _frame_dims([rframe]))
+        ucenters = _pack_centers([rcenters], _frame_dims([rframe]))
         N = uframe[0].shape[-1]
         masks = (uframe[5][0], uframe[5][2])
-        ukind = uf.UniformProbeDerivativesKind.from_point((None, None, shape, masks), order=order, weight=weight,
-                                                          chunk_size=None)
-        usample = (_dirty_packed_vectors(ut3o.pack_if_ragged(ww, N), shape, 90),
-                   _dirty_packed_vectors(ut3o.pack_if_ragged(pp, N), shape, 91))
-        ur = _dirty_packed_vectors(ut3o.pack_if_ragged(rlm.residual, N), shape, 92)
-        ulm = _uniform_exact_model(uframe, masks, ukind, usample, ur, 0.0,
-                                   geom=bgeo.UniformManifoldGeometryOps.from_frame(uframe, masks, labels))
-        omega = rprob.kind.weight
+        ulm = _uniform_exact_model(uframe, masks, rprob.oracle, _uniform_batch(rprob, shape, N, seed=90), 0.0,
+                                   geom=bgeo.UniformManifoldGeometryOps.from_frame(uframe, masks, labels),
+                                   centers=ucenters)
+        omega, line = rprob.batch.block_weight, rprob.batch.sample            # the Taylor weight, (d, order+1)
 
         def measure(cores):                                               # omega (.) S(X), flattened
-            out = sd.t3_probe_derivatives(ww, pp, cores, order)
-            return np.concatenate([(z * omega[i if omega.shape[0] > 1 else 0].reshape(-1, 1, 1)).ravel()
-                                   for i, z in enumerate(out)])
+            out = probing.t3_probe(cores, line, (order,))                 # the Taylor coefficients
+            return np.concatenate([(z * omega[i].reshape(-1, 1, 1)).ravel() for i, z in enumerate(out)])
         cols = []
         for idx in np.ndindex(*shape):
             unit = (tuple(np.eye(Ni)[j][None, :] for Ni, j in zip(shape, idx)),
@@ -2125,19 +1795,21 @@ class TestUniformSharedExactModel(unittest.TestCase):
             cols.append(measure(unit))
         A = np.stack(cols, axis=1)
         y = A @ np.asarray(t3c.t3_to_dense(x)).ravel() - np.concatenate(
-            [(r * omega[i if omega.shape[0] > 1 else 0].reshape(-1, 1, 1)).ravel() for i, r in enumerate(rlm.residual)])
+            [(r * omega[i].reshape(-1, 1, 1)).ravel() for i, r in enumerate(rlm.residual)])
         theta = (tuple(rframe[0]), tuple(rframe[2]))
-        G = tvo.tv_to_dense(rframe, rlm.curvature.misfit_gradient)              # grad_sh f, dense
+        G = tvo.tv_to_dense(rframe, rlm.riesz(rlm.curvature.misfit_gradient))   # grad_sh f, dense
         groups = sharing.validate_sharing(labels, shape)
         for _ in range(2):
             p = _random_variation_sc(uframe, (), rng)                            # garbage padding
             p_r = tuple(_ragged_slices(p[j], (), 1, lambda c, j=j: _var_shapes(rframe)[j])[0] for j in range(2))
-            pg = rgeom.project(rframe, p_r, aux)
-            H_theta = oracles.dense_lagrangian_hessian(A, y, theta, oracles.tied_lift(rframe, groups, pg), G)
-            ref = rgeom.project(rframe, oracles.tied_lift_transpose(rframe, groups, H_theta), aux)
-            got = ulm.hvp(p)
+            pg = rgeom.riesz(rframe, p_r, aux)
+            H_theta = oracles.dense_lagrangian_hessian(A, y, theta, oracles.tied_lift(rframe, rcenters, groups, pg), G)
+            ref = rgeom.riesz(rframe, oracles.tied_lift_transpose(rframe, rcenters, groups, H_theta), aux)
+            pu = ulm.riesz(p)                                                     # gauged and tied
+            got = ulm.riesz(ulm.hvp(pu))                                         # a covector, by its Riesz image
             err = max(_compare(self, got[j], lambda c, j=j: ref[j], (), 1, 'hvp %d' % j, tol=1e-10) for j in range(2))
-            pm = _uniform_per_mode_twin(ulm, 0.0).hvp(p)
+            twin = _uniform_per_mode_twin(ulm, 0.0)
+            pm = twin.riesz(twin.hvp(pu))
             pm_err = max(np.linalg.norm(np.asarray(pm[j])[(i,) + tuple(slice(0, s) for s in R.shape)] - R)
                          / np.linalg.norm(R) for j in range(2) for i, R in enumerate(ref[j]))
             self.assertGreater(pm_err, 1e4 * max(err, 1e-16))
@@ -2150,12 +1822,11 @@ class TestUniformSharedExactModel(unittest.TestCase):
         struct, labels = ((6, 6, 4), (4, 4, 2), (1, 2, 2, 1)), (0, 0, 1)
         ux = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain(*_shared_unit_point(struct, labels)))
         ww, pp, _ = _pd_sample(struct[0], 9, 2, 1, rng)
-        data = sd.t3_probe_derivatives(ww, pp, _shared_unit_point(struct, labels), 2)
+        data = _derivatives(_shared_unit_point(struct, labels), ww, pp, 2)
         for geometry in ('manifold', 'corewise'):
             with self.subTest(geometry=geometry):
-                prob = uf.uniform_least_squares_problem(geometry, 'probe_derivatives', ux, (ww, pp), data, order=2,
-                                                        weight=[1.0, 0.5, 0.25], sharing=labels)
-                sc = (ux.data[0], ux.data[1])
+                base = (_MANIFOLD if geometry == 'manifold' else _COREWISE).with_sharing(labels, struct[0])
+                prob, sc = F.uniform(_pd(base, ww, pp, data, 2, [1.0, 0.5, 0.25]), ux, labels)
                 gn, ex = prob.local_model(sc), prob.local_model(sc, hessian='exact')
                 self.assertTrue(ex.is_exact)
                 self.assertTrue(all(np.array_equal(a, b) for a, b in zip(gn.gradient, ex.gradient)))
@@ -2173,12 +1844,11 @@ def _shared_restart_template(shape, level1, restart, target, W, seed=7):
     ww = [rng.standard_normal((W, N)) for N in shape]
     pp = [rng.standard_normal((W, N)) for N in shape]
     weight = np.array([1.0, 0.5, 0.25])
-    kind = bfit.probe_derivatives_kind(2, weight)
     data = [z + 0.05 * np.linalg.norm(z) / z.size ** 0.5 * rng.standard_normal(z.shape)
-            for z in kind.point_forward(tgt.data, (ww, pp))]
-    problem = bopt.least_squares_problem(_MANIFOLD.with_sharing(labels, shape), kind, (ww, pp), data)
+            for z in _derivatives(tgt.data, ww, pp, 2)]
+    problem = _pd(_MANIFOLD.with_sharing(labels, shape), ww, pp, data, 2, weight)
     x0 = sharing.t3_tie_tucker_factors(t3.TuckerTensorTrain.randn(shape, *level1).data, labels)
-    x1, _ = bopt.newton_cg(problem, x0, max_newton=30, gtol_rel=1e-10)
+    x1, _ = problem.newton_cg(x0, max_newton=30, gtol_rel=1e-10)
     return problem, (ww, pp), data, weight, t3.TuckerTensorTrain(*x1).resize(shape, *restart, sharing=labels)
 
 
@@ -2186,11 +1856,11 @@ _T22 = ((6, 6, 6), ((2, 2, 2), (1, 2, 2, 1)), ((3, 3, 3), (1, 3, 3, 1)), ((4, 4,
 _CEILING_RESTART = ((7, 7, 4), ((3, 3, 2), (1, 2, 2, 1)), ((4, 4, 2), (1, 2, 2, 1)), ((5, 5, 3), (1, 3, 3, 1)), 60)
 
 
-def _uniform_shared_problem(problem, sample, data, weight, x):
+def _uniform_shared_problem(problem, sample, data, block_weight, x):
+    """The uniform twin of the shared ragged ``problem`` at ``x`` (the shared geometry from the packed point, the batch
+    packed); returns (the uniform fit, the UniformTuckerTensorTrain)."""
     ux = ut3.UniformTuckerTensorTrain.from_t3(x)
-    uprob = uf.uniform_least_squares_problem('manifold', 'probe_derivatives', ux, sample, data, order=2, weight=weight,
-                                             chunk_size=problem.kind.chunk_size, sharing=(0, 0, 1))
-    return uprob, ux
+    return F.uniform(problem, ux, (0, 0, 1))[0], ux
 
 
 class TestUniformSharedExactNewton(unittest.TestCase):
@@ -2200,18 +1870,24 @@ class TestUniformSharedExactNewton(unittest.TestCase):
     uniform run must meet T22 itself -- converge on the gradient test with at most two rejections, its first row
     reporting the zero ``s_g`` level -- reach the ragged run's minimizer, and stay tied; the frontend run IS the
     backend run. From a numerically FULL-RANK shared start the uniform run IS the ragged run (the same outer /
-    accepted / CG counts, the objective row by row). Observed (S9): T22 ragged 10 / 0 / 41 outer / rejected / CG,
-    uniform 13 / 0 / 40, the same final objective to the last bit. The group-ceiling restart (``(7,7,4)``, shared
-    rank ``(3,3,2) -> (4,4,2)``, target ``(5,5,3)/(1,3,3,1)``; mode 0's ``S_0^T`` wide) discriminates the lift end to
-    end: uniform tied 7 / 0 / 24 (ragged 7 / 0 / 28), the per-mode lift 12 / 0 / 59; from a full-rank start at those
-    ranks the uniform run is the ragged run, 9 / 0 / 28 (per-mode 14 / 0 / 63)."""
+    accepted / CG counts, the objective row by row). The zero-padded run is the template at ``seed=9``: the
+    completion is LAPACK's choice, so the outer count is a draw over the rounding (the M2 CI fix,
+    ``dev/graded_messages/implementation/M2_CI_FIX.md``) -- uniform 6 to 12 over 160 rounding-level restarts and
+    BLAS kernels (ragged 8 every time), against 7 to 17 at the old seed 7; Gauss-Newton needs 28, half the
+    curvature term 18. Observed: ragged 8 / 0 / 22 outer / rejected / CG, uniform 8 / 0 / 30, the same final
+    objective to the last bit. The group-ceiling restart (``(7,7,4)``, shared rank ``(3,3,2) -> (4,4,2)``, target
+    ``(5,5,3)/(1,3,3,1)``; mode 0's ``S_0^T`` wide) discriminates the lift end to end, at ``seed=5``, where the two
+    count distributions are apart (at seed 7 they overlapped: tied 6 to 13, per-mode 11 to 17): uniform tied
+    7 / 0 / 25 (ragged 10 / 0 / 32), 6 to 13 over 72 rounding-level restarts and BLAS kernels; the per-mode lift
+    27 / 0 / 138, 22 to 32. From a full-rank start at those ranks (seed 7) the uniform run is the ragged run,
+    9 / 0 / 28 (per-mode 14 / 0 / 63)."""
 
     def test_zero_padded_shared_restart(self):
-        problem, sample, data, weight, restart = _shared_restart_template(*_T22)
-        _, ragged = bopt.newton_cg(problem, restart.data, max_newton=40, hessian='exact')
+        problem, sample, data, weight, restart = _shared_restart_template(*_T22, seed=9)   # a count robust to rounding
+        _, ragged = problem.newton_cg(restart.data, max_newton=40, hessian='exact')
         self.assertEqual(ragged['stop_reason'], 'gradient')
         uprob, ux = _uniform_shared_problem(problem, sample, data, weight, restart)
-        xu, ub = bopt.newton_cg(uprob, (ux.data[0], ux.data[1]), max_newton=40, hessian='exact')
+        xu, ub = uprob.newton_cg((ux.data[0], ux.data[1]), max_newton=40, hessian='exact')
         h = ub['history']
         self.assertEqual(ub['stop_reason'], 'gradient')
         self.assertLessEqual(sum(row['tr_accepted'] is False for row in h), 2)
@@ -2222,24 +1898,16 @@ class TestUniformSharedExactNewton(unittest.TestCase):
         self.assertTrue(bool(np.all(sharing.ut3_tucker_factors_shared((xu[0], xu[1]) + ux.data[2:], (0, 0, 1)))))
 
     def test_group_ceiling_restart_backend_and_frontend(self):
-        import t3toolbox.optimizers as topt
-        import t3toolbox.shared_geometry as sg
-        import t3toolbox.uniform_manifold as ut3m
-        problem, sample, data, weight, restart = _shared_restart_template(*_CEILING_RESTART)
-        _, ragged = bopt.newton_cg(problem, restart.data, max_newton=40, hessian='exact')
+        problem, sample, data, weight, restart = _shared_restart_template(*_CEILING_RESTART, seed=5)
+        _, ragged = problem.newton_cg(restart.data, max_newton=40, hessian='exact')
         uprob, ux = _uniform_shared_problem(problem, sample, data, weight, restart)
-        xb, ub = bopt.newton_cg(uprob, (ux.data[0], ux.data[1]), max_newton=40, hessian='exact')
+        xb, ub = uprob.newton_cg((ux.data[0], ux.data[1]), max_newton=40, hessian='exact')
         self.assertEqual(ub['stop_reason'], 'gradient')
         self.assertLessEqual(sum(row['tr_accepted'] is False for row in ub['history']), 2)
-        self.assertLessEqual(ub['newton_steps'], 9)                          # the per-mode lift needs 12 here
+        self.assertLessEqual(ub['newton_steps'], 17)        # tied 6 to 13 over the rounding; the per-mode lift 22 to 32
         self.assertLess(abs(ub['losses'][-1] - ragged['losses'][-1]) / ragged['losses'][-1], 1e-9)
-        xf, uf_ = topt.newton_cg(sg.shared(ut3m.UNIFORM_MANIFOLD, (0, 0, 1)), 'probe_derivatives', sample, data, ux,
-                                 order=2, weight=weight, max_newton=40, hessian='exact',
-                                 chunk_size=problem.kind.chunk_size)
-        self.assertEqual(uf_['losses'], ub['losses'])                       # the frontend IS the backend run
-        self.assertEqual([row['cg_iters'] for row in uf_['history']], [row['cg_iters'] for row in ub['history']])
-        self.assertTrue(all(np.array_equal(a, b) for a, b in zip(xf.data[:2], xb)))
-        self.assertTrue(bool(np.all(xf.has_shared_tucker_factors((0, 0, 1)))))
+        self.assertTrue(bool(np.all(sharing.ut3_tucker_factors_shared((xb[0], xb[1]) + ux.data[2:], (0, 0, 1)))))
+        # (the frontend-IS-the-backend check moves to the frontend's own tests with the new frontend, P16 part 4)
 
     def test_group_ceiling_full_rank_start_is_the_ragged_run(self):
         shape, _level1, restart_ranks, target, W = _CEILING_RESTART
@@ -2251,17 +1919,16 @@ class TestUniformSharedExactNewton(unittest.TestCase):
         ww = [rng.standard_normal((W, N)) for N in shape]
         pp = [rng.standard_normal((W, N)) for N in shape]
         weight = np.array([1.0, 0.5, 0.25])
-        kind = bfit.probe_derivatives_kind(2, weight)
         data = [z + 0.05 * np.linalg.norm(z) / z.size ** 0.5 * rng.standard_normal(z.shape)
-                for z in kind.point_forward(tgt.data, (ww, pp))]
-        problem = bopt.least_squares_problem(_MANIFOLD.with_sharing(labels, shape), kind, (ww, pp), data)
+                for z in _derivatives(tgt.data, ww, pp, 2)]
+        problem = _pd(_MANIFOLD.with_sharing(labels, shape), ww, pp, data, 2, weight)
         np.random.seed(3)
         x0 = t3.TuckerTensorTrain(*sharing.t3_tie_tucker_factors(t3.TuckerTensorTrain.randn(shape, *restart_ranks).data,
                                                                  labels)).t3svd(sharing=labels)[0]
-        _, ragged = bopt.newton_cg(problem, x0.data, max_newton=40, hessian='exact')
+        _, ragged = problem.newton_cg(x0.data, max_newton=40, hessian='exact')
         self.assertEqual(ragged['stop_reason'], 'gradient')
         uprob, ux = _uniform_shared_problem(problem, (ww, pp), data, weight, x0)
-        _, ub = bopt.newton_cg(uprob, (ux.data[0], ux.data[1]), max_newton=40, hessian='exact')
+        _, ub = uprob.newton_cg((ux.data[0], ux.data[1]), max_newton=40, hessian='exact')
         _same_run(self, ub, ragged)
 
 

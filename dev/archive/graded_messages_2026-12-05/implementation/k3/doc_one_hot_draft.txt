@@ -1,0 +1,15 @@
+>>> import numpy as np
+>>> from t3toolbox.backend.jets import index_to_one_hot
+>>> index = ([0, 2], [1, -1])                             # d = 2 arrays, each of shape W = (2,)
+>>> e = index_to_one_hot(index, (3, 4))
+>>> print([x.shape for x in e], e[0].dtype)
+[(2, 3), (2, 4)] float64
+>>> print(e[0].tolist(), e[1].tolist())
+[[1.0, 0.0, 0.0], [0.0, 0.0, 1.0]] [[0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0]]
+
+An index outside the grid has no one-hot vector (structural gotcha):
+
+>>> index_to_one_hot(([0, 3], [1, 0]), (3, 4))      # doctest: +IGNORE_EXCEPTION_DETAIL
+Traceback (most recent call last):
+    ...
+IndexError: index_to_one_hot: mode 0 has the index or indices [3], outside [-3, 3)

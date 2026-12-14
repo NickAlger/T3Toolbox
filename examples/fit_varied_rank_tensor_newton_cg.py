@@ -1,5 +1,5 @@
 """Fit a Tucker tensor train to "apply" probes of a tensor with **deliberately varied ranks**, using
-Riemannian Newton-CG with the **condition-number rank continuation of Section 5.4.1** (T4S, arXiv:2603.21141).
+Riemannian Newton-CG with **condition-number rank continuation**.
 
 What this example adds over ``fit_hilbert_tensor_newton_cg.py``
 --------------------------------------------------------------
@@ -42,7 +42,7 @@ next model would become underdetermined (data divided by manifold dimension fall
 and **select** the rank level with the smallest held-out (validation) error.
 
 ``tau``: this smooth target's conditioning spread across edges is only moderate (~5-8x at the levels
-that matter), so we differentiate edges with ``tau = 3``; the paper's default ``tau = 10`` is more
+that matter), so we differentiate edges with ``tau = 3``; the default ``tau = 10`` is more
 conservative and suited to the wider spreads of random tensors. (Try ``TAU = 10`` below: continuation
 then grows uniformly and matches the uniform sweep.)
 
@@ -129,7 +129,9 @@ def rms(x):
 # --------------------------------------------------------------------------------------------------
 def apply_operator(ww):
     forward       = lambda Z: Z.apply(ww)   # works for a TuckerTensorTrain (point) or a T3Tangent (Jacobian)
-    model_builder = lambda X, r: fitting.apply_model(t3m.MANIFOLD, X, ww, r)
+    oracle        = fitting.LeastSquaresOracle()                       # the objective 1/2 ||X.apply(ww) - b||^2
+    model_builder = lambda X, b: fitting.local_model(t3m.MANIFOLD, oracle,
+                                                     fitting.LeastSquaresBatch('apply', (), ww, b), X)
     meas_dot      = lambda a, b: float(np.dot(np.asarray(a), np.asarray(b)))
     return forward, model_builder, meas_dot
 
@@ -138,29 +140,32 @@ def apply_operator(ww):
 # Riemannian inexact Newton-CG with Armijo line search (identical to fit_hilbert_tensor_newton_cg.py)
 # --------------------------------------------------------------------------------------------------
 def _tangent_cg(H, rhs, frame, tol, maxiter):
-    """Solve H x = rhs in the tangent space at ``frame`` (symmetric PSD Gauss-Newton, inexact stop)."""
+    """Solve the Newton system H x = rhs (H: vectors to covectors, rhs a covector) in the tangent space at ``frame``
+    by CG preconditioned by the Riesz map (symmetric PSD Gauss-Newton, inexact stop)."""
     x = t3m.T3Tangent.zeros(frame)
-    res = rhs                                  # residual = rhs - H(0) = rhs
-    p = res
-    rs = float(res.corewise_inner(res))
-    if np.sqrt(rs) <= tol:
+    res = rhs                                  # residual = rhs - H(0) = rhs, a covector
+    z = t3m.MANIFOLD.riesz(res)                # its preconditioned vector: the Riesz map, once per iteration
+    p = z
+    rz = float(res.coordinate_dot(z))          # <res, z> = ||z||^2 (z gauged: the bare dot is the pairing)
+    if np.sqrt(rz) <= tol:
         return x, 0
     i = 0
     for i in range(1, maxiter + 1):
-        Hp = H(p)
-        pHp = float(p.corewise_inner(Hp))
+        Hp = H(p)                              # a covector
+        pHp = float(Hp.coordinate_dot(p))
         if pHp <= 1e-30:                       # nonpositive curvature guard (GN is PSD; rarely hit)
             if i == 1:
-                x = rhs
+                x = z                          # fall back to the gradient direction
             break
-        alpha = rs / pHp
+        alpha = rz / pHp
         x = x + alpha * p
         res = res - alpha * Hp
-        rs_new = float(res.corewise_inner(res))
-        if np.sqrt(rs_new) <= tol:
+        z = t3m.MANIFOLD.riesz(res)
+        rz_new = float(res.coordinate_dot(z))
+        if np.sqrt(rz_new) <= tol:
             break
-        p = res + (rs_new / rs) * p
-        rs = rs_new
+        p = z + (rz_new / rz) * p
+        rz = rz_new
     return x, i
 
 
@@ -177,13 +182,13 @@ def riemannian_newton_cg(X0, forward, model_builder, meas_dot, b,
     g0norm = None
     newton_iters = 0
     for it in range(max_newton):
-        r = forward(X) - b
-        model = model_builder(X, r)            # frame + frame sweep, precomputed once and reused below
+        model = model_builder(X, b)            # frame + residual r = forward(X) - b, one sweep held for reuse below
         frame = model.frame
         f = float(model.objective_value)       # = 1/2 ||r||^2
 
-        g = model.gradient                     # Riemannian gradient Pi J^T r (already gauged)
-        gnorm = float(g.corewise_norm())
+        g = model.gradient                     # J^T r, a covector
+        g_vec = t3m.MANIFOLD.riesz(g)          # the Riemannian gradient, a gauged vector
+        gnorm = float(g_vec.coordinate_norm())
         if g0norm is None:
             g0norm = gnorm if gnorm > 0.0 else 1.0
         if gnorm <= gtol_rel * g0norm:
@@ -194,14 +199,14 @@ def riemannian_newton_cg(X0, forward, model_builder, meas_dot, b,
         eta = min(0.5, np.sqrt(gnorm / g0norm))                       # inexact-Newton forcing term
         p, _ = _tangent_cg(H, -g, frame, tol=eta * gnorm, maxiter=cg_maxiter)
 
-        slope = float(g.corewise_inner(p))
+        slope = float(g.coordinate_dot(p))     # <g, p> (p gauged)
         if (not np.isfinite(slope)) or slope >= 0.0:
-            p, slope = -g, -gnorm * gnorm
+            p, slope = -g_vec, -gnorm * gnorm
 
         alpha = 1.0                            # Armijo backtracking along the retraction curve
         X_trial = X
         for _ in range(40):
-            X_trial = t3m.MANIFOLD.retract(alpha * p)
+            X_trial = model.retract(alpha * p)
             r_trial = forward(X_trial) - b
             f_trial = 0.5 * meas_dot(r_trial, r_trial)
             if f_trial <= f + c_armijo * alpha * slope:

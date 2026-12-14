@@ -1,0 +1,150 @@
+diff -r /tmp/claude-1000/-home-nick-repos-T3Toolbox/7a03b046-9177-4c43-923a-b31595edb27e/scratchpad/k7_partD/proto/t3toolbox/backend/data_preparation.py /tmp/claude-1000/-home-nick-repos-T3Toolbox/7a03b046-9177-4c43-923a-b31595edb27e/scratchpad/k7_partD/lib/t3toolbox/backend/data_preparation.py
+470c470,471
+<         If ``order`` is not a tuple of integers, or ``sample`` or ``y`` is not a tuple or a list.
+---
+>         If ``order`` is not a tuple of integers, ``sample`` or ``y`` is not a tuple or a list, or a member of
+>         ``sample`` is not an array (numpy or jax).
+472,474c473,475
+<         If a jet shape entry is negative, the jet shape has no jet variable, ``sample`` or ``y`` has no mode, an array
+<         of ``y`` does not lead with ``F`` exactly and then have a mode axis, or ``length`` has neither one value nor
+<         ``m`` of them.
+---
+>         If a jet shape entry is negative, the jet shape has no jet variable, ``sample`` or ``y`` has no mode, a member
+>         of ``sample`` is a number (it has no mode edge), an array of ``y`` does not lead with ``F`` exactly and then
+>         have a mode axis, or ``length`` has neither one value nor ``m`` of them.
+553,554c554,555
+<         If ``order`` is not a tuple of integers, ``sample`` is not a tuple or a list, or ``y`` is a tuple, a list or a
+<         ``PackedVectors``.
+---
+>         If ``order`` is not a tuple of integers, ``sample`` is not a tuple or a list, a member of ``sample`` is not an
+>         array (numpy or jax), or ``y`` is a tuple, a list or a ``PackedVectors``.
+556,557c557,559
+<         If a jet shape entry is negative, the jet shape has no jet variable, ``sample`` has no mode, ``y`` does not lead
+<         with ``F`` exactly, or ``length`` has neither one value nor ``m`` of them.
+---
+>         If a jet shape entry is negative, the jet shape has no jet variable, ``sample`` has no mode, a member of
+>         ``sample`` is a number (it has no mode edge), ``y`` does not lead with ``F`` exactly, or ``length`` has neither
+>         one value nor ``m`` of them.
+662c664,665
+<         If ``order`` is not a tuple of integers, or ``sample``, ``y`` or ``scales`` is not a tuple or a list.
+---
+>         If ``order`` is not a tuple of integers, ``sample``, ``y`` or ``scales`` is not a tuple or a list, or a member
+>         of ``sample`` is not an array (numpy or jax).
+664,665c667,669
+<         If a jet shape entry is negative, ``sample``, ``y`` or ``scales`` has no mode, their counts differ, or an array
+<         of ``y`` does not lead with ``F`` exactly and then have a mode axis.
+---
+>         If a jet shape entry is negative, ``sample``, ``y`` or ``scales`` has no mode, their counts differ, a member of
+>         ``sample`` is a number (it has no mode edge), or an array of ``y`` does not lead with ``F`` exactly and then
+>         have a mode axis.
+755,756c759,760
+<         If ``order`` is not a tuple of integers, ``sample`` or ``scales`` is not a tuple or a list, or ``y`` is a
+<         tuple, a list or a ``PackedVectors``.
+---
+>         If ``order`` is not a tuple of integers, ``sample`` or ``scales`` is not a tuple or a list, a member of
+>         ``sample`` is not an array (numpy or jax), or ``y`` is a tuple, a list or a ``PackedVectors``.
+758,759c762,763
+<         If a jet shape entry is negative, ``sample`` or ``scales`` has no mode, their counts differ, or ``y`` does not
+<         lead with ``F`` exactly.
+---
+>         If a jet shape entry is negative, ``sample`` or ``scales`` has no mode, their counts differ, a member of
+>         ``sample`` is a number (it has no mode edge), or ``y`` does not lead with ``F`` exactly.
+diff -r /tmp/claude-1000/-home-nick-repos-T3Toolbox/7a03b046-9177-4c43-923a-b31595edb27e/scratchpad/k7_partD/proto/t3toolbox/backend/jets.py /tmp/claude-1000/-home-nick-repos-T3Toolbox/7a03b046-9177-4c43-923a-b31595edb27e/scratchpad/k7_partD/lib/t3toolbox/backend/jets.py
+1661,1664c1661,1665
+<     direction has the form and the shapes of ``ww``. It holds no masks:
+<     on vectors packed for the uniform layout each padded slot of the result is the matching slot of the point or of a
+<     direction, so with zero padding in, the result's padding is zero (and junk in a padding stays in the padding: it
+<     reaches no real slot).
+---
+>     direction has the form and the shapes of ``ww``.
+> 
+>     It holds no masks: on vectors packed for the uniform layout each padded slot of the result is the matching slot of
+>     the point or of a direction, so with zero padding in, the result's padding is zero (and junk in a padding stays in
+>     the padding: it reaches no real slot).
+diff -r /tmp/claude-1000/-home-nick-repos-T3Toolbox/7a03b046-9177-4c43-923a-b31595edb27e/scratchpad/k7_partD/proto/t3toolbox/backend/sampling_variables.py /tmp/claude-1000/-home-nick-repos-T3Toolbox/7a03b046-9177-4c43-923a-b31595edb27e/scratchpad/k7_partD/lib/t3toolbox/backend/sampling_variables.py
+1376c1376
+<                                'an apply or entries c has no mode axis: its .array is not one either'))
+---
+>                                'the held %s has no mode axis; a PackedVectors holds a per-mode object' % where))
+1856a1857,1862
+>     **Then each store's container**, the first excepted (it gave the layout): on the uniform layout every other store
+>     is one array (a list or a tuple of padded slices, or of ragged cores, is a ``TypeError`` naming ``np.stack`` and
+>     the converter of a whole ragged frame or point); on the ragged layout a tuple or a list (one array is a
+>     ``TypeError`` naming ``tuple(...)`` and the converter of a whole uniform frame or point). Every reader of a frame
+>     calls this first, so a mixed frame is refused before any shape is read.
+> 
+1926,1927c1932,1934
+<     ``TypeError`` naming the fix), and an entries index of ``d`` members (a ``ValueError``); its members are read
+<     after. Also called by :py:meth:`~t3toolbox.backend.fitting.LeastSquaresOracle.query` for the sums of the data it
+---
+>     ``TypeError`` naming the fix), and an entries index of ``d`` members (a ``ValueError``); the input jets' members by
+>     ``packing._is_member`` (a ``TypeError``), the entries index's after (``packing._require_index_members``). Also
+>     called by :py:meth:`~t3toolbox.backend.fitting.LeastSquaresOracle.query` for the sums of the data it
+1966,1967c1973,1975
+<     converters for a direction (``packing._packed_refusal_end``: the frontend's ``PackedVectors`` is told its
+<     ``.array``); then the packed sample's rank, the mode axis, the jet axes and the edge at least (a ``ValueError``).
+---
+>     converters for a direction, with the frame's widths (``packing._packed_refusal_end``: the frontend's
+>     ``PackedVectors`` is told its ``.array``); then the packed sample's rank, the mode axis, the jet axes and the edge
+>     at least (a ``ValueError``).
+1989a1998,2000
+>     manifold = len(frame) == 6
+>     widths = dict(N=N, nD=np.shape(frame[0])[-2], nU=np.shape(frame[1 if manifold else 0])[-2],
+>                   rL=np.shape(frame[2 if manifold else 1])[-3], rR=np.shape(frame[3 if manifold else 1])[-3])
+1991c2002,2004
+<                                'ufv_conversions.t3variations_to_ut3variations converts ragged variations'),
+---
+>                                'ufv_conversions.t3variations_to_ut3variations(variations, N=%(N)d, nD=%(nD)d, '
+>                                'nU=%(nU)d, rL=%(rL)d, rR=%(rR)d) converts ragged variations at this frame\'s widths'
+>                                % widths),
+1993c2006,2007
+<                                'and ut3_conversions.t3_to_ut3 converts a ragged one')):
+---
+>                                'and ut3_conversions.t3_to_ut3(direction, N=%(N)d, n=%(nD)d, r=%(rL)d) converts a '
+>                                "ragged one at this frame's widths" % widths)):
+2153c2167,2169
+<         frame's layout: one array on a ragged frame, a tuple or a list on a uniform one.
+---
+>         frame's layout: one array on a ragged frame, a tuple or a list on a uniform one, or a store of the frame is in
+>         the other layout's form than its first (one array among the ragged layout's tuples, a tuple or a list among the
+>         uniform layout's supercores), or a member of a ragged sample is not an array.
+diff -r /tmp/claude-1000/-home-nick-repos-T3Toolbox/7a03b046-9177-4c43-923a-b31595edb27e/scratchpad/k7_partD/proto/t3toolbox/fitting.py /tmp/claude-1000/-home-nick-repos-T3Toolbox/7a03b046-9177-4c43-923a-b31595edb27e/scratchpad/k7_partD/lib/t3toolbox/fitting.py
+497c497,498
+<     each member's axis (a member with none, a number, has no width to read: a ``ValueError``)."""
+---
+>     each member by ``jets._require_sample_members`` (one that is not an array, a ``TypeError``; one with no axis, a
+>     number, has no width to read: a ``ValueError``)."""
+554c555,556
+<         If ``sample``, ``y`` or ``scales`` is not a tuple or a list, or ``order`` is not a tuple of integers.
+---
+>         If ``sample``, ``y`` or ``scales`` is not a tuple or a list, a member of ``sample`` is not an array (numpy
+>         or jax), or ``order`` is not a tuple of integers.
+636,637c638,639
+<         If ``sample`` or ``scales`` is not a tuple or a list, ``y`` is a tuple, a list or a ``PackedVectors``, or
+<         ``order`` is not a tuple of integers.
+---
+>         If ``sample`` or ``scales`` is not a tuple or a list, a member of ``sample`` is not an array (numpy or jax),
+>         ``y`` is a tuple, a list or a ``PackedVectors``, or ``order`` is not a tuple of integers.
+diff -r /tmp/claude-1000/-home-nick-repos-T3Toolbox/7a03b046-9177-4c43-923a-b31595edb27e/scratchpad/k7_partD/proto/t3toolbox/uniform_tucker_tensor_train.py /tmp/claude-1000/-home-nick-repos-T3Toolbox/7a03b046-9177-4c43-923a-b31595edb27e/scratchpad/k7_partD/lib/t3toolbox/uniform_tucker_tensor_train.py
+297,301c297,302
+<     ) -> bool:                                     # the same mode sizes and bitwise-equal arrays (padding included)
+<         """Bitwise equality of the REPRESENTATIONS: the same mode sizes and bitwise-equal arrays, the padding included.
+<         A Python ``bool``, ``False`` on any mismatch (another type among them), never raises, as
+<         ``UniformTuckerTensorTrain.corewise_equal`` (eager: it reads the values). For what the objects represent use
+<         :py:meth:`allclose`."""
+---
+>     ) -> bool:                                     # the same mode sizes and equal stored arrays (padding included)
+>         """Bitwise equality of the REPRESENTATIONS: the same mode sizes and equal stored arrays, the padding included,
+>         compared by numpy's rule for ``nan`` (a ``nan`` is unequal to itself, so an object with ``nan`` in its padding
+>         is not corewise-equal even to itself). A Python ``bool``, ``False`` on any mismatch (another type among them),
+>         never raises, as ``UniformTuckerTensorTrain.corewise_equal`` (eager: it reads the values). For what the objects
+>         represent use :py:meth:`allclose`."""
+691,693c692,695
+<         """Bitwise equality of the REPRESENTATIONS: same ``shape``, bitwise-equal rank masks, and
+<         bitwise-equal supercores (padding included). ``False`` on any mismatch, never raises. For
+<         tensor-level equality (padding and gauge don't matter) use :py:meth:`allclose`."""
+---
+>         """Bitwise equality of the REPRESENTATIONS: same ``shape``, bitwise-equal rank masks, and equal stored
+>         supercores, the padding included, compared by numpy's rule for ``nan`` (a ``nan`` is unequal to itself, so a
+>         tensor with ``nan`` in its padding is not corewise-equal even to itself). ``False`` on any mismatch, never
+>         raises. For tensor-level equality (padding and gauge don't matter) use :py:meth:`allclose`."""

@@ -1,0 +1,5 @@
+doctest-modules	PASS	337 passed	54.1	1916	9205
+doctest-quickstart	PASS	1 file(s), 0 with failures, 0 failed example(s)	2.7	280	10836
+doctest-pages	PASS	47 file(s), 0 with failures, 0 failed example(s)	27.7	354	10789
+examples	PASS	14 examples, 0 failed	572	667	10429
+sphinx	PASS	0 warning/error line(s)	773.5	574	10422

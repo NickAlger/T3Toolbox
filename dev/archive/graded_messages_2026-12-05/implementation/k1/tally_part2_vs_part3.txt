@@ -1,0 +1,105 @@
+baseline: 1900 nodes {'FAILED': 198, 'PASSED': 1795, 'SKIPPED': 5, 'SUBFAILED': 1327, 'SUBPASSED': 89756, 'XFAIL': 1}
+new:      1903 nodes {'FAILED': 198, 'PASSED': 1798, 'SKIPPED': 5, 'SUBFAILED': 1327, 'SUBPASSED': 89772, 'XFAIL': 1}
+  tests/test_data_metric.py::TestTheThreeMetrics::test_a_zero_block_deletes_the_block
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_data_metric.py::TestTheThreeMetrics::test_apply_and_entries_against_loops
+      baseline {}
+      new      {'SUBPASSED': 16, 'PASSED': 1}
+  tests/test_data_metric.py::TestTheThreeMetrics::test_probe_ragged_and_packed_against_loops
+      baseline {}
+      new      {'SUBPASSED': 32, 'PASSED': 1}
+  tests/test_data_metric.py::TestTheThreeMetrics::test_the_dtype_is_the_lowest_of_r_and_every_weight
+      baseline {}
+      new      {'SUBPASSED': 7, 'PASSED': 1}
+  tests/test_data_metric.py::TestTheThreeMetrics::test_the_refusals
+      baseline {}
+      new      {'SUBPASSED': 25, 'PASSED': 1}
+  tests/test_dispatch.py::TestDispatch::test_jit_jets_and_data_preparation
+      baseline {'SUBPASSED': 274, 'PASSED': 1}
+      new      {'SUBPASSED': 326, 'PASSED': 1}
+  tests/test_dispatch.py::TestDispatch::test_one_dispatch_over_all_the_inputs_of_a_call
+      baseline {'SUBPASSED': 13, 'PASSED': 1}
+      new      {'SUBPASSED': 22, 'PASSED': 1}
+  tests/test_engine_data_space.py::TestTheUniformEdgeOfOne::test_finite_junk_in_the_padding_of_y_and_the_full_weight
+      baseline {'SUBPASSED': 4, 'PASSED': 1}
+      new      {'SUBPASSED': 6, 'PASSED': 1}
+  tests/test_jets.py::TestCheckers::test_check_data_passes_size_1_C_axes_and_refuses_every_other_size_1_axis
+      baseline {}
+      new      {'SUBPASSED': 11, 'PASSED': 1}
+  tests/test_jets.py::TestCheckers::test_check_data_passes_size_1_axes_and_a_mode_leading_array
+      baseline {'SUBPASSED': 6, 'PASSED': 1}
+      new      {}
+  tests/test_jets.py::TestCheckers::test_every_public_function_has_a_doctest
+      baseline {'SUBPASSED': 13, 'PASSED': 1}
+      new      {'SUBPASSED': 21, 'PASSED': 1}
+  tests/test_jets.py::TestDualJet::test_a_converter_refuses_a_weight_not_of_the_type_of_the_jet
+      baseline {'SUBPASSED': 14, 'PASSED': 1}
+      new      {}
+  tests/test_jets.py::TestDualJet::test_a_zero_dimensional_input_gives_an_array
+      baseline {'PASSED': 1}
+      new      {}
+  tests/test_jets.py::TestDualJet::test_an_object_of_the_other_type_than_kind_says_is_not_guarded_against
+      baseline {'SUBPASSED': 4, 'PASSED': 1}
+      new      {}
+  tests/test_jets.py::TestDualJet::test_kind_decides_the_type_and_a_packed_probe_array_is_taken_mode_by_mode
+      baseline {'SUBPASSED': 8, 'PASSED': 1}
+      new      {}
+  tests/test_jets.py::TestDualJet::test_no_weight_is_ones
+      baseline {'SUBPASSED': 44, 'PASSED': 1}
+      new      {}
+  tests/test_jets.py::TestDualJet::test_no_weight_is_the_turn_alone
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_jets.py::TestDualJet::test_the_backend_inverse_divides_by_a_zero_weight_and_raises_nothing
+      baseline {'SUBPASSED': 4, 'PASSED': 1}
+      new      {}
+  tests/test_jets.py::TestDualJet::test_the_dtype_is_the_metric_s_and_a_zero_dimensional_input_gives_an_array
+      baseline {}
+      new      {'SUBPASSED': 4, 'PASSED': 1}
+  tests/test_jets.py::TestDualJet::test_the_dual_jet_is_the_weights_then_the_turn
+      baseline {'SUBPASSED': 44, 'PASSED': 1}
+      new      {'SUBPASSED': 16, 'PASSED': 1}
+  tests/test_jets.py::TestDualJet::test_the_four_functions_take_kind_then_order
+      baseline {'SUBPASSED': 5, 'PASSED': 1}
+      new      {}
+  tests/test_jets.py::TestDualJet::test_the_inverse_divides_by_a_zero_weight_and_raises_nothing
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_jets.py::TestDualJet::test_the_jet_shape_is_a_tuple_and_the_entries_kind_has_none
+      baseline {'SUBPASSED': 6, 'PASSED': 1}
+      new      {}
+  tests/test_jets.py::TestDualJet::test_the_pairing_and_the_round_trip
+      baseline {}
+      new      {'SUBPASSED': 4, 'PASSED': 1}
+  tests/test_jets.py::TestDualJet::test_the_pairing_identity
+      baseline {'SUBPASSED': 12, 'PASSED': 1}
+      new      {}
+  tests/test_jets.py::TestDualJet::test_the_refusals
+      baseline {}
+      new      {'SUBPASSED': 11, 'PASSED': 1}
+  tests/test_jets.py::TestDualJet::test_the_result_has_the_lower_precision_of_the_jet_and_the_weight
+      baseline {'SUBPASSED': 8, 'PASSED': 1}
+      new      {}
+  tests/test_jets.py::TestDualJet::test_the_round_trip
+      baseline {'SUBPASSED': 44, 'PASSED': 1}
+      new      {}
+  tests/test_jets.py::TestDualJet::test_the_weight_enters_squared_and_every_jet_axis_is_turned
+      baseline {'PASSED': 1}
+      new      {}
+  tests/test_jets.py::TestTheDerivativeBlockWeight::test_no_block_weight_returns_the_factorial_table_fresh_and_in_the_lowest_precision_of_y
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_jets.py::TestTheDerivativeBlockWeight::test_the_block_weight_times_the_factorials
+      baseline {}
+      new      {'SUBPASSED': 6, 'PASSED': 1}
+  tests/test_jets.py::TestTheDerivativeBlockWeight::test_the_forms_and_the_validation_data
+      baseline {}
+      new      {'SUBPASSED': 6, 'PASSED': 1}
+  tests/test_jets.py::TestTheDerivativeBlockWeight::test_the_objective_written_on_derivatives_is_reproduced
+      baseline {}
+      new      {'SUBPASSED': 2, 'PASSED': 1}
+  tests/test_jets.py::TestTheDerivativeBlockWeight::test_the_refusals_of_the_block_weight
+      baseline {}
+      new      {'SUBPASSED': 4, 'PASSED': 1}
+34 nodes differ

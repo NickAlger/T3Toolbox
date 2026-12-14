@@ -1,0 +1,197 @@
+## A. The names K5 deletes or moves
+
+t3toolbox/backend/data_preparation.py:641 | ut3_unscale_coordinates | call pack_if_ragged
+t3toolbox/backend/fitting.py:484 | _y_metric_y_terms | call pack_if_ragged
+t3toolbox/backend/fitting.py:485 | _y_metric_y_terms | call pack_if_ragged
+t3toolbox/backend/sampling_variables.py:2118 | sampling_variables | call pack_if_ragged
+t3toolbox/backend/sampling_variables.py:2136 | sampling_variables | call pack_if_ragged
+t3toolbox/backend/sampling_variables.py:2137 | sampling_variables | call pack_if_ragged
+t3toolbox/backend/uniform_fitting.py:62 | pack_sample | call pack_if_ragged
+t3toolbox/backend/uniform_fitting.py:144 | pack_batch | call pack_sample
+t3toolbox/backend/uniform_fitting.py:147 | pack_batch | call pack_if_ragged
+t3toolbox/backend/uniform_fitting.py:148 | pack_batch | call pack_if_ragged
+t3toolbox/backend/uniform_fitting.py:113 | pack_batch | call pack_sample
+t3toolbox/backend/ut3_operations.py:147 | pack_if_ragged | call is_packed
+t3toolbox/backend/ut3_sampling.py:77 | ut3_probe | call is_packed
+t3toolbox/backend/ut3_sampling.py:79 | ut3_probe | call ut3_operations.unpack_vectors
+t3toolbox/backend/ut3_sampling.py:187 | ut3_probe_corewise_tangent | call is_packed
+t3toolbox/backend/ut3_sampling.py:190 | ut3_probe_corewise_tangent | call ut3_operations.unpack_vectors
+t3toolbox/backend/ut3_sampling.py:208 | ut3_probe_corewise_transpose | call pack_if_ragged
+t3toolbox/backend/ut3_sampling.py:265 | ut3_probe_corewise_hessian | call pack_if_ragged
+t3toolbox/backend/utv_sampling.py:50 | utv_probe | call is_packed
+t3toolbox/backend/utv_sampling.py:53 | utv_probe | call ut3_operations.unpack_vectors
+t3toolbox/backend/utv_sampling.py:128 | utv_probe_transpose | call pack_if_ragged
+t3toolbox/optimizers.py:308 | _old_fit | call ut3_operations.unpack_vectors
+t3toolbox/optimizers.py:230 | one | call ut3_operations.unpack_vectors
+t3toolbox/optimizers.py:282 | _old_fit | call ut3_operations.unpack_vectors
+tests/_derivative_data.py:38 | _scale | call is_packed
+tests/backend/test_uniform_curvature.py:546 | test_per_element_vs_ragged | call pack_if_ragged
+tests/backend/test_uniform_fitting.py:358 | test_the_forms | call pack_sample
+tests/backend/test_uniform_fitting.py:364 | test_the_forms | call pack_sample
+tests/backend/test_uniform_fitting.py:374 | test_the_forms | call pack_sample
+tests/test_data_metric.py:301 | test_probe_ragged_and_packed_against_loops | import pack_vectors
+tests/test_data_metric.py:347 | test_the_refusals | import pack_vectors
+tests/test_data_metric.py:451 | test_with_nothing_to_apply_the_result_is_r_itself | import pack_vectors
+tests/test_jets.py:225 | test_the_refusals | import pack_vectors
+tests/test_jets.py:410 | test_the_forms_and_the_validation_data | import pack_vectors
+tests/test_least_squares_oracle.py:314 | test_the_uniform_layout_after_pack_batch | call is_packed
+tests/test_optimizers_frontend.py:1588 | test_a_packed_old_probe_dataset_on_a_uniform_start_is_the_ragged_one | import pack_vectors
+tests/test_oracle_data_space.py:49 | <module> | import pack_vectors
+tests/test_packing.py:766 | test_the_re_exports_are_the_same_functions | ref ut3_operations.pack_vectors
+tests/test_packing.py:767 | test_the_re_exports_are_the_same_functions | ref ut3_operations.unpack_vectors
+tests/test_sampling_uniform.py:341 | test_pack_vectors_with_jet_axes | call ut3_operations.pack_vectors
+tests/test_sampling_uniform.py:149 | garbage_padded | call pack_if_ragged
+tests/test_sampling_uniform.py:331 | test_a_ragged_sample_is_packed_by_the_engine | call pack_if_ragged
+tests/test_sampling_uniform.py:349 | test_pack_vectors_with_jet_axes | call pack_if_ragged
+tests/test_sampling_uniform.py:127 | __init__ | call pack_if_ragged
+tests/test_sampling_uniform.py:351 | test_pack_vectors_with_jet_axes | call ut3_operations.pack_vectors
+tests/test_sampling_uniform.py:355 | test_pack_vectors_with_jet_axes | call ut3_operations.pack_vectors
+
+doctest t3toolbox/backend/uniform_fitting.py:pack_sample | from t3toolbox.backend.uniform_fitting import pack_sample
+doctest t3toolbox/backend/uniform_fitting.py:pack_sample | print(pack_sample('apply', (1,), ww, 6).shape)
+page docs/glossary.md:113 | prose | - **packed vectors** (`pack_vectors`, `unpack_vectors`, `pack_if_ragged`; also: packedness mirror). Mode vecto
+page docs/naming_conventions.md:220 | prose | the `uniform_*_kind` seam builders, `pack_sample`/`pack_data`, and the packedness utilities
+page docs/naming_conventions.md:221 | prose | (`is_packed`, `pack_if_ragged`) are fitting infrastructure, not family data ops.
+page docs/uniform_equivalence_contract.md:117 | prose | `unpack_vectors` / `pack_if_ragged` helpers.
+
+## B. Reads of a container's type in the sampling and fitting backend
+
+t3toolbox/backend/sampling_variables.py:1300 | _check_block_weight | isinstance(tuple,list) | R | stays
+t3toolbox/backend/sampling_variables.py:1386 | _check_form | is_ndarray | R | K5: a sequence where one array is due becomes the container's TypeError
+t3toolbox/backend/sampling_variables.py:1511 | _leaves | isinstance(tuple,list) | S | a pytree walk
+t3toolbox/backend/sampling_variables.py:1520 | _cast | isinstance(tuple,list) | S | a pytree walk
+t3toolbox/backend/sampling_variables.py:1827 | frame_form | is_ndarray | S | the frame, not a per-mode object
+t3toolbox/backend/sampling_variables.py:1220 | _data_space_arrays | isinstance(tuple,list) | R | apply/entries tuple refused (stays); probe count: the packed count on uniform only after the form refusal
+t3toolbox/backend/sampling_variables.py:1224 | _data_space_arrays | isinstance(tuple,list) | R | apply/entries tuple refused (stays); probe count: the packed count on uniform only after the form refusal
+t3toolbox/backend/sampling_variables.py:1621 | _uniform_index | is_ndarray | N | the dtype of a sequence read through np.asarray: goes (a sequence is refused before)
+t3toolbox/backend/sampling_variables.py:1625 | _uniform_index | is_jax_ndarray | N | the dtype of a sequence read through np.asarray: goes (a sequence is refused before)
+t3toolbox/backend/sampling_variables.py:1873 | _require_ragged_engine_sample | packing._form | P | K3
+t3toolbox/backend/sampling_variables.py:1381 | _check_form | isinstance(tuple,list) | R | K5: a sequence where one array is due becomes the container's TypeError
+t3toolbox/backend/sampling_variables.py:1389 | _check_form | isinstance(tuple,list) | R | K5: a sequence where one array is due becomes the container's TypeError
+t3toolbox/backend/sampling_variables.py:1825 | frame_form | isinstance(tuple,list) | S | the frame, not a per-mode object
+t3toolbox/backend/sampling_variables.py:1100 | _read_setting | isinstance(tuple,list) | N | the entries W read off a ragged or packed index: K5 reads each layout in its own branch
+t3toolbox/backend/sampling_variables.py:2128 | sampling_variables | isinstance(tuple,list) | R | the entry: ragged refusals (K3) and, from K5, the uniform ones
+t3toolbox/backend/sampling_variables.py:2159 | sampling_variables | isinstance(tuple) | R | the entry: ragged refusals (K3) and, from K5, the uniform ones
+t3toolbox/backend/sampling_variables.py:2096 | sampling_variables | packing._form | R | the entry: ragged refusals (K3) and, from K5, the uniform ones
+t3toolbox/backend/sampling_variables.py:2100 | sampling_variables | packing._form | R | the entry: ragged refusals (K3) and, from K5, the uniform ones
+t3toolbox/backend/sampling_variables.py:1383 | _check_form | isinstance(tuple,list) | R | K5: a sequence where one array is due becomes the container's TypeError
+t3toolbox/backend/sampling_variables.py:1391 | _check_form | isinstance(tuple,list) | R | K5: a sequence where one array is due becomes the container's TypeError
+t3toolbox/backend/sampling_steps.py:867 | w_one_hot_step | is_ndarray | N | uniform: one comparison against arange(N); the branch on the index's container goes
+t3toolbox/backend/sampling_steps.py:1054 | w_tilde_step | is_ndarray | F | packed in, packed out
+t3toolbox/backend/sampling_steps.py:1070 | g_step | is_ndarray | F | the pair as given
+t3toolbox/backend/sampling_steps.py:865 | w_one_hot_step | isinstance(tuple,list) | N | uniform: one comparison against arange(N); the branch on the index's container goes
+t3toolbox/backend/sampling_steps.py:963 | _with_K | isinstance(tuple,list) | F | ragged tuple vs one array: the layer is the engine's; stays as the step's reading of its operand
+t3toolbox/backend/sampling_steps.py:1088 | r_step | is_ndarray | F | one op on packed
+t3toolbox/backend/jets.py:343 | _read_block_weight | isinstance(tuple,list) | R | a block weight is one array: the refusal stays
+t3toolbox/backend/jets.py:415 | _probe_pairs | isinstance(tuple,list) | K6 | a probe helper of jets: ragged only from K6 (plan 3.3, 5)
+t3toolbox/backend/jets.py:1564 | affine_jet | is_ndarray | F | parametric over the two forms (plan 3.3): stays
+t3toolbox/backend/jets.py:438 | _probe_pairs | isinstance(tuple,list) | K6 | a probe helper of jets: ragged only from K6 (plan 3.3, 5)
+t3toolbox/backend/jets.py:460 | _apply_pair | isinstance(tuple,list) | K6 | a probe helper of jets: ragged only from K6 (plan 3.3, 5)
+t3toolbox/backend/jets.py:1286 | derivative_block_weight_to_taylor | isinstance(tuple,list) | R | a block table is one array: stays
+t3toolbox/backend/jets.py:1575 | affine_jet | is_ndarray | F | parametric over the two forms (plan 3.3): stays
+t3toolbox/backend/jets.py:1661 | index_to_one_hot | packing._form | P | ragged only since K3
+t3toolbox/backend/jets.py:524 | _prepare_derivative_data | isinstance(tuple,list) | K6 | a probe helper of jets: ragged only from K6 (plan 3.3, 5)
+t3toolbox/backend/jets.py:1562 | affine_jet | is_ndarray | F | parametric over the two forms (plan 3.3): stays
+t3toolbox/backend/jets.py:1588 | affine_jet | is_ndarray | F | parametric over the two forms (plan 3.3): stays
+t3toolbox/backend/jets.py:423 | _probe_pairs | isinstance(tuple,list) | K6 | a probe helper of jets: ragged only from K6 (plan 3.3, 5)
+t3toolbox/backend/jets.py:515 | _prepare_derivative_data | isinstance(tuple,list) | K6 | a probe helper of jets: ragged only from K6 (plan 3.3, 5)
+t3toolbox/backend/jets.py:1566 | affine_jet | is_ndarray | F | parametric over the two forms (plan 3.3): stays
+t3toolbox/backend/data_preparation.py:712 | check_coordinate_scales | isinstance(tuple,list) | K6 | check_coordinate_scales: its exception type is K6 (O7)
+t3toolbox/backend/data_preparation.py:719 | check_coordinate_scales | isinstance(tuple,list) | K6 | check_coordinate_scales: its exception type is K6 (O7)
+t3toolbox/backend/data_preparation.py:720 | check_coordinate_scales | isinstance(tuple,list) | K6 | check_coordinate_scales: its exception type is K6 (O7)
+t3toolbox/backend/fitting.py:53 | _flat_gather | is_jax_ndarray | S | a jax-dispatch read
+t3toolbox/backend/fitting.py:414 | _scale_tree | isinstance(tuple,list) | S | a pytree walk
+t3toolbox/backend/fitting.py:294 | _w_axes | isinstance(tuple,list) | F | the batch's own form
+t3toolbox/backend/fitting.py:303 | _W | packing._form | F | the batch's own form
+t3toolbox/backend/fitting.py:405 | _same_leaves | isinstance(tuple,list) | S | a pytree walk
+t3toolbox/backend/fitting.py:405 | _same_leaves | isinstance(tuple,list) | S | a pytree walk
+t3toolbox/backend/fitting.py:481 | _y_metric_y_terms | isinstance(tuple,list) | R | K5: a ragged y or full weight on a uniform frame refused
+t3toolbox/backend/fitting.py:537 | _take_W | is_jax_ndarray | S | a jax-dispatch read
+t3toolbox/backend/fitting.py:557 | _take_data_space | isinstance(tuple,list) | F | the batch's own form: a drawn batch keeps it
+t3toolbox/backend/fitting.py:192 | __repr__ | packing._form | F | the batch prints its form
+t3toolbox/backend/fitting.py:370 | take | isinstance(tuple,list) | F | the batch's own form
+t3toolbox/backend/fitting.py:291 | _w_axes | packing._form | F | the batch's own form
+t3toolbox/backend/fitting.py:375 | take | isinstance(tuple,list) | F | the batch's own form
+t3toolbox/backend/uniform_fitting.py:61 | pack_sample | isinstance(tuple,list) | N | deleted
+t3toolbox/backend/uniform_fitting.py:117 | pack_batch | isinstance(tuple,list) | R | K5: a packed member is refused (the batch must be ragged), or read
+t3toolbox/backend/ut3_sampling.py:77 | ut3_probe | is_packed | N | the mirror goes
+t3toolbox/backend/ut3_sampling.py:187 | ut3_probe_corewise_tangent | is_packed | N | the mirror goes
+t3toolbox/backend/utv_sampling.py:50 | utv_probe | is_packed | N | the mirror goes
+t3toolbox/backend/ut3_operations.py:74 | _first_data_leaf | is_ndarray | S | a pytree walk
+t3toolbox/backend/ut3_operations.py:136 | is_packed | isinstance(tuple,list) | N | deleted
+t3toolbox/backend/ut3_operations.py:147 | pack_if_ragged | is_packed | N | deleted
+t3toolbox/backend/probing.py:428 | _require_per_mode | packing._form | P | the ragged layer's refusal (K3)
+t3toolbox/backend/entries.py:134 | t3_entries_ambient_transpose | packing._form | P | the ragged layer's refusal (K3)
+t3toolbox/backend/entries.py:505 | dense_entries | packing._form | P | the ragged layer's refusal (K3)
+t3toolbox/backend/optimizers.py:1145 | _movement_record | isinstance(tuple) | S | a pytree or a jax-dispatch read, not a per-mode form
+t3toolbox/backend/optimizers.py:717 | _array_leaves | isinstance(tuple,list) | S | a pytree or a jax-dispatch read, not a per-mode form
+t3toolbox/backend/optimizers.py:721 | _array_leaves | is_ndarray | S | a pytree or a jax-dispatch read, not a per-mode form
+t3toolbox/backend/optimizers.py:744 | converted | is_jax_ndarray | S | a pytree or a jax-dispatch read, not a per-mode form
+t3toolbox/backend/optimizers.py:746 | converted | is_ndarray | S | a pytree or a jax-dispatch read, not a per-mode form
+t3toolbox/backend/optimizers.py:756 | _jit_engaged | is_jax_ndarray | S | a pytree or a jax-dispatch read, not a per-mode form
+t3toolbox/backend/optimizers.py:744 | converted | is_ndarray | S | a pytree or a jax-dispatch read, not a per-mode form
+t3toolbox/backend/packing.py:144 | form_of | _form | F | the form reader, the packers and the checkers: unchanged
+t3toolbox/backend/packing.py:156 | _form | isinstance(tuple,list) | F | the form reader, the packers and the checkers: unchanged
+t3toolbox/backend/packing.py:158 | _form | is_ndarray | F | the form reader, the packers and the checkers: unchanged
+t3toolbox/backend/packing.py:166 | _given | _form | F | the form reader, the packers and the checkers: unchanged
+t3toolbox/backend/packing.py:383 | _index_member | is_ndarray | F | the form reader, the packers and the checkers: unchanged
+t3toolbox/backend/packing.py:178 | _is_member | is_ndarray | F | the form reader, the packers and the checkers: unchanged
+t3toolbox/backend/packing.py:256 | pack_vectors | _form | F | the form reader, the packers and the checkers: unchanged
+t3toolbox/backend/packing.py:301 | _read_sizes | isinstance(tuple,list) | F | the form reader, the packers and the checkers: unchanged
+t3toolbox/backend/packing.py:321 | _read_stack | isinstance(tuple,list) | F | the form reader, the packers and the checkers: unchanged
+t3toolbox/backend/packing.py:354 | unpack_vectors | _form | F | the form reader, the packers and the checkers: unchanged
+t3toolbox/backend/packing.py:449 | pack_index | _form | F | the form reader, the packers and the checkers: unchanged
+t3toolbox/backend/packing.py:473 | unpack_index | _form | F | the form reader, the packers and the checkers: unchanged
+t3toolbox/backend/packing.py:496 | _require_input_jets | _form | F | the form reader, the packers and the checkers: unchanged
+t3toolbox/backend/packing.py:569 | check_vectors | _form | F | the form reader, the packers and the checkers: unchanged
+t3toolbox/backend/packing.py:602 | check_index | _form | F | the form reader, the packers and the checkers: unchanged
+t3toolbox/backend/packing.py:617 | _require_ragged_sample | _form | F | the form reader, the packers and the checkers: unchanged
+t3toolbox/backend/packing.py:904 | _check_against_z | isinstance(tuple,list) | F | the form reader, the packers and the checkers: unchanged
+t3toolbox/backend/packing.py:915 | _check_against_z | isinstance(tuple,list) | F | the form reader, the packers and the checkers: unchanged
+t3toolbox/backend/packing.py:659 | _check_data | _form | F | the form reader, the packers and the checkers: unchanged
+t3toolbox/backend/packing.py:907 | _check_against_z | isinstance(tuple,list) | F | the form reader, the packers and the checkers: unchanged
+t3toolbox/backend/packing.py:570 | check_vectors | isinstance(tuple,list) | F | the form reader, the packers and the checkers: unchanged
+
+by class: F 37, K6 9, N 11, P 5, R 16, S 17
+
+## C. Multiplications by a mask in the uniform sampling path
+
+t3toolbox/backend/sampling_variables.py:1608 | _mask_variable | call _masked
+t3toolbox/backend/sampling_variables.py:1634 | _uniform_index | selection: jnp.where(index < 0, index + sizes, index)
+t3toolbox/backend/sampling_variables.py:1632 | _uniform_index | selection: np.where(array < 0, array + sizes, array)
+t3toolbox/backend/sampling_variables.py:1588 | _masked | product: total * mask
+t3toolbox/backend/sampling_variables.py:2172 | sampling_variables | call _mask_variable
+t3toolbox/backend/sampling_variables.py:1602 | _mask_variable | call _mask_variable
+t3toolbox/backend/sampling_variables.py:2170 | sampling_variables | call _masked
+t3toolbox/backend/sampling_variables.py:2186 | sampling_variables | call _mask_variable
+t3toolbox/backend/utv_sampling.py:110 | _remasked_transpose_output | call ufv_apply_variations_masks
+t3toolbox/backend/fitting.py:519 | _selected | selection: xnp.where(mask, x, xnp.zeros((), x.dtype))
+t3toolbox/backend/data_preparation.py:644 | ut3_unscale_coordinates | product: xnp.asarray(scales_dN, dtype=dtype) * mode_mask_dN
+
+## D. Library conversions of a per-mode object (pack_vectors / unpack_vectors / pack_index / unpack_index)
+
+t3toolbox/backend/data_preparation.py:641 | ut3_unscale_coordinates | ut3_operations.pack_if_ragged
+t3toolbox/backend/fitting.py:484 | _y_metric_y_terms | ut3_operations.pack_if_ragged
+t3toolbox/backend/fitting.py:485 | _y_metric_y_terms | ut3_operations.pack_if_ragged
+t3toolbox/backend/sampling_steps.py:865 | w_one_hot_step | packing.unpack_index
+t3toolbox/backend/sampling_variables.py:2118 | sampling_variables | ut3_operations.pack_if_ragged
+t3toolbox/backend/sampling_variables.py:2136 | sampling_variables | ut3_operations.pack_if_ragged
+t3toolbox/backend/sampling_variables.py:2137 | sampling_variables | ut3_operations.pack_if_ragged
+t3toolbox/backend/uniform_fitting.py:62 | pack_sample | ut3_operations.pack_if_ragged
+t3toolbox/backend/uniform_fitting.py:147 | pack_batch | ut3_operations.pack_if_ragged
+t3toolbox/backend/uniform_fitting.py:148 | pack_batch | ut3_operations.pack_if_ragged
+t3toolbox/backend/uniform_fitting.py:61 | pack_sample | packing.pack_index
+t3toolbox/backend/ut3_operations.py:147 | pack_if_ragged | pack_vectors
+t3toolbox/backend/ut3_sampling.py:79 | ut3_probe | ut3_operations.unpack_vectors
+t3toolbox/backend/ut3_sampling.py:190 | ut3_probe_corewise_tangent | ut3_operations.unpack_vectors
+t3toolbox/backend/ut3_sampling.py:208 | ut3_probe_corewise_transpose | ut3_operations.pack_if_ragged
+t3toolbox/backend/ut3_sampling.py:265 | ut3_probe_corewise_hessian | ut3_operations.pack_if_ragged
+t3toolbox/backend/utv_sampling.py:53 | utv_probe | ut3_operations.unpack_vectors
+t3toolbox/backend/utv_sampling.py:128 | utv_probe_transpose | ut3_operations.pack_if_ragged
+t3toolbox/fitting.py:408 | ragged | packing.unpack_index
+t3toolbox/optimizers.py:308 | _old_fit | ut3_operations.unpack_vectors
+t3toolbox/optimizers.py:230 | one | ut3_operations.unpack_vectors
+t3toolbox/optimizers.py:282 | _old_fit | ut3_operations.unpack_vectors
+t3toolbox/uniform_tucker_tensor_train.py:241 | unpack | packing.unpack_vectors
+t3toolbox/uniform_tucker_tensor_train.py:220 | pack | packing.pack_vectors
+

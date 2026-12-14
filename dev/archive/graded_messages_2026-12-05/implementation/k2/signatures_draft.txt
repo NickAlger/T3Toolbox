@@ -1,0 +1,78 @@
+def form_of(
+        value:  typ.Union[typ.Sequence[NDArray], NDArray],   # a per-mode object
+) -> typ.Literal['ragged', 'packed']:                        # anything else raises a TypeError
+
+def pack_vectors(
+        vectors:  typ.Sequence[NDArray],           # len=d, elm_shape=F_in_i+lead+(Ni,); lead agrees across the modes
+        N:        typ.Optional[int] = None,        # the packed width, static; None = max(Ni)
+        len_P:    int = 0,                         # the number of leading jet axes (their sizes may differ by mode)
+) -> NDArray:                                      # (d,)+F_in+lead+(N,): jet axes zero-filled, the edge zero-padded
+
+def unpack_vectors(
+        packed:      NDArray,                      # (d,)+lead+(N,)
+        mode_sizes:  typ.Sequence[int],            # (N_0, ..., N_(d-1)), each 0 <= N_i <= N
+) -> typ.Tuple[NDArray, ...]:                      # len=d, elm_shape=lead+(Ni,); on numpy views of packed
+
+def pack_index(
+        index:  typ.Sequence[NDArray],             # index^d: len=d, elm_shape=W, int; a member may be an int or a list
+) -> NDArray:                                      # index^d: shape=(d,)+W, int
+
+def unpack_index(
+        index:  NDArray,                           # index^d: shape=(d,)+W, int
+) -> typ.Tuple[NDArray, ...]:                      # index^d: len=d, elm_shape=W, int; on numpy views of index
+
+def check_vectors(
+        vectors:  typ.Sequence[NDArray],      # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+        order:    typ.Tuple[int, ...],        # the jet shape (n_1, ..., n_m): m = len(order) leading jet axes
+        shape:    typ.Sequence[int],          # the mode sizes (N_0, ..., N_(d-1))
+) -> None:
+
+def check_index(
+        index:  typ.Sequence[NDArray],        # index^d: len=d, elm_shape=W, int; a member may be an int or a list
+        shape:  typ.Sequence[int],            # the mode sizes (N_0, ..., N_(d-1))
+) -> None:
+
+def check_probe_data(
+        y:            typ.Sequence[NDArray],      # Y*: len=d, elm_shape=F+W+C+(Ni,); each C axis C's size or 1
+        sample:       typ.Sequence[NDArray],      # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,), good
+        order:        typ.Tuple[int, ...],        # the jet shape; F = tuple(n+1 for n in order)
+        stack_shape:  typ.Tuple[int, ...] = (),   # C, the model's stack of base points; () unstacked
+) -> None:
+
+def check_apply_data(
+        y:            typ.Union[NDArray, numbers.Number],   # Y*: shape=F+W+C or a number; each C axis C's size or 1
+
+        sample:       typ.Sequence[NDArray],      # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,), good
+        order:        typ.Tuple[int, ...],        # the jet shape; F = tuple(n+1 for n in order)
+        stack_shape:  typ.Tuple[int, ...] = (),   # C, the model's stack of base points; () unstacked
+) -> None:
+
+def check_entries_data(
+        y:            typ.Union[NDArray, numbers.Number],   # Y*: shape=W+C or a number; each C axis C's size or 1
+
+        index:        typ.Sequence[NDArray],      # index^d: len=d, elm_shape=W, int, good
+        stack_shape:  typ.Tuple[int, ...] = (),   # C, the model's stack of base points; () unstacked
+) -> None:
+
+def check_probe_full_weight(
+        full_weight:  typ.Sequence[NDArray],      # len=d, elm_shape=F+W+C+(Ni,); each W and C axis its size or 1
+        sample:       typ.Sequence[NDArray],      # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,), good
+        order:        typ.Tuple[int, ...],        # the jet shape; F = tuple(n+1 for n in order)
+        stack_shape:  typ.Tuple[int, ...] = (),   # C, the model's stack of base points; () unstacked
+) -> None:
+
+def check_apply_full_weight(
+        full_weight:  typ.Union[NDArray, numbers.Number],   # shape=F+W+C or a number; each W and C axis its size or 1
+
+        sample:       typ.Sequence[NDArray],      # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,), good
+        order:        typ.Tuple[int, ...],        # the jet shape; F = tuple(n+1 for n in order)
+        stack_shape:  typ.Tuple[int, ...] = (),   # C, the model's stack of base points; () unstacked
+) -> None:
+
+def check_entries_full_weight(
+        full_weight:  typ.Union[NDArray, numbers.Number],   # shape=W+C or a number; each W and C axis its size or 1
+
+        index:        typ.Sequence[NDArray],      # index^d: len=d, elm_shape=W, int, good
+        stack_shape:  typ.Tuple[int, ...] = (),   # C, the model's stack of base points; () unstacked
+) -> None:
+

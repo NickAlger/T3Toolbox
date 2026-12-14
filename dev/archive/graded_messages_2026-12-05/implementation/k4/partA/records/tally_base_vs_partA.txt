@@ -1,0 +1,75 @@
+baseline: 1952 nodes {'PASSED': 1946, 'SKIPPED': 5, 'SUBPASSED': 91809, 'XFAIL': 1}
+new:      1976 nodes {'PASSED': 1970, 'SKIPPED': 5, 'SUBPASSED': 92034, 'XFAIL': 1}
+  tests/test_packed_frontend.py::TestEveryUniformMethod::test_mode_sizes_and_width_compared
+      baseline {}
+      new      {'SUBPASSED': 5, 'PASSED': 1}
+  tests/test_packed_frontend.py::TestEveryUniformMethod::test_unscale_coordinates
+      baseline {}
+      new      {'SUBPASSED': 2, 'PASSED': 1}
+  tests/test_packed_frontend.py::TestEveryUniformMethod::test_ut3_methods
+      baseline {}
+      new      {'SUBPASSED': 144, 'PASSED': 1}
+  tests/test_packed_frontend.py::TestEveryUniformMethod::test_ut3tangent_methods
+      baseline {}
+      new      {'SUBPASSED': 16, 'PASSED': 1}
+  tests/test_packed_frontend.py::TestPackedVectors::test_allclose_is_the_norm_test_on_the_real_slots
+      baseline {}
+      new      {'SUBPASSED': 2, 'PASSED': 1}
+  tests/test_packed_frontend.py::TestPackedVectors::test_equality_refused_and_repr
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_packed_frontend.py::TestPackedVectors::test_every_pack_vectors_refusal_is_in_the_method_s_words
+      baseline {}
+      new      {'SUBPASSED': 5, 'PASSED': 1}
+  tests/test_packed_frontend.py::TestPackedVectors::test_jax
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_packed_frontend.py::TestPackedVectors::test_pack_against_hand_padding
+      baseline {}
+      new      {'SUBPASSED': 2, 'PASSED': 1}
+  tests/test_packed_frontend.py::TestPackedVectors::test_pack_jets_whose_sizes_differ_by_mode
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_packed_frontend.py::TestPackedVectors::test_pickle
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_packed_frontend.py::TestPackedVectors::test_sizes_normalized_and_replace_keeps_them
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_packed_frontend.py::TestPackedVectors::test_the_refusals
+      baseline {}
+      new      {'SUBPASSED': 17, 'PASSED': 1}
+  tests/test_packed_frontend.py::TestPackedVectors::test_vmap_reads_the_structure_and_a_real_rebuild_is_checked
+      baseline {}
+      new      {'SUBPASSED': 6, 'PASSED': 1}
+  tests/test_packed_frontend.py::TestTheCustomLossWalk::test_the_walk
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_packed_frontend.py::TestTheFrontendBatch::test_check_gives_one_verdict_for_a_batch_and_its_packed_form
+      baseline {}
+      new      {'SUBPASSED': 3, 'PASSED': 1}
+  tests/test_packed_frontend.py::TestTheFrontendBatch::test_entries_index
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_packed_frontend.py::TestTheFrontendBatch::test_jets_of_sizes_differing_by_mode_and_y_only
+      baseline {}
+      new      {'SUBPASSED': 2, 'PASSED': 1}
+  tests/test_packed_frontend.py::TestTheFrontendBatch::test_pack_against_hand_packing_and_unpack_round_trips
+      baseline {}
+      new      {'SUBPASSED': 2, 'PASSED': 1}
+  tests/test_packed_frontend.py::TestTheFrontendBatch::test_pytree
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_packed_frontend.py::TestTheFrontendBatch::test_repr_and_data
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_packed_frontend.py::TestTheFrontendBatch::test_take_n_measurements_and_data_metric
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_packed_frontend.py::TestTheFrontendBatch::test_the_refusals
+      baseline {}
+      new      {'SUBPASSED': 16, 'PASSED': 1}
+  tests/test_packed_frontend.py::TestTheFrontendBatch::test_where_it_enters_packed
+      baseline {}
+      new      {'SUBPASSED': 3, 'PASSED': 1}
+24 nodes differ

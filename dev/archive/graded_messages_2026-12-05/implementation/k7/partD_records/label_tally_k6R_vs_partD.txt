@@ -1,0 +1,61 @@
+before: 2055 nodes; {'PASSED': 2047, 'SKIPPED': 7, 'SUBPASSED': 95856, 'XFAIL': 1}
+after: 2074 nodes; {'PASSED': 2066, 'SKIPPED': 7, 'SUBPASSED': 96054, 'XFAIL': 1}
+DIFFERS: tests/test_data_preparation.py::TestTheRaggedOnlyHelpers::test_every_refusal_with_its_words_and_its_fix outcome {'PASSED': 1} -> {'PASSED': 1}; subtests 129 -> 163
+    SUBPASSED (row="'F5 fitting.apply_rescale_coordinates a member None'"): 0 -> 1
+    SUBPASSED (row="'F5 fitting.apply_rescale_coordinates a member a dict'"): 0 -> 1
+    SUBPASSED (row="'F5 fitting.apply_rescale_coordinates a member a list'"): 0 -> 1
+    SUBPASSED (row="'F5 fitting.apply_rescale_coordinates a member a str'"): 0 -> 1
+    SUBPASSED (row="'F5 fitting.apply_rescale_coordinates a member a tuple'"): 0 -> 1
+    SUBPASSED (row="'F5 fitting.probe_rescale_coordinates a member None'"): 0 -> 1
+    SUBPASSED (row="'F5 fitting.probe_rescale_coordinates a member a dict'"): 0 -> 1
+    SUBPASSED (row="'F5 fitting.probe_rescale_coordinates a member a list'"): 0 -> 1
+    SUBPASSED (row="'F5 fitting.probe_rescale_coordinates a member a str'"): 0 -> 1
+    SUBPASSED (row="'F5 fitting.probe_rescale_coordinates a member a tuple'"): 0 -> 1
+    SUBPASSED (row="'F5b apply_rescale_coordinates a member None'"): 0 -> 1
+    SUBPASSED (row="'F5b apply_rescale_coordinates a member a dict'"): 0 -> 1
+    SUBPASSED (row="'F5b apply_rescale_coordinates a member a list'"): 0 -> 1
+    SUBPASSED (row="'F5b apply_rescale_coordinates a member a str'"): 0 -> 1
+    SUBPASSED (row="'F5b apply_rescale_coordinates a member a tuple'"): 0 -> 1
+    SUBPASSED (row="'F5b apply_rescale_direction a member None'"): 0 -> 1
+    SUBPASSED (row="'F5b apply_rescale_direction a member a dict'"): 0 -> 1
+    SUBPASSED (row="'F5b apply_rescale_direction a member a list'"): 0 -> 1
+    SUBPASSED (row="'F5b apply_rescale_direction a member a str'"): 0 -> 1
+    SUBPASSED (row="'F5b apply_rescale_direction a member a tuple'"): 0 -> 1
+    SUBPASSED (row="'F5b probe_rescale_coordinates a member None'"): 0 -> 1
+    SUBPASSED (row="'F5b probe_rescale_coordinates a member a dict'"): 0 -> 1
+    SUBPASSED (row="'F5b probe_rescale_coordinates a member a list'"): 0 -> 1
+    SUBPASSED (row="'F5b probe_rescale_coordinates a member a str'"): 0 -> 1
+    SUBPASSED (row="'F5b probe_rescale_coordinates a member a tuple'"): 0 -> 1
+    SUBPASSED (row="'F5b probe_rescale_direction a member None'"): 0 -> 1
+    SUBPASSED (row="'F5b probe_rescale_direction a member a dict'"): 0 -> 1
+    SUBPASSED (row="'F5b probe_rescale_direction a member a list'"): 0 -> 1
+    SUBPASSED (row="'F5b probe_rescale_direction a member a str'"): 0 -> 1
+    SUBPASSED (row="'F5b probe_rescale_direction a member a tuple'"): 0 -> 1
+    SUBPASSED (row="'F5c apply_rescale_coordinates a member a number'"): 0 -> 1
+    SUBPASSED (row="'F5c apply_rescale_direction a member a number'"): 0 -> 1
+    SUBPASSED (row="'F5c probe_rescale_coordinates a member a number'"): 0 -> 1
+    SUBPASSED (row="'F5c probe_rescale_direction a member a number'"): 0 -> 1
+ONLY IN after: tests/test_fitting.py::TestTheUniformSameFrameGuard::test_a_frame_differing_only_in_its_padding_is_the_model_s_frame
+ONLY IN after: tests/test_fitting.py::TestTheUniformSameFrameGuard::test_a_frame_differing_only_in_its_padding_under_jit
+ONLY IN after: tests/test_fitting.py::TestTheUniformSameFrameGuard::test_a_frame_moved_on_a_real_slot_is_refused_in_safe_mode_only
+ONLY IN after: tests/test_fitting.py::TestTheUniformSameFrameGuard::test_a_frame_of_other_mode_sizes_is_refused_in_every_mode
+ONLY IN after: tests/test_fitting.py::TestTheUniformSameFrameGuard::test_a_frame_of_other_rank_masks_is_refused_in_every_mode
+ONLY IN after: tests/test_fitting.py::TestTheUniformSameFrameGuard::test_a_frame_of_other_rank_masks_is_refused_under_jit
+ONLY IN after: tests/test_fitting.py::TestTheUniformSameFrameGuard::test_a_frame_padded_wider_keeps_the_words_of_core_shapes
+DIFFERS: tests/test_jets.py::TestTheCarriedRefusals::test_every_refusal_with_its_words_and_its_fix outcome {'PASSED': 1} -> {'PASSED': 1}; subtests 35 -> 34
+    SUBPASSED (row="'C3 probe_data_metric r a PackedVectors, the ragged fix'"): 1 -> 0
+ONLY IN after: tests/test_jets.py::TestTheCarriedRefusals::test_the_named_fixes_on_hostile_PackedVectors
+ONLY IN after: tests/test_ragged_sequences.py::TestASampleMemberThatIsNotAnArray::test_a_number_keeps_the_engine_s_value_error_on_every_query
+ONLY IN after: tests/test_ragged_sequences.py::TestASampleMemberThatIsNotAnArray::test_a_traced_sample_runs_under_jit
+ONLY IN after: tests/test_ragged_sequences.py::TestASampleMemberThatIsNotAnArray::test_an_entries_index_member_may_still_be_a_list
+ONLY IN after: tests/test_ragged_sequences.py::TestASampleMemberThatIsNotAnArray::test_each_reader_refuses_it_and_the_fix_runs
+ONLY IN after: tests/test_ragged_sequences.py::TestASampleMemberThatIsNotAnArray::test_members_of_one_axis_at_W_empty_still_run
+ONLY IN after: tests/test_ragged_sequences.py::TestTheUniformBackend::test_E8_E9_the_fix_names_the_frame_s_widths
+ONLY IN after: tests/test_ragged_sequences.py::TestTheUniformBackend::test_F1_a_jax_array_or_a_tracer_as_a_store_is_one_array
+ONLY IN after: tests/test_ragged_sequences.py::TestTheUniformBackend::test_F1_to_F4_a_store_in_the_other_layout_s_form
+ONLY IN before: tests/test_ragged_sequences.py::TestTheUniformBackend::test_a_store_given_as_a_sequence_of_cores
+ONLY IN after: tests/test_sampling_uniform.py::TestTheCarriedCases::test_an_entries_index_at_W_0
+ONLY IN after: tests/test_sampling_uniform.py::TestTheCarriedCases::test_float_0_1_masks_are_the_boolean_masks
+ONLY IN after: tests/test_sampling_uniform.py::TestTheCarriedCases::test_the_uniform_one_hot_w_is_in_the_result_dtype
+ONLY IN after: tests/test_sampling_uniform.py::TestTheCarriedCases::test_unequal_padded_bond_widths
+nodes differing: 23

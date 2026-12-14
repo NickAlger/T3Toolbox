@@ -1,0 +1,5 @@
+t3toolbox/backend/data_preparation.py __all__: +['probe_data_block_norms', 'apply_data_block_norms', 'entries_data_block_norms', 'probe_rescale_direction', 'apply_rescale_direction', 'probe_rescale_coordinates', 'apply_rescale_coordinates'] -['data_block_norms', 'rescale_direction', 'rescale_coordinates']
+t3toolbox/backend/data_preparation.py imports: +['numbers', 't3toolbox.backend.contractions'] -[]
+t3toolbox/backend/jets.py __all__: +['probe_derivatives_to_taylor', 'apply_derivatives_to_taylor', 'probe_taylor_to_derivatives', 'apply_taylor_to_derivatives'] -['derivatives_to_taylor', 'taylor_to_derivatives']
+t3toolbox/backend/optimizers.py imports: +[] -['inspect']
+t3toolbox/fitting.py __all__: +['probe_derivatives_to_taylor', 'apply_derivatives_to_taylor', 'probe_taylor_to_derivatives', 'apply_taylor_to_derivatives', 'probe_data_block_norms', 'apply_data_block_norms', 'entries_data_block_norms', 'probe_rescale_direction', 'apply_rescale_direction', 'probe_rescale_coordinates', 'apply_rescale_coordinates'] -['derivatives_to_taylor', 'taylor_to_derivatives', 'data_block_norms', 'rescale_direction', 'rescale_coordinates']

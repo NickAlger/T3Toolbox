@@ -1,0 +1,12 @@
+added:
+  ('t3toolbox.backend.entries', 't3toolbox.backend.packing')
+  ('t3toolbox.backend.probing', 't3toolbox.backend.packing')
+  ('t3toolbox.backend.sampling_steps', 't3toolbox.backend.packing')
+  ('t3toolbox.backend.sampling_variables', 't3toolbox.backend.packing')
+  ('t3toolbox.manifold', 't3toolbox.backend.packing')
+  ('t3toolbox.tucker_tensor_train', 't3toolbox.backend.packing')
+  ('t3toolbox.uniform_tucker_tensor_train', 't3toolbox.backend.packing')
+removed:
+  ('t3toolbox.manifold', 't3toolbox.backend.jets')
+  ('t3toolbox.tucker_tensor_train', 't3toolbox.backend.jets')
+  ('t3toolbox.uniform_tucker_tensor_train', 't3toolbox.backend.jets')

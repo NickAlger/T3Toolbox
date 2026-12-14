@@ -1,0 +1,104 @@
+docs/glossary.md:113 MIRROR - **packed vectors** (`pack_vectors`, `unpack_vectors`, `pack_if_ragged`; also: packedness mirror). Mode vectors as one
+docs/uniform_equivalence_contract.md:95 MIRROR ## The vector I/O boundary — packedness mirror
+t3toolbox/backend/common.py:81 EITHER '''A per-site object in either of its two forms, ragged or packed, the same form in and out.
+t3toolbox/backend/data_preparation.py:573 EITHER scales:  typ.Union[typ.Sequence[NDArray], NDArray],     # len=d, elm_shape=(Ni,); or packed, shape=(d,N)
+t3toolbox/backend/jets.py:919 EITHER r:                RaggedOrPacked,                   # Y*: len=d, elm_shape=F+W+[K]+C+(Ni,); or packed
+t3toolbox/backend/jets.py:1485 EITHER ww:             RaggedOrPacked,             # V_i, len=d, elm_shape=W+(Ni,); or packed (d,)+W+(N,)
+t3toolbox/backend/jets.py:1487 EITHER ) -> RaggedOrPacked:                                # P_in_i⊗V_i, len=d, elm_shape=(2,)*m+W+(Ni,); or packed
+t3toolbox/backend/jets.py:1508 EITHER The point. len=d, elm_shape=W+(Ni,); or packed, shape=(d,)+W+(N,)
+t3toolbox/backend/jets.py:1515 EITHER The input jet. len=d, elm_shape=(2,)*m+W+(Ni,); or packed, shape=(d,)+(2,)*m+W+(N,)
+t3toolbox/backend/packing.py:886 AUTOPACK packed for a uniform frame, against ``(d,) + F + W + C + (N,)``); ``d`` shapes, a probe object read mode by mode, a
+t3toolbox/backend/ut3_operations.py:9 MIRROR packedness-mirror convention (user-facing ops mirror the input's packedness). ``pack_vectors`` and ``unpack_vectors``
+t3toolbox/backend/ut3_operations.py:145 MIRROR The input side of the sampling-op packedness mirror (:py:func:`is_packed`). ``len_P`` as in
+t3toolbox/backend/ut3_sampling.py:12 AUTOPACK (:py:func:`~t3toolbox.backend.sampling_variables.sampling_variables`), which packs a ragged sample, masks every
+t3toolbox/backend/ut3_sampling.py:13 MIRROR operand on entry and every output on exit. A probe output mirrors the sample's form: ragged in, ragged out;
+t3toolbox/backend/ut3_sampling.py:41 EITHER Vectors = typ.Union[typ.Sequence[NDArray], NDArray]   # one vector per mode: ragged, len=d; or packed, (d,)+...+(N,)
+t3toolbox/backend/ut3_sampling.py:56 EITHER ww:                Vectors,                      # input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed
+t3toolbox/backend/ut3_sampling.py:61 EITHER :py:func:`~t3toolbox.backend.apply.t3_apply`, one call of the engine on ``x`` wanting ``z`` (ragged or packed
+t3toolbox/backend/ut3_sampling.py:69 EITHER ww:                Vectors,                      # input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed
+t3toolbox/backend/ut3_sampling.py:72 MIRROR ) -> Vectors:                               # z: P⊗V_i*, MIRRORS ww: len=d, F+W+C+(Ni,); or packed
+t3toolbox/backend/ut3_sampling.py:75 EITHER sample's form: a ragged ``ww`` gives a ``len=d`` tuple sliced to the real widths, a packed ``ww`` the packed
+t3toolbox/backend/ut3_sampling.py:76 AUTOPACK array (zero padding). The engine packs a ragged ``ww`` (``len_P=len(order)``) and masks on entry and exit."""
+t3toolbox/backend/ut3_sampling.py:105 EITHER ww:                Vectors,                      # input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed
+t3toolbox/backend/ut3_sampling.py:122 EITHER ww:                Vectors,                      # input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed
+t3toolbox/backend/ut3_sampling.py:177 EITHER ww:                Vectors,                      # input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed
+t3toolbox/backend/ut3_sampling.py:182 MIRROR ) -> Vectors:                               # J x_dot: P⊗V_i*, MIRRORS ww: len=d, F+W+K+C+(Ni,); or packed
+t3toolbox/backend/ut3_sampling.py:195 EITHER ww:                Vectors,                      # input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed
+t3toolbox/backend/ut3_sampling.py:197 EITHER c:                 Vectors,                      # P*⊗V_i, len=d, F+W+[K]+C+(Ni,); or packed
+t3toolbox/backend/ut3_sampling.py:221 EITHER ww:                Vectors,                      # input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed
+t3toolbox/backend/ut3_sampling.py:223 EITHER c:                 Vectors,                      # P*⊗V_i, len=d, F+W+C+(Ni,); or packed
+t3toolbox/backend/ut3_sampling.py:274 EITHER ww:                Vectors,                      # input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed
+t3toolbox/backend/utv_sampling.py:12 MIRROR mirrors the sample's form.
+t3toolbox/backend/utv_sampling.py:26 EITHER Vectors = typ.Union[typ.Sequence[NDArray], NDArray]   # one vector per mode: ragged, len=d; or packed, (d,)+...+(N,)
+t3toolbox/backend/utv_sampling.py:42 EITHER ww:                Vectors,                      # input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed
+t3toolbox/backend/utv_sampling.py:45 MIRROR ) -> Vectors:                               # Jp: P⊗V_i*, MIRRORS ww: len=d, F+W+K+C+(Ni,); or packed
+t3toolbox/backend/utv_sampling.py:49 EITHER sample's form: ragged ``ww`` in, ``len=d`` tuple out; packed in, packed out."""
+t3toolbox/backend/utv_sampling.py:60 EITHER ww:                Vectors,                      # input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed
+t3toolbox/backend/utv_sampling.py:117 EITHER ww:                Vectors,                      # input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed
+t3toolbox/backend/utv_sampling.py:119 EITHER c:                 Vectors,                      # P*⊗V_i, len=d, F+W+[K]+C+(Ni,); or packed
+t3toolbox/backend/utv_sampling.py:137 EITHER ww:                Vectors,                      # input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed
+t3toolbox/fitting.py:78 BATCHTIER from t3toolbox.backend.fitting import LeastSquaresOracle, LeastSquaresBatch   # one class each, both tiers
+t3toolbox/fitting.py:386 AUTOPACK The **uniform** layer is the same call with a uniform ``x`` (and a uniform geometry); the batch is packed for it:
+t3toolbox/fitting.py:585 REMOVED def _is_packed(batch) -> bool:
+t3toolbox/fitting.py:601 AUTOPACK :py:func:`~t3toolbox.backend.uniform_fitting.pack_batch`. A batch already packed for a uniform ``x`` is neither
+t3toolbox/fitting.py:606 REMOVED packed = uniform and _is_packed(batch)
+t3toolbox/fitting.py:662 AUTOPACK It checks the batch (``batch.check``, when the batch has it), packs it for a uniform ``x``, and in safe
+t3toolbox/optimizers.py:12 AUTOPACK (3) packs the batch for a uniform ``x0``, (4) calls the backend optimizer on the raw cores, and (5) re-wraps the
+t3toolbox/optimizers.py:106 AUTOPACK work), x0's reduction to minimal ranks, the backend geometry, the batch packed for a uniform x0 (the reduction
+t3toolbox/optimizers.py:377 AUTOPACK batch's kind and jet shape, checked on each draw (another raises a ``ValueError``); ragged, it is packed for a
+t3toolbox/optimizers.py:874 AUTOPACK if val_batch is not None:                        # checked (structural, before any work) and packed for a uniform x0
+t3toolbox/tucker_tensor_train.py:64 REMOVED def _as_index(
+t3toolbox/uniform_manifold.py:553 EITHER ww:                typ.Sequence[NDArray],      # input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed
+t3toolbox/uniform_manifold.py:556 MIRROR ) -> typ.Sequence[NDArray]:                            # Jp: P⊗V_i*, MIRRORS ww: len=d, F+W+K+C+(Ni,); or packed
+t3toolbox/uniform_manifold.py:559 EITHER the sample's form: a ragged ``ww`` gives ``d`` ragged-width vectors, stacked ``F+W+K+C``; a packed ``ww``
+t3toolbox/uniform_manifold.py:581 REMOVED ut3._check_sample('probe', order, ww, self.shape)
+t3toolbox/uniform_manifold.py:586 EITHER ww:                typ.Sequence[NDArray],      # input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed
+t3toolbox/uniform_manifold.py:607 REMOVED ut3._check_sample('apply', order, ww, self.shape)
+t3toolbox/uniform_manifold.py:612 AUTOPACK index:             NDArray,                    # index^d, shape=(d,)+W, int (a nested list is converted)
+t3toolbox/uniform_manifold.py:629 REMOVED index = t3._as_index(index)
+t3toolbox/uniform_manifold.py:630 REMOVED ut3._check_sample('entries', (), index, self.shape)
+t3toolbox/uniform_manifold.py:636 EITHER ww:                typ.Sequence[NDArray],      # input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed
+t3toolbox/uniform_manifold.py:638 EITHER c:                 typ.Sequence[NDArray],      # P*⊗V_i, len=d, F+W+[K]+C+(Ni,); or packed
+t3toolbox/uniform_manifold.py:677 REMOVED ut3._check_sample('probe', order, ww, frame.shape)
+t3toolbox/uniform_manifold.py:684 EITHER ww:                typ.Sequence[NDArray],      # input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed
+t3toolbox/uniform_manifold.py:695 REMOVED ut3._check_sample('apply', order, ww, frame.shape)
+t3toolbox/uniform_manifold.py:702 AUTOPACK index:             NDArray,                    # index^d, shape=(d,)+W, int (a nested list is converted)
+t3toolbox/uniform_manifold.py:711 REMOVED index = t3._as_index(index)
+t3toolbox/uniform_manifold.py:712 REMOVED ut3._check_sample('entries', (), index, frame.shape)
+t3toolbox/uniform_tucker_tensor_train.py:52 REMOVED def _check_sample(
+t3toolbox/uniform_tucker_tensor_train.py:55 EITHER sample:  typ.Union[Sequence[NDArray], NDArray],   # ragged (len=d) or packed ((d,)+F_in+W+(N,)) input jets;
+t3toolbox/uniform_tucker_tensor_train.py:56 REMOVED #   or the index, one array (d,)+W (from _as_index)
+t3toolbox/uniform_tucker_tensor_train.py:407 AUTOPACK index:             NDArray,                    # index^d, shape=(d,)+W, int (a nested list is converted)
+t3toolbox/uniform_tucker_tensor_train.py:425 REMOVED index = t3._as_index(index)
+t3toolbox/uniform_tucker_tensor_train.py:426 REMOVED _check_sample('entries', (), index, self.shape)
+t3toolbox/uniform_tucker_tensor_train.py:431 EITHER ww:                Sequence[NDArray],          # input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed
+t3toolbox/uniform_tucker_tensor_train.py:452 REMOVED _check_sample('apply', order, ww, self.shape)
+t3toolbox/uniform_tucker_tensor_train.py:457 EITHER ww:                Sequence[NDArray],          # input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed
+t3toolbox/uniform_tucker_tensor_train.py:460 MIRROR ) -> Sequence[NDArray]:                                # z: P⊗V_i*, MIRRORS ww: len=d, F+W+C+(Ni,); or packed
+t3toolbox/uniform_tucker_tensor_train.py:463 EITHER ragged ``ww`` in, a ``len=d`` tuple out; packed ``(d,)+F_in+W+(N,)`` in, the packed array out.
+t3toolbox/uniform_tucker_tensor_train.py:489 REMOVED _check_sample('probe', order, ww, self.shape)
+t3toolbox/uniform_tucker_tensor_train.py:495 EITHER ww:                Sequence[NDArray],          # input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed
+t3toolbox/uniform_tucker_tensor_train.py:533 REMOVED _check_sample('apply', order, ww, self.shape)
+t3toolbox/uniform_tucker_tensor_train.py:539 AUTOPACK index:             NDArray,                    # index^d, shape=(d,)+W, int (a nested list is converted)
+t3toolbox/uniform_tucker_tensor_train.py:546 REMOVED index = t3._as_index(index)
+t3toolbox/uniform_tucker_tensor_train.py:547 REMOVED _check_sample('entries', (), index, self.shape)
+t3toolbox/uniform_tucker_tensor_train.py:553 EITHER ww:                Sequence[NDArray],          # input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed
+t3toolbox/uniform_tucker_tensor_train.py:555 EITHER c:                 Sequence[NDArray],          # P*⊗V_i, len=d, F+W+[K]+C+(Ni,); or packed
+t3toolbox/uniform_tucker_tensor_train.py:562 REMOVED _check_sample('probe', order, ww, self.shape)
+t3toolbox/uniform_tucker_tensor_train.py:569 EITHER ww:                Sequence[NDArray],          # input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed
+t3toolbox/uniform_tucker_tensor_train.py:574 MIRROR ) -> Sequence[NDArray]:                                # J x_dot: P⊗V_i*, MIRRORS ww: len=d, F+W+K+C+(Ni,); or
+t3toolbox/uniform_tucker_tensor_train.py:579 MIRROR never read. Mirrors the sample's form, as :py:meth:`probe`."""
+t3toolbox/uniform_tucker_tensor_train.py:580 REMOVED _check_sample('probe', order, ww, self.shape)
+t3toolbox/uniform_tucker_tensor_train.py:586 EITHER ww:                Sequence[NDArray],          # input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed
+t3toolbox/uniform_tucker_tensor_train.py:588 EITHER c:                 Sequence[NDArray],          # P*⊗V_i, len=d, F+W+C+(Ni,); or packed
+t3toolbox/uniform_tucker_tensor_train.py:598 REMOVED _check_sample('probe', order, ww, self.shape)
+t3toolbox/uniform_tucker_tensor_train.py:605 EITHER ww:                Sequence[NDArray],          # input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed
+t3toolbox/uniform_tucker_tensor_train.py:615 REMOVED _check_sample('apply', order, ww, self.shape)
+t3toolbox/uniform_tucker_tensor_train.py:621 EITHER ww:                Sequence[NDArray],          # input jets: P_in_i⊗V_i, len=d, F_in_i+W+(Ni,); or packed
+t3toolbox/uniform_tucker_tensor_train.py:633 REMOVED _check_sample('apply', order, ww, self.shape)
+t3toolbox/uniform_tucker_tensor_train.py:640 AUTOPACK index:             NDArray,                    # index^d, shape=(d,)+W, int (a nested list is converted)
+t3toolbox/uniform_tucker_tensor_train.py:648 REMOVED index = t3._as_index(index)
+t3toolbox/uniform_tucker_tensor_train.py:649 REMOVED _check_sample('entries', (), index, self.shape)
+t3toolbox/uniform_tucker_tensor_train.py:655 AUTOPACK index:             NDArray,                    # index^d, shape=(d,)+W, int (a nested list is converted)
+t3toolbox/uniform_tucker_tensor_train.py:665 REMOVED index = t3._as_index(index)
+t3toolbox/uniform_tucker_tensor_train.py:666 REMOVED _check_sample('entries', (), index, self.shape)

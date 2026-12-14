@@ -1,0 +1,72 @@
+baseline: 1977 nodes {'PASSED': 1971, 'SKIPPED': 5, 'SUBPASSED': 92043, 'XFAIL': 1}
+new:      1997 nodes {'PASSED': 1991, 'SKIPPED': 5, 'SUBPASSED': 92293, 'XFAIL': 1}
+  tests/test_data_preparation.py::TestRescaleCoordinates::test_the_methods_raise_on_scales_of_the_wrong_form
+      baseline {'SUBPASSED': 2, 'PASSED': 1}
+      new      {'SUBPASSED': 6, 'PASSED': 1}
+  tests/test_frontend_sampling.py::TestTheChecks::test_a_malformed_sample_raises
+      baseline {'SUBPASSED': 64, 'PASSED': 1}
+      new      {'SUBPASSED': 68, 'PASSED': 1}
+  tests/test_optimizers_frontend.py::TestReview4aChecks::test_the_batch_is_checked_where_it_enters
+      baseline {'SUBPASSED': 4, 'PASSED': 1}
+      new      {'SUBPASSED': 7, 'PASSED': 1}
+  tests/test_packed_frontend.py::TestAFitAtAPaddedWidth::test_the_fit_at_a_padded_width_is_the_fit_on_the_real_modes
+      baseline {}
+      new      {'SUBPASSED': 4, 'PASSED': 1}
+  tests/test_packed_frontend.py::TestARaggedMethodGivenAPackedVectors::test_a_packed_vectors_is_told_its_unpack
+      baseline {}
+      new      {'SUBPASSED': 10, 'PASSED': 1}
+  tests/test_packed_frontend.py::TestARaggedMethodGivenAPackedVectors::test_one_bare_array_and_a_dict_keep_their_words
+      baseline {}
+      new      {'SUBPASSED': 20, 'PASSED': 1}
+  tests/test_packed_frontend.py::TestARaggedMethodGivenAPackedVectors::test_the_old_call_form
+      baseline {}
+      new      {'SUBPASSED': 10, 'PASSED': 1}
+  tests/test_packed_frontend.py::TestAUniformFitNamesNoBackendModule::test_probe_and_entries
+      baseline {}
+      new      {'SUBPASSED': 2, 'PASSED': 1}
+  tests/test_packed_frontend.py::TestEveryUniformMethod::test_entries_methods
+      baseline {}
+      new      {'SUBPASSED': 38, 'PASSED': 1}
+  tests/test_packed_frontend.py::TestTheLocalModel::test_a_uniform_probe_model
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_packed_frontend.py::TestTheLocalModel::test_apply_and_entries_models_return_arrays
+      baseline {}
+      new      {'SUBPASSED': 2, 'PASSED': 1}
+  tests/test_packed_frontend.py::TestTheRefusals::test_I1_to_I3_and_the_engine_s_rows
+      baseline {}
+      new      {'SUBPASSED': 42, 'PASSED': 1}
+  tests/test_packed_frontend.py::TestTheRefusals::test_U1_to_U3
+      baseline {}
+      new      {'SUBPASSED': 64, 'PASSED': 1}
+  tests/test_packed_frontend.py::TestTheRefusals::test_U7
+      baseline {}
+      new      {'SUBPASSED': 6, 'PASSED': 1}
+  tests/test_packed_frontend.py::TestTheRefusals::test_the_hessians_read_c_before_the_directions
+      baseline {}
+      new      {'SUBPASSED': 3, 'PASSED': 1}
+  tests/test_packed_frontend.py::TestTheRefusals::test_the_order_of_the_checks
+      baseline {}
+      new      {'SUBPASSED': 7, 'PASSED': 1}
+  tests/test_packed_frontend.py::TestTheReleasedFormOnAUniformStart::test_a_malformed_old_form_is_refused_in_the_checker_s_words
+      baseline {}
+      new      {'SUBPASSED': 5, 'PASSED': 1}
+  tests/test_packed_frontend.py::TestTheReleasedFormOnAUniformStart::test_a_packed_sample_gives_2026_5_0_s_fitted_tensor
+      baseline {}
+      new      {'SUBPASSED': 6, 'PASSED': 1}
+  tests/test_packed_frontend.py::TestTheReleasedFormOnAUniformStart::test_a_start_padded_wider_and_the_refusals
+      baseline {}
+      new      {'SUBPASSED': 3, 'PASSED': 1}
+  tests/test_packed_frontend.py::TestTheReleasedFormOnAUniformStart::test_adam_on_a_manifold_geometry_runs_and_descends
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_packed_frontend.py::TestTheReleasedFormOnAUniformStart::test_an_old_draw_and_a_validation_batch_on_a_start_padded_wider
+      baseline {}
+      new      {'SUBPASSED': 2, 'PASSED': 1}
+  tests/test_packed_frontend.py::TestWhereABatchEnters::test_a_user_batch_passes_unread_to_the_user_s_oracle
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_packed_frontend.py::TestWhereABatchEnters::test_the_rows
+      baseline {}
+      new      {'SUBPASSED': 15, 'PASSED': 1}
+23 nodes differ

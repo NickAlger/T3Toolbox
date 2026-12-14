@@ -1,0 +1,42 @@
+--- t3_probe(x, ww, order)
+good                               -> Bindings(C=(2,), F_in_i=((), (), ()), N_i=(4, 5, 6), W=(7,), d=3, n_i=(2, 3, 2), r_i=(1, 2, 2, 1))
+good, a jet axis                   -> Bindings(C=(2,), F_in_i=((2,), (2,), (2,)), N_i=(4, 5, 6), W=(7,), d=3, n_i=(2, 3, 2), r_i=(1, 2, 2, 1))
+ww too short                       -> ValueError: t3_probe: ww has len = 2, but d = 3 (from x.tucker_cores)  [contract: len=d, elm_shape=F_in_i+W+(N_i,)]
+mode size                          -> ValueError: t3_probe: ww[2] and x.tucker_cores[2] disagree on N[2].
+    ww[2]              has shape (7, 9)     so N[2] = 9   [len=d, elm_shape=F_in_i+W+(N_i,)]
+    x.tucker_cores[2]  has shape (2, 2, 6)  so N[2] = 6   [len=d, elm_shape=C+(n_i,N_i)]
+W differs by mode                  -> ValueError: t3_probe: ww[2] and ww[0] disagree on W.
+    ww[2]  has shape (8, 6)  so W = (8,)   [len=d, elm_shape=F_in_i+W+(N_i,)]
+    ww[0]  has shape (7, 4)  so W = (7,)   [len=d, elm_shape=F_in_i+W+(N_i,)]
+ndim differs by mode               -> ValueError: t3_probe: ww[2] has shape (3, 7, 6), 3 axes: the wrong number for its contract, where F_in_i has 0, W has 1 (from the arguments before it)  [contract: len=d, elm_shape=F_in_i+W+(N_i,)]
+packed ww                          -> TypeError: t3_probe: ww must be a tuple or a list of arrays; got one array of shape (3, 7, 6)  [contract: len=d, elm_shape=F_in_i+W+(N_i,)]
+cores swapped                      -> ValueError: t3_probe: x.tt_cores[0] has shape (2, 2, 4), 3 axes: the wrong number for its contract, where C has 2 (from the arguments before it)  [contract: len=d, elm_shape=C+(r_i,n_i,r_(i+1))]
+    the call fits if the parts of x are read in the order (tt_cores, tucker_cores): it is (tucker_cores, tt_cores). Were they given out of order?
+bond mismatch                      -> ValueError: t3_probe: x.tt_cores[2] and x.tt_cores[1] disagree on r[2].
+    x.tt_cores[2]  has shape (2, 2, 2, 1)  so r[2] = 2   [len=d, elm_shape=C+(r_i,n_i,r_(i+1))]
+    x.tt_cores[1]  has shape (2, 2, 3, 1)  so r[2] = 1   [len=d, elm_shape=C+(r_i,n_i,r_(i+1))]
+stack mismatch                     -> ValueError: t3_probe: x.tucker_cores[1] and x.tucker_cores[0] disagree on C.
+    x.tucker_cores[1]  has shape (2, 3, 5)  so C = (2,)   [len=d, elm_shape=C+(n_i,N_i)]
+    x.tucker_cores[0]  has shape (1, 2, 4)  so C = (1,)   [len=d, elm_shape=C+(n_i,N_i)]
+--- tv_probe(frame, variations, ww)
+good, K=()                         -> Bindings(C=(), F_in_i=((), (), ()), K=(), N_i=(4, 5, 6), W=(7,), d=3, nD_i=(2, 3, 2), nU_i=(2, 3, 2), rL_i=(1, 2, 2, 1), rR_i=(1, 2, 2, 1))
+good, K=(3,)                       -> Bindings(C=(), F_in_i=((), (), ()), K=(3,), N_i=(4, 5, 6), W=(7,), d=3, nD_i=(2, 3, 2), nU_i=(2, 3, 2), rL_i=(1, 2, 2, 1), rR_i=(1, 2, 2, 1))
+--- check_probe_data(y, sample, order, stack_shape)
+good                               -> Bindings(C=(), F=(3,), F_in_i=((2,), (2,), (2,)), N_i=(4, 5, 6), W=(7,), d=3)
+good, shared over C                -> Bindings(C=(2,), F=(3,), F_in_i=((2,), (2,), (2,)), N_i=(4, 5, 6), W=(7,), d=3)
+wrong box                          -> ValueError: check_probe_data: y[0], of shape (2, 7, 4), has the axes F = (2,), but F = (3,) (from given)  [contract: len=d, elm_shape=F+W+~C+(N_i,)]
+C neither 1 nor 2                  -> ValueError: check_probe_data: y[0], of shape (3, 7, 5, 4), has the axes ~C = (5,); each must be 1 or its size in C = (2,) (from given)
+two patterns of size-1 C           -> ValueError: check_probe_data: y[1] and y[0] disagree on ~C@y.
+    y[1]  has shape (3, 7, 2, 5)  so ~C@y = (2,)   [len=d, elm_shape=F+W+~C+(N_i,)]
+    y[0]  has shape (3, 7, 1, 4)  so ~C@y = (1,)   [len=d, elm_shape=F+W+~C+(N_i,)]
+--- an underdetermined split: contract("WCo,WCa->Cao")
+no len                             -> Bindings(W+C=(5, 2), a=6, o=3)
+no len, ask for W                  -> ValueError: the shapes do not say where W+C splits: give len_W or len_C
+len_W=1                            -> Bindings(C=(2,), W=(5,), a=6, o=3)
+--- a uniform mask
+HOST bool                          -> Bindings(C=(), d1=4, r=3)
+float mask                         -> ValueError: f: mask must have a bool dtype; got float64  [contract: shape=(d1,)+C+(r,), HOST bool]
+--- cost per call (d=3)
+match_shapes, t3_probe contract:   7.4 us
+match_shapes, tv_probe contract:   11.9 us
+t3_probe itself (tiny arrays):     1588.0 us

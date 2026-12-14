@@ -1,0 +1,81 @@
+# F14 scan (2026-12-02 night): k4/f14_select.py --all on the prototype (proto_edit + r1 + r2 --shim); 69 nodes run, -v -n 2
+# run: ============= 20 failed, 67 passed, 861 subtests passed in 12.99s ==============
+# nodes selected:
+tests/test_aligned_padded_frame_frontend.py::TestHintDispatch::test_the_errors
+tests/test_conftest_guard.py::TestSubTestLabelsAreBuiltins::test_numpy_labels_raise
+tests/test_contractions_interpreter.py::TestErrorsAndValidation::test_bad_keyword_arguments_raise
+tests/test_data_metric.py::TestValues::test_probe_ragged_with_a_tuple_and_with_an_array_weight
+tests/test_data_metric.py::TestTheThreeMetrics::test_every_argument_is_required
+tests/test_data_preparation.py::TestEqualizing::test_the_block_norms_are_the_norms_of_the_blocks
+tests/test_data_preparation.py::TestRescaleDirection::test_no_jets_entries_an_unknown_kind_and_an_integer_order_raise
+tests/test_data_preparation.py::TestRescaleCoordinates::test_entries_an_unknown_kind_and_an_integer_order_raise
+tests/test_dispatch.py::TestDispatch::test_the_checkers_run_under_jit
+tests/test_engine_data_space.py::TestTheCheck::test_other_forms_raise
+tests/test_engine_data_space.py::TestTheCheck::test_the_block_weight_has_the_block_shape_exactly
+tests/test_equality_semantics.py::TestExplicitEqOperator::test_eq_raises_hash_raises_identity_holds
+tests/test_equality_semantics.py::TestExplicitEqOperator::test_value_equal_copies_still_raise
+tests/test_frontend_sampling.py::TestTheChecks::test_a_malformed_sample_raises
+tests/test_frontend_sampling.py::TestTheChecks::test_an_integer_order_raises_a_type_error
+tests/test_frontend_sampling.py::TestTheChecks::test_a_direction_is_a_pair_of_core_sequences
+tests/test_held_variables.py::TestHeldVariables::test_an_unknown_name_raises
+tests/test_held_variables.py::TestHeldVariables::test_with_values_returns_a_new_record
+tests/test_held_variables.py::TestHeldVariables::test_equality_is_refused
+tests/test_jet_contract.py::TestStrictness::test_the_jet_shape_is_a_tuple_of_nonnegative_integers
+tests/test_jet_contract.py::TestStructure::test_over_orders_and_order_have_no_default_and_over_orders_two_values
+tests/test_jet_contract.py::TestStructure::test_lens_must_be_the_record
+tests/test_jet_contract.py::TestGroupLengths::test_fields_in_order
+tests/test_least_squares_oracle.py::TestTheEngineAdditions::test_computed_names_raises_as_the_engine
+tests/test_least_squares_oracle.py::TestTheBatch::test_check
+tests/test_least_squares_oracle.py::TestTheOracle::test_value_hash_and_equality
+tests/test_least_squares_oracle.py::TestTheBatchConstructor::test_the_kind_and_the_order
+tests/test_least_squares_oracle.py::TestTheBatchConstructor::test_the_fields_after_y_are_keywords
+tests/test_manifold.py::TestManifold::test_metadata_repr_validate
+tests/test_manifold.py::TestCorewiseRetractFrameGuard::test_tangent_truediv
+tests/test_manifold.py::TestGaugeOperandScale::test_jax_round_trip_reverts_to_self_relative
+tests/test_optimizers_frontend.py::TestFrontendHeadsAndKeywords::test_newton_cg_misspelt_option_raises_before_setup
+tests/test_optimizers_frontend.py::TestFrontendHeadsAndKeywords::test_newton_cg_timing_must_be_a_bool
+tests/test_oracle_data_space.py::TestCheckBatch::test_each_part_wrong_with_both_weights
+tests/test_oracle_data_space.py::TestTheOraclesOwnSums::test_the_engine_s_rule_when_the_engine_is_not_asked
+tests/test_packing.py::TestFormOf::test_anything_else_raises_a_type_error
+tests/test_packing.py::TestNeitherForm::test_each_function_refuses_it_in_its_own_words
+tests/test_packing.py::TestCheckVectors::test_shape_and_order
+tests/test_packing.py::TestCheckData::test_the_library_z_at_one_sample_passes_its_checker
+tests/test_packing.py::TestCheckFullWeight::test_every_other_full_weight_raises
+tests/test_packing.py::TestRaggedOrPacked::test_mixed_forms_raise_a_type_error
+tests/test_ragged_sequences.py::TestTheRefusals::test_the_table
+tests/test_ragged_sequences.py::TestTheRefusals::test_the_fix_is_named
+tests/test_ragged_sequences.py::TestTheRefusals::test_the_ambient_transposes_read_the_form_first
+tests/test_ragged_sequences.py::TestRaggedFacesRefuseAUniformObject::test_each_refuses_a_uniform_object_naming_its_twin
+tests/test_ragged_sequences.py::TestTheUniformLayer::test_the_frontend_takes_either_form
+tests/test_sampling_definitions.py::TestTheTwoWeights::test_a_weight_of_another_form_raises
+tests/test_sampling_definitions.py::TestTheTwoWeights::test_data_of_another_form_raises
+tests/test_sampling_definitions.py::TestStructure::test_what_cannot_be_run_raises
+tests/test_sampling_definitions.py::TestDenseFunctions::test_the_jet_shape_is_a_tuple
+tests/test_sampling_definitions.py::TestInputJets::test_affine_jet_promotes_and_checks_only_the_shapes
+tests/test_sampling_graph.py::TestChecks::test_an_unknown_kind_or_name_raises
+tests/test_sampling_graph.py::TestChecks::test_the_jet_shape
+tests/test_sampling_graph.py::TestChecks::test_a_held_variable_of_a_wrong_form_raises
+tests/test_sampling_uniform.py::TestTheIndex::test_the_index_has_one_row_per_mode_on_both_layouts
+tests/test_sharing.py::TestSharedGeometryLayerGuards::test_wrong_layer_point_and_frame_raise
+tests/test_transposes_typed.py::TestTheSignatures::test_the_old_keyword_is_refused
+tests/test_tucker_tensor_train.py::TestScalarOperatorSymmetry::test_rmul_and_truediv
+tests/test_uniform_manifold.py::TestUniformManifoldGeometry::test_project_ambient_dense_raises
+tests/test_uniform_tucker_tensor_train.py::TestUniformTuckerTensorTrain::test_t3svd_has_no_rtol_atol
+tests/test_uniform_tucker_tensor_train.py::TestStructuralGuards::test_mul_is_scalar_only
+tests/test_uniform_tucker_tensor_train.py::TestStructuralGuards::test_truediv_is_scalar_only
+tests/backend/test_geometry.py::TestParametersMustBeFields::test_a_hand_written_init_is_rejected
+tests/backend/test_geometry.py::TestParametersMustBeFields::test_a_missing_dataclass_decorator_is_rejected
+tests/backend/test_geometry.py::TestAuxKeyHygiene::test_jax_array_field_raises_clearly
+tests/backend/test_optimizer_display.py::TestFormatter::test_no_unweighted_figure
+tests/backend/test_padded_start.py::TestOversampledRanks::test_structural_errors
+tests/backend/test_padded_start.py::TestOversampledRanks::test_array_structural_errors
+tests/backend/test_uniform_padded_frame.py::TestStartStructuralErrors::test_target_ranks
+# container refusals of the uniform frontend recorded inside those nodes (count, node, refuser):
+      5 tests/test_frontend_sampling.py::TestTheChecks::test_a_direction_is_a_pair_of_core_sequences	_require_packed
+     12 tests/test_frontend_sampling.py::TestTheChecks::test_a_malformed_sample_raises	_require_packed
+      1 tests/test_frontend_sampling.py::TestTheChecks::test_an_integer_order_raises_a_type_error	_require_packed
+      3 tests/test_ragged_sequences.py::TestTheUniformLayer::test_the_frontend_takes_either_form	_require_index_array
+# red among them:
+      5 tests/test_frontend_sampling.py::TestTheChecks::test_a_direction_is_a_pair_of_core_sequences
+     12 tests/test_frontend_sampling.py::TestTheChecks::test_a_malformed_sample_raises
+      3 tests/test_ragged_sequences.py::TestTheUniformLayer::test_the_frontend_takes_either_form

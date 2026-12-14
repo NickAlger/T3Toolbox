@@ -3,7 +3,7 @@
 The showcase example for **shared Tucker factors** (SF-T3, ``docs/sharing.md``): when groups of
 modes play symmetric roles, tying their Tucker factors (``sharing=``) removes parameters without
 removing anything the target needs -- and under noise, the smaller model wins. We run the SAME
-rank-continuation fit twice, differing ONLY in the geometry (``shared_manifold(sharing)`` vs plain
+rank-continuation fit twice, differing ONLY in the geometry (``shared(MANIFOLD, sharing)`` vs plain
 ``MANIFOLD``), and compare what each achieves before overfitting.
 
 The target
@@ -37,7 +37,7 @@ rank-continuation policy (``continuation_ranks`` + zero-padded ``resize`` warm s
 Newton stop referenced to the zero tensor of its ranks -- the library default, ``docs/rank_continuation.md``),
 and Newton budget. The only difference:
 
-* **shared**   -- ``shared_manifold((0,0,0,1,1))``, with ``sharing=`` threaded through
+* **shared**   -- ``shared(MANIFOLD, (0,0,0,1,1))``, with ``sharing=`` threaded through
   ``continuation_ranks`` / ``resize`` (a group's Tucker edges are ONE edge: one condition number
   ``kappa_g`` from the group spectrum, one growth decision group-wide, the group ceiling in
   useless-rank removal); every iterate keeps ONE factor array per group.
@@ -57,8 +57,9 @@ import numpy as np
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.manifold as t3m
 import t3toolbox.optimizers as optimizers
-import t3toolbox.shared_geometry as sg
-import t3toolbox.backend.sampling_derivatives as pd   # dense ground-truth jets (data generation only)
+from t3toolbox.backend.sampling.probing import dense_probe   # dense ground-truth jets (data generation only)
+from t3toolbox.fitting import (affine_jet, probe_taylor_to_derivatives, prepare_probe_derivative_data,
+                               LeastSquaresOracle, LeastSquaresBatch)
 
 
 # --------------------------------------------------------------------------------------------------
@@ -94,10 +95,9 @@ def unit_vectors(M, shape, rng):
 
 
 def dense_jets(T, ww, pp, order):
-    """Ground-truth probe-derivative jets of the dense target (data generation only)."""
-    M, d = ww[0].shape[0], len(ww)
-    per = [pd.dense_probe_derivatives([w[s] for w in ww], [p[s] for p in pp], T, order) for s in range(M)]
-    return [np.stack([per[s][i] for s in range(M)], axis=1) for i in range(d)]
+    """Ground-truth probe-derivative jets of the dense target (data generation only): ``dense_probe`` at the
+    input jet of the line ``ww + s pp``, its Taylor coefficients turned into derivatives (slot ``t`` times ``t!``)."""
+    return list(probe_taylor_to_derivatives((order,), dense_probe(T, affine_jet(ww, pp), (order,))))
 
 
 def order_rms(data, order):
@@ -122,16 +122,19 @@ def continuation_fit(geometry, sharing, label, T, T_norm, ww_tr, pp_tr, data_tr,
     print(header)
     print("-" * len(header))
     X = t3.TuckerTensorTrain.zeros(SHAPE, (1,) * len(SHAPE), (1,) * (len(SHAPE) + 1))
+    y_tr, block, _ = prepare_probe_derivative_data((ORDER,), data_tr, np.tile(omega, (len(SHAPE), 1)))
+    batch = LeastSquaresBatch('probe', (ORDER,), affine_jet(ww_tr, pp_tr), y_tr, block_weight=block)
     records = []
     for level in range(MAX_LEVELS):
         # No reference bookkeeping: each level's Newton stop is relative to the gradient at the zero tensor
         # of that level's ranks (the default g0_reference), not to the deflated warm-start gradient.
-        X, stats = optimizers.newton_cg(geometry, 'probe_derivatives', (ww_tr, pp_tr),
-                                        data_tr, X, order=ORDER, weight=omega, max_newton=MAX_NEWTON)
+        X, stats = optimizers.newton_cg(geometry, LeastSquaresOracle(), batch, X, max_newton=MAX_NEWTON)
         dof = t3m.manifold_dim((SHAPE, X.tucker_ranks, X.tt_ranks), sharing=sharing)
-        tr_e = weighted_misfit([np.asarray(z) for z in X.probe_derivatives(ww_tr, pp_tr, ORDER)],
+        tr_e = weighted_misfit([np.asarray(z) for z in probe_taylor_to_derivatives(
+                                   (ORDER,), X.probe(affine_jet(ww_tr, pp_tr), (ORDER,)))],
                                data_tr, omega)
-        va_e = weighted_misfit([np.asarray(z) for z in X.probe_derivatives(ww_va, pp_va, ORDER)],
+        va_e = weighted_misfit([np.asarray(z) for z in probe_taylor_to_derivatives(
+                                   (ORDER,), X.probe(affine_jet(ww_va, pp_va), (ORDER,)))],
                                data_va_clean, omega)
         true_e = float(np.linalg.norm(np.asarray(X.to_dense()) - T)) / T_norm
         records.append(dict(level=level, tucker=X.tucker_ranks, tt=X.tt_ranks, dof=dof,
@@ -195,8 +198,8 @@ def main():
 
     # ---- the two continuation runs ------------------------------------------------------------------
     args = (T, T_norm, ww_tr, pp_tr, data_tr, ww_va, pp_va, data_va_clean, omega, n_eq)
-    print(f"SHARED fit: shared_manifold({SHARING}) -- one Tucker factor per group, every iterate tied")
-    rec_s = continuation_fit(sg.shared_manifold(SHARING), SHARING, 'shared', *args)
+    print(f"SHARED fit: shared(MANIFOLD, {SHARING}) -- one Tucker factor per group, every iterate tied")
+    rec_s = continuation_fit(t3m.shared(t3m.MANIFOLD, SHARING), SHARING, 'shared', *args)
     print(f"\nUNSHARED fit: plain MANIFOLD on the same data")
     rec_u = continuation_fit(t3m.MANIFOLD, None, 'unshared', *args)
 

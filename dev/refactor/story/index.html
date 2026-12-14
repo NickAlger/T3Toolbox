@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The story of the refactor</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="page">
+  <nav class="top"><span>T3Toolbox · dev/refactor/story</span><span>2026-11-15 to 2026-12-05</span></nav>
+  <p class="kicker">A narrative history</p>
+  <h1>The story of the refactor</h1>
+  <p class="lede">Three weeks in which the sampling layer of T3Toolbox was taken apart and rebuilt around one
+  idea, three further arcs grew out of it, and the way the work was done became a subject of its own.</p>
+</header>
+<main>
+  <p>On 2026-11-15, the day release 2026.5.0 went to PyPI, the maintainer decided that the next piece of work
+  would be a deliberate, breaking redesign of how the library evaluates a tensor without forming it. This is an
+  account of what followed, up to the evening of 2026-12-05, when he closed the last building session and set
+  the notes in order.</p>
+
+  <p>It is written to be read from start to finish: nine chapters, about two hours in all. It tells the planning as well as the
+  building, what was decided and why, and also what went wrong. The complete facts are in the reference
+  documents one folder up (<code>dev/refactor/</code>, starting from <code>README.md</code>); each chapter ends
+  by saying where its records are.</p>
+
+  <figure>
+    <svg viewBox="0 0 720 150" role="img" aria-label="Timeline of the refactor, 15 November to 5 December 2026">
+      <style>
+        .ax { stroke: currentColor; stroke-width: 1; opacity: 0.35; }
+        .bar { fill: currentColor; opacity: 0.78; }
+        .soft { fill: currentColor; opacity: 0.32; }
+        .lab { font: 11px -apple-system, "Segoe UI", Arial, sans-serif; fill: currentColor; }
+        .tick { font: 10px -apple-system, "Segoe UI", Arial, sans-serif; fill: currentColor; opacity: 0.65; }
+      </style>
+      <!-- x: 2026-11-15 at 150, 2026-12-05 at 690; 27 px a day -->
+      <line class="ax" x1="150" y1="128" x2="700" y2="128"/>
+      <g class="tick">
+        <text x="150" y="143" text-anchor="middle">15 Nov</text>
+        <text x="285" y="143" text-anchor="middle">20 Nov</text>
+        <text x="420" y="143" text-anchor="middle">25 Nov</text>
+        <text x="555" y="143" text-anchor="middle">30 Nov</text>
+        <text x="690" y="143" text-anchor="middle">5 Dec</text>
+      </g>
+      <text class="lab" x="140" y="19" text-anchor="end">Design and plan</text>
+      <rect class="bar" x="150" y="9" width="54" height="13" rx="2"/>
+      <text class="lab" x="140" y="40" text-anchor="end">Part 1: P0 to P16</text>
+      <rect class="bar" x="177" y="30" width="54" height="13" rx="2"/>
+      <rect class="bar" x="258" y="30" width="68" height="13" rx="2"/>
+      <text class="lab" x="140" y="61" text-anchor="end">Data metric: M0 to M5</text>
+      <rect class="bar" x="339" y="51" width="54" height="13" rx="2"/>
+      <text class="lab" x="140" y="82" text-anchor="end">Packing: K0 to K7</text>
+      <rect class="soft" x="366" y="72" width="54" height="13" rx="2"/>
+      <rect class="bar" x="420" y="72" width="270" height="13" rx="2"/>
+      <text class="lab" x="140" y="103" text-anchor="end">Matcher, How-do-I</text>
+      <rect class="soft" x="636" y="93" width="22" height="13" rx="2"/>
+      <rect class="bar" x="663" y="93" width="34" height="13" rx="2"/>
+    </svg>
+    <figcaption>The arcs by date. Lighter bars are planning. Part 1's gap is the planned pause of
+    2026-11-17 to 19, when the work also moved from a cloud session to the maintainer's laptop.</figcaption>
+  </figure>
+
+  <h2>Chapters</h2>
+  <ol class="chapters">
+    <li><a href="01_why.html">Why the sampling layer had to change</a>
+      <p>The library at release 2026.5.0, what was scattered in it, and the idea of graded messages.</p>
+      <span class="meta">To 2026-11-15</span></li>
+    <li><a href="02_settling_the_target.html">Settling the target</a>
+      <p>A design conversation of fifty-six questions, the ground rules, the notation, and the plan for Part 1.</p>
+      <span class="meta">2026-11-15 and 16</span></li>
+    <li><a href="03_first_slices_and_the_jets.html">The first slices, and a detour through jets</a>
+      <p>The first five slices, a planned pause, and Taylor jets in several variables.</p>
+      <span class="meta">2026-11-16 to 19</span></li>
+    <li><a href="04_the_engine.html">Building the engine and switching over</a>
+      <p>One function that computes every sampling quantity, and the library moved onto it.</p>
+      <span class="meta">2026-11-19 to 21</span></li>
+    <li><a href="05_the_data_metric.html">What kind of thing is a residual?</a>
+      <p>A stop over a question of mathematics: vectors and covectors of the data space.</p>
+      <span class="meta">2026-11-21 to 23</span></li>
+    <li><a href="06_packing.html">Ragged and packed</a>
+      <p>How data crosses between the library's two layers, and an arc that grew far past its expected size.</p>
+      <span class="meta">2026-11-23 to 12-05</span></li>
+    <li><a href="07_the_reckoning.html">When rules outgrew their reasons</a>
+      <p>A test design out of proportion, a rule read too literally, and the maintainer's diagnosis.</p>
+      <span class="meta">2026-12-04 and 05</span></li>
+    <li><a href="08_side_arcs.html">Two side arcs</a>
+      <p>Documentation organized by task, and a plan to make shape comments checkable.</p>
+      <span class="meta">2026-12-03 to 05</span></li>
+    <li><a href="09_where_it_stands.html">Where it stands</a>
+      <p>The state on the evening of 2026-12-05, and the road from here to a release.</p>
+      <span class="meta">2026-12-05</span></li>
+  </ol>
+
+  <h2>About this account</h2>
+  <p>The chapters were written on 2026-12-05 and 06 from a survey of every working note of the refactor (about
+  2,500 files), the commit history, and the code. Quotations of the maintainer are verbatim from those notes.
+  Where the notes disagree or are silent, the text says so. The survey reports themselves are kept at
+  <code>dev/archive/consolidation_2026-12-05/survey/</code>, and the notes at
+  <code>dev/archive/graded_messages_2026-12-05/</code>.</p>
+</main>
+<footer class="page">
+  <nav class="pager">
+    <span></span>
+    <a href="01_why.html"><span>Begin</span>Why the sampling layer had to change</a>
+  </nav>
+</footer>
+</body>
+</html>

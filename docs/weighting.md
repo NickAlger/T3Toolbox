@@ -76,16 +76,17 @@ one per variation core — in four families matching the tangent's rank types:
 ```python
 >>> import t3toolbox.frame_variations_format as bvf
 >>> import t3toolbox.manifold as t3m
->>> frame, _, sigma = bvf.t3svd_orthogonal_representations(x)   # the frame at x in the T3-SVD gauge + x's σ's
+>>> p, sigma = bvf.t3svd_orthogonal_representations(x)   # x at its frame in the T3-SVD gauge + x's σ's
+>>> frame = p.frame
 >>> tangent = t3m.MANIFOLD.randn(frame)                 # two tangent vectors there
 >>> other   = t3m.MANIFOLD.randn(frame)
 >>> W = bvf.T3FrameWeights.from_t3weights(sigma)        # a metric: x's σ's, per coordinate of THIS frame
 >>> n  = tangent.weighted_norm(W)            # absorb W into the variations V,H; take the coordinate norm
 >>> g  = tangent.weighted_inner(other, W)    # one metric W; the same-frame precondition is checked
->>> vw = tangent.absorb_weights(W)           # the weighted tangent itself (vw.corewise_norm() == n)
->>> print(bool(np.allclose(vw.corewise_norm(), n)))
+>>> vw = tangent.absorb_weights(W)           # the weighted tangent itself (vw.coordinate_norm() == n)
+>>> print(bool(np.allclose(vw.coordinate_norm(), n)))
 True
->>> print(bool(np.allclose(g, vw.corewise_inner(other.absorb_weights(W)))))
+>>> print(bool(np.allclose(g, vw.coordinate_dot(other.absorb_weights(W)))))
 True
 
 ```
@@ -101,9 +102,9 @@ The weights are absorbed into the **variation** cores (`up`→`V`, `down`/`left`
 stays orthonormal and untouched, so this is `O(ranks)` and does not disturb the tangent space.
 `tangent.absorb_weights(W)` returns the weighted tangent at the same frame — but note it is **not gauged**
 (scaling the coordinates breaks the gauge, though not the frame's orthogonality), so use `corewise` ops on
-it, or re-gauge with `MANIFOLD.project_oblique` for Hilbert–Schmidt semantics. (The standalone
-`frame_variations_format.fv_absorb_weights(variations, W)` returns the weighted `T3Variations`.) All-ones
-weights recover `tangent.corewise_norm()`. Like `T3Weights`, `T3FrameWeights` has `reciprocal` / `sqrt` /
+it, or re-gauge with `T3Tangent.gauged()` for Hilbert–Schmidt semantics. (The backend
+`fv_operations.fv_absorb_weights(coordinates, W.data)` returns the weighted coordinates.) All-ones
+weights recover `tangent.coordinate_norm()`. Like `T3Weights`, `T3FrameWeights` has `reciprocal` / `sqrt` /
 `concatenate` / `kronecker` / `reverse` / `stack` / `unstack` / `is_consistent_with`.
 
 **From a base-point weight.** `T3FrameWeights.from_t3weights(W)` builds a tangent metric from a
@@ -197,12 +198,13 @@ directly with a `K`-stack of tangents there, broadcasting over `K` for free.
 
 ```python
 >>> import t3toolbox.uniform_frame_variations_format as ubvf
->>> import t3toolbox.uniform_manifold as ut3m
+>>> import t3toolbox.manifold as t3m
 >>> xs  = t3.TuckerTensorTrain.randn((6, 7, 8), (2, 2, 2), (1, 2, 2, 1), stack_shape=(2,))
 >>> uxs = ut3.UniformTuckerTensorTrain.from_t3(xs)                   # C = 2 base points
->>> frame, _, sigma = ubvf.ut3svd_orthogonal_representations(uxs)    # the T3-SVD gauge, as in ragged
+>>> p, sigma = ubvf.ut3svd_orthogonal_representations(uxs)           # the T3-SVD gauge, as in ragged
+>>> frame = p.frame
 >>> gk = ubvf.UT3FrameWeights.from_ut3weights(sigma).reciprocal()
->>> tangent = ut3m.UNIFORM_MANIFOLD.randn(frame, stack_shape=(3,))   # K = 3 tangents at each base point
+>>> tangent = t3m.MANIFOLD.randn(frame, stack_shape=(3,))            # K = 3 tangents at each base point
 >>> n  = tangent.weighted_norm(gk)     # + weighted_inner / absorb_weights; gk.stack_shape == frame.stack_shape
 >>> print(gk.stack_shape == frame.stack_shape)   # the metric is FRAME-like: it carries C, not K + C
 True

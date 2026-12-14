@@ -54,18 +54,19 @@ individual entries::
 	>>> a = x.apply(ww)                                      # all modes contracted: a scalar
 	>>> print(bool(np.isclose(a, np.einsum('ijk,i,j,k->', x_dense, *ww))))
 	True
-	>>> e = x.entries(np.array([3, 1, 2]))                   # one entry
+	>>> e = x.entries((3, 1, 2))                             # one entry, at numpy's multi-index
 	>>> print(bool(np.isclose(e, x_dense[3, 1, 2])))
 	True
+
+Many entries at once take ``d`` integer arrays of one shape (numpy's multi-index, as ``np.nonzero`` returns);
+:doc:`entries_apply_probe` shows every way of asking for entries.
 
 Tangents and retraction
 -----------------------
 
-At a minimal-rank point, the fixed-rank T3s form a manifold.
-:py:func:`~t3toolbox.frame_variations_format.t3_orthogonal_representations` factors a point into an
-orthogonal frame (``T3Frame``) plus gauged variations; a ``T3Tangent`` is one (frame, variations)
-pair, and the ``MANIFOLD`` geometry provides the Hilbert-Schmidt metric, projections, and
-retraction::
+At a minimal-rank point, the fixed-rank T3s form a manifold. ``MANIFOLD.base_point(x)`` gives ``x`` with an
+orthonormal frame at it (a ``T3BasePoint``); a ``T3Tangent`` is a frame and coordinates in its slots, and the
+``MANIFOLD`` geometry provides the Hilbert-Schmidt metric, the Riesz map and the retraction::
 
 	>>> import numpy as np
 	>>> import t3toolbox as t3t
@@ -73,13 +74,13 @@ retraction::
 	>>> x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 6, 2), (1, 3, 2, 1))
 	>>> print(x.has_minimal_ranks)                           # a manifold point
 	True
-	>>> frame, variations = t3t.t3_orthogonal_representations(x)
-	>>> print(type(frame).__name__, type(variations).__name__)
-	T3Frame T3Variations
-	>>> v = t3t.MANIFOLD.randn(frame)                        # a random tangent vector at x
+	>>> p = t3t.MANIFOLD.base_point(x)
+	>>> print(type(p).__name__, type(p.frame).__name__)
+	T3BasePoint T3Frame
+	>>> v = t3t.MANIFOLD.randn(p.frame)                      # a random tangent vector at x
 	>>> print(type(v).__name__, bool(t3t.MANIFOLD.norm(v) > 0))
 	T3Tangent True
-	>>> x_new = t3t.MANIFOLD.retract(0.1 * v)                # step along v, back onto the manifold
+	>>> x_new = t3t.MANIFOLD.retract(p, 0.1 * v)             # step along v, back onto the manifold
 	>>> print(type(x_new).__name__)
 	TuckerTensorTrain
 	>>> print(x_new.tucker_ranks == x.tucker_ranks, x_new.tt_ranks == x.tt_ranks)
@@ -102,13 +103,14 @@ fine on the manifold, and unit-norm probe rows keep the least-squares well-condi
 	>>> print(b.shape)
 	(120,)
 	>>> x0 = t3t.TuckerTensorTrain.zeros((6, 7, 8), (2, 2, 2), (1, 2, 2, 1))  # zero start
-	>>> x_fit, stats = t3t.newton_cg(t3t.MANIFOLD, 'apply', ww, b, x0, max_newton=30)
+	>>> batch = t3t.LeastSquaresBatch('apply', (), ww, b)                     # the measurements, as a batch
+	>>> x_fit, stats = t3t.newton_cg(t3t.MANIFOLD, t3t.LeastSquaresOracle(), batch, x0, max_newton=30)
 	>>> rel_err = np.linalg.norm(x_fit.to_dense() - A.to_dense()) / np.linalg.norm(A.to_dense())
 	>>> print(bool(rel_err < 1e-6))
 	True
 
 The same call runs **fully packed and jit-compiled on the uniform layer** if you pass a
-``UniformTuckerTensorTrain`` start and the ``UNIFORM_MANIFOLD`` geometry -- ragged vs uniform is
+``UniformTuckerTensorTrain`` start with the same ``MANIFOLD`` geometry -- ragged vs uniform is
 inferred from ``x0``. End-to-end examples (noise, validation, rank continuation) are in the
 repository's `examples/ <https://github.com/NickAlger/T3Toolbox/tree/main/examples>`_ directory.
 
@@ -136,7 +138,8 @@ label per mode; equal labels share one Tucker factor. A symmetric target is the 
 	>>> ww = [w / np.linalg.norm(w, axis=1, keepdims=True) for w in ww]
 	>>> b = A.apply(ww)
 	>>> x0 = t3t.TuckerTensorTrain.zeros(A.shape, xs.tucker_ranks, xs.tt_ranks)
-	>>> x_fit, stats = t3t.newton_cg(t3t.shared_manifold((0, 0, 0)), 'apply', ww, b, x0, max_newton=30)
+	>>> batch = t3t.LeastSquaresBatch('apply', (), ww, b)
+	>>> x_fit, stats = t3t.newton_cg(t3t.shared(t3t.MANIFOLD, (0, 0, 0)), t3t.LeastSquaresOracle(), batch, x0, max_newton=30)
 	>>> rel = np.linalg.norm(x_fit.to_dense() - A.to_dense()) / np.linalg.norm(A.to_dense())
 	>>> print(bool(np.all(x_fit.has_shared_tucker_factors((0, 0, 0)))), bool(rel < 1e-3))
 	True True
@@ -152,7 +155,7 @@ only no-input constructors take a ``use_jax`` flag. Frontend objects are jax pyt
 	>>> import jax
 	>>> import jax.numpy as jnp
 	>>> import t3toolbox as t3t
-	>>> from t3toolbox.backend.common import is_jax_ndarray
+	>>> from t3toolbox.backend.base.common import is_jax_ndarray
 	>>> np.random.seed(0)
 	>>> x_np  = t3t.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
 	>>> x_jax = t3t.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1), use_jax=True)

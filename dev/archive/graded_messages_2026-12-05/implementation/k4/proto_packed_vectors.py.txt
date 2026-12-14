@@ -1,0 +1,203 @@
+@dataclass(frozen=True, eq=False)   # eq=False -> the ExplicitEquality mixin stands
+class PackedVectors(common.ExplicitEquality):
+    """A per-mode object of the uniform layer: one packed array, and the mode sizes it was packed from.
+
+    The uniform layer holds a per-mode object (``d`` vectors, one per mode, of mode ``i``'s size ``N_i``) as one array
+    whose first axis is the mode and whose last axis, the edge, is padded to one width ``N``. A zero of the padding
+    cannot be told apart from a zero of the data, so the widths are carried beside the array, as a
+    :py:class:`UniformTuckerTensorTrain` carries its ``shape`` beside its supercores. This is the form every per-mode
+    object takes on the uniform frontend: the input jets ``ww`` of ``probe`` and ``apply``, what ``probe`` returns, the
+    ``c`` of the probe transposes and Hessians, the probe kind's data and full weight in a packed
+    :py:class:`~t3toolbox.fitting.LeastSquaresBatch`, and the scales of :py:meth:`UniformTuckerTensorTrain.unscale_coordinates`.
+    (Apply's and entries' data, the entries index and a block weight have no edge, and stay one bare array.)
+
+    - ``array``: ``(d,) + lead + (N,)``, at least two axes, the mode axis and the edge; ``lead`` is whatever the object
+      has between them (the jet axes, the sample stack ``W``, ...). A jax pytree leaf.
+    - ``mode_sizes``: ``(N_0, ..., N_(d-1))``, each ``0 <= N_i <= N``, Python ints: the real width of each mode.
+      Static (jax ``aux_data``): two objects of the same sizes are one compilation key.
+
+    Make one from the ragged form with :py:meth:`pack`, read it back with :py:meth:`unpack`. Every uniform method
+    compares ``mode_sizes`` with its tensor's ``shape`` and the width ``N`` with its tensor's ``N``, so data of other
+    widths are refused where they enter. There is no arithmetic on the class: compute on ``.array`` and wrap the result
+    with ``dataclasses.replace(v, array=new)``, which keeps the mode sizes. The padding is not checked (whatever it
+    holds, the uniform functions do not read it); every ``PackedVectors`` the library returns has zeros there.
+
+    The structure is checked when the object is made (also when jax rebuilds it), so ``jax.vmap`` over a
+    ``PackedVectors`` is not supported (its first axis is the modes); stack samples on ``W`` instead.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox as t3t
+    >>> from t3toolbox import PackedVectors
+    >>> np.random.seed(0)
+    >>> x = t3t.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
+    >>> ux = t3t.UniformTuckerTensorTrain.from_t3(x)
+    >>> ww = [np.random.randn(7, N) for N in x.shape]                  # the ragged form: W = (7,)
+    >>> ww_p = PackedVectors.pack(ww)                                  # once
+    >>> print(ww_p.array.shape, ww_p.mode_sizes)
+    (3, 7, 6) (4, 5, 6)
+    >>> z = ux.probe(ww_p)                                             # a PackedVectors, mode sizes ux.shape
+    >>> print(type(z).__name__, z.array.shape, z.mode_sizes)
+    PackedVectors (3, 7, 6) (4, 5, 6)
+    >>> print(all(bool(np.allclose(a, b)) for a, b in zip(z.unpack(), x.probe(ww))))      # the ragged probe
+    True
+
+    Compute on the array and wrap the result, keeping the mode sizes:
+
+    >>> import dataclasses
+    >>> doubled = dataclasses.replace(z, array=2.0 * z.array)
+    >>> print(doubled.mode_sizes, bool(np.allclose(doubled.unpack()[1], 2.0 * x.probe(ww)[1])))
+    (4, 5, 6) True
+
+    Data of other widths are refused where they enter, by their mode sizes:
+
+    >>> ux.probe(PackedVectors.pack([np.random.randn(7, N) for N in (4, 5, 5)]))   # doctest: +IGNORE_EXCEPTION_DETAIL
+    Traceback (most recent call last):
+        ...
+    ValueError: UniformTuckerTensorTrain.probe: ww has the mode sizes (4, 5, 5), where this tensor has the shape (4, 5, 6) ...
+    """
+    array:       NDArray            # (d,)+lead+(N,), ndim >= 2: the packed object; a jax pytree leaf
+    mode_sizes:  Tuple[int, ...]    # len=d, (N_0, ..., N_(d-1)), each 0 <= N_i <= N: the real widths; static (aux)
+
+    def __post_init__(self):
+        sizes = self.mode_sizes
+        if not isinstance(sizes, (tuple, list)):
+            raise TypeError('PackedVectors: mode_sizes is a tuple or a list of integers, (N_0, ..., N_(d-1)); got a %s'
+                            % type(sizes).__name__)
+        for n in sizes:
+            if not isinstance(n, numbers.Integral) or isinstance(n, bool):
+                raise TypeError('PackedVectors: each entry of mode_sizes is an integer; got %r' % (n,))
+        object.__setattr__(self, 'mode_sizes', tuple(int(n) for n in sizes))
+        self.validate()
+
+    def validate(self) -> None:
+        """Check the structure: ``array`` one array with at least the mode axis and the edge, ``mode_sizes`` one size
+        per mode, each in ``[0, N]``. A ``TypeError`` for a wrong container, a ``ValueError`` for a wrong count or size.
+        Run when the object is made."""
+        if not common.is_ndarray(self.array):
+            form = packing._form(self.array)
+            raise TypeError('PackedVectors: array is one array (numpy or jax), (d,)+lead+(N,); got %s%s'
+                            % ('a %s (ragged)' % type(self.array).__name__ if form == 'ragged'
+                               else 'a %s' % type(self.array).__name__,
+                               '; to pack a tuple or a list of d arrays use PackedVectors.pack(vectors)'
+                               if form == 'ragged' else ''))
+        shape = tuple(int(n) for n in self.array.shape)
+        if len(shape) < 2:
+            raise ValueError('PackedVectors: array has shape %s; it has at least the mode axis and the edge, '
+                             '(d,)+lead+(N,)' % (shape,))
+        d, N = shape[0], shape[-1]
+        if d == 0:
+            raise ValueError('PackedVectors: array has shape %s: no mode (d >= 1)' % (shape,))
+        if len(self.mode_sizes) != d:
+            raise ValueError('PackedVectors: mode_sizes has %d sizes, where the array has d = %d modes (shape %s)'
+                             % (len(self.mode_sizes), d, shape))
+        for i, n in enumerate(self.mode_sizes):
+            if not 0 <= n <= N:
+                raise ValueError('PackedVectors: mode size %d is %d, outside [0, N] with N = %d the width of the array'
+                                 % (i, n, N))
+
+    @property
+    def d(self) -> int:
+        """The number of modes, the array's first axis."""
+        return int(self.array.shape[0])
+
+    @property
+    def N(self) -> int:
+        """The packed width, the array's last axis (``N >= max(mode_sizes)``)."""
+        return int(self.array.shape[-1])
+
+    def __repr__(self) -> str:
+        return ('PackedVectors(mode_sizes=%s, N=%d, array of shape %s, %s)'
+                % (self.mode_sizes, self.N, tuple(int(n) for n in self.array.shape), self.array.dtype))
+
+    @classmethod
+    def pack(
+            cls,
+            vectors:  Sequence[NDArray],           # len=d, elm_shape=F_in_i+lead+(Ni,): lead agrees across the modes
+            N:        Optional[int] = None,        # the packed width; None = max(Ni); a uniform tensor's N to match it
+            order:    Tuple[int, ...] = (),        # the jet shape of input jets: len(order) leading jet axes, whose
+                                                   #   sizes may differ by mode; () for anything else
+    ) -> 'PackedVectors':                          # (d,)+F_in+lead+(N,), the edge zero-padded; mode_sizes the Ni
+        """Pack a ragged per-mode object: its ``d`` arrays, each mode's edge padded with zeros to ``N``, stacked on a
+        new first axis, with the widths ``N_i`` kept as ``mode_sizes``.
+
+        ``N`` is the width to pad to: ``max(N_i)`` by default; pass a uniform tensor's ``N`` to sample it when it is
+        padded wider than its largest mode (``UniformTuckerTensorTrain.from_t3(x, N=...)``). ``order`` is the jet shape
+        of input jets whose jet sizes differ by mode (a line in one mode, a point in another): their ``len(order)``
+        leading axes are brought to the largest size with zero coefficients, the same polynomial. Every other object
+        (input jets of one jet size, data, a full weight, a residual, scales) is packed with ``order=()``, whatever its
+        jets: its arrays agree in everything but the edge.
+
+        The packing is :py:func:`t3toolbox.backend.packing.pack_vectors`, whose refusals it shares (a member that is not
+        an array, members that disagree before the edge, an ``N`` below a width); the widths are read after it has
+        checked the members. A new array; numpy, or jax if a member is a jax array.
+
+        Raises a ``TypeError`` for anything but a tuple or a list (an array: wrap a packed array with its mode sizes,
+        ``PackedVectors(array, mode_sizes)``) and for an ``order`` that is not a tuple of integers.
+        """
+        if isinstance(vectors, PackedVectors) or not isinstance(vectors, (tuple, list)):
+            got = ('a PackedVectors (packed already)' if isinstance(vectors, PackedVectors)
+                   else 'one array: wrap a packed array with its mode sizes, PackedVectors(array, mode_sizes)'
+                   if common.is_ndarray(vectors) else 'a %s' % type(vectors).__name__)
+            raise TypeError('PackedVectors.pack: vectors is the ragged form, a tuple or a list of d arrays, one per '
+                            'mode; got %s' % got)
+        order = contractions._read_order(order, 'PackedVectors.pack')
+        array = packing.pack_vectors(vectors, N, len(order))
+        return cls(array, tuple(int(np.shape(v)[-1]) for v in vectors))
+
+    def unpack(self) -> Tuple[NDArray, ...]:      # len=d, elm_shape=lead+(Ni,): the padding cut off
+        """The ragged form: ``array[i, ..., :N_i]`` for each mode (:py:func:`t3toolbox.backend.packing.unpack_vectors`
+        with ``mode_sizes``). On numpy, views of ``array`` (copy one before writing into it). Input jets packed with jet
+        sizes that differed by mode come back with the largest, the extra coefficients zero."""
+        return packing.unpack_vectors(self.array, self.mode_sizes)
+
+
+def _given_where_packed(value) -> str:
+    '''How a refusal of a uniform method ends, for what it was given where a PackedVectors is due.'''
+    form = packing._form(value)
+    if form == 'ragged':
+        return 'a %s (ragged)' % type(value).__name__
+    if form == 'packed':
+        return 'one bare array'
+    return 'a %s' % type(value).__name__
+
+
+def _require_packed(
+        value:  typ.Any,                    # what was given where a PackedVectors is due
+        name:   str,                        # its parameter: 'ww', 'c', 'scales'
+        who:    str,                        # the method: 'UniformTuckerTensorTrain.probe'
+        shape:  Tuple[int, ...],            # the object's mode sizes
+        N:      int,                        # the object's padded width
+        order:  Tuple[int, ...] = (),       # input jets: the jet shape, for the fix the message names
+) -> NDArray:                               # value.array
+    '''The per-mode argument of a uniform frontend method: a PackedVectors of the object's mode sizes and width.'''
+    if not isinstance(value, PackedVectors):
+        form = packing._form(value)
+        jets = ', order=%r' % (order,) if order else ''
+        fix = ('pack it once with PackedVectors.pack(%s, N=%d%s)' % (name, N, jets) if form == 'ragged'
+               else 'wrap a packed array with its mode sizes, PackedVectors(array, %s)' % (tuple(shape),)
+               if form == 'packed' else 'make it with PackedVectors.pack(%s, N=%d%s)' % (name, N, jets))
+        raise TypeError('%s: %s is a PackedVectors, the packed array with the mode sizes it was packed from; got %s; '
+                        '%s' % (who, name, _given_where_packed(value), fix))
+    if value.mode_sizes != tuple(shape):
+        raise ValueError('%s: %s has the mode sizes %s, where this tensor has the shape %s; data of other widths are '
+                         'not data of this tensor' % (who, name, value.mode_sizes, tuple(shape)))
+    if value.N != N:
+        raise ValueError('%s: %s is packed to N = %d, where this tensor is padded to N = %d; repack it with '
+                         'PackedVectors.pack(%s.unpack(), N=%d)' % (who, name, value.N, N, name, N))
+    return value.array
+
+
+def _require_index_array(
+        index:  typ.Any,                    # what was given as the entries index
+        who:    str,                        # the method
+) -> NDArray:                               # the index, as given
+    '''The entries index of a uniform frontend method: one array, (d,)+W (its d, dtype and range are the engine's).'''
+    if not common.is_ndarray(index):
+        got = ('a PackedVectors (an index has no edge: it is one bare integer array)' if isinstance(index, PackedVectors)
+               else _given_where_packed(index))
+        raise TypeError('%s: index is one integer array of shape (d,)+W on the uniform layer; got %s; pack numpy\'s '
+                        'multi-index (a tuple of d integer arrays) with t3toolbox.backend.packing.pack_index(index)'
+                        % (who, got))
+    return index

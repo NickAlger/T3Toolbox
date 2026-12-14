@@ -39,7 +39,9 @@ The structure of a Tucker tensor train is defined by:
 
 Typically, the first and last TT-ranks satisfy r0=rd=1, and "1" in the diagram
 is the number 1. However, it is allowed for these ranks to not be 1, in which case
-the "1"s in the diagram are vectors of ones.
+the "1"s in the diagram are vectors of ones by default. Functions whose result depends on them take
+``left_boundary=`` and ``right_boundary=`` to close these legs with other vectors or leave them open:
+:doc:`boundary_legs`.
 
 When the ranks of a Tucker tensor train are moderate, they can break the curse of dimensionality.
 Whereas the memory required to store a dense tensor is O(N^d), the memory required to store a
@@ -150,10 +152,11 @@ Under certain *gauge conditions*, the representation of a tangent vector by its 
 and performing linear algebra with the variation is equivalent to performing the corresponding linear
 algebra operations with the dense tensor.
 
-In the frontend these are the ``T3Frame`` / ``T3Variations`` classes
-(:py:func:`~t3toolbox.frame_variations_format.t3_orthogonal_representations` builds them from a
-``TuckerTensorTrain``), and a ``T3Tangent`` bundles the pair. The Hilbert-Schmidt metric lives on
-the ``MANIFOLD`` geometry (``MANIFOLD.inner`` / ``norm`` / ``project`` / ``retract`` / ``transport``);
+In the frontend the frame is a ``T3Frame``; the point with its frame is a ``T3BasePoint``
+(:py:func:`~t3toolbox.frame_variations_format.t3_orthogonal_representations` builds it from a
+``TuckerTensorTrain``), a ``T3Tangent`` is a frame with the variations as its coordinates, and a
+``T3Cotangent`` a covector at a frame. The Hilbert-Schmidt metric lives on the ``MANIFOLD`` geometry
+(``MANIFOLD.inner`` / ``norm`` / ``riesz`` / ``retract`` / ``transport``);
 the Euclidean coordinate metric on the same tangent coordinates is the ``COREWISE`` geometry.
 To optimize with the Tucker factors constrained equal within groups of modes, wrap either geometry
 with ``shared(geometry, sharing)`` -- the shared-factor (SF-T3) submanifold, :doc:`sharing`.
@@ -199,7 +202,7 @@ looks like this::
 Batching and stacking
 ---------------------
 
-A single ``TuckerTensorTrain`` / ``T3Frame`` / ``T3Variations`` can hold a whole **batch** of objects
+A single ``TuckerTensorTrain`` / ``T3Frame`` / ``T3Tangent`` can hold a whole **batch** of objects
 at once. Every core is stored as ``core.shape == stack_shape + (tensor/rank axes)``, so operations
 vectorize over the leading ``stack_shape``.
 
@@ -213,7 +216,7 @@ Axes are ordered **frame-inner**: ``W + K + C + (tensor axes)``. For example, wi
 (``C``), 3 tangent vectors at each (``K``), probed by 4 probe-sets (``W``), every array's shape is::
 
     frame Tucker core  D_i   (T3Frame)        C            (2,)      + (n_i, N_i)
-    variation core    V_i   (T3Variations)   K + C        (3, 2)    + (n_i, N_i)
+    variation core    V_i   (T3Tangent)      K + C        (3, 2)    + (n_i, N_i)
     probe vector      w_i   (ww)             W            (4,)      + (N_i,)
     forward probe     z_i   (tangent.probe)  W + K + C     (4, 3, 2) + (N_i,)
 
@@ -228,7 +231,7 @@ optimization. The two agree up to that sum (``True`` is ``Σ_W`` of ``False``).
 Contractions over these blocks are written in one grouped-einsum dialect --
 ``contract('WCa,Caib,WCi->WCb', *operands)``, where an uppercase letter stands for a *group* of zero or
 more axes whose size is solved from the operand shapes. It is the sole public entry point of
-``backend.contractions`` and the machinery behind every sampling op; see :doc:`grouped_contractions`.
+``backend.base.contractions`` and the machinery behind every sampling op; see :doc:`grouped_contractions`.
 
 For the full design -- why frame-inner, the two contraction machineries, how the ``K``/``C`` split is
 recovered, ``vmap``/``jit`` with the frame as a pytree leaf -- see :doc:`batching_and_stacking`
@@ -296,8 +299,8 @@ The one exception is **pure constructors with no array inputs** -- ``TuckerTenso
 ``zeros`` / ``ones`` / ``load`` and their backend twins -- which take a ``use_jax`` flag, because
 there is nothing to infer from. Factories that do take an existing object infer from it.
 
-The frontend classes (``TuckerTensorTrain``, ``T3Frame``, ``T3Variations``, ``T3Tangent``, their
-uniform twins ``UniformTuckerTensorTrain`` / ``UT3Frame`` / ``UT3Variations`` / ``UT3Tangent``, the
+The frontend classes (``TuckerTensorTrain``, ``T3Frame``, ``T3BasePoint``, ``T3Tangent``, ``T3Cotangent``, their
+uniform twins ``UniformTuckerTensorTrain`` / ``UT3Frame`` / ``UT3BasePoint`` / ``UT3Tangent`` / ``UT3Cotangent``, the
 weight classes, the local model ``fitting.LocalModel``) are registered jax **pytrees**, so ``jax.jit``
 / ``grad`` / ``vmap`` apply to frontend methods directly. Two design points make jit practical:
 
@@ -351,9 +354,10 @@ find a T3 of the chosen ranks that matches them.
 - ``fitting.LocalModel`` is the geometry-generic local model: gradient, Hessian-vector products --
   Gauss-Newton by default, the exact Riemannian Hessian with ``hessian='exact'`` -- and retraction at a
   base point, over either the ``MANIFOLD`` or ``COREWISE`` geometry. One class serves both
-  representations -- hand it a ragged ``TuckerTensorTrain`` and its gradient is a ``T3Tangent``, hand it
-  a ``UniformTuckerTensorTrain`` and you get a ``UT3Tangent``. (Its backend twin, which works on raw
-  ``.data`` tuples, is ``backend.optimizers.LocalModel``.)
+  representations -- on the manifold, hand it a ragged ``TuckerTensorTrain`` and its gradient is a
+  ``T3Cotangent`` (``MANIFOLD.riesz`` of it is the Riemannian gradient), hand it a
+  ``UniformTuckerTensorTrain`` and you get a ``UT3Cotangent``. (Its backend twin, which works on raw
+  ``.data`` tuples, is ``backend.optimization.optimizers.LocalModel``.)
 - The six factories -- ``entries_model`` / ``apply_model`` / ``probe_model`` and their
   ``*_derivatives_model`` twins -- assemble the model from sample data.
 - The four optimizers -- ``gradient_descent``, ``mc_sgd``, ``adam``, ``newton_cg`` -- drive it.
@@ -377,7 +381,7 @@ The library is a **thin object-oriented frontend over a pure-functional backend*
 - The **frontend** (``import t3toolbox``) is frozen dataclasses that hold only the cores;
   every operation is a method or cached property that delegates to backend functions and re-wraps
   the result. Start here.
-- The **backend** (``from t3toolbox.backend import probing, tv_operations, ...``) is stateless
+- The **backend** (``from t3toolbox.backend.sampling import probing``, ``from t3toolbox.backend.algebra import tv_operations``, ...) is stateless
   functions operating on raw ``.data`` tuples. Everything the frontend does is available here, and
   an important minority of users work at this level exclusively -- the backend is a first-class,
   fully documented surface, organized by family-prefix grammar (:doc:`naming_conventions`).

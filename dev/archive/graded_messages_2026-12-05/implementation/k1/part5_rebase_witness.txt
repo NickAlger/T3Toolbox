@@ -1,0 +1,134 @@
+tests/test_data_metric.py::TestBatchMethod::test_it_is_the_metric_of_its_kind_with_the_batch_s_two_weights_and_scale
+    apply_data_metric                                bitwise      12
+    apply_data_metric                                rounding     4
+    entries_data_metric                              bitwise      12
+    entries_data_metric                              rounding     4
+    probe_data_metric                                bitwise      12
+    probe_data_metric                                rounding     4
+tests/test_data_metric.py::TestPrecision::test_the_lower_precision_and_a_scale_that_does_not_raise_it
+    apply_data_metric                                bitwise      20
+tests/test_data_metric.py::TestTheBlockWeighting::test_through_the_metric_it_is_the_old_block_weighting_bitwise
+    apply_data_metric                                bitwise      12
+    entries_data_metric                              bitwise      4
+    probe_data_metric                                bitwise      24
+tests/test_data_metric.py::TestTheThreeMetrics::test_a_zero_block_deletes_the_block
+    probe_data_metric                                bitwise      1
+tests/test_data_metric.py::TestTheThreeMetrics::test_apply_and_entries_against_loops
+    apply_data_metric                                bitwise      13
+    apply_data_metric                                rounding     3
+    entries_data_metric                              bitwise      4
+tests/test_data_metric.py::TestTheThreeMetrics::test_probe_ragged_and_packed_against_loops
+    probe_data_metric                                bitwise      48
+    probe_data_metric                                rounding     16
+tests/test_data_metric.py::TestTheThreeMetrics::test_the_dtype_is_the_lowest_of_r_and_every_weight
+    apply_data_metric                                bitwise      2
+    entries_data_metric                              bitwise      2
+    probe_data_metric                                bitwise      3
+tests/test_data_metric.py::TestTheThreeMetrics::test_with_nothing_to_apply_the_result_is_r_itself
+    apply_data_metric                                bitwise      2
+    entries_data_metric                              bitwise      2
+    probe_data_metric                                bitwise      4
+tests/test_data_metric.py::TestValues::test_apply_and_entries
+    apply_data_metric                                bitwise      36
+    entries_data_metric                              bitwise      36
+tests/test_data_metric.py::TestValues::test_probe_packed
+    probe_data_metric                                bitwise      6
+tests/test_data_metric.py::TestValues::test_probe_ragged_with_a_tuple_and_with_an_array_weight
+    probe_data_metric                                bitwise      24
+tests/test_dispatch.py::TestDispatch::test_jit_jets_and_data_preparation
+    apply_data_metric                                bitwise      4
+    derivative_block_weight_to_taylor                bitwise      8
+    entries_data_metric                              bitwise      2
+    prepare_apply_derivative_data:block              bitwise      8
+    prepare_apply_derivative_data:validation         bitwise      8
+    prepare_apply_derivative_data:y                  bitwise      8
+    prepare_probe_derivative_data:block              bitwise      8
+    prepare_probe_derivative_data:validation         bitwise      8
+    prepare_probe_derivative_data:y                  bitwise      8
+    probe_data_metric                                bitwise      8
+tests/test_dispatch.py::TestDispatch::test_jit_the_three_data_metrics
+    apply_data_metric                                bitwise      4
+    apply_data_metric                                rounding     4
+    entries_data_metric                              bitwise      2
+    probe_data_metric                                rounding     8
+tests/test_jets.py::TestDerivativeData::test_no_weight_returns_the_factorials
+    prepare_apply_derivative_data:block              bitwise      6
+    prepare_apply_derivative_data:validation         bitwise      6
+    prepare_apply_derivative_data:y                  bitwise      6
+    prepare_probe_derivative_data:block              bitwise      6
+    prepare_probe_derivative_data:validation         bitwise      6
+    prepare_probe_derivative_data:y                  bitwise      6
+tests/test_jets.py::TestDerivativeData::test_the_dtype_is_kept_and_an_unknown_kind_raises
+    derivative_block_weight_to_taylor                bitwise      1
+    prepare_apply_derivative_data:block              bitwise      1
+    prepare_apply_derivative_data:validation         bitwise      1
+    prepare_apply_derivative_data:y                  bitwise      1
+tests/test_jets.py::TestTheDerivativeBlockWeight::test_no_block_weight_returns_the_factorial_table_fresh_and_in_the_lowest_precision_of_y
+    prepare_apply_derivative_data:block              bitwise      1
+    prepare_apply_derivative_data:validation         bitwise      1
+    prepare_apply_derivative_data:y                  bitwise      1
+    prepare_probe_derivative_data:block              dtype        1
+        dtypes {'float32'} {'float64'}
+    prepare_probe_derivative_data:validation         bitwise      1
+    prepare_probe_derivative_data:y                  bitwise      1
+tests/test_jets.py::TestTheDerivativeBlockWeight::test_the_block_weight_returned_is_a_new_floating_array_also_with_no_jets
+    derivative_block_weight_to_taylor                bitwise      10
+    derivative_block_weight_to_taylor                dtype        2
+        dtypes {'float64'} {'int64'}
+    prepare_apply_derivative_data:block              bitwise      5
+    prepare_apply_derivative_data:block              dtype        1
+        dtypes {'float64'} {'int64'}
+    prepare_apply_derivative_data:validation         bitwise      6
+    prepare_apply_derivative_data:y                  bitwise      6
+    prepare_probe_derivative_data:block              bitwise      5
+    prepare_probe_derivative_data:block              dtype        1
+        dtypes {'float64'} {'int64'}
+    prepare_probe_derivative_data:validation         bitwise      6
+    prepare_probe_derivative_data:y                  bitwise      6
+tests/test_jets.py::TestTheDerivativeBlockWeight::test_the_block_weight_times_the_factorials
+    derivative_block_weight_to_taylor                bitwise      6
+tests/test_jets.py::TestTheDerivativeBlockWeight::test_the_forms_and_the_validation_data
+    prepare_probe_derivative_data:block              bitwise      1
+    prepare_probe_derivative_data:validation         bitwise      1
+    prepare_probe_derivative_data:y                  bitwise      1
+tests/test_jets.py::TestTheDerivativeBlockWeight::test_the_objective_written_on_derivatives_is_reproduced
+    prepare_apply_derivative_data:block              bitwise      1
+    prepare_apply_derivative_data:validation         bitwise      1
+    prepare_apply_derivative_data:y                  bitwise      1
+    prepare_probe_derivative_data:block              bitwise      1
+    prepare_probe_derivative_data:validation         bitwise      1
+    prepare_probe_derivative_data:y                  bitwise      1
+tests/test_jets.py::TestTheDerivativeBlockWeight::test_with_no_jets_the_data_come_back_as_given
+    prepare_apply_derivative_data:block              bitwise      1
+    prepare_apply_derivative_data:validation         bitwise      1
+    prepare_apply_derivative_data:y                  bitwise      1
+    prepare_probe_derivative_data:block              bitwise      2
+    prepare_probe_derivative_data:validation         bitwise      2
+    prepare_probe_derivative_data:y                  bitwise      2
+tests/test_sampling_typed.py::TestTheHelpers::test_block_norms_equalizing_and_the_recipe
+    apply_data_metric                                bitwise      6
+    probe_data_metric                                bitwise      6
+tests/test_sampling_typed.py::TestTheHelpers::test_the_block_weight_converter_and_the_prepare_functions
+    apply_data_metric                                bitwise      2
+    derivative_block_weight_to_taylor                bitwise      12
+    prepare_apply_derivative_data:block              bitwise      4
+    prepare_apply_derivative_data:validation         bitwise      4
+    prepare_apply_derivative_data:y                  bitwise      4
+    prepare_probe_derivative_data:block              bitwise      4
+    prepare_probe_derivative_data:validation         bitwise      4
+    prepare_probe_derivative_data:y                  bitwise      4
+    probe_data_metric                                bitwise      2
+tests/test_type_laws.py::TestDataMetric::test_the_batch_method
+    apply_data_metric                                bitwise      6
+    probe_data_metric                                bitwise      6
+tests/test_type_laws.py::TestDataMetric::test_the_input_law
+    probe_data_metric                                bitwise      6
+tests/test_type_laws.py::TestDataMetric::test_the_jet_law
+    apply_data_metric                                bitwise      24
+    probe_data_metric                                bitwise      24
+tests/test_type_laws.py::TestTheLawsCatch::test_the_input_law_catches_c_read_as_a_measurement
+    probe_data_metric                                bitwise      2
+tests/test_type_laws.py::TestTheLawsCatch::test_the_jet_law_catches_a_missing_square_a_missing_flip_a_one_axis_flip_and_a_swap
+    apply_data_metric                                bitwise      4
+
+TOTALS {'bitwise': 592, 'rounding': 43, 'dtype': 5} (exit status of the run: 0)

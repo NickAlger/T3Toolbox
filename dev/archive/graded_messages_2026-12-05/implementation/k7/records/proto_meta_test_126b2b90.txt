@@ -1,0 +1,8 @@
+PASSED test_junk_coverage.py::TestTheRegistry::test_a_new_public_function_is_caught
+PASSED test_junk_coverage.py::TestTheRegistry::test_every_name_is_classified_once
+PASSED test_junk_coverage.py::TestTheRegistry::test_preconditions_are_stated
+PASSED test_junk_coverage.py::TestJunkCases::test_each_case
+SUBFAILED(name='jets.affine_jet') test_junk_coverage.py::TestTheRegistry::test_preconditions_are_stated
+SUBFAILED(name='LeastSquaresBatch.data_metric') test_junk_coverage.py::TestTheRegistry::test_preconditions_are_stated
+SUBFAILED(name='optimizers.newton_cg(corewise)') test_junk_coverage.py::TestJunkCases::test_each_case
+3 failed, 4 passed, 50 subtests passed in 2.05s

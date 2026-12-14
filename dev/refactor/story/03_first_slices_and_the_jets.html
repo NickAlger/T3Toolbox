@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The first slices, and a detour through jets · The story of the refactor</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="page">
+  <nav class="top"><a href="index.html">The story of the refactor</a><span>Chapter 3 of 9</span></nav>
+  <p class="kicker">Chapter 3 · 2026-11-16 to 2026-11-19</p>
+  <h1>The first slices, and a detour through jets</h1>
+  <p class="lede">How the first five slices of Part 1 were built and reviewed in a cloud session, why the maintainer
+  stopped after them to make jets work in several variables, and how the work moved to his laptop.</p>
+</header>
+<main>
+
+  <h2>How a slice was built</h2>
+  <p>The Part 1 plan was approved on the evening of 2026-11-16 (chapter 2). It cut the work into <em>slices</em>,
+  P0 to P20: units small enough to review, each ending in one commit on the branch <code>graded-messages</code>.
+  Building began the same night, in a cloud session of Claude.</p>
+  <p>Three roles ran every slice. An <em>implementer</em> agent wrote the code and a <em>handover</em> describing it.
+  A <em>reviewer</em> agent judged the diff rather than the handover: it recomputed the mathematics with code of its
+  own and planted small deliberate errors in a scratch copy (<em>mutants</em>) to see whether the tests caught them.
+  It gave its verdict in <em>rounds</em>, <code>NOT YET</code> or <code>SIGN OFF</code>, until it signed. Above them
+  sat the <em>orchestrator</em>, the Claude session that ran the work: it passed findings between the agents with a
+  ruling on each, looked the finished slice over, wrote the log entry and committed. A departure from a decided row, a
+  public name or the order of the slices went to the maintainer; minor issues the orchestrator decided and recorded.
+  In the cloud, both agents were Fable 5.2 on medium effort.</p>
+
+  <h2>P0: a baseline and a gate</h2>
+  <p>P0 changed no library code. It built <em>the gate</em>: the checks every later slice had to pass before it could
+  be committed. The gate is CI's own commands run one after another on the working machine: the test suite, the
+  doctests of every module, the quickstart page, the documentation pages, the 14 examples, and the Sphinx build with
+  no warning allowed; a slow tier of tests runs when named. A script, <code>run_gate.sh</code>, runs each step with a
+  log, its time and its peak memory, and refuses to start while another run holds its lock. Its rule is simple: a
+  slice must not add a failure to the baseline.</p>
+  <p>The baseline was the unchanged tree: 1,407 tests passed, 5 skipped, 49,058 subtests, about 27 minutes for a
+  whole gate on the cloud machine's two cores and 8 GB. P0 also froze an inventory of the 200 names Part 1 would
+  remove or change. The machine restarted under the first suite run, and the answer was typical of what followed: a
+  gate run now identifies itself by process id, start time and boot id, so a lock left by a dead run is known to be
+  dead.</p>
+
+  <h2>P1: jets inside the contraction engine</h2>
+  <aside class="note"><span class="tag">In plain words: a jet</span>
+  <p>Move a sample along a line, <code>w + s p</code>. Each sampling output becomes a polynomial in <code>s</code>,
+  and the library keeps its coefficients up to <code>s<sup>n</sup></code>: a truncated Taylor series, called a
+  <em>jet</em>. Slot <code>t</code> holds the coefficient of <code>s<sup>t</sup></code>, not the <code>t</code>-th
+  derivative, which is <code>t!</code> times larger. Fitting to derivative data is fitting to these coefficients.</p>
+  </aside>
+  <p>The library contracts its networks through <code>contract</code>, an einsum-like interpreter in which an
+  uppercase letter stands for a group of zero or more axes (the stacks <code>C</code>, <code>W</code>,
+  <code>K</code>). P1 added <code>jet_contract</code>: the same, except that the jet axes multiply as truncated
+  polynomials instead of lining up. A record of axis counts, <code>GroupLengths</code>, is passed whole to every call,
+  so an operand of the wrong rank raises at every order. In P1 the jet axes came in two groups: <code>T</code>, the
+  axis of a full jet, and <code>A</code>, the two-slot axis of an affine input <code>w + s p</code>.</p>
+  <p>Two episodes in P1's review set rules that lasted. The orchestrator had put a third group, <code>S</code> for the
+  site axis, into the plan without raising it as a question. The maintainer removed it ("S should go", 02:23) and
+  said why:</p>
+  <blockquote class="nick"><p>"I am worried that the introduction of the optional T has given license to invent new
+  optional groups for convenience. This is not the case. New groups must be weighed carefully and only introduced
+  with good reason and after deliberation."</p><cite>Nick, 2026-11-17</cite></blockquote>
+  <p>The second: on numpy, the order of the contractions inside one step was costly, the carried jet meeting the core
+  first in 16 of the 20 product strings. The numbers are right either way, so he deferred it to Part 2, "clearly marked
+  so we don't forget" (01:51). The mark is an expected-failure test, which will fail outright the day the order is
+  fixed: a reminder that cannot be dropped in silence. Its one <code>xfailed</code> has stood in every gate since.</p>
+
+  <h2>P2: a reference to test everything against</h2>
+  <p>The engine of later slices would compute the <em>sampling variables</em>, 37 named quantities from the
+  intermediate arrays of the sweeps to the outputs and the gradient, by recurrences along the train (chapter 4). P2
+  wrote down what each of them <em>is</em>. The module <code>backend/sampling_definitions.py</code> computes every
+  variable from its definition: one slow, dense einsum over the relevant part of the network, with no sweeps, no reuse
+  of one variable by another and nothing from the code it checks. A test reads the module's syntax tree and fails if
+  it reaches into the rest of the library, so a bug in the engine cannot also be in the reference. The price was
+  accepted: small problems only, the ragged layout only.</p>
+  <p>Its jets come from evaluating at complex roots of unity and taking a discrete Fourier transform, exact for a
+  polynomial; a first version at Chebyshev nodes lost digits as the order grew, until the reviewer flagged it. P2 also
+  gave <code>dense_probe</code>, <code>dense_apply</code> and <code>dense_entries</code>, the ground truth on a full
+  tensor.</p>
+
+  <h2>P3: jets, data, and two tiers of checking</h2>
+  <p>P3 added what a user needs around jets: converting derivative data to Taylor coefficients, the <em>dual
+  jet</em> that the fit pairs with (explained below), rescaling before a fit, and checkers for a sample, data and a
+  weight. They follow the plan's two tiers: the backend checks nothing numerical and offers a public checker for
+  everything the frontend enforces.</p>
+  <p>A silent wrong answer found in review led to a ruling that later reversed. The dual-jet helpers told a probe's
+  data from the others by whether it was a tuple, so a packed uniform probe array was misread. The maintainer ruled
+  that such functions take the kind:</p>
+  <blockquote class="nick"><p>"A kind argument is acceptable and sometimes even desirable for functions whose output
+  differs based on kind."</p><cite>Nick, 2026-11-17, 12:02</cite></blockquote>
+  <p>A week later the packing work adopted the opposite principle, one mathematical operation per function, and these
+  helpers now exist once per kind (chapter 6).</p>
+
+  <h2>P4: is this frame consistent?</h2>
+  <p>A <em>frame</em> is the orthogonal representation of a point that the tangent computations use: the Tucker cores
+  <code>D</code> and three sets of tensor-train cores, <code>L</code> left-orthogonal, <code>R</code> right-orthogonal
+  and <code>U</code> up-orthogonal, which must all describe one tensor. P4 built checkers that measure how far they do
+  without forming a dense tensor: the residual <code>‖T(D, L) − T(D, R)‖ / max(1, ‖T(D, R)‖)</code>, and a second one
+  for the frame's <em>centers</em>, the point's own cores written into the frame.</p>
+  <p>Built as the plan said, the residual of a consistent frame grew like <code>ε‖T‖</code>: 0.57 at a norm of
+  4×10<sup>14</sup>. The implementer fixed it with one orthogonalization per term before the difference. The reviewer
+  then found an inconsistent float32 frame that read exactly 0.0, a pass: a squared norm had overflowed to infinity,
+  and a number divided by infinity is zero. The same work showed that the library's own <code>(x − y).norm()</code>
+  loses accuracy across gauges. Three items went to the maintainer; he answered four minutes after the commit:</p>
+  <blockquote class="nick"><p>"1. Ok. 2. Ok. 3. Note for consideration later, after this refactor."</p>
+  <cite>Nick, 2026-11-17, 15:18</cite></blockquote>
+
+  <aside class="numbers"><span class="tag">In numbers</span>
+  <p>Commits: P0 2026-11-16 23:36; P1 2026-11-17 03:24; P2 09:57; P3 12:51; P4 15:14. Two review rounds each.
+  Tests passed: 1,407 at P0, 1,632 after P4. Reviewers' mutations: 66 in P1, 167 in P3.</p>
+  </aside>
+  <p>The reviews found little wrong with the mathematics and much at the edges: a test that could be walked around,
+  a checker that accepted a malformed sample, the overflow of P4. Once, in P3, a reviewer said a new public name was
+  the maintainer's to approve; the orchestrator decided it as minor and recorded it. The cloud session itself was
+  fragile: its server stopped several times, and the agents were resumed from their transcripts.</p>
+
+  <h2>The pause, and a decision to generalize</h2>
+  <p>At 12:58 on 2026-11-17, just after P3's commit, the maintainer asked for a planned pause after P4. Within the hour
+  he had decided what it was for. Eleven hours earlier, reviewing P1, he had noted an idea for later:</p>
+  <blockquote class="nick"><p>"Also worth considering support for multidimensional jets as a future feature. I don't
+  know if anyone will ever use it, but it would complete the picture nicely."</p><cite>Nick, 2026-11-17, 02:35</cite></blockquote>
+  <p>At 13:31 it became the plan:</p>
+  <blockquote class="nick"><p>"The generalization is to allow jet axis groups of arbitrary size, of which T and A are
+  special cases which have len=0 or len=1, and A has further restrictions. We would lift these restrictions, allowing
+  multidimensional jets of arbitrary order, and the jet contraction would correspond to truncated multiplication of
+  polynomials, which can now be multidimensional. ... This seems to be the natural mathematical structure behind what
+  we are doing here."</p>
+  <cite>Nick, 2026-11-17, 13:31</cite></blockquote>
+  <p>He accepted the orchestrator's analysis of the consequences ("The box truncation is exactly what I mean"). Its
+  proposal to stage the change, the general contraction now but the engine and the public interface kept to one
+  variable in Part 1, he declined:</p>
+  <blockquote class="nick"><p>"I would like to generalize it from the start. I am concerned that if we do not do it
+  right in the first place, downstream code and future features may start to assume the current structure, and we
+  will have to break them later if we generalize. This release is already mega-breaking, so this is the time to do
+  it."</p><cite>Nick, 2026-11-17, 13:58</cite></blockquote>
+
+  <aside class="note"><span class="tag">In plain words: jets in several variables</span>
+  <p>The first design had one expansion variable <code>s</code>, an integer <code>order</code> and a separate
+  direction argument <code>pp</code>. The generalization allows <code>m</code> variables
+  <code>s<sub>1</sub> … s<sub>m</sub></code>: a jet array has <code>m</code> leading axes, and its entry at
+  <code>(k<sub>1</sub>, …, k<sub>m</sub>)</code> is the coefficient of
+  <code>s<sub>1</sub><sup>k<sub>1</sub></sup> ⋯ s<sub>m</sub><sup>k<sub>m</sub></sup></code>.</p>
+  <p><strong>Box truncation.</strong> Each variable is cut off at its own maximum order <code>n<sub>j</sub></code>, so
+  <code>order</code> becomes a tuple <code>(n<sub>1</sub>, …, n<sub>m</sub>)</code>, the <em>jet shape</em>;
+  <code>()</code> means no jets. Why a box: the fit pairs a residual jet with another slot by slot,
+  <code>Σ<sub>k</sub> ω<sub>k</sub><sup>2</sup> a<sub>k</sub> b<sub>k</sub></code>, and the library reads that
+  pairing as the top coefficient of a product, after weighting the second jet and flipping it along every jet axis
+  (the <em>dual jet</em>), so the backward sweep can use the same truncated product as the forward one. In a box the
+  top is a single corner, <code>s<sub>1</sub><sup>n<sub>1</sub></sup> ⋯ s<sub>m</sub><sup>n<sub>m</sub></sup></code>.
+  Truncation by total degree has no single top coefficient: at <code>m = 2</code>, <code>n = 2</code> it has
+  three.</p>
+  <p><strong>The inputs are jets.</strong> Each mode's input vectors carry jet axes of their own: a line
+  <code>w + s p</code> is a jet of two slots, a curve has more, several directions give several variables. So
+  <code>pp</code> leaves every signature, and a helper, <code>affine_jet(ww, *directions)</code>, builds
+  <code>w + s<sub>1</sub>p<sub>1</sub> + … + s<sub>m</sub>p<sub>m</sub></code>. The jet shape is always passed,
+  never read off the arrays. One jet group <code>J</code> replaces <code>T</code> and <code>A</code>.</p>
+  </aside>
+
+  <p>The details followed within the hour, one message at a time: one <code>ww</code> plus <code>order</code>
+  ("Definitely I prefer having one ww plus order as the API"); inputs with any number of slots; the letter
+  <code>J</code>; and no jets at all for the entries kind. A tensor on a grid has no derivative in its index until it is
+  extended off the grid, and once the extension is chosen it is a curve of input vectors, which is the apply kind. So
+  the released <code>entries_derivatives</code> went, replaced by apply at one-hot vectors through a second helper,
+  <code>index_to_one_hot</code>. (<code>J</code> became <code>P</code> five days later, because it collides with the
+  Jacobian; chapter 5.)</p>
+
+  <h2>Planning it: a writer and a critic</h2>
+  <p>He asked for "a plan phase with writer and critic Opus agents to create the new slices and update the plan
+  document before implementing." The writer started at 15:15, a minute after P4's commit, and by 15:33 had four new
+  slices, P4a to P4d, between P4 and P5. A fresh critic checked the mathematics with scripts of its own and returned
+  <code>NOT YET</code> at 15:49: one blocking finding, seven should-fix, twelve minor.</p>
+  <p>The blocking finding was a trap the generalization itself created. With the old pair <code>(ww, pp)</code>, a
+  forgotten <code>order</code> showed in the form of the sample. With input jets, an order-1 sample is an ordinary
+  tuple of arrays whose extra leading axis reads as one more sample axis, so a fit at order 1 given no
+  <code>order</code> and no weight passes every check and fits a different problem. Another: on the uniform layout the
+  zeros that pad jets of unequal sizes are coefficients, not padding. And in round 2, the proposed packer would have
+  zero-padded a mismatch in the sample stack that raises today, turning an error into silent wrong data. Round 3
+  agreed at 16:04.</p>
+  <p>The maintainer answered the open points at 16:21 and 16:26. <code>order</code> is a tuple only ("Agree. Order is
+  a tuple only."). The fitting layer's oracle, the object that describes a least-squares problem, has no default
+  <code>order</code>, but the sampling functions keep <code>()</code>, with the trap shown in their docstrings ("Go
+  with recommendation (b)"): a known silent path, documented rather than closed. Every slot along a jet axis is data.
+  With two or more jet variables the compiled program grows with the order until Part 2. And the optimizer's display,
+  one column per multi-index, got his own addition:</p>
+  <blockquote class="nick"><p>"the table is likely to be too wide in all but the smallest cases. Therefore we should
+  add an option for the user to turn off table display while retaining the rest of the display diagnostics."</p>
+  <cite>Nick, 2026-11-17, 16:21</cite></blockquote>
+  <p>Then he stopped the work: "Once the plan is complete, please commit it, update the handoff, and pause before
+  implementation. ... We will resume in a couple days". At 16:30 the plan was committed and nothing was running.</p>
+
+  <h2>To the laptop</h2>
+  <p>On 2026-11-19 at 10:18 he moved the work: "I'm going to continue this locally with Claude code on my laptop."
+  The orchestrator wrote down what a new session would need. He signed off the changed plan ("Part 1 of the plan is confirmed as a whole. But we may encounter issues along the way which require
+  adjusting the plan as we go."), set three planned pauses, after P4d, P11 and P15, and added:</p>
+  <blockquote class="nick"><p>"Please think from first principles about what we are trying to do here, and use
+  judgement rather than blindly following rules. Please go slow and do things right rather than cutting corners for
+  expediency."</p><cite>Nick, 2026-11-19</cite></blockquote>
+  <p>The agents became Opus 5.5 on high effort, and the same pair was now kept from slice to slice ("Keep the same
+  agents going so they have more context").</p>
+  <p>The laptop changed the constraints. It had 8 cores and 13 GB. The suite took 23 minutes at three workers and
+  peaked at 9.8 GB, leaving 2.5 GB. So the rule that the gate's steps run one at a time now covered everything:
+  nothing could run beside the suite, not Sphinx, not a second test run, not an agent's quick check. The margin would
+  shrink as the suite grew (chapter 4).</p>
+  <p>The orchestrator also opened a draft pull request, #26, at 10:57. The repository's CI runs only on
+  <code>main</code> and on pull requests to it, so the branch had never been tested there, and P1 to P4 had never run
+  on the <em>floor leg</em>, the CI job on the oldest supported versions (Python 3.9, numpy 1.x, jax 0.4.30).</p>
+
+  <h2>P4a to P4d in one afternoon</h2>
+  <ol class="timeline">
+    <li><time>2026-11-19, 11:45 to 14:08</time><p><strong>P4a</strong>: <code>jet_contract</code> over one jet group
+    of any number of axes; the 41 contraction strings merged into 29. Meanwhile CI's floor leg ran for hours, against
+    11 to 16 minutes on <code>main</code>.</p></li>
+    <li><time>14:08 to 15:39</time><p><strong>P4b</strong>: <code>affine_jet</code>, <code>index_to_one_hot</code>
+    and the dense functions on input jets; the floor hang found and fixed.</p></li>
+    <li><time>15:39 to 17:17</time><p><strong>P4c</strong>: the reference module in several variables.</p></li>
+    <li><time>16:17</time><p>The first fully green CI run on the branch, the floor included.</p></li>
+    <li><time>17:17 to 19:17</time><p><strong>P4d</strong>: <code>jets</code> and <code>data_preparation</code> in the
+    jet shape. After it nothing built in P1 to P4 takes <code>pp</code> or an integer order. The first planned
+    pause.</p></li>
+  </ol>
+  <p>CI found two bugs nobody had run before. The first was the hang, which the orchestrator traced: on jax 0.4.30
+  the default contraction-order search of <code>jnp.einsum</code> is exhaustive, exponential in the number of
+  operands. The reference module contracts a whole network in one einsum, and on a four-site test problem the search
+  never finished; jax 0.10's default had hidden it. The fix names a cheap search there, against the house convention,
+  with a docstring saying why. The second: test labels holding numpy integers, which <code>pytest-xdist</code> cannot
+  send between processes on numpy 1.x. No local environment reproduced it, and it came back after P4c; at the pause
+  the maintainer approved a guard that makes such a label fail everywhere.</p>
+  <aside class="lesson"><span class="tag">What was learned</span>
+  <p>The branch had run in no CI for three days, and two failures on the oldest versions sat unseen. From then on the
+  orchestrator read both CI legs after every push. The same days left a second lesson in its notes: a plan a reviewer
+  has agreed to can still hold a decision nobody made, as the group <code>S</code> had.</p>
+  </aside>
+  <p>P4a and P4b took two review rounds, P4c and P4d one. In P4b, <code>index_to_one_hot</code> turned an out-of-range
+  index into a zero vector; the orchestrator ruled that it raise, since "a zero vector would turn a bad index into
+  plausible data". At the pause the maintainer agreed with the orchestrator's minor decisions of the four slices. He
+  asked what an integer <code>order</code> raising guards against; the answer was that <code>0</code> is ambiguous
+  between <code>()</code> and <code>(0,)</code>, and a misread jet shape is silent. He confirmed it: "having plain
+  integers order raise per O-36 is correct and makes sense." And: "Good work so far. Please continue on P5."</p>
+
+  <h2>Where the records are</h2>
+  <p>The full facts, slice by slice, are in <a href="../05_BUILT_part1.md"><code>05_BUILT_part1.md</code></a>; the
+  design of jets and of <code>jet_contract</code> in <a href="../03_DESIGN_sampling.md"><code>03_DESIGN_sampling.md</code></a>;
+  the gate and the machine rules in <a href="../10_PROCESS.md"><code>10_PROCESS.md</code></a>. The originals are
+  archived under <code>dev/archive/graded_messages_2026-12-05/</code>: the slice log
+  <code>implementation/LOG.md</code>, each slice's handover and reviews beside it, the jet plan's brief, account and
+  critic rounds in <code>reviews/jet_group_plan/</code>, the maintainer's decisions in <code>TARGET_DECISIONS.md</code>
+  (the notes of 2026-11-17 and 2026-11-19), and <code>implementation/ORCHESTRATION.md</code> and
+  <code>implementation/BASELINE_laptop.md</code> for the move.</p>
+
+</main>
+<footer class="page">
+  <nav class="pager">
+    <a href="02_settling_the_target.html"><span>Previous</span>Settling the target</a>
+    <a href="04_the_engine.html"><span>Next</span>Building the engine and switching over</a>
+  </nav>
+</footer>
+</body>
+</html>

@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Docs audit C: feature internals (docs/contributor/)</title><style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+blockquote { margin: 1rem 0; padding: .1rem 1rem; border-left: 4px solid #b9b9ae; color: #444; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+.note { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+</style></head><body><main><h1>Docs audit C: feature internals (docs/contributor/)</h1>
+<p>Audited 2026-12-06 on <code>graded-messages</code> at f684a052, against <code>CLAUDE.md</code> (the aims rewrite of 2026-12-05) and the
+code under <code>t3toolbox/</code>. Kinds: <strong>[1]</strong> internal contradiction, <strong>[2]</strong> doc against code (marked <em>stale name</em> when
+the statement still holds, <em>false</em> when it does not), <strong>[3]</strong> against an aim in <code>CLAUDE.md</code>, <strong>[4]</strong> tone. Also
+noted: <strong>[H]</strong> history, dates, slice/decision labels, reviewer-facing argument; <strong>[D]</strong> references a reader cannot
+follow (<code>dev/</code>). Line numbers are the page's as of this commit.</p>
+<hr />
+<h2>batching_internals.md (161 lines) — substantial rewrite, or fold into contractions_internals and delete</h2>
+<p>Overall: about 80% of the page is the history of the named-contraction toolkit that the interpreter replaced in
+2026-07 (the two &quot;failure eras&quot;, the fusion/sharding measurements, the un-rejection). What still describes the
+library today: the duty to record a new string in <code>HISTORICAL</code> (already stated, better, in
+<code>contractions_internals.md</code> §9), the any-axis sharding invariant and its compiled test (already in
+<code>contractions_internals.md</code> §8 and <code>batching_and_stacking.md</code> l.248-253), the W/K/C letter rationale (already in
+<code>batching_and_stacking.md</code> l.89), and the frame-as-leaf rationale (in <code>batching_and_stacking.md</code> §7 and
+<code>numerical_contract_catalog.md</code>). Inbound links to keep working or redirect: <code>batching_and_stacking.md</code> l.7 and
+l.253, <code>grouped_contractions.md</code> l.223, <code>glossary.md</code> l.688 (anchor <code>#decision-history</code>),
+<code>contractions_internals.md</code> l.7 and l.178, <code>backend/base/contractions.py</code> l.38.</p>
+<ul>
+<li><strong>l.71-72</strong> &quot;Tests are RNG-order sensitive (one global seed at import) — a bug class we hit.&quot; [1][2 false]
+Contradicts <code>CLAUDE.md</code> (&quot;seeded per test and independent of order&quot;); tests seed in <code>setUp</code>. Delete the bullet.</li>
+<li><strong>l.63-67</strong> &quot;<code>_apply_transpose_adjoint</code> in <code>backend/sampling/apply.py</code>, reused by
+<code>tv_entries_transpose_from_sweep</code>&quot; [2 stale name] Neither exists; the K-stacked residual is now taken by
+<code>apply.tv_apply_transpose</code> / <code>entries.tv_entries_transpose</code> (shape <code>F+W+[K]+C</code>). Replace the names, drop
+&quot;Build history: <code>dev/archive/apply_entries_handoff.md</code>&quot; [D], or delete the bullet with the rest of the history.</li>
+<li><strong>l.7-44</strong> &quot;The interpreter era (2026-07-17)…&quot;, &quot;The two failure eras this design closes (recorded, because the
+instincts recur)&quot;, &quot;<em>A type error, morally speaking</em> (Nick, 2026-07-15)&quot; [H][3] History of removed code; per
+<code>CLAUDE.md</code> it belongs in release notes. Delete; the obligation in l.19-28 is <code>contractions_internals.md</code> §9.</li>
+<li><strong>l.46-56</strong> &quot;Why the letters W/K/C… Before the rename they were F/V/G…&quot;; &quot;The map-over-K plan was reversed&quot; [H]
+The first is already in <code>batching_and_stacking.md</code> l.89 (one home); the second is history. Delete both.</li>
+<li><strong>l.57-62</strong> frame-as-aux → frame-as-leaf, &quot;Full story: <code>dev/archive/safe_unsafe_mode_plan.md</code>&quot; [H][D] If kept,
+state it as a present fact (&quot;the frame is a pytree leaf, so a frame change does not recompile; the same-frame
+guard is numerical&quot;) and drop the <code>dev/</code> link; <code>glossary.md</code> l.688 links here for it.</li>
+<li><strong>l.74-76</strong> &quot;Everything follows the modern conventions now… The old <code>wt3_*</code> weighted layer… was deleted&quot; [H] Delete.</li>
+<li><strong>l.78-155</strong> the sharding section: &quot;Current state&quot; (l.80-86) is the only present-tense part and repeats
+<code>contractions_internals.md</code> §8. The rest (the flatten arithmetic, the four-level table, &quot;built 2026-07-16 for the
+named toolkit; superseded&quot;, &quot;Four hand-maintained inventories… were found wrong&quot;, the residue and its
+&quot;un-rejection&quot;, the Nick quotes, the <code>dev/archive/OPEN_QUESTION_…</code> link [D]) is history. If the maintainer wants
+the measurements kept as evidence for &quot;keep the sharding test compiled&quot;, move a three-line summary under
+<code>contractions_internals.md</code> §8 and delete the rest.</li>
+<li><strong>l.159-161</strong> &quot;update all of them… if you find yourself wanting to break frame-inner, re-read the user doc's §3
+first&quot; [4] <code>CLAUDE.md</code> (&quot;A change to a convention reaches far&quot;) now carries the advice. Delete, or one sentence:
+&quot;A change to a stacking convention also changes <code>batching_and_stacking.md</code>; §3 there gives the reason for
+frame-inner.&quot;</li>
+</ul>
+<h2>contractions_internals.md (205 lines) — light edit (about 15 lines), plus one decision (jet_contract)</h2>
+<p>Accurate on the mechanism: every function it names exists in <code>backend/base/contractions.py</code> and behaves as
+described (cache key, exact <code>Fraction</code> solve, co-travel runs, letter pool, pairwise path on the grouped string).</p>
+<ul>
+<li><strong>l.189-192</strong> &quot;the table holds <strong>123</strong> strings today, the rest lean-jet scan steps&quot; [2 false] <code>HISTORICAL</code> in
+<code>tests/test_contractions_interpreter.py</code> has 292 entries. Drop the count (&quot;…the rest were added as call sites
+appeared&quot;) so it cannot drift again.</li>
+<li><strong>l.180-196</strong> &quot;The five lines of evidence&quot; [2 false] The test module now lists six: the sixth is
+<code>TestJetContractDerivedStrings</code> (every string <code>jet_contract</code> hands <code>contract</code> is valid, carries every group
+length, and matches the definition). Add it as item 6.</li>
+<li><strong>whole page</strong> no mention of <code>jet_contract</code> [3] <code>CLAUDE.md</code> names it as one of the three interpreters, and no
+docs page describes its internals (<code>grouped_contractions.md</code> does not mention it; only <code>glossary.md</code> and
+<code>naming_conventions.md</code> do). Decision for the maintainer: add a short section here (the jet group <code>P</code>, how it
+calls <code>contract</code> one coefficient at a time, its test file <code>tests/test_jet_contract.py</code>), or a sibling page.</li>
+<li><strong>l.135-136</strong> &quot;see the comment block above <code>_grouped_einsum</code>&quot; [2 stale name] <code>_grouped_einsum</code> is dead code (no
+caller; <code>contract</code> calls <code>xnp.einsum</code> itself), and its comment block says &quot;Every grouped contraction below routes
+its einsum through <code>_grouped_einsum</code>&quot;, which is false. Say &quot;the dispatcher comment block in <code>contractions.py</code>&quot;.
+(Code side, not this audit's edit: delete <code>_grouped_einsum</code> and fix the comment.)</li>
+<li><strong>l.5-7, l.178</strong> &quot;the design history… is [<code>batching_internals</code>]&quot;; &quot;The history and the measurements are in
+[<code>batching_internals</code>]&quot; [H] Adjust when batching_internals is cut; link to release notes or drop.</li>
+<li><strong>l.92</strong> &quot;(the old named-toolkit rule… now mechanical)&quot;; <strong>l.126-128</strong> &quot;(This is why the interpreter measured
+slightly <em>faster</em> than the old flatten-based bodies…)&quot;; <strong>l.147-148</strong> &quot;it reproduces exactly the paths the named
+functions used, so the migration changed no numpy contraction orders&quot;; <strong>l.159-162</strong> &quot;the old bodies raised
+there, so this is a strict widening&quot;; <strong>l.190-192</strong> &quot;the 104 seeded entries came from the deleted named
+functions'…&quot; [H] Each is a comparison with removed code. Delete the parentheticals; in l.159-162 keep &quot;a size-1
+group axis broadcasts, as in einsum (documented in <code>contract</code>)&quot;.</li>
+<li><strong>l.137-139</strong> &quot;(measured up to ~55× slower on the jet combines)&quot; [H] The <code>trs</code> jet combines it measured are gone
+(no binomial tensor remains in the library). Say &quot;much slower on multi-operand contractions&quot; or drop the figure.</li>
+<li><strong>l.199-200</strong> &quot;(four hand-maintained inventories of the old module were found wrong; that lesson is
+load-bearing)&quot; [H][4] Keep &quot;so there is no inventory to maintain&quot;; drop the rest.</li>
+</ul>
+<h2>curvature_internals.md (351 lines) — substantial rewrite (about 120 lines)</h2>
+<p>The mathematics (formula, lift, damping, zero-point frame, tied lift, gauge check, trust region) still describes the
+code, with renames. What is gone is the plumbing it was written against: <code>SamplingKind</code> (now the oracle's <code>Kp</code>
+output, <code>LeastSquaresOracle.query(..., want=('Kp',))</code>), <code>Problem.local_model</code> (now the function
+<code>optimizers.local_model(geom, oracle, batch, x_cores, hessian='exact')</code>), the hand-written two-hole kernels (now
+rows of the sampling engine's declared graph: <code>xi_dot</code>, <code>mu_tilde_dot</code>, … <code>Kp</code> in <code>sampling_variables.py</code>, steps in
+<code>sampling_steps.py</code>), the <code>_derivatives</code> / <code>_from_sweep</code> variants (jets via <code>order=</code>; <code>held=</code>), and W-chunking
+(removed: <code>chunk_size</code> is accepted and dropped). Roughly: §§ &quot;The formula&quot;, &quot;The lift&quot;, &quot;The canonical zero-point
+frame&quot;, &quot;The operand-scaled gauge check&quot;, &quot;The trust region&quot; survive with renames (~150 lines); &quot;The two-hole
+sweep&quot; survives only in its oracle paragraph and the product-rule principle (~20 of ~55 lines); the facts table
+and the memory paragraph are partly stale and partly process history.</p>
+<ul>
+<li><strong>l.31</strong> &quot;<code>t3_&lt;kind&gt;_corewise[_derivatives]_hessian[_from_sweep]</code>; <code>SamplingKind.corewise_hessian</code>&quot; [2 stale
+name] Now <code>t3_{probe,apply,entries}_corewise_hessian</code> and <code>ut3_*</code> twins (<code>backend/sampling/</code>), each one engine call
+wanting <code>Kp</code>; in a fit, the oracle's <code>Kp</code>. Replace the row's code cell.</li>
+<li><strong>l.33</strong> &quot;<code>Problem.local_model(hessian='exact')</code>&quot; [2 stale name] → <code>optimizers.local_model(..., hessian='exact')</code>.</li>
+<li><strong>l.37-41</strong> &quot;is four calls, each a geometry or kind member: … <code>k = kind.corewise_hessian(θ̂, residual, sample, frame, sweep, base_point)</code>&quot; [2 stale name] Now <code>geom.lift</code>, one <code>oracle.query(..., ('JtJp','Kp'), core_directions=θ̂)</code>
+(shared with the Gauss-Newton product), <code>geom.tangential_curvature</code>, <code>geom.lift_transpose</code>
+(<code>LocalModel.hvp</code> / <code>_curvature_from</code>). Rewrite the sentence with these names; &quot;imports no T3 module&quot; still holds.</li>
+<li><strong>l.18, l.35</strong> <code>ω²</code> [2 stale name] The code's weight is the data metric <code>M = γ·block_weight²·full_weight²</code>
+(<code>LocalModel</code> docstring). Write <code>M</code> (or say ω is the product of the two weights).</li>
+<li><strong>l.85-87</strong> &quot;Each kernel is hand-written as the product rule of the Gauss-Newton scan bodies it differentiates,
+never as autodiff and never through the T3-SVD&quot; [2 partly stale][4] The principle survives as the engine's dot
+steps. Restate: &quot;The curvature variables are the product rule of the Gauss-Newton recurrences, written as rows of
+the engine's graph (the <code>*_dot</code> rows); autodiff and the T3-SVD are used only as test oracles.&quot;</li>
+<li><strong>l.98-105</strong> &quot;The two-index-jet rule (the derivative kinds)… jet axis <code>t</code> (length <code>order + 1</code>)… <code>build_input_jets( compute_xi(Ḃ, ww), compute_xi(Ḃ, pp))</code>… Layout: companion arrays&quot; [2 stale name] No derivative kinds; jets are
+multi-variable (<code>order</code> a tuple, <code>F = tuple(n+1…)</code>); <code>build_input_jets</code>, <code>compute_xi</code> gone. The layout point
+survives as the engine's <code>carries_K</code> column (dotted rows carry <code>K</code>, plain rows do not). Reduce to two sentences in
+those terms.</li>
+<li><strong>l.107-116</strong> &quot;The dotted kernels are recurrences (Nick 2026-10-27, superseding…). The hard rule for every
+production kernel… never a dense binomial (<code>trs</code>) tensor… <code>_adj_tilde_step</code>… <code>_adj_prop_tangent</code>…
+<code>tests/_jet_trs_twins.py</code>&quot; [2 false: names and file gone][H][4] No <code>trs</code> tensor or these functions remain;
+jets multiply through <code>jet_contract</code>. Delete the paragraph; if the advice is still wanted, one line: &quot;jet products
+go through <code>jet_contract</code>, which never forms a binomial tensor&quot;.</li>
+<li><strong>l.118-123</strong> &quot;The factored assembly… 6 instead of 9… The assemblies are <code>W</code>-chunked through <code>_wchunked_sum</code>&quot; [2
+false] <code>_wchunked_sum</code> and all W-chunking are gone. Delete the paragraph (the measurement belongs to removed
+code).</li>
+<li><strong>l.125-131</strong> &quot;The T/S transforms… The shipped kernels do not use them: the default is recompute… <code>xi</code>/<code>mu</code> are
+reused from the model sweep, <code>ν</code> is re-swept through <code>G</code>&quot; [2 partly stale] The transforms are mathematics
+(keep one sentence and the deferred link); &quot;reused from the model sweep&quot; is now &quot;held variables&quot; (<code>held=</code>). Trim to
+three lines.</li>
+<li><strong>l.133-137</strong> T3-to-T3 term: names exist (<code>t3_inner_product_corewise_transpose</code>, <code>tt_zipper_tangent_*</code>).
+&quot;(moved from <code>tv_operations</code> to <code>t3_linalg</code>; <code>tv_project_t3_onto_tangent_space</code> gauges it, bit-identical)&quot; [H]
+Drop the parenthesis's &quot;moved from&quot;.</li>
+<li><strong>l.141-145</strong> &quot;Misfit gradient once (M2)… <code>Problem.local_model</code> computes…&quot; [2 stale name][H] → <code>local_model</code>;
+drop &quot;(M2)&quot;. The statement holds (<code>CurvatureState.misfit_gradient</code>).</li>
+<li><strong>l.147-153</strong> &quot;The companion pytree rule (M3)&quot; [H] Drop &quot;(M3)&quot;; the facts hold (<code>partition_static</code>,
+<code>StaticSkeleton</code>, registrations in <code>geometry.py</code>, <code>fv_operations.py</code>, <code>optimizers.py</code>).</li>
+<li><strong>l.155-167</strong> Gauss-Newton view: &quot;frame, sweep, residual, companion and regularizer shared&quot;; &quot;(a test counts the
+<code>kind.transpose</code> calls)&quot;; &quot;M2&quot;, &quot;M3&quot; [2 stale name][H] Fields are now <code>frame, centers, held, f, curvature, regularizer</code>; the count is of oracle queries. Replace the field list, drop the labels; the &quot;(measured: two on a
+cold firing run…)&quot; parenthesis is evidence, keep or move to <code>verification_records.md</code>.</li>
+<li><strong>l.169-176</strong> θ̂ masking: &quot;The uniform kinds' <code>corewise_hessian</code> masks θ and θ̂ with the masks of the frame it is
+handed (<code>frame_data[5]</code>…) — not <code>self.masks</code>… and re-masks the output (the rule: every uniform transpose returns
+clean padding). Garbage here means <strong>finite</strong> garbage: NaN leaks library-wide because masks multiply&quot; [2 stale
+name][3] The fact survives (the geometry's <code>_uniform_point</code> hands the engine the base point with the frame's
+<code>(down, left)</code> masks; the point's own masks are a superset at TT slack). &quot;The rule: every uniform transpose returns
+clean padding&quot; is one of the padding rules withdrawn on 2026-12-06; the NaN sentence restates a padding promise
+<code>CLAUDE.md</code> now lists as a known rough edge. Rewrite: &quot;Masking the direction is load-bearing… (2.6e3). The
+uniform base point carries the frame's (down, left) masks, not the point's own, which are a superset at TT slack
+(<code>geometry._uniform_point</code>).&quot; Delete the output-padding clause and the NaN sentence.</li>
+<li><strong>l.183</strong> &quot;The manifold <code>d = 1</code> geometry's <code>curvature_precompute</code> returns <code>None</code> purely as a cost shortcut&quot; — fine.</li>
+<li><strong>l.257-263</strong> the uniform padded <code>s_g</code> mask [3] Same fact, with the same survey numbers, as
+<code>sharing_internals.md</code> l.155-165. One home: keep it in sharing_internals (it is the shared companion's) and link
+from here in one line. Note also <code>eps·max(Σ nU_i, nD)</code> here vs <code>eps·max(Σ_i nU_i, n_g)</code> there for the same clip
+[1, naming]: use one symbol (the code uses both: <code>ufv_operations.py</code> l.639 <code>nD</code>, <code>sharing.py</code> l.653 <code>n_g</code>).</li>
+<li><strong>l.264-265</strong> &quot;its exact Hessian is the per-group mean of the plain one (<code>project_mean(K θ̂)</code>)&quot; [2 stale name]
+No <code>project_mean</code>; it is the shared corewise geometry's <code>project</code> (per-group mean). Say so.</li>
+<li><strong>l.308-311</strong> &quot;Numbers from the writer/critic verification scripts and the slice measurements&quot; [H] Process
+language. Say &quot;Measurements behind the design (evidence: <code>verification_records.md</code>)&quot;.</li>
+<li><strong>Facts table l.313-344</strong> [H][2] Rows about removed code or process: l.316 &quot;<strong>one unseeded draw</strong> (the legacy
+stream was never seeded)… irreproducible&quot;; l.320 &quot;the old uniform corewise GN Hessian left 2.7e5 in padded
+boundary slots | fixed (clean padding)&quot; and l.343 &quot;uniform transposes' padded output reached 3e12; re-masked it is
+0&quot; (padding hygiene, withdrawn [3]); l.324 &quot;(the first build: 4.4e-16…)&quot;; l.330 &quot;the plan's restart template&quot;;
+l.337 &quot;the critic harness row for row&quot;; l.342 the factored-assembly and &quot;after the recurrence conversion&quot; ratios
+(old kernels); l.344 the grouped-string / <code>AXIS_SIZE</code> / import-graph row (not about curvature). Delete these rows;
+keep the mathematical and convergence rows (l.315, 318, 322-323, 325-329, 331-336, 338-341), re-measured if the
+engine changed them.</li>
+<li><strong>l.346-351</strong> &quot;with <code>estimate_chunk_size(hessian='exact')</code>… the running chunked program… unchunked, the exact
+two-holes peak at…&quot; [2 false] No chunking or <code>estimate_chunk_size</code> exists. Delete the paragraph, or re-measure the
+engine's memory and compile time and state that.</li>
+</ul>
+<h2>fitting_internals.md (148 lines) — substantial rewrite (about 70 lines)</h2>
+<p>The page describes the fitting layer before the oracle: it names <code>Problem</code> and kinds throughout and never mentions
+the <code>Oracle</code> protocol / <code>LeastSquaresOracle</code> / <code>LeastSquaresBatch</code>, which <code>CLAUDE.md</code> names as the layer's
+abstraction (&quot;an optimizer… speaks to a geometry… and an oracle&quot;). Survives: Backend-first (l.8-14; linked from
+<code>t3toolbox/optimizers.py</code>), the regularizer design (l.51-78, with fixes; anchor &quot;The base point as a tangent&quot; is
+linked from <code>regularization.py</code>), the deferred list (with fixes; <code>deferred_and_rejected.md</code> l.156 points here for it).</p>
+<ul>
+<li><strong>whole page</strong> no section on the oracle [3] Decision for the maintainer: give the oracle's design reasons a home
+here (what <code>query</code> / <code>want</code> / <code>held</code> are for and why the optimizer never reads the batch), or declare the
+<code>Oracle</code> docstring in <code>backend/optimization/optimizers.py</code> the home and link it from the top of this page.</li>
+<li><strong>l.96-99</strong> &quot;<code>mc_sgd</code>/<code>adam</code> scale the reg by <code>min(batch,n)/n</code> per step (the generic <code>_ScaledRegularizer</code>
+wrapper)&quot; [2 false] <code>_ScaledRegularizer</code> is gone. The drawn batch's misfit is scaled up by
+<code>minibatch_scale = n/b</code> (an estimate of the full batch), and &quot;the optimizers add the regularizer unscaled&quot;
+(<code>Oracle</code> docstring, <code>optimizers.py</code> l.201-203). Rewrite the paragraph to that. (Outside this set:
+<code>fitting_and_optimization.md</code> l.493 states the old <code>batch/n</code> scaling too.)</li>
+<li><strong>l.80-86</strong> &quot;<code>value(x)</code> rides the retraction's orthogonality… <code>‖x‖_HS = ‖x.tt_cores[-1]‖</code> — one core norm, no
+re-orthogonalization… 'Read the last core' is correct <em>only</em> for a left-orthogonal input — a numerical
+precondition… the backend <code>value</code> is check-free&quot; [2 false] <code>ManifoldGeometryOps.point_norm_sq</code> now
+left-orthogonalizes first and is &quot;exact for ANY point&quot; (<code>geometry.py</code> l.378-386); the fast path for a known
+left-orthogonal point is <code>t3_left_orthogonal_norm_sq</code>. Replace the paragraph with that one fact.</li>
+<li><strong>l.129-133</strong> &quot;<code>already_left_orthogonal</code> retraction amortization… Surfaced by the reg <code>value(x)</code> design, which
+relies on the same left-orthogonality&quot; [2 false (the reason)] Keep the deferred idea; drop the last sentence.</li>
+<li><strong>l.16-28</strong> adjoint-state vs scatter: &quot;stores only <code>(xi,mu)</code>… This is why probe's precompute is full and
+apply/entries' is lean&quot; [2 partly stale] The choice survives in the engine (the apply kind's adjoint is seeded on
+the ones closing bond <code>d</code>, <code>sampling_variables.py</code> l.151-160), but &quot;precompute full/lean&quot; describes the removed
+precompute. Keep the reason (memory on <code>W</code>), restate the mechanism in engine terms or link to the engine's module
+docstring; delete &quot;This is why probe's precompute…&quot;.</li>
+<li><strong>l.30-37</strong> numpy/jax einsum dispatch via <code>_grouped_einsum</code> [2 stale name][3] Dead function; and the section
+repeats <code>contractions_internals.md</code> §6 (one home). Delete the section; one line linking §6 if wanted.</li>
+<li><strong>l.41-43</strong> &quot;Geometry as a bundle… <code>Problem</code> (today <code>fitting.LocalModel</code> /
+<code>backend.optimization.optimizers.Problem</code>)… (six classes collapsed to one model + two geometries)&quot; [2 stale
+name][H] No <code>Problem</code>. State today's fact: &quot;optimizers are written once against a geometry and an oracle&quot;, drop
+the collapse history.</li>
+<li><strong>l.44-46</strong> &quot;The <code>precompute</code> / <code>*_from_sweep</code> split is deliberately named and public&quot; [2 false] The sampling
+functions have no <code>_from_sweep</code> variants now; reuse at a frame is <code>sampling_variables(..., held=...)</code>. Only
+<code>t3_inner_product_corewise_hessian_from_sweep</code> remains. Rewrite to <code>held=</code> or delete.</li>
+<li><strong>l.47-49</strong> and <strong>l.112-113</strong> order-slicing is said twice [3] Keep it once, in the deferred list.</li>
+<li><strong>l.53-54</strong> &quot;folded into the backend <code>optimizers.LocalModel</code>… and <code>Problem.objective</code>&quot; [2 stale name] →
+<code>point_objective</code>.</li>
+<li><strong>l.88-94</strong> &quot;Design rule: the regularizer routes <strong>only</strong> through mask-aware primitives… never indexes raw
+supercores… Tested with large-finite garbage padding&quot; [4] The underlying fact is a real invariant (a reduction must
+not read padding, or the real value changes). Phrase as fact and reason: &quot;The regularizer reads the point only
+through <code>geom.inner</code> / <code>geom.project</code>, which mask, so its value does not depend on the padding.&quot;</li>
+<li><strong>l.106-109</strong> &quot;see <code>dev/archive/optimizers_plan.md</code> §7&quot;; <strong>l.115</strong> &quot;<code>dev/archive/optimizers_plan.md</code> §10&quot; [D]
+State the defaults inline (already done in l.108-109) and drop the references.</li>
+<li><strong>l.114-115</strong> &quot;The example pass… the hidden hooks (<code>gn_hessian</code>, <code>gn_quadratic</code>, <code>corewise_map</code>)&quot; [H] An
+internal to-do, not a deferred feature. Move to <code>dev/HANDOFF.md</code> or delete.</li>
+<li><strong>l.116-117</strong> &quot;reachable at the backend level (<code>sum_over_probes=False</code>; sum two local models)&quot; [2 stale name]
+<code>sum_over_samples</code>; and with the oracle a multi-source fit is a user <code>Oracle</code>. Rewrite the reachability clause.</li>
+<li><strong>l.120-121</strong> &quot;Drops in with <strong>no</strong> change to <code>Problem</code>/<code>backend.optimization.optimizers.LocalModel</code>/optimizers/kinds
+— the payoff of designing the protocol now&quot; [2 stale name][H] → &quot;no change to <code>local_model</code>, <code>LocalModel</code>, the
+optimizers or the oracle&quot;; drop &quot;the payoff…&quot;.</li>
+<li><strong>l.135-148</strong> &quot;Plans and research pointers&quot;: six <code>dev/archive/</code> files [D][H] Delete the section; keep the
+research-repo sentence (l.146-148) as one line if wanted.</li>
+</ul>
+<h2>sharing_internals.md (195 lines) — light-to-moderate edit (about 40 lines)</h2>
+<p>Accurate on the mathematics and mostly on the code (<code>SharedFrameData</code>, <code>tt_zipper_right_to_left</code>, the <code>Cxi</code> local,
+drift-form means, <code>compute_raw_sweep_ranks(sharing=)</code>, <code>ufv_tied_lift_factors</code>, the end-to-end test all exist).</p>
+<ul>
+<li><strong>l.130-133</strong> &quot;<code>Problem.local_model</code> computes the aux <strong>once per Newton step</strong> (the <code>sweep</code> pattern)… the frontend
+models mirror it as a <code>geometry_aux</code> <strong>leaf</strong>&quot; [2 stale name] → <code>optimizers.local_model</code> computes
+<code>geom_aux = geom.precompute(frame)</code> (a leaf of the backend <code>LocalModel</code>, which the frontend model wraps); &quot;the
+<code>sweep</code> pattern&quot; → &quot;like the oracle's <code>held</code>&quot;. Also &quot;The sanctioned (breaking) protocol extension&quot; [H]: drop
+&quot;sanctioned (breaking)&quot;.</li>
+<li><strong>l.155-160</strong> &quot;So the consumers do not trust the padding: the tied projection re-masks its output&quot; [3] Output
+re-masking is one of the withdrawn padding promises. Keep the input-side facts (the uniform tied lift zeroes its
+filter on padded levels by the masks, clips at real dimensions, <code>lift_sigma_min</code> reads real levels); drop &quot;the
+tied projection re-masks its output&quot;.</li>
+<li><strong>l.155-165</strong> vs <code>curvature_internals.md</code> l.257-263 [3] Same fact twice; make this the home (see curvature).</li>
+<li><strong>l.29-35</strong> &quot;<strong>History (2026-08-22 review):</strong> the first design re-ran <code>tt_right_orthogonalize(…)</code>… silently 30%
+off&quot; [H] The present-tense reason is already in l.24-29 (&quot;gauge-consistent… whatever built the frame&quot;; &quot;a re-SVD
+would face sign hazards&quot;). Delete the History paragraph; also the table row l.47 (&quot;the former design&quot;).</li>
+<li><strong>l.53-56</strong> &quot;One principle, two formulas (the revised decision)… The original plan had one post-pass for both
+geometries. Wrong — the review revised it&quot; [H][4] Start at &quot;Each geometry projects onto its tied subspace in its
+metric on its coordinates.&quot;; retitle &quot;One principle, two formulas&quot;.</li>
+<li><strong>l.84-86</strong> &quot;An earlier pre-truncation… caused a double-truncation… and was removed&quot; [H] Delete the sentence.</li>
+<li><strong>l.117-124</strong> &quot;with the warm start as the reference the fit stalled… (observed during the 2026-08 build). Through
+2026.2.0 the fix was to pin <code>g0norm_newton</code>…; since 2026.3.0 the default… now runs on the default&quot; [H] Keep: &quot;The
+continuation loop needs a Newton reference that is not the warm start's deflated gradient; the default
+<code>g0_reference</code> is the zero tensor at the canonical zero-point frame (one Haar factor per group), so it is exactly
+tied (<code>test_end_to_end_continuation_reaches_true_shared_ranks</code>).&quot; Delete the rest.</li>
+<li><strong>l.148</strong> &quot;(since 2026-08-22; the opposite of the original rule)&quot;; <strong>l.150-154</strong> &quot;The original re-sweep design had
+to see the arrays <em>as stored</em>…&quot;; <strong>l.155</strong> &quot;(2026.3.0)&quot; [H] Delete these clauses; the present design stands alone.</li>
+<li><strong>l.190-195</strong> &quot;The regularizer used to recompute the companion… mis-scoped… it is <strong>fixed</strong>&quot; [H] Keep the present
+fact (&quot;<code>Regularizer.gradient</code>/<code>hessian</code>/<code>quadratic</code> take <code>aux=</code>; the models pass the stored companion&quot;); delete the
+story.</li>
+<li><strong>l.6-7</strong> &quot;the math derivations live in the maintainers' working notes ([<code>../shared_t3_math.tex</code>]…)&quot; [1] The note
+is a published file in <code>docs/</code> (and the user doc links it); call it &quot;the derivation note&quot;.</li>
+<li><strong>l.15, l.22, l.36</strong> headings &quot;recompute by zipper, never retain, never re-SVD&quot;, &quot;never stored&quot;, &quot;never a
+Cholesky/Gram&quot; [4] Each has its reason beside it, so they read as decisions, not laws; optional: &quot;computed by
+zipper on demand (not stored, not re-SVD'd)&quot;.</li>
+<li><strong>l.3-5</strong> &quot;the choices that were revised during design review… the uniform-mirror lessons&quot;; <strong>l.146</strong> &quot;Two lessons
+that cost real debugging&quot; [H][4] Reword to the page's present subject (&quot;design reasons for…&quot;).</li>
+</ul>
+<h2>weighted_internals.md (244 lines) — light-to-moderate edit (about 50 lines)</h2>
+<p>The design reasons (two classes, metric on the variations, batch with the frame, garbage-transparent absorb, gappy
+masks, the one uniform precondition, placements) match the code (<code>fv_absorb_weights</code>, <code>fv_weights_consistent</code>,
+<code>check_fw_pair</code>, <code>prefix_mask</code>, <code>require_concrete_masks</code>, <code>ufv_weighted_norm</code> in <code>utv_operations</code>, no <code>ut3_mult</code>).</p>
+<ul>
+<li><strong>l.238</strong> &quot;<strong>Backend <code>ut3_norm</code> / <code>ut3_inner</code> twins</strong> — see deferred&quot; (under &quot;What's deferred&quot;) [2 false] Both
+exist in <code>backend/algebra/ut3_linalg.py</code> (l.251, l.269); <code>deferred_and_rejected.md</code> l.178 marks them built
+2026-08-22. Delete the bullet.</li>
+<li><strong>l.112-113</strong> &quot;<code>backend/algebra/ut3_operations.py</code> does not import the masking layer at all&quot; [2 false] It imports
+<code>ut3_masking</code> for <code>ut3_squash_tails</code> (l.22, l.84). Say &quot;the weighting functions call no masking function&quot;.</li>
+<li><strong>l.109-110</strong> blockquote &quot;<strong>Weighting code never calls a <code>*_apply_masks</code> / <code>*_make_masks</code> function.</strong>&quot; [4] An
+instruction that became a law. The reason is given right above (masks are structure, weights are parameters).
+Reword as a description: &quot;The weighting functions call no masking function; where the mechanics coincide they
+share a neutral helper (<code>prefix_mask</code>).&quot; and drop the quote-box.</li>
+<li><strong>l.3-5</strong> &quot;most of what is worth preserving is <em>why a tempting alternative is wrong</em>, plus three corrections the
+builds made to their own plans&quot; [H][4] Replace with one sentence of what the page answers.</li>
+<li><strong>l.25-39</strong> &quot;The tangent weight is a METRIC (the design change that caught us out)… The first design absorbed…
+It shipped as the opposite… If you find a note describing that path, it is pre-change.&quot; [H][4] Keep the reason
+(l.31-33 and &quot;the frame stays orthonormal, so the weighted norm is the corewise norm of the scaled variations — no
+doubled tensor&quot;); delete the first-design narrative and the last sentence. Retitle &quot;The tangent weight is a metric&quot;.</li>
+<li><strong>l.43, l.50-60</strong> &quot;This is the subtlety, and it is the one that actually bit… At the design change… It survived
+because the tests only ever built K+C weights… Fixed 2026-07-15&quot; [H] Keep the table (l.45-48) and one line of
+consequence (&quot;so <code>fv_weights_consistent</code> accepts a <code>C</code>-stacked weight with a <code>K + C</code> stack of variations&quot;); delete
+the story. (<code>CLAUDE.md</code>'s table row points here for exactly this fact, so keep it prominent.)</li>
+<li><strong>l.89-91</strong> &quot;The pre-build plan asserted… True of norm/inner; <strong>false of absorb</strong>, and the claim is load-bearing
+enough that a reader would implement a pointless entry-mask against it&quot; [H][4] Start the section at l.93
+(&quot;<code>absorb</code> is a pointwise scale…&quot;).</li>
+<li><strong>l.124-129</strong> the parenthetical &quot;(That move also surfaced a real gap, since fixed…)&quot; [H] Keep one fact if wanted
+(&quot;every uniform conversion and mask application calls <code>require_concrete_masks</code>; <code>TestTracedMaskGuard</code> covers
+them&quot;); delete the story.</li>
+<li><strong>l.131-150</strong> &quot;<code>reciprocal</code> must guard the padding&quot; [4][3-adjacent] The behaviour is real and the reason is about
+real values (masking multiplies, so <code>inf</code> padding becomes <code>nan</code> in real reductions; consistent with the &quot;fill
+must be finite&quot; line of <code>uniform_equivalence_contract.md</code>). But <code>CLAUDE.md</code> now says nothing is promised about
+padding and lists nan/inf failures as a known rough edge. State it as what the code does and why, not as a rule:
+title &quot;<code>reciprocal</code> keeps the padding finite&quot;; &quot;must&quot; → &quot;does&quot;, and &quot;a uniform weight <strong>must</strong> carry masks&quot; →
+&quot;this is why a uniform weight carries masks&quot;.</li>
+<li><strong>l.145</strong> &quot;<strong>Real-slot zeros are deliberately NOT guarded.</strong>&quot; [4] Plain case suffices: &quot;Real-slot zeros are not
+guarded…&quot;.</li>
+<li><strong>l.154-155</strong> &quot;The pre-build plan billed these as 'the hard ones'… <strong>Wrong</strong> — and worth correcting&quot; [H][4]
+Delete; start at &quot;Treat the mask as another weight&quot;.</li>
+<li><strong>l.171-172</strong> &quot;The ragged build hit exactly this.&quot; [H] Delete.</li>
+<li><strong>l.240-244</strong> &quot;Build records: <code>dev/archive/weighted_layer_design.md</code>… <code>uniform_weighting_design.md</code>&quot; [D][H] Delete
+the section.</li>
+</ul>
+<h2>t3svd_design_rationale.md (98 lines) — light edit (about 10 lines), plus one decision</h2>
+<p>Correct against the code (<code>t3svd</code> left-orthogonal, raw sweep ranks; <code>rank_adjustment_sweep(direction)</code>; uniform has
+no <code>rtol</code>/<code>atol</code>; <code>assume_orthogonal</code>).</p>
+<ul>
+<li><strong>l.64-65, l.76-80</strong> &quot;The opposite-orthogonality <strong>precondition is not enforced</strong>… We keep the precondition
+required and not-enforced&quot; [3] On the uniform layer the wrong direction is <strong>lossy</strong> (l.73-74: &quot;it discards real
+content&quot;), i.e. the result is wrong without the property. <code>CLAUDE.md</code> § Errors and checks: such a precondition is
+checked in safe mode in the frontend. The frontend <code>UniformTuckerTensorTrain.rank_adjustment_sweep</code> checks only
+the sharing tie, and <code>numerical_contract_catalog.md</code> does not list this op. Decision for the maintainer (see
+summary); the page must then either state the exception and its reason (the check costs as much as
+orthogonalizing) or describe the new check. Same question, weaker, for <code>assume_orthogonal=True</code> (l.84-86).</li>
+<li><strong>l.5</strong> &quot;read it before 'fixing' <code>t3svd</code> to return minimal ranks again&quot; [4] → &quot;Read it before changing what
+<code>t3svd</code> returns.&quot;</li>
+<li><strong>l.10-16</strong> &quot;The starting point: <code>t3svd</code> was doing too much. The first version of the fix… folded a rank
+re-tightening pass into <code>t3svd</code>…&quot; [H] The reasoning needs one sentence of setup (&quot;Re-tightening inside <code>t3svd</code>
+would make the output gauge depend on whether a cap orphaned a rank:&quot;); the rest of the section and &quot;We asked&quot; /
+&quot;We chose&quot; (l.26, l.38, l.62) can stay as the argument of a design note, lightly reworded to present tense.</li>
+<li><strong>l.89-90</strong> &quot;It rounds via <code>t3svd</code>, so its output is now correct&quot; [H] Drop &quot;now&quot;.</li>
+<li><strong>l.97-98</strong> &quot;<code>backend/algebra/t3_svd.py</code> (<code>t3svd</code>, <code>rank_adjustment_sweep</code>)&quot; [2 stale name] The backend function
+is <code>t3_rank_adjustment_sweep</code> (<code>rank_adjustment_sweep</code> is the frontend method).</li>
+</ul>
+<h2>t3svd_verification.md (125 lines) — light edit (about 10 lines)</h2>
+<p>The structure (accuracy at the chosen ranks, rank bound at the original tensor's ranks, keep them decoupled) is
+right and matches the tests. The rank rule it states is not the code's.</p>
+<ul>
+<li><strong>l.68-70, l.84, l.90, l.97-107</strong> the Claim, the proof and Algorithm 2 count <code>#{ j : σ_j ≥ τ }</code> (a per-value
+threshold) [2 false] <code>linalg.truncated_svd</code> uses the tail-Frobenius rule: it keeps
+<code>#{ j : ‖σ_{j:}‖₂ ≥ τ }</code> with <code>τ = max(atol, rtol·‖σ‖₂)</code> (<code>linalg.py</code> l.215-220; its docstring was corrected to
+say so in 793248bb, this note was not), and the
+tests count the same tails (<code>test_tucker_tensor_train.py</code> l.2600-2601, l.2941-2942). Replace <code>σ_j</code> by the tail
+norm <code>‖σ_{j:}‖</code> in the Claim, in l.84 (&quot;The routine chooses r̂_k = #{ j : ‖σ_{j:}(unfold_k(C_k))‖ ≥ τ_k }&quot;), in
+the chain l.90, and in Algorithm 2's two <code>#{…}</code> lines; add one line to the Lemma: since each <code>σ_j</code> contracts under
+projection, each tail norm <code>‖σ_{j:}‖</code> does too. The proof is otherwise unchanged.</li>
+<li><strong>l.125</strong> test references exist. Nothing else to change.</li>
+</ul>
+<h2>ambient_derivative_transpose_note.md (128 lines) — largely stale in framing; decision needed</h2>
+<p>Its subject is still unbuilt: the ambient transposes (<code>t3_{probe,apply,entries}_ambient_transpose</code>) take plain
+vectors, no jets. But the page is written for the removed derivative API, so only the mathematics of §2-§4
+(~45 lines) survives, and only as a special case.</p>
+<ul>
+<li><strong>l.3-8</strong> &quot;Status: DEFERRED… The symmetric-derivative work (branch <code>probe-derivatives</code>) mirrors the probing surface
+with derivative versions…&quot; [2 false][H] There are no <code>*_derivatives</code> functions or methods; derivatives are jets
+(<code>order=</code> tuple, input jets <code>F_in_i+W+(Ni,)</code>, <code>jets.affine_jet</code>). Rewrite the opening: &quot;The ambient transpose of a
+jet-valued sampling (input jets of shape <code>F_in</code>) is not built; this note records its mathematics.&quot;</li>
+<li><strong>l.10-15</strong> &quot;<code>dev/archive/derivatives_mirror_plan.md</code>&quot;; &quot;Backend home if built: <code>backend/sampling_derivatives.py</code>&quot;
+[D][2 false] Drop the <code>dev/</code> link; the home would be <code>backend/sampling/</code> beside the plain ambient transposes.</li>
+<li><strong>l.35-63</strong> &quot;<code>Mₜ := t!·[sᵗ] ⊗ⱼ(wⱼ + s pⱼ)</code>&quot;, &quot;<code>Tᵀ = Σₜ c⁽ᵗ⁾ · t! · [sᵗ]…</code>&quot; [2 false (normalization)] The library
+works in Taylor coefficients everywhere (<code>jets.py</code> docstring: &quot;No fitting function… has a keyword for derivative
+data&quot;); a jet slot is <code>[sᵗ]</code>, not <code>t!·[sᵗ]</code>. Drop the <code>t!</code> factors (or say the formulas are in derivative
+normalization and divide by <code>t!</code>). Also note the analysis is the one-variable affine case (<code>w + s p</code>); the
+library's jets have <code>m</code> variables and general input jets, where the per-term rank grows further.</li>
+<li><strong>l.30, l.82, l.115-128</strong> <code>sum_over_probes</code>; <code>apply_ambient_derivatives_transpose(c, ww, pp, order, …)</code>;
+<code>TuckerTensorTrain.{probe,apply,entries}_ambient_derivatives_transpose</code> [2 stale name] → <code>sum_over_samples</code>;
+the sketch should take input jets <code>ww</code> (no <code>pp</code>, no <code>order</code>), e.g. a <code>jets=</code> form of
+<code>t3_apply_ambient_transpose</code>. Rewrite §6 in those terms or cut it to the verification line (l.126-127).</li>
+<li><strong>l.102-105</strong> &quot;Derivative-fitting uses the tangent transpose or corewise, both done&quot; [2 stale name] True in
+substance (jet fits use the tangent / corewise transposes); reword without &quot;derivative-fitting&quot; as a separate
+feature.</li>
+<li>(Outside this set, same cause: <code>entries_apply_probe.md</code> l.332-341 still describes
+<code>{probe,apply,entries}_derivatives(ww | index, pp, order)</code> methods and <code>*_derivatives_transpose</code>, none of which
+exist; it links here.)</li>
+</ul>
+</main></body></html>

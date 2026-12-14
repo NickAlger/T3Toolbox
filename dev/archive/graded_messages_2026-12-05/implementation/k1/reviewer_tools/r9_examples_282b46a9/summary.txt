@@ -1,0 +1,16 @@
+fit_hilbert_uniform_probe_derivatives_newton_cg exit=0 seconds=6
+fit_per_mode_weight_probes exit=0 seconds=11
+fit_probe_display exit=0 seconds=2
+fit_hilbert_from_apply_derivatives_flat exit=0 seconds=13
+fit_hilbert_from_apply_derivatives exit=0 seconds=14
+fit_hilbert_from_apply_derivatives_topt exit=0 seconds=10
+fit_hilbert_from_entries_lbfgs exit=0 seconds=69
+fit_hilbert_from_probes_adam exit=0 seconds=48
+fit_shared_factors_jetted_probes exit=0 seconds=324
+done
+fit_hilbert_from_probes_optax exit=0 seconds=47
+fit_hilbert_regularized exit=0 seconds=67
+fit_hilbert_tensor_newton_cg exit=0 seconds=14
+fit_hilbert_uniform_newton_cg exit=0 seconds=30
+fit_varied_rank_tensor_newton_cg exit=0 seconds=23
+done

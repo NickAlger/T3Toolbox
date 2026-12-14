@@ -23,9 +23,9 @@ import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
-import t3toolbox.backend.ut3_conversions as ut3_conversions
-import t3toolbox.backend.ut3_operations as ut3_operations
-import t3toolbox.backend.common as common
+import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
+import t3toolbox.backend.algebra.ut3_operations as ut3_operations
+import t3toolbox.backend.base.common as common
 
 # (shape, tucker_ranks, tt_ranks)
 STRUCTURES = [
@@ -88,6 +88,19 @@ class TestUT3WeightsConversion(unittest.TestCase):
                     self.assertTrue(np.array_equal(uW.masks.tucker_edge_mask, want_tk))
                     self.assertTrue(np.array_equal(uW.masks.tt_edge_mask, want_tt))
                     self.assertTrue(np.issubdtype(uW.masks.tucker_edge_mask.dtype, np.bool_))
+
+    def test_padded_sizes_below_raise(self):
+        """Padding never truncates: n or r below the largest weight length raises, backend and frontend."""
+        rng = np.random.default_rng(3)
+        for ss in [(), (2,)]:
+            x = t3.TuckerTensorTrain.randn((6, 7, 8), (2, 3, 2), (1, 2, 2, 1), stack_shape=ss)
+            W = rand_ragged_weights(x, rng)
+            for size in [dict(n=2), dict(r=1)]:
+                for where, convert in [('backend', lambda: ut3_conversions.t3weights_to_ut3weights(W.data, **size)),
+                                       ('frontend', lambda: ut3.UT3Weights.from_t3weights(W, **size))]:
+                    with self.subTest(stack=ss, size=size, where=where):
+                        with self.assertRaisesRegex(ValueError, 'is too small.*>='):
+                            convert()
 
     def test_masks_are_host_numpy(self):
         """Masks are static structure and stay HOST numpy even when the supercores are jax."""
@@ -435,7 +448,6 @@ class TestUT3WeightsFromSvd(unittest.TestCase):
         make the weights pair with the train itself, so the headline GK route needs no ragged
         detour. The default stays tight (pairs with the t3svd result); shrinking pads raises."""
         import t3toolbox.uniform_frame_variations_format as ubvf
-        import t3toolbox.uniform_manifold as ut3m
         np.random.seed(0)
         x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 3), (1, 2, 3, 1))
         ux = ut3.UniformTuckerTensorTrain.from_t3(x, n=4, r=4)          # padded above minimal
@@ -446,9 +458,9 @@ class TestUT3WeightsFromSvd(unittest.TestCase):
             t3.T3Weights.from_t3svd(ux.to_t3()), n=ux.n, r=ux.r)
         ref = float(ut3.ut3_weighted_norm(ux, detour))
         self.assertLess(abs(got - ref), 1e-9 * (abs(ref) + 1))
-        frame, _ = ubvf.ut3_orthogonal_representations(ux)               # the headline GK route
+        frame = ubvf.ut3_orthogonal_representations(ux).frame            # the headline GK route
         gk = ubvf.UT3FrameWeights.from_ut3weights(W).reciprocal()
-        v = ut3m.UNIFORM_COREWISE.randn(frame)
+        v = t3m.MANIFOLD.randn(frame, entrywise=True)
         self.assertTrue(np.isfinite(float(v.weighted_norm(gk))))
         W0 = ut3.UT3Weights.from_ut3svd(ux)                              # default: tight, unchanged
         xs, _, _ = ux.t3svd()
@@ -482,7 +494,7 @@ class TestUT3WeightsDispatch(unittest.TestCase):
             self.skipTest('jax not available')
         import jax
         import jax.numpy as jnp
-        import t3toolbox.backend.ut3_linalg as ut3_linalg
+        import t3toolbox.backend.algebra.ut3_linalg as ut3_linalg
 
         rng = np.random.default_rng(13)
         x = t3.TuckerTensorTrain.randn(*STRUCTURES[0])
@@ -529,7 +541,7 @@ class TestUniformNormGradients(unittest.TestCase):
 
     def _setup(self):
         import jax, jax.numpy as jnp
-        import t3toolbox.backend.ut3_linalg as ul
+        import t3toolbox.backend.algebra.ut3_linalg as ul
         import t3toolbox.uniform_tucker_tensor_train as ut3
         jax.config.update('jax_enable_x64', True)
         np.random.seed(81)
@@ -572,24 +584,24 @@ if __name__ == '__main__':
 # ---------------------------------------------------------------------------------------------------
 import t3toolbox.frame_variations_format as bvf
 import t3toolbox.manifold as t3m
+import t3toolbox.uniform_frame_variations_format as ubv
 import t3toolbox.uniform_frame_variations_format as ubvf
-import t3toolbox.uniform_manifold as ut3m
-import t3toolbox.backend.ufv_operations as ufv_operations
-import t3toolbox.backend.utv_operations as utv_operations
-import t3toolbox.backend.ufv_conversions as ufv_conversions
+import t3toolbox.backend.algebra.ufv_operations as ufv_operations
+import t3toolbox.backend.algebra.utv_operations as utv_operations
+import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
 
 CK_STACKS = [((), ()), ((), (2,)), ((2,), ()), ((2,), (3,)), ((2,), (2, 3))]   # (C, K)
 
 
 def make_ragged_tangent(struct, C, K):
     x = t3.TuckerTensorTrain.randn(*struct, stack_shape=C)
-    frame, _ = bvf.t3_orthogonal_representations(x)
-    return t3m.COREWISE.randn(frame, stack_shape=K)   # variations stack = K + C
+    frame = bvf.t3_orthogonal_representations(x).frame
+    return t3m.MANIFOLD.randn(frame, stack_shape=K, entrywise=True)   # variations stack = K + C
 
 
 def rand_ragged_frame_weights(v, rng, stack_shape=None):
     """A random ragged T3FrameWeights at v's frame. FRAME-LIKE: stack C, not the variations' K + C."""
-    V, H = v.variations.data
+    V, H = v.coordinates
     ss = v.frame.stack_shape if stack_shape is None else stack_shape
     d = len(V)
     return bvf.T3FrameWeights(
@@ -601,12 +613,35 @@ def rand_ragged_frame_weights(v, rng, stack_shape=None):
 
 def to_uniform_tangent_pair(v, W):
     """(ragged tangent, ragged metric) -> (uniform tangent, uniform metric) padded consistently."""
-    uv = ut3m.UT3Tangent.from_t3tangent(v)
-    _, _, nD, nU, rL, rR, _ = uv.variations.uniform_structure
+    uv = ubv.UT3Tangent.from_t3tangent(v)
+    _, _, nD, nU, rL, rR, _ = uv.frame.uniform_structure
     return uv, ubvf.UT3FrameWeights.from_t3frameweights(W, nD=nD, nU=nU, rL=rL, rR=rR)
 
 
 class TestUT3FrameWeights(unittest.TestCase):
+    def test_padded_sizes_below_raise(self):
+        """Padding never truncates: a size one below the largest it pads raises, for the frame weights
+        (backend and frontend) and for the tangent."""
+        rng = np.random.default_rng(29)
+        for C in [(), (2,)]:
+            v = make_ragged_tangent(STRUCTURES[0], C, ())
+            W = rand_ragged_frame_weights(v, rng)
+            uv, uW = to_uniform_tangent_pair(v, W)
+            _, N, nD, nU, rL, rR, _ = uv.frame.uniform_structure
+            tight = dict(N=N, nD=nD, nU=nU, rL=rL, rR=rR)
+            for name, size in tight.items():
+                small = {name: size - 1}
+                converters = [('tangent', lambda: ubv.UT3Tangent.from_t3tangent(v, **small))]
+                if name != 'N':
+                    converters += [
+                        ('weights backend', lambda: ufv_conversions.t3frameweights_to_ut3frameweights(W.data, **small)),
+                        ('weights frontend', lambda: ubvf.UT3FrameWeights.from_t3frameweights(W, **small))]
+                for where, convert in converters:
+                    with self.subTest(C=C, size=name, where=where):
+                        with self.assertRaisesRegex(ValueError, '%s=%d is too small.*>= %d'
+                                                    % (name, size - 1, size)):
+                            convert()
+
     def test_weighted_norm_inner_equal_ragged(self):
         """The uniform tangent metric matches the ragged twin over structures x (C, K) stacks -- including
         a multi-axis K, where the C-over-K+C broadcast is easiest to get wrong."""
@@ -626,8 +661,8 @@ class TestUT3FrameWeights(unittest.TestCase):
                     self.assertEqual(got.shape, K + C)
                     self.assertLess(np.abs(got - ref).max(), 1e-9 * (ref.max() + 1))
 
-                    w2 = t3m.COREWISE.randn(v.frame, stack_shape=K)
-                    uw2 = ut3m.UT3Tangent(uv.frame, to_uniform_tangent_pair(w2, W)[0].variations)
+                    w2 = t3m.MANIFOLD.randn(v.frame, stack_shape=K, entrywise=True)
+                    uw2 = ubv.UT3Tangent(uv.frame, to_uniform_tangent_pair(w2, W)[0].coordinates)
                     gi = np.asarray(uv.weighted_inner(uw2, uW))
                     ri = np.asarray(v.weighted_inner(w2, W))
                     self.assertLess(np.abs(gi - ri).max(), 1e-9 * (np.abs(ri).max() + 1))
@@ -648,7 +683,7 @@ class TestUT3FrameWeights(unittest.TestCase):
 
         n_stack = len(uv.stack_shape)
         got = np.asarray(uv.weighted_norm(uW))
-        ref = np.asarray(utv_operations.ufv_weighted_norm(uv.variations.data, tiled, n_stack))
+        ref = np.asarray(utv_operations.ufv_weighted_norm(uv._variations, tiled, n_stack))
         self.assertTrue(np.array_equal(got, ref))    # exactly, not approximately
 
     def test_all_ones_metric_is_corewise_norm(self):
@@ -660,20 +695,20 @@ class TestUT3FrameWeights(unittest.TestCase):
                 uv, uW = to_uniform_tangent_pair(v, rand_ragged_frame_weights(v, rng))
                 ones = ubvf.UT3FrameWeights(*[np.ones_like(a) for a in uW.supercores], uW.masks)
                 self.assertLess(np.abs(np.asarray(uv.weighted_norm(ones))
-                                       - np.asarray(uv.corewise_norm())).max(), 1e-12)
+                                       - np.asarray(uv.coordinate_norm())).max(), 1e-12)
 
     def test_absorb_weights_and_gauge(self):
-        """absorb_weights returns the weighted tangent at the SAME frame; its corewise_norm equals
+        """absorb_weights returns the weighted tangent at the SAME frame; its coordinate_norm equals
         weighted_norm; and it is NOT gauged (weighting breaks the gauge, as in ragged)."""
         rng = np.random.default_rng(33)
         v = make_ragged_tangent(STRUCTURES[0], (), (2,))
         uv, uW = to_uniform_tangent_pair(v, rand_ragged_frame_weights(v, rng))
-        gauged = ut3m.UNIFORM_MANIFOLD.project_oblique(uv)
+        gauged = uv.gauged()
 
         vw = gauged.absorb_weights(uW)
         self.assertIs(vw.frame, gauged.frame)                       # same frame object, untouched
-        self.assertEqual(vw.variations.masks, gauged.variations.masks)   # absorb preserves the masks
-        self.assertLess(np.abs(np.asarray(vw.corewise_norm())
+        self.assertIs(vw.frame.masks, gauged.frame.masks)               # absorb preserves the masks
+        self.assertLess(np.abs(np.asarray(vw.coordinate_norm())
                                - np.asarray(gauged.weighted_norm(uW))).max(), 1e-12)
         self.assertTrue(np.all(gauged.is_gauged()))
         self.assertFalse(np.all(vw.is_gauged()))                    # weighting breaks the gauge
@@ -709,17 +744,17 @@ class TestUT3FrameWeights(unittest.TestCase):
         rng = np.random.default_rng(35)
         x = t3.TuckerTensorTrain.randn(*STRUCTURES[0])
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
-        frame, _ = ubvf.ut3_orthogonal_representations(ux)
+        frame = ubvf.ut3_orthogonal_representations(ux).frame
         gk = ubvf.UT3FrameWeights.from_ut3weights(ut3.UT3Weights.from_ut3svd(ux)).reciprocal()
         self.assertTrue(all(np.isfinite(a).all() for a in gk.supercores))
 
-        v = ut3m.UNIFORM_COREWISE.randn(frame)          # unstacked: to_t3variations gives one object
+        v = t3m.MANIFOLD.randn(frame, entrywise=True)          # unstacked: to_t3variations gives one object
         got = np.asarray(v.weighted_norm(gk))
         self.assertTrue(np.isfinite(got).all())
 
-        rframe, _ = bvf.t3_orthogonal_representations(x)
+        rframe = bvf.t3_orthogonal_representations(x).frame
         rgk = bvf.T3FrameWeights.from_t3weights(t3.T3Weights.from_t3svd(x)).reciprocal()
-        rv = t3m.T3Tangent(rframe, v.variations.to_t3variations())
+        rv = t3m.T3Tangent(rframe, v.to_t3tangent().coordinates)
         self.assertLess(np.abs(got - np.asarray(rv.weighted_norm(rgk))).max(), 1e-7 * (got.max() + 1))
 
     def test_reciprocal_padding_is_guarded(self):
@@ -731,7 +766,7 @@ class TestUT3FrameWeights(unittest.TestCase):
         # Force padding to exist on every family.
         wide = ubvf.UT3FrameWeights(
             *[np.pad(a, ((0, 0),) * (a.ndim - 1) + ((0, 2),)) for a in uW.supercores],
-            ubvf.UT3VariationsMasks(*[np.pad(m, ((0, 0),) * (m.ndim - 1) + ((0, 2),)) for m in uW.masks.data]))
+            ubvf.UT3FrameWeightsMasks(*[np.pad(m, ((0, 0),) * (m.ndim - 1) + ((0, 2),)) for m in uW.masks.data]))
         with np.errstate(divide='ignore'):
             self.assertTrue(np.isinf(1.0 / wide.down_weight_supercore).any())   # the hazard is real
         out = wide.reciprocal()
@@ -740,7 +775,7 @@ class TestUT3FrameWeights(unittest.TestCase):
             self.assertTrue((a[~m] == 0).all())
 
     def test_frame_like_precondition(self):
-        """check_ufw_pair rejects a metric whose stack is not the frame's C -- a K+C metric would weight
+        """_check_ufw_pair rejects a metric whose stack is not the frame's C -- a K+C metric would weight
         one frame's K tangents with K DIFFERENT metrics. The blind backend predicate still accepts it
         (it reads as C_w = K+C), exactly as in the ragged layer: two levels, both deliberate."""
         rng = np.random.default_rng(37)
@@ -774,7 +809,7 @@ class TestUT3FrameWeights(unittest.TestCase):
             masks = [m.copy() for m in uW.masks.data]
             last_real = int(masks[fam][0].sum()) - 1
             masks[fam][0, last_real] = False             # declare a REAL slot to be padding
-            bad = ubvf.UT3FrameWeights(*uW.supercores, ubvf.UT3VariationsMasks(*masks))
+            bad = ubvf.UT3FrameWeights(*uW.supercores, ubvf.UT3FrameWeightsMasks(*masks))
             with self.subTest(family=name):
                 # Every supercore is byte-identical to the good metric -- only the mask differs.
                 for a, b in zip(bad.supercores, uW.supercores):
@@ -807,7 +842,7 @@ class TestUT3FrameWeights(unittest.TestCase):
         (``from_t3weights`` copies one Tucker vector into both): the down weights, sized by the Tucker factors' rows,
         go to the down supercore at width nD; the up weights, sized by the TT-shaped cores' middle legs, to width nU."""
         np.random.seed(0)
-        F = bvf.T3Frame.from_t3(t3.TuckerTensorTrain.randn((5, 6, 7), (3, 6, 2), (1, 2, 5, 1)))
+        F = bvf.t3_orthogonal_representations(t3.TuckerTensorTrain.randn((5, 6, 7), (3, 6, 2), (1, 2, 5, 1))).frame
         W = bvf.T3FrameWeights(*(tuple(np.arange(1.0, c.shape[axis] + 1) for c in cores)
                                  for cores, axis in zip(F.data, (0, 1, 0, 2))))
         down, up = [c.shape[0] for c in F.data[0]], [c.shape[1] for c in F.data[1]]      # [3, 6, 2], [2, 4, 2]
@@ -816,7 +851,7 @@ class TestUT3FrameWeights(unittest.TestCase):
                    'keywords': ubvf.UT3FrameWeights.from_t3frameweights(W, nD=7, nU=5, rL=6, rR=3),
                    'field keywords': ubvf.UT3FrameWeights(
                        down_weight_supercore=packed[0], up_weight_supercore=packed[1], left_weight_supercore=packed[2],
-                       right_weight_supercore=packed[3], masks=ubvf.UT3VariationsMasks(*packed[4]))}
+                       right_weight_supercore=packed[3], masks=ubvf.UT3FrameWeightsMasks(*packed[4]))}
         for name, uW in weights.items():
             with self.subTest(weights=name):
                 self.assertEqual((uW.nD, uW.nU), (7, 5))

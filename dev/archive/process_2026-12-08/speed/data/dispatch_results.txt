@@ -1,0 +1,7 @@
+plain | 320 s | 2974 MB | 19 passed, 73 subtests passed in 318.50s (0:05:18)
+plain, caches cleared per class | 293 s | 2934 MB | 19 passed, 73 subtests passed in 292.29s (0:04:52)
+disk cache, empty | 273 s | 2943 MB | 19 passed, 73 subtests passed in 272.08s (0:04:32)
+disk cache, warm | 119 s | 2784 MB | 19 passed, 73 subtests passed in 118.41s (0:01:58)
+disk cache, warm, again | 118 s | 2789 MB | 19 passed, 73 subtests passed in 117.40s (0:01:57)
+disk cache, warm, caches cleared per class | 121 s | 2791 MB | 19 passed, 73 subtests passed in 120.69s (0:02:00)
+cache on disk: 2677 files, 27M

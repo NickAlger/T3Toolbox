@@ -4,7 +4,7 @@
 """Dense reference for the padded-frame alignment step (tests only; tiny sizes).
 
 The step is written here directly on dense tensors, one DIRECTED edge at a time, with no code shared with
-``backend.padded_frames``: per edge ``a -> b``, in message order,
+``backend.algebra.padded_frames``: per edge ``a -> b``, in message order,
 
     P+ = Q . (leading left singular vectors of  Q^T Z_(a->b) (I - V V^T)),
 

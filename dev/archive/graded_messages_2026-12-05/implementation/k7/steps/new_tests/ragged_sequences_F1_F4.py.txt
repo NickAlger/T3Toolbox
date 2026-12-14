@@ -1,0 +1,111 @@
+    # ------------------------------------------------------------------ a store in the other layout's form: F1 to F4
+    F_UNIFORM = ("sampling_variables: a uniform {whose} are supercores, one array each (its layout is read off the "
+                 'first, {first}); got {S} as {given}; stack padded slices with np.stack({S}), and convert a ragged '
+                 '{what} whole with {converter}')
+    F_RAGGED = ('sampling_variables: a ragged {whose} are tuples or lists of d cores (its layout is read off the '
+                'first, {first}); got {S} as {given}; for d cores of one shape pass tuple({S}), and convert a uniform '
+                '{what} whole with {converter}')
+
+    def store_readers(self, frame, uniform):
+        """The readers of a frame or a point that reach ``frame_form``: the engine, the twin of its module, the oracle
+        and the public reader ``frame_stack_shape``."""
+        ww = packing.pack_vectors(self.ww, N=7) if uniform else self.ww
+        batch = LeastSquaresBatch('probe', (), list(self.ww), list(self.y))
+        batch = pack_batch(batch, 7) if uniform else batch
+        twin = {(True, 6): lambda: utv_sampling.utv_probe(frame, self.uv.data, ww),
+                (True, 4): lambda: ut3_sampling.ut3_probe(frame, ww),
+                (False, 4): lambda: probing.tv_probe(frame, self.rv.data, ww),
+                (False, 2): lambda: probing.t3_probe(frame, ww)}[uniform, len(frame)]
+        return (('the engine', lambda: sv.sampling_variables('probe', frame, ww, ('z',))),
+                ('the twin', twin),
+                ('the oracle', lambda: LeastSquaresOracle().query(frame, batch, ('f',))),
+                ('frame_stack_shape', lambda: sv.frame_stack_shape(frame)))
+
+    def test_F1_to_F4_a_store_in_the_other_layout_s_form(self):
+        """K7 (decisions 154 to 156, ruled O2): ``frame_form`` reads each store's container after the first's, so every
+        reader of a frame refuses a mixed frame or point in the library's words before any shape is read (the engine,
+        the twin of its module, the oracle, ``frame_stack_shape``): a ``TypeError``, its whole message. Each named fix
+        run to its end: ``np.stack`` of padded slices and ``tuple(...)`` of one array of equal cores, bitwise the call
+        with the store in its form; a frame or point converted whole, the other layer's values. (Until K7 a list of
+        padded slices ran, a list of ragged cores met numpy's error, and a ragged store given as one array ran in some
+        readers.)"""
+        tight_x = t3.TuckerTensorTrain.randn((4, 4, 4), (2, 2, 2), (1, 1, 1, 1))   # every U, L, R core of one shape
+        tight = t3m.MANIFOLD.frame(tight_x).data
+        D, U, L, R = self.uf.data[:4]
+        rest, urest = tuple(self.uf.data[4:]), tuple(self.u.data[2:])
+        B, G = self.u.data[:2]
+        uframe = dict(whose="frame's stores", first='D', what='frame', converter='ufv_conversions.t3frame_to_ut3frame')
+        upoint = dict(whose="point's cores", first='B', what='point', converter='ut3_conversions.t3_to_ut3')
+        rframe = dict(whose="frame's stores", first='D', what='frame', converter='ufv_conversions.ut3frame_to_t3frame')
+        rpoint = dict(whose="point's cores", first='B', what='point', converter='ut3_conversions.ut3_to_t3')
+        to_uniform_frame = lambda fr: ufv_conversions.t3frame_to_ut3frame(fr, N=7)
+        rows = (   # (label, the mixed frame or point, uniform, words, (the fix, its reference, bitwise))
+            ('F1 U a list of padded slices', (D, list(U), L, R) + rest, True, self.F_UNIFORM.format(
+                S='U', given='a list (ragged)', **uframe), ((D, np.stack(list(U)), L, R) + rest, self.uf.data, True)),
+            ('F1 R a tuple of padded slices', (D, U, L, tuple(R)) + rest, True, self.F_UNIFORM.format(
+                S='R', given='a tuple (ragged)', **uframe), ((D, U, L, np.stack(tuple(R))) + rest, self.uf.data, True)),
+            ('F1 L a list of ragged cores', (D, U, list(self.rf.data[2]), R) + rest, True, self.F_UNIFORM.format(
+                S='L', given='a list (ragged)', **uframe), (to_uniform_frame(self.rf.data), self.rf.data, False)),
+            ('F1 U a PackedVectors', (D, ut3.PackedVectors(np.zeros((3, 7)), self.SHAPE), L, R) + rest, True,
+             self.F_UNIFORM.format(S='U', given='a PackedVectors', **uframe), None),
+            ('F2 G a tuple of padded slices', (B, tuple(G)) + urest, True, self.F_UNIFORM.format(
+                S='G', given='a tuple (ragged)', **upoint), ((B, np.stack(tuple(G))) + urest, self.u.data, True)),
+            ('F2 G a list of ragged cores', (B, list(self.x.data[1])) + urest, True, self.F_UNIFORM.format(
+                S='G', given='a list (ragged)', **upoint),
+             (ut3_conversions.t3_to_ut3(self.x.data, N=7), self.x.data, False)),
+            ('F3 U a padded supercore', (self.rf.data[0], U) + tuple(self.rf.data[2:]), False, self.F_RAGGED.format(
+                S='U', given='one array (packed)', **rframe),
+             (ufv_conversions.ut3frame_to_t3frame(self.uf.data), self.uf.data, False)),
+            ('F3 R a padded supercore', tuple(self.rf.data[:3]) + (R,), False, self.F_RAGGED.format(
+                S='R', given='one array (packed)', **rframe), None),
+            ('F3 L one array of d cores of one shape', (tight[0], tight[1], np.stack(tight[2]), tight[3]), False,
+             self.F_RAGGED.format(S='L', given='one array (packed)', **rframe),
+             ((tight[0], tight[1], tuple(np.stack(tight[2])), tight[3]), tight, True)),
+            ('F4 G a padded supercore', (self.x.data[0], G), False, self.F_RAGGED.format(
+                S='G', given='one array (packed)', **rpoint),
+             (ut3_conversions.ut3_to_t3(self.u.data), self.u.data, False)),
+            ('F4 G one array of d cores of one shape', (tight_x.data[0], np.stack(tight_x.data[1])), False,
+             self.F_RAGGED.format(S='G', given='one array (packed)', **rpoint),
+             ((tight_x.data[0], tuple(np.stack(tight_x.data[1]))), tight_x.data, True)),
+        )
+        for label, frame, uniform, words, fix in rows:
+            for reader, call in self.store_readers(frame, uniform):
+                with self.subTest(row=label, reader=reader):
+                    with self.assertRaises(TypeError) as caught:
+                        call()
+                    self.assertEqual(str(caught.exception), words)
+            if fix is None:
+                continue
+            fixed, reference, bitwise = fix
+            with self.subTest(row=label, fix='run'):
+                tight_ww = [self.rng.standard_normal(self.W + (4,)) for _ in range(3)]
+                ww = tight_ww if fixed[0] is tight[0] or fixed[0] is tight_x.data[0] else self.ww
+                sample = lambda fr: packing.pack_vectors(ww, N=7) if packing._form(fr[0]) == 'packed' else ww
+                y = [self.rng.standard_normal(self.W + (np.shape(w)[-1],)) for w in ww]
+                data = lambda fr: packing.pack_vectors(y, N=7) if packing._form(fr[0]) == 'packed' else y
+                got = sv.sampling_variables('probe', fixed, sample(fixed), ('z', 'g'), y=data(fixed))
+                want = sv.sampling_variables('probe', reference, sample(reference), ('z', 'g'), y=data(reference))
+                if bitwise:
+                    self.assertTrue(all(np.array_equal(a, b) for a, b in zip(_leaves(got), _leaves(want))))
+                else:                                           # the other layer: z's real slots, mode by mode
+                    zu, zr = (got[0], want[0]) if packing._form(fixed[0]) == 'packed' else (want[0], got[0])
+                    self.assert_probe_close(zu, zr)
+
+    @unittest.skipUnless(jax_available, 'jax is not installed')
+    def test_F1_a_jax_array_or_a_tracer_as_a_store_is_one_array(self):
+        """A jax array as a store reads as one array (``is_ndarray`` takes ``jnp.ndarray``), and so does a tracer: the
+        engine under ``jax.jit`` with the four stores traced runs, as does ``frame_stack_shape``."""
+        stores = tuple(jnp.asarray(a) for a in self.uf.data[:4])
+        rest = tuple(self.uf.data[4:])
+        self.assertEqual(sv.frame_form(stores + rest), ('uniform', 'manifold'))
+        self.assertEqual(sv.frame_stack_shape(stores + rest), ())
+        ww = jnp.asarray(packing.pack_vectors(self.ww, N=7))
+        seen = []
+
+        def z(D, U, L, R):
+            seen.append(sv.frame_stack_shape((D, U, L, R) + rest))
+            return sv.sampling_variables('probe', (D, U, L, R) + rest, ww, ('z',))[0]
+        out = jax.jit(z)(*stores)
+        (want,) = sv.sampling_variables('probe', self.uf.data, packing.pack_vectors(self.ww, N=7), ('z',))
+        self.assertEqual(seen, [()])
+        self.assertTrue(np.allclose(np.asarray(out), want, rtol=1e-5, atol=1e-5))     # float32 under jax

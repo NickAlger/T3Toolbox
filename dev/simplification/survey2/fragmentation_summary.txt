@@ -1,0 +1,82 @@
+module                                             public helpers 1-caller 0-caller* nested max depth
+backend.reference.sampling_definitions                 38      66       25         0     20        10
+backend.optimization.optimizers                        32      63       19        14      3         4
+backend.sampling.sampling_variables                    14      46       29         3      3         6
+backend.algebra.uniform_padded_frames                   5      35       15        10      0         9
+backend.algebra.padded_frames                           4      28        5         8      0         5
+backend.base.contractions                               3      22       15         1      7         4
+backend.sampling.jets                                  18      22        1         0      0         6
+fitting                                                34      21        7         1      2         6
+backend.optimization.optimizer_display                  3      18       12         0      2         6
+backend.algebra.fv_operations                          19      17        6         2      3         3
+backend.algebra.utv_operations                         17      16       12         1      8         5
+backend.sampling.packing                               13      15        3         0      0         5
+uniform_manifold                                       71      13        3         1      3         8
+backend.optimization.geometry                          81      13        6         0      0         9
+uniform_tucker_tensor_train                           103      12        4         0      4        10
+backend.algebra.ut3_linalg                             13      12        7         1      4         9
+backend.optimization.fitting                            8      11        7         0      0         7
+manifold                                               77      10        1         1      0         8
+backend.base.common                                    31      10        4         3      3         2
+backend.algebra.ufv_operations                         24      10        5         0      3         3
+optimizers                                              4       9        3         1      1         7
+backend.algebra.ut3_svd                                 3       8        3         4      0         5
+uniform_frame_variations_format                       125       7        1         2      1        10
+backend.algebra.sharing                                24       7        0         0      0         4
+backend.algebra.t3_linalg                              16       7        4         2      1         6
+backend.sampling.data_preparation                      11       7        2         0      0         5
+backend.algebra.tt_operations                           7       6        4         2      2         2
+backend.algebra.stacking                               12       6        5         0      5         2
+backend.algebra.tv_operations                          14       6        2         0      0         6
+backend.sampling.sampling_steps                        42       6        2         0      1         3
+tucker_tensor_train                                   111       5        2         0      2         8
+backend.algebra.ut3_operations                         13       5        3         0      2         3
+shared_geometry                                        22       3        0         1      0         8
+safety                                                 11       3        1         0      0         2
+backend.base.corewise                                  17       3        1         0      1         4
+backend.algebra.t3_svd                                  6       3        2         0      0         6
+backend.algebra.ut3_orthogonalization                   7       3        2         0      0         3
+backend.sampling.probing                                8       3        1         0      0         7
+frame_variations_format                               100       2        1         0      0         6
+backend.base.linalg                                    15       2        1         0      0         3
+backend.algebra.t3_orthogonalization                   12       2        0         2      0         4
+backend.algebra.ut3_constructors                        5       2        1         0      0         3
+backend.algebra.tt_orthogonalization                    2       2        0         2      0         1
+backend.algebra.ufv_masking                             6       2        1         0      1         2
+backend.algebra.ufv_conversions                         8       2        0         0      0         4
+backend.algebra.ranks                                   9       2        2         0      0         4
+backend.sampling.utv_sampling                           6       2        1         0      0         7
+backend.algebra.t3_operations                          14       1        1         0      1         3
+backend.algebra.ut3_conversions                         5       1        1         0      1         3
+
+Top 30 public entries by private helpers reached:
+  optimizers:322   newton_cg                                        private= 71 reached= 95 modules=11 depth=7
+  uniform_manifold:696   UT3Tangent.apply_transpose                       private= 62 reached= 74 modules=10 depth=8
+  uniform_manifold:645   UT3Tangent.probe_transpose                       private= 61 reached= 73 modules=10 depth=8
+  uniform_manifold:717   UT3Tangent.entries_transpose                     private= 60 reached= 72 modules=10 depth=8
+  tucker_tensor_train:4207  TuckerTensorTrain.probe_corewise_hessian         private= 59 reached= 69 modules= 8 depth=8
+  tucker_tensor_train:4256  TuckerTensorTrain.apply_corewise_hessian         private= 59 reached= 69 modules= 8 depth=8
+  manifold:762   T3Tangent.probe_transpose                        private= 58 reached= 68 modules= 8 depth=8
+  manifold:941   T3Tangent.apply_transpose                        private= 58 reached= 68 modules= 8 depth=8
+  tucker_tensor_train:3871  TuckerTensorTrain.probe_corewise_transpose       private= 58 reached= 68 modules= 8 depth=8
+  tucker_tensor_train:4050  TuckerTensorTrain.apply_corewise_transpose       private= 58 reached= 68 modules= 8 depth=8
+  uniform_tucker_tensor_train:1039  UniformTuckerTensorTrain.apply_corewise_hessian  private= 58 reached= 67 modules= 9 depth=8
+  backend.optimization.fitting:650   LeastSquaresOracle.query                         private= 58 reached= 68 modules= 7 depth=7
+  backend.sampling.utv_sampling:114   utv_probe_transpose                              private= 58 reached= 69 modules= 8 depth=7
+  backend.sampling.utv_sampling:134   utv_apply_transpose                              private= 58 reached= 69 modules= 8 depth=7
+  tucker_tensor_train:4142  TuckerTensorTrain.probe_corewise_tangent         private= 57 reached= 67 modules= 8 depth=8
+  tucker_tensor_train:4183  TuckerTensorTrain.apply_corewise_tangent         private= 57 reached= 67 modules= 8 depth=8
+  uniform_tucker_tensor_train:894   UniformTuckerTensorTrain.apply_corewise_transpos private= 57 reached= 66 modules= 8 depth=8
+  uniform_tucker_tensor_train:999   UniformTuckerTensorTrain.probe_corewise_hessian  private= 57 reached= 66 modules= 9 depth=8
+  manifold:700   T3Tangent.probe                                  private= 56 reached= 66 modules= 8 depth=8
+  manifold:847   T3Tangent.apply                                  private= 56 reached= 66 modules= 8 depth=8
+  tucker_tensor_train:3603  TuckerTensorTrain.apply                          private= 56 reached= 66 modules= 8 depth=8
+  tucker_tensor_train:3699  TuckerTensorTrain.probe                          private= 56 reached= 66 modules= 8 depth=8
+  tucker_tensor_train:4194  TuckerTensorTrain.entries_corewise_tangent       private= 56 reached= 66 modules= 8 depth=8
+  tucker_tensor_train:4274  TuckerTensorTrain.entries_corewise_hessian       private= 56 reached= 66 modules= 8 depth=8
+  uniform_tucker_tensor_train:957   UniformTuckerTensorTrain.probe_corewise_transpos private= 56 reached= 65 modules= 8 depth=8
+  uniform_tucker_tensor_train:1077  UniformTuckerTensorTrain.entries_corewise_hessia private= 56 reached= 65 modules= 9 depth=8
+  backend.sampling.utv_sampling:154   utv_entries_transpose                            private= 56 reached= 67 modules= 8 depth=7
+  manifold:895   T3Tangent.entries                                private= 55 reached= 65 modules= 8 depth=8
+  manifold:987   T3Tangent.entries_transpose                      private= 55 reached= 65 modules= 8 depth=8
+  tucker_tensor_train:3456  TuckerTensorTrain.entries                        private= 55 reached= 65 modules= 8 depth=8

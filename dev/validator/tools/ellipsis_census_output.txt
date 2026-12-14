@@ -1,0 +1,805 @@
+TOTALS by kind: {'broadcast_call': 55, 'reshape_shape_prefix': 26, 'ellipsis_index': 226, 'concat_negaxis': 114, 'einsum': 163, 'contract': 121, 'linalg': 27, 'swapaxes_neg': 64, 'einsum_noellipsis': 2}
+
+PER FILE (kind counts):
+  t3toolbox/backend/apply.py: {'ellipsis_index': 1}
+  t3toolbox/backend/common.py: {'ellipsis_index': 1}
+  t3toolbox/backend/contractions.py: {'einsum': 4, 'contract': 8}
+  t3toolbox/backend/fitting.py: {'broadcast_call': 7, 'reshape_shape_prefix': 1, 'ellipsis_index': 1}
+  t3toolbox/backend/fv_conversions.py: {'broadcast_call': 1, 'ellipsis_index': 2, 'reshape_shape_prefix': 1}
+  t3toolbox/backend/fv_operations.py: {'concat_negaxis': 5, 'linalg': 2, 'ellipsis_index': 8, 'broadcast_call': 1, 'swapaxes_neg': 1, 'einsum': 9, 'contract': 2}
+  t3toolbox/backend/geometry.py: {'ellipsis_index': 5, 'reshape_shape_prefix': 1, 'broadcast_call': 1}
+  t3toolbox/backend/jets.py: {'reshape_shape_prefix': 1, 'ellipsis_index': 1}
+  t3toolbox/backend/linalg.py: {'linalg': 9, 'ellipsis_index': 34, 'swapaxes_neg': 13, 'einsum': 8, 'broadcast_call': 10, 'contract': 2, 'concat_negaxis': 5}
+  t3toolbox/backend/optimizer_display.py: {'reshape_shape_prefix': 2}
+  t3toolbox/backend/optimizers.py: {'ellipsis_index': 1}
+  t3toolbox/backend/packing.py: {'ellipsis_index': 1}
+  t3toolbox/backend/padded_frames.py: {'swapaxes_neg': 12, 'broadcast_call': 2, 'concat_negaxis': 10, 'reshape_shape_prefix': 2, 'linalg': 1, 'contract': 36, 'ellipsis_index': 41}
+  t3toolbox/backend/probing.py: {'einsum': 1, 'broadcast_call': 2, 'ellipsis_index': 1}
+  t3toolbox/backend/sampling_definitions.py: {'einsum': 3, 'broadcast_call': 1, 'ellipsis_index': 1, 'swapaxes_neg': 1}
+  t3toolbox/backend/sampling_steps.py: {'ellipsis_index': 3, 'swapaxes_neg': 2}
+  t3toolbox/backend/sampling_variables.py: {'reshape_shape_prefix': 1}
+  t3toolbox/backend/sharing.py: {'concat_negaxis': 2, 'einsum': 6, 'contract': 3, 'linalg': 1, 'ellipsis_index': 2}
+  t3toolbox/backend/t3_conversions.py: {'einsum_noellipsis': 1, 'einsum': 1}
+  t3toolbox/backend/t3_linalg.py: {'einsum': 27, 'swapaxes_neg': 5, 'concat_negaxis': 1, 'ellipsis_index': 4, 'contract': 24}
+  t3toolbox/backend/t3_operations.py: {'broadcast_call': 4, 'einsum': 8, 'concat_negaxis': 2, 'ellipsis_index': 2}
+  t3toolbox/backend/t3_orthogonalization.py: {'linalg': 2, 'swapaxes_neg': 4, 'einsum': 10}
+  t3toolbox/backend/t3_svd.py: {'swapaxes_neg': 4, 'reshape_shape_prefix': 1, 'einsum': 9, 'concat_negaxis': 2, 'linalg': 3, 'ellipsis_index': 2}
+  t3toolbox/backend/tt_operations.py: {'einsum': 3, 'broadcast_call': 1, 'swapaxes_neg': 2, 'concat_negaxis': 2, 'contract': 3}
+  t3toolbox/backend/tt_orthogonalization.py: {'einsum': 1, 'ellipsis_index': 1}
+  t3toolbox/backend/tv_operations.py: {'concat_negaxis': 16, 'einsum': 18, 'broadcast_call': 3, 'contract': 4}
+  t3toolbox/backend/ufv_masking.py: {'broadcast_call': 1, 'reshape_shape_prefix': 1}
+  t3toolbox/backend/ufv_operations.py: {'ellipsis_index': 12, 'contract': 2, 'einsum': 6, 'broadcast_call': 2, 'reshape_shape_prefix': 1, 'concat_negaxis': 2}
+  t3toolbox/backend/uniform_padded_frames.py: {'concat_negaxis': 18, 'swapaxes_neg': 11, 'contract': 33, 'broadcast_call': 7, 'ellipsis_index': 71, 'reshape_shape_prefix': 1}
+  t3toolbox/backend/ut3_constructors.py: {'broadcast_call': 1}
+  t3toolbox/backend/ut3_linalg.py: {'concat_negaxis': 3, 'einsum_noellipsis': 1, 'einsum': 2}
+  t3toolbox/backend/ut3_masking.py: {'einsum': 2}
+  t3toolbox/backend/ut3_operations.py: {'broadcast_call': 2, 'einsum': 3, 'concat_negaxis': 4, 'ellipsis_index': 2}
+  t3toolbox/backend/ut3_orthogonalization.py: {'einsum': 7, 'swapaxes_neg': 4, 'linalg': 2, 'ellipsis_index': 8, 'reshape_shape_prefix': 2}
+  t3toolbox/backend/ut3_svd.py: {'ellipsis_index': 18, 'einsum': 16, 'linalg': 7, 'concat_negaxis': 16, 'swapaxes_neg': 5, 'reshape_shape_prefix': 4}
+  t3toolbox/backend/utv_operations.py: {'concat_negaxis': 22, 'einsum': 19, 'contract': 4, 'broadcast_call': 4, 'reshape_shape_prefix': 5, 'ellipsis_index': 1}
+  t3toolbox/optimizers.py: {'broadcast_call': 3}
+  t3toolbox/uniform_frame_variations_format.py: {'broadcast_call': 1, 'reshape_shape_prefix': 1}
+  t3toolbox/uniform_manifold.py: {'broadcast_call': 1, 'reshape_shape_prefix': 1}
+  t3toolbox/uniform_tucker_tensor_train.py: {'ellipsis_index': 2, 'concat_negaxis': 4}
+
+PER PUBLIC FUNCTION using ellipsis machinery (einsum with ..., ellipsis_index, swapaxes_neg, reshape_shape_prefix, concat_negaxis, linalg):
+  t3toolbox/backend/apply.py::t3_apply_ambient_transpose  {'ellipsis_index': 1}
+  t3toolbox/backend/common.py::prefix_mask  {'ellipsis_index': 1}
+  t3toolbox/backend/contractions.py::contract  {'einsum': 2}
+  t3toolbox/backend/fv_conversions.py::t3_orthogonal_representations  {'broadcast_call': 1, 'ellipsis_index': 2, 'reshape_shape_prefix': 1}
+  t3toolbox/backend/fv_operations.py::fv_absorb_weights  {'einsum': 2}
+  t3toolbox/backend/fv_operations.py::fv_concatenate_weights  {'concat_negaxis': 1}
+  t3toolbox/backend/fv_operations.py::fv_frame_orthogonality_residual  {'einsum': 4}
+  t3toolbox/backend/geometry.py::UniformManifoldGeometryOps.require_frame_structure  {'broadcast_call': 1}
+  t3toolbox/backend/jets.py::index_to_one_hot  {'ellipsis_index': 1}
+  t3toolbox/backend/linalg.py::damped_pseudo_inverse  {'linalg': 1, 'einsum': 1}
+  t3toolbox/backend/linalg.py::down_svd_pair  {'einsum': 1}
+  t3toolbox/backend/linalg.py::filtered_reciprocal  {'ellipsis_index': 2}
+  t3toolbox/backend/linalg.py::left_svd_pair  {'einsum': 1}
+  t3toolbox/backend/linalg.py::pad_safe_pinned_completion  {'broadcast_call': 6, 'concat_negaxis': 2, 'linalg': 1, 'ellipsis_index': 11}
+  t3toolbox/backend/linalg.py::pad_safe_svd  {'broadcast_call': 4, 'einsum': 4, 'linalg': 3, 'ellipsis_index': 14, 'concat_negaxis': 1, 'swapaxes_neg': 4}
+  t3toolbox/backend/linalg.py::pinned_completion  {'linalg': 1, 'ellipsis_index': 4, 'concat_negaxis': 2}
+  t3toolbox/backend/linalg.py::pinned_leading_columns  {'linalg': 1}
+  t3toolbox/backend/linalg.py::right_svd  {'swapaxes_neg': 3}
+  t3toolbox/backend/linalg.py::right_svd_pair  {'swapaxes_neg': 4}
+  t3toolbox/backend/linalg.py::truncated_svd  {'linalg': 1, 'ellipsis_index': 3}
+  t3toolbox/backend/linalg.py::up_svd  {'swapaxes_neg': 2}
+  t3toolbox/backend/linalg.py::up_svd_pair  {'einsum': 1}
+  t3toolbox/backend/packing.py::unpack_vectors  {'ellipsis_index': 1}
+  t3toolbox/backend/padded_frames.py::tv_align_padded_frame  {'ellipsis_index': 34, 'swapaxes_neg': 1}
+  t3toolbox/backend/probing.py::t3_probe_ambient_transpose  {'broadcast_call': 1, 'ellipsis_index': 1}
+  t3toolbox/backend/sharing.py::fv_share_tucker_variations  {'einsum': 3, 'ellipsis_index': 1}
+  t3toolbox/backend/sharing.py::fv_shared_frame_data  {'concat_negaxis': 1, 'linalg': 1}
+  t3toolbox/backend/t3_conversions.py::t3_to_tensor_train  {'einsum': 1}
+  t3toolbox/backend/t3_linalg.py::t3_add  {'concat_negaxis': 1}
+  t3toolbox/backend/t3_linalg.py::t3_inner_product  {'einsum': 5}
+  t3toolbox/backend/t3_linalg.py::t3_mult  {'einsum': 2}
+  t3toolbox/backend/t3_linalg.py::t3_sum_stack  {'einsum': 1}
+  t3toolbox/backend/t3_linalg.py::t3m_inplace_fused  {'einsum': 7, 'swapaxes_neg': 2}
+  t3toolbox/backend/t3_operations.py::t3_absorb_tucker_into_tt  {'einsum': 2}
+  t3toolbox/backend/t3_operations.py::t3_absorb_weights  {'einsum': 3}
+  t3toolbox/backend/t3_operations.py::t3_broadcast_to_common_stack  {'broadcast_call': 3}
+  t3toolbox/backend/t3_operations.py::t3_concatenate_weights  {'concat_negaxis': 2}
+  t3toolbox/backend/t3_operations.py::t3_sum  {'einsum': 3}
+  t3toolbox/backend/t3_orthogonalization.py::t3_down_svd_tt_core  {'einsum': 2}
+  t3toolbox/backend/t3_orthogonalization.py::t3_left_svd_tt_core  {'einsum': 1}
+  t3toolbox/backend/t3_orthogonalization.py::t3_orthogonality_residual  {'einsum': 3}
+  t3toolbox/backend/t3_orthogonalization.py::t3_right_svd_tt_core  {'einsum': 1}
+  t3toolbox/backend/t3_svd.py::dense_t3svd  {'einsum': 3, 'swapaxes_neg': 3, 'linalg': 1}
+  t3toolbox/backend/t3_svd.py::dense_ttsvd  {'linalg': 1}
+  t3toolbox/backend/t3_svd.py::t3_share_tucker_factors  {'concat_negaxis': 1, 'linalg': 1, 'ellipsis_index': 1, 'einsum': 2}
+  t3toolbox/backend/tt_operations.py::tt_reverse  {'swapaxes_neg': 2}
+  t3toolbox/backend/tt_operations.py::tt_zipper_tangent_left_to_right  {'broadcast_call': 1}
+  t3toolbox/backend/tv_operations.py::tv_gauge_residual  {'einsum': 2}
+  t3toolbox/backend/tv_operations.py::tv_oblique_gauge_projection  {'einsum': 6}
+  t3toolbox/backend/tv_operations.py::tv_orthogonal_gauge_projection  {'einsum': 4}
+  t3toolbox/backend/tv_operations.py::tv_project_dense_onto_tangent_space  {'einsum': 6}
+  t3toolbox/backend/tv_operations.py::tv_to_t3  {'concat_negaxis': 16, 'broadcast_call': 2}
+  t3toolbox/backend/ufv_operations.py::ufv_absorb_weights  {'einsum': 2}
+  t3toolbox/backend/ufv_operations.py::ufv_concatenate_weights  {'concat_negaxis': 2}
+  t3toolbox/backend/ufv_operations.py::ufv_frame_orthogonality_residual  {'einsum': 4}
+  t3toolbox/backend/ufv_operations.py::ufv_lift_factors  {'ellipsis_index': 5}
+  t3toolbox/backend/ufv_operations.py::ufv_weights_consistent  {'broadcast_call': 1, 'reshape_shape_prefix': 1}
+  t3toolbox/backend/uniform_padded_frames.py::ufv_compact_frame  {'ellipsis_index': 5}
+  t3toolbox/backend/uniform_padded_frames.py::ufv_padded_frame  {'concat_negaxis': 8, 'swapaxes_neg': 4}
+  t3toolbox/backend/uniform_padded_frames.py::utv_align_padded_frame  {'reshape_shape_prefix': 1, 'broadcast_call': 2, 'ellipsis_index': 20}
+  t3toolbox/backend/ut3_linalg.py::ut3_add  {'concat_negaxis': 3}
+  t3toolbox/backend/ut3_linalg.py::ut3_inner_product  {'einsum': 1}
+  t3toolbox/backend/ut3_masking.py::ut3_apply_masks  {'einsum': 2}
+  t3toolbox/backend/ut3_operations.py::ut3_absorb_weights  {'einsum': 3}
+  t3toolbox/backend/ut3_operations.py::ut3_concatenate_weights  {'concat_negaxis': 4}
+  t3toolbox/backend/ut3_operations.py::ut3_squash_tails  {'broadcast_call': 1}
+  t3toolbox/backend/ut3_orthogonalization.py::down_orthogonalize_tucker_supercores  {'swapaxes_neg': 2, 'einsum': 2, 'linalg': 1, 'ellipsis_index': 1}
+  t3toolbox/backend/ut3_orthogonalization.py::up_orthogonalize_tt_supercores  {'swapaxes_neg': 2, 'einsum': 2, 'linalg': 1, 'ellipsis_index': 1}
+  t3toolbox/backend/ut3_orthogonalization.py::ut3_orthogonality_residual  {'einsum': 3, 'ellipsis_index': 2}
+  t3toolbox/backend/ut3_orthogonalization.py::ut3_up_orthogonalize_tt_cores  {'ellipsis_index': 2, 'reshape_shape_prefix': 1}
+  t3toolbox/backend/ut3_svd.py::ut3svd  {'ellipsis_index': 6}
+  t3toolbox/backend/ut3_svd.py::ut3svd_supercores  {'concat_negaxis': 3, 'linalg': 1, 'einsum': 1}
+  t3toolbox/backend/utv_operations.py::utv_gauge_residual  {'einsum': 2}
+  t3toolbox/backend/utv_operations.py::utv_oblique_gauge_projection  {'einsum': 3}
+  t3toolbox/backend/utv_operations.py::utv_orthogonal_gauge_projection  {'einsum': 4}
+  t3toolbox/backend/utv_operations.py::utv_project_ut3_onto_tangent_space  {'einsum': 7}
+  t3toolbox/backend/utv_operations.py::utv_to_ut3  {'concat_negaxis': 6, 'broadcast_call': 1, 'reshape_shape_prefix': 1}
+  t3toolbox/uniform_tucker_tensor_train.py::PackedVectors.allclose  {'ellipsis_index': 2}
+  t3toolbox/uniform_tucker_tensor_train.py::UT3Weights.from_ut3svd  {'concat_negaxis': 4}
+
+Public functions with ellipsis machinery: 79  of all functions with it: 185
+
+ALL ROWS (file:line func public kind subscripts):
+t3toolbox/optimizers.py:298 _old_fit priv broadcast_call 
+t3toolbox/optimizers.py:299 _old_fit priv broadcast_call 
+t3toolbox/optimizers.py:286 _old_fit priv broadcast_call 
+t3toolbox/uniform_frame_variations_format.py:1087 check_ufv_pair priv broadcast_call 
+t3toolbox/uniform_frame_variations_format.py:1087 check_ufv_pair priv reshape_shape_prefix 
+t3toolbox/uniform_manifold.py:66 _broadcast_variation_masks_over_K.b priv broadcast_call 
+t3toolbox/uniform_manifold.py:66 _broadcast_variation_masks_over_K.b priv reshape_shape_prefix 
+t3toolbox/uniform_tucker_tensor_train.py:288 PackedVectors.allclose PUB ellipsis_index 
+t3toolbox/uniform_tucker_tensor_train.py:289 PackedVectors.allclose PUB ellipsis_index 
+t3toolbox/uniform_tucker_tensor_train.py:1740 UT3Weights.from_ut3svd PUB concat_negaxis 
+t3toolbox/uniform_tucker_tensor_train.py:1743 UT3Weights.from_ut3svd PUB concat_negaxis 
+t3toolbox/uniform_tucker_tensor_train.py:1747 UT3Weights.from_ut3svd PUB concat_negaxis 
+t3toolbox/uniform_tucker_tensor_train.py:1748 UT3Weights.from_ut3svd PUB concat_negaxis 
+t3toolbox/backend/apply.py:123 t3_apply_ambient_transpose PUB ellipsis_index 
+t3toolbox/backend/common.py:835 prefix_mask PUB ellipsis_index 
+t3toolbox/backend/contractions.py:120 _grouped_einsum priv einsum 
+t3toolbox/backend/contractions.py:435 contract PUB einsum 
+t3toolbox/backend/contractions.py:119 _grouped_einsum priv einsum 
+t3toolbox/backend/contractions.py:432 contract PUB einsum 
+t3toolbox/backend/fitting.py:486 _y_metric_y_terms priv broadcast_call 
+t3toolbox/backend/fitting.py:518 _selected priv reshape_shape_prefix 
+t3toolbox/backend/fitting.py:540 _take_W priv broadcast_call 
+t3toolbox/backend/fitting.py:639 <module> priv ellipsis_index 
+t3toolbox/backend/fitting.py:464 _y_metric_y_terms priv broadcast_call 
+t3toolbox/backend/fitting.py:487 _y_metric_y_terms priv broadcast_call 
+t3toolbox/backend/fitting.py:465 _y_metric_y_terms priv broadcast_call 
+t3toolbox/backend/fitting.py:474 _y_metric_y_terms priv broadcast_call 
+t3toolbox/backend/fitting.py:475 _y_metric_y_terms priv broadcast_call 
+t3toolbox/backend/fv_conversions.py:209 t3_orthogonal_representations PUB broadcast_call 
+t3toolbox/backend/fv_conversions.py:258 t3_orthogonal_representations PUB ellipsis_index 
+t3toolbox/backend/fv_conversions.py:259 t3_orthogonal_representations PUB ellipsis_index 
+t3toolbox/backend/fv_conversions.py:262 t3_orthogonal_representations PUB reshape_shape_prefix 
+t3toolbox/backend/fv_operations.py:314 _tt_core_direct_sum priv concat_negaxis 
+t3toolbox/backend/fv_operations.py:623 _haar_rows priv linalg 
+t3toolbox/backend/fv_operations.py:249 _tucker_down_factors priv linalg 
+t3toolbox/backend/fv_operations.py:299 _tt_left_orthogonal_norm priv ellipsis_index 
+t3toolbox/backend/fv_operations.py:1049 fv_kronecker_weights.kv priv broadcast_call 
+t3toolbox/backend/fv_operations.py:249 _tucker_down_factors priv swapaxes_neg 
+t3toolbox/backend/fv_operations.py:260 _tt_absorb_down_factors priv einsum ...aib,...xi->...axb
+t3toolbox/backend/fv_operations.py:314 _tt_core_direct_sum priv concat_negaxis 
+t3toolbox/backend/fv_operations.py:315 _tt_core_direct_sum priv concat_negaxis 
+t3toolbox/backend/fv_operations.py:992 fv_absorb_weights PUB einsum ...i,...io->...io
+t3toolbox/backend/fv_operations.py:993 fv_absorb_weights PUB einsum ...aib,...a,...i,...b->...aib
+t3toolbox/backend/fv_operations.py:221 fv_frame_orthogonality_residual PUB einsum ...io,...jo->...ij
+t3toolbox/backend/fv_operations.py:222 fv_frame_orthogonality_residual PUB einsum ...iaj,...ibj->...ab
+t3toolbox/backend/fv_operations.py:225 fv_frame_orthogonality_residual PUB einsum ...iaj,...iak->...jk
+t3toolbox/backend/fv_operations.py:228 fv_frame_orthogonality_residual PUB einsum ...iaj,...kaj->...ik
+t3toolbox/backend/fv_operations.py:250 _tucker_down_factors priv ellipsis_index 
+t3toolbox/backend/fv_operations.py:425 _centers_residual_of priv einsum ...aub,...xu->...axb
+t3toolbox/backend/fv_operations.py:425 _centers_residual_of priv ellipsis_index 
+t3toolbox/backend/fv_operations.py:426 _centers_residual_of priv einsum ...aib,...xi->...axb
+t3toolbox/backend/fv_operations.py:426 _centers_residual_of priv ellipsis_index 
+t3toolbox/backend/fv_operations.py:425 _centers_residual_of priv ellipsis_index 
+t3toolbox/backend/fv_operations.py:426 _centers_residual_of priv ellipsis_index 
+t3toolbox/backend/fv_operations.py:1039 fv_concatenate_weights PUB concat_negaxis 
+t3toolbox/backend/fv_operations.py:1050 fv_kronecker_weights.kv priv ellipsis_index 
+t3toolbox/backend/fv_operations.py:1050 fv_kronecker_weights.kv priv ellipsis_index 
+t3toolbox/backend/fv_operations.py:424 _centers_residual_of priv concat_negaxis 
+t3toolbox/backend/geometry.py:769 _ufv_padded_centers priv ellipsis_index 
+t3toolbox/backend/geometry.py:771 _ufv_padded_centers priv ellipsis_index 
+t3toolbox/backend/geometry.py:713 _uniform_lift_sigma_min priv ellipsis_index 
+t3toolbox/backend/geometry.py:770 _ufv_padded_centers priv ellipsis_index 
+t3toolbox/backend/geometry.py:770 _ufv_padded_centers priv ellipsis_index 
+t3toolbox/backend/geometry.py:1121 _uniform_additive_retraction priv reshape_shape_prefix 
+t3toolbox/backend/geometry.py:1042 UniformManifoldGeometryOps.require_frame_structure PUB broadcast_call 
+t3toolbox/backend/jets.py:1481 _affine_jet_of_one_array priv reshape_shape_prefix 
+t3toolbox/backend/jets.py:1681 index_to_one_hot PUB ellipsis_index 
+t3toolbox/backend/linalg.py:203 truncated_svd PUB linalg 
+t3toolbox/backend/linalg.py:229 truncated_svd PUB ellipsis_index 
+t3toolbox/backend/linalg.py:230 truncated_svd PUB ellipsis_index 
+t3toolbox/backend/linalg.py:231 truncated_svd PUB ellipsis_index 
+t3toolbox/backend/linalg.py:311 right_svd PUB swapaxes_neg 
+t3toolbox/backend/linalg.py:313 right_svd PUB swapaxes_neg 
+t3toolbox/backend/linalg.py:314 right_svd PUB swapaxes_neg 
+t3toolbox/backend/linalg.py:350 up_svd PUB swapaxes_neg 
+t3toolbox/backend/linalg.py:352 up_svd PUB swapaxes_neg 
+t3toolbox/backend/linalg.py:400 left_svd_pair PUB einsum ...x,...xj,...jbk->...xbk
+t3toolbox/backend/linalg.py:492 up_svd_pair PUB einsum ...x,...xa,...ao->...xo
+t3toolbox/backend/linalg.py:540 down_svd_pair PUB einsum ...iaj,...ax,...x->...ixj
+t3toolbox/backend/linalg.py:561 _haar_sketch priv linalg 
+t3toolbox/backend/linalg.py:679 pad_safe_svd PUB broadcast_call 
+t3toolbox/backend/linalg.py:680 pad_safe_svd PUB broadcast_call 
+t3toolbox/backend/linalg.py:681 pad_safe_svd PUB broadcast_call 
+t3toolbox/backend/linalg.py:682 pad_safe_svd PUB broadcast_call 
+t3toolbox/backend/linalg.py:686 pad_safe_svd PUB einsum ...nm,mk->...nk
+t3toolbox/backend/linalg.py:690 pad_safe_svd PUB linalg 
+t3toolbox/backend/linalg.py:696 pad_safe_svd PUB einsum ...nx,...nm->...xm
+t3toolbox/backend/linalg.py:700 pad_safe_svd PUB linalg 
+t3toolbox/backend/linalg.py:704 pad_safe_svd PUB ellipsis_index 
+t3toolbox/backend/linalg.py:709 pad_safe_svd PUB einsum ...nx,...xk->...nk
+t3toolbox/backend/linalg.py:715 pad_safe_svd PUB einsum ...nm,...nk->...mk
+t3toolbox/backend/linalg.py:719 pad_safe_svd PUB linalg 
+t3toolbox/backend/linalg.py:778 filtered_reciprocal PUB ellipsis_index 
+t3toolbox/backend/linalg.py:826 damped_pseudo_inverse PUB linalg 
+t3toolbox/backend/linalg.py:828 damped_pseudo_inverse PUB einsum ...kn,...k,...mk->...nm
+t3toolbox/backend/linalg.py:934 pinned_completion PUB linalg 
+t3toolbox/backend/linalg.py:935 pinned_completion PUB ellipsis_index 
+t3toolbox/backend/linalg.py:999 pinned_leading_columns PUB linalg 
+t3toolbox/backend/linalg.py:1065 pad_safe_pinned_completion PUB broadcast_call 
+t3toolbox/backend/linalg.py:1067 pad_safe_pinned_completion PUB broadcast_call 
+t3toolbox/backend/linalg.py:1068 pad_safe_pinned_completion PUB broadcast_call 
+t3toolbox/backend/linalg.py:1069 pad_safe_pinned_completion PUB broadcast_call 
+t3toolbox/backend/linalg.py:1081 pad_safe_pinned_completion PUB concat_negaxis 
+t3toolbox/backend/linalg.py:1086 pad_safe_pinned_completion PUB linalg 
+t3toolbox/backend/linalg.py:441 right_svd_pair PUB swapaxes_neg 
+t3toolbox/backend/linalg.py:441 right_svd_pair PUB swapaxes_neg 
+t3toolbox/backend/linalg.py:444 right_svd_pair PUB swapaxes_neg 
+t3toolbox/backend/linalg.py:444 right_svd_pair PUB swapaxes_neg 
+t3toolbox/backend/linalg.py:691 pad_safe_svd PUB ellipsis_index 
+t3toolbox/backend/linalg.py:699 pad_safe_svd PUB ellipsis_index 
+t3toolbox/backend/linalg.py:700 pad_safe_svd PUB concat_negaxis 
+t3toolbox/backend/linalg.py:705 pad_safe_svd PUB ellipsis_index 
+t3toolbox/backend/linalg.py:720 pad_safe_svd PUB ellipsis_index 
+t3toolbox/backend/linalg.py:722 pad_safe_svd PUB ellipsis_index 
+t3toolbox/backend/linalg.py:723 pad_safe_svd PUB swapaxes_neg 
+t3toolbox/backend/linalg.py:931 pinned_completion PUB ellipsis_index 
+t3toolbox/backend/linalg.py:933 pinned_completion PUB concat_negaxis 
+t3toolbox/backend/linalg.py:934 pinned_completion PUB concat_negaxis 
+t3toolbox/backend/linalg.py:937 pinned_completion PUB ellipsis_index 
+t3toolbox/backend/linalg.py:937 pinned_completion PUB ellipsis_index 
+t3toolbox/backend/linalg.py:1085 pad_safe_pinned_completion PUB ellipsis_index 
+t3toolbox/backend/linalg.py:1088 pad_safe_pinned_completion PUB ellipsis_index 
+t3toolbox/backend/linalg.py:675 pad_safe_svd PUB swapaxes_neg 
+t3toolbox/backend/linalg.py:676 pad_safe_svd PUB swapaxes_neg 
+t3toolbox/backend/linalg.py:676 pad_safe_svd PUB swapaxes_neg 
+t3toolbox/backend/linalg.py:690 pad_safe_svd PUB ellipsis_index 
+t3toolbox/backend/linalg.py:699 pad_safe_svd PUB ellipsis_index 
+t3toolbox/backend/linalg.py:703 pad_safe_svd PUB ellipsis_index 
+t3toolbox/backend/linalg.py:708 pad_safe_svd PUB ellipsis_index 
+t3toolbox/backend/linalg.py:712 pad_safe_svd PUB ellipsis_index 
+t3toolbox/backend/linalg.py:719 pad_safe_svd PUB ellipsis_index 
+t3toolbox/backend/linalg.py:775 filtered_reciprocal PUB ellipsis_index 
+t3toolbox/backend/linalg.py:1077 pad_safe_pinned_completion PUB concat_negaxis 
+t3toolbox/backend/linalg.py:1085 pad_safe_pinned_completion PUB ellipsis_index 
+t3toolbox/backend/linalg.py:1088 pad_safe_pinned_completion PUB ellipsis_index 
+t3toolbox/backend/linalg.py:1089 pad_safe_pinned_completion PUB ellipsis_index 
+t3toolbox/backend/linalg.py:1091 pad_safe_pinned_completion PUB ellipsis_index 
+t3toolbox/backend/linalg.py:693 pad_safe_svd PUB ellipsis_index 
+t3toolbox/backend/linalg.py:708 pad_safe_svd PUB ellipsis_index 
+t3toolbox/backend/linalg.py:1091 pad_safe_pinned_completion PUB ellipsis_index 
+t3toolbox/backend/linalg.py:1077 pad_safe_pinned_completion PUB broadcast_call 
+t3toolbox/backend/linalg.py:1078 pad_safe_pinned_completion PUB broadcast_call 
+t3toolbox/backend/linalg.py:1077 pad_safe_pinned_completion PUB ellipsis_index 
+t3toolbox/backend/linalg.py:1077 pad_safe_pinned_completion PUB ellipsis_index 
+t3toolbox/backend/linalg.py:1078 pad_safe_pinned_completion PUB ellipsis_index 
+t3toolbox/backend/linalg.py:1078 pad_safe_pinned_completion PUB ellipsis_index 
+t3toolbox/backend/optimizer_display.py:146 _format_columns priv reshape_shape_prefix 
+t3toolbox/backend/optimizer_display.py:147 _format_columns priv reshape_shape_prefix 
+t3toolbox/backend/optimizers.py:216 <module> priv ellipsis_index 
+t3toolbox/backend/packing.py:370 unpack_vectors PUB ellipsis_index 
+t3toolbox/backend/padded_frames.py:196 _padded_core priv swapaxes_neg 
+t3toolbox/backend/padded_frames.py:202 _padded_core priv broadcast_call 
+t3toolbox/backend/padded_frames.py:205 _padded_core priv swapaxes_neg 
+t3toolbox/backend/padded_frames.py:219 _padded_tucker_factor priv broadcast_call 
+t3toolbox/backend/padded_frames.py:221 _padded_tucker_factor priv concat_negaxis 
+t3toolbox/backend/padded_frames.py:342 _unfold priv swapaxes_neg 
+t3toolbox/backend/padded_frames.py:343 _unfold priv reshape_shape_prefix 
+t3toolbox/backend/padded_frames.py:354 _fold priv swapaxes_neg 
+t3toolbox/backend/padded_frames.py:362 _root priv linalg 
+t3toolbox/backend/padded_frames.py:395 _edge_content priv concat_negaxis 
+t3toolbox/backend/padded_frames.py:506 _down_edge priv swapaxes_neg 
+t3toolbox/backend/padded_frames.py:509 _down_edge priv concat_negaxis 
+t3toolbox/backend/padded_frames.py:535 _left_edge_step priv concat_negaxis 
+t3toolbox/backend/padded_frames.py:563 _right_edge_step priv concat_negaxis 
+t3toolbox/backend/padded_frames.py:205 _padded_core priv concat_negaxis 
+t3toolbox/backend/padded_frames.py:220 _padded_tucker_factor priv swapaxes_neg 
+t3toolbox/backend/padded_frames.py:354 _fold priv reshape_shape_prefix 
+t3toolbox/backend/padded_frames.py:363 _root priv swapaxes_neg 
+t3toolbox/backend/padded_frames.py:363 _root priv ellipsis_index 
+t3toolbox/backend/padded_frames.py:508 _down_edge priv swapaxes_neg 
+t3toolbox/backend/padded_frames.py:221 _padded_tucker_factor priv swapaxes_neg 
+t3toolbox/backend/padded_frames.py:375 _new_coordinates priv ellipsis_index 
+t3toolbox/backend/padded_frames.py:447 _left_message_step priv concat_negaxis 
+t3toolbox/backend/padded_frames.py:470 _right_message_step priv concat_negaxis 
+t3toolbox/backend/padded_frames.py:491 _down_message priv concat_negaxis 
+t3toolbox/backend/padded_frames.py:509 _down_edge priv swapaxes_neg 
+t3toolbox/backend/padded_frames.py:588 _up_edge priv concat_negaxis 
+t3toolbox/backend/padded_frames.py:375 _new_coordinates priv ellipsis_index 
+t3toolbox/backend/padded_frames.py:377 _new_coordinates priv ellipsis_index 
+t3toolbox/backend/padded_frames.py:379 _new_coordinates priv ellipsis_index 
+t3toolbox/backend/padded_frames.py:425 _up_message priv swapaxes_neg 
+t3toolbox/backend/padded_frames.py:702 tv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/padded_frames.py:703 tv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/padded_frames.py:377 _new_coordinates priv ellipsis_index 
+t3toolbox/backend/padded_frames.py:379 _new_coordinates priv ellipsis_index 
+t3toolbox/backend/padded_frames.py:647 tv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/padded_frames.py:650 tv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/padded_frames.py:650 tv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/padded_frames.py:651 tv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/padded_frames.py:656 tv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/padded_frames.py:656 tv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/padded_frames.py:657 tv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/padded_frames.py:661 tv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/padded_frames.py:661 tv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/padded_frames.py:662 tv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/padded_frames.py:666 tv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/padded_frames.py:666 tv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/padded_frames.py:677 tv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/padded_frames.py:677 tv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/padded_frames.py:678 tv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/padded_frames.py:678 tv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/padded_frames.py:680 tv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/padded_frames.py:687 tv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/padded_frames.py:687 tv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/padded_frames.py:688 tv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/padded_frames.py:688 tv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/padded_frames.py:690 tv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/padded_frames.py:696 tv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/padded_frames.py:696 tv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/padded_frames.py:697 tv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/padded_frames.py:697 tv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/padded_frames.py:699 tv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/padded_frames.py:679 tv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/padded_frames.py:689 tv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/padded_frames.py:698 tv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/padded_frames.py:667 tv_align_padded_frame PUB swapaxes_neg 
+t3toolbox/backend/padded_frames.py:668 tv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/padded_frames.py:667 tv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/probing.py:453 _dense_contract_one_mode priv einsum 
+t3toolbox/backend/probing.py:241 t3_probe_ambient_transpose PUB broadcast_call 
+t3toolbox/backend/probing.py:243 t3_probe_ambient_transpose PUB ellipsis_index 
+t3toolbox/backend/probing.py:516 _dense_jet priv broadcast_call 
+t3toolbox/backend/sampling_definitions.py:456 _einsum priv einsum 
+t3toolbox/backend/sampling_definitions.py:488 _subnetwork priv broadcast_call 
+t3toolbox/backend/sampling_definitions.py:538 _leaf priv einsum io,...o->...i
+t3toolbox/backend/sampling_definitions.py:455 _einsum priv einsum 
+t3toolbox/backend/sampling_definitions.py:644 _times priv ellipsis_index 
+t3toolbox/backend/sampling_definitions.py:845 _pair.pair priv swapaxes_neg 
+t3toolbox/backend/sampling_steps.py:844 xi_gather_step priv ellipsis_index 
+t3toolbox/backend/sampling_steps.py:902 V_scatter_step priv swapaxes_neg 
+t3toolbox/backend/sampling_steps.py:819 H_readout_step.xi_gather_step priv ellipsis_index 
+t3toolbox/backend/sampling_steps.py:896 V_scatter_step priv swapaxes_neg 
+t3toolbox/backend/sampling_steps.py:1171 start_node priv ellipsis_index 
+t3toolbox/backend/sampling_variables.py:1586 _masked priv reshape_shape_prefix 
+t3toolbox/backend/sharing.py:684 _tied_filtered_solve priv concat_negaxis 
+t3toolbox/backend/sharing.py:685 _tied_filtered_solve priv einsum ...xw,...xn->...wn
+t3toolbox/backend/sharing.py:686 _tied_filtered_solve priv einsum ...w,...wn->...wn
+t3toolbox/backend/sharing.py:687 _tied_filtered_solve priv einsum ...wy,...wn->...yn
+t3toolbox/backend/sharing.py:561 fv_shared_frame_data PUB concat_negaxis 
+t3toolbox/backend/sharing.py:562 fv_shared_frame_data PUB linalg 
+t3toolbox/backend/sharing.py:639 fv_share_tucker_variations PUB einsum ...wy,...yn->...wn
+t3toolbox/backend/sharing.py:640 fv_share_tucker_variations PUB einsum ...w,...wn->...wn
+t3toolbox/backend/sharing.py:641 fv_share_tucker_variations PUB einsum ...xw,...wn->...xn
+t3toolbox/backend/sharing.py:643 fv_share_tucker_variations PUB ellipsis_index 
+t3toolbox/backend/sharing.py:705 _tied_filtered_solve_transpose priv ellipsis_index 
+t3toolbox/backend/t3_conversions.py:193 t3_from_canonical PUB einsum_noellipsis ij,jk,ki->ijk
+t3toolbox/backend/t3_conversions.py:151 t3_to_tensor_train PUB einsum ...aib,...io->...aob
+t3toolbox/backend/t3_linalg.py:226 t3_inner_product PUB einsum ...tq,t,q
+t3toolbox/backend/t3_linalg.py:439 _t3m_swap_pair priv einsum ...anb,...bmc->...anmc
+t3toolbox/backend/t3_linalg.py:440 _t3m_swap_pair priv swapaxes_neg 
+t3toolbox/backend/t3_linalg.py:481 _t3m_contract_pair priv einsum ...apc,...pk->...akc
+t3toolbox/backend/t3_linalg.py:486 _t3m_contract_pair priv einsum ...kr,...kN->...rN
+t3toolbox/backend/t3_linalg.py:488 _t3m_contract_pair priv swapaxes_neg 
+t3toolbox/backend/t3_linalg.py:673 _inner_product_rebasis_step priv einsum ...iz,...xz->...ix
+t3toolbox/backend/t3_linalg.py:674 _inner_product_rebasis_step priv einsum ...aib,...ix->...axb
+t3toolbox/backend/t3_linalg.py:689 _inner_product_variations_step priv einsum ...ax,...aib,...by->...xiy
+t3toolbox/backend/t3_linalg.py:690 _inner_product_variations_step priv einsum ...io,...jo->...ij
+t3toolbox/backend/t3_linalg.py:691 _inner_product_variations_step priv einsum ...xiy,...ij->...xjy
+t3toolbox/backend/t3_linalg.py:692 _inner_product_variations_step priv einsum ...xiy,...xjy->...ij
+t3toolbox/backend/t3_linalg.py:693 _inner_product_variations_step priv einsum ...ij,...io->...jo
+t3toolbox/backend/t3_linalg.py:73 t3_add PUB concat_negaxis 
+t3toolbox/backend/t3_linalg.py:158 t3_sum_stack PUB einsum ...saib,sx,sy,sz->...xayizb
+t3toolbox/backend/t3_linalg.py:217 t3_inner_product PUB einsum ...ai,...bi->...ab
+t3toolbox/backend/t3_linalg.py:218 t3_inner_product PUB einsum ...sat,...ab->...sbt
+t3toolbox/backend/t3_linalg.py:219 t3_inner_product PUB einsum ...sp,...sbt->...pbt
+t3toolbox/backend/t3_linalg.py:220 t3_inner_product PUB einsum ...pbt,...pbq->...tq
+t3toolbox/backend/t3_linalg.py:279 t3_mult PUB einsum ...io,...jo->...ijo
+t3toolbox/backend/t3_linalg.py:288 t3_mult PUB einsum ...aib,...ujv->...auijbv
+t3toolbox/backend/t3_linalg.py:382 t3m_inplace_fused PUB einsum ...tab,...anc,...bme->...tnmce
+t3toolbox/backend/t3_linalg.py:389 t3m_inplace_fused PUB einsum ...pk,...k->...pk
+t3toolbox/backend/t3_linalg.py:390 t3m_inplace_fused PUB einsum ...tpc,...pk->...tkc
+t3toolbox/backend/t3_linalg.py:401 t3m_inplace_fused PUB swapaxes_neg 
+t3toolbox/backend/t3_linalg.py:480 _t3m_contract_pair priv ellipsis_index 
+t3toolbox/backend/t3_linalg.py:398 t3m_inplace_fused PUB einsum ...kr,...kN->...rN
+t3toolbox/backend/t3_linalg.py:476 _t3m_contract_pair priv einsum ...anb,...bmc->...anmc
+t3toolbox/backend/t3_linalg.py:477 _t3m_contract_pair priv einsum ...nx,...mx->...nmx
+t3toolbox/backend/t3_linalg.py:483 _t3m_contract_pair priv swapaxes_neg 
+t3toolbox/backend/t3_linalg.py:386 t3m_inplace_fused PUB einsum ...nx,...mx->...nmx
+t3toolbox/backend/t3_linalg.py:395 t3m_inplace_fused PUB swapaxes_neg 
+t3toolbox/backend/t3_linalg.py:399 t3m_inplace_fused PUB einsum ...r,...rc->...rc
+t3toolbox/backend/t3_linalg.py:487 _t3m_contract_pair priv ellipsis_index 
+t3toolbox/backend/t3_linalg.py:409 t3m_inplace_fused PUB einsum ...r,...rc->...rc
+t3toolbox/backend/t3_linalg.py:446 _t3m_swap_pair priv ellipsis_index 
+t3toolbox/backend/t3_linalg.py:448 _t3m_swap_pair priv ellipsis_index 
+t3toolbox/backend/t3_operations.py:54 t3_broadcast_to_common_stack PUB broadcast_call 
+t3toolbox/backend/t3_operations.py:88 t3_absorb_tucker_into_tt PUB einsum d...anb,d...no->d...aob
+t3toolbox/backend/t3_operations.py:308 t3_sum PUB einsum ...aib,...io->...ab
+t3toolbox/backend/t3_operations.py:356 t3_absorb_weights PUB einsum ...iaj,...j->...iaj
+t3toolbox/backend/t3_operations.py:418 t3_kronecker_weights.kron_vec priv broadcast_call 
+t3toolbox/backend/t3_operations.py:58 t3_broadcast_to_common_stack PUB broadcast_call 
+t3toolbox/backend/t3_operations.py:59 t3_broadcast_to_common_stack PUB broadcast_call 
+t3toolbox/backend/t3_operations.py:89 t3_absorb_tucker_into_tt PUB einsum ...anb,...no->...aob
+t3toolbox/backend/t3_operations.py:351 t3_absorb_weights PUB einsum ...i,...io->...io
+t3toolbox/backend/t3_operations.py:358 t3_absorb_weights PUB einsum ...i,...iaj->...iaj
+t3toolbox/backend/t3_operations.py:398 t3_concatenate_weights PUB concat_negaxis 
+t3toolbox/backend/t3_operations.py:399 t3_concatenate_weights PUB concat_negaxis 
+t3toolbox/backend/t3_operations.py:317 t3_sum PUB einsum ...ab,...bic->...aic
+t3toolbox/backend/t3_operations.py:319 t3_sum PUB einsum ...aib,...bc->...aic
+t3toolbox/backend/t3_operations.py:419 t3_kronecker_weights.kron_vec priv ellipsis_index 
+t3toolbox/backend/t3_operations.py:419 t3_kronecker_weights.kron_vec priv ellipsis_index 
+t3toolbox/backend/t3_orthogonalization.py:118 _up_orthogonalize_tt_cores_step priv linalg 
+t3toolbox/backend/t3_orthogonalization.py:120 _up_orthogonalize_tt_cores_step priv swapaxes_neg 
+t3toolbox/backend/t3_orthogonalization.py:124 _up_orthogonalize_tt_cores_step priv einsum ...xi,...io->...xo
+t3toolbox/backend/t3_orthogonalization.py:155 _down_orthogonalize_tucker_cores_step priv swapaxes_neg 
+t3toolbox/backend/t3_orthogonalization.py:157 _down_orthogonalize_tucker_cores_step priv linalg 
+t3toolbox/backend/t3_orthogonalization.py:158 _down_orthogonalize_tucker_cores_step priv einsum ...x,...xi->...xi
+t3toolbox/backend/t3_orthogonalization.py:160 _down_orthogonalize_tucker_cores_step priv einsum ...aib,...xi->...axb
+t3toolbox/backend/t3_orthogonalization.py:161 _down_orthogonalize_tucker_cores_step priv swapaxes_neg 
+t3toolbox/backend/t3_orthogonalization.py:324 t3_down_svd_tt_core PUB einsum ...axb,...x->...axb
+t3toolbox/backend/t3_orthogonalization.py:325 t3_down_svd_tt_core PUB einsum ...xi,...io->...xo
+t3toolbox/backend/t3_orthogonalization.py:59 t3_orthogonality_residual PUB einsum ...io,...jo->...ij
+t3toolbox/backend/t3_orthogonalization.py:250 t3_left_svd_tt_core PUB einsum ...iax,...x,...xb->...iax
+t3toolbox/backend/t3_orthogonalization.py:292 t3_right_svd_tt_core PUB einsum ...ax,...x,...xjc->...xjc
+t3toolbox/backend/t3_orthogonalization.py:64 t3_orthogonality_residual PUB einsum ...aib,...aic->...bc
+t3toolbox/backend/t3_orthogonalization.py:116 _up_orthogonalize_tt_cores_step priv swapaxes_neg 
+t3toolbox/backend/t3_orthogonalization.py:68 t3_orthogonality_residual PUB einsum ...aib,...cib->...ac
+t3toolbox/backend/t3_svd.py:134 _up_matricization priv swapaxes_neg 
+t3toolbox/backend/t3_svd.py:135 _up_matricization priv reshape_shape_prefix 
+t3toolbox/backend/t3_svd.py:801 dense_t3svd PUB einsum ...aib,...b->...aib
+t3toolbox/backend/t3_svd.py:419 t3_share_tucker_factors PUB concat_negaxis 
+t3toolbox/backend/t3_svd.py:420 t3_share_tucker_factors PUB linalg 
+t3toolbox/backend/t3_svd.py:774 dense_t3svd PUB swapaxes_neg 
+t3toolbox/backend/t3_svd.py:784 dense_t3svd PUB swapaxes_neg 
+t3toolbox/backend/t3_svd.py:259 _t3svd_shared priv einsum ...ux,...uo->...xo
+t3toolbox/backend/t3_svd.py:260 _t3svd_shared priv einsum ...aub,...ux->...axb
+t3toolbox/backend/t3_svd.py:263 _t3svd_shared priv concat_negaxis 
+t3toolbox/backend/t3_svd.py:266 _t3svd_shared priv einsum ...ux,...uo->...xo
+t3toolbox/backend/t3_svd.py:282 _t3svd_shared priv ellipsis_index 
+t3toolbox/backend/t3_svd.py:423 t3_share_tucker_factors PUB ellipsis_index 
+t3toolbox/backend/t3_svd.py:424 t3_share_tucker_factors PUB einsum ...ux,...x->...ux
+t3toolbox/backend/t3_svd.py:426 t3_share_tucker_factors PUB einsum ...aub,...ux->...axb
+t3toolbox/backend/t3_svd.py:657 dense_ttsvd PUB linalg 
+t3toolbox/backend/t3_svd.py:758 dense_t3svd PUB linalg 
+t3toolbox/backend/t3_svd.py:269 _t3svd_shared priv einsum ...aub,...ux->...axb
+t3toolbox/backend/t3_svd.py:797 dense_t3svd PUB einsum ...r,...rx->...rx
+t3toolbox/backend/t3_svd.py:781 dense_t3svd PUB swapaxes_neg 
+t3toolbox/backend/t3_svd.py:784 dense_t3svd PUB einsum ...n,...nx->...nx
+t3toolbox/backend/tt_operations.py:78 _tt_squash_tails_ragged priv einsum az,...aib->...zib
+t3toolbox/backend/tt_operations.py:83 _tt_squash_tails_ragged priv einsum ...aib,bz->...aiz
+t3toolbox/backend/tt_operations.py:169 _tt_zipper_step priv einsum ...ij,...iak,...jal->...kl
+t3toolbox/backend/tt_operations.py:275 tt_zipper_tangent_left_to_right PUB broadcast_call 
+t3toolbox/backend/tt_operations.py:43 tt_reverse PUB swapaxes_neg 
+t3toolbox/backend/tt_operations.py:104 _tt_squash_tails_uniform.squash_left priv concat_negaxis 
+t3toolbox/backend/tt_operations.py:110 _tt_squash_tails_uniform.squash_right priv concat_negaxis 
+t3toolbox/backend/tt_operations.py:44 tt_reverse PUB swapaxes_neg 
+t3toolbox/backend/tt_orthogonalization.py:54 _tt_left_step_pad_safe priv einsum ...x,...xj,...jbk->...xbk
+t3toolbox/backend/tt_orthogonalization.py:53 _tt_left_step_pad_safe priv ellipsis_index 
+t3toolbox/backend/tv_operations.py:296 tv_to_t3 PUB concat_negaxis 
+t3toolbox/backend/tv_operations.py:297 tv_to_t3 PUB concat_negaxis 
+t3toolbox/backend/tv_operations.py:298 tv_to_t3 PUB concat_negaxis 
+t3toolbox/backend/tv_operations.py:332 tv_to_t3 PUB concat_negaxis 
+t3toolbox/backend/tv_operations.py:333 tv_to_t3 PUB concat_negaxis 
+t3toolbox/backend/tv_operations.py:130 tv_orthogonal_gauge_projection PUB einsum ...iaj,...jk->...iak
+t3toolbox/backend/tv_operations.py:137 tv_orthogonal_gauge_projection PUB einsum ...jk,...ko->...jo
+t3toolbox/backend/tv_operations.py:188 tv_oblique_gauge_projection PUB einsum ...jo,...io->...ji
+t3toolbox/backend/tv_operations.py:189 tv_oblique_gauge_projection PUB einsum ...ji,...io->...jo
+t3toolbox/backend/tv_operations.py:198 tv_oblique_gauge_projection PUB einsum ...iaj,...iak->...jk
+t3toolbox/backend/tv_operations.py:263 tv_to_t3 PUB broadcast_call 
+t3toolbox/backend/tv_operations.py:264 tv_to_t3 PUB broadcast_call 
+t3toolbox/backend/tv_operations.py:273 tv_to_t3 PUB concat_negaxis 
+t3toolbox/backend/tv_operations.py:286 tv_to_t3 PUB concat_negaxis 
+t3toolbox/backend/tv_operations.py:311 tv_to_t3 PUB concat_negaxis 
+t3toolbox/backend/tv_operations.py:315 tv_to_t3 PUB concat_negaxis 
+t3toolbox/backend/tv_operations.py:319 tv_to_t3 PUB concat_negaxis 
+t3toolbox/backend/tv_operations.py:329 tv_to_t3 PUB concat_negaxis 
+t3toolbox/backend/tv_operations.py:331 tv_to_t3 PUB concat_negaxis 
+t3toolbox/backend/tv_operations.py:423 tv_project_dense_onto_tangent_space PUB einsum ...axm,...nx->...anm
+t3toolbox/backend/tv_operations.py:424 tv_project_dense_onto_tangent_space PUB einsum ...anm,...anb->...bm
+t3toolbox/backend/tv_operations.py:830 tv_gauge_residual PUB einsum ...ia,...ja->...ij
+t3toolbox/backend/tv_operations.py:833 tv_gauge_residual PUB einsum ...abi,...abj->...ij
+t3toolbox/backend/tv_operations.py:846 _check_gauge_scale_shape priv broadcast_call 
+t3toolbox/backend/tv_operations.py:130 tv_orthogonal_gauge_projection PUB einsum ...iaj,...iak->...jk
+t3toolbox/backend/tv_operations.py:137 tv_orthogonal_gauge_projection PUB einsum ...jo,...ko->...jk
+t3toolbox/backend/tv_operations.py:191 tv_oblique_gauge_projection PUB einsum ...aib,...ij->...ajb
+t3toolbox/backend/tv_operations.py:199 tv_oblique_gauge_projection PUB einsum ...iaj,...jk->...iak
+t3toolbox/backend/tv_operations.py:200 tv_oblique_gauge_projection PUB einsum ...jk,...kbl->...jbl
+t3toolbox/backend/tv_operations.py:439 tv_project_dense_onto_tangent_space PUB einsum ...mxb,...nx->...mnb
+t3toolbox/backend/tv_operations.py:440 tv_project_dense_onto_tangent_space PUB einsum ...mnb,...anb->...ma
+t3toolbox/backend/tv_operations.py:443 tv_project_dense_onto_tangent_space PUB einsum ...axb,...nx->...anb
+t3toolbox/backend/tv_operations.py:444 tv_project_dense_onto_tangent_space PUB einsum ...axb,...anb->...nx
+t3toolbox/backend/tv_operations.py:312 tv_to_t3 PUB concat_negaxis 
+t3toolbox/backend/tv_operations.py:313 tv_to_t3 PUB concat_negaxis 
+t3toolbox/backend/tv_operations.py:316 tv_to_t3 PUB concat_negaxis 
+t3toolbox/backend/tv_operations.py:317 tv_to_t3 PUB concat_negaxis 
+t3toolbox/backend/ufv_masking.py:223 _masks_over_stack.b priv broadcast_call 
+t3toolbox/backend/ufv_masking.py:223 _masks_over_stack.b priv reshape_shape_prefix 
+t3toolbox/backend/ufv_operations.py:501 _real_rcond priv ellipsis_index 
+t3toolbox/backend/ufv_operations.py:609 ufv_lift_factors PUB ellipsis_index 
+t3toolbox/backend/ufv_operations.py:744 ufv_absorb_weights PUB einsum d...i,d...io->d...io
+t3toolbox/backend/ufv_operations.py:745 ufv_absorb_weights PUB einsum d...aib,d...a,d...i,d...b->d...aib
+t3toolbox/backend/ufv_operations.py:512 _real_values priv ellipsis_index 
+t3toolbox/backend/ufv_operations.py:641 _real_group_levels priv ellipsis_index 
+t3toolbox/backend/ufv_operations.py:788 ufv_weights_consistent PUB broadcast_call 
+t3toolbox/backend/ufv_operations.py:877 ufv_kronecker_weights.kron_last priv broadcast_call 
+t3toolbox/backend/ufv_operations.py:295 ufv_frame_orthogonality_residual PUB einsum ...io,...jo->...ij
+t3toolbox/backend/ufv_operations.py:296 ufv_frame_orthogonality_residual PUB einsum ...iaj,...ibj->...ab
+t3toolbox/backend/ufv_operations.py:605 ufv_lift_factors PUB ellipsis_index 
+t3toolbox/backend/ufv_operations.py:605 ufv_lift_factors PUB ellipsis_index 
+t3toolbox/backend/ufv_operations.py:788 ufv_weights_consistent PUB reshape_shape_prefix 
+t3toolbox/backend/ufv_operations.py:857 ufv_concatenate_weights PUB concat_negaxis 
+t3toolbox/backend/ufv_operations.py:859 ufv_concatenate_weights PUB concat_negaxis 
+t3toolbox/backend/ufv_operations.py:299 ufv_frame_orthogonality_residual PUB einsum ...iaj,...iak->...jk
+t3toolbox/backend/ufv_operations.py:300 ufv_frame_orthogonality_residual PUB einsum ...iaj,...kaj->...ik
+t3toolbox/backend/ufv_operations.py:618 ufv_lift_factors PUB ellipsis_index 
+t3toolbox/backend/ufv_operations.py:618 ufv_lift_factors PUB ellipsis_index 
+t3toolbox/backend/ufv_operations.py:642 _real_group_levels priv ellipsis_index 
+t3toolbox/backend/ufv_operations.py:878 ufv_kronecker_weights.kron_last priv ellipsis_index 
+t3toolbox/backend/ufv_operations.py:878 ufv_kronecker_weights.kron_last priv ellipsis_index 
+t3toolbox/backend/ufv_operations.py:292 ufv_frame_orthogonality_residual.dev priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:86 _pad_mask priv concat_negaxis 
+t3toolbox/backend/uniform_padded_frames.py:217 ufv_padded_frame PUB concat_negaxis 
+t3toolbox/backend/uniform_padded_frames.py:218 ufv_padded_frame PUB concat_negaxis 
+t3toolbox/backend/uniform_padded_frames.py:219 ufv_padded_frame PUB concat_negaxis 
+t3toolbox/backend/uniform_padded_frames.py:220 ufv_padded_frame PUB concat_negaxis 
+t3toolbox/backend/uniform_padded_frames.py:242 ufv_padded_frame PUB concat_negaxis 
+t3toolbox/backend/uniform_padded_frames.py:261 ufv_padded_frame PUB swapaxes_neg 
+t3toolbox/backend/uniform_padded_frames.py:298 _pad_safe_basis priv concat_negaxis 
+t3toolbox/backend/uniform_padded_frames.py:299 _pad_safe_basis priv concat_negaxis 
+t3toolbox/backend/uniform_padded_frames.py:365 _u_content_d priv concat_negaxis 
+t3toolbox/backend/uniform_padded_frames.py:429 _u_left_edge priv concat_negaxis 
+t3toolbox/backend/uniform_padded_frames.py:474 _u_right_edge priv concat_negaxis 
+t3toolbox/backend/uniform_padded_frames.py:567 _utv_align_kernel priv swapaxes_neg 
+t3toolbox/backend/uniform_padded_frames.py:580 _utv_align_kernel priv concat_negaxis 
+t3toolbox/backend/uniform_padded_frames.py:65 _rank_array priv broadcast_call 
+t3toolbox/backend/uniform_padded_frames.py:240 ufv_padded_frame PUB swapaxes_neg 
+t3toolbox/backend/uniform_padded_frames.py:518 _selection priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:553 _utv_align_kernel priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:564 _utv_align_kernel priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:564 _utv_align_kernel priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:564 _utv_align_kernel priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:568 _utv_align_kernel priv swapaxes_neg 
+t3toolbox/backend/uniform_padded_frames.py:568 _utv_align_kernel priv swapaxes_neg 
+t3toolbox/backend/uniform_padded_frames.py:579 _utv_align_kernel priv concat_negaxis 
+t3toolbox/backend/uniform_padded_frames.py:606 _utv_align_kernel priv concat_negaxis 
+t3toolbox/backend/uniform_padded_frames.py:698 utv_align_padded_frame PUB reshape_shape_prefix 
+t3toolbox/backend/uniform_padded_frames.py:699 utv_align_padded_frame PUB broadcast_call 
+t3toolbox/backend/uniform_padded_frames.py:704 utv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:704 utv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:704 utv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:704 utv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:738 ufv_compact_frame PUB ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:742 ufv_compact_frame PUB ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:242 ufv_padded_frame PUB swapaxes_neg 
+t3toolbox/backend/uniform_padded_frames.py:255 ufv_padded_frame PUB swapaxes_neg 
+t3toolbox/backend/uniform_padded_frames.py:281 _new_coordinates_d priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:283 _new_coordinates_d priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:298 _pad_safe_basis priv broadcast_call 
+t3toolbox/backend/uniform_padded_frames.py:299 _pad_safe_basis priv broadcast_call 
+t3toolbox/backend/uniform_padded_frames.py:325 _u_edge priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:351 _u_edge_d priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:402 _u_down_messages priv concat_negaxis 
+t3toolbox/backend/uniform_padded_frames.py:557 _utv_align_kernel priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:557 _utv_align_kernel priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:557 _utv_align_kernel priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:561 _utv_align_kernel priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:561 _utv_align_kernel priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:561 _utv_align_kernel priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:567 _utv_align_kernel priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:569 _utv_align_kernel priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:572 _utv_align_kernel priv swapaxes_neg 
+t3toolbox/backend/uniform_padded_frames.py:580 _utv_align_kernel priv swapaxes_neg 
+t3toolbox/backend/uniform_padded_frames.py:580 _utv_align_kernel priv swapaxes_neg 
+t3toolbox/backend/uniform_padded_frames.py:586 _utv_align_kernel priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:586 _utv_align_kernel priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:586 _utv_align_kernel priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:586 _utv_align_kernel priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:587 _utv_align_kernel priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:590 _utv_align_kernel priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:590 _utv_align_kernel priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:590 _utv_align_kernel priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:590 _utv_align_kernel priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:591 _utv_align_kernel priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:603 _utv_align_kernel priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:604 _utv_align_kernel priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:669 utv_align_padded_frame PUB broadcast_call 
+t3toolbox/backend/uniform_padded_frames.py:741 ufv_compact_frame PUB ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:741 ufv_compact_frame PUB ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:741 ufv_compact_frame PUB ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:1000 _ufv_aligned_padded_frame priv broadcast_call 
+t3toolbox/backend/uniform_padded_frames.py:106 _store_seeds priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:106 _store_seeds priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:261 ufv_padded_frame PUB concat_negaxis 
+t3toolbox/backend/uniform_padded_frames.py:281 _new_coordinates_d priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:283 _new_coordinates_d priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:351 _u_edge_d priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:378 _u_up_messages priv swapaxes_neg 
+t3toolbox/backend/uniform_padded_frames.py:518 _selection priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:568 _utv_align_kernel priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:568 _utv_align_kernel priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:587 _utv_align_kernel priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:591 _utv_align_kernel priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:600 _utv_align_kernel priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:602 _utv_align_kernel priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:609 _utv_align_kernel priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:610 _utv_align_kernel priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:652 utv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:652 utv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:652 utv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:652 utv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:690 utv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:690 utv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:691 utv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:691 utv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:703 utv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:703 utv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:1018 _ufv_aligned_padded_frame priv broadcast_call 
+t3toolbox/backend/uniform_padded_frames.py:248 ufv_padded_frame PUB concat_negaxis 
+t3toolbox/backend/uniform_padded_frames.py:325 _u_edge priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:598 _utv_align_kernel priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:599 _utv_align_kernel priv ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:701 utv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:701 utv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:702 utv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:702 utv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:255 ufv_padded_frame PUB concat_negaxis 
+t3toolbox/backend/uniform_padded_frames.py:681 utv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/uniform_padded_frames.py:681 utv_align_padded_frame PUB ellipsis_index 
+t3toolbox/backend/ut3_constructors.py:58 _broadcast_ranks priv broadcast_call 
+t3toolbox/backend/ut3_linalg.py:79 ut3_add PUB concat_negaxis 
+t3toolbox/backend/ut3_linalg.py:90 ut3_add PUB concat_negaxis 
+t3toolbox/backend/ut3_linalg.py:91 ut3_add PUB concat_negaxis 
+t3toolbox/backend/ut3_linalg.py:118 ut3_sum_stack PUB einsum_noellipsis dsaib,sx,sy,sz->dxayizb
+t3toolbox/backend/ut3_linalg.py:134 _ut3_inner_product_step priv einsum ...ab,...aoc,...bod->...cd
+t3toolbox/backend/ut3_linalg.py:160 ut3_inner_product PUB einsum ...ab->...
+t3toolbox/backend/ut3_masking.py:81 ut3_apply_masks PUB einsum d...nN,d...n,dN->d...nN
+t3toolbox/backend/ut3_masking.py:85 ut3_apply_masks PUB einsum d...lnr,d...l,d...n,d...r->d...lnr
+t3toolbox/backend/ut3_operations.py:95 ut3_squash_tails PUB broadcast_call 
+t3toolbox/backend/ut3_operations.py:252 ut3_absorb_weights PUB einsum d...n,d...nN->d...nN
+t3toolbox/backend/ut3_operations.py:255 ut3_absorb_weights PUB einsum d...lnr,d...r->d...lnr
+t3toolbox/backend/ut3_operations.py:258 ut3_absorb_weights PUB einsum d...lnr,d...l->d...lnr
+t3toolbox/backend/ut3_operations.py:379 ut3_concatenate_weights PUB concat_negaxis 
+t3toolbox/backend/ut3_operations.py:380 ut3_concatenate_weights PUB concat_negaxis 
+t3toolbox/backend/ut3_operations.py:382 ut3_concatenate_weights PUB concat_negaxis 
+t3toolbox/backend/ut3_operations.py:382 ut3_concatenate_weights PUB concat_negaxis 
+t3toolbox/backend/ut3_operations.py:421 ut3_kronecker_weights.kron_last priv broadcast_call 
+t3toolbox/backend/ut3_operations.py:422 ut3_kronecker_weights.kron_last priv ellipsis_index 
+t3toolbox/backend/ut3_operations.py:422 ut3_kronecker_weights.kron_last priv ellipsis_index 
+t3toolbox/backend/ut3_orthogonalization.py:55 ut3_orthogonality_residual PUB einsum ...io,...jo->...ij
+t3toolbox/backend/ut3_orthogonalization.py:144 down_orthogonalize_tucker_supercores PUB swapaxes_neg 
+t3toolbox/backend/ut3_orthogonalization.py:151 down_orthogonalize_tucker_supercores PUB einsum ...x,...xi->...xi
+t3toolbox/backend/ut3_orthogonalization.py:152 down_orthogonalize_tucker_supercores PUB einsum ...aib,...xi->...axb
+t3toolbox/backend/ut3_orthogonalization.py:153 down_orthogonalize_tucker_supercores PUB swapaxes_neg 
+t3toolbox/backend/ut3_orthogonalization.py:208 up_orthogonalize_tt_supercores PUB swapaxes_neg 
+t3toolbox/backend/ut3_orthogonalization.py:209 up_orthogonalize_tt_supercores PUB einsum ...x,...xi->...xi
+t3toolbox/backend/ut3_orthogonalization.py:210 up_orthogonalize_tt_supercores PUB einsum ...xi,...io->...xo
+t3toolbox/backend/ut3_orthogonalization.py:64 ut3_orthogonality_residual PUB einsum ...aib,...aic->...bc
+t3toolbox/backend/ut3_orthogonalization.py:146 down_orthogonalize_tucker_supercores PUB linalg 
+t3toolbox/backend/ut3_orthogonalization.py:201 up_orthogonalize_tt_supercores PUB linalg 
+t3toolbox/backend/ut3_orthogonalization.py:224 ut3_up_orthogonalize_tt_cores PUB ellipsis_index 
+t3toolbox/backend/ut3_orthogonalization.py:224 ut3_up_orthogonalize_tt_cores PUB ellipsis_index 
+t3toolbox/backend/ut3_orthogonalization.py:66 ut3_orthogonality_residual PUB einsum ...aib,...cib->...ac
+t3toolbox/backend/ut3_orthogonalization.py:118 _tt_left_sweep_pad_masks priv ellipsis_index 
+t3toolbox/backend/ut3_orthogonalization.py:118 _tt_left_sweep_pad_masks priv ellipsis_index 
+t3toolbox/backend/ut3_orthogonalization.py:119 _tt_left_sweep_pad_masks priv reshape_shape_prefix 
+t3toolbox/backend/ut3_orthogonalization.py:199 up_orthogonalize_tt_supercores PUB swapaxes_neg 
+t3toolbox/backend/ut3_orthogonalization.py:228 ut3_up_orthogonalize_tt_cores PUB reshape_shape_prefix 
+t3toolbox/backend/ut3_orthogonalization.py:150 down_orthogonalize_tucker_supercores PUB ellipsis_index 
+t3toolbox/backend/ut3_orthogonalization.py:206 up_orthogonalize_tt_supercores PUB ellipsis_index 
+t3toolbox/backend/ut3_orthogonalization.py:56 ut3_orthogonality_residual PUB ellipsis_index 
+t3toolbox/backend/ut3_orthogonalization.py:69 ut3_orthogonality_residual PUB ellipsis_index 
+t3toolbox/backend/ut3_svd.py:116 ut3svd PUB ellipsis_index 
+t3toolbox/backend/ut3_svd.py:117 ut3svd PUB ellipsis_index 
+t3toolbox/backend/ut3_svd.py:191 _reduce_left_to_right priv ellipsis_index 
+t3toolbox/backend/ut3_svd.py:192 _reduce_left_to_right priv ellipsis_index 
+t3toolbox/backend/ut3_svd.py:213 _ut3svd_step priv einsum ...ij,...jak->...iak
+t3toolbox/backend/ut3_svd.py:215 _ut3svd_step priv linalg 
+t3toolbox/backend/ut3_svd.py:217 _ut3svd_step priv concat_negaxis 
+t3toolbox/backend/ut3_svd.py:218 _ut3svd_step priv concat_negaxis 
+t3toolbox/backend/ut3_svd.py:219 _ut3svd_step priv concat_negaxis 
+t3toolbox/backend/ut3_svd.py:224 _ut3svd_step priv einsum ...ij,...jk->...ik
+t3toolbox/backend/ut3_svd.py:228 _ut3svd_step priv linalg 
+t3toolbox/backend/ut3_svd.py:234 _ut3svd_step priv einsum ...i,...ij->...ij
+t3toolbox/backend/ut3_svd.py:259 _ut3svd_step_pad_safe priv einsum ...ij,...jak->...iak
+t3toolbox/backend/ut3_svd.py:263 _ut3svd_step_pad_safe priv concat_negaxis 
+t3toolbox/backend/ut3_svd.py:264 _ut3svd_step_pad_safe priv concat_negaxis 
+t3toolbox/backend/ut3_svd.py:265 _ut3svd_step_pad_safe priv concat_negaxis 
+t3toolbox/backend/ut3_svd.py:270 _ut3svd_step_pad_safe priv einsum ...ij,...jk->...ik
+t3toolbox/backend/ut3_svd.py:280 _ut3svd_step_pad_safe priv einsum ...i,...ij->...ij
+t3toolbox/backend/ut3_svd.py:392 ut3svd_supercores PUB concat_negaxis 
+t3toolbox/backend/ut3_svd.py:393 ut3svd_supercores PUB concat_negaxis 
+t3toolbox/backend/ut3_svd.py:395 ut3svd_supercores PUB linalg 
+t3toolbox/backend/ut3_svd.py:396 ut3svd_supercores PUB concat_negaxis 
+t3toolbox/backend/ut3_svd.py:411 ut3svd_supercores PUB einsum d...iaj,...jk->d...iak
+t3toolbox/backend/ut3_svd.py:434 _ut3svd_shared_step priv einsum ...ij,...jak->...iak
+t3toolbox/backend/ut3_svd.py:436 _ut3svd_shared_step priv linalg 
+t3toolbox/backend/ut3_svd.py:442 _ut3svd_shared_step priv einsum ...i,...ij->...ij
+t3toolbox/backend/ut3_svd.py:463 _ut3svd_shared_step_pad_safe priv einsum ...ij,...jak->...iak
+t3toolbox/backend/ut3_svd.py:471 _ut3svd_shared_step_pad_safe priv einsum ...i,...ij->...ij
+t3toolbox/backend/ut3_svd.py:579 _ut3svd_shared_supercores priv concat_negaxis 
+t3toolbox/backend/ut3_svd.py:580 _ut3svd_shared_supercores priv concat_negaxis 
+t3toolbox/backend/ut3_svd.py:591 _ut3svd_shared_supercores priv linalg 
+t3toolbox/backend/ut3_svd.py:592 _ut3svd_shared_supercores priv concat_negaxis 
+t3toolbox/backend/ut3_svd.py:605 _ut3svd_shared_supercores priv einsum d...iaj,...jk->d...iak
+t3toolbox/backend/ut3_svd.py:660 _ut3svd_shared_supercores priv linalg 
+t3toolbox/backend/ut3_svd.py:119 ut3svd PUB ellipsis_index 
+t3toolbox/backend/ut3_svd.py:119 ut3svd PUB ellipsis_index 
+t3toolbox/backend/ut3_svd.py:120 ut3svd PUB ellipsis_index 
+t3toolbox/backend/ut3_svd.py:120 ut3svd PUB ellipsis_index 
+t3toolbox/backend/ut3_svd.py:193 _reduce_left_to_right priv ellipsis_index 
+t3toolbox/backend/ut3_svd.py:193 _reduce_left_to_right priv ellipsis_index 
+t3toolbox/backend/ut3_svd.py:624 _ut3svd_shared_supercores priv concat_negaxis 
+t3toolbox/backend/ut3_svd.py:636 _ut3svd_shared_supercores priv concat_negaxis 
+t3toolbox/backend/ut3_svd.py:637 _ut3svd_shared_supercores priv concat_negaxis 
+t3toolbox/backend/ut3_svd.py:641 _ut3svd_shared_supercores priv einsum ...ux,...uo->...xo
+t3toolbox/backend/ut3_svd.py:214 _ut3svd_step priv swapaxes_neg 
+t3toolbox/backend/ut3_svd.py:226 _ut3svd_step priv swapaxes_neg 
+t3toolbox/backend/ut3_svd.py:260 _ut3svd_step_pad_safe priv swapaxes_neg 
+t3toolbox/backend/ut3_svd.py:272 _ut3svd_step_pad_safe priv swapaxes_neg 
+t3toolbox/backend/ut3_svd.py:310 _raw_sweep_step_masks priv ellipsis_index 
+t3toolbox/backend/ut3_svd.py:310 _raw_sweep_step_masks priv ellipsis_index 
+t3toolbox/backend/ut3_svd.py:311 _raw_sweep_step_masks priv reshape_shape_prefix 
+t3toolbox/backend/ut3_svd.py:314 _raw_sweep_step_masks priv ellipsis_index 
+t3toolbox/backend/ut3_svd.py:314 _raw_sweep_step_masks priv ellipsis_index 
+t3toolbox/backend/ut3_svd.py:315 _raw_sweep_step_masks priv reshape_shape_prefix 
+t3toolbox/backend/ut3_svd.py:626 _ut3svd_shared_supercores priv linalg 
+t3toolbox/backend/ut3_svd.py:644 _ut3svd_shared_supercores priv einsum ...aub,...ux->...axb
+t3toolbox/backend/ut3_svd.py:540 _ut3svd_shared_supercores priv ellipsis_index 
+t3toolbox/backend/ut3_svd.py:540 _ut3svd_shared_supercores priv ellipsis_index 
+t3toolbox/backend/ut3_svd.py:541 _ut3svd_shared_supercores priv reshape_shape_prefix 
+t3toolbox/backend/ut3_svd.py:634 _ut3svd_shared_supercores priv concat_negaxis 
+t3toolbox/backend/ut3_svd.py:623 _ut3svd_shared_supercores priv swapaxes_neg 
+t3toolbox/backend/ut3_svd.py:630 _ut3svd_shared_supercores priv ellipsis_index 
+t3toolbox/backend/ut3_svd.py:631 _ut3svd_shared_supercores priv ellipsis_index 
+t3toolbox/backend/ut3_svd.py:632 _ut3svd_shared_supercores priv reshape_shape_prefix 
+t3toolbox/backend/ut3_svd.py:226 _ut3svd_step priv einsum ...ij,...j->...ij
+t3toolbox/backend/ut3_svd.py:272 _ut3svd_step_pad_safe priv einsum ...ij,...j->...ij
+t3toolbox/backend/utv_operations.py:272 utv_to_ut3 PUB concat_negaxis 
+t3toolbox/backend/utv_operations.py:320 utv_to_ut3 PUB concat_negaxis 
+t3toolbox/backend/utv_operations.py:323 utv_to_ut3 PUB concat_negaxis 
+t3toolbox/backend/utv_operations.py:465 utv_orthogonal_gauge_projection PUB einsum d...iaj,d...iak->d...jk
+t3toolbox/backend/utv_operations.py:466 utv_orthogonal_gauge_projection PUB einsum d...iaj,d...jk->d...iak
+t3toolbox/backend/utv_operations.py:470 utv_orthogonal_gauge_projection PUB einsum d...jo,d...ko->d...jk
+t3toolbox/backend/utv_operations.py:487 _utv_oblique_gauge_step priv einsum ...iaj,...iak->...jk
+t3toolbox/backend/utv_operations.py:512 utv_oblique_gauge_projection PUB einsum d...jo,d...io->d...ji
+t3toolbox/backend/utv_operations.py:555 utv_gauge_residual PUB einsum d...ia,d...ja->d...ij
+t3toolbox/backend/utv_operations.py:557 utv_gauge_residual PUB einsum d...abi,d...abj->d...ij
+t3toolbox/backend/utv_operations.py:596 utv_project_ut3_onto_tangent_space PUB einsum d...iz,d...xz->d...ix
+t3toolbox/backend/utv_operations.py:597 utv_project_ut3_onto_tangent_space PUB einsum d...aib,d...ix->d...axb
+t3toolbox/backend/utv_operations.py:604 utv_project_ut3_onto_tangent_space PUB einsum d...ax,d...aib,d...by->d...xiy
+t3toolbox/backend/utv_operations.py:605 utv_project_ut3_onto_tangent_space PUB einsum d...io,d...jo->d...ij
+t3toolbox/backend/utv_operations.py:606 utv_project_ut3_onto_tangent_space PUB einsum d...xiy,d...ij->d...xjy
+t3toolbox/backend/utv_operations.py:607 utv_project_ut3_onto_tangent_space PUB einsum d...xiy,d...xjy->d...ij
+t3toolbox/backend/utv_operations.py:608 utv_project_ut3_onto_tangent_space PUB einsum d...ij,d...io->d...jo
+t3toolbox/backend/utv_operations.py:231 utv_to_ut3 PUB broadcast_call 
+t3toolbox/backend/utv_operations.py:265 utv_to_ut3.bcast priv broadcast_call 
+t3toolbox/backend/utv_operations.py:276 utv_to_ut3.first_core priv concat_negaxis 
+t3toolbox/backend/utv_operations.py:277 utv_to_ut3.first_core priv concat_negaxis 
+t3toolbox/backend/utv_operations.py:278 utv_to_ut3.first_core priv concat_negaxis 
+t3toolbox/backend/utv_operations.py:279 utv_to_ut3.first_core priv concat_negaxis 
+t3toolbox/backend/utv_operations.py:283 utv_to_ut3.mid_cores priv concat_negaxis 
+t3toolbox/backend/utv_operations.py:287 utv_to_ut3.mid_cores priv concat_negaxis 
+t3toolbox/backend/utv_operations.py:291 utv_to_ut3.mid_cores priv concat_negaxis 
+t3toolbox/backend/utv_operations.py:299 utv_to_ut3.last_core priv concat_negaxis 
+t3toolbox/backend/utv_operations.py:300 utv_to_ut3.last_core priv concat_negaxis 
+t3toolbox/backend/utv_operations.py:301 utv_to_ut3.last_core priv concat_negaxis 
+t3toolbox/backend/utv_operations.py:302 utv_to_ut3.last_core priv concat_negaxis 
+t3toolbox/backend/utv_operations.py:361 utv_retract.bcast_over_K priv broadcast_call 
+t3toolbox/backend/utv_operations.py:402 utv_corewise_retract.bcast_sc priv reshape_shape_prefix 
+t3toolbox/backend/utv_operations.py:405 utv_corewise_retract.bcast_mask priv broadcast_call 
+t3toolbox/backend/utv_operations.py:471 utv_orthogonal_gauge_projection PUB einsum d...jk,d...ko->d...jo
+t3toolbox/backend/utv_operations.py:486 _utv_oblique_gauge_step priv einsum ...jk,...kbl->...jbl
+t3toolbox/backend/utv_operations.py:488 _utv_oblique_gauge_step priv einsum ...iaj,...jk->...iak
+t3toolbox/backend/utv_operations.py:513 utv_oblique_gauge_projection PUB einsum d...ji,d...io->d...jo
+t3toolbox/backend/utv_operations.py:514 utv_oblique_gauge_projection PUB einsum d...aib,d...ij->d...ajb
+t3toolbox/backend/utv_operations.py:232 utv_to_ut3 PUB reshape_shape_prefix 
+t3toolbox/backend/utv_operations.py:265 utv_to_ut3.bcast priv reshape_shape_prefix 
+t3toolbox/backend/utv_operations.py:296 utv_to_ut3.last_core priv concat_negaxis 
+t3toolbox/backend/utv_operations.py:361 utv_retract.bcast_over_K priv reshape_shape_prefix 
+t3toolbox/backend/utv_operations.py:405 utv_corewise_retract.bcast_mask priv reshape_shape_prefix 
+t3toolbox/backend/utv_operations.py:284 utv_to_ut3.mid_cores priv concat_negaxis 
+t3toolbox/backend/utv_operations.py:285 utv_to_ut3.mid_cores priv concat_negaxis 
+t3toolbox/backend/utv_operations.py:288 utv_to_ut3.mid_cores priv concat_negaxis 
+t3toolbox/backend/utv_operations.py:289 utv_to_ut3.mid_cores priv concat_negaxis 
+t3toolbox/backend/utv_operations.py:246 utv_to_ut3 PUB concat_negaxis 
+t3toolbox/backend/utv_operations.py:249 utv_to_ut3 PUB concat_negaxis 
+t3toolbox/backend/utv_operations.py:251 utv_to_ut3 PUB concat_negaxis 
+t3toolbox/backend/utv_operations.py:297 utv_to_ut3.last_core priv ellipsis_index 

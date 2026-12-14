@@ -1,0 +1,30 @@
+== t3toolbox/backend/fitting.py: 47 unchanged, 2 changed, 0 added, 0 removed
+   changed LeastSquaresOracle                                 header CHANGED
+   changed LeastSquaresOracle.query                           header same
+== t3toolbox/backend/jets.py: 38 unchanged, 0 changed, 1 added, 0 removed
+   added   _metric
+== t3toolbox/backend/sampling_steps.py: 46 unchanged, 8 changed, 0 added, 0 removed
+   changed _modes                                             header CHANGED
+   changed _with_K                                            header CHANGED
+   changed _weighted_sum                                      header CHANGED
+   changed Jp_norm_sq_step                                    header CHANGED
+   changed w_tilde_step                                       header CHANGED
+   changed r_step                                             header CHANGED
+   changed f_step                                             header CHANGED
+   changed r_block_sumsq_step                                 header CHANGED
+== t3toolbox/backend/sampling_variables.py: 168 unchanged, 10 changed, 4 added, 1 removed
+   changed <docstring>                                        header CHANGED
+   changed _RESIDUAL_ROWS                                     header CHANGED
+   changed _DOT_SUM_ROWS                                      header CHANGED
+   changed _ARGUMENTS                                         header CHANGED
+   changed HeldVariables                                      header CHANGED
+   changed HeldVariables.<docstring>                          header CHANGED
+   changed _check_stacks                                      header same
+   changed _UNIFORM_MASKS                                     header CHANGED
+   changed computed_names                                     header CHANGED
+   changed sampling_variables                                 header CHANGED
+   added   _check_block_weight
+   added   _check_full_weight
+   added   _check_y
+   added   _data_space_arrays
+   removed _check_data_space

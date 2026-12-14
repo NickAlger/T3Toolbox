@@ -1,0 +1,6 @@
+# part T's node id | part R's node id (R-D9: the replaced or renamed nodes; K4_partR_BUILD_NOTES.md §3)
+tests/backend/test_uniform_fitting.py::TestUniformSamplingMirror::test_probe_mirrors_and_agrees | tests/backend/test_uniform_fitting.py::TestUniformSamplingTakesPackedVectors::test_probe_takes_packed_vectors_and_agrees
+tests/backend/test_uniform_fitting.py::TestUniformSamplingMirror::test_apply_accepts_both | tests/backend/test_uniform_fitting.py::TestUniformSamplingTakesPackedVectors::test_apply_takes_packed_vectors
+tests/backend/test_uniform_fitting.py::TestUniformSamplingMirror::test_probe_derivatives_mirrors_and_agrees | tests/backend/test_uniform_fitting.py::TestUniformSamplingTakesPackedVectors::test_probe_derivatives_take_packed_vectors_and_agree
+tests/test_ragged_sequences.py::TestTheUniformLayer::test_the_frontend_takes_either_form | tests/test_ragged_sequences.py::TestTheUniformLayer::test_the_frontend_takes_one_array
+tests/test_optimizers_frontend.py::TestReview4aChecks::test_the_batch_is_checked_unless_packed_for_a_uniform_point | tests/test_optimizers_frontend.py::TestReview4aChecks::test_the_batch_is_checked_where_it_enters

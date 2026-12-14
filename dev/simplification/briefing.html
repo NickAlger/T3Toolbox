@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simplification arc: the second report</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+td.id { white-space: nowrap; font-weight: 600; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.two pre { margin: 0; font-size: .84rem; }
+.bar { display: flex; height: 1.5rem; border: 1px solid #bbb; margin: .5rem 0 .2rem; max-width: 46rem; }
+.bar span { display: block; height: 100%; }
+.legend { font-size: .88rem; color: #444; max-width: 46rem; }
+.legend i { display: inline-block; width: .8rem; height: .8rem; margin: 0 .3rem 0 .8rem; vertical-align: -1px; border: 1px solid #999; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Simplification arc: the second report</h1>
+<p class="meta">For Nick. 2026-12-08. A rewrite of the first report after your corrections, with a second survey of the internal code. The first report is kept in <code>v1/</code> for the record and is superseded.</p>
+
+<p class="meta"><strong>Corrected 2026-12-08, after your reading.</strong> The first version measured the sampling engine against the T4S paper's notation and reported the engine's naming as undocumented. That was my error: the names follow the grammar <code>&lt;letter&gt;[_&lt;basis&gt;][_tilde][_dot]</code>, which deliberately differs from the paper. The sentences that leaned on the paper are changed. Done since this page was written: the paper's citations are out of the code, <code>docs/sampling_variables.md</code> exists, and the variables' types have one tested source of truth. Where the arc stands, with your rulings and what is open: <code>README.md</code> in this folder.</p>
+<p class="ask"><strong>What I need from you:</strong> no decisions yet. First, tell me whether section 1 states your aim correctly. Then pick where the one-at-a-time discussion starts; section 7 proposes an order. Sections 1 to 3 and 7 are the fifteen-minute version; sections 4 to 6 are for reference when we reach each item.</p>
+
+<nav>
+<a href="#aim">1 The aim</a>
+<a href="#found">2 What was found</a>
+<a href="#wrong">3 Wrong answers</a>
+<a href="#habits">4 Habits</a>
+<a href="#areas">5 By area</a>
+<a href="#candidates">6 Candidates</a>
+<a href="#questions">7 Questions</a>
+<a href="#trust">8 Trust</a>
+<a href="readability_by_area.html">Second page</a>
+</nav>
+
+<h2>Summary</h2>
+<p>The first report minimized the public surface subject to not breaking the callers I could see. That was the wrong objective, and several of its candidates weakened the mathematics. This report uses yours: code that follows a clean mathematical specification is the simple code, and the complexity is the deviations from it and the code a person cannot match to it.</p>
+<p>Twelve agents read the internals with that brief. Three results stand out. First, most of the special cases in the library trace back to two choices: the base point stored inside the frame, and boundary ranks treated generally in some functions and squashed in others. Second, the numerical kernels mostly do read as the mathematics; what a person cannot follow is concentrated in a few places (the Newton loop, the engine's entry function, the padded frames, the uniform T3-SVD, the dense reference) and comes from about ten recurring habits of construction. Third, the survey found wrong answers at exactly the degenerate cases you named as goals, two of which I reproduced.</p>
+
+<h2 id="aim">1. The aim, as I now understand it</h2>
+<p>A change is a simplification when it brings the code closer to the mathematical statement. Fewer features, fewer options, fewer names or fewer lines are not simplifications in themselves. This applies to private helpers as much as to the public interface: all of the code should be readable by a person who knows the mathematics.</p>
+<table>
+<thead><tr><th>Structure that is kept, whatever else changes</th><th>What that rules out</th></tr></thead>
+<tbody>
+<tr><td>The measurements and their predual are different types (the library's <code>Y*</code> and <code>Y</code>), and the conversion is an explicit Riesz map, the data metric <code>M: Y* → Y</code>, applied in one place. Only diagonal metrics are in view.</td><td>Any silent conversion. Treating the data-space weights as experimental.</td></tr>
+<tr><td>The interpreters (<code>contract</code>, <code>jet_contract</code>, the sampling engine) are features with complete formal languages.</td><td>Sizing the solver, or the engine's "any subset in one call", to today's callers.</td></tr>
+<tr><td>Boundary TT ranks are arbitrary. Every TT core is a 3-tensor; a hypothetical edge sits before the first core and after the last.</td><td>Forcing boundary ranks to 1. Special-casing the first or last core.</td></tr>
+<tr><td>Degenerate points are handled correctly: numerical rank below structural rank, non-minimal structural rank, boundary bonds not 1. Rank continuation warm-starts at such a point with no jitter.</td><td>Dropping pad-safety because "the tensor is the same". A contract with an exception at degenerate points.</td></tr>
+<tr><td>Strict shape typing: a function is one mathematical function with an unambiguous domain and range. <code>probe_*</code>, <code>apply_*</code> and <code>entries_*</code> are different functions.</td><td>An output type that depends on a string. Merging by kind as a cleanup.</td></tr>
+<tr><td>A well-featured general library: rank continuation, the alignment, optimizer options, generality for users I cannot see.</td><td>"Nothing calls it" as a reason for anything except calling unreachable code dead.</td></tr>
+<tr><td>Performance and stability.</td><td></td></tr>
+</tbody>
+</table>
+<p>Don't-care, by your statement, so code and tests that exist only for these are open: bitwise equality of floating-point results; the contents of an output's padding; compatibility with earlier versions.</p>
+
+<h3>Withdrawn from the first report</h3>
+<table>
+<thead><tr><th>First-report item</th><th>Why it is withdrawn</th></tr></thead>
+<tbody>
+<tr><td>S25 replace <code>contract</code>'s solver</td><td>Weakens the language.</td></tr>
+<tr><td>S27 force boundary ranks to 1</td><td>Removes a deliberate simplification. This survey found the opposite problem: see section 2, cause 2.</td></tr>
+<tr><td>S9 plain SVD in the uniform T3-SVD</td><td>Breaks the function's contract at degenerate points. The simplification runs the other way: see T10.</td></tr>
+<tr><td>S24 one direction and one adjoint per engine call</td><td>Removes part of the engine's language.</td></tr>
+<tr><td>S14, S15 fewer options on <code>newton_cg</code> and the alignment; S16 <code>continuation_ranks</code></td><td>Options and the continuation rule are capabilities. What remains of S14 is that the algorithm cannot be read among the rest (T7), and the question of which options are settled (T4).</td></tr>
+<tr><td>S17, S18, S20 smaller tensor class, smaller uniform frontend, fewer named entries</td><td>Argued from usage. The named entries are separately typed functions.</td></tr>
+<tr><td>S6 merge functions by kind</td><td>Not withdrawn but re-posed as a question about the shape-typing language: see question 9.</td></tr>
+<tr><td>S21, S29 "public leftovers", smaller stacking</td><td>Conflated dead code with capabilities nobody happens to call.</td></tr>
+</tbody>
+</table>
+
+<h2 id="found">2. What the second survey found</h2>
+<p>Five causes, in order of how much they explain.</p>
+
+<h3>Cause 1. The base point is stored inside the frame</h3>
+<p>You raised this yourself; the survey measured it. A frame's last left core and first right core (the "carriers") hold the point, not a basis.</p>
+<table>
+<thead><tr><th>Fact</th><th>How it was established</th></tr></thead>
+<tbody>
+<tr><td><code>L(d−1)</code> is exactly the point's coordinate in the last TT slot, and <code>R0</code> is the same point's coordinate in the first slot in a right-canonical gauge that no tangent in the library uses.</td><td>Compared numerically.</td></tr>
+<tr><td>Under a change of gauge <code>Q</code> on the last bond, <code>L(d−1) → Qᵀ L(d−1)</code>. That is how a coordinate transforms, not how a frame core does. This is the sense in which the carriers are gauge-incorrect.</td><td>Worked out and checked numerically.</td></tr>
+<tr><td>Under <code>x → 2x</code> every orthonormal core is unchanged and only the carriers scale. So the same-tangent-space guard refuses to add two tangents that have the same tangent space and the same coordinates.</td><td>Run.</td></tr>
+<tr><td>The gauge projections, the ambient projections, the gauge residual, <code>to_t3</code> without the shift, and the engine's <code>Jp</code> and <code>JtJp</code> never read either carrier. The retraction, the shift, the lift and curvature data, and <code>Kp</code> read <code>L(d−1)</code>. Almost nothing reads <code>R0</code>.</td><td>Each carrier perturbed in turn across 47 functions.</td></tr>
+<tr><td>About 110 sites in 24 files create, read or exempt the carriers.</td><td>Tabled by file in the inventory (R11).</td></tr>
+</tbody>
+</table>
+<p>What it forces downstream, each of which looked like a separate oddity in the first report:</p>
+<table>
+<thead><tr><th>Consequence</th><th>Where</th></tr></thead>
+<tbody>
+<tr><td>The tangent as a doubled-rank T3 is written as four formulas: first core, middle cores, last core, and <code>d = 1</code>. The uniform twin refuses <code>d = 1</code>.</td><td><code>tv_to_t3</code>, <code>utv_to_ut3</code></td></tr>
+<tr><td>The corewise frame has two forms, <code>(B, G)</code> and <code>(B, G, G, G)</code>, told apart by counting stores, with two guards that exist only for that.</td><td>fitting, the engine, <code>COREWISE.retract</code></td></tr>
+<tr><td>The point can be rebuilt from <code>(D, L)</code> or from <code>(D, R)</code>, and a consistency check compares the two.</td><td><code>fv_operations</code></td></tr>
+<tr><td>Geometry members that exist to dig the point out of the frame (<code>base_point</code>, <code>point_tangent</code>). The local model never stores <code>x</code>.</td><td><code>geometry.py</code>, <code>LocalModel</code></td></tr>
+<tr><td>Orthogonality checks, masks and rank tuples that exempt the last left and first right slot; the variation masks' shift.</td><td>throughout</td></tr>
+<tr><td>The zero point for the reference gradient norm is encoded by zeroing the carriers.</td><td><code>optimizers.py</code></td></tr>
+</tbody>
+</table>
+
+<h3>Cause 2. Boundary ranks are general in some functions and squashed in others</h3>
+<p>The first report counted the <code>squash_tails</code> call sites as the cost of allowing boundary ranks above 1. The cost is the reverse: the places that do not treat the boundary like any other bond.</p>
+<table>
+<thead><tr><th>What</th><th>Detail</th></tr></thead>
+<tbody>
+<tr><td>Two mechanisms for one thing</td><td>Some functions squash the tails explicitly before working; the zipper also contracts them with its initial ones matrix. So some squashes are redundant (removing the one at <code>t3_linalg.py:727</code> changes nothing, measured).</td></tr>
+<tr><td>The boundary ranks of a result depend on the path</td><td>Ragged <code>+</code> keeps the summed tails; uniform <code>+</code> squashes them. <code>sum_stack</code> squashes unless no axis is summed. <code>t3m</code> squashes only when it truncates.</td></tr>
+<tr><td>Uniform code that assumes one real slot on the boundary bond</td><td>Two wrong answers, in section 3.</td></tr>
+<tr><td>The rank recurrence of the orthogonal representation exists twice and the copies disagree on the tails</td><td><code>fv_conversions.py:202-215</code> keeps them; <code>ranks.py:665,668</code> forces them to 1. A third wrong answer, in section 3.</td></tr>
+</tbody>
+</table>
+
+<h3>Cause 3. A degenerate case handled by a branch above the general formula</h3>
+<p>The catalogue (R10) found 38 special-case sites for degenerate structure and judged that in 21 the general formula would cover the case if a lower function accepted the degenerate input.</p>
+<table>
+<thead><tr><th>Case</th><th>What happens today</th></tr></thead>
+<tbody>
+<tr><td><code>d = 1</code></td><td>13 branches. 11 exist only because an empty chain of cores cannot be scanned, reduced or asked for its boundary sizes. Three around the inner-product sweep vanish if the zipper runs over the whole chain (checked for <code>d</code> = 1 to 4, with tails and a <code>K</code> stack).</td></tr>
+<tr><td>Rank 0</td><td><code>truncated_svd</code> floors the rank at 1 (<code>linalg.py:226</code>), while the rest of the library reads rank 0 as the zero tensor. The two layers then disagree: see section 3.</td></tr>
+<tr><td>The zero tensor</td><td>Needs a separate path (<code>_structurally_zero</code>, the empty frame) on the uniform layer because the orthogonal representation fails at padded width 0. On the ragged layer the general path already returns the empty frame, so the special case there is redundant.</td></tr>
+<tr><td>A rank-deficient point</td><td>Three different rules complete the frame: LAPACK's on the ragged layer, the pad-safe SVD's on the uniform layer, the pinned completion in the aligned frame. Any completion is valid, by your account; the point is that there are three mechanisms.</td></tr>
+<tr><td>A non-minimal point</td><td>The uniform geometry refuses it, the ragged one changes shapes silently, and the frontend reduces <code>x0</code> first, in two separately written reducers.</td></tr>
+<tr><td>Sentinels where the mathematics has a value</td><td><code>curvature_precompute</code> returns <code>None</code> at <code>d = 1</code>, <code>()</code> from the corewise geometries, or a dataclass; <code>None</code> also means "no tangential term". Four branches in the local model read them.</td></tr>
+</tbody>
+</table>
+<p>Stated as guidance: a sweep, a zipper or a reduction should accept a chain of length 0 and an edge of width 0, so that a degenerate case is a value the general code computes and not a branch above it.</p>
+
+<h3>Cause 4. Mathematics that cannot be read in one place</h3>
+<p>Your point 2. The measurement: <code>x.probe(ww)</code>, the plainest sampling operation, reaches 56 private helpers in 8 modules, 8 calls deep; <code>newton_cg</code> reaches 71 in 11 modules. Layer count is not the test, though: the CG solver has four layers and reads well, because each layer is something (one iteration, the stopping test, the loop, the jit dispatch). The test the agents applied is whether a person can read the operation top to bottom in one place.</p>
+<p>The body of the backend <code>newton_cg</code> (282 lines), by what each line is for:</p>
+<div class="bar">
+<span style="width:32%;background:#4f7fb0" title="the Newton iteration"></span>
+<span style="width:18%;background:#d9a441" title="timing"></span>
+<span style="width:18%;background:#b8b8a8" title="history and display"></span>
+<span style="width:13%;background:#8fb07a" title="option validation"></span>
+<span style="width:10%;background:#c98a8a" title="reference norm"></span>
+<span style="width:9%;background:#a892c4" title="switching rule"></span>
+</div>
+<p class="legend"><i style="background:#4f7fb0"></i>the Newton iteration, about 90 lines <i style="background:#d9a441"></i>timing, about 50 <i style="background:#b8b8a8"></i>history and display, about 50 <i style="background:#8fb07a"></i>option validation, 37 <i style="background:#c98a8a"></i>reference norm, about 28 <i style="background:#a892c4"></i>switching rule, about 30</p>
+<p>The validation is one block at the top and is not the problem. The iteration's 90 lines are in about 16 separate stretches, the longest 15 lines, with 19 timing calls and two separate constructions of the history row between them. Every option can stay; the algorithm just needs to be contiguous (T7).</p>
+<table>
+<thead><tr><th>Place</th><th>What a reader meets</th></tr></thead>
+<tbody>
+<tr><td>The engine's entry function, <code>sampling_variables</code></td><td>9 of its 81 code lines are the interpreter (find the rows, run them), in two places 70 lines apart, with checks, dtype and masking between. Of the 56 helpers under <code>x.probe</code>, 16 are the interpreter, 27 are checks and 13 are plumbing. The step functions and the resolver are good.</td></tr>
+<tr><td>The engine's graph</td><td>The rows that run are often not in the source under their names: on a point, <code>nu</code> is the row <code>nu_L</code> renamed at import by a 13-entry table, and the transposes run ten <code>_Jp.*</code> rows created at import. The renaming is the grammar's own rule (a corewise point has one basis on each edge, so a name loses its basis); the difficulty is only that the derived rows are not visible where a reader looks.</td></tr>
+<tr><td>One alignment pass, ragged</td><td>25 functions to open, 5 deep. The eight per-edge bodies are the units the math note names and each reads well; the trouble is that each unpacks a positional tuple of 6 to 13 arrays built 20 lines away. The uniform pass is 35 functions, 7 deep, and six of its helpers are exact copies of ragged ones.</td></tr>
+<tr><td>The uniform T3-SVD</td><td>Every scan step exists twice, plain and pad-safe, chosen by <code>content=None</code>. The library always takes the pad-safe one; one test takes the plain one, and the plain one is the variant that breaks the left-orthogonal promise at degenerate points. The sweep's rank recurrence is computed twice.</td></tr>
+<tr><td>The gradient through the oracle</td><td>The engine call is 9 of <code>query</code>'s 76 lines. The metric <code>M</code> is applied in two halves: the engine applies <code>block² · full²</code>, and the oracle applies the minibatch scale <code>γ</code> afterwards to the outputs named in a hand-kept list.</td></tr>
+<tr><td>The dense reference</td><td>The module meant to be read as the definition. One of its 38 definitions can be read without opening another function; 34 reach between 7 and 33. Every docstring states the definition correctly in words; the code reaches it through a harness. Its deepest chain, ten calls, ends in error-message formatting. It also calls the library's own <code>dense_probe</code>, <code>dense_apply</code> and <code>dense_entries</code>, so it is not independent of what it checks.</td></tr>
+</tbody>
+</table>
+<p>Outside the dense reference, of the roughly 140 operations the surveyors gave a verdict, about 80 read as the mathematics, about 35 are followable with effort, and about 25 are hard. So this is a problem of particular places and particular habits (section 4), not of the whole.</p>
+
+<h3>Cause 5. Promises the mathematics does not make (your 2i to 2iii)</h3>
+<table>
+<thead><tr><th>Promise</th><th>What serves it, beyond what the first report listed</th></tr></thead>
+<tbody>
+<tr><td>Clean output padding</td><td>The <code>out_mask</code> threading in the uniform sweeps is explained in comments and in <code>docs/pad_safe_svd.tex</code> as keeping the next pad-safe SVD's input clean. Traced and checked at two degenerate points: with every <code>out_mask</code> removed, no SVD input has nonzero padding and the real blocks are identical. It only cleans the frame's padding.</td></tr>
+<tr><td>Bitwise equality</td><td>A dtype rule (<code>_lowest_precision_dtype</code>) exists to reproduce old results bit for bit. About 40 of the uniform padded start's 91 lines reproduce the ragged layer's random draw row for row. <code>jet_contract</code> has a special regime whose result is bit for bit the general path's, so it is a redundant special case.</td></tr>
+<tr><td>Compatibility</td><td>As in the first report: messages for the 2026.4.0 and 2026.5.0 forms, a display layout kept byte for byte, and a translation layer in the tests.</td></tr>
+</tbody>
+</table>
+
+<h2 id="wrong">3. Wrong answers found at the cases you named</h2>
+<p>These are the strongest evidence for causes 1 to 3: where the specification has an exception, the code has a bug.</p>
+<table>
+<thead><tr><th>What</th><th>Where</th><th>Standing</th></tr></thead>
+<tbody>
+<tr><td>The shifted tangent on the uniform layer adds only column 0 of the last left core, as if the last bond had one real slot. With boundary ranks above 1 the result is off by 26 on a tensor of size 65. The uniform retraction inherits it.</td><td><code>utv_operations.py:297-300</code></td><td>I reproduced it</td></tr>
+<tr><td><code>ut3_orthogonal_representations(squash_tails=False)</code> on a tensor with boundary ranks above 1 returns a frame whose base point is not the tensor. The ragged function is right.</td><td>the two rank recurrences, cause 2</td><td>I reproduced it</td></tr>
+<tr><td>The uniform lift's pass-through for the last slot is a single 1 at <code>(0, 0)</code>; the ragged one uses the identity. With tails the last lifted core is off by 1.85.</td><td><code>ufv_operations.py:610-611</code></td><td>surveyor ran it</td></tr>
+<tr><td>Ragged <code>t3svd(max_tucker_ranks=(2, 0, 2))</code> returns a tensor of norm 46.0; the uniform one returns the zero tensor. Under an absolute tolerance the zero tensor keeps rank 1; under a relative one it keeps full rank.</td><td><code>linalg.py:226</code></td><td>surveyor ran it; I read the floor</td></tr>
+<tr><td>Retraction at <code>d = 1</code> works on the ragged layer and raises <code>NotImplementedError</code> on the uniform one.</td><td><code>utv_operations.py:306</code></td><td>I read it</td></tr>
+<tr><td>With <code>alternate=False</code> the alignment loop can stop right after the truncating pass. The user page and the math note both say it never does.</td><td><code>padded_frames.py:852</code></td><td>surveyor read it</td></tr>
+<tr><td>The regularizer's guard against a stacked point gives a reason that is no longer true: both ragged geometries keep the stack axis.</td><td><code>require_unstacked_for_regularizer</code></td><td>surveyor ran it</td></tr>
+<tr><td><code>contract('XaY,XaY->', a, a)</code> raises as underdetermined although every split of the groups gives the same value: the solver's rule is sufficient, not exact.</td><td><code>contractions.py</code></td><td>surveyor ran it</td></tr>
+<tr><td>Fourteen signature comments on the SVD functions state a per-singular-value cut; the code uses the tail-Frobenius rule. Five rank bounds and two return shapes in the same comments are also wrong.</td><td><code>linalg.py</code></td><td>surveyor ran an example</td></tr>
+</tbody>
+</table>
+<p>I do not know whether any library workflow reaches a uniform frame with boundary ranks above 1; a user can. The list from the first round (a misnamed output, two checks that disagree, a tolerance chosen by the wrong test) is at the end of the <a href="readability_by_area.html#bugs1">second page</a>.</p>
+
+<h2 id="habits">4. The habits that make the code hard to follow</h2>
+<p>The surveyors were asked for the recurring habits of construction, stated so they could guide someone writing new code. The same ten came back from independent lanes. This table is, I think, the most direct answer to your point 2.</p>
+<table>
+<thead><tr><th></th><th>Habit</th><th>Examples</th><th>What to do instead</th></tr></thead>
+<tbody>
+<tr><td class="id">H1</td><td>Two computations in one body, chosen by a flag or by <code>None</code></td><td><code>uniform_masks=</code> in the ragged orthogonal representation (6 lines of ragged mathematics among about 50 of the masked sweep); <code>content=None</code> and <code>ph is None</code> in the uniform T3-SVD; <code>keep_W</code> doubling six engine steps; a <code>kind</code> string re-joining the per-kind functions one level down</td><td>One function computes one thing. When a second layout or a robust variant needs different steps, it gets its own function, even at the cost of repeating a short skeleton.</td></tr>
+<tr><td class="id">H2</td><td>An instrument threaded through the formula as statements</td><td>19 timing calls inside the Newton loop; <code>local_model</code> split into phases to carry a clock; the alignment's four-element return</td><td>An instrument wraps a call, or sits in one block at the end of a step.</td></tr>
+<tr><td class="id">H3</td><td>A degenerate input handled by a branch at the caller</td><td>The <code>d = 1</code> branches; the four cases of <code>tv_to_t3</code></td><td>Find the lower function that rejected the input and make the general formula accept it.</td></tr>
+<tr><td class="id">H4</td><td>A step written out again where a named function exists</td><td>The inner-product sweep three times; the T3-SVD site step re-derived in the Hadamard product; the Cauchy step length three times with three different guards; Armijo twice (50 halvings and 40)</td><td>One formula, one function; a different constant is an argument.</td></tr>
+<tr><td class="id">H5</td><td>One object computed or held in several places</td><td>Rank recurrences (the right sweep's is written seven times in the uniform algebra); a sharing partition in four forms with seven converters; a direction's masks from three sources in one geometry class; the Hessian mode in five variables</td><td>One home; the others read from it.</td></tr>
+<tr><td class="id">H6</td><td>Short lookups named for their role in the machinery, chained</td><td><code>_check_held → _expected → _shape → _entry → _table_name → _base</code>; names like <code>_scored</code>, <code>_made</code>, <code>_per</code>, <code>_with_end</code>, <code>_phases</code></td><td>A helper of a few lines with one caller is inlined unless its name states a mathematical fact.</td></tr>
+<tr><td class="id">H7</td><td>Positional bundles and integer codes in place of named arguments</td><td>Tuples of 6 to 13 arrays into each alignment step; an 11-slot CG state; <code>lead</code> as 0, 1 or <code>None</code>; lists of 5-tuples in the engine's whole steps</td><td>Named arguments or a named tuple; cases written as visible branches beside the mathematics.</td></tr>
+<tr><td class="id">H8</td><td>A checker that returns what its caller computes with</td><td><code>_probe_pairs</code>: a 54-line checker whose last line returns the decomposition (triples, despite the name); 26 lines of checks before the 4 lines of <code>affine_jet</code></td><td>Checks first, in one block, returning nothing; then the mathematics.</td></tr>
+<tr><td class="id">H9</td><td>A layer that only forwards, kept after its reason left</td><td><code>_model_gradient</code>; <code>padded_start → _padded_start → _aligned_padded_frame</code>; a branch <code>if not self.groups: f(x) else f(x, shared_data=…)</code> six times where <code>f</code> already takes the optional argument</td><td>The caller calls the next layer.</td></tr>
+<tr><td class="id">H10</td><td>Declarations transformed before use, so what runs is not what is written</td><td>The engine's renamed and derived rows; shapes declared in three places and kept equal by tests</td><td>Show the transformed result where the reader looks; one home per fact.</td></tr>
+</tbody>
+</table>
+<p>What the readable functions have in common, from the ragged algebra where most of them are: 5 to 20 lines of mathematics; the library's own letters for locals; one named step per line; no validation inside the body; boundaries handled by the general formula. The T3-SVD loop, the orthogonal gauge projection and the zipper are the models.</p>
+
+<p>One real case, to show the kind of change meant. The tangent as a doubled-rank T3 has one block core per mode. Today it is four formulas (<code>tv_operations.py:281-334</code>, abridged on the left); written as the general block core with the two boundaries as slices, it is one (right; checked against the current function for <code>d</code> = 1, 2, 4, with and without the shift).</p>
+<div class="two">
+<pre><code>if num_cores == 1:
+    H = tt_variations[0]; U = up_tt_cores[0]
+    if include_shift:
+        H = left_tt_cores[0] + H
+    G = xnp.concatenate([H, U], axis=-2)
+    return (x_tucker_cores[0],), (G,)
+# First TT core.
+...
+Z = xnp.zeros(ss + (U.shape[-3], U.shape[-2], L.shape[-1]))
+G_top = xnp.concatenate([H, L], axis=-1)
+G_bot = xnp.concatenate([U, Z], axis=-1)
+G = xnp.concatenate([G_top, G_bot], axis=-2)
+# Middle TT cores.
+for ii in range(1, num_cores - 1):
+    ...four zero blocks Z001, Z100, Z101, Z111...
+    G_top = xnp.concatenate([
+        xnp.concatenate([R, Z001], axis=-1),
+        xnp.concatenate([H, L], axis=-1)], axis=-3)
+    G_bot = ...
+# Last TT core.
+...
+if include_shift:
+    G_top = xnp.concatenate([R, Lf + H], axis=-3)
+else:
+    G_top = xnp.concatenate([R, H], axis=-3)</code></pre>
+<pre><code>H = list(tt_variations)
+if include_shift:                  # base point + v
+    H[-1] = H[-1] + left_tt_cores[-1]
+for i in range(d):
+    # over the D slot:  [[R, 0],
+    #                    [H, L]]
+    over_D = xnp.block([[[R[i]], [Z(rR0, nD, rL1)]],
+                        [[H[i]], [L[i]]]])
+    # over the V slot:  [[0, 0],
+    #                    [U, 0]]
+    over_V = xnp.block([[[Z(rR0, nU, rR1)], [Z(rR0, nU, rL1)]],
+                        [[U[i]],            [Z(rL0, nU, rL1)]]])
+    G = xnp.concatenate([over_D, over_V], axis=-2)
+    if i == 0:      # left boundary enters on the L row
+        G = G[..., rR0:, :, :]
+    if i == d - 1:  # right boundary leaves on the R column
+        G = G[..., :, :, :rR1]
+    G_out.append(G)</code></pre>
+</div>
+<p>The second is the block core as the mathematics states it, with the boundary read off it; <code>d = 1</code> is no longer a case. Note the line <code>H[-1] + left_tt_cores[-1]</code>: that is the carrier being used as what it is, a coordinate.</p>
+
+<h2 id="areas">5. By area</h2>
+<table>
+<thead><tr><th>Area</th><th>Reads as the mathematics</th><th>Hard to follow</th><th>Report</th></tr></thead>
+<tbody>
+<tr><td>Optimizers</td><td>The local model's methods, one CG iteration, the trust-region update, the SGD and Adam steps</td><td>The Newton loop; the reference norm (a five-line definition assembled from branches in the caller and a helper, and written a second time in <code>gradient_descent</code>); the switch mode carried in five variables</td><td>R1</td></tr>
+<tr><td>Geometry and fitting</td><td>The ragged lift, lift transpose and tangential curvature (one call per term of the internals page); the regularizer; <code>data_metric</code></td><td>The gradient through the oracle; the uniform geometry beside the ragged one; the frontend <code>fitting.py</code>, 596 code lines of translation whose only mathematics is <code>LocalModel.evaluate</code></td><td>R2</td></tr>
+<tr><td>Sampling engine</td><td>The step functions (the grammar's recurrences term by term); the resolver, 24 clean lines</td><td>The entry function; rows renamed and derived at import; a five-deep chain of lookups to check one shape; whole steps such as the seed <code>w̃ = flip(M r)</code></td><td>R3</td></tr>
+<tr><td>Jets, packing, data preparation</td><td>Every public function can be typed from its signature comments; the metric is one formula in one place; <code>pack_vectors</code></td><td>The dual jet and its inverse (written twice; the inverse built by running the metric on ones); a <code>kind</code> flag interleaving probe and apply at six sites; <code>ut3_unscale_coordinates</code>, 41 lines for one multiply</td><td>R4</td></tr>
+<tr><td>Padded and aligned frames</td><td>The eight per-edge bodies; the ragged file is mostly named mathematical units</td><td>The call sites of those bodies; the uniform pass and schedule; the uniform start</td><td>R5</td></tr>
+<tr><td>Ragged algebra</td><td>Most of it. No dead code; helpers are mathematical units with mathematical names</td><td>The orthogonal representation with the uniform sweep inside it; the inner-product sweep; <code>tv_to_t3</code>; the truncating Hadamard product; the consistency residuals, 5 lines of formula 9 calls deep</td><td>R6</td></tr>
+<tr><td>Uniform algebra</td><td>The gauge projections and the tangent projection match their ragged twins line for line; <code>pad_safe_svd</code> states its contract and keeps it</td><td>The T3-SVD and its grouped variant; "zero the padding" under six names and two mechanisms</td><td>R7</td></tr>
+<tr><td>Base</td><td><code>pinned_completion</code> (its body is its specification); the matricization SVDs</td><td><code>jet_contract</code> (a one-line definition computed in three regimes and two forms, with ten role words); <code>contract</code>'s specification split across two doc pages and its solver doing four things in 114 lines; the two-line dispatch idiom at 281 of 303 call sites</td><td>R8</td></tr>
+<tr><td>Sharing, ranks, stacking</td><td><code>compute_manifold_dim</code>; the continuation rule in its plain branch</td><td>Stacking (a template walker, with about 150 lines steering it around the uniform <code>.data</code>); the continuation rule's three ways of adding rank to edges; the tied projection computed through its factors</td><td>R9</td></tr>
+<tr><td>Dense reference</td><td>The bottom layer of dense network einsums</td><td>Nearly every definition</td><td>R12</td></tr>
+</tbody>
+</table>
+
+<h2 id="candidates">6. Candidates, re-sorted</h2>
+<p>None of these removes a capability, an option or generality. "Design" means we work it out from the mathematics together. "Rewrite" means behaviour is unchanged and the existing tests are the check; I would show you a few before doing the rest, which is your step 4.</p>
+
+<h3>Design, from the mathematics</h3>
+<table>
+<thead><tr><th></th><th>Candidate</th><th>What there is to decide</th><th>Facts ready</th></tr></thead>
+<tbody>
+<tr><td class="id">T1</td><td>Point, frame, tangent, geometry</td><td>Where the point lives once the frame is only the orthonormal cores. Whether a point in a frame and a tangent are one type. What a geometry's members take. This also settles the corewise frame's two forms, <code>T3Variations</code> beside <code>T3Tangent</code>, the nine geometry classes joined by an identity lookup, and the second output of <code>t3_orthogonal_representations</code> being named "variations" while holding the centers.</td><td>R11: every carrier site; every <code>.data</code>; all 87 geometry members with meaning and callers; one Newton step as typed steps; the constraints a redesign must respect.</td></tr>
+<tr><td class="id">T2</td><td>The specification for boundary ranks</td><td>For each operation, what the boundary ranks of its result are. Today that depends on the path and the layer. Then every function treats the boundary bond as any other, and the uniform code stops assuming one real slot there.</td><td>R10 §2, R7 §6.</td></tr>
+<tr><td class="id">T3</td><td>Rank 0, <code>d = 1</code>, the empty chain</td><td>Whether a rank-0 edge is legal everywhere (the zero tensor) and <code>truncated_svd</code>'s floor goes; whether the zipper, the scans and the doubled-rank format accept the degenerate input so that the branches above them can go.</td><td>R10 §2 and §3; R6 §3.2, §3.3.</td></tr>
+<tr><td class="id">T4</td><td>The experimental folder</td><td>Your lean: edge weights and regularizers move to an experimental folder in the repository, backend only. To decide: the folder's rules, and which optimizer features count as unsettled (the switching rule, the timing, the reference-norm modes).</td><td>First report, S19; R1 on what each feature touches.</td></tr>
+<tr><td class="id">T5</td><td><code>PackedVectors</code></td><td>A typed object carrying the mode sizes, or a plain packed array whose entries beyond a mode's size are padding. Both readings are consistent with something you have said; it is yours to weigh.</td><td>First report, S23.</td></tr>
+<tr><td class="id">T6</td><td>The <code>K</code> stack</td><td>You are unsure whether to act; no recommendation from me. The facts: 120 of the 204 contraction strings carry <code>K</code>, and in every one some frame-like operand lacks it; no optimizer path creates a nonempty <code>K</code>; what it buys is that the 25 plain engine rows and the held sweeps are computed and stored once per frame, not <code>K</code> times; <code>contract</code> does broadcast size-1 axes within a group, but the engine and the pair checks reject that on purpose.</td><td>R11 thread 5, with the two designs side by side.</td></tr>
+</tbody>
+</table>
+
+<h3>Rewrites that change no behaviour</h3>
+<table>
+<thead><tr><th></th><th>Candidate</th><th>What changes</th><th>Checked so far</th><th>Detail</th></tr></thead>
+<tbody>
+<tr><td class="id">T7</td><td>The Newton loop</td><td>The iteration contiguous. Timing wraps calls. One block builds the history row. The reference norm is one function, shared with <code>gradient_descent</code>. The CG state gets named fields. All options stay.</td><td>Sketch only</td><td>R1 §3</td></tr>
+<tr><td class="id">T8</td><td>The engine's entry and bookkeeping</td><td>Resolve-and-run contiguous, with argument checking and input preparation in one unit each. The shape lookups collapsed. The whole steps with their cases written out. The derived rows made visible. The language unchanged.</td><td>Sketch only</td><td>R3</td></tr>
+<tr><td class="id">T9</td><td>Padded and aligned frames</td><td>A pass written as loops in the math note's order with named arguments; in the ragged layer the present form buys nothing, since the map and scan there are Python loops. The six duplicate helpers go. One order for the four stores. The schedule as one loop used by both layers.</td><td>Duplicates confirmed by running them</td><td>R5 §3, §7</td></tr>
+<tr><td class="id">T10</td><td>The uniform T3-SVD</td><td>Written once, pad-safe always, with one rank recurrence. The plain twin goes; it is the one that breaks the contract at degenerate points.</td><td>The sketch reproduces <code>ut3svd</code> exactly on six cases and under <code>jit</code></td><td>R7 §3.1</td></tr>
+<tr><td class="id">T11</td><td>Ragged algebra</td><td>The inner-product sweep once. <code>tv_to_t3</code> as the general block core. The truncating Hadamard product with the named SVD steps. The orthogonal representation without the uniform sweep inside it (recorded as deliberate in <code>uniform_polymorphism.md</code>, so I would ask first).</td><td>The first three run and agree with the current code</td><td>R6 §3</td></tr>
+<tr><td class="id">T12</td><td>Base</td><td><code>contractions.py</code> laid out to mirror its specification, with the specification in the module docstring and one function per part of it; the full language and the exact solver kept. <code>jet_contract</code> named after its two outputs, each headed by its formula. One line of dispatch where there are two. The corewise recursion once. The wrong truncation comments corrected.</td><td>Sketch only</td><td>R8</td></tr>
+<tr><td class="id">T13</td><td>Sharing, ranks, stacking</td><td>One internal form for a partition. The tied projection as <code>U diag(keep) Uᵀ</code>. The continuation rule written on explicit edges (one per group, one per interior bond) so that it reads as the rule it implements. A leafwise <code>stack</code>.</td><td>Continuation rule: 0 differences on 24,000 cases. Projection: within 9e-16, at full group rank only. Stack: reproduces today's output</td><td>R9 §3</td></tr>
+<tr><td class="id">T14</td><td>Jets, packing, data preparation</td><td>Checks first and returning nothing; the per-block decomposition written once; the dual jet in one place.</td><td>Sketch only</td><td>R4</td></tr>
+<tr><td class="id">T15</td><td>Fitting and geometry</td><td>The metric applied whole in one place. The no-op branches and the sentinels gone. The frontend's translation in one place.</td><td>Sketch only</td><td>R2 §3</td></tr>
+<tr><td class="id">T16</td><td>The dense reference</td><td>Each definition readable in place: explicit loops for the sums over where a direction or a seed goes, the kind visible, checks once at entry. Independent of the library's dense functions. Repetition between definitions is acceptable there.</td><td>A closed form for <code>Kp</code> agrees with the present finite-difference route to 2e-15</td><td>R12 §6</td></tr>
+</tbody>
+</table>
+
+<h3>Your don't-cares, and what is dead</h3>
+<table>
+<thead><tr><th></th><th>Candidate</th><th>Note</th></tr></thead>
+<tbody>
+<tr><td class="id">T17</td><td>Code that only cleans an output's padding</td><td>Including the <code>out_mask</code> threading. Two cases for you: the padding of a gradient with respect to raw supercores, which is mathematically zero and which a corewise optimizer adds back into the point, so I would keep it zero; and whether "finite input is the caller's job" covers the consistency checkers' nan guards.</td></tr>
+<tr><td class="id">T18</td><td>Code and tests for bitwise equality</td><td>The frozen copies of old implementations in the tests; the tests that run a computation twice to show frontend equals backend bit for bit; the dtype rule; the cross-layer random start; <code>jet_contract</code>'s redundant regime.</td></tr>
+<tr><td class="id">T19</td><td>Compatibility with earlier versions</td><td>In the library and the tests' translation layer.</td></tr>
+<tr><td class="id">T20</td><td>Unreachable or superseded code</td><td><code>_grouped_einsum</code>, whose body <code>contract</code> repeats inline; <code>items_are_uniform</code>; commented-out functions in <code>stacking</code>. Nothing else is called dead in this report.</td></tr>
+</tbody>
+</table>
+
+<h2 id="questions">7. Questions, in a proposed order</h2>
+<table>
+<thead><tr><th>#</th><th>Question</th><th>What I would do</th><th>Settles</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Is section 1 the right statement of the aim and of what is kept?</td><td></td><td>everything</td></tr>
+<tr><td>2</td><td>How do we run the first-principles design of point, frame, tangent and geometry?</td><td>One session from the mathematics. I bring a table of the mathematical objects against today's code objects, built from R11; the first question in it is where the point lives.</td><td>T1</td></tr>
+<tr><td>3</td><td>What is the specification for boundary ranks: for each operation, are the result's boundary ranks preserved, summed, or squashed?</td><td>You state it; I have the table of what happens today.</td><td>T2, three of the wrong answers</td></tr>
+<tr><td>4</td><td>Is a rank-0 edge legal everywhere, and should chains of length 0 and 1 go through the general formulas?</td><td>Yes to both, by your stated goal.</td><td>T3</td></tr>
+<tr><td>5</td><td>Do the readability rewrites match what you want? Look at two or three before I do more.</td><td>Start with T10 and T11, which are already checked against the current code, then T7.</td><td>T7 to T16</td></tr>
+<tr><td>6</td><td>The experimental folder: its rules, and which optimizer features are unsettled?</td><td>You tell me.</td><td>T4</td></tr>
+<tr><td>7</td><td>The engine's held values are a class with 41 typed slots, where your notes say the natural datatype is a dictionary. A held name foreign to the call is silently ignored today; a plain dict with its keys checked against the call would be stricter.</td><td>Show you both as they are and ask.</td><td>part of T8</td></tr>
+<tr><td>8</td><td>The two padding cases under T17.</td><td>Keep a gradient's padding zero; drop the nan guards.</td><td>T17</td></tr>
+<tr><td>9</td><td>Functions split by kind. Your reason is typing. Whether one function could serve where the computation is the same depends on whether the shape language can say "the output has the input's type" without a string. That is a question for the matcher arc.</td><td>Leave the split alone in this arc.</td><td>first report's S6</td></tr>
+<tr><td>10</td><td><code>PackedVectors</code>, and whether to do anything about <code>K</code>.</td><td>Take them inside question 2's session.</td><td>T5, T6</td></tr>
+</tbody>
+</table>
+
+<h2 id="trust">8. How far to trust this</h2>
+<table>
+<thead><tr><th>Kind of claim</th><th>Standing</th></tr></thead>
+<tbody>
+<tr><td>The two uniform wrong answers with tails</td><td>I ran them.</td></tr>
+<tr><td>The rank-0 floor, the uniform <code>d = 1</code> refusal</td><td>I read the code. The disagreement between layers was run by the surveyor.</td></tr>
+<tr><td>Rewrite sketches marked as checked</td><td>Run by the surveyor against the current function on the cases stated. None has been through the test suite.</td></tr>
+<tr><td>Counts of openings, and verdicts</td><td>The surveyors' reading, by tests that count what a person has to do. The static call-graph measurement undercounts: it does not follow scan bodies, functions passed as values, or the engine's rules named by string.</td></tr>
+<tr><td>The carrier facts</td><td>Measured by the surveyor (perturbation across 47 functions; the gauge law checked numerically). The count of sites depends on their classification.</td></tr>
+<tr><td>Rewrites not marked as checked</td><td>Sketches. Each would be built against the existing tests.</td></tr>
+</tbody>
+</table>
+<p>One convention to flag: the library and the glossary call the measurements <code>Y*</code> and their predual <code>Y</code>, so the metric is <code>M: Y* → Y</code>. In my messages earlier today I wrote it the other way round.</p>
+<p>The surveyors' reports, with every helper classified and the hardest cases quoted beside a rewrite sketch, are in <code>dev/simplification/survey2/</code>; the brief they worked from is <code>BRIEF_ROUND2.md</code> there. The first round is in <code>survey/</code> and <code>v1/</code>. Nothing in the library or the tests has been changed.</p>
+
+</main>
+</body>
+</html>

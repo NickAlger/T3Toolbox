@@ -1,0 +1,14 @@
+# probe_gauge_code.py: the arrow rule on the frame/tangent algebra (einsum calls)
+
+einsum calls with a literal string in 7 modules: 62; all operands bare frame letters: 10
+flagged by the strict rule (two ends of one sign): 10; by the basis-only rule (different edge or basis): 0
+  backend/tv_operations.py:188  '...jo,...io->...ji' ['V', 'D']  -> strict: ['o: V and D both + on mode i/N']
+  backend/tv_operations.py:830  '...ia,...ja->...ij' ['D', 'V']  -> strict: ['a: D and V both + on mode i/N']
+  backend/tv_operations.py:833  '...abi,...abj->...ij' ['L', 'H']  -> strict: ['a: L and H both + on bond i/L', 'b: L and H both + on Tucker i/D']
+  backend/tv_operations.py:130  '...iaj,...iak->...jk' ['L', 'H']  -> strict: ['i: L and H both + on bond i/L', 'a: L and H both + on Tucker i/D']
+  backend/tv_operations.py:137  '...jo,...ko->...jk' ['V', 'D']  -> strict: ['o: V and D both + on mode i/N']
+  backend/utv_operations.py:487  '...iaj,...iak->...jk' ['L', 'H']  -> strict: ['i: L and H both + on bond i/L', 'a: L and H both + on Tucker i/D']
+  backend/fv_operations.py:221  '...io,...jo->...ij' ['D', 'D']  -> strict: ['o: D and D both + on mode i/N']
+  backend/fv_operations.py:222  '...iaj,...ibj->...ab' ['U', 'U']  -> strict: ['i: U and U both + on bond i/L', 'j: U and U both + on bond i+1/R']
+  backend/fv_operations.py:225  '...iaj,...iak->...jk' ['L', 'L']  -> strict: ['i: L and L both + on bond i/L', 'a: L and L both + on Tucker i/D']
+  backend/fv_operations.py:228  '...iaj,...kaj->...ik' ['R', 'R']  -> strict: ['a: R and R both + on Tucker i/D', 'j: R and R both + on bond i+1/R']

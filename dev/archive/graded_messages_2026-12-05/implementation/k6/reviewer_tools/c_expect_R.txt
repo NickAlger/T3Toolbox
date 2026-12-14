@@ -1,0 +1,66 @@
+# K6 part R's reviewer (Claude), 2026-12-04: the nodes allowed to differ between part T's -v log and part R's
+# (r2_tally.py --expect), written from K6_DESIGN_NOTE.md §5.2 (the R table), §5.1 (new tests), decision 164 (the
+# fold), decision 167 (test_dispatch's labels renamed) and the loops over a shrunk __all__ -- not from the build's
+# record. Any other difference is a finding.
+# --- §5.2's R table
+tests/test_data_preparation.py::TestEqualizing::test_the_block_norms_are_the_norms_of_the_blocks
+tests/test_data_preparation.py::TestRescaleDirection::test_no_jets_entries_an_unknown_kind_and_an_integer_order_raise
+tests/test_data_preparation.py::TestRescaleCoordinates::test_entries_an_unknown_kind_and_an_integer_order_raise
+tests/test_data_preparation.py::TestRescaleCoordinates::test_check_coordinate_scales_passes_good_scales_and_raises_on_each_wrong_form
+tests/test_data_preparation.py::TestRescaleCoordinates::test_the_methods_raise_on_scales_of_the_wrong_form
+tests/test_data_preparation.py::TestRescaleCoordinates::test_the_frontend_rescale_coordinates_checks_the_scales_and_gives_the_backend_s_numbers
+tests/test_data_preparation.py::TestRescaleCoordinates::test_the_backend_functions_do_not_check_scales
+tests/test_jets.py::TestDerivativeData::test_the_dtype_is_kept_and_an_unknown_kind_raises
+tests/test_jets.py::TestFrontendReach::test_the_names_of_t3toolbox_fitting
+tests/test_data_preparation.py::TestPublicNames::test_the_public_names_are_these
+tests/backend/test_padded_start.py::TestMemberTiming::test_three_elements_off_four_on
+tests/backend/test_padded_start.py::TestNewtonTimingAtTheSeam::test_untimed_calls_ask_for_nothing
+tests/backend/test_padded_start.py::TestNewtonTimingAtTheSeam::test_a_member_without_timing
+tests/backend/test_padded_start.py::TestThePaddedFrameCenters::test_consistent_and_reproducing_x0
+tests/backend/test_padded_start.py::TestThePaddedFrameCenters::test_a_stack_and_garbage_in_the_old_point
+tests/test_dispatch.py::TestPaddedStartSeam::test_members_and_padded_start
+tests/test_dispatch.py::TestAlignmentTiming::test_timing_adds_no_program
+tests/test_dispatch.py::TestDispatch::test_jit_jets_and_data_preparation
+# --- the 17 old-name calls' other nodes (the converters' entries case)
+tests/test_jets.py::TestDerivativeData::test_slot_by_slot_and_the_round_trip
+# --- the fold (decision 164): part A's value tests dissolved into the converted classes
+tests/test_jets.py::TestTheKindFirstConverters::test_an_analytic_function
+tests/test_jets.py::TestTheKindFirstConverters::test_against_mixed_partial_derivatives_of_a_polynomial_in_two_variables
+tests/test_jets.py::TestTheKindFirstConverters::test_against_derivatives_of_the_dense_tensor_s_outputs
+tests/test_jets.py::TestTheKindFirstConverters::test_slot_by_slot_and_the_round_trip
+tests/test_jets.py::TestTheKindFirstConverters::test_the_dtype_is_kept_and_an_integer_array_becomes_the_default_float
+tests/test_jets.py::TestDerivativeData::test_an_analytic_function
+tests/test_jets.py::TestDerivativeData::test_against_mixed_partial_derivatives_of_a_polynomial_in_two_variables
+tests/test_jets.py::TestDerivativeData::test_against_derivatives_of_the_dense_tensor_s_outputs
+tests/test_data_preparation.py::TestTheKindFirstFunctions::test_the_block_norms_are_the_norms_of_the_blocks_in_the_block_shape
+tests/test_data_preparation.py::TestTheKindFirstFunctions::test_the_weighted_blocks_of_real_data_have_norm_one
+tests/test_data_preparation.py::TestTheKindFirstFunctions::test_the_rescaled_direction_gives_the_data_of_the_same_tensor
+tests/test_data_preparation.py::TestTheKindFirstFunctions::test_the_length_s_forms_and_the_dtype_of_the_rescaled_direction
+tests/test_data_preparation.py::TestTheKindFirstFunctions::test_the_rescaled_coordinates_give_the_data_of_the_tensor_in_the_new_coordinates
+tests/test_data_preparation.py::TestTheKindFirstFunctions::test_rescale_then_unscale_gives_back_the_data_in_the_original_coordinates
+tests/test_data_preparation.py::TestTheKindFirstFunctions::test_the_rescaled_coordinates_have_the_lower_precision_of_the_arrays_that_meet
+tests/test_data_preparation.py::TestTheKindFirstFunctions::test_the_frontend_functions_check_the_scales_and_give_the_backend_s_arrays
+tests/test_data_preparation.py::TestTheKindFirstFunctions::test_the_counts_of_the_per_mode_arguments_paired_by_index
+tests/test_data_preparation.py::TestEqualizing::test_the_weighted_blocks_of_real_data_have_norm_one
+tests/test_data_preparation.py::TestRescaleDirection::test_the_rescaled_data_are_the_data_of_the_same_tensor
+tests/test_data_preparation.py::TestRescaleDirection::test_the_length_may_be_a_zero_dimensional_array_or_a_sequence
+tests/test_data_preparation.py::TestRescaleCoordinates::test_the_rescaled_data_are_the_data_of_the_tensor_in_the_new_coordinates
+tests/test_data_preparation.py::TestRescaleCoordinates::test_rescale_then_unscale_gives_back_the_probe_values_in_the_original_coordinates
+tests/test_data_preparation.py::TestRescaleCoordinates::test_the_result_has_the_lower_precision_of_the_arrays_that_meet
+# --- new or grown by part R (§5.1 items 1, 6, 7, 10, 11)
+tests/test_data_preparation.py::TestTheRaggedOnlyHelpers::test_every_refusal_with_its_words_and_its_fix
+tests/test_jets.py::TestTheKindFirstConverters::test_the_refusals
+tests/test_jets.py::TestTheCarriedRefusals::test_every_refusal_with_its_words_and_its_fix
+tests/test_jets.py::TestTheModule::test_the_kind_switched_helpers_are_gone
+tests/backend/test_padded_start.py::TestMemberTiming::test_four_elements_off_and_on
+tests/backend/test_padded_start.py::TestNewtonTimingAtTheSeam::test_every_call_passes_timing
+tests/backend/test_padded_start.py::TestNewtonTimingAtTheSeam::test_a_member_that_reads_no_seconds
+tests/backend/test_padded_start.py::TestNewtonTimingAtTheSeam::test_a_member_without_timing_meets_python_s_type_error
+tests/backend/test_padded_start.py::TestNewtonTimingAtTheSeam::test_the_member_s_return_is_checked
+# --- loops over a shrunk list of public names
+tests/test_data_preparation.py::TestPublicNames::test_every_public_name_is_a_function_of_the_module
+tests/test_jets.py::TestTheModule::test_every_public_function_has_a_doctest
+# --- decision 167: test_dispatch's subtest labels renamed to names that exist (read each against the handover's list)
+tests/test_dispatch.py::TestDispatch::test_one_dispatch_over_all_the_inputs_of_a_call
+tests/test_dispatch.py::TestDispatch::test_a_numpy_float64_array_with_a_jax_array_when_x64_is_off
+tests/test_dispatch.py::TestDispatch::test_the_frontend_rescale_coordinates_under_jit

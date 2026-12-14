@@ -1,0 +1,15 @@
+SUITE: = 1991 passed, 5 skipped, 1 xfailed, 1 warning, 92294 subtests passed in 2084.15s (0:34:44) =
+TALLY:   tests/test_packed_frontend.py::TestWhereABatchEnters::test_the_rows       baseline {'SUBPASSED': 15, 'PASSED': 1}       new      {'SUBPASSED': 16, 'PASSED': 1} 1 nodes differ 
+SLOW: 52 passed, 2 warnings, 13076 subtests passed in 1542.51s (0:25:42)
+FLOOR tests/test_packed_frontend.py: 44 passed, 1 skipped in 10.05s
+FLOOR tests/backend/test_uniform_fitting.py: 19 passed in 4.78s
+FLOOR tests/test_data_preparation.py: 29 passed in 0.64s
+FLOOR tests/test_frontend_sampling.py: 12 passed in 1.68s
+FLOOR tests/test_optimizers_frontend.py: 67 passed in 199.59s (0:03:19)
+FLOOR tests/test_ragged_sequences.py: 20 passed, 56 warnings in 29.15s
+FLOOR tests/test_oracle_sweep.py: 5 passed, 2 skipped, 1 warning in 454.21s (0:07:34)
+FLOOR-PAGE docs/entries_apply_probe.md: rc=0 
+FLOOR-PAGE docs/fitting_and_optimization.md: rc=0 
+FLOOR-PAGE docs/glossary.md: rc=0 
+FLOOR-PAGE docs/uniform_equivalence_contract.md: rc=0 
+DONE

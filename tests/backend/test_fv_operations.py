@@ -10,10 +10,10 @@ import numpy as np
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.frame_variations_format as bvf
 import t3toolbox.manifold as t3m
-import t3toolbox.corewise as cw
-import t3toolbox.backend.fv_operations as fvo
-import t3toolbox.backend.t3_conversions as t3c
-import t3toolbox.backend.tv_operations as tv
+import t3toolbox.backend.base.corewise as cw
+import t3toolbox.backend.algebra.fv_operations as fvo
+import t3toolbox.backend.algebra.t3_conversions as t3c
+import t3toolbox.backend.algebra.tv_operations as tv
 
 _CASES = [((5, 6, 7), (3, 2, 4), (1, 2, 3, 1)),              # asymmetric
           ((6, 6, 6), (4, 4, 4), (1, 2, 2, 1))]              # over-ranked: nD != nU slack
@@ -33,8 +33,8 @@ class TestVariationsConstructors(unittest.TestCase):
             for C in [(), (2, 3)]:
                 with self.subTest(struct=struct, C=C):
                     x = t3.TuckerTensorTrain.randn(*struct, stack_shape=C)
-                    frame, _ = bvf.t3_orthogonal_representations(x)
-                    vs = frame.variation_shapes
+                    frame = bvf.t3_orthogonal_representations(x).frame
+                    vs = frame.coordinate_shapes
                     self.assertEqual(fvo.fv_variation_shapes(frame.data), vs)
                     z = fvo.fv_variations_zeros(vs, K + C)
                     r = fvo.fv_variations_randn(vs, K + C)
@@ -53,9 +53,9 @@ class TestVariationsConstructors(unittest.TestCase):
                     back = fvo.fv_variations_from_vector(t3c.t3_to_vector(r), vs, K + C)
                     self.assertEqual(_tree_relerr(r, back), 0.0)
                     # the frontend twin round-trip
-                    tng = t3m.COREWISE.randn(frame, stack_shape=K)
+                    tng = t3m.MANIFOLD.randn(frame, stack_shape=K, entrywise=True)
                     tng2 = t3m.T3Tangent.from_vector(tng.to_vector(), frame, tangent_stack_shape=K)
-                    self.assertEqual(_tree_relerr(tng.variations.data, tng2.variations.data), 0.0)
+                    self.assertEqual(_tree_relerr(tng.coordinates, tng2.coordinates), 0.0)
 
 
 class TestFrameReverse(unittest.TestCase):
@@ -69,17 +69,20 @@ class TestFrameReverse(unittest.TestCase):
                     shape = struct[0]
                     d = len(shape)
                     x = t3.TuckerTensorTrain.randn(*struct, stack_shape=C)
-                    frame, variations = bvf.t3_orthogonal_representations(x)
+                    _p = bvf.t3_orthogonal_representations(x)
+                    frame, variations = _p.frame, _p.centers
                     rf = bvf.T3Frame(*fvo.fv_frame_reverse(frame.data))
                     self.assertTrue(bool(rf.is_orthogonal().all()))
-                    self.assertTrue(bool(rf.is_consistent().all()))
+                    rp = _p.reverse()                                  # the base point reversed: same frame
+                    self.assertEqual(_tree_relerr(rp.frame.data, rf.data), 0.0)
+                    self.assertTrue(bool(rp.is_consistent().all()))
                     perm = tuple(range(len(C))) + tuple(len(C) + d - 1 - m for m in range(d))
-                    self.assertLess(float(np.linalg.norm(np.transpose(frame.to_dense(), perm)
-                                                         - rf.to_dense())),
-                                    1e-12 * np.linalg.norm(frame.to_dense()))
+                    self.assertLess(float(np.linalg.norm(np.transpose(x.to_dense(), perm)
+                                                         - rp.to_t3().to_dense())),
+                                    1e-12 * np.linalg.norm(x.to_dense()))
                     self.assertEqual(_tree_relerr(frame.data, fvo.fv_frame_reverse(rf.data)), 0.0)
                     # the frontend twin: T3Tangent.reverse commutes with to_dense
                     tr_ = t3m.T3Tangent(frame, variations).reverse()
-                    ref = np.transpose(tv.tv_to_dense(frame.data, variations.data), perm)
+                    ref = np.transpose(tv.tv_to_dense(frame.data, variations), perm)
                     self.assertLess(float(np.linalg.norm(ref - tr_.to_dense())),
                                     1e-12 * max(np.linalg.norm(ref), 1e-300))

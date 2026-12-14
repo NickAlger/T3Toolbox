@@ -1,0 +1,1404 @@
+# K4 site scan of /home/nick/repos/T3Toolbox
+# counts by family: {'BATCH': 164, 'CONSUMER': 796, 'REMOVED': 96, 'UMETHOD': 20, 'UNPARSED': 2, 'XREF': 19}
+
+## REMOVED (96)
+     2  t3toolbox  class UT3Tangent  ? _as_index
+     6  t3toolbox  class UT3Tangent  ? _check_sample
+     4  t3toolbox  class UniformTuckerTensorTrain  ? _as_index
+    12  t3toolbox  class UniformTuckerTensorTrain  ? _check_sample
+     2  t3toolbox  code  ? _frontend_draw
+     1  t3toolbox  code  ? _is_packed
+     1  t3toolbox  code  ? prepare_batch
+     1  t3toolbox  code  BACK is_packed
+     1  t3toolbox  code  BACK pack_batch
+     3  t3toolbox  code  FRONT prepare_batch
+     3  t3toolbox  doctest  ? unscale_coordinates
+     3  t3toolbox/backend  doctest  BACK pack_batch
+     1  t3toolbox/backend  doctest  import pack_batch from t3toolbox.backend.uniform_fitting
+     3  tests  class TestAZeroWeightDeletesASample  BACK pack_batch
+     1  tests  class TestAgainstDenseSums  BACK pack_batch
+     3  tests  class TestDispatch  ? unscale_coordinates
+     1  tests  class TestDispatch  BACK pack_batch
+     1  tests  class TestDispatch  import pack_batch from t3toolbox.backend.uniform_fitting
+     1  tests  class TestEachMethodIsItsBackendFunction  BACK is_packed
+     1  tests  class TestFResolution  BACK pack_batch
+     1  tests  class TestMakeNewtonDisplay  BACK pack_batch
+     2  tests  class TestPackSampleAndData  BACK pack_batch
+     2  tests  class TestPackedJets  BACK pack_if_ragged
+     5  tests  class TestPacking  BACK pack_batch
+     1  tests  class TestQuery  BACK is_packed
+     1  tests  class TestQuery  BACK pack_batch
+     4  tests  class TestRescaleCoordinates  ? unscale_coordinates
+     1  tests  class TestReview4aChecks  BACK pack_batch
+     2  tests  class TestReview4aChecks  FRONT prepare_batch
+     1  tests  class TestStackedDataAreSeparateFits  BACK pack_batch
+     3  tests  class TestTheBatch  BACK pack_batch
+     3  tests  class TestTheBatchReadsAnIndexInItsForm  BACK pack_batch
+     3  tests  class TestTheOraclesOwnSums  BACK pack_batch
+     1  tests  class TestTwinsAreTheirBackendCalls  BACK pack_batch
+     1  tests  class TestUniformPlainKindsTwoHole  BACK pack_if_ragged
+     1  tests  class TestUniformSharedExactModel  BACK pack_batch
+     2  tests  class TestUniformUnscaleCoordinates  ? unscale_coordinates
+     2  tests  class UniformCase  BACK pack_if_ragged
+     1  tests  code  BACK is_packed
+     4  tests  code  BACK pack_batch
+     4  tests  code  import pack_batch from t3toolbox.backend.uniform_fitting
+
+## BATCH (164)
+     4  docs  page  FRONT
+     5  examples  code  FRONT
+     2  t3toolbox  code  BACK
+     8  t3toolbox  doctest  FRONT
+     1  t3toolbox/backend  class LeastSquaresBatch  ?
+     1  t3toolbox/backend  code  ?
+    23  t3toolbox/backend  doctest  BACK
+     1  tests  class Fixture  BACK
+     1  tests  class TestAFitOfAnIndexWithListMembers  BACK
+     3  tests  class TestAZeroWeightDeletesASample  BACK
+     1  tests  class TestAgainstDenseSums  BACK
+     4  tests  class TestBatchMethod  BACK
+    11  tests  class TestCheckBatch  BACK
+     1  tests  class TestDataMetric  BACK
+     1  tests  class TestDerivativeData  BACK
+     2  tests  class TestDispatch  BACK
+     1  tests  class TestEqualizing  BACK
+     1  tests  class TestExactLocalModel  BACK
+     2  tests  class TestFResolution  BACK
+     1  tests  class TestFactoryValidation  FRONT
+     2  tests  class TestFrontendHeadsAndKeywords  FRONT
+     2  tests  class TestFrontendOnlyAndUserOracles  FRONT
+     3  tests  class TestFrontendOptimizers  FRONT
+     2  tests  class TestFrontendUniformOptimizers  FRONT
+     1  tests  class TestLocalModel  FRONT
+     1  tests  class TestMakeNewtonDisplay  BACK
+     1  tests  class TestNoWeight  BACK
+     3  tests  class TestOneKindAndOrderPerFit  FRONT
+     2  tests  class TestPackSampleAndData  BACK
+     7  tests  class TestPacking  BACK
+     3  tests  class TestPerModeWeightRowCount  FRONT
+     1  tests  class TestProblemContracts  BACK
+     1  tests  class TestRequiredSixthOperation  BACK
+     2  tests  class TestResidualWeighting  FRONT
+     2  tests  class TestReview4aChecks  FRONT
+     3  tests  class TestSharedData  BACK
+     4  tests  class TestStackedDataAreSeparateFits  BACK
+     1  tests  class TestStructuralTangentMismatch  FRONT
+     3  tests  class TestTake  BACK
+     2  tests  class TestTheBatch  BACK
+    17  tests  class TestTheBatchConstructor  BACK
+     5  tests  class TestTheBatchReadsAnIndexInItsForm  BACK
+     1  tests  class TestTheGradientOfAWeightedFit  BACK
+     1  tests  class TestTheOracle  BACK
+     2  tests  class TestTheOraclesOwnSums  BACK
+     1  tests  class TestTheResolutionDtype  BACK
+     1  tests  class TestTheScale  BACK
+     1  tests  class TestTheUniformLayer  BACK
+     1  tests  class TestTwinsAreTheirBackendCalls  FRONT
+     1  tests  class TestUnbiasedOverEverySubset  BACK
+     1  tests  class TestUniformBackendGeometryFromFrame  FRONT
+     2  tests  class TestUniformLayerLocalModel  FRONT
+     8  tests  code  BACK
+     2  tests  code  FRONT
+
+## CONSUMER (796)
+    26  docs  page  FRONT
+     1  examples  code  ?
+    14  examples  code  FRONT
+     7  t3toolbox  code  BACK
+    18  t3toolbox  doctest  FRONT
+     7  t3toolbox/backend  class LocalModel  BACK
+     3  t3toolbox/backend  code  ?
+    13  t3toolbox/backend  code  BACK
+    15  t3toolbox/backend  doctest  BACK
+     5  tests  class Fit  BACK
+     1  tests  class HalfOracle  BACK
+     1  tests  class TestAFitOfAnIndexWithListMembers  FRONT
+     7  tests  class TestAZeroWeightDeletesASample  BACK
+     2  tests  class TestAgainstDenseSums  BACK
+     1  tests  class TestAlignedPaddedFrameFrontend  FRONT
+    35  tests  class TestBackendOptimizers  ?
+     6  tests  class TestBackendOptimizers  BACK
+     7  tests  class TestCorewiseExact  ?
+    11  tests  class TestDerivativeKindsExactLocalModel  ?
+    27  tests  class TestDispatch  ?
+     7  tests  class TestDispatch  BACK
+     4  tests  class TestDispatch  FRONT
+    28  tests  class TestExactLocalModel  ?
+     2  tests  class TestExactNewtonFromNonMinimalPoints  ?
+     2  tests  class TestExactNewtonRate  ?
+     2  tests  class TestExactNewtonRestart  ?
+     5  tests  class TestFResolution  BACK
+     1  tests  class TestFactoryValidation  FRONT
+     5  tests  class TestFlatSlotsModel  ?
+     8  tests  class TestFrameStructure  ?
+     4  tests  class TestFrontendExactNewton  BACK
+     8  tests  class TestFrontendExactNewton  FRONT
+     2  tests  class TestFrontendExactNewtonDerivativeKinds  BACK
+     3  tests  class TestFrontendExactNewtonDerivativeKinds  FRONT
+     2  tests  class TestFrontendExactNewtonPlainKinds  BACK
+     3  tests  class TestFrontendExactNewtonPlainKinds  FRONT
+     2  tests  class TestFrontendHeadsAndKeywords  BACK
+    14  tests  class TestFrontendHeadsAndKeywords  FRONT
+     1  tests  class TestFrontendOnlyAndUserOracles  BACK
+     5  tests  class TestFrontendOnlyAndUserOracles  FRONT
+    21  tests  class TestFrontendOptimizers  FRONT
+     1  tests  class TestFrontendSwitchNewton  BACK
+     5  tests  class TestFrontendSwitchNewton  FRONT
+    16  tests  class TestFrontendUniformOptimizers  FRONT
+     4  tests  class TestLayerIndependence  ?
+     3  tests  class TestLocalModel  FRONT
+    20  tests  class TestMakeNewtonDisplay  BACK
+    20  tests  class TestNewtonKeywords  ?
+    13  tests  class TestNewtonTiming  ?
+     9  tests  class TestNewtonTimingAtTheSeam  ?
+     1  tests  class TestNewtonValidation  FRONT
+     1  tests  class TestNoWeight  BACK
+     2  tests  class TestNonCollapse  ?
+     4  tests  class TestOneKindAndOrderPerFit  FRONT
+    16  tests  class TestOracleSeam  ?
+     3  tests  class TestOracleSeam  BACK
+     2  tests  class TestPackSampleAndData  BACK
+     7  tests  class TestPacking  BACK
+     1  tests  class TestPaddedStartSeam  ?
+     3  tests  class TestPerModeWeightRowCount  FRONT
+     8  tests  class TestPlainKindsExactLocalModel  ?
+     3  tests  class TestProblemContracts  ?
+     1  tests  class TestProblemContracts  BACK
+     5  tests  class TestQuery  BACK
+    23  tests  class TestReferenceResolution  ?
+    12  tests  class TestRequiredSixthOperation  ?
+     2  tests  class TestResidualWeighting  FRONT
+     6  tests  class TestReview20260822Frontend  FRONT
+     1  tests  class TestReview4aChecks  BACK
+     9  tests  class TestReview4aChecks  FRONT
+     3  tests  class TestSeamNumerics  ?
+     2  tests  class TestSharedContinuation  FRONT
+     2  tests  class TestSharedData  BACK
+    10  tests  class TestSharedExactLocalModel  ?
+     2  tests  class TestSharedExactNewtonRestart  ?
+     2  tests  class TestSharedGeometry  FRONT
+     3  tests  class TestSlackPaddedStart  ?
+     6  tests  class TestStackedDataAreSeparateFits  BACK
+     9  tests  class TestStackedPointIsRejected  ?
+     2  tests  class TestSteihaugCG  ?
+     1  tests  class TestStructuralTangentMismatch  FRONT
+     3  tests  class TestSwitchDisplay  ?
+     2  tests  class TestSwitchDisplay  BACK
+    37  tests  class TestSwitchNewton  ?
+     3  tests  class TestTheBatch  BACK
+     5  tests  class TestTheBatchReadsAnIndexInItsForm  BACK
+     6  tests  class TestTheCorewiseDirection  BACK
+     2  tests  class TestTheEngineAdditions  BACK
+     4  tests  class TestTheMinibatchScale  BACK
+     3  tests  class TestTheOracle  BACK
+     9  tests  class TestTheOraclesOwnSums  BACK
+     2  tests  class TestTheReleasedCallForm  FRONT
+     1  tests  class TestTheResolutionDtype  BACK
+     1  tests  class TestTheScale  BACK
+    13  tests  class TestTheTranslation  FRONT
+     1  tests  class TestTheUniformLayer  BACK
+     1  tests  class TestTheUniformLayer  FRONT
+     6  tests  class TestTimingDisplay  ?
+     5  tests  class TestTimingDisplay  BACK
+    17  tests  class TestTrustRegionNewton  ?
+     2  tests  class TestTwinsAreTheirBackendCalls  BACK
+     2  tests  class TestTwinsAreTheirBackendCalls  FRONT
+     2  tests  class TestUnbiasedOverEverySubset  BACK
+     2  tests  class TestUniformBackendGeometryFromFrame  FRONT
+     6  tests  class TestUniformExactLocalModel  ?
+     4  tests  class TestUniformExactNewton  ?
+     3  tests  class TestUniformLayerLocalModel  FRONT
+     3  tests  class TestUniformMinimalRank  ?
+     7  tests  class TestUniformOptimizers  ?
+     2  tests  class TestUniformProblem  ?
+     5  tests  class TestUniformSharedExactModel  ?
+     1  tests  class TestUniformSharedExactModel  BACK
+     6  tests  class TestUniformSharedExactNewton  ?
+     7  tests  class TestUniformSharedGeometry  FRONT
+     2  tests  class TestWeightCombinations  ?
+     1  tests  class TestZeroOldPoint  FRONT
+     3  tests  class _BlockSumApplyOracle  BACK
+     1  tests  class _OffsetOracle  BACK
+     9  tests  code  ?
+    14  tests  code  BACK
+    14  tests  code  FRONT
+
+## XREF (19)
+     1  t3toolbox    QUALIFIED
+     1  t3toolbox    SHORT
+    13  t3toolbox/backend    QUALIFIED
+     4  t3toolbox/backend    SHORT
+
+## UMETHOD (20)
+     1  t3toolbox  class UT3Tangent  apply(ww)
+     1  t3toolbox  class UT3Tangent  apply_transpose(ww,
+     1  t3toolbox  class UT3Tangent  entries(index)
+     1  t3toolbox  class UT3Tangent  entries_transpose(index,
+     1  t3toolbox  class UT3Tangent  probe(ww)
+     1  t3toolbox  class UT3Tangent  probe_transpose(ww,
+     1  t3toolbox  class UT3Tangent  unit(index)
+     1  t3toolbox  class UniformTuckerTensorTrain  apply(ww)
+     1  t3toolbox  class UniformTuckerTensorTrain  apply_corewise_hessian(ww,
+     1  t3toolbox  class UniformTuckerTensorTrain  apply_corewise_tangent(ww)
+     1  t3toolbox  class UniformTuckerTensorTrain  apply_corewise_transpose(ww,
+     1  t3toolbox  class UniformTuckerTensorTrain  entries(index)
+     1  t3toolbox  class UniformTuckerTensorTrain  entries_corewise_hessian(index,
+     1  t3toolbox  class UniformTuckerTensorTrain  entries_corewise_tangent(index)
+     1  t3toolbox  class UniformTuckerTensorTrain  entries_corewise_transpose(index,
+     1  t3toolbox  class UniformTuckerTensorTrain  probe(ww)
+     1  t3toolbox  class UniformTuckerTensorTrain  probe_corewise_hessian(ww,
+     1  t3toolbox  class UniformTuckerTensorTrain  probe_corewise_tangent(ww)
+     1  t3toolbox  class UniformTuckerTensorTrain  probe_corewise_transpose(ww,
+     1  t3toolbox  class UniformTuckerTensorTrain  unscale_coordinates(scales)
+
+## MIX (per file: batch names by tier / consumers by tier)
+  docs/fitting_and_optimization.md                             batch FRONT   3 BACK   0 ?   0 | consumer FRONT  21 BACK   0  
+  docs/getting_started.rst                                     batch FRONT   0 BACK   0 ?   0 | consumer FRONT   2 BACK   0  
+  docs/numerical_contracts.md                                  batch FRONT   1 BACK   0 ?   0 | consumer FRONT   1 BACK   0  
+  docs/sharing.md                                              batch FRONT   0 BACK   0 ?   0 | consumer FRONT   2 BACK   0  
+  examples/fit_hilbert_from_apply_derivatives_topt.py          batch FRONT   0 BACK   0 ?   0 | consumer FRONT   1 BACK   0  
+  examples/fit_hilbert_from_entries_lbfgs.py                   batch FRONT   1 BACK   0 ?   0 | consumer FRONT   1 BACK   0  
+  examples/fit_hilbert_from_probes_adam.py                     batch FRONT   1 BACK   0 ?   0 | consumer FRONT   1 BACK   0  
+  examples/fit_hilbert_from_probes_optax.py                    batch FRONT   1 BACK   0 ?   0 | consumer FRONT   1 BACK   0  
+  examples/fit_hilbert_regularized.py                          batch FRONT   0 BACK   0 ?   0 | consumer FRONT   1 BACK   0  
+  examples/fit_hilbert_tensor_newton_cg.py                     batch FRONT   1 BACK   0 ?   0 | consumer FRONT   1 BACK   0  
+  examples/fit_hilbert_uniform_newton_cg.py                    batch FRONT   0 BACK   0 ?   0 | consumer FRONT   1 BACK   0  
+  examples/fit_hilbert_uniform_probe_derivatives_newton_cg.py  batch FRONT   0 BACK   0 ?   0 | consumer FRONT   1 BACK   0  
+  examples/fit_per_mode_weight_probes.py                       batch FRONT   0 BACK   0 ?   0 | consumer FRONT   2 BACK   0  
+  examples/fit_probe_display.py                                batch FRONT   0 BACK   0 ?   0 | consumer FRONT   2 BACK   0  
+  examples/fit_shared_factors_jetted_probes.py                 batch FRONT   0 BACK   0 ?   0 | consumer FRONT   1 BACK   0  
+  examples/fit_varied_rank_tensor_newton_cg.py                 batch FRONT   1 BACK   0 ?   0 | consumer FRONT   1 BACK   0  
+  t3toolbox/backend/fitting.py                                 batch FRONT   0 BACK  14 ?   2 | consumer FRONT   0 BACK   4  
+  t3toolbox/backend/optimizer_display.py                       batch FRONT   0 BACK   2 ?   0 | consumer FRONT   0 BACK   7  
+  t3toolbox/backend/optimizers.py                              batch FRONT   0 BACK   4 ?   0 | consumer FRONT   0 BACK  21  
+  t3toolbox/backend/uniform_fitting.py                         batch FRONT   0 BACK   3 ?   0 | consumer FRONT   0 BACK   3  
+  t3toolbox/fitting.py                                         batch FRONT   3 BACK   0 ?   0 | consumer FRONT   5 BACK   2  FRONT-name+BACK-consumer
+  t3toolbox/optimizers.py                                      batch FRONT   5 BACK   2 ?   0 | consumer FRONT  13 BACK   5  FRONT-name+BACK-consumer BACK-name+FRONT-consumer
+  tests/_fits.py                                               batch FRONT   0 BACK   2 ?   0 | consumer FRONT   1 BACK   6  BACK-name+FRONT-consumer
+  tests/backend/test_curvature.py                              batch FRONT   0 BACK   2 ?   0 | consumer FRONT   0 BACK   4  
+  tests/backend/test_optimizer_display.py                      batch FRONT   0 BACK   3 ?   0 | consumer FRONT   0 BACK  27  
+  tests/backend/test_optimizers.py                             batch FRONT   0 BACK   1 ?   0 | consumer FRONT   0 BACK  11  
+  tests/backend/test_padded_start.py                           batch FRONT   0 BACK   0 ?   0 | consumer FRONT   0 BACK   0  
+  tests/backend/test_uniform_curvature.py                      batch FRONT   0 BACK   0 ?   0 | consumer FRONT   0 BACK   8  
+  tests/backend/test_uniform_fitting.py                        batch FRONT   0 BACK   2 ?   0 | consumer FRONT   0 BACK   2  
+  tests/backend/test_zero_reference.py                         batch FRONT   0 BACK   0 ?   0 | consumer FRONT   0 BACK   0  
+  tests/oracle_sweeps/sweep_exact.py                           batch FRONT   0 BACK   0 ?   0 | consumer FRONT   1 BACK   0  
+  tests/oracle_sweeps/sweep_models.py                          batch FRONT   0 BACK   0 ?   0 | consumer FRONT   1 BACK   0  
+  tests/oracle_sweeps/sweep_optimizers.py                      batch FRONT   0 BACK   0 ?   0 | consumer FRONT   5 BACK   0  
+  tests/test_aligned_padded_frame_frontend.py                  batch FRONT   1 BACK   0 ?   0 | consumer FRONT   4 BACK   2  FRONT-name+BACK-consumer
+  tests/test_block_sums.py                                     batch FRONT   0 BACK   6 ?   0 | consumer FRONT   0 BACK   6  
+  tests/test_data_metric.py                                    batch FRONT   0 BACK   4 ?   0 | consumer FRONT   0 BACK   0  
+  tests/test_data_preparation.py                               batch FRONT   0 BACK   1 ?   0 | consumer FRONT   0 BACK   0  
+  tests/test_dispatch.py                                       batch FRONT   0 BACK   2 ?   0 | consumer FRONT   6 BACK   8  BACK-name+FRONT-consumer
+  tests/test_fitting.py                                        batch FRONT  11 BACK   0 ?   0 | consumer FRONT  17 BACK   2  FRONT-name+BACK-consumer
+  tests/test_jets.py                                           batch FRONT   0 BACK   1 ?   0 | consumer FRONT   0 BACK   0  
+  tests/test_least_squares_oracle.py                           batch FRONT   0 BACK  21 ?   0 | consumer FRONT   0 BACK  21  
+  tests/test_manifold.py                                       batch FRONT   1 BACK   0 ?   0 | consumer FRONT   1 BACK   0  
+  tests/test_optimizers_frontend.py                            batch FRONT  14 BACK   0 ?   0 | consumer FRONT 108 BACK  16  FRONT-name+BACK-consumer
+  tests/test_oracle_data_space.py                              batch FRONT   0 BACK  33 ?   0 | consumer FRONT   0 BACK  36  
+  tests/test_ragged_sequences.py                               batch FRONT   0 BACK  11 ?   0 | consumer FRONT   4 BACK   6  BACK-name+FRONT-consumer
+  tests/test_sampling_typed.py                                 batch FRONT   0 BACK   1 ?   0 | consumer FRONT   0 BACK   3  
+  tests/test_sharing.py                                        batch FRONT   1 BACK   0 ?   0 | consumer FRONT  12 BACK   0  
+  tests/test_transposes_typed.py                               batch FRONT   0 BACK   1 ?   0 | consumer FRONT   0 BACK   0  
+  tests/test_type_laws.py                                      batch FRONT   0 BACK   1 ?   0 | consumer FRONT   0 BACK   0  
+
+# FRONT-name + BACK-consumer: 5 files; BACK-name + FRONT-consumer: 4 files
+
+## detail
+docs/contributor/doctest_style.md:0 [page] UNPARSED doctest parse
+docs/fitting_and_optimization.md:68 [page] CONSUMER FRONT newton_cg
+docs/fitting_and_optimization.md:74 [page] CONSUMER FRONT adam
+docs/fitting_and_optimization.md:81 [page] CONSUMER FRONT mc_sgd
+docs/fitting_and_optimization.md:88 [page] CONSUMER FRONT newton_cg
+docs/fitting_and_optimization.md:93 [page] CONSUMER FRONT newton_cg
+docs/fitting_and_optimization.md:151 [page] BATCH FRONT kind=apply
+docs/fitting_and_optimization.md:152 [page] CONSUMER FRONT local_model
+docs/fitting_and_optimization.md:186 [page] CONSUMER FRONT local_model
+docs/fitting_and_optimization.md:206 [page] CONSUMER FRONT mc_sgd
+docs/fitting_and_optimization.md:429 [page] BATCH FRONT kind=probe
+docs/fitting_and_optimization.md:430 [page] CONSUMER FRONT local_model
+docs/fitting_and_optimization.md:434 [page] BATCH FRONT kind=probe
+docs/fitting_and_optimization.md:435 [page] CONSUMER FRONT local_model
+docs/fitting_and_optimization.md:468 [page] CONSUMER FRONT newton_cg
+docs/fitting_and_optimization.md:568 [page] CONSUMER FRONT newton_cg
+docs/fitting_and_optimization.md:570 [page] CONSUMER FRONT newton_cg
+docs/fitting_and_optimization.md:571 [page] CONSUMER FRONT newton_cg
+docs/fitting_and_optimization.md:671 [page] CONSUMER FRONT newton_cg
+docs/fitting_and_optimization.md:676 [page] CONSUMER FRONT newton_cg
+docs/fitting_and_optimization.md:691 [page] CONSUMER FRONT newton_cg
+docs/fitting_and_optimization.md:983 [page] CONSUMER FRONT newton_cg
+docs/fitting_and_optimization.md:994 [page] CONSUMER FRONT newton_cg
+docs/fitting_and_optimization.md:1189 [page] CONSUMER FRONT newton_cg
+docs/fitting_and_optimization.md:1192 [page] CONSUMER FRONT newton_cg
+docs/getting_started.rst:109 [page] CONSUMER FRONT newton_cg
+docs/getting_started.rst:143 [page] CONSUMER FRONT newton_cg
+docs/numerical_contracts.md:96 [page] BATCH FRONT kind=probe
+docs/numerical_contracts.md:98 [page] CONSUMER FRONT local_model
+docs/sharing.md:124 [page] CONSUMER FRONT newton_cg
+docs/sharing.md:237 [page] CONSUMER FRONT newton_cg
+examples/fit_hilbert_from_apply_derivatives_topt.py:164 [code] CONSUMER FRONT mc_sgd
+examples/fit_hilbert_from_entries_lbfgs.py:144 [code] BATCH FRONT kind=entries
+examples/fit_hilbert_from_entries_lbfgs.py:148 [code] CONSUMER FRONT local_model
+examples/fit_hilbert_from_probes_adam.py:165 [code] BATCH FRONT kind=probe
+examples/fit_hilbert_from_probes_adam.py:166 [code] CONSUMER FRONT local_model
+examples/fit_hilbert_from_probes_optax.py:127 [code] BATCH FRONT kind=probe
+examples/fit_hilbert_from_probes_optax.py:128 [code] CONSUMER FRONT local_model
+examples/fit_hilbert_from_probes_optax.py:181 [code] CONSUMER ? adam
+examples/fit_hilbert_regularized.py:108 [code] CONSUMER FRONT newton_cg
+examples/fit_hilbert_tensor_newton_cg.py:139 [code] CONSUMER FRONT local_model
+examples/fit_hilbert_tensor_newton_cg.py:140 [code] BATCH FRONT kind=apply
+examples/fit_hilbert_uniform_newton_cg.py:151 [code] CONSUMER FRONT newton_cg
+examples/fit_hilbert_uniform_probe_derivatives_newton_cg.py:166 [code] CONSUMER FRONT newton_cg
+examples/fit_per_mode_weight_probes.py:90 [code] CONSUMER FRONT newton_cg
+examples/fit_per_mode_weight_probes.py:91 [code] CONSUMER FRONT newton_cg
+examples/fit_probe_display.py:73 [code] CONSUMER FRONT newton_cg
+examples/fit_probe_display.py:89 [code] CONSUMER FRONT newton_cg
+examples/fit_shared_factors_jetted_probes.py:129 [code] CONSUMER FRONT newton_cg
+examples/fit_varied_rank_tensor_newton_cg.py:133 [code] CONSUMER FRONT local_model
+examples/fit_varied_rank_tensor_newton_cg.py:134 [code] BATCH FRONT kind=apply
+t3toolbox/backend/fitting.py:4 [] XREF SHORT :py:class:LeastSquaresBatch
+t3toolbox/backend/fitting.py:107 [doctest] BATCH BACK kind=apply
+t3toolbox/backend/fitting.py:114 [doctest] BATCH BACK kind=?
+t3toolbox/backend/fitting.py:184 [doctest] BATCH BACK kind=apply
+t3toolbox/backend/fitting.py:192 [doctest] BATCH BACK kind=apply
+t3toolbox/backend/fitting.py:223 [doctest] BATCH BACK kind=apply
+t3toolbox/backend/fitting.py:224 [doctest] BATCH BACK kind=apply
+t3toolbox/backend/fitting.py:232 [doctest] BATCH BACK kind=apply
+t3toolbox/backend/fitting.py:234 [doctest] BATCH BACK kind=apply
+t3toolbox/backend/fitting.py:316 [doctest] BATCH BACK kind=apply
+t3toolbox/backend/fitting.py:337 [doctest] BATCH BACK kind=entries
+t3toolbox/backend/fitting.py:358 [class LeastSquaresBatch] BATCH ? kind=?
+t3toolbox/backend/fitting.py:368 [code] BATCH ? kind=?
+t3toolbox/backend/fitting.py:527 [] XREF SHORT :py:meth:LeastSquaresBatch.take
+t3toolbox/backend/fitting.py:539 [] XREF SHORT :py:meth:LeastSquaresBatch.data_metric
+t3toolbox/backend/fitting.py:543 [] XREF SHORT :py:class:LeastSquaresBatch
+t3toolbox/backend/fitting.py:594 [doctest] BATCH BACK kind=probe
+t3toolbox/backend/fitting.py:595 [doctest] CONSUMER BACK query
+t3toolbox/backend/fitting.py:603 [doctest] BATCH BACK kind=probe
+t3toolbox/backend/fitting.py:604 [doctest] CONSUMER BACK query
+t3toolbox/backend/fitting.py:605 [doctest] BATCH BACK kind=probe
+t3toolbox/backend/fitting.py:605 [doctest] CONSUMER BACK query
+t3toolbox/backend/fitting.py:609 [doctest] BATCH BACK kind=probe
+t3toolbox/backend/fitting.py:610 [doctest] CONSUMER BACK query
+t3toolbox/backend/jets.py:59 [] XREF QUALIFIED :py:meth:~t3toolbox.backend.fitting.LeastSquaresBatch.check
+t3toolbox/backend/optimizer_display.py:616 [doctest] BATCH BACK kind=probe
+t3toolbox/backend/optimizer_display.py:617 [doctest] BATCH BACK kind=probe
+t3toolbox/backend/optimizer_display.py:618 [doctest] CONSUMER BACK make_newton_display
+t3toolbox/backend/optimizer_display.py:620 [doctest] CONSUMER BACK newton_cg
+t3toolbox/backend/optimizer_display.py:642 [code] CONSUMER BACK query
+t3toolbox/backend/optimizer_display.py:645 [code] CONSUMER BACK query
+t3toolbox/backend/optimizer_display.py:650 [code] CONSUMER BACK query
+t3toolbox/backend/optimizer_display.py:652 [code] CONSUMER BACK query
+t3toolbox/backend/optimizer_display.py:657 [code] CONSUMER BACK query
+t3toolbox/backend/optimizers.py:25 [] XREF QUALIFIED :py:class:~t3toolbox.backend.fitting.LeastSquaresBatch
+t3toolbox/backend/optimizers.py:213 [] XREF QUALIFIED :py:class:~t3toolbox.backend.fitting.LeastSquaresBatch
+t3toolbox/backend/optimizers.py:370 [class LocalModel] CONSUMER BACK query
+t3toolbox/backend/optimizers.py:378 [class LocalModel] CONSUMER BACK query
+t3toolbox/backend/optimizers.py:387 [class LocalModel] CONSUMER BACK query
+t3toolbox/backend/optimizers.py:392 [class LocalModel] CONSUMER BACK query
+t3toolbox/backend/optimizers.py:401 [class LocalModel] CONSUMER BACK query
+t3toolbox/backend/optimizers.py:406 [class LocalModel] CONSUMER BACK query
+t3toolbox/backend/optimizers.py:426 [class LocalModel] CONSUMER BACK query
+t3toolbox/backend/optimizers.py:501 [doctest] BATCH BACK kind=probe
+t3toolbox/backend/optimizers.py:504 [doctest] CONSUMER BACK local_model
+t3toolbox/backend/optimizers.py:515 [doctest] CONSUMER BACK local_model
+t3toolbox/backend/optimizers.py:562 [code] CONSUMER BACK query
+t3toolbox/backend/optimizers.py:564 [code] CONSUMER BACK query
+t3toolbox/backend/optimizers.py:604 [doctest] BATCH BACK kind=apply
+t3toolbox/backend/optimizers.py:616 [code] CONSUMER BACK query
+t3toolbox/backend/optimizers.py:708 [] XREF QUALIFIED :py:class:~t3toolbox.backend.fitting.LeastSquaresBatch
+t3toolbox/backend/optimizers.py:797 [code] CONSUMER ? local_model
+t3toolbox/backend/optimizers.py:821 [code] CONSUMER ? local_model
+t3toolbox/backend/optimizers.py:874 [code] CONSUMER BACK query
+t3toolbox/backend/optimizers.py:956 [code] CONSUMER BACK query
+t3toolbox/backend/optimizers.py:1017 [doctest] BATCH BACK kind=probe
+t3toolbox/backend/optimizers.py:1027 [doctest] CONSUMER BACK local_model
+t3toolbox/backend/optimizers.py:1202 [code] CONSUMER ? local_model
+t3toolbox/backend/optimizers.py:1269 [code] CONSUMER BACK flat_draw
+t3toolbox/backend/optimizers.py:1321 [code] CONSUMER BACK flat_draw
+t3toolbox/backend/optimizers.py:1873 [code] CONSUMER BACK query
+t3toolbox/backend/optimizers.py:2233 [doctest] BATCH BACK kind=probe
+t3toolbox/backend/optimizers.py:2234 [doctest] CONSUMER BACK newton_cg
+t3toolbox/backend/optimizers.py:2236 [doctest] CONSUMER BACK newton_cg
+t3toolbox/backend/optimizers.py:2237 [doctest] CONSUMER BACK newton_cg
+t3toolbox/backend/packing.py:61 [] XREF QUALIFIED :py:meth:~t3toolbox.backend.fitting.LeastSquaresBatch.check
+t3toolbox/backend/packing.py:537 [] XREF QUALIFIED :py:meth:~t3toolbox.backend.fitting.LeastSquaresBatch.check
+t3toolbox/backend/packing.py:577 [] XREF QUALIFIED :py:meth:~t3toolbox.backend.fitting.LeastSquaresBatch.check
+t3toolbox/backend/packing.py:697 [] XREF QUALIFIED :py:meth:~t3toolbox.backend.fitting.LeastSquaresBatch.check
+t3toolbox/backend/packing.py:734 [] XREF QUALIFIED :py:meth:~t3toolbox.backend.fitting.LeastSquaresBatch.check
+t3toolbox/backend/packing.py:768 [] XREF QUALIFIED :py:meth:~t3toolbox.backend.fitting.LeastSquaresBatch.check
+t3toolbox/backend/packing.py:796 [] XREF QUALIFIED :py:meth:~t3toolbox.backend.fitting.LeastSquaresBatch.check
+t3toolbox/backend/uniform_fitting.py:9 [] XREF QUALIFIED :py:class:~t3toolbox.backend.fitting.LeastSquaresBatch
+t3toolbox/backend/uniform_fitting.py:69 [] XREF QUALIFIED :py:class:~t3toolbox.backend.fitting.LeastSquaresBatch
+t3toolbox/backend/uniform_fitting.py:90 [doctest] REMOVED import pack_batch from t3toolbox.backend.uniform_fitting
+t3toolbox/backend/uniform_fitting.py:94 [doctest] BATCH BACK kind=probe
+t3toolbox/backend/uniform_fitting.py:94 [doctest] CONSUMER BACK pack_batch
+t3toolbox/backend/uniform_fitting.py:94 [doctest] REMOVED BACK pack_batch
+t3toolbox/backend/uniform_fitting.py:100 [doctest] BATCH BACK kind=probe
+t3toolbox/backend/uniform_fitting.py:100 [doctest] CONSUMER BACK pack_batch
+t3toolbox/backend/uniform_fitting.py:100 [doctest] REMOVED BACK pack_batch
+t3toolbox/backend/uniform_fitting.py:109 [doctest] BATCH BACK kind=entries
+t3toolbox/backend/uniform_fitting.py:109 [doctest] CONSUMER BACK pack_batch
+t3toolbox/backend/uniform_fitting.py:109 [doctest] REMOVED BACK pack_batch
+t3toolbox/fitting.py:8 [] XREF SHORT :py:class:LeastSquaresBatch
+t3toolbox/fitting.py:348 [doctest] BATCH FRONT kind=apply
+t3toolbox/fitting.py:353 [doctest] CONSUMER FRONT local_model
+t3toolbox/fitting.py:378 [doctest] CONSUMER FRONT local_model
+t3toolbox/fitting.py:392 [doctest] CONSUMER FRONT local_model
+t3toolbox/fitting.py:606 [code] REMOVED ? _is_packed
+t3toolbox/fitting.py:610 [code] CONSUMER BACK pack_batch
+t3toolbox/fitting.py:610 [code] REMOVED BACK pack_batch
+t3toolbox/fitting.py:681 [doctest] BATCH FRONT kind=probe
+t3toolbox/fitting.py:682 [doctest] CONSUMER FRONT local_model
+t3toolbox/fitting.py:689 [doctest] BATCH FRONT kind=probe
+t3toolbox/fitting.py:690 [doctest] CONSUMER FRONT local_model
+t3toolbox/fitting.py:702 [code] REMOVED ? prepare_batch
+t3toolbox/fitting.py:710 [code] CONSUMER BACK local_model
+t3toolbox/optimizers.py:9 [] XREF QUALIFIED :py:class:~t3toolbox.fitting.LeastSquaresBatch
+t3toolbox/optimizers.py:109 [code] REMOVED FRONT prepare_batch
+t3toolbox/optimizers.py:143 [code] REMOVED FRONT prepare_batch
+t3toolbox/optimizers.py:229 [code] BATCH BACK kind=?
+t3toolbox/optimizers.py:251 [code] BATCH BACK kind=?
+t3toolbox/optimizers.py:351 [doctest] CONSUMER FRONT gradient_descent
+t3toolbox/optimizers.py:352 [doctest] BATCH FRONT kind=apply
+t3toolbox/optimizers.py:356 [code] CONSUMER BACK gradient_descent
+t3toolbox/optimizers.py:380 [code] CONSUMER BACK mc_sgd
+t3toolbox/optimizers.py:381 [code] REMOVED ? _frontend_draw
+t3toolbox/optimizers.py:408 [code] CONSUMER BACK adam
+t3toolbox/optimizers.py:409 [code] REMOVED ? _frontend_draw
+t3toolbox/optimizers.py:605 [doctest] BATCH FRONT kind=probe
+t3toolbox/optimizers.py:606 [doctest] CONSUMER FRONT newton_cg
+t3toolbox/optimizers.py:609 [doctest] CONSUMER FRONT newton_cg
+t3toolbox/optimizers.py:758 [doctest] CONSUMER FRONT newton_cg
+t3toolbox/optimizers.py:759 [doctest] BATCH FRONT kind=apply
+t3toolbox/optimizers.py:781 [doctest] BATCH FRONT kind=probe
+t3toolbox/optimizers.py:782 [doctest] CONSUMER FRONT newton_cg
+t3toolbox/optimizers.py:785 [doctest] CONSUMER FRONT newton_cg
+t3toolbox/optimizers.py:786 [doctest] CONSUMER FRONT newton_cg
+t3toolbox/optimizers.py:797 [doctest] CONSUMER FRONT newton_cg
+t3toolbox/optimizers.py:816 [doctest] CONSUMER FRONT newton_cg
+t3toolbox/optimizers.py:829 [doctest] CONSUMER FRONT newton_cg
+t3toolbox/optimizers.py:843 [doctest] BATCH FRONT kind=probe
+t3toolbox/optimizers.py:849 [doctest] CONSUMER FRONT newton_cg
+t3toolbox/optimizers.py:855 [doctest] CONSUMER FRONT newton_cg
+t3toolbox/optimizers.py:865 [doctest] CONSUMER FRONT newton_cg
+t3toolbox/optimizers.py:877 [code] REMOVED FRONT prepare_batch
+t3toolbox/optimizers.py:885 [code] CONSUMER BACK make_newton_display
+t3toolbox/optimizers.py:895 [code] CONSUMER BACK newton_cg
+t3toolbox/tucker_tensor_train.py:1240 [doctest] REMOVED ? unscale_coordinates
+t3toolbox/uniform_manifold.py:551 [class UT3Tangent] UMETHOD probe(ww)
+t3toolbox/uniform_manifold.py:581 [class UT3Tangent] REMOVED ? _check_sample
+t3toolbox/uniform_manifold.py:584 [class UT3Tangent] UMETHOD apply(ww)
+t3toolbox/uniform_manifold.py:607 [class UT3Tangent] REMOVED ? _check_sample
+t3toolbox/uniform_manifold.py:610 [class UT3Tangent] UMETHOD entries(index)
+t3toolbox/uniform_manifold.py:629 [class UT3Tangent] REMOVED ? _as_index
+t3toolbox/uniform_manifold.py:630 [class UT3Tangent] REMOVED ? _check_sample
+t3toolbox/uniform_manifold.py:634 [class UT3Tangent] UMETHOD probe_transpose(ww, c)
+t3toolbox/uniform_manifold.py:677 [class UT3Tangent] REMOVED ? _check_sample
+t3toolbox/uniform_manifold.py:682 [class UT3Tangent] UMETHOD apply_transpose(ww, c)
+t3toolbox/uniform_manifold.py:695 [class UT3Tangent] REMOVED ? _check_sample
+t3toolbox/uniform_manifold.py:700 [class UT3Tangent] UMETHOD entries_transpose(index, c)
+t3toolbox/uniform_manifold.py:711 [class UT3Tangent] REMOVED ? _as_index
+t3toolbox/uniform_manifold.py:712 [class UT3Tangent] REMOVED ? _check_sample
+t3toolbox/uniform_manifold.py:746 [class UT3Tangent] UMETHOD unit(index)
+t3toolbox/uniform_tucker_tensor_train.py:65 [code] REMOVED BACK is_packed
+t3toolbox/uniform_tucker_tensor_train.py:269 [class UniformTuckerTensorTrain] UMETHOD unscale_coordinates(scales)
+t3toolbox/uniform_tucker_tensor_train.py:293 [doctest] REMOVED ? unscale_coordinates
+t3toolbox/uniform_tucker_tensor_train.py:296 [doctest] REMOVED ? unscale_coordinates
+t3toolbox/uniform_tucker_tensor_train.py:405 [class UniformTuckerTensorTrain] UMETHOD entries(index)
+t3toolbox/uniform_tucker_tensor_train.py:425 [class UniformTuckerTensorTrain] REMOVED ? _as_index
+t3toolbox/uniform_tucker_tensor_train.py:426 [class UniformTuckerTensorTrain] REMOVED ? _check_sample
+t3toolbox/uniform_tucker_tensor_train.py:429 [class UniformTuckerTensorTrain] UMETHOD apply(ww)
+t3toolbox/uniform_tucker_tensor_train.py:452 [class UniformTuckerTensorTrain] REMOVED ? _check_sample
+t3toolbox/uniform_tucker_tensor_train.py:455 [class UniformTuckerTensorTrain] UMETHOD probe(ww)
+t3toolbox/uniform_tucker_tensor_train.py:489 [class UniformTuckerTensorTrain] REMOVED ? _check_sample
+t3toolbox/uniform_tucker_tensor_train.py:493 [class UniformTuckerTensorTrain] UMETHOD apply_corewise_transpose(ww, c)
+t3toolbox/uniform_tucker_tensor_train.py:533 [class UniformTuckerTensorTrain] REMOVED ? _check_sample
+t3toolbox/uniform_tucker_tensor_train.py:537 [class UniformTuckerTensorTrain] UMETHOD entries_corewise_transpose(index, c)
+t3toolbox/uniform_tucker_tensor_train.py:546 [class UniformTuckerTensorTrain] REMOVED ? _as_index
+t3toolbox/uniform_tucker_tensor_train.py:547 [class UniformTuckerTensorTrain] REMOVED ? _check_sample
+t3toolbox/uniform_tucker_tensor_train.py:551 [class UniformTuckerTensorTrain] UMETHOD probe_corewise_transpose(ww, c)
+t3toolbox/uniform_tucker_tensor_train.py:562 [class UniformTuckerTensorTrain] REMOVED ? _check_sample
+t3toolbox/uniform_tucker_tensor_train.py:567 [class UniformTuckerTensorTrain] UMETHOD probe_corewise_tangent(ww)
+t3toolbox/uniform_tucker_tensor_train.py:580 [class UniformTuckerTensorTrain] REMOVED ? _check_sample
+t3toolbox/uniform_tucker_tensor_train.py:584 [class UniformTuckerTensorTrain] UMETHOD probe_corewise_hessian(ww, c)
+t3toolbox/uniform_tucker_tensor_train.py:598 [class UniformTuckerTensorTrain] REMOVED ? _check_sample
+t3toolbox/uniform_tucker_tensor_train.py:603 [class UniformTuckerTensorTrain] UMETHOD apply_corewise_tangent(ww)
+t3toolbox/uniform_tucker_tensor_train.py:615 [class UniformTuckerTensorTrain] REMOVED ? _check_sample
+t3toolbox/uniform_tucker_tensor_train.py:619 [class UniformTuckerTensorTrain] UMETHOD apply_corewise_hessian(ww, c)
+t3toolbox/uniform_tucker_tensor_train.py:633 [class UniformTuckerTensorTrain] REMOVED ? _check_sample
+t3toolbox/uniform_tucker_tensor_train.py:638 [class UniformTuckerTensorTrain] UMETHOD entries_corewise_tangent(index)
+t3toolbox/uniform_tucker_tensor_train.py:648 [class UniformTuckerTensorTrain] REMOVED ? _as_index
+t3toolbox/uniform_tucker_tensor_train.py:649 [class UniformTuckerTensorTrain] REMOVED ? _check_sample
+t3toolbox/uniform_tucker_tensor_train.py:653 [class UniformTuckerTensorTrain] UMETHOD entries_corewise_hessian(index, c)
+t3toolbox/uniform_tucker_tensor_train.py:665 [class UniformTuckerTensorTrain] REMOVED ? _as_index
+t3toolbox/uniform_tucker_tensor_train.py:666 [class UniformTuckerTensorTrain] REMOVED ? _check_sample
+tests/_derivative_data.py:33 [code] REMOVED BACK is_packed
+tests/_fits.py:51 [class Fit] CONSUMER BACK local_model
+tests/_fits.py:58 [class Fit] CONSUMER BACK newton_cg
+tests/_fits.py:61 [class Fit] CONSUMER BACK gradient_descent
+tests/_fits.py:64 [class Fit] CONSUMER BACK mc_sgd
+tests/_fits.py:67 [class Fit] CONSUMER BACK adam
+tests/_fits.py:89 [code] BATCH BACK kind=?
+tests/_fits.py:110 [code] BATCH BACK kind=?
+tests/_fits.py:175 [code] CONSUMER BACK pack_batch
+tests/_fits.py:175 [code] REMOVED BACK pack_batch
+tests/_fits.py:239 [code] CONSUMER FRONT local_model
+tests/backend/test_curvature.py:978 [code] CONSUMER BACK query
+tests/backend/test_curvature.py:1037 [class _BlockSumApplyOracle] CONSUMER BACK query
+tests/backend/test_curvature.py:1039 [class _BlockSumApplyOracle] CONSUMER BACK query
+tests/backend/test_curvature.py:1043 [class _BlockSumApplyOracle] CONSUMER BACK query
+tests/backend/test_curvature.py:1098 [class TestExactLocalModel] BATCH BACK kind=apply
+tests/backend/test_curvature.py:1102 [class TestExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1122 [class TestExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1169 [class TestExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1203 [class TestExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1203 [class TestExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1219 [class TestExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1237 [class TestExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1243 [class TestExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1269 [class TestExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1276 [class TestExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1277 [class TestExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1292 [class TestExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1292 [class TestExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1317 [class TestExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1321 [class TestExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1328 [class TestExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1329 [class TestExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1348 [class TestExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1366 [class TestExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1369 [class TestExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1376 [class TestExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1378 [class TestExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1380 [class TestExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1383 [class TestExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1388 [class TestExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1391 [class TestExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1399 [class TestExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1410 [class TestExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1454 [code] CONSUMER ? local_model
+tests/backend/test_curvature.py:1501 [class TestPlainKindsExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1529 [class TestPlainKindsExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1529 [class TestPlainKindsExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1537 [class TestPlainKindsExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1551 [class TestPlainKindsExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1561 [class TestPlainKindsExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1566 [class TestPlainKindsExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1583 [class TestPlainKindsExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1620 [code] CONSUMER ? local_model
+tests/backend/test_curvature.py:1657 [class TestDerivativeKindsExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1684 [class TestDerivativeKindsExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1684 [class TestDerivativeKindsExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1692 [class TestDerivativeKindsExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1706 [class TestDerivativeKindsExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1716 [class TestDerivativeKindsExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1721 [class TestDerivativeKindsExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1738 [class TestDerivativeKindsExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1766 [class TestDerivativeKindsExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1771 [class TestDerivativeKindsExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1780 [class TestDerivativeKindsExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1797 [class TestCorewiseExact] CONSUMER ? local_model
+tests/backend/test_curvature.py:1797 [class TestCorewiseExact] CONSUMER ? local_model
+tests/backend/test_curvature.py:1807 [class TestCorewiseExact] CONSUMER ? local_model
+tests/backend/test_curvature.py:1826 [class TestCorewiseExact] CONSUMER ? local_model
+tests/backend/test_curvature.py:1827 [class TestCorewiseExact] CONSUMER ? local_model
+tests/backend/test_curvature.py:1833 [class TestCorewiseExact] CONSUMER ? local_model
+tests/backend/test_curvature.py:1838 [class TestCorewiseExact] CONSUMER ? local_model
+tests/backend/test_curvature.py:1851 [class TestFlatSlotsModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1851 [class TestFlatSlotsModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1872 [class TestFlatSlotsModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1891 [class TestFlatSlotsModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1894 [class TestFlatSlotsModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:1910 [class TestRequiredSixthOperation] BATCH BACK kind=apply
+tests/backend/test_curvature.py:1913 [class TestRequiredSixthOperation] CONSUMER ? local_model
+tests/backend/test_curvature.py:1914 [class TestRequiredSixthOperation] CONSUMER ? local_model
+tests/backend/test_curvature.py:1915 [class TestRequiredSixthOperation] CONSUMER ? local_model
+tests/backend/test_curvature.py:1916 [class TestRequiredSixthOperation] CONSUMER ? newton_cg
+tests/backend/test_curvature.py:1918 [class TestRequiredSixthOperation] CONSUMER ? local_model
+tests/backend/test_curvature.py:1918 [class TestRequiredSixthOperation] CONSUMER ? newton_cg
+tests/backend/test_curvature.py:1919 [class TestRequiredSixthOperation] CONSUMER ? newton_cg
+tests/backend/test_curvature.py:1945 [class TestRequiredSixthOperation] CONSUMER ? local_model
+tests/backend/test_curvature.py:1946 [class TestRequiredSixthOperation] CONSUMER ? local_model
+tests/backend/test_curvature.py:1953 [class TestRequiredSixthOperation] CONSUMER ? local_model
+tests/backend/test_curvature.py:1954 [class TestRequiredSixthOperation] CONSUMER ? local_model
+tests/backend/test_curvature.py:1957 [class TestRequiredSixthOperation] CONSUMER ? local_model
+tests/backend/test_curvature.py:2003 [code] CONSUMER ? newton_cg
+tests/backend/test_curvature.py:2025 [class TestExactNewtonRate] CONSUMER ? newton_cg
+tests/backend/test_curvature.py:2058 [class TestExactNewtonRate] CONSUMER ? newton_cg
+tests/backend/test_curvature.py:2089 [class TestExactNewtonRestart] CONSUMER ? newton_cg
+tests/backend/test_curvature.py:2092 [class TestExactNewtonRestart] CONSUMER ? newton_cg
+tests/backend/test_curvature.py:2125 [class TestExactNewtonFromNonMinimalPoints] CONSUMER ? local_model
+tests/backend/test_curvature.py:2137 [class TestExactNewtonFromNonMinimalPoints] CONSUMER ? newton_cg
+tests/backend/test_curvature.py:2314 [class TestSharedExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:2350 [class TestSharedExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:2370 [class TestSharedExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:2376 [class TestSharedExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:2384 [class TestSharedExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:2402 [class TestSharedExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:2438 [class TestSharedExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:2455 [class TestSharedExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:2460 [class TestSharedExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:2561 [class TestSharedExactLocalModel] CONSUMER ? local_model
+tests/backend/test_curvature.py:2587 [class TestSharedExactNewtonRestart] CONSUMER ? newton_cg
+tests/backend/test_curvature.py:2594 [class TestSharedExactNewtonRestart] CONSUMER ? newton_cg
+tests/backend/test_curvature.py:2614 [code] CONSUMER ? newton_cg
+tests/backend/test_optimizer_display.py:318 [code] BATCH BACK kind=?
+tests/backend/test_optimizer_display.py:321 [code] BATCH BACK kind=?
+tests/backend/test_optimizer_display.py:354 [class TestMakeNewtonDisplay] CONSUMER BACK make_newton_display
+tests/backend/test_optimizer_display.py:359 [class TestMakeNewtonDisplay] CONSUMER BACK newton_cg
+tests/backend/test_optimizer_display.py:373 [class TestMakeNewtonDisplay] CONSUMER BACK make_newton_display
+tests/backend/test_optimizer_display.py:374 [class TestMakeNewtonDisplay] CONSUMER BACK make_newton_display
+tests/backend/test_optimizer_display.py:441 [class TestMakeNewtonDisplay] BATCH BACK kind=?
+tests/backend/test_optimizer_display.py:525 [class TestMakeNewtonDisplay] CONSUMER BACK make_newton_display
+tests/backend/test_optimizer_display.py:529 [class TestMakeNewtonDisplay] CONSUMER BACK newton_cg
+tests/backend/test_optimizer_display.py:555 [class TestMakeNewtonDisplay] CONSUMER BACK make_newton_display
+tests/backend/test_optimizer_display.py:564 [class TestMakeNewtonDisplay] CONSUMER BACK newton_cg
+tests/backend/test_optimizer_display.py:585 [class TestMakeNewtonDisplay] CONSUMER BACK make_newton_display
+tests/backend/test_optimizer_display.py:595 [class TestMakeNewtonDisplay] CONSUMER BACK newton_cg
+tests/backend/test_optimizer_display.py:617 [class TestMakeNewtonDisplay] CONSUMER BACK make_newton_display
+tests/backend/test_optimizer_display.py:619 [class TestMakeNewtonDisplay] CONSUMER BACK newton_cg
+tests/backend/test_optimizer_display.py:631 [class TestMakeNewtonDisplay] CONSUMER BACK make_newton_display
+tests/backend/test_optimizer_display.py:632 [class TestMakeNewtonDisplay] CONSUMER BACK newton_cg
+tests/backend/test_optimizer_display.py:636 [class TestMakeNewtonDisplay] CONSUMER BACK newton_cg
+tests/backend/test_optimizer_display.py:688 [class TestMakeNewtonDisplay] CONSUMER BACK pack_batch
+tests/backend/test_optimizer_display.py:688 [class TestMakeNewtonDisplay] REMOVED BACK pack_batch
+tests/backend/test_optimizer_display.py:690 [class TestMakeNewtonDisplay] CONSUMER BACK make_newton_display
+tests/backend/test_optimizer_display.py:691 [class TestMakeNewtonDisplay] CONSUMER BACK newton_cg
+tests/backend/test_optimizer_display.py:707 [class TestMakeNewtonDisplay] CONSUMER BACK make_newton_display
+tests/backend/test_optimizer_display.py:708 [class TestMakeNewtonDisplay] CONSUMER BACK local_model
+tests/backend/test_optimizer_display.py:873 [class TestTimingDisplay] CONSUMER BACK make_newton_display
+tests/backend/test_optimizer_display.py:874 [class TestTimingDisplay] CONSUMER ? newton_cg
+tests/backend/test_optimizer_display.py:875 [class TestTimingDisplay] CONSUMER BACK make_newton_display
+tests/backend/test_optimizer_display.py:876 [class TestTimingDisplay] CONSUMER ? newton_cg
+tests/backend/test_optimizer_display.py:894 [class TestTimingDisplay] CONSUMER ? newton_cg
+tests/backend/test_optimizer_display.py:903 [class TestTimingDisplay] CONSUMER ? newton_cg
+tests/backend/test_optimizer_display.py:905 [class TestTimingDisplay] CONSUMER BACK make_newton_display
+tests/backend/test_optimizer_display.py:918 [class TestTimingDisplay] CONSUMER BACK make_newton_display
+tests/backend/test_optimizer_display.py:919 [class TestTimingDisplay] CONSUMER ? newton_cg
+tests/backend/test_optimizer_display.py:920 [class TestTimingDisplay] CONSUMER BACK make_newton_display
+tests/backend/test_optimizer_display.py:921 [class TestTimingDisplay] CONSUMER ? newton_cg
+tests/backend/test_optimizer_display.py:1007 [class TestSwitchDisplay] CONSUMER ? newton_cg
+tests/backend/test_optimizer_display.py:1018 [class TestSwitchDisplay] CONSUMER BACK make_newton_display
+tests/backend/test_optimizer_display.py:1023 [class TestSwitchDisplay] CONSUMER ? newton_cg
+tests/backend/test_optimizer_display.py:1044 [class TestSwitchDisplay] CONSUMER BACK make_newton_display
+tests/backend/test_optimizer_display.py:1045 [class TestSwitchDisplay] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:177 [class TestSteihaugCG] CONSUMER ? local_model
+tests/backend/test_optimizers.py:202 [class TestSteihaugCG] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:248 [class TestBackendOptimizers] CONSUMER ? local_model
+tests/backend/test_optimizers.py:283 [class TestBackendOptimizers] CONSUMER ? gradient_descent
+tests/backend/test_optimizers.py:304 [class TestBackendOptimizers] CONSUMER ? mc_sgd
+tests/backend/test_optimizers.py:308 [class TestBackendOptimizers] CONSUMER ? adam
+tests/backend/test_optimizers.py:338 [class TestBackendOptimizers] CONSUMER ? local_model
+tests/backend/test_optimizers.py:352 [class TestBackendOptimizers] CONSUMER BACK flat_draw
+tests/backend/test_optimizers.py:354 [class TestBackendOptimizers] CONSUMER BACK local_model
+tests/backend/test_optimizers.py:359 [class TestBackendOptimizers] CONSUMER ? mc_sgd
+tests/backend/test_optimizers.py:374 [class TestBackendOptimizers] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:406 [class TestBackendOptimizers] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:448 [class TestBackendOptimizers] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:463 [class TestBackendOptimizers] CONSUMER ? local_model
+tests/backend/test_optimizers.py:540 [class TestBackendOptimizers] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:556 [class TestBackendOptimizers] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:575 [class TestBackendOptimizers] CONSUMER ? local_model
+tests/backend/test_optimizers.py:575 [class TestBackendOptimizers] CONSUMER ? local_model
+tests/backend/test_optimizers.py:619 [class TestBackendOptimizers] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:633 [class TestBackendOptimizers] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:640 [class TestBackendOptimizers] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:649 [class TestBackendOptimizers] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:651 [class TestBackendOptimizers] CONSUMER ? gradient_descent
+tests/backend/test_optimizers.py:655 [class TestBackendOptimizers] CONSUMER ? gradient_descent
+tests/backend/test_optimizers.py:659 [class TestBackendOptimizers] CONSUMER ? gradient_descent
+tests/backend/test_optimizers.py:674 [class TestBackendOptimizers] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:688 [class TestBackendOptimizers] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:695 [class TestBackendOptimizers] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:729 [class TestBackendOptimizers] CONSUMER BACK flat_draw
+tests/backend/test_optimizers.py:732 [class TestBackendOptimizers] CONSUMER BACK local_model
+tests/backend/test_optimizers.py:733 [class TestBackendOptimizers] CONSUMER BACK local_model
+tests/backend/test_optimizers.py:746 [class TestBackendOptimizers] CONSUMER BACK local_model
+tests/backend/test_optimizers.py:753 [class TestBackendOptimizers] CONSUMER ? mc_sgd
+tests/backend/test_optimizers.py:755 [class TestBackendOptimizers] CONSUMER ? mc_sgd
+tests/backend/test_optimizers.py:780 [class TestBackendOptimizers] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:786 [class TestBackendOptimizers] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:789 [class TestBackendOptimizers] CONSUMER ? mc_sgd
+tests/backend/test_optimizers.py:793 [class TestBackendOptimizers] CONSUMER ? adam
+tests/backend/test_optimizers.py:804 [class TestBackendOptimizers] CONSUMER ? mc_sgd
+tests/backend/test_optimizers.py:822 [class TestBackendOptimizers] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:823 [class TestBackendOptimizers] CONSUMER ? mc_sgd
+tests/backend/test_optimizers.py:824 [class TestBackendOptimizers] CONSUMER ? adam
+tests/backend/test_optimizers.py:834 [class TestBackendOptimizers] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:901 [class _OffsetOracle] CONSUMER BACK query
+tests/backend/test_optimizers.py:924 [code] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:969 [class TestTrustRegionNewton] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:992 [class TestTrustRegionNewton] CONSUMER ? local_model
+tests/backend/test_optimizers.py:1000 [class TestTrustRegionNewton] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:1029 [class TestTrustRegionNewton] CONSUMER ? local_model
+tests/backend/test_optimizers.py:1039 [class TestTrustRegionNewton] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:1054 [class TestTrustRegionNewton] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:1064 [class TestTrustRegionNewton] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:1075 [class TestTrustRegionNewton] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:1089 [class TestTrustRegionNewton] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:1090 [class TestTrustRegionNewton] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:1104 [class TestTrustRegionNewton] CONSUMER ? local_model
+tests/backend/test_optimizers.py:1108 [class TestTrustRegionNewton] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:1125 [class TestTrustRegionNewton] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:1166 [class TestTrustRegionNewton] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:1171 [class TestTrustRegionNewton] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:1179 [class TestTrustRegionNewton] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:1187 [class TestTrustRegionNewton] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:1210 [class TestProblemContracts] BATCH BACK kind=apply
+tests/backend/test_optimizers.py:1213 [class TestProblemContracts] CONSUMER BACK local_model
+tests/backend/test_optimizers.py:1224 [class TestProblemContracts] CONSUMER ? local_model
+tests/backend/test_optimizers.py:1225 [class TestProblemContracts] CONSUMER ? local_model
+tests/backend/test_optimizers.py:1226 [class TestProblemContracts] CONSUMER ? local_model
+tests/backend/test_optimizers.py:1265 [class TestOracleSeam] CONSUMER BACK query
+tests/backend/test_optimizers.py:1270 [class TestOracleSeam] CONSUMER BACK query
+tests/backend/test_optimizers.py:1341 [class TestOracleSeam] CONSUMER ? mc_sgd
+tests/backend/test_optimizers.py:1357 [class TestOracleSeam] CONSUMER ? adam
+tests/backend/test_optimizers.py:1380 [class TestOracleSeam] CONSUMER BACK newton_cg
+tests/backend/test_optimizers.py:1409 [class TestOracleSeam] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:1444 [class TestOracleSeam] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:1467 [class TestOracleSeam] CONSUMER ? gradient_descent
+tests/backend/test_optimizers.py:1469 [class TestOracleSeam] CONSUMER ? gradient_descent
+tests/backend/test_optimizers.py:1494 [class TestOracleSeam] CONSUMER ? local_model
+tests/backend/test_optimizers.py:1502 [class TestOracleSeam] CONSUMER ? local_model
+tests/backend/test_optimizers.py:1524 [class TestOracleSeam] CONSUMER ? local_model
+tests/backend/test_optimizers.py:1573 [class TestOracleSeam] CONSUMER ? local_model
+tests/backend/test_optimizers.py:1583 [class TestOracleSeam] CONSUMER ? local_model
+tests/backend/test_optimizers.py:1604 [class TestOracleSeam] CONSUMER ? mc_sgd
+tests/backend/test_optimizers.py:1605 [class TestOracleSeam] CONSUMER ? adam
+tests/backend/test_optimizers.py:1615 [class TestOracleSeam] CONSUMER ? mc_sgd
+tests/backend/test_optimizers.py:1618 [class TestOracleSeam] CONSUMER ? local_model
+tests/backend/test_optimizers.py:1624 [class TestOracleSeam] CONSUMER ? local_model
+tests/backend/test_optimizers.py:1689 [class TestStackedPointIsRejected] CONSUMER ? gradient_descent
+tests/backend/test_optimizers.py:1690 [class TestStackedPointIsRejected] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:1691 [class TestStackedPointIsRejected] CONSUMER ? mc_sgd
+tests/backend/test_optimizers.py:1692 [class TestStackedPointIsRejected] CONSUMER ? adam
+tests/backend/test_optimizers.py:1702 [class TestStackedPointIsRejected] CONSUMER ? local_model
+tests/backend/test_optimizers.py:1708 [class TestStackedPointIsRejected] CONSUMER ? local_model
+tests/backend/test_optimizers.py:1716 [class TestStackedPointIsRejected] CONSUMER ? local_model
+tests/backend/test_optimizers.py:1718 [class TestStackedPointIsRejected] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:1728 [class TestStackedPointIsRejected] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:1757 [class TestWeightCombinations] CONSUMER ? local_model
+tests/backend/test_optimizers.py:1782 [class TestWeightCombinations] CONSUMER ? local_model
+tests/backend/test_optimizers.py:1932 [class TestNewtonTiming] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:1978 [class TestNewtonTiming] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:1979 [class TestNewtonTiming] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:1981 [class TestNewtonTiming] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:1984 [class TestNewtonTiming] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:2039 [class TestNewtonTiming] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:2090 [class TestNewtonTiming] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:2119 [class TestNewtonTiming] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:2220 [code] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:2286 [code] CONSUMER ? local_model
+tests/backend/test_optimizers.py:2319 [class TestSwitchNewton] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:2320 [class TestSwitchNewton] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:2350 [class TestSwitchNewton] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:2363 [class TestSwitchNewton] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:2364 [class TestSwitchNewton] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:2376 [class TestSwitchNewton] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:2377 [class TestSwitchNewton] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:2392 [class TestSwitchNewton] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:2398 [class TestSwitchNewton] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:2402 [class TestSwitchNewton] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:2433 [class TestSwitchNewton] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:2483 [class TestSwitchNewton] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:2504 [class TestSwitchNewton] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:2546 [class TestSwitchNewton] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:2576 [class TestSwitchNewton] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:2577 [class TestSwitchNewton] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:2598 [class TestSwitchNewton] CONSUMER ? local_model
+tests/backend/test_optimizers.py:2601 [class TestSwitchNewton] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:2652 [class TestSwitchNewton] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:2654 [class TestSwitchNewton] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:2655 [class TestSwitchNewton] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:2657 [class TestSwitchNewton] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:2662 [class TestSwitchNewton] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:2666 [class TestSwitchNewton] CONSUMER ? local_model
+tests/backend/test_optimizers.py:2668 [class TestSwitchNewton] CONSUMER ? local_model
+tests/backend/test_optimizers.py:2678 [class TestSwitchNewton] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:2697 [class TestSwitchNewton] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:2700 [class TestSwitchNewton] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:2710 [class TestSwitchNewton] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:2726 [class TestSwitchNewton] CONSUMER ? newton_cg
+tests/backend/test_optimizers.py:2732 [class TestSwitchNewton] CONSUMER ? newton_cg
+tests/backend/test_padded_start.py:312 [class TestFrameStructure] CONSUMER ? local_model
+tests/backend/test_padded_start.py:313 [class TestFrameStructure] CONSUMER ? local_model
+tests/backend/test_padded_start.py:326 [class TestFrameStructure] CONSUMER ? local_model
+tests/backend/test_padded_start.py:339 [class TestFrameStructure] CONSUMER ? local_model
+tests/backend/test_padded_start.py:345 [class TestFrameStructure] CONSUMER ? local_model
+tests/backend/test_padded_start.py:347 [class TestFrameStructure] CONSUMER ? local_model
+tests/backend/test_padded_start.py:349 [class TestFrameStructure] CONSUMER ? local_model
+tests/backend/test_padded_start.py:356 [class TestFrameStructure] CONSUMER ? local_model
+tests/backend/test_padded_start.py:366 [class TestNewtonKeywords] CONSUMER ? newton_cg
+tests/backend/test_padded_start.py:368 [class TestNewtonKeywords] CONSUMER ? newton_cg
+tests/backend/test_padded_start.py:380 [class TestNewtonKeywords] CONSUMER ? newton_cg
+tests/backend/test_padded_start.py:383 [class TestNewtonKeywords] CONSUMER ? newton_cg
+tests/backend/test_padded_start.py:384 [class TestNewtonKeywords] CONSUMER ? newton_cg
+tests/backend/test_padded_start.py:389 [class TestNewtonKeywords] CONSUMER ? gradient_descent
+tests/backend/test_padded_start.py:400 [class TestNewtonKeywords] CONSUMER ? newton_cg
+tests/backend/test_padded_start.py:409 [class TestNewtonKeywords] CONSUMER ? gradient_descent
+tests/backend/test_padded_start.py:410 [class TestNewtonKeywords] CONSUMER ? newton_cg
+tests/backend/test_padded_start.py:419 [class TestNewtonKeywords] CONSUMER ? newton_cg
+tests/backend/test_padded_start.py:440 [class TestNewtonKeywords] CONSUMER ? newton_cg
+tests/backend/test_padded_start.py:442 [class TestNewtonKeywords] CONSUMER ? newton_cg
+tests/backend/test_padded_start.py:444 [class TestNewtonKeywords] CONSUMER ? gradient_descent
+tests/backend/test_padded_start.py:447 [class TestNewtonKeywords] CONSUMER ? newton_cg
+tests/backend/test_padded_start.py:448 [class TestNewtonKeywords] CONSUMER ? newton_cg
+tests/backend/test_padded_start.py:461 [class TestNewtonKeywords] CONSUMER ? newton_cg
+tests/backend/test_padded_start.py:463 [class TestNewtonKeywords] CONSUMER ? gradient_descent
+tests/backend/test_padded_start.py:469 [class TestNewtonKeywords] CONSUMER ? newton_cg
+tests/backend/test_padded_start.py:472 [class TestNewtonKeywords] CONSUMER ? newton_cg
+tests/backend/test_padded_start.py:477 [class TestNewtonKeywords] CONSUMER ? newton_cg
+tests/backend/test_padded_start.py:547 [class TestSeamNumerics] CONSUMER ? local_model
+tests/backend/test_padded_start.py:547 [class TestSeamNumerics] CONSUMER ? local_model
+tests/backend/test_padded_start.py:562 [class TestSeamNumerics] CONSUMER ? newton_cg
+tests/backend/test_padded_start.py:792 [class TestNewtonTimingAtTheSeam] CONSUMER ? newton_cg
+tests/backend/test_padded_start.py:807 [class TestNewtonTimingAtTheSeam] CONSUMER ? newton_cg
+tests/backend/test_padded_start.py:814 [class TestNewtonTimingAtTheSeam] CONSUMER ? newton_cg
+tests/backend/test_padded_start.py:834 [class TestNewtonTimingAtTheSeam] CONSUMER ? gradient_descent
+tests/backend/test_padded_start.py:836 [class TestNewtonTimingAtTheSeam] CONSUMER ? newton_cg
+tests/backend/test_padded_start.py:838 [class TestNewtonTimingAtTheSeam] CONSUMER ? newton_cg
+tests/backend/test_padded_start.py:853 [class TestNewtonTimingAtTheSeam] CONSUMER ? newton_cg
+tests/backend/test_padded_start.py:859 [class TestNewtonTimingAtTheSeam] CONSUMER ? newton_cg
+tests/backend/test_padded_start.py:866 [class TestNewtonTimingAtTheSeam] CONSUMER ? newton_cg
+tests/backend/test_uniform_curvature.py:217 [code] CONSUMER BACK query
+tests/backend/test_uniform_curvature.py:546 [class TestUniformPlainKindsTwoHole] REMOVED BACK pack_if_ragged
+tests/backend/test_uniform_curvature.py:564 [code] CONSUMER BACK query
+tests/backend/test_uniform_curvature.py:575 [code] CONSUMER BACK local_model
+tests/backend/test_uniform_curvature.py:577 [code] CONSUMER BACK local_model
+tests/backend/test_uniform_curvature.py:584 [code] CONSUMER BACK local_model
+tests/backend/test_uniform_curvature.py:586 [code] CONSUMER BACK local_model
+tests/backend/test_uniform_curvature.py:605 [code] CONSUMER BACK pack_batch
+tests/backend/test_uniform_curvature.py:605 [code] REMOVED BACK pack_batch
+tests/backend/test_uniform_curvature.py:851 [class TestUniformExactLocalModel] CONSUMER ? local_model
+tests/backend/test_uniform_curvature.py:851 [class TestUniformExactLocalModel] CONSUMER ? local_model
+tests/backend/test_uniform_curvature.py:869 [class TestUniformExactLocalModel] CONSUMER ? local_model
+tests/backend/test_uniform_curvature.py:870 [class TestUniformExactLocalModel] CONSUMER ? local_model
+tests/backend/test_uniform_curvature.py:903 [class TestUniformExactLocalModel] CONSUMER ? local_model
+tests/backend/test_uniform_curvature.py:903 [class TestUniformExactLocalModel] CONSUMER ? local_model
+tests/backend/test_uniform_curvature.py:1077 [code] CONSUMER ? newton_cg
+tests/backend/test_uniform_curvature.py:1115 [class TestUniformExactNewton] CONSUMER ? newton_cg
+tests/backend/test_uniform_curvature.py:1119 [class TestUniformExactNewton] CONSUMER ? newton_cg
+tests/backend/test_uniform_curvature.py:1155 [class TestUniformExactNewton] CONSUMER ? newton_cg
+tests/backend/test_uniform_curvature.py:1161 [class TestUniformExactNewton] CONSUMER ? newton_cg
+tests/backend/test_uniform_curvature.py:1628 [class TestUniformSharedExactModel] CONSUMER BACK pack_batch
+tests/backend/test_uniform_curvature.py:1628 [class TestUniformSharedExactModel] REMOVED BACK pack_batch
+tests/backend/test_uniform_curvature.py:1664 [class TestUniformSharedExactModel] CONSUMER ? local_model
+tests/backend/test_uniform_curvature.py:1695 [class TestUniformSharedExactModel] CONSUMER ? local_model
+tests/backend/test_uniform_curvature.py:1725 [class TestUniformSharedExactModel] CONSUMER ? local_model
+tests/backend/test_uniform_curvature.py:1774 [class TestUniformSharedExactModel] CONSUMER ? local_model
+tests/backend/test_uniform_curvature.py:1774 [class TestUniformSharedExactModel] CONSUMER ? local_model
+tests/backend/test_uniform_curvature.py:1795 [code] CONSUMER ? newton_cg
+tests/backend/test_uniform_curvature.py:1831 [class TestUniformSharedExactNewton] CONSUMER ? newton_cg
+tests/backend/test_uniform_curvature.py:1834 [class TestUniformSharedExactNewton] CONSUMER ? newton_cg
+tests/backend/test_uniform_curvature.py:1849 [class TestUniformSharedExactNewton] CONSUMER ? newton_cg
+tests/backend/test_uniform_curvature.py:1851 [class TestUniformSharedExactNewton] CONSUMER ? newton_cg
+tests/backend/test_uniform_curvature.py:1875 [class TestUniformSharedExactNewton] CONSUMER ? newton_cg
+tests/backend/test_uniform_curvature.py:1878 [class TestUniformSharedExactNewton] CONSUMER ? newton_cg
+tests/backend/test_uniform_fitting.py:172 [class TestUniformProblem] CONSUMER ? local_model
+tests/backend/test_uniform_fitting.py:173 [class TestUniformProblem] CONSUMER ? local_model
+tests/backend/test_uniform_fitting.py:240 [class TestUniformOptimizers] CONSUMER ? gradient_descent
+tests/backend/test_uniform_fitting.py:241 [class TestUniformOptimizers] CONSUMER ? gradient_descent
+tests/backend/test_uniform_fitting.py:246 [class TestUniformOptimizers] CONSUMER ? newton_cg
+tests/backend/test_uniform_fitting.py:247 [class TestUniformOptimizers] CONSUMER ? newton_cg
+tests/backend/test_uniform_fitting.py:255 [class TestUniformOptimizers] CONSUMER ? mc_sgd
+tests/backend/test_uniform_fitting.py:256 [class TestUniformOptimizers] CONSUMER ? mc_sgd
+tests/backend/test_uniform_fitting.py:262 [class TestUniformOptimizers] CONSUMER ? adam
+tests/backend/test_uniform_fitting.py:313 [class TestUniformMinimalRank] CONSUMER ? local_model
+tests/backend/test_uniform_fitting.py:314 [class TestUniformMinimalRank] CONSUMER ? local_model
+tests/backend/test_uniform_fitting.py:333 [class TestUniformMinimalRank] CONSUMER ? gradient_descent
+tests/backend/test_uniform_fitting.py:358 [class TestPackSampleAndData] BATCH BACK kind=probe
+tests/backend/test_uniform_fitting.py:358 [class TestPackSampleAndData] CONSUMER BACK pack_batch
+tests/backend/test_uniform_fitting.py:358 [class TestPackSampleAndData] REMOVED BACK pack_batch
+tests/backend/test_uniform_fitting.py:368 [class TestPackSampleAndData] BATCH BACK kind=apply
+tests/backend/test_uniform_fitting.py:368 [class TestPackSampleAndData] CONSUMER BACK pack_batch
+tests/backend/test_uniform_fitting.py:368 [class TestPackSampleAndData] REMOVED BACK pack_batch
+tests/backend/test_uniform_fitting.py:390 [class TestSlackPaddedStart] CONSUMER ? newton_cg
+tests/backend/test_uniform_fitting.py:391 [class TestSlackPaddedStart] CONSUMER ? mc_sgd
+tests/backend/test_uniform_fitting.py:392 [class TestSlackPaddedStart] CONSUMER ? gradient_descent
+tests/backend/test_zero_reference.py:197 [class TestNonCollapse] CONSUMER ? local_model
+tests/backend/test_zero_reference.py:201 [class TestNonCollapse] CONSUMER ? newton_cg
+tests/backend/test_zero_reference.py:277 [class TestReferenceResolution] CONSUMER ? newton_cg
+tests/backend/test_zero_reference.py:279 [class TestReferenceResolution] CONSUMER ? newton_cg
+tests/backend/test_zero_reference.py:283 [class TestReferenceResolution] CONSUMER ? newton_cg
+tests/backend/test_zero_reference.py:285 [class TestReferenceResolution] CONSUMER ? gradient_descent
+tests/backend/test_zero_reference.py:287 [class TestReferenceResolution] CONSUMER ? newton_cg
+tests/backend/test_zero_reference.py:294 [class TestReferenceResolution] CONSUMER ? newton_cg
+tests/backend/test_zero_reference.py:295 [class TestReferenceResolution] CONSUMER ? newton_cg
+tests/backend/test_zero_reference.py:300 [class TestReferenceResolution] CONSUMER ? newton_cg
+tests/backend/test_zero_reference.py:302 [class TestReferenceResolution] CONSUMER ? gradient_descent
+tests/backend/test_zero_reference.py:309 [class TestReferenceResolution] CONSUMER ? newton_cg
+tests/backend/test_zero_reference.py:328 [class TestReferenceResolution] CONSUMER ? gradient_descent
+tests/backend/test_zero_reference.py:331 [class TestReferenceResolution] CONSUMER ? gradient_descent
+tests/backend/test_zero_reference.py:340 [class TestReferenceResolution] CONSUMER ? newton_cg
+tests/backend/test_zero_reference.py:345 [class TestReferenceResolution] CONSUMER ? newton_cg
+tests/backend/test_zero_reference.py:347 [class TestReferenceResolution] CONSUMER ? gradient_descent
+tests/backend/test_zero_reference.py:349 [class TestReferenceResolution] CONSUMER ? gradient_descent
+tests/backend/test_zero_reference.py:351 [class TestReferenceResolution] CONSUMER ? newton_cg
+tests/backend/test_zero_reference.py:359 [class TestReferenceResolution] CONSUMER ? local_model
+tests/backend/test_zero_reference.py:361 [class TestReferenceResolution] CONSUMER ? newton_cg
+tests/backend/test_zero_reference.py:371 [class TestReferenceResolution] CONSUMER ? local_model
+tests/backend/test_zero_reference.py:377 [class TestReferenceResolution] CONSUMER ? newton_cg
+tests/backend/test_zero_reference.py:382 [class TestReferenceResolution] CONSUMER ? newton_cg
+tests/backend/test_zero_reference.py:383 [class TestReferenceResolution] CONSUMER ? newton_cg
+tests/backend/test_zero_reference.py:424 [class TestLayerIndependence] CONSUMER ? newton_cg
+tests/backend/test_zero_reference.py:425 [class TestLayerIndependence] CONSUMER ? newton_cg
+tests/backend/test_zero_reference.py:435 [class TestLayerIndependence] CONSUMER ? newton_cg
+tests/backend/test_zero_reference.py:436 [class TestLayerIndependence] CONSUMER ? newton_cg
+tests/oracle_sweeps/sweep_exact.py:158 [code] CONSUMER FRONT local_model
+tests/oracle_sweeps/sweep_models.py:95 [code] CONSUMER FRONT local_model
+tests/oracle_sweeps/sweep_optimizers.py:70 [code] CONSUMER FRONT newton_cg
+tests/oracle_sweeps/sweep_optimizers.py:88 [code] CONSUMER FRONT gradient_descent
+tests/oracle_sweeps/sweep_optimizers.py:89 [code] CONSUMER FRONT gradient_descent
+tests/oracle_sweeps/sweep_optimizers.py:97 [code] CONSUMER FRONT mc_sgd
+tests/oracle_sweeps/sweep_optimizers.py:102 [code] CONSUMER FRONT adam
+tests/test_aligned_padded_frame_frontend.py:152 [class TestTwinsAreTheirBackendCalls] BATCH FRONT kind=probe
+tests/test_aligned_padded_frame_frontend.py:153 [class TestTwinsAreTheirBackendCalls] CONSUMER FRONT newton_cg
+tests/test_aligned_padded_frame_frontend.py:159 [class TestTwinsAreTheirBackendCalls] CONSUMER BACK pack_batch
+tests/test_aligned_padded_frame_frontend.py:159 [class TestTwinsAreTheirBackendCalls] REMOVED BACK pack_batch
+tests/test_aligned_padded_frame_frontend.py:160 [class TestTwinsAreTheirBackendCalls] CONSUMER BACK newton_cg
+tests/test_aligned_padded_frame_frontend.py:164 [class TestTwinsAreTheirBackendCalls] CONSUMER FRONT newton_cg
+tests/test_aligned_padded_frame_frontend.py:236 [class TestZeroOldPoint] CONSUMER FRONT newton_cg
+tests/test_aligned_padded_frame_frontend.py:253 [class TestNewtonValidation] CONSUMER FRONT newton_cg
+tests/test_block_sums.py:42 [code] REMOVED import pack_batch from t3toolbox.backend.uniform_fitting
+tests/test_block_sums.py:215 [class TestAgainstDenseSums] BATCH BACK kind=?
+tests/test_block_sums.py:217 [class TestAgainstDenseSums] CONSUMER BACK pack_batch
+tests/test_block_sums.py:217 [class TestAgainstDenseSums] REMOVED BACK pack_batch
+tests/test_block_sums.py:228 [class TestAgainstDenseSums] CONSUMER BACK query
+tests/test_block_sums.py:268 [class TestSharedData] BATCH BACK kind=?
+tests/test_block_sums.py:269 [class TestSharedData] BATCH BACK kind=?
+tests/test_block_sums.py:271 [class TestSharedData] CONSUMER BACK query
+tests/test_block_sums.py:276 [class TestSharedData] BATCH BACK kind=?
+tests/test_block_sums.py:276 [class TestSharedData] CONSUMER BACK query
+tests/test_block_sums.py:306 [class TestNoWeight] BATCH BACK kind=?
+tests/test_block_sums.py:306 [class TestNoWeight] CONSUMER BACK query
+tests/test_block_sums.py:331 [class TestTheScale] BATCH BACK kind=?
+tests/test_block_sums.py:346 [class TestTheScale] CONSUMER BACK query
+tests/test_data_metric.py:238 [class TestBatchMethod] BATCH BACK kind=?
+tests/test_data_metric.py:258 [class TestBatchMethod] BATCH BACK kind=apply
+tests/test_data_metric.py:260 [class TestBatchMethod] BATCH BACK kind=probe
+tests/test_data_metric.py:262 [class TestBatchMethod] BATCH BACK kind=entries
+tests/test_data_preparation.py:107 [class TestEqualizing] BATCH BACK kind=?
+tests/test_data_preparation.py:340 [class TestRescaleCoordinates] REMOVED ? unscale_coordinates
+tests/test_data_preparation.py:457 [class TestRescaleCoordinates] REMOVED ? unscale_coordinates
+tests/test_data_preparation.py:458 [class TestRescaleCoordinates] REMOVED ? unscale_coordinates
+tests/test_data_preparation.py:461 [class TestRescaleCoordinates] REMOVED ? unscale_coordinates
+tests/test_data_preparation.py:604 [class TestUniformUnscaleCoordinates] REMOVED ? unscale_coordinates
+tests/test_data_preparation.py:613 [class TestUniformUnscaleCoordinates] REMOVED ? unscale_coordinates
+tests/test_dispatch.py:59 [code] CONSUMER FRONT local_model
+tests/test_dispatch.py:666 [class TestDispatch] REMOVED ? unscale_coordinates
+tests/test_dispatch.py:670 [class TestDispatch] REMOVED ? unscale_coordinates
+tests/test_dispatch.py:672 [class TestDispatch] REMOVED ? unscale_coordinates
+tests/test_dispatch.py:842 [class TestDispatch] BATCH BACK kind=?
+tests/test_dispatch.py:915 [class TestDispatch] REMOVED import pack_batch from t3toolbox.backend.uniform_fitting
+tests/test_dispatch.py:919 [class TestDispatch] BATCH BACK kind=probe
+tests/test_dispatch.py:922 [class TestDispatch] CONSUMER BACK pack_batch
+tests/test_dispatch.py:922 [class TestDispatch] REMOVED BACK pack_batch
+tests/test_dispatch.py:927 [class TestDispatch] CONSUMER BACK query
+tests/test_dispatch.py:931 [class TestDispatch] CONSUMER BACK query
+tests/test_dispatch.py:935 [class TestDispatch] CONSUMER BACK query
+tests/test_dispatch.py:938 [class TestDispatch] CONSUMER BACK query
+tests/test_dispatch.py:940 [class TestDispatch] CONSUMER BACK query
+tests/test_dispatch.py:944 [class TestDispatch] CONSUMER BACK query
+tests/test_dispatch.py:1525 [class TestDispatch] CONSUMER ? local_model
+tests/test_dispatch.py:1563 [class TestDispatch] CONSUMER ? local_model
+tests/test_dispatch.py:1660 [class TestDispatch] CONSUMER ? local_model
+tests/test_dispatch.py:1726 [class TestDispatch] CONSUMER ? local_model
+tests/test_dispatch.py:1730 [class TestDispatch] CONSUMER ? local_model
+tests/test_dispatch.py:1755 [class TestDispatch] CONSUMER ? local_model
+tests/test_dispatch.py:1787 [class TestDispatch] CONSUMER ? local_model
+tests/test_dispatch.py:1790 [class TestDispatch] CONSUMER ? local_model
+tests/test_dispatch.py:1792 [class TestDispatch] CONSUMER ? local_model
+tests/test_dispatch.py:1794 [class TestDispatch] CONSUMER ? local_model
+tests/test_dispatch.py:1794 [class TestDispatch] CONSUMER ? local_model
+tests/test_dispatch.py:1895 [class TestDispatch] CONSUMER ? local_model
+tests/test_dispatch.py:1967 [class TestDispatch] CONSUMER ? local_model
+tests/test_dispatch.py:2004 [class TestDispatch] CONSUMER ? local_model
+tests/test_dispatch.py:2033 [class TestDispatch] CONSUMER ? newton_cg
+tests/test_dispatch.py:2038 [class TestDispatch] CONSUMER ? newton_cg
+tests/test_dispatch.py:2046 [class TestDispatch] CONSUMER FRONT newton_cg
+tests/test_dispatch.py:2099 [class TestDispatch] CONSUMER ? local_model
+tests/test_dispatch.py:2116 [class TestDispatch] CONSUMER ? local_model
+tests/test_dispatch.py:2131 [class TestDispatch] CONSUMER ? newton_cg
+tests/test_dispatch.py:2134 [class TestDispatch] CONSUMER ? newton_cg
+tests/test_dispatch.py:2142 [class TestDispatch] CONSUMER FRONT newton_cg
+tests/test_dispatch.py:2159 [class TestDispatch] CONSUMER FRONT newton_cg
+tests/test_dispatch.py:2174 [class TestDispatch] CONSUMER ? local_model
+tests/test_dispatch.py:2192 [class TestDispatch] CONSUMER ? local_model
+tests/test_dispatch.py:2228 [class TestDispatch] CONSUMER ? newton_cg
+tests/test_dispatch.py:2237 [class TestDispatch] CONSUMER ? newton_cg
+tests/test_dispatch.py:2239 [class TestDispatch] CONSUMER ? newton_cg
+tests/test_dispatch.py:2272 [class HalfOracle] CONSUMER BACK query
+tests/test_dispatch.py:2360 [class TestDispatch] CONSUMER FRONT local_model
+tests/test_dispatch.py:2787 [class TestDispatch] CONSUMER ? newton_cg
+tests/test_dispatch.py:2788 [class TestDispatch] CONSUMER ? newton_cg
+tests/test_dispatch.py:3457 [class TestPaddedStartSeam] CONSUMER ? newton_cg
+tests/test_dispatch.py:3553 [class TestNewtonTiming] CONSUMER ? newton_cg
+tests/test_dispatch.py:3568 [class TestNewtonTiming] CONSUMER ? newton_cg
+tests/test_dispatch.py:3573 [class TestNewtonTiming] CONSUMER ? newton_cg
+tests/test_dispatch.py:3583 [class TestNewtonTiming] CONSUMER ? newton_cg
+tests/test_dispatch.py:3609 [class TestNewtonTiming] CONSUMER ? newton_cg
+tests/test_dispatch.py:3672 [class TestSwitchNewton] CONSUMER ? newton_cg
+tests/test_dispatch.py:3724 [class TestSwitchNewton] CONSUMER ? newton_cg
+tests/test_dispatch.py:3726 [class TestSwitchNewton] CONSUMER ? newton_cg
+tests/test_dispatch.py:3730 [class TestSwitchNewton] CONSUMER ? newton_cg
+tests/test_dispatch.py:3735 [class TestSwitchNewton] CONSUMER ? newton_cg
+tests/test_dispatch.py:3740 [class TestSwitchNewton] CONSUMER ? newton_cg
+tests/test_dispatch.py:3835 [class TestAlignedPaddedFrameFrontend] CONSUMER FRONT newton_cg
+tests/test_fitting.py:66 [code] CONSUMER BACK pack_batch
+tests/test_fitting.py:66 [code] REMOVED BACK pack_batch
+tests/test_fitting.py:67 [code] CONSUMER BACK local_model
+tests/test_fitting.py:74 [code] CONSUMER FRONT local_model
+tests/test_fitting.py:80 [code] CONSUMER FRONT local_model
+tests/test_fitting.py:155 [code] BATCH FRONT kind=?
+tests/test_fitting.py:156 [code] CONSUMER FRONT local_model
+tests/test_fitting.py:210 [class TestLocalModel] CONSUMER FRONT local_model
+tests/test_fitting.py:230 [class TestLocalModel] BATCH FRONT kind=probe
+tests/test_fitting.py:233 [class TestLocalModel] CONSUMER FRONT local_model
+tests/test_fitting.py:234 [class TestLocalModel] CONSUMER FRONT local_model
+tests/test_fitting.py:496 [class TestResidualWeighting] BATCH FRONT kind=probe
+tests/test_fitting.py:496 [class TestResidualWeighting] CONSUMER FRONT local_model
+tests/test_fitting.py:499 [class TestResidualWeighting] BATCH FRONT kind=probe
+tests/test_fitting.py:499 [class TestResidualWeighting] CONSUMER FRONT local_model
+tests/test_fitting.py:520 [class TestPerModeWeightRowCount] CONSUMER FRONT local_model
+tests/test_fitting.py:521 [class TestPerModeWeightRowCount] BATCH FRONT kind=probe
+tests/test_fitting.py:523 [class TestPerModeWeightRowCount] CONSUMER FRONT local_model
+tests/test_fitting.py:524 [class TestPerModeWeightRowCount] BATCH FRONT kind=probe
+tests/test_fitting.py:528 [class TestPerModeWeightRowCount] CONSUMER FRONT local_model
+tests/test_fitting.py:529 [class TestPerModeWeightRowCount] BATCH FRONT kind=probe
+tests/test_fitting.py:609 [class TestUniformLayerLocalModel] BATCH FRONT kind=apply
+tests/test_fitting.py:611 [class TestUniformLayerLocalModel] CONSUMER FRONT local_model
+tests/test_fitting.py:613 [class TestUniformLayerLocalModel] CONSUMER FRONT local_model
+tests/test_fitting.py:621 [class TestUniformLayerLocalModel] BATCH FRONT kind=apply
+tests/test_fitting.py:622 [class TestUniformLayerLocalModel] CONSUMER FRONT local_model
+tests/test_fitting.py:636 [class TestFactoryValidation] CONSUMER FRONT local_model
+tests/test_fitting.py:637 [class TestFactoryValidation] BATCH FRONT kind=?
+tests/test_fitting.py:740 [class TestUniformBackendGeometryFromFrame] BATCH FRONT kind=probe
+tests/test_fitting.py:743 [class TestUniformBackendGeometryFromFrame] CONSUMER FRONT local_model
+tests/test_fitting.py:753 [class TestUniformBackendGeometryFromFrame] CONSUMER FRONT local_model
+tests/test_frontend_sampling.py:138 [class TestEachMethodIsItsBackendFunction] REMOVED BACK is_packed
+tests/test_jets.py:547 [class TestDerivativeData] BATCH BACK kind=?
+tests/test_least_squares_oracle.py:51 [code] REMOVED import pack_batch from t3toolbox.backend.uniform_fitting
+tests/test_least_squares_oracle.py:123 [class Fixture] BATCH BACK kind=?
+tests/test_least_squares_oracle.py:212 [class TestTheEngineAdditions] CONSUMER BACK query
+tests/test_least_squares_oracle.py:223 [class TestTheEngineAdditions] CONSUMER BACK query
+tests/test_least_squares_oracle.py:277 [class TestQuery] CONSUMER BACK query
+tests/test_least_squares_oracle.py:286 [class TestQuery] CONSUMER BACK query
+tests/test_least_squares_oracle.py:301 [class TestQuery] CONSUMER BACK pack_batch
+tests/test_least_squares_oracle.py:301 [class TestQuery] REMOVED BACK pack_batch
+tests/test_least_squares_oracle.py:314 [class TestQuery] REMOVED BACK is_packed
+tests/test_least_squares_oracle.py:316 [class TestQuery] CONSUMER BACK query
+tests/test_least_squares_oracle.py:317 [class TestQuery] CONSUMER BACK query
+tests/test_least_squares_oracle.py:335 [class TestTheResolutionDtype] BATCH BACK kind=apply
+tests/test_least_squares_oracle.py:336 [class TestTheResolutionDtype] CONSUMER BACK query
+tests/test_least_squares_oracle.py:351 [class TestTheCorewiseDirection] CONSUMER BACK query
+tests/test_least_squares_oracle.py:352 [class TestTheCorewiseDirection] CONSUMER BACK query
+tests/test_least_squares_oracle.py:354 [class TestTheCorewiseDirection] CONSUMER BACK query
+tests/test_least_squares_oracle.py:357 [class TestTheCorewiseDirection] CONSUMER BACK query
+tests/test_least_squares_oracle.py:361 [class TestTheCorewiseDirection] CONSUMER BACK query
+tests/test_least_squares_oracle.py:363 [class TestTheCorewiseDirection] CONSUMER BACK query
+tests/test_least_squares_oracle.py:377 [class TestTheMinibatchScale] CONSUMER BACK query
+tests/test_least_squares_oracle.py:381 [class TestTheMinibatchScale] CONSUMER BACK query
+tests/test_least_squares_oracle.py:398 [class TestTheMinibatchScale] CONSUMER BACK query
+tests/test_least_squares_oracle.py:399 [class TestTheMinibatchScale] CONSUMER BACK query
+tests/test_least_squares_oracle.py:457 [class TestTheBatch] CONSUMER BACK pack_batch
+tests/test_least_squares_oracle.py:457 [class TestTheBatch] REMOVED BACK pack_batch
+tests/test_least_squares_oracle.py:460 [class TestTheBatch] CONSUMER BACK pack_batch
+tests/test_least_squares_oracle.py:460 [class TestTheBatch] REMOVED BACK pack_batch
+tests/test_least_squares_oracle.py:462 [class TestTheBatch] CONSUMER BACK pack_batch
+tests/test_least_squares_oracle.py:462 [class TestTheBatch] REMOVED BACK pack_batch
+tests/test_least_squares_oracle.py:465 [class TestTheBatch] BATCH BACK kind=?
+tests/test_least_squares_oracle.py:505 [class TestTheBatch] BATCH BACK kind=probe
+tests/test_least_squares_oracle.py:540 [class TestTheBatchConstructor] BATCH BACK kind=?
+tests/test_least_squares_oracle.py:542 [class TestTheBatchConstructor] BATCH BACK kind=?
+tests/test_least_squares_oracle.py:544 [class TestTheBatchConstructor] BATCH BACK kind=?
+tests/test_least_squares_oracle.py:546 [class TestTheBatchConstructor] BATCH BACK kind=probe
+tests/test_least_squares_oracle.py:547 [class TestTheBatchConstructor] BATCH BACK kind=entries
+tests/test_least_squares_oracle.py:549 [class TestTheBatchConstructor] BATCH BACK kind=entries
+tests/test_least_squares_oracle.py:551 [class TestTheBatchConstructor] BATCH BACK kind=nonsense
+tests/test_least_squares_oracle.py:553 [class TestTheBatchConstructor] BATCH BACK kind=?
+tests/test_least_squares_oracle.py:555 [class TestTheBatchConstructor] BATCH BACK kind=?
+tests/test_least_squares_oracle.py:556 [class TestTheBatchConstructor] BATCH BACK kind=apply
+tests/test_least_squares_oracle.py:563 [class TestTheBatchConstructor] BATCH BACK kind=apply
+tests/test_least_squares_oracle.py:565 [class TestTheBatchConstructor] BATCH BACK kind=apply
+tests/test_least_squares_oracle.py:567 [class TestTheBatchConstructor] BATCH BACK kind=?
+tests/test_least_squares_oracle.py:568 [class TestTheBatchConstructor] BATCH BACK kind=apply
+tests/test_least_squares_oracle.py:583 [class TestTheBatchConstructor] BATCH BACK kind=apply
+tests/test_least_squares_oracle.py:585 [class TestTheBatchConstructor] BATCH BACK kind=apply
+tests/test_least_squares_oracle.py:598 [class TestTheBatchConstructor] BATCH BACK kind=?
+tests/test_manifold.py:997 [class TestStructuralTangentMismatch] CONSUMER FRONT local_model
+tests/test_manifold.py:998 [class TestStructuralTangentMismatch] BATCH FRONT kind=apply
+tests/test_optimizers_frontend.py:62 [class TestFrontendOptimizers] CONSUMER FRONT gradient_descent
+tests/test_optimizers_frontend.py:71 [class TestFrontendOptimizers] CONSUMER FRONT mc_sgd
+tests/test_optimizers_frontend.py:75 [class TestFrontendOptimizers] CONSUMER FRONT adam
+tests/test_optimizers_frontend.py:83 [class TestFrontendOptimizers] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:93 [class TestFrontendOptimizers] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:106 [class TestFrontendOptimizers] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:115 [class TestFrontendOptimizers] CONSUMER FRONT mc_sgd
+tests/test_optimizers_frontend.py:117 [class TestFrontendOptimizers] CONSUMER FRONT mc_sgd
+tests/test_optimizers_frontend.py:123 [class TestFrontendOptimizers] CONSUMER FRONT adam
+tests/test_optimizers_frontend.py:125 [class TestFrontendOptimizers] CONSUMER FRONT adam
+tests/test_optimizers_frontend.py:136 [class TestFrontendOptimizers] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:137 [class TestFrontendOptimizers] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:146 [class TestFrontendOptimizers] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:153 [class TestFrontendOptimizers] CONSUMER FRONT gradient_descent
+tests/test_optimizers_frontend.py:166 [class TestFrontendOptimizers] BATCH FRONT kind=probe
+tests/test_optimizers_frontend.py:167 [class TestFrontendOptimizers] BATCH FRONT kind=probe
+tests/test_optimizers_frontend.py:170 [class TestFrontendOptimizers] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:181 [class TestFrontendOptimizers] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:198 [class TestFrontendOptimizers] BATCH FRONT kind=apply
+tests/test_optimizers_frontend.py:205 [class TestFrontendOptimizers] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:224 [class TestFrontendOptimizers] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:236 [class TestFrontendOptimizers] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:245 [class TestFrontendOptimizers] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:248 [class TestFrontendOptimizers] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:272 [class TestFrontendUniformOptimizers] CONSUMER FRONT gradient_descent
+tests/test_optimizers_frontend.py:273 [class TestFrontendUniformOptimizers] CONSUMER FRONT gradient_descent
+tests/test_optimizers_frontend.py:282 [class TestFrontendUniformOptimizers] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:291 [class TestFrontendUniformOptimizers] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:305 [class TestFrontendUniformOptimizers] BATCH FRONT kind=probe
+tests/test_optimizers_frontend.py:306 [class TestFrontendUniformOptimizers] BATCH FRONT kind=probe
+tests/test_optimizers_frontend.py:309 [class TestFrontendUniformOptimizers] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:311 [class TestFrontendUniformOptimizers] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:330 [class TestFrontendUniformOptimizers] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:331 [class TestFrontendUniformOptimizers] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:334 [class TestFrontendUniformOptimizers] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:339 [class TestFrontendUniformOptimizers] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:344 [class TestFrontendUniformOptimizers] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:351 [class TestFrontendUniformOptimizers] CONSUMER FRONT mc_sgd
+tests/test_optimizers_frontend.py:355 [class TestFrontendUniformOptimizers] CONSUMER FRONT adam
+tests/test_optimizers_frontend.py:364 [class TestFrontendUniformOptimizers] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:366 [class TestFrontendUniformOptimizers] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:375 [class TestFrontendUniformOptimizers] CONSUMER FRONT gradient_descent
+tests/test_optimizers_frontend.py:398 [class TestReview20260822Frontend] CONSUMER FRONT adam
+tests/test_optimizers_frontend.py:403 [class TestReview20260822Frontend] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:408 [class TestReview20260822Frontend] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:411 [class TestReview20260822Frontend] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:415 [class TestReview20260822Frontend] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:416 [class TestReview20260822Frontend] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:438 [class TestFrontendHeadsAndKeywords] BATCH FRONT kind=apply
+tests/test_optimizers_frontend.py:472 [class TestFrontendHeadsAndKeywords] CONSUMER BACK local_model
+tests/test_optimizers_frontend.py:473 [class TestFrontendHeadsAndKeywords] CONSUMER FRONT local_model
+tests/test_optimizers_frontend.py:482 [class TestFrontendHeadsAndKeywords] CONSUMER FRONT gradient_descent
+tests/test_optimizers_frontend.py:483 [class TestFrontendHeadsAndKeywords] CONSUMER FRONT mc_sgd
+tests/test_optimizers_frontend.py:484 [class TestFrontendHeadsAndKeywords] CONSUMER FRONT adam
+tests/test_optimizers_frontend.py:485 [class TestFrontendHeadsAndKeywords] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:511 [class TestFrontendHeadsAndKeywords] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:520 [class TestFrontendHeadsAndKeywords] BATCH FRONT kind=apply
+tests/test_optimizers_frontend.py:521 [class TestFrontendHeadsAndKeywords] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:522 [class TestFrontendHeadsAndKeywords] CONSUMER FRONT gradient_descent
+tests/test_optimizers_frontend.py:531 [class TestFrontendHeadsAndKeywords] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:536 [class TestFrontendHeadsAndKeywords] CONSUMER BACK newton_cg
+tests/test_optimizers_frontend.py:568 [class TestFrontendHeadsAndKeywords] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:588 [class TestFrontendHeadsAndKeywords] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:601 [class TestFrontendHeadsAndKeywords] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:613 [class TestFrontendHeadsAndKeywords] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:616 [class TestFrontendHeadsAndKeywords] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:672 [code] CONSUMER BACK pack_batch
+tests/test_optimizers_frontend.py:672 [code] REMOVED BACK pack_batch
+tests/test_optimizers_frontend.py:697 [code] CONSUMER BACK newton_cg
+tests/test_optimizers_frontend.py:722 [code] CONSUMER BACK newton_cg
+tests/test_optimizers_frontend.py:747 [class TestFrontendExactNewton] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:750 [class TestFrontendExactNewton] CONSUMER BACK newton_cg
+tests/test_optimizers_frontend.py:758 [class TestFrontendExactNewton] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:761 [class TestFrontendExactNewton] CONSUMER BACK newton_cg
+tests/test_optimizers_frontend.py:777 [class TestFrontendExactNewton] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:778 [class TestFrontendExactNewton] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:797 [class TestFrontendExactNewton] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:837 [class TestFrontendExactNewton] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:845 [class TestFrontendExactNewton] CONSUMER BACK newton_cg
+tests/test_optimizers_frontend.py:864 [class TestFrontendExactNewton] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:872 [class TestFrontendExactNewton] CONSUMER BACK newton_cg
+tests/test_optimizers_frontend.py:876 [class TestFrontendExactNewton] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:919 [class TestFrontendExactNewtonPlainKinds] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:921 [class TestFrontendExactNewtonPlainKinds] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:926 [class TestFrontendExactNewtonPlainKinds] CONSUMER BACK newton_cg
+tests/test_optimizers_frontend.py:932 [class TestFrontendExactNewtonPlainKinds] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:934 [class TestFrontendExactNewtonPlainKinds] CONSUMER BACK newton_cg
+tests/test_optimizers_frontend.py:977 [class TestFrontendExactNewtonDerivativeKinds] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:979 [class TestFrontendExactNewtonDerivativeKinds] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:985 [class TestFrontendExactNewtonDerivativeKinds] CONSUMER BACK newton_cg
+tests/test_optimizers_frontend.py:991 [class TestFrontendExactNewtonDerivativeKinds] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:993 [class TestFrontendExactNewtonDerivativeKinds] CONSUMER BACK newton_cg
+tests/test_optimizers_frontend.py:1010 [code] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:1078 [class TestFrontendSwitchNewton] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:1091 [class TestFrontendSwitchNewton] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:1097 [class TestFrontendSwitchNewton] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:1104 [class TestFrontendSwitchNewton] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:1125 [class TestFrontendSwitchNewton] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:1128 [class TestFrontendSwitchNewton] CONSUMER BACK newton_cg
+tests/test_optimizers_frontend.py:1160 [class TestReview4aChecks] BATCH FRONT kind=apply
+tests/test_optimizers_frontend.py:1175 [class TestReview4aChecks] CONSUMER FRONT local_model
+tests/test_optimizers_frontend.py:1180 [class TestReview4aChecks] CONSUMER FRONT local_model
+tests/test_optimizers_frontend.py:1197 [class TestReview4aChecks] CONSUMER FRONT local_model
+tests/test_optimizers_frontend.py:1199 [class TestReview4aChecks] CONSUMER FRONT local_model
+tests/test_optimizers_frontend.py:1213 [class TestReview4aChecks] CONSUMER FRONT local_model
+tests/test_optimizers_frontend.py:1214 [class TestReview4aChecks] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:1235 [class TestReview4aChecks] BATCH FRONT kind=apply
+tests/test_optimizers_frontend.py:1236 [class TestReview4aChecks] CONSUMER BACK pack_batch
+tests/test_optimizers_frontend.py:1236 [class TestReview4aChecks] REMOVED BACK pack_batch
+tests/test_optimizers_frontend.py:1241 [class TestReview4aChecks] REMOVED FRONT prepare_batch
+tests/test_optimizers_frontend.py:1246 [class TestReview4aChecks] REMOVED FRONT prepare_batch
+tests/test_optimizers_frontend.py:1253 [class TestReview4aChecks] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:1254 [class TestReview4aChecks] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:1270 [class TestReview4aChecks] CONSUMER FRONT local_model
+tests/test_optimizers_frontend.py:1461 [class TestTheTranslation] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:1464 [class TestTheTranslation] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:1467 [class TestTheTranslation] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:1477 [class TestTheTranslation] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:1486 [class TestTheTranslation] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:1492 [class TestTheTranslation] CONSUMER FRONT mc_sgd
+tests/test_optimizers_frontend.py:1495 [class TestTheTranslation] CONSUMER FRONT mc_sgd
+tests/test_optimizers_frontend.py:1499 [class TestTheTranslation] CONSUMER FRONT mc_sgd
+tests/test_optimizers_frontend.py:1504 [class TestTheTranslation] CONSUMER FRONT adam
+tests/test_optimizers_frontend.py:1510 [class TestTheTranslation] CONSUMER FRONT gradient_descent
+tests/test_optimizers_frontend.py:1512 [class TestTheTranslation] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:1513 [class TestTheTranslation] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:1580 [class TestTheTranslation] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:1604 [class TestOneKindAndOrderPerFit] BATCH FRONT kind=apply
+tests/test_optimizers_frontend.py:1606 [class TestOneKindAndOrderPerFit] BATCH FRONT kind=apply
+tests/test_optimizers_frontend.py:1607 [class TestOneKindAndOrderPerFit] BATCH FRONT kind=probe
+tests/test_optimizers_frontend.py:1615 [class TestOneKindAndOrderPerFit] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:1617 [class TestOneKindAndOrderPerFit] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:1628 [class TestOneKindAndOrderPerFit] CONSUMER FRONT mc_sgd
+tests/test_optimizers_frontend.py:1632 [class TestOneKindAndOrderPerFit] CONSUMER FRONT mc_sgd
+tests/test_optimizers_frontend.py:1675 [class TestFrontendOnlyAndUserOracles] BATCH FRONT kind=probe
+tests/test_optimizers_frontend.py:1676 [class TestFrontendOnlyAndUserOracles] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:1685 [class TestFrontendOnlyAndUserOracles] BATCH FRONT kind=apply
+tests/test_optimizers_frontend.py:1694 [class TestFrontendOnlyAndUserOracles] CONSUMER FRONT mc_sgd
+tests/test_optimizers_frontend.py:1696 [class TestFrontendOnlyAndUserOracles] CONSUMER FRONT adam
+tests/test_optimizers_frontend.py:1704 [class TestFrontendOnlyAndUserOracles] CONSUMER FRONT mc_sgd
+tests/test_optimizers_frontend.py:1732 [class TestFrontendOnlyAndUserOracles] CONSUMER FRONT newton_cg
+tests/test_optimizers_frontend.py:1739 [class TestFrontendOnlyAndUserOracles] CONSUMER BACK newton_cg
+tests/test_oracle_data_space.py:48 [code] REMOVED import pack_batch from t3toolbox.backend.uniform_fitting
+tests/test_oracle_data_space.py:167 [class TestCheckBatch] BATCH BACK kind=?
+tests/test_oracle_data_space.py:168 [class TestCheckBatch] BATCH BACK kind=?
+tests/test_oracle_data_space.py:169 [class TestCheckBatch] BATCH BACK kind=?
+tests/test_oracle_data_space.py:173 [class TestCheckBatch] BATCH BACK kind=?
+tests/test_oracle_data_space.py:175 [class TestCheckBatch] BATCH BACK kind=?
+tests/test_oracle_data_space.py:177 [class TestCheckBatch] BATCH BACK kind=?
+tests/test_oracle_data_space.py:179 [class TestCheckBatch] BATCH BACK kind=?
+tests/test_oracle_data_space.py:181 [class TestCheckBatch] BATCH BACK kind=?
+tests/test_oracle_data_space.py:183 [class TestCheckBatch] BATCH BACK kind=?
+tests/test_oracle_data_space.py:207 [class TestCheckBatch] BATCH BACK kind=?
+tests/test_oracle_data_space.py:224 [class TestCheckBatch] BATCH BACK kind=?
+tests/test_oracle_data_space.py:282 [class TestTake] BATCH BACK kind=?
+tests/test_oracle_data_space.py:304 [class TestTake] BATCH BACK kind=probe
+tests/test_oracle_data_space.py:317 [class TestTake] BATCH BACK kind=apply
+tests/test_oracle_data_space.py:346 [class TestPacking] BATCH BACK kind=probe
+tests/test_oracle_data_space.py:346 [class TestPacking] CONSUMER BACK pack_batch
+tests/test_oracle_data_space.py:346 [class TestPacking] REMOVED BACK pack_batch
+tests/test_oracle_data_space.py:352 [class TestPacking] CONSUMER BACK pack_batch
+tests/test_oracle_data_space.py:352 [class TestPacking] REMOVED BACK pack_batch
+tests/test_oracle_data_space.py:363 [class TestPacking] BATCH BACK kind=?
+tests/test_oracle_data_space.py:363 [class TestPacking] CONSUMER BACK pack_batch
+tests/test_oracle_data_space.py:363 [class TestPacking] REMOVED BACK pack_batch
+tests/test_oracle_data_space.py:381 [class TestPacking] BATCH BACK kind=probe
+tests/test_oracle_data_space.py:383 [class TestPacking] BATCH BACK kind=probe
+tests/test_oracle_data_space.py:386 [class TestPacking] BATCH BACK kind=probe
+tests/test_oracle_data_space.py:388 [class TestPacking] BATCH BACK kind=probe
+tests/test_oracle_data_space.py:393 [class TestPacking] CONSUMER BACK pack_batch
+tests/test_oracle_data_space.py:393 [class TestPacking] REMOVED BACK pack_batch
+tests/test_oracle_data_space.py:413 [class TestPacking] BATCH BACK kind=probe
+tests/test_oracle_data_space.py:414 [class TestPacking] CONSUMER BACK pack_batch
+tests/test_oracle_data_space.py:414 [class TestPacking] REMOVED BACK pack_batch
+tests/test_oracle_data_space.py:424 [class TestPacking] CONSUMER BACK query
+tests/test_oracle_data_space.py:425 [class TestPacking] CONSUMER BACK query
+tests/test_oracle_data_space.py:467 [class TestFResolution] BATCH BACK kind=?
+tests/test_oracle_data_space.py:476 [class TestFResolution] CONSUMER BACK pack_batch
+tests/test_oracle_data_space.py:476 [class TestFResolution] REMOVED BACK pack_batch
+tests/test_oracle_data_space.py:479 [class TestFResolution] CONSUMER BACK query
+tests/test_oracle_data_space.py:490 [class TestFResolution] BATCH BACK kind=apply
+tests/test_oracle_data_space.py:492 [class TestFResolution] CONSUMER BACK query
+tests/test_oracle_data_space.py:493 [class TestFResolution] CONSUMER BACK query
+tests/test_oracle_data_space.py:496 [class TestFResolution] CONSUMER BACK query
+tests/test_oracle_data_space.py:521 [class TestTheOraclesOwnSums] BATCH BACK kind=probe
+tests/test_oracle_data_space.py:522 [class TestTheOraclesOwnSums] CONSUMER BACK pack_batch
+tests/test_oracle_data_space.py:522 [class TestTheOraclesOwnSums] REMOVED BACK pack_batch
+tests/test_oracle_data_space.py:536 [class TestTheOraclesOwnSums] CONSUMER BACK query
+tests/test_oracle_data_space.py:537 [class TestTheOraclesOwnSums] CONSUMER BACK pack_batch
+tests/test_oracle_data_space.py:537 [class TestTheOraclesOwnSums] CONSUMER BACK query
+tests/test_oracle_data_space.py:537 [class TestTheOraclesOwnSums] REMOVED BACK pack_batch
+tests/test_oracle_data_space.py:540 [class TestTheOraclesOwnSums] CONSUMER BACK query
+tests/test_oracle_data_space.py:562 [class TestTheOraclesOwnSums] BATCH BACK kind=probe
+tests/test_oracle_data_space.py:563 [class TestTheOraclesOwnSums] CONSUMER BACK pack_batch
+tests/test_oracle_data_space.py:563 [class TestTheOraclesOwnSums] REMOVED BACK pack_batch
+tests/test_oracle_data_space.py:585 [class TestTheOraclesOwnSums] CONSUMER BACK query
+tests/test_oracle_data_space.py:586 [class TestTheOraclesOwnSums] CONSUMER BACK query
+tests/test_oracle_data_space.py:593 [class TestTheOraclesOwnSums] CONSUMER BACK query
+tests/test_oracle_data_space.py:638 [class TestAZeroWeightDeletesASample] BATCH BACK kind=?
+tests/test_oracle_data_space.py:639 [class TestAZeroWeightDeletesASample] BATCH BACK kind=?
+tests/test_oracle_data_space.py:642 [class TestAZeroWeightDeletesASample] CONSUMER BACK query
+tests/test_oracle_data_space.py:646 [class TestAZeroWeightDeletesASample] CONSUMER BACK pack_batch
+tests/test_oracle_data_space.py:646 [class TestAZeroWeightDeletesASample] REMOVED BACK pack_batch
+tests/test_oracle_data_space.py:647 [class TestAZeroWeightDeletesASample] CONSUMER BACK pack_batch
+tests/test_oracle_data_space.py:647 [class TestAZeroWeightDeletesASample] REMOVED BACK pack_batch
+tests/test_oracle_data_space.py:650 [class TestAZeroWeightDeletesASample] CONSUMER BACK query
+tests/test_oracle_data_space.py:651 [class TestAZeroWeightDeletesASample] CONSUMER BACK query
+tests/test_oracle_data_space.py:657 [class TestAZeroWeightDeletesASample] BATCH BACK kind=?
+tests/test_oracle_data_space.py:659 [class TestAZeroWeightDeletesASample] CONSUMER BACK pack_batch
+tests/test_oracle_data_space.py:659 [class TestAZeroWeightDeletesASample] REMOVED BACK pack_batch
+tests/test_oracle_data_space.py:660 [class TestAZeroWeightDeletesASample] CONSUMER BACK query
+tests/test_oracle_data_space.py:692 [class TestStackedDataAreSeparateFits] BATCH BACK kind=?
+tests/test_oracle_data_space.py:692 [class TestStackedDataAreSeparateFits] CONSUMER BACK query
+tests/test_oracle_data_space.py:697 [class TestStackedDataAreSeparateFits] BATCH BACK kind=?
+tests/test_oracle_data_space.py:699 [class TestStackedDataAreSeparateFits] CONSUMER BACK query
+tests/test_oracle_data_space.py:706 [class TestStackedDataAreSeparateFits] BATCH BACK kind=?
+tests/test_oracle_data_space.py:709 [class TestStackedDataAreSeparateFits] CONSUMER BACK query
+tests/test_oracle_data_space.py:712 [class TestStackedDataAreSeparateFits] BATCH BACK kind=?
+tests/test_oracle_data_space.py:713 [class TestStackedDataAreSeparateFits] CONSUMER BACK pack_batch
+tests/test_oracle_data_space.py:713 [class TestStackedDataAreSeparateFits] CONSUMER BACK query
+tests/test_oracle_data_space.py:713 [class TestStackedDataAreSeparateFits] REMOVED BACK pack_batch
+tests/test_oracle_data_space.py:715 [class TestStackedDataAreSeparateFits] CONSUMER BACK query
+tests/test_oracle_data_space.py:761 [class TestUnbiasedOverEverySubset] BATCH BACK kind=?
+tests/test_oracle_data_space.py:762 [class TestUnbiasedOverEverySubset] CONSUMER BACK query
+tests/test_oracle_data_space.py:776 [class TestUnbiasedOverEverySubset] CONSUMER BACK query
+tests/test_ragged_sequences.py:36 [code] REMOVED import pack_batch from t3toolbox.backend.uniform_fitting
+tests/test_ragged_sequences.py:252 [code] BATCH BACK kind=entries
+tests/test_ragged_sequences.py:340 [code] BATCH BACK kind=entries
+tests/test_ragged_sequences.py:342 [code] BATCH BACK kind=entries
+tests/test_ragged_sequences.py:380 [code] BATCH BACK kind=probe
+tests/test_ragged_sequences.py:579 [class TestTheBatchReadsAnIndexInItsForm] BATCH BACK kind=entries
+tests/test_ragged_sequences.py:586 [class TestTheBatchReadsAnIndexInItsForm] CONSUMER BACK pack_batch
+tests/test_ragged_sequences.py:586 [class TestTheBatchReadsAnIndexInItsForm] REMOVED BACK pack_batch
+tests/test_ragged_sequences.py:591 [class TestTheBatchReadsAnIndexInItsForm] CONSUMER BACK pack_batch
+tests/test_ragged_sequences.py:591 [class TestTheBatchReadsAnIndexInItsForm] REMOVED BACK pack_batch
+tests/test_ragged_sequences.py:597 [class TestTheBatchReadsAnIndexInItsForm] BATCH BACK kind=entries
+tests/test_ragged_sequences.py:597 [class TestTheBatchReadsAnIndexInItsForm] CONSUMER BACK pack_batch
+tests/test_ragged_sequences.py:597 [class TestTheBatchReadsAnIndexInItsForm] REMOVED BACK pack_batch
+tests/test_ragged_sequences.py:618 [class TestTheBatchReadsAnIndexInItsForm] BATCH BACK kind=?
+tests/test_ragged_sequences.py:623 [class TestTheBatchReadsAnIndexInItsForm] CONSUMER BACK query
+tests/test_ragged_sequences.py:629 [class TestTheBatchReadsAnIndexInItsForm] BATCH BACK kind=entries
+tests/test_ragged_sequences.py:630 [class TestTheBatchReadsAnIndexInItsForm] CONSUMER BACK query
+tests/test_ragged_sequences.py:639 [class TestTheBatchReadsAnIndexInItsForm] BATCH BACK kind=entries
+tests/test_ragged_sequences.py:667 [class TestAFitOfAnIndexWithListMembers] CONSUMER FRONT newton_cg
+tests/test_ragged_sequences.py:668 [class TestAFitOfAnIndexWithListMembers] BATCH BACK kind=entries
+tests/test_ragged_sequences.py:709 [class TestTheUniformLayer] BATCH BACK kind=entries
+tests/test_ragged_sequences.py:712 [class TestTheUniformLayer] CONSUMER BACK query
+tests/test_ragged_sequences.py:715 [class TestTheUniformLayer] CONSUMER FRONT newton_cg
+tests/test_ragged_sequences.py:755 [class TestTheReleasedCallForm] CONSUMER FRONT newton_cg
+tests/test_ragged_sequences.py:776 [class TestTheReleasedCallForm] CONSUMER FRONT newton_cg
+tests/test_sampling_definitions.py:1592 [doctest] UNPARSED invalid syntax (<unknown>, line 1)
+tests/test_sampling_typed.py:317 [class TestTheOracle] BATCH BACK kind=?
+tests/test_sampling_typed.py:319 [class TestTheOracle] CONSUMER BACK query
+tests/test_sampling_typed.py:363 [class TestTheOracle] CONSUMER BACK query
+tests/test_sampling_typed.py:381 [class TestTheOracle] CONSUMER BACK query
+tests/test_sampling_uniform.py:127 [class UniformCase] REMOVED BACK pack_if_ragged
+tests/test_sampling_uniform.py:149 [class UniformCase] REMOVED BACK pack_if_ragged
+tests/test_sampling_uniform.py:331 [class TestPackedJets] REMOVED BACK pack_if_ragged
+tests/test_sampling_uniform.py:349 [class TestPackedJets] REMOVED BACK pack_if_ragged
+tests/test_sharing.py:956 [class TestSharedGeometry] CONSUMER FRONT newton_cg
+tests/test_sharing.py:967 [class TestSharedGeometry] CONSUMER FRONT adam
+tests/test_sharing.py:1069 [class TestSharedContinuation] CONSUMER FRONT newton_cg
+tests/test_sharing.py:1088 [class TestSharedContinuation] CONSUMER FRONT newton_cg
+tests/test_sharing.py:1286 [class TestUniformSharedGeometry] CONSUMER FRONT gradient_descent
+tests/test_sharing.py:1287 [class TestUniformSharedGeometry] CONSUMER FRONT gradient_descent
+tests/test_sharing.py:1296 [class TestUniformSharedGeometry] CONSUMER FRONT gradient_descent
+tests/test_sharing.py:1297 [class TestUniformSharedGeometry] CONSUMER FRONT gradient_descent
+tests/test_sharing.py:1304 [class TestUniformSharedGeometry] CONSUMER FRONT newton_cg
+tests/test_sharing.py:1366 [class TestUniformSharedGeometry] CONSUMER FRONT gradient_descent
+tests/test_sharing.py:1369 [class TestUniformSharedGeometry] CONSUMER FRONT gradient_descent
+tests/test_sharing.py:1457 [code] BATCH FRONT kind=apply
+tests/test_sharing.py:1457 [code] CONSUMER FRONT local_model
+tests/test_transposes_typed.py:251 [class TestTheGradientOfAWeightedFit] BATCH BACK kind=?
+tests/test_type_laws.py:83 [class TestDataMetric] BATCH BACK kind=?

@@ -1,0 +1,217 @@
+before: 2074 nodes; {'PASSED': 2066, 'SKIPPED': 7, 'SUBPASSED': 96054, 'XFAIL': 1}
+after: 2081 nodes; {'PASSED': 2073, 'SKIPPED': 7, 'SUBPASSED': 96163, 'XFAIL': 1}
+ONLY IN after: tests/test_junk_coverage.py::TestJunkCases::test_the_frontend
+ONLY IN after: tests/test_junk_coverage.py::TestJunkCases::test_the_junk_landed
+ONLY IN after: tests/test_junk_coverage.py::TestJunkCases::test_the_surface
+ONLY IN after: tests/test_junk_coverage.py::TestTheHelpersJunk::test_each_helper_junks_its_padding
+ONLY IN after: tests/test_junk_coverage.py::TestTheRegistry::test_a_new_public_function_is_caught
+ONLY IN after: tests/test_junk_coverage.py::TestTheRegistry::test_every_known_row_has_its_reason_fix_and_owner
+ONLY IN after: tests/test_junk_coverage.py::TestTheRegistry::test_every_name_has_a_case
+DIFFERS: tests/test_sampling_uniform.py::TestEquivalence::test_the_maximal_case_of_each_kind outcome {'PASSED': 1} -> {'PASSED': 1}; subtests 103 -> 103
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'H_tilde'"): 1 -> 0
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'H_tilde'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'H_tilde_dot'"): 1 -> 0
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'H_tilde_dot'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'Jp'"): 1 -> 0
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'Jp'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'Jp_norm_sq'"): 1 -> 0
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'Jp_norm_sq'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'JtJp'"): 1 -> 0
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'JtJp'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'Kp'"): 1 -> 0
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'Kp'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'V_tilde'"): 1 -> 0
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'V_tilde'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'V_tilde_dot'"): 1 -> 0
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'V_tilde_dot'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'eta'"): 1 -> 0
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'eta'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'eta_D'"): 1 -> 0
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'eta_D'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'eta_D_dot'"): 1 -> 0
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'eta_D_dot'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'eta_D_tilde'"): 1 -> 0
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'eta_D_tilde'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'eta_D_tilde_dot'"): 1 -> 0
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'eta_D_tilde_dot'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'eta_tilde'"): 1 -> 0
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'eta_tilde'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'f'"): 1 -> 0
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'f'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'g'"): 1 -> 0
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'g'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'mu'"): 1 -> 0
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'mu'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'mu_R_dot'"): 1 -> 0
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'mu_R_dot'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'mu_dot'"): 1 -> 0
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'mu_dot'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'nu'"): 1 -> 0
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'nu'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'nu_L'"): 1 -> 0
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'nu_L'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'nu_L_dot'"): 1 -> 0
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'nu_L_dot'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'nu_L_tilde'"): 1 -> 0
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'nu_L_tilde'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'nu_L_tilde_dot'"): 1 -> 0
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'nu_L_tilde_dot'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'nu_tilde'"): 1 -> 0
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'nu_tilde'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'r'"): 1 -> 0
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'r'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'r_block_sumsq'"): 1 -> 0
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'r_block_sumsq'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'w'"): 1 -> 0
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'w'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'w_tilde'"): 1 -> 0
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'w_tilde'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'xi'"): 1 -> 0
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'xi'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'xi_U_dot'"): 1 -> 0
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'xi_U_dot'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'xi_dot'"): 1 -> 0
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'xi_dot'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'z'"): 1 -> 0
+    SUBPASSED (kind="'apply'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'z'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'H_tilde'"): 1 -> 0
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'H_tilde'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'H_tilde_dot'"): 1 -> 0
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'H_tilde_dot'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'Jp'"): 1 -> 0
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'Jp'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'Jp_norm_sq'"): 1 -> 0
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'Jp_norm_sq'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'JtJp'"): 1 -> 0
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'JtJp'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'Kp'"): 1 -> 0
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'Kp'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'V_tilde'"): 1 -> 0
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'V_tilde'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'V_tilde_dot'"): 1 -> 0
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'V_tilde_dot'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'eta'"): 1 -> 0
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'eta'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'eta_D'"): 1 -> 0
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'eta_D'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'eta_D_dot'"): 1 -> 0
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'eta_D_dot'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'eta_D_tilde'"): 1 -> 0
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'eta_D_tilde'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'eta_D_tilde_dot'"): 1 -> 0
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'eta_D_tilde_dot'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'eta_tilde'"): 1 -> 0
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'eta_tilde'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'f'"): 1 -> 0
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'f'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'g'"): 1 -> 0
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'g'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'mu'"): 1 -> 0
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'mu'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'mu_R_dot'"): 1 -> 0
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'mu_R_dot'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'mu_dot'"): 1 -> 0
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'mu_dot'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'nu'"): 1 -> 0
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'nu'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'nu_L'"): 1 -> 0
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'nu_L'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'nu_L_dot'"): 1 -> 0
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'nu_L_dot'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'nu_L_tilde'"): 1 -> 0
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'nu_L_tilde'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'nu_L_tilde_dot'"): 1 -> 0
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'nu_L_tilde_dot'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'nu_tilde'"): 1 -> 0
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'nu_tilde'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'r'"): 1 -> 0
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'r'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'r_block_sumsq'"): 1 -> 0
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'r_block_sumsq'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'w'"): 1 -> 0
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'w'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'w_tilde'"): 1 -> 0
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'w_tilde'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'xi'"): 1 -> 0
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'xi'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'xi_U_dot'"): 1 -> 0
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'xi_U_dot'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'xi_dot'"): 1 -> 0
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'xi_dot'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'z'"): 1 -> 0
+    SUBPASSED (kind="'entries'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'()'", W="'(2, 2)'", name="'z'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'H_tilde'"): 1 -> 0
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'H_tilde'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'H_tilde_dot'"): 1 -> 0
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'H_tilde_dot'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'Jp'"): 1 -> 0
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'Jp'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'Jp_norm_sq'"): 1 -> 0
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'Jp_norm_sq'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'JtJp'"): 1 -> 0
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'JtJp'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'Kp'"): 1 -> 0
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'Kp'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'V_tilde'"): 1 -> 0
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'V_tilde'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'V_tilde_dot'"): 1 -> 0
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'V_tilde_dot'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'eta'"): 1 -> 0
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'eta'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'eta_D'"): 1 -> 0
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'eta_D'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'eta_D_dot'"): 1 -> 0
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'eta_D_dot'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'eta_D_tilde'"): 1 -> 0
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'eta_D_tilde'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'eta_D_tilde_dot'"): 1 -> 0
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'eta_D_tilde_dot'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'eta_tilde'"): 1 -> 0
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'eta_tilde'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'f'"): 1 -> 0
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'f'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'g'"): 1 -> 0
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'g'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'mu'"): 1 -> 0
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'mu'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'mu_R_dot'"): 1 -> 0
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'mu_R_dot'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'mu_dot'"): 1 -> 0
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'mu_dot'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'mu_tilde'"): 1 -> 0
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'mu_tilde'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'mu_tilde_dot'"): 1 -> 0
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'mu_tilde_dot'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'nu'"): 1 -> 0
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'nu'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'nu_L'"): 1 -> 0
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'nu_L'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'nu_L_dot'"): 1 -> 0
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'nu_L_dot'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'nu_L_tilde'"): 1 -> 0
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'nu_L_tilde'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'nu_L_tilde_dot'"): 1 -> 0
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'nu_L_tilde_dot'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'nu_tilde'"): 1 -> 0
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'nu_tilde'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'r'"): 1 -> 0
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'r'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'r_block_sumsq'"): 1 -> 0
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'r_block_sumsq'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'w'"): 1 -> 0
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'w'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'w_tilde'"): 1 -> 0
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'w_tilde'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'xi'"): 1 -> 0
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'xi'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'xi_U_dot'"): 1 -> 0
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'xi_U_dot'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'xi_dot'"): 1 -> 0
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'xi_dot'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'xi_tilde'"): 1 -> 0
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'xi_tilde'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'xi_tilde_dot'"): 1 -> 0
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'xi_tilde_dot'", junk='"\'hostile\'"'): 0 -> 1
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'z'"): 1 -> 0
+    SUBPASSED (kind="'probe'", call="'_manifold'", C="'(2, 3)'", K="'(2, 3)'", order="'(1, 1)'", W="'(2, 2)'", name="'z'", junk='"\'hostile\'"'): 0 -> 1
+nodes differing: 8

@@ -1,0 +1,49 @@
+== tests/backend/test_curvature.py
+== tests/backend/test_optimizer_display.py
+== tests/backend/test_optimizers.py
+  UNNORMALIZED TestBackendOptimizers.test_derivative_data: + index = tuple(rng.integers(0, N, size=(NP, NX)) for N in SHAPE)
+  UNMATCHED-OLD TestBackendOptimizers.test_derivative_data: (1) index=rng.integers0,N,size=NP,NXforNinSHAPE,axis=0
+== tests/backend/test_uniform_curvature.py
+== tests/backend/test_uniform_fitting.py
+== tests/oracle_sweeps/o1_ragged.py
+== tests/oracle_sweeps/o1_uniform.py
+== tests/oracle_sweeps/sweep_models.py
+== tests/test_block_sums.py
+== tests/test_dispatch.py
+== tests/test_engine_data_space.py
+== tests/test_fitting.py
+  UNNORMALIZED TestLocalModel.test_derivative_models: + index = tuple(rng.integers(0, N, size=NW) for N in shape)
+  UNMATCHED-OLD TestLocalModel.test_derivative_models: (1) index=rng.integers0,N,size=NWforNinshape,axis=0
+  UNNORMALIZED TestResidualWeighting._setup: + index = tuple(rng.integers(0, N, size=NW) for N in SHAPE)
+  UNMATCHED-OLD TestResidualWeighting._setup: (1) index=rng.integers0,N,size=NWforNinSHAPE,axis=0
+== tests/test_frontend_sampling.py
+== tests/test_jax_absent.py
+== tests/test_least_squares_oracle.py
+== tests/test_manifold.py
+  UNNORMALIZED TestManifold.test_derivative_methods: + index = tuple(np.random.randint(0, N, size=W) for N in shapes)
+  UNMATCHED-OLD TestManifold.test_derivative_methods: (1) index=np.random.randint0,N,size=WforNinshapes,axis=0
+== tests/test_optimizers_frontend.py
+== tests/test_oracle_data_space.py
+== tests/test_packing.py
+== tests/test_sampling_definitions.py
+== tests/test_sampling_entries.py
+  UNNORMALIZED TestTheIndex.test_w_is_the_one_hot_vectors: + bad = np.array(problem.index)                                   # a copy, as one array to edit
+  UNMATCHED-OLD TestTheIndex.test_w_is_the_one_hot_vectors: (1) bad=problem.index.copy
+== tests/test_sampling_functions.py
+== tests/test_sampling_stacks.py
+== tests/test_sampling_typed.py
+  UNNORMALIZED TestTheForwardsAndTangents.test_the_input_law_on_all_36: + if kind == 'entries' and name.startswith(('u', 'U')):
+  UNNORMALIZED TestTheForwardsAndTangents.test_the_input_law_on_all_36: + s = np.stack(s)                     # the uniform layer's index stays one (d,)+W array until K4, K5
+== tests/test_sampling_uniform.py
+== tests/test_transposes_typed.py
+  UNNORMALIZED TestTheInputLaw.test_all_42: + if kind == 'entries' and name.startswith(('u', 'U')):
+  UNNORMALIZED TestTheInputLaw.test_all_42: + s = np.stack(s)                     # the uniform layer's index stays one (d,)+W array until K4, K5
+== tests/test_tucker_tensor_train.py
+  UNNORMALIZED TestTuckerTensorTrain.test_corewise_derivative_transpose_nontrivial_boundary: + index = tuple(np.random.randint(0, N, size=W) for N in shapes)
+  UNMATCHED-OLD TestTuckerTensorTrain.test_corewise_derivative_transpose_nontrivial_boundary: (1) index=np.random.randint0,N,size=WforNinshapes,axis=0
+  UNNORMALIZED TestTuckerTensorTrain.test_derivative_methods: + index = tuple(np.random.randint(0, N, size=W) for N in shapes)
+  UNMATCHED-OLD TestTuckerTensorTrain.test_derivative_methods: (1) index=np.random.randint0,N,size=WforNinshapes,axis=0
+== tests/test_type_laws.py
+== tests/test_uniform_probing.py
+
+totals: {'functions changed': 102, 'lines normalized': 145, 'lines unnormalized': 11}; DECREASE/RAISES/REMOVED: 0

@@ -1,0 +1,7 @@
+C3     refused: probe_data_metric: r is a tuple or a list of d arrays (ragged) or one packed array; got a PackedVectors (its .unpack() is the ragged form)
+C8 ww  refused: affine_jet: ww is a tuple or a list of d arrays (ragged) or one packed array; got a PackedVectors (its .unpack() is the ragged form)
+C4c    refused: probe_data_metric: the full weight is in the form of r, one packed array; got a PackedVectors (its .array is the packed array, whose padding must be finite: this function holds no masks)
+C3 fix  .unpack() of a hostile PackedVectors, equal to the ragged call: True
+C8 fix  .unpack() of a hostile PackedVectors, equal to the ragged call: True
+C4c fix .array, finite junk in the weight's padding, r zero-padded: real slots equal the ragged call: True; padding zero: True; padding finite: True
+C4c fix .array, inf/nan junk in the weight's padding, r zero-padded: real slots equal the ragged call: True; padding zero: False; padding finite: False

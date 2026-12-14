@@ -32,13 +32,14 @@ We fit a ``TuckerTensorTrain`` ``X`` of fixed rank by minimizing the training mi
 over the fixed-rank manifold, with **Riemannian inexact Newton-CG and an Armijo line search**:
 
   * the orthogonal frame at ``X`` comes from ``t3_orthogonal_representations`` (a ``T3Frame``);
-  * the gradient and the Gauss-Newton Hessian-vector product come from a ``fitting.apply_model``
-    built once per Newton step at the frame: ``model.gradient`` (the Riemannian ``Pi J^T r``) and
-    ``model.gn_hessian(V)`` (``Pi J^T J Pi V``, symmetric PSD). The model **precomputes the frame sweep
+  * the gradient and the Gauss-Newton Hessian-vector product come from a ``fitting.local_model``
+    built once per Newton step at the frame: ``model.gradient`` (the covector ``J^T r``; its Riesz image is the
+    Riemannian gradient) and ``model.gn_hessian(V)`` (the covector ``J^T J V``, symmetric PSD). The model
+    **precomputes the frame sweep
     once per Newton step and reuses it across every CG matrix-vector product** -- instead of recomputing
     it on each apply, which is the whole reason the fitting layer exists;
-  * the Newton system is solved approximately by CG in the tangent space (the "inexact" part), with a
-    forcing term that tightens as we converge;
+  * the Newton system is solved approximately by CG in the tangent space, preconditioned by the Riesz map
+    (the "inexact" part), with a forcing term that tightens as we converge;
   * each step is retracted back to the manifold by ``MANIFOLD.retract`` and accepted by backtracking.
 
 The optimizer only touches the forward map, a Gauss-Newton model builder, and a measurement-space inner
@@ -134,8 +135,10 @@ def rms(x):
 # --------------------------------------------------------------------------------------------------
 def apply_operator(ww):
     forward       = lambda Z: Z.apply(ww)   # works for a TuckerTensorTrain (point) or a T3Tangent (Jacobian)
-    # build the Gauss-Newton model at the current point for a residual -- precomputes the frame sweep once.
-    model_builder = lambda X, r: fitting.apply_model(t3m.MANIFOLD, X, ww, r)
+    # build the Gauss-Newton model of 1/2 ||X.apply(ww) - b||^2 at the current point -- one sweep, held for reuse.
+    oracle        = fitting.LeastSquaresOracle()
+    model_builder = lambda X, b: fitting.local_model(t3m.MANIFOLD, oracle,
+                                                     fitting.LeastSquaresBatch('apply', (), ww, b), X)
     meas_dot      = lambda a, b: float(np.dot(np.asarray(a), np.asarray(b)))
     return forward, model_builder, meas_dot
 
@@ -144,32 +147,36 @@ def apply_operator(ww):
 # Riemannian inexact Newton-CG with Armijo line search
 # --------------------------------------------------------------------------------------------------
 def _tangent_cg(H, rhs, frame, tol, maxiter):
-    """Solve H x = rhs in the tangent space at ``frame`` (all iterates share the one T3Frame object).
+    """Solve the Newton system H x = rhs in the tangent space at ``frame`` (all iterates share the one T3Frame
+    object): H maps a tangent vector to a covector and rhs is a covector, so CG is preconditioned by the Riesz map,
+    which turns each residual covector into a gauged vector.
 
-    H is symmetric positive-semidefinite (Gauss-Newton), so plain CG is safe; we stop early on the
-    forcing-term tolerance ``tol`` (the "inexact" Newton solve)."""
+    H is symmetric positive-semidefinite (Gauss-Newton), so CG is safe; we stop early on the forcing-term
+    tolerance ``tol`` on the residual's norm (the "inexact" Newton solve)."""
     x = t3m.T3Tangent.zeros(frame)
-    res = rhs                                  # residual = rhs - H(0) = rhs
-    p = res
-    rs = float(res.corewise_inner(res))
-    if np.sqrt(rs) <= tol:
+    res = rhs                                  # residual = rhs - H(0) = rhs, a covector
+    z = t3m.MANIFOLD.riesz(res)                # its preconditioned vector: the Riesz map, once per iteration
+    p = z
+    rz = float(res.coordinate_dot(z))          # <res, z> = ||z||^2 (z gauged: the bare dot is the pairing)
+    if np.sqrt(rz) <= tol:
         return x, 0
     i = 0
     for i in range(1, maxiter + 1):
-        Hp = H(p)
-        pHp = float(p.corewise_inner(Hp))
+        Hp = H(p)                              # a covector
+        pHp = float(Hp.coordinate_dot(p))
         if pHp <= 1e-30:                       # nonpositive curvature guard (GN is PSD; rarely hit)
             if i == 1:
-                x = rhs                         # fall back to the gradient direction
+                x = z                          # fall back to the gradient direction
             break
-        alpha = rs / pHp
+        alpha = rz / pHp
         x = x + alpha * p
         res = res - alpha * Hp
-        rs_new = float(res.corewise_inner(res))
-        if np.sqrt(rs_new) <= tol:
+        z = t3m.MANIFOLD.riesz(res)
+        rz_new = float(res.coordinate_dot(z))
+        if np.sqrt(rz_new) <= tol:
             break
-        p = res + (rs_new / rs) * p
-        rs = rs_new
+        p = z + (rz_new / rz) * p
+        rz = rz_new
     return x, i
 
 
@@ -182,15 +189,15 @@ def riemannian_newton_cg(X0, forward, model_builder, meas_dot, b,
     newton_iters = 0
     cg_total = 0
     for it in range(max_newton):
-        r = forward(X) - b
-        # The Gauss-Newton model at this point -- builds the orthonormal frame and precomputes the frame
-        # sweep ONCE, reused across the gradient and every CG Hessian apply below (per-Newton-step reuse).
-        model = model_builder(X, r)
+        # The Gauss-Newton model at this point -- builds the orthonormal frame and the residual r = forward(X) - b
+        # in ONE sweep, held and reused across the gradient and every CG Hessian apply below (per-Newton-step reuse).
+        model = model_builder(X, b)
         frame = model.frame                                # the orthonormal frame at the current point
         f = float(model.objective_value)                 # = 1/2 ||r||^2
 
-        g = model.gradient                               # Riemannian gradient Pi J^T r (already gauged)
-        gnorm = float(g.corewise_norm())
+        g = model.gradient                               # J^T r, a covector
+        g_vec = t3m.MANIFOLD.riesz(g)                    # the Riemannian gradient, a gauged vector
+        gnorm = float(g_vec.coordinate_norm())
         if g0norm is None:
             g0norm = gnorm if gnorm > 0.0 else 1.0
         if verbose:
@@ -207,15 +214,15 @@ def riemannian_newton_cg(X0, forward, model_builder, meas_dot, b,
         p, cg_iters = _tangent_cg(H, -g, frame, tol=eta * gnorm, maxiter=cg_maxiter)
         cg_total += cg_iters
 
-        slope = float(g.corewise_inner(p))
+        slope = float(g.coordinate_dot(p))               # <g, p> (p gauged)
         if (not np.isfinite(slope)) or slope >= 0.0:     # ensure a descent direction
-            p, slope = -g, -gnorm * gnorm
+            p, slope = -g_vec, -gnorm * gnorm
 
         # Armijo backtracking along the retraction curve alpha -> retract(alpha * p).
         alpha = 1.0
         X_trial = X
         for _ in range(40):
-            X_trial = t3m.MANIFOLD.retract(alpha * p)
+            X_trial = model.retract(alpha * p)
             r_trial = forward(X_trial) - b
             f_trial = 0.5 * meas_dot(r_trial, r_trial)
             if f_trial <= f + c_armijo * alpha * slope:

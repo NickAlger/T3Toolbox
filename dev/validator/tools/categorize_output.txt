@@ -1,0 +1,114 @@
+RAISE SITES: 590
+
+## container kind (tuple/list vs array; ragged vs packed): 126  (if+raise lines: median 3, mean 3.4)
+   t3toolbox/corewise.py:63 [TypeError] corewise_add  'corewise: expected a list/tuple of arrays matching X, got %s' % type(Y).__name__
+   t3toolbox/corewise.py:88 [TypeError] corewise_sub  'corewise: expected a list/tuple of arrays matching X, got %s' % type(Y).__name__
+   t3toolbox/corewise.py:216 [TypeError] corewise_dot  'corewise: expected a list/tuple of arrays matching X, got %s' % type(Y).__name__
+   t3toolbox/corewise.py:249 [TypeError] corewise_stack_dot  'corewise: expected a list/tuple of arrays matching X, got %s' % type(Y).__name__
+
+## batch/stack-shape agreement or broadcast: 72  (if+raise lines: median 4, mean 4.1)
+   t3toolbox/fitting.py:265 [TypeError] LeastSquaresBatch.__init__  '%s: the per-mode members of a batch are in one form; got %s'                             % (_WHO, ', '.join('
+   t3toolbox/fitting.py:341 [ValueError] LeastSquaresBatch.pack  '%s.pack: this batch has no per-mode member (no sample): there is nothing to pack' % _WHO
+   t3toolbox/fitting.py:399 [ValueError] LeastSquaresBatch.unpack  '%s.unpack: this batch has no per-mode member (no sample): there is nothing to unpack'                        
+   t3toolbox/fitting.py:466 [ValueError] LeastSquaresBatch.check  '%s.check: the batch has the mode sizes %s, where shape is %s'                              % (_WHO, sizes[0],
+
+## sequence length (len=d, d+1): 60  (if+raise lines: median 3, mean 3.5)
+   t3toolbox/corewise.py:65 [ValueError] corewise_add  'corewise: core-tuple length mismatch, %d vs %d' % (len(X), len(Y))
+   t3toolbox/corewise.py:90 [ValueError] corewise_sub  'corewise: core-tuple length mismatch, %d vs %d' % (len(X), len(Y))
+   t3toolbox/corewise.py:218 [ValueError] corewise_dot  'corewise: core-tuple length mismatch, %d vs %d' % (len(X), len(Y))
+   t3toolbox/corewise.py:251 [ValueError] corewise_stack_dot  'corewise: core-tuple length mismatch, %d vs %d' % (len(X), len(Y))
+
+## jet order / jet axes: 54  (if+raise lines: median 3, mean 3.3)
+   t3toolbox/fitting.py:629 [ValueError] _canonical_weight  "plain probe takes a 1-D per-mode residual weight of shape (d,); it has no "                              "ord
+   t3toolbox/fitting.py:638 [ValueError] _canonical_weight  "residual weight must be 1-D or 2-D (ω[mode, order]); got shape %s" % (w.shape,)
+   t3toolbox/fitting.py:641 [ValueError] _canonical_weight  "residual weight's order dimension must be 1 or order+1=%d; got %d (shape %s)"                          % (ord
+   t3toolbox/fitting.py:650 [ValueError] _canonical_weight  "apply / entries contract every mode into a scalar -- they have no mode axis, so a "                          
+
+## rank / bond consistency (T3, frame, variations): 39  (if+raise lines: median 5, mean 4.3)
+   t3toolbox/frame_variations_format.py:537 [ValueError] T3Frame.validate  'Inconsistent T3Frame.\n'                 + str(rLl) + ' = rL_left != rL_right = ' + str(rLr)
+   t3toolbox/frame_variations_format.py:545 [ValueError] T3Frame.validate  'Inconsistent T3Frame.\n'                 + str(rRl) + ' = rR_left != rR_right = ' + str(rRr)
+   t3toolbox/frame_variations_format.py:554 [ValueError] T3Frame.validate  'Inconsistent T3Frame.\n'                     + 'Tucker rank mismatch at index ' + str(ii)                    
+   t3toolbox/frame_variations_format.py:563 [ValueError] T3Frame.validate  'Inconsistent T3Frame.\n'                     + 'Up TT core left rank mismatch at index ' + str(ii)           
+
+## other / unclassified (message not a literal): 36  (if+raise lines: median 2, mean 3.1)
+   t3toolbox/fitting.py:280 [TypeError] LeastSquaresBatch.__eq__  '%s: == is not defined on array-carrying records; compare the fields you mean' % _WHO
+   t3toolbox/manifold.py:1350 [ValueError] ManifoldGeometry.project_ambient  "project_ambient: method must be 'contraction' or 't3svd', got %r" % (method,)
+   t3toolbox/safety.py:223 [ValueError] require  message
+   t3toolbox/shared_geometry.py:365 [ValueError] SharedGeometry.project_ambient  "project_ambient: method must be 'contraction' or 't3svd', got %r"                          % (method,)
+
+## optimizer/fitting option & protocol conformance: 32  (if+raise lines: median 2, mean 2.4)
+   t3toolbox/fitting.py:809 [ValueError] LocalModel._require_exact  "LocalModel.%s needs an exact-mode model (local_model(..., hessian='exact')); "                              "
+   t3toolbox/optimizers.py:353 [ValueError] _translate  "newton_cg: pass val_sample and val_data together, or neither (val_sample=%s, val_data=%s)"                   
+   t3toolbox/optimizers.py:531 [ValueError] _old_point_data  'newton_cg: padded_from is padded to N=%d, x0 to N=%d; repack it with '                          'UniformTucke
+   t3toolbox/shared_geometry.py:255 [AttributeError] SharedGeometry.project_oblique  'project_oblique is a manifold-geometry operation'
+
+## mode size / shape agreement: 29  (if+raise lines: median 3, mean 3.3)
+   t3toolbox/fitting.py:271 [ValueError] LeastSquaresBatch.__init__  '%s: the %s has the mode sizes %s, where the %s has %s'                                  % (_WHO, _FIELD_WORDS
+   t3toolbox/fitting.py:582 [ValueError] _require_at_frame  "trial tangent must live at the model's frame: its frame has different core "                              "sh
+   t3toolbox/fitting.py:647 [ValueError] _canonical_weight  "residual weight's mode dimension must be 1 or >= d=%d (extra rows are ignored); "                          "g
+   t3toolbox/fitting.py:1007 [ValueError] prepare_batch  '%s: %s has the mode sizes %s, where the point has the shape %s'                          % (who, what, sizes[
+
+## dtype (integer/bool): 25  (if+raise lines: median 3, mean 3.0)
+   t3toolbox/fitting.py:146 [TypeError] _member_form  '%s: the index of the entries kind is a tuple or a list of d integer arrays (ragged, numpy\'s '               
+   t3toolbox/optimizers.py:946 [TypeError] newton_cg  'newton_cg: timing must be a bool, got %r' % (timing,)
+   t3toolbox/uniform_frame_variations_format.py:1300 [ValueError] UT3FrameWeights.validate  'UT3FrameWeights: %s must be a boolean array (got %s).'                                  % (name, getattr(m, '
+   t3toolbox/uniform_tucker_tensor_train.py:378 [TypeError] _require_index_array  "%s: index is one integer array of shape (d,)+W on the uniform layer; got %s; pack numpy's "                  
+
+## rank-mask structure (uniform masks): 23  (if+raise lines: median 3, mean 3.7)
+   t3toolbox/uniform_frame_variations_format.py:704 [ValueError] UT3Variations.allclose  'UT3Variations.allclose: different shape or rank masks'
+   t3toolbox/uniform_frame_variations_format.py:1089 [ValueError] check_ufv_pair  'Inconsistent (UT3Frame, UT3Variations) pair: %s rank masks differ '                 '(variation mask must be 
+   t3toolbox/uniform_frame_variations_format.py:1308 [ValueError] UT3FrameWeights.validate  'Inconsistent UT3FrameWeights: %s mask shape %s != supercore shape %s.'                                  % (na
+   t3toolbox/uniform_frame_variations_format.py:1395 [ValueError] UT3FrameWeights.allclose  'UT3FrameWeights.allclose: different rank masks'
+
+## shared-factor groups (sharing): 19  (if+raise lines: median 4, mean 3.7)
+   t3toolbox/fitting.py:907 [ValueError] _require_layer  "a UniformTuckerTensorTrain requires a uniform geometry "                              "(uniform_manifold.UNIF
+   t3toolbox/fitting.py:1101 [ValueError] local_model  'local_model: frame= needs a manifold geometry (MANIFOLD / UNIFORM_MANIFOLD, or a shared '                    
+   t3toolbox/optimizers.py:499 [ValueError] _padded_start_keywords  'newton_cg: start_frame, padded_from and g0_reference=\'cone\' need a manifold geometry '                     
+   t3toolbox/shared_geometry.py:121 [ValueError] SharedGeometry.__init__  'SharedGeometry wraps a geometry singleton (manifold.MANIFOLD / manifold.COREWISE / '                 'uniform
+
+## scalar parameter integer-ness / range: 18  (if+raise lines: median 3, mean 3.6)
+   t3toolbox/tucker_tensor_train.py:2220 [ValueError] TuckerTensorTrain.t3m  't3m oversample must be >= 1, got %r' % (oversample,)
+   t3toolbox/backend/fv_operations.py:954 [ValueError] fv_lift_factors  'fv_lift_factors: curvature_damping must be >= 0 (it is relative to ||X||_HS); '                          'got
+   t3toolbox/backend/geometry.py:517 [ValueError] ManifoldGeometryOps.curvature_precompute  'curvature_damping must be >= 0 (it is relative to ||X||_HS); got %r'                              % (curvatur
+   t3toolbox/backend/geometry.py:1077 [ValueError] UniformManifoldGeometryOps.curvature_precompute  'curvature_damping must be >= 0 (it is relative to ||X||_HS); got %r'                              % (curvatur
+
+## option string / enum: 14  (if+raise lines: median 3, mean 3.4)
+   t3toolbox/optimizers.py:288 [ValueError] _old_fit  f"unknown sampling kind {kind!r}; expected one of "                          f"{sorted(_OLD_PLAIN) + sorted(_O
+   t3toolbox/tucker_tensor_train.py:2218 [ValueError] TuckerTensorTrain.t3m  't3m method must be one of %s, got %r' % (valid, method)
+   t3toolbox/backend/contractions.py:229 [ValueError] _solve_group_lengths  f"contract({subscripts!r}): len_{unknown.pop()} was supplied but that "                          f"group does 
+   t3toolbox/backend/contractions.py:575 [ValueError] _read_jet_string  f"{what}: group(s) {unknown} are not groups of a jet_contract string -- the "                          f"group
+
+## same-frame / same-tangent-space: 11  (if+raise lines: median 5, mean 4.9)
+   t3toolbox/fitting.py:1030 [TypeError] check_given_frame  '%s: the frame must be a %s for a %s, got %s'                         % (who, frame_type.__name__, type(x).__n
+   t3toolbox/manifold.py:412 [ValueError] T3Tangent._check_same_tangent_space  'Tangent vectors are in different tangent spaces: their frames have different core '                     'shap
+   t3toolbox/manifold.py:416 [ValueError] T3Tangent._check_same_tangent_space  'Tangent vectors are in different tangent spaces (their frames are not the same frame).\n'                 'Li
+   t3toolbox/manifold.py:422 [ValueError] T3Tangent._check_same_tangent_space  'Tangent vectors have different stack shapes; elementwise linear algebra requires '                 'matching 
+
+## not-implemented / unsupported: 11  (if+raise lines: median 5, mean 4.9)
+   t3toolbox/tucker_tensor_train.py:2537 [NotImplementedError] TuckerTensorTrain.inner  'T3 inner product only implemented for other in: {T3, dense}.\n'                 + 'type(other) = ' + str(type
+   t3toolbox/uniform_tucker_tensor_train.py:1087 [NotImplementedError] UniformTuckerTensorTrain.sum  'Partial sum (axis given) is not implemented for UniformTuckerTensorTrain; only the full '                 'su
+   t3toolbox/backend/fv_operations.py:725 [NotImplementedError] fv_zero_point_frame  "fv_zero_point_frame: a STACKED template (stack C = %r) is not supported. The zero-point frame "             "
+   t3toolbox/backend/optimizers.py:696 [NotImplementedError] _require_unstacked  "%s: optimizing a STACKED point (stack C = %r) is not supported. The objective is an array "             "of s
+
+## numerical precondition (orthogonality/gauge/minimal rank): 9  (if+raise lines: median 4, mean 3.9)
+   t3toolbox/fitting.py:585 [ValueError] _require_at_frame  "trial tangent must live at the model's frame (it is at a different frame); "                          "run in
+   t3toolbox/safety.py:124 [ValueError] set_default_safety  'set_default_safety: %s must be a positive number, or BOTH tolerances None for '                              
+   t3toolbox/backend/common.py:567 [TypeError] ExplicitEquality.__eq__  '%s does not define ==: say which equality you mean. a.allclose(b[, rtol=, atol=]) '             'compares wha
+   t3toolbox/backend/fv_operations.py:745 [ValueError] fv_zero_point_frame  "fv_zero_point_frame: the template's core shapes at mode %d admit no orthonormal "                            
+
+## control-flow / re-raise / other: 5  (if+raise lines: median 2, mean 2.0)
+   t3toolbox/fitting.py:354 [re-raise] LeastSquaresBatch.pack  
+   t3toolbox/uniform_tucker_tensor_train.py:224 [re-raise] PackedVectors.pack  
+   t3toolbox/backend/contractions.py:279 [inconsistent] _solve_group_lengths  
+   t3toolbox/backend/contractions.py:293 [inconsistent] _solve_group_lengths.as_length  
+
+## ndim / number of axes: 4  (if+raise lines: median 3, mean 2.8)
+   t3toolbox/backend/contractions.py:164 [ValueError] _parse_grouped_subscripts  f"contract({subscripts!r}): invalid output term {out!r} -- the output is "                          f"a (possi
+   t3toolbox/backend/contractions.py:873 [ValueError] jet_contract  f"{what}: operand {p} (term {term!r}) has ndim {operand.ndim}, but the term has "                             
+   t3toolbox/backend/entries.py:513 [ValueError] dense_entries  'dense_entries: the index has one member per mode, 1 <= d <= T.ndim = %d; got %d'                          % (
+   t3toolbox/backend/probing.py:478 [ValueError] _dense_jet  '%s: %d vectors for a tensor with %d axes' % (name, d, T.ndim)
+
+## host-numpy-vs-jax placement / mask guard: 3  (if+raise lines: median 6, mean 5.3)
+   t3toolbox/uniform_tucker_tensor_train.py:1286 [ValueError] UniformTuckerTensorTrain.stack  'UniformTuckerTensorTrain.stack: every leaf must share the same static layout '                 '(shape, d, N,
+   t3toolbox/backend/common.py:660 [TypeError] ValueHashedFields._value_key  'a ValueHashedFields field holds a non-numpy array (%s): aux fields must be HOST '                 'data -- a 
+   t3toolbox/backend/common.py:799 [ValueError] require_concrete_masks  'uniform masks must be concrete host (numpy) arrays, but a traced mask was seen -- you '                 'like

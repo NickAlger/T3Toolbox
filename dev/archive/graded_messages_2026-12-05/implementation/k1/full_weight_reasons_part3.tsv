@@ -1,0 +1,4 @@
+# K1 part 3: the reason of every new block_weight= that is not a blocks_to_weight table of its scope (and every new
+# full_weight=), one line per site key: file, scope, callee, keyword, expression, kind, reason (tab-separated).
+# Run: python3 k1/diff_audit.py a6167bdb --part 3 --reasons k1/full_weight_reasons_part3.tsv (review r1, finding 5).
+tests/test_engine_data_space.py	TestTheUniformEdgeOfOne.test_finite_junk_in_the_padding_of_y_and_the_full_weight	sampling_variables	block_weight	block	probe	the "packed y alone" case (ruling 50, lines 597 and 599): the same random table (d,)+F as the case beside it, ragged and packed, with no full weight

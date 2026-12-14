@@ -1,7 +1,7 @@
 # Authors: Nick Alger and Blake Christierson
 # Copyright: MIT License (2026)
 # https://github.com/NickAlger/T3Toolbox
-"""Tests for ``backend.uniform_padded_frames`` and ``ufv_masking.ufv_frame_widths`` (the aligned-padded-frame plan's
+"""Tests for ``backend.algebra.uniform_padded_frames`` and ``ufv_masking.ufv_frame_widths`` (the aligned-padded-frame plan's
 T8-T12 and T17; the jitted loop's T12 and T13 rows are in ``tests/test_dispatch.py``, where x64 is on).
 
 - **T8, the start.** ``ufv_padded_frame`` against the ragged ``fv_padded_frame`` through the scatter of
@@ -53,23 +53,23 @@ import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
-import t3toolbox.backend.fv_conversions as fvc
-import t3toolbox.backend.padded_frames as padded_frames
-import t3toolbox.backend.ranks as ranks
-import t3toolbox.backend.sharing as sharing_module
-import t3toolbox.backend.ufv_conversions as ufc
-import t3toolbox.backend.ufv_masking as ufv_masking
-import t3toolbox.backend.uniform_padded_frames as uniform_padded_frames
+import t3toolbox.backend.algebra.fv_conversions as fvc
+import t3toolbox.backend.algebra.padded_frames as padded_frames
+import t3toolbox.backend.algebra.ranks as ranks
+import t3toolbox.backend.algebra.sharing as sharing_module
+import t3toolbox.backend.algebra.ufv_conversions as ufc
+import t3toolbox.backend.algebra.ufv_masking as ufv_masking
+import t3toolbox.backend.algebra.uniform_padded_frames as uniform_padded_frames
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _padded_frame_oracles as oracles
 import _uniform_padded_frame_testing as testing
 import test_padded_frame as ragged_tests                 # T1's cases and setup (as a module: no re-collection)
 
-import t3toolbox.backend.tv_operations as tvo
-import t3toolbox.backend.utv_operations as utvo
-import t3toolbox.backend.geometry as geometry
-import t3toolbox.backend.ut3_conversions as ut3_conversions
+import t3toolbox.backend.algebra.tv_operations as tvo
+import t3toolbox.backend.algebra.utv_operations as utvo
+import t3toolbox.backend.optimization.geometry as geometry
+import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
 
 
 CASES = [  # label, seed, shape, old ranks (None: the zero tensor), target ranks, sharing
@@ -121,8 +121,9 @@ def max_difference(Fa, Fb):
 class TestEmptyFrame(unittest.TestCase):
 
     def test_the_table(self):
-        """D (d,)+C+(0, N), U / L / R (d,)+C+(1, 0, 1); down and up masks empty; left and right masks real at bonds
-        0 and d only; N = max(shape) by default, or given; numpy, default float."""
+        """D (d,)+C+(0, N), U / L / R (d,)+C+(1, 0, 1); down and up masks empty; the left mask real at bond 0 only,
+        the right mask at bond d only (the tensor's two boundary legs); N = max(shape) by default, or given; numpy,
+        default float."""
         for shape, C, N in [((5, 6, 7), (), None), ((4,), (2,), 6), ((3, 4, 5, 6), (2, 3), None)]:
             with self.subTest(shape=shape, C=C, N=N):
                 d, Nw = len(shape), N or max(shape)
@@ -132,9 +133,9 @@ class TestEmptyFrame(unittest.TestCase):
                                   shape))
                 self.assertEqual((mD.shape, mU.shape, mL.shape, mR.shape),
                                  ((d,) + C + (0,), (d,) + C + (0,), (d + 1,) + C + (1,), (d + 1,) + C + (1,)))
-                bonds = np.zeros((d + 1,) + C + (1,), bool)
-                bonds[0], bonds[d] = True, True
-                self.assertTrue(np.array_equal(mL, bonds) and np.array_equal(mR, bonds))
+                left, right = np.zeros((d + 1,) + C + (1,), bool), np.zeros((d + 1,) + C + (1,), bool)
+                left[0], right[d] = True, True
+                self.assertTrue(np.array_equal(mL, left) and np.array_equal(mR, right))
                 self.assertTrue(all(isinstance(a, np.ndarray) and a.dtype == float for a in (D, U, L, R)))
 
     def test_it_is_the_scatter_of_the_ragged_empty_frame(self):
@@ -625,13 +626,13 @@ class TestCompaction(unittest.TestCase):
         rng = np.random.default_rng(seed)
         np.random.seed(seed)
         x_old = t3.TuckerTensorTrain.randn(shape, *old_ranks)
-        old = fvc.t3_orthogonal_representations(x_old.data)[0]
+        old, old_centers = fvc.t3_orthogonal_representations(x_old.data)
         F = padded_frames.fv_padded_frame(old, *target)
         frame = testing.scatter_frame(rng, F, (4, 3, 4, 4, 7), old_stores=testing.stores_of(old))[0]
-        return x_old, F, frame, shape, target
+        return x_old, F, frame, shape, target, old_centers
 
     def test_masks_entries_and_junk(self):
-        _, F, frame, shape, target = self.padded()
+        _, F, frame, shape, target, _ = self.padded()
         stores = ranks.compute_orthogonal_representation_ranks(shape, *target)
         for widths in ((5, 5, 5, 5), (7, 6, 9, 8), (6, 5, 5, 6)):                # level, wider, mixed
             with self.subTest(widths=widths):
@@ -655,13 +656,14 @@ class TestCompaction(unittest.TestCase):
     def test_the_level_geometry(self):
         """At the level: the zero tangent retracts to X_old, and the compacted frame's variation masks are the
         zero-padded point's (from_frame vs from_point)."""
-        x_old, _, frame, shape, target = self.padded()
+        x_old, _, frame, shape, target, old_centers = self.padded()
         upoint, widths = level_of(x_old, shape, target)
         Fc = uniform_padded_frames.ufv_compact_frame(frame, widths)
         d = len(shape)
         zero = (np.zeros((d, widths[1], Fc[0].shape[-1])), np.zeros((d, widths[2], widths[0], widths[3])), Fc[4],
                 ufv_masking.ufv_variation_masks(Fc[5]))
-        X = ut3_conversions.ut3_to_dense(utvo.utv_retract(Fc, zero))
+        centers = uniform_padded_frames.ufv_padded_centers(ufc.t3variations_to_ut3variations(old_centers), Fc)
+        X = ut3_conversions.ut3_to_dense(utvo.utv_retract(Fc, centers, zero))
         X_old = x_old.to_dense()
         self.assertLessEqual(np.linalg.norm(X - X_old), 1e-12 * np.linalg.norm(X_old))
         from_frame = geometry.UniformManifoldGeometryOps.from_frame(Fc, upoint.masks.data)
@@ -669,7 +671,7 @@ class TestCompaction(unittest.TestCase):
         self.assertTrue(all(np.array_equal(a, b) for a, b in zip(from_frame.var_masks, from_point.var_masks)))
 
     def test_a_count_above_its_width(self):
-        _, _, frame, _, _ = self.padded()
+        _, _, frame, _, _, _ = self.padded()
         with self.assertRaisesRegex(ValueError, 'exceeds its level width'):
             uniform_padded_frames.ufv_compact_frame(frame, (5, 5, 4, 5))
 

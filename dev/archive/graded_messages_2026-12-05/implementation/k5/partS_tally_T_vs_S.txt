@@ -1,0 +1,45 @@
+baseline: 2002 nodes {'PASSED': 1996, 'SKIPPED': 5, 'SUBPASSED': 92294, 'XFAIL': 1}
+new:      2014 nodes {'PASSED': 2006, 'SKIPPED': 7, 'SUBPASSED': 95078, 'XFAIL': 1}
+  tests/test_data_preparation.py::TestUniformUnscaleCoordinates::test_junk_in_every_padding_reaches_nothing
+      baseline {}
+      new      {'SUBPASSED': 28, 'PASSED': 1}
+  tests/test_dispatch.py::TestTheGradientThroughTheSelection::test_the_gradient_of_f_is_finite_and_zero_in_the_padding
+      baseline {}
+      new      {'SUBPASSED': 2, 'PASSED': 1}
+  tests/test_dispatch.py::TestTheProgramIsTheSameInD::test_the_counts_are_the_same_at_d_3_and_5
+      baseline {}
+      new      {'SUBPASSED': 16, 'PASSED': 1}
+  tests/test_sampling_uniform.py::TestAgainstTheDenseReference::test_sizes_that_coincide
+      baseline {}
+      new      {'SUBPASSED': 6, 'PASSED': 1}
+  tests/test_sampling_uniform.py::TestAgainstTheDenseReference::test_sizes_that_differ_by_mode_and_by_axis
+      baseline {}
+      new      {'SUBPASSED': 4, 'PASSED': 1}
+  tests/test_sampling_uniform.py::TestEquivalence::test_the_covering_design
+      baseline {'SUBPASSED': 2505, 'PASSED': 1}
+      new      {'SUBPASSED': 2577, 'PASSED': 1}
+  tests/test_sampling_uniform.py::TestEquivalence::test_the_covering_design_value_by_value
+      baseline {}
+      new      {'SKIPPED': 1}
+  tests/test_sampling_uniform.py::TestEquivalence::test_the_covering_design_with_hostile_junk
+      baseline {}
+      new      {'SUBPASSED': 2577, 'PASSED': 1}
+  tests/test_sampling_uniform.py::TestEquivalence::test_the_maximal_case_of_each_kind
+      baseline {'SUBPASSED': 101, 'PASSED': 1}
+      new      {'SUBPASSED': 103, 'PASSED': 1}
+  tests/test_sampling_uniform.py::TestHeld::test_held_variables_with_hostile_padding
+      baseline {}
+      new      {'SUBPASSED': 3, 'PASSED': 1}
+  tests/test_sampling_uniform.py::TestJunkIsNeverRead::test_each_input_alone
+      baseline {}
+      new      {'SUBPASSED': 47, 'PASSED': 1}
+  tests/test_sampling_uniform.py::TestJunkIsNeverRead::test_every_input_at_once
+      baseline {}
+      new      {'SUBPASSED': 27, 'PASSED': 1}
+  tests/test_sampling_uniform.py::TestJunkIsNeverRead::test_every_input_at_once_value_by_value
+      baseline {}
+      new      {'SKIPPED': 1}
+  tests/test_sampling_uniform.py::TestTheCast::test_a_float64_1e200_in_the_padding_of_the_data_of_a_float32_frame
+      baseline {}
+      new      {'PASSED': 1}
+14 nodes differ

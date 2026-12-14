@@ -1,0 +1,17 @@
+Fit a Tucker tensor train to APPLY-DERIVATIVE data of a Hilbert tensor.
+
+Hilbert tensor: shape (12, 12, 12, 12)  (20,736 entries),  order d=4
+Measurements: apply-derivatives orders 0..4  (10 train base pts + 5 val base pts, 30 directions each, 1% noise).
+Fit by Manifold Cauchy SGD: minibatch 2 frame pt(s) (all 30 directions) per step, tuning-free Cauchy step.
+
+level        tucker / tt ranks   DOF iters     train       val      true    oracle
+----------------------------------------------------------------------------------
+    1 (1, 1, 1, 1) (1, 1, 1, 1, 1)    45   185 2.199e-01 2.559e-01 2.096e-01 1.815e-01
+    2 (2, 2, 2, 2) (1, 2, 2, 2, 1)    92   145 5.814e-02 8.784e-02 6.580e-02 4.506e-02
+    3 (3, 3, 3, 3) (1, 3, 3, 3, 1)   153   145 1.479e-02 3.057e-02 1.672e-02 6.766e-03
+    4 (4, 4, 4, 4) (1, 4, 4, 4, 1)   240   110 1.141e-02 2.716e-02 1.268e-02 7.564e-04
+    5 (5, 5, 5, 5) (1, 5, 5, 5, 1)   365   120 9.810e-03 2.491e-02 1.093e-02 6.834e-05
+----------------------------------------------------------------------------------
+
+Noise floor (relative): 1.0e-02    (total fit time 12.9s)
+Best ranks by validation error: level 5  (val 2.491e-02, true error 1.093e-02, DOF 365).

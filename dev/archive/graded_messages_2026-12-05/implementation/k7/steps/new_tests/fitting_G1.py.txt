@@ -1,0 +1,146 @@
+
+
+class TestTheUniformSameFrameGuard(unittest.TestCase):
+    '''K7 (G-1): the frontend model's same-frame guard on a uniform frame, both halves of the bug shipped since
+    2026.2.0. A trial tangent whose frame equals the model's on its real slots and differs in its padding (finite
+    junk, the users' contract for cores) is the same tangent space: accepted in safe mode, in unsafe mode and under
+    ``jax.jit``, its values bitwise those of the same variations at the model's own frame object (it was refused in
+    safe mode). A tangent at a frame of other rank masks is another tangent space: refused structurally in all three
+    modes, with the words "other rank masks" (it was accepted in unsafe mode and under ``jit``); the tangent is built
+    under ``unsafe()``, so that the guard, not ``randn``'s orthogonality check, refuses it. A frame moved on one real
+    slot stays the numerical guard's: refused in safe mode, skipped in unsafe mode. The real slots of each supercore
+    are read off the frame's masks and mode sizes, here.'''
+
+    SHAPE = (4, 5, 3)
+
+    def setUp(self):
+        np.random.seed(0)
+        rng = np.random.default_rng(0)
+        x = t3.TuckerTensorTrain.randn(self.SHAPE, (2, 3, 2), (1, 2, 2, 1))
+        ux = ut3.UniformTuckerTensorTrain.from_t3(x, N=7, n=4, r=4)                # every width padded
+        ww = [rng.standard_normal((6, n)) for n in self.SHAPE]
+        y = [rng.standard_normal((6, n)) for n in self.SHAPE]
+        batch = LeastSquaresBatch('probe', (), ut3.PackedVectors.pack(ww, N=7), ut3.PackedVectors.pack(y, N=7))
+        self.model = fitting.local_model(ut3m.UNIFORM_MANIFOLD, LeastSquaresOracle(), batch, ux)
+        self.frame = self.model.frame
+        self.variations = ut3m.UNIFORM_MANIFOLD.randn(self.frame).variations
+        self.rng = rng
+
+    def real_slots(self):
+        '''The real slots of D, U, L, R: (d,)+(nD, N), (rL, nU, rR), (rL, nD, rL), (rR, nD, rR), from the masks.'''
+        down, up, left, right = (np.asarray(m, dtype=bool) for m in self.frame.masks.data)
+        N = self.frame.data[0].shape[-1]
+        edge = np.arange(N)[None, :] < np.asarray(self.SHAPE)[:, None]                    # (d, N)
+        D = down[:, :, None] & edge[:, None, :]
+        U = left[:-1, :, None, None] & up[:, None, :, None] & right[1:, None, None, :]
+        L = left[:-1, :, None, None] & down[:, None, :, None] & left[1:, None, None, :]
+        R = right[:-1, :, None, None] & down[:, None, :, None] & right[1:, None, None, :]
+        return D, U, L, R
+
+    def frame_with(self, supercores):
+        return dc.replace(self.frame, down_tucker_supercore=supercores[0], up_tt_supercore=supercores[1],
+                          left_tt_supercore=supercores[2], right_tt_supercore=supercores[3])
+
+    def junk_frame(self):
+        '''The model's frame, a copy, with finite junk in every padded slot of its four supercores.'''
+        out = []
+        for a, real in zip(self.frame.data[:4], self.real_slots()):
+            self.assertTrue(np.any(~real))                                            # each supercore is padded
+            out.append(np.where(real, a, 1e3 * (1.0 + self.rng.random(a.shape))))
+        junk = self.frame_with(out)
+        for a, b, real in zip(junk.data[:4], self.frame.data[:4], self.real_slots()):  # the junk landed, alone
+            self.assertTrue(np.array_equal(a[real], b[real]))
+            self.assertTrue(np.all(a[~real] >= 1e3))
+        return junk
+
+    def other_masks_frame(self):
+        '''The frame with mode 1's down rank one less: its mask's last real entry dropped, and the row of D and the
+        slice of L and R that it held set to zero, so that the frame is valid at the smaller rank.'''
+        down = np.array(self.frame.masks.data[0], copy=True)
+        k = int(down[1].sum()) - 1
+        down[1, k] = False
+        masks = ubv.UT3FrameMasks(down, *self.frame.masks.data[1:])
+        D, U, L, R = (np.array(a, copy=True) for a in self.frame.data[:4])
+        D[1, k, :] = 0.0
+        L[1, :, k, :] = 0.0
+        R[1, :, k, :] = 0.0
+        return dc.replace(self.frame_with((D, U, L, R)), masks=masks)
+
+    def at(self, frame):
+        '''The variations at ``frame``: the model's own variations where the masks agree; at other masks, a tangent
+        there, built under unsafe() (its frame is a valid frame of that rank, not the model's).'''
+        if frame.masks != self.frame.masks:
+            with safety.unsafe():
+                return ut3m.UT3Tangent(frame, ut3m.UNIFORM_MANIFOLD.randn(frame).variations)
+        return ut3m.UT3Tangent(frame, self.variations)
+
+    def assert_same_values(self, got, want):
+        for a, b in zip(got.variations.data[:2], want.variations.data[:2]):
+            self.assertTrue(np.array_equal(np.asarray(a), np.asarray(b)))
+
+    def test_a_frame_differing_only_in_its_padding_is_the_model_s_frame(self):
+        want = self.model.gn_hessian(self.at(self.frame))
+        p = self.at(self.junk_frame())
+        for mode, context in (('safe', contextlib.nullcontext), ('unsafe', safety.unsafe)):
+            with self.subTest(mode=mode):
+                with context():
+                    self.assert_same_values(self.model.gn_hessian(p), want)
+                    self.assertTrue(np.array_equal(np.asarray(self.model.evaluate(p)),
+                                                   np.asarray(self.model.evaluate(self.at(self.frame)))))
+
+    @unittest.skipUnless(jax_available, 'jax is not installed')
+    def test_a_frame_differing_only_in_its_padding_under_jit(self):
+        import jax
+        f = jax.jit(lambda m, q: m.gn_hessian(q).variations.data[:2])
+        want = f(self.model, self.at(self.frame))
+        got = f(self.model, self.at(self.junk_frame()))
+        for a, b in zip(got, want):
+            self.assertTrue(np.array_equal(np.asarray(a), np.asarray(b)))
+
+    def test_a_frame_moved_on_a_real_slot_is_refused_in_safe_mode_only(self):
+        D = np.array(self.frame.data[0], copy=True)
+        real = self.real_slots()[0]
+        D[(0,) + tuple(np.argwhere(real[0])[0])] += 1.0
+        p = self.at(self.frame_with((D,) + tuple(self.frame.data[1:4])))
+        with self.assertRaises(ValueError) as caught:
+            self.model.gn_hessian(p)
+        self.assertEqual(str(caught.exception), "trial tangent must live at the model's frame (it is at a different "
+                                                'frame); run inside safety.unsafe() to skip this numerical check')
+        with safety.unsafe():
+            self.model.gn_hessian(p)                                                     # the numerical check skipped
+
+    def refused(self, call, words):
+        with self.assertRaises(ValueError) as caught:
+            call()
+        self.assertEqual(str(caught.exception), words)
+
+    def test_a_frame_of_other_rank_masks_is_refused_in_every_mode(self):
+        words = ("trial tangent must live at the model's frame: its frame has other rank masks, a different tangent "
+                 'space')
+        p = self.at(self.other_masks_frame())
+        self.assertEqual(tuple(p.frame.shape), tuple(self.frame.shape))                  # only the masks differ
+        for name in ('gn_hessian', 'evaluate', 'retract'):
+            with self.subTest(mode='safe', operation=name):
+                self.refused(lambda: getattr(self.model, name)(p), words)
+            with self.subTest(mode='unsafe', operation=name):
+                with safety.unsafe():
+                    self.refused(lambda: getattr(self.model, name)(p), words)
+
+    @unittest.skipUnless(jax_available, 'jax is not installed')
+    def test_a_frame_of_other_rank_masks_is_refused_under_jit(self):
+        import jax
+        p = self.at(self.other_masks_frame())
+        self.refused(lambda: jax.jit(lambda m, q: m.gn_hessian(q).variations.data[0])(self.model, p),
+                     "trial tangent must live at the model's frame: its frame has other rank masks, a different "
+                     'tangent space')
+
+    def test_a_frame_of_other_mode_sizes_is_refused_in_every_mode(self):
+        rng = np.random.default_rng(1)
+        other = ut3.UniformTuckerTensorTrain.from_t3(
+            t3.TuckerTensorTrain.randn((4, 5, 4), (2, 3, 2), (1, 2, 2, 1)), N=7, n=4, r=4)
+        p = ut3m.UNIFORM_MANIFOLD.randn(ut3m.UNIFORM_MANIFOLD.frame(other))
+        words = ("trial tangent must live at the model's frame: its frame has other mode sizes ((4, 5, 4) vs "
+                 '(4, 5, 3)), a different tangent space')
+        self.refused(lambda: self.model.gn_hessian(p), words)
+        with safety.unsafe():
+            self.refused(lambda: self.model.gn_hessian(p), words)

@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Docstring guidelines: a trial on three functions</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 96rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; font-weight: normal; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; max-width: 70rem; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; font-size: .8rem; line-height: 1.4; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.two > div { min-width: 0; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Docstring guidelines: a trial on three functions</h1>
+<p class="meta">For Nick. 2026-12-09. Three agents each wrote one docstring under draft 4 of the guidelines
+(<a href="GUIDELINES_draft4.md">GUIDELINES_draft4.md</a>). This page shows what they wrote beside what is there today,
+and what the trial says about the guidelines. Nothing in the library was changed.</p>
+
+<p class="ask"><strong>What I need from you:</strong> your reading of the three docstrings, and the five questions in
+the <a href="#decisions">last table</a>. The agents' own notes are in <code>D1…</code>, <code>D2…</code>,
+<code>D3…</code> beside this page.</p>
+
+<h2>Summary</h2>
+<table>
+<thead><tr><th>Function</th><th>Today</th><th>Under the guidelines</th><th>What happened</th></tr></thead>
+<tbody>
+<tr><td><code>T3Tangent.probe_transpose</code></td><td>70 lines, 25 of example</td><td>42 lines, 15 of example</td><td>Defined by the adjoint identity, and the example checks that identity. The essay on batch order went.</td></tr>
+<tr><td><code>tv_orthogonal_gauge_projection</code></td><td>12 lines, no example</td><td>37 lines, 15 of example</td><td>Grew: formulas in plain notation, an example, the precondition (verified by running a frame that breaks it), the neighbour named.</td></tr>
+<tr><td><code>probe_rescale_coordinates</code></td><td>85 lines, 17 of example</td><td>35 lines, 15 of example</td><td>The Parameters, Returns and Raises sections went; one example checks the defining property.</td></tr>
+</tbody>
+</table>
+<p>All three sets of examples pass under doctest; I re-ran them. The agents were Sonnet, were given only the
+guidelines and the two style pages, and were not shown an example of the result. Each took about a minute.</p>
+
+<h2>The docstrings, side by side</h2>
+<h3><code>T3Tangent.probe_transpose</code> <span class="meta">(frontend method, <code>manifold.py</code>)</span></h3>
+<div class="two"><div><p class="meta">Today: 70 lines</p><pre><code>Apply the transpose ``(J^(s))^T`` of the probe map to ``c``; returns a T3Tangent at ``frame``.
+
+The adjoint of :py:meth:`probe`. ``c`` is an element of ``Y`` (``P*⊗V_i`` per mode), paired with ``probe``&#x27;s
+output slot by slot, and has its shape, ``elm_shape = W + K + C + (Ni,)`` (probe stack ``W`` outer, optional
+tangent batch ``K``, frame stack ``C`` inner -- the output space of a ``K``-stacked :py:meth:`probe`; ``K`` is
+empty in the common case). It carries no metric, and none is applied here: for the gradient of a weighted
+least-squares fit pass ``batch.data_metric(r)`` (or ``probe_data_metric``), which is ``r``
+itself with no weight and no scale. The tangent batch ``K`` is always carried to the result&#x27;s tangent stack; the
+probe stack ``W`` is summed or kept per ``sum_over_samples``:
+
+- ``sum_over_samples=True`` (default): the probe stack is summed -- the result&#x27;s tangent stack is
+  ``K`` (frame stack ``C``) -- ``J^T c`` (a single tangent when ``K = ()``); the Gauss-Newton gradient
+  ``J^T(M r)`` when ``c = batch.data_metric(r)``.
+- ``sum_over_samples=False``: each sample&#x27;s ``c`` becomes one tangent -- the result&#x27;s tangent stack
+  is ``W + K`` (frame stack ``C``).
+
+``sum_over_samples=True == Σ_W sum_over_samples=False``. With ``order``, ``c`` has the shape of
+``probe(ww, order)``, a vector per jet slot, and the jet axes are summed (the slot-by-slot pairing of ``Y`` with
+``Y*``). See *Batching &amp; stacking* §11 (``docs/batching_and_stacking.md``) for which mode to use and why.
+
+Bare ``(J^(s))^T`` (no gauge projector): the result is an element of ``X*``, carried in a ``T3Tangent`` at
+``frame`` before the projection (the geometry&#x27;s ``project`` maps it into ``X``).
+
+See Also
+--------
+probe
+
+Examples
+--------
+Adjoint identity ``&lt;c, J v&gt; = &lt;J^T c, v&gt;`` (sum over probes):
+
+&gt;&gt;&gt; import numpy as np
+&gt;&gt;&gt; import t3toolbox.tucker_tensor_train as t3
+&gt;&gt;&gt; import t3toolbox.frame_variations_format as bvf
+&gt;&gt;&gt; import t3toolbox.manifold as t3m
+&gt;&gt;&gt; x = t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1))
+&gt;&gt;&gt; frame, _ = bvf.t3_orthogonal_representations(x)
+&gt;&gt;&gt; v = t3m.MANIFOLD.randn(frame)
+&gt;&gt;&gt; ww = (np.random.randn(2, 10), np.random.randn(2, 11), np.random.randn(2, 12))
+&gt;&gt;&gt; c = (np.random.randn(2, 10), np.random.randn(2, 11), np.random.randn(2, 12))
+&gt;&gt;&gt; Jv = v.probe(ww)
+&gt;&gt;&gt; JTc = t3m.T3Tangent.probe_transpose(frame, ww, c=c)
+&gt;&gt;&gt; lhs = float(np.sum([np.sum(a * b) for a, b in zip(c, Jv)]))
+&gt;&gt;&gt; print(bool(abs(lhs - float(JTc.corewise_inner(v))) &lt; 1e-9))
+True
+
+Without summing, the result is a tangent-stacked T3Tangent (the tangent stack = the probe stack ``W``):
+
+&gt;&gt;&gt; JTc_batch = t3m.T3Tangent.probe_transpose(frame, ww, c=c, sum_over_samples=False)
+&gt;&gt;&gt; print(JTc_batch.tangent_stack_shape, JTc_batch.frame_stack_shape)
+(2,) ()
+
+With a ``K``-stacked ``c`` (``W + K + C``), the tangent batch ``K`` is carried through:
+
+&gt;&gt;&gt; cb = tuple(np.random.randn(2, 3, N) for N in (10, 11, 12))  # W=(2,), K=(3,), C=()
+&gt;&gt;&gt; print(t3m.T3Tangent.probe_transpose(frame, ww, c=cb).tangent_stack_shape)
+(3,)
+&gt;&gt;&gt; print(t3m.T3Tangent.probe_transpose(frame, ww, c=cb,
+...                                     sum_over_samples=False).tangent_stack_shape)  # W + K
+(2, 3)
+
+``sum_over_samples=True`` is exactly the probe-stack (``W``) sum of the ``False`` result:
+
+&gt;&gt;&gt; kept   = t3m.T3Tangent.probe_transpose(frame, ww, c=c, sum_over_samples=False)   # W stays
+&gt;&gt;&gt; summed = t3m.T3Tangent.probe_transpose(frame, ww, c=c)                          # W summed
+&gt;&gt;&gt; V_sum  = tuple(np.sum(a, axis=0) for a in kept.variations.tucker_variations)  # sum the W axis
+&gt;&gt;&gt; err = max(float(np.linalg.norm(a - b))
+...           for a, b in zip(V_sum, summed.variations.tucker_variations))
+&gt;&gt;&gt; print(bool(err &lt; 1e-9))
+True</code></pre></div><div><p class="meta">Written under the guidelines: 42 lines</p><pre><code>The transpose ``J^T c`` of the probe map ``J = v.probe(ww)``, as a ``T3Tangent`` at ``frame``.
+
+Defined by ``&lt;c, J v&gt; = &lt;J^T c, v&gt;`` for every tangent ``v`` at ``frame``, where ``&lt;c, J v&gt;`` sums the
+products of the entries of ``c`` and of ``v.probe(ww, order)``, and ``&lt;., .&gt;`` on tangents is
+:py:meth:`corewise_inner`, the coordinate dot product of the variations. ``c`` has the shape of
+``probe``&#x27;s output.
+
+&gt;&gt;&gt; import numpy as np
+&gt;&gt;&gt; import t3toolbox.tucker_tensor_train as t3
+&gt;&gt;&gt; import t3toolbox.frame_variations_format as bvf
+&gt;&gt;&gt; import t3toolbox.manifold as t3m
+&gt;&gt;&gt; np.random.seed(0)
+&gt;&gt;&gt; x = t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1))
+&gt;&gt;&gt; frame, _ = bvf.t3_orthogonal_representations(x)
+&gt;&gt;&gt; v = t3m.MANIFOLD.randn(frame)
+&gt;&gt;&gt; ww = tuple(np.random.randn(2, N) for N in (10, 11, 12))         # W = (2,)
+&gt;&gt;&gt; c  = tuple(np.random.randn(2, N) for N in (10, 11, 12))
+&gt;&gt;&gt; JTc = t3m.T3Tangent.probe_transpose(frame, ww, c)
+&gt;&gt;&gt; lhs = sum(np.sum(ci * zi) for ci, zi in zip(c, v.probe(ww)))    # &lt;c, J v&gt;
+&gt;&gt;&gt; print(bool(np.isclose(lhs, JTc.corewise_inner(v))))             # &lt;J^T c, v&gt;
+True
+
+With ``sum_over_samples=False`` the samples ``W`` are not summed but become the tangent stack
+(``W + K``), one ``J^T c`` per sample; the default sums over ``W``:
+
+&gt;&gt;&gt; JTc_each = t3m.T3Tangent.probe_transpose(frame, ww, c, sum_over_samples=False)
+&gt;&gt;&gt; print(JTc.tangent_stack_shape, JTc_each.tangent_stack_shape)
+() (2,)
+
+A stack ``K`` of tangent vectors, as in ``c`` of shape ``W + K + C + (Ni,)``, is carried to the result&#x27;s
+tangent stack (``K``, or ``W + K``).
+
+``c`` carries no metric; for a weighted least-squares gradient pass ``batch.data_metric(r)`` as ``c``.
+The result is the raw transpose, not gauged (``is_gauged()`` is generally False): apply the
+geometry&#x27;s ``project`` to get an element of the gauged tangent space.
+
+Raises ``TypeError`` or ``ValueError`` if ``ww`` is not a tuple or list of ``d`` arrays consistent
+with the frame, or if ``c`` does not match ``ww``.
+
+See Also
+--------
+probe : the map transposed here.</code></pre></div></div>
+<h3><code>tv_orthogonal_gauge_projection</code> <span class="meta">(backend algebra, <code>backend/algebra/tv_operations.py</code>)</span></h3>
+<div class="two"><div><p class="meta">Today: 12 lines</p><pre><code>Project the variations onto the gauge-satisfying subspace (orthogonal projection).
+
+Changes the represented tangent vector. The result satisfies, for an orthogonal frame,
+``D_i V_i^T = 0`` (all i) and ``einsum(&#x27;...abi,...abj-&gt;...ij&#x27;, L_i, H_i) = 0`` (i = 0..d-2).
+Stack-aware. Uniform twin: :py:func:`~t3toolbox.backend.algebra.utv_operations.utv_orthogonal_gauge_projection`.
+
+With ``shared_data`` (the frame&#x27;s SF-T3 companion,
+:py:func:`~t3toolbox.backend.algebra.sharing.fv_shared_frame_data`), the gauge projection is
+followed by the tied post-pass
+(:py:func:`~t3toolbox.backend.algebra.sharing.fv_share_tucker_variations`) -- the composition is
+the orthogonal projection onto the TIED gauged tangent subspace, since the tied subspace is
+contained in the gauged one. Default ``None``: unchanged behavior.</code></pre></div><div><p class="meta">Written under the guidelines: 37 lines</p><pre><code>Orthogonal projection of variations onto the gauged subspace, in coordinates.
+
+Each Tucker variation loses its component along the rows of its down core,
+``V_i - (V_i D_i^T) D_i``. Each TT variation except the last loses its component along its
+left core, ``H_i - L_i (L_i^T H_i)``, where ``L_i^T H_i`` contracts the first two axes. The last
+TT variation is unchanged. The result satisfies the gauge conditions ``D_i V_i^T = 0`` and
+``L_i^T H_i = 0``, and is the nearest gauged variations in the Euclidean norm of the arrays.
+The up and right cores are not used.
+
+&gt;&gt;&gt; import numpy as np
+&gt;&gt;&gt; import t3toolbox.tucker_tensor_train as t3
+&gt;&gt;&gt; import t3toolbox.backend.algebra.fv_conversions as fvc
+&gt;&gt;&gt; import t3toolbox.backend.algebra.fv_operations as fvo
+&gt;&gt;&gt; import t3toolbox.backend.algebra.tv_operations as tvo
+&gt;&gt;&gt; np.random.seed(0)
+&gt;&gt;&gt; x = t3.TuckerTensorTrain.randn((6, 7, 5), (3, 4, 3), (1, 2, 3, 1))
+&gt;&gt;&gt; frame, _ = fvc.t3_orthogonal_representations(x.data)
+&gt;&gt;&gt; v = fvo.fv_variations_randn(fvo.fv_variation_shapes(frame))     # raw: not gauged
+&gt;&gt;&gt; print(bool(tvo.tv_gauge_residual(frame, v) &lt; 1e-8))
+False
+&gt;&gt;&gt; pv = tvo.tv_orthogonal_gauge_projection(frame, v)
+&gt;&gt;&gt; print(bool(tvo.tv_gauge_residual(frame, pv) &lt; 1e-12))
+True
+&gt;&gt;&gt; dot = lambda a, b: sum(np.sum(p * q) for p, q in zip(a[0] + a[1], b[0] + b[1]))
+&gt;&gt;&gt; r = (tuple(a - b for a, b in zip(v[0], pv[0])), tuple(a - b for a, b in zip(v[1], pv[1])))
+&gt;&gt;&gt; print(bool(abs(dot(r, pv)) &lt; 1e-10))                  # v - pv is orthogonal to pv
+True
+
+The frame must be orthonormal (``D_i D_i^T = I``, ``L_i^T L_i = I``). This is not checked here,
+and for any other frame the result is not gauged. The projection changes the tangent vector
+``tv_to_dense(frame, variations)``. To enforce the gauge and keep the tangent vector, use
+:py:func:`tv_oblique_gauge_projection`. It is idempotent, and leaves gauged variations unchanged.
+
+With ``shared_data`` (:py:func:`~t3toolbox.backend.algebra.sharing.fv_shared_frame_data`), the
+result is then tied across each sharing group, giving the orthogonal projection onto the tied
+gauged subspace. Uniform twin:
+:py:func:`~t3toolbox.backend.algebra.utv_operations.utv_orthogonal_gauge_projection`.</code></pre></div></div>
+<h3><code>probe_rescale_coordinates</code> <span class="meta">(backend sampling, <code>backend/sampling/data_preparation.py</code>)</span></h3>
+<div class="two"><div><p class="meta">Today: 85 lines</p><pre><code>Rescale the coordinates of each mode of a probe sample: the inputs times ``scales``, the data divided by them.
+
+Coordinate ``j`` of mode ``i`` of every slot of every input jet is multiplied by ``scales[i][j]`` (the map is
+linear in the input, so the input jet of the rescaled inputs is the input jet rescaled, slot by slot). This
+**changes the unknowns**. A tensor ``x&#x27;`` fitted to the rescaled sample is the wanted tensor ``x`` seen in the
+new coordinates: ``x&#x27;`` applied to ``scales * w`` is ``x`` applied to ``w``. After the fit,
+:py:func:`t3_unscale_coordinates` (or :py:func:`ut3_unscale_coordinates`, or the ``unscale_coordinates`` method
+of the tensor) turns ``x&#x27;`` into ``x``, with the same ``scales``.
+
+The data follow: the data of mode ``i`` are a vector in mode ``i``&#x27;s coordinates, and they are divided by
+``scales[i]``. So the rescaling is not neutral for the loss: the components of each mode&#x27;s residual are reweighed.
+(The apply kind&#x27;s data, a number per sample, do not change: :py:func:`apply_rescale_coordinates`.)
+
+The sample, the data and the scales are one array per mode, tuples or lists of ``d`` arrays, of one count (they
+are paired mode by mode: a ``ValueError`` names the two that disagree); the data lead with the jet axes ``F``
+exactly. ``order`` is read only for that check of ``y``: the change of coordinates acts on the mode axis, whatever
+the jets. A single array (packed for the uniform layout) raises a ``TypeError`` naming
+:py:func:`~t3toolbox.backend.sampling.packing.unpack_vectors`, and the frontend&#x27;s ``PackedVectors`` is told its
+``.unpack()``: prepare the data ragged, then pack. **The widths of ``scales`` are not checked here:** a scale of
+length 1 is broadcast over its mode, and a zero scale divides the data by zero. :py:func:`check_coordinate_scales`
+checks them; call it first if you want the error (the frontend&#x27;s
+:py:func:`t3toolbox.fitting.probe_rescale_coordinates` does). Each result is in the lower floating precision of
+the arrays that meet, and on jax if any of them is.
+
+Parameters
+----------
+order: tuple of int
+    The jet shape (``()`` for no jets).
+sample: tuple or list of NDArray
+    The input jets ``ww``: ``len=d``, ``elm_shape=F_in_i+W+(Ni,)``.
+y: tuple or list of NDArray
+    The data: ``len=d``, ``elm_shape=F+X+(Ni,)``, ``X`` the sample stack ``W`` and any stack after it (``W + C`` for
+    the data of a fit).
+scales: tuple or list of NDArray
+    One positive scale per coordinate: ``len=d``, ``elm_shape=(Ni,)``.
+
+Returns
+-------
+sample: tuple of NDArray
+    The rescaled input jets, one array per mode.
+y: tuple of NDArray
+    The data for the rescaled sample, one array per mode.
+
+Raises
+------
+TypeError
+    If ``order`` is not a tuple of integers, ``sample``, ``y`` or ``scales`` is not a tuple or a list, or a member
+    of ``sample`` is not an array (numpy or jax).
+ValueError
+    If a jet shape entry is negative, ``sample``, ``y`` or ``scales`` has no mode, their counts differ, a member of
+    ``sample`` is a number (it has no mode edge), or an array of ``y`` does not lead with ``F`` exactly and then
+    have a mode axis.
+
+See Also
+--------
+apply_rescale_coordinates
+check_coordinate_scales
+t3_unscale_coordinates
+ut3_unscale_coordinates
+probe_rescale_direction
+
+Examples
+--------
+The data of a tensor ``x`` in the original coordinates are, after rescaling, the data of the tensor whose
+Tucker cores are those of ``x`` divided by the scales, at the rescaled sample:
+
+&gt;&gt;&gt; import numpy as np
+&gt;&gt;&gt; import t3toolbox.backend.sampling.data_preparation as prep
+&gt;&gt;&gt; import t3toolbox.backend.sampling.probing as probing
+&gt;&gt;&gt; import t3toolbox.backend.algebra.t3_constructors as t3_constructors
+&gt;&gt;&gt; import t3toolbox.backend.algebra.t3_conversions as t3_conversions
+&gt;&gt;&gt; np.random.seed(0)
+&gt;&gt;&gt; shape = (4, 5, 6)
+&gt;&gt;&gt; x = t3_constructors.t3_corewise_randn(shape, (2, 3, 2), (1, 2, 2, 1))
+&gt;&gt;&gt; ww = [np.random.randn(7, N) for N in shape]
+&gt;&gt;&gt; y = probing.dense_probe(t3_conversions.t3_to_dense(x), ww)
+&gt;&gt;&gt; scales = [10.0 ** np.random.randn(N) for N in shape]
+&gt;&gt;&gt; ww2, y2 = prep.probe_rescale_coordinates((), ww, y, scales)
+&gt;&gt;&gt; x2 = (tuple(B / s for B, s in zip(x[0], scales)), x[1])     # x in the new coordinates
+&gt;&gt;&gt; y_of_x2 = probing.dense_probe(t3_conversions.t3_to_dense(x2), ww2)
+&gt;&gt;&gt; print(all(bool(np.allclose(a, b)) for a, b in zip(y2, y_of_x2)))
+True
+&gt;&gt;&gt; x_back = prep.t3_unscale_coordinates(x2, scales)            # and back to the original coordinates
+&gt;&gt;&gt; print(bool(np.allclose(x_back[0][1], x[0][1])))
+True</code></pre></div><div><p class="meta">Written under the guidelines: 35 lines</p><pre><code>Rescale the coordinates of each mode of a probe sample: inputs times ``scales``, data divided by them.
+
+Coordinate ``j`` of mode ``i`` of every slot of every input jet is multiplied by ``scales[i][j]``, and
+``y[i][..., j]`` is divided by it. A tensor ``x&#x27;`` fitted to the rescaled sample is the wanted tensor ``x`` in the new
+coordinates: ``x&#x27;`` probed at the rescaled inputs gives the rescaled data. So this **changes the unknowns**, and
+:py:func:`t3_unscale_coordinates` (or ``ut3_unscale_coordinates``, or the tensor&#x27;s ``unscale_coordinates`` method),
+called with the same ``scales``, turns the fitted ``x&#x27;`` back into ``x``. It also reweighs the loss, since each mode&#x27;s
+residual is divided by its scales.
+
+&gt;&gt;&gt; import numpy as np
+&gt;&gt;&gt; import t3toolbox.backend.sampling.data_preparation as prep
+&gt;&gt;&gt; import t3toolbox.backend.sampling.probing as probing
+&gt;&gt;&gt; import t3toolbox.backend.algebra.t3_constructors as t3_constructors
+&gt;&gt;&gt; import t3toolbox.backend.algebra.t3_conversions as t3_conversions
+&gt;&gt;&gt; np.random.seed(0)
+&gt;&gt;&gt; shape = (4, 5, 6)
+&gt;&gt;&gt; x = t3_constructors.t3_corewise_randn(shape, (2, 3, 2), (1, 2, 2, 1))
+&gt;&gt;&gt; ww = [np.random.randn(7, N) for N in shape]
+&gt;&gt;&gt; y = probing.dense_probe(t3_conversions.t3_to_dense(x), ww)
+&gt;&gt;&gt; scales = [10.0 ** np.random.randn(N) for N in shape]
+&gt;&gt;&gt; ww2, y2 = prep.probe_rescale_coordinates((), ww, y, scales)
+&gt;&gt;&gt; x2 = (tuple(B / s for B, s in zip(x[0], scales)), x[1])     # x in the new coordinates
+&gt;&gt;&gt; y_of_x2 = probing.dense_probe(t3_conversions.t3_to_dense(x2), ww2)
+&gt;&gt;&gt; print(all(bool(np.allclose(a, b)) for a, b in zip(y2, y_of_x2)))
+True
+
+``sample``, ``y`` and ``scales`` are tuples or lists with one array per mode, of the same length (``ValueError``
+otherwise); ``y`` must lead with the jet axes ``F`` exactly. A single packed array raises a ``TypeError`` naming
+:py:func:`~t3toolbox.backend.sampling.packing.unpack_vectors`: prepare the data ragged, then pack. **The widths and
+values of ``scales`` are not checked:** a scale of length 1 is broadcast over its mode and a zero scale divides the data
+by zero. Call :py:func:`check_coordinate_scales` first for the error (the frontend&#x27;s
+:py:func:`t3toolbox.fitting.probe_rescale_coordinates` does). The result is in the lower precision of the arrays given,
+and on jax if any of them is.
+
+For the apply kind, whose data do not change, see :py:func:`apply_rescale_coordinates`.</code></pre></div></div>
+
+
+<h2>What I see in them</h2>
+<table>
+<thead><tr><th>Observation</th><th>Where</th><th>What it says about the guidelines</th></tr></thead>
+<tbody>
+<tr><td><strong>The definitions are better.</strong> Each opens with what the function computes and gives a formula or defining identity a mathematician can check.</td><td>all three</td><td>B and D work as written.</td></tr>
+<tr><td><strong>The examples check the definition</strong>, where the old ones mostly printed shapes.</td><td>all three</td><td>E works. It is also why the short docstring grew.</td></tr>
+<tr><td><strong>Setup is most of every example</strong>: 9 to 12 lines of imports, seed and construction for 2 to 4 lines of point. One writer needed a lambda to take a dot product of two coordinate tuples.</td><td>all three</td><td>"Keep the setup short" cannot be met with what the library offers a doctest today. This is a property of the library, not of the writers.</td></tr>
+<tr><td><strong>An argument was left unexplained.</strong> Two writers dropped <code>order</code> (the jets) because they could not say truthfully what it does; both said so in their notes.</td><td>1, 3</td><td>"Do not restate the signature" was read as licence to say nothing about an argument. The guidelines need a line for arguments whose meaning the signature does not give.</td></tr>
+<tr><td><strong>Headings.</strong> All three asked whether numpydoc sections are still wanted. One kept "See Also" as a section and wrote "Raises" as a sentence; the others wrote prose.</td><td>all three</td><td>The guidelines are silent, so the results differ. Needs your ruling.</td></tr>
+<tr><td><strong>Dense paragraphs.</strong> The preconditions came out as one paragraph holding five or six separate facts.</td><td>3, and the end of 2</td><td>"No walls of text" was met by line count, not by readability. A list for several parallel conditions would help.</td></tr>
+<tr><td><strong>An ambiguous sentence.</strong> "It is idempotent" follows a sentence about the oblique projection and reads as a claim about that one.</td><td>2</td><td>Ordinary care; a reviewer catches it.</td></tr>
+<tr><td><strong>A claim carried over unchecked.</strong> The sentence on <code>shared_data</code> was taken from the old docstring; the writer flagged it.</td><td>2</td><td>The brief asked for this honesty; the guidelines do not. A docstring cannot carry the flag, so the rule has to be: check it or ask.</td></tr>
+<tr><td><strong>The signature was found wanting.</strong> The comments of <code>tv_orthogonal_gauge_projection</code> say <code># down_tucker_cores</code> with no shape or stack. Another writer restated a shape because the comment <code>P*⊗V_i</code> was cryptic to it.</td><td>1, 2</td><td>If the types live in the signature, the signature has to be right first. Writing the docstring is a good moment to notice.</td></tr>
+<tr><td><strong>Links to docs pages were dropped</strong> because the writers did not know how to write one.</td><td>1, 2</td><td>H needs a pointer to the mechanics.</td></tr>
+<tr><td><strong>The neighbour was named in two of three.</strong> The third left out <code>probe_rescale_direction</code> for brevity, and said so.</td><td>3</td><td>G is the first thing cut under pressure from B. Probably acceptable.</td></tr>
+</tbody>
+</table>
+
+<h2 id="decisions">Questions for you</h2>
+<table>
+<thead><tr><th>#</th><th>Question</th><th>What I would do</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Section headings: numpydoc sections, or prose in the stated order?</td><td>No Parameters or Returns sections, since the signature holds them. Prose for the rest, except two forms that render well and scan well: a short list under "Raises" when there are several conditions, and "See Also".</td><td>Keep full numpydoc sections: uniform, and familiar to users of numpy and scipy, but it brings back the form to fill in.</td><td>A reformat of whatever has been written.</td></tr>
+<tr><td>2</td><td>An argument whose meaning the name, annotation and comment do not give (<code>order</code>, <code>sum_over_samples</code>, <code>shared_data</code>).</td><td>Add to D: each such argument gets a phrase saying what the function does with it. And: a writer who cannot determine that asks, and does not omit it.</td><td>Leave it to judgement.</td><td>None.</td></tr>
+<tr><td>3</td><td>Example setup. Every example spends about ten lines building a small T3, a frame and a sample.</td><td>Leave it for the documentation arc, and note it there as the main obstacle to short examples. The candidates are a few small named constructors for examples, or names provided to every doctest.</td><td>Decide now. Provided names shorten examples most but make them no longer copy-and-paste complete.</td><td>Depends on the choice; examples written now would be shortened later.</td></tr>
+<tr><td>4</td><td>A claim the writer could not check.</td><td>Add to the guidelines: every statement in a docstring is one the writer ran or read in the code; what cannot be checked is raised with the maintainer and left out.</td><td>Rely on review.</td><td>None.</td></tr>
+<tr><td>5</td><td>When writing a docstring shows the signature comments are missing or unclear.</td><td>Fix the signature in the same change, as part of defining the function. The guideline says the types live there, so it must be true.</td><td>Keep to "one signature at a time" and record it for later.</td><td>None.</td></tr>
+</tbody>
+</table>
+
+</main>
+</body>
+</html>

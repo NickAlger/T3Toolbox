@@ -2,9 +2,9 @@
 
 A worked example of Riemannian fixed-rank fitting from **symmetric directional derivatives** of the
 all-modes ``apply`` operation -- the derivative analogue of ``examples/fit_hilbert_tensor_newton_cg.py``
-(which fits from ordinary applies). Here we fit with **Manifold Cauchy SGD (MC-SGD)**, the stochastic
-method of the T4S paper (Section 5.3.2): a minibatched, tuning-free Riemannian optimizer. The forward
-``T3Tangent.apply_derivatives`` (the Jacobian ``J``) and its transpose ``apply_derivatives_transpose``
+(which fits from ordinary applies). Here we fit with **Manifold Cauchy SGD (MC-SGD)**, a minibatched,
+tuning-free stochastic Riemannian optimizer. The forward
+``T3Tangent.apply`` at the input jet of the line (the Jacobian ``J``) and its transpose ``apply_transpose``
 (``J^T``) drive it, so this is also the end-to-end integration test of the derivative pipeline.
 
 The problem
@@ -36,17 +36,17 @@ measure on a training set of base points and a held-out validation set, with noi
 
 The method -- Manifold Cauchy SGD (MC-SGD)
 ------------------------------------------
-A first-order stochastic Riemannian method (T4S Section 5.3.2). Each iteration draws a fresh **minibatch
+A first-order stochastic Riemannian method. Each iteration draws a fresh **minibatch
 of base points** ``X`` (a few ``X``, with *all* their directions ``P`` -- base points are the scarce
 resource, directions the cheap one), so the per-step work is a fraction of the full batch. On that
-minibatch it forms the gauged stochastic gradient ``g = Pi J^T r`` (the forward ``Z.apply_derivatives``
-works on a ``TuckerTensorTrain`` point or a ``T3Tangent`` direction; the transpose with
-``sum_over_probes=True`` is ``J^T r``; ``Pi = MANIFOLD.project`` gauges it), then sets the step length by
+minibatch it forms the gauged stochastic gradient ``g = Pi J^T r`` (the forward ``Z.apply`` at the jet
+works on a ``TuckerTensorTrain`` point or a ``T3Tangent`` direction; the transpose, which sums the samples,
+is the covector ``J^T r``; ``Pi = MANIFOLD.riesz`` turns it into a gauged vector), then sets the step length by
 the **Cauchy rule** ``alpha = ||g||^2 / ||J g||^2`` -- the exact 1D minimizer of the local Gauss-Newton
 quadratic model along ``-g``. That costs one extra forward Jacobian-vector product ``J g`` and needs **no
 learning-rate schedule** (the "Cauchy" in MC-SGD; "manifold" because we retract). The step is
-``X <- retract(-alpha * g)``, and a fixed-rank stage stops when an exponentially-smoothed minibatch loss
-stops decreasing. (``g`` and ``||J g||^2`` are exactly ``fitting.LocalModel.gradient`` /
+``X <- retract(X, -alpha * g)``, and a fixed-rank stage stops when an exponentially-smoothed minibatch loss
+stops decreasing. (``g`` and ``||J g||^2`` are exactly ``MANIFOLD.riesz(fitting.LocalModel.gradient)`` /
 ``.gn_quadratic``; this example inlines them against the apply-derivative closures.)
 
 Rank continuation starts from the zero tensor and grows rank by zero-padding (warm start); validation
@@ -60,9 +60,9 @@ import time
 import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
-import t3toolbox.frame_variations_format as bvf
 import t3toolbox.manifold as t3m
-import t3toolbox.backend.sampling_derivatives as pd
+from t3toolbox.backend.sampling.apply import dense_apply
+from t3toolbox.fitting import affine_jet, apply_taylor_to_derivatives
 
 
 # --------------------------------------------------------------------------------------------------
@@ -78,14 +78,14 @@ RANK_LEVELS  = (1, 2, 3, 4, 5)     # rank-continuation schedule
 SEED         = 0
 
 # MC-SGD (Manifold Cauchy SGD) knobs -- the Cauchy step is tuning-free, so there is no learning rate.
-# Minibatch = a few base points per step (with ALL their directions P). The paper's rule of thumb is ~10%
+# Minibatch = a few base points per step (with ALL their directions P). A rule of thumb is ~10%
 # of the samples, but with only N_X=10 base points that rounds to a single one, whose gradient is too
-# noisy (it makes the stopping test trigger-happy); 2 base points smooths it enough that the paper's
+# noisy (it makes the stopping test trigger-happy); 2 base points smooths it enough that the
 # default stopping works, while staying a small minibatch. (3+ over-shrinks the epoch and destabilizes.)
 N_X_BATCH    = min(N_X_TRAIN, max(2, N_X_TRAIN // 10))
 MCSGD_MAXITER = 3000               # hard cap (the smoothed-loss criterion normally stops much sooner)
-MCSGD_C_TAU  = 1.0                 # loss-smoothing timescale, in epochs (T4S 5.3.2 default)
-MCSGD_C_T    = 3.0                 # plateau-detection lag, in epochs (T4S 5.3.2 default)
+MCSGD_C_TAU  = 1.0                 # loss-smoothing timescale, in epochs
+MCSGD_C_T    = 3.0                 # plateau-detection lag, in epochs
 
 
 # --------------------------------------------------------------------------------------------------
@@ -113,16 +113,11 @@ def unit_pairs_many_p(n_x, n_p, shape, rng):
     return ww, pp
 
 
-def dense_apply_derivatives(A, ww, pp, order):
-    """Ground-truth apply-derivative jets of the dense tensor ``A``: shape ``(order+1,) + W`` (``W`` the
-    probe stack). Each ``W``-element is ``dense_apply_derivatives`` (the exact subset expansion)."""
-    W = ww[0].shape[:-1]
-    b = np.zeros((order + 1,) + W)
-    for idx in np.ndindex(*W):
-        ww_m = [w[idx] for w in ww]
-        pp_m = [p[idx] for p in pp]
-        b[(slice(None),) + idx] = pd.dense_apply_derivatives(ww_m, pp_m, A, order)
-    return b
+def dense_apply_jets(A, ww, pp, order):
+    """Ground-truth apply-derivative jets of the dense tensor ``A``: shape ``(order+1,) + W`` (``W`` the probe
+    stack). ``dense_apply`` at the input jet of the line ``ww + s pp`` gives the Taylor coefficients in ``s``
+    (the whole stack ``W`` at once); ``apply_taylor_to_derivatives`` multiplies slot ``t`` by ``t!``."""
+    return apply_taylor_to_derivatives((order,), dense_apply(A, affine_jet(ww, pp), (order,)))
 
 
 def rms(x):
@@ -138,32 +133,37 @@ def apply_derivative_operator(ww, pp, order, s_vec):
 
     Dividing the output (and the data) by ``s_vec`` (per order, broadcast over the probe stack ``W``)
     folds the per-order normalization into the operator, so ``transpose(r)`` applies ``J^T`` to
-    ``r / s_vec``. ``sum_over_probes=True`` sums the whole ``W = (n_p, n_x)`` stack -> one tangent."""
+    ``r / s_vec``. The transpose sums the whole ``W = (n_p, n_x)`` stack -> one tangent."""
     nW = ww[0].ndim - 1
     sv = s_vec.reshape((order + 1,) + (1,) * nW)               # broadcast over the W probe stack
-    forward = lambda Z: np.asarray(Z.apply_derivatives(ww, pp, order)) / sv
-    transpose = lambda r, frame: t3m.T3Tangent.apply_derivatives_transpose(
-        np.asarray(r) / sv, ww, pp, frame, order, sum_over_probes=True)
+    jet = affine_jet(ww, pp)                                    # the input jet of the line ww + s pp
+    # derivatives = Taylor coefficients times t!: the forward multiplies by t!, its transpose too (D_t = t! T_t)
+    # (the contragredient rule: the transpose takes c, an element of Y, in Taylor slots; a c in derivative coordinates
+    # converts by apply_taylor_to_derivatives, c_t[k] = k! c_d[k], the opposite of the data's
+    # apply_derivatives_to_taylor)
+    forward = lambda Z: apply_taylor_to_derivatives((order,), np.asarray(Z.apply(jet, (order,)))) / sv
+    transpose = lambda r, frame: frame.apply_transpose(
+        jet, apply_taylor_to_derivatives((order,), np.asarray(r) / sv), (order,))
     meas_dot = lambda a, b: float(np.sum(np.asarray(a) * np.asarray(b)))
     return forward, transpose, meas_dot
 
 
 # --------------------------------------------------------------------------------------------------
-# Manifold Cauchy SGD (MC-SGD), T4S (arXiv:2603.21141) Section 5.3.2
+# Manifold Cauchy SGD (MC-SGD)
 # --------------------------------------------------------------------------------------------------
 # A tuning-free stochastic Riemannian method. Each iteration:
 #   * draw a fresh minibatch of base points X (a few X, with ALL their directions P -- the cheap,
 #     plentiful resource), so the per-step work is a fraction of the full batch;
-#   * form the gauged stochastic gradient  g = Pi Jᵀr  on that minibatch (transpose, then the gauge
-#     projection Pi = MANIFOLD.project) -- a T3Tangent at the current frame;
+#   * form the gauged stochastic gradient  g = Pi Jᵀr  on that minibatch (transpose, then the
+#     Riesz map Pi = MANIFOLD.riesz) -- a T3Tangent at the current frame;
 #   * set the step length by the *Cauchy rule*  alpha = ‖g‖² / ‖J g‖²  -- the 1D minimizer of the local
 #     Gauss-Newton quadratic model along -g. It costs one extra forward Jacobian-vector product J g and
 #     needs NO learning-rate schedule (this is the "Cauchy" in MC-SGD; "manifold" because we retract).
-#   * step and retract:  X <- retract(-alpha * g).
+#   * step and retract:  X <- retract(X, -alpha * g).
 # We stop a fixed-rank stage when an exponentially-smoothed FULL-batch loss stops decreasing (checked
 # once per epoch -- the single-minibatch loss is too noisy a stop signal; see below).
-# (The same g and ‖J g‖² are exactly what fitting.LocalModel.gradient / .gn_quadratic compute -- the model
-# fitting.apply_derivatives_model builds; we inline them here against the apply-derivative closures.)
+# (The same g and ‖J g‖² are exactly the Riesz image of fitting.LocalModel.gradient and .gn_quadratic -- the
+# model fitting.local_model builds; we inline them here against the apply-derivative closures.)
 def manifold_cauchy_sgd(X0, ww, pp, b, order, s_vec, rng,
                         n_x_batch=N_X_BATCH, max_iter=MCSGD_MAXITER,
                         c_tau=MCSGD_C_TAU, c_t=MCSGD_C_T):
@@ -173,7 +173,7 @@ def manifold_cauchy_sgd(X0, ww, pp, b, order, s_vec, rng,
     # The stopping signal is the FULL-batch loss, checked once per epoch: a single base point's minibatch
     # loss has too much base-point-to-base-point variance to detect the plateau (it false-triggers early).
     # One full forward (no transpose) per epoch is cheap. We exponentially smooth it (one sample/epoch) and
-    # stop when it stops decreasing -- the paper's tuning-free criterion (T4S 5.3.2), on the clean signal.
+    # stop when it stops decreasing -- a tuning-free criterion, on the clean signal.
     fwd_full, _, _ = apply_derivative_operator(ww, pp, order, s_vec)
     full_loss = lambda Z: 0.5 * float(np.mean((np.asarray(fwd_full(Z)) - b) ** 2))
     a_smooth = 1.0 - np.exp(-1.0 / c_tau)                 # EMA weight, timescale C_TAU epochs
@@ -190,16 +190,16 @@ def manifold_cauchy_sgd(X0, ww, pp, b, order, s_vec, rng,
         b_B = b[:, :, idx]
         fwd_B, T_B, mdot_B = apply_derivative_operator(ww_B, pp_B, order, s_vec)
 
-        frame, _ = bvf.t3_orthogonal_representations(X)
+        x_p = t3m.MANIFOLD.base_point(X)                  # X at its orthonormal frame
         r_B = fwd_B(X) - b_B
-        g = t3m.MANIFOLD.project(T_B(r_B, frame))          # gauged stochastic gradient  g = Pi Jᵀr
-        gg = float(g.corewise_inner(g))                   # ‖g‖²  (HS, since g is gauged at an orth frame)
+        g = t3m.MANIFOLD.riesz(T_B(r_B, x_p.frame))       # stochastic Riemannian gradient  g = Pi Jᵀr (gauged)
+        gg = float(g.coordinate_dot(g))                   # ‖g‖²  (the inner product, since g is gauged)
         if gg <= 1e-30:                                   # converged on this minibatch
             break
         Jg = fwd_B(g)                                     # one forward Jacobian-vector product  J g
         denom = float(mdot_B(Jg, Jg))                     # ‖J g‖² = gᵀ(JᵀJ)g  (the GN curvature along g)
         alpha = gg / max(denom, 1e-12 * gg)               # Cauchy step length (guarded against ‖Jg‖≈0)
-        X = t3m.MANIFOLD.retract((-alpha) * g)
+        X = t3m.MANIFOLD.retract(x_p, (-alpha) * g)
 
         if n_iter % iters_per_epoch == 0:                 # once-per-epoch full-batch stopping check
             L = full_loss(X)
@@ -247,8 +247,8 @@ def main():
 
     ww_tr, pp_tr = unit_pairs_many_p(N_X_TRAIN, N_P, SHAPE, rng)   # train: W=(N_P, N_X_TRAIN)
     ww_va, pp_va = unit_pairs_many_p(N_X_VAL, N_P, SHAPE, rng)     # val:   W=(N_P, N_X_VAL)
-    b_tr_clean = dense_apply_derivatives(A, ww_tr, pp_tr, ORDER)   # (order+1, N_P, N_X_TRAIN)
-    b_va_clean = dense_apply_derivatives(A, ww_va, pp_va, ORDER)
+    b_tr_clean = dense_apply_jets(A, ww_tr, pp_tr, ORDER)   # (order+1, N_P, N_X_TRAIN)
+    b_va_clean = dense_apply_jets(A, ww_va, pp_va, ORDER)
 
     # per-order scale from the (clean) training data; floor avoids dividing a vanishing order by ~0
     s_vec = np.array([max(rms(b_tr_clean[t]), 1e-12) for t in range(ORDER + 1)])

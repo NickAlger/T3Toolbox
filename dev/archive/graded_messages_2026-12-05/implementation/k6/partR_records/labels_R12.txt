@@ -1,0 +1,84 @@
+# step R12: the case labels of _jets_and_preparation_cases (63 cases, unique), before (R1..R11) and after (R12); diff
+9,11c9,11
+< derivatives_to_taylor/probe (3,)
+< taylor_to_derivatives/probe (3,)
+< data_block_norms/probe (3,)
+---
+> probe_derivatives_to_taylor/probe (3,)
+> probe_taylor_to_derivatives/probe (3,)
+> probe_data_block_norms/probe (3,)
+13,15c13,15
+< rescale_direction/probe (3,)
+< rescale_direction, the length an array/probe (3,)
+< rescale_coordinates/probe (3,)
+---
+> probe_rescale_direction/probe (3,)
+> probe_rescale_direction, the length an array/probe (3,)
+> probe_rescale_coordinates/probe (3,)
+23,25c23,25
+< derivatives_to_taylor/apply (3,)
+< taylor_to_derivatives/apply (3,)
+< data_block_norms/apply (3,)
+---
+> apply_derivatives_to_taylor/apply (3,)
+> apply_taylor_to_derivatives/apply (3,)
+> apply_data_block_norms/apply (3,)
+27,29c27,29
+< rescale_direction/apply (3,)
+< rescale_direction, the length an array/apply (3,)
+< rescale_coordinates/apply (3,)
+---
+> apply_rescale_direction/apply (3,)
+> apply_rescale_direction, the length an array/apply (3,)
+> apply_rescale_coordinates/apply (3,)
+38,40c38,40
+< derivatives_to_taylor/probe (1, 2)
+< taylor_to_derivatives/probe (1, 2)
+< data_block_norms/probe (1, 2)
+---
+> probe_derivatives_to_taylor/probe (1, 2)
+> probe_taylor_to_derivatives/probe (1, 2)
+> probe_data_block_norms/probe (1, 2)
+42,44c42,44
+< rescale_direction/probe (1, 2)
+< rescale_direction, the length an array/probe (1, 2)
+< rescale_coordinates/probe (1, 2)
+---
+> probe_rescale_direction/probe (1, 2)
+> probe_rescale_direction, the length an array/probe (1, 2)
+> probe_rescale_coordinates/probe (1, 2)
+52,54c52,54
+< derivatives_to_taylor/apply (1, 2)
+< taylor_to_derivatives/apply (1, 2)
+< data_block_norms/apply (1, 2)
+---
+> apply_derivatives_to_taylor/apply (1, 2)
+> apply_taylor_to_derivatives/apply (1, 2)
+> apply_data_block_norms/apply (1, 2)
+56,58c56,58
+< rescale_direction/apply (1, 2)
+< rescale_direction, the length an array/apply (1, 2)
+< rescale_coordinates/apply (1, 2)
+---
+> apply_rescale_direction/apply (1, 2)
+> apply_rescale_direction, the length an array/apply (1, 2)
+> apply_rescale_coordinates/apply (1, 2)
+61,63c61,63
+< data_block_norms/entries ()
+< rescale_coordinates, no jets/probe
+< data_block_norms, no jets/apply
+---
+> entries_data_block_norms ()
+> probe_rescale_coordinates, no jets
+> apply_data_block_norms, no jets
+
+# the -v runs (single process), tally then the before-labels renamed by the list vs the after-labels
+== prep: =================== 32 passed, 518 subtests passed in 1.97s ==================== -> =================== 32 passed, 518 subtests passed in 1.90s ====================
+nodes before 32, after 32, subtests before 518, after 518
+== disp: ====== 3 passed, 112 deselected, 452 subtests passed in 90.69s (0:01:30) ======= -> ====== 3 passed, 112 deselected, 452 subtests passed in 84.20s (0:01:24) =======
+labels differ: TestDispatch::test_jit_jets_and_data_preparation (276 -> 276 subtests; 124 labels only before, 124 only after)
+labels differ: TestDispatch::test_one_dispatch_over_all_the_inputs_of_a_call (20 -> 20 subtests; 7 labels only before, 7 only after)
+nodes before 3, after 3, subtests before 452, after 452
+TestDispatch::test_jit_jets_and_data_preparation equal after the renames
+TestDispatch::test_jit_the_kind_first_preparation_functions equal after the renames
+TestDispatch::test_one_dispatch_over_all_the_inputs_of_a_call equal after the renames

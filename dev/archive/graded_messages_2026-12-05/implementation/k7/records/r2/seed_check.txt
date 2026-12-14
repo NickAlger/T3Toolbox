@@ -1,0 +1,2 @@
+test_uniform_probing.py forward vs reverse order (r2_seed_check.sh):
+tests with junk: 17; the same junk in both orders: 17; differing: 0

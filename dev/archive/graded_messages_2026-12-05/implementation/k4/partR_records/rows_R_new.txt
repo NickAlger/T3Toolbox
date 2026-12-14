@@ -1,0 +1,37 @@
+ux.probe(ww list, ragged)                                  TypeError: UniformTuckerTensorTrain.probe: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a list (ragged); pack it once with PackedVec
+ux.probe(tuple(ww))                                        TypeError: UniformTuckerTensorTrain.probe: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a tuple (ragged); pack it once with PackedVe
+ux.probe(packed array (d,)+W+(N,))                         TypeError: UniformTuckerTensorTrain.probe: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got one bare array; wrap a packed array with its
+ux.apply(ww list)                                          TypeError: UniformTuckerTensorTrain.apply: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a list (ragged); pack it once with PackedVec
+ux.apply(packed array)                                     TypeError: UniformTuckerTensorTrain.apply: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got one bare array; wrap a packed array with its
+ux.entries((3, 1, 2))                                      TypeError: UniformTuckerTensorTrain.entries: index is one integer array of shape (d,)+W on the uniform layer; got a tuple (ragged); pack numpy's multi-index (a tuple of d 
+ux.entries([3, 1, 2])                                      TypeError: UniformTuckerTensorTrain.entries: index is one integer array of shape (d,)+W on the uniform layer; got a list (ragged); pack numpy's multi-index (a tuple of d i
+ux.entries(np.array([3, 1, 2]))                            OK float64 (); matches dense: True
+ux.entries(rows: (d,)+W array)                             OK ndarray (2,); matches dense: True
+ux.entries(nested list (d,)+W)                             TypeError: UniformTuckerTensorTrain.entries: index is one integer array of shape (d,)+W on the uniform layer; got a list (ragged); pack numpy's multi-index (a tuple of d i
+ux.entries(tuple of d arrays)                              TypeError: UniformTuckerTensorTrain.entries: index is one integer array of shape (d,)+W on the uniform layer; got a tuple (ragged); pack numpy's multi-index (a tuple of d 
+ux.entries((True, 0, 1))                                   TypeError: UniformTuckerTensorTrain.entries: index is one integer array of shape (d,)+W on the uniform layer; got a tuple (ragged); pack numpy's multi-index (a tuple of d 
+ux.entries(np.array([True, 0, 1])) (numpy: int64)          OK float64 (); matches dense: True
+ux.apply_corewise_transpose(ww list, c)                    TypeError: UniformTuckerTensorTrain.apply_corewise_transpose: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a list (ragged); pack it 
+ux.apply_corewise_transpose(packed, c)                     TypeError: UniformTuckerTensorTrain.apply_corewise_transpose: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got one bare array; wrap a pa
+ux.entries_corewise_transpose(rows, c)                     OK tuple of 2: [(3, 3, 6), (3, 2, 3, 2)]; matches dense: True
+ux.entries_corewise_transpose(tuple, c)                    TypeError: UniformTuckerTensorTrain.entries_corewise_transpose: index is one integer array of shape (d,)+W on the uniform layer; got a tuple (ragged); pack numpy's multi-i
+ux.probe_corewise_transpose(ww list, c list)               TypeError: UniformTuckerTensorTrain.probe_corewise_transpose: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a list (ragged); pack it 
+ux.probe_corewise_transpose(packed, c packed)              TypeError: UniformTuckerTensorTrain.probe_corewise_transpose: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got one bare array; wrap a pa
+ux.probe_corewise_transpose(ww list, c packed) (mixed)     TypeError: UniformTuckerTensorTrain.probe_corewise_transpose: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a list (ragged); pack it 
+ux.probe_corewise_transpose(packed, c list) (mixed)        TypeError: UniformTuckerTensorTrain.probe_corewise_transpose: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got one bare array; wrap a pa
+v.probe(ww list) (UT3Tangent)                              TypeError: UT3Tangent.probe: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a list (ragged); pack it once with PackedVectors.pack(ww, 
+v.probe(packed array)                                      TypeError: UT3Tangent.probe: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got one bare array; wrap a packed array with its mode sizes, P
+v.apply(ww list)                                           TypeError: UT3Tangent.apply: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a list (ragged); pack it once with PackedVectors.pack(ww, 
+v.entries(rows)                                            OK ndarray (2,); matches dense: True
+v.entries((3, 1, 2))                                       TypeError: UT3Tangent.entries: index is one integer array of shape (d,)+W on the uniform layer; got a tuple (ragged); pack numpy's multi-index (a tuple of d integer arrays
+UT3Tangent.probe_transpose(frame, ww list, c list)         TypeError: UT3Tangent.probe_transpose: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a list (ragged); pack it once with PackedVectors
+UT3Tangent.probe_transpose(frame, packed, c packed)        TypeError: UT3Tangent.probe_transpose: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got one bare array; wrap a packed array with its mod
+UT3Tangent.apply_transpose(frame, ww list, c)              TypeError: UT3Tangent.apply_transpose: ww is a PackedVectors, the packed array with the mode sizes it was packed from; got a list (ragged); pack it once with PackedVectors
+UT3Tangent.entries_transpose(frame, rows, c)               OK UT3Tangent (4, 5, 6); matches dense: True
+NEW ux.probe(PackedVectors)                                OK PackedVectors (3, 3, 6) mode_sizes=(4, 5, 6); matches dense: True
+NEW ux.apply(PackedVectors)                                OK ndarray (3,); matches dense: True
+NEW ux.probe_corewise_transpose(pv, cp)                    OK tuple of 2: [(3, 3, 6), (3, 2, 3, 2)]; matches dense: True
+NEW v.probe(PackedVectors)                                 OK PackedVectors (3, 3, 6) mode_sizes=(4, 5, 6); matches dense: True
+NEW UT3Tangent.probe_transpose(frame, pv, cp)              OK UT3Tangent (4, 5, 6); matches dense: True
+NEW ux.probe(PackedVectors of N=8)                         ValueError: UniformTuckerTensorTrain.probe: ww is packed to N = 8, where this tensor is padded to N = 6; repack it with PackedVectors.pack(ww.unpack(), N=6)
+NEW ux8.probe(PackedVectors.pack(ww, N=8))                 OK PackedVectors (3, 3, 8) mode_sizes=(4, 5, 6); matches dense: True

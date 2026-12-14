@@ -1,0 +1,36 @@
+# K5 part T: the slow tier and the floor, on the working tree (k5-wip + part T's steps), 2026-12-03
+
+## the slow tier (t3toolbox env), serially
+T3TOOLBOX_SLOW_TESTS=1 PYTHONPATH=$PWD python -B -m pytest tests/backend/test_uniform_curvature.py tests/test_oracle_sweep.py -q -p no:cacheprovider
+52 passed, 2 warnings, 13076 subtests passed in 1414.52s (0:23:34)
+exit 0
+
+## the floor (tttt: Python 3.9.19, numpy 1.22.4, jax 0.4.30; no subtests plugin), each file alone, serially
+PYTHONPATH=$PWD /home/nick/miniconda3/envs/tttt/bin/python -B -m pytest <file> -q -p no:cacheprovider
+tests/test_jax_absent.py exit=0 5s :: 5 passed in 3.80s
+tests/test_jets.py exit=0 3s :: 24 passed in 0.79s
+tests/test_data_metric.py exit=0 2s :: 14 passed in 0.78s
+tests/test_data_preparation.py exit=0 2s :: 29 passed in 0.83s
+tests/test_frontend_sampling.py exit=0 3s :: 12 passed in 1.87s
+tests/test_least_squares_oracle.py exit=0 14s :: 19 passed in 11.89s
+tests/test_oracle_data_space.py exit=0 5s :: 15 passed in 4.36s
+tests/test_sampling_typed.py exit=0 8s :: 14 passed in 6.01s
+tests/test_transposes_typed.py exit=0 5s :: 5 passed in 4.00s
+tests/test_uniform_probing.py exit=0 12s :: 35 passed in 10.72s
+tests/test_engine_data_space.py exit=0 45s :: 16 passed in 43.65s
+tests/test_sampling_functions.py exit=0 24s :: 22 passed in 21.39s
+tests/test_sampling_uniform.py exit=0 40s :: 20 passed in 38.23s
+tests/test_manifold.py exit=0 5s :: 57 passed in 4.30s
+tests/test_tucker_tensor_train.py exit=0 37s :: 81 passed in 34.68s
+tests/backend/test_uniform_fitting.py exit=0 7s :: 19 passed in 4.75s
+tests/backend/test_padded_start.py exit=0 31s :: 37 passed in 29.95s
+tests/backend/test_zero_reference.py exit=0 6s :: 17 passed in 4.66s
+tests/backend/test_optimizer_display.py exit=0 15s :: 45 passed in 14.02s
+tests/backend/test_curvature.py exit=0 82s :: 76 passed in 80.55s (0:01:20)
+tests/backend/test_uniform_curvature.py exit=0 83s :: 43 passed, 2 skipped in 81.04s (0:01:21)
+tests/test_fitting.py exit=0 29s :: 43 passed in 28.29s
+tests/test_optimizers_frontend.py exit=0 179s :: 67 passed in 176.97s (0:02:56)
+tests/backend/test_optimizers.py exit=0 213s :: 76 passed, 1 skipped in 210.95s (0:03:30)
+tests/test_oracle_sweep.py exit=0 405s :: 5 passed, 2 skipped, 1 warning in 403.10s (0:06:43)
+tests/test_dispatch.py exit=0 1555s :: 108 passed, 1 skipped in 1550.23s (0:25:50)
+DONE

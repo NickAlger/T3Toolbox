@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Building the engine and switching over · The story of the refactor</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="page">
+  <nav class="top"><a href="index.html">The story of the refactor</a><span>Chapter 4 of 9</span></nav>
+  <p class="kicker">Chapter 4 · 2026-11-19 to 2026-11-21</p>
+  <h1>Building the engine and switching over</h1>
+  <p class="lede">How the one function that computes every sampling quantity was designed and built in a night and a
+  day, how the library was moved onto it, and where the maintainer stopped the work.</p>
+</header>
+<main>
+
+  <h2>Design before code</h2>
+  <p>From P5 on, each slice began with prose. The implementer wrote a design note: what the slice would build and
+  how, with its open points marked. The reviewer critiqued it. The orchestrator settled the points and wrote the
+  settled design into the plan's text for that slice. Only then did the build start, followed as before by review
+  rounds, the gate and the commit. P5's sketch is dated 2026-11-19; P5 was committed at 02:57 the next morning.</p>
+  <p>The design reviews changed the engine's shape more than once. In P6 the reviewer replaced the implementer's idea
+  of routing by what the caller wanted with a single fixed route, so the gradient never depends on what else is
+  asked for. In P7 it turned a rename of public names planned for P8 into route rows from the start, so no public
+  name would move between slices. P6's design also drew a rule from the maintainer that governed every comparison
+  after it:</p>
+  <blockquote class="nick"><p>"Not changing means not changing to within numerical rounding. We do not require
+  bitwise identical results."</p><cite>Nick, 2026-11-20</cite></blockquote>
+
+  <h2>What the engine computes</h2>
+  <p>Sampling a Tucker tensor train means contracting it with vectors, one per mode, without forming the dense
+  tensor. There are three <em>kinds</em>: <em>probe</em> leaves one mode free in turn and returns <code>d</code>
+  vectors per sample; <em>apply</em> contracts every mode and returns one number; <em>entries</em> is apply at unit
+  vectors, the tensor's entries. For a probe at vectors <code>w<sub>i</sub></code>, the Tucker core of mode
+  <code>i</code> takes <code>w<sub>i</sub></code> to a short vector <code>ξ<sub>i</sub></code>; a sweep from the
+  left through the train's cores builds vectors <code>μ</code> at the bonds, a sweep from the right builds
+  <code>ν</code>; at each site <code>η<sub>i</sub></code> joins <code>μ<sub>i</sub></code>, the core and
+  <code>ν<sub>i+1</sub></code>, the network with a hole at <code>i</code>; and <code>z<sub>i</sub></code> is the
+  probe's output for mode <code>i</code>. <code>μ</code> and <code>ν</code>, passed from site to site, are the
+  messages of the refactor's name, and every variable comes in <em>grades</em>. With data <code>y</code> and a
+  weight <code>ω</code> the computation goes on to the residual <code>r = z − y</code> and the misfit <code>f = ½‖ω⊙r‖²</code>, and back.</p>
+
+  <figure>
+  <svg class="flow" viewBox="0 0 700 290" role="img" aria-labelledby="flow-title">
+    <title id="flow-title">The engine's flow for the probe kind: the plain, tilde and dot grades</title>
+    <style>
+      svg.flow text { font: 12px -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif; fill: currentColor; }
+      svg.flow .lab { font-size: 11px; font-style: italic; opacity: 0.75; }
+      svg.flow .box { fill: none; stroke: currentColor; stroke-width: 1; }
+      svg.flow .arr { fill: none; stroke: currentColor; stroke-width: 1; marker-end: url(#ah); }
+    </style>
+    <defs>
+      <marker id="ah" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" fill="currentColor"/>
+      </marker>
+    </defs>
+    <!-- data and weight -->
+    <rect class="box" x="425" y="6" width="120" height="24" rx="3"/>
+    <text x="485" y="22" text-anchor="middle">data y, weight ω</text>
+    <path class="arr" d="M485 30 L485 50"/>
+    <!-- plain grade -->
+    <text class="lab" x="115" y="44">plain grade: the forward sweeps</text>
+    <rect class="box" x="10" y="50" width="80" height="28" rx="3"/>
+    <text x="50" y="68" text-anchor="middle">sample w</text>
+    <rect class="box" x="115" y="50" width="44" height="28" rx="3"/>
+    <text x="137" y="68" text-anchor="middle">ξ</text>
+    <rect class="box" x="184" y="50" width="100" height="28" rx="3"/>
+    <text x="234" y="68" text-anchor="middle">μ →   ← ν</text>
+    <rect class="box" x="309" y="50" width="44" height="28" rx="3"/>
+    <text x="331" y="68" text-anchor="middle">η</text>
+    <rect class="box" x="378" y="50" width="44" height="28" rx="3"/>
+    <text x="400" y="68" text-anchor="middle">z</text>
+    <rect class="box" x="447" y="50" width="76" height="28" rx="3"/>
+    <text x="485" y="68" text-anchor="middle">r = z − y</text>
+    <rect class="box" x="548" y="50" width="142" height="28" rx="3"/>
+    <text x="619" y="68" text-anchor="middle">f = ½‖ω⊙r‖²</text>
+    <path class="arr" d="M90 64 L115 64"/>
+    <path class="arr" d="M159 64 L184 64"/>
+    <path class="arr" d="M284 64 L309 64"/>
+    <path class="arr" d="M353 64 L378 64"/>
+    <path class="arr" d="M422 64 L447 64"/>
+    <path class="arr" d="M523 64 L548 64"/>
+    <!-- tilde grade, drawn right to left -->
+    <path class="arr" d="M485 78 L485 140"/>
+    <text class="lab" x="70" y="134">tilde grade: the adjoint, seeded by the weighted residual</text>
+    <rect class="box" x="420" y="140" width="130" height="28" rx="3"/>
+    <text x="485" y="158" text-anchor="middle">seed w̃ (dual jet)</text>
+    <rect class="box" x="255" y="140" width="150" height="28" rx="3"/>
+    <text x="330" y="158" text-anchor="middle">μ̃ · ν̃ · η̃</text>
+    <rect class="box" x="150" y="140" width="80" height="28" rx="3"/>
+    <text x="190" y="158" text-anchor="middle">Ṽ, H̃</text>
+    <rect class="box" x="70" y="140" width="55" height="28" rx="3"/>
+    <text x="97" y="158" text-anchor="middle">g</text>
+    <path class="arr" d="M420 154 L405 154"/>
+    <path class="arr" d="M255 154 L230 154"/>
+    <path class="arr" d="M150 154 L125 154"/>
+    <!-- dot grade -->
+    <text class="lab" x="10" y="219">dot grade: along a tangent direction</text>
+    <rect class="box" x="10" y="225" width="100" height="28" rx="3"/>
+    <text x="60" y="243" text-anchor="middle">direction V, H</text>
+    <rect class="box" x="135" y="225" width="110" height="28" rx="3"/>
+    <text x="190" y="243" text-anchor="middle">ξ̇ · μ̇ · ν̇ · η̇</text>
+    <rect class="box" x="270" y="225" width="50" height="28" rx="3"/>
+    <text x="295" y="243" text-anchor="middle">Jp</text>
+    <rect class="box" x="340" y="225" width="215" height="28" rx="3"/>
+    <text x="447" y="243" text-anchor="middle">the adjoint again, seeded by Jp</text>
+    <rect class="box" x="575" y="225" width="90" height="28" rx="3"/>
+    <text x="620" y="243" text-anchor="middle">Jᵀ(ω²Jp)</text>
+    <path class="arr" d="M110 239 L135 239"/>
+    <path class="arr" d="M245 239 L270 239"/>
+    <path class="arr" d="M320 239 L340 239"/>
+    <path class="arr" d="M555 239 L575 239"/>
+    <text class="lab" x="10" y="280">tilde-dot grade (the adjoint and the direction together): Kp, the curvature term of the exact Hessian</text>
+  </svg>
+  <figcaption>The engine's flow for the probe kind. Every step also reads the frame's cores. A call runs only the
+  rows that what it asks for needs.</figcaption>
+  </figure>
+
+  <dl class="terms">
+    <dt>Plain grade</dt><dd>the forward values: <code>ξ</code>, <code>μ</code>, <code>ν</code>, <code>η</code>,
+    <code>z</code>, then <code>r</code> and <code>f</code>.</dd>
+    <dt>Tilde grade</dt><dd>the adjoint: the sweeps run again, seeded by the weighted residual stored as a dual jet
+    (chapter 3), and give the gradient <code>g</code> of <code>f</code> in the frame's coordinates.</dd>
+    <dt>Dot grade</dt><dd>the derivative along a tangent direction <code>(V, H)</code>: it gives <code>Jp</code>, the
+    Jacobian applied to the direction. The adjoint seeded by <code>Jp</code> instead of the residual gives the
+    Gauss–Newton product <code>JᵀJp</code>.</dd>
+    <dt>Tilde-dot grade</dt><dd>both at once: <code>Kp</code>, the curvature term the exact Hessian adds.</dd>
+  </dl>
+  <p>The engine is one function, <code>sampling_variables</code> in <code>backend/sampling_variables.py</code>. It
+  takes the kind, a frame, the sample (input jets, or an index for entries), a list <code>want</code> of variable
+  names, and whatever those need: the jet shape, the data and weight, a direction, the frame's centers. It returns a
+  tuple aligned with <code>want</code>. Its knowledge is data: every variable is a row of a declared graph, naming
+  the step function that makes it, the variables and arguments it reads, and the arguments it needs. A call takes
+  the closure of <code>want</code> over the rows and runs only those, each once. A name may have several rows, its
+  <em>routes</em>; the first whose needs are met wins. Values computed earlier at the same frame can be handed back as
+  <em>held variables</em>, and are then leaves of the closure, not recomputed.</p>
+  <p>There are two call types. A <em>manifold</em> call takes a frame <code>(D, U, L, R)</code> and a direction in the
+  frame's form <code>(V, H)</code>. A <em>corewise</em> call takes a plain point <code>(B, G)</code>, its raw cores,
+  and a direction as raw changes of those cores; its graph is derived from the manifold one when the module is
+  imported, by dropping rows and renaming the rest. And there are two layouts. On the <em>ragged</em> layout the
+  cores are tuples of arrays of different shapes and the sweeps are Python loops. On the <em>uniform</em> layout
+  they are padded into single arrays with masks, the site index leading; the engine masks the padding away on entry
+  and on exit, and under jax a sweep is one <code>lax.scan</code>, so that with one jet variable the compiled program
+  does not grow with the order.</p>
+
+  <h2>A night and a day: P5 to P11</h2>
+  <ol class="timeline">
+    <li><time>2026-11-20, 00:25</time><p>The pause after P4d ends: the maintainer's answers are recorded, the test
+    guard of chapter 3 is committed, P5's design is ruled.</p></li>
+    <li><time>02:57</time><p><strong>P5</strong>: the declared graph and the plain grade of the probe kind.</p></li>
+    <li><time>04:07</time><p><strong>P6</strong>: the tilde grade and the gradient <code>g</code>.</p></li>
+    <li><time>05:12</time><p><strong>P7</strong>: the dot grade, <code>Jp</code> and <code>JᵀJp</code>.</p></li>
+    <li><time>06:33</time><p><strong>P8</strong>: raw directions, the tilde-dot grade and <code>Kp</code>; the
+    corewise point.</p></li>
+    <li><time>07:59 and 09:21</time><p><strong>P9a</strong>, the apply kind; <strong>P9b</strong>, the entries kind.
+    All three kinds built.</p></li>
+    <li><time>11:31 to 14:10</time><p>Paused: "I need to use this laptop for a meeting in 30 minutes from now. Please
+    pause and we will resume in a couple hours."</p></li>
+    <li><time>14:15</time><p><strong>P10</strong>: the stacks of samples, directions and frames; blocks left unsummed
+    over the samples on request.</p></li>
+    <li><time>17:13</time><p><strong>P11</strong>: the uniform layout, and sharding over the samples.</p></li>
+  </ol>
+  <p>After P5 the night slices took about an hour to an hour and a half each, design included, and most signed off
+  in one round. The reviewers' independent oracles were now dense constructions of their own: <code>g</code> from a
+  transposed dense Jacobian, <code>Kp</code> from an exactly interpolated polynomial, agreeing with the engine to
+  10<sup>−14</sup> or better. Two more witnesses entered the tests: a "generic twin", a second implementation of the
+  recurrences in plain numpy and itertools, and a temporary <em>bridge</em> comparing the engine with the old
+  kernels, the scattered per-operation code it would replace.</p>
+  <p>The floor environment, numpy 1.x, caught a real bug in P5: <code>0.5 *</code> a float32 scalar became float64.
+  Sphinx failed in P5 on an ambiguous cross-reference, which revealed that prose in docstring type fields ("of the
+  type of z") had for some time linked silently to the wrong target; the fix went to the docstrings, not to a hook
+  hiding the warning. And a wait loop that matched its own command line ran for two hours and held up the
+  implementer's reports.</p>
+  <p>P11's reviewer found a silent wrong answer that had stood since P9b. The entries index's leading axis, one row
+  per mode, had never been checked: on the uniform layout an index with one row broadcast to every
+  mode and returned <code>T[i, i, i]</code>, and on the ragged one an extra row was ignored. It became a structural
+  error. P11 and P12 also made the engine pack a ragged sample itself and the uniform functions return the form they
+  were given; both were removed two weeks later, when the packing arc decided that no sampling function converts a form
+  (chapter 6).</p>
+  <p>Memory set the pace of the gate. After P8 the orchestrator ruled that if the lowest free memory of a gate fell
+  below 1.5 GB, the gate would move from three workers to two. P9a's reached 1.56 GB, and from P9b on the gate ran on
+  two: the suite took about 30 minutes instead of 21 to 23.</p>
+
+  <h2>The second pause</h2>
+  <p>At 17:13 the engine computed every variable of the three kinds, on both call types and both layouts, with jets in
+  any number of variables and all three stacks, and nothing of the old layer had been rerouted to it. The orchestrator
+  called this the close of "the additive phase". It had gathered four questions, and the maintainer answered them
+  that evening. The engine's structural checks on the stacks stay ("Yes, keep the checks. Strongly agree."). A
+  corewise call refuses a direction in the frame's form ("agree, keep core_directions only for corewise and refuse
+  variations"). No public way to list a call's names, for now. And the adjoint variables that are identically zero
+  for apply and entries are unknown names there, whose error says why:</p>
+  <blockquote class="nick"><p>"I'm ambivalent ... let's go with your recommendation"</p><cite>Nick, 2026-11-20</cite></blockquote>
+  <p>That answer, tentative in its own words, now stands as the rule.</p>
+  <p>He also widened the plan. Corewise operations, which differentiate with respect to the raw cores with no
+  manifold machinery, had until then been a substitution into the manifold code, a point dressed up as a frame. He
+  made them first-class: "a feature people expect, and it should work well rather than be an afterthought". The plan gained a
+  corewise forward derivative, frontend methods for it and for the corewise Hessian, and a bridge to external
+  optimizers. The implementer and the reviewer, now acting as writer and critic, updated the plan in two rounds; the
+  critic's main finding was that the bridge must go through the geometry, since a hand-flattened query unties shared
+  Tucker factors and misses both the regularizer and the minibatch scale.</p>
+  <p>The names were his own. The two agents had argued for <code>_jacobian</code> and for <code>_jvp</code>; he asked
+  for a prototype signature and chose a third, <code>_corewise_tangent</code>, since the function probes a tangent
+  vector of the corewise geometry. That gave the trio tangent, transpose, Hessian. Asked whether a corewise direction
+  could be passed as a <code>TuckerTensorTrain</code>, whose <code>+</code> concatenates ranks, he said no:</p>
+  <blockquote class="nick"><p>"Although the arrays are the same, the meaning is different."</p><cite>Nick, 2026-11-20</cite></blockquote>
+
+  <h2>Switching over</h2>
+  <p>From P12 the old code began to call the engine. <strong>P12</strong> (22:49 and, past midnight, 00:21) made each
+  of the backend sampling functions one engine call, ragged and uniform. One device is worth knowing: the adjoint
+  seeded by <code>Jp</code> is linear in its seed, so holding any vector <code>c</code> of <code>Jp</code>'s shape as
+  if it were <code>Jp</code> and asking for <code>JᵀJp</code> gives <code>Jᵀc</code>. The transposes work that way,
+  and a stack of residuals costs one forward sweep, not one per residual. The orchestrator ruled it, widening "held"
+  from a value computed earlier at this frame to any vector of the right type. The move was checked against the code
+  before it on 21 malformed inputs: every old error still raised, and several silent broadcasts now raised too.</p>
+  <p><strong>P13</strong> (01:56, 03:30) merged the frontend's sampling methods and removed 24
+  <code>*_derivatives</code> methods. Its design review found that the new argument order let an old positional call
+  to the probe transposes run silently with the sample and the residual swapped, since for probe they have the same
+  shapes. The orchestrator recommended making the residual keyword-only. The maintainer declined, as bending the
+  design for compatibility, and had the trap shown by right-and-wrong doctests and an upgrade note: a known silent
+  path for upgrading users, documented rather than closed.</p>
+  <p><strong>P14</strong> (06:41) built the fitting layer's access to data. A <code>LeastSquaresOracle(kind,
+  order)</code> describes a least-squares problem without arrays; a <code>LeastSquaresBatch</code> carries the sample,
+  the data and the weight; the oracle's one operation, <code>query</code>, makes one engine call at a frame and returns
+  the values wanted and the variables to hold for the next query there. Its reviewer found the padding of a packed
+  probe's data being summed into a block sum. <strong>P15</strong> (08:37) made the geometry's <code>frame(x)</code>
+  return the centers with the frame.</p>
+  <aside class="lesson"><span class="tag">What was learned</span>
+  <p>In P15 the implementer called a surviving mutant "equivalent", harmless by construction. The reviewer showed
+  that it made the regularizer <code>2d</code> times too large: each of the <code>2d</code> centers reproduces the
+  point, so the frame with its centers, read as a tangent, is <code>2d X</code>. It had survived because the only
+  uniform test of the function was circular. P16's brief carried the rule: claim a mutant equivalent only with a number.</p>
+  </aside>
+  <p>At the third planned pause the maintainer removed something the orchestrator had added. P14 had given the engine
+  a keyword, <code>keep=</code>, that returned, besides <code>want</code>, the variables worth holding that the call
+  happened to compute anyway.
+  He dropped it because it made the engine's output depend on its routing, not on its inputs; a pure query,
+  <code>computed_names</code>, replaced it (P14b, 13:36). He asked whether an example's slowdown, from 5.8 seconds to
+  about 11, was architectural. It was not: at small sizes it was call overhead, and at scale the forwards were 2 to 6
+  times slower because of the contraction order deferred in P1; with that one order fixed the engine was 2 to 3 times
+  faster than the old kernels. His criterion, as recorded: overhead on small problems is acceptable, a limit at scale
+  is not. He also decided that P16 would start with a fresh pair of agents, the first pair ending with P14b, and
+  would be built in parts on a side branch, <code>p16-wip</code>, squashed into one commit.</p>
+
+  <h2>P16, the large switch</h2>
+  <p>P16 moved the fitting layer onto the oracle: the local model of the objective at a frame, the four optimizers,
+  the optimizer's display, and the frontend. The optimizers now take <code>(geometry, oracle, batch, x0,
+  regularizer)</code>; six model factories went. So that the 2026.5.0 call form kept working until P17, a
+  <em>translation</em> was added: a decorator on the four frontend optimizers that recognises the old form, a kind
+  string where the oracle now goes, as in <code>newton_cg(geometry, 'apply', ww, b, x0)</code>, and rebuilds the new
+  call. It was checked against the pre-P16 library itself: 25 old-form calls reached the same points to rounding.</p>
+  <p>It was built in four parts from 13:37 to 23:05: the geometry; the backend model and optimizers; the display; the
+  frontend. Between parts a measured list of the tests expected to fail, each with its reason, let the next reviewer
+  judge regressions; the first list was predicted rather than measured, and wrong. Agents' contexts filled: three
+  implementers and two reviewers served, and part 4's first half was committed to the side branch as an unreviewed
+  checkpoint, reviewed afterwards, when its implementer ran out of room. Of P16's nine design decisions the maintainer
+  took two, a new required member of the geometry (<code>point_data</code>) and the top-level exports; the
+  orchestrator ruled the other seven. It also settled, when the plan's texts for P16 and P17 disagreed, that the
+  regularizer is not scaled when a minibatch is drawn, and told him.</p>
+  <p>The reviews caught silent wrong answers again. The old four-store form of a corewise point, handed to the new
+  geometry, made the regularizer count one set of cores three times (54.41 against 33.47), with no error. The display
+  could take an error's numerator and denominator from different batches (0.550 recorded against a true 2.469).
+  Against the pre-P16 library the backend matched in 35 of 36 cases to 10<sup>−9</sup>, the 36th a rounding tie in the
+  default trust-region radius.</p>
+  <p>One problem left a lasting mark. Close to the rounding floor at which a run stops, accepting a step compared the
+  model's objective, computed through the frame, with a trial point's, computed from its raw cores. The two are equal to rounding but round
+  differently, and in float32 the exact-Hessian Newton method accepted a spurious step. The orchestrator ruled to carry
+  the accepted trial's own value forward, which fixed it and left two values for one point: the history reports one,
+  the stopping floor and the display read the other. Tests that mixed them broke twice. The second time was after the
+  squash (<code>eb4d5732</code>, 23:05; 1,897 tests passed, 90,942 subtests): CI failed a float32 test on both legs
+  that passed on the laptop. It was fixed in the test, with a tolerance derived from float32 rounding
+  (<code>25fdfed1</code>, 23:56), and CI went green.</p>
+
+  <h2>How the suite grew</h2>
+  <table>
+    <thead><tr><th>Slice</th><th>Committed</th><th class="num">Tests passed</th></tr></thead>
+    <tbody>
+      <tr><td>P4d</td><td>2026-11-19 19:18</td><td class="num">1,662</td></tr>
+      <tr><td>P5, P6, P7</td><td>2026-11-20 02:57, 04:07, 05:12</td><td class="num">1,706 · 1,715 · 1,722</td></tr>
+      <tr><td>P8, P9a, P9b</td><td>06:33, 07:59, 09:21</td><td class="num">1,734 · 1,755 · 1,770</td></tr>
+      <tr><td>P10, P11</td><td>14:15, 17:13</td><td class="num">1,782 · 1,800</td></tr>
+      <tr><td>P12a, P12b</td><td>22:49; 2026-11-21 00:21</td><td class="num">1,816 · 1,824</td></tr>
+      <tr><td>P13a, P13b</td><td>01:56, 03:30</td><td class="num">1,835 · 1,836</td></tr>
+      <tr><td>P14, P15, P14b</td><td>06:41, 08:37, 13:36</td><td class="num">1,852 · 1,854 · 1,857</td></tr>
+      <tr><td>P16</td><td>23:05</td><td class="num">1,897</td></tr>
+    </tbody>
+  </table>
+  <p>The suite gained 235 tests in two days, and its running time grew with it: about 21 to 28 minutes on three
+  workers up to P9a, then 30 to 35 on two, and 31 to 39 minutes for P16's full runs.</p>
+
+  <h2>A pause on the data space</h2>
+  <p>While P16's last part was being built and reviewed, the maintainer asked why <code>t3_probe_corewise_hessian</code> takes no
+  weights. The orchestrator's answer was that the transposes take a data-space covector under a plain pairing, and
+  that weights belong to the objective, in the fitting layer. His reply:</p>
+  <blockquote class="nick"><p>"almost all fits will involve data-space weights of some kind, so weighting should be
+  first-class in all these functions. Let's work in a pause after P16 to discuss this more."</p>
+  <cite>Nick, 2026-11-21</cite></blockquote>
+  <p>So the work stopped after P16, before P17. What that pause opened, what kind of thing a residual is and how the
+  data space should be typed, is the next chapter.</p>
+
+  <h2>Where the records are</h2>
+  <p>The full facts, slice by slice, are in <a href="../05_BUILT_part1.md"><code>05_BUILT_part1.md</code></a>; the
+  engine, the oracle and the fitting layer as they stand are in
+  <a href="../03_DESIGN_sampling.md"><code>03_DESIGN_sampling.md</code></a>; the gate and its memory rules in
+  <a href="../10_PROCESS.md"><code>10_PROCESS.md</code></a>. The originals are archived under
+  <code>dev/archive/graded_messages_2026-12-05/</code>: <code>implementation/LOG.md</code> (P5 to P16 and the pauses),
+  each slice's design note, design review, handover and review rounds in <code>implementation/</code> (P16's in parts,
+  with <code>P16_CI_FIX.md</code>), the corewise plan update <code>implementation/PLAN_UPDATE_corewise*.md</code>, the
+  slowdown study in <code>implementation/bench/</code>, and the maintainer's answers in <code>TARGET_DECISIONS.md</code>
+  (the notes of 2026-11-20 and 2026-11-21). The engine's own module docstring,
+  <code>t3toolbox/backend/sampling_variables.py</code>, describes it in full.</p>
+
+</main>
+<footer class="page">
+  <nav class="pager">
+    <a href="03_first_slices_and_the_jets.html"><span>Previous</span>The first slices, and a detour through jets</a>
+    <a href="05_the_data_metric.html"><span>Next</span>What kind of thing is a residual?</a>
+  </nav>
+</footer>
+</body>
+</html>

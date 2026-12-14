@@ -1,0 +1,37 @@
+none	off	172 passed, 10 deselected, 2825 subtests passed in 86.99s (0:01:26)
+none	door	172 passed, 10 deselected, 2825 subtests passed in 77.05s (0:01:17)
+none	build	40 failed, 166 passed, 10 deselected, 3 warnings, 2791 subtests passed in 78.41s (0:01:18)
+y	off	3 failed, 172 passed, 10 deselected, 2822 subtests passed in 147.28s (0:02:27)
+y	door	47 failed, 170 passed, 10 deselected, 32 warnings, 2776 subtests passed in 157.78s (0:02:37)
+y	build	83 failed, 164 passed, 10 deselected, 37 warnings, 2746 subtests passed in 140.56s (0:02:20)
+w	off	172 passed, 10 deselected, 2825 subtests passed in 71.87s (0:01:11)
+w	door	268 failed, 158 passed, 10 deselected, 8 warnings, 2563 subtests passed in 82.50s (0:01:22)
+w	build	129 failed, 154 passed, 10 deselected, 11 warnings, 2706 subtests passed in 78.69s (0:01:18)
+full_weight	off	2 failed, 172 passed, 10 deselected, 4 warnings, 2823 subtests passed in 93.88s (0:01:33)
+full_weight	door	30 failed, 170 passed, 10 deselected, 30 warnings, 2793 subtests passed in 92.74s (0:01:32)
+full_weight	build	70 failed, 164 passed, 10 deselected, 37 warnings, 2759 subtests passed in 90.84s (0:01:30)
+D	off	172 passed, 10 deselected, 2825 subtests passed in 92.46s (0:01:32)
+D	door	326 failed, 158 passed, 10 deselected, 122 warnings, 2505 subtests passed in 104.28s (0:01:44)
+D	build	45 failed, 166 passed, 10 deselected, 3 warnings, 2786 subtests passed in 76.26s (0:01:16)
+L	off	172 passed, 10 deselected, 2825 subtests passed in 79.79s (0:01:19)
+L	door	329 failed, 156 passed, 10 deselected, 331 warnings, 2504 subtests passed in 101.68s (0:01:41)
+L	build	139 failed, 163 passed, 10 deselected, 6 warnings, 2695 subtests passed in 90.52s (0:01:30)
+V	off	172 passed, 10 deselected, 2825 subtests passed in 73.52s (0:01:13)
+V	door	41 failed, 166 passed, 10 deselected, 14 warnings, 2786 subtests passed in 78.64s (0:01:18)
+V	build	40 failed, 166 passed, 10 deselected, 3 warnings, 2791 subtests passed in 80.29s (0:01:20)
+D_dot	off	172 passed, 10 deselected, 2825 subtests passed in 70.43s (0:01:10)
+D_dot	door	101 failed, 172 passed, 10 deselected, 46 warnings, 2724 subtests passed in 77.92s (0:01:17)
+D_dot	build	40 failed, 166 passed, 10 deselected, 3 warnings, 2791 subtests passed in 64.84s (0:01:04)
+held	off	172 passed, 10 deselected, 2825 subtests passed in 56.09s
+held	door	52 failed, 170 passed, 10 deselected, 2771 subtests passed in 58.12s
+held	build	42 failed, 165 passed, 10 deselected, 3 warnings, 2790 subtests passed in 58.39s
+exit	off	172 passed, 10 deselected, 2825 subtests passed in 54.58s
+exit	door	172 passed, 10 deselected, 2825 subtests passed in 55.19s
+exit	build	40 failed, 166 passed, 10 deselected, 3 warnings, 2791 subtests passed in 55.77s
+oracle	off	3 failed, 172 passed, 10 deselected, 2822 subtests passed in 55.04s
+oracle	door	28 failed, 171 passed, 10 deselected, 20 warnings, 2798 subtests passed in 59.53s
+oracle	build	68 failed, 165 passed, 10 deselected, 23 warnings, 2764 subtests passed in 59.85s
+unscale	off	172 passed, 10 deselected, 2825 subtests passed in 54.61s
+unscale	door	20 failed, 172 passed, 10 deselected, 23 warnings, 2805 subtests passed in 61.71s (0:01:01)
+unscale	build	46 failed, 166 passed, 10 deselected, 11 warnings, 2785 subtests passed in 61.72s (0:01:01)
+DONE

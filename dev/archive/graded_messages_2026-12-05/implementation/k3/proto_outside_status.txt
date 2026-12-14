@@ -1,0 +1,76 @@
+modules 1
+page getting_started.rst 1
+page aligned_padded_frame.md 0
+page batching_and_stacking.md 0
+page entries_apply_probe.md 0
+page fitting_and_optimization.md 0
+page frame_variations.md 0
+page glossary.md 0
+page grouped_contractions.md 0
+page naming_conventions.md 0
+page numerical_contracts.md 0
+page rank_continuation.md 0
+page reading_signatures.md 0
+page release_notes.md 0
+page sharing.md 0
+page t3m_methods.md 0
+page t3svd_minimal_ranks.md 0
+page transposes.md 0
+page uniform_backend_jit_recipe.md 0
+page uniform_equivalence_contract.md 0
+page uniform_masks_vs_ranks.md 0
+page uniform_ranks_and_varieties.md 0
+page uniform_supercore_layout.md 0
+page weighting.md 0
+page contributor/ambient_derivative_transpose_note.md 0
+page contributor/batching_internals.md 0
+page contributor/contractions_internals.md 0
+page contributor/curvature_internals.md 0
+page contributor/deferred_and_rejected.md 0
+page contributor/fitting_internals.md 0
+page contributor/naming_rules.md 0
+page contributor/numerical_contract_catalog.md 0
+page contributor/padded_frame_internals.md 0
+page contributor/parameters_not_closures.md 0
+page contributor/precompute_and_caching.md 0
+page contributor/refactoring_methodology.md 0
+page contributor/scan_body_principles.md 0
+page contributor/sharing_internals.md 0
+page contributor/signature_style.md 0
+page contributor/t3svd_design_rationale.md 0
+page contributor/t3svd_verification.md 0
+page contributor/testing_strategy.md 0
+page contributor/uniform_internals.md 0
+page contributor/uniform_polymorphism.md 0
+page contributor/uniform_pytree_composition.md 0
+page contributor/uniform_rank_masks_rationale.md 0
+page contributor/uniform_svd_prefix_orthogonalization.md 0
+page contributor/verification_records.md 0
+page contributor/weighted_internals.md 0
+example examples/fit_hilbert_from_apply_derivatives_flat.py 0
+example examples/fit_hilbert_from_apply_derivatives.py 0
+example examples/fit_hilbert_from_apply_derivatives_topt.py 0
+example examples/fit_hilbert_from_entries_lbfgs.py 1
+example examples/fit_hilbert_from_probes_adam.py 0
+example examples/fit_hilbert_from_probes_optax.py 0
+example examples/fit_hilbert_regularized.py 0
+example examples/fit_hilbert_tensor_newton_cg.py 0
+example examples/fit_hilbert_uniform_newton_cg.py 0
+example examples/fit_hilbert_uniform_probe_derivatives_newton_cg.py 0
+example examples/fit_per_mode_weight_probes.py 0
+example examples/fit_probe_display.py 0
+example examples/fit_shared_factors_jetted_probes.py 0
+example examples/fit_varied_rank_tensor_newton_cg.py 0
+DONE
+FAILED t3toolbox/backend/jets.py::t3toolbox.backend.jets.index_to_one_hot - 1...
+FAILED t3toolbox/backend/entries.py::t3toolbox.backend.entries.dense_entries
+FAILED t3toolbox/backend/entries.py::t3toolbox.backend.entries.t3_entries - 0...
+FAILED t3toolbox/backend/entries.py::t3toolbox.backend.entries.t3_entries_corewise_hessian
+FAILED t3toolbox/backend/entries.py::t3toolbox.backend.entries.t3_entries_corewise_tangent
+FAILED t3toolbox/backend/entries.py::t3toolbox.backend.entries.t3_entries_corewise_transpose
+FAILED t3toolbox/backend/entries.py::t3toolbox.backend.entries.tv_entries - 1...
+FAILED t3toolbox/backend/entries.py::t3toolbox.backend.entries.tv_entries_transpose
+FAILED t3toolbox/backend/sampling_definitions.py::t3toolbox.backend.sampling_definitions.w
+FAILED t3toolbox/backend/sampling_definitions.py::t3toolbox.backend.sampling_definitions.z
+FAILED t3toolbox/backend/sampling_variables.py::t3toolbox.backend.sampling_variables.sampling_variables
+11 failed, 326 passed in 51.72s

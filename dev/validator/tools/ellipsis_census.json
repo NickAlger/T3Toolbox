@@ -1,0 +1,6386 @@
+[
+{
+"file": "t3toolbox/optimizers.py",
+"func": "_old_fit",
+"public": false,
+"line": 298,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/optimizers.py",
+"func": "_old_fit",
+"public": false,
+"line": 299,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/optimizers.py",
+"func": "_old_fit",
+"public": false,
+"line": 286,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/uniform_frame_variations_format.py",
+"func": "check_ufv_pair",
+"public": false,
+"line": 1087,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/uniform_frame_variations_format.py",
+"func": "check_ufv_pair",
+"public": false,
+"line": 1087,
+"kind": "reshape_shape_prefix",
+"subs": null
+},
+{
+"file": "t3toolbox/uniform_manifold.py",
+"func": "_broadcast_variation_masks_over_K.b",
+"public": false,
+"line": 66,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/uniform_manifold.py",
+"func": "_broadcast_variation_masks_over_K.b",
+"public": false,
+"line": 66,
+"kind": "reshape_shape_prefix",
+"subs": null
+},
+{
+"file": "t3toolbox/uniform_tucker_tensor_train.py",
+"func": "PackedVectors.allclose",
+"public": true,
+"line": 288,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/uniform_tucker_tensor_train.py",
+"func": "PackedVectors.allclose",
+"public": true,
+"line": 289,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/uniform_tucker_tensor_train.py",
+"func": "UT3Weights.from_ut3svd",
+"public": true,
+"line": 1740,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/uniform_tucker_tensor_train.py",
+"func": "UT3Weights.from_ut3svd",
+"public": true,
+"line": 1743,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/uniform_tucker_tensor_train.py",
+"func": "UT3Weights.from_ut3svd",
+"public": true,
+"line": 1747,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/uniform_tucker_tensor_train.py",
+"func": "UT3Weights.from_ut3svd",
+"public": true,
+"line": 1748,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/apply.py",
+"func": "t3_apply_ambient_transpose",
+"public": true,
+"line": 123,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/common.py",
+"func": "prefix_mask",
+"public": true,
+"line": 835,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/contractions.py",
+"func": "_grouped_einsum",
+"public": false,
+"line": 120,
+"kind": "einsum",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/contractions.py",
+"func": "contract",
+"public": true,
+"line": 435,
+"kind": "einsum",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/contractions.py",
+"func": "_jet_scan",
+"public": false,
+"line": 731,
+"kind": "contract",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/contractions.py",
+"func": "_grouped_einsum",
+"public": false,
+"line": 119,
+"kind": "einsum",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/contractions.py",
+"func": "contract",
+"public": true,
+"line": 432,
+"kind": "einsum",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/contractions.py",
+"func": "jet_contract",
+"public": true,
+"line": 878,
+"kind": "contract",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/contractions.py",
+"func": "jet_contract",
+"public": true,
+"line": 893,
+"kind": "contract",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/contractions.py",
+"func": "jet_contract",
+"public": true,
+"line": 944,
+"kind": "contract",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/contractions.py",
+"func": "jet_contract",
+"public": true,
+"line": 976,
+"kind": "contract",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/contractions.py",
+"func": "jet_contract",
+"public": true,
+"line": 963,
+"kind": "contract",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/contractions.py",
+"func": "_jet_scan_body._jet_scan_step",
+"public": false,
+"line": 711,
+"kind": "contract",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/contractions.py",
+"func": "jet_contract",
+"public": true,
+"line": 928,
+"kind": "contract",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/fitting.py",
+"func": "_y_metric_y_terms",
+"public": false,
+"line": 486,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/fitting.py",
+"func": "_selected",
+"public": false,
+"line": 518,
+"kind": "reshape_shape_prefix",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/fitting.py",
+"func": "_take_W",
+"public": false,
+"line": 540,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/fitting.py",
+"func": "<module>",
+"public": false,
+"line": 639,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/fitting.py",
+"func": "_y_metric_y_terms",
+"public": false,
+"line": 464,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/fitting.py",
+"func": "_y_metric_y_terms",
+"public": false,
+"line": 487,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/fitting.py",
+"func": "_y_metric_y_terms",
+"public": false,
+"line": 465,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/fitting.py",
+"func": "_y_metric_y_terms",
+"public": false,
+"line": 474,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/fitting.py",
+"func": "_y_metric_y_terms",
+"public": false,
+"line": 475,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/fv_conversions.py",
+"func": "t3_orthogonal_representations",
+"public": true,
+"line": 209,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/fv_conversions.py",
+"func": "t3_orthogonal_representations",
+"public": true,
+"line": 258,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/fv_conversions.py",
+"func": "t3_orthogonal_representations",
+"public": true,
+"line": 259,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/fv_conversions.py",
+"func": "t3_orthogonal_representations",
+"public": true,
+"line": 262,
+"kind": "reshape_shape_prefix",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/fv_operations.py",
+"func": "_tt_core_direct_sum",
+"public": false,
+"line": 314,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/fv_operations.py",
+"func": "_haar_rows",
+"public": false,
+"line": 623,
+"kind": "linalg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/fv_operations.py",
+"func": "_tucker_down_factors",
+"public": false,
+"line": 249,
+"kind": "linalg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/fv_operations.py",
+"func": "_tt_left_orthogonal_norm",
+"public": false,
+"line": 299,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/fv_operations.py",
+"func": "fv_kronecker_weights.kv",
+"public": false,
+"line": 1049,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/fv_operations.py",
+"func": "_tucker_down_factors",
+"public": false,
+"line": 249,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/fv_operations.py",
+"func": "_tt_absorb_down_factors",
+"public": false,
+"line": 260,
+"kind": "einsum",
+"subs": "...aib,...xi->...axb"
+},
+{
+"file": "t3toolbox/backend/fv_operations.py",
+"func": "_tt_core_direct_sum",
+"public": false,
+"line": 314,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/fv_operations.py",
+"func": "_tt_core_direct_sum",
+"public": false,
+"line": 315,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/fv_operations.py",
+"func": "fv_center_factors",
+"public": true,
+"line": 842,
+"kind": "contract",
+"subs": "Caib,Cbc->Caic"
+},
+{
+"file": "t3toolbox/backend/fv_operations.py",
+"func": "fv_center_factors",
+"public": true,
+"line": 844,
+"kind": "contract",
+"subs": "Caxb,Caub->Cxu"
+},
+{
+"file": "t3toolbox/backend/fv_operations.py",
+"func": "fv_absorb_weights",
+"public": true,
+"line": 992,
+"kind": "einsum",
+"subs": "...i,...io->...io"
+},
+{
+"file": "t3toolbox/backend/fv_operations.py",
+"func": "fv_absorb_weights",
+"public": true,
+"line": 993,
+"kind": "einsum",
+"subs": "...aib,...a,...i,...b->...aib"
+},
+{
+"file": "t3toolbox/backend/fv_operations.py",
+"func": "fv_frame_orthogonality_residual",
+"public": true,
+"line": 221,
+"kind": "einsum",
+"subs": "...io,...jo->...ij"
+},
+{
+"file": "t3toolbox/backend/fv_operations.py",
+"func": "fv_frame_orthogonality_residual",
+"public": true,
+"line": 222,
+"kind": "einsum",
+"subs": "...iaj,...ibj->...ab"
+},
+{
+"file": "t3toolbox/backend/fv_operations.py",
+"func": "fv_frame_orthogonality_residual",
+"public": true,
+"line": 225,
+"kind": "einsum",
+"subs": "...iaj,...iak->...jk"
+},
+{
+"file": "t3toolbox/backend/fv_operations.py",
+"func": "fv_frame_orthogonality_residual",
+"public": true,
+"line": 228,
+"kind": "einsum",
+"subs": "...iaj,...kaj->...ik"
+},
+{
+"file": "t3toolbox/backend/fv_operations.py",
+"func": "_tucker_down_factors",
+"public": false,
+"line": 250,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/fv_operations.py",
+"func": "_centers_residual_of",
+"public": false,
+"line": 425,
+"kind": "einsum",
+"subs": "...aub,...xu->...axb"
+},
+{
+"file": "t3toolbox/backend/fv_operations.py",
+"func": "_centers_residual_of",
+"public": false,
+"line": 425,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/fv_operations.py",
+"func": "_centers_residual_of",
+"public": false,
+"line": 426,
+"kind": "einsum",
+"subs": "...aib,...xi->...axb"
+},
+{
+"file": "t3toolbox/backend/fv_operations.py",
+"func": "_centers_residual_of",
+"public": false,
+"line": 426,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/fv_operations.py",
+"func": "_centers_residual_of",
+"public": false,
+"line": 425,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/fv_operations.py",
+"func": "_centers_residual_of",
+"public": false,
+"line": 426,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/fv_operations.py",
+"func": "fv_concatenate_weights",
+"public": true,
+"line": 1039,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/fv_operations.py",
+"func": "fv_kronecker_weights.kv",
+"public": false,
+"line": 1050,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/fv_operations.py",
+"func": "fv_kronecker_weights.kv",
+"public": false,
+"line": 1050,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/fv_operations.py",
+"func": "_centers_residual_of",
+"public": false,
+"line": 424,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/geometry.py",
+"func": "_ufv_padded_centers",
+"public": false,
+"line": 769,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/geometry.py",
+"func": "_ufv_padded_centers",
+"public": false,
+"line": 771,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/geometry.py",
+"func": "_uniform_lift_sigma_min",
+"public": false,
+"line": 713,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/geometry.py",
+"func": "_ufv_padded_centers",
+"public": false,
+"line": 770,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/geometry.py",
+"func": "_ufv_padded_centers",
+"public": false,
+"line": 770,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/geometry.py",
+"func": "_uniform_additive_retraction",
+"public": false,
+"line": 1121,
+"kind": "reshape_shape_prefix",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/geometry.py",
+"func": "UniformManifoldGeometryOps.require_frame_structure",
+"public": true,
+"line": 1042,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/jets.py",
+"func": "_affine_jet_of_one_array",
+"public": false,
+"line": 1481,
+"kind": "reshape_shape_prefix",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/jets.py",
+"func": "index_to_one_hot",
+"public": true,
+"line": 1681,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "truncated_svd",
+"public": true,
+"line": 203,
+"kind": "linalg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "truncated_svd",
+"public": true,
+"line": 229,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "truncated_svd",
+"public": true,
+"line": 230,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "truncated_svd",
+"public": true,
+"line": 231,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "right_svd",
+"public": true,
+"line": 311,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "right_svd",
+"public": true,
+"line": 313,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "right_svd",
+"public": true,
+"line": 314,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "up_svd",
+"public": true,
+"line": 350,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "up_svd",
+"public": true,
+"line": 352,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "left_svd_pair",
+"public": true,
+"line": 400,
+"kind": "einsum",
+"subs": "...x,...xj,...jbk->...xbk"
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "up_svd_pair",
+"public": true,
+"line": 492,
+"kind": "einsum",
+"subs": "...x,...xa,...ao->...xo"
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "down_svd_pair",
+"public": true,
+"line": 540,
+"kind": "einsum",
+"subs": "...iaj,...ax,...x->...ixj"
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "_haar_sketch",
+"public": false,
+"line": 561,
+"kind": "linalg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_svd",
+"public": true,
+"line": 679,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_svd",
+"public": true,
+"line": 680,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_svd",
+"public": true,
+"line": 681,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_svd",
+"public": true,
+"line": 682,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_svd",
+"public": true,
+"line": 686,
+"kind": "einsum",
+"subs": "...nm,mk->...nk"
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_svd",
+"public": true,
+"line": 690,
+"kind": "linalg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_svd",
+"public": true,
+"line": 696,
+"kind": "einsum",
+"subs": "...nx,...nm->...xm"
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_svd",
+"public": true,
+"line": 700,
+"kind": "linalg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_svd",
+"public": true,
+"line": 704,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_svd",
+"public": true,
+"line": 709,
+"kind": "einsum",
+"subs": "...nx,...xk->...nk"
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_svd",
+"public": true,
+"line": 715,
+"kind": "einsum",
+"subs": "...nm,...nk->...mk"
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_svd",
+"public": true,
+"line": 719,
+"kind": "linalg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "filtered_reciprocal",
+"public": true,
+"line": 778,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "damped_pseudo_inverse",
+"public": true,
+"line": 826,
+"kind": "linalg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "damped_pseudo_inverse",
+"public": true,
+"line": 828,
+"kind": "einsum",
+"subs": "...kn,...k,...mk->...nm"
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pinned_completion",
+"public": true,
+"line": 934,
+"kind": "linalg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pinned_completion",
+"public": true,
+"line": 935,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pinned_leading_columns",
+"public": true,
+"line": 997,
+"kind": "contract",
+"subs": "Cia,Cib->Cab"
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pinned_leading_columns",
+"public": true,
+"line": 999,
+"kind": "linalg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_pinned_completion",
+"public": true,
+"line": 1065,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_pinned_completion",
+"public": true,
+"line": 1067,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_pinned_completion",
+"public": true,
+"line": 1068,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_pinned_completion",
+"public": true,
+"line": 1069,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_pinned_completion",
+"public": true,
+"line": 1081,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_pinned_completion",
+"public": true,
+"line": 1086,
+"kind": "linalg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "right_svd_pair",
+"public": true,
+"line": 441,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "right_svd_pair",
+"public": true,
+"line": 441,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "right_svd_pair",
+"public": true,
+"line": 444,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "right_svd_pair",
+"public": true,
+"line": 444,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_svd",
+"public": true,
+"line": 691,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_svd",
+"public": true,
+"line": 699,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_svd",
+"public": true,
+"line": 700,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_svd",
+"public": true,
+"line": 705,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_svd",
+"public": true,
+"line": 720,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_svd",
+"public": true,
+"line": 722,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_svd",
+"public": true,
+"line": 723,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pinned_completion",
+"public": true,
+"line": 931,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pinned_completion",
+"public": true,
+"line": 933,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pinned_completion",
+"public": true,
+"line": 934,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pinned_completion",
+"public": true,
+"line": 937,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pinned_completion",
+"public": true,
+"line": 937,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pinned_leading_columns",
+"public": true,
+"line": 998,
+"kind": "contract",
+"subs": "Cia,Cab->Cib"
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_pinned_completion",
+"public": true,
+"line": 1085,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_pinned_completion",
+"public": true,
+"line": 1088,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_svd",
+"public": true,
+"line": 675,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_svd",
+"public": true,
+"line": 676,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_svd",
+"public": true,
+"line": 676,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_svd",
+"public": true,
+"line": 690,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_svd",
+"public": true,
+"line": 699,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_svd",
+"public": true,
+"line": 703,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_svd",
+"public": true,
+"line": 708,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_svd",
+"public": true,
+"line": 712,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_svd",
+"public": true,
+"line": 719,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "filtered_reciprocal",
+"public": true,
+"line": 775,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_pinned_completion",
+"public": true,
+"line": 1077,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_pinned_completion",
+"public": true,
+"line": 1085,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_pinned_completion",
+"public": true,
+"line": 1088,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_pinned_completion",
+"public": true,
+"line": 1089,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_pinned_completion",
+"public": true,
+"line": 1091,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_svd",
+"public": true,
+"line": 693,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_svd",
+"public": true,
+"line": 708,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_pinned_completion",
+"public": true,
+"line": 1091,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_pinned_completion",
+"public": true,
+"line": 1077,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_pinned_completion",
+"public": true,
+"line": 1078,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_pinned_completion",
+"public": true,
+"line": 1077,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_pinned_completion",
+"public": true,
+"line": 1077,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_pinned_completion",
+"public": true,
+"line": 1078,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/linalg.py",
+"func": "pad_safe_pinned_completion",
+"public": true,
+"line": 1078,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/optimizer_display.py",
+"func": "_format_columns",
+"public": false,
+"line": 146,
+"kind": "reshape_shape_prefix",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/optimizer_display.py",
+"func": "_format_columns",
+"public": false,
+"line": 147,
+"kind": "reshape_shape_prefix",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/optimizers.py",
+"func": "<module>",
+"public": false,
+"line": 216,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/packing.py",
+"func": "unpack_vectors",
+"public": true,
+"line": 370,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_padded_core",
+"public": false,
+"line": 196,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_padded_core",
+"public": false,
+"line": 202,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_padded_core",
+"public": false,
+"line": 205,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_padded_tucker_factor",
+"public": false,
+"line": 219,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_padded_tucker_factor",
+"public": false,
+"line": 221,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_unfold",
+"public": false,
+"line": 342,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_unfold",
+"public": false,
+"line": 343,
+"kind": "reshape_shape_prefix",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_fold",
+"public": false,
+"line": 354,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_root",
+"public": false,
+"line": 362,
+"kind": "linalg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_edge_content",
+"public": false,
+"line": 395,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_edge",
+"public": false,
+"line": 411,
+"kind": "contract",
+"subs": "Cia,Cib->Cab"
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_up_message",
+"public": false,
+"line": 424,
+"kind": "contract",
+"subs": "Ckn,Cun->Cku"
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_left_message_step",
+"public": false,
+"line": 445,
+"kind": "contract",
+"subs": "Cxnb,Canb->Cxa"
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_right_message_step",
+"public": false,
+"line": 468,
+"kind": "contract",
+"subs": "Canx,Canb->Cxb"
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_down_message",
+"public": false,
+"line": 489,
+"kind": "contract",
+"subs": "Caxb,Caub->Cxu"
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_down_edge",
+"public": false,
+"line": 506,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_down_edge",
+"public": false,
+"line": 509,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_left_edge_step",
+"public": false,
+"line": 535,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_left_edge_step",
+"public": false,
+"line": 536,
+"kind": "contract",
+"subs": "Cia,Cib->Cab"
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_right_edge_step",
+"public": false,
+"line": 563,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_right_edge_step",
+"public": false,
+"line": 564,
+"kind": "contract",
+"subs": "Cia,Cib->Cab"
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_padded_core",
+"public": false,
+"line": 205,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_padded_tucker_factor",
+"public": false,
+"line": 220,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_fold",
+"public": false,
+"line": 354,
+"kind": "reshape_shape_prefix",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_root",
+"public": false,
+"line": 363,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_root",
+"public": false,
+"line": 363,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_edge",
+"public": false,
+"line": 412,
+"kind": "contract",
+"subs": "Cia,Cab->Cib"
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_left_message_step",
+"public": false,
+"line": 442,
+"kind": "contract",
+"subs": "Cxnk,Ckb->Cxnb"
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_right_message_step",
+"public": false,
+"line": 465,
+"kind": "contract",
+"subs": "Cknx,Cka->Canx"
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_down_message",
+"public": false,
+"line": 486,
+"kind": "contract",
+"subs": "Ckxb,Cka->Caxb"
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_down_edge",
+"public": false,
+"line": 508,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_padded_tucker_factor",
+"public": false,
+"line": 221,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_new_coordinates",
+"public": false,
+"line": 375,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_new_coordinates",
+"public": false,
+"line": 375,
+"kind": "contract",
+"subs": "Cxa,Canb->Cxnb"
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_edge_content",
+"public": false,
+"line": 394,
+"kind": "contract",
+"subs": "Cik,Ckb->Cib"
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_left_message_step",
+"public": false,
+"line": 441,
+"kind": "contract",
+"subs": "Cxkb,Ckn->Cxnb"
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_left_message_step",
+"public": false,
+"line": 443,
+"kind": "contract",
+"subs": "Cxkb,Ckz->Cxzb"
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_left_message_step",
+"public": false,
+"line": 444,
+"kind": "contract",
+"subs": "Cxnk,Ckz->Cxnz"
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_left_message_step",
+"public": false,
+"line": 446,
+"kind": "contract",
+"subs": "Cxa,Canb->Cxnb"
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_left_message_step",
+"public": false,
+"line": 447,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_right_message_step",
+"public": false,
+"line": 464,
+"kind": "contract",
+"subs": "Cakx,Ckn->Canx"
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_right_message_step",
+"public": false,
+"line": 466,
+"kind": "contract",
+"subs": "Cakx,Ckz->Cazx"
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_right_message_step",
+"public": false,
+"line": 467,
+"kind": "contract",
+"subs": "Cknx,Ckz->Cznx"
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_right_message_step",
+"public": false,
+"line": 469,
+"kind": "contract",
+"subs": "Cxb,Canb->Canx"
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_right_message_step",
+"public": false,
+"line": 470,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_down_message",
+"public": false,
+"line": 485,
+"kind": "contract",
+"subs": "Caxk,Ckb->Caxb"
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_down_message",
+"public": false,
+"line": 487,
+"kind": "contract",
+"subs": "Caxk,Ckz->Caxz"
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_down_message",
+"public": false,
+"line": 488,
+"kind": "contract",
+"subs": "Ckxb,Ckz->Czxb"
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_down_message",
+"public": false,
+"line": 490,
+"kind": "contract",
+"subs": "Cxu,Caub->Caxb"
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_down_message",
+"public": false,
+"line": 491,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_down_edge",
+"public": false,
+"line": 509,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_left_edge_step",
+"public": false,
+"line": 529,
+"kind": "contract",
+"subs": "Cknx,Cak->Canx"
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_right_edge_step",
+"public": false,
+"line": 557,
+"kind": "contract",
+"subs": "Cxnk,Cbk->Cxnb"
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_up_edge",
+"public": false,
+"line": 582,
+"kind": "contract",
+"subs": "Ckxb,Cak->Caxb"
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_up_edge",
+"public": false,
+"line": 588,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_new_coordinates",
+"public": false,
+"line": 375,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_new_coordinates",
+"public": false,
+"line": 377,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_new_coordinates",
+"public": false,
+"line": 377,
+"kind": "contract",
+"subs": "Cxn,Canb->Caxb"
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_new_coordinates",
+"public": false,
+"line": 379,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_new_coordinates",
+"public": false,
+"line": 379,
+"kind": "contract",
+"subs": "Cxb,Canb->Canx"
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_edge_content",
+"public": false,
+"line": 393,
+"kind": "contract",
+"subs": "Cik,Ckb->Cib"
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_up_message",
+"public": false,
+"line": 425,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_up_message",
+"public": false,
+"line": 425,
+"kind": "contract",
+"subs": "Cun,Cku->Cnk"
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_down_edge",
+"public": false,
+"line": 510,
+"kind": "contract",
+"subs": "Cun,Cnk->Cuk"
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_left_edge_step",
+"public": false,
+"line": 528,
+"kind": "contract",
+"subs": "Cakx,Cnk->Canx"
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_right_edge_step",
+"public": false,
+"line": 556,
+"kind": "contract",
+"subs": "Cxkb,Cnk->Cxnb"
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_up_edge",
+"public": false,
+"line": 581,
+"kind": "contract",
+"subs": "Caxk,Cbk->Caxb"
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "tv_align_padded_frame",
+"public": true,
+"line": 702,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "tv_align_padded_frame",
+"public": true,
+"line": 703,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_new_coordinates",
+"public": false,
+"line": 377,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "_new_coordinates",
+"public": false,
+"line": 379,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "tv_align_padded_frame",
+"public": true,
+"line": 647,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "tv_align_padded_frame",
+"public": true,
+"line": 650,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "tv_align_padded_frame",
+"public": true,
+"line": 650,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "tv_align_padded_frame",
+"public": true,
+"line": 651,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "tv_align_padded_frame",
+"public": true,
+"line": 656,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "tv_align_padded_frame",
+"public": true,
+"line": 656,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "tv_align_padded_frame",
+"public": true,
+"line": 657,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "tv_align_padded_frame",
+"public": true,
+"line": 661,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "tv_align_padded_frame",
+"public": true,
+"line": 661,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "tv_align_padded_frame",
+"public": true,
+"line": 662,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "tv_align_padded_frame",
+"public": true,
+"line": 666,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "tv_align_padded_frame",
+"public": true,
+"line": 666,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "tv_align_padded_frame",
+"public": true,
+"line": 677,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "tv_align_padded_frame",
+"public": true,
+"line": 677,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "tv_align_padded_frame",
+"public": true,
+"line": 678,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "tv_align_padded_frame",
+"public": true,
+"line": 678,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "tv_align_padded_frame",
+"public": true,
+"line": 680,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "tv_align_padded_frame",
+"public": true,
+"line": 687,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "tv_align_padded_frame",
+"public": true,
+"line": 687,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "tv_align_padded_frame",
+"public": true,
+"line": 688,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "tv_align_padded_frame",
+"public": true,
+"line": 688,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "tv_align_padded_frame",
+"public": true,
+"line": 690,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "tv_align_padded_frame",
+"public": true,
+"line": 696,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "tv_align_padded_frame",
+"public": true,
+"line": 696,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "tv_align_padded_frame",
+"public": true,
+"line": 697,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "tv_align_padded_frame",
+"public": true,
+"line": 697,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "tv_align_padded_frame",
+"public": true,
+"line": 699,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "tv_align_padded_frame",
+"public": true,
+"line": 679,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "tv_align_padded_frame",
+"public": true,
+"line": 689,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "tv_align_padded_frame",
+"public": true,
+"line": 698,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "tv_align_padded_frame",
+"public": true,
+"line": 667,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "tv_align_padded_frame",
+"public": true,
+"line": 668,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/padded_frames.py",
+"func": "tv_align_padded_frame",
+"public": true,
+"line": 667,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/probing.py",
+"func": "_dense_contract_one_mode",
+"public": false,
+"line": 453,
+"kind": "einsum",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/probing.py",
+"func": "t3_probe_ambient_transpose",
+"public": true,
+"line": 241,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/probing.py",
+"func": "t3_probe_ambient_transpose",
+"public": true,
+"line": 243,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/probing.py",
+"func": "_dense_jet",
+"public": false,
+"line": 516,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/sampling_definitions.py",
+"func": "_einsum",
+"public": false,
+"line": 456,
+"kind": "einsum",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/sampling_definitions.py",
+"func": "_subnetwork",
+"public": false,
+"line": 488,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/sampling_definitions.py",
+"func": "_leaf",
+"public": false,
+"line": 538,
+"kind": "einsum",
+"subs": "io,...o->...i"
+},
+{
+"file": "t3toolbox/backend/sampling_definitions.py",
+"func": "_einsum",
+"public": false,
+"line": 455,
+"kind": "einsum",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/sampling_definitions.py",
+"func": "_times",
+"public": false,
+"line": 644,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/sampling_definitions.py",
+"func": "_pair.pair",
+"public": false,
+"line": 845,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/sampling_steps.py",
+"func": "xi_gather_step",
+"public": false,
+"line": 844,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/sampling_steps.py",
+"func": "V_scatter_step",
+"public": false,
+"line": 902,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/sampling_steps.py",
+"func": "H_readout_step.xi_gather_step",
+"public": false,
+"line": 819,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/sampling_steps.py",
+"func": "V_scatter_step",
+"public": false,
+"line": 896,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/sampling_steps.py",
+"func": "start_node",
+"public": false,
+"line": 1171,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/sampling_variables.py",
+"func": "_masked",
+"public": false,
+"line": 1586,
+"kind": "reshape_shape_prefix",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/sharing.py",
+"func": "_tied_filtered_solve",
+"public": false,
+"line": 684,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/sharing.py",
+"func": "_tied_filtered_solve",
+"public": false,
+"line": 685,
+"kind": "einsum",
+"subs": "...xw,...xn->...wn"
+},
+{
+"file": "t3toolbox/backend/sharing.py",
+"func": "_tied_filtered_solve",
+"public": false,
+"line": 686,
+"kind": "einsum",
+"subs": "...w,...wn->...wn"
+},
+{
+"file": "t3toolbox/backend/sharing.py",
+"func": "_tied_filtered_solve",
+"public": false,
+"line": 687,
+"kind": "einsum",
+"subs": "...wy,...wn->...yn"
+},
+{
+"file": "t3toolbox/backend/sharing.py",
+"func": "_tied_filtered_solve_transpose",
+"public": false,
+"line": 702,
+"kind": "contract",
+"subs": "Cau,KCun->KCan"
+},
+{
+"file": "t3toolbox/backend/sharing.py",
+"func": "_tied_filtered_solve_transpose",
+"public": false,
+"line": 703,
+"kind": "contract",
+"subs": "Ca,KCan->KCan"
+},
+{
+"file": "t3toolbox/backend/sharing.py",
+"func": "_tied_filtered_solve_transpose",
+"public": false,
+"line": 704,
+"kind": "contract",
+"subs": "Cxa,KCan->KCxn"
+},
+{
+"file": "t3toolbox/backend/sharing.py",
+"func": "fv_shared_frame_data",
+"public": true,
+"line": 561,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/sharing.py",
+"func": "fv_shared_frame_data",
+"public": true,
+"line": 562,
+"kind": "linalg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/sharing.py",
+"func": "fv_share_tucker_variations",
+"public": true,
+"line": 639,
+"kind": "einsum",
+"subs": "...wy,...yn->...wn"
+},
+{
+"file": "t3toolbox/backend/sharing.py",
+"func": "fv_share_tucker_variations",
+"public": true,
+"line": 640,
+"kind": "einsum",
+"subs": "...w,...wn->...wn"
+},
+{
+"file": "t3toolbox/backend/sharing.py",
+"func": "fv_share_tucker_variations",
+"public": true,
+"line": 641,
+"kind": "einsum",
+"subs": "...xw,...wn->...xn"
+},
+{
+"file": "t3toolbox/backend/sharing.py",
+"func": "fv_share_tucker_variations",
+"public": true,
+"line": 643,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/sharing.py",
+"func": "_tied_filtered_solve_transpose",
+"public": false,
+"line": 705,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/t3_conversions.py",
+"func": "t3_from_canonical",
+"public": true,
+"line": 193,
+"kind": "einsum_noellipsis",
+"subs": "ij,jk,ki->ijk"
+},
+{
+"file": "t3toolbox/backend/t3_conversions.py",
+"func": "t3_to_tensor_train",
+"public": true,
+"line": 151,
+"kind": "einsum",
+"subs": "...aib,...io->...aob"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "t3_inner_product",
+"public": true,
+"line": 226,
+"kind": "einsum",
+"subs": "...tq,t,q"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "_t3m_swap_pair",
+"public": false,
+"line": 439,
+"kind": "einsum",
+"subs": "...anb,...bmc->...anmc"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "_t3m_swap_pair",
+"public": false,
+"line": 440,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "_t3m_contract_pair",
+"public": false,
+"line": 481,
+"kind": "einsum",
+"subs": "...apc,...pk->...akc"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "_t3m_contract_pair",
+"public": false,
+"line": 486,
+"kind": "einsum",
+"subs": "...kr,...kN->...rN"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "_t3m_contract_pair",
+"public": false,
+"line": 488,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "_inner_product_rebasis_step",
+"public": false,
+"line": 673,
+"kind": "einsum",
+"subs": "...iz,...xz->...ix"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "_inner_product_rebasis_step",
+"public": false,
+"line": 674,
+"kind": "einsum",
+"subs": "...aib,...ix->...axb"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "_inner_product_variations_step",
+"public": false,
+"line": 689,
+"kind": "einsum",
+"subs": "...ax,...aib,...by->...xiy"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "_inner_product_variations_step",
+"public": false,
+"line": 690,
+"kind": "einsum",
+"subs": "...io,...jo->...ij"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "_inner_product_variations_step",
+"public": false,
+"line": 691,
+"kind": "einsum",
+"subs": "...xiy,...ij->...xjy"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "_inner_product_variations_step",
+"public": false,
+"line": 692,
+"kind": "einsum",
+"subs": "...xiy,...xjy->...ij"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "_inner_product_variations_step",
+"public": false,
+"line": 693,
+"kind": "einsum",
+"subs": "...ij,...io->...jo"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "t3_add",
+"public": true,
+"line": 73,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "t3_sum_stack",
+"public": true,
+"line": 158,
+"kind": "einsum",
+"subs": "...saib,sx,sy,sz->...xayizb"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "t3_inner_product",
+"public": true,
+"line": 217,
+"kind": "einsum",
+"subs": "...ai,...bi->...ab"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "t3_inner_product",
+"public": true,
+"line": 218,
+"kind": "einsum",
+"subs": "...sat,...ab->...sbt"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "t3_inner_product",
+"public": true,
+"line": 219,
+"kind": "einsum",
+"subs": "...sp,...sbt->...pbt"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "t3_inner_product",
+"public": true,
+"line": 220,
+"kind": "einsum",
+"subs": "...pbt,...pbq->...tq"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "t3_mult",
+"public": true,
+"line": 279,
+"kind": "einsum",
+"subs": "...io,...jo->...ijo"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "t3_mult",
+"public": true,
+"line": 288,
+"kind": "einsum",
+"subs": "...aib,...ujv->...auijbv"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "t3m_inplace_fused",
+"public": true,
+"line": 382,
+"kind": "einsum",
+"subs": "...tab,...anc,...bme->...tnmce"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "t3m_inplace_fused",
+"public": true,
+"line": 389,
+"kind": "einsum",
+"subs": "...pk,...k->...pk"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "t3m_inplace_fused",
+"public": true,
+"line": 390,
+"kind": "einsum",
+"subs": "...tpc,...pk->...tkc"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "t3m_inplace_fused",
+"public": true,
+"line": 401,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "_t3m_contract_pair",
+"public": false,
+"line": 480,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "t3_precompute_inner_product_sweep",
+"public": true,
+"line": 837,
+"kind": "contract",
+"subs": "dCzn,dCun->dCzu"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "t3_precompute_inner_product_sweep",
+"public": true,
+"line": 838,
+"kind": "contract",
+"subs": "dCazb,dCzu->dCaub"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "t3_precompute_inner_product_sweep",
+"public": true,
+"line": 851,
+"kind": "contract",
+"subs": "dCxa,dCxzc,dCcb->dCazb"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "t3_inner_product_corewise_hessian_from_sweep",
+"public": true,
+"line": 966,
+"kind": "contract",
+"subs": "dCzn,dKCun->dKCzu"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "t3_inner_product_corewise_hessian_from_sweep",
+"public": true,
+"line": 967,
+"kind": "contract",
+"subs": "dCazb,dKCzu->dKCaub"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "t3m_inplace_fused",
+"public": true,
+"line": 398,
+"kind": "einsum",
+"subs": "...kr,...kN->...rN"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "_t3m_contract_pair",
+"public": false,
+"line": 476,
+"kind": "einsum",
+"subs": "...anb,...bmc->...anmc"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "_t3m_contract_pair",
+"public": false,
+"line": 477,
+"kind": "einsum",
+"subs": "...nx,...mx->...nmx"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "_t3m_contract_pair",
+"public": false,
+"line": 483,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "t3_inner_product_corewise_hessian_from_sweep",
+"public": true,
+"line": 983,
+"kind": "contract",
+"subs": "dKCxa,dCxzc,dCcb->dKCazb"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "t3_inner_product_corewise_hessian_from_sweep",
+"public": true,
+"line": 984,
+"kind": "contract",
+"subs": "dCxa,dCxzc,dKCcb->dKCazb"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "t3_inner_product_corewise_hessian_from_sweep",
+"public": true,
+"line": 985,
+"kind": "contract",
+"subs": "dKCazb,dCzu->dKCaub"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "t3_inner_product_corewise_hessian_from_sweep",
+"public": true,
+"line": 986,
+"kind": "contract",
+"subs": "dCazb,dKCzu->dKCaub"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "t3_inner_product_corewise_hessian_from_sweep",
+"public": true,
+"line": 987,
+"kind": "contract",
+"subs": "dKCazb,dCaub->dKCzu"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "t3_inner_product_corewise_hessian_from_sweep",
+"public": true,
+"line": 988,
+"kind": "contract",
+"subs": "dCazb,dKCaub->dKCzu"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "t3_inner_product_corewise_hessian_from_sweep",
+"public": true,
+"line": 989,
+"kind": "contract",
+"subs": "dKCzu,dCzn->dKCun"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "t3_inner_product_corewise_hessian_from_sweep",
+"public": true,
+"line": 993,
+"kind": "contract",
+"subs": "KCxa,Cxzc,Ccb->KCazb"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "t3_inner_product_corewise_hessian_from_sweep",
+"public": true,
+"line": 994,
+"kind": "contract",
+"subs": "Cxa,Cxzc,KCcb->KCazb"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "t3_inner_product_corewise_hessian_from_sweep",
+"public": true,
+"line": 997,
+"kind": "contract",
+"subs": "KCazb,Caub->KCzu"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "t3_inner_product_corewise_hessian_from_sweep",
+"public": true,
+"line": 998,
+"kind": "contract",
+"subs": "Cazb,KCaub->KCzu"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "t3_inner_product_corewise_hessian_from_sweep",
+"public": true,
+"line": 999,
+"kind": "contract",
+"subs": "KCzu,Czn->KCun"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "t3m_inplace_fused",
+"public": true,
+"line": 386,
+"kind": "einsum",
+"subs": "...nx,...mx->...nmx"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "t3m_inplace_fused",
+"public": true,
+"line": 395,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "t3m_inplace_fused",
+"public": true,
+"line": 399,
+"kind": "einsum",
+"subs": "...r,...rc->...rc"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "_t3m_contract_pair",
+"public": false,
+"line": 487,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "t3_precompute_inner_product_sweep",
+"public": true,
+"line": 840,
+"kind": "contract",
+"subs": "Czn,Cun->Czu"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "t3_precompute_inner_product_sweep",
+"public": true,
+"line": 841,
+"kind": "contract",
+"subs": "Cazb,Czu->Caub"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "t3_precompute_inner_product_sweep",
+"public": true,
+"line": 853,
+"kind": "contract",
+"subs": "Cxa,Cxzc,Ccb->Cazb"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "t3_inner_product_corewise_hessian_from_sweep",
+"public": true,
+"line": 969,
+"kind": "contract",
+"subs": "Czn,KCun->KCzu"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "t3_inner_product_corewise_hessian_from_sweep",
+"public": true,
+"line": 970,
+"kind": "contract",
+"subs": "Cazb,KCzu->KCaub"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "t3_inner_product_corewise_hessian_from_sweep",
+"public": true,
+"line": 995,
+"kind": "contract",
+"subs": "KCazb,Czu->KCaub"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "t3_inner_product_corewise_hessian_from_sweep",
+"public": true,
+"line": 996,
+"kind": "contract",
+"subs": "Cazb,KCzu->KCaub"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "t3m_inplace_fused",
+"public": true,
+"line": 409,
+"kind": "einsum",
+"subs": "...r,...rc->...rc"
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "_t3m_swap_pair",
+"public": false,
+"line": 446,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/t3_linalg.py",
+"func": "_t3m_swap_pair",
+"public": false,
+"line": 448,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/t3_operations.py",
+"func": "t3_broadcast_to_common_stack",
+"public": true,
+"line": 54,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/t3_operations.py",
+"func": "t3_absorb_tucker_into_tt",
+"public": true,
+"line": 88,
+"kind": "einsum",
+"subs": "d...anb,d...no->d...aob"
+},
+{
+"file": "t3toolbox/backend/t3_operations.py",
+"func": "t3_sum",
+"public": true,
+"line": 308,
+"kind": "einsum",
+"subs": "...aib,...io->...ab"
+},
+{
+"file": "t3toolbox/backend/t3_operations.py",
+"func": "t3_absorb_weights",
+"public": true,
+"line": 356,
+"kind": "einsum",
+"subs": "...iaj,...j->...iaj"
+},
+{
+"file": "t3toolbox/backend/t3_operations.py",
+"func": "t3_kronecker_weights.kron_vec",
+"public": false,
+"line": 418,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/t3_operations.py",
+"func": "t3_broadcast_to_common_stack",
+"public": true,
+"line": 58,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/t3_operations.py",
+"func": "t3_broadcast_to_common_stack",
+"public": true,
+"line": 59,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/t3_operations.py",
+"func": "t3_absorb_tucker_into_tt",
+"public": true,
+"line": 89,
+"kind": "einsum",
+"subs": "...anb,...no->...aob"
+},
+{
+"file": "t3toolbox/backend/t3_operations.py",
+"func": "t3_absorb_weights",
+"public": true,
+"line": 351,
+"kind": "einsum",
+"subs": "...i,...io->...io"
+},
+{
+"file": "t3toolbox/backend/t3_operations.py",
+"func": "t3_absorb_weights",
+"public": true,
+"line": 358,
+"kind": "einsum",
+"subs": "...i,...iaj->...iaj"
+},
+{
+"file": "t3toolbox/backend/t3_operations.py",
+"func": "t3_concatenate_weights",
+"public": true,
+"line": 398,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/t3_operations.py",
+"func": "t3_concatenate_weights",
+"public": true,
+"line": 399,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/t3_operations.py",
+"func": "t3_sum",
+"public": true,
+"line": 317,
+"kind": "einsum",
+"subs": "...ab,...bic->...aic"
+},
+{
+"file": "t3toolbox/backend/t3_operations.py",
+"func": "t3_sum",
+"public": true,
+"line": 319,
+"kind": "einsum",
+"subs": "...aib,...bc->...aic"
+},
+{
+"file": "t3toolbox/backend/t3_operations.py",
+"func": "t3_kronecker_weights.kron_vec",
+"public": false,
+"line": 419,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/t3_operations.py",
+"func": "t3_kronecker_weights.kron_vec",
+"public": false,
+"line": 419,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/t3_orthogonalization.py",
+"func": "_up_orthogonalize_tt_cores_step",
+"public": false,
+"line": 118,
+"kind": "linalg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/t3_orthogonalization.py",
+"func": "_up_orthogonalize_tt_cores_step",
+"public": false,
+"line": 120,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/t3_orthogonalization.py",
+"func": "_up_orthogonalize_tt_cores_step",
+"public": false,
+"line": 124,
+"kind": "einsum",
+"subs": "...xi,...io->...xo"
+},
+{
+"file": "t3toolbox/backend/t3_orthogonalization.py",
+"func": "_down_orthogonalize_tucker_cores_step",
+"public": false,
+"line": 155,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/t3_orthogonalization.py",
+"func": "_down_orthogonalize_tucker_cores_step",
+"public": false,
+"line": 157,
+"kind": "linalg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/t3_orthogonalization.py",
+"func": "_down_orthogonalize_tucker_cores_step",
+"public": false,
+"line": 158,
+"kind": "einsum",
+"subs": "...x,...xi->...xi"
+},
+{
+"file": "t3toolbox/backend/t3_orthogonalization.py",
+"func": "_down_orthogonalize_tucker_cores_step",
+"public": false,
+"line": 160,
+"kind": "einsum",
+"subs": "...aib,...xi->...axb"
+},
+{
+"file": "t3toolbox/backend/t3_orthogonalization.py",
+"func": "_down_orthogonalize_tucker_cores_step",
+"public": false,
+"line": 161,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/t3_orthogonalization.py",
+"func": "t3_down_svd_tt_core",
+"public": true,
+"line": 324,
+"kind": "einsum",
+"subs": "...axb,...x->...axb"
+},
+{
+"file": "t3toolbox/backend/t3_orthogonalization.py",
+"func": "t3_down_svd_tt_core",
+"public": true,
+"line": 325,
+"kind": "einsum",
+"subs": "...xi,...io->...xo"
+},
+{
+"file": "t3toolbox/backend/t3_orthogonalization.py",
+"func": "t3_orthogonality_residual",
+"public": true,
+"line": 59,
+"kind": "einsum",
+"subs": "...io,...jo->...ij"
+},
+{
+"file": "t3toolbox/backend/t3_orthogonalization.py",
+"func": "t3_left_svd_tt_core",
+"public": true,
+"line": 250,
+"kind": "einsum",
+"subs": "...iax,...x,...xb->...iax"
+},
+{
+"file": "t3toolbox/backend/t3_orthogonalization.py",
+"func": "t3_right_svd_tt_core",
+"public": true,
+"line": 292,
+"kind": "einsum",
+"subs": "...ax,...x,...xjc->...xjc"
+},
+{
+"file": "t3toolbox/backend/t3_orthogonalization.py",
+"func": "t3_orthogonality_residual",
+"public": true,
+"line": 64,
+"kind": "einsum",
+"subs": "...aib,...aic->...bc"
+},
+{
+"file": "t3toolbox/backend/t3_orthogonalization.py",
+"func": "_up_orthogonalize_tt_cores_step",
+"public": false,
+"line": 116,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/t3_orthogonalization.py",
+"func": "t3_orthogonality_residual",
+"public": true,
+"line": 68,
+"kind": "einsum",
+"subs": "...aib,...cib->...ac"
+},
+{
+"file": "t3toolbox/backend/t3_svd.py",
+"func": "_up_matricization",
+"public": false,
+"line": 134,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/t3_svd.py",
+"func": "_up_matricization",
+"public": false,
+"line": 135,
+"kind": "reshape_shape_prefix",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/t3_svd.py",
+"func": "dense_t3svd",
+"public": true,
+"line": 801,
+"kind": "einsum",
+"subs": "...aib,...b->...aib"
+},
+{
+"file": "t3toolbox/backend/t3_svd.py",
+"func": "t3_share_tucker_factors",
+"public": true,
+"line": 419,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/t3_svd.py",
+"func": "t3_share_tucker_factors",
+"public": true,
+"line": 420,
+"kind": "linalg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/t3_svd.py",
+"func": "dense_t3svd",
+"public": true,
+"line": 774,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/t3_svd.py",
+"func": "dense_t3svd",
+"public": true,
+"line": 784,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/t3_svd.py",
+"func": "_t3svd_shared",
+"public": false,
+"line": 259,
+"kind": "einsum",
+"subs": "...ux,...uo->...xo"
+},
+{
+"file": "t3toolbox/backend/t3_svd.py",
+"func": "_t3svd_shared",
+"public": false,
+"line": 260,
+"kind": "einsum",
+"subs": "...aub,...ux->...axb"
+},
+{
+"file": "t3toolbox/backend/t3_svd.py",
+"func": "_t3svd_shared",
+"public": false,
+"line": 263,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/t3_svd.py",
+"func": "_t3svd_shared",
+"public": false,
+"line": 266,
+"kind": "einsum",
+"subs": "...ux,...uo->...xo"
+},
+{
+"file": "t3toolbox/backend/t3_svd.py",
+"func": "_t3svd_shared",
+"public": false,
+"line": 282,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/t3_svd.py",
+"func": "t3_share_tucker_factors",
+"public": true,
+"line": 423,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/t3_svd.py",
+"func": "t3_share_tucker_factors",
+"public": true,
+"line": 424,
+"kind": "einsum",
+"subs": "...ux,...x->...ux"
+},
+{
+"file": "t3toolbox/backend/t3_svd.py",
+"func": "t3_share_tucker_factors",
+"public": true,
+"line": 426,
+"kind": "einsum",
+"subs": "...aub,...ux->...axb"
+},
+{
+"file": "t3toolbox/backend/t3_svd.py",
+"func": "dense_ttsvd",
+"public": true,
+"line": 657,
+"kind": "linalg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/t3_svd.py",
+"func": "dense_t3svd",
+"public": true,
+"line": 758,
+"kind": "linalg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/t3_svd.py",
+"func": "_t3svd_shared",
+"public": false,
+"line": 269,
+"kind": "einsum",
+"subs": "...aub,...ux->...axb"
+},
+{
+"file": "t3toolbox/backend/t3_svd.py",
+"func": "dense_t3svd",
+"public": true,
+"line": 797,
+"kind": "einsum",
+"subs": "...r,...rx->...rx"
+},
+{
+"file": "t3toolbox/backend/t3_svd.py",
+"func": "dense_t3svd",
+"public": true,
+"line": 781,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/t3_svd.py",
+"func": "dense_t3svd",
+"public": true,
+"line": 784,
+"kind": "einsum",
+"subs": "...n,...nx->...nx"
+},
+{
+"file": "t3toolbox/backend/tt_operations.py",
+"func": "_tt_squash_tails_ragged",
+"public": false,
+"line": 78,
+"kind": "einsum",
+"subs": "az,...aib->...zib"
+},
+{
+"file": "t3toolbox/backend/tt_operations.py",
+"func": "_tt_squash_tails_ragged",
+"public": false,
+"line": 83,
+"kind": "einsum",
+"subs": "...aib,bz->...aiz"
+},
+{
+"file": "t3toolbox/backend/tt_operations.py",
+"func": "_tt_zipper_step",
+"public": false,
+"line": 169,
+"kind": "einsum",
+"subs": "...ij,...iak,...jal->...kl"
+},
+{
+"file": "t3toolbox/backend/tt_operations.py",
+"func": "tt_zipper_tangent_left_to_right",
+"public": true,
+"line": 275,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/tt_operations.py",
+"func": "tt_reverse",
+"public": true,
+"line": 43,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/tt_operations.py",
+"func": "_tt_squash_tails_uniform.squash_left",
+"public": false,
+"line": 104,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/tt_operations.py",
+"func": "_tt_squash_tails_uniform.squash_right",
+"public": false,
+"line": 110,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/tt_operations.py",
+"func": "_tt_zipper_tangent_step",
+"public": false,
+"line": 216,
+"kind": "contract",
+"subs": "Cij,Ciak,KCjal->KCkl"
+},
+{
+"file": "t3toolbox/backend/tt_operations.py",
+"func": "tt_reverse",
+"public": true,
+"line": 44,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/tt_operations.py",
+"func": "_tt_zipper_tangent_step",
+"public": false,
+"line": 214,
+"kind": "contract",
+"subs": "KCij,Ciak,Cjal->KCkl"
+},
+{
+"file": "t3toolbox/backend/tt_operations.py",
+"func": "_tt_zipper_tangent_step",
+"public": false,
+"line": 215,
+"kind": "contract",
+"subs": "Cij,KCiak,Cjal->KCkl"
+},
+{
+"file": "t3toolbox/backend/tt_orthogonalization.py",
+"func": "_tt_left_step_pad_safe",
+"public": false,
+"line": 54,
+"kind": "einsum",
+"subs": "...x,...xj,...jbk->...xbk"
+},
+{
+"file": "t3toolbox/backend/tt_orthogonalization.py",
+"func": "_tt_left_step_pad_safe",
+"public": false,
+"line": 53,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/tv_operations.py",
+"func": "tv_to_t3",
+"public": true,
+"line": 296,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/tv_operations.py",
+"func": "tv_to_t3",
+"public": true,
+"line": 297,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/tv_operations.py",
+"func": "tv_to_t3",
+"public": true,
+"line": 298,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/tv_operations.py",
+"func": "tv_to_t3",
+"public": true,
+"line": 332,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/tv_operations.py",
+"func": "tv_to_t3",
+"public": true,
+"line": 333,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/tv_operations.py",
+"func": "tv_orthogonal_gauge_projection",
+"public": true,
+"line": 130,
+"kind": "einsum",
+"subs": "...iaj,...jk->...iak"
+},
+{
+"file": "t3toolbox/backend/tv_operations.py",
+"func": "tv_orthogonal_gauge_projection",
+"public": true,
+"line": 137,
+"kind": "einsum",
+"subs": "...jk,...ko->...jo"
+},
+{
+"file": "t3toolbox/backend/tv_operations.py",
+"func": "tv_oblique_gauge_projection",
+"public": true,
+"line": 188,
+"kind": "einsum",
+"subs": "...jo,...io->...ji"
+},
+{
+"file": "t3toolbox/backend/tv_operations.py",
+"func": "tv_oblique_gauge_projection",
+"public": true,
+"line": 189,
+"kind": "einsum",
+"subs": "...ji,...io->...jo"
+},
+{
+"file": "t3toolbox/backend/tv_operations.py",
+"func": "tv_oblique_gauge_projection",
+"public": true,
+"line": 198,
+"kind": "einsum",
+"subs": "...iaj,...iak->...jk"
+},
+{
+"file": "t3toolbox/backend/tv_operations.py",
+"func": "tv_to_t3",
+"public": true,
+"line": 263,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/tv_operations.py",
+"func": "tv_to_t3",
+"public": true,
+"line": 264,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/tv_operations.py",
+"func": "tv_to_t3",
+"public": true,
+"line": 273,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/tv_operations.py",
+"func": "tv_to_t3",
+"public": true,
+"line": 286,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/tv_operations.py",
+"func": "tv_to_t3",
+"public": true,
+"line": 311,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/tv_operations.py",
+"func": "tv_to_t3",
+"public": true,
+"line": 315,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/tv_operations.py",
+"func": "tv_to_t3",
+"public": true,
+"line": 319,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/tv_operations.py",
+"func": "tv_to_t3",
+"public": true,
+"line": 329,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/tv_operations.py",
+"func": "tv_to_t3",
+"public": true,
+"line": 331,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/tv_operations.py",
+"func": "tv_project_dense_onto_tangent_space",
+"public": true,
+"line": 423,
+"kind": "einsum",
+"subs": "...axm,...nx->...anm"
+},
+{
+"file": "t3toolbox/backend/tv_operations.py",
+"func": "tv_project_dense_onto_tangent_space",
+"public": true,
+"line": 424,
+"kind": "einsum",
+"subs": "...anm,...anb->...bm"
+},
+{
+"file": "t3toolbox/backend/tv_operations.py",
+"func": "tv_gauge_residual",
+"public": true,
+"line": 830,
+"kind": "einsum",
+"subs": "...ia,...ja->...ij"
+},
+{
+"file": "t3toolbox/backend/tv_operations.py",
+"func": "tv_gauge_residual",
+"public": true,
+"line": 833,
+"kind": "einsum",
+"subs": "...abi,...abj->...ij"
+},
+{
+"file": "t3toolbox/backend/tv_operations.py",
+"func": "_check_gauge_scale_shape",
+"public": false,
+"line": 846,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/tv_operations.py",
+"func": "tv_orthogonal_gauge_projection",
+"public": true,
+"line": 130,
+"kind": "einsum",
+"subs": "...iaj,...iak->...jk"
+},
+{
+"file": "t3toolbox/backend/tv_operations.py",
+"func": "tv_orthogonal_gauge_projection",
+"public": true,
+"line": 137,
+"kind": "einsum",
+"subs": "...jo,...ko->...jk"
+},
+{
+"file": "t3toolbox/backend/tv_operations.py",
+"func": "tv_oblique_gauge_projection",
+"public": true,
+"line": 191,
+"kind": "einsum",
+"subs": "...aib,...ij->...ajb"
+},
+{
+"file": "t3toolbox/backend/tv_operations.py",
+"func": "tv_oblique_gauge_projection",
+"public": true,
+"line": 199,
+"kind": "einsum",
+"subs": "...iaj,...jk->...iak"
+},
+{
+"file": "t3toolbox/backend/tv_operations.py",
+"func": "tv_oblique_gauge_projection",
+"public": true,
+"line": 200,
+"kind": "einsum",
+"subs": "...jk,...kbl->...jbl"
+},
+{
+"file": "t3toolbox/backend/tv_operations.py",
+"func": "tv_project_dense_onto_tangent_space",
+"public": true,
+"line": 439,
+"kind": "einsum",
+"subs": "...mxb,...nx->...mnb"
+},
+{
+"file": "t3toolbox/backend/tv_operations.py",
+"func": "tv_project_dense_onto_tangent_space",
+"public": true,
+"line": 440,
+"kind": "einsum",
+"subs": "...mnb,...anb->...ma"
+},
+{
+"file": "t3toolbox/backend/tv_operations.py",
+"func": "tv_project_dense_onto_tangent_space",
+"public": true,
+"line": 443,
+"kind": "einsum",
+"subs": "...axb,...nx->...anb"
+},
+{
+"file": "t3toolbox/backend/tv_operations.py",
+"func": "tv_project_dense_onto_tangent_space",
+"public": true,
+"line": 444,
+"kind": "einsum",
+"subs": "...axb,...anb->...nx"
+},
+{
+"file": "t3toolbox/backend/tv_operations.py",
+"func": "tv_corewise_lift",
+"public": true,
+"line": 561,
+"kind": "contract",
+"subs": "Cux,KCxn->KCun"
+},
+{
+"file": "t3toolbox/backend/tv_operations.py",
+"func": "tv_corewise_lift_transpose",
+"public": true,
+"line": 634,
+"kind": "contract",
+"subs": "Cux,KCun->KCxn"
+},
+{
+"file": "t3toolbox/backend/tv_operations.py",
+"func": "tv_to_t3",
+"public": true,
+"line": 312,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/tv_operations.py",
+"func": "tv_to_t3",
+"public": true,
+"line": 313,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/tv_operations.py",
+"func": "tv_to_t3",
+"public": true,
+"line": 316,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/tv_operations.py",
+"func": "tv_to_t3",
+"public": true,
+"line": 317,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/tv_operations.py",
+"func": "tv_corewise_lift",
+"public": true,
+"line": 568,
+"kind": "contract",
+"subs": "KCaib,Cbc->KCaic"
+},
+{
+"file": "t3toolbox/backend/tv_operations.py",
+"func": "tv_corewise_lift_transpose",
+"public": true,
+"line": 644,
+"kind": "contract",
+"subs": "KCaic,Cbc->KCaib"
+},
+{
+"file": "t3toolbox/backend/ufv_masking.py",
+"func": "_masks_over_stack.b",
+"public": false,
+"line": 223,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ufv_masking.py",
+"func": "_masks_over_stack.b",
+"public": false,
+"line": 223,
+"kind": "reshape_shape_prefix",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ufv_operations.py",
+"func": "_real_rcond",
+"public": false,
+"line": 501,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ufv_operations.py",
+"func": "ufv_lift_factors",
+"public": true,
+"line": 595,
+"kind": "contract",
+"subs": "dCaib,dCbc->dCaic"
+},
+{
+"file": "t3toolbox/backend/ufv_operations.py",
+"func": "ufv_lift_factors",
+"public": true,
+"line": 596,
+"kind": "contract",
+"subs": "dCaxb,dCaub->dCxu"
+},
+{
+"file": "t3toolbox/backend/ufv_operations.py",
+"func": "ufv_lift_factors",
+"public": true,
+"line": 609,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ufv_operations.py",
+"func": "ufv_absorb_weights",
+"public": true,
+"line": 744,
+"kind": "einsum",
+"subs": "d...i,d...io->d...io"
+},
+{
+"file": "t3toolbox/backend/ufv_operations.py",
+"func": "ufv_absorb_weights",
+"public": true,
+"line": 745,
+"kind": "einsum",
+"subs": "d...aib,d...a,d...i,d...b->d...aib"
+},
+{
+"file": "t3toolbox/backend/ufv_operations.py",
+"func": "_real_values",
+"public": false,
+"line": 512,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ufv_operations.py",
+"func": "_real_group_levels",
+"public": false,
+"line": 641,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ufv_operations.py",
+"func": "ufv_weights_consistent",
+"public": true,
+"line": 788,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ufv_operations.py",
+"func": "ufv_kronecker_weights.kron_last",
+"public": false,
+"line": 877,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ufv_operations.py",
+"func": "ufv_frame_orthogonality_residual",
+"public": true,
+"line": 295,
+"kind": "einsum",
+"subs": "...io,...jo->...ij"
+},
+{
+"file": "t3toolbox/backend/ufv_operations.py",
+"func": "ufv_frame_orthogonality_residual",
+"public": true,
+"line": 296,
+"kind": "einsum",
+"subs": "...iaj,...ibj->...ab"
+},
+{
+"file": "t3toolbox/backend/ufv_operations.py",
+"func": "ufv_lift_factors",
+"public": true,
+"line": 605,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ufv_operations.py",
+"func": "ufv_lift_factors",
+"public": true,
+"line": 605,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ufv_operations.py",
+"func": "ufv_weights_consistent",
+"public": true,
+"line": 788,
+"kind": "reshape_shape_prefix",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ufv_operations.py",
+"func": "ufv_concatenate_weights",
+"public": true,
+"line": 857,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ufv_operations.py",
+"func": "ufv_concatenate_weights",
+"public": true,
+"line": 859,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ufv_operations.py",
+"func": "ufv_frame_orthogonality_residual",
+"public": true,
+"line": 299,
+"kind": "einsum",
+"subs": "...iaj,...iak->...jk"
+},
+{
+"file": "t3toolbox/backend/ufv_operations.py",
+"func": "ufv_frame_orthogonality_residual",
+"public": true,
+"line": 300,
+"kind": "einsum",
+"subs": "...iaj,...kaj->...ik"
+},
+{
+"file": "t3toolbox/backend/ufv_operations.py",
+"func": "ufv_lift_factors",
+"public": true,
+"line": 618,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ufv_operations.py",
+"func": "ufv_lift_factors",
+"public": true,
+"line": 618,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ufv_operations.py",
+"func": "_real_group_levels",
+"public": false,
+"line": 642,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ufv_operations.py",
+"func": "ufv_kronecker_weights.kron_last",
+"public": false,
+"line": 878,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ufv_operations.py",
+"func": "ufv_kronecker_weights.kron_last",
+"public": false,
+"line": 878,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ufv_operations.py",
+"func": "ufv_frame_orthogonality_residual.dev",
+"public": false,
+"line": 292,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_pad_mask",
+"public": false,
+"line": 86,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "ufv_padded_frame",
+"public": true,
+"line": 217,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "ufv_padded_frame",
+"public": true,
+"line": 218,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "ufv_padded_frame",
+"public": true,
+"line": 219,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "ufv_padded_frame",
+"public": true,
+"line": 220,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "ufv_padded_frame",
+"public": true,
+"line": 242,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "ufv_padded_frame",
+"public": true,
+"line": 261,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_pad_safe_basis",
+"public": false,
+"line": 298,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_pad_safe_basis",
+"public": false,
+"line": 299,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_u_edge",
+"public": false,
+"line": 326,
+"kind": "contract",
+"subs": "Cia,Cib->Cab"
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_u_edge_d",
+"public": false,
+"line": 352,
+"kind": "contract",
+"subs": "dCia,dCib->dCab"
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_u_content_d",
+"public": false,
+"line": 365,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_u_up_messages",
+"public": false,
+"line": 377,
+"kind": "contract",
+"subs": "dCkn,dCun->dCku"
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_u_down_messages",
+"public": false,
+"line": 400,
+"kind": "contract",
+"subs": "dCaxb,dCaub->dCxu"
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_u_left_edge",
+"public": false,
+"line": 429,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_u_left_edge",
+"public": false,
+"line": 430,
+"kind": "contract",
+"subs": "Cia,Cib->Cab"
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_u_right_edge",
+"public": false,
+"line": 474,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_u_right_edge",
+"public": false,
+"line": 475,
+"kind": "contract",
+"subs": "Cia,Cib->Cab"
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 567,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 576,
+"kind": "contract",
+"subs": "dCia,dCib->dCab"
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 579,
+"kind": "contract",
+"subs": "dCia,dCib->dCab"
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 580,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_rank_array",
+"public": false,
+"line": 65,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "ufv_padded_frame",
+"public": true,
+"line": 240,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_u_edge",
+"public": false,
+"line": 325,
+"kind": "contract",
+"subs": "Cik,Ckb->Cib"
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_u_edge",
+"public": false,
+"line": 327,
+"kind": "contract",
+"subs": "Cia,Cab->Cib"
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_u_edge_d",
+"public": false,
+"line": 351,
+"kind": "contract",
+"subs": "dCik,dCkb->dCib"
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_u_edge_d",
+"public": false,
+"line": 353,
+"kind": "contract",
+"subs": "dCia,dCab->dCib"
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_u_down_messages",
+"public": false,
+"line": 397,
+"kind": "contract",
+"subs": "dCkxb,dCka->dCaxb"
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_selection",
+"public": false,
+"line": 518,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 553,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 564,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 564,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 564,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 568,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 568,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 577,
+"kind": "contract",
+"subs": "dCia,dCab->dCib"
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 579,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 606,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "utv_align_padded_frame",
+"public": true,
+"line": 698,
+"kind": "reshape_shape_prefix",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "utv_align_padded_frame",
+"public": true,
+"line": 699,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "utv_align_padded_frame",
+"public": true,
+"line": 704,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "utv_align_padded_frame",
+"public": true,
+"line": 704,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "utv_align_padded_frame",
+"public": true,
+"line": 704,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "utv_align_padded_frame",
+"public": true,
+"line": 704,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "ufv_compact_frame",
+"public": true,
+"line": 738,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "ufv_compact_frame",
+"public": true,
+"line": 742,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "ufv_padded_frame",
+"public": true,
+"line": 242,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "ufv_padded_frame",
+"public": true,
+"line": 255,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_new_coordinates_d",
+"public": false,
+"line": 281,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_new_coordinates_d",
+"public": false,
+"line": 281,
+"kind": "contract",
+"subs": "dCxa,dCanb->dCxnb"
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_new_coordinates_d",
+"public": false,
+"line": 283,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_new_coordinates_d",
+"public": false,
+"line": 283,
+"kind": "contract",
+"subs": "dCxb,dCanb->dCanx"
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_pad_safe_basis",
+"public": false,
+"line": 298,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_pad_safe_basis",
+"public": false,
+"line": 299,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_u_edge",
+"public": false,
+"line": 325,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_u_edge_d",
+"public": false,
+"line": 351,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_u_content_d",
+"public": false,
+"line": 366,
+"kind": "contract",
+"subs": "dCik,dCkb->dCib"
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_u_down_messages",
+"public": false,
+"line": 396,
+"kind": "contract",
+"subs": "dCaxk,dCkb->dCaxb"
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_u_down_messages",
+"public": false,
+"line": 398,
+"kind": "contract",
+"subs": "dCaxk,dCkz->dCaxz"
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_u_down_messages",
+"public": false,
+"line": 399,
+"kind": "contract",
+"subs": "dCkxb,dCkz->dCzxb"
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_u_down_messages",
+"public": false,
+"line": 401,
+"kind": "contract",
+"subs": "dCxu,dCaub->dCaxb"
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_u_down_messages",
+"public": false,
+"line": 402,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_u_left_edge",
+"public": false,
+"line": 423,
+"kind": "contract",
+"subs": "Cknx,Cak->Canx"
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_u_right_edge",
+"public": false,
+"line": 468,
+"kind": "contract",
+"subs": "Cxnk,Cbk->Cxnb"
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 557,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 557,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 557,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 561,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 561,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 561,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 567,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 569,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 572,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 580,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 580,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 586,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 586,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 586,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 586,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 587,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 590,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 590,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 590,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 590,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 591,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 600,
+"kind": "contract",
+"subs": "dCkxb,dCak->dCaxb"
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 603,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 604,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "utv_align_padded_frame",
+"public": true,
+"line": 669,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "ufv_compact_frame",
+"public": true,
+"line": 741,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "ufv_compact_frame",
+"public": true,
+"line": 741,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "ufv_compact_frame",
+"public": true,
+"line": 741,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_ufv_aligned_padded_frame",
+"public": false,
+"line": 1000,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_store_seeds",
+"public": false,
+"line": 106,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_store_seeds",
+"public": false,
+"line": 106,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "ufv_padded_frame",
+"public": true,
+"line": 261,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_new_coordinates_d",
+"public": false,
+"line": 281,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_new_coordinates_d",
+"public": false,
+"line": 283,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_u_edge",
+"public": false,
+"line": 322,
+"kind": "contract",
+"subs": "Cia,Cab->Cib"
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_u_edge_d",
+"public": false,
+"line": 348,
+"kind": "contract",
+"subs": "dCia,dCab->dCib"
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_u_edge_d",
+"public": false,
+"line": 351,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_u_content_d",
+"public": false,
+"line": 365,
+"kind": "contract",
+"subs": "dCik,dCkb->dCib"
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_u_up_messages",
+"public": false,
+"line": 378,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_u_up_messages",
+"public": false,
+"line": 378,
+"kind": "contract",
+"subs": "dCun,dCku->dCnk"
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_u_left_edge",
+"public": false,
+"line": 422,
+"kind": "contract",
+"subs": "Cakx,Cnk->Canx"
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_u_right_edge",
+"public": false,
+"line": 467,
+"kind": "contract",
+"subs": "Cxkb,Cnk->Cxnb"
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_selection",
+"public": false,
+"line": 518,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 568,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 568,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 587,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 591,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 599,
+"kind": "contract",
+"subs": "dCaxk,dCbk->dCaxb"
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 600,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 602,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 609,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 610,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "utv_align_padded_frame",
+"public": true,
+"line": 652,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "utv_align_padded_frame",
+"public": true,
+"line": 652,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "utv_align_padded_frame",
+"public": true,
+"line": 652,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "utv_align_padded_frame",
+"public": true,
+"line": 652,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "utv_align_padded_frame",
+"public": true,
+"line": 690,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "utv_align_padded_frame",
+"public": true,
+"line": 690,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "utv_align_padded_frame",
+"public": true,
+"line": 691,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "utv_align_padded_frame",
+"public": true,
+"line": 691,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "utv_align_padded_frame",
+"public": true,
+"line": 703,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "utv_align_padded_frame",
+"public": true,
+"line": 703,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_ufv_aligned_padded_frame",
+"public": false,
+"line": 1018,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "ufv_padded_frame",
+"public": true,
+"line": 248,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_u_edge",
+"public": false,
+"line": 323,
+"kind": "contract",
+"subs": "Cia,Cib->Cab"
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_u_edge",
+"public": false,
+"line": 325,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_u_edge_d",
+"public": false,
+"line": 349,
+"kind": "contract",
+"subs": "dCia,dCib->dCab"
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 598,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "_utv_align_kernel",
+"public": false,
+"line": 599,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "utv_align_padded_frame",
+"public": true,
+"line": 701,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "utv_align_padded_frame",
+"public": true,
+"line": 701,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "utv_align_padded_frame",
+"public": true,
+"line": 702,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "utv_align_padded_frame",
+"public": true,
+"line": 702,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "ufv_padded_frame",
+"public": true,
+"line": 255,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "utv_align_padded_frame",
+"public": true,
+"line": 681,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/uniform_padded_frames.py",
+"func": "utv_align_padded_frame",
+"public": true,
+"line": 681,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_constructors.py",
+"func": "_broadcast_ranks",
+"public": false,
+"line": 58,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_linalg.py",
+"func": "ut3_add",
+"public": true,
+"line": 79,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_linalg.py",
+"func": "ut3_add",
+"public": true,
+"line": 90,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_linalg.py",
+"func": "ut3_add",
+"public": true,
+"line": 91,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_linalg.py",
+"func": "ut3_sum_stack",
+"public": true,
+"line": 118,
+"kind": "einsum_noellipsis",
+"subs": "dsaib,sx,sy,sz->dxayizb"
+},
+{
+"file": "t3toolbox/backend/ut3_linalg.py",
+"func": "_ut3_inner_product_step",
+"public": false,
+"line": 134,
+"kind": "einsum",
+"subs": "...ab,...aoc,...bod->...cd"
+},
+{
+"file": "t3toolbox/backend/ut3_linalg.py",
+"func": "ut3_inner_product",
+"public": true,
+"line": 160,
+"kind": "einsum",
+"subs": "...ab->..."
+},
+{
+"file": "t3toolbox/backend/ut3_masking.py",
+"func": "ut3_apply_masks",
+"public": true,
+"line": 81,
+"kind": "einsum",
+"subs": "d...nN,d...n,dN->d...nN"
+},
+{
+"file": "t3toolbox/backend/ut3_masking.py",
+"func": "ut3_apply_masks",
+"public": true,
+"line": 85,
+"kind": "einsum",
+"subs": "d...lnr,d...l,d...n,d...r->d...lnr"
+},
+{
+"file": "t3toolbox/backend/ut3_operations.py",
+"func": "ut3_squash_tails",
+"public": true,
+"line": 95,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_operations.py",
+"func": "ut3_absorb_weights",
+"public": true,
+"line": 252,
+"kind": "einsum",
+"subs": "d...n,d...nN->d...nN"
+},
+{
+"file": "t3toolbox/backend/ut3_operations.py",
+"func": "ut3_absorb_weights",
+"public": true,
+"line": 255,
+"kind": "einsum",
+"subs": "d...lnr,d...r->d...lnr"
+},
+{
+"file": "t3toolbox/backend/ut3_operations.py",
+"func": "ut3_absorb_weights",
+"public": true,
+"line": 258,
+"kind": "einsum",
+"subs": "d...lnr,d...l->d...lnr"
+},
+{
+"file": "t3toolbox/backend/ut3_operations.py",
+"func": "ut3_concatenate_weights",
+"public": true,
+"line": 379,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_operations.py",
+"func": "ut3_concatenate_weights",
+"public": true,
+"line": 380,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_operations.py",
+"func": "ut3_concatenate_weights",
+"public": true,
+"line": 382,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_operations.py",
+"func": "ut3_concatenate_weights",
+"public": true,
+"line": 382,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_operations.py",
+"func": "ut3_kronecker_weights.kron_last",
+"public": false,
+"line": 421,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_operations.py",
+"func": "ut3_kronecker_weights.kron_last",
+"public": false,
+"line": 422,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_operations.py",
+"func": "ut3_kronecker_weights.kron_last",
+"public": false,
+"line": 422,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_orthogonalization.py",
+"func": "ut3_orthogonality_residual",
+"public": true,
+"line": 55,
+"kind": "einsum",
+"subs": "...io,...jo->...ij"
+},
+{
+"file": "t3toolbox/backend/ut3_orthogonalization.py",
+"func": "down_orthogonalize_tucker_supercores",
+"public": true,
+"line": 144,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_orthogonalization.py",
+"func": "down_orthogonalize_tucker_supercores",
+"public": true,
+"line": 151,
+"kind": "einsum",
+"subs": "...x,...xi->...xi"
+},
+{
+"file": "t3toolbox/backend/ut3_orthogonalization.py",
+"func": "down_orthogonalize_tucker_supercores",
+"public": true,
+"line": 152,
+"kind": "einsum",
+"subs": "...aib,...xi->...axb"
+},
+{
+"file": "t3toolbox/backend/ut3_orthogonalization.py",
+"func": "down_orthogonalize_tucker_supercores",
+"public": true,
+"line": 153,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_orthogonalization.py",
+"func": "up_orthogonalize_tt_supercores",
+"public": true,
+"line": 208,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_orthogonalization.py",
+"func": "up_orthogonalize_tt_supercores",
+"public": true,
+"line": 209,
+"kind": "einsum",
+"subs": "...x,...xi->...xi"
+},
+{
+"file": "t3toolbox/backend/ut3_orthogonalization.py",
+"func": "up_orthogonalize_tt_supercores",
+"public": true,
+"line": 210,
+"kind": "einsum",
+"subs": "...xi,...io->...xo"
+},
+{
+"file": "t3toolbox/backend/ut3_orthogonalization.py",
+"func": "ut3_orthogonality_residual",
+"public": true,
+"line": 64,
+"kind": "einsum",
+"subs": "...aib,...aic->...bc"
+},
+{
+"file": "t3toolbox/backend/ut3_orthogonalization.py",
+"func": "down_orthogonalize_tucker_supercores",
+"public": true,
+"line": 146,
+"kind": "linalg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_orthogonalization.py",
+"func": "up_orthogonalize_tt_supercores",
+"public": true,
+"line": 201,
+"kind": "linalg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_orthogonalization.py",
+"func": "ut3_up_orthogonalize_tt_cores",
+"public": true,
+"line": 224,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_orthogonalization.py",
+"func": "ut3_up_orthogonalize_tt_cores",
+"public": true,
+"line": 224,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_orthogonalization.py",
+"func": "ut3_orthogonality_residual",
+"public": true,
+"line": 66,
+"kind": "einsum",
+"subs": "...aib,...cib->...ac"
+},
+{
+"file": "t3toolbox/backend/ut3_orthogonalization.py",
+"func": "_tt_left_sweep_pad_masks",
+"public": false,
+"line": 118,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_orthogonalization.py",
+"func": "_tt_left_sweep_pad_masks",
+"public": false,
+"line": 118,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_orthogonalization.py",
+"func": "_tt_left_sweep_pad_masks",
+"public": false,
+"line": 119,
+"kind": "reshape_shape_prefix",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_orthogonalization.py",
+"func": "up_orthogonalize_tt_supercores",
+"public": true,
+"line": 199,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_orthogonalization.py",
+"func": "ut3_up_orthogonalize_tt_cores",
+"public": true,
+"line": 228,
+"kind": "reshape_shape_prefix",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_orthogonalization.py",
+"func": "down_orthogonalize_tucker_supercores",
+"public": true,
+"line": 150,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_orthogonalization.py",
+"func": "up_orthogonalize_tt_supercores",
+"public": true,
+"line": 206,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_orthogonalization.py",
+"func": "ut3_orthogonality_residual",
+"public": true,
+"line": 56,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_orthogonalization.py",
+"func": "ut3_orthogonality_residual",
+"public": true,
+"line": 69,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "ut3svd",
+"public": true,
+"line": 116,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "ut3svd",
+"public": true,
+"line": 117,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_reduce_left_to_right",
+"public": false,
+"line": 191,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_reduce_left_to_right",
+"public": false,
+"line": 192,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_step",
+"public": false,
+"line": 213,
+"kind": "einsum",
+"subs": "...ij,...jak->...iak"
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_step",
+"public": false,
+"line": 215,
+"kind": "linalg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_step",
+"public": false,
+"line": 217,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_step",
+"public": false,
+"line": 218,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_step",
+"public": false,
+"line": 219,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_step",
+"public": false,
+"line": 224,
+"kind": "einsum",
+"subs": "...ij,...jk->...ik"
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_step",
+"public": false,
+"line": 228,
+"kind": "linalg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_step",
+"public": false,
+"line": 234,
+"kind": "einsum",
+"subs": "...i,...ij->...ij"
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_step_pad_safe",
+"public": false,
+"line": 259,
+"kind": "einsum",
+"subs": "...ij,...jak->...iak"
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_step_pad_safe",
+"public": false,
+"line": 263,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_step_pad_safe",
+"public": false,
+"line": 264,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_step_pad_safe",
+"public": false,
+"line": 265,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_step_pad_safe",
+"public": false,
+"line": 270,
+"kind": "einsum",
+"subs": "...ij,...jk->...ik"
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_step_pad_safe",
+"public": false,
+"line": 280,
+"kind": "einsum",
+"subs": "...i,...ij->...ij"
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "ut3svd_supercores",
+"public": true,
+"line": 392,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "ut3svd_supercores",
+"public": true,
+"line": 393,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "ut3svd_supercores",
+"public": true,
+"line": 395,
+"kind": "linalg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "ut3svd_supercores",
+"public": true,
+"line": 396,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "ut3svd_supercores",
+"public": true,
+"line": 411,
+"kind": "einsum",
+"subs": "d...iaj,...jk->d...iak"
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_shared_step",
+"public": false,
+"line": 434,
+"kind": "einsum",
+"subs": "...ij,...jak->...iak"
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_shared_step",
+"public": false,
+"line": 436,
+"kind": "linalg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_shared_step",
+"public": false,
+"line": 442,
+"kind": "einsum",
+"subs": "...i,...ij->...ij"
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_shared_step_pad_safe",
+"public": false,
+"line": 463,
+"kind": "einsum",
+"subs": "...ij,...jak->...iak"
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_shared_step_pad_safe",
+"public": false,
+"line": 471,
+"kind": "einsum",
+"subs": "...i,...ij->...ij"
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_shared_supercores",
+"public": false,
+"line": 579,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_shared_supercores",
+"public": false,
+"line": 580,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_shared_supercores",
+"public": false,
+"line": 591,
+"kind": "linalg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_shared_supercores",
+"public": false,
+"line": 592,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_shared_supercores",
+"public": false,
+"line": 605,
+"kind": "einsum",
+"subs": "d...iaj,...jk->d...iak"
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_shared_supercores",
+"public": false,
+"line": 660,
+"kind": "linalg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "ut3svd",
+"public": true,
+"line": 119,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "ut3svd",
+"public": true,
+"line": 119,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "ut3svd",
+"public": true,
+"line": 120,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "ut3svd",
+"public": true,
+"line": 120,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_reduce_left_to_right",
+"public": false,
+"line": 193,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_reduce_left_to_right",
+"public": false,
+"line": 193,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_shared_supercores",
+"public": false,
+"line": 624,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_shared_supercores",
+"public": false,
+"line": 636,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_shared_supercores",
+"public": false,
+"line": 637,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_shared_supercores",
+"public": false,
+"line": 641,
+"kind": "einsum",
+"subs": "...ux,...uo->...xo"
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_step",
+"public": false,
+"line": 214,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_step",
+"public": false,
+"line": 226,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_step_pad_safe",
+"public": false,
+"line": 260,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_step_pad_safe",
+"public": false,
+"line": 272,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_raw_sweep_step_masks",
+"public": false,
+"line": 310,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_raw_sweep_step_masks",
+"public": false,
+"line": 310,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_raw_sweep_step_masks",
+"public": false,
+"line": 311,
+"kind": "reshape_shape_prefix",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_raw_sweep_step_masks",
+"public": false,
+"line": 314,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_raw_sweep_step_masks",
+"public": false,
+"line": 314,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_raw_sweep_step_masks",
+"public": false,
+"line": 315,
+"kind": "reshape_shape_prefix",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_shared_supercores",
+"public": false,
+"line": 626,
+"kind": "linalg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_shared_supercores",
+"public": false,
+"line": 644,
+"kind": "einsum",
+"subs": "...aub,...ux->...axb"
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_shared_supercores",
+"public": false,
+"line": 540,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_shared_supercores",
+"public": false,
+"line": 540,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_shared_supercores",
+"public": false,
+"line": 541,
+"kind": "reshape_shape_prefix",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_shared_supercores",
+"public": false,
+"line": 634,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_shared_supercores",
+"public": false,
+"line": 623,
+"kind": "swapaxes_neg",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_shared_supercores",
+"public": false,
+"line": 630,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_shared_supercores",
+"public": false,
+"line": 631,
+"kind": "ellipsis_index",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_shared_supercores",
+"public": false,
+"line": 632,
+"kind": "reshape_shape_prefix",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_step",
+"public": false,
+"line": 226,
+"kind": "einsum",
+"subs": "...ij,...j->...ij"
+},
+{
+"file": "t3toolbox/backend/ut3_svd.py",
+"func": "_ut3svd_step_pad_safe",
+"public": false,
+"line": 272,
+"kind": "einsum",
+"subs": "...ij,...j->...ij"
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_to_ut3",
+"public": true,
+"line": 272,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_to_ut3",
+"public": true,
+"line": 320,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_to_ut3",
+"public": true,
+"line": 323,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_orthogonal_gauge_projection",
+"public": true,
+"line": 465,
+"kind": "einsum",
+"subs": "d...iaj,d...iak->d...jk"
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_orthogonal_gauge_projection",
+"public": true,
+"line": 466,
+"kind": "einsum",
+"subs": "d...iaj,d...jk->d...iak"
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_orthogonal_gauge_projection",
+"public": true,
+"line": 470,
+"kind": "einsum",
+"subs": "d...jo,d...ko->d...jk"
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "_utv_oblique_gauge_step",
+"public": false,
+"line": 487,
+"kind": "einsum",
+"subs": "...iaj,...iak->...jk"
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_oblique_gauge_projection",
+"public": true,
+"line": 512,
+"kind": "einsum",
+"subs": "d...jo,d...io->d...ji"
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_gauge_residual",
+"public": true,
+"line": 555,
+"kind": "einsum",
+"subs": "d...ia,d...ja->d...ij"
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_gauge_residual",
+"public": true,
+"line": 557,
+"kind": "einsum",
+"subs": "d...abi,d...abj->d...ij"
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_project_ut3_onto_tangent_space",
+"public": true,
+"line": 596,
+"kind": "einsum",
+"subs": "d...iz,d...xz->d...ix"
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_project_ut3_onto_tangent_space",
+"public": true,
+"line": 597,
+"kind": "einsum",
+"subs": "d...aib,d...ix->d...axb"
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_project_ut3_onto_tangent_space",
+"public": true,
+"line": 604,
+"kind": "einsum",
+"subs": "d...ax,d...aib,d...by->d...xiy"
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_project_ut3_onto_tangent_space",
+"public": true,
+"line": 605,
+"kind": "einsum",
+"subs": "d...io,d...jo->d...ij"
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_project_ut3_onto_tangent_space",
+"public": true,
+"line": 606,
+"kind": "einsum",
+"subs": "d...xiy,d...ij->d...xjy"
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_project_ut3_onto_tangent_space",
+"public": true,
+"line": 607,
+"kind": "einsum",
+"subs": "d...xiy,d...xjy->d...ij"
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_project_ut3_onto_tangent_space",
+"public": true,
+"line": 608,
+"kind": "einsum",
+"subs": "d...ij,d...io->d...jo"
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_corewise_lift",
+"public": true,
+"line": 716,
+"kind": "contract",
+"subs": "dCux,dKCxn->dKCun"
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_corewise_lift",
+"public": true,
+"line": 720,
+"kind": "contract",
+"subs": "dKCaib,dCbc->dKCaic"
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_corewise_lift_transpose",
+"public": true,
+"line": 742,
+"kind": "contract",
+"subs": "dCux,dKCun->dKCxn"
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_corewise_lift_transpose",
+"public": true,
+"line": 747,
+"kind": "contract",
+"subs": "dKCaic,dCbc->dKCaib"
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_to_ut3",
+"public": true,
+"line": 231,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_to_ut3.bcast",
+"public": false,
+"line": 265,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_to_ut3.first_core",
+"public": false,
+"line": 276,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_to_ut3.first_core",
+"public": false,
+"line": 277,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_to_ut3.first_core",
+"public": false,
+"line": 278,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_to_ut3.first_core",
+"public": false,
+"line": 279,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_to_ut3.mid_cores",
+"public": false,
+"line": 283,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_to_ut3.mid_cores",
+"public": false,
+"line": 287,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_to_ut3.mid_cores",
+"public": false,
+"line": 291,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_to_ut3.last_core",
+"public": false,
+"line": 299,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_to_ut3.last_core",
+"public": false,
+"line": 300,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_to_ut3.last_core",
+"public": false,
+"line": 301,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_to_ut3.last_core",
+"public": false,
+"line": 302,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_retract.bcast_over_K",
+"public": false,
+"line": 361,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_corewise_retract.bcast_sc",
+"public": false,
+"line": 402,
+"kind": "reshape_shape_prefix",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_corewise_retract.bcast_mask",
+"public": false,
+"line": 405,
+"kind": "broadcast_call",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_orthogonal_gauge_projection",
+"public": true,
+"line": 471,
+"kind": "einsum",
+"subs": "d...jk,d...ko->d...jo"
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "_utv_oblique_gauge_step",
+"public": false,
+"line": 486,
+"kind": "einsum",
+"subs": "...jk,...kbl->...jbl"
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "_utv_oblique_gauge_step",
+"public": false,
+"line": 488,
+"kind": "einsum",
+"subs": "...iaj,...jk->...iak"
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_oblique_gauge_projection",
+"public": true,
+"line": 513,
+"kind": "einsum",
+"subs": "d...ji,d...io->d...jo"
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_oblique_gauge_projection",
+"public": true,
+"line": 514,
+"kind": "einsum",
+"subs": "d...aib,d...ij->d...ajb"
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_to_ut3",
+"public": true,
+"line": 232,
+"kind": "reshape_shape_prefix",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_to_ut3.bcast",
+"public": false,
+"line": 265,
+"kind": "reshape_shape_prefix",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_to_ut3.last_core",
+"public": false,
+"line": 296,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_retract.bcast_over_K",
+"public": false,
+"line": 361,
+"kind": "reshape_shape_prefix",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_corewise_retract.bcast_mask",
+"public": false,
+"line": 405,
+"kind": "reshape_shape_prefix",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_to_ut3.mid_cores",
+"public": false,
+"line": 284,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_to_ut3.mid_cores",
+"public": false,
+"line": 285,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_to_ut3.mid_cores",
+"public": false,
+"line": 288,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_to_ut3.mid_cores",
+"public": false,
+"line": 289,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_to_ut3",
+"public": true,
+"line": 246,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_to_ut3",
+"public": true,
+"line": 249,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_to_ut3",
+"public": true,
+"line": 251,
+"kind": "concat_negaxis",
+"subs": null
+},
+{
+"file": "t3toolbox/backend/utv_operations.py",
+"func": "utv_to_ut3.last_core",
+"public": false,
+"line": 297,
+"kind": "ellipsis_index",
+"subs": null
+}
+]

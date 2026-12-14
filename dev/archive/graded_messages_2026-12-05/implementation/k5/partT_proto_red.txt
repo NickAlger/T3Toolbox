@@ -1,0 +1,64 @@
+red nodes: 22
+  ragged-to-uniform-engine        8
+  other                           4
+  deleted-name                    3
+  message-regex                   3
+  pack-batch-ragged-only          2
+  held-container-TypeError        2
+per file:
+  tests/backend/test_uniform_fitting.py                             1
+  tests/test_data_preparation.py                                    2
+  tests/test_engine_data_space.py                                   4
+  tests/test_frontend_sampling.py                                   1
+  tests/test_import_graph.py                                        1
+  tests/test_oracle_data_space.py                                   2
+  tests/test_packing.py                                             1
+  tests/test_ragged_sequences.py                                    2
+  tests/test_sampling_apply.py                                      1
+  tests/test_sampling_functions.py                                  3
+  tests/test_sampling_graph.py                                      1
+  tests/test_sampling_uniform.py                                    3
+tests/backend/test_uniform_fitting.py::TestPackSampleAndData::test_the_forms  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.uniform_fitting' has no attribute 'pack_sample'
+tests/test_data_preparation.py::TestUniformUnscaleCoordinates::test_equal_to_ragged_on_real_parts_with_exact_masks_and_garbage_in_the_padding  {'SUBFAILED': 28}  other
+      AssertionError: array([[[[ 1.76405235,  0.40015721],
+tests/test_data_preparation.py::TestUniformUnscaleCoordinates::test_packed_scales_are_the_ragged_ones  {'SUBFAILED': 14}  other
+      AssertionError: np.float64(0.9999958156511186) not less than or equal to 1e-12
+tests/test_frontend_sampling.py::TestTheChecks::test_a_malformed_sample_raises  {'SUBFAILED': 8}  message-regex
+      AssertionError: "^sampling_variables: every input must have the sample stack W" does not match "jet_contract('PWo,Cio->PWCi'): operand 0 (term 'PWo') has ndim 2
+tests/test_import_graph.py::TestImportGraph::test_the_jet_and_preparation_modules_import_downward  {'FAILED': 2}  other
+      AssertionError: Items in the first set but not the second:
+tests/test_packing.py::TestTheModule::test_the_re_exports_are_the_same_functions  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'pack_vectors'
+tests/test_ragged_sequences.py::TestTheRefusals::test_the_table  {'SUBFAILED': 4}  other
+      AssertionError: 'the data y of the apply kind is one array, of the type of z' != 'sampling_variables: y of the apply kind is one array, of the type of z'
+tests/test_ragged_sequences.py::TestTheBatchReadsAnIndexInItsForm::test_ragged_and_packed  {'SUBFAILED': 26}  pack-batch-ragged-only
+      TypeError: pack_batch: packs a ragged batch once, every per-mode member a tuple or a list of d arrays; the sample is one array (packed already)
+tests/test_sampling_apply.py::TestTheStartNode::test_a_held_z_has_the_apply_shape  {'FAILED': 2}  held-container-TypeError
+      TypeError: sampling_variables: the held z is one array of shape (2, 3); got a tuple
+tests/test_engine_data_space.py::TestTheUniformEdgeOfOne::test_finite_junk_in_the_padding_of_y_and_the_full_weight  {'SUBFAILED': 4}  ragged-to-uniform-engine
+      TypeError: sampling_variables: on a uniform frame y of the probe kind is one packed array, (d,)+F+W+C+(N,); got a list (ragged); pack it with packing.pack_vecto
+tests/test_engine_data_space.py::TestTheUniformEdgeOfOne::test_mixed_edges  {'SUBFAILED': 8}  ragged-to-uniform-engine
+      TypeError: sampling_variables: on a uniform frame y of the probe kind is one packed array, (d,)+F+W+C+(N,); got a list (ragged); pack it with packing.pack_vecto
+tests/test_engine_data_space.py::TestTheUniformEdgeOfOne::test_modes_with_different_size_1_axes  {'SUBFAILED': 4}  ragged-to-uniform-engine
+      TypeError: sampling_variables: on a uniform frame y of the probe kind is one packed array, (d,)+F+W+C+(N,); got a list (ragged); pack it with packing.pack_vecto
+tests/test_engine_data_space.py::TestTheUniformEdgeOfOne::test_y_and_the_weight_constant_over_the_edge  {'SUBFAILED': 8}  ragged-to-uniform-engine
+      TypeError: sampling_variables: on a uniform frame y of the probe kind is one packed array, (d,)+F+W+C+(N,); got a list (ragged); pack it with packing.pack_vecto
+tests/test_oracle_data_space.py::TestPacking::test_pack_batch_packs_the_weight_by_the_rule_of_y  {'SUBFAILED': 4}  pack-batch-ragged-only
+      TypeError: pack_batch: packs a ragged batch once, every per-mode member a tuple or a list of d arrays; the sample is one array (packed already)
+tests/test_oracle_data_space.py::TestTheOraclesOwnSums::test_the_engine_s_rule_when_the_engine_is_not_asked  {'SUBFAILED': 4}  ragged-to-uniform-engine
+      TypeError: LeastSquaresOracle.query: on a uniform frame the data y of the probe kind is one packed array (d,)+F+W+C+(N,); got a list (ragged); pack it with pack
+tests/test_sampling_uniform.py::TestPackedJets::test_a_ragged_sample_is_packed_by_the_engine  {'FAILED': 2}  ragged-to-uniform-engine
+      TypeError: sampling_variables: on a uniform frame the input jets are one packed array, (d,)+F_in+W+(N,); got a list (ragged); pack them once with packing.pack_v
+tests/test_sampling_uniform.py::TestPackedJets::test_pack_vectors_with_jet_axes  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'pack_if_ragged'
+tests/test_sampling_uniform.py::TestTheUniformStackCheck::test_a_size_1_C_on_one_supercore  {'FAILED': 2}  message-regex
+      AssertionError: "U\[0\] has shape" does not match "sampling_variables: every supercore must have the frame's d and its stack C, read off D: U has shape (3, 1, 3
+tests/test_sampling_functions.py::TestTheCoreSizesOfTheDirections::test_a_core_axis_of_size_one_raises  {'SUBFAILED': 34}  message-regex
+      AssertionError: "core sizes of the frame: D_dot\[0\] has shape" does not match "sampling_variables: every direction must have the frame's d and core sizes: D_do
+tests/test_sampling_functions.py::TestTheUniformTwins::test_the_point_twins  {'SUBFAILED': 12}  ragged-to-uniform-engine
+      TypeError: sampling_variables: on a uniform frame the input jets are one packed array, (d,)+F_in+W+(N,); got a list (ragged); pack them once with packing.pack_v
+tests/test_sampling_functions.py::TestTheUniformTwins::test_the_tangent_twins  {'SUBFAILED': 12}  ragged-to-uniform-engine
+      TypeError: sampling_variables: on a uniform frame the input jets are one packed array, (d,)+F_in+W+(N,); got a list (ragged); pack them once with packing.pack_v
+tests/test_sampling_graph.py::TestChecks::test_a_held_variable_of_a_wrong_form_raises  {'SUBFAILED': 2}  held-container-TypeError
+      TypeError: sampling_variables: the held f is one array of shape (); got a tuple

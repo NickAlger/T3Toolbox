@@ -1,0 +1,55 @@
+"""How do I weight a Tucker tensor train or a tangent vector?
+
+A complete program from the documentation page
+https://nickalger.github.io/T3Toolbox/howdoi/weights.html
+(source: docs/howdoi/weights.md). GENERATED from that page; edit the page, not this file.
+"""
+
+# --- Backend: uniform ---
+
+import numpy as np
+from t3toolbox.backend.algebra import ufv_conversions, ufv_operations, ut3_constructors, ut3_linalg, ut3_operations, utv_operations
+from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
+
+np.random.seed(0)
+x = ut3_constructors.ut3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
+y = ut3_constructors.ut3_corewise_randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))
+
+def random_weights(t):  # positive on the real slots, zero in the padding
+    tucker_mask, tt_mask = t[3]
+    return ((np.random.rand(*tucker_mask.shape) + 0.5) * tucker_mask,
+            (np.random.rand(*tt_mask.shape) + 0.5) * tt_mask, t[3])
+
+w, wy = random_weights(x), random_weights(y)
+XW = ut3_to_dense(ut3_operations.ut3_absorb_weights(x, w))
+YW = ut3_to_dense(ut3_operations.ut3_absorb_weights(y, wy))
+
+print(w[0].shape, w[1].shape)
+print(ut3_operations.ut3_weights_consistent(x, w), ut3_operations.ut3_weights_consistent(y, w))
+print(np.isclose(ut3_linalg.ut3_weighted_norm(x, w), np.linalg.norm(XW), atol=0))
+print(np.isclose(ut3_linalg.ut3_weighted_inner(x, w, y, wy), np.sum(XW * YW), atol=0))
+
+inv = ut3_operations.ut3_reciprocal_weights(w)  # the padding stays zero
+print(np.allclose(ut3_to_dense(ut3_operations.ut3_absorb_weights(ut3_operations.ut3_absorb_weights(x, w), inv)),
+                  ut3_to_dense(x)))
+
+xy = ut3_linalg.ut3_add(x, y)  # not squashed: boundary TT ranks 2
+ws = ut3_operations.ut3_concatenate_weights(w, wy)
+print(ut3_operations.ut3_weights_consistent(xy, ws))
+print(np.allclose(ut3_to_dense(ut3_operations.ut3_absorb_weights(xy, ws)), XW + YW))
+
+wp = ut3_operations.ut3_kronecker_weights(w, wy)  # ranks multiply; no uniform product to absorb into
+print(wp[2][0].sum(axis=-1).tolist())             # the Tucker ranks, from the mask
+
+frame, v0 = ufv_conversions.ut3_orthogonal_representations(x)
+fw = ufv_operations.ufv_weights_from_ut3_weights(w)
+
+def randn_gauged():
+    g = (np.random.randn(*v0[0].shape), np.random.randn(*v0[1].shape)) + v0[2:]
+    return utv_operations.utv_orthogonal_gauge_projection(frame, g)
+
+u, v = randn_gauged(), randn_gauged()
+uw, vw = ufv_operations.ufv_absorb_weights(u, fw), ufv_operations.ufv_absorb_weights(v, fw)
+print(ufv_operations.ufv_weights_consistent(u, fw))
+print(np.isclose(utv_operations.ufv_weighted_norm(u, fw, 0), utv_operations.utv_corewise_inner(uw, uw, 0) ** 0.5, atol=0))
+print(np.isclose(utv_operations.ufv_weighted_inner(u, v, fw, 0), utv_operations.utv_corewise_inner(uw, vw, 0), atol=0))

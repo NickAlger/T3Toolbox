@@ -1,0 +1,46 @@
+
+    def test_E8_E9_the_fix_names_the_frame_s_widths(self):
+        """K7 (decision 157): on a frame padded wider than its default widths the fixes of E8 and E9 name the widths,
+        read off the frame, and the conversion they name, run as written, gives the ragged call's values per element
+        (at the default widths it meets the shape check, E12). A frame padded unequally, every width its own
+        (``N=7, nD=4, nU=5, rL=3, rR=5``: a swapped pair would not convert); a point padded wider
+        (``N=7, n=4, r=4``)."""
+        packed_ww = packing.pack_vectors(self.ww, N=7)
+        frame = ufv_conversions.t3frame_to_ut3frame(self.rf.data, N=7, nD=4, nU=5, rL=3, rR=5)
+        point = ut3_conversions.t3_to_ut3(self.x.data, N=7, n=4, r=4)
+        rv = tuple(tuple(cores) for cores in self.rv.data)
+        rd = tuple(tuple(cores) for cores in self.direction.data)
+        rows = (   # (label, frame or point, argument, the ragged direction, the words' end, the fix as named, ragged)
+            ('E8 V on the unequal frame', frame, 'variations', rv,
+             "got a tuple (ragged); a UT3Variations' .data[:2] is (V, H), and ufv_conversions."
+             't3variations_to_ut3variations(variations, N=7, nD=4, nU=5, rL=3, rR=5) converts ragged variations at '
+             "this frame's widths",
+             lambda: ufv_conversions.t3variations_to_ut3variations(self.rv.data, N=7, nD=4, nU=5, rL=3, rR=5)[:2],
+             lambda: ufv_conversions.t3variations_to_ut3variations(self.rv.data, N=7)[:2],
+             lambda: probing.tv_probe(self.rf.data, self.rv.data, self.ww)),
+            ('E9 D_dot on the unequal frame', frame, 'core_directions', rd,
+             "got a tuple (ragged); a uniform tensor's .data[:2] is (D_dot, L_dot), and ut3_conversions.t3_to_ut3("
+             "direction, N=7, n=4, r=3) converts a ragged one at this frame's widths",
+             lambda: ut3_conversions.t3_to_ut3(self.direction.data, N=7, n=4, r=3)[:2],
+             lambda: ut3_conversions.t3_to_ut3(self.direction.data)[:2],
+             lambda: sv.sampling_variables('probe', self.rf.data, self.ww, ('Jp',),
+                                           core_directions=self.direction.data)[0]),
+            ('E9 D_dot on the wider point', point, 'core_directions', rd,
+             "got a tuple (ragged); a uniform tensor's .data[:2] is (D_dot, L_dot), and ut3_conversions.t3_to_ut3("
+             "direction, N=7, n=4, r=4) converts a ragged one at this frame's widths",
+             lambda: ut3_conversions.t3_to_ut3(self.direction.data, N=7, n=4, r=4)[:2],
+             lambda: ut3_conversions.t3_to_ut3(self.direction.data)[:2],
+             lambda: probing.t3_probe_corewise_tangent(self.x.data, self.ww, self.direction.data)),
+        )
+        for label, fr, argument, ragged, end, fix, default, reference in rows:
+            name = 'V' if argument == 'variations' else 'D_dot'
+            with self.subTest(row=label):
+                with self.assertRaises(TypeError) as caught:
+                    sv.sampling_variables('probe', fr, packed_ww, ('Jp',), **{argument: ragged})
+                core = {'V': '(nU,N)', 'D_dot': '(nD,N)'}[name]
+                self.assertEqual(str(caught.exception), 'sampling_variables: on a uniform frame the direction %s is '
+                                 'one supercore, (d,)+K+C+%s; %s' % (name, core, end))
+                (Jp,) = sv.sampling_variables('probe', fr, packed_ww, ('Jp',), **{argument: fix()})   # the fix, run
+                self.assert_probe_close(Jp, reference())
+                with self.assertRaises(ValueError):                                 # at the default widths: E12
+                    sv.sampling_variables('probe', fr, packed_ww, ('Jp',), **{argument: default()})

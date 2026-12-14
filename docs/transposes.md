@@ -28,8 +28,8 @@ The other two transposes are *that same object, **projected** onto a smaller spa
 | transpose | adjoint of … | returns | base point? | reach for it when … |
 |---|---|---|---|---|
 | **ambient** — `TuckerTensorTrain.apply_ambient_transpose(c, ww)` | `apply` on the full tensor space | raw tuple of **canonical (CP) factors** (`c·⊗w`) | **no** (static) | you want the literal back-projection: a building block, a rank-1 update, to combine back-projections across base points, or to hand off to a CP/general-tensor library |
-| **corewise** — `X.apply_corewise_transpose(c, ww)` | the **core parametrization** at `X` | raw tuple `(tucker_grads, tt_grads)` | **yes** (`self`) | you optimize the cores directly with a **core-wise optimizer** (Adam, L-BFGS, plain SGD) |
-| **tangent** — `T3Tangent.apply_transpose(c, ww, frame)` | the **manifold tangent** map at `X` | a `T3Tangent` | **yes** (orthogonal, gauged) | you do **Riemannian** optimization on the fixed-rank manifold |
+| **corewise** — `X.apply_corewise_transpose(ww, c)` | the **core parametrization** at `X` | a `T3CorewiseCotangent` (arrays of the cores' shapes; its `COREWISE.riesz` is the gradient vector) | **yes** (`self`) | you optimize the cores directly with a **core-wise optimizer** (Adam, L-BFGS, plain SGD) |
+| **tangent** — `frame.apply_transpose(ww, c)` | the **manifold tangent** map at `X` | a `T3Cotangent` (its `MANIFOLD.riesz` is a vector) | **yes** (the frame) | you do **Riemannian** optimization on the fixed-rank manifold |
 
 The relationships:
 
@@ -40,8 +40,8 @@ The relationships:
 - **tangent** = the ambient back-projection **projected onto the gauged manifold tangent space** at `X`.
 
 Everything below is identical for `entries` (`entries_ambient_transpose`,
-`entries_corewise_transpose`, `T3Tangent.entries_transpose`) and for `probe`
-(`probe_ambient_transpose`, `probe_corewise_transpose`, `T3Tangent.probe_transpose`) — all three
+`entries_corewise_transpose`, `T3Frame.entries_transpose`) and for `probe`
+(`probe_ambient_transpose`, `probe_corewise_transpose`, `T3Frame.probe_transpose`) — all three
 sampling operations have all three transposes. `probe` has one structural twist; see *Probe transposes*
 below.
 
@@ -106,22 +106,28 @@ information.)
   factors are the one-hot vectors `e_{indexᵢ}`, fully determined by the indices (`shape` supplies the
   ambient dims, which `c` and `index` alone don't). Same semantics otherwise.
 
-### Corewise — `X.apply_corewise_transpose(c, ww, sum_over_probes=…)`  *(instance)*
+### Corewise — `X.apply_corewise_transpose(ww, c, sum_over_samples=…)`  *(instance)*
 
-The gradient of the measurement with respect to `X`'s cores, treated as independent optimization
-variables. Returns a **raw tuple** `(tucker_grads, tt_grads)` whose arrays have the **exact shapes of
-`X`'s cores** — so each entry maps one-to-one onto a core you are optimizing.
+The derivative of the measurement with respect to `X`'s cores, treated as independent optimization
+variables. Returns a **`T3CorewiseCotangent`** (a `UT3CorewiseCotangent` on the uniform layer): arrays
+`(gB, gG)` with the **exact shapes of `X`'s cores** (`g.coordinates`), so each entry maps one-to-one onto a
+core you are optimizing, read as the linear functional `v ↦ Σ ⟨g, v⟩` on core directions (`g.pair(v)`).
+The core space is Euclidean, so `COREWISE.riesz(g)`, the gradient vector, has the same arrays (on tied
+Tucker factors, `shared(COREWISE, s).riesz(g)` is their mean over each group).
 
 - This is the operation behind standard (non-manifold) optimizers: `cores ← cores − lr · grad`.
 - It is implemented by the §6.3 substitution into the tangent machinery (Algorithm 8 with the TT cores
   used in place of the orthogonal left/right/up frames, and the Tucker cores no longer required to be
   orthogonal). You do **not** need an orthogonal representation to call it.
-- **Returns a raw tuple, not a `TuckerTensorTrain`,** on purpose: the result is a *gradient*, not a
+- **Returns a covector, not a `TuckerTensorTrain`,** on purpose: the result is a *gradient*, not a
   tensor. Wrapping it in a `TuckerTensorTrain` would invite `X − lr·grad`, which silently does
-  tensor-space arithmetic (rank concatenation), not the core-wise step you want.
+  tensor-space arithmetic (rank concatenation), not the core-wise step you want. The core-wise step is
+  `COREWISE.retract(X, -lr * COREWISE.riesz(g))`, and the tensor of a core direction `v` at `X` is
+  `X.pushforward(v)`.
 - **Its derivative is the exact Hessian's sampling term.** Differentiating the corewise transpose along a
   core direction `θ̂` — the core-coordinate Hessian of `θ ↦ ⟨c, apply(Φ(θ))⟩` applied to `θ̂` — is
-  `backend.apply.t3_apply_corewise_hessian(c, ww, cores, directions)` (and `t3_entries_…`,
+  `X.apply_corewise_hessian(ww, c, v)`, a covector again, from
+  `backend.sampling.apply.t3_apply_corewise_hessian(cores, ww, c, directions)` (and `t3_entries_…`,
   `t3_probe_…`, `t3_*_corewise_derivatives_hessian` for the jets, each with a `_from_sweep` variant and a
   uniform `ut3_*` twin): a hand-written **two-hole** sweep, two cores replaced at a time, exact and
   symmetric. The exact Riemannian Hessian (`newton_cg(..., hessian='exact')`) lifts tangent coordinates to
@@ -133,13 +139,12 @@ variables. Returns a **raw tuple** `(tucker_grads, tt_grads)` whose arrays have 
   Core-wise optimizers do it anyway and it works in practice; just know that is what is happening. If
   you want the principled version, use the **tangent** transpose.
 
-### Tangent — `T3Tangent.apply_transpose(c, ww, frame, sum_over_probes=…)`  *(static, takes a frame)*
+### Tangent — `frame.apply_transpose(ww, c, sum_over_samples=…)`  *(a method of the frame)*
 
-The bare Jacobian transpose `𝒥ᵀ` (compose with `MANIFOLD.project` for `Jᵀ`): back-projects `c` into a **tangent
-vector** at a base point on the fixed-rank manifold. Returns a `T3Tangent`. Requires an orthogonal (gauged)
-frame; the resulting tangent is the Riemannian gradient after the gauge projection. This is the operation for
-Riemannian optimization (Newton-CG, RGD); see the worked example `examples/fit_hilbert_tensor_newton_cg.py`. It
-lives on `T3Tangent`, so the class name already says "tangent" — no qualifier needed.
+The bare Jacobian transpose `𝒥ᵀ`: back-projects `c` into a **covector** at a base point on the
+fixed-rank manifold. Returns a `T3Cotangent`; `MANIFOLD.riesz` of it is the vector that represents it, at an orthogonal
+frame the Riemannian gradient. This is the operation for Riemannian optimization (Newton-CG, RGD); see the worked
+example `examples/fit_hilbert_tensor_newton_cg.py`. It lives on `T3Frame`: it needs a frame and no point.
 
 ---
 
@@ -189,10 +194,10 @@ update, something to combine across base points, or to hand to a CP library)?
         └── yes → apply_ambient_transpose            (raw CP factor tuple; → from_canonical for a T3)
 
 Are you optimizing the cores directly with Adam / L-BFGS / SGD?
-        └── yes → X.apply_corewise_transpose         (raw (tucker_grads, tt_grads))
+        └── yes → X.apply_corewise_transpose         (a T3CorewiseCotangent)
 
 Are you doing Riemannian optimization on the fixed-rank manifold?
-        └── yes → T3Tangent.apply_transpose          (a T3Tangent)
+        └── yes → frame.apply_transpose              (a T3Cotangent)
 ```
 
 All three have `entries` **and `probe`** counterparts with the same semantics, and **all three take
@@ -215,10 +220,10 @@ transposes:
   elsewhere) — a **rank-`d` CP tensor** (vs rank-1 for `apply`), returned as CP factors. Summed → rank
   `d·|W|`, still `O(d|W|N)`.
 - **`X.probe_corewise_transpose(ztildes, ww)`** (instance) — the gradient of `X.probe(ww)` w.r.t. `X`'s
-  cores, for non-manifold optimizers fitting from probes. Raw `(tucker_grads, tt_grads)`, no `|W|`
+  cores, for non-manifold optimizers fitting from probes. A `T3CorewiseCotangent`, no `|W|`
   blow-up.
-- **`T3Tangent.probe_transpose`** — the Riemannian gradient (the paper's original probing Jacobian
-  transpose).
+- **`T3Frame.probe_transpose`** — a covector whose Riesz map is the Riemannian gradient (the paper's
+  original probing Jacobian transpose).
 
 Probing is the paper's exemplar operation, so this completes the full 3×3 grid
 (`entries`/`apply`/`probe` × ambient/corewise/tangent).

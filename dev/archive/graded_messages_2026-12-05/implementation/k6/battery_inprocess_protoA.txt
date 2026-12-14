@@ -1,0 +1,5 @@
+# battery inprocess: 5620 cases (5408 numpy, 212 jax)
+5620 cases compared, 0 differ
+calls that raised (old or new): 0
+entries derivatives_to_taylor: the data as given: True
+entries taylor_to_derivatives: the data as given: True

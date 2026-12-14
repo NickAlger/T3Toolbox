@@ -1,0 +1,13 @@
+mutant            off     door    build   (failing reports beyond the unmutated tree, the dedicated junk tests deselected)
+none                0        0        0
+y                   3       47       43
+w                   0      268       89
+full_weight         2       30       30
+D                   0      326        5
+L                   0      329       99
+V                   0       41        0
+D_dot               0      101        0
+held                0       52        2
+exit                0        0        0
+oracle              3       28       28
+unscale             0       20        6

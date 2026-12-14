@@ -1,0 +1,16 @@
+floor: 3.9.19 numpy 1.22.4 jax 0.4.30
+== test_packed_frontend: 44 passed, 1 skipped in 7.18s
+== test_frontend_sampling: 12 passed in 1.67s
+== test_data_preparation: 29 passed in 0.76s
+== backend/test_uniform_fitting: 19 passed in 5.36s
+== test_ragged_sequences: 20 passed, 56 warnings in 31.25s
+== test_packing: 40 passed, 1 warning in 2.46s
+== test_sampling_variables: 15 passed in 114.80s (0:01:54)
+== test_held_variables: 7 passed in 0.72s
+== test_sampling_graph: 26 passed in 1.39s
+== test_optimizers_frontend: 67 passed in 175.49s (0:02:55)
+== test_oracle_sweep: 5 passed, 2 skipped, 1 warning in 403.39s (0:06:43)
+== page entries_apply_probe: rc=0 lines=0
+== page fitting_and_optimization: rc=0 lines=0
+== page glossary: rc=0 lines=0
+== page uniform_equivalence_contract: rc=0 lines=0

@@ -1,0 +1,511 @@
+== A. the names K5 deletes, and the re-export, by area (code / doctest / page)
+  import pack_sample                   {'doctest:library': 1}
+      doctest t3toolbox/backend/uniform_fitting.py:47:1  from t3toolbox.backend.uniform_fitting import pack_sample
+  import pack_vectors                  {'code:tests': 7}
+      code tests/test_data_metric.py:301  from t3toolbox.backend.ut3_operations import pack_vectors
+      code tests/test_data_metric.py:347  from t3toolbox.backend.ut3_operations import pack_vectors
+      code tests/test_data_metric.py:451  from t3toolbox.backend.ut3_operations import pack_vectors
+      code tests/test_jets.py:225  from t3toolbox.backend.ut3_operations import pack_vectors
+      code tests/test_jets.py:410  from t3toolbox.backend.ut3_operations import pack_vectors
+      code tests/test_optimizers_frontend.py:1588  from t3toolbox.backend.ut3_operations import pack_vectors
+      code tests/test_oracle_data_space.py:49  from t3toolbox.backend.ut3_operations import pack_vectors
+  is_packed                            {'code:library': 4, 'code:tests': 2}
+      code t3toolbox/backend/ut3_operations.py:147  return vectors if is_packed(vectors) else pack_vectors(vectors, N, len_P=len_P)
+      code t3toolbox/backend/ut3_sampling.py:77  ragged_in = not ut3_operations.is_packed(ww)
+      code t3toolbox/backend/ut3_sampling.py:187  ragged_in = not ut3_operations.is_packed(ww)
+      code t3toolbox/backend/utv_sampling.py:50  ragged_in = not ut3_operations.is_packed(ww)
+      code tests/_derivative_data.py:38  if kind == 'probe' and ut3o.is_packed(value):
+      code tests/test_least_squares_oracle.py:314  self.assertTrue(ut3o.is_packed(pb.sample))
+  pack_if_ragged                       {'code:library': 12, 'code:tests': 5}
+      code t3toolbox/backend/data_preparation.py:641  scales_dN = ut3_operations.pack_if_ragged(scales, N)
+      code t3toolbox/backend/fitting.py:484  y = _selected(ut3_operations.pack_if_ragged(y, N), mode_sizes, xnp)              # then mask, by selection
+      code t3toolbox/backend/fitting.py:485  full = None if full is None else _selected(ut3_operations.pack_if_ragged(full, N), mode_sizes, xnp)
+      code t3toolbox/backend/sampling_variables.py:2118  sample = ut3_operations.pack_if_ragged(sample, N, len_P=len(order))
+      code t3toolbox/backend/sampling_variables.py:2136  y = None if y is None else ut3_operations.pack_if_ragged(y, N)
+      code t3toolbox/backend/sampling_variables.py:2137  full_weight = None if full_weight is None else ut3_operations.pack_if_ragged(full_weight, N)
+      code t3toolbox/backend/uniform_fitting.py:62  return ut3_operations.pack_if_ragged(sample, N, len_P=len(order))
+      code t3toolbox/backend/uniform_fitting.py:147  y = None if batch.y is None else ut3_operations.pack_if_ragged(batch.y, N)
+      code t3toolbox/backend/uniform_fitting.py:148  full = None if batch.full_weight is None else ut3_operations.pack_if_ragged(batch.full_weight, N)
+      code t3toolbox/backend/ut3_sampling.py:208  held = sampling_variables.HeldVariables(Jp=ut3_operations.pack_if_ragged(c, x[0].shape[-1]))
+      code t3toolbox/backend/ut3_sampling.py:265  held = sampling_variables.HeldVariables(r=ut3_operations.pack_if_ragged(c, x[0].shape[-1]))
+      code t3toolbox/backend/utv_sampling.py:128  held = sampling_variables.HeldVariables(Jp=ut3_operations.pack_if_ragged(c, frame[0].shape[-1]))
+      code tests/test_sampling_uniform.py:149  packed = np.asarray(ut3_operations.pack_if_ragged(ragged, self.Np))
+      code tests/test_sampling_uniform.py:331  packed = np.asarray(ut3_operations.pack_if_ragged(case.ragged_sample, case.Np, len_P=2))
+      code tests/test_sampling_uniform.py:349  self.assertIs(ut3_operations.pack_if_ragged(packed, len_P=2), packed)
+      code tests/test_sampling_uniform.py:127  packed = np.asarray(ut3_operations.pack_if_ragged(self.ragged_sample, self.Np, len_P=self.m))
+      code tests/backend/test_uniform_curvature.py:546  pk = lambda v, sd_: _dirty_packed_vectors(ut3o.pack_if_ragged(v, N), shape, sd_)
+  pack_sample                          {'code:library': 2, 'doctest:library': 1, 'code:tests': 3}
+      code t3toolbox/backend/uniform_fitting.py:144  sample = pack_sample(kind, order, batch.sample, N)
+      code t3toolbox/backend/uniform_fitting.py:113  return dc.replace(batch, sample=pack_sample(kind, order, batch.sample, N))
+      doctest t3toolbox/backend/uniform_fitting.py:47:1  print(pack_sample('apply', (1,), ww, 6).shape)
+      code tests/backend/test_uniform_fitting.py:358  packed = uf.pack_sample('probe', (2,), ww, N)
+      code tests/backend/test_uniform_fitting.py:364  self.assertIs(uf.pack_sample('apply', (2,), packed, N), packed)               # a packed sample is kept
+      code tests/backend/test_uniform_fitting.py:374  self.assertIs(uf.pack_sample('entries', (), index, N), index)
+  ut3_operations.pack_vectors          {'code:tests': 7}
+      code tests/test_frontend_sampling.py:132  [('packed', ut3o.pack_vectors(s, 6, len_P=len(order)))])
+      code tests/test_packing.py:766  self.assertIs(packing.pack_vectors, ut3_operations.pack_vectors)
+      code tests/test_sampling_functions.py:503  packed = np.array(ut3o.pack_vectors(vectors, N, len_P=len_P))
+      code tests/test_sampling_uniform.py:341  packed = ut3_operations.pack_vectors(modes, len_P=2)
+      code tests/test_sampling_uniform.py:351  self.assertTrue(np.array_equal(ut3_operations.pack_vectors(old), ut3_operations.pack_vectors(old, len_P=0)))
+      code tests/test_sampling_uniform.py:351  self.assertTrue(np.array_equal(ut3_operations.pack_vectors(old), ut3_operations.pack_vectors(old, len_P=0)))
+      code tests/test_sampling_uniform.py:355  ut3_operations.pack_vectors([np.ones((2, 4, 5)), np.ones((2, 3, 3))], len_P=len_P)
+  ut3_operations.unpack_vectors        {'code:library': 6, 'code:tests': 1}
+      code t3toolbox/optimizers.py:308  data = ut3_operations.unpack_vectors(data, shape)         # an old packed dataset, to its modes
+      code t3toolbox/optimizers.py:230  return list(ut3_operations.unpack_vectors(a, shape))
+      code t3toolbox/optimizers.py:282  data = ut3_operations.unpack_vectors(data, shape)     # an old packed dataset, to its modes
+      code t3toolbox/backend/ut3_sampling.py:79  return ut3_operations.unpack_vectors(z, x[2]) if ragged_in else z
+      code t3toolbox/backend/ut3_sampling.py:190  return ut3_operations.unpack_vectors(Jp, x[2]) if ragged_in else Jp
+      code t3toolbox/backend/utv_sampling.py:53  return ut3_operations.unpack_vectors(Jp, frame[4]) if ragged_in else Jp
+      code tests/test_packing.py:767  self.assertIs(packing.unpack_vectors, ut3_operations.unpack_vectors)
+
+== B. container-type reads in the sampling and fitting backend: 27 keys, 92 sites
+  t3toolbox/backend/data_preparation.py | isinstance(_, (tuple, list))        3
+      712 if not isinstance(scales, (tuple, list)):
+      719 if isinstance(scale, (tuple, list)) or tuple(np.shape(scale)) != (N,):
+      720 got = 'a %s' % type(scale).__name__ if isinstance(scale, (tuple, list)) else 'shape %s' % (tuple(np.shape(scale)),)
+  t3toolbox/backend/fitting.py | _form                                        3
+      303 form = packing._form(self.sample)
+      192 forms = [packing._form(m) for m in members if m is not None]
+      291 if packing._form(self.sample) == 'ragged':
+  t3toolbox/backend/fitting.py | is_jax_ndarray                               2
+      53 use_jax = is_jax_ndarray(arr)
+      537 xnp, _, _ = get_backend(False, is_jax_ndarray(array))
+  t3toolbox/backend/fitting.py | isinstance(_, (tuple, list))                 8
+      414 if isinstance(value, (tuple, list)):
+      294 if isinstance(self.sample, (tuple, list)):
+      405 if isinstance(a, (tuple, list)) and isinstance(b, (tuple, list)):
+      405 if isinstance(a, (tuple, list)) and isinstance(b, (tuple, list)):
+      481 ragged = isinstance(value, (tuple, list))           # check, then pack: a ragged object against its N_i
+      557 if kind == 'probe' and isinstance(value, (tuple, list)):
+      370 if self.kind == 'entries' and isinstance(self.sample, (tuple, list)):     # a tuple: numpy's index
+      375 elif isinstance(self.sample, (tuple, list)):
+  t3toolbox/backend/jets.py | _form                                           1
+      1661 if packing._form(index) != 'ragged':                # the container, the count, the members (read once)
+  t3toolbox/backend/jets.py | is_ndarray                                      5
+      1564 if is_ndarray(ww):
+      1575 if is_ndarray(p):
+      1562 return ww if is_ndarray(ww) else tuple(ww)
+      1588 array = lambda a: a if is_ndarray(a) else np.asarray(a)                 # a number: a 0-d array
+      1566 if not is_ndarray(p):
+  t3toolbox/backend/jets.py | isinstance(_, (tuple, list))                    8
+      343 if isinstance(block_weight, (tuple, list)):
+      415 if isinstance(r, (tuple, list)):
+      438 if isinstance(full_weight, (tuple, list)):
+      460 if isinstance(value, (tuple, list)):
+      1286 if block_weight is None or isinstance(block_weight, (tuple, list)):
+      524 if isinstance(value, (tuple, list)):
+      423 if not isinstance(full_weight, (tuple, list)):
+      515 if not isinstance(value, (tuple, list)):
+  t3toolbox/backend/optimizers.py | is_jax_ndarray                            2
+      744 if all(is_jax_ndarray(a) or not is_ndarray(a) for a in leaves):
+      756 and all(is_jax_ndarray(leaf) for leaf in _array_leaves(batch)))
+  t3toolbox/backend/optimizers.py | is_ndarray                                3
+      721 return [leaf for leaf in leaves if is_ndarray(leaf)]
+      746 return jax.tree_util.tree_map(lambda a: jnp.asarray(a) if is_ndarray(a) else a, tree)
+      744 if all(is_jax_ndarray(a) or not is_ndarray(a) for a in leaves):
+  t3toolbox/backend/optimizers.py | isinstance(_, (tuple, list))              1
+      717 if isinstance(node, (tuple, list)):
+  t3toolbox/backend/optimizers.py | isinstance(_, tuple)                      1
+      1145 if not isinstance(movements, tuple):
+  t3toolbox/backend/packing.py | _form                                        11
+      144 form = _form(value)
+      166 form = _form(value)
+      256 if _form(vectors) != 'ragged':
+      354 if _form(packed) != 'packed':
+      449 if _form(index) != 'ragged':
+      473 if _form(index) != 'packed':
+      496 if _form(vectors) != 'ragged':
+      569 if _form(vectors) != 'ragged':                      # the form before shape: a packed sample is told its fix
+      602 if _form(index) != 'ragged':
+      617 if _form(sample) == 'ragged':
+      659 if _form(value) != 'ragged':
+  t3toolbox/backend/packing.py | is_ndarray                                   3
+      158 if is_ndarray(value):
+      383 if is_ndarray(member):
+      178 return is_ndarray(value) or isinstance(value, (numbers.Number, np.number, np.bool_))
+  t3toolbox/backend/packing.py | isinstance(_, (tuple, list))                 7
+      156 if isinstance(value, (tuple, list)):
+      301 if not isinstance(sizes, (tuple, list)):
+      321 if not isinstance(stack_shape, (tuple, list)):
+      904 per_mode = len(expected) > 0 and isinstance(expected[0], (tuple, list))
+      915 if isinstance(value, (tuple, list)):
+      907 if not isinstance(value, (tuple, list)):
+      570 _require_input_jets(vectors, tuple(shape) if isinstance(shape, (tuple, list)) else None, len(order))
+  t3toolbox/backend/sampling_steps.py | is_ndarray                            4
+      867 if is_ndarray(D):                                   # the uniform layout: the padded N, packed (the index is real)
+      1054 if is_ndarray(r):                                   # the uniform layout: packed in, packed out
+      1070 if is_ndarray(V_tilde):
+      1088 if kind != 'probe' or is_ndarray(z):
+  t3toolbox/backend/sampling_steps.py | isinstance(_, (tuple, list))          2
+      865 members = index if isinstance(index, (tuple, list)) else packing.unpack_index(index)     # uniform: (d,)+W
+      963 if kind == 'probe' and isinstance(full_weight, (tuple, list)):
+  t3toolbox/backend/sampling_variables.py | _form                             3
+      1873 if packing._form(sample) != 'ragged':
+      2096 if kind == 'probe' and given is not None and packing._form(given) != 'ragged':
+      2100 if _per(name, kind) == 'mode' and packing._form(held[name]) != 'ragged':
+  t3toolbox/backend/sampling_variables.py | is_jax_ndarray                    1
+      1625 if not is_jax_ndarray(index):
+  t3toolbox/backend/sampling_variables.py | is_ndarray                        3
+      1386 if is_ndarray(value):                               # an indexed variable, held on a ragged frame: the container
+      1827 uniform = is_ndarray(frame[0])                      # the layout first, then the count
+      1621 dtype = np.dtype(index.dtype) if is_ndarray(index) else np.asarray(index).dtype     # the dtype only: under jit too
+  t3toolbox/backend/sampling_variables.py | isinstance(_, (tuple, list))      12
+      1300 if isinstance(block_weight, (tuple, list)):
+      1511 if isinstance(value, (tuple, list)):
+      1520 if isinstance(value, (tuple, list)):
+      1220 if isinstance(value, (tuple, list)):
+      1224 count = len(value) if isinstance(value, (tuple, list)) else (np.shape(value)[0] if np.ndim(value) else 0)
+      1381 if isinstance(value, (tuple, list)) or tuple(np.shape(value)) != expected:
+      1389 if not isinstance(value, (tuple, list)) or len(value) != len(expected):
+      1825 if not isinstance(frame, (tuple, list)) or not frame:
+      1100 W = tuple(np.shape(sample[0]) if isinstance(sample, (tuple, list)) else np.shape(sample)[1:])
+      2128 elif isinstance(given, (tuple, list)):
+      1383 % (where, type(value).__name__ if isinstance(value, (tuple, list)) else
+      1391 % (where, len(expected), type(value).__name__ if not isinstance(value, (tuple, list))
+  t3toolbox/backend/sampling_variables.py | isinstance(_, tuple)              1
+      2159 values.update({name: inputs[name] if isinstance(inputs[name], tuple) else xnp.asarray(inputs[name])
+  t3toolbox/backend/uniform_fitting.py | isinstance(_, (tuple, list))         2
+      61 return packing.pack_index(sample) if isinstance(sample, (tuple, list)) else sample
+      117 ragged = [(name, value) for name, value in members if isinstance(value, (tuple, list))]
+  t3toolbox/backend/ut3_operations.py | is_ndarray                            1
+      74 while not is_ndarray(xx[0]):
+  t3toolbox/backend/ut3_operations.py | is_packed                             1
+      147 return vectors if is_packed(vectors) else pack_vectors(vectors, N, len_P=len_P)
+  t3toolbox/backend/ut3_operations.py | isinstance(_, (list, tuple))          1
+      136 return not isinstance(vectors, (list, tuple))
+  t3toolbox/backend/ut3_sampling.py | is_packed                               2
+      77 ragged_in = not ut3_operations.is_packed(ww)
+      187 ragged_in = not ut3_operations.is_packed(ww)
+  t3toolbox/backend/utv_sampling.py | is_packed                               1
+      50 ragged_in = not ut3_operations.is_packed(ww)
+
+== C. packing and unpacking inside the backend: 12 keys, 20 sites
+  t3toolbox/backend/data_preparation.py | pack_if_ragged                      1
+      641 scales_dN = ut3_operations.pack_if_ragged(scales, N)
+  t3toolbox/backend/fitting.py | pack_if_ragged                               2
+      484 y = _selected(ut3_operations.pack_if_ragged(y, N), mode_sizes, xnp)              # then mask, by selection
+      485 full = None if full is None else _selected(ut3_operations.pack_if_ragged(full, N), mode_sizes, xnp)
+  t3toolbox/backend/sampling_steps.py | unpack_index                          1
+      865 members = index if isinstance(index, (tuple, list)) else packing.unpack_index(index)     # uniform: (d,)+W
+  t3toolbox/backend/sampling_variables.py | pack_if_ragged                    3
+      2118 sample = ut3_operations.pack_if_ragged(sample, N, len_P=len(order))
+      2136 y = None if y is None else ut3_operations.pack_if_ragged(y, N)
+      2137 full_weight = None if full_weight is None else ut3_operations.pack_if_ragged(full_weight, N)
+  t3toolbox/backend/uniform_fitting.py | pack_if_ragged                       3
+      62 return ut3_operations.pack_if_ragged(sample, N, len_P=len(order))
+      147 y = None if batch.y is None else ut3_operations.pack_if_ragged(batch.y, N)
+      148 full = None if batch.full_weight is None else ut3_operations.pack_if_ragged(batch.full_weight, N)
+  t3toolbox/backend/uniform_fitting.py | pack_index                           1
+      61 return packing.pack_index(sample) if isinstance(sample, (tuple, list)) else sample
+  t3toolbox/backend/uniform_fitting.py | pack_sample                          2
+      144 sample = pack_sample(kind, order, batch.sample, N)
+      113 return dc.replace(batch, sample=pack_sample(kind, order, batch.sample, N))
+  t3toolbox/backend/ut3_operations.py | pack_vectors                          1
+      147 return vectors if is_packed(vectors) else pack_vectors(vectors, N, len_P=len_P)
+  t3toolbox/backend/ut3_sampling.py | pack_if_ragged                          2
+      208 held = sampling_variables.HeldVariables(Jp=ut3_operations.pack_if_ragged(c, x[0].shape[-1]))
+      265 held = sampling_variables.HeldVariables(r=ut3_operations.pack_if_ragged(c, x[0].shape[-1]))
+  t3toolbox/backend/ut3_sampling.py | unpack_vectors                          2
+      79 return ut3_operations.unpack_vectors(z, x[2]) if ragged_in else z
+      190 return ut3_operations.unpack_vectors(Jp, x[2]) if ragged_in else Jp
+  t3toolbox/backend/utv_sampling.py | pack_if_ragged                          1
+      128 held = sampling_variables.HeldVariables(Jp=ut3_operations.pack_if_ragged(c, frame[0].shape[-1]))
+  t3toolbox/backend/utv_sampling.py | unpack_vectors                          1
+      53 return ut3_operations.unpack_vectors(Jp, frame[4]) if ragged_in else Jp
+
+== D. masking and reductions (where junk can reach): 27 keys, 56 sites
+  t3toolbox/backend/data_preparation.py | multiply-by-mask                    1
+      644 scales_dN = xnp.asarray(scales_dN, dtype=dtype) * mode_mask_dN                      # zero beyond each Ni
+  t3toolbox/backend/data_preparation.py | reduce:sum                          1
+      127 return xnp.asarray(xnp.sqrt(xnp.sum(y_FX * y_FX, axis=axes)))      # an array with no jets too, not a numpy scalar
+  t3toolbox/backend/fitting.py | mask:_selected                               2
+      484 y = _selected(ut3_operations.pack_if_ragged(y, N), mode_sizes, xnp)              # then mask, by selection
+      485 full = None if full is None else _selected(ut3_operations.pack_if_ragged(full, N), mode_sizes, xnp)
+  t3toolbox/backend/fitting.py | mask:prefix_mask                             1
+      517 mask = prefix_mask(np.asarray(mode_sizes), x.shape[-1])
+  t3toolbox/backend/fitting.py | mask:where                                   1
+      519 return xnp.where(mask, x, xnp.zeros((), x.dtype))
+  t3toolbox/backend/fitting.py | reduce:sum                                   2
+      702 sums = [xnp.sum(t, axis=tuple(range(t.ndim - n_summed, t.ndim))) for t in terms]
+      710 summed = xnp.sum(t, axis=tuple(k for k in range(t.ndim) if not c0 <= k < c0 + n_C))
+  t3toolbox/backend/geometry.py | mask:prefix_mask                            1
+      1042 if not np.array_equal(bond, np.broadcast_to(prefix_mask(np.array(1), bond.shape[-1]), bond.shape)):
+  t3toolbox/backend/geometry.py | mask:ufv_apply_variations_masks             1
+      766 V, H = ufv_masking.ufv_apply_variations_masks(old_variations)
+  t3toolbox/backend/geometry.py | mask:ut3_apply_masks                        1
+      738 z = tuple(ut3_masking.ut3_apply_masks(z)) + (z[2], z[3])
+  t3toolbox/backend/geometry.py | mask:where                                  1
+      714 s_min = xnp.min(xnp.min(xnp.where(real, s, xnp.inf), axis=-1), axis=0)             # over values, slots
+  t3toolbox/backend/geometry.py | reduce:sum                                  9
+      117 return xnp.sum(last * last, axis=(-3, -2, -1))           # per stack element
+      697 q_tucker = np.minimum(np.sum(up, axis=-1), np.sum(down, axis=-1))                     # (d,)+C
+      697 q_tucker = np.minimum(np.sum(up, axis=-1), np.sum(down, axis=-1))                     # (d,)+C
+      698 q_bond = np.minimum(np.sum(left[1:-1], axis=-1), np.sum(right[1:-1], axis=-1))        # (d-1,)+C
+      698 q_bond = np.minimum(np.sum(left[1:-1], axis=-1), np.sum(right[1:-1], axis=-1))        # (d-1,)+C
+      818 tucker_ranks, tt_ranks = (np.asarray(m).sum(axis=-1) for m in base_masks)
+      998 tucker, tt = (np.asarray(m).sum(axis=-1) for m in self.masks)
+      1005 old_tucker, old_tt = (np.asarray(m).sum(axis=-1) for m in x_old[3])
+      710 spectra.append((s_g[None], np.sum(real, axis=-1)[None]))
+  t3toolbox/backend/jets.py | mask:where                                      1
+      1680 index_i = xnp.where(index[i] < 0, index[i] + N, index[i])
+  t3toolbox/backend/jets.py | reduce:sum                                      2
+      1479 slots.append(w if sum(k) == 0 else (directions[k.index(1)] if sum(k) == 1 else zero))
+      1479 slots.append(w if sum(k) == 0 else (directions[k.index(1)] if sum(k) == 1 else zero))
+  t3toolbox/backend/optimizers.py | mask:where                                6
+      1382 alpha = xnp.where(pos, rs / xnp.where(pos, dHd, 1.0), 0.0)        # 0 step on nonpositive curvature
+      1386 rad = xnp.where(to_boundary, radius, 0.0)                          # finite wherever it is read
+      1387 dd_safe = xnp.where(dd > 0.0, dd, 1.0)
+      1389 step = xnp.where(to_boundary, tau, alpha)
+      1393 beta = xnp.where(pos, rs_new / rs, 0.0)
+      1382 alpha = xnp.where(pos, rs / xnp.where(pos, dHd, 1.0), 0.0)        # 0 step on nonpositive curvature
+  t3toolbox/backend/optimizers.py | reduce:sum                                5
+      1673 iterations = sum(row['cg_iters'] or 0 for row in history)
+      1674 cg = sum(row.seconds.cg - (row.compile_seconds.cg if listened else 0.0)
+      1609 seconds['remainder'] = (t - self._start) - sum(seconds.values())
+      1667 total_of = lambda field: {name: sum(getattr(getattr(row, field), name) or 0.0 for row in rows) for name in names}
+      1613 compile_seconds['remainder'] = (c - self._start_c) - sum(compile_seconds.values())
+  t3toolbox/backend/sampling_steps.py | reduce:add                            1
+      899 out_N = out_N.at[index_W].add(eta_WKCi)
+  t3toolbox/backend/sampling_steps.py | reduce:sum                            3
+      1012 return xnp.sum(bonds[-1], axis=-1)
+      982 summed = xnp.sum(array * weighted, axis=tuple(range(n_sum)) + tuple(range(array.ndim - edge, array.ndim)))
+      1126 sums = [xnp.sum(r_FWCo * jets._metric(r_FWCo, block, full, None, xnp), axis=tuple(range(m, r_FWCo.ndim)))
+  t3toolbox/backend/sampling_variables.py | mask:_mask_variable               3
+      2172 values[name] = _mask_variable(name, values[name], setting)
+      1602 return tuple(_mask_variable(block, part, setting) for block, part in zip(blocks, value))
+      2186 out = tuple(value if (name == 'w' and w_given) else _mask_variable(name, value, setting)
+  t3toolbox/backend/sampling_variables.py | mask:_masked                      2
+      1608 return _masked(value, _SIZE_MASKS[size], setting.masks)
+      2170 values[name] = _masked(values[name], _UNIFORM_MASKS[name], masks)
+  t3toolbox/backend/sampling_variables.py | mask:prefix_mask                  1
+      1567 return dict(down=down, up=up, left=left, right=right, N=prefix_mask(np.asarray(shape), np.shape(frame[0])[-1]))
+  t3toolbox/backend/sampling_variables.py | mask:where                        2
+      1634 return jnp.where(index < 0, index + sizes, index)
+      1632 return np.where(array < 0, array + sizes, array)
+  t3toolbox/backend/sampling_variables.py | multiply-by-mask                  1
+      1588 total = mask if total is None else total * mask
+  t3toolbox/backend/ut3_operations.py | mask:prefix_mask                      1
+      95 rank1 = np.broadcast_to(prefix_mask(1, r), stack + (r,))                   # [True, False, ...]
+  t3toolbox/backend/ut3_operations.py | mask:ut3_apply_masks                  1
+      90 _, tt = ut3_masking.ut3_apply_masks(data)
+  t3toolbox/backend/ut3_operations.py | mask:where                            2
+      317 neutral = xnp.where(m, w, 1.0)         # padding (canonical 0 OR garbage) -> 1: fn safe, grad finite
+      318 return xnp.where(m, fn(xnp, neutral), 0.0)   # real slots: fn(w). padding: the canonical finite 0
+  t3toolbox/backend/ut3_operations.py | reduce:einsum                         3
+      252 weighted_tucker = xnp.einsum('d...n,d...nN->d...nN', tucker_weight_supercore, tucker_supercore)
+      255 weighted_tt = xnp.einsum('d...lnr,d...r->d...lnr', tt_supercore, tt_weight_supercore[1:])
+      258 G0 = xnp.einsum('d...lnr,d...l->d...lnr', weighted_tt[:1], tt_weight_supercore[:1])
+  t3toolbox/backend/utv_sampling.py | mask:ufv_apply_variations_masks         1
+      110 V_tilde, H_tilde = ufv_masking.ufv_apply_variations_masks((V_tilde, H_tilde, frame_data[4], masks))
+
+== E. per-mode loops (section 6): 84 keys, 126 sites
+  t3toolbox/backend/data_preparation.py | loop enumerate(zip(scales, shape))  1
+      718 for i, (scale, N) in enumerate(zip(scales, shape)):
+  t3toolbox/backend/data_preparation.py | loop zip(sample, scales)            1
+      490 scaled_sample = tuple(_scaled(w_PWo, s_o, xnp) for w_PWo, s_o in zip(sample, scales))
+  t3toolbox/backend/data_preparation.py | loop zip(tucker_cores, scales)      1
+      563 return tuple(_scaled(B_Cio, s_o, xnp) for B_Cio, s_o in zip(tucker_cores, scales)), tuple(tt_cores)
+  t3toolbox/backend/data_preparation.py | loop zip(y, scales)                 1
+      492 return scaled_sample, tuple(_scaled(y_FWo, s_o, xnp, divide=True) for y_FWo, s_o in zip(y, scales))
+  t3toolbox/backend/fitting.py | loop _BATCH_LEAVES                           1
+      393 lambda b: (tuple(getattr(b, name) for name in _BATCH_LEAVES), (b.kind, b.order)),
+  t3toolbox/backend/fitting.py | loop _HOLD_LIST                              2
+      684 kept = {name: values[name] for name in _HOLD_LIST if name in free}
+      681 extras = tuple(name for name in _HOLD_LIST if name in free and name not in engine_want)
+  t3toolbox/backend/fitting.py | loop forms                                   1
+      193 form = next((f for f in forms if f is not None), None) or 'no per-mode member'
+  t3toolbox/backend/fitting.py | loop members                                 1
+      192 forms = [packing._form(m) for m in members if m is not None]
+  t3toolbox/backend/fitting.py | loop mode_sizes                              1
+      467 per_mode = tuple(F + W + C + (n,) for n in mode_sizes)
+  t3toolbox/backend/fitting.py | loop order                                   1
+      454 F = tuple(n + 1 for n in order)
+  t3toolbox/backend/fitting.py | loop range(d)                                1
+      473 for i in range(d):
+  t3toolbox/backend/fitting.py | loop self.order                              1
+      281 F = tuple(n + 1 for n in self.order)
+  t3toolbox/backend/fitting.py | loop self.sample                             1
+      376 sample = [_flat_gather(w, m, n_w, indices) for w in self.sample]
+  t3toolbox/backend/fitting.py | loop terms                                   2
+      708 for t in terms:                         # every axis but the C group, found from the end
+      702 sums = [xnp.sum(t, axis=tuple(range(t.ndim - n_summed, t.ndim))) for t in terms]
+  t3toolbox/backend/fitting.py | loop value                                   2
+      558 return [_take_W(array, m, W, indices, what) for array in value]
+      415 return tuple(_scale_tree(item, scale) for item in value)
+  t3toolbox/backend/fitting.py | loop want                                    2
+      670 engine_want = tuple(name for name in want if name not in local)
+      720 return tuple(values[name] for name in want), held_out
+  t3toolbox/backend/fitting.py | loop zip(a, b)                               1
+      406 return len(a) == len(b) and all(_same_leaves(p, q) for p, q in zip(a, b))
+  t3toolbox/backend/fitting.py | loop zip(shape[w_start:w_start + n_w], W)    1
+      533 if len(shape) < w_start + n_w or any(a not in (1, b) for a, b in zip(shape[w_start:w_start + n_w], W)):
+  t3toolbox/backend/geometry.py | loop zip(('down', 'up', 'left', 'right'), frame, expected) 1
+      481 for store, cores, shapes in zip(('down', 'up', 'left', 'right'), frame, expected):
+  t3toolbox/backend/geometry.py | loop zip(names, ufv_masking.ufv_variation_masks(masks), self.var_ 1
+      1037 for name, got, want in zip(names, ufv_masking.ufv_variation_masks(masks), self.var_masks):
+  t3toolbox/backend/geometry.py | loop zip(names, widths)                     1
+      1046 for name, w in zip(names, widths):
+  t3toolbox/backend/geometry.py | loop zip(point_sc, var_sc)                  1
+      1121 return tuple(P.reshape(P.shape[:1] + (1,) * n_K + P.shape[1:]) + dP for P, dP in zip(point_sc, var_sc))
+  t3toolbox/backend/geometry.py | loop zip(shapes[0][-2:], V.shape[-2:])      1
+      772 V = linalg.pad_or_truncate(V, [(0, 0)] * (V.ndim - 2) + [(0, t - a) for t, a in zip(shapes[0][-2:], V.shape[-2:])])
+  t3toolbox/backend/geometry.py | loop zip(shapes[1][-3:], H.shape[-3:])      1
+      773 H = linalg.pad_or_truncate(H, [(0, 0)] * (H.ndim - 3) + [(0, t - a) for t, a in zip(shapes[1][-3:], H.shape[-3:])])
+  t3toolbox/backend/jets.py | helper _arrays                                  2
+      282 for jet_FX in _arrays(kind, jets):
+      535 dtype = _lowest_precision_dtype(xnp, *_arrays(kind, y_taylor))
+  t3toolbox/backend/jets.py | loop enumerate(zip(full_shape, r_shape))        1
+      385 for k, (a, b) in enumerate(zip(full_shape, r_shape))):
+  t3toolbox/backend/jets.py | loop enumerate(zip(ww, p))                      1
+      1580 for i, (w_i, p_i) in enumerate(zip(ww, p)):
+  t3toolbox/backend/jets.py | loop range(d)                                   3
+      429 for i in range(d):
+      1589 return tuple(_affine_jet_of_one_array(array(ww[i]), [array(p[i]) for p in directions], 0, xnp) for i in range(d))
+      432 None if full_weight is None else full_weight[i]) for i in range(d)], True
+  t3toolbox/backend/jets.py | loop range(len(value))                          1
+      253 return [value[i] for i in range(len(value))] if kind == 'probe' else [value]
+  t3toolbox/backend/packing.py | loop enumerate(zip(got, shape))              1
+      927 for k, (a, b) in enumerate(zip(got, shape))):
+  t3toolbox/backend/packing.py | loop range(d)                                1
+      913 pairs = [(' (mode %d)' % i, value[i], tuple(expected[i]), 'F+W+C+(N_%d,)' % i) for i in range(d)]
+  t3toolbox/backend/packing.py | loop zip(F_in, v.shape[:len_P])              1
+      288 padded = [xnp.pad(v, tuple((0, a - int(b)) for a, b in zip(F_in, v.shape[:len_P]))
+  t3toolbox/backend/sampling_steps.py | helper _modes                         3
+      980 for array, block, full, edge in _modes(kind, value, block_weight, full_weight, xnp):
+      1051 for array, block, full, _ in _modes(kind, r, block_weight, _with_K(full_weight, kind, lens), xnp)]
+      1127 for r_FWCo, block, full, _ in _modes(kind, r, block_weight, full_weight, xnp)]
+  t3toolbox/backend/sampling_steps.py | loop D                                1
+      866 vectors = jets.index_to_one_hot(members, [np.shape(B)[-1] for B in D])
+  t3toolbox/backend/sampling_steps.py | loop enumerate(W)                     1
+      892 grids = tuple(xnp.arange(size).reshape((size,) + (1,) * (n_W - 1 - k)) for k, size in enumerate(W))
+  t3toolbox/backend/sampling_steps.py | loop full_weight                      1
+      964 return tuple(placed(omega, 0) for omega in full_weight)
+  t3toolbox/backend/sampling_steps.py | loop range(len(value))                1
+      940 None if full_weight is None else full_weight[i], 1) for i in range(len(value))]
+  t3toolbox/backend/sampling_steps.py | loop range(len(z))                    1
+      1090 return tuple(z_FWCo - xnp.asarray(y_FWCo) for z_FWCo, y_FWCo in zip(z, (y[i] for i in range(len(z)))))
+  t3toolbox/backend/sampling_steps.py | loop vectors                          2
+      869 return tuple(xnp.asarray(e, dtype=D[0].dtype) for e in vectors)
+      868 return xnp.stack([xnp.asarray(e, dtype=D.dtype) for e in vectors])
+  t3toolbox/backend/sampling_steps.py | loop zip(np.shape(w_PWo)[:len(order)], order) 1
+      70 return tuple(min(a, n + 1) - 1 for a, n in zip(np.shape(w_PWo)[:len(order)], order))
+  t3toolbox/backend/sampling_steps.py | loop zip(order, a, j)                 5
+      239 corner = tuple(n - a_k + 1 + j_k for n, a_k, j_k in zip(order, a, j))
+      571 corner = tuple(n - a_k + 1 + j_k for n, a_k, j_k in zip(order, a, j))
+      727 corner = tuple(n - a_k + 1 + j_k for n, a_k, j_k in zip(order, a, j))
+      755 corner = tuple(n - a_k + 1 + j_k for n, a_k, j_k in zip(order, a, j))
+      678 corner = tuple(n - a_k + 1 + j_k for n, a_k, j_k in zip(order, a, j))
+  t3toolbox/backend/sampling_steps.py | loop zip(z, (y[i] for i in range(len(z)))) 1
+      1090 return tuple(z_FWCo - xnp.asarray(y_FWCo) for z_FWCo, y_FWCo in zip(z, (y[i] for i in range(len(z)))))
+  t3toolbox/backend/sampling_variables.py | loop D                            2
+      1116 sizes=dict(rL=_bonds(L), rR=_bonds(R), nD=tuple(np.shape(B)[-2] for B in D),
+      1117 nU=tuple(np.shape(G)[-2] for G in U), N=tuple(np.shape(B)[-1] for B in D)),
+  t3toolbox/backend/sampling_variables.py | loop U                            1
+      1117 nU=tuple(np.shape(G)[-2] for G in U), N=tuple(np.shape(B)[-1] for B in D)),
+  t3toolbox/backend/sampling_variables.py | loop _ROWS                        1
+      873 for _kind in _ROWS:
+  t3toolbox/backend/sampling_variables.py | loop arrays                       4
+      1244 for i, array, shape in arrays:
+      1273 for i, array, shape in arrays:
+      1253 patterns = [tuple(np.shape(array)[k] for k in loose) for _, array, _ in arrays]
+      1283 patterns = [tuple(np.shape(array)[k] for k in loose) for _, array, _ in arrays]
+  t3toolbox/backend/sampling_variables.py | loop blocks                       1
+      1358 return tuple(_expected(block, setting) for block in blocks)
+  t3toolbox/backend/sampling_variables.py | loop counted                      1
+      2155 dtype = _lowest_precision_dtype(xnp, *[leaf for value in counted for leaf in _leaves(value)])
+  t3toolbox/backend/sampling_variables.py | loop directions                   1
+      1172 for name, cores in directions:
+  t3toolbox/backend/sampling_variables.py | loop enumerate(cores)             3
+      1068 for i, core in enumerate(cores):
+      1154 for i, core in enumerate(cores):
+      1176 for i, core in enumerate(cores):
+  t3toolbox/backend/sampling_variables.py | loop enumerate(patterns)          2
+      1254 for i, pattern in enumerate(patterns):
+      1284 for i, pattern in enumerate(patterns):
+  t3toolbox/backend/sampling_variables.py | loop enumerate(rows)              3
+      695 kept = [rule for k, rule in enumerate(rows) if k not in dropped_rows]
+      688 alive = {rule.name for k, rule in enumerate(rows) if k not in dropped_rows}
+      689 more = {k for k, rule in enumerate(rows) if k not in dropped_rows and (
+  t3toolbox/backend/sampling_variables.py | loop enumerate(sample)            1
+      1184 for i, w in enumerate(sample):
+  t3toolbox/backend/sampling_variables.py | loop enumerate(spec)              1
+      1582 for j, (family, part) in enumerate(spec):
+  t3toolbox/backend/sampling_variables.py | loop enumerate(zip(got, shape))   2
+      1247 for k, (a, b) in enumerate(zip(got, shape))):
+      1276 for k, (a, b) in enumerate(zip(got, shape))):
+  t3toolbox/backend/sampling_variables.py | loop enumerate(zip(value, expected)) 1
+      1393 for i, (item, shape) in enumerate(zip(value, expected)):
+  t3toolbox/backend/sampling_variables.py | loop expected                     1
+      1380 if all(isinstance(n, int) for n in expected):
+  t3toolbox/backend/sampling_variables.py | loop floating                     2
+      2163 for name in floating:                           # a held variable by its table (padding is not a value)
+      2158 values = {name: _cast(inputs[name], dtype, xnp) for name in floating}
+  t3toolbox/backend/sampling_variables.py | loop frame[0]                     1
+      1710 return tuple(int(np.shape(core)[-1]) for core in frame[0])
+  t3toolbox/backend/sampling_variables.py | loop graph                        4
+      649 for rule in graph:
+      845 for rule in graph:
+      602 return tuple(dict.fromkeys(rule.name for rule in graph))
+      1118 K=() if K is None else K, with_K=frozenset(rule.name for rule in graph if rule.carries_K),
+  t3toolbox/backend/sampling_variables.py | loop held_counted                 2
+      2171 for name in held_counted:
+      2161 values.update({name: _cast(held_values[name], dtype, xnp) for name in held_counted})
+  t3toolbox/backend/sampling_variables.py | loop held_names                   1
+      2142 held_values = {name: held[name] for name in held_names}
+  t3toolbox/backend/sampling_variables.py | loop kept                         3
+      698 for rule in kept:                                    # a rename never lands on a name a surviving row keeps
+      697 unrenamed = {rule.name for rule in kept if rule.name not in _COREWISE_RENAME}
+      703 start=None if rule.start is None else rename(rule.start)) for rule in kept)
+  t3toolbox/backend/sampling_variables.py | loop loose                        2
+      1253 patterns = [tuple(np.shape(array)[k] for k in loose) for _, array, _ in arrays]
+      1283 patterns = [tuple(np.shape(array)[k] for k in loose) for _, array, _ in arrays]
+  t3toolbox/backend/sampling_variables.py | loop operands                     2
+      1067 for name, cores, core_ndim in operands:
+      1153 for name, cores, ndim in operands:
+  t3toolbox/backend/sampling_variables.py | loop order                        1
+      1114 d=len(D), order=order, box=tuple(n + 1 for n in order),
+  t3toolbox/backend/sampling_variables.py | loop out                          1
+      581 for rule in out:
+  t3toolbox/backend/sampling_variables.py | loop per_site                     1
+      1503 _, (bonds,) = xscan(body, start, tuple(arg[::-1] for arg in per_site))
+  t3toolbox/backend/sampling_variables.py | loop range(setting.d)             1
+      1229 return [(i, value[i], body + (int(edges[i]),)) for i in range(setting.d)]
+  t3toolbox/backend/sampling_variables.py | loop reads                        1
+      578 reads = tuple('index' if read == 'w' else read for read in reads)
+  t3toolbox/backend/sampling_variables.py | loop renamed                      1
+      705 if not set(path) <= {rule.name for rule in renamed}:
+  t3toolbox/backend/sampling_variables.py | loop rows                         3
+      569 for rule in rows:
+      685 names = {r.name for r in rows}
+      716 if not set(path) <= {rule.name for rule in rows}:
+  t3toolbox/backend/sampling_variables.py | loop rule.reads                   2
+      1478 args = [values[name] for name in rule.reads]
+      572 reads = tuple(_ENTRIES_FULL.get(read, read) for read in rule.reads)
+  t3toolbox/backend/sampling_variables.py | loop rules                        3
+      2179 for rule in rules:
+      2151 read = {name for rule in rules for name in _deps(rule)}
+      1799 return frozenset(rule.name for rule in rules if not rule.name.startswith('_'))
+  t3toolbox/backend/sampling_variables.py | loop sample                       1
+      1102 F_in, W = tuple(tuple(np.shape(w)[:m]) for w in sample), tuple(np.shape(sample[0])[m:-1])
+  t3toolbox/backend/sampling_variables.py | loop tt                           1
+      1045 return tuple(np.shape(G)[-3] for G in tt) + (np.shape(tt[-1])[-1],)
+  t3toolbox/backend/sampling_variables.py | loop unknown                      1
+      1675 zero = [name for name in unknown if name in _ZERO_NAMES.get(kind, ())]
+  t3toolbox/backend/sampling_variables.py | loop value                        2
+      1512 return [leaf for item in value for leaf in _leaves(item)]
+      1521 return tuple(_cast(item, dtype, xnp) for item in value)
+  t3toolbox/backend/sampling_variables.py | loop want                         4
+      866 for name in want:
+      1673 unknown = [name for name in want if name not in names]
+      2184 out = tuple(sample if (name == 'w' and w_given) else values[name] for name in want)
+      1685 rules = _closure(kind, tuple(name for name in want if not (name == 'w' and w_given)), held_names, present)
+  t3toolbox/backend/sampling_variables.py | loop zip(blocks, value)           1
+      1602 return tuple(_mask_variable(block, part, setting) for block, part in zip(blocks, value))
+  t3toolbox/backend/sampling_variables.py | loop zip(rule.reads, args)        1
+      1482 per_site = tuple(_at_sites(name, arg, setting.d) for name, arg in zip(rule.reads, args))
+  t3toolbox/backend/sampling_variables.py | loop zip(setting.F_in[i], setting.box) 1
+      1342 jet_sizes = tuple(min(a, f) for a, f in zip(setting.F_in[i], setting.box)) if jets == 'leaf' else setting.box
+  t3toolbox/backend/sampling_variables.py | loop zip(want, out)               1
+      2187 for name, value in zip(want, out))
+  t3toolbox/backend/uniform_fitting.py | loop enumerate(zip(sizes[name], reference)) 1
+      125 for i, (a, b) in enumerate(zip(sizes[name], reference)):

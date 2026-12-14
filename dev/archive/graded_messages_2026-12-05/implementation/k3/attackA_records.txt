@@ -1,0 +1,132 @@
+empty () | t3_entries                                      ValueError: sampling_variables: the entries index has one member per mode, d = 3; got 0
+empty () | tv_entries_transpose                            ValueError: sampling_variables: the entries index has one member per mode, d = 3; got 0
+empty () | dense_entries                                   ValueError: dense_entries: the index has one member per mode, 1 <= d <= T.ndim = 3; got 0
+empty () | ambient                                         ValueError: t3_entries_ambient_transpose: the index has one member per mode, len(shape) = 3; got 0
+empty () | index_to_one_hot                                ValueError: index_to_one_hot: the index has one member per mode, len(shape) = 3; got 0
+empty () | sdef.z                                          ValueError: the dense reference: the index has one member per mode, d = 3; got 0
+empty () | check_index                                     ValueError: index must have one integer array per mode: expected 3, got 0
+empty () | x.entries                                       ValueError: index must have one integer array per mode: expected 3, got 0
+empty () | batch.n_measurements                            ValueError: LeastSquaresBatch: the index has no member: one integer array per mode, d >= 1
+empty [] | t3_entries                                      ValueError: sampling_variables: the entries index has one member per mode, d = 3; got 0
+empty [] | tv_entries_transpose                            ValueError: sampling_variables: the entries index has one member per mode, d = 3; got 0
+empty [] | dense_entries                                   ValueError: dense_entries: the index has one member per mode, 1 <= d <= T.ndim = 3; got 0
+empty [] | ambient                                         ValueError: t3_entries_ambient_transpose: the index has one member per mode, len(shape) = 3; got 0
+empty [] | index_to_one_hot                                ValueError: index_to_one_hot: the index has one member per mode, len(shape) = 3; got 0
+empty [] | sdef.z                                          ValueError: the dense reference: the index has one member per mode, d = 3; got 0
+empty [] | check_index                                     ValueError: index must have one integer array per mode: expected 3, got 0
+empty [] | x.entries                                       ValueError: index must have one integer array per mode: expected 3, got 0
+empty [] | batch.n_measurements                            ValueError: LeastSquaresBatch: the index has no member: one integer array per mode, d >= 1
+d-1 | t3_entries                                           ValueError: sampling_variables: the entries index has one member per mode, d = 3; got 2
+d-1 | tv_entries_transpose                                 ValueError: sampling_variables: the entries index has one member per mode, d = 3; got 2
+d-1 | dense_entries                                        RAN (1, 4)
+d-1 | ambient                                              ValueError: t3_entries_ambient_transpose: the index has one member per mode, len(shape) = 3; got 2
+d-1 | index_to_one_hot                                     ValueError: index_to_one_hot: the index has one member per mode, len(shape) = 3; got 2
+d-1 | sdef.z                                               ValueError: the dense reference: the index has one member per mode, d = 3; got 2
+d-1 | check_index                                          ValueError: index must have one integer array per mode: expected 3, got 2
+d-1 | x.entries                                            ValueError: index must have one integer array per mode: expected 3, got 2
+d-1 | batch.n_measurements                                 RAN int
+d+1 | t3_entries                                           ValueError: sampling_variables: the entries index has one member per mode, d = 3; got 4
+d+1 | tv_entries_transpose                                 ValueError: sampling_variables: the entries index has one member per mode, d = 3; got 4
+d+1 | dense_entries                                        ValueError: dense_entries: the index has one member per mode, 1 <= d <= T.ndim = 3; got 4
+d+1 | ambient                                              ValueError: t3_entries_ambient_transpose: the index has one member per mode, len(shape) = 3; got 4
+d+1 | index_to_one_hot                                     ValueError: index_to_one_hot: the index has one member per mode, len(shape) = 3; got 4
+d+1 | sdef.z                                               ValueError: the dense reference: the index has one member per mode, d = 3; got 4
+d+1 | check_index                                          ValueError: index must have one integer array per mode: expected 3, got 4
+d+1 | x.entries                                            ValueError: index must have one integer array per mode: expected 3, got 4
+d+1 | batch.n_measurements                                 RAN int
+one array | t3_entries                                     TypeError: sampling_variables: on a ragged frame the entries index is a tuple or a list of 3 integer arrays, each of shape W (numpy's multi-index); for one array
+one array | tv_entries_transpose                           TypeError: sampling_variables: on a ragged frame the entries index is a tuple or a list of 3 integer arrays, each of shape W (numpy's multi-index); for one array
+one array | dense_entries                                  TypeError: dense_entries: the index is a tuple or a list of d integer arrays, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(in
+one array | ambient                                        TypeError: t3_entries_ambient_transpose: the index is a tuple or a list of d integer arrays, each of shape W (numpy's multi-index); for one array of shape (d,)+W
+one array | index_to_one_hot                               TypeError: index_to_one_hot: the index is a tuple or a list of d integer arrays, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple
+one array | sdef.z                                         TypeError: the dense reference: the index is a tuple or a list of d integer arrays, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tu
+one array | check_index                                    TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(in
+one array | x.entries                                      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(in
+one array | batch.n_measurements                           RAN int
+two shapes | t3_entries                                    ValueError: sampling_variables: index[1] has shape (1,), where index[0] has (2,): the d arrays of an index have one shape W, exactly (they are not broadcast)
+two shapes | tv_entries_transpose                          ValueError: sampling_variables: index[1] has shape (1,), where index[0] has (2,): the d arrays of an index have one shape W, exactly (they are not broadcast)
+two shapes | dense_entries                                 ValueError: dense_entries: index[1] has shape (1,), where index[0] has (2,): the d arrays of an index have one shape W, exactly (they are not broadcast)
+two shapes | ambient                                       ValueError: t3_entries_ambient_transpose: index[1] has shape (1,), where index[0] has (2,): the d arrays of an index have one shape W, exactly (they are not broad
+two shapes | index_to_one_hot                              ValueError: index_to_one_hot: index[1] has shape (1,), where index[0] has (2,): the d arrays of an index have one shape W, exactly (they are not broadcast)
+two shapes | sdef.z                                        ValueError: the dense reference: index[1] has shape (1,), where index[0] has (2,): one shape W, not broadcast
+two shapes | check_index                                   ValueError: index[1] has shape (1,), where index[0] has (2,): the d arrays of an index have one shape W, exactly (they are not broadcast)
+two shapes | x.entries                                     ValueError: index[1] has shape (1,), where index[0] has (2,): the d arrays of an index have one shape W, exactly (they are not broadcast)
+two shapes | batch.n_measurements                          ValueError: LeastSquaresBatch: index[1] has shape (1,), where index[0] has (2,): the d arrays of an index have one shape W, exactly (they are not broadcast)
+bool | t3_entries                                          ValueError: sampling_variables: index[0] must be an integer array; got dtype bool
+bool | tv_entries_transpose                                ValueError: sampling_variables: index[0] must be an integer array; got dtype bool
+bool | dense_entries                                       ValueError: dense_entries: index[0] must be an integer array; got dtype bool
+bool | ambient                                             ValueError: t3_entries_ambient_transpose: index[0] must be an integer array; got dtype bool
+bool | index_to_one_hot                                    ValueError: index_to_one_hot: index[0] must be an integer array; got dtype bool
+bool | sdef.z                                              ValueError: the dense reference: index[0] is an integer array (not bool); got dtype bool
+bool | check_index                                         ValueError: index[0] must be an integer array; got dtype bool
+bool | x.entries                                           ValueError: index[0] must be an integer array; got dtype bool
+bool | batch.n_measurements                                ValueError: LeastSquaresBatch: index[0] must be an integer array; got dtype bool
+float | t3_entries                                         ValueError: sampling_variables: index[0] must be an integer array; got dtype float64
+float | tv_entries_transpose                               ValueError: sampling_variables: index[0] must be an integer array; got dtype float64
+float | dense_entries                                      ValueError: dense_entries: index[0] must be an integer array; got dtype float64
+float | ambient                                            ValueError: t3_entries_ambient_transpose: index[0] must be an integer array; got dtype float64
+float | index_to_one_hot                                   ValueError: index_to_one_hot: index[0] must be an integer array; got dtype float64
+float | sdef.z                                             ValueError: the dense reference: index[0] is an integer array (not bool); got dtype float64
+float | check_index                                        ValueError: index[0] must be an integer array; got dtype float64
+float | x.entries                                          ValueError: index[0] must be an integer array; got dtype float64
+float | batch.n_measurements                               ValueError: LeastSquaresBatch: index[0] must be an integer array; got dtype float64
+generator | t3_entries                                     TypeError: sampling_variables: on a ragged frame the entries index is a tuple or a list of 3 integer arrays, each of shape W (numpy's multi-index); for one array
+generator | tv_entries_transpose                           TypeError: sampling_variables: on a ragged frame the entries index is a tuple or a list of 3 integer arrays, each of shape W (numpy's multi-index); for one array
+generator | dense_entries                                  TypeError: dense_entries: the index is a tuple or a list of d integer arrays, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(in
+generator | ambient                                        TypeError: t3_entries_ambient_transpose: the index is a tuple or a list of d integer arrays, each of shape W (numpy's multi-index); for one array of shape (d,)+W
+generator | index_to_one_hot                               TypeError: index_to_one_hot: the index is a tuple or a list of d integer arrays, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple
+generator | sdef.z                                         TypeError: the dense reference: the index is a tuple or a list of d integer arrays, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tu
+generator | check_index                                    TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(in
+generator | x.entries                                      TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(in
+generator | batch.n_measurements                           TypeError: LeastSquaresBatch: the sample is a tuple or a list of d arrays (ragged) or one array whose first axis is the mode (packed); got a generator
+None | t3_entries                                          TypeError: sampling_variables: on a ragged frame the entries index is a tuple or a list of 3 integer arrays, each of shape W (numpy's multi-index); for one array
+None | tv_entries_transpose                                TypeError: sampling_variables: on a ragged frame the entries index is a tuple or a list of 3 integer arrays, each of shape W (numpy's multi-index); for one array
+None | dense_entries                                       TypeError: dense_entries: the index is a tuple or a list of d integer arrays, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(in
+None | ambient                                             TypeError: t3_entries_ambient_transpose: the index is a tuple or a list of d integer arrays, each of shape W (numpy's multi-index); for one array of shape (d,)+W
+None | index_to_one_hot                                    TypeError: index_to_one_hot: the index is a tuple or a list of d integer arrays, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple
+None | sdef.z                                              TypeError: the dense reference: the index is a tuple or a list of d integer arrays, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tu
+None | check_index                                         TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(in
+None | x.entries                                           TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(in
+None | batch.n_measurements                                TypeError: LeastSquaresBatch: the sample is a tuple or a list of d arrays (ragged) or one array whose first axis is the mode (packed); got a NoneType
+--- B3 / minor 1: a list member under jit
+jit x.entries list members                                 RAN (2,)
+jit batch.take list members                                RAN tuple
+jit batch.n_measurements list members                      RAN ()
+eager take list members                                    RAN tuple
+--- uniform until K4
+ux.entries tuple                                           RAN ()
+ux.entries array                                           RAN (2,)
+ux.entries list of lists                                   RAN (2,)
+ux.entries ()                                              ValueError: index must have one integer array per mode: expected 3, got 0
+ux.entries np.array(5) 0-d                                 IndexError: tuple index out of range
+w wanted on uniform entries                                RAN module
+sv uniform entries want w                                  RAN tuple
+sv ragged entries want w                                   RAN list
+--- the reference: a probe y as one array; a packed sample
+sdef.r probe, y ragged                                     RAN tuple
+
+engine probe r, y one array, ragged                        TypeError: sampling_variables: on a ragged frame y of the probe kind is a tuple or a list of d arrays, one per mode; for one packed array use packing.unpack_vect
+sdef.r apply, y tuple                                      TypeError: the dense reference: the data y of the apply kind is one array, got a tuple
+engine apply r, y tuple                                    TypeError: sampling_variables: y of the apply kind is one array, of the type of z; got a tuple
+--- old call form (translation)
+old form entries array                                     RAN tuple
+old form entries nested list                               RAN tuple
+old form entries tuple                                     RAN tuple
+old form entries (d,) array W=()                           RAN tuple
+--- revision 2: R3 through every path (S2); a bool packed index in a uniform entries fit (S4); P1 to P3
+uneven member | t3_entries                                 ValueError: sampling_variables: index[0] is neither an integer array nor an integer or a (nested) list of integers of one shape: numpy cannot read it as one array
+uneven member | tv_entries_transpose                       ValueError: sampling_variables: index[0] is neither an integer array nor an integer or a (nested) list of integers of one shape: numpy cannot read it as one array
+uneven member | dense_entries                              ValueError: dense_entries: index[0] is neither an integer array nor an integer or a (nested) list of integers of one shape: numpy cannot read it as one array
+uneven member | ambient                                    ValueError: t3_entries_ambient_transpose: index[0] is neither an integer array nor an integer or a (nested) list of integers of one shape: numpy cannot read it as
+uneven member | index_to_one_hot                           ValueError: index_to_one_hot: index[0] is neither an integer array nor an integer or a (nested) list of integers of one shape: numpy cannot read it as one array
+uneven member | sdef.z                                     ValueError: the dense reference: index[0] is not one array of integers (numpy cannot read it)
+uneven member | check_index                                ValueError: index[0] is neither an integer array nor an integer or a (nested) list of integers of one shape: numpy cannot read it as one array
+uneven member | x.entries                                  ValueError: index[0] is neither an integer array nor an integer or a (nested) list of integers of one shape: numpy cannot read it as one array
+uneven member | batch.n_measurements                       ValueError: LeastSquaresBatch: index[0] is neither an integer array nor an integer or a (nested) list of integers of one shape: numpy cannot read it as one array
+uniform entries fit, bool (d,)+W index (S4)                ValueError: sampling_variables: the entries index must be an integer array; got dtype bool
+ut3_entries, bool index (S4)                               ValueError: sampling_variables: the entries index must be an integer array; got dtype bool
+ut3_entries, float index (S4)                              ValueError: sampling_variables: the entries index must be an integer array; got dtype float64
+ut3_entries, a tuple index (M6)                            RAN (2,)
+sdef.r apply y tuple (A8)                                  TypeError: the dense reference: the data y of the apply kind is one array, got a tuple
+batch None n_measurements (B0)                             TypeError: LeastSquaresBatch: the sample is a tuple or a list of d arrays (ragged) or one array whose first axis is the mode (packed); got a NoneType
+jit pack_index list members (P3)                           RAN (3, 2)

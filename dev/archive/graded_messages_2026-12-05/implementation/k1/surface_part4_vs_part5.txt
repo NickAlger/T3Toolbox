@@ -1,0 +1,10 @@
+== t3toolbox.fitting
+  - REMOVED blocks_to_weight  (kind: str, order: Tuple[int, ...], blocks: Any, y: Any) -> Union[numpy.ndarray, jax.jaxlib._jax.Array]   [from t3toolbox.backend.jets]
+  - REMOVED data_metric  (r: Any, weight: Optional[Any], minibatch_scale: Optional[Any]) -> Any   [from t3toolbox.backend.jets]
+  - REMOVED derivative_weight_to_taylor_weight  (kind: str, order: Tuple[int, ...], weight: Any) -> Any   [from t3toolbox.backend.jets]
+  - REMOVED prepare_derivative_data  (kind: str, order: Tuple[int, ...], y: Any, weight: Optional[Any] = None, validation: Optional[Any] = None) -> Tuple[Any, Any, Optional[Any]]   [from t3toolbox.backend.jets]
+== t3toolbox.backend.jets
+  - REMOVED blocks_to_weight  (kind: str, order: Tuple[int, ...], blocks: Any, y: Any) -> Union[numpy.ndarray, jax.jaxlib._jax.Array]
+  - REMOVED data_metric  (r: Any, weight: Optional[Any], minibatch_scale: Optional[Any]) -> Any
+  - REMOVED derivative_weight_to_taylor_weight  (kind: str, order: Tuple[int, ...], weight: Any) -> Any
+  - REMOVED prepare_derivative_data  (kind: str, order: Tuple[int, ...], y: Any, weight: Optional[Any] = None, validation: Optional[Any] = None) -> Tuple[Any, Any, Optional[Any]]

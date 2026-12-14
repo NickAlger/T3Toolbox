@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The sampling engine's graph, restated by site</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 66rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+table.graph { font-size: .85rem; }
+table.graph td, table.graph th { padding: .3rem .5rem; }
+tr.rd td { background: #e6f0fb !important; }
+tr.df td { background: #fdf1d8 !important; }
+tr.bt td { background: #fbe3e3 !important; }
+.key span { display: inline-block; padding: .05rem .5rem; margin-right: .6rem; border: 1px solid #cfcfc8; font-size: .88rem; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>The sampling engine's graph, restated by site</h1>
+<p class="meta">For Nick. 2026-12-11, revision 2: a term is omitted only where a core does not exist; the
+store name <code>G</code> is settled. The engine's declared graph rewritten for the decided design: a frame with
+<code>d − 1</code> left and right cores, the point passed as centers, every environment indexed by its site. Nothing in
+the library is changed. The working document for the implementer is <a href="GRAPH.md">GRAPH.md</a>; the numerical
+check is <a href="check_graph.py">check_graph.py</a>.</p>
+
+<p class="ask"><strong>What I need from you:</strong> a reading of the graph table, and an answer to the four
+questions at the end (<a href="#questions">Q1–Q4</a>), and Q5, added after the audit of unused entries. The one with most weight is Q1: how the language states that no
+entry is computed through a core the frame does not have. The rest are small.</p>
+
+<nav>
+<a href="#summary">Summary</a>
+<a href="#stores">Stores</a>
+<a href="#defs">Definitions</a>
+<a href="#graph">Graph table</a>
+<a href="#types">Types that change</a>
+<a href="#language">Language</a>
+<a href="#check">Check</a>
+<a href="#fit">Did not fit</a>
+<a href="#junk">Unused entries</a>
+<a href="#questions">Questions</a>
+</nav>
+
+<h2 id="summary">Summary</h2>
+<p>No row of the graph is added or removed. Of the 58 rows of the probe graph on a frame (its twins included), 14
+change what they read or need, mostly because the base point's cores are read as one store of <code>d</code> cores,
+<code>G</code>; 9 more keep their reads and change their definition: the chains get <code>d</code> entries indexed by
+site, and three frame rows lose a term where a core does not exist. 35 are unchanged. The apply kind's output and its <code>Jp</code> become the closing step at
+site <code>d − 1</code>. The T3 graph is derived from the frame graph as today, plus one store rename.</p>
+<p>The rule language keeps its row format. It needs three things: stores that say which sites they cover; one new
+driver for the closing step; and a rule that a term reading a core its store does not cover is omitted, which applies
+to three rows. Zero starts stay as they are today. Every
+restated variable agrees with today's engine on its overlapping range, and <code>z</code> and <code>Jp</code> agree
+with dense contractions, to <code>2e-14</code> (119 comparisons, boundary legs of size 2 and 3, at <code>d = 4</code>,
+and also at <code>d = 1, 2</code>).</p>
+
+<h2 id="stores">The stores, per kind of call</h2>
+<pre><code>site i          0        1        2       ...      d-1
+frame   L(i)    L[0]     L[1]     L[2]    ...      (none)        L: d-1 cores, sites 0..d-2
+        R(i)    (none)   R[0]     R[1]    ...      R[d-2]        R: d-1 cores, sites 1..d-1
+        U, D, the coordinates, the centers:  one per site
+point   G(i)    L[0]     L[1]     L[2]    ...      Hc[d-1]       the base point as a T3, x.to_t3()
+
+a left sweep steps through sites 0..d-2;  a right sweep through d-1..1;  a site row reads 0..d-1</code></pre>
+<table>
+<thead><tr><th>Call</th><th>Stores, with entries</th><th>Left sweep reads</th><th>Right sweep reads</th><th>Site rows read</th></tr></thead>
+<tbody>
+<tr><td>frame</td><td><code>D</code>, <code>U</code> (<code>d</code>); <code>L</code>, <code>R</code> (<code>d − 1</code>); <code>centers = (Vc, Hc)</code>, coordinates <code>(V, H)</code>, raw direction <code>(D_dot, G_dot)</code> (<code>d</code>)</td><td><code>L</code>, all of it</td><td><code>R</code>, all of it</td><td><code>U</code>, <code>D</code>, the coordinates</td></tr>
+<tr><td>the base point as a T3, inside a frame call</td><td><code>G = (L[0], …, L[d−2], Hc[d−1])</code> (<code>d</code>), made at entry from the frame and <code>centers</code></td><td><code>L</code>: the frame's own</td><td><code>G(1…d−1)</code> = <code>L[1…d−2], Hc[d−1]</code></td><td><code>G</code> at every site</td></tr>
+<tr><td>T3 <code>(B, G)</code></td><td><code>D = B</code>, <code>G</code> (<code>d</code>)</td><td><code>G(0…d−2)</code></td><td><code>G(1…d−1)</code></td><td><code>G</code> at every site</td></tr>
+</tbody>
+</table>
+<p><strong>Decided:</strong> the base point's TT cores are the T3's <code>G</code> (your word of 2026-12-11). Its one
+visible consequence: the raw direction's second element is named <code>G_dot</code>, today <code>L_dot</code>, in the
+same shapes. Every sweep starts from the ones vector (or zero vector) of the boundary leg it starts on, read off
+<code>U</code> or the T3's <code>G</code>, never off the swept store.</p>
+<p><strong>Where a step would read a core that does not exist</strong>, searched over every row of the three kinds:</p>
+<table>
+<thead><tr><th>Row</th><th>Kinds</th><th>Where</th><th>The term that would read the missing core</th></tr></thead>
+<tbody>
+<tr><td><code>mu_R_dot</code> (left sweep over <code>R</code>)</td><td>all</td><td>its step at site 0</td><td>the carry term, through <code>R(0)</code></td></tr>
+<tr><td>the frame's <code>nu_L_dot</code> (right sweep over <code>L</code>)</td><td>all</td><td>its step at site <code>d − 1</code></td><td>the carry term, through <code>L(d−1)</code></td></tr>
+<tr><td>the frame's <code>eta_D_dot</code> (site row)</td><td>all</td><td>sites 0 and <code>d − 1</code></td><td>the <code>R(0)</code> term; the <code>L(d−1)</code> term</td></tr>
+<tr><td><code>Jp</code>, frame route (closing step)</td><td>apply, entries</td><td><code>d = 1</code> only</td><td>the carry term, through <code>R(0)</code></td></tr>
+</tbody>
+</table>
+<p>In each, the term's chain factor is <code>mu_R_dot[0]</code> or <code>nu_L_dot[d−1]</code>, which is zero, so
+omitting it is exact. Every other sweep from zero (tilde, tilde-dot, raw dot, the twins) steps only through cores that
+exist and keeps an ordinary zero start, as today.</p>
+
+<h2 id="defs">The definitions</h2>
+<p><code>X(i)</code> is the core of store <code>X</code> at site <code>i</code>. <code>1_l</code>, <code>1_r</code>
+are the ones vectors of the left and right boundary legs, any size; <code>0_l</code>, <code>0_r</code> the zero
+vectors there. The terms are today's <code>mu_term</code>, <code>nu_term</code>, <code>eta_term</code>. "Missing core"
+marks the only places a term is omitted.</p>
+<pre><code>FRAME CALL
+xi[i]  = D[i]·w[i]
+mu[0]   = 1_l     mu[i+1] = mu_term(mu[i], L(i), xi[i])                 i = 0..d-2
+nu[d-1] = 1_r     nu[i-1] = nu_term(R(i), xi[i], nu[i])                 i = d-1..1
+eta[i] = eta_term(mu[i], U[i], nu[i])
+z[i]   = eta[i]·Vc[i]                                       probe
+z      = Σ mu_term(mu[d-1], Hc[d-1], xi[d-1])               apply, entries: the closing step
+
+mu_tilde[0] = 0_l     mu_tilde[i+1] = mu_term(mu_tilde[i], L(i), xi[i]) + mu_term(mu[i], L(i), xi_tilde[i])
+nu_tilde[d-1] = 0_r   nu_tilde[i-1] = nu_term(R(i), xi[i], nu_tilde[i]) + nu_term(R(i), xi_tilde[i], nu[i])
+apply: nu_tilde[d-1] = w_tilde·1_r,   nu_tilde[i-1] = nu_term(R(i), xi[i], nu_tilde[i])
+
+s[i] = mu_term(mu[i], H[i], xi[i]) + mu_term(mu[i], U[i], xi_U_dot[i])         the direction at site i
+t[i] = nu_term(H[i], xi[i], nu[i]) + nu_term(U[i], xi_U_dot[i], nu[i])
+mu_R_dot[0] = 0_l     (an empty sum: no site left of site 0 to hold the direction)
+mu_R_dot[i+1] = mu_term(mu_R_dot[i], R(i), xi[i]) + s[i]     missing core at i = 0: mu_R_dot[1] = s[0]
+nu_L_dot[d-1] = 0_r   (an empty sum)
+nu_L_dot[i-1] = nu_term(L(i), xi[i], nu_L_dot[i]) + t[i]     missing core at i = d-1: nu_L_dot[d-2] = t[d-1]
+eta_D_dot[i] = eta_term(mu_R_dot[i], R(i), nu[i])           sites 1..d-1  (missing core at 0)
+             + eta_term(mu[i], H[i], nu[i])                  every site
+             + eta_term(mu[i], L(i), nu_L_dot[i])            sites 0..d-2  (missing core at d-1)
+Jp[i] = eta_D_dot[i]·D[i] + eta[i]·V[i]                                       probe
+Jp    = Σ [ mu_term(mu_R_dot[d-1], R(d-1), xi[d-1]) + s[d-1] ]    apply: the closing step (d = 1: missing core)
+
+THE BASE POINT AS A T3 (G = L[0..d-2], Hc[d-1]; mu and mu_tilde are the frame's)
+nu_L[d-1] = 1_r       nu_L[i-1] = nu_term(G[i], xi[i], nu_L[i])
+eta_D[i] = eta_term(mu[i], G[i], nu_L[i])
+raw direction (D_dot, G_dot):  a[i], b[i] its sources at site i, as s, t with G_dot over xi and G over xi_dot
+mu_dot[0] = 0_l       mu_dot[i+1]   = mu_term(mu_dot[i], L(i), xi[i]) + a[i]
+nu_L_dot[d-1] = 0_r   nu_L_dot[i-1] = nu_term(G[i], xi[i], nu_L_dot[i]) + b[i]
+tilde, tilde-dot:  today's terms with the index shifted
+
+T3 CALL (B, G): the rows above with D = B, the left sweeps over G(0..d-2), nu_L named nu, eta_D named eta</code></pre>
+
+<table>
+<thead><tr><th>Chain</th><th>Start</th><th>Sweeps</th><th>Size of entry <code>i</code></th><th>Equals today's</th></tr></thead>
+<tbody>
+<tr><td><code>mu</code>, <code>mu_tilde</code>, <code>mu_dot</code>, <code>mu_tilde_dot</code></td><td><code>1_l</code> or <code>0_l</code></td><td><code>L</code> (T3: <code>G(0…d−2)</code>)</td><td><code>left_ranks[i]</code></td><td>entry <code>i</code>; today's last goes</td></tr>
+<tr><td><code>nu</code>, <code>nu_tilde</code></td><td><code>1_r</code>, <code>0_r</code>, or the seed times <code>1_r</code> (apply)</td><td><code>R</code></td><td><code>right_ranks[i]</code></td><td>entry <code>i + 1</code>; today's first goes</td></tr>
+<tr><td><code>nu_L</code>, <code>nu_L_tilde</code>, <code>nu_L_dot</code>, <code>nu_L_tilde_dot</code></td><td>as <code>nu</code></td><td><code>G(1…d−1)</code>; the frame's <code>nu_L_dot</code> over <code>L</code></td><td><code>left_ranks[i+1]</code>; <code>right_ranks[d−1]</code> at <code>d − 1</code></td><td>entry <code>i + 1</code></td></tr>
+<tr><td><code>mu_R_dot</code></td><td><code>0_l</code></td><td><code>R</code></td><td><code>right_ranks[i−1]</code>; <code>left_ranks[0]</code> at <code>0</code></td><td>entry <code>i</code></td></tr>
+<tr><td>on a T3 call, every left chain / right chain</td><td></td><td></td><td><code>r[i]</code> / <code>r[i+1]</code> (the T3's bond ranks)</td><td><code>i</code> / <code>i + 1</code></td></tr>
+</tbody>
+</table>
+<p><code>mu_R_dot[0]</code> and the frame's <code>nu_L_dot[d−1]</code> stay as entries: each is an empty sum (the
+environment of an end site holding a switched core beyond the end), the zero vector on the boundary leg.</p>
+<p>The entries that go (today's <code>mu[d]</code>, <code>nu[0]</code>, <code>nu_L[0]</code>, and the dot chains'
+end entries) are each the whole network contracted through a carrier. The two that something read are now closing
+steps: apply's <code>z</code> and <code>Jp</code>.</p>
+
+<h2 id="graph">The graph table: the probe kind on a frame</h2>
+<p class="key">Rows: <span style="background:#e6f0fb">reads changed</span><span style="background:#fdf1d8">definition
+changed</span><span style="background:#fbe3e3">both</span> no colour: unchanged. "index": <code>d</code> entries by site.
+"missing core": a term that would read a core the store does not cover is omitted (Q1). Needs: <code>cen</code> = <code>centers</code>, <code>var</code> =
+<code>variations</code>, <code>cor</code> = <code>core_directions</code>.</p>
+<table class="graph">
+<thead><tr><th>Variable</th><th>Driver</th><th>Step</th><th>Reads</th><th>Needs</th><th>K</th><th>Start</th><th>What changed</th></tr></thead>
+<tbody>
+<tr><td><code>xi</code></td><td>site</td><td><code>xi_step</code></td><td><code>D, w</code></td><td></td><td>no</td><td></td><td></td></tr>
+<tr class="df"><td><code>mu</code></td><td>left</td><td><code>mu_step</code></td><td><code>L, xi</code></td><td></td><td>no</td><td>ones</td><td>index</td></tr>
+<tr class="df"><td><code>nu</code></td><td>right</td><td><code>nu_step</code></td><td><code>R, xi</code></td><td></td><td>no</td><td>ones</td><td>index: new <code>[i]</code> = old <code>[i+1]</code></td></tr>
+<tr class="bt"><td><code>nu_L</code></td><td>right</td><td><code>nu_step</code></td><td><code>G, xi</code></td><td>cen</td><td>no</td><td>ones</td><td><code>L</code> → <code>G</code>; index</td></tr>
+<tr><td><code>eta</code></td><td>site</td><td><code>eta_step</code></td><td><code>mu, U, nu</code></td><td></td><td>no</td><td></td><td>(reads <code>nu[i]</code>: same array as before)</td></tr>
+<tr class="rd"><td><code>eta_D</code></td><td>site</td><td><code>eta_step</code></td><td><code>mu, G, nu_L</code></td><td>cen</td><td>no</td><td></td><td><code>L</code> → <code>G</code></td></tr>
+<tr class="rd"><td><code>z</code></td><td>site</td><td><code>z_step</code></td><td><code>eta, Vc</code></td><td>cen</td><td>no</td><td></td><td>needs <code>centers</code> (today <code>Vc</code>)</td></tr>
+<tr class="rd"><td><code>z</code></td><td>site</td><td><code>z_step</code></td><td><code>eta_D, D</code></td><td><code>_corewise</code></td><td>no</td><td></td><td>the T3 graph's route only (Q4)</td></tr>
+<tr><td><code>r</code>, <code>f</code>, <code>r_block_sumsq</code>, <code>w_tilde</code></td><td>whole</td><td>as today</td><td></td><td></td><td>no</td><td></td><td></td></tr>
+<tr><td><code>xi_tilde</code></td><td>site</td><td><code>xi_tilde_step</code></td><td><code>D, w_tilde</code></td><td></td><td>no</td><td></td><td></td></tr>
+<tr class="df"><td><code>mu_tilde</code></td><td>left</td><td><code>mu_tilde_step</code></td><td><code>L, mu, xi, xi_tilde</code></td><td></td><td>no</td><td>zeros</td><td>index</td></tr>
+<tr class="df"><td><code>nu_tilde</code></td><td>right</td><td><code>nu_tilde_step</code></td><td><code>R, nu, xi, xi_tilde</code></td><td></td><td>no</td><td>zeros</td><td>index</td></tr>
+<tr><td><code>eta_tilde</code>, <code>_eta_tilde_top</code></td><td>site</td><td><code>eta_tilde_step</code>, <code>…_top_step</code></td><td><code>mu_tilde, mu, U, nu_tilde, nu</code> (, <code>w</code>)</td><td></td><td>no</td><td></td><td></td></tr>
+<tr class="bt"><td><code>nu_L_tilde</code></td><td>right</td><td><code>nu_tilde_step</code></td><td><code>G, nu_L, xi, xi_tilde</code></td><td>cen</td><td>no</td><td>zeros</td><td><code>L</code> → <code>G</code>; index</td></tr>
+<tr class="rd"><td><code>eta_D_tilde</code>, <code>_eta_D_tilde_top</code></td><td>site</td><td><code>eta_tilde_step</code>, <code>…_top_step</code></td><td><code>mu_tilde, mu, G, nu_L_tilde, nu_L</code> (, <code>w</code>)</td><td>cen</td><td>no</td><td></td><td><code>L</code> → <code>G</code></td></tr>
+<tr><td><code>V_tilde</code> (two routes), <code>H_tilde</code> (two routes), <code>g</code></td><td>site, whole</td><td>as today</td><td>as today</td><td></td><td>no</td><td></td><td></td></tr>
+<tr><td><code>xi_U_dot</code></td><td>site</td><td><code>xi_dot_step</code></td><td><code>V, w</code></td><td>var</td><td>yes</td><td></td><td></td></tr>
+<tr class="df"><td><code>mu_R_dot</code></td><td>left</td><td><code>mu_dot_step</code></td><td><code>R, mu, xi, xi_U_dot, U, H</code></td><td>var</td><td>yes</td><td>zeros</td><td>missing core: no carry term at site 0</td></tr>
+<tr class="df"><td><code>_frame.nu_L_dot</code></td><td>right</td><td><code>nu_dot_step</code></td><td><code>L, nu, xi, xi_U_dot, U, H</code></td><td>var</td><td>yes</td><td>zeros</td><td>index; missing core: no carry term at site <code>d − 1</code></td></tr>
+<tr class="df"><td><code>_frame.eta_D_dot</code></td><td>site</td><td><code>eta_dot_step</code></td><td><code>mu_R_dot, R, mu, H, L, _frame.nu_L_dot, nu</code></td><td>var</td><td>yes</td><td></td><td>missing cores: no <code>R(0)</code> term at site 0, no <code>L(d−1)</code> term at <code>d − 1</code></td></tr>
+<tr><td><code>xi_dot</code></td><td>site</td><td><code>xi_dot_step</code></td><td><code>D_dot, w</code></td><td>cor</td><td>yes</td><td></td><td></td></tr>
+<tr class="rd"><td><code>mu_dot</code></td><td>left</td><td><code>mu_dot_step</code></td><td><code>L, mu, xi, xi_dot, L, G_dot</code></td><td>cor</td><td>yes</td><td>zeros</td><td><code>L_dot</code> → <code>G_dot</code></td></tr>
+<tr class="bt"><td><code>_raw.nu_L_dot</code></td><td>right</td><td><code>nu_dot_step</code></td><td><code>G, nu_L, xi, xi_dot, G, G_dot</code></td><td>cor, cen</td><td>yes</td><td>zeros</td><td><code>L</code> → <code>G</code>; index</td></tr>
+<tr class="rd"><td><code>_raw.eta_D_dot</code></td><td>site</td><td><code>eta_dot_step</code></td><td><code>mu_dot, G, mu, G_dot, G, _raw.nu_L_dot, nu_L</code></td><td>cor, cen</td><td>yes</td><td></td><td><code>L</code> → <code>G</code></td></tr>
+<tr><td><code>nu_L_dot</code>, <code>eta_D_dot</code> (route rows, four)</td><td>whole</td><td><code>identity_step</code></td><td>the private nodes</td><td>cor / var</td><td>yes</td><td></td><td></td></tr>
+<tr><td><code>Jp</code> (two routes), <code>Jp_norm_sq</code></td><td>site, whole</td><td>as today</td><td>as today</td><td>var / cor</td><td>yes</td><td></td><td></td></tr>
+<tr><td><code>xi_tilde_dot</code></td><td>site</td><td><code>xi_tilde_dot_step</code></td><td><code>D_dot, w_tilde</code></td><td>cor</td><td>yes</td><td></td><td></td></tr>
+<tr class="rd"><td><code>mu_tilde_dot</code></td><td>left</td><td><code>mu_tilde_dot_step</code></td><td><code>L, mu_dot, mu_tilde, mu, xi_tilde_dot, xi_dot, xi_tilde, xi, G_dot</code></td><td>cor</td><td>yes</td><td>zeros</td><td><code>L_dot</code> → <code>G_dot</code></td></tr>
+<tr class="bt"><td><code>nu_L_tilde_dot</code></td><td>right</td><td><code>nu_tilde_dot_step</code></td><td><code>G, _raw.nu_L_dot, nu_L_tilde, nu_L, …, G_dot</code></td><td>cor, cen</td><td>yes</td><td>zeros</td><td><code>L</code> → <code>G</code>; index</td></tr>
+<tr class="rd"><td><code>eta_D_tilde_dot</code>, <code>_eta_D_tilde_dot_top</code></td><td>site</td><td><code>eta_tilde_dot_step</code>, <code>…_top_step</code></td><td><code>…, G, …, G_dot</code> (, <code>w</code>)</td><td>cor, cen</td><td>yes</td><td></td><td><code>L</code> → <code>G</code></td></tr>
+<tr><td><code>V_tilde_dot</code>, <code>H_tilde_dot</code>, <code>Kp</code>, <code>JtJp_seed</code></td><td>site, whole</td><td>as today</td><td>as today</td><td>cor / none</td><td>yes</td><td></td><td></td></tr>
+<tr class="df"><td><code>_Jp.mu_tilde</code>, <code>_Jp.nu_tilde</code></td><td>left, right</td><td>as <code>mu_tilde</code>, <code>nu_tilde</code></td><td>with <code>_Jp.xi_tilde</code></td><td></td><td>yes</td><td>zeros</td><td>as their bases</td></tr>
+<tr><td><code>_Jp.xi_tilde</code>, <code>_Jp.eta_tilde_top</code>, <code>_Jp.V_tilde</code>, <code>_Jp.H_tilde</code>, <code>JtJp</code> (three routes)</td><td></td><td>as today</td><td></td><td></td><td>yes</td><td></td><td></td></tr>
+</tbody>
+</table>
+<p>Grouped rows (one table row for several graph rows) are unchanged rows, or rows with the same change. The full
+table, one row per graph row, is <a href="GRAPH.md">GRAPH.md §2.1</a>.</p>
+
+<h3>The apply kind's own rows</h3>
+<table class="graph">
+<thead><tr><th>Variable</th><th>Driver</th><th>Step</th><th>Reads</th><th>Needs</th><th>K</th><th>Start</th><th>What changed</th></tr></thead>
+<tbody>
+<tr class="bt"><td><code>z</code></td><td><strong>close</strong></td><td><code>mu_step</code></td><td><code>mu, G, xi</code></td><td>cen</td><td>no</td><td></td><td>the step at site <code>d − 1</code>, summed over the right boundary leg; today <code>close_step(mu[d])</code>; new driver (Q2)</td></tr>
+<tr class="df"><td><code>nu_tilde</code></td><td>right</td><td><code>nu_step</code></td><td><code>R, xi</code></td><td></td><td>no</td><td>w_tilde</td><td>index</td></tr>
+<tr class="bt"><td><code>nu_L_tilde</code></td><td>right</td><td><code>nu_step</code></td><td><code>G, xi</code></td><td>cen</td><td>no</td><td>w_tilde</td><td><code>L</code> → <code>G</code>; index</td></tr>
+<tr class="rd"><td><code>eta_D_tilde</code>, <code>_eta_D_tilde_top</code></td><td>site</td><td><code>eta_step</code>, <code>eta_top_step</code></td><td><code>mu, G, nu_L_tilde</code> (, <code>w</code>)</td><td>cen</td><td>no</td><td></td><td><code>L</code> → <code>G</code></td></tr>
+<tr class="bt"><td><code>Jp</code></td><td><strong>close</strong></td><td><code>mu_dot_step</code></td><td><code>mu_R_dot, R, mu, xi, xi_U_dot, U, H</code></td><td>var</td><td>yes</td><td></td><td>the dot sweep's step at site <code>d − 1</code> (reads <code>R[d−2]</code>), summed; missing core at <code>d = 1</code></td></tr>
+<tr class="bt"><td><code>Jp</code></td><td><strong>close</strong></td><td><code>mu_dot_step</code></td><td><code>mu_dot, G, mu, xi, xi_dot, G, G_dot</code></td><td>cor, cen</td><td>yes</td><td></td><td>the same at the base point</td></tr>
+<tr class="bt"><td><code>nu_L_tilde_dot</code></td><td>right</td><td><code>nu_dot_step</code></td><td><code>G, nu_L_tilde, xi, xi_dot, G, G_dot</code></td><td>cor, cen</td><td>yes</td><td>zeros</td><td><code>L</code> → <code>G</code>; index</td></tr>
+<tr class="rd"><td><code>eta_D_tilde_dot</code>, <code>_eta_D_tilde_dot_top</code></td><td>site</td><td><code>eta_dot_step</code>, <code>…_top_step</code></td><td><code>mu_dot, G, mu, G_dot, G, nu_L_tilde_dot, nu_L_tilde</code> (, <code>w</code>)</td><td>cor, cen</td><td>yes</td><td></td><td><code>L</code> → <code>G</code></td></tr>
+<tr class="df"><td><code>_Jp.nu_tilde</code></td><td>right</td><td><code>nu_step</code></td><td><code>R, xi</code></td><td></td><td>yes</td><td>JtJp_seed</td><td>index</td></tr>
+<tr><td><code>eta_tilde</code>, <code>_eta_tilde_top</code>, <code>V_tilde</code>, <code>H_tilde</code>, <code>g</code>, <code>V_tilde_dot</code>, <code>H_tilde_dot</code>, <code>Kp</code>, <code>JtJp_seed</code>, the other twins, <code>JtJp</code></td><td></td><td>as today</td><td>as today</td><td></td><td></td><td></td><td></td></tr>
+</tbody>
+</table>
+<p><strong>Entries</strong> changes nothing of its own: it is derived from apply's rows by today's table of steps, and
+the <code>close</code> rows read no input. <strong>The T3 graph</strong> is derived as today (drop the rows that read
+<code>U</code>, <code>R</code>, <code>V</code>, <code>H</code>, <code>Vc</code>, <code>Hc</code> or a frame node; rename
+<code>nu_L</code> to <code>nu</code>, <code>eta_D</code> to <code>eta</code>, …), with three additions: the store
+<code>L</code> is renamed <code>G</code> in the reads, so <code>mu</code> is one row on both calls; the need
+<code>centers</code> is removed; the <code>z</code> route through <code>eta_D</code> is its own (Q3).</p>
+
+<h2 id="types">Public variables whose type changes</h2>
+<table>
+<thead><tr><th>Variable</th><th>Call</th><th>Entries</th><th>What index <code>i</code> means</th><th>Size of entry <code>i</code></th></tr></thead>
+<tbody>
+<tr><td><code>mu</code>, <code>mu_tilde</code>, <code>mu_dot</code>, <code>mu_tilde_dot</code></td><td>frame, T3</td><td><code>d + 1</code> → <code>d</code></td><td>bond <code>i</code> → left environment of site <code>i</code> (same arrays; the last goes)</td><td>unchanged</td></tr>
+<tr><td><code>nu</code>, <code>nu_tilde</code></td><td>frame</td><td><code>d + 1</code> → <code>d</code></td><td>right environment of site <code>i</code>: new <code>[i]</code> = old <code>[i+1]</code></td><td><code>right_ranks[i]</code></td></tr>
+<tr><td><code>nu_L</code>, <code>nu_L_tilde</code>, <code>nu_L_dot</code>, <code>nu_L_tilde_dot</code></td><td>frame</td><td><code>d + 1</code> → <code>d</code></td><td>as <code>nu</code></td><td><code>left_ranks[i+1]</code>; <code>right_ranks[d−1]</code> at the end</td></tr>
+<tr><td><code>mu_R_dot</code></td><td>frame</td><td><code>d + 1</code> → <code>d</code></td><td>as <code>mu</code></td><td><code>right_ranks[i−1]</code>; <code>left_ranks[0]</code> at <code>0</code></td></tr>
+<tr><td colspan="5"><strong>A line SPEC §5 got wrong.</strong> It gives every chain the sizes <code>left_ranks[i]</code> and <code>right_ranks[i]</code>. That holds for <code>mu[i]</code> and <code>nu[i]</code>, the chains in their own basis. A chain in the other basis (<code>nu_L</code>, <code>mu_R_dot</code> and their grades) has the neighbouring site's size, and the boundary leg at its end, as in the two rows above.</td></tr>
+<tr><td><code>nu</code>, <code>nu_tilde</code>, <code>nu_dot</code>, <code>nu_tilde_dot</code></td><td>T3</td><td><code>d + 1</code> → <code>d</code></td><td>new <code>[i]</code> = old <code>[i+1]</code></td><td><code>r[i+1]</code></td></tr>
+<tr><td><code>z</code></td><td>frame, every kind</td><td>unchanged</td><td></td><td>needs <code>centers</code> (today the probe kind's ran without <code>Vc</code>, through the carrier, and apply's needed nothing)</td></tr>
+<tr><td>arguments</td><td>frame</td><td colspan="3"><code>Vc=</code> → <code>centers=(Vc, Hc)</code>; <code>core_directions = (D_dot, G_dot)</code>, today <code>(D_dot, L_dot)</code>, same shapes</td></tr>
+</tbody>
+</table>
+<p><code>HeldVariables</code>: these thirteen fields go from <code>len=d+1</code> to <code>len=d</code>; no field is added
+or removed. The blocks keep their shapes. One consequence for the docs page: a cut at edge <code>e</code> now pairs
+<code>mu[e+1]</code> with <code>nu_L[e]</code>, two different indices, where today one bond index named both sides.</p>
+
+<h2 id="language">What the rule language needs</h2>
+<table>
+<thead><tr><th>Part</th><th>Today</th><th>Restated</th></tr></thead>
+<tbody>
+<tr><td>Row format</td><td><code>(name, step, reads, needs, carries_K, start)</code></td><td>unchanged</td></tr>
+<tr><td>A store read</td><td>every store has <code>d</code> cores; bond variables offset by letter (<code>_BOND_OFFSET</code>: <code>mu</code> 0, <code>nu</code> 1)</td><td>a store declares the sites it covers (<code>L</code> 0…<code>d</code>−2, <code>R</code> 1…<code>d</code>−1, the rest all); every chain is read at entry <code>i</code> at site <code>i</code>; the offsets go</td></tr>
+<tr><td>Left and right drivers</td><td><code>d</code> steps, start joined: <code>d + 1</code> bonds</td><td><code>d − 1</code> steps, start is entry 0 (left) or <code>d − 1</code> (right): <code>d</code> entries</td></tr>
+<tr><td>Start size and mask</td><td>off the swept store's end core</td><td>off the boundary leg, read off <code>U</code> (or the T3's <code>G</code>); any size</td></tr>
+<tr><td>The closing contraction</td><td><code>whole</code> row, <code>close_step</code> sums <code>mu[d]</code></td><td>new driver <code>close</code>: the row's step at site <code>d − 1</code> on entry <code>d − 1</code> of a left chain, summed over the right boundary leg (Q3)</td></tr>
+<tr><td>A zero start</td><td><code>zeros</code>: an array of zeros, multiplied like any other</td><td>unchanged</td></tr>
+<tr><td>A missing core</td><td>none: every store has <code>d</code> cores (two are carriers)</td><td>a term of a step that reads a store at a site it does not cover is omitted: three rows, and apply's frame <code>Jp</code> at <code>d = 1</code> (Q1)</td></tr>
+<tr><td>Needs</td><td><code>Vc</code> on one <code>z</code> route</td><td><code>centers</code> on each row that reads <code>Vc</code>, <code>Hc</code> or <code>G</code>; others get it through the closure, which names the chain when it is missing</td></tr>
+<tr><td>Steps</td><td></td><td>no step added or removed; <code>mu_dot_step</code>, <code>nu_dot_step</code>, <code>eta_dot_step</code> omit a term whose core is missing; <code>close_step</code> takes one array</td></tr>
+<tr><td>Uniform layout</td><td>masks by bond</td><td>masks by site; starts masked by <code>left[0]</code>, <code>right[d−1]</code>; for the three rows of Q1 only, the first step of the sweep runs before its scan and the site row runs as three maps (site 0, the middle, site <code>d − 1</code>); widths, Q4</td></tr>
+</tbody>
+</table>
+<p>A zero start multiplied through a core that exists stays as today: the tilde, tilde-dot and raw dot chains change
+only in their index.</p>
+
+<h2 id="check">The check</h2>
+<p><a href="check_graph.py">check_graph.py</a> computes every chain and output above by its recurrence in plain numpy
+and compares with today's engine on the same data with the carriers put back (<code>L_old = L ⧺ Hc[d−1]</code>,
+<code>R_old = Hc[0] ⧺ R</code>), entry by entry under the mapping of the table above. Random stores, no orthogonality;
+<code>d = 4</code>, every size different, boundary legs 2 and 3; stacks <code>W = (3,)</code>, <code>K = (2,)</code>,
+<code>C = (2,)</code>. Also run at <code>d = 1</code> and <code>d = 2</code>. It runs two ways, with identical results:
+with ordinary zero starts and only missing cores omitted (Q1 (A), <code>--ordinary</code>), and with the broader rule
+of my first draft (C).</p>
+<table>
+<thead><tr><th>Group</th><th>Comparisons at <code>d = 4</code></th><th>Worst relative difference</th></tr></thead>
+<tbody>
+<tr><td>probe, frame: plain, tilde, frame dot, <code>z</code> (both routes), <code>Jp</code>, <code>JtJp</code></td><td>28</td><td>1.0e-15</td></tr>
+<tr><td>probe, the base point as a T3: raw dot, tilde-dot, <code>Kp</code> blocks, raw <code>Jp</code></td><td>11</td><td>6.6e-16</td></tr>
+<tr><td>apply, frame: <code>z</code> and <code>Jp</code> as closing steps, the tilde chains, <code>JtJp</code></td><td>18</td><td>1.6e-15</td></tr>
+<tr><td>apply, the base point as a T3</td><td>8</td><td>9.4e-16</td></tr>
+<tr><td>entries, frame: <code>z</code>, <code>g</code>, <code>Jp</code>, <code>JtJp</code>, <code>mu</code>, <code>nu</code></td><td>8</td><td>5.5e-16</td></tr>
+<tr><td>probe and apply on a T3 with tails: the whole T3 graph incl. <code>g</code>, <code>Jp</code>, <code>Kp</code></td><td>37</td><td>9.4e-16</td></tr>
+<tr><td>dense: <code>z</code>, <code>Jp</code> of probe and apply, on a genuine frame and on a T3 with tails</td><td>9</td><td>1.6e-14</td></tr>
+</tbody>
+</table>
+<p>Not checked: jets; the uniform layout (masks, widths, the split maps); weights other than ones; held variables;
+<code>sum_over_samples=False</code>; <code>JtJp</code> on a T3 call. The genuine frame of the dense anchors has boundary
+size 1; tails on a frame were checked against today's engine only.</p>
+
+<h2 id="fit">Where the decided design did not quite fit</h2>
+<table>
+<thead><tr><th>Decision</th><th>What turned up</th><th>Where it goes</th></tr></thead>
+<tbody>
+<tr><td>"No new store and no name to choose" (decision 2)</td><td>The rows still need a name for the base point's <code>d</code> TT cores, since <code>L</code> now has <code>d − 1</code>. Settled 2026-12-11: the T3's <code>G</code>; the raw direction becomes <code>G_dot</code>.</td><td>decided; in the body</td></tr>
+<tr><td>"No entry is computed through a core the frame does not have"</td><td>Besides the two dot sweeps the decision names, the frame's <code>eta_D_dot</code> meets the same missing cores at its end sites, and apply's frame <code>Jp</code> at <code>d = 1</code>. Nothing else does.</td><td>Q1</td></tr>
+<tr><td>"<code>d</code> entries each, sizes <code>left_ranks[i]</code> and <code>right_ranks[i]</code>" (SPEC §5)</td><td>True of <code>mu</code> and <code>nu</code> only; see the types table.</td><td>SPEC §5 wants a line</td></tr>
+<tr><td>Uniform: masks by site, boundary any size (SPEC §6)</td><td>The boundary entries of the other-basis chains sit in the other basis's padded width, which today held them only because the carriers were in the stores.</td><td>Q4</td></tr>
+</tbody>
+</table>
+
+<h2 id="junk">Unused entries</h2>
+<p>Your question: is any entry of any internal variable computed and never used by an output on the exterior
+(<code>z</code>, <code>g</code>, <code>Jp</code>, <code>JtJp</code>, <code>Kp</code> and what is made from them)?
+<a href="audit_junk.py">audit_junk.py</a> answers it mechanically. It perturbs each entry right after it is computed,
+recomputes everything downstream, and records which outputs change. It covers probe, apply and entries; frame calls
+with <code>variations</code>, with <code>core_directions</code> and with both, and T3 calls; <code>d = 4, 2, 1</code>,
+boundary legs 2 and 3. Full tables: <a href="GRAPH.md">GRAPH.md §9</a>.</p>
+<table>
+<thead><tr><th>Graph</th><th>Unused entries (computed by the closure, changing no output)</th><th>What follows</th></tr></thead>
+<tbody>
+<tr><td>today's (cross-check, today's engine)</td><td><code>mu[d]</code> on probe; <code>nu[0]</code> wherever computed (on apply and entries through <code>nu_tilde[0]</code>); and the same ends of every grade: <code>mu_tilde[d]</code>, <code>mu_dot[d]</code>, <code>mu_R_dot[d]</code>, <code>nu_L[0]</code>, <code>nu_L_tilde[0]</code>, <code>nu_L_tilde_dot[0]</code>, …</td><td>The method finds the known junk. All of it is gone in the restated graph.</td></tr>
+<tr><td>restated, every <code>d</code></td><td><code>mu_R_dot[0]</code> (every kind, frame calls with <code>variations</code>); the frame form of <code>nu_L_dot[d−1]</code> (probe)</td><td>The two empty sums: nothing reads them once the missing-core terms are omitted. The same under any rule. Q5.</td></tr>
+<tr><td>both, <code>d = 1</code>, probe only</td><td><code>xi[0]</code> and the direction's leaf <code>xi_U_dot[0]</code> or <code>xi_dot[0]</code></td><td>With one mode, probe contracts no input; these leaves meet only zero starts. Degenerate, present today; left alone.</td></tr>
+</tbody>
+</table>
+<p>Every other start (<code>mu[0]</code>, <code>nu[d−1]</code>, the zero starts of the tilde, tilde-dot and raw dot
+chains, the twins) is read through cores that exist, in every call that computes it: not junk.</p>
+
+<h2 id="questions">Questions for you</h2>
+<table>
+<thead><tr><th></th><th>Question</th><th>What I would do</th><th>The alternatives</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td>Q1</td><td>Three rows would read a core their store does not have: <code>mu_R_dot</code> at site 0, the frame's <code>nu_L_dot</code> at <code>d − 1</code>, the frame's <code>eta_D_dot</code> at both ends (and apply's frame <code>Jp</code> at <code>d = 1</code>). In each, that term is zero, because its chain factor is the zero entry <code>mu_R_dot[0]</code> or <code>nu_L_dot[d−1]</code>. How does the language state this?</td>
+<td><strong>(A)</strong> A store declares the sites it covers; a term of a step that reads a store at a site it does not cover is omitted. Only <code>mu_dot_step</code>, <code>nu_dot_step</code>, <code>eta_dot_step</code> are touched; zero starts stay ordinary. The uniform drivers, for these rows only: the sweep's first step runs on its own before the scan, and <code>eta_D_dot</code> runs as three maps (site 0, the middle, site <code>d − 1</code>). Every other row runs as today.</td>
+<td><strong>(B)</strong> No omission rule: split the rows. Added: <code>_frame.s</code>, <code>_frame.t</code> (the sources), and three term rows of <code>eta_D_dot</code> over their stores' sites; <code>eta_D_dot</code> becomes their sum; apply's <code>Jp</code> needs another form at <code>d = 1</code>. About 5 rows and 5 to 6 steps more, and the language needs a sweep that <em>starts from another variable's entry</em> (<code>mu_R_dot[1] = s[0]</code>), site rows over part of the sites, and a sum across site ranges: more new language than (A).<br><strong>(C)</strong> My first draft: every zero start "absent", every term reading one dropped. 24 rows of the probe graph and 6 of apply's, 16 steps, split maps everywhere on uniform, for no change in any value. Not recommended.</td>
+<td>Medium: (A) is confined to three steps and two drivers; moving to (B) later replaces those with rows.</td></tr>
+<tr><td>Q2</td><td>Apply's <code>z</code> and <code>Jp</code> are a sweep's step at site <code>d − 1</code>, summed over the boundary leg. How is that written?</td><td>A driver <code>close</code>: the row names the sweep's own step (<code>mu_step</code>, <code>mu_dot_step</code>) and reads the chain first. Three rows use it.</td><td><code>whole</code> rows with two new steps (<code>close_mu_step</code>, <code>close_mu_dot_step</code>) that do the step and the sum; no new driver, two steps that repeat the sweep steps' terms.</td><td>Low: three rows and one driver.</td></tr>
+<tr><td>Q3</td><td>The probe <code>z</code> route through <code>eta_D</code> and <code>D</code> now needs <code>centers</code> too, so on a frame call the <code>Vc</code> route always wins. Keep it as a route of the frame graph?</td><td>Mark it <code>_corewise</code>: it is the T3 graph's <code>z</code>, and a frame call has one route.</td><td>Leave it needing <code>centers</code>: a route never taken on a frame call, kept for the derivation.</td><td>Trivial: one row's needs.</td></tr>
+<tr><td>Q4</td><td>Uniform: <code>mu_R_dot[0]</code> (size <code>left_ranks[0]</code>) is stored in the <code>R</code> width, <code>nu_L[d−1]</code> and its family (size <code>right_ranks[d−1]</code>) in the <code>L</code> width, and the base point's <code>G</code> has <code>Hc[d−1]</code> in the <code>L</code> width. With tails, a boundary leg may be wider than the other basis's width.</td><td>A uniform frame's <code>L</code> width holds the right boundary leg and its <code>R</code> width the left one: the packer takes the boundary legs into both maxima (today it does so through the carriers), and the engine checks it on the host masks, in every mode.</td><td>One bond width for <code>L</code> and <code>R</code> in uniform frames (simplest rule, a little more padding); or the engine re-pads per call (a copy of the frame per call, in the CG loop).</td><td>Low: the packer and one check.</td></tr>
+<tr><td>Q5</td><td>Nothing reads <code>mu_R_dot[0]</code> or the frame form of <code>nu_L_dot[d−1]</code>: each is the empty sum, a zero on the boundary leg. Keep them as entries?</td><td>Keep <code>d</code> entries, the end one a constant zero, documented as the empty sum and never read. Every chain then has <code>d</code> entries indexed by site, and <code>nu_L_dot</code> has one type on both its routes. Q1's recommendation, (A), stands.</td><td><code>d − 1</code> entries (sites <code>1…d−1</code> and <code>0…d−2</code>: naturally by edge, like <code>R</code> and <code>L</code>). No unread entry, and it matches "a dot sweep's first step is its source alone". But the public <code>nu_L_dot</code> would have <code>d</code> entries on the raw route and <code>d − 1</code> on the frame route, unless the frame form gets a name of its own; and the site rows read <code>mu_R_dot</code> with an offset again. Q1 (B) would make this the natural choice.</td><td>Low before the build; after it, a public type change of two variables.</td></tr>
+</tbody>
+</table>
+
+</main>
+</body>
+</html>

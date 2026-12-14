@@ -1,0 +1,8 @@
+== safe mode
+   (a) junk in the padding                        refused: trial tangent must live at the model's frame (it is at a different frame); run inside safety.unsafe() to skip 
+   (b) one real slot moved                        refused: trial tangent must live at the model's frame (it is at a different frame); run inside safety.unsafe() to skip 
+   (c) other rank masks (a valid tangent there)   refused: UniformManifoldGeometry.project requires an orthogonal frame (the manifold geometry needs an orthonormal frame
+== unsafe mode
+   (a) junk in the padding                        accepted; the values of the model's own frame, bitwise: True
+   (b) one real slot moved                        accepted; the values of the model's own frame, bitwise: True
+   (c) other rank masks (a valid tangent there)   ACCEPTED: a tangent of another tangent space

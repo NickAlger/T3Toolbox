@@ -1,0 +1,971 @@
+red nodes: 460
+  proto-bug-ragged-K            276
+  deleted-name                  153
+  ragged-to-uniform-engine       10
+  other                           7
+  type-not-value                  4
+  message-regex                   4
+  scales-packed-only              3
+  held-container-TypeError        2
+  unread                          1
+per file:
+  tests/backend/test_curvature.py                                  49
+  tests/backend/test_optimizer_display.py                          18
+  tests/backend/test_optimizers.py                                 58
+  tests/backend/test_padded_start.py                               14
+  tests/backend/test_uniform_curvature.py                          24
+  tests/backend/test_uniform_fitting.py                             9
+  tests/backend/test_zero_reference.py                              9
+  tests/test_aligned_padded_frame_frontend.py                       3
+  tests/test_contractions_sharding.py                               1
+  tests/test_data_metric.py                                         3
+  tests/test_data_preparation.py                                    3
+  tests/test_dispatch.py                                           42
+  tests/test_engine_data_space.py                                  11
+  tests/test_fitting.py                                            29
+  tests/test_frontend_sampling.py                                   9
+  tests/test_import_graph.py                                        1
+  tests/test_jax_absent.py                                          3
+  tests/test_jets.py                                                2
+  tests/test_least_squares_oracle.py                                6
+  tests/test_manifold.py                                            8
+  tests/test_optimizers_frontend.py                                39
+  tests/test_oracle_data_space.py                                   1
+  tests/test_oracle_sweep.py                                        5
+  tests/test_packed_frontend.py                                     6
+  tests/test_packing.py                                             1
+  tests/test_ragged_sequences.py                                    6
+  tests/test_sampling_apply.py                                      7
+  tests/test_sampling_corewise.py                                   4
+  tests/test_sampling_entries.py                                    4
+  tests/test_sampling_functions.py                                 13
+  tests/test_sampling_graph.py                                      2
+  tests/test_sampling_identities.py                                 5
+  tests/test_sampling_stacks.py                                     8
+  tests/test_sampling_typed.py                                      7
+  tests/test_sampling_uniform.py                                   12
+  tests/test_sampling_variables.py                                 10
+  tests/test_sharing.py                                             7
+  tests/test_transposes_typed.py                                    2
+  tests/test_tucker_tensor_train.py                                 1
+  tests/test_uniform_probing.py                                    18
+tests/backend/test_optimizers.py::TestTrustRegionNewton::test_radius_rules  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_optimizers.py::TestTrustRegionNewton::test_rejection_keeps_x_and_reuses_the_model  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_optimizers.py::TestTrustRegionNewton::test_shrink_is_a_quarter_of_the_step_not_of_the_radius  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_optimizers.py::TestOracleSeam::test_a_query_given_the_models_held_runs_no_plain_sweep  {'SUBFAILED': 12, 'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_curvature.py::TestPlainKindsTwoHole::test_against_a_finite_difference_of_the_one_hole  {'SUBFAILED': 18}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_optimizers.py::TestOracleSeam::test_a_trial_is_scored_with_nothing_held  {'SUBFAILED': 4}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_curvature.py::TestPlainKindsTwoHole::test_against_the_block_sum_oracle  {'SUBFAILED': 114}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_optimizers.py::TestOracleSeam::test_adam_builds_each_draw_afresh  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_optimizers.py::TestOracleSeam::test_mc_sgd_builds_each_draw_afresh  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_optimizers.py::TestOracleSeam::test_minibatched_newton_builds_each_point_afresh  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_optimizers.py::TestOracleSeam::test_optional_outputs_are_checked_where_needed  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_optimizers.py::TestOracleSeam::test_point_data_reads_garbage_padding_as_nothing  {'SUBFAILED': 4}  type-not-value
+      TypeError: pack_index: index is the ragged form, a tuple or a list of d integer arrays; got one array (packed)
+tests/backend/test_optimizers.py::TestOracleSeam::test_the_acceptance_compares_like_with_like  {'SUBFAILED': 16}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_optimizers.py::TestStackedPointIsRejected::test_a_stacked_local_model_still_works  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_optimizers.py::TestStackedPointIsRejected::test_unstacked_regularized_is_unaffected  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_optimizers.py::TestWeightCombinations::test_weighted_and_regularized_objective_splits_exactly  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_optimizers.py::TestNewtonTiming::test_each_phase_is_its_own_work  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_optimizers.py::TestNewtonTiming::test_each_phase_waits_on_its_outputs  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_optimizers.py::TestNewtonTiming::test_no_row  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_optimizers.py::TestNewtonTiming::test_off_is_today  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_optimizers.py::TestNewtonTiming::test_the_records  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_optimizers.py::TestNewtonTiming::test_timing_changes_no_number  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_optimizers.py::TestSwitchNewton::test_a_miss_resets  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_optimizers.py::TestSwitchNewton::test_defaults  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_optimizers.py::TestSwitchNewton::test_forced_at_zero_is_exact  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_optimizers.py::TestSwitchNewton::test_it_fires_where_it_should  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_optimizers.py::TestSwitchNewton::test_it_never_fires_on_a_flat_set  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_optimizers.py::TestSwitchNewton::test_one_transpose_per_point  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_optimizers.py::TestSwitchNewton::test_options  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_optimizers.py::TestSwitchNewton::test_reset_rows  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_optimizers.py::TestSwitchNewton::test_stats_and_rows  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_optimizers.py::TestSwitchNewton::test_the_junction  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_optimizers.py::TestSwitchNewton::test_threshold_disabled_is_gauss_newton  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_optimizers.py::TestSwitchNewton::test_timing_records_the_tracking  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_optimizers.py::TestSwitchNewton::test_what_counts_and_what_resets  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_curvature.py::TestPlainKindsTwoHole::test_residual_weights  {'SUBFAILED': 8}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_curvature.py::TestPlainKindsTwoHole::test_stacked_equals_per_element  {'SUBFAILED': 18}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_curvature.py::TestPlainKindsTwoHole::test_symmetry  {'SUBFAILED': 36}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_curvature.py::TestPlainKindsTwoHole::test_uniform_supercores  {'SUBFAILED': 36}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_curvature.py::TestExactLocalModel::test_against_the_dense_lagrangian_hessian  {'SUBFAILED': 4}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_curvature.py::TestExactLocalModel::test_curvature_damping_reaches_the_lift_and_is_rejected_where_it_does_nothing  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_curvature.py::TestExactLocalModel::test_gauge_laws  {'SUBFAILED': 10}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_curvature.py::TestExactLocalModel::test_mode_is_derived_and_the_gradient_is_the_gauss_newton_one  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_padded_start.py::TestNewtonKeywords::test_cone_with_g0norm_newton_runs_no_loop  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_curvature.py::TestExactLocalModel::test_quadratic_form_is_the_second_derivative_along_the_retraction  {'SUBFAILED': 36}  proto-bug-ragged-K
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_padded_start.py::TestNewtonKeywords::test_padded_from_is_the_padded_start  {'SUBFAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_padded_start.py::TestNewtonKeywords::test_the_cone  {'SUBFAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_padded_start.py::TestNewtonKeywords::test_the_stats_keys  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_padded_start.py::TestNewtonKeywords::test_zero_padded_passes_start_from_the_hint_free_frame  {'SUBFAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_curvature.py::TestExactLocalModel::test_regularized  {'SUBFAILED': 4}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_curvature.py::TestExactLocalModel::test_sigma_min_is_the_smallest_lift_singular_value  {'SUBFAILED': 14, 'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_padded_start.py::TestNewtonKeywords::test_zero_passes_with_an_unread_option  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_padded_start.py::TestSeamNumerics::test_exact_newton_from_a_padded_start  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_padded_start.py::TestSeamNumerics::test_probe_derivatives_uniform_against_ragged  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_curvature.py::TestExactLocalModel::test_stacked_equals_per_element  {'SUBFAILED': 6}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_padded_start.py::TestSeamNumerics::test_the_exact_model_at_a_rotated_frame  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_curvature.py::TestExactLocalModel::test_stacked_with_a_full_weight_equals_per_element  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_curvature.py::TestExactLocalModel::test_symmetry  {'SUBFAILED': 16}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_curvature.py::TestExactLocalModel::test_the_curvature_block_is_the_oracles_Kp_at_the_weighted_residual  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_curvature.py::TestPlainKindsExactLocalModel::test_corewise_is_the_plain_hessian  {'SUBFAILED': 24}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_padded_start.py::TestNewtonTimingAtTheSeam::test_a_given_start_frame_and_the_zero_reference  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_padded_start.py::TestNewtonTimingAtTheSeam::test_a_member_without_timing  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_curvature.py::TestPlainKindsExactLocalModel::test_normal_curvature_annihilates_a_lifted_vertical_direction  {'SUBFAILED': 18}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_padded_start.py::TestNewtonTimingAtTheSeam::test_row_zero_carries_the_passes  {'SUBFAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_padded_start.py::TestNewtonTimingAtTheSeam::test_untimed_calls_ask_for_nothing  {'SUBFAILED': 6}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_curvature.py::TestPlainKindsExactLocalModel::test_quadratic_form_is_the_second_derivative_along_the_retraction  {'SUBFAILED': 64}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_padded_start.py::TestThePaddedFrameCenters::test_consistent_and_reproducing_x0  {'SUBFAILED': 6}  ragged-to-uniform-engine
+      TypeError: sampling_variables: on a uniform frame the input jets are one packed array (d,)+F_in+W+(N,); got a list (ragged); pack them with packing.pack_vectors
+tests/backend/test_uniform_curvature.py::TestUniformPlainKindsTwoHole::test_per_element_vs_ragged  {'SUBFAILED': 60}  proto-bug-ragged-K
+      TypeError: sampling_variables: on a uniform frame the input jets are one packed array (d,)+F_in+W+(N,); got a list (ragged); pack them with packing.pack_vectors
+tests/backend/test_uniform_curvature.py::TestUniformGeometryExactMembers::test_the_frame_masks_at_tt_slack_through_the_model  {'SUBFAILED': 4}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_uniform_curvature.py::TestUniformExactLocalModel::test_every_exact_action_per_element  {'SUBFAILED': 24}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_curvature.py::TestPlainKindsExactLocalModel::test_symmetry_and_stacks  {'SUBFAILED': 18}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_curvature.py::TestPlainKindsExactLocalModel::test_the_curvature_block_is_the_oracles_Kp_at_the_weighted_residual  {'SUBFAILED': 6}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_uniform_curvature.py::TestUniformExactLocalModel::test_flat_slots  {'SUBFAILED': 4}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_curvature.py::TestDerivativeKindsExactLocalModel::test_corewise_is_the_plain_hessian  {'SUBFAILED': 16}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_uniform_curvature.py::TestUniformExactLocalModel::test_m27_the_exact_gradient_is_the_gauss_newton_gradient  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_uniform_curvature.py::TestUniformExactLocalModel::test_problem_path_matches_the_ragged_problem_densely  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_uniform_curvature.py::TestUniformKStackedGaussNewton::test_forward_and_gn_hvp_on_a_tangent_stack  {'SUBFAILED': 4}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_uniform_curvature.py::TestUniformPlainKindsExactLocalModel::test_every_exact_action_per_element  {'SUBFAILED': 84}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_curvature.py::TestDerivativeKindsExactLocalModel::test_normal_curvature_annihilates_a_lifted_vertical_direction  {'SUBFAILED': 12}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_curvature.py::TestDerivativeKindsExactLocalModel::test_quadratic_form_is_the_second_derivative_along_the_retraction  {'SUBFAILED': 40}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_curvature.py::TestDerivativeKindsExactLocalModel::test_shared_subcase  {'SUBFAILED': 4}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_curvature.py::TestDerivativeKindsExactLocalModel::test_symmetry_and_stacks  {'SUBFAILED': 12}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_curvature.py::TestDerivativeKindsExactLocalModel::test_the_curvature_block_is_the_oracles_Kp_at_the_weighted_residual  {'SUBFAILED': 4}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_curvature.py::TestCorewiseExact::test_against_the_block_sum_and_a_finite_difference_of_the_gradient  {'SUBFAILED': 8}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_curvature.py::TestCorewiseExact::test_shared_corewise  {'SUBFAILED': 4}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_curvature.py::TestFlatSlotsModel::test_corewise_d1_runs_exact  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_curvature.py::TestFlatSlotsModel::test_manifold_d1_is_gauss_newton  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_curvature.py::TestFlatSlotsModel::test_normal_curvature_vanishes_without_the_shortcut  {'SUBFAILED': 16}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_curvature.py::TestRequiredSixthOperation::test_a_geometry_without_the_exact_members_works_for_gauss_newton_and_is_rejected_for_exact  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_curvature.py::TestRequiredSixthOperation::test_an_oracle_without_Kp_works_for_gauss_newton_and_is_rejected_for_exact  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_curvature.py::TestRequiredSixthOperation::test_every_layout_builds_an_exact_model  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_curvature.py::TestExactNewtonRate::test_gauss_newton_control_is_linear  {'SUBFAILED': 4}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_uniform_curvature.py::TestUniformPlainKindsExactLocalModel::test_shared_uniform_subcase  {'SUBFAILED': 12}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_curvature.py::TestExactNewtonRate::test_power_half_is_superlinear_of_order_one_and_a_half  {'SUBFAILED': 4}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_curvature.py::TestExactNewtonRate::test_power_one_is_q_quadratic  {'SUBFAILED': 4}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_curvature.py::TestExactNewtonRestart::test_zero_padded_restart_converges  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_curvature.py::TestExactNewtonFromNonMinimalPoints::test_tt_slack  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_curvature.py::TestExactNewtonFromNonMinimalPoints::test_tucker_slack  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_curvature.py::TestSharedExactLocalModel::test_against_the_dense_lagrangian_hessian  {'SUBFAILED': 4}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_curvature.py::TestSharedExactLocalModel::test_gauge_laws_symmetry_and_stacks  {'SUBFAILED': 6, 'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_uniform_curvature.py::TestUniformDerivativeKindsExactLocalModel::test_every_exact_action_per_element  {'SUBFAILED': 56}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_curvature.py::TestSharedExactLocalModel::test_hvp_is_the_derivative_of_the_projected_shared_gradient  {'SUBFAILED': 8}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_curvature.py::TestSharedExactLocalModel::test_padded_shared_restart  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_curvature.py::TestSharedExactLocalModel::test_quadratic_form_is_the_second_derivative_along_the_shared_retraction  {'SUBFAILED': 20}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_curvature.py::TestSharedExactLocalModel::test_the_shared_retraction_is_second_order_here  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_curvature.py::TestSharedExactNewtonRestart::test_zero_padded_shared_restart_converges  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_optimizer_display.py::TestMakeNewtonDisplay::test_a_drawn_batch  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_optimizer_display.py::TestMakeNewtonDisplay::test_a_validation_block_weight_of_another_shape_is_refused  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_optimizer_display.py::TestMakeNewtonDisplay::test_a_zero_weighted_outlier_counts_in_neither_sum  {'SUBFAILED': 4}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_optimizer_display.py::TestMakeNewtonDisplay::test_an_oracle_without_block_sums_gets_the_header_lines  {'SUBFAILED': 8}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_optimizer_display.py::TestMakeNewtonDisplay::test_each_table_is_under_its_own_batch_weight  {'SUBFAILED': 4}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_uniform_curvature.py::TestUniformDerivativeKindsExactLocalModel::test_shared_uniform_subcase  {'SUBFAILED': 8}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_optimizer_display.py::TestMakeNewtonDisplay::test_error_table_false_changes_no_record  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_optimizer_display.py::TestMakeNewtonDisplay::test_no_unwt_figure_on_any_run  {'SUBFAILED': 6}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_uniform_curvature.py::TestUniformExactNewton::test_restart_backend_and_frontend  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_uniform_curvature.py::TestUniformExactNewton::test_tt_slack_start_backend_and_frontend  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_uniform_curvature.py::TestUniformExactNewton::test_tucker_slack_start_backend_and_frontend  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_optimizer_display.py::TestMakeNewtonDisplay::test_on_the_runs_batch_no_sweep  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_uniform_curvature.py::TestUniformSharedExactModel::test_against_the_dense_lagrangian_hessian  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_optimizer_display.py::TestMakeNewtonDisplay::test_records_in_the_weights_shape  {'SUBFAILED': 28}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_uniform_curvature.py::TestUniformSharedExactModel::test_every_exact_action_per_element  {'SUBFAILED': 32}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_optimizer_display.py::TestMakeNewtonDisplay::test_rows_after_a_rejection_reuse_the_errors  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_optimizer_display.py::TestMakeNewtonDisplay::test_the_errors_against_dense_residuals  {'SUBFAILED': 6}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_optimizer_display.py::TestMakeNewtonDisplay::test_the_errors_are_on_the_displays_batch  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_optimizer_display.py::TestMakeNewtonDisplay::test_the_queries  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_optimizer_display.py::TestMakeNewtonDisplay::test_uniform_equals_ragged  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_optimizer_display.py::TestTimingDisplay::test_a_silent_display_of_a_timed_run  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_optimizer_display.py::TestTimingDisplay::test_a_timed_run  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_optimizer_display.py::TestTimingDisplay::test_the_last_row_closes_the_table  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_optimizer_display.py::TestSwitchDisplay::test_a_switch_run  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_uniform_curvature.py::TestUniformSharedExactModel::test_m27_the_exact_gradient_is_the_gauss_newton_gradient  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_optimizers.py::TestSteihaugCG::test_cg_truncated_excludes_boundary_stops  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_optimizers.py::TestSteihaugCG::test_infinite_radius_is_the_plain_cg_bit_for_bit  {'SUBFAILED': 4}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_uniform_curvature.py::TestUniformSharedExactModel::test_padded_shared_restart  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_uniform_curvature.py::TestUniformSharedExactModel::test_quadratic_form_is_the_second_derivative_along_the_shared_retraction  {'SUBFAILED': 12}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_optimizers.py::TestBackendOptimizers::test_derivative_data  {'SUBFAILED': 2, 'FAILED': 2}  proto-bug-ragged-K
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_optimizers.py::TestBackendOptimizers::test_gradient_descent_descends  {'SUBFAILED': 4}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_uniform_curvature.py::TestUniformSharedExactModel::test_the_frame_masks_at_tt_slack_through_the_model  {'SUBFAILED': 4}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_uniform_curvature.py::TestUniformSharedExactModel::test_the_shared_retraction_is_second_order_here  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_optimizers.py::TestBackendOptimizers::test_gradient_descent_line_search_exhaustion  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_uniform_curvature.py::TestUniformSharedExactNewton::test_group_ceiling_full_rank_start_is_the_ragged_run  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_uniform_curvature.py::TestUniformSharedExactNewton::test_group_ceiling_restart_backend_and_frontend  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_uniform_curvature.py::TestUniformSharedExactNewton::test_zero_padded_shared_restart  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_optimizers.py::TestBackendOptimizers::test_history_misfit_reg_split  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_uniform_fitting.py::TestUniformSamplingTakesPackedVectors::test_apply_takes_packed_vectors  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'pack_vectors'
+tests/backend/test_uniform_fitting.py::TestUniformSamplingTakesPackedVectors::test_probe_derivatives_take_packed_vectors_and_agree  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_uniform_fitting.py::TestUniformSamplingTakesPackedVectors::test_probe_takes_packed_vectors_and_agrees  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'pack_vectors'
+tests/backend/test_uniform_fitting.py::TestUniformProblem::test_derivative_kinds_match_ragged  {'SUBFAILED': 12}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_optimizers.py::TestBackendOptimizers::test_identity_regularizer_contributions  {'SUBFAILED': 4}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_uniform_fitting.py::TestUniformProblem::test_plain_kinds_match_ragged  {'SUBFAILED': 12}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_uniform_fitting.py::TestUniformOptimizers::test_gradient_descent_matches_ragged  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_uniform_fitting.py::TestUniformOptimizers::test_mc_sgd_matches_ragged_and_descends  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_uniform_fitting.py::TestUniformOptimizers::test_newton_cg_matches_ragged  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_uniform_fitting.py::TestPackSampleAndData::test_the_forms  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.uniform_fitting' has no attribute 'pack_sample'
+tests/backend/test_optimizers.py::TestBackendOptimizers::test_jit_paths_recover  {'SUBFAILED': 8}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_optimizers.py::TestBackendOptimizers::test_model_matches_dense_ground_truth  {'SUBFAILED': 12}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_zero_reference.py::TestReferenceResolution::test_custom_geometry_without_the_member  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_zero_reference.py::TestReferenceResolution::test_none_is_the_geometrys_own  {'SUBFAILED': 8}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_optimizers.py::TestBackendOptimizers::test_newton_cg_diagnostics  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_optimizers.py::TestBackendOptimizers::test_newton_cg_g0norm_and_forcing_overrides  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_optimizers.py::TestBackendOptimizers::test_newton_cg_line_search_exhaustion  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_zero_reference.py::TestReferenceResolution::test_overrides_win_and_skip_the_computation  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_optimizers.py::TestBackendOptimizers::test_newton_cg_recovers_to_high_accuracy  {'SUBFAILED': 4}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_zero_reference.py::TestReferenceResolution::test_regularizer_does_not_enter_the_reference  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_zero_reference.py::TestReferenceResolution::test_vanishing_reference  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_zero_reference.py::TestReferenceResolution::test_warm_start_is_the_2026_2_reference  {'SUBFAILED': 4}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_zero_reference.py::TestReferenceResolution::test_zero_reference_is_the_hand_computed_one  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_zero_reference.py::TestLayerIndependence::test_reference_is_layer_independent  {'SUBFAILED': 12}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_optimizers.py::TestBackendOptimizers::test_newton_cg_stats_contract  {'SUBFAILED': 6, 'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_zero_reference.py::TestLayerIndependence::test_seeded_pairs_track  {'SUBFAILED': 8}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_optimizers.py::TestBackendOptimizers::test_regularized_newton_cg_shrinks  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_aligned_padded_frame_frontend.py::TestTwinsAreTheirBackendCalls::test_newton_cg_padded_from  {'SUBFAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_optimizers.py::TestBackendOptimizers::test_stochastic_optimizers_recover  {'SUBFAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_aligned_padded_frame_frontend.py::TestZeroOldPoint::test_newton_cg  {'SUBFAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_aligned_padded_frame_frontend.py::TestNewtonValidation::test_safe_mode_checks  {'SUBFAILED': 8}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_optimizers.py::TestBackendOptimizers::test_stochastic_regularizer_is_not_scaled  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_optimizers.py::TestBackendOptimizers::test_use_jit_without_jax_warns_and_runs_eager  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/backend/test_optimizers.py::TestTrustRegionNewton::test_descent_guard  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_optimizers.py::TestTrustRegionNewton::test_exact_line_search_and_gauss_newton_trust_region  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_optimizers.py::TestTrustRegionNewton::test_floor_a_degenerate_restart  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_optimizers.py::TestTrustRegionNewton::test_floor_b_near_stationary_start  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_optimizers.py::TestTrustRegionNewton::test_floor_c_accepted_steps_below_the_resolution_never_stop  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_optimizers.py::TestTrustRegionNewton::test_floor_d_trust_region_floor  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/backend/test_optimizers.py::TestTrustRegionNewton::test_option_validation  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_dispatch.py::TestDispatch::test_jit_exact_frontend_local_model  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_dispatch.py::TestDispatch::test_jit_exact_local_model  {'SUBFAILED': 4}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_dispatch.py::TestDispatch::test_jit_fitting  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_contractions_sharding.py::TestTheEngineShardsOverW::test_g_and_Kp_shard_over_W  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'pack_if_ragged'
+tests/test_data_metric.py::TestTheThreeMetrics::test_probe_ragged_and_packed_against_loops  {'FAILED': 2}  deleted-name
+      ImportError: cannot import name 'pack_vectors' from 't3toolbox.backend.ut3_operations' (/tmp/claude-1000/-home-nick-repos-T3Toolbox/7a03b046-9177-4c43-923a-b315
+tests/test_data_metric.py::TestTheThreeMetrics::test_the_refusals  {'FAILED': 2}  deleted-name
+      ImportError: cannot import name 'pack_vectors' from 't3toolbox.backend.ut3_operations' (/tmp/claude-1000/-home-nick-repos-T3Toolbox/7a03b046-9177-4c43-923a-b315
+tests/test_data_metric.py::TestTheThreeMetrics::test_with_nothing_to_apply_the_result_is_r_itself  {'FAILED': 2}  deleted-name
+      ImportError: cannot import name 'pack_vectors' from 't3toolbox.backend.ut3_operations' (/tmp/claude-1000/-home-nick-repos-T3Toolbox/7a03b046-9177-4c43-923a-b315
+tests/test_data_preparation.py::TestUniformUnscaleCoordinates::test_equal_to_ragged_on_real_parts_with_exact_masks_and_garbage_in_the_padding  {'FAILED': 2}  scales-packed-only
+      TypeError: ut3_unscale_coordinates: scales is one packed array of shape (d, N); got a list (ragged); pack it with packing.pack_vectors(scales, N=7)
+tests/test_data_preparation.py::TestUniformUnscaleCoordinates::test_packed_scales_are_the_ragged_ones  {'SUBFAILED': 14}  other
+      AssertionError: np.float64(0.9999958156511186) not less than or equal to 1e-12
+tests/test_data_preparation.py::TestUniformUnscaleCoordinates::test_the_method_equals_the_function_and_the_ragged_method  {'FAILED': 2}  scales-packed-only
+      TypeError: ut3_unscale_coordinates: scales is one packed array of shape (d, N); got a list (ragged); pack it with packing.pack_vectors(scales, N=7)
+tests/test_dispatch.py::TestDispatch::test_a_derived_kind_does_not_inherit_its_parents_cache_key  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_dispatch.py::TestDispatch::test_jit_optimizer_wholestep  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_dispatch.py::TestDispatch::test_jit_plain_kind_two_holes  {'SUBFAILED': 6}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_dispatch.py::TestDispatch::test_jit_ragged_local_model_parameterized_kind  {'SUBFAILED': 4, 'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_dispatch.py::TestDispatch::test_jit_sampling_variables_curvature_and_the_corewise_point  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_dispatch.py::TestDispatch::test_jit_sampling_variables_on_the_uniform_layout  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'pack_if_ragged'
+tests/test_dispatch.py::TestDispatch::test_jit_sampling_variables_the_apply_kind  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_dispatch.py::TestDispatch::test_jit_sampling_variables_the_entries_kind  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_dispatch.py::TestDispatch::test_jit_sampling_variables_with_a_stack_of_directions  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_dispatch.py::TestDispatch::test_jit_shared_exact_local_model  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_dispatch.py::TestDispatch::test_an_eager_uniform_call_twice_compiles_nothing_the_second_time  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'pack_if_ragged'
+tests/test_dispatch.py::TestDispatch::test_jit_shared_geometry_fitting  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_dispatch.py::TestDispatch::test_jit_shared_uniform_exact  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_dispatch.py::TestDispatch::test_cg_radius_is_not_stale  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_dispatch.py::TestDispatch::test_cg_tolerance_is_not_stale  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_dispatch.py::TestDispatch::test_exact_local_model_rebuilt_each_step_is_one_jit_cache_key  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_dispatch.py::TestDispatch::test_exact_newton_cg_jit_compiles_the_cg_once_and_floors_at_float32  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_dispatch.py::TestDispatch::test_frontend_exact_newton_cg_use_jit  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_dispatch.py::TestDispatch::test_jit_tangent  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_dispatch.py::TestDispatch::test_jit_the_least_squares_oracle  {'SUBFAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_dispatch.py::TestDispatch::test_jax_matches_numpy_smoke  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_dispatch.py::TestDispatch::test_jit_the_sampling_functions  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_dispatch.py::TestDispatch::test_jit_uniform_derivatives  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_dispatch.py::TestDispatch::test_jit_uniform_exact_local_model_is_one_cache_key  {'SUBFAILED': 4}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_dispatch.py::TestDispatch::test_jit_uniform_exact_ops  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_dispatch.py::TestDispatch::test_jit_derivative_kind_two_holes  {'SUBFAILED': 4}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_frontend_sampling.py::TestEachMethodIsItsBackendFunction::test_the_tangent  {'SUBFAILED': 10}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_frontend_sampling.py::TestEachMethodIsItsBackendFunction::test_the_tensor_train  {'SUBFAILED': 10}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_frontend_sampling.py::TestEachMethodIsItsBackendFunction::test_the_uniform_classes  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'pack_vectors'
+tests/test_frontend_sampling.py::TestTheChecks::test_a_direction_is_a_pair_of_core_sequences  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_frontend_sampling.py::TestTheChecks::test_a_malformed_sample_raises  {'SUBFAILED': 8}  message-regex
+      AssertionError: "^sampling_variables: every input must have the sample stack W" does not match "jet_contract('PWo,Cio->PWCi'): operand 0 (term 'PWo') has ndim 2
+tests/test_frontend_sampling.py::TestTheChecks::test_entries_takes_no_order_and_converts_a_nested_list  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_frontend_sampling.py::TestTheCorewiseHessianMethods::test_symmetric  {'SUBFAILED': 6}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_frontend_sampling.py::TestTheCorewiseHessianMethods::test_the_derivative_of_the_transpose_by_an_exact_polynomial_fit  {'SUBFAILED': 10}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_frontend_sampling.py::TestTheSumFlag::test_unsummed_sums_to_the_default  {'SUBFAILED': 6}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_import_graph.py::TestImportGraph::test_the_jet_and_preparation_modules_import_downward  {'FAILED': 2}  other
+      AssertionError: Items in the first set but not the second:
+tests/test_jax_absent.py::TestJaxAbsentPolicy::test_jets_the_checkers_and_data_preparation_run_without_jax  {'FAILED': 2}  message-regex
+      AssertionError: 'JAX_ABSENT_OK' not found in '' : Traceback (most recent call last):
+tests/test_jax_absent.py::TestJaxAbsentPolicy::test_requests_for_jax_run_on_numpy_with_a_warning  {'FAILED': 2}  message-regex
+      AssertionError: 'JAX_ABSENT_OK' not found in '' : itting.py", line 860, in hessian
+tests/test_jax_absent.py::TestJaxAbsentPolicy::test_the_sampling_engine_and_held_variables_run_without_jax  {'FAILED': 2}  message-regex
+      AssertionError: 'JAX_ABSENT_OK' not found in '' : Traceback (most recent call last):
+tests/test_dispatch.py::TestDispatch::test_jit_ut3_unscale_coordinates  {'FAILED': 2}  scales-packed-only
+      TypeError: ut3_unscale_coordinates: scales is one packed array of shape (d, N); got a list (ragged); pack it with packing.pack_vectors(scales, N=6)
+tests/test_jets.py::TestDualJet::test_the_refusals  {'FAILED': 2}  deleted-name
+      ImportError: cannot import name 'pack_vectors' from 't3toolbox.backend.ut3_operations' (/tmp/claude-1000/-home-nick-repos-T3Toolbox/7a03b046-9177-4c43-923a-b315
+tests/test_jets.py::TestTheDerivativeBlockWeight::test_the_forms_and_the_validation_data  {'FAILED': 2}  deleted-name
+      ImportError: cannot import name 'pack_vectors' from 't3toolbox.backend.ut3_operations' (/tmp/claude-1000/-home-nick-repos-T3Toolbox/7a03b046-9177-4c43-923a-b315
+tests/test_least_squares_oracle.py::TestTheEngineAdditions::test_computed_names_is_what_the_engine_runs  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_least_squares_oracle.py::TestTheEngineAdditions::test_the_oracle_holds_what_is_free  {'SUBFAILED': 6}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_least_squares_oracle.py::TestQuery::test_each_output_against_the_engine  {'SUBFAILED': 28}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_least_squares_oracle.py::TestQuery::test_the_uniform_layout_after_pack_batch  {'SUBFAILED': 12}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_least_squares_oracle.py::TestTheCorewiseDirection::test_the_three_cases  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_least_squares_oracle.py::TestTheMinibatchScale::test_a_drawn_batch  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_manifold.py::TestManifold::test_derivative_methods  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_manifold.py::TestManifold::test_tangent_apply  {'SUBFAILED': 16}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_manifold.py::TestManifold::test_tangent_apply_transpose  {'SUBFAILED': 8}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_manifold.py::TestManifold::test_tangent_apply_transpose_kstack  {'SUBFAILED': 4}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_manifold.py::TestManifold::test_tangent_entries  {'SUBFAILED': 16}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_manifold.py::TestManifold::test_tangent_entries_transpose  {'SUBFAILED': 8}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_manifold.py::TestManifold::test_tangent_probe  {'SUBFAILED': 16}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_manifold.py::TestManifold::test_tangent_probe_transpose  {'SUBFAILED': 16}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_optimizers_frontend.py::TestFrontendOptimizers::test_gradient_descent_recovers  {'SUBFAILED': 4}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_optimizers_frontend.py::TestFrontendOptimizers::test_mc_sgd_and_adam_adapters  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_optimizers_frontend.py::TestFrontendOptimizers::test_newton_cg_adapter  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_optimizers_frontend.py::TestFrontendOptimizers::test_newton_cg_g0norm_keywords_forward  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_optimizers_frontend.py::TestFrontendOptimizers::test_newton_cg_regularizer  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_optimizers_frontend.py::TestFrontendOptimizers::test_newton_cg_use_jit_returns_jax  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_optimizers_frontend.py::TestFrontendOptimizers::test_per_mode_weight_recovers  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_optimizers_frontend.py::TestFrontendOptimizers::test_stochastic_regularizer  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_optimizers_frontend.py::TestFrontendOptimizers::test_verbose_display_and_diagnostics  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_optimizers_frontend.py::TestFrontendOptimizers::test_verbose_error_table_and_the_runs_batch  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_optimizers_frontend.py::TestFrontendUniformOptimizers::test_gradient_descent_matches_ragged  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_optimizers_frontend.py::TestFrontendUniformOptimizers::test_regularizer_matches_ragged_and_garbage_robust  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_optimizers_frontend.py::TestFrontendUniformOptimizers::test_verbose_display_matches_ragged  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_optimizers_frontend.py::TestReview20260822Frontend::test_adam_on_manifold_with_non_minimal_x0_runs_and_warns  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_optimizers_frontend.py::TestFrontendHeadsAndKeywords::test_newton_cg_timing_runs  {'SUBFAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_optimizers_frontend.py::TestFrontendHeadsAndKeywords::test_the_four_optimizers_set_up_through_it  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_optimizers_frontend.py::TestFrontendExactNewton::test_frontend_is_the_backend_run_bitwise  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_optimizers_frontend.py::TestFrontendExactNewton::test_options_with_no_effect_and_unbuilt_geometries_raise  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_optimizers_frontend.py::TestFrontendExactNewton::test_zero_padded_restart_through_the_frontend  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_optimizers_frontend.py::TestFrontendExactNewton::test_zero_padded_shared_restart_through_the_frontend  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_optimizers_frontend.py::TestFrontendExactNewton::test_zero_padded_shared_restart_through_the_uniform_frontend  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_optimizers_frontend.py::TestFrontendExactNewtonPlainKinds::test_apply  {'SUBFAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_optimizers_frontend.py::TestFrontendExactNewtonPlainKinds::test_entries  {'SUBFAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_optimizers_frontend.py::TestFrontendExactNewtonPlainKinds::test_probe  {'SUBFAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_optimizers_frontend.py::TestFrontendExactNewtonDerivativeKinds::test_apply_derivatives  {'SUBFAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_optimizers_frontend.py::TestFrontendExactNewtonDerivativeKinds::test_entries_derivatives  {'SUBFAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_optimizers_frontend.py::TestFrontendSwitchNewton::test_a_switch_run_is_the_backend_run  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_optimizers_frontend.py::TestReview4aChecks::test_a_shared_geometrys_given_frame_must_be_tied  {'SUBFAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_optimizers_frontend.py::TestReview4aChecks::test_the_old_plain_probe_weight_of_length_one_broadcasts  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_optimizers_frontend.py::TestTheTranslation::test_a_packed_old_probe_dataset_on_a_uniform_start_is_the_ragged_one  {'FAILED': 2}  deleted-name
+      ImportError: cannot import name 'pack_vectors' from 't3toolbox.backend.ut3_operations' (/tmp/claude-1000/-home-nick-repos-T3Toolbox/7a03b046-9177-4c43-923a-b315
+tests/test_optimizers_frontend.py::TestTheTranslation::test_chunk_size_is_accepted_and_dropped  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_optimizers_frontend.py::TestTheTranslation::test_newton_cg_weight_forms_and_kinds  {'SUBFAILED': 26, 'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_optimizers_frontend.py::TestTheTranslation::test_stochastic_draws_the_scale_and_the_batch_argument  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_optimizers_frontend.py::TestTheTranslation::test_validation_records_and_both_or_neither  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_optimizers_frontend.py::TestOneKindAndOrderPerFit::test_a_drawn_batch_of_another_kind_or_order  {'SUBFAILED': 4}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_optimizers_frontend.py::TestOneKindAndOrderPerFit::test_a_validation_batch_of_another_kind_or_order  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_optimizers_frontend.py::TestFrontendOnlyAndUserOracles::test_a_frontend_only_fit_from_derivative_data  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_optimizers_frontend.py::TestFrontendOnlyAndUserOracles::test_a_user_batch_without_a_draw  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_optimizers_frontend.py::TestFrontendOnlyAndUserOracles::test_the_floor_without_f_resolution  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_oracle_sweep.py::TestO1RaggedOracleSweep::test_full_sweep  {'SUBFAILED': 8100}  other
+      AssertionError: 'EXC' != 'PASS'
+tests/test_dispatch.py::TestDispatch::test_uniform_exact_newton_cg_use_jit  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_dispatch.py::TestDispatch::test_zero_point_frame_dispatch  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_oracle_sweep.py::TestO1UniformOracleSweep::test_full_sweep  {'SUBFAILED': 1782}  other
+      AssertionError: 'EXC' != 'PASS'
+tests/test_oracle_sweep.py::TestExactHessianOracleSweep::test_full_sweep  {'FAILED': 2}  other
+      AssertionError: Lists differ: [((3, 'ragged', 'manifold', False, 'apply'[66989 chars]ue")] != []
+tests/test_oracle_sweep.py::TestO2ModelOracleSweep::test_full_sweep  {'FAILED': 2}  other
+      AssertionError: Lists differ: [((3, 'ragged', 'manifold', False, 'apply'[120013 chars]d'")] != []
+tests/test_oracle_sweep.py::TestO2OptimizerOracleSweep::test_pairwise_subset  {'FAILED': 2}  other
+      AssertionError: Lists differ: [((3, 'ragged', 'manifold', False, 'apply'[13378 chars]ue")] != []
+tests/test_packed_frontend.py::TestEveryUniformMethod::test_entries_methods  {'SUBFAILED': 38}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_packed_frontend.py::TestEveryUniformMethod::test_ut3_methods  {'SUBFAILED': 144}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_packed_frontend.py::TestEveryUniformMethod::test_ut3tangent_methods  {'SUBFAILED': 4, 'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_packed_frontend.py::TestTheFrontendBatch::test_jets_of_sizes_differing_by_mode_and_y_only  {'SUBFAILED': 4}  type-not-value
+      TypeError: pack_vectors: vectors is the ragged form, a tuple or a list of d arrays; got a NoneType
+tests/test_packed_frontend.py::TestTheReleasedFormOnAUniformStart::test_a_start_padded_wider_and_the_refusals  {'SUBFAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_packed_frontend.py::TestAFitAtAPaddedWidth::test_the_fit_at_a_padded_width_is_the_fit_on_the_real_modes  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_packing.py::TestTheModule::test_the_re_exports_are_the_same_functions  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'pack_vectors'
+tests/test_ragged_sequences.py::TestEveryIndexPath::test_eagerly  {'SUBFAILED': 192}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_ragged_sequences.py::TestEveryIndexPath::test_under_jit_with_traced_members  {'SUBFAILED': 72}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_dispatch.py::TestNewtonTiming::test_eager_jax  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_ragged_sequences.py::TestTheBatchReadsAnIndexInItsForm::test_ragged_and_packed  {'SUBFAILED': 26}  type-not-value
+      TypeError: pack_index: index is the ragged form, a tuple or a list of d integer arrays; got one array (packed)
+tests/test_dispatch.py::TestNewtonTiming::test_use_jit_ragged  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_ragged_sequences.py::TestAFitOfAnIndexWithListMembers::test_newton_cg  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_ragged_sequences.py::TestTheReleasedCallForm::test_entries  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_ragged_sequences.py::TestTheReleasedCallForm::test_entries_derivatives  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_apply.py::TestByDefinition::test_every_name_on_a_corewise_point  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_apply.py::TestByDefinition::test_every_name_on_a_manifold_frame  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_apply.py::TestTheSeedOnBondD::test_z_and_Jp_close_their_own_end_bond  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_apply.py::TestIdentities::test_the_corewise_call_at_the_base_point  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_apply.py::TestIdentities::test_the_direction_per_element  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_apply.py::TestTheStartNode::test_a_held_z_has_the_apply_shape  {'FAILED': 2}  held-container-TypeError
+      TypeError: sampling_variables: the held z is one array of shape (2, 3); got a tuple
+tests/test_sampling_apply.py::TestEachSweepOnce::test_the_step_counts  {'SUBFAILED': 10}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_corewise.py::TestByDefinition::test_JtJp_is_g_with_Jp_held_as_r  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_corewise.py::TestByDefinition::test_every_name_against_the_reference  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_corewise.py::TestAgainstTheManifoldCall::test_at_the_base_point  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_corewise.py::TestEachSweepOnce::test_the_step_counts  {'SUBFAILED': 4}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_dispatch.py::TestSwitchNewton::test_rounding_gate_at_float32  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_dispatch.py::TestSwitchNewton::test_use_jit_ragged  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_dispatch.py::TestSwitchNewton::test_use_jit_shared_uniform  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_dispatch.py::TestSwitchNewton::test_use_jit_uniform  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_dispatch.py::TestAlignedPaddedFrameFrontend::test_newton_cg_keywords  {'SUBFAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_dispatch.py::TestJetDtypeUnderX64::test_float32_in_float32_out  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_dispatch.py::TestCurvatureJvpOracle::test_every_two_hole_is_the_jvp_of_its_transpose  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_dispatch.py::TestCurvatureJvpOracle::test_uniform_probe_two_hole_at_jets_is_the_jvp_of_its_transpose  {'FAILED': 2}  ragged-to-uniform-engine
+      TypeError: sampling_variables: on a uniform frame the input jets are one packed array (d,)+F_in+W+(N,); got a tuple (ragged); pack them with packing.pack_vector
+tests/test_engine_data_space.py::TestAgainstTheReference::test_the_engine_is_the_reference  {'SUBFAILED': 504}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_engine_data_space.py::TestTheCheck::test_a_packed_object_has_the_edge_N  {'SUBFAILED': 12}  ragged-to-uniform-engine
+      TypeError: sampling_variables: on a uniform frame the input jets are one packed array (d,)+F_in+W+(N,); got a list (ragged); pack them with packing.pack_vectors
+tests/test_engine_data_space.py::TestAZeroWeightDeletesASample::test_f_g_and_the_gauss_newton_terms  {'SUBFAILED': 14}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_engine_data_space.py::TestAZeroBlockDeletesTheBlock::test_f_g_and_the_gauss_newton_terms  {'SUBFAILED': 28}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_engine_data_space.py::TestTheUniformEdgeOfOne::test_a_weight_whose_padding_would_overflow_when_squared  {'SUBFAILED': 4}  ragged-to-uniform-engine
+      TypeError: sampling_variables: on a uniform frame the input jets are one packed array (d,)+F_in+W+(N,); got a list (ragged); pack them with packing.pack_vectors
+tests/test_engine_data_space.py::TestTheUniformEdgeOfOne::test_finite_junk_in_the_padding_of_y_and_the_full_weight  {'SUBFAILED': 12}  ragged-to-uniform-engine
+      TypeError: sampling_variables: on a uniform frame the input jets are one packed array (d,)+F_in+W+(N,); got a list (ragged); pack them with packing.pack_vectors
+tests/test_engine_data_space.py::TestTheUniformEdgeOfOne::test_mixed_edges  {'SUBFAILED': 8}  ragged-to-uniform-engine
+      TypeError: sampling_variables: on a uniform frame the input jets are one packed array (d,)+F_in+W+(N,); got a list (ragged); pack them with packing.pack_vectors
+tests/test_sampling_entries.py::TestByDefinition::test_every_name  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_entries.py::TestAgainstApply::test_entries_is_apply_at_the_unit_vectors  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_engine_data_space.py::TestTheUniformEdgeOfOne::test_modes_with_different_size_1_axes  {'SUBFAILED': 4}  ragged-to-uniform-engine
+      TypeError: sampling_variables: on a uniform frame the input jets are one packed array (d,)+F_in+W+(N,); got a list (ragged); pack them with packing.pack_vectors
+tests/test_sampling_entries.py::TestIdentities::test_the_direction_per_element  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_engine_data_space.py::TestTheUniformEdgeOfOne::test_y_and_the_weight_constant_over_the_edge  {'SUBFAILED': 16}  ragged-to-uniform-engine
+      TypeError: sampling_variables: on a uniform frame the input jets are one packed array (d,)+F_in+W+(N,); got a list (ragged); pack them with packing.pack_vectors
+tests/test_sampling_entries.py::TestEachSweepOnce::test_the_step_counts  {'SUBFAILED': 6}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_functions.py::TestTheHeldJpRoute::test_a_direction_wins_and_its_K_must_agree  {'SUBFAILED': 6}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_functions.py::TestTheCoreSizesOfTheDirections::test_a_core_axis_of_size_one_raises  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_engine_data_space.py::TestTheLaws::test_the_input_law  {'SUBFAILED': 8}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_functions.py::TestAResidualWithAStack::test_per_element_and_adjoint  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_functions.py::TestTheRaggedFunctions::test_the_corewise_hessians_by_central_differences  {'SUBFAILED': 10}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_engine_data_space.py::TestTheLaws::test_the_jet_law  {'SUBFAILED': 12}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_functions.py::TestTheRaggedFunctions::test_the_corewise_transposes_are_adjoint_and_gradients  {'SUBFAILED': 10}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_functions.py::TestTheRaggedFunctions::test_the_tangent_transposes_are_adjoint  {'SUBFAILED': 10}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_fitting.py::TestLocalModel::test_dense_truth  {'SUBFAILED': 24}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_functions.py::TestTheRaggedFunctions::test_the_tangent_values_by_definition  {'SUBFAILED': 10}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_functions.py::TestTheCorewiseTangent::test_the_dense_oracle  {'SUBFAILED': 14}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_functions.py::TestTheCorewiseTangent::test_the_substitution_and_the_adjoint_pair  {'SUBFAILED': 14}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_fitting.py::TestLocalModel::test_derivative_models  {'SUBFAILED': 12}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_functions.py::TestTheCorewiseHessianFlag::test_unsummed_sums_to_the_default  {'SUBFAILED': 14}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_fitting.py::TestLocalModel::test_gn_hessian_symmetric  {'SUBFAILED': 12}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_functions.py::TestAgainstAutomaticDifferentiation::test_jvp_and_hvp  {'SUBFAILED': 14}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_fitting.py::TestLocalModel::test_jacobian_and_gn_quadratic  {'SUBFAILED': 24}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_fitting.py::TestLocalModel::test_jacobian_gradient_adjoint  {'SUBFAILED': 24}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_fitting.py::TestLocalModel::test_matched_pair  {'SUBFAILED': 12}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_functions.py::TestTheUniformTwins::test_the_point_twins  {'SUBFAILED': 2, 'FAILED': 2}  deleted-name
+      TypeError: sampling_variables: on a uniform frame the input jets are one packed array (d,)+F_in+W+(N,); got a list (ragged); pack them with packing.pack_vectors
+tests/test_sampling_functions.py::TestTheUniformTwins::test_the_tangent_twins  {'SUBFAILED': 2, 'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_graph.py::TestClosure::test_one_variable_runs_only_the_steps_it_reads  {'SUBFAILED': 14}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_fitting.py::TestLocalModel::test_matches_established_manifold  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_fitting.py::TestLocalModel::test_razor_self_containment  {'SUBFAILED': 24}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_graph.py::TestChecks::test_a_held_variable_of_a_wrong_form_raises  {'SUBFAILED': 2}  held-container-TypeError
+      TypeError: sampling_variables: the held f is one array of shape (); got a tuple
+tests/test_sampling_identities.py::TestHeld::test_a_held_public_dot_never_feeds_Jp  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_identities.py::TestHeld::test_a_held_variable_gives_the_recomputed_result  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_identities.py::TestHeld::test_a_held_variable_is_used  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_identities.py::TestTheDirection::test_the_identities_per_direction  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_identities.py::TestTheTwoFormsOfADirection::test_along_the_lift_and_with_both  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_stacks.py::TestTheStackMatrix::test_the_covering_design  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_stacks.py::TestTheStackMatrix::test_the_maximal_case_of_each_kind  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_stacks.py::TestHeldStacked::test_held_mu_and_r_with_stacks  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_stacks.py::TestUnsummed::test_one_block_per_sample  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_stacks.py::TestTheReferenceAnchor::test_against_the_reference  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_stacks.py::TestTheStackCheck::test_consistent_stacks_pass  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_stacks.py::TestTheDtypeMatrix::test_every_output_in_the_inputs_dtype  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_fitting.py::TestLocalModel::test_regularizer  {'SUBFAILED': 12}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_stacks.py::TestTheDtypeMatrix::test_mixed_inputs  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_typed.py::TestTheForwardsAndTangents::test_the_input_law_on_all_36  {'SUBFAILED': 36}  proto-bug-ragged-K
+      TypeError: sampling_variables: on a uniform frame the input jets are one packed array (d,)+F_in+W+(N,); got a list (ragged); pack them with packing.pack_vectors
+tests/test_fitting.py::TestLocalModel::test_two_form_consistency  {'SUBFAILED': 24}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_typed.py::TestTheForwardsAndTangents::test_the_jet_law_on_the_24_with_jets  {'SUBFAILED': 56}  proto-bug-ragged-K
+      TypeError: sampling_variables: on a uniform frame the input jets are one packed array (d,)+F_in+W+(N,); got a list (ragged); pack them with packing.pack_vectors
+tests/test_fitting.py::TestResidualWeighting::test_plain_probe_per_mode  {'SUBFAILED': 4}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_fitting.py::TestResidualWeighting::test_probe_derivatives_full_matrix  {'SUBFAILED': 4}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_fitting.py::TestUniformLayerLocalModel::test_matches_backend_local_model  {'SUBFAILED': 4}  type-not-value
+      TypeError: pack_index: index is the ragged form, a tuple or a list of d integer arrays; got one array (packed)
+tests/test_fitting.py::TestExactLocalModel::test_curvature_damping_reaches_the_lift_and_is_rejected_where_it_does_nothing  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_fitting.py::TestExactLocalModel::test_d1_manifold_is_gauss_newton  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_sampling_typed.py::TestTheOracle::test_the_input_law  {'SUBFAILED': 12}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_fitting.py::TestExactLocalModel::test_derivative_kinds_match_the_backend_exact_local_model  {'SUBFAILED': 8}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_typed.py::TestTheOracle::test_the_jet_law  {'SUBFAILED': 16}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_typed.py::TestTheEngineTypeColumn::test_the_input_law  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_typed.py::TestTheEngineTypeColumn::test_the_jet_law  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_fitting.py::TestExactLocalModel::test_every_kind_builds_exact  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_sampling_typed.py::TestTheEngineTypeColumn::test_the_outputs_named_in_the_prose  {'SUBFAILED': 8}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_fitting.py::TestExactLocalModel::test_gradient_is_the_gauss_newton_gradient_bitwise  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_fitting.py::TestExactLocalModel::test_hessian_against_a_finite_difference_of_the_riemannian_gradient  {'SUBFAILED': 6}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_fitting.py::TestExactLocalModel::test_hessian_quadratic_and_evaluate_are_mode_dependent  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_fitting.py::TestExactLocalModel::test_matches_the_backend_exact_local_model  {'SUBFAILED': 12}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_sampling_uniform.py::TestEquivalence::test_the_covering_design  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'pack_if_ragged'
+tests/test_sampling_uniform.py::TestEquivalence::test_the_maximal_case_of_each_kind  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'pack_if_ragged'
+tests/test_sampling_uniform.py::TestPackedJets::test_a_packing_zero_is_a_coefficient  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'pack_if_ragged'
+tests/test_sampling_uniform.py::TestPackedJets::test_a_ragged_sample_is_packed_by_the_engine  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'pack_if_ragged'
+tests/test_sampling_uniform.py::TestPackedJets::test_pack_vectors_with_jet_axes  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'pack_vectors'
+tests/test_sampling_uniform.py::TestHeld::test_held_variables_with_garbage_padding  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'pack_if_ragged'
+tests/test_sampling_uniform.py::TestKpAtTTSlack::test_the_directions_take_the_frames_masks  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'pack_if_ragged'
+tests/test_sampling_uniform.py::TestKpAtTTSlack::test_without_the_directions_and_exit_masks_the_padding_is_not_zero  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'pack_if_ragged'
+tests/test_sampling_uniform.py::TestKpAtTTSlack::test_without_the_sample_and_exit_masks_the_padding_is_not_zero  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'pack_if_ragged'
+tests/test_sampling_uniform.py::TestTheUniformStackCheck::test_a_mask_of_another_C  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'pack_if_ragged'
+tests/test_sampling_uniform.py::TestTheUniformStackCheck::test_a_size_1_C_on_one_supercore  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'pack_if_ragged'
+tests/test_fitting.py::TestExactLocalModel::test_mode_is_derived  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_sampling_uniform.py::TestTheUniformStackCheck::test_a_wrong_d_or_N_of_the_packed_sample  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'pack_if_ragged'
+tests/test_sampling_variables.py::TestByDefinition::test_every_name_against_the_reference  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_fitting.py::TestExactLocalModel::test_plain_kinds_match_the_backend_exact_local_model  {'SUBFAILED': 18}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_variables.py::TestTheDirectionStack::test_every_dot_name_with_two_directions  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_variables.py::TestTheDirectionStack::test_the_variations_share_one_stack_of_directions  {'SUBFAILED': 14, 'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_variables.py::TestAgainstTheGenericTwin::test_the_twin_and_the_engine_agree  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_variables.py::TestTheShortForm::test_g_does_not_depend_on_wanting_eta_tilde  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_variables.py::TestTheShortForm::test_the_short_node_is_the_slice_of_the_full_eta_tilde  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_variables.py::TestDeclaredJetSizes::test_every_jet_contract_call_is_given_the_output_jet_shape_of_the_table  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_variables.py::TestDeclaredJetSizes::test_the_shapes_are_those_of_the_table  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_variables.py::TestNoSafetyMode::test_the_same_numbers_and_errors_in_safe_and_unsafe_mode  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sampling_variables.py::TestNoSafetyMode::test_the_same_numbers_under_jit  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_transposes_typed.py::TestTheInputLaw::test_all_42  {'SUBFAILED': 24, 'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_fitting.py::TestExactLocalModel::test_retract_is_the_geometrys_and_the_backend_models  {'SUBFAILED': 8, 'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_fitting.py::TestExactLocalModel::test_shared_corewise_matches_the_backend  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_fitting.py::TestExactLocalModel::test_shared_manifold_matches_the_backend  {'SUBFAILED': 6}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_fitting.py::TestExactLocalModel::test_shared_uniform_matches_the_backend_exact_local_model  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_fitting.py::TestExactLocalModel::test_uniform_matches_the_backend_exact_local_model  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_fitting.py::TestFiniteDifferenceHessianCheckInSafeMode::test_fd_minus_exact_hessian_passes_safe_mode  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_transposes_typed.py::TestTheJetLaw::test_the_24_with_jets  {'SUBFAILED': 40, 'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sharing.py::TestSharedGeometry::test_end_to_end_recovery_iterates_stay_tied  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sharing.py::TestSharedGeometry::test_fitting_model_gates_and_tied_pipeline  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sharing.py::TestSharedContinuation::test_end_to_end_continuation_reaches_true_shared_ranks  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sharing.py::TestSharedContinuation::test_restart_escape_activates_new_directions  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sharing.py::TestUniformSharedGeometry::test_model_invariants_match_ragged  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sharing.py::TestUniformSharedGeometry::test_regularizer_uses_the_precomputed_companion  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_sharing.py::TestUniformSharedGeometry::test_trajectories_match_ragged_and_recovery_stays_tied  {'FAILED': 2}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_tucker_tensor_train.py::TestTuckerTensorTrain::test_derivative_methods  {'FAILED': 2}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_uniform_probing.py::TestUT3TangentForward::test_apply  {'SUBFAILED': 12}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_uniform_probing.py::TestUT3TangentForward::test_entries  {'SUBFAILED': 12}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_uniform_probing.py::TestUT3TangentForward::test_no_probe_stack  {'SUBFAILED': 8}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_uniform_probing.py::TestUT3TangentForward::test_probe  {'SUBFAILED': 12}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_uniform_probing.py::TestUT3TangentForwardDerivatives::test_apply  {'SUBFAILED': 12}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_uniform_probing.py::TestUT3TangentForwardDerivatives::test_entries  {'SUBFAILED': 12}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_uniform_probing.py::TestUT3TangentForwardDerivatives::test_no_probe_stack  {'SUBFAILED': 8}  proto-bug-ragged-K
+      UnboundLocalError: cannot access local variable 'K' where it is not associated with a value
+tests/test_uniform_probing.py::TestUT3TangentForwardDerivatives::test_probe  {'SUBFAILED': 12}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_uniform_probing.py::TestUniformT3PlainDerivatives::test_probe  {'SUBFAILED': 12}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_uniform_probing.py::TestUT3TangentTransposeDerivatives::test_probe_transpose_adjoint  {'SUBFAILED': 12}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_uniform_probing.py::TestUT3TangentTransposeDerivatives::test_sum_over_probes_is_W_sum  {'SUBFAILED': 8}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_uniform_probing.py::TestUT3CorewiseTransposeDerivatives::test_probe_corewise  {'SUBFAILED': 4}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_uniform_probing.py::TestUT3DerivativeHardening::test_corewise_garbage_robust  {'SUBFAILED': 6}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_uniform_probing.py::TestUT3DerivativeHardening::test_forward_garbage_robust  {'SUBFAILED': 8}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_uniform_probing.py::TestUT3DerivativeHardening::test_transpose_exact_masks  {'SUBFAILED': 10}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_uniform_probing.py::TestUT3DerivativeHardening::test_transpose_garbage_robust  {'SUBFAILED': 6}  deleted-name
+      AttributeError: module 't3toolbox.backend.ut3_operations' has no attribute 'is_packed'
+tests/test_uniform_probing.py::TestTransposeOutputHygiene::test_corewise_transposes  {'SUBFAILED': 128}  ragged-to-uniform-engine
+      TypeError: sampling_variables: on a uniform frame the input jets are one packed array (d,)+F_in+W+(N,); got a list (ragged); pack them with packing.pack_vectors
+tests/test_uniform_probing.py::TestTransposeOutputHygiene::test_tangent_transposes  {'SUBFAILED': 224}  ragged-to-uniform-engine
+      TypeError: sampling_variables: on a uniform frame the input jets are one packed array (d,)+F_in+W+(N,); got a list (ragged); pack them with packing.pack_vectors
+tests/test_oracle_data_space.py  {'ERROR': 1}  unread
+      

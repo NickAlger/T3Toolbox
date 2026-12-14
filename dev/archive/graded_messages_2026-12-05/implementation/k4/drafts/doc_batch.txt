@@ -1,0 +1,131 @@
+## 3. The frontend `LeastSquaresBatch`: the texts in full
+
+The class docstring (its doctest run on the prototype: `drafts/doc_batch.txt`):
+
+
+@dataclass(frozen=True, eq=False, init=False)
+class LeastSquaresBatch:
+    """The measurements of a least-squares fit, for the frontend: their kind and jet shape, the sample, the data and the
+    two weights, ragged for a :py:class:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain` and packed for a
+    :py:class:`~t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain`.
+
+    The frontend twin of :py:class:`t3toolbox.backend.fitting.LeastSquaresBatch` (the same name, one level down), with
+    the same fields and arguments: ``LeastSquaresBatch(kind, order, sample, y, *, block_weight=None, full_weight=None,
+    minibatch_scale=None, drawn_indices=None)``. What it adds is the widths: packed, its per-mode members (the sample of
+    probe and apply, the probe kind's ``y`` and full weight) are :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors`,
+    which carry the mode sizes they were packed from, so a packed batch is checked against a point where it enters.
+    Apply's and entries' data, the entries index (one integer array ``(d,) + W`` when packed) and the block weight have no
+    edge and are bare arrays. :py:attr:`data` is the backend batch of the same fields, what the frontend hands the
+    backend (a ``PackedVectors`` as its ``.array``).
+
+    Make it ragged, from tuples or lists of ``d`` arrays, and pack it once with :py:meth:`pack` for a uniform point.
+    Made with packed members (``PackedVectors(y_array, (4, 5, 6))``), it checks that they agree in their mode sizes and
+    their width. Checked when it is made, always (structural): the kind and the order; each member in a form its field
+    has; the per-mode members in one form. A registered jax pytree: the members are its children (a ``PackedVectors``
+    with its mode sizes static), the kind and the order static; it is checked again when jax rebuilds it.
+
+    Every frontend entry (:py:func:`local_model`, the optimizers, a validation batch, the batch a draw returns) takes this
+    class, and refuses the backend's: a ragged point a ragged batch, a uniform point a packed batch of its mode sizes
+    and its ``N``. A batch of a user's own type passes unread. ``==`` is not defined (compare the fields you mean).
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox as t3t
+    >>> from t3toolbox.fitting import LeastSquaresBatch
+    >>> np.random.seed(0)
+    >>> x = t3t.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
+    >>> ww = [np.random.randn(30, N) for N in x.shape]                 # W = (30,)
+    >>> batch = LeastSquaresBatch('probe', (), ww, x.probe(ww))         # ragged: lists of d arrays
+    >>> print(batch)
+    t3toolbox.fitting.LeastSquaresBatch(kind='probe', order=(), ragged)
+    >>> packed = batch.pack()                                          # once; N = the largest mode size
+    >>> print(packed)
+    t3toolbox.fitting.LeastSquaresBatch(kind='probe', order=(), packed, mode_sizes=(4, 5, 6), N=6)
+    >>> print(type(packed.sample).__name__, packed.sample.array.shape, packed.n_measurements)
+    PackedVectors (3, 30, 6) 30
+
+    The backend gets ``.data``, the same fields as bare arrays:
+
+    >>> print(type(packed.data).__module__, type(packed.data.sample).__name__)
+    t3toolbox.backend.fitting ndarray
+
+    Packed members state their mode sizes, and must agree:
+
+    >>> from t3toolbox import PackedVectors
+    >>> y_bad = PackedVectors.pack([np.zeros((30, N)) for N in (4, 5, 5)])
+    >>> LeastSquaresBatch('probe', (), packed.sample, y_bad)          # doctest: +IGNORE_EXCEPTION_DETAIL
+    Traceback (most recent call last):
+        ...
+    ValueError: t3toolbox.fitting.LeastSquaresBatch: the data y has the mode sizes (4, 5, 5), where the sample has (4, 5, 6)
+    """
+
+
+`data`: `"""The backend batch (:py:class:`t3toolbox.backend.fitting.LeastSquaresBatch`) of the same fields, each
+PackedVectors as its array: what the frontend hands the backend, and what an oracle receives."""`
+
+`pack`:
+
+
+        """This batch packed for the uniform layer: the sample of probe and apply and a probe ``y`` and full weight as
+        :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors` of the mode sizes they were given with, the
+        entries index as one array ``(d,) + W``; the rest unchanged. ``N`` is the width, the largest mode size by
+        default; a uniform point padded wider takes a batch packed to its ``N`` (``batch.pack(N=x.N)``). No tensor is
+        needed. The packing is :py:func:`t3toolbox.backend.uniform_fitting.pack_batch`, whose refusals it shares, in its
+        own words: ragged members of different mode sizes (the sample's, ``y``'s and the full weight's arrays, mode by
+        mode, whose widths the padding would lose), a probe object whose modes differ before the edge, an ``N`` below a
+        mode size: each a ``ValueError``. A batch packed already raises a ``TypeError``."""
+
+
+`take`:
+
+
+        """A draw: the samples at ``indices`` (flat over ``W``), in this batch's form, with ``minibatch_scale = n / b``
+        and ``drawn_indices = indices``: :py:meth:`t3toolbox.backend.fitting.LeastSquaresBatch.take` on :py:attr:`data`,
+        its packed members wrapped again with this batch's mode sizes. Traceable, ``b`` static; what a draw for the
+        stochastic optimizers returns (``draw=lambda rng: batch.take(rng.choice(n, b, replace=False))``)."""
+
+
+`data_metric`:
+
+
+        """The data metric of this batch, ``M r = gamma * block_weight**2 * full_weight**2 * r``
+        (:py:meth:`t3toolbox.backend.fitting.LeastSquaresBatch.data_metric` on :py:attr:`data`), ``r`` in this batch's
+        form: for the probe kind a tuple or a list of ``d`` arrays on a ragged batch, a
+        :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors` of the batch's mode sizes on a packed one
+        (the result a ``PackedVectors`` of the same sizes); for apply and entries one array. ``r`` of the other form
+        raises a ``TypeError``; a ``PackedVectors`` of other mode sizes or width a ``ValueError``."""
+
+
+`check`:
+
+
+        """Check this batch structurally against a model's mode sizes ``shape`` and stack ``stack_shape``: the backend
+        :py:meth:`~t3toolbox.backend.fitting.LeastSquaresBatch.check` on the ragged members, the same verdict on a batch
+        and on its packed form. A packed batch first compares its mode sizes with ``shape`` (a ``ValueError``), then is
+        checked on its members unpacked with them. The frontend's entries make the checks they need themselves; this is
+        for a user who wants a batch checked before it is used."""
+
+
+`n_measurements`: `"""The number of samples, prod(W): the population a draw takes from."""`
+
+`__repr__` (both classes; structure only, never the arrays; never raises): frontend
+`t3toolbox.fitting.LeastSquaresBatch(kind='probe', order=(), packed, mode_sizes=(4, 5, 6), N=6)` (ragged: `ragged`; an
+entries batch packed: `packed` with no mode sizes; no per-mode member: `no per-mode member`); backend
+`t3toolbox.backend.fitting.LeastSquaresBatch(kind='apply', order=(), ragged)` (`packed` for one array).
+
+`prepare_batch` (private; its docstring replaced):
+
+
+    '''The frontend's handling of a batch where it enters (private to the frontend; :py:func:`local_model`, the
+    optimizers, a validation batch and each batch a user's draw returns share it): a frontend
+    :py:class:`LeastSquaresBatch` is refused in the other layer's form and, on the uniform layer, of other mode sizes or
+    width (two static tuples); on the ragged layer it is checked (``batch.check(x.shape, stack_shape=x.stack_shape)``,
+    unless ``check=False``: a draw's batch, every step). It returns the batch's :py:attr:`~LeastSquaresBatch.data`, the
+    backend batch. A backend ``LeastSquaresBatch`` is refused (its packed members carry no widths, so nothing could
+    compare them); a batch of any other type, a user's own, passes unread. What survives packing (``d``, the ranks,
+    ``W``, the jets, ``C``) the engine checks on the packed form.'''
+
+
+---
+

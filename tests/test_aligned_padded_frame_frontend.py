@@ -3,7 +3,7 @@
 # https://github.com/NickAlger/T3Toolbox
 """The aligned padded frame's frontend twins (the aligned-padded-frame plan's T15 and the frontend half of T14 (h)).
 
-- **Each twin is its backend call** (no added arithmetic; bitwise): ``T3Frame.padded`` / ``UT3Frame.padded``, the
+- **Each twin is its backend call** (no added arithmetic; bitwise): ``T3BasePoint.padded`` / ``UT3BasePoint.padded``, the
   loop twins ``fv_aligned_padded_frame`` / ``ufv_aligned_padded_frame``, ``T3Tangent.align_padded`` /
   ``UT3Tangent.align_padded``, the tensors' ``oversampled_ranks``, and ``optimizers.newton_cg(padded_from=)``;
   stacks and sharing included.
@@ -26,20 +26,20 @@ import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.frame_variations_format as bvf
 import t3toolbox.uniform_frame_variations_format as ubv
 import t3toolbox.manifold as t3m
-import t3toolbox.uniform_manifold as ut3m
-import t3toolbox.shared_geometry as sgm
 import t3toolbox.optimizers as topt
 import t3toolbox.safety as safety
-import t3toolbox.backend.optimizers as bopt
-import t3toolbox.backend.padded_frames as padded_frames
-import t3toolbox.backend.uniform_padded_frames as uniform_padded_frames
-import t3toolbox.backend.fv_conversions as fvc
-import t3toolbox.backend.ufv_conversions as ufc
-import t3toolbox.backend.ufv_masking as ufv_masking
-import t3toolbox.backend.tv_operations as tvo
-import t3toolbox.backend.utv_operations as utvo
-import t3toolbox.backend.uniform_fitting as uniform_fitting
-import t3toolbox.backend.ranks as ranks
+import t3toolbox.backend.optimization.optimizers as bopt
+import t3toolbox.backend.algebra.padded_frames as padded_frames
+import t3toolbox.backend.algebra.uniform_padded_frames as uniform_padded_frames
+import t3toolbox.backend.algebra.fv_conversions as fvc
+import t3toolbox.backend.algebra.ufv_conversions as ufc
+import t3toolbox.backend.algebra.ufv_masking as ufv_masking
+import t3toolbox.backend.algebra.tv_operations as tvo
+import t3toolbox.backend.algebra.utv_operations as utvo
+import t3toolbox.backend.optimization.uniform_fitting as uniform_fitting
+import t3toolbox.backend.optimization.geometry as bgeo
+from t3toolbox.fitting import LeastSquaresOracle, LeastSquaresBatch
+import t3toolbox.backend.algebra.ranks as ranks
 
 SHAPE, OLD, TARGET = (5, 6, 5), ((2, 2, 2), (1, 2, 2, 1)), ((3, 4, 3), (1, 3, 3, 1))
 ZERO = ((0, 0, 0), (1, 0, 0, 1))
@@ -66,29 +66,33 @@ class TestTwinsAreTheirBackendCalls(unittest.TestCase):
 
     def test_frame_padded(self):
         x_old, _, ux_old, _ = points()
-        F = bvf.T3Frame.padded(x_old, *TARGET, seed=3)
-        want = padded_frames.fv_padded_frame(fvc.t3_orthogonal_representations(x_old.data)[0], *TARGET, seed=3)
-        self.assertTrue(equal_trees(F.data, want))
-        UF, split = ubv.UT3Frame.padded(ux_old, *TARGET, seed=3)
-        uwant, usplit = uniform_padded_frames.ufv_padded_frame(ufc.ut3_orthogonal_representations(
-            uniform_fitting.uniform_minimal(ux_old).data)[0], *TARGET, seed=3)
-        self.assertTrue(equal_trees(UF.data, uwant) and split == usplit)
+        P = bvf.T3BasePoint.padded(x_old, *TARGET, seed=3)
+        old_frame, old_centers = fvc.t3_orthogonal_representations(x_old.data)
+        want = padded_frames.fv_padded_frame(old_frame, *TARGET, seed=3)
+        self.assertTrue(equal_trees(P.frame.data, want))
+        self.assertTrue(equal_trees(P.centers, padded_frames.fv_padded_centers(old_centers, want)))
+        UP, split = ubv.UT3BasePoint.padded(ux_old, *TARGET, seed=3)
+        uold_frame, uold_centers = ufc.ut3_orthogonal_representations(uniform_fitting.uniform_minimal(ux_old).data)
+        uwant, usplit = uniform_padded_frames.ufv_padded_frame(uold_frame, *TARGET, seed=3)
+        self.assertTrue(equal_trees(UP.frame.data, uwant) and split == usplit)
+        self.assertTrue(equal_trees(UP.centers, uniform_padded_frames.ufv_padded_centers(uold_centers, uwant)))
+        self.assertTrue(UP.to_ut3().allclose(ux_old))
 
     def test_frame_padded_stack_and_sharing(self):
         np.random.seed(1)
         x_stack = t3.TuckerTensorTrain.randn(SHAPE, *OLD, stack_shape=(2,))
-        F = bvf.T3Frame.padded(x_stack, *TARGET)
+        F = bvf.T3BasePoint.padded(x_stack, *TARGET).frame
         self.assertTrue(equal_trees(F.data, padded_frames.fv_padded_frame(
             fvc.t3_orthogonal_representations(x_stack.data)[0], *TARGET)))
         sharing = (0, 1, 0)
         x_shared = t3.TuckerTensorTrain.randn(SHAPE, *OLD).share(sharing, max_tucker_ranks=OLD[0], max_tt_ranks=OLD[1])
-        F = bvf.T3Frame.padded(x_shared, *TARGET, sharing=sharing)
+        F = bvf.T3BasePoint.padded(x_shared, *TARGET, sharing=sharing).frame
         self.assertTrue(equal_trees(F.data, padded_frames.fv_padded_frame(
             fvc.t3_orthogonal_representations(x_shared.data)[0], *TARGET, sharing=sharing)))
         self.assertTrue(np.array_equal(F.down_tucker_cores[0], F.down_tucker_cores[2]))
         ux = ut3.UniformTuckerTensorTrain.from_t3(x_stack)
         targets = (np.array([[3, 3], [4, 3], [3, 3]]), np.array([[1, 1], [3, 3], [3, 3], [1, 1]]))
-        UF, _ = ubv.UT3Frame.padded(ux, *targets)
+        UF = ubv.UT3BasePoint.padded(ux, *targets)[0].frame
         uwant, _ = uniform_padded_frames.ufv_padded_frame(ufc.ut3_orthogonal_representations(
             uniform_fitting.uniform_minimal(ux).data)[0], *targets)
         self.assertTrue(equal_trees(UF.data, uwant))
@@ -96,34 +100,38 @@ class TestTwinsAreTheirBackendCalls(unittest.TestCase):
     def test_loop_twins(self):
         x_old, hint, ux_old, uhint = points()
         kw = dict(max_passes=4, tol=0.0)
-        F, m = bvf.fv_aligned_padded_frame(x_old, *TARGET, hint, **kw)
-        old = fvc.t3_orthogonal_representations(x_old.data)[0]
+        P, m = bvf.fv_aligned_padded_frame(x_old, *TARGET, hint, **kw)
+        old, old_centers = fvc.t3_orthogonal_representations(x_old.data)
         Fb, mb = padded_frames.fv_aligned_padded_frame(old, *TARGET, hint.data, tvo.tv_project_t3_onto_tangent_space,
                                                        **kw)
-        self.assertTrue(equal_trees(F.data, Fb) and equal_trees(m, mb))
+        self.assertTrue(equal_trees(P.frame.data, Fb) and equal_trees(m, mb))
+        self.assertTrue(equal_trees(P.centers, padded_frames.fv_padded_centers(old_centers, Fb)))
+        self.assertTrue(P.to_t3().allclose(x_old))
         dense = hint.to_dense()
-        F, m = bvf.fv_aligned_padded_frame(x_old, *TARGET, dense, **kw)
+        P, m = bvf.fv_aligned_padded_frame(x_old, *TARGET, dense, **kw)
         Fb, mb = padded_frames.fv_aligned_padded_frame(old, *TARGET, dense, tvo.tv_project_dense_onto_tangent_space,
                                                        **kw)
-        self.assertTrue(equal_trees(F.data, Fb) and equal_trees(m, mb))
-        UF, um = ubv.ufv_aligned_padded_frame(ux_old, *TARGET, uhint, **kw)
+        self.assertTrue(equal_trees(P.frame.data, Fb) and equal_trees(m, mb))
+        UP, um = ubv.ufv_aligned_padded_frame(ux_old, *TARGET, uhint, **kw)
         widths = ufv_masking.ufv_frame_widths(ux_old.N, 4, 3)
         UFb, umb = uniform_padded_frames.ufv_aligned_padded_frame(
             ufc.ut3_orthogonal_representations(uniform_fitting.uniform_minimal(ux_old).data)[0], *TARGET, uhint.data,
             utvo.utv_project_ut3_onto_tangent_space, widths, **kw)
-        self.assertTrue(equal_trees(UF.data, UFb) and np.array_equal(um, umb))
+        self.assertTrue(equal_trees(UP.frame.data, UFb) and np.array_equal(um, umb))
+        self.assertTrue(UP.to_ut3().allclose(ux_old))
 
     def test_align_padded(self):
         x_old, hint, ux_old, uhint = points()
-        F = bvf.T3Frame.padded(x_old, *TARGET)
+        F = bvf.T3BasePoint.padded(x_old, *TARGET).frame
         v = t3m.MANIFOLD.project_ambient(F, hint)
         F1, mv = v.align_padded(*OLD)
-        Fb, mvb = padded_frames.tv_align_padded_frame(F.data, v.variations.data, *OLD)
+        Fb, mvb = padded_frames.tv_align_padded_frame(F.data, v.coordinates, *OLD)
         self.assertTrue(equal_trees(F1.data, Fb) and np.array_equal(mv, mvb))
-        UF, split = ubv.UT3Frame.padded(ux_old, *TARGET)
-        uv = ut3m.UNIFORM_MANIFOLD.project_ambient(UF, uhint)
+        UP, split = ubv.UT3BasePoint.padded(ux_old, *TARGET)
+        UF = UP.frame
+        uv = t3m.MANIFOLD.project_ambient(UF, uhint)
         UF1, umv = uv.align_padded(split, update=('D', 'L'))
-        UFb, umvb = uniform_padded_frames.utv_align_padded_frame(UF.data, uv.variations.data, split, update=('D', 'L'))
+        UFb, umvb = uniform_padded_frames.utv_align_padded_frame(UF.data, uv.coordinates, split, update=('D', 'L'))
         self.assertTrue(equal_trees(UF1.data, UFb) and np.array_equal(umv, umvb))
 
     def test_oversampled_ranks(self):
@@ -144,17 +152,23 @@ class TestTwinsAreTheirBackendCalls(unittest.TestCase):
         x0 = x_old.resize(SHAPE, *TARGET)
         for layer in ('ragged', 'uniform'):
             with self.subTest(layer=layer):
-                geometry = t3m.MANIFOLD if layer == 'ragged' else ut3m.UNIFORM_MANIFOLD
+                geometry = t3m.MANIFOLD
                 start = x0 if layer == 'ragged' else ut3.UniformTuckerTensorTrain.from_t3(x0)
                 old = x_old if layer == 'ragged' else ut3.UniformTuckerTensorTrain.from_t3(x_old, N=start.N)
-                _, front = topt.newton_cg(geometry, 'probe', ww, data, start, max_newton=3, padded_from=old,
+                oracle, batch = LeastSquaresOracle(), LeastSquaresBatch('probe', (), ww, data)
+                fbatch = batch if layer == 'ragged' else batch.pack(N=start.N)      # a uniform start: packed
+                _, front = topt.newton_cg(geometry, oracle, fbatch, start, max_newton=3, padded_from=old,
                                           padded_max_passes=4)
-                setup = topt.least_squares_problem(geometry, 'probe', ww, data, start)
-                _, back = bopt.newton_cg(setup.problem, setup.x0_cores, max_newton=3, padded_from=old.data,
+                if layer == 'ragged':                       # the backend twin, built here (start and old minimal)
+                    geom, cores, bbatch = bgeo.ManifoldGeometryOps(), start.data, batch.data
+                else:
+                    geom = bgeo.UniformManifoldGeometryOps.from_point(start.data)
+                    cores, bbatch = start.data[:2], uniform_fitting.pack_batch(batch.data, start.N)
+                _, back = bopt.newton_cg(geom, oracle, bbatch, cores, max_newton=3, padded_from=old.data,
                                          padded_max_passes=4)
                 self.assertEqual(front['losses'], back['losses'])
                 self.assertEqual(front['start_movements'], back['start_movements'])
-                _, plain = topt.newton_cg(geometry, 'probe', ww, data, start, max_newton=2)
+                _, plain = topt.newton_cg(geometry, oracle, fbatch, start, max_newton=2)
                 self.assertNotIn('start_frame', plain)
 
 
@@ -176,9 +190,9 @@ class TestHintDispatch(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'from_t3'):
             ubv.ufv_aligned_padded_frame(ux_old, *TARGET, wide)
         with self.assertRaisesRegex(TypeError, 'UniformTuckerTensorTrain.from_t3'):
-            ubv.UT3Frame.padded(x_old, *TARGET)
+            ubv.UT3BasePoint.padded(x_old, *TARGET)
         with self.assertRaisesRegex(TypeError, 'to_t3'):
-            bvf.T3Frame.padded(ux_old, *TARGET)
+            bvf.T3BasePoint.padded(ux_old, *TARGET)
 
     def test_a_custom_project_receives_raw_data(self):
         x_old, hint, ux_old, uhint = points()
@@ -201,10 +215,10 @@ class TestZeroOldPoint(unittest.TestCase):
                 for old_ranks in (ZERO, PARTIAL):
                     x_old = t3.TuckerTensorTrain.zeros(SHAPE, *old_ranks)
                     if layer == 'ragged':
-                        frames.append(bvf.T3Frame.padded(x_old, *TARGET).data)
+                        frames.append(bvf.T3BasePoint.padded(x_old, *TARGET).frame.data)
                     else:
-                        frames.append(ubv.UT3Frame.padded(ut3.UniformTuckerTensorTrain.from_t3(x_old, N=6), *TARGET)[0]
-                                      .data)
+                        frames.append(ubv.UT3BasePoint.padded(ut3.UniformTuckerTensorTrain.from_t3(x_old, N=6), *TARGET)[0]
+                                      .frame.data)
                 self.assertTrue(equal_trees(frames[0], frames[1]))
                 empty = (padded_frames.fv_padded_frame(padded_frames.fv_empty_frame(SHAPE), *TARGET) if layer == 'ragged'
                          else uniform_padded_frames.ufv_padded_frame(uniform_padded_frames.ufv_empty_frame(SHAPE, 6),
@@ -219,14 +233,16 @@ class TestZeroOldPoint(unittest.TestCase):
         x0 = t3.TuckerTensorTrain.zeros(SHAPE, *TARGET)
         for layer in ('ragged', 'uniform'):
             with self.subTest(layer=layer):
-                geometry = t3m.MANIFOLD if layer == 'ragged' else ut3m.UNIFORM_MANIFOLD
+                geometry = t3m.MANIFOLD
                 start = x0 if layer == 'ragged' else ut3.UniformTuckerTensorTrain.from_t3(x0)
+                batch = LeastSquaresBatch('probe', (), ww, data)
+                batch = batch if layer == 'ragged' else batch.pack(N=start.N)
                 frames = []
                 for old_ranks in (ZERO, PARTIAL):
                     old = t3.TuckerTensorTrain.zeros(SHAPE, *old_ranks)
                     old = old if layer == 'ragged' else ut3.UniformTuckerTensorTrain.from_t3(old, N=start.N)
                     seen = []
-                    topt.newton_cg(geometry, 'probe', ww, data, start, max_newton=1, padded_from=old,
+                    topt.newton_cg(geometry, LeastSquaresOracle(), batch, start, max_newton=1, padded_from=old,
                                    callback=lambda info: seen.append(info.lm.frame))
                     frames.append(seen[0])
                 self.assertTrue(equal_trees(frames[0], frames[1]))
@@ -243,17 +259,20 @@ class TestNewtonValidation(unittest.TestCase):
         self.x0 = self.x_old.resize(SHAPE, *TARGET)
 
     def run_newton(self, x0=None, geometry=t3m.MANIFOLD, **kw):
-        return topt.newton_cg(geometry, 'probe', self.ww, self.data, self.x0 if x0 is None else x0, max_newton=1, **kw)
+        x0 = self.x0 if x0 is None else x0
+        batch = LeastSquaresBatch('probe', (), self.ww, self.data)
+        batch = batch.pack(N=x0.N) if isinstance(x0, ut3.UniformTuckerTensorTrain) else batch
+        return topt.newton_cg(geometry, LeastSquaresOracle(), batch, x0, max_newton=1, **kw)
 
     def test_structural_messages(self):
         ux0 = ut3.UniformTuckerTensorTrain.from_t3(self.x0)
         cases = (
             (dict(padded_from=ut3.UniformTuckerTensorTrain.from_t3(self.x_old)), TypeError, 'to_t3'),
             (dict(padded_from=t3.TuckerTensorTrain.randn((5, 6, 4), *OLD)), ValueError, 'has shape'),
-            (dict(start_frame=ubv.ut3_orthogonal_representations(ux0)[0]), TypeError, 'must be a T3Frame'),
+            (dict(start_frame=ubv.ut3_orthogonal_representations(ux0)), TypeError, 'is a T3BasePoint'),
             (dict(geometry=t3m.COREWISE, padded_from=self.x_old), ValueError, 'manifold geometry'),
             (dict(geometry=t3m.COREWISE, g0_reference='cone'), ValueError, 'manifold geometry'),
-            (dict(start_frame=bvf.t3_orthogonal_representations(self.x0)[0], padded_from=self.x_old), ValueError,
+            (dict(start_frame=bvf.t3_orthogonal_representations(self.x0), padded_from=self.x_old), ValueError,
              'not both'),
             (dict(padded_tol=0.1), ValueError, 'without padded_from'),
             (dict(cone_tol=0.1), ValueError, 'cone reference is not computed'),
@@ -264,21 +283,22 @@ class TestNewtonValidation(unittest.TestCase):
                 with self.assertRaisesRegex(error, message):
                     self.run_newton(**kw)
         with self.subTest(uniform_N=True), self.assertRaisesRegex(ValueError, 'padded to N='):
-            self.run_newton(x0=ux0, geometry=ut3m.UNIFORM_MANIFOLD,
+            self.run_newton(x0=ux0, geometry=t3m.MANIFOLD,
                             padded_from=ut3.UniformTuckerTensorTrain.from_t3(self.x_old, N=ux0.N + 1))
 
     def test_safe_mode_checks(self):
         other = t3.TuckerTensorTrain.randn(SHAPE, *OLD)                      # not x0's tensor
-        F = bvf.t3_orthogonal_representations(self.x0)[0]
-        scaled = bvf.T3Frame(tuple(2.0 * D for D in F.down_tucker_cores), F.up_tt_cores, F.left_tt_cores,
-                             F.right_tt_cores)                                 # not orthonormal
+        P = bvf.t3_orthogonal_representations(self.x0)
+        F = P.frame
+        scaled = bvf.T3BasePoint(bvf.T3Frame(tuple(2.0 * D for D in F.down_tucker_cores), F.up_tt_cores,
+                                             F.left_tt_cores, F.right_tt_cores), P.centers)   # not orthonormal
         np.random.seed(5)
         shared = (0, 1, 0)
         untied = t3.TuckerTensorTrain.randn(SHAPE, *OLD)
         cases = ((dict(padded_from=other), 'different tensors'), (dict(start_frame=scaled), 'not orthonormal'),
-                 (dict(start_frame=bvf.t3_orthogonal_representations(other.resize(SHAPE, *TARGET))[0]),
-                  'does not represent x0'),
-                 (dict(geometry=sgm.shared(t3m.MANIFOLD, shared), padded_from=untied,
+                 (dict(start_frame=bvf.t3_orthogonal_representations(other.resize(SHAPE, *TARGET))),
+                  'does not represent the point'),
+                 (dict(geometry=t3m.shared(t3m.MANIFOLD, shared), padded_from=untied,
                        x0=untied.resize(SHAPE, *TARGET).share(shared, max_tucker_ranks=TARGET[0],
                                                                max_tt_ranks=TARGET[1])), 'tied'))
         for kw, message in cases:

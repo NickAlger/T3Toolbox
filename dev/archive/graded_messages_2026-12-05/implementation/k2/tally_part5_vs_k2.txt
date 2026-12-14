@@ -1,0 +1,132 @@
+baseline: 1904 nodes {'PASSED': 1898, 'SKIPPED': 5, 'SUBPASSED': 90624, 'XFAIL': 1}
+new:      1945 nodes {'PASSED': 1939, 'SKIPPED': 5, 'SUBPASSED': 91159, 'XFAIL': 1}
+  tests/test_dispatch.py::TestDispatch::test_packing_runs_under_jit
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_import_graph.py::TestImportGraph::test_no_backend_module_imports_safety
+      baseline {'SUBPASSED': 47, 'PASSED': 1}
+      new      {'SUBPASSED': 48, 'PASSED': 1}
+  tests/test_jets.py::TestCheckers::test_no_backend_module_calls_a_checker
+      baseline {'SUBPASSED': 47, 'PASSED': 1}
+      new      {'SUBPASSED': 48, 'PASSED': 1}
+  tests/test_packing.py::TestCheckData::test_a_bad_sample_raises_in_its_checker_words
+      baseline {}
+      new      {'SUBPASSED': 8, 'PASSED': 1}
+  tests/test_packing.py::TestCheckData::test_each_wrong_y_raises
+      baseline {}
+      new      {'SUBPASSED': 29, 'PASSED': 1}
+  tests/test_packing.py::TestCheckData::test_good_data_pass
+      baseline {}
+      new      {'SUBPASSED': 8, 'PASSED': 1}
+  tests/test_packing.py::TestCheckData::test_the_library_z_at_one_sample_passes_its_checker
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_packing.py::TestCheckData::test_the_stated_limit_a_c_of_size_1_passes_where_the_engine_refuses_it
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_packing.py::TestCheckFullWeight::test_every_other_full_weight_raises
+      baseline {}
+      new      {'SUBPASSED': 19, 'PASSED': 1}
+  tests/test_packing.py::TestCheckFullWeight::test_good_weights_pass
+      baseline {}
+      new      {'SUBPASSED': 36, 'PASSED': 1}
+  tests/test_packing.py::TestCheckIndex::test_each_wrong_index_raises
+      baseline {}
+      new      {'SUBPASSED': 7, 'PASSED': 1}
+  tests/test_packing.py::TestCheckIndex::test_good_indices_pass
+      baseline {}
+      new      {'SUBPASSED': 5, 'PASSED': 1}
+  tests/test_packing.py::TestCheckVectors::test_each_wrong_form_raises
+      baseline {}
+      new      {'SUBPASSED': 12, 'PASSED': 1}
+  tests/test_packing.py::TestCheckVectors::test_every_good_sample_passes
+      baseline {}
+      new      {'SUBPASSED': 15, 'PASSED': 1}
+  tests/test_packing.py::TestCheckVectors::test_shape_and_order
+      baseline {}
+      new      {'SUBPASSED': 4, 'PASSED': 1}
+  tests/test_packing.py::TestCheckVectors::test_the_trap_of_a_forgotten_jet_shape
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_packing.py::TestFormOf::test_anything_else_raises_a_type_error
+      baseline {}
+      new      {'SUBPASSED': 9, 'PASSED': 1}
+  tests/test_packing.py::TestFormOf::test_jax_and_a_traced_array_are_packed
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_packing.py::TestFormOf::test_the_container_is_the_form
+      baseline {}
+      new      {'SUBPASSED': 7, 'PASSED': 1}
+  tests/test_packing.py::TestFrameStackShape::test_bad_structures_raise
+      baseline {}
+      new      {'SUBPASSED': 3, 'PASSED': 1}
+  tests/test_packing.py::TestFrameStackShape::test_the_four_forms
+      baseline {}
+      new      {'SUBPASSED': 12, 'PASSED': 1}
+  tests/test_packing.py::TestNeitherForm::test_each_function_refuses_it_in_its_own_words
+      baseline {}
+      new      {'SUBPASSED': 63, 'PASSED': 1}
+  tests/test_packing.py::TestPackIndex::test_a_new_array
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_packing.py::TestPackIndex::test_against_np_stack_and_the_round_trip
+      baseline {}
+      new      {'SUBPASSED': 4, 'PASSED': 1}
+  tests/test_packing.py::TestPackIndex::test_jax_and_jit
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_packing.py::TestPackIndex::test_refusals
+      baseline {}
+      new      {'SUBPASSED': 10, 'PASSED': 1}
+  tests/test_packing.py::TestPackVectors::test_a_new_array
+      baseline {}
+      new      {'SUBPASSED': 2, 'PASSED': 1}
+  tests/test_packing.py::TestPackVectors::test_against_loops
+      baseline {}
+      new      {'SUBPASSED': 9, 'PASSED': 1}
+  tests/test_packing.py::TestPackVectors::test_every_padded_slot_is_exactly_plus_zero
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_packing.py::TestPackVectors::test_jax_in_jax_out_and_under_jit
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_packing.py::TestPackVectors::test_refusals
+      baseline {}
+      new      {'SUBPASSED': 13, 'PASSED': 1}
+  tests/test_packing.py::TestRaggedOrPacked::test_affine_jet_reads_a_number_as_a_0_d_array
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_packing.py::TestRaggedOrPacked::test_mixed_forms_raise_a_type_error
+      baseline {}
+      new      {'SUBPASSED': 8, 'PASSED': 1}
+  tests/test_packing.py::TestRaggedOrPacked::test_the_joiners_and_affine_jet_give_a_tuple_for_lists
+      baseline {}
+      new      {'SUBPASSED': 7, 'PASSED': 1}
+  tests/test_packing.py::TestTheModule::test_every_public_function_has_an_example
+      baseline {}
+      new      {'SUBPASSED': 13, 'PASSED': 1}
+  tests/test_packing.py::TestTheModule::test_it_imports_only_common_and_the_jet_shape_reader
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_packing.py::TestTheModule::test_no_backend_module_but_packing_names_its_checkers
+      baseline {}
+      new      {'SUBPASSED': 47, 'PASSED': 1}
+  tests/test_packing.py::TestTheModule::test_the_re_exports_are_the_same_functions
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_packing.py::TestTheRuleAgreesWithTheEngine::test_the_table
+      baseline {}
+      new      {'SUBPASSED': 172, 'PASSED': 1}
+  tests/test_packing.py::TestUnpackVectors::test_against_loops_and_the_round_trip
+      baseline {}
+      new      {'SUBPASSED': 3, 'PASSED': 1}
+  tests/test_packing.py::TestUnpackVectors::test_input_jets_come_back_with_the_largest_jet_sizes
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_packing.py::TestUnpackVectors::test_jax_and_jit
+      baseline {}
+      new      {'PASSED': 1}
+  tests/test_packing.py::TestUnpackVectors::test_refusals
+      baseline {}
+      new      {'SUBPASSED': 8, 'PASSED': 1}
+43 nodes differ

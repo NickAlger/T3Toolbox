@@ -1,0 +1,13 @@
+x.entries([1, 0, 5])                                       ACCEPT equal
+x.entries((1, 0, 5))                                       ACCEPT equal
+x.entries(np.array([1, 0, 5]))                             ACCEPT equal
+x.entries(rows) (d,)+W                                     ACCEPT equal
+x.entries(tuple(rows))                                     ACCEPT equal
+x.entries([list, list, list])                              ACCEPT equal
+x.probe(packed ww)                                         ValueError: operands could not be broadcast together with remapped shapes [original->remapp
+v.entries(rows)                                            ACCEPT
+v.entries(tuple(rows))                                     ACCEPT
+be.t3_entries(x.data, rows)                                ACCEPT equal
+be.t3_entries(x.data, tuple(rows))                         ACCEPT equal
+be.t3_entries(ux.data, rows)                               ValueError: too many values to unpack (expected 2)
+bp.t3_probe(ux.data, ww)                                   ValueError: too many values to unpack (expected 2)

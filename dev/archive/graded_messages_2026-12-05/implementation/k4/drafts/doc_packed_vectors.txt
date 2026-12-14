@@ -1,0 +1,155 @@
+## 2. `PackedVectors`: the texts in full
+
+The class (its docstring, run on the prototype: `drafts/doc_packed_vectors.txt`; the doctest passes):
+
+
+@dataclass(frozen=True, eq=False)   # eq=False -> the ExplicitEquality mixin stands
+class PackedVectors(common.ExplicitEquality):
+    """A per-mode object of the uniform layer: one packed array, and the mode sizes it was packed from.
+
+    The uniform layer holds a per-mode object (``d`` vectors, one per mode, of mode ``i``'s size ``N_i``) as one array
+    whose first axis is the mode and whose last axis, the edge, is padded to one width ``N``. A zero of the padding
+    cannot be told apart from a zero of the data, so the widths are carried beside the array, as a
+    :py:class:`UniformTuckerTensorTrain` carries its ``shape`` beside its supercores. This is the form every per-mode
+    object takes on the uniform frontend: the input jets ``ww`` of ``probe`` and ``apply``, what ``probe`` returns, the
+    ``c`` of the probe transposes and Hessians, the probe kind's data and full weight in a packed
+    :py:class:`~t3toolbox.fitting.LeastSquaresBatch`, and the scales of
+    :py:meth:`UniformTuckerTensorTrain.unscale_coordinates`. (Apply's and entries' data, the entries index and a block
+    weight have no edge, and stay one bare array.)
+
+    - ``array``: ``(d,) + lead + (N,)``, at least two axes, the mode axis and the edge; ``lead`` is whatever the object
+      has between them (the jet axes, the sample stack ``W``, ...). A jax pytree leaf.
+    - ``mode_sizes``: ``(N_0, ..., N_(d-1))``, each ``0 <= N_i <= N``, Python ints: the real width of each mode.
+      Static (jax ``aux_data``): two objects of the same sizes are one compilation key.
+
+    Make one from the ragged form with :py:meth:`pack`, read it back with :py:meth:`unpack`. Every uniform method
+    compares ``mode_sizes`` with its tensor's ``shape`` and the width ``N`` with its tensor's ``N``, so data of other
+    widths are refused where they enter. There is no arithmetic on the class: compute on ``.array`` and wrap the result
+    with ``dataclasses.replace(v, array=new)``, which keeps the mode sizes. The padding is not checked (whatever it
+    holds, the uniform functions do not read it); every ``PackedVectors`` the library returns has zeros there.
+
+    The structure is checked when the object is made (also when jax rebuilds it), so ``jax.vmap`` over a
+    ``PackedVectors`` is not supported (its first axis is the modes); stack samples on ``W`` instead.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox as t3t
+    >>> from t3toolbox import PackedVectors
+    >>> np.random.seed(0)
+    >>> x = t3t.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
+    >>> ux = t3t.UniformTuckerTensorTrain.from_t3(x)
+    >>> ww = [np.random.randn(7, N) for N in x.shape]                  # the ragged form: W = (7,)
+    >>> ww_p = PackedVectors.pack(ww)                                  # once
+    >>> print(ww_p.array.shape, ww_p.mode_sizes)
+    (3, 7, 6) (4, 5, 6)
+    >>> z = ux.probe(ww_p)                                             # a PackedVectors, mode sizes ux.shape
+    >>> print(type(z).__name__, z.array.shape, z.mode_sizes)
+    PackedVectors (3, 7, 6) (4, 5, 6)
+    >>> print(all(bool(np.allclose(a, b)) for a, b in zip(z.unpack(), x.probe(ww))))      # the ragged probe
+    True
+
+    Compute on the array and wrap the result, keeping the mode sizes:
+
+    >>> import dataclasses
+    >>> doubled = dataclasses.replace(z, array=2.0 * z.array)
+    >>> print(doubled.mode_sizes, bool(np.allclose(doubled.unpack()[1], 2.0 * x.probe(ww)[1])))
+    (4, 5, 6) True
+
+    Data of other widths are refused where they enter, by their mode sizes:
+
+    >>> ux.probe(PackedVectors.pack([np.random.randn(7, N) for N in (4, 5, 5)]))   # doctest: +IGNORE_EXCEPTION_DETAIL
+    Traceback (most recent call last):
+        ...
+    ValueError: UniformTuckerTensorTrain.probe: ww has the mode sizes (4, 5, 5), where this tensor has the shape (4, 5, 6) ...
+    """
+
+
+`validate`:
+
+
+    def validate(self) -> None:
+        """Check the structure: ``array`` one array with at least the mode axis and the edge and at least one mode,
+        ``mode_sizes`` one size per mode, each in ``[0, N]``. A ``TypeError`` for a wrong container, a ``ValueError``
+        for a wrong count or size. Run when the object is made, and when jax rebuilds it."""
+
+
+`d`, `N` (if ruled, O1): `"""The number of modes, the array's first axis."""`; `"""The packed width, the array's last
+axis (N >= max(mode_sizes)); a uniform method takes a PackedVectors of its own N."""`
+
+`__repr__` (structure, never the values; it never raises): `PackedVectors(mode_sizes=(4, 5, 6), N=6, array of shape
+(3, 7, 6), float64)`.
+
+`pack`:
+
+
+        """Pack a ragged per-mode object: its ``d`` arrays, each mode's edge padded with zeros to ``N``, stacked on a
+        new first axis, with the widths ``N_i`` kept as ``mode_sizes``.
+
+        ``N`` is the width to pad to: ``max(N_i)`` by default; pass a uniform tensor's ``N`` to sample it when it is
+        padded wider than its largest mode (``UniformTuckerTensorTrain.from_t3(x, N=...)``). ``order`` is the jet shape
+        of input jets whose jet sizes differ by mode (a line in one mode, a point in another): their ``len(order)``
+        leading axes are brought to the largest size with zero coefficients, the same polynomial. Every other object
+        (input jets of one jet size, data, a full weight, a residual, scales) is packed with ``order=()``, whatever its
+        jets: its arrays agree in everything but the edge.
+
+        The packing is :py:func:`t3toolbox.backend.packing.pack_vectors`, whose refusals it shares, in its own words (a
+        member that is not an array, members that disagree before the edge, an ``N`` below a width); the widths are
+        read after it has checked the members. A new array; numpy, or jax if a member is a jax array.
+
+        Raises a ``TypeError`` for anything but a tuple or a list (an array: wrap a packed array with its mode sizes,
+        ``PackedVectors(array, mode_sizes)``) and for an ``order`` that is not a tuple of integers.
+
+        >>> import numpy as np
+        >>> from t3toolbox import PackedVectors
+        >>> y = [np.ones((3, 4)), np.ones((3, 5))]                       # W = (3,), widths 4 and 5
+        >>> print(PackedVectors.pack(y))
+        PackedVectors(mode_sizes=(4, 5), N=5, array of shape (2, 3, 5), float64)
+        >>> print(PackedVectors.pack(y, N=8).array.shape)                # to a tensor's N
+        (2, 3, 8)
+        >>> line, still = np.ones((2, 3, 4)), np.ones((1, 3, 5))         # input jets: jet sizes 2 and 1, order (1,)
+        >>> print(PackedVectors.pack([line, still], order=(1,)).array.shape)
+        (2, 2, 3, 5)
+        """
+
+
+`unpack`:
+
+
+        """The ragged form: ``array[i, ..., :N_i]`` for each mode (:py:func:`t3toolbox.backend.packing.unpack_vectors`
+        with ``mode_sizes``), the padding cut off and not read. On numpy, views of ``array`` (copy one before writing
+        into it). Input jets packed with jet sizes that differed by mode come back with the largest, the extra
+        coefficients zero: the same polynomial.
+
+        >>> import numpy as np
+        >>> from t3toolbox import PackedVectors
+        >>> y = [np.random.randn(3, N) for N in (4, 5)]
+        >>> back = PackedVectors.pack(y, N=8).unpack()
+        >>> print([a.shape for a in back], all(bool(np.array_equal(a, b)) for a, b in zip(back, y)))
+        [(3, 4), (3, 5)] True
+        """
+
+
+`allclose`, `corewise_equal` (if ruled, O2): written with the ruling.
+
+The module's `__all__` gains `'PackedVectors'` (first); the module docstring gains one sentence after its first
+paragraph: "Its per-mode objects (the samples and the outputs of sampling, a fit's probe data) are
+:py:class:`PackedVectors`: one packed array with the mode sizes it was packed from." `t3toolbox/__init__.py` imports
+and exports `PackedVectors` beside `UniformTuckerTensorTrain` (its `__all__`, after `'UniformTuckerTensorTrain'`), and
+its module docstring's list of the uniform classes names it.
+
+The pytree registration, beside the `UniformTuckerTensorTrain`'s, with its comment:
+
+
+    # PackedVectors as a jax pytree: the array is the (traced) child; the mode sizes, a tuple of Python ints, are the
+    # static aux_data (value-hashed: two objects of the same sizes are one compilation key, so a fit that draws a new
+    # sample of the same sizes each step does not recompile).
+    jax.tree_util.register_pytree_node(
+        PackedVectors,
+        lambda v: ((v.array,), v.mode_sizes),
+        lambda aux, children: PackedVectors(children[0], aux),
+    )
+
+
+---
+

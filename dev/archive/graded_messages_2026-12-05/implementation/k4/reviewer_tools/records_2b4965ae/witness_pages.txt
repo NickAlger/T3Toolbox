@@ -1,0 +1,13 @@
+records: 48 nodes; hook errors: 0
+auto-pack via FRONT (K4)                                                   1 nodes in 1 files
+      PAGE /home/nick/repos/T3Toolbox/docs/sharing.md failed=0
+prepare_batch packs a ragged batch for a uniform point                     1 nodes in 1 files
+      PAGE /home/nick/repos/T3Toolbox/docs/sharing.md failed=0
+by (site, detail, tier, entry):
+         1  ('auto-pack', 'ragged', 'FRONT', 'optimizers:wrapper')
+        21  ('engine-u', 'apply sample=packed y=packed full=None', 'FRONT', 'optimizers:wrapper')
+        52  ('engine-u', 'apply sample=packed y=packed full=None held=xi:packed,mu:packed,r:packed', 'FRONT', 'optimizers:wrapper')
+         7  ('front-batch', 'local_model tier=lib:__run x=TuckerTensorTrain', 'none', '-')
+         7  ('prepare', 'TuckerTensorTrain sample=ragged tier=lib:__run', 'FRONT', 'fitting:local_model')
+        20  ('prepare', 'TuckerTensorTrain sample=ragged tier=lib:_translate', 'FRONT', 'optimizers:wrapper')
+         1  ('prepare', 'UniformTuckerTensorTrain sample=ragged tier=lib:_translate', 'FRONT', 'optimizers:wrapper')

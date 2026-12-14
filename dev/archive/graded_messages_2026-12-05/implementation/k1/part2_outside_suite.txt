@@ -1,0 +1,40 @@
+# K1 part 2: red outside tests/, RECORDED by a run on part 2's final tree (the orchestrator's point 3).
+# `run_gate.sh -l <scratch>/gate_outside doctest-modules doctest-quickstart doctest-pages examples`, after the
+# final -v suite (both started 01:05:55, after the last library edit at 01:05:48). An earlier run of the same steps
+# on the tree before the one-word rename of section 4 of the handover gave the same results, failure for failure.
+#
+# doctest-modules     PASS   321 passed (the changed modules' own doctests among them: sampling_variables,
+#                            sampling_steps, jets, fitting)
+# doctest-quickstart  PASS
+# doctest-pages       FAIL   47 files, 1 with failures (docs/fitting_and_optimization.md), 35 failed examples
+# examples            FAIL   14 examples, 4 failed (exit code 1 each, the traceback ending in the engine's check)
+#
+# Every one has the cause of prose_edits.md 3.11 items 1 and 2: a probe weight of the old placed form, with an edge
+# of 1 (blocks_to_weight's output, built by the translation of the old call form from a per-mode `weight=`, or the
+# k! table prepare_derivative_data places for a probe_derivatives fit, weighted or not), reaching the engine through
+# the oracle's bridge (`full_weight=batch.weight`) and refused by `_check_full_weight` ("the full weight (mode 0) has
+# shape (..., 1), where z has shape (..., N_0) there"). Part 4 (the translation and the batch's two fields) turns
+# them green.
+
+docs/fitting_and_optimization.md  (35 failed examples: 5 refusals, 30 NameErrors downstream of them)
+  line 87    # [1] topt.newton_cg(t3m.MANIFOLD, 'probe', ww, pdata, x0, weight=w_mode, ...): a per-mode weight, translated
+  line 429   # [2] fitting.local_model(..., a probe_derivatives batch whose weight is prepare_derivative_data's k! times
+             #   blocks_to_weight(omega[mode, order])): refused, shape (4, 1, 1)
+  line 435   # [1] fitting.local_model(..., a probe batch weighted by blocks_to_weight of one value per mode): shape (1, 1)
+  line 569   # [2] topt.newton_cg(t3m.MANIFOLD, 'probe_derivatives', (ww3, pp3), y, x0, order=1, ...): the k! table
+  line 672   # [2] topt.newton_cg(t3m.MANIFOLD, 'probe_derivatives', probes, noisy, ...): the k! table
+  lines 88, 571-582, 674-693, 984-997 (30)
+             # NameError: each names a variable one of the five lines above (or a line after one of them) would bind
+             #   (x_pm, xw, ex, row, x_old, level, st, T, rows, plain, sw, fired)
+
+examples/fit_hilbert_uniform_probe_derivatives_newton_cg.py   # [2] exit 1: optimizers.newton_cg at line 166, a uniform
+                                                               #   probe_derivatives fit: the k! table, shape (3, 1, 1)
+examples/fit_per_mode_weight_probes.py                         # [1] exit 1: topt.newton_cg(..., 'probe', ..., weight=omega)
+                                                               #   at line 91 (through fit_once, line 116): shape (1, 1)
+examples/fit_probe_display.py                                  # [2] exit 1: topt.newton_cg(..., 'probe_derivatives', ...)
+                                                               #   at line 89: the k! table, shape (3, 1, 1)
+examples/fit_shared_factors_jetted_probes.py                   # [2] exit 1: a probe_derivatives continuation fit (line
+                                                               #   199): the k! table, shape (3, 1, 1)
+
+# The reviewer's grep named the page and three of the four examples; the fourth, fit_per_mode_weight_probes.py, is
+# item 1 (a per-mode weight in the old call form), not item 2.

@@ -1,0 +1,13 @@
+--- alone: the same contract; the stack is checked as one block, the split is not read
+alone, stack (7, 2)                            -> Bindings(K+C=(7, 2), N_i=(4, 5, 6), d=3, nD_i=(2, 2, 2), nU_i=(2, 3, 2), rL_i=(1, 2, 2), rR_i=(None, 2, 2, 1))
+   ask for the whole stack                     -> (7, 2)
+   ask for K                                   -> ValueError: the shapes do not say where K+C splits: give len_K or len_C
+alone, one core with another stack             -> ValueError: T3Variations: variations.H[1] and variations.V[0] disagree on K+C.
+    variations.H[1]  has shape (7, 3, 2, 2, 2)  so K+C = (7, 3)   [len=d, elm_shape=K+C+(rLi,nDi,rR(i+1))]
+    variations.V[0]  has shape (7, 2, 2, 4)     so K+C =
+alone, the split given                         -> Bindings(C=(2,), K=(7,), N_i=(4, 5, 6), d=3, nD_i=(2, 2, 2), nU_i=(2, 3, 2), rL_i=(1, 2, 2), rR_i=(None, 2, 2, 1))
+--- with a frame: the same contract, and now the split is determined
+paired with a frame of C = (2,)                -> Bindings(C=(2,), K=(7,), N_i=(4, 5, 6), d=3, nD_i=(2, 2, 2), nU_i=(2, 3, 2), rL_i=(1, 2, 2, 1), rR_i=(1, 2, 2, 1))
+paired with a frame of C = (3,)                -> ValueError: T3Tangent: variations.V[0] and frame.D[0] disagree on C.
+    variations.V[0]  has shape (7, 2, 2, 4)  so C = (2,)   [len=d, elm_shape=K+C+(nUi,Ni)]
+    frame.D[0]       has shape (3, 2, 4)     so C = (3,)   [len=d, elm_shape=C+(nD

@@ -1,22 +1,20 @@
 # Verifying a fixed-rank T3-SVD: error *and* rank checks
 
-A short note on how the test suite checks a Tucker-tensor-train SVD (T3-SVD: truncate a tensor `X`
-to a fixed-rank T3 `X̃`, with the ranks chosen from `rtol`/`atol` and/or hard caps). The method
-combines a generalized Oseledets error bound with a rank upper bound proved by a projection argument.
-The combination — in particular *which ranks each check uses* — is the subtle part, and getting it
-wrong produces a rare, input-dependent test failure.
+For someone writing or changing a test of a truncation (`t3svd`, `t3svd_dense`, or a variant such
+as the shared T3-SVD), or reading the bound a docstring cites. A T3-SVD truncates a tensor `X` to a
+T3 `X̃`, with the ranks chosen from `rtol`/`atol` and/or hard caps. The tests check it with two
+bounds: a generalization of Oseledets' error bound, and a rank bound proved by a projection
+argument. Which ranks each bound is evaluated at is the subtle part: getting it wrong gives a test
+that fails rarely, on particular inputs.
 
 ## Why two checks
 
-A correct truncation must be both **accurate** and **parsimonious**:
-
-1. **Accuracy** — `X̃` approximates `X` to within the requested tolerance.
-2. **Parsimony** — `X̃` uses ranks no larger than necessary for that tolerance.
-
-Neither alone suffices: a routine that returns `X` unchanged (maximal ranks) passes any accuracy
-check; a routine that returns `0` (rank 1) passes any rank check. So we check both. The trap is that
-the two checks are linked through the ranks, and if the accuracy bound is evaluated at the wrong ranks
-a faulty routine can borrow slack from one check to pass the other (see the last section).
+A correct truncation is both **accurate** (`X̃` is within the requested tolerance of `X`) and
+**parsimonious** (it uses no more rank than that tolerance needs). Neither check alone catches a
+wrong routine: returning `X` unchanged (maximal ranks) passes any accuracy check, and returning `0`
+passes any rank check. The two are linked through the ranks, and if the accuracy bound is evaluated
+at the wrong ranks, a faulty routine can borrow slack from one check to pass the other (last
+section).
 
 ## Notation
 
@@ -27,7 +25,7 @@ Work per stacked slice (batch axes drop out). `X ∈ ℝ^{N₁×···×N_d}`; `
 - **Tucker matricizations** `X_[i]`, `i = 1..d`: mode-`i` matricization `N_i × ∏_{j≠i} N_j`; its
   singular values `σ_[i]` govern the Tucker rank `n_i`.
 - `X̃`: the routine's output, with **chosen** ranks `r̂_k` (TT) and `n̂_i` (Tucker).
-- Threshold `τ = max(rtol·‖·‖, atol)`.
+- Threshold `τ`: the truncation threshold, defined in §2.
 
 ## 1. Accuracy check (Oseledets bound, generalized to T3)
 
@@ -65,12 +63,14 @@ Because Algorithm 1 evaluates the bound at the chosen ranks, a routine that retu
 vanishing tails and passes accuracy trivially. Parsimony is enforced by bounding the chosen ranks
 *above* by the optimal ranks of the original tensor:
 
-> **Claim.** `r̂_k ≤ ρ_k := #{ j : σ⁽ᵏ⁾_j ≥ τ }` with `τ = max(rtol·‖X̃‖, atol)`, and likewise
-> `n̂_i ≤ #{ j : σ_[i]_j ≥ τ }`. The routine uses no more rank than truncating the *original* unfolding
-> at threshold `τ` would.
+> **Claim.** `r̂_k ≤ ρ_k := #{ j : ‖σ⁽ᵏ⁾_{j:}‖ ≥ τ }` with `τ = max(rtol·‖X̃‖, atol)`, and likewise
+> `n̂_i ≤ #{ j : ‖σ_[i]_{j:}‖ ≥ τ }`, where `‖σ_{j:}‖ = (Σ_{l ≥ j} σ_l²)^{1/2}` is the tail norm from `j`
+> on (the rule `linalg.truncated_svd` uses). The routine uses no more rank than truncating the
+> *original* unfolding at threshold `τ` would.
 
 **Lemma (singular values contract under projection).** For orthogonal projections `P, Q` (so
 `‖P‖₂, ‖Q‖₂ ≤ 1`) and any matrix `A`, `σ_j(P A Q) ≤ ‖P‖₂ · σ_j(A) · ‖Q‖₂ ≤ σ_j(A)` for every `j`.
+Since each `σ_l` contracts, so does each tail norm: `‖σ_{j:}(P A Q)‖ ≤ ‖σ_{j:}(A)‖`.
 
 **Proof of the claim.** The sequential T3-SVD processes the modes in turn. Just before truncating mode
 `k` it holds a reduced tensor `C_k` obtained from `X` by the earlier truncations, each of which is an
@@ -78,16 +78,16 @@ orthogonal projection onto retained dominant singular subspaces. Hence the `k`-t
 `unfold_k(C_k) = P · unfold_k(X) · Q` for orthogonal projections `P, Q`, and by the Lemma
 
 ```
-        σ_j( unfold_k(C_k) )  ≤  σ⁽ᵏ⁾_j        for all j.            (∗)
+        ‖σ_{j:}( unfold_k(C_k) )‖  ≤  ‖σ⁽ᵏ⁾_{j:}‖        for all j.            (∗)
 ```
 
-The routine chooses `r̂_k = #{ j : σ_j(unfold_k(C_k)) ≥ τ_k }`, where `τ_k` is its per-step threshold.
+The routine chooses `r̂_k = #{ j : ‖σ_{j:}(unfold_k(C_k))‖ ≥ τ_k }`, where `τ_k` is its per-step threshold.
 Orthogonal projection does not increase the Frobenius norm, so the running norm is monotone
 non-increasing, `‖X̃‖ ≤ ‖C_k‖`; hence for relative truncation `τ_k ≥ rtol·‖C_k‖ ≥ rtol·‖X̃‖`, and
 `τ_k ≥ atol` for the absolute part — so `τ_k ≥ τ := max(rtol·‖X̃‖, atol)`. Combining with `(∗)`,
 
 ```
-r̂_k = #{ σ_j(unfold_k(C_k)) ≥ τ_k }  ≤  #{ σ_j(unfold_k(C_k)) ≥ τ }  ≤  #{ σ⁽ᵏ⁾_j ≥ τ } = ρ_k.   ∎
+r̂_k = #{ ‖σ_{j:}(unfold_k(C_k))‖ ≥ τ_k }  ≤  #{ ‖σ_{j:}(unfold_k(C_k))‖ ≥ τ }  ≤  #{ ‖σ⁽ᵏ⁾_{j:}‖ ≥ τ } = ρ_k.   ∎
 ```
 
 The Tucker matricization truncations are likewise orthogonal projections onto dominant mode subspaces,
@@ -99,27 +99,28 @@ user max-rank cap; both preserve the inequality.)
 > input: X, X̃, rtol, atol  (and optional max-rank caps)
 > τ ← max(rtol · ‖X̃‖, atol)
 > for k in 1..d−1:
->     ρ ← max(1, #{ j : svals(unfold_k(X))_j ≥ τ });   ρ ← min(ρ, cap_k)   # if a cap was given
+>     σ ← svals(unfold_k(X));     ρ ← max(1, #{ j : ‖σ_{j:}‖ ≥ τ });   ρ ← min(ρ, cap_k)   # if a cap was given
 >     assert r̂_k ≤ ρ
 > for i in 1..d:
->     ρ ← max(1, #{ j : svals(matricize_i(X))_j ≥ τ }); ρ ← min(ρ, cap_i)
+>     σ ← svals(matricize_i(X));  ρ ← max(1, #{ j : ‖σ_{j:}‖ ≥ τ });   ρ ← min(ρ, cap_i)
 >     assert n̂_i ≤ ρ
 > ```
 
-## The consistency pitfall (the bug this prevents)
+## Keep the two checks decoupled
 
-The two checks must use ranks consistently:
+- The **accuracy** bound (Algorithm 1) uses the **chosen** ranks `r̂`: only that gives a true upper
+  bound on `‖X − X̃‖`.
+- The **rank** bound (Algorithm 2) uses the **optimal** ranks `ρ`: the projection argument certifies
+  `r̂ ≤ ρ`.
 
-- The **accuracy** bound (Alg. 1) uses the **chosen** ranks `r̂` — this is the only choice that yields a
-  true upper bound on `‖X − X̃‖`.
-- The **rank** bound (Alg. 2) uses the **optimal** ranks `ρ` — the projection argument certifies `r̂ ≤ ρ`.
+Evaluating the accuracy bound at `ρ` instead, to do both in one pass, is tempting and wrong. Where
+the sequential truncation's `r̂_k` differs from `ρ_k` (a singular value sitting near `τ`), the bound
+at `ρ_k` can be smaller than the true error, and accuracy fails spuriously on a small fraction of
+inputs. Kept apart (error at `r̂`, rank at `ρ`), the test is both correct and a real guard against
+inflated ranks.
 
-It is tempting to compute the accuracy bound at the optimal ranks `ρ` instead (doing both in one pass).
-That is wrong: when the sequential truncation's chosen `r̂_k` differs from `ρ_k` — which happens at a
-singular value sitting near `τ` — the bound evaluated at `ρ_k` can be *smaller* than the true error,
-so accuracy fails spuriously on a small fraction of inputs. Keeping the two checks decoupled (error at
-`r̂`, rank at `ρ`) is what makes the test both correct and a genuine guard against inflated ranks.
+For the shared (grouped) T3-SVD the rank bound carries over to each group's concatenated
+matricization `[X_(i_1) | ... | X_(i_k)]`, with the relative threshold scaled by `sqrt(k)`; the
+statement and proof sketch are in the docstring of `_t3svd_shared` (`backend/algebra/t3_svd.py`).
 
----
-
-*See `tests/test_tucker_tensor_train.py::test_t3svd` and `::test_t3svd_dense` for the implementation.*
+The implementation: `tests/test_tucker_tensor_train.py`, `test_t3svd` and `test_t3svd_dense`.

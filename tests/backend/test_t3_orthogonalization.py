@@ -10,7 +10,7 @@ import unittest
 import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
-from t3toolbox.backend import t3_orthogonalization as O, t3_conversions as C
+from t3toolbox.backend.algebra import t3_orthogonalization as O, t3_conversions as C
 
 STRUCTS = [((4,), (3,), (1, 1)),
            ((4, 5), (3, 2), (1, 3, 1)),

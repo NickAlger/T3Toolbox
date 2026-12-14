@@ -1,0 +1,116 @@
+t3toolbox 2026.5.0 from <repos>/T3Toolbox/t3toolbox/__init__.py
+t3polynomial from <repos>/T3Polynomial/t3polynomial/fitting.py
+toy: n=6, m=3, degree=4, J=3, W_train=160, W_val=48; weights (4,) (uniform ladder), (5, 4) (adaptive)
+
+--- fit_rank_continuation, levels (3, 4), per-slot weight, backend 'ragged'
+level       tucker ranks             tt ranks    dof newton  train (wtd)    val (wtd)  val (fsr)
+------------------------------------------------------------------------------------------------
+    3    (3, 3, 3, 3, 3)   (1, 3, 3, 3, 3, 1)    111     18    2.821e-02    5.829e-02  8.526e-02  [11s]
+    4    (4, 4, 4, 4, 3)   (1, 4, 4, 4, 3, 1)    192      6    1.466e-02    3.927e-03  4.610e-03  [5s]
+    (15.6 s)
+    [ok] level 3: newton_steps 18, newton_accepted 18, stop_reason 'gradient', history 19 rows; g0_reference 'zero', g0norm 3.726e+03
+    [ok] level 4: newton_steps 6, newton_accepted 6, stop_reason 'gradient', history 7 rows; g0_reference 'zero', g0norm 5.015e+03
+    [ok] recovery: best val misfit 3.927e-03, test function error 3.074e-03 (< 0.05); seed error 9.288e-01
+
+--- fit_rank_continuation, levels (3, 4), per-slot weight, backend 'uniform'
+level       tucker ranks             tt ranks    dof newton  train (wtd)    val (wtd)  val (fsr)
+------------------------------------------------------------------------------------------------
+    3    (3, 3, 3, 3, 3)   (1, 3, 3, 3, 3, 1)    111     18    2.821e-02    5.829e-02  8.526e-02  [11s]
+    4    (4, 4, 4, 4, 3)   (1, 4, 4, 4, 3, 1)    192      5    1.466e-02    3.908e-03  4.491e-03  [4s]
+    (14.9 s)
+    [ok] level 3: newton_steps 18, newton_accepted 18, stop_reason 'gradient', history 19 rows; g0_reference 'zero', g0norm 3.726e+03
+    [ok] level 4: newton_steps 5, newton_accepted 5, stop_reason 'gradient', history 6 rows; g0_reference 'zero', g0norm 5.015e+03
+    [ok] recovery: best val misfit 3.908e-03, test function error 3.025e-03 (< 0.05); seed error 9.288e-01
+
+--- fit_rank_continuation, levels (3, 4), per-slot weight, backend 'uniform_jax'
+level       tucker ranks             tt ranks    dof newton  train (wtd)    val (wtd)  val (fsr)
+------------------------------------------------------------------------------------------------
+    3    (3, 3, 3, 3, 3)   (1, 3, 3, 3, 3, 1)    111     18    2.821e-02    5.829e-02  8.526e-02  [25s]
+    4    (4, 4, 4, 4, 3)   (1, 4, 4, 4, 3, 1)    192      5    1.466e-02    3.815e-03  4.411e-03  [24s]
+    (49.4 s)
+    [ok] level 3: newton_steps 18, newton_accepted 18, stop_reason 'gradient', history 19 rows; g0_reference 'zero', g0norm 3.726e+03
+    [ok] level 4: newton_steps 5, newton_accepted 5, stop_reason 'gradient', history 6 rows; g0_reference 'zero', g0norm 5.015e+03
+    [ok] recovery: best val misfit 3.815e-03, test function error 3.029e-03 (< 0.05); seed error 9.288e-01
+
+--- fit_rank_continuation_adaptive, 2 levels, per-block weight, backend 'ragged'
+level       tucker ranks               tt ranks    dof newton  train (wtd)    val (wtd)  val (fsr)
+--------------------------------------------------------------------------------------------------
+    0    (1, 1, 1, 1, 1)     (1, 1, 1, 1, 1, 1)     27     10    3.751e-01    2.920e-01  3.619e-01  [2s]
+    1    (7, 7, 7, 7, 3)   (1, 7, 11, 11, 3, 1)   1375     11    3.546e-02    2.054e-02  1.975e-02  [18s]
+stopped: max_levels (2) reached
+    (19.2 s)
+    [ok] level 0: newton_steps 10, newton_accepted 10, stop_reason 'gradient', history 11 rows; g0_reference 'zero', g0norm 2.512e+00
+    [ok] level 1: newton_steps 11, newton_accepted 11, stop_reason 'gradient', history 12 rows; g0_reference 'zero', g0norm 1.237e+01
+    [ok] recovery: best val misfit 2.054e-02, test function error 1.586e-02 (< 0.1); seed error 9.288e-01
+
+--- fit_rank_continuation_adaptive, 2 levels, per-block weight, backend 'uniform'
+level       tucker ranks               tt ranks    dof newton  train (wtd)    val (wtd)  val (fsr)
+--------------------------------------------------------------------------------------------------
+    0    (1, 1, 1, 1, 1)     (1, 1, 1, 1, 1, 1)     27     10    3.751e-01    2.920e-01  3.619e-01  [2s]
+    1    (7, 7, 7, 7, 3)   (1, 7, 11, 11, 3, 1)   1375     11    3.550e-02    2.002e-02  1.899e-02  [24s]
+stopped: max_levels (2) reached
+    (25.1 s)
+    [ok] level 0: newton_steps 10, newton_accepted 10, stop_reason 'gradient', history 11 rows; g0_reference 'zero', g0norm 2.512e+00
+    [ok] level 1: newton_steps 11, newton_accepted 11, stop_reason 'gradient', history 12 rows; g0_reference 'zero', g0norm 1.237e+01
+    [ok] recovery: best val misfit 2.002e-02, test function error 1.570e-02 (< 0.1); seed error 9.288e-01
+
+--- fit_rank_continuation_adaptive, 2 levels, per-block weight, backend 'uniform_jax'
+level       tucker ranks               tt ranks    dof newton  train (wtd)    val (wtd)  val (fsr)
+--------------------------------------------------------------------------------------------------
+    0    (1, 1, 1, 1, 1)     (1, 1, 1, 1, 1, 1)     27     10    3.751e-01    2.920e-01  3.619e-01  [21s]
+    1    (7, 7, 7, 7, 3)   (1, 7, 11, 11, 3, 1)   1375      9    3.549e-02    2.061e-02  1.980e-02  [28s]
+stopped: max_levels (2) reached
+    (48.5 s)
+    [ok] level 0: newton_steps 10, newton_accepted 10, stop_reason 'gradient', history 11 rows; g0_reference 'zero', g0norm 2.512e+00
+    [ok] level 1: newton_steps 9, newton_accepted 9, stop_reason 'gradient', history 10 rows; g0_reference 'zero', g0norm 1.237e+01
+    [ok] recovery: best val misfit 2.061e-02, test function error 1.572e-02 (< 0.1); seed error 9.288e-01
+
+--- options: padded_start, g0_reference=cone, then hessian=exact + cg_forcing_power=1, backend 'ragged'
+    (16.4 s)
+    [ok] level 0: newton_steps 9, newton_accepted 9, stop_reason 'gradient', history 10 rows; g0_reference 'cone', g0norm 2.112e+01
+    [ok] level 1: newton_steps 10, newton_accepted 6, stop_reason 'max_newton', history 10 rows; g0_reference 'cone', g0norm 2.829e+01
+    [ok] level 1: start_frame 'padded', start_movements 10 passes
+    [ok] g0_reference ['cone', 'cone'], cone_movements [7, 9] passes
+    [ok] level 1 hessian 'exact'
+
+--- options: padded_start, g0_reference=cone, then hessian=exact + cg_forcing_power=1, backend 'uniform'
+    (22.8 s)
+    [ok] level 0: newton_steps 9, newton_accepted 9, stop_reason 'gradient', history 10 rows; g0_reference 'cone', g0norm 2.112e+01
+    [ok] level 1: newton_steps 10, newton_accepted 6, stop_reason 'max_newton', history 10 rows; g0_reference 'cone', g0norm 2.829e+01
+    [ok] level 1: start_frame 'padded', start_movements 10 passes
+    [ok] g0_reference ['cone', 'cone'], cone_movements [7, 9] passes
+    [ok] level 1 hessian 'exact'
+
+--- options: padded_start, g0_reference=cone, then hessian=exact + cg_forcing_power=1, backend 'uniform_jax'
+    (60.5 s)
+    [ok] level 0: newton_steps 9, newton_accepted 9, stop_reason 'gradient', history 10 rows; g0_reference 'cone', g0norm 2.112e+01
+    [ok] level 1: newton_steps 10, newton_accepted 6, stop_reason 'max_newton', history 10 rows; g0_reference 'cone', g0norm 2.829e+01
+    [ok] level 1: start_frame 'padded', start_movements 10 passes
+    [ok] g0_reference ['cone', 'cone'], cone_movements [7, 9] passes
+    [ok] level 1 hessian 'exact'
+
+--- display table: fit_rank_continuation(newton_verbose=True), one level, ragged (first lines)
+    | ===== level 2: tucker (2, 2, 2, 2, 2), tt (1, 2, 2, 2, 2, 1), dof 58 =====
+    | iter  0 | obj 1.002e+04  ‖g‖ 2.32e+03 (7.0e-01·g₀) | CG 2/200 tol 1.2e+03 resid 9.9e+02 ✓ | ls 0 α 1.00e+00 ‖Δx‖/‖x‖ 3.4e-01 | Δf -2.73e+03 ρ 2.12 | 0.19s
+    |   rel err  rows=mode  cols=order  (cells train|val)
+    |                    ord0             ord1             ord2             ord3
+    |     m0  1.5e+00|1.2e+00  1.0e+00|1.0e+00  1.0e+00|1.0e+00  1.0e+00|1.0e+00
+    |     m1  1.5e+00|1.2e+00  1.0e+00|1.0e+00  1.0e+00|1.0e+00  1.0e+00|1.0e+00
+    |     m2  1.5e+00|1.2e+00  1.0e+00|1.0e+00  1.0e+00|1.0e+00  1.0e+00|1.0e+00
+    |     m3  1.5e+00|1.2e+00  1.0e+00|1.0e+00  1.0e+00|1.0e+00  1.0e+00|1.0e+00
+    |     m4  9.1e-01|9.3e-01  1.0e+00|1.0e+00  1.0e+00|1.0e+00  1.0e+00|1.0e+00
+    | iter  1 | obj 7.292e+03  ‖g‖ 3.54e+03 (1.1e+00·g₀) | CG 3/200 tol 1.8e+03 resid 1.1e+03 ✓ | ls 0 α 1.00e+00 ‖Δx‖/‖x‖ 4.3e-01 | Δf -4.60e+03 ρ 1.31 | 0.20s | stop: max_newton
+    |   rel err  rows=mode  cols=order  (cells train|val)
+    |                    ord0             ord1             ord2             ord3
+    |     m0  1.6e+00|1.2e+00  9.6e-01|1.1e+00  9.5e-01|1.1e+00  9.4e-01|9.3e-01
+    |     m1  1.4e+00|1.1e+00  8.8e-01|9.9e-01  9.3e-01|1.0e+00  9.6e-01|9.4e-01
+    [ok] display printed 17 lines; record carries diagnostics (2 rows)
+
+--- jet order 0: a direct _newton_fit at J = 0 (slot 0 of the data), ragged
+    [ok] loss 4.754e+00 -> 1.962e+00 in 5 steps
+
+ALL CHECKS PASSED
+
+real	4m36.646s
+user	8m22.887s
+sys	0m4.396s

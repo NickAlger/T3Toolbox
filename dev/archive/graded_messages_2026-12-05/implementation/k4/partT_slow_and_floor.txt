@@ -1,0 +1,24 @@
+slow start 05:34:07
+slow exit 0 05:57:18: 52 passed, 2 warnings, 13076 subtests passed in 1389.81s (0:23:09)
+floor tests/test_uniform_probing.py exit 0 11s: 35 passed in 10.13s
+floor tests/test_frontend_sampling.py exit 0 3s: 12 passed in 1.72s
+floor tests/test_data_preparation.py exit 0 2s: 29 passed in 0.75s
+floor tests/test_sampling_typed.py exit 0 6s: 14 passed in 5.49s
+floor tests/test_transposes_typed.py exit 0 5s: 5 passed in 3.61s
+floor tests/test_uniform_tucker_tensor_train.py exit 0 5s: 61 passed in 3.81s
+floor tests/test_fitting.py exit 0 30s: 43 passed in 27.65s
+floor tests/test_oracle_sweep.py exit 0 399s: 5 passed, 2 skipped, 1 warning in 398.27s (0:06:38)
+floor tests/test_optimizers_frontend.py exit 0 179s: 67 passed in 176.78s (0:02:56)
+floor tests/test_ragged_sequences.py exit 0 28s: 20 passed, 56 warnings in 26.43s
+floor tests/test_sharing.py exit 0 10s: 78 passed in 8.72s
+floor tests/test_aligned_padded_frame_frontend.py exit 0 4s: 12 passed in 2.82s
+floor tests/test_jax_absent.py exit 0 5s: 5 passed in 3.09s
+floor tests/backend/test_uniform_fitting.py exit 0 5s: 19 passed in 4.05s
+floor tests/backend/test_curvature.py exit 0 78s: 76 passed in 76.86s (0:01:16)
+floor tests/backend/test_optimizer_display.py exit 0 14s: 45 passed in 12.55s
+floor tests/backend/test_optimizers.py exit 0 207s: 76 passed, 1 skipped in 205.50s (0:03:25)
+floor tests/backend/test_padded_start.py exit 0 28s: 37 passed in 26.61s
+floor tests/backend/test_uniform_curvature.py exit 0 83s: 43 passed, 2 skipped in 81.00s (0:01:21)
+floor tests/backend/test_zero_reference.py exit 0 5s: 17 passed in 4.07s
+floor tests/test_dispatch.py exit 0 1554s: 108 passed, 1 skipped in 1548.69s (0:25:48)
+done 06:41:40

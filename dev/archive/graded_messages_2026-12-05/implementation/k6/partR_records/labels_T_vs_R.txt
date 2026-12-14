@@ -1,0 +1,63 @@
+== test_data_preparation
+only before: TestRescaleCoordinates::test_entries_an_unknown_kind_and_an_integer_order_raise (0 subtests)
+only before: TestRescaleCoordinates::test_rescale_then_unscale_gives_back_the_probe_values_in_the_original_coordinates (3 subtests)
+only before: TestRescaleCoordinates::test_the_frontend_rescale_coordinates_checks_the_scales_and_gives_the_backend_s_numbers (6 subtests)
+only before: TestRescaleDirection::test_no_jets_entries_an_unknown_kind_and_an_integer_order_raise (0 subtests)
+only before: TestTheKindFirstFunctions::test_rescale_then_unscale_gives_back_the_data_in_the_original_coordinates (6 subtests)
+only before: TestTheKindFirstFunctions::test_the_block_norms_are_the_norms_of_the_blocks_in_the_block_shape (39 subtests)
+only before: TestTheKindFirstFunctions::test_the_counts_of_the_per_mode_arguments_paired_by_index (5 subtests)
+only before: TestTheKindFirstFunctions::test_the_frontend_functions_check_the_scales_and_give_the_backend_s_arrays (90 subtests)
+only before: TestTheKindFirstFunctions::test_the_length_s_forms_and_the_dtype_of_the_rescaled_direction (10 subtests)
+only before: TestTheKindFirstFunctions::test_the_rescaled_coordinates_give_the_data_of_the_tensor_in_the_new_coordinates (12 subtests)
+only before: TestTheKindFirstFunctions::test_the_rescaled_coordinates_have_the_lower_precision_of_the_arrays_that_meet (0 subtests)
+only before: TestTheKindFirstFunctions::test_the_rescaled_direction_gives_the_data_of_the_same_tensor (14 subtests)
+only before: TestTheKindFirstFunctions::test_the_weighted_blocks_of_real_data_have_norm_one (4 subtests)
+only after:  TestRescaleCoordinates::test_an_integer_order_raises (4 subtests)
+only after:  TestRescaleCoordinates::test_rescale_then_unscale_gives_back_the_data_in_the_original_coordinates (6 subtests)
+only after:  TestRescaleCoordinates::test_the_counts_of_the_per_mode_arguments_paired_by_index (6 subtests)
+only after:  TestRescaleCoordinates::test_the_frontend_functions_check_the_scales_and_give_the_backend_s_arrays (152 subtests)
+only after:  TestRescaleDirection::test_no_jets_and_an_integer_order_raise (2 subtests)
+labels differ: TestEqualizing::test_the_block_norms_are_the_norms_of_the_blocks (9 -> 39 subtests; 9 labels only before, 39 only after)
+labels differ: TestEqualizing::test_the_weighted_blocks_of_real_data_have_norm_one (2 -> 4 subtests; 2 labels only before, 4 only after)
+labels differ: TestPublicNames::test_every_public_name_is_a_function_of_the_module (14 -> 11 subtests; 3 labels only before, 0 only after)
+labels differ: TestRescaleCoordinates::test_check_coordinate_scales_passes_good_scales_and_raises_on_each_wrong_form (9 -> 11 subtests; 2 labels only before, 4 only after)
+labels differ: TestRescaleCoordinates::test_the_rescaled_data_are_the_data_of_the_tensor_in_the_new_coordinates (6 -> 12 subtests; 6 labels only before, 12 only after)
+labels differ: TestRescaleDirection::test_the_length_may_be_a_zero_dimensional_array_or_a_sequence (7 -> 16 subtests; 7 labels only before, 16 only after)
+labels differ: TestTheRaggedOnlyHelpers::test_every_refusal_with_its_words_and_its_fix (90 -> 129 subtests; 0 labels only before, 39 only after)
+nodes before 40, after 32, subtests before 452, after 518
+== test_jets
+only before: TestDerivativeData::test_the_dtype_is_kept_and_an_unknown_kind_raises (0 subtests)
+only before: TestTheKindFirstConverters::test_against_derivatives_of_the_dense_tensor_s_outputs (3 subtests)
+only before: TestTheKindFirstConverters::test_against_mixed_partial_derivatives_of_a_polynomial_in_two_variables (2 subtests)
+only before: TestTheKindFirstConverters::test_an_analytic_function (3 subtests)
+only before: TestTheKindFirstConverters::test_slot_by_slot_and_the_round_trip (60 subtests)
+only before: TestTheKindFirstConverters::test_the_dtype_is_kept_and_an_integer_array_becomes_the_default_float (12 subtests)
+only after:  TestDerivativeData::test_the_dtype_is_kept (0 subtests)
+only after:  TestDerivativeData::test_the_dtype_of_the_converters_and_an_integer_array_becomes_the_default_float (12 subtests)
+only after:  TestTheCarriedRefusals::test_every_refusal_with_its_words_and_its_fix (35 subtests)
+only after:  TestTheModule::test_the_kind_switched_helpers_are_gone (21 subtests)
+labels differ: TestDerivativeData::test_an_analytic_function (0 -> 3 subtests; 0 labels only before, 3 only after)
+labels differ: TestDerivativeData::test_slot_by_slot_and_the_round_trip (44 -> 60 subtests; 44 labels only before, 60 only after)
+labels differ: TestFrontendReach::test_the_names_of_t3toolbox_fitting (15 -> 10 subtests; 5 labels only before, 0 only after)
+labels differ: TestTheModule::test_every_public_function_has_a_doctest (18 -> 16 subtests; 2 labels only before, 0 only after)
+nodes before 31, after 29, subtests before 305, after 305
+== test_frontend_sampling
+nodes before 12, after 12, subtests before 146, after 146
+== test_type_laws
+nodes before 10, after 10, subtests before 49, after 49
+== test_sampling_typed
+nodes before 15, after 15, subtests before 578, after 578
+== test_block_sums
+nodes before 4, after 4, subtests before 225, after 225
+== test_jax_absent
+nodes before 5, after 5, subtests before 0, after 0
+== padded
+only before: TestMemberTiming::test_three_elements_off_four_on (8 subtests)
+only before: TestNewtonTimingAtTheSeam::test_a_member_without_timing (9 subtests)
+only before: TestNewtonTimingAtTheSeam::test_untimed_calls_ask_for_nothing (4 subtests)
+only after:  TestMemberTiming::test_four_elements_off_and_on (8 subtests)
+only after:  TestNewtonTimingAtTheSeam::test_a_member_that_reads_no_seconds (2 subtests)
+only after:  TestNewtonTimingAtTheSeam::test_a_member_without_timing_meets_python_s_type_error (4 subtests)
+only after:  TestNewtonTimingAtTheSeam::test_every_call_passes_timing (4 subtests)
+only after:  TestNewtonTimingAtTheSeam::test_the_member_s_return_is_checked (15 subtests)
+nodes before 37, after 39, subtests before 1380, after 1392

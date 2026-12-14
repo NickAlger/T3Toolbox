@@ -11,7 +11,7 @@ Two tools come out of it:
 - **`g0_reference='cone'`** measures the reference gradient norm `‖g₀‖` of the relative stopping test at the zero
   tensor, on a frame aligned with the data gradient there.
 
-The frame twins behind them are public: `T3Frame.padded` / `UT3Frame.padded` (the hint-free start),
+The frame twins behind them are public: `T3BasePoint.padded` / `UT3BasePoint.padded` (the hint-free start),
 `fv_aligned_padded_frame` / `ufv_aligned_padded_frame` (the alignment with any hint), and `T3Tangent.align_padded` /
 `UT3Tangent.align_padded` (one pass).
 
@@ -21,10 +21,11 @@ A frame has four **stores**: the families of frame cores (down, up, left, right)
 edges that its cores occupy and each one rank axis per mode or bond (see
 [Four rank stores](frame_variations.md#four-rank-stores--and-why-excess-rank-is-inert)). At a rank
 increase every store gains slots. A **padded frame** keeps `x_old`'s own frame in the leading slots of every store,
-bitwise, and fills the new slots with an orthonormal completion. Whatever the completion, the frame represents `x0`
-(the carriers `left[d-1]` and `right[0]` keep the old content only).
+bitwise, and fills the new slots with an orthonormal completion. Whatever the completion, the frame represents `x0`.
+The end cores `left[d-1]` and `right[0]` gain no slot on their outer legs, except from the zero tensor, whose frame
+has none there.
 
-**The hint-free start** (`T3Frame.padded`, `newton_cg(..., padded_max_passes=0)`) fills the new slots by a
+**The hint-free start** (`T3BasePoint.padded`, `newton_cg(..., padded_max_passes=0)`) fills the new slots by a
 data-independent convention. In every store, new slot `s` is seeded by row `s` of a keyed Gaussian stream, and the
 seeds are completed against the old block by a sign-fixed QR. It is cheap and isotropic (a random subspace of the old
 block's complement) and well conditioned. Because it is slot-indexed, successive starts never reuse a seed.
@@ -120,7 +121,7 @@ rows, which have no sign gauge.
 
 The uniform loop works internally in **block layout**: every rank slot is `[old block | new block]`, each padded to
 one width with its own mask. The old block is `x_old`'s frame as its masks give it (gappy masks are fine); the split
-`(Na, Rb)` is the old block's Tucker and bond widths. `UT3Frame.padded` returns this layout and the split, which
+`(Na, Rb)` is the old block's Tucker and bond widths. `UT3BasePoint.padded` returns this layout and the split, which
 `UT3Tangent.align_padded` takes.
 
 `ufv_aligned_padded_frame` returns the frame **compacted** to the level's widths: real slots first, with the prefix
@@ -150,14 +151,15 @@ continuation that aligns at every level can therefore pass Linux's `vm.max_map_c
 levels and abort with `LLVM ERROR: Unable to allocate section memory!`. **With jax inputs, pass `use_jit=True`.** The
 loops do not warn. numpy inputs need nothing; they are fast and eager.
 
-**Timing the passes.** Both geometry members take `timing=False`; with `timing=True` they return a third element, the
-seconds of each pass, each from a synchronized start to a synchronized end (so on jax it is the pass's work, not its
-dispatch). `newton_cg(timing=True)` reports them as `alignment_passes` and `reference_passes`
+**Timing the passes.** Both geometry members take `timing` and return four elements, `(frame, centers, movements,
+seconds)`; the fourth is `None` unless `timing=True`, when it holds the seconds of each pass, each from a synchronized
+start to a synchronized end (so on jax it is the pass's work, not its dispatch). `newton_cg(timing=True)` reports them
+as `alignment_passes` and `reference_passes`
 ([Timing a Newton run](fitting_and_optimization.md#413-timing-a-newton-run)). Only a host loop can be clocked by
 pass: the ragged loop (eager, or around its jitted step) and the uniform loop when run eagerly. Under the uniform
-whole-loop jit the passes are one program, so the third element is `None` (`newton_cg` still times the alignment
-whole). The public loops (`fv_aligned_padded_frame`, `ufv_aligned_padded_frame`) and `padded_start` do not take
-`timing`.
+whole-loop jit the passes are one program, so the fourth element is `None` then too (`newton_cg` still times the
+alignment whole). The public loops (`fv_aligned_padded_frame`, `ufv_aligned_padded_frame`) and `padded_start` do not
+take `timing`.
 
 ## What the measurements showed
 
