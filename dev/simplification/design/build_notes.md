@@ -783,3 +783,8 @@ after the mode axis.
 | An open leg runs as extra sample axes; a leg a variable does not carry is summed (tilde variables, blocks) or read at index 0 (plain and dot variables) | a leg letter in each of about 92 step strings: cost `r0` on left sweeps and `rd` on right ones where this costs `r0 · rd` on all; internal, for Part 2 |
 | The same position rule (left before a variable's own axes, right after) on every engine variable that carries a leg, not only the public values | |
 | `y` and the full weight with open legs have the legs' exact sizes | allow size 1 there, as for `W` and `C` |
+
+**Corrected by the maintainer (2026-12-14):** the leaves' treatment under an open leg (computed once and broadcast,
+in slice 9's follow-up) was asked for on the strength of a reviewer's timing on a small problem, numpy, a laptop
+CPU. An architectural choice cannot rest on that. The change stays in for now; the question is recorded for Part 2
+in `IDEA_open_leg_leaves_for_part2.md`, with what is known analytically and what is not.

@@ -54,6 +54,10 @@ says where we are and what is next, and points to where the detail lives. Keep i
     and must not be built in (the first: applying a boundary vector by squashing it into the end cores; the
     eighth: forcing boundary size 1, or squashing inside a function to make a caller work, which is not an
     option). The history behind the warning is on that page.
+  - **For Part 2, to discuss (the maintainer, 2026-12-14):** how the input leaves meet an open leg in the sampling
+    engine, and whether an open leg should be extra sample axes or a leg letter in each step:
+    `dev/simplification/design/IDEA_open_leg_leaves_for_part2.md`. Performance choices are not settled by small
+    timings on a CPU.
   - **Proposed for `CLAUDE.md`, the maintainer's to decide** (the project guide does not yet state the arc's
     principle, and still describes the classes of before the arc; it is due to be brought in line in the
     documentation slice): a short paragraph under "Architecture, Aims": _layouts are algebraic: a data structure
