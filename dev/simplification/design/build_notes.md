@@ -681,3 +681,11 @@ the ambient column of `docs/entries_apply_probe.md` still show the old argument 
   provided the caller supplies environment data and never the start of an individual sweep. Recommended scope for
   slice 9: open legs, and closing vectors with stack `C` and, in sampling, `W + C`; the graded partners at the
   engine's entry are a design of their own after this arc. Awaiting his decision.
+
+- **Decided 2026-12-13 (the maintainer):** the segment view's complete form (tier 3) is the correct end state,
+  eventually; tiers 1 and 2 now, tier 3 later, with the intention recorded so that unstated assumptions do not
+  creep in meanwhile. The record is `SEGMENTS_AND_ENVIRONMENTS.md`: the principle and its history, what an
+  environment contributes by kind of function, the three tiers, what tier 3 still has to work out, nine
+  assumptions that must not be built in (each with its guard), how to pin tier 3's meaning now with tests written
+  from the open form, and an assessment that tier 2 subtracts from tier 3's work provided it is built as tier 3's
+  plain member (the boundary vector as the start value of the plain sweeps, never a squash of the end cores).

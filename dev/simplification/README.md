@@ -188,6 +188,7 @@ More, of the same kind but smaller, are at the end of `readability_by_area.html`
 | `sampling_variable_types.html` | the review page for the types of the sampling variables (its three questions are answered; the result is in the library and in `docs/sampling_variables.md`) |
 | `design_point_frame_tangent.md` | the starting notes of the design session |
 | `design/` | the complete design of T1: `SPEC.md` (revision 5, the document to build from), `PLAN.html` (for review), the docstring guidelines on trial, and maps of the code in `lanes/` and `engine_graph/` |
+| `design/SEGMENTS_AND_ENVIRONMENTS.md` | the intended end state of the boundary work (a chain is a segment in an environment; tier 3) and the assumptions that must not be built in before it exists; `design/SEGMENT_VIEW.html` is the analysis the maintainer read; `design/build_notes.md` the record of the build; `design/BUILD_REPORT.html` the check-in after slice 8 |
 | `redesign/` | the redesign proposal of 2026-12-11 and the maintainer's twelve decisions (`REDESIGN.md`, `REPORT.html`), merged into `design/SPEC.md`; the evidence in `scout/` |
 | `survey2/` | the second round: `BRIEF_ROUND2.md`, the twelve reports `R1` to `R12`, the call-graph measurements and the scripts behind the checks |
 | `survey/` | the first round: `BRIEF_COMMON.md`, fifteen lane reports, the per-function measurements and the usage census |

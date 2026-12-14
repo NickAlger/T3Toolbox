@@ -506,8 +506,14 @@ Tucker core.
   Values (`z`, `r`, `Jp`, the seeds) gain the legs, left before and right after the value's own axes. The blocks of
   `g`, `JtJp`, `Kp`, and `f`, contract them. The ambient transposes return a T3 whose legs are open; since openness
   is an argument and not data, the caller carries it.
-- **Sampling a piece:** incoming data as inputs and outgoing data as outputs. A new capability, close to what
-  `HeldVariables` and the start that names a node already do. Last in the build, or after this arc.
+- **Sampling a piece: a chain is a segment in an environment (the maintainer, 2026-12-13).** The boundary data of
+  a sampling call is what the rest of the network contributes: the incoming messages at the two boundary bonds, of
+  the grades the engine's chains have (plain, dot, tilde, tilde-dot); the far entry of each chain is the outgoing
+  message. Slice 9 builds the open form, which is universal (any environment's answer is a contraction of the open
+  result), and the plain messages: closing vectors with stack `C` or `W + C`. The partners at the engine's entry
+  ("tier 3") are the intended end state, a design of its own after this arc. The caller supplies environment data;
+  the engine derives every sweep's start. `SEGMENTS_AND_ENVIRONMENTS.md` holds the reasoning, what tier 3 has to
+  work out, and the assumptions that must not be built in meanwhile.
 
 The dense reference is rewritten to the same definitions and takes the boundary vectors. The zero point is a base
 point with zero centers; its frame's end cores are unit.
@@ -601,4 +607,5 @@ one of `PLAN.html`.
 | Uniform widths: the last core of `G` has its right leg in the `R` basis's padded width and the others in the `L` basis's; and a boundary leg may be wider than the other basis's padded width | slice 3, for `G`; slice 4, for open frames |
 | How open legs are written in the engine: in every step's string, or in the drivers; and the data space with legs (`packing`, `data_preparation`, `fitting`) | slice 9, which starts with a table of the public shapes for the maintainer |
 | Whether the exact-Hessian path needs gauged input | slice 7 |
+| Tier 3 of the segment view: graded partners at the engine's entry, the point in a piece, held variables and the boundary, the rounds driver | `SEGMENTS_AND_ENVIRONMENTS.md`, section 4; after this arc |
 | A frame of rank 0: its left basis at the last bond has size 0. The layout covers it; whether a rank-0 edge is legal everywhere is an open question of the arc | not in this design |

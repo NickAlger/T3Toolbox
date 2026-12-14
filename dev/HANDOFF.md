@@ -43,6 +43,24 @@ says where we are and what is next, and points to where the detail lives. Keep i
   (chains of cores with consistent shapes, nothing more) and requirements are analytic (orthonormality, gauge,
   boundary legs, minimal ranks), stated at the functions that need them; segments (cut and join) are added; boundary
   vectors are keyword arguments of functions (`left_boundary=`, `right_boundary=`: default ones, `None` open).
+  - **The intended end state of the boundary work, not to be narrowed (the maintainer, 2026-12-13): a T3, a frame,
+    a tangent is a segment in an environment.** The caller of a function knows the rest of the network and supplies
+    what the function needs of it; with nothing supplied, the default is the chain closed with ones. Its complete
+    form ("tier 3") lets the sampling engine's entry take every incoming message at the two boundary bonds (plain,
+    dot, tilde, tilde-dot) and return every outgoing one. Slice 9 builds tiers 1 and 2 (open legs; closing vectors
+    with stack `C` and, in sampling, `W + C`); tier 3 is a design of its own after the arc and is **intended**, not
+    optional. **Read `dev/simplification/design/SEGMENTS_AND_ENVIRONMENTS.md` before touching boundaries, frames'
+    end cores or the engine's starts**: its section 5 lists nine assumptions that are true for every caller today
+    and must not be built in (the first: applying a boundary vector by squashing it into the end cores; the
+    eighth: forcing boundary size 1, or squashing inside a function to make a caller work, which is not an
+    option). The history behind the warning is on that page.
+  - **Proposed for `CLAUDE.md`, the maintainer's to decide** (the project guide does not yet state the arc's
+    principle, and still describes the classes of before the arc; it is due to be brought in line in the
+    documentation slice): a short paragraph under "Architecture, Aims": _layouts are algebraic: a data structure
+    asks for consistent shapes and nothing more; a requirement (orthonormal, gauged, tied, a boundary leg open or of
+    size 1, minimal ranks) is stated at the function that would be wrong without it; a chain is a segment in an
+    environment, whose data the caller supplies and whose default is the chain closed with ones; no function closes
+    a boundary leg, reduces ranks or orthogonalizes on its own to make another function work._
   - **Read, in this order:** `dev/simplification/design/SPEC.md` (revision 5: the one document to build from);
     `dev/simplification/design/PLAN.html` (the same for a human reader, with the build order of ten slices, the
     risks, and every decision with its date); `dev/simplification/design_point_frame_tangent.md` (every decision
