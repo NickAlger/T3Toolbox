@@ -34,10 +34,10 @@ program in the section its heading links to.
 
 | To compute | [Frontend](#tangent-vectors) | [Ragged backend](#ragged-coordinates) | [Uniform backend](#uniform-coordinates) |
 |---|---|---|---|
-| Sum, difference | [`u + v`](#t3toolbox.tangent_vectors.T3Tangent.__add__), [`u - v`](#t3toolbox.tangent_vectors.T3Tangent.__sub__) | [`corewise_add(u, v)`](#t3toolbox.backend.base.corewise.corewise_add), [`corewise_sub(u, v)`](#t3toolbox.backend.base.corewise.corewise_sub) | `(u[0] + v[0], u[1] + v[1]) + u[2:]` |
-| Scalar multiple | [`2.5 * u`](#t3toolbox.tangent_vectors.T3Tangent.__mul__) | [`corewise_scale(u, 2.5)`](#t3toolbox.backend.base.corewise.corewise_scale) | `(2.5 * u[0], 2.5 * u[1]) + u[2:]` |
-| Inner product (backend: of gauged coordinates) | [`MANIFOLD.inner(u, v)`](#t3toolbox.manifold.ManifoldGeometry.inner) | [`corewise_dot(u, v)`](#t3toolbox.backend.base.corewise.corewise_dot) | [`utv_corewise_inner(u, v, 0)`](#t3toolbox.backend.algebra.utv_operations.utv_corewise_inner) |
-| Norm (backend: of gauged coordinates) | [`MANIFOLD.norm(u)`](#t3toolbox.manifold.ManifoldGeometry.norm) | [`corewise_norm(u)`](#t3toolbox.backend.base.corewise.corewise_norm) | `utv_corewise_inner(u, u, 0) ** 0.5` |
+| Sum, difference | [`u + v`](#t3toolbox.tangent_vectors.T3Tangent.__add__), [`u - v`](#t3toolbox.tangent_vectors.T3Tangent.__sub__) | [`corewise_add(u, v)`](#t3toolbox.backend.base.corewise.corewise_add), [`corewise_sub(u, v)`](#t3toolbox.backend.base.corewise.corewise_sub) | `(u[0] + v[0], u[1] + v[1])` |
+| Scalar multiple | [`2.5 * u`](#t3toolbox.tangent_vectors.T3Tangent.__mul__) | [`corewise_scale(u, 2.5)`](#t3toolbox.backend.base.corewise.corewise_scale) | `(2.5 * u[0], 2.5 * u[1])` |
+| Inner product (backend: of gauged coordinates) | [`MANIFOLD.inner(u, v)`](#t3toolbox.manifold.ManifoldGeometry.inner) | [`corewise_dot(u, v)`](#t3toolbox.backend.base.corewise.corewise_dot) | [`utv_corewise_inner(u, v, shape, masks, 0)`](#t3toolbox.backend.algebra.utv_operations.utv_corewise_inner), with `shape = frame[4]`, `masks = ufv_coordinate_masks(frame[5])` |
+| Norm (backend: of gauged coordinates) | [`MANIFOLD.norm(u)`](#t3toolbox.manifold.ManifoldGeometry.norm) | [`corewise_norm(u)`](#t3toolbox.backend.base.corewise.corewise_norm) | `utv_corewise_inner(u, u, shape, masks, 0) ** 0.5` |
 | Gauge a vector | [`g.gauged()`](#t3toolbox.tangent_vectors.T3Tangent.gauged) | [`tv_oblique_gauge_projection(frame, g)`](#t3toolbox.backend.algebra.tv_operations.tv_oblique_gauge_projection) | [`utv_oblique_gauge_projection(frame, g)`](#t3toolbox.backend.algebra.utv_operations.utv_oblique_gauge_projection) |
 | Convert to a T3 | [`u.to_t3()`](#t3toolbox.tangent_vectors.T3Tangent.to_t3) | [`tv_to_t3(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) | [`utv_to_ut3(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) |
 

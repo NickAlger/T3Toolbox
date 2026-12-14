@@ -669,7 +669,7 @@ class TestTheCarriedCases(unittest.TestCase):
         widths = dict(N=7, nD=4, nU=5, rL=3, rR=5)
         uf = ufv_conversions.t3frame_to_ut3frame(self.rf.data, **widths)
         uv = ufv_conversions.t3coordinates_to_ut3coordinates(self.rv, **widths)
-        uc = ufv_conversions.t3coordinates_to_ut3coordinates(self.rc, **widths)[:2]
+        uc = ufv_conversions.t3coordinates_to_ut3coordinates(self.rc, **widths)
         self.assertEqual((uf[2].shape[-3], uf[3].shape[-3], uv[1].shape[-3], uv[1].shape[-1]), (3, 5, 3, 5))
         names = ('z', 'r', 'f', 'r_block_sumsq', 'g', 'Jp', 'Jp_norm_sq', 'JtJp')
         ww = [self.rng.standard_normal((6, n)) for n in self.SHAPE]

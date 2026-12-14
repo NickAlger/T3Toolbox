@@ -816,7 +816,7 @@ class TestTheUniformBackend(unittest.TestCase):
         base = t3m.MANIFOLD.base_point(self.x)
         self.rf, self.rc = base.frame, base.centers
         self.uf = ufv.UT3Frame.from_t3frame(self.rf, N=self.N)
-        self.uc = ufv_conversions.t3coordinates_to_ut3coordinates(self.rc, N=self.N)[:2]
+        self.uc = ufv_conversions.t3coordinates_to_ut3coordinates(self.rc, N=self.N)
         self.rv = t3m.MANIFOLD.randn(self.rf, tangent_stack_shape=(2,), entrywise=True).coordinates                # K = (2,)
         self.uv = ufv.UT3Tangent.from_t3tangent(bvf.T3Tangent(self.rf, self.rv), N=self.N)
         self.ww = [self.rng.standard_normal(self.W + (n,)) for n in self.SHAPE]
@@ -1014,7 +1014,7 @@ class TestTheUniformBackend(unittest.TestCase):
         (``N=7, n=4, r=4``)."""
         packed_ww = packing.pack_vectors(self.ww, N=7)
         frame = ufv_conversions.t3frame_to_ut3frame(self.rf.data, N=7, nD=4, nU=5, rL=3, rR=5)
-        centers = ufv_conversions.t3coordinates_to_ut3coordinates(self.rc, N=7, nD=4, nU=5, rL=3, rR=5)[:2]
+        centers = ufv_conversions.t3coordinates_to_ut3coordinates(self.rc, N=7, nD=4, nU=5, rL=3, rR=5)
         point = ut3_conversions.t3_to_ut3(self.x.data, N=7, n=4, r=4)
         rv = tuple(tuple(cores) for cores in self.rv)
         rd = tuple(tuple(cores) for cores in self.direction.data)
@@ -1023,8 +1023,8 @@ class TestTheUniformBackend(unittest.TestCase):
              "got a tuple (ragged); a UT3Tangent's .coordinates is (V, H), and ufv_conversions."
              't3coordinates_to_ut3coordinates(coordinates, N=7, nD=4, nU=5, rL=3, rR=5) converts ragged coordinates at '
              "this frame's widths",
-             lambda: ufv_conversions.t3coordinates_to_ut3coordinates(self.rv, N=7, nD=4, nU=5, rL=3, rR=5)[:2],
-             lambda: ufv_conversions.t3coordinates_to_ut3coordinates(self.rv, N=7)[:2],
+             lambda: ufv_conversions.t3coordinates_to_ut3coordinates(self.rv, N=7, nD=4, nU=5, rL=3, rR=5),
+             lambda: ufv_conversions.t3coordinates_to_ut3coordinates(self.rv, N=7),
              lambda: probing.tv_probe(self.rf.data, self.rv, self.ww)),
             ('E9 D_dot on the unequal frame', frame, centers, 'core_directions', rd,
              "got a tuple (ragged); a uniform tensor's .data[:2] is (D_dot, G_dot), and ut3_conversions.t3_to_ut3("
@@ -1326,7 +1326,7 @@ class TestTheUniformBackend(unittest.TestCase):
         rframe = dict(whose="frame's stores", first='D', what='frame', converter='ufv_conversions.ut3frame_to_t3frame')
         rpoint = dict(whose="point's cores", first='B', what='point', converter='ut3_conversions.ut3_to_t3')
         to_uniform_frame = lambda fr: ufv_conversions.t3frame_to_ut3frame(fr, N=7)
-        uc7 = ufv_conversions.t3coordinates_to_ut3coordinates(self.rc, N=7)[:2]
+        uc7 = ufv_conversions.t3coordinates_to_ut3coordinates(self.rc, N=7)
         rows = (   # (label, the mixed frame or point, its centers, uniform, words,
                    #  (the fix, its centers, its reference, their centers, bitwise))
             ('F1 U a list of padded slices', (D, list(U), L, R) + rest, self.uc, True, self.F_UNIFORM.format(

@@ -1043,7 +1043,7 @@ class UT3BasePoint(common.ExplicitEquality):
         """Pack a ragged :py:class:`~t3toolbox.tangent_vectors.T3BasePoint` into a uniform one; the frame and
         the centers are padded to the same widths. A padded size below the object's size raises ``ValueError``."""
         frame, pad = _packed_frame(x.frame, N, nD, nU, rL, rR)
-        return UT3BasePoint(frame, tuple(ufv_conversions.t3coordinates_to_ut3coordinates(x.centers, **pad)[:2]))
+        return UT3BasePoint(frame, tuple(ufv_conversions.t3coordinates_to_ut3coordinates(x.centers, **pad)))
 
     def to_t3basepoint(self):  # -> T3BasePoint, or a nested tuple (shaped like C) of them if stacked
         """The ragged :py:class:`~t3toolbox.tangent_vectors.T3BasePoint`; stacked, a nested tuple of them
@@ -1404,7 +1404,7 @@ class _UniformCoordinatesAtFrame(common.ExplicitEquality):
         if not isinstance(x, cls._ragged_class):
             raise TypeError('%s: expected a %s, got %s' % (cls.__name__, cls._ragged_class.__name__, type(x).__name__))
         frame, pad = _packed_frame(x.frame, N, nD, nU, rL, rR)
-        return cls(frame, tuple(ufv_conversions.t3coordinates_to_ut3coordinates(x.coordinates, **pad)[:2]))
+        return cls(frame, tuple(ufv_conversions.t3coordinates_to_ut3coordinates(x.coordinates, **pad)))
 
 
 class UT3Tangent(_UniformCoordinatesAtFrame):
@@ -2119,6 +2119,10 @@ class UT3FrameWeights(common.ExplicitEquality):
         is checked where both meet (:py:meth:`UT3Tangent.weighted_norm`). On backend data:
         :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_weights_consistent`.
         """
+        if not isinstance(tangent, _UniformCoordinatesAtFrame):
+            raise TypeError('UT3FrameWeights.is_consistent_with: expected a UT3Tangent or a UT3Cotangent, got %s; '
+                            'on backend data, ufv_operations.ufv_weights_consistent(coordinates, masks, weights)'
+                            % type(tangent).__name__)
         return ufv_operations.ufv_weights_consistent(tangent.coordinates, tangent._coordinate_masks, self.data)
 
     def reciprocal(self) -> 'UT3FrameWeights':

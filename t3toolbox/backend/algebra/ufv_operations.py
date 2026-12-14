@@ -715,7 +715,7 @@ def ufv_lift_factors(
     >>> x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
     >>> frame, centers = fvc.t3_orthogonal_representations(x.data)
     >>> uframe = ufc.t3frame_to_ut3frame(frame, N=8, nD=4, nU=4, rL=3, rR=3)
-    >>> ucenters = ufc.t3coordinates_to_ut3coordinates(centers, N=8, nD=4, nU=4, rL=3, rR=3)[:2]
+    >>> ucenters = ufc.t3coordinates_to_ut3coordinates(centers, N=8, nD=4, nU=4, rL=3, rR=3)
     >>> lf, ulf = fvo.fv_lift_factors(frame, centers, 1e-3), ufo.ufv_lift_factors(uframe, ucenters, 1e-3)
     >>> ulf.tucker_pinvs.shape, ulf.bond_pinvs.shape
     ((3, 4, 4), (3, 3, 3))
@@ -853,7 +853,7 @@ def ufv_tied_lift_factors(
     >>> groups = sharing.validate_sharing((0, 0, 1), (6, 6, 4))
     >>> lf = sharing.fv_tied_lift_factors(frame, centers, 1e-3, sharing.fv_shared_frame_data(frame, centers, groups))
     >>> uframe = ufc.t3frame_to_ut3frame(frame, N=7, nD=5, nU=5, rL=3, rR=3)       # padding on every edge
-    >>> ucenters = ufc.t3coordinates_to_ut3coordinates(centers, N=7, nD=5, nU=5, rL=3, rR=3)[:2]
+    >>> ucenters = ufc.t3coordinates_to_ut3coordinates(centers, N=7, nD=5, nU=5, rL=3, rR=3)
     >>> usfd = sharing.ufv_shared_frame_data(uframe, ucenters, groups)
     >>> ulf = ufo.ufv_tied_lift_factors(uframe, ucenters, 1e-3, usfd)
     >>> f, uf = lf.tied_filters[0], ulf.tied_filters[0]

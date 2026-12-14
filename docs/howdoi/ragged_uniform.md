@@ -34,7 +34,7 @@ boundary of your jitted code and convert back for what only the ragged layer has
 | T3, stacked T3 | [`t3_to_ut3(x)`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3) | [`ut3_to_t3(ux)`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_t3) |
 | tangent vector | frame and coordinates separately | frame and coordinates separately |
 | frame | [`t3frame_to_ut3frame(f)`](#t3toolbox.backend.algebra.ufv_conversions.t3frame_to_ut3frame) | [`ut3frame_to_t3frame(uf)`](#t3toolbox.backend.algebra.ufv_conversions.ut3frame_to_t3frame) |
-| coordinates | [`t3coordinates_to_ut3coordinates(v)`](#t3toolbox.backend.algebra.ufv_conversions.t3coordinates_to_ut3coordinates) | [`ut3coordinates_to_t3coordinates(uv)`](#t3toolbox.backend.algebra.ufv_conversions.ut3coordinates_to_t3coordinates) |
+| coordinates | [`t3coordinates_to_ut3coordinates(v)`](#t3toolbox.backend.algebra.ufv_conversions.t3coordinates_to_ut3coordinates) | [`ut3coordinates_to_t3coordinates(uv, shape, masks)`](#t3toolbox.backend.algebra.ufv_conversions.ut3coordinates_to_t3coordinates) |
 | weights | [`t3weights_to_ut3weights(w)`](#t3toolbox.backend.algebra.ut3_conversions.t3weights_to_ut3weights) | [`ut3weights_to_t3weights(uw)`](#t3toolbox.backend.algebra.ut3_conversions.ut3weights_to_t3weights) |
 | frame weights | [`t3frameweights_to_ut3frameweights(w)`](#t3toolbox.backend.algebra.ufv_conversions.t3frameweights_to_ut3frameweights) | [`ut3frameweights_to_t3frameweights(uw)`](#t3toolbox.backend.algebra.ufv_conversions.ut3frameweights_to_t3frameweights) |
 

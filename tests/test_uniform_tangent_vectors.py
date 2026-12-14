@@ -1267,8 +1267,37 @@ class TestGarbageInputRobustness(unittest.TestCase):
                 Vg = _corrupt(V)
                 self.assertTrue(bool(np.asarray(Vg.allclose(V)).all()))
                 self.assertLessEqual(_relerr(Vg.to_dense(), V.to_dense()), 1e-9)
-                for a, b in zip(ufv_masking.ufv_apply_coordinates_masks(Vg.coordinates, Vg.frame.shape, Vg._coordinate_masks)[:2],
-                                ufv_masking.ufv_apply_coordinates_masks(V.coordinates, V.frame.shape, V._coordinate_masks)[:2]):
+                for a, b in zip(ufv_masking.ufv_apply_coordinates_masks(Vg.coordinates, Vg.frame.shape, Vg._coordinate_masks),
+                                ufv_masking.ufv_apply_coordinates_masks(V.coordinates, V.frame.shape, V._coordinate_masks)):
                     self.assertLessEqual(_relerr(a, b), 1e-12)
                 # the same-frame check ignores the padding of the frame
                 self.assertTrue(bool(np.asarray(ubv.UT3Tangent(_corrupt(p.frame), V.coordinates).allclose(V)).all()))
+
+
+class TestCoordinatesSumStack(unittest.TestCase):
+    """``ufv_coordinates_sum_stack`` against sums written out by hand: each stack element is read through its own
+    masks before it is summed, and the result's masks are the union over the summed axes."""
+
+    def test_stack_elements_with_different_masks(self):
+        import t3toolbox.backend.algebra.ufv_operations as ufv_operations
+        rng = np.random.default_rng(11)
+        d, shape, N, nD, nU, rL, rR = 3, (4, 5, 3), 6, 4, 3, 3, 5
+        for S in [(4,), (2, 3)]:
+            V = rng.standard_normal((d,) + S + (nU, N))                   # junk in the padding included
+            H = rng.standard_normal((d,) + S + (rL, nD, rR))
+            down, up, left, right = (rng.random((d,) + S + (n,)) < 0.6 for n in (nD, nU, rL, rR))
+            mode = np.arange(N)[None, :] < np.asarray(shape)[:, None]     # (d, N): the real mode slots
+            Vm = V * up[..., :, None] * mode.reshape((d,) + (1,) * len(S) + (1, N))
+            Hm = H * left[..., :, None, None] * down[..., None, :, None] * right[..., None, None, :]
+            for axis in [None] + list(range(len(S))):
+                axes = tuple(range(1, 1 + len(S))) if axis is None else (1 + axis,)
+                (Vs, Hs), masks = ufv_operations.ufv_coordinates_sum_stack((V, H), shape, (down, up, left, right), axis)
+                np.testing.assert_allclose(Vs, Vm.sum(axis=axes), rtol=1e-13, atol=1e-13)
+                np.testing.assert_allclose(Hs, Hm.sum(axis=axes), rtol=1e-13, atol=1e-13)
+                for got, m in zip(masks, (down, up, left, right)):
+                    np.testing.assert_array_equal(got, m.any(axis=axes))
+                # every nonzero entry of the result lies on the returned masks
+                self.assertFalse(np.any(Hs * ~(masks[2][..., :, None, None] & masks[0][..., None, :, None]
+                                               & masks[3][..., None, None, :])))
+                self.assertFalse(np.any(Vs * ~masks[1][..., :, None]))
+

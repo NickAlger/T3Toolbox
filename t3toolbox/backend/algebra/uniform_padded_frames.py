@@ -255,8 +255,8 @@ def ufv_padded_frame(
 def ufv_padded_centers(
         old_centers:  typ.Optional[typ.Tuple[NDArray, NDArray]],  # the old point's (Vc_sc, Hc_sc), the second result of
                                                                   #   ut3_orthogonal_representations; None: the zero tensor
-        old_masks:    typ.Optional[typ.Tuple],                    # their legs' (down, up, left, right) masks: the old
-                                                                  #   frame's gauge-shifted masks; HOST; None with None
+        old_masks:    typ.Optional[typ.Tuple],                    # their legs' (down, up, left, right) masks, each
+                                                                  #   (d,)+C+(size,): the old frame's, gauge-shifted; HOST
         frame_data:   UFrameData,                                 # a padded frame of the old one: block layout, or compacted
 ) -> typ.Tuple[
     NDArray,                                              # Vc_sc, (d,)+C+(nU, N) at the frame's widths
@@ -269,7 +269,8 @@ def ufv_padded_centers(
     other slot is zero. That is where a padded frame keeps the old frame, in both layouts: the block layout of
     :py:func:`ufv_padded_frame` and of each alignment pass (the old block, then the completion), and the compacted
     result of :py:func:`ufv_aligned_padded_frame` (real slots first). The masks of both arguments are host arrays.
-    In the frame's array type and dtype.
+    In the frame's array type and dtype. From the zero tensor, which has no centers, ``old_centers`` and
+    ``old_masks`` are both ``None`` and the result is zero.
 
     Examples
     --------

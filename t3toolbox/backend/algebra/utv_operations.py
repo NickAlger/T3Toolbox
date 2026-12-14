@@ -703,7 +703,7 @@ def utv_corewise_lift(
         frame_data,                                 # UT3Frame .data (an orthogonal frame), supercore stack = C
         coordinates:  typ.Tuple[NDArray, NDArray],  # (V, H), supercore stack = K + C
         lift_factors,                               # fv_operations.LiftFactors of the frame, ufv_lift_factors; stack C
-) -> typ.Tuple[NDArray, NDArray]:  # core_directions theta_hat = (Bdot, Gdot), at the point's masks; stack K + C
+) -> typ.Tuple[NDArray, NDArray]:  # core directions (Bdot, Gdot): (d,)+K+C+(nD, N), (d,)+K+C+(r, nD, r), r = max(rL, rR)
     """The uniform twin of :py:func:`~t3toolbox.backend.algebra.tv_operations.tv_corewise_lift`: frame coordinates ->
     raw core variations of the point's cores (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_point_cores`),
     ``theta_hat``, the lift of ``v``,
@@ -779,7 +779,7 @@ def _point_masks_at(
 
 def utv_corewise_lift_transpose(
         frame_data,                                     # UT3Frame .data (an orthogonal frame), supercore stack = C
-        core_directions:  typ.Tuple[NDArray, NDArray],  # (Bdot, Gdot), raw directions of the point's cores, stack K + C
+        core_directions:  typ.Tuple[NDArray, NDArray],  # (Bdot, Gdot): (d,)+K+C+(nD, N), (d,)+K+C+(r, nD, r), r = max(rL, rR)
         lift_factors,                                   # fv_operations.LiftFactors of the frame, ufv_lift_factors; stack C
 ) -> typ.Tuple[NDArray, NDArray]:  # UNGAUGED (V, H) at the frame, stack K + C
     """The uniform twin of :py:func:`~t3toolbox.backend.algebra.tv_operations.tv_corewise_lift_transpose`: raw core

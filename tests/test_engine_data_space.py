@@ -531,7 +531,7 @@ class TestTheUniformEdgeOfOne(unittest.TestCase):
         base = t3m.MANIFOLD.base_point(x)
         self.frame, self.centers = base.frame.data, base.centers
         self.ufr = ufv_conversions.t3frame_to_ut3frame(self.frame)
-        self.ucenters = ufv_conversions.t3coordinates_to_ut3coordinates(self.centers)[:2]
+        self.ucenters = ufv_conversions.t3coordinates_to_ut3coordinates(self.centers)
 
     def uniform_sample(self, sample, order):
         """The sample packed to the uniform frame's ``N``, for the uniform calls."""

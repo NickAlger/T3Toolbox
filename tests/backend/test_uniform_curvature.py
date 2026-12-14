@@ -348,7 +348,7 @@ class TestUniformLiftFactors(unittest.TestCase):
         frame, centers = fvc.t3_orthogonal_representations(x.data)
         lf = fvo.fv_lift_factors(frame, centers, 0.0)
         ulf = ufo.ufv_lift_factors(ufc.t3frame_to_ut3frame(frame, N=8, nD=8, nU=8, rL=8, rR=8),
-                                   ufc.t3coordinates_to_ut3coordinates(centers, N=8, nD=8, nU=8, rL=8, rR=8)[:2], 0.0)
+                                   ufc.t3coordinates_to_ut3coordinates(centers, N=8, nD=8, nU=8, rL=8, rR=8), 0.0)
         for ragged, uniform in ((lf.tucker_pinvs, ulf.tucker_pinvs), (lf.bond_pinvs, ulf.bond_pinvs[:-1])):
             for P, U in zip(ragged, uniform):
                 self.assertGreater(np.linalg.norm(P), 1e14)                     # kept by the ragged clip
@@ -499,7 +499,7 @@ def _tt_slack_uniform(seed):
     n, r = ux.data[0].shape[-2], ux.data[1].shape[-1]
     dims = dict(N=ux.N, nD=n, nU=n, rL=r, rR=r)
     return (x, ux, rframe, rcenters, ufc.t3frame_to_ut3frame(rframe, **dims),
-            ufc.t3coordinates_to_ut3coordinates(rcenters, **dims)[:2])
+            ufc.t3coordinates_to_ut3coordinates(rcenters, **dims))
 
 
 # ---------------------------------------------------------------------------------------------------
@@ -1449,7 +1449,7 @@ class TestUniformSharedTiedLift(unittest.TestCase):
         self.assertTrue(4 * eps < ratio < 16 * eps, ratio)                      # between the two clips
         f = sharing.fv_tied_lift_factors(frame, centers, 0.0, sfd).tied_filters[0]
         uframe = ufc.t3frame_to_ut3frame(frame, N=8, nD=8, nU=8, rL=8, rR=8)
-        ucenters = ufc.t3coordinates_to_ut3coordinates(centers, N=8, nD=8, nU=8, rL=8, rR=8)[:2]
+        ucenters = ufc.t3coordinates_to_ut3coordinates(centers, N=8, nD=8, nU=8, rL=8, rR=8)
         uf_ = np.asarray(ufo.ufv_tied_lift_factors(uframe, ucenters, 0.0, sharing.ufv_shared_frame_data(uframe, ucenters, groups))
                          .tied_filters[0])
         self.assertGreater(float(f[1]), 1e14)                                   # kept by the ragged clip
@@ -1600,7 +1600,7 @@ class TestUniformSharedExactModel(unittest.TestCase):
         rframe, rcenters = fvc.t3_orthogonal_representations(x.data)
         nn, rr = ux.data[0].shape[-2], ux.data[1].shape[-1]
         frame = ufc.t3frame_to_ut3frame(rframe, N=ux.N, nD=nn, nU=nn, rL=rr, rR=rr)
-        ucenters = ufc.t3coordinates_to_ut3coordinates(rcenters, N=ux.N, nD=nn, nU=nn, rL=rr, rR=rr)[:2]
+        ucenters = ufc.t3coordinates_to_ut3coordinates(rcenters, N=ux.N, nD=nn, nU=nn, rL=rr, rR=rr)
         shape, order, W = x.shape, 1, 6
         ww = [rng.standard_normal((W, N)) for N in shape]
         pp = [rng.standard_normal((W, N)) for N in shape]
