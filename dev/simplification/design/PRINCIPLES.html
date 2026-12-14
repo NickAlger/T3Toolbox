@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What the redesign taught: the principles, their framing, and where to write them</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+blockquote { margin: .8rem 0; padding: .5rem 1rem; border-left: 4px solid #cfcfc8; background: #f3f3ee; max-width: 46rem; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>What the redesign taught: the principles, their framing, and where to write them</h1>
+<p class="meta">For Nick. 2026-12-14. A proposal to react to, as the closer of the build reported in
+<a href="FINAL_REPORT.html">FINAL_REPORT.html</a>. Nothing here is written into the library's documents or
+<code>CLAUDE.md</code> yet.</p>
+
+<p class="ask"><strong>What I need from you:</strong> your reaction to three things.
+(1) <a href="#framing">The framing</a>: whether "an object is its arrays; a property belongs to a function" says
+what you mean by "layouts are algebraic, requirements are analytic", in the words the library already has.
+(2) <a href="#line">One line I am unsure where to draw</a>: when a function may establish a property by itself.
+(3) <a href="#homes">The homes</a>: the table of what would be written where.</p>
+
+<nav>
+<a href="#framing">The framing</a>
+<a href="#principles">The principles</a>
+<a href="#line">The unsure line</a>
+<a href="#homes">Where to write them</a>
+<a href="#working">Two working habits</a>
+</nav>
+
+<h2 id="framing">The framing</h2>
+<p>You are right on both counts, and I think they are one observation. The library already sorts properties along
+two independent lines:</p>
+<table>
+<thead><tr><th></th><th>The result is wrong without it: a <strong>precondition</strong></th><th>It only governs what the result means: a <strong>caveat</strong></th></tr></thead>
+<tbody>
+<tr><td><strong>Structural</strong>: read from shapes; raises in every mode</td><td>consistent shapes, equal stacks. <em>New in this arc:</em> each boundary leg open or of size 1, for the metric and the gauge</td><td>structurally minimal ranks</td></tr>
+<tr><td><strong>Numerical</strong>: read from the numbers; checked in safe mode, in the frontend</td><td>orthonormal frame; same frame; tied factors on a shared geometry</td><td>gauged coordinates under the bare coordinate dot; numerically minimal ranks</td></tr>
+</tbody>
+</table>
+<p>"Algebraic versus analytic" tried to name a third thing with words that sound like the row labels. The boundary
+rule is the case that shows it: its <em>reason</em> is the metric, so it was filed under "analytic", but it is
+<em>checked</em> from shapes, so it sits in the structural row. A reader who takes "analytic" to mean "about
+floating-point numbers" files it wrongly.</p>
+<p>What the arc actually changed is not a new kind of property. It is <strong>who owns a property</strong>. Before,
+"structural" meant "the object is valid": the classes checked it when they were built, and a boundary leg of size 1
+or a special role for the end slots was treated as part of what a frame <em>is</em>. Now a class checks only that
+its arrays fit together, and every further property, structural ones included, is a precondition of the particular
+functions that need it. In the library's existing words:</p>
+<blockquote><strong>An object is its arrays. A property belongs to the function that would be wrong without
+it.</strong></blockquote>
+<p>That needs no new word: "precondition", "caveat", "structural" and "numerical" are in the glossary and mean what
+they meant. I would keep "layouts are algebraic, requirements are analytic" as the arc's name in the working notes,
+and not carry the two adjectives into <code>CLAUDE.md</code> or the docs.</p>
+
+<h2 id="principles">The principles that emerged</h2>
+<p>Five, of which the first two are the framing above and its converse. For each: what it extends, and the
+evidence from the build that it earns its place.</p>
+<table>
+<thead><tr><th>#</th><th>Principle</th><th>What it extends</th><th>What it bought in this arc</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><strong>An object is its arrays.</strong> A class checks that its arrays fit together (shapes, ranks, stacks) and promises nothing else: not orthonormal, not gauged, not tied, not minimal, not boundary size 1. Every element of a store means the same thing: no slot with a special role or an exemption.</td><td>"The frontend is frozen dataclasses that hold the arrays defining an object"; structural validation at construction.</td><td>The two "carrier" slots held the point inside the frame and were exempt from orthonormality; 46 functions read the point through them. With genuine end cores, <code>is_orthogonal</code> checks every core, tangents at <code>x</code> and <code>2x</code> share a frame, and a frame of an open tensor exists.</td></tr>
+<tr><td>2</td><td><strong>A property belongs to the function that would be wrong without it</strong>, and is stated and checked there, whether it is read from shapes or from numbers. A default that would give a wrong answer raises and names the choices.</td><td>The precondition and caveat rule of <code>docs/numerical_contracts.md</code>, extended from numerical properties to structural ones.</td><td>The boundary rule: the metric and gauge members need each leg open or of size 1, and <code>'ones'</code> on a wide leg raises, naming <code>None</code>. <code>assume_orthogonal</code> on a wide closed leg raises where it gave a truncation error of 0.55 for 0.07.</td></tr>
+<tr><td>3</td><td><strong>A function does not change what its input means in order to proceed.</strong> Closing a leg, truncating ranks, tying factors: each changes the object, and is a call the user makes (<code>squash_tails</code>, <code>t3svd</code>, <code>project_tied</code>). See <a href="#line">the unsure line</a> below.</td><td>New as a stated principle; it is the converse of 2.</td><td>The uniform layer squashed inside <code>+</code>, <code>sum_stack</code> and <code>from_t3</code>, as you put it "an ad-hoc attempt to make a function work when it should have raised". The uniform optimizers reduced a non-minimal start on <code>COREWISE</code>, which is another objective under a regularizer.</td></tr>
+<tr><td>4</td><td><strong>A chain is a segment in an environment.</strong> The caller knows the rest of the network and supplies what a function needs of it, as arguments; with nothing supplied the chain is closed with ones. A function that returns a chain takes no boundary argument. Boundary legs of size 1 are the common case, not an assumption.</td><td>New. Arbitrary boundary ranks were always allowed in the layouts; this says what they mean.</td><td><code>left_boundary=</code>, <code>right_boundary=</code> everywhere a result depends on the legs; cut and join; sampling with open legs and per-sample closing vectors. The rule that the metric needs an open or size-1 leg is this principle read for the metric: an open leg is an isometric environment.</td></tr>
+<tr><td>5</td><td><strong>A class is a mathematical type.</strong> Point, frame, tangent and cotangent are different things, and a function's signature says which spaces it maps between: <code>J: T → Y</code>, <code>Jᵀ: Y* → T*</code>, the Riesz map <code>T* → T</code>, the Hessian <code>T → T*</code>. A mix raises.</td><td>"The code follows the mathematics"; "there are three transposes".</td><td>A transpose returns a cotangent and <code>inner</code> refuses one; the Newton system is stated once, as <code>H p = −g</code> with <code>H: T → T*</code>, and the projections are visibly the solver's. A saved covector no longer loads as a vector.</td></tr>
+</tbody>
+</table>
+<p>Smaller things the arc settled that I would <em>not</em> raise to principles, because each is a consequence or a
+single design: one geometry object serves both layers (the layer is inferred from the inputs, as numpy or jax is);
+<code>squash_tails</code> is the contraction of two vectors into the cores that carry the legs; the solver uses two
+projections per iteration.</p>
+
+<h2 id="line">The line I am unsure where to draw</h2>
+<p>Principle 3 as I first wrote it in the <code>CLAUDE.md</code> draft said that no function closes a leg, reduces
+ranks or orthogonalizes on its own to make another function work. Read literally, the library breaks it in several
+places, on purpose:</p>
+<table>
+<thead><tr><th>What a function does by itself</th><th>Does the mathematical object change?</th><th>Stays?</th></tr></thead>
+<tbody>
+<tr><td><code>MANIFOLD.inner</code>, <code>pair</code> gauge their operands</td><td>No: the oblique gauge projection keeps the tangent vector</td><td>yes</td></tr>
+<tr><td><code>inner</code>, <code>norm</code> of T3s orthogonalize inside (<code>use_orthogonalization</code>)</td><td>No: the same tensor, a stabler computation</td><td>yes</td></tr>
+<tr><td>The fitting layer reduces <code>x0</code> to minimal ranks on a manifold geometry</td><td>No: the same tensor. But the returned point has other ranks than the one passed in</td><td>yes, documented</td></tr>
+<tr><td>The optimizers close a T3 start's wide legs with ones</td><td>It is the default meaning of a T3; an open tensor cannot be fitted today</td><td>yes</td></tr>
+<tr><td>The optimizers tie an untied start on a shared geometry</td><td><strong>Yes</strong>: a different tensor</td><td>yes today; my call in the build, flagged in the check-in</td></tr>
+<tr><td>The uniform layer squashed inside <code>+</code> and <code>sum_stack</code></td><td><strong>Yes</strong> as a chain: the legs were lost</td><td>removed</td></tr>
+</tbody>
+</table>
+<p>So the line that fits the cases is: <strong>a function may change the representation it works in when the
+object it means is unchanged; it may not change the object.</strong> By that line the tying of an untied start is
+the odd one: it should either raise, or be described as what it is, a projection of the start onto the shared
+manifold. I would keep it and describe it; raising is one check. This is the part of the proposal I would most
+like your view on, because it decides how principle 3 is worded.</p>
+
+<h2 id="homes">Where to write them</h2>
+<p>By the project's rule: each fact has one home, the text whose reader will look for it; elsewhere a link.</p>
+<table>
+<thead><tr><th>Text</th><th>Its reader</th><th>What changes</th><th>Size</th></tr></thead>
+<tbody>
+<tr><td><code>CLAUDE.md</code>, "Errors and checks"</td><td>every session</td><td>This section already is principles 1 to 3 for numerical properties. Extend it instead of adding a paragraph under "Aims": say that a class checks only that its arrays fit together; that a structural property some functions need (a boundary leg open or of size 1) is checked by those functions, in every mode; and add principle 3 in one sentence with its reason. The paragraph I drafted with "algebraic" and "analytic" is withdrawn.</td><td>about five lines changed, three added</td></tr>
+<tr><td><code>CLAUDE.md</code>, "Architecture, Aims"</td><td>every session</td><td>One sentence each for principles 4 and 5: a chain is a segment in an environment, with the link to <code>docs/boundary_legs.md</code>; a class is a mathematical type. Plus the five name corrections and the table row you approved.</td><td>two sentences</td></tr>
+<tr><td><code>docs/numerical_contracts.md</code> (user)</td><td>a user asking "what is checked?"</td><td>Its classification rule gains the structural row of the table above, with the boundary rule as its example and a link to <code>docs/boundary_legs.md</code>, which stays the home of that rule. The page's title says "what safe mode checks"; the boundary rule is checked in every mode, so one sentence says so.</td><td>a short subsection</td></tr>
+<tr><td><code>docs/contributor/numerical_contract_catalog.md</code></td><td>someone adding a check</td><td>The home of the <em>why</em> for principles 1 to 3: the two-by-two table; "a property is owned by a function, not a class", with the carriers as the cautionary example; the line of the previous section, with its table of cases. Its title drops "numerical" if you agree, since it now covers structural preconditions.</td><td>about a screen</td></tr>
+<tr><td><code>docs/boundary_legs.md</code> (user)</td><td>a user with a wide leg</td><td>Already states principle 4 for a user. No change, beyond a check that it says "segment in an environment" once, near the top.</td><td>none or one sentence</td></tr>
+<tr><td><code>dev/simplification/design/SEGMENTS_AND_ENVIRONMENTS.md</code></td><td>whoever designs tier 3</td><td>Stays in <code>dev/</code> until tier 3 is built; its durable part then moves to <code>docs/contributor/</code>. The <code>CLAUDE.md</code> row points to it meanwhile.</td><td>none now</td></tr>
+<tr><td><code>docs/transposes.md</code>, <code>docs/frame_variations.md</code></td><td>a user meeting a cotangent</td><td>Principle 5 in the user's terms: which function returns which type. Both pages have prose from before the arc; this belongs to the documentation slice (P19), not to this closer.</td><td>P19</td></tr>
+<tr><td><code>docs/glossary.md</code></td><td>anyone naming something</td><td>"precondition / caveat" gains "structural precondition" as a sub-case; "environment", "segment", "boundary data" are already there.</td><td>one entry</td></tr>
+</tbody>
+</table>
+<p>I would not add a page of "design principles". The first three already have a home that is read at the moment
+they matter, and a separate page would be a second home for the same facts.</p>
+
+<h2 id="working">Two working habits, for <code>CLAUDE.md</code>'s "How work is done" if you want them</h2>
+<p>These are not design principles. They are what went wrong in the process, in a form a later session could use.
+Both are yours in substance.</p>
+<table>
+<thead><tr><th>Habit</th><th>Why</th><th>Proposed wording</th></tr></thead>
+<tbody>
+<tr><td>When a special case of an intended general design is built, the general design is written down with the assumptions the special case happens to satisfy.</td><td>Your observation: unstated assumptions creep in (boundary size 1, minimal ranks, orthogonality), and sessions keep proposing to force them. <code>SEGMENTS_AND_ENVIRONMENTS.md</code>, section 5, is the first such list.</td><td><em>When only part of an intended design is built, record the whole intention and what the built part assumes. An assumption that is true of every caller today tends to get built in, and then proposed as a rule.</em></td></tr>
+<tr><td>Cost is argued from operation counts and memory, and stability comes before a saved operation.</td><td>Twice in this arc: the one-projection CG lost precision, and I changed the engine's structure on a small CPU timing.</td><td><em>A question of cost is settled by counting operations and memory and, for the regimes that matter, by measuring at scale under jax. A small timing on a CPU is an observation to record, not a reason to change structure. Numerical stability outranks a saved operation.</em></td></tr>
+</tbody>
+</table>
+
+</main>
+</body>
+</html>

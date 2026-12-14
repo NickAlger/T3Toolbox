@@ -61,6 +61,17 @@ says where we are and what is next, and points to where the detail lives. Keep i
     engine, and whether an open leg should be extra sample axes or a leg letter in each step:
     `dev/simplification/design/IDEA_open_leg_leaves_for_part2.md`. Performance choices are not settled by small
     timings on a CPU.
+  - **An idea of the maintainer's, not yet thought through (2026-12-14): "PackedTensors".** The uniform frontend's
+    `probe` refuses an open right leg only because `PackedVectors` is `(d,) + lead + (N,)` with the mode axis last,
+    and the right leg comes after it. His thought: per-site data of arbitrary shape. What it would have to settle:
+    how the mode axis is located once axes may follow it (a static field); whether the trailing axes are the same
+    for every site or may be ragged too (the second overlaps with supercores and their masks); which consumers
+    accept trailing axes (a probe's result and seed) and which refuse them (the input vectors, a fit's data); the
+    name (`PackedVectors` is not in any release). To be worked through with him, as an interface change.
+  - **The closer of the build, awaiting his reaction: `dev/simplification/design/PRINCIPLES.html`**: the principles
+    that emerged, a framing in the library's existing words ("an object is its arrays; a property belongs to the
+    function that would be wrong without it") in place of "algebraic versus analytic", and where each would be
+    written. The paragraph below predates it and uses the older wording.
   - **Proposed for `CLAUDE.md`, the maintainer's to decide** (the project guide does not yet state the arc's
     principle, and still describes the classes of before the arc; it is due to be brought in line in the
     documentation slice): a short paragraph under "Architecture, Aims": _layouts are algebraic: a data structure
