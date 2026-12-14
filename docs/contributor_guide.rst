@@ -14,6 +14,7 @@ Conventions for new code
    :maxdepth: 1
 
    contributor/signature_style
+   contributor/docstring_guidelines
    contributor/doctest_style
    contributor/testing_strategy
    contributor/naming_rules

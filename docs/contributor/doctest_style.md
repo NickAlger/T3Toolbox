@@ -1,7 +1,8 @@
 # Doctests
 
 How to write the examples in docstrings, and the `>>>` examples on docs pages. The how-do-I pages
-have their own format: [`howdoi_pages.md`](howdoi_pages.md).
+have their own format: [`howdoi_pages.md`](howdoi_pages.md). What the rest of a docstring aims for:
+[`docstring_guidelines.md`](docstring_guidelines.md).
 
 ## The reader
 

@@ -219,6 +219,7 @@ Considerations that matter in one area only. Each page says more than fits here.
 | add a check, or weigh whether a function should do the work itself or raise | `docs/contributor/numerical_contract_catalog.md` | precondition versus caveat; cases on both sides; minimal rank is a precondition of nothing |
 | compare ragged and uniform in a test | `docs/contributor/testing_strategy.md`; `docs/fitting_and_optimization.md` §4.11 | compare gauge-invariant quantities from a nonzero start, not raw coordinates |
 | rename or move anything | `docs/contributor/refactoring_methodology.md`; `docs/contributor/naming_rules.md` | |
+| write or rewrite a docstring | `docs/contributor/docstring_guidelines.md`; `doctest_style.md` | the reader is a person who knows the subject and not the codebase; an agent tends to undervalue a tensor network diagram |
 | write a how-do-I page | `docs/contributor/howdoi_pages.md` | |
 
 ## Code style
@@ -280,8 +281,8 @@ What documentation here aims for, most important first:
   design notes.
 - **Within reason.** The spirit matters more than the letter.
 
-Each kind has its own page: `docs/contributor/howdoi_pages.md`, `doctest_style.md`,
-`signature_style.md`.
+Each kind has its own page: `docs/contributor/docstring_guidelines.md`, `doctest_style.md`,
+`signature_style.md`, `howdoi_pages.md`.
 
 ## Errors and checks
 
