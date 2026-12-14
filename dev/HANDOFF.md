@@ -71,12 +71,13 @@ says where we are and what is next, and points to where the detail lives. Keep i
     name (`PackedVectors` is not in any release). To be worked through with him, as an interface change.
   - **The closer of the build is written into the guide and the docs (2026-12-14), in wording the maintainer
     approved** (`dev/simplification/design/PRINCIPLES.html` is the proposal as he read it): `CLAUDE.md` has a new
-    subsection "Objects, layers and preconditions" and the names of after the arc; `docs/layers_and_preconditions.md`
-    is the page for the two tables (the layers; reason against check); `docs/contributor/numerical_contract_catalog.md`
+    subsection "Objects, tiers and preconditions" and the names of after the arc; `docs/tiers_and_preconditions.md`
+    is the page for the two tables (the tiers; reason against check); `docs/contributor/numerical_contract_catalog.md`
     has the cases where a function does the work itself and where it raises; `docs/contributor/boundary_internals.md`
     holds the durable part of `SEGMENTS_AND_ENVIRONMENTS.md`, since nothing in the library may point into `dev/`.
-    Open with him: the word "layer" now names two things (the ragged and uniform layers; the five layers of
-    structure).
+    The five steps of structure are called **tiers** (his word, 2026-12-14), since "layer" is the ragged or the
+    uniform representation. In the working notes of this arc "tier 1, 2, 3" also names the stages of the boundary
+    work; the docs use "tier" only for the five.
   - **Read, in this order:** `dev/simplification/design/SPEC.md` (revision 5: the one document to build from);
     `dev/simplification/design/PLAN.html` (the same for a human reader, with the build order of ten slices, the
     risks, and every decision with its date); `dev/simplification/design_point_frame_tangent.md` (every decision

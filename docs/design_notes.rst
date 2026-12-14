@@ -11,7 +11,7 @@ Core design
 .. toctree::
    :maxdepth: 1
 
-   layers_and_preconditions
+   tiers_and_preconditions
    frame_variations
    boundary_legs
    batching_and_stacking

@@ -14,7 +14,7 @@ function uses what follows from the chain being closed with vectors of ones.
 
 Boundary legs of size 1 are the common case. They are not assumed: the layouts allow legs of any size, and a function
 that needs something of a leg says so itself
-([`../layers_and_preconditions.md`](../layers_and_preconditions.md)).
+([`../tiers_and_preconditions.md`](../tiers_and_preconditions.md)).
 
 ## What an environment contributes
 

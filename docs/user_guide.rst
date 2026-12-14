@@ -341,7 +341,7 @@ numerical frames-equal test, for tangent arithmetic) and **orthonormal frame** (
 projections, retraction, transport). Plain ``TuckerTensorTrain`` arithmetic and the sampling
 operations are precondition-free (exact for any cores). A property that only governs what a result
 *means* -- a caveat, not a precondition -- is never enforced. Why each function asks for what it
-does: :doc:`layers_and_preconditions`. The full statement of which operation requires what:
+does: :doc:`tiers_and_preconditions`. The full statement of which operation requires what:
 :doc:`numerical_contracts`.
 
 

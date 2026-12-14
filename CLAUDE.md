@@ -61,7 +61,7 @@ Three aims hold everywhere:
 Where the code falls short of its folder's aim, the aim is the guide, not the code. Repairing the
 shortfall is work of its own: raise it, and leave it out of a change made for another purpose.
 
-### Objects, layers and preconditions
+### Objects, tiers and preconditions
 
 **An object has few properties; a function has preconditions.** A class holds arrays and checks that
 they fit together. Whatever else may be true of them (an orthonormal frame, gauged coordinates, tied
@@ -70,10 +70,10 @@ wrong without it, and is stated at the first function that strictly needs it. Th
 a property built into an object is imposed on every function that takes the object, including those
 that never needed it, and is hard to take out again.
 
-The library is layered. Each layer adds mathematical structure, and its functions state the
+The library is built in tiers. Each tier adds mathematical structure, and its functions state the
 preconditions that structure needs:
 
-| Layer | Structure added | What its functions ask for | Examples |
+| Tier | Structure added | What its functions ask for | Examples |
 |---|---|---|---|
 | 0 | a network of arrays | shapes that fit | `to_dense`, `+`, `*`, sampling and its transposes, cut and join |
 | 1 | linear spaces and their duals | the same frame; a vector or a covector | sums of tangents, the tensor of a tangent, the bare coordinate dot, corewise vectors |
@@ -81,13 +81,13 @@ preconditions that structure needs:
 | 3 | the manifold | minimal ranks, as a caveat | the tangent space's dimension, a retraction that keeps the ranks, curvature |
 | 4 | optimization | a tied start, conditioning, tolerances | the optimizers, fitting |
 
-Layers 0 and 1 are algebraic: what they do would make sense over any field. From layer 2 outward the
+Tiers 0 and 1 are algebraic: what they do would make sense over any field. From tier 2 outward the
 reasons are analytic: an inner product, then smoothness, then convergence. This sorts preconditions
 by why a function needs them. How one is checked is a separate question ("Errors and checks"): the
 precondition on boundary legs has an analytic reason and is checked from shapes; "the same frame"
 has an algebraic reason and is checked from numbers. When placing new code, it helps to ask which
-layer it belongs to, and to let it ask for no more than that layer needs.
-(`docs/layers_and_preconditions.md`)
+tier it belongs to, and to let it ask for no more than that tier needs.
+(`docs/tiers_and_preconditions.md`)
 
 **A chain is a segment in an environment.** A T3, a frame or a tangent may have boundary legs of any
 size. The caller knows the rest of the network and supplies what a function needs of it
@@ -115,8 +115,8 @@ wish to do it is worth raising first. Cases on both sides, with what weighed in 
 `docs/contributor/numerical_contract_catalog.md`.
 
 **A limitation is not a precondition.** Some restrictions come from the implementation and not from
-the mathematics: a container that keeps the mode axis last, a case not yet written, the fitting
-layer working at boundary size 1 for now. Calling one a limitation where it is stated keeps it from
+the mathematics: a container that keeps the mode axis last, a case not yet written, fitting
+working at boundary size 1 for now. Calling one a limitation where it is stated keeps it from
 being read later as part of the design.
 
 ### Where code lives

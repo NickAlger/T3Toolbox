@@ -17,7 +17,7 @@ exist in the literature).
 Some preconditions are read from shapes and not from the numbers; those raise in every mode. The one to know is
 that the metric and the gauge of a frame need each boundary leg open or of size 1
 ([boundary legs](boundary_legs.md#the-metric-and-the-gauge-need-each-leg-open-or-of-size-1)). Why each function asks
-for what it does, in one screen: [how the library is layered](layers_and_preconditions.md).
+for what it does, in one screen: [the tiers of the library](tiers_and_preconditions.md).
 
 The classic example: orthogonality/gaugedness is a **caveat** for a raw coordinate inner product
 (it is valid on any frame; the properties only make it *equal HS*) — which is why the semantic

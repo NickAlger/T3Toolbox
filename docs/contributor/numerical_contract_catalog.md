@@ -20,7 +20,7 @@ wrong without it?".
 Some preconditions are read from shapes and not from the numbers: the metric and the gauge of a frame need
 each boundary leg open or of size 1. Those are checked by the functions that need them, in every mode. The
 reason for a precondition (algebraic or analytic) and the way it is checked (from shapes or from numbers)
-are separate matters: [`../layers_and_preconditions.md`](../layers_and_preconditions.md).
+are separate matters: [`../tiers_and_preconditions.md`](../tiers_and_preconditions.md).
 
 The common trap: orthogonality and gauge are **caveats** for a raw coordinate inner product (valid on
 any frame; they only make it equal HS). So `T3Tangent.coordinate_dot` checks only same-frame and
@@ -75,7 +75,7 @@ here to inform the next judgement, not to decide it.
 | `t3svd(assume_orthogonal=True)` on a wide closed right leg | the caller claimed a property that closing the leg makes false |
 | `gauged`, `riesz` at a non-orthonormal frame | the result is coordinates at the caller's frame; orthonormalizing would hand back another frame |
 | `MANIFOLD.inner(u, v)` at different frames; at a non-orthonormal frame; on a wide leg by default; with a cotangent | The hard ones: each has one meaning as tensors and a number as its result, so it could have been computed. What weighed: the fix would leave or change the frame that the caller's other objects are written in; the other members of the metric family cannot do it, and one behaviour for the family is easier to hold; `TuckerTensorTrain.inner` serves the general case; and each of these states more often means a mistake |
-| a local model given an untied step on a shared geometry | the step is outside the tied tangent space, and projecting it is a choice. (The optimizers do tie an untied start: the fitting layer is less consistent here than the rest) |
+| a local model given an untied step on a shared geometry | the step is outside the tied tangent space, and projecting it is a choice. (The optimizers do tie an untied start: fitting is less consistent here than the rest) |
 
 What has been worth weighing, across the cases: whether the input has one meaning as an argument of this function,
 or a choice would be made on the caller's behalf; whether the work stays within the function's own operand, or
