@@ -129,6 +129,15 @@ the rounds or a clear statement that the caller runs them.
    - rank functions read the arguments only for `None`; the frame's rank members are defined for open legs or legs
      of size 1;
    - a closing vector on the uniform layer has the leg's real length; one real length per leg across a stack.
+10. **The default environment: closed with ones, or open?** (the maintainer, 2026-12-14: not thought through yet;
+   to be taken up when tier 3 is designed, which is probably the right time). Today the default of every boundary
+   argument is `'ones'`, which is what the library always did. Open is the universal form (every other treatment is
+   a contraction of the open result) and is the one the metric and the gauge are right for, so with an open default
+   rule 4.1 would have no default that raises. At a leg of size 1, which is nearly every call, the two give the
+   same numbers and differ only in whether a dense result carries an axis of size 1 for the leg: that axis, and
+   every existing call on a wide leg that relies on the closing, is the cost of changing. Not decided; do not
+   change the default, and do not write new code that depends on which it is where `None` or `'ones'` can be passed
+   explicitly.
 
 ## 5. Building tier 2 now and tier 3 later: what must not be assumed meanwhile
 
