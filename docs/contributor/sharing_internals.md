@@ -92,7 +92,7 @@ embedding tied (SF-ETT §5.2, generalized):
 
 1. recover `Ḋ` per group by the companion's clipped solve, which is exact on tied coordinates (its
    residual doubles as the safe-mode check that the tangent is tied);
-2. put `[D_g; Ḋ]` at every mode of the group, as one array, and rebuild the variation block at the down
+2. put `[D_g; Ḋ]` at every mode of the group, as one array, and rebuild the coordinate block at the down
    width `nD` (the `Ḋ` slot), zero-padding singleton blocks;
 3. replace the up core `U_i` by the companion's center `H_i`; the identity "`S_i`-absorbed `U_i` = `H_i`"
    makes this an exact rewrite of each Tucker term;
@@ -103,7 +103,7 @@ embedding tied (SF-ETT §5.2, generalized):
 Rank continuation warm-starts by zero-padding, which puts the iterate on the stratum of lower shared
 rank. The new factor directions carry no core mass, the corresponding rows of every `S_i` vanish, and the
 new levels of `s_g` are exactly zero. The tied Tucker channel then has no first-order motion in the new
-directions (the clipped pinv returns zero there, correctly). The way out is the untied TT-variation
+directions (the clipped pinv returns zero there, correctly). The way out is the untied TT-coordinate
 channel: first-order mass in the new Tucker slots, paired with the deterministically completed factor
 columns. It was measured to activate the new directions within two Newton steps; `κ_g` is large for a
 while after, and the clipped solve handles it.
@@ -144,7 +144,7 @@ partition, so geometries rebuilt equal are one jit cache key and a shared fit co
 The regularizer uses the stored companion too: `Regularizer.gradient`, `hessian` and `quadratic` take
 `aux=`, and the models pass their companion through
 ([`precompute_and_caching.md`](precompute_and_caching.md)). Its base-point tangent has zero Tucker
-variations, which are trivially tied, so `point_norm_sq` and `point_tangent` need no change.
+coordinates, which are trivially tied, so `point_norm_sq` and `point_tangent` need no change.
 
 ## The uniform mirror
 

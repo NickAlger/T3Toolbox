@@ -88,7 +88,7 @@ serve both directions, so `Lᵀ_ε K L_ε` is symmetric for every `ε`.
 >>> np.random.seed(0)
 >>> x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
 >>> frame, centers = fvc.t3_orthogonal_representations(x.data)
->>> v = tvo.tv_orthogonal_gauge_projection(frame, fvo.fv_variations_randn(fvo.fv_variation_shapes(frame), ()))
+>>> v = tvo.tv_orthogonal_gauge_projection(frame, fvo.fv_coordinates_randn(fvo.fv_coordinate_shapes(frame), ()))
 >>> lift = fvo.fv_lift_factors(frame, centers, 0.0)        # undamped
 >>> theta_hat = tvo.tv_corewise_lift(frame, v, lift)       # raw directions of the point's cores
 >>> a = tvo.tv_to_dense(fvc.t3_corewise_frame(fvo.fv_point_cores(frame, centers)), theta_hat)
@@ -256,7 +256,7 @@ square, so the tests use **group-ceiling** structures (a group rank above some m
   each group's `s_g`. A group mode's own spectrum can be tiny at a perfectly regular shared point (a mode
   barely using a basis row that another member uses fully).
 - **Zero-padded warm starts.** The new `s_g` levels are zero and filter to exactly 0: the gated tied
-  channel gets no curvature, as it gets no first-order motion, and the TT variations carry the way out.
+  channel gets no curvature, as it gets no first-order motion, and the TT coordinates carry the way out.
   The group part of the lift stays exact there (a tied tangent's group coordinates lie in the range of
   `M_g`; 8.8e-16).
 - **The uniform padded `s_g` mask**: [`sharing_internals.md`](sharing_internals.md#the-uniform-mirror).
@@ -270,7 +270,7 @@ square, so the tests use **group-ceiling** structures (a group rank above some m
 the finite-difference check of a Hessian, `M.norm(H_fd − hessian(p))`, needs no tolerance on the gauge:
 the operands agree to 1e-8 and each carries a gauge violation of 1e-16 relative, so their difference
 is gauged only to 1e-8 of itself, and its norm is right all the same. The tangents hold no scale of
-their operands. The backend `tv_gauge_residual(frame, variations, scale=None)` and `utv_gauge_residual`
+their operands. The backend `tv_gauge_residual(frame, coordinates, scale=None)` and `utv_gauge_residual`
 take one explicitly.
 
 ## The trust region (Steihaug–Toint)

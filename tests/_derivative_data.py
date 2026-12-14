@@ -25,7 +25,7 @@ import numpy as np
 
 import t3toolbox.backend.sampling.jets as jets
 import t3toolbox.backend.sampling.packing as packing
-import t3toolbox.uniform_frame_variations_format as ubv
+import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.uniform_tucker_tensor_train as ut3
 
 import _junk

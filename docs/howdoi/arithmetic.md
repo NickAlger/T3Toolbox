@@ -32,14 +32,14 @@ program in the section its heading links to.
 
 **Tangent vectors**
 
-| To compute | [Frontend](#tangent-vectors) | [Ragged backend](#ragged-variations) | [Uniform backend](#uniform-variations) |
+| To compute | [Frontend](#tangent-vectors) | [Ragged backend](#ragged-coordinates) | [Uniform backend](#uniform-coordinates) |
 |---|---|---|---|
-| Sum, difference | [`u + v`](#t3toolbox.frame_variations_format.T3Tangent.__add__), [`u - v`](#t3toolbox.frame_variations_format.T3Tangent.__sub__) | [`corewise_add(u, v)`](#t3toolbox.backend.base.corewise.corewise_add), [`corewise_sub(u, v)`](#t3toolbox.backend.base.corewise.corewise_sub) | `(u[0] + v[0], u[1] + v[1]) + u[2:]` |
-| Scalar multiple | [`2.5 * u`](#t3toolbox.frame_variations_format.T3Tangent.__mul__) | [`corewise_scale(u, 2.5)`](#t3toolbox.backend.base.corewise.corewise_scale) | `(2.5 * u[0], 2.5 * u[1]) + u[2:]` |
+| Sum, difference | [`u + v`](#t3toolbox.tangent_vectors.T3Tangent.__add__), [`u - v`](#t3toolbox.tangent_vectors.T3Tangent.__sub__) | [`corewise_add(u, v)`](#t3toolbox.backend.base.corewise.corewise_add), [`corewise_sub(u, v)`](#t3toolbox.backend.base.corewise.corewise_sub) | `(u[0] + v[0], u[1] + v[1]) + u[2:]` |
+| Scalar multiple | [`2.5 * u`](#t3toolbox.tangent_vectors.T3Tangent.__mul__) | [`corewise_scale(u, 2.5)`](#t3toolbox.backend.base.corewise.corewise_scale) | `(2.5 * u[0], 2.5 * u[1]) + u[2:]` |
 | Inner product (backend: of gauged coordinates) | [`MANIFOLD.inner(u, v)`](#t3toolbox.manifold.ManifoldGeometry.inner) | [`corewise_dot(u, v)`](#t3toolbox.backend.base.corewise.corewise_dot) | [`utv_corewise_inner(u, v, 0)`](#t3toolbox.backend.algebra.utv_operations.utv_corewise_inner) |
 | Norm (backend: of gauged coordinates) | [`MANIFOLD.norm(u)`](#t3toolbox.manifold.ManifoldGeometry.norm) | [`corewise_norm(u)`](#t3toolbox.backend.base.corewise.corewise_norm) | `utv_corewise_inner(u, u, 0) ** 0.5` |
-| Gauge a vector | [`g.gauged()`](#t3toolbox.frame_variations_format.T3Tangent.gauged) | [`tv_oblique_gauge_projection(frame, g)`](#t3toolbox.backend.algebra.tv_operations.tv_oblique_gauge_projection) | [`utv_oblique_gauge_projection(frame, g)`](#t3toolbox.backend.algebra.utv_operations.utv_oblique_gauge_projection) |
-| Convert to a T3 | [`u.to_t3()`](#t3toolbox.frame_variations_format.T3Tangent.to_t3) | [`tv_to_t3(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) | [`utv_to_ut3(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) |
+| Gauge a vector | [`g.gauged()`](#t3toolbox.tangent_vectors.T3Tangent.gauged) | [`tv_oblique_gauge_projection(frame, g)`](#t3toolbox.backend.algebra.tv_operations.tv_oblique_gauge_projection) | [`utv_oblique_gauge_projection(frame, g)`](#t3toolbox.backend.algebra.utv_operations.utv_oblique_gauge_projection) |
+| Convert to a T3 | [`u.to_t3()`](#t3toolbox.tangent_vectors.T3Tangent.to_t3) | [`tv_to_t3(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) | [`utv_to_ut3(frame, u)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) |
 
 On uniform objects the geometry is the same `MANIFOLD` and the conversion is `u.to_ut3()`.
 
@@ -381,9 +381,9 @@ explains how the ranks of a uniform T3 behave under `+`.
 
 Complete program: [arithmetic_tangent.py](../../examples/howdoi/arithmetic_tangent.py)
 
-A [`T3Tangent`](#t3toolbox.frame_variations_format.T3Tangent) is a tangent vector to the manifold of fixed-rank
+A [`T3Tangent`](#t3toolbox.tangent_vectors.T3Tangent) is a tangent vector to the manifold of fixed-rank
 T3s at a point `x`. Tangent vectors at the same point form a vector space, so
-[`+`](#t3toolbox.frame_variations_format.T3Tangent.__add__), [`-`](#t3toolbox.frame_variations_format.T3Tangent.__sub__) and
+[`+`](#t3toolbox.tangent_vectors.T3Tangent.__add__), [`-`](#t3toolbox.tangent_vectors.T3Tangent.__sub__) and
 scaling never change the ranks:
 
 ```python
@@ -438,7 +438,7 @@ True
 ```
 
 They gauge both vectors first, so they are right on any coordinates. The bare dot of the stored
-coordinates, [`coordinate_dot`](#t3toolbox.frame_variations_format.T3Tangent.coordinate_dot), is the
+coordinates, [`coordinate_dot`](#t3toolbox.tangent_vectors.T3Tangent.coordinate_dot), is the
 inner product only for **gauged** coordinates. Vectors from `MANIFOLD.randn` and `MANIFOLD.riesz` are
 gauged, and so are their sums and multiples. A vector built another way may not be:
 
@@ -456,7 +456,7 @@ True
 False
 ```
 
-[`gauged`](#t3toolbox.frame_variations_format.T3Tangent.gauged) returns the same tangent vector in
+[`gauged`](#t3toolbox.tangent_vectors.T3Tangent.gauged) returns the same tangent vector in
 gauged coordinates, on which the bare dot is right:
 
 ```python
@@ -475,9 +475,9 @@ True
 
 ### Add a tangent vector to a T3
 
-Convert it with [`to_t3`](#t3toolbox.frame_variations_format.T3Tangent.to_t3). A tangent vector is a T3 of
+Convert it with [`to_t3`](#t3toolbox.tangent_vectors.T3Tangent.to_t3). A tangent vector is a T3 of
 doubled ranks; adding the point as a vector,
-[`p.as_tangent()`](#t3toolbox.frame_variations_format.T3BasePoint.as_tangent), gives `x + u` at those
+[`p.as_tangent()`](#t3toolbox.tangent_vectors.T3BasePoint.as_tangent), gives `x + u` at those
 same doubled ranks:
 
 ```python
@@ -511,7 +511,7 @@ print(error < 0.01 * t3t.MANIFOLD.norm(step))  # far smaller than the step itsel
 True
 ```
 
-[Frames and variations](../frame_variations.md) describes how a tangent vector is stored.
+[Frames and coordinates](../frame_variations.md) describes how a tangent vector is stored.
 [How do I work with tangent vectors?](tangent_vectors.md#retract-and-transport) covers retraction
 and transport.
 
@@ -519,9 +519,9 @@ and transport.
 
 Complete program: [arithmetic_uniform_tangent.py](../../examples/howdoi/arithmetic_uniform_tangent.py)
 
-The uniform twin is [`UT3Tangent`](#t3toolbox.uniform_frame_variations_format.UT3Tangent), and the geometry
+The uniform twin is [`UT3Tangent`](#t3toolbox.uniform_tangent_vectors.UT3Tangent), and the geometry
 `MANIFOLD` is the same. Everything above is spelled the same, with
-[`to_ut3`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.to_ut3) in place of `to_t3`:
+[`to_ut3`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3) in place of `to_t3`:
 
 ```python
 import numpy as np
@@ -621,7 +621,7 @@ True
 
 [`t3toolbox.backend.base.corewise`](#t3toolbox.backend.base.corewise) adds, scales and takes dot products of the **cores**,
 entry by entry. That is arithmetic on coordinates: gradients with respect to the cores, optimizer
-state, the variations of a tangent vector. Applied to the cores of two T3s, it does not add the
+state, the coordinates of a tangent vector. Applied to the cores of two T3s, it does not add the
 tensors:
 
 ```python
@@ -680,17 +680,17 @@ To go between the two kinds of raw data, use
 ## Backend: tangent vectors
 
 The raw data of a tangent vector is two tuples. The **frame** fixes the point, and the
-**variations** are the coordinates of the vector. The tangent vector is linear in its variations,
-so here arithmetic on coordinates is the right tool: adding variations adds tangent vectors, and
-for gauged variations the coordinate dot product is the inner product. The backend never checks
+**coordinates** are the coordinates of the vector. The tangent vector is linear in its coordinates,
+so here arithmetic on coordinates is the right tool: adding coordinates adds tangent vectors, and
+for gauged coordinates the coordinate dot product is the inner product. The backend never checks
 the gauge.
 
-### Ragged variations
+### Ragged coordinates
 
 Complete program: [arithmetic_backend_tangent.py](../../examples/howdoi/arithmetic_backend_tangent.py)
 
-The frame is `(down, up, left, right)` cores and the variations are
-`(tucker_variations, tt_variations)`. The arithmetic is [`t3toolbox.backend.base.corewise`](#t3toolbox.backend.base.corewise),
+The frame is `(down, up, left, right)` cores and the coordinates are
+`(tucker_coordinates, tt_coordinates)`. The arithmetic is [`t3toolbox.backend.base.corewise`](#t3toolbox.backend.base.corewise),
 and the conversions are in [`t3toolbox.backend.algebra.tv_operations`](#t3toolbox.backend.algebra.tv_operations):
 
 ```python
@@ -755,12 +755,12 @@ True
 stack axes with [`corewise_stack_dot`](#t3toolbox.backend.base.corewise.corewise_stack_dot) and
 [`corewise_stack_norm`](#t3toolbox.backend.base.corewise.corewise_stack_norm).
 
-### Uniform variations
+### Uniform coordinates
 
 Complete program: [arithmetic_backend_uniform_tangent.py](../../examples/howdoi/arithmetic_backend_uniform_tangent.py)
 
-The frame is `(down, up, left, right, shape, masks)` with four supercores, and the variations are
-`(tucker_variations, tt_variations, shape, masks)` with two. Add and scale the two variation
+The frame is `(down, up, left, right, shape, masks)` with four supercores, and the coordinates are
+`(tucker_coordinates, tt_coordinates, shape, masks)` with two. Add and scale the two coordinate
 supercores as arrays and keep the shape and masks. The other operations are in
 [`t3toolbox.backend.algebra.utv_operations`](#t3toolbox.backend.algebra.utv_operations):
 
@@ -776,14 +776,14 @@ x = t3t.UniformTuckerTensorTrain.from_t3(
 p = t3t.ut3_orthogonal_representations(x)
 point, centers = p.frame, p.centers  # the frame, and the point's centers
 frame = point.data                   # (down, up, left, right, shape, masks)
-vmasks = ufv_masking.ufv_variation_masks(frame[5])  # the variations' masks, from the frame's
+vmasks = ufv_masking.ufv_coordinate_masks(frame[5]) # the coordinates' masks, from the frame's
 
-def variations(t):  # (tucker_variations, tt_variations, shape, masks)
+def coordinates(t): # (tucker_coordinates, tt_coordinates, shape, masks)
     return tuple(t.coordinates) + (frame[4], vmasks)
 
-u = variations(t3t.MANIFOLD.randn(point))
-v = variations(t3t.MANIFOLD.randn(point))
-g = variations(t3t.MANIFOLD.randn(point, entrywise=True))  # not gauged
+u = coordinates(t3t.MANIFOLD.randn(point))
+v = coordinates(t3t.MANIFOLD.randn(point))
+g = coordinates(t3t.MANIFOLD.randn(point, entrywise=True)) # not gauged
 X = x.to_dense()
 U, V, G = (ut3_to_dense(utv_operations.utv_to_ut3(frame, t)) for t in (u, v, g))
 
@@ -823,7 +823,7 @@ True
 - [Choosing a `t3m` method](../t3m_methods.md): truncated elementwise products.
 - [Edge weighting](../weighting.md): weighted norms and inner products.
 - [Batching and stacking](../batching_and_stacking.md): stack axes.
-- [Frames and variations](../frame_variations.md): how tangent vectors are stored, and the gauge.
+- [Frames and coordinates](../frame_variations.md): how tangent vectors are stored, and the gauge.
 - [Numerical contracts](../numerical_contracts.md): what each operation checks in safe mode.
 - [All "How do I ...?" pages](index.md)
 
@@ -864,28 +864,28 @@ Everything used on this page.
 [`norm`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.norm),
 [`t3svd`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.t3svd)
 
-[`T3Tangent`](#t3toolbox.frame_variations_format.T3Tangent):
-[`+`](#t3toolbox.frame_variations_format.T3Tangent.__add__),
-[`-`](#t3toolbox.frame_variations_format.T3Tangent.__sub__),
-[unary `-`](#t3toolbox.frame_variations_format.T3Tangent.__neg__),
-[`*`](#t3toolbox.frame_variations_format.T3Tangent.__mul__),
-[`to_t3`](#t3toolbox.frame_variations_format.T3Tangent.to_t3),
-[`to_dense`](#t3toolbox.frame_variations_format.T3Tangent.to_dense),
-[`is_gauged`](#t3toolbox.frame_variations_format.T3Tangent.is_gauged),
-[`coordinates`](#t3toolbox.frame_variations_format.T3Tangent.coordinates)
+[`T3Tangent`](#t3toolbox.tangent_vectors.T3Tangent):
+[`+`](#t3toolbox.tangent_vectors.T3Tangent.__add__),
+[`-`](#t3toolbox.tangent_vectors.T3Tangent.__sub__),
+[unary `-`](#t3toolbox.tangent_vectors.T3Tangent.__neg__),
+[`*`](#t3toolbox.tangent_vectors.T3Tangent.__mul__),
+[`to_t3`](#t3toolbox.tangent_vectors.T3Tangent.to_t3),
+[`to_dense`](#t3toolbox.tangent_vectors.T3Tangent.to_dense),
+[`is_gauged`](#t3toolbox.tangent_vectors.T3Tangent.is_gauged),
+[`coordinates`](#t3toolbox.tangent_vectors.T3Tangent.coordinates)
 
-[`UT3Tangent`](#t3toolbox.uniform_frame_variations_format.UT3Tangent):
-[`+`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.__add__),
-[`-`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.__sub__),
-[unary `-`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.__neg__),
-[`*`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.__mul__),
-[`to_ut3`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.to_ut3),
-[`to_dense`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.to_dense),
-[`is_gauged`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.is_gauged),
-[`gauged`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.gauged),
-[`coordinate_dot`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.coordinate_dot),
-[`coordinates`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.coordinates).
-[`UT3BasePoint.as_tangent`](#t3toolbox.uniform_frame_variations_format.UT3BasePoint.as_tangent)
+[`UT3Tangent`](#t3toolbox.uniform_tangent_vectors.UT3Tangent):
+[`+`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.__add__),
+[`-`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.__sub__),
+[unary `-`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.__neg__),
+[`*`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.__mul__),
+[`to_ut3`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3),
+[`to_dense`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_dense),
+[`is_gauged`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.is_gauged),
+[`gauged`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.gauged),
+[`coordinate_dot`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.coordinate_dot),
+[`coordinates`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.coordinates).
+[`UT3BasePoint.as_tangent`](#t3toolbox.uniform_tangent_vectors.UT3BasePoint.as_tangent)
 
 Geometries. [`MANIFOLD`](#t3toolbox.manifold.MANIFOLD) is a
 [`ManifoldGeometry`](#t3toolbox.manifold.ManifoldGeometry):
@@ -893,7 +893,7 @@ Geometries. [`MANIFOLD`](#t3toolbox.manifold.MANIFOLD) is a
 [`randn`](#t3toolbox.manifold.ManifoldGeometry.randn),
 [`inner`](#t3toolbox.manifold.ManifoldGeometry.inner),
 [`norm`](#t3toolbox.manifold.ManifoldGeometry.norm),
-[`gauged`](#t3toolbox.frame_variations_format.T3Tangent.gauged),
+[`gauged`](#t3toolbox.tangent_vectors.T3Tangent.gauged),
 [`retract`](#t3toolbox.manifold.ManifoldGeometry.retract).
 Safety: [`unsafe`](#t3toolbox.safety.unsafe)
 

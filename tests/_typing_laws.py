@@ -17,7 +17,7 @@ result moves by the law of its result. Two laws (``DATA_METRIC_PLAN.md`` 9.3 in 
   ``Delta_i^-1``, its dual (``X*``) times ``Delta_i``; a probe measurement (``P (x) V_i*``) times ``Delta_i^-1``, an
   element of ``P* (x) V_i`` (``c``, ``M r``, and a weight with a full edge) times ``Delta_i``; an entries measurement
   divided by ``prod_i Delta_i[n_i]``, an entries ``c`` multiplied by it; a dense tensor (``E``) times ``Delta_0^-1 (x)
-  ... (x) Delta_(d-1)^-1``; a tangent's variations ``V_i`` (``X``) times ``Delta_i^-1``; a frame's down store
+  ... (x) Delta_(d-1)^-1``; a tangent's coordinates ``V_i`` (``X``) times ``Delta_i^-1``; a frame's down store
   ``D_i`` times ``Delta_i^-1`` and a tangent's ``V`` blocks (``X*``) times ``Delta_i``, the TT stores and blocks fixed;
   the ambient transposes' output (``E*``, CP factors) compared as the dense tensor they sum to, times ``Delta_0 (x)
   ... (x) Delta_(d-1)``.
@@ -129,9 +129,9 @@ class InputLaw:
         """A frame ``(D, U, L, R)``: the down store ``D_i Delta_i^-1`` (``X`` on the mode axis), the TT stores fixed."""
         return (tuple(D / delta for D, delta in zip(frame[0], self.deltas)),) + tuple(tuple(s) for s in frame[1:4])
 
-    def variations(self, variations):
-        """A direction at a frame ``(V, H)`` (``X``: a tangent's variations): ``V_i Delta_i^-1``, ``H`` fixed."""
-        return tuple(V / delta for V, delta in zip(variations[0], self.deltas)), tuple(variations[1])
+    def coordinates(self, coordinates):
+        """A direction at a frame ``(V, H)`` (``X``: a tangent's coordinates): ``V_i Delta_i^-1``, ``H`` fixed."""
+        return tuple(V / delta for V, delta in zip(coordinates[0], self.deltas)), tuple(coordinates[1])
 
     def dense(self, tensor):
         """A dense tensor of ``E`` (``dense_*``'s ``T``), its last ``d`` axes the modes: times ``Delta_0^-1 (x) ... (x)
@@ -142,7 +142,7 @@ class InputLaw:
             tensor = tensor / delta.reshape((len(delta),) + (1,) * (d - 1 - i))
         return tensor
 
-    def variations_dual(self, blocks):
+    def coordinates_dual(self, blocks):
         """A tangent's blocks of ``X*`` ``(V, H)`` (a transpose's output at a frame): ``V_i Delta_i``, ``H`` fixed."""
         return tuple(V * delta for V, delta in zip(blocks[0], self.deltas)), tuple(blocks[1])
 

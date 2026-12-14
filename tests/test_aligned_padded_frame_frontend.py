@@ -23,8 +23,8 @@ import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
-import t3toolbox.frame_variations_format as bvf
-import t3toolbox.uniform_frame_variations_format as ubv
+import t3toolbox.tangent_vectors as bvf
+import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.manifold as t3m
 import t3toolbox.optimizers as topt
 import t3toolbox.safety as safety
@@ -269,10 +269,10 @@ class TestNewtonValidation(unittest.TestCase):
         cases = (
             (dict(padded_from=ut3.UniformTuckerTensorTrain.from_t3(self.x_old)), TypeError, 'to_t3'),
             (dict(padded_from=t3.TuckerTensorTrain.randn((5, 6, 4), *OLD)), ValueError, 'has shape'),
-            (dict(start_frame=ubv.ut3_orthogonal_representations(ux0)), TypeError, 'is a T3BasePoint'),
+            (dict(start_base_point=ubv.ut3_orthogonal_representations(ux0)), TypeError, 'is a T3BasePoint'),
             (dict(geometry=t3m.COREWISE, padded_from=self.x_old), ValueError, 'manifold geometry'),
             (dict(geometry=t3m.COREWISE, g0_reference='cone'), ValueError, 'manifold geometry'),
-            (dict(start_frame=bvf.t3_orthogonal_representations(self.x0), padded_from=self.x_old), ValueError,
+            (dict(start_base_point=bvf.t3_orthogonal_representations(self.x0), padded_from=self.x_old), ValueError,
              'not both'),
             (dict(padded_tol=0.1), ValueError, 'without padded_from'),
             (dict(cone_tol=0.1), ValueError, 'cone reference is not computed'),
@@ -295,8 +295,8 @@ class TestNewtonValidation(unittest.TestCase):
         np.random.seed(5)
         shared = (0, 1, 0)
         untied = t3.TuckerTensorTrain.randn(SHAPE, *OLD)
-        cases = ((dict(padded_from=other), 'different tensors'), (dict(start_frame=scaled), 'not orthonormal'),
-                 (dict(start_frame=bvf.t3_orthogonal_representations(other.resize(SHAPE, *TARGET))),
+        cases = ((dict(padded_from=other), 'different tensors'), (dict(start_base_point=scaled), 'not orthonormal'),
+                 (dict(start_base_point=bvf.t3_orthogonal_representations(other.resize(SHAPE, *TARGET))),
                   'does not represent the point'),
                  (dict(geometry=t3m.shared(t3m.MANIFOLD, shared), padded_from=untied,
                        x0=untied.resize(SHAPE, *TARGET).share(shared, max_tucker_ranks=TARGET[0],

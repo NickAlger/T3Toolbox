@@ -7,20 +7,20 @@ flat vector, `to_vector` concatenates the entries of all the cores and `from_vec
 object from them. For a pytree, pass the object itself: every class is a registered jax pytree
 whose leaves are its cores. Either way the tool sees **coordinates**, not the tensor. The dot
 product of two flat vectors is the inner product of the tensors for tangent vectors with gauged
-variations at an orthogonal frame, not for variations in general, and never for the cores of two T3s.
+coordinates at an orthogonal frame, not for coordinates in general, and never for the cores of two T3s.
 
 **Flat vectors.** `x`, `y`, `u`, `v` are objects in the frontend column and their raw arrays
-(`.data`, for a tangent vector the variations) in the backend columns; `vec` is a flat vector.
+(`.data`, for a tangent vector the coordinates) in the backend columns; `vec` is a flat vector.
 
-| To do | [Frontend](#flat-vectors) | [Ragged backend](#backend-ragged-cores-and-variations) | [Uniform backend](#backend-uniform-supercores) |
+| To do | [Frontend](#flat-vectors) | [Ragged backend](#backend-ragged-cores-and-coordinates) | [Uniform backend](#backend-uniform-supercores) |
 |---|---|---|---|
 | T3 to a vector | [`x.to_vector()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.to_vector), ragged only | [`t3_to_vector(x)`](#t3toolbox.backend.algebra.t3_conversions.t3_to_vector) | `t3_to_vector(`[`ut3_to_t3(x)`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_t3)`)` |
 | Vector to a T3 | [`TuckerTensorTrain.from_vector(vec, shape, tucker_ranks, tt_ranks)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.from_vector), ragged only | [`t3_from_vector(vec, shape, tucker_ranks, tt_ranks)`](#t3toolbox.backend.algebra.t3_conversions.t3_from_vector) | [`t3_to_ut3(`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3)`t3_from_vector(...))` |
 | Length of a T3's vector | [`x.data_size`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.data_size), ragged only | `sum(c.size for c in x[0] + x[1])` | via ragged |
-| Tangent vector to a vector | [`u.to_vector()`](#t3toolbox.frame_variations_format.T3Tangent.to_vector), ragged only | `t3_to_vector(u)` | `t3_to_vector(`[`ut3variations_to_t3variations(u)`](#t3toolbox.backend.algebra.ufv_conversions.ut3variations_to_t3variations)`)` |
-| Vector to a tangent vector | [`T3Tangent.from_vector(vec, frame)`](#t3toolbox.frame_variations_format.T3Tangent.from_vector), ragged only | [`fv_variations_from_vector(vec,`](#t3toolbox.backend.algebra.fv_operations.fv_variations_from_vector) [`fv_variation_shapes(frame))`](#t3toolbox.backend.algebra.fv_operations.fv_variation_shapes) | [`t3variations_to_ut3variations(`](#t3toolbox.backend.algebra.ufv_conversions.t3variations_to_ut3variations)`fv_variations_from_vector(...))` |
+| Tangent vector to a vector | [`u.to_vector()`](#t3toolbox.tangent_vectors.T3Tangent.to_vector), ragged only | `t3_to_vector(u)` | `t3_to_vector(`[`ut3coordinates_to_t3coordinates(u)`](#t3toolbox.backend.algebra.ufv_conversions.ut3coordinates_to_t3coordinates)`)` |
+| Vector to a tangent vector | [`T3Tangent.from_vector(vec, frame)`](#t3toolbox.tangent_vectors.T3Tangent.from_vector), ragged only | [`fv_coordinates_from_vector(vec,`](#t3toolbox.backend.algebra.fv_operations.fv_coordinates_from_vector) [`fv_coordinate_shapes(frame))`](#t3toolbox.backend.algebra.fv_operations.fv_coordinate_shapes) | [`t3coordinates_to_ut3coordinates(`](#t3toolbox.backend.algebra.ufv_conversions.t3coordinates_to_ut3coordinates)`fv_coordinates_from_vector(...))` |
 | Length of a tangent vector's vector | `u.to_vector().size` (not `u.data_size`) | `sum(c.size for c in u[0] + u[1])` | via ragged |
-| Coordinate dot product | [`u.coordinate_dot(v)`](#t3toolbox.frame_variations_format.T3Tangent.coordinate_dot), equal to `u.to_vector() @ v.to_vector()` | [`corewise_dot(u, v)`](#t3toolbox.backend.base.corewise.corewise_dot) | [`utv_corewise_inner(u, v, 0)`](#t3toolbox.backend.algebra.utv_operations.utv_corewise_inner) |
+| Coordinate dot product | [`u.coordinate_dot(v)`](#t3toolbox.tangent_vectors.T3Tangent.coordinate_dot), equal to `u.to_vector() @ v.to_vector()` | [`corewise_dot(u, v)`](#t3toolbox.backend.base.corewise.corewise_dot) | [`utv_corewise_inner(u, v, 0)`](#t3toolbox.backend.algebra.utv_operations.utv_corewise_inner) |
 
 The uniform classes have no `to_vector` or `from_vector`: [go through the ragged
 classes](#uniform-objects).
@@ -30,17 +30,17 @@ classes](#uniform-objects).
 | Object | Leaves | Not leaves |
 |---|---|---|
 | [`TuckerTensorTrain`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain) | the `d` Tucker cores, then the `d` TT cores | |
-| [`T3Tangent`](#t3toolbox.frame_variations_format.T3Tangent) | the frame's cores **and** the coordinates | |
-| [`T3Frame`](#t3toolbox.frame_variations_format.T3Frame) | its cores | |
+| [`T3Tangent`](#t3toolbox.tangent_vectors.T3Tangent) | the frame's cores **and** the coordinates | |
+| [`T3Frame`](#t3toolbox.tangent_vectors.T3Frame) | its cores | |
 | [`UniformTuckerTensorTrain`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain) | the two supercores | the shape and the masks |
-| [`UT3Tangent`](#t3toolbox.uniform_frame_variations_format.UT3Tangent) | the frame's four supercores and the coordinates' two | the shape and the masks |
+| [`UT3Tangent`](#t3toolbox.uniform_tangent_vectors.UT3Tangent) | the frame's four supercores and the coordinates' two | the shape and the masks |
 | Raw ragged data, `x.data` | every core | |
 | Raw uniform data, `ux.data` | the supercores, **and** the shape's ints and the mask arrays | |
 
 The sections: [flat vectors](#flat-vectors) of T3s and [of tangent
 vectors](#tangent-vectors-as-flat-vectors), [a linear solve with scipy](#a-linear-solve-with-scipy),
 [uniform objects](#uniform-objects), [pytrees](#pytrees-for-jax), [an optax step](#an-optax-step),
-then the backend for [ragged](#backend-ragged-cores-and-variations) and
+then the backend for [ragged](#backend-ragged-cores-and-coordinates) and
 [uniform](#backend-uniform-supercores) data.
 
 ## Flat vectors
@@ -154,8 +154,8 @@ print(rows.shape, np.array_equal(rows[1], xs.unstack()[1].to_vector()))
 Complete program: [outside_tools_tangent.py](../../examples/howdoi/outside_tools_tangent.py)
 
 A tangent vector's flat vector holds its **coordinates** only. The frame is fixed, and
-[`from_vector`](#t3toolbox.frame_variations_format.T3Tangent.from_vector) takes it back as an
-argument. [`u.data_size`](#t3toolbox.frame_variations_format.T3Tangent.data_size) counts the frame
+[`from_vector`](#t3toolbox.tangent_vectors.T3Tangent.from_vector) takes it back as an
+argument. [`u.data_size`](#t3toolbox.tangent_vectors.T3Tangent.data_size) counts the frame
 too:
 
 ```python
@@ -210,7 +210,7 @@ Several vectors at one frame, a [tangent stack](stacking.md#stacked-tangent-vect
 `tangent_stack_shape` to rebuild them:
 
 ```python
-us = t3t.MANIFOLD.randn(frame, stack_shape=(4,))
+us = t3t.MANIFOLD.randn(frame, tangent_stack_shape=(4,))
 us_again = t3t.T3Tangent.from_vector(us.to_vector(), frame, tangent_stack_shape=(4,))
 print(us.to_vector().shape, np.allclose(us_again.to_dense(), us.to_dense()))
 ```
@@ -237,7 +237,7 @@ True
 ```
 
 Coordinates that are not gauged give a wrong number, silently: nothing checks a plain numpy dot.
-[`gauged`](#t3toolbox.frame_variations_format.T3Tangent.gauged) gauges them without changing the
+[`gauged`](#t3toolbox.tangent_vectors.T3Tangent.gauged) gauges them without changing the
 tangent vector:
 
 ```python
@@ -254,7 +254,7 @@ False
 True
 ```
 
-A vector rebuilt with `from_vector` is gauged only if its numbers came from gauged variations.
+A vector rebuilt with `from_vector` is gauged only if its numbers came from gauged coordinates.
 [The gauge](tangent_vectors.md#the-gauge) explains the conditions.
 
 ## A linear solve with scipy
@@ -334,7 +334,7 @@ False
 
 A right-hand side that is not gauged is not in the range of the operator, and `cg` does not
 converge (`info` is the iteration count). Gauge it first with
-[`gauged`](#t3toolbox.frame_variations_format.T3Tangent.gauged):
+[`gauged`](#t3toolbox.tangent_vectors.T3Tangent.gauged):
 
 ```python
 g = t3t.MANIFOLD.randn(frame, entrywise=True)  # not gauged
@@ -546,7 +546,7 @@ print(good[2], np.allclose(t3t.UniformTuckerTensorTrain(*good[:3], ux.masks).to_
 ```
 
 Map over the supercores, `ux.data[:2]`, and keep the rest. The same holds for the raw data of
-uniform frames and variations.
+uniform frames and coordinates.
 
 Without jax, the [`corewise`](#t3toolbox.backend.base.corewise) functions do the same arithmetic on any nested
 tuple of arrays in numpy: `corewise_sub(x.data, corewise_scale(gx.data, 0.1))`.
@@ -598,18 +598,18 @@ print(error < 1e-5 * np.linalg.norm(u.to_dense()))
 True
 ```
 
-The new variations are jax float32 arrays, so compare in float32 terms:
+The new coordinates are jax float32 arrays, so compare in float32 terms:
 [Float32 and jax](checking.md#float32-and-jax) gives the tolerances, including the `atol` that
 `is_gauged` needs.
 
-## Backend: ragged cores and variations
+## Backend: ragged cores and coordinates
 
 Complete program: [outside_tools_backend.py](../../examples/howdoi/outside_tools_backend.py)
 
 [`t3_to_vector`](#t3toolbox.backend.algebra.t3_conversions.t3_to_vector) flattens any pair of core tuples,
-so it serves the variations of a tangent vector too.
-[`fv_variations_from_vector`](#t3toolbox.backend.algebra.fv_operations.fv_variations_from_vector) rebuilds
-variations, as views of the vector, from the shapes [`fv_variation_shapes`](#t3toolbox.backend.algebra.fv_operations.fv_variation_shapes)
+so it serves the coordinates of a tangent vector too.
+[`fv_coordinates_from_vector`](#t3toolbox.backend.algebra.fv_operations.fv_coordinates_from_vector) rebuilds
+coordinates, as views of the vector, from the shapes [`fv_coordinate_shapes`](#t3toolbox.backend.algebra.fv_operations.fv_coordinate_shapes)
 reads off the frame:
 
 ```python
@@ -629,12 +629,12 @@ print(v.shape, np.allclose(t3_to_dense(x_again), t3_to_dense(x)))
 
 point = t3t.MANIFOLD.base_point(t3t.TuckerTensorTrain(*x)).frame
 frame = point.data                             # (down, up, left, right) cores
-u = t3t.MANIFOLD.randn(point).coordinates  # (tucker_variations, tt_variations), gauged
+u = t3t.MANIFOLD.randn(point).coordinates  # (tucker_coordinates, tt_coordinates), gauged
 w = t3t.MANIFOLD.randn(point).coordinates
 U, W = tv_operations.tv_to_dense(frame, u), tv_operations.tv_to_dense(frame, w)
 
 c = t3_to_vector(u)
-u_again = fv_operations.fv_variations_from_vector(c, fv_operations.fv_variation_shapes(frame))
+u_again = fv_operations.fv_coordinates_from_vector(c, fv_operations.fv_coordinate_shapes(frame))
 print(c.shape, np.allclose(tv_operations.tv_to_dense(frame, u_again), U))
 print(np.isclose(c @ t3_to_vector(w), cw.corewise_dot(u, w)), np.isclose(c @ t3_to_vector(w), np.sum(U * W)))
 ```
@@ -645,8 +645,8 @@ print(np.isclose(c @ t3_to_vector(w), cw.corewise_dot(u, w)), np.isclose(c @ t3_
 True True
 ```
 
-`t3_from_vector` and `fv_variations_from_vector` take `stack_shape=` for stacked data; for
-variations it is the whole stack `K + C`.
+`t3_from_vector` and `fv_coordinates_from_vector` take `stack_shape=` for stacked data; for
+coordinates it is the whole stack `K + C`.
 
 ## Backend: uniform supercores
 
@@ -681,15 +681,15 @@ print(v.shape, np.allclose(ut3_to_dense(x_again), ut3_to_dense(x)))
 
 point = t3t.MANIFOLD.base_point(ux).frame
 frame = point.data                                     # (down, up, left, right, shape, masks)
-vmasks = ufv_masking.ufv_variation_masks(frame[5])  # the variations' masks, from the frame's
-u = tuple(t3t.MANIFOLD.randn(point).coordinates) + (frame[4], vmasks)  # (tucker_variations, tt_variations, shape, masks)
+vmasks = ufv_masking.ufv_coordinate_masks(frame[5]) # the coordinates' masks, from the frame's
+u = tuple(t3t.MANIFOLD.randn(point).coordinates) + (frame[4], vmasks)  # (tucker_coordinates, tt_coordinates, shape, masks)
 
-c = t3_to_vector(ufv_conversions.ut3variations_to_t3variations(u))
-shapes = fv_operations.fv_variation_shapes(ufv_conversions.ut3frame_to_t3frame(frame))
+c = t3_to_vector(ufv_conversions.ut3coordinates_to_t3coordinates(u))
+shapes = fv_operations.fv_coordinate_shapes(ufv_conversions.ut3frame_to_t3frame(frame))
 nU, N = u[0].shape[-2:]
 rL, nD, rR = u[1].shape[-3:]
-u_again = ufv_conversions.t3variations_to_ut3variations(
-    fv_operations.fv_variations_from_vector(c, shapes), N=N, nD=nD, nU=nU, rL=rL, rR=rR)
+u_again = ufv_conversions.t3coordinates_to_ut3coordinates(
+    fv_operations.fv_coordinates_from_vector(c, shapes), N=N, nD=nD, nU=nU, rL=rL, rR=rR)
 print(c.shape, np.allclose(ut3_to_dense(utv_operations.utv_to_ut3(frame, u_again)),
                            ut3_to_dense(utv_operations.utv_to_ut3(frame, u))))
 print(np.isclose(c @ c, utv_operations.utv_corewise_inner(u, u, 0)))  # 0: no stack axes
@@ -712,7 +712,7 @@ True
 - [How do I work with stacked objects?](stacking.md#stacked-tangent-vectors): the frame stack and the tangent stack.
 - [How do I convert between ragged and uniform representations?](ragged_uniform.md)
 - [Batching and stacking](../batching_and_stacking.md): the frame stack `C` and the tangent stack `K`.
-- [Frames and variations](../frame_variations.md): how tangent vectors are stored, and the gauge.
+- [Frames and coordinates](../frame_variations.md): how tangent vectors are stored, and the gauge.
 - [All "How do I ...?" pages](index.md)
 
 ## API reference
@@ -730,37 +730,37 @@ Everything used on this page.
 [`unstack`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.unstack),
 [`contains_jax`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.contains_jax)
 
-[`T3Tangent`](#t3toolbox.frame_variations_format.T3Tangent):
-[`to_vector`](#t3toolbox.frame_variations_format.T3Tangent.to_vector),
-[`from_vector`](#t3toolbox.frame_variations_format.T3Tangent.from_vector),
-[`data_size`](#t3toolbox.frame_variations_format.T3Tangent.data_size),
-[`coordinates`](#t3toolbox.frame_variations_format.T3Tangent.coordinates),
-[`is_gauged`](#t3toolbox.frame_variations_format.T3Tangent.is_gauged),
-[`coordinate_dot`](#t3toolbox.frame_variations_format.T3Tangent.coordinate_dot).
+[`T3Tangent`](#t3toolbox.tangent_vectors.T3Tangent):
+[`to_vector`](#t3toolbox.tangent_vectors.T3Tangent.to_vector),
+[`from_vector`](#t3toolbox.tangent_vectors.T3Tangent.from_vector),
+[`data_size`](#t3toolbox.tangent_vectors.T3Tangent.data_size),
+[`coordinates`](#t3toolbox.tangent_vectors.T3Tangent.coordinates),
+[`is_gauged`](#t3toolbox.tangent_vectors.T3Tangent.is_gauged),
+[`coordinate_dot`](#t3toolbox.tangent_vectors.T3Tangent.coordinate_dot).
 [`manifold_dim`](#t3toolbox.manifold.manifold_dim).
 
 Geometries: [`MANIFOLD`](#t3toolbox.manifold.MANIFOLD)
 ([`base_point`](#t3toolbox.manifold.ManifoldGeometry.base_point),
 [`randn`](#t3toolbox.manifold.ManifoldGeometry.randn),
 [`project_ambient`](#t3toolbox.manifold.ManifoldGeometry.project_ambient),
-[`gauged`](#t3toolbox.frame_variations_format.T3Tangent.gauged))
+[`gauged`](#t3toolbox.tangent_vectors.T3Tangent.gauged))
 
 Uniform classes: [`UniformTuckerTensorTrain`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain)
 ([`from_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.from_t3),
 [`to_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.to_t3)),
-[`UT3Tangent`](#t3toolbox.uniform_frame_variations_format.UT3Tangent)
-([`to_t3tangent`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.to_t3tangent),
-[`from_t3tangent`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.from_t3tangent)),
-[`UT3Frame`](#t3toolbox.uniform_frame_variations_format.UT3Frame)
-([`to_t3frame`](#t3toolbox.uniform_frame_variations_format.UT3Frame.to_t3frame))
+[`UT3Tangent`](#t3toolbox.uniform_tangent_vectors.UT3Tangent)
+([`to_t3tangent`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_t3tangent),
+[`from_t3tangent`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.from_t3tangent)),
+[`UT3Frame`](#t3toolbox.uniform_tangent_vectors.UT3Frame)
+([`to_t3frame`](#t3toolbox.uniform_tangent_vectors.UT3Frame.to_t3frame))
 
 Backend: [`t3_conversions`](#t3toolbox.backend.algebra.t3_conversions)
 ([`t3_to_vector`](#t3toolbox.backend.algebra.t3_conversions.t3_to_vector),
 [`t3_from_vector`](#t3toolbox.backend.algebra.t3_conversions.t3_from_vector),
 [`t3_to_dense`](#t3toolbox.backend.algebra.t3_conversions.t3_to_dense)),
 [`fv_operations`](#t3toolbox.backend.algebra.fv_operations)
-([`fv_variation_shapes`](#t3toolbox.backend.algebra.fv_operations.fv_variation_shapes),
-[`fv_variations_from_vector`](#t3toolbox.backend.algebra.fv_operations.fv_variations_from_vector)),
+([`fv_coordinate_shapes`](#t3toolbox.backend.algebra.fv_operations.fv_coordinate_shapes),
+[`fv_coordinates_from_vector`](#t3toolbox.backend.algebra.fv_operations.fv_coordinates_from_vector)),
 [`tv_operations.tv_to_dense`](#t3toolbox.backend.algebra.tv_operations.tv_to_dense),
 [`corewise`](#t3toolbox.backend.base.corewise)
 ([`corewise_dot`](#t3toolbox.backend.base.corewise.corewise_dot),
@@ -771,8 +771,8 @@ Backend: [`t3_conversions`](#t3toolbox.backend.algebra.t3_conversions)
 [`ut3_to_t3`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_t3),
 [`ut3_to_dense`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_dense)),
 [`ufv_conversions`](#t3toolbox.backend.algebra.ufv_conversions)
-([`ut3variations_to_t3variations`](#t3toolbox.backend.algebra.ufv_conversions.ut3variations_to_t3variations),
-[`t3variations_to_ut3variations`](#t3toolbox.backend.algebra.ufv_conversions.t3variations_to_ut3variations),
+([`ut3coordinates_to_t3coordinates`](#t3toolbox.backend.algebra.ufv_conversions.ut3coordinates_to_t3coordinates),
+[`t3coordinates_to_ut3coordinates`](#t3toolbox.backend.algebra.ufv_conversions.t3coordinates_to_ut3coordinates),
 [`ut3frame_to_t3frame`](#t3toolbox.backend.algebra.ufv_conversions.ut3frame_to_t3frame)),
 [`utv_operations`](#t3toolbox.backend.algebra.utv_operations)
 ([`utv_corewise_inner`](#t3toolbox.backend.algebra.utv_operations.utv_corewise_inner),

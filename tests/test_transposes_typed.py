@@ -28,8 +28,8 @@ import t3toolbox.safety as safety
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
-import t3toolbox.frame_variations_format as bvf
-import t3toolbox.uniform_frame_variations_format as ubv
+import t3toolbox.tangent_vectors as bvf
+import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.backend.sampling.apply as bapply
 import t3toolbox.backend.sampling.entries as bentries
 import t3toolbox.backend.sampling.probing as bprobing
@@ -62,7 +62,7 @@ FORTY_TWO = (
     + [(t3.TuckerTensorTrain, '%s_%s' % (k, f)) for k in KINDS
        for f in ('ambient_transpose', 'corewise_transpose', 'corewise_hessian')]
     + [(ut3.UniformTuckerTensorTrain, '%s_%s' % (k, f)) for k in KINDS for f in ('corewise_transpose', 'corewise_hessian')]
-    + [(t3m.T3Frame, '%s_transpose' % k) for k in KINDS]
+    + [(bvf.T3Frame, '%s_transpose' % k) for k in KINDS]
     + [(ubv.UT3Frame, '%s_transpose' % k) for k in KINDS])
 
 
@@ -148,7 +148,7 @@ def families(kind, order):
     m = BACKEND[kind]
     T, UT = t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain
     out = [
-        ('tv', 'frame', lambda b, s, c, dd: getattr(m, 'tv_%s_transpose' % kind)(b, s, c, **o), 'variations'),
+        ('tv', 'frame', lambda b, s, c, dd: getattr(m, 'tv_%s_transpose' % kind)(b, s, c, **o), 'coordinates'),
         ('t3 corewise transpose', 'point',
          lambda b, s, c, dd: getattr(m, 't3_%s_corewise_transpose' % kind)(b, s, c, **o), 'tucker'),
         ('t3 corewise hessian', 'point',
@@ -166,7 +166,7 @@ def families(kind, order):
          'packed'),
         ('T3Frame', 'frame',
          lambda b, s, c, dd: getattr(bvf.T3Frame(*b), '%s_transpose' % kind)(s, c, **o).coordinates,
-         'variations'),
+         'coordinates'),
         ('UT3Frame', 'frame',
          lambda b, s, c, dd: getattr(_uframe(b), '%s_transpose' % kind)(_pv(s, order), _pv(c), **o).coordinates,
          'packed'),
@@ -214,7 +214,7 @@ class TestTheInputLaw(Fixture):
                 moved_s = s if kind == 'entries' else law.inputs(s)
                 moved_c = (law.entries_dual(c, s) if kind == 'entries' else law.V(c) if kind == 'probe' else c)
                 moved_dirs = law.tucker(self.dirs)
-                move_out = {'variations': law.variations_dual,
+                move_out = {'coordinates': law.coordinates_dual,
                             'tucker': lambda out: (law.tucker_dual(out[0]), out[1]),
                             'packed': lambda out: (law.packed_mode_dual(out[0]), out[1]),
                             'ambient': law.ambient}[mover]

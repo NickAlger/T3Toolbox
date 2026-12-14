@@ -17,10 +17,10 @@ X = x.to_dense()  # a dense copy, used only to check the results
 
 x0 = x.resize(x.shape, (4, 6, 3), (1, 4, 3, 1))
 print(x0.ranks, np.allclose(x0.to_dense(), X))
-print(x0.has_minimal_ranks)
+print(x0.has_minimal_ranks())
 
 x_big = x.resize(x.shape, (4, 6, 3), (1, 4, 5, 1))
-print(x_big.has_minimal_ranks, x_big.minimal_ranks)
+print(x_big.has_minimal_ranks(), x_big.minimal_ranks())
 
 # --- Change the mode sizes ---
 

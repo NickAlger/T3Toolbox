@@ -24,7 +24,7 @@ print(frame.is_orthogonal(), np.allclose(p.to_ut3().to_dense(), X))
 
 u = t3t.MANIFOLD.randn(frame)
 U = u.to_dense()
-print(frame.tangent_space_dimension, u.is_gauged())
+print(frame.tangent_space_dimension(), u.is_gauged())
 
 q = t3t.MANIFOLD.project_ambient(frame, uy)
 q_ragged = t3t.MANIFOLD.project_ambient(t3t.MANIFOLD.base_point(x).frame, y)

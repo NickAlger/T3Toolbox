@@ -10,7 +10,7 @@ one is built, so a structural mistake made in the frontend almost always raises 
 exceptions are shown below. The backend checks almost nothing:
 [build a class from the raw data](#backend-raw-data) to check it.
 
-Errors about numbers rather than shapes (a frame that is not orthogonal, variations that are not
+Errors about numbers rather than shapes (a frame that is not orthogonal, coordinates that are not
 gauged) come from safe mode: see
 [How do I turn the numerical safety checks on and off?](safety.md)
 
@@ -105,11 +105,11 @@ UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=5, r=3)
 
 A tangent vector prints its frame's ranks and its two stack shapes, the tangent stack `K` and the
 frame stack `C` ([the frame stack and the tangent stack](#the-frame-stack-and-the-tangent-stack)).
-[`coordinate_shapes`](#t3toolbox.frame_variations_format.T3Frame.coordinate_shapes) of the frame gives
+[`coordinate_shapes`](#t3toolbox.tangent_vectors.T3Frame.coordinate_shapes) of the frame gives
 the shapes its coordinates must have, without stack axes:
 
 ```python
-u = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(x).frame, stack_shape=(4,))  # four tangent vectors at x
+u = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(x).frame, tangent_stack_shape=(4,))  # four tangent vectors at x
 print(u)
 print(u.frame)
 print(u.frame.coordinate_shapes)
@@ -351,8 +351,9 @@ print(w.shape, w.ranks)
 ```
 
 A number where a sequence is needed raises a `TypeError` that does not say why either, from both
-constructors. Give one rank per mode (or per edge), and a tuple for `stack_shape`
-(`MANIFOLD.randn(frame, stack_shape=4)` raises `TypeError: 'int' object is not iterable`):
+constructors. Give one rank per mode (or per edge), and a tuple for `stack_shape` or
+`tangent_stack_shape` (`MANIFOLD.randn(frame, tangent_stack_shape=4)` raises
+`TypeError: 'int' object is not iterable`):
 
 ```python
 for call in ['t3t.TuckerTensorTrain.randn((10, 11, 12), 3, (1, 3, 3, 1))',
@@ -664,13 +665,13 @@ Two frames of the same point can be different frames too:
 
 A tangent vector has two stacks. The **frame stack** `C` is a batch of base points, from the frame
 of a stacked T3. The **tangent stack** `K` is a batch of vectors at each base point, from
-`stack_shape=` of [`MANIFOLD.randn`](#t3toolbox.manifold.ManifoldGeometry.randn). Both of these
+`tangent_stack_shape=` of [`MANIFOLD.randn`](#t3toolbox.manifold.ManifoldGeometry.randn). Both of these
 have `stack_shape` `(4,)`, but one holds four vectors at one point and the other one vector at each
 of four points:
 
 ```python
 xs = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), stack_shape=(4,))
-u_k = t3t.MANIFOLD.randn(frame, stack_shape=(4,))  # K = (4,), C = ()
+u_k = t3t.MANIFOLD.randn(frame, tangent_stack_shape=(4,))  # K = (4,), C = ()
 u_c = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(xs).frame)   # K = (), C = (4,)
 print(u_k.stack_shape, u_k.tangent_stack_shape, u_k.frame_stack_shape)
 print(u_c.stack_shape, u_c.tangent_stack_shape, u_c.frame_stack_shape)
@@ -687,11 +688,11 @@ except ValueError as e:
 ValueError: +: the two frames have different core shapes
 ```
 
-Passing `stack_shape=(4,)` to `randn` at the stacked frame makes four vectors at each of four
+Passing `tangent_stack_shape=(4,)` to `randn` at the stacked frame makes four vectors at each of four
 points, `K + C = (4, 4)`. That does not add to `u_c` either:
 
 ```python
-u_kc = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(xs).frame, stack_shape=(4,))
+u_kc = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(xs).frame, tangent_stack_shape=(4,))
 print(u_kc.stack_shape)
 try:
     u_kc + u_c
@@ -709,10 +710,10 @@ stack.
 
 ### A tangent vector from a frame and coordinates
 
-A [`T3Tangent`](#t3toolbox.frame_variations_format.T3Tangent) built from a frame and coordinates checks that they
+A [`T3Tangent`](#t3toolbox.tangent_vectors.T3Tangent) built from a frame and coordinates checks that they
 fit. The frame stack must be the trailing part of the coordinates' stack, and each coordinate
 must have the shape in
-[`coordinate_shapes`](#t3toolbox.frame_variations_format.T3Frame.coordinate_shapes):
+[`coordinate_shapes`](#t3toolbox.tangent_vectors.T3Frame.coordinate_shapes):
 
 ```python
 y = t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))
@@ -825,11 +826,11 @@ print(actual[0])
 ((10, 3), (11, 5), (12, 2))
 ```
 
-For the raw data of a tangent vector, a frame `(down, up, left, right)` and variations
-`(tucker_variations, tt_variations)`,
-[`fv_variation_shapes`](#t3toolbox.backend.algebra.fv_operations.fv_variation_shapes) gives the shapes the
-variations must have at that frame (without stack axes), and building
-[`T3Tangent`](#t3toolbox.frame_variations_format.T3Tangent) checks the pair. Here the variations belong to a
+For the raw data of a tangent vector, a frame `(down, up, left, right)` and coordinates
+`(tucker_coordinates, tt_coordinates)`,
+[`fv_coordinate_shapes`](#t3toolbox.backend.algebra.fv_operations.fv_coordinate_shapes) gives the shapes the
+coordinates must have at that frame (without stack axes), and building
+[`T3Tangent`](#t3toolbox.tangent_vectors.T3Tangent) checks the pair. Here the coordinates belong to a
 point of other ranks:
 
 ```python
@@ -839,7 +840,7 @@ point = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 other = t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))
 frame = t3t.MANIFOLD.base_point(point).frame.data
 v = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(other).frame).coordinates
-print(fv_operations.fv_variation_shapes(frame)[0])
+print(fv_operations.fv_coordinate_shapes(frame)[0])
 print(tuple(V.shape for V in v[0]))
 
 try:
@@ -874,8 +875,8 @@ UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=5, r=3)
 ValueError: Inconsistent UniformTuckerTensorTrain: tt_supercore.shape = (3, 3, 5, 3), expected (3, 3, 4, 3) (d=3, stack_shape=(), n=4, N=12, r=3).
 ```
 
-For uniform frames, [`ufv_variation_shapes`](#t3toolbox.backend.algebra.ufv_operations.ufv_variation_shapes)
-gives the variation supercore shapes.
+For uniform frames, [`ufv_coordinate_shapes`](#t3toolbox.backend.algebra.ufv_operations.ufv_coordinate_shapes)
+gives the coordinate supercore shapes.
 
 ## See also
 
@@ -932,16 +933,16 @@ Everything used on this page.
 [`stack`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.stack);
 the masks: [`UT3Masks`](#t3toolbox.uniform_tucker_tensor_train.UT3Masks)
 
-[`T3Tangent`](#t3toolbox.frame_variations_format.T3Tangent):
-[`coordinates`](#t3toolbox.frame_variations_format.T3Tangent.coordinates),
-[`stack_shape`](#t3toolbox.frame_variations_format.T3Tangent.stack_shape),
-[`tangent_stack_shape`](#t3toolbox.frame_variations_format.T3Tangent.tangent_stack_shape),
-[`frame_stack_shape`](#t3toolbox.frame_variations_format.T3Tangent.frame_stack_shape),
-[`to_t3`](#t3toolbox.frame_variations_format.T3Tangent.to_t3).
-[`T3Frame`](#t3toolbox.frame_variations_format.T3Frame):
-[`coordinate_shapes`](#t3toolbox.frame_variations_format.T3Frame.coordinate_shapes).
-[`UT3Tangent`](#t3toolbox.uniform_frame_variations_format.UT3Tangent):
-[`from_t3tangent`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.from_t3tangent).
+[`T3Tangent`](#t3toolbox.tangent_vectors.T3Tangent):
+[`coordinates`](#t3toolbox.tangent_vectors.T3Tangent.coordinates),
+[`stack_shape`](#t3toolbox.tangent_vectors.T3Tangent.stack_shape),
+[`tangent_stack_shape`](#t3toolbox.tangent_vectors.T3Tangent.tangent_stack_shape),
+[`frame_stack_shape`](#t3toolbox.tangent_vectors.T3Tangent.frame_stack_shape),
+[`to_t3`](#t3toolbox.tangent_vectors.T3Tangent.to_t3).
+[`T3Frame`](#t3toolbox.tangent_vectors.T3Frame):
+[`coordinate_shapes`](#t3toolbox.tangent_vectors.T3Frame.coordinate_shapes).
+[`UT3Tangent`](#t3toolbox.uniform_tangent_vectors.UT3Tangent):
+[`from_t3tangent`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.from_t3tangent).
 
 Geometries: [`MANIFOLD.base_point`](#t3toolbox.manifold.ManifoldGeometry.base_point),
 [`MANIFOLD.randn`](#t3toolbox.manifold.ManifoldGeometry.randn),
@@ -952,5 +953,5 @@ Safety: [`unsafe`](#t3toolbox.safety.unsafe)
 Backend: [`t3_from_tensor_train`](#t3toolbox.backend.algebra.t3_conversions.t3_from_tensor_train),
 [`t3_to_dense`](#t3toolbox.backend.algebra.t3_conversions.t3_to_dense),
 [`t3_core_shapes`](#t3toolbox.backend.algebra.t3_operations.t3_core_shapes),
-[`fv_variation_shapes`](#t3toolbox.backend.algebra.fv_operations.fv_variation_shapes),
-[`ufv_variation_shapes`](#t3toolbox.backend.algebra.ufv_operations.ufv_variation_shapes)
+[`fv_coordinate_shapes`](#t3toolbox.backend.algebra.fv_operations.fv_coordinate_shapes),
+[`ufv_coordinate_shapes`](#t3toolbox.backend.algebra.ufv_operations.ufv_coordinate_shapes)

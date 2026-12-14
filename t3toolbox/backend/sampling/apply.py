@@ -70,7 +70,7 @@ def t3_apply(
     >>> from t3toolbox.backend.algebra.fv_conversions import t3_orthogonal_representations
     >>> np.random.seed(0)
     >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
-    >>> frame, variations = t3_orthogonal_representations(x)                   # a frame, and a direction at it
+    >>> frame, coordinates = t3_orthogonal_representations(x)                  # a frame, and a direction at it
     >>> ww = [np.random.randn(3, n) for n in (4, 5, 6)]                          # W = (3,)
     >>> z = apply.t3_apply(x, ww)
     >>> print(z.shape)
@@ -152,14 +152,14 @@ def t3_apply_ambient_transpose(
 
 def tv_apply(
         frame:             typ.Tuple,                    # the base point: (D, U, L, R)
-        variations:        typ.Tuple,                    # X, (V, H), elm_shapes K+C+(nUi,Ni), K+C+(rLi,nDi,rR(i+1))
+        coordinates:       typ.Tuple,                    # X, (V, H), elm_shapes K+C+(nUi,Ni), K+C+(rLi,nDi,rR(i+1))
         ww:                typ.Sequence[NDArray],        # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
         order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
 
         left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
         right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
 ) -> NDArray:                               # Jp: P, shape=F+W+K+C+[(r0,)]+[(rd,)]
-    '''The apply of a tangent vector: ``J p``, the derivative along the direction ``variations`` at ``frame``.
+    '''The apply of a tangent vector: ``J p``, the derivative along the direction ``coordinates`` at ``frame``.
 
     One call of :py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables` wanting ``Jp``.
 
@@ -175,14 +175,14 @@ def tv_apply(
     >>> from t3toolbox.backend.algebra.fv_conversions import t3_orthogonal_representations
     >>> np.random.seed(0)
     >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
-    >>> frame, variations = t3_orthogonal_representations(x)                   # a frame, and a direction at it
+    >>> frame, coordinates = t3_orthogonal_representations(x)                  # a frame, and a direction at it
     >>> ww = [np.random.randn(3, n) for n in (4, 5, 6)]                          # W = (3,)
-    >>> Jp = apply.tv_apply(frame, variations, ww)
+    >>> Jp = apply.tv_apply(frame, coordinates, ww)
     >>> print(Jp.shape)
     (3,)
     '''
     sampling_variables._require_layout(frame, 'ragged', 'tv_apply', 'utv_sampling.utv_apply')
-    (Jp,) = sampling_variables.sampling_variables('apply', frame, ww, ('Jp',), order=order, variations=variations,
+    (Jp,) = sampling_variables.sampling_variables('apply', frame, ww, ('Jp',), order=order, coordinates=coordinates,
                                                   left_boundary=left_boundary, right_boundary=right_boundary)
     return Jp
 
@@ -225,13 +225,13 @@ def tv_apply_transpose(
     >>> from t3toolbox.backend.algebra.fv_conversions import t3_orthogonal_representations
     >>> np.random.seed(0)
     >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
-    >>> frame, variations = t3_orthogonal_representations(x)                   # a frame, and a direction at it
+    >>> frame, coordinates = t3_orthogonal_representations(x)                  # a frame, and a direction at it
     >>> ww = [np.random.randn(3, n) for n in (4, 5, 6)]                          # W = (3,)
-    >>> Jp = apply.tv_apply(frame, variations, ww)
+    >>> Jp = apply.tv_apply(frame, coordinates, ww)
     >>> c = jets.apply_data_metric((), Jp, None, None, None)                  # Y* -> Y: with no weight, Jp itself
     >>> V, H = apply.tv_apply_transpose(frame, ww, c)
     >>> pair = lambda a, b: sum(float(np.sum(u * v)) for u, v in zip(a[0] + a[1], tuple(b[0]) + tuple(b[1])))
-    >>> print(bool(np.isclose(pair((V, H), variations), float(np.sum(Jp * Jp)))))       # <p, J^T J p> = |J p|^2
+    >>> print(bool(np.isclose(pair((V, H), coordinates), float(np.sum(Jp * Jp)))))      # <p, J^T J p> = |J p|^2
     True
     '''
     sampling_variables._require_layout(frame, 'ragged', 'tv_apply_transpose', 'utv_sampling.utv_apply_transpose')
@@ -334,7 +334,7 @@ def t3_apply_corewise_transpose(
     >>> from t3toolbox.backend.algebra.fv_conversions import t3_orthogonal_representations
     >>> np.random.seed(0)
     >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
-    >>> frame, variations = t3_orthogonal_representations(x)                   # a frame, and a direction at it
+    >>> frame, coordinates = t3_orthogonal_representations(x)                  # a frame, and a direction at it
     >>> ww = [np.random.randn(3, n) for n in (4, 5, 6)]                          # W = (3,)
     >>> c = jets.apply_data_metric((), apply.t3_apply(x, ww), None, None, None)     # z, through the metric: Y
     >>> B, G = apply.t3_apply_corewise_transpose(x, ww, c)
@@ -393,7 +393,7 @@ def t3_apply_corewise_hessian(
     >>> from t3toolbox.backend.algebra.fv_conversions import t3_orthogonal_representations
     >>> np.random.seed(0)
     >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
-    >>> frame, variations = t3_orthogonal_representations(x)                   # a frame, and a direction at it
+    >>> frame, coordinates = t3_orthogonal_representations(x)                  # a frame, and a direction at it
     >>> ww = [np.random.randn(3, n) for n in (4, 5, 6)]                          # W = (3,)
     >>> c = jets.apply_data_metric((), apply.t3_apply(x, ww), None, None, None)     # z, through the metric: Y
     >>> KB, KG = apply.t3_apply_corewise_hessian(x, ww, c, x)    # the direction x itself

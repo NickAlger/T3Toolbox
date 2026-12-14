@@ -60,7 +60,7 @@ def tt_left_orthogonalize(
             typ.Sequence[NDArray], # ragged. len=d, elm_shape=stack_shape+(ri,ni,r(i+1))
             NDArray, # uniform. shape=(d,)+stack_shape+(r,n,r)
         ],
-        return_variation_cores: bool = False,
+        return_coordinate_cores: bool = False,
 
         pad_masks: typ.Optional[typ.Tuple[NDArray, NDArray, NDArray]] = None,
                    # uniform only. Per-step HOST masks (rows, cols, outs), each stacked (d-1,)+stack+(...),
@@ -106,7 +106,7 @@ def tt_left_orthogonalize(
         left_tt_cores = tuple(LL0) + (Hf,)
         var_tt_cores  = tuple(HH0) + (Hf,)
 
-    if return_variation_cores:
+    if return_coordinate_cores:
         return left_tt_cores, var_tt_cores
     else:
         return left_tt_cores
@@ -117,7 +117,7 @@ def tt_right_orthogonalize(
             typ.Sequence[NDArray],  # ragged. len=d, elm_shape=stack_shape+(ri,ni,r(i+1))
             NDArray,  # uniform. shape=(d,)+stack_shape+(r,n,r)
         ],
-        return_variation_cores: bool = False,
+        return_coordinate_cores: bool = False,
 
         pad_masks: typ.Optional[typ.Tuple[NDArray, NDArray, NDArray]] = None,
                    # uniform only; per-step masks IN THE EXECUTED (reversed) ORIENTATION -- build with
@@ -129,9 +129,9 @@ def tt_right_orthogonalize(
     reverse = tt_operations.tt_reverse   # polymorphic (ragged core tuple or uniform supercore)
 
     result = tt_left_orthogonalize(
-        reverse(tt_cores), return_variation_cores=return_variation_cores, pad_masks=pad_masks,
+        reverse(tt_cores), return_coordinate_cores=return_coordinate_cores, pad_masks=pad_masks,
     )
-    if return_variation_cores:
+    if return_coordinate_cores:
         return reverse(result[0]), reverse(result[1])
     else:
         return reverse(result)

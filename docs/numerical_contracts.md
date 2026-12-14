@@ -23,7 +23,7 @@ claim, no check).
 ## Equality is explicit
 
 `==` is intentionally **not defined** on the runtime classes (`TuckerTensorTrain`, weights, frames,
-variations, tangents, and their uniform twins): it raises a TypeError directing you to say which
+coordinates, tangents, and their uniform twins): it raises a TypeError directing you to say which
 equality you mean (`x == x` is True by identity; the classes are unhashable -- key caches by
 `id(obj)` and keep the object alive). The reason is honesty, not laziness: the arithmetic operators
 act on the represented tensors, but exact mathematical equality is not a well-posed floating-point
@@ -74,7 +74,7 @@ norm — so a correctly gauged tangent passes at any magnitude and a tiny ungaug
 in the frontend requires gauged coordinates: `MANIFOLD.inner` and `MANIFOLD.norm` gauge their
 operands first. So the near-cancelling difference of two gauged tangents, `a − b` when they agree to
 `1e-8` (the finite-difference check of a Hessian), which is gauged to `1e-16` of its operands but only
-to `1e-8` of itself, has the right norm in safe mode. (The backend `tv_gauge_residual(frame, variations, scale=...)` takes a scale explicitly.)
+to `1e-8` of itself, has the right norm in safe mode. (The backend `tv_gauge_residual(frame, coordinates, scale=...)` takes a scale explicitly.)
 
 ```python
 >>> import numpy as np
@@ -94,7 +94,7 @@ to `1e-8` of itself, has the right norm in safe mode. (The backend `tv_gauge_res
 >>> def model_at(x, hessian='gauss_newton'):
 ...     return fitting.local_model(M, oracle, batch, x, hessian=hessian)
 >>> x0 = M.base_point(t3.TuckerTensorTrain.randn(shape, *ranks))
->>> model = fitting.local_model(M, oracle, batch, x0.to_t3(), hessian='exact', frame=x0)
+>>> model = fitting.local_model(M, oracle, batch, x0.to_t3(), hessian='exact', base_point=x0)
 >>> p = M.randn(model.frame)
 >>> p = p / float(M.norm(p))
 >>> grad_at = lambda t: M.project_ambient(model.frame, M.riesz(model_at(M.retract(x0, p * t)).gradient).to_t3())
@@ -205,7 +205,7 @@ region; a non-positive `g0norm_*`). What the result *means* carries caveats, nev
 |---|---|---|
 | `T3BasePoint.padded` / `UT3BasePoint.padded`, `fv_aligned_padded_frame` / `ufv_aligned_padded_frame`, `newton_cg(padded_from=x_old)` | **TIED** for `x_old` under sharing (safe mode); `newton_cg` also checks that `x0` is `x_old` zero-padded (safe mode). Structural: the target ranks contain `x_old`'s structure; layer, shape, stack and padded `N` match | `x_old` is reduced to minimal ranks first. The old block of every store is `x_old`'s frame **bitwise**; the completions are orthonormal and **orthogonal to the old block**; the frame represents `x_old` zero-padded. A store whose content (or seed) has no information gives an **arbitrary valid completion** there (degenerate content). The hint-free start depends on the representation of `x_old`'s frame, slot signs included; the aligned output does not, to `tol` |
 | `T3Tangent.align_padded` / `UT3Tangent.align_padded` | the tangent's frame is a padded frame of the given old ranks (structural) | one pass; a store not in `update` is transported. Output ranks below the frame's truncate, and **no transport is allowed with truncation** (structural error) |
-| `newton_cg(start_frame=F)` | **ORTH** and **F represents `x0`** (safe mode; numerical); its structure is checked always (`require_frame_structure`: integers and held masks) | iteration 0's local model is built at `F` |
+| `newton_cg(start_base_point=P)` | **ORTH** of its frame and **P represents `x0`** (safe mode; numerical); its structure is checked always (`require_frame_structure`: integers and held masks) | iteration 0's local model is built at `P` |
 
 ### Precondition-free surfaces
 

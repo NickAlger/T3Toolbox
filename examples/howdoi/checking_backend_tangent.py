@@ -5,7 +5,7 @@ https://nickalger.github.io/T3Toolbox/howdoi/checking.html
 (source: docs/howdoi/checking.md). GENERATED from that page; edit the page, not this file.
 """
 
-# --- Ragged variations ---
+# --- Ragged coordinates ---
 
 import numpy as np
 import t3toolbox as t3t

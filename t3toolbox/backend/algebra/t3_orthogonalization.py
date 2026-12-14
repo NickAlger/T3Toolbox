@@ -104,7 +104,7 @@ def t3_right_orthogonalize(
 def _up_orthogonalize_tt_cores_step(
         x: typ.Tuple[NDArray, NDArray],   # (Bio, Haib): C+(ni,Ni) ; C+(rLi,ni,rR(i+1))
 ) -> typ.Tuple[
-    NDArray,  # Vxo.  tucker variation, C+(n2,Ni)
+    NDArray,  # Vxo.  tucker coordinate, C+(n2,Ni)
     NDArray,  # Uaxb. up-orthogonal tt core, C+(rLi,n2,rR(i+1))
 ]:
     """One core of the map of :py:func:`t3_up_orthogonalize_tt_cores`. Closure-free map body --
@@ -130,7 +130,7 @@ def _up_orthogonalize_tt_cores_step(
 def t3_up_orthogonalize_tt_cores(
         x: typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]], # (tucker_cores, tt_cores)
 ) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # tucker_variations
+    typ.Tuple[NDArray, ...],  # tucker_coordinates
     typ.Tuple[NDArray, ...],  # outer_tt_cores
 ]:
     """Up-orthogonalize the TT cores, pushing the remainders down onto the Tucker cores below.
@@ -139,8 +139,8 @@ def t3_up_orthogonalize_tt_cores(
     is_uniform = False
     xnp, xmap, xscan = get_backend(is_uniform, use_jax)
 
-    tucker_variations, outer_tt_cores = xmap(_up_orthogonalize_tt_cores_step, x)
-    return (tucker_variations, outer_tt_cores)
+    tucker_coordinates, outer_tt_cores = xmap(_up_orthogonalize_tt_cores_step, x)
+    return (tucker_coordinates, outer_tt_cores)
 
 
 def _down_orthogonalize_tucker_cores_step(

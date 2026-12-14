@@ -30,7 +30,7 @@ print(np.isclose(t3_linalg.t3_inner_product(x, W), np.einsum('ijk,i,j,k->', X, *
 
 point = t3t.MANIFOLD.base_point(x_object).frame
 frame = point.data                             # (down, up, left, right) cores
-u = t3t.MANIFOLD.randn(point).coordinates  # (tucker_variations, tt_variations)
+u = t3t.MANIFOLD.randn(point).coordinates  # (tucker_coordinates, tt_coordinates)
 U = tv_operations.tv_to_dense(frame, u)
 
 print(np.isclose(t3_operations.t3_sum(tv_operations.tv_to_t3(frame, u)), U.sum()))

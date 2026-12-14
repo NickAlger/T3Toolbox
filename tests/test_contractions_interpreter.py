@@ -226,7 +226,7 @@ HISTORICAL = {
     'ts,tWKCb->sWKCb': '',
     'uWKCa,uWo->KCao': '',
     'uWKCa,uWo->WKCao': '',
-    # The exact Hessian (2026.3.0). The lift and its transpose: C-only factors pin C, variations K+C.
+    # The exact Hessian (2026.3.0). The lift and its transpose: C-only factors pin C, coordinates K+C.
     'Cux,KCxn->KCun': '',
     'KCaib,Cbc->KCaic': '',
     'Cux,KCun->KCxn': '',

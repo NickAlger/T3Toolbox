@@ -218,7 +218,7 @@ class UniformCase:
         arguments = dict(order=self.order, y=self.y, block_weight=self.block_weight, full_weight=self.weight,
                          core_directions=(s['D_dot'], s['L_dot']))
         if self.call == '_manifold':                # the raw direction in the shapes of the point's cores G
-            arguments.update(variations=(s['V'], s['H']), centers=(s['Vc'], s['Hc']),
+            arguments.update(coordinates=(s['V'], s['H']), centers=(s['Vc'], s['Hc']),
                              core_directions=(s['D_dot'], s['G_dot']))
         return arguments
 
@@ -227,7 +227,7 @@ class UniformCase:
         arguments = dict(order=self.order, y=self.at_element(self.ragged_y, c), block_weight=self.block_weight,
                          full_weight=self.at_element(self.ragged_weight, c), core_directions=(r['D_dot'], r['L_dot']))
         if self.call == '_manifold':
-            arguments.update(variations=(r['V'], r['H']), centers=(self.ragged[c]['Vc'], self.ragged[c]['Hc']),
+            arguments.update(coordinates=(r['V'], r['H']), centers=(self.ragged[c]['Vc'], self.ragged[c]['Hc']),
                              core_directions=(r['D_dot'], r['G_dot']))
         return arguments
 
@@ -570,7 +570,7 @@ class TestAgainstTheDenseReference(unittest.TestCase):
         for k in case.directions_k:
             for c in case.elements:
                 r = case.ragged[k, c]
-                arguments = dict(variations=(r['V'], r['H']), y=case.at_element(case.ragged_y, c),
+                arguments = dict(coordinates=(r['V'], r['H']), y=case.at_element(case.ragged_y, c),
                                  block_weight=case.block_weight, full_weight=case.at_element(case.ragged_weight, c),
                                  centers=(case.ragged[c]['Vc'], case.ragged[c]['Hc']))
                 frame, sample = case.ragged_frame(c), case.ragged_sample
@@ -663,13 +663,13 @@ class TestTheCarriedCases(unittest.TestCase):
 
     def test_unequal_padded_bond_widths(self):
         """Decision 153: a frame whose left and right TT widths differ, every width its own (``N=7, nD=4, nU=5, rL=3,
-        rR=5``; the converters' defaults pad both to the same), and its variations at the same widths: every name of
+        rR=5``; the converters' defaults pad both to the same), and its coordinates at the same widths: every name of
         the manifold call that reads the right store or ``H``, per kind, against the ragged engine (a reader that took
         one width for the other would not run, or would read another block)."""
         widths = dict(N=7, nD=4, nU=5, rL=3, rR=5)
         uf = ufv_conversions.t3frame_to_ut3frame(self.rf.data, **widths)
-        uv = ufv_conversions.t3variations_to_ut3variations(self.rv, **widths)
-        uc = ufv_conversions.t3variations_to_ut3variations(self.rc, **widths)[:2]
+        uv = ufv_conversions.t3coordinates_to_ut3coordinates(self.rv, **widths)
+        uc = ufv_conversions.t3coordinates_to_ut3coordinates(self.rc, **widths)[:2]
         self.assertEqual((uf[2].shape[-3], uf[3].shape[-3], uv[1].shape[-3], uv[1].shape[-1]), (3, 5, 3, 5))
         names = ('z', 'r', 'f', 'r_block_sumsq', 'g', 'Jp', 'Jp_norm_sq', 'JtJp')
         ww = [self.rng.standard_normal((6, n)) for n in self.SHAPE]
@@ -680,8 +680,8 @@ class TestTheCarriedCases(unittest.TestCase):
                  ('apply', ww, packing.pack_vectors(ww, N=7), y, y),
                  ('entries', index, packing.pack_index(index), y, y))
         for kind, sample, packed, y_ragged, y_packed in cases:
-            got = sv.sampling_variables(kind, uf, packed, names, y=y_packed, variations=uv[:2], centers=uc)
-            want = sv.sampling_variables(kind, self.rf.data, sample, names, y=y_ragged, variations=self.rv,
+            got = sv.sampling_variables(kind, uf, packed, names, y=y_packed, coordinates=uv[:2], centers=uc)
+            want = sv.sampling_variables(kind, self.rf.data, sample, names, y=y_ragged, coordinates=self.rv,
                                          centers=self.rc)
             for name, u, r in zip(names, got, want):
                 with self.subTest(kind=kind, name=name):

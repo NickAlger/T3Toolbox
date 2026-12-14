@@ -13,7 +13,7 @@
     at ``()``, ``(2,)`` and ``(1, 1)`` (entries ``()``);
   - ``y_block_sumsq`` (``<y, M y>`` per block, M3) and ``f_resolution`` by their formulas;
   - ``held`` exactly the hold-list names the call computed.
-- **The direction on a corewise point:** ``core_directions``, ``variations`` renamed, both the same (and a rebuilt
+- **The direction on a corewise point:** ``core_directions``, ``coordinates`` renamed, both the same (and a rebuilt
   tuple of the same arrays), and both different (raises).
 - **The minibatch scale (O-21):**
   - the mean over every subset of the batch size of the drawn ``f`` and ``g`` is the full one, exactly;
@@ -147,9 +147,9 @@ class TestTheEngineAdditions(Fixture):
         uv = t3m.MANIFOLD.randn(uf, entrywise=True).coordinates
         ud = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain(*self.dirs), N=6, n=4, r=4).data[:2]
         layouts = {
-            ('ragged', 'manifold'): (self.frame.data, dict(variations=self.v, core_directions=self.dirs)),
+            ('ragged', 'manifold'): (self.frame.data, dict(coordinates=self.v, core_directions=self.dirs)),
             ('ragged', 'corewise'): (self.x.data, dict(core_directions=self.dirs)),
-            ('uniform', 'manifold'): (uf.data, dict(variations=uv, core_directions=ud)),
+            ('uniform', 'manifold'): (uf.data, dict(coordinates=uv, core_directions=ud)),
             ('uniform', 'corewise'): (xu.data, dict(core_directions=ud)),
         }
         patterns = [('f',), ('f', 'g'), ('z',), ('JtJp',), ('Jp_norm_sq',), ('Kp',), ('g', 'JtJp', 'Kp'), ('r', 'f')]
@@ -168,7 +168,7 @@ class TestTheEngineAdditions(Fixture):
                     variants = [('plain', args)]
                     if 'JtJp' in want:                                               # JtJp from a held Jp
                         (Jp,) = sv.sampling_variables(kind, frame, b.sample, ('Jp',), **args)
-                        no_dirs = {k: v for k, v in args.items() if k not in ('variations', 'core_directions')}
+                        no_dirs = {k: v for k, v in args.items() if k not in ('coordinates', 'core_directions')}
                         variants.append(('held Jp', dict(no_dirs, held=sv.HeldVariables(Jp=Jp))))
                     (r, mu) = sv.sampling_variables(kind, frame, b.sample, ('r', 'mu'), **args)
                     variants.append(('held r, mu', dict(args, held=sv.HeldVariables(r=r, mu=mu))))
@@ -190,7 +190,7 @@ class TestTheEngineAdditions(Fixture):
         fr, point = self.frame.data, self.x.data
         b = self.batch('probe', ())
         cases = [('probe', fr, ('nonsense',), {}), ('probe', fr, ('f',), {}),             # unknown name; no y
-                 ('probe', point, ('JtJp',), dict(variations=self.v)),                    # variations on a point
+                 ('probe', point, ('JtJp',), dict(coordinates=self.v)),                   # coordinates on a point
                  ('entries', fr, ('z',), dict(order=(1,))), ('nonsense', fr, ('z',), {}),
                  ('probe', fr[:3], ('z',), {}), ('probe', fr, 'z', {})]
         for kind, frame, want, args in cases:
@@ -209,7 +209,7 @@ class TestTheEngineAdditions(Fixture):
             b = self.batch(kind, order)
             for want in [('f',), ('f', 'g'), ('JtJp',), ('r', 'f')]:
                 with self.subTest(kind=kind, want=want):
-                    d = dict(variations=self.v) if 'JtJp' in want else {}
+                    d = dict(coordinates=self.v) if 'JtJp' in want else {}
                     ran = []
                     original = sv._run
                     def counting(rule, *a, **k):
@@ -283,7 +283,7 @@ class TestQuery(Fixture):
                 for call, frame, centers in (('manifold', self.frame.data, self.centers), ('corewise', point, None)):
                     with self.subTest(kind=kind, order=order, call=call):
                         # a manifold frame takes both forms; a point the raw one only
-                        d = dict(core_directions=self.dirs, **({'variations': self.v} if call == 'manifold' else {}))
+                        d = dict(core_directions=self.dirs, **({'coordinates': self.v} if call == 'manifold' else {}))
                         got, held = oracle.query(frame, b, WANT, **d, centers=centers)
                         ref = sv.sampling_variables(kind, frame, b.sample, WANT, order=order, y=b.y,
                                                     block_weight=b.block_weight, full_weight=b.full_weight, **d,
@@ -363,21 +363,21 @@ class TestTheCorewiseDirection(Fixture):
         b = self.batch('apply', ())
         point = self.x.data
         ref, _ = oracle.query(point, b, ('JtJp', 'Jp', 'Kp'), core_directions=self.dirs)
-        renamed, _ = oracle.query(point, b, ('JtJp', 'Jp', 'Kp'), variations=self.dirs)
+        renamed, _ = oracle.query(point, b, ('JtJp', 'Jp', 'Kp'), coordinates=self.dirs)
         self.assertEqual(relerr(renamed, ref), 0.0)
-        same, _ = oracle.query(point, b, ('JtJp', 'Jp', 'Kp'), variations=self.dirs, core_directions=self.dirs)
+        same, _ = oracle.query(point, b, ('JtJp', 'Jp', 'Kp'), coordinates=self.dirs, core_directions=self.dirs)
         self.assertEqual(relerr(same, ref), 0.0)
         rebuilt = (tuple(self.dirs[0]), list(self.dirs[1]))                     # a rebuilt container, the same arrays
-        same, _ = oracle.query(point, b, ('JtJp', 'Jp', 'Kp'), variations=rebuilt, core_directions=self.dirs)
+        same, _ = oracle.query(point, b, ('JtJp', 'Jp', 'Kp'), coordinates=rebuilt, core_directions=self.dirs)
         self.assertEqual(relerr(same, ref), 0.0)
         other = (tuple(a.copy() for a in self.dirs[0]), self.dirs[1])           # equal values, other arrays
         with self.assertRaisesRegex(ValueError, 'one form of a direction'):
-            oracle.query(point, b, ('JtJp',), variations=other, core_directions=self.dirs)
+            oracle.query(point, b, ('JtJp',), coordinates=other, core_directions=self.dirs)
         # on a manifold frame both forms go through as given
-        (JtJp, Kp), _ = oracle.query(self.frame.data, b, ('JtJp', 'Kp'), variations=self.v, core_directions=self.dirs,
+        (JtJp, Kp), _ = oracle.query(self.frame.data, b, ('JtJp', 'Kp'), coordinates=self.v, core_directions=self.dirs,
                                      centers=self.centers)
         ref = sv.sampling_variables('apply', self.frame.data, b.sample, ('JtJp', 'Kp'), y=b.y,
-                                    block_weight=b.block_weight, full_weight=b.full_weight, variations=self.v,
+                                    block_weight=b.block_weight, full_weight=b.full_weight, coordinates=self.v,
                                     core_directions=self.dirs, centers=self.centers)
         self.assertEqual(relerr((JtJp, Kp), ref), 0.0)
 
@@ -410,10 +410,10 @@ class TestTheMinibatchScale(Fixture):
                 s = sub.minibatch_scale
                 want = ('f', 'g', 'r', 'Jp', 'Jp_norm_sq', 'JtJp', 'Kp', 'r_block_sumsq', 'y_block_sumsq',
                         'f_resolution')
-                got, _ = oracle.query(self.frame.data, sub, want, variations=self.v, core_directions=self.dirs,
+                got, _ = oracle.query(self.frame.data, sub, want, coordinates=self.v, core_directions=self.dirs,
                                       centers=self.centers)
                 plain, _ = oracle.query(self.frame.data, dc.replace(sub, minibatch_scale=None), want, centers=self.centers,
-                                        variations=self.v, core_directions=self.dirs)
+                                        coordinates=self.v, core_directions=self.dirs)
                 values, unscaled = dict(zip(want, got)), dict(zip(want, plain))
                 with self.subTest(kind=kind, order=order):
                     self.assertEqual(s, 3.0)

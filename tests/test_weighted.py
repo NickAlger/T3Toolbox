@@ -10,7 +10,7 @@ import unittest
 import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
-import t3toolbox.frame_variations_format as bvf
+import t3toolbox.tangent_vectors as bvf
 import t3toolbox.manifold as t3m
 import t3toolbox.backend.base.corewise as cw
 
@@ -182,12 +182,12 @@ class TestT3Weights(unittest.TestCase):
 def make_tangent(struct, C, K):
     x = t3.TuckerTensorTrain.randn(*struct, stack_shape=C)
     frame = bvf.t3_orthogonal_representations(x).frame
-    return t3m.MANIFOLD.randn(frame, stack_shape=K, entrywise=True)   # variations stack = K + C
+    return t3m.MANIFOLD.randn(frame, tangent_stack_shape=K, entrywise=True)   # coordinates stack = K + C
 
 
 def rand_frame_weights(v, rng, stack_shape=None):
     """A random metric at v's frame. A T3FrameWeights is FRAME-LIKE: it carries the frame stack C, NOT
-    the variations' K + C (one metric per base point, shared by the K tangents there). Pass
+    the coordinates' K + C (one metric per base point, shared by the K tangents there). Pass
     ``stack_shape`` to override (the tests use it to build a deliberately non-frame-like weight)."""
     V, H = v.coordinates
     ss = v.frame.stack_shape if stack_shape is None else stack_shape   # C
@@ -250,7 +250,7 @@ class TestT3FrameWeights(unittest.TestCase):
                     W = rand_frame_weights(v, rng)
                     self.assertLess(np.abs(np.asarray(v.weighted_inner(v, W))
                                            - np.asarray(v.weighted_norm(W)) ** 2).max(), 1e-9)
-                    w2 = t3m.MANIFOLD.randn(v.frame, stack_shape=K, entrywise=True)  # another tangent at the SAME frame
+                    w2 = t3m.MANIFOLD.randn(v.frame, tangent_stack_shape=K, entrywise=True)  # another tangent at the SAME frame
                     a = np.asarray(v.weighted_inner(w2, W)); b = np.asarray(w2.weighted_inner(v, W))
                     self.assertLess(np.abs(a - b).max(), 1e-9)       # symmetry
 
@@ -305,7 +305,7 @@ class TestT3FrameWeights(unittest.TestCase):
         frame = bvf.t3_orthogonal_representations(x).frame
         gk = bvf.T3FrameWeights.from_t3weights(t3.T3Weights.from_t3svd(x)).reciprocal()
         self.assertEqual(gk.stack_shape, C)
-        self.assertEqual(np.asarray(t3m.MANIFOLD.randn(frame, stack_shape=K, entrywise=True).weighted_norm(gk)).shape, K + C)
+        self.assertEqual(np.asarray(t3m.MANIFOLD.randn(frame, tangent_stack_shape=K, entrywise=True).weighted_norm(gk)).shape, K + C)
 
     def test_tangent_rejects_non_frame_stack(self):
         """check_fw_pair rejects a weight whose stack is not the frame's C: a K+C weight would silently
@@ -325,7 +325,7 @@ class TestT3FrameWeights(unittest.TestCase):
             with self.subTest(op=name), self.assertRaises(ValueError):
                 op()
 
-        # A stack that is not even a trailing part of the variation stack fails BOTH levels.
+        # A stack that is not even a trailing part of the coordinate stack fails BOTH levels.
         W_worse = rand_frame_weights(v, rng, stack_shape=K)      # (5,) is not a suffix of (5, 3)
         self.assertFalse(W_worse.is_consistent_with(v))
         with self.assertRaises(ValueError):
@@ -336,7 +336,7 @@ class TestT3FrameWeights(unittest.TestCase):
         import t3toolbox.backend.algebra.fv_operations as fv
         rng = np.random.default_rng(7)
         v = make_tangent(STRUCTURES[0], (), (2,))
-        w = t3m.MANIFOLD.randn(v.frame, stack_shape=(2,), entrywise=True)
+        w = t3m.MANIFOLD.randn(v.frame, tangent_stack_shape=(2,), entrywise=True)
         W = rand_frame_weights(v, rng)
         ns = len(v.stack_shape)
         self.assertTrue(np.allclose(np.asarray(fv.fv_weighted_norm(v.coordinates, W.data, ns)),
@@ -353,7 +353,7 @@ class TestT3FrameWeights(unittest.TestCase):
         W = rand_frame_weights(v, rng)
         wv_s = fv.fv_absorb_weights(v.coordinates, W.data)
         vw = v.absorb_weights(W)
-        self.assertIsInstance(vw, t3m.T3Tangent)
+        self.assertIsInstance(vw, bvf.T3Tangent)
         self.assertIs(vw.frame, v.frame)                          # same frame (untouched)
         self.assertTrue(all(np.array_equal(a, b)                  # method's coordinates == the backend's
                             for fa, fb in zip(wv_s, vw.coordinates) for a, b in zip(fa, fb)))
@@ -387,8 +387,8 @@ class TestT3FrameWeights(unittest.TestCase):
     def test_stores_are_named_by_side(self):
         """T3FrameWeights' same-spelling fields and ranks (plan section 5.2), at a frame whose stores all differ, the
         weights built per store from the physical frame (``from_t3weights`` copies one Tucker vector into both):
-        ``down_weights`` are sized by the Tucker factors' rows, the TT variations' middle leg; ``up_weights`` by the
-        TT-shaped cores' middle leg, the Tucker variations' rows."""
+        ``down_weights`` are sized by the Tucker factors' rows, the TT coordinates' middle leg; ``up_weights`` by the
+        TT-shaped cores' middle leg, the Tucker coordinates' rows."""
         np.random.seed(0)
         F = bvf.t3_orthogonal_representations(t3.TuckerTensorTrain.randn((5, 6, 7), (3, 6, 2), (1, 2, 5, 1))).frame
         down, up, left, right = (tuple(np.arange(1.0, c.shape[axis] + 1) for c in cores)
@@ -436,7 +436,7 @@ class TestT3svdFrameGauge(unittest.TestCase):
 
     def test_uniform_twin_matches_ragged(self):
         import t3toolbox.uniform_tucker_tensor_train as ut3
-        import t3toolbox.uniform_frame_variations_format as ubvf
+        import t3toolbox.uniform_tangent_vectors as ubvf
         for structure in STRUCTURES[:2]:
             for C in STACKS:
                 with self.subTest(structure=structure, stack=C):

@@ -9,7 +9,7 @@ https://nickalger.github.io/T3Toolbox/howdoi/ranks.html
 
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.uniform_frame_variations_format import ufv_aligned_padded_frame
+from t3toolbox.uniform_tangent_vectors import ufv_aligned_padded_frame
 
 np.random.seed(0)
 y = t3t.TuckerTensorTrain.randn((10, 11, 12), (6, 8, 5), (1, 6, 5, 1))

@@ -49,17 +49,17 @@ __all__ = [
     'ut3_tie_tucker_factors',
     'SharedFrameData',
     'fv_shared_frame_data',
-    'fv_share_tucker_variations',
-    'fv_share_tucker_variations_corewise',
-    'fv_tied_variations_residual',
+    'fv_share_tucker_coordinates',
+    'fv_share_tucker_coordinates_corewise',
+    'fv_tied_coordinates_residual',
     'fv_tied_ambient_directions',
     'fv_tied_lift_factors',
     'ut3_sharing_residual',
     'ut3_tucker_factors_shared',
     'ufv_shared_frame_data',
-    'ufv_share_tucker_variations',
-    'ufv_share_tucker_variations_corewise',
-    'ufv_tied_variations_residual',
+    'ufv_share_tucker_coordinates',
+    'ufv_share_tucker_coordinates_corewise',
+    'ufv_tied_coordinates_residual',
     't3_tucker_weights_sharing_residual',
     't3_tucker_weights_shared',
     'ut3_tucker_weights_sharing_residual',
@@ -520,7 +520,7 @@ def fv_shared_frame_data(
 
     >>> import numpy as np
     >>> import t3toolbox.tucker_tensor_train as t3
-    >>> import t3toolbox.frame_variations_format as bvf
+    >>> import t3toolbox.tangent_vectors as bvf
     >>> import t3toolbox.backend.algebra.sharing as sharing
     >>> np.random.seed(0)
     >>> x = t3.TuckerTensorTrain.randn((6, 6, 6), (3, 3, 3), (1, 2, 2, 1))
@@ -565,34 +565,34 @@ def fv_shared_frame_data(
                              svd_s=tuple(svd_s), svd_Vt=tuple(svd_Vt))
 
 
-def fv_share_tucker_variations(
-        variations_data: typ.Tuple[
-            typ.Sequence[NDArray],  # tucker_variations. len=d, elm_shape=(K+C)+(nUi, Ni)
-            typ.Sequence[NDArray],  # tt_variations.     len=d, elm_shape=(K+C)+(rLi, nDi, rR(i+1))
+def fv_share_tucker_coordinates(
+        coordinates_data: typ.Tuple[
+            typ.Sequence[NDArray],  # tucker_coordinates. len=d, elm_shape=(K+C)+(nUi, Ni)
+            typ.Sequence[NDArray],  # tt_coordinates.    len=d, elm_shape=(K+C)+(rLi, nDi, rR(i+1))
         ],
         shared_data:    'SharedFrameData',    # the frame's companion (fv_shared_frame_data)
         rcond:          float = None,         # relative clip on the group spectrum; None -> dtype eps * max dim
 ) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # tucker_variations, tied within groups (exact row blocks of one solve)
-    typ.Tuple[NDArray, ...],  # tt_variations, untouched
+    typ.Tuple[NDArray, ...],  # tucker_coordinates, tied within groups (exact row blocks of one solve)
+    typ.Tuple[NDArray, ...],  # tt_coordinates, untouched
 ]:
     '''The tied post-pass of the shared MANIFOLD geometry: orthogonally project gauged Tucker
-    variation coordinates onto the tied subspace ``{V_i = S_i^T Ddot, common gauged Ddot}``.
+    coordinates onto the tied subspace ``{V_i = S_i^T Ddot, common gauged Ddot}``.
 
     Per nontrivial group, one clipped least-squares solve against the companion's stacked-``S``
     SVD (``Ddot = M_g^+ [V_{i_1}; ...; V_{i_k}]``, sensitivity ``kappa_g`` -- never the
     ``kappa_g^2`` normal equations) followed by the exact redistribution ``V_i <- S_i^T Ddot``
     (the row blocks of ``M_g Ddot``). Gauge is preserved identically (each ``S_i^T Ddot`` is
     gauged when ``Ddot`` is, and ``Ddot`` inherits the gauge from gauged inputs); the
-    projection is idempotent and fixes exactly-tied inputs. TT variations are untouched
+    projection is idempotent and fixes exactly-tied inputs. TT coordinates are untouched
     (sharing constrains only the Tucker factors). The clip makes the solve well-defined
     (minimum-norm) at rank-deficient points -- which zero-padded warm starts visit by
     construction, where the gated directions correctly receive zero.
 
-    Broadcasting: the companion carries the frame stack ``C``; the variations carry ``K + C``
+    Broadcasting: the companion carries the frame stack ``C``; the coordinates carry ``K + C``
     -- the library-wide frame-inner layout makes the solve broadcast for free. Verified against
     the dense orthogonal projection onto the tied tangent subspace (design round, 1.6e-13;
-    promoted to the permanent tests). The uniform twin is :py:func:`ufv_share_tucker_variations`.
+    promoted to the permanent tests). The uniform twin is :py:func:`ufv_share_tucker_coordinates`.
 
     Examples
     --------
@@ -614,19 +614,19 @@ def fv_share_tucker_variations(
     ...              for U, D in zip(frame_d[1], frame_d[0])),
     ...        tuple(np.random.randn(*H.shape[-3:]) for H in frame_d[2]))
     >>> tied = tvo.tv_orthogonal_gauge_projection(frame_d, raw, shared_data=sfd)
-    >>> tied2 = sharing.fv_share_tucker_variations(tied, sfd)
+    >>> tied2 = sharing.fv_share_tucker_coordinates(tied, sfd)
     >>> print(bool(np.allclose(np.asarray(tied[0][0]), np.asarray(tied2[0][0]))))   # idempotent
     True
     >>> print(float(tvo.tv_gauge_residual(frame_d, tied)) < 1e-12)                  # still gauged
     True
     '''
-    tucker_variations, tt_variations = variations_data
-    use_jax = tree_contains_jax(variations_data)
+    tucker_coordinates, tt_coordinates = coordinates_data
+    use_jax = tree_contains_jax(coordinates_data)
     xnp, _, _ = get_backend(False, use_jax)
 
-    new_tucker = list(tucker_variations)
+    new_tucker = list(tucker_coordinates)
     for gi, group in enumerate(nontrivial_groups(shared_data.groups)):
-        Ddot = _tied_filtered_solve(shared_data, gi, tucker_variations, _tied_filter(shared_data, gi, None, rcond))
+        Ddot = _tied_filtered_solve(shared_data, gi, tucker_coordinates, _tied_filter(shared_data, gi, None, rcond))
         # R = M_g @ Ddot: the tied coordinates of every group mode in one stack
         U_M, s_g, Vt_M = shared_data.svd_U[gi], shared_data.svd_s[gi], shared_data.svd_Vt[gi]
         splits = shared_data.row_splits[gi]
@@ -635,7 +635,7 @@ def fv_share_tucker_variations(
         R = xnp.einsum('...xw,...wn->...xn', U_M, r)          # (K+C)+(sum nU, N)
         for jj, ii in enumerate(group):
             new_tucker[ii] = R[..., splits[jj]:splits[jj + 1], :]
-    return tuple(new_tucker), tuple(tt_variations)
+    return tuple(new_tucker), tuple(tt_coordinates)
 
 
 def _tied_filter(
@@ -661,7 +661,7 @@ def _tied_filter(
 def _tied_filtered_solve(
         shared_data:        SharedFrameData,
         gi:                 int,                    # index into the companion's nontrivial-group tuples
-        tucker_variations:  typ.Sequence[NDArray],  # len=d, elm_shape=(K+C)+(nUi, Ni); the group's are read
+        tucker_coordinates: typ.Sequence[NDArray],  # len=d, elm_shape=(K+C)+(nUi, Ni); the group's are read
         s_filter:           NDArray,                # f(s_g), shape=C+(q,) (_tied_filter)
 ) -> NDArray:                                       # Ddot = Vt_M^T f(s_g) U_M^T [V_i1; ...], (K+C)+(n_g, N)
     '''The filtered least-squares solve ``Ddot = M_g^{+f} [stacked V_i]`` against the companion's stacked-``S``
@@ -672,7 +672,7 @@ def _tied_filtered_solve(
     Exactly :py:func:`_tied_filtered_solve_transpose`'s adjoint.'''
     group = nontrivial_groups(shared_data.groups)[gi]
     U_M, Vt_M = shared_data.svd_U[gi], shared_data.svd_Vt[gi]
-    Vgroup = [tucker_variations[ii] for ii in group]
+    Vgroup = [tucker_coordinates[ii] for ii in group]
     xnp, _, _ = get_backend(False, tree_contains_jax((Vgroup, U_M, Vt_M, s_filter)))
 
     Vstack = xnp.concatenate(Vgroup, axis=-2)                 # (K+C)+(sum nU, N)
@@ -700,22 +700,22 @@ def _tied_filtered_solve_transpose(
 
 
 def fv_tied_ambient_directions(
-        variations_data: typ.Tuple[
-            typ.Sequence[NDArray],  # tucker_variations. len=d, elm_shape=(K+C)+(nUi, Ni)
-            typ.Sequence[NDArray],  # tt_variations.     len=d, elm_shape=(K+C)+(rLi, nDi, rR(i+1))
+        coordinates_data: typ.Tuple[
+            typ.Sequence[NDArray],  # tucker_coordinates. len=d, elm_shape=(K+C)+(nUi, Ni)
+            typ.Sequence[NDArray],  # tt_coordinates.    len=d, elm_shape=(K+C)+(rLi, nDi, rR(i+1))
         ],
         shared_data:    'SharedFrameData',    # the frame's companion (fv_shared_frame_data)
         rcond:          float = None,         # relative clip on the group spectrum; None -> dtype eps * max dim
 ) -> typ.Tuple[NDArray, ...]:  # per NONTRIVIAL group: Ddot, elm_shape=(K+C)+(n_g, N)
     '''Recover each group's common gauged ambient direction ``Ddot`` from (tied) Tucker
-    variation coordinates -- the clipped least-squares solve of
-    :py:func:`fv_share_tucker_variations`, returning ``Ddot`` itself instead of the
+    coordinates -- the clipped least-squares solve of
+    :py:func:`fv_share_tucker_coordinates`, returning ``Ddot`` itself instead of the
     redistributed coordinates. Exact on exactly-tied input (``V_i = S_i^T Ddot``); on untied
     input it returns the least-squares fit (the tied projection's ambient direction). The
     shared retraction uses this to build the TIED doubled-rank embedding
     (``[D_g | Ddot]`` per group, with the center cores as the paired blocks).'''
-    tucker_variations, _ = variations_data
-    return tuple(_tied_filtered_solve(shared_data, gi, tucker_variations, _tied_filter(shared_data, gi, None, rcond))
+    tucker_coordinates, _ = coordinates_data
+    return tuple(_tied_filtered_solve(shared_data, gi, tucker_coordinates, _tied_filter(shared_data, gi, None, rcond))
                  for gi in range(len(nontrivial_groups(shared_data.groups))))
 
 
@@ -763,7 +763,7 @@ def fv_tied_lift_factors(
       singleton Tucker and TT slots carry the unshared lift's caveat (exact on a numerically full-rank frame).
     - **Warm starts (zero-padded).** A zero-padded shared warm start's new ``s_g`` levels are zero, so their filter is
       exactly 0: the gated tied channel gets no curvature in the new directions, as it gets no first-order
-      motion; the escape through the TT variations (their per-bond lift) is untouched.
+      motion; the escape through the TT coordinates (their per-bond lift) is untouched.
 
     Requires an orthogonal frame and its own companion (check-free). Stack-aware (frame stack ``C``);
     dispatch is inferred. The uniform twin is :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_tied_lift_factors`.
@@ -783,7 +783,7 @@ def fv_tied_lift_factors(
     >>> x = t3.TuckerTensorTrain(*sharing.t3_tie_tucker_factors(x.data, (0, 0, 1)))      # a tied point
     >>> frame, centers = fvc.t3_orthogonal_representations(x.data)
     >>> sfd = sharing.fv_shared_frame_data(frame, centers, sharing.validate_sharing((0, 0, 1), x.shape))
-    >>> v = tvo.tv_orthogonal_gauge_projection(frame, fvo.fv_variations_randn(fvo.fv_variation_shapes(frame)),
+    >>> v = tvo.tv_orthogonal_gauge_projection(frame, fvo.fv_coordinates_randn(fvo.fv_coordinate_shapes(frame)),
     ...                                        shared_data=sfd)                 # a tied, gauged tangent
     >>> lf = sharing.fv_tied_lift_factors(frame, centers, 0.0, sfd)
     >>> Bdot, Gdot = tvo.tv_corewise_lift(frame, v, lf)
@@ -809,15 +809,15 @@ def fv_tied_lift_factors(
     return dc.replace(lift_factors, shared_data=shared_data, tied_filters=tied_filters)
 
 
-def fv_share_tucker_variations_corewise(
-        variations_data: typ.Tuple[
-            typ.Sequence[NDArray],  # tucker_variations. len=d, elm_shape=(K+C)+(ni, Ni)
-            typ.Sequence[NDArray],  # tt_variations.     len=d, elm_shape=(K+C)+(rLi, ni, rR(i+1))
+def fv_share_tucker_coordinates_corewise(
+        coordinates_data: typ.Tuple[
+            typ.Sequence[NDArray],  # tucker_coordinates. len=d, elm_shape=(K+C)+(ni, Ni)
+            typ.Sequence[NDArray],  # tt_coordinates.    len=d, elm_shape=(K+C)+(rLi, ni, rR(i+1))
         ],
         groups:         typ.Tuple[typ.Tuple[int, ...], ...],  # static; canonical (validate_sharing)
 ) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # tucker_variations; ONE mean array per group
-    typ.Tuple[NDArray, ...],  # tt_variations, untouched
+    typ.Tuple[NDArray, ...],  # tucker_coordinates; ONE mean array per group
+    typ.Tuple[NDArray, ...],  # tt_coordinates, untouched
 ]:
     '''The tied post-pass of the shared COREWISE geometry: orthogonally project raw core
     perturbations onto the tied subspace ``{dB_i all equal within each group}``.
@@ -826,28 +826,28 @@ def fv_share_tucker_variations_corewise(
     on the core entries, so the projection is the per-group arithmetic mean, assigned as ONE
     array per group (the additive corewise retraction then preserves tying exactly). Computed
     in the drift form (``ref + mean of differences``) so an exactly-tied group is a bitwise
-    fixed point. TT variations untouched. This is NOT the manifold geometry's post-pass -- the
+    fixed point. TT coordinates untouched. This is NOT the manifold geometry's post-pass -- the
     two geometries tie by orthogonal projection in their OWN metrics on their OWN coordinates,
-    and the formulas differ (see :py:func:`fv_share_tucker_variations`).
+    and the formulas differ (see :py:func:`fv_share_tucker_coordinates`).
     '''
-    tucker_variations, tt_variations = variations_data
-    new_tucker = list(tucker_variations)
+    tucker_coordinates, tt_coordinates = coordinates_data
+    new_tucker = list(tucker_coordinates)
     for group in nontrivial_groups(groups):
-        ref = tucker_variations[group[0]]
-        drift = tucker_variations[group[1]] - ref
+        ref = tucker_coordinates[group[0]]
+        drift = tucker_coordinates[group[1]] - ref
         for ii in group[2:]:
-            drift = drift + (tucker_variations[ii] - ref)
+            drift = drift + (tucker_coordinates[ii] - ref)
         mean = ref + drift / len(group)
         for ii in group:
             new_tucker[ii] = mean             # the SAME array object at every group mode
-    return tuple(new_tucker), tuple(tt_variations)
+    return tuple(new_tucker), tuple(tt_coordinates)
 
 
 ############################################################
-def fv_tied_variations_residual(
-        variations:     typ.Tuple[
-            typ.Sequence[NDArray],  # tucker_variations. len=d, elm_shape=K+C+(nUi, Ni)
-            typ.Sequence[NDArray],  # tt_variations.     len=d, elm_shape=K+C+(rLi, nDi, rR(i+1))
+def fv_tied_coordinates_residual(
+        coordinates:    typ.Tuple[
+            typ.Sequence[NDArray],  # tucker_coordinates. len=d, elm_shape=K+C+(nUi, Ni)
+            typ.Sequence[NDArray],  # tt_coordinates.    len=d, elm_shape=K+C+(rLi, nDi, rR(i+1))
         ],
         shared_data:    'SharedFrameData',  # the frame's companion (fv_shared_frame_data)
         rcond:          typ.Optional[float] = None,  # relative clip on the group spectrum; None -> dtype eps
@@ -855,8 +855,8 @@ def fv_tied_variations_residual(
     '''How far a tangent's coordinates are from the TIED tangent subspace, per stack element.
 
     One **global Frobenius** ratio: ``||Pi_sh(V) - V||_F / ||V||_F``, with both norms taken over all
-    ``d`` Tucker variation cores at once (sum of squares, then one square root) and the stack axes
-    ``K + C`` kept. Only the Tucker variations can be untied -- the TT variations are unrestricted --
+    ``d`` Tucker coordinate cores at once (sum of squares, then one square root) and the stack axes
+    ``K + C`` kept. Only the Tucker coordinates can be untied -- the TT coordinates are unrestricted --
     so they alone enter the norm. Zero reference with a nonzero deviation gives ``inf``, branch-free,
     matching :py:func:`t3_sharing_residual`.
 
@@ -879,18 +879,18 @@ def fv_tied_variations_residual(
     A tangent produced by the shared geometry is already tied; a raw one from the base geometry is not:
 
     >>> tied = geom.randn(p)
-    >>> print(bool(sharing.fv_tied_variations_residual(tied.coordinates, companion) < 1e-12))
+    >>> print(bool(sharing.fv_tied_coordinates_residual(tied.coordinates, companion) < 1e-12))
     True
     >>> raw = t3m.MANIFOLD.randn(p.frame)
-    >>> print(bool(sharing.fv_tied_variations_residual(raw.coordinates, companion) > 0.1))
+    >>> print(bool(sharing.fv_tied_coordinates_residual(raw.coordinates, companion) > 0.1))
     True
     '''
-    tucker_variations, _ = variations
-    tied, _ = fv_share_tucker_variations(variations, shared_data, rcond=rcond)
-    xnp, _, _ = get_backend(False, tree_contains_jax((tucker_variations, shared_data.svd_s)))
+    tucker_coordinates, _ = coordinates
+    tied, _ = fv_share_tucker_coordinates(coordinates, shared_data, rcond=rcond)
+    xnp, _, _ = get_backend(False, tree_contains_jax((tucker_coordinates, shared_data.svd_s)))
 
     num_sq = den_sq = None
-    for V, T in zip(tucker_variations, tied):
+    for V, T in zip(tucker_coordinates, tied):
         diff = T - V
         n_i = xnp.sum(diff * diff, axis=(-2, -1))     # sum the CORE axes, keep the K+C stack
         d_i = xnp.sum(V * V, axis=(-2, -1))
@@ -1009,68 +1009,68 @@ def ufv_shared_frame_data(
     Masked first: ``S_i^T`` contracts the up core against the center over both bond legs, and the padded slots must
     not pair up. The padded rows and columns of each ``S_i^T`` are then exact zeros. The SVD of the zero-bordered
     stacked ``M_g`` is not exact there: ``svd_U``'s padded rows and the padded levels of ``svd_s`` come back at
-    roundoff, so its consumers re-mask (:py:func:`ufv_share_tucker_variations`) or zero by the masks (the uniform
+    roundoff, so its consumers re-mask (:py:func:`ufv_share_tucker_coordinates`) or zero by the masks (the uniform
     tied lift, :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_tied_lift_factors`, which also clips at the
     group's REAL dimensions).
 
     Container reuse: the returned :py:class:`SharedFrameData` holds SUPERCORE SLICES at the padded
     dims (frame stack ``C`` leading; ``row_splits`` are multiples of the padded ``nU``).
     '''
-    masked_centers = ufv_masking.ufv_apply_variations_masks(
-        tuple(centers) + (frame_data[4], ufv_masking.ufv_variation_masks(frame_data[5])))
+    masked_centers = ufv_masking.ufv_apply_coordinates_masks(
+        tuple(centers) + (frame_data[4], ufv_masking.ufv_coordinate_masks(frame_data[5])))
     ragged_form = fv_shared_frame_data(tuple(ufv_masking.ufv_apply_frame_masks(frame_data)), masked_centers, groups)
     return dc.replace(ragged_form, layout='uniform')
 
 
-def ufv_share_tucker_variations(
-        variations_data,   # uniform variations .data: (tkv_sc, ttv_sc, shape, (4 masks)); stack = K + C
+def ufv_share_tucker_coordinates(
+        coordinates_data,  # uniform coordinates .data: (tkv_sc, ttv_sc, shape, (4 masks)); stack = K + C
         shared_data:    'SharedFrameData',    # the frame's UNIFORM companion (ufv_shared_frame_data)
         rcond:          float = None,         # relative clip on the group spectrum; None -> dtype eps * max dim
-):  # -> tied variations .data (same masks; padded rows come back exactly zero)
-    '''The uniform twin of :py:func:`fv_share_tucker_variations` (the manifold tied post-pass):
-    mask the variation supercores, delegate to the polymorphic ragged solve on the mode slices,
+):  # -> tied coordinates .data (same masks; padded rows come back exactly zero)
+    '''The uniform twin of :py:func:`fv_share_tucker_coordinates` (the manifold tied post-pass):
+    mask the coordinate supercores, delegate to the polymorphic ragged solve on the mode slices,
     re-stack, re-mask. The redistribution ``U_M diag(s_g) Vt_M Ddot`` reaches the padded rows only through
     ``U_M``'s padded-row entries, which the SVD leaves at roundoff (~1e-16), not at an exact zero; the
     re-mask makes the output masked-clean (the real blocks are untouched, bit for bit), with the masks
     unchanged.'''
-    tkv, ttv = ufv_masking.ufv_apply_variations_masks(variations_data)
-    shape, masks = variations_data[2], variations_data[3]
-    use_jax = tree_contains_jax(variations_data[:2])
+    tkv, ttv = ufv_masking.ufv_apply_coordinates_masks(coordinates_data)
+    shape, masks = coordinates_data[2], coordinates_data[3]
+    use_jax = tree_contains_jax(coordinates_data[:2])
     xnp, _, _ = get_backend(True, use_jax)
-    new_tk_slices, _ = fv_share_tucker_variations((tkv, ttv), shared_data, rcond=rcond)
-    tied_tk, ttv = ufv_masking.ufv_apply_variations_masks((xnp.stack(list(new_tk_slices), axis=0), ttv, shape, masks))
+    new_tk_slices, _ = fv_share_tucker_coordinates((tkv, ttv), shared_data, rcond=rcond)
+    tied_tk, ttv = ufv_masking.ufv_apply_coordinates_masks((xnp.stack(list(new_tk_slices), axis=0), ttv, shape, masks))
     return tied_tk, ttv, shape, masks
 
 
-def ufv_share_tucker_variations_corewise(
-        variations_data,   # uniform variations .data at the corewise (B,G,G,G) frame; stack = K + C
+def ufv_share_tucker_coordinates_corewise(
+        coordinates_data,  # uniform coordinates .data at the corewise (B,G,G,G) frame; stack = K + C
         groups:         typ.Tuple[typ.Tuple[int, ...], ...],  # static; canonical (validate_sharing)
-):  # -> tied variations .data (per-group drift-form mean; same masks)
-    '''The uniform twin of :py:func:`fv_share_tucker_variations_corewise` (the corewise tied post-pass):
+):  # -> tied coordinates .data (per-group drift-form mean; same masks)
+    '''The uniform twin of :py:func:`fv_share_tucker_coordinates_corewise` (the corewise tied post-pass):
     mask, delegate to the polymorphic per-group drift-form mean on the mode slices, re-stack.'''
-    tkv, ttv = ufv_masking.ufv_apply_variations_masks(variations_data)
-    shape, masks = variations_data[2], variations_data[3]
-    use_jax = tree_contains_jax(variations_data[:2])
+    tkv, ttv = ufv_masking.ufv_apply_coordinates_masks(coordinates_data)
+    shape, masks = coordinates_data[2], coordinates_data[3]
+    use_jax = tree_contains_jax(coordinates_data[:2])
     xnp, _, _ = get_backend(True, use_jax)
-    new_tk_slices, _ = fv_share_tucker_variations_corewise((tkv, ttv), groups)
+    new_tk_slices, _ = fv_share_tucker_coordinates_corewise((tkv, ttv), groups)
     return xnp.stack(list(new_tk_slices), axis=0), ttv, shape, masks
 
 
-def ufv_tied_variations_residual(
-        variations_data,    # uniform variations .data: (tkv_sc, ttv_sc, shape, (4 masks)); stack = K + C
+def ufv_tied_coordinates_residual(
+        coordinates_data,   # uniform coordinates .data: (tkv_sc, ttv_sc, shape, (4 masks)); stack = K + C
         shared_data:    'SharedFrameData',  # the frame's UNIFORM companion (ufv_shared_frame_data)
         rcond:          typ.Optional[float] = None,  # relative clip on the group spectrum; None -> dtype eps
 ) -> NDArray:  # shape = K + C; relative deviation per stack element (0 == already tied)
-    '''The uniform twin of :py:func:`fv_tied_variations_residual`, on the MASKED variation content.
+    '''The uniform twin of :py:func:`fv_tied_coordinates_residual`, on the MASKED coordinate content.
 
     Same single global Frobenius ratio with the ``K + C`` stack kept -- masked first, because padding is
     don't-care garbage and two tangents tied on their real content are tied whatever their padding
     holds. The core axes summed over are the supercore's trailing ``(nUi, Ni)``; the leading ``d`` axis
     is summed as well, since the norm spans all ``d`` cores.
     '''
-    tkv, ttv = ufv_masking.ufv_apply_variations_masks(variations_data)
-    tied_sc = ufv_share_tucker_variations(variations_data, shared_data, rcond=rcond)[0]
-    xnp, _, _ = get_backend(True, tree_contains_jax((variations_data[:2], shared_data.svd_s)))
+    tkv, ttv = ufv_masking.ufv_apply_coordinates_masks(coordinates_data)
+    tied_sc = ufv_share_tucker_coordinates(coordinates_data, shared_data, rcond=rcond)[0]
+    xnp, _, _ = get_backend(True, tree_contains_jax((coordinates_data[:2], shared_data.svd_s)))
 
     diff = tied_sc - tkv
     num = xnp.sqrt(xnp.sum(diff * diff, axis=(0, -2, -1)))   # over d and the core axes; keep K+C

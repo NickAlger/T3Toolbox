@@ -29,20 +29,20 @@ On a uniform T3 the frontend has `segment`, `concatenate`, `reverse` and `squash
 take some of the indices of a mode; [Other changes to the modes](#other-changes-to-the-modes) shows
 how to do each.
 
-**Tangent vectors, frames and variations**
+**Tangent vectors, frames and coordinates**
 
-| To do | [Frontend](#tangent-vectors) | [Ragged backend](#ragged-frame-and-variations) | [Uniform backend](#uniform-frame-and-variations) |
+| To do | [Frontend](#tangent-vectors) | [Ragged backend](#ragged-frame-and-coordinates) | [Uniform backend](#uniform-frame-and-coordinates) |
 |---|---|---|---|
-| Reverse a frame | [`frame.reverse()`](#t3toolbox.frame_variations_format.T3Frame.reverse) | [`fv_frame_reverse(frame)`](#t3toolbox.backend.algebra.fv_operations.fv_frame_reverse) | [`ufv_frame_reverse(frame)`](#t3toolbox.backend.algebra.ufv_operations.ufv_frame_reverse) |
-| Reverse variations | [`variations.reverse()`](#t3toolbox.frame_variations_format.T3Tangent.reverse) | `(v[0][::-1], `[`tt_reverse(v[1])`](#t3toolbox.backend.algebra.tt_operations.tt_reverse)`)` | [`ufv_variations_reverse(v)`](#t3toolbox.backend.algebra.ufv_operations.ufv_variations_reverse) |
-| Reverse a tangent vector | [`u.reverse()`](#t3toolbox.frame_variations_format.T3Tangent.reverse) | both of the above | both of the above |
-| Gauge it again | [`(u.reverse()).gauged()`](#t3toolbox.frame_variations_format.T3Tangent.gauged) | [`tv_oblique_gauge_projection(frame, v)`](#t3toolbox.backend.algebra.tv_operations.tv_oblique_gauge_projection) | [`utv_oblique_gauge_projection(frame, v)`](#t3toolbox.backend.algebra.utv_operations.utv_oblique_gauge_projection) |
-| Take a segment, or join | none: [`u.to_t3()`](#t3toolbox.frame_variations_format.T3Tangent.to_t3) first | none: [`tv_to_t3(frame, v)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) first | none: [`utv_to_ut3(frame, v)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) first |
+| Reverse a frame | [`frame.reverse()`](#t3toolbox.tangent_vectors.T3Frame.reverse) | [`fv_frame_reverse(frame)`](#t3toolbox.backend.algebra.fv_operations.fv_frame_reverse) | [`ufv_frame_reverse(frame)`](#t3toolbox.backend.algebra.ufv_operations.ufv_frame_reverse) |
+| Reverse coordinates | [`coordinates.reverse()`](#t3toolbox.tangent_vectors.T3Tangent.reverse) | `(v[0][::-1], `[`tt_reverse(v[1])`](#t3toolbox.backend.algebra.tt_operations.tt_reverse)`)` | [`ufv_coordinates_reverse(v)`](#t3toolbox.backend.algebra.ufv_operations.ufv_coordinates_reverse) |
+| Reverse a tangent vector | [`u.reverse()`](#t3toolbox.tangent_vectors.T3Tangent.reverse) | both of the above | both of the above |
+| Gauge it again | [`(u.reverse()).gauged()`](#t3toolbox.tangent_vectors.T3Tangent.gauged) | [`tv_oblique_gauge_projection(frame, v)`](#t3toolbox.backend.algebra.tv_operations.tv_oblique_gauge_projection) | [`utv_oblique_gauge_projection(frame, v)`](#t3toolbox.backend.algebra.utv_operations.utv_oblique_gauge_projection) |
+| Take a segment, or join | none: [`u.to_t3()`](#t3toolbox.tangent_vectors.T3Tangent.to_t3) first | none: [`tv_to_t3(frame, v)`](#t3toolbox.backend.algebra.tv_operations.tv_to_t3) first | none: [`utv_to_ut3(frame, v)`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3) first |
 
 A reversed tangent vector is in the [mirror image of the library's gauge](#tangent-vectors), hence
 the "gauge it again" row.
 [`T3Weights`](#t3toolbox.tucker_tensor_train.T3Weights.reverse) and
-[`T3FrameWeights`](#t3toolbox.frame_variations_format.T3FrameWeights.reverse) have `reverse` too
+[`T3FrameWeights`](#t3toolbox.tangent_vectors.T3FrameWeights.reverse) have `reverse` too
 (ragged only); their `concatenate` is something else, the weights of a sum `x + y`.
 
 ## Tucker tensor trains
@@ -311,7 +311,7 @@ True
 
 Complete program: [modes_tangent.py](../../examples/howdoi/modes_tangent.py)
 
-[`u.reverse()`](#t3toolbox.frame_variations_format.T3Tangent.reverse) reverses the frame and the variations. The
+[`u.reverse()`](#t3toolbox.tangent_vectors.T3Tangent.reverse) reverses the frame and the coordinates. The
 reversed frame is the frame at the reversed point, and the reversed vector is the same tangent
 vector of the reversed T3:
 
@@ -336,15 +336,15 @@ True True
 True
 ```
 
-Its variations are in the mirror image of the library's [gauge](../frame_variations.md): each TT
-variation but the first is orthogonal to the right core at its mode, instead of each but the last
+Its coordinates are in the mirror image of the library's [gauge](../frame_variations.md): each TT
+coordinate but the first is orthogonal to the right core at its mode, instead of each but the last
 to the left core. That gauge also makes the coordinate inner product equal the inner product of the
 tensors, so the bare coordinate norm is right. But
-[`is_gauged`](#t3toolbox.frame_variations_format.T3Tangent.is_gauged) checks the library's gauge only.
+[`is_gauged`](#t3toolbox.tangent_vectors.T3Tangent.is_gauged) checks the library's gauge only.
 The `MANIFOLD` inner product and norm gauge first, so they are right anyway. `to_dense`, `retract` and
 `transport` need no gauge; the weighted norms, a coordinate dot with a gauged vector, and the
 coordinates read as a covector (`T3Cotangent`, whose Riesz map is another vector) need the library's
-own. [`gauged`](#t3toolbox.frame_variations_format.T3Tangent.gauged) puts it back in the
+own. [`gauged`](#t3toolbox.tangent_vectors.T3Tangent.gauged) puts it back in the
 library's gauge without changing the tensor it represents:
 
 ```python
@@ -381,8 +381,8 @@ True True
 ```
 
 To take a segment of a tangent vector or join it to something, convert it to a T3 with
-[`to_t3`](#t3toolbox.frame_variations_format.T3Tangent.to_t3) (uniform:
-[`to_ut3`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.to_ut3)) first.
+[`to_t3`](#t3toolbox.tangent_vectors.T3Tangent.to_t3) (uniform:
+[`to_ut3`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3)) first.
 
 ## Backend: Tucker tensor trains
 
@@ -485,17 +485,17 @@ checks: a join pads the pieces to common sizes and raises when the masks at a se
 
 ## Backend: tangent vectors
 
-A frame is `(down, up, left, right)` and variations are `(tucker_variations, tt_variations)`.
-Reverse both, then gauge again: the reversed variations are in the
+A frame is `(down, up, left, right)` and coordinates are `(tucker_coordinates, tt_coordinates)`.
+Reverse both, then gauge again: the reversed coordinates are in the
 [mirrored gauge](#tangent-vectors). A reversed frame swaps the left and right cores as well as
 reversing them (a left-orthogonal chain reversed is right-orthogonal), so it stays orthogonal with
 no new sweep.
 
-### Ragged frame and variations
+### Ragged frame and coordinates
 
 Complete program: [modes_backend_tangent.py](../../examples/howdoi/modes_backend_tangent.py)
 
-Ragged variations reverse like a T3's cores:
+Ragged coordinates reverse like a T3's cores:
 
 ```python
 import numpy as np
@@ -504,7 +504,7 @@ from t3toolbox.backend.algebra import fv_conversions, fv_operations, t3_construc
 np.random.seed(0)
 x = t3_constructors.t3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 frame = fv_conversions.t3_orthogonal_representations(x)[0]
-g = fv_operations.fv_variations_randn(fv_operations.fv_variation_shapes(frame))
+g = fv_operations.fv_coordinates_randn(fv_operations.fv_coordinate_shapes(frame))
 v = tv_operations.tv_orthogonal_gauge_projection(frame, g)  # a gauged tangent vector
 V = tv_operations.tv_to_dense(frame, v)
 
@@ -523,7 +523,7 @@ True
 True
 ```
 
-### Uniform frame and variations
+### Uniform frame and coordinates
 
 Complete program: [modes_backend_uniform_tangent.py](../../examples/howdoi/modes_backend_uniform_tangent.py)
 
@@ -542,7 +542,7 @@ v = utv_operations.utv_orthogonal_gauge_projection(frame, g)  # a gauged tangent
 V = ut3_to_dense(utv_operations.utv_to_ut3(frame, v))
 
 frame_r = ufv_operations.ufv_frame_reverse(frame)
-v_r = ufv_operations.ufv_variations_reverse(v)
+v_r = ufv_operations.ufv_coordinates_reverse(v)
 
 v_g = utv_operations.utv_oblique_gauge_projection(frame_r, v_r)
 print(utv_operations.utv_gauge_residual(frame_r, v_g) < 1e-12)
@@ -593,23 +593,23 @@ Everything used on this page.
 [`allclose`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.allclose)
 
 Weights: [`T3Weights.reverse`](#t3toolbox.tucker_tensor_train.T3Weights.reverse),
-[`T3FrameWeights.reverse`](#t3toolbox.frame_variations_format.T3FrameWeights.reverse)
+[`T3FrameWeights.reverse`](#t3toolbox.tangent_vectors.T3FrameWeights.reverse)
 
-Tangent vectors: [`T3Tangent.reverse`](#t3toolbox.frame_variations_format.T3Tangent.reverse),
-[`T3Tangent.is_gauged`](#t3toolbox.frame_variations_format.T3Tangent.is_gauged),
-[`T3Tangent.to_t3`](#t3toolbox.frame_variations_format.T3Tangent.to_t3),
-[`T3Frame.reverse`](#t3toolbox.frame_variations_format.T3Frame.reverse),
-[`T3BasePoint.reverse`](#t3toolbox.frame_variations_format.T3BasePoint.reverse),
+Tangent vectors: [`T3Tangent.reverse`](#t3toolbox.tangent_vectors.T3Tangent.reverse),
+[`T3Tangent.is_gauged`](#t3toolbox.tangent_vectors.T3Tangent.is_gauged),
+[`T3Tangent.to_t3`](#t3toolbox.tangent_vectors.T3Tangent.to_t3),
+[`T3Frame.reverse`](#t3toolbox.tangent_vectors.T3Frame.reverse),
+[`T3BasePoint.reverse`](#t3toolbox.tangent_vectors.T3BasePoint.reverse),
 [`MANIFOLD.base_point`](#t3toolbox.manifold.ManifoldGeometry.base_point),
 [`MANIFOLD.randn`](#t3toolbox.manifold.ManifoldGeometry.randn),
 [`MANIFOLD.norm`](#t3toolbox.manifold.ManifoldGeometry.norm),
 [`MANIFOLD.riesz`](#t3toolbox.manifold.ManifoldGeometry.riesz),
-[`T3Tangent.gauged`](#t3toolbox.frame_variations_format.T3Tangent.gauged),
+[`T3Tangent.gauged`](#t3toolbox.tangent_vectors.T3Tangent.gauged),
 [`unsafe`](#t3toolbox.safety.unsafe),
-[`UT3Tangent.reverse`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.reverse),
-[`UT3Tangent.to_ut3`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.to_ut3),
-[`UT3Frame.reverse`](#t3toolbox.uniform_frame_variations_format.UT3Frame.reverse),
-[`UT3Tangent.gauged`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.gauged)
+[`UT3Tangent.reverse`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.reverse),
+[`UT3Tangent.to_ut3`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3),
+[`UT3Frame.reverse`](#t3toolbox.uniform_tangent_vectors.UT3Frame.reverse),
+[`UT3Tangent.gauged`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.gauged)
 
 Backend, ragged. [`t3_operations`](#t3toolbox.backend.algebra.t3_operations):
 [`t3_segment`](#t3toolbox.backend.algebra.t3_operations.t3_segment),
@@ -634,7 +634,7 @@ Backend, uniform. [`ut3_operations`](#t3toolbox.backend.algebra.ut3_operations):
 [`ut3_to_dense`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_dense).
 [`ufv_operations`](#t3toolbox.backend.algebra.ufv_operations):
 [`ufv_frame_reverse`](#t3toolbox.backend.algebra.ufv_operations.ufv_frame_reverse),
-[`ufv_variations_reverse`](#t3toolbox.backend.algebra.ufv_operations.ufv_variations_reverse).
+[`ufv_coordinates_reverse`](#t3toolbox.backend.algebra.ufv_operations.ufv_coordinates_reverse).
 [`utv_operations`](#t3toolbox.backend.algebra.utv_operations):
 [`utv_oblique_gauge_projection`](#t3toolbox.backend.algebra.utv_operations.utv_oblique_gauge_projection),
 [`utv_gauge_residual`](#t3toolbox.backend.algebra.utv_operations.utv_gauge_residual),

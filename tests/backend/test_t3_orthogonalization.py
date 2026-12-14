@@ -114,8 +114,8 @@ class TestUpOrthogonalizeTtCores(unittest.TestCase):
     def setUp(self):
         np.random.seed(0)
 
-    def test_variation_outer_split(self):
-        # (variations, outer) represent the same tensor; the outer cores are up-orthonormal
+    def test_coordinate_outer_split(self):
+        # (coordinates, outer) represent the same tensor; the outer cores are up-orthonormal
         for shape, tr, ttr in STRUCTS:
             for ss in STACKS:
                 with self.subTest(shape=shape, stack=ss):

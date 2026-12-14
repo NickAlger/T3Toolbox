@@ -40,8 +40,8 @@ import t3toolbox.safety as safety
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
-import t3toolbox.frame_variations_format as bvf
-import t3toolbox.uniform_frame_variations_format as ubv
+import t3toolbox.tangent_vectors as bvf
+import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.backend.sampling.apply as bapply
 import t3toolbox.backend.sampling.entries as bentries
 import t3toolbox.backend.sampling.probing as bprobing
@@ -78,8 +78,8 @@ def _uframe(frame):
     return ubv.UT3Frame.from_t3frame(bvf.T3Frame(*frame))
 
 
-def _utangent(frame, variations):
-    return ubv.UT3Tangent.from_t3tangent(t3m.T3Tangent(bvf.T3Frame(*frame), tuple(variations)))
+def _utangent(frame, coordinates):
+    return ubv.UT3Tangent.from_t3tangent(bvf.T3Tangent(bvf.T3Frame(*frame), tuple(coordinates)))
 
 
 def _upoint(x):
@@ -119,7 +119,7 @@ def _unpacked(kind, z):
 
 def forwards_and_tangents(kind, order):
     """The 36 as ``(name, base, direction, f(base, sample, direction))``: ``base`` 'point' | 'frame', ``direction``
-    None | 'core' | 'variations'; each returns plain arrays (``z`` or ``J x_dot``, ``Y*``)."""
+    None | 'core' | 'coordinates'; each returns plain arrays (``z`` or ``J x_dot``, ``Y*``)."""
     m, o = BACKEND[kind], _o(kind, order)
     T, UT = t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain
     return [
@@ -129,8 +129,8 @@ def forwards_and_tangents(kind, order):
         ('TuckerTensorTrain.%s' % kind, 'point', None, lambda b, s, p: getattr(T(*b), kind)(s, **o)),
         ('UniformTuckerTensorTrain.%s' % kind, 'point', None,
          lambda b, s, p: _ragged(getattr(_upoint(b), kind)(_pv(s, order), **o))),
-        ('tv_%s' % kind, 'frame', 'variations', lambda b, s, p: getattr(m, 'tv_%s' % kind)(b, p, s, **o)),
-        ('utv_%s' % kind, 'frame', 'variations',
+        ('tv_%s' % kind, 'frame', 'coordinates', lambda b, s, p: getattr(m, 'tv_%s' % kind)(b, p, s, **o)),
+        ('utv_%s' % kind, 'frame', 'coordinates',
          lambda b, s, p: _unpacked(kind, getattr(utvs, 'utv_%s' % kind)(_uframe(b).data, _utangent(b, p)._variations,
                                                                          _packed(s, order), **o))),
         ('t3_%s_corewise_tangent' % kind, 'point', 'core',
@@ -138,9 +138,9 @@ def forwards_and_tangents(kind, order):
         ('ut3_%s_corewise_tangent' % kind, 'point', 'core',
          lambda b, s, p: _unpacked(kind, getattr(ut3s, 'ut3_%s_corewise_tangent' % kind)(
              _upoint(b).data, _packed(s, order), _upoint(p).data[:2], **o))),
-        ('T3Tangent.%s' % kind, 'frame', 'variations',
-         lambda b, s, p: getattr(t3m.T3Tangent(bvf.T3Frame(*b), tuple(p)), kind)(s, **o)),
-        ('UT3Tangent.%s' % kind, 'frame', 'variations',
+        ('T3Tangent.%s' % kind, 'frame', 'coordinates',
+         lambda b, s, p: getattr(bvf.T3Tangent(bvf.T3Frame(*b), tuple(p)), kind)(s, **o)),
+        ('UT3Tangent.%s' % kind, 'frame', 'coordinates',
          lambda b, s, p: _ragged(getattr(_utangent(b, p), kind)(_pv(s, order), **o))),
         ('TuckerTensorTrain.%s_corewise_tangent' % kind, 'point', 'core',
          lambda b, s, p: getattr(T(*b), '%s_corewise_tangent' % kind)(s, _cwd.direction(T(*b), p), **o)),
@@ -158,8 +158,8 @@ class Fixture(unittest.TestCase):
         self.x = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT)
         self.frame = t3m.MANIFOLD.base_point(self.x).frame.data
         self.centers = t3m.MANIFOLD.base_point(self.x).centers
-        zero = t3m.T3Tangent.zeros(t3m.MANIFOLD.base_point(self.x).frame).coordinates
-        self.variations = (tuple(self.rng.standard_normal(V.shape) for V in zero[0]),
+        zero = bvf.T3Tangent.zeros(t3m.MANIFOLD.base_point(self.x).frame).coordinates
+        self.coordinates = (tuple(self.rng.standard_normal(V.shape) for V in zero[0]),
                            tuple(self.rng.standard_normal(H.shape) for H in zero[1]))
         self.core = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT).data
         self.law = InputLaw([0.5 + 1.5 * self.rng.random(n) for n in SHAPE])
@@ -190,8 +190,8 @@ class TestTheForwardsAndTangents(Fixture):
                     s = np.stack(s)                     # the uniform layer's index stays one (d,)+W array until K4, K5
                 b = self.frame if base == 'frame' else self.x.data
                 moved_b = law.frame(b) if base == 'frame' else law.tucker(b)
-                p = {'variations': self.variations, 'core': self.core, None: None}[direction]
-                moved_p = {'variations': law.variations, 'core': law.tucker, None: lambda v: None}[direction](p)
+                p = {'coordinates': self.coordinates, 'core': self.core, None: None}[direction]
+                moved_p = {'coordinates': law.coordinates, 'core': law.tucker, None: lambda v: None}[direction](p)
                 moved_s = s if kind == 'entries' else law.inputs(s)
                 with self.subTest(kind=kind, function=name):
                     with safety.unsafe():
@@ -208,7 +208,7 @@ class TestTheForwardsAndTangents(Fixture):
                 for name, base, direction, f in forwards_and_tangents(kind, order):
                     s = self.sample(kind, order)
                     b = self.frame if base == 'frame' else self.x.data
-                    p = {'variations': self.variations, 'core': self.core, None: None}[direction]
+                    p = {'coordinates': self.coordinates, 'core': self.core, None: None}[direction]
                     with self.subTest(order=order, kind=kind, function=name):
                         with safety.unsafe():
                             assert_law(self, f, (b, s, p), (b, law.inputs(s), p), law.P, rtol=1e-11)
@@ -376,14 +376,14 @@ class TestTheOracle(Fixture):
         dot = (tuple(self.rng.standard_normal(D.shape) for D in self.frame[0]),
                tuple(self.rng.standard_normal(L.shape) for L in self.frame[2])) if base_name == 'frame' else self.core
         if base_name == 'frame':
-            return dict(variations=self.variations, core_directions=dot)
+            return dict(coordinates=self.coordinates, core_directions=dot)
         return dict(core_directions=dot)
 
     @staticmethod
     def moved_directions(law, directions):
         out = {}
         for key, value in directions.items():
-            out[key] = law.variations(value) if key == 'variations' else law.tucker(value)
+            out[key] = law.coordinates(value) if key == 'coordinates' else law.tucker(value)
         return out
 
     def test_the_input_law(self):
@@ -395,7 +395,7 @@ class TestTheOracle(Fixture):
             base = self.frame if base_name == 'frame' else self.x.data
             moved_base = law.frame(base) if base_name == 'frame' else law.tucker(base)
             centers = self.centers if base_name == 'frame' else None
-            moved_centers = law.variations(centers) if base_name == 'frame' else None
+            moved_centers = law.coordinates(centers) if base_name == 'frame' else None
             directions = self.directions(base_name)
             drawn_index = None if kind != 'entries' else tuple(m[self.INDICES] for m in sample)
             meas = self.measurement(kind, drawn_index)
@@ -468,7 +468,7 @@ class TestTheEngineTypeColumn(Fixture):
                 self.assertEqual(flipped, kind.endswith('flipped'))
 
     def engine(self, kind, base_name, order, names):
-        directions = dict(variations=self.variations,
+        directions = dict(coordinates=self.coordinates,
                           core_directions=(tuple(self.rng.standard_normal(D.shape) for D in self.frame[0]),
                                            tuple(self.rng.standard_normal(L.shape) for L in self.frame[2]))) \
             if base_name == 'frame' else dict(core_directions=self.core)
@@ -520,7 +520,7 @@ class TestTheEngineTypeColumn(Fixture):
             moved_base = law.frame(base) if base_name == 'frame' else law.tucker(base)
             moved_dd = TestTheOracle.moved_directions(law, dd)
             centers = self.centers if base_name == 'frame' else None
-            moved_centers = law.variations(centers) if base_name == 'frame' else None
+            moved_centers = law.coordinates(centers) if base_name == 'frame' else None
             out = run(base, centers, sample, y, weight, dd)
             moved = run(moved_base, moved_centers, law.inputs(sample), meas(y), dual(weight), moved_dd)
             for name, a, b in zip(names, out, moved):
@@ -692,8 +692,8 @@ class TestTheLegs(unittest.TestCase):
         self.assertLess(_rel(tv_operations.tv_to_dense(frame2, (V2, H2)), tv_operations.tv_to_dense(frame, (V, H))), 1e-11)
 
         scalars = {'f', 'r_block_sumsq', 'Jp_norm_sq'}
-        cases = (('_manifold', frame, frame2, dict(variations=(V, H), centers=centers),
-                  dict(variations=(V2, H2), centers=centers2)),
+        cases = (('_manifold', frame, frame2, dict(coordinates=(V, H), centers=centers),
+                  dict(coordinates=(V2, H2), centers=centers2)),
                  ('_manifold', frame, frame2, dict(core_directions=(D_dot, G_dot), centers=centers),
                   dict(core_directions=(D_dot2, G_dot2), centers=centers2)),
                  ('_corewise', (frame[0], frame[2]), (frame2[0], frame2[2]),

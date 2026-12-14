@@ -167,7 +167,7 @@ it and sums over those bonds, which is rarely what you want; pass `None`.
 
 ## Frames of open tensors
 
-With a leg open, [`t3_orthogonal_representations`](#t3toolbox.frame_variations_format.t3_orthogonal_representations)
+With a leg open, [`t3_orthogonal_representations`](#t3toolbox.tangent_vectors.t3_orthogonal_representations)
 returns a frame of the tensor with that leg as an axis: every core is orthonormal as a 3-tensor, and every center
 alone in its slot is the open tensor.
 
@@ -183,7 +183,7 @@ them are 1.
 ```python
 >>> import numpy as np
 >>> import t3toolbox.tucker_tensor_train as t3
->>> import t3toolbox.frame_variations_format as bvf
+>>> import t3toolbox.tangent_vectors as bvf
 >>> np.random.seed(0)
 >>> x = t3.TuckerTensorTrain.randn((5, 6, 7), (3, 4, 1), (2, 3, 2, 5))
 >>> p = bvf.t3_orthogonal_representations(x, left_boundary=None, right_boundary=None)
@@ -217,9 +217,9 @@ It is a structural check: it raises in every mode, safe or not. The functions un
 `MANIFOLD.inner`, `norm`, `riesz`, `project_ambient`, `transport`, `randn` (not with `entrywise=True`, whose
 white noise does not depend on the legs), and the same on
 `shared(MANIFOLD, s)` with `project_tied`; a tangent's `gauged`, `gauge_residual`, `is_gauged`, `normalized`,
-`allclose`; a cotangent's `pair` and `allclose`; a frame's `get_minimal_ranks`, `get_tangent_space_dimension`,
-`has_structurally_minimal_ranks`, `has_numerically_minimal_ranks` (the properties `minimal_ranks`,
-`has_minimal_ranks` and `tangent_space_dimension` are these with the default). With two operands
+`allclose`; a cotangent's `pair` and `allclose`; a frame's `minimal_ranks`, `tangent_space_dimension`,
+`has_minimal_ranks`, `has_numerically_minimal_ranks` (a tensor's `minimal_ranks` and `has_minimal_ranks` do not
+raise: they read only whether a leg is open). With two operands
 (`project_ambient(frame, z)`, `transport(v, frame)`): with `'ones'` the frame's leg has size 1 and a leg of `z` or
 `v` of any size is closed with ones; with `None` the leg is open on both and the sizes must agree. A dense `z` then
 has the open legs as axes, the left one first and the right one last, as `to_dense` returns them.
@@ -247,15 +247,15 @@ ValueError: ManifoldGeometry.inner: the left boundary leg has size 2, and left_b
 ```
 
 The optimizers and the local model take no boundary arguments. A start given as a T3 has its legs closed with ones,
-as `base_point` does by default: they fit the tensor closed with ones. A start given as a base point (`start_frame=`,
-`local_model(frame=)`) must have boundary legs of size 1, since closing a frame changes it: squash the T3 first
+as `base_point` does by default: they fit the tensor closed with ones. A start given as a base point (`start_base_point=`,
+`local_model(base_point=)`) must have boundary legs of size 1, since closing a frame changes it: squash the T3 first
 (`x.squash_tails()`) and make its base point.
 
 ## Squashing a frame or a tangent
 
-`squash_tails(left_boundary, right_boundary)` on a [`T3Frame`](#t3toolbox.frame_variations_format.T3Frame.squash_tails),
-a [`T3BasePoint`](#t3toolbox.frame_variations_format.T3BasePoint.squash_tails) or a
-[`T3Tangent`](#t3toolbox.frame_variations_format.T3Tangent.squash_tails) contracts the vectors into every core that
+`squash_tails(left_boundary, right_boundary)` on a [`T3Frame`](#t3toolbox.tangent_vectors.T3Frame.squash_tails),
+a [`T3BasePoint`](#t3toolbox.tangent_vectors.T3BasePoint.squash_tails) or a
+[`T3Tangent`](#t3toolbox.tangent_vectors.T3Tangent.squash_tails) contracts the vectors into every core that
 carries the tensor's legs: `L[0]`, `U[0]` and the slot `H[0]` (`Hc[0]` of a base point) on the left, `R[d-1]`,
 `U[d-1]` and `H[d-1]` on the right. The closed tensor does not change: `v.squash_tails(a, b).to_dense()` is
 `v.to_dense(a, b)`, and a squashed base point's centers are the centers of the closed point. The far legs are

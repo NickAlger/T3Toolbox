@@ -7,7 +7,7 @@ import oracle as O
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
-import t3toolbox.uniform_frame_variations_format as ubv
+import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.corewise_vectors as cv
 import t3toolbox.fitting as fitting
 import t3toolbox.backend.sampling.jets as jets
@@ -132,7 +132,7 @@ def coordinate_dot(a, b):
 def as_vector(geom, model, c):
     """A model's covector as the vector that represents it (the geometry's Riesz map)."""
     if isinstance(geom, t3m.SharedManifoldGeometry):
-        return geom.riesz(model._base_point, c, shared_data=model.backend.geom_aux)
+        return geom.riesz(model.base_point, c, shared_data=model.backend.geom_aux)
     return geom.riesz(c)
 
 
@@ -170,7 +170,7 @@ def run_case(d, rep, geom_name, shared, kind, order, wspec, regspec, W, seed):
     # tangents at the model frame
     junk = {} if rep == 'ragged' else {'zero_padding': False}   # uniform: the raw draw in the padding
     ragged_manifold = geom_name == 'manifold'      # (either layer: the manifold's randn is gauged already)
-    at = geom.base_point(pt) if ragged_manifold and shared else model.frame   # the shared one draws at a point
+    at = geom.base_point(pt) if ragged_manifold and shared else (model.frame if ragged_manifold else model.base_point)   # the shared one at a point
     p = geom.randn(at, **junk)
     q = geom.randn(at, **junk)
     Pp, Pq = p, q            # randn draws in the (tied, on the manifold gauged) space already

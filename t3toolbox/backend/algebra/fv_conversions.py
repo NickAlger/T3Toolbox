@@ -2,11 +2,11 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""Raw-data (frame, variations) conversions for the ragged layer.
+"""Raw-data (frame, coordinates) conversions for the ragged layer.
 
-``t3_orthogonal_representations`` factors t3 data into the orthogonal frame + gauged variations
+``t3_orthogonal_representations`` factors t3 data into the orthogonal frame + gauged coordinates
 (data-level twin of the frontend function); ``fv_to_t3`` reconstructs the SINGLE term selected
-by a frame/variations pairing -- not the tangent sum (that is ``tv_operations.tv_to_t3``;
+by a frame/coordinates pairing -- not the tangent sum (that is ``tv_operations.tv_to_t3``;
 same-looking near-twins, different math).
 """
 import numpy as np
@@ -62,14 +62,14 @@ def fv_to_t3(
                 NDArray,  # right_tt_supercore
             ], # uniform
         ],
-        variations: typ.Union[
+        coordinates: typ.Union[
             typ.Tuple[
-                typ.Tuple[NDArray, ...],  # tucker_variations
-                typ.Tuple[NDArray, ...],  # tt_variations
+                typ.Tuple[NDArray, ...],  # tucker_coordinates
+                typ.Tuple[NDArray, ...],  # tt_coordinates
             ], # ragged
             typ.Tuple[
-                NDArray,  # tucker_variations_supercore
-                NDArray,  # tt_variations_supercore
+                NDArray,  # tucker_coordinates_supercore
+                NDArray,  # tt_coordinates_supercore
             ], # uniform
         ],
 ) -> typ.Union[
@@ -82,13 +82,13 @@ def fv_to_t3(
         NDArray, # tt_supercore
     ], # uniform
 ]:
-    '''Convert ith frame-variation representation to TuckerTensorTrain.
+    '''Convert ith frame-coordinate representation to TuckerTensorTrain.
     '''
     down_tucker_cores, up_tt_cores, left_tt_cores, right_tt_cores = frame
-    tucker_variations, tt_variations = variations
+    tucker_coordinates, tt_coordinates = coordinates
 
     is_uniform = is_ndarray(down_tucker_cores)
-    xnp, _, _ = get_backend(True, tree_contains_jax((frame, variations)))
+    xnp, _, _ = get_backend(True, tree_contains_jax((frame, coordinates)))
 
     use_tt_coord, ii = index
 
@@ -96,7 +96,7 @@ def fv_to_t3(
         x_tucker_cores = down_tucker_cores
 
         LL = left_tt_cores[:ii]
-        H = tt_variations[ii]
+        H = tt_coordinates[ii]
         RR = right_tt_cores[ii+1:]
         if is_uniform:
             x_tt_cores = xnp.concatenate([LL, H.reshape((1,)+H.shape), RR])
@@ -104,7 +104,7 @@ def fv_to_t3(
             x_tt_cores = tuple(LL) + (H,) + tuple(RR)
     else:
         left_DD = down_tucker_cores[:ii]
-        V = tucker_variations[ii]
+        V = tucker_coordinates[ii]
         right_DD = down_tucker_cores[ii+1:]
         if is_uniform:
             x_tucker_cores = xnp.concatenate([left_DD, V.reshape((1,)+V.shape), right_DD])
@@ -208,8 +208,8 @@ def t3_orthogonal_representations(
             typ.Tuple[NDArray,...], # right_tt_cores
         ],
         typ.Tuple[
-            typ.Tuple[NDArray,...], # tucker_variations
-            typ.Tuple[NDArray,...], # tt_variations
+            typ.Tuple[NDArray,...], # tucker_coordinates
+            typ.Tuple[NDArray,...], # tt_coordinates
         ],
     ], # ragged
     typ.Tuple[
@@ -220,8 +220,8 @@ def t3_orthogonal_representations(
             NDArray,  # right_tt_supercore
         ],
         typ.Tuple[
-            NDArray,  # tucker_variations_supercore
-            NDArray,  # tt_variations_supercore
+            NDArray,  # tucker_coordinates_supercore
+            NDArray,  # tt_coordinates_supercore
         ],
     ],  # uniform
 ]:
@@ -303,28 +303,28 @@ def t3_orthogonal_representations(
     if uniform_masks is not None:
         down_masks = prefix_mask(down_r, down_tucker_cores.shape[-2])
 
-    # Sweep right-to-left, generating tt_variations H, and right orthogonal tt_cores R
+    # Sweep right-to-left, generating tt_coordinates H, and right orthogonal tt_cores R
     if uniform_masks is None:
-        right_tt_cores, tt_variations = orth.tt_right_orthogonalize(
-            left_tt_cores, return_variation_cores=True,
+        right_tt_cores, tt_coordinates = orth.tt_right_orthogonalize(
+            left_tt_cores, return_coordinate_cores=True,
         )
     else:
-        right_tt_cores, tt_variations = orth.tt_right_orthogonalize(   # executed as a LEFT sweep on
-            left_tt_cores, return_variation_cores=True,                # the reversed chain
+        right_tt_cores, tt_coordinates = orth.tt_right_orthogonalize(  # executed as a LEFT sweep on
+            left_tt_cores, return_coordinate_cores=True,               # the reversed chain
             pad_masks=uniform_orth._tt_left_sweep_pad_masks(
                 left_masks[::-1], down_masks[::-1], right_r[::-1]),
         )
 
-    # Up-orthogonalize the TT cores to get the up store U (up_tt_cores) and tucker_variations V
+    # Up-orthogonalize the TT cores to get the up store U (up_tt_cores) and tucker_coordinates V
     if uniform_masks is None:
-        tucker_variations, up_tt_cores = up_orthogonalize_tt_cores(
-            (down_tucker_cores, tt_variations),
+        tucker_coordinates, up_tt_cores = up_orthogonalize_tt_cores(
+            (down_tucker_cores, tt_coordinates),
         )
     else:
-        r_now = tt_variations.shape[-1]
+        r_now = tt_coordinates.shape[-1]
         kron_ab = left_masks[:-1][..., :, None] & right_masks[1:][..., None, :]    # (d,)+stack+(rL,rR)
-        tucker_variations, up_tt_cores = uniform_orth.up_orthogonalize_tt_supercores(
-            down_tucker_cores, tt_variations,
+        tucker_coordinates, up_tt_cores = uniform_orth.up_orthogonalize_tt_supercores(
+            down_tucker_cores, tt_coordinates,
             row_mask=kron_ab.reshape(kron_ab.shape[:-2] + (-1,)), col_mask=down_masks,
             out_mask=prefix_mask(up_r, min(r_now * r_now, down_tucker_cores.shape[-2])))
 
@@ -332,13 +332,13 @@ def t3_orthogonal_representations(
     # centers themselves). The right one runs as a left step on the reversed core.
     reverse_core = lambda G: G.swapaxes(-3, -1)
     if uniform_masks is None:
-        last_left = _end_core(tt_variations[-1])
-        first_right = reverse_core(_end_core(reverse_core(tt_variations[0])))
+        last_left = _end_core(tt_coordinates[-1])
+        first_right = reverse_core(_end_core(reverse_core(tt_coordinates[0])))
     else:
         kron = lambda m1, m2: (m1[..., :, None] & m2[..., None, :]).reshape(m1.shape[:-1] + (-1,))
-        last_left = _end_core(tt_variations[-1], (kron(left_masks[-2], down_masks[-1]), bond_masks[-1],
+        last_left = _end_core(tt_coordinates[-1], (kron(left_masks[-2], down_masks[-1]), bond_masks[-1],
                                                   prefix_mask(left_r[-1], r_u)))
-        first_right = reverse_core(_end_core(reverse_core(tt_variations[0]), (
+        first_right = reverse_core(_end_core(reverse_core(tt_coordinates[0]), (
             kron(right_masks[1], down_masks[0]), bond_masks[0], prefix_mask(right_r[0], r_u))))
     if is_uniform:
         xnp, _, _ = get_backend(True, tree_contains_jax((left_tt_cores, right_tt_cores)))
@@ -349,5 +349,5 @@ def t3_orthogonal_representations(
         right_tt_cores = (first_right,) + tuple(right_tt_cores[1:])
 
     frame = (down_tucker_cores, up_tt_cores, left_tt_cores, right_tt_cores)
-    variation = (tucker_variations, tt_variations)
-    return frame, variation
+    coordinate = (tucker_coordinates, tt_coordinates)
+    return frame, coordinate

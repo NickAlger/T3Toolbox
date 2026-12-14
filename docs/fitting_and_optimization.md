@@ -178,7 +178,7 @@ True
 `'probe'`) and the jet shape `order` are the oracle's; the sample, the data and an optional weight (§4.6) the batch's.
 The model is generic over the geometry — pass `t3m.MANIFOLD` or `t3m.COREWISE`. On a manifold geometry steps are
 `T3Tangent`s at `model.frame` and the gradient and the Hessian products are `T3Cotangent`s there (each member that
-takes a step reads the vector, whatever coordinates represent it); on a corewise one `model.frame` is the point, steps
+takes a step reads the vector, whatever coordinates represent it); on a corewise one `model.base_point` is the point (the model has no frame), steps
 are `T3CorewiseTangent`s and the gradient and the Hessian products `T3CorewiseCotangent`s. The build
 queries the oracle once and keeps what it computed, so an inner CG does not repeat the sweep per matvec.
 
@@ -301,13 +301,13 @@ submanifold, `shared(COREWISE, sharing)` to tied cores, and every optimizer work
   `MANIFOLD`/`COREWISE`, and a custom geometry need only accept and ignore `aux=None`. It is
   carried as a leaf on `backend.optimization.optimizers.LocalModel` (`geom_aux`) and on `fitting.LocalModel`
   (`geometry_aux`) — [`contributor/precompute_and_caching.md`](contributor/precompute_and_caching.md). One more member is
-  **optional** (looked up duck-typed): `zero_point_frame(frame)`, the canonical frame at the zero tensor with zero
+  **optional** (looked up duck-typed): `zero_base_point(frame)`, the canonical frame at the zero tensor with zero
   centers, where the default Newton reference is evaluated (§5). The manifold geometries define it, the corewise
   ones return `None`, and a custom geometry without it gets the warm-start reference. Three more optional members
   serve a start frame after a rank increase ([`aligned_padded_frame.md`](aligned_padded_frame.md)), defined on the
   manifold geometries only: `with_frame(frame)`, the geometry at a frame's structure;
   `require_frame_structure(x_cores, frame)`, a structural check from integers and held masks (needed by
-  `local_model(frame=)` and `start_frame`); and `aligned_padded_frame(x0, x_old, project, hint, ...)`, the frame of
+  `local_model(base_point=)` and `start_base_point`); and `aligned_padded_frame(x0, x_old, project, hint, ...)`, the frame of
   `x0` aligned with a hint (needed by `padded_from` and `g0_reference='cone'`). An absent member raises a
   `ValueError` naming it, only when its feature is asked for. The exact Hessian
   (§4.12) needs four more, checked only when `hessian='exact'` asks for them: `curvature_precompute`, `lift`,
@@ -1170,7 +1170,7 @@ repo, maintainer-local):
   |---|---|
   | `None` (default) | the geometry's own: `'zero'` on `MANIFOLD` and its shared wrappers, `'warm_start'` on the corewise geometries |
   | `'zero'` | the gradient norm at the **zero tensor of `x0`'s ranks** (one extra sweep and transpose per run) |
-  | `'warm_start'` | the initial gradient norm `‖g(x0)‖` — the 2026.2.0 default; with a start frame (`start_frame` / `padded_from`), `‖g‖` at that frame |
+  | `'warm_start'` | the initial gradient norm `‖g(x0)‖` — the 2026.2.0 default; with a start base point (`start_base_point` / `padded_from`), `‖g‖` at its frame |
   | `'cone'` | the gradient norm at the zero tensor of `x0`'s ranks on the frame **aligned with the data gradient there** (options `cone_*`), like-for-like with the gradient norms the stop compares; use it with a looser `gtol_rel` (about `1e-4`). Manifold geometries only; [`aligned_padded_frame.md`](aligned_padded_frame.md) |
 
   *Why the zero tensor.* After a warm start — a zero-padded `resize` in rank continuation — the initial
@@ -1199,8 +1199,8 @@ repo, maintainer-local):
     its factor at rank `r + 1`, and is unchanged when another mode's rank grows.
 
   *The start frame after a rank increase.* `newton_cg(..., padded_from=x_old)` starts from the frame of `x0`
-  (`x_old` zero-padded) whose new directions are aligned with the misfit gradient, and `start_frame=F` starts from
-  a frame you built; `cone_max_passes=0` / `padded_max_passes=0` use the hint-free padded frame instead. The
+  (`x_old` zero-padded) whose new directions are aligned with the misfit gradient, and `start_base_point=P` starts from
+  a base point you built; `cone_max_passes=0` / `padded_max_passes=0` use the hint-free padded frame instead. The
   `'cone'` reference with zero passes is measured at a different frame from `'zero'`'s, so the two differ. See
   [`aligned_padded_frame.md`](aligned_padded_frame.md).
 

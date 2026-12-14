@@ -24,7 +24,7 @@ import t3toolbox.backend.sampling.packing as packing
 import t3toolbox.backend.sampling.sampling_variables as sv
 import t3toolbox.manifold as t3m
 import t3toolbox.tucker_tensor_train as t3
-import t3toolbox.uniform_frame_variations_format as ubv
+import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.uniform_tucker_tensor_train as ut3
 
 

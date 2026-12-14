@@ -30,7 +30,7 @@ c[0] -= 1.0
 
 print(t3t.manifold.manifold_dim(x.structure), c.size)
 
-us = t3t.MANIFOLD.randn(frame, stack_shape=(4,))
+us = t3t.MANIFOLD.randn(frame, tangent_stack_shape=(4,))
 us_again = t3t.T3Tangent.from_vector(us.to_vector(), frame, tangent_stack_shape=(4,))
 print(us.to_vector().shape, np.allclose(us_again.to_dense(), us.to_dense()))
 

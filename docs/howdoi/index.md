@@ -67,7 +67,7 @@ and backend), and every section is a complete program you can download and run.
 - [flatten uniform objects](outside_tools.md#uniform-objects)
 - [use the objects as jax pytrees](outside_tools.md#pytrees-for-jax), and
   [take an optax step](outside_tools.md#an-optax-step)
-- do it with the backend functions, for [ragged](outside_tools.md#backend-ragged-cores-and-variations)
+- do it with the backend functions, for [ragged](outside_tools.md#backend-ragged-cores-and-coordinates)
   or [uniform](outside_tools.md#backend-uniform-supercores) data
 
 ## Compute
@@ -167,8 +167,8 @@ and backend), and every section is a complete program you can download and run.
   [transport to another tangent space](tangent_vectors.md#transport)
 - [choose between the `MANIFOLD` and `COREWISE` geometries](tangent_vectors.md#the-two-geometries)
 - do the same with [uniform tangent vectors](tangent_vectors.md#uniform-tangent-vectors), or with
-  the backend functions for [ragged](tangent_vectors.md#backend-ragged-frames-and-variations) or
-  [uniform](tangent_vectors.md#backend-uniform-frames-and-variations) data
+  the backend functions for [ragged](tangent_vectors.md#backend-ragged-frames-and-coordinates) or
+  [uniform](tangent_vectors.md#backend-uniform-frames-and-coordinates) data
 
 **... weight a Tucker tensor train or a tangent vector?** → [Weights](weights.md)
 
@@ -192,7 +192,7 @@ and backend), and every section is a complete program you can download and run.
 - do the same with [stacked T3s](shared_factors.md#stacked-tucker-tensor-trains) or
   [uniform T3s](shared_factors.md#uniform-tucker-tensor-trains)
 - do it all with the backend functions, for [T3s](shared_factors.md#ragged-cores),
-  [tangent vectors](shared_factors.md#ragged-frames-and-variations) or
+  [tangent vectors](shared_factors.md#ragged-frames-and-coordinates) or
   [uniform data](shared_factors.md#uniform-supercores-and-frames)
 
 ## NumPy, JAX and jit

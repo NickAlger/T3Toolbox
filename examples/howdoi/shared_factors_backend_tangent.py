@@ -5,7 +5,7 @@ https://nickalger.github.io/T3Toolbox/howdoi/shared_factors.html
 (source: docs/howdoi/shared_factors.md). GENERATED from that page; edit the page, not this file.
 """
 
-# --- Ragged frames and variations ---
+# --- Ragged frames and coordinates ---
 
 import numpy as np
 import t3toolbox as t3t
@@ -23,9 +23,9 @@ frame, centers = t3_orthogonal_representations(x)
 sd = sharing.fv_shared_frame_data(frame, centers, groups)
 print([s.shape for s in sd.svd_s])
 
-g = fv_operations.fv_variations_randn(fv_operations.fv_variation_shapes(frame))  # untied, not gauged
+g = fv_operations.fv_coordinates_randn(fv_operations.fv_coordinate_shapes(frame)) # untied, not gauged
 u = tv_operations.tv_orthogonal_gauge_projection(frame, g, shared_data=sd)
-print(sharing.fv_tied_variations_residual(g, sd) > 0.1, sharing.fv_tied_variations_residual(u, sd) < 1e-12)
+print(sharing.fv_tied_coordinates_residual(g, sd) > 0.1, sharing.fv_tied_coordinates_residual(u, sd) < 1e-12)
 print(tv_operations.tv_gauge_residual(frame, u) < 1e-12)
 
 step = (tuple(0.1 * V for V in u[0]), tuple(0.1 * H for H in u[1]))
@@ -38,10 +38,10 @@ print(shifted[0][0] is shifted[0][1], np.allclose(t3_to_dense(shifted), t3_to_de
 
 y = t3t.TuckerTensorTrain.randn((10, 10, 12), (2, 2, 2), (1, 2, 2, 1)).data
 p = tv_operations.tv_project_t3_onto_tangent_space(frame, y, shared_data=sd)
-print(sharing.fv_tied_variations_residual(p, sd) < 1e-12)
+print(sharing.fv_tied_coordinates_residual(p, sd) < 1e-12)
 
 gc = (tuple(np.random.randn(*B.shape) for B in x[0]), tuple(np.random.randn(*G.shape) for G in x[1]))
-c = sharing.fv_share_tucker_variations_corewise(gc, groups)
+c = sharing.fv_share_tucker_coordinates_corewise(gc, groups)
 print(np.allclose(c[0][0], c[0][1]))
 
 x_c = sharing.t3_tie_tucker_factors(cw.corewise_add(x, c), labels)

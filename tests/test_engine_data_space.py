@@ -184,14 +184,14 @@ class TestAgainstTheReference(unittest.TestCase):
                 with self.subTest(pattern=pattern, y_constant_in_W=y_constant, **labels):
                     got = dict(zip(self.PLAIN + self.WITH_K, sv.sampling_variables(
                         kind, P.frame, sample, self.PLAIN + self.WITH_K, order=case.order, y=y_arg, **reference,
-                        variations=(V2, H2), core_directions=(D2, L2), centers=P.centers)))
+                        coordinates=(V2, H2), core_directions=(D2, L2), centers=P.centers)))
                     arguments = dict(y=y_arg, centers=P.centers, **reference)
                     for name in self.PLAIN:
                         expected = getattr(sdef, name)(kind, P.frame, sample, None, case.order, **arguments)
                         for a, b in zip(leaves(got[name]), leaves(expected)):
                             self.assertLessEqual(defs.relative_error(a, b), defs.TOL, name)
                     for k in range(2):
-                        directions = dict(variations=([V[k] for V in V2], [H[k] for H in H2]),
+                        directions = dict(coordinates=([V[k] for V in V2], [H[k] for H in H2]),
                                           core_directions=([B[k] for B in D2], [G[k] for G in L2]))
                         for name in self.WITH_K:
                             expected = getattr(sdef, name)(kind, P.frame, sample, None, case.order, **arguments,
@@ -380,7 +380,7 @@ class TestAZeroWeightDeletesASample(unittest.TestCase):
         np.random.seed(1)
         x = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT)
         base = t3m.MANIFOLD.base_point(x)
-        frame, centers, variations = base.frame.data, base.centers, None
+        frame, centers, coordinates = base.frame.data, base.centers, None
         V = [rng.standard_normal(np.shape(U)[-2:-1] + (n,)) for U, n in zip(frame[1], SHAPE)]
         H = [rng.standard_normal(np.shape(L)[:-1] + np.shape(R)[-1:]) for L, R in zip(frame[2], frame[3])]
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
@@ -412,11 +412,11 @@ class TestAZeroWeightDeletesASample(unittest.TestCase):
                 for layout, fr, cen, direction, pk in layouts:
                     with self.subTest(kind=kind, order=repr(order), layout=layout):
                         got = sv.sampling_variables(kind, fr, pk(sample, m), names, order=order, y=pk(y),
-                                                    full_weight=pk(of_kind(kind, zeroed)), variations=direction,
+                                                    full_weight=pk(of_kind(kind, zeroed)), coordinates=direction,
                                                     centers=cen)
                         without = sv.sampling_variables(kind, fr, pk(sample_without, m), names, order=order,
                                                         y=pk(y_without), full_weight=pk(weight_without),
-                                                        variations=direction, centers=cen)
+                                                        coordinates=direction, centers=cen)
                         close(self, got, without)
                         (f_kept,) = sv.sampling_variables(kind, fr, pk(sample, m), ('f',), order=order, y=pk(y),
                                                           full_weight=pk(of_kind(kind, per_sample)),
@@ -452,11 +452,11 @@ class TestAZeroBlockDeletesTheBlock(unittest.TestCase):
             names = ('f', 'g', 'Jp_norm_sq', 'JtJp')
             with self.subTest(**labels):
                 got = dict(zip(names, sv.sampling_variables(kind, P.frame, sample, names, order=case.order, y=y,
-                                                            block_weight=zero, variations=(P.V, P.H),
+                                                            block_weight=zero, coordinates=(P.V, P.H),
                                                             centers=P.centers)))
                 reference = dict(y=y, block_weight=restored, full_weight=of_kind(kind, mask), centers=P.centers)
                 for name in names:
-                    extra = dict(variations=(P.V, P.H)) if name in ('Jp_norm_sq', 'JtJp') else {}
+                    extra = dict(coordinates=(P.V, P.H)) if name in ('Jp_norm_sq', 'JtJp') else {}
                     expected = getattr(sdef, name)(kind, P.frame, sample, None, case.order, **reference, **extra)
                     for a, b in zip(leaves(got[name]), leaves(expected)):
                         self.assertLessEqual(defs.relative_error(a, b), defs.TOL, name)
@@ -531,7 +531,7 @@ class TestTheUniformEdgeOfOne(unittest.TestCase):
         base = t3m.MANIFOLD.base_point(x)
         self.frame, self.centers = base.frame.data, base.centers
         self.ufr = ufv_conversions.t3frame_to_ut3frame(self.frame)
-        self.ucenters = ufv_conversions.t3variations_to_ut3variations(self.centers)[:2]
+        self.ucenters = ufv_conversions.t3coordinates_to_ut3coordinates(self.centers)[:2]
 
     def uniform_sample(self, sample, order):
         """The sample packed to the uniform frame's ``N``, for the uniform calls."""
@@ -763,11 +763,11 @@ class TestAHeldSeedIsNotWeighted(unittest.TestCase):
                     (one,) = sv.sampling_variables(kind, self.frame, sample, ('JtJp',), order=order,
                                                    held=sv.HeldVariables(JtJp_seed=seed_k))
                     close(self, ([v[k] for v in V], [h[k] for h in H]), one)
-                other = t3m.MANIFOLD.randn(t3m.MANIFOLD.base_point(self.x).frame, stack_shape=(3,)).coordinates
+                other = t3m.MANIFOLD.randn(t3m.MANIFOLD.base_point(self.x).frame, tangent_stack_shape=(3,)).coordinates
                 with self.assertRaisesRegex(ValueError, r'the held JtJp_seed has the stack of directions K = \(2,\), '
                                                         r'where the directions give K = \(3,\)'):
                     sv.sampling_variables(kind, self.frame, sample, ('JtJp',), order=order, held=held,
-                                          variations=other)
+                                          coordinates=other)
 
     def test_w_tilde_and_a_second_order_c_never_carry_K(self):
         import t3toolbox.backend.sampling.probing as probing

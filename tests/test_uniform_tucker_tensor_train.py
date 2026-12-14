@@ -326,11 +326,11 @@ class TestUniformTuckerTensorTrain(unittest.TestCase):
                     rrl = x2.rank_adjustment_sweep('right_to_left')
                     self.assertLessEqual(relerr(url.to_dense(), rrl.to_dense()), TOL)  # matches ragged
                     self.assertLessEqual(relerr(url.to_dense(), ux2.to_dense()), TOL)  # lossless
-                    self.assertTrue(url.has_minimal_ranks.all())
+                    self.assertTrue(url.has_minimal_ranks().all())
                     self.assertTrue(url.is_right_orthogonal().all())
                     self.assertEqual(self._first_elem_ranks(url, ss), (rrl.tucker_ranks, rrl.tt_ranks))
                     both = url.rank_adjustment_sweep('left_to_right')  # -> minimal, left-orthogonal
-                    self.assertTrue(both.has_minimal_ranks.all())
+                    self.assertTrue(both.has_minimal_ranks().all())
                     self.assertTrue(both.is_left_orthogonal().all())
                     self.assertLessEqual(relerr(both.to_dense(), ux2.to_dense()), TOL)
         with self.assertRaises(ValueError):
@@ -668,7 +668,7 @@ class TestUniformGarbageAndDegenerate(unittest.TestCase):
     def test_d1_degenerates_to_vector(self):
         # A one-mode T3 is a vector in a rank-n subspace; every uniform op must reduce to that case
         # (the uniform squash used to duplicate the single core, breaking everything downstream).
-        import t3toolbox.uniform_frame_variations_format as ufvf
+        import t3toolbox.uniform_tangent_vectors as ufvf
         for ttr, ss in [((1, 1), ()), ((2, 3), ()), ((1, 1), (2,)), ((2, 2), (2, 3))]:
             with self.subTest(tt=ttr, stack=ss):
                 x = t3.TuckerTensorTrain.randn((7,), (3,), ttr, stack_shape=ss)
@@ -750,7 +750,7 @@ class TestStructuralGuards(unittest.TestCase):
             import jax  # noqa: F401
         except ImportError:
             self.skipTest('jax not installed')
-        mn = self.ux.to_jax().minimal_ranks
+        mn = self.ux.to_jax().minimal_ranks()
         import t3toolbox.backend.base.common as common
         for fam in mn:
             self.assertTrue(common.is_numpy_ndarray(np.asarray(fam)))

@@ -13,8 +13,8 @@ import t3toolbox as t3t
 np.random.seed(0)
 xs = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), stack_shape=(2,))
 frame = t3t.MANIFOLD.base_point(xs).frame                # C = (2,): two base points
-u = t3t.MANIFOLD.randn(frame, stack_shape=(4,))  # K = (4,): four vectors at each
-v = t3t.MANIFOLD.randn(frame, stack_shape=(4,))
+u = t3t.MANIFOLD.randn(frame, tangent_stack_shape=(4,))  # K = (4,): four vectors at each
+v = t3t.MANIFOLD.randn(frame, tangent_stack_shape=(4,))
 U, V = u.to_dense(), v.to_dense()
 
 print(u.tangent_stack_shape, u.frame_stack_shape, u.stack_shape)

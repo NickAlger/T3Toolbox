@@ -33,8 +33,8 @@ A user works in one cell of {ragged, uniform} × {T3, tangent vector} × {fronte
 
 - **Ragged or uniform.** `TuckerTensorTrain` holds tuples of differently shaped cores.
   `UniformTuckerTensorTrain` holds padded supercores plus masks, for `jit` and GPUs.
-- **T3 or tangent vector.** A T3, or a `T3Tangent` (a frame plus variations). These two are the
-  default scope. Add frames and variations on their own, or weights, only when the task is about
+- **T3 or tangent vector.** A T3, or a `T3Tangent` (a frame plus coordinates). These two are the
+  default scope. Add frames and coordinates on their own, or weights, only when the task is about
   them or a user would be stuck without them; otherwise a one-line pointer is enough.
 - **Frontend or backend.** The classes, or the plain functions in `t3toolbox.backend` that act on
   the raw arrays the classes hold (`.data`). Some users work only in the backend. **Treat the
@@ -236,8 +236,8 @@ Until the guard runs in CI, run both by hand before committing a page.
 - **No function for it.** If a layer has no function for an operation but a short expression does
   the job, put the expression in the cell. If there is no reasonable way, write "none".
 - **No backend constructor.** Look hard before concluding that the backend cannot build an input:
-  it can build frames (`t3_orthogonal_representations`) and random variations
-  (`fv_variations_randn`, then a gauge projection). Where it truly cannot, or where building the
+  it can build frames (`t3_orthogonal_representations`) and random coordinates
+  (`fv_coordinates_randn`, then a gauge projection). Where it truly cannot, or where building the
   input is beside the point of the page, build it in the frontend and take its `.data`.
 - **No new algorithms.** A page documents what the library does. If the task needs something the
   library does not have, say so in a sentence and report it to the maintainers as a feature idea.

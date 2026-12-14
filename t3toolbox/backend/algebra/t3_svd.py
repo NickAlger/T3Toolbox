@@ -189,7 +189,7 @@ def _t3svd_shared(
        (skipping is what keeps the tied factors tied -- a per-mode rotation would untie them).
        Output left-orthogonal at the TT caps.
     2. **Collect**: one lossless right sweep (``tt_right_orthogonalize(...,
-       return_variation_cores=True)``) yields every mode's center core ``H_i`` of the SAME
+       return_coordinate_cores=True)``) yields every mode's center core ``H_i`` of the SAME
        TT-rounded tensor, simultaneously -- Molozhavenko & Rakhuba's ``NonOrthCores``.
     3. **Tucker steps, simultaneous**: singleton modes truncate the SVD of their center's
        up-matricization ``W2_i``; each group truncates ONE SVD of the concatenation
@@ -257,7 +257,7 @@ def _t3svd_shared(
         all_ss_tt.append(ss_tt)
 
     # ---- phase 2: collect every mode's center of the TT-rounded tensor (lossless) ----
-    right_tt_cores, HH = orth.tt_right_orthogonalize(x[1], return_variation_cores=True)
+    right_tt_cores, HH = orth.tt_right_orthogonalize(x[1], return_coordinate_cores=True)
     x = (x[0], right_tt_cores)
 
     # ---- phase 3: all Tucker truncations at once, from the collected centers ----

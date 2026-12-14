@@ -33,7 +33,7 @@ except ValueError:
 v = t3t.MANIFOLD.randn(uu.frame)
 print(np.allclose((uu + v).to_dense(), U + v.to_dense()))
 
-us = t3t.MANIFOLD.randn(frame, stack_shape=(3,))  # 3 tangent vectors at x
+us = t3t.MANIFOLD.randn(frame, tangent_stack_shape=(3,))  # 3 tangent vectors at x
 tree = t3t.UT3Tangent.from_t3tangent(us).to_t3tangent()
 print(len(tree), np.allclose(t3t.T3Tangent.stack_tangents(tree).to_dense(), us.to_dense()))
 

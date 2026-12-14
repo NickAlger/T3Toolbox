@@ -14,7 +14,7 @@ library's own instances of the laws, the two rescalings: graded messages, the da
    ``P*`` flipped); ``probe_dual_jet_to_jet`` and ``apply_dual_jet_to_jet`` the other way.
 3. **The rescalings are the laws** (`TestRescalings`): ``probe_`` and ``apply_rescale_direction`` are the jet law on
    the sample and the data, and the forwards at its sample are the data's law; ``probe_`` and
-   ``apply_rescale_coordinates`` and ``t3_unscale_coordinates`` are the input law, and the probe forward at the moved
+   ``apply_rescale_modes`` and ``t3_unscale_modes`` are the input law, and the probe forward at the moved
    point and sample is the measurement's law.
 4. **Negative controls** (`TestTheLawsCatch`): the faults the laws are for fail them at ``O(1)``: no square, no flip,
    a flip on one axis, a jet read as a dual jet; ``c`` read as a measurement (the input law); and the helper refuses
@@ -40,7 +40,7 @@ SHAPE = (4, 5, 6)
 W, C = (3,), (2,)
 ORDERS = {(2,): (0.7,), (1, 1): (0.7, 1.9), (2, 1): (0.7, 1.9)}
 RESCALE_DIRECTION = {'probe': prep.probe_rescale_direction, 'apply': prep.apply_rescale_direction}
-RESCALE_COORDINATES = {'probe': prep.probe_rescale_coordinates, 'apply': prep.apply_rescale_coordinates}
+RESCALE_COORDINATES = {'probe': prep.probe_rescale_modes, 'apply': prep.apply_rescale_modes}
 
 
 def box(order):
@@ -135,7 +135,7 @@ class TestRescalings(unittest.TestCase):
                     self.assertLessEqual(law_error(lambda y: y, (z,), (moved_y,), law.P), 1e-14)
                     assert_law(self, lambda s: forward(self.x, s, order=order), (sample,), (moved_sample,), law.P)
 
-    def test_rescale_coordinates_and_unscale_are_the_input_law(self):
+    def test_rescale_modes_and_unscale_are_the_input_law(self):
         rng = np.random.default_rng(6)
         law = InputLaw([0.5 + 1.5 * rng.random(n) for n in SHAPE])
         for order in ((), (2,), (1, 1)):
@@ -149,7 +149,7 @@ class TestRescalings(unittest.TestCase):
                     self.assertLessEqual(law_error(lambda y: y, (z,), (moved_y,), move_z), 1e-14)
                     assert_law(self, lambda x, s: forward(x, s, order=order), (self.x, sample),
                                (law.tucker(self.x), moved_sample), move_z)
-        back = prep.t3_unscale_coordinates(law.tucker(self.x), law.deltas)
+        back = prep.t3_unscale_modes(law.tucker(self.x), law.deltas)
         self.assertLessEqual(law_error(lambda x: x, (self.x,), (back,), lambda x: x), 1e-14)
 
     def test_the_entries_and_the_transpose_laws_of_the_helper(self):

@@ -30,15 +30,15 @@ centers = v[:2]  # the point's centers (Vc, Hc)
 sd = sharing.ufv_shared_frame_data(frame, centers, groups)
 g = (np.random.randn(*v[0].shape), np.random.randn(*v[1].shape)) + v[2:]  # untied, not gauged
 u = utv_operations.utv_orthogonal_gauge_projection(frame, g, shared_data=sd)
-print(sharing.ufv_tied_variations_residual(u, sd) < 1e-12)
+print(sharing.ufv_tied_coordinates_residual(u, sd) < 1e-12)
 
 ux_new = utv_operations.utv_retract(frame, centers, (0.1 * u[0], 0.1 * u[1]) + u[2:], shared_data=sd)
 print(sharing.ut3_tucker_factors_shared(ux_new, labels))
 
 corewise_frame = ufv_conversions.ut3_corewise_frame(ux)
 gc = (np.random.randn(*ux[0].shape), np.random.randn(*ux[1].shape), ux[2],
-      ufv_masking.ufv_variation_masks(corewise_frame[5]))
-c = sharing.ufv_share_tucker_variations_corewise(gc, groups)
+      ufv_masking.ufv_coordinate_masks(corewise_frame[5]))
+c = sharing.ufv_share_tucker_coordinates_corewise(gc, groups)
 print(np.allclose(c[0][0], c[0][1]))
 
 ux_c = ut3_operations.ut3_corewise_add(ux, c[:2])

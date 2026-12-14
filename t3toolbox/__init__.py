@@ -6,7 +6,7 @@
 stored as a tensor train.
 
 This package root re-exports the **frontend** surface: the tensor classes (ragged and uniform) and the uniform layer's
-per-mode object ``PackedVectors``, the frame/variations/tangent classes, the core-space vector classes, the geometry
+per-mode object ``PackedVectors``, the frame/coordinates/tangent classes, the core-space vector classes, the geometry
 singletons, the local model
 (``local_model``, ``LocalModel``, the least-squares ``LeastSquaresOracle`` and the frontend ``LeastSquaresBatch``), and
 the optimizers. **Backend users import submodules explicitly** (e.g.
@@ -28,11 +28,11 @@ from t3toolbox.uniform_tucker_tensor_train import (
     ut3_weighted_norm,
     ut3_weighted_inner,
 )
-from t3toolbox.frame_variations_format import (
+from t3toolbox.tangent_vectors import (
     T3Frame, T3BasePoint, T3Tangent, T3Cotangent, t3_orthogonal_representations, t3svd_orthogonal_representations,
     T3FrameWeights,
 )
-from t3toolbox.uniform_frame_variations_format import (
+from t3toolbox.uniform_tangent_vectors import (
     UT3Frame, UT3BasePoint, UT3Tangent, UT3Cotangent, ut3_orthogonal_representations,
     ut3svd_orthogonal_representations, UT3FrameWeights,
 )
@@ -61,7 +61,7 @@ __all__ = [
     'TuckerTensorTrain',
     'UniformTuckerTensorTrain',
     'PackedVectors',
-    # frames / variations / tangents
+    # frames / coordinates / tangents
     'T3Frame',
     'T3BasePoint',
     'T3Tangent',

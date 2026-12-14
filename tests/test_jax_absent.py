@@ -52,7 +52,7 @@ assert common.tree_block_until_ready((np.ones(2), 3, None, 'D')) is None
 assert common.tree_block_until_ready(x.data) is None
 
 # T28: the exact mode's classes, constructed without jax
-import t3toolbox.frame_variations_format as bvf
+import t3toolbox.tangent_vectors as bvf
 import t3toolbox.backend.algebra.fv_operations as fvo
 import t3toolbox.backend.optimization.geometry as bgeo
 import t3toolbox.backend.optimization.optimizers as bopt
@@ -129,7 +129,7 @@ ww = [rng.standard_normal((5, n)) for n in N]
 pp = [rng.standard_normal((5, n)) for n in N]
 index = tuple(rng.integers(0, n, size=5) for n in N)
 line = [np.stack([w, p]) for w, p in zip(ww, pp)]      # the input jet of w + s p, built by hand: jets is not imported
-arguments = dict(variations=([rng.standard_normal((nU[i], N[i])) for i in range(3)],
+arguments = dict(coordinates=([rng.standard_normal((nU[i], N[i])) for i in range(3)],
                                       [rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)]),
                  core_directions=([rng.standard_normal(B.shape) for B in D], [rng.standard_normal(G.shape) for G in L]),
                  centers=([rng.standard_normal((nU[i], N[i])) for i in range(3)],
@@ -149,7 +149,7 @@ print('JAX_ABSENT_OK')
 
 
 # Jets, the checkers and data preparation (graded messages, P3; in the jet shape since P4d): the two backend
-# modules, their reach from t3toolbox.fitting and t3toolbox, the data metric (M1), and unscale_coordinates on both
+# modules, their reach from t3toolbox.fitting and t3toolbox, the data metric (M1), and unscale_modes on both
 # tensor classes import and run with no jax, on numpy arrays.
 _JETS_SCRIPT = r'''
 import sys, warnings
@@ -219,9 +219,9 @@ with warnings.catch_warnings():
         if kind != 'entries':
             on_numpy({'probe': prep.probe_rescale_direction, 'apply': prep.apply_rescale_direction}[kind](
                 order, sample, y, 2.0))
-            on_numpy({'probe': prep.probe_rescale_coordinates, 'apply': prep.apply_rescale_coordinates}[kind](
+            on_numpy({'probe': prep.probe_rescale_modes, 'apply': prep.apply_rescale_modes}[kind](
                 order, sample, y, scales))
-            on_numpy({'probe': fitting.probe_rescale_coordinates, 'apply': fitting.apply_rescale_coordinates}[kind](
+            on_numpy({'probe': fitting.probe_rescale_modes, 'apply': fitting.apply_rescale_modes}[kind](
                 order, sample, y, scales))
     zero = np.array([[1.0], [0.0], [1.0]])                  # per slot, of the type of z
     with warnings.catch_warnings():
@@ -230,10 +230,10 @@ with warnings.catch_warnings():
     x = t3.TuckerTensorTrain.randn(shape, (2, 2, 2), (1, 2, 2, 1))
     ux = ut3.UniformTuckerTensorTrain.from_t3(x)
     prep.check_coordinate_scales(scales, shape)
-    on_numpy(prep.t3_unscale_coordinates(x.data, scales))
-    on_numpy(prep.ut3_unscale_coordinates(ux.data, packing.pack_vectors(scales, N=ux.N))[:2])
-    assert isinstance(x.unscale_coordinates(scales).tucker_cores[0], np.ndarray)
-    assert isinstance(ux.unscale_coordinates(ut3.PackedVectors.pack(scales, N=ux.N)).tucker_supercore, np.ndarray)
+    on_numpy(prep.t3_unscale_modes(x.data, scales))
+    on_numpy(prep.ut3_unscale_modes(ux.data, packing.pack_vectors(scales, N=ux.N))[:2])
+    assert isinstance(x.unscale_modes(scales).tucker_cores[0], np.ndarray)
+    assert isinstance(ux.unscale_modes(ut3.PackedVectors.pack(scales, N=ux.N)).tucker_supercore, np.ndarray)
     # the input jets (graded messages, P4b): numpy in, numpy out, with no jax
     line = on_numpy(jets.affine_jet(ww, pp))
     assert [x.shape for x in line] == [(2,) + W + (n,) for n in shape]
@@ -242,8 +242,8 @@ with warnings.catch_warnings():
     assert [x.dtype for x in one_hot] == [np.float64] * 3
     import t3toolbox
     assert t3toolbox.affine_jet is jets.affine_jet and t3toolbox.index_to_one_hot is jets.index_to_one_hot
-    assert np.allclose(ux.unscale_coordinates(ut3.PackedVectors.pack(scales, N=ux.N)).to_dense(),
-                       x.unscale_coordinates(scales).to_dense())
+    assert np.allclose(ux.unscale_modes(ut3.PackedVectors.pack(scales, N=ux.N)).to_dense(),
+                       x.unscale_modes(scales).to_dense())
     # K2: the packers, the unpackers and the checkers of the ragged form, on numpy
     packed = on_numpy(packing.pack_vectors(ww, N=8))
     assert all(np.array_equal(a, b) for a, b in zip(on_numpy(packing.unpack_vectors(packed, shape)), ww))
@@ -267,8 +267,8 @@ import numpy as np
 import t3toolbox.backend.base.common as common
 import t3toolbox.backend.algebra.fv_operations as fvo
 import t3toolbox.backend.algebra.ufv_operations as ufvo
-import t3toolbox.frame_variations_format as bvf
-import t3toolbox.uniform_frame_variations_format as ubv
+import t3toolbox.tangent_vectors as bvf
+import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 assert not common.jax_available
@@ -318,9 +318,9 @@ with warnings.catch_warnings():
                [rng.standard_normal((rL[i], nD[i], rR[i + 1])) for i in range(3)])
     mu, z, f, g = sv.sampling_variables('probe', frame, line, ('mu', 'z', 'f', 'g'), order=(2,), y=y, centers=centers)
     assert all(isinstance(a, np.ndarray) for a in mu + z + g[0] + g[1]) and isinstance(f, np.ndarray), (mu, z, f)
-    variations = ([rng.standard_normal((2, nU[i], N[i])) for i in range(3)],
+    coordinates = ([rng.standard_normal((2, nU[i], N[i])) for i in range(3)],
                   [rng.standard_normal((2, rL[i], nD[i], rR[i + 1])) for i in range(3)])
-    Jp, JtJp = sv.sampling_variables('probe', frame, line, ('Jp', 'JtJp'), order=(2,), variations=variations)
+    Jp, JtJp = sv.sampling_variables('probe', frame, line, ('Jp', 'JtJp'), order=(2,), coordinates=coordinates)
     assert all(isinstance(a, np.ndarray) for a in Jp + JtJp[0] + JtJp[1]) and Jp[0].shape == (3, 2, 2, 4)
     core_directions = ([rng.standard_normal((2, nD[i], N[i])) for i in range(3)],
                        [rng.standard_normal((2, rL[i], nD[i], rL[i + 1])) for i in range(3)])
@@ -330,7 +330,7 @@ with warnings.catch_warnings():
     assert all(isinstance(a, np.ndarray) for a in Kp[0] + Kp[1] + nu + g[0] + g[1]) and Kp[0][0].shape == (2, 2, 4)
     y_apply = rng.standard_normal((3, 2))
     z_a, Kp_a, JtJp_a = sv.sampling_variables('apply', frame, line, ('z', 'Kp', 'JtJp'), order=(2,), y=y_apply,
-                                              variations=variations, core_directions=core_directions, centers=centers)
+                                              coordinates=coordinates, core_directions=core_directions, centers=centers)
     assert isinstance(z_a, np.ndarray) and z_a.shape == (3, 2), z_a
     assert all(isinstance(a, np.ndarray) for a in Kp_a[0] + Kp_a[1] + JtJp_a[0] + JtJp_a[1])
     index = tuple(np.array([[0, 3], [1, 1], [2, 2]]))

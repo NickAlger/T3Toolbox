@@ -13,7 +13,7 @@ import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
-import t3toolbox.uniform_frame_variations_format as ubv
+import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.manifold as t3m
 import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
@@ -67,7 +67,7 @@ class TestUniformGeometryOps(unittest.TestCase):
                             and all(np.array_equal(a, b) for a, b in zip(x.masks.data, frame_back[3])), 'point')
             v1 = geom_front.randn(x, zero_padding=False)                 # the raw draw in the padding
             v2 = geom_front.randn(x, zero_padding=False)
-            real = lambda arrays: ufv_masking.ufv_apply_variations_masks(tuple(arrays[:2]) + v1._variations[2:])
+            real = lambda arrays: ufv_masking.ufv_apply_coordinates_masks(tuple(arrays[:2]) + v1._variations[2:])
             proj_front = geom_front.riesz(cv.UT3CorewiseCotangent(v1.coordinates, x.shape, x.masks)).coordinates
             self.assertTrue(_sc_close(real(proj_front), real(ops.riesz(frame_back, v1.coordinates))), 'riesz')
             retr_front = geom_front.retract(x, v1)
@@ -304,7 +304,7 @@ class TestUniformMinimalRank(unittest.TestCase):
 
     def test_nonminimal_x0_rejected(self):
         x0 = self._x0((2, 2, 2), (1, 3, 3, 1))          # TT bond rank 3 unrealizable for a 2x2x2 core
-        self.assertFalse(bool(np.all(x0.has_minimal_ranks)))
+        self.assertFalse(bool(np.all(x0.has_minimal_ranks())))
         with self.assertRaisesRegex(ValueError, 'requires a minimal-rank point'):
             bgeo.UniformManifoldGeometryOps.from_point(x0.data)
         bgeo.UniformCorewiseGeometryOps.from_point(x0.data)          # additive: no retraction to desync
@@ -329,12 +329,12 @@ class TestUniformMinimalRank(unittest.TestCase):
         import t3toolbox.backend.base.corewise as cw
         x = t3.TuckerTensorTrain.randn((6, 6, 6), (2, 2, 2), (1, 3, 3, 1))
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
-        self.assertFalse(bool(np.all(ux.has_minimal_ranks)))
+        self.assertFalse(bool(np.all(ux.has_minimal_ranks())))
         frame, centers = ufc.ut3_orthogonal_representations(ux.data)
         geom = bgeo.UniformManifoldGeometryOps.from_frame(frame, ux.data[3])
         rfit = F.fit(bgeo.ManifoldGeometryOps(), 'apply', self.ww, self.data)
         ufit = F.uniform(F.fit(bgeo.CorewiseGeometryOps(), 'apply', self.ww, self.data), ux)[0].with_(geom=geom)
-        lm = ufit.local_model((ux.data[0], ux.data[1]), frame=frame, centers=(centers[0], centers[1]))
+        lm = ufit.local_model((ux.data[0], ux.data[1]), base_point=(frame, (centers[0], centers[1])))
         lm_r = rfit.local_model(x.data)
         g = lm.gradient
         self.assertTrue(np.isclose(float(geom.inner(g, g)), float(rfit.geom.inner(lm_r.gradient, lm_r.gradient))))
@@ -344,7 +344,7 @@ class TestUniformMinimalRank(unittest.TestCase):
     def test_uniform_minimal_reduces_same_tensor(self):
         x0 = self._x0((2, 2, 2), (1, 3, 3, 1))
         x0m = uf.uniform_minimal(x0)
-        self.assertTrue(bool(np.all(x0m.has_minimal_ranks)))
+        self.assertTrue(bool(np.all(x0m.has_minimal_ranks())))
         self.assertTrue(np.allclose(x0m.to_dense(), x0.to_dense()))   # lossless: the same tensor
 
     def test_uniform_minimal_noop_on_minimal(self):
@@ -450,7 +450,7 @@ class TestSlackPaddedStart(unittest.TestCase):
         x0 = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))   # minimal (the frontend reduced the
         ux0 = ut3.UniformTuckerTensorTrain.from_t3(x0, n=5, r=4)              # old (3, 3, 2) first); slack: real
         self.assertEqual((ux0.n, ux0.r), (5, 4))                              # max (3, 2)
-        self.assertTrue(bool(np.all(ux0.has_minimal_ranks)))
+        self.assertTrue(bool(np.all(ux0.has_minimal_ranks())))
         bp = t3m.MANIFOLD.base_point(ux0)
         y = t3m.MANIFOLD.retract(bp, t3m.MANIFOLD.randn(bp.frame) * 1e-3)
         self.assertEqual((y.n, y.r), (5, 4))                                   # the frame's padded dims

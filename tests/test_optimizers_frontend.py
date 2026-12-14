@@ -376,10 +376,10 @@ class TestFrontendUniformOptimizers(unittest.TestCase):
         minimal-rank requirement."""
         ux0 = ut3.UniformTuckerTensorTrain.from_t3(
             t3.TuckerTensorTrain.randn(SHAPE, (2, 2, 2), (1, 3, 3, 1)))   # TT bond 3 unrealizable for 2x2x2
-        self.assertFalse(bool(np.all(ux0.has_minimal_ranks)))            # genuinely non-minimal
+        self.assertFalse(bool(np.all(ux0.has_minimal_ranks())))            # genuinely non-minimal
         xu, stats = topt.gradient_descent(t3m.MANIFOLD, self.oracle, self.ubatch, ux0, n_iter=5)
         self.assertIsInstance(xu, ut3.UniformTuckerTensorTrain)
-        self.assertTrue(bool(np.all(xu.has_minimal_ranks)))             # ran from the reduced (minimal) frame
+        self.assertTrue(bool(np.all(xu.has_minimal_ranks())))             # ran from the reduced (minimal) frame
         self.assertLess(stats['losses'][-1], stats['losses'][0])
 
 
@@ -399,11 +399,11 @@ class TestReview20260822Frontend(unittest.TestCase):
         # (n_1 = 3 > r_1 r_2 = 2 here) and step 2 crashed. x0 is now reduced to minimal ranks on entry,
         # and adam on a manifold geometry warns that it is ill-advised and unsupported (gauge-dependent moments).
         x0 = t3.TuckerTensorTrain.randn((4, 5, 3), (2, 3, 2), (1, 2, 1, 1))
-        self.assertFalse(x0.has_minimal_ranks)
+        self.assertFalse(x0.has_minimal_ranks())
         with self.assertWarnsRegex(RuntimeWarning, 'ill-advised and unsupported'):
             x_opt, stats = topt.adam(t3m.MANIFOLD, self.oracle, self.batch, x0, np.random.default_rng(0),
                                      batch_size=6, max_iter=3, lr=1e-3)
-        self.assertTrue(x_opt.has_minimal_ranks)
+        self.assertTrue(x_opt.has_minimal_ranks())
         # the other manifold optimizers also get the reduced start, and a MINIMAL start is untouched
         x_min = t3.TuckerTensorTrain.randn((4, 5, 3), (2, 2, 2), (1, 2, 2, 1))
         x_opt, _ = topt.newton_cg(t3m.MANIFOLD, self.oracle, self.batch, x_min, max_newton=1)
@@ -453,7 +453,7 @@ class TestTheStart(unittest.TestCase):
 
     def test_corewise_from_a_non_minimal_start(self):
         x0 = t3.TuckerTensorTrain.randn(self.shape, (3, 3, 3), (1, 4, 4, 1))           # TT ranks above minimal
-        self.assertFalse(x0.has_minimal_ranks)
+        self.assertFalse(x0.has_minimal_ranks())
         reg = topt.IdentityRegularizer(1e-2)
         for name, run in self.runs.items():
             with self.subTest(name):
@@ -513,10 +513,10 @@ class TestFrontendHeadsAndKeywords(unittest.TestCase):
         """On a manifold geometry a non-minimal ragged x0 is reduced to minimal ranks (the same tensor) before the
         backend call; on corewise it is untouched."""
         x0 = t3.TuckerTensorTrain.randn((4, 5, 3), (2, 3, 2), (1, 2, 1, 1))
-        self.assertFalse(x0.has_minimal_ranks)
+        self.assertFalse(x0.has_minimal_ranks())
         sm = topt._setup(t3m.MANIFOLD, self.batch, x0, 'newton_cg')
         xm = sm.rewrap(sm.x0_cores)
-        self.assertTrue(xm.has_minimal_ranks)
+        self.assertTrue(xm.has_minimal_ranks())
         self.assertLess(float(np.linalg.norm(xm.to_dense() - x0.to_dense())),
                         1e-12 * float(np.linalg.norm(x0.to_dense())))                # the same tensor
         sc = topt._setup(t3m.COREWISE, self.batch, x0, 'newton_cg')
@@ -605,8 +605,8 @@ class TestFrontendHeadsAndKeywords(unittest.TestCase):
         back = inspect.signature(bopt.newton_cg).parameters
         self.assertFalse(any(p.kind is inspect.Parameter.VAR_KEYWORD for p in front.values()))
         for name, p in back.items():
-            if name in ('geom', 'oracle', 'batch', 'x0', 'start_centers'):   # start_centers: the frontend's start_frame
-                continue                                                      #   carries its point (the bridge)
+            if name in ('geom', 'oracle', 'batch', 'x0'):
+                continue
             with self.subTest(name=name):
                 self.assertIn(name, front)
                 self.assertEqual(front[name].default, p.default)
@@ -1212,7 +1212,7 @@ class TestFrontendSwitchNewton(unittest.TestCase):
 
 
 class TestReview4aChecks(unittest.TestCase):
-    """P16 part 4a, review round 1: the frontend's checks of a given frame (``local_model(frame=)`` and ``newton_cg``'s
+    """P16 part 4a, review round 1: the frontend's checks of a given frame (``local_model(base_point=)`` and ``newton_cg``'s
     ``start_frame``, one helper), the one batch-preparation helper, the old plain-probe weight of length 1, the
     shared ``retract`` reusing the build's companion, and the test shim's one-``y`` rule."""
 
@@ -1230,7 +1230,7 @@ class TestReview4aChecks(unittest.TestCase):
         if not jax_available:
             self.skipTest('jax not installed')
         import t3toolbox.fitting as fitting
-        import t3toolbox.frame_variations_format as bvf
+        import t3toolbox.tangent_vectors as bvf
         import jax.numpy as jnp
         f32 = lambda cores: tuple(jnp.asarray(c, dtype=jnp.float32) for c in cores)
         xj = t3.TuckerTensorTrain(f32(self.x.data[0]), f32(self.x.data[1]))   # float32 whatever jax's x64 flag
@@ -1238,12 +1238,12 @@ class TestReview4aChecks(unittest.TestCase):
         frame = start.frame
         self.assertEqual(str(frame.data[0][0].dtype), 'float32')
         self.assertGreater(float(np.max(np.asarray(frame.orthogonality_residual))), 1e-9)   # fails a fixed 1e-9
-        model = fitting.local_model(t3m.MANIFOLD, self.oracle, self.batch, xj, frame=start)
+        model = fitting.local_model(t3m.MANIFOLD, self.oracle, self.batch, xj, base_point=start)
         self.assertIs(model.backend.frame[0], frame.data[0])                                 # the caller's frame
         D, U, L, R = frame.data
         scaled = bvf.T3BasePoint(bvf.T3Frame(tuple(d * 1.01 for d in D), U, L, R), start.centers)
         with self.assertRaisesRegex(ValueError, 'not orthonormal'):
-            fitting.local_model(t3m.MANIFOLD, self.oracle, self.batch, xj, frame=scaled)
+            fitting.local_model(t3m.MANIFOLD, self.oracle, self.batch, xj, base_point=scaled)
 
     def test_frame_on_a_corewise_geometry_raises_structurally(self):
         """``frame=`` is for a manifold geometry: on a corewise one the frame is the point. Structural: it raises in
@@ -1254,19 +1254,19 @@ class TestReview4aChecks(unittest.TestCase):
         for geometry, x in ((t3m.COREWISE, self.x), (t3m.COREWISE, ux),
                             (t3m.shared(t3m.COREWISE, (0, 1, 0)), self.x.share((0, 1, 0)))):
             with self.subTest(geometry=type(geometry).__name__, layer=type(x).__name__):
-                frame = t3m.MANIFOLD.base_point(x)                            # a frame: the manifold's base point
+                frame = t3m.MANIFOLD.base_point(x)                            # the manifold's base point
                 batch = self.batch.pack(N=x.N) if x is ux else self.batch     # the batch in the point's form
                 for unsafe in (False, True):
-                    with self.assertRaisesRegex(ValueError, 'frame= needs a manifold geometry'):
+                    with self.assertRaisesRegex(ValueError, 'base_point= needs a manifold geometry'):
                         if unsafe:
                             with safety.unsafe():
-                                fitting.local_model(geometry, self.oracle, batch, x, frame=frame)
+                                fitting.local_model(geometry, self.oracle, batch, x, base_point=frame)
                         else:
-                            fitting.local_model(geometry, self.oracle, batch, x, frame=frame)
+                            fitting.local_model(geometry, self.oracle, batch, x, base_point=frame)
 
     def test_a_shared_geometrys_given_frame_must_be_tied(self):
-        """On a shared geometry a given frame's down cores must be tied (safe mode; ``local_model(frame=)`` and
-        ``newton_cg(start_frame=)``, ragged and uniform); the frame of the tied point passes; ``safety.unsafe()``
+        """On a shared geometry a given frame's down cores must be tied (safe mode; ``local_model(base_point=)`` and
+        ``newton_cg(start_base_point=)``, ragged and uniform); the frame of the tied point passes; ``safety.unsafe()``
         skips the check."""
         import t3toolbox.fitting as fitting
         import t3toolbox.safety as safety
@@ -1277,8 +1277,8 @@ class TestReview4aChecks(unittest.TestCase):
             geometry = t3m.shared(base, sharing)
             start = base.base_point                                            # both layers: a base point
             batch = self.batch.pack(N=untied.N) if untied is ux else self.batch   # uniform: packed
-            calls = (('local_model', lambda x, f: fitting.local_model(geometry, self.oracle, batch, x, frame=f)),
-                     ('newton_cg', lambda x, f: topt.newton_cg(geometry, self.oracle, batch, x, start_frame=f,
+            calls = (('local_model', lambda x, f: fitting.local_model(geometry, self.oracle, batch, x, base_point=f)),
+                     ('newton_cg', lambda x, f: topt.newton_cg(geometry, self.oracle, batch, x, start_base_point=f,
                                                                max_newton=1)))
             for name, call in calls:
                 with self.subTest(layer=type(untied).__name__, call=name):
@@ -1329,13 +1329,13 @@ class TestReview4aChecks(unittest.TestCase):
                 geometry = t3m.shared(base, sharing)
                 batch = self.batch.pack(N=x.N) if isinstance(x, ut3.UniformTuckerTensorTrain) else self.batch
                 model = fitting.local_model(geometry, self.oracle, batch, x)
-                p = geometry.riesz(model._base_point, model.gradient, shared_data=model.backend.geom_aux)
+                p = geometry.riesz(model.base_point, model.gradient, shared_data=model.backend.geom_aux)
                 uniform = isinstance(x, ut3.UniformTuckerTensorTrain)
                 companion = 'ufv_shared_frame_data' if uniform else 'fv_shared_frame_data'
                 with mock.patch.object(bsharing, companion, wraps=getattr(bsharing, companion)) as spy:
                     moved = model.retract(p)
                 spy.assert_not_called()
-                x_p = model._base_point
+                x_p = model.base_point
                 again = geometry.retract(x_p, p, shared_data=geometry.shared_frame_data(x_p))
                 self.assertTrue(all(np.array_equal(a, b) for a, b in
                                     zip(cw_leaves(moved.data[:2]), cw_leaves(again.data[:2]))))

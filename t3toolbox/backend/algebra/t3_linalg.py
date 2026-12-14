@@ -690,12 +690,12 @@ def _inner_product_rebasis_step(
     return (G_other2,)
 
 
-def _inner_product_variations_step(
+def _inner_product_coordinates_step(
         x: typ.Tuple[NDArray, NDArray, NDArray,
                      NDArray, NDArray, NDArray],   # (ZL, ZR, G_z, B_z, U, D)
 ) -> typ.Tuple[
-    NDArray,  # H.  ungauged tt variation,     C+(rLi,nDi,rR(i+1))
-    NDArray,  # V.  ungauged tucker variation, C+(nUi,Ni)
+    NDArray,  # H.  ungauged tt coordinate,    C+(rLi,nDi,rR(i+1))
+    NDArray,  # V.  ungauged tucker coordinate, C+(nUi,Ni)
 ]:
     """One core of :py:func:`_inner_product_frame_transpose`. Closure-free map body --
     ``docs/contributor/scan_body_principles.md``."""
@@ -723,18 +723,18 @@ def _inner_product_frame_transpose(
         left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(r0,) or C+(r0,)
         right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(rd,) or C+(rd,)
 ) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],        # UNGAUGED tucker_variations. len=d, elm_shape=K+C+(nUi, Ni)
-    typ.Tuple[NDArray, ...],        # UNGAUGED tt_variations.     len=d, elm_shape=K+C+(rLi, nDi, rR(i+1))
+    typ.Tuple[NDArray, ...],        # UNGAUGED tucker_coordinates. len=d, elm_shape=K+C+(nUi, Ni)
+    typ.Tuple[NDArray, ...],        # UNGAUGED tt_coordinates.    len=d, elm_shape=K+C+(rLi, nDi, rR(i+1))
 ]:
     """The frame transpose of the inner product with ``z``: ``E^T z``, the coordinates of ``<z, term>``
-    against every single-core-replacement term of the frame (``E`` maps variations to the tangent sum).
+    against every single-core-replacement term of the frame (``E`` maps coordinates to the tangent sum).
 
     Gauged, at an orthogonal frame, this is the orthogonal tangent-space projection of ``z``
     (:py:func:`~t3toolbox.backend.algebra.tv_operations.tv_project_t3_onto_tangent_space`); at the corewise
     frame ``(B, G, G, G)`` it is the core gradient of ``<z, Phi(theta)>``
     (:py:func:`t3_inner_product_corewise_transpose`). Algorithm: re-express ``z``'s TT cores in the frame's
     down basis, zip them against the left/right chains, and contract each one-hole environment with the
-    core's two variation slots. ``z`` may carry an extra leading stack ``K`` over the frame's ``C`` (one
+    core's two coordinate slots. ``z`` may carry an extra leading stack ``K`` over the frame's ``C`` (one
     projection per stacked ``z``): the ``'...'`` einsums broadcast the frame over it. The boundary
     arguments close the legs of ``z`` and of the frame's chains as in the inner product
     (:py:func:`t3_inner_product`).
@@ -757,11 +757,11 @@ def _inner_product_frame_transpose(
     zipper_left2right = tt_operations.tt_zipper_left_to_right(other_tt_cores2, left_tt_cores, left_boundary)[:-1]
     zipper_right2left = tt_operations.tt_zipper_right_to_left(other_tt_cores2, right_tt_cores, right_boundary)[1:]
 
-    ungauged_tt_variations, ungauged_tucker_variations = xmap(
-        _inner_product_variations_step,
+    ungauged_tt_coordinates, ungauged_tucker_coordinates = xmap(
+        _inner_product_coordinates_step,
         (zipper_left2right, zipper_right2left, other_tt_cores, other_tucker_cores, outer_tt_cores, down_tucker_cores),
     )
-    return ungauged_tucker_variations, ungauged_tt_variations
+    return ungauged_tucker_coordinates, ungauged_tt_coordinates
 
 
 def t3_inner_product_corewise_transpose(

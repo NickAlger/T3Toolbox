@@ -22,7 +22,7 @@ print(u.is_gauged(), v.is_gauged(), z.is_gauged())
 print(np.allclose((u + z).to_dense(), u.to_dense()))
 
 w = t3t.MANIFOLD.randn(t3t.T3Frame.random_orthogonal((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
-us = t3t.MANIFOLD.randn(frame, stack_shape=(4,))  # four vectors at x
+us = t3t.MANIFOLD.randn(frame, tangent_stack_shape=(4,))  # four vectors at x
 print(w.frame, us.tangent_stack_shape)
 
 e = t3t.T3Tangent.unit(frame, (False, 0, (0, 0)))  # Tucker slot 0, entry (0, 0)

@@ -5,7 +5,7 @@ import numpy as np
 import unittest
 
 import t3toolbox.tucker_tensor_train as t3
-import t3toolbox.frame_variations_format as bvf
+import t3toolbox.tangent_vectors as bvf
 import t3toolbox.manifold as t3m
 import t3toolbox.backend.base.corewise as cw
 import t3toolbox.safety as safety
@@ -23,7 +23,7 @@ tol = 1e-9
 norm = np.linalg.norm
 
 
-def _random_variations(frame):
+def _random_coordinates(frame):
     """Random coordinates ``(V, H)`` fitting the slots of ``frame`` (ungauged)."""
     rnd = lambda *s: np.random.randn(*s)
     ss = frame.stack_shape
@@ -36,7 +36,7 @@ def _random_variations(frame):
 def _random_tangent(t3_structure, stack_shape=()):
     x = t3.TuckerTensorTrain.randn(*t3_structure, stack_shape=stack_shape)
     frame = bvf.t3_orthogonal_representations(x).frame
-    return t3m.T3Tangent(frame, _random_variations(frame))
+    return bvf.T3Tangent(frame, _random_coordinates(frame))
 
 
 def _slice_frame(frame, idx):
@@ -54,15 +54,15 @@ def _slice_t3(x, idx):
 
 
 def _slice_tangent(frame, var, idx, n_frame):
-    """The unstacked (frame, variation) tangent at full K+C index ``idx``.
+    """The unstacked (frame, coordinate) tangent at full K+C index ``idx``.
 
     The base point is shared across the tangent stack K: the frame is sliced at the trailing C part
-    of ``idx`` while the variation is sliced at the full ``idx``.
+    of ``idx`` while the coordinate is sliced at the full ``idx``.
     """
     g_idx = idx[len(idx) - n_frame:] if n_frame > 0 else ()
     sV = lambda C: np.asarray(C)[idx]
     vslice = (tuple(map(sV, var[0])), tuple(map(sV, var[1])))
-    return t3m.T3Tangent(_slice_frame(frame, g_idx), vslice)
+    return bvf.T3Tangent(_slice_frame(frame, g_idx), vslice)
 
 
 def _tree_get(tree, idx):
@@ -113,19 +113,19 @@ class TestManifold(unittest.TestCase):
             for K in [(), (3,)]:
                 x = t3.TuckerTensorTrain.randn(*STRUCT, stack_shape=C)
                 frame = bvf.t3_orthogonal_representations(x).frame
-                v = t3m.MANIFOLD.randn(frame, stack_shape=K, entrywise=True)
+                v = t3m.MANIFOLD.randn(frame, tangent_stack_shape=K, entrywise=True)
                 self.assertEqual(int(np.prod(STRUCT[0])), v.size)                 # dense element count
                 self.assertEqual(v.frame.data_size + sum(c.size for fam in v.coordinates for c in fam), v.data_size)
                 cp = v.copy(); cp.tucker_coordinates[0][...] = 9.0      # copy is independent
                 self.assertFalse(np.allclose(np.asarray(v.tucker_coordinates[0]), 9.0))
                 self.assertIn("T3Tangent", repr(v)); self.assertNotIn("array", repr(v))
                 v.validate()   # valid tangent; also runs in __post_init__
-        # __post_init__ validate rejects an incompatible (frame, variations) pair
+        # __post_init__ validate rejects an incompatible (frame, coordinates) pair
         b1 = bvf.t3_orthogonal_representations(t3.TuckerTensorTrain.randn(*STRUCT)).frame
         var2 = bvf.t3_orthogonal_representations(
             t3.TuckerTensorTrain.randn((5, 6, 4), (3, 3, 3), (1, 2, 2, 1))).centers
         with self.assertRaises(Exception):
-            t3m.T3Tangent(b1, var2)
+            bvf.T3Tangent(b1, var2)
         try:
             import jax  # noqa: F401
             self.assertTrue(v.to_jax().contains_jax)
@@ -136,33 +136,33 @@ class TestManifold(unittest.TestCase):
     def test_constructors(self):
         # MANIFOLD.randn at a random orthonormal frame / unit / zeros_like.
         STRUCT = ((5, 6, 4), (2, 3, 2), (1, 2, 2, 1))
-        v = t3m.MANIFOLD.randn(bvf.T3Frame.random_orthogonal(*STRUCT, stack_shape=(2,)), stack_shape=(3,))
+        v = t3m.MANIFOLD.randn(bvf.T3Frame.random_orthogonal(*STRUCT, stack_shape=(2,)), tangent_stack_shape=(3,))
         self.assertEqual(((2,), (3,)), (v.frame_stack_shape, v.tangent_stack_shape))
         self.assertTrue(v.frame.is_orthogonal().all() and v.is_gauged().all())             # gauged by default
         frame = bvf.T3Frame.random_orthogonal(*STRUCT)
-        u = t3m.T3Tangent.unit(frame, (True, 1, (0, 1, 0)))
+        u = bvf.T3Tangent.unit(frame, (True, 1, (0, 1, 0)))
         self.assertEqual(1, sum(int(np.count_nonzero(np.asarray(c)))
                                 for c in u.tucker_coordinates + u.tt_coordinates))
-        w = t3m.MANIFOLD.randn(frame, stack_shape=(3,), entrywise=True)
-        zl = t3m.T3Tangent.zeros_like(w)
+        w = t3m.MANIFOLD.randn(frame, tangent_stack_shape=(3,), entrywise=True)
+        zl = bvf.T3Tangent.zeros_like(w)
         self.assertEqual((3,), zl.tangent_stack_shape)
         self.assertEqual(0.0, float(np.max(np.abs(zl.coordinate_norm()))))
 
     def test_to_from_vector(self):
-        # T3Tangent.to_vector (variation DOF only) / from_vector round-trip.
+        # T3Tangent.to_vector (coordinate DOF only) / from_vector round-trip.
         frame = bvf.T3Frame.random_orthogonal((5, 6, 4), (2, 3, 2), (1, 2, 2, 1))
-        v = t3m.MANIFOLD.randn(frame, stack_shape=(3,), entrywise=True)
+        v = t3m.MANIFOLD.randn(frame, tangent_stack_shape=(3,), entrywise=True)
         flat = v.to_vector()
         self.assertEqual((sum(c.size for fam in v.coordinates for c in fam),), flat.shape)   # frame excluded
-        v2 = t3m.T3Tangent.from_vector(flat, frame, tangent_stack_shape=(3,))
+        v2 = bvf.T3Tangent.from_vector(flat, frame, tangent_stack_shape=(3,))
         self.assertEqual(0.0, cw.corewise_relerr(v.coordinates, v2.coordinates))
 
     def test_save_load(self):
         import tempfile, os
         frame = bvf.T3Frame.random_orthogonal((5, 6, 4), (2, 3, 2), (1, 2, 2, 1), stack_shape=(2,))
-        v = t3m.MANIFOLD.randn(frame, stack_shape=(3,), entrywise=True)
+        v = t3m.MANIFOLD.randn(frame, tangent_stack_shape=(3,), entrywise=True)
         f = os.path.join(tempfile.mkdtemp(), 't.npz'); v.save(f)
-        v2 = t3m.T3Tangent.load(f)
+        v2 = bvf.T3Tangent.load(f)
         self.assertEqual(0.0, cw.corewise_relerr(v.coordinates, v2.coordinates))
         self.assertEqual(0.0, cw.corewise_relerr(v.frame.data, v2.frame.data))
 
@@ -172,7 +172,7 @@ class TestManifold(unittest.TestCase):
         for C in [(), (2,)]:
             for K in [(), (3,)]:
                 frame = bvf.T3Frame.random_orthogonal(*STRUCT, stack_shape=C)
-                v = t3m.MANIFOLD.randn(frame, stack_shape=K, entrywise=True)
+                v = t3m.MANIFOLD.randn(frame, tangent_stack_shape=K, entrywise=True)
                 D = np.asarray(v.to_dense()); ns = D.ndim - d
                 perm = tuple(range(ns)) + tuple(range(D.ndim - 1, ns - 1, -1))
                 self.check_relerr(D.transpose(perm), np.asarray(v.reverse().to_dense()))
@@ -181,7 +181,7 @@ class TestManifold(unittest.TestCase):
     def test_sum_tangents(self):
         # Summing over the tangent stack K commutes with to_dense (= the tensor sum, by linearity).
         frame = bvf.T3Frame.random_orthogonal((5, 6, 4), (2, 3, 2), (1, 2, 2, 1))
-        v = t3m.MANIFOLD.randn(frame, stack_shape=(3,), entrywise=True)
+        v = t3m.MANIFOLD.randn(frame, tangent_stack_shape=(3,), entrywise=True)
         self.check_relerr(np.sum(np.asarray(v.to_dense()), axis=0), np.asarray(v.sum_tangents().to_dense()))
         self.assertEqual((), v.sum_tangents().tangent_stack_shape)
 
@@ -196,10 +196,10 @@ class TestManifold(unittest.TestCase):
         s = (shape, tucker_ranks, tt_ranks)
         mdim = t3m.manifold_dim(s)
         x = t3.TuckerTensorTrain.randn(*s)
-        self.assertTrue(x.has_minimal_ranks)
+        self.assertTrue(x.has_minimal_ranks())
         frame = bvf.t3_orthogonal_representations(x).frame
         dense_tangents = np.stack([
-            t3m.T3Tangent(frame, _random_variations(frame)).to_dense().reshape(-1)
+            bvf.T3Tangent(frame, _random_coordinates(frame)).to_dense().reshape(-1)
             for _ in range(2 * mdim)
         ])
         ss = np.linalg.svd(dense_tangents, compute_uv=False)
@@ -234,14 +234,14 @@ class TestManifold(unittest.TestCase):
                 with self.subTest(T3_STRUCTURE=T3_STRUCTURE, STACK_SHAPE=STACK_SHAPE):
                     x = t3.TuckerTensorTrain.randn(*T3_STRUCTURE, stack_shape=STACK_SHAPE)
                     frame = bvf.t3_orthogonal_representations(x).frame
-                    v1 = t3m.T3Tangent(frame, _random_variations(frame))
-                    v2 = t3m.T3Tangent(frame, _random_variations(frame))
+                    v1 = bvf.T3Tangent(frame, _random_coordinates(frame))
+                    v2 = bvf.T3Tangent(frame, _random_coordinates(frame))
 
                     self.check_relerr(v1.to_dense() + v2.to_dense(), (v1 + v2).to_dense())
                     self.check_relerr(v1.to_dense() - v2.to_dense(), (v1 - v2).to_dense())
                     self.check_relerr(2.5 * np.asarray(v1.to_dense()), (2.5 * v1).to_dense())
                     self.check_relerr(-np.asarray(v1.to_dense()), (-v1).to_dense())
-                    self.assertLessEqual(norm(np.asarray(t3m.T3Tangent.zeros(frame).to_dense())), tol)
+                    self.assertLessEqual(norm(np.asarray(bvf.T3Tangent.zeros(frame).to_dense())), tol)
 
     def test_same_tangent_space_guard(self):
         # the same-frame guard is NUMERICAL (frames_equal), not object identity: value-equal frames PASS
@@ -249,15 +249,15 @@ class TestManifold(unittest.TestCase):
         x = t3.TuckerTensorTrain.randn((10, 11, 12), (3, 4, 3), (1, 2, 2, 1))
         frame_a = bvf.t3_orthogonal_representations(x).frame
         frame_b = bvf.T3Frame(*frame_a.data)               # value-equal cores, DIFFERENT object (jit round-trip)
-        va = t3m.T3Tangent(frame_a, _random_variations(frame_a))
-        vb = t3m.T3Tangent(frame_b, _random_variations(frame_b))
-        _ = va + t3m.T3Tangent(frame_a, _random_variations(frame_a))   # same object: OK
+        va = bvf.T3Tangent(frame_a, _random_coordinates(frame_a))
+        vb = bvf.T3Tangent(frame_b, _random_coordinates(frame_b))
+        _ = va + bvf.T3Tangent(frame_a, _random_coordinates(frame_a))  # same object: OK
         _ = va + vb                                       # value-equal frame: OK (numerical guard accepts)
         _ = va.coordinate_dot(vb)
 
         frame_c = bvf.t3_orthogonal_representations(    # a genuinely different frame -> raises
             t3.TuckerTensorTrain.randn((10, 11, 12), (3, 4, 3), (1, 2, 2, 1))).frame
-        vc = t3m.T3Tangent(frame_c, _random_variations(frame_c))
+        vc = bvf.T3Tangent(frame_c, _random_coordinates(frame_c))
         for op in (lambda: va + vc, lambda: va - vc, lambda: va.coordinate_dot(vc)):
             with self.assertRaises(ValueError):
                 op()
@@ -274,7 +274,7 @@ class TestManifold(unittest.TestCase):
         self.assertTrue(frame_orth.is_orthogonal().all())
         self.assertFalse(frame_bad.is_orthogonal().all())
 
-        v_bad = t3m.T3Tangent(frame_bad, _random_variations(frame_bad))
+        v_bad = bvf.T3Tangent(frame_bad, _random_coordinates(frame_bad))
         x_bad = bvf.T3BasePoint(frame_bad, bvf.t3_orthogonal_representations(x).centers)
         raisers = [                                          # (the call the message names, the call)
             ('ManifoldGeometry.riesz', lambda: t3m.MANIFOLD.riesz(bvf.T3Cotangent(frame_bad, v_bad.coordinates))),
@@ -316,8 +316,8 @@ class TestManifold(unittest.TestCase):
     def test_inner_norm(self):
         x = t3.TuckerTensorTrain.randn((10, 11, 12), (3, 4, 3), (1, 2, 2, 1))
         frame = bvf.t3_orthogonal_representations(x).frame
-        v1 = t3m.T3Tangent(frame, _random_variations(frame))
-        v2 = t3m.T3Tangent(frame, _random_variations(frame))
+        v1 = bvf.T3Tangent(frame, _random_coordinates(frame))
+        v2 = bvf.T3Tangent(frame, _random_coordinates(frame))
 
         # structural identities (corewise) hold regardless of gauge (unstacked -> scalar)
         self.assertAlmostEqual(float(v1.coordinate_dot(v2)), float(cw.corewise_dot(v1.coordinates, v2.coordinates)))
@@ -331,11 +331,11 @@ class TestManifold(unittest.TestCase):
         # the frame of t3_orthogonal_representations is orthogonal; its centers, all at once, are not gauged; the point
         # as a tangent (the last TT center alone) is
         self.assertTrue(frame.is_orthogonal().all())
-        self.assertFalse(t3m.T3Tangent(frame, p.centers).is_gauged().all())
+        self.assertFalse(bvf.T3Tangent(frame, p.centers).is_gauged().all())
         self.assertTrue(p.as_tangent().is_gauged().all())
 
-        # the zero tangent is trivially gauged (all variation cores are zero)
-        self.assertTrue(t3m.T3Tangent.zeros(frame).is_gauged().all())
+        # the zero tangent is trivially gauged (all coordinate cores are zero)
+        self.assertTrue(bvf.T3Tangent.zeros(frame).is_gauged().all())
 
     # ``stack_shapes`` for the two-axis stacking tests: (frame_stack C, tangent_stack K) pairs.
     fv_stack_shapes = [((), (3,)), ((2,), (3,)), ((2,), ()), ((2,), (2, 2)), ((2, 3), (2,))]
@@ -343,7 +343,7 @@ class TestManifold(unittest.TestCase):
     def _random_v_stacked(self, struct, frame_stack, V):
         x = t3.TuckerTensorTrain.randn(*struct, stack_shape=frame_stack)
         frame = bvf.t3_orthogonal_representations(x).frame
-        return t3m.MANIFOLD.randn(frame, stack_shape=V, entrywise=True)
+        return t3m.MANIFOLD.randn(frame, tangent_stack_shape=V, entrywise=True)
 
     def test_unstack_stack_tangents(self):
         # unstack_tangents peels the tangent stack K -> a K-shaped tree of tangents that SHARE the
@@ -362,7 +362,7 @@ class TestManifold(unittest.TestCase):
                     self.assertEqual(FRAME_STACK, leaf.frame_stack_shape)
                     self.check_relerr(dense[vidx], leaf.to_dense())  # slice the leading V axes
 
-                rt = t3m.T3Tangent.stack_tangents(tree)  # round-trip
+                rt = bvf.T3Tangent.stack_tangents(tree)  # round-trip
                 self.assertIs(rt.frame, v.frame)
                 self.assertEqual(V, rt.tangent_stack_shape)
                 self.check_relerr(dense, rt.to_dense())
@@ -385,7 +385,7 @@ class TestManifold(unittest.TestCase):
                     ref = dense[(slice(None),) * nV + gidx]  # slice the interior C axes
                     self.check_relerr(ref, leaf.to_dense())
 
-                rt = t3m.T3Tangent.stack_frame(tree)  # round-trip
+                rt = bvf.T3Tangent.stack_frame(tree)  # round-trip
                 self.assertEqual(FRAME_STACK, rt.frame_stack_shape)
                 self.assertEqual(V, rt.tangent_stack_shape)
                 self.check_relerr(dense, rt.to_dense())
@@ -399,14 +399,14 @@ class TestManifold(unittest.TestCase):
         ta, ta2 = t3m.MANIFOLD.randn(frame_a, entrywise=True), t3m.MANIFOLD.randn(frame_a, entrywise=True)
         tb = t3m.MANIFOLD.randn(frame_b, entrywise=True)
 
-        t3m.T3Tangent.stack_tangents([ta, ta2])          # same object: OK
-        t3m.T3Tangent.stack_tangents([ta, tb])           # value-equal frame: OK (numerical guard accepts)
+        bvf.T3Tangent.stack_tangents([ta, ta2])          # same object: OK
+        bvf.T3Tangent.stack_tangents([ta, tb])           # value-equal frame: OK (numerical guard accepts)
 
         frame_c = bvf.t3_orthogonal_representations(   # a genuinely different frame -> raises
             t3.TuckerTensorTrain.randn((10, 11, 12), (3, 4, 3), (1, 2, 2, 1))).frame
         tc = t3m.MANIFOLD.randn(frame_c, entrywise=True)
         with self.assertRaises(ValueError):
-            t3m.T3Tangent.stack_tangents([ta, tc])
+            bvf.T3Tangent.stack_tangents([ta, tc])
 
     def test_orthogonal_gauge_projection(self):
         for T3_STRUCTURE in self.t3_structures:
@@ -437,13 +437,13 @@ class TestManifold(unittest.TestCase):
                     self.check_relerr(u.to_dense(), uo.to_dense())  # preserves the tangent vector
 
     def test_inner_norm_faithfulness(self):
-        # orthogonal + minimal-rank frame + gauged variations => corewise inner/norm == Hilbert-Schmidt.
+        # orthogonal + minimal-rank frame + gauged coordinates => corewise inner/norm == Hilbert-Schmidt.
         # inner/norm vectorize over the stack, returning a STACK_SHAPE-shaped array (one value/slice).
         for STACK_SHAPE in [(), (2,), (2, 3)]:
             with self.subTest(STACK_SHAPE=STACK_SHAPE):
                 x = t3.TuckerTensorTrain.randn((6, 7, 5), (2, 2, 2), (1, 2, 2, 1), stack_shape=STACK_SHAPE)
                 frame = bvf.t3_orthogonal_representations(x).frame
-                self.assertTrue(frame.is_orthogonal().all() and frame.has_minimal_ranks)
+                self.assertTrue(frame.is_orthogonal().all() and frame.has_minimal_ranks())
 
                 u = t3m.MANIFOLD.randn(frame)  # gauged by default
                 w = t3m.MANIFOLD.randn(frame)
@@ -495,8 +495,8 @@ class TestManifold(unittest.TestCase):
             with self.subTest(FRAME_STACK=FRAME_STACK, V=V):
                 x = t3.TuckerTensorTrain.randn((6, 7, 5), (2, 2, 2), (1, 2, 2, 1), stack_shape=FRAME_STACK)
                 frame = bvf.t3_orthogonal_representations(x).frame
-                u = t3m.MANIFOLD.randn(frame, stack_shape=V, entrywise=True)
-                w = t3m.MANIFOLD.randn(frame, stack_shape=V, entrywise=True)
+                u = t3m.MANIFOLD.randn(frame, tangent_stack_shape=V, entrywise=True)
+                w = t3m.MANIFOLD.randn(frame, tangent_stack_shape=V, entrywise=True)
 
                 self.assertEqual(V, u.tangent_stack_shape)
                 self.assertEqual(FRAME_STACK, u.frame_stack_shape)
@@ -526,7 +526,7 @@ class TestManifold(unittest.TestCase):
                         rnd = np.random.randn
                         x = t3.TuckerTensorTrain.randn(*STRUCT, stack_shape=FRAME_STACK)
                         frame = bvf.t3_orthogonal_representations(x).frame
-                        v = t3m.MANIFOLD.randn(frame, stack_shape=TANGENT_STACK, entrywise=True)
+                        v = t3m.MANIFOLD.randn(frame, tangent_stack_shape=TANGENT_STACK, entrywise=True)
                         ww = tuple(rnd(*(PROBE_STACK + (N,))) for N in STRUCT[0])
 
                         zz = v.probe(ww)  # numpy/jax inferred from inputs
@@ -556,7 +556,7 @@ class TestManifold(unittest.TestCase):
                         rnd = np.random.randn
                         x = t3.TuckerTensorTrain.randn(*STRUCT, stack_shape=FRAME_STACK)
                         frame = bvf.t3_orthogonal_representations(x).frame
-                        v = t3m.MANIFOLD.randn(frame, stack_shape=TANGENT_STACK, entrywise=True)
+                        v = t3m.MANIFOLD.randn(frame, tangent_stack_shape=TANGENT_STACK, entrywise=True)
                         ww = tuple(rnd(*(PROBE_STACK + (N,))) for N in STRUCT[0])
                         # residuals live in the forward probe space: W + K + C + (N,)
                         z = tuple(rnd(*(PROBE_STACK + TANGENT_STACK + FRAME_STACK + (N,))) for N in STRUCT[0])
@@ -592,7 +592,7 @@ class TestManifold(unittest.TestCase):
                     with self.subTest(BASE=FRAME_STACK, W=W, K=K):
                         x = t3.TuckerTensorTrain.randn(*STRUCT, stack_shape=FRAME_STACK)
                         frame = bvf.t3_orthogonal_representations(x).frame
-                        v = t3m.MANIFOLD.randn(frame, stack_shape=K, entrywise=True)
+                        v = t3m.MANIFOLD.randn(frame, tangent_stack_shape=K, entrywise=True)
                         ww = tuple(np.random.randn(*(W + (N,))) for N in STRUCT[0])
 
                         a = np.asarray(v.apply(ww))
@@ -613,7 +613,7 @@ class TestManifold(unittest.TestCase):
                     with self.subTest(BASE=FRAME_STACK, W=W, K=K):
                         x = t3.TuckerTensorTrain.randn(*STRUCT, stack_shape=FRAME_STACK)
                         frame = bvf.t3_orthogonal_representations(x).frame
-                        v = t3m.MANIFOLD.randn(frame, stack_shape=K, entrywise=True)
+                        v = t3m.MANIFOLD.randn(frame, tangent_stack_shape=K, entrywise=True)
                         idx = np.array(tuple(np.random.randint(0, N, size=W) for N in STRUCT[0]))  # (d,)+W
 
                         e = np.asarray(v.entries(tuple(idx)))
@@ -728,7 +728,7 @@ class TestManifold(unittest.TestCase):
                     frame = p.frame
                     base_point = x.to_dense()
 
-                    self.check_relerr(base_point, t3m.MANIFOLD.retract(p, t3m.T3Tangent.zeros(frame)).to_dense())
+                    self.check_relerr(base_point, t3m.MANIFOLD.retract(p, bvf.T3Tangent.zeros(frame)).to_dense())
 
                     v = t3m.MANIFOLD.randn(frame, entrywise=True)
                     if STACK_SHAPE == ():  # compare against a from-dense T3-SVD of (base point + v)
@@ -743,7 +743,7 @@ class TestManifold(unittest.TestCase):
                 x = t3.TuckerTensorTrain.randn((6, 7, 5), (2, 2, 2), (1, 2, 2, 1), stack_shape=STACK_SHAPE)
                 p = bvf.t3_orthogonal_representations(x)
                 frame = p.frame
-                self.assertTrue(frame.has_minimal_ranks)
+                self.assertTrue(frame.has_minimal_ranks())
                 r = t3m.MANIFOLD.retract(p, t3m.MANIFOLD.randn(frame, entrywise=True))
                 self.assertEqual(tuple(frame.down_ranks), r.tucker_ranks)
                 self.assertEqual(tuple(frame.left_ranks), r.tt_ranks)
@@ -787,16 +787,16 @@ class TestManifold(unittest.TestCase):
                 x = t3.TuckerTensorTrain.randn(*STRUCT, stack_shape=FRAME_STACK)
                 p = bvf.t3_orthogonal_representations(x)
                 frame = p.frame
-                v = t3m.MANIFOLD.randn(frame, stack_shape=V, entrywise=True)
+                v = t3m.MANIFOLD.randn(frame, tangent_stack_shape=V, entrywise=True)
                 var = v.coordinates
                 full = V + FRAME_STACK
                 n_frame = len(FRAME_STACK)
 
                 dense = np.asarray(v.to_dense())
                 t3_dense = np.asarray(v.to_t3().to_dense())
-                point_coordinates = t3m.T3Tangent.zeros(frame, V).coordinates[0], tuple(
+                point_coordinates = bvf.T3Tangent.zeros(frame, V).coordinates[0], tuple(
                     np.broadcast_to(c, V + c.shape) for c in p.as_tangent().tt_coordinates)
-                shifted = np.asarray((t3m.T3Tangent(frame, point_coordinates) + v).to_t3().to_dense())
+                shifted = np.asarray((bvf.T3Tangent(frame, point_coordinates) + v).to_t3().to_dense())
                 retr = np.asarray(t3m.MANIFOLD.retract(p, v).to_dense())
                 self.assertEqual(full + STRUCT[0], dense.shape)
 
@@ -840,7 +840,7 @@ class TestManifold(unittest.TestCase):
                 with self.subTest(STACK_SHAPE=STACK_SHAPE, V=V):
                     x = t3.TuckerTensorTrain.randn((6, 7, 5), (2, 2, 2), (1, 2, 2, 1), stack_shape=STACK_SHAPE)
                     frame = bvf.t3_orthogonal_representations(x).frame
-                    vn = t3m.MANIFOLD.randn(frame, stack_shape=V).normalized()
+                    vn = t3m.MANIFOLD.randn(frame, tangent_stack_shape=V).normalized()
                     vn.validate()
                     self.assertLessEqual(norm(np.asarray(vn.coordinate_norm()) - 1.0), tol)
 
@@ -856,7 +856,7 @@ class TestManifold(unittest.TestCase):
                 self.assertTrue(v.allclose(v * (1.0 + 1e-12)).all())
                 u = t3m.MANIFOLD.randn(frame, entrywise=True)
                 self.assertTrue(u.allclose(u.gauged()).all())               # the same vector
-                self.assertFalse(u.allclose(t3m.T3Tangent(frame, t3m.MANIFOLD.riesz(
+                self.assertFalse(u.allclose(bvf.T3Tangent(frame, t3m.MANIFOLD.riesz(
                     bvf.T3Cotangent(frame, u.coordinates)).coordinates)).all())   # another vector
 
     def test_project_dense_onto_tangent(self):
@@ -890,10 +890,10 @@ class TestManifold(unittest.TestCase):
         x_pad = t3.TuckerTensorTrain.randn(STR_P[0], (2, 2, 2), (1, 2, 2, 1)).resize(
             new_shape=STR_P[0], new_tucker_ranks=(3, 4, 2), new_tt_ranks=(1, 3, 3, 1))
         frame_nm = bvf.t3_orthogonal_representations(x_pad).frame
-        self.assertFalse(frame_nm.has_minimal_ranks)
+        self.assertFalse(frame_nm.has_minimal_ranks())
         self.assertTrue(frame_nm.is_orthogonal().all())
         # reference: orthonormal projector onto the span of all dense unit tangents (any rank).
-        cols = [np.asarray(t3m.T3Tangent.unit(frame_nm, (use_tt, i, tuple(idx))).to_dense()).reshape(-1)
+        cols = [np.asarray(bvf.T3Tangent.unit(frame_nm, (use_tt, i, tuple(idx))).to_dense()).reshape(-1)
                 for use_tt, shapes in zip((False, True), frame_nm.coordinate_shapes)
                 for i, shp in enumerate(shapes) for idx in np.ndindex(*shp)]
         A = np.stack(cols, axis=1)
@@ -1094,10 +1094,10 @@ class TestCorewiseRetractFrameGuard(unittest.TestCase):
         x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 3), (1, 2, 3, 1))
         fr = bvf.t3_orthogonal_representations(x).frame
         v = t3m.MANIFOLD.randn(fr)
-        vk = t3m.MANIFOLD.randn(fr, stack_shape=(2,))
+        vk = t3m.MANIFOLD.randn(fr, tangent_stack_shape=(2,))
         with self.assertRaises(ValueError):
-            t3m.T3Tangent.stack_tangents([v, vk])
-        s2 = t3m.T3Tangent.stack_tangents([v, v])              # matching K still stacks
+            bvf.T3Tangent.stack_tangents([v, vk])
+        s2 = bvf.T3Tangent.stack_tangents([v, v])              # matching K still stacks
         self.assertEqual(s2.tangent_stack_shape, (2,))
 
     def test_tangent_truediv(self):
@@ -1139,8 +1139,8 @@ class TestNoGaugePrecondition(unittest.TestCase):
         for K, C in self._STACKS:
             with self.subTest(K=K, C=C):
                 frame = self._frame(C)
-                a = t3m.MANIFOLD.randn(frame, stack_shape=K)
-                b = a + 1e-8 * t3m.MANIFOLD.randn(frame, stack_shape=K)
+                a = t3m.MANIFOLD.randn(frame, tangent_stack_shape=K)
+                b = a + 1e-8 * t3m.MANIFOLD.randn(frame, tangent_stack_shape=K)
                 d = b - a
                 self.assertTrue(np.allclose(t3m.MANIFOLD.norm(d), self._dense_norm(d), rtol=1e-6, atol=0.0))
                 self.assertTrue(np.allclose(t3m.MANIFOLD.inner(d, d), self._dense_norm(d) ** 2, rtol=1e-6, atol=0.0))
@@ -1149,8 +1149,8 @@ class TestNoGaugePrecondition(unittest.TestCase):
         for K, C in self._STACKS:
             with self.subTest(K=K, C=C):
                 frame = self._frame(C)
-                a = t3m.MANIFOLD.randn(frame, stack_shape=K)
-                u = 1e-6 * t3m.MANIFOLD.randn(frame, stack_shape=K, entrywise=True)
+                a = t3m.MANIFOLD.randn(frame, tangent_stack_shape=K)
+                u = 1e-6 * t3m.MANIFOLD.randn(frame, tangent_stack_shape=K, entrywise=True)
                 self.assertFalse(bool(np.any(u.is_gauged())))
                 self.assertTrue(np.allclose(t3m.MANIFOLD.norm(u), self._dense_norm(u), rtol=1e-10, atol=0.0))
                 dense_inner = np.sum(np.asarray(a.to_dense()) * np.asarray(u.to_dense()),
@@ -1163,12 +1163,12 @@ class TestNoGaugePrecondition(unittest.TestCase):
         except ImportError:
             self.skipTest('jax not installed')
         frame = self._frame((2,))
-        d = t3m.MANIFOLD.randn(frame, stack_shape=(2,))
+        d = t3m.MANIFOLD.randn(frame, tangent_stack_shape=(2,))
         leaves, treedef = jax.tree_util.tree_flatten(d)
         self.assertEqual(len(leaves), len(jax.tree_util.tree_leaves((frame.data, d.coordinates))))   # arrays only
         d2 = jax.tree_util.tree_unflatten(treedef, leaves)
         self.assertIsNot(d2, d)
-        self.assertIs(type(d2), t3m.T3Tangent)
+        self.assertIs(type(d2), bvf.T3Tangent)
         d2_leaves = jax.tree_util.tree_leaves((d2.frame.data, d2.coordinates))
         self.assertEqual(len(d2_leaves), len(leaves))
         self.assertTrue(all(np.array_equal(a, b) for a, b in zip(d2_leaves, leaves)))

@@ -13,7 +13,7 @@ A uniform Tucker tensor train pads each edge to a common size, so that a whole s
 one array that `lax.scan` can sweep. A mask marks which slots of each edge are real: canonically the
 prefix `[0, rank)`, gappy after `+`. The real rank may differ per edge and per stack element: fixed
 shape, ranks that vary, which is the determinantal variety. In the tangent and optimization layer
-the masks name the real slots: what lies in a variation's padded slots is not part of the tangent,
+the masks name the real slots: what lies in a coordinate's padded slots is not part of the tangent,
 so a step stays within the real rank.
 
 Variable ranks are what the layer is for in fitting. A good fit may want a small rank on one edge
@@ -28,7 +28,7 @@ No manifold operation requires minimal rank ([`numerical_contract_catalog.md`](n
 checked against the dense oracle): `inner` and `norm` need an orthonormal, gauged frame;
 `project`, `transport` and the gauge need orthonormality; `retract` is valid on a non-minimal frame.
 So for a **given** tangent vector, inflating its ranks to the padded size (completing the frame
-orthonormally, extending the variations by zeros) changes no result:
+orthonormally, extending the coordinates by zeros) changes no result:
 
 ```
 op(inflate(tangent)).to_dense()  ==  op(tangent).to_dense()

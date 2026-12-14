@@ -17,6 +17,7 @@ import t3toolbox as t3t
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
+import t3toolbox.tangent_vectors as bvf
 import t3toolbox.fitting as fitting
 import t3toolbox.backend.optimization.fitting as fb
 import t3toolbox.backend.sampling.sampling_variables as sv
@@ -324,15 +325,15 @@ class TestEveryUniformMethod(unittest.TestCase):
                 self.blocks_equal(ux.apply_corewise_hessian(pw, ca, _cwd.direction(ux, dirs_u), order).coordinates,
                                   x.apply_corewise_hessian(ww, ca, _cwd.direction(x, dirs_r), order).coordinates, x)
 
-    def test_unscale_coordinates(self):
+    def test_unscale_modes(self):
         rng = np.random.default_rng(2)
         x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
         scales = [10.0 ** rng.standard_normal(n) for n in x.shape]
         for N in (6, 8):
             with self.subTest(N=N):
                 ux = ut3.UniformTuckerTensorTrain.from_t3(x, N=N)
-                out = ux.unscale_coordinates(junked(PackedVectors.pack(scales, N=N)))
-                self.assertTrue(close(out.to_dense(), x.unscale_coordinates(scales).to_dense()))
+                out = ux.unscale_modes(junked(PackedVectors.pack(scales, N=N)))
+                self.assertTrue(close(out.to_dense(), x.unscale_modes(scales).to_dense()))
 
     def test_ut3tangent_methods(self):
         rng = np.random.default_rng(3)
@@ -355,12 +356,12 @@ class TestEveryUniformMethod(unittest.TestCase):
                 c = [rng.standard_normal(np.shape(a)) for a in vr.probe(ww, order)]
                 with self.subTest(case=label, method='probe_transpose'):
                     got = v.frame.probe_transpose(pw, junked(PackedVectors.pack(c, N=7)), order)
-                    want = t3m.T3Frame.probe_transpose(vr.frame, ww, c, order)
+                    want = bvf.T3Frame.probe_transpose(vr.frame, ww, c, order)
                     self.assertTrue(coordinates_close(got.to_t3cotangent().coordinates, want.coordinates))
                 ca = rng.standard_normal(np.shape(vr.apply(ww, order)))
                 with self.subTest(case=label, method='apply_transpose'):
                     got = v.frame.apply_transpose(pw, ca, order)
-                    want = t3m.T3Frame.apply_transpose(vr.frame, ww, ca, order)
+                    want = bvf.T3Frame.apply_transpose(vr.frame, ww, ca, order)
                     self.assertTrue(coordinates_close(got.to_t3cotangent().coordinates, want.coordinates))
 
     def test_entries_methods(self):
@@ -402,7 +403,7 @@ class TestEveryUniformMethod(unittest.TestCase):
         c = rng.standard_normal(4)
         with self.subTest(method='UT3Frame.entries_transpose'):
             got = v.frame.entries_transpose(index, c)
-            want = t3m.T3Frame.entries_transpose(vr.frame, tuple(index), c)
+            want = bvf.T3Frame.entries_transpose(vr.frame, tuple(index), c)
             self.assertTrue(coordinates_close(got.to_t3cotangent().coordinates, want.coordinates))
 
     def test_mode_sizes_and_width_compared(self):
@@ -421,9 +422,9 @@ class TestEveryUniformMethod(unittest.TestCase):
                  lambda: v.probe(other)),
                 ('U5f', ValueError, 'UT3Frame.apply_transpose: ww is packed to N = 8, where the frame is padded',
                  lambda: v.frame.apply_transpose(wide, np.ones(3))),
-                ('U6 (the backend S3)', ValueError, r'ut3_unscale_coordinates: scales has shape \(3, 2, 6\); one '
+                ('U6 (the backend S3)', ValueError, r'ut3_unscale_modes: scales has shape \(3, 2, 6\); one '
                  r'scale per coordinate, packed: \(d, N\) = \(3, 6\)',
-                 lambda: ux.unscale_coordinates(PackedVectors(np.ones((3, 2, 6)), (4, 5, 6))))]
+                 lambda: ux.unscale_modes(PackedVectors(np.ones((3, 2, 6)), (4, 5, 6))))]
         for row, error, words, call in rows:
             with self.subTest(row=row):
                 with self.assertRaisesRegex(error, words):
@@ -704,7 +705,7 @@ class TestTheRefusals(unittest.TestCase):
                 (U + 'probe_corewise_hessian', 'c', lambda a: ux.probe_corewise_hessian(pw, a, _cwd.direction(ux, dirs)).coordinates),
                 (U + 'apply_corewise_tangent', 'ww', lambda a: ux.apply_corewise_tangent(a, _cwd.direction(ux, dirs))),
                 (U + 'apply_corewise_hessian', 'ww', lambda a: ux.apply_corewise_hessian(a, ca, _cwd.direction(ux, dirs)).coordinates),
-                (U + 'unscale_coordinates', 'scales', lambda a: ux.unscale_coordinates(a)),
+                (U + 'unscale_modes', 'scales', lambda a: ux.unscale_modes(a)),
                 ('UT3Tangent.probe', 'ww', lambda a: v.probe(a)),
                 ('UT3Tangent.apply', 'ww', lambda a: v.apply(a)),
                 ('UT3Frame.probe_transpose', 'ww', lambda a: fr.probe_transpose(a, pc)),
@@ -964,7 +965,7 @@ class TestTheLocalModel(unittest.TestCase):
                 z = x.apply(ww) if kind == 'apply' else x.to_dense()[index]
                 self.assertIs(type(model.residual), np.ndarray)
                 self.assertTrue(close(model.residual, z - y))
-                self.assertIs(type(model.jacobian(t3m.COREWISE.randn(model.frame))), np.ndarray)
+                self.assertIs(type(model.jacobian(t3m.COREWISE.randn(model.base_point))), np.ndarray)
                 self.assertIsInstance(model.batch, fitting.LeastSquaresBatch)
 
 
@@ -1069,7 +1070,7 @@ class TestARaggedMethodGivenAPackedVectors(unittest.TestCase):
         self.x, self.ux, v = uniform_point()
         self.vr = v.to_t3tangent()
         _, uniform_centers = ufv_conversions.ut3_orthogonal_representations(self.ux.data)
-        self.centers = ufv_conversions.ut3variations_to_t3variations(uniform_centers)         # the frame's point's
+        self.centers = ufv_conversions.ut3coordinates_to_t3coordinates(uniform_centers)       # the frame's point's
         rng = np.random.default_rng(13)
         self.ww = [rng.standard_normal((3, n)) for n in SHAPE]
         self.c = [rng.standard_normal((3, n)) for n in SHAPE]
@@ -1077,7 +1078,7 @@ class TestARaggedMethodGivenAPackedVectors(unittest.TestCase):
     def calls(self):
         '''(row, the call, the per-mode object it is given in another form, a call taking that form, the words before
         the ending).'''
-        x, vr, ww, c, T = self.x, self.vr, self.ww, self.c, t3m.T3Frame
+        x, vr, ww, c, T = self.x, self.vr, self.ww, self.c, bvf.T3Frame
         return [
             ('O5a', 'TuckerTensorTrain.probe, ww', ww, lambda a: x.probe(a), self.VECTORS),
             ('O5a', 'TuckerTensorTrain.apply, ww', ww, lambda a: x.apply(a), self.VECTORS),

@@ -73,7 +73,7 @@ class Case:
                       tuple(rng.standard_normal(C + (rL[i], nU[i], rR[i + 1])) for i in range(d)),
                       tuple(rng.standard_normal(C + (rL[i], nD[i], rL[i + 1])) for i in range(d)),
                       tuple(rng.standard_normal(C + (rR[i], nD[i], rR[i + 1])) for i in range(d)))
-        self.variations = (tuple(rng.standard_normal(K + C + (nU[i], N[i])) for i in range(d)),
+        self.coordinates = (tuple(rng.standard_normal(K + C + (nU[i], N[i])) for i in range(d)),
                            tuple(rng.standard_normal(K + C + (rL[i], nD[i], rR[i + 1])) for i in range(d)))
         self.core_directions = (tuple(rng.standard_normal(K + C + (nD[i], N[i])) for i in range(d)),
                                 tuple(rng.standard_normal(K + C + (rL[i], nD[i], (rL[:-1] + rR[-1:])[i + 1]))
@@ -112,7 +112,7 @@ class Case:
                          full_weight=self.flat(weight, 'y') if flat else weight,
                          core_directions=pick(self.core_directions))
         if self.call == '_manifold':
-            arguments['variations'] = pick(self.variations)
+            arguments['coordinates'] = pick(self.coordinates)
             arguments['centers'] = (self.centers if c is None else
                                     tuple(tuple(core[c] for core in cores) for cores in self.centers))
         return arguments
@@ -322,7 +322,7 @@ class TestTheReferenceAnchor(unittest.TestCase):
                             continue                    # a sum over C: the matrix checks it against the engine
                         expected = getattr(sdef, name)('probe', frame, case.sample, None, case.order,
                                                        y=y_c, block_weight=case.block_weight, full_weight=weight_c,
-                                                       variations=arguments['variations'],
+                                                       coordinates=arguments['coordinates'],
                                                        core_directions=arguments['core_directions'],
                                                        centers=arguments['centers'])
                         k_ = k if name in case.with_K() else ()
@@ -389,11 +389,11 @@ class TestTheDtypeMatrix(unittest.TestCase):
         """Every output of a call wanting ``names`` (all of ``NAMES``); under ``jax.jit`` when ``jit`` (eager jax
         dispatches every contraction on its own, ten times slower here, and the dtype rule is the same)."""
         names = self.NAMES if names is None else names
-        arrays = (tree(case.y), tree(case.block_weight), tree(case.weight), tree(case.variations),
+        arrays = (tree(case.y), tree(case.block_weight), tree(case.weight), tree(case.coordinates),
                   tree(case.core_directions), tree(case.centers))
-        call = lambda frame, sample, y, block, weight, variations, core_directions, centers: sv.sampling_variables(
+        call = lambda frame, sample, y, block, weight, coordinates, core_directions, centers: sv.sampling_variables(
             'probe', frame, sample, names, order=case.order, y=y, block_weight=block, full_weight=weight,
-            variations=variations, core_directions=core_directions, centers=centers)
+            coordinates=coordinates, core_directions=core_directions, centers=centers)
         return leaves((jax.jit(call) if jit else call)(frame, sample, *arrays))
 
     def backends(self):

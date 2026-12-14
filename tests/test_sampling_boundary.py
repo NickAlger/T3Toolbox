@@ -179,7 +179,7 @@ class TestValues(_Case):
         for structure in structures:
             x = self.t3(*structure)
             p = t3m.MANIFOLD.base_point(x, **legs)
-            v = t3m.MANIFOLD.randn(p.frame, stack_shape=(2,), entrywise=True)           # K = (2,)
+            v = t3m.MANIFOLD.randn(p.frame, tangent_stack_shape=(2,), entrywise=True)           # K = (2,)
             X = v.to_dense(**legs)
             ww = [self.rng.standard_normal(W + (N,)) for N in x.shape]
             index = tuple(self.rng.integers(0, N, size=W) for N in x.shape)
@@ -196,7 +196,7 @@ class TestValues(_Case):
             if len(x.shape) == 1:                                                       # a uniform tangent's dense
                 continue                                                                #   form needs d >= 2
             u = t3m.MANIFOLD.base_point(UT3.from_t3(x), **legs)                          # the uniform twin
-            uv = t3m.MANIFOLD.randn(u.frame, stack_shape=(2,), entrywise=True)
+            uv = t3m.MANIFOLD.randn(u.frame, tangent_stack_shape=(2,), entrywise=True)
             Xu = uv.to_dense(**legs)
             lb = self.rng.standard_normal(W + (r0,))
             self.assertClose(uv.apply(PV.pack(ww, N=u.frame.N), left_boundary=lb, right_boundary=None),
@@ -234,7 +234,7 @@ class TestEveryVariable(_Case):
         frame, centers = (D, U, L, R), ([n((nU[i], N[i])) for i in range(2)], [n((rL[i], nD[i], rR[i + 1]))
                                                                                 for i in range(2)])
         G = fv_operations.fv_point_cores(frame, centers)[1]
-        variations = ([n((nU[i], N[i])) for i in range(2)], [n((rL[i], nD[i], rR[i + 1])) for i in range(2)])
+        coordinates = ([n((nU[i], N[i])) for i in range(2)], [n((rL[i], nD[i], rR[i + 1])) for i in range(2)])
         core_directions = ([n(B.shape) for B in D], [n(g.shape) for g in G])
         ww = [n(W + (N_,)) for N_ in N]
         line = [np.stack([w, n(w.shape)]) for w in ww]                 # the input jets of ww + s pp
@@ -247,10 +247,10 @@ class TestEveryVariable(_Case):
                 args = dict(centers=centers, left_boundary=lb, right_boundary=rb, order=order)
                 (z,) = sv.sampling_variables(kind, frame, sample, ('z',), **args)
                 y = tuple(n(a.shape) for a in z) if kind == 'probe' else n(z.shape)
-                for directions in (dict(variations=variations), dict(core_directions=core_directions)):
+                for directions in (dict(coordinates=coordinates), dict(core_directions=core_directions)):
                     wanted = []
                     for name in names:                      # the names this call can compute (the reference's
-                        if name in ('Jp', 'Jp_norm_sq') and 'variations' not in directions:     # Jp is the frame's)
+                        if name in ('Jp', 'Jp_norm_sq') and 'coordinates' not in directions:    # Jp is the frame's)
                             continue
                         try:
                             sv.computed_names(kind, frame, sample, (name,), y=y, **args, **directions)

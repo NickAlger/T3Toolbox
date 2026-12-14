@@ -2,11 +2,11 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""Uniform frame/variations conversions (raw supercore + mask data).
+"""Uniform frame/coordinates conversions (raw supercore + mask data).
 
 Data-level ``ut3_orthogonal_representations`` plus the cross-layer converters
-(``t3frame_to_ut3frame``, ``ut3variations_to_t3variations``, ...) between the ragged and uniform
-frame/variations representations.
+(``t3frame_to_ut3frame``, ``ut3coordinates_to_t3coordinates``, ...) between the ragged and uniform
+frame/coordinates representations.
 """
 import numpy as np
 import typing as typ
@@ -23,8 +23,8 @@ __all__ = [
     'ut3_corewise_frame',
     'ut3frame_to_t3frame',
     't3frame_to_ut3frame',
-    'ut3variations_to_t3variations',
-    't3variations_to_ut3variations',
+    'ut3coordinates_to_t3coordinates',
+    't3coordinates_to_ut3coordinates',
     't3frameweights_to_ut3frameweights',
     'ut3frameweights_to_t3frameweights',
 ]
@@ -74,17 +74,17 @@ def ut3_orthogonal_representations(
         typ.Tuple[int, ...],                  #   shape
         typ.Tuple[NDArray, NDArray, NDArray, NDArray],  # (down, up, frame_left, frame_right) masks
     ],
-    typ.Tuple[                                # variations .data:
+    typ.Tuple[                                # coordinates .data:
         NDArray, NDArray,                     #   tucker_var_sc, tt_var_sc
         typ.Tuple[int, ...],                  #   shape
-        typ.Tuple[NDArray, NDArray, NDArray, NDArray],  # (variations down, up, left, right) masks
+        typ.Tuple[NDArray, NDArray, NDArray, NDArray],  # (coordinates down, up, left, right) masks
     ],
 ]:
-    '''Orthogonal (frame, variations) representation of a uniform Tucker tensor train, on raw ``.data``.
+    '''Orthogonal (frame, coordinates) representation of a uniform Tucker tensor train, on raw ``.data``.
 
     Backend twin of the frontend ``ut3_orthogonal_representations`` (which wraps this into the OO
     ``UT3BasePoint``). Takes a plain ``UniformTuckerTensorTrain.data`` and returns the
-    **frame** and **variation** ``.data`` tuples (supercores + ``shape`` + the rank masks).
+    **frame** and **coordinate** ``.data`` tuples (supercores + ``shape`` + the rank masks).
 
     A closed boundary leg is contracted with its vector first
     (:py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails`; the vector has the leg's real length);
@@ -100,8 +100,8 @@ def ut3_orthogonal_representations(
     from raw supercore magnitudes) is the easy mistake this function exists to prevent. The two boundary legs,
     which no sweep re-bases, keep the input's masks.
 
-    The frame masks come from the orthogonal-representation ranks; the variation masks reuse the down/up
-    masks and the frame left/right masks shifted by one (a variation occupies one TT slot, not a boundary
+    The frame masks come from the orthogonal-representation ranks; the coordinate masks reuse the down/up
+    masks and the frame left/right masks shifted by one (a coordinate occupies one TT slot, not a boundary
     edge -- hence ``left[:-1]`` / ``right[1:]``).
     '''
     if already_left_orthogonal and data[0].shape[0] > 1:   # before the leg is closed: the claim is about the input
@@ -128,8 +128,8 @@ def ut3_orthogonal_representations(
     lm[0], rm[-1] = ttm[0], ttm[-1]                            # the boundary legs: the input's masks
 
     frame_data     = (c_down, c_up, lc, rc, shape, (dm, um, lm, rm))
-    variation_data = (tkv, ttv, shape, ufv_masking.ufv_variation_masks((dm, um, lm, rm)))
-    return frame_data, variation_data
+    coordinate_data = (tkv, ttv, shape, ufv_masking.ufv_coordinate_masks((dm, um, lm, rm)))
+    return frame_data, coordinate_data
 
 
 def ut3_corewise_frame(
@@ -236,7 +236,7 @@ def t3frame_to_ut3frame(
     (``ufv_make_frame_masks``; the real content lands in the upper-left, so the prefix masks are correct). The default
     left width also covers the right basis's size at bond ``d``, as a uniform frame must for the sampling engine to
     read its base point (:py:mod:`~t3toolbox.backend.sampling.sampling_variables`, "Masking on the uniform layout");
-    :py:func:`t3variations_to_ut3variations` covers it too.
+    :py:func:`t3coordinates_to_ut3coordinates` covers it too.
     '''
     down_cores, up_cores, left_cores, right_cores = frame_data
     d = len(down_cores)
@@ -272,31 +272,31 @@ def t3frame_to_ut3frame(
     return down_sc, up_sc, left_sc, right_sc, shape, masks
 
 
-def ut3variations_to_t3variations(
+def ut3coordinates_to_t3coordinates(
         x: typ.Tuple[
-            NDArray,                          # tucker_variations,  (d,)+C+(nU, N)
-            NDArray,                          # tt_variations,      (d,)+C+(rL, nD, rR)
+            NDArray,                          # tucker_coordinates, (d,)+C+(nU, N)
+            NDArray,                          # tt_coordinates,     (d,)+C+(rL, nD, rR)
             typ.Tuple[int, ...],              # shape
-            typ.Tuple[                        # (variations down, up, left, right) masks
+            typ.Tuple[                        # (coordinates down, up, left, right) masks
                 NDArray, NDArray, NDArray, NDArray,
             ],
         ],
 ) -> typ.Union[
-    typ.Tuple[typ.Tuple[NDArray, ...], typ.Tuple[NDArray, ...]],  # (tucker_variations, tt_variations), if unstacked
+    typ.Tuple[typ.Tuple[NDArray, ...], typ.Tuple[NDArray, ...]],  # (tucker_coordinates, tt_coordinates), if unstacked
     typ.Tuple,                                                    # else a nested tree (shape stack_shape) of those
 ]:
-    '''Convert uniform variations ``.data`` to ragged coordinates ``(V, H)`` (or a tree of them, if stacked).
+    '''Convert uniform coordinates ``.data`` to ragged coordinates ``(V, H)`` (or a tree of them, if stacked).
 
-    Variations twin of :py:func:`ut3frame_to_t3frame`. The physical mode dim is a prefix (slices ``[:Ni]``
+    Coordinates twin of :py:func:`ut3frame_to_t3frame`. The physical mode dim is a prefix (slices ``[:Ni]``
     from ``shape``); the rank masks scatter, so they extract with ``np.argwhere`` (HOST numpy). The
-    variation tt-core ``H_i`` has shape ``(rLi, nDi, rR(i+1))`` -- left/down/right masks index its three axes.
+    coordinate tt-core ``H_i`` has shape ``(rLi, nDi, rR(i+1))`` -- left/down/right masks index its three axes.
     '''
-    tucker_variations, tt_variations, shape, (vdown, vup, vleft, vright) = x
+    tucker_coordinates, tt_coordinates, shape, (vdown, vup, vleft, vright) = x
     require_concrete_masks(vdown, vup, vleft, vright)  # host: argwhere is np
-    stack_shape = tucker_variations.shape[1:-2]
-    d = tucker_variations.shape[0]
+    stack_shape = tucker_coordinates.shape[1:-2]
+    d = tucker_coordinates.shape[0]
 
-    if not stack_shape:  # unstacked -> one ragged (tucker_variations, tt_variations)
+    if not stack_shape:  # unstacked -> one ragged (tucker_coordinates, tt_coordinates)
         tucker_cores, tt_cores = [], []
         for ind in range(d):
             down_inds  = np.argwhere(vdown[ind]).reshape(-1)
@@ -305,26 +305,26 @@ def ut3variations_to_t3variations(
             right_inds = np.argwhere(vright[ind]).reshape(-1)
             Ni = shape[ind]
 
-            tucker_cores.append(tucker_variations[ind][up_inds, :][:, :Ni])
-            tt_cores.append(   tt_variations[ind][left_inds, :, :][:, down_inds, :][:, :, right_inds])
+            tucker_cores.append(tucker_coordinates[ind][up_inds, :][:, :Ni])
+            tt_cores.append(   tt_coordinates[ind][left_inds, :, :][:, down_inds, :][:, :, right_inds])
 
         return tuple(tucker_cores), tuple(tt_cores)
 
     all_T3Vs = []
-    for ii in range(tucker_variations.shape[1]):
+    for ii in range(tucker_coordinates.shape[1]):
         xi = (
-            tucker_variations[:, ii], tt_variations[:, ii],
+            tucker_coordinates[:, ii], tt_coordinates[:, ii],
             shape,
             (vdown[:, ii], vup[:, ii], vleft[:, ii], vright[:, ii]),
         )
-        all_T3Vs.append(ut3variations_to_t3variations(xi))
+        all_T3Vs.append(ut3coordinates_to_t3coordinates(xi))
     return tuple(all_T3Vs)
 
 
-def t3variations_to_ut3variations(
-        variations_data: typ.Tuple[
-            typ.Tuple[NDArray, ...],  # tucker_variations, len=d, elm_shape=C+(nUi, Ni)
-            typ.Tuple[NDArray, ...],  # tt_variations,     len=d, elm_shape=C+(rLi, nDi, rR(i+1))
+def t3coordinates_to_ut3coordinates(
+        coordinates_data: typ.Tuple[
+            typ.Tuple[NDArray, ...],  # tucker_coordinates, len=d, elm_shape=C+(nUi, Ni)
+            typ.Tuple[NDArray, ...],  # tt_coordinates,    len=d, elm_shape=C+(rLi, nDi, rR(i+1))
         ],
         N:  typ.Optional[int] = None,   # padded mode dim   (default max(shape))
         nD: typ.Optional[int] = None,   # padded down rank  (default max(down_ranks))
@@ -332,21 +332,21 @@ def t3variations_to_ut3variations(
         rL: typ.Optional[int] = None,   # padded left rank  (default max(left_ranks + (right_ranks[d],)))
         rR: typ.Optional[int] = None,   # padded right rank (default max(right_ranks))
 ) -> typ.Tuple[
-    NDArray,                          # tucker_variations supercore, (d,)+C+(nU, N)
-    NDArray,                          # tt_variations supercore,     (d,)+C+(rL, nD, rR)
+    NDArray,                          # tucker_coordinates supercore, (d,)+C+(nU, N)
+    NDArray,                          # tt_coordinates supercore,    (d,)+C+(rL, nD, rR)
     typ.Tuple[int, ...],              # shape
-    typ.Tuple[NDArray, NDArray, NDArray, NDArray],  # (variations down, up, left, right) masks, all (d,)-leading
+    typ.Tuple[NDArray, NDArray, NDArray, NDArray],  # (coordinates down, up, left, right) masks, all (d,)-leading
 ]:
-    '''Pack ragged coordinates ``(V, H)`` into uniform variation ``.data``.
+    '''Pack ragged coordinates ``(V, H)`` into uniform coordinate ``.data``.
 
-    Inverse of :py:func:`ut3variations_to_t3variations`. The variation masks are all ``(d,)``-leading (a
-    variation occupies one TT slot, not a boundary edge), so the left/right ranks are the per-slot bonds
+    Inverse of :py:func:`ut3coordinates_to_t3coordinates`. The coordinate masks are all ``(d,)``-leading (a
+    coordinate occupies one TT slot, not a boundary edge), so the left/right ranks are the per-slot bonds
     ``rLi`` / ``rR(i+1)`` -- NOT a ``(d+1,)`` edge sequence. ``ufv_make_frame_masks`` builds the prefix masks
     from whatever leading shape its rank args carry, so it serves here too. The default widths are those of
-    :py:func:`t3frame_to_ut3frame` for the frame of these variations.
+    :py:func:`t3frame_to_ut3frame` for the frame of these coordinates.
     '''
-    tucker_cores, tt_cores = variations_data
-    use_jax = tree_contains_jax(variations_data)
+    tucker_cores, tt_cores = coordinates_data
+    use_jax = tree_contains_jax(coordinates_data)
     stack_shape = tucker_cores[0].shape[:-2]
 
     shape       = tuple(int(V.shape[-1]) for V in tucker_cores)   # (N0,...,N(d-1))

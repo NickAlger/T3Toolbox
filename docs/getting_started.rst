@@ -72,7 +72,7 @@ orthonormal frame at it (a ``T3BasePoint``); a ``T3Tangent`` is a frame and coor
 	>>> import t3toolbox as t3t
 	>>> np.random.seed(0)
 	>>> x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 6, 2), (1, 3, 2, 1))
-	>>> print(x.has_minimal_ranks)                           # a manifold point
+	>>> print(x.has_minimal_ranks())                           # a manifold point
 	True
 	>>> p = t3t.MANIFOLD.base_point(x)
 	>>> print(type(p).__name__, type(p.frame).__name__)

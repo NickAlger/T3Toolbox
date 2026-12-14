@@ -93,7 +93,7 @@ class TestZeroPointFrame(unittest.TestCase):
             with self.subTest(case=label):
                 geom = _ragged_geometry(shape, sharing)
                 template = _template(shape, tk, tt, sharing)
-                F0, C0 = geom.zero_point_frame(template)
+                F0, C0 = geom.zero_base_point(template)
                 self.assertFalse(any(np.any(c) for part in C0 for c in part))        # the zero tensor: zero centers
                 self.assertEqual([[c.shape for c in fam] for fam in F0], [[c.shape for c in fam] for fam in template])
                 self.assertLessEqual(float(fvo.fv_frame_orthogonality_residual(F0)), 1e-14)
@@ -101,7 +101,7 @@ class TestZeroPointFrame(unittest.TestCase):
                 for chain in (F0[2], F0[3]):                                          # (D, L), (D, R): unit
                     self.assertAlmostEqual(float(np.linalg.norm(t3c.t3_to_dense((F0[0], chain)))), 1.0, places=14)
                 aux = geom.precompute(F0, C0)
-                v = fvo.fv_variations_randn(fvo.fv_variation_shapes(F0))
+                v = fvo.fv_coordinates_randn(fvo.fv_coordinate_shapes(F0))
                 p1 = geom.riesz(F0, v, aux=aux)
                 p2 = geom.riesz(F0, p1, aux=aux)
                 scale = float(cw.corewise_norm(p1))
@@ -156,11 +156,11 @@ class TestZeroPointFrame(unittest.TestCase):
         for label, shape, tk, tt, sharing in _VALIDITY_CASES:
             with self.subTest(case=label):
                 ugeom, utemplate = _uniform_template(shape, tk, tt, sharing)
-                UF0, UC0 = ugeom.zero_point_frame(utemplate)
+                UF0, UC0 = ugeom.zero_base_point(utemplate)
                 self.assertFalse(any(np.any(c) for c in UC0))
                 self.assertIs(UF0[5], utemplate[5])
                 self.assertEqual([a.shape for a in UF0[:4]], [a.shape for a in utemplate[:4]])
-                ragged = _ragged_geometry(shape, sharing).zero_point_frame(_template(shape, tk, tt, sharing))[0]
+                ragged = _ragged_geometry(shape, sharing).zero_base_point(_template(shape, tk, tt, sharing))[0]
                 unpacked = ufc.ut3frame_to_t3frame(UF0)
                 for fam_u, fam_r in zip(unpacked, ragged):
                     self.assertLessEqual(_max_abs_diff(fam_u, fam_r), 1e-15)
@@ -207,15 +207,15 @@ class TestNonCollapse(unittest.TestCase):
 
 
 class _CountingGeometry:
-    """A duck-typed geometry wrapper that counts ``zero_point_frame`` calls (everything else delegates)."""
+    """A duck-typed geometry wrapper that counts ``zero_base_point`` calls (everything else delegates)."""
 
     def __init__(self, base):
         self.base = base
         self.calls = 0
 
-    def zero_point_frame(self, frame):
+    def zero_base_point(self, frame):
         self.calls += 1
-        return self.base.zero_point_frame(frame)
+        return self.base.zero_base_point(frame)
 
     def __getattr__(self, name):
         return getattr(self.base, name)
@@ -223,7 +223,7 @@ class _CountingGeometry:
 
 class _NineMemberGeometry:
     """A custom geometry with exactly the ten required members (``point_data`` the tenth, P16) -- no optional
-    ``zero_point_frame``."""
+    ``zero_base_point``."""
 
     def __init__(self, base):
         self._base = base
@@ -232,8 +232,8 @@ class _NineMemberGeometry:
     def point_cores(self, frame, centers):                   return self._base.point_cores(frame, centers)
     def stack_shape(self, x_cores):                          return self._base.stack_shape(x_cores)
     def precompute(self, frame, centers):                    return self._base.precompute(frame, centers)
-    def riesz(self, frame, variations, aux=None):            return self._base.riesz(frame, variations, aux)
-    def retract(self, frame, centers, variations, aux=None): return self._base.retract(frame, centers, variations, aux)
+    def riesz(self, frame, coordinates, aux=None):           return self._base.riesz(frame, coordinates, aux)
+    def retract(self, frame, centers, coordinates, aux=None): return self._base.retract(frame, centers, coordinates, aux)
     def inner(self, a, b):                                   return self._base.inner(a, b)
     def point_norm_sq(self, x_cores):                        return self._base.point_norm_sq(x_cores)
     def point_tangent(self, frame, centers):                 return self._base.point_tangent(frame, centers)
@@ -298,9 +298,9 @@ class TestReferenceResolution(unittest.TestCase):
                                     g0_reference='warm_start')
         self.assertEqual(st_custom['losses'], st_base['losses'])
         self.assertEqual(st_custom['history'][0]['g0_reference'], 'warm_start')
-        with self.assertRaisesRegex(ValueError, 'zero_point_frame'):
+        with self.assertRaisesRegex(ValueError, 'zero_base_point'):
             custom.newton_cg(self.x0.data, max_newton=1, g0_reference='zero')
-        with self.assertRaisesRegex(ValueError, 'zero_point_frame'):
+        with self.assertRaisesRegex(ValueError, 'zero_base_point'):
             custom.gradient_descent(self.x0.data, n_iter=1, g0_reference='zero')
 
     def test_overrides_win_and_skip_the_computation(self):
@@ -371,7 +371,7 @@ class TestReferenceResolution(unittest.TestCase):
         independent of x0's VALUES (only its ranks matter), and the same from a zero start."""
         problem = self._problem(bgeo.ManifoldGeometryOps())
         geom = problem.geom
-        F0, _ = geom.zero_point_frame(problem.local_model(self.x0.data).frame)
+        F0, _ = geom.zero_base_point(problem.local_model(self.x0.data).frame)
         A0 = -np.einsum('w,wa,wb,wc->abc', self.data, *self.ww)                 # the dense Aᵀ(0 − data), apply
         g = tvo.tv_project_dense_onto_tangent_space(F0, A0)
         expected = float(geom.inner(g, g)) ** 0.5

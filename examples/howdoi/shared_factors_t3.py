@@ -58,7 +58,7 @@ except ValueError:
 
 # --- Ranks with shared factors ---
 
-print(xs.minimal_ranks, xs.has_minimal_ranks)  # per-mode limits: not what you want here
+print(xs.minimal_ranks(), xs.has_minimal_ranks())  # per-mode limits: not what you want here
 print(t3t.TuckerTensorTrain.get_minimal_ranks(xs.shape, *xs.ranks, sharing=sharing))
 
 a = xs.rank_adjustment_sweep('right_to_left')

@@ -39,8 +39,8 @@ print(np.allclose(t3t.TuckerTensorTrain(*m).to_dense(), X.sum(axis=1)))
 
 point = t3t.MANIFOLD.base_point(x_object).frame
 frame = point.data                                     # (down, up, left, right, shape, masks)
-vmasks = ufv_masking.ufv_variation_masks(frame[5])  # the variations' masks, from the frame's
-u = tuple(t3t.MANIFOLD.randn(point).coordinates) + (frame[4], vmasks)  # (tucker_variations, tt_variations, shape, masks)
+vmasks = ufv_masking.ufv_coordinate_masks(frame[5]) # the coordinates' masks, from the frame's
+u = tuple(t3t.MANIFOLD.randn(point).coordinates) + (frame[4], vmasks)  # (tucker_coordinates, tt_coordinates, shape, masks)
 U = ut3_to_dense(utv_operations.utv_to_ut3(frame, u))
 
 print(np.isclose(ut3_sampling.ut3_full_sum(utv_operations.utv_to_ut3(frame, u)), U.sum()))

@@ -16,11 +16,11 @@ y = t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))
 z = x + y
 Z = z.to_dense()  # dense copy, used only to check the results
 
-print(z.ranks, z.has_minimal_ranks)
-print(z.minimal_ranks)
+print(z.ranks, z.has_minimal_ranks())
+print(z.minimal_ranks())
 
 z_exact, ss_tucker, ss_tt = z.t3svd()
-print(z_exact.ranks, z_exact.has_minimal_ranks)
+print(z_exact.ranks, z_exact.has_minimal_ranks())
 print(np.allclose(z_exact.to_dense(), Z))
 
 print(z.squash_tails().ranks)
@@ -28,7 +28,7 @@ print(z.squash_tails().ranks)
 # --- Rank that is redundant only numerically ---
 
 d = (x + x).squash_tails()
-print(d.has_minimal_ranks, d.has_numerically_minimal_ranks())
+print(d.has_minimal_ranks(), d.has_numerically_minimal_ranks())
 
 d_exact, ss_tucker, ss_tt = d.t3svd()
 print(d_exact.tucker_ranks, [int(np.sum(s > 1e-10 * d.norm())) for s in ss_tucker])
@@ -52,8 +52,8 @@ print(f'relative error {error / np.linalg.norm(Z):.2f}')
 
 # --- Minimal ranks after a cap ---
 
-print(z_capped.has_minimal_ranks, z_capped.minimal_ranks)
+print(z_capped.has_minimal_ranks(), z_capped.minimal_ranks())
 
 z_min = z_capped.rank_adjustment_sweep('right_to_left')
-print(z_min.ranks, z_min.has_minimal_ranks)
+print(z_min.ranks, z_min.has_minimal_ranks())
 print(np.allclose(z_min.to_dense(), z_capped.to_dense()))

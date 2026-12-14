@@ -25,7 +25,7 @@ print(np.isclose(t3t.t3_weighted_norm(xs, w1)[0], t3t.t3_weighted_norm(xs.unstac
 
 frame = t3t.MANIFOLD.base_point(xs).frame                  # C = (2,)
 fw = t3t.T3FrameWeights.from_t3weights(ws)
-u = t3t.MANIFOLD.randn(frame, stack_shape=(3,))  # K = (3,)
+u = t3t.MANIFOLD.randn(frame, tangent_stack_shape=(3,))  # K = (3,)
 print(frame.stack_shape, fw.stack_shape, u.stack_shape)
 print(u.weighted_norm(fw).shape)
 

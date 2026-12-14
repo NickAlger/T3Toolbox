@@ -31,7 +31,7 @@ import sweep_models as SM
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
-import t3toolbox.uniform_frame_variations_format as ubv
+import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.corewise_vectors as cv
 import t3toolbox.fitting as fitting
 from t3toolbox.backend.optimization.regularization import IdentityRegularizer
@@ -212,7 +212,7 @@ def run_case(d, rep, geom_name, shared, kind, order, wspec, regspec, seed=13, W=
         at = geom.base_point(pt) if shared else model.frame
         p, q = geom.randn(at), geom.randn(at)
     else:                         # the corewise geometry's randn: Gaussian arrays (tied when shared) at the point
-        p, q = geom.randn(model.frame), geom.randn(model.frame)
+        p, q = geom.randn(model.base_point), geom.randn(model.base_point)
 
     # the dense objective at X
     slots = list(x.data[0]) + list(x.data[1])

@@ -9,7 +9,7 @@ What is tested HERE is the property the value-typed design exists for, and which
     every uniform and every shared geometry, which meant a recompile at each rank-continuation level and
     each rebuilt model. Granularity matters in both directions: same rank must hit, different rank must
     miss (the shapes differ, so a shared compiled program would be wrong).
-  * the **variation supercore shapes** of the uniform base-point tangent when ``nU != nD`` -- the case a
+  * the **coordinate supercore shapes** of the uniform base-point tangent when ``nU != nD`` -- the case a
     shortcut derivation gets wrong (see :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_point_coordinates`).
 
 numpy-only (jit dispatch is covered in test_dispatch)."""
@@ -19,7 +19,7 @@ import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.manifold as t3m
-import t3toolbox.frame_variations_format as bvf
+import t3toolbox.tangent_vectors as bvf
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.backend.optimization.geometry as bgeo
 import t3toolbox.backend.optimization.uniform_fitting as uf
@@ -43,7 +43,7 @@ class TestGeometryStackSemantics(unittest.TestCase):
 
     def test_ragged_manifold_inner_and_norm_are_per_element(self):
         import t3toolbox.backend.base.corewise as cw
-        import t3toolbox.frame_variations_format as bvf
+        import t3toolbox.tangent_vectors as bvf
         np.random.seed(0)
         shape, nn, rr = (5, 6, 7), (2, 3, 3), (1, 2, 3, 1)
         x3 = t3.TuckerTensorTrain.randn(shape, nn, rr, stack_shape=(3,))
@@ -218,8 +218,8 @@ class TestParametersMustBeFields(unittest.TestCase):
 
 
 class TestBasePointTangent(unittest.TestCase):
-    def test_uniform_variation_shapes_match_the_orthogonal_representation(self):
-        """``point_tangent`` (``ufv_point_coordinates``) must produce the variation supercore shapes that
+    def test_uniform_coordinate_shapes_match_the_orthogonal_representation(self):
+        """``point_tangent`` (``ufv_point_coordinates``) must produce the coordinate supercore shapes that
         ``ut3_orthogonal_representations`` does -- including when the up rank differs from the down rank,
         where reading the shapes off the ``down`` supercore silently gives the wrong answer."""
         cases = [(SHAPE, TUCKER, TT, None),
@@ -230,14 +230,14 @@ class TestBasePointTangent(unittest.TestCase):
         for shape, tucker, tt, sharing in cases:
             with self.subTest(shape=shape, sharing=sharing):
                 x = uniform_point(shape, tucker, tt, sharing)
-                frame_data, variation_data = ufv_conversions.ut3_orthogonal_representations(x.data)
+                frame_data, coordinate_data = ufv_conversions.ut3_orthogonal_representations(x.data)
                 geom = bgeo.UniformManifoldGeometryOps.from_point(x.data, sharing)
-                v_x = geom.point_tangent(frame_data, variation_data[:2])
-                self.assertEqual(np.shape(v_x[0]), np.shape(variation_data[0]))
-                self.assertEqual(np.shape(v_x[1]), np.shape(variation_data[1]))
+                v_x = geom.point_tangent(frame_data, coordinate_data[:2])
+                self.assertEqual(np.shape(v_x[0]), np.shape(coordinate_data[0]))
+                self.assertEqual(np.shape(v_x[1]), np.shape(coordinate_data[1]))
 
     def test_asymmetric_tt_bonds(self):
-        """``rL != rR``. The TT bond ranks differ on both sides of every interior core, so the variation
+        """``rL != rR``. The TT bond ranks differ on both sides of every interior core, so the coordinate
         core is genuinely rectangular (e.g. ``(3, 2, 6)`` then ``(6, 3, 2)``). The end-to-end property is
         the real check: ``dense(v_X) == X`` and ``‖v_X‖_coord == ‖X‖_HS``, on both layers.
 
@@ -258,16 +258,16 @@ class TestBasePointTangent(unittest.TestCase):
                 geom = bgeo.ManifoldGeometryOps()
                 frame, centers = geom.base_point(A.data)
                 v_x = geom.point_tangent(frame, centers)
-                tangent = t3m.T3Tangent(bvf.T3Frame(*frame), tuple(v_x))
+                tangent = bvf.T3Tangent(bvf.T3Frame(*frame), tuple(v_x))
                 self.assertLess(float(np.linalg.norm(np.asarray(tangent.to_dense()) - dense)) / hs_norm, 1e-13)
                 self.assertLess(abs(float(geom.inner(v_x, v_x)) ** 0.5 - hs_norm) / hs_norm, 1e-13)
 
                 x = uf.uniform_minimal(ut3.UniformTuckerTensorTrain.from_t3(A))
                 ugeom = bgeo.UniformManifoldGeometryOps.from_point(x.data)
                 uv_x = ugeom.point_tangent(*ugeom.base_point((x.tucker_supercore, x.tt_supercore)))
-                _fd, variation_data = ufv_conversions.ut3_orthogonal_representations(x.data)
-                self.assertEqual(np.shape(uv_x[0]), np.shape(variation_data[0]))
-                self.assertEqual(np.shape(uv_x[1]), np.shape(variation_data[1]))
+                _fd, coordinate_data = ufv_conversions.ut3_orthogonal_representations(x.data)
+                self.assertEqual(np.shape(uv_x[0]), np.shape(coordinate_data[0]))
+                self.assertEqual(np.shape(uv_x[1]), np.shape(coordinate_data[1]))
                 self.assertLess(abs(float(ugeom.inner(uv_x, uv_x)) ** 0.5 - hs_norm) / hs_norm, 1e-13)
 
     def test_base_point_tangent_norm_equals_point_norm(self):
@@ -430,9 +430,9 @@ class TestTheFrameReturnsTheCenters(unittest.TestCase):
                                                           r=max(4, max(x.tt_ranks)))
                 ugeom = bgeo.UniformManifoldGeometryOps.from_point(xu.data, labels)
                 frame, centers = ugeom.base_point((xu.data[0], xu.data[1]))
-                ref_frame, ref_variations = ufv_conversions.ut3_orthogonal_representations(xu.data)
+                ref_frame, ref_coordinates = ufv_conversions.ut3_orthogonal_representations(xu.data)
                 self.assertEqual(len(centers), 2)
-                for a, b in zip(_leaves(frame[:4]) + list(centers), _leaves(ref_frame[:4]) + list(ref_variations[:2])):
+                for a, b in zip(_leaves(frame[:4]) + list(centers), _leaves(ref_frame[:4]) + list(ref_coordinates[:2])):
                     self.assertTrue(np.array_equal(a, b))
                 self.assertEqual(frame[4], ref_frame[4])
                 residual = np.asarray(ufv_centers_consistency_residual(frame, centers))

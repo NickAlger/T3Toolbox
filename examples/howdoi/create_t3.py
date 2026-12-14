@@ -55,7 +55,7 @@ print(t.ranks, np.allclose(t.to_dense(), np.einsum('aib,bjc,ckd->ijk', *tt)))
 
 t_small, _, _ = t.t3svd()
 print(t_small.ranks, np.allclose(t_small.to_dense(), t.to_dense()))
-print(t.has_minimal_ranks, t_small.has_minimal_ranks)
+print(t.has_minimal_ranks(), t_small.has_minimal_ranks())
 
 F = [np.random.randn(4, N) for N in (10, 11, 12)]  # CP rank 4
 c = t3t.TuckerTensorTrain.from_canonical(F)

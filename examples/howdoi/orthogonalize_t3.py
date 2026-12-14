@@ -78,7 +78,7 @@ print(y3.tucker_ranks, np.isclose(np.linalg.norm(y3.to_dense() - X), np.linalg.n
 # --- Ranks ---
 
 w = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 6, 6, 1))
-print(w.minimal_ranks)
+print(w.minimal_ranks())
 print(w.down_orthogonalize_tucker_cores().left_orthogonalize_tt_cores().ranks)
 print(w.down_orthogonalize_tucker_cores().right_orthogonalize_tt_cores().ranks)
 print(w.orthogonalize_relative_to_tt_core(1).ranks)

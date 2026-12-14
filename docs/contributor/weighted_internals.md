@@ -7,7 +7,7 @@ twins) and wanting to know why they are built as they are. The user account is
 | If you are asking | Read |
 |---|---|
 | Why two weight classes and not one? | [A tensor and a tangent have different edges](#two-classes-because-a-tensor-and-a-tangent-have-different-edges) |
-| Which stack axes does a frame weight carry? | [A weight batches with the frame](#a-weight-batches-with-the-frame-and-is-absorbed-into-the-variations) |
+| Which stack axes does a frame weight carry? | [A weight batches with the frame](#a-weight-batches-with-the-frame-and-is-absorbed-into-the-coordinates) |
 | Does a uniform weight operation need to mask? | [The uniform weights](#the-uniform-weights) |
 | Why is this function in an unexpected module? | [Placement](#placement) |
 | Is a weighted `+`, or the Grasedyck–Kramer metric, planned? | [Not built yet](#not-built-yet) |
@@ -19,9 +19,9 @@ twins) and wanting to know why they are built as they are. The user account is
 - **A T3 as a network** has two internal edge families: the Tucker-rank edges (`d` of them) and the TT
   bonds (`d+1`, the ends trivial). So a weight is `(tucker[d], tt[d+1])`, which is exactly what `t3svd`
   returns: the singular values are a `T3Weights`.
-- **A tangent** is a sum of `d` diagrams, each with one variation core. The edges left of the variation
+- **A tangent** is a sum of `d` diagrams, each with one coordinate core. The edges left of the coordinate
   are left-orthogonal (`rL`) and those right of it are right-orthogonal (`rR`). The four rank families
-  (`nD`, `nU`, `rL`, `rR`) say which side of the variation an edge is on, and the shapes keep them apart
+  (`nD`, `nU`, `rL`, `rR`) say which side of the coordinate an edge is on, and the shapes keep them apart
   (`rLₖ ≠ rRₖ` in general, so a left diagonal does not fit a right bond).
 
 One class for both would need `up=None, left=right` in the plain case, which is harder to read than two
@@ -29,38 +29,38 @@ types that each say what they are.
 
 ## The tangent weight is a metric
 
-The tangent weight is a metric on the variation coordinates, absorbed into `V` and `H`, with the frame
+The tangent weight is a metric on the coordinates, absorbed into `V` and `H`, with the frame
 left orthonormal. The end cores `left[d-1]` and `right[0]` appear in no slot's network
 ([`../frame_variations.md`](../frame_variations.md)), so a tangent has `d` natural edges, matching its `d`
-variation cores. The metric reading is also what Grasedyck–Kramer needs.
+coordinate cores. The metric reading is also what Grasedyck–Kramer needs.
 
 Keeping the frame orthonormal makes the weighted norm the corewise norm of the weight-scaled
-variations: `O(ranks)`, with no doubled tensor. Absorbing into the frame instead would break its
+coordinates: `O(ranks)`, with no doubled tensor. Absorbing into the frame instead would break its
 orthonormality and send the weighted norm through the doubled-rank `tv_to_t3` embedding.
 
-## A weight batches with the frame and is absorbed into the variations
+## A weight batches with the frame and is absorbed into the coordinates
 
 These are two separate questions:
 
 | Question | Answer for `T3FrameWeights` |
 |---|---|
-| What does it act on? | the **variations** (`up` → `V`; `down`, `left`, `right` → `H`) |
-| What does it batch with? | the **frame**: the stack `C`, never the variations' `K + C` |
+| What does it act on? | the **coordinates** (`up` → `V`; `down`, `left`, `right` → `H`) |
+| What does it batch with? | the **frame**: the stack `C`, never the coordinates' `K + C` |
 
 A metric is one per base point, shared by the `K` tangent vectors there. The leading `'...'` broadcasts
 `C` over `K + C` because `C` is innermost ([`../batching_and_stacking.md`](../batching_and_stacking.md)).
-So `fv_weights_consistent` accepts a `C`-stacked weight with a `K + C` stack of variations; the
+So `fv_weights_consistent` accepts a `C`-stacked weight with a `K + C` stack of coordinates; the
 canonical Grasedyck–Kramer weight `T3FrameWeights.from_t3weights(T3Weights.from_t3svd(x))` is
 `C`-stacked. Reading the weight as carrying `K + C` has caused a real bug.
 
 ### Two checks, for two pairings
 
-- **`fv_weights_consistent(variations, weights)`: the trailing rule, blind to the frame.** The
-  weight's stack is the trailing part of the variations' stack, the same rule a `T3Tangent` applies to
+- **`fv_weights_consistent(coordinates, weights)`: the trailing rule, blind to the frame.** The
+  weight's stack is the trailing part of the coordinates' stack, the same rule a `T3Tangent` applies to
   its frame and its coordinates, with the weight in the frame's place. It is blind to the frame because the
-  variations are, and because the standalone `fv_absorb_weights(variations, weights)` has no frame to
+  coordinates are, and because the standalone `fv_absorb_weights(coordinates, weights)` has no frame to
   consult.
-- **`_check_fw_pair(frame, weights)` (private, in `frame_variations_format`): the exact stack, where the
+- **`_check_fw_pair(frame, weights)` (private, in `tangent_vectors`): the exact stack, where the
   frame is present.** A `K + C` weight
   passes the trailing rule (it reads as `K + C` base points with one tangent each, a coherent object but
   not this frame's metric), so only here is there enough information to reject it.
@@ -159,7 +159,7 @@ In ragged, a weight whose ranks do not match the object fails loudly, as an eins
 pads both to a common width, so a mismatched mask passes the shapes and corrupts silently: a weight whose
 mask calls slot `i` padding has a canonical zero there, so absorbing it zeroes a real slot. So
 `ut3_weights_consistent` and `ufv_weights_consistent` check the masks, and the frontend enforces them.
-Uniform variation add and subtract carry the same precondition
+Uniform coordinate add and subtract carry the same precondition
 ([`../uniform_masks_vs_ranks.md`](../uniform_masks_vs_ranks.md)).
 
 ## Placement

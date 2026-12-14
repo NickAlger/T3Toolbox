@@ -11,8 +11,8 @@ import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
-import t3toolbox.frame_variations_format as bvf
-import t3toolbox.uniform_frame_variations_format as ubv
+import t3toolbox.tangent_vectors as bvf
+import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.manifold as t3m
 import t3toolbox.safety as safety
 import t3toolbox.backend.algebra.fv_conversions as fvc
@@ -301,7 +301,7 @@ class _Open(_Layers):
             (q,) = _elements(self.representation(x, left_boundary=lb, right_boundary=rb))
             frame = q.frame
             with self.subTest(case=label):
-                draw = lambda: bvf.T3Tangent(frame, fvo.fv_variations_randn(frame.coordinate_shapes, (), False))
+                draw = lambda: bvf.T3Tangent(frame, fvo.fv_coordinates_randn(frame.coordinate_shapes, (), False))
                 v, w = draw(), draw()
                 V = sum(_slot_terms(frame.data, v.coordinates))
                 np.testing.assert_allclose(v.to_t3().to_dense(left_boundary=None, right_boundary=None), V,
@@ -425,15 +425,15 @@ class TestOpenFramesUnderTheBoundaryRule(unittest.TestCase):
                 self.assertEqual(type(geometry.project_ambient(at, y, **legs)), type(v))
                 self.assertEqual(type(geometry.transport(v, at, **legs)), type(v))
 
-    def test_the_rank_properties_raise(self):
+    def test_the_rank_methods_raise(self):
         for label, geometry, y, p in self.points():
             for name in ('minimal_ranks', 'has_minimal_ranks', 'tangent_space_dimension'):
                 with self.subTest(case=label, member=name), self.assertRaisesRegex(ValueError, 'boundary=None'):
-                    getattr(p.frame, name)
+                    getattr(p.frame, name)()
             with self.subTest(case=label), self.assertRaisesRegex(ValueError, 'boundary=None'):
                 p.frame.has_numerically_minimal_ranks()
 
-    def test_the_rank_properties_read_the_tensor_ranks_at_boundary_size_one(self):
+    def test_the_rank_methods_read_the_tensor_ranks_at_boundary_size_one(self):
         """A rank-0 frame has left rank 0 at bond d; the tensor's right leg is 1."""
         shape, tucker, tt = (5, 6, 7), (2, 3, 2), (1, 2, 2, 1)
         for zero in (False, True):
@@ -442,8 +442,8 @@ class TestOpenFramesUnderTheBoundaryRule(unittest.TestCase):
             for layer, y in (('ragged', x), ('uniform', ut3.UniformTuckerTensorTrain.from_t3(x, n=3, r=3))):
                 with self.subTest(zero=zero, layer=layer):     # (packed at width 0 the uniform rank-0 frame fails)
                     f = t3m.MANIFOLD.base_point(y).frame
-                    self.assertEqual(int(f.tangent_space_dimension), want)
-                    mn = f.minimal_ranks[1]
+                    self.assertEqual(int(f.tangent_space_dimension()), want)
+                    mn = f.minimal_ranks()[1]
                     self.assertEqual(tuple(int(r) for r in mn), tuple(ranks.compute_minimal_ranks(
                         shape, x.tucker_ranks, x.tt_ranks)[1]))
 

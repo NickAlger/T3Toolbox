@@ -11,9 +11,9 @@
 2. **Against the manifold call** (`TestAgainstTheManifoldCall`): at the point's cores (``fv_point_cores``), the corewise
    ``nu`` is the manifold ``nu_L``, ``eta`` is ``eta_D``, and ``z``, ``mu`` and ``Kp`` are the manifold call's.
 3. **The derived graph** (`TestTheDerivedGraph`): the rename table (in the docstring too); no corewise row reads ``U``,
-   ``R``, ``V``, ``H``, ``Vc`` or a frame node, or needs ``variations``; the two import-time assertions (a rename that
+   ``R``, ``V``, ``H``, ``Vc`` or a frame node, or needs ``coordinates``; the two import-time assertions (a rename that
    would land on a surviving name raises; every public name is reachable); the names a corewise call accepts are
-   section 9's, and a name with a basis is unknown there; ``variations`` raises.
+   section 9's, and a name with a basis is unknown there; ``coordinates`` raises.
 4. **Each sweep once** (`TestEachSweepOnce`): the step counts of ``('z', 'g')`` and ``('Kp',)``, derived by hand.
 5. **Held variables** (`TestHeld`): a held ``nu`` of the corewise sizes passes, one of the manifold ``nu``'s sizes
    (the ``R`` cores) raises.
@@ -59,7 +59,7 @@ def reference(problem, case, name, core_directions):
     block = problem.block_weight('probe', case)             # the reference takes the blocks themselves
     B, G = problem.D, problem.G
     return getattr(sdef, SECTION_9.get(name, name))('probe', (B, G, G, G), problem.input_jets(case), None, case.order,
-                                                     y=y, block_weight=block, variations=core_directions,
+                                                     y=y, block_weight=block, coordinates=core_directions,
                                                      core_directions=core_directions, centers=(B, G))
 
 
@@ -154,7 +154,7 @@ class TestTheDerivedGraph(unittest.TestCase):
             with self.subTest(name=rule.name):
                 self.assertFalse(set(rule.reads) & {'U', 'R', 'V', 'H', 'Vc'})
                 self.assertFalse(any(read.startswith('_frame.') for read in rule.reads))
-                self.assertNotIn('variations', rule.needs)
+                self.assertNotIn('coordinates', rule.needs)
                 self.assertNotIn('_manifold', rule.needs)
                 self.assertNotIn('centers', rule.needs)                             # a point is given its cores
                 self.assertNotIn(rule.name, sv._COREWISE_RENAME)                     # every name renamed
@@ -173,7 +173,7 @@ class TestTheDerivedGraph(unittest.TestCase):
                                                 ('b_right',)),)
         with self.assertRaisesRegex(RuntimeError, "the corewise rename of 'nu_L' lands on the surviving 'nu'"):
             sv._corewise(colliding, 'probe')
-        # no surviving probe row needs variations today; a later one (a route reading only D, L and data) must come
+        # no surviving probe row needs coordinates today; a later one (a route reading only D, L and data) must come
         # out needing core_directions, the one form of a direction at a corewise point
         later = sv._PROBE_ROWS + (sv.Rule('later', ('whole', 'identity_step'), ('z',), sv._VAR, True),)
         self.assertEqual([r.needs for r in sv._corewise(later, 'probe') if r.name == 'later'], [sv._COR])
@@ -181,7 +181,7 @@ class TestTheDerivedGraph(unittest.TestCase):
             with self.subTest(name=name):
                 sv._closure('probe', (name,), frozenset(), frozenset({'_corewise', 'y', 'core_directions'}))
 
-    def test_a_name_with_a_basis_is_unknown_and_variations_raises(self):
+    def test_a_name_with_a_basis_is_unknown_and_coordinates_raises(self):
         problem = defs.small()
         for name in ('nu_L', 'eta_D', 'nu_L_dot', 'eta_D_tilde_dot', 'xi_U_dot', 'mu_R_dot', 'nu_L_tilde'):
             with self.subTest(name=name):
@@ -190,7 +190,7 @@ class TestTheDerivedGraph(unittest.TestCase):
                     sv.sampling_variables('probe', (problem.D, problem.G), problem.ww, (name,))
         with self.assertRaisesRegex(ValueError, 'a corewise point has one form of a direction'):
             sv.sampling_variables('probe', (problem.D, problem.G), problem.ww, ('z',),
-                                  variations=(problem.D_dot, problem.G_dot))
+                                  coordinates=(problem.D_dot, problem.G_dot))
 
 
 class TestEachSweepOnce(unittest.TestCase):

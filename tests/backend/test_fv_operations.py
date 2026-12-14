@@ -2,13 +2,13 @@
 # Copyright: MIT License (2026)
 # https://github.com/NickAlger/T3Toolbox
 """Direct tests for the ``fv_operations`` backend surface (Phase D of the 2026-08-22 review, finding
-R4-15; promoted from ``repros/R4/r4_04_fv_ops.py``): the variations constructors
-(``fv_variations_{zeros,randn,unit,from_vector}``), ``fv_variation_shapes``, and ``fv_frame_reverse``."""
+R4-15; promoted from ``repros/R4/r4_04_fv_ops.py``): the coordinates constructors
+(``fv_coordinates_{zeros,randn,unit,from_vector}``), ``fv_coordinate_shapes``, and ``fv_frame_reverse``."""
 import unittest
 import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
-import t3toolbox.frame_variations_format as bvf
+import t3toolbox.tangent_vectors as bvf
 import t3toolbox.manifold as t3m
 import t3toolbox.backend.base.corewise as cw
 import t3toolbox.backend.algebra.fv_operations as fvo
@@ -23,7 +23,7 @@ def _tree_relerr(a, b):
     return float(cw.corewise_norm(cw.corewise_sub(a, b))) / max(float(cw.corewise_norm(b)), 1e-300)
 
 
-class TestVariationsConstructors(unittest.TestCase):
+class TestCoordinatesConstructors(unittest.TestCase):
     def setUp(self):
         np.random.seed(2)
 
@@ -35,9 +35,9 @@ class TestVariationsConstructors(unittest.TestCase):
                     x = t3.TuckerTensorTrain.randn(*struct, stack_shape=C)
                     frame = bvf.t3_orthogonal_representations(x).frame
                     vs = frame.coordinate_shapes
-                    self.assertEqual(fvo.fv_variation_shapes(frame.data), vs)
-                    z = fvo.fv_variations_zeros(vs, K + C)
-                    r = fvo.fv_variations_randn(vs, K + C)
+                    self.assertEqual(fvo.fv_coordinate_shapes(frame.data), vs)
+                    z = fvo.fv_coordinates_zeros(vs, K + C)
+                    r = fvo.fv_coordinates_randn(vs, K + C)
                     for fam, shapes in ((0, vs[0]), (1, vs[1])):
                         self.assertTrue(all(c.shape == K + C + s for c, s in zip(z[fam], shapes)))
                         self.assertTrue(all(c.shape == K + C + s for c, s in zip(r[fam], shapes)))
@@ -45,16 +45,16 @@ class TestVariationsConstructors(unittest.TestCase):
                     # unit: a single 1, broadcast over the K+C stack
                     i = len(struct[0]) - 1
                     idx = tuple(s - 1 for s in vs[1][i])
-                    u = fvo.fv_variations_unit(vs, (True, i, idx), K + C)
+                    u = fvo.fv_coordinates_unit(vs, (True, i, idx), K + C)
                     self.assertEqual(float(np.sum(u[1][i])), float(np.prod(K + C)))
                     self.assertTrue(np.isclose(float(cw.corewise_norm(u)) ** 2, np.prod(K + C)))
                     self.assertTrue(bool(np.all(u[1][i][(Ellipsis,) + idx] == 1.0)))
                     # from_vector inverts t3_to_vector on a K+C stack, exactly
-                    back = fvo.fv_variations_from_vector(t3c.t3_to_vector(r), vs, K + C)
+                    back = fvo.fv_coordinates_from_vector(t3c.t3_to_vector(r), vs, K + C)
                     self.assertEqual(_tree_relerr(r, back), 0.0)
                     # the frontend twin round-trip
-                    tng = t3m.MANIFOLD.randn(frame, stack_shape=K, entrywise=True)
-                    tng2 = t3m.T3Tangent.from_vector(tng.to_vector(), frame, tangent_stack_shape=K)
+                    tng = t3m.MANIFOLD.randn(frame, tangent_stack_shape=K, entrywise=True)
+                    tng2 = bvf.T3Tangent.from_vector(tng.to_vector(), frame, tangent_stack_shape=K)
                     self.assertEqual(_tree_relerr(tng.coordinates, tng2.coordinates), 0.0)
 
 
@@ -70,7 +70,7 @@ class TestFrameReverse(unittest.TestCase):
                     d = len(shape)
                     x = t3.TuckerTensorTrain.randn(*struct, stack_shape=C)
                     _p = bvf.t3_orthogonal_representations(x)
-                    frame, variations = _p.frame, _p.centers
+                    frame, coordinates = _p.frame, _p.centers
                     rf = bvf.T3Frame(*fvo.fv_frame_reverse(frame.data))
                     self.assertTrue(bool(rf.is_orthogonal().all()))
                     rp = _p.reverse()                                  # the base point reversed: same frame
@@ -82,7 +82,7 @@ class TestFrameReverse(unittest.TestCase):
                                     1e-12 * np.linalg.norm(x.to_dense()))
                     self.assertEqual(_tree_relerr(frame.data, fvo.fv_frame_reverse(rf.data)), 0.0)
                     # the frontend twin: T3Tangent.reverse commutes with to_dense
-                    tr_ = t3m.T3Tangent(frame, variations).reverse()
-                    ref = np.transpose(tv.tv_to_dense(frame.data, variations), perm)
+                    tr_ = bvf.T3Tangent(frame, coordinates).reverse()
+                    ref = np.transpose(tv.tv_to_dense(frame.data, coordinates), perm)
                     self.assertLess(float(np.linalg.norm(ref - tr_.to_dense())),
                                     1e-12 * max(np.linalg.norm(ref), 1e-300))

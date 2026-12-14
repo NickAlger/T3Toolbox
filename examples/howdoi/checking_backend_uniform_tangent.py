@@ -5,7 +5,7 @@ https://nickalger.github.io/T3Toolbox/howdoi/checking.html
 (source: docs/howdoi/checking.md). GENERATED from that page; edit the page, not this file.
 """
 
-# --- Uniform variations ---
+# --- Uniform coordinates ---
 
 import numpy as np
 import t3toolbox as t3t
@@ -18,8 +18,8 @@ x = t3t.UniformTuckerTensorTrain.from_t3(
     t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
 point = t3t.MANIFOLD.base_point(x).frame
 frame = point.data                                  # (down, up, left, right, shape, masks)
-vmasks = ufv_masking.ufv_variation_masks(frame[5])  # the variations' masks, from the frame's
-u = tuple(t3t.MANIFOLD.randn(point).coordinates) + (frame[4], vmasks)  # (tucker_variations, tt_variations, shape, masks)
+vmasks = ufv_masking.ufv_coordinate_masks(frame[5]) # the coordinates' masks, from the frame's
+u = tuple(t3t.MANIFOLD.randn(point).coordinates) + (frame[4], vmasks)  # (tucker_coordinates, tt_coordinates, shape, masks)
 v = tuple(t3t.MANIFOLD.randn(point).coordinates) + (frame[4], vmasks)
 U = ut3_to_dense(utv_operations.utv_to_ut3(frame, u))
 V = ut3_to_dense(utv_operations.utv_to_ut3(frame, v))

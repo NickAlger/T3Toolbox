@@ -16,8 +16,8 @@ import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
-import t3toolbox.frame_variations_format as bvf
-import t3toolbox.uniform_frame_variations_format as ubv
+import t3toolbox.tangent_vectors as bvf
+import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.manifold as t3m
 import t3toolbox.safety as safety
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
@@ -337,9 +337,9 @@ class _Rule(_Layer):
             'project_ambient': lambda: geom.project_ambient(frame, y, **b),
             'transport': lambda: geom.transport(u, frame, **b),
             'randn': lambda: geom.randn(frame, **b),
-            'get_minimal_ranks': lambda: frame.get_minimal_ranks(**b),
-            'get_tangent_space_dimension': lambda: frame.get_tangent_space_dimension(**b),
-            'has_structurally_minimal_ranks': lambda: frame.has_structurally_minimal_ranks(**b),
+            'minimal_ranks': lambda: frame.minimal_ranks(**b),
+            'tangent_space_dimension': lambda: frame.tangent_space_dimension(**b),
+            'has_minimal_ranks': lambda: frame.has_minimal_ranks(**b),
             'has_numerically_minimal_ranks': lambda: frame.has_numerically_minimal_ranks(**b),
         }
         shared = t3m.shared(t3m.MANIFOLD, (0, 1, 2))
@@ -359,11 +359,6 @@ class _Rule(_Layer):
                         call()
             geom = t3m.MANIFOLD                    # white noise read as a tangent does not depend on the legs
             self.assertEqual(type(geom.randn(p.frame, entrywise=True)).__name__, type(self.tangent(p.frame)).__name__)
-            for member, call in (('minimal_ranks', lambda: p.frame.minimal_ranks),
-                                 ('has_minimal_ranks', lambda: p.frame.has_minimal_ranks),
-                                 ('tangent_space_dimension', lambda: p.frame.tangent_space_dimension)):
-                with self.subTest(case=name, member=member), self.assertRaisesRegex(ValueError, 'boundary=None'):
-                    call()
 
     def test_a_closing_array_raises(self):
         for name, x, p, F, b in self.frames():
@@ -430,7 +425,7 @@ class _Rule(_Layer):
 class TestRaggedRule(_Rule, unittest.TestCase):
 
     def test_the_frame_rank_methods_against_the_jacobian(self):
-        """``get_tangent_space_dimension`` is the rank of the Jacobian of the map from the cores to the tensor with
+        """``tangent_space_dimension`` is the rank of the Jacobian of the map from the cores to the tensor with
         the open legs open (each core enters linearly: a column is the tensor with one core a unit array), and the
         rank of the frame map ``Phi``."""
         for name, (shape, tucker, tt, left_open, right_open) in CASES.items():
@@ -449,10 +444,10 @@ class TestRaggedRule(_Rule, unittest.TestCase):
                         columns.append(close(_open_dense(unit[:d], unit[d:])).ravel())
                 jacobian_rank = np.linalg.matrix_rank(np.stack(columns, axis=1), tol=1e-8)
                 frame = t3m.MANIFOLD.base_point(x, **b).frame
-                self.assertEqual(frame.get_tangent_space_dimension(**b), jacobian_rank)
+                self.assertEqual(frame.tangent_space_dimension(**b), jacobian_rank)
                 self.assertEqual(np.linalg.matrix_rank(_phi_matrix(frame.data), tol=1e-8), jacobian_rank)
                 self.assertTrue(bool(frame.has_numerically_minimal_ranks(**b)))
-                self.assertEqual(frame.get_minimal_ranks(**b)[1][0], frame.left_ranks[0])
+                self.assertEqual(frame.minimal_ranks(**b)[1][0], frame.left_ranks[0])
 
 
 class TestUniformRule(_Rule, unittest.TestCase):
@@ -462,9 +457,9 @@ class TestUniformRule(_Rule, unittest.TestCase):
         for name, x, p, F, b in self.frames():
             with self.subTest(case=name):
                 ragged = bvf.T3Frame(*F)
-                self.assertEqual(int(p.frame.get_tangent_space_dimension(**b)), ragged.get_tangent_space_dimension(**b))
-                self.assertEqual(bool(p.frame.has_structurally_minimal_ranks(**b)),
-                                 bool(ragged.has_structurally_minimal_ranks(**b)))
+                self.assertEqual(int(p.frame.tangent_space_dimension(**b)), ragged.tangent_space_dimension(**b))
+                self.assertEqual(bool(p.frame.has_minimal_ranks(**b)),
+                                 bool(ragged.has_minimal_ranks(**b)))
 
 
 class TestTheOptimizersCloseAT3Start(unittest.TestCase):
@@ -502,12 +497,12 @@ class TestTheOptimizersCloseAT3Start(unittest.TestCase):
                 b, _ = optimizers.gradient_descent(t3m.MANIFOLD, fitting.LeastSquaresOracle(), batch, closed, n_iter=3)
                 np.testing.assert_allclose(self.dense(a), self.dense(b), atol=1e-8 * np.max(np.abs(self.dense(b))))
 
-    def test_a_given_start_frame_with_a_wide_leg_raises(self):
+    def test_a_given_start_base_point_with_a_wide_leg_raises(self):
         import t3toolbox.fitting as fitting
         for layer, x, batch in self.layers:
             with self.subTest(layer=layer), self.assertRaisesRegex(ValueError, 'boundary size 1.*squash_tails'):
                 fitting.local_model(t3m.MANIFOLD, fitting.LeastSquaresOracle(), batch, x,
-                                    frame=t3m.MANIFOLD.base_point(x, **OPEN))
+                                    base_point=t3m.MANIFOLD.base_point(x, **OPEN))
 
 
 class TestJoinTakesOneLayer(unittest.TestCase):

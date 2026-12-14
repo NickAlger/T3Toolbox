@@ -22,8 +22,8 @@ import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
-import t3toolbox.uniform_frame_variations_format as ubv
-import t3toolbox.frame_variations_format as bvf
+import t3toolbox.uniform_tangent_vectors as ubv
+import t3toolbox.tangent_vectors as bvf
 import t3toolbox.manifold as t3m
 import t3toolbox.corewise_vectors as cv
 import t3toolbox.backend.optimization.geometry as bgeo
@@ -103,19 +103,22 @@ def _coordinates_close(a, b, rtol, atol):
     return dn <= atol + rtol * np.maximum(cw.corewise_stack_norm(ra, n), cw.corewise_stack_norm(rb, n))
 
 
+def _at(model):
+    """Where the model's vectors live: its frame on a manifold geometry, the point itself on a corewise one."""
+    return model.frame if fitting._is_manifold(model.geometry) else model.base_point
+
+
 def _randn(geometry, model, stack_shape=(), **kw):
     """A random tangent at the model's frame (on a shared manifold, at its base point)."""
     if isinstance(geometry, t3m.SharedManifoldGeometry):
-        return geometry.randn(model._base_point, stack_shape)
-    return geometry.randn(model.frame, stack_shape=stack_shape, **kw)
+        return geometry.randn(model.base_point, stack_shape)
+    return geometry.randn(_at(model), tangent_stack_shape=stack_shape, **kw)
 
 
 def _retract(geometry, model, p):
     """The geometry's retraction of ``p`` from the model's point (the companion computed afresh; on a corewise
-    geometry the model's frame is the point)."""
-    if isinstance(geometry, (t3m.ManifoldGeometry, t3m.SharedManifoldGeometry)):
-        return geometry.retract(model._base_point, p)
-    return geometry.retract(model.frame, p)
+    geometry the model's base point is the point)."""
+    return geometry.retract(model.base_point, p)
 
 
 def _frames_bitwise(a, b):
@@ -149,7 +152,7 @@ def _dense(geometry, p, model):
     the pushforward at the point."""
     if isinstance(geometry, (t3m.ManifoldGeometry, t3m.SharedManifoldGeometry)):
         return p.to_dense()
-    return model.frame.pushforward(p).to_dense()
+    return _at(model).pushforward(p).to_dense()
 
 
 def _backend_geometry(geometry, x):
@@ -223,8 +226,8 @@ def dense_probe(T, ww, n_c):
     return out
 
 
-_TRANSPOSE = {'apply': t3m.T3Frame.apply_transpose, 'entries': t3m.T3Frame.entries_transpose,
-              'probe': t3m.T3Frame.probe_transpose}
+_TRANSPOSE = {'apply': bvf.T3Frame.apply_transpose, 'entries': bvf.T3Frame.entries_transpose,
+              'probe': bvf.T3Frame.probe_transpose}
 
 
 def _transpose(s, c):
@@ -269,7 +272,7 @@ def _setup(kind, geom_name, C):
         rand_like = lambda v: np.random.randn(*v.shape)
     oracle, batch = LeastSquaresOracle(), LeastSquaresBatch(kind, (), sample, y)
     model = fitting.local_model(geometry, oracle, batch, x)
-    return dict(x=x, geometry=geometry, geom_name=geom_name, model=model, frame=model.frame, oracle=oracle,
+    return dict(x=x, geometry=geometry, geom_name=geom_name, model=model, frame=_at(model), oracle=oracle,
                 batch=batch, kind=kind, sample=sample, y=y, r=r, c=0.5 * samp_dot(r, r), n_c=n_c, n_w=n_w,
                 dense_fwd=dense_fwd, samp_dot=samp_dot, samp_add=samp_add, rand_like=rand_like)
 
@@ -349,7 +352,7 @@ class TestLocalModel(unittest.TestCase):
             with self.subTest(geom=type(ug).__name__):
                 um = fitting.local_model(ug, oracle, batch.pack(N=Xu.N), Xu, regularizer=R)
                 rm = fitting.local_model(rg, oracle, batch, Xr, regularizer=R)
-                p = ug.randn(um.frame)
+                p = ug.randn(_at(um))
                 two_form = (um.objective_value + _act(um.gradient, p)
                             + 0.5 * _act(um.gn_hessian(p), p))
                 self.assertTrue(np.allclose(um.evaluate(p), two_form, rtol=RTOL, atol=1e-7))
@@ -527,7 +530,7 @@ class TestLocalModel(unittest.TestCase):
                     fmodel, lm = _pair(geom, X, kind, sample, data, order, omega)
                     truth = dense_oracle.misfit(kind, Xd, sample, data, omega, order)
                     self.assertTrue(np.allclose(float(fmodel.objective_value), truth, rtol=1e-10))
-                    pt = geom.randn(fmodel.frame)
+                    pt = geom.randn(_at(fmodel))
                     Pp = _dense(geom, _project(geom, pt, fmodel), fmodel)
                     for t in (1.0, 2.0):
                         self.assertTrue(np.allclose(float(fmodel.evaluate(pt * t)),
@@ -581,7 +584,7 @@ class TestResidualWeighting(unittest.TestCase):
                                             dense_oracle.misfit(kind, s['xd'], sample, y, W, order)))
                 u2 = _model(geom, s['x'], kind, sample, y2, order)
                 self.assertTrue(_coordinates_close(w.gradient, u2.gradient, 1e-9, 1e-11).all())
-                p = t3m.MANIFOLD.randn(w.frame, entrywise=True) if geom is t3m.MANIFOLD else geom.randn(w.frame)
+                p = t3m.MANIFOLD.randn(_at(w), entrywise=True) if geom is t3m.MANIFOLD else geom.randn(_at(w))
                 Jp = w.jacobian(p)                                # Taylor coefficients 𝒥p (a list of d arrays)
                 q_oracle = sum(np.sum((W[i].reshape((order + 1, 1, 1)) * fact * Jp[i]) ** 2) for i in range(d))
                 self.assertTrue(np.allclose(float(w.gn_quadratic(p)), q_oracle))
@@ -624,7 +627,7 @@ class TestResidualWeighting(unittest.TestCase):
                 self.assertTrue(np.allclose(float(w.objective_value), obj_oracle))
                 u = fitting.local_model(geom, oracle, LeastSquaresBatch('probe', (), ww, y2), x)
                 self.assertTrue(_coordinates_close(w.gradient, u.gradient, 1e-9, 1e-11).all())
-                p = t3m.MANIFOLD.randn(w.frame, entrywise=True) if geom is t3m.MANIFOLD else geom.randn(w.frame)
+                p = t3m.MANIFOLD.randn(_at(w), entrywise=True) if geom is t3m.MANIFOLD else geom.randn(_at(w))
                 self.assertTrue(np.allclose(float(w.gn_quadratic(p)), float(_act(w.gn_hessian(p), p))))
 
 
@@ -699,11 +702,11 @@ class TestUniformLayerLocalModel(unittest.TestCase):
                 with self.subTest(geom=gname, kind=kind, wshape=None if w is None else np.shape(w)):
                     fmodel, lm = _pair(geom, x, kind, sample, data, o, w)
                     self.assertIsInstance(fmodel, fitting.LocalModel)
-                    self.assertIsInstance(fmodel.frame, ubv.UT3Frame if gname == 'manifold'   # the uniform layer
+                    self.assertIsInstance(_at(fmodel), ubv.UT3Frame if gname == 'manifold'   # the uniform layer
                                           else ut3.UniformTuckerTensorTrain)
                     self.assertEqual(float(fmodel.objective_value), float(lm.objective))
                     self.assertTrue(_bitwise(fmodel.gradient.coordinates, _view_of(geom, lm, lm.gradient)))
-                    pt = geom.randn(fmodel.frame, zero_padding=False)     # the raw draw in the padding
+                    pt = geom.randn(_at(fmodel), zero_padding=False)     # the raw draw in the padding
                     p = _vector_of(geom, lm, pt)
                     self.assertEqual(float(fmodel.gn_quadratic(pt)), float(lm.gn_quadratic(p)))
                     self.assertTrue(_bitwise(fmodel.gn_hessian(pt).coordinates, _view_of(geom, lm, lm.hvp(p))))
@@ -725,7 +728,7 @@ class TestUniformLayerLocalModel(unittest.TestCase):
                         self.assertTrue(bool(t3m.MANIFOLD.riesz(m.gradient).is_gauged().all()))
                     else:
                         self.assertIsInstance(m.gradient, cv.UT3CorewiseCotangent)
-                    p = geom.randn(m.frame)
+                    p = geom.randn(_at(m))
                     self.assertTrue(np.allclose(float(m.gn_quadratic(p)),
                                                 float(_act(m.gn_hessian(p), p)), rtol=1e-9))
 
@@ -738,8 +741,8 @@ class TestUniformLayerLocalModel(unittest.TestCase):
         rx = t3.TuckerTensorTrain.randn(shape, (2, 3, 2), (1, 2, 2, 1))
         oracle = LeastSquaresOracle()
         batch = LeastSquaresBatch('apply', (), [rng.standard_normal((10, N)) for N in shape], rng.standard_normal(10))
-        self.assertIs(fitting.local_model(t3m.COREWISE, oracle, batch.pack(N=ux.N), ux).frame, ux)
-        self.assertIs(fitting.local_model(t3m.COREWISE, oracle, batch, rx).frame, rx)
+        self.assertIs(fitting.local_model(t3m.COREWISE, oracle, batch.pack(N=ux.N), ux).base_point, ux)
+        self.assertIs(fitting.local_model(t3m.COREWISE, oracle, batch, rx).base_point, rx)
         self.assertIsInstance(fitting.local_model(t3m.MANIFOLD, oracle, batch.pack(N=ux.N), ux).frame, ubv.UT3Frame)
         self.assertIsInstance(fitting.local_model(t3m.MANIFOLD, oracle, batch, rx).frame, bvf.T3Frame)
 
@@ -760,7 +763,7 @@ class TestTheUniformSameFrameGuard(unittest.TestCase):
     '''K7 (G-1): the frontend model's same-frame guard on a uniform frame, both halves of the bug shipped since
     2026.2.0. A trial tangent whose frame equals the model's on its real slots and differs in its padding (finite
     junk, the users' contract for cores) is the same tangent space: accepted in safe mode, in unsafe mode and under
-    ``jax.jit``, its values bitwise those of the same variations at the model's own frame object (it was refused in
+    ``jax.jit``, its values bitwise those of the same coordinates at the model's own frame object (it was refused in
     safe mode). A tangent at a frame of other rank masks is another tangent space: refused structurally in all three
     modes, with the words "other rank masks" (it was accepted in unsafe mode and under ``jit``); the tangent is built
     under ``unsafe()``, so that the guard, not ``randn``'s orthogonality check, refuses it. A frame moved on one real
@@ -780,7 +783,7 @@ class TestTheUniformSameFrameGuard(unittest.TestCase):
         batch = LeastSquaresBatch('probe', (), ut3.PackedVectors.pack(ww, N=7), ut3.PackedVectors.pack(y, N=7))
         self.model = fitting.local_model(t3m.MANIFOLD, LeastSquaresOracle(), batch, ux)
         self.frame = self.model.frame
-        self.variations = t3m.MANIFOLD.randn(self.frame).coordinates
+        self.coordinates = t3m.MANIFOLD.randn(self.frame).coordinates
         self.rng = rng
 
     def real_slots(self):
@@ -824,12 +827,12 @@ class TestTheUniformSameFrameGuard(unittest.TestCase):
         return dc.replace(self.frame_with((D, U, L, R)), masks=masks)
 
     def at(self, frame):
-        '''The variations at ``frame``: the model's own variations where the masks agree; at other masks, a tangent
+        '''The coordinates at ``frame``: the model's own coordinates where the masks agree; at other masks, a tangent
         there, built under unsafe() (its frame is a valid frame of that rank, not the model's).'''
         if frame.masks != self.frame.masks:
             with safety.unsafe():
                 return ubv.UT3Tangent(frame, t3m.MANIFOLD.randn(frame).coordinates)
-        return ubv.UT3Tangent(frame, self.variations)
+        return ubv.UT3Tangent(frame, self.coordinates)
 
     def assert_same_values(self, got, want):
         for a, b in zip(_raw(got)[:2], _raw(want)[:2]):
@@ -919,8 +922,9 @@ class TestTheUniformSameFrameGuard(unittest.TestCase):
 
 
 class TestTheCallersFrameIsCarried(unittest.TestCase):
-    '''``local_model(frame=F)`` keeps the caller's frame: ``model.frame is F``, and the tangents the model returns are
-    at ``F`` (before, a new frame object over the same arrays). The values are bitwise those of a model whose frame is
+    '''``local_model(base_point=P)`` keeps the caller's base point and its frame ``F``: ``model.base_point is P``,
+    ``model.frame is F``, and the tangents the model returns are at ``F`` (before, a new frame object over the same
+    arrays). The values are bitwise those of a model whose frame is
     derived; with no frame given the frame is derived as before; a model rebuilt from its pytree (and one under
     ``jit``) has a derived frame, equal to ``F``, and a tangent at ``F`` still passes its guard. Ragged and uniform.'''
 
@@ -937,9 +941,10 @@ class TestTheCallersFrameIsCarried(unittest.TestCase):
     def models(self, geometry, x, batch):
         start = geometry.base_point(x)
         F_ = start.frame                                      # a base point is given, of either layer
-        given = fitting.local_model(geometry, LeastSquaresOracle(), batch, x, frame=start)
-        derived = fitting.local_model(geometry, LeastSquaresOracle(), batch, x, frame=start)
-        derived.__dict__.pop('frame', None)                   # the same backend model, its frame derived
+        given = fitting.local_model(geometry, LeastSquaresOracle(), batch, x, base_point=start)
+        derived = fitting.local_model(geometry, LeastSquaresOracle(), batch, x, base_point=start)
+        derived.__dict__.pop('_frame', None)                  # the same backend model, its frame derived
+        derived.__dict__.pop('base_point', None)
         return F_, given, derived
 
     @staticmethod
@@ -952,6 +957,7 @@ class TestTheCallersFrameIsCarried(unittest.TestCase):
                 F_, model, _ = self.models(geometry, x, batch)
                 p = geometry.randn(F_)
                 self.assertIs(model.frame, F_)
+                self.assertIs(model.base_point.frame, F_)
                 self.assertIs(model.gradient.frame, F_)
                 self.assertIs(model.gn_hessian(p).frame, F_)
 
@@ -962,7 +968,7 @@ class TestTheCallersFrameIsCarried(unittest.TestCase):
                 self.assertIsNot(derived.frame, F_)
                 p = geometry.randn(F_)
                 q = (ubv.UT3Tangent(derived.frame, p.coordinates) if name == 'uniform'
-                     else t3m.T3Tangent(derived.frame, p.coordinates))
+                     else bvf.T3Tangent(derived.frame, p.coordinates))
                 self.assertTrue(np.array_equal(given.objective_value, derived.objective_value))
                 self.assertTrue(cw.corewise_equal(self.raw(given.gradient), self.raw(derived.gradient)))
                 self.assertTrue(cw.corewise_equal(self.raw(given.gn_hessian(p)), self.raw(derived.gn_hessian(q))))
@@ -1080,7 +1086,7 @@ def _relerr_trees(a, b):
 class TestUniformBackendGeometryFromFrame(unittest.TestCase):
     '''S6a (X13) and D5: the frontend uniform manifold model builds its backend geometry from the frame it computes
     (``UniformManifoldGeometryOps.from_frame``), one orthogonalization in all: the SAME geometry as ``from_point``
-    (value equality over every field, the variation masks included) on a minimal point, a C-stacked one and a shared
+    (value equality over every field, the coordinate masks included) on a minimal point, a C-stacked one and a shared
     one; and a NON-minimal point (Tucker slack, TT slack), which ``from_point`` refuses, still gets a working model
     whose numbers are the ragged model's at the same point.'''
 
@@ -1113,7 +1119,7 @@ class TestUniformBackendGeometryFromFrame(unittest.TestCase):
                 direct = bgeo.UniformManifoldGeometryOps.from_frame(m.backend.frame, x.masks.data, sharing)
                 self.assertEqual(built, direct)
                 if name in ('tucker_slack', 'tt_slack'):                       # D5: non-minimal works
-                    self.assertFalse(rx.has_minimal_ranks)
+                    self.assertFalse(rx.has_minimal_ranks())
                     with self.assertRaises(ValueError):
                         bgeo.UniformManifoldGeometryOps.from_point(x.data, sharing)
                     rm = fitting.local_model(t3m.MANIFOLD, oracle, batch, rx)
@@ -1203,7 +1209,7 @@ class TestExactLocalModel(unittest.TestCase):
         self.assertEqual(float(m.objective_value), float(blm.objective))
         self.assertTrue(_bitwise(coords(m.gradient), view(blm.gradient)))
         self.assertTrue(_bitwise(m.backend.curvature.misfit_gradient, blm.curvature.misfit_gradient))
-        junk = {'zero_padding': False} if isinstance(m.frame, ubv.UT3Frame) else {}   # uniform: raw draw in the padding
+        junk = {'zero_padding': False} if isinstance(_at(m), ubv.UT3Frame) else {}   # uniform: raw draw in the padding
         for K in Ks:
             p = _randn(geom, m, K, **junk)
             raw = _vector_of(geom, blm, p)
@@ -1647,8 +1653,8 @@ class TestFiniteDifferenceHessianCheckInSafeMode(unittest.TestCase):
             Hp = M.riesz(mx.hessian(p))                                          # the covector's Riesz image
             for h in (1e-4, 1e-6):
                 with self.subTest(direction=name, h=h):
-                    gp = M.project_ambient(mx.frame, grad(model_at(M.retract(mx._base_point, p * h))).to_t3())
-                    gm = M.project_ambient(mx.frame, grad(model_at(M.retract(mx._base_point, p * (-h)))).to_t3())
+                    gp = M.project_ambient(mx.frame, grad(model_at(M.retract(mx.base_point, p * h))).to_t3())
+                    gm = M.project_ambient(mx.frame, grad(model_at(M.retract(mx.base_point, p * (-h)))).to_t3())
                     D = (gp - gm) * (1.0 / (2 * h)) - Hp
                     self.assertLess(float(_norm(D) / _norm(Hp)), 1e-5)     # FD agrees
                     # discriminating: self-relative, the difference looks ungauged (what the gauge check used to read)

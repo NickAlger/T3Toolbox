@@ -21,11 +21,11 @@ import unittest
 import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
-import t3toolbox.frame_variations_format as bvf
+import t3toolbox.tangent_vectors as bvf
 import t3toolbox.manifold as t3m
 import t3toolbox.safety as safety
 import t3toolbox.uniform_tucker_tensor_train as ut3
-import t3toolbox.uniform_frame_variations_format as ubv
+import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.backend.algebra.fv_operations as fvo
 import t3toolbox.backend.algebra.tv_operations as tvo
 import t3toolbox.backend.algebra.ufv_operations as ufo
@@ -122,13 +122,13 @@ class _Anchors:
     def tangent(self, frame, coordinates):
         """A tangent in the layer under test. The uniform frame is the ragged one padded (:py:meth:`widths`; the
         uniform orthogonal representation has its own test)."""
-        v = t3m.T3Tangent(frame, coordinates)
+        v = bvf.T3Tangent(frame, coordinates)
         if not self.uniform:
             return v
         return ubv.UT3Tangent.from_t3tangent(v, **self.widths(frame))
 
     def random_tangent(self, frame):
-        return self.tangent(frame, fvo.fv_variations_randn(frame.coordinate_shapes, (), False))
+        return self.tangent(frame, fvo.fv_coordinates_randn(frame.coordinate_shapes, (), False))
 
     @property
     def geometry(self):
@@ -459,7 +459,7 @@ class TestKnownWrongAnswers(unittest.TestCase):
         frame = p.frame
         up = ubv.UT3BasePoint.from_t3basepoint(p)
         v = ubv.UT3Tangent(up.frame, ubv.UT3Tangent.from_t3tangent(
-            t3m.T3Tangent(frame, fvo.fv_variations_randn(frame.coordinate_shapes, (), False))).coordinates)
+            bvf.T3Tangent(frame, fvo.fv_coordinates_randn(frame.coordinate_shapes, (), False))).coordinates)
         np.testing.assert_allclose(v.to_dense(), sum(_slot_terms(frame.data, v.to_t3tangent().coordinates)),
                                    atol=1e-10)
         np.testing.assert_allclose(t3m.MANIFOLD.retract(up, ubv.UT3Tangent.zeros(up.frame)).to_dense(), X,

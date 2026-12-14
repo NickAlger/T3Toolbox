@@ -2,15 +2,15 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""Operations on raw (frame, variations) data: variation constructors, frame ops, residuals.
+"""Operations on raw (frame, coordinates) data: coordinate constructors, frame ops, residuals.
 
-``fv_variations_{zeros,randn,unit,from_vector}`` build variation tuples for a given frame;
+``fv_coordinates_{zeros,randn,unit,from_vector}`` build coordinate tuples for a given frame;
 ``fv_frame_reverse`` and the ``fv_frame_*_residual`` checkers operate on the frame alone
 (``fv_centers_consistency_residual`` checks the center cores a frame can come with against it),
 ``fv_zero_point_frame`` builds the canonical frame at the zero tensor from a frame's structure, and
 ``fv_center_factors`` / ``fv_lift_factors`` derive the small per-mode factors that relate the frame
 coordinates to raw core variations (the lift of the exact Riemannian Hessian). The
-``fv_*_weights`` functions are the weighted-layer tangent metric (absorb into the variation cores).
+``fv_*_weights`` functions are the weighted-layer tangent metric (absorb into the coordinate cores).
 """
 from __future__ import annotations
 
@@ -28,11 +28,11 @@ from t3toolbox.backend.base.common import *
 import t3toolbox.backend.base.corewise as corewise
 
 __all__ = [
-    'fv_variation_shapes',
-    'fv_variations_from_vector',
-    'fv_variations_zeros',
-    'fv_variations_randn',
-    'fv_variations_unit',
+    'fv_coordinate_shapes',
+    'fv_coordinates_from_vector',
+    'fv_coordinates_zeros',
+    'fv_coordinates_randn',
+    'fv_coordinates_unit',
     'fv_require_legs_open_or_size_one',
     'fv_frame_reverse',
     'fv_squash_tails',
@@ -56,37 +56,37 @@ __all__ = [
 ]
 
 
-# Constructors and the vector round-trip for T3 *variations* (the frame-variation tangent format).
+# Constructors and the vector round-trip for T3 *coordinates* (the frame-coordinate tangent format).
 #
 # These cannot reuse the TuckerTensorTrain backends (t3_from_vector / t3_zeros / t3_corewise_randn):
 # those derive their core shapes from (shape, tucker_ranks, tt_ranks) and build the Tucker+TT core
-# layout, whereas variations are given their shapes directly as two families
-# (tucker_variation_shapes, tt_variation_shapes).
+# layout, whereas coordinates are given their shapes directly as two families
+# (tucker_coordinate_shapes, tt_coordinate_shapes).
 
-VariationShapes = typ.Tuple[
-    typ.Sequence[typ.Sequence[int]],  # tucker_variation_shapes
-    typ.Sequence[typ.Sequence[int]],  # tt_variation_shapes
+CoordinateShapes = typ.Tuple[
+    typ.Sequence[typ.Sequence[int]],  # tucker_coordinate_shapes
+    typ.Sequence[typ.Sequence[int]],  # tt_coordinate_shapes
 ]
 
-Variations = typ.Tuple[
-    typ.Tuple[NDArray, ...],  # tucker_variations
-    typ.Tuple[NDArray, ...],  # tt_variations
+Coordinates = typ.Tuple[
+    typ.Tuple[NDArray, ...],  # tucker_coordinates
+    typ.Tuple[NDArray, ...],  # tt_coordinates
 ]
 
 
-def fv_variations_from_vector(
+def fv_coordinates_from_vector(
         flat:               NDArray,            # shape=(size,)
-        variation_shapes:   VariationShapes,
+        coordinate_shapes:  CoordinateShapes,
         stack_shape:        typ.Sequence[int] = (),
-) -> Variations:
-    '''Rebuild variation cores from a 1D vector (inverse of flattening the variation cores).
+) -> Coordinates:
+    '''Rebuild coordinate cores from a 1D vector (inverse of flattening the coordinate cores).
 
     Each core is reshaped to ``stack_shape + core_shape``, consuming the flat vector in order
-    (tucker-variation cores first, then tt-variation cores).
+    (tucker-coordinate cores first, then tt-coordinate cores).
     '''
     xnp, _, _ = get_backend(False, tree_contains_jax(flat))
     flat = xnp.asarray(flat)
-    tucker_shapes, tt_shapes = variation_shapes
+    tucker_shapes, tt_shapes = coordinate_shapes
     full = ([tuple(stack_shape) + tuple(s) for s in tucker_shapes]
             + [tuple(stack_shape) + tuple(s) for s in tt_shapes])
     cores, o = [], 0
@@ -98,64 +98,64 @@ def fv_variations_from_vector(
     return tuple(cores[:nt]), tuple(cores[nt:])
 
 
-def fv_variation_shapes(
+def fv_coordinate_shapes(
         frame:  typ.Tuple,   # (D, U, L, R) frame data; len=d each, elm_shape=stack_shape+(...)
-) -> VariationShapes:        # (tucker_variation_shapes, tt_variation_shapes); WITHOUT the stack
-    '''The variation shapes of a frame: ``(nU_i, N_i)`` per Tucker variation and
-    ``(rL_i, nD_i, rR_(i+1))`` per TT variation, read off the frame cores.
+) -> CoordinateShapes:       # (tucker_coordinate_shapes, tt_coordinate_shapes); WITHOUT the stack
+    '''The coordinate shapes of a frame: ``(nU_i, N_i)`` per Tucker coordinate and
+    ``(rL_i, nD_i, rR_(i+1))`` per TT coordinate, read off the frame cores.
 
-    The backend twin of the frontend ``T3Frame.variation_shapes`` -- and the ONE place the
-    frame-to-variation axis convention is written down for the ragged layer. Frame bookkeeping is
-    non-obvious (the TT variation takes its left bond from the core itself but its right bond from the
+    The backend twin of the frontend ``T3Frame.coordinate_shapes`` -- and the ONE place the
+    frame-to-coordinate axis convention is written down for the ragged layer. Frame bookkeeping is
+    non-obvious (the TT coordinate takes its left bond from the core itself but its right bond from the
     core's own trailing axis, which is the NEXT bond -- the gauge shift ``left[:-1]`` / ``right[1:]``
     in mask form), so open-coding these indices is how they drift. Feed the result to
-    :py:func:`fv_variations_zeros` / :py:func:`fv_variations_randn`.'''
+    :py:func:`fv_coordinates_zeros` / :py:func:`fv_coordinates_randn`.'''
     down, up, left, right = frame
     d = len(down)
-    tucker_variation_shapes = tuple((up[i].shape[-2], down[i].shape[-1]) for i in range(d))
-    tt_variation_shapes = tuple((left[i].shape[-3], down[i].shape[-2], right[i].shape[-1])
+    tucker_coordinate_shapes = tuple((up[i].shape[-2], down[i].shape[-1]) for i in range(d))
+    tt_coordinate_shapes = tuple((left[i].shape[-3], down[i].shape[-2], right[i].shape[-1])
                                 for i in range(d))
-    return tucker_variation_shapes, tt_variation_shapes
+    return tucker_coordinate_shapes, tt_coordinate_shapes
 
 
-def fv_variations_zeros(
-        variation_shapes:   VariationShapes,
+def fv_coordinates_zeros(
+        coordinate_shapes:  CoordinateShapes,
         stack_shape:        typ.Sequence[int] = (),
         use_jax:            bool = False,
-) -> Variations:
-    '''All-zero variation cores of the given variation shapes (and stack).'''
+) -> Coordinates:
+    '''All-zero coordinate cores of the given coordinate shapes (and stack).'''
     xnp, _, _ = get_backend(False, use_jax)
-    tucker_shapes, tt_shapes = variation_shapes
+    tucker_shapes, tt_shapes = coordinate_shapes
     tucker = tuple(xnp.zeros(tuple(stack_shape) + tuple(s)) for s in tucker_shapes)
     tt = tuple(xnp.zeros(tuple(stack_shape) + tuple(s)) for s in tt_shapes)
     return tucker, tt
 
 
-def fv_variations_randn(
-        variation_shapes:   VariationShapes,
+def fv_coordinates_randn(
+        coordinate_shapes:  CoordinateShapes,
         stack_shape:        typ.Sequence[int] = (),
         use_jax:            bool = False,
-) -> Variations:
-    '''I.i.d. standard-normal variation cores of the given variation shapes (and stack).'''
-    tucker_shapes, tt_shapes = variation_shapes
+) -> Coordinates:
+    '''I.i.d. standard-normal coordinate cores of the given coordinate shapes (and stack).'''
+    tucker_shapes, tt_shapes = coordinate_shapes
     tucker = tuple(randn(*(tuple(stack_shape) + tuple(s)), use_jax=use_jax) for s in tucker_shapes)
     tt = tuple(randn(*(tuple(stack_shape) + tuple(s)), use_jax=use_jax) for s in tt_shapes)
     return tucker, tt
 
 
-def fv_variations_unit(
-        variation_shapes:   VariationShapes,
+def fv_coordinates_unit(
+        coordinate_shapes:  CoordinateShapes,
         index:              typ.Tuple[bool, int, typ.Sequence[int]],  # (use_tt_coordinate, i, within_index)
         stack_shape:        typ.Sequence[int] = (),
         use_jax:            bool = False,
-) -> Variations:
-    '''Canonical unit variation: all-zero cores except a single entry set to 1.
+) -> Coordinates:
+    '''Canonical unit coordinate: all-zero cores except a single entry set to 1.
 
     ``index = (use_tt_coordinate, i, within_index)`` selects the family (tt if ``use_tt_coordinate``
     else tucker), the core position ``i``, and the within-core entry (broadcast over the stack).
     '''
     use_tt_coordinate, i, within_index = index
-    tucker_shapes, tt_shapes = variation_shapes
+    tucker_shapes, tt_shapes = coordinate_shapes
     tucker = [np.zeros(tuple(stack_shape) + tuple(s)) for s in tucker_shapes]
     tt = [np.zeros(tuple(stack_shape) + tuple(s)) for s in tt_shapes]
     (tt if use_tt_coordinate else tucker)[i][(Ellipsis,) + tuple(within_index)] = 1.0
@@ -992,7 +992,7 @@ def fv_lift_factors(
 
     At an orthogonal frame of ``X = Phi(theta)``, with ``theta`` the point's cores in left-canonical form
     (:py:func:`fv_point_cores`, ``(D, (L[0], ..., L[d-2], Hc[d-1]))``), a gauged-or-not coordinate
-    ``v = (V_i, H_i)`` and a raw variation ``theta_hat = (Bdot_i, Gdot_i)`` represent the same tangent vector,
+    ``v = (V_i, H_i)`` and a raw coordinate ``theta_hat = (Bdot_i, Gdot_i)`` represent the same tangent vector,
     ``dPhi(theta)[theta_hat] = E v``, when
 
     ``Bdot_i = (S_i^T)^+ V_i``,   ``Gdot_i = H_i x_3 T_i^+`` (``i <= d-2``),   ``Gdot_{d-1} = H_{d-1}``,
@@ -1068,26 +1068,26 @@ def fv_lift_factors(
 
 
 def fv_absorb_weights(
-        variations: typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],   # (tucker_variations V, tt_variations H)
-        weights:    typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
-                              typ.Sequence[NDArray], typ.Sequence[NDArray]],   # (down, up, left, right), each len=d
+        coordinates: typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_coordinates V, tt_coordinates H)
+        weights:     typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
+                               typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (down, up, left, right), each len=d
 ) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # weighted tucker_variations, elm_shape=stack+(nUi, Ni)
-    typ.Tuple[NDArray, ...],  # weighted tt_variations,     elm_shape=stack+(rLi, nDi, rR(i+1))
+    typ.Tuple[NDArray, ...],  # weighted tucker_coordinates, elm_shape=stack+(nUi, Ni)
+    typ.Tuple[NDArray, ...],  # weighted tt_coordinates,    elm_shape=stack+(rLi, nDi, rR(i+1))
 ]:
-    """Absorb the four-family metric weights into the VARIATION cores (the tangent metric on coordinates,
-    i.e. on the variations): ``up`` -> V's ``nU`` leg; ``down``/``left``/``right`` -> H's
+    """Absorb the four-family metric weights into the COORDINATE cores (the tangent metric on coordinates,
+    i.e. on the coordinates): ``up`` -> V's ``nU`` leg; ``down``/``left``/``right`` -> H's
     ``nD``/``rL``/``rR`` legs. The frame is left orthonormal and untouched. ``corewise_stack_norm`` of the
-    result is the weighted (Grasedyck-Kramer) tangent norm. All families are len=d (one per variation core).
+    result is the weighted (Grasedyck-Kramer) tangent norm. All families are len=d (one per coordinate core).
 
-    **The weight is frame-like (stack ``C``) while the variations carry ``K + C``, and the broadcast is
+    **The weight is frame-like (stack ``C``) while the coordinates carry ``K + C``, and the broadcast is
     free**: the single leading ``'...'`` right-aligns, so one metric per base point lifts over the ``K``
     tangent vectors at that point. That works *only because* ``C`` is innermost -- the library-wide
     frame-inner convention (``docs/batching_and_stacking.md``). Do not read the weight as carrying
     ``K+C``: it does not, and conflating the two was a real bug once
     (``docs/contributor/weighted_internals.md``)."""
-    xnp, _, _ = get_backend(False, tree_contains_jax((variations, weights)))
-    V_cores, H_cores = variations
+    xnp, _, _ = get_backend(False, tree_contains_jax((coordinates, weights)))
+    V_cores, H_cores = coordinates
     down, up, left, right = weights
     wV = tuple(xnp.einsum('...i,...io->...io', w, V) for w, V in zip(up, V_cores))
     wH = tuple(xnp.einsum('...aib,...a,...i,...b->...aib', H, lf, w, rt)
@@ -1096,27 +1096,27 @@ def fv_absorb_weights(
 
 
 def fv_weights_consistent(
-        variations: typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],   # (V, H)
-        weights:    typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
-                              typ.Sequence[NDArray], typ.Sequence[NDArray]],   # (down, up, left, right)
+        coordinates: typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (V, H)
+        weights:     typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
+                               typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (down, up, left, right)
 ) -> bool:                                                                     # True iff shape-consistent
-    """True iff the four weight families (each len=d) can be absorbed into ``variations`` (non-raising).
+    """True iff the four weight families (each len=d) can be absorbed into ``coordinates`` (non-raising).
 
     Ranks: down<->H.nD (axis -2), up<->V.nU (axis -2), left<->H.rL (axis -3), right<->H.rR (axis -1).
 
     Stacks -- the **trailing rule**: a weight is **frame-like**, carrying the frame stack ``C``, while the
-    variations carry ``K + C`` (a ``K``-batch of tangents at one frame shares the one metric). So the
-    weight's stack must be the **trailing (inner) part** of the variation stack -- exactly the rule
+    coordinates carry ``K + C`` (a ``K``-batch of tangents at one frame shares the one metric). So the
+    weight's stack must be the **trailing (inner) part** of the coordinate stack -- exactly the rule
     a tangent applies to its (frame, coordinates) pair, with the weight playing the frame's role.
     Absorption then broadcasts ``C`` over ``K + C`` for free through the leading ``'...'`` (which works
     because ``C`` is innermost). ``K`` may be empty, the common case.
 
-    Like the variations themselves, this predicate is **blind to the frame**: a weight whose stack is the
-    whole variation stack also passes, reading as ``C_w = K + C`` (that many base points, one tangent each)
+    Like the coordinates themselves, this predicate is **blind to the frame**: a weight whose stack is the
+    whole coordinate stack also passes, reading as ``C_w = K + C`` (that many base points, one tangent each)
     -- a legitimate absorption. Whether the weight is the metric of *this* tangent's frame needs the frame,
     and is checked by the weighted members of ``T3Tangent`` at the tangent level.
     """
-    V_cores, H_cores = variations
+    V_cores, H_cores = coordinates
     down, up, left, right = weights
     d = len(V_cores)
     if not (len(down) == len(up) == len(left) == len(right) == d):
@@ -1176,29 +1176,29 @@ def t3weights_to_t3frameweights(
 
 
 def fv_weighted_norm(
-        variations: typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],   # (V, H)
-        weights:    typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
-                              typ.Sequence[NDArray], typ.Sequence[NDArray]],   # (down, up, left, right)
-        n_stack:    int,                                                       # leading K+C stack axes kept
+        coordinates: typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (V, H)
+        weights:     typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
+                               typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (down, up, left, right)
+        n_stack:     int,                                                      # leading K+C stack axes kept
 ) -> NDArray:                                                                  # weighted norm, shape=stack
-    """Weighted (Grasedyck-Kramer) coordinate norm of a tangent's variations: the corewise stack-norm of
-    the weight-absorbed variations. The frame (orthonormal) is not needed. Backend twin of
+    """Weighted (Grasedyck-Kramer) coordinate norm of a tangent's coordinates: the corewise stack-norm of
+    the weight-absorbed coordinates. The frame (orthonormal) is not needed. Backend twin of
     ``T3Tangent.weighted_norm``."""
-    return corewise.corewise_stack_norm(fv_absorb_weights(variations, weights), n_stack)
+    return corewise.corewise_stack_norm(fv_absorb_weights(coordinates, weights), n_stack)
 
 
 def fv_weighted_inner(
-        variations_A: typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],   # (V, H) of A
-        variations_B: typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],   # (V, H) of B
-        weights:      typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
-                                typ.Sequence[NDArray], typ.Sequence[NDArray]],   # one metric (down, up, left, right)
-        n_stack:      int,                                                       # leading K+C stack axes kept
+        coordinates_A: typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (V, H) of A
+        coordinates_B: typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (V, H) of B
+        weights:       typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
+                                 typ.Sequence[NDArray], typ.Sequence[NDArray]],  # one metric (down, up, left, right)
+        n_stack:       int,                                                      # leading K+C stack axes kept
 ) -> NDArray:                                                                    # weighted inner, shape=stack
     """Weighted coordinate inner product ``<absorb(W,A), absorb(W,B)>`` w.r.t. one metric ``weights`` --
-    the corewise stack-dot of the two weight-absorbed variations. The caller checks same-frame. Backend
+    the corewise stack-dot of the two weight-absorbed coordinates. The caller checks same-frame. Backend
     twin of ``T3Tangent.weighted_inner``."""
-    return corewise.corewise_stack_dot(fv_absorb_weights(variations_A, weights),
-                                       fv_absorb_weights(variations_B, weights), n_stack)
+    return corewise.corewise_stack_dot(fv_absorb_weights(coordinates_A, weights),
+                                       fv_absorb_weights(coordinates_B, weights), n_stack)
 
 
 if jax_available:

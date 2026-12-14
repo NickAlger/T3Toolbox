@@ -420,7 +420,7 @@ class TestUniformTwins(unittest.TestCase):
                             self.assertLess(relative_difference(got, expected), 1e-11)
 
     def test_garbage_in_the_padding_changes_nothing(self):
-        """The frame is masked with its own masks and the centers with its variation masks, once: garbage of size
+        """The frame is masked with its own masks and the centers with its coordinate masks, once: garbage of size
         ``1e3`` in every padded slot leaves each residual bit for bit."""
         for C in [(), (3,), (2, 2)]:
             for tails in (False, True):

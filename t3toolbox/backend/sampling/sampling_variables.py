@@ -27,7 +27,7 @@ start)``.
   ``b_right``, the boundary vectors). A sweep's carry is its first argument and is not listed; its first read is the
   TT store it sweeps through, and that store's end bond sizes its start value (``R`` for ``nu``, ``G`` for ``nu_L``:
   with tails they differ).
-- ``needs``: the facts of the call the row requires: the arguments given (``y``, ``centers``, ``variations``,
+- ``needs``: the facts of the call the row requires: the arguments given (``y``, ``centers``, ``coordinates``,
   ``core_directions``) and the call type (``_manifold``, ``_corewise``).
 - ``carries_K``: whether the row runs with the call's stack of directions ``K``, or with ``K = 0``.
 - ``start``: for a sweep, its start value, one of three forms: ``'zeros'`` (a tilde, dot or tilde-dot sweep);
@@ -80,19 +80,19 @@ The graph of the probe kind on a manifold frame (the graph of a corewise point i
 | `H_tilde` | site | `H_tilde_step` | `mu_tilde`, `mu`, `xi_tilde`, `xi`, `nu_L_tilde`, `nu_L` | `_corewise` | no |  |
 | `H_tilde` | site | `H_tilde_step` | `mu_tilde`, `mu`, `xi_tilde`, `xi`, `nu_tilde`, `nu` |  | no |  |
 | `g` | whole | `g_step` | `V_tilde`, `H_tilde` |  | no |  |
-| `xi_U_dot` | site | `xi_dot_step` | `V`, `w` | `variations` | yes |  |
-| `mu_R_dot` | left | `mu_dot_step` | `R`, `mu`, `xi`, `xi_U_dot`, `U`, `H` | `variations` | yes | zeros |
-| `_frame.nu_L_dot` | right | `nu_dot_step` | `L`, `nu`, `xi`, `xi_U_dot`, `U`, `H` | `variations` | yes | zeros |
-| `_frame.eta_D_dot` | site | `eta_dot_step` | `mu_R_dot`, `R`, `mu`, `H`, `L`, `_frame.nu_L_dot`, `nu` | `variations` | yes |  |
+| `xi_U_dot` | site | `xi_dot_step` | `V`, `w` | `coordinates` | yes | |
+| `mu_R_dot` | left | `mu_dot_step` | `R`, `mu`, `xi`, `xi_U_dot`, `U`, `H` | `coordinates` | yes | zeros |
+| `_frame.nu_L_dot` | right | `nu_dot_step` | `L`, `nu`, `xi`, `xi_U_dot`, `U`, `H` | `coordinates` | yes | zeros |
+| `_frame.eta_D_dot` | site | `eta_dot_step` | `mu_R_dot`, `R`, `mu`, `H`, `L`, `_frame.nu_L_dot`, `nu` | `coordinates` | yes | |
 | `xi_dot` | site | `xi_dot_step` | `D_dot`, `w` | `core_directions` | yes |  |
 | `mu_dot` | left | `mu_dot_step` | `G`, `mu`, `xi`, `xi_dot`, `G`, `G_dot` | `centers`, `core_directions` | yes | zeros |
 | `_raw.nu_L_dot` | right | `nu_dot_step` | `G`, `nu_L`, `xi`, `xi_dot`, `G`, `G_dot` | `centers`, `core_directions` | yes | zeros |
 | `_raw.eta_D_dot` | site | `eta_dot_step` | `mu_dot`, `G`, `mu`, `G_dot`, `G`, `_raw.nu_L_dot`, `nu_L` | `centers`, `core_directions` | yes |  |
 | `nu_L_dot` | whole | `identity_step` | `_raw.nu_L_dot` | `core_directions` | yes |  |
-| `nu_L_dot` | whole | `identity_step` | `_frame.nu_L_dot` | `variations` | yes |  |
+| `nu_L_dot` | whole | `identity_step` | `_frame.nu_L_dot` | `coordinates` | yes | |
 | `eta_D_dot` | whole | `identity_step` | `_raw.eta_D_dot` | `core_directions` | yes |  |
-| `eta_D_dot` | whole | `identity_step` | `_frame.eta_D_dot` | `variations` | yes |  |
-| `Jp` | site | `Jp_step` | `_frame.eta_D_dot`, `D`, `eta`, `V` | `variations` | yes |  |
+| `eta_D_dot` | whole | `identity_step` | `_frame.eta_D_dot` | `coordinates` | yes | |
+| `Jp` | site | `Jp_step` | `_frame.eta_D_dot`, `D`, `eta`, `V` | `coordinates` | yes | |
 | `Jp` | site | `Jp_step` | `_raw.eta_D_dot`, `D`, `eta_D`, `D_dot` | `core_directions` | yes |  |
 | `Jp_norm_sq` | whole | `Jp_norm_sq_step` | `Jp`, `block_weight`, `full_weight` |  | yes |  |
 | `xi_tilde_dot` | site | `xi_tilde_dot_step` | `D_dot`, `w_tilde` | `core_directions` | yes |  |
@@ -110,11 +110,11 @@ The graph of the probe kind on a manifold frame (the graph of a corewise point i
 | `_Jp.eta_tilde_top` | site | `eta_tilde_top_step` | `_Jp.mu_tilde`, `mu`, `U`, `_Jp.nu_tilde`, `nu`, `w` |  | yes |  |
 | `_Jp.V_tilde` | site | `V_tilde_step` | `_Jp.eta_tilde_top`, `eta`, `w`, `JtJp_seed` |  | yes |  |
 | `_Jp.H_tilde` | site | `H_tilde_step` | `_Jp.mu_tilde`, `mu`, `_Jp.xi_tilde`, `xi`, `_Jp.nu_tilde`, `nu` |  | yes |  |
-| `JtJp` | whole | `g_step` | `_Jp.V_tilde`, `_Jp.H_tilde` | `variations` | yes |  |
+| `JtJp` | whole | `g_step` | `_Jp.V_tilde`, `_Jp.H_tilde` | `coordinates` | yes | |
 | `JtJp` | whole | `g_step` | `_Jp.V_tilde`, `_Jp.H_tilde` | `held:Jp` | yes |  |
 | `JtJp` | whole | `g_step` | `_Jp.V_tilde`, `_Jp.H_tilde` | `held:JtJp_seed` | yes |  |
 
-**The dot grades and the direction stack.** A direction comes in two forms: ``variations = (V, H)``, the frame's form,
+**The dot grades and the direction stack.** A direction comes in two forms: ``coordinates = (V, H)``, the frame's form,
 and ``core_directions = (D_dot, G_dot)``, the raw form at the base point ``(D, G)``. Their leading axes before the
 frame's ``C`` are the one stack of directions ``K`` of the call, read off ``V[0]`` (or ``D_dot[0]``): every ``V[i]``,
 ``H[i]``, ``D_dot[i]`` and ``G_dot[i]`` must share that ``K + C`` (a structural check at entry; the curvature pairs
@@ -124,7 +124,7 @@ variable carries ``K`` after ``W``; the others run with ``K = 0``. The two names
 frame's ``_frame.*`` (O-12). ``Jp`` reads the frame nodes, ``Kp`` the raw ones; so a call with both directions computes
 each family once, ``Jp`` along ``(V, H)`` and the public names along ``(D_dot, G_dot)``, and a held ``nu_L_dot`` is a
 leaf for the public name only. ``Jp`` has a raw route too, the direction's output at the base point, taken without
-``variations``. ``JtJp`` needs ``variations`` itself and is not reached from ``core_directions`` alone on a manifold
+``coordinates``. ``JtJp`` needs ``coordinates`` itself and is not reached from ``core_directions`` alone on a manifold
 call: its blocks are the frame's (``V_tilde`` in the ``U`` basis, ``H`` between ``L`` and ``R`` cores), and seeding them
 from a raw ``Jp`` would give a mixed product with no use.
 
@@ -144,7 +144,7 @@ and needs, by one table (the base point's basis is the only one, so a name loses
 ``core_directions``), and need no ``centers``; then the twins are derived. A corewise point given ``centers``
 raises. The rows of a name that need ``_corewise`` (the gradient in the base point's basis) are taken only
 there. So each sweep runs once, and a name with a basis is unknown there (O-13). On a corewise point a direction is
-passed as ``core_directions``; ``variations`` raises.
+passed as ``core_directions``; ``coordinates`` raises.
 
 | On a manifold frame | On a corewise point |
 | --- | --- |
@@ -160,7 +160,7 @@ passed as ``core_directions``; ``variations`` raises.
 | `_raw.eta_D_dot` | `_raw.eta_dot` |
 | `_eta_D_tilde_top` | `_eta_tilde_top` |
 | `_eta_D_tilde_dot_top` | `_eta_tilde_dot_top` |
-| `variations` | `core_directions` |
+| `coordinates` | `core_directions` |
 
 **The apply kind.** Its output is one number per sample and slot: the left side ``mu`` at bond ``d - 1`` stepped
 through the point's last core ``G[d-1] = Hc[d-1]`` and closed by the boundary vector of bond ``d``, ``b_right``
@@ -188,7 +188,7 @@ steps take the kind) and the apply kind's own rows, its twins included:
 | `H_tilde` | site | `H_readout_step` | `mu`, `xi`, `nu_L_tilde` | `_corewise` | no |  |
 | `H_tilde` | site | `H_readout_step` | `mu`, `xi`, `nu_tilde` |  | no |  |
 | `g` | whole | `g_step` | `V_tilde`, `H_tilde` |  | no |  |
-| `Jp` | whole | `close_step` | `mu_R_dot`, `b_right` | `variations` | yes |  |
+| `Jp` | whole | `close_step` | `mu_R_dot`, `b_right` | `coordinates` | yes | |
 | `Jp` | whole | `close_step` | `mu_dot`, `b_right` | `core_directions` | yes |  |
 | `nu_L_tilde_dot` | right | `nu_dot_step` | `G`, `nu_L_tilde`, `xi`, `xi_dot`, `G`, `G_dot` | `centers`, `core_directions` | yes | zeros |
 | `eta_D_tilde_dot` | site | `eta_dot_step` | `mu_dot`, `G`, `mu`, `G_dot`, `G`, `nu_L_tilde_dot`, `nu_L_tilde` | `centers`, `core_directions` | yes |  |
@@ -201,7 +201,7 @@ steps take the kind) and the apply kind's own rows, its twins included:
 | `_Jp.eta_tilde_top` | site | `eta_top_step` | `mu`, `U`, `_Jp.nu_tilde`, `w` |  | yes |  |
 | `_Jp.V_tilde` | site | `V_top_step` | `_Jp.eta_tilde_top`, `w` |  | yes |  |
 | `_Jp.H_tilde` | site | `H_readout_step` | `mu`, `xi`, `_Jp.nu_tilde` |  | yes |  |
-| `JtJp` | whole | `g_step` | `_Jp.V_tilde`, `_Jp.H_tilde` | `variations` | yes |  |
+| `JtJp` | whole | `g_step` | `_Jp.V_tilde`, `_Jp.H_tilde` | `coordinates` | yes | |
 | `JtJp` | whole | `g_step` | `_Jp.V_tilde`, `_Jp.H_tilde` | `held:Jp` | yes |  |
 | `JtJp` | whole | `g_step` | `_Jp.V_tilde`, `_Jp.H_tilde` | `held:JtJp_seed` | yes |  |
 
@@ -390,7 +390,7 @@ form with the checkers of :py:mod:`~t3toolbox.backend.sampling.packing` before p
 ``PackedVectors``, which carries its mode sizes and is checked against the tensor's.
 
 **Masking on the uniform layout.** The engine masks every input on entry: the stores with their own masks; ``V``, ``H``
-and ``Vc`` with the frame's variation masks; ``G`` and ``G_dot`` with ``G``'s, ``D_dot`` with ``D``'s, never those of a
+and ``Vc`` with the frame's coordinate masks; ``G`` and ``G_dot`` with ``G``'s, ``D_dot`` with ``D``'s, never those of a
 uniform point the caller holds (a superset at TT slack); every Tucker-shaped input, the sample and probe's ``y`` and
 full weight with the shape mask on the mode axis ``N`` (the sample's jet axes untouched: their slots are coefficients);
 a held variable with its table's masks. The block weight and apply's and entries' data have no edge and nothing to mask.
@@ -457,7 +457,7 @@ class Rule(typ.NamedTuple):
 
 
 _NONE = frozenset()
-_VAR = frozenset({'variations'})
+_VAR = frozenset({'coordinates'})
 _COR = frozenset({'core_directions'})
 _COREWISE = frozenset({'_corewise'})
 _CEN = frozenset({'centers'})               # a row that reads the point: G, or the Tucker centers Vc
@@ -556,7 +556,7 @@ _PROBE_ADJOINT_ROWS = (
 )
 
 _PROBE_JP_ROWS = (
-    # the direction's output: through the frame's form when variations is given, else the raw form at the base point
+    # the direction's output: through the frame's form when coordinates is given, else the raw form at the base point
     Rule('Jp',             ('site', 'Jp_step'),             ('_frame.eta_D_dot', 'D', 'eta', 'V'),
                                                                                            _VAR,              True),
     Rule('Jp',             ('site', 'Jp_step'),             ('_raw.eta_D_dot', 'D', 'eta_D', 'D_dot'),
@@ -725,7 +725,7 @@ def _twin(name: str) -> str:
 def _jp_twins(
         graph:      typ.Tuple[Rule, ...],
         path:       typ.Tuple[str, ...],    # the residual's rows on the path to the blocks, in this graph's names
-        direction:  str,                    # the argument the direction comes in: 'variations' | 'core_directions'
+        direction:  str,                    # the argument the direction comes in: 'coordinates' | 'core_directions'
         call:       str,                    # the call type of this graph: '_manifold' | '_corewise'
 ) -> typ.Tuple[Rule, ...]:
     '''The rows of the adjoint seeded by ``Jp``, derived from the residual's: each read on the path renamed by
@@ -761,7 +761,7 @@ _COREWISE_RENAME = {
     'nu_L_dot': 'nu_dot', 'eta_D_dot': 'eta_dot', 'nu_L_tilde_dot': 'nu_tilde_dot', 'eta_D_tilde_dot': 'eta_tilde_dot',
     '_raw.nu_L_dot': '_raw.nu_dot', '_raw.eta_D_dot': '_raw.eta_dot',
     '_eta_D_tilde_top': '_eta_tilde_top', '_eta_D_tilde_dot_top': '_eta_tilde_dot_top',
-    'variations': 'core_directions',
+    'coordinates': 'core_directions',
 }
 _COREWISE_DROP = frozenset({'U', 'R', 'V', 'H', 'Vc'})
 
@@ -806,7 +806,7 @@ def _manifold(
     path = _JP_PATHS[kind, '_manifold']
     if not set(path) <= {rule.name for rule in rows}:
         raise RuntimeError('the path of the adjoint seeded by Jp of the %s kind is incomplete' % kind)
-    return rows + _jp_twins(rows, path, 'variations', '_manifold')
+    return rows + _jp_twins(rows, path, 'coordinates', '_manifold')
 
 
 # The entries kind's own row: its input vectors w, the one-hot vectors of index by their definition (for the probe and
@@ -842,15 +842,15 @@ _STORES = frozenset({'D', 'U', 'L', 'R', 'G'})              # the stores of a ma
 _ARGUMENTS = frozenset({'w', 'index', 'y', 'block_weight', 'full_weight', 'Vc', 'V', 'H', 'D_dot', 'G_dot',
                         'b_left', 'b_right'})       # what a row may read but
                                                     # the stores: 'w' the sample (input jets) or 'index' (the entries
-                                                    # kind's grid points); Vc the Tucker centers; V, H the variations;
+                                                    # kind's grid points); Vc the Tucker centers; V, H the coordinates;
                                                     # D_dot, G_dot the core directions; b_left, b_right the boundary
                                                     # vectors (the plain member of the environment's data at the ends)
 _INTEGER_ARGUMENTS = frozenset({'index'})           # integer: it indexes; never counted for the dtype, never cast
 
-# The direction operands and the masks P11 masks each with on the uniform layout: the frame's variation masks for the
+# The direction operands and the masks P11 masks each with on the uniform layout: the frame's coordinate masks for the
 # frame's form and the Tucker centers, the store's own masks for a core direction (the frame's D, and G's: the frame's
 # left masks with the right mask at bond d; never those of a uniform point the caller holds, a superset at TT slack).
-_DIRECTION_MASKS = {'V': 'variations', 'H': 'variations', 'Vc': 'variations', 'D_dot': 'D', 'G_dot': 'G'}
+_DIRECTION_MASKS = {'V': 'coordinates', 'H': 'coordinates', 'Vc': 'coordinates', 'D_dot': 'D', 'G_dot': 'G'}
 _DRIVERS = ('site', 'left', 'right', 'whole')
 
 # A site op at site i reads the left of bond i (the mu family) and the right of bond i + 1 (the nu family).
@@ -965,7 +965,7 @@ _USUAL_BASIS = {'mu': ('bond', 'L'), 'nu': ('bond', 'R'), 'xi': ('tucker', 'D'),
 _MODE_SIGNS = {'w': '-', 'w_tilde': '-', 'JtJp_seed': '-',           # plain: they point into the network
                'z': '+', 'y': '+', 'r': '+', 'Jp': '+'}              # dual: they point out of it
 _MANIFOLD_NAME = {corewise: manifold for manifold, corewise in _COREWISE_RENAME.items()
-                  if not manifold.startswith('_') and manifold != 'variations'}       # 'nu' -> 'nu_L', ...
+                  if not manifold.startswith('_') and manifold != 'coordinates'}      # 'nu' -> 'nu_L', ...
 
 
 def _leg(
@@ -1202,7 +1202,7 @@ class _Setting(typ.NamedTuple):
     W:      typ.Tuple[int, ...]
     C:      typ.Tuple[int, ...]
     sizes:  typ.Dict[str, typ.Tuple[int, ...]]      # 'rL', 'rR', 'rG' (len=d+1), 'nD', 'nU', 'N' (len=d)
-    K:      typ.Tuple[int, ...] = ()        # the stack of directions, read off variations
+    K:      typ.Tuple[int, ...] = ()        # the stack of directions, read off coordinates
     with_K: typ.FrozenSet[str] = frozenset()        # the variables whose rows carry K
     kind:   str = 'probe'
     keep_W: bool = False                    # sum_over_samples=False: a block keeps W, W+[K]+C+core
@@ -1230,20 +1230,20 @@ def _core_shapes(
 
 
 def _read_K(
-        variations:       typ.Optional[typ.Tuple],  # (V, H), elm_shapes K+C+(nUi,Ni), K+C+(rLi,nDi,rR(i+1)); or None
+        coordinates:      typ.Optional[typ.Tuple],  # (V, H), elm_shapes K+C+(nUi,Ni), K+C+(rLi,nDi,rR(i+1)); or None
         core_directions:  typ.Optional[typ.Tuple],  # (D_dot, G_dot), the shapes of D and G with K+C; or None
         C:                typ.Tuple[int, ...],      # the stack of base points, read off the frame
         uniform:          bool = False,             # the uniform layout: each operand one supercore, read whole
 ) -> typ.Tuple[int, ...]:                           # K, the stack of directions; () with no direction
-    '''The one stack of directions of the call, read off ``V[0]`` (or ``D_dot[0]`` with no variations; on the uniform
+    '''The one stack of directions of the call, read off ``V[0]`` (or ``D_dot[0]`` with no coordinates; on the uniform
     layout off the supercore, read whole, its slices sharing one shape); every
     ``V[i]``, ``H[i]``, ``D_dot[i]`` and ``G_dot[i]`` must have the prefix ``K + C`` and the rank of its core
     (structural: a ``ValueError``, naming the operand). A size-1 axis where another operand has more would otherwise
     broadcast in a contraction and give a wrong answer with no error; and the curvature pairs element ``k`` of a
     direction with element ``k`` of its lift, so both directions share one ``K``.'''
     operands = []
-    if variations is not None:
-        operands += [('V', variations[0], 2), ('H', variations[1], 3)]
+    if coordinates is not None:
+        operands += [('V', coordinates[0], 2), ('H', coordinates[1], 3)]
     if core_directions is not None:
         operands += [('D_dot', core_directions[0], 2), ('G_dot', core_directions[1], 3)]
     if not operands:
@@ -1282,7 +1282,7 @@ def _read_setting(
                                                                        #   elm_shape=W; uniform (d,)+W
 
         order:            typ.Tuple[int, ...],
-        variations:       typ.Optional[typ.Tuple] = None,
+        coordinates:      typ.Optional[typ.Tuple] = None,
         graph:            typ.Tuple[Rule, ...] = (),
         core_directions:  typ.Optional[typ.Tuple] = None,
         keep_W:           bool = False,
@@ -1316,7 +1316,7 @@ def _read_setting(
         sizes = dict(rL=_bonds(L), rR=_bonds(R), nD=tuple(np.shape(B)[-2] for B in D),
                      nU=tuple(np.shape(G)[-2] for G in U), N=tuple(np.shape(B)[-1] for B in D))
         sizes['rG'] = sizes['rL'][:-1] + sizes['rR'][-1:]      # G[d-1] = Hc[d-1]: its right leg in the R basis
-    K = _read_K(variations, core_directions, C, uniform)
+    K = _read_K(coordinates, core_directions, C, uniform)
     if held_seed is not None:                           # K + C after the jets and W, before the mode edge (probe)
         ragged = isinstance(held_seed, (tuple, list))
         shape = tuple(np.shape(held_seed[0] if kind == 'probe' and ragged else held_seed))
@@ -1343,7 +1343,7 @@ def _check_stacks(
                                                                #   members arrays: ragged len=d, uniform (d,)+W
 
         centers:          typ.Optional[typ.Tuple] = None,           # (Vc, Hc), or None
-        variations:       typ.Optional[typ.Tuple] = None,           # (V, H), or None
+        coordinates:      typ.Optional[typ.Tuple] = None,           # (V, H), or None
         core_directions:  typ.Optional[typ.Tuple] = None,           # (D_dot, G_dot), or None
 ) -> None:
     '''The stacks ``W`` and ``C`` are read once, ``W`` off the sample and ``C`` by :py:func:`frame_stack_shape` (on
@@ -1391,8 +1391,8 @@ def _check_stacks(
         'G_dot': lambda i: (sizes['rG'][i], sizes['nD'][i], sizes['rG'][i + 1]),
     }
     directions = [('Vc', centers[0]), ('Hc', centers[1])] if centers is not None else []
-    if variations is not None:
-        directions += [('V', variations[0]), ('H', variations[1])]
+    if coordinates is not None:
+        directions += [('V', coordinates[0]), ('H', coordinates[1])]
     if core_directions is not None:
         directions += [('D_dot', core_directions[0]), ('G_dot', core_directions[1])]
     for name, cores in directions:
@@ -1871,7 +1871,7 @@ def _cast(value: typ.Any, dtype: typ.Any, xnp) -> typ.Any:
 
 # The masks of each input, one per trailing (core) axis: (family, part), the part of a bond family 'lo' (bonds
 # 0 .. d-1, the left leg of a TT core) or 'hi' (bonds 1 .. d); a site family whole. Every Tucker-shaped input has the
-# shape mask on N beside its rank mask (the variation masks are rank masks only).
+# shape mask on N beside its rank mask (the coordinate masks are rank masks only).
 _TUCKER = (('down', None), ('N', None))
 _UNIFORM_MASKS = {
     'D': _TUCKER, 'D_dot': _TUCKER,
@@ -1994,7 +1994,7 @@ def _closure_facts(
         want:             typ.Sequence[str],
         order:            typ.Any,
         y:                typ.Any,
-        variations:       typ.Any,
+        coordinates:      typ.Any,
         core_directions:  typ.Any,
         centers:          typ.Any,
         held:             typ.Any,
@@ -2016,9 +2016,9 @@ def _closure_facts(
         raise TypeError('sampling_variables: held is a HeldVariables or None; got a %s' % type(held).__name__)
     layout, call_name = frame_form(frame)               # the layout and the call type, from the frame's structure
     uniform, call = layout == 'uniform', '_' + call_name
-    if call == '_corewise' and variations is not None:
+    if call == '_corewise' and coordinates is not None:
         raise ValueError('sampling_variables: a corewise point has one form of a direction, the raw one: pass it as '
-                         'core_directions, not variations')
+                         'core_directions, not coordinates')
     if call == '_corewise' and centers is not None:
         raise ValueError('sampling_variables: a corewise point is given its own cores; centers are for a frame')
     if centers is not None and (not isinstance(centers, (tuple, list)) or len(centers) != 2):
@@ -2032,7 +2032,7 @@ def _closure_facts(
                                                        kind, _ZERO_REASON[kind])) if zero else ''
         raise ValueError('sampling_variables: unknown variable %s for the %s kind on a %s call%s; the names are %s'
                          % (', '.join(map(repr, unknown)), kind, call.lstrip('_'), why, ', '.join(names)))
-    given = {'y': y, 'centers': centers, 'variations': variations, 'core_directions': core_directions}
+    given = {'y': y, 'centers': centers, 'coordinates': coordinates, 'core_directions': core_directions}
     held_names = frozenset(held.keys()) if held is not None else frozenset()
     present = (frozenset(name for name, value in given.items() if value is not None) | {call}
                | ({_HELD_JP} if 'Jp' in held_names else frozenset())
@@ -2132,7 +2132,7 @@ def computed_names(
         block_weight:      typ.Optional[typ.Union[NDArray, float]] = None,   # not read
         full_weight:       typ.Optional[typ.Union[typ.Sequence[NDArray], NDArray, numbers.Number]] = None,
                                                              # not read
-        variations:        typ.Optional[typ.Tuple[typ.Union[typ.Sequence[NDArray], NDArray],
+        coordinates:       typ.Optional[typ.Tuple[typ.Union[typ.Sequence[NDArray], NDArray],
                                                   typ.Union[typ.Sequence[NDArray], NDArray]]] = None,
                                                              # presence only
         core_directions:   typ.Optional[typ.Tuple[typ.Union[typ.Sequence[NDArray], NDArray],
@@ -2150,7 +2150,7 @@ def computed_names(
     and ``sampling_variables(*args, **kwargs)`` take the same ones.
 
     It reads the facts the engine reads, through the engine's own reading and its cached closure: which of ``y``,
-    ``centers``, ``variations`` and ``core_directions`` are given (presence only, never the values), the call type
+    ``centers``, ``coordinates`` and ``core_directions`` are given (presence only, never the values), the call type
     of the frame (:py:func:`frame_form`), and ``held``'s filled slots. The sample, the two weights, the jet sizes
     and every value are not read. It raises where the engine raises on those facts, with the engine's messages.
 
@@ -2190,7 +2190,7 @@ def computed_names(
     >>> print(extras, held.keys())
     ('xi', 'mu', 'nu', 'eta', 'r') ('xi', 'mu', 'nu', 'eta', 'r')
     '''
-    rules = _closure_facts(kind, frame, want, order, y, variations, core_directions, centers, held)[-1]
+    rules = _closure_facts(kind, frame, want, order, y, coordinates, core_directions, centers, held)[-1]
     return frozenset(rule.name for rule in rules if not rule.name.startswith('_'))
 
 
@@ -2325,7 +2325,7 @@ def _require_uniform_engine_arguments(
         y:                typ.Any = None,       # as given, or None
         full_weight:      typ.Any = None,       # as given, or None
         centers:          typ.Any = None,       # (Vc, Hc) as given, or None
-        variations:       typ.Any = None,       # (V, H) as given, or None
+        coordinates:      typ.Any = None,       # (V, H) as given, or None
         core_directions:  typ.Any = None,       # (D_dot, G_dot) as given, or None
         held:             typ.Optional[HeldVariables] = None,
 ) -> None:
@@ -2361,15 +2361,15 @@ def _require_uniform_engine_arguments(
     widths = dict(N=N, nD=np.shape(frame[0])[-2], nU=np.shape(frame[1 if manifold else 0])[-2],
                   rL=np.shape(frame[2 if manifold else 1])[-3], rR=np.shape(frame[3 if manifold else 1])[-3])
     widths['rG'] = widths['rL']
-    for names, given, fix in ((('V', 'H'), variations, "a UT3Tangent's .coordinates is (V, H), and "
-                               'ufv_conversions.t3variations_to_ut3variations(variations, N=%(N)d, nD=%(nD)d, '
-                               'nU=%(nU)d, rL=%(rL)d, rR=%(rR)d) converts ragged variations at this frame\'s widths'
+    for names, given, fix in ((('V', 'H'), coordinates, "a UT3Tangent's .coordinates is (V, H), and "
+                               'ufv_conversions.t3coordinates_to_ut3coordinates(coordinates, N=%(N)d, nD=%(nD)d, '
+                               'nU=%(nU)d, rL=%(rL)d, rR=%(rR)d) converts ragged coordinates at this frame\'s widths'
                                % widths),
                               (('D_dot', 'G_dot'), core_directions, "a uniform tensor's .data[:2] is (D_dot, G_dot), "
                                'and ut3_conversions.t3_to_ut3(direction, N=%(N)d, n=%(nD)d, r=%(rG)d) converts a '
                                "ragged one at this frame's widths" % widths),
                               (('Vc', 'Hc'), centers, "a UT3BasePoint's .centers is (Vc, Hc), and "
-                               'ufv_conversions.t3variations_to_ut3variations(centers, N=%(N)d, nD=%(nD)d, '
+                               'ufv_conversions.t3coordinates_to_ut3coordinates(centers, N=%(N)d, nD=%(nD)d, '
                                'nU=%(nU)d, rL=%(rL)d, rR=%(rR)d) converts ragged centers at this frame\'s widths'
                                % widths)):
         what, stack = ('the center', 'C') if names[0] == 'Vc' else ('the direction', 'K+C')
@@ -2445,7 +2445,7 @@ def sampling_variables(
         full_weight:       typ.Optional[typ.Union[typ.Sequence[NDArray], NDArray, numbers.Number]] = None,
                                                              # one per measured number: y's form, z's shape, its W
                                                              #   and C axes 1 or full, never K; None = ones
-        variations:        typ.Optional[typ.Tuple[typ.Union[typ.Sequence[NDArray], NDArray],
+        coordinates:       typ.Optional[typ.Tuple[typ.Union[typ.Sequence[NDArray], NDArray],
                                                   typ.Union[typ.Sequence[NDArray], NDArray]]] = None,
                                                              # X, (V, H): len=d each, elm_shapes K+C+(nUi,Ni),
                                                              #   K+C+(rLi,nDi,rR(i+1)); uniform two supercores
@@ -2541,13 +2541,13 @@ def sampling_variables(
         ``None`` is
         ones. The two weights multiply: the rows that read them apply ``block_weight**2 * full_weight**2`` (the data
         metric at ``gamma = 1``).
-    variations: tuple, optional
+    coordinates: tuple, optional
         The direction in the frame's form, ``(V, H)``: ``V[i]`` of shape ``K+C+(nUi, Ni)``, ``H[i]``
         ``K+C+(rLi, nDi, rR(i+1))``, the stack of directions ``K`` the same for all. Needed for the dot variables,
         ``Jp``, ``Jp_norm_sq`` and ``JtJp``.
     core_directions: tuple, optional
         The direction in the raw form at the base point, ``(D_dot, G_dot)``, with the shapes of ``D`` and of the
-        point's TT cores ``G`` and the stack ``K`` in front (the same ``K`` as ``variations``). Needed for the raw
+        point's TT cores ``G`` and the stack ``K`` in front (the same ``K`` as ``coordinates``). Needed for the raw
         dots, the tilde-dot variables and ``Kp``; on a corewise point, the only form of a direction.
     sum_over_samples: bool
         On the blocks (``V_tilde``, ``H_tilde``, ``V_tilde_dot``, ``H_tilde_dot``, and so ``g``, ``JtJp``, ``Kp``):
@@ -2680,7 +2680,7 @@ def sampling_variables(
     TypeError: sampling_variables: on a ragged frame the entries index is a tuple or a list of d integer arrays, ...
     """
     # 1. to 3. the facts of the call and its closure: the one reading computed_names shares
-    facts = _closure_facts(kind, frame, want, order, y, variations, core_directions, centers, held)
+    facts = _closure_facts(kind, frame, want, order, y, coordinates, core_directions, centers, held)
     order, want, uniform, call, held_names, w_given, rules = facts
     stores = dict(zip(('D', 'L') if call == '_corewise' else ('D', 'U', 'L', 'R'), frame))
     read = {name for rule in rules for name in _deps(rule)}
@@ -2699,7 +2699,7 @@ def sampling_variables(
         if kind == 'entries':                           # then the members: read once, kept as a tuple
             sample = packing._require_index_members(sample, 'sampling_variables: ')
     else:                                               # the packed form only, refused before any shape is read
-        _require_uniform_engine_arguments(kind, frame, sample, order, y, full_weight, centers, variations,
+        _require_uniform_engine_arguments(kind, frame, sample, order, y, full_weight, centers, coordinates,
                                           core_directions, held)
         if call == '_manifold' and core_directions is not None:     # G_dot in ufv_point_cores' layout, or rL wide
             core_directions = (core_directions[0], _in_the_left_width(core_directions[1], frame, 'G_dot'))
@@ -2719,11 +2719,11 @@ def sampling_variables(
     legs = tuple((leg, size) for leg, size, boundary in zip('LR', sizes, (left_boundary, right_boundary))
                  if boundary is None)
     seed_name = next((name for name in ('JtJp_seed', 'Jp') if held is not None and name in held), None)
-    setting = _read_setting(kind, stores, frame_stack_shape(frame), sample, order, variations, graph,
+    setting = _read_setting(kind, stores, frame_stack_shape(frame), sample, order, coordinates, graph,
                             core_directions, keep_W=not sum_over_samples, masks=masks,
                             held_seed=None if seed_name is None else held[seed_name], held_seed_name=seed_name,
                             legs=legs)
-    _check_stacks(setting, stores, sample, centers, variations, core_directions)
+    _check_stacks(setting, stores, sample, centers, coordinates, core_directions)
     for side, size, boundary in zip(('left', 'right'), sizes, (left_boundary, right_boundary)):
         _check_boundary(boundary, side, size, setting.W, setting.C)
     if call == '_corewise':                             # a point: its TT cores are G, and L for the shared rows
@@ -2747,7 +2747,7 @@ def sampling_variables(
     # 4. numpy or jax, and the result dtype over the arrays the closure reads; those are cast once
     held_values = {name: held[name] for name in held_names}
     given = tuple(boundary for boundary in (left_boundary, right_boundary) if is_ndarray(boundary))
-    use_jax = tree_contains_jax((frame, sample, y, block_weight, full_weight, variations, core_directions, centers,
+    use_jax = tree_contains_jax((frame, sample, y, block_weight, full_weight, coordinates, core_directions, centers,
                                  tuple(held_values.values()), given))
     xnp, xmap, xscan = get_backend(uniform, use_jax)
     given_sample, inner = sample, setting
@@ -2763,7 +2763,7 @@ def sampling_variables(
         full_weight = _legs_in(full_weight, setting, lead if kind == 'probe' else 0)
         held_values = {name: value if name in ('f', 'r_block_sumsq', 'Jp_norm_sq') else
                        _legs_in(value, setting, lead if kind == 'probe' else 0) for name, value in held_values.items()}
-    V, H = variations if variations is not None else (None, None)
+    V, H = coordinates if coordinates is not None else (None, None)
     D_dot, G_dot = core_directions if core_directions is not None else (None, None)
     inputs = dict(stores, y=y, block_weight=block_weight, full_weight=full_weight,
                   Vc=None if centers is None else centers[0], V=V, H=H, D_dot=D_dot, G_dot=G_dot,

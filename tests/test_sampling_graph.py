@@ -106,7 +106,7 @@ class TestGraph(unittest.TestCase):
         for rule in sv._PROBE_GRAPH:
             with self.subTest(name=rule.name, reads=rule.reads):
                 self.assertTrue(set(rule.reads) <= made | sv._STORES | sv._ARGUMENTS)
-                self.assertTrue(rule.needs <= sv._ARGUMENTS | {'variations', 'core_directions', 'centers', '_manifold',
+                self.assertTrue(rule.needs <= sv._ARGUMENTS | {'coordinates', 'core_directions', 'centers', '_manifold',
                                                                '_corewise', sv._HELD_JP, sv._HELD_SEED})
 
     def test_the_held_slots_are_the_public_computed_variables(self):
@@ -175,13 +175,13 @@ class TestGraph(unittest.TestCase):
 
     def test_the_direction_operands_and_their_masks(self):
         """P11's attach point: every core-shaped argument a row reads (the two forms of a direction and the Tucker
-        centers) is in ``_DIRECTION_MASKS``, mapped to the frame's variation masks or to a store's own masks. The
+        centers) is in ``_DIRECTION_MASKS``, mapped to the frame's coordinate masks or to a store's own masks. The
         boundary vectors are not core-shaped: they are placed in the real slots of the end masks
         (``_boundary_vector``)."""
         read = {name for graph in sv._GRAPHS.values() for rule in graph for name in sv._deps(rule)}
         self.assertEqual(set(sv._DIRECTION_MASKS), read & sv._ARGUMENTS - {'w', 'index', 'y', 'block_weight',
                                                                           'full_weight', 'b_left', 'b_right'})
-        self.assertEqual(sv._DIRECTION_MASKS, {'V': 'variations', 'H': 'variations', 'Vc': 'variations',
+        self.assertEqual(sv._DIRECTION_MASKS, {'V': 'coordinates', 'H': 'coordinates', 'Vc': 'coordinates',
                                                'D_dot': 'D', 'G_dot': 'G'})
 
     def test_carries_K_is_a_field_of_every_row(self):
@@ -210,7 +210,7 @@ class TestGraph(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertEqual(twin.name, {'g': 'JtJp', 'w_tilde': 'JtJp_seed'}.get(name, '_Jp.' + name.lstrip('_')))
                 # JtJp alone also needs the direction itself, so that a call without it names JtJp (P7's review)
-                needs = base.needs | {'variations'} if name == 'g' else base.needs
+                needs = base.needs | {'coordinates'} if name == 'g' else base.needs
                 self.assertEqual((twin.step, twin.start, twin.needs, twin.carries_K),
                                  (base.step, base.start, needs, True))
                 self.assertEqual(twin.reads, tuple(map(rename, base.reads)))
@@ -470,12 +470,12 @@ class TestClosure(unittest.TestCase):
                                      'H_tilde_step': 2 * d, 'g_step': 2, 'xi_dot_step': d, 'mu_dot_step': d,
                                      'nu_dot_step': d, 'eta_dot_step': d, 'Jp_step': d},
         }
-        variations = (self.problem.V, self.problem.H)
+        coordinates = (self.problem.V, self.problem.H)
         for want, counts in with_directions.items():
             with self.subTest(want=want, directions=True):
                 with CountingSteps() as steps:
                     sv.sampling_variables('probe', self.problem.frame, self.sample, want, order=(1,), y=self.y,
-                                          block_weight=self.block, variations=variations, centers=self.problem.centers)
+                                          block_weight=self.block, coordinates=coordinates, centers=self.problem.centers)
                 self.assertEqual(steps.counts(), {k: v for k, v in counts.items() if v})
         for want, counts in expected.items():
             with self.subTest(want=want):
@@ -543,12 +543,12 @@ class TestChecks(unittest.TestCase):
 
     def test_every_missing_argument_raises(self):
         for want in (('Jp',), ('JtJp',), ('nu_L_dot',), ('Jp_norm_sq',)):
-            with self.subTest(want=want, missing='variations'):
-                with self.assertRaisesRegex(ValueError, "needs the argument (core_directions or )?variations, which "
+            with self.subTest(want=want, missing='coordinates'):
+                with self.assertRaisesRegex(ValueError, "needs the argument (core_directions or )?coordinates( or core_directions)?, which "
                                                         "was not given"):
                     sv.sampling_variables('probe', self.frame, self.ww, want)
         with self.subTest(want='JtJp', message='names JtJp, not a chain of private nodes'):
-            with self.assertRaisesRegex(ValueError, "'JtJp' needs the argument variations, which was not given$"):
+            with self.assertRaisesRegex(ValueError, "'JtJp' needs the argument coordinates, which was not given$"):
                 sv.sampling_variables('probe', self.frame, self.ww, ('JtJp',), centers=self.problem.centers)
         for want, pattern in ((('r',), "'r' needs the argument y, which was not given$"),
                               (('f',), r"'r' needs the argument y, which was not given \(needed through f -> r\)"),
@@ -621,7 +621,7 @@ class TestChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'a corewise point has one form of a direction, the raw one: pass it as '
                                                 'core_directions'):
             sv.sampling_variables('probe', (self.frame[0], self.frame[2]), self.ww, ('z',),
-                                  variations=(self.problem.V, self.problem.H))
+                                  coordinates=(self.problem.V, self.problem.H))
         for count in (3, 5):                                    # a uniform frame has six elements, a point four
             with self.subTest(uniform=count):
                 with self.assertRaisesRegex(ValueError, 'got %d on the uniform layout' % count):

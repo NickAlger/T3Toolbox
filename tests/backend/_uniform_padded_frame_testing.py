@@ -75,11 +75,11 @@ def scatter_frame(rng, F, widths, old_stores=None, groups=(), gappy=True, garbag
     return (Du, Uu, Lu, Ru, Nsh, (mD, mU, mL, mR)), (pD, pU, pL, pR)
 
 
-def scatter_variations(rng, variations, frame, positions, garbage=True):
-    """Scatter unstacked ragged variations ``(V, H)`` into the uniform layout of ``frame`` (a scattered frame's ``.data``)
+def scatter_coordinates(rng, coordinates, frame, positions, garbage=True):
+    """Scatter unstacked ragged coordinates ``(V, H)`` into the uniform layout of ``frame`` (a scattered frame's ``.data``)
     at that scatter's ``positions``: V on the up slots and the shape prefix, H on (left, down, right); finite garbage in
-    every junk entry (or zeros). Returns the variations ``.data`` (V, H, shape, the frame's variation masks)."""
-    V, H = variations
+    every junk entry (or zeros). Returns the coordinates ``.data`` (V, H, shape, the frame's coordinate masks)."""
+    V, H = coordinates
     pD, pU, pL, pR = positions
     d = len(V)
     wD, N, wL, wR = frame[0].shape[-2], frame[0].shape[-1], frame[2].shape[-1], frame[3].shape[-1]

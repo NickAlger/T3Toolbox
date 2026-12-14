@@ -18,8 +18,8 @@ import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
-import t3toolbox.frame_variations_format as bvf
-import t3toolbox.uniform_frame_variations_format as ubv
+import t3toolbox.tangent_vectors as bvf
+import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.manifold as t3m
 import t3toolbox.backend.base.common as common
 import t3toolbox.backend.algebra.ufv_masking as masking
@@ -89,8 +89,8 @@ def _junk_frame(f: ubv.UT3Frame, rng) -> ubv.UT3Frame:
 
 def _junk_coordinates(frame: ubv.UT3Frame, coordinates, rng):
     V, H = coordinates
-    masks = masking.ufv_variation_masks_over_stack(frame.masks.data, frame.stack_shape, V.shape[1:-2])
-    real = common._supercore_real_slots(masking.ufv_apply_variations_masks, (V, H), (frame.shape, masks))
+    masks = masking.ufv_coordinate_masks_over_stack(frame.masks.data, frame.stack_shape, V.shape[1:-2])
+    real = common._supercore_real_slots(masking.ufv_apply_coordinates_masks, (V, H), (frame.shape, masks))
     return _junk_where(real, (V, H), rng)
 
 
@@ -293,7 +293,7 @@ class TestTangent(unittest.TestCase):
         self.assertEqual(v.stack_shape, (3, 2))
         self.assertTrue(np.all(v.is_gauged()))
         self.assertFalse(np.any(M.randn(up.frame, (3,), entrywise=True).is_gauged()))
-        real = common._supercore_real_slots(masking.ufv_apply_variations_masks, v.coordinates, v._variations[2:])
+        real = common._supercore_real_slots(masking.ufv_apply_coordinates_masks, v.coordinates, v._variations[2:])
         np.random.seed(5)
         zero = M.randn(up.frame, (3,))
         np.random.seed(5)

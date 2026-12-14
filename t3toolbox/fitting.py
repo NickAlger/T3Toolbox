@@ -17,11 +17,12 @@ down) with frontend vectors and covectors in and out. The geometry is one of
     :py:data:`~t3toolbox.manifold.COREWISE` (optimize the raw cores), or ``shared(...)`` of one; each serves both layers.
 
 The gradient and the Hessian products are covectors and the steps are vectors: on a manifold geometry
-(:py:class:`~t3toolbox.frame_variations_format.T3Cotangent`, ``UT3Cotangent``;
-:py:class:`~t3toolbox.frame_variations_format.T3Tangent`, ``UT3Tangent``) at ``model.frame``, and the Riemannian
+(:py:class:`~t3toolbox.tangent_vectors.T3Cotangent`, ``UT3Cotangent``;
+:py:class:`~t3toolbox.tangent_vectors.T3Tangent`, ``UT3Tangent``) at ``model.frame``, and the Riemannian
 gradient is ``MANIFOLD.riesz(model.gradient)``; on a corewise geometry those of the core space
 (:py:class:`~t3toolbox.corewise_vectors.T3CorewiseCotangent`, ``T3CorewiseTangent`` and their uniform twins), and
-``model.frame`` is the point itself. Build trial steps there (e.g. ``geometry.randn(model.frame)``); a step elsewhere
+they live at the point itself, ``model.base_point`` (a corewise model has no ``frame``). Build trial steps there (e.g.
+``MANIFOLD.randn(model.frame)``, ``COREWISE.randn(model.base_point)``); a step elsewhere
 is refused: other core shapes, mode sizes or rank masks always (a structural check, in safe mode, under
 ``safety.unsafe()`` and under a jax trace), on a manifold geometry other frame values on the real slots by a numerical
 check (made in safe mode, skipped under ``safety.unsafe()`` and a jax trace).
@@ -43,11 +44,11 @@ import from ``t3toolbox.backend``:
     validation data and the block weight in one call (:py:mod:`t3toolbox.backend.sampling.jets`);
   * badly scaled data: :py:func:`probe_data_block_norms`, :py:func:`apply_data_block_norms`,
     :py:func:`entries_data_block_norms`, :py:func:`equalizing_weight`, :py:func:`probe_rescale_direction`,
-    :py:func:`apply_rescale_direction` and :py:func:`t3_unscale_coordinates`
-    (:py:mod:`t3toolbox.backend.sampling.data_preparation`), and this module's own :py:func:`probe_rescale_coordinates` and
-    :py:func:`apply_rescale_coordinates`, which check the form of the scales (one per coordinate) and then call the
+    :py:func:`apply_rescale_direction` and :py:func:`t3_unscale_modes`
+    (:py:mod:`t3toolbox.backend.sampling.data_preparation`), and this module's own :py:func:`probe_rescale_modes` and
+    :py:func:`apply_rescale_modes`, which check the form of the scales (one per coordinate) and then call the
     backend function of the same name, which does not; a tensor fitted in rescaled coordinates also has the
-    method ``x.unscale_coordinates(scales)``, which makes the same check;
+    method ``x.unscale_modes(scales)``, which makes the same check;
   * the kind is in each name; the functions take the ragged form, and refuse a ``PackedVectors``, naming its
     ``.unpack()``: prepare the data ragged, then pack the batch once;
   * the data metric: :py:func:`probe_data_metric`, :py:func:`apply_data_metric`, :py:func:`entries_data_metric`,
@@ -70,8 +71,8 @@ import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
-import t3toolbox.frame_variations_format as bvf
-import t3toolbox.uniform_frame_variations_format as ubv
+import t3toolbox.tangent_vectors as bvf
+import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.manifold as t3m
 import t3toolbox.corewise_vectors as cv
 import t3toolbox.safety as safety
@@ -113,7 +114,7 @@ from t3toolbox.backend.sampling.data_preparation import (    # reachable here un
     equalizing_weight,
     probe_rescale_direction,
     apply_rescale_direction,
-    t3_unscale_coordinates,
+    t3_unscale_modes,
 )
 from t3toolbox.backend.base.common import *
 
@@ -127,11 +128,11 @@ __all__ = ['LocalModel', 'local_model',
            # the input jets (the backend functions)
            'affine_jet', 'index_to_one_hot',
            # preparing the data of a fit (the backend functions, and this module's own probe_ and
-           # apply_rescale_coordinates)
+           # apply_rescale_modes)
            'probe_data_block_norms', 'apply_data_block_norms', 'entries_data_block_norms', 'equalizing_weight',
            'probe_rescale_direction', 'apply_rescale_direction',
-           'probe_rescale_coordinates', 'apply_rescale_coordinates',
-           't3_unscale_coordinates']
+           'probe_rescale_modes', 'apply_rescale_modes',
+           't3_unscale_modes']
 
 
 _WHO = 't3toolbox.fitting.LeastSquaresBatch'
@@ -505,7 +506,7 @@ def _sample_widths(
     return tuple(np.shape(w_PWo)[-1] for w_PWo in sample)
 
 
-def probe_rescale_coordinates(
+def probe_rescale_modes(
         order:   typ.Tuple[int, ...],      # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         sample:  typ.Sequence[NDArray],    # the input jets ww: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
         y:       typ.Sequence[NDArray],    # Y*, the data: len=d, elm_shape=F+X+(Ni,)
@@ -517,10 +518,10 @@ def probe_rescale_coordinates(
 ]:
     """Rescale the coordinates of each mode of a probe sample: the inputs times ``scales``, the data divided by them.
 
-    The frontend's function over :py:func:`t3toolbox.backend.sampling.data_preparation.probe_rescale_coordinates`, with the
+    The frontend's function over :py:func:`t3toolbox.backend.sampling.data_preparation.probe_rescale_modes`, with the
     same arguments and the same result (its docstring has the mathematics and an example): coordinate ``j`` of mode
     ``i`` of every slot of every input jet is multiplied by ``scales[i][j]``, and the data of mode ``i`` are divided by
-    ``scales[i]``. This changes the unknowns: after the fit, ``x.unscale_coordinates(scales)`` gives the fitted tensor
+    ``scales[i]``. This changes the unknowns: after the fit, ``x.unscale_modes(scales)`` gives the fitted tensor
     in the original coordinates.
 
     **What this function adds is the check of the widths**, which the backend function does not make: one vector of
@@ -566,7 +567,7 @@ def probe_rescale_coordinates(
 
     See Also
     --------
-    apply_rescale_coordinates
+    apply_rescale_modes
 
     Examples
     --------
@@ -578,18 +579,18 @@ def probe_rescale_coordinates(
     >>> ww = [np.random.randn(7, N) for N in x.shape]
     >>> y = x.probe(ww)
     >>> scales = [10.0 ** np.random.randn(N) for N in x.shape]          # one scale per coordinate
-    >>> ww_rescaled, y_rescaled = fitting.probe_rescale_coordinates((), ww, y, scales)
+    >>> ww_rescaled, y_rescaled = fitting.probe_rescale_modes((), ww, y, scales)
     >>> print(bool(np.allclose(ww_rescaled[1], ww[1] * scales[1])), bool(np.allclose(y_rescaled[1], y[1] / scales[1])))
     True True
 
     One number per mode is not the form, and is refused here (the backend function would broadcast it):
 
-    >>> fitting.probe_rescale_coordinates((), ww, y, [np.ones(1)] * 3)   # doctest: +IGNORE_EXCEPTION_DETAIL
+    >>> fitting.probe_rescale_modes((), ww, y, [np.ones(1)] * 3)   # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
         ...
     ValueError: scales[0] has shape (1,); expected (N_0,) = (4,): one scale per coordinate of mode 0
     """
-    name = 'probe_rescale_coordinates'
+    name = 'probe_rescale_modes'
     widths = _sample_widths(sample, name)                               # the form first: the widths are read off it
     backend_preparation.check_coordinate_scales(scales, widths)
     backend_jets._require_ragged(y, name, 'y')                          # y's widths against the sample's: a mode of
@@ -598,10 +599,10 @@ def probe_rescale_coordinates(
         if tuple(np.shape(y_FXo)[-1:]) != (N,):
             raise ValueError('%s: y (mode %d) has shape %s, whose last axis is not the mode size of the sample there, '
                              'N_%d = %d' % (name, i, tuple(np.shape(y_FXo)), i, N))
-    return backend_preparation.probe_rescale_coordinates(order, sample, y, scales)
+    return backend_preparation.probe_rescale_modes(order, sample, y, scales)
 
 
-def apply_rescale_coordinates(
+def apply_rescale_modes(
         order:   typ.Tuple[int, ...],      # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
         sample:  typ.Sequence[NDArray],    # the input jets ww: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
         y:       NDArray,                  # Y*, the data: shape=F+X
@@ -613,10 +614,10 @@ def apply_rescale_coordinates(
 ]:
     """Rescale the coordinates of each mode of an apply sample: the inputs times ``scales``; the data do not change.
 
-    The frontend's function over :py:func:`t3toolbox.backend.sampling.data_preparation.apply_rescale_coordinates`, with the
-    same arguments and the same result: the inputs as in :py:func:`probe_rescale_coordinates`, the data returned as
+    The frontend's function over :py:func:`t3toolbox.backend.sampling.data_preparation.apply_rescale_modes`, with the
+    same arguments and the same result: the inputs as in :py:func:`probe_rescale_modes`, the data returned as
     given (an apply output is a number per sample, which the change of coordinates does not change). What it adds is
-    :py:func:`probe_rescale_coordinates`' check of ``scales``, made in the same way and order.
+    :py:func:`probe_rescale_modes`' check of ``scales``, made in the same way and order.
 
     Parameters
     ----------
@@ -648,7 +649,7 @@ def apply_rescale_coordinates(
 
     See Also
     --------
-    probe_rescale_coordinates
+    probe_rescale_modes
 
     Examples
     --------
@@ -660,20 +661,20 @@ def apply_rescale_coordinates(
     >>> ww = [np.random.randn(7, N) for N in x.shape]
     >>> y = x.apply(ww)
     >>> scales = [10.0 ** np.random.randn(N) for N in x.shape]          # one scale per coordinate
-    >>> ww_rescaled, y_rescaled = fitting.apply_rescale_coordinates((), ww, y, scales)
+    >>> ww_rescaled, y_rescaled = fitting.apply_rescale_modes((), ww, y, scales)
     >>> print(bool(np.allclose(ww_rescaled[1], ww[1] * scales[1])), y_rescaled is y)
     True True
 
     One number per mode is not the form, and is refused here (the backend function would broadcast it):
 
-    >>> fitting.apply_rescale_coordinates((), ww, y, [np.ones(1)] * 3)   # doctest: +IGNORE_EXCEPTION_DETAIL
+    >>> fitting.apply_rescale_modes((), ww, y, [np.ones(1)] * 3)   # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
         ...
     ValueError: scales[0] has shape (1,); expected (N_0,) = (4,): one scale per coordinate of mode 0
     """
-    name = 'apply_rescale_coordinates'
+    name = 'apply_rescale_modes'
     backend_preparation.check_coordinate_scales(scales, _sample_widths(sample, name))   # the sample's form first
-    return backend_preparation.apply_rescale_coordinates(order, sample, y, scales)
+    return backend_preparation.apply_rescale_modes(order, sample, y, scales)
 
 
 # --------------------------------------------------------------------------------------------------
@@ -697,7 +698,7 @@ def _require_at_frame(frame, p) -> None:
     of different core shapes), the mode sizes and the rank masks are compared (structural, always: different masks
     are a different tangent space), then the four supercores masked (``ufv_masking.ufv_apply_frame_masks``), since
     the tangent space depends only on the real slots and frames equal up to don't-care padding are the same frame.
-    Ragged: :py:func:`~t3toolbox.frame_variations_format._require_same_frame`, the tangents' own check. On a corewise
+    Ragged: :py:func:`~t3toolbox.tangent_vectors._require_same_frame`, the tangents' own check. On a corewise
     geometry the frame is the point, and ``p`` a core-space vector of its core shapes (and masks).'''
     if _is_corewise_frame(frame):
         cls = cv.UT3CorewiseTangent if _is_uniform_frame(frame) else cv.T3CorewiseTangent
@@ -734,8 +735,8 @@ def _require_at_frame(frame, p) -> None:
 
 def _tangent_at(frame, raw):
     '''Wrap raw backend coordinates as the frontend tangent of this frame's layer: a ragged pair of core tuples as a
-    :py:class:`~t3toolbox.frame_variations_format.T3Tangent`, a bare supercore pair as a
-    :py:class:`~t3toolbox.uniform_frame_variations_format.UT3Tangent` (whose masks are the frame's); at a corewise
+    :py:class:`~t3toolbox.tangent_vectors.T3Tangent`, a bare supercore pair as a
+    :py:class:`~t3toolbox.uniform_tangent_vectors.UT3Tangent` (whose masks are the frame's); at a corewise
     model's point, the core-space vector.'''
     if _is_corewise_frame(frame):
         if _is_uniform_frame(frame):
@@ -743,7 +744,7 @@ def _tangent_at(frame, raw):
         return cv.T3CorewiseTangent(raw)
     if _is_uniform_frame(frame):
         return ubv.UT3Tangent(frame, (raw[0], raw[1]))
-    return t3m.T3Tangent(frame, raw)
+    return bvf.T3Tangent(frame, raw)
 
 
 def _coordinates_of(p):
@@ -776,13 +777,14 @@ class LocalModel:
     the gradient, and the curvature actions there. The frontend twin of the backend
     :py:class:`~t3toolbox.backend.optimization.optimizers.LocalModel`, which it holds (D6): ``geometry`` is the
     frontend geometry, ``backend`` the backend model (its oracle, batch, frame, centers and ``held``), and
-    :py:attr:`frame` the frontend frame the tangents live at, derived from the backend one (a ``T3Frame`` or
-    ``UT3Frame``; on a corewise geometry the point itself, a ``TuckerTensorTrain`` or ``UniformTuckerTensorTrain``).
+    :py:attr:`base_point` the point the model is built at, derived from the backend one (a ``T3BasePoint`` or
+    ``UT3BasePoint``, whose :py:attr:`frame` the tangents live at; on a corewise geometry the point itself, a
+    ``TuckerTensorTrain`` or ``UniformTuckerTensorTrain``, and no frame).
     Build it with :py:func:`local_model`, not directly.
 
     **The Newton system** ``H p = -g``. On a manifold geometry the model's derivatives are typed: :py:attr:`gradient`
-    is the covector ``g = Jᵀ(M r) (+ g_R)`` (a :py:class:`~t3toolbox.frame_variations_format.T3Cotangent` or
-    :py:class:`~t3toolbox.uniform_frame_variations_format.UT3Cotangent`), and :py:meth:`hessian` takes a tangent vector
+    is the covector ``g = Jᵀ(M r) (+ g_R)`` (a :py:class:`~t3toolbox.tangent_vectors.T3Cotangent` or
+    :py:class:`~t3toolbox.uniform_tangent_vectors.UT3Cotangent`), and :py:meth:`hessian` takes a tangent vector
     ``p`` and returns the covector ``H p``. The Riemannian gradient is ``MANIFOLD.riesz(model.gradient)``. Each member
     that takes ``p`` reads the vector, whatever coordinates represent it (it gauges them first); on a shared geometry
     ``p`` must be a tangent of the shared manifold (tied, e.g. from ``project_tied``), checked in safe mode (a
@@ -850,12 +852,12 @@ class LocalModel:
     True
 
     The **corewise** geometry is the same call with a different geometry: the gradient is a covector of the core
-    space, the derivative in the cores, and the frame is the point ``x`` itself:
+    space, the derivative in the cores, and the base point is the point ``x`` itself:
 
     >>> cmodel = fitting.local_model(t3m.COREWISE, oracle, batch, x)
-    >>> print(type(cmodel.gradient).__name__, cmodel.frame is x)
+    >>> print(type(cmodel.gradient).__name__, cmodel.base_point is x)
     T3CorewiseCotangent True
-    >>> cp = t3m.COREWISE.randn(cmodel.frame)
+    >>> cp = t3m.COREWISE.randn(cmodel.base_point)
     >>> bool(np.allclose(float(cmodel.evaluate(cp)),
     ...                  float(cmodel.objective_value + cmodel.gradient.pair(cp) + 0.5 * cmodel.gn_hessian(cp).pair(cp))))
     True
@@ -899,7 +901,7 @@ class LocalModel:
         b = self.backend.batch
         if not isinstance(b, fb.LeastSquaresBatch):
             return b
-        return LeastSquaresBatch._from_data(b, tuple(self.frame.shape) if _is_uniform_frame(self.frame) else None)
+        return LeastSquaresBatch._from_data(b, tuple(self._frame.shape) if _is_uniform_frame(self._frame) else None)
 
     @property
     def held(self):
@@ -907,17 +909,30 @@ class LocalModel:
         return self.backend.held
 
     @ft.cached_property
-    def frame(self):
-        '''The frontend frame the tangents live at: the caller's own object when :py:func:`local_model` was given
-        ``frame=``, else derived from the backend frame: ``T3Frame(D, U, L, R)`` / ``UT3Frame``; on a corewise geometry
-        the point itself (a core-space vector has no frame).'''
+    def _frame(self):                            # the frame the tangents live at; corewise: the point itself
         return _frontend_frame(self.backend.frame)
 
+    @property
+    def frame(self):
+        '''The frontend frame the tangents live at (a manifold model only): the frame of :py:attr:`base_point`,
+        ``T3Frame(D, U, L, R)`` / ``UT3Frame``, the caller's own object when :py:func:`local_model` was given
+        ``base_point=``, else derived from the backend frame. A corewise model has no frame: its vectors live at the
+        point, :py:attr:`base_point`.'''
+        if not _is_manifold(self.geometry):
+            raise AttributeError('a corewise LocalModel has no frame: its vectors live at the point itself, '
+                                 'model.base_point')
+        return self._frame
+
     @ft.cached_property
-    def _base_point(self):                       # manifold: the model's point at its frame
-        if _is_uniform_frame(self.frame):
-            return ubv.UT3BasePoint(self.frame, tuple(self.backend.centers[:2]))
-        return bvf.T3BasePoint(self.frame, self.backend.centers)
+    def base_point(self):
+        '''The point the model is built at: on a manifold geometry a ``T3BasePoint`` / ``UT3BasePoint`` (the frame
+        and the point's centers; the caller's own object when :py:func:`local_model` was given ``base_point=``), on a
+        corewise one the point itself, a ``TuckerTensorTrain`` / ``UniformTuckerTensorTrain``.'''
+        if not _is_manifold(self.geometry):
+            return self._frame
+        if _is_uniform_frame(self._frame):
+            return ubv.UT3BasePoint(self._frame, tuple(self.backend.centers[:2]))
+        return bvf.T3BasePoint(self._frame, self.backend.centers)
 
     @property
     def is_exact(self) -> bool:
@@ -930,7 +945,7 @@ class LocalModel:
                              "this one is Gauss-Newton" % who)
 
     def _coordinates(self, p):                   # a trial tangent's raw coordinates, after the same-frame guard
-        _require_at_frame(self.frame, p)
+        _require_at_frame(self._frame, p)
         return _coordinates_of(p)
 
     def _vector(self, p):                        # T: the coordinates of the vector p as the backend model reads them
@@ -939,36 +954,36 @@ class LocalModel:
             if self.geometry.sharing is not None:   # safe mode: a vector of the tied subspace
                 t3m._tied_check(raw, lambda: (
                     backend_sharing.ut3_sharing_residual(raw + (p.shape, p._full_masks), self.geometry.sharing)
-                    if _is_uniform_frame(self.frame) else backend_sharing.t3_sharing_residual(raw, self.geometry.sharing)),
+                    if _is_uniform_frame(self._frame) else backend_sharing.t3_sharing_residual(raw, self.geometry.sharing)),
                     'LocalModel', 'the trial vector\'s Tucker arrays')
             return self.backend.riesz(raw)
-        if _is_uniform_frame(self.frame):
-            gauged = utv_operations.utv_oblique_gauge_projection(self.frame.data, p._variations)
+        if _is_uniform_frame(self._frame):
+            gauged = utv_operations.utv_oblique_gauge_projection(self._frame.data, p._variations)
         else:
-            gauged = tv_operations.tv_oblique_gauge_projection(self.frame.data, raw)
+            gauged = tv_operations.tv_oblique_gauge_projection(self._frame.data, raw)
         if isinstance(self.geometry, t3m.SharedManifoldGeometry):     # safe mode: a tangent of the shared manifold
             self.geometry._require_tied_vector(gauged, self.backend.geom_aux, 'LocalModel',
                                                'an untied one is not a tangent of the shared manifold')
-        return tuple(gauged[:2]) if _is_uniform_frame(self.frame) else gauged
+        return tuple(gauged[:2]) if _is_uniform_frame(self._frame) else gauged
 
     def _covector(self, raw):                    # T* coordinates -> a cotangent at frame (corewise: at the point)
         if not _is_manifold(self.geometry):
-            if _is_uniform_frame(self.frame):
-                return cv.UT3CorewiseCotangent((raw[0], raw[1]), self.frame.shape, self.frame.masks)
+            if _is_uniform_frame(self._frame):
+                return cv.UT3CorewiseCotangent((raw[0], raw[1]), self._frame.shape, self._frame.masks)
             return cv.T3CorewiseCotangent(raw)
-        if _is_uniform_frame(self.frame):
-            return ubv.UT3Cotangent(self.frame, (raw[0], raw[1]))
-        return bvf.T3Cotangent(self.frame, raw)
+        if _is_uniform_frame(self._frame):
+            return ubv.UT3Cotangent(self._frame, (raw[0], raw[1]))
+        return bvf.T3Cotangent(self._frame, raw)
 
     def _per_mode(self, value):                  # a probe-type value on a uniform frame -> a PackedVectors
         b = self.backend.batch
-        if not (_is_uniform_frame(self.frame) and isinstance(b, fb.LeastSquaresBatch) and b.kind == 'probe'
+        if not (_is_uniform_frame(self._frame) and isinstance(b, fb.LeastSquaresBatch) and b.kind == 'probe'
                 and is_ndarray(value)):
             return value
-        return ut3.PackedVectors(value, tuple(self.frame.shape))   # the engine's output
+        return ut3.PackedVectors(value, tuple(self._frame.shape))   # the engine's output
 
     def _tangent(self, raw):                     # raw backend coordinates -> a tangent at frame
-        return _tangent_at(self.frame, raw)
+        return _tangent_at(self._frame, raw)
 
     # ------------------------------------------------------------------ the values
     @ft.cached_property
@@ -1021,16 +1036,16 @@ class LocalModel:
     def evaluate(self, p) -> NDArray:            # m(p) = f + <g, p> + ½ <H p, p>, shape K+C
         v = self._vector(p)
         g = self.gradient
-        dot = g.pair(self._tangent(v)) if _is_corewise_frame(self.frame) else g.coordinate_dot(self._tangent(v))
+        dot = g.pair(self._tangent(v)) if _is_corewise_frame(self._frame) else g.coordinate_dot(self._tangent(v))
         return self.objective_value + dot + 0.5 * self.backend.quadratic(v)
 
     def retract(self, p):                        # the geometry's retraction from this point: a frontend point
-        _require_at_frame(self.frame, p)
+        _require_at_frame(self._frame, p)
         if isinstance(self.geometry, t3m.SharedManifoldGeometry):   # the companion the build computed
-            return self.geometry.retract(self._base_point, p, shared_data=self.backend.geom_aux)
+            return self.geometry.retract(self.base_point, p, shared_data=self.backend.geom_aux)
         if isinstance(self.geometry, t3m.ManifoldGeometry):
-            return self.geometry.retract(self._base_point, p)
-        return self.geometry.retract(self.frame, p)             # corewise: the frame is the point
+            return self.geometry.retract(self.base_point, p)
+        return self.geometry.retract(self.base_point, p)        # corewise: the base point is the point
 
 
 def _frontend_frame(frame_data):
@@ -1177,7 +1192,7 @@ def check_given_frame(
 ) -> None:
     '''Safe mode: a base point the caller supplies is checked once, numerically: that the frame is orthonormal
     and the base point consistent (within ``safety.effective_rtol``, so a float32 frame passes: the centers'
-    :py:attr:`~t3toolbox.frame_variations_format.T3BasePoint.consistency_residual`), that the
+    :py:attr:`~t3toolbox.tangent_vectors.T3BasePoint.consistency_residual`), that the
     point's cores (``fv_point_cores``) represent ``x``, and on a shared geometry that the frame's down cores are tied
     under the geometry's sharing. Skipped in unsafe mode and under a jax trace.'''
     uniform = isinstance(x, ut3.UniformTuckerTensorTrain)
@@ -1213,23 +1228,23 @@ def local_model(
         regularizer:        typ.Any = None,        # e.g. IdentityRegularizer(lam)
         hessian:            str = 'gauss_newton',  # or 'exact'
         curvature_damping:  typ.Optional[float] = None,   # exact only; None = the geometry's default
-        frame:              typ.Any = None,        # manifold only: x as a T3BasePoint / UT3BasePoint
+        base_point:         typ.Any = None,        # manifold only: x as a T3BasePoint / UT3BasePoint
 ) -> LocalModel:                                   # tangents in and out, the same-frame guard
     '''The local model of ``oracle`` on ``batch`` at ``x`` through ``geometry`` (:py:class:`LocalModel`).
 
     It takes the batch in the point's form (a frontend :py:class:`LeastSquaresBatch`, ragged for a ragged ``x``, packed
     with :py:meth:`LeastSquaresBatch.pack` for a uniform one, of its mode sizes and ``N``; a batch of a user's own type
     passes with its arrays unread), checks it structurally before any work (``batch.check``), and in safe
-    mode checks a start the caller gives as ``frame=`` (``x`` as a base point of its layer,
-    :py:class:`~t3toolbox.frame_variations_format.T3BasePoint` or
-    :py:class:`~t3toolbox.uniform_frame_variations_format.UT3BasePoint`) (:py:func:`check_given_frame`: orthonormal,
+    mode checks a start the caller gives as ``base_point=`` (``x`` as a base point of its layer,
+    :py:class:`~t3toolbox.tangent_vectors.T3BasePoint` or
+    :py:class:`~t3toolbox.uniform_tangent_vectors.UT3BasePoint`) (:py:func:`check_given_frame`: orthonormal,
     consistent, tied on a shared
     geometry, representing ``x``), then calls the
     backend :py:func:`~t3toolbox.backend.optimization.optimizers.local_model`. The model keeps the user's point: no reduction to
     minimal ranks (the tangents the user builds live at its frame). A shared geometry ties ``x``'s factors first, as
     its ``frame`` does. A uniform manifold model is built from the frame (``from_frame``), so a non-minimal ``x``
-    works (D5). ``frame=`` is for a manifold geometry; on a corewise one the frame is the point itself, and a given
-    frame raises (structural). On a corewise geometry, ``model.objective_value`` and
+    works (D5). ``base_point=`` is for a manifold geometry; on a corewise one the base point is the point itself, and
+    a given one raises (structural). On a corewise geometry, ``model.objective_value`` and
     ``model.gradient.coordinates`` (the partial derivatives with respect to the cores), flattened by
     ``model.gradient.to_vector()`` in the layout of ``x.to_vector()``, are what an external optimizer needs (on a
     shared geometry, ``geometry.riesz(model.gradient)``, each group's mean).
@@ -1258,28 +1273,29 @@ def local_model(
     '''
     _require_layer(geometry, x)
     uniform, manifold = isinstance(x, ut3.UniformTuckerTensorTrain), _is_manifold(geometry)
-    if frame is not None and not manifold:
-        raise ValueError('local_model: frame= needs a manifold geometry (MANIFOLD, or shared(MANIFOLD, ...)); on a '
-                         'corewise geometry the frame is the point itself: pass frame=None')
-    frame_data = centers = None
-    if frame is not None:                                                # the caller's start: its frame and centers
-        frame, centers = _given_start(frame, x, 'local_model')
+    if base_point is not None and not manifold:
+        raise ValueError('local_model: base_point= needs a manifold geometry (MANIFOLD, or shared(MANIFOLD, ...)); on '
+                         'a corewise geometry the base point is the point itself: pass base_point=None')
+    frame = frame_data = centers = None
+    if base_point is not None:                                           # the caller's start: its frame and centers
+        frame, centers = _given_start(base_point, x, 'local_model')
         check_given_frame(geometry, frame, centers, x, 'local_model')
         frame_data = frame.data
     else:
         x = _tied(geometry, x)
     bbatch = prepare_batch(batch, x, 'local_model')
     if frame is None and uniform and manifold:                           # the geometry from the frame
-        frame_data, variations = ufv_conversions.ut3_orthogonal_representations(x.data)
-        centers = (variations[0], variations[1])
+        frame_data, coordinates = ufv_conversions.ut3_orthogonal_representations(x.data)
+        centers = (coordinates[0], coordinates[1])
     geom = backend_geometry(geometry, x, frame_data if uniform and manifold else None)
     bmodel = bopt.local_model(geom, oracle, bbatch, (x.data[0], x.data[1]), regularizer, hessian, curvature_damping,
-                              frame=frame_data, centers=centers)
+                              base_point=None if frame_data is None else (frame_data, centers))
     model = LocalModel(geometry, bmodel)
-    if frame is not None:                    # the caller's frame, carried: seed the cached property with the object
-        model.__dict__['frame'] = frame
-    elif not manifold:                       # corewise: the frame is the point, the caller's (tied) object
-        model.__dict__['frame'] = x
+    if base_point is not None:               # the caller's base point, carried: seed the cached properties with it
+        model.__dict__['_frame'] = frame
+        model.__dict__['base_point'] = base_point
+    elif not manifold:                       # corewise: the base point is the point, the caller's (tied) object
+        model.__dict__['_frame'] = x
     return model
 
 
@@ -1289,7 +1305,7 @@ if jax_available:
     # Register LocalModel as a jax pytree: the backend model is the one child (a registered pytree: its data are
     # leaves, its geometry, oracle and regularizer aux, value-hashed), the frontend geometry the aux. The frontend
     # frame is derived from the backend frame, so a model crossing a jit boundary does not recompile when the
-    # frame changes (a caller's frame given to local_model is carried only by the eager model; rebuilt, it is derived).
+    # frame changes (a caller's base point given to local_model is carried only by the eager model; rebuilt, it is derived).
     jax.tree_util.register_pytree_node(
         LocalModel,
         lambda m: ((m.backend,), m.geometry),

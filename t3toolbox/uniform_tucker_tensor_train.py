@@ -67,7 +67,7 @@ class PackedVectors(common.ExplicitEquality):
     supercores. This is the form every per-mode object takes on the uniform frontend: the input jets ``ww`` of ``probe``
     and ``apply``, what ``probe`` returns, the ``c`` of the probe transposes and Hessians, the probe kind's data and
     full weight in a packed :py:class:`~t3toolbox.fitting.LeastSquaresBatch`, and the scales of
-    :py:meth:`~t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.unscale_coordinates`. (Apply's and
+    :py:meth:`~t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.unscale_modes`. (Apply's and
     entries' data, the entries index and a block weight have no edge, and stay one bare array.)
 
     - ``array``: ``(d,) + lead + (N,)``, at least two axes, the mode axis and the edge; ``lead`` is whatever the object
@@ -719,22 +719,22 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         """
         return _from_data(ut3_operations.ut3_squash_tails(self.data, left_boundary, right_boundary))
 
-    def unscale_coordinates(
+    def unscale_modes(
             self:    'UniformTuckerTensorTrain',
             scales:  'PackedVectors',       # (d, N), mode_sizes = self.shape: as given to the rescaling, packed
     ) -> 'UniformTuckerTensorTrain':        # same structure and masks: the Tucker supercore's last axis scaled
         """This tensor, fitted in rescaled coordinates, as a function of the original coordinates.
 
-        The uniform twin of :py:meth:`t3toolbox.tucker_tensor_train.TuckerTensorTrain.unscale_coordinates`: if the
+        The uniform twin of :py:meth:`t3toolbox.tucker_tensor_train.TuckerTensorTrain.unscale_modes`: if the
         sample of a fit had coordinate ``j`` of mode ``i`` multiplied by ``scales[i][j]``
-        (:py:func:`t3toolbox.fitting.probe_rescale_coordinates` or
-        :py:func:`t3toolbox.fitting.apply_rescale_coordinates`), this returns the fitted tensor in the original
+        (:py:func:`t3toolbox.fitting.probe_rescale_modes` or
+        :py:func:`t3toolbox.fitting.apply_rescale_modes`), this returns the fitted tensor in the original
         coordinates.
         ``scales`` is the ragged sequence that was given there, packed: a :py:class:`~.PackedVectors` of shape
         ``(d, N)`` with this tensor's mode sizes and ``N`` (``PackedVectors.pack(scales, N=x.N)``).
         The ranks and the masks
         stay. It calls
-        :py:func:`t3toolbox.backend.sampling.data_preparation.ut3_unscale_coordinates` on ``scales.array``.
+        :py:func:`t3toolbox.backend.sampling.data_preparation.ut3_unscale_modes` on ``scales.array``.
 
         Raises
         ------
@@ -743,7 +743,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             ``PackedVectors.pack(scales, N=x.N)``).
         ValueError
             If its mode sizes are not this tensor's ``shape`` or its width not this tensor's ``N``; or (from
-            :py:func:`~t3toolbox.backend.sampling.data_preparation.ut3_unscale_coordinates`) its array is not ``(d, N)``.
+            :py:func:`~t3toolbox.backend.sampling.data_preparation.ut3_unscale_modes`) its array is not ``(d, N)``.
 
         Examples
         --------
@@ -754,15 +754,15 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         >>> x_fitted = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
         >>> scales = [10.0 ** np.random.randn(N) for N in x_fitted.shape]   # one scale per coordinate
         >>> ux = ut3.UniformTuckerTensorTrain.from_t3(x_fitted)
-        >>> ux_original = ux.unscale_coordinates(ut3.PackedVectors.pack(scales, N=ux.N))
+        >>> ux_original = ux.unscale_modes(ut3.PackedVectors.pack(scales, N=ux.N))
         >>> print(ux_original.tucker_supercore.shape, ux_original.shape)
         (3, 3, 6) (4, 5, 6)
-        >>> print(np.allclose(ux_original.to_dense(), x_fitted.unscale_coordinates(scales).to_dense()))   # as on ragged
+        >>> print(np.allclose(ux_original.to_dense(), x_fitted.unscale_modes(scales).to_dense()))   # as on ragged
         True
         """
-        who = 'UniformTuckerTensorTrain.unscale_coordinates'
+        who = 'UniformTuckerTensorTrain.unscale_modes'
         scales = _require_packed(scales, 'scales', who, 'this tensor', self.shape, self.N)
-        return _from_data(data_preparation.ut3_unscale_coordinates(self.data, scales))
+        return _from_data(data_preparation.ut3_unscale_modes(self.data, scales))
 
     # ----------------------------------------------------------------- linear algebra
     def __mul__(self, s) -> 'UniformTuckerTensorTrain':
@@ -1424,12 +1424,17 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         before ``t3svd(..., assume_orthogonal=True)``."""
         return ut3_orthogonalization.ut3_orthogonality_residual(self.data, 'right') <= atol
 
-    @property
-    def minimal_ranks(self) -> Tuple[NDArray, NDArray]:
+    def minimal_ranks(
+            self,
+            left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(k0,) or stack_shape+(k0,)
+            right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(kd,) or stack_shape+(kd,)
+    ) -> Tuple[NDArray, NDArray]:
         """Structural minimal ranks ``(min_tucker_ranks, min_tt_ranks)`` for this UT3's shape/ranks.
         HOST numpy always, like all uniform rank metadata (masks/ranks are static structure; a jax rank
-        array would leak tracers into ``aux_data``)."""
-        return ranks.compute_minimal_ranks(self.shape, self.tucker_ranks, self.tt_ranks, use_jax=False)
+        array would leak tracers into ``aux_data``). An open boundary leg (``None``) keeps its size; only whether an
+        argument is ``None`` is read (:doc:`/boundary_legs`)."""
+        return ranks.compute_minimal_ranks(self.shape, self.tucker_ranks, self.tt_ranks, use_jax=False,
+                                           left_boundary=left_boundary, right_boundary=right_boundary)
 
     def oversampled_ranks(
             self,
@@ -1458,11 +1463,15 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         return ranks.oversampled_ranks(self.shape, np.asarray(self.tucker_ranks), np.asarray(self.tt_ranks), p, sharing,
                                        left_boundary=left_boundary, right_boundary=right_boundary)
 
-    @property
-    def has_minimal_ranks(self) -> NDArray:  # bool array, shape = stack_shape (per element; uniform ranks vary)
+    def has_minimal_ranks(
+            self,
+            left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(k0,) or stack_shape+(k0,)
+            right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(kd,) or stack_shape+(kd,)
+    ) -> NDArray:  # bool array, shape = stack_shape (per element; uniform ranks vary)
         """True (per stack element) if this UT3's ranks are structurally minimal. Per-element (uniform ranks
-        vary across the stack), reduced over the mode axes; reduce with ``.all()`` for a single verdict."""
-        mn = self.minimal_ranks
+        vary across the stack), reduced over the mode axes; reduce with ``.all()`` for a single verdict. The boundary
+        arguments are those of :py:meth:`minimal_ranks`."""
+        mn = self.minimal_ranks(left_boundary, right_boundary)
         return (np.all(np.asarray(self.tucker_ranks) == np.asarray(mn[0]), axis=0)
                 & np.all(np.asarray(self.tt_ranks) == np.asarray(mn[1]), axis=0))
 
@@ -1570,10 +1579,10 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         >>> np.random.seed(0)
         >>> x = t3.TuckerTensorTrain.randn((10, 10, 10), (9, 9, 9), (1, 9, 9, 1))
         >>> x2, _, _ = ut3.UniformTuckerTensorTrain.from_t3(x).t3svd(max_tucker_ranks=[9, 1, 9], max_tt_ranks=[1, 9, 2, 1])
-        >>> print(x2.is_left_orthogonal(), x2.has_minimal_ranks)   # t3svd output: left-orth, non-minimal
+        >>> print(x2.is_left_orthogonal(), x2.has_minimal_ranks())   # t3svd output: left-orth, non-minimal
         True False
         >>> good = x2.rank_adjustment_sweep('right_to_left')       # CORRECT (x2 is left-orthogonal)
-        >>> print(good.has_minimal_ranks, np.allclose(good.to_dense(), x2.to_dense()))
+        >>> print(good.has_minimal_ranks(), np.allclose(good.to_dense(), x2.to_dense()))
         True True
         >>> bad = x2.rank_adjustment_sweep('left_to_right')        # WRONG direction -> corrupts the tensor
         >>> print(np.allclose(bad.to_dense(), x2.to_dense()))
@@ -1947,7 +1956,7 @@ class UT3Weights(common.ExplicitEquality):
         but uniform pads both to the common ``(n, r)``, so a mismatch is invisible to the shapes and would
         silently corrupt -- a weight whose mask calls slot ``i`` padding carries a canonical zero there,
         and absorbing it would **zero a real slot** of ``x``. The same precondition uniform adds to
-        variation add/sub (``docs/uniform_masks_vs_ranks.md``).
+        coordinate add/sub (``docs/uniform_masks_vs_ranks.md``).
         """
         return ut3_operations.ut3_weights_consistent(x.data, self.data)
 

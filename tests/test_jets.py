@@ -927,7 +927,7 @@ class TestTheModule(unittest.TestCase):
             self.assertIn(name, jets.__all__)
         for module in (jets, data_preparation, fitting):
             for name in ('derivatives_to_taylor', 'taylor_to_derivatives', 'data_block_norms', 'rescale_direction',
-                         'rescale_coordinates'):
+                         'rescale_modes'):
                 with self.subTest(module=module.__name__, name=name):
                     self.assertNotIn(name, module.__all__)
                     self.assertFalse(hasattr(module, name))
@@ -954,7 +954,7 @@ class TestFrontendReach(unittest.TestCase):
         from_jets = ('affine_jet', 'index_to_one_hot', 'derivative_block_weight_to_taylor',
                      'prepare_probe_derivative_data', 'prepare_apply_derivative_data', 'probe_data_metric',
                      'apply_data_metric', 'entries_data_metric')
-        from_preparation = ('equalizing_weight', 't3_unscale_coordinates')
+        from_preparation = ('equalizing_weight', 't3_unscale_modes')
         for module, names in ((jets, from_jets), (data_preparation, from_preparation)):
             for name in names:
                 with self.subTest(name=name):
@@ -962,18 +962,18 @@ class TestFrontendReach(unittest.TestCase):
                     self.assertIn(name, fitting.__all__)
         for name in ('probe_jet_to_dual_jet', 'apply_jet_to_dual_jet', 'probe_dual_jet_to_jet', 'apply_dual_jet_to_jet',
                      'check_sample', 'check_data', 'check_weight', 'check_coordinate_scales',
-                     'check_perturbation_vectors', 'check_perturbation_index', 'ut3_unscale_coordinates',
+                     'check_perturbation_vectors', 'check_perturbation_index', 'ut3_unscale_modes',
                      'data_metric', 'blocks_to_weight', 'derivative_weight_to_taylor_weight',    # the one-weight functions, gone
                      'prepare_derivative_data',
                      'derivatives_to_taylor', 'taylor_to_derivatives', 'data_block_norms', 'rescale_direction',
-                     'rescale_coordinates'):                                         # the kind-switched ones, gone
+                     'rescale_modes'):                                         # the kind-switched ones, gone
             self.assertNotIn(name, fitting.__all__)
             self.assertFalse(hasattr(fitting, name), name)
         self.assertEqual(len(fitting.__all__), len(set(fitting.__all__)))
 
     def test_the_kind_first_names_of_t3toolbox_fitting(self):
         """The kind-first names are reachable from ``t3toolbox.fitting``: nine are the backend functions themselves, and
-        two, ``probe_rescale_coordinates`` and ``apply_rescale_coordinates``, are the frontend's own, with the backend's
+        two, ``probe_rescale_modes`` and ``apply_rescale_modes``, are the frontend's own, with the backend's
         names and parameters (they check the scales, then call the backend's). Each is in its module's ``__all__``."""
         import t3toolbox.backend.sampling.data_preparation as data_preparation
         from_jets = ('probe_derivatives_to_taylor', 'apply_derivatives_to_taylor', 'probe_taylor_to_derivatives',
@@ -986,7 +986,7 @@ class TestFrontendReach(unittest.TestCase):
                     self.assertIs(getattr(fitting, name), getattr(module, name))
                     self.assertIn(name, fitting.__all__)
                     self.assertIn(name, module.__all__)
-        for name in ('probe_rescale_coordinates', 'apply_rescale_coordinates'):
+        for name in ('probe_rescale_modes', 'apply_rescale_modes'):
             with self.subTest(own=name):
                 own, backend = getattr(fitting, name), getattr(data_preparation, name)
                 self.assertIsNot(own, backend)

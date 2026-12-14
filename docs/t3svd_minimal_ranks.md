@@ -91,12 +91,12 @@ left-orthogonal, so this is the common path:
 >>> x2, _, _ = x.t3svd(max_tt_ranks=2)        # left-orthogonal, possibly non-minimal
 >>> print(x2.tucker_ranks, x2.tt_ranks)       # n_0 = 3 orphaned by the capped bond r_1 = 2
 (3, 6, 2) (1, 2, 2, 1)
->>> print(x2.has_minimal_ranks)
+>>> print(x2.has_minimal_ranks())
 False
 >>> x3 = x2.rank_adjustment_sweep('right_to_left')   # minimal, right-orthogonal (lossless)
 >>> print(x3.tucker_ranks, x3.tt_ranks)
 (2, 4, 2) (1, 2, 2, 1)
->>> print(x3.has_minimal_ranks)
+>>> print(x3.has_minimal_ranks())
 True
 >>> print(np.allclose(x2.to_dense(), x3.to_dense()))   # lossless: the same tensor
 True
@@ -112,7 +112,7 @@ Cost: it is one extra sweep, paid only when you ask for it. Keep in mind the cos
 non-minimal ranks make every later operation more expensive (storage, contraction), and retraction on a
 non-minimal frame drops the redundant rank rather than preserving ranks strictly. (Minimal rank is **not**
 a correctness precondition for any operation — `inner`/`norm` Hilbert–Schmidt faithfulness needs only an
-orthogonal frame and gauged variations; the settled audit is
+orthogonal frame and gauged coordinates; the settled audit is
 [`numerical_contracts.md`](numerical_contracts.md).)
 
 ## This is not specific to the Tucker extension

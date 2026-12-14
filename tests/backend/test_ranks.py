@@ -435,7 +435,7 @@ class TestSharedFrameHasMinimalRanks(unittest.TestCase):
         """The rank keywords that kept their spelling in 2026.5.0 (plan section 5.2), passed by keyword from the
         physical frames: down = the Tucker factors' rows, up = the TT-shaped cores' middle legs. A frame whose stores
         all differ is not minimal; a minimal one is. (The verdict is symmetric in down/up; the keywords are pinned.)"""
-        import t3toolbox.frame_variations_format as bvf
+        import t3toolbox.tangent_vectors as bvf
         import t3toolbox.tucker_tensor_train as t3
         np.random.seed(0)
         for structure, minimal in ((((5, 6, 7), (3, 6, 2), (1, 2, 5, 1)), False),
@@ -460,7 +460,7 @@ class TestOrthogonalRepresentationRanks(unittest.TestCase):
 
     @staticmethod
     def _actual(x):
-        import t3toolbox.frame_variations_format as fvf
+        import t3toolbox.tangent_vectors as fvf
         fr = fvf.t3_orthogonal_representations(x).frame
         down = tuple(D.shape[-2] for D in fr.down_tucker_cores)
         up = tuple(U.shape[-2] for U in fr.up_tt_cores)

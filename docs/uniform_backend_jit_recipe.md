@@ -45,7 +45,7 @@ Jit the **whole per-step kernel once**, closing over the loop-invariant masks; t
 ```
 
 - The frame masks are **closed over** → the kernel compiles once; no recompile.
-- `ut3_orthogonal_representations` re-derives the **frame/variation masks inside the trace** from the
+- `ut3_orthogonal_representations` re-derives the **frame/coordinate masks inside the trace** from the
   *concrete* frame ranks → host-numpy constants, **constant-folded** into the compiled program. They are
   **not** part of the jit cache key (the key is the closure identity + the supercores' avals), so
   re-deriving them every step is free — it happens once, at trace time — and causes no recompile.

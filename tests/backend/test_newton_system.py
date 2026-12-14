@@ -28,8 +28,8 @@ import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
-import t3toolbox.frame_variations_format as bvf
-import t3toolbox.uniform_frame_variations_format as ubv
+import t3toolbox.tangent_vectors as bvf
+import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.backend.base.corewise as cw
 import t3toolbox.backend.optimization.geometry as bgeo
 import t3toolbox.backend.optimization.optimizers as bopt
@@ -131,7 +131,7 @@ class _Coordinates:
             self.real = [np.ones(a.shape, bool) for a in self.leaves]
             self.frame = bvf.T3Frame(*lm.frame)
         else:
-            self.real = list(_supercore_real_slots(ufv_masking.ufv_apply_variations_masks, template,
+            self.real = list(_supercore_real_slots(ufv_masking.ufv_apply_coordinates_masks, template,
                                                    lm.geom._variations(template)[2:]))
             self.frame = ubv.UT3Frame(*lm.frame[:5], ubv.UT3FrameMasks(*lm.frame[5]))
         self.n = sum(int(m.sum()) for m in self.real)

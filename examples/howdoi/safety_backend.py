@@ -17,7 +17,7 @@ np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 F = t3t.MANIFOLD.base_point(x).frame
 frame = F.data                             # (down, up, left, right) cores
-u = t3t.MANIFOLD.randn(F).coordinates  # (tucker_variations, tt_variations), gauged
+u = t3t.MANIFOLD.randn(F).coordinates  # (tucker_coordinates, tt_coordinates), gauged
 g = t3t.MANIFOLD.randn(F, entrywise=True).coordinates  # not gauged
 U, G = tv_operations.tv_to_dense(frame, u), tv_operations.tv_to_dense(frame, g)
 
@@ -30,7 +30,7 @@ def checked_inner(frame, u, v):
                        'the frame is not orthogonal')
         safety.require(tv_operations.tv_gauge_residual(frame, u) <= tol and
                        tv_operations.tv_gauge_residual(frame, v) <= tol,
-                       'the variations are not gauged')
+                       'the coordinates are not gauged')
     return cw.corewise_dot(u, v)
 
 print(np.isclose(checked_inner(frame, u, u), np.sum(U * U)))

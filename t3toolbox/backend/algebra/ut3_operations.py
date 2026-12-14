@@ -358,7 +358,7 @@ def ut3_absorb_weights(
     uniform pads both to the common ``(n, r)``, so a mismatch is **silent and corrupting** (a weight whose
     mask calls slot ``i`` padding carries a canonical zero there, and absorbing it would zero a *real*
     slot of ``x``). The frontend enforces it; a raw-``.data`` user should call the predicate first. This
-    is the same precondition uniform adds to variation add/sub (``docs/uniform_masks_vs_ranks.md``).
+    is the same precondition uniform adds to coordinate add/sub (``docs/uniform_masks_vs_ranks.md``).
     """
     xnp, _, _ = get_backend(True, tree_contains_jax((x[:2], weights[:2])))
     tucker_supercore, tt_supercore, shape, masks = x
@@ -388,7 +388,7 @@ def ut3_weights_consistent(
     rank-``n`` core -- a mismatch is an einsum shape error). Uniform pads both to the common ``(n, r)``, so
     a mismatched mask is invisible to the shapes and would silently corrupt: a weight whose mask calls slot
     ``i`` padding carries a canonical zero there, so absorbing it **zeroes a real slot** of ``x``. Hence an
-    explicit structural predicate -- the same precondition uniform adds to variation add/sub
+    explicit structural predicate -- the same precondition uniform adds to coordinate add/sub
     (``docs/uniform_masks_vs_ranks.md``). Non-raising (the frontend raises).
     """
     tucker_supercore, tt_supercore, _, (tucker_edge_mask, tt_edge_mask) = x

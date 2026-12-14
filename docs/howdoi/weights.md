@@ -5,8 +5,8 @@
 An edge weight is a diagonal matrix placed on an internal edge of the network, stored as its
 diagonal, one vector per edge. There are two kinds. A [`T3Weights`](#t3toolbox.tucker_tensor_train.T3Weights)
 weights the edges of a Tucker tensor train (T3): absorbing it into the cores gives a new T3, and the
-weighted norm is the norm of that T3. A [`T3FrameWeights`](#t3toolbox.frame_variations_format.T3FrameWeights)
-is a diagonal metric on the coordinates (the variations) of a tangent vector. Both act on cores, so
+weighted norm is the norm of that T3. A [`T3FrameWeights`](#t3toolbox.tangent_vectors.T3FrameWeights)
+is a diagonal metric on the coordinates (the coordinates) of a tangent vector. Both act on cores, so
 the result depends on the representation, not only on the tensor.
 
 This page builds weights by hand. Weights built from singular values are not covered here yet; see
@@ -35,13 +35,13 @@ residuals.)
 
 | To do | [Frontend, ragged](#tangent-vectors) | [Frontend, uniform](#uniform-tangent-vectors) | [Backend, ragged](#backend-ragged) | [Backend, uniform](#backend-uniform) |
 |---|---|---|---|---|
-| Metric from T3 weights | [`T3FrameWeights.from_t3weights(w)`](#t3toolbox.frame_variations_format.T3FrameWeights.from_t3weights) | [`UT3FrameWeights.from_ut3weights(w)`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights.from_ut3weights) | [`t3weights_to_t3frameweights(w)`](#t3toolbox.backend.algebra.fv_operations.t3weights_to_t3frameweights) | [`ufv_weights_from_ut3_weights(w)`](#t3toolbox.backend.algebra.ufv_operations.ufv_weights_from_ut3_weights) |
-| Check that it fits | [`fw.is_consistent_with(u)`](#t3toolbox.frame_variations_format.T3FrameWeights.is_consistent_with); against the frame, `u.weighted_norm(fw)` raises | [`fw.is_consistent_with(u)`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights.is_consistent_with); against the frame, `u.weighted_norm(fw)` raises | [`fv_weights_consistent(u, fw)`](#t3toolbox.backend.algebra.fv_operations.fv_weights_consistent) | [`ufv_weights_consistent(u, fw)`](#t3toolbox.backend.algebra.ufv_operations.ufv_weights_consistent) |
-| Absorb into the coordinates | [`u.absorb_weights(fw)`](#t3toolbox.frame_variations_format.T3Tangent.absorb_weights); on bare coordinates, the backend's `fv_absorb_weights(u.coordinates, fw.data)` | [`u.absorb_weights(fw)`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.absorb_weights); on bare variations, the backend's `ufv_absorb_weights` | [`fv_absorb_weights(u, fw)`](#t3toolbox.backend.algebra.fv_operations.fv_absorb_weights) | [`ufv_absorb_weights(u, fw)`](#t3toolbox.backend.algebra.ufv_operations.ufv_absorb_weights) |
-| Weighted norm | [`u.weighted_norm(fw)`](#t3toolbox.frame_variations_format.T3Tangent.weighted_norm) | [`u.weighted_norm(fw)`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.weighted_norm) | [`fv_weighted_norm(u, fw, 0)`](#t3toolbox.backend.algebra.fv_operations.fv_weighted_norm) | [`ufv_weighted_norm(u, fw, 0)`](#t3toolbox.backend.algebra.utv_operations.ufv_weighted_norm) |
-| Weighted inner product | [`u.weighted_inner(v, fw)`](#t3toolbox.frame_variations_format.T3Tangent.weighted_inner) | [`u.weighted_inner(v, fw)`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.weighted_inner) | [`fv_weighted_inner(u, v, fw, 0)`](#t3toolbox.backend.algebra.fv_operations.fv_weighted_inner) | [`ufv_weighted_inner(u, v, fw, 0)`](#t3toolbox.backend.algebra.utv_operations.ufv_weighted_inner) |
-| Reciprocal, square root | [`fw.reciprocal()`](#t3toolbox.frame_variations_format.T3FrameWeights.reciprocal), [`fw.sqrt()`](#t3toolbox.frame_variations_format.T3FrameWeights.sqrt) | [`fw.reciprocal()`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights.reciprocal), [`fw.sqrt()`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights.sqrt) | `tuple(tuple(1 / a for a in f) for f in fw)`, `tuple(tuple(np.sqrt(a) for a in f) for f in fw)` | [`ufv_reciprocal_weights(fw)`](#t3toolbox.backend.algebra.ufv_operations.ufv_reciprocal_weights), [`ufv_sqrt_weights(fw)`](#t3toolbox.backend.algebra.ufv_operations.ufv_sqrt_weights) |
-| Concatenate, Kronecker | [`fw.concatenate(f2)`](#t3toolbox.frame_variations_format.T3FrameWeights.concatenate), [`fw.kronecker(f2)`](#t3toolbox.frame_variations_format.T3FrameWeights.kronecker) | [`fw.concatenate(f2)`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights.concatenate), [`fw.kronecker(f2)`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights.kronecker) | [`fv_concatenate_weights`](#t3toolbox.backend.algebra.fv_operations.fv_concatenate_weights), [`fv_kronecker_weights`](#t3toolbox.backend.algebra.fv_operations.fv_kronecker_weights) | [`ufv_concatenate_weights`](#t3toolbox.backend.algebra.ufv_operations.ufv_concatenate_weights), [`ufv_kronecker_weights`](#t3toolbox.backend.algebra.ufv_operations.ufv_kronecker_weights) |
+| Metric from T3 weights | [`T3FrameWeights.from_t3weights(w)`](#t3toolbox.tangent_vectors.T3FrameWeights.from_t3weights) | [`UT3FrameWeights.from_ut3weights(w)`](#t3toolbox.uniform_tangent_vectors.UT3FrameWeights.from_ut3weights) | [`t3weights_to_t3frameweights(w)`](#t3toolbox.backend.algebra.fv_operations.t3weights_to_t3frameweights) | [`ufv_weights_from_ut3_weights(w)`](#t3toolbox.backend.algebra.ufv_operations.ufv_weights_from_ut3_weights) |
+| Check that it fits | [`fw.is_consistent_with(u)`](#t3toolbox.tangent_vectors.T3FrameWeights.is_consistent_with); against the frame, `u.weighted_norm(fw)` raises | [`fw.is_consistent_with(u)`](#t3toolbox.uniform_tangent_vectors.UT3FrameWeights.is_consistent_with); against the frame, `u.weighted_norm(fw)` raises | [`fv_weights_consistent(u, fw)`](#t3toolbox.backend.algebra.fv_operations.fv_weights_consistent) | [`ufv_weights_consistent(u, fw)`](#t3toolbox.backend.algebra.ufv_operations.ufv_weights_consistent) |
+| Absorb into the coordinates | [`u.absorb_weights(fw)`](#t3toolbox.tangent_vectors.T3Tangent.absorb_weights); on bare coordinates, the backend's `fv_absorb_weights(u.coordinates, fw.data)` | [`u.absorb_weights(fw)`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.absorb_weights); on bare coordinates, the backend's `ufv_absorb_weights` | [`fv_absorb_weights(u, fw)`](#t3toolbox.backend.algebra.fv_operations.fv_absorb_weights) | [`ufv_absorb_weights(u, fw)`](#t3toolbox.backend.algebra.ufv_operations.ufv_absorb_weights) |
+| Weighted norm | [`u.weighted_norm(fw)`](#t3toolbox.tangent_vectors.T3Tangent.weighted_norm) | [`u.weighted_norm(fw)`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.weighted_norm) | [`fv_weighted_norm(u, fw, 0)`](#t3toolbox.backend.algebra.fv_operations.fv_weighted_norm) | [`ufv_weighted_norm(u, fw, 0)`](#t3toolbox.backend.algebra.utv_operations.ufv_weighted_norm) |
+| Weighted inner product | [`u.weighted_inner(v, fw)`](#t3toolbox.tangent_vectors.T3Tangent.weighted_inner) | [`u.weighted_inner(v, fw)`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.weighted_inner) | [`fv_weighted_inner(u, v, fw, 0)`](#t3toolbox.backend.algebra.fv_operations.fv_weighted_inner) | [`ufv_weighted_inner(u, v, fw, 0)`](#t3toolbox.backend.algebra.utv_operations.ufv_weighted_inner) |
+| Reciprocal, square root | [`fw.reciprocal()`](#t3toolbox.tangent_vectors.T3FrameWeights.reciprocal), [`fw.sqrt()`](#t3toolbox.tangent_vectors.T3FrameWeights.sqrt) | [`fw.reciprocal()`](#t3toolbox.uniform_tangent_vectors.UT3FrameWeights.reciprocal), [`fw.sqrt()`](#t3toolbox.uniform_tangent_vectors.UT3FrameWeights.sqrt) | `tuple(tuple(1 / a for a in f) for f in fw)`, `tuple(tuple(np.sqrt(a) for a in f) for f in fw)` | [`ufv_reciprocal_weights(fw)`](#t3toolbox.backend.algebra.ufv_operations.ufv_reciprocal_weights), [`ufv_sqrt_weights(fw)`](#t3toolbox.backend.algebra.ufv_operations.ufv_sqrt_weights) |
+| Concatenate, Kronecker | [`fw.concatenate(f2)`](#t3toolbox.tangent_vectors.T3FrameWeights.concatenate), [`fw.kronecker(f2)`](#t3toolbox.tangent_vectors.T3FrameWeights.kronecker) | [`fw.concatenate(f2)`](#t3toolbox.uniform_tangent_vectors.UT3FrameWeights.concatenate), [`fw.kronecker(f2)`](#t3toolbox.uniform_tangent_vectors.UT3FrameWeights.kronecker) | [`fv_concatenate_weights`](#t3toolbox.backend.algebra.fv_operations.fv_concatenate_weights), [`fv_kronecker_weights`](#t3toolbox.backend.algebra.fv_operations.fv_kronecker_weights) | [`ufv_concatenate_weights`](#t3toolbox.backend.algebra.ufv_operations.ufv_concatenate_weights), [`ufv_kronecker_weights`](#t3toolbox.backend.algebra.ufv_operations.ufv_kronecker_weights) |
 
 In the backend, `0` in `fv_weighted_norm(u, fw, 0)` is the number of stack axes to keep. To
 convert weights between ragged and uniform, see
@@ -194,10 +194,10 @@ True
 
 Complete program: [weights_tangent.py](../../examples/howdoi/weights_tangent.py)
 
-A [`T3FrameWeights`](#t3toolbox.frame_variations_format.T3FrameWeights) has four families of `d`
-vectors, one for each kind of leg of the variations: `up` on the Tucker variations, and `down`,
-`left`, `right` on the three legs of the TT variations.
-[`from_t3weights`](#t3toolbox.frame_variations_format.T3FrameWeights.from_t3weights) builds one from
+A [`T3FrameWeights`](#t3toolbox.tangent_vectors.T3FrameWeights) has four families of `d`
+vectors, one for each kind of leg of the coordinates: `up` on the Tucker coordinates, and `down`,
+`left`, `right` on the three legs of the TT coordinates.
+[`from_t3weights`](#t3toolbox.tangent_vectors.T3FrameWeights.from_t3weights) builds one from
 T3 weights: `down` and `up` are the Tucker weights, `left` and `right` the TT weights without the
 last and without the first edge. It fits tangent vectors at a point with minimal ranks, as here:
 
@@ -225,9 +225,9 @@ True
 
 ### What the metric does
 
-[`absorb_weights`](#t3toolbox.frame_variations_format.T3Tangent.absorb_weights) scales the coordinates and leaves
-the frame alone. [`weighted_norm`](#t3toolbox.frame_variations_format.T3Tangent.weighted_norm) and
-[`weighted_inner`](#t3toolbox.frame_variations_format.T3Tangent.weighted_inner) are the coordinate norm and inner
+[`absorb_weights`](#t3toolbox.tangent_vectors.T3Tangent.absorb_weights) scales the coordinates and leaves
+the frame alone. [`weighted_norm`](#t3toolbox.tangent_vectors.T3Tangent.weighted_norm) and
+[`weighted_inner`](#t3toolbox.tangent_vectors.T3Tangent.weighted_inner) are the coordinate norm and inner
 product of the scaled coordinates. On bare coordinates, the backend
 [`fv_absorb_weights`](#t3toolbox.backend.algebra.fv_operations.fv_absorb_weights) does the same scaling:
 
@@ -275,7 +275,7 @@ True
 The absorbed vector `uw` is a tangent vector at the same point, but it is no longer gauged, so its
 coordinate norm is not the norm of its tensor (which
 [`MANIFOLD.norm`](#t3toolbox.manifold.ManifoldGeometry.norm) gives).
-[`gauged`](#t3toolbox.frame_variations_format.T3Tangent.gauged) gauges it again without changing the
+[`gauged`](#t3toolbox.tangent_vectors.T3Tangent.gauged) gauges it again without changing the
 vector:
 
 ```python
@@ -326,13 +326,13 @@ True
 ```
 
 A metric on tangent vectors is one per base point. It has the frame stack `C`, not the stack
-`K + C` of the variations, and it applies to all `K` vectors at its base point. Unlike `T3Weights`,
+`K + C` of the coordinates, and it applies to all `K` vectors at its base point. Unlike `T3Weights`,
 an unstacked metric does not broadcast over a stacked frame:
 
 ```python
 frame = t3t.MANIFOLD.base_point(xs).frame                  # C = (2,)
 fw = t3t.T3FrameWeights.from_t3weights(ws)
-u = t3t.MANIFOLD.randn(frame, stack_shape=(3,))  # K = (3,)
+u = t3t.MANIFOLD.randn(frame, tangent_stack_shape=(3,))  # K = (3,)
 print(frame.stack_shape, fw.stack_shape, u.stack_shape)
 print(u.weighted_norm(fw).shape)
 
@@ -353,7 +353,7 @@ an unstacked metric raises ValueError
 ```
 
 A metric with the stack `K + C` would weight the vectors at one base point differently. It fits the
-variations, so `is_consistent_with` cannot tell, but it does not fit the frame.
+coordinates, so `is_consistent_with` cannot tell, but it does not fit the frame.
 The tangent methods check the metric against the frame. The backend `fv_absorb_weights` on bare coordinates
 has no frame to check against, and accepts it:
 
@@ -472,8 +472,8 @@ True
 
 ### Uniform tangent vectors
 
-[`UT3FrameWeights.from_ut3weights`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights.from_ut3weights)
-builds the metric, and the [`UT3Tangent`](#t3toolbox.uniform_frame_variations_format.UT3Tangent) methods are spelled
+[`UT3FrameWeights.from_ut3weights`](#t3toolbox.uniform_tangent_vectors.UT3FrameWeights.from_ut3weights)
+builds the metric, and the [`UT3Tangent`](#t3toolbox.uniform_tangent_vectors.UT3Tangent) methods are spelled
 as in ragged:
 
 ```python
@@ -543,9 +543,9 @@ the frame:
 ```python
 frame = fv_conversions.t3_orthogonal_representations(x)[0]
 fw = fv_operations.t3weights_to_t3frameweights(w)
-shapes = fv_operations.fv_variation_shapes(frame)
-u = tv_operations.tv_orthogonal_gauge_projection(frame, fv_operations.fv_variations_randn(shapes))
-v = tv_operations.tv_orthogonal_gauge_projection(frame, fv_operations.fv_variations_randn(shapes))
+shapes = fv_operations.fv_coordinate_shapes(frame)
+u = tv_operations.tv_orthogonal_gauge_projection(frame, fv_operations.fv_coordinates_randn(shapes))
+v = tv_operations.tv_orthogonal_gauge_projection(frame, fv_operations.fv_coordinates_randn(shapes))
 
 uw, vw = fv_operations.fv_absorb_weights(u, fw), fv_operations.fv_absorb_weights(v, fw)
 print(fv_operations.fv_weights_consistent(u, fw))
@@ -618,9 +618,9 @@ True
 
 A uniform metric is `(down, up, left, right, masks)`. The functions are in
 [`ufv_operations`](#t3toolbox.backend.algebra.ufv_operations), except the weighted norm and inner product,
-which are in [`utv_operations`](#t3toolbox.backend.algebra.utv_operations). Fill the variations' supercores
+which are in [`utv_operations`](#t3toolbox.backend.algebra.utv_operations). Fill the coordinates' supercores
 with random numbers and gauge them, as on the
-[tangent vectors page](tangent_vectors.md#backend-uniform-frames-and-variations):
+[tangent vectors page](tangent_vectors.md#backend-uniform-frames-and-coordinates):
 
 ```python
 frame, v0 = ufv_conversions.ut3_orthogonal_representations(x)
@@ -687,40 +687,40 @@ Functions: [`t3_absorb_weights`](#t3toolbox.tucker_tensor_train.t3_absorb_weight
 [`+`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__add__),
 [`*`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.__mul__)
 
-[`T3FrameWeights`](#t3toolbox.frame_variations_format.T3FrameWeights):
-[`from_t3weights`](#t3toolbox.frame_variations_format.T3FrameWeights.from_t3weights),
-[`data`](#t3toolbox.frame_variations_format.T3FrameWeights.data),
-[`down_ranks`](#t3toolbox.frame_variations_format.T3FrameWeights.down_ranks),
-[`up_ranks`](#t3toolbox.frame_variations_format.T3FrameWeights.up_ranks),
-[`left_ranks`](#t3toolbox.frame_variations_format.T3FrameWeights.left_ranks),
-[`right_ranks`](#t3toolbox.frame_variations_format.T3FrameWeights.right_ranks),
-[`stack_shape`](#t3toolbox.frame_variations_format.T3FrameWeights.stack_shape),
-[`is_consistent_with`](#t3toolbox.frame_variations_format.T3FrameWeights.is_consistent_with),
-[`reciprocal`](#t3toolbox.frame_variations_format.T3FrameWeights.reciprocal),
-[`sqrt`](#t3toolbox.frame_variations_format.T3FrameWeights.sqrt),
-[`concatenate`](#t3toolbox.frame_variations_format.T3FrameWeights.concatenate),
-[`kronecker`](#t3toolbox.frame_variations_format.T3FrameWeights.kronecker),
-[`unstack`](#t3toolbox.frame_variations_format.T3FrameWeights.unstack).
+[`T3FrameWeights`](#t3toolbox.tangent_vectors.T3FrameWeights):
+[`from_t3weights`](#t3toolbox.tangent_vectors.T3FrameWeights.from_t3weights),
+[`data`](#t3toolbox.tangent_vectors.T3FrameWeights.data),
+[`down_ranks`](#t3toolbox.tangent_vectors.T3FrameWeights.down_ranks),
+[`up_ranks`](#t3toolbox.tangent_vectors.T3FrameWeights.up_ranks),
+[`left_ranks`](#t3toolbox.tangent_vectors.T3FrameWeights.left_ranks),
+[`right_ranks`](#t3toolbox.tangent_vectors.T3FrameWeights.right_ranks),
+[`stack_shape`](#t3toolbox.tangent_vectors.T3FrameWeights.stack_shape),
+[`is_consistent_with`](#t3toolbox.tangent_vectors.T3FrameWeights.is_consistent_with),
+[`reciprocal`](#t3toolbox.tangent_vectors.T3FrameWeights.reciprocal),
+[`sqrt`](#t3toolbox.tangent_vectors.T3FrameWeights.sqrt),
+[`concatenate`](#t3toolbox.tangent_vectors.T3FrameWeights.concatenate),
+[`kronecker`](#t3toolbox.tangent_vectors.T3FrameWeights.kronecker),
+[`unstack`](#t3toolbox.tangent_vectors.T3FrameWeights.unstack).
 Functions: [`fv_absorb_weights`](#t3toolbox.backend.algebra.fv_operations.fv_absorb_weights).
 
-[`T3Tangent`](#t3toolbox.frame_variations_format.T3Tangent):
-[`absorb_weights`](#t3toolbox.frame_variations_format.T3Tangent.absorb_weights),
-[`weighted_norm`](#t3toolbox.frame_variations_format.T3Tangent.weighted_norm),
-[`weighted_inner`](#t3toolbox.frame_variations_format.T3Tangent.weighted_inner),
-[`coordinate_norm`](#t3toolbox.frame_variations_format.T3Tangent.coordinate_norm),
-[`coordinate_dot`](#t3toolbox.frame_variations_format.T3Tangent.coordinate_dot),
-[`is_gauged`](#t3toolbox.frame_variations_format.T3Tangent.is_gauged),
-[`to_dense`](#t3toolbox.frame_variations_format.T3Tangent.to_dense),
-[`coordinates`](#t3toolbox.frame_variations_format.T3Tangent.coordinates),
-[`stack_shape`](#t3toolbox.frame_variations_format.T3Tangent.stack_shape),
-[`unstack_frame`](#t3toolbox.frame_variations_format.T3Tangent.unstack_frame).
+[`T3Tangent`](#t3toolbox.tangent_vectors.T3Tangent):
+[`absorb_weights`](#t3toolbox.tangent_vectors.T3Tangent.absorb_weights),
+[`weighted_norm`](#t3toolbox.tangent_vectors.T3Tangent.weighted_norm),
+[`weighted_inner`](#t3toolbox.tangent_vectors.T3Tangent.weighted_inner),
+[`coordinate_norm`](#t3toolbox.tangent_vectors.T3Tangent.coordinate_norm),
+[`coordinate_dot`](#t3toolbox.tangent_vectors.T3Tangent.coordinate_dot),
+[`is_gauged`](#t3toolbox.tangent_vectors.T3Tangent.is_gauged),
+[`to_dense`](#t3toolbox.tangent_vectors.T3Tangent.to_dense),
+[`coordinates`](#t3toolbox.tangent_vectors.T3Tangent.coordinates),
+[`stack_shape`](#t3toolbox.tangent_vectors.T3Tangent.stack_shape),
+[`unstack_frame`](#t3toolbox.tangent_vectors.T3Tangent.unstack_frame).
 [`MANIFOLD`](#t3toolbox.manifold.MANIFOLD) is a
 [`ManifoldGeometry`](#t3toolbox.manifold.ManifoldGeometry):
 [`base_point`](#t3toolbox.manifold.ManifoldGeometry.base_point),
 [`randn`](#t3toolbox.manifold.ManifoldGeometry.randn),
 [`inner`](#t3toolbox.manifold.ManifoldGeometry.inner),
 [`norm`](#t3toolbox.manifold.ManifoldGeometry.norm),
-[`gauged`](#t3toolbox.frame_variations_format.T3Tangent.gauged)
+[`gauged`](#t3toolbox.tangent_vectors.T3Tangent.gauged)
 
 Uniform. [`UniformTuckerTensorTrain`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain):
 [`from_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.from_t3).
@@ -736,19 +736,19 @@ Uniform. [`UniformTuckerTensorTrain`](#t3toolbox.uniform_tucker_tensor_train.Uni
 Functions: [`ut3_absorb_weights`](#t3toolbox.uniform_tucker_tensor_train.ut3_absorb_weights),
 [`ut3_weighted_norm`](#t3toolbox.uniform_tucker_tensor_train.ut3_weighted_norm),
 [`ut3_weighted_inner`](#t3toolbox.uniform_tucker_tensor_train.ut3_weighted_inner).
-[`UT3FrameWeights`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights):
-[`from_ut3weights`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights.from_ut3weights),
-[`is_consistent_with`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights.is_consistent_with),
-[`reciprocal`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights.reciprocal),
-[`sqrt`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights.sqrt),
-[`concatenate`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights.concatenate),
-[`kronecker`](#t3toolbox.uniform_frame_variations_format.UT3FrameWeights.kronecker).
-[`UT3Tangent`](#t3toolbox.uniform_frame_variations_format.UT3Tangent):
-[`absorb_weights`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.absorb_weights),
-[`weighted_norm`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.weighted_norm),
-[`weighted_inner`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.weighted_inner),
-[`coordinate_norm`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.coordinate_norm),
-[`to_t3tangent`](#t3toolbox.uniform_frame_variations_format.UT3Tangent.to_t3tangent)
+[`UT3FrameWeights`](#t3toolbox.uniform_tangent_vectors.UT3FrameWeights):
+[`from_ut3weights`](#t3toolbox.uniform_tangent_vectors.UT3FrameWeights.from_ut3weights),
+[`is_consistent_with`](#t3toolbox.uniform_tangent_vectors.UT3FrameWeights.is_consistent_with),
+[`reciprocal`](#t3toolbox.uniform_tangent_vectors.UT3FrameWeights.reciprocal),
+[`sqrt`](#t3toolbox.uniform_tangent_vectors.UT3FrameWeights.sqrt),
+[`concatenate`](#t3toolbox.uniform_tangent_vectors.UT3FrameWeights.concatenate),
+[`kronecker`](#t3toolbox.uniform_tangent_vectors.UT3FrameWeights.kronecker).
+[`UT3Tangent`](#t3toolbox.uniform_tangent_vectors.UT3Tangent):
+[`absorb_weights`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.absorb_weights),
+[`weighted_norm`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.weighted_norm),
+[`weighted_inner`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.weighted_inner),
+[`coordinate_norm`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.coordinate_norm),
+[`to_t3tangent`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_t3tangent)
 
 Backend, ragged. [`t3_operations`](#t3toolbox.backend.algebra.t3_operations):
 [`t3_absorb_weights`](#t3toolbox.backend.algebra.t3_operations.t3_absorb_weights),
@@ -770,8 +770,8 @@ Backend, ragged. [`t3_operations`](#t3toolbox.backend.algebra.t3_operations):
 [`fv_weighted_inner`](#t3toolbox.backend.algebra.fv_operations.fv_weighted_inner),
 [`fv_concatenate_weights`](#t3toolbox.backend.algebra.fv_operations.fv_concatenate_weights),
 [`fv_kronecker_weights`](#t3toolbox.backend.algebra.fv_operations.fv_kronecker_weights),
-[`fv_variation_shapes`](#t3toolbox.backend.algebra.fv_operations.fv_variation_shapes),
-[`fv_variations_randn`](#t3toolbox.backend.algebra.fv_operations.fv_variations_randn).
+[`fv_coordinate_shapes`](#t3toolbox.backend.algebra.fv_operations.fv_coordinate_shapes),
+[`fv_coordinates_randn`](#t3toolbox.backend.algebra.fv_operations.fv_coordinates_randn).
 [`tv_operations.tv_orthogonal_gauge_projection`](#t3toolbox.backend.algebra.tv_operations.tv_orthogonal_gauge_projection).
 [`corewise`](#t3toolbox.backend.base.corewise):
 [`corewise_norm`](#t3toolbox.backend.base.corewise.corewise_norm),

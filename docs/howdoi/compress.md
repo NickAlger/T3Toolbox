@@ -161,7 +161,7 @@ ranks, and sometimes less. A cap can leave a rank above its minimum, so check
 
 ```python
 c2, _, _ = t3t.TuckerTensorTrain.t3svd_dense(T, rtol=1e-8, max_tt_ranks=4)
-print(c2.ranks, c2.has_minimal_ranks)
+print(c2.ranks, c2.has_minimal_ranks())
 c3 = c2.rank_adjustment_sweep('right_to_left')
 print(c3.ranks, np.allclose(c3.to_dense(), c2.to_dense()))
 ```

@@ -143,18 +143,18 @@ looks like this::
   - left_tt_cores     = (L0,...,L(d-1)), left-orthogonal
   - right_tt_cores    = (R0,...,R(d-1)), right-orthogonal
 
-- The following "variation" cores define the tangent vector w.r.t. the frame cores:
+- The following "coordinate" cores define the tangent vector w.r.t. the frame cores:
 
-  - tucker_variations = (V0,...,V(d-1))
-  - tt_variations     = (H0,...,H(d-1))
+  - tucker_coordinates = (V0,...,V(d-1))
+  - tt_coordinates     = (H0,...,H(d-1))
 
-Under certain *gauge conditions*, the representation of a tangent vector by its variation is unique,
-and performing linear algebra with the variation is equivalent to performing the corresponding linear
+Under certain *gauge conditions*, the representation of a tangent vector by its coordinates is unique,
+and performing linear algebra with the coordinates is equivalent to performing the corresponding linear
 algebra operations with the dense tensor.
 
 In the frontend the frame is a ``T3Frame``; the point with its frame is a ``T3BasePoint``
-(:py:func:`~t3toolbox.frame_variations_format.t3_orthogonal_representations` builds it from a
-``TuckerTensorTrain``), a ``T3Tangent`` is a frame with the variations as its coordinates, and a
+(:py:func:`~t3toolbox.tangent_vectors.t3_orthogonal_representations` builds it from a
+``TuckerTensorTrain``), a ``T3Tangent`` is a frame with the coordinates as its coordinates, and a
 ``T3Cotangent`` a covector at a frame. The Hilbert-Schmidt metric lives on the ``MANIFOLD`` geometry
 (``MANIFOLD.inner`` / ``norm`` / ``riesz`` / ``retract`` / ``transport``);
 the Euclidean coordinate metric on the same tangent coordinates is the ``COREWISE`` geometry.
@@ -210,13 +210,13 @@ There are **three kinds of batch** ("blocks"), which batch different things on d
 
 - ``C`` -- the **frame/core stack**: a batch of T3s / base points, on every core (this *is* ``stack_shape``).
 - ``W`` -- the **probe stack**: a batch of probe-vector sets, on the probe vectors ``ww`` only.
-- ``K`` -- the **tangent stack**: a batch of tangent vectors at one base point, on the variation cores only.
+- ``K`` -- the **tangent stack**: a batch of tangent vectors at one base point, on the coordinate cores only.
 
 Axes are ordered **frame-inner**: ``W + K + C + (tensor axes)``. For example, with 2 base points
 (``C``), 3 tangent vectors at each (``K``), probed by 4 probe-sets (``W``), every array's shape is::
 
     frame Tucker core  D_i   (T3Frame)        C            (2,)      + (n_i, N_i)
-    variation core    V_i   (T3Tangent)      K + C        (3, 2)    + (n_i, N_i)
+    coordinate core   V_i   (T3Tangent)      K + C        (3, 2)    + (n_i, N_i)
     probe vector      w_i   (ww)             W            (4,)      + (N_i,)
     forward probe     z_i   (tangent.probe)  W + K + C     (4, 3, 2) + (N_i,)
 
@@ -319,7 +319,7 @@ tracer -- so jitted code needs no special handling.
 	value decompositions (SVDs), because support for `singular value sensitivity
 	<https://en.wikipedia.org/wiki/Eigenvalue_perturbation>`_ in jax is questionable. This includes
 	T3-SVD, orthogonalization (which uses SVDs for stability and robustness), and retraction. The
-	intended pattern -- fixed frame, optimize over variations, retract *between* differentiated
+	intended pattern -- fixed frame, optimize over coordinates, retract *between* differentiated
 	steps -- avoids this entirely.
 
 
@@ -338,7 +338,7 @@ The library separates two kinds of problem:
 
 The enforced preconditions are concentrated on the manifold surface: **same tangent space** (a
 numerical frames-equal test, for tangent arithmetic), **orthogonal frame** (projections, retraction,
-transport), and **gauged variations** (the Hilbert-Schmidt ``MANIFOLD.inner``/``norm``). Plain
+transport), and **gauged coordinates** (the Hilbert-Schmidt ``MANIFOLD.inner``/``norm``). Plain
 ``TuckerTensorTrain`` arithmetic and the sampling operations are precondition-free (exact for any
 cores). A property that only governs what a result *means* -- a caveat, not a precondition -- is
 never enforced. The full statement of which operation requires what: :doc:`numerical_contracts`.

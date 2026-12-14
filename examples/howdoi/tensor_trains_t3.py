@@ -15,10 +15,10 @@ tt = [np.random.randn(1, 10, 3), np.random.randn(3, 11, 2), np.random.randn(2, 1
 T = np.einsum('aib,bjc,ckd->ijk', *tt)
 
 x = t3t.TuckerTensorTrain.from_tensor_train(tt)
-print(x.ranks, x.has_minimal_ranks)
+print(x.ranks, x.has_minimal_ranks())
 
 x, _, _ = x.t3svd()
-print(x.ranks, x.has_minimal_ranks, np.allclose(x.to_dense(), T))
+print(x.ranks, x.has_minimal_ranks(), np.allclose(x.to_dense(), T))
 
 tt_again = x.to_tensor_train()
 print([G.shape for G in tt_again])

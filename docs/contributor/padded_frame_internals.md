@@ -153,10 +153,10 @@ layer-specific work. They are defined on `ManifoldGeometryOps` and `UniformManif
 through their `groups` field:
 
 - `with_frame(frame)`: the geometry at a frame's structure. The ragged geometry holds no structure and returns
-  itself. The uniform one takes the frame's down and left masks as its variation masks.
-- `require_frame_structure(x_cores, frame)`: a structural check for `local_model(frame=)` and `start_frame`. It
+  itself. The uniform one takes the frame's down and left masks as its coordinate masks.
+- `require_frame_structure(x_cores, frame)`: a structural check for `local_model(base_point=)` and `start_base_point`. It
   works from integers (the frame's core shapes against `compute_orthogonal_representation_ranks` of `x`'s ranks,
-  plus `C` and `N`) and from held masks (the uniform variation masks), and never orthogonalizes `x`. Reading the
+  plus `C` and `N`) and from held masks (the uniform coordinate masks), and never orthogonalizes `x`. Reading the
   structure from an orthogonalization would cost a sweep and could decide ranks from content.
 - `aligned_padded_frame(x0, x_old, project, hint, ...)`: the empty frame when `x_old` is `None` or structurally zero
   (any Tucker or interior TT rank 0), else `self.base_point(x_old)`; then the layer's loop. The optimizers pass
@@ -169,7 +169,7 @@ through their `groups` field:
 evaluates the frame-gradient norm with `with_frame(frame).inner`.
 
 **An aligned frame without Newton.** `backend.optimization.optimizers.padded_start(geom, oracle, batch, x0, x_old,
-...)` returns `(frame, centers, movements)`; `local_model(geom, oracle, batch, x0, frame=frame, centers=centers)`
+...)` returns `(frame, centers, movements)`; `local_model(geom, oracle, batch, x0, base_point=(frame, centers))`
 linearizes there. That is the route for a custom optimizer, and the one `newton_cg(padded_from=)` takes
 internally.
 

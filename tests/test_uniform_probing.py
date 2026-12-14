@@ -14,12 +14,12 @@ import unittest.mock
 import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
-import t3toolbox.frame_variations_format as bvf
+import t3toolbox.tangent_vectors as bvf
 import t3toolbox.manifold as t3m
 import t3toolbox.backend.algebra.fv_conversions as fv_conversions
 import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
 import t3toolbox.uniform_tucker_tensor_train as ut3
-import t3toolbox.uniform_frame_variations_format as ubv
+import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.backend.sampling.apply as bapply
 import t3toolbox.backend.sampling.entries as bentries
 import t3toolbox.backend.sampling.packing as packing
@@ -49,13 +49,13 @@ _PAD_T3 = dict(N=8, n=5, r=4)
 
 
 def _uniform_tangent(C=(), K=(), force_pad=False, seed=0):
-    """A random uniform tangent at an orthogonal frame (forward 𝒥 is linear in the variation, so the
+    """A random uniform tangent at an orthogonal frame (forward 𝒥 is linear in the coordinate, so the
     corewise -- ungauged -- random tangent is a fine test input; gauge is irrelevant to 𝒥)."""
     np.random.seed(seed)
     x = t3.TuckerTensorTrain.randn(*_STRUCT, stack_shape=C)
     xu = ut3.UniformTuckerTensorTrain.from_t3(x, **_PAD_T3) if force_pad \
         else ut3.UniformTuckerTensorTrain.from_t3(x)
-    return t3m.MANIFOLD.randn(t3m.MANIFOLD.base_point(xu).frame, stack_shape=K, entrywise=True)
+    return t3m.MANIFOLD.randn(t3m.MANIFOLD.base_point(xu).frame, tangent_stack_shape=K, entrywise=True)
 
 
 def _corrupt(obj, scale=1e3):
@@ -70,7 +70,7 @@ def _corrupt(obj, scale=1e3):
 def _corrupt_tangent(v, scale=1e3):
     """``v`` with ``scale`` * garbage in the padding of its frame and of its coordinates."""
     V, H, shape, masks = v._variations
-    real = common._supercore_real_slots(ufv_masking.ufv_apply_variations_masks, (V, H), (shape, masks))
+    real = common._supercore_real_slots(ufv_masking.ufv_apply_coordinates_masks, (V, H), (shape, masks))
     new = tuple(a + scale * (1.0 - m) for a, m in zip((V, H), real))
     return ubv.UT3Tangent(_corrupt(v.frame, scale), new)
 
@@ -85,7 +85,7 @@ def _bc_over_K(m, K):  # (d,)+C+(size,) -> (d,)+K+C+(size,)
 
 
 def _expected_gauge_masks(frame, K_new=()):
-    """The variation gauge masks built INDEPENDENTLY from the frame ranks + the gauge rule (prefix; the
+    """The coordinate gauge masks built INDEPENDENTLY from the frame ranks + the gauge rule (prefix; the
     left/right boundary-shifted [:-1] / [1:]), broadcast over the new tangent stack -- a different
     derivation than the impl's slice of the stored masks, so the comparison catches a boundary slip."""
     down = _prefix(np.asarray(frame.down_ranks), frame.nD)
@@ -462,7 +462,7 @@ class TestUT3CorewiseTranspose(unittest.TestCase):
 
 class TestUT3TangentTransposeDerivatives(unittest.TestCase):
     """3b-6'c: the transpose DERIVATIVES 𝒥ᵀ (probe/apply/entries_derivatives_transpose on UT3Tangent). The
-    residual jets carry the order axis; the transpose sums it into a SINGLE variation gradient. Verified by
+    residual jets carry the order axis; the transpose sums it into a SINGLE coordinate gradient. Verified by
     the adjoint identity ``<r, 𝒥V> = <𝒥ᵀr, V>`` (the measurement dot now sums the order axis too) over the
     _CONFIGS matrix + varying-C, plus the Σ_W(sum=False)==sum=True relation. Probe stack W = (2,)."""
 
@@ -758,9 +758,9 @@ _GARBAGE = 1e6                                   # the 1e6*(1 - mask) padding fi
 
 
 def _ragged_frame_ranks(rframe):
-    """Per-core (down, up, variation-left, variation-right) ranks read off a RAGGED frame's core SHAPES --
+    """Per-core (down, up, coordinate-left, coordinate-right) ranks read off a RAGGED frame's core SHAPES --
     the ground truth for a transpose output's real extent, derived without touching any uniform mask. The
-    variation of core i spans ``(rL_i, nD_i, rR_(i+1))``: the left frame core's left rank and the right
+    coordinate of core i spans ``(rL_i, nD_i, rR_(i+1))``: the left frame core's left rank and the right
     frame core's right rank (the gauge shift)."""
     return ([D.shape[-2] for D in rframe.down_tucker_cores], [U.shape[-2] for U in rframe.up_tt_cores],
             [L.shape[-3] for L in rframe.left_tt_cores], [R.shape[-1] for R in rframe.right_tt_cores])
@@ -835,7 +835,7 @@ class TestTransposeOutputHygiene(unittest.TestCase):
         identity = lambda name, value, setting: value
         with unittest.mock.patch.object(sampling_variables, '_UNIFORM_MASKS', {}), \
                 unittest.mock.patch.object(sampling_variables, '_mask_variable', identity), \
-                unittest.mock.patch.object(ufv_masking, 'ufv_apply_variations_masks', lambda data: tuple(data[:2])):
+                unittest.mock.patch.object(ufv_masking, 'ufv_apply_coordinates_masks', lambda data: tuple(data[:2])):
             unmasked = op(dirty)
         with self.assertRaisesRegex(AssertionError, 'padding not zero'):
             self._assert_hygiene(unmasked, ind, unmasked)
@@ -863,7 +863,7 @@ class TestTransposeOutputHygiene(unittest.TestCase):
         rfs = [bvf.t3_orthogonal_representations(t3.TuckerTensorTrain.randn(*s)).frame for s in _HETERO]
         cases.append(('varying C', ubv.UT3Frame.stack([ubv.UT3Frame.from_t3frame(f, **_HETERO_PAD) for f in rfs]), rfs))
         xn = t3.TuckerTensorTrain.randn(*_NONMIN)
-        self.assertFalse(bool(np.all(xn.has_minimal_ranks)))
+        self.assertFalse(bool(np.all(xn.has_minimal_ranks())))
         cases.append(('non-minimal', t3m.MANIFOLD.base_point(ut3.UniformTuckerTensorTrain.from_t3(xn)).frame,
                       [t3m.MANIFOLD.base_point(xn).frame]))
         return cases
@@ -908,7 +908,7 @@ class TestTransposeOutputHygiene(unittest.TestCase):
                             K_new = tuple(K) if sop else self._W + tuple(K)
                             exp = tuple(_bc_over_K(m, K_new) for m in gauge_C)
                             for got, e in zip(out[3], exp):                                      # (a)
-                                self.assertTrue(np.array_equal(got, e), 'variation masks')
+                                self.assertTrue(np.array_equal(got, e), 'coordinate masks')
                             down, up, left, right = exp
                             ind = _indicator(up, left, down, right, uframe.shape, uframe.N)
                             dirty = op(dirty_frame, sop)

@@ -27,8 +27,8 @@ import numpy as np
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
-import t3toolbox.frame_variations_format as bvf
-import t3toolbox.uniform_frame_variations_format as ubv
+import t3toolbox.tangent_vectors as bvf
+import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.backend.sampling.jets as jets
 import t3toolbox.backend.sampling.packing as packing
 from t3toolbox.backend.sampling import apply as bapply
@@ -121,7 +121,7 @@ class TestEachMethodIsItsBackendFunction(Fixture):
                     self.assertEqual(relerr(Jp, getattr(m, 'tv_%s' % kind)(fd, v.coordinates, s, **kw)), 0.0)
                     c = residual_like(kind, self.rng, Jp)
                     t = getattr(self.frame, '%s_transpose' % kind)(s, c=c, **kw)
-                    self.assertIsInstance(t, t3m.T3Cotangent)
+                    self.assertIsInstance(t, bvf.T3Cotangent)
                     self.assertEqual(relerr(t.coordinates, getattr(m, 'tv_%s_transpose' % kind)(fd, s, c, **kw)), 0.0)
 
     def test_the_uniform_classes(self):
@@ -160,7 +160,7 @@ class TestTheChecks(Fixture):
         x, xu, v, vu, fr = self.x, self.xu, self.v, self.vu, self.frame
         kw = okw(kind, order)
         c = np.zeros(W) if kind != 'probe' else [np.zeros(W + (N,)) for N in STRUCT[0]]
-        T = t3m.T3Frame
+        T = bvf.T3Frame
         out = {
             'TT.%s' % kind: lambda s: getattr(x, kind)(s, **kw),
             'TT.%s_corewise_tangent' % kind: lambda s: getattr(x, kind + '_corewise_tangent')(s, _cwd.direction(x, self.y.data), **kw),
@@ -230,7 +230,7 @@ class TestTheChecks(Fixture):
                 call()
 
     def test_entries_takes_no_order_and_converts_a_nested_list(self):
-        for owner in (t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain, t3m.T3Tangent, ubv.UT3Tangent,
+        for owner in (t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain, bvf.T3Tangent, ubv.UT3Tangent,
                       bvf.T3Frame, ubv.UT3Frame):
             for name in ('entries', 'entries_transpose', 'entries_corewise_transpose', 'entries_corewise_tangent',
                          'entries_corewise_hessian', 'entries_ambient_transpose'):
@@ -260,8 +260,8 @@ class TestTheChecks(Fixture):
             (self.x.entries_corewise_tangent(as_list, _cwd.direction(self.x, self.y.data)), self.x.entries_corewise_tangent(tuple(idx), _cwd.direction(self.x, self.y.data))),
             (t3.TuckerTensorTrain.entries_ambient_transpose(as_list, self.x.shape, c=c),
              t3.TuckerTensorTrain.entries_ambient_transpose(tuple(idx), self.x.shape, c=c)),
-            (t3m.T3Frame.entries_transpose(self.frame, as_list, c=c).coordinates,
-             t3m.T3Frame.entries_transpose(self.frame, tuple(idx), c=c).coordinates),
+            (bvf.T3Frame.entries_transpose(self.frame, as_list, c=c).coordinates,
+             bvf.T3Frame.entries_transpose(self.frame, tuple(idx), c=c).coordinates),
             (self.x.entries_corewise_hessian(as_list, c, _cwd.direction(self.x, self.y.data)).coordinates,
              self.x.entries_corewise_hessian(tuple(idx), c, _cwd.direction(self.x, self.y.data)).coordinates),
         ]
@@ -357,7 +357,7 @@ class TestTheSumFlag(Fixture):
                     (lambda f: getattr(self.x, kind + '_corewise_hessian')(
                         tuple(s), c=c, core_directions=_cwd.direction(self.x, self.y.data),
                         sum_over_samples=f).coordinates, 0),
-                    (lambda f: getattr(t3m.T3Frame, kind + '_transpose')(self.frame, tuple(s), c=c,
+                    (lambda f: getattr(bvf.T3Frame, kind + '_transpose')(self.frame, tuple(s), c=c,
                                                                            sum_over_samples=f).coordinates, 0),
                     (lambda f: getattr(self.xu, kind + '_corewise_transpose')(su, c=cu,
                                                                              sum_over_samples=f).coordinates, 1),

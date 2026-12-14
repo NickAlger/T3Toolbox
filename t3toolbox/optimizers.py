@@ -262,31 +262,31 @@ def adam(
 
 
 def _padded_start_keywords(
-        geometry,                              # the frontend geometry
-        s:              _Setup,                # the backend setup (x0 reduced)
-        x0:             Point,                 # the frontend start (as given)
-        start_frame:    typ.Any,               # a T3BasePoint (ragged) / UT3BasePoint (uniform), or None
-        padded_from:    typ.Any,               # the old point, or None
-        to_jax:         bool,
-        g0_reference:   typ.Optional[str],
-        options:        typ.Dict[str, typ.Any],   # the twelve padded_* / cone_* options by keyword (None = unset)
-) -> typ.Dict[str, typ.Any]:                   # the backend keywords: only the set ones
+        geometry,                                 # the frontend geometry
+        s:                 _Setup,                # the backend setup (x0 reduced)
+        x0:                Point,                 # the frontend start (as given)
+        start_base_point:  typ.Any,               # a T3BasePoint (ragged) / UT3BasePoint (uniform), or None
+        padded_from:       typ.Any,               # the old point, or None
+        to_jax:            bool,
+        g0_reference:      typ.Optional[str],
+        options:           typ.Dict[str, typ.Any],   # the twelve padded_* / cone_* options by keyword (None = unset)
+) -> typ.Dict[str, typ.Any]:                      # the backend keywords: only the set ones
     out = {k: v for k, v in options.items() if v is not None}
     cone = g0_reference is not None and str(g0_reference).lower() == 'cone'
-    if (start_frame is not None or padded_from is not None or cone) and not _fitting._is_manifold(geometry):
-        raise ValueError('newton_cg: start_frame, padded_from and g0_reference=\'cone\' need a manifold geometry '
+    if (start_base_point is not None or padded_from is not None or cone) and not _fitting._is_manifold(geometry):
+        raise ValueError('newton_cg: start_base_point, padded_from and g0_reference=\'cone\' need a manifold geometry '
                          '(MANIFOLD, or shared(MANIFOLD, ...))')
     uniform = isinstance(x0, ut3.UniformTuckerTensorTrain)
     sharing = _fitting._sharing_of(geometry)
-    if start_frame is not None:
-        frame, centers = _fitting._given_start(start_frame, s.x0, 'newton_cg: start_frame')
-        _fitting.check_given_frame(geometry, frame, centers, s.x0, 'newton_cg: start_frame')
+    if start_base_point is not None:
+        frame, centers = _fitting._given_start(start_base_point, s.x0, 'newton_cg: start_base_point')
+        _fitting.check_given_frame(geometry, frame, centers, s.x0, 'newton_cg: start_base_point')
         data = frame.data
         if to_jax:
             data = (tuple(common.to_jax(a) for a in data[:4]) + tuple(data[4:]) if uniform
                     else common.tree_to_jax(data))
             centers = common.tree_to_jax(centers)
-        out['start_frame'], out['start_centers'] = data, centers
+        out['start_base_point'] = (data, centers)
     if padded_from is not None:
         out['padded_from'] = _old_point_data(padded_from, x0, sharing)
     return out
@@ -355,7 +355,7 @@ def newton_cg(
         step_control:           typ.Optional[str]   = None,  # None = 'line_search' (GN) / 'trust_region' (exact, switch)
         tr_radius0:             typ.Optional[float] = None,  # trust region only: Δ0 > 0; None = the GN Cauchy length
         *,
-        start_frame:                typ.Optional[typ.Any] = None,   # x0 (after its reduction) as a T3BasePoint / UT3BasePoint, for iteration 0
+        start_base_point:           typ.Optional[typ.Any] = None,   # x0 (after its reduction) as a T3BasePoint / UT3BasePoint, for iteration 0
         padded_from:                typ.Optional[Point] = None,   # the old point; rank 0 = the zero tensor
 
         padded_oversampling:        typ.Optional[int]   = None,   # None = 5; padded_from only
@@ -427,7 +427,7 @@ def newton_cg(
     overrides ``verbose``. Works on both the ragged and uniform layers (``batch`` and ``val_batch`` in ``x0``'s form:
     packed with ``LeastSquaresBatch.pack`` for a uniform ``x0``).
 
-    **After a rank increase** (``padded_from`` / ``start_frame`` / ``g0_reference='cone'``). Rank continuation
+    **After a rank increase** (``padded_from`` / ``start_base_point`` / ``g0_reference='cone'``). Rank continuation
     restarts Newton from ``x0`` = the previous level's ``x_old`` zero-padded to the new ranks. The orthonormal frame of
     such a point is arbitrary on the new slots, so the first Gauss-Newton step can miss the directions the fit needs.
     ``padded_from=x_old`` builds iteration 0's frame by aligning the new slots with the misfit gradient
@@ -435,7 +435,7 @@ def newton_cg(
     hint-free padded frame). ``x_old`` must be ``x0``'s layer, shape, stack and padded ``N``; it is reduced to minimal
     ranks first, and a structurally zero ``x_old`` (any Tucker or interior TT rank 0) is the zero tensor. In safe
     mode ``x0`` must equal ``x_old`` (the zero padding) and, with sharing, ``x_old``'s factors must be tied.
-    ``start_frame`` gives the start directly (``x0`` after its reduction as a base point of its layer, a
+    ``start_base_point`` gives the start directly (``x0`` after its reduction as a base point of its layer, a
     ``T3BasePoint`` or a ``UT3BasePoint``; checked
     structurally, and in safe mode orthonormal, consistent, tied on a shared geometry and representing ``x0``).
     ``g0_reference='cone'`` takes the reference
@@ -737,7 +737,7 @@ def newton_cg(
     records = None
     if callback is None and verbose:
         callback, records = bdisp.make_newton_display(oracle, run_batch, val_batch, error_table=error_table)
-    seam = _padded_start_keywords(geometry, s, x0, start_frame, padded_from, to_jax, g0_reference, dict(
+    seam = _padded_start_keywords(geometry, s, x0, start_base_point, padded_from, to_jax, g0_reference, dict(
         padded_oversampling=padded_oversampling, padded_oversampled_passes=padded_oversampled_passes,
         padded_max_passes=padded_max_passes, padded_tol=padded_tol, padded_alternate=padded_alternate,
         padded_seed=padded_seed, cone_oversampling=cone_oversampling, cone_oversampled_passes=cone_oversampled_passes,

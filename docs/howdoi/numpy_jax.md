@@ -12,7 +12,7 @@ structure compiles a new one.
 
 The tables give each operation in each layer, and each column is run as a complete program in the
 section its heading links to. Frontend: `x` is an object, and the spelling is the same on every
-class (`TuckerTensorTrain`, `UniformTuckerTensorTrain`, frames, variations, tangent vectors).
+class (`TuckerTensorTrain`, `UniformTuckerTensorTrain`, frames, coordinates, tangent vectors).
 Backend: `x` is the raw arrays an object holds (`.data`). Every program on this page needs jax.
 
 **Choose numpy or jax**
@@ -358,7 +358,7 @@ True
 
 Complete program: [numpy_jax_tangent.py](../../examples/howdoi/numpy_jax_tangent.py)
 
-A `T3Tangent` passes both its frame and its variations as leaves, so a jitted step compiles once
+A `T3Tangent` passes both its frame and its coordinates as leaves, so a jitted step compiles once
 and then runs at every new frame of the same ranks. Here each step builds the frame at a new point
 and retracts along a random direction:
 
@@ -435,8 +435,8 @@ jit: False
 ```
 
 Run the function once without jit while you develop it, or check inputs eagerly, for example with
-[`is_orthogonal`](#t3toolbox.frame_variations_format.T3Frame.is_orthogonal) or
-[`allclose`](#t3toolbox.frame_variations_format.T3Frame.allclose) of the two frames.
+[`is_orthogonal`](#t3toolbox.tangent_vectors.T3Frame.is_orthogonal) or
+[`allclose`](#t3toolbox.tangent_vectors.T3Frame.allclose) of the two frames.
 [Jax arrays and jit](safety.md#jax-arrays-and-jit) says when checks run under `grad` and `vmap`.
 
 ## vmap and the stack
@@ -491,12 +491,12 @@ the mode axis, so map with `in_axes=1`.
 ```python
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), use_jax=True)
 frame = t3t.MANIFOLD.base_point(x).frame
-us = t3t.MANIFOLD.randn(frame, stack_shape=(4,))  # four vectors at one frame
+us = t3t.MANIFOLD.randn(frame, tangent_stack_shape=(4,))  # four vectors at one frame
 norms = jax.vmap(lambda vd: t3t.MANIFOLD.norm(t3t.T3Tangent(frame, vd)))(us.coordinates)
 print(norms.shape, np.allclose(norms, t3t.MANIFOLD.norm(us), rtol=1e-5))
 
 uframe = t3t.MANIFOLD.base_point(t3t.UniformTuckerTensorTrain.from_t3(x)).frame
-uus = t3t.MANIFOLD.randn(uframe, stack_shape=(4,))
+uus = t3t.MANIFOLD.randn(uframe, tangent_stack_shape=(4,))
 unorms = jax.vmap(lambda vd: t3t.MANIFOLD.norm(t3t.UT3Tangent(uframe, vd)), in_axes=1)(uus.coordinates)
 print(unorms.shape, np.allclose(unorms, t3t.MANIFOLD.norm(uus), rtol=1e-5))
 ```
@@ -519,7 +519,7 @@ Complete program: [numpy_jax_backend.py](../../examples/howdoi/numpy_jax_backend
 
 The backend follows the same rule. [`tree_to_jax`](#t3toolbox.backend.base.common.tree_to_jax) converts
 any nest of tuples of arrays, such as a T3's `(tucker_cores, tt_cores)` or a tangent vector's
-`(frame.data, variations.data)`, and [`tree_contains_jax`](#t3toolbox.backend.base.common.tree_contains_jax) asks
+`(frame.data, coordinates.data)`, and [`tree_contains_jax`](#t3toolbox.backend.base.common.tree_contains_jax) asks
 whether one holds jax:
 
 ```python
@@ -670,9 +670,9 @@ Tangent vectors:
 [`MANIFOLD.randn`](#t3toolbox.manifold.ManifoldGeometry.randn),
 [`MANIFOLD.retract`](#t3toolbox.manifold.ManifoldGeometry.retract),
 [`MANIFOLD.inner`](#t3toolbox.manifold.ManifoldGeometry.inner),
-[`T3Tangent.is_gauged`](#t3toolbox.frame_variations_format.T3Tangent.is_gauged),
-[`T3Frame.is_orthogonal`](#t3toolbox.frame_variations_format.T3Frame.is_orthogonal),
-[`UT3Tangent`](#t3toolbox.uniform_frame_variations_format.UT3Tangent)
+[`T3Tangent.is_gauged`](#t3toolbox.tangent_vectors.T3Tangent.is_gauged),
+[`T3Frame.is_orthogonal`](#t3toolbox.tangent_vectors.T3Frame.is_orthogonal),
+[`UT3Tangent`](#t3toolbox.uniform_tangent_vectors.UT3Tangent)
 
 [`backend.base.common`](#t3toolbox.backend.base.common):
 [`to_jax`](#t3toolbox.backend.base.common.to_jax),

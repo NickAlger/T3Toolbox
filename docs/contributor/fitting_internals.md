@@ -135,7 +135,7 @@ Working in each geometry's own metric is also what keeps the uniform layer right
 ### The base point as a tangent
 
 The regularizer's gradient needs `x` in tangent coordinates. The base point `X` is a single gauged
-tangent term: every variation is zero except the last TT variation, which is the last TT center
+tangent term: every coordinate is zero except the last TT coordinate, which is the last TT center
 `Hc[d−1]` (`fv_point_coordinates`, `ufv_point_coordinates` in `backend/algebra/`).
 That slot has no gauge condition, so the term is already gauged, `dense(v_X) = X`, and
 `‖X‖²_HS = ‖Hc[d−1]‖²`.

@@ -251,15 +251,15 @@ class TuckerTensorTrain(common.ExplicitEquality):
     >>> x = t3.TuckerTensorTrain.randn((13,14,15,16), (4,99,6,7), (1,4,9,7,1)) # random T3
     >>> print(x.ranks)
     ((4, 99, 6, 7), (1, 4, 9, 7, 1))
-    >>> print(x.minimal_ranks)
+    >>> print(x.minimal_ranks())
     ((4, 14, 6, 7), (1, 4, 9, 7, 1))
-    >>> print(x.has_minimal_ranks)
+    >>> print(x.has_minimal_ranks())
     False
     >>> x = t3.TuckerTensorTrain.randn((13,14,15,16), (4,5,6,7), (1,4,9,7,1))
-    >>> print(x.has_minimal_ranks)
+    >>> print(x.has_minimal_ranks())
     True
     >>> x = t3.TuckerTensorTrain.zeros((13,14,15,16), (4,5,6,7), (1,4,9,7,1)) # T3 filled with zeros
-    >>> print(x.has_minimal_ranks) # minimal ranks depends on structural ranks, not numerical ranks
+    >>> print(x.has_minimal_ranks()) # minimal ranks depends on structural ranks, not numerical ranks
     True
 
     Making a TuckerTensorTrain have minimal ranks using :py:meth:`~t3svd`:
@@ -267,12 +267,12 @@ class TuckerTensorTrain(common.ExplicitEquality):
     >>> import numpy as np
     >>> import t3toolbox.tucker_tensor_train as t3
     >>> x = t3.TuckerTensorTrain.randn((13,14,15,16), (4,5,6,7), (1,99,9,7,1))
-    >>> print(x.has_minimal_ranks)
+    >>> print(x.has_minimal_ranks())
     False
-    >>> print(x.minimal_ranks)            # the inflated TT bond 99 is structurally minimal at 4
+    >>> print(x.minimal_ranks())            # the inflated TT bond 99 is structurally minimal at 4
     ((4, 5, 6, 7), (1, 4, 9, 7, 1))
     >>> x2, _, _ = x.t3svd()
-    >>> print(x2.has_minimal_ranks)
+    >>> print(x2.has_minimal_ranks())
     True
 
 
@@ -662,8 +662,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
         A closed boundary leg (the default) has minimal size 1. An open one (``None``, :doc:`/boundary_legs`)
         is a leg of the tensor: it keeps its size and bounds the bonds next to it. Only whether the
-        argument is ``None`` is read. The properties :py:attr:`minimal_ranks` and
-        :py:attr:`has_minimal_ranks` are for both legs closed.
+        argument is ``None`` is read. The methods :py:meth:`minimal_ranks` and
+        :py:meth:`has_minimal_ranks` take the same arguments for this tensor's own ranks.
 
         Examples
         --------
@@ -685,11 +685,17 @@ class TuckerTensorTrain(common.ExplicitEquality):
         return ranks.compute_minimal_ranks(shape, tucker_ranks, tt_ranks, sharing=sharing,
                                            left_boundary=left_boundary, right_boundary=right_boundary)
 
-    @cached_property
-    def minimal_ranks(self) -> Tuple[Tuple[int,...], Tuple[int,...]]:
+    def minimal_ranks(
+            self,
+            left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(r0,) or stack_shape+(r0,)
+            right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(rd,) or stack_shape+(rd,)
+    ) -> Tuple[Tuple[int,...], Tuple[int,...]]:
         """Ranks of the smallest possible TuckerTensorTrain that could represent 
         the same dense tensor as this TuckerTensorTrain. 
         TuckerTensorTrains ranks may be made minimal using T3-SVD.
+
+        The boundary arguments say which legs are open, as in :py:meth:`get_minimal_ranks`: only whether an argument
+        is ``None`` is read (:doc:`/boundary_legs`).
 
         - ``minimal_ranks = (minimal_tucker_ranks, minimal_tt_ranks)``
         - ``len(minimal_tucker_ranks) = d``
@@ -705,7 +711,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> x = t3.TuckerTensorTrain.randn((13,14,15,16), (4,99,6,7), (1,4,9,7,1))
         >>> print(x.ranks)
         ((4, 99, 6, 7), (1, 4, 9, 7, 1))
-        >>> print(x.minimal_ranks)
+        >>> print(x.minimal_ranks())
         ((4, 14, 6, 7), (1, 4, 9, 7, 1))
 
         A TT-rank is not minimal:
@@ -715,11 +721,12 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> x = t3.TuckerTensorTrain.randn((13,14,15,16), (4,5,6,7), (1,4,99,7,1))
         >>> print(x.ranks)
         ((4, 5, 6, 7), (1, 4, 99, 7, 1))
-        >>> print(x.minimal_ranks)
+        >>> print(x.minimal_ranks())
         ((4, 5, 6, 7), (1, 4, 20, 7, 1))
         """
         minimal_tucker_ranks, minimal_tt_ranks = TuckerTensorTrain.get_minimal_ranks(
             self.shape, self.tucker_ranks, self.tt_ranks,
+            left_boundary=left_boundary, right_boundary=right_boundary,
         )
         return minimal_tucker_ranks, minimal_tt_ranks
 
@@ -748,22 +755,26 @@ class TuckerTensorTrain(common.ExplicitEquality):
         return ranks.oversampled_ranks(self.shape, self.tucker_ranks, self.tt_ranks, p, sharing,
                                        left_boundary=left_boundary, right_boundary=right_boundary)
 
-    @cached_property
-    def has_minimal_ranks(self) -> bool:
-        """True if this Tucker tensor train's ranks are minimal, False otherwise.
+    def has_minimal_ranks(
+            self,
+            left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(r0,) or stack_shape+(r0,)
+            right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(rd,) or stack_shape+(rd,)
+    ) -> bool:
+        """True if this Tucker tensor train's ranks are minimal, False otherwise. The boundary arguments are those of
+        :py:meth:`minimal_ranks`.
 
         Examples
         --------
         >>> import numpy as np
         >>> import t3toolbox.tucker_tensor_train as t3
         >>> x = t3.TuckerTensorTrain.randn((13,14,15,16), (4,99,6,7), (1,4,9,7,1))
-        >>> print(x.has_minimal_ranks) # Tucker rank too big
+        >>> print(x.has_minimal_ranks()) # Tucker rank too big
         False
         >>> x = t3.TuckerTensorTrain.randn((13,14,15,16), (4,5,6,7), (1,99,9,7,1))
-        >>> print(x.has_minimal_ranks) # TT rank too big
+        >>> print(x.has_minimal_ranks()) # TT rank too big
         False
         >>> x = t3.TuckerTensorTrain.randn((13,14,15,16), (4,5,6,7), (1,4,9,7,1))
-        >>> print(x.has_minimal_ranks)
+        >>> print(x.has_minimal_ranks())
         True
 
         Make ranks minimal with t3svd:
@@ -771,15 +782,15 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> import numpy as np
         >>> import t3toolbox.tucker_tensor_train as t3
         >>> x = t3.TuckerTensorTrain.randn((13,14,15,16), (4,5,6,7), (1,99,9,7,1))
-        >>> print(x.has_minimal_ranks)
+        >>> print(x.has_minimal_ranks())
         False
-        >>> print(x.minimal_ranks)
+        >>> print(x.minimal_ranks())
         ((4, 5, 6, 7), (1, 4, 9, 7, 1))
         >>> x2 = x.t3svd()[0]
-        >>> print(x2.has_minimal_ranks)
+        >>> print(x2.has_minimal_ranks())
         True
         """
-        return (self.tucker_ranks, self.tt_ranks) == self.minimal_ranks
+        return (self.tucker_ranks, self.tt_ranks) == self.minimal_ranks(left_boundary, right_boundary)
 
     def has_numerically_minimal_ranks(
             self,
@@ -790,7 +801,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
     ) -> typ.Union[bool, NDArray]:  # bool, or HOST bool of shape stack_shape when stacked
         """True if the ranks are **numerically** minimal: no stored rank is numerically redundant.
 
-        Distinct from :py:attr:`has_minimal_ranks`, which is **structural** (ranks equal the structural
+        Distinct from :py:meth:`has_minimal_ranks`, which is **structural** (ranks equal the structural
         minimum). A tensor can be structurally minimal yet have a near-zero singular value at some rank
         boundary (numerically redundant); this catches that. Algorithm: the cheap **structural** check
         first (structural redundancy implies numerical redundancy), then -- only if structurally minimal
@@ -809,10 +820,10 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> import t3toolbox.tucker_tensor_train as t3
         >>> np.random.seed(0)
         >>> x = t3.TuckerTensorTrain.randn((6, 7, 5), (2, 2, 2), (1, 2, 2, 1))
-        >>> print(x.has_minimal_ranks, x.has_numerically_minimal_ranks())   # full-rank random tensor
+        >>> print(x.has_minimal_ranks(), x.has_numerically_minimal_ranks())   # full-rank random tensor
         True True
         >>> xbig = x.resize((6, 7, 5), (3, 2, 2), (1, 2, 2, 1))  # tucker_0 padded -> a redundant rank
-        >>> print(xbig.has_minimal_ranks, xbig.has_numerically_minimal_ranks())
+        >>> print(xbig.has_minimal_ranks(), xbig.has_numerically_minimal_ranks())
         False False
         """
         boundaries = dict(left_boundary=left_boundary, right_boundary=right_boundary)
@@ -1195,24 +1206,24 @@ class TuckerTensorTrain(common.ExplicitEquality):
         reversed_tt_cores = tt_operations.tt_reverse(self.tt_cores)
         return TuckerTensorTrain(reversed_tucker_cores, reversed_tt_cores)
 
-    def unscale_coordinates(
+    def unscale_modes(
             self:    'TuckerTensorTrain',
-            scales:  Sequence[NDArray],     # len=d, elm_shape=(Ni,): as given to <kind>_rescale_coordinates
+            scales:  Sequence[NDArray],     # len=d, elm_shape=(Ni,): as given to <kind>_rescale_modes
     ) -> 'TuckerTensorTrain':               # same structure: column j of Tucker core i times scales[i][j]
         """This tensor, fitted in rescaled coordinates, as a function of the original coordinates.
 
-        The inverse of :py:func:`t3toolbox.fitting.probe_rescale_coordinates` (or
-        :py:func:`t3toolbox.fitting.apply_rescale_coordinates`) on the fitted tensor. If the sample
+        The inverse of :py:func:`t3toolbox.fitting.probe_rescale_modes` (or
+        :py:func:`t3toolbox.fitting.apply_rescale_modes`) on the fitted tensor. If the sample
         of a fit had coordinate ``j`` of mode ``i`` multiplied by ``scales[i][j]``, the fitted tensor lives in
         the rescaled coordinates. This returns the tensor that gives the same values at the original inputs:
         entry ``(j_0, ..., j_(d-1))`` is multiplied by ``scales[0][j_0] * ... * scales[d-1][j_(d-1)]``. Only the
         Tucker cores change, and the ranks stay. It calls
-        :py:func:`t3toolbox.backend.sampling.data_preparation.t3_unscale_coordinates`.
+        :py:func:`t3toolbox.backend.sampling.data_preparation.t3_unscale_modes`.
 
         Parameters
         ----------
         scales: Sequence[NDArray]
-            The scales that were given to ``<kind>_rescale_coordinates``: one per coordinate, ``len=d``,
+            The scales that were given to ``<kind>_rescale_modes``: one per coordinate, ``len=d``,
             ``elm_shape=(Ni,)``.
 
         Returns
@@ -1238,7 +1249,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> ww = [np.random.randn(7, N) for N in x_true.shape]              # inputs in the original coordinates
         >>> y = x_true.apply(ww)
         >>> scales = [10.0 ** np.random.randn(N) for N in x_true.shape]     # one scale per coordinate
-        >>> ww_rescaled, y_rescaled = fitting.apply_rescale_coordinates((), ww, y, scales)
+        >>> ww_rescaled, y_rescaled = fitting.apply_rescale_modes((), ww, y, scales)
 
         A tensor that fits the rescaled sample (here it is written down, where a fit would find it):
 
@@ -1248,14 +1259,14 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
         Back in the original coordinates it is the tensor that was sampled:
 
-        >>> x = x_fitted.unscale_coordinates(scales)
+        >>> x = x_fitted.unscale_modes(scales)
         >>> print(np.allclose(x.apply(ww), y), x.structure == x_true.structure)
         True True
         >>> print(np.allclose(x.to_dense(), x_true.to_dense()))
         True
         """
         data_preparation.check_coordinate_scales(scales, self.shape)
-        return TuckerTensorTrain(*data_preparation.t3_unscale_coordinates(self.data, scales))
+        return TuckerTensorTrain(*data_preparation.t3_unscale_modes(self.data, scales))
 
     def resize(
             self,
@@ -2843,7 +2854,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         stack axes (see :py:func:`t3toolbox.backend.base.corewise.corewise_sum`). Because a Tucker tensor train
         is multilinear in its cores, this is generally **not** the tensor sum of the represented
         tensors (for that, use :py:meth:`.TuckerTensorTrain.sum_stack`). It is useful when the cores carry an additive
-        structure of their own (e.g. stacked tangent-vector variations), and it leaves ranks unchanged.
+        structure of their own (e.g. stacked tangent-vector coordinates), and it leaves ranks unchanged.
 
         Parameters
         ----------
@@ -3400,22 +3411,22 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     def left_orthogonalize_tt_cores(
         self,
-        return_variation_cores: bool = False,
+        return_coordinate_cores: bool = False,
     ) -> 'TuckerTensorTrain':
-        """Left orthogonalize the TT cores, possibly returning variation cores as well.
+        """Left orthogonalize the TT cores, possibly returning coordinate cores as well.
 
         Parameters
         ----------
-        return_variation_cores: bool, optional
-            If True, also return each TT core just before it is orthogonalized. Default: ``return_variation_cores=False``.
-            Used to construct variation cores when converting a TuckerTensorTrain to frame-variation format.
+        return_coordinate_cores: bool, optional
+            If True, also return each TT core just before it is orthogonalized. Default: ``return_coordinate_cores=False``.
+            Used to construct coordinate cores when converting a TuckerTensorTrain to frame-coordinate format.
 
         Returns
         -------
         new_x: TuckerTensorTrain
             New TuckerTensorTrain representing the same tensor, but with all TT cores left orthogonal.
         var_cores: Tuple[NDArray,...], optional
-            TT cores just before they are orthogonalized. Only returned if ``return_variation_cores=True``.
+            TT cores just before they are orthogonalized. Only returned if ``return_coordinate_cores=True``.
 
         See Also
         --------
@@ -3453,31 +3464,31 @@ class TuckerTensorTrain(common.ExplicitEquality):
         True
         """
         result = orth.tt_left_orthogonalize(
-            self.tt_cores, return_variation_cores=return_variation_cores,
+            self.tt_cores, return_coordinate_cores=return_coordinate_cores,
         )
-        if return_variation_cores:
+        if return_coordinate_cores:
             return TuckerTensorTrain(self.tucker_cores, result[0]), result[1]
         else:
             return TuckerTensorTrain(self.tucker_cores, result)
 
     def right_orthogonalize_tt_cores(
         self,
-        return_variation_cores: bool = False,
+        return_coordinate_cores: bool = False,
     ) -> 'TuckerTensorTrain':
-        """Right orthogonalize the TT cores, possibly returning variation cores as well.
+        """Right orthogonalize the TT cores, possibly returning coordinate cores as well.
 
         Parameters
         ----------
-        return_variation_cores: bool, optional
-            If True, also return each TT core just before it is orthogonalized. Default: ``return_variation_cores=False``.
-            Used to construct variation cores when converting a TuckerTensorTrain to frame-variation format.
+        return_coordinate_cores: bool, optional
+            If True, also return each TT core just before it is orthogonalized. Default: ``return_coordinate_cores=False``.
+            Used to construct coordinate cores when converting a TuckerTensorTrain to frame-coordinate format.
 
         Returns
         -------
         new_x: TuckerTensorTrain
             New TuckerTensorTrain representing the same tensor, but with all TT cores right orthogonal.
         var_cores: Tuple[NDArray,...], optional
-            TT cores just before they are orthogonalized. Only returned if ``return_variation_cores=True``.
+            TT cores just before they are orthogonalized. Only returned if ``return_coordinate_cores=True``.
 
         See Also
         --------
@@ -3514,9 +3525,9 @@ class TuckerTensorTrain(common.ExplicitEquality):
         True
         """
         result = orth.tt_right_orthogonalize(
-            self.tt_cores, return_variation_cores=return_variation_cores,
+            self.tt_cores, return_coordinate_cores=return_coordinate_cores,
         )
-        if return_variation_cores:
+        if return_coordinate_cores:
             return TuckerTensorTrain(self.tucker_cores, result[0]), result[1]
         else:
             return TuckerTensorTrain(self.tucker_cores, result)
@@ -4640,10 +4651,10 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> np.random.seed(0)
         >>> x = t3.TuckerTensorTrain.randn((5, 6, 7), (4, 5, 6), (1, 3, 2, 1))
         >>> x2, _, _ = x.t3svd(max_tt_ranks=2)               # cap TT bonds, leave Tucker uncapped
-        >>> print(x2.is_left_orthogonal(), x2.has_minimal_ranks, x2.tucker_ranks)
+        >>> print(x2.is_left_orthogonal(), x2.has_minimal_ranks(), x2.tucker_ranks)
         True False (3, 4, 2)
         >>> x3 = x2.rank_adjustment_sweep('right_to_left')   # reduce to minimal ranks (lossless)
-        >>> print(x3.has_minimal_ranks, x3.tucker_ranks, np.allclose(x3.to_dense(), x2.to_dense()))
+        >>> print(x3.has_minimal_ranks(), x3.tucker_ranks, np.allclose(x3.to_dense(), x2.to_dense()))
         True (2, 4, 2) True
 
         ``assume_orthogonal=True`` skips the initial orthogonalization, asserting the input is already
@@ -4946,7 +4957,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         generic input only the TT cores come out orthogonal. A single sweep reaches **minimal ranks only
         if the input is already orthogonal in the opposite direction** -- e.g. a :py:meth:`t3svd` result is left-orthogonal, so
         ``result.rank_adjustment_sweep('right_to_left')`` minimizes it (check with
-        :py:attr:`has_minimal_ranks`). That precondition is **not enforced**: sweeping the wrong
+        :py:meth:`has_minimal_ranks`). That precondition is **not enforced**: sweeping the wrong
         direction for the input's gauge just under-minimizes (it stays lossless here -- but the uniform
         :py:meth:`~t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.rank_adjustment_sweep`
         is *lossy* in that case). Verify the gauge with :py:meth:`is_left_orthogonal` /
@@ -4961,10 +4972,10 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> np.random.seed(0)
         >>> x = t3.TuckerTensorTrain.randn((5, 6, 7), (4, 5, 6), (1, 3, 2, 1))
         >>> x2, _, _ = x.t3svd(max_tt_ranks=2)        # basic T3-SVD: left-orthogonal, NOT minimal
-        >>> print(x2.has_minimal_ranks, x2.tucker_ranks)
+        >>> print(x2.has_minimal_ranks(), x2.tucker_ranks)
         False (3, 4, 2)
         >>> x3 = x2.rank_adjustment_sweep('right_to_left')    # x2 is left-orthogonal -> R->L minimizes
-        >>> print(x3.has_minimal_ranks, x3.tucker_ranks)
+        >>> print(x3.has_minimal_ranks(), x3.tucker_ranks)
         True (2, 4, 2)
         >>> print(np.allclose(x3.to_dense(), x2.to_dense()))  # same tensor, redundant rank removed
         True
@@ -4976,12 +4987,12 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> np.random.seed(0)
         >>> y = t3.TuckerTensorTrain.randn((10, 10, 10), (9, 9, 9), (1, 9, 9, 1))
         >>> y2, _, _ = y.t3svd(max_tucker_ranks=[9, 1, 9], max_tt_ranks=[1, 9, 2, 1])  # left-orth, non-minimal
-        >>> print(y2.has_minimal_ranks)
+        >>> print(y2.has_minimal_ranks())
         False
         >>> wrong = y2.rank_adjustment_sweep('left_to_right')    # WRONG direction for a left-orth input
-        >>> print(wrong.has_minimal_ranks, np.allclose(wrong.to_dense(), y2.to_dense()))  # non-minimal, but lossless
+        >>> print(wrong.has_minimal_ranks(), np.allclose(wrong.to_dense(), y2.to_dense()))  # non-minimal, but lossless
         False True
-        >>> print(y2.rank_adjustment_sweep('right_to_left').has_minimal_ranks)   # correct direction
+        >>> print(y2.rank_adjustment_sweep('right_to_left').has_minimal_ranks())   # correct direction
         True
 
         ``sharing``: a partition with a real group routes through the grouped lossless reduction
@@ -5302,7 +5313,7 @@ class T3Weights(common.ExplicitEquality):
 
         The σ's are per-coordinate **in the T3-SVD gauge**. As a tangent metric
         (``T3FrameWeights.from_t3weights``) they pair with a frame whose Tucker basis is the singular
-        basis -- build it with :py:func:`~t3toolbox.frame_variations_format.t3svd_orthogonal_representations`
+        basis -- build it with :py:func:`~t3toolbox.tangent_vectors.t3svd_orthogonal_representations`
         (one SVD, gauge-preserving), not with the default ``t3_orthogonal_representations(x)``, whose
         re-orthogonalization rotates the basis arbitrarily."""
         _, tucker_svals, tt_svals = x.t3svd(**kwargs)

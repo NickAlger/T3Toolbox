@@ -137,8 +137,8 @@ def _point_and_frame(struct, C):
     return x, frame, centers
 
 
-def _random_variations(frame, KC):
-    return fvo.fv_variations_randn(fvo.fv_variation_shapes(frame), KC)
+def _random_coordinates(frame, KC):
+    return fvo.fv_coordinates_randn(fvo.fv_coordinate_shapes(frame), KC)
 
 
 def _raw_like_frame_cores(frame, KC, rng):
@@ -230,7 +230,7 @@ class TestLiftIdentity(unittest.TestCase):
                     lf = fvo.fv_lift_factors(frame, centers, 0.0)
                     kappa = max(float(np.max(s[..., 0] / s[..., -1])) for s in lf.tucker_svals + lf.bond_svals)
                     tol = 1e-13 * max(1.0, kappa)              # the lift applies 1/sigma: roundoff * kappa
-                    v_raw = _random_variations(frame, K + C)
+                    v_raw = _random_coordinates(frame, K + C)
                     v = tv.tv_orthogonal_gauge_projection(frame, v_raw)
                     for which, vv in (('gauged', v), ('ungauged', v_raw)):
                         theta_hat = tv.tv_corewise_lift(frame, vv, lf)
@@ -244,14 +244,14 @@ class TestLiftIdentity(unittest.TestCase):
 
     def test_the_last_tt_slot_passes_through(self):
         _, frame, centers = _point_and_frame(_MINIMAL, (2,))
-        v = _random_variations(frame, (3, 2))
+        v = _random_coordinates(frame, (3, 2))
         theta_hat = tv.tv_corewise_lift(frame, v, fvo.fv_lift_factors(frame, centers, 1e-1))
         self.assertIs(theta_hat[1][-1], v[1][-1])
 
     def test_mode_count_mismatch_raises(self):
         _, frame, centers = _point_and_frame(_MINIMAL, ())
         _, frame4, centers4 = _point_and_frame(_D4, ())
-        v = _random_variations(frame, ())
+        v = _random_coordinates(frame, ())
         with self.assertRaises(ValueError):
             tv.tv_corewise_lift(frame, v, fvo.fv_lift_factors(frame4, centers4, 0.0))
         with self.assertRaises(ValueError):
@@ -280,7 +280,7 @@ class TestLiftAdjoint(unittest.TestCase):
                         else:
                             _, frame, centers = _point_and_frame(struct, C)
                         lf = fvo.fv_lift_factors(frame, centers, cd)
-                        v = _random_variations(frame, K + C)
+                        v = _random_coordinates(frame, K + C)
                         y = _raw_like_frame_cores(frame, K + C, rng)
                         Lv = tv.tv_corewise_lift(frame, v, lf)
                         LTy = tv.tv_corewise_lift_transpose(frame, y, lf)
@@ -304,7 +304,7 @@ class TestDamping(unittest.TestCase):
         for K, C in _STACKS:
             with self.subTest(K=K, C=C):
                 x, frame, centers = _point_and_frame(_MINIMAL, C)
-                v = _random_variations(frame, K + C)
+                v = _random_coordinates(frame, K + C)
                 lf0 = fvo.fv_lift_factors(frame, centers, 0.0)
                 base = tv.tv_corewise_lift(frame, v, lf0)
                 sig_min = min(float(np.min(s)) for s in lf0.tucker_svals + lf0.bond_svals)
@@ -326,7 +326,7 @@ class TestDamping(unittest.TestCase):
         frame, centers = fvc.t3_orthogonal_representations(yp.data)
         rng = np.random.default_rng(4)
         for K in [(), (3,)]:
-            v = _random_variations(frame, K)
+            v = _random_coordinates(frame, K)
             ys = _raw_like_frame_cores(frame, K, rng)
             lifts = {}
             for cd in (0.0, 1e-12, 1e-6, 1e-2):
@@ -356,7 +356,7 @@ class TestDamping(unittest.TestCase):
                     frame, centers = fvc.t3_orthogonal_representations(z.data)
                     lf = fvo.fv_lift_factors(frame, centers, cd)
                     self.assertEqual(float(lf.eps), 0.0)
-                    v = _random_variations(frame, (2,))
+                    v = _random_coordinates(frame, (2,))
                     Bd, Gd = tv.tv_corewise_lift(frame, v, lf)
                     self.assertTrue(all(np.all(a == 0.0) for a in Bd))
                     self.assertTrue(all(np.all(a == 0.0) for a in Gd[:-1]))
@@ -404,9 +404,9 @@ class TestDamping(unittest.TestCase):
                             sharing=labels)
                     frame, centers = fvc.t3_orthogonal_representations(x.data)
                     sfd = sharing.fv_shared_frame_data(frame, centers, groups)
-                    vs = fvo.fv_variations_randn(fvo.fv_variation_shapes(frame), (2,))
+                    vs = fvo.fv_coordinates_randn(fvo.fv_coordinate_shapes(frame), (2,))
                     udots = sharing.fv_tied_ambient_directions(vs, sfd)
-                    tied, _ = sharing.fv_share_tucker_variations(vs, sfd)
+                    tied, _ = sharing.fv_share_tucker_coordinates(vs, sfd)
                     for gi, group in enumerate(sharing.nontrivial_groups(groups)):
                         U_M, s_g, Vt_M = sfd.svd_U[gi], sfd.svd_s[gi], sfd.svd_Vt[gi]
                         splits = sfd.row_splits[gi]
@@ -871,7 +871,7 @@ class TestFlatSlotsAndVerticalDirections(unittest.TestCase):
                 self.assertLess(np.linalg.norm(tv.tv_to_dense(frame, tv.tv_project_dense_onto_tangent_space(frame, R)) - R),
                                 1e-12 * np.linalg.norm(R))          # flat: the tangent space is everything
                 lf = fvo.fv_lift_factors(frame, centers, 0.0)
-                p = tv.tv_orthogonal_gauge_projection(frame, _random_variations(frame, ()))
+                p = tv.tv_orthogonal_gauge_projection(frame, _random_coordinates(frame, ()))
                 theta_hat = tv.tv_corewise_lift(frame, p, lf)
                 K_R = oracles.dense_inner_product_hessian(R, theta, theta_hat)
                 K_g = t3la.t3_inner_product_corewise_hessian(Zg, theta, theta_hat)
@@ -890,7 +890,7 @@ class TestFlatSlotsAndVerticalDirections(unittest.TestCase):
                 d = len(D)
                 # (a) a frame-coordinate vertical p (E p = 0), lifted; (b) a raw gauge direction
                 VV = [np.zeros(o.shape[-2:-1] + u.shape[-1:]) for o, u in zip(U, D)]
-                HH = [np.zeros(h) for h in fvo.fv_variation_shapes(frame)[1]]
+                HH = [np.zeros(h) for h in fvo.fv_coordinate_shapes(frame)[1]]
                 for i in range(d):
                     X = rng.standard_normal((U[i].shape[-2], D[i].shape[-2]))
                     VV[i] += X @ D[i]
@@ -1004,8 +1004,8 @@ def _unit_tangent(geom, frame, K=(), C=(), aux=None):
     if frame_form(frame)[1] == 'corewise':                     # the corewise frame is the point (B, G): core directions
         shapes = (tuple(b.shape[-2:] for b in frame[0]), tuple(g.shape[-3:] for g in frame[1]))
     else:
-        shapes = fvo.fv_variation_shapes(frame)
-    v = geom.riesz(frame, fvo.fv_variations_randn(shapes, K + C), aux)
+        shapes = fvo.fv_coordinate_shapes(frame)
+    v = geom.riesz(frame, fvo.fv_coordinates_randn(shapes, K + C), aux)
     if K + C:
         return v
     return cw.corewise_scale(v, 1.0 / float(geom.inner(v, v)) ** 0.5)
@@ -1130,7 +1130,7 @@ class TestExactLocalModel(unittest.TestCase):
                 geom, frame, data = prob.geom, lm.frame, lm.curvature.geometry_data
                 D, U, L, R = frame
                 VV = [np.zeros(o.shape[-2:-1] + u.shape[-1:]) for o, u in zip(U, D)]
-                HH = [np.zeros(h) for h in fvo.fv_variation_shapes(frame)[1]]
+                HH = [np.zeros(h) for h in fvo.fv_coordinate_shapes(frame)[1]]
                 for i in range(len(D)):
                     X = rng.standard_normal((U[i].shape[-2], D[i].shape[-2]))
                     VV[i] += X @ D[i]
@@ -1148,7 +1148,7 @@ class TestExactLocalModel(unittest.TestCase):
                 self.assertLess(_norm_flat(K_N), 1e-11 * _norm_flat(K_r))
                 self.assertGreater(_norm_flat(geom.riesz(frame, p_vert)), 0.1 * _norm_flat(p_vert))   # F8
 
-                pg = tv.tv_oblique_gauge_projection(frame, fvo.fv_variations_randn(fvo.fv_variation_shapes(frame)))
+                pg = tv.tv_oblique_gauge_projection(frame, fvo.fv_coordinates_randn(fvo.fv_coordinate_shapes(frame)))
                 p = cw.corewise_add(pg, p_vert)                                  # the same vector, ungauged
                 self.assertGreater(_relerr_tree(p, pg), 1e-2)
                 R = lambda c: geom.riesz(frame, c)
@@ -1192,7 +1192,7 @@ class TestExactLocalModel(unittest.TestCase):
                 G = tv.tv_to_dense(frame, lm.riesz(lm.curvature.misfit_gradient))   # grad f, dense
                 lf = fvo.fv_lift_factors(frame, centers, 0.0)
                 for _ in range(2):
-                    p = fvo.fv_variations_randn(fvo.fv_variation_shapes(frame))
+                    p = fvo.fv_coordinates_randn(fvo.fv_coordinate_shapes(frame))
                     pg = tv.tv_orthogonal_gauge_projection(frame, p)
                     H_theta = oracles.dense_lagrangian_hessian(A, y, theta, tv.tv_corewise_lift(frame, pg, lf), G)
                     ref = tv.tv_orthogonal_gauge_projection(frame, tv.tv_corewise_lift_transpose(frame, H_theta, lf))
@@ -1509,7 +1509,7 @@ class TestPlainKindsExactLocalModel(unittest.TestCase):
                     geom, frame, data = prob.geom, lm.frame, lm.curvature.geometry_data
                     D, U, L, R = frame
                     VV = [np.zeros(o.shape[-2:-1] + u.shape[-1:]) for o, u in zip(U, D)]
-                    HH = [np.zeros(h) for h in fvo.fv_variation_shapes(frame)[1]]
+                    HH = [np.zeros(h) for h in fvo.fv_coordinate_shapes(frame)[1]]
                     for i in range(len(D)):
                         X = rng.standard_normal((U[i].shape[-2], D[i].shape[-2]))
                         VV[i] += X @ D[i]
@@ -1665,7 +1665,7 @@ class TestDerivativeKindsExactLocalModel(unittest.TestCase):
                     geom, frame, data = prob.geom, lm.frame, lm.curvature.geometry_data
                     D, U, L, R = frame
                     VV = [np.zeros(o.shape[-2:-1] + u.shape[-1:]) for o, u in zip(U, D)]
-                    HH = [np.zeros(h) for h in fvo.fv_variation_shapes(frame)[1]]
+                    HH = [np.zeros(h) for h in fvo.fv_coordinate_shapes(frame)[1]]
                     for i in range(len(D)):
                         X = rng.standard_normal((U[i].shape[-2], D[i].shape[-2]))
                         VV[i] += X @ D[i]
@@ -1786,7 +1786,7 @@ class TestDerivativeKindsExactLocalModel(unittest.TestCase):
                 self.assertLess(err, 1e-5)
                 self.assertGreater(_relerr_tree(_Rhvp(prob.local_model(x), v), fd), 1e2 * err)
                 self.assertGreater(_relerr_tree(_Rhvp(_per_mode_twin(lm), v), fd), 1e2 * err)
-                self.assertLess(float(np.max(sharing.fv_tied_variations_residual(Hv, aux))), 1e-12)
+                self.assertLess(float(np.max(sharing.fv_tied_coordinates_residual(Hv, aux))), 1e-12)
 
 
 class TestCorewiseExact(unittest.TestCase):
@@ -2232,7 +2232,7 @@ class TestSharedExactLift(unittest.TestCase):
                     x = _shared_unit_point(struct, labels, C)
                     frame, centers = fvc.t3_orthogonal_representations(x)
                     sfd = sharing.fv_shared_frame_data(frame, centers, sharing.validate_sharing(labels, struct[0]))
-                    v = tv.tv_orthogonal_gauge_projection(frame, _random_variations(frame, K + C), shared_data=sfd)
+                    v = tv.tv_orthogonal_gauge_projection(frame, _random_coordinates(frame, K + C), shared_data=sfd)
                     th = tv.tv_corewise_lift(frame, v, sharing.fv_tied_lift_factors(frame, centers, 0.0, sfd))
                     corewise_frame = fvc.t3_corewise_frame(fvo.fv_point_cores(frame, centers))
                     n = len(K + C)
@@ -2262,7 +2262,7 @@ class TestSharedExactLift(unittest.TestCase):
                         frame, centers = fvc.t3_orthogonal_representations(_shared_unit_point(struct, labels, C))
                         sfd = sharing.fv_shared_frame_data(frame, centers, sharing.validate_sharing(labels, struct[0]))
                         lf = sharing.fv_tied_lift_factors(frame, centers, cd, sfd)
-                        v = _random_variations(frame, K + C)
+                        v = _random_coordinates(frame, K + C)
                         y = _raw_like_frame_cores(frame, K + C, rng)
                         Lv, LTy = tv.tv_corewise_lift(frame, v, lf), tv.tv_corewise_lift_transpose(frame, y, lf)
                         for Vt, V in zip(LTy[0] + LTy[1], v[0] + v[1]):
@@ -2292,7 +2292,7 @@ class TestSharedExactLift(unittest.TestCase):
                 s_g, lf.eps, np.finfo(float).eps * max(sfd.row_splits[0][-1], sfd.svd_Vt[0].shape[-1]))))
         lf0 = sharing.fv_tied_lift_factors(frame, centers, 0.0, sfd)
         self.assertTrue(np.allclose(lf0.tied_filters[0], sharing._tied_filter(sfd, 0, None, None), rtol=1e-15, atol=0))
-        v = tv.tv_orthogonal_gauge_projection(frame, _random_variations(frame, ()), shared_data=sfd)
+        v = tv.tv_orthogonal_gauge_projection(frame, _random_coordinates(frame, ()), shared_data=sfd)
         self.assertLess(_relerr_tree(tv.tv_corewise_lift(frame, v, lf0)[0][0],
                                      sharing.fv_tied_ambient_directions(v, sfd)[0]), 1e-13)
         with self.assertRaisesRegex(ValueError, 'tied filters'):
@@ -2399,7 +2399,7 @@ class TestSharedExactLocalModel(unittest.TestCase):
         ``f(Phi(theta)) - <grad_sh f, Phi(theta)>`` and ``L`` the INDEPENDENT dense tied lift (pinv of the stacked
         ``S_i^T``) -- the Hessian of ``Phi o T`` with none of the production tied-lift code -- on (0, 0, 1) and a
         two-group partition, both past a member's ceiling (and below the mode size: a group at rank ``N`` has no
-        Tucker variation, so the tied and per-mode lifts would coincide)."""
+        Tucker coordinate, so the tied and per-mode lifts would coincide)."""
         rng = np.random.default_rng(55)
         for name, struct, labels, order, weight in (
                 ('ceiling', ((4, 4, 3), (3, 3, 2), (1, 2, 2, 1)), (0, 0, 1), 2, [1.0, 0.5, 0.25]),
@@ -2428,7 +2428,7 @@ class TestSharedExactLocalModel(unittest.TestCase):
                 G = tv.tv_to_dense(frame, lm.riesz(lm.curvature.misfit_gradient))   # grad_sh f, dense
                 groups = sharing.validate_sharing(labels, shape)
                 for _ in range(2):
-                    p = fvo.fv_variations_randn(fvo.fv_variation_shapes(frame))
+                    p = fvo.fv_coordinates_randn(fvo.fv_coordinate_shapes(frame))
                     pg = prob.geom.riesz(frame, p, aux)
                     H_theta = oracles.dense_lagrangian_hessian(A, y, theta, oracles.tied_lift(frame, lm.centers, groups, pg), G)
                     ref = prob.geom.riesz(frame, oracles.tied_lift_transpose(frame, lm.centers, groups, H_theta), aux)
@@ -2446,9 +2446,9 @@ class TestSharedExactLocalModel(unittest.TestCase):
                 prob, x = _shared_fit(struct, labels, 2, (8,), rng)
                 lm = prob.local_model(x, hessian='exact')
                 geom, frame, aux = prob.geom, lm.frame, lm.geom_aux
-                p = geom.riesz(frame, fvo.fv_variations_randn(fvo.fv_variation_shapes(frame)), aux)   # tied, gauged
-                self.assertLess(float(sharing.fv_tied_variations_residual(_Rhvp(lm, p), aux)), 1e-12)
-                self.assertLess(float(sharing.fv_tied_variations_residual(lm.riesz(lm.curvature_hvp(p)), aux)), 1e-12)
+                p = geom.riesz(frame, fvo.fv_coordinates_randn(fvo.fv_coordinate_shapes(frame)), aux) # tied, gauged
+                self.assertLess(float(sharing.fv_tied_coordinates_residual(_Rhvp(lm, p), aux)), 1e-12)
+                self.assertLess(float(sharing.fv_tied_coordinates_residual(lm.riesz(lm.curvature_hvp(p)), aux)), 1e-12)
                 n_dir = 4
                 P = _unit_tangent(geom, frame, K=(n_dir,), aux=aux)
                 HP = lm.hvp(P)
@@ -2486,7 +2486,7 @@ class TestSharedExactLocalModel(unittest.TestCase):
                 x = (tk, (tt[0], G1) + tuple(tt[2:]))
                 frame, centers = geom.base_point(x)
                 aux = geom.precompute(frame, centers)
-                g = fvo.fv_variations_zeros(fvo.fv_variation_shapes(frame), C, False)
+                g = fvo.fv_coordinates_zeros(fvo.fv_coordinate_shapes(frame), C, False)
                 data = geom.curvature_precompute(frame, centers, g, aux, 0.0)
                 lf = data.lift_factors
                 spectra = list(lf.bond_svals) + [lf.tucker_svals[0], lf.tucker_svals[3]] + list(aux.svd_s)
@@ -2516,7 +2516,7 @@ class TestSharedExactLocalModel(unittest.TestCase):
                 x = t3.TuckerTensorTrain.randn(shape, (2, 3, 3, 2), (1, 2, 3, 2, 1), stack_shape=C)
                 frame, centers = geom.base_point(sharing.t3_tie_tucker_factors(x.data, labels))
                 aux = geom.precompute(frame, centers)
-                g = geom.riesz(frame, fvo.fv_variations_randn(fvo.fv_variation_shapes(frame), C), aux)
+                g = geom.riesz(frame, fvo.fv_coordinates_randn(fvo.fv_coordinate_shapes(frame), C), aux)
                 for cd in (0.0, 1e-3):
                     a = leaves(geom.curvature_precompute(frame, centers, g, aux, cd))
                     b = leaves(geom.curvature_precompute(frame, centers, g, None, cd))
@@ -2528,7 +2528,7 @@ class TestSharedExactLocalModel(unittest.TestCase):
         """A zero-padded shared restart (``resize(..., sharing=)``) sits on the lower shared-rank stratum: the new
         ``s_g`` level is zero and its tied filter exactly 0 at every damping, so the gated tied channel gets no
         curvature -- the lift's group direction has no component in ``M_g``'s null space and the transpose ignores
-        it -- while the TT variations (the escape) and the untied mode lift as unshared, bit for bit;
+        it -- while the TT coordinates (the escape) and the untied mode lift as unshared, bit for bit;
         ``sigma_min`` reports the zero level; the exact model stays finite and symmetric there."""
         rng = np.random.default_rng(57)
         np.random.seed(57)
@@ -2549,7 +2549,7 @@ class TestSharedExactLocalModel(unittest.TestCase):
                 f = lf.tied_filters[0]
                 self.assertEqual(int(np.sum(f == 0.0)), 1)                     # the new level: exactly 0
                 self.assertTrue(np.all(f[:-1] > 0.0))
-                v = _random_variations(frame, (3,))
+                v = _random_coordinates(frame, (3,))
                 th = tv.tv_corewise_lift(frame, v, lf)
                 self.assertLess(np.abs(np.einsum('ju,kun->kjn', null, th[0][0])).max(),
                                 1e-14 * np.abs(th[0][0]).max())
@@ -2578,7 +2578,7 @@ class TestSharedExactLocalModel(unittest.TestCase):
 class TestSharedExactNewtonRestart(unittest.TestCase):
     """T22 (F19 on the shared manifold, ``shared_manifold((0, 0, 1))``): exact newton_cg from a zero-padded SHARED
     continuation restart converges on the gradient test with at most two rejections -- the tied lift's zero ``s_g``
-    level is clipped, the TT variations carry the escape. c24's template, tied: probe derivatives of order 2,
+    level is clipped, the TT coordinates carry the escape. c24's template, tied: probe derivatives of order 2,
     ω = [1, .5, .25], 5 % noise, a tied target of rank 4, level 1 at shared rank 2 (30 Gauss-Newton steps), the
     restart at rank 3; |W| = 60. Both runs stop at ``gtol_rel = 1e-6``, not the default 1e-8: the objective here
     reaches its resolution near e = 1e-8, so at 1e-8 the stop was a coin flip between ``'gradient'`` and the

@@ -80,7 +80,7 @@ def t3_entries(
     >>> from t3toolbox.backend.algebra.fv_conversions import t3_orthogonal_representations
     >>> np.random.seed(0)
     >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
-    >>> frame, variations = t3_orthogonal_representations(x)                   # a frame, and a direction at it
+    >>> frame, coordinates = t3_orthogonal_representations(x)                  # a frame, and a direction at it
     >>> index = ([0, 3, 1], [4, 0, 2], [5, 1, 0])                              # d = 3 members, each of shape W = (3,)
     >>> z = entries.t3_entries(x, index)
     >>> print(z.shape)
@@ -162,7 +162,7 @@ def t3_entries_ambient_transpose(
 
 def tv_entries(
         frame:             typ.Tuple,                    # the base point: (D, U, L, R)
-        variations:        typ.Tuple,                    # X, (V, H), elm_shapes K+C+(nUi,Ni), K+C+(rLi,nDi,rR(i+1))
+        coordinates:       typ.Tuple,                    # X, (V, H), elm_shapes K+C+(nUi,Ni), K+C+(rLi,nDi,rR(i+1))
         index:             typ.Sequence[typ.Union[       # index^d: the grid points, len=d, elm_shape=W, an integer
                                NDArray,                  #   dtype (not bool), one W exactly (not broadcast); a member
                                numbers.Integral,         #   is an array, an integer or a (nested) list of integers
@@ -171,7 +171,7 @@ def tv_entries(
         left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
         right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
 ) -> NDArray:                               # Jp: ℝ, shape=W+K+C+[(r0,)]+[(rd,)]
-    '''The entries of a tangent vector: ``J p``, the derivative along the direction ``variations`` at ``frame``.
+    '''The entries of a tangent vector: ``J p``, the derivative along the direction ``coordinates`` at ``frame``.
 
     One call of :py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables` wanting ``Jp``.
 
@@ -187,14 +187,14 @@ def tv_entries(
     >>> from t3toolbox.backend.algebra.fv_conversions import t3_orthogonal_representations
     >>> np.random.seed(0)
     >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
-    >>> frame, variations = t3_orthogonal_representations(x)                   # a frame, and a direction at it
+    >>> frame, coordinates = t3_orthogonal_representations(x)                  # a frame, and a direction at it
     >>> index = ([0, 3, 1], [4, 0, 2], [5, 1, 0])                              # d = 3 members, each of shape W = (3,)
-    >>> Jp = entries.tv_entries(frame, variations, index)
+    >>> Jp = entries.tv_entries(frame, coordinates, index)
     >>> print(Jp.shape)
     (3,)
     '''
     sampling_variables._require_layout(frame, 'ragged', 'tv_entries', 'utv_sampling.utv_entries')
-    (Jp,) = sampling_variables.sampling_variables('entries', frame, index, ('Jp',), variations=variations,
+    (Jp,) = sampling_variables.sampling_variables('entries', frame, index, ('Jp',), coordinates=coordinates,
                                                   left_boundary=left_boundary, right_boundary=right_boundary)
     return Jp
 
@@ -239,13 +239,13 @@ def tv_entries_transpose(
     >>> from t3toolbox.backend.algebra.fv_conversions import t3_orthogonal_representations
     >>> np.random.seed(0)
     >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
-    >>> frame, variations = t3_orthogonal_representations(x)                   # a frame, and a direction at it
+    >>> frame, coordinates = t3_orthogonal_representations(x)                  # a frame, and a direction at it
     >>> index = ([0, 3, 1], [4, 0, 2], [5, 1, 0])                              # d = 3 members, each of shape W = (3,)
-    >>> Jp = entries.tv_entries(frame, variations, index)
+    >>> Jp = entries.tv_entries(frame, coordinates, index)
     >>> c = jets.entries_data_metric(Jp, None, None, None)                     # Y* -> Y: with no weight, Jp itself
     >>> V, H = entries.tv_entries_transpose(frame, index, c)
     >>> pair = lambda a, b: sum(float(np.sum(u * v)) for u, v in zip(a[0] + a[1], tuple(b[0]) + tuple(b[1])))
-    >>> print(bool(np.isclose(pair((V, H), variations), float(np.sum(Jp * Jp)))))       # <p, J^T J p> = |J p|^2
+    >>> print(bool(np.isclose(pair((V, H), coordinates), float(np.sum(Jp * Jp)))))      # <p, J^T J p> = |J p|^2
     True
     '''
     sampling_variables._require_layout(frame, 'ragged', 'tv_entries_transpose', 'utv_sampling.utv_entries_transpose')
@@ -351,7 +351,7 @@ def t3_entries_corewise_transpose(
     >>> from t3toolbox.backend.algebra.fv_conversions import t3_orthogonal_representations
     >>> np.random.seed(0)
     >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
-    >>> frame, variations = t3_orthogonal_representations(x)                   # a frame, and a direction at it
+    >>> frame, coordinates = t3_orthogonal_representations(x)                  # a frame, and a direction at it
     >>> index = ([0, 3, 1], [4, 0, 2], [5, 1, 0])                              # d = 3 members, each of shape W = (3,)
     >>> c = jets.entries_data_metric(entries.t3_entries(x, index), None, None, None)   # z, through the metric: Y
     >>> B, G = entries.t3_entries_corewise_transpose(x, index, c)
@@ -411,7 +411,7 @@ def t3_entries_corewise_hessian(
     >>> from t3toolbox.backend.algebra.fv_conversions import t3_orthogonal_representations
     >>> np.random.seed(0)
     >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
-    >>> frame, variations = t3_orthogonal_representations(x)                   # a frame, and a direction at it
+    >>> frame, coordinates = t3_orthogonal_representations(x)                  # a frame, and a direction at it
     >>> index = ([0, 3, 1], [4, 0, 2], [5, 1, 0])                              # d = 3 members, each of shape W = (3,)
     >>> c = jets.entries_data_metric(entries.t3_entries(x, index), None, None, None)   # z, through the metric: Y
     >>> KB, KG = entries.t3_entries_corewise_hessian(x, index, c, x)    # the direction x itself

@@ -15,19 +15,19 @@ np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 point = t3t.MANIFOLD.base_point(x).frame
 frame = point.data                             # (down, up, left, right) cores
-u = t3t.MANIFOLD.randn(point).coordinates  # (tucker_variations, tt_variations)
+u = t3t.MANIFOLD.randn(point).coordinates  # (tucker_coordinates, tt_coordinates)
 U = tv_operations.tv_to_dense(frame, u)
 
 uframe = ufv_conversions.t3frame_to_ut3frame(frame)
 N, nD = uframe[0].shape[-1], uframe[0].shape[-2]
 rL, nU, rR = uframe[1].shape[-3:]
-uu = ufv_conversions.t3variations_to_ut3variations(u, N=N, nD=nD, nU=nU, rL=rL, rR=rR)
+uu = ufv_conversions.t3coordinates_to_ut3coordinates(u, N=N, nD=nD, nU=nU, rL=rL, rR=rR)
 print([s.shape for s in uframe[:4]])
 print([s.shape for s in uu[:2]])
 print(np.allclose(ut3_conversions.ut3_to_dense(utv_operations.utv_to_ut3(uframe, uu)), U))
 
 frame2 = ufv_conversions.ut3frame_to_t3frame(uframe)
-u2 = ufv_conversions.ut3variations_to_t3variations(uu)
+u2 = ufv_conversions.ut3coordinates_to_t3coordinates(uu)
 print(np.allclose(tv_operations.tv_to_dense(frame2, u2), U))
 
 weights = t3t.T3Weights(  # positive vectors as long as the ranks of x

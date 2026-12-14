@@ -15,7 +15,7 @@ sections below are the full reference.*
 
 **Stacking = leading batch axes on the cores, so one object holds many.** Every `TuckerTensorTrain` /
 `T3Frame` / `T3BasePoint` / `T3Tangent` stores its arrays as `array.shape == stack_shape + (tensor/rank axes)`. With
-`stack_shape = (2, 3)` you carry a `2×3` grid of T3s/bases/variations in one object, and operations
+`stack_shape = (2, 3)` you carry a `2×3` grid of T3s/bases/coordinates in one object, and operations
 vectorize over them.
 
 **There are three kinds of batch — three "blocks" — that batch different things, on different arrays.**
@@ -26,7 +26,7 @@ Keeping them straight is the whole game; conflating them is the #1 source of con
 - **`W` — the probe stack.** A batch of probe-vector sets. Lives on the **probe vectors `ww` only**, not
   the cores. Mnemonic: the **w** vectors.
 - **`K` — the tangent stack.** A batch of tangent vectors attached at the *same* base point. Lives on
-  the **variation cores only**. Mnemonic: the **k** tangent vectors at each frame.
+  the **coordinate cores only**. Mnemonic: the **k** tangent vectors at each frame.
 
 One object can carry more than one block at once. Order is always **frame-inner**: `W + K + C + (axes)`
 (`C` innermost, adjacent to the indices; `W`/`K` outermost). Why that order? See §3 — it is exactly
@@ -78,15 +78,15 @@ The codebase annotates shapes in trailing comments and encodes them in names. Th
 | **`stack_shape`** | the leading batch axes shared by all of an object's cores; *is* the frame/core stack `C`. |
 | **frame / core stack `C`** | a batch of T3s / base points, on every core (`= stack_shape`). |
 | **probe stack `W`** | a batch of probe-vector sets, on `ww` only. |
-| **tangent stack `K`** | a batch of tangent vectors at one frame, on the variation cores only; `T3Tangent.tangent_stack_shape`. |
+| **tangent stack `K`** | a batch of tangent vectors at one frame, on the coordinate cores only; `T3Tangent.tangent_stack_shape`. |
 | **frame-inner** | the ordering rule: `C` innermost, `W`/`K` outermost (`W + K + C`). |
-| **`frame_stack_shape` / `tangent_stack_shape`** | a `T3Tangent`'s `C` and `K` parts, *derived* from the (frame, variations) pairing (§6), not stored. |
-| **heterogeneous stack** | one T3 whose cores have different-but-broadcastable stacks (frame `C`, variation `K+C`). First-class in the backend (§5). |
-| **"the split is recovered"** | `C`/`K`/`W` lengths are read off operand shapes wherever the shapes can pin them; `contract` demands an explicit `len_<G>=` exactly when they cannot (§4). The tangent `K`/`C` split is derived from the (frame, variations) pairing (§6). |
+| **`frame_stack_shape` / `tangent_stack_shape`** | a `T3Tangent`'s `C` and `K` parts, *derived* from the (frame, coordinates) pairing (§6), not stored. |
+| **heterogeneous stack** | one T3 whose cores have different-but-broadcastable stacks (frame `C`, coordinate `K+C`). First-class in the backend (§5). |
+| **"the split is recovered"** | `C`/`K`/`W` lengths are read off operand shapes wherever the shapes can pin them; `contract` demands an explicit `len_<G>=` exactly when they cannot (§4). The tangent `K`/`C` split is derived from the (frame, coordinates) pairing (§6). |
 | **`sum_over_probes`** | transpose flag (§11): `False` (default, **primary**) keeps the probe stack `W` as an output stack — one tangent/tensor per probe; `True` sums `W` (`= Σ_W` of `False`) for the optimization `Jᵀr`. |
 | **ragged / uniform / weighted** | the three representations. **ragged** (tuples of arrays) is the default; **uniform** (supercores + masks) is the jit/GPU mirror of the whole stack (`docs/uniform_equivalence_contract.md`); **weighted** is diagonal edge weights on the internal edges — a data format + `absorb` into cores, not a separate object layer (`docs/weighting.md`). |
 
-> The block letters `W`/`K`/`C` are deliberately disjoint from the core/variation symbols
+> The block letters `W`/`K`/`C` are deliberately disjoint from the core/coordinate symbols
 > (`D`,`U`,`L`,`R`,`B`,`G`,`V`,`H`) and from `Jᵀ`/tensor/`T3`, so a shape comment is never ambiguous.
 
 ---
@@ -101,14 +101,14 @@ The codebase annotates shapes in trailing comments and encodes them in names. Th
 - There are **two machineries** for batch axes: a leading `...` in einsum (for *one* broadcastable
   prefix) and the **grouped-einsum interpreter** `contractions.contract` (for *two* independent
   blocks on different operand subsets) (§4).
-- A T3 may have **heterogeneous-but-broadcastable** core stacks (e.g. frame cores `C`, one variation
+- A T3 may have **heterogeneous-but-broadcastable** core stacks (e.g. frame cores `C`, one coordinate
   core `K+C`). This is *first-class* in the backend; `t3_broadcast_to_common_stack` materializes it
   when a uniform-stack object is required (§5).
 - Backend functions accept raw tuples and tolerate heterogeneous stacks; **frontend dataclasses
   (`validate`) require a uniform stack**. That asymmetry explains where broadcasting is lazy vs
   materialized (§5).
-- The `K`/`C` split is **not stored** — it is recovered from the `(frame, variations)` pairing (§6).
-- `jax` pytree registration makes `T3Tangent` `vmap`/`jit`-able; **the frame and variations are both
+- The `K`/`C` split is **not stored** — it is recovered from the `(frame, coordinates)` pairing (§6).
+- `jax` pytree registration makes `T3Tangent` `vmap`/`jit`-able; **the frame and coordinates are both
   leaves** (the same-frame guard is numerical, not identity), so the frame flows as traced data with no
   per-frame recompile (§7).
 
@@ -145,14 +145,14 @@ interchangeable, and a single object can carry more than one at once.
 |------|------|----------|-----------|------------|
 | **`C`** | frame / core stack | a batch of **T3 objects / base points** | **the cores** (every core) | everywhere; `= stack_shape` of a `TuckerTensorTrain`/`T3Frame` |
 | **`W`** | probe stack | a batch of **probe vectors** | **the probe vectors `ww` only** (not the cores) | probing (`probe_*`), `apply`/`entries` (there `W` = the vec/index batch) |
-| **`K`** | tangent stack | a batch of **tangent vectors sharing one frame** | **the variations only** (not the frame cores) | `T3Tangent` (`tangent_stack_shape`) |
+| **`K`** | tangent stack | a batch of **tangent vectors sharing one frame** | **the coordinates only** (not the frame cores) | `T3Tangent` (`tangent_stack_shape`) |
 
 Key facts:
 
 - **`C` is shared across `W` and `K`.** A probe stack `W` of probe vectors is applied to a `C`-batch
   of T3s → output carries both. A `K`-batch of tangents shares one `C`-batch of base points.
 - **`W` and `K` live on *different operands* than `C`.** `W` is only on `ww`; `K` is only on the
-  variation cores; `C` is only on the cores. This is exactly why a single `'...'` is not enough (§4):
+  coordinate cores; `C` is only on the cores. This is exactly why a single `'...'` is not enough (§4):
   `'...'` broadcasts a *shared* prefix, but `W`/`K` are present on a *subset* of operands.
 - In the **transpose** of probing, the probe stack and the tangent stack coincide: `K == W` (each
   probe residual becomes one tangent) — when `sum_over_probes=False`; setting it `True` sums `W` away.
@@ -173,7 +173,7 @@ Key facts:
 INNERMOST (adjacent to the indices). Extra stacks — probe `W`, tangent `K` — are OUTERMOST.**
 
 So the canonical orderings are:
-- variation cores: `K + C + core`
+- coordinate cores: `K + C + core`
 - forward probe / `apply` / `entries`: `W + C`
 - full probe of a `K`-stacked tangent: `W + K + C`
 - transpose non-summed: `K + C` (with `K == W`)
@@ -182,12 +182,12 @@ So the canonical orderings are:
 
 This is **the** reason for the convention, and the thing most worth internalizing.
 
-The bulk of the tangent/T3 operations combine a **frame** (carrying only `C`) with a **variation**
+The bulk of the tangent/T3 operations combine a **frame** (carrying only `C`) with a **coordinate**
 (carrying `K + C`, or `W + C`) using plain `'...'` einsums (`to_dense`, the gauge projections,
 `tv_project_t3_onto_tangent_space`, corewise linalg). numpy/jax `'...'` broadcasting is **right-aligned**.
 
 - With **frame-inner** (`C` innermost), `C` is the **trailing suffix** of `K + C`. So a `C`-stacked frame
-  core broadcasts cleanly under a `K + C`-stacked variation core: the trailing `C` axes align, and the
+  core broadcasts cleanly under a `K + C`-stacked coordinate core: the trailing `C` axes align, and the
   leading `K` axes are replicated **for free** — exactly the semantics "the one base point is shared
   by all `K` tangent vectors at it." Same for `W + C`.
 - With frame-*outer* (`C + K`), the trailing axes would be `K`, `C` would be the prefix, and the free
@@ -257,7 +257,7 @@ compiling every subscripts string in the library under virtual devices —
 ## 5. Heterogeneous-but-broadcastable tuples, and the backend/frontend split
 
 A subtle but pervasive pattern: a single T3's cores may have **different (but broadcastable) stacks**.
-The archetype is a **tangent term**: the frame cores carry `C`, but one variation core carries `K + C`.
+The archetype is a **tangent term**: the frame cores carry `C`, but one coordinate core carries `K + C`.
 Per §3 this is a *deliberate, valid* layout — frame-inner makes `C` the suffix of `K + C`, so the
 operation broadcasts the frame over `K`.
 
@@ -303,10 +303,10 @@ the coordinates' stack.* A base point's centers have the stack `C` exactly.
 
 **`T3FrameWeights` is frame-like, and follows the same rule.** A tangent metric
 ([`weighting.md`](weighting.md)) is one metric *per base point*, so it carries `C` — not `K + C` — even
-though it is *absorbed into* the variations. Where it batches and what it acts on are different questions;
+though it is *absorbed into* the coordinates. Where it batches and what it acts on are different questions;
 conflating them is what put an over-strict `K + C` stack check on the weight predicate until it was fixed.
-So pairing a weight with variations uses the trailing-suffix rule (`fv_weights_consistent`, blind to the
-frame like the variations themselves), and the tangent's weighted members enforce the exact
+So pairing a weight with coordinates uses the trailing-suffix rule (`fv_weights_consistent`, blind to the
+frame like the coordinates themselves), and the tangent's weighted members enforce the exact
 `weights.stack_shape == frame.stack_shape` wherever the frame is present.
 
 Because the split is not recoverable from a *bare tree of objects*, the two-axis stack/unstack (§ below)
@@ -341,9 +341,9 @@ can be `jit`/`vmap`/`grad`-ed:
 - `TuckerTensorTrain`, `T3Frame`: leaves = the cores (`x.data`), no aux.
 - **`T3BasePoint`, `T3Tangent`, `T3Cotangent`: the frame's cores AND the centers or coordinates are leaves** (no aux). Both the fixed frame and the moving
   tangent vector flow as traced data. Consequences:
-  - **`vmap` over a `T3Tangent` maps over *both* the frame and variation leaves.** For the
+  - **`vmap` over a `T3Tangent` maps over *both* the frame and coordinate leaves.** For the
     batch-of-tangents-sharing-one-frame picture (`vmap`-over-`K`, frame fixed), close the frame over and map
-    a function of the variations: `vmap(lambda v: f(T3Tangent(frame, v)))`. The `K`-stacked forward
+    a function of the coordinates: `vmap(lambda v: f(T3Tangent(frame, v)))`. The `K`-stacked forward
     probe does not use `vmap` internally — it uses the genuine 3-block (`W`,`K`,`C`) contractions (§4):
     consistent with the `contract` interpreter (the blessed mechanism for independent blocks), no
     Python `K` loop on the numpy path, and low-level einsums fold into XLA at least as well as a `vmap`
@@ -355,7 +355,7 @@ can be `jit`/`vmap`/`grad`-ed:
     cleanly.
   - **Payoff: NO per-frame recompile.** Because the frame is a leaf (traced data, not a compile-time aux
     constant), a tangent or `fitting.LocalModel` crossing a `jit` boundary compiles **once across all
-    bases** (`traces=1`) — you jit the frontend matvec directly. To grad *w.r.t. the variations only*,
+    bases** (`traces=1`) — you jit the frontend matvec directly. To grad *w.r.t. the coordinates only*,
     close the frame over; grad-w.r.t.-the-frame is also available (the frame is a leaf).
   - `T3Frame` / `T3Tangent` are `@dataclass(frozen=True, eq=False)`: value hash/eq on ndarray fields is
     ambiguous, so they stay identity-hashed — but the frame is a **leaf-bearing pytree node**, not
@@ -389,10 +389,10 @@ The naming scheme encodes axis layout — once you know it, the einsums read the
   grouped-block einsum signature; output is frame-inner (`W` outer, `C` inner).
 - **Paper ↔ code** (Appendix A of the T4S paper): `U` = `down_tucker_cores` (our `D`), `P` = `left_tt_cores`
   (`L`), `Q` = `right_tt_cores` (`R`), `O` (outer-orthogonal) = `up_tt_cores` (our `U`, up-orthogonal); `δU` =
-  `tucker_variations` (`V`), `δG` = `tt_variations` (`H`). The paper's `U` is our `D`
+  `tucker_coordinates` (`V`), `δG` = `tt_coordinates` (`H`). The paper's `U` is our `D`
   ([Four rank stores](frame_variations.md#four-rank-stores--and-why-excess-rank-is-inert)). The block letters
-  `W`/`K`/`C` are **deliberately disjoint** from these core/variation symbols, so `V` here means only the Tucker
-  variation and `G` only the TT core — **no overload**.
+  `W`/`K`/`C` are **deliberately disjoint** from these core/coordinate symbols, so `V` here means only the Tucker
+  coordinate and `G` only the TT core — **no overload**.
 
 ---
 
@@ -426,12 +426,12 @@ The naming scheme encodes axis layout — once you know it, the einsums read the
 |---|---|
 | The `'...'`-einsum ops (broadcast a frame over `K`/`W`) | `backend/algebra/t3_conversions.py` (`t3_to_dense`) + `backend/algebra/t3_operations.py` (`t3_broadcast_to_common_stack`), `backend/algebra/tv_operations.py` (`tv_to_dense/_t3`, gauge, `project_*`) |
 | The grouped-einsum interpreter (`W`/`K`/`C` group blocks) | `backend/base/contractions.py` (`contract`) |
-| Probing (2-block `W`,`C`; 3-block `W`,`K`,`C` for a tangent-stacked tangent — forward + transpose) | `backend/sampling/probing.py`, `frame_variations_format.py` (`T3Tangent.probe`, `T3Frame.probe_transpose`) |
+| Probing (2-block `W`,`C`; 3-block `W`,`K`,`C` for a tangent-stacked tangent — forward + transpose) | `backend/sampling/probing.py`, `tangent_vectors.py` (`T3Tangent.probe`, `T3Frame.probe_transpose`) |
 | Tree ↔ stacked-object (meaning 2) | `backend/algebra/stacking.py` |
-| Two-axis stack/unstack | `frame_variations_format.py` (`unstack_tangents`/`_frame`, `stack_*`) + `tv_operations.py` (`*_stack` backend fns) |
-| The `K`/`C` split + the pair check | `frame_variations_format.py` (`T3Tangent.validate`, `frame_stack_shape`/`tangent_stack_shape`/`stack_shape`) |
-| jax pytree registration + `vmap`/`jit` | bottom of `frame_variations_format.py` & `manifold.py`; `tests/test_dispatch.py` |
-| The validate/uniform-stack requirement | `tucker_tensor_train.py` (`validate`), `frame_variations_format.py` (`T3Frame.validate`/`T3Tangent.validate`) |
+| Two-axis stack/unstack | `tangent_vectors.py` (`unstack_tangents`/`_frame`, `stack_*`) + `tv_operations.py` (`*_stack` backend fns) |
+| The `K`/`C` split + the pair check | `tangent_vectors.py` (`T3Tangent.validate`, `frame_stack_shape`/`tangent_stack_shape`/`stack_shape`) |
+| jax pytree registration + `vmap`/`jit` | bottom of `tangent_vectors.py` & `manifold.py`; `tests/test_dispatch.py` |
+| The validate/uniform-stack requirement | `tucker_tensor_train.py` (`validate`), `tangent_vectors.py` (`T3Frame.validate`/`T3Tangent.validate`) |
 
 ---
 

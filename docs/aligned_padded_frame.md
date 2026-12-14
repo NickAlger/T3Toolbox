@@ -80,8 +80,8 @@ When the target ranks add nothing to `x_old`'s structure, the frame is `x_old`'s
 ### In the optimizers
 
 - `newton_cg(..., padded_from=x_old)` aligns with the misfit gradient at `x0` (options `padded_*`).
-  `start_frame=F` gives a frame directly; it is checked structurally and, in safe mode, for orthonormality and for
-  representing `x0`.
+  `start_base_point=P` gives the start directly, a base point of `x0`; it is checked structurally and, in safe mode,
+  for orthonormality and for representing `x0`.
 - `g0_reference='cone'` computes `‖Π_{T(F)} g(0)‖` at the frame `F` aligned with the misfit gradient at the zero
   tensor (options `cone_*`). It is like-for-like with the gradient norms the stop compares. A relative tolerance near
   `gtol_rel=1e-4` is the natural scale with it. `cone_max_passes=0` evaluates it at the zero tensor's hint-free

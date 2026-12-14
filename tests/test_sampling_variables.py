@@ -79,19 +79,19 @@ PROBLEMS = (('small', defs.small), ('tails, L and R ends differ', tails_one_axis
 def engine(problem, case, names, **extra):
     """The engine on the problem's frame and the case's input jets, with data, a block weight and both directions."""
     y, block = problem.blocks('probe', case)
-    arguments = dict(order=case.order, y=y, block_weight=block, variations=(problem.V, problem.H),
+    arguments = dict(order=case.order, y=y, block_weight=block, coordinates=(problem.V, problem.H),
                      core_directions=(problem.D_dot, problem.G_dot), centers=problem.centers)
     arguments.update(extra)
     return sv.sampling_variables('probe', problem.frame, problem.input_jets(case), names, **arguments)
 
 
-def reference(problem, case, name, variations=None, core_directions=None):
+def reference(problem, case, name, coordinates=None, core_directions=None):
     y, _ = problem.data('probe', case)
     block = problem.block_weight('probe', case)             # the reference takes the blocks themselves
-    variations = (problem.V, problem.H) if variations is None else variations
+    coordinates = (problem.V, problem.H) if coordinates is None else coordinates
     core_directions = (problem.D_dot, problem.G_dot) if core_directions is None else core_directions
     return getattr(sdef, name)('probe', problem.frame, problem.input_jets(case), None, case.order, y=y,
-                               block_weight=block, variations=variations, core_directions=core_directions,
+                               block_weight=block, coordinates=coordinates, core_directions=core_directions,
                                centers=problem.centers)
 
 
@@ -109,9 +109,9 @@ def stacked_core_directions(problem, seed=1):
             [np.stack([G, rng.standard_normal(G.shape)]) for G in problem.G_dot])
 
 
-def direction(variations, k):
+def direction(coordinates, k):
     """Direction ``k`` of a stack of directions."""
-    return [V[k] for V in variations[0]], [H[k] for H in variations[1]]
+    return [V[k] for V in coordinates[0]], [H[k] for H in coordinates[1]]
 
 
 def element(name, value, k, lead):
@@ -198,20 +198,20 @@ class TestTheDirectionStack(unittest.TestCase):
     def test_every_dot_name_with_two_directions(self):
         for problem_name, make in PROBLEMS:
             problem = make()
-            variations, core_directions = stacked_directions(problem), stacked_core_directions(problem)
+            coordinates, core_directions = stacked_directions(problem), stacked_core_directions(problem)
             for case in defs.JET_CASES:
-                got = dict(zip(DOT_NAMES, engine(problem, case, DOT_NAMES, variations=variations,
+                got = dict(zip(DOT_NAMES, engine(problem, case, DOT_NAMES, coordinates=coordinates,
                                                  core_directions=core_directions)))
                 lead = case.m + len(problem.W)
                 for k in range(2):
                     for name in DOT_NAMES:
-                        expected = reference(problem, case, name, variations=direction(variations, k),
+                        expected = reference(problem, case, name, coordinates=direction(coordinates, k),
                                              core_directions=direction(core_directions, k))
                         with self.subTest(problem=problem_name, jets=case.label, k=k, name=name):
                             for a, b in zip(arrays_of(element(name, got[name], k, lead)), arrays_of(expected)):
                                 self.assertLessEqual(defs.relative_error(a, b), TOL)
 
-    def test_the_variations_share_one_stack_of_directions(self):
+    def test_the_coordinates_share_one_stack_of_directions(self):
         """A size-1 ``K`` on one ``H[i]`` would broadcast silently in a contraction; a wrong count, or another
         ``C``, are caught at entry too, naming the operand."""
         problem = defs.small()
@@ -225,10 +225,10 @@ class TestTheDirectionStack(unittest.TestCase):
         for label, (V_, H_, pattern) in bad.items():
             with self.subTest(case=label):
                 with self.assertRaisesRegex(ValueError, 'the directions must share one stack of directions K'):
-                    sv.sampling_variables('probe', problem.frame, problem.ww, ('Jp',), variations=(V_, H_),
+                    sv.sampling_variables('probe', problem.frame, problem.ww, ('Jp',), coordinates=(V_, H_),
                                           centers=problem.centers)
                 with self.assertRaisesRegex(ValueError, pattern):
-                    sv.sampling_variables('probe', problem.frame, problem.ww, ('z',), variations=(V_, H_),
+                    sv.sampling_variables('probe', problem.frame, problem.ww, ('z',), coordinates=(V_, H_),
                                           centers=problem.centers)
         # the two forms of a direction share the one K of the call
         D_dot, G_dot = stacked_core_directions(problem)
@@ -239,17 +239,17 @@ class TestTheDirectionStack(unittest.TestCase):
             'no K on D_dot[0]':       (None, ([D_dot[0][0]] + D_dot[1:], G_dot), r'D_dot\[1\] has shape \(2, 3, 3\), '
                                                                                  r'where D_dot\[0\] gives K = \(\)'),
         }
-        for label, (variations, core_directions, pattern) in bad.items():
+        for label, (coordinates, core_directions, pattern) in bad.items():
             with self.subTest(case=label):
                 with self.assertRaisesRegex(ValueError, pattern):
-                    sv.sampling_variables('probe', problem.frame, problem.ww, ('z',), variations=variations,
+                    sv.sampling_variables('probe', problem.frame, problem.ww, ('z',), coordinates=coordinates,
                                           core_directions=core_directions, centers=problem.centers)
         # a held Jp must have the call's K (P12: its K is read and compared with the direction's at entry)
-        (Jp,) = sv.sampling_variables('probe', problem.frame, problem.ww, ('Jp',), variations=(V, H),
+        (Jp,) = sv.sampling_variables('probe', problem.frame, problem.ww, ('Jp',), coordinates=(V, H),
                                       centers=problem.centers)
         with self.assertRaisesRegex(ValueError, r'the held Jp has the stack of directions K = \(\), where the '
                                                 r'directions give K = \(2,\)'):
-            sv.sampling_variables('probe', problem.frame, problem.ww, ('Jp_norm_sq',), variations=(V, H),
+            sv.sampling_variables('probe', problem.frame, problem.ww, ('Jp_norm_sq',), coordinates=(V, H),
                                   held=sv.HeldVariables(Jp=tuple(a[:, 0] for a in Jp)), centers=problem.centers)
 
 
@@ -493,12 +493,12 @@ class TestNoSafetyMode(unittest.TestCase):
         y, block = problem.blocks('probe', case)
         sample = problem.input_jets(case)
         names = NAMES[1:]
-        variations, core_directions = stacked_directions(problem), stacked_core_directions(problem)
+        coordinates, core_directions = stacked_directions(problem), stacked_core_directions(problem)
         eager = sv.sampling_variables('probe', problem.frame, sample, names, order=case.order, y=y, block_weight=block,
-                                      variations=variations, core_directions=core_directions, centers=problem.centers)
-        jitted = jax.jit(lambda frame, sample, y, block, variations, core_directions, centers: sv.sampling_variables(
-            'probe', frame, sample, names, order=case.order, y=y, block_weight=block, variations=variations,
-            core_directions=core_directions, centers=centers))(problem.frame, sample, y, block, variations,
+                                      coordinates=coordinates, core_directions=core_directions, centers=problem.centers)
+        jitted = jax.jit(lambda frame, sample, y, block, coordinates, core_directions, centers: sv.sampling_variables(
+            'probe', frame, sample, names, order=case.order, y=y, block_weight=block, coordinates=coordinates,
+            core_directions=core_directions, centers=centers))(problem.frame, sample, y, block, coordinates,
                                                               core_directions, problem.centers)
         tol = 1e-12 if jnp.zeros(()).dtype == jnp.float64 else 1e-5
         for name, a, b in zip(names, eager, jitted):

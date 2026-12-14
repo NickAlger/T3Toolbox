@@ -41,7 +41,7 @@ A Tucker tensor train with `d` sites, numbered `0` to `d-1`, sampled at input ve
   `G = (L[0], ..., L[d-2], Hc[d-1])`, and the tensor is every `G[i]` over its `D[i]`. The right leg of
   `G[d-1] = Hc[d-1]` is bond `d` in the `R` basis, so `G`'s bond sizes `rG_i` are `rL_i` at bonds `0 .. d-1` and
   `rR_d` at bond `d`.
-- **A direction in the frame's form** is `variations = (V, H)`. `V[i]`, of shape `(nU_i, N_i)`, sits under `U[i]`
+- **A direction in the frame's form** is `coordinates = (V, H)`. `V[i]`, of shape `(nU_i, N_i)`, sits under `U[i]`
   in place of `D[i]`. `H[i]`, of shape `(rL_i, nD_i, rR_(i+1))`, sits over `D[i]`, with `L` cores to its left and
   `R` cores to its right.
 - **A direction in the raw form** is `core_directions = (D_dot, G_dot)`, with the shapes of `D` and `G`: the
@@ -181,7 +181,7 @@ The start values `b_left` and `b_right` are the boundary vectors of the two end 
 A dotted variable is a sum of terms. In each term the direction sits at one site of the contracted side, and
 the sum is over that site.
 
-**The frame's form, `variations = (V, H)`.** At its site the direction is `H` over the `D` core, or `U` over `V`
+**The frame's form, `coordinates = (V, H)`.** At its site the direction is `H` over the `D` core, or `U` over `V`
 in place of the `D` core. The TT cores to its left are `L` cores and those to its right are `R` cores.
 
 | Variable | Recurrence | As a subnetwork |
@@ -257,7 +257,7 @@ A tilde-dot variable is the derivative of its tilde variable along the raw direc
 | `Jp_norm_sq` | `<Jp, M Jp>` | |
 | `V_tilde[i]` | corner coefficient of `V_term(eta_tilde[i], w[i]) + V_term(eta[i], w_tilde[i])` | a block with the shape of `V[i]`: the whole network with the leaf core under `U[i]` taken out, and the seed in place of one input, which may be input `i` |
 | `H_tilde[i]` | corner coefficient of `H_term(mu_tilde[i], xi[i], nu[i+1]) + H_term(mu[i], xi_tilde[i], nu[i+1]) + H_term(mu[i], xi[i], nu_tilde[i+1])` | a block with the shape of `H[i]`: the whole network with the TT core of site `i` taken out, and the seed in place of one input |
-| `g` | `(V_tilde, H_tilde)` | the gradient of `f` with respect to the frame's variation cores, before any gauge projection |
+| `g` | `(V_tilde, H_tilde)` | the gradient of `f` with respect to the frame's coordinate cores, before any gauge projection |
 | `V_tilde_dot[i]` | corner coefficient of `V_term(eta_D_tilde_dot[i], w[i]) + V_term(eta_D_dot[i], w_tilde[i])` | a block with the shape of `D[i]`: the network at the base point with `D[i]` taken out, the direction at one site and the seed in place of one input |
 | `H_tilde_dot[i]` | corner coefficient of nine `H_term`s of `mu[i]`, `xi[i]`, `nu_L[i+1]`: the tilde on one of the three and the dot on one of the three | a block with the shape of `G[i]`: the network at the base point with `G[i]` taken out, the direction at one site and the seed in place of one input |
 | `Kp` | `(V_tilde_dot, H_tilde_dot)` | the second derivative of `<seed, z>` in the base point's cores, applied to `core_directions`: the curvature part of the exact Hessian |

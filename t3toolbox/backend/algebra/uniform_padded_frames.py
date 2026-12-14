@@ -48,8 +48,8 @@ __all__ = [
 ]
 
 UFrameData = ufv_operations.UFrameData   # in a block layout nU = nD and rL = rR
-UVariationsData = typ.Tuple[NDArray, NDArray, typ.Tuple[int, ...], typ.Tuple[NDArray, NDArray, NDArray, NDArray]]
-#   V (d,)+C+(nU, N), H (d,)+C+(rL, nD, rR), shape, variation masks; only V, H are read (masked with the frame's own masks)
+UCoordinatesData = typ.Tuple[NDArray, NDArray, typ.Tuple[int, ...], typ.Tuple[NDArray, NDArray, NDArray, NDArray]]
+#   V (d,)+C+(nU, N), H (d,)+C+(rL, nD, rR), shape, coordinate masks; only V, H are read (masked with the frame's own masks)
 
 
 def _rank_array(
@@ -255,8 +255,8 @@ def ufv_padded_frame(
 
 
 def ufv_padded_centers(
-        old_variations:  typ.Optional[UVariationsData],   # the old point's centers as variations .data (Vc_sc, Hc_sc,
-                                                          #   shape, variation masks), the second result of
+        old_coordinates: typ.Optional[UCoordinatesData],  # the old point's centers as coordinates .data (Vc_sc, Hc_sc,
+                                                          #   shape, coordinate masks), the second result of
                                                           #   ut3_orthogonal_representations; None: the zero tensor
         frame_data:      UFrameData,                      # a padded frame of the old one: block layout, or compacted
 ) -> typ.Tuple[
@@ -291,22 +291,22 @@ def ufv_padded_centers(
     """
     xnp, _, _ = get_backend(True, tree_contains_jax(frame_data[:4]))
     dtype = frame_data[0].dtype
-    shapes = ufv_operations.ufv_variation_shapes(frame_data)
-    if old_variations is None:
+    shapes = ufv_operations.ufv_coordinate_shapes(frame_data)
+    if old_coordinates is None:
         return tuple(xnp.zeros(s, dtype=dtype) for s in shapes)
-    require_concrete_masks(*old_variations[3])
+    require_concrete_masks(*old_coordinates[3])
     require_concrete_masks(*frame_data[5])
     first = lambda m: np.argsort(~np.asarray(m, dtype=bool), axis=-1, kind='stable')    # real slots first
     place = lambda m: np.argsort(first(m), axis=-1, kind='stable')                     # and back, at m's real slots
     take = lambda A, index, axis: xnp.take_along_axis(A, xnp.asarray(index), axis=axis)
     a3, b3, c3 = (lambda i: i[..., :, None, None]), (lambda i: i[..., None, :, None]), (lambda i: i[..., None, None, :])
-    down, up, left, right = old_variations[3]
-    V, H = ufv_masking.ufv_apply_variations_masks(old_variations)
+    down, up, left, right = old_coordinates[3]
+    V, H = ufv_masking.ufv_apply_coordinates_masks(old_coordinates)
     V = take(V, first(up)[..., :, None], -2)
     H = take(take(take(H, a3(first(left)), -3), b3(first(down)), -2), c3(first(right)), -1)
     V = linalg.pad_or_truncate(V, [(0, 0)] * (V.ndim - 2) + [(0, t - a) for t, a in zip(shapes[0][-2:], V.shape[-2:])])
     H = linalg.pad_or_truncate(H, [(0, 0)] * (H.ndim - 3) + [(0, t - a) for t, a in zip(shapes[1][-3:], H.shape[-3:])])
-    down, up, left, right = ufv_masking.ufv_variation_masks(frame_data[5])
+    down, up, left, right = ufv_masking.ufv_coordinate_masks(frame_data[5])
     V = take(V, place(up)[..., :, None], -2)
     H = take(take(take(H, a3(place(left)), -3), b3(place(down)), -2), c3(place(right)), -1)
     return xnp.asarray(V, dtype=dtype), xnp.asarray(H, dtype=dtype)
@@ -417,7 +417,7 @@ def _u_content_d(
 
 
 def _u_up_messages(
-        VP:  NDArray,   # (d,)+C+(Ka, N): the variations' completion rows
+        VP:  NDArray,   # (d,)+C+(Ka, N): the coordinates' completion rows
         D:   NDArray,   # (d,)+C+(nT, N)
 ) -> typ.Tuple[
     NDArray,   # PhiU. (d,)+C+(Ka, nT)
@@ -583,7 +583,7 @@ def _end_core(
 
 
 def _utv_align_kernel(
-        dynamic:   typ.Tuple[NDArray, ...],   # partition_static's dynamic leaves: the supercores and the variations
+        dynamic:   typ.Tuple[NDArray, ...],   # partition_static's dynamic leaves: the supercores and the coordinates
         skeleton:  StaticSkeleton,            # the rest: shape, masks, row masks, pins, selections, group tables
         split:     typ.Tuple[int, int],       # (Na, Rb), static
         update:    typ.Tuple[str, ...],       # static: the stores updated (canonical letters); the rest transported
@@ -611,7 +611,7 @@ def _utv_align_kernel(
     zeros = lambda *s: xnp.zeros(s, dtype=dtype)
 
     D, U, L, R = ufv_masking.ufv_apply_frame_masks((D, U, L, R, shape, masks))            # masked once
-    V, H = ufv_masking.ufv_apply_variations_masks((V, H, shape, ufv_masking.ufv_variation_masks(masks)))
+    V, H = ufv_masking.ufv_apply_coordinates_masks((V, H, shape, ufv_masking.ufv_coordinate_masks(masks)))
 
     # -- step 1: far-side messages at the old frames
     PhiU, XiU = _u_up_messages(V[..., Na:, :], D)
@@ -680,7 +680,7 @@ def _utv_align_kernel(
 
 def utv_align_padded_frame(
         frame_data:       UFrameData,                                        # block layout, any mask pattern in either block
-        variations_data:  UVariationsData,                                   # a tangent vector at `frame_data`
+        coordinates_data: UCoordinatesData,                                  # a tangent vector at `frame_data`
         split:            typ.Tuple[int, int],                               # (Na, Rb), static
 
         tucker_ranks:     typ.Optional[typ.Union[typ.Sequence[int], NDArray]] = None,   # len=d or HOST int (d,)+C; None = the frame's own
@@ -695,7 +695,7 @@ def utv_align_padded_frame(
     """One alignment step in block layout: the uniform twin of ``padded_frames.tv_align_padded_frame``."""
     update = _update_stores(update)
     D, U, L, R, shape, masks = frame_data
-    V, H = variations_data[0], variations_data[1]
+    V, H = coordinates_data[0], coordinates_data[1]
     require_concrete_masks(*masks)
     mD, mU, mL, mR = (np.asarray(m, dtype=bool) for m in masks)
     shape = tuple(int(n) for n in shape)
@@ -706,7 +706,7 @@ def utv_align_padded_frame(
     Na, Rb = (int(w) for w in split)
     core = (d,) + C + (rT, nT, rT)
     for name, A, want in (('down', D, (d,) + C + (nT, N)), ('up', U, core), ('left', L, core), ('right', R, core),
-                          ('tucker variations', V, (d,) + C + (nT, N)), ('tt variations', H, core),
+                          ('tucker coordinates', V, (d,) + C + (nT, N)), ('tt coordinates', H, core),
                           ('down mask', mD, (d,) + C + (nT,)), ('up mask', mU, (d,) + C + (nT,)),
                           ('left mask', mL, (d + 1,) + C + (rT,)), ('right mask', mR, (d + 1,) + C + (rT,))):
         if tuple(A.shape) != want:
@@ -947,7 +947,7 @@ def _ufv_aligned_loop_kernel(
         dynamic:   typ.Tuple,   # partition_static's dynamic leaves of (old frame data, hint)
         tol:       typ.Any,     # the stop threshold (traced under jit)
         skeleton:  StaticSkeleton,   # the rest of (old frame data, hint)
-        project:   typ.Callable,     # project(frame_data, hint) -> variations (module-level under jit)
+        project:   typ.Callable,     # project(frame_data, hint) -> coordinates (module-level under jit)
         schedule:  typ.Tuple,   # (working ranks, target ranks, sharing, seed, n_over, max_passes, alternate, level_widths), hashable
         use_jit:   bool,        # True: inside jax.jit (lax loops); False: Python loops, eager
 
@@ -1000,7 +1000,7 @@ def ufv_aligned_padded_frame(
         tucker_ranks:        typ.Union[typ.Sequence[int], NDArray],   # len=d or HOST int (d,)+C, target
         tt_ranks:            typ.Union[typ.Sequence[int], NDArray],   # len=d+1 or HOST int (d+1,)+C, target
         hint:                typ.Any,                                 # opaque: handed to `project` unread
-        project:             typ.Callable,                            # project(frame_data, hint) -> UVariationsData (or the bare (V, H) pair); traceable and module-level under use_jit
+        project:             typ.Callable,                            # project(frame_data, hint) -> UCoordinatesData (or the bare (V, H) pair); traceable and module-level under use_jit
         level_widths:        typ.Tuple[int, int, int, int],           # (WD, WU, WL, WR): the compaction widths (the level's frame)
 
         sharing:             typ.Optional[typ.Sequence] = None,       # len=d group labels; None = unshared

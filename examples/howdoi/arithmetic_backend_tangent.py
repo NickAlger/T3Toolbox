@@ -5,7 +5,7 @@ https://nickalger.github.io/T3Toolbox/howdoi/arithmetic.html
 (source: docs/howdoi/arithmetic.md). GENERATED from that page; edit the page, not this file.
 """
 
-# --- Ragged variations ---
+# --- Ragged coordinates ---
 
 import numpy as np
 import t3toolbox as t3t

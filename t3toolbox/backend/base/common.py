@@ -561,7 +561,7 @@ class ExplicitEquality:
     The library's equality rule (ruled 2026-08-24): **hash/eq belongs to the
     jit-cache-key objects only** (the aux_data family -- mask holders, geometries, sampling kinds --
     which hash by VALUE because their equality decides compiled-program reuse). Every runtime
-    array-carrying class (trains, weights, frames, variations, tangents) instead REFUSES ``==``:
+    array-carrying class (trains, weights, frames, coordinates, tangents) instead REFUSES ``==``:
     the arithmetic dunders act on the represented mathematical objects, but Python's ``==`` carries
     container/hashing/bool obligations no float-representation equality can honestly satisfy --
     exact mathematical equality is not a well-posed float predicate for implicit representations
@@ -812,7 +812,7 @@ def require_concrete_masks(
     ``docs/contributor/uniform_pytree_composition.md``.
 
     Infrastructure, not part of the ``ut3_*`` family (``docs/naming_conventions.md``): it guards the mask
-    representation itself, so it serves every uniform object -- plain, frame, variations, and weights.
+    representation itself, so it serves every uniform object -- plain, frame, coordinates, and weights.
     """
     if not jax_available:
         return
@@ -877,7 +877,7 @@ def require_pads_cover(
 
 
 def _supercore_real_slots(
-        apply_masks:  typ.Callable,                # ut3_apply_masks, ufv_apply_frame_masks or ufv_apply_variations_masks
+        apply_masks:  typ.Callable,                # ut3_apply_masks, ufv_apply_frame_masks or ufv_apply_coordinates_masks
         supercores:   typ.Sequence[NDArray],       # the supercores (numpy, jax or tracers: only their shapes are read)
         statics:      typ.Tuple,                   # (shape, masks): the rest of the .data that apply_masks takes
 ) -> typ.Tuple[NDArray, ...]:                      # HOST bool, one per supercore, its shape: True on the real slots

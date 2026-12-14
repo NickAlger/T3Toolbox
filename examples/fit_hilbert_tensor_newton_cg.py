@@ -1,7 +1,7 @@
 """Fit a Tucker tensor train to sampled "apply" probes of a Hilbert tensor.
 
 A worked example of Riemannian fixed-rank optimization with the *verified ragged* modules of
-T3Toolbox (``tucker_tensor_train``, ``frame_variations_format``, ``manifold`` + their backends).
+T3Toolbox (``tucker_tensor_train``, ``tangent_vectors``, ``manifold`` + their backends).
 
 The problem
 -----------
@@ -78,6 +78,7 @@ import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.manifold as t3m
+import t3toolbox.tangent_vectors as bvf
 import t3toolbox.fitting as fitting
 
 
@@ -153,7 +154,7 @@ def _tangent_cg(H, rhs, frame, tol, maxiter):
 
     H is symmetric positive-semidefinite (Gauss-Newton), so CG is safe; we stop early on the forcing-term
     tolerance ``tol`` on the residual's norm (the "inexact" Newton solve)."""
-    x = t3m.T3Tangent.zeros(frame)
+    x = bvf.T3Tangent.zeros(frame)
     res = rhs                                  # residual = rhs - H(0) = rhs, a covector
     z = t3m.MANIFOLD.riesz(res)                # its preconditioned vector: the Riesz map, once per iteration
     p = z

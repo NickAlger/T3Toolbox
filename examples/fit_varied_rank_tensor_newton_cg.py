@@ -57,6 +57,7 @@ import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.manifold as t3m
+import t3toolbox.tangent_vectors as bvf
 import t3toolbox.fitting as fitting
 
 
@@ -142,7 +143,7 @@ def apply_operator(ww):
 def _tangent_cg(H, rhs, frame, tol, maxiter):
     """Solve the Newton system H x = rhs (H: vectors to covectors, rhs a covector) in the tangent space at ``frame``
     by CG preconditioned by the Riesz map (symmetric PSD Gauss-Newton, inexact stop)."""
-    x = t3m.T3Tangent.zeros(frame)
+    x = bvf.T3Tangent.zeros(frame)
     res = rhs                                  # residual = rhs - H(0) = rhs, a covector
     z = t3m.MANIFOLD.riesz(res)                # its preconditioned vector: the Riesz map, once per iteration
     p = z

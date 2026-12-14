@@ -234,12 +234,12 @@ class _CorewiseCoordinates(common.ExplicitEquality):
     @classmethod
     def zeros(
             cls,
-            x:            't3.TuckerTensorTrain',     # the point: its core shapes, stack C
-            stack_shape:  typ.Tuple[int, ...] = (),   # K
+            x:                    't3.TuckerTensorTrain',    # the point: its core shapes, stack C
+            tangent_stack_shape:  typ.Tuple[int, ...] = (),  # K
     ):
         """Zero arrays of the shapes of ``x``'s cores, with the stack ``K + C`` (numpy or jax as ``x``)."""
-        full = tuple(stack_shape) + tuple(x.stack_shape)
-        return cls(fv_operations.fv_variations_zeros(_core_shapes(x.data), full, tree_contains_jax(x.data)))
+        full = tuple(tangent_stack_shape) + tuple(x.stack_shape)
+        return cls(fv_operations.fv_coordinates_zeros(_core_shapes(x.data), full, tree_contains_jax(x.data)))
 
     def to_vector(self) -> NDArray:
         """The arrays flattened to one vector, ``dB`` then ``dG``, in the layout of ``x.to_vector()``;
@@ -249,14 +249,14 @@ class _CorewiseCoordinates(common.ExplicitEquality):
     @classmethod
     def from_vector(
             cls,
-            flat:         NDArray,                    # shape=(n,), from to_vector
-            x:            't3.TuckerTensorTrain',     # the point: its core shapes, stack C
-            stack_shape:  typ.Tuple[int, ...] = (),   # K
+            flat:                 NDArray,                   # shape=(n,), from to_vector
+            x:                    't3.TuckerTensorTrain',    # the point: its core shapes, stack C
+            tangent_stack_shape:  typ.Tuple[int, ...] = (),  # K
     ):
         """The arrays of the shapes of ``x``'s cores, stack ``K + C``, from one flat vector; the inverse of
         :py:meth:`to_vector`."""
-        full = tuple(stack_shape) + tuple(x.stack_shape)
-        return cls(fv_operations.fv_variations_from_vector(flat, _core_shapes(x.data), stack_shape=full))
+        full = tuple(tangent_stack_shape) + tuple(x.stack_shape)
+        return cls(fv_operations.fv_coordinates_from_vector(flat, _core_shapes(x.data), stack_shape=full))
 
     def save(self, file) -> None:
         """Save the arrays to a ``.npz`` file (load with :py:meth:`load`)."""
@@ -483,7 +483,7 @@ class _UniformCorewiseCoordinates(common.ExplicitEquality):
     def _variations(self) -> typ.Tuple:   # (dB, dG, shape, the slot masks over S), for the backend
         tkm, ttm = self.masks.data
         return (self.coordinates[0], self.coordinates[1], self.shape, ufv_masking._masks_over_stack(
-            ufv_masking.ufv_variation_masks((tkm, tkm, ttm, ttm)), tuple(tkm.shape[1:-1]), self.stack_shape))
+            ufv_masking.ufv_coordinate_masks((tkm, tkm, ttm, ttm)), tuple(tkm.shape[1:-1]), self.stack_shape))
 
     def __repr__(self) -> str:
         dB, dG = self.coordinates
@@ -570,11 +570,11 @@ class _UniformCorewiseCoordinates(common.ExplicitEquality):
     @classmethod
     def zeros(
             cls,
-            x:            'ut3.UniformTuckerTensorTrain',   # the point
-            stack_shape:  typ.Tuple[int, ...] = (),         # K
+            x:                    'ut3.UniformTuckerTensorTrain',  # the point
+            tangent_stack_shape:  typ.Tuple[int, ...] = (),        # K
     ):
         """Zero supercores of the padded shapes of ``x``'s, with the stack ``K + C`` and ``x``'s masks."""
-        full = (x.d,) + tuple(stack_shape) + tuple(x.stack_shape)
+        full = (x.d,) + tuple(tangent_stack_shape) + tuple(x.stack_shape)
         xnp, _, _ = common.get_backend(True, tree_contains_jax(x.supercores))
         return cls((xnp.zeros(full + (x.n, x.N)), xnp.zeros(full + (x.r, x.n, x.r))), x.shape, x.masks)
 

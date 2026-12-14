@@ -190,7 +190,7 @@ True True
 ```
 
 A freshly padded shared point has exactly-zero new spectrum levels (the tied Tucker channel is
-momentarily gated; the escape runs through the TT variations within the first steps), which is why
+momentarily gated; the escape runs through the TT coordinates within the first steps), which is why
 full shared rank is never enforced anywhere. The reference above matters doubly here: with the old
 warm-start reference the fit stalled at the target level and continuation over-grew. The default zero
 reference is taken at the zero tensor of the **group** ranks, in the shared geometry (one Haar factor per

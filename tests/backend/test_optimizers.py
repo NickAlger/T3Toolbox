@@ -466,7 +466,7 @@ class TestBackendOptimizers(unittest.TestCase):
         # --- the default on the manifold: the zero reference, at the canonical zero-point frame ---
         zero = run()
         geom = pm.geom
-        F0, _ = geom.zero_point_frame(pm.local_model(x0).frame)
+        F0, _ = geom.zero_base_point(pm.local_model(x0).frame)
         from t3toolbox.backend.algebra import tv_operations as tvo          # dense: the ambient gradient at 0 is
         A0 = -sum(np.einsum(','.join('w' + 'abc'[j] for j in range(3)) + '->' + 'abc',   # -sum_i sum_w y_i (x) ww_(j!=i)
                             *[data[i] if j == i else ww[j] for j in range(3)]) for i in range(3))
@@ -1222,17 +1222,12 @@ class TestProblemContracts(unittest.TestCase):
                                places=8)
         self.assertNotAlmostEqual(float(problem.objective(x.data)), truth, places=3)
 
-    def test_centers_need_their_frame(self):
-        """A given start is a base point: centers= without frame=, or frame= without centers=, raises (structural);
-        with the frame they belong to, the model is the geom.base_point model."""
+    def test_a_given_base_point(self):
+        """A given start is a base point (frame, centers): the model at geom.base_point(x) is the default model."""
         problem, ww, b = self._problem()
         x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 2, 2), (1, 2, 2, 1))
         frame, centers = problem.geom.base_point(x.data)
-        with self.assertRaises(ValueError):
-            problem.local_model(x.data, centers=centers)
-        with self.assertRaises(ValueError):
-            problem.local_model(x.data, frame=frame)
-        self.assertEqual(float(problem.local_model(x.data, frame=frame, centers=centers).objective),
+        self.assertEqual(float(problem.local_model(x.data, base_point=(frame, centers)).objective),
                          float(problem.local_model(x.data).objective))
 
     def test_regularized_objective_exact_at_a_raw_point(self):
@@ -1276,7 +1271,7 @@ class TestOracleSeam(unittest.TestCase):
         if reg is not None:
             g = cw.corewise_add(g, reg.gradient(geom, frame, centers, aux=aux))
             f = f + reg.value(geom, geom.point_cores(frame, centers))
-        (q,), _ = oracle.query(frame, batch, ('Jp_norm_sq',), centers=centers, variations=geom.riesz(frame, g, aux=aux))
+        (q,), _ = oracle.query(frame, batch, ('Jp_norm_sq',), centers=centers, coordinates=geom.riesz(frame, g, aux=aux))
         if reg is not None:
             q = q + reg.quadratic(geom, frame, g, aux=aux)
         return (frame, centers), aux, g, q, f
@@ -1309,7 +1304,7 @@ class TestOracleSeam(unittest.TestCase):
                  'mc_sgd': ['geom', 'oracle', 'batch', 'x0', 'rng', 'batch_size', 'regularizer', 'draw'],
                  'adam': ['geom', 'oracle', 'batch', 'x0', 'rng', 'batch_size', 'regularizer', 'draw'],
                  'local_model': ['geom', 'oracle', 'batch', 'x_cores', 'regularizer', 'hessian', 'curvature_damping',
-                                 'frame', 'centers'],
+                                 'base_point'],
                  'point_objective': ['geom', 'oracle', 'batch', 'x_cores', 'regularizer'],
                  'padded_start': ['geom', 'oracle', 'batch', 'x0', 'x_old'],
                  'flat_draw': ['batch', 'batch_size']}
@@ -1507,8 +1502,8 @@ class TestOracleSeam(unittest.TestCase):
                             self.assertTrue(ran, name)
                             self.assertEqual(ran & plain, set(), name)
         frame, centers = bgeo.ManifoldGeometryOps().base_point(x.data)
-        lm = F.fit(bgeo.ManifoldGeometryOps(), 'probe', ww, data['probe'][1]).local_model(x.data, frame=frame,
-                                                                                          centers=centers)
+        lm = F.fit(bgeo.ManifoldGeometryOps(), 'probe', ww, data['probe'][1]).local_model(x.data,
+                                                                                          base_point=(frame, centers))
         self.assertEqual(lm.held.keys(), ('xi', 'mu', 'nu', 'eta', 'r'))
         self.assertEqual(set(self._rules_run(lambda: lm.hvp(lm.gradient))) & plain, set())
 
@@ -1526,9 +1521,8 @@ class TestOracleSeam(unittest.TestCase):
         frame, centers, _ = fit.padded_start(x_pad, x_old.data, max_passes=2)
         cases = [('corewise point', fit.with_(geom=bgeo.CorewiseGeometryOps()), x.data, {}),
                  ('base_point(x)', fit, x.data, {}),
-                 ('a given base point', fit, x.data, dict(zip(('frame', 'centers'),
-                                                             bgeo.ManifoldGeometryOps().base_point(x.data)))),
-                 ('padded start, its centers', fit, x_pad, dict(frame=frame, centers=centers))]
+                 ('a given base point', fit, x.data, dict(base_point=bgeo.ManifoldGeometryOps().base_point(x.data))),
+                 ('padded start, its centers', fit, x_pad, dict(base_point=(frame, centers)))]
         for name, f_, xc, kw in cases:
             with self.subTest(case=name):
                 lm = f_.local_model(xc, **kw)

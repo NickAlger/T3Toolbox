@@ -204,22 +204,22 @@ class TestTuckerTensorTrain(unittest.TestCase):
                 is_minimal = is_minimal and tt_ranks[0] == 1
                 is_minimal = is_minimal and tt_ranks[-1] == 1
 
-                self.assertEqual(is_minimal,            x.has_minimal_ranks)
-                self.assertEqual(MIN_STRUCTURE[1:3],    x.minimal_ranks)
+                self.assertEqual(is_minimal,            x.has_minimal_ranks())
+                self.assertEqual(MIN_STRUCTURE[1:3],    x.minimal_ranks())
 
     def test_has_numerically_minimal_ranks(self):
         np.random.seed(0)
         # a full-rank random tensor is both structurally and numerically minimal
         x = t3.TuckerTensorTrain.randn((6, 7, 5), (2, 2, 2), (1, 2, 2, 1))
-        self.assertTrue(x.has_minimal_ranks)
+        self.assertTrue(x.has_minimal_ranks())
         self.assertTrue(x.has_numerically_minimal_ranks())
         # padding a Tucker rank makes it structurally non-minimal -> the structural short-circuit -> False
         xbig = x.resize((6, 7, 5), (3, 2, 2), (1, 2, 2, 1))
-        self.assertFalse(xbig.has_minimal_ranks)
+        self.assertFalse(xbig.has_minimal_ranks())
         self.assertFalse(xbig.has_numerically_minimal_ranks())
         # a t3svd'd (no-truncation) tensor is numerically minimal; its ranks survive a re-svd
         x2 = xbig.t3svd()[0]
-        self.assertTrue(x2.has_minimal_ranks)
+        self.assertTrue(x2.has_minimal_ranks())
         self.assertTrue(x2.has_numerically_minimal_ranks())
 
     def test_continuation_ranks(self):
@@ -2702,11 +2702,11 @@ class TestTuckerTensorTrain(unittest.TestCase):
                 with self.subTest(shape=shape, max_tucker=MAX_TK, max_tt=MAX_TT):
                     x2, _, _ = x.t3svd(max_tucker_ranks=MAX_TK, max_tt_ranks=MAX_TT)  # left-orth, maybe non-min
                     rl = x2.rank_adjustment_sweep('right_to_left')    # left-orth input -> R->L minimizes
-                    self.assertTrue(rl.has_minimal_ranks)
+                    self.assertTrue(rl.has_minimal_ranks())
                     self.assertTrue(rl.is_right_orthogonal().all())
                     self.check_relerr(x2.to_dense(), rl.to_dense())   # lossless
                     both = rl.rank_adjustment_sweep('left_to_right')  # right-orth input -> L->R -> minimal left-orth
-                    self.assertTrue(both.has_minimal_ranks)
+                    self.assertTrue(both.has_minimal_ranks())
                     self.assertTrue(both.is_left_orthogonal().all())
                     self.check_relerr(x2.to_dense(), both.to_dense())
         with self.assertRaises(ValueError):
@@ -2724,7 +2724,7 @@ class TestTuckerTensorTrain(unittest.TestCase):
             x = t3.TuckerTensorTrain.randn(shape, tr, ttr)
             x2, _, _ = x.t3svd()
             with self.subTest(shape=shape, tucker=tr, tt=ttr):
-                self.assertTrue(x2.has_minimal_ranks)  # no-truncation t3svd IS minimal
+                self.assertTrue(x2.has_minimal_ranks())  # no-truncation t3svd IS minimal
                 self.assertTrue(x2.is_left_orthogonal().all())
                 self.check_relerr(x.to_dense(), x2.to_dense())
 
@@ -3147,6 +3147,7 @@ class TestEntriesIndexSemantics(unittest.TestCase):
         # Review 2026-08-22 (C8): the unstacked apply/entries residual is a bare float; the tangent and
         # corewise transposes used to die on `c[..., None]` (the ambient twin's doctest passes 1.7).
         import t3toolbox.manifold as t3m
+        import t3toolbox.tangent_vectors as bvf
         np.random.seed(12)
         x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
         ww = tuple(np.random.randn(n) for n in x.shape)
@@ -3156,8 +3157,8 @@ class TestEntriesIndexSemantics(unittest.TestCase):
             with self.subTest(type=type(c).__name__):
                 ga = x.apply_corewise_transpose(ww, c=c, sum_over_samples=False).coordinates
                 ge = x.entries_corewise_transpose(tuple(idx), c=c, sum_over_samples=False).coordinates
-                ta = t3m.T3Frame.apply_transpose(frame, ww, c=c, sum_over_samples=False)
-                te = t3m.T3Frame.entries_transpose(frame, tuple(idx), c=c, sum_over_samples=False)
+                ta = bvf.T3Frame.apply_transpose(frame, ww, c=c, sum_over_samples=False)
+                te = bvf.T3Frame.entries_transpose(frame, tuple(idx), c=c, sum_over_samples=False)
                 ref = x.apply_corewise_transpose(ww, c=np.asarray(1.7), sum_over_samples=False).coordinates
                 for a, b in zip(ga[0] + ga[1], ref[0] + ref[1]):
                     self.assertLess(norm(np.asarray(a) - np.asarray(b)), 1e-12)
@@ -3218,7 +3219,7 @@ class TestRankAdjustmentSweepTuckerAboveModeSize(unittest.TestCase):
         np.random.seed(51)
         x = t3.TuckerTensorTrain.randn((13, 14, 15, 16), (4, 99, 6, 7), (1, 4, 9, 7, 1))
         y = x.rank_adjustment_sweep('right_to_left').rank_adjustment_sweep('left_to_right')
-        self.assertTrue(y.has_minimal_ranks, (y.tucker_ranks, y.tt_ranks))
+        self.assertTrue(y.has_minimal_ranks(), (y.tucker_ranks, y.tt_ranks))
         self.assertLess(norm(np.asarray(y.to_dense()) - np.asarray(x.to_dense())) / norm(np.asarray(x.to_dense())), 1e-12)
         # and the conditional orthogonality claim: a t3svd input gives a fully right-orthogonal result
         xs, _, _ = x.t3svd()

@@ -21,20 +21,20 @@ Everything below is importable directly from ``t3toolbox``.
   (supercores + masks) mirror; its masks holder :py:class:`~t3toolbox.uniform_tucker_tensor_train.UT3Masks`
   is module-level (not at the root).
 
-**Frames, variations, tangents**
+**Frames, coordinates, tangents**
 
-- :py:class:`~t3toolbox.frame_variations_format.T3Frame` -- the orthonormal cores at a point;
-  :py:class:`~t3toolbox.frame_variations_format.T3BasePoint` -- a point with its frame and centers;
-  :py:func:`~t3toolbox.frame_variations_format.t3_orthogonal_representations` -- the base point of a T3;
-  :py:func:`~t3toolbox.frame_variations_format.t3svd_orthogonal_representations` -- the same in
+- :py:class:`~t3toolbox.tangent_vectors.T3Frame` -- the orthonormal cores at a point;
+  :py:class:`~t3toolbox.tangent_vectors.T3BasePoint` -- a point with its frame and centers;
+  :py:func:`~t3toolbox.tangent_vectors.t3_orthogonal_representations` -- the base point of a T3;
+  :py:func:`~t3toolbox.tangent_vectors.t3svd_orthogonal_representations` -- the same in
   the T3-SVD gauge together with its singular values (what a singular-value metric pairs with).
-- :py:class:`~t3toolbox.frame_variations_format.T3Tangent` -- a tangent vector: a frame and coordinates;
-  :py:class:`~t3toolbox.frame_variations_format.T3Cotangent` -- a covector at a frame.
-- :py:class:`~t3toolbox.uniform_frame_variations_format.UT3Frame`,
-  :py:class:`~t3toolbox.uniform_frame_variations_format.UT3BasePoint`,
-  :py:class:`~t3toolbox.uniform_frame_variations_format.UT3Tangent`,
-  :py:class:`~t3toolbox.uniform_frame_variations_format.UT3Cotangent`,
-  :py:func:`~t3toolbox.uniform_frame_variations_format.ut3_orthogonal_representations` -- the uniform mirrors.
+- :py:class:`~t3toolbox.tangent_vectors.T3Tangent` -- a tangent vector: a frame and coordinates;
+  :py:class:`~t3toolbox.tangent_vectors.T3Cotangent` -- a covector at a frame.
+- :py:class:`~t3toolbox.uniform_tangent_vectors.UT3Frame`,
+  :py:class:`~t3toolbox.uniform_tangent_vectors.UT3BasePoint`,
+  :py:class:`~t3toolbox.uniform_tangent_vectors.UT3Tangent`,
+  :py:class:`~t3toolbox.uniform_tangent_vectors.UT3Cotangent`,
+  :py:func:`~t3toolbox.uniform_tangent_vectors.ut3_orthogonal_representations` -- the uniform mirrors.
 - :py:class:`~t3toolbox.corewise_vectors.T3CorewiseTangent` / :py:class:`~t3toolbox.corewise_vectors.T3CorewiseCotangent`
   -- a vector and a covector of the core space: arrays of a T3's core shapes, no frame (their uniform mirrors
   :py:class:`~t3toolbox.corewise_vectors.UT3CorewiseTangent`, :py:class:`~t3toolbox.corewise_vectors.UT3CorewiseCotangent`).
@@ -55,8 +55,8 @@ Everything below is importable directly from ``t3toolbox``.
 
 - :py:class:`~t3toolbox.tucker_tensor_train.T3Weights` /
   :py:class:`~t3toolbox.uniform_tucker_tensor_train.UT3Weights` -- diagonal edge weights on a T3 *as a
-  tensor*; :py:class:`~t3toolbox.frame_variations_format.T3FrameWeights` /
-  :py:class:`~t3toolbox.uniform_frame_variations_format.UT3FrameWeights` -- a metric on a tangent's
+  tensor*; :py:class:`~t3toolbox.tangent_vectors.T3FrameWeights` /
+  :py:class:`~t3toolbox.uniform_tangent_vectors.UT3FrameWeights` -- a metric on a tangent's
   coordinates (:doc:`weighting`).
 - The free functions ``t3_absorb_weights`` / ``ut3_absorb_weights`` / ``fv_absorb_weights`` /
   ``ufv_absorb_weights``, and ``t3_weighted_norm`` / ``t3_weighted_inner`` (+ the ``ut3_`` twins).
@@ -91,7 +91,7 @@ The backend surface
 -------------------
 
 Backend modules follow the family-prefix grammar (``t3_`` ragged tensor, ``ut3_`` uniform tensor,
-``tv_``/``utv_`` tangent-variations, ``fv_``/``ufv_`` frame-variations, ``tt_`` bare TT chains,
+``tv_``/``utv_`` tangent-coordinates, ``fv_``/``ufv_`` frame-coordinates, ``tt_`` bare TT chains,
 ``dense_`` dense reference) -- the complete grammar, module map, and deliberate exceptions are in
 :doc:`naming_conventions`. By area:
 
@@ -104,7 +104,7 @@ Backend modules follow the family-prefix grammar (``t3_`` ragged tensor, ``ut3_`
   :py:mod:`~t3toolbox.backend.algebra.ut3_orthogonalization`, :py:mod:`~t3toolbox.backend.algebra.ut3_svd`,
   :py:mod:`~t3toolbox.backend.algebra.ut3_masking`), plus :py:mod:`~t3toolbox.backend.algebra.tt_operations` and
   :py:mod:`~t3toolbox.backend.algebra.tt_orthogonalization` for bare TT chains.
-- **Frames, variations, tangents**: :py:mod:`~t3toolbox.backend.algebra.fv_conversions`,
+- **Frames, coordinates, tangents**: :py:mod:`~t3toolbox.backend.algebra.fv_conversions`,
   :py:mod:`~t3toolbox.backend.algebra.fv_operations`, :py:mod:`~t3toolbox.backend.algebra.tv_operations`, and the
   uniform mirrors (:py:mod:`~t3toolbox.backend.algebra.ufv_conversions`,
   :py:mod:`~t3toolbox.backend.algebra.ufv_masking`, :py:mod:`~t3toolbox.backend.algebra.ufv_operations`,

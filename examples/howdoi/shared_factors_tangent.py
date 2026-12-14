@@ -25,7 +25,7 @@ print(u.is_gauged())
 
 # --- Count the dimensions ---
 
-us = geom.randn(p, stack_shape=(100,))  # 100 tied vectors
+us = geom.randn(p, tangent_stack_shape=(100,))  # 100 tied vectors
 spanned = np.linalg.matrix_rank(us.to_dense().reshape(100, -1), tol=1e-8)
 print(spanned, t3m.manifold_dim(x.structure, sharing=sharing), t3m.manifold_dim(x.structure))
 

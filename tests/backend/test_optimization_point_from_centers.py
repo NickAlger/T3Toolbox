@@ -184,8 +184,8 @@ def _junk_old_frames():
     real = ufv_conversions.ut3_orthogonal_representations
 
     def junky(*args, **kwargs):
-        frame, variations = real(*args, **kwargs)
-        return _junk_uniform(frame, 3), variations
+        frame, coordinates = real(*args, **kwargs)
+        return _junk_uniform(frame, 3), coordinates
     return unittest.mock.patch.object(ufv_conversions, 'ut3_orthogonal_representations', junky)
 
 

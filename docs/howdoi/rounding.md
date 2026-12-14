@@ -17,7 +17,7 @@ and uniform objects except where marked. Backend: `x` is the raw data (`.data`).
 | Cap the ranks | `x.t3svd(max_tucker_ranks=4, max_tt_ranks=3)` | `t3svd(x, max_tucker_ranks=4, max_tt_ranks=3)` | `ut3svd(x, max_tucker_ranks=4, max_tt_ranks=3)` |
 | Truncate to a tolerance | `x.t3svd(rtol=1e-4)`, ragged and unstacked only | `t3svd(x, rtol=1e-4)`, unstacked only | none |
 | Make the ranks minimal after a cap | [`x.rank_adjustment_sweep('right_to_left')`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.rank_adjustment_sweep) | [`t3_rank_adjustment_sweep(x, 'right_to_left')`](#t3toolbox.backend.algebra.t3_svd.t3_rank_adjustment_sweep) | [`ut3_rank_adjustment_sweep(x, 'right_to_left')`](#t3toolbox.backend.algebra.ut3_svd.ut3_rank_adjustment_sweep) |
-| Minimal ranks | [`x.minimal_ranks`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.minimal_ranks), [`x.has_minimal_ranks`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.has_minimal_ranks) | [`compute_minimal_ranks(shape, n, r)`](#t3toolbox.backend.algebra.ranks.compute_minimal_ranks) | `compute_minimal_ranks(shape, n, r)` |
+| Minimal ranks | [`x.minimal_ranks()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.minimal_ranks), [`x.has_minimal_ranks()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.has_minimal_ranks) | [`compute_minimal_ranks(shape, n, r)`](#t3toolbox.backend.algebra.ranks.compute_minimal_ranks) | `compute_minimal_ranks(shape, n, r)` |
 | Is any rank numerically redundant? | [`x.has_numerically_minimal_ranks()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.has_numerically_minimal_ranks), ragged only | compare the ranks of `t3svd(x, rtol=1e-9)` | none |
 | Boundary TT ranks to 1 | [`x.squash_tails()`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.squash_tails) | [`t3_squash_tails(x)`](#t3toolbox.backend.algebra.t3_operations.t3_squash_tails) | [`ut3_squash_tails(x)`](#t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails) |
 | A T3 from a dense array | [`TuckerTensorTrain.t3svd_dense(T)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd_dense), ragged only | [`dense_t3svd(T)`](#t3toolbox.backend.algebra.t3_svd.dense_t3svd) | none; convert with `t3_to_ut3` |
@@ -50,11 +50,11 @@ y = t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))
 z = x + y
 Z = z.to_dense()  # dense copy, used only to check the results
 
-print(z.ranks, z.has_minimal_ranks)
-print(z.minimal_ranks)
+print(z.ranks, z.has_minimal_ranks())
+print(z.minimal_ranks())
 
 z_exact, ss_tucker, ss_tt = z.t3svd()
-print(z_exact.ranks, z_exact.has_minimal_ranks)
+print(z_exact.ranks, z_exact.has_minimal_ranks())
 print(np.allclose(z_exact.to_dense(), Z))
 ```
 
@@ -89,7 +89,7 @@ detects the case:
 
 ```python
 d = (x + x).squash_tails()
-print(d.has_minimal_ranks, d.has_numerically_minimal_ranks())
+print(d.has_minimal_ranks(), d.has_numerically_minimal_ranks())
 
 d_exact, ss_tucker, ss_tt = d.t3svd()
 print(d_exact.tucker_ranks, [int(np.sum(s > 1e-10 * d.norm())) for s in ss_tucker])
@@ -143,10 +143,10 @@ and 3, so at most 3 of those directions can be used. The tensor is fine; the ran
 removes the waste losslessly:
 
 ```python
-print(z_capped.has_minimal_ranks, z_capped.minimal_ranks)
+print(z_capped.has_minimal_ranks(), z_capped.minimal_ranks())
 
 z_min = z_capped.rank_adjustment_sweep('right_to_left')
-print(z_min.ranks, z_min.has_minimal_ranks)
+print(z_min.ranks, z_min.has_minimal_ranks())
 print(np.allclose(z_min.to_dense(), z_capped.to_dense()))
 ```
 
@@ -310,7 +310,7 @@ removes the rank the cap wasted, as in the ragged case:
 
 ```python
 um = uc.rank_adjustment_sweep('right_to_left')
-print(um.tucker_ranks, um.has_minimal_ranks, np.allclose(um.to_dense(), uc.to_dense()))
+print(um.tucker_ranks, um.has_minimal_ranks(), np.allclose(um.to_dense(), uc.to_dense()))
 ```
 
 ```text
@@ -547,7 +547,7 @@ Tangent vectors. [`MANIFOLD`](#t3toolbox.manifold.MANIFOLD) is a
 [`base_point`](#t3toolbox.manifold.ManifoldGeometry.base_point),
 [`randn`](#t3toolbox.manifold.ManifoldGeometry.randn),
 [`retract`](#t3toolbox.manifold.ManifoldGeometry.retract).
-[`T3Tangent.to_t3`](#t3toolbox.frame_variations_format.T3Tangent.to_t3)
+[`T3Tangent.to_t3`](#t3toolbox.tangent_vectors.T3Tangent.to_t3)
 
 Backend, ragged T3s. [`t3_svd`](#t3toolbox.backend.algebra.t3_svd):
 [`t3svd`](#t3toolbox.backend.algebra.t3_svd.t3svd),

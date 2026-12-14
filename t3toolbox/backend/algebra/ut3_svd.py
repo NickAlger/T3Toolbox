@@ -685,11 +685,11 @@ def _ut3svd_shared_supercores(
 
     # ---- phase 2: collect every mode's center of the TT-rounded tensor (lossless) ----
     if ph is None:
-        right_tt, HH = orth.tt_right_orthogonalize(rounded_tt, return_variation_cores=True)
+        right_tt, HH = orth.tt_right_orthogonalize(rounded_tt, return_coordinate_cores=True)
     else:
         rin_m = prefix_mask(ph['rin'], r)
         right_tt, HH = orth.tt_right_orthogonalize(
-            rounded_tt, return_variation_cores=True,
+            rounded_tt, return_coordinate_cores=True,
             pad_masks=ut3_orthogonalization._tt_left_sweep_pad_masks(
                 rin_m[::-1], ph['n0m'][::-1], ph['r2'][::-1]))
 

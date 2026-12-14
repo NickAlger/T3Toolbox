@@ -2,10 +2,10 @@
 import itertools, math, traceback, sys
 import numpy as np
 import t3toolbox.tucker_tensor_train as t3
-import t3toolbox.frame_variations_format as bvf
+import t3toolbox.tangent_vectors as bvf
 import t3toolbox.manifold as t3m
 import t3toolbox.uniform_tucker_tensor_train as ut3
-import t3toolbox.uniform_frame_variations_format as ubv
+import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.backend.base.corewise as cw
 import t3toolbox.backend.algebra.fv_conversions as fv_conversions
 
@@ -135,7 +135,7 @@ def tdot(a, b):
     return float(np.sum(a * b.reshape((1,) * (a.ndim - b.ndim) + b.shape)))
 
 def var_dot(v_data, u_data):
-    """<variations, variations> summing everything, broadcasting extra leading stacks of v over u."""
+    """<coordinates, coordinates> summing everything, broadcasting extra leading stacks of v over u."""
     tot = 0.0
     for fam_v, fam_u in zip(v_data, u_data):
         for a, b in zip(fam_v, fam_u):

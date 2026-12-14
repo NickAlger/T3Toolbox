@@ -2,11 +2,11 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""Mask construction/application for uniform (frame, variations) data.
+"""Mask construction/application for uniform (frame, coordinates) data.
 
 Masks are static structure and ALWAYS host numpy (``np``, never ``xnp``) -- intentional, required
 for jit; do not "fix" it (``docs/uniform_masks_vs_ranks.md``, ``docs/contributor/uniform_pytree_composition.md``).
-The two ``ufv_apply_*_masks`` functions are the frame/variation **mask chokepoints** and guard the
+The two ``ufv_apply_*_masks`` functions are the frame/coordinate **mask chokepoints** and guard the
 contract with ``require_concrete_masks``, mirroring ``ut3_apply_masks`` on the plain layer.
 """
 import numpy as np
@@ -16,20 +16,20 @@ from t3toolbox.backend.base.common import *
 
 __all__ = [
     'ufv_make_frame_masks',
-    'ufv_variation_masks',
-    'ufv_variation_masks_over_stack',
+    'ufv_coordinate_masks',
+    'ufv_coordinate_masks_over_stack',
     'ufv_apply_frame_masks',
-    'ufv_apply_variations_masks',
+    'ufv_apply_coordinates_masks',
     'ufv_frame_widths',
 ]
 
 
-def ufv_variation_masks(
+def ufv_coordinate_masks(
         frame_masks:  typ.Tuple[NDArray, NDArray, NDArray, NDArray],  # (down, up, frame_left, frame_right); HOST bool
 ) -> typ.Tuple[NDArray, NDArray, NDArray, NDArray]:                   # (down, up, left[:-1], right[1:])
-    """The variation masks of a frame: its rank masks with the **gauge shift** applied.
+    """The coordinate masks of a frame: its rank masks with the **gauge shift** applied.
 
-    A variation occupies one TT slot, not a boundary edge, so it takes the frame's left masks without
+    A coordinate occupies one TT slot, not a boundary edge, so it takes the frame's left masks without
     the last and the right masks without the first. The down/up masks pass through. This one line is
     the whole convention, and it was previously open-coded at four sites; call it rather than slicing
     by hand."""
@@ -143,67 +143,67 @@ def ufv_apply_frame_masks(
     )
 
 
-def ufv_apply_variations_masks(
+def ufv_apply_coordinates_masks(
         data: typ.Tuple[
-            NDArray,             # tucker_variations_supercore, (d,)+stack_shape+(nU, N)
-            NDArray,             # tt_variations_supercore,     (d,)+stack_shape+(rL, nD, rR)
+            NDArray,             # tucker_coordinates_supercore, (d,)+stack_shape+(nU, N)
+            NDArray,             # tt_coordinates_supercore,    (d,)+stack_shape+(rL, nD, rR)
             typ.Sequence[int],   # shape = (N0,...,N(d-1)), static int tuple
             typ.Tuple[
-                NDArray,  # variations_down_mask,  dtype=bool, (d,)+stack_shape+(nD,)
-                NDArray,  # variations_up_mask,    dtype=bool, (d,)+stack_shape+(nU,)
-                NDArray,  # variations_left_mask,  dtype=bool, (d,)+stack_shape+(rL,)
-                NDArray,  # variations_right_mask, dtype=bool, (d,)+stack_shape+(rR,)
+                NDArray,  # coordinates_down_mask,  dtype=bool, (d,)+stack_shape+(nD,)
+                NDArray,  # coordinates_up_mask,    dtype=bool, (d,)+stack_shape+(nU,)
+                NDArray,  # coordinates_left_mask,  dtype=bool, (d,)+stack_shape+(rL,)
+                NDArray,  # coordinates_right_mask, dtype=bool, (d,)+stack_shape+(rR,)
             ],
         ],
 ) -> typ.Tuple[
-    NDArray,  # masked_tucker_variations_supercore
-    NDArray,  # masked_tt_variations_supercore
+    NDArray,  # masked_tucker_coordinates_supercore
+    NDArray,  # masked_tt_coordinates_supercore
 ]:
-    """Zero the padded ("garbage") regions of the variation supercores via the edge masks. ``shape_mask``
+    """Zero the padded ("garbage") regions of the coordinate supercores via the edge masks. ``shape_mask``
     is reconstructed on the host from the static ``shape`` ints (``np``, never ``jnp``)."""
-    (tucker_variations_supercore, tt_variations_supercore,
-     shape, (down_mask, up_mask, variations_left_mask, variations_right_mask)) = data
-    require_concrete_masks(down_mask, up_mask, variations_left_mask, variations_right_mask)  # host, not traced
+    (tucker_coordinates_supercore, tt_coordinates_supercore,
+     shape, (down_mask, up_mask, coordinates_left_mask, coordinates_right_mask)) = data
+    require_concrete_masks(down_mask, up_mask, coordinates_left_mask, coordinates_right_mask) # host, not traced
 
-    d = tucker_variations_supercore.shape[0]
-    ss = tucker_variations_supercore.shape[1:-2]
-    nU = tucker_variations_supercore.shape[-2]
-    N = tucker_variations_supercore.shape[-1]
-    rL = tt_variations_supercore.shape[-3]
-    nD = tt_variations_supercore.shape[-2]
-    rR = tt_variations_supercore.shape[-1]
+    d = tucker_coordinates_supercore.shape[0]
+    ss = tucker_coordinates_supercore.shape[1:-2]
+    nU = tucker_coordinates_supercore.shape[-2]
+    N = tucker_coordinates_supercore.shape[-1]
+    rL = tt_coordinates_supercore.shape[-3]
+    nD = tt_coordinates_supercore.shape[-2]
+    rR = tt_coordinates_supercore.shape[-1]
 
     shape_mask = prefix_mask(shape, N)  # (d, N) HOST bool, reconstructed from the static shape ints
 
-    # tucker_variations (d,)+ss+(nU, N): mask nU by variations_up, N by shape.
-    SM   = shape_mask.reshape(            (d,) + (1,)*len(ss) + (1,)  + (N,))
-    UM_k = up_mask.reshape(               (d,) + ss           + (nU,) + (1,))
-    # tt_variations (d,)+ss+(rL, nD, rR): mask rL/nD/rR by left/down/right.
-    LM_l = variations_left_mask.reshape(  (d,) + ss           + (rL,) + (1,)  + (1,))
-    DM_t = down_mask.reshape(             (d,) + ss           + (1,)  + (nD,) + (1,))
-    RM_r = variations_right_mask.reshape( (d,) + ss           + (1,)  + (1,)  + (rR,))
+    # tucker_coordinates (d,)+ss+(nU, N): mask nU by coordinates_up, N by shape.
+    SM   = shape_mask.reshape(             (d,) + (1,)*len(ss) + (1,)  + (N,))
+    UM_k = up_mask.reshape(                (d,) + ss           + (nU,) + (1,))
+    # tt_coordinates (d,)+ss+(rL, nD, rR): mask rL/nD/rR by left/down/right.
+    LM_l = coordinates_left_mask.reshape(  (d,) + ss           + (rL,) + (1,)  + (1,))
+    DM_t = down_mask.reshape(              (d,) + ss           + (1,)  + (nD,) + (1,))
+    RM_r = coordinates_right_mask.reshape( (d,) + ss           + (1,)  + (1,)  + (rR,))
 
-    masked_tucker_variations_supercore = tucker_variations_supercore * (SM * UM_k)
-    masked_tt_variations_supercore     = tt_variations_supercore     * (LM_l * DM_t * RM_r)
+    masked_tucker_coordinates_supercore = tucker_coordinates_supercore * (SM * UM_k)
+    masked_tt_coordinates_supercore     = tt_coordinates_supercore     * (LM_l * DM_t * RM_r)
 
-    return masked_tucker_variations_supercore, masked_tt_variations_supercore
-
-
+    return masked_tucker_coordinates_supercore, masked_tt_coordinates_supercore
 
 
 
-def ufv_variation_masks_over_stack(
+
+
+def ufv_coordinate_masks_over_stack(
         frame_masks,        # the frame's (down, up, frame_left, frame_right) masks, each (len,)+C+(size,)
         frame_stack,        # C, the frame stack
-        out_stack,          # K + C, the stack of the variations the masks are for (K leading, possibly empty)
-):                          # -> the 4 variation masks, each (d,)+K+C+(size,), HOST numpy
-    """The frame's gauge-shifted variation masks (:py:func:`ufv_variation_masks`) broadcast (constant) over
+        out_stack,          # K + C, the stack of the coordinates the masks are for (K leading, possibly empty)
+):                          # -> the 4 coordinate masks, each (d,)+K+C+(size,), HOST numpy
+    """The frame's gauge-shifted coordinate masks (:py:func:`ufv_coordinate_masks`) broadcast (constant) over
     an extra leading tangent stack ``K`` -- the masks a ``K``-stack of tangents at one ``C``-stacked frame
-    carries. Every op that produces variations with a stack wider than the frame's needs this: the
+    carries. Every op that produces coordinates with a stack wider than the frame's needs this: the
     sampling transposes (``K_new`` = the kept probe/tangent stack), the ambient projection of a
     ``K``-stacked gradient, hence ``transport`` of a ``K``-stacked tangent (the last two used to hand a
-    ``C``-stack mask to ``K+C`` variations and fail in a reshape). Host numpy: static structure."""
-    return _masks_over_stack(ufv_variation_masks(frame_masks), frame_stack, out_stack)
+    ``C``-stack mask to ``K+C`` coordinates and fail in a reshape). Host numpy: static structure."""
+    return _masks_over_stack(ufv_coordinate_masks(frame_masks), frame_stack, out_stack)
 
 
 def _masks_over_stack(
@@ -212,12 +212,12 @@ def _masks_over_stack(
         out_stack,          # K + C, the stack of the arrays the masks are for (K leading, possibly empty)
 ):                          # -> the same family, each (len,)+K+C+(size,), HOST numpy (a read-only broadcast view)
     """Broadcast a mask family (constant) over an extra leading tangent stack ``K`` -- the shared half of
-    :py:func:`ufv_variation_masks_over_stack`, for masks that are already gauge-shifted (a geometry's held
-    variation masks) or that need no shift (a point's ``(down, left)`` pair). ``K = ()`` returns views of the
+    :py:func:`ufv_coordinate_masks_over_stack`, for masks that are already gauge-shifted (a geometry's held
+    coordinate masks) or that need no shift (a point's ``(down, left)`` pair). ``K = ()`` returns views of the
     same values. Host numpy: static structure."""
     K = tuple(out_stack[:len(out_stack) - len(frame_stack)])
     if tuple(out_stack[len(K):]) != tuple(frame_stack):
-        raise ValueError('variation stack %s does not end with the frame stack %s' % (tuple(out_stack), tuple(frame_stack)))
+        raise ValueError('coordinate stack %s does not end with the frame stack %s' % (tuple(out_stack), tuple(frame_stack)))
 
     def b(m):  # (len,)+C+(size,) -> (len,)+K+C+(size,)
         return np.broadcast_to(m.reshape(m.shape[:1] + (1,) * len(K) + m.shape[1:]), m.shape[:1] + K + m.shape[1:])

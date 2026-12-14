@@ -299,7 +299,7 @@ guide live in **[`docs/transposes.md`](transposes.md)**; the quick map:
 Notes:
 
 - **The forward tangent op is linear in the tangent direction** (it *is* the Jacobian `𝒥⁽ˢ⁾` applied to
-  a gauged variation), so the same `.entries/.apply/.probe` names on `T3Tangent` mean "apply `𝒥`,"
+  a gauged coordinate), so the same `.entries/.apply/.probe` names on `T3Tangent` mean "apply `𝒥`,"
   not "evaluate a point."
 - **The three transpose flavors** (see `docs/transposes.md`): **tangent** = a covector at the frame (a
   `T3Cotangent`; its Riesz map is the Riemannian gradient); **corewise** = the derivative w.r.t. a T3's cores (a `T3CorewiseCotangent`, arrays of the cores' shapes, for Adam/L-BFGS);
@@ -385,8 +385,8 @@ which is current). The Riemannian least-squares operators factor as **`J = 𝒥 
 `Π` is the orthogonal gauge projector (`MANIFOLD.riesz` on a covector; backend `tv_orthogonal_gauge_projection`,
 enforcing gauge conditions (47)–(48)), and `𝒥` is the bare tangent sampling op below.
 Notation: hat `^` = base-point quantities, `δ` = perturbation, tilde `~` = adjoint (transpose sweep).
-Letters are the paper's: T4S writes U, O, P, Q for our D, U, L, R; its δU is our V (`tucker_variations`), its δG
-our H (`tt_variations`) ([Four rank stores](frame_variations.md#four-rank-stores--and-why-excess-rank-is-inert)).
+Letters are the paper's: T4S writes U, O, P, Q for our D, U, L, R; its δU is our V (`tucker_coordinates`), its δG
+our H (`tt_coordinates`) ([Four rank stores](frame_variations.md#four-rank-stores--and-why-excess-rank-is-inert)).
 
 **A probe (§6.2.1, Algorithm 5)** — the `i`-th probe contracts with all probing vectors except the
 `i`-th, leaving index `i` free. Edge variables ↔ code:

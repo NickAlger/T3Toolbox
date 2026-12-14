@@ -577,7 +577,7 @@ class LeastSquaresOracle(ValueHashedFields):
     structure by :py:func:`~t3toolbox.backend.sampling.sampling_variables.frame_form`). At a manifold frame the point is
     given by its ``centers`` ``(Vc, Hc)``, which every output that reads the point needs (the engine raises without
     them); a corewise point is its own cores and takes none. On a corewise point a direction has one
-    form, the raw one: the oracle passes ``core_directions`` when it is given, else the ``variations`` it is given, as
+    form, the raw one: the oracle passes ``core_directions`` when it is given, else the ``coordinates`` it is given, as
     ``core_directions``; given both, they must be the same direction (the same object, or the same arrays), else a
     ``ValueError``. The **minibatch scale** of the batch is part of ``M``: it multiplies ``f``, ``g``,
     ``JtJp``, ``Jp_norm_sq``, ``Kp``, ``f_resolution`` and the two block sums, and nothing else: ``r`` and ``Jp`` are
@@ -655,7 +655,7 @@ class LeastSquaresOracle(ValueHashedFields):
             batch:            LeastSquaresBatch,              # its data
             want:             typ.Sequence[str],              # f, g, JtJp, Jp_norm_sq; optional: optional_outputs
             centers:          typ.Optional[typ.Tuple] = None, # (Vc, Hc): the point at a manifold frame; None on a point
-            variations:       typ.Optional[typ.Tuple] = None, # X, (V, H): JtJp, Jp_norm_sq, Jp; raw on a point
+            coordinates:      typ.Optional[typ.Tuple] = None, # X, (V, H): JtJp, Jp_norm_sq, Jp; raw on a point
             core_directions:  typ.Optional[typ.Tuple] = None, # X, (D_dot, G_dot): Kp
             held:             typ.Any = None,                 # a HeldVariables from an earlier query here, or None
     ) -> typ.Tuple[
@@ -667,14 +667,14 @@ class LeastSquaresOracle(ValueHashedFields):
         '''The values ``want`` at ``frame`` on ``batch``, and what to hold for a later query here (the class doc).'''
         want = tuple(want)
         _, call = sampling_variables.frame_form(frame)
-        if call == 'corewise' and variations is not None:
+        if call == 'corewise' and coordinates is not None:
             if core_directions is None:
-                core_directions = variations
-            elif not _same_leaves(variations, core_directions):
+                core_directions = coordinates
+            elif not _same_leaves(coordinates, core_directions):
                 raise ValueError('LeastSquaresOracle.query: a corewise point has one form of a direction, and both '
-                                 'variations and core_directions were given, not the same direction (pass one, or '
+                                 'coordinates and core_directions were given, not the same direction (pass one, or '
                                  'the same arrays as both)')
-            variations = None
+            coordinates = None
         local = ('y_block_sumsq', 'f_resolution')
         engine_want = tuple(name for name in want if name not in local)
         if 'f_resolution' in want and 'f' not in engine_want:
@@ -685,7 +685,7 @@ class LeastSquaresOracle(ValueHashedFields):
             # one set of arguments for the query and the call: the hold-list names the call computes anyway are
             # added to want and split off (none is computed only to be held; TARGET_DECISIONS, the hold list)
             args = dict(order=batch.order, y=batch.y, block_weight=batch.block_weight, full_weight=batch.full_weight,
-                        variations=variations, core_directions=core_directions, centers=centers,
+                        coordinates=coordinates, core_directions=core_directions, centers=centers,
                         held=held)
             free = sampling_variables.computed_names(batch.kind, frame, batch.sample, engine_want, **args)
             extras = tuple(name for name in _HOLD_LIST if name in free and name not in engine_want)

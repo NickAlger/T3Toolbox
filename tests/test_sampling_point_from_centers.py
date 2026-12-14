@@ -92,13 +92,13 @@ class _Problem:
         self.ww = [rn((2,) + W + (n,)) for n in self.shape]                  # a line: F_in = (2,)
         self.index = tuple(rng.integers(0, n, size=W) for n in self.shape)
         self.y = {'probe': [rn(F + W + C + (n,)) for n in self.shape], 'apply': rn(F + W + C), 'entries': rn(W + C)}
-        self.variations = (tuple(rn(K + V.shape) for V in Vc), tuple(rn(K + H.shape) for H in Hc))
+        self.coordinates = (tuple(rn(K + V.shape) for V in Vc), tuple(rn(K + H.shape) for H in Hc))
         self.core_directions = (tuple(rn(K + B.shape) for B in D), tuple(rn(K + X.shape) for X in G))
         self.rng = rng
 
     def arguments(self, kind):
         return dict(order=() if kind == 'entries' else self.order, y=self.y[kind], centers=self.centers,
-                    variations=self.variations, core_directions=self.core_directions)
+                    coordinates=self.coordinates, core_directions=self.core_directions)
 
     def sample(self, kind):
         return self.index if kind == 'entries' else self.ww
@@ -114,14 +114,14 @@ class _Problem:
         ones = lambda tree: tuple(tuple(np.ones_like(A) for A in store) for store in tree)
         uframe, uones = ufc.t3frame_to_ut3frame(frame, **widths), ufc.t3frame_to_ut3frame(ones(frame), **widths)
         uframe = tuple(_junk_padding(a, b, rng) for a, b in zip(uframe[:4], uones[:4])) + uframe[4:]
-        pack_x = lambda x: ufc.t3variations_to_ut3variations(x, **widths)[:2]
+        pack_x = lambda x: ufc.t3coordinates_to_ut3coordinates(x, **widths)[:2]
         junked = lambda x: tuple(_junk_padding(a, b, rng) for a, b in zip(pack_x(x), pack_x(ones(x))))
         rG = max(widths['rL'], widths['rR'])
         pack_c = lambda x: ut3c.t3_to_ut3(x, N=widths['N'], n=widths['nD'], r=rG)[:2]
         G_junked = tuple(_junk_padding(a, b, rng) for a, b in zip(pack_c(self.core_directions),
                                                                    pack_c(ones(self.core_directions))))
         o = () if kind == 'entries' else self.order
-        args = dict(order=o, centers=junked(self.centers), variations=junked(self.variations),
+        args = dict(order=o, centers=junked(self.centers), coordinates=junked(self.coordinates),
                     core_directions=G_junked,
                     y=packing.pack_vectors(self.y[kind], N=widths['N']) if kind == 'probe' else self.y[kind])
         sample = (packing.pack_index(self.index) if kind == 'entries'
@@ -208,7 +208,7 @@ class TestAgainstTheDenseReference(unittest.TestCase):
         out = []
         for k in range(2):
             args = P.arguments(kind)
-            args['variations'] = tuple(tuple(A[k] for A in part) for part in args['variations'])
+            args['coordinates'] = tuple(tuple(A[k] for A in part) for part in args['coordinates'])
             args['core_directions'] = tuple(tuple(A[k] for A in part) for part in args['core_directions'])
             out.append(getattr(sdef, name)(kind, P.frame, P.sample(kind), **args))
         return out
@@ -260,7 +260,7 @@ class TestAgainstTheDenseReference(unittest.TestCase):
                  np.einsum('ijk,Wi,Wj->Wk', T, ww[0], ww[1])]
         apply = np.einsum('ijk,Wi,Wj,Wk->W', T, *ww)
         widths = _widths(frame)
-        uframe, ucenters = ufc.t3frame_to_ut3frame(frame, **widths), ufc.t3variations_to_ut3variations(centers,
+        uframe, ucenters = ufc.t3frame_to_ut3frame(frame, **widths), ufc.t3coordinates_to_ut3coordinates(centers,
                                                                                                          **widths)[:2]
         packed = packing.pack_vectors(ww, N=widths['N'])
         for layer, fr, cen, sample in (('ragged', frame, centers, ww), ('uniform', uframe, ucenters, packed)):
@@ -283,7 +283,7 @@ class TestAgainstTheDenseReference(unittest.TestCase):
         for name in ('nu_L', 'mu_dot', 'nu_L_dot', 'nu_L_tilde', 'mu_tilde_dot', 'nu_L_tilde_dot'):
             self.assertEqual(got[name][-1].shape[-1], R[-1].shape[-1], name)
         frame_only = sv.sampling_variables('probe', (D, U, L, R), P.ww, ('nu_L_dot',), order=P.order,
-                                           variations=P.variations)[0]
+                                           coordinates=P.coordinates)[0]
         self.assertEqual(frame_only[-1].shape[-1], L[-1].shape[-1])  # the frame's form ends in L
 
     def test_ragged(self):
@@ -306,7 +306,7 @@ class TestAgainstTheDenseReference(unittest.TestCase):
             for c in range(2):
                 Pc = _Problem(element(frame, c), element(centers, c), self.rng)
                 Pc.ww, Pc.index = P.ww, P.index
-                Pc.variations = tuple(tuple(A[:, c] for A in part) for part in P.variations)
+                Pc.coordinates = tuple(tuple(A[:, c] for A in part) for part in P.coordinates)
                 Pc.core_directions = tuple(tuple(A[:, c] for A in part) for part in P.core_directions)
                 Pc.y = {k: (tuple(a[..., c, :] for a in v) if k == 'probe' else v[..., c]) for k, v in P.y.items()}
                 single = Pc.ragged(kind, names)
@@ -344,12 +344,12 @@ class TestTheUniformLift(unittest.TestCase):
     def test_on_a_genuine_frame(self):
         rng = np.random.default_rng(3)
         x, frame, centers = _point('d=3, wide ends', rng)
-        v = fvo.fv_variations_randn(fvo.fv_variation_shapes(frame))
+        v = fvo.fv_coordinates_randn(fvo.fv_coordinate_shapes(frame))
         ragged = tvo.tv_corewise_lift(frame, v, fvo.fv_lift_factors(frame, centers, 0.0, **OPEN))
         widths = _widths(frame)
-        uframe, ucenters = ufc.t3frame_to_ut3frame(frame, **widths), ufc.t3variations_to_ut3variations(centers,
+        uframe, ucenters = ufc.t3frame_to_ut3frame(frame, **widths), ufc.t3coordinates_to_ut3coordinates(centers,
                                                                                                          **widths)[:2]
-        uv = ufc.t3variations_to_ut3variations(v, **widths)
+        uv = ufc.t3coordinates_to_ut3coordinates(v, **widths)
         lift_factors = ufo.ufv_lift_factors(uframe, ucenters, 0.0, **OPEN)
         dB, dG, _, (down_mask, tt_mask) = utvo.utv_corewise_lift(uframe, uv, lift_factors)
         np.testing.assert_array_equal(tt_mask, ufo.ufv_point_cores(uframe, ucenters)[3][1])     # the point's layout
@@ -384,7 +384,7 @@ class TestTheUniformLift(unittest.TestCase):
         self.assertEqual((frame[2][-1].shape[-1], frame[3][-1].shape[-1]), (4, 5))
         ww = [rng.standard_normal((3, n)) for n in x.shape]
         uframe = ufc.t3frame_to_ut3frame(frame)
-        ucenters = ufc.t3variations_to_ut3variations(centers)[:2]
+        ucenters = ufc.t3coordinates_to_ut3coordinates(centers)[:2]
         self.assertEqual(uframe[2].shape[-1], 5)
         packed = packing.pack_vectors(ww, N=max(x.shape))
         y = [rng.standard_normal((3, n)) for n in x.shape]
@@ -397,7 +397,7 @@ class TestTheUniformLift(unittest.TestCase):
                     _assert_close(self, _cut(a, b), b, name)
         narrow = ufc.t3frame_to_ut3frame(frame, rL=4)
         with self.assertRaisesRegex(ValueError, 'pack the frame with a left width rL at least'):
-            sv.sampling_variables('apply', narrow, packed, ('z',), centers=ufc.t3variations_to_ut3variations(
+            sv.sampling_variables('apply', narrow, packed, ('z',), centers=ufc.t3coordinates_to_ut3coordinates(
                 centers, rL=4)[:2])
 
     def test_the_engine_reads_the_point_in_the_left_width(self):
@@ -407,14 +407,14 @@ class TestTheUniformLift(unittest.TestCase):
         rng = np.random.default_rng(4)
         x, frame, centers = _point('d=3, wide ends', rng)
         ww = [rng.standard_normal((3, n)) for n in x.shape]
-        theta = fvo.fv_variations_randn(fvo.fv_variation_shapes(frame))
+        theta = fvo.fv_coordinates_randn(fvo.fv_coordinate_shapes(frame))
         ragged_lift = tvo.tv_corewise_lift(frame, theta, fvo.fv_lift_factors(frame, centers, 0.0, **OPEN))
         z, Jp = sv.sampling_variables('apply', frame, ww, ('z', 'Jp'), centers=centers, core_directions=ragged_lift)
         for rL, rR in ((6, 7), (5, 7)):                     # the right basis's 5 real slots at bond d fit in rL
             widths = dict(_widths(frame), rL=rL, rR=rR)
             uframe = ufc.t3frame_to_ut3frame(frame, **widths)
-            ucenters = ufc.t3variations_to_ut3variations(centers, **widths)[:2]
-            lift = utvo.utv_corewise_lift(uframe, ufc.t3variations_to_ut3variations(theta, **widths),
+            ucenters = ufc.t3coordinates_to_ut3coordinates(centers, **widths)[:2]
+            lift = utvo.utv_corewise_lift(uframe, ufc.t3coordinates_to_ut3coordinates(theta, **widths),
                                           ufo.ufv_lift_factors(uframe, ucenters, 0.0, **OPEN))
             packed = packing.pack_vectors(ww, N=widths['N'])
             uz, uJp = sv.sampling_variables('apply', uframe, packed, ('z', 'Jp'), centers=ucenters,
@@ -426,7 +426,7 @@ class TestTheUniformLift(unittest.TestCase):
         self.assertEqual((max(A.shape[-1] for A in frame[2]), frame[3][-1].shape[-1]), (4, 5))
         widths = dict(_widths(frame), rL=4, rR=5)
         uframe = ufc.t3frame_to_ut3frame(frame, **widths)
-        ucenters = ufc.t3variations_to_ut3variations(centers, **widths)[:2]
+        ucenters = ufc.t3coordinates_to_ut3coordinates(centers, **widths)[:2]
         packed = packing.pack_vectors([rng.standard_normal((3, n)) for n in x.shape], N=widths['N'])
         with self.assertRaisesRegex(ValueError, 'real slots at bond d beyond it'):
             sv.sampling_variables('apply', uframe, packed, ('z',), centers=ucenters)

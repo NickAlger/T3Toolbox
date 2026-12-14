@@ -5,7 +5,7 @@ https://nickalger.github.io/T3Toolbox/howdoi/tangent_vectors.html
 (source: docs/howdoi/tangent_vectors.md). GENERATED from that page; edit the page, not this file.
 """
 
-# --- Backend: uniform frames and variations ---
+# --- Backend: uniform frames and coordinates ---
 
 import numpy as np
 import t3toolbox as t3t
@@ -21,9 +21,9 @@ frame, v = ufv_conversions.ut3_orthogonal_representations(x)
 print(ufv_operations.ufv_frame_orthogonality_residual(frame) < 1e-12)
 point = ufv_operations.ufv_point_cores(frame, v[:2])  # the point, from its centers (the first two of v)
 print(np.allclose(ut3_to_dense(point), X))
-print(ufv_operations.ufv_variation_shapes(frame))
+print(ufv_operations.ufv_coordinate_shapes(frame))
 
-def dense(t):  # the dense tensor of variations t at frame
+def dense(t):  # the dense tensor of coordinates t at frame
     return ut3_to_dense(utv_operations.utv_to_ut3(frame, t))
 
 g = (np.random.randn(*v[0].shape), np.random.randn(*v[1].shape)) + v[2:]  # not gauged

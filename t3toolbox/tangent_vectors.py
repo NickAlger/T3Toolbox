@@ -109,7 +109,7 @@ class T3Frame(common.ExplicitEquality):
     Examples
     --------
     >>> import numpy as np
-    >>> import t3toolbox.frame_variations_format as bvf
+    >>> import t3toolbox.tangent_vectors as bvf
     >>> ss = (2, 3)                                       # frame stack C, shared by every core
     >>> down_tucker_cores = (np.ones(ss+(10, 14)), np.ones(ss+(11, 15)), np.ones(ss+(12, 16)))
     >>> up_tt_cores = (np.ones(ss+(1, 9, 4)), np.ones(ss+(2, 8, 5)), np.ones(ss+(3, 7, 1)))
@@ -184,7 +184,7 @@ class T3Frame(common.ExplicitEquality):
         --------
         >>> import numpy as np
         >>> import t3toolbox.tucker_tensor_train as t3
-        >>> import t3toolbox.frame_variations_format as bvf
+        >>> import t3toolbox.tangent_vectors as bvf
         >>> x = bvf.t3_orthogonal_representations(t3.TuckerTensorTrain.randn((14, 15, 16), (4, 5, 6), (1, 3, 2, 1)))
         >>> tucker_slots, tt_slots = x.frame.coordinate_shapes
         >>> print(tucker_slots)   # (nU[i], N[i])
@@ -263,7 +263,7 @@ class T3Frame(common.ExplicitEquality):
         --------
         >>> import numpy as np
         >>> import t3toolbox.tucker_tensor_train as t3
-        >>> import t3toolbox.frame_variations_format as bvf
+        >>> import t3toolbox.tangent_vectors as bvf
         >>> np.random.seed(0)
         >>> x = bvf.t3_orthogonal_representations(t3.TuckerTensorTrain.randn((10, 11, 12), (3, 4, 3), (1, 2, 2, 1)))
         >>> print(x.frame.is_orthogonal())
@@ -279,13 +279,7 @@ class T3Frame(common.ExplicitEquality):
         '''
         return self.orthogonality_residual <= atol
 
-    @ft.cached_property
-    def minimal_ranks(self) -> typ.Tuple[typ.Tuple[int, ...], typ.Tuple[int, ...]]:
-        """Structural minimal ranks ``(min_tucker_ranks, min_tt_ranks)`` for this frame's shape and ranks, each
-        boundary leg closed: :py:meth:`get_minimal_ranks` with its defaults."""
-        return self.get_minimal_ranks()
-
-    def get_minimal_ranks(
+    def minimal_ranks(
             self,
             left_boundary:   typ.Union[None, typ.Literal['ones']] = 'ones',
             right_boundary:  typ.Union[None, typ.Literal['ones']] = 'ones',
@@ -296,17 +290,11 @@ class T3Frame(common.ExplicitEquality):
         (:py:meth:`TuckerTensorTrain.get_minimal_ranks`). Each boundary leg must be open (``None``: it keeps its size)
         or of size 1 (``'ones'``); a wider leg with ``'ones'`` raises ``ValueError`` (:doc:`/boundary_legs`)."""
         fv_operations.fv_require_legs_open_or_size_one(self.data, left_boundary, right_boundary,
-                                                       'T3Frame.get_minimal_ranks')
+                                                       'T3Frame.minimal_ranks')
         return t3.TuckerTensorTrain.get_minimal_ranks(self.shape, self.down_ranks, _tensor_tt_ranks(self),
                                                       left_boundary=left_boundary, right_boundary=right_boundary)
 
-    @ft.cached_property
-    def tangent_space_dimension(self) -> int:
-        """The dimension of the tangent space at this frame, each boundary leg closed:
-        :py:meth:`get_tangent_space_dimension` with its defaults."""
-        return self.get_tangent_space_dimension()
-
-    def get_tangent_space_dimension(
+    def tangent_space_dimension(
             self,
             left_boundary:   typ.Union[None, typ.Literal['ones']] = 'ones',
             right_boundary:  typ.Union[None, typ.Literal['ones']] = 'ones',
@@ -320,26 +308,20 @@ class T3Frame(common.ExplicitEquality):
         Examples
         --------
         >>> import t3toolbox.tucker_tensor_train as t3
-        >>> import t3toolbox.frame_variations_format as bvf
+        >>> import t3toolbox.tangent_vectors as bvf
         >>> x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (2, 2, 2, 3))
         >>> frame = bvf.t3_orthogonal_representations(x, left_boundary=None, right_boundary=None).frame
-        >>> print(frame.get_tangent_space_dimension(left_boundary=None, right_boundary=None))
+        >>> print(frame.tangent_space_dimension(left_boundary=None, right_boundary=None))
         49
-        >>> bvf.t3_orthogonal_representations(x).frame.tangent_space_dimension    # the legs closed with ones
+        >>> bvf.t3_orthogonal_representations(x).frame.tangent_space_dimension()    # the legs closed with ones
         37
         """
         fv_operations.fv_require_legs_open_or_size_one(self.data, left_boundary, right_boundary,
-                                                       'T3Frame.get_tangent_space_dimension')
+                                                       'T3Frame.tangent_space_dimension')
         return ranks.compute_manifold_dim(self.shape, self.down_ranks, _tensor_tt_ranks(self),
                                           left_boundary=left_boundary, right_boundary=right_boundary)
 
-    @ft.cached_property
-    def has_minimal_ranks(self) -> bool:
-        """True if the frame's ranks are structurally minimal, each boundary leg closed:
-        :py:meth:`has_structurally_minimal_ranks` with its defaults."""
-        return self.has_structurally_minimal_ranks()
-
-    def has_structurally_minimal_ranks(
+    def has_minimal_ranks(
             self,
             left_boundary:   typ.Union[None, typ.Literal['ones']] = 'ones',
             right_boundary:  typ.Union[None, typ.Literal['ones']] = 'ones',
@@ -348,26 +330,26 @@ class T3Frame(common.ExplicitEquality):
 
         That is: ``left_ranks == right_ranks`` (at an open boundary bond the two sizes are not compared),
         ``down_ranks == up_ranks``, and those ranks are minimal for a Tucker tensor train of this shape
-        (:py:meth:`get_minimal_ranks`). Integer arithmetic on the ranks; :py:meth:`has_numerically_minimal_ranks` also
+        (:py:meth:`minimal_ranks`). Integer arithmetic on the ranks; :py:meth:`has_numerically_minimal_ranks` also
         asks that the cores be orthonormal. Minimal rank is a precondition of no operation
         (``docs/numerical_contracts.md``). See :doc:`/t3svd_minimal_ranks`. The boundary arguments are those of
-        :py:meth:`get_minimal_ranks`.
+        :py:meth:`minimal_ranks`.
 
         Examples
         --------
         >>> import numpy as np
         >>> import t3toolbox.tucker_tensor_train as t3
-        >>> import t3toolbox.frame_variations_format as bvf
+        >>> import t3toolbox.tangent_vectors as bvf
         >>> np.random.seed(0)
         >>> x = bvf.t3_orthogonal_representations(t3.TuckerTensorTrain.randn((6, 7, 5), (2, 2, 2), (1, 2, 2, 1)))
-        >>> print(x.frame.has_minimal_ranks)
+        >>> print(x.frame.has_minimal_ranks())
         True
         >>> x2 = bvf.t3_orthogonal_representations(t3.TuckerTensorTrain.randn((14, 15, 16), (4, 5, 6), (1, 3, 2, 1)))
-        >>> print(x2.frame.has_minimal_ranks)     # Tucker rank 4 > 1*3
+        >>> print(x2.frame.has_minimal_ranks())     # Tucker rank 4 > 1*3
         False
         '''
         fv_operations.fv_require_legs_open_or_size_one(self.data, left_boundary, right_boundary,
-                                                       'T3Frame.has_structurally_minimal_ranks')
+                                                       'T3Frame.has_minimal_ranks')
         return ranks.frame_has_minimal_ranks(
             self.shape, self.down_ranks, self.up_ranks, self.left_ranks, self.right_ranks,
             left_boundary=left_boundary, right_boundary=right_boundary)
@@ -379,7 +361,7 @@ class T3Frame(common.ExplicitEquality):
             right_boundary:  typ.Union[None, typ.Literal['ones']] = 'ones',
     ) -> NDArray:                                                           # bool, shape=C
         '''True, per stack element, if the frame is orthonormal and its ranks are structurally minimal
-        (:py:meth:`has_structurally_minimal_ranks`, with the boundary arguments).
+        (:py:meth:`has_minimal_ranks`, with the boundary arguments).
 
         The cores of an orthonormal frame have full rank, so the two together certify numerical minimality without
         an SVD. A frame that is not orthonormal gives ``False``.
@@ -388,13 +370,13 @@ class T3Frame(common.ExplicitEquality):
         --------
         >>> import numpy as np
         >>> import t3toolbox.tucker_tensor_train as t3
-        >>> import t3toolbox.frame_variations_format as bvf
+        >>> import t3toolbox.tangent_vectors as bvf
         >>> np.random.seed(0)
         >>> f = bvf.t3_orthogonal_representations(t3.TuckerTensorTrain.randn((6, 7, 5), (2, 2, 2), (1, 2, 2, 1))).frame
         >>> print(f.has_numerically_minimal_ranks())
         True
         '''
-        return self.is_orthogonal(atol=atol) & self.has_structurally_minimal_ranks(left_boundary, right_boundary)
+        return self.is_orthogonal(atol=atol) & self.has_minimal_ranks(left_boundary, right_boundary)
 
     def validate(self) -> None:
         '''Check that the cores' shapes are consistent with each other; raise ``ValueError`` otherwise.'''
@@ -502,7 +484,7 @@ class T3Frame(common.ExplicitEquality):
         --------
         >>> import numpy as np
         >>> import t3toolbox.tucker_tensor_train as t3
-        >>> import t3toolbox.frame_variations_format as bvf
+        >>> import t3toolbox.tangent_vectors as bvf
         >>> np.random.seed(0)
         >>> x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1), stack_shape=(2, 3))
         >>> frame = bvf.t3_orthogonal_representations(x).frame
@@ -528,7 +510,7 @@ class T3Frame(common.ExplicitEquality):
         --------
         >>> import numpy as np
         >>> import t3toolbox.tucker_tensor_train as t3
-        >>> import t3toolbox.frame_variations_format as bvf
+        >>> import t3toolbox.tangent_vectors as bvf
         >>> np.random.seed(0)
         >>> x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1), stack_shape=(2, 3))
         >>> frame = bvf.t3_orthogonal_representations(x).frame
@@ -555,11 +537,11 @@ class T3Frame(common.ExplicitEquality):
 
         A rank above what the rest of the network can support does not raise: the frame then carries it as slack
         between its four stores (``tucker_ranks=(4,4,4)`` with ``tt_ranks=(1,2,2,1)`` gives ``down_ranks=(4,4,4)``
-        and ``up_ranks=(2,4,2)``), and only :py:attr:`has_minimal_ranks` reports ``False``.
+        and ``up_ranks=(2,4,2)``), and only :py:meth:`has_minimal_ranks` reports ``False``.
 
         Examples
         --------
-        >>> import t3toolbox.frame_variations_format as bvf
+        >>> import t3toolbox.tangent_vectors as bvf
         >>> frame = bvf.T3Frame.random_orthogonal((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
         >>> print(frame.down_ranks, bool(frame.is_orthogonal()))
         (2, 3, 2) True
@@ -638,7 +620,7 @@ class T3Frame(common.ExplicitEquality):
 
         Examples
         --------
-        >>> import t3toolbox.frame_variations_format as bvf
+        >>> import t3toolbox.tangent_vectors as bvf
         >>> frame = bvf.T3Frame.random_orthogonal((5, 6, 7, 8), (2, 3, 2, 2), (1, 2, 3, 2, 1))
         >>> piece = frame.segment(1, 3)
         >>> print(piece.shape, piece.left_ranks, piece.right_ranks, bool(piece.is_orthogonal()))
@@ -677,7 +659,7 @@ class T3Frame(common.ExplicitEquality):
         --------
         >>> import numpy as np
         >>> import t3toolbox.tucker_tensor_train as t3
-        >>> import t3toolbox.frame_variations_format as bvf
+        >>> import t3toolbox.tangent_vectors as bvf
         >>> np.random.seed(0)
         >>> x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
         >>> f = bvf.t3_orthogonal_representations(x).frame
@@ -712,7 +694,7 @@ class T3Frame(common.ExplicitEquality):
         --------
         >>> import numpy as np
         >>> import t3toolbox.tucker_tensor_train as t3
-        >>> import t3toolbox.frame_variations_format as bvf
+        >>> import t3toolbox.tangent_vectors as bvf
         >>> import t3toolbox.manifold as t3m
         >>> np.random.seed(0)
         >>> frame = t3m.MANIFOLD.base_point(t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1))).frame
@@ -868,7 +850,7 @@ class T3BasePoint(common.ExplicitEquality):
     --------
     >>> import numpy as np
     >>> import t3toolbox.tucker_tensor_train as t3
-    >>> import t3toolbox.frame_variations_format as bvf
+    >>> import t3toolbox.tangent_vectors as bvf
     >>> np.random.seed(0)
     >>> x = t3.TuckerTensorTrain.randn((10, 11, 12), (3, 4, 3), (1, 2, 2, 1))
     >>> p = bvf.t3_orthogonal_representations(x)
@@ -973,7 +955,7 @@ class T3BasePoint(common.ExplicitEquality):
         --------
         >>> import numpy as np
         >>> import t3toolbox.tucker_tensor_train as t3
-        >>> import t3toolbox.frame_variations_format as bvf
+        >>> import t3toolbox.tangent_vectors as bvf
         >>> np.random.seed(0)
         >>> x = t3.TuckerTensorTrain.randn((10, 11, 12), (3, 4, 3), (1, 2, 2, 1))
         >>> y = bvf.t3_orthogonal_representations(x).to_t3()
@@ -1015,7 +997,7 @@ class T3BasePoint(common.ExplicitEquality):
         --------
         >>> import numpy as np
         >>> import t3toolbox.tucker_tensor_train as t3
-        >>> import t3toolbox.frame_variations_format as bvf
+        >>> import t3toolbox.tangent_vectors as bvf
         >>> np.random.seed(0)
         >>> p = bvf.t3_orthogonal_representations(t3.TuckerTensorTrain.randn((14, 15, 16), (4, 5, 6), (1, 3, 2, 1)))
         >>> bool(p.consistency_residual < 1e-12)
@@ -1137,7 +1119,7 @@ class T3BasePoint(common.ExplicitEquality):
         --------
         >>> import numpy as np
         >>> import t3toolbox.tucker_tensor_train as t3
-        >>> import t3toolbox.frame_variations_format as bvf
+        >>> import t3toolbox.tangent_vectors as bvf
         >>> np.random.seed(0)
         >>> x_old = t3.TuckerTensorTrain.randn((5, 6, 5), (2, 2, 2), (1, 2, 2, 1))
         >>> p = bvf.T3BasePoint.padded(x_old, (3, 4, 3), (1, 3, 3, 1))
@@ -1342,12 +1324,12 @@ class _CoordinatesAtFrame(common.ExplicitEquality):
     @classmethod
     def zeros(
             cls,
-            frame:        T3Frame,
-            stack_shape:  typ.Tuple[int, ...] = (),   # K
+            frame:                T3Frame,
+            tangent_stack_shape:  typ.Tuple[int, ...] = (),   # K
     ):
         """Zero coordinates at ``frame``, with a stack ``K`` (numpy or jax as the frame)."""
-        full_stack = tuple(stack_shape) + frame.stack_shape
-        return cls(frame, fv_operations.fv_variations_zeros(frame.coordinate_shapes, full_stack, frame.contains_jax))
+        full_stack = tuple(tangent_stack_shape) + frame.stack_shape
+        return cls(frame, fv_operations.fv_coordinates_zeros(frame.coordinate_shapes, full_stack, frame.contains_jax))
 
     @classmethod
     def zeros_like(cls, other):
@@ -1362,7 +1344,7 @@ class _CoordinatesAtFrame(common.ExplicitEquality):
     ):
         """Coordinates zero except one entry, 1: in the TT slot ``i`` if ``use_tt_coordinate``, else the Tucker
         slot ``i``, at the index within it. The units are the standard basis of the coordinates."""
-        return cls(frame, fv_operations.fv_variations_unit(frame.coordinate_shapes, index, frame.stack_shape,
+        return cls(frame, fv_operations.fv_coordinates_unit(frame.coordinate_shapes, index, frame.stack_shape,
                                                            frame.contains_jax))
 
     def to_vector(self) -> NDArray:
@@ -1377,7 +1359,7 @@ class _CoordinatesAtFrame(common.ExplicitEquality):
             tangent_stack_shape:  typ.Tuple[int, ...] = (),  # K
     ):
         """Coordinates at ``frame`` from one flat vector; the inverse of :py:meth:`to_vector`."""
-        return cls(frame, fv_operations.fv_variations_from_vector(
+        return cls(frame, fv_operations.fv_coordinates_from_vector(
             flat, frame.coordinate_shapes, stack_shape=tuple(tangent_stack_shape) + frame.stack_shape))
 
     def save(self, file) -> None:
@@ -1725,7 +1707,7 @@ class T3Tangent(_CoordinatesAtFrame):
         >>> import t3toolbox.manifold as t3m
         >>> np.random.seed(0)
         >>> frame = t3m.MANIFOLD.base_point(t3.TuckerTensorTrain.randn((10, 11, 12), (5, 6, 4), (1, 2, 3, 1))).frame
-        >>> v = t3m.MANIFOLD.randn(frame, stack_shape=(3,), entrywise=True)     # K = (3,)
+        >>> v = t3m.MANIFOLD.randn(frame, tangent_stack_shape=(3,), entrywise=True)     # K = (3,)
         >>> ww = [np.random.randn(2, N) for N in (10, 11, 12)]
         >>> zz = v.probe(ww)
         >>> print(zz[0].shape)             # W + K + C + (N0,)
@@ -1824,7 +1806,7 @@ class T3Tangent(_CoordinatesAtFrame):
         --------
         >>> import numpy as np
         >>> import t3toolbox.tucker_tensor_train as t3
-        >>> import t3toolbox.frame_variations_format as bvf
+        >>> import t3toolbox.tangent_vectors as bvf
         >>> import t3toolbox.manifold as t3m
         >>> np.random.seed(0)
         >>> x_old = t3.TuckerTensorTrain.randn((5, 6, 5), (2, 2, 2), (1, 2, 2, 1))
@@ -1849,7 +1831,7 @@ class T3Tangent(_CoordinatesAtFrame):
         --------
         >>> import numpy as np
         >>> import t3toolbox.tucker_tensor_train as t3
-        >>> import t3toolbox.frame_variations_format as bvf
+        >>> import t3toolbox.tangent_vectors as bvf
         >>> import t3toolbox.manifold as t3m
         >>> np.random.seed(0)
         >>> x = t3.TuckerTensorTrain.randn((6, 7, 8), (2, 2, 2), (1, 2, 2, 1))
@@ -1901,7 +1883,7 @@ class T3Cotangent(_CoordinatesAtFrame):
     --------
     >>> import numpy as np
     >>> import t3toolbox.tucker_tensor_train as t3
-    >>> import t3toolbox.frame_variations_format as bvf
+    >>> import t3toolbox.tangent_vectors as bvf
     >>> import t3toolbox.manifold as t3m
     >>> np.random.seed(0)
     >>> frame = t3m.MANIFOLD.base_point(t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))).frame
@@ -2001,7 +1983,7 @@ def t3_orthogonal_representations(
     --------
     >>> import numpy as np
     >>> import t3toolbox.tucker_tensor_train as t3
-    >>> import t3toolbox.frame_variations_format as bvf
+    >>> import t3toolbox.tangent_vectors as bvf
     >>> np.random.seed(0)
     >>> x = t3.TuckerTensorTrain.randn((14, 15, 16), (4, 5, 6), (3, 3, 2, 1), stack_shape=(2, 3))
     >>> p = bvf.t3_orthogonal_representations(x)
@@ -2034,19 +2016,19 @@ def t3_orthogonal_representations(
 @dataclass(frozen=True, eq=False)   # eq=False -> the ExplicitEquality mixin stands
 class T3FrameWeights(common.ExplicitEquality):
     """Diagonal weights defining a **metric on the tangent coordinates** -- a Grasedyck-Kramer-style
-    reweighting of the ``d`` variation directions (penalise poorly-informed ones with e.g. ``1/sigma``).
+    reweighting of the ``d`` coordinate directions (penalise poorly-informed ones with e.g. ``1/sigma``).
 
-    Four families, each ``len=d`` (one per variation core; the weights are a metric on the variations):
+    Four families, each ``len=d`` (one per coordinate core; the weights are a metric on the coordinates):
     ``down`` (on ``H``'s ``nD`` leg), ``up`` (on ``V``'s ``nU`` leg), ``left`` (``H``'s ``rL``),
     ``right`` (``H``'s ``rR``). :py:meth:`T3Tangent.weighted_norm` / :py:meth:`~T3Tangent.weighted_inner`
-    absorb these into the variation cores and take the coordinate norm/inner -- the frame stays orthonormal
+    absorb these into the coordinate cores and take the coordinate norm/inner -- the frame stays orthonormal
     and untouched.
 
-    **Batching: a weight is FRAME-like** (it is *absorbed into* the variations, but it *batches with* the
+    **Batching: a weight is FRAME-like** (it is *absorbed into* the coordinates, but it *batches with* the
     frame -- do not conflate the two). Every vector is ``stack_shape + (rank,)``, and that stack is the frame
-    stack ``C``, like :py:class:`T3Frame` -- **not** the variations' ``K + C``: a weight is one metric per
+    stack ``C``, like :py:class:`T3Frame` -- **not** the coordinates' ``K + C``: a weight is one metric per
     base point, shared by all ``K`` tangent vectors at that frame, and it broadcasts over ``K`` for free
-    (``C`` is innermost). Pairing with variations alone follows the same trailing-stack rule as
+    (``C`` is innermost). Pairing with coordinates alone follows the same trailing-stack rule as
     the tangent's coordinates (the weight's stack is the trailing/inner part of theirs); at the
     tangent level, where the frame is present too, the exact ``weights.stack_shape == frame.stack_shape`` is
     enforced.
@@ -2201,7 +2183,7 @@ def t3svd_orthogonal_representations(
     --------
     >>> import numpy as np
     >>> import t3toolbox.tucker_tensor_train as t3
-    >>> import t3toolbox.frame_variations_format as bvf
+    >>> import t3toolbox.tangent_vectors as bvf
     >>> np.random.seed(0)
     >>> x = t3.TuckerTensorTrain.randn((5, 6, 7), (3, 3, 3), (1, 3, 3, 1))
     >>> p, sigma = bvf.t3svd_orthogonal_representations(x)
@@ -2225,13 +2207,13 @@ def _check_fw_pair(
 
     A :py:class:`T3FrameWeights` is **frame-like**:
     it carries the frame stack ``C`` (one metric per base point, shared by every tangent there), and its
-    four families weight the variation holes ``frame`` leaves -- ``down``<->``nD``, ``up``<->``nU``,
+    four families weight the coordinate holes ``frame`` leaves -- ``down``<->``nD``, ``up``<->``nU``,
     ``left``<->``rL``, ``right``<->``rR``. So the stack must match ``frame.stack_shape`` **exactly** (not
-    merely be a trailing part of it, as when pairing with variations alone).
+    merely be a trailing part of it, as when pairing with coordinates alone).
 
     Why the stricter check lives here: absorption only needs the weight's stack to be the *trailing* part
-    of the variation stack (:py:func:`~t3toolbox.backend.algebra.fv_operations.fv_weights_consistent`, which is
-    blind to the frame, like the variations themselves). A ``K + C``-stacked weight also satisfies that --
+    of the coordinate stack (:py:func:`~t3toolbox.backend.algebra.fv_operations.fv_weights_consistent`, which is
+    blind to the frame, like the coordinates themselves). A ``K + C``-stacked weight also satisfies that --
     it reads as ``C_w = K + C`` (that many base points, one tangent each), a legitimate absorption -- so it
     would silently weight a ``C``-framed tangent's ``K`` coordinates with ``K`` *different* metrics. This
     is the only place where both objects are present, hence the only place with enough information to
@@ -2241,7 +2223,7 @@ def _check_fw_pair(
         raise ValueError(
             'Inconsistent (T3Frame, T3FrameWeights) pair.\n'
             'A T3FrameWeights is a metric at a base point, so it carries the FRAME stack C exactly (the\n'
-            'variations carry K + C; a K-batch of tangents at one frame shares the one metric).\n'
+            'coordinates carry K + C; a K-batch of tangents at one frame shares the one metric).\n'
             + str(weights.stack_shape) + ' = weights.stack_shape != '
             + str(frame.stack_shape) + ' = frame.stack_shape'
         )
@@ -2258,7 +2240,7 @@ def _check_fw_pair(
             raise ValueError(
                 'Inconsistent (T3Frame, T3FrameWeights) pair.\n'
                 + str(weight_ranks) + ' = weights.' + name + '_ranks does not match '
-                + str(hole_ranks) + ' = the frame\'s ' + name + ' variation-hole ranks.'
+                + str(hole_ranks) + ' = the frame\'s ' + name + ' coordinate-hole ranks.'
             )
 
 
@@ -2324,7 +2306,7 @@ def fv_aligned_padded_frame(
         tucker_ranks:        typ.Sequence[int],                   # len=d, target
         tt_ranks:            typ.Sequence[int],                   # len=d+1, target
         hint:                typ.Any,                             # TuckerTensorTrain / dense array, or anything with `project`
-        project:             typ.Optional[typ.Callable] = None,   # project(frame.data, hint) -> variations data; None = by the hint's class
+        project:             typ.Optional[typ.Callable] = None,   # project(frame.data, hint) -> coordinates data; None = by the hint's class
 
         sharing:             typ.Optional[typ.Sequence] = None,   # len=d group labels; None = unshared
         oversampling:        int   = ALIGN_OVERSAMPLING,          # the backend's named defaults
@@ -2387,7 +2369,7 @@ def fv_aligned_padded_frame(
 
     - ``hint``: a ``TuckerTensorTrain`` (projected by ``tv_project_t3_onto_tangent_space``) or a dense array of
       ``x_old``'s shape (``tv_project_dense_onto_tangent_space``). Anything else needs ``project(frame_data, hint)``,
-      returning raw variation data. A ``UniformTuckerTensorTrain`` hint must be converted first (``hint.to_t3()``);
+      returning raw coordinate data. A ``UniformTuckerTensorTrain`` hint must be converted first (``hint.to_t3()``);
       passing one raises a ``TypeError`` naming the conversion.
     - ``oversampling`` and ``oversampled_passes``: passes at wider working ranks before the truncation. The phase is
       skipped when the working ranks give the target's stores.
@@ -2422,7 +2404,7 @@ def fv_aligned_padded_frame(
 
     >>> import numpy as np
     >>> import t3toolbox.tucker_tensor_train as t3
-    >>> import t3toolbox.frame_variations_format as bvf
+    >>> import t3toolbox.tangent_vectors as bvf
     >>> import t3toolbox.manifold as t3m
     >>> np.random.seed(0)
     >>> shape, old, target = (5, 6, 5, 6), ((2, 2, 2, 2), (1, 2, 2, 2, 1)), ((3, 4, 4, 3), (1, 3, 4, 3, 1))

@@ -24,5 +24,5 @@ uy = t3t.UniformTuckerTensorTrain.from_t3(uw.to_t3().resize(x.shape, (4, 6, 3), 
 print(uy)
 print(uy.tucker_ranks, uy.tt_ranks, np.allclose(uy.to_dense(), X))
 
-print(uy.minimal_ranks, uy.has_minimal_ranks)
+print(uy.minimal_ranks(), uy.has_minimal_ranks())
 print(uy.oversampled_ranks(1))

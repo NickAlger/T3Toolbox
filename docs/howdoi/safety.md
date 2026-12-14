@@ -28,12 +28,12 @@ functions never check. Structural problems (shapes and ranks that do not fit) ra
 
 | Operation | [Checks](#what-each-operation-checks) |
 |---|---|
-| [`u + v`](#t3toolbox.frame_variations_format.T3Tangent.__add__), [`u - v`](#t3toolbox.frame_variations_format.T3Tangent.__sub__), [`u.allclose(v)`](#t3toolbox.frame_variations_format.T3Tangent.allclose), [`u.coordinate_dot(v)`](#t3toolbox.frame_variations_format.T3Tangent.coordinate_dot), [`u.weighted_inner(v, w)`](#t3toolbox.frame_variations_format.T3Tangent.weighted_inner), [`T3Tangent.stack_tangents`](#t3toolbox.frame_variations_format.T3Tangent.stack_tangents) | the same frame |
+| [`u + v`](#t3toolbox.tangent_vectors.T3Tangent.__add__), [`u - v`](#t3toolbox.tangent_vectors.T3Tangent.__sub__), [`u.allclose(v)`](#t3toolbox.tangent_vectors.T3Tangent.allclose), [`u.coordinate_dot(v)`](#t3toolbox.tangent_vectors.T3Tangent.coordinate_dot), [`u.weighted_inner(v, w)`](#t3toolbox.tangent_vectors.T3Tangent.weighted_inner), [`T3Tangent.stack_tangents`](#t3toolbox.tangent_vectors.T3Tangent.stack_tangents) | the same frame |
 | [`MANIFOLD.inner(u, v)`](#t3toolbox.manifold.ManifoldGeometry.inner) | the same frame, an orthogonal frame |
-| [`MANIFOLD.norm(u)`](#t3toolbox.manifold.ManifoldGeometry.norm), [`MANIFOLD.riesz`](#t3toolbox.manifold.ManifoldGeometry.riesz), [`gauged`](#t3toolbox.frame_variations_format.T3Tangent.gauged), [`project_ambient`](#t3toolbox.manifold.ManifoldGeometry.project_ambient), [`randn`](#t3toolbox.manifold.ManifoldGeometry.randn) | an orthogonal frame |
+| [`MANIFOLD.norm(u)`](#t3toolbox.manifold.ManifoldGeometry.norm), [`MANIFOLD.riesz`](#t3toolbox.manifold.ManifoldGeometry.riesz), [`gauged`](#t3toolbox.tangent_vectors.T3Tangent.gauged), [`project_ambient`](#t3toolbox.manifold.ManifoldGeometry.project_ambient), [`randn`](#t3toolbox.manifold.ManifoldGeometry.randn) | an orthogonal frame |
 | [`MANIFOLD.retract(p, u)`](#t3toolbox.manifold.ManifoldGeometry.retract) | `u` at the frame of `p` |
 | [`MANIFOLD.transport(u, new_frame)`](#t3toolbox.manifold.ManifoldGeometry.transport) | an orthogonal `new_frame` |
-| [`x.t3svd(sharing=...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd), [`x.rank_adjustment_sweep(..., sharing=...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.rank_adjustment_sweep), [`x.resize(..., sharing=...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.resize) and [`x.continuation_ranks(..., sharing=...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.continuation_ranks) (ragged only), [`T3BasePoint.padded(x_old, ..., sharing=...)`](#t3toolbox.frame_variations_format.T3BasePoint.padded) | tied Tucker factors ([Shared Tucker factors](../sharing.md)) |
+| [`x.t3svd(sharing=...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd), [`x.rank_adjustment_sweep(..., sharing=...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.rank_adjustment_sweep), [`x.resize(..., sharing=...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.resize) and [`x.continuation_ranks(..., sharing=...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.continuation_ranks) (ragged only), [`T3BasePoint.padded(x_old, ..., sharing=...)`](#t3toolbox.tangent_vectors.T3BasePoint.padded) | tied Tucker factors ([Shared Tucker factors](../sharing.md)) |
 | [`shared(MANIFOLD, sharing)`](#t3toolbox.manifold.shared): `riesz`, `project_ambient`, `randn`, `project_tied` | an orthogonal frame, tied factors (and for `riesz`, `project_tied`: the argument at the frame of `p`) |
 | `shared(MANIFOLD, sharing).retract(p, u)` | an orthogonal frame, `u` at the frame of `p`, tied factors, `u` tied |
 | `shared(MANIFOLD, sharing).transport(u, x_new)` | the base point `x_new`: an orthogonal frame, tied factors |
@@ -76,7 +76,7 @@ ValueError: +: the two are at different frames. Coordinates combine at the same 
 ```
 
 Inside [`unsafe()`](#t3toolbox.safety.unsafe) the check is skipped, and the sum adds the
-variations of `v` to the frame of `u`. That is not `U + V`, and nothing says so:
+coordinates of `v` to the frame of `u`. That is not `U + V`, and nothing says so:
 
 ```python
 with t3t.unsafe():
@@ -489,7 +489,7 @@ np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 F = t3t.MANIFOLD.base_point(x).frame
 frame = F.data                             # (down, up, left, right) cores
-u = t3t.MANIFOLD.randn(F).coordinates  # (tucker_variations, tt_variations), gauged
+u = t3t.MANIFOLD.randn(F).coordinates  # (tucker_coordinates, tt_coordinates), gauged
 g = t3t.MANIFOLD.randn(F, entrywise=True).coordinates  # not gauged
 U, G = tv_operations.tv_to_dense(frame, u), tv_operations.tv_to_dense(frame, g)
 
@@ -512,7 +512,7 @@ def checked_inner(frame, u, v):
                        'the frame is not orthogonal')
         safety.require(tv_operations.tv_gauge_residual(frame, u) <= tol and
                        tv_operations.tv_gauge_residual(frame, v) <= tol,
-                       'the variations are not gauged')
+                       'the coordinates are not gauged')
     return cw.corewise_dot(u, v)
 
 print(np.isclose(checked_inner(frame, u, u), np.sum(U * U)))
@@ -526,7 +526,7 @@ with safety.unsafe():
 
 ```text
 True
-ValueError: the variations are not gauged
+ValueError: the coordinates are not gauged
 ```
 
 On stacked data the residuals have one entry per stack element; reduce with `.all()`. For two
@@ -544,7 +544,7 @@ True False
 
 The backend's grouped `t3svd(x, sharing=...)` does not check tied factors either.
 [`t3_sharing_residual`](#t3toolbox.backend.algebra.sharing.t3_sharing_residual) is the check (0 when tied),
-and [`fv_tied_variations_residual`](#t3toolbox.backend.algebra.sharing.fv_tied_variations_residual) the one
+and [`fv_tied_coordinates_residual`](#t3toolbox.backend.algebra.sharing.fv_tied_coordinates_residual) the one
 for tangent coordinates:
 
 ```python
@@ -586,8 +586,8 @@ ux = t3t.UniformTuckerTensorTrain.from_t3(
     t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
 F = t3t.MANIFOLD.base_point(ux).frame
 frame = F.data                                     # (down, up, left, right, shape, masks)
-vmasks = ufv_masking.ufv_variation_masks(frame[5])  # the variations' masks, from the frame's
-u = tuple(t3t.MANIFOLD.randn(F).coordinates) + (frame[4], vmasks)  # (tucker_variations, tt_variations, shape, masks)
+vmasks = ufv_masking.ufv_coordinate_masks(frame[5]) # the coordinates' masks, from the frame's
+u = tuple(t3t.MANIFOLD.randn(F).coordinates) + (frame[4], vmasks)  # (tucker_coordinates, tt_coordinates, shape, masks)
 g = tuple(t3t.MANIFOLD.randn(F, entrywise=True).coordinates) + (frame[4], vmasks)  # not gauged
 
 if safety.checks_active(frame[:4], u[:2], g[:2]):
@@ -646,16 +646,16 @@ Everything used on this page.
 [`share`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.share),
 [`has_shared_tucker_factors`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.has_shared_tucker_factors)
 
-[`T3Frame`](#t3toolbox.frame_variations_format.T3Frame):
-[`orthogonality_residual`](#t3toolbox.frame_variations_format.T3Frame.orthogonality_residual),
-[`is_orthogonal`](#t3toolbox.frame_variations_format.T3Frame.is_orthogonal)
+[`T3Frame`](#t3toolbox.tangent_vectors.T3Frame):
+[`orthogonality_residual`](#t3toolbox.tangent_vectors.T3Frame.orthogonality_residual),
+[`is_orthogonal`](#t3toolbox.tangent_vectors.T3Frame.is_orthogonal)
 
-[`T3Tangent`](#t3toolbox.frame_variations_format.T3Tangent):
-[`+`](#t3toolbox.frame_variations_format.T3Tangent.__add__),
-[`-`](#t3toolbox.frame_variations_format.T3Tangent.__sub__),
-[`to_dense`](#t3toolbox.frame_variations_format.T3Tangent.to_dense),
-[`is_gauged`](#t3toolbox.frame_variations_format.T3Tangent.is_gauged),
-[`coordinates`](#t3toolbox.frame_variations_format.T3Tangent.coordinates)
+[`T3Tangent`](#t3toolbox.tangent_vectors.T3Tangent):
+[`+`](#t3toolbox.tangent_vectors.T3Tangent.__add__),
+[`-`](#t3toolbox.tangent_vectors.T3Tangent.__sub__),
+[`to_dense`](#t3toolbox.tangent_vectors.T3Tangent.to_dense),
+[`is_gauged`](#t3toolbox.tangent_vectors.T3Tangent.is_gauged),
+[`coordinates`](#t3toolbox.tangent_vectors.T3Tangent.coordinates)
 
 Geometries. [`MANIFOLD`](#t3toolbox.manifold.MANIFOLD):
 [`base_point`](#t3toolbox.manifold.ManifoldGeometry.base_point),
@@ -663,7 +663,7 @@ Geometries. [`MANIFOLD`](#t3toolbox.manifold.MANIFOLD):
 [`transport`](#t3toolbox.manifold.ManifoldGeometry.transport).
 [`COREWISE`](#t3toolbox.manifold.COREWISE):
 [`retract`](#t3toolbox.manifold.CorewiseGeometry.retract).
-[`UT3Frame`](#t3toolbox.uniform_frame_variations_format.UT3Frame).
+[`UT3Frame`](#t3toolbox.uniform_tangent_vectors.UT3Frame).
 [`UniformTuckerTensorTrain.from_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.from_t3)
 
 Backend. [`corewise_dot`](#t3toolbox.backend.base.corewise.corewise_dot);
@@ -675,4 +675,4 @@ Backend. [`corewise_dot`](#t3toolbox.backend.base.corewise.corewise_dot);
 [`ufv_apply_frame_masks`](#t3toolbox.backend.algebra.ufv_masking.ufv_apply_frame_masks);
 [`t3_sharing_residual`](#t3toolbox.backend.algebra.sharing.t3_sharing_residual),
 [`ut3_sharing_residual`](#t3toolbox.backend.algebra.sharing.ut3_sharing_residual),
-[`fv_tied_variations_residual`](#t3toolbox.backend.algebra.sharing.fv_tied_variations_residual)
+[`fv_tied_coordinates_residual`](#t3toolbox.backend.algebra.sharing.fv_tied_coordinates_residual)

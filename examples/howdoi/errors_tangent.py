@@ -38,7 +38,7 @@ print(np.allclose(t.to_dense(), u.to_dense() + u2.to_dense()))
 # --- The frame stack and the tangent stack ---
 
 xs = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), stack_shape=(4,))
-u_k = t3t.MANIFOLD.randn(frame, stack_shape=(4,))  # K = (4,), C = ()
+u_k = t3t.MANIFOLD.randn(frame, tangent_stack_shape=(4,))  # K = (4,), C = ()
 u_c = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(xs).frame)   # K = (), C = (4,)
 print(u_k.stack_shape, u_k.tangent_stack_shape, u_k.frame_stack_shape)
 print(u_c.stack_shape, u_c.tangent_stack_shape, u_c.frame_stack_shape)
@@ -48,7 +48,7 @@ try:
 except ValueError as e:
     print('ValueError:', str(e).split(' (')[0])  # the message goes on to list every core shape
 
-u_kc = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(xs).frame, stack_shape=(4,))
+u_kc = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(xs).frame, tangent_stack_shape=(4,))
 print(u_kc.stack_shape)
 try:
     u_kc + u_c

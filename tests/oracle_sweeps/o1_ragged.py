@@ -62,7 +62,7 @@ def sweep_structure(sname, struct, sh):
             xs = x.t3svd(sharing=sh)[0].rank_adjustment_sweep('right_to_left', sharing=sh)
             e = relerr(xs.to_dense(), X)
             if not bool(np.all(xs.is_right_orthogonal())): e = max(e, 1.0)
-            if sh is None and not xs.has_minimal_ranks: e = max(e, 1.0)
+            if sh is None and not xs.has_minimal_ranks(): e = max(e, 1.0)
             if sh is not None and not bool(np.all(xs.has_shared_tucker_factors(sh))): e = max(e, 1.0)
             xs2 = xs.rank_adjustment_sweep('left_to_right', sharing=sh)
             e = max(e, relerr(xs2.to_dense(), X))
@@ -74,7 +74,7 @@ def sweep_structure(sname, struct, sh):
         def _orep():
             e = relerr(_p.to_t3().to_dense(), X)
             if not bool(np.all(frame.is_orthogonal())): e = max(e, 1.0)
-            tv = t3m.T3Tangent(frame, var)
+            tv = bvf.T3Tangent(frame, var)
             e = max(e, relerr(tv.to_dense(), 2 * d * X))   # each of the 2d single-core terms represents X
             return e
         check('orthogonal_representations', sname, 'ragged', C, (), (), sh, _orep)
@@ -138,10 +138,10 @@ def sweep_structure(sname, struct, sh):
                 check('probe_ambient_transpose(sum=%s)' % sum_, sname, 'ragged', C, W, (), sh, lambda: _amb_probe(sum_))
             # ---- corewise transposes: adjoint vs the tangent forward at the corewise frame (B, G, G, G) (checked vs dense
             # below): its tensor is the pushforward of the core directions
-            cframe = t3m.T3Frame(*fv_conversions.t3_corewise_frame(x.data))
+            cframe = bvf.T3Frame(*fv_conversions.t3_corewise_frame(x.data))
             np.random.seed(5)
             dl = tuple(tuple(np.random.randn(*(C + sh_)) for sh_ in ss) for ss in cframe.coordinate_shapes)
-            tdl = t3m.T3Tangent(cframe, dl)
+            tdl = bvf.T3Tangent(cframe, dl)
             def _cw(kind, sum_):
                 if kind == 'apply':
                     Jd = tdl.apply(ww); g = x.apply_corewise_transpose(ww, c=c, sum_over_samples=sum_).coordinates; r = c
@@ -177,7 +177,7 @@ def sweep_structure(sname, struct, sh):
             # ---- tangent ops at the orthogonal frame
             for K in KS:
                 np.random.seed(3)
-                v = t3m.MANIFOLD.randn(frame, stack_shape=K)
+                v = t3m.MANIFOLD.randn(frame, tangent_stack_shape=K)
                 Vd = np.asarray(v.to_dense())   # K + C + shape
                 check('tv_apply', sname, 'ragged', C, W, K, sh, lambda: relerr(v.apply(ww), dense_apply(Vd, ww, d)))
                 check('tv_entries', sname, 'ragged', C, W, K, sh, lambda: relerr(v.entries(index), dense_entries(Vd, index, d, shape)))
@@ -197,11 +197,11 @@ def sweep_structure(sname, struct, sh):
                 ztkj = [rng.randn(*((ORDER + 1,) + W + K + C + (N,))) for N in shape]
                 def _adj(kind, sum_):
                     if kind == 'apply':
-                        Jv = v.apply(ww); t = t3m.T3Frame.apply_transpose(frame, ww, c=rk, sum_over_samples=sum_); r = rk
+                        Jv = v.apply(ww); t = bvf.T3Frame.apply_transpose(frame, ww, c=rk, sum_over_samples=sum_); r = rk
                     elif kind == 'entries':
-                        Jv = v.entries(index); t = t3m.T3Frame.entries_transpose(frame, index, c=rk, sum_over_samples=sum_); r = rk
+                        Jv = v.entries(index); t = bvf.T3Frame.entries_transpose(frame, index, c=rk, sum_over_samples=sum_); r = rk
                     else:
-                        Jv = v.probe(ww); t = t3m.T3Frame.probe_transpose(frame, ww, c=ztk, sum_over_samples=sum_); r = ztk
+                        Jv = v.probe(ww); t = bvf.T3Frame.probe_transpose(frame, ww, c=ztk, sum_over_samples=sum_); r = ztk
                     lhs = sum(tdot(a, b) for a, b in zip(r, Jv)) if kind == 'probe' else tdot(r, Jv)
                     rhs = var_dot(t.coordinates, v.coordinates)
                     exp_stack = (W if not sum_ else ()) + K + C
@@ -211,11 +211,11 @@ def sweep_structure(sname, struct, sh):
                     return e
                 def _adjd(kind, sum_):
                     if kind == 'apply':
-                        Jv = dd.forward(v, 'apply', ww, pp, ORDER); t = dd.tangent_transpose(t3m.T3Frame, 'apply', rkj, ww, pp, frame, ORDER, sum_over_probes=sum_); r = rkj
+                        Jv = dd.forward(v, 'apply', ww, pp, ORDER); t = dd.tangent_transpose(bvf.T3Frame, 'apply', rkj, ww, pp, frame, ORDER, sum_over_probes=sum_); r = rkj
                     elif kind == 'entries':
-                        Jv = dd.forward(v, 'entries', index, pp, ORDER); t = dd.tangent_transpose(t3m.T3Frame, 'entries', rkj, index, pp, frame, ORDER, sum_over_probes=sum_); r = rkj
+                        Jv = dd.forward(v, 'entries', index, pp, ORDER); t = dd.tangent_transpose(bvf.T3Frame, 'entries', rkj, index, pp, frame, ORDER, sum_over_probes=sum_); r = rkj
                     else:
-                        Jv = dd.forward(v, 'probe', ww, pp, ORDER); t = dd.tangent_transpose(t3m.T3Frame, 'probe', ztkj, ww, pp, frame, ORDER, sum_over_probes=sum_); r = ztkj
+                        Jv = dd.forward(v, 'probe', ww, pp, ORDER); t = dd.tangent_transpose(bvf.T3Frame, 'probe', ztkj, ww, pp, frame, ORDER, sum_over_probes=sum_); r = ztkj
                     lhs = sum(tdot(a, b) for a, b in zip(r, Jv)) if kind == 'probe' else tdot(r, Jv)
                     rhs = var_dot(t.coordinates, v.coordinates)
                     exp_stack = (W if not sum_ else ()) + K + C
@@ -230,9 +230,9 @@ def sweep_structure(sname, struct, sh):
         # ---- geometry ops (C, K)
         for K in KS:
             np.random.seed(4)
-            v = t3m.MANIFOLD.randn(frame, stack_shape=K)
-            u = t3m.MANIFOLD.randn(frame, stack_shape=K)
-            raw = t3m.T3Tangent(frame, tuple(tuple(np.random.randn(*(K + C + s)) for s in ss) for ss in frame.coordinate_shapes))
+            v = t3m.MANIFOLD.randn(frame, tangent_stack_shape=K)
+            u = t3m.MANIFOLD.randn(frame, tangent_stack_shape=K)
+            raw = bvf.T3Tangent(frame, tuple(tuple(np.random.randn(*(K + C + s)) for s in ss) for ss in frame.coordinate_shapes))
             Vd = np.asarray(v.to_dense()); Ud = np.asarray(u.to_dense())
             check('gauge_project_idempotent', sname, 'ragged', C, (), K, sh,
                   lambda: relerr(t3m.MANIFOLD.riesz(bvf.T3Cotangent(frame, v.coordinates)).to_vector(), v.to_vector()))
@@ -253,7 +253,7 @@ def sweep_structure(sname, struct, sh):
             check('manifold_norm', sname, 'ragged', C, (), K, sh,
                   lambda: relerr(t3m.MANIFOLD.norm(v), np.linalg.norm(Vd.reshape(K + C + (-1,)), axis=-1)))
             def _tvec():
-                v2 = t3m.T3Tangent.from_vector(v.to_vector(), frame, tangent_stack_shape=K)
+                v2 = bvf.T3Tangent.from_vector(v.to_vector(), frame, tangent_stack_shape=K)
                 return relerr(v2.to_dense(), Vd)
             check('tangent_to_from_vector', sname, 'ragged', C, (), K, sh, _tvec)
             check('tangent_reverse', sname, 'ragged', C, (), K, sh,
@@ -281,7 +281,7 @@ def sweep_structure(sname, struct, sh):
                       lambda: relerr(t3m.MANIFOLD.project_ambient(frame, Z, method='t3svd').to_dense(), t3m.MANIFOLD.project_ambient(frame, Z).to_dense()))
             # retract
             def _retr0():
-                return relerr(t3m.MANIFOLD.retract(_p, t3m.T3Tangent.zeros(frame, stack_shape=K)).to_dense(), np.broadcast_to(Bd, K + C + shape))
+                return relerr(t3m.MANIFOLD.retract(_p, bvf.T3Tangent.zeros(frame, tangent_stack_shape=K)).to_dense(), np.broadcast_to(Bd, K + C + shape))
             check('retract_zero', sname, 'ragged', C, (), K, sh, _retr0)
             def _retr_fd():
                 # central difference of retract(h v) around 0 vs dense(v); h^2 scaling

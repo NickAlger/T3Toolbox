@@ -78,7 +78,7 @@ def _uniform(frame, centers):
     """The ragged frame and centers padded one wider than their largest real size everywhere (uniform ``.data``,
     and the bare centers' supercores)."""
     widths = _widths(frame)
-    return ufc.t3frame_to_ut3frame(frame, **widths), ufc.t3variations_to_ut3variations(centers, **widths)[:2]
+    return ufc.t3frame_to_ut3frame(frame, **widths), ufc.t3coordinates_to_ut3coordinates(centers, **widths)[:2]
 
 
 def _uniform_with_junk(frame_data, rng):
@@ -151,7 +151,7 @@ class TestJunkInTheEndCores(unittest.TestCase):
     def test_ragged(self):
         for case in CASES:
             x, frame, centers = _point(case, self.rng)
-            v = fvo.fv_variations_randn(fvo.fv_variation_shapes(frame), CASES[case][3])
+            v = fvo.fv_coordinates_randn(fvo.fv_coordinate_shapes(frame), CASES[case][3])
             functions = {
                 'fv_point_cores':                   lambda f: fvo.fv_point_cores(f, centers),
                 'fv_center_factors':                lambda f: fvo.fv_center_factors(f, centers),
@@ -170,7 +170,7 @@ class TestJunkInTheEndCores(unittest.TestCase):
         for d in (2, 4):
             x, frame, centers, groups = _shared_point(d, self.rng)
             sfd = sharing.fv_shared_frame_data(frame, centers, groups)
-            v = tvo.tv_orthogonal_gauge_projection(frame, fvo.fv_variations_randn(fvo.fv_variation_shapes(frame)),
+            v = tvo.tv_orthogonal_gauge_projection(frame, fvo.fv_coordinates_randn(fvo.fv_coordinate_shapes(frame)),
                                                    shared_data=sfd)
             functions = {
                 'fv_shared_frame_data':  lambda f: sharing.fv_shared_frame_data(f, centers, groups),
@@ -187,8 +187,8 @@ class TestJunkInTheEndCores(unittest.TestCase):
             x, frame, centers = _point(case, self.rng)
             uframe, ucenters = _uniform(frame, centers)
             junk = _uniform_with_junk(uframe, self.rng)
-            uv = ufc.t3variations_to_ut3variations(
-                fvo.fv_variations_randn(fvo.fv_variation_shapes(frame), CASES[case][3]),
+            uv = ufc.t3coordinates_to_ut3coordinates(
+                fvo.fv_coordinates_randn(fvo.fv_coordinate_shapes(frame), CASES[case][3]),
                 *(uframe[0].shape[-1], uframe[0].shape[-2], uframe[1].shape[-2], uframe[2].shape[-1],
                   uframe[3].shape[-1]))
             functions = {
@@ -212,9 +212,9 @@ class TestJunkInTheEndCores(unittest.TestCase):
             junk = _with_reshaped_junk(frame, self.rng)
             widths = _widths(frame, junk)
             uframe, ujunk = ufc.t3frame_to_ut3frame(frame, **widths), ufc.t3frame_to_ut3frame(junk, **widths)
-            ucenters = ufc.t3variations_to_ut3variations(centers, **widths)[:2]
-            uv = ufc.t3variations_to_ut3variations(
-                fvo.fv_variations_randn(fvo.fv_variation_shapes(frame), (2,) + CASES[case][3]), **widths)
+            ucenters = ufc.t3coordinates_to_ut3coordinates(centers, **widths)[:2]
+            uv = ufc.t3coordinates_to_ut3coordinates(
+                fvo.fv_coordinates_randn(fvo.fv_coordinate_shapes(frame), (2,) + CASES[case][3]), **widths)
             functions = {
                 'ufv_point_cores':                   lambda f: ufo.ufv_point_cores(f, ucenters)[:2],
                 'ufv_centers_consistency_residual':  lambda f: ufo.ufv_centers_consistency_residual(f, ucenters),
@@ -234,9 +234,9 @@ class TestJunkInTheEndCores(unittest.TestCase):
             junk = _uniform_with_junk(uframe, self.rng)
             usfd = sharing.ufv_shared_frame_data(uframe, ucenters, groups)
             v = tvo.tv_orthogonal_gauge_projection(
-                frame, fvo.fv_variations_randn(fvo.fv_variation_shapes(frame)),
+                frame, fvo.fv_coordinates_randn(fvo.fv_coordinate_shapes(frame)),
                 shared_data=sharing.fv_shared_frame_data(frame, centers, groups))
-            uv = ufc.t3variations_to_ut3variations(
+            uv = ufc.t3coordinates_to_ut3coordinates(
                 v, *(uframe[0].shape[-1], uframe[0].shape[-2], uframe[1].shape[-2], uframe[2].shape[-1],
                      uframe[3].shape[-1]))
             functions = {
@@ -272,7 +272,7 @@ class TestThePointFromItsCenters(unittest.TestCase):
                     Xc = X[c]
                     np.testing.assert_allclose(_tangent_dense(_element(frame, c), _element(coordinates, c)), Xc,
                                                atol=1e-10 * np.abs(Xc).max())
-                for a, b in zip(ucoordinates, ufc.t3variations_to_ut3variations(
+                for a, b in zip(ucoordinates, ufc.t3coordinates_to_ut3coordinates(
                         coordinates, *(uframe[0].shape[-1], uframe[0].shape[-2], uframe[1].shape[-2],
                                        uframe[2].shape[-1], uframe[3].shape[-1]))[:2]):
                     np.testing.assert_allclose(a, b, atol=1e-12 * np.abs(b).max())
@@ -284,7 +284,7 @@ class TestThePointFromItsCenters(unittest.TestCase):
                 x, frame, centers = _point(case, self.rng)
                 X = x.to_dense()
                 C = CASES[case][3]
-                v = fvo.fv_variations_randn(fvo.fv_variation_shapes(frame), C)
+                v = fvo.fv_coordinates_randn(fvo.fv_coordinate_shapes(frame), C)
                 shifted = tuple(tuple(a + b for a, b in zip(p, q))
                                 for p, q in zip(v, fvo.fv_point_coordinates(centers)))
                 got = t3c.t3_to_dense(tvo.tv_to_t3(frame, shifted))
@@ -298,7 +298,7 @@ class TestThePointFromItsCenters(unittest.TestCase):
             x, frame, centers = _point(case, self.rng)
             X = x.to_dense()
             C = CASES[case][3]
-            v = fvo.fv_variations_randn(fvo.fv_variation_shapes(frame), C)
+            v = fvo.fv_coordinates_randn(fvo.fv_coordinate_shapes(frame), C)
             uframe, ucenters = _uniform(frame, centers)
             widths = (uframe[0].shape[-1], uframe[0].shape[-2], uframe[1].shape[-2], uframe[2].shape[-1],
                       uframe[3].shape[-1])
@@ -308,7 +308,7 @@ class TestThePointFromItsCenters(unittest.TestCase):
             layers = {'ragged': lambda w: t3c.t3_to_dense(tvo.tv_retract(frame, centers, w))}
             if len(CASES[case][0]) > 1:
                 layers['uniform'] = lambda w: ut3c.ut3_to_dense(
-                    utvo.utv_retract(uframe, ucenters, ufc.t3variations_to_ut3variations(w, *widths)))
+                    utvo.utv_retract(uframe, ucenters, ufc.t3coordinates_to_ut3coordinates(w, *widths)))
             for layer, retract in layers.items():
                 with self.subTest(case=case, layer=layer):
                     np.testing.assert_allclose(retract(zero), X, atol=1e-10 * np.abs(X).max())
@@ -326,7 +326,7 @@ class TestTheRetractionKeepsTheLegs(unittest.TestCase):
         rng = np.random.default_rng(5)
         x, frame, centers = _point('d=4, tails', rng)
         X = t3c.t3_to_dense(x.data, **OPEN)        # (2, N0, .., N3, 3)
-        v = fvo.fv_variations_randn(fvo.fv_variation_shapes(frame))
+        v = fvo.fv_coordinates_randn(fvo.fv_coordinate_shapes(frame))
         T = _tangent_dense(frame, v, open_legs=True)
         t = 1e-4
         tv = tuple(tuple(t * a for a in family) for family in v)
@@ -336,7 +336,7 @@ class TestTheRetractionKeepsTheLegs(unittest.TestCase):
         open_dense = dict(left_boundary=None, right_boundary=None)
         layers = {'ragged': lambda w: t3c.t3_to_dense(tvo.tv_retract(frame, centers, w), **open_dense),
                   'uniform': lambda w: ut3c.ut3_to_dense(
-                      utvo.utv_retract(uframe, ucenters, ufc.t3variations_to_ut3variations(w, **widths)),
+                      utvo.utv_retract(uframe, ucenters, ufc.t3coordinates_to_ut3coordinates(w, **widths)),
                       **open_dense)}
         for layer, retract in layers.items():
             with self.subTest(layer=layer):
@@ -354,23 +354,23 @@ class TestThePointPlusAStackOfTangents(unittest.TestCase):
 
     def test_k_equals_d(self):
         import t3toolbox.manifold as t3m
-        import t3toolbox.uniform_frame_variations_format as ubv
-        import t3toolbox.frame_variations_format as bvf
+        import t3toolbox.uniform_tangent_vectors as ubv
+        import t3toolbox.tangent_vectors as bvf
         rng = np.random.default_rng(6)
         x, frame, centers = _point('d=2', rng)
         X = x.to_dense()
-        v = fvo.fv_variations_randn(fvo.fv_variation_shapes(frame), (2,))           # K = (2,) = d
+        v = fvo.fv_coordinates_randn(fvo.fv_coordinate_shapes(frame), (2,))         # K = (2,) = d
         uframe, ucenters = _uniform(frame, centers)
-        uv = ufc.t3variations_to_ut3variations(v, **_widths(frame))
+        uv = ufc.t3coordinates_to_ut3coordinates(v, **_widths(frame))
         expected = [X + _tangent_dense(frame, _element(v, k)) for k in range(2)]
         shifted = utvo._add_point_coordinates(ucenters, uv)
-        tangent = t3m.T3Tangent(bvf.T3Frame(*frame), tuple(v))
+        tangent = bvf.T3Tangent(bvf.T3Frame(*frame), tuple(v))
         got = {'utv_to_ut3 after the shift': ut3c.ut3_to_dense(utvo.utv_to_ut3(uframe, shifted)),
                'x.as_tangent() + v, uniform': np.asarray((ubv.UT3Tangent.stack_tangents(
                    [ubv.UT3BasePoint.from_t3basepoint(bvf.T3BasePoint(bvf.T3Frame(*frame), centers),
                                                       **_widths(frame)).as_tangent()] * 2)
                    + ubv.UT3Tangent.from_t3tangent(tangent, **_widths(frame))).to_dense()),
-               'x.as_tangent() + v': (t3m.T3Tangent.stack_tangents(
+               'x.as_tangent() + v': (bvf.T3Tangent.stack_tangents(
                    [bvf.T3BasePoint(bvf.T3Frame(*frame), centers).as_tangent()] * 2) + tangent).to_dense()}
         for name, dense in got.items():
             for k in range(2):
@@ -415,7 +415,7 @@ class TestTheFactorsAndTheLift(unittest.TestCase):
         uframe, ucenters = _uniform(frame, centers)
         widths = (uframe[0].shape[-1], uframe[0].shape[-2], uframe[1].shape[-2], uframe[2].shape[-1],
                   uframe[3].shape[-1])
-        dB, dG, _, _ = utvo.utv_corewise_lift(uframe, ufc.t3variations_to_ut3variations(v, *widths),
+        dB, dG, _, _ = utvo.utv_corewise_lift(uframe, ufc.t3coordinates_to_ut3coordinates(v, *widths),
                                               ufo.ufv_lift_factors(uframe, ucenters, 0.0, **OPEN))
         cut = lambda A, ref: A[tuple(slice(0, n) for n in ref.shape)]
         return theta_hat, (tuple(cut(dB[i], B) for i, B in enumerate(theta_hat[0])),
@@ -428,7 +428,7 @@ class TestTheFactorsAndTheLift(unittest.TestCase):
         for case in ('d=1', 'd=2', 'd=4', 'd=4, tails'):
             with self.subTest(case=case):
                 x, frame, centers = _point(case, self.rng)
-                v = fvo.fv_variations_randn(fvo.fv_variation_shapes(frame))
+                v = fvo.fv_coordinates_randn(fvo.fv_coordinate_shapes(frame))
                 T = _tangent_dense(frame, v)
                 B, G = fvo.fv_point_cores(frame, centers)
                 for layer, (dB, dG) in zip(('ragged', 'uniform'), self.lifts(frame, centers, v)):

@@ -24,10 +24,10 @@ cataloged at the end. (What to know when *changing* names is in
 |---|---|---|
 | `t3_` | ragged Tucker tensor train data `(tucker_cores, tt_cores)` | `t3_probe`, `t3_to_dense`, `t3_inner_product` |
 | `ut3_` | uniform T3 data `(tucker_supercore, tt_supercore, shape, masks)` | `ut3_probe`, `ut3_squash_tails` |
-| `tv_` | tangent vector: a `(frame, variations)` pair *treated as the sum of its terms* | `tv_apply`, `tv_retract`, `tv_to_t3` |
+| `tv_` | tangent vector: a `(frame, coordinates)` pair *treated as the sum of its terms* | `tv_apply`, `tv_retract`, `tv_to_t3` |
 | `utv_` | uniform tangent vector | `utv_apply`, `utv_retract`, `utv_to_ut3` |
-| `fv_` | frame / variations data as *indexed pieces* (coarse: frame-only and variations-only ops share it) | `fv_to_t3` (single indexed term), `fv_variations_zeros`, `fv_frame_reverse` |
-| `ufv_` | uniform frame / variations | `ufv_apply_frame_masks`, `ufv_variations_reverse` |
+| `fv_` | frame / coordinates data as *indexed pieces* (coarse: frame-only and coordinates-only ops share it) | `fv_to_t3` (single indexed term), `fv_coordinates_zeros`, `fv_frame_reverse` |
+| `ufv_` | uniform frame / coordinates | `ufv_apply_frame_masks`, `ufv_coordinates_reverse` |
 | `tt_` | a bare TT core chain (no Tucker, no masks) | `tt_reverse`, `tt_squash_tails`, `tt_left_orthogonalize` |
 | `dense_` | a dense (full) tensor operand | `dense_probe`, `dense_t3svd` |
 | *(none)* | representation-agnostic infrastructure | `common`, `contractions`, `stacking`, `linalg`, `ranks`, `regularization`, `optimizer_display` |
@@ -45,10 +45,10 @@ see below).
 **Shared Tucker factors** work the same way —
 `backend/algebra/sharing.py` is one module, but each function inside it carries the family prefix of the data
 it operates on (`t3_sharing_residual`, `ut3_tucker_factors_shared`, `fv_shared_frame_data`,
-`ufv_share_tucker_variations`). A *feature* is not a family.
+`ufv_share_tucker_coordinates`). A *feature* is not a family.
 
-What the prefix tells apart: `fv_to_t3(index, frame, variations)` materializes ONE indexed term
-of the pair, while `tv_to_t3(frame, variations)` is the efficient SUM of all terms. Different
+What the prefix tells apart: `fv_to_t3(index, frame, coordinates)` materializes ONE indexed term
+of the pair, while `tv_to_t3(frame, coordinates)` is the efficient SUM of all terms. Different
 mathematics on the same data, told apart by the prefix alone.
 
 ## Polymorphism: two patterns
@@ -114,14 +114,14 @@ Within the **uniform** classes, `t3`-flavored names mean "the ragged layer":
 `T3BasePoint.to_t3` and `T3Tangent.to_t3` are same-layer. The names carry the types.
 
 Some frontend modules also export a **same-named function pair** with the backend: e.g.
-`frame_variations_format.t3_orthogonal_representations` (returns a `T3BasePoint`) wraps `backend.algebra.fv_conversions.t3_orthogonal_representations` (returns raw data), and
+`tangent_vectors.t3_orthogonal_representations` (returns a `T3BasePoint`) wraps `backend.algebra.fv_conversions.t3_orthogonal_representations` (returns raw data), and
 likewise `ut3_orthogonal_representations`. Same name = same operation; the module tells you
 which layer you are holding.
 
 ## Parameter names
 
 - `x` — a T3's data; `xx` — a collection of them.
-- `frame`/`variations` (frontend objects) vs `frame_data`/`variations_data` (raw tuples).
+- `frame`/`coordinates` (frontend objects) vs `frame_data`/`coordinates_data` (raw tuples).
 - `ww` — the input jets; `index` — entry indices.
 - Batch blocks are single capital letters — `C` (frame stack), `W` (probe stack), `K` (tangent
   stack), frame-inner order `W+K+C` — and body locals encode their axis layout as a name suffix
@@ -152,7 +152,7 @@ which layer you are holding.
     `t3_tucker_factors_shared`, `ut3_tucker_weights_shared`, `fv_weights_consistent`
     (`ranks.frame_has_minimal_ranks` is an exception). The paired *residual* — the continuous quantity the boolean
     thresholds — takes the same stem with `_residual` (`t3_sharing_residual`,
-    `fv_tied_variations_residual`), and both keep the stack.
+    `fv_tied_coordinates_residual`), and both keep the stack.
 - **`_hessian`** — the derivative of the same-stem corewise transpose along raw core directions:
   `t3_<kind>_corewise_hessian` is `d/dθ̂` of `t3_<kind>_corewise_transpose` (`<kind>` = `probe` /
   `apply` / `entries`), and `t3_inner_product_corewise_hessian` of `t3_inner_product_corewise_transpose`.
@@ -222,7 +222,7 @@ the idiomatic term in manifold optimization for exactly this kind of possibly-re
   `ut3_absorb_weights` / `fv_absorb_weights` / `ufv_absorb_weights` (+ `t3_`/`ut3_weighted_norm`,
   `_weighted_inner`).
   - **Sharing a name with the backend twin is fine, and intended** — `t3_orthogonal_representations`
-    exists in *both* `frame_variations_format` (objects) and `backend/algebra/fv_conversions` (raw `.data`).
+    exists in *both* `tangent_vectors` (objects) and `backend/algebra/fv_conversions` (raw `.data`).
     Same operation, two levels; the module namespace tells them apart, and the backend is never
     re-exported flat, so they never meet. Likewise the fitting pairs `fitting.LocalModel` /
     `backend.optimization.optimizers.LocalModel` and `fitting.LeastSquaresBatch` /
@@ -235,7 +235,7 @@ the idiomatic term in manifold optimization for exactly this kind of possibly-re
 - **`require_concrete_masks`** is a jit guard (infrastructure), unprefixed by design — and lives in
   `backend/base/common.py` for the same reason, beside the `ValueHashedMasks` mixin and `prefix_mask`: those
   three are the uniform **mask-representation** contract (concrete host arrays · value-based hash/eq ·
-  the canonical prefix form), which every uniform object's masks obey — plain, frame, variations, and
+  the canonical prefix form), which every uniform object's masks obey — plain, frame, coordinates, and
   weights. They are not part of any one object's `ut3_*`/`ufv_*` family.
 
 ## Intended asymmetries (uniform vs ragged)

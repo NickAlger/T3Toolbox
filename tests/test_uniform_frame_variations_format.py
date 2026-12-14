@@ -1,7 +1,7 @@
 # Authors: Nick Alger and Blake Christierson
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
-"""Tests for the uniform frame-variations layer (UT3Frame), uniform-fix slice 3a.
+"""Tests for the uniform frame-coordinates layer (UT3Frame), uniform-fix slice 3a.
 
 Increment 1 covers the rebuilt UT3Frame data structure: the int-tuple `shape` + UT3FrameMasks holder +
 pytree composition (mirroring the plain UT3 layer). Conversions / to_dense round-trips, unstack/stack, and
@@ -10,10 +10,10 @@ the method buildout land in later increments.
 import unittest
 import numpy as np
 
-import t3toolbox.uniform_frame_variations_format as ubv
+import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
-import t3toolbox.frame_variations_format as bvf
+import t3toolbox.tangent_vectors as bvf
 import t3toolbox.manifold as t3m
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
@@ -234,7 +234,7 @@ class TestUT3Tangent(unittest.TestCase):
         self.assertIs(coordinates[0], v.tucker_coordinates)
         self.assertIs(coordinates[1], v.tt_coordinates)
         self.assertEqual(len(frame_data), 6)                       # the frame's own data
-        # the backend's variations are the coordinates read through the frame's masks, constant along K
+        # the backend's coordinates are the coordinates read through the frame's masks, constant along K
         V, H, shape, masks = v._variations
         self.assertEqual(shape, _SHAPE)
         self.assertEqual(len(masks), 4)
@@ -263,7 +263,7 @@ class TestUT3Tangent(unittest.TestCase):
         # tucker-axis masking: the old reshape was a bug.)
         v = _make_tangent()
         ones = ubv.UT3Tangent(v.frame, (np.ones_like(v.tucker_coordinates), v.tt_coordinates))
-        masked_tk = ufv_masking.ufv_apply_variations_masks(ones._variations)[0]
+        masked_tk = ufv_masking.ufv_apply_coordinates_masks(ones._variations)[0]
         shape_mask = np.arange(_N) < np.array(_SHAPE)[:, None]                       # (d, N)
         expected = (_prefix_mask(_UP_R, _NU)[:, :, None] & shape_mask[:, None, :]).astype(float)
         self.assertEqual(masked_tk.shape, (_D, _NU, _N))                             # not the old broken shape
@@ -291,7 +291,7 @@ class TestUT3Tangent(unittest.TestCase):
         down, up = [h.shape[1] for h in V[1]], [g.shape[0] for g in V[0]]   # [3,6,2], [2,4,2]
         self.assertEqual((down, up), ([c.shape[0] for c in F.data[0]], [c.shape[1] for c in F.data[1]]))
         rt = t3m.MANIFOLD.randn(F, entrywise=True)
-        packed = ufv_conversions.t3variations_to_ut3variations(rt.coordinates, N=8, nD=7, nU=5, rL=6, rR=3)
+        packed = ufv_conversions.t3coordinates_to_ut3coordinates(rt.coordinates, N=8, nD=7, nU=5, rL=6, rR=3)
         tangents = {'positional': ubv.UT3Tangent.from_t3tangent(rt, 8, 7, 5, 6, 3),
                     'keywords': ubv.UT3Tangent.from_t3tangent(rt, N=8, nD=7, nU=5, rL=6, rR=3)}
         for name, uv in tangents.items():
@@ -342,8 +342,8 @@ class TestTangentAtFrameStacks(unittest.TestCase):
         v = _make_tangent((), (2,))
         junk = ubv.UT3Tangent(v.frame, tuple(sc + np.where(np.arange(2).reshape((1, 2) + (1,) * (sc.ndim - 2)) == 1,
                                                           1e3, 0.0) for sc in v.coordinates))
-        masked = ufv_masking.ufv_apply_variations_masks(junk._variations)
-        for m, a in zip(masked, ufv_masking.ufv_apply_variations_masks(v._variations)):
+        masked = ufv_masking.ufv_apply_coordinates_masks(junk._variations)
+        for m, a in zip(masked, ufv_masking.ufv_apply_coordinates_masks(v._variations)):
             self.assertTrue(np.array_equal(np.asarray(m) == 0, np.asarray(a) == 0))        # the same slots zeroed
 
 
@@ -373,17 +373,17 @@ class TestUt3OrthogonalRepresentations(unittest.TestCase):
             self.assertLess(float(np.linalg.norm(_point_dense(tree[i]) - xd[i])), 1e-10)
 
     def test_backend_path_on_raw_data(self):
-        # the backend twin: raw plain-UT3 .data in -> raw (frame, variation) .data out, NO frontend objects.
+        # the backend twin: raw plain-UT3 .data in -> raw (frame, coordinate) .data out, NO frontend objects.
         # the round-trip also proves the prefix masks are right (i.e. SVD put the real content upper-left).
         x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
-        frame_data, variation_data = ufv_conversions.ut3_orthogonal_representations(
+        frame_data, coordinate_data = ufv_conversions.ut3_orthogonal_representations(
             ut3.UniformTuckerTensorTrain.from_t3(x).data)
         self.assertEqual(len(frame_data), 6)          # (down, up, left, right, shape, masks)
-        self.assertEqual(len(variation_data), 4)      # (tucker_var, tt_var, shape, masks)
+        self.assertEqual(len(coordinate_data), 4)     # (tucker_var, tt_var, shape, masks)
         self.assertEqual(frame_data[4], (4, 5, 6))    # shape carried through
         self.assertEqual(len(frame_data[5]), 4)       # four frame rank masks
         ragged_cores = ufv_conversions.ut3frame_to_t3frame(frame_data)   # backend uniform->ragged, all on raw .data
-        ragged_centers = ufv_conversions.ut3variations_to_t3variations(variation_data)
+        ragged_centers = ufv_conversions.ut3coordinates_to_t3coordinates(coordinate_data)
         rp = bvf.T3BasePoint(bvf.T3Frame(*ragged_cores), tuple(tuple(c) for c in ragged_centers[:2]))
         self.assertLess(float(np.linalg.norm(rp.to_t3().to_dense() - x.to_dense())), 1e-10)
 
@@ -431,15 +431,15 @@ class TestCrossLayerConverters(unittest.TestCase):
     def test_padded_sizes_below_raise(self):
         # padding never truncates: each size one below the largest it pads raises, backend and frontend.
         for ss in [(), (2,)]:
-            _, frame, variations = self._ragged_pair(ss=ss)
+            _, frame, coordinates = self._ragged_pair(ss=ss)
             UB = ubv.UT3Frame.from_t3frame(frame)                  # the defaults are the largest sizes
             tight = dict(N=UB.N, nD=UB.nD, nU=UB.nU, rL=UB.rL, rR=UB.rR)
             converters = {
                 'frame backend':       lambda **kw: ufv_conversions.t3frame_to_ut3frame(frame.data, **kw),
                 'frame frontend':      lambda **kw: ubv.UT3Frame.from_t3frame(frame, **kw),
-                'variations backend':  lambda **kw: ufv_conversions.t3variations_to_ut3variations(variations, **kw),
-                'tangent frontend':    lambda **kw: ubv.UT3Tangent.from_t3tangent(bvf.T3Tangent(frame, variations), **kw),
-                'base point frontend': lambda **kw: ubv.UT3BasePoint.from_t3basepoint(bvf.T3BasePoint(frame, variations), **kw),
+                'coordinates backend': lambda **kw: ufv_conversions.t3coordinates_to_ut3coordinates(coordinates, **kw),
+                'tangent frontend':    lambda **kw: ubv.UT3Tangent.from_t3tangent(bvf.T3Tangent(frame, coordinates), **kw),
+                'base point frontend': lambda **kw: ubv.UT3BasePoint.from_t3basepoint(bvf.T3BasePoint(frame, coordinates), **kw),
             }
             for name, size in tight.items():
                 for where, convert in converters.items():
@@ -450,19 +450,19 @@ class TestCrossLayerConverters(unittest.TestCase):
 
     def test_from_t3tangent_roundtrip_unstacked(self):
         import t3toolbox.backend.base.corewise as cw
-        _, frame, variations = self._ragged_pair()
-        UV = ubv.UT3Tangent.from_t3tangent(bvf.T3Tangent(frame, variations))   # ragged tangent -> uniform
+        _, frame, coordinates = self._ragged_pair()
+        UV = ubv.UT3Tangent.from_t3tangent(bvf.T3Tangent(frame, coordinates))  # ragged tangent -> uniform
         UV.validate()
         V2 = UV.to_t3tangent()                                 # unstacked -> back to ragged
-        self.assertTrue(np.allclose(cw.corewise_norm(cw.corewise_sub(V2.coordinates, variations)), 0.0))
+        self.assertTrue(np.allclose(cw.corewise_norm(cw.corewise_sub(V2.coordinates, coordinates)), 0.0))
 
     def test_from_t3tangent_roundtrip_stacked(self):
         import t3toolbox.backend.base.corewise as cw
-        _, frame, variations = self._ragged_pair(ss=(2,))
-        UV = ubv.UT3Tangent.from_t3tangent(bvf.T3Tangent(frame, variations))
+        _, frame, coordinates = self._ragged_pair(ss=(2,))
+        UV = ubv.UT3Tangent.from_t3tangent(bvf.T3Tangent(frame, coordinates))
         UV.validate()
         tree = UV.to_t3tangent()                              # nested tree of ragged tangents
-        unstacked = [tuple(tuple(c[i] for c in fam) for fam in variations) for i in range(2)]
+        unstacked = [tuple(tuple(c[i] for c in fam) for fam in coordinates) for i in range(2)]
         for i in range(2):
             self.assertTrue(np.allclose(
                 cw.corewise_norm(cw.corewise_sub(tree[i].coordinates, unstacked[i])), 0.0))
@@ -642,11 +642,11 @@ def _random_tangent(frame, K=(), seed=1):
 
 def _real_slots(v):
     """The real slots of a uniform tangent's coordinates, as booleans (from the frame's masks, K broadcast)."""
-    return [np.asarray(a) != 0 for a in ufv_masking.ufv_apply_variations_masks(
+    return [np.asarray(a) != 0 for a in ufv_masking.ufv_apply_coordinates_masks(
         tuple(np.ones(np.shape(c)) for c in v.coordinates) + tuple(v._variations[2:]))]
 
 
-class TestVariationLinearAlgebra(unittest.TestCase):
+class TestCoordinateLinearAlgebra(unittest.TestCase):
     """2c-D: UT3Tangent vector-space ops (corewise at one frame) + constructors. Verified against the ragged T3Tangent
     via the equivalence contract."""
     def setUp(self):
@@ -957,8 +957,8 @@ class TestUT3FrameCheckers(unittest.TestCase):
                        ((10, 11, 12), (4, 5, 4), (1, 2, 3, 1))]:    # non-minimal (tucker rank 4 > 1*3)
             with self.subTest(struct=struct):
                 frame = self._frame(struct, ss=(2,))
-                self.assertTrue(np.array_equal(frame.has_minimal_ranks,
-                                               self._oracle(frame, lambda b: b.has_minimal_ranks)))
+                self.assertTrue(np.array_equal(frame.has_minimal_ranks(),
+                                               self._oracle(frame, lambda b: b.has_minimal_ranks())))
                 self.assertTrue(np.array_equal(frame.has_numerically_minimal_ranks(),
                                                self._oracle(frame, lambda b: b.has_numerically_minimal_ranks())))
 
@@ -1055,7 +1055,7 @@ class TestNonMinimalUniformFrame(unittest.TestCase):
     def test_frame_on_non_minimal_points(self):
         import t3toolbox.tucker_tensor_train as t3
         import t3toolbox.uniform_tucker_tensor_train as ut3
-        import t3toolbox.frame_variations_format as fvf
+        import t3toolbox.tangent_vectors as fvf
         np.random.seed(0)
         for shape, tk, tt, C in [((5, 5, 5), (2, 2, 2), (1, 4, 4, 1), ()),
                                  ((5, 7, 6), (2, 3, 2), (1, 2, 3, 1), ()),
@@ -1063,7 +1063,7 @@ class TestNonMinimalUniformFrame(unittest.TestCase):
                                  ((3, 5, 4), (2, 3, 2), (1, 4, 3, 1), (2, 2))]:
             with self.subTest(shape=shape, tucker=tk, tt=tt, stack=C):
                 x = t3.TuckerTensorTrain.randn(shape, tk, tt, stack_shape=C)
-                self.assertFalse(bool(np.all(x.has_minimal_ranks)))
+                self.assertFalse(bool(np.all(x.has_minimal_ranks())))
                 up = ubv.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x))
                 uf = up.frame
                 self.assertTrue(bool(np.all(uf.is_orthogonal())), float(np.max(np.asarray(uf.orthogonality_residual))))
@@ -1200,14 +1200,14 @@ def _corrupt(obj, scale=1e3):
         return type(obj)(*(new + [obj.shape, obj.masks]))
     frame = _corrupt(obj.frame, scale)
     arrays = obj.centers if isinstance(obj, ubv.UT3BasePoint) else obj.coordinates
-    masks = ufv_masking.ufv_variation_masks_over_stack(obj.frame.masks.data, obj.frame.stack_shape, arrays[0].shape[1:-2])
-    ind = ufv_masking.ufv_apply_variations_masks(tuple(np.ones_like(a) for a in arrays) + (obj.frame.shape, masks))
+    masks = ufv_masking.ufv_coordinate_masks_over_stack(obj.frame.masks.data, obj.frame.stack_shape, arrays[0].shape[1:-2])
+    ind = ufv_masking.ufv_apply_coordinates_masks(tuple(np.ones_like(a) for a in arrays) + (obj.frame.shape, masks))
     new = tuple(a + scale * (1.0 - i) for a, i in zip(arrays, ind))
     return type(obj)(frame, new)
 
 
 class TestGarbageInputRobustness(unittest.TestCase):
-    """The garbage prong of ``docs/contributor/testing_strategy.md`` for the frame/variations-format
+    """The garbage prong of ``docs/contributor/testing_strategy.md`` for the frame/coordinates-format
     layer: garbage in the masked-out padding is don't-care, so every op must give the IDENTICAL result
     on a garbage-padded input as on a clean one (Phase D of the 2026-08-22 review; promoted from
     ``repros/H5/repro_tangent.py``)."""
@@ -1222,7 +1222,7 @@ class TestGarbageInputRobustness(unittest.TestCase):
         return ut3.UniformTuckerTensorTrain.from_t3(x, **(dict(N=9, n=5, r=5) if fp else {}))
 
     def _real(self, p):  # the real entries of a base point's centers
-        return ufv_masking.ufv_apply_variations_masks(ubv._variations_data(p.frame, p.centers))[:2]
+        return ufv_masking.ufv_apply_coordinates_masks(ubv._variations_data(p.frame, p.centers))[:2]
 
     def test_orthogonal_representations_garbage_robust(self):
         for ss, fp in self._CONFIGS:
@@ -1266,8 +1266,8 @@ class TestGarbageInputRobustness(unittest.TestCase):
                 Vg = _corrupt(V)
                 self.assertTrue(bool(np.asarray(Vg.allclose(V)).all()))
                 self.assertLessEqual(_relerr(Vg.to_dense(), V.to_dense()), 1e-9)
-                for a, b in zip(ufv_masking.ufv_apply_variations_masks(Vg._variations)[:2],
-                                ufv_masking.ufv_apply_variations_masks(V._variations)[:2]):
+                for a, b in zip(ufv_masking.ufv_apply_coordinates_masks(Vg._variations)[:2],
+                                ufv_masking.ufv_apply_coordinates_masks(V._variations)[:2]):
                     self.assertLessEqual(_relerr(a, b), 1e-12)
                 # the same-frame check ignores the padding of the frame
                 self.assertTrue(bool(np.asarray(ubv.UT3Tangent(_corrupt(p.frame), V.coordinates).allclose(V)).all()))

@@ -5,7 +5,7 @@ https://nickalger.github.io/T3Toolbox/howdoi/tangent_vectors.html
 (source: docs/howdoi/tangent_vectors.md). GENERATED from that page; edit the page, not this file.
 """
 
-# --- Backend: ragged frames and variations ---
+# --- Backend: ragged frames and coordinates ---
 
 import numpy as np
 import t3toolbox as t3t
@@ -23,10 +23,10 @@ print(fv_operations.fv_frame_orthogonality_residual(frame) < 1e-12)
 print(np.allclose(t3_to_dense(fv_operations.fv_point_cores(frame, centers)), X))  # the point, from its centers
 print(ranks.compute_manifold_dim((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
 
-shapes = fv_operations.fv_variation_shapes(frame)
-g = fv_operations.fv_variations_randn(shapes)            # random coordinates, not gauged
+shapes = fv_operations.fv_coordinate_shapes(frame)
+g = fv_operations.fv_coordinates_randn(shapes)           # random coordinates, not gauged
 u = tv_operations.tv_orthogonal_gauge_projection(frame, g)  # what MANIFOLD.randn returns
-z = fv_operations.fv_variations_zeros(shapes)
+z = fv_operations.fv_coordinates_zeros(shapes)
 U, G = tv_operations.tv_to_dense(frame, u), tv_operations.tv_to_dense(frame, g)
 print(tv_operations.tv_gauge_residual(frame, g) > 0.1, tv_operations.tv_gauge_residual(frame, u) < 1e-12)
 print(np.allclose(tv_operations.tv_to_dense(frame, z), 0.0))
@@ -34,7 +34,7 @@ print(np.allclose(tv_operations.tv_to_dense(frame, z), 0.0))
 g_oblique = tv_operations.tv_oblique_gauge_projection(frame, g)
 print(np.allclose(tv_operations.tv_to_dense(frame, g_oblique), G))
 
-e = fv_operations.fv_variations_unit(shapes, (False, 0, (0, 0)))  # one coordinate set to 1
+e = fv_operations.fv_coordinates_unit(shapes, (False, 0, (0, 0))) # one coordinate set to 1
 print(tv_operations.tv_gauge_residual(frame, e) > 0.1)
 
 p = tv_operations.tv_project_t3_onto_tangent_space(frame, y)
@@ -49,7 +49,7 @@ new_frame = fv_conversions.t3_orthogonal_representations(x_new)[0]
 u_moved = tv_operations.tv_project_t3_onto_tangent_space(new_frame, tv_operations.tv_to_t3(frame, u))
 print(tv_operations.tv_gauge_residual(new_frame, u_moved) < 1e-12)
 
-us = tv_operations.tv_orthogonal_gauge_projection(frame, fv_operations.fv_variations_randn(shapes, (3,)))
+us = tv_operations.tv_orthogonal_gauge_projection(frame, fv_operations.fv_coordinates_randn(shapes, (3,)))
 ns = cw.corewise_stack_scale(us, 1.0 / cw.corewise_stack_norm(us, 1))  # 1: one stack axis
 print(np.allclose(np.linalg.norm(tv_operations.tv_to_dense(frame, ns).reshape(3, -1), axis=1), 1.0))
 

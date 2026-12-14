@@ -53,7 +53,7 @@ error = np.linalg.norm(c.to_dense() - T) / nrm
 print(c.ranks, c.data_size, f'relative error {error:.0e}')
 
 c2, _, _ = t3t.TuckerTensorTrain.t3svd_dense(T, rtol=1e-8, max_tt_ranks=4)
-print(c2.ranks, c2.has_minimal_ranks)
+print(c2.ranks, c2.has_minimal_ranks())
 c3 = c2.rank_adjustment_sweep('right_to_left')
 print(c3.ranks, np.allclose(c3.to_dense(), c2.to_dense()))
 

@@ -27,7 +27,7 @@ print(ux.tucker_ranks, ux.tt_ranks)
 print(ux.uniform_structure)
 print(ux.tucker_supercore.shape, ux.tt_supercore.shape)  # (d, n, N) and (d, r, n, r)
 
-u = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(x).frame, stack_shape=(4,))  # four tangent vectors at x
+u = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(x).frame, tangent_stack_shape=(4,))  # four tangent vectors at x
 print(u)
 print(u.frame)
 print(u.frame.coordinate_shapes)

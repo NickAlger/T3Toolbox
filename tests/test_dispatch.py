@@ -23,8 +23,8 @@ import unittest.mock
 
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
-import t3toolbox.frame_variations_format as bvf
-import t3toolbox.uniform_frame_variations_format as ubv
+import t3toolbox.tangent_vectors as bvf
+import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.manifold as t3m
 import t3toolbox.corewise_vectors as cv
 import t3toolbox.backend.algebra.fv_operations as fv_operations
@@ -92,9 +92,9 @@ class TestDispatch(unittest.TestCase):
         cls.x = cls.x_np.to_jax()
         cls.p = bvf.t3_orthogonal_representations(cls.x)
         cls.frame, cls.var = cls.p.frame, cls.p.centers
-        cls.v = t3m.T3Tangent(cls.frame, cls.var)
+        cls.v = bvf.T3Tangent(cls.frame, cls.var)
         cls.w = t3m.MANIFOLD.randn(cls.frame, entrywise=True)
-        cls.v_vstack = t3m.MANIFOLD.randn(cls.frame, stack_shape=(3,), entrywise=True)  # K=(3,)
+        cls.v_vstack = t3m.MANIFOLD.randn(cls.frame, tangent_stack_shape=(3,), entrywise=True)  # K=(3,)
         cls.ww = tuple(jnp.array(np.random.randn(2, N)) for N in STRUCT[0])  # probe stack W=(2,)
         cls.zz = tuple(jnp.array(np.random.randn(2, N)) for N in STRUCT[0])  # W + C + (N,), C=()
         cls.zz_vstack = tuple(jnp.array(np.random.randn(2, 3, N)) for N in STRUCT[0])  # W + K + C, K=(3,)
@@ -318,13 +318,13 @@ class TestDispatch(unittest.TestCase):
         self.assert_jit_jax(lambda p: p.as_tangent(), self.p)
         self.assert_jit_jax(lambda p: p.to_t3(), self.p)
         self.assert_jit_jax(lambda g, a: g.pair(a), bvf.T3Cotangent(self.frame, self.w.coordinates), self.v)
-        # weighted layer: T3FrameWeights metric on the variations (absorb into V,H -> corewise)
+        # weighted layer: T3FrameWeights metric on the coordinates (absorb into V,H -> corewise)
         Vv, Hv = self.v.coordinates
         Wf = bvf.T3FrameWeights(tuple(jnp.ones(H.shape[-2]) for H in Hv), tuple(jnp.ones(V.shape[-2]) for V in Vv),
                                 tuple(jnp.ones(H.shape[-3]) for H in Hv), tuple(jnp.ones(H.shape[-1]) for H in Hv))
         self.assert_jit_jax(lambda a, w: a.weighted_norm(w), self.v, Wf)
         self.assert_jit_jax(lambda a, b, w: a.weighted_inner(b, w), self.v, self.w, Wf)
-        self.assert_jit_jax(lambda a, w: a.absorb_weights(w), self.v, Wf)  # -> weighted T3Variations
+        self.assert_jit_jax(lambda a, w: a.absorb_weights(w), self.v, Wf)  # -> weighted T3Tangent
         self.assert_jit_jax(lambda w1, w2: w1.concatenate(w2), Wf, Wf)
         self.assert_jit_jax(lambda w1, w2: w1.kronecker(w2), Wf, Wf)
         self.assert_jit_jax(lambda a, b: a + b, self.v, self.w)
@@ -337,21 +337,21 @@ class TestDispatch(unittest.TestCase):
         self.assert_jit_jax(lambda xx: t3m.MANIFOLD.project_ambient(frame, xx), self.x_other)
         self.assert_jit_jax(lambda a, w: a.probe(w), self.v, self.ww)
         self.assert_jit_jax(lambda a, w: a.probe(w), self.v_vstack, self.ww)  # 3-group (W,K,C) probe
-        self.assert_jit_jax(lambda z, w: t3m.T3Frame.probe_transpose(frame, w, c=z, sum_over_samples=False), self.zz, self.ww)
+        self.assert_jit_jax(lambda z, w: bvf.T3Frame.probe_transpose(frame, w, c=z, sum_over_samples=False), self.zz, self.ww)
         # K-stacked residuals (W+K+C) -> 3-group transpose assemble, both sum modes
         self.assert_jit_jax(
-            lambda z, w: t3m.T3Frame.probe_transpose(frame, w, c=z), self.zz_vstack, self.ww)
+            lambda z, w: bvf.T3Frame.probe_transpose(frame, w, c=z), self.zz_vstack, self.ww)
         self.assert_jit_jax(
-            lambda z, w: t3m.T3Frame.probe_transpose(frame, w, c=z, sum_over_samples=False), self.zz_vstack, self.ww)
+            lambda z, w: bvf.T3Frame.probe_transpose(frame, w, c=z, sum_over_samples=False), self.zz_vstack, self.ww)
         self.assert_jit_jax(lambda a, w: a.apply(w), self.v_vstack, self.ww)              # tangent apply
         self.assert_jit_jax(lambda a, i: a.entries(i), self.v_vstack, tuple(jnp.array([1, 2, 3])))  # tangent entries
         # tangent adjoints: c shape W (+C); both sum modes
         self.assert_jit_jax(
-            lambda cc, w: t3m.T3Frame.apply_transpose(frame, w, c=cc), jnp.ones(2), self.ww)
+            lambda cc, w: bvf.T3Frame.apply_transpose(frame, w, c=cc), jnp.ones(2), self.ww)
         self.assert_jit_jax(
-            lambda cc, w: t3m.T3Frame.apply_transpose(frame, w, c=cc, sum_over_samples=False), jnp.ones(2), self.ww)  # keep W
+            lambda cc, w: bvf.T3Frame.apply_transpose(frame, w, c=cc, sum_over_samples=False), jnp.ones(2), self.ww)  # keep W
         self.assert_jit_jax(
-            lambda cc, i: t3m.T3Frame.entries_transpose(frame, i, c=cc),
+            lambda cc, i: bvf.T3Frame.entries_transpose(frame, i, c=cc),
             jnp.ones(()), tuple(jnp.array([1, 2, 3])))
 
     # ---------------------------------------------------- jit bucket: the boundary rule; squash, cut and join
@@ -561,7 +561,7 @@ class TestDispatch(unittest.TestCase):
         to_derivatives = {'probe': jets.probe_taylor_to_derivatives, 'apply': jets.apply_taylor_to_derivatives}
         block_norms = {'probe': prep.probe_data_block_norms, 'apply': prep.apply_data_block_norms}
         direction_rescalers = {'probe': prep.probe_rescale_direction, 'apply': prep.apply_rescale_direction}
-        coordinate_rescalers = {'probe': prep.probe_rescale_coordinates, 'apply': prep.apply_rescale_coordinates}
+        coordinate_rescalers = {'probe': prep.probe_rescale_modes, 'apply': prep.apply_rescale_modes}
         rng = np.random.default_rng(0)
         shape, W = (4, 3, 5), (2, 2)
         f = lambda a: np.asarray(a, dtype=dtype)
@@ -616,7 +616,7 @@ class TestDispatch(unittest.TestCase):
                      lambda sample, y, length, kind=label, order=order:
                      direction_rescalers[kind](order, sample, y, length),
                      (sample, y, lengths)),
-                    ('%s_rescale_coordinates' % label + tag,
+                    ('%s_rescale_modes' % label + tag,
                      lambda sample, y, scales, kind=label, order=order:
                      coordinate_rescalers[kind](order, sample, y, scales),
                      (sample, y, scales)),
@@ -633,12 +633,12 @@ class TestDispatch(unittest.TestCase):
             ('entries_data_metric ()', lambda y, block: jets.entries_data_metric(y, block, None, 2.0),
              (y_entries, f(2.0))),
             ('entries_data_block_norms ()', lambda y: prep.entries_data_block_norms(y), (y_entries,)),
-            ('probe_rescale_coordinates, no jets',
-             lambda ww, y, scales: prep.probe_rescale_coordinates((), ww, y, scales),
+            ('probe_rescale_modes, no jets',
+             lambda ww, y, scales: prep.probe_rescale_modes((), ww, y, scales),
              (ww, [f(rng.standard_normal(W + (n,))) for n in shape], scales)),
             ('apply_data_block_norms, no jets', lambda y: prep.apply_data_block_norms((), y),
              (f(rng.standard_normal(W)),)),
-            ('t3_unscale_coordinates', lambda cores, scales: prep.t3_unscale_coordinates(cores, scales), (cores, scales)),
+            ('t3_unscale_modes', lambda cores, scales: prep.t3_unscale_modes(cores, scales), (cores, scales)),
         ]
         return cases
 
@@ -730,7 +730,7 @@ class TestDispatch(unittest.TestCase):
         back = jax.jit(lambda c: cv.UT3CorewiseTangent(c, self.ux.shape, self.ux.masks).to_t3corewisetangent())(out)
         self._leaves_all_jax(back)
 
-    def test_jit_ut3_unscale_coordinates(self):
+    def test_jit_ut3_unscale_modes(self):
         """The uniform twin under jit: the Tucker supercore is a jax array, the masks stay host numpy arrays, and
         the result is the numpy one. The methods of the two tensor classes jit too."""
         import t3toolbox.backend.sampling.data_preparation as prep
@@ -738,26 +738,26 @@ class TestDispatch(unittest.TestCase):
         scales = [0.5 + rng.random(N) for N in STRUCT[0]]
         jscales = [jnp.asarray(s) for s in scales]
         pscales, jpscales = (packing.pack_vectors(s, N=self.ux.N) for s in (scales, jscales))   # the backend's form
-        on_numpy = prep.ut3_unscale_coordinates(ut3.UniformTuckerTensorTrain.from_t3(self.x_np).data, pscales)
+        on_numpy = prep.ut3_unscale_modes(ut3.UniformTuckerTensorTrain.from_t3(self.x_np).data, pscales)
         self.assertTrue(common.is_numpy_ndarray(on_numpy[0]))
-        fn = lambda supercores, scales: prep.ut3_unscale_coordinates(supercores + self.ux.data[2:], scales)[:2]
+        fn = lambda supercores, scales: prep.ut3_unscale_modes(supercores + self.ux.data[2:], scales)[:2]
         self.assert_jit_jax(fn, self.ux.data[:2], jpscales)
         out = jax.jit(fn)(self.ux.data[:2], jpscales)
         self.assertLess(norm(np.asarray(out[0]) - on_numpy[0]), 1e-12 * norm(on_numpy[0]))
-        mixed = jax.jit(lambda supercores: prep.ut3_unscale_coordinates(supercores + self.ux.data[2:], pscales)[0])
+        mixed = jax.jit(lambda supercores: prep.ut3_unscale_modes(supercores + self.ux.data[2:], pscales)[0])
         self.assertTrue(common.is_jax_ndarray(mixed(self.ux.data[:2])))             # numpy scales, jax supercores
-        eager = prep.ut3_unscale_coordinates(self.ux.data, jpscales)
+        eager = prep.ut3_unscale_modes(self.ux.data, jpscales)
         self.assertTrue(common.is_jax_ndarray(eager[0]))
         for m in eager[3]:
             self.assertTrue(common.is_numpy_ndarray(m))
-        unscaled = jax.jit(lambda ux, scales: ux.unscale_coordinates(scales))(
+        unscaled = jax.jit(lambda ux, scales: ux.unscale_modes(scales))(
             self.ux, ut3.PackedVectors.pack(jscales, N=self.ux.N))                 # the method's form (K4)
         self._leaves_all_jax(unscaled)
         self.assert_concrete_masks(unscaled)
         self.assertLess(norm(np.asarray(unscaled.tucker_supercore) - on_numpy[0]), 1e-12 * norm(on_numpy[0]))
-        ragged = jax.jit(lambda x, scales: x.unscale_coordinates(scales))(self.x, jscales)
+        ragged = jax.jit(lambda x, scales: x.unscale_modes(scales))(self.x, jscales)
         self._leaves_all_jax(ragged)
-        reference = self.x_np.unscale_coordinates(scales)
+        reference = self.x_np.unscale_modes(scales)
         self.assertLess(norm(np.asarray(ragged.tucker_cores[1]) - reference.tucker_cores[1]),
                         1e-12 * norm(reference.tucker_cores[1]))
 
@@ -810,8 +810,8 @@ class TestDispatch(unittest.TestCase):
                 prep.probe_rescale_direction(order, line, mixed, 2.0)),
             'apply_rescale_direction, one jax length of two': prep.apply_rescale_direction((1, 2), plane, y_plane,
                                                                                            [2.0, jnp.asarray(3.0)]),
-            'probe_rescale_coordinates, mixed scales': prep.probe_rescale_coordinates(order, line, y, jscales),
-            't3_unscale_coordinates, mixed scales': prep.t3_unscale_coordinates(
+            'probe_rescale_modes, mixed scales': prep.probe_rescale_modes(order, line, y, jscales),
+            't3_unscale_modes, mixed scales': prep.t3_unscale_modes(
                 (x[0], x[1]), [0.5 + rng.random(N) if i else jnp.ones(N) for i, N in enumerate(STRUCT[0])])[0],
         }
         for name, out in cases.items():
@@ -859,7 +859,7 @@ class TestDispatch(unittest.TestCase):
                         jets.probe_jet_to_dual_jet((2,), [jet, jnp.asarray(jet)], None, None)[0],
                         jets.apply_data_metric((2,), jet, None, jnp.asarray([[1.0], [2.0], [3.0]]), None),
                         prep.apply_rescale_direction((2,), [np.stack([jet, jet])], jet, jnp.asarray(2.0))[1],
-                        prep.apply_rescale_coordinates((), [jet], jet, [jnp.ones(4)])[0][0])
+                        prep.apply_rescale_modes((), [jet], jet, [jnp.ones(4)])[0][0])
             for out in outs:
                 self.assertTrue(common.is_jax_ndarray(out))
                 self.assertEqual(out.dtype, np.float32)
@@ -868,8 +868,8 @@ class TestDispatch(unittest.TestCase):
         finally:
             jax.config.update('jax_enable_x64', x64)
 
-    def test_the_frontend_rescale_coordinates_under_jit(self):
-        """``fitting.probe_rescale_coordinates`` and ``fitting.apply_rescale_coordinates`` under ``jax.jit``: the check
+    def test_the_frontend_rescale_modes_under_jit(self):
+        """``fitting.probe_rescale_modes`` and ``fitting.apply_rescale_modes`` under ``jax.jit``: the check
         of the scales is structural and shapes are static, so it is made on tracers too (a wrong count, a wrong length
         for a mode and a length-1 scale raise while the function is traced, also inside ``safety.unsafe()``); on good
         input the numbers are the backend's on numpy."""
@@ -885,9 +885,9 @@ class TestDispatch(unittest.TestCase):
         to_jax = lambda tree: jax.tree_util.tree_map(jnp.asarray, tree)
         for kind, y in (('probe', [rng.standard_normal((3,) + W + (n,)) for n in shape]),
                         ('apply', rng.standard_normal((3,) + W))):
-            fn = lambda line, y, scales: {'probe': fitting.probe_rescale_coordinates,
-                                          'apply': fitting.apply_rescale_coordinates}[kind](order, line, y, scales)
-            reference = {'probe': prep.probe_rescale_coordinates, 'apply': prep.apply_rescale_coordinates}[kind](
+            fn = lambda line, y, scales: {'probe': fitting.probe_rescale_modes,
+                                          'apply': fitting.apply_rescale_modes}[kind](order, line, y, scales)
+            reference = {'probe': prep.probe_rescale_modes, 'apply': prep.apply_rescale_modes}[kind](
                 order, line, y, scales)
             jargs = to_jax((line, y, scales))
             with self.subTest(kind=kind):
@@ -912,7 +912,7 @@ class TestDispatch(unittest.TestCase):
     # ------------------------------------------------- jit bucket: the kind-first preparation functions (K6 part A)
     def _kind_first_cases(self, dtype):
         """(name, function of arrays only, numpy arguments) for the eleven kind-first functions of ``backend.sampling.jets`` and
-        ``backend.sampling.data_preparation`` and the frontend's ``probe_`` and ``apply_rescale_coordinates``: probe (a tuple
+        ``backend.sampling.data_preparation`` and the frontend's ``probe_`` and ``apply_rescale_modes``: probe (a tuple
         per mode) and apply at the jet shapes ``(3,)`` and ``(1, 2)``, the entries kind's norms, the coordinates with
         no jets; the order and the length static where a number, the length traced where an array."""
         import t3toolbox.backend.sampling.jets as jets
@@ -942,19 +942,19 @@ class TestDispatch(unittest.TestCase):
                     ('%s_rescale_direction, the length an array' % kind + tag,
                      lambda sample, y, length, fn=getattr(prep, '%s_rescale_direction' % kind), order=order:
                      fn(order, sample, y, length), (sample, y, lengths)),
-                    ('%s_rescale_coordinates' % kind + tag,
-                     lambda sample, y, scales, fn=getattr(prep, '%s_rescale_coordinates' % kind), order=order:
+                    ('%s_rescale_modes' % kind + tag,
+                     lambda sample, y, scales, fn=getattr(prep, '%s_rescale_modes' % kind), order=order:
                      fn(order, sample, y, scales), (sample, y, scales)),
-                    ('fitting.%s_rescale_coordinates' % kind + tag,
-                     lambda sample, y, scales, fn=getattr(fitting, '%s_rescale_coordinates' % kind), order=order:
+                    ('fitting.%s_rescale_modes' % kind + tag,
+                     lambda sample, y, scales, fn=getattr(fitting, '%s_rescale_modes' % kind), order=order:
                      fn(order, sample, y, scales), (sample, y, scales)),
                 ]
         cases += [
             ('entries_data_block_norms', lambda y: prep.entries_data_block_norms(y), (f(rng.standard_normal(W)),)),
             ('apply_data_block_norms, no jets', lambda y: prep.apply_data_block_norms((), y),
              (f(rng.standard_normal(W)),)),
-            ('probe_rescale_coordinates, no jets',
-             lambda ww, y, scales: prep.probe_rescale_coordinates((), ww, y, scales),
+            ('probe_rescale_modes, no jets',
+             lambda ww, y, scales: prep.probe_rescale_modes((), ww, y, scales),
              (ww, [f(rng.standard_normal(W + (n,))) for n in shape], scales)),
         ]
         return cases
@@ -980,7 +980,7 @@ class TestDispatch(unittest.TestCase):
                  'probe_taylor_to_derivatives': lambda v: jets.probe_taylor_to_derivatives(order, v),
                  'probe_data_block_norms': lambda v: prep.probe_data_block_norms(order, v),
                  'probe_rescale_direction': lambda v: prep.probe_rescale_direction(order, ww, v, 2.0),
-                 'probe_rescale_coordinates': lambda v: prep.probe_rescale_coordinates(order, ww, v, scales)}
+                 'probe_rescale_modes': lambda v: prep.probe_rescale_modes(order, ww, v, scales)}
         for name, fn in probe.items():
             with self.subTest(function=name):
                 with self.assertRaisesRegex(TypeError, '^%s: [a-z]+ is a tuple or a list of d arrays, one per mode; '
@@ -989,7 +989,7 @@ class TestDispatch(unittest.TestCase):
         ragged = [jnp.asarray(rng.standard_normal((3,) + W + (n,))) for n in shape]
         apply = {'apply_derivatives_to_taylor': lambda *v: jets.apply_derivatives_to_taylor(order, v),
                  'apply_data_block_norms': lambda *v: prep.apply_data_block_norms(order, v),
-                 'apply_rescale_coordinates': lambda *v: prep.apply_rescale_coordinates(order, ww, v, scales)}
+                 'apply_rescale_modes': lambda *v: prep.apply_rescale_modes(order, ww, v, scales)}
         for name, fn in apply.items():
             with self.subTest(function=name):
                 with self.assertRaisesRegex(TypeError, r'call %s\)$' % name.replace('apply', 'probe', 1)):
@@ -1026,14 +1026,14 @@ class TestDispatch(unittest.TestCase):
             'apply_rescale_direction, one jax length of two': (
                 prep.apply_rescale_direction((1, 2), plane, y_plane, [2.0, jnp.asarray(3.0)]),
                 prep.apply_rescale_direction((1, 2), plane, y_plane, [2.0, 3.0])),
-            'probe_rescale_coordinates, mixed scales': (prep.probe_rescale_coordinates(order, line, y, jscales),
-                                                        prep.probe_rescale_coordinates(order, line, y, scales)),
-            'apply_rescale_coordinates, a mixed sample': (
-                prep.apply_rescale_coordinates(order, jline, y[0][..., 0], scales)[0],
-                prep.apply_rescale_coordinates(order, line, y[0][..., 0], scales)[0]),
-            'fitting.probe_rescale_coordinates, mixed scales': (
-                fitting.probe_rescale_coordinates(order, line, y, jscales),
-                prep.probe_rescale_coordinates(order, line, y, scales)),
+            'probe_rescale_modes, mixed scales': (prep.probe_rescale_modes(order, line, y, jscales),
+                                                        prep.probe_rescale_modes(order, line, y, scales)),
+            'apply_rescale_modes, a mixed sample': (
+                prep.apply_rescale_modes(order, jline, y[0][..., 0], scales)[0],
+                prep.apply_rescale_modes(order, line, y[0][..., 0], scales)[0]),
+            'fitting.probe_rescale_modes, mixed scales': (
+                fitting.probe_rescale_modes(order, line, y, jscales),
+                prep.probe_rescale_modes(order, line, y, scales)),
         }
         for name, (out, reference) in cases.items():
             with self.subTest(case=name):
@@ -1041,8 +1041,8 @@ class TestDispatch(unittest.TestCase):
                 for a, b in zip(jax.tree_util.tree_leaves(out), jax.tree_util.tree_leaves(reference)):
                     self.assertLess(norm(np.asarray(a) - b), 1e-12 * norm(b))
 
-    def test_the_kind_first_frontend_rescale_coordinates_under_jit(self):
-        """``fitting.probe_rescale_coordinates`` and ``fitting.apply_rescale_coordinates`` under ``jax.jit``: the check
+    def test_the_kind_first_frontend_rescale_modes_under_jit(self):
+        """``fitting.probe_rescale_modes`` and ``fitting.apply_rescale_modes`` under ``jax.jit``: the check
         of the scales is structural and shapes are static, so it is made on tracers too (a wrong count, a wrong length
         for a mode and a length-1 scale raise while the function is traced, also inside ``safety.unsafe()``), and so is
         the probe face's check of ``y``'s widths; on good input the numbers are the backend's on numpy."""
@@ -1058,9 +1058,9 @@ class TestDispatch(unittest.TestCase):
         to_jax = lambda tree: jax.tree_util.tree_map(jnp.asarray, tree)
         for kind, y in (('probe', [rng.standard_normal((3,) + W + (n,)) for n in shape]),
                         ('apply', rng.standard_normal((3,) + W))):
-            front = getattr(fitting, '%s_rescale_coordinates' % kind)
+            front = getattr(fitting, '%s_rescale_modes' % kind)
             fn = lambda line, y, scales, front=front: front(order, line, y, scales)
-            reference = getattr(prep, '%s_rescale_coordinates' % kind)(order, line, y, scales)
+            reference = getattr(prep, '%s_rescale_modes' % kind)(order, line, y, scales)
             jargs = to_jax((line, y, scales))
             with self.subTest(kind=kind):
                 self.assert_jit_jax(fn, *jargs)
@@ -1177,7 +1177,7 @@ class TestDispatch(unittest.TestCase):
         filled slots under jit are the eager ones (they come from ``computed_names``, a query of the call's facts)."""
         import t3toolbox.backend.sampling.jets as jets
         import t3toolbox.backend.sampling.sampling_variables as sv
-        import t3toolbox.uniform_frame_variations_format as ubv
+        import t3toolbox.uniform_tangent_vectors as ubv
         from t3toolbox.backend.optimization.fitting import LeastSquaresOracle, LeastSquaresBatch
         from t3toolbox.backend.optimization.uniform_fitting import pack_batch
         oracle = LeastSquaresOracle()
@@ -1187,20 +1187,20 @@ class TestDispatch(unittest.TestCase):
         uframe = ubv.UT3Frame.from_t3frame(self.frame)
         layouts = {'ragged': (self.frame.data, batch, self.var),
                    'uniform': (uframe.data, pack_batch(batch, uframe.data[0].shape[-1]),
-                               ubv.UT3Tangent.from_t3tangent(t3m.T3Tangent(self.frame, self.var)).coordinates)}
+                               ubv.UT3Tangent.from_t3tangent(bvf.T3Tangent(self.frame, self.var)).coordinates)}
         for name, (frame, b, v) in layouts.items():
             with self.subTest(layout=name):
                 cores, statics = frame[:4], frame[4:]
-                cen = v                                         # the centers: self.var, as the variations
+                cen = v                                         # the centers: self.var, as the coordinates
                 f_and_held = jax.jit(lambda c, cc, bb: oracle.query(tuple(c) + statics, bb, ('f',), centers=cc))
                 (f,), held = f_and_held(cores, cen, b)
                 self._leaves_all_jax((f, held))
                 self.assertTrue(set(held.keys()) <= {'xi', 'mu', 'nu', 'eta', 'r'} and 'r' in held)
                 g_from_held = jax.jit(lambda c, cc, bb, h, vv: oracle.query(tuple(c) + statics, bb, ('g', 'JtJp'),
-                                                                            variations=vv, held=h, centers=cc))
+                                                                            coordinates=vv, held=h, centers=cc))
                 (g, JtJp), held2 = g_from_held(cores, cen, b, held, v)
                 self._leaves_all_jax((g, JtJp, held2))
-                (g_eager, _), _ = oracle.query(frame, b, ('g', 'JtJp'), variations=v, centers=cen)
+                (g_eager, _), _ = oracle.query(frame, b, ('g', 'JtJp'), coordinates=v, centers=cen)
                 for p, q in zip(jax.tree_util.tree_leaves(g), jax.tree_util.tree_leaves(g_eager)):
                     self.assertLess(norm(np.asarray(p) - np.asarray(q)), 1e-10 * max(norm(np.asarray(q)), 1.0))
                 self.assertEqual(held.keys(), oracle.query(frame, b, ('f',), centers=cen)[1].keys())
@@ -1222,13 +1222,13 @@ class TestDispatch(unittest.TestCase):
         import t3toolbox.backend.sampling.jets as jets
         import t3toolbox.backend.sampling.ut3_sampling as ut3s
         import t3toolbox.backend.sampling.utv_sampling as utvs
-        import t3toolbox.uniform_frame_variations_format as ubv
+        import t3toolbox.uniform_tangent_vectors as ubv
         modules = {'probe': probing, 'apply': bapply, 'entries': bentries}
         x, frame, var = self.x.data, self.frame.data, self.var
         dirs = x                                                            # a direction of the cores' shapes
         ux = self.ux.data
         uf = ubv.UT3Frame.from_t3frame(self.frame).data
-        uv = ubv.UT3Tangent.from_t3tangent(t3m.T3Tangent(self.frame, self.var)).coordinates
+        uv = ubv.UT3Tangent.from_t3tangent(bvf.T3Tangent(self.frame, self.var)).coordinates
         upt = lambda a, b: (a, b, ux[2], ux[3])
         ufr = lambda a, b, c, d: (a, b, c, d, uf[4], uf[5])
         ww = [jnp.asarray(w) for w in jets.affine_jet(list(self.ww), list(self.zz))]     # input jets, (2,) + W
@@ -1317,18 +1317,18 @@ class TestDispatch(unittest.TestCase):
                  tuple(rng.standard_normal((rL[i], nU[i], rR[i + 1])) for i in range(3)),
                  tuple(rng.standard_normal((rL[i], nD[i], rL[i + 1])) for i in range(3)),
                  tuple(rng.standard_normal((rR[i], nD[i], rR[i + 1])) for i in range(3)))
-        variations = (tuple(rng.standard_normal((2, nU[i], N[i])) for i in range(3)),
+        coordinates = (tuple(rng.standard_normal((2, nU[i], N[i])) for i in range(3)),
                       tuple(rng.standard_normal((2, rL[i], nD[i], rR[i + 1])) for i in range(3)))
         ww = [rng.standard_normal((2, n)) for n in N]
         pp = [rng.standard_normal((2, n)) for n in N]
         sample = list(jets.affine_jet(ww, pp))
         weight = 0.5 + rng.random((3, 3))                                              # the block weight
-        fn = lambda frame, sample, weight, variations: sv.sampling_variables(
+        fn = lambda frame, sample, weight, coordinates: sv.sampling_variables(
             'probe', frame, sample, ('Jp', 'JtJp', 'Jp_norm_sq'), order=(2,), block_weight=weight,
-            variations=variations)
-        on_numpy = fn(frame, sample, weight, variations)
+            coordinates=coordinates)
+        on_numpy = fn(frame, sample, weight, coordinates)
         to_jax = lambda tree: jax.tree_util.tree_map(jnp.asarray, tree)
-        jargs = to_jax((frame, sample, weight, variations))
+        jargs = to_jax((frame, sample, weight, coordinates))
         self.assert_jit_jax(fn, *jargs)
         for a, b in zip(jax.tree_util.tree_leaves(jax.jit(fn)(*jargs)), jax.tree_util.tree_leaves(on_numpy)):
             self.assertEqual(a.shape, b.shape)
@@ -1380,7 +1380,7 @@ class TestDispatch(unittest.TestCase):
                  tuple(rng.standard_normal((rL[i], nU[i], rR[i + 1])) for i in range(3)),
                  tuple(rng.standard_normal((rL[i], nD[i], rL[i + 1])) for i in range(3)),
                  tuple(rng.standard_normal((rR[i], nD[i], rR[i + 1])) for i in range(3)))
-        variations = (tuple(rng.standard_normal((2, nU[i], N[i])) for i in range(3)),
+        coordinates = (tuple(rng.standard_normal((2, nU[i], N[i])) for i in range(3)),
                       tuple(rng.standard_normal((2, rL[i], nD[i], rR[i + 1])) for i in range(3)))
         core_directions = (tuple(rng.standard_normal((2, nD[i], N[i])) for i in range(3)),
                            tuple(rng.standard_normal((2, rL[i], nD[i], rL[i + 1])) for i in range(3)))
@@ -1395,10 +1395,10 @@ class TestDispatch(unittest.TestCase):
         G_directions = (core_directions[0], core_directions[1][:-1]           # the point's last core: rR at bond d
                         + (rng.standard_normal((2,) + centers[1][-1].shape),))
         for label, at, want, var, cen, dirs in (
-                ('manifold', frame, ('z', 'f', 'g', 'Kp', 'JtJp', 'Jp_norm_sq'), variations, centers, G_directions),
+                ('manifold', frame, ('z', 'f', 'g', 'Kp', 'JtJp', 'Jp_norm_sq'), coordinates, centers, G_directions),
                 ('corewise', (frame[0], frame[2]), ('g', 'Kp'), None, None, core_directions)):
             fn = lambda at, sample, y, weight, var, core_directions, cen: sv.sampling_variables(
-                'apply', at, sample, want, order=(2,), y=y, block_weight=weight, variations=var,
+                'apply', at, sample, want, order=(2,), y=y, block_weight=weight, coordinates=var,
                 core_directions=core_directions, centers=cen)
             on_numpy = fn(at, sample, y, weight, var, dirs, cen)
             jargs = to_jax((at, sample, y, weight, var, dirs, cen))
@@ -1419,7 +1419,7 @@ class TestDispatch(unittest.TestCase):
                  tuple(rng.standard_normal((rL[i], nU[i], rR[i + 1])) for i in range(3)),
                  tuple(rng.standard_normal((rL[i], nD[i], rL[i + 1])) for i in range(3)),
                  tuple(rng.standard_normal((rR[i], nD[i], rR[i + 1])) for i in range(3)))
-        variations = (tuple(rng.standard_normal((2, nU[i], N[i])) for i in range(3)),
+        coordinates = (tuple(rng.standard_normal((2, nU[i], N[i])) for i in range(3)),
                       tuple(rng.standard_normal((2, rL[i], nD[i], rR[i + 1])) for i in range(3)))
         core_directions = (tuple(rng.standard_normal((2, nD[i], N[i])) for i in range(3)),
                            tuple(rng.standard_normal((2, rL[i], nD[i], rL[i + 1])) for i in range(3)))
@@ -1432,10 +1432,10 @@ class TestDispatch(unittest.TestCase):
         G_directions = (core_directions[0], core_directions[1][:-1]           # the point's last core: rR at bond d
                         + (rng.standard_normal((2,) + centers[1][-1].shape),))
         for label, at, want, var, cen, dirs in (
-                ('manifold', frame, ('z', 'g', 'Kp', 'JtJp'), variations, centers, G_directions),
+                ('manifold', frame, ('z', 'g', 'Kp', 'JtJp'), coordinates, centers, G_directions),
                 ('corewise', (frame[0], frame[2]), ('g', 'Kp'), None, None, core_directions)):
             fn = lambda at, index, y, weight, var, core_directions, cen: sv.sampling_variables(
-                'entries', at, index, want, y=y, block_weight=weight, variations=var, core_directions=core_directions,
+                'entries', at, index, want, y=y, block_weight=weight, coordinates=var, core_directions=core_directions,
                 centers=cen)
             on_numpy = fn(at, index, y, weight, var, dirs, cen)
             jargs = to_jax((at, index, y, weight, var, dirs, cen))
@@ -1460,7 +1460,7 @@ class TestDispatch(unittest.TestCase):
             def fn(D, U, L, R, sample, y, V, H, D_dot, G_dot, Vc, Hc):
                 return sv.sampling_variables('probe', (D, U, L, R, shape, masks), sample, ('z', 'g', 'Kp', 'JtJp'),
                                              order=order, y=y, block_weight=case.block_weight,
-                                             full_weight=case.weight, variations=(V, H),
+                                             full_weight=case.weight, coordinates=(V, H),
                                              core_directions=(D_dot, G_dot), centers=(Vc, Hc))
             args = (s['D'], s['U'], s['L'], s['R'], case.sample, case.y, s['V'], s['H'], s['D_dot'], s['G_dot'],
                     s['Vc'], s['Hc'])
@@ -1637,7 +1637,7 @@ class TestDispatch(unittest.TestCase):
         FGa = jnp.ones((2, 3)); Gaib = jnp.ones((3, 4, 5)); FGi = jnp.ones((2, 4))
         self.assert_jit_jax(lambda a, b, c: contractions.contract('WCa,Caib,WCi->WCb', a, b, c),
                             FGa, Gaib, FGi)
-        # t3_orthogonal_representations (fv_conversions.py) -> returns (T3Frame, T3Variations)
+        # t3_orthogonal_representations (fv_conversions.py) -> returns (T3Frame, T3Tangent)
         self.assert_jit_jax(lambda a: bvf.t3_orthogonal_representations(a), self.x)
         # tangent backend (tv_operations.py)
         self.assert_jit_jax(lambda b, v: tops.tv_to_dense(b, v), self.frame.data, self.var)
@@ -1901,7 +1901,7 @@ class TestDispatch(unittest.TestCase):
         ww = tuple(jnp.asarray(np.random.randn(5, 6)) for _ in range(2))
         y = jnp.asarray(np.random.randn(5))
         model = _fmodel(geom, xt, 'apply', ww, y)
-        p = geom.randn(model._base_point)
+        p = geom.randn(model.base_point)
         self.assert_jit_jax(lambda m, q: m.gn_hessian(q), model, p)
         self.assert_jit_jax(lambda m: m.gradient, model)
 
@@ -1918,7 +1918,7 @@ class TestDispatch(unittest.TestCase):
                       _fmodel(geom, self.x, 'probe', self.ww, probe_y)]
             for model in models:
                 _ = model.gradient; _ = model.objective_value     # warm the caches -> concrete jax constants
-                p = geom.randn(model.frame)                       # a tangent at the model's frame (jax)
+                p = geom.randn(model.frame if geom is t3m.MANIFOLD else model.base_point)   # a tangent there (jax)
                 self.assert_jit_jax(lambda pp: model.gn_hessian(pp), p)    # H p, returns a T3Tangent
                 self.assert_jit_jax(lambda pp: model.jacobian(pp), p)      # J p (forward), sample-space
                 self.assert_jit_jax(lambda pp: model.gn_quadratic(pp), p)  # pᵀHp = ‖Jp‖², a jax scalar
@@ -1974,7 +1974,7 @@ class TestDispatch(unittest.TestCase):
             model = _fmodel(t3m.MANIFOLD, X, 'apply', ww, b)
             g = t3m.MANIFOLD.riesz(model.gradient)                       # the Riemannian gradient
             alpha = g.coordinate_dot(g) / model.gn_quadratic(g)           # Cauchy step (one forward; no H assembly)
-            return t3m.MANIFOLD.retract(model._base_point, (-alpha) * g)
+            return t3m.MANIFOLD.retract(model.base_point, (-alpha) * g)
         X = self.x
         for _ in range(3):
             X = step(X)
@@ -2218,7 +2218,7 @@ class TestDispatch(unittest.TestCase):
         leaves, treedef = jax.tree_util.tree_flatten(lf)
         self.assertTrue(all(hasattr(l, 'dtype') for l in leaves))                    # partition: aux, not a leaf
         self.assertIsInstance(jax.tree_util.tree_unflatten(treedef, leaves), fv_operations.LiftFactors)
-        vk = geom.riesz(fd, fv_operations.fv_variations_randn(fv_operations.fv_variation_shapes(fd), (3,)), sfd)
+        vk = geom.riesz(fd, fv_operations.fv_coordinates_randn(fv_operations.fv_coordinate_shapes(fd), (3,)), sfd)
         vk = jax.tree_util.tree_map(jnp.asarray, vk)
         self.assert_jit_jax(lambda f, c, v, s: tops.tv_corewise_lift(f, v, bsharing.fv_tied_lift_factors(f, c, 1e-6, s)),
                             fd, fc, vk, sfd)
@@ -2236,7 +2236,7 @@ class TestDispatch(unittest.TestCase):
 
         for x, cd in ((x0, None), (tied_point(), 1e-3), (tied_point(), 0.0)):
             lm = problem.local_model(x.data, hessian='exact', curvature_damping=cd)
-            q = geom.riesz(lm.frame, fv_operations.fv_variations_randn(fv_operations.fv_variation_shapes(lm.frame),
+            q = geom.riesz(lm.frame, fv_operations.fv_coordinates_randn(fv_operations.fv_coordinate_shapes(lm.frame),
                                                                           (2,)), lm.geom_aux)
             q = jax.tree_util.tree_map(jnp.asarray, q)                                     # K = (2,)
             out = every(lm, q)
@@ -2258,7 +2258,7 @@ class TestDispatch(unittest.TestCase):
         sgeom = t3m.shared(t3m.MANIFOLD, labels)
         for x, cd in ((x0, None), (tied_point(), 1e-3)):
             fm = _fmodel(sgeom, x, 'probe_derivatives', (ww, pp), data, order, hessian='exact', curvature_damping=cd)
-            fout = fcurvature(fm, sgeom.randn(fm._base_point))
+            fout = fcurvature(fm, sgeom.randn(fm.base_point))
             jax.block_until_ready(fout)
         self.assertEqual(ftraces[0], 1, "the shared exact frontend LocalModel recompiled across points / dampings")
         self._leaves_all_jax(fout)
@@ -2298,17 +2298,17 @@ class TestDispatch(unittest.TestCase):
         rng = np.random.default_rng(6)
         self.assert_jit_jax(lambda s4, c: ufo.ufv_lift_factors(F(s4), c, 1e-6), sc4, cen)
         lf = ufo.ufv_lift_factors(frame, cen, 1e-6)
-        tk_shape, tt_shape = ufo.ufv_variation_shapes(frame)
+        tk_shape, tt_shape = ufo.ufv_coordinate_shapes(frame)
         v = (jnp.asarray(rng.standard_normal(tk_shape[:1] + (2,) + tk_shape[1:])),
              jnp.asarray(rng.standard_normal(tt_shape[:1] + (2,) + tt_shape[1:])))
-        vmK = ufm.ufv_variation_masks_over_stack(fmasks, (), (2,))
+        vmK = ufm.ufv_coordinate_masks_over_stack(fmasks, (), (2,))
         self.assert_jit_jax(lambda s4, a, b, l: utvo.utv_corewise_lift(F(s4), (a, b, shape, vmK), l)[:2], sc4, *v, lf)
         D = (jnp.asarray(rng.standard_normal(frame[0].shape[:1] + (2,) + frame[0].shape[1:])),
              jnp.asarray(rng.standard_normal(frame[2].shape[:1] + (2,) + frame[2].shape[1:])))
         self.assert_jit_jax(lambda s4, a, b, l: utvo.utv_corewise_lift_transpose(F(s4), (a, b, shape, tmasks), l)[:2],
                             sc4, *D, lf)
         g = prob.local_model(sc).gradient
-        z = utvo.utv_to_ut3(frame, (g[0], g[1], shape, ufm.ufv_variation_masks(fmasks)))
+        z = utvo.utv_to_ut3(frame, (g[0], g[1], shape, ufm.ufv_coordinate_masks(fmasks)))
         Z = lambda z0, z1: (z0, z1, z[2], z[3])
         TH = lambda u, l: (u, l, shape, tmasks)
         self.assert_jit_jax(lambda z0, z1, u, l: ut3la.ut3_inner_product_corewise_transpose(Z(z0, z1), TH(u, l)),
@@ -2430,10 +2430,10 @@ class TestDispatch(unittest.TestCase):
         self.assert_jit_jax(lambda s4, c, s: ufo.ufv_tied_lift_factors(F4(s4), c, 1e-6, s), sc4, cen, sfd)
         lf = ufo.ufv_tied_lift_factors(frame, cen, 1e-6, sfd)
         self.assertTrue(all(hasattr(l, 'dtype') and np.asarray(l).dtype != bool for l in jax.tree_util.tree_leaves(lf)))
-        tk_shape, tt_shape = ufo.ufv_variation_shapes(frame)
+        tk_shape, tt_shape = ufo.ufv_coordinate_shapes(frame)
         v = (jnp.asarray(rng.standard_normal(tk_shape[:1] + (2,) + tk_shape[1:])),
              jnp.asarray(rng.standard_normal(tt_shape[:1] + (2,) + tt_shape[1:])))
-        vmK = ufm.ufv_variation_masks_over_stack(fmasks, (), (2,))
+        vmK = ufm.ufv_coordinate_masks_over_stack(fmasks, (), (2,))
         self.assert_jit_jax(lambda s4, a, b, l: utvo.utv_corewise_lift(F4(s4), (a, b, shape, vmK), l)[:2], sc4, *v, lf)
         D = (jnp.asarray(rng.standard_normal(frame[0].shape[:1] + (2,) + frame[0].shape[1:])),
              jnp.asarray(rng.standard_normal(frame[2].shape[:1] + (2,) + frame[2].shape[1:])))
@@ -2766,7 +2766,7 @@ class TestDispatch(unittest.TestCase):
             return m.gn_hessian(p)
         for seed in (1, 2, 3):
             m = build(seed)
-            p = geom.randn(m._base_point)
+            p = geom.randn(m.base_point)
             hp = Hmatvec(m, p)
             jax.block_until_ready(hp.coordinates)
         self.assertEqual(traces[0], 1, "shared uniform fitting.LocalModel matvec recompiled -- the wrapper "
@@ -2859,7 +2859,7 @@ class TestDispatch(unittest.TestCase):
             uxt, returns_ut3=True)
 
         # the uniform companion + tied projection + tied retraction (slice 10): masks/groups closed
-        # over (static), the frame/variation supercores traced; the companion (a registered pytree:
+        # over (static), the frame/coordinate supercores traced; the companion (a registered pytree:
         # arrays leaves, partition aux) flows through the trace
         import t3toolbox.backend.algebra.ufv_conversions as ufvc
         import t3toolbox.backend.algebra.utv_operations as utvo
@@ -2918,7 +2918,7 @@ class TestDispatch(unittest.TestCase):
         # from_t3frame / from_t3basepoint / from_t3tangent: jax ragged cores in -> jax supercores out, masks stay host
         # (same pad+stack-via-xnp / np-host-mask machinery as from_t3). to_t3frame / to_t3basepoint / to_t3tangent:
         # argwhere on host masks indexes jax supercores -> jax ragged out.
-        import t3toolbox.uniform_frame_variations_format as ubv
+        import t3toolbox.uniform_tangent_vectors as ubv
         self.assert_jit_uniform(lambda b: ubv.UT3Frame.from_t3frame(b), self.frame, returns_ut3=True)
         self.assert_jit_uniform(lambda p: ubv.UT3BasePoint.from_t3basepoint(p), self.p, returns_ut3=True)
         self.assert_jit_uniform(lambda v: ubv.UT3Tangent.from_t3tangent(v), self.v, returns_ut3=True)
@@ -2956,7 +2956,7 @@ class TestDispatch(unittest.TestCase):
         # 3b-5: the manifold on the uniform layer, and the uniform corewise geometry, jit cleanly -- supercores
         # trace to jax, masks stay host constants, and the per-element safe-mode preconditions skip under the
         # trace (the uniform mirror of test_jit_tangent).
-        import t3toolbox.uniform_frame_variations_format as ubv
+        import t3toolbox.uniform_tangent_vectors as ubv
         M, C = t3m.MANIFOLD, t3m.COREWISE
         ux_np = ut3.UniformTuckerTensorTrain.from_t3(self.x_np)
         base_np = M.base_point(ux_np)
@@ -3013,7 +3013,7 @@ class TestDispatch(unittest.TestCase):
         # jax (through the d-prefixed WKC contractions + the scan sweeps), the masks stay host, and pack /
         # unpack slice with static shapes (the int-tuple shape). K-stacked to exercise the W/K/C blocks.
         frame = t3m.MANIFOLD.base_point(ut3.UniformTuckerTensorTrain.from_t3(self.x_np)).frame
-        v = t3m.MANIFOLD.randn(frame, stack_shape=(2,), entrywise=True).to_jax()   # K = (2,)
+        v = t3m.MANIFOLD.randn(frame, tangent_stack_shape=(2,), entrywise=True).to_jax()   # K = (2,)
         ww = tuple(jnp.array(np.random.randn(2, N)) for N in STRUCT[0])     # W = (2,)
         idx = jnp.array([[1, 2], [2, 3], [3, 0]])                           # (d,) + W
         pw = ut3.PackedVectors.pack(ww, N=v.frame.N)                        # the uniform methods' form (K4)
@@ -3059,7 +3059,7 @@ class TestDispatch(unittest.TestCase):
         # methods at an input jet, the engine) jit -- the supercores trace through the engine's jet sweeps, the
         # masks stay host constants. order is a Python int (static; sets the jet axis' length). Plain UT3 and a
         # K-stacked UT3Tangent.
-        import t3toolbox.uniform_frame_variations_format as ubv
+        import t3toolbox.uniform_tangent_vectors as ubv
         ww = tuple(jnp.array(np.random.randn(2, N)) for N in STRUCT[0])    # W = (2,)
         pp = tuple(jnp.array(np.random.randn(2, N)) for N in STRUCT[0])
         idx = jnp.array([[1, 2], [2, 3], [3, 0]])                          # (d,) + W
@@ -3069,7 +3069,7 @@ class TestDispatch(unittest.TestCase):
         self.assert_jit_jax(lambda u, *w: dd.forward(u, 'apply', w[:3], w[3:], 2), xu, *ww, *pp)
         self.assert_jit_jax(lambda u, i, *w: dd.forward(u, 'entries', i, w, 2), xu, idx, *pp)
 
-        v = t3m.MANIFOLD.randn(t3m.MANIFOLD.base_point(xu).frame, stack_shape=(2,), entrywise=True).to_jax()  # K=(2,)
+        v = t3m.MANIFOLD.randn(t3m.MANIFOLD.base_point(xu).frame, tangent_stack_shape=(2,), entrywise=True).to_jax()  # K=(2,)
         self.assert_jit_jax(lambda t, *w: dd.forward(t, 'probe', w[:3], w[3:], 2), v, *ww, *pp)
         self.assert_jit_jax(lambda t, *w: dd.forward(t, 'apply', w[:3], w[3:], 2), v, *ww, *pp)
         self.assert_jit_jax(lambda t, i, *w: dd.forward(t, 'entries', i, w, 2), v, idx, *pp)
@@ -3102,7 +3102,7 @@ class TestDispatch(unittest.TestCase):
         # stacking.stack infers ONE backend per call, so stacking a jax object's supercores together with
         # its host masks would promote the masks to jax. The uniform stack ops split the two calls; this
         # eager check (stack/unstack are tree ops, not jit targets) guards that masks stay host numpy.
-        import t3toolbox.uniform_frame_variations_format as ubv
+        import t3toolbox.uniform_tangent_vectors as ubv
         xs = t3.TuckerTensorTrain.randn(*STRUCT, stack_shape=(2,)).to_jax()
         ux = ut3.UniformTuckerTensorTrain.from_t3(xs)
         ru = ut3.UniformTuckerTensorTrain.stack(ux.unstack())          # plain UT3
@@ -3111,11 +3111,11 @@ class TestDispatch(unittest.TestCase):
         for r in (ubv.UT3Frame.stack(p.frame.unstack()), ubv.UT3BasePoint.stack(p.unstack())):
             self._leaves_all_jax(r); self.assert_concrete_masks(r)
 
-    # ---------------------------------------------------- jit bucket: UT3Variations vector-space ops (2c-D)
-    def test_jit_variation_linear_algebra(self):
+    # ---------------------------------------------------- jit bucket: UT3Tangent vector-space ops (2c-D)
+    def test_jit_coordinate_linear_algebra(self):
         # corewise ops return a UT3Tangent at the SAME frame (unchanged masks) -> masks stay concrete; the
         # same-frame precondition runs on host-static structure (no tracer branch).
-        import t3toolbox.uniform_frame_variations_format as ubv
+        import t3toolbox.uniform_tangent_vectors as ubv
         UV = ubv.UT3Tangent.from_t3tangent(self.v)
         UW = ubv.UT3Tangent.from_t3tangent(self.w)                     # same frame -> addable
         self.assert_jit_uniform(lambda a, b: a + b, UV, UW, returns_ut3=True)
@@ -3132,7 +3132,7 @@ class TestDispatch(unittest.TestCase):
         # every optimization step) must NOT recompile, or the loop pays a recompile every iteration. The
         # ValueHashedMasks mixin makes the key reflect rank STRUCTURE, not object identity. (The Python body
         # of a jitted fn runs once per TRACE, so the counter == number of compilations.)
-        import t3toolbox.uniform_frame_variations_format as ubv
+        import t3toolbox.uniform_tangent_vectors as ubv
 
         n_plain = [0]
         @jax.jit
@@ -3186,9 +3186,9 @@ class TestDispatch(unittest.TestCase):
         dense = jnp.array(np.random.randn(*STRUCT[0]))
         self.assert_eager_jax(lambda z: t3m.MANIFOLD.project_ambient(self.frame, z), dense)
         self.assert_eager_jax(lambda z: t3m.MANIFOLD.project_ambient(self.frame, z), dense)
-        # jax dense + NUMPY frame: the COMPUTED variations must be jax (any input jax -> jax); the old
+        # jax dense + NUMPY frame: the COMPUTED coordinates must be jax (any input jax -> jax); the old
         # code coerced the dense down to the frame's numpy here -- the regression this fix prevents. With
-        # frame-as-leaf the tangent also carries the (numpy) frame as leaves, so check the variations only.
+        # frame-as-leaf the tangent also carries the (numpy) frame as leaves, so check the coordinates only.
         frame_np = self.frame.to_numpy()
         self._leaves_all_jax(t3m.MANIFOLD.project_ambient(frame_np, dense).coordinates)
 
@@ -3200,13 +3200,13 @@ class TestDispatch(unittest.TestCase):
         import t3toolbox.backend.algebra.ufv_operations as ufv_operations
         geom = bgeo.ManifoldGeometryOps()
         self.assert_eager_jax(fv_operations.fv_zero_point_frame, self.frame.data)
-        self.assert_eager_jax(geom.zero_point_frame, self.frame.data)
+        self.assert_eager_jax(geom.zero_base_point, self.frame.data)
         ugeom = bgeo.UniformManifoldGeometryOps.from_point(self.ux.data)
         uframe = ugeom.base_point((self.ux.data[0], self.ux.data[1]))[0]
         uzero = ufv_operations.ufv_zero_point_frame(uframe)
         self._leaves_all_jax(uzero[:4])
         self.assertTrue(all(common.is_numpy_ndarray(m) for m in uzero[5]))
-        self._leaves_all_jax(ugeom.zero_point_frame(uframe)[0][:4])
+        self._leaves_all_jax(ugeom.zero_base_point(uframe)[0][:4])
         ww = [np.random.randn(30, N) for N in STRUCT[0]]
         data = np.asarray(self.x_np.apply(ww))
         x0 = t3.TuckerTensorTrain.zeros(*STRUCT).data
@@ -3289,13 +3289,13 @@ class TestDispatch(unittest.TestCase):
             with self.subTest(case=name):
                 shape, C = tuple(u.shape[-1] for u in old[0]), tuple(old[0][0].shape[:-2])
                 start = padded_frames.fv_padded_frame(old, *work, sharing=sharing)
-                variations = tops.tv_project_dense_onto_tangent_space(start, r.standard_normal(C + shape))
+                coordinates = tops.tv_project_dense_onto_tangent_space(start, r.standard_normal(C + shape))
                 kw = dict(old_tucker_ranks=old_ranks[0], old_tt_ranks=old_ranks[1], tucker_ranks=out_ranks[0],
                           tt_ranks=out_ranks[1], sharing=sharing, update=update)
-                F_np, mv_np = padded_frames.tv_align_padded_frame(start, variations, **kw)
+                F_np, mv_np = padded_frames.tv_align_padded_frame(start, coordinates, **kw)
                 self.assertTrue(all(common.is_numpy_ndarray(c) for c in jax.tree_util.tree_leaves(F_np)))
                 self.assertIsInstance(mv_np, (np.ndarray, np.generic))          # C = (): numpy's scalar
-                F, mv = f(to_jax(start), to_jax(variations), **kw)              # (no eager row: jit is the strong
+                F, mv = f(to_jax(start), to_jax(coordinates), **kw)             # (no eager row: jit is the strong
                                                                                 #  proof, and eager jax costs ~50 s)
                 self._leaves_all_jax((F, mv))
                 self.assertEqual(np.shape(mv), C)
@@ -3582,7 +3582,7 @@ class TestDispatch(unittest.TestCase):
         # A few complex ops: jax must agree with numpy (guards subtle backend divergence).
         _p = bvf.t3_orthogonal_representations(self.x_np)
         frame_np, var_np = _p.frame, _p.centers
-        v_np = t3m.T3Tangent(frame_np, var_np)
+        v_np = bvf.T3Tangent(frame_np, var_np)
         ww_np = tuple(np.asarray(w) for w in self.ww)
 
         def close(a, b):
@@ -3599,8 +3599,8 @@ class TestDispatch(unittest.TestCase):
         close(self.v.to_dense(), v_np.to_dense())                            # Tangent.to_dense
         close(t3m.MANIFOLD.retract(self.p, self.v).to_dense(), t3m.MANIFOLD.retract(_p, v_np).to_dense())   # retract
         frame_one = self.v.frame.to_numpy()                                  # one frame, both backends
-        v_one = t3m.T3Tangent(frame_one, self.v.to_numpy().coordinates)
-        w_one = t3m.T3Tangent(frame_one, self.w.to_numpy().coordinates)
+        v_one = bvf.T3Tangent(frame_one, self.v.to_numpy().coordinates)
+        w_one = bvf.T3Tangent(frame_one, self.w.to_numpy().coordinates)
         close(self.v.coordinate_dot(self.w), v_one.coordinate_dot(w_one))    # inner (binary, shared frame)
         close(t3m.MANIFOLD.inner(self.v, self.w), t3m.MANIFOLD.inner(v_one, w_one))
         for a, b in zip(self.v.probe(self.ww), v_np.probe(ww_np)):           # probe
@@ -3677,7 +3677,7 @@ class TestAlignedLoopJit(unittest.TestCase):
         old, _ = self.case((3, 4), ((1, 1), (1, 1, 1)))
         seen = []
 
-        def fake_step(frame, variations, *args):
+        def fake_step(frame, coordinates, *args):
             seen.append((args[5], common.is_jax_ndarray(frame[0][0])))
             return frame, np.zeros(())
         for inputs, use_jit in (('jax', True), ('numpy', True), ('jax', False), ('numpy', False)):
@@ -4204,8 +4204,8 @@ class TestAlignedPaddedFrameFrontend(unittest.TestCase):
         self.addCleanup(_release_jax_programs)
 
     def test_twins(self):
-        import t3toolbox.frame_variations_format as bvf_
-        import t3toolbox.uniform_frame_variations_format as ubv
+        import t3toolbox.tangent_vectors as bvf_
+        import t3toolbox.uniform_tangent_vectors as ubv
         import t3toolbox.backend.algebra.padded_frames as pf
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'backend'))
         import _padded_frame_oracles as oracles
@@ -4306,7 +4306,7 @@ class TestJitStack(unittest.TestCase):
         self.assertEqual(tuple(st[0][0].shape), (2, 2, 4))
         frame = t3m.MANIFOLD.base_point(x).frame
         a, b = t3m.MANIFOLD.randn(frame), t3m.MANIFOLD.randn(frame)
-        out = jax.jit(lambda p, q: t3m.T3Tangent.stack_tangents((p, q)).coordinates)(a, b)
+        out = jax.jit(lambda p, q: bvf.T3Tangent.stack_tangents((p, q)).coordinates)(a, b)
         self.assertEqual(tuple(out[0][0].shape)[:1], (2,))
 
 
@@ -4386,8 +4386,8 @@ class TestTracedMaskGuard(unittest.TestCase):
     jax's cryptic TracerArrayConversionError from deep inside a numpy call. `require_concrete_masks`
     turns it into an error that names the fix.
 
-    This pins the guard at every chokepoint, on all four uniform object kinds: plain, frame, variations,
-    and weights. The frame/variation ones were unguarded until 2026-07-15 -- the guard lived in
+    This pins the guard at every chokepoint, on all four uniform object kinds: plain, frame, coordinates,
+    and weights. The frame/coordinate ones were unguarded until 2026-07-15 -- the guard lived in
     ut3_masking and the ufv layer simply never called it.
     """
 
@@ -4401,7 +4401,7 @@ class TestTracedMaskGuard(unittest.TestCase):
     def test_traced_masks_rejected_everywhere(self):
         if not common.jax_available:
             self.skipTest('jax not available')
-        import t3toolbox.uniform_frame_variations_format as ubvf
+        import t3toolbox.uniform_tangent_vectors as ubvf
         import t3toolbox.backend.algebra.ut3_masking as ut3_masking
         import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
         import t3toolbox.backend.algebra.ut3_operations as ut3_operations
@@ -4412,7 +4412,7 @@ class TestTracedMaskGuard(unittest.TestCase):
         x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
         ux = ut3.UniformTuckerTensorTrain.from_t3(x).to_jax()
         base = ubvf.ut3_orthogonal_representations(ux)
-        frame, variations = base.frame, base.as_tangent()._variations      # the backend's (V, H, shape, masks)
+        frame, coordinates = base.frame, base.as_tangent()._variations     # the backend's (V, H, shape, masks)
         uW = ut3.UT3Weights.from_t3weights(
             t3.T3Weights.from_t3svd(x), n=ux.n, r=ux.r)
         jW = ut3.UT3Weights(common.to_jax(uW.tucker_weight_supercore),
@@ -4423,15 +4423,15 @@ class TestTracedMaskGuard(unittest.TestCase):
         self._assert_actionable('ut3_to_dense', ut3_conversions.ut3_to_dense, ux.data)
         self._assert_actionable('ut3_to_t3', ut3_conversions.ut3_to_t3, ux.data)
         self._assert_actionable('ut3_squash_tails', ut3_operations.ut3_squash_tails, ux.data)
-        # frame / variations (unguarded before 2026-07-15)
+        # frame / coordinates (unguarded before 2026-07-15)
         self._assert_actionable('ufv_apply_frame_masks',
                                 ufv_masking.ufv_apply_frame_masks, frame.data)
-        self._assert_actionable('ufv_apply_variations_masks',
-                                ufv_masking.ufv_apply_variations_masks, variations)
+        self._assert_actionable('ufv_apply_coordinates_masks',
+                                ufv_masking.ufv_apply_coordinates_masks, coordinates)
         self._assert_actionable('ut3frame_to_t3frame',
                                 ufv_conversions.ut3frame_to_t3frame, frame.data)
-        self._assert_actionable('ut3variations_to_t3variations',
-                                ufv_conversions.ut3variations_to_t3variations, variations)
+        self._assert_actionable('ut3coordinates_to_t3coordinates',
+                                ufv_conversions.ut3coordinates_to_t3coordinates, coordinates)
         # weights
         self._assert_actionable('ut3weights_to_t3weights',
                                 ut3_conversions.ut3weights_to_t3weights, jW.data)
@@ -4444,7 +4444,7 @@ class TestTracedMaskGuard(unittest.TestCase):
             self.skipTest('jax not available')
         import jax
         import t3toolbox.backend.algebra.ufv_masking as ufv_masking
-        import t3toolbox.uniform_frame_variations_format as ubvf
+        import t3toolbox.uniform_tangent_vectors as ubvf
 
         np.random.seed(0)
         ux = ut3.UniformTuckerTensorTrain.from_t3(
@@ -4465,7 +4465,7 @@ class TestJitUniformWeighted(unittest.TestCase):
 
     def setUp(self):
         np.random.seed(0)
-        import t3toolbox.uniform_frame_variations_format as ubv
+        import t3toolbox.uniform_tangent_vectors as ubv
         self.ubv = ubv
         self.x = t3.TuckerTensorTrain.randn(*STRUCT, use_jax=True)
         self.ux = ut3.UniformTuckerTensorTrain.from_t3(self.x)
@@ -4669,12 +4669,12 @@ class TestTheProgramIsTheSameInD(unittest.TestCase):
     not. ``d = 1`` and ``2`` are poor points (XLA simplifies a loop of one trip away)."""
 
     N = 7
-    CASES = (   # (kind, want, extra): extra in None, 'variations', 'held Jp', 'oracle'
+    CASES = (   # (kind, want, extra): extra in None, 'coordinates', 'held Jp', 'oracle'
         ('probe', ('xi',), None), ('probe', ('z',), None),                      # controls: no data-space step
         ('probe', ('f',), None), ('probe', ('f', 'g'), None), ('probe', ('r_block_sumsq',), None),
-        ('probe', ('w_tilde',), None), ('probe', ('Jp_norm_sq',), 'variations'), ('probe', ('JtJp',), 'variations'),
+        ('probe', ('w_tilde',), None), ('probe', ('Jp_norm_sq',), 'coordinates'), ('probe', ('JtJp',), 'coordinates'),
         ('probe', ('JtJp',), 'held Jp'), ('probe', ('w',), None),
-        ('apply', ('f', 'g'), None), ('apply', ('Jp_norm_sq', 'JtJp'), 'variations'),
+        ('apply', ('f', 'g'), None), ('apply', ('Jp_norm_sq', 'JtJp'), 'coordinates'),
         ('entries', ('w',), None), ('entries', ('f', 'g'), None),
         ('probe', ('f', 'g', 'y_block_sumsq', 'f_resolution'), 'oracle'),
         ('apply', ('f', 'y_block_sumsq'), 'oracle'),
@@ -4717,8 +4717,8 @@ class TestTheProgramIsTheSameInD(unittest.TestCase):
         else:
             def f(D, U, L, R, w, yy, bw, fw, VV, HH, Vc, Hc):
                 given = dict(order=order, y=yy, block_weight=bw, full_weight=fw, centers=(Vc, Hc))
-                if extra == 'variations':
-                    given['variations'] = (VV, HH)
+                if extra == 'coordinates':
+                    given['coordinates'] = (VV, HH)
                 if extra == 'held Jp':
                     given.update(held=sv.HeldVariables(Jp=yy), y=None)
                 return sv.sampling_variables(kind, (D, U, L, R) + statics, w, want, **given)

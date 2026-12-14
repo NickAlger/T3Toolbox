@@ -392,8 +392,8 @@ the target stores; $n_{\mathrm{over}}\gets\min(n_{\mathrm{over}},\mathrm{cap}-1)
 \State \textbf{if} one slot is left and not stopped: one more \code{('D', 'L')} step
 \Impl{\code{padded_frames.fv_aligned_padded_frame} (host loop; \code{use_jit}: a memoized jitted step);
 \code{uniform_padded_frames.ufv_aligned_padded_frame} (\code{use_jit}: the whole loop as one \code{jax.jit},
-compacted to the level's widths at exit); frontend \code{frame_variations_format.fv_aligned_padded_frame},
-\code{uniform_frame_variations_format.ufv_aligned_padded_frame}.}
+compacted to the level's widths at exit); frontend \code{tangent_vectors.fv_aligned_padded_frame},
+\code{uniform_tangent_vectors.ufv_aligned_padded_frame}.}
 \end{algorithmic}
 \end{algorithm}
 

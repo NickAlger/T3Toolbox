@@ -45,11 +45,11 @@ cross-references.
 
 - **Per-axis uniform `sum_stack(axis=)`.** Ragged `sum_stack` takes an axis subset; the uniform twin
   sums the whole stack only. The gap is the mask algebra: a subset sum multiplies ranks by the summed
-  sizes per element while keeping the other stack axes' rank variation, so the concat and gappy-mask
+  sizes per element while keeping the other stack axes' rank coordinate, so the concat and gappy-mask
   machinery of `+` has to be applied along a split into kept and summed axes. Reachable from the
   existing primitives. Meanwhile the ragged detour (`to_t3()` → `sum_stack(axis)` → `from_t3`) or
   unstack and restack covers it; the `sum_stack` docstring states the asymmetry.
-- **The uniform tied projection's clip.** `ufv_share_tucker_variations`, the shared uniform
+- **The uniform tied projection's clip.** `ufv_share_tucker_coordinates`, the shared uniform
   manifold's Riesz map `riesz`, clips at the PADDED dims and does not mask padded `s_g` levels,
   unlike the tied lift, which clips at the REAL dims × the group rank mask. A level between the two
   clips (~1e-15 relative) is kept by the lift and the ragged layer but dropped by the projection: 17 %
@@ -160,6 +160,6 @@ cross-references.
   fit float32 end to end and leaves float64 bit for bit. It is a piece of work of its own because each
   scan init must take the dtype of ALL its scan's operands (a jax carry may not change type under x64
   with mixed-precision inputs), which wants a mixed-dtype jax test per site. Separately,
-  `sharing.fv_share_tucker_variations` infers the redistribution's backend from the variations only
+  `sharing.fv_share_tucker_coordinates` infers the redistribution's backend from the coordinates only
   but the solve's from all inputs (a mixed numpy / jax call returns numpy through a jax float32 solve:
   harmless, but the two should agree).

@@ -85,7 +85,7 @@ def t3_probe(
     >>> from t3toolbox.backend.algebra.fv_conversions import t3_orthogonal_representations
     >>> np.random.seed(0)
     >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
-    >>> frame, variations = t3_orthogonal_representations(x)                   # a frame, and a direction at it
+    >>> frame, coordinates = t3_orthogonal_representations(x)                  # a frame, and a direction at it
     >>> ww = [np.random.randn(3, n) for n in (4, 5, 6)]                          # W = (3,)
     >>> z = probing.t3_probe(x, ww)
     >>> print([zi.shape for zi in z])
@@ -103,14 +103,14 @@ def t3_probe(
 
 def tv_probe(
         frame:             typ.Tuple,                    # the base point: (D, U, L, R)
-        variations:        typ.Tuple,                    # X, (V, H), elm_shapes K+C+(nUi,Ni), K+C+(rLi,nDi,rR(i+1))
+        coordinates:       typ.Tuple,                    # X, (V, H), elm_shapes K+C+(nUi,Ni), K+C+(rLi,nDi,rR(i+1))
         ww:                typ.Sequence[NDArray],        # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
         order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
 
         left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
         right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
 ) -> typ.Tuple[NDArray, ...]:               # Jp: P⊗V_i*, len=d, elm_shape=F+W+K+C+[(r0,)]+(Ni,)+[(rd,)]
-    '''The probe of a tangent vector: ``J p``, the derivative along the direction ``variations`` at ``frame``.
+    '''The probe of a tangent vector: ``J p``, the derivative along the direction ``coordinates`` at ``frame``.
 
     One call of :py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables` wanting ``Jp``.
 
@@ -126,14 +126,14 @@ def tv_probe(
     >>> from t3toolbox.backend.algebra.fv_conversions import t3_orthogonal_representations
     >>> np.random.seed(0)
     >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
-    >>> frame, variations = t3_orthogonal_representations(x)                   # a frame, and a direction at it
+    >>> frame, coordinates = t3_orthogonal_representations(x)                  # a frame, and a direction at it
     >>> ww = [np.random.randn(3, n) for n in (4, 5, 6)]                          # W = (3,)
-    >>> Jp = probing.tv_probe(frame, variations, ww)
+    >>> Jp = probing.tv_probe(frame, coordinates, ww)
     >>> print([a.shape for a in Jp])
     [(3, 4), (3, 5), (3, 6)]
     '''
     sampling_variables._require_layout(frame, 'ragged', 'tv_probe', 'utv_sampling.utv_probe')
-    (Jp,) = sampling_variables.sampling_variables('probe', frame, ww, ('Jp',), order=order, variations=variations,
+    (Jp,) = sampling_variables.sampling_variables('probe', frame, ww, ('Jp',), order=order, coordinates=coordinates,
                                                   left_boundary=left_boundary, right_boundary=right_boundary)
     return Jp
 
@@ -180,13 +180,13 @@ def tv_probe_transpose(
     >>> from t3toolbox.backend.algebra.fv_conversions import t3_orthogonal_representations
     >>> np.random.seed(0)
     >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
-    >>> frame, variations = t3_orthogonal_representations(x)                   # a frame, and a direction at it
+    >>> frame, coordinates = t3_orthogonal_representations(x)                  # a frame, and a direction at it
     >>> ww = [np.random.randn(3, n) for n in (4, 5, 6)]                          # W = (3,)
-    >>> Jp = probing.tv_probe(frame, variations, ww)
+    >>> Jp = probing.tv_probe(frame, coordinates, ww)
     >>> c = jets.probe_data_metric((), Jp, None, None, None)                  # Y* -> Y: with no weight, Jp itself
     >>> V, H = probing.tv_probe_transpose(frame, ww, c)
     >>> pair = lambda a, b: sum(float(np.sum(u * v)) for u, v in zip(a[0] + a[1], tuple(b[0]) + tuple(b[1])))
-    >>> print(bool(np.isclose(pair((V, H), variations), sum(float(np.sum(a * a)) for a in Jp))))       # <p, J^T J p> = |J p|^2
+    >>> print(bool(np.isclose(pair((V, H), coordinates), sum(float(np.sum(a * a)) for a in Jp))))      # <p, J^T J p> = |J p|^2
     True
     '''
     sampling_variables._require_layout(frame, 'ragged', 'tv_probe_transpose', 'utv_sampling.utv_probe_transpose')
@@ -362,7 +362,7 @@ def t3_probe_corewise_transpose(
     >>> from t3toolbox.backend.algebra.fv_conversions import t3_orthogonal_representations
     >>> np.random.seed(0)
     >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
-    >>> frame, variations = t3_orthogonal_representations(x)                   # a frame, and a direction at it
+    >>> frame, coordinates = t3_orthogonal_representations(x)                  # a frame, and a direction at it
     >>> ww = [np.random.randn(3, n) for n in (4, 5, 6)]                          # W = (3,)
     >>> c = jets.probe_data_metric((), probing.t3_probe(x, ww), None, None, None)   # z, through the metric: Y
     >>> B, G = probing.t3_probe_corewise_transpose(x, ww, c)
@@ -437,7 +437,7 @@ def t3_probe_corewise_hessian(
     >>> from t3toolbox.backend.algebra.fv_conversions import t3_orthogonal_representations
     >>> np.random.seed(0)
     >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
-    >>> frame, variations = t3_orthogonal_representations(x)                   # a frame, and a direction at it
+    >>> frame, coordinates = t3_orthogonal_representations(x)                  # a frame, and a direction at it
     >>> ww = [np.random.randn(3, n) for n in (4, 5, 6)]                          # W = (3,)
     >>> c = jets.probe_data_metric((), probing.t3_probe(x, ww), None, None, None)   # z, through the metric: Y
     >>> KB, KG = probing.t3_probe_corewise_hessian(x, ww, c, x)    # the direction x itself

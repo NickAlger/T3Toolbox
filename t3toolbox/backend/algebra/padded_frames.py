@@ -43,8 +43,8 @@ __all__ = [
 
 FrameData = typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray], typ.Sequence[NDArray], typ.Sequence[NDArray]]
 #   (down, up, left, right), each len=d, elm_shapes C+(nDi, Ni), C+(rLi, nUi, rR(i+1)), C+(rLi, nDi, rL(i+1)), C+(rRi, nDi, rR(i+1))
-VariationsData = typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]]
-#   (tucker_variations, tt_variations), each len=d, elm_shapes C+(nUi, Ni), C+(rLi, nDi, rR(i+1))
+CoordinatesData = typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]]
+#   (tucker_coordinates, tt_coordinates), each len=d, elm_shapes C+(nUi, Ni), C+(rLi, nDi, rR(i+1))
 
 ALIGN_OVERSAMPLING = 5          # the alignment loops' defaults, named once; the members and the frontend twins use them
 ALIGN_OVERSAMPLED_PASSES = 2
@@ -261,7 +261,7 @@ def fv_empty_frame(
 
 
 def fv_padded_centers(
-        old_centers:  typ.Optional[VariationsData],   # (Vc, Hc) of the old point at the old frame, stack C; None: zero
+        old_centers:  typ.Optional[CoordinatesData],  # (Vc, Hc) of the old point at the old frame, stack C; None: zero
         frame:        FrameData,                      # a padded frame of the old one: the old frame in its leading slots
 ) -> typ.Tuple[
     typ.Tuple[NDArray, ...],                          # Vc. len=d, elm_shape=C+(nUi, Ni) at frame's widths
@@ -293,7 +293,7 @@ def fv_padded_centers(
     xnp, _, _ = get_backend(False, tree_contains_jax(frame))
     dtype = frame[0][0].dtype
     stack = tuple(frame[0][0].shape[:-2])
-    tucker_shapes, tt_shapes = fv_operations.fv_variation_shapes(frame)
+    tucker_shapes, tt_shapes = fv_operations.fv_coordinate_shapes(frame)
     if old_centers is None:
         return (tuple(xnp.zeros(stack + tuple(s), dtype=dtype) for s in tucker_shapes),
                 tuple(xnp.zeros(stack + tuple(s), dtype=dtype) for s in tt_shapes))
@@ -436,7 +436,7 @@ def _edge(
 
 
 def _up_message(
-        x: typ.Tuple[NDArray, NDArray],   # (VP, D): C+(kUi, Ni), the variation's completion rows ; C+(nDi, Ni)
+        x: typ.Tuple[NDArray, NDArray],   # (VP, D): C+(kUi, Ni), the coordinate's completion rows ; C+(nDi, Ni)
 ) -> typ.Tuple[
     NDArray,   # PhiU. C+(kU, nD)
     NDArray,   # XiU.  C+(kU, z)
@@ -630,7 +630,7 @@ def _end_core(
 
 def tv_align_padded_frame(
         frame:             FrameData,                                # a padded frame: old blocks in the leading slots, stack C
-        variations:        VariationsData,                           # a tangent vector at `frame` (gauged or not), stack C
+        coordinates:       CoordinatesData,                          # a tangent vector at `frame` (gauged or not), stack C
         old_tucker_ranks:  typ.Sequence[int],                        # len=d, the old blocks' extents; the zero tensor: (0,)*d
         old_tt_ranks:      typ.Sequence[int],                        # len=d+1; the zero tensor: (1, 0, ..., 0, 1)
 
@@ -645,9 +645,9 @@ def tv_align_padded_frame(
 ]:
     """One alignment step: each completion replaced by the tangent's leading new directions, old blocks pinned."""
     update = _update_stores(update)
-    xnp, xmap, xscan = get_backend(False, tree_contains_jax((frame, variations)))
+    xnp, xmap, xscan = get_backend(False, tree_contains_jax((frame, coordinates)))
     D, U, L, R = (tuple(xnp.asarray(c) for c in cores) for cores in frame)
-    V, H = (tuple(xnp.asarray(c) for c in cores) for cores in variations)
+    V, H = (tuple(xnp.asarray(c) for c in cores) for cores in coordinates)
     nD, nU, rL, rR = _frame_stores((D, U, L, R), 'frame')
     d = len(D)
     shape = tuple(int(Di.shape[-1]) for Di in D)
@@ -655,7 +655,7 @@ def tv_align_padded_frame(
     want = (tuple(C + (nU[i], shape[i]) for i in range(d)), tuple(C + (rL[i], nD[i], rR[i + 1]) for i in range(d)))
     for name, cores, core_shapes in zip(('tucker', 'tt'), (V, H), want):
         if tuple(tuple(c.shape) for c in cores) != core_shapes:
-            raise ValueError('the %s variations have shapes %r; the frame gives %r'
+            raise ValueError('the %s coordinates have shapes %r; the frame gives %r'
                              % (name, tuple(tuple(c.shape) for c in cores), core_shapes))
 
     nD0, nU0, rL0, rR0 = _rank_stores(shape, old_tucker_ranks, old_tt_ranks, 'old')
@@ -766,7 +766,7 @@ def _aligning_pass(
         step:       typ.Callable,                             # tv_align_padded_frame, or its jitted wrapper
         frame:      FrameData,                                # stack C
         hint:       typ.Any,                                  # handed to `project` unread
-        project:    typ.Callable,                             # project(frame, hint) -> VariationsData
+        project:    typ.Callable,                             # project(frame, hint) -> CoordinatesData
         old_ranks:  typ.Tuple[typ.Tuple[int, ...], ...],      # (old Tucker ranks len=d, old TT ranks len=d+1)
         out_ranks:  typ.Tuple[typ.Optional[typ.Tuple[int, ...]], ...],   # (Tucker, TT) output ranks; (None, None) = the frame's own
         sharing:    typ.Optional[typ.Tuple],                  # len=d group labels (hashable: static under jit)
@@ -801,7 +801,7 @@ def fv_aligned_padded_frame(
         tucker_ranks:        typ.Sequence[int],                  # len=d, target
         tt_ranks:            typ.Sequence[int],                  # len=d+1, target (boundary 1)
         hint:                typ.Any,                            # opaque: handed to `project` unread
-        project:             typ.Callable,                       # project(frame, hint) -> VariationsData: ONE fixed tensor projected at `frame`
+        project:             typ.Callable,                       # project(frame, hint) -> CoordinatesData: ONE fixed tensor projected at `frame`
 
         sharing:             typ.Optional[typ.Sequence] = None,  # len=d group labels; None = unshared
         oversampling:        int   = ALIGN_OVERSAMPLING,         # p: working ranks = ranks.oversampled_ranks(shape, target, p, sharing)

@@ -25,7 +25,7 @@ P12b adds:
 - **the corewise Hessian's** ``sum_over_samples``, and the tangent and the Hessian against automatic differentiation
   in jax (``jax.jvp``, and ``jax.jvp`` of ``jax.grad``), at ``()``, ``(2,)``, ``(1, 1)``, skipped where jax is absent;
 - **the uniform twins**: each equals its ragged function on the real parts, with garbage in every padded slot (the
-  point, the frame, the directions, the variations and a packed sample's or residual's mode padding), exact zero
+  point, the frame, the directions, the coordinates and a packed sample's or residual's mode padding), exact zero
   padding on the outputs, and the mirror of the sample's form (ragged in ragged out, packed in packed out) at
   ``()``, ``(2,)`` and ``(1, 1)``.
 
@@ -38,12 +38,12 @@ import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
-import t3toolbox.uniform_frame_variations_format as ubv
+import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.backend.algebra.t3_conversions as t3c
 import t3toolbox.backend.sampling.packing as packing
 import t3toolbox.backend.sampling.ut3_sampling as ut3s
 import t3toolbox.backend.sampling.utv_sampling as utvs
-import t3toolbox.frame_variations_format as bvf
+import t3toolbox.tangent_vectors as bvf
 import t3toolbox.manifold as t3m
 import t3toolbox.backend.algebra.fv_conversions as fvc
 import t3toolbox.backend.algebra.ufv_conversions as ufvc
@@ -178,18 +178,18 @@ class TestTheHeldJpRoute(unittest.TestCase):
                 held = sv.HeldVariables(Jp=c)
                 (alone,) = sv.sampling_variables(kind, frame, self.samples[kind], ('JtJp',), held=held)
                 np.random.seed(5)
-                v2 = t3m.MANIFOLD.randn(bvf.T3Frame(*frame), stack_shape=(2,), entrywise=True).coordinates
-                (both,) = sv.sampling_variables(kind, frame, self.samples[kind], ('JtJp',), held=held, variations=v2)
+                v2 = t3m.MANIFOLD.randn(bvf.T3Frame(*frame), tangent_stack_shape=(2,), entrywise=True).coordinates
+                (both,) = sv.sampling_variables(kind, frame, self.samples[kind], ('JtJp',), held=held, coordinates=v2)
                 self.assertLess(relerr(both, alone), 1e-14)                 # J^T of the held Jp either way
-                v3 = t3m.MANIFOLD.randn(bvf.T3Frame(*frame), stack_shape=(3,), entrywise=True).coordinates
+                v3 = t3m.MANIFOLD.randn(bvf.T3Frame(*frame), tangent_stack_shape=(3,), entrywise=True).coordinates
                 with self.assertRaisesRegex(ValueError, r'the held Jp has the stack of directions K = \(2,\), where '
                                                         r'the directions give K = \(3,\)'):
-                    sv.sampling_variables(kind, frame, self.samples[kind], ('JtJp',), held=held, variations=v3)
+                    sv.sampling_variables(kind, frame, self.samples[kind], ('JtJp',), held=held, coordinates=v3)
 
     def test_a_call_with_neither_names_the_missing_direction(self):
         for kind in KINDS:
             with self.subTest(kind=kind):
-                with self.assertRaisesRegex(ValueError, "'JtJp' needs the argument variations, which was not given"):
+                with self.assertRaisesRegex(ValueError, "'JtJp' needs the argument coordinates, which was not given"):
                     sv.sampling_variables(kind, self.frames['manifold'], self.samples[kind], ('JtJp',))
 
     def test_the_step_count_is_g_s(self):
@@ -202,7 +202,7 @@ class TestTheHeldJpRoute(unittest.TestCase):
                     g = sv._closure(kind, ('g',), frozenset({'r'}), frozenset({call_type}))
                     self.assertEqual([rule.step for rule in jtjp], [rule.step for rule in g])
                     self.assertEqual(len({rule.name for rule in jtjp}), len(jtjp))
-                    self.assertFalse(any(rule.needs & {'variations', 'core_directions'} for rule in jtjp))
+                    self.assertFalse(any(rule.needs & {'coordinates', 'core_directions'} for rule in jtjp))
 
 
 class TestTheRaggedModeSize(unittest.TestCase):
@@ -267,7 +267,7 @@ class TestTheCoreSizesOfTheDirections(unittest.TestCase):
         given[name] = value
         kw = dict(core_directions=(given['D_dot'], given['G_dot']))
         if not corewise:
-            kw.update(variations=(given['V'], given['H']), centers=(given['Vc'], centers[1]))
+            kw.update(coordinates=(given['V'], given['H']), centers=(given['Vc'], centers[1]))
         return sv.sampling_variables('apply', frame, sample, ('z',), **kw)
 
     def test_a_core_axis_of_size_one_raises(self):
@@ -359,7 +359,7 @@ class TestTheRaggedFunctions(unittest.TestCase):
         x = point(self.rng, (2,))
         frame = t3m.MANIFOLD.base_point(x).frame
         np.random.seed(7)
-        v = t3m.MANIFOLD.randn(frame, stack_shape=(3,), entrywise=True)
+        v = t3m.MANIFOLD.randn(frame, tangent_stack_shape=(3,), entrywise=True)
         T = v.to_dense()                                                    # K+C+shape
         for kind in KINDS:
             for order in ([(), (2,)] if kind != 'entries' else [()]):
@@ -456,13 +456,13 @@ class TestTheRaggedFunctions(unittest.TestCase):
             sample = 'index' if kind == 'entries' else 'ww'
             expected = {
                 't3_%s': ['x', sample],
-                'tv_%s': ['frame', 'variations', sample],
+                'tv_%s': ['frame', 'coordinates', sample],
                 'tv_%s_transpose': ['frame', sample, 'c', 'sum_over_samples'],
                 't3_%s_corewise_tangent': ['x', sample, 'core_directions'],
                 't3_%s_corewise_transpose': ['x', sample, 'c', 'sum_over_samples'],
                 't3_%s_corewise_hessian': ['x', sample, 'c', 'core_directions', 'sum_over_samples'],
                 'ut3_%s': ['x', sample],
-                'utv_%s': ['frame', 'variations', sample],
+                'utv_%s': ['frame', 'coordinates', sample],
                 'utv_%s_transpose': ['frame', sample, 'c', 'sum_over_samples'],
                 'ut3_%s_corewise_tangent': ['x', sample, 'core_directions'],
                 'ut3_%s_corewise_transpose': ['x', sample, 'c', 'sum_over_samples'],
@@ -505,7 +505,7 @@ def jet_sample(kind, rng, order, shape=STRUCT[0]):
 
 
 def corrupt(obj):
-    """``obj`` (a uniform point, frame or variations) with garbage in every padded slot; the real slots unchanged."""
+    """``obj`` (a uniform point, frame or coordinates) with garbage in every padded slot; the real slots unchanged."""
     scs = obj.supercores
     ind = type(obj)(*([np.ones_like(sc) for sc in scs] + [obj.shape, obj.masks])).apply_masks().supercores
     return type(obj)(*([sc + GARBAGE * (1.0 - i) for sc, i in zip(scs, ind)] + [obj.shape, obj.masks]))
@@ -516,7 +516,7 @@ def corrupt_tangent(tangent, frame):
     masks); the real slots unchanged."""
     V, H = tangent.coordinates
     ones = tangent._like((np.ones_like(V), np.ones_like(H)))
-    indicator = common._supercore_real_slots(masking.ufv_apply_variations_masks, ones.coordinates,
+    indicator = common._supercore_real_slots(masking.ufv_apply_coordinates_masks, ones.coordinates,
                                              (tangent.shape, ones._variations[3]))
     return ubv.UT3Tangent(frame, tuple(a + GARBAGE * (1.0 - i) for a, i in zip(tangent.coordinates, indicator)))
 
@@ -606,7 +606,7 @@ class TestTheCorewiseTangent(unittest.TestCase):
                 self.assertEqual(len({rule.name for rule in rows}), len(rows))          # each once
                 self.assertFalse(any(rule.name.startswith('_frame.') for rule in rows))
                 self.assertFalse(any(set(rule.reads) & {'U', 'R', 'V', 'H'} for rule in rows))
-                frame_rows = sv._closure(kind, ('Jp',), frozenset(), frozenset({'_manifold', 'variations'}))
+                frame_rows = sv._closure(kind, ('Jp',), frozenset(), frozenset({'_manifold', 'coordinates'}))
                 self.assertLessEqual(len(rows), len(frame_rows))
 
 
@@ -683,8 +683,8 @@ class TestTheUniformTwins(unittest.TestCase):
         self.du = corrupt(ut3.UniformTuckerTensorTrain.from_t3(self.dt, **PAD))
         self.rf = t3m.MANIFOLD.base_point(self.x).frame
         self.uf = corrupt(ubv.UT3Frame.from_t3frame(self.rf, **FPAD))
-        self.rv = t3m.MANIFOLD.randn(self.rf, stack_shape=(2,), entrywise=True).coordinates
-        self.uv = corrupt_tangent(ubv.UT3Tangent.from_t3tangent(t3m.T3Tangent(self.rf, self.rv), **FPAD), self.uf)
+        self.rv = t3m.MANIFOLD.randn(self.rf, tangent_stack_shape=(2,), entrywise=True).coordinates
+        self.uv = corrupt_tangent(ubv.UT3Tangent.from_t3tangent(bvf.T3Tangent(self.rf, self.rv), **FPAD), self.uf)
         self.N = PAD['N']
 
     def assert_vectors(self, kind, got, ref, packed):

@@ -28,7 +28,7 @@ T8-T12 and T17; the jitted loop's T12 and T13 rows are in ``tests/test_dispatch.
 - **T11, the compaction.** Masks exactly the prefix masks of the counts at the level widths; the real entries moved
   bitwise (the read-back equal); junk exactly 0; narrower and wider widths; a stack; ``utv_retract`` of the zero
   tangent at the compacted frame returns X_old; ``UniformManifoldGeometryOps.from_frame`` of the compacted start has
-  ``from_point``'s variation masks at the zero-padded point; a count above its width raises.
+  ``from_point``'s coordinate masks at the zero-padded point; a count above its width raises.
 - **T12, the loop** (eager; eager = jit is in the dispatch file). Against ``fv_aligned_padded_frame`` with the
   library projections of one full-rank hint on both layers, the old frame scattered with gappy masks and garbage:
   the defaults, tol 1e-10, the zero point, non-minimal and uneven, p = 0 at d = 2, simultaneous, sharing: the same
@@ -324,11 +324,11 @@ class TestStartStructuralErrors(unittest.TestCase):
 
 def step_case(shape, old_ranks, work_ranks, sharing=None, zero_old=False, tangent=0.0, seed=0, garbage=True,
               stack_shape=()):
-    """(the ragged start, its tangent, the old stores, the block-layout frame and variations, the split): T1's setup,
+    """(the ragged start, its tangent, the old stores, the block-layout frame and coordinates, the split): T1's setup,
     scattered in block layout with one junk slot in the A-blocks, junk in the P-blocks, N padded by one."""
     old, old_ranks, _, start, S = ragged_tests.step_case(shape, old_ranks, work_ranks, sharing=sharing,
                                                          zero_old=zero_old, tangent=tangent, stack_shape=stack_shape)
-    variations = tvo.tv_project_dense_onto_tangent_space(start, S)
+    coordinates = tvo.tv_project_dense_onto_tangent_space(start, S)
     s0 = ranks.compute_orthogonal_representation_ranks(shape, *old_ranks)
     k = [max(np.subtract(b, a)) for a, b in zip(s0, testing.stores_of(start))]
     split = (max(s0[0] + s0[1]) + 1, max(s0[2] + s0[3]) + 1)
@@ -336,7 +336,7 @@ def step_case(shape, old_ranks, work_ranks, sharing=None, zero_old=False, tangen
     groups = () if sharing is None else sharing_module.validate_sharing(sharing, shape)
     rng = np.random.default_rng(seed)
     frame, positions = testing.scatter_frame(rng, start, widths, old_stores=s0, groups=groups, garbage=garbage)
-    return start, variations, old_ranks, s0, frame, testing.scatter_variations(rng, variations, frame, positions,
+    return start, coordinates, old_ranks, s0, frame, testing.scatter_coordinates(rng, coordinates, frame, positions,
                                                                                garbage=garbage), split
 
 
@@ -360,12 +360,12 @@ class TestStepAgainstRagged(unittest.TestCase):
 
     def check(self, shape, old_ranks, work_ranks, out_ranks, options, update=('D', 'U', 'L', 'R')):
         sharing = options.get('sharing')
-        start, variations, old_ranks, s0, frame, uvariations, split = step_case(
+        start, coordinates, old_ranks, s0, frame, ucoordinates, split = step_case(
             shape, old_ranks, work_ranks, sharing=sharing, zero_old=options.get('zero_old', False),
             tangent=options.get('tangent', 0.0))
-        F, movement = padded_frames.tv_align_padded_frame(start, variations, *old_ranks, *(out_ranks or (None, None)),
+        F, movement = padded_frames.tv_align_padded_frame(start, coordinates, *old_ranks, *(out_ranks or (None, None)),
                                                           sharing=sharing, update=update)
-        F1, movement1 = uniform_padded_frames.utv_align_padded_frame(frame, uvariations, split,
+        F1, movement1 = uniform_padded_frames.utv_align_padded_frame(frame, ucoordinates, split,
                                                                     *(out_ranks or (None, None)), sharing=sharing,
                                                                     update=update)
         self.assertLessEqual(frame_distance(testing.ragged(F1), F), 1e-9)
@@ -396,13 +396,13 @@ class TestStepAgainstRagged(unittest.TestCase):
         """left[d-1] and right[0] come out as their masked A-blocks, zero-padded: content in their completion slots
         (real slots, so not masked) is dropped, as on the ragged layer."""
         shape, old_ranks, work_ranks, _, _ = ragged_tests.TestStepAgainstDense.CASES['d=3']
-        start, variations, old_ranks, s0, frame, uvariations, (Na, Rb) = step_case(shape, old_ranks, work_ranks)
+        start, coordinates, old_ranks, s0, frame, ucoordinates, (Na, Rb) = step_case(shape, old_ranks, work_ranks)
         rng = np.random.default_rng(9)
         D, U, L, R, sh, (mD, mU, mL, mR) = frame
         L, R = L.copy(), R.copy()
         L[-1] += rng.standard_normal(L[-1].shape) * (np.arange(L.shape[-2]) >= Na)[None, :, None]   # completion slots
         R[0] += rng.standard_normal(R[0].shape) * (np.arange(R.shape[-2]) >= Na)[None, :, None]
-        F1, _ = uniform_padded_frames.utv_align_padded_frame((D, U, L, R, sh, (mD, mU, mL, mR)), uvariations, (Na, Rb))
+        F1, _ = uniform_padded_frames.utv_align_padded_frame((D, U, L, R, sh, (mD, mU, mL, mR)), ucoordinates, (Na, Rb))
         mask = lambda core, a, n, b: core * a[:, None, None] * n[None, :, None] * b[None, None, :]
         want_L = mask(L[-1], mL[-2], mD[-1], mL[-1])[:Rb, :Na, :Rb]
         want_R = mask(R[0], mR[0], mD[0], mR[1])[:Rb, :Na, :Rb]
@@ -413,17 +413,17 @@ class TestStepAgainstRagged(unittest.TestCase):
             self.assertTrue(np.all(got == 0.0))
 
     def test_garbage_changes_nothing(self):
-        """Zeros instead of garbage in every junk entry of the frame and the variations: the bitwise same output."""
+        """Zeros instead of garbage in every junk entry of the frame and the coordinates: the bitwise same output."""
         for name in ('d=3', 'truncating', 'groups', 'empty'):
             shape, old_ranks, work_ranks, out_ranks, options = ragged_tests.TestStepAgainstDense.CASES[name]
             with self.subTest(case=name):
                 runs = []
                 for garbage in (False, True):
-                    _, _, _, _, frame, uvariations, split = step_case(
+                    _, _, _, _, frame, ucoordinates, split = step_case(
                         shape, old_ranks, work_ranks, sharing=options.get('sharing'),
                         zero_old=options.get('zero_old', False), garbage=garbage)
                     runs.append(uniform_padded_frames.utv_align_padded_frame(
-                        frame, uvariations, split, *(out_ranks or (None, None)), sharing=options.get('sharing')))
+                        frame, ucoordinates, split, *(out_ranks or (None, None)), sharing=options.get('sharing')))
                 (Fc, mc), (Fd, md) = runs
                 self.assertTrue(all(np.array_equal(a, b) for a, b in zip(Fc[:4], Fd[:4])))
                 self.assertTrue(np.array_equal(mc, md))
@@ -441,7 +441,7 @@ class TestStacks(unittest.TestCase):
     def stacked_case(self, elements, C):
         """The elements scattered at one block layout (split (4, 4), completion widths (3, 4), N = 7), stacked to C."""
         shape, rng = (6, 6, 6, 6), np.random.default_rng(5)
-        ragged, frames, variations = [], [], []
+        ragged, frames, coordinates = [], [], []
         for e, (old_ranks, work_ranks, out_ranks) in enumerate(elements):
             old, _, _, start, S = ragged_tests.step_case(shape, old_ranks, work_ranks, seed=10 + e)
             tangent = tvo.tv_project_dense_onto_tangent_space(start, S)
@@ -449,24 +449,24 @@ class TestStacks(unittest.TestCase):
             frame, positions = testing.scatter_frame(rng, start, (4, 3, 4, 4, 7), old_stores=s0)
             ragged.append((start, tangent, old_ranks, out_ranks))
             frames.append(frame)
-            variations.append(testing.scatter_variations(rng, tangent, frame, positions))
+            coordinates.append(testing.scatter_coordinates(rng, tangent, frame, positions))
         stack = lambda arrays: np.stack(arrays, axis=1).reshape(arrays[0].shape[:1] + C + arrays[0].shape[1:])
         frame = tuple(stack([f[k] for f in frames]) for k in range(4)) + (shape, tuple(
             stack([f[5][k] for f in frames]) for k in range(4)))
-        uvariations = (stack([v[0] for v in variations]), stack([v[1] for v in variations]), shape, ())
+        ucoordinates = (stack([v[0] for v in coordinates]), stack([v[1] for v in coordinates]), shape, ())
         out = tuple(stack([np.array(r[3][j]) for r in ragged]) for j in range(2))
-        return ragged, frames, variations, frame, uvariations, out
+        return ragged, frames, coordinates, frame, ucoordinates, out
 
     def test_the_step(self):
         for C, elements in (((3,), self.ELEMENTS), ((2, 2), self.ELEMENTS[:2] * 2)):
             with self.subTest(C=C):
-                ragged, frames, variations, frame, uvariations, out = self.stacked_case(elements, C)
-                F1, movement = uniform_padded_frames.utv_align_padded_frame(frame, uvariations, (4, 4), *out)
+                ragged, frames, coordinates, frame, ucoordinates, out = self.stacked_case(elements, C)
+                F1, movement = uniform_padded_frames.utv_align_padded_frame(frame, ucoordinates, (4, 4), *out)
                 self.assertEqual(movement.shape, C)
                 self.assertTrue(testing.junk_is_zero(F1))
                 for e, idx in enumerate(np.ndindex(*C)):
                     start, tangent, old_ranks, out_ranks = ragged[e]
-                    F_e, mv_e = uniform_padded_frames.utv_align_padded_frame(frames[e], variations[e], (4, 4),
+                    F_e, mv_e = uniform_padded_frames.utv_align_padded_frame(frames[e], coordinates[e], (4, 4),
                                                                             *out_ranks)
                     got = testing.ragged(testing.element(F1, idx))
                     self.assertLessEqual(frame_distance(got, testing.ragged(F_e)), 1e-13)   # elements of different ranks run at different padded widths; CI's BLAS gave 1.2e-14
@@ -540,7 +540,7 @@ class TestStepStructuralErrors(unittest.TestCase):
             self.assertTrue(all(np.array_equal(a, b) for a, b in zip(F[:4] + (movement,), F0[:4] + (movement0,))))
 
     def test_shapes_and_split(self):
-        with self.assertRaisesRegex(ValueError, 'tt variations has shape'):
+        with self.assertRaisesRegex(ValueError, 'tt coordinates has shape'):
             self.call(var=(self.var[0], self.var[1][..., :-1]) + self.var[2:])
         with self.assertRaisesRegex(ValueError, 'split'):
             self.call(split=(self.split[0], 0))
@@ -654,15 +654,15 @@ class TestCompaction(unittest.TestCase):
                     frames[e], (5, 5, 5, 5)))) for x, y in zip(a, b)))
 
     def test_the_level_geometry(self):
-        """At the level: the zero tangent retracts to X_old, and the compacted frame's variation masks are the
+        """At the level: the zero tangent retracts to X_old, and the compacted frame's coordinate masks are the
         zero-padded point's (from_frame vs from_point)."""
         x_old, _, frame, shape, target, old_centers = self.padded()
         upoint, widths = level_of(x_old, shape, target)
         Fc = uniform_padded_frames.ufv_compact_frame(frame, widths)
         d = len(shape)
         zero = (np.zeros((d, widths[1], Fc[0].shape[-1])), np.zeros((d, widths[2], widths[0], widths[3])), Fc[4],
-                ufv_masking.ufv_variation_masks(Fc[5]))
-        centers = uniform_padded_frames.ufv_padded_centers(ufc.t3variations_to_ut3variations(old_centers), Fc)
+                ufv_masking.ufv_coordinate_masks(Fc[5]))
+        centers = uniform_padded_frames.ufv_padded_centers(ufc.t3coordinates_to_ut3coordinates(old_centers), Fc)
         X = ut3_conversions.ut3_to_dense(utvo.utv_retract(Fc, centers, zero))
         X_old = x_old.to_dense()
         self.assertLessEqual(np.linalg.norm(X - X_old), 1e-12 * np.linalg.norm(X_old))
@@ -807,8 +807,8 @@ class TestLoopSchedule(unittest.TestCase):
         real = uniform_padded_frames.utv_align_padded_frame
         seen = []
 
-        def fake(frame, variations, split, *args, **kws):
-            F, _ = real(frame, variations, split, *args, **kws)
+        def fake(frame, coordinates, split, *args, **kws):
+            F, _ = real(frame, coordinates, split, *args, **kws)
             seen.append(float(next(moves)))
             return F, np.asarray(seen[-1])
         with unittest.mock.patch.object(uniform_padded_frames, 'utv_align_padded_frame', side_effect=fake):

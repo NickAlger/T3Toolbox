@@ -447,7 +447,7 @@ class TestUT3WeightsFromSvd(unittest.TestCase):
         """R10-4: on a train padded ABOVE its minimal ranks (the continuation warm start), n=/r=
         make the weights pair with the train itself, so the headline GK route needs no ragged
         detour. The default stays tight (pairs with the t3svd result); shrinking pads raises."""
-        import t3toolbox.uniform_frame_variations_format as ubvf
+        import t3toolbox.uniform_tangent_vectors as ubvf
         np.random.seed(0)
         x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 3), (1, 2, 3, 1))
         ux = ut3.UniformTuckerTensorTrain.from_t3(x, n=4, r=4)          # padded above minimal
@@ -582,10 +582,10 @@ if __name__ == '__main__':
 # ---------------------------------------------------------------------------------------------------
 # UT3FrameWeights -- the TANGENT metric (S3).
 # ---------------------------------------------------------------------------------------------------
-import t3toolbox.frame_variations_format as bvf
+import t3toolbox.tangent_vectors as bvf
 import t3toolbox.manifold as t3m
-import t3toolbox.uniform_frame_variations_format as ubv
-import t3toolbox.uniform_frame_variations_format as ubvf
+import t3toolbox.uniform_tangent_vectors as ubv
+import t3toolbox.uniform_tangent_vectors as ubvf
 import t3toolbox.backend.algebra.ufv_operations as ufv_operations
 import t3toolbox.backend.algebra.utv_operations as utv_operations
 import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
@@ -596,11 +596,11 @@ CK_STACKS = [((), ()), ((), (2,)), ((2,), ()), ((2,), (3,)), ((2,), (2, 3))]   #
 def make_ragged_tangent(struct, C, K):
     x = t3.TuckerTensorTrain.randn(*struct, stack_shape=C)
     frame = bvf.t3_orthogonal_representations(x).frame
-    return t3m.MANIFOLD.randn(frame, stack_shape=K, entrywise=True)   # variations stack = K + C
+    return t3m.MANIFOLD.randn(frame, tangent_stack_shape=K, entrywise=True)   # coordinates stack = K + C
 
 
 def rand_ragged_frame_weights(v, rng, stack_shape=None):
-    """A random ragged T3FrameWeights at v's frame. FRAME-LIKE: stack C, not the variations' K + C."""
+    """A random ragged T3FrameWeights at v's frame. FRAME-LIKE: stack C, not the coordinates' K + C."""
     V, H = v.coordinates
     ss = v.frame.stack_shape if stack_shape is None else stack_shape
     d = len(V)
@@ -661,7 +661,7 @@ class TestUT3FrameWeights(unittest.TestCase):
                     self.assertEqual(got.shape, K + C)
                     self.assertLess(np.abs(got - ref).max(), 1e-9 * (ref.max() + 1))
 
-                    w2 = t3m.MANIFOLD.randn(v.frame, stack_shape=K, entrywise=True)
+                    w2 = t3m.MANIFOLD.randn(v.frame, tangent_stack_shape=K, entrywise=True)
                     uw2 = ubv.UT3Tangent(uv.frame, to_uniform_tangent_pair(w2, W)[0].coordinates)
                     gi = np.asarray(uv.weighted_inner(uw2, uW))
                     ri = np.asarray(v.weighted_inner(w2, W))
@@ -748,13 +748,13 @@ class TestUT3FrameWeights(unittest.TestCase):
         gk = ubvf.UT3FrameWeights.from_ut3weights(ut3.UT3Weights.from_ut3svd(ux)).reciprocal()
         self.assertTrue(all(np.isfinite(a).all() for a in gk.supercores))
 
-        v = t3m.MANIFOLD.randn(frame, entrywise=True)          # unstacked: to_t3variations gives one object
+        v = t3m.MANIFOLD.randn(frame, entrywise=True)          # unstacked: to_t3coordinates gives one object
         got = np.asarray(v.weighted_norm(gk))
         self.assertTrue(np.isfinite(got).all())
 
         rframe = bvf.t3_orthogonal_representations(x).frame
         rgk = bvf.T3FrameWeights.from_t3weights(t3.T3Weights.from_t3svd(x)).reciprocal()
-        rv = t3m.T3Tangent(rframe, v.to_t3tangent().coordinates)
+        rv = bvf.T3Tangent(rframe, v.to_t3tangent().coordinates)
         self.assertLess(np.abs(got - np.asarray(rv.weighted_norm(rgk))).max(), 1e-7 * (got.max() + 1))
 
     def test_reciprocal_padding_is_guarded(self):
@@ -795,7 +795,7 @@ class TestUT3FrameWeights(unittest.TestCase):
     def test_mask_mismatch_is_rejected(self):
         """The uniform-only precondition, on each of the four families in turn: a metric declaring a
         different rank mask has the SAME padded shape, so nothing errors naturally -- absorbing it would
-        silently zero a real variation slot.
+        silently zero a real coordinate slot.
 
         The mismatch must be mask-only: perturb the mask while leaving every supercore untouched, so the
         shape checks all pass and only the mask comparison can reject it. (An earlier version widened the

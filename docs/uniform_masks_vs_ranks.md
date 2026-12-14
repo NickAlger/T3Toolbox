@@ -21,7 +21,7 @@ through a computation.
 ## What the masks do for you in optimization
 
 The masks are not bookkeeping — they are a **functional rank constraint**. In the tangent /
-optimization layer the masks zero the variation in the padded slots, so **a gradient step cannot
+optimization layer the masks zero the coordinates in the padded slots, so **a gradient step cannot
 put content beyond the real rank**: at a rank-deficient frame the projected gradient generally has
 components in the padded ("completion") directions, and without the masks every edge would grow
 toward the common padded rank — losing rank control and overfitting. Variable ranks are the point:

@@ -605,8 +605,8 @@ class TestAZeroWeightDeletesASample(Base):
                   pack_batch(deleted, NPACK))]
         for label, fr, centers, dirs, a_batch, b_batch in calls:
             with self.subTest(kind=kind, order=order, layout=label, blocks=block is not None):
-                got, _ = oracle.query(fr, a_batch, want, variations=dirs, centers=centers)
-                ref, _ = oracle.query(fr, b_batch, want, variations=dirs, centers=centers)
+                got, _ = oracle.query(fr, a_batch, want, coordinates=dirs, centers=centers)
+                ref, _ = oracle.query(fr, b_batch, want, coordinates=dirs, centers=centers)
                 for name, p, q in zip(want, got, ref):
                     self.assertLess(relerr(p, q), 1e-13, name)
                 w_one = [a.copy() for a in w]
@@ -648,14 +648,14 @@ class TestStackedDataAreSeparateFits(Base):
                 for block in (None, block_of(kind, self.rng, order)):
                     oracle = LeastSquaresOracle()
                     stacked, _ = oracle.query(frame, LeastSquaresBatch(kind, order, sample, y, block_weight=block,
-                                                                       full_weight=weight), want, variations=v,
+                                                                       full_weight=weight), want, coordinates=v,
                                               centers=centers)
                     f_elements = []
                     for c in range(C[0]):
                         with self.subTest(kind=kind, order=order, element=c, blocks=block is not None):
                             b_c = LeastSquaresBatch(kind, order, sample, element(kind, y, axis, c), block_weight=block,
                                                     full_weight=element(kind, weight, axis, c))
-                            single, _ = oracle.query(tree_at(frame, c), b_c, want, variations=tree_at(v, c),
+                            single, _ = oracle.query(tree_at(frame, c), b_c, want, coordinates=tree_at(v, c),
                                                      centers=tree_at(centers, c))
                             f_elements.append(float(single[0]))
                             self.assertLess(abs(float(stacked[0][c]) - float(single[0])), 1e-13 * float(single[0]))

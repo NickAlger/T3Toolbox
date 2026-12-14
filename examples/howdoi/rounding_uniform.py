@@ -28,7 +28,7 @@ except TypeError:
     print('rtol raises TypeError')
 
 um = uc.rank_adjustment_sweep('right_to_left')
-print(um.tucker_ranks, um.has_minimal_ranks, np.allclose(um.to_dense(), uc.to_dense()))
+print(um.tucker_ranks, um.has_minimal_ranks(), np.allclose(um.to_dense(), uc.to_dense()))
 
 uc2, _, _ = uz.t3svd(max_tucker_ranks=(5, 1, 4))
 right = uc2.rank_adjustment_sweep('right_to_left')

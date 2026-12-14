@@ -5,7 +5,7 @@ https://nickalger.github.io/T3Toolbox/howdoi/modes.html
 (source: docs/howdoi/modes.md). GENERATED from that page; edit the page, not this file.
 """
 
-# --- Uniform frame and variations ---
+# --- Uniform frame and coordinates ---
 
 import numpy as np
 from t3toolbox.backend.algebra import ufv_conversions, ufv_operations, ut3_constructors, utv_operations
@@ -19,7 +19,7 @@ v = utv_operations.utv_orthogonal_gauge_projection(frame, g)  # a gauged tangent
 V = ut3_to_dense(utv_operations.utv_to_ut3(frame, v))
 
 frame_r = ufv_operations.ufv_frame_reverse(frame)
-v_r = ufv_operations.ufv_variations_reverse(v)
+v_r = ufv_operations.ufv_coordinates_reverse(v)
 
 v_g = utv_operations.utv_oblique_gauge_projection(frame_r, v_r)
 print(utv_operations.utv_gauge_residual(frame_r, v_g) < 1e-12)

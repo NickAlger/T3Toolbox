@@ -4,7 +4,7 @@
 import numpy as np
 import unittest
 
-import t3toolbox.frame_variations_format as bvf
+import t3toolbox.tangent_vectors as bvf
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.manifold as t3m
 import t3toolbox.backend.base.corewise as cw
@@ -18,7 +18,7 @@ norm = np.linalg.norm
 randn = np.random.randn
 
 
-def _random_frame_variations(structure):
+def _random_frame_coordinates(structure):
     """Build a frame and coordinates ``(V, H)`` that fill its slots, from a rank spec.
 
     structure = (shape, down_ranks, up_ranks, left_ranks, right_ranks, stack_shape)
@@ -70,7 +70,7 @@ def _slot_t3(index, frame, coordinates):
         *fvc.fv_to_t3(index, frame.data, coordinates)))
 
 
-class TestFrameVariationsFormat(unittest.TestCase):
+class TestTangentVectors(unittest.TestCase):
     def setUp(self):
         np.random.seed(0)
 
@@ -89,11 +89,11 @@ class TestFrameVariationsFormat(unittest.TestCase):
             self.assertTrue(np.array_equal(np.asarray(A), np.asarray(B)))
 
     @staticmethod
-    def _expected_variation_shapes(structure):
+    def _expected_coordinate_shapes(structure):
         shape, down_ranks, up_ranks, left_ranks, right_ranks = structure[:5]
-        tucker_variation_shapes = tuple(zip(up_ranks, shape))
-        tt_variation_shapes = tuple(zip(left_ranks[:-1], down_ranks, right_ranks[1:]))
-        return tucker_variation_shapes, tt_variation_shapes
+        tucker_coordinate_shapes = tuple(zip(up_ranks, shape))
+        tt_coordinate_shapes = tuple(zip(left_ranks[:-1], down_ranks, right_ranks[1:]))
+        return tucker_coordinate_shapes, tt_coordinate_shapes
 
     def test_t3frame_properties(self):
         for FRAME_STRUCTURE in self.frame_structures:
@@ -101,7 +101,7 @@ class TestFrameVariationsFormat(unittest.TestCase):
             for STACK_SHAPE in self.stack_shapes:
                 structure = FRAME_STRUCTURE + (STACK_SHAPE,)
                 with self.subTest(FRAME_STRUCTURE=FRAME_STRUCTURE, STACK_SHAPE=STACK_SHAPE):
-                    frame, _ = _random_frame_variations(structure)
+                    frame, _ = _random_frame_coordinates(structure)
 
                     self.assertEqual(len(shape), frame.d)
                     self.assertEqual(shape, frame.shape)
@@ -111,7 +111,7 @@ class TestFrameVariationsFormat(unittest.TestCase):
                     self.assertEqual(right_ranks, frame.right_ranks)
                     self.assertEqual(STACK_SHAPE, frame.stack_shape)
                     self.assertEqual(structure, frame.structure)
-                    self.assertEqual(self._expected_variation_shapes(structure), frame.coordinate_shapes)
+                    self.assertEqual(self._expected_coordinate_shapes(structure), frame.coordinate_shapes)
                     self.assertEqual((frame.down_tucker_cores, frame.up_tt_cores,
                                       frame.left_tt_cores, frame.right_tt_cores), frame.data)
 
@@ -121,14 +121,14 @@ class TestFrameVariationsFormat(unittest.TestCase):
             for STACK_SHAPE in self.stack_shapes:
                 structure = FRAME_STRUCTURE + (STACK_SHAPE,)
                 with self.subTest(FRAME_STRUCTURE=FRAME_STRUCTURE, STACK_SHAPE=STACK_SHAPE):
-                    frame, coordinates = _random_frame_variations(structure)
+                    frame, coordinates = _random_frame_coordinates(structure)
                     for cls in (bvf.T3Tangent, bvf.T3Cotangent):
                         v = cls(frame, coordinates)
                         self.assertEqual(len(shape), v.d)
                         self.assertEqual(shape, v.shape)
                         self.assertEqual((), v.tangent_stack_shape)
                         self.assertEqual(STACK_SHAPE, v.frame_stack_shape)
-                        self.assertEqual(self._expected_variation_shapes(structure),
+                        self.assertEqual(self._expected_coordinate_shapes(structure),
                                          tuple(tuple(c.shape[len(STACK_SHAPE):] for c in fam) for fam in v.coordinates))
                         self.assertEqual((v.tucker_coordinates, v.tt_coordinates), v.coordinates)
                         self.assertEqual((frame.data, v.coordinates), v.data)
@@ -166,8 +166,8 @@ class TestFrameVariationsFormat(unittest.TestCase):
 
         corruptions = [
             ("wrong number of cores",    lambda V, H: (V[:-1], H)),
-            ("tucker variation not matrix", lambda V, H: ((randn(3),) + V[1:], H)),
-            ("tt variation not 3-tensor", lambda V, H: (V, (randn(1, 4),) + H[1:])),
+            ("tucker coordinate not matrix", lambda V, H: ((randn(3),) + V[1:], H)),
+            ("tt coordinate not 3-tensor", lambda V, H: (V, (randn(1, 4),) + H[1:])),
             ("inconsistent stack shape", lambda V, H: ((randn(2, 3, 14),) + V[1:], H)),
         ]
         for cls in (bvf.T3Tangent, bvf.T3Cotangent, bvf.T3BasePoint):
@@ -180,7 +180,7 @@ class TestFrameVariationsFormat(unittest.TestCase):
 
     def test_coordinates_fit_the_slots(self):
         structure = ((14, 15, 16), (4, 5, 6), (3, 4, 5), (1, 2, 3, 1), (1, 3, 2, 1), ())
-        frame, (V, H) = _random_frame_variations(structure)
+        frame, (V, H) = _random_frame_coordinates(structure)
         bvf.T3Tangent(frame, (V, H))  # consistent: must not raise
 
         # Tucker coordinates do not fit a slot
@@ -196,7 +196,7 @@ class TestFrameVariationsFormat(unittest.TestCase):
     def test_coordinates_stacking(self):
         # Coordinates may carry extra OUTER stack axes K; the frame stack C must be the trailing (inner) part of the
         # coordinates' stack (K + C). A base point's centers have the stack C exactly.
-        def variations_with_stack(frame, full_stack):
+        def coordinates_with_stack(frame, full_stack):
             VV_shapes, HH_shapes = frame.coordinate_shapes
             VV = tuple(randn(*(full_stack + s)) for s in VV_shapes)
             HH = tuple(randn(*(full_stack + s)) for s in HH_shapes)
@@ -204,38 +204,38 @@ class TestFrameVariationsFormat(unittest.TestCase):
 
         STRUCT = ((14, 15, 16), (4, 5, 6), (3, 4, 5), (1, 2, 3, 1), (1, 3, 2, 1))
 
-        # frame stack G is a suffix of the variation stack -> consistent (incl. extra tangent stack V)
+        # frame stack G is a suffix of the coordinate stack -> consistent (incl. extra tangent stack V)
         for FRAME_STACK, TANGENT_STACK in [((), ()), ((), (4,)), ((2,), ()), ((2,), (4,)), ((2, 3), (4,))]:
             with self.subTest(case="ok", FRAME_STACK=FRAME_STACK, TANGENT_STACK=TANGENT_STACK):
-                frame, _ = _random_frame_variations(STRUCT + (FRAME_STACK,))
-                v = bvf.T3Tangent(frame, variations_with_stack(frame, TANGENT_STACK + FRAME_STACK))
+                frame, _ = _random_frame_coordinates(STRUCT + (FRAME_STACK,))
+                v = bvf.T3Tangent(frame, coordinates_with_stack(frame, TANGENT_STACK + FRAME_STACK))
                 self.assertEqual((TANGENT_STACK, FRAME_STACK), (v.tangent_stack_shape, v.frame_stack_shape))
                 if TANGENT_STACK:
                     with self.assertRaises(ValueError):
-                        bvf.T3BasePoint(frame, variations_with_stack(frame, TANGENT_STACK + FRAME_STACK))
+                        bvf.T3BasePoint(frame, coordinates_with_stack(frame, TANGENT_STACK + FRAME_STACK))
 
-        # frame stack G is NOT a suffix of the variation stack -> raises
+        # frame stack G is NOT a suffix of the coordinate stack -> raises
         for FRAME_STACK, VAR_STACK in [((2,), (3,)), ((2,), ()), ((2, 3), (2,)), ((2, 3), (4, 2))]:
             with self.subTest(case="bad", FRAME_STACK=FRAME_STACK, VAR_STACK=VAR_STACK):
-                frame, _ = _random_frame_variations(STRUCT + (FRAME_STACK,))
+                frame, _ = _random_frame_coordinates(STRUCT + (FRAME_STACK,))
                 with self.assertRaises(ValueError):
-                    bvf.T3Tangent(frame, variations_with_stack(frame, VAR_STACK))
+                    bvf.T3Tangent(frame, coordinates_with_stack(frame, VAR_STACK))
 
     def test_stack_unstack(self):
         for FRAME_STRUCTURE in self.frame_structures:
             for STACK_SHAPE in [(2,), (2, 3)]:
                 structure = FRAME_STRUCTURE + (STACK_SHAPE,)
                 with self.subTest(FRAME_STRUCTURE=FRAME_STRUCTURE, STACK_SHAPE=STACK_SHAPE):
-                    frame, variations = _random_frame_variations(structure)
+                    frame, coordinates = _random_frame_coordinates(structure)
 
                     # round trips
                     frame2 = bvf.T3Frame.stack(frame.unstack())
                     self.assertLessEqual(float(cw.corewise_norm(cw.corewise_sub(frame.data, frame2.data))), tol)
                     for cls in (bvf.T3Tangent, bvf.T3Cotangent):
-                        v = cls(frame, variations)
+                        v = cls(frame, coordinates)
                         v2 = cls.stack_frame(v.unstack_frame())
                         self.assertLessEqual(float(cw.corewise_norm(cw.corewise_sub(v.data, v2.data))), tol)
-                    p = bvf.T3BasePoint(frame, variations)
+                    p = bvf.T3BasePoint(frame, coordinates)
                     p2 = bvf.T3BasePoint.stack(p.unstack())
                     self.assertLessEqual(float(cw.corewise_norm(cw.corewise_sub(p.data, p2.data))), tol)
 
@@ -258,24 +258,24 @@ class TestFrameVariationsFormat(unittest.TestCase):
             d = len(shape)
             for STACK_SHAPE in self.stack_shapes:
                 structure = FRAME_STRUCTURE + (STACK_SHAPE,)
-                frame, variations = _random_frame_variations(structure)
+                frame, coordinates = _random_frame_coordinates(structure)
                 D, U, L, R = frame.data
-                V, H = variations
+                V, H = coordinates
                 for ii in range(d):
                     with self.subTest(FRAME_STRUCTURE=FRAME_STRUCTURE, STACK_SHAPE=STACK_SHAPE,
                                       ii=ii, kind="TT"):
-                        x = _slot_t3((True, ii), frame, variations)
+                        x = _slot_t3((True, ii), frame, coordinates)
                         self._equal_cores(x.tucker_cores, D)
                         self._equal_cores(x.tt_cores, L[:ii] + (H[ii],) + R[ii + 1:])
 
                     with self.subTest(FRAME_STRUCTURE=FRAME_STRUCTURE, STACK_SHAPE=STACK_SHAPE,
                                       ii=ii, kind="Tucker"):
-                        x = _slot_t3((False, ii), frame, variations)
+                        x = _slot_t3((False, ii), frame, coordinates)
                         self._equal_cores(x.tucker_cores, D[:ii] + (V[ii],) + D[ii + 1:])
                         self._equal_cores(x.tt_cores, L[:ii] + (U[ii],) + R[ii + 1:])
 
     def test_fv_to_t3_tangent_stacked(self):
-        # A V-stacked variation (tangent stack V over frame stack G): fv_to_t3 must broadcast the
+        # A V-stacked coordinate (tangent stack V over frame stack G): fv_to_t3 must broadcast the
         # G-stacked frame cores up to V+G so the term is a valid uniform-stack TuckerTensorTrain whose
         # every (v, g) slice equals the corresponding unstacked term (frame shared across V).
         for FRAME_STRUCTURE in self.frame_structures:
@@ -283,7 +283,7 @@ class TestFrameVariationsFormat(unittest.TestCase):
             d = len(shape)
             for BASE_G, V in [((), (2,)), ((2,), (2,))]:
                 with self.subTest(FRAME_STRUCTURE=FRAME_STRUCTURE, BASE_G=BASE_G, V=V):
-                    frame, _ = _random_frame_variations(FRAME_STRUCTURE + (BASE_G,))
+                    frame, _ = _random_frame_coordinates(FRAME_STRUCTURE + (BASE_G,))
                     rnd = lambda *s: np.random.randn(*s)
                     VG = V + BASE_G
                     tuck_shapes, tt_shapes = frame.coordinate_shapes
@@ -319,7 +319,7 @@ class TestFrameVariationsFormat(unittest.TestCase):
         self.assertLessEqual(norm(xtrue - x), tol * norm(xtrue))
 
     def test_metadata_repr_backend(self):
-        # T3Frame / T3Variations slice-1: size/data_size, minimal_ranks, backend-convert, copy, repr.
+        # T3Frame / T3Tangent slice-1: size/data_size, minimal_ranks, backend-convert, copy, repr.
         STRUCT = ((5, 6, 4), (2, 3, 2), (1, 2, 2, 1))
         for C in [(), (2,)]:
             x = t3.TuckerTensorTrain.randn(*STRUCT, stack_shape=C)
@@ -337,7 +337,7 @@ class TestFrameVariationsFormat(unittest.TestCase):
                 self.assertNotIn("array", repr(obj))
             self.assertEqual(                                                  # structural minimal ranks
                 t3.TuckerTensorTrain.get_minimal_ranks(frame.shape, frame.down_ranks, frame.left_ranks),
-                frame.minimal_ranks)
+                frame.minimal_ranks())
             try:
                 import jax  # noqa: F401
                 self.assertTrue(frame.to_jax().contains_jax and var.to_jax().contains_jax and p.to_jax().contains_jax)
@@ -360,20 +360,20 @@ class TestFrameVariationsFormat(unittest.TestCase):
                          (ro.shape, ro.down_ranks, ro.left_ranks, ro.stack_shape))
         self.assertEqual(b.structure, bvf.T3Frame.random_orthogonal_like(b).structure)
         for cls in (bvf.T3Tangent, bvf.T3Cotangent):
-            z = cls.zeros(b, stack_shape=(3,))
+            z = cls.zeros(b, tangent_stack_shape=(3,))
             self.assertEqual(((3,), (2,)), (z.tangent_stack_shape, z.frame_stack_shape))
             self.assertTrue(all(np.all(np.asarray(c) == 0) for c in z.tucker_coordinates + z.tt_coordinates))
             u = cls.unit(b, (True, 1, (0, 1, 0)))                               # tt core 1, entry (0,1,0)
             self.assertEqual(2, sum(int(np.count_nonzero(np.asarray(c)))        # one '1' per stack element
                                     for c in u.tucker_coordinates + u.tt_coordinates))
             self.assertEqual(((3,), (2,)), (cls.zeros_like(z).tangent_stack_shape, cls.zeros_like(z).frame_stack_shape))
-        self.assertEqual((5, 6, 4), t3m.MANIFOLD.randn(b, stack_shape=(2,), entrywise=True).shape)
+        self.assertEqual((5, 6, 4), t3m.MANIFOLD.randn(b, tangent_stack_shape=(2,), entrywise=True).shape)
 
     def test_to_from_vector(self):
         # to_vector / from_vector round-trip (flat length == the coordinates' entries).
         frame = bvf.T3Frame.random_orthogonal((5, 6, 4), (2, 3, 2), (1, 2, 2, 1), stack_shape=(2,))
         for cls in (bvf.T3Tangent, bvf.T3Cotangent):
-            var = cls(frame, t3m.MANIFOLD.randn(frame, stack_shape=(3,), entrywise=True).coordinates)
+            var = cls(frame, t3m.MANIFOLD.randn(frame, tangent_stack_shape=(3,), entrywise=True).coordinates)
             flat = var.to_vector()
             self.assertEqual((var.data_size - frame.data_size,), flat.shape)
             var2 = cls.from_vector(flat, frame, tangent_stack_shape=(3,))
@@ -384,7 +384,7 @@ class TestFrameVariationsFormat(unittest.TestCase):
         p = bvf.t3_orthogonal_representations(t3.TuckerTensorTrain.randn((5, 6, 4), (2, 3, 2), (1, 2, 2, 1),
                                                                           stack_shape=(2,)))
         frame = p.frame
-        var = t3m.MANIFOLD.randn(frame, stack_shape=(3,), entrywise=True)
+        var = t3m.MANIFOLD.randn(frame, tangent_stack_shape=(3,), entrywise=True)
         d = tempfile.mkdtemp()
         for obj, loader, name in [(frame, bvf.T3Frame.load, 'b'), (p, bvf.T3BasePoint.load, 'p'),
                                   (var, bvf.T3Tangent.load, 'v'),
@@ -404,7 +404,7 @@ class TestFrameVariationsFormat(unittest.TestCase):
         self.assertEqual(STRUCT[0][::-1], rb.shape)
         self.assertTrue(rb.is_orthogonal().all())
         self.assertEqual(frame.structure, rb.reverse().structure)
-        var = t3m.MANIFOLD.randn(frame, stack_shape=(3,), entrywise=True)
+        var = t3m.MANIFOLD.randn(frame, tangent_stack_shape=(3,), entrywise=True)
         self.assertEqual(0.0, cw.corewise_relerr(var.coordinates, var.reverse().reverse().coordinates))
         self.check_relerr(var.to_dense().transpose(0, 1, 4, 3, 2), var.reverse().to_dense())   # K + C + modes
         x = t3.TuckerTensorTrain.randn(*STRUCT, stack_shape=(2,))
@@ -422,7 +422,7 @@ class TestFrameVariationsFormat(unittest.TestCase):
         self.check_relerr(2.5 * dn(a), dn(2.5 * a))
         self.check_relerr(dn(a) / 4.0, dn(a / 4.0))
         self.check_relerr(-dn(a), dn(-a))
-        vs = t3m.MANIFOLD.randn(frame, stack_shape=(3,), entrywise=True)
+        vs = t3m.MANIFOLD.randn(frame, tangent_stack_shape=(3,), entrywise=True)
         self.assertEqual((), vs.sum_tangents().tangent_stack_shape)
         self.check_relerr(dn(vs).sum(axis=0), dn(vs.sum_tangents()))
 
@@ -458,7 +458,7 @@ class TestFrameVariationsFormat(unittest.TestCase):
         structure = ((5, 6, 4), (3, 4, 2), (2, 3, 3), (2, 2, 3, 2), (3, 2, 2, 1))     # tails in both stores
         for C in [(), (2,), (2, 3)]:
             with self.subTest(C=C):
-                frame, centers = _random_frame_variations(structure + (C,))
+                frame, centers = _random_frame_coordinates(structure + (C,))
                 p = bvf.T3BasePoint(frame, centers)
                 residual = p.consistency_residual
                 self.assertEqual(residual.shape, C)
@@ -558,7 +558,7 @@ class TestFrameVariationsFormat(unittest.TestCase):
         self.assertLessEqual(norm(np.asarray(gram) - np.eye(n)), tol)
 
     def test_orthogonal_representations_reconstruction(self):
-        # Replacing any single hole with its matching variation reconstructs the original tensor.
+        # Replacing any single hole with its matching coordinate reconstructs the original tensor.
         for T3_STRUCTURE in self.t3_structures:
             for STACK_SHAPE in self.stack_shapes:
                 x = t3.TuckerTensorTrain.randn(*T3_STRUCTURE, stack_shape=STACK_SHAPE)
@@ -619,43 +619,43 @@ class TestFrameVariationsFormat(unittest.TestCase):
 
         # a generic (non-orthogonal) frame is not orthogonal
         structure = ((14, 15, 16), (4, 5, 6), (3, 4, 5), (1, 2, 3, 1), (1, 3, 2, 1), ())
-        frame2, _ = _random_frame_variations(structure)
+        frame2, _ = _random_frame_coordinates(structure)
         self.assertFalse(frame2.is_orthogonal().all())
 
     def test_t3frame_has_minimal_ranks(self):
         # minimal-rank x -> minimal-rank frame
         for STACK_SHAPE in [(), (2,), (2, 3)]:
             x = t3.TuckerTensorTrain.randn((6, 7, 5), (2, 2, 2), (1, 2, 2, 1), stack_shape=STACK_SHAPE)
-            self.assertTrue(x.has_minimal_ranks)
+            self.assertTrue(x.has_minimal_ranks())
             frame = bvf.t3_orthogonal_representations(x).frame
-            self.assertTrue(frame.has_minimal_ranks)
+            self.assertTrue(frame.has_minimal_ranks())
 
         # non-minimal Tucker rank (4 > rL*rR = 1*3) -> down_ranks != up_ranks -> not minimal
         x2 = t3.TuckerTensorTrain.randn((14, 15, 16), (4, 5, 6), (1, 3, 2, 1))
         frame2 = bvf.t3_orthogonal_representations(x2).frame
-        self.assertFalse(frame2.has_minimal_ranks)
+        self.assertFalse(frame2.has_minimal_ranks())
 
         # hand-built frame with left_ranks != right_ranks and down_ranks != up_ranks -> not minimal
         structure = ((14, 15, 16), (4, 5, 6), (3, 4, 5), (1, 2, 3, 1), (1, 3, 2, 1), ())
-        frame3, _ = _random_frame_variations(structure)
-        self.assertFalse(frame3.has_minimal_ranks)
+        frame3, _ = _random_frame_coordinates(structure)
+        self.assertFalse(frame3.has_minimal_ranks())
 
     def test_t3frame_has_numerically_minimal_ranks(self):
         # frame numerical minimality is certified WITHOUT an SVD: orthogonal AND structurally minimal.
         frame = bvf.t3_orthogonal_representations(
             t3.TuckerTensorTrain.randn((6, 7, 5), (2, 2, 2), (1, 2, 2, 1))).frame     # orthogonal + minimal
-        self.assertTrue(frame.is_orthogonal().all() and frame.has_minimal_ranks)
+        self.assertTrue(frame.is_orthogonal().all() and frame.has_minimal_ranks())
         self.assertTrue(frame.has_numerically_minimal_ranks().all())
 
         nb = bvf.t3_orthogonal_representations(
             t3.TuckerTensorTrain.randn((10, 11, 12), (4, 5, 4), (1, 2, 3, 1))).frame  # orthogonal, NON-minimal
         self.assertTrue(nb.is_orthogonal().all())
-        self.assertFalse(nb.has_minimal_ranks)
+        self.assertFalse(nb.has_minimal_ranks())
         self.assertFalse(nb.has_numerically_minimal_ranks().all())                   # structural fail -> False
 
         # a non-orthogonal frame returns False (the SVD certification path is intentionally not built),
         # even when its ranks happen to be structurally minimal
-        nonorth, _ = _random_frame_variations(((6, 7, 5), (2, 2, 2), (2, 2, 2), (1, 2, 2, 1), (1, 2, 2, 1), ()))
+        nonorth, _ = _random_frame_coordinates(((6, 7, 5), (2, 2, 2), (2, 2, 2), (1, 2, 2, 1), (1, 2, 2, 1), ()))
         self.assertFalse(nonorth.is_orthogonal().all())
         self.assertFalse(nonorth.has_numerically_minimal_ranks().all())
 

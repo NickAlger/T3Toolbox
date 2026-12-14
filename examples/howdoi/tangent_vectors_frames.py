@@ -36,5 +36,5 @@ print(t3m.manifold_dim(x.structure))
 print(u.to_vector().size)  # number of coordinates
 
 big = t3t.T3Frame.random_orthogonal((6, 6, 6), (4, 4, 4), (1, 2, 2, 1))
-print(big.down_ranks, big.up_ranks, big.is_orthogonal(), big.has_minimal_ranks)
+print(big.down_ranks, big.up_ranks, big.is_orthogonal(), big.has_minimal_ranks())
 print(t3m.manifold_dim(((6, 6, 6), (4, 4, 4), (1, 2, 2, 1))), t3m.manifold_dim(((6, 6, 6), (2, 4, 2), (1, 2, 2, 1))))

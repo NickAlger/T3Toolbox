@@ -9,7 +9,7 @@ The library distinguishes (see ``docs/contributor/numerical_contract_catalog.md`
   modes, at construction. These are *not* governed by this module.
 - **preconditions** -- the operation is numerically wrong without them, but a violation is not
   *malformedness*. These run **only in safe mode**, and every one of them is **numerical**
-  (same-frame, orthogonal frame, gauged variations, tied factors): compared at a jax-aware tolerance,
+  (same-frame, orthogonal frame, gauged coordinates, tied factors): compared at a jax-aware tolerance,
   and **eager-only** (a tracer cannot be branched on, so they skip under a jax trace).
 
 **Minimal ranks are NOT among them** -- not in either flavour. Minimal rank was measured, op by op,

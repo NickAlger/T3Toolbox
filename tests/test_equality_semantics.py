@@ -21,8 +21,8 @@ import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
-import t3toolbox.frame_variations_format as bvf
-import t3toolbox.uniform_frame_variations_format as ubvf
+import t3toolbox.tangent_vectors as bvf
+import t3toolbox.uniform_tangent_vectors as ubvf
 import t3toolbox.manifold as t3m
 import t3toolbox.backend.base.corewise as cw
 import t3toolbox.safety as safety
@@ -112,7 +112,7 @@ class TestNamedEqualityChecks(unittest.TestCase):
         self.assertTrue(bool(uf.allclose(uf2).all()))
         self.assertTrue(_real_slots_bitwise_equal(uf, uf2))     # deterministic sweep: bitwise too
 
-    def test_tangent_weights_variations_checks(self):
+    def test_tangent_weights_coordinates_checks(self):
         x, fr, p, v, g, W, fw, ux, uf, up, uv, ug, uW, ufw = _fixtures()
         for obj in (fr, p, v, g, W, fw, uf, up, uv, ug, uW, ufw):
             with self.subTest(cls=type(obj).__name__):
@@ -124,7 +124,7 @@ class TestNamedEqualityChecks(unittest.TestCase):
                                                                             _leaves(obj.copy().data))))
         self.assertFalse(bool(np.all(v.allclose(v * 1.001))))
         self.assertTrue(bool(np.all(v.allclose(v * (1.0 + 1e-12), rtol=1e-9))))
-        vk = t3m.MANIFOLD.randn(fr, stack_shape=(2,))            # per-element over the tangent stack K
+        vk = t3m.MANIFOLD.randn(fr, tangent_stack_shape=(2,))            # per-element over the tangent stack K
         self.assertEqual(np.shape(vk.allclose(vk * 1.0)), (2,))
         W2 = t3.T3Weights(tuple(w * 1.001 for w in W.tucker_weights), W.tt_weights)
         self.assertFalse(bool(W.allclose(W2)))
@@ -291,7 +291,7 @@ class TestUniformEqualityReadsTheRealSlots(unittest.TestCase):
                 jf = self.junked('frame', junk)
                 self.assertTrue(bool(np.all(ubvf.UT3Tangent(jf, tj.coordinates).allclose(t))))   # junk frame: same frame
 
-class TestAllcloseOfFramesAndVariations(unittest.TestCase):
+class TestAllcloseOfFramesAndCoordinates(unittest.TestCase):
     """``allclose`` uses the symmetric reference ``max(||a||, ||b||)`` and a default ``rtol`` that follows the array
     type, on frames, base points, tangents and cotangents, ragged and uniform."""
 

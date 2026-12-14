@@ -10,7 +10,7 @@ play two genuinely different roles:
 | object | pairs with | role | absorbed into |
 |---|---|---|---|
 | `T3Weights` | `TuckerTensorTrain` | weights of a **tensor** (all internal edges) | the cores |
-| `T3FrameWeights` | a tangent (`T3Tangent`) | a **metric** on the tangent coordinates | the variation cores |
+| `T3FrameWeights` | a tangent (`T3Tangent`) | a **metric** on the tangent coordinates | the coordinate cores |
 
 > **Not to be confused with `weight=` in the fitting layer.** The optimizers' `weight=` is the
 > **residual weight `ω`** in the objective `½‖ω⊙r‖²` — a per-`(mode, order)` scaling of the
@@ -63,8 +63,8 @@ packaged, but the primitives are here).
 ## `T3FrameWeights` — a metric on a tangent
 
 For a tangent the natural object is a **Riemannian metric on the coordinates**: a reweighting of the `d`
-variation directions (penalise the poorly-informed ones with `1/σ`). There are `d` weights per family —
-one per variation core — in four families matching the tangent's rank types:
+coordinate directions (penalise the poorly-informed ones with `1/σ`). There are `d` weights per family —
+one per coordinate core — in four families matching the tangent's rank types:
 
 | family | weights | length |
 |---|---|---|
@@ -74,14 +74,14 @@ one per variation core — in four families matching the tangent's rank types:
 | `right` | `H`'s right bond (`rR`) | `d` |
 
 ```python
->>> import t3toolbox.frame_variations_format as bvf
+>>> import t3toolbox.tangent_vectors as bvf
 >>> import t3toolbox.manifold as t3m
 >>> p, sigma = bvf.t3svd_orthogonal_representations(x)   # x at its frame in the T3-SVD gauge + x's σ's
 >>> frame = p.frame
 >>> tangent = t3m.MANIFOLD.randn(frame)                 # two tangent vectors there
 >>> other   = t3m.MANIFOLD.randn(frame)
 >>> W = bvf.T3FrameWeights.from_t3weights(sigma)        # a metric: x's σ's, per coordinate of THIS frame
->>> n  = tangent.weighted_norm(W)            # absorb W into the variations V,H; take the coordinate norm
+>>> n  = tangent.weighted_norm(W)            # absorb W into the coordinates V,H; take the coordinate norm
 >>> g  = tangent.weighted_inner(other, W)    # one metric W; the same-frame precondition is checked
 >>> vw = tangent.absorb_weights(W)           # the weighted tangent itself (vw.coordinate_norm() == n)
 >>> print(bool(np.allclose(vw.coordinate_norm(), n)))
@@ -98,7 +98,7 @@ Tucker basis *is* the singular basis the σ's belong to (and it costs one SVD, n
 is degenerate, and comes back rotated by an arbitrary orthogonal matrix — σ-weights applied on that frame
 weight the wrong directions, silently (this was the documented recipe before 2026.2.0).
 
-The weights are absorbed into the **variation** cores (`up`→`V`, `down`/`left`/`right`→`H`); the frame
+The weights are absorbed into the **coordinate** cores (`up`→`V`, `down`/`left`/`right`→`H`); the frame
 stays orthonormal and untouched, so this is `O(ranks)` and does not disturb the tangent space.
 `tangent.absorb_weights(W)` returns the weighted tangent at the same frame — but note it is **not gauged**
 (scaling the coordinates breaks the gauge, though not the frame's orthogonality), so use `corewise` ops on
@@ -113,7 +113,7 @@ weights recover `tangent.coordinate_norm()`. Like `T3Weights`, `T3FrameWeights` 
 singular values** is one line:
 
 ```python
->>> import t3toolbox.frame_variations_format as bvf
+>>> import t3toolbox.tangent_vectors as bvf
 >>> gk = bvf.T3FrameWeights.from_t3weights(t3.T3Weights.from_t3svd(x)).reciprocal()
 >>> print(gk.down_ranks, gk.up_ranks)              # down = up = the Tucker weights
 (2, 2, 2) (2, 2, 2)
@@ -141,15 +141,15 @@ prefix, so stacking rides along for free.
 
 - **`T3Weights`** batches like the `TuckerTensorTrain` it weights: stack `C`.
 - **`T3FrameWeights`** batches like **`T3Frame`**: stack `C` — one metric per base point. This is worth
-  pausing on, because the weight is *absorbed into* the variations (which carry `K + C`) while it *batches
+  pausing on, because the weight is *absorbed into* the coordinates (which carry `K + C`) while it *batches
   with* the frame. The two are different questions: a `K`-batch of tangents at one frame shares the **one**
   metric, and the leading `'...'` broadcasts `C` over `K + C` for free (`C` is innermost). So the
   Grasedyck–Kramer metric of a `C`-stacked point is `C`-stacked, and pairs directly with any `K`-stack of
   tangents there.
 
-Pairing a `T3FrameWeights` with variations therefore follows the **same trailing-stack rule** as pairing a
-`T3Frame` with them: the weight's stack must be the trailing (inner) part of the variation stack. Like the
-variations, that check is blind to the frame — so at the tangent level, where the frame *is* present, the
+Pairing a `T3FrameWeights` with coordinates therefore follows the **same trailing-stack rule** as pairing a
+`T3Frame` with them: the weight's stack must be the trailing (inner) part of the coordinate stack. Like the
+coordinates, that check is blind to the frame — so at the tangent level, where the frame *is* present, the
 stricter `weights.stack_shape == frame.stack_shape` is enforced (a `K + C`-stacked weight would otherwise
 silently weight one frame's `K` tangents with `K` different metrics). See
 [`batching_and_stacking.md`](batching_and_stacking.md).
@@ -197,14 +197,14 @@ and the frame-like batching is where it earns its keep: the metric carries the f
 directly with a `K`-stack of tangents there, broadcasting over `K` for free.
 
 ```python
->>> import t3toolbox.uniform_frame_variations_format as ubvf
+>>> import t3toolbox.uniform_tangent_vectors as ubvf
 >>> import t3toolbox.manifold as t3m
 >>> xs  = t3.TuckerTensorTrain.randn((6, 7, 8), (2, 2, 2), (1, 2, 2, 1), stack_shape=(2,))
 >>> uxs = ut3.UniformTuckerTensorTrain.from_t3(xs)                   # C = 2 base points
 >>> p, sigma = ubvf.ut3svd_orthogonal_representations(uxs)           # the T3-SVD gauge, as in ragged
 >>> frame = p.frame
 >>> gk = ubvf.UT3FrameWeights.from_ut3weights(sigma).reciprocal()
->>> tangent = t3m.MANIFOLD.randn(frame, stack_shape=(3,))            # K = 3 tangents at each base point
+>>> tangent = t3m.MANIFOLD.randn(frame, tangent_stack_shape=(3,))            # K = 3 tangents at each base point
 >>> n  = tangent.weighted_norm(gk)     # + weighted_inner / absorb_weights; gk.stack_shape == frame.stack_shape
 >>> print(gk.stack_shape == frame.stack_shape)   # the metric is FRAME-like: it carries C, not K + C
 True

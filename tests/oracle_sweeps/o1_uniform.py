@@ -12,7 +12,7 @@ ORDER = 3
 PAD = dict(N=8, n=5, r=5)
 
 def real_coordinates(t):  # the real entries of a uniform tangent's or cotangent's coordinates: (V, H), padding zeroed
-    return ufv_masking.ufv_apply_variations_masks(t._variations)
+    return ufv_masking.ufv_apply_coordinates_masks(t._variations)
 
 def var_dot_u(t, v):  # <t, v> over the real entries; t may have extra stack axes (W) after the site axis, which v broadcasts over
     tot = 0.0
@@ -55,7 +55,7 @@ def sweep(sname, struct, sh, force_pad):
             xs = ux.t3svd(sharing=sh)[0].rank_adjustment_sweep('right_to_left', sharing=sh)
             e = relerr(udense(xs), X)
             if not bool(np.all(xs.is_right_orthogonal())): e = max(e, 1.0)
-            if sh is None and not bool(np.all(xs.has_minimal_ranks)): e = max(e, 1.0)
+            if sh is None and not bool(np.all(xs.has_minimal_ranks())): e = max(e, 1.0)
             if sh is not None and not bool(np.all(xs.has_shared_tucker_factors(sh))): e = max(e, 1.0)
             return e
         check('u_rank_adjustment_sweep', sname, rep, C, (), (), sh, _ras)

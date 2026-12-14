@@ -57,9 +57,9 @@ def centers_of(problem, call, dtype=None):
 
 
 def directions_of(problem, call, stacked):
-    variations, core_directions = tsa.directions(problem, stacked)
+    coordinates, core_directions = tsa.directions(problem, stacked)
     if call == '_manifold':
-        return dict(variations=variations, core_directions=core_directions, centers=problem.centers)
+        return dict(coordinates=coordinates, core_directions=core_directions, centers=problem.centers)
     return dict(core_directions=core_directions)
 
 
@@ -84,17 +84,17 @@ class TestByDefinition(unittest.TestCase):
                     for k in (range(2) if stacked else (None,)):
                         pick = (lambda pair: tsv.direction(pair, k)) if stacked else (lambda pair: pair)
                         c = pick(arguments['core_directions'])
-                        v = pick(arguments['variations']) if call == '_manifold' else c
+                        v = pick(arguments['coordinates']) if call == '_manifold' else c
                         for name, value in zip(names(call), got):
                             if call == '_manifold':
                                 expected = getattr(sdef, name)('entries', problem.frame, problem.index, None, (), y=y,
-                                                               block_weight=block, variations=v, core_directions=c,
+                                                               block_weight=block, coordinates=v, core_directions=c,
                                                                centers=problem.centers)
                             else:
                                 B, G = problem.D, problem.G
                                 expected = getattr(sdef, tsc.SECTION_9.get(name, name))(
                                     'entries', (B, G, G, G), problem.index, None, (), y=y, block_weight=block,
-                                    variations=c, core_directions=c, centers=(B, G))
+                                    coordinates=c, core_directions=c, centers=(B, G))
                             value = tsa.element(name, value, k, lead) if stacked else value
                             with self.subTest(call=call, problem=problem_name, stacked=stacked, k=k, name=name):
                                 self.assertEqual(len(tsv.arrays_of(value)), len(tsv.arrays_of(expected)))
@@ -228,7 +228,7 @@ class TestIdentities(unittest.TestCase):
                 y, weight = problem.data('entries', CASE)              # weight: the block weight placed, z's rank
                 block = problem.block_weight('entries', CASE)
                 arguments = directions_of(problem, call, True)
-                p_stack = arguments['variations'] if call == '_manifold' else arguments['core_directions']
+                p_stack = arguments['coordinates'] if call == '_manifold' else arguments['core_directions']
                 at = at_of(problem, call)
                 Jp, JtJp, norm_sq, r, g = sv.sampling_variables(
                     'entries', at, problem.index, ('Jp', 'JtJp', 'Jp_norm_sq', 'r', 'g'), y=y, block_weight=block,

@@ -1,13 +1,13 @@
-# The frame-variations representation (and why the cores are numbered as they are)
+# The frame-coordinates representation (and why the cores are numbered as they are)
 
-A tangent vector to the fixed-rank manifold is stored as a **frame** plus **variations**, its
-coordinates (`T3Frame` and a pair of tuples of arrays, bundled as a `T3Tangent`). This note explains what those cores *mean*, why
-there are `d` of each but `d+1` rank/bond indices, and why the variations behave like plain **coordinates**
-— which is what makes `corewise` linear algebra (and the weighted metric, `T3FrameWeights`) work.
+A tangent vector to the fixed-rank manifold is stored as a **frame** plus **coordinates** (`T3Frame` and a pair
+of tuples of arrays, bundled as a `T3Tangent`). This note explains what those cores *mean*, why there are `d` of
+each but `d+1` rank/bond indices, and why, in the gauge, the coordinates behave like plain **orthonormal**
+coordinates — which is what makes `corewise` linear algebra (and the weighted metric, `T3FrameWeights`) work.
 
 ## A tangent is a sum of `2d` terms
 
-The key picture: a tangent vector is the **sum of `d` tensor-train diagrams**, each with one **variation
+The key picture: a tangent vector is the **sum of `d` tensor-train diagrams**, each with one **coordinate
 core** (in parentheses) surrounded by **frame cores**:
 
 ```
@@ -16,19 +16,19 @@ core** (in parentheses) surrounded by **frame cores**:
     D0   D1   D2            D0   D1   D2            D0   D1   D2
 ```
 
-(plus a matching set with the Tucker variation `(Vᵢ)` in place of `Dᵢ` and the up core `Uᵢ` in the chain.) The
-**frame cores encode the base point** — where the tangent space attaches to the manifold — and the **variation
-cores encode the tangent direction** relative to that frame. There are four frame families and two variation
+(plus a matching set with the Tucker coordinate `(Vᵢ)` in place of `Dᵢ` and the up core `Uᵢ` in the chain.) The
+**frame cores encode the base point** — where the tangent space attaches to the manifold — and the **coordinate
+cores encode the tangent direction** relative to that frame. There are four frame families and two coordinate
 families:
 
 | frame core | symbol | role | rank on its legs |
 |---|---|---|---|
 | down-Tucker `Dᵢ` | `D` | the Tucker factors (retained directions) | `nD` |
 | up-TT `Uᵢ` | `U` | the Tucker *complement* (where `V` varies) | `nU` |
-| left-TT `Lᵢ` | `L` | left environment (left of the variation) | `rL` |
-| right-TT `Rᵢ` | `R` | right environment (right of the variation) | `rR` |
-| tucker-variation `Vᵢ` | `V` | Tucker-factor direction (in the `nU` complement) | `nU` |
-| tt-variation `Hᵢ` | `H` | TT-core direction | `nD`, `rL`, `rR` |
+| left-TT `Lᵢ` | `L` | left environment (left of the coordinate core) | `rL` |
+| right-TT `Rᵢ` | `R` | right environment (right of the coordinate core) | `rR` |
+| tucker-coordinate `Vᵢ` | `V` | Tucker-factor direction (in the `nU` complement) | `nU` |
+| tt-coordinate `Hᵢ` | `H` | TT-core direction | `nD`, `rL`, `rR` |
 
 ## `d` cores, `d+1` bonds, and the two end cores
 
@@ -54,16 +54,16 @@ legs are `rL0` and `rRd`; `rLd` and `rR0` are the outer legs of the two end core
 are 1 (0 at rank 0). With an open boundary leg wider than the rest of the network can fill, the two bases at
 that end differ in size ([Boundary legs](boundary_legs.md#frames-of-open-tensors)).
 
-## Gauge conditions make the variations *coordinates*
+## Gauge conditions make the coordinates *orthonormal*
 
-When the frame is **orthonormal** and the variations are **gauged** (`Dᵢ Vᵢᵀ = 0`; `Lᵢ` left-orthogonal
+When the frame is **orthonormal** and the coordinates are **gauged** (`Dᵢ Vᵢᵀ = 0`; `Lᵢ` left-orthogonal
 against all but the last `Hᵢ` — Appendix A.3 of the T4S paper), something powerful happens: **plain
-"dumb" corewise linear algebra on the variation cores faithfully equals Hilbert–Schmidt linear algebra on
-the tangent vectors they represent.** Adding variations adds tangents; `coordinate_norm`/`coordinate_dot`
-of the variations *is* the HS norm/inner (see `T3Tangent.coordinate_norm` vs `MANIFOLD.norm`). The variation
+"dumb" corewise linear algebra on the coordinate cores faithfully equals Hilbert–Schmidt linear algebra on
+the tangent vectors they represent.** Adding coordinates adds tangents; `coordinate_norm`/`coordinate_dot`
+of the coordinates *is* the HS norm/inner (see `T3Tangent.coordinate_norm` vs `MANIFOLD.norm`). The coordinate
 cores are, in this gauge, an orthonormal **coordinate system** for the tangent space.
 
-That is exactly why the minimal `T3Tangent` stores only `(frame, variations)` and derives everything else,
+That is exactly why the minimal `T3Tangent` stores only `(frame, coordinates)` and derives everything else,
 and why the `K`/`C` stack split is *recovered* rather than stored (see
 [`batching_and_stacking.md`](batching_and_stacking.md)).
 
@@ -107,8 +107,8 @@ bonds); at a minimal frame the down and up ranks agree. A T3's own cores, outsid
 context tells them apart. Before 2026.5.0 the words up and down, and with them the widths `nU` and `nD`, named
 the other store ([release notes](release_notes.md), "Upgrading from 2026.4.0").
 
-**T4S notation.** T4S writes U, O, P, Q for our D, U, L, R; its δU is our V (`tucker_variations`), its δG our H
-(`tt_variations`). The paper ↔ code maps ([`entries_apply_probe.md`](entries_apply_probe.md) §8,
+**T4S notation.** T4S writes U, O, P, Q for our D, U, L, R; its δU is our V (`tucker_coordinates`), its δG our H
+(`tt_coordinates`). The paper ↔ code maps ([`entries_apply_probe.md`](entries_apply_probe.md) §8,
 [`batching_and_stacking.md`](batching_and_stacking.md) §8) keep the paper's letters.
 
 Each core must be orthonormal *in its own matricization or unfolding*, and that caps that core's own rank — you cannot have
@@ -138,7 +138,7 @@ Two consequences follow, and they are the whole story:
   `down == up` and `left == right`, so it reports `False` on exactly these frames. That is correct and
   useful — it is a diagnostic that your *stored* rank tuple is partly unrealizable — but it is not a defect
   of the frame, and orthogonality does not imply it.
-- **The excess is geometrically inert.** The tangent variations are shaped by the operative (up) ranks,
+- **The excess is geometrically inert.** The tangent coordinates are shaped by the operative (up) ranks,
   so the tangent space is unchanged: its dimension still equals `manifold_dim`, `MANIFOLD.inner`/`norm`
   are still exactly Hilbert–Schmidt, and the ambient projection is still idempotent and self-adjoint — all
   to machine precision. What grows is the *ungauged* coordinate array; the gauge conditions cut it back to
@@ -156,17 +156,17 @@ picture:
 
 - A **base point** is a *tensor*; `T3Weights` weights all its internal edges (a weighted network).
 - A **tangent** is a set of *coordinates*; `T3FrameWeights` is a **diagonal metric on those coordinates** —
-  one weight per variation-core edge (`d` each: `down`↔`H.nD`, `up`↔`V.nU`, `left`↔`H.rL`, `right`↔`H.rR`).
-  The weighted norm is just `corewise_norm` of the weight-scaled variations; the frame stays orthonormal.
+  one weight per coordinate-core edge (`d` each: `down`↔`H.nD`, `up`↔`V.nU`, `left`↔`H.rL`, `right`↔`H.rR`).
+  The weighted norm is just `corewise_norm` of the weight-scaled coordinates; the frame stays orthonormal.
 
-The `d`-natural-edges count is not a coincidence — it is the same `d` as the variation cores, and the end
+The `d`-natural-edges count is not a coincidence — it is the same `d` as the coordinate cores, and the end
 cores' outer bonds `rLd` / `rR0` (which no slot meets) correctly carry **no** weight.
 Putting inverse singular values on these coordinate edges penalises the poorly-informed tangent directions
 — the Grasedyck–Kramer preconditioner.
 
 ## Where to look
 
-- The core diagrams, orthogonality, and gauge conditions: the `T3Frame` docstring (`frame_variations_format.py`).
+- The core diagrams, orthogonality, and gauge conditions: the `T3Frame` docstring (`tangent_vectors.py`).
 - The tangent bundle + geometries (`MANIFOLD` HS vs `COREWISE` coordinate metric): `manifold.py`.
 - The doubled-rank point+tangent embedding (base point folded into the last core): `T3Tangent.to_t3`.
 - The `K`/`C`/`W` stack blocks: [`batching_and_stacking.md`](batching_and_stacking.md).

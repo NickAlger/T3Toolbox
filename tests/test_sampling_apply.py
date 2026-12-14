@@ -82,30 +82,30 @@ class TestByDefinition(unittest.TestCase):
         for problem_name, make in tsv.PROBLEMS:
             problem = make()
             for stacked in (False, True):
-                variations, core_directions = directions(problem, stacked)
+                coordinates, core_directions = directions(problem, stacked)
                 for case in defs.JET_CASES:
                     y, weight = problem.data('apply', case)
                     block = problem.block_weight('apply', case)     # the reference takes the blocks themselves
                     if call == '_manifold':
-                        got = apply_call(problem, case, names(call), variations=variations,
+                        got = apply_call(problem, case, names(call), coordinates=coordinates,
                                          core_directions=core_directions)
                     else:
                         got = apply_call(problem, case, names(call), at=(problem.D, problem.G),
                                          core_directions=core_directions)
                     lead = case.m + len(problem.W)
                     for k in (range(2) if stacked else (None,)):
-                        v = tsv.direction(variations, k) if stacked else variations
+                        v = tsv.direction(coordinates, k) if stacked else coordinates
                         c = tsv.direction(core_directions, k) if stacked else core_directions
                         for name, value in zip(names(call), got):
                             if call == '_manifold':
                                 expected = getattr(sdef, name)('apply', problem.frame, problem.input_jets(case), None,
-                                                               case.order, y=y, block_weight=block, variations=v,
+                                                               case.order, y=y, block_weight=block, coordinates=v,
                                                                core_directions=c, centers=problem.centers)
                             else:
                                 B, G = problem.D, problem.G
                                 expected = getattr(sdef, tsc.SECTION_9.get(name, name))(
                                     'apply', (B, G, G, G), problem.input_jets(case), None, case.order, y=y,
-                                    block_weight=block, variations=c, core_directions=c, centers=(B, G))
+                                    block_weight=block, coordinates=c, core_directions=c, centers=(B, G))
                             value = element(name, value, k, lead) if stacked else value
                             with self.subTest(problem=problem_name, stacked=stacked, jets=case.label, k=k, name=name):
                                 self.assertEqual(len(tsv.arrays_of(value)), len(tsv.arrays_of(expected)))
@@ -178,7 +178,7 @@ class TestTheSeedOnBondD(unittest.TestCase):
         self.assertNotEqual(L[-1].shape[-1], R[-1].shape[-1])
         for case in (defs.NO_JETS, defs.LINE_3):
             z, mu, Jp, mu_R_dot = apply_call(problem, case, ('z', 'mu', 'Jp', 'mu_R_dot'),
-                                             variations=(problem.V, problem.H))
+                                             coordinates=(problem.V, problem.H))
             Jp_raw, mu_dot = apply_call(problem, case, ('Jp', 'mu_dot'), core_directions=(problem.D_dot, problem.G_dot))
             with self.subTest(jets=case.label):
                 self.assertEqual((mu[-1].shape[-1], mu_R_dot[-1].shape[-1], mu_dot[-1].shape[-1]),
@@ -189,7 +189,7 @@ class TestTheSeedOnBondD(unittest.TestCase):
                 self.assertTrue(np.array_equal(Jp, mu_R_dot[-1].sum(axis=-1)))
                 self.assertTrue(np.array_equal(Jp_raw, mu_dot[-1].sum(axis=-1)))
                 expected = sdef.Jp('apply', problem.frame, problem.input_jets(case), None, case.order,
-                                   variations=(problem.V, problem.H), centers=problem.centers)
+                                   coordinates=(problem.V, problem.H), centers=problem.centers)
                 self.assertLessEqual(defs.relative_error(Jp, expected), TOL)
 
 
@@ -198,9 +198,9 @@ class TestIdentities(unittest.TestCase):
     def test_the_direction_per_element(self):
         for problem_name, make in tsv.PROBLEMS:
             problem = make()
-            variations, core_directions = directions(problem, True)
+            coordinates, core_directions = directions(problem, True)
             for call, at, arguments, p_of in (
-                    ('manifold', problem.frame, dict(variations=variations), lambda k: tsv.direction(variations, k)),
+                    ('manifold', problem.frame, dict(coordinates=coordinates), lambda k: tsv.direction(coordinates, k)),
                     ('corewise', (problem.D, problem.G), dict(core_directions=core_directions),
                      lambda k: tsv.direction(core_directions, k))):
                 for case in defs.JET_CASES:
@@ -325,7 +325,7 @@ class TestEachSweepOnce(unittest.TestCase):
             at = problem.frame if call == 'manifold' else (problem.D, problem.G)
             arguments = dict(core_directions=(problem.D_dot, problem.G_dot))
             if call == 'manifold' and want == ('JtJp',):
-                arguments = dict(variations=(problem.V, problem.H))
+                arguments = dict(coordinates=(problem.V, problem.H))
             with self.subTest(call=call, want=want):
                 with tsg.CountingSteps() as steps:
                     apply_call(problem, defs.LINE_1, want, at=at, **arguments)

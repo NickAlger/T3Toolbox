@@ -131,8 +131,8 @@ True
 ```
 
 Every iterate stays exactly tied (one factor array per group). At a shared point the tied tangent
-directions are: **TT variations unrestricted**, and per group **one common gauged ambient direction
-`Ḋ`** driving all the group's Tucker variations (`V_i = S_iᵀ Ḋ` in the frame's coordinates — the
+directions are: **TT coordinates unrestricted**, and per group **one common gauged ambient direction
+`Ḋ`** driving all the group's Tucker coordinates (`V_i = S_iᵀ Ḋ` in the frame's coordinates — the
 `S_i` factors are part of the orthogonal frame's own factorization). The geometry's projection lands
 on this subspace, and its retraction goes through a *tied* doubled-rank embedding truncated by the
 grouped T3-SVD, so tying is preserved by construction rather than repaired after the fact.
@@ -160,7 +160,7 @@ against the *shared* gradient. A per-mode lift would represent the same tangent 
 direction, and its curvature would be wrong wherever a group's rank exceeds one of its modes' own
 ceilings. At a zero-padded warm start the new levels of `s_g` are zero and the solve filters them to
 exactly 0: the gated tied channel gets no curvature, just as it gets no first-order motion, while the
-TT variations carry the escape; the diagnostics' smallest lift singular value (`lift_sigma_min`)
+TT coordinates carry the escape; the diagnostics' smallest lift singular value (`lift_sigma_min`)
 reports `s_g` there. The shared retraction's second order, which makes the exact model's predicted
 decrease meaningful along it, is measured (finite differences converge at O(h²)) rather than proven. On
 measured zero-padded warm starts the exact Hessian's gain over Gauss-Newton was the same size shared or
@@ -203,7 +203,7 @@ is the shared reduction. `continuation_ranks(sharing=…)` pairs with `resize(�
 pads the group factor once (the same array at every mode) for the zero-padded warm start. A freshly
 padded shared point sits *on* the lower-rank stratum — the new levels of `s_g` are exactly zero and
 the tied Tucker channel is momentarily gated — but the escape runs through the unrestricted TT
-variations within the first optimization steps, which is why full shared rank is a **diagnostic,
+coordinates within the first optimization steps, which is why full shared rank is a **diagnostic,
 never a precondition** anywhere in the library. The loop needs no reference bookkeeping either: on the
 shared manifold, `newton_cg`'s default Newton reference is the gradient at the zero tensor of the level's
 **group** ranks, taken in the shared geometry at a canonical zero-point frame with one Haar factor per
