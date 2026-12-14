@@ -788,3 +788,56 @@ after the mode axis.
 in slice 9's follow-up) was asked for on the strength of a reviewer's timing on a small problem, numpy, a laptop
 CPU. An architectural choice cannot rest on that. The change stays in for now; the question is recorded for Part 2
 in `IDEA_open_leg_leaves_for_part2.md`, with what is known analytically and what is not.
+
+## Slice 10: names (2026-12-14)
+
+**For the changelog:**
+
+- `probe_rescale_coordinates`, `apply_rescale_coordinates`, `t3_unscale_coordinates`, `ut3_unscale_coordinates`, the
+  methods `unscale_coordinates`: `…_modes`. `check_coordinate_scales`: `check_mode_scales`.
+- The rank members of `T3Frame`, `UT3Frame`, `TuckerTensorTrain`, `UniformTuckerTensorTrain` (`minimal_ranks`,
+  `has_minimal_ranks`, and on frames `tangent_space_dimension`) are methods taking `left_boundary=`,
+  `right_boundary=`; they were properties. A use without parentheses now yields a bound method.
+- `tangent_stack_shape=` for `stack_shape=` on the geometries' `randn` and on `zeros` / `from_vector` of tangents,
+  cotangents and corewise vectors.
+- `local_model(base_point=)` for `frame=`; `newton_cg(start_base_point=)` for `start_frame=`; in the backend the pair
+  `(frame, centers)` under those names. `model.base_point`; `model.frame` on manifold models only. The stats key
+  `start_frame` is `start_base_point`; `check_given_frame` is `check_given_base_point`.
+- "coordinates" for "variations" in every public and backend name (`fv_variation_shapes` → `fv_coordinate_shapes`,
+  `t3variations_to_ut3variations` → `t3coordinates_to_ut3coordinates`, the engine's argument `variations=` →
+  `coordinates=`, and about sixty more: the full list is in the commit). `core_variations` → `core_directions`.
+- Modules `t3toolbox.frame_variations_format` → `t3toolbox.tangent_vectors`;
+  `t3toolbox.uniform_frame_variations_format` → `t3toolbox.uniform_tangent_vectors`. `t3toolbox.manifold` no longer
+  re-exports the tangent classes.
+- Backend geometries: `zero_point_frame` → `zero_base_point`.
+- Uniform coordinates are bare `(V, H)` in every backend function (the 4-tuple with shape and masks is gone).
+- **An upgrade note is needed for anyone with their own geometry or oracle**: the protocol members renamed in this
+  arc (`frame` → `base_point`, `base_point` → `point_cores`, `project` → `riesz`, `zero_point_frame` →
+  `zero_base_point`; the oracle's `Vc=` → `centers=`, `variations=` → `coordinates=`). One of them fails silently: a
+  geometry that still defines `zero_point_frame` falls back to the warm-start reference with no error.
+
+**Checks:** no number changed: 314 arrays bitwise equal by the implementer, 1,760 arrays and 338 scalars by the
+reviewer, between the trees before and after, fits included. No use of a rank member without parentheses remains
+in the library, tests, docs code or examples (searched by parsing). Links and API cross-references fail in exactly
+the same places before and after.
+
+**The reviewer found, and the follow-up fixed:** a lost refusal (the backend unpacked a malformed base point
+unchecked); a glossary broken by the mechanical rename (an entry referring to itself; "They make the coordinates
+coordinates"); two places where "variation" meaning change had become "coordinate"; the tensor's input coordinates
+still sharing the word with a frame's coordinates in the fitting module.
+
+**"variation" left unchanged, on purpose:** about thirty occurrences meaning a variation of a core (raw core
+variations; the lift); "Variational" in a book title; the docs page file `docs/frame_variations.md`; release notes
+and history.
+
+**Calls made:**
+
+| Call | Alternative |
+|---|---|
+| In the backend, a function that takes uniform coordinates with no frame takes the four masks of the arrays' legs `(down, up, left, right)`; a corewise caller passes the masks of the corewise frame `(B, G, G, G)`, the point's two dressed as four | take the point's two masks in the corewise case: two forms of one function |
+| The rank members' caches were dropped: the default call is `O(d)` integer arithmetic | keep a cache for the default arguments |
+| A tensor's `has_minimal_ranks()` on a tensor with a wide leg answers for the legs closed with ones; a frame's raises (rule 4.1). The two now have the same signature and differ there, as `docs/boundary_legs.md` says | |
+
+**A mistake of the orchestrating session:** a notes commit (`61687421`) swept in the implementer's two staged file
+moves without the import fixes, so the package does not import at that one commit; the next commit completes it.
+Pushed history was not rewritten.
