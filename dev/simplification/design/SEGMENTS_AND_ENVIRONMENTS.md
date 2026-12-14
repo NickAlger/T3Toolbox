@@ -1,5 +1,12 @@
 # A T3 is a segment in an environment: the intended end state, and what must not be assumed meanwhile
 
+_**2026-12-14: the durable part of this page has moved into the docs**, since notes in `dev/` are archived at the end
+of an arc and are not kept up to date after that: for users `docs/boundary_legs.md`, for developers
+`docs/contributor/boundary_internals.md` (the view, what an environment contributes, what is offered and what is not,
+what holds for today's callers without being relied on, testing across a cut). Nothing in the library, its tests or
+`CLAUDE.md` points here. What stays here is the working material for the design of graded boundary messages: the
+tiers, the open questions of section 4, and the assessment of section 7._
+
 _Written 2026-12-13 for whoever works on boundaries, the sampling engine or frames after this session: an agent in
 a later session, or the maintainer. It records a direction the maintainer has chosen and the reasoning behind it,
 so that it is not lost or quietly narrowed. The analysis for the maintainer is `SEGMENT_VIEW.html`; the design it

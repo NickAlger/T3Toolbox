@@ -52,8 +52,9 @@ says where we are and what is next, and points to where the detail lives. Keep i
     form ("tier 3") lets the sampling engine's entry take every incoming message at the two boundary bonds (plain,
     dot, tilde, tilde-dot) and return every outgoing one. Slice 9 builds tiers 1 and 2 (open legs; closing vectors
     with stack `C` and, in sampling, `W + C`); tier 3 is a design of its own after the arc and is **intended**, not
-    optional. **Read `dev/simplification/design/SEGMENTS_AND_ENVIRONMENTS.md` before touching boundaries, frames'
-    end cores or the engine's starts**: its section 5 lists nine assumptions that are true for every caller today
+    optional. **Read `docs/contributor/boundary_internals.md` before touching boundaries, frames' end cores or the
+    engine's starts** (the durable guidance), and for the design of tier 3
+    `dev/simplification/design/SEGMENTS_AND_ENVIRONMENTS.md`: its section 5 lists nine assumptions that are true for every caller today
     and must not be built in (the first: applying a boundary vector by squashing it into the end cores; the
     eighth: forcing boundary size 1, or squashing inside a function to make a caller work, which is not an
     option). The history behind the warning is on that page.
@@ -68,22 +69,14 @@ says where we are and what is next, and points to where the detail lives. Keep i
     for every site or may be ragged too (the second overlaps with supercores and their masks); which consumers
     accept trailing axes (a probe's result and seed) and which refuse them (the input vectors, a fit's data); the
     name (`PackedVectors` is not in any release). To be worked through with him, as an interface change.
-  - **The closer of the build, awaiting his reaction: `dev/simplification/design/PRINCIPLES.html`** (second
-    version): proposed wording for `CLAUDE.md` and the docs. Its content, settled with him in conversation: an
-    object has few properties, a function has preconditions; the library is layered (network, linear spaces, metric,
-    manifold, optimization), the first two layers algebraic and the rest analytic, which names the reason for a
-    precondition while structural and numerical name how it is checked; a chain is a segment in an environment;
-    whether a function does the work itself or raises on an unprepared input is a judgement, for which no rule is
-    given on purpose (he is wary of a rule followed where it does not apply), only what has been worth weighing and
-    examples on both sides; a limitation of the implementation is not a precondition. Nothing of it is in
-    `CLAUDE.md` or the docs until he approves the wording. The paragraph below predates it.
-  - **Proposed for `CLAUDE.md`, the maintainer's to decide** (the project guide does not yet state the arc's
-    principle, and still describes the classes of before the arc; it is due to be brought in line in the
-    documentation slice): a short paragraph under "Architecture, Aims": _layouts are algebraic: a data structure
-    asks for consistent shapes and nothing more; a requirement (orthonormal, gauged, tied, a boundary leg open or of
-    size 1, minimal ranks) is stated at the function that would be wrong without it; a chain is a segment in an
-    environment, whose data the caller supplies and whose default is the chain closed with ones; no function closes
-    a boundary leg, reduces ranks or orthogonalizes on its own to make another function work._
+  - **The closer of the build is written into the guide and the docs (2026-12-14), in wording the maintainer
+    approved** (`dev/simplification/design/PRINCIPLES.html` is the proposal as he read it): `CLAUDE.md` has a new
+    subsection "Objects, layers and preconditions" and the names of after the arc; `docs/layers_and_preconditions.md`
+    is the page for the two tables (the layers; reason against check); `docs/contributor/numerical_contract_catalog.md`
+    has the cases where a function does the work itself and where it raises; `docs/contributor/boundary_internals.md`
+    holds the durable part of `SEGMENTS_AND_ENVIRONMENTS.md`, since nothing in the library may point into `dev/`.
+    Open with him: the word "layer" now names two things (the ragged and uniform layers; the five layers of
+    structure).
   - **Read, in this order:** `dev/simplification/design/SPEC.md` (revision 5: the one document to build from);
     `dev/simplification/design/PLAN.html` (the same for a human reader, with the build order of ten slices, the
     risks, and every decision with its date); `dev/simplification/design_point_frame_tangent.md` (every decision

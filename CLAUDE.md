@@ -41,9 +41,10 @@ Sweep superseded notes into `dev/archive/` as dated files.
 ### Aims
 
 **The code follows the mathematics.** Each piece of code corresponds to something mathematical:
-a function to a mathematical function, an interpreter's strings or tables to a notation, 
-a geometry to a manifold with its operations, an oracle to an objective. How this is done
-differs by folder (next section).
+a class to a kind of object (a point, a frame, a tangent vector, a covector), so that a signature
+says which spaces a function maps between; a function to a mathematical function; an interpreter's
+strings or tables to a notation; a geometry to a manifold with its operations; an oracle to an
+objective. How this is done differs by folder (see "Where code lives").
 
 A reader who knows the mathematics should be able to match the code to it. Plain functions and
 plain data serve that better than a software pattern the reader would first have to learn.
@@ -60,11 +61,71 @@ Three aims hold everywhere:
 Where the code falls short of its folder's aim, the aim is the guide, not the code. Repairing the
 shortfall is work of its own: raise it, and leave it out of a change made for another purpose.
 
+### Objects, layers and preconditions
+
+**An object has few properties; a function has preconditions.** A class holds arrays and checks that
+they fit together. Whatever else may be true of them (an orthonormal frame, gauged coordinates, tied
+factors, minimal ranks, a boundary leg of size 1) is a precondition of the functions that would be
+wrong without it, and is stated at the first function that strictly needs it. The aim is generality:
+a property built into an object is imposed on every function that takes the object, including those
+that never needed it, and is hard to take out again.
+
+The library is layered. Each layer adds mathematical structure, and its functions state the
+preconditions that structure needs:
+
+| Layer | Structure added | What its functions ask for | Examples |
+|---|---|---|---|
+| 0 | a network of arrays | shapes that fit | `to_dense`, `+`, `*`, sampling and its transposes, cut and join |
+| 1 | linear spaces and their duals | the same frame; a vector or a covector | sums of tangents, the tensor of a tangent, the bare coordinate dot, corewise vectors |
+| 2 | the metric | an orthonormal frame; each boundary leg open or of size 1 | `inner`, `riesz`, `gauged`, `pair`, the projections |
+| 3 | the manifold | minimal ranks, as a caveat | the tangent space's dimension, a retraction that keeps the ranks, curvature |
+| 4 | optimization | a tied start, conditioning, tolerances | the optimizers, fitting |
+
+Layers 0 and 1 are algebraic: what they do would make sense over any field. From layer 2 outward the
+reasons are analytic: an inner product, then smoothness, then convergence. This sorts preconditions
+by why a function needs them. How one is checked is a separate question ("Errors and checks"): the
+precondition on boundary legs has an analytic reason and is checked from shapes; "the same frame"
+has an algebraic reason and is checked from numbers. When placing new code, it helps to ask which
+layer it belongs to, and to let it ask for no more than that layer needs.
+(`docs/layers_and_preconditions.md`)
+
+**A chain is a segment in an environment.** A T3, a frame or a tangent may have boundary legs of any
+size. The caller knows the rest of the network and supplies what a function needs of it
+(`left_boundary=`, `right_boundary=`); with nothing supplied the chain is closed with ones. Legs of
+size 1 are the common case, not something the library assumes (`docs/boundary_legs.md`).
+
+**What a function does with an input that does not meet a precondition is a judgement.** Sometimes
+it does the work itself: the manifold's `inner` gauges its operands, and a T3's `norm`
+orthogonalizes a copy. Sometimes it raises: the same `inner` on a non-orthonormal frame, on tangents
+at two frames, or on a wide leg closed by default. We have not found a rule that separates the two,
+so none is given here. What has been worth weighing:
+
+- whether the input has one meaning as an argument of this function, or a choice would be made on
+  the caller's behalf (which frame, which closing vector, a vector or a covector);
+- whether the work stays within the function's own operand, or changes something the caller shares
+  with other objects (a frame, a point, the legs);
+- whether a general function already serves the unprepared input (`TuckerTensorTrain.inner` beside
+  `MANIFOLD.inner`);
+- whether the state is an ordinary one, or more likely a mistake the caller would want to hear
+  about.
+
+Closing a leg, truncating ranks or tying factors inside a function, so that it can proceed, changes
+the object it was given. Several silent wrong answers in the library's history came from that, so a
+wish to do it is worth raising first. Cases on both sides, with what weighed in each:
+`docs/contributor/numerical_contract_catalog.md`.
+
+**A limitation is not a precondition.** Some restrictions come from the implementation and not from
+the mathematics: a container that keeps the mode axis last, a case not yet written, the fitting
+layer working at boundary size 1 for now. Calling one a limitation where it is stated keeps it from
+being read later as part of the design.
+
 ### Where code lives
 
-Frontend, `t3toolbox/*.py`: `tucker_tensor_train` (`TuckerTensorTrain`), `frame_variations_format`
-(`T3Frame`, `T3Variations`), `manifold` (`T3Tangent`, the geometries), `fitting`, `optimizers`, and
-their `uniform_*` twins.
+Frontend, `t3toolbox/*.py`: `tucker_tensor_train` (`TuckerTensorTrain`), `tangent_vectors`
+(`T3Frame`, `T3BasePoint`, `T3Tangent`, `T3Cotangent`), and their uniform twins
+`uniform_tucker_tensor_train`, `uniform_tangent_vectors`; `corewise_vectors` (the corewise tangents
+and cotangents of both layers); `manifold` (the geometries `MANIFOLD`, `COREWISE`, `shared(...)`,
+each serving both layers); `fitting`, `optimizers`.
 
 Backend, `t3toolbox/backend/`: five folders. A module imports only from its own folder and the ones
 above it in this table (`tests/test_import_graph.py`). Each folder has its own aim, so take your
@@ -115,7 +176,7 @@ one-screen model, worth reading before changing anything with batch axes. There 
 independent blocks of leading axes:
 
 - `C`: the stack of base points; on every core and frame.
-- `K`: the stack of tangent vectors at one base point; on the variations only.
+- `K`: the stack of tangent vectors at one base point; on the coordinates only.
 - `W`: the stack of samples; on the sample and its data only.
 
 The order is `W + K + C` throughout the library, with `C` innermost. `C` and `K` are the two that get confused.
@@ -135,8 +196,10 @@ there is nothing to infer from.
 ### Tuple orders
 
 `TuckerTensorTrain.data = (tucker_cores, tt_cores)`; `T3Frame.data = (down, up, left, right)`;
-`T3Variations.data = (tucker_variations, tt_variations)`; a pair is `(frame, variations)`. Backend
-functions take these tuples in this order.
+coordinates are `(tucker_coordinates, tt_coordinates)`, written `(V, H)`, and a base point's centers
+`(Vc, Hc)` likewise; a tangent is `(frame, coordinates)`, a base point `(frame, centers)`. Backend
+functions take these tuples in this order. On the uniform layer coordinates and centers are bare
+pairs of supercores, read through the frame's masks.
 
 ### When you work on...
 
@@ -151,8 +214,9 @@ Considerations that matter in one area only. Each page says more than fits here.
 | use a transpose or a gradient with respect to cores | `docs/transposes.md` | there are three transposes; the corewise one returns raw cores, because `+` on T3s is tensor addition |
 | work on shared factors | `docs/contributor/sharing_internals.md`; `docs/numerical_contracts.md` | grouped operations assume tied factors and silently discard differences |
 | work on the exact Hessian | `docs/contributor/curvature_internals.md` | a uniform direction is masked with the frame's masks, not the point's |
-| work on weights | `docs/contributor/weighted_internals.md` | a weight batches with the frame, not the variations |
-| add a numerical check | `docs/contributor/numerical_contract_catalog.md` | precondition versus caveat; minimal rank is a precondition of nothing |
+| work on weights | `docs/contributor/weighted_internals.md` | a weight batches with the frame, not the coordinates |
+| touch boundary legs, a frame's end cores, or where the engine's sweeps start | `docs/boundary_legs.md`; `docs/contributor/boundary_internals.md` | some things hold for every caller today that the code does not rely on; the second page lists them |
+| add a check, or weigh whether a function should do the work itself or raise | `docs/contributor/numerical_contract_catalog.md` | precondition versus caveat; cases on both sides; minimal rank is a precondition of nothing |
 | compare ragged and uniform in a test | `docs/contributor/testing_strategy.md`; `docs/fitting_and_optimization.md` §4.11 | compare gauge-invariant quantities from a nonzero start, not raw coordinates |
 | rename or move anything | `docs/contributor/refactoring_methodology.md`; `docs/contributor/naming_rules.md` | |
 | write a how-do-I page | `docs/contributor/howdoi_pages.md` | |
@@ -221,17 +285,23 @@ Each kind has its own page: `docs/contributor/howdoi_pages.md`, `doctest_style.m
 
 ## Errors and checks
 
-Problems come in two kinds, treated differently.
+Problems come in two kinds by how they are detected, and are treated differently.
 
-- **Structural**: a wrong shape, inconsistent ranks or lengths, mismatched stacks. These raise, in
-  every mode. The frontend classes validate when they are built.
-- **Numerical**: a frame that is not orthogonal, variations that are not gauged, two tangents at
-  different frames. These are checked only where the result would be wrong without the property (a
-  **precondition**), only in safe mode (the default), and only in the frontend.
+- **Structural**, read from shapes: a wrong shape, inconsistent ranks or lengths, mismatched stacks,
+  a boundary leg that a function needs open or of size 1. These raise, in every mode. A frontend
+  class checks that its arrays fit together when it is built; a structural precondition of
+  particular functions is checked by those functions.
+- **Numerical**, read from the numbers: a frame that is not orthonormal, coordinates that are not
+  gauged, two tangents at different frames. These are checked only where the result would be wrong
+  without the property (a **precondition**), only in safe mode (the default), and only in the
+  frontend.
   `with safety.unsafe():` and a jax trace skip the checks; the numbers are the same either way.
 
 A property that only governs what a result means is a **caveat**: it is documented and not checked,
 because checking it would reject legitimate use. Minimal rank is a precondition of nothing.
+
+A default that would give a wrong answer raises and names the choices, as the manifold's metric does
+on a wide boundary leg.
 
 The backend offers the checkers (`is_orthogonal`, `is_gauged`, the residual functions) and runs
 none of them itself; it does not import `safety`.

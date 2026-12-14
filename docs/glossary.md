@@ -700,6 +700,10 @@ different pages are collected at the end, in [Symbols](#symbols).
 
 ## Conventions and testing
 
+- **algebraic / analytic**. The reason a function needs a precondition. Algebraic: the function would make sense over
+  any field (contraction, sums, duality) and asks only that shapes and spaces fit. Analytic: it needs an inner
+  product, smoothness or convergence (the metric, the gauge, the manifold, optimization). Not how the precondition is
+  checked: see **precondition / caveat**. [How the library is layered](layers_and_preconditions.md)
 - **`aux_data`** (also: static structure; vs pytree leaf). The static part of a jax pytree, part of the jit cache key:
   masks, geometries, kinds. Leaves are traced data: cores, sweeps, samples, a tangent's frame.
   [jax pytrees and `vmap`](batching_and_stacking.md#7-jax-pytrees-and-vmap--how-batching-meets-autodiff)
@@ -769,6 +773,8 @@ different pages are collected at the end, in [Symbols](#symbols).
   truncation, …); not TODOs. [Intended asymmetries](naming_conventions.md#intended-asymmetries-uniform-vs-ragged)
 - **jax-absent policy** (`common.jax_or_warn`). A request for jax (`use_jax=True`, `to_jax`, `use_jit=True`) without
   jax installed runs on numpy and warns; it never raises. [jit composes](fitting_and_optimization.md#45-jit-composes-for-free-the-draw-stays-outside-the-compiled-kernel)
+- **limitation**. A restriction that comes from the implementation and not from the mathematics (fitting at boundary
+  size 1; no uniform tangent at `d = 1`). Not a **precondition**. [Limitations](layers_and_preconditions.md#limitations)
 - **mask-once** (also: mask on entry; re-mask on exit). Zero the padding once on entry, then run mask-free, since
   `0 × finite garbage = 0`; re-mask after a step that writes into padding.
   [The mask-once mechanism](contributor/uniform_polymorphism.md#the-mask-once-mechanism-and-why-it-works)
@@ -792,8 +798,10 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **polymorphic op** (also: the ragged name is the polymorphic name). A backend function that takes ragged or uniform
   operands under its unprefixed ragged name; ops returning a T3-like object get a `ut3_`/`utv_` twin instead.
   [Polymorphism](naming_conventions.md#polymorphism-two-patterns)
-- **precondition / caveat**. A precondition is needed for a correct result and is checked in safe mode; a caveat only
-  governs what a result means and is never checked. [The classification rule](numerical_contracts.md#the-classification-rule)
+- **precondition / caveat**. A precondition is needed for a correct result; a caveat only governs what a result
+  means and is never checked. A precondition read from the numbers (an orthonormal frame) is checked in safe mode;
+  one read from shapes (a boundary leg open or of size 1) raises in every mode. An object has few properties; a
+  function has preconditions. [How the library is layered](layers_and_preconditions.md)
 - **safe mode / unsafe mode** (`t3toolbox.safe()`, `t3toolbox.unsafe()`, `SafetyTolerances`). An ambient setting;
   safe (the default) checks numerical preconditions and raises, unsafe and any jax trace skip them. The numbers are
   identical. [Numerical contracts](numerical_contracts.md)

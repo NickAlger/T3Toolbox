@@ -13,8 +13,8 @@ Everything runs in both layers (ragged, uniform) at ``d = 1, 2, 4`` on three kin
 
 On ``tailed_frame`` the operations that use the metric or the gauge need each boundary leg open or of size 1
 (``docs/boundary_legs.md``): with the default they raise, and with the legs open (``None``) they are checked against
-the dense tensors with their legs open (:func:`_dense_open`). Wrong answers already recorded in
-``dev/simplification/README.md`` ("Wrong answers found along the way") are expected failures that name their row.
+the dense tensors with their legs open (:func:`_dense_open`). A known wrong answer that is not yet fixed is an
+expected failure, stated as the correct behaviour.
 """
 import unittest
 
@@ -443,13 +443,12 @@ class TestUniformTailedFrame(_TailedFrame, unittest.TestCase):
 
 # ------------------------------------------------------------------------------------------------ other known wrong answers
 class TestKnownWrongAnswers(unittest.TestCase):
-    """Rows of the table "Wrong answers found along the way" in ``dev/simplification/README.md`` not covered above,
-    each stated as the correct behaviour."""
+    """Known wrong answers not covered above, each stated as the correct behaviour."""
 
     def setUp(self):
         np.random.seed(0)
 
-    @unittest.expectedFailure  # dev/simplification/README.md, "Wrong answers found along the way", row 5
+    @unittest.expectedFailure  # the uniform tangent at d = 1 is not implemented
     def test_uniform_doubled_rank_tangent_at_d1(self):
         """At ``d = 1`` the uniform tangent's tensor is ``V_0`` under ``U_0`` plus ``D_0`` under ``H_0``, and its
         retraction at zero is the point, as on the ragged layer."""

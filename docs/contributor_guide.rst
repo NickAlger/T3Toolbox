@@ -32,6 +32,7 @@ Design-decision records
    contributor/curvature_internals
    contributor/weighted_internals
    contributor/sharing_internals
+   contributor/boundary_internals
    contributor/precompute_and_caching
    contributor/parameters_not_closures
    contributor/numerical_contract_catalog

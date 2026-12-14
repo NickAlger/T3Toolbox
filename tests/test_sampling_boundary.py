@@ -470,7 +470,7 @@ class TestRaises(_Case):
 
 
 class TestAcrossACut(_Case):
-    """Two pieces reproduce the whole (docs/boundary_legs.md, "Sampling"; SEGMENTS_AND_ENVIRONMENTS.md, section 6)."""
+    """Two pieces reproduce the whole (docs/boundary_legs.md, "Sampling"; docs/contributor/boundary_internals.md)."""
 
     def pieces(self):
         x = self.t3(*STRUCTURES[2])

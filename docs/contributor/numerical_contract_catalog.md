@@ -1,4 +1,4 @@
-# Numerical contracts: precondition or caveat, and why
+# Contracts: precondition or caveat, and why
 
 For someone adding a numerical check to an operation, or deciding whether a property such as
 orthogonality, gauge or minimal rank should be checked at all. The user page
@@ -16,6 +16,11 @@ behind those tables, the reasons for the less obvious entries, and how a check i
 
 The question to ask of a property is therefore not "is it usually true here?" but "is the result
 wrong without it?".
+
+Some preconditions are read from shapes and not from the numbers: the metric and the gauge of a frame need
+each boundary leg open or of size 1. Those are checked by the functions that need them, in every mode. The
+reason for a precondition (algebraic or analytic) and the way it is checked (from shapes or from numbers)
+are separate matters: [`../layers_and_preconditions.md`](../layers_and_preconditions.md).
 
 The common trap: orthogonality and gauge are **caveats** for a raw coordinate inner product (valid on
 any frame; they only make it equal HS). So `T3Tangent.coordinate_dot` checks only same-frame and
@@ -50,6 +55,36 @@ orthogonal frame and gauges its operands, and `MANIFOLD.norm` checks the orthogo
   structurally minimal frame is numerically minimal; a non-orthogonal frame returns `False` (no SVD path
   is implemented for it). Bare `minimal_ranks` means structural; `numerically_minimal` means the
   SVD-grade notion.
+
+## When an input does not meet a precondition
+
+Sometimes a function does the work itself, and sometimes it raises. No rule is known that separates the two; it
+has been a judgement each time. The cases below are the ones the library has, with what weighed in each. They are
+here to inform the next judgement, not to decide it.
+
+| The function does the work itself | What it does | What weighed |
+|---|---|---|
+| `MANIFOLD.inner(u, v)` with ungauged coordinates | gauges both | ungauged coordinates still mean one tangent vector; gauging touches only the operand; ungauged is an ordinary state (the transposes and `randn(entrywise=True)` produce it) |
+| `x.norm()`, `x.inner(y)` on any cores | orthogonalizes a copy | the tensor is the same; a more stable route to the same number |
+| `x.norm()` with a boundary leg of size 2, by default | closes the leg with ones | it is what a T3 means by default, and the zipper is exact at any boundary |
+
+| The function raises | What weighed |
+|---|---|
+| `u + v` at different frames | the result is a tangent at a frame, and which frame is the caller's choice |
+| `x + v` for a corewise vector `v`; `x == y`; a uniform point with a ragged tangent | each has two readings; the message names them |
+| `t3svd(assume_orthogonal=True)` on a wide closed right leg | the caller claimed a property that closing the leg makes false |
+| `gauged`, `riesz` at a non-orthonormal frame | the result is coordinates at the caller's frame; orthonormalizing would hand back another frame |
+| `MANIFOLD.inner(u, v)` at different frames; at a non-orthonormal frame; on a wide leg by default; with a cotangent | The hard ones: each has one meaning as tensors and a number as its result, so it could have been computed. What weighed: the fix would leave or change the frame that the caller's other objects are written in; the other members of the metric family cannot do it, and one behaviour for the family is easier to hold; `TuckerTensorTrain.inner` serves the general case; and each of these states more often means a mistake |
+| a local model given an untied step on a shared geometry | the step is outside the tied tangent space, and projecting it is a choice. (The optimizers do tie an untied start: the fitting layer is less consistent here than the rest) |
+
+What has been worth weighing, across the cases: whether the input has one meaning as an argument of this function,
+or a choice would be made on the caller's behalf; whether the work stays within the function's own operand, or
+changes something the caller shares with other objects (a frame, a point, the legs); whether a general function
+already serves the unprepared input; whether the state is an ordinary one, or more likely a mistake.
+
+Closing a leg, truncating ranks or tying factors inside a function, so that it can proceed, changes the object the
+function was given. The uniform layer once closed boundary legs inside `+` and `sum_stack`, so a sum of open tensors
+lost its legs without a word. A wish to do something of this kind is worth raising before it is built.
 
 ## Writing a check
 

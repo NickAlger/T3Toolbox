@@ -337,11 +337,12 @@ The library separates two kinds of problem:
   identical either way, only error-catching differs.
 
 The enforced preconditions are concentrated on the manifold surface: **same tangent space** (a
-numerical frames-equal test, for tangent arithmetic), **orthogonal frame** (projections, retraction,
-transport), and **gauged coordinates** (the Hilbert-Schmidt ``MANIFOLD.inner``/``norm``). Plain
-``TuckerTensorTrain`` arithmetic and the sampling operations are precondition-free (exact for any
-cores). A property that only governs what a result *means* -- a caveat, not a precondition -- is
-never enforced. The full statement of which operation requires what: :doc:`numerical_contracts`.
+numerical frames-equal test, for tangent arithmetic) and **orthonormal frame** (the metric, the
+projections, retraction, transport). Plain ``TuckerTensorTrain`` arithmetic and the sampling
+operations are precondition-free (exact for any cores). A property that only governs what a result
+*means* -- a caveat, not a precondition -- is never enforced. Why each function asks for what it
+does: :doc:`layers_and_preconditions`. The full statement of which operation requires what:
+:doc:`numerical_contracts`.
 
 
 Fitting and optimization
