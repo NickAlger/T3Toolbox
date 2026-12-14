@@ -1,24 +1,31 @@
-# The simplification arc: where it stands
+# The simplification arc: the candidates not yet acted on
 
-_Written 2026-12-08, at the point where the surveys and the two reports are finished and the design session on
-point, frame and tangent is about to start. This file is the place to pick the arc up from. It says what was
-asked, what was found, what the maintainer ruled, what is still open, and where each piece is._
+_Rewritten 2026-12-14, when the arc's first and largest candidate, the redesign of frames, tangents and geometries,
+was built and closed out. This file is the place to pick the arc up from: the aim, the maintainer's rulings, each
+remaining candidate with its state now, the questions that wait for him, and where the evidence is. The redesign's
+own record is archived at `dev/archive/simplification_redesign_2026-12-14/` (its `ARCHIVED.md` says what is where);
+what it concluded is in `CLAUDE.md` and `docs/`._
+
+**The names in the reports are those of before the redesign.** Both survey rounds, and the second report, say
+"variations", `frame_variations_format`, `uniform_manifold`, `shared_geometry`, "carriers", `project`. The table of
+old and new names is `dev/names_after_the_redesign.md`. Line numbers in the reports are those of commit `27b9341b`.
+
+**Not the same thing:** `dev/refactor/08_ROADMAP.md`, section 6, has an older item called "the simplification
+pass", whose scope is not set. This arc was opened later (2026-12-08) by the maintainer's request and has its own
+plan, below. Whether they are one piece of work is his to say.
 
 ## The plan, and where we are in it
 
-The maintainer's plan for the arc (his opening message, 2026-12-08), with its status:
+The maintainer's plan for the arc (his opening message, 2026-12-08):
 
 | Step | What | Status |
 |---|---|---|
 | 1 | Survey the library with agents | done, twice (`survey/`, `survey2/`) |
-| 2 | Categorize what is overcomplicated; write a briefing | done, twice: `v1/briefing.html` (superseded), `briefing.html` |
-| 3 | Talk the candidates through, one at a time | **in progress**: the maintainer has read both reports and corrected their aim; the first topic is the design of point, frame and tangent (`design_point_frame_tangent.md`). On 2026-12-09 he delegated the complete design; it was decided with him by 2026-12-11: `design/PLAN.html` (final form), `design/SPEC.md` (revision 5). **That first topic (candidate T1) is built, 2026-12-14: `design/FINAL_REPORT.html`.** The other candidates have not been talked through |
+| 2 | Categorize what is overcomplicated; write a briefing | done: `briefing.html`, with `readability_by_area.html` as its second page. (A first report was superseded and is archived) |
+| 3 | Talk the candidates through, one at a time | one candidate talked through, designed and built: T1 (2026-12-09 to 12-14). The others have not been talked through |
 | 4 | Validate the agent's judgement on a few unforeseen examples | not done. The briefing proposes T10, T11 and T7 as the first examples |
 | 5 | A detailed plan document | not started |
-| 6 | Implementation with implementer and reviewer agents | not started |
-
-The arc has changed the library twice: the microslice of 2026-12-08 (below), and the build of the design of point,
-frame and tangent (2026-12-12 to 12-14; `design/FINAL_REPORT.html`).
+| 6 | Implementation with implementer and reviewer agents | done for T1 only |
 
 ## The aim, as corrected by the maintainer
 
@@ -38,181 +45,180 @@ that the agents simply reached for API surface as the next quantifiable number".
 `survey2/BRIEF_ROUND2.md` states this aim as it was given to the second round of surveyors, with the structure that
 is kept and the tests they applied. It is the best short statement of the standard.
 
-## The maintainer's rulings in this session
+## The maintainer's rulings
 
 | Topic | Ruling | Firmness, as far as stated |
 |---|---|---|
 | The interpreters (`contract`, `jet_contract`, the engine) | Features of independent value with complete formal languages. `contract`'s exact group-size solver stays | firm ("I object strongly") |
 | `continuation_ranks` and rank continuation | Important: what his paper and T3Polynomial do, and what he recommends to users. Almost every fit should use rank continuation | firm |
-| Boundary TT ranks ("tails") | Arbitrary boundary ranks stay: every core a 3-tensor, no first/last special cases. Forcing them to 1 is "a hard no" | firm |
+| Boundary TT ranks | Arbitrary boundary ranks stay: every core a 3-tensor, no first or last special cases. Forcing them to 1 is "a hard no". Since the redesign: a leg is open, closed with ones, or closed with a vector, as an argument (`docs/boundary_legs.md`) | firm |
 | Degenerate points | Handling them correctly is an explicit goal: numerical rank below structural rank, non-minimal structural rank, boundary bonds not 1. Manifold rank continuation warm-starts at the degenerate point with no jitter | firm |
-| Vectors and covectors of the data space | Different types; converting takes an explicit Riesz map. Fitting without weighting is non-functional, so data-space weights are structural, not experimental. Only diagonal metrics are in view; non-diagonal ones and general losses are low priority | firm on the principle |
-| Edge weights (`T3Weights`, `T3FrameWeights`, uniform twins) and regularizers | Still research; should not be in the library proper. To move to an experimental folder inside T3Toolbox, backend only | a lean ("my thinking is") |
+| Vectors and covectors | Different types; converting takes an explicit Riesz map. Built for tangents and cotangents in the redesign. For the data space: fitting without weighting is non-functional, so data-space weights are structural, not experimental; only diagonal metrics are in view | firm on the principle |
+| Edge weights (`T3Weights`, `T3FrameWeights`, uniform twins) and regularizers | Still research; should not be in the library proper. To move to an experimental folder inside T3Toolbox, backend only | a lean ("my thinking is"); not done (T4) |
 | Keyword arguments on high-level functions | A long list is not a cost in itself. The risk is an option whose design is not stable | his view |
 | Functions split by kind (`probe_*`, `apply_*`, `entries_*`) | The reason is strict shape typing: different domains and ranges; an output type must not depend on a string. Whether to merge any is undecided | undecided |
-| The T4S paper | No longer a source of truth; it remains only as a note of where the project came from. Its citations are out of the code (done) | firm |
-| The sampling-variable names | The grammar `<letter>[_<basis>][_tilde][_dot]` is intentional and more coherent than the paper's notation | firm |
-| The types of the sampling variables | One source of truth: data in the library, checked in the test suite, with automated checks that the docs cannot drift (done) | firm |
-| The legs of `D`, `U`, `V`, `H` | Confirmed, and checked three ways | settled |
-| The arrows of plain T3 cores (the base point) | Open: "I have not thought through it carefully enough to make a good decision" | open |
-| The base point stored in the frame (the "carriers") | His own early decision, now regarded as "an incorrect grouping of things from a mathematical perspective, and also technically gauge-incorrect" | to be redesigned |
-| The `K` stack independent of `C` | His own early decision; "I'm not sure if I want to do anything about it" | open |
-| The cluster of variations, tangents, geometries and fitting | "Needs a new look from first principles" | agreed |
+| The T4S paper | No longer a source of truth. Its citations are out of the code | firm; done |
+| The sampling-variable names and types | The grammar `<letter>[_<basis>][_tilde][_dot]` is intentional; one tested source of truth for the types | firm; done (`docs/sampling_variables.md`) |
+| What a function does with an input that does not meet a precondition | A judgement, case by case; no rule is to be written down for it yet. What has been worth weighing is in `CLAUDE.md` and `docs/contributor/numerical_contract_catalog.md` | 2026-12-14 |
+| A cost question | Not settled by a small timing on a CPU; numerical stability comes before a saved operation | 2026-12-13, 12-14 |
 | The second report | "Broadly it hits the right aims" | |
 
-## What was done to the library (the microslice of 2026-12-08)
+## The candidates
 
-| Commit | What |
-|---|---|
-| `525b88b4` | Every citation of the T4S paper removed from comments and docstrings (library, tests, examples). Comments only: the syntax trees are unchanged |
-| `c2adf311` | `docs/sampling_variables.md`: the naming grammar, every variable as a recurrence and as a subnetwork, and the types. The legs of the types declared in the engine module (`_CORE_LEGS`, `_leg`, `_block_legs`) and tested in `tests/test_sampling_typed.py::TestTheLegs`, which also checks the docs page against them |
+From `briefing.html`, section 6. None removes a capability, an option or generality. **Every rewrite sketch (T7 to
+T16) was checked by a surveyor against the functions as they were on 2026-12-08**; several of those functions have
+since changed names or arguments, and the surveys' check scripts no longer run. A sketch is to be re-read against
+the code before it is built. The statuses below were surveyed on 2026-12-14 and checked against the code where
+they say so.
 
-Left for P19: `docs/entries_apply_probe.md` §8 (still the "Paper ↔ code map" with old kernel names), the glossary's
-"edge variables" entry (`sigma`, `tau`, `dxi`, `deta`), eight docs pages that cite the paper, and the rest of the
-planned sampling-variables page (a doctest per variable, the identities, how to use it).
-
-## What the surveys found
-
-`briefing.html` is the account for the maintainer; `readability_by_area.html` is its second page. In brief, five
-causes:
-
-1. **The base point is stored inside the frame.** About 110 sites in 24 files; the source of `tv_to_t3`'s four
-   formulas, the corewise frame's two forms, two base-point reconstructions, and geometry members that dig the
-   point out of the frame. Facts: `survey2/R11_frames_tangents_geometry_inventory.md`.
-2. **Boundary ranks are general in some functions and squashed in others.** Path-dependent boundary ranks of
-   results, redundant squashes, and uniform code that assumes one real slot on the boundary bond.
-3. **A degenerate case handled by a branch above the general formula.** 38 special-case sites, 21 of which the
-   general formula would cover; `d = 1`, rank 0, the zero tensor, sentinels. Catalogue: `survey2/R10_deviations.md`.
-4. **Mathematics that cannot be read in one place.** Concentrated in the Newton loop, the engine's entry function,
-   the padded frames, the uniform T3-SVD and the dense reference, and produced by about ten habits of
-   construction (briefing, section 4).
-5. **Promises the mathematics does not make**: bitwise equality, clean output padding, compatibility with earlier
-   versions.
-
-### Candidates still standing
-
-From `briefing.html` section 6. None removes a capability, an option or generality.
-
-| Id | Candidate | Kind | State |
+| Id | Candidate | State now | Evidence |
 |---|---|---|---|
-| T1 | Point, frame, tangent, geometry | design | decided 2026-12-11, not built: `design/PLAN.html`, `design/SPEC.md` (rev 4); the record in `design_point_frame_tangent.md`; mapping reports in `design/lanes/` |
-| T2 | A specification for the boundary ranks of every operation's result | design | not discussed |
-| T3 | Rank 0, `d = 1`, the empty chain through the general formulas | design | not discussed; the maintainer's goal implies yes |
-| T4 | The experimental folder: edge weights, regularizers; which optimizer features are unsettled | design | a lean recorded; the folder's rules and the optimizer features not discussed |
-| T5 | `PackedVectors`: a typed object or a plain packed array | design | not discussed |
-| T6 | The `K` stack | design | the maintainer is unsure; facts in R11 thread 5. The tangent-space typing gives an argument for keeping it |
-| T7 | The Newton loop: the iteration contiguous, instruments wrapping calls, all options kept | rewrite | sketch only (`survey2/R1_optimizers.md` §3) |
-| T8 | The engine's entry and bookkeeping | rewrite | sketch only (`survey2/R3_sampling_engine.md`). Read the grammar first; that report measured the names against the paper, which was wrong |
-| T9 | Padded and aligned frames | rewrite | sketch; six duplicate helpers confirmed by running (`survey2/R5_padded_frames.md`) |
-| T10 | The uniform T3-SVD: once, pad-safe always, one rank recurrence | rewrite | sketch reproduces `ut3svd` on six cases and under `jit` (`survey2/R7_algebra_uniform.md` §3.1, `survey2/checks_r7/`) |
-| T11 | Ragged algebra: the inner-product sweep once, `tv_to_t3` as the general block core, the truncating Hadamard product with named steps | rewrite | the three run and agree with the current code (`survey2/R6_algebra_ragged.md` §3, `survey2/r6_check*.py`) |
-| T12 | Base: `contractions.py` laid out to mirror its specification (full language and exact solver kept), `jet_contract`, the dispatch idiom, `corewise` | rewrite | sketch (`survey2/R8_base.md`) |
-| T13 | Sharing, ranks, stacking | rewrite | continuation rule: 0 differences on 24,000 cases; projection within 9e-16 at full group rank; leafwise stack reproduces today's output (`survey2/R9_sharing_ranks_stacking.md`, `survey2/checks_r9/`) |
-| T14 | Jets, packing, data preparation | rewrite | sketch (`survey2/R4_jets_packing_data.md`) |
-| T15 | Fitting and geometry | rewrite | sketch (`survey2/R2_geometry_fitting.md`) |
-| T16 | The dense reference: each definition readable in place; independent of the library's dense functions | rewrite | a closed form for `Kp` agrees to 2e-15 (`survey2/R12_dense_reference.md`) |
-| T17 | Code that only cleans an output's padding | don't-care | two cases need a ruling: a gradient's padding (mathematically zero), and the checkers' nan guards |
-| T18 | Code and tests for bitwise equality | don't-care | not started |
-| T19 | Compatibility with earlier versions, in the library and in the tests' translation layer | don't-care | not started |
-| T20 | Unreachable or superseded code | dead | not started |
+| T1 | Point, frame, tangent, geometry from first principles | **built** (2026-12-12 to 12-14) | the archive |
+| T2 | A specification for the boundary ranks of every operation's result | **settled in effect by the redesign**: sums and products take no boundary arguments and keep their legs; other functions take the two arguments. The maintainer was not asked this question in its own terms | `docs/boundary_legs.md` |
+| T3 | Rank 0, `d = 1` and the empty chain through the general formulas; rank 0 legal everywhere | partly: a rank-0 frame no longer crashes. Still there: `truncated_svd` floors the rank at 1 (checked); the `d == 1` branch in `t3_linalg.py`; the uniform tangent at `d = 1` is not implemented (his ruling); the branches inside `tv_to_t3`. **Whether rank 0 is legal everywhere is an open question of his** | `survey2/R10_deviations.md` §2.1, §3.1, §3.12; `R6` §3.2, §3.3 |
+| T4 | An experimental folder for edge weights and regularizers; which optimizer features are unsettled | standing. No folder exists; the redesign adapted the weights classes in place | `survey/lane_A`, `lane_J`; `survey2/R1` |
+| T5 | `PackedVectors`: a typed object or a plain packed array | standing, and now joined by the maintainer's "PackedTensors" idea (`dev/graded_boundary_messages/README.md`) | `survey/lane_C`, `lane_I`; `survey2/R4` |
+| T6 | The `K` stack of tangents, independent of the frame stack `C` | **settled in effect by the redesign: kept** (`tangent_stack_shape=`). No separate ruling of his was recorded | `survey2/R11` §5 |
+| T7 | The Newton loop: the iteration contiguous, instruments wrapping calls, one history-row builder, one reference-norm function, named CG state; all options kept | standing. The redesign changed the solver's typing and kept the loop's structure; the sketch says `project`, `frame`, `zero_point_frame` | `survey2/R1` §3, §4, §7 |
+| T8 | The engine's entry and bookkeeping; held values as a class or a checked dict | standing. The engine's arguments changed (`centers=`, `coordinates=`, boundary vectors); `HeldVariables` is still a class. Disregard `R3`'s remarks about the paper's names | `survey2/R3`, `R12` |
+| T9 | Padded and aligned frames: a pass as loops in the math note's order; six duplicate helpers; one schedule for both layers | standing | `survey2/R5` §3, §4, §7; `survey/lane_F` |
+| T10 | The uniform T3-SVD written once, pad-safe always, one rank recurrence | standing | `survey2/R7` §3.1; `survey2/checks_r7/sketch_ut3svd.py` (needs porting) |
+| T11 | Ragged algebra: the inner-product sweep once, `tv_to_t3` as the general block core, the truncating Hadamard product with named steps | standing, and still describes the code. The remark about the carrier is moot: the point is now added by the caller | `survey2/R6` §3; `survey2/r6_check*.py` (need porting) |
+| T12 | Base: `contractions.py` laid out to mirror its specification (language and exact solver kept); `jet_contract` as two named parts; the dispatch idiom; `corewise` | standing | `survey2/R8`; `survey/lane_G` |
+| T13 | Sharing, ranks, stacking: one partition form, the tied projection as `U diag(keep) Uᵀ`, the continuation rule on explicit edges, a leafwise stack | partly: the four-way dispatch in the old shared geometry is gone. The other four cases are untouched | `survey2/R9` §3, cases 1 to 4; `survey2/checks_r9/` |
+| T14 | Jets, packing, data preparation: checks first, per-block decomposition once, the dual jet in one place | standing (`rescale_coordinates` is now `rescale_modes`) | `survey2/R4` |
+| T15 | Fitting and geometry: the metric applied whole in one place; no-op branches and sentinels gone; the frontend's translation in one place | partly: one geometry for both layers, covector gradients and `riesz` are built. Still open: the minibatch scale applied after the engine; the frontend `fitting.py` translation; `LocalModel` and `LeastSquaresBatch` each exist in the frontend and the backend | `survey2/R2` §3A to §3D (written against the old geometry classes) |
+| T16 | The dense reference: each definition readable in place; independent of the library's dense functions | standing; the reference still imports them (checked) | `survey2/R12` §6 |
+| T17 | Code that only cleans an output's padding (`out_mask` threading) | standing. Two cases need his ruling: a gradient's padding stays zero; the checkers' nan guards | `survey2/R7` §3.3; `survey/lane_N` |
+| T18 | Code and tests that exist only for bitwise equality | standing | `survey/lane_N`, `lane_K`; `survey2/R4`, `R8` |
+| T19 | Compatibility with earlier versions, in the library and in the tests' translation layer | standing | `survey/lane_O`, `lane_J`, `lane_K` |
+| T20 | Unreachable or superseded code: `_grouped_einsum`, `items_are_uniform`, a commented-out `t3_sum_stack` | standing, and still true (checked) | `survey/lane_D`, `lane_G`, `lane_M` |
+
+### Three candidates of the first report that were neither carried forward nor withdrawn
+
+They have no T number, so they would be lost with the first report. They wait for a ruling or a deliberate drop.
+
+| First report's id | What | Since |
+|---|---|---|
+| S11 | Gauge, four cases: `MANIFOLD.inner` demanded gauged operands; `T3Tangent.allclose` compared coordinates; the reference norm depends on an arbitrary seeded frame; ten gauge-moving methods on the tensor class | the first two were changed by the redesign (`inner` gauges; `allclose` compares the vectors); the third is part of T7; the fourth was not discussed |
+| S22 | About forty one-line members on frames and tangents that mirror another member | the redesign removed some of the tangent's delegating copies; the list was not re-audited |
+| S28 | Two complete T3-SVD algorithms (interlaced; two-phase with sharing) | `survey2/R7` §3.2 covers the grouped variant |
 
 ### Withdrawn, and not to be revived
 
-From the first report (`v1/`): replacing `contract`'s solver (S25); forcing boundary ranks to 1 (S27); a plain SVD in
-the uniform T3-SVD (S9: it breaks the contract at degenerate points, and T10 runs the other way); one direction and
-one adjoint per engine call (S24); fewer options on `newton_cg` and the alignment (S14, S15); dropping
-`continuation_ranks` (S16); a smaller tensor class, a smaller uniform frontend, fewer named entries (S17, S18, S20);
-"public leftovers" and a smaller stacking module argued from usage (S21, S29). Merging by kind (S6) is not
-withdrawn but re-posed as a question for the matcher arc's shape language.
+From the first report: replacing `contract`'s solver; forcing boundary ranks to 1; a plain SVD in the uniform
+T3-SVD (it breaks the contract at degenerate points, and T10 runs the other way); one direction and one adjoint per
+engine call; fewer options on `newton_cg` and the alignment; dropping `continuation_ranks`; a smaller tensor class,
+a smaller uniform frontend, fewer named entries; "public leftovers" and a smaller stacking module argued from usage.
+Merging by kind is not withdrawn but re-posed as a question for the matcher arc's shape language.
 
-### Questions the maintainer has not answered yet
+## What the redesign left in the code
 
-1. T2: for each operation, are the result's boundary ranks preserved, summed, or squashed?
-2. T3: is a rank-0 edge legal everywhere, and should chains of length 0 and 1 go through the general formulas?
-3. T4: the experimental folder's rules; and which of `hessian='switch'`, `timing` and the reference-norm modes
-   count as settled.
-4. T17: keep a gradient's padding zero? Drop the checkers' nan guards?
-5. T5: `PackedVectors`.
-6. The engine's held values: a class with 41 typed slots, or a dictionary with its keys checked against the call.
-7. Step 4 of the plan: do the readability rewrites match what he wants (look at two or three first)?
-8. The order of arcs: this one before the matcher arc and before P19?
+Noticed during the build and left alone. None is wrong (the wrong ones are in the next section); each is a
+candidate of the same kind as those above.
 
-## Wrong answers found along the way
+| What | Note |
+|---|---|
+| The prefixes `fv_`, `ufv_`, `tv_`, `utv_` and the import aliases `bvf`, `ubvf` no longer spell their words ("frame, coordinates") | a rename of about 150 functions; not asked |
+| `UT3CorewiseTangent.data` is still a plain-UT3 tuple with shape and masks | the rest of the uniform coordinates are bare pairs |
+| The stacking helpers (`ufv_stack`, `ufv_unstack`, `ufv_stack_axes`, …) keep an `n_supercores` argument that is now always 4 | |
+| `ufv_padded_centers` takes two arguments that must be `None` together | it could take the old frame's data and read the masks from it |
+| `ut3_corewise_frame` is unused by the library (a backend function for users, with tests); `ut3svd_supercores(squash_tails_first=True)`'s default branch is unused | |
+| The exact Hessian's curvature query could be a T3 call on the base point's T3, leaving the manifold graph with frame rows only | left for later by the maintainer's ruling (2026-12-11) |
+| With genuine end cores, the `2d` centers follow from the frame and one boundary center | "a possible later saving" |
+| The edge-weights classes and the regularizer were adapted in place | moving them is T4 |
+| Newton-CG has no general preconditioner argument | the maintainer's lean (2026-12-13): to revisit if a good preconditioner turns up |
+| About thirty uses of "raw core variations" (a direction of a core) keep that word | on purpose: another sense than "coordinates" |
+| A rule "algebraic code does not import analytic code" pinned in `tests/test_import_graph.py` | it would have come with a split of `backend/algebra/`, which was decided against |
 
-None is fixed or scheduled. Each is evidence for causes 2 and 3.
+## Wrong answers found, and their state
 
-| What | Where | Standing |
-|---|---|---|
-| The uniform shifted tangent adds only column 0 of the last left core, as if the last bond had one real slot. With boundary ranks above 1 it is off by 26 on a tensor of size 65; the uniform retraction inherits it | `backend/algebra/utv_operations.py`, `utv_to_ut3(include_shift=True)` | reproduced: `survey2/checks_r7/tails_check.py` |
-| `ut3_orthogonal_representations(squash_tails=False)` on a tensor with boundary ranks above 1 returns a frame whose base point is not the tensor; the ragged function is right. The orthogonal-representation rank recurrence exists twice and the copies disagree on the tails | `fv_conversions.py` (keeps them) against `ranks.py` (forces 1) | reproduced: `survey2/r6_check4.py` |
-| The uniform lift's pass-through for the last slot is a single 1 at `(0, 0)`; the ragged one is the identity | `backend/algebra/ufv_operations.py`, the lift factors | surveyor ran `survey2/checks_r7/tails_lift.py` |
-| `truncated_svd` floors the rank at 1, so a rank-0 cap is not the zero tensor on the ragged layer (norm 46.0) while it is on the uniform layer | `backend/base/linalg.py`, `truncated_svd` | surveyor ran it; the floor is in the code |
-| Retraction at `d = 1` works on the ragged layer and raises `NotImplementedError` on the uniform one | `utv_operations.py`, `utv_to_ut3` | read |
-| With `alternate=False` the alignment loop can stop right after the truncating pass, which the docs say never happens | `padded_frames.py`, the schedule | surveyor read it |
-| The regularizer's guard against a stacked point gives a reason that is no longer true | `require_unstacked_for_regularizer` | surveyor ran it |
-| `contract('XaY,XaY->', a, a)` raises as underdetermined although every split gives the same value | `contractions.py` | surveyor ran it |
-| Fourteen signature comments on the SVD functions state a per-singular-value cut; the code uses the tail-Frobenius rule. Five rank bounds and two return shapes there are also wrong | `backend/base/linalg.py` | surveyor ran an example |
-| The second output of the frontend `t3_orthogonal_representations` is called "variations" but holds the centers; read as a tangent it is `2d·x`, and docstring examples build tangents from it | `frame_variations_format.py` | surveyor ran it |
-| `T3Weights.is_consistent_with(x)` is False for a stacked tensor and unstacked weights, yet `t3_weighted_norm(x, W)` accepts the pair | `tucker_tensor_train.py` | surveyor ran it |
-| The safe-mode tolerance is chosen by "is this a jax array" as a stand-in for float32 | `safety.py` | read |
-| The same-tangent-space guard refuses to add tangents at `x` and `2x`, which have the same tangent space: only the carriers differ | the frames-equal check | surveyor ran it |
-| The dense reference calls the library's `dense_probe`, `dense_apply`, `dense_entries`, so it is not independent of what it checks | `backend/reference/sampling_definitions.py` | read |
+The arc found fourteen in its surveys and more in the redesign. **Fixed by the redesign** (they are in
+`dev/refactor/P19_owed_by_the_redesign.md`, section 2, for the changelog): the uniform shifted tangent and
+retraction on wide legs; the uniform orthogonal representation with open legs; the uniform lift's last slot; the
+frontend orthogonal representation returning centers under the name "variations"; tangents at `x` and `2x`
+refused; the uniform `norm()` with a wide left leg; the uniform orthogonalization with gaps in an end mask; the
+center, lift and sharing-companion factors on wide legs; the dense ambient projection on a wide leg.
 
-More, of the same kind but smaller, are at the end of `readability_by_area.html` and in the reports' sections
-"Deviations" and "Not determined".
+**Still open:** nineteen items, listed with where each is and whether it was re-checked, in
+`dev/howdoi/LIBRARY_FINDINGS.md`, the section dated 2026-12-14 (items S1 to S19). They sit there because that is the
+list the bug-fix block after Part 1 is built from. Among them: a shared companion from another base point is
+accepted and gives a wrong answer; `truncated_svd` floors the rank at 1; the alignment can stop after the
+truncating pass; the dense reference is not independent of the library.
+
+More, of the same kind but smaller and not re-checked, are at the end of `readability_by_area.html` and in the
+reports' sections "Deviations" and "Not determined".
+
+## Questions the maintainer has not answered
+
+One list; the second report's numbering in brackets.
+
+1. **T3:** is a rank-0 edge legal everywhere, and should chains of length 0 and 1 go through the general formulas?
+   (Q4)
+2. **T4:** the experimental folder's rules; and which of `hessian='switch'`, `timing` and the reference-norm modes
+   count as settled. (Q6)
+3. **T17:** keep a gradient's padding zero? Drop the checkers' nan guards? (Q8)
+4. **T5:** `PackedVectors`, now together with "PackedTensors". (Q10)
+5. **T8:** the engine's held values: a class with 41 typed slots, or a dictionary with its keys checked against the
+   call. (Q7)
+6. **Functions split by kind:** the briefing proposes to leave the split alone in this arc and treat it as the
+   matcher arc's question. (Q9)
+7. **Step 4 of the plan:** do the readability rewrites match what he wants? Look at two or three first (T10, T11,
+   T7). (Q5)
+8. **The order of arcs:** the rest of this one against P19, the matcher and Part 2. (Q11)
+9. **S11, S22, S28** above: carry forward, or drop.
+10. **T2 and T6** above: settled in effect; confirm, or say otherwise.
+
+The surveyors' own unanswered points are in each report's "Not determined" section.
+
+## Next, by the maintainer's word: the `allclose` audit
+
+Asked for on 2026-12-11, for after the redesign: an audit of whether `allclose` is used consistently across the
+library (arrays against what the arrays represent). Not started; a survey first, then a table for him. The redesign
+settled it for frames, tangents and cotangents only: a frame's `allclose` compares the cores, a tangent's the
+vectors (gauged first), a cotangent's the Riesz images; whether a base point's `allclose` should compare the point
+in any gauge was not settled. Evidence to start from: `survey/lane_A`, `lane_B`, `lane_C`, `lane_N`, `lane_O`
+(the decision that every runtime class has `allclose` and `corewise_equal`); and an equality audit of 585 candidate
+lines made before the redesign, in the archive at `design/lanes/M6_tests_examples_docs.md`, section 3.
 
 ## How far to trust the reports
 
 - The second round's verdicts come from tests that count what a person has to do (how many definitions to open,
   whether a helper is a mathematical unit or a fragment). They are the surveyors' reading; the orchestrating
   session read the cases the briefing quotes and not the rest.
-- "Checked" on a rewrite sketch means a surveyor ran it against the current function on the cases stated. None has
-  been through the test suite.
+- "Checked" on a rewrite sketch means a surveyor ran it against the function of 2026-12-08 on the cases stated. None
+  has been through the test suite, and the functions have changed since.
 - The static call-graph numbers (`survey2/helpers.csv`, `entry_fragmentation.csv`) undercount: they do not follow
   scan bodies, functions passed as values, or the engine's rules named by string.
 - **Disregard in the first round**: every argument from usage counts or from size, and the candidates listed as
   withdrawn. Its factual findings (duplicates, dead code, the test-suite survey in `survey/lane_K_tests.md`, the
   history of rulings in `survey/lane_O_history_decisions.md`) still stand.
-- **Disregard in the second round**: `R3`'s remarks that the engine's names "collide" with the paper's and that the
-  mapping is undocumented. The surveyor was pointed at the paper and at a stale docs page; the names follow the
-  grammar, now stated in `docs/sampling_variables.md`. Sketches in `R5` to `R7` that say "as the paper's" mean "as
-  the mathematics".
-- Paths under `/tmp/claude-1000/...` inside the reports are the session's scratch folder; the same files are in
+- **Disregard in the second round**: `R3`'s remarks that the engine's names "collide" with the paper's. The names
+  follow the grammar in `docs/sampling_variables.md`. Sketches in `R5` to `R7` that say "as the paper's" mean "as the
+  mathematics".
+- **Records only, since the redesign**: `survey/lane_B_frontend_frames_tangents.md` and
+  `survey2/R11_frames_tangents_geometry_inventory.md` describe classes that were replaced; the parts of `survey2/R2`,
+  `R10` and `survey/lane_C`, `lane_J` about frames, carriers, tails and the geometry classes likewise. The usage
+  census (`survey/lane_M`, `usage_census.csv`) and the line counts (`survey/functions.csv`) are out of date, and by
+  the aim above were never an argument.
+- Paths under `/tmp/claude-1000/...` inside the reports are a session's scratch folder; the same files are in
   `survey/` and `survey2/` here.
 
 ## The files
 
 | Path | What |
 |---|---|
-| `briefing.html` | the second report, for the maintainer; corrected after his reading |
+| `briefing.html` | the second report, for the maintainer; corrected after his reading. Its causes 1 and 2 (the point stored in the frame; boundary ranks) are what the redesign removed |
 | `readability_by_area.html` | its second page: each area's operations with a verdict |
-| `sampling_variable_types.html` | the review page for the types of the sampling variables (its three questions are answered; the result is in the library and in `docs/sampling_variables.md`) |
-| `design_point_frame_tangent.md` | the starting notes of the design session |
-| `design/` | the complete design of T1: `SPEC.md` (revision 5, the document to build from), `PLAN.html` (for review), the docstring guidelines on trial, and maps of the code in `lanes/` and `engine_graph/` |
-| `design/SEGMENTS_AND_ENVIRONMENTS.md` | the intended end state of the boundary work (a chain is a segment in an environment; tier 3) and the assumptions that must not be built in before it exists; `design/SEGMENT_VIEW.html` is the analysis the maintainer read; `design/build_notes.md` the record of the build; `design/BUILD_REPORT.html` the check-in after slice 8; `design/FINAL_REPORT.html` the report at its end; `design/IDEA_open_leg_leaves_for_part2.md` a question for Part 2 |
-| `redesign/` | the redesign proposal of 2026-12-11 and the maintainer's twelve decisions (`REDESIGN.md`, `REPORT.html`), merged into `design/SPEC.md`; the evidence in `scout/` |
-| `survey2/` | the second round: `BRIEF_ROUND2.md`, the twelve reports `R1` to `R12`, the call-graph measurements and the scripts behind the checks |
+| `survey2/` | the second round: `BRIEF_ROUND2.md`, the twelve reports `R1` to `R12`, the call-graph measurements, and the scripts behind the checks (written against the old names) |
 | `survey/` | the first round: `BRIEF_COMMON.md`, fifteen lane reports, the per-function measurements and the usage census |
-| `v1/` | the first report and its second page, superseded |
-
-Added 2026-12-11: the build of T1 was paused after its first slice and a redesign proposed
-(`redesign/REPORT.html`, `redesign/REDESIGN.md`), awaiting the maintainer's review. Four more wrong answers were found by
-its scouts, all from a closed boundary of size 1 assumed and not stated (`redesign/REDESIGN.md` section 8): the uniform
-`norm()` when the left boundary rank is above 1 (reachable by a user today); the uniform orthogonalization with gaps in
-an end mask; the center factors, lift factors and sharing companion on a frame with wide boundary legs; the dense
-ambient projection on a wide leg.
-
-Added 2026-12-11, for after the design of T1 is built: an audit of whether `allclose` is used consistently across the
-library (arrays against what the arrays represent). The design settles it for frames, tangents and cotangents only.
+| `dev/archive/simplification_redesign_2026-12-14/` | the redesign: specification, plan, build notes, reports, the decision record, the first report (`v1/`), the docstring trial |
+| `dev/graded_boundary_messages/` | the planned work on boundaries that grew out of the redesign |
+| `dev/names_after_the_redesign.md` | old names to new |
 
 ## To resume
 
-1. Read this file, then `survey2/BRIEF_ROUND2.md` for the standard, then `briefing.html`.
-2. The design of point, frame and tangent comes first: it is decided and merged into one specification
-   (`design/SPEC.md` revision 5, `design/PLAN.html`; 2026-12-12). **All ten slices are built (2026-12-14): `design/FINAL_REPORT.html`** is the
-   report, `design/build_notes.md` the record; the names in this file and in the surveys are those of before the
-   build ("variations" is now "coordinates"; `frame_variations_format.py` is `tangent_vectors.py`). The design
-   session's record is `design_point_frame_tangent.md`; the evidence is in `redesign/scout/`; `design/lanes/` and
-   `survey2/R11_frames_tangents_geometry_inventory.md` map the code for a replaced layout.
-3. Then the unanswered questions above, one at a time.
-4. Then step 4 of the plan: show two or three rewrites before doing more.
+1. Read this file, then `survey2/BRIEF_ROUND2.md` for the standard, then `briefing.html` with the names table
+   beside it.
+2. Put the questions above to the maintainer, one at a time, each standing on its own.
+3. Then step 4 of the plan: show two or three rewrites before doing more, re-read against the code as it is.

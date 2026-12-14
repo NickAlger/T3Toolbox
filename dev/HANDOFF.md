@@ -3,7 +3,9 @@
 _Rewritten 2026-12-06, at the consolidation of the refactor's notes. The handoff as it stood until then
 (the 2026.5.0 release record, three weeks of dated "resume here" blocks, the older backlog) is archived
 verbatim at `dev/archive/handoff_2026-12-05_pre-consolidation.md`; older ones are beside it. This file
-says where we are and what is next, and points to where the detail lives. Keep it to one screen or two._
+says where we are and what is next, and points to where the detail lives. Keep it to one screen or two. The entry for the
+simplification arc was rewritten on 2026-12-14, when the redesign of frames, tangents and geometries was closed
+out; the handoff as it stood just before is `dev/archive/handoff_2026-12-14_pre-closeout.md`._
 
 ## Where we are
 
@@ -22,87 +24,32 @@ says where we are and what is next, and points to where the detail lives. Keep i
   now `backend/base/corewise.py`; which module went where is the table in `dev/archive/backend_folders_2026-12-08/PLAN.md`.
   The documents in `dev/refactor/` and `CLAUDE.md` still write the old flat paths: read a folder into
   them. The CHANGELOG entry for the move belongs to the documentation slice, with the refactor's others.
-- **A simplification arc was opened on 2026-12-08, before P19** (the maintainer's request). **Start at
-  `dev/simplification/README.md`**: it says what was asked, what two survey rounds found, the maintainer's rulings,
-  what is open, the wrong answers found along the way, and how to resume. In brief: the first report minimized the
-  public surface and was corrected (absence of callers is not a reason to cut; code following a clean mathematical
-  specification is the simple code); the second report, `dev/simplification/briefing.html`, reads the internals by
-  that standard. Done in the library that day: the T4S paper's citations removed from the code; a new
-  `docs/sampling_variables.md` with the naming grammar, the definitions and the types; the types' legs declared in
-  the engine module and tested, with the docs page checked against them.
-- **The redesign of frame, base point, tangent, cotangent and geometry is built (2026-12-12 to 12-14): all ten
-  slices of `dev/simplification/design/PLAN.html`, reviewed, committed and pushed. The report for the maintainer is
-  `dev/simplification/design/FINAL_REPORT.html`** (what was built, an example, what looks different in the code, four
-  small decisions waiting for him, the calls he might have made differently, what was left). The record, slice by
-  slice, with every item for the changelog, is `dev/simplification/design/build_notes.md`. What a reader of older
-  notes needs to know: a frame holds orthonormal cores only and the point is passed as its centers `(Vc, Hc)`; the
-  classes are `T3Frame`, `T3BasePoint`, `T3Tangent`, `T3Cotangent` (in `tangent_vectors.py`; uniform twins in
-  `uniform_tangent_vectors.py`) and the corewise vectors (`corewise_vectors.py`); "coordinates" replaced
-  "variations"; `MANIFOLD`, `COREWISE` and `shared(geometry, s)` each serve both layers; the solver is plain CG on
-  the sandwiched system, two projections per iteration (the maintainer's decision); the sampling functions take
-  boundary data (tiers 1 and 2 of the segment view, below). `CLAUDE.md` still shows the names of before the arc.
-  A step that touches much ends with the full gate and the how-do-I guard, since the per-step selection misses
-  tests that scan source text. The principle is the maintainer's: layouts are algebraic
-  (chains of cores with consistent shapes, nothing more) and requirements are analytic (orthonormality, gauge,
-  boundary legs, minimal ranks), stated at the functions that need them; segments (cut and join) are added; boundary
-  vectors are keyword arguments of functions (`left_boundary=`, `right_boundary=`: default ones, `None` open).
-  - **The intended end state of the boundary work, not to be narrowed (the maintainer, 2026-12-13): a T3, a frame,
-    a tangent is a segment in an environment.** The caller of a function knows the rest of the network and supplies
-    what the function needs of it; with nothing supplied, the default is the chain closed with ones. Its complete
-    form ("tier 3") lets the sampling engine's entry take every incoming message at the two boundary bonds (plain,
-    dot, tilde, tilde-dot) and return every outgoing one. Slice 9 builds tiers 1 and 2 (open legs; closing vectors
-    with stack `C` and, in sampling, `W + C`); tier 3 is a design of its own after the arc and is **intended**, not
-    optional. **Read `docs/contributor/boundary_internals.md` before touching boundaries, frames' end cores or the
-    engine's starts** (the durable guidance), and for the design of tier 3
-    `dev/simplification/design/SEGMENTS_AND_ENVIRONMENTS.md`: its section 5 lists nine assumptions that are true for every caller today
-    and must not be built in (the first: applying a boundary vector by squashing it into the end cores; the
-    eighth: forcing boundary size 1, or squashing inside a function to make a caller work, which is not an
-    option). The history behind the warning is on that page.
-  - **For Part 2, to discuss (the maintainer, 2026-12-14):** how the input leaves meet an open leg in the sampling
-    engine, and whether an open leg should be extra sample axes or a leg letter in each step:
-    `dev/simplification/design/IDEA_open_leg_leaves_for_part2.md`. Performance choices are not settled by small
-    timings on a CPU.
-  - **An idea of the maintainer's, not yet thought through (2026-12-14): "PackedTensors".** The uniform frontend's
-    `probe` refuses an open right leg only because `PackedVectors` is `(d,) + lead + (N,)` with the mode axis last,
-    and the right leg comes after it. His thought: per-site data of arbitrary shape. What it would have to settle:
-    how the mode axis is located once axes may follow it (a static field); whether the trailing axes are the same
-    for every site or may be ragged too (the second overlaps with supercores and their masks); which consumers
-    accept trailing axes (a probe's result and seed) and which refuse them (the input vectors, a fit's data); the
-    name (`PackedVectors` is not in any release). To be worked through with him, as an interface change.
-  - **The closer of the build is written into the guide and the docs (2026-12-14), in wording the maintainer
-    approved** (`dev/simplification/design/PRINCIPLES.html` is the proposal as he read it): `CLAUDE.md` has a new
-    subsection "Objects, tiers and preconditions" and the names of after the arc; `docs/tiers_and_preconditions.md`
-    is the page for the two tables (the tiers; reason against check); `docs/contributor/numerical_contract_catalog.md`
-    has the cases where a function does the work itself and where it raises; `docs/contributor/boundary_internals.md`
-    holds the durable part of `SEGMENTS_AND_ENVIRONMENTS.md`, since nothing in the library may point into `dev/`.
-    The five steps of structure are called **tiers** (his word, 2026-12-14), since "layer" is the ragged or the
-    uniform representation. In the working notes of this arc "tier 1, 2, 3" also names the stages of the boundary
-    work; the docs use "tier" only for the five.
-  - **Read, in this order:** `dev/simplification/design/SPEC.md` (revision 5: the one document to build from);
-    `dev/simplification/design/PLAN.html` (the same for a human reader, with the build order of ten slices, the
-    risks, and every decision with its date); `dev/simplification/design_point_frame_tangent.md` (every decision
-    with its reason; long, read the last entries first).
-  - **Nothing in the design is open.** The six calls made while merging are settled (2026-12-12; first table of
-    `PLAN.html`). The last one changed the redesign's decision 5: `squash_tails` is the contraction of two closing
-    vectors into the cores that carry the tangent's legs, on a T3, a frame, a base point and a tangent.
-  - **What the design is, in brief:** every store keeps one core per site and environments stay on bonds (today's
-    shapes); the two "carrier" slots become genuine cores and the point's centers are separate data; the metric
-    functions need each boundary leg open or of size 1; frame, base point, tangent, cotangent and the corewise
-    vectors are separate classes; the Riesz map takes a covector only; the local model states the Newton system and
-    the solver applies the projections; one geometry object serves both layers; the shared manifold geometry
-    is a class of its own. `backend/algebra/` is not split (decided).
-  - **Evidence and maps:** `dev/simplification/redesign/` (the proposal `REDESIGN.md` and its report, now merged;
-    `scout/`: seven numerical checks, a classification of about 1,300 functions as algebraic, analytic or tool, the
-    46 functions that read the point through a carrier); `dev/simplification/design/lanes/` and `engine_graph/`
-    (maps of the code with `file:line`, written for a replaced layout).
-  - **Wrong answers:** those the arc found are fixed (the table in `design/BUILD_REPORT.html`); two expected
-    failures remain in the suite, one of them the uniform tangent at `d = 1`, unimplemented by the maintainer's ruling.
-  - **How the build was run:** slice by slice, one implementer per slice and a reviewer where a mistake would be a
-    wrong answer, a commit and push after each. Docstrings follow
-    `dev/simplification/design/DOCSTRING_GUIDELINES.md` (a trial scoped to this arc); a reviewer judges docstrings
-    by that page and its own judgement only; the briefs ask by name for tensor network diagrams in the class
-    docstrings of the frame, base point, tangent and cotangent.
-- **No building is under way.** The last building session (2026-12-07/08) was the first longer piece of
+- **A simplification arc was opened on 2026-12-08, before P19** (the maintainer's request), and its first and
+  largest candidate is built and closed out: **the redesign of frame, base point, tangent, cotangent and geometry
+  (ten slices, 2026-12-12 to 12-14; closed out 2026-12-14).** What it concluded is in the library's own documents:
+  `CLAUDE.md` ("Objects, tiers and preconditions"), `docs/tiers_and_preconditions.md`, `docs/boundary_legs.md`,
+  `docs/contributor/boundary_internals.md`, `docs/contributor/numerical_contract_catalog.md`. Its record (the
+  specification, the plan, the build notes, the reports) is archived whole at
+  `dev/archive/simplification_redesign_2026-12-14/`; `ARCHIVED.md` there says what is where. What it left to do was
+  carried to the place of the work it belongs to:
+
+  | What | Where |
+  |---|---|
+  | A reader of an older note needs the names of after the redesign ("coordinates" for "variations", `tangent_vectors.py`, `base_point`, `riesz`, one geometry for both layers) | `dev/names_after_the_redesign.md`; a line at the top of each older live plan points to it |
+  | The candidates of the simplification arc not yet acted on (T2 to T20), the maintainer's rulings, ten questions that wait for him, what the redesign left in the code, and the `allclose` audit he asked for next | `dev/simplification/README.md` |
+  | The planned work on graded boundary messages ("tier 3"): intended by the maintainer, not built, its place among the arcs not set. With it: the default environment (ones or open), an open right leg on the uniform probe, "PackedTensors", fitting an open tensor | `dev/graded_boundary_messages/README.md` |
+  | For P19: every changelog item of the ten slices, the wrong answers fixed, the upgrade note for custom geometries and oracles, the stale pages | `dev/refactor/P19_owed_by_the_redesign.md` |
+  | For Part 2: the leaves under an open leg, open legs as sample axes against leg letters, the costs accepted without measuring | `dev/refactor/IDEA_open_leg_leaves_for_part2.md`; `08_ROADMAP.md`, Part 2, "Inputs" |
+  | Nineteen wrong answers and false statements the arc found that are still open | `dev/howdoi/LIBRARY_FINDINGS.md`, the section dated 2026-12-14 |
+
+  Three things worth knowing before the next step. **The boundary:** read `docs/contributor/boundary_internals.md`
+  before touching boundary legs, a frame's end cores or the engine's sweep starts; forcing boundary size 1, or
+  closing a leg inside a function to make a caller work, has been refused by the maintainer many times. **The dry
+  port** (`dev/dry_port_t3polynomial/`, P18) was run before the redesign and relies on names that are gone; it is to
+  be rerun against the redesigned interface before it counts as a check. **One commit on the branch does not
+  import** (`61687421`: a notes commit swept in two staged file moves; the next commit completes it); the maintainer
+  chose to leave it, so a bisect should skip it.
+- **No building is under way.** The redesign above (2026-12-12 to 12-14) was the latest. The building session before it (2026-12-07/08) was the first longer piece of
   independent work: four slices, seven agents, one report, `dev/archive/process_2026-12-08/independent_arc_report.html`. Its four
   closing decisions were answered on 2026-12-08 (the report's last table). **Everything about the refactor is in `dev/refactor/`; start at
   `dev/refactor/README.md`.**
@@ -164,6 +111,10 @@ says where we are and what is next, and points to where the detail lives. Keep i
 
 ## Noticed and left alone
 
+_Written before the redesign of frames, tangents and geometries: the names and line numbers below are of
+2026-12-08 (`dev/names_after_the_redesign.md`). What that redesign noticed and left is in
+`dev/simplification/README.md` and `dev/howdoi/LIBRARY_FINDINGS.md`._
+
 Found during the documentation passes of 2026-12-06/07, outside what those passes were for. None is scheduled.
 What the slices of 2026-12-07/08 noticed and left is in their report (`dev/archive/process_2026-12-08/independent_arc_report.html`,
 "Noticed and left alone") and, for P17's checklist, in `dev/refactor/07_REMAINING_PART1.md`, section 4.
@@ -221,17 +172,19 @@ Not written, and each needs the maintainer:
 ## What is next, in order
 
 1. The maintainer reads `dev/refactor/` (and the story, `dev/refactor/story/index.html`).
-2. A session on how the work is done: orchestration, how agents get up to speed, how questions reach the
-   maintainer. Its factual ground is `dev/refactor/10_PROCESS.md`. The remaining Part 1 slices are not
-   started before it (the maintainer, 2026-12-05).
+2. (Done: the process work is finished, the maintainer, 2026-12-08.)
 3. The rest of Part 1: P19, then the check-in on `t3_corewise_frame` (`dev/refactor/07_REMAINING_PART1.md`,
    sections 6 and 7; its sections 3 and 4 say what the slices of 2026-12-07/08 left for P19). P19 is prose,
    names and conventions: work for a step-by-step session with the maintainer, not for independent work.
-   Before Part 2: T3Polynomial's dry port is `dev/dry_port_t3polynomial/` (its `NOTES.md` lists what the port
-   needs and what the new interface looks like from the consumer's side).
+   Before Part 2: T3Polynomial's dry port, `dev/dry_port_t3polynomial/`, is to be rerun: it was built on 2026-12-08,
+   before the redesign, and its script uses names that are gone (its `NOTES.md` lists what the port needs and what
+   the interface looked like from the consumer's side then).
 4. After Part 1 (`dev/refactor/08_ROADMAP.md`): fixes for the silent wrong answers found by the
    "How do I ...?" pages; the matcher arc, beginning with the `typ.Any` audit; Part 2 (performance); the
    backlog; a simplification pass; a full review; a release.
+5. From the simplification arc, with no place in that order yet (the maintainer's to set): the `allclose` audit he
+   asked for after the redesign; the ten questions and the remaining candidates of `dev/simplification/README.md`;
+   the graded boundary messages (`dev/graded_boundary_messages/`).
 
 ## Waiting on the maintainer
 
@@ -246,25 +199,9 @@ Not written, and each needs the maintainer:
 
   The first puts the fifteen archive tags on GitHub; two of them (`archive/p16-wip`, `archive/m2-wip`) exist
   nowhere else. The second deletes the side branches there: all fifteen are either merged or kept under a tag.
-- **`CLAUDE.md`.** Its "Current state" section still says the packing arc is planned and not built, and
-  points into `dev/graded_messages/`, which is now `dev/archive/graded_messages_2026-12-05/`. The
-  consolidation was confined to `dev/` and did not touch it. A replacement for that section's first
-  paragraph, if wanted before the documentation slice brings the whole file in line:
-
-  > **On the branch `graded-messages` (not on `main`, not released): the graded-messages refactor of the
-  > sampling layer.** Built: Part 1's slices P0 to P16, the jets (P4a to P4d), the data-metric arc (M0 to
-  > M5), the packing arc (K0 to K7; K0 is the old P20) and seven small pieces on 2026-12-05. Not built:
-  > the seed route for `c`, P17, P18, P19. **Start at `dev/refactor/README.md`** (the
-  > consolidated documents of 2026-12-06: overview, glossary, design, record, remaining work, roadmap,
-  > decisions, process); `dev/HANDOFF.md` is the short where-we-are. The earlier notes are archived at
-  > `dev/archive/graded_messages_2026-12-05/`. CI runs on the branch through the draft PR #26. Process
-  > rule (Nick, 2026-11-24): additions to the library go through the full review process (proposal,
-  > critic, implementation, review, gates); prototypes and drafts go in `dev/`. The rest of this section,
-  > and of this file, describes the released library; this file is brought in line with the refactor in
-  > its documentation slice (P19), not before.
-
-  The same file's routing section names `dev/OPEN_QUESTION_extension_surface.md` as the one open
-  question (the one on the masking method was answered on 2026-12-06 and is archived).
+- **From the simplification arc:** ten questions (`dev/simplification/README.md`, "Questions the maintainer has
+  not answered"), and whether the default environment of a boundary leg should be closed with ones or open
+  (`dev/graded_boundary_messages/README.md`).
 - **The open questions:** `dev/refactor/09_DECISIONS.md`, Part A (ordered by when an answer is needed; A1, A2
   and A3 were answered on 2026-12-07; A6, A7, A9 and A10 bear on P19).
 
@@ -276,6 +213,10 @@ Not written, and each needs the maintainer:
 | The gate script and its two helpers | `tools/` (moved 2026-12-07 from `dev/refactor/tools/`, which keeps the refactor's own tools) |
 | The "How do I ...?" pages' working notes (page ideas, library findings, wiring plan) | `dev/howdoi/` |
 | The matcher plan and the maintainer's rulings on it | `dev/validator/` |
+| The simplification arc: the candidates not yet acted on, both survey rounds | `dev/simplification/` |
+| The planned work on graded boundary messages | `dev/graded_boundary_messages/` |
+| Old names to new, after the redesign of frames, tangents and geometries | `dev/names_after_the_redesign.md` |
+| The record of that redesign | `dev/archive/simplification_redesign_2026-12-14/` |
 | Standing open questions | `dev/OPEN_QUESTION_extension_surface.md` |
 | The scope of the toolbox reference paper | `dev/paper_scope.md` |
 | The release gates, the machine rules, the environments, CI | `dev/refactor/10_PROCESS.md`, section 8 |

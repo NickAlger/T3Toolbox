@@ -1,5 +1,7 @@
 # Dry port of T3Polynomial (P18)
 
+_**Names:** written before the redesign of frames, tangents and geometries (built 2026-12-12 to 12-14). Where this page says "variations", `frame_variations_format`, `uniform_manifold`, `shared_geometry`, `T3Variations`, "carriers" or `project` on a geometry, read it through `../names_after_the_redesign.md`._
+
 T3Polynomial's main fit runs through this branch's interface, with neither repository changed:
 `dry_port.py` replaces two functions in its own process, by assignment, and runs T3Polynomial's two
 continuation ladders on its toy problem on `'ragged'`, `'uniform'` and `'uniform_jax'`. All checks pass;

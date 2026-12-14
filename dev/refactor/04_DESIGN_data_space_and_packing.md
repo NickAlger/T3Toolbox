@@ -1,5 +1,7 @@
 # 04 · Design: the data space, and how ragged and packed forms cross the layers
 
+_**Names:** written before the redesign of frames, tangents and geometries (built 2026-12-12 to 12-14). Where this page says "variations", `frame_variations_format`, `uniform_manifold`, `shared_geometry`, `T3Variations`, "carriers" or `project` on a geometry, read it through `../names_after_the_redesign.md`._
+
 ## Purpose
 
 T3Toolbox has two layers. The **ragged** layer holds an object as tuples of arrays of different shapes. The **uniform**

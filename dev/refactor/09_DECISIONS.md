@@ -1,5 +1,7 @@
 # 09 · Decisions: open questions, decisions to revisit, and the decisions in force
 
+_**Names:** written before the redesign of frames, tangents and geometries (built 2026-12-12 to 12-14). Where this page says "variations", `frame_variations_format`, `uniform_manifold`, `shared_geometry`, `T3Variations`, "carriers" or `project` on a geometry, read it through `../names_after_the_redesign.md`._
+
 ## Purpose
 
 The refactor's working notes hold more than 500 numbered decisions in five logs. Most do not say who made them or how

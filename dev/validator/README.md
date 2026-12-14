@@ -1,5 +1,7 @@
 # dev/validator
 
+_**Names:** written before the redesign of frames, tangents and geometries (built 2026-12-12 to 12-14). Where this page says "variations", `frame_variations_format`, `uniform_manifold`, `shared_geometry`, `T3Variations`, "carriers" or `project` on a geometry, read it through `../names_after_the_redesign.md`._
+
 A planning workspace (2026-12-03): a unified validator for the type information the signature comments carry.
 **Read `PLAN.md`, then `DECISIONS.md`.** Nothing here is library
 code, and nothing in `t3toolbox/`, `tests/` or `docs/` was changed by this work.

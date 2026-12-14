@@ -1,5 +1,7 @@
 # Whitepaper scope — the T3 algorithms & implementation reference
 
+_**Names:** written before the redesign of frames, tangents and geometries (built 2026-12-12 to 12-14). Where this page says "variations", `frame_variations_format`, `uniform_manifold`, `shared_geometry`, `T3Variations`, "carriers" or `project` on a geometry, read it through `names_after_the_redesign.md`._
+
 **Status:** working scope doc (2026-07-09). A living scaffold we annotate group-by-group as we decide
 what goes in the paper. Not a plan of record yet.
 

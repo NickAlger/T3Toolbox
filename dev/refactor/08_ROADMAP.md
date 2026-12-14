@@ -1,5 +1,7 @@
 # 08 · Roadmap: everything planned after Part 1, and the backlog
 
+_**Names:** written before the redesign of frames, tangents and geometries (built 2026-12-12 to 12-14). Where this page says "variations", `frame_variations_format`, `uniform_manifold`, `shared_geometry`, `T3Variations`, "carriers" or `project` on a geometry, read it through `../names_after_the_redesign.md`._
+
 ## Purpose
 
 Part 1 of the graded-messages refactor settles *what* the sampling layer computes: its names, interfaces and
@@ -646,6 +648,13 @@ consumer) and tune the new options, so every option must be usable without rewri
 - `dev/archive/bench_uniform_vs_ragged_2026-07-11_broken_on_branch.py`: broken on the branch (calls removed functions); a new benchmark is needed anyway.
 - P18's dry port of T3Polynomial (`07_REMAINING_PART1.md`): what lets T3Polynomial's own benchmark run on the branch.
 - `dev/howdoi/IDEA_traced_masks_for_part2.md` and `dev/howdoi/reviews/jit_recompile_scout.md` (4e).
+- `IDEA_open_leg_leaves_for_part2.md`, beside this file (added 2026-12-14, from the redesign of frames, tangents and
+  geometries): how the engine's input leaves meet an open boundary leg, whether an open leg should be extra sample
+  axes (every sweep times `r0 · rd`) or a leg letter in each step's contraction, and the other costs that redesign
+  accepted without measuring. The maintainer, 2026-12-14: not to be settled by a small timing on a CPU.
+- Vectorization over sites as an option for the user (item 1 below, row 5.3): the maintainer expects Part 2 to offer
+  it (2026-12-11), so today's sequential scan over sites is temporary, and engine drivers are better kept regular per
+  term meanwhile.
 - `dev/archive/OPEN_QUESTION_masking_mechanism_2026-12-06_resolved.md` (bears on 4c item 9 and 4e).
 
 ### The items

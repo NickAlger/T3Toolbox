@@ -1,5 +1,7 @@
 # The refactor: start here
 
+_**Names:** written before the redesign of frames, tangents and geometries (built 2026-12-12 to 12-14). Where this page says "variations", `frame_variations_format`, `uniform_manifold`, `shared_geometry`, `T3Variations`, "carriers" or `project` on a geometry, read it through `../names_after_the_redesign.md`._
+
 _Written 2026-12-05/06. Facts checked against commit `8530f679` on the branch `graded-messages`._
 
 ## What this folder is

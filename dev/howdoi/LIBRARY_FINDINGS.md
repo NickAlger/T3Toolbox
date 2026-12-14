@@ -1,5 +1,7 @@
 # Library behaviours found while writing the "How do I ...?" pages
 
+_**Names:** written before the redesign of frames, tangents and geometries (built 2026-12-12 to 12-14). Where this page says "variations", `frame_variations_format`, `uniform_manifold`, `shared_geometry`, `T3Variations`, "carriers" or `project` on a geometry, read it through `../names_after_the_redesign.md`._
+
 **Schedule (Nick's rulings, 2026-12-04):**
 
 - **After Part 1 of the graded-messages refactor, before the planned matcher/validator arc:** the
@@ -41,7 +43,7 @@ Both reproduce on the released library (`main`, 2026.5.0) and on the refactor he
 the writer of `docs/howdoi/checking.md`, reproduced independently by its critic, and reproduced a
 third time by hand. Neither raises or warns.
 
-_Both A and B are fixed (2026-12-12, slice 2b of `dev/simplification/design/PLAN.html`): the uniform orthogonalization
+_Both A and B are fixed (2026-12-12, slice 2b of the redesign, `dev/archive/simplification_redesign_2026-12-14/design/PLAN.html`): the uniform orthogonalization
 keeps its input end masks and the uniform norm closes the legs before orthogonalizing. Checked on A's input: `norm()`
 now equals the dense norm. The pages' squash-first advice was removed in the same change._
 
@@ -799,3 +801,49 @@ Mismatches between need and check, none decided:
 A check that accepts both gauges would cost the same as `tv_gauge_residual`. The two gauges are
 the ends of a family of "centre-k" gauges; all five at `d = 5` gave correct inner products. The
 library has no notion of this today.
+
+## Found by the simplification arc and the redesign of frames, tangents and geometries, and still open (recorded 2026-12-14)
+
+Lifted from that arc's notes when the redesign was closed out, so that they sit with the other findings. The arc's
+record is `dev/archive/simplification_redesign_2026-12-14/`; the surveys that found most of them are still live in
+`dev/simplification/survey2/` (written against the names of before the redesign: `dev/names_after_the_redesign.md`).
+None is scheduled. "Checked" means run or read against the library on 2026-12-14.
+
+**The redesign also fixed things on this page** without the page being revised: A and B above; item 32
+(`assume_orthogonal` with a boundary TT rank above 1 now raises on a wide closed leg); and anything that names
+`MANIFOLD.frame`, `UNIFORM_MANIFOLD`, `project` or a tangent's "variations" describes an interface that was replaced.
+Re-run an item before acting on it.
+
+### Wrong answers and wrong refusals
+
+| # | What | Where | Status |
+|---|---|---|---|
+| S1 | **A shared companion (`shared_data=`) computed at another base point of the same layer is accepted and gives a wrong answer** (7% in one case, 50% in another). It carries no identity; a cheap check is possible | the shared manifold geometry's members | open; found in the redesign's reviews |
+| S2 | `truncated_svd` floors the rank at 1, so a rank-0 cap does not give the zero tensor on the ragged layer (`t3svd(max_tt_ranks=(1, 0, 0, 1))` returns ranks `(1, 1, 1, 1)`), while it does on the uniform layer | `backend/base/linalg.py` | checked: still so. Tied to the maintainer's open question on rank 0 (`dev/simplification/README.md`, T3) |
+| S3 | With `alternate=False` the alignment loop can stop right after the truncating pass, which the user page and the math note say never happens | `backend/algebra/padded_frames.py`, the schedule | read: the stop is still tested after the truncating pass; the docs were not re-read |
+| S4 | `contract('XaY,XaY->', a, a)` raises as underdetermined although every split of the groups gives the same value | `backend/base/contractions.py` | checked: still raises |
+| S5 | `left_orthogonalize_tt_cores()` returns a tensor for which `is_left_orthogonal()` is False | `tucker_tensor_train.py` | checked: still so; whether the two mean different things was not looked into |
+| S6 | `T3Weights.is_consistent_with(x)` is False for a stacked tensor and unstacked weights, yet `t3_weighted_norm(x, W)` accepts the pair | `tucker_tensor_train.py`, `t3_operations.py` | not re-run; the code is unchanged |
+| S7 | The uniform orthogonal representation's `U` store differs between `jit` and eager (a legitimate other frame, probably a sign choice in an SVD), so frames made the two ways do not combine | `ufv_conversions.py` | open |
+| S8 | `adam` on the manifold gives different results on the two layers (relative 2e-3): its moments live in coordinates and the layers use different gauges | the optimizers | open |
+| S9 | In unsafe mode on a non-orthonormal start frame the Riesz map is not a projection, and re-applying it grows the residual (overflow warnings in one test) | `backend/optimization/optimizers.py` | open |
+| S10 | Rank continuation still reduces the old point to minimal ranks on a corewise geometry, which the optimizers no longer do for `x0` | `optimizers._padded_from` | open |
+
+### Messages, comments and statements that are false or unhelpful
+
+| # | What | Where | Status |
+|---|---|---|---|
+| S11 | Fourteen signature comments on the SVD functions state a per-singular-value cut ("removes singular values satisfying …"); the code uses the tail-Frobenius rule. Five rank bounds and two return shapes there are also wrong | `backend/base/linalg.py` | `truncated_svd`'s own comment is fixed; the other fourteen are not |
+| S12 | The regularizer's guard against a stacked point gives a reason that is no longer true; whether a regularizer on a stack can now work is not known | `backend/optimization/regularization.py`, `require_unstacked_for_regularizer` | open |
+| S13 | A `c` of the wrong shape to `probe_transpose` raises from inside the engine, naming an internal variable (`the held JtJp_seed[0] has shape …`) | the frame's transposes | checked: still so |
+| S14 | The message of the uniform `from_point` on a point with wide boundary legs speaks of minimal rank, not of the boundary | the uniform frontend | not re-checked |
+| S15 | The uniform tangent and `project_ambient` at `d = 1` are not implemented (the maintainer's ruling), and the error says little | `utv_operations.py` | open by decision; the message could improve |
+| S16 | `UT3Masks` and some `ut3_` docstrings still say masks are "canonically a prefix" | the uniform frontend and backend | open |
+
+### Not independent, or chosen by a stand-in
+
+| # | What | Where | Status |
+|---|---|---|---|
+| S17 | The dense reference calls the library's `dense_probe`, `dense_apply`, `dense_entries`, so it is not independent of what it checks | `backend/reference/sampling_definitions.py` | read: still so. Also candidate T16 of `dev/simplification/README.md` |
+| S18 | The safe-mode tolerance is chosen by "is this a jax array" as a stand-in for float32 | `safety.py` | read: still so |
+| S19 | The uniform manifold geometry in the backend reads masks from two places: `inner` from the masks the geometry object holds, `riesz`, `retract` and `lift` from the frame in the call. They agree on every path the optimizers reach; a direct backend caller who passes another frame gets them on different masks | `backend/optimization/geometry.py` | open; a check in the geometry, or `inner` taking the masks, would close it |

@@ -1,5 +1,7 @@
 # 02 · Glossary of the refactor
 
+_**Names:** written before the redesign of frames, tangents and geometries (built 2026-12-12 to 12-14). Where this page says "variations", `frame_variations_format`, `uniform_manifold`, `shared_geometry`, `T3Variations`, "carriers" or `project` on a geometry, read it through `../names_after_the_redesign.md`._
+
 ## Purpose
 
 The notes of the graded-messages refactor grew a private vocabulary: words for the way the work was run, words for

@@ -1,5 +1,7 @@
 # 07 · The work left in Part 1
 
+_**Names:** written before the redesign of frames, tangents and geometries (built 2026-12-12 to 12-14). Where this page says "variations", `frame_variations_format`, `uniform_manifold`, `shared_geometry`, `T3Variations`, "carriers" or `project` on a geometry, read it through `../names_after_the_redesign.md`._
+
 ## Purpose
 
 Part 1 of the graded-messages refactor rebuilds the library's sampling layer (`probe`, `apply`, `entries`, their
@@ -558,6 +560,12 @@ interface (S27 §4). P19 writes the release's record (CHANGELOG, upgrade notes f
 map), documents the new sampling layer (a page on the sampling variables, a tour example, a mathematical note,
 generated diagrams), and corrects every page, docstring and contributor note that the refactor made stale. `CLAUDE.md`
 says of itself that it is brought in line "in its documentation slice (P19), not before".
+
+**Added 2026-12-14.** The redesign of frames, tangents and geometries (built after this section was written) owes
+P19 a second batch: its changelog items slice by slice, the wrong answers it fixed, an upgrade note for custom
+geometries and oracles, and the pages it left stale. All of it is in `P19_owed_by_the_redesign.md`, beside this
+file. That redesign also brought the "Architecture" and "Errors and checks" parts of `CLAUDE.md` in line with the
+library, and moved the docstring guidelines to `docs/contributor/docstring_guidelines.md`.
 
 The governing rule of the new material (`TD` row 9.7, kept in the plan): each kind of fact has one source, and every
 other place is generated from it or tested against it.

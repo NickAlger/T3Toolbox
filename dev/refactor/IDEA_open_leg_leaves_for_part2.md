@@ -1,8 +1,9 @@
 # For Part 2: how the input leaves meet an open leg
 
-_A note to raise when Part 2 (performance) is planned. Written 2026-12-14 at the maintainer's request. Related notes
-for Part 2: `dev/howdoi/IDEA_traced_masks_for_part2.md` (no recompile when uniform ranks change), and the plan to
-offer vectorization over sites as a user option._
+_A note to raise when Part 2 (performance) is planned (`08_ROADMAP.md`, section 4). Written 2026-12-14 at the
+maintainer's request, in the redesign of frames, tangents and geometries; moved here when that work was closed out.
+Related notes for Part 2: `dev/howdoi/IDEA_traced_masks_for_part2.md` (no recompile when uniform ranks change), and
+the roadmap's item on sites scanned or vectorized._
 
 ## What is in the code
 
@@ -50,3 +51,21 @@ planned. The treatment of the leaves should be decided together with it, not sep
 
 The broadcast form is a few lines (the widening of the sample at the engine's entry; one line in
 `V_scatter_step`). Default calls (no open leg) are bitwise the same either way.
+
+## What else the redesign leaves for Part 2
+
+Choices made for correctness or for plainness, each with a cost that was accepted and not measured at scale. The
+maintainer's decision of 2026-12-14 on the leaves: leave the broadcast form in until Part 2.
+
+| Choice | Its cost |
+|---|---|
+| The engine does not skip the end step of a sweep (`mu[d]`, `nu[0]`), though a closed chain does not read it | one step in `d` per sweep |
+| The apply and entries value `z` runs `d + 1` `mu` steps | one more step |
+| On a frame, the probe value always goes through the Tucker centers | the route through the frame's last left core is gone |
+| The uniform engine reads the point's cores in the left padded width, and each uniform left width covers the right boundary leg | a wider left basis on tensors with a wide right leg |
+| Newton-CG applies the projection twice per iteration (the maintainer's decision: stability before a saved projection) | one more projection per CG iteration |
+| The rank members of frames and tensors keep no cache | `O(d)` integer arithmetic per call |
+
+**No conclusion about cost was drawn from the redesign.** Everything in it was run on small problems, in numpy, on
+a laptop CPU; jax and `jit` were covered by the dispatch tests only.
+

@@ -1,5 +1,7 @@
 # Shape patterns: one language, one matcher, one lint
 
+_**Names:** written before the redesign of frames, tangents and geometries (built 2026-12-12 to 12-14). Where this page says "variations", `frame_variations_format`, `uniform_manifold`, `shared_geometry`, `T3Variations`, "carriers" or `project` on a geometry, read it through `../names_after_the_redesign.md`._
+
 Revision 2, 2026-12-03, by Claude. It carries the maintainer's rulings of the same day (`DECISIONS.md`, rounds 1
 and 2); `PLAN_r1.md` is the first revision, kept for the reasoning behind points now decided and for the survey
 findings in full. Written from a read-only investigation; nothing in `t3toolbox/`, `tests/` or `docs/` was touched.
