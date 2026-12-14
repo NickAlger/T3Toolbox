@@ -735,3 +735,51 @@ tier 3 later.
 
 **The calls of the build:** accepted, "with the caveat that the calls related to boundaries are worth taking a
 second look at when we later do C". They are listed for that purpose in `SEGMENTS_AND_ENVIRONMENTS.md`, section 4.
+
+## Slice 9: sampling with boundary data and open legs (tiers 1 and 2) (2026-12-13)
+
+**For the changelog:**
+
+- The sampling methods take `left_boundary=`, `right_boundary=`: `'ones'`, a vector (`(r,)`, `C + (r,)`, or
+  `W + C + (r,)`, one per sample), or `None` for an open leg. On the tensor classes: `entries`, `apply`, `probe`,
+  the corewise tangents, transposes and Hessian products; on tangents: `probe`, `apply`, `entries`; on frames: the
+  three transposes; both layers. With an open leg a value gains the leg (left before the value's own axes, right
+  after) and a transpose's seed carries it; the blocks of `g`, `JtJp`, `Kp` and `f` keep their shapes.
+- The engine (`sampling_variables`) and the named entries take the two arguments. The boundary vector is the start
+  value of the plain sweeps; `mu[d]`, `nu[0]` are documented as the outgoing messages. In the rule language a start
+  is `'zeros'` or a product of named arguments; `b_left`, `b_right` are graph arguments.
+- Not offered: the ambient transposes take no boundary arguments (they involve no chain); the uniform frontend's
+  probe methods refuse an open right leg (their packed return type ends in the mode axis; the uniform backend
+  supports it); the oracle, the local model and the optimizers take none.
+- With an open leg the engine accepts held variables only for values and sums.
+- The dense reference takes the same arguments.
+
+**Checks:** default calls bitwise equal to before (3,816 arrays by the implementer; 1,133 by the reviewer, fits
+included). A reviewer's own dense ground truth agrees on about 1,000 cases: every boundary treatment at each end,
+stacks `C`, `K`, `W` (two axes), jets, uniform frames with gaps differing per stack element. Every engine
+variable's leg rule was checked by experiment against closed calls with unit boundary vectors: 24 names carry a
+leg, 20 sum it, and the 10 read at index 0 are bitwise constant along it. Across a cut: the whole's `apply` and
+`entries` from the pieces' open results and from one piece's outgoing `mu` or `nu` fed to the other as a
+per-sample vector; the blocks of `g` in rounds; a tangent varying in both pieces from the pieces' block transfer
+matrices; both layers. Under `jit` one trace serves three different boundary vectors (the vector is an operand).
+
+**The nine assumptions of `SEGMENTS_AND_ENVIRONMENTS.md` section 5:** none is built in (reviewer). Recorded there
+already and unchanged: the point's last center in `G` and in the apply `z` (3), and the seed entering on the right
+(7).
+
+**What tier 3 will have to change in this build** (the implementer): starts become sums (the apply seed start is
+`seed · b_right` plus a tilde partner); partner arguments with masks in the other basis; a conversion for held
+chains under open legs; the public tilde chains' contraction of the legs they do not carry is the
+seed-carries-both convention and may want restating once partners exist.
+
+**For the maintainer:** allowing an open right leg on the uniform frontend's probe methods needs either a bare
+array as the return there (the return type would depend on an argument) or a `PackedVectors` that can carry axes
+after the mode axis.
+
+**Calls made:**
+
+| Call | Alternative |
+|---|---|
+| An open leg runs as extra sample axes; a leg a variable does not carry is summed (tilde variables, blocks) or read at index 0 (plain and dot variables) | a leg letter in each of about 92 step strings: cost `r0` on left sweeps and `rd` on right ones where this costs `r0 · rd` on all; internal, for Part 2 |
+| The same position rule (left before a variable's own axes, right after) on every engine variable that carries a leg, not only the public values | |
+| `y` and the full weight with open legs have the legs' exact sizes | allow size 1 there, as for `W` and `C` |
