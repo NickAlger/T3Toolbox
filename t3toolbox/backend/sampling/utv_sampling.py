@@ -18,6 +18,12 @@ frontend's ``PackedVectors``, which carries them and is checked.
 These are the bare Jacobian ``𝒥`` (no gauge projector ``Π``) and its transpose ``𝒥ᵀ``. The transposes attach the
 result tangent's variation masks (the frame's gauge masks over the new tangent stack) and **re-mask their
 output** with them (the real block is unchanged bit for bit).
+
+Every function here that calls the engine takes ``left_boundary=`` and ``right_boundary=``, the environment's data at
+the two end bonds of the chain (:doc:`/boundary_legs`, "Sampling"): ``'ones'`` (the default), a vector of the leg's
+size (one for all, one per base point ``C + (r,)``, or one per sample ``W + C + (r,)``), or ``None``, the leg open.
+In the shapes, ``[(r0,)]`` and ``[(rd,)]`` are the open legs, present only where that leg is open: the left one before
+a value's own axes, the right one after. A transpose's ``c`` carries them, and its blocks contract them.
 """
 import typing as typ
 
@@ -42,14 +48,18 @@ def utv_probe(
         variations:        typ.Tuple,                    # X, uniform variations .data: (V, H) read, the frame's masks
         ww:                NDArray,                      # input jets: P_in_i⊗V_i, packed (d,)+F_in+W+(N,)
         order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
-) -> NDArray:                               # Jp: P⊗V_i*, packed (d,)+F+W+K+C+(N,)
+
+        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
+) -> NDArray:                               # Jp: P⊗V_i*, packed (d,)+F+W+K+C+[(r0,)]+(N,)+[(rd,)]
     """The uniform twin of :py:func:`~t3toolbox.backend.sampling.probing.tv_probe` (the bare ``J``, no gauge projector): one
     call of the engine on the frame wanting ``Jp``. Only ``variations[:2]`` is read, masked by the FRAME's masks (a
     uniform tangent's variation masks are derived from its frame's; their own are not read). ``ww`` is packed, and
     so is the result."""
     sampling_variables._require_layout(frame, 'uniform', 'utv_probe', 'probing.tv_probe')
     (Jp,) = sampling_variables.sampling_variables('probe', frame, ww, ('Jp',), order=order,
-                                                   variations=tuple(variations[:2]))
+                                                   variations=tuple(variations[:2]),
+                                                   left_boundary=left_boundary, right_boundary=right_boundary)
     return Jp
 
 
@@ -59,13 +69,17 @@ def utv_apply(
         variations:        typ.Tuple,                    # X, uniform variations .data: (V, H) read, the frame's masks
         ww:                NDArray,                      # input jets: P_in_i⊗V_i, packed (d,)+F_in+W+(N,)
         order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
-) -> NDArray:                               # Jp: P, shape=F+W+K+C
+
+        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
+) -> NDArray:                               # Jp: P, shape=F+W+K+C+[(r0,)]+[(rd,)]
     """The uniform twin of :py:func:`~t3toolbox.backend.sampling.apply.tv_apply` (the bare ``J``, no gauge projector): one
     call of the engine on the frame wanting ``Jp``. Only ``variations[:2]`` is read, masked by the FRAME's masks (a
     uniform tangent's variation masks are derived from its frame's; their own are not read)."""
     sampling_variables._require_layout(frame, 'uniform', 'utv_apply', 'apply.tv_apply')
     (Jp,) = sampling_variables.sampling_variables('apply', frame, ww, ('Jp',), order=order,
-                                                   variations=tuple(variations[:2]))
+                                                   variations=tuple(variations[:2]),
+                                                   left_boundary=left_boundary, right_boundary=right_boundary)
     return Jp
 
 
@@ -74,13 +88,17 @@ def utv_entries(
                                                          #   stack C
         variations:        typ.Tuple,                    # X, uniform variations .data: (V, H) read, the frame's masks
         index:             NDArray,                      # index^d, packed (d,)+W, an integer dtype (not bool)
-) -> NDArray:                               # Jp: ℝ, shape=W+K+C
+
+        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
+) -> NDArray:                               # Jp: ℝ, shape=W+K+C+[(r0,)]+[(rd,)]
     """The uniform twin of :py:func:`~t3toolbox.backend.sampling.entries.tv_entries` (the bare ``J``, no gauge projector):
     one call of the engine on the frame wanting ``Jp``. Only ``variations[:2]`` is read, masked by the FRAME's masks
     (a uniform tangent's variation masks are derived from its frame's; their own are not read)."""
     sampling_variables._require_layout(frame, 'uniform', 'utv_entries', 'entries.tv_entries')
     (Jp,) = sampling_variables.sampling_variables('entries', frame, index, ('Jp',),
-                                                   variations=tuple(variations[:2]))
+                                                   variations=tuple(variations[:2]),
+                                                   left_boundary=left_boundary, right_boundary=right_boundary)
     return Jp
 
 
@@ -115,9 +133,12 @@ def utv_probe_transpose(
         frame:             typ.Tuple,                    # the base point: UT3Frame .data (D, U, L, R, shape, masks),
                                                          #   stack C
         ww:                NDArray,                      # input jets: P_in_i⊗V_i, packed (d,)+F_in+W+(N,)
-        c:                 NDArray,                      # P*⊗V_i, packed (d,)+F+W+[K]+C+(N,)
+        c:                 NDArray,                      # P*⊗V_i, packed (d,)+F+W+[K]+C+[(r0,)]+(N,)+[(rd,)]
         order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
         sum_over_samples:  bool = True,                  # False: W joins the stack, W+K+C
+
+        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
 ):  # -> X*: uniform variations .data (V_tilde, H_tilde, shape, masks); stack K_new + C
     """The uniform twin of :py:func:`~t3toolbox.backend.sampling.probing.tv_probe_transpose` (the bare ``J^T``, no gauge
     projector; ``c`` an element of ``Y``, with no metric, as there): the engine's ``JtJp`` with the flip of ``c``
@@ -127,7 +148,9 @@ def utv_probe_transpose(
     sampling_variables._require_layout(frame, 'uniform', 'utv_probe_transpose', 'probing.tv_probe_transpose')
     held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, 1))
     ((V_tilde, H_tilde),) = sampling_variables.sampling_variables('probe', frame, ww, ('JtJp',), order=order, held=held,
-                                                                   sum_over_samples=sum_over_samples)
+                                                                   sum_over_samples=sum_over_samples,
+                                                                   left_boundary=left_boundary,
+                                                                   right_boundary=right_boundary)
     return _remasked_transpose_output(frame, V_tilde, H_tilde)
 
 
@@ -135,9 +158,12 @@ def utv_apply_transpose(
         frame:             typ.Tuple,                    # the base point: UT3Frame .data (D, U, L, R, shape, masks),
                                                          #   stack C
         ww:                NDArray,                      # input jets: P_in_i⊗V_i, packed (d,)+F_in+W+(N,)
-        c:                 NDArray,                      # P*, shape=F+W+[K]+C
+        c:                 NDArray,                      # P*, shape=F+W+[K]+C+[(r0,)]+[(rd,)]
         order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
         sum_over_samples:  bool = True,                  # False: W joins the stack, W+K+C
+
+        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
 ):  # -> X*: uniform variations .data (V_tilde, H_tilde, shape, masks); stack K_new + C
     """The uniform twin of :py:func:`~t3toolbox.backend.sampling.apply.tv_apply_transpose` (the bare ``J^T``, no gauge projector;
     ``c`` an element of ``Y``, with no metric, as there): the engine's ``JtJp`` with the flip of ``c``
@@ -147,7 +173,9 @@ def utv_apply_transpose(
     sampling_variables._require_layout(frame, 'uniform', 'utv_apply_transpose', 'apply.tv_apply_transpose')
     held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, 0))
     ((V_tilde, H_tilde),) = sampling_variables.sampling_variables('apply', frame, ww, ('JtJp',), order=order, held=held,
-                                                                   sum_over_samples=sum_over_samples)
+                                                                   sum_over_samples=sum_over_samples,
+                                                                   left_boundary=left_boundary,
+                                                                   right_boundary=right_boundary)
     return _remasked_transpose_output(frame, V_tilde, H_tilde)
 
 
@@ -155,8 +183,11 @@ def utv_entries_transpose(
         frame:             typ.Tuple,                    # the base point: UT3Frame .data (D, U, L, R, shape, masks),
                                                          #   stack C
         index:             NDArray,                      # index^d, packed (d,)+W, an integer dtype (not bool)
-        c:                 NDArray,                      # ℝ, shape=W+[K]+C
+        c:                 NDArray,                      # ℝ, shape=W+[K]+C+[(r0,)]+[(rd,)]
         sum_over_samples:  bool = True,                  # False: W joins the stack, W+K+C
+
+        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
 ):  # -> X*: uniform variations .data (V_tilde, H_tilde, shape, masks); stack K_new + C
     """The uniform twin of :py:func:`~t3toolbox.backend.sampling.entries.tv_entries_transpose` (the bare ``J^T``, no gauge
     projector; ``c`` an element of ``Y``, with no metric, as there): the engine's ``JtJp`` with ``c`` held as its seed,
@@ -166,6 +197,8 @@ def utv_entries_transpose(
     sampling_variables._require_layout(frame, 'uniform', 'utv_entries_transpose', 'entries.tv_entries_transpose')
     held = sampling_variables.HeldVariables(JtJp_seed=c)     # no jet axes: c is its own flip
     ((V_tilde, H_tilde),) = sampling_variables.sampling_variables('entries', frame, index, ('JtJp',), held=held,
-                                                                   sum_over_samples=sum_over_samples)
+                                                                   sum_over_samples=sum_over_samples,
+                                                                   left_boundary=left_boundary,
+                                                                   right_boundary=right_boundary)
     return _remasked_transpose_output(frame, V_tilde, H_tilde)
 

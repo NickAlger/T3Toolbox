@@ -602,12 +602,19 @@ class UT3Frame(common.ExplicitEquality):
     # ------------------------------------------------------------- the sampling transposes
     def probe_transpose(
             self,
-            ww:                ut3.PackedVectors,          # input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,), mode_sizes=self.shape
-            c:                 ut3.PackedVectors,          # P*⊗V_i, (d,)+F+W+[K]+C+(N,), mode_sizes=self.shape
+            ww:                ut3.PackedVectors,          # input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,),
+                                                           #   mode_sizes=self.shape
+            c:                 ut3.PackedVectors,          # P*⊗V_i, (d,)+F+W+[K]+C+[(r0,)]+(N,), mode_sizes=self.shape
             order:             typ.Tuple[int, ...] = (),   # the jet shape; F=tuple(n+1 for n in order)
             sum_over_samples:  bool = True,                # False: keep the sample stack W
+
+            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
     ) -> 'UT3Cotangent':                                   # stack [W]+[K] over C
         """The transpose ``Jᵀ c`` of :py:meth:`UT3Tangent.probe` at this frame: a covector.
+
+        With a boundary leg open, ``c`` carries it as the value does, and the result contracts it; a closed leg takes
+        its vector as the value does. See :doc:`/boundary_legs`.
 
         The uniform twin of :py:meth:`T3Frame.probe_transpose <t3toolbox.frame_variations_format.T3Frame.probe_transpose>`:
         ``(Jᵀ c).pair(v) = Σ <c_i, (J v)_i>`` for every tangent ``v`` at this frame. ``ww`` and ``c`` are
@@ -631,37 +638,48 @@ class UT3Frame(common.ExplicitEquality):
         >>> print(type(g).__name__, bool(np.isclose(lhs, g.pair(v))))
         UT3Cotangent True
         """
+        ut3._require_right_leg_closed(right_boundary, 'UT3Frame.probe_transpose')
         ww = ut3._require_packed(ww, 'ww', 'UT3Frame.probe_transpose', 'the frame', self.shape, self.N, order)
         c = ut3._require_packed(c, 'c', 'UT3Frame.probe_transpose', 'the frame', self.shape, self.N)
-        vd = utv_sampling.utv_probe_transpose(self.data, ww, c, order=order, sum_over_samples=sum_over_samples)
+        vd = utv_sampling.utv_probe_transpose(self.data, ww, c, order=order, sum_over_samples=sum_over_samples,
+                                              left_boundary=left_boundary, right_boundary=right_boundary)
         return UT3Cotangent(self, tuple(vd[:2]))
 
     def apply_transpose(
             self,
-            ww:                ut3.PackedVectors,          # input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,), mode_sizes=self.shape
-            c:                 NDArray,                    # P*, shape=F+W+[K]+C
+            ww:                ut3.PackedVectors,          # input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,),
+                                                           #   mode_sizes=self.shape
+            c:                 NDArray,                    # P*, shape=F+W+[K]+C+[(r0,)]+[(rd,)]
             order:             typ.Tuple[int, ...] = (),   # the jet shape; F=tuple(n+1 for n in order)
             sum_over_samples:  bool = True,                # False: keep the sample stack W
+
+            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
     ) -> 'UT3Cotangent':                                   # stack [W]+[K] over C
         """The transpose ``Jᵀ c`` of :py:meth:`UT3Tangent.apply` at this frame: a covector,
         ``(Jᵀ c).pair(v) = Σ c · v.apply(ww)``. As :py:meth:`probe_transpose`."""
         ww = ut3._require_packed(ww, 'ww', 'UT3Frame.apply_transpose', 'the frame', self.shape, self.N, order)
         c = ut3._require_no_edge(c, 'c', 'UT3Frame.apply_transpose')
-        vd = utv_sampling.utv_apply_transpose(self.data, ww, c, order=order, sum_over_samples=sum_over_samples)
+        vd = utv_sampling.utv_apply_transpose(self.data, ww, c, order=order, sum_over_samples=sum_over_samples,
+                                              left_boundary=left_boundary, right_boundary=right_boundary)
         return UT3Cotangent(self, tuple(vd[:2]))
 
     def entries_transpose(
             self,
             index:             NDArray,                    # shape=(d,)+W, an integer dtype (not bool): one array
-            c:                 NDArray,                    # shape=W+[K]+C
+            c:                 NDArray,                    # shape=W+[K]+C+[(r0,)]+[(rd,)]
             sum_over_samples:  bool = True,                # False: keep the sample stack W
+
+            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
     ) -> 'UT3Cotangent':                                   # stack [W]+[K] over C
         """The transpose ``Jᵀ c`` of :py:meth:`UT3Tangent.entries` at this frame: a covector,
         ``(Jᵀ c).pair(v) = Σ c · v.entries(index)``. ``index`` is one integer array, as for
         :py:meth:`UT3Tangent.entries`."""
         index = ut3._require_index_array(index, 'UT3Frame.entries_transpose')
         c = ut3._require_no_edge(c, 'c', 'UT3Frame.entries_transpose')
-        vd = utv_sampling.utv_entries_transpose(self.data, index, c, sum_over_samples=sum_over_samples)
+        vd = utv_sampling.utv_entries_transpose(self.data, index, c, sum_over_samples=sum_over_samples,
+                                                left_boundary=left_boundary, right_boundary=right_boundary)
         return UT3Cotangent(self, tuple(vd[:2]))
 
 
@@ -1615,14 +1633,24 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
     # ---- sampling -------------------------------------------------------------------------------------------------
     def probe(
             self,
-            ww:     ut3.PackedVectors,          # input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,), mode_sizes=self.shape
-            order:  typ.Tuple[int, ...] = (),   # the jet shape; F=tuple(n+1 for n in order)
-    ) -> ut3.PackedVectors:                     # J v: P⊗V_i*, (d,)+F+W+K+C+(N,), mode_sizes=self.shape
+            ww:                ut3.PackedVectors,          # input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,),
+                                                           #   mode_sizes=self.shape
+            order:             typ.Tuple[int, ...] = (),   # the jet shape; F=tuple(n+1 for n in order)
+
+            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
+    ) -> ut3.PackedVectors:                     # J v: P⊗V_i*, (d,)+F+W+K+C+[(r0,)]+(N,), mode_sizes=self.shape
         """Probe the vector's tensor (``J v``): the uniform twin of
         :py:meth:`T3Tangent.probe <t3toolbox.frame_variations_format.T3Tangent.probe>`, with ``ww`` and the result
         :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors` of this tangent's mode sizes and its frame's
         ``N``. ``ww`` is refused as in :py:meth:`~t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.probe`.
         The adjoint is :py:meth:`UT3Frame.probe_transpose`.
+
+        The boundary legs are closed with ones (the default), with a given vector (one per stack element, or one per
+        sample), or left open (``None``): an open left leg is an axis of the result before the mode edge. The right
+        leg cannot be open here (a ``ValueError``): a :py:class:`~.PackedVectors` keeps the edge last, and the leg
+        would follow it; the backend's :py:func:`~t3toolbox.backend.sampling.ut3_sampling.ut3_probe` returns it. See
+        :doc:`/boundary_legs`.
 
         Examples
         --------
@@ -1640,15 +1668,20 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         >>> print(bool(np.allclose(zz.unpack()[0], np.einsum('ijk,wj,wk->wi', v.to_dense(), ww[1], ww[2]))))
         True
         """
+        ut3._require_right_leg_closed(right_boundary, 'UT3Tangent.probe')
         ww = ut3._require_packed(ww, 'ww', 'UT3Tangent.probe', 'this tangent', self.shape, self.frame.N, order)
-        z = utv_sampling.utv_probe(self.frame.data, self.coordinates, ww, order=order)
+        z = utv_sampling.utv_probe(self.frame.data, self.coordinates, ww, order=order,
+                                   left_boundary=left_boundary, right_boundary=right_boundary)
         return ut3.PackedVectors(z, self.shape)
 
     def apply(
             self,
-            ww:     ut3.PackedVectors,          # input jets: as in probe
-            order:  typ.Tuple[int, ...] = (),   # the jet shape; F=tuple(n+1 for n in order)
-    ) -> NDArray:                               # J v: P, shape=F+W+K+C
+            ww:                ut3.PackedVectors,          # input jets: as in probe
+            order:             typ.Tuple[int, ...] = (),   # the jet shape; F=tuple(n+1 for n in order)
+
+            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
+    ) -> NDArray:                               # J v: P, shape=F+W+K+C+[(r0,)]+[(rd,)]
         """Contract the vector's tensor with ``ww`` in every mode (``J v``); stacked ``W + K + C``. The uniform twin
         of :py:meth:`T3Tangent.apply <t3toolbox.frame_variations_format.T3Tangent.apply>`, ``ww`` packed as for
         :py:meth:`probe`. The adjoint is :py:meth:`UT3Frame.apply_transpose`.
@@ -1667,12 +1700,16 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         True
         """
         ww = ut3._require_packed(ww, 'ww', 'UT3Tangent.apply', 'this tangent', self.shape, self.frame.N, order)
-        return utv_sampling.utv_apply(self.frame.data, self.coordinates, ww, order=order)
+        return utv_sampling.utv_apply(self.frame.data, self.coordinates, ww, order=order,
+                                      left_boundary=left_boundary, right_boundary=right_boundary)
 
     def entries(
             self,
-            index:  NDArray,                    # shape=(d,)+W, an integer dtype (not bool): one array
-    ) -> NDArray:                               # J v: ℝ, shape=W+K+C
+            index:             NDArray,                    # shape=(d,)+W, an integer dtype (not bool): one array
+
+            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
+    ) -> NDArray:                               # J v: ℝ, shape=W+K+C+[(r0,)]+[(rd,)]
         """Entries of the vector's tensor at ``index`` (one integer array ``(d,) + W``, as for
         :py:meth:`~t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.entries`), without forming it. The
         adjoint is :py:meth:`UT3Frame.entries_transpose`.
@@ -1690,7 +1727,8 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         True
         """
         index = ut3._require_index_array(index, 'UT3Tangent.entries')
-        return utv_sampling.utv_entries(self.frame.data, self.coordinates, index)
+        return utv_sampling.utv_entries(self.frame.data, self.coordinates, index,
+                                        left_boundary=left_boundary, right_boundary=right_boundary)
 
     # ---- padded frames --------------------------------------------------------------------------------------------
     def align_padded(

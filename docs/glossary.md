@@ -19,6 +19,10 @@ different pages are collected at the end, in [Symbols](#symbols).
   whose result depends on them takes `left_boundary=` and `right_boundary=`: closed with ones (the default), closed
   with a given vector, or open (`None`). The metric and the gauge of a frame need each leg open or of size 1.
   [Boundary legs](boundary_legs.md)
+- **boundary data** (also: the environment's data; `left_boundary=`, `right_boundary=`). What the
+  environment contributes at a boundary bond, given as arguments. The sampling engine takes its plain
+  member, a vector on each end bond (`b_left`, `b_right`; one per base point or one per sample), as the start of its
+  plain sweeps; `'ones'` is the chain closed with ones and `None` the leg open. [Sampling](boundary_legs.md#sampling)
 - **central core** (also: central Tucker core; `C` in the `t3m` page). The `n0 × … × n(d-1)` core tensor of the Tucker
   decomposition, which a T3 stores as a tensor train. Never called a "Tucker core" here.
   [What there is to truncate](t3m_methods.md#what-there-is-to-truncate)
@@ -42,6 +46,10 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **edge weights** (`T3Weights`, `UT3Weights`; also: weighted layer, `weights`). One diagonal per Tucker edge (`d`) and
   per TT bond (`d+1`), the layout `t3svd`'s singular values come in. Unrelated to the residual weight `weight=`.
   [Edge weighting](weighting.md)
+- **environment** (also: the rest of the network). What a chain, read as a segment of a larger network, is joined to
+  at its two boundary bonds. The caller knows it and supplies what a function needs of it, its
+  boundary data; with nothing supplied the chain is closed with ones. A sampled chain's far entries
+  `mu[d]` and `nu[0]` are what it contributes to a neighbour's environment. [Sampling](boundary_legs.md#sampling)
 - **equivalence contract** (also: uniform equivalence contract). `to_uniform → op → to_ragged` equals the ragged op on
   the real slots; padding is don't-care. Gauge-carrying ops agree only up to gauge. A small number of operations are
   exceptions, most notably the alignment, whose two layers agree only if its fixed-point iteration runs to convergence

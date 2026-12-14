@@ -3527,12 +3527,19 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     def entries(
             self,
-            index:  typ.Sequence[typ.Union[     # index^d: len=d, elm_shape=W, an integer dtype (not bool), one W
-                        NDArray,                #   exactly (not broadcast); a member is an array, an integer or a
-                        numbers.Integral,       #   (nested) list of integers
-                        typ.Sequence]],
-    ) -> NDArray:                               # z: ℝ, shape=W+C
+            index:             typ.Sequence[typ.Union[     # index^d: len=d, elm_shape=W, an integer dtype (not
+                                   NDArray,                #   bool), one W exactly (not broadcast); a member is an
+                                   numbers.Integral,       #   array, an integer or a (nested) list of integers
+                                   typ.Sequence]],
+
+            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
+    ) -> NDArray:                               # z: ℝ, shape=W+C+[(r0,)]+[(rd,)]
         '''Compute an entry (or multiple entries) of a Tucker tensor train.
+
+        The boundary legs are closed with ones (the default), with a given vector (one per stack element, or one per
+        sample), or left open (``None``): an open leg is an axis of the result, the left one before the value's own axes
+        and the right one after. See :doc:`/boundary_legs`.
 
         This is the entry of the ``N0 x ... x N(d-1)`` tensor *represented* by the
         Tucker tensor train, even though this dense tensor is never formed.
@@ -3670,14 +3677,21 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> jax.config.update("jax_enable_x64", False)  # restore the default (no leak into later doctests)
         '''
         packing.check_index(index, self.shape)
-        return entries.t3_entries(self.data, index)
+        return entries.t3_entries(self.data, index, left_boundary=left_boundary, right_boundary=right_boundary)
 
     def apply(
             self,
-            ww:     Sequence[NDArray],          # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
-            order:  Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
-    ) -> NDArray:                               # z: P, shape=F+W+C
+            ww:                Sequence[NDArray],          # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+            order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
+
+            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
+    ) -> NDArray:                               # z: P, shape=F+W+C+[(r0,)]+[(rd,)]
         '''Contract a Tucker tensor train with vectors in all indices.
+
+        The boundary legs are closed with ones (the default), with a given vector (one per stack element, or one per
+        sample), or left open (``None``): an open leg is an axis of the result, the left one before the value's own axes
+        and the right one after. See :doc:`/boundary_legs`.
 
         Parameters
         ----------
@@ -3767,14 +3781,21 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> jax.config.update("jax_enable_x64", False)  # restore the default (no leak into later doctests)
         '''
         packing.check_vectors(ww, order, self.shape)
-        return apply.t3_apply(self.data, ww, order=order)
+        return apply.t3_apply(self.data, ww, order=order, left_boundary=left_boundary, right_boundary=right_boundary)
 
     def probe(
             self,
-            ww:     Sequence[NDArray],          # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
-            order:  Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
-    ) -> Tuple[NDArray, ...]:                   # z: P⊗V_i*, len=d, elm_shape=F+W+C+(Ni,)
+            ww:                Sequence[NDArray],          # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+            order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
+
+            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
+    ) -> Tuple[NDArray, ...]:                   # z: P⊗V_i*, len=d, elm_shape=F+W+C+[(r0,)]+(Ni,)+[(rd,)]
         """Probe a TuckerTensorTrain.
+
+        The boundary legs are closed with ones (the default), with a given vector (one per stack element, or one per
+        sample), or left open (``None``): an open leg is an axis of the result, the left one before the value's own axes
+        and the right one after. See :doc:`/boundary_legs`.
 
         Parameters
         ----------
@@ -3874,7 +3895,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         (2, 7, 4) (2, 7, 4) False
         """
         packing.check_vectors(ww, order, self.shape)
-        return probing.t3_probe(self.data, ww, order=order)
+        return probing.t3_probe(self.data, ww, order=order, left_boundary=left_boundary, right_boundary=right_boundary)
 
     @staticmethod
     def probe_ambient_transpose(
@@ -3944,12 +3965,18 @@ class TuckerTensorTrain(common.ExplicitEquality):
     def probe_corewise_transpose(
             self,
             ww:                Sequence[NDArray],          # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
-            c:                 Sequence[NDArray],          # P*⊗V_i, len=d, elm_shape=F+W+[K]+C+(Ni,)
+            c:                 Sequence[NDArray],          # P*⊗V_i, len=d, elm_shape=F+W+[K]+C+[(r0,)]+(Ni,)+[(rd,)]
             order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
             sum_over_samples:  bool = True,                # False: W joins the stack
+
+            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
     ) -> 'cv.T3CorewiseCotangent':                         # X*, stack [W]+[K]+C
         """Corewise (non-manifold) transpose of :py:meth:`probe`: the derivative of ``⟨c, self.probe(ww)⟩`` in this
         tensor's cores, a covector of the core space.
+
+        With a boundary leg open, ``c`` carries it as the value does, and the result contracts it; a closed leg takes
+        its vector as the value does. See :doc:`/boundary_legs`.
 
         The probe counterpart of :py:meth:`apply_corewise_transpose`, which says what the three transposes are
         (``docs/transposes.md``). ``c`` is an element of ``Y`` (``P*⊗V_i`` per mode), paired with ``probe``'s output
@@ -3985,7 +4012,9 @@ class TuckerTensorTrain(common.ExplicitEquality):
         """
         packing.check_vectors(ww, order, self.shape)
         return cv.T3CorewiseCotangent(probing.t3_probe_corewise_transpose(self.data, ww, c, order=order,
-                                                                          sum_over_samples=sum_over_samples))
+                                                                          sum_over_samples=sum_over_samples,
+                                                                          left_boundary=left_boundary,
+                                                                          right_boundary=right_boundary))
 
     @staticmethod
     def apply_ambient_transpose(
@@ -4115,12 +4144,18 @@ class TuckerTensorTrain(common.ExplicitEquality):
     def apply_corewise_transpose(
             self,
             ww:                Sequence[NDArray],          # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
-            c:                 NDArray,                    # P*, shape=F+W+[K]+C
+            c:                 NDArray,                    # P*, shape=F+W+[K]+C+[(r0,)]+[(rd,)]
             order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
             sum_over_samples:  bool = True,                # False: W joins the stack
+
+            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
     ) -> 'cv.T3CorewiseCotangent':                         # X*, stack [W]+[K]+C
         """Corewise (non-manifold) transpose of :py:meth:`apply`: the derivative of ``⟨c, self.apply(ww)⟩`` in this
         tensor's cores, a covector of the core space.
+
+        With a boundary leg open, ``c`` carries it as the value does, and the result contracts it; a closed leg takes
+        its vector as the value does. See :doc:`/boundary_legs`.
 
         One of **three** transposes of ``apply`` -- pick the one you want (full taxonomy and costs in
         ``docs/transposes.md``):
@@ -4170,7 +4205,9 @@ class TuckerTensorTrain(common.ExplicitEquality):
         """
         packing.check_vectors(ww, order, self.shape)
         return cv.T3CorewiseCotangent(apply.t3_apply_corewise_transpose(self.data, ww, c, order=order,
-                                                                        sum_over_samples=sum_over_samples))
+                                                                        sum_over_samples=sum_over_samples,
+                                                                        left_boundary=left_boundary,
+                                                                        right_boundary=right_boundary))
 
     def entries_corewise_transpose(
             self,
@@ -4178,11 +4215,17 @@ class TuckerTensorTrain(common.ExplicitEquality):
                                    NDArray,                #   one W exactly (not broadcast); a member is an array, an
                                    numbers.Integral,       #   integer or a (nested) list of integers
                                    typ.Sequence]],
-            c:                 NDArray,                    # ℝ, shape=W+[K]+C
+            c:                 NDArray,                    # ℝ, shape=W+[K]+C+[(r0,)]+[(rd,)]
             sum_over_samples:  bool = True,                # False: W joins the stack
+
+            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
     ) -> 'cv.T3CorewiseCotangent':                         # X*, stack [W]+[K]+C
         """Corewise (non-manifold) transpose of :py:meth:`entries`: the derivative of ``⟨c, self.entries(index)⟩`` in
         this tensor's cores, a covector of the core space.
+
+        With a boundary leg open, ``c`` carries it as the value does, and the result contracts it; a closed leg takes
+        its vector as the value does. See :doc:`/boundary_legs`.
 
         The ``entries`` counterpart of :py:meth:`apply_corewise_transpose` -- see it (and ``docs/transposes.md``) for
         the ambient-vs-corewise-vs-tangent distinction. Unlike :py:meth:`entries_ambient_transpose` it needs **no**
@@ -4197,7 +4240,9 @@ class TuckerTensorTrain(common.ExplicitEquality):
         """
         packing.check_index(index, self.shape)
         return cv.T3CorewiseCotangent(entries.t3_entries_corewise_transpose(self.data, index, c,
-                                                                            sum_over_samples=sum_over_samples))
+                                                                            sum_over_samples=sum_over_samples,
+                                                                            left_boundary=left_boundary,
+                                                                            right_boundary=right_boundary))
 
     def pushforward(
             self,
@@ -4241,9 +4286,16 @@ class TuckerTensorTrain(common.ExplicitEquality):
             ww:                Sequence[NDArray],          # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
             core_directions:   'cv.T3CorewiseTangent',     # X, stack K+C
             order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
-    ) -> Tuple[NDArray, ...]:                              # J v: P⊗V_i*, len=d, elm_shape=F+W+K+C+(Ni,)
+
+            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
+    ) -> Tuple[NDArray, ...]:                              # J v: P⊗V_i*, len=d, elm_shape=F+W+K+C+[(r0,)]+(Ni,)+[(rd,)]
         """The corewise forward derivative of :py:meth:`probe`: ``J v``, the derivative of ``self.probe(ww)``
         along the core-space vector ``core_directions``, which is ``self.pushforward(v).probe(ww)``.
+
+        The boundary legs are closed with ones (the default), with a given vector (one per stack element, or one per
+        sample), or left open (``None``): an open leg is an axis of the result, the left one before the value's own axes
+        and the right one after. See :doc:`/boundary_legs`.
 
         ``core_directions`` is a :py:class:`~t3toolbox.corewise_vectors.T3CorewiseTangent` of this tensor's core
         shapes, with a stack ``K`` in front of this tensor's (``COREWISE.riesz`` of a transpose's covector is one).
@@ -4278,18 +4330,23 @@ class TuckerTensorTrain(common.ExplicitEquality):
         """
         packing.check_vectors(ww, order, self.shape)
         directions = _core_directions(self, core_directions, 'TuckerTensorTrain.probe_corewise_tangent')
-        return probing.t3_probe_corewise_tangent(self.data, ww, directions, order=order)
+        return probing.t3_probe_corewise_tangent(self.data, ww, directions, order=order,
+                                                 left_boundary=left_boundary, right_boundary=right_boundary)
 
     def apply_corewise_tangent(
             self,
             ww:                Sequence[NDArray],          # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
             core_directions:   'cv.T3CorewiseTangent',     # X, stack K+C
             order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
-    ) -> NDArray:                                          # J v: P, shape=F+W+K+C
+
+            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
+    ) -> NDArray:                                          # J v: P, shape=F+W+K+C+[(r0,)]+[(rd,)]
         """The corewise forward derivative of :py:meth:`apply`, as :py:meth:`probe_corewise_tangent`."""
         packing.check_vectors(ww, order, self.shape)
         directions = _core_directions(self, core_directions, 'TuckerTensorTrain.apply_corewise_tangent')
-        return apply.t3_apply_corewise_tangent(self.data, ww, directions, order=order)
+        return apply.t3_apply_corewise_tangent(self.data, ww, directions, order=order,
+                                               left_boundary=left_boundary, right_boundary=right_boundary)
 
     def entries_corewise_tangent(
             self,
@@ -4298,23 +4355,33 @@ class TuckerTensorTrain(common.ExplicitEquality):
                                    numbers.Integral,       #   integer or a (nested) list of integers
                                    typ.Sequence]],
             core_directions:   'cv.T3CorewiseTangent',     # X, stack K+C
-    ) -> NDArray:                                          # J v: ℝ, shape=W+K+C
+
+            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
+    ) -> NDArray:                                          # J v: ℝ, shape=W+K+C+[(r0,)]+[(rd,)]
         """The corewise forward derivative of :py:meth:`entries`, as :py:meth:`probe_corewise_tangent`."""
         packing.check_index(index, self.shape)
         directions = _core_directions(self, core_directions, 'TuckerTensorTrain.entries_corewise_tangent')
-        return entries.t3_entries_corewise_tangent(self.data, index, directions)
+        return entries.t3_entries_corewise_tangent(self.data, index, directions,
+                                                   left_boundary=left_boundary, right_boundary=right_boundary)
 
     def probe_corewise_hessian(
             self,
             ww:                Sequence[NDArray],          # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
-            c:                 Sequence[NDArray],          # P*⊗V_i, len=d, elm_shape=F+W+C+(Ni,)
+            c:                 Sequence[NDArray],          # P*⊗V_i, len=d, elm_shape=F+W+C+[(r0,)]+(Ni,)+[(rd,)]
             core_directions:   'cv.T3CorewiseTangent',     # X, stack K+C
             order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
             sum_over_samples:  bool = True,                # False: W joins the blocks' stack
+
+            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
     ) -> 'cv.T3CorewiseCotangent':                         # X*, stack [W]+K+C
         """The corewise Hessian of probing: the second derivative of ``phi(x) = <c, x.probe(ww)>`` in the cores at
         ``self``, applied to ``core_directions`` (the derivative of :py:meth:`probe_corewise_transpose` along it), a
         covector of the core space.
+
+        With a boundary leg open, ``c`` carries it as the value does, and the result contracts it; a closed leg takes
+        its vector as the value does. See :doc:`/boundary_legs`.
 
         It is the Hessian of ``phi_c``, not of a fit; at ``c = M r`` it is the term the exact Hessian adds to
         Gauss-Newton. ``c`` is an element of ``Y`` (``P*⊗V_i`` per mode), paired with ``probe``'s output slot by slot,
@@ -4348,22 +4415,29 @@ class TuckerTensorTrain(common.ExplicitEquality):
         packing.check_vectors(ww, order, self.shape)
         directions = _core_directions(self, core_directions, 'TuckerTensorTrain.probe_corewise_hessian')
         return cv.T3CorewiseCotangent(probing.t3_probe_corewise_hessian(
-            self.data, ww, c, directions, order=order, sum_over_samples=sum_over_samples))
+            self.data, ww, c, directions, order=order, sum_over_samples=sum_over_samples,
+                                                                        left_boundary=left_boundary,
+                                                                        right_boundary=right_boundary))
 
     def apply_corewise_hessian(
             self,
             ww:                Sequence[NDArray],          # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
-            c:                 NDArray,                    # P*, shape=F+W+C
+            c:                 NDArray,                    # P*, shape=F+W+C+[(r0,)]+[(rd,)]
             core_directions:   'cv.T3CorewiseTangent',     # X, stack K+C
             order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
             sum_over_samples:  bool = True,                # False: W joins the blocks' stack
+
+            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
     ) -> 'cv.T3CorewiseCotangent':                         # X*, stack [W]+K+C
         """The corewise Hessian of :py:meth:`apply`, as :py:meth:`probe_corewise_hessian`. It is the Hessian of
         ``phi_c(x) = <c, z(x)>``, not of a fit; at ``c = M r`` it is the term the exact Hessian adds to Gauss-Newton."""
         packing.check_vectors(ww, order, self.shape)
         directions = _core_directions(self, core_directions, 'TuckerTensorTrain.apply_corewise_hessian')
         return cv.T3CorewiseCotangent(apply.t3_apply_corewise_hessian(
-            self.data, ww, c, directions, order=order, sum_over_samples=sum_over_samples))
+            self.data, ww, c, directions, order=order, sum_over_samples=sum_over_samples,
+                                                                      left_boundary=left_boundary,
+                                                                      right_boundary=right_boundary))
 
     def entries_corewise_hessian(
             self,
@@ -4371,16 +4445,21 @@ class TuckerTensorTrain(common.ExplicitEquality):
                                    NDArray,                #   one W exactly (not broadcast); a member is an array, an
                                    numbers.Integral,       #   integer or a (nested) list of integers
                                    typ.Sequence]],
-            c:                 NDArray,                    # ℝ, shape=W+C
+            c:                 NDArray,                    # ℝ, shape=W+C+[(r0,)]+[(rd,)]
             core_directions:   'cv.T3CorewiseTangent',     # X, stack K+C
             sum_over_samples:  bool = True,                # False: W joins the blocks' stack
+
+            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
     ) -> 'cv.T3CorewiseCotangent':                         # X*, stack [W]+K+C
         """The corewise Hessian of :py:meth:`entries`, as :py:meth:`probe_corewise_hessian`. It is the Hessian of
         ``phi_c(x) = <c, z(x)>``, not of a fit; at ``c = M r`` it is the term the exact Hessian adds to Gauss-Newton."""
         packing.check_index(index, self.shape)
         directions = _core_directions(self, core_directions, 'TuckerTensorTrain.entries_corewise_hessian')
         return cv.T3CorewiseCotangent(entries.t3_entries_corewise_hessian(
-            self.data, index, c, directions, sum_over_samples=sum_over_samples))
+            self.data, index, c, directions, sum_over_samples=sum_over_samples,
+                                                                          left_boundary=left_boundary,
+                                                                          right_boundary=right_boundary))
 
     ##############################################################
     ########################    T3-SVD    ########################

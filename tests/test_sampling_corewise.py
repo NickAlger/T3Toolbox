@@ -169,7 +169,8 @@ class TestTheDerivedGraph(unittest.TestCase):
     def test_the_import_time_assertions(self):
         """A rename that would land on a name a surviving row keeps raises; every public name is reachable with
         ``core_directions`` and data (asserted at import, and again here)."""
-        colliding = sv._PROBE_ROWS + (sv.Rule('nu', ('right', 'nu_step'), ('L', 'xi'), sv._NONE, False, 'ones'),)
+        colliding = sv._PROBE_ROWS + (sv.Rule('nu', ('right', 'nu_step'), ('L', 'xi'), sv._NONE, False,
+                                                ('b_right',)),)
         with self.assertRaisesRegex(RuntimeError, "the corewise rename of 'nu_L' lands on the surviving 'nu'"):
             sv._corewise(colliding, 'probe')
         # no surviving probe row needs variations today; a later one (a route reading only D, L and data) must come

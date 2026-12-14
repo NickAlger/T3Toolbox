@@ -23,7 +23,8 @@ A Tucker tensor train with `d` sites, numbered `0` to `d-1`, sampled at input ve
 ```
 
 - **Bond `i`** is the edge to the left of site `i`, for `i = 0 .. d`. Bonds `0` and `d` are the two ends, each
-  closed with a vector of ones, so boundary ranks above 1 are allowed.
+  closed by a boundary vector (ones by default, so boundary ranks above 1 are allowed) or left open:
+  [boundary data](#boundary-data).
 - **Tucker edge `i`** joins TT core `i` to Tucker core `i`. **Mode edge `i`** joins Tucker core `i` to its input.
 
 **A frame** `(D, U, L, R)` holds four stores of `d` cores each. At site `i`:
@@ -166,13 +167,14 @@ and grade only. It serves both bases: `nu_step` given `R` cores makes `nu`, and 
 | Variable | Recurrence | As a subnetwork |
 | --- | --- | --- |
 | `xi[i]` | `xi_term(D[i], w[i])` | `D[i]` applied to the input `w[i]` |
-| `mu[i+1]` | `mu_term(mu[i], L[i], xi[i])`, from `mu[0] = 1` | the `L` cores of sites `0 .. i`, each over its `D` core and its input |
-| `nu[i]` | `nu_term(R[i], xi[i], nu[i+1])`, from `nu[d] = 1` | the `R` cores of sites `i .. d-1`, each over its `D` core and its input |
-| `nu_L[i]` | `nu_term(G[i], xi[i], nu_L[i+1])`, from `nu_L[d] = 1` | the same with the base point's `G` cores in place of `R` |
+| `mu[i+1]` | `mu_term(mu[i], L[i], xi[i])`, from `mu[0] = b_left` | the `L` cores of sites `0 .. i`, each over its `D` core and its input |
+| `nu[i]` | `nu_term(R[i], xi[i], nu[i+1])`, from `nu[d] = b_right` | the `R` cores of sites `i .. d-1`, each over its `D` core and its input |
+| `nu_L[i]` | `nu_term(G[i], xi[i], nu_L[i+1])`, from `nu_L[d] = b_right` | the same with the base point's `G` cores in place of `R` |
 | `eta[i]` | `eta_term(mu[i], U[i], nu[i+1])` | `U[i]` with `mu[i]` on its left bond and `nu[i+1]` on its right: `L` cores to the left, `R` cores to the right, the leaf of site `i` left out |
 | `eta_D[i]` | `eta_term(mu[i], G[i], nu_L[i+1])` | the same with `G[i]` in place of `U[i]` and `G` cores to the right: every TT core is a `G` core |
 
-The start value `1` is the vector of ones that closes the end bond.
+The start values `b_left` and `b_right` are the boundary vectors of the two end bonds: ones by default
+([boundary data](#boundary-data)).
 
 ### Dot: a direction put in at one site
 
@@ -291,12 +293,54 @@ The kinds differ in their inputs and outputs.
 | `'apply'` | vectors `ww` | one number per sample: every mode edge closed |
 | `'entries'` | integer grid points `index`, one integer array per mode; the inputs are the unit vectors at `index` | one number per sample; no jets |
 
-For `apply` and `entries` the seed is one number per sample and multiplies the vector of ones that closes bond
+For `apply` and `entries` the seed is one number per sample and multiplies the boundary vector that closes bond
 `d`. A side that reaches bond `d` (a right side, a trunk) has the seed as a factor: its tilde variable is the
 seed times the plain one (`nu_tilde`, `nu_L_tilde`, `eta_tilde`, `eta_D_tilde`), and its tilde-dot variable the
 seed times the raw dot (`nu_L_tilde_dot`, `eta_D_tilde_dot`). A side that does not reach bond `d` (a left side, a
 leaf) has no place for the seed, so `xi_tilde`, `mu_tilde`, `xi_tilde_dot` and `mu_tilde_dot` are zero there.
 They are not names of those kinds: asking for one raises, and the message says why.
+
+## Boundary data
+
+A chain is a segment in an environment: whatever the rest of a network contributes at the two end bonds is the
+environment's data, the arguments `left_boundary=` and `right_boundary=`. The engine takes its plain member, a
+vector on each end bond: `b_left` on bond 0 (size `rL_0`) and `b_right` on bond `d` (size `rR_d`). Each is `'ones'`
+(the default), a vector with no stack, one per base point (`C + (r,)`) or one per sample (`W + C + (r,)`), or
+`None`, the leg open. The engine derives every start from them; no start is set by the caller:
+
+| Chain | Closed with ones (the default) | A given vector | The leg open |
+| --- | --- | --- | --- |
+| `mu` | `mu[0]` = ones | `mu[0] = b_left` | the identity on the leg |
+| `nu`, `nu_L` | `nu[d]` = ones | `nu[d] = b_right` | the identity on the leg |
+| `nu_tilde`, `nu_L_tilde` of `apply` and `entries` | the seed times ones | the seed times `b_right` | the seed, which carries the legs |
+| every dot, tilde-dot and `probe` tilde chain | zero | zero | zero |
+
+`z` and `Jp` of `apply` and `entries` close bond `d` with `b_right`.
+
+**The far entries are the outgoing messages.** `mu[d]` is what the chain contributes to a neighbour joined at
+bond `d`, one per sample, and `nu[0]` what it contributes at bond 0: a neighbour sampled with `left_boundary=mu[d]`
+reproduces the whole ([boundary legs](boundary_legs.md#sampling)).
+
+**An open leg** is an axis of each variable that carries it, after the stacks: the left leg before the variable's
+own axes, the right one after (`P + W + [K] + C + (r0, size, rd)`, each leg only where open). A value carries both;
+otherwise the letter says which ends the variable's network reaches, a plain or dot variable carries those, and a
+tilde variable the others, since its seed carries both legs and an end its network reaches contracts one:
+
+| Variables | Legs they carry |
+| --- | --- |
+| `z`, `r`, `w_tilde`, `Jp`, `JtJp_seed` | both |
+| `mu`, `mu_R_dot`, `mu_dot` | left |
+| `nu`, `nu_L`, `nu_L_dot` | right |
+| `eta`, `eta_D`, `eta_D_dot` | both |
+| `xi`, `xi_U_dot`, `xi_dot` | neither |
+| `mu_tilde`, `mu_tilde_dot` | right |
+| `nu_tilde`, `nu_L_tilde`, `nu_L_tilde_dot` | left |
+| `eta_tilde`, `eta_D_tilde`, `eta_D_tilde_dot` | neither |
+| `xi_tilde`, `xi_tilde_dot` | both |
+| the blocks `V_tilde`, `H_tilde`, `V_tilde_dot`, `H_tilde_dot`, `g`, `JtJp`, `Kp`; `f`, `r_block_sumsq`, `Jp_norm_sq` | neither: they contract the legs |
+
+The data `y`, a full weight and a held value carry them as `z` does. With a leg open the engine holds only values and
+sums. A held variable depends on the boundary data it was computed with.
 
 ## On a corewise point
 
@@ -426,7 +470,7 @@ and is in `P* ⊗ V_i`. The type of every variable is the last column of the tab
 
 ## Shapes
 
-Every variable at index `i` has the shape `P + W + [K] + C + (size,)`:
+Every variable at index `i` has the shape `P + W + [K] + C + [(r0,)] + (size,) + [(rd,)]`:
 
 | Group | Meaning |
 | --- | --- |
@@ -434,6 +478,7 @@ Every variable at index `i` has the shape `P + W + [K] + C + (size,)`:
 | `W` | the sample stack |
 | `K` | the stack of directions, present on what is linear in a direction: the dot and tilde-dot grades, `Jp`, `JtJp_seed`, `JtJp`, `Kp` |
 | `C` | the stack of base points |
+| `[(r0,)]`, `[(rd,)]` | the open boundary legs a variable carries ([boundary data](#boundary-data)), around its own axis |
 | `size` | the size of the cut edge in the variable's basis: `rL_i`, `rR_i`, `nD_i` or `nU_i`; `rG_i` for the base point's chains (`nu_L`, `nu_L_tilde`, `mu_dot`, `mu_tilde_dot`, `nu_L_tilde_dot`, and `nu_L_dot` in the raw form: `rL_i`, except `rR_d` at bond `d`; `nu_L_dot` in the frame's form is `rL_i` at every bond); `N_i` for `w`, `w_tilde`, `z`, `Jp` |
 
 A block has the shape of the core it stands for, with `[K] + C` in front, and `W` first when the samples are not

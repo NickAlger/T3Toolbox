@@ -29,9 +29,10 @@ A step takes its arrays positionally, the carry first for a sweep, and the stati
 - ``order``: the jet shape of the call, a tuple; the box is ``F = tuple(n + 1 for n in order)``;
 - ``form``: ``'loop'`` or ``'scan'``, how ``jet_contract`` takes a full partner one coefficient at a time.
 
-The start values: ``start_ones``, the vector of ones that closes an end bond, as a constant polynomial on the full
-box; ``start_zeros``, the start of a sweep whose variable has nothing at its end; ``start_node``, a node of the graph
-times the ones that close the end bond (the apply kind's seed, on bond ``d``). Each row of the graph declares which.
+The start values: ``start_vector``, the boundary vector of an end bond (the environment's plain vector there, ones
+by default), as a constant polynomial on the full box; ``start_zeros``, the start of a sweep whose variable has
+nothing at its end; ``start_seeded``, a node of the graph times the boundary vector (the apply kind's seed, on bond
+``d``). Each row of the graph declares which.
 
 **The tilde steps** carry ``K`` on their tilde operands in their strings (``'PWKCa,Caib,PWCi->PWKCb'``, ...): with a
 record whose ``K`` is zero (the residual's adjoint) they are the plain strings, and with the call's ``K`` they serve
@@ -43,14 +44,15 @@ The **whole steps** (``r_step``, ``f_step``, ``close_step``, ...) act on a whole
 where it is the kind's output (one array per mode with a mode edge for the probe kind, one array for apply), and take
 one static more, ``kind``.
 
-**The apply kind** reuses the steps of the plain and dot grades for its adjoint: the seed sits on the ones that close
-bond ``d``, so a right side or a trunk is the plain recurrence started from the seed, and its tilde-dot the dot
+**The apply kind** reuses the steps of the plain and dot grades for its adjoint: the seed sits on the vector that
+closes bond ``d``, so a right side or a trunk is the plain recurrence started from the seed, and its tilde-dot the dot
 recurrence with the tilde forms in the plain ones' places. Its own steps are readouts of one term (``eta_top_step``,
 ``eta_dot_top_step``, ``V_top_step``, ``H_readout_step``), ``mu_close_step`` (its ``z``) and ``close_step`` (its
 ``Jp``). ``nu_step`` and ``eta_step`` carry ``K`` on the right side, for the adjoint seeded by ``Jp``.
 
 Every name here is private: the module is the engine's, and its ``__all__`` is empty.
 """
+import dataclasses as dc
 import numbers
 import typing as typ
 
@@ -111,9 +113,9 @@ def nu_step(
         order:     typ.Tuple[int, ...],
         form:      str,
 ) -> NDArray:                               # the right of bond i, F+W+[K]+C+(ra,)
-    '''``nu[i] = nu_term(R[i], xi[i], nu[i+1])``; with the ``L`` cores, ``nu_L``. Started from the seed instead of
-    ones it is the apply kind's ``nu_tilde`` (or ``nu_L_tilde``), the seed sitting on the ones that close bond
-    ``d``; the carry has ``K`` there in the adjoint seeded by ``Jp``.'''
+    '''``nu[i] = nu_term(R[i], xi[i], nu[i+1])``; with the ``L`` cores, ``nu_L``. Started from the seed times the
+    boundary vector it is the apply kind's ``nu_tilde`` (or ``nu_L_tilde``), the seed sitting on the vector that
+    closes bond ``d``; the carry has ``K`` there in the adjoint seeded by ``Jp``.'''
     return contractions.jet_contract('Caib,PWCi,PWKCb->PWKCa', G_Caib, xi_PWCi, nu_PWKCb,
                                      lens=lens, order=order, over_orders=form)
 
@@ -653,7 +655,7 @@ def H_tilde_dot_step(
 #####################################################
 ########    The adjoint of apply (5.3)    ###########
 #####################################################
-# For the apply kind the seed sits on the ones that close bond d: a right side or a trunk is the plain recurrence
+# For the apply kind the seed sits on the vector that closes bond d: a right side or a trunk is the plain recurrence
 # started from the seed (nu_step, eta_step; the tilde-dot: nu_dot_step, eta_dot_step and H_tilde_step with the tilde
 # forms in the plain ones' places), and a left side or a leaf has no tilde. What is new are the readouts of one
 # term: the short forms of eta_step and eta_dot_step, and the blocks with no seed at a leaf.
@@ -802,7 +804,8 @@ def w_one_hot_step(
 
 def V_scatter_step(
         eta_WKCi:  NDArray,                 # a trunk's tilde at site i: W+[K]+C+(n,)
-        index_W:   NDArray,                 # the grid points' coordinate at this site, int, shape=W
+        index_W:   NDArray,                 # the grid points' coordinate at this site, int, shape=W, an axis 1
+                                            #   where the trunk's is wider (it broadcasts)
         B_Cio:     NDArray,                 # D[i]: read for its mode size N only
         *,
         lens:      contractions.GroupLengths,
@@ -817,6 +820,7 @@ def V_scatter_step(
     use_jax = tree_contains_jax((eta_WKCi, index_W, B_Cio))
     xnp, _, _ = get_backend(False, use_jax)
     n_W, N = np.ndim(index_W), np.shape(B_Cio)[-1]
+    index_W = xnp.broadcast_to(xnp.asarray(index_W), np.shape(eta_WKCi)[:n_W])     # a sample axis of 1 broadcasts
     rest = tuple(np.shape(eta_WKCi)[n_W:])                         # [K]+C+(n,)
     if keep_W:
         W = tuple(np.shape(eta_WKCi)[:n_W])
@@ -942,35 +946,36 @@ def identity_step(
 
 def close_step(
         bonds:  typ.Sequence[NDArray],      # a left side, len=d+1, elm_shape=F+W+[K]+C+(r_i,)
+        b:      NDArray,                    # the boundary vector of bond d, Wb+C+(r_d,)
         *,
         lens:   contractions.GroupLengths,
         order:  typ.Tuple[int, ...],
         form:   str,
         kind:   str,
-) -> NDArray:                               # bond d closed by the ones: F+W+[K]+C
+) -> NDArray:                               # bond d closed by the vector: F+W+[K]+C
     '''The apply kind's ``Jp``: the direction's left side at bond ``d``, ``mu_R_dot`` (or ``mu_dot``), closed by the
-    vector of ones of bond ``d`` in the right basis, a SUM over the last axis (with tails the end bond is larger than
-    one).'''
-    xnp, _, _ = get_backend(False, tree_contains_jax((bonds[-1],)))
-    return xnp.sum(bonds[-1], axis=-1)
+    boundary vector of bond ``d`` in the right basis (a product and a sum over the last axis).'''
+    xnp, _, _ = get_backend(False, tree_contains_jax((bonds[-1], b)))
+    return xnp.sum(bonds[-1] * _placed(b, lens, np.shape(bonds[-1])[-1], xnp), axis=-1)
 
 
 def mu_close_step(
         mu:     typ.Sequence[NDArray],      # the frame's left side, len=d+1, elm_shape=F+W+C+(rL_i,)
         G:      typ.Sequence[NDArray],      # the point's TT cores, len=d, elm_shape=C+(rG_i, nD_i, rG_(i+1))
         xi:     typ.Sequence[NDArray],      # the leaves, len=d, elm_shape=min(F_in_i, F)+W+C+(nD_i,)
+        b:      NDArray,                    # the boundary vector of bond d, Wb+C+(rG_d,)
         *,
         lens:   contractions.GroupLengths,
         order:  typ.Tuple[int, ...],
         form:   str,
         kind:   str,
 ) -> NDArray:                               # z: F+W+C
-    '''The apply kind's ``z = sum(mu_term(mu[d-1], G[d-1], xi[d-1]))``: the last step of the left side through the
-    point's last core ``G[d-1] = Hc[d-1]``, closed by the vector of ones of bond ``d`` in the right basis. (``mu[d]``
+    '''The apply kind's ``z``: the last step of the left side through the point's last core ``G[d-1] = Hc[d-1]``,
+    ``mu_term(mu[d-1], G[d-1], xi[d-1])``, closed by the boundary vector of bond ``d`` in the right basis. (``mu[d]``
     is the frame's left side through ``L[d-1]``, not the point.)'''
     last = mu_step(mu[-2], G[-1], xi[-1], lens=lens, order=order, form=form)
-    xnp, _, _ = get_backend(False, tree_contains_jax((last,)))
-    return xnp.sum(last, axis=-1)
+    xnp, _, _ = get_backend(False, tree_contains_jax((last, b)))
+    return xnp.sum(last * _placed(b, lens, np.shape(last)[-1], xnp), axis=-1)
 
 
 def Jp_norm_sq_step(
@@ -1008,9 +1013,9 @@ def w_tilde_step(
 ) -> RaggedOrPacked:                            # the seed: Y in the engine's flipped coordinates, r's form
     '''The seed of the adjoint: the data metric at ``gamma = 1``, ``block_weight**2 * full_weight**2 * r``, then
     the flip of every jet axis. The probe kind's is one array per mode (packed in, packed out on the uniform
-    layout); the apply kind's one number per sample and slot, which sits on the ones that close bond ``d``. Seeded by
-    ``Jp`` (``JtJp_seed``), ``r`` carries ``K`` and the full weight is placed against it (``_with_K``). The weights
-    are applied before the flip: slot ``k`` of the seed is ``M r`` at slot ``order - k``.'''
+    layout); the apply kind's one number per sample and slot, which sits on the vector that closes bond ``d``.
+    Seeded by ``Jp`` (``JtJp_seed``), ``r`` carries ``K`` and the full weight is placed against it (``_with_K``). The
+    weights are applied before the flip: slot ``k`` of the seed is ``M r`` at slot ``order - k``.'''
     xnp, _, _ = get_backend(False, tree_contains_jax((r, block_weight, full_weight)))
     seed = [jets._metric(array, block, full, None, xnp)[(slice(None),) * lead + (slice(None, None, -1),) * lens.P]
             for array, block, full, _, lead in _modes(kind, r, block_weight, _with_K(full_weight, kind, lens), xnp)]
@@ -1103,20 +1108,49 @@ def r_block_sumsq_step(
 ########    The start values    ###############
 ###############################################
 
-def start_ones(
-        box:    typ.Tuple[int, ...],        # F, the full jet sizes
-        W:      typ.Tuple[int, ...],        # the sample stack
-        KC:     typ.Tuple[int, ...],        # the stacks after W: K + C for a row that carries K, else C
-        size:   int,                        # the end bond, in the basis of the sweep's own store
-        dtype:  typ.Any,
+def _at_width(
+        b:     NDArray,                     # a boundary vector, Wb+C+(r,): Wb the sample stack, or 1s
+        size:  int,                         # the padded width of the bond it meets
         xnp,
-) -> NDArray:                               # F+W+[K]+C+(size,): ones in slot (0, ..., 0), zero in every other slot
-    '''The start of a sweep of the plain grade: the vector of ones that closes an end bond, as a constant
-    polynomial on the full box (a scan carry has one shape at every site).'''
+) -> NDArray:                               # Wb+C+(size,)
+    '''The boundary vector at the padded width of the bond it meets. The widths differ only on the uniform layout,
+    where the point's chains are read in the left basis's width and the vector of bond ``d`` is in the right basis's;
+    its real slots lie within both (checked on entry), so the slots cut or added are padding.'''
+    width = np.shape(b)[-1]
+    if width >= size:
+        return b[..., :size]
+    return xnp.concatenate([b, xnp.zeros(np.shape(b)[:-1] + (size - width,), dtype=b.dtype)], axis=-1)
+
+
+def _placed(
+        b:     NDArray,                     # a boundary vector, Wb+C+(r,)
+        lens:  contractions.GroupLengths,   # of the variable it meets: P + W + [K] + C
+        size:  int,                         # the padded width of that variable's bond
+        xnp,
+) -> NDArray:                               # (1,)*P + Wb + (1,)*K + C + (size,)
+    '''The boundary vector placed against a variable on its bond: no jet axes (a constant jet), size-1 axes for the
+    stack of directions.'''
+    b = _at_width(b, size, xnp)
+    W = np.shape(b)[:lens.W]
+    return xnp.reshape(b, (1,) * lens.P + W + (1,) * lens.K + np.shape(b)[lens.W:])
+
+
+def start_vector(
+        b:       NDArray,                   # the boundary vector of the sweep's end, Wb+C+(r,)
+        box:     typ.Tuple[int, ...],       # F, the full jet sizes
+        stacks:  typ.Tuple[int, ...],       # W + [K] + C: K for a row that carries it
+        size:    int,                       # the end bond, in the basis of the sweep's own store
+        lens:    contractions.GroupLengths, # of the sweep: P + W + [K] + C
+        dtype:   typ.Any,
+        xnp,
+) -> NDArray:                               # F+W+[K]+C+(size,): b in slot (0, ..., 0), zero in every other slot
+    '''The start of a sweep of the plain grade: the boundary vector of its end, as a constant polynomial on the
+    full box (a scan carry has one shape at every site).'''
     corner = np.zeros(box)                                         # host: 1 in slot (0, ..., 0)
     corner[(0,) * len(box)] = 1.0
-    slots_F = xnp.asarray(corner, dtype=dtype).reshape(box + (1,) * (len(W) + len(KC) + 1))
-    return slots_F * xnp.ones(W + KC + (size,), dtype=dtype)
+    slots_F = xnp.asarray(corner, dtype=dtype).reshape(box + (1,) * (len(stacks) + 1))
+    b_SCr = _placed(b, dc.replace(lens, P=0), size, xnp)
+    return slots_F * xnp.broadcast_to(b_SCr, stacks + (size,))
 
 
 def start_zeros(
@@ -1132,11 +1166,13 @@ def start_zeros(
     return xnp.zeros(box + W + KC + (size,), dtype=dtype)
 
 
-def start_node(
+def start_seeded(
         node:   NDArray,                    # a whole variable of the graph: the apply kind's seed, F+W+[K]+C
+        b:      NDArray,                    # the boundary vector of the sweep's end, Wb+C+(r,)
+        lens:   contractions.GroupLengths,  # of the sweep: P + W + [K] + C
         size:   int,                        # the end bond, in the basis of the sweep's own store
         xnp,
 ) -> NDArray:                               # F+W+[K]+C+(size,)
-    '''The start of a sweep that names a node: the node times the vector of ones that closes the end bond. The apply
-    kind's seed sits there, so its right sides start from it.'''
-    return node[..., None] * xnp.ones((size,), dtype=node.dtype)
+    '''The start of a sweep that is a node times the boundary vector of its end. The apply kind's seed sits on the
+    vector that closes bond ``d``, so its right sides start from the product.'''
+    return node[..., None] * _placed(b, lens, size, xnp)

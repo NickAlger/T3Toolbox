@@ -1478,6 +1478,36 @@ class TestDispatch(unittest.TestCase):
             sizes.append(str(jax.make_jaxpr(fn)(*[jnp.asarray(a) for a in args])).count('\n'))
         self.assertEqual(sizes[0], sizes[1])
 
+    def test_jit_sampling_with_boundary_data(self):
+        """Sampling with a traced boundary vector (one per sample) and with an open leg, on both layers, the values
+        and a transpose whose seed carries the legs: jax in, jax out under ``jit``, the numbers eager numpy's; and the
+        gradient with respect to a boundary vector, an operand of the sweeps (never closed over)."""
+        x_np = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (2, 3, 2, 3))
+        x, u = x_np.to_jax(), ut3.UniformTuckerTensorTrain.from_t3(x_np).to_jax()
+        ww_np = [np.random.randn(2, n) for n in x.shape]
+        ww = [jnp.asarray(w) for w in ww_np]
+        pw = ut3.PackedVectors.pack(ww, N=u.N)
+        a_np, b_np = np.random.randn(2, 2), np.random.randn(3)          # a: one per sample, W + (r0,)
+        a, b = jnp.asarray(a_np), jnp.asarray(b_np)
+        legs = dict(left_boundary=None, right_boundary=None)
+        for y, w in ((x, ww), (u, pw)):
+            with self.subTest(layer=type(y).__name__):
+                self.assert_jit_jax(lambda y, w, va, vb: y.apply(w, left_boundary=va, right_boundary=vb), y, w, a, b)
+                self.assert_jit_jax(lambda y, w, va: y.probe(w, left_boundary=va, right_boundary='ones'), y, w, a)
+                self.assert_jit_jax(lambda y, w: y.apply(w, **legs), y, w)
+                self.assert_jit_jax(lambda y, w: y.probe(w, left_boundary=None), y, w)
+                z = y.apply(w, **legs)
+                self.assert_jit_jax(lambda y, w, c: y.apply_corewise_transpose(w, c, **legs).data[:2], y, w, z)
+                self.assertLess(np.max(np.abs(np.asarray(jax.jit(lambda y, w, va: y.apply(
+                    w, left_boundary=va, right_boundary=None))(y, w, a)) - x_np.apply(ww_np, left_boundary=a_np,
+                                                                                    right_boundary=None))), 1e-10)
+        T = x_np.apply(ww_np, **legs)                                   # d/da sum_w a[w] T(w) b = T(w) b
+        for y, w in ((x_np, ww_np), (ut3.UniformTuckerTensorTrain.from_t3(x_np), ut3.PackedVectors.pack(ww_np, N=u.N))):
+            with self.subTest(layer=type(y).__name__, grad=True):
+                g = jax.grad(lambda va: y.apply(w, left_boundary=va, right_boundary=b).sum())(a)
+                self._leaves_all_jax(g)
+                self.assertLess(np.max(np.abs(np.asarray(g) - np.einsum('wab,b->wa', T, b_np))), 1e-10)
+
     def test_an_eager_uniform_call_twice_compiles_nothing_the_second_time(self):
         """Eager jax on the uniform layout: the scan and map bodies are module-level and memoized, so a second call
         with the same statics and shapes compiles nothing (counted through ``jax.monitoring``)."""

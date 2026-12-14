@@ -143,7 +143,7 @@ class TestNames(unittest.TestCase):
                 with self.subTest(call=call, name=name):
                     with self.assertRaisesRegex(ValueError, r"unknown variable %r for the apply kind on a %s call "
                                                             r"\(%r is zero for the apply kind: the seed sits on the "
-                                                            r"ones that close bond d" % (name, call, name)):
+                                                            r"vector that closes bond d" % (name, call, name)):
                         sv.sampling_variables('apply', at, problem.ww, (name,))
         with self.assertRaisesRegex(ValueError, r"unknown variable 'zz' for the apply kind on a manifold call; "):
             sv.sampling_variables('apply', problem.frame, problem.ww, ('zz',), centers=problem.centers)
@@ -248,26 +248,28 @@ class TestTheStartNode(unittest.TestCase):
     def test_deps_and_the_renames_carry_the_start(self):
         rows = {(rule.name, rule.needs): rule for rule in sv._GRAPHS['apply', '_manifold']}
         nu_tilde = rows['nu_tilde', frozenset()]
-        self.assertEqual((nu_tilde.reads, nu_tilde.start), (('R', 'xi'), 'w_tilde'))
-        self.assertEqual(sv._deps(nu_tilde), ('R', 'xi', 'w_tilde'))
-        self.assertEqual(sv._deps(rows['mu', frozenset()]), ('L', 'xi'))         # 'ones' is not a node
+        self.assertEqual((nu_tilde.reads, nu_tilde.start), (('R', 'xi'), ('w_tilde', 'b_right')))
+        self.assertEqual(sv._deps(nu_tilde), ('R', 'xi', 'w_tilde', 'b_right'))
+        self.assertEqual(sv._deps(rows['mu', frozenset()]), ('L', 'xi', 'b_left'))     # the argument it starts from
         twin = rows['_Jp.nu_tilde', frozenset()]
         self.assertEqual((twin.start, twin.carries_K, sv._deps(twin)),
-                         ('JtJp_seed', True, ('R', 'xi', 'JtJp_seed')))
+                         (('JtJp_seed', 'b_right'), True, ('R', 'xi', 'JtJp_seed', 'b_right')))
         corewise = {rule.name: rule for rule in sv._GRAPHS['apply', '_corewise']}
-        self.assertEqual((corewise['nu_tilde'].reads, corewise['nu_tilde'].start), (('G', 'xi'), 'w_tilde'))
-        self.assertEqual(corewise['_Jp.nu_tilde'].start, 'JtJp_seed')
+        self.assertEqual((corewise['nu_tilde'].reads, corewise['nu_tilde'].start),
+                         (('G', 'xi'), ('w_tilde', 'b_right')))
+        self.assertEqual(corewise['_Jp.nu_tilde'].start, ('JtJp_seed', 'b_right'))
         names_ = [rule.name for rule in sv._closure('apply', ('nu_tilde',), frozenset(),
                                                     frozenset({'y', 'centers', '_manifold'}))]
         self.assertEqual(names_, ['xi', 'mu', 'z', 'r', 'w_tilde', 'nu_tilde'])        # the seed, through the start
         # apply's own start node is neither dropped nor renamed on a corewise point; later rows whose start node is
         # (a sweep starting from the U-basis eta, one from nu_L_tilde) must be dropped, and renamed with it
-        later = sv._APPLY_ROWS + (sv.Rule('_from_eta', ('right', 'nu_step'), ('L', 'xi'), sv._NONE, False, 'eta'),
+        later = sv._APPLY_ROWS + (sv.Rule('_from_eta', ('right', 'nu_step'), ('L', 'xi'), sv._NONE, False,
+                                          ('eta', 'b_right')),
                                   sv.Rule('_from_nu_L_tilde', ('right', 'nu_step'), ('L', 'xi'), sv._NONE, False,
-                                          'nu_L_tilde'))
+                                          ('nu_L_tilde', 'b_right')))
         derived = {rule.name: rule for rule in sv._corewise(later, 'apply')}
         self.assertNotIn('_from_eta', derived)
-        self.assertEqual(derived['_from_nu_L_tilde'].start, 'nu_tilde')
+        self.assertEqual(derived['_from_nu_L_tilde'].start, ('nu_tilde', 'b_right'))
 
     def test_a_held_seed_is_the_start_and_counts_for_the_dtype(self):
         problem = defs.small()

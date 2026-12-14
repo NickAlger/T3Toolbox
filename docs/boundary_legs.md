@@ -64,6 +64,7 @@ closing vectors `a` and `b`, `x.squash_tails(a, b).to_dense()` is `x.to_dense(a,
 | `t3_orthogonal_representations`, `MANIFOLD.base_point` | contracted into the end core first, so the frame has that leg of size 1 | kept: a frame of the tensor with that leg open ([below](#frames-of-open-tensors)) |
 | the metric and the gauge of a frame: `inner`, `riesz`, `gauged`, ... | `'ones'` on a leg of size 1; a wider leg, or any array, raises | the metric of the tensors with that leg open ([below](#the-metric-and-the-gauge-need-each-leg-open-or-of-size-1)) |
 | a tangent's `to_dense` | contracted with its vector | an axis of the result |
+| `entries`, `apply`, `probe` of a T3 or a tangent, and their transposes | contracted with its vector, which may differ per sample ([below](#sampling)) | an axis of the value; a transpose's `c` carries it |
 
 ## Sums and products take no boundary arguments
 
@@ -90,6 +91,73 @@ on chains. They keep the legs, and the caller closes the result. On frames, base
 True
 
 ```
+
+## Sampling
+
+`entries`, `apply` and `probe` contract a chain with a sample's inputs. For one sample `w` the chain becomes a
+matrix `T(w)` between its two legs, of size `r0 × rd`, and the sampled value is
+
+    a(w)ᵀ T(w) b(w),       a(w) = left_boundary,  b(w) = right_boundary
+
+Read the chain as a **segment** of a larger network. The boundary vectors are what the rest of that network, its
+**environment**, contributes at the two end bonds; the default, ones, is the chain closed by itself. So a vector may
+be one for all, one per stack element (`C + (r,)`), or **one per sample** (`W + C + (r,)`): the left vector of a piece
+is what the piece to its left contributes for that sample.
+
+| Argument | The value of sample `w` |
+|---|---|
+| `'ones'`, the default | `1ᵀ T(w) 1` |
+| a vector, `(r,)` or `C + (r,)` | `aᵀ T(w) b` |
+| one per sample, `W + C + (r,)` | `a(w)ᵀ T(w) b(w)` |
+| `None` | the leg is an axis of the value: `apply` and `entries` `W + C + (r0, rd)`, `probe` mode `i` `W + C + (r0, N_i, rd)`, each leg only where open (with a tangent's stack, `W + K + C + ...`) |
+
+With both legs open, `apply` returns the transfer matrix `T(w)` itself, and every other answer is a contraction of
+it. A transpose takes the same arguments: its `c` has the value's shape, open legs included, and its result (a
+covector, or the corewise blocks) contracts them, so it has its usual shape. The ambient transposes take neither
+argument: they take no tensor and no frame; they are adjoints on the dense space, where there is no chain to close.
+A tangent's legs are its frame's `left_ranks[0]` and
+`right_ranks[d]`.
+
+Two pieces of a chain reproduce the whole: their transfer matrices multiply, and a piece sampled with its
+neighbour's contribution as its boundary vector gives the whole's value. That contribution is the far entry of the
+sampling engine's left chain `mu[d]` (or of its right chain, `nu[0]`), one per sample:
+
+```python
+>>> import numpy as np
+>>> import t3toolbox.tucker_tensor_train as t3
+>>> import t3toolbox.backend.sampling.sampling_variables as sampling_variables
+>>> np.random.seed(0)
+>>> x = t3.TuckerTensorTrain.randn((4, 5, 6, 7), (2, 3, 2, 3), (2, 3, 4, 3, 3))
+>>> ww = [np.random.randn(5, N) for N in x.shape]                    # 5 samples: W = (5,)
+>>> open_legs = dict(left_boundary=None, right_boundary=None)
+>>> T = x.apply(ww, **open_legs)
+>>> T.shape                                                           # one 2 x 3 matrix per sample
+(5, 2, 3)
+>>> a, b = x.segment(0, 2), x.segment(2, 4)
+>>> Ta, Tb = a.apply(ww[:2], **open_legs), b.apply(ww[2:], **open_legs)
+>>> Ta.shape, Tb.shape
+((5, 2, 4), (5, 4, 3))
+>>> bool(np.allclose(np.einsum('wak,wkb->wab', Ta, Tb), T))
+True
+>>> (mu,) = sampling_variables.sampling_variables('apply', a.data, ww[:2], ('mu',))
+>>> mu[-1].shape                                                      # what a contributes at the cut, per sample
+(5, 4)
+>>> np.round(b.apply(ww[2:], left_boundary=mu[-1]), 4)
+array([-1419.3337,    -6.8204,  -816.8046,  1389.8406,  -152.5105])
+>>> np.round(x.apply(ww), 4)
+array([-1419.3337,    -6.8204,  -816.8046,  1389.8406,  -152.5105])
+
+```
+
+The sampling engine (`sampling_variables`) takes the same two arguments. The boundary vector is the start of its plain
+sweeps (`mu[0]`, `nu[d]`); every other start (the dot and tilde chains) the engine derives from it, and a caller
+sets none. Its variables are stated, with the axes an open leg adds to each, in
+[the sampling variables](sampling_variables.md#boundary-data). A held variable (`HeldVariables`) depends on the
+boundary data it was computed with: hand it back only to a call with the same.
+
+On the uniform layer a vector has the leg's real length and closes its real slots in order, and an outgoing `mu[d]` is
+read at the real slots of its bond. A uniform `probe` returns a `PackedVectors`, which keeps the mode edge last, so its
+right leg cannot be open there; the backend's `ut3_sampling.ut3_probe` returns it as above.
 
 ## Segments
 

@@ -689,11 +689,17 @@ class T3Frame(common.ExplicitEquality):
     def probe_transpose(
             self,
             ww:                typ.Sequence[NDArray],      # input jets: len=d, elm_shape=F_in_i+W+(N[i],)
-            c:                 typ.Sequence[NDArray],      # len=d, elm_shape=F+W+[K]+C+(N[i],)
+            c:                 typ.Sequence[NDArray],      # len=d, elm_shape=F+W+[K]+C+[(r0,)]+(N[i],)+[(rd,)]
             order:             typ.Tuple[int, ...] = (),   # the jet shape; F=tuple(n+1 for n in order)
             sum_over_samples:  bool = True,                # False: keep the sample stack W
+
+            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
     ) -> 'T3Cotangent':                                    # stack [W]+[K] over C
         """The transpose ``Jᵀ c`` of :py:meth:`T3Tangent.probe` at this frame: a covector.
+
+        With a boundary leg open, ``c`` carries it as the value does, and the result contracts it; a closed leg takes
+        its vector as the value does. See :doc:`/boundary_legs`.
 
         ``Jᵀ c`` is the covector ``v ↦ <c, J v>``: for every tangent ``v`` at this frame,
         ``(Jᵀ c).pair(v) = Σ <c_i, (J v)_i>``. ``c`` has the shape of ``J v``'s output (probe stack ``W`` outermost,
@@ -721,15 +727,19 @@ class T3Frame(common.ExplicitEquality):
         (2,)
         """
         packing.check_vectors(ww, order, self.shape)
-        V, H = probing.tv_probe_transpose(self.data, ww, c, order=order, sum_over_samples=sum_over_samples)
+        V, H = probing.tv_probe_transpose(self.data, ww, c, order=order, sum_over_samples=sum_over_samples,
+                                          left_boundary=left_boundary, right_boundary=right_boundary)
         return T3Cotangent(self, (V, H))
 
     def apply_transpose(
             self,
             ww:                typ.Sequence[NDArray],      # input jets: len=d, elm_shape=F_in_i+W+(N[i],)
-            c:                 NDArray,                    # shape=F+W+[K]+C
+            c:                 NDArray,                    # shape=F+W+[K]+C+[(r0,)]+[(rd,)]
             order:             typ.Tuple[int, ...] = (),   # the jet shape; F=tuple(n+1 for n in order)
             sum_over_samples:  bool = True,                # False: keep the sample stack W
+
+            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
     ) -> 'T3Cotangent':                                    # stack [W]+[K] over C
         """The transpose ``Jᵀ c`` of :py:meth:`T3Tangent.apply` at this frame: a covector.
 
@@ -748,7 +758,8 @@ class T3Frame(common.ExplicitEquality):
         True
         """
         packing.check_vectors(ww, order, self.shape)
-        V, H = apply.tv_apply_transpose(self.data, ww, c, order=order, sum_over_samples=sum_over_samples)
+        V, H = apply.tv_apply_transpose(self.data, ww, c, order=order, sum_over_samples=sum_over_samples,
+                                        left_boundary=left_boundary, right_boundary=right_boundary)
         return T3Cotangent(self, (V, H))
 
     def entries_transpose(
@@ -757,15 +768,19 @@ class T3Frame(common.ExplicitEquality):
                                    NDArray,                #   member is an array, an integer or a (nested) list of
                                    numbers.Integral,       #   integers
                                    typ.Sequence]],
-            c:                 NDArray,                    # shape=W+[K]+C
+            c:                 NDArray,                    # shape=W+[K]+C+[(r0,)]+[(rd,)]
             sum_over_samples:  bool = True,                # False: keep the sample stack W
+
+            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
     ) -> 'T3Cotangent':                                    # stack [W]+[K] over C
         """The transpose ``Jᵀ c`` of :py:meth:`T3Tangent.entries` at this frame: a covector.
 
         As :py:meth:`apply_transpose`, with unit vectors at ``index``: ``(Jᵀ c).pair(v) = Σ c · v.entries(index)``.
         """
         packing.check_index(index, self.shape)
-        V, H = entries.tv_entries_transpose(self.data, index, c, sum_over_samples=sum_over_samples)
+        V, H = entries.tv_entries_transpose(self.data, index, c, sum_over_samples=sum_over_samples,
+                                            left_boundary=left_boundary, right_boundary=right_boundary)
         return T3Cotangent(self, (V, H))
 
 
@@ -1685,10 +1700,17 @@ class T3Tangent(_CoordinatesAtFrame):
     # ---- sampling -------------------------------------------------------------------------------------------------
     def probe(
             self,
-            ww:     typ.Sequence[NDArray],      # input jets: len=d, elm_shape=F_in_i+W+(N[i],)
-            order:  typ.Tuple[int, ...] = (),   # the jet shape; F=tuple(n+1 for n in order)
-    ) -> typ.Tuple[NDArray, ...]:               # len=d, elm_shape=F+W+K+C+(N[i],)
+            ww:                typ.Sequence[NDArray],      # input jets: len=d, elm_shape=F_in_i+W+(N[i],)
+            order:             typ.Tuple[int, ...] = (),   # the jet shape; F=tuple(n+1 for n in order)
+
+            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
+    ) -> typ.Tuple[NDArray, ...]:               # len=d, elm_shape=F+W+K+C+[(r0,)]+(N[i],)+[(rd,)]
         """Probe the vector's tensor: contract it with ``ww`` in every mode but one, for each mode (``J v``).
+
+        The boundary legs are closed with ones (the default), with a given vector (one per stack element, or one per
+        sample), or left open (``None``): an open leg is an axis of the result, the left one before the value's own axes
+        and the right one after. See :doc:`/boundary_legs`.
 
         The tangent twin of :py:meth:`.TuckerTensorTrain.probe`. The output is stacked ``W + K + C``: the probe stack
         ``W`` of ``ww`` outermost, then ``K``, then ``C``. The adjoint is :py:meth:`T3Frame.probe_transpose`.
@@ -1713,13 +1735,17 @@ class T3Tangent(_CoordinatesAtFrame):
         True
         """
         packing.check_vectors(ww, order, self.shape)
-        return probing.tv_probe(self.frame.data, self.coordinates, ww, order=order)
+        return probing.tv_probe(self.frame.data, self.coordinates, ww, order=order,
+                                left_boundary=left_boundary, right_boundary=right_boundary)
 
     def apply(
             self,
-            ww:     typ.Sequence[NDArray],      # input jets: len=d, elm_shape=F_in_i+W+(N[i],)
-            order:  typ.Tuple[int, ...] = (),   # the jet shape; F=tuple(n+1 for n in order)
-    ) -> NDArray:                               # shape=F+W+K+C
+            ww:                typ.Sequence[NDArray],      # input jets: len=d, elm_shape=F_in_i+W+(N[i],)
+            order:             typ.Tuple[int, ...] = (),   # the jet shape; F=tuple(n+1 for n in order)
+
+            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
+    ) -> NDArray:                               # shape=F+W+K+C+[(r0,)]+[(rd,)]
         """Contract the vector's tensor with ``ww`` in every mode (``J v``); stacked ``W + K + C``.
 
         The tangent twin of :py:meth:`.TuckerTensorTrain.apply`; the adjoint is :py:meth:`T3Frame.apply_transpose`.
@@ -1737,15 +1763,19 @@ class T3Tangent(_CoordinatesAtFrame):
         True
         """
         packing.check_vectors(ww, order, self.shape)
-        return apply.tv_apply(self.frame.data, self.coordinates, ww, order=order)
+        return apply.tv_apply(self.frame.data, self.coordinates, ww, order=order,
+                              left_boundary=left_boundary, right_boundary=right_boundary)
 
     def entries(
             self,
-            index:  typ.Sequence[typ.Union[     # len=d, elm_shape=W, an integer dtype (not bool), one W exactly (not
-                        NDArray,                #   broadcast); a member is an array, an integer or a (nested) list of
-                        numbers.Integral,       #   integers
-                        typ.Sequence]],
-    ) -> NDArray:                               # shape=W+K+C
+            index:             typ.Sequence[typ.Union[     # len=d, elm_shape=W, an integer dtype (not bool), one W
+                                   NDArray,                #   exactly (not broadcast); a member is an array, an
+                                   numbers.Integral,       #   integer or a (nested) list of integers
+                                   typ.Sequence]],
+
+            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
+    ) -> NDArray:                               # shape=W+K+C+[(r0,)]+[(rd,)]
         """Entries of the vector's tensor at ``index`` (numpy's multi-index), without forming it; stacked
         ``W + K + C``. The tangent twin of :py:meth:`.TuckerTensorTrain.entries`; the adjoint is
         :py:meth:`T3Frame.entries_transpose`.
@@ -1762,7 +1792,8 @@ class T3Tangent(_CoordinatesAtFrame):
         True
         """
         packing.check_index(index, self.shape)
-        return entries.tv_entries(self.frame.data, self.coordinates, index)
+        return entries.tv_entries(self.frame.data, self.coordinates, index,
+                                  left_boundary=left_boundary, right_boundary=right_boundary)
 
     # ---- padded frames --------------------------------------------------------------------------------------------
     def align_padded(

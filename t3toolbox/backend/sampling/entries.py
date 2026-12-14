@@ -22,6 +22,14 @@ takes a point or a frame is the ragged layer's: given a uniform one it raises a 
 Index semantics are numpy's throughout (forward and all transposes): a negative index wraps; an
 out-of-range index raises under numpy but **clamps silently under jax** (gather semantics) --
 validate indices yourself on the jax path.
+
+Every function here that calls the engine takes ``left_boundary=`` and ``right_boundary=``, the environment's data at
+the two end bonds of the chain (:doc:`/boundary_legs`, "Sampling"): ``'ones'`` (the default), a vector of the leg's
+size (one for all, one per base point ``C + (r,)``, or one per sample ``W + C + (r,)``), or ``None``, the leg open.
+In the shapes, ``[(r0,)]`` and ``[(rd,)]`` are the open legs, present only where that leg is open: the left one before
+a value's own axes, the right one after. A transpose's ``c`` carries them, and its blocks contract them. The ambient
+transposes take neither: they take no tensor and no frame; they are adjoints on the dense space, where there is no
+chain to close.
 """
 import numbers
 import typing as typ
@@ -51,7 +59,10 @@ def t3_entries(
                                NDArray,                  #   dtype (not bool), one W exactly (not broadcast); a member
                                numbers.Integral,         #   is an array, an integer or a (nested) list of integers
                                typ.Sequence]],
-) -> NDArray:                               # z: ℝ, shape=W+C
+
+        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
+) -> NDArray:                               # z: ℝ, shape=W+C+[(r0,)]+[(rd,)]
     '''The entries of a Tucker tensor train at the grid points ``index``.
 
     One call of :py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables` wanting ``z`` on the point ``x``
@@ -86,7 +97,8 @@ def t3_entries(
     True
     '''
     sampling_variables._require_layout(x, 'ragged', 't3_entries', 'ut3_sampling.ut3_entries')
-    (z,) = sampling_variables.sampling_variables('entries', x, index, ('z',))
+    (z,) = sampling_variables.sampling_variables('entries', x, index, ('z',),
+                                                 left_boundary=left_boundary, right_boundary=right_boundary)
     return z
 
 
@@ -155,7 +167,10 @@ def tv_entries(
                                NDArray,                  #   dtype (not bool), one W exactly (not broadcast); a member
                                numbers.Integral,         #   is an array, an integer or a (nested) list of integers
                                typ.Sequence]],
-) -> NDArray:                               # Jp: ℝ, shape=W+K+C
+
+        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
+) -> NDArray:                               # Jp: ℝ, shape=W+K+C+[(r0,)]+[(rd,)]
     '''The entries of a tangent vector: ``J p``, the derivative along the direction ``variations`` at ``frame``.
 
     One call of :py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables` wanting ``Jp``.
@@ -179,7 +194,8 @@ def tv_entries(
     (3,)
     '''
     sampling_variables._require_layout(frame, 'ragged', 'tv_entries', 'utv_sampling.utv_entries')
-    (Jp,) = sampling_variables.sampling_variables('entries', frame, index, ('Jp',), variations=variations)
+    (Jp,) = sampling_variables.sampling_variables('entries', frame, index, ('Jp',), variations=variations,
+                                                  left_boundary=left_boundary, right_boundary=right_boundary)
     return Jp
 
 
@@ -189,8 +205,11 @@ def tv_entries_transpose(
                                NDArray,                  #   dtype (not bool), one W exactly (not broadcast); a member
                                numbers.Integral,         #   is an array, an integer or a (nested) list of integers
                                typ.Sequence]],
-        c:                 NDArray,                      # ℝ, shape=W+[K]+C
+        c:                 NDArray,                      # ℝ, shape=W+[K]+C+[(r0,)]+[(rd,)]
         sum_over_samples:  bool = True,                  # False: W joins the stack, W+K+C
+
+        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
 ) -> typ.Tuple[
         typ.Tuple[NDArray, ...],                         # V blocks: X*, len=d, elm_shape=[W]+[K]+C+(nUi,Ni)
         typ.Tuple[NDArray, ...],                         # H blocks: X*, len=d, elm_shape=[W]+[K]+C+(rLi,nDi,rR(i+1))
@@ -232,7 +251,8 @@ def tv_entries_transpose(
     sampling_variables._require_layout(frame, 'ragged', 'tv_entries_transpose', 'utv_sampling.utv_entries_transpose')
     held = sampling_variables.HeldVariables(JtJp_seed=c)     # no jet axes: c is its own flip
     (blocks,) = sampling_variables.sampling_variables('entries', frame, index, ('JtJp',), held=held,
-                                                       sum_over_samples=sum_over_samples)
+                                                       sum_over_samples=sum_over_samples,
+                                                       left_boundary=left_boundary, right_boundary=right_boundary)
     return blocks
 
 
@@ -243,7 +263,10 @@ def t3_entries_corewise_tangent(
                                numbers.Integral,         #   is an array, an integer or a (nested) list of integers
                                typ.Sequence]],
         core_directions:   typ.Tuple,                    # X, (B_dot, G_dot), the shapes of B, G with K+C
-) -> NDArray:                               # J x_dot: ℝ, shape=W+K+C
+
+        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
+) -> NDArray:                               # J x_dot: ℝ, shape=W+K+C+[(r0,)]+[(rd,)]
     '''The corewise forward derivative: ``J x_dot``, the derivative of ``z(x)`` (:py:func:`t3_entries`) along
     ``core_directions = (B_dot, G_dot)``, of the type of ``z`` with the stack of directions ``K`` after ``W``.
 
@@ -281,7 +304,8 @@ def t3_entries_corewise_tangent(
     sampling_variables._require_layout(x, 'ragged', 't3_entries_corewise_tangent',
                                        'ut3_sampling.ut3_entries_corewise_tangent')
     (Jp,) = sampling_variables.sampling_variables('entries', x, index, ('Jp',),
-                                                   core_directions=core_directions)
+                                                   core_directions=core_directions,
+                                                   left_boundary=left_boundary, right_boundary=right_boundary)
     return Jp
 
 
@@ -291,8 +315,11 @@ def t3_entries_corewise_transpose(
                                NDArray,                  #   dtype (not bool), one W exactly (not broadcast); a member
                                numbers.Integral,         #   is an array, an integer or a (nested) list of integers
                                typ.Sequence]],
-        c:                 NDArray,                      # ℝ, shape=W+[K]+C
+        c:                 NDArray,                      # ℝ, shape=W+[K]+C+[(r0,)]+[(rd,)]
         sum_over_samples:  bool = True,                  # False: W joins the stack, W+K+C
+
+        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
 ) -> typ.Tuple[
         typ.Tuple[NDArray, ...],                         # Tucker-core blocks: X*, len=d, elm_shape=[W]+[K]+C+(nDi,Ni)
         typ.Tuple[NDArray, ...],                         # TT-core blocks:     X*, len=d,
@@ -335,7 +362,8 @@ def t3_entries_corewise_transpose(
                                        'ut3_sampling.ut3_entries_corewise_transpose')
     held = sampling_variables.HeldVariables(JtJp_seed=c)     # no jet axes: c is its own flip
     (blocks,) = sampling_variables.sampling_variables('entries', x, index, ('JtJp',), held=held,
-                                                       sum_over_samples=sum_over_samples)
+                                                       sum_over_samples=sum_over_samples,
+                                                       left_boundary=left_boundary, right_boundary=right_boundary)
     return blocks
 
 
@@ -345,9 +373,12 @@ def t3_entries_corewise_hessian(
                                NDArray,                  #   dtype (not bool), one W exactly (not broadcast); a member
                                numbers.Integral,         #   is an array, an integer or a (nested) list of integers
                                typ.Sequence]],
-        c:                 NDArray,                      # ℝ, shape=W+C
+        c:                 NDArray,                      # ℝ, shape=W+C+[(r0,)]+[(rd,)]
         core_directions:   typ.Tuple,                    # X, (B_dot, G_dot), the shapes of B, G with K+C
         sum_over_samples:  bool = True,                  # False: W joins the stack, W+K+C
+
+        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
 ) -> typ.Tuple[
         typ.Tuple[NDArray, ...],                         # Tucker block: X*, len=d, elm_shape=[W]+K+C+(nDi,Ni)
         typ.Tuple[NDArray, ...],                         # TT block:     X*, len=d, elm_shape=[W]+K+C+(ri,nDi,r(i+1))
@@ -392,7 +423,8 @@ def t3_entries_corewise_hessian(
     held = sampling_variables.HeldVariables(w_tilde=c)       # no jet axes: c is its own flip
     (blocks,) = sampling_variables.sampling_variables('entries', x, index, ('Kp',), held=held,
                                                        core_directions=core_directions,
-                                                       sum_over_samples=sum_over_samples)
+                                                       sum_over_samples=sum_over_samples,
+                                                       left_boundary=left_boundary, right_boundary=right_boundary)
     return blocks
 
 

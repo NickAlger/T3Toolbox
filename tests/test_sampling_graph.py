@@ -69,7 +69,8 @@ class TestGraph(unittest.TestCase):
         for row, rule in zip(rows, sv._PROBE_GRAPH):
             with self.subTest(row=' | '.join(row)):
                 name, driver, step, reads, needs, K, start = row
-                self.assertEqual(start or None, rule.start)
+                self.assertEqual(start or None, rule.start if not isinstance(rule.start, tuple)
+                                 else ' · '.join(rule.start))
                 self.assertEqual(names_of(name), (rule.name,))
                 self.assertEqual((driver, names_of(step)), (rule.step[0], (rule.step[1],)))
                 self.assertEqual(names_of(reads), rule.reads)
@@ -122,17 +123,18 @@ class TestGraph(unittest.TestCase):
         self.assertIn('_eta_tilde_top', sv._made(sv._PROBE_GRAPH))
 
     def test_every_sweep_declares_its_start(self):
-        """Each row declares its start (not chosen by grade): the plain sweeps start at ones, the probe kind's tilde
-        sweeps at zeros, and a row of another driver declares none."""
-        expected = {'mu': 'ones', 'nu': 'ones', 'nu_L': 'ones', 'mu_tilde': 'zeros', 'nu_tilde': 'zeros',
+        """Each row declares its start (not chosen by grade): the plain sweeps at the boundary vector of their end
+        (an argument), the probe kind's tilde sweeps at zeros, and a row of another driver declares none."""
+        expected = {'mu': ('b_left',), 'nu': ('b_right',), 'nu_L': ('b_right',), 'mu_tilde': 'zeros',
+                    'nu_tilde': 'zeros',
                     'mu_R_dot': 'zeros', '_frame.nu_L_dot': 'zeros', '_Jp.mu_tilde': 'zeros', '_Jp.nu_tilde': 'zeros',
                     'nu_L_tilde': 'zeros', 'mu_dot': 'zeros', '_raw.nu_L_dot': 'zeros', 'mu_tilde_dot': 'zeros',
                     'nu_L_tilde_dot': 'zeros'}
         for rule in sv._PROBE_GRAPH:
             with self.subTest(name=rule.name):
                 self.assertEqual(rule.start, expected.get(rule.name))
-                if rule.start is not None:
-                    self.assertIn(rule.start, sv._STARTS)
+                if isinstance(rule.start, tuple):
+                    self.assertEqual(rule.start, (sv._BOUNDARY[rule.step[0]],))      # the vector of its own end
         problem = defs.small()
         mu_tilde, nu_tilde = sv.sampling_variables('probe', problem.frame, problem.input_jets(defs.LINE_1),
                                                    ('mu_tilde', 'nu_tilde'), order=(1,),
@@ -173,10 +175,12 @@ class TestGraph(unittest.TestCase):
 
     def test_the_direction_operands_and_their_masks(self):
         """P11's attach point: every core-shaped argument a row reads (the two forms of a direction and the Tucker
-        centers) is in ``_DIRECTION_MASKS``, mapped to the frame's variation masks or to a store's own masks."""
+        centers) is in ``_DIRECTION_MASKS``, mapped to the frame's variation masks or to a store's own masks. The
+        boundary vectors are not core-shaped: they are placed in the real slots of the end masks
+        (``_boundary_vector``)."""
         read = {name for graph in sv._GRAPHS.values() for rule in graph for name in sv._deps(rule)}
         self.assertEqual(set(sv._DIRECTION_MASKS), read & sv._ARGUMENTS - {'w', 'index', 'y', 'block_weight',
-                                                                          'full_weight'})
+                                                                          'full_weight', 'b_left', 'b_right'})
         self.assertEqual(sv._DIRECTION_MASKS, {'V': 'variations', 'H': 'variations', 'Vc': 'variations',
                                                'D_dot': 'D', 'G_dot': 'G'})
 
@@ -222,7 +226,7 @@ class TestGraph(unittest.TestCase):
 
     def test_the_apply_docstring_table_is_its_own_rows(self):
         """The apply kind's table lists the rows of its manifold graph that are not in the shared blocks, row for
-        row, its twins included; a start node is written by its name."""
+        row, its twins included; a start is written as the product of its names."""
         shared = set(sv._PLAIN_ROWS + sv._RESIDUAL_ROWS + sv._DOT_ROWS + sv._DOT_SUM_ROWS)
         own = [rule for rule in sv._GRAPHS['apply', '_manifold'] if rule not in shared]
         rows = doc_table("| Apply's own row | Driver | Step | Reads | Needs | K | Start |")
@@ -233,7 +237,9 @@ class TestGraph(unittest.TestCase):
                 self.assertEqual((names_of(name), driver, names_of(step)),
                                  ((rule.name,), rule.step[0], (rule.step[1],)))
                 self.assertEqual((names_of(reads), frozenset(names_of(needs))), (rule.reads, rule.needs))
-                self.assertEqual((K, start or None), ('yes' if rule.carries_K else 'no', rule.start))
+                self.assertEqual((K, start or None), ('yes' if rule.carries_K else 'no',
+                                                      ' · '.join(rule.start) if isinstance(rule.start, tuple)
+                                                      else rule.start))
 
     def test_every_graph_is_made_of_the_blocks(self):
         """The probe and apply rows are the shared blocks and each kind's own, in order; every graph's reads and
@@ -254,8 +260,9 @@ class TestGraph(unittest.TestCase):
                 with self.subTest(graph=repr(key), name=rule.name):
                     self.assertTrue(set(sv._deps(rule)) <= made | stores | sv._ARGUMENTS)
                     self.assertTrue(callable(getattr(sampling_steps, rule.step[1], None)))
-                    if rule.step[0] in ('left', 'right'):
-                        self.assertTrue(rule.start in sv._STARTS or rule.start in made)
+                    if rule.step[0] in ('left', 'right'):           # zeros, or the vector of its end after a node
+                        self.assertTrue(rule.start == sv._ZEROS or (rule.start[-1] == sv._BOUNDARY[rule.step[0]]
+                                                                     and set(rule.start[:-1]) <= made))
                     else:
                         self.assertIsNone(rule.start)
 
@@ -276,18 +283,20 @@ class TestGraph(unittest.TestCase):
                 self.assertIn('JtJp', rows)
                 for name in path:
                     start = rows[name].start
-                    if start is not None and start not in sv._STARTS:
-                        self.assertEqual(rows[sv._twin(name)].start, sv._twin(start))
+                    if isinstance(start, tuple) and len(start) > 1:     # a node times the vector: the node's twin
+                        self.assertEqual(rows[sv._twin(name)].start, (sv._twin(start[0]),) + start[1:])
         with self.assertRaisesRegex(RuntimeError, 'the path of the adjoint seeded by Jp of the apply kind'):
             sv._manifold(tuple(rule for rule in sv._APPLY_ROWS if rule.name != 'H_tilde'), 'apply')
 
     def test_the_starts_of_the_apply_kind(self):
-        """The apply kind's right tilde sweeps start from the seed, a node; its tilde-dot sweep from zeros."""
+        """The apply kind's right tilde sweeps start from the seed times the right boundary vector; its tilde-dot
+        sweep from zeros."""
         starts = {rule.name: rule.start for rule in sv._GRAPHS['apply', '_manifold'] if rule.start is not None}
-        self.assertEqual(starts, {'mu': 'ones', 'nu': 'ones', 'nu_L': 'ones', 'nu_tilde': 'w_tilde',
-                                  'nu_L_tilde': 'w_tilde', 'mu_R_dot': 'zeros', '_frame.nu_L_dot': 'zeros',
-                                  'mu_dot': 'zeros', '_raw.nu_L_dot': 'zeros', 'nu_L_tilde_dot': 'zeros',
-                                  '_Jp.nu_tilde': 'JtJp_seed'})
+        self.assertEqual(starts, {'mu': ('b_left',), 'nu': ('b_right',), 'nu_L': ('b_right',),
+                                  'nu_tilde': ('w_tilde', 'b_right'), 'nu_L_tilde': ('w_tilde', 'b_right'),
+                                  'mu_R_dot': 'zeros', '_frame.nu_L_dot': 'zeros', 'mu_dot': 'zeros',
+                                  '_raw.nu_L_dot': 'zeros', 'nu_L_tilde_dot': 'zeros',
+                                  '_Jp.nu_tilde': ('JtJp_seed', 'b_right')})
 
     def test_the_earlier_applicable_row_wins_on_apply(self):
         rows = {}
@@ -301,7 +310,7 @@ class TestGraph(unittest.TestCase):
                 every_fact = frozenset().union(*(rule.needs for rule in rules)) | {'_manifold', 'centers'}
                 chosen = [rule for rule in sv._closure('apply', (name,), held_for(every_fact), every_fact) if rule.name == name]
                 self.assertEqual(chosen, [rules[0]])
-        self.assertEqual([rule.reads for rule in rows['Jp']], [('mu_R_dot',), ('mu_dot',)])
+        self.assertEqual([rule.reads for rule in rows['Jp']], [('mu_R_dot', 'b_right'), ('mu_dot', 'b_right')])
 
     def test_a_zero_name_is_not_made(self):
         for kind in ('apply', 'entries'):

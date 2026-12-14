@@ -15,6 +15,14 @@ mode (one array is a ``TypeError`` naming :py:func:`~t3toolbox.backend.sampling.
 takes a point or a frame, given a uniform one, raises a ``TypeError`` naming its twin in
 :py:mod:`~t3toolbox.backend.sampling.ut3_sampling` or :py:mod:`~t3toolbox.backend.sampling.utv_sampling` (each names it in its
 ``See Also``).
+
+Every function here that calls the engine takes ``left_boundary=`` and ``right_boundary=``, the environment's data at
+the two end bonds of the chain (:doc:`/boundary_legs`, "Sampling"): ``'ones'`` (the default), a vector of the leg's
+size (one for all, one per base point ``C + (r,)``, or one per sample ``W + C + (r,)``), or ``None``, the leg open.
+In the shapes, ``[(r0,)]`` and ``[(rd,)]`` are the open legs, present only where that leg is open: the left one before
+a value's own axes, the right one after. A transpose's ``c`` carries them, and its blocks contract them. The ambient
+transposes take neither: they take no tensor and no frame; they are adjoints on the dense space, where there is no
+chain to close.
 """
 import itertools
 import math
@@ -56,7 +64,10 @@ def t3_probe(
                                                          #   C+(nDi,Ni), C+(ri,nDi,r(i+1))
         ww:                typ.Sequence[NDArray],        # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
         order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
-) -> typ.Tuple[NDArray, ...]:               # z: P⊗V_i*, len=d, elm_shape=F+W+C+(Ni,)
+
+        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
+) -> typ.Tuple[NDArray, ...]:               # z: P⊗V_i*, len=d, elm_shape=F+W+C+[(r0,)]+(Ni,)+[(rd,)]
     '''Probe a Tucker tensor train: contract every mode but one with the input jets, ``d`` vectors.
 
     One call of :py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables` wanting ``z`` on the point ``x``
@@ -81,7 +92,8 @@ def t3_probe(
     [(3, 4), (3, 5), (3, 6)]
     '''
     sampling_variables._require_layout(x, 'ragged', 't3_probe', 'ut3_sampling.ut3_probe')
-    (z,) = sampling_variables.sampling_variables('probe', x, ww, ('z',), order=order)
+    (z,) = sampling_variables.sampling_variables('probe', x, ww, ('z',), order=order,
+                                                 left_boundary=left_boundary, right_boundary=right_boundary)
     return z
 
 
@@ -94,7 +106,10 @@ def tv_probe(
         variations:        typ.Tuple,                    # X, (V, H), elm_shapes K+C+(nUi,Ni), K+C+(rLi,nDi,rR(i+1))
         ww:                typ.Sequence[NDArray],        # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
         order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
-) -> typ.Tuple[NDArray, ...]:               # Jp: P⊗V_i*, len=d, elm_shape=F+W+K+C+(Ni,)
+
+        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
+) -> typ.Tuple[NDArray, ...]:               # Jp: P⊗V_i*, len=d, elm_shape=F+W+K+C+[(r0,)]+(Ni,)+[(rd,)]
     '''The probe of a tangent vector: ``J p``, the derivative along the direction ``variations`` at ``frame``.
 
     One call of :py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables` wanting ``Jp``.
@@ -118,7 +133,8 @@ def tv_probe(
     [(3, 4), (3, 5), (3, 6)]
     '''
     sampling_variables._require_layout(frame, 'ragged', 'tv_probe', 'utv_sampling.utv_probe')
-    (Jp,) = sampling_variables.sampling_variables('probe', frame, ww, ('Jp',), order=order, variations=variations)
+    (Jp,) = sampling_variables.sampling_variables('probe', frame, ww, ('Jp',), order=order, variations=variations,
+                                                  left_boundary=left_boundary, right_boundary=right_boundary)
     return Jp
 
 
@@ -129,9 +145,12 @@ def tv_probe(
 def tv_probe_transpose(
         frame:             typ.Tuple,                    # the base point: (D, U, L, R)
         ww:                typ.Sequence[NDArray],        # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
-        c:                 typ.Sequence[NDArray],        # P*⊗V_i, len=d, elm_shape=F+W+[K]+C+(Ni,)
+        c:                 typ.Sequence[NDArray],        # P*⊗V_i, len=d, elm_shape=F+W+[K]+C+[(r0,)]+(Ni,)+[(rd,)]
         order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
         sum_over_samples:  bool = True,                  # False: W joins the stack, W+K+C
+
+        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
 ) -> typ.Tuple[
         typ.Tuple[NDArray, ...],                         # V blocks: X*, len=d, elm_shape=[W]+[K]+C+(nUi,Ni)
         typ.Tuple[NDArray, ...],                         # H blocks: X*, len=d, elm_shape=[W]+[K]+C+(rLi,nDi,rR(i+1))
@@ -173,7 +192,8 @@ def tv_probe_transpose(
     sampling_variables._require_layout(frame, 'ragged', 'tv_probe_transpose', 'utv_sampling.utv_probe_transpose')
     held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, None))
     (blocks,) = sampling_variables.sampling_variables('probe', frame, ww, ('JtJp',), order=order, held=held,
-                                                       sum_over_samples=sum_over_samples)
+                                                       sum_over_samples=sum_over_samples,
+                                                       left_boundary=left_boundary, right_boundary=right_boundary)
     return blocks
 
 
@@ -256,7 +276,10 @@ def t3_probe_corewise_tangent(
         ww:                typ.Sequence[NDArray],        # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
         core_directions:   typ.Tuple,                    # X, (B_dot, G_dot), the shapes of B, G with K+C
         order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
-) -> typ.Tuple[NDArray, ...]:               # J x_dot: P⊗V_i*, len=d, elm_shape=F+W+K+C+(Ni,)
+
+        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
+) -> typ.Tuple[NDArray, ...]:               # J x_dot: P⊗V_i*, len=d, elm_shape=F+W+K+C+[(r0,)]+(Ni,)+[(rd,)]
     '''The corewise forward derivative: ``J x_dot``, the derivative of ``z(x)`` (:py:func:`t3_probe`) along
     ``core_directions = (B_dot, G_dot)``, of the type of ``z`` with the stack of directions ``K`` after ``W``.
 
@@ -294,16 +317,20 @@ def t3_probe_corewise_tangent(
     sampling_variables._require_layout(x, 'ragged', 't3_probe_corewise_tangent',
                                        'ut3_sampling.ut3_probe_corewise_tangent')
     (Jp,) = sampling_variables.sampling_variables('probe', x, ww, ('Jp',), order=order,
-                                                   core_directions=core_directions)
+                                                   core_directions=core_directions,
+                                                   left_boundary=left_boundary, right_boundary=right_boundary)
     return Jp
 
 
 def t3_probe_corewise_transpose(
         x:                 typ.Tuple,                    # the point: X, (tucker_cores, tt_cores)
         ww:                typ.Sequence[NDArray],        # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
-        c:                 typ.Sequence[NDArray],        # P*⊗V_i, len=d, elm_shape=F+W+[K]+C+(Ni,)
+        c:                 typ.Sequence[NDArray],        # P*⊗V_i, len=d, elm_shape=F+W+[K]+C+[(r0,)]+(Ni,)+[(rd,)]
         order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
         sum_over_samples:  bool = True,                  # False: W joins the stack, W+K+C
+
+        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
 ) -> typ.Tuple[
         typ.Tuple[NDArray, ...],                         # Tucker-core blocks: X*, len=d, elm_shape=[W]+[K]+C+(nDi,Ni)
         typ.Tuple[NDArray, ...],                         # TT-core blocks:     X*, len=d,
@@ -359,7 +386,8 @@ def t3_probe_corewise_transpose(
                                        'ut3_sampling.ut3_probe_corewise_transpose')
     held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, None))
     (blocks,) = sampling_variables.sampling_variables('probe', x, ww, ('JtJp',), order=order, held=held,
-                                                       sum_over_samples=sum_over_samples)
+                                                       sum_over_samples=sum_over_samples,
+                                                       left_boundary=left_boundary, right_boundary=right_boundary)
     return blocks
 
 
@@ -370,10 +398,13 @@ def t3_probe_corewise_transpose(
 def t3_probe_corewise_hessian(
         x:                 typ.Tuple,                    # the point: X, (B, G), whose cores the directions vary
         ww:                typ.Sequence[NDArray],        # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
-        c:                 typ.Sequence[NDArray],        # P*⊗V_i, len=d, elm_shape=F+W+C+(Ni,)
+        c:                 typ.Sequence[NDArray],        # P*⊗V_i, len=d, elm_shape=F+W+C+[(r0,)]+(Ni,)+[(rd,)]
         core_directions:   typ.Tuple,                    # X, (B_dot, G_dot), the shapes of B, G with K+C
         order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
         sum_over_samples:  bool = True,                  # False: W joins the stack, W+K+C
+
+        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
 ) -> typ.Tuple[
         typ.Tuple[NDArray, ...],                         # Tucker block: X*, len=d, elm_shape=[W]+K+C+(nDi,Ni)
         typ.Tuple[NDArray, ...],                         # TT block:     X*, len=d, elm_shape=[W]+K+C+(ri,nDi,r(i+1))
@@ -418,7 +449,8 @@ def t3_probe_corewise_hessian(
     held = sampling_variables.HeldVariables(w_tilde=jets._flipped_held(c, order, None))
     (blocks,) = sampling_variables.sampling_variables('probe', x, ww, ('Kp',), order=order, held=held,
                                                        core_directions=core_directions,
-                                                       sum_over_samples=sum_over_samples)
+                                                       sum_over_samples=sum_over_samples,
+                                                       left_boundary=left_boundary, right_boundary=right_boundary)
     return blocks
 
 

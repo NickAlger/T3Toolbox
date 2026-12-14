@@ -21,8 +21,9 @@ last column of the variable table of :py:mod:`t3toolbox.backend.sampling.samplin
             |          |                     |                mode edge i, below Tucker core i
           w[0]       w[1]                 w[d-1]              the inputs
 
-Bond ``i`` is the edge to the left of site ``i``, for ``i = 0 .. d``; bonds ``0`` and ``d`` are the two ends, each
-closed with a vector of ones (so cores with tails are allowed).
+Bond ``i`` is the edge to the left of site ``i``, for ``i = 0 .. d``; bonds ``0`` and ``d`` are the two ends. Each end
+is closed with a boundary vector (ones by default, so cores with tails are allowed), or left open: a leg of the
+tensor.
 
 **A frame** ``(D, U, L, R)`` holds four stores, ``d`` cores each. At site ``i``: ``D[i]``, the down Tucker core,
 ``(nDi, Ni)``; ``L[i]``, the left TT core, ``(rLi, nDi, rL(i+1))``; ``R[i]``, the right TT core,
@@ -46,7 +47,7 @@ centers to agree with each other: each definition says which cores it contracts.
   before it and ``R`` cores after it. In the raw form it is ``core_directions = (D_dot, G_dot)`` at the base
   point: ``G_dot[j]`` over ``D[j]``, or ``G[j]`` over ``D_dot[j]``, every other TT core a ``G`` core.
 - ``_tilde``: the seed ``w_tilde`` is put in. For ``probe`` it takes the place of one input, summed over the
-  inputs. For ``apply`` and ``entries`` the seed is one number per sample and multiplies the vector of ones that
+  inputs. For ``apply`` and ``entries`` the seed is one number per sample and multiplies the boundary vector that
   closes bond ``d``. A side that reaches bond ``d`` (a right side, a trunk) then has the seed as a factor: its
   tilde variable is the seed times the plain one (``nu_tilde``, ``nu_L_tilde``, ``eta_tilde``, ``eta_D_tilde``).
   A side that does not (a left side, a leaf) has no place for it, and its tilde variable is zero (``xi_tilde``,
@@ -127,7 +128,14 @@ list (one array is a ``TypeError``), each of the rank of ``z``'s array. ``y`` ha
 has its jet axes and its mode edge exactly, its sample axes 1 or full. A size of 1 elsewhere (a jet axis, the edge)
 raises a ``ValueError``: a weight per slot or per mode is a block weight. They are read by position, with no reshape.
 The two weights multiply: the misfit is ``1/2 sum b**2 f**2 r**2``.
+
 - ``w_tilde``: a seed, of the type of ``z``, stored flipped.
+- ``left_boundary``, ``right_boundary``: what closes bond 0 (the leg ``rL[0]``) and bond ``d`` (``rR[d]``):
+  ``'ones'`` (the default), a vector of the leg's size, one for all ``(r,)`` or one per sample ``W + (r,)``, or
+  ``None``, the leg open. A subnetwork that reaches an end bond has that end's vector in it; an open leg is an axis of
+  every variable whose subnetwork, with the seed's legs, carries it once: a plain or dot variable the ends it reaches,
+  a value both, a tilde variable those its seed's legs do not meet, the left leg before the variable's own axes and
+  the right one after. A seed of a call with an open leg carries it, as the value does.
 
 A function reads only the arguments its variable depends on, and raises a ``ValueError`` if one of those is
 missing.
@@ -258,14 +266,19 @@ class _Setting:
     M:           typ.Tuple[int, ...]       # G + W
     Vc:          typ.Optional[typ.List[NDArray]]   # the Tucker centers, len=d, elm_shape=(nUi,Ni); None if not given
     G:           typ.Optional[typ.List[NDArray]]   # the point's TT cores L[0], ..., L[d-2], Hc[d-1]; None if not given
+    left:        typ.Optional[NDArray]             # the vector closing bond 0: (r0,) or W+(r0,); None if open
+    right:       typ.Optional[NDArray]             # the vector closing bond d: (rd,) or W+(rd,); None if open
 
 
 def _setting(
-        kind:    str,           # 'probe' | 'apply' | 'entries'
-        frame:   typ.Tuple,     # (D, U, L, R)
-        sample:  typ.Any,       # ww (the input jets, len=d, elm_shape=F_in_i+W+(Ni,)) | index (entries)
-        order:   typ.Any,       # the jet shape
-        centers: typ.Any,       # (Vc, Hc), or None
+        kind:            str,           # 'probe' | 'apply' | 'entries'
+        frame:           typ.Tuple,     # (D, U, L, R)
+        sample:          typ.Any,       # ww (the input jets, len=d, elm_shape=F_in_i+W+(Ni,)) | index (entries)
+        order:           typ.Any,       # the jet shape
+        centers:         typ.Any,       # (Vc, Hc), or None
+
+        left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # (r0,) or W+(r0,); None: open
+        right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # (rd,) or W+(rd,); None: open
 ) -> _Setting:
     '''Read the common arguments. Raises only on what cannot be run: a jet shape that is not one, an unknown kind,
     an entries call with jets, a frame that is not four stores or that is stacked, more sites than the einsum letters
@@ -339,7 +352,24 @@ def _setting(
         if len(Vc) != d or len(Hc) != d:
             raise ValueError('the centers have d = %d cores each; got %d and %d' % (d, len(Vc), len(Hc)))
         G = L[:d - 1] + [Hc[d - 1]]
-    return _Setting(kind, d, order, box, D, U, L, R, ww, leaf_sizes, nodes, inputs, tuple(inputs[0].shape[:-1]), Vc, G)
+    W = tuple(inputs[0].shape[m:-1])
+    ends = []
+    for side, boundary, size in (('left', left_boundary, L[0].shape[0]), ('right', right_boundary, R[-1].shape[2])):
+        if boundary is None:                            # open
+            ends.append(None)
+        elif isinstance(boundary, str):
+            if boundary != 'ones':
+                raise ValueError("a boundary argument is 'ones', None or an array; got the string %r" % (boundary,))
+            ends.append(xnp.ones((size,), dtype=D[0].dtype))
+        elif hasattr(boundary, 'shape'):
+            if tuple(boundary.shape) not in ((size,), W + (size,)):
+                raise ValueError('the %s boundary vector has shape %s; the leg has size %d, so (%d,) or W + (%d,) = %s'
+                                 % (side, tuple(boundary.shape), size, size, size, W + (size,)))
+            ends.append(boundary)
+        else:
+            raise TypeError("a boundary argument is 'ones', None or an array; got a %s" % type(boundary).__name__)
+    return _Setting(kind, d, order, box, D, U, L, R, ww, leaf_sizes, nodes, inputs, tuple(inputs[0].shape[:-1]), Vc, G,
+                    ends[0], ends[1])
 
 
 def _point(S: _Setting, name: str) -> typ.List[NDArray]:
@@ -483,76 +513,100 @@ def _einsum(
 
 
 def _subnetwork(
+        S:           _Setting,
         tt:          typ.Sequence[NDArray],     # len=d, elm_shape=(ri,ni,r(i+1))
         tucker:      typ.Sequence[NDArray],     # len=d, elm_shape=(ni,Ni)
-        inputs:      typ.Sequence[NDArray],     # len=d, elm_shape=M+(Ni,)
         tt_sites:    typ.Sequence[int],         # the sites whose TT core is in the subnetwork
         leaf_sites:  typ.Sequence[int],         # the sites whose leaf (Tucker core on its input) is in it
-        open_leg:    str,                       # the einsum letter of the one open edge
-) -> NDArray:                                   # shape=M+(size of the open edge,)
-    '''Contract a part of the network in one ``einsum``: the TT cores of ``tt_sites``, the leaves of
-    ``leaf_sites``, and the vector of ones at an end bond that a TT core of the part touches.'''
-    xnp, _, _ = get_backend(False, tree_contains_jax((tt, tucker, inputs)))
+        open_leg:    str,                       # the einsum letter of the edge the variable sits on
+
+        seed:        typ.Optional[typ.Tuple] = None,   # ('input', k, the seed of mode k at the nodes) | ('factor', the
+                                                       #   seed at the nodes); its open legs as the value's
+) -> NDArray:                                   # shape=M+[(r0,)]+(size of the open edge,)+[(rd,)]
+    '''Contract a part of the network in one ``einsum``: the TT cores of ``tt_sites``, the leaves of ``leaf_sites``,
+    the boundary at an end bond the part reaches (its vector, or for an open leg the identity onto the tensor's leg),
+    and the seed (in place of input ``k``, or as a factor on the closing at bond ``d``). The tensor's two legs have
+    letters of their own; a leg that one operand alone carries is an axis of the result, the left one before the
+    variable's edge and the right one after.'''
+    xnp, _, _ = get_backend(False, tree_contains_jax((tt, tucker, S.inputs)))
     d = len(tt)
+    legs = (_TUCKER[d], _MODE[d])                                               # letters no site has
     subscripts, operands = [], []
-    if 0 in tt_sites:
-        subscripts.append(_BOND[0])
-        operands.append(xnp.ones(tt[0].shape[0], dtype=tt[0].dtype))            # the left end
-    if d - 1 in tt_sites:
-        subscripts.append(_BOND[d])
-        operands.append(xnp.ones(tt[d - 1].shape[2], dtype=tt[d - 1].dtype))    # the right end
+    inputs = list(S.inputs)
+    if seed is not None and seed[0] == 'input':
+        inputs[seed[1]] = None
+    for end, bond, vector, size, reached in (
+            (legs[0], _BOND[0], S.left, tt[0].shape[0],
+             (0 in tt_sites and open_leg != _BOND[0]) or (not tt_sites and open_leg == _BOND[0])),
+            (legs[1], _BOND[d], S.right, tt[d - 1].shape[2],
+             (d - 1 in tt_sites and open_leg != _BOND[d]) or (not tt_sites and open_leg == _BOND[d]))):
+        if not reached:
+            continue
+        if vector is None:                                                      # open: the identity onto the leg
+            subscripts.append(end + bond)
+            operands.append(xnp.eye(size, dtype=tt[0].dtype))
+        else:                                                                   # its vector, maybe one per sample
+            subscripts.append('...' + bond)
+            operands.append(xnp.reshape(vector, (1,) * len(S.order) + tuple(vector.shape)))
     for j in tt_sites:
         subscripts.append(_BOND[j] + _TUCKER[j] + _BOND[j + 1])
         operands.append(tt[j])
+    seed_legs = (legs[0] if S.left is None else '', legs[1] if S.right is None else '')
     for j in leaf_sites:
         subscripts.append(_TUCKER[j] + _MODE[j])
         operands.append(tucker[j])
-        subscripts.append('...' + _MODE[j])
-        operands.append(inputs[j])
-    stack = '...' if len(leaf_sites) > 0 else ''                                # no input: nothing carries M
-    value = _einsum(','.join(subscripts) + '->' + stack + open_leg, operands)
-    return xnp.broadcast_to(value, tuple(inputs[0].shape[:-1]) + tuple(value.shape[-1:]))
+        if inputs[j] is None:                                                   # the seed, with the value's legs
+            subscripts.append('...' + seed_legs[0] + _MODE[j] + seed_legs[1])
+            operands.append(seed[2])
+        else:
+            subscripts.append('...' + _MODE[j])
+            operands.append(inputs[j])
+    if seed is not None and seed[0] == 'factor':                                # on the closing at bond d
+        subscripts.append('...' + seed_legs[0] + seed_legs[1])
+        operands.append(seed[1])
+    count = lambda letter: sum(sub.count(letter) for sub in subscripts)
+    out = ((legs[0] if count(legs[0]) == 1 else '') + open_leg + (legs[1] if count(legs[1]) == 1 else ''))
+    stack = '...' if any(sub.startswith('...') for sub in subscripts) else ''  # nothing carries M: no stack
+    value = _einsum(','.join(subscripts) + '->' + stack + out, operands)
+    return xnp.broadcast_to(value, S.M + tuple(value.shape[value.ndim - len(out):]))
 
 
 def _left_side(
+        S:       _Setting,
         tt:      typ.Sequence[NDArray],     # len=d, elm_shape=(ri,ni,r(i+1))
         tucker:  typ.Sequence[NDArray],     # len=d, elm_shape=(ni,Ni)
-        inputs:  typ.Sequence[NDArray],     # len=d, elm_shape=M+(Ni,)
         i:       int,                       # a bond, 0 .. d
-) -> NDArray:                               # shape=M+(ri,)
-    '''The left of bond ``i``: sites ``0 .. i-1``, each TT core over its Tucker core and its input, from the ones
-    at bond 0. The open leg is bond ``i``. At ``i = 0`` it is the ones themselves.'''
-    if i == 0:
-        xnp, _, _ = get_backend(False, tree_contains_jax((tt, inputs)))
-        return xnp.ones(tuple(inputs[0].shape[:-1]) + (tt[0].shape[0],), dtype=tt[0].dtype)
-    return _subnetwork(tt, tucker, inputs, range(i), range(i), _BOND[i])
+        seed:    typ.Optional[typ.Tuple] = None,
+) -> NDArray:                               # shape=M+[(r0,)]+(ri,)+[(rd,)]
+    '''The left of bond ``i``: sites ``0 .. i-1``, each TT core over its Tucker core and its input, from the boundary
+    at bond 0. The variable's edge is bond ``i``. At ``i = 0`` it is the boundary itself.'''
+    return _subnetwork(S, tt, tucker, range(i), range(i), _BOND[i], seed)
 
 
 def _right_side(
+        S:       _Setting,
         tt:      typ.Sequence[NDArray],     # len=d, elm_shape=(ri,ni,r(i+1))
         tucker:  typ.Sequence[NDArray],     # len=d, elm_shape=(ni,Ni)
-        inputs:  typ.Sequence[NDArray],     # len=d, elm_shape=M+(Ni,)
         i:       int,                       # a bond, 0 .. d
-) -> NDArray:                               # shape=M+(ri,)
-    '''The right of bond ``i``: sites ``i .. d-1``, each TT core over its Tucker core and its input, up to the ones
-    at bond ``d``. The open leg is bond ``i``. At ``i = d`` it is the ones themselves.'''
+        seed:    typ.Optional[typ.Tuple] = None,
+) -> NDArray:                               # shape=M+[(r0,)]+(ri,)+[(rd,)]
+    '''The right of bond ``i``: sites ``i .. d-1``, each TT core over its Tucker core and its input, up to the
+    boundary at bond ``d``. The variable's edge is bond ``i``. At ``i = d`` it is the boundary itself.'''
     d = len(tt)
-    if i == d:
-        xnp, _, _ = get_backend(False, tree_contains_jax((tt, inputs)))
-        return xnp.ones(tuple(inputs[0].shape[:-1]) + (tt[d - 1].shape[2],), dtype=tt[d - 1].dtype)
-    return _subnetwork(tt, tucker, inputs, range(i, d), range(i, d), _BOND[i])
+    return _subnetwork(S, tt, tucker, range(i, d), range(i, d), _BOND[i], seed)
 
 
 def _trunk(
+        S:       _Setting,
         tt:      typ.Sequence[NDArray],     # len=d, elm_shape=(ri,ni,r(i+1))
         tucker:  typ.Sequence[NDArray],     # len=d, elm_shape=(ni,Ni); tucker[i] is not read
-        inputs:  typ.Sequence[NDArray],     # len=d, elm_shape=M+(Ni,); inputs[i] is not read
         i:       int,                       # a site, 0 .. d-1
-) -> NDArray:                               # shape=M+(ni,)
-    '''The trunk above Tucker edge ``i``: the whole network but the leaf of site ``i``. The open leg is the Tucker
-    edge of ``tt[i]``.'''
+        seed:    typ.Optional[typ.Tuple] = None,
+) -> NDArray:                               # shape=M+[(r0,)]+(ni,)+[(rd,)]
+    '''The trunk above Tucker edge ``i``: the whole network but the leaf of site ``i``. The variable's edge is the
+    Tucker edge of ``tt[i]``.'''
     d = len(tt)
-    return _subnetwork(tt, tucker, inputs, range(d), _others(d, i), _TUCKER[i])
+    return _subnetwork(S, tt, tucker, range(d), _others(d, i), _TUCKER[i], seed)
 
 
 def _leaf(
@@ -564,30 +618,43 @@ def _leaf(
     return xnp.einsum('io,...o->...i', tucker_core, input_MN)
 
 
+def _seed_leaf(
+        S:            _Setting,
+        tucker_core:  NDArray,      # shape=(ni,Ni)
+        seed_MN:      NDArray,      # the seed of one mode at the nodes, shape=M+[(r0,)]+(Ni,)+[(rd,)]
+) -> NDArray:                       # shape=M+[(r0,)]+(ni,)+[(rd,)]
+    '''A Tucker core applied to the seed of its mode: the seed's open legs stay where they are.'''
+    xnp, _, _ = get_backend(False, tree_contains_jax((tucker_core, seed_MN)))
+    a, b = ('A' if S.left is None else ''), ('B' if S.right is None else '')
+    return xnp.einsum('io,...%so%s->...%si%s' % (a, b, a, b), tucker_core, seed_MN)
+
+
 def _tensor(
         tt:      typ.Sequence[NDArray],     # len=d, elm_shape=(ri,ni,r(i+1)); one core of the network may carry
-        tucker:  typ.Sequence[NDArray],     # len=d, elm_shape=(ni,Ni);          leading stack axes X
-) -> NDArray:                               # shape=X+(N0,...,N(d-1))
-    '''The dense tensor of a network: every TT core over its Tucker core, the mode edges open, the end bonds
-    closed with ones. One ``einsum``.'''
-    xnp, _, _ = get_backend(False, tree_contains_jax((tt, tucker)))
+        tucker:  typ.Sequence[NDArray],     #   leading stack axes X; len=d, elm_shape=(ni,Ni)
+) -> NDArray:                               # shape=X+(r0,rd)+(N0,...,N(d-1))
+    '''The dense tensor of a network with its two boundary legs open, as stack axes after ``X``: every TT core over
+    its Tucker core, the mode edges open. One ``einsum``. The legs are closed, per sample, after sampling
+    (:py:func:`_dense_sample`).'''
     d = len(tt)
-    subscripts = [_BOND[0], _BOND[d]]
-    operands = [xnp.ones(tt[0].shape[-3], dtype=tt[0].dtype), xnp.ones(tt[d - 1].shape[-1], dtype=tt[d - 1].dtype)]
+    subscripts, operands = [], []
     for j in range(d):
         subscripts.append('...' + _BOND[j] + _TUCKER[j] + _BOND[j + 1])
         operands.append(tt[j])
         subscripts.append('...' + _TUCKER[j] + _MODE[j])
         operands.append(tucker[j])
-    return _einsum(','.join(subscripts) + '->...' + _MODE[:d], operands)
+    return _einsum(','.join(subscripts) + '->...' + _BOND[0] + _BOND[d] + _MODE[:d], operands)
 
 
 def _zeros(
-        S:     _Setting,
-        size:  int,
-) -> NDArray:               # shape=M+(size,): an empty sum of subnetworks
+        S:        _Setting,
+        size:     int,
+        carries:  str,              # the open legs the variable carries: of 'L' and 'R'
+) -> NDArray:                       # shape=M+[(r0,)]+(size,)+[(rd,)]: an empty sum of subnetworks
     xnp, _, _ = get_backend(False, tree_contains_jax((S.inputs,)))
-    return xnp.zeros(S.M + (size,), dtype=S.D[0].dtype)
+    left = (S.L[0].shape[0],) if 'L' in carries and S.left is None else ()
+    right = (S.R[-1].shape[2],) if 'R' in carries and S.right is None else ()
+    return xnp.zeros(S.M + left + (size,) + right, dtype=S.D[0].dtype)
 
 
 def _bond_size(tt: typ.Sequence[NDArray], i: int) -> int:
@@ -652,23 +719,17 @@ def _either_form(
 
 def _seeded(
         S:              _Setting,
-        seed_M:         typ.Any,                # the seed at the nodes: probe len=d, elm_shape=M+(Ni,); else M
+        seed_M:         typ.Any,                # the seed at the nodes: probe len=d, elm_shape=M+[(r0,)]+(Ni,)+[(rd,)];
+                                                #   else M+[(r0,)]+[(rd,)]
         leaf_sites:     typ.Sequence[int],      # the sites whose leaf is in the subnetwork
-        has_right_end:  bool,                   # whether the subnetwork reaches the ones at bond d
-) -> typ.List[typ.Tuple[typ.List[NDArray], typ.Optional[NDArray]]]:    # (inputs, factor), one per place
-    '''The seed, at each place it can be put. For probe: in place of one input of the subnetwork, ``factor`` None.
-    For apply and entries: on the ones at bond ``d``, which it multiplies, so the inputs stay and ``factor`` is
-    the seed; a subnetwork that does not reach bond ``d`` has no place for it.'''
+        has_right_end:  bool,                   # whether the subnetwork reaches the boundary at bond d
+) -> typ.List[typ.Tuple]:                       # the seed's places, as _subnetwork takes them
+    '''The seed, at each place it can be put. For probe: in place of one input of the subnetwork. For apply and
+    entries: on the boundary at bond ``d``, which it multiplies; a subnetwork that does not reach bond ``d`` has no
+    place for it.'''
     if S.kind == 'probe':
-        return [(_swap(S.inputs, k, seed_M[k]), None) for k in leaf_sites]
-    return [(S.inputs, seed_M)] if has_right_end else []
-
-
-def _times(
-        value_MX:  NDArray,                     # shape=M+(size,)
-        factor_M:  typ.Optional[NDArray],       # shape=M, or None for one
-) -> NDArray:
-    return value_MX if factor_M is None else value_MX * factor_M[..., None]
+        return [('input', k, seed_M[k]) for k in leaf_sites]
+    return [('factor', seed_M)] if has_right_end else []
 
 
 def _sum(
@@ -687,14 +748,37 @@ def _sum(
 
 def _dense_sample(
         S:       _Setting,
-        tensor:  NDArray,       # shape=X+(N0,...,N(d-1))
-) -> typ.Any:                   # of the type of z, with X after W: probe len=d, elm_shape=F+W+X+(Ni,); else F+W+X
-    '''The kind's sampling of a dense tensor, through the library's dense function for the kind. For entries the
-    inputs are already unit vectors (with no jets), so it is the dense apply at them. The dense functions take the
-    input jets as given and read none of their slots beyond the box.'''
+        tensor:  NDArray,       # shape=X+(r0,rd)+(N0,...,N(d-1)): the boundary legs open
+) -> typ.Any:                   # of the type of z, with X after W: probe len=d, elm_shape=F+W+X+[(r0,)]+(Ni,)+[(rd,)];
+                                #   else F+W+X+[(r0,)]+[(rd,)]
+    '''The kind's sampling of a dense tensor with its legs open, through the library's dense function for the kind,
+    then each leg closed with its vector, sample by sample (:py:func:`_closed`). For entries the inputs are already
+    unit vectors (with no jets), so it is the dense apply at them. The dense functions take the input jets as given and
+    read none of their slots beyond the box.'''
     if S.kind == 'probe':
-        return probing.dense_probe(tensor, S.ww, S.order)
-    return apply.dense_apply(tensor, S.ww, S.order)
+        return tuple(_closed(S, z, 1) for z in probing.dense_probe(tensor, S.ww, S.order))
+    return _closed(S, apply.dense_apply(tensor, S.ww, S.order), 0)
+
+
+def _closed(
+        S:       _Setting,
+        value:   NDArray,       # shape=F+W+X+(r0,rd)+E: a sampled value with its legs open, E its own axes
+        n_edge:  int,           # len(E): 1 for probe, 0 otherwise
+) -> NDArray:                   # shape=F+W+X+[(r0,)]+E+[(rd,)]: the closed legs contracted, the right one moved after E
+    '''A sampled value's boundary legs closed with their vectors (one per sample, or one for all), or left open; an
+    open right leg is moved after the value's own axes.'''
+    xnp, _, _ = get_backend(False, tree_contains_jax((value, S.left, S.right)))
+    W = S.M[len(S.order):]
+    for at, vector in ((value.ndim - 1 - n_edge, S.right), (value.ndim - 2 - n_edge, S.left)):
+        if vector is None:
+            continue
+        stacked = vector.ndim > 1                       # W + (r,): one per sample
+        lead = (1,) * len(S.order) + (W if stacked else (1,) * len(W))
+        shape = lead + (1,) * (at - len(lead)) + (vector.shape[-1],) + (1,) * (value.ndim - 1 - at)
+        value = xnp.sum(value * xnp.reshape(vector, shape), axis=at)
+    if S.right is None and n_edge:
+        value = xnp.moveaxis(value, -1 - n_edge, -1)
+    return value
 
 
 def _z(S: _Setting, sample: typ.Any) -> typ.Any:
@@ -707,7 +791,7 @@ def _z(S: _Setting, sample: typ.Any) -> typ.Any:
                      for i in range(S.d))
     tensor = _tensor(_point(S, 'z'), S.D)
     if S.kind == 'entries':                         # no jets: indexing
-        return entries.dense_entries(tensor, sample)
+        return _closed(S, entries.dense_entries(tensor, sample), 0)
     return _dense_sample(S, tensor)
 
 
@@ -874,8 +958,9 @@ def _pair(
     def pair(i, seed_TX, jet_TX):
         xnp, _, _ = get_backend(False, tree_contains_jax((seed_TX, jet_TX)))
         functional_TX = _flip(S, xnp.asarray(seed_TX))                     # forward order again
-        if i is not None:                                                   # probe: the mode edge next to W
-            jet_TX = xnp.moveaxis(jet_TX, -1, functional_TX.ndim - 1)
+        n = functional_TX.ndim - len(S.M)                                   # its own axes: the edge, the open legs
+        jet_TX = xnp.moveaxis(jet_TX, list(range(jet_TX.ndim - n, jet_TX.ndim)),
+                              list(range(functional_TX.ndim - n, functional_TX.ndim)))     # next to W
         return xnp.tensordot(functional_TX, jet_TX, axes=functional_TX.ndim)
     pairs = _map_type_of_z(S, pair, seed, jet)
     return _sum(pairs[1:], pairs[0]) if S.kind == 'probe' else pairs
@@ -1012,6 +1097,9 @@ def w(
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
+
+        left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | W+(r0,); None: open
+        right_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | W+(rd,); None: open
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # w[i]. shape=min(F_in_i,F)+W+(Ni,)
     """``w[i]``: the input of site ``i``, as a jet.
 
@@ -1065,7 +1153,7 @@ def w(
     >>> print(w0.shape, w0[0].tolist())                                    # W + (N0,); sample 0 is at index 3
     (3, 4) [0.0, 0.0, 0.0, 1.0]
     """
-    S = _setting(kind, frame, sample, order, centers)
+    S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
     return _each(i, range(S.d), lambda i: S.ww[i], 'w')
 
 
@@ -1084,6 +1172,9 @@ def w_tilde(
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
+
+        left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | W+(r0,); None: open
+        right_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | W+(rd,); None: open
 ) -> typ.Any:                                                # w_tilde[i]. probe F+W+(Ni,); apply F+W; entries W
     """``w_tilde``: the seed, of the type of ``z``, stored flipped.
 
@@ -1157,7 +1248,7 @@ def w_tilde(
     ...                        sdef.z('apply', frame, ww, centers=centers) - y)))
     True
     """
-    S = _setting(kind, frame, sample, order, centers)
+    S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
     return _per_mode(S, i, _the_seed(S, sample, y, block_weight, full_weight, w_tilde, 'w_tilde'), 'w_tilde')
 
 
@@ -1181,6 +1272,9 @@ def xi(
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
+
+        left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | W+(r0,); None: open
+        right_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | W+(rd,); None: open
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # xi[i]. shape=min(F_in_i,F)+W+(nDi,)
     """``xi[i]``: the leaf below Tucker edge ``i``, in the ``D`` basis: ``D[i]`` applied to the input ``w[i]``.
 
@@ -1211,7 +1305,7 @@ def xi(
     >>> print(bool(np.allclose(xi1, np.einsum('io,Wo->Wi', D[1], ww[1]))))
     True
     """
-    S = _setting(kind, frame, sample, order, centers)
+    S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
     return _each(i, range(S.d), lambda i: _taylor(S, _leaf(S.D[i], S.inputs[i]), S.leaf_sizes[i]), 'xi')
 
 
@@ -1230,12 +1324,15 @@ def mu(
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
+
+        left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | W+(r0,); None: open
+        right_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | W+(rd,); None: open
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # mu[i]. shape=F+W+(rLi,)
     """``mu[i]``: the left of bond ``i``, in the ``L`` basis: the ``L`` cores of sites ``0 .. i-1``, each over its
-    ``D`` core and its input, from the ones at bond 0.
+    ``D`` core and its input, from the boundary at bond 0.
 
     Recurrence: ``mu[i+1] = mu_term(mu[i], L[i], xi[i])``, the contraction ``'Wa,aib,Wi->Wb'``, from
-    ``mu[0] = 1``.
+    ``mu[0]`` the boundary vector (ones by default).
 
     Returns
     -------
@@ -1299,8 +1396,8 @@ def mu(
     >>> print(bool(np.allclose(mu2[0, 0], sdef.mu('probe', frame, ww, 2))), bool(np.allclose(mu2[1, 2], 0)))
     True True
     """
-    S = _setting(kind, frame, sample, order, centers)
-    return _each(i, range(S.d + 1), lambda i: _taylor(S, _left_side(S.L, S.D, S.inputs, i)), 'mu')
+    S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
+    return _each(i, range(S.d + 1), lambda i: _taylor(S, _left_side(S, S.L, S.D, i)), 'mu')
 
 
 def nu(
@@ -1318,12 +1415,15 @@ def nu(
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
+
+        left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | W+(r0,); None: open
+        right_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | W+(rd,); None: open
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # nu[i]. shape=F+W+(rRi,)
     """``nu[i]``: the right of bond ``i``, in the ``R`` basis: the ``R`` cores of sites ``i .. d-1``, each over its
-    ``D`` core and its input, up to the ones at bond ``d``.
+    ``D`` core and its input, up to the boundary at bond ``d``.
 
     Recurrence: ``nu[i] = nu_term(R[i], xi[i], nu[i+1])``, the contraction ``'aib,Wi,Wb->Wa'``, from
-    ``nu[d] = 1``.
+    ``nu[d]`` the boundary vector.
 
     Returns
     -------
@@ -1350,8 +1450,8 @@ def nu(
     >>> print(bool(np.allclose(nu[1], np.einsum('aib,Wi,Wb->Wa', R[1], xi[1], nu[2]))))
     True
     """
-    S = _setting(kind, frame, sample, order, centers)
-    return _each(i, range(S.d + 1), lambda i: _taylor(S, _right_side(S.R, S.D, S.inputs, i)), 'nu')
+    S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
+    return _each(i, range(S.d + 1), lambda i: _taylor(S, _right_side(S, S.R, S.D, i)), 'nu')
 
 
 def eta(
@@ -1369,6 +1469,9 @@ def eta(
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
+
+        left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | W+(r0,); None: open
+        right_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | W+(rd,); None: open
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # eta[i]. shape=F+W+(nUi,)
     """``eta[i]``: the trunk above Tucker edge ``i``, in the ``U`` basis: ``U[i]`` with ``L`` cores to its left and
     ``R`` cores to its right, every site but ``i`` over its ``D`` core and its input.
@@ -1400,10 +1503,10 @@ def eta(
     >>> print(bool(np.allclose(eta1, np.einsum('Wa,aib,Wb->Wi', mu1, U[1], nu2))))
     True
     """
-    S = _setting(kind, frame, sample, order, centers)
+    S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
 
     def eta_at(i):
-        return _taylor(S, _trunk(S.L[:i] + [S.U[i]] + S.R[i + 1:], S.D, S.inputs, i))
+        return _taylor(S, _trunk(S, S.L[:i] + [S.U[i]] + S.R[i + 1:], S.D, i))
     return _each(i, range(S.d), eta_at, 'eta')
 
 
@@ -1422,6 +1525,9 @@ def nu_L(
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
+
+        left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | W+(r0,); None: open
+        right_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | W+(rd,); None: open
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # nu_L[i]. shape=F+W+(rGi,)
     """``nu_L[i]``: the right of bond ``i`` at the base point: as ``nu[i]`` with the point's cores ``G`` in place of
     ``R`` cores. In the ``L`` basis at bonds ``0 .. d-1``; at bond ``d`` in the ``R`` basis, the right leg of
@@ -1457,9 +1563,9 @@ def nu_L(
     >>> print(bool(np.allclose(nu_L[1], np.einsum('aib,Wi,Wb->Wa', G[1], xi[1], nu_L[2]))))
     True
     """
-    S = _setting(kind, frame, sample, order, centers)
+    S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
     G = _point(S, 'nu_L')
-    return _each(i, range(S.d + 1), lambda i: _taylor(S, _right_side(G, S.D, S.inputs, i)), 'nu_L')
+    return _each(i, range(S.d + 1), lambda i: _taylor(S, _right_side(S, G, S.D, i)), 'nu_L')
 
 
 def eta_D(
@@ -1477,6 +1583,9 @@ def eta_D(
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
+
+        left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | W+(r0,); None: open
+        right_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | W+(rd,); None: open
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # eta_D[i]. shape=F+W+(nDi,)
     """``eta_D[i]``: the trunk above Tucker edge ``i``, in the ``D`` basis, at the base point: every TT core is the
     point's, ``G``. Contracted with ``D[i]`` it is the point probed at mode ``i``. Needs ``centers``.
@@ -1514,9 +1623,9 @@ def eta_D(
     >>> print(bool(np.allclose(np.einsum('Wi,io->Wo', eta_D1, D[1]), np.einsum('opq,Wo,Wq->Wp', T, ww[0], ww[2]))))
     True
     """
-    S = _setting(kind, frame, sample, order, centers)
+    S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
     G = _point(S, 'eta_D')
-    return _each(i, range(S.d), lambda i: _taylor(S, _trunk(G, S.D, S.inputs, i)), 'eta_D')
+    return _each(i, range(S.d), lambda i: _taylor(S, _trunk(S, G, S.D, i)), 'eta_D')
 
 
 ######################################################################
@@ -1539,6 +1648,9 @@ def xi_U_dot(
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
+
+        left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | W+(r0,); None: open
+        right_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | W+(rd,); None: open
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # xi_U_dot[i]. shape=min(F_in_i,F)+W+(nUi,)
     """``xi_U_dot[i]``: the leaf below Tucker edge ``i`` with the direction in it, in the ``U`` basis: ``V[i]`` applied
     to the input ``w[i]``. Needs ``variations``.
@@ -1571,7 +1683,7 @@ def xi_U_dot(
     >>> print(bool(np.allclose(xi_U_dot1, np.einsum('io,Wo->Wi', V[1], ww[1]))))
     True
     """
-    S = _setting(kind, frame, sample, order, centers)
+    S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
     V, H = _need(variations, 'xi_U_dot', 'variations (V, H)')
     return _each(i, range(S.d), lambda i: _taylor(S, _leaf(V[i], S.inputs[i]), S.leaf_sizes[i]), 'xi_U_dot')
 
@@ -1591,6 +1703,9 @@ def mu_R_dot(
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
+
+        left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | W+(r0,); None: open
+        right_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | W+(rd,); None: open
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # mu_R_dot[i]. shape=F+W+(rRi,)
     """``mu_R_dot[i]``: the left of bond ``i`` with the direction at one of the sites ``0 .. i-1``, summed over the
     sites, in the ``R`` basis. Needs ``variations``.
@@ -1631,13 +1746,13 @@ def mu_R_dot(
     >>> print(bool(np.all(mu_R_dot[0] == 0)), bool(np.allclose(mu_R_dot[2], step)))
     True True
     """
-    S = _setting(kind, frame, sample, order, centers)
+    S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
     _need(variations, 'mu_R_dot', 'variations (V, H)')
 
     def mu_R_dot_at(i):
         places = _frame_form(S, variations, range(i), range(i))
-        terms = [_left_side(tt, tucker, S.inputs, i) for tt, tucker in places]
-        return _taylor(S, _sum(terms, _zeros(S, _bond_size(S.R, i))))
+        terms = [_left_side(S, tt, tucker, i) for tt, tucker in places]
+        return _taylor(S, _sum(terms, _zeros(S, _bond_size(S.R, i), 'L')))
     return _each(i, range(S.d + 1), mu_R_dot_at, 'mu_R_dot')
 
 
@@ -1656,6 +1771,9 @@ def nu_L_dot(
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
+
+        left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | W+(r0,); None: open
+        right_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | W+(rd,); None: open
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # nu_L_dot[i]. shape=F+W+(rLi,) or (rGi,)
     """``nu_L_dot[i]``: the right of bond ``i`` with the direction at one of the sites ``i .. d-1``, summed over the
     sites. Needs ``variations``, or ``core_directions`` and ``centers``.
@@ -1746,13 +1864,13 @@ def nu_L_dot(
         ...
     ValueError
     """
-    S = _setting(kind, frame, sample, order, centers)
+    S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
 
     def nu_L_dot_at(i):
         places = _either_form(S, variations, core_directions, range(i, S.d), range(i, S.d), 'nu_L_dot')
-        terms = [_right_side(tt, tucker, S.inputs, i) for tt, tucker in places]
+        terms = [_right_side(S, tt, tucker, i) for tt, tucker in places]
         tt = S.L if core_directions is None else _point(S, 'nu_L_dot')     # the basis of bond d: L, or G's (R)
-        return _taylor(S, _sum(terms, _zeros(S, _bond_size(tt, i))))
+        return _taylor(S, _sum(terms, _zeros(S, _bond_size(tt, i), 'R')))
     return _each(i, range(S.d + 1), nu_L_dot_at, 'nu_L_dot')
 
 
@@ -1771,6 +1889,9 @@ def eta_D_dot(
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
+
+        left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | W+(r0,); None: open
+        right_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | W+(rd,); None: open
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # eta_D_dot[i]. shape=F+W+(nDi,)
     """``eta_D_dot[i]``: the trunk above Tucker edge ``i`` with the direction at one site, summed over the sites, in
     the ``D`` basis. Needs ``variations`` or ``core_directions``.
@@ -1821,12 +1942,12 @@ def eta_D_dot(
     >>> print(bool(np.allclose(sdef.Jp('probe', frame, ww, 1, **p), Jp1)))
     True
     """
-    S = _setting(kind, frame, sample, order, centers)
+    S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
 
     def eta_D_dot_at(i):
         places = _either_form(S, variations, core_directions, range(S.d), _others(S.d, i), 'eta_D_dot')
-        terms = [_trunk(tt, tucker, S.inputs, i) for tt, tucker in places]
-        return _taylor(S, _sum(terms, _zeros(S, S.D[i].shape[0])))
+        terms = [_trunk(S, tt, tucker, i) for tt, tucker in places]
+        return _taylor(S, _sum(terms, _zeros(S, S.D[i].shape[0], 'LR')))
     return _each(i, range(S.d), eta_D_dot_at, 'eta_D_dot')
 
 
@@ -1850,6 +1971,9 @@ def xi_dot(
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
+
+        left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | W+(r0,); None: open
+        right_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | W+(rd,); None: open
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # xi_dot[i]. shape=min(F_in_i,F)+W+(nDi,)
     """``xi_dot[i]``: the leaf below Tucker edge ``i`` with the raw direction in it, in the ``D`` basis: ``D_dot[i]``
     applied to the input ``w[i]``. Needs ``core_directions``.
@@ -1882,7 +2006,7 @@ def xi_dot(
     >>> print(bool(np.allclose(xi_dot1, np.einsum('io,Wo->Wi', D_dot[1], ww[1]))))
     True
     """
-    S = _setting(kind, frame, sample, order, centers)
+    S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
     D_dot, _ = _need(core_directions, 'xi_dot', 'core_directions (D_dot, G_dot)')
     return _each(i, range(S.d), lambda i: _taylor(S, _leaf(D_dot[i], S.inputs[i]), S.leaf_sizes[i]), 'xi_dot')
 
@@ -1902,6 +2026,9 @@ def mu_dot(
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
+
+        left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | W+(r0,); None: open
+        right_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | W+(rd,); None: open
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # mu_dot[i]. shape=F+W+(rGi,)
     """``mu_dot[i]``: the left of bond ``i`` with the raw direction at one of the sites ``0 .. i-1``, summed over the
     sites, in the basis of the point's cores ``G`` (bond ``d`` in ``R``). Needs ``core_directions`` and ``centers``.
@@ -1952,13 +2079,13 @@ def mu_dot(
     >>> print(bool(np.allclose(mu_dot[3], difference)))
     True
     """
-    S = _setting(kind, frame, sample, order, centers)
+    S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
     _need(core_directions, 'mu_dot', 'core_directions (D_dot, G_dot)')
 
     def mu_dot_at(i):
         places = _raw_form(S, core_directions, range(i), range(i))
-        terms = [_left_side(tt, tucker, S.inputs, i) for tt, tucker in places]
-        return _taylor(S, _sum(terms, _zeros(S, _bond_size(_point(S, 'mu_dot'), i))))
+        terms = [_left_side(S, tt, tucker, i) for tt, tucker in places]
+        return _taylor(S, _sum(terms, _zeros(S, _bond_size(_point(S, 'mu_dot'), i), 'L')))
     return _each(i, range(S.d + 1), mu_dot_at, 'mu_dot')
 
 
@@ -1982,6 +2109,9 @@ def xi_tilde(
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
+
+        left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | W+(r0,); None: open
+        right_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | W+(rd,); None: open
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # xi_tilde[i]. shape=F+W+(nDi,)
     """``xi_tilde[i]``: the leaf below Tucker edge ``i`` with the seed in place of its input, in the ``D`` basis:
     ``D[i]`` applied to the seed ``w_tilde[i]``. Needs ``y`` or ``w_tilde``.
@@ -2025,13 +2155,13 @@ def xi_tilde(
     >>> print(bool(np.allclose(xi_tilde1, np.einsum('io,Wo->Wi', D[1], w_tilde1))))
     True
     """
-    S = _setting(kind, frame, sample, order, centers)
+    S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
     seed_M = _at_nodes(S, _the_seed(S, sample, y, block_weight, full_weight, w_tilde, 'xi_tilde'))
 
     def xi_tilde_at(i):
         if kind == 'probe':
-            return _taylor(S, _leaf(S.D[i], seed_M[i]))
-        return _taylor(S, _zeros(S, S.D[i].shape[0]))               # apply, entries: no input takes the seed
+            return _taylor(S, _seed_leaf(S, S.D[i], seed_M[i]))
+        return _taylor(S, _zeros(S, S.D[i].shape[0], 'LR'))               # apply, entries: no input takes the seed
     return _each(i, range(S.d), xi_tilde_at, 'xi_tilde')
 
 
@@ -2050,6 +2180,9 @@ def mu_tilde(
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
+
+        left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | W+(r0,); None: open
+        right_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | W+(rd,); None: open
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # mu_tilde[i]. shape=F+W+(rLi,)
     """``mu_tilde[i]``: ``mu[i]`` with the seed in place of one of the inputs ``0 .. i-1``, summed over them. In the
     ``L`` basis. Needs ``y`` or ``w_tilde``.
@@ -2099,13 +2232,13 @@ def mu_tilde(
     >>> print(bool(np.allclose(mu_tilde[2], mu_term(mu_tilde[1], L[1], xi[1]) + mu_term(mu[1], L[1], xi_tilde[1]))))
     True
     """
-    S = _setting(kind, frame, sample, order, centers)
+    S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
     seed_M = _at_nodes(S, _the_seed(S, sample, y, block_weight, full_weight, w_tilde, 'mu_tilde'))
 
     def mu_tilde_at(i):
-        terms = [_times(_left_side(S.L, S.D, inputs, i), factor)
-                 for inputs, factor in _seeded(S, seed_M, range(i), False)]
-        return _taylor(S, _sum(terms, _zeros(S, _bond_size(S.L, i))))
+        terms = [_left_side(S, S.L, S.D, i, seed)
+                 for seed in _seeded(S, seed_M, range(i), False)]
+        return _taylor(S, _sum(terms, _zeros(S, _bond_size(S.L, i), 'R')))
     return _each(i, range(S.d + 1), mu_tilde_at, 'mu_tilde')
 
 
@@ -2124,18 +2257,21 @@ def nu_tilde(
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
+
+        left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | W+(r0,); None: open
+        right_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | W+(rd,); None: open
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # nu_tilde[i]. shape=F+W+(rRi,)
     """``nu_tilde[i]``: ``nu[i]`` with the seed put in, in the ``R`` basis. Needs ``y`` or ``w_tilde``.
 
     For ``'probe'`` the seed takes the place of one of the inputs ``i .. d-1``, summed over them. For ``'apply'``
-    and ``'entries'`` it multiplies the ones at bond ``d``, so ``nu_tilde[i]`` is the seed times ``nu[i]`` (as
+    and ``'entries'`` it multiplies the boundary at bond ``d``, so ``nu_tilde[i]`` is the seed times ``nu[i]`` (as
     polynomials in ``s``, when there are jets). For every kind it is the multiplier of ``mu_R_dot[i]``: with the
     direction wholly to the left of bond ``i``, the seed paired with ``Jp`` (for probe, over the modes to the right
     of the bond) is ``nu_tilde[i]`` paired with ``mu_R_dot[i]``.
 
     Recurrence, probe: ``nu_tilde[i] = nu_term(R[i], xi[i], nu_tilde[i+1]) + nu_term(R[i], xi_tilde[i], nu[i+1])``,
     from ``nu_tilde[d] = 0``. Apply and entries: ``nu_tilde[i] = nu_term(R[i], xi[i], nu_tilde[i+1])``, from
-    ``nu_tilde[d] = w_tilde`` times the ones.
+    ``nu_tilde[d] = w_tilde`` times the boundary vector.
 
     Returns
     -------
@@ -2190,13 +2326,13 @@ def nu_tilde(
     >>> print(bool(np.allclose(nu_tilde1, c[:, None] * sdef.nu('apply', frame, ww, 1))))
     True
     """
-    S = _setting(kind, frame, sample, order, centers)
+    S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
     seed_M = _at_nodes(S, _the_seed(S, sample, y, block_weight, full_weight, w_tilde, 'nu_tilde'))
 
     def nu_tilde_at(i):
-        terms = [_times(_right_side(S.R, S.D, inputs, i), factor)
-                 for inputs, factor in _seeded(S, seed_M, range(i, S.d), True)]
-        return _taylor(S, _sum(terms, _zeros(S, _bond_size(S.R, i))))
+        terms = [_right_side(S, S.R, S.D, i, seed)
+                 for seed in _seeded(S, seed_M, range(i, S.d), True)]
+        return _taylor(S, _sum(terms, _zeros(S, _bond_size(S.R, i), 'L')))
     return _each(i, range(S.d + 1), nu_tilde_at, 'nu_tilde')
 
 
@@ -2215,11 +2351,14 @@ def eta_tilde(
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
+
+        left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | W+(r0,); None: open
+        right_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | W+(rd,); None: open
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # eta_tilde[i]. shape=F+W+(nUi,)
     """``eta_tilde[i]``: ``eta[i]`` with the seed put in, in the ``U`` basis. Needs ``y`` or ``w_tilde``.
 
     For ``'probe'`` the seed takes the place of one input other than input ``i`` (the leaf of site ``i`` is not in
-    the trunk), summed over them. For ``'apply'`` and ``'entries'`` it multiplies the ones at bond ``d``, so
+    the trunk), summed over them. For ``'apply'`` and ``'entries'`` it multiplies the boundary at bond ``d``, so
     ``eta_tilde[i]`` is the seed times ``eta[i]``. For every kind it is the multiplier of ``xi_U_dot[i]``: with a
     direction that is ``V[i]`` alone, the seed paired with ``Jp`` (for probe, over the modes other than ``i``) is
     ``eta_tilde[i]`` paired with ``xi_U_dot[i]``.
@@ -2260,14 +2399,14 @@ def eta_tilde(
     >>> print(bool(np.allclose(eta_tilde1, eta_term(mu_tilde1, U[1], nu2) + eta_term(mu1, U[1], nu_tilde2))))
     True
     """
-    S = _setting(kind, frame, sample, order, centers)
+    S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
     seed_M = _at_nodes(S, _the_seed(S, sample, y, block_weight, full_weight, w_tilde, 'eta_tilde'))
 
     def eta_tilde_at(i):
         tt = S.L[:i] + [S.U[i]] + S.R[i + 1:]
-        terms = [_times(_trunk(tt, S.D, inputs, i), factor)
-                 for inputs, factor in _seeded(S, seed_M, _others(S.d, i), True)]
-        return _taylor(S, _sum(terms, _zeros(S, S.U[i].shape[1])))
+        terms = [_trunk(S, tt, S.D, i, seed)
+                 for seed in _seeded(S, seed_M, _others(S.d, i), True)]
+        return _taylor(S, _sum(terms, _zeros(S, S.U[i].shape[1], '')))
     return _each(i, range(S.d), eta_tilde_at, 'eta_tilde')
 
 
@@ -2286,6 +2425,9 @@ def nu_L_tilde(
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
+
+        left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | W+(r0,); None: open
+        right_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | W+(rd,); None: open
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # nu_L_tilde[i]. shape=F+W+(rGi,)
     """``nu_L_tilde[i]``: ``nu_L[i]`` with the seed put in, in the basis of the point's cores ``G``: as ``nu_tilde[i]``
     with ``G`` cores in place of ``R`` cores. Needs ``centers``, and ``y`` or ``w_tilde``.
@@ -2296,7 +2438,7 @@ def nu_L_tilde(
 
     Recurrence, probe: ``nu_L_tilde[i] = nu_term(G[i], xi[i], nu_L_tilde[i+1])
     + nu_term(G[i], xi_tilde[i], nu_L[i+1])``, from ``nu_L_tilde[d] = 0``. Apply and entries: the first term only,
-    from ``nu_L_tilde[d] = w_tilde`` times the ones.
+    from ``nu_L_tilde[d] = w_tilde`` times the boundary vector.
 
     Returns
     -------
@@ -2331,15 +2473,15 @@ def nu_L_tilde(
     >>> print(bool(np.allclose(nu_L_tilde[1], step)))
     True
     """
-    S = _setting(kind, frame, sample, order, centers)
+    S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
     seed_M = _at_nodes(S, _the_seed(S, sample, y, block_weight, full_weight, w_tilde, 'nu_L_tilde'))
 
     G = _point(S, 'nu_L_tilde')
 
     def nu_L_tilde_at(i):
-        terms = [_times(_right_side(G, S.D, inputs, i), factor)
-                 for inputs, factor in _seeded(S, seed_M, range(i, S.d), True)]
-        return _taylor(S, _sum(terms, _zeros(S, _bond_size(G, i))))
+        terms = [_right_side(S, G, S.D, i, seed)
+                 for seed in _seeded(S, seed_M, range(i, S.d), True)]
+        return _taylor(S, _sum(terms, _zeros(S, _bond_size(G, i), 'L')))
     return _each(i, range(S.d + 1), nu_L_tilde_at, 'nu_L_tilde')
 
 
@@ -2358,6 +2500,9 @@ def eta_D_tilde(
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
+
+        left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | W+(r0,); None: open
+        right_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | W+(rd,); None: open
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # eta_D_tilde[i]. shape=F+W+(nDi,)
     """``eta_D_tilde[i]``: ``eta_D[i]`` with the seed put in, in the ``D`` basis: as ``eta_tilde[i]`` with every TT
     core a ``G`` core. Needs ``centers``, and ``y`` or ``w_tilde``.
@@ -2407,15 +2552,15 @@ def eta_D_tilde(
     ...                        sdef.eta_D_tilde('probe', corewise, ww, 1, **at_point))))
     True
     """
-    S = _setting(kind, frame, sample, order, centers)
+    S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
     seed_M = _at_nodes(S, _the_seed(S, sample, y, block_weight, full_weight, w_tilde, 'eta_D_tilde'))
 
     G = _point(S, 'eta_D_tilde')
 
     def eta_D_tilde_at(i):
-        terms = [_times(_trunk(G, S.D, inputs, i), factor)
-                 for inputs, factor in _seeded(S, seed_M, _others(S.d, i), True)]
-        return _taylor(S, _sum(terms, _zeros(S, S.D[i].shape[0])))
+        terms = [_trunk(S, G, S.D, i, seed)
+                 for seed in _seeded(S, seed_M, _others(S.d, i), True)]
+        return _taylor(S, _sum(terms, _zeros(S, S.D[i].shape[0], '')))
     return _each(i, range(S.d), eta_D_tilde_at, 'eta_D_tilde')
 
 
@@ -2439,6 +2584,9 @@ def xi_tilde_dot(
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
+
+        left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | W+(r0,); None: open
+        right_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | W+(rd,); None: open
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # xi_tilde_dot[i]. shape=F+W+(nDi,)
     """``xi_tilde_dot[i]``: the leaf below Tucker edge ``i`` with the raw direction and the seed in it: ``D_dot[i]``
     applied to the seed ``w_tilde[i]``. In the ``D`` basis. Needs ``core_directions``, and ``y`` or ``w_tilde``.
@@ -2479,14 +2627,14 @@ def xi_tilde_dot(
     >>> print(bool(np.allclose(xi_tilde_dot1, np.einsum('io,Wo->Wi', D_dot[1], w_tilde1))))
     True
     """
-    S = _setting(kind, frame, sample, order, centers)
+    S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
     D_dot, G_dot = _need(core_directions, 'xi_tilde_dot', 'core_directions (D_dot, G_dot)')
     seed_M = _at_nodes(S, _the_seed(S, sample, y, block_weight, full_weight, w_tilde, 'xi_tilde_dot'))
 
     def xi_tilde_dot_at(i):
         if kind == 'probe':
-            return _taylor(S, _leaf(D_dot[i], seed_M[i]))
-        return _taylor(S, _zeros(S, S.D[i].shape[0]))               # apply, entries: no input takes the seed
+            return _taylor(S, _seed_leaf(S, D_dot[i], seed_M[i]))
+        return _taylor(S, _zeros(S, S.D[i].shape[0], 'LR'))               # apply, entries: no input takes the seed
     return _each(i, range(S.d), xi_tilde_dot_at, 'xi_tilde_dot')
 
 
@@ -2505,6 +2653,9 @@ def mu_tilde_dot(
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
+
+        left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | W+(r0,); None: open
+        right_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | W+(rd,); None: open
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # mu_tilde_dot[i]. shape=F+W+(rGi,)
     """``mu_tilde_dot[i]``: the left of bond ``i`` with the raw direction at one of the sites ``0 .. i-1`` and the
     seed in place of one of the inputs ``0 .. i-1``, summed over both. In the basis of the point's cores ``G``. Needs
@@ -2559,15 +2710,15 @@ def mu_tilde_dot(
     >>> print(bool(np.all(mu_tilde_dot[0] == 0)), bool(np.allclose(mu_tilde_dot[2], step)))
     True True
     """
-    S = _setting(kind, frame, sample, order, centers)
+    S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
     _need(core_directions, 'mu_tilde_dot', 'core_directions (D_dot, G_dot)')
     seed_M = _at_nodes(S, _the_seed(S, sample, y, block_weight, full_weight, w_tilde, 'mu_tilde_dot'))
 
     def mu_tilde_dot_at(i):
-        terms = [_times(_left_side(tt, tucker, inputs, i), factor)
+        terms = [_left_side(S, tt, tucker, i, seed)
                  for tt, tucker in _raw_form(S, core_directions, range(i), range(i))
-                 for inputs, factor in _seeded(S, seed_M, range(i), False)]
-        return _taylor(S, _sum(terms, _zeros(S, _bond_size(_point(S, 'mu_tilde_dot'), i))))
+                 for seed in _seeded(S, seed_M, range(i), False)]
+        return _taylor(S, _sum(terms, _zeros(S, _bond_size(_point(S, 'mu_tilde_dot'), i), 'R')))
     return _each(i, range(S.d + 1), mu_tilde_dot_at, 'mu_tilde_dot')
 
 
@@ -2586,13 +2737,16 @@ def nu_L_tilde_dot(
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
+
+        left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | W+(r0,); None: open
+        right_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | W+(rd,); None: open
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # nu_L_tilde_dot[i]. shape=F+W+(rGi,)
     """``nu_L_tilde_dot[i]``: the right of bond ``i`` with the raw direction at one of the sites ``i .. d-1`` and the
     seed put in, summed over both. In the basis of the point's cores ``G``. Needs ``core_directions``, ``centers``,
     and ``y`` or ``w_tilde``.
 
     For ``'probe'`` the seed takes the place of one of the inputs ``i .. d-1``, which may be at the site of the
-    direction. For ``'apply'`` and ``'entries'`` it multiplies the ones at bond ``d``, so this is the seed times
+    direction. For ``'apply'`` and ``'entries'`` it multiplies the boundary at bond ``d``, so this is the seed times
     ``nu_L_dot[i]`` in its raw form. For every kind it is the derivative of ``nu_L_tilde[i]`` along
     ``(D_dot, G_dot)`` with the seed held fixed.
 
@@ -2640,15 +2794,15 @@ def nu_L_tilde_dot(
     >>> print(bool(np.all(nu_tilde_dot[3] == 0)), bool(np.allclose(nu_tilde_dot[1], step)))
     True True
     """
-    S = _setting(kind, frame, sample, order, centers)
+    S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
     _need(core_directions, 'nu_L_tilde_dot', 'core_directions (D_dot, G_dot)')
     seed_M = _at_nodes(S, _the_seed(S, sample, y, block_weight, full_weight, w_tilde, 'nu_L_tilde_dot'))
 
     def nu_L_tilde_dot_at(i):
-        terms = [_times(_right_side(tt, tucker, inputs, i), factor)
+        terms = [_right_side(S, tt, tucker, i, seed)
                  for tt, tucker in _raw_form(S, core_directions, range(i, S.d), range(i, S.d))
-                 for inputs, factor in _seeded(S, seed_M, range(i, S.d), True)]
-        return _taylor(S, _sum(terms, _zeros(S, _bond_size(_point(S, 'nu_L_tilde_dot'), i))))
+                 for seed in _seeded(S, seed_M, range(i, S.d), True)]
+        return _taylor(S, _sum(terms, _zeros(S, _bond_size(_point(S, 'nu_L_tilde_dot'), i), 'L')))
     return _each(i, range(S.d + 1), nu_L_tilde_dot_at, 'nu_L_tilde_dot')
 
 
@@ -2667,6 +2821,9 @@ def eta_D_tilde_dot(
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
+
+        left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | W+(r0,); None: open
+        right_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | W+(rd,); None: open
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # eta_D_tilde_dot[i]. shape=F+W+(nDi,)
     """``eta_D_tilde_dot[i]``: the trunk above Tucker edge ``i`` with the raw direction at one site and the seed put
     in, summed over both. In the ``D`` basis. Needs ``core_directions``, ``centers``, and ``y`` or ``w_tilde``.
@@ -2723,15 +2880,15 @@ def eta_D_tilde_dot(
     ...                        + eta_term(mu_tilde, G_dot[1], nu) + eta_term(mu, G_dot[1], nu_tilde))))
     True
     """
-    S = _setting(kind, frame, sample, order, centers)
+    S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
     _need(core_directions, 'eta_D_tilde_dot', 'core_directions (D_dot, G_dot)')
     seed_M = _at_nodes(S, _the_seed(S, sample, y, block_weight, full_weight, w_tilde, 'eta_D_tilde_dot'))
 
     def eta_D_tilde_dot_at(i):
-        terms = [_times(_trunk(tt, tucker, inputs, i), factor)
+        terms = [_trunk(S, tt, tucker, i, seed)
                  for tt, tucker in _raw_form(S, core_directions, range(S.d), _others(S.d, i))
-                 for inputs, factor in _seeded(S, seed_M, _others(S.d, i), True)]
-        return _taylor(S, _sum(terms, _zeros(S, S.D[i].shape[0])))
+                 for seed in _seeded(S, seed_M, _others(S.d, i), True)]
+        return _taylor(S, _sum(terms, _zeros(S, S.D[i].shape[0], '')))
     return _each(i, range(S.d), eta_D_tilde_dot_at, 'eta_D_tilde_dot')
 
 
@@ -2755,6 +2912,9 @@ def z(
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
+
+        left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | W+(r0,); None: open
+        right_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | W+(rd,); None: open
 ) -> typ.Any:                                                # z[i]. probe F+W+(Ni,); apply F+W; entries W
     """``z``: the value, the base point sampled. Needs ``centers``.
 
@@ -2844,7 +3004,7 @@ def z(
         ...
     ValueError: the entries kind has no jets: its order is (), got (1,). ...
     """
-    S = _setting(kind, frame, sample, order, centers)
+    S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
     return _per_mode(S, i, _z(S, sample), 'z')
 
 
@@ -2863,6 +3023,9 @@ def r(
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
+
+        left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | W+(r0,); None: open
+        right_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | W+(rd,); None: open
 ) -> typ.Any:                                                # r[i]. probe F+W+(Ni,); apply F+W; entries W
     """``r = z - y``: the residual, of the type of ``z``, in forward order (slot ``k`` is the coefficient of ``s^k``).
     Needs ``y``.
@@ -2895,7 +3058,7 @@ def r(
     >>> print(bool(np.all(r1 == sdef.z('probe', frame, ww, 1, centers=centers) - y[1])))
     True
     """
-    S = _setting(kind, frame, sample, order, centers)
+    S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
     return _per_mode(S, i, _r(S, sample, _need(y, 'r', 'the data y')), 'r')
 
 
@@ -2914,6 +3077,9 @@ def Jp(
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
+
+        left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | W+(r0,); None: open
+        right_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | W+(rd,); None: open
 ) -> typ.Any:                                                # Jp[i]. probe F+W+(Ni,); apply F+W; entries W
     """``Jp``: the direction's output. The whole network with the direction ``(V, H)`` at one site, summed over the
     sites, sampled as ``z`` is. Needs ``variations``.
@@ -2959,7 +3125,7 @@ def Jp(
     >>> print(bool(np.allclose(Jp1, (z1(1e-5) - z1(-1e-5)) / 2e-5)))
     True
     """
-    S = _setting(kind, frame, sample, order, centers)
+    S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
     return _per_mode(S, i, _Jp(S, _need(variations, 'Jp', 'variations (V, H)')), 'Jp')
 
 
@@ -2978,6 +3144,9 @@ def g(
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
+
+        left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | W+(r0,); None: open
+        right_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | W+(rd,); None: open
 ) -> typ.Tuple[
         typ.Tuple[NDArray, ...],                             # V_tilde. len=d, elm_shape=(nUi,Ni)
         typ.Tuple[NDArray, ...],                             # H_tilde. len=d, elm_shape=(rLi,nDi,rR(i+1))
@@ -3028,7 +3197,7 @@ def g(
     True
     """
     _no_index(i, 'g')
-    S = _setting(kind, frame, sample, order, centers)
+    S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
     return _jacobian_transpose(S, _the_seed(S, sample, y, block_weight, full_weight, w_tilde, 'g'))
 
 
@@ -3047,6 +3216,9 @@ def JtJp_seed(
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
+
+        left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | W+(r0,); None: open
+        right_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | W+(rd,); None: open
 ) -> typ.Any:                                                # JtJp_seed[i]. probe F+W+(Ni,); apply F+W; entries W
     """``JtJp_seed``: the seed from which ``JtJp`` is made. ``Jp`` weighted by both weights, then flipped: an element
     of ``Y``, stored flipped, with the shape of ``Jp``. Needs ``variations``.
@@ -3083,7 +3255,7 @@ def JtJp_seed(
     >>> print(seed1.shape, bool(np.allclose(seed1, Jp1[::-1])))            # F + W + (N1,)
     (3, 7, 5) True
     """
-    S = _setting(kind, frame, sample, order, centers)
+    S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
     return _per_mode(S, i, _dual_jet(S, _Jp(S, _need(variations, 'JtJp_seed', 'variations (V, H)')), block_weight,
                                      full_weight), 'JtJp_seed')
 
@@ -3103,6 +3275,9 @@ def JtJp(
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
+
+        left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | W+(r0,); None: open
+        right_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | W+(rd,); None: open
 ) -> typ.Tuple[
         typ.Tuple[NDArray, ...],                             # V_tilde. len=d, elm_shape=(nUi,Ni)
         typ.Tuple[NDArray, ...],                             # H_tilde. len=d, elm_shape=(rLi,nDi,rR(i+1))
@@ -3142,7 +3317,7 @@ def JtJp(
     True
     """
     _no_index(i, 'JtJp')
-    S = _setting(kind, frame, sample, order, centers)
+    S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
     return _jacobian_transpose(S, _dual_jet(S, _Jp(S, _need(variations, 'JtJp', 'variations (V, H)')), block_weight,
                                             full_weight))
 
@@ -3162,6 +3337,9 @@ def Kp(
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
+
+        left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | W+(r0,); None: open
+        right_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | W+(rd,); None: open
 ) -> typ.Tuple[
         typ.Tuple[NDArray, ...],                             # V_tilde_dot. len=d, elm_shape=(nDi,Ni)
         typ.Tuple[NDArray, ...],                             # H_tilde_dot. len=d, elm_shape=(rGi,nDi,rG(i+1))
@@ -3217,7 +3395,7 @@ def Kp(
     True
     """
     _no_index(i, 'Kp')
-    S = _setting(kind, frame, sample, order, centers)
+    S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
     return _Kp(S, _the_seed(S, sample, y, block_weight, full_weight, w_tilde, 'Kp'),
                _need(core_directions, 'Kp', 'core_directions (D_dot, G_dot)'))
 
@@ -3237,6 +3415,9 @@ def V_tilde(
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
+
+        left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | W+(r0,); None: open
+        right_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | W+(rd,); None: open
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # V_tilde[i]. shape=(nUi,Ni)
     """``V_tilde[i]``: the Tucker block of ``g``, with the shape of ``V[i]``: the whole network with the leaf core under
     ``U[i]`` taken out and the seed put in, summed over the samples. Needs ``y`` or ``w_tilde``.
@@ -3277,7 +3458,7 @@ def V_tilde(
     >>> print(bool(np.allclose(V_tilde1, V_term(eta_tilde1, ww[1]) + V_term(eta1, w_tilde1))))
     True
     """
-    S = _setting(kind, frame, sample, order, centers)
+    S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
     V_blocks, H_blocks = _jacobian_transpose(S, _the_seed(S, sample, y, block_weight, full_weight, w_tilde, 'V_tilde'))
     return _each(i, range(S.d), lambda i: V_blocks[i], 'V_tilde')
 
@@ -3297,6 +3478,9 @@ def H_tilde(
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
+
+        left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | W+(r0,); None: open
+        right_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | W+(rd,); None: open
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # H_tilde[i]. shape=(rLi,nDi,rR(i+1))
     """``H_tilde[i]``: the TT block of ``g``, with the shape of ``H[i]``: the whole network with the TT core of site
     ``i`` taken out (``L`` cores to its left, ``R`` cores to its right) and the seed put in, summed over the samples.
@@ -3341,7 +3525,7 @@ def H_tilde(
     ...                                  + H_term(get('mu', 1), get('xi', 1), get('nu_tilde', 2)))))
     True
     """
-    S = _setting(kind, frame, sample, order, centers)
+    S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
     V_blocks, H_blocks = _jacobian_transpose(S, _the_seed(S, sample, y, block_weight, full_weight, w_tilde, 'H_tilde'))
     return _each(i, range(S.d), lambda i: H_blocks[i], 'H_tilde')
 
@@ -3361,6 +3545,9 @@ def V_tilde_dot(
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
+
+        left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | W+(r0,); None: open
+        right_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | W+(rd,); None: open
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # V_tilde_dot[i]. shape=(nDi,Ni)
     """``V_tilde_dot[i]``: the Tucker block of ``Kp``, with the shape of ``D[i]``: the network at the base point with
     ``D[i]`` taken out, the raw direction at one site and the seed put in, summed over the samples. At site ``i`` the
@@ -3405,7 +3592,7 @@ def V_tilde_dot(
     ...                                      + np.einsum('Wi,Wo->io', get('eta_D_dot'), get('w_tilde')))))
     True
     """
-    S = _setting(kind, frame, sample, order, centers)
+    S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
     V_blocks, H_blocks = _Kp(S, _the_seed(S, sample, y, block_weight, full_weight, w_tilde, 'V_tilde_dot'),
                              _need(core_directions, 'V_tilde_dot', 'core_directions (D_dot, G_dot)'))
     return _each(i, range(S.d), lambda i: V_blocks[i], 'V_tilde_dot')
@@ -3426,6 +3613,9 @@ def H_tilde_dot(
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
+
+        left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | W+(r0,); None: open
+        right_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | W+(rd,); None: open
 ) -> typ.Union[NDArray, typ.Tuple[NDArray, ...]]:            # H_tilde_dot[i]. shape=(rGi,nDi,rG(i+1))
     """``H_tilde_dot[i]``: the TT block of ``Kp``, with the shape of ``G[i]``: the network at the base point with
     ``G[i]`` taken out, the raw direction at one site and the seed put in, summed over the samples. At site ``i`` the
@@ -3481,7 +3671,7 @@ def H_tilde_dot(
     >>> print(bool(np.allclose(H_tilde_dot1, sum(H_term(mu[a], xi[b], nu[c]) for a, b, c in same + apart))))
     True
     """
-    S = _setting(kind, frame, sample, order, centers)
+    S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
     V_blocks, H_blocks = _Kp(S, _the_seed(S, sample, y, block_weight, full_weight, w_tilde, 'H_tilde_dot'),
                              _need(core_directions, 'H_tilde_dot', 'core_directions (D_dot, G_dot)'))
     return _each(i, range(S.d), lambda i: H_blocks[i], 'H_tilde_dot')
@@ -3507,6 +3697,9 @@ def f(
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
+
+        left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | W+(r0,); None: open
+        right_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | W+(rd,); None: open
 ) -> NDArray:                                                # f. shape=()
     """``f``: the misfit, ``1/2 <r, M r>`` with ``M = b**2 f**2``: half the sum, over the modes, the orders, the
     samples and the mode edge, of the squared weighted residual, slot by slot. Needs ``y``.
@@ -3552,7 +3745,7 @@ def f(
     True
     """
     _no_index(i, 'f')
-    S = _setting(kind, frame, sample, order, centers)
+    S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
     r_ = _r(S, sample, _need(y, 'f', 'the data y'))
     xnp, _, _ = get_backend(False, tree_contains_jax((r_,)))
     halves = _map_type_of_z(S, lambda i, r_TX: 0.5 * xnp.sum(_weight_squared(S, block_weight, full_weight, i,
@@ -3575,6 +3768,9 @@ def r_block_sumsq(
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
+
+        left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | W+(r0,); None: open
+        right_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | W+(rd,); None: open
 ) -> NDArray:                                                # the block shape: probe (d,)+F; apply F; entries ()
     """``r_block_sumsq``: ``<r, M r>`` in each block, ``M = b**2 f**2``, the weighted sum of squares of the residual
     (the sum of squares with no weight). A block is one mode at one slot of the box ``F`` (probe) or one slot (apply;
@@ -3629,7 +3825,7 @@ def r_block_sumsq(
     True
     """
     _no_index(i, 'r_block_sumsq')
-    S = _setting(kind, frame, sample, order, centers)
+    S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
     r_ = _r(S, sample, _need(y, 'r_block_sumsq', 'the data y'))
     xnp, _, _ = get_backend(False, tree_contains_jax((r_,)))
     m = len(S.order)
@@ -3656,6 +3852,9 @@ def Jp_norm_sq(
                                                              #   None = ones
         full_weight:      typ.Optional[typ.Any] = None,      # z's shape, each W axis 1 or W's size; None = ones
         w_tilde:          typ.Optional[typ.Any] = None,      # a seed of the type of z, stored flipped
+
+        left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | W+(r0,); None: open
+        right_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | W+(rd,); None: open
 ) -> NDArray:                                                # Jp_norm_sq. shape=()
     """``Jp_norm_sq``: ``<Jp, M Jp>`` with ``M = b**2 f**2``, the squared weighted norm of the direction's output,
     summed as ``f`` is (without the half). Needs ``variations``.
@@ -3687,7 +3886,7 @@ def Jp_norm_sq(
     True
     """
     _no_index(i, 'Jp_norm_sq')
-    S = _setting(kind, frame, sample, order, centers)
+    S = _setting(kind, frame, sample, order, centers, left_boundary, right_boundary)
     Jp_ = _Jp(S, _need(variations, 'Jp_norm_sq', 'variations (V, H)'))
     xnp, _, _ = get_backend(False, tree_contains_jax((Jp_,)))
     squares = _map_type_of_z(S, lambda i, Jp_TX: xnp.sum(_weight_squared(S, block_weight, full_weight, i,

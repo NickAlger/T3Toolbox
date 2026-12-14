@@ -36,9 +36,9 @@ says where we are and what is next, and points to where the detail lives. Keep i
   remaining slices"): steps 4 (genuine end cores; frames of open tensors) and 5b (the boundary rule on the metric and gauge members; squash, cut
   and join on the four classes) and the solver (slice 7: the Newton system typed, CG on the tangent space with one Riesz map per iteration) and the corewise slice (slice 8: typed corewise vectors, one `CorewiseGeometry` for both layers, `pushforward`; the old
   `SharedGeometry` wrapper, `UNIFORM_COREWISE` and the modules `uniform_manifold.py`, `shared_geometry.py` are gone) are built
-  too. Left: the sampling engine's boundary (slice 9: vectors as start values, open legs; it opens with a table of public
-  shapes for the maintainer) and names (slice 10), both of which need the maintainer: the check-in page `dev/simplification/design/BUILD_REPORT.html` (2026-12-12) asks him
-  for the public shapes of slice 9 and eight naming decisions for slice 10, and lists the calls made during the build. Each step ends with the full gate and the how-do-I guard, since the
+  too. Slice 9 (sampling with boundary data and open legs: tiers 1 and 2 of the segment view, below) is built too, and CG is
+  back to two projections per iteration (the maintainer's decision). Left: names (slice 10), from the maintainer's answers of
+  2026-12-13 in `dev/simplification/design/build_notes.md`; then the final report. Each step ends with the full gate and the how-do-I guard, since the
   per-step selection misses tests that scan source text.** The principle is the maintainer's: layouts are algebraic
   (chains of cores with consistent shapes, nothing more) and requirements are analytic (orthonormality, gauge,
   boundary legs, minimal ranks), stated at the functions that need them; segments (cut and join) are added; boundary

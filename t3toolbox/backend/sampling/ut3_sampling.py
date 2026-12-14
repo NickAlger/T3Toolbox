@@ -23,6 +23,12 @@ read wrongly (its slots beyond a mode's size are dropped, a missing one is read 
 check the ragged data first (:py:mod:`~t3toolbox.backend.sampling.packing`'s checkers, against
 :py:func:`~t3toolbox.backend.sampling.sampling_variables.frame_shape`), or use the frontend's ``PackedVectors``, which carries
 them and is checked.
+
+Every function here that calls the engine takes ``left_boundary=`` and ``right_boundary=``, the environment's data at
+the two end bonds of the chain (:doc:`/boundary_legs`, "Sampling"): ``'ones'`` (the default), a vector of the leg's
+size (one for all, one per base point ``C + (r,)``, or one per sample ``W + C + (r,)``), or ``None``, the leg open.
+In the shapes, ``[(r0,)]`` and ``[(rd,)]`` are the open legs, present only where that leg is open: the left one before
+a value's own axes, the right one after. A transpose's ``c`` carries them, and its blocks contract them.
 """
 import typing as typ
 
@@ -54,12 +60,16 @@ UT3Data = typ.Tuple[NDArray, NDArray, typ.Tuple[int, ...], typ.Tuple[NDArray, ND
 def ut3_entries(
         x:                 UT3Data,                      # the point: X, its .data (B, G, shape, masks), stack C
         index:             NDArray,                      # index^d, packed (d,)+W, an integer dtype (not bool)
-) -> NDArray:                               # z: ℝ, shape=W+C
+
+        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
+) -> NDArray:                               # z: ℝ, shape=W+C+[(r0,)]+[(rd,)]
     """Entries of a uniform Tucker tensor train at ``index``: the uniform twin of
     :py:func:`~t3toolbox.backend.sampling.entries.t3_entries`, one call of the engine on ``x`` wanting ``z``. ``index`` is one
     integer array ``(d,) + W`` (numpy's multi-index packed: :py:func:`~t3toolbox.backend.sampling.packing.pack_index`)."""
     sampling_variables._require_layout(x, 'uniform', 'ut3_entries', 'entries.t3_entries')
-    (z,) = sampling_variables.sampling_variables('entries', x, index, ('z',))
+    (z,) = sampling_variables.sampling_variables('entries', x, index, ('z',),
+                                                 left_boundary=left_boundary, right_boundary=right_boundary)
     return z
 
 
@@ -67,12 +77,16 @@ def ut3_apply(
         x:                 UT3Data,                      # the point: X, its .data (B, G, shape, masks), stack C
         ww:                NDArray,                      # input jets: P_in_i⊗V_i, packed (d,)+F_in+W+(N,)
         order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
-) -> NDArray:                               # z: P, shape=F+W+C
+
+        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
+) -> NDArray:                               # z: P, shape=F+W+C+[(r0,)]+[(rd,)]
     """Contract a uniform Tucker tensor train with the input jets in all modes: the uniform twin of
     :py:func:`~t3toolbox.backend.sampling.apply.t3_apply`, one call of the engine on ``x`` wanting ``z`` (``ww`` packed; one
     array per sample comes out)."""
     sampling_variables._require_layout(x, 'uniform', 'ut3_apply', 'apply.t3_apply')
-    (z,) = sampling_variables.sampling_variables('apply', x, ww, ('z',), order=order)
+    (z,) = sampling_variables.sampling_variables('apply', x, ww, ('z',), order=order,
+                                                 left_boundary=left_boundary, right_boundary=right_boundary)
     return z
 
 
@@ -80,13 +94,17 @@ def ut3_probe(
         x:                 UT3Data,                      # the point: X, its .data (B, G, shape, masks), stack C
         ww:                NDArray,                      # input jets: P_in_i⊗V_i, packed (d,)+F_in+W+(N,)
         order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
-) -> NDArray:                               # z: P⊗V_i*, packed (d,)+F+W+C+(N,)
+
+        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
+) -> NDArray:                               # z: P⊗V_i*, packed (d,)+F+W+C+[(r0,)]+(N,)+[(rd,)]
     """Probe a uniform Tucker tensor train (all modes but one contracted, for each mode in turn): the uniform twin of
     :py:func:`~t3toolbox.backend.sampling.probing.t3_probe`, one call of the engine on ``x`` wanting ``z``. ``ww`` is packed,
     and so is the result: :py:func:`~t3toolbox.backend.sampling.packing.unpack_vectors` with
     ``x[2]`` gives the ragged twin's ``d`` arrays."""
     sampling_variables._require_layout(x, 'uniform', 'ut3_probe', 'probing.t3_probe')
-    (z,) = sampling_variables.sampling_variables('probe', x, ww, ('z',), order=order)
+    (z,) = sampling_variables.sampling_variables('probe', x, ww, ('z',), order=order,
+                                                 left_boundary=left_boundary, right_boundary=right_boundary)
     return z
 
 
@@ -118,22 +136,29 @@ def ut3_apply_corewise_tangent(
         core_directions:   typ.Tuple[NDArray, NDArray],  # X, (B_dot, G_dot): supercores (d,)+K+C+(...), the point's
                                                          #   sizes
         order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
-) -> NDArray:                               # J x_dot: P, shape=F+W+K+C
+
+        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
+) -> NDArray:                               # J x_dot: P, shape=F+W+K+C+[(r0,)]+[(rd,)]
     """The corewise forward derivative on supercores: the uniform twin of
     :py:func:`~t3toolbox.backend.sampling.apply.t3_apply_corewise_tangent`, ``J x_dot`` along ``core_directions``. One call
     of the engine on ``x`` wanting ``Jp`` (its raw route); the engine masks the directions with the point's masks."""
     sampling_variables._require_layout(x, 'uniform', 'ut3_apply_corewise_tangent', 'apply.t3_apply_corewise_tangent')
     (Jp,) = sampling_variables.sampling_variables('apply', x, ww, ('Jp',), order=order,
-                                                   core_directions=core_directions)
+                                                   core_directions=core_directions,
+                                                   left_boundary=left_boundary, right_boundary=right_boundary)
     return Jp
 
 
 def ut3_apply_corewise_transpose(
         x:                 UT3Data,                      # the point: X, its .data (B, G, shape, masks), stack C
         ww:                NDArray,                      # input jets: P_in_i⊗V_i, packed (d,)+F_in+W+(N,)
-        c:                 NDArray,                      # P*, shape=F+W+[K]+C
+        c:                 NDArray,                      # P*, shape=F+W+[K]+C+[(r0,)]+[(rd,)]
         order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
         sum_over_samples:  bool = True,                  # False: W joins the stack, W+K+C
+
+        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
 ) -> typ.Tuple[
         NDArray,                                         # Tucker block: X*, (d,)+[W]+[K]+C+(n,N)
         NDArray,                                         # TT block:     X*, (d,)+[W]+[K]+C+(r,n,r)
@@ -147,7 +172,8 @@ def ut3_apply_corewise_transpose(
                                        'apply.t3_apply_corewise_transpose')
     held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, 0))
     (blocks,) = sampling_variables.sampling_variables('apply', x, ww, ('JtJp',), order=order, held=held,
-                                                       sum_over_samples=sum_over_samples)
+                                                       sum_over_samples=sum_over_samples,
+                                                       left_boundary=left_boundary, right_boundary=right_boundary)
     return blocks
 
 
@@ -156,7 +182,10 @@ def ut3_entries_corewise_tangent(
         index:             NDArray,                      # index^d, packed (d,)+W, an integer dtype (not bool)
         core_directions:   typ.Tuple[NDArray, NDArray],  # X, (B_dot, G_dot): supercores (d,)+K+C+(...), the point's
                                                          #   sizes
-) -> NDArray:                               # J x_dot: ℝ, shape=W+K+C
+
+        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
+) -> NDArray:                               # J x_dot: ℝ, shape=W+K+C+[(r0,)]+[(rd,)]
     """The corewise forward derivative on supercores: the uniform twin of
     :py:func:`~t3toolbox.backend.sampling.entries.t3_entries_corewise_tangent`, ``J x_dot`` along ``core_directions``. One
     call of the engine on ``x`` wanting ``Jp`` (its raw route); the engine masks the directions with the point's
@@ -164,15 +193,19 @@ def ut3_entries_corewise_tangent(
     sampling_variables._require_layout(x, 'uniform', 'ut3_entries_corewise_tangent',
                                        'entries.t3_entries_corewise_tangent')
     (Jp,) = sampling_variables.sampling_variables('entries', x, index, ('Jp',),
-                                                   core_directions=core_directions)
+                                                   core_directions=core_directions,
+                                                   left_boundary=left_boundary, right_boundary=right_boundary)
     return Jp
 
 
 def ut3_entries_corewise_transpose(
         x:                 UT3Data,                      # the point: X, its .data (B, G, shape, masks), stack C
         index:             NDArray,                      # index^d, packed (d,)+W, an integer dtype (not bool)
-        c:                 NDArray,                      # ℝ, shape=W+[K]+C
+        c:                 NDArray,                      # ℝ, shape=W+[K]+C+[(r0,)]+[(rd,)]
         sum_over_samples:  bool = True,                  # False: W joins the stack, W+K+C
+
+        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
 ) -> typ.Tuple[
         NDArray,                                         # Tucker block: X*, (d,)+[W]+[K]+C+(n,N)
         NDArray,                                         # TT block:     X*, (d,)+[W]+[K]+C+(r,n,r)
@@ -185,7 +218,8 @@ def ut3_entries_corewise_transpose(
                                        'entries.t3_entries_corewise_transpose')
     held = sampling_variables.HeldVariables(JtJp_seed=c)     # no jet axes: c is its own flip
     (blocks,) = sampling_variables.sampling_variables('entries', x, index, ('JtJp',), held=held,
-                                                       sum_over_samples=sum_over_samples)
+                                                       sum_over_samples=sum_over_samples,
+                                                       left_boundary=left_boundary, right_boundary=right_boundary)
     return blocks
 
 
@@ -195,23 +229,30 @@ def ut3_probe_corewise_tangent(
         core_directions:   typ.Tuple[NDArray, NDArray],  # X, (B_dot, G_dot): supercores (d,)+K+C+(...), the point's
                                                          #   sizes
         order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
-) -> NDArray:                               # J x_dot: P⊗V_i*, packed (d,)+F+W+K+C+(N,)
+
+        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
+) -> NDArray:                               # J x_dot: P⊗V_i*, packed (d,)+F+W+K+C+[(r0,)]+(N,)+[(rd,)]
     """The corewise forward derivative on supercores: the uniform twin of
     :py:func:`~t3toolbox.backend.sampling.probing.t3_probe_corewise_tangent`, ``J x_dot`` along ``core_directions``. One call
     of the engine on ``x`` wanting ``Jp`` (its raw route); the engine masks the directions with the point's masks.
     Packed in, packed out, as :py:func:`ut3_probe`."""
     sampling_variables._require_layout(x, 'uniform', 'ut3_probe_corewise_tangent', 'probing.t3_probe_corewise_tangent')
     (Jp,) = sampling_variables.sampling_variables('probe', x, ww, ('Jp',), order=order,
-                                                   core_directions=core_directions)
+                                                   core_directions=core_directions,
+                                                   left_boundary=left_boundary, right_boundary=right_boundary)
     return Jp
 
 
 def ut3_probe_corewise_transpose(
         x:                 UT3Data,                      # the point: X, its .data (B, G, shape, masks), stack C
         ww:                NDArray,                      # input jets: P_in_i⊗V_i, packed (d,)+F_in+W+(N,)
-        c:                 NDArray,                      # P*⊗V_i, packed (d,)+F+W+[K]+C+(N,)
+        c:                 NDArray,                      # P*⊗V_i, packed (d,)+F+W+[K]+C+[(r0,)]+(N,)+[(rd,)]
         order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
         sum_over_samples:  bool = True,                  # False: W joins the stack, W+K+C
+
+        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
 ) -> typ.Tuple[
         NDArray,                                         # Tucker block: X*, (d,)+[W]+[K]+C+(n,N)
         NDArray,                                         # TT block:     X*, (d,)+[W]+[K]+C+(r,n,r)
@@ -225,7 +266,8 @@ def ut3_probe_corewise_transpose(
                                        'probing.t3_probe_corewise_transpose')
     held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, 1))
     (blocks,) = sampling_variables.sampling_variables('probe', x, ww, ('JtJp',), order=order, held=held,
-                                                       sum_over_samples=sum_over_samples)
+                                                       sum_over_samples=sum_over_samples,
+                                                       left_boundary=left_boundary, right_boundary=right_boundary)
     return blocks
 
 
@@ -237,11 +279,14 @@ def ut3_probe_corewise_transpose(
 def ut3_probe_corewise_hessian(
         x:                 UT3Data,                      # the point: X, its .data (B, G, shape, masks), stack C
         ww:                NDArray,                      # input jets: P_in_i⊗V_i, packed (d,)+F_in+W+(N,)
-        c:                 NDArray,                      # P*⊗V_i, packed (d,)+F+W+C+(N,)
+        c:                 NDArray,                      # P*⊗V_i, packed (d,)+F+W+C+[(r0,)]+(N,)+[(rd,)]
         core_directions:   typ.Tuple[NDArray, NDArray],  # X, (B_dot, G_dot): supercores (d,)+K+C+(...), the point's
                                                          #   sizes
         order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
         sum_over_samples:  bool = True,                  # False: W joins the stack, W+K+C
+
+        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
 ) -> typ.Tuple[
         NDArray,                                         # Tucker block: X*, (d,)+[W]+K+C+(n,N)
         NDArray,                                         # TT block:     X*, (d,)+[W]+K+C+(r,n,r)
@@ -283,18 +328,22 @@ def ut3_probe_corewise_hessian(
     held = sampling_variables.HeldVariables(w_tilde=jets._flipped_held(c, order, 1))
     (blocks,) = sampling_variables.sampling_variables('probe', x, ww, ('Kp',), order=order, held=held,
                                                        core_directions=core_directions,
-                                                       sum_over_samples=sum_over_samples)
+                                                       sum_over_samples=sum_over_samples,
+                                                       left_boundary=left_boundary, right_boundary=right_boundary)
     return blocks
 
 
 def ut3_apply_corewise_hessian(
         x:                 UT3Data,                      # the point: X, its .data (B, G, shape, masks), stack C
         ww:                NDArray,                      # input jets: P_in_i⊗V_i, packed (d,)+F_in+W+(N,)
-        c:                 NDArray,                      # P*, shape=F+W+C
+        c:                 NDArray,                      # P*, shape=F+W+C+[(r0,)]+[(rd,)]
         core_directions:   typ.Tuple[NDArray, NDArray],  # X, (B_dot, G_dot): supercores (d,)+K+C+(...), the point's
                                                          #   sizes
         order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
         sum_over_samples:  bool = True,                  # False: W joins the stack, W+K+C
+
+        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
 ) -> typ.Tuple[
         NDArray,                                         # Tucker block: X*, (d,)+[W]+K+C+(n,N)
         NDArray,                                         # TT block:     X*, (d,)+[W]+K+C+(r,n,r)
@@ -306,17 +355,21 @@ def ut3_apply_corewise_hessian(
     held = sampling_variables.HeldVariables(w_tilde=jets._flipped_held(c, order, 0))
     (blocks,) = sampling_variables.sampling_variables('apply', x, ww, ('Kp',), order=order, held=held,
                                                        core_directions=core_directions,
-                                                       sum_over_samples=sum_over_samples)
+                                                       sum_over_samples=sum_over_samples,
+                                                       left_boundary=left_boundary, right_boundary=right_boundary)
     return blocks
 
 
 def ut3_entries_corewise_hessian(
         x:                 UT3Data,                      # the point: X, its .data (B, G, shape, masks), stack C
         index:             NDArray,                      # index^d, packed (d,)+W, an integer dtype (not bool)
-        c:                 NDArray,                      # ℝ, shape=W+C
+        c:                 NDArray,                      # ℝ, shape=W+C+[(r0,)]+[(rd,)]
         core_directions:   typ.Tuple[NDArray, NDArray],  # X, (B_dot, G_dot): supercores (d,)+K+C+(...), the point's
                                                          #   sizes
         sum_over_samples:  bool = True,                  # False: W joins the stack, W+K+C
+
+        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
 ) -> typ.Tuple[
         NDArray,                                         # Tucker block: X*, (d,)+[W]+K+C+(n,N)
         NDArray,                                         # TT block:     X*, (d,)+[W]+K+C+(r,n,r)
@@ -329,6 +382,7 @@ def ut3_entries_corewise_hessian(
     held = sampling_variables.HeldVariables(w_tilde=c)       # no jet axes: c is its own flip
     (blocks,) = sampling_variables.sampling_variables('entries', x, index, ('Kp',), held=held,
                                                        core_directions=core_directions,
-                                                       sum_over_samples=sum_over_samples)
+                                                       sum_over_samples=sum_over_samples,
+                                                       left_boundary=left_boundary, right_boundary=right_boundary)
     return blocks
 

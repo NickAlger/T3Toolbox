@@ -14,6 +14,14 @@ Every function here is the ragged layer's: it takes the sample as a tuple or a l
 is a ``TypeError`` naming :py:func:`~t3toolbox.backend.sampling.packing.unpack_vectors`); and every one that takes a point or a
 frame, given a uniform one, raises a ``TypeError`` naming its twin in :py:mod:`~t3toolbox.backend.sampling.ut3_sampling` or
 :py:mod:`~t3toolbox.backend.sampling.utv_sampling` (each names it in its ``See Also``).
+
+Every function here that calls the engine takes ``left_boundary=`` and ``right_boundary=``, the environment's data at
+the two end bonds of the chain (:doc:`/boundary_legs`, "Sampling"): ``'ones'`` (the default), a vector of the leg's
+size (one for all, one per base point ``C + (r,)``, or one per sample ``W + C + (r,)``), or ``None``, the leg open.
+In the shapes, ``[(r0,)]`` and ``[(rd,)]`` are the open legs, present only where that leg is open: the left one before
+a value's own axes, the right one after. A transpose's ``c`` carries them, and its blocks contract them. The ambient
+transposes take neither: they take no tensor and no frame; they are adjoints on the dense space, where there is no
+chain to close.
 """
 import numpy as np
 import typing as typ
@@ -41,7 +49,10 @@ def t3_apply(
                                                          #   C+(nDi,Ni), C+(ri,nDi,r(i+1))
         ww:                typ.Sequence[NDArray],        # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
         order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
-) -> NDArray:                               # z: P, shape=F+W+C
+
+        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
+) -> NDArray:                               # z: P, shape=F+W+C+[(r0,)]+[(rd,)]
     '''Apply a Tucker tensor train in every mode to the input jets: one number per sample and slot.
 
     One call of :py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables` wanting ``z`` on the point ``x``
@@ -66,7 +77,8 @@ def t3_apply(
     (3,)
     '''
     sampling_variables._require_layout(x, 'ragged', 't3_apply', 'ut3_sampling.ut3_apply')
-    (z,) = sampling_variables.sampling_variables('apply', x, ww, ('z',), order=order)
+    (z,) = sampling_variables.sampling_variables('apply', x, ww, ('z',), order=order,
+                                                 left_boundary=left_boundary, right_boundary=right_boundary)
     return z
 
 
@@ -143,7 +155,10 @@ def tv_apply(
         variations:        typ.Tuple,                    # X, (V, H), elm_shapes K+C+(nUi,Ni), K+C+(rLi,nDi,rR(i+1))
         ww:                typ.Sequence[NDArray],        # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
         order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
-) -> NDArray:                               # Jp: P, shape=F+W+K+C
+
+        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
+) -> NDArray:                               # Jp: P, shape=F+W+K+C+[(r0,)]+[(rd,)]
     '''The apply of a tangent vector: ``J p``, the derivative along the direction ``variations`` at ``frame``.
 
     One call of :py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables` wanting ``Jp``.
@@ -167,16 +182,20 @@ def tv_apply(
     (3,)
     '''
     sampling_variables._require_layout(frame, 'ragged', 'tv_apply', 'utv_sampling.utv_apply')
-    (Jp,) = sampling_variables.sampling_variables('apply', frame, ww, ('Jp',), order=order, variations=variations)
+    (Jp,) = sampling_variables.sampling_variables('apply', frame, ww, ('Jp',), order=order, variations=variations,
+                                                  left_boundary=left_boundary, right_boundary=right_boundary)
     return Jp
 
 
 def tv_apply_transpose(
         frame:             typ.Tuple,                    # the base point: (D, U, L, R)
         ww:                typ.Sequence[NDArray],        # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
-        c:                 NDArray,                      # P*, shape=F+W+[K]+C
+        c:                 NDArray,                      # P*, shape=F+W+[K]+C+[(r0,)]+[(rd,)]
         order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
         sum_over_samples:  bool = True,                  # False: W joins the stack, W+K+C
+
+        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
 ) -> typ.Tuple[
         typ.Tuple[NDArray, ...],                         # V blocks: X*, len=d, elm_shape=[W]+[K]+C+(nUi,Ni)
         typ.Tuple[NDArray, ...],                         # H blocks: X*, len=d, elm_shape=[W]+[K]+C+(rLi,nDi,rR(i+1))
@@ -218,7 +237,8 @@ def tv_apply_transpose(
     sampling_variables._require_layout(frame, 'ragged', 'tv_apply_transpose', 'utv_sampling.utv_apply_transpose')
     held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, 0))
     (blocks,) = sampling_variables.sampling_variables('apply', frame, ww, ('JtJp',), order=order, held=held,
-                                                       sum_over_samples=sum_over_samples)
+                                                       sum_over_samples=sum_over_samples,
+                                                       left_boundary=left_boundary, right_boundary=right_boundary)
     return blocks
 
 
@@ -227,7 +247,10 @@ def t3_apply_corewise_tangent(
         ww:                typ.Sequence[NDArray],        # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
         core_directions:   typ.Tuple,                    # X, (B_dot, G_dot), the shapes of B, G with K+C
         order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
-) -> NDArray:                               # J x_dot: P, shape=F+W+K+C
+
+        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
+) -> NDArray:                               # J x_dot: P, shape=F+W+K+C+[(r0,)]+[(rd,)]
     '''The corewise forward derivative: ``J x_dot``, the derivative of ``z(x)`` (:py:func:`t3_apply`) along
     ``core_directions = (B_dot, G_dot)``, of the type of ``z`` with the stack of directions ``K`` after ``W``.
 
@@ -265,16 +288,20 @@ def t3_apply_corewise_tangent(
     sampling_variables._require_layout(x, 'ragged', 't3_apply_corewise_tangent',
                                        'ut3_sampling.ut3_apply_corewise_tangent')
     (Jp,) = sampling_variables.sampling_variables('apply', x, ww, ('Jp',), order=order,
-                                                   core_directions=core_directions)
+                                                   core_directions=core_directions,
+                                                   left_boundary=left_boundary, right_boundary=right_boundary)
     return Jp
 
 
 def t3_apply_corewise_transpose(
         x:                 typ.Tuple,                    # the point: X, (tucker_cores, tt_cores)
         ww:                typ.Sequence[NDArray],        # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
-        c:                 NDArray,                      # P*, shape=F+W+[K]+C
+        c:                 NDArray,                      # P*, shape=F+W+[K]+C+[(r0,)]+[(rd,)]
         order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
         sum_over_samples:  bool = True,                  # False: W joins the stack, W+K+C
+
+        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
 ) -> typ.Tuple[
         typ.Tuple[NDArray, ...],                         # Tucker-core blocks: X*, len=d, elm_shape=[W]+[K]+C+(nDi,Ni)
         typ.Tuple[NDArray, ...],                         # TT-core blocks:     X*, len=d,
@@ -318,17 +345,21 @@ def t3_apply_corewise_transpose(
                                        'ut3_sampling.ut3_apply_corewise_transpose')
     held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, 0))
     (blocks,) = sampling_variables.sampling_variables('apply', x, ww, ('JtJp',), order=order, held=held,
-                                                       sum_over_samples=sum_over_samples)
+                                                       sum_over_samples=sum_over_samples,
+                                                       left_boundary=left_boundary, right_boundary=right_boundary)
     return blocks
 
 
 def t3_apply_corewise_hessian(
         x:                 typ.Tuple,                    # the point: X, (B, G), whose cores the directions vary
         ww:                typ.Sequence[NDArray],        # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
-        c:                 NDArray,                      # P*, shape=F+W+C
+        c:                 NDArray,                      # P*, shape=F+W+C+[(r0,)]+[(rd,)]
         core_directions:   typ.Tuple,                    # X, (B_dot, G_dot), the shapes of B, G with K+C
         order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
         sum_over_samples:  bool = True,                  # False: W joins the stack, W+K+C
+
+        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
+        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
 ) -> typ.Tuple[
         typ.Tuple[NDArray, ...],                         # Tucker block: X*, len=d, elm_shape=[W]+K+C+(nDi,Ni)
         typ.Tuple[NDArray, ...],                         # TT block:     X*, len=d, elm_shape=[W]+K+C+(ri,nDi,r(i+1))
@@ -374,7 +405,8 @@ def t3_apply_corewise_hessian(
     held = sampling_variables.HeldVariables(w_tilde=jets._flipped_held(c, order, 0))
     (blocks,) = sampling_variables.sampling_variables('apply', x, ww, ('Kp',), order=order, held=held,
                                                        core_directions=core_directions,
-                                                       sum_over_samples=sum_over_samples)
+                                                       sum_over_samples=sum_over_samples,
+                                                       left_boundary=left_boundary, right_boundary=right_boundary)
     return blocks
 
 
