@@ -234,9 +234,9 @@ class TestUT3Tangent(unittest.TestCase):
         self.assertIs(coordinates[0], v.tucker_coordinates)
         self.assertIs(coordinates[1], v.tt_coordinates)
         self.assertEqual(len(frame_data), 6)                       # the frame's own data
-        # the backend's coordinates are the coordinates read through the frame's masks, constant along K
-        V, H, shape, masks = v._variations
-        self.assertEqual(shape, _SHAPE)
+        # the coordinates are read through the frame's masks, constant along K
+        masks = v._coordinate_masks
+        self.assertEqual(v.frame.shape, _SHAPE)
         self.assertEqual(len(masks), 4)
         self.assertTrue(all(m.dtype == bool for m in masks))
         self.assertEqual(masks[0].shape, (_D, 3, 2, _ND))          # (d,) + K + C + (nD,)
@@ -263,7 +263,7 @@ class TestUT3Tangent(unittest.TestCase):
         # tucker-axis masking: the old reshape was a bug.)
         v = _make_tangent()
         ones = ubv.UT3Tangent(v.frame, (np.ones_like(v.tucker_coordinates), v.tt_coordinates))
-        masked_tk = ufv_masking.ufv_apply_coordinates_masks(ones._variations)[0]
+        masked_tk = ufv_masking.ufv_apply_coordinates_masks(ones.coordinates, ones.frame.shape, ones._coordinate_masks)[0]
         shape_mask = np.arange(_N) < np.array(_SHAPE)[:, None]                       # (d, N)
         expected = (_prefix_mask(_UP_R, _NU)[:, :, None] & shape_mask[:, None, :]).astype(float)
         self.assertEqual(masked_tk.shape, (_D, _NU, _N))                             # not the old broken shape
@@ -342,8 +342,8 @@ class TestTangentAtFrameStacks(unittest.TestCase):
         v = _make_tangent((), (2,))
         junk = ubv.UT3Tangent(v.frame, tuple(sc + np.where(np.arange(2).reshape((1, 2) + (1,) * (sc.ndim - 2)) == 1,
                                                           1e3, 0.0) for sc in v.coordinates))
-        masked = ufv_masking.ufv_apply_coordinates_masks(junk._variations)
-        for m, a in zip(masked, ufv_masking.ufv_apply_coordinates_masks(v._variations)):
+        masked = ufv_masking.ufv_apply_coordinates_masks(junk.coordinates, junk.frame.shape, junk._coordinate_masks)
+        for m, a in zip(masked, ufv_masking.ufv_apply_coordinates_masks(v.coordinates, v.frame.shape, v._coordinate_masks)):
             self.assertTrue(np.array_equal(np.asarray(m) == 0, np.asarray(a) == 0))        # the same slots zeroed
 
 
@@ -376,14 +376,15 @@ class TestUt3OrthogonalRepresentations(unittest.TestCase):
         # the backend twin: raw plain-UT3 .data in -> raw (frame, coordinate) .data out, NO frontend objects.
         # the round-trip also proves the prefix masks are right (i.e. SVD put the real content upper-left).
         x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
-        frame_data, coordinate_data = ufv_conversions.ut3_orthogonal_representations(
+        frame_data, centers = ufv_conversions.ut3_orthogonal_representations(
             ut3.UniformTuckerTensorTrain.from_t3(x).data)
         self.assertEqual(len(frame_data), 6)          # (down, up, left, right, shape, masks)
-        self.assertEqual(len(coordinate_data), 4)     # (tucker_var, tt_var, shape, masks)
+        self.assertEqual(len(centers), 2)             # (Vc, Hc), read through the frame's masks
         self.assertEqual(frame_data[4], (4, 5, 6))    # shape carried through
         self.assertEqual(len(frame_data[5]), 4)       # four frame rank masks
         ragged_cores = ufv_conversions.ut3frame_to_t3frame(frame_data)   # backend uniform->ragged, all on raw .data
-        ragged_centers = ufv_conversions.ut3coordinates_to_t3coordinates(coordinate_data)
+        ragged_centers = ufv_conversions.ut3coordinates_to_t3coordinates(
+            centers, frame_data[4], ufv_masking.ufv_coordinate_masks(frame_data[5]))
         rp = bvf.T3BasePoint(bvf.T3Frame(*ragged_cores), tuple(tuple(c) for c in ragged_centers[:2]))
         self.assertLess(float(np.linalg.norm(rp.to_t3().to_dense() - x.to_dense())), 1e-10)
 
@@ -643,7 +644,7 @@ def _random_tangent(frame, K=(), seed=1):
 def _real_slots(v):
     """The real slots of a uniform tangent's coordinates, as booleans (from the frame's masks, K broadcast)."""
     return [np.asarray(a) != 0 for a in ufv_masking.ufv_apply_coordinates_masks(
-        tuple(np.ones(np.shape(c)) for c in v.coordinates) + tuple(v._variations[2:]))]
+        tuple(np.ones(np.shape(c)) for c in v.coordinates), v.frame.shape, v._coordinate_masks)]
 
 
 class TestCoordinateLinearAlgebra(unittest.TestCase):
@@ -1201,7 +1202,7 @@ def _corrupt(obj, scale=1e3):
     frame = _corrupt(obj.frame, scale)
     arrays = obj.centers if isinstance(obj, ubv.UT3BasePoint) else obj.coordinates
     masks = ufv_masking.ufv_coordinate_masks_over_stack(obj.frame.masks.data, obj.frame.stack_shape, arrays[0].shape[1:-2])
-    ind = ufv_masking.ufv_apply_coordinates_masks(tuple(np.ones_like(a) for a in arrays) + (obj.frame.shape, masks))
+    ind = ufv_masking.ufv_apply_coordinates_masks(tuple(np.ones_like(a) for a in arrays), obj.frame.shape, masks)
     new = tuple(a + scale * (1.0 - i) for a, i in zip(arrays, ind))
     return type(obj)(frame, new)
 
@@ -1222,7 +1223,7 @@ class TestGarbageInputRobustness(unittest.TestCase):
         return ut3.UniformTuckerTensorTrain.from_t3(x, **(dict(N=9, n=5, r=5) if fp else {}))
 
     def _real(self, p):  # the real entries of a base point's centers
-        return ufv_masking.ufv_apply_coordinates_masks(ubv._variations_data(p.frame, p.centers))[:2]
+        return ufv_masking.ufv_apply_coordinates_masks(p.centers, p.frame.shape, ubv._coordinate_masks(p.frame, p.centers))
 
     def test_orthogonal_representations_garbage_robust(self):
         for ss, fp in self._CONFIGS:
@@ -1266,8 +1267,8 @@ class TestGarbageInputRobustness(unittest.TestCase):
                 Vg = _corrupt(V)
                 self.assertTrue(bool(np.asarray(Vg.allclose(V)).all()))
                 self.assertLessEqual(_relerr(Vg.to_dense(), V.to_dense()), 1e-9)
-                for a, b in zip(ufv_masking.ufv_apply_coordinates_masks(Vg._variations)[:2],
-                                ufv_masking.ufv_apply_coordinates_masks(V._variations)[:2]):
+                for a, b in zip(ufv_masking.ufv_apply_coordinates_masks(Vg.coordinates, Vg.frame.shape, Vg._coordinate_masks)[:2],
+                                ufv_masking.ufv_apply_coordinates_masks(V.coordinates, V.frame.shape, V._coordinate_masks)[:2]):
                     self.assertLessEqual(_relerr(a, b), 1e-12)
                 # the same-frame check ignores the padding of the frame
                 self.assertTrue(bool(np.asarray(ubv.UT3Tangent(_corrupt(p.frame), V.coordinates).allclose(V)).all()))

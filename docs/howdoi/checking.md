@@ -697,11 +697,13 @@ For one distance per stack element, use
 
 Complete program: [checking_backend_uniform_tangent.py](../../examples/howdoi/checking_backend_uniform_tangent.py)
 
-The frame is `(down, up, left, right, shape, masks)` and the coordinates
-`(tucker_coordinates, tt_coordinates, shape, masks)`. There is no uniform `corewise_err`: take the
-difference of the two coordinate supercores and its
+The frame is `(down, up, left, right, shape, masks)` and the coordinates two supercores
+`(tucker_coordinates, tt_coordinates)`, read through the frame's masks. There is no uniform `corewise_err`: take
+the difference of the two coordinate supercores and its
 [`utv_corewise_inner`](#t3toolbox.backend.algebra.utv_operations.utv_corewise_inner), which ignores the
-padding; its last argument is the number of stack axes to keep, `0` here. `frames_equal` takes the four
+padding: it takes the masks the coordinates are read through
+([`ufv_coordinate_masks`](#t3toolbox.backend.algebra.ufv_masking.ufv_coordinate_masks) of the frame's), and its
+last argument is the number of stack axes to keep, `0` here. `frames_equal` takes the four
 supercores and compares them padding included (the full frame data raises), so pass it each
 frame through [`ufv_apply_frame_masks`](#t3toolbox.backend.algebra.ufv_masking.ufv_apply_frame_masks),
 which returns the four supercores with the padding zeroed:
@@ -718,17 +720,18 @@ x = t3t.UniformTuckerTensorTrain.from_t3(
     t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)))
 point = t3t.MANIFOLD.base_point(x).frame
 frame = point.data                                  # (down, up, left, right, shape, masks)
-vmasks = ufv_masking.ufv_coordinate_masks(frame[5]) # the coordinates' masks, from the frame's
-u = tuple(t3t.MANIFOLD.randn(point).coordinates) + (frame[4], vmasks)  # (tucker_coordinates, tt_coordinates, shape, masks)
-v = tuple(t3t.MANIFOLD.randn(point).coordinates) + (frame[4], vmasks)
+masks = ufv_masking.ufv_coordinate_masks(frame[5])  # what the coordinates are read through
+u = t3t.MANIFOLD.randn(point).coordinates           # (tucker_coordinates, tt_coordinates)
+v = t3t.MANIFOLD.randn(point).coordinates
 U = ut3_to_dense(utv_operations.utv_to_ut3(frame, u))
 V = ut3_to_dense(utv_operations.utv_to_ut3(frame, v))
 
 print(ufv_operations.ufv_frame_orthogonality_residual(frame) < 1e-12)
 print(utv_operations.utv_gauge_residual(frame, u) < 1e-12)
 
-w = (u[0] - v[0], u[1] - v[1]) + u[2:]  # the difference
-print(np.isclose(utv_operations.utv_corewise_inner(w, w, 0) ** 0.5, np.linalg.norm(U - V)))  # 0: no stack axes
+w = (u[0] - v[0], u[1] - v[1])  # the difference
+print(np.isclose(utv_operations.utv_corewise_inner(w, w, frame[4], masks, 0) ** 0.5,  # 0: no stack axes
+                 np.linalg.norm(U - V)))
 
 masked = ufv_masking.ufv_apply_frame_masks(frame)
 print(safety.frames_equal(masked, ufv_masking.ufv_apply_frame_masks(point.data)))
@@ -859,4 +862,5 @@ Backend, tangent vectors.
 [`utv_corewise_inner`](#t3toolbox.backend.algebra.utv_operations.utv_corewise_inner),
 [`utv_gauge_residual`](#t3toolbox.backend.algebra.utv_operations.utv_gauge_residual).
 [`ufv_frame_orthogonality_residual`](#t3toolbox.backend.algebra.ufv_operations.ufv_frame_orthogonality_residual),
-[`ufv_apply_frame_masks`](#t3toolbox.backend.algebra.ufv_masking.ufv_apply_frame_masks)
+[`ufv_apply_frame_masks`](#t3toolbox.backend.algebra.ufv_masking.ufv_apply_frame_masks),
+[`ufv_coordinate_masks`](#t3toolbox.backend.algebra.ufv_masking.ufv_coordinate_masks)

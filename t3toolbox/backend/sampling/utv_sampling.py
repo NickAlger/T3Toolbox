@@ -8,16 +8,15 @@ The uniform mirror of the ragged ``T3Tangent`` sampling frontend. The functions 
 their transposes take the ragged ``tv_*`` signatures, with every per-mode argument packed (the input jets one array
 ``(d,)+F_in+W+(N,)``, the entries index one integer array ``(d,)+W``, a probe ``c`` one array ``(d,)+F+W+[K]+C+(N,)``),
 and are one call of the engine (:py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables`) on the frame's
-six elements: the engine masks the frame, **the coordinates, with the frame's masks** (the
-coordinates' own masks are not read; a uniform tangent's coordinate masks are the frame's gauge masks), the
-sample, and every output. A ragged frame is refused, naming the ragged twin; ``utv_probe`` returns the packed
+six elements: the engine masks the frame, **the coordinates, bare ``(V, H)``, with the frame's masks** (a
+uniform tangent's coordinates are read through the frame's gauge masks), the sample, and every output. A ragged frame is refused, naming the ragged twin; ``utv_probe`` returns the packed
 form. **A packed array carries no mode sizes:** one packed for other mode sizes at the same ``N`` is accepted with no
 error and read wrongly; check the ragged data first (:py:mod:`~t3toolbox.backend.sampling.packing`'s checkers), or use the
 frontend's ``PackedVectors``, which carries them and is checked.
 
-These are the bare Jacobian ``𝒥`` (no gauge projector ``Π``) and its transpose ``𝒥ᵀ``. The transposes attach the
-result tangent's coordinate masks (the frame's gauge masks over the new tangent stack) and **re-mask their
-output** with them (the real block is unchanged bit for bit).
+These are the bare Jacobian ``𝒥`` (no gauge projector ``Π``) and its transpose ``𝒥ᵀ``. The transposes return bare
+``(V, H)`` at the frame, **re-masked** with the frame's gauge masks over the new tangent stack (the real block is
+unchanged bit for bit).
 
 Every function here that calls the engine takes ``left_boundary=`` and ``right_boundary=``, the environment's data at
 the two end bonds of the chain (:doc:`/boundary_legs`, "Sampling"): ``'ones'`` (the default), a vector of the leg's
@@ -45,7 +44,7 @@ __all__ = [
 def utv_probe(
         frame:             typ.Tuple,                    # the base point: UT3Frame .data (D, U, L, R, shape, masks),
                                                          #   stack C
-        coordinates:       typ.Tuple,                    # X, uniform coordinates .data: (V, H) read, the frame's masks
+        coordinates:       typ.Tuple[NDArray, NDArray],  # X: (V, H), read through the frame's masks
         ww:                NDArray,                      # input jets: P_in_i⊗V_i, packed (d,)+F_in+W+(N,)
         order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
 
@@ -53,12 +52,11 @@ def utv_probe(
         right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
 ) -> NDArray:                               # Jp: P⊗V_i*, packed (d,)+F+W+K+C+[(r0,)]+(N,)+[(rd,)]
     """The uniform twin of :py:func:`~t3toolbox.backend.sampling.probing.tv_probe` (the bare ``J``, no gauge projector): one
-    call of the engine on the frame wanting ``Jp``. Only ``coordinates[:2]`` is read, masked by the FRAME's masks (a
-    uniform tangent's coordinate masks are derived from its frame's; their own are not read). ``ww`` is packed, and
-    so is the result."""
+    call of the engine on the frame wanting ``Jp``. The coordinates are masked by the frame's gauge-shifted masks.
+    ``ww`` is packed, and so is the result."""
     sampling_variables._require_layout(frame, 'uniform', 'utv_probe', 'probing.tv_probe')
     (Jp,) = sampling_variables.sampling_variables('probe', frame, ww, ('Jp',), order=order,
-                                                   coordinates=tuple(coordinates[:2]),
+                                                   coordinates=tuple(coordinates),
                                                    left_boundary=left_boundary, right_boundary=right_boundary)
     return Jp
 
@@ -66,7 +64,7 @@ def utv_probe(
 def utv_apply(
         frame:             typ.Tuple,                    # the base point: UT3Frame .data (D, U, L, R, shape, masks),
                                                          #   stack C
-        coordinates:       typ.Tuple,                    # X, uniform coordinates .data: (V, H) read, the frame's masks
+        coordinates:       typ.Tuple[NDArray, NDArray],  # X: (V, H), read through the frame's masks
         ww:                NDArray,                      # input jets: P_in_i⊗V_i, packed (d,)+F_in+W+(N,)
         order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
 
@@ -74,11 +72,10 @@ def utv_apply(
         right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
 ) -> NDArray:                               # Jp: P, shape=F+W+K+C+[(r0,)]+[(rd,)]
     """The uniform twin of :py:func:`~t3toolbox.backend.sampling.apply.tv_apply` (the bare ``J``, no gauge projector): one
-    call of the engine on the frame wanting ``Jp``. Only ``coordinates[:2]`` is read, masked by the FRAME's masks (a
-    uniform tangent's coordinate masks are derived from its frame's; their own are not read)."""
+    call of the engine on the frame wanting ``Jp``. The coordinates are masked by the frame's gauge-shifted masks."""
     sampling_variables._require_layout(frame, 'uniform', 'utv_apply', 'apply.tv_apply')
     (Jp,) = sampling_variables.sampling_variables('apply', frame, ww, ('Jp',), order=order,
-                                                   coordinates=tuple(coordinates[:2]),
+                                                   coordinates=tuple(coordinates),
                                                    left_boundary=left_boundary, right_boundary=right_boundary)
     return Jp
 
@@ -86,18 +83,18 @@ def utv_apply(
 def utv_entries(
         frame:             typ.Tuple,                    # the base point: UT3Frame .data (D, U, L, R, shape, masks),
                                                          #   stack C
-        coordinates:       typ.Tuple,                    # X, uniform coordinates .data: (V, H) read, the frame's masks
+        coordinates:       typ.Tuple[NDArray, NDArray],  # X: (V, H), read through the frame's masks
         index:             NDArray,                      # index^d, packed (d,)+W, an integer dtype (not bool)
 
         left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
         right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
 ) -> NDArray:                               # Jp: ℝ, shape=W+K+C+[(r0,)]+[(rd,)]
     """The uniform twin of :py:func:`~t3toolbox.backend.sampling.entries.tv_entries` (the bare ``J``, no gauge projector):
-    one call of the engine on the frame wanting ``Jp``. Only ``coordinates[:2]`` is read, masked by the FRAME's masks
-    (a uniform tangent's coordinate masks are derived from its frame's; their own are not read)."""
+    one call of the engine on the frame wanting ``Jp``. The coordinates are masked by the frame's gauge-shifted
+    masks."""
     sampling_variables._require_layout(frame, 'uniform', 'utv_entries', 'entries.tv_entries')
     (Jp,) = sampling_variables.sampling_variables('entries', frame, index, ('Jp',),
-                                                   coordinates=tuple(coordinates[:2]),
+                                                   coordinates=tuple(coordinates),
                                                    left_boundary=left_boundary, right_boundary=right_boundary)
     return Jp
 
@@ -120,13 +117,11 @@ def _remasked_transpose_output(
         frame_data,   # UT3Frame .data
         V_tilde,      # bare transpose-output tucker coordinate supercore, (d,)+K_new+C+(nU, N)
         H_tilde,      # bare transpose-output tt coordinate supercore,    (d,)+K_new+C+(rL, nD, rR)
-):  # -> uniform coordinates .data: (V_tilde, H_tilde, shape, masks)
-    """Attach the result tangent's coordinate masks (:py:func:`_gauge_masks_over_Knew`) AND re-mask the
-    supercores with them. One multiply by a host
-    mask: the real block is unchanged bit for bit, and under jit the masks are folded constants."""
-    masks = _gauge_masks_over_Knew(frame_data, V_tilde)
-    V_tilde, H_tilde = ufv_masking.ufv_apply_coordinates_masks((V_tilde, H_tilde, frame_data[4], masks))
-    return (V_tilde, H_tilde, frame_data[4], masks)
+) -> typ.Tuple[NDArray, NDArray]:   # (V_tilde, H_tilde), re-masked
+    """Re-mask the supercores with the result tangent's coordinate masks (:py:func:`_gauge_masks_over_Knew`). One
+    multiply by a host mask: the real block is unchanged bit for bit, and under jit the masks are folded constants."""
+    return ufv_masking.ufv_apply_coordinates_masks((V_tilde, H_tilde), frame_data[4],
+                                                   _gauge_masks_over_Knew(frame_data, V_tilde))
 
 
 def utv_probe_transpose(
@@ -139,12 +134,12 @@ def utv_probe_transpose(
 
         left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
         right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-):  # -> X*: uniform coordinates .data (V_tilde, H_tilde, shape, masks); stack K_new + C
+):  # -> X*: (V_tilde, H_tilde) at the frame; stack K_new + C
     """The uniform twin of :py:func:`~t3toolbox.backend.sampling.probing.tv_probe_transpose` (the bare ``J^T``, no gauge
     projector; ``c`` an element of ``Y``, with no metric, as there): the engine's ``JtJp`` with the flip of ``c``
     (:py:func:`~t3toolbox.backend.sampling.jets.probe_flip_jet_axes`) held as its seed, ``JtJp_seed`` (``ww`` and
-    ``c`` packed), then the result coordinate masks attached, the frame's gauge masks broadcast over the new
-    tangent stack ``K_new`` (``W+K`` if ``sum_over_samples=False``, else ``K``), and the output re-masked with them."""
+    ``c`` packed), then the output re-masked with the frame's gauge masks broadcast over the new tangent stack
+    ``K_new`` (``W+K`` if ``sum_over_samples=False``, else ``K``)."""
     sampling_variables._require_layout(frame, 'uniform', 'utv_probe_transpose', 'probing.tv_probe_transpose')
     held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, 1))
     ((V_tilde, H_tilde),) = sampling_variables.sampling_variables('probe', frame, ww, ('JtJp',), order=order, held=held,
@@ -164,12 +159,12 @@ def utv_apply_transpose(
 
         left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
         right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-):  # -> X*: uniform coordinates .data (V_tilde, H_tilde, shape, masks); stack K_new + C
+):  # -> X*: (V_tilde, H_tilde) at the frame; stack K_new + C
     """The uniform twin of :py:func:`~t3toolbox.backend.sampling.apply.tv_apply_transpose` (the bare ``J^T``, no gauge projector;
     ``c`` an element of ``Y``, with no metric, as there): the engine's ``JtJp`` with the flip of ``c``
     (:py:func:`~t3toolbox.backend.sampling.jets.apply_flip_jet_axes`) held as its seed, ``JtJp_seed``, then the
-    result coordinate masks attached, the frame's gauge masks broadcast over the new tangent stack ``K_new`` (``W+K`` if
-    ``sum_over_samples=False``, else ``K``), and the output re-masked with them."""
+    output re-masked with the frame's gauge masks broadcast over the new tangent stack ``K_new`` (``W+K`` if
+    ``sum_over_samples=False``, else ``K``)."""
     sampling_variables._require_layout(frame, 'uniform', 'utv_apply_transpose', 'apply.tv_apply_transpose')
     held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, 0))
     ((V_tilde, H_tilde),) = sampling_variables.sampling_variables('apply', frame, ww, ('JtJp',), order=order, held=held,
@@ -188,12 +183,11 @@ def utv_entries_transpose(
 
         left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
         right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-):  # -> X*: uniform coordinates .data (V_tilde, H_tilde, shape, masks); stack K_new + C
+):  # -> X*: (V_tilde, H_tilde) at the frame; stack K_new + C
     """The uniform twin of :py:func:`~t3toolbox.backend.sampling.entries.tv_entries_transpose` (the bare ``J^T``, no gauge
     projector; ``c`` an element of ``Y``, with no metric, as there): the engine's ``JtJp`` with ``c`` held as its seed,
-    ``JtJp_seed`` (no jet axes: ``c`` is its own flip), then the result coordinate masks attached, the frame's gauge
-    masks broadcast over the new tangent stack ``K_new`` (``W+K`` if ``sum_over_samples=False``, else ``K``), and the
-    output re-masked with them."""
+    ``JtJp_seed`` (no jet axes: ``c`` is its own flip), then the output re-masked with the frame's gauge masks
+    broadcast over the new tangent stack ``K_new`` (``W+K`` if ``sum_over_samples=False``, else ``K``)."""
     sampling_variables._require_layout(frame, 'uniform', 'utv_entries_transpose', 'entries.tv_entries_transpose')
     held = sampling_variables.HeldVariables(JtJp_seed=c)     # no jet axes: c is its own flip
     ((V_tilde, H_tilde),) = sampling_variables.sampling_variables('entries', frame, index, ('JtJp',), held=held,

@@ -69,8 +69,9 @@ def _corrupt(obj, scale=1e3):
 
 def _corrupt_tangent(v, scale=1e3):
     """``v`` with ``scale`` * garbage in the padding of its frame and of its coordinates."""
-    V, H, shape, masks = v._variations
-    real = common._supercore_real_slots(ufv_masking.ufv_apply_coordinates_masks, (V, H), (shape, masks))
+    V, H = v.coordinates
+    real = common._supercore_real_slots(
+        lambda c: ufv_masking.ufv_apply_coordinates_masks(c, v.frame.shape, v._coordinate_masks), (V, H))
     new = tuple(a + scale * (1.0 - m) for a, m in zip((V, H), real))
     return ubv.UT3Tangent(_corrupt(v.frame, scale), new)
 
@@ -405,7 +406,7 @@ class TestUT3TangentTranspose(unittest.TestCase):
         r = [np.random.randn(*z.shape) for z in v.probe(pw).unpack()]
         JTr = v.frame.probe_transpose(pw, c=ut3.PackedVectors.pack(r, N=v.frame.N))
         gauge = _expected_gauge_masks(v.frame)         # derived from the frame's ranks, not from its stored masks
-        for got, exp in zip(JTr._variations[3], gauge):
+        for got, exp in zip(JTr._coordinate_masks, gauge):
             self.assertTrue(np.array_equal(got, exp))
 
 
@@ -626,7 +627,7 @@ class TestUT3ProbingHardening(unittest.TestCase):
                     clean = op(v.frame, sample, c=res)
                     dirty = op(bd, sample, c=res)
                     self.assertTrue(self._equal_supercores(clean.coordinates, dirty.coordinates))
-                    for ma, mb in zip(clean._variations[3], dirty._variations[3]):
+                    for ma, mb in zip(clean._coordinate_masks, dirty._coordinate_masks):
                         self.assertTrue(np.array_equal(ma, mb))
 
     def test_transpose_exact_masks(self):
@@ -646,7 +647,7 @@ class TestUT3ProbingHardening(unittest.TestCase):
                             v.frame.apply_transpose(pw, c=c, sum_over_samples=sop),
                             v.frame.entries_transpose(index, c=c, sum_over_samples=sop)]
                     for JT in outs:
-                        for got, e in zip(JT._variations[3], exp):
+                        for got, e in zip(JT._coordinate_masks, exp):
                             self.assertTrue(np.array_equal(got, e), msg='sop=%s' % sop)
 
     def test_corewise_garbage_robust(self):
@@ -710,7 +711,7 @@ class TestUT3DerivativeHardening(unittest.TestCase):
                     clean = dd.tangent_transpose(T, kind, *args, v.frame, _ORDER, sum_over_probes=True)
                     dirty = dd.tangent_transpose(T, kind, *args, bd, _ORDER, sum_over_probes=True)
                     self.assertTrue(self._equal_supercores(clean.coordinates, dirty.coordinates))
-                    for ma, mb in zip(clean._variations[3], dirty._variations[3]):
+                    for ma, mb in zip(clean._coordinate_masks, dirty._coordinate_masks):
                         self.assertTrue(np.array_equal(ma, mb))
 
     def test_transpose_exact_masks(self):
@@ -728,7 +729,7 @@ class TestUT3DerivativeHardening(unittest.TestCase):
                             dd.tangent_transpose(T, 'apply', c, ww, pp, v.frame, _ORDER, sum_over_probes=sop),
                             dd.tangent_transpose(T, 'entries', c, tuple(index), pp, v.frame, _ORDER, sum_over_probes=sop)]
                     for JT in outs:
-                        for got, e in zip(JT._variations[3], exp):
+                        for got, e in zip(JT._coordinate_masks, exp):
                             self.assertTrue(np.array_equal(got, e), msg='sop=%s' % sop)
 
     def test_corewise_garbage_robust(self):
@@ -835,7 +836,7 @@ class TestTransposeOutputHygiene(unittest.TestCase):
         identity = lambda name, value, setting: value
         with unittest.mock.patch.object(sampling_variables, '_UNIFORM_MASKS', {}), \
                 unittest.mock.patch.object(sampling_variables, '_mask_variable', identity), \
-                unittest.mock.patch.object(ufv_masking, 'ufv_apply_coordinates_masks', lambda data: tuple(data[:2])):
+                unittest.mock.patch.object(ufv_masking, 'ufv_apply_coordinates_masks', lambda c, shape, masks: tuple(c)):
             unmasked = op(dirty)
         with self.assertRaisesRegex(AssertionError, 'padding not zero'):
             self._assert_hygiene(unmasked, ind, unmasked)
@@ -907,7 +908,9 @@ class TestTransposeOutputHygiene(unittest.TestCase):
                             out = op(uframe.data, sop)
                             K_new = tuple(K) if sop else self._W + tuple(K)
                             exp = tuple(_bc_over_K(m, K_new) for m in gauge_C)
-                            for got, e in zip(out[3], exp):                                      # (a)
+                            read = ufv_masking.ufv_coordinate_masks_over_stack(uframe.data[5], C, K_new + C)
+                            self.assertEqual(len(out), 2)                                        # (a) bare (V, H)
+                            for got, e in zip(read, exp):                    # read through the frame's gauge masks
                                 self.assertTrue(np.array_equal(got, e), 'coordinate masks')
                             down, up, left, right = exp
                             ind = _indicator(up, left, down, right, uframe.shape, uframe.N)
@@ -917,8 +920,6 @@ class TestTransposeOutputHygiene(unittest.TestCase):
                                 out, lambda cc: ragged(self._element(elements, cc).data,
                                                        self._residual_element(res, len(self._W) + len(K), cc), sop),
                                 K_new, C)
-                            for ma, mb in zip(dirty[3], out[3]):
-                                self.assertTrue(np.array_equal(ma, mb))
                             self._assert_needs_the_masks(lambda f: op(f, sop), dirty_frame, ind)
 
     # -- the corewise transposes (ut3_*_corewise_transpose) ---------------------------------------------------

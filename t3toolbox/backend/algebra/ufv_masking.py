@@ -18,6 +18,7 @@ __all__ = [
     'ufv_make_frame_masks',
     'ufv_coordinate_masks',
     'ufv_coordinate_masks_over_stack',
+    'ufv_corewise_coordinate_masks',
     'ufv_apply_frame_masks',
     'ufv_apply_coordinates_masks',
     'ufv_frame_widths',
@@ -35,6 +36,16 @@ def ufv_coordinate_masks(
     by hand."""
     down_mask, up_mask, frame_left_mask, frame_right_mask = frame_masks
     return (down_mask, up_mask, frame_left_mask[:-1], frame_right_mask[1:])
+
+
+def ufv_corewise_coordinate_masks(
+        point_masks:  typ.Tuple[NDArray, NDArray],   # a point's (tucker, tt) masks, (d,)+C+(n,), (d+1,)+C+(r,); HOST bool
+) -> typ.Tuple[NDArray, NDArray, NDArray, NDArray]:  # (tucker, tucker, tt[:-1], tt[1:])
+    """The masks of the corewise frame ``(B, G, G, G)`` of a point, as the masks of its coordinates' legs
+    (:py:func:`ufv_coordinate_masks` of the frame's masks ``(tucker, tucker, tt, tt)``): those of a corewise
+    direction ``(dB, dG)``, the point's Tucker mask on ``dB``'s rank leg and its TT masks on ``dG``'s bonds."""
+    tucker_mask, tt_mask = point_masks
+    return ufv_coordinate_masks((tucker_mask, tucker_mask, tt_mask, tt_mask))
 
 
 def ufv_frame_widths(
@@ -144,25 +155,27 @@ def ufv_apply_frame_masks(
 
 
 def ufv_apply_coordinates_masks(
-        data: typ.Tuple[
-            NDArray,             # tucker_coordinates_supercore, (d,)+stack_shape+(nU, N)
-            NDArray,             # tt_coordinates_supercore,    (d,)+stack_shape+(rL, nD, rR)
-            typ.Sequence[int],   # shape = (N0,...,N(d-1)), static int tuple
-            typ.Tuple[
-                NDArray,  # coordinates_down_mask,  dtype=bool, (d,)+stack_shape+(nD,)
-                NDArray,  # coordinates_up_mask,    dtype=bool, (d,)+stack_shape+(nU,)
-                NDArray,  # coordinates_left_mask,  dtype=bool, (d,)+stack_shape+(rL,)
-                NDArray,  # coordinates_right_mask, dtype=bool, (d,)+stack_shape+(rR,)
-            ],
+        coordinates:  typ.Tuple[
+            NDArray,                                   # tucker_coordinates_supercore, V, (d,)+stack_shape+(nU, N)
+            NDArray,                                   # tt_coordinates_supercore,    H, (d,)+stack_shape+(rL, nD, rR)
+        ],
+        shape:        typ.Sequence[int],               # (N0,...,N(d-1)), static int tuple
+        masks:        typ.Tuple[
+            NDArray,                                   # down,  HOST bool, (d,)+stack_shape+(nD,)
+            NDArray,                                   # up,    HOST bool, (d,)+stack_shape+(nU,)
+            NDArray,                                   # left,  HOST bool, (d,)+stack_shape+(rL,)
+            NDArray,                                   # right, HOST bool, (d,)+stack_shape+(rR,)
         ],
 ) -> typ.Tuple[
-    NDArray,  # masked_tucker_coordinates_supercore
-    NDArray,  # masked_tt_coordinates_supercore
+    NDArray,                                           # masked_tucker_coordinates_supercore
+    NDArray,                                           # masked_tt_coordinates_supercore
 ]:
-    """Zero the padded ("garbage") regions of the coordinate supercores via the edge masks. ``shape_mask``
-    is reconstructed on the host from the static ``shape`` ints (``np``, never ``jnp``)."""
-    (tucker_coordinates_supercore, tt_coordinates_supercore,
-     shape, (down_mask, up_mask, coordinates_left_mask, coordinates_right_mask)) = data
+    """Zero the padded ("garbage") regions of the coordinate supercores via the masks of their legs: ``V``'s by
+    ``up`` and the mode sizes, ``H``'s by ``left``, ``down`` and ``right`` (at a frame, its gauge-shifted masks,
+    :py:func:`ufv_coordinate_masks`). ``shape_mask`` is reconstructed on the host from the static ``shape`` ints
+    (``np``, never ``jnp``)."""
+    tucker_coordinates_supercore, tt_coordinates_supercore = coordinates
+    down_mask, up_mask, coordinates_left_mask, coordinates_right_mask = masks
     require_concrete_masks(down_mask, up_mask, coordinates_left_mask, coordinates_right_mask) # host, not traced
 
     d = tucker_coordinates_supercore.shape[0]

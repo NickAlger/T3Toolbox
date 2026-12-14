@@ -665,18 +665,18 @@ and [`up_orthogonalize_tt_supercores`](#t3toolbox.backend.algebra.ut3_orthogonal
 are the bare SVD steps under these: they take and return the two supercores only, and leave the
 masks to the caller.
 
-The uniform frame and the coordinates come from
+The uniform frame and the centers come from
 [`ut3_orthogonal_representations`](#t3toolbox.backend.algebra.ufv_conversions.ut3_orthogonal_representations).
-The coordinates are `(tucker_coordinates, tt_coordinates, shape, masks)`, with the core index `k` leading each
-supercore, so `[1][k]` is the non-orthogonal core of the form orthogonal relative to TT core `k`:
+The centers are two supercores `(tucker_centers, tt_centers)`, read through the frame's masks, with the core
+index `k` leading each, so `[1][k]` is the non-orthogonal core of the form orthogonal relative to TT core `k`:
 
 ```python
 from t3toolbox.backend.algebra import ufv_conversions, ufv_operations
 
-frame, var = ufv_conversions.ut3_orthogonal_representations(x)
+frame, centers = ufv_conversions.ut3_orthogonal_representations(x)
 print(ufv_operations.ufv_frame_orthogonality_residual(frame) < 1e-12)
-print([bool(np.isclose(np.linalg.norm(H), np.linalg.norm(X))) for H in var[1]],
-      [bool(np.isclose(np.linalg.norm(V), np.linalg.norm(X))) for V in var[0]])
+print([bool(np.isclose(np.linalg.norm(H), np.linalg.norm(X))) for H in centers[1]],
+      [bool(np.isclose(np.linalg.norm(V), np.linalg.norm(X))) for V in centers[0]])
 ```
 
 ```text

@@ -48,8 +48,6 @@ __all__ = [
 ]
 
 UFrameData = ufv_operations.UFrameData   # in a block layout nU = nD and rL = rR
-UCoordinatesData = typ.Tuple[NDArray, NDArray, typ.Tuple[int, ...], typ.Tuple[NDArray, NDArray, NDArray, NDArray]]
-#   V (d,)+C+(nU, N), H (d,)+C+(rL, nD, rR), shape, coordinate masks; only V, H are read (masked with the frame's own masks)
 
 
 def _rank_array(
@@ -255,10 +253,11 @@ def ufv_padded_frame(
 
 
 def ufv_padded_centers(
-        old_coordinates: typ.Optional[UCoordinatesData],  # the old point's centers as coordinates .data (Vc_sc, Hc_sc,
-                                                          #   shape, coordinate masks), the second result of
-                                                          #   ut3_orthogonal_representations; None: the zero tensor
-        frame_data:      UFrameData,                      # a padded frame of the old one: block layout, or compacted
+        old_centers:  typ.Optional[typ.Tuple[NDArray, NDArray]],  # the old point's (Vc_sc, Hc_sc), the second result of
+                                                                  #   ut3_orthogonal_representations; None: the zero tensor
+        old_masks:    typ.Optional[typ.Tuple],                    # their legs' (down, up, left, right) masks: the old
+                                                                  #   frame's gauge-shifted masks; HOST; None with None
+        frame_data:   UFrameData,                                 # a padded frame of the old one: block layout, or compacted
 ) -> typ.Tuple[
     NDArray,                                              # Vc_sc, (d,)+C+(nU, N) at the frame's widths
     NDArray,                                              # Hc_sc, (d,)+C+(rL, nD, rR) at the frame's widths
@@ -283,25 +282,26 @@ def ufv_padded_centers(
     >>> import t3toolbox.backend.algebra.uniform_padded_frames as upf
     >>> np.random.seed(0)
     >>> x_old = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 2, 2), (1, 2, 2, 1))
+    >>> import t3toolbox.backend.algebra.ufv_masking as ufvm
     >>> old_frame, old_centers = ufvc.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x_old).data)
     >>> frame, _split = upf.ufv_padded_frame(old_frame, (3, 4, 3), (1, 3, 3, 1))
-    >>> centers = upf.ufv_padded_centers(old_centers, frame)
+    >>> centers = upf.ufv_padded_centers(old_centers, ufvm.ufv_coordinate_masks(old_frame[5]), frame)
     >>> bool(np.allclose(ut3c.ut3_to_dense(ufvo.ufv_point_cores(frame, centers)), x_old.to_dense()))
     True
     """
     xnp, _, _ = get_backend(True, tree_contains_jax(frame_data[:4]))
     dtype = frame_data[0].dtype
     shapes = ufv_operations.ufv_coordinate_shapes(frame_data)
-    if old_coordinates is None:
+    if old_centers is None:
         return tuple(xnp.zeros(s, dtype=dtype) for s in shapes)
-    require_concrete_masks(*old_coordinates[3])
+    require_concrete_masks(*old_masks)
     require_concrete_masks(*frame_data[5])
     first = lambda m: np.argsort(~np.asarray(m, dtype=bool), axis=-1, kind='stable')    # real slots first
     place = lambda m: np.argsort(first(m), axis=-1, kind='stable')                     # and back, at m's real slots
     take = lambda A, index, axis: xnp.take_along_axis(A, xnp.asarray(index), axis=axis)
     a3, b3, c3 = (lambda i: i[..., :, None, None]), (lambda i: i[..., None, :, None]), (lambda i: i[..., None, None, :])
-    down, up, left, right = old_coordinates[3]
-    V, H = ufv_masking.ufv_apply_coordinates_masks(old_coordinates)
+    down, up, left, right = old_masks
+    V, H = ufv_masking.ufv_apply_coordinates_masks(old_centers, frame_data[4], old_masks)
     V = take(V, first(up)[..., :, None], -2)
     H = take(take(take(H, a3(first(left)), -3), b3(first(down)), -2), c3(first(right)), -1)
     V = linalg.pad_or_truncate(V, [(0, 0)] * (V.ndim - 2) + [(0, t - a) for t, a in zip(shapes[0][-2:], V.shape[-2:])])
@@ -611,7 +611,7 @@ def _utv_align_kernel(
     zeros = lambda *s: xnp.zeros(s, dtype=dtype)
 
     D, U, L, R = ufv_masking.ufv_apply_frame_masks((D, U, L, R, shape, masks))            # masked once
-    V, H = ufv_masking.ufv_apply_coordinates_masks((V, H, shape, ufv_masking.ufv_coordinate_masks(masks)))
+    V, H = ufv_masking.ufv_apply_coordinates_masks((V, H), shape, ufv_masking.ufv_coordinate_masks(masks))
 
     # -- step 1: far-side messages at the old frames
     PhiU, XiU = _u_up_messages(V[..., Na:, :], D)
@@ -680,7 +680,7 @@ def _utv_align_kernel(
 
 def utv_align_padded_frame(
         frame_data:       UFrameData,                                        # block layout, any mask pattern in either block
-        coordinates_data: UCoordinatesData,                                  # a tangent vector at `frame_data`
+        coordinates:      typ.Tuple[NDArray, NDArray],                       # (V, H): a tangent vector at `frame_data`
         split:            typ.Tuple[int, int],                               # (Na, Rb), static
 
         tucker_ranks:     typ.Optional[typ.Union[typ.Sequence[int], NDArray]] = None,   # len=d or HOST int (d,)+C; None = the frame's own
@@ -695,7 +695,7 @@ def utv_align_padded_frame(
     """One alignment step in block layout: the uniform twin of ``padded_frames.tv_align_padded_frame``."""
     update = _update_stores(update)
     D, U, L, R, shape, masks = frame_data
-    V, H = coordinates_data[0], coordinates_data[1]
+    V, H = coordinates
     require_concrete_masks(*masks)
     mD, mU, mL, mR = (np.asarray(m, dtype=bool) for m in masks)
     shape = tuple(int(n) for n in shape)
@@ -1000,7 +1000,7 @@ def ufv_aligned_padded_frame(
         tucker_ranks:        typ.Union[typ.Sequence[int], NDArray],   # len=d or HOST int (d,)+C, target
         tt_ranks:            typ.Union[typ.Sequence[int], NDArray],   # len=d+1 or HOST int (d+1,)+C, target
         hint:                typ.Any,                                 # opaque: handed to `project` unread
-        project:             typ.Callable,                            # project(frame_data, hint) -> UCoordinatesData (or the bare (V, H) pair); traceable and module-level under use_jit
+        project:             typ.Callable,                            # project(frame_data, hint) -> (V, H); traceable and module-level under use_jit
         level_widths:        typ.Tuple[int, int, int, int],           # (WD, WU, WL, WR): the compaction widths (the level's frame)
 
         sharing:             typ.Optional[typ.Sequence] = None,       # len=d group labels; None = unshared

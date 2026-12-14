@@ -1230,6 +1230,20 @@ class TestProblemContracts(unittest.TestCase):
         self.assertEqual(float(problem.local_model(x.data, base_point=(frame, centers)).objective),
                          float(problem.local_model(x.data).objective))
 
+    def test_a_given_base_point_must_be_the_pair(self):
+        """A frame alone, or a pair without its centers, is refused before any work, by both entries, with a message
+        naming the pair and geom.base_point(x)."""
+        problem, _, _ = self._problem()
+        x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 2, 2), (1, 2, 2, 1))
+        frame, _ = problem.geom.base_point(x.data)
+        entries = {'local_model': lambda bp: problem.local_model(x.data, base_point=bp),
+                   'newton_cg': lambda bp: problem.newton_cg(x.data, max_newton=1, start_base_point=bp)}
+        for name, call in entries.items():
+            for form, bp in (('no centers', (frame, None)), ('a bare frame', frame)):
+                with self.subTest(entry=name, form=form):
+                    with self.assertRaisesRegex(ValueError, r'the pair \(frame, centers\).*geom\.base_point\(x\)'):
+                        call(bp)
+
     def test_regularized_objective_exact_at_a_raw_point(self):
         # point_norm_sq read ‖last TT core‖², exact only for a left-orthogonal point; a randn point gave
         # reg term 3 where the truth was 1400. Now exact for any point (ragged == uniform == dense).
@@ -1894,7 +1908,7 @@ def check_timing(test, stats, seen, compiled=False, switch=False):
             if k == 0:
                 test.assertGreaterEqual(record.setup, 0.0)
                 test.assertEqual(record.setup_compile is not None, compiled)
-                test.assertEqual(record.alignment is not None, 'start_movements' in stats and stats['start_frame'] == 'padded')
+                test.assertEqual(record.alignment is not None, 'start_movements' in stats and stats['start_base_point'] == 'padded')
                 test.assertEqual(record.alignment_compile is not None, compiled and record.alignment is not None)
                 for name in _ONE_OFFS:
                     test.assertEqual(T.get(name, getattr(record, name)), getattr(record, name))

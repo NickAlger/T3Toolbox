@@ -26,7 +26,7 @@ print(np.allclose(ut3_to_dense(ut3_orth.ut3_up_orthogonalize_tt_cores(x)), X))
 
 from t3toolbox.backend.algebra import ufv_conversions, ufv_operations
 
-frame, var = ufv_conversions.ut3_orthogonal_representations(x)
+frame, centers = ufv_conversions.ut3_orthogonal_representations(x)
 print(ufv_operations.ufv_frame_orthogonality_residual(frame) < 1e-12)
-print([bool(np.isclose(np.linalg.norm(H), np.linalg.norm(X))) for H in var[1]],
-      [bool(np.isclose(np.linalg.norm(V), np.linalg.norm(X))) for V in var[0]])
+print([bool(np.isclose(np.linalg.norm(H), np.linalg.norm(X))) for H in centers[1]],
+      [bool(np.isclose(np.linalg.norm(V), np.linalg.norm(X))) for V in centers[0]])

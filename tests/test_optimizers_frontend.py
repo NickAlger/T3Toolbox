@@ -376,7 +376,7 @@ class TestFrontendUniformOptimizers(unittest.TestCase):
         minimal-rank requirement."""
         ux0 = ut3.UniformTuckerTensorTrain.from_t3(
             t3.TuckerTensorTrain.randn(SHAPE, (2, 2, 2), (1, 3, 3, 1)))   # TT bond 3 unrealizable for 2x2x2
-        self.assertFalse(bool(np.all(ux0.has_minimal_ranks())))            # genuinely non-minimal
+        self.assertFalse(bool(np.all(ux0.has_minimal_ranks())))           # genuinely non-minimal
         xu, stats = topt.gradient_descent(t3m.MANIFOLD, self.oracle, self.ubatch, ux0, n_iter=5)
         self.assertIsInstance(xu, ut3.UniformTuckerTensorTrain)
         self.assertTrue(bool(np.all(xu.has_minimal_ranks())))             # ran from the reduced (minimal) frame

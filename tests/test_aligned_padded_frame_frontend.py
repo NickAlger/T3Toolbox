@@ -75,7 +75,8 @@ class TestTwinsAreTheirBackendCalls(unittest.TestCase):
         uold_frame, uold_centers = ufc.ut3_orthogonal_representations(uniform_fitting.uniform_minimal(ux_old).data)
         uwant, usplit = uniform_padded_frames.ufv_padded_frame(uold_frame, *TARGET, seed=3)
         self.assertTrue(equal_trees(UP.frame.data, uwant) and split == usplit)
-        self.assertTrue(equal_trees(UP.centers, uniform_padded_frames.ufv_padded_centers(uold_centers, uwant)))
+        self.assertTrue(equal_trees(UP.centers, uniform_padded_frames.ufv_padded_centers(
+            uold_centers, ufv_masking.ufv_coordinate_masks(uold_frame[5]), uwant)))
         self.assertTrue(UP.to_ut3().allclose(ux_old))
 
     def test_frame_padded_stack_and_sharing(self):
@@ -169,7 +170,7 @@ class TestTwinsAreTheirBackendCalls(unittest.TestCase):
                 self.assertEqual(front['losses'], back['losses'])
                 self.assertEqual(front['start_movements'], back['start_movements'])
                 _, plain = topt.newton_cg(geometry, oracle, fbatch, start, max_newton=2)
-                self.assertNotIn('start_frame', plain)
+                self.assertNotIn('start_base_point', plain)
 
 
 class TestHintDispatch(unittest.TestCase):

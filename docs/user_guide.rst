@@ -154,7 +154,7 @@ algebra operations with the dense tensor.
 
 In the frontend the frame is a ``T3Frame``; the point with its frame is a ``T3BasePoint``
 (:py:func:`~t3toolbox.tangent_vectors.t3_orthogonal_representations` builds it from a
-``TuckerTensorTrain``), a ``T3Tangent`` is a frame with the coordinates as its coordinates, and a
+``TuckerTensorTrain``), a ``T3Tangent`` is a frame and coordinates, and a
 ``T3Cotangent`` a covector at a frame. The Hilbert-Schmidt metric lives on the ``MANIFOLD`` geometry
 (``MANIFOLD.inner`` / ``norm`` / ``riesz`` / ``retract`` / ``transport``);
 the Euclidean coordinate metric on the same tangent coordinates is the ``COREWISE`` geometry.

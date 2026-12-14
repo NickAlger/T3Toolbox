@@ -404,7 +404,7 @@ every mode padded to the largest size `N` (and stack axes after `d`, if any), so
 ```python
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend.algebra import t3_operations, ufv_masking, ut3_conversions, ut3_linalg, utv_operations
+from t3toolbox.backend.algebra import t3_operations, ut3_conversions, ut3_linalg, utv_operations
 from t3toolbox.backend.sampling import ut3_sampling
 from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 
@@ -446,8 +446,7 @@ supercores of a uniform T3 first:
 ```python
 point = t3t.MANIFOLD.base_point(x_object).frame
 frame = point.data                                     # (down, up, left, right, shape, masks)
-vmasks = ufv_masking.ufv_coordinate_masks(frame[5]) # the coordinates' masks, from the frame's
-u = tuple(t3t.MANIFOLD.randn(point).coordinates) + (frame[4], vmasks)  # (tucker_coordinates, tt_coordinates, shape, masks)
+u = t3t.MANIFOLD.randn(point).coordinates              # (tucker_coordinates, tt_coordinates)
 U = ut3_to_dense(utv_operations.utv_to_ut3(frame, u))
 
 print(np.isclose(ut3_sampling.ut3_full_sum(utv_operations.utv_to_ut3(frame, u)), U.sum()))
@@ -503,8 +502,7 @@ Tangent vectors: [`T3Tangent.to_t3`](#t3toolbox.tangent_vectors.T3Tangent.to_t3)
 [`T3Tangent.to_dense`](#t3toolbox.tangent_vectors.T3Tangent.to_dense),
 [`UT3Tangent.to_ut3`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.to_ut3),
 [`MANIFOLD.base_point`](#t3toolbox.manifold.ManifoldGeometry.base_point),
-[`MANIFOLD.randn`](#t3toolbox.manifold.ManifoldGeometry.randn),
-[`ufv_coordinate_masks`](#t3toolbox.backend.algebra.ufv_masking.ufv_coordinate_masks)
+[`MANIFOLD.randn`](#t3toolbox.manifold.ManifoldGeometry.randn)
 
 Backend, ragged. [`t3_operations`](#t3toolbox.backend.algebra.t3_operations):
 [`t3_sum`](#t3toolbox.backend.algebra.t3_operations.t3_sum).

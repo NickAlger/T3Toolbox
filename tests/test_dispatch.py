@@ -1111,9 +1111,9 @@ class TestDispatch(unittest.TestCase):
 
         import t3toolbox.backend.sampling.data_preparation as prep
         jscales = [jnp.ones(n) for n in shape]
-        jax.jit(lambda scales: (prep.check_coordinate_scales(scales, shape), jnp.zeros(()))[1])(jscales)
+        jax.jit(lambda scales: (prep.check_mode_scales(scales, shape), jnp.zeros(()))[1])(jscales)
         with self.assertRaisesRegex(ValueError, r'scales\[0\] has shape'):
-            jax.jit(lambda scales: (prep.check_coordinate_scales(scales[::-1], shape), jnp.zeros(()))[1])(jscales)
+            jax.jit(lambda scales: (prep.check_mode_scales(scales[::-1], shape), jnp.zeros(()))[1])(jscales)
 
         for kind, order, sample, y, weight in (('probe', (2,), line, y_probe, w_probe), ('apply', (2,), line, y_apply, w_apply),
                                                ('entries', (), index, jnp.zeros(W), jnp.ones((1,)))):
@@ -2302,13 +2302,13 @@ class TestDispatch(unittest.TestCase):
         v = (jnp.asarray(rng.standard_normal(tk_shape[:1] + (2,) + tk_shape[1:])),
              jnp.asarray(rng.standard_normal(tt_shape[:1] + (2,) + tt_shape[1:])))
         vmK = ufm.ufv_coordinate_masks_over_stack(fmasks, (), (2,))
-        self.assert_jit_jax(lambda s4, a, b, l: utvo.utv_corewise_lift(F(s4), (a, b, shape, vmK), l)[:2], sc4, *v, lf)
+        self.assert_jit_jax(lambda s4, a, b, l: utvo.utv_corewise_lift(F(s4), (a, b), l), sc4, *v, lf)
         D = (jnp.asarray(rng.standard_normal(frame[0].shape[:1] + (2,) + frame[0].shape[1:])),
              jnp.asarray(rng.standard_normal(frame[2].shape[:1] + (2,) + frame[2].shape[1:])))
-        self.assert_jit_jax(lambda s4, a, b, l: utvo.utv_corewise_lift_transpose(F(s4), (a, b, shape, tmasks), l)[:2],
+        self.assert_jit_jax(lambda s4, a, b, l: utvo.utv_corewise_lift_transpose(F(s4), (a, b), l),
                             sc4, *D, lf)
         g = prob.local_model(sc).gradient
-        z = utvo.utv_to_ut3(frame, (g[0], g[1], shape, ufm.ufv_coordinate_masks(fmasks)))
+        z = utvo.utv_to_ut3(frame, (g[0], g[1]))
         Z = lambda z0, z1: (z0, z1, z[2], z[3])
         TH = lambda u, l: (u, l, shape, tmasks)
         self.assert_jit_jax(lambda z0, z1, u, l: ut3la.ut3_inner_product_corewise_transpose(Z(z0, z1), TH(u, l)),
@@ -2434,11 +2434,11 @@ class TestDispatch(unittest.TestCase):
         v = (jnp.asarray(rng.standard_normal(tk_shape[:1] + (2,) + tk_shape[1:])),
              jnp.asarray(rng.standard_normal(tt_shape[:1] + (2,) + tt_shape[1:])))
         vmK = ufm.ufv_coordinate_masks_over_stack(fmasks, (), (2,))
-        self.assert_jit_jax(lambda s4, a, b, l: utvo.utv_corewise_lift(F4(s4), (a, b, shape, vmK), l)[:2], sc4, *v, lf)
+        self.assert_jit_jax(lambda s4, a, b, l: utvo.utv_corewise_lift(F4(s4), (a, b), l), sc4, *v, lf)
         D = (jnp.asarray(rng.standard_normal(frame[0].shape[:1] + (2,) + frame[0].shape[1:])),
              jnp.asarray(rng.standard_normal(frame[2].shape[:1] + (2,) + frame[2].shape[1:])))
         self.assert_jit_jax(lambda s4, a, b, l: utvo.utv_corewise_lift_transpose(
-            F4(s4), (a, b, shape, (fmasks[0], fmasks[2])), l)[:2], sc4, *D, lf)
+            F4(s4), (a, b), l), sc4, *D, lf)
         g = prob.local_model((ux0.data[0], ux0.data[1])).gradient
         self.assert_jit_jax(lambda s4, c0, c1, g0, g1, s: prob.geom.curvature_precompute(F4(s4), (c0, c1), (g0, g1),
                                                                                          s, 1e-6),
@@ -2866,12 +2866,11 @@ class TestDispatch(unittest.TestCase):
         frame_u, var_u = ufvc.ut3_orthogonal_representations(uxt.data)
         groups = bsharing.validate_sharing((0, 0, 1), uxt.shape)
         f_shape, f_masks = frame_u[4], frame_u[5]
-        v_shape, v_masks = var_u[2], var_u[3]
 
         def tied_step(down, up, lf, rt, Vc, Hc, tkv, ttv):
             frame_d = (down, up, lf, rt, f_shape, f_masks)
             centers_u = (Vc, Hc)
-            var_d = (tkv, ttv, v_shape, v_masks)
+            var_d = (tkv, ttv)
             sfd = bsharing.ufv_shared_frame_data(frame_d, centers_u, groups)
             tied = utvo.utv_orthogonal_gauge_projection(frame_d, var_d, shared_data=sfd)
             out = utvo.utv_retract(frame_d, centers_u, tied, shared_data=sfd)
@@ -2995,7 +2994,7 @@ class TestDispatch(unittest.TestCase):
         self.assert_jit_jax(lambda c, t: c.coordinate_dot(t), cot, w)
         # S7b: the uniform operand-scaled gauge residual (traced scale; a backend function) + the arithmetic path
         import t3toolbox.backend.algebra.utv_operations as utvo
-        self.assert_jit_jax(lambda t, s: utvo.utv_gauge_residual(t.frame.data, t._variations, scale=s),
+        self.assert_jit_jax(lambda t, s: utvo.utv_gauge_residual(t.frame.data, t.coordinates, scale=s),
                             v, jnp.asarray(3.0))
         self.assert_jit_jax(lambda a, b: (2.5 * (a - b)).gauge_residual(), v, w)
         self.assert_eager_jax(lambda a, b: (2.5 * (a - b)).gauge_residual(), v, w)
@@ -4362,7 +4361,7 @@ class TestJetDtypeUnderX64(unittest.TestCase):
             'utv_apply': lambda X: utvs.utv_apply(X['uframe'], X['uv'], X['uline'], order),
         }
         base = dict(x=x.data, frame=tangent.frame.data, v=tangent.coordinates, line=line, cp=cp, ca=ca, ce=ce,
-                    dirs=dirs, ux=ux.data, udirs=udirs, uframe=utangent.frame.data, uv=utangent._variations,
+                    dirs=dirs, ux=ux.data, udirs=udirs, uframe=utangent.frame.data, uv=utangent.coordinates,
                     uline=packing.pack_vectors(line, N=ux.N, len_P=1), ucp=packing.pack_vectors(cp, N=ux.N))
         for xnp in (np, jnp):
             X = {k: cast(v, xnp) for k, v in base.items()}
@@ -4412,7 +4411,9 @@ class TestTracedMaskGuard(unittest.TestCase):
         x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
         ux = ut3.UniformTuckerTensorTrain.from_t3(x).to_jax()
         base = ubvf.ut3_orthogonal_representations(ux)
-        frame, coordinates = base.frame, base.as_tangent()._variations     # the backend's (V, H, shape, masks)
+        tangent = base.as_tangent()
+        frame = base.frame
+        coordinates = (tuple(tangent.coordinates), frame.shape, tangent._coordinate_masks)   # (V, H), shape, masks
         uW = ut3.UT3Weights.from_t3weights(
             t3.T3Weights.from_t3svd(x), n=ux.n, r=ux.r)
         jW = ut3.UT3Weights(common.to_jax(uW.tucker_weight_supercore),
@@ -4427,11 +4428,11 @@ class TestTracedMaskGuard(unittest.TestCase):
         self._assert_actionable('ufv_apply_frame_masks',
                                 ufv_masking.ufv_apply_frame_masks, frame.data)
         self._assert_actionable('ufv_apply_coordinates_masks',
-                                ufv_masking.ufv_apply_coordinates_masks, coordinates)
+                                lambda a: ufv_masking.ufv_apply_coordinates_masks(*a), coordinates)
         self._assert_actionable('ut3frame_to_t3frame',
                                 ufv_conversions.ut3frame_to_t3frame, frame.data)
         self._assert_actionable('ut3coordinates_to_t3coordinates',
-                                ufv_conversions.ut3coordinates_to_t3coordinates, coordinates)
+                                lambda a: ufv_conversions.ut3coordinates_to_t3coordinates(*a), coordinates)
         # weights
         self._assert_actionable('ut3weights_to_t3weights',
                                 ut3_conversions.ut3weights_to_t3weights, jW.data)
@@ -4690,7 +4691,7 @@ class TestTheProgramIsTheSameInD(unittest.TestCase):
         ux = ut3.UniformTuckerTensorTrain.from_t3(x, N=self.N)
         frame = t3m.MANIFOLD.base_point(ux).frame
         V, H = t3m.MANIFOLD.randn(frame).coordinates
-        frame_data, (Vc, Hc, _, _) = ufvc.ut3_orthogonal_representations(ux.data)
+        frame_data, (Vc, Hc) = ufvc.ut3_orthogonal_representations(ux.data)
         if kind == 'entries':
             order, block, full = (), None, None
             sample = np.stack([rng.integers(0, n, size=(3,)) for n in shape])

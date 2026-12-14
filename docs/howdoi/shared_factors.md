@@ -763,13 +763,16 @@ True True
 Complete program: [shared_factors_backend_uniform.py](../../examples/howdoi/shared_factors_backend_uniform.py)
 
 The uniform functions mirror the ragged ones. Uniform coordinates are built as on
-[the tangent-vector page](tangent_vectors.md#backend-uniform-frames-and-coordinates): fill the
-supercores of the coordinates `ut3_orthogonal_representations` returns.
+[the tangent-vector page](tangent_vectors.md#backend-uniform-frames-and-coordinates): fill supercores of the
+shapes `ufv_coordinate_shapes(frame)` gives. A function that takes coordinates and no frame takes the masks they
+are read through, [`ufv_coordinate_masks`](#t3toolbox.backend.algebra.ufv_masking.ufv_coordinate_masks) of the
+frame's.
 
 ```python
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend.algebra import sharing, ufv_conversions, ufv_masking, ut3_operations, ut3_svd, utv_operations
+from t3toolbox.backend.algebra import (sharing, ufv_conversions, ufv_masking, ufv_operations, ut3_operations, ut3_svd,
+                                       utv_operations)
 from t3toolbox.backend.algebra.ut3_conversions import t3_to_ut3, ut3_to_dense
 
 np.random.seed(0)
@@ -785,14 +788,14 @@ print(uy[3][0].sum(axis=-1), np.array_equal(ss_tucker[0], ss_tucker[1]))
 uz = ut3_svd.ut3_rank_adjustment_sweep(ux, 'right_to_left', sharing=labels)
 print(uz[3][0].sum(axis=-1), np.allclose(ut3_to_dense(uz), ut3_to_dense(ux)))
 
-frame, v = ufv_conversions.ut3_orthogonal_representations(ux)
-centers = v[:2]  # the point's centers (Vc, Hc)
+frame, centers = ufv_conversions.ut3_orthogonal_representations(ux)  # the frame and the point's centers (Vc, Hc)
+masks = ufv_masking.ufv_coordinate_masks(frame[5])                   # what the coordinates are read through
 sd = sharing.ufv_shared_frame_data(frame, centers, groups)
-g = (np.random.randn(*v[0].shape), np.random.randn(*v[1].shape)) + v[2:]  # untied, not gauged
+g = tuple(np.random.randn(*shape) for shape in ufv_operations.ufv_coordinate_shapes(frame))  # untied, not gauged
 u = utv_operations.utv_orthogonal_gauge_projection(frame, g, shared_data=sd)
-print(sharing.ufv_tied_coordinates_residual(u, sd) < 1e-12)
+print(sharing.ufv_tied_coordinates_residual(u, frame[4], masks, sd) < 1e-12)
 
-ux_new = utv_operations.utv_retract(frame, centers, (0.1 * u[0], 0.1 * u[1]) + u[2:], shared_data=sd)
+ux_new = utv_operations.utv_retract(frame, centers, (0.1 * u[0], 0.1 * u[1]), shared_data=sd)
 print(sharing.ut3_tucker_factors_shared(ux_new, labels))
 ```
 
@@ -807,18 +810,16 @@ True
 
 The corewise frame is [`ut3_corewise_frame(x)`](#t3toolbox.backend.algebra.ufv_conversions.ut3_corewise_frame).
 Corewise coordinates have the supercores' shapes, and
-[`ufv_coordinate_masks`](#t3toolbox.backend.algebra.ufv_masking.ufv_coordinate_masks) gives their masks from
-the frame's. Tie them, then add them to the cores with
-[`ut3_corewise_add`](#t3toolbox.backend.algebra.ut3_operations.ut3_corewise_add):
+[`ufv_corewise_coordinate_masks`](#t3toolbox.backend.algebra.ufv_masking.ufv_corewise_coordinate_masks) gives
+the masks they are read through, those of the corewise frame, from the point's. Tie them, then add them to the
+cores with [`ut3_corewise_add`](#t3toolbox.backend.algebra.ut3_operations.ut3_corewise_add):
 
 ```python
-corewise_frame = ufv_conversions.ut3_corewise_frame(ux)
-gc = (np.random.randn(*ux[0].shape), np.random.randn(*ux[1].shape), ux[2],
-      ufv_masking.ufv_coordinate_masks(corewise_frame[5]))
-c = sharing.ufv_share_tucker_coordinates_corewise(gc, groups)
+gc = (np.random.randn(*ux[0].shape), np.random.randn(*ux[1].shape))
+c = sharing.ufv_share_tucker_coordinates_corewise(gc, ux[2], ufv_masking.ufv_corewise_coordinate_masks(ux[3]), groups)
 print(np.allclose(c[0][0], c[0][1]))
 
-ux_c = ut3_operations.ut3_corewise_add(ux, c[:2])
+ux_c = ut3_operations.ut3_corewise_add(ux, c)
 print(sharing.ut3_tucker_factors_shared(ux_c, labels))
 ```
 
@@ -917,7 +918,9 @@ Backend. [`sharing`](#t3toolbox.backend.algebra.sharing):
 [`fv_conversions.t3_orthogonal_representations`](#t3toolbox.backend.algebra.fv_conversions.t3_orthogonal_representations),
 [`ufv_conversions.ut3_orthogonal_representations`](#t3toolbox.backend.algebra.ufv_conversions.ut3_orthogonal_representations),
 [`ufv_conversions.ut3_corewise_frame`](#t3toolbox.backend.algebra.ufv_conversions.ut3_corewise_frame),
-[`ufv_masking.ufv_coordinate_masks`](#t3toolbox.backend.algebra.ufv_masking.ufv_coordinate_masks).
+[`ufv_masking.ufv_coordinate_masks`](#t3toolbox.backend.algebra.ufv_masking.ufv_coordinate_masks),
+[`ufv_masking.ufv_corewise_coordinate_masks`](#t3toolbox.backend.algebra.ufv_masking.ufv_corewise_coordinate_masks),
+[`ufv_operations.ufv_coordinate_shapes`](#t3toolbox.backend.algebra.ufv_operations.ufv_coordinate_shapes).
 [`corewise.corewise_add`](#t3toolbox.backend.base.corewise.corewise_add).
 [`fv_operations`](#t3toolbox.backend.algebra.fv_operations):
 [`fv_coordinates_randn`](#t3toolbox.backend.algebra.fv_operations.fv_coordinates_randn),

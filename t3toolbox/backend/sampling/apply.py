@@ -70,7 +70,7 @@ def t3_apply(
     >>> from t3toolbox.backend.algebra.fv_conversions import t3_orthogonal_representations
     >>> np.random.seed(0)
     >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
-    >>> frame, coordinates = t3_orthogonal_representations(x)                  # a frame, and a direction at it
+    >>> frame, coordinates = t3_orthogonal_representations(x)                    # a frame, and a direction at it
     >>> ww = [np.random.randn(3, n) for n in (4, 5, 6)]                          # W = (3,)
     >>> z = apply.t3_apply(x, ww)
     >>> print(z.shape)
@@ -175,7 +175,7 @@ def tv_apply(
     >>> from t3toolbox.backend.algebra.fv_conversions import t3_orthogonal_representations
     >>> np.random.seed(0)
     >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
-    >>> frame, coordinates = t3_orthogonal_representations(x)                  # a frame, and a direction at it
+    >>> frame, coordinates = t3_orthogonal_representations(x)                    # a frame, and a direction at it
     >>> ww = [np.random.randn(3, n) for n in (4, 5, 6)]                          # W = (3,)
     >>> Jp = apply.tv_apply(frame, coordinates, ww)
     >>> print(Jp.shape)
@@ -225,7 +225,7 @@ def tv_apply_transpose(
     >>> from t3toolbox.backend.algebra.fv_conversions import t3_orthogonal_representations
     >>> np.random.seed(0)
     >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
-    >>> frame, coordinates = t3_orthogonal_representations(x)                  # a frame, and a direction at it
+    >>> frame, coordinates = t3_orthogonal_representations(x)                    # a frame, and a direction at it
     >>> ww = [np.random.randn(3, n) for n in (4, 5, 6)]                          # W = (3,)
     >>> Jp = apply.tv_apply(frame, coordinates, ww)
     >>> c = jets.apply_data_metric((), Jp, None, None, None)                  # Y* -> Y: with no weight, Jp itself
@@ -334,7 +334,7 @@ def t3_apply_corewise_transpose(
     >>> from t3toolbox.backend.algebra.fv_conversions import t3_orthogonal_representations
     >>> np.random.seed(0)
     >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
-    >>> frame, coordinates = t3_orthogonal_representations(x)                  # a frame, and a direction at it
+    >>> frame, coordinates = t3_orthogonal_representations(x)                    # a frame, and a direction at it
     >>> ww = [np.random.randn(3, n) for n in (4, 5, 6)]                          # W = (3,)
     >>> c = jets.apply_data_metric((), apply.t3_apply(x, ww), None, None, None)     # z, through the metric: Y
     >>> B, G = apply.t3_apply_corewise_transpose(x, ww, c)
@@ -393,7 +393,7 @@ def t3_apply_corewise_hessian(
     >>> from t3toolbox.backend.algebra.fv_conversions import t3_orthogonal_representations
     >>> np.random.seed(0)
     >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
-    >>> frame, coordinates = t3_orthogonal_representations(x)                  # a frame, and a direction at it
+    >>> frame, coordinates = t3_orthogonal_representations(x)                    # a frame, and a direction at it
     >>> ww = [np.random.randn(3, n) for n in (4, 5, 6)]                          # W = (3,)
     >>> c = jets.apply_data_metric((), apply.t3_apply(x, ww), None, None, None)     # z, through the metric: Y
     >>> KB, KG = apply.t3_apply_corewise_hessian(x, ww, c, x)    # the direction x itself

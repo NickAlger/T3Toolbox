@@ -759,10 +759,12 @@ stack axes with [`corewise_stack_dot`](#t3toolbox.backend.base.corewise.corewise
 
 Complete program: [arithmetic_backend_uniform_tangent.py](../../examples/howdoi/arithmetic_backend_uniform_tangent.py)
 
-The frame is `(down, up, left, right, shape, masks)` with four supercores, and the coordinates are
-`(tucker_coordinates, tt_coordinates, shape, masks)` with two. Add and scale the two coordinate
-supercores as arrays and keep the shape and masks. The other operations are in
-[`t3toolbox.backend.algebra.utv_operations`](#t3toolbox.backend.algebra.utv_operations):
+The frame is `(down, up, left, right, shape, masks)` with four supercores, and the coordinates are two
+supercores `(tucker_coordinates, tt_coordinates)`, read through the frame's masks. Add and scale them as
+arrays. The other operations are in
+[`t3toolbox.backend.algebra.utv_operations`](#t3toolbox.backend.algebra.utv_operations); those that take no
+frame take the masks the coordinates are read through,
+[`ufv_coordinate_masks`](#t3toolbox.backend.algebra.ufv_masking.ufv_coordinate_masks) of the frame's:
 
 ```python
 import numpy as np
@@ -776,28 +778,25 @@ x = t3t.UniformTuckerTensorTrain.from_t3(
 p = t3t.ut3_orthogonal_representations(x)
 point, centers = p.frame, p.centers  # the frame, and the point's centers
 frame = point.data                   # (down, up, left, right, shape, masks)
-vmasks = ufv_masking.ufv_coordinate_masks(frame[5]) # the coordinates' masks, from the frame's
+shape, masks = frame[4], ufv_masking.ufv_coordinate_masks(frame[5])  # what the coordinates are read through
 
-def coordinates(t): # (tucker_coordinates, tt_coordinates, shape, masks)
-    return tuple(t.coordinates) + (frame[4], vmasks)
-
-u = coordinates(t3t.MANIFOLD.randn(point))
-v = coordinates(t3t.MANIFOLD.randn(point))
-g = coordinates(t3t.MANIFOLD.randn(point, entrywise=True)) # not gauged
+u = t3t.MANIFOLD.randn(point).coordinates  # (tucker_coordinates, tt_coordinates)
+v = t3t.MANIFOLD.randn(point).coordinates
+g = t3t.MANIFOLD.randn(point, entrywise=True).coordinates  # not gauged
 X = x.to_dense()
 U, V, G = (ut3_to_dense(utv_operations.utv_to_ut3(frame, t)) for t in (u, v, g))
 
-w = (u[0] + 2.0 * v[0], u[1] + 2.0 * v[1]) + u[2:]
+w = (u[0] + 2.0 * v[0], u[1] + 2.0 * v[1])
 print(np.allclose(ut3_to_dense(utv_operations.utv_to_ut3(frame, w)), U + 2 * V))
-print(np.isclose(utv_operations.utv_corewise_inner(u, v, 0), np.sum(U * V)))  # 0: no stack axes
-print(np.isclose(utv_operations.utv_corewise_inner(u, u, 0) ** 0.5, np.linalg.norm(U)))
+print(np.isclose(utv_operations.utv_corewise_inner(u, v, shape, masks, 0), np.sum(U * V)))  # 0: no stack axes
+print(np.isclose(utv_operations.utv_corewise_inner(u, u, shape, masks, 0) ** 0.5, np.linalg.norm(U)))
 
-print(np.isclose(utv_operations.utv_corewise_inner(u, g, 0), np.sum(U * G)))  # not gauged: wrong
+print(np.isclose(utv_operations.utv_corewise_inner(u, g, shape, masks, 0), np.sum(U * G)))  # not gauged: wrong
 g_gauged = utv_operations.utv_oblique_gauge_projection(frame, g)
-print(np.isclose(utv_operations.utv_corewise_inner(u, g_gauged, 0), np.sum(U * G)))
+print(np.isclose(utv_operations.utv_corewise_inner(u, g_gauged, shape, masks, 0), np.sum(U * G)))
 
 Vc, Hc = centers  # x + u: add Hc[d-1] to the last TT slice, a slice (adding supercores is wrong on a stack)
-s = utv_operations.utv_to_ut3(frame, (u[0], np.concatenate([u[1][:-1], (u[1][-1] + Hc[-1])[None]])) + u[2:])
+s = utv_operations.utv_to_ut3(frame, (u[0], np.concatenate([u[1][:-1], (u[1][-1] + Hc[-1])[None]])))
 print(np.allclose(ut3_to_dense(s), X + U))
 ```
 
@@ -936,4 +935,5 @@ Backend, ragged tangent vectors. [`corewise`](#t3toolbox.backend.base.corewise):
 Backend, uniform tangent vectors. [`utv_operations`](#t3toolbox.backend.algebra.utv_operations):
 [`utv_corewise_inner`](#t3toolbox.backend.algebra.utv_operations.utv_corewise_inner),
 [`utv_oblique_gauge_projection`](#t3toolbox.backend.algebra.utv_operations.utv_oblique_gauge_projection),
-[`utv_to_ut3`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3)
+[`utv_to_ut3`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3),
+[`ufv_masking.ufv_coordinate_masks`](#t3toolbox.backend.algebra.ufv_masking.ufv_coordinate_masks)

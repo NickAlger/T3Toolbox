@@ -280,7 +280,7 @@ def _padded_start_keywords(
     sharing = _fitting._sharing_of(geometry)
     if start_base_point is not None:
         frame, centers = _fitting._given_start(start_base_point, s.x0, 'newton_cg: start_base_point')
-        _fitting.check_given_frame(geometry, frame, centers, s.x0, 'newton_cg: start_base_point')
+        _fitting.check_given_base_point(geometry, frame, centers, s.x0, 'newton_cg: start_base_point')
         data = frame.data
         if to_jax:
             data = (tuple(common.to_jax(a) for a in data[:4]) + tuple(data[4:]) if uniform
@@ -442,7 +442,7 @@ def newton_cg(
     ``‖g0‖`` at the zero tensor at the frame aligned with the data gradient there (the ``cone_*`` options;
     ``cone_max_passes=0`` evaluates it at the zero tensor's hint-free start). ``use_jit`` governs the alignment as well as CG. These need a
     manifold geometry. Every set option is forwarded and unset ones are not, so without these keywords the run and
-    its ``stats`` are exactly as before; with them ``stats`` gains ``'start_frame'``, ``'start_movements'`` and
+    its ``stats`` are exactly as before; with them ``stats`` gains ``'start_base_point'``, ``'start_movements'`` and
     ``'cone_movements'``.
 
     >>> import numpy as np
@@ -459,7 +459,7 @@ def newton_cg(
     ...                                 t3.TuckerTensorTrain.randn(shape, (2, 2, 2), (1, 2, 2, 1)), max_newton=5)
     >>> x0 = x_old.resize(shape, (3, 4, 3), (1, 3, 3, 1))                  # the next level, zero-padded
     >>> x, stats = optimizers.newton_cg(t3m.MANIFOLD, oracle, batch, x0, max_newton=5, padded_from=x_old)
-    >>> stats['start_frame'], len(stats['start_movements']) <= 10
+    >>> stats['start_base_point'], len(stats['start_movements']) <= 10
     ('padded', True)
 
     **Switching from Gauss-Newton to the exact Hessian** (``hessian='switch'``). Gauss-Newton converges linearly on

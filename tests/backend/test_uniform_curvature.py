@@ -49,6 +49,7 @@ import t3toolbox.backend.algebra.fv_operations as fvo
 import t3toolbox.backend.optimization.geometry as bgeo
 import t3toolbox.backend.optimization.optimizers as bopt
 import t3toolbox.backend.algebra.sharing as sharing
+import t3toolbox.backend.algebra.stacking as stacking
 import t3toolbox.backend.algebra.t3_conversions as t3c
 import t3toolbox.backend.algebra.t3_linalg as t3la
 import t3toolbox.backend.algebra.tv_operations as tvo
@@ -114,7 +115,7 @@ def _pack_centers(rcenters, dims):
     """The bare centers (Vc, Hc) of the frames' points, padded and stacked like :py:func:`_pack_frames`."""
     N, nD, nU, rL, rR = dims
     packed = [ufc.t3coordinates_to_ut3coordinates(c, N=N, nD=nD, nU=nU, rL=rL, rR=rR) for c in rcenters]
-    return (packed[0] if len(packed) == 1 else ufo.ufv_stack(tuple(packed), 2))[:2]
+    return packed[0] if len(packed) == 1 else tuple(stacking.stack(tuple(packed), (1,)))
 
 
 def _idx(k, c, n_elements):
@@ -273,7 +274,8 @@ def _gauged_coordinate_sc(lm, uframe, K, rng):
     as the models' vector arguments are, with garbage back in its padding."""
     from t3toolbox.backend.base.common import _select_real_slots
     p0 = _random_coordinate_sc(uframe, K, rng)
-    real = _select_real_slots(ufm.ufv_apply_coordinates_masks, p0, lm.geom._variations(p0)[2:])
+    masks = bgeo._coordinate_masks_for(lm.geom.coordinate_masks, p0)
+    real = _select_real_slots(lambda c: ufm.ufv_apply_coordinates_masks(c, lm.geom.shape, masks), p0)
     return tuple(a + (b - c) for a, b, c in zip(lm.riesz(p0), p0, real))
 
 
@@ -372,18 +374,18 @@ class TestUniformLift(unittest.TestCase):
                     v_sc = _random_coordinate_sc(uframe, K, rng)                  # garbage padding
                     v_r = [tuple(_ragged_slices(v_sc[j], K, n, lambda c, j=j: _var_shapes(rframes[c])[j])[c]
                                  for j in range(2)) for c in range(n)]
-                    out = utvo.utv_corewise_lift(uframe, v_sc + (shape, vmasks), ulf)
+                    out = utvo.utv_corewise_lift(uframe, v_sc, ulf)
                     ref = [tvo.tv_corewise_lift(rframes[c], v_r[c], lf[c]) for c in range(n)]
                     for j in range(2):
                         _compare(self, out[j], lambda c, j=j: ref[c][j], K, n, 'lift %d' % j)
-                    clean = ufm.ufv_apply_coordinates_masks(v_sc + (shape, vmasks))
-                    again = utvo.utv_corewise_lift(_dirty_frame(uframe), tuple(clean) + (shape, vmasks), ulf)
+                    clean = ufm.ufv_apply_coordinates_masks(v_sc, shape, vmasks)
+                    again = utvo.utv_corewise_lift(_dirty_frame(uframe), tuple(clean), ulf)
                     self.assertTrue(all(np.array_equal(a, b) for a, b in zip(out[:2], again[:2])))
 
                     y_sc = _random_theta_sc(uframe, K, rng)                       # raw, garbage padding
                     y_r = [tuple(_ragged_slices(y_sc[j], K, n, lambda c, j=j: _theta_shapes(rframes[c])[j])[c]
                                  for j in range(2)) for c in range(n)]
-                    tout = utvo.utv_corewise_lift_transpose(uframe, y_sc + _theta_data(uframe)[2:], ulf)
+                    tout = utvo.utv_corewise_lift_transpose(uframe, y_sc, ulf)
                     tref = [tvo.tv_corewise_lift_transpose(rframes[c], y_r[c], lf[c]) for c in range(n)]
                     for j in range(2):
                         _compare(self, tout[j], lambda c, j=j: tref[c][j], K, n, 'transpose %d' % j)
@@ -401,9 +403,9 @@ class TestUniformLift(unittest.TestCase):
                         vmasks = ufm.ufv_coordinate_masks_over_stack(uframe[5], uframe[0].shape[1:-2], KC)
                         v = _random_coordinate_sc(uframe, K, rng)
                         y = _random_theta_sc(uframe, K, rng)
-                        Lv = utvo.utv_corewise_lift(uframe, v + (shape, vmasks), ulf)
-                        LTy = utvo.utv_corewise_lift_transpose(uframe, y + _theta_data(uframe)[2:], ulf)
-                        mv = ufm.ufv_apply_coordinates_masks(v + (shape, vmasks))
+                        Lv = utvo.utv_corewise_lift(uframe, v, ulf)
+                        LTy = utvo.utv_corewise_lift_transpose(uframe, y, ulf)
+                        mv = ufm.ufv_apply_coordinates_masks(v, shape, vmasks)
                         my = ut3mask.ut3_apply_masks(y + _theta_data(uframe)[2:])
                         axes = lambda a: (0,) + tuple(range(1 + len(KC), a.ndim))
                         lhs = sum(np.sum(a * b, axis=axes(a)) for a, b in zip(Lv[:2], my))
@@ -916,7 +918,7 @@ class TestUniformExactLocalModel(unittest.TestCase):
         for k in range(2):
             Dr = tvo.tv_to_dense(rlm.frame, tuple(tuple(a[k] for a in fam) for fam in Hr))
             Du = np.asarray(ut3c.ut3_to_dense(utvo.utv_to_ut3(
-                ulm.frame, (Hu[0][:, k], Hu[1][:, k], tuple(ulm.frame[4]), tuple(m[:, k] for m in vm)))))
+                ulm.frame, (Hu[0][:, k], Hu[1][:, k]))))
             self.assertLess(np.linalg.norm(Du - Dr) / np.linalg.norm(Dr), 1e-12)
         for act in (lambda m, q: m.quadratic(q), lambda m, q: m.curvature_quadratic(q)):
             a, b = np.asarray(act(rlm, p)), np.asarray(act(ulm, p_u))
@@ -1061,7 +1063,7 @@ class TestUniformPlainKindsExactLocalModel(unittest.TestCase):
                     if geometry == 'manifold':                             # its Riesz image is TIED
                         vm = ufm.ufv_coordinate_masks_over_stack(uframe[5], uframe[0].shape[1:-2],
                                                                 (2,) + uframe[0].shape[1:-2])
-                        res = sharing.ufv_tied_coordinates_residual((out[0], out[1], tuple(uframe[4]), vm), lm.geom_aux)
+                        res = sharing.ufv_tied_coordinates_residual((out[0], out[1]), tuple(uframe[4]), vm, lm.geom_aux)
                         self.assertLess(float(np.max(res)), 1e-12)
                         q = _random_coordinate_sc(uframe, (), rng)                # the tied lift is load-bearing
                         pm = _uniform_per_mode_twin(lm, 1e-4).curvature_hvp(q)
@@ -1328,19 +1330,19 @@ class TestUniformSharedTiedLift(unittest.TestCase):
                     v_sc = _random_coordinate_sc(uframe, K, rng)                  # garbage padding
                     v_r = [tuple(_ragged_slices(v_sc[j], K, n, lambda c, j=j: _var_shapes(rframes[c])[j])[c]
                                  for j in range(2)) for c in range(n)]
-                    out = utvo.utv_corewise_lift(uframe, v_sc + (shape, vmasks), ulf)
+                    out = utvo.utv_corewise_lift(uframe, v_sc, ulf)
                     ref = [tvo.tv_corewise_lift(rframes[c], v_r[c], rlf[c]) for c in range(n)]
                     for j in range(2):
                         _compare(self, out[j], lambda c, j=j: ref[c][j], K, n, 'lift %d' % j)
                     for group in sharing.nontrivial_groups(groups):               # ONE factor direction per group
                         for ii in group[1:]:
                             self.assertTrue(np.array_equal(out[0][ii], out[0][group[0]]))
-                    again = utvo.utv_corewise_lift(_dirty_frame(uframe), v_sc + (shape, vmasks), ulf)
+                    again = utvo.utv_corewise_lift(_dirty_frame(uframe), v_sc, ulf)
                     self.assertTrue(all(np.array_equal(a, b) for a, b in zip(out[:2], again[:2])))
                     y_sc = _random_theta_sc(uframe, K, rng)                       # raw, garbage padding
                     y_r = [tuple(_ragged_slices(y_sc[j], K, n, lambda c, j=j: _theta_shapes(rframes[c])[j])[c]
                                  for j in range(2)) for c in range(n)]
-                    tout = utvo.utv_corewise_lift_transpose(uframe, y_sc + _theta_data(uframe)[2:], ulf)
+                    tout = utvo.utv_corewise_lift_transpose(uframe, y_sc, ulf)
                     tref = [tvo.tv_corewise_lift_transpose(rframes[c], y_r[c], rlf[c]) for c in range(n)]
                     for j in range(2):
                         _compare(self, tout[j], lambda c, j=j: tref[c][j], K, n, 'transpose %d' % j)
@@ -1357,9 +1359,9 @@ class TestUniformSharedTiedLift(unittest.TestCase):
                         KC = tuple(K) + uframe[0].shape[1:-2]
                         vmasks = ufm.ufv_coordinate_masks_over_stack(uframe[5], uframe[0].shape[1:-2], KC)
                         v, y = _random_coordinate_sc(uframe, K, rng), _random_theta_sc(uframe, K, rng)
-                        Lv = utvo.utv_corewise_lift(uframe, v + (shape, vmasks), ulf)
-                        LTy = utvo.utv_corewise_lift_transpose(uframe, y + _theta_data(uframe)[2:], ulf)
-                        mv = ufm.ufv_apply_coordinates_masks(v + (shape, vmasks))
+                        Lv = utvo.utv_corewise_lift(uframe, v, ulf)
+                        LTy = utvo.utv_corewise_lift_transpose(uframe, y, ulf)
+                        mv = ufm.ufv_apply_coordinates_masks(v, shape, vmasks)
                         my = ut3mask.ut3_apply_masks(y + _theta_data(uframe)[2:])
                         axes = lambda a: (0,) + tuple(range(1 + len(KC), a.ndim))
                         lhs = sum(np.sum(a * b, axis=axes(a)) for a, b in zip(Lv[:2], my))
@@ -1385,7 +1387,7 @@ class TestUniformSharedTiedLift(unittest.TestCase):
                     shape = tuple(uframe[4])
                     vmasks = ufm.ufv_coordinate_masks_over_stack(uframe[5], uframe[0].shape[1:-2],
                                                                 tuple(K) + uframe[0].shape[1:-2])
-                    th = utvo.utv_corewise_lift(uframe, v + (shape, vmasks),
+                    th = utvo.utv_corewise_lift(uframe, v,
                                                 ufo.ufv_tied_lift_factors(uframe, ucenters, 0.0, aux))
                     for c in range(n):
                         v_r = tuple(_ragged_slices(v[j], K, n, lambda cc, j=j: _var_shapes(rframes[cc])[j])[c]
@@ -1419,14 +1421,14 @@ class TestUniformSharedTiedLift(unittest.TestCase):
                 vmasks = ufm.ufv_coordinate_masks_over_stack(uframe[5], uframe[0].shape[1:-2],
                                                             K + uframe[0].shape[1:-2])
                 v, y = _random_coordinate_sc(uframe, K, rng), _random_theta_sc(uframe, K, rng)
-                for lift in (lambda lf: utvo.utv_corewise_lift(uframe, v + (shape, vmasks), lf),
-                             lambda lf: utvo.utv_corewise_lift_transpose(uframe, y + _theta_data(uframe)[2:], lf)):
+                for lift in (lambda lf: utvo.utv_corewise_lift(uframe, v, lf),
+                             lambda lf: utvo.utv_corewise_lift_transpose(uframe, y, lf)):
                     self.assertTrue(all(np.array_equal(a, b) for a, b in zip(lift(clean_lf)[:2], lift(dirty_lf)[:2])))
                 bare = tuple(sharing._tied_filter(dirty, gi, dirty_lf.eps, None) for gi in range(len(dirty.svd_s)))
                 self.assertGreater(max(float(np.abs(np.asarray(b) - np.asarray(f)).max())
                                        for b, f in zip(bare, clean_lf.tied_filters)), 1e-6)
-                moved = utvo.utv_corewise_lift(uframe, v + (shape, vmasks), dc.replace(dirty_lf, tied_filters=bare))
-                self.assertGreater(_pair_relerr(moved[:2], utvo.utv_corewise_lift(uframe, v + (shape, vmasks),
+                moved = utvo.utv_corewise_lift(uframe, v, dc.replace(dirty_lf, tied_filters=bare))
+                self.assertGreater(_pair_relerr(moved[:2], utvo.utv_corewise_lift(uframe, v,
                                                                                   clean_lf)[:2]), 1e-3)
 
     def test_the_group_clip_is_at_the_real_dimensions(self):
@@ -1460,8 +1462,8 @@ class TestUniformSharedTiedLift(unittest.TestCase):
         ragged = sharing.fv_tied_lift_factors(rframes[0], rcenters[0], 0.0, sharing.fv_shared_frame_data(rframes[0], rcenters[0], groups))
         tied = ufo.ufv_tied_lift_factors(uframe, ucenters, 0.0, sharing.ufv_shared_frame_data(uframe, ucenters, groups))
         wrong = dc.replace(tied, shared_data=ragged.shared_data, tied_filters=ragged.tied_filters)
-        v = _random_coordinate_sc(uframe, (), rng) + (tuple(uframe[4]), ufm.ufv_coordinate_masks(uframe[5]))
-        y = _random_theta_sc(uframe, (), rng) + _theta_data(uframe)[2:]
+        v = _random_coordinate_sc(uframe, (), rng)
+        y = _random_theta_sc(uframe, (), rng)
         with self.assertRaisesRegex(ValueError, "companion is not this uniform frame's"):
             utvo.utv_corewise_lift(uframe, v, wrong)
         with self.assertRaisesRegex(ValueError, "companion is not this uniform frame's"):
@@ -1546,7 +1548,7 @@ class TestUniformSharedExactModel(unittest.TestCase):
                                 vm = ufm.ufv_coordinate_masks_over_stack(uframe[5], uframe[0].shape[1:-2],
                                                                         tuple(K) + uframe[0].shape[1:-2])
                                 res = sharing.ufv_tied_coordinates_residual(
-                                    (out[0], out[1], tuple(uframe[4]), vm), lm.geom_aux)
+                                    (out[0], out[1]), tuple(uframe[4]), vm, lm.geom_aux)
                                 self.assertLess(float(np.max(res)), 1e-12)
                             else:                                               # the per-group mean: one slice
                                 for group in lm.geom.groups:
@@ -1656,7 +1658,7 @@ class TestUniformSharedExactModel(unittest.TestCase):
                 self.assertLess(abs(sig_u - float(bgeo._lift_sigma_min(rlf))), 1e-14)
                 self.assertLess(sig_u, 1e-12)
         ux = ut3.UniformTuckerTensorTrain.from_t3(restart, N=dims[0], n=dims[1], r=dims[3])
-        uframe2, (Vc2, Hc2, _, _) = ufc.ut3_orthogonal_representations(ux.data)  # built on the uniform layer
+        uframe2, (Vc2, Hc2) = ufc.ut3_orthogonal_representations(ux.data)  # built on the uniform layer
         ucenters2 = (Vc2, Hc2)
         usfd2 = sharing.ufv_shared_frame_data(uframe2, ucenters2, groups)
         lf2 = ufo.ufv_tied_lift_factors(uframe2, ucenters2, 0.0, usfd2)
@@ -1686,8 +1688,8 @@ class TestUniformSharedExactModel(unittest.TestCase):
             _compare(self, HP[j], lambda c, j=j: ref[j], (3,), 1, 'restart hvp %d' % j, tol=1e-12)
         PP = geom.riesz(uframe, P, lm.geom_aux)
         vm = ufm.ufv_coordinate_masks_over_stack(uframe[5], (), (3,))
-        a = ufm.ufv_apply_coordinates_masks((PP[0], PP[1], shape, vm))
-        b = ufm.ufv_apply_coordinates_masks(tuple(lm.hvp(PP)) + (shape, vm))
+        a = ufm.ufv_apply_coordinates_masks((PP[0], PP[1]), shape, vm)
+        b = ufm.ufv_apply_coordinates_masks(tuple(lm.hvp(PP)), shape, vm)
         gram = sum(np.einsum('dkx,dlx->kl', s.reshape(s.shape[:2] + (-1,)), t.reshape(t.shape[:2] + (-1,)))
                    for s, t in zip(a, b))
         self.assertLess(np.abs(gram - gram.T).max(), 1e-12 * np.abs(gram).max())

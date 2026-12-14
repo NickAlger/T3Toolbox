@@ -48,7 +48,7 @@ The user-facing account is [`../uniform_supercore_layout.md`](../uniform_superco
 ## The masks in the optimizers
 
 The uniform optimizers hold the masks as loop-invariant state: `UniformManifoldGeometryOps` keeps
-`shape`, `masks` and `var_masks` as value-hashed fields, and only the supercores are traced. The
+`shape`, `masks` and `coordinate_masks` as value-hashed fields, and only the supercores are traced. The
 masks change only when the ranks do, which is when a recompile is right.
 
 Holding them fixed assumes the retraction keeps the ranks. From a point whose ranks are not minimal

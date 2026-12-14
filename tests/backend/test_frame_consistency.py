@@ -327,7 +327,7 @@ class TestNoDenseTensor(unittest.TestCase):
         tucker_sc, tt_sc = np.stack(self.x[0]), np.stack([np.pad(G, [(0, 4 - G.shape[0]), (0, 0), (0, 4 - G.shape[2])])
                                                            for G in self.x[1]])
         masks = ut3_masking.ut3_make_masks(np.full(12, 5), np.array([1] + [4] * 11 + [1]), 5, 4)
-        frame_data, (Vc_sc, Hc_sc, _, _) = ufv_conversions.ut3_orthogonal_representations(
+        frame_data, (Vc_sc, Hc_sc) = ufv_conversions.ut3_orthogonal_representations(
             (tucker_sc, tt_sc, (100,) * 12, masks))
         self.assertLess(float(ufvo.ufv_centers_consistency_residual(frame_data, (Vc_sc, Hc_sc))), 1e-12)
 
@@ -453,7 +453,7 @@ class TestUniformTwins(unittest.TestCase):
         }
         for name, ux in cases.items():
             with self.subTest(case=name):
-                frame_data, (Vc_sc, Hc_sc, _, _) = ufv_conversions.ut3_orthogonal_representations(ux.data)
+                frame_data, (Vc_sc, Hc_sc) = ufv_conversions.ut3_orthogonal_representations(ux.data)
                 self.assertEqual(ufvo.ufv_centers_consistency_residual(frame_data, (Vc_sc, Hc_sc)).shape, ux.stack_shape)
                 self.assertLess(float(np.max(ufvo.ufv_centers_consistency_residual(frame_data, (Vc_sc, Hc_sc)))), 1e-12)
                 dirty_data, (dirty_Vc, dirty_Hc) = add_garbage(frame_data, (Vc_sc, Hc_sc), self.rng)
@@ -466,7 +466,7 @@ class TestUniformTwins(unittest.TestCase):
         import t3toolbox.uniform_tucker_tensor_train as ut3
         ux = ut3.UniformTuckerTensorTrain.from_t3(
             t3.TuckerTensorTrain.randn((5, 7, 6), (2, 3, 2), (1, 2, 2, 1), stack_shape=(3,)), N=9, n=5, r=5)
-        frame_data, (Vc_sc, Hc_sc, _, _) = ufv_conversions.ut3_orthogonal_representations(ux.data)
+        frame_data, (Vc_sc, Hc_sc) = ufv_conversions.ut3_orthogonal_representations(ux.data)
         down_sc, up_sc, left_sc, right_sc, shape, masks = frame_data
         wrong = np.array([False, True, False])
         bad_Vc, bad_Hc = Vc_sc.copy(), Hc_sc.copy()

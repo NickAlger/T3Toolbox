@@ -1016,50 +1016,55 @@ def ufv_shared_frame_data(
     Container reuse: the returned :py:class:`SharedFrameData` holds SUPERCORE SLICES at the padded
     dims (frame stack ``C`` leading; ``row_splits`` are multiples of the padded ``nU``).
     '''
-    masked_centers = ufv_masking.ufv_apply_coordinates_masks(
-        tuple(centers) + (frame_data[4], ufv_masking.ufv_coordinate_masks(frame_data[5])))
+    masked_centers = ufv_masking.ufv_apply_coordinates_masks(centers, frame_data[4],
+                                                             ufv_masking.ufv_coordinate_masks(frame_data[5]))
     ragged_form = fv_shared_frame_data(tuple(ufv_masking.ufv_apply_frame_masks(frame_data)), masked_centers, groups)
     return dc.replace(ragged_form, layout='uniform')
 
 
 def ufv_share_tucker_coordinates(
-        coordinates_data,  # uniform coordinates .data: (tkv_sc, ttv_sc, shape, (4 masks)); stack = K + C
-        shared_data:    'SharedFrameData',    # the frame's UNIFORM companion (ufv_shared_frame_data)
-        rcond:          float = None,         # relative clip on the group spectrum; None -> dtype eps * max dim
-):  # -> tied coordinates .data (same masks; padded rows come back exactly zero)
+        coordinates:  typ.Tuple[NDArray, NDArray],  # (V, H), stack = K + C
+        shape:        typ.Sequence[int],            # (N0,...,N(d-1))
+        masks:        typ.Tuple,                    # (down, up, left, right) of the legs, each (d,)+K+C+(size,); HOST
+        shared_data:  'SharedFrameData',            # the frame's UNIFORM companion (ufv_shared_frame_data)
+        rcond:        float = None,                 # relative clip on the group spectrum; None -> dtype eps * max dim
+) -> typ.Tuple[NDArray, NDArray]:                   # tied (V, H), read through the same masks; padded rows exactly zero
     '''The uniform twin of :py:func:`fv_share_tucker_coordinates` (the manifold tied post-pass):
     mask the coordinate supercores, delegate to the polymorphic ragged solve on the mode slices,
     re-stack, re-mask. The redistribution ``U_M diag(s_g) Vt_M Ddot`` reaches the padded rows only through
     ``U_M``'s padded-row entries, which the SVD leaves at roundoff (~1e-16), not at an exact zero; the
-    re-mask makes the output masked-clean (the real blocks are untouched, bit for bit), with the masks
-    unchanged.'''
-    tkv, ttv = ufv_masking.ufv_apply_coordinates_masks(coordinates_data)
-    shape, masks = coordinates_data[2], coordinates_data[3]
-    use_jax = tree_contains_jax(coordinates_data[:2])
+    re-mask makes the output masked-clean (the real blocks are untouched, bit for bit). ``masks`` are those of the
+    coordinates' legs: the frame's gauge-shifted masks over ``K``.'''
+    tkv, ttv = ufv_masking.ufv_apply_coordinates_masks(coordinates, shape, masks)
+    use_jax = tree_contains_jax(tuple(coordinates))
     xnp, _, _ = get_backend(True, use_jax)
     new_tk_slices, _ = fv_share_tucker_coordinates((tkv, ttv), shared_data, rcond=rcond)
-    tied_tk, ttv = ufv_masking.ufv_apply_coordinates_masks((xnp.stack(list(new_tk_slices), axis=0), ttv, shape, masks))
-    return tied_tk, ttv, shape, masks
+    return ufv_masking.ufv_apply_coordinates_masks((xnp.stack(list(new_tk_slices), axis=0), ttv), shape, masks)
 
 
 def ufv_share_tucker_coordinates_corewise(
-        coordinates_data,  # uniform coordinates .data at the corewise (B,G,G,G) frame; stack = K + C
-        groups:         typ.Tuple[typ.Tuple[int, ...], ...],  # static; canonical (validate_sharing)
-):  # -> tied coordinates .data (per-group drift-form mean; same masks)
+        coordinates:  typ.Tuple[NDArray, NDArray],           # (dB, dG), stack = K + C
+        shape:        typ.Sequence[int],                     # (N0,...,N(d-1))
+        masks:        typ.Tuple,                             # the corewise frame's four (ufv_corewise_coordinate_masks), over K + C
+        groups:       typ.Tuple[typ.Tuple[int, ...], ...],   # static; canonical (validate_sharing)
+) -> typ.Tuple[NDArray, NDArray]:                            # tied (dB, dG): the per-group drift-form mean
     '''The uniform twin of :py:func:`fv_share_tucker_coordinates_corewise` (the corewise tied post-pass):
-    mask, delegate to the polymorphic per-group drift-form mean on the mode slices, re-stack.'''
-    tkv, ttv = ufv_masking.ufv_apply_coordinates_masks(coordinates_data)
-    shape, masks = coordinates_data[2], coordinates_data[3]
-    use_jax = tree_contains_jax(coordinates_data[:2])
+    mask, delegate to the polymorphic per-group drift-form mean on the mode slices, re-stack. ``masks`` are those
+    of the corewise frame ``(B, G, G, G)``
+    (:py:func:`~t3toolbox.backend.algebra.ufv_masking.ufv_corewise_coordinate_masks`), over ``K + C``.'''
+    tkv, ttv = ufv_masking.ufv_apply_coordinates_masks(coordinates, shape, masks)
+    use_jax = tree_contains_jax(tuple(coordinates))
     xnp, _, _ = get_backend(True, use_jax)
     new_tk_slices, _ = fv_share_tucker_coordinates_corewise((tkv, ttv), groups)
-    return xnp.stack(list(new_tk_slices), axis=0), ttv, shape, masks
+    return xnp.stack(list(new_tk_slices), axis=0), ttv
 
 
 def ufv_tied_coordinates_residual(
-        coordinates_data,   # uniform coordinates .data: (tkv_sc, ttv_sc, shape, (4 masks)); stack = K + C
-        shared_data:    'SharedFrameData',  # the frame's UNIFORM companion (ufv_shared_frame_data)
-        rcond:          typ.Optional[float] = None,  # relative clip on the group spectrum; None -> dtype eps
+        coordinates:  typ.Tuple[NDArray, NDArray],  # (V, H), stack = K + C
+        shape:        typ.Sequence[int],            # (N0,...,N(d-1))
+        masks:        typ.Tuple,                    # (down, up, left, right) of the legs, each (d,)+K+C+(size,); HOST
+        shared_data:  'SharedFrameData',            # the frame's UNIFORM companion (ufv_shared_frame_data)
+        rcond:        typ.Optional[float] = None,   # relative clip on the group spectrum; None -> dtype eps
 ) -> NDArray:  # shape = K + C; relative deviation per stack element (0 == already tied)
     '''The uniform twin of :py:func:`fv_tied_coordinates_residual`, on the MASKED coordinate content.
 
@@ -1068,9 +1073,9 @@ def ufv_tied_coordinates_residual(
     holds. The core axes summed over are the supercore's trailing ``(nUi, Ni)``; the leading ``d`` axis
     is summed as well, since the norm spans all ``d`` cores.
     '''
-    tkv, ttv = ufv_masking.ufv_apply_coordinates_masks(coordinates_data)
-    tied_sc = ufv_share_tucker_coordinates(coordinates_data, shared_data, rcond=rcond)[0]
-    xnp, _, _ = get_backend(True, tree_contains_jax((coordinates_data[:2], shared_data.svd_s)))
+    tkv, ttv = ufv_masking.ufv_apply_coordinates_masks(coordinates, shape, masks)
+    tied_sc = ufv_share_tucker_coordinates(coordinates, shape, masks, shared_data, rcond=rcond)[0]
+    xnp, _, _ = get_backend(True, tree_contains_jax((tuple(coordinates), shared_data.svd_s)))
 
     diff = tied_sc - tkv
     num = xnp.sqrt(xnp.sum(diff * diff, axis=(0, -2, -1)))   # over d and the core axes; keep K+C

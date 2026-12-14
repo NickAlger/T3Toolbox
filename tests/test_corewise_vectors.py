@@ -72,7 +72,8 @@ def uniform_with_junk(x, d, rng):
 
 def vector_with_junk(v, rng):
     '''A uniform corewise vector with junk in its padding.'''
-    real = common._supercore_real_slots(ufv_masking.ufv_apply_coordinates_masks, v.coordinates, v._variations[2:])
+    real = common._supercore_real_slots(
+        lambda c: ufv_masking.ufv_apply_coordinates_masks(c, v.shape, v._coordinate_masks), v.coordinates)
     return type(v)(tuple(junk_padding(sc, m, rng) for sc, m in zip(v.coordinates, real)), v.shape, v.masks)
 
 

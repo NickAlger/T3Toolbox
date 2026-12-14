@@ -166,17 +166,17 @@ def _require_at(x, v, who: str) -> None:
 
 
 def _gauged_coordinates(v, left_boundary, right_boundary, who: str):
-    """``v``'s coordinates gauged, ragged ``(V, H)`` or the uniform coordinates ``.data`` (the frame's orthonormality
-    is the caller's check; the backend checks the boundary legs, naming ``who``)."""
+    """``v``'s coordinates gauged, ragged or uniform ``(V, H)`` (the frame's orthonormality is the caller's check; the
+    backend checks the boundary legs, naming ``who``)."""
     if isinstance(v, ubv.UT3Tangent):
-        return utv_operations.utv_oblique_gauge_projection(v.frame.data, v._variations, left_boundary, right_boundary,
+        return utv_operations.utv_oblique_gauge_projection(v.frame.data, v.coordinates, left_boundary, right_boundary,
                                                            who=who)
     return tv_operations.tv_oblique_gauge_projection(v.frame.data, v.coordinates, left_boundary, right_boundary,
                                                      who=who)
 
 
-def _uniform_tangent(frame, coordinates_data) -> ubv.UT3Tangent:  # backend coordinates .data -> a tangent at frame
-    return ubv.UT3Tangent(frame, tuple(coordinates_data[:2]))
+def _uniform_tangent(frame, coordinates) -> ubv.UT3Tangent:  # backend (V, H) -> a tangent at frame
+    return ubv.UT3Tangent(frame, tuple(coordinates))
 
 
 def _project_ambient(
@@ -347,7 +347,7 @@ class ManifoldGeometry:
             _require_type(g, ubv.UT3Cotangent, 'ManifoldGeometry.riesz', 'g')
             _require_orthogonal_frame(g.frame, 'ManifoldGeometry.riesz')
             return _uniform_tangent(g.frame, utv_operations.utv_orthogonal_gauge_projection(
-                g.frame.data, g._variations, left_boundary=left_boundary, right_boundary=right_boundary,
+                g.frame.data, g.coordinates, left_boundary=left_boundary, right_boundary=right_boundary,
                 who='ManifoldGeometry.riesz'))
         _require_type(g, bvf.T3Cotangent, 'ManifoldGeometry.riesz', 'g')
         _require_orthogonal_frame(g.frame, 'ManifoldGeometry.riesz')
@@ -391,8 +391,8 @@ class ManifoldGeometry:
             _require_type(u, ubv.UT3Tangent, 'ManifoldGeometry.inner', 'u')
             u._check_same_frame(v, 'ManifoldGeometry.inner')
             _require_orthogonal_frame(u.frame, 'ManifoldGeometry.inner')
-            gauged = lambda w: ubv.UT3Tangent(w.frame, tuple(_gauged_coordinates(
-                w, left_boundary, right_boundary, 'ManifoldGeometry.inner')[:2]))
+            gauged = lambda w: ubv.UT3Tangent(w.frame, _gauged_coordinates(
+                w, left_boundary, right_boundary, 'ManifoldGeometry.inner'))
             gu = gauged(u)
             return gu.coordinate_dot(gu if v is u else gauged(v))
         _require_type(u, bvf.T3Tangent, 'ManifoldGeometry.inner', 'u')
@@ -435,8 +435,8 @@ class ManifoldGeometry:
         if _layer('ManifoldGeometry.norm', v) == 'uniform':
             _require_type(v, ubv.UT3Tangent, 'ManifoldGeometry.norm', 'v')
             _require_orthogonal_frame(v.frame, 'ManifoldGeometry.norm')
-            return ubv.UT3Tangent(v.frame, tuple(_gauged_coordinates(
-                v, left_boundary, right_boundary, 'ManifoldGeometry.norm')[:2])).coordinate_norm()
+            return ubv.UT3Tangent(v.frame, _gauged_coordinates(
+                v, left_boundary, right_boundary, 'ManifoldGeometry.norm')).coordinate_norm()
         _require_type(v, bvf.T3Tangent, 'ManifoldGeometry.norm', 'v')
         _require_orthogonal_frame(v.frame, 'ManifoldGeometry.norm')
         return cw.corewise_stack_norm(_gauged_coordinates(v, left_boundary, right_boundary, 'ManifoldGeometry.norm'),
@@ -475,7 +475,7 @@ class ManifoldGeometry:
         if _layer('ManifoldGeometry.retract', x, v) == 'uniform':
             _require_type(v, ubv.UT3Tangent, 'ManifoldGeometry.retract', 'v')
             _require_at(x, v, 'ManifoldGeometry.retract')
-            return ubv._ut3_from_data(utv_operations.utv_retract(x.frame.data, x.centers, v._variations))
+            return ubv._ut3_from_data(utv_operations.utv_retract(x.frame.data, x.centers, v.coordinates))
         _require_type(v, bvf.T3Tangent, 'ManifoldGeometry.retract', 'v')
         _require_at(x, v, 'ManifoldGeometry.retract')
         return t3.TuckerTensorTrain(*tv_operations.tv_retract(x.frame.data, x.centers, v.coordinates))
@@ -638,7 +638,7 @@ class ManifoldGeometry:
             if not entrywise:
                 _require_orthogonal_frame(frame, 'ManifoldGeometry.randn')
                 v = _uniform_tangent(frame, utv_operations.utv_orthogonal_gauge_projection(
-                    frame.data, v._variations, left_boundary=left_boundary, right_boundary=right_boundary,
+                    frame.data, v.coordinates, left_boundary=left_boundary, right_boundary=right_boundary,
                     who='ManifoldGeometry.randn'))
             return ubv._with_padding(v, None if zero_padding is None or zero_padding else noise)
         if zero_padding is not None:
@@ -813,7 +813,7 @@ class SharedManifoldGeometry:
             _require_at(x, g, who)
             self._require_point(x, who)
             return _uniform_tangent(x.frame, utv_operations.utv_orthogonal_gauge_projection(
-                x.frame.data, g._variations, shared_data=self._companion(x, shared_data),
+                x.frame.data, g.coordinates, shared_data=self._companion(x, shared_data),
                 left_boundary=left_boundary, right_boundary=right_boundary, who=who))
         _require_type(g, bvf.T3Cotangent, who, 'g')
         _require_at(x, g, who)
@@ -854,21 +854,24 @@ class SharedManifoldGeometry:
 
     @staticmethod
     def _require_tied_vector(
-            coordinates,      # gauged coordinates: ragged (V, H), or the uniform coordinates .data
+            frame,            # the frame of the coordinates, ragged or uniform
+            coordinates,      # gauged coordinates (V, H), ragged or uniform
             companion,        # the base point's companion (shared_frame_data)
             who:       str,   # the caller, for the message
             why:       str,   # what an untied vector would give, for the message
     ) -> None:
         """Safe mode: the gauged ``coordinates`` are a tied vector, a tangent of the shared manifold (their tied
         residual within ``safety.effective_rtol``). Skipped in unsafe mode and under a jax trace."""
-        uniform = not isinstance(coordinates[0], (tuple, list))
-        arrays = coordinates[:2] if uniform else coordinates
-        residual = (backend_sharing.ufv_tied_coordinates_residual if uniform
-                    else backend_sharing.fv_tied_coordinates_residual)
-        if safety.checks_active(arrays):
-            atol = safety.effective_rtol(arrays)
+        uniform = isinstance(frame, ubv.UT3Frame)
+        if uniform:
+            residual = lambda: backend_sharing.ufv_tied_coordinates_residual(
+                coordinates, frame.shape, ubv._coordinate_masks(frame, coordinates), companion)
+        else:
+            residual = lambda: backend_sharing.fv_tied_coordinates_residual(coordinates, companion)
+        if safety.checks_active(coordinates):
+            atol = safety.effective_rtol(coordinates)
             safety.require(
-                bool((residual(coordinates, companion) <= atol).all()),
+                bool((residual() <= atol).all()),
                 '%s requires a tied vector (project_tied makes one); %s. Run in unsafe mode (safety.unsafe()) to '
                 'skip.' % (who, why))
 
@@ -884,7 +887,7 @@ class SharedManifoldGeometry:
         self._require_point(x, who)
         companion = self._companion(x, shared_data)
         coordinates = _gauged_coordinates(v, None, None, who)       # the gauge of the open tensor: right at any leg
-        self._require_tied_vector(coordinates, companion, who, 'an untied one would be silently projected')
+        self._require_tied_vector(x.frame, coordinates, companion, who, 'an untied one would be silently projected')
         if uniform:
             return ubv._ut3_from_data(utv_operations.utv_retract(x.frame.data, x.centers, coordinates,
                                                              shared_data=companion))
@@ -974,7 +977,7 @@ class SharedManifoldGeometry:
         if self._require_point(x, who) == 'uniform':
             noise = ubv._noise(x.frame, tangent_stack_shape)
             v = _uniform_tangent(x.frame, utv_operations.utv_orthogonal_gauge_projection(
-                x.frame.data, ubv._variations_data(x.frame, noise), shared_data=self._companion(x, shared_data),
+                x.frame.data, noise, shared_data=self._companion(x, shared_data),
                 left_boundary=left_boundary, right_boundary=right_boundary, who=who))
             return ubv._with_padding(v, None if zero_padding is None or zero_padding else noise)
         if zero_padding is not None:
@@ -1024,7 +1027,8 @@ class SharedManifoldGeometry:
             _require_at(x, v, who)
             self._require_point(x, who)
             return _uniform_tangent(x.frame, backend_sharing.ufv_share_tucker_coordinates(
-                _gauged_coordinates(v, left_boundary, right_boundary, who), self._companion(x, shared_data)))
+                _gauged_coordinates(v, left_boundary, right_boundary, who), x.frame.shape, v._coordinate_masks,
+                self._companion(x, shared_data)))
         _require_type(v, bvf.T3Tangent, who, 'v')
         _require_at(x, v, who)
         self._require_point(x, who)
@@ -1179,8 +1183,9 @@ class CorewiseGeometry:
             _require_type(g, cv.UT3CorewiseCotangent, who, 'g')
             if self.sharing is None:
                 return cv.UT3CorewiseTangent(g.coordinates, g.shape, g.masks)
-            tied = backend_sharing.ufv_share_tucker_coordinates_corewise(g._variations, self._groups(g))
-            return cv.UT3CorewiseTangent(tuple(tied[:2]), g.shape, g.masks)
+            tied = backend_sharing.ufv_share_tucker_coordinates_corewise(g.coordinates, g.shape, g._coordinate_masks,
+                                                                         self._groups(g))
+            return cv.UT3CorewiseTangent(tied, g.shape, g.masks)
         _require_type(g, cv.T3CorewiseCotangent, who, 'g')
         if self.sharing is None:
             return cv.T3CorewiseTangent(g.coordinates)
@@ -1306,13 +1311,14 @@ class CorewiseGeometry:
                      common.randn(*((x.d,) + full + (x.r, x.n, x.r)), use_jax=use_jax))
             v = cv.UT3CorewiseTangent(noise, x.shape, x.masks)
             if self.sharing is not None:
-                v = cv.UT3CorewiseTangent(tuple(backend_sharing.ufv_share_tucker_coordinates_corewise(
-                    v._variations, self._groups(x))[:2]), x.shape, x.masks)
-            vd = v._variations
-            real = common._supercore_real_slots(ufv_masking.ufv_apply_coordinates_masks, vd[:2], vd[2:])
+                v = cv.UT3CorewiseTangent(backend_sharing.ufv_share_tucker_coordinates_corewise(
+                    v.coordinates, x.shape, v._coordinate_masks, self._groups(x)), x.shape, x.masks)
+            masks = v._coordinate_masks
+            real = common._supercore_real_slots(
+                lambda c: ufv_masking.ufv_apply_coordinates_masks(c, x.shape, masks), v.coordinates)
             xnp, _, _ = common.get_backend(True, use_jax)
             padding = noise if zero_padding is False else tuple(xnp.zeros((), dtype=c.dtype) for c in noise)
-            return cv.UT3CorewiseTangent(tuple(xnp.where(m, c, p) for m, c, p in zip(real, vd[:2], padding)),
+            return cv.UT3CorewiseTangent(tuple(xnp.where(m, c, p) for m, c, p in zip(real, v.coordinates, padding)),
                                          x.shape, x.masks)
         if zero_padding is not None:
             raise TypeError('%s: zero_padding= is an argument of the uniform layer (a ragged T3 has no padding)' % who)

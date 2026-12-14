@@ -5,8 +5,9 @@
 """Stateless stack/unstack for the uniform frame-coordinates layer (a UT3Frame, and coordinates at it).
 
 Mirror of ``ut3_operations.ut3_unstack`` / ``ut3_stack`` for the bv ``.data`` layout
-``(*supercores, shape, masks)``, generic over the supercore count (4 for a frame, 2 for coordinates;
-both carry the SAME 4-tuple of rank masks). The stack lives at axes ``1 .. len(stack_shape)`` (axis 0 is
+``(*supercores, shape, masks)``, generic over the supercore count (4 for a frame; its four rank masks). The
+coordinates at a frame are bare supercores ``(V, H)``, read through the frame's masks, and stack with
+:py:mod:`~t3toolbox.backend.algebra.stacking` directly. The stack lives at axes ``1 .. len(stack_shape)`` (axis 0 is
 the mode index ``d``, NOT a stack axis); the supercores and all four masks unstack along it, while the
 int-tuple ``shape`` is shared and woven onto every leaf. The masks' differing leading axis (``d`` vs
 ``d+1``) is irrelevant -- only axes ``1..k`` are sliced.
@@ -70,7 +71,7 @@ __all__ = [
 UT3FrameWeightsData = typ.Tuple[NDArray, NDArray, NDArray, NDArray,
                                 typ.Tuple[NDArray, NDArray, NDArray, NDArray]]
 
-N_MASKS = 4  # a uniform frame and the coordinates .data each hold four edge masks
+N_MASKS = 4  # a uniform frame .data holds four edge masks
 
 
 
@@ -103,7 +104,7 @@ def ufv_coordinate_shapes(
 
 def ufv_leaf_structure(
         d:            int,  # number of modes (length of the int-tuple `shape`)
-        n_supercores: int,  # 4 for a UT3Frame .data leaf, 2 for a coordinates one
+        n_supercores: int,  # the number of supercores: 4 for a UT3Frame .data leaf
 ):  # -> leaf-structure template for stacking.apply_func_to_leaf_subtrees
     """Template marking one bv ``.data`` leaf ``(*supercores, shape, masks)`` for the tree machinery.
 
@@ -124,14 +125,12 @@ def _first_data_leaf(xx):  # drill to the first .data leaf without recursing int
 
 def ufv_unstack_axes(
         data:         typ.Tuple,          # (*supercores, shape, masks): n_supercores arrays, int-tuple, 4-tuple of masks
-        n_supercores: int,                # 4 (frame) or 2 (coordinates)
+        n_supercores: int,                # the number of supercores: 4 for a frame
         axes:         typ.Sequence[int],  # the array axes to peel into tree levels (a CONTIGUOUS run within the stack)
 ):  # -> nested tuple (shaped like the peeled axes) of bv .data leaves carrying the remaining stack
     """Unstack a bv ``.data`` tuple along the GIVEN array axes (a sub-run of the stack), leaving the rest.
 
-    Generalizes :py:func:`ufv_unstack` (which peels the whole stack) to a contiguous sub-run -- the
-    primitive the tangent layer needs to split a ``K + C`` coordinate stack into just its ``K`` part or just
-    its ``C`` part. The supercores and all four rank masks slice along ``axes`` (they share those stack-axis
+    Generalizes :py:func:`ufv_unstack` (which peels the whole stack) to a contiguous sub-run. The supercores and all four rank masks slice along ``axes`` (they share those stack-axis
     positions; the masks' leading ``d`` vs ``d+1`` is irrelevant since only ``axes`` are touched); ``shape``
     is shared and replicated onto every leaf.
     """
@@ -150,7 +149,7 @@ def ufv_unstack_axes(
 
 def ufv_stack_axes(
         xx,                       # nested tuple (shaped like the stacked sub-run) of bv .data leaves
-        n_supercores: int,        # 4 (frame) or 2 (coordinates)
+        n_supercores: int,        # the number of supercores: 4 for a frame
         axes_start:   int,        # array axis the OUTERMOST new stack level lands on (others follow contiguously)
 ) -> typ.Tuple:                   # one stacked bv .data tuple (*supercores, shape, masks)
     """Stack an array-like tree of bv ``.data`` leaves onto a CONTIGUOUS run of array axes starting at
@@ -179,7 +178,7 @@ def ufv_stack_axes(
 
 def ufv_unstack(
         data:         typ.Tuple,  # (*supercores, shape, masks): n_supercores arrays, int-tuple, 4-tuple of masks
-        n_supercores: int,        # 4 (frame) or 2 (coordinates)
+        n_supercores: int,        # the number of supercores: 4 for a frame
 ):  # -> nested tuple (shaped like stack_shape) of unstacked bv .data leaves
     """Unstack a (stacked) bv ``.data`` tuple into an array-like tree of unstacked ones (the WHOLE stack).
 
@@ -193,7 +192,7 @@ def ufv_unstack(
 
 def ufv_stack(
         xx,                       # nested tuple (shaped like stack_shape) of unstacked bv .data leaves
-        n_supercores: int,        # 4 (frame) or 2 (coordinates)
+        n_supercores: int,        # the number of supercores: 4 for a frame
 ) -> typ.Tuple:                   # one stacked bv .data tuple (*supercores, shape, masks)
     """Stack an array-like tree of bv ``.data`` leaves into one (the WHOLE stack at axes ``1 ..``). Inverse
     of :py:func:`ufv_unstack`; thin wrapper over :py:func:`ufv_stack_axes` with ``axes_start = 1``."""
@@ -201,14 +200,19 @@ def ufv_stack(
 
 
 def ufv_coordinates_sum_stack(
-        data,             # uniform coordinates .data: (tkv, ttv, shape, (4 masks))
-        axis: typ.Optional[int] = None,  # stack axis to sum (None = whole stack); 0-based within the stack
-):  # -> summed .data (the summed stack axes removed)
+        coordinates:  typ.Tuple[NDArray, NDArray],  # (V, H), stack = S
+        shape:        typ.Sequence[int],            # (N0,...,N(d-1))
+        masks:        typ.Tuple,                    # (down, up, left, right) of the legs, each (d,)+S+(size,); HOST
+        axis:         typ.Optional[int] = None,     # stack axis to sum (None = whole stack); 0-based within the stack
+) -> typ.Tuple[
+    typ.Tuple[NDArray, NDArray],                    # (V, H), the summed stack axes removed
+    typ.Tuple,                                      # their masks: OR over the summed axes; HOST
+]:
     """Sum uniform coordinates over stack axes (a batch of tangents -> their sum; corewise == tangent sum by
     linearity). The supercores sum via ``xnp``; the masks **OR** over the same axes (host ``np``) -- the
     union of real slots, a no-op for a same-mask stack (``docs/uniform_masks_vs_ranks.md``). The stack
     lives at axes ``1 ..`` (after the leading mode index ``d``), shared by supercores and masks."""
-    tkv, ttv, shape, masks = data
+    tkv, ttv = coordinates
     n_stack = tkv.ndim - 3   # (d,)+stack+(nU, N)
     use_jax = tree_contains_jax((tkv, ttv))
     xnp, _, _ = get_backend(True, use_jax)
@@ -223,11 +227,11 @@ def ufv_coordinates_sum_stack(
         stack_axes = (1 + axis % n_stack,)
     # Mask on entry: a slot that is padding in one stack element may be real in another (the masks OR), so
     # an element's padding would otherwise be summed into a real slot of the result.
-    tkv, ttv = ufv_masking.ufv_apply_coordinates_masks(data)
+    tkv, ttv = ufv_masking.ufv_apply_coordinates_masks(coordinates, shape, masks)
     new_tkv = xnp.sum(tkv, axis=stack_axes)
     new_ttv = xnp.sum(ttv, axis=stack_axes)
     new_masks = tuple(np.any(m, axis=stack_axes) for m in masks)   # host np: OR the real slots over the stack
-    return new_tkv, new_ttv, shape, new_masks
+    return (new_tkv, new_ttv), new_masks
 
 
 def ufv_frame_reverse(data):  # UT3Frame .data -> reversed UT3Frame .data
@@ -247,17 +251,14 @@ def ufv_frame_reverse(data):  # UT3Frame .data -> reversed UT3Frame .data
     )
 
 
-def ufv_coordinates_reverse(data): # uniform coordinates .data -> reversed uniform coordinates .data
-    """Reverse the mode order of uniform coordinates ``.data``: the tucker-coordinate supercore reverses; the
-    tt-coordinate supercore reverses with a bond swap (:py:func:`tt_operations.tt_reverse`). The per-slot
-    left/right masks swap + reverse (a coordinate occupies one TT slot). Inverse of itself."""
-    tkv, ttv, shape, (vdown, vup, vleft, vright) = data
-    return (
-        tkv[::-1],
-        tt_operations.tt_reverse(ttv),
-        tuple(shape[::-1]),
-        (vdown[::-1], vup[::-1], vright[::-1], vleft[::-1]),   # down/up reverse; left/right swap + reverse
-    )
+def ufv_coordinates_reverse(
+        coordinates:  typ.Tuple[NDArray, NDArray],  # (V, H)
+) -> typ.Tuple[NDArray, NDArray]:                   # (V, H) at the reversed frame (ufv_frame_reverse)
+    """Reverse the mode order of uniform coordinates: the tucker-coordinate supercore reverses; the
+    tt-coordinate supercore reverses with a bond swap (:py:func:`tt_operations.tt_reverse`). They are read at the
+    reversed frame (:py:func:`ufv_frame_reverse`), whose masks reverse with them. Inverse of itself."""
+    tkv, ttv = coordinates
+    return tkv[::-1], tt_operations.tt_reverse(ttv)
 
 
 UFrameData = typ.Tuple[NDArray, NDArray, NDArray, NDArray, typ.Tuple[int, ...], typ.Tuple[NDArray, NDArray, NDArray, NDArray]]
@@ -403,9 +404,9 @@ def ufv_frame_orthogonality_residual(data):  # UT3Frame .data -> max orthogonali
 
 
 def _zero_the_padding(
-        apply_masks:  typ.Callable,                # ufv_masking.ufv_apply_frame_masks or ufv_apply_coordinates_masks
+        apply_masks:  typ.Callable,                # ufv_masking.ufv_apply_frame_masks, or one taking the supercores alone
         supercores:   typ.Sequence[NDArray],       # the supercores of a frame or of coordinates
-        statics:      typ.Tuple,                   # (shape, masks): the rest of the .data that apply_masks takes
+        statics:      typ.Tuple = (),              # (shape, masks): the rest of the .data that apply_masks takes
 ) -> typ.Tuple[NDArray, ...]:                      # the supercores, masked
     """The supercores, masked: the real slots are selected (``where``) with the indicator that ``apply_masks``
     gives on ones."""
@@ -456,8 +457,8 @@ def ufv_centers_consistency_residual(
     then not checked.
 
     The centers are two bare supercores of the shapes of the coordinate supercores
-    (:py:func:`ufv_coordinate_shapes`): the first two members of the coordinates ``.data`` that
-    :py:func:`~t3toolbox.backend.algebra.ufv_conversions.ut3_orthogonal_representations` returns beside the frame.
+    (:py:func:`ufv_coordinate_shapes`), as
+    :py:func:`~t3toolbox.backend.algebra.ufv_conversions.ut3_orthogonal_representations` returns them beside the frame.
     They are masked with the frame's coordinate masks
     (:py:func:`~t3toolbox.backend.algebra.ufv_masking.ufv_coordinate_masks`), and the frame with its own, so garbage in
     the padding of either does not reach the result.
@@ -471,7 +472,7 @@ def ufv_centers_consistency_residual(
     >>> import t3toolbox.backend.algebra.ufv_operations as ufvo
     >>> np.random.seed(0)
     >>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((14, 15, 16), (4, 5, 6), (1, 3, 2, 1)))
-    >>> frame_data, (Vc_sc, Hc_sc, _, _) = ufvc.ut3_orthogonal_representations(x.data)
+    >>> frame_data, (Vc_sc, Hc_sc) = ufvc.ut3_orthogonal_representations(x.data)
     >>> bool(ufvo.ufv_centers_consistency_residual(frame_data, (Vc_sc, Hc_sc)) < 1e-12)
     True
     >>> bool(np.isclose(ufvo.ufv_centers_consistency_residual(frame_data, (1.5 * Vc_sc, Hc_sc)), 0.5))
@@ -484,9 +485,8 @@ def ufv_centers_consistency_residual(
     Vc_shape, Hc_shape = ufv_coordinate_shapes(data)
     d, shape, frame_masks = Vc_shape[0], data[4], data[5]
     masked_Vc_sc, masked_Hc_sc = _zero_the_padding(
-        ufv_masking.ufv_apply_coordinates_masks,
-        (xnp.zeros(Vc_shape) if Vc_sc is None else Vc_sc, Hc_sc),   # no Vc: a placeholder, masked and dropped
-        (shape, ufv_masking.ufv_coordinate_masks(frame_masks)))
+        lambda c: ufv_masking.ufv_apply_coordinates_masks(c, shape, ufv_masking.ufv_coordinate_masks(frame_masks)),
+        (xnp.zeros(Vc_shape) if Vc_sc is None else Vc_sc, Hc_sc))   # no Vc: a placeholder, masked and dropped
     Vc = None if Vc_sc is None else tuple(masked_Vc_sc[ii] for ii in range(d))
     Hc = tuple(masked_Hc_sc[ii] for ii in range(d))
     return fv_operations.fv_centers_consistency_residual(_masked_frame_as_ragged(data), (Vc, Hc))
@@ -529,7 +529,7 @@ def ufv_point_cores(
     >>> import t3toolbox.backend.algebra.ut3_conversions as ut3c
     >>> np.random.seed(0)
     >>> x = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
-    >>> frame_data, (Vc_sc, Hc_sc, _, _) = ufvc.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x).data)
+    >>> frame_data, (Vc_sc, Hc_sc) = ufvc.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x).data)
     >>> bool(np.allclose(ut3c.ut3_to_dense(ufvo.ufv_point_cores(frame_data, (Vc_sc, Hc_sc))), x.to_dense()))
     True
     '''
@@ -736,8 +736,8 @@ def ufv_lift_factors(
     down_mask, up_mask, left_mask, right_mask = frame_data[5]
     shape = frame_data[4]
     down_sc, up_sc, left_sc, right_sc = ufv_masking.ufv_apply_frame_masks(frame_data)   # guards: host masks
-    _Vc_sc, Hc_sc = ufv_masking.ufv_apply_coordinates_masks(
-        tuple(centers) + (shape, ufv_masking.ufv_coordinate_masks(frame_data[5])))
+    _Vc_sc, Hc_sc = ufv_masking.ufv_apply_coordinates_masks(centers, shape,
+                                                            ufv_masking.ufv_coordinate_masks(frame_data[5]))
     xnp, _, _ = get_backend(True, tree_contains_jax((down_sc, up_sc, left_sc, Hc_sc, curvature_damping)))
     d, C = down_sc.shape[0], tuple(down_sc.shape[1:-2])
     rL, rR = left_sc.shape[-1], right_sc.shape[-1]
@@ -876,9 +876,9 @@ def ufv_tied_lift_factors(
 
 
 def ufv_absorb_weights(
-        coordinates:  typ.Tuple,            # uniform coordinates .data: (tkv, ttv, shape, masks), stack = K + C
-        weights:      UT3FrameWeightsData,  # (down, up, left, right, masks), stack = C
-) -> typ.Tuple:                             # uniform coordinates .data: weighted, same shape and masks
+        coordinates:  typ.Tuple[NDArray, NDArray],  # (V, H), stack = K + C
+        weights:      UT3FrameWeightsData,          # (down, up, left, right, masks), stack = C
+) -> typ.Tuple[NDArray, NDArray]:                   # (V, H), weighted, at the same frame
     """Absorb the four-family metric weights into the COORDINATE supercores -- the uniform twin of
     ``fv_absorb_weights`` (the tangent metric on coordinates: ``up`` -> V's ``nU`` leg;
     ``down``/``left``/``right`` -> H's ``nD``/``rL``/``rR`` legs). The frame is left orthonormal and
@@ -895,25 +895,26 @@ def ufv_absorb_weights(
     reduction that follows (``ufv_weighted_norm``/``_inner``) masks its own input.
 
     **Precondition (structural, NOT enforced here):** the weight's masks, broadcast over ``K``, must equal
-    the coordinates' masks -- ``ufv_weights_consistent``. Uniform padding hides a mismatch that ragged
-    would raise as a shape error; the frontend enforces it.
+    the masks the coordinates are read through -- ``ufv_weights_consistent``. Uniform padding hides a mismatch
+    that ragged would raise as a shape error; the frontend enforces it.
     """
-    xnp, _, _ = get_backend(True, tree_contains_jax((coordinates[:2], weights[:4])))
-    tucker_coordinates, tt_coordinates, shape, masks = coordinates
+    xnp, _, _ = get_backend(True, tree_contains_jax((tuple(coordinates), weights[:4])))
+    tucker_coordinates, tt_coordinates = coordinates
     down, up, left, right, _ = weights
 
     weighted_tucker = xnp.einsum('d...i,d...io->d...io', up, tucker_coordinates)
     weighted_tt = xnp.einsum('d...aib,d...a,d...i,d...b->d...aib', tt_coordinates, left, down, right)
-    return weighted_tucker, weighted_tt, shape, masks
+    return weighted_tucker, weighted_tt
 
 
 def ufv_weights_consistent(
-        coordinates:  typ.Tuple,            # uniform coordinates .data: (tkv, ttv, shape, masks), stack = K + C
-        weights:      UT3FrameWeightsData,  # (down, up, left, right, masks), stack = C
-) -> bool:                                  # True iff `weights` can be absorbed into `coordinates`
+        coordinates:  typ.Tuple[NDArray, NDArray],  # (V, H), stack = K + C
+        masks:        typ.Tuple,                    # (down, up, left, right) of the legs, each (d,)+K+C+(size,); HOST
+        weights:      UT3FrameWeightsData,          # (down, up, left, right, masks), stack = C
+) -> bool:                                          # True iff `weights` can be absorbed into `coordinates`
     """True iff the four weight families fit ``coordinates`` (non-raising): padded widths match, the weight
     stack is the **trailing part** of the coordinate stack, and the weight's masks -- broadcast constant
-    over the excess ``K`` -- equal the coordinates' masks.
+    over the excess ``K`` -- equal ``masks``, those the coordinates are read through.
 
     Two checks ragged does not need, both because uniform pads:
 
@@ -924,7 +925,8 @@ def ufv_weights_consistent(
       silently corrupt -- a weight whose mask calls slot ``i`` padding carries a canonical zero there, so
       absorbing it **zeroes a real coordinate slot**. The coordinate masks are constant along ``K``.
     """
-    tucker_coordinates, tt_coordinates, _, coordinate_masks = coordinates
+    tucker_coordinates, tt_coordinates = coordinates
+    coordinate_masks = masks
     down, up, left, right, weight_masks = weights
 
     d = tucker_coordinates.shape[0]

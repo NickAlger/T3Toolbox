@@ -262,15 +262,21 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **completion** (also: orthonormal completion). The orthonormal content of a store's new block, orthogonal to the
   old block. Also: the orthonormal vectors an SVD supplies at zero singular values.
   [The padded frame](aligned_padded_frame.md#the-padded-frame)
+- **cone merit** (`m_c(F)`). The share of the hint's normal part that the new directions represent on one side of
+  every edge. Measured fixed points of the alignment are strict local maxima of it, one of many.
+  [The alignment](aligned_padded_frame.md#the-alignment)
 - **coordinate dot** (`T3Tangent.coordinate_dot`, `coordinate_norm`, `T3Cotangent.coordinate_dot`, and the same on
   `UT3Tangent`, which count the real entries only). The bare dot of two coordinate arrays at one frame. The inner product of the
   tensors only for gauged coordinates at an orthonormal frame; the metric is `MANIFOLD.inner`.
   [Inner products and norms](howdoi/arithmetic.md#inner-products-and-norms)
-- **coordinates** (`T3Tangent.coordinates`, `T3Cotangent.coordinates`, `(V, H)`; also: coordinates, coordinate
-  cores). The `2d` arrays in a frame's slots that make a tangent or a cotangent; see **coordinates**.
-- **cone merit** (`m_c(F)`). The share of the hint's normal part that the new directions represent on one side of
-  every edge. Measured fixed points of the alignment are strict local maxima of it, one of many.
-  [The alignment](aligned_padded_frame.md#the-alignment)
+- **coordinate masks** (`ufv_coordinate_masks`; also: gauge-shifted masks, variation masks). The masks of a uniform
+  frame's slots, derived from the frame's as `(down, up, left[:-1], right[1:])`: the masks a uniform tangent's
+  coordinates are read through. [Tangent masks](uniform_masks_vs_ranks.md#tangent-masks-the-frames)
+- **coordinates** (`T3Tangent.coordinates`, `T3Cotangent.coordinates`, `UT3Tangent.coordinates`, `(V, H)`;
+  `tucker_coordinates` `Vi`, `tt_coordinates` `Hi`; also: coordinate cores, variations and variation cores (the word
+  of earlier releases, kept in the page name `frame_variations.md`), T4S's letters (see **T4S**)). The `2d` arrays in
+  a frame's slots that make a tangent or a cotangent: the cores that fill the frame's holes and encode a direction.
+  Gauged, at an orthonormal frame, they are orthonormal coordinates. [Frame-coordinates](frame_variations.md)
 - **cotangent** (`T3Cotangent`, `UT3Cotangent`; also: covector, the transpose's output). A linear functional on the tangent vectors
   at a frame, held as coordinates `γ` in the frame's slots: `v ↦ γ · (v's gauged coordinates)` (`pair`). The
   transposes of the sampling maps return one; the Riesz map turns it into a vector.
@@ -315,7 +321,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   (frame, coordinates) pair). A tangent stored as a frame plus coordinates; `fv_` treats the pair as indexed pieces,
   `tv_` as the sum of its terms. [Frame-coordinates](frame_variations.md)
 - **gauge conditions** (`is_gauged`, `gauge_residual`; also: gauged). `Di Viᵀ = 0` for every `i` (code layout), and
-  each `Li` left-orthogonal against `Hi` for `i < d-1` (T4S eqs. 47–48). They make the coordinates coordinates.
+  each `Li` left-orthogonal against `Hi` for `i < d-1` (T4S eqs. 47–48). They make the coordinates orthonormal.
   [Gauge conditions](frame_variations.md#gauge-conditions-make-the-coordinates-orthonormal)
 - **gauge freedom** (also: gauge, up to gauge). The non-uniqueness of a representation: any invertible change on an
   internal edge, e.g. column signs or rotations at a singular-value tie. Compare gauge-invariant quantities.
@@ -428,12 +434,6 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **two-colour pass** (`('D', 'L')`, `('U', 'R')`; `alternate=True`). A pass updating the down and left stores, then
   one updating the up and right stores, the other colour transported; avoids the period-2 cycle of simultaneous updates.
   [The schedule](aligned_padded_frame.md#the-schedule)
-- **coordinate masks** (`ufv_coordinate_masks`; also: gauge-shifted masks). The masks of a uniform frame's slots, derived
-  from the frame's as `(down, up, left[:-1], right[1:])`: the masks a uniform tangent's coordinates are read through.
-  [Tangent masks](uniform_masks_vs_ranks.md#tangent-masks-the-frames)
-- **coordinates** (`T3Tangent.coordinates`, `UT3Tangent.coordinates`; `tucker_coordinates` `Vi`, `tt_coordinates` `Hi`; also: coordinate
-  cores, T4S's letters (see **T4S**)). The cores that fill the frame's holes and encode a tangent's direction. Gauged,
-  they are orthonormal coordinates. [Frame-coordinates](frame_variations.md)
 - **vector transport** (`MANIFOLD.transport`). Move a tangent to the tangent space at another frame by projection.
   [The geometries](numerical_contracts.md#the-geometries-the-semantic-innernorm-live-here)
 - **zero-point frame** (`fv_zero_point_frame`; also: canonical zero-point frame). The fixed frame at the zero tensor:
@@ -650,7 +650,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   [The switch](fitting_and_optimization.md#414-starting-with-gauss-newton-and-switching-to-the-exact-hessian)
 - **stacked point** (also: stacked optimization). A point with a frame stack `C`: the local model accepts it; the four
   optimizers raise `NotImplementedError`. [Stacked points](fitting_and_optimization.md#410-stacked-points-build-the-model-not-the-fit)
-- **stats** (`newton_steps`, `newton_accepted`, `stop_reason`, `history`, `losses`; `start_frame`, `start_movements`,
+- **stats** (`newton_steps`, `newton_accepted`, `stop_reason`, `history`, `losses`; `start_base_point`, `start_movements`,
   `cone_movements`; `hessian`, `switch_track`, `switched_at` in switch mode; `timing` with `timing=True`). The dict an
   optimizer returns. `newton_steps` counts CG solves, `newton_accepted` steps taken.
   [Drive a library optimizer](fitting_and_optimization.md#21-drive-a-library-optimizer-the-common-case)

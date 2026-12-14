@@ -131,7 +131,7 @@ def forwards_and_tangents(kind, order):
          lambda b, s, p: _ragged(getattr(_upoint(b), kind)(_pv(s, order), **o))),
         ('tv_%s' % kind, 'frame', 'coordinates', lambda b, s, p: getattr(m, 'tv_%s' % kind)(b, p, s, **o)),
         ('utv_%s' % kind, 'frame', 'coordinates',
-         lambda b, s, p: _unpacked(kind, getattr(utvs, 'utv_%s' % kind)(_uframe(b).data, _utangent(b, p)._variations,
+         lambda b, s, p: _unpacked(kind, getattr(utvs, 'utv_%s' % kind)(_uframe(b).data, _utangent(b, p).coordinates,
                                                                          _packed(s, order), **o))),
         ('t3_%s_corewise_tangent' % kind, 'point', 'core',
          lambda b, s, p: getattr(m, 't3_%s_corewise_tangent' % kind)(b, s, p, **o)),

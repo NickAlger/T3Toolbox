@@ -147,7 +147,7 @@ class TestGeometryValueIdentity(unittest.TestCase):
         x = uniform_point()
         g = bgeo.UniformManifoldGeometryOps.from_point(x.data)
         copied = bgeo.UniformManifoldGeometryOps(g.shape, tuple(m.copy() for m in g.masks),
-                                                 tuple(m.copy() for m in g.var_masks), g.groups)
+                                                 tuple(m.copy() for m in g.coordinate_masks), g.groups)
         self.assertEqual(g, copied)
         self.assertEqual(hash(g), hash(copied))
 

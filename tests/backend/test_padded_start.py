@@ -384,7 +384,7 @@ class TestNewtonKeywords(unittest.TestCase):
                 # the same base point, the same centers
                 np.testing.assert_allclose(a['losses'], b['losses'], rtol=1e-12, atol=0.0)
                 self.assertEqual(len(a['losses']), len(b['losses']))
-                self.assertEqual((a['start_frame'], b['start_frame']), ('padded', 'given'))
+                self.assertEqual((a['start_base_point'], b['start_base_point']), ('padded', 'given'))
                 self.assertEqual(len(a['start_movements']), int(np.sum(~np.isnan(np.asarray(movements, float)))))
                 self.assertNotIn('start_movements', b)
 
@@ -396,7 +396,7 @@ class TestNewtonKeywords(unittest.TestCase):
         keys = set(plain['history'][0])
         _, padded = setup.problem.newton_cg(setup.x0_cores, max_newton=3, padded_from=old)
         _, cone = setup.problem.newton_cg(setup.x0_cores, max_newton=3, g0_reference='cone')
-        self.assertEqual(set(padded) - set(plain), {'start_frame', 'start_movements'})
+        self.assertEqual(set(padded) - set(plain), {'start_base_point', 'start_movements'})
         self.assertEqual(set(cone) - set(plain), {'cone_movements'})
         self.assertEqual(set(padded['history'][0]), keys)
         self.assertEqual(cone['history'][0]['g0_reference'], 'cone')
@@ -435,7 +435,7 @@ class TestNewtonKeywords(unittest.TestCase):
                 if layer == 'ragged':
                     want = padded_frames.fv_padded_frame(fvc.t3_orthogonal_representations(old)[0], *TARGET, seed=3)
                 else:
-                    widths = tuple(m.shape[-1] for m in setup.problem.geom.var_masks)
+                    widths = tuple(m.shape[-1] for m in setup.problem.geom.coordinate_masks)
                     want = uniform_padded_frames.ufv_compact_frame(uniform_padded_frames.ufv_padded_frame(
                         ufc.ut3_orthogonal_representations(old)[0], *TARGET, seed=3)[0], widths)
                 got = seen[0]
@@ -1014,14 +1014,15 @@ class TestThePaddedFrameCenters(unittest.TestCase):
         _, _, _, x0 = fit_case('uniform')
         x_old = t3.TuckerTensorTrain.randn(SHAPE, *OLD)
         ux_old = ut3.UniformTuckerTensorTrain.from_t3(x_old, N=8, n=4, r=4)
-        coordinates = ufc.ut3_orthogonal_representations(ux_old.data)[1]
+        old_frame, coordinates = ufc.ut3_orthogonal_representations(ux_old.data)
+        old_masks = umasking.ufv_coordinate_masks(old_frame[5])
         ux0 = ut3.UniformTuckerTensorTrain.from_t3(x0, N=8)
         frame = bgeo.UniformManifoldGeometryOps.from_point(ux0.data).base_point((ux0.data[0], ux0.data[1]))[0]
         V, H = (np.asarray(a) for a in coordinates[:2])
-        ones = umasking.ufv_apply_coordinates_masks((np.ones_like(V), np.ones_like(H)) + tuple(coordinates[2:]))
-        dirty = (V + 1e3 * (1 - np.asarray(ones[0])), H - 1e3 * (1 - np.asarray(ones[1]))) + tuple(coordinates[2:])
-        clean = uniform_padded_frames.ufv_padded_centers(coordinates, frame)
-        got = uniform_padded_frames.ufv_padded_centers(dirty, frame)
+        ones = umasking.ufv_apply_coordinates_masks((np.ones_like(V), np.ones_like(H)), old_frame[4], old_masks)
+        dirty = (V + 1e3 * (1 - np.asarray(ones[0])), H - 1e3 * (1 - np.asarray(ones[1])))
+        clean = uniform_padded_frames.ufv_padded_centers(coordinates, old_masks, frame)
+        got = uniform_padded_frames.ufv_padded_centers(dirty, old_masks, frame)
         for a, b in zip(got, clean):
             self.assertTrue(np.array_equal(a, b))
         self.assertTrue(any(np.any(a) for a in clean))
@@ -1033,7 +1034,8 @@ class TestThePaddedFrameCenters(unittest.TestCase):
         _, _, _, x0 = fit_case('uniform')
         x_old = t3.TuckerTensorTrain.randn(SHAPE, *OLD)
         ux_old = ut3.UniformTuckerTensorTrain.from_t3(x_old, N=8, n=4, r=4)
-        V, H, shape, (down, up, left, right) = ufc.ut3_orthogonal_representations(ux_old.data)[1]
+        old_frame, (V, H) = ufc.ut3_orthogonal_representations(ux_old.data)
+        down, up, left, right = umasking.ufv_coordinate_masks(old_frame[5])
         ux0 = ut3.UniformTuckerTensorTrain.from_t3(x0, N=8)
         frame = bgeo.UniformManifoldGeometryOps.from_point(ux0.data).base_point((ux0.data[0], ux0.data[1]))[0]
         for m in (down, up, left, right):
@@ -1044,7 +1046,7 @@ class TestThePaddedFrameCenters(unittest.TestCase):
         masks2 = (np.asarray(down)[..., pd], np.asarray(up)[..., pu], np.asarray(left)[..., pl],
                   np.asarray(right)[..., pr])
         self.assertFalse(all(np.array_equal(a, b) for a, b in zip(masks2, (down, up, left, right))))
-        want = uniform_padded_frames.ufv_padded_centers((V, H, shape, (down, up, left, right)), frame)
-        got = uniform_padded_frames.ufv_padded_centers((V2, H2, shape, masks2), frame)
+        want = uniform_padded_frames.ufv_padded_centers((V, H), (down, up, left, right), frame)
+        got = uniform_padded_frames.ufv_padded_centers((V2, H2), masks2, frame)
         for a, b in zip(got, want):
             self.assertTrue(np.array_equal(a, b))

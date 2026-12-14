@@ -13,8 +13,8 @@ from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 
 np.random.seed(0)
 x = ut3_constructors.ut3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-frame, v0 = ufv_conversions.ut3_orthogonal_representations(x)
-g = (np.random.randn(*v0[0].shape), np.random.randn(*v0[1].shape)) + v0[2:]
+frame, _ = ufv_conversions.ut3_orthogonal_representations(x)
+g = tuple(np.random.randn(*shape) for shape in ufv_operations.ufv_coordinate_shapes(frame))
 v = utv_operations.utv_orthogonal_gauge_projection(frame, g)  # a gauged tangent vector
 V = ut3_to_dense(utv_operations.utv_to_ut3(frame, v))
 

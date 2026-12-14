@@ -527,7 +527,8 @@ True
 
 Complete program: [modes_backend_uniform_tangent.py](../../examples/howdoi/modes_backend_uniform_tangent.py)
 
-The uniform functions reverse the supercores and the masks:
+The uniform functions reverse the supercores and the frame's masks; the coordinates are read through the reversed
+frame's:
 
 ```python
 import numpy as np
@@ -536,8 +537,8 @@ from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 
 np.random.seed(0)
 x = ut3_constructors.ut3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-frame, v0 = ufv_conversions.ut3_orthogonal_representations(x)
-g = (np.random.randn(*v0[0].shape), np.random.randn(*v0[1].shape)) + v0[2:]
+frame, _ = ufv_conversions.ut3_orthogonal_representations(x)
+g = tuple(np.random.randn(*shape) for shape in ufv_operations.ufv_coordinate_shapes(frame))
 v = utv_operations.utv_orthogonal_gauge_projection(frame, g)  # a gauged tangent vector
 V = ut3_to_dense(utv_operations.utv_to_ut3(frame, v))
 
@@ -634,7 +635,8 @@ Backend, uniform. [`ut3_operations`](#t3toolbox.backend.algebra.ut3_operations):
 [`ut3_to_dense`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_dense).
 [`ufv_operations`](#t3toolbox.backend.algebra.ufv_operations):
 [`ufv_frame_reverse`](#t3toolbox.backend.algebra.ufv_operations.ufv_frame_reverse),
-[`ufv_coordinates_reverse`](#t3toolbox.backend.algebra.ufv_operations.ufv_coordinates_reverse).
+[`ufv_coordinates_reverse`](#t3toolbox.backend.algebra.ufv_operations.ufv_coordinates_reverse),
+[`ufv_coordinate_shapes`](#t3toolbox.backend.algebra.ufv_operations.ufv_coordinate_shapes).
 [`utv_operations`](#t3toolbox.backend.algebra.utv_operations):
 [`utv_oblique_gauge_projection`](#t3toolbox.backend.algebra.utv_operations.utv_oblique_gauge_projection),
 [`utv_gauge_residual`](#t3toolbox.backend.algebra.utv_operations.utv_gauge_residual),

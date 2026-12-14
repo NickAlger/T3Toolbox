@@ -45,7 +45,7 @@ cross-references.
 
 - **Per-axis uniform `sum_stack(axis=)`.** Ragged `sum_stack` takes an axis subset; the uniform twin
   sums the whole stack only. The gap is the mask algebra: a subset sum multiplies ranks by the summed
-  sizes per element while keeping the other stack axes' rank coordinate, so the concat and gappy-mask
+  sizes per element while keeping the other stack axes' rank variation, so the concat and gappy-mask
   machinery of `+` has to be applied along a split into kept and summed axes. Reachable from the
   existing primitives. Meanwhile the ragged detour (`to_t3()` → `sum_stack(axis)` → `from_t3`) or
   unstack and restack covers it; the `sum_stack` docstring states the asymmetry.
@@ -134,7 +134,7 @@ cross-references.
   normalizing to a `None` sentinel. `sharing.canonical_groups` is the named form (it normalizes to
   `()`, which a geometry can store as a field and compare by value). The seven are duplicates, not
   wrong; converting them means touching the SVD layer.
-- **A shared base for the repeated uniform-geometry methods.** `_variations`, `n_stack`, `base_point`
+- **A shared base for the repeated uniform-geometry methods.** `n_stack`, `stack_shape`, `point_data`
   and `inner` are identical across `UniformManifoldGeometryOps` and `UniformCorewiseGeometryOps` (~20
   lines). A mixin would remove the repetition; dataclass inheritance with defaulted fields is finicky
   enough that the duplication is the clearer of the two for now.

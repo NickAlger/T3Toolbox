@@ -16,7 +16,7 @@ b = t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 4, 2), (1, 2, 2, 1))
 ua = t3t.UniformTuckerTensorTrain.from_t3(a)
 uab = t3t.UniformTuckerTensorTrain.stack((ua, t3t.UniformTuckerTensorTrain.from_t3(b, n=ua.n, r=ua.r)))
 frame = t3t.MANIFOLD.base_point(uab).frame                 # C = (2,)
-u = t3t.MANIFOLD.randn(frame, tangent_stack_shape=(4,))  # K = (4,)
+u = t3t.MANIFOLD.randn(frame, tangent_stack_shape=(4,))    # K = (4,)
 U = u.to_dense()
 
 print(u.tangent_stack_shape, u.frame_stack_shape, u.stack_shape)

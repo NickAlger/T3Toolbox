@@ -274,7 +274,7 @@ class TestTheCoreSizesOfTheDirections(unittest.TestCase):
         base = t3m.MANIFOLD.base_point(self.x)
         layouts = {'ragged': (self.x.data, base.frame.data, base.centers)}
         xu = ut3.UniformTuckerTensorTrain.from_t3(self.x, N=6, n=4, r=4)
-        uframe_data, (Vc_sc, Hc_sc, _, _) = ufvc.ut3_orthogonal_representations(xu.data)
+        uframe_data, (Vc_sc, Hc_sc) = ufvc.ut3_orthogonal_representations(xu.data)
         layouts['uniform'] = (xu.data, uframe_data, (Vc_sc, Hc_sc))
         for layout, (point_data, frame_data, centers_data) in layouts.items():
             ww = self.ww if layout == 'ragged' else packing.pack_vectors(self.ww, N=xu.N)   # the uniform calls: packed
@@ -516,8 +516,8 @@ def corrupt_tangent(tangent, frame):
     masks); the real slots unchanged."""
     V, H = tangent.coordinates
     ones = tangent._like((np.ones_like(V), np.ones_like(H)))
-    indicator = common._supercore_real_slots(masking.ufv_apply_coordinates_masks, ones.coordinates,
-                                             (tangent.shape, ones._variations[3]))
+    indicator = common._supercore_real_slots(
+        lambda c: masking.ufv_apply_coordinates_masks(c, tangent.shape, ones._coordinate_masks), ones.coordinates)
     return ubv.UT3Tangent(frame, tuple(a + GARBAGE * (1.0 - i) for a, i in zip(tangent.coordinates, indicator)))
 
 
@@ -736,7 +736,7 @@ class TestTheUniformTwins(unittest.TestCase):
                                 xu, s, cu, self.du.data[:2], sum_over_samples=sos, **kw), Kp)
 
     def test_the_tangent_twins(self):
-        rf, uf, rv, uv = self.rf.data, self.uf.data, self.rv, self.uv._variations
+        rf, uf, rv, uv = self.rf.data, self.uf.data, self.rv, self.uv.coordinates
         for kind in KINDS:
             for order in ORDERS[kind]:
                 kw = order_kw(kind, order)

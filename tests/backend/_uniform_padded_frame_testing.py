@@ -78,7 +78,7 @@ def scatter_frame(rng, F, widths, old_stores=None, groups=(), gappy=True, garbag
 def scatter_coordinates(rng, coordinates, frame, positions, garbage=True):
     """Scatter unstacked ragged coordinates ``(V, H)`` into the uniform layout of ``frame`` (a scattered frame's ``.data``)
     at that scatter's ``positions``: V on the up slots and the shape prefix, H on (left, down, right); finite garbage in
-    every junk entry (or zeros). Returns the coordinates ``.data`` (V, H, shape, the frame's coordinate masks)."""
+    every junk entry (or zeros). Returns the coordinates (V, H), read through the frame's coordinate masks."""
     V, H = coordinates
     pD, pU, pL, pR = positions
     d = len(V)
@@ -88,8 +88,7 @@ def scatter_coordinates(rng, coordinates, frame, positions, garbage=True):
     for i in range(d):
         Vu[i][np.ix_(pU[i], np.arange(V[i].shape[-1]))] = V[i]
         Hu[i][np.ix_(pL[i], pD[i], pR[i + 1])] = H[i]
-    mD, mU, mL, mR = frame[5]
-    return Vu, Hu, frame[4], (mD, mU, mL[:-1], mR[1:])
+    return Vu, Hu
 
 
 def stack_frames(items):

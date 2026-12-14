@@ -681,10 +681,10 @@ print(v.shape, np.allclose(ut3_to_dense(x_again), ut3_to_dense(x)))
 
 point = t3t.MANIFOLD.base_point(ux).frame
 frame = point.data                                     # (down, up, left, right, shape, masks)
-vmasks = ufv_masking.ufv_coordinate_masks(frame[5]) # the coordinates' masks, from the frame's
-u = tuple(t3t.MANIFOLD.randn(point).coordinates) + (frame[4], vmasks)  # (tucker_coordinates, tt_coordinates, shape, masks)
+masks = ufv_masking.ufv_coordinate_masks(frame[5])     # what the coordinates are read through
+u = t3t.MANIFOLD.randn(point).coordinates              # (tucker_coordinates, tt_coordinates)
 
-c = t3_to_vector(ufv_conversions.ut3coordinates_to_t3coordinates(u))
+c = t3_to_vector(ufv_conversions.ut3coordinates_to_t3coordinates(u, frame[4], masks))
 shapes = fv_operations.fv_coordinate_shapes(ufv_conversions.ut3frame_to_t3frame(frame))
 nU, N = u[0].shape[-2:]
 rL, nD, rR = u[1].shape[-3:]
@@ -692,7 +692,7 @@ u_again = ufv_conversions.t3coordinates_to_ut3coordinates(
     fv_operations.fv_coordinates_from_vector(c, shapes), N=N, nD=nD, nU=nU, rL=rL, rR=rR)
 print(c.shape, np.allclose(ut3_to_dense(utv_operations.utv_to_ut3(frame, u_again)),
                            ut3_to_dense(utv_operations.utv_to_ut3(frame, u))))
-print(np.isclose(c @ c, utv_operations.utv_corewise_inner(u, u, 0)))  # 0: no stack axes
+print(np.isclose(c @ c, utv_operations.utv_corewise_inner(u, u, frame[4], masks, 0)))  # 0: no stack axes
 ```
 
 ```text
@@ -774,6 +774,7 @@ Backend: [`t3_conversions`](#t3toolbox.backend.algebra.t3_conversions)
 ([`ut3coordinates_to_t3coordinates`](#t3toolbox.backend.algebra.ufv_conversions.ut3coordinates_to_t3coordinates),
 [`t3coordinates_to_ut3coordinates`](#t3toolbox.backend.algebra.ufv_conversions.t3coordinates_to_ut3coordinates),
 [`ut3frame_to_t3frame`](#t3toolbox.backend.algebra.ufv_conversions.ut3frame_to_t3frame)),
+[`ufv_masking.ufv_coordinate_masks`](#t3toolbox.backend.algebra.ufv_masking.ufv_coordinate_masks),
 [`utv_operations`](#t3toolbox.backend.algebra.utv_operations)
 ([`utv_corewise_inner`](#t3toolbox.backend.algebra.utv_operations.utv_corewise_inner),
 [`utv_to_ut3`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3))

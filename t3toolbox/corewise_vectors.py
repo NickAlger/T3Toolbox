@@ -480,10 +480,9 @@ class _UniformCorewiseCoordinates(common.ExplicitEquality):
         return ufv_masking._masks_over_stack(self.masks.data, tuple(self.masks.data[0].shape[1:-1]), self.stack_shape)
 
     @ft.cached_property
-    def _variations(self) -> typ.Tuple:   # (dB, dG, shape, the slot masks over S), for the backend
-        tkm, ttm = self.masks.data
-        return (self.coordinates[0], self.coordinates[1], self.shape, ufv_masking._masks_over_stack(
-            ufv_masking.ufv_coordinate_masks((tkm, tkm, ttm, ttm)), tuple(tkm.shape[1:-1]), self.stack_shape))
+    def _coordinate_masks(self) -> typ.Tuple:   # the corewise frame's four masks over S, for the backend
+        return ufv_masking._masks_over_stack(ufv_masking.ufv_corewise_coordinate_masks(self.masks.data),
+                                             tuple(self.masks.data[0].shape[1:-1]), self.stack_shape)
 
     def __repr__(self) -> str:
         dB, dG = self.coordinates
@@ -549,7 +548,8 @@ class _UniformCorewiseCoordinates(common.ExplicitEquality):
         return self * (-1.0)
 
     def _coordinate_dot(self, other) -> NDArray:   # the dot of the real entries, shape=stack_shape
-        return utv_operations.utv_corewise_inner(self._variations, other._variations, len(self.stack_shape))
+        return utv_operations.utv_corewise_inner(self.coordinates, other.coordinates, self.shape,
+                                                 self._coordinate_masks, len(self.stack_shape))
 
     def allclose(
             self,

@@ -762,19 +762,19 @@ True
 Complete program: [tangent_vectors_backend_uniform.py](../../examples/howdoi/tangent_vectors_backend_uniform.py)
 
 A uniform frame is `(down, up, left, right, shape, masks)` with four supercores, and uniform
-coordinates are `(tucker_coordinates, tt_coordinates, shape, masks)` with two. The functions are in
-[`ufv_conversions`](#t3toolbox.backend.algebra.ufv_conversions),
+coordinates are two supercores `(tucker_coordinates, tt_coordinates)`, read through the frame's masks. The
+functions are in [`ufv_conversions`](#t3toolbox.backend.algebra.ufv_conversions),
 [`ufv_operations`](#t3toolbox.backend.algebra.ufv_operations) and
 [`utv_operations`](#t3toolbox.backend.algebra.utv_operations). There is no constructor for random
-coordinates: take the coordinates
-[`ut3_orthogonal_representations`](#t3toolbox.backend.algebra.ufv_conversions.ut3_orthogonal_representations)
-returns for their masks, and fill the supercores. The padded entries are ignored, so random values
-there do no harm.
+coordinates: fill supercores of the shapes
+[`ufv_coordinate_shapes`](#t3toolbox.backend.algebra.ufv_operations.ufv_coordinate_shapes) gives. The padded
+entries are ignored, so random values there do no harm.
 
 ```python
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend.algebra import ufv_conversions, ufv_operations, ut3_constructors, ut3_operations, utv_operations
+from t3toolbox.backend.algebra import (ufv_conversions, ufv_masking, ufv_operations, ut3_constructors, ut3_operations,
+                                       utv_operations)
 from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 
 np.random.seed(0)
@@ -782,18 +782,19 @@ x = ut3_constructors.ut3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))  
 y = ut3_constructors.ut3_corewise_randn((10, 11, 12), (2, 3, 2), (1, 2, 2, 1))
 X, Y = ut3_to_dense(x), ut3_to_dense(y)
 
-frame, v = ufv_conversions.ut3_orthogonal_representations(x)
+frame, centers = ufv_conversions.ut3_orthogonal_representations(x)
 print(ufv_operations.ufv_frame_orthogonality_residual(frame) < 1e-12)
-point = ufv_operations.ufv_point_cores(frame, v[:2])  # the point, from its centers (the first two of v)
+point = ufv_operations.ufv_point_cores(frame, centers)  # the point, from its centers
 print(np.allclose(ut3_to_dense(point), X))
-print(ufv_operations.ufv_coordinate_shapes(frame))
+shapes = ufv_operations.ufv_coordinate_shapes(frame)
+print(shapes)
 
 def dense(t):  # the dense tensor of coordinates t at frame
     return ut3_to_dense(utv_operations.utv_to_ut3(frame, t))
 
-g = (np.random.randn(*v[0].shape), np.random.randn(*v[1].shape)) + v[2:]  # not gauged
+g = tuple(np.random.randn(*shape) for shape in shapes)  # not gauged
 u = utv_operations.utv_orthogonal_gauge_projection(frame, g)
-z = (np.zeros_like(v[0]), np.zeros_like(v[1])) + v[2:]
+z = tuple(np.zeros(shape) for shape in shapes)
 U, G = dense(u), dense(g)
 print(utv_operations.utv_gauge_residual(frame, g) > 0.1, utv_operations.utv_gauge_residual(frame, u) < 1e-12)
 print(np.allclose(dense(z), 0.0))
@@ -817,7 +818,7 @@ Project, retract, transport and normalize:
 p = utv_operations.utv_project_ut3_onto_tangent_space(frame, y)
 print(np.isclose(np.sum((Y - dense(p)) * U), 0.0))
 
-x_new = utv_operations.utv_retract(frame, v[:2], (0.1 * u[0], 0.1 * u[1]) + u[2:])  # v[:2]: the centers
+x_new = utv_operations.utv_retract(frame, centers, (0.1 * u[0], 0.1 * u[1]))
 print(x_new[0].shape, x_new[1].shape)
 
 new_frame, _ = ufv_conversions.ut3_orthogonal_representations(x_new)
@@ -825,12 +826,13 @@ u_moved = utv_operations.utv_project_ut3_onto_tangent_space(new_frame, utv_opera
 print(utv_operations.utv_gauge_residual(new_frame, u_moved) < 1e-12)
 
 def randn_gauged():
-    g = (np.random.randn(*v[0].shape), np.random.randn(*v[1].shape)) + v[2:]
+    g = tuple(np.random.randn(*shape) for shape in shapes)
     return utv_operations.utv_orthogonal_gauge_projection(frame, g)
 
-us = utv_operations.utv_stack_tangent_stack([randn_gauged() for _ in range(3)])  # three vectors
-s = utv_operations.utv_corewise_inner(us, us, 1) ** 0.5  # one norm per vector; 1: one stack axis
-ns = (us[0] / s[..., None, None], us[1] / s[..., None, None, None]) + us[2:]
+us = utv_operations.utv_stack_tangent_stack([randn_gauged() for _ in range(3)])  # three vectors, K = (3,)
+masks = ufv_masking.ufv_coordinate_masks_over_stack(frame[5], (), (3,))   # the frame's, over K
+s = utv_operations.utv_corewise_inner(us, us, frame[4], masks, 1) ** 0.5  # one norm per vector; 1: one stack axis
+ns = (us[0] / s[..., None, None], us[1] / s[..., None, None, None])
 print(np.allclose(np.linalg.norm(dense(ns).reshape(3, -1), axis=1), 1.0))
 ```
 
@@ -984,7 +986,8 @@ Backend, uniform. [`ufv_conversions`](#t3toolbox.backend.algebra.ufv_conversions
 [`ufv_frame_orthogonality_residual`](#t3toolbox.backend.algebra.ufv_operations.ufv_frame_orthogonality_residual),
 [`ufv_coordinate_shapes`](#t3toolbox.backend.algebra.ufv_operations.ufv_coordinate_shapes).
 [`ufv_masking`](#t3toolbox.backend.algebra.ufv_masking):
-[`ufv_coordinate_masks`](#t3toolbox.backend.algebra.ufv_masking.ufv_coordinate_masks).
+[`ufv_coordinate_masks`](#t3toolbox.backend.algebra.ufv_masking.ufv_coordinate_masks),
+[`ufv_coordinate_masks_over_stack`](#t3toolbox.backend.algebra.ufv_masking.ufv_coordinate_masks_over_stack).
 [`utv_operations`](#t3toolbox.backend.algebra.utv_operations):
 [`utv_orthogonal_gauge_projection`](#t3toolbox.backend.algebra.utv_operations.utv_orthogonal_gauge_projection),
 [`utv_oblique_gauge_projection`](#t3toolbox.backend.algebra.utv_operations.utv_oblique_gauge_projection),

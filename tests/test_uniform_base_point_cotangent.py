@@ -90,7 +90,7 @@ def _junk_frame(f: ubv.UT3Frame, rng) -> ubv.UT3Frame:
 def _junk_coordinates(frame: ubv.UT3Frame, coordinates, rng):
     V, H = coordinates
     masks = masking.ufv_coordinate_masks_over_stack(frame.masks.data, frame.stack_shape, V.shape[1:-2])
-    real = common._supercore_real_slots(masking.ufv_apply_coordinates_masks, (V, H), (frame.shape, masks))
+    real = common._supercore_real_slots(lambda c: masking.ufv_apply_coordinates_masks(c, frame.shape, masks), (V, H))
     return _junk_where(real, (V, H), rng)
 
 
@@ -293,7 +293,8 @@ class TestTangent(unittest.TestCase):
         self.assertEqual(v.stack_shape, (3, 2))
         self.assertTrue(np.all(v.is_gauged()))
         self.assertFalse(np.any(M.randn(up.frame, (3,), entrywise=True).is_gauged()))
-        real = common._supercore_real_slots(masking.ufv_apply_coordinates_masks, v.coordinates, v._variations[2:])
+        real = common._supercore_real_slots(
+            lambda c: masking.ufv_apply_coordinates_masks(c, v.frame.shape, v._coordinate_masks), v.coordinates)
         np.random.seed(5)
         zero = M.randn(up.frame, (3,))
         np.random.seed(5)

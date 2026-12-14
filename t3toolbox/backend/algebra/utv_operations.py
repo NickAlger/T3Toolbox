@@ -4,8 +4,9 @@
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
 """Stateless tangent-stack reshuffles for the uniform tangent layer (UT3Tangent).
 
-The uniform mirror of the ragged ``tv_operations`` stack/unstack helpers, for the ``.data`` layout
-``(*supercores, shape, masks)`` with a leading mode index ``d`` and the stack at axes ``1 ..``. A uniform
+The uniform mirror of the ragged ``tv_operations`` stack/unstack helpers, for a frame's ``.data``
+``(*supercores, shape, masks)`` and bare coordinates ``(V, H)``, each with a leading mode index ``d`` and the stack
+at axes ``1 ..``. The coordinates carry no masks: they are read through the frame's. A uniform
 tangent's coordinates carry the full ``K + C`` stack (tangent stack ``K`` outermost, frame stack ``C``
 inner); the frame carries only ``C``. These functions split that stack into a Python tree of per-element
 objects and recombine -- a tree<->array conversion, NOT an axis permutation of the supercores. They are
@@ -61,40 +62,40 @@ __all__ = [
 
 def _tangent_stack_split(
         frame_data,        # (down, up, left, right, shape, masks), each supercore stack = C
-        coordinates_data,  # (tkv, ttv, shape, masks),             each supercore stack = K + C
+        coordinates,       # (V, H),                                each supercore stack = K + C
 ) -> typ.Tuple[int, int]:  # (|K|, |C|)
-    """Recover the tangent / frame stack split (|K|, |C|) from a (frame, coordinates) ``.data`` pair.
+    """Recover the tangent / frame stack split (|K|, |C|) from a frame ``.data`` and coordinates at it.
 
     The frame supercores carry only the frame stack ``C`` (down: ``(d,)+C+(nD, N)``); the coordinate supercores
     carry the full ``K + C`` (tucker coordinate: ``(d,)+K+C+(nU, N)``). So ``|C|`` comes from a frame core
     and ``|K|`` is the remainder.
     """
     n_frame = frame_data[0].ndim - 3       # |C|   (down supercore: (d,) + C + (nD, N))
-    n_full = coordinates_data[0].ndim - 3  # |K+C| (tucker coordinate: (d,) + K + C + (nU, N))
+    n_full = coordinates[0].ndim - 3       # |K+C| (tucker coordinate: (d,) + K + C + (nU, N))
     return n_full - n_frame, n_frame
 
 
 def _pair_leaves(frame_tree, coordinates_tree, n_frame): # mirror tv_operations._pair_frame_leaves
-    """Pair a frame-data tree and a coordinates-data tree (same ``C``-shaped outer structure, ``n_frame``
-    levels deep) leaf-by-leaf into one tree of ``(frame_data, coordinates_data)`` pairs. NOT a
-    :py:func:`stacking.tree_zip`: the data-tuple leaves are themselves sequences (and carry the int-tuple
+    """Pair a frame-data tree and a coordinates tree (same ``C``-shaped outer structure, ``n_frame``
+    levels deep) leaf-by-leaf into one tree of ``(frame_data, (V, H))`` pairs. NOT a
+    :py:func:`stacking.tree_zip`: the leaves are themselves sequences (a frame's carries the int-tuple
     ``shape``), so a generic zip would recurse into them -- we stop at the known frame depth ``n_frame``."""
     if n_frame == 0:
-        return (frame_tree, coordinates_tree) # both are single .data tuples -> one pair
+        return (frame_tree, coordinates_tree) # a frame .data and a (V, H) -> one pair
     return tuple(_pair_leaves(b, v, n_frame - 1) for b, v in zip(frame_tree, coordinates_tree))
 
 
 def _unpair_leaves(paired_tree, n_frame):  # inverse of _pair_leaves
-    """Split a ``C``-shaped tree of ``(frame_data, coordinates_data)`` pairs back into
+    """Split a ``C``-shaped tree of ``(frame_data, (V, H))`` pairs back into
     ``(frame_tree, coordinates_tree)``."""
     if n_frame == 0:
-        return paired_tree  # already a single (frame_data, coordinates_data) pair
+        return paired_tree  # already a single (frame_data, (V, H)) pair
     split = [_unpair_leaves(p, n_frame - 1) for p in paired_tree]
     return tuple(s[0] for s in split), tuple(s[1] for s in split)
 
 
-def _depth_to_pair(paired_tree) -> int:  # |C|: nesting levels above a (frame_data, coordinates_data) leaf
-    """Count the nesting depth of a ``C``-shaped tree of ``(frame_data, coordinates_data)`` pairs without
+def _depth_to_pair(paired_tree) -> int:  # |C|: nesting levels above a (frame_data, (V, H)) leaf
+    """Count the nesting depth of a ``C``-shaped tree of ``(frame_data, (V, H))`` pairs without
     recursing into the data tuples (whose int-tuple ``shape`` would fool :py:func:`stacking.tree_depth`).
     A leaf pair is reached when ``node[0][0]`` -- the first frame supercore of ``frame_data`` -- is an
     ndarray; until then ``node[0]`` is a subtree."""
@@ -105,49 +106,49 @@ def _depth_to_pair(paired_tree) -> int:  # |C|: nesting levels above a (frame_da
 
 
 def utv_unstack_tangent_stack(
-        frame_data,        # frame .data,      supercore stack = C
-        coordinates_data,  # coordinates .data, supercore stack = K + C
-):  # -> array-like tree (shape K) of coordinates .data tuples (each stack = C)
-    """Peel the tangent stack ``K`` off the coordinates, returning a ``K``-shaped tree of coordinate-``.data``.
+        frame_data,                                # frame .data, supercore stack = C
+        coordinates:  typ.Tuple[NDArray, NDArray], # (V, H), supercore stack = K + C
+):  # -> array-like tree (shape K) of (V, H) pairs (each stack = C)
+    """Peel the tangent stack ``K`` off the coordinates, returning a ``K``-shaped tree of ``(V, H)`` pairs.
 
     The frame is shared across ``K``, so the frame is untouched (the caller pairs the same frame with every
     leaf). Inverse of :py:func:`utv_stack_tangent_stack`."""
-    n_tangent, _ = _tangent_stack_split(frame_data, coordinates_data)
-    return ufv_operations.ufv_unstack_axes(coordinates_data, 2, range(1, 1 + n_tangent))
+    n_tangent, _ = _tangent_stack_split(frame_data, coordinates)
+    return stacking.unstack(tuple(coordinates), axes=tuple(range(1, 1 + n_tangent)))
 
 
 def utv_stack_tangent_stack(
-        coordinates_tree,  # array-like tree (shape K) of coordinates .data tuples (each stack = C)
-):  # -> coordinates .data tuple (stack = K + C)
-    """Stack a ``K``-shaped tree of coordinate-``.data`` over the tangent stack ``K`` (outermost; ``C`` stays
+        coordinates_tree,  # array-like tree (shape K) of (V, H) pairs (each stack = C)
+) -> typ.Tuple[NDArray, NDArray]:  # (V, H), stack = K + C
+    """Stack a ``K``-shaped tree of ``(V, H)`` pairs over the tangent stack ``K`` (outermost; ``C`` stays
     inner). Inverse of :py:func:`utv_unstack_tangent_stack`. The leaves share one frame, so ranks are uniform
-    across ``K`` (the masks, constant along ``K``, just replicate)."""
-    return ufv_operations.ufv_stack(coordinates_tree, 2)
+    across ``K``."""
+    n_tangent = stacking.tree_depth(coordinates_tree) - 1   # minus the (V, H) leaf level
+    return tuple(stacking.stack(coordinates_tree, tuple(range(1, 1 + n_tangent))))
 
 
 def utv_unstack_frame_stack(
-        frame_data,        # frame .data,      supercore stack = C
-        coordinates_data,  # coordinates .data, supercore stack = K + C
-):  # -> array-like tree (shape C) of (frame_data, coordinates_data) pairs
+        frame_data,                                # frame .data, supercore stack = C
+        coordinates:  typ.Tuple[NDArray, NDArray], # (V, H), supercore stack = K + C
+):  # -> array-like tree (shape C) of (frame_data, (V, H)) pairs
     """Peel the frame stack ``C`` off both the frame and the coordinates, returning a ``C``-shaped tree whose
-    leaves are ``(frame_data, coordinates_data)`` pairs -- one single-base-point tangent per leaf.
+    leaves are ``(frame_data, (V, H))`` pairs -- one single-base-point tangent per leaf.
 
-    Each frame-``.data`` leaf has stack ``()`` (a single frame); each coordinates-``.data`` leaf has stack
+    Each frame-``.data`` leaf has stack ``()`` (a single frame); each ``(V, H)`` leaf has stack
     ``K``. The frame stack is the *inner* part of the ``K + C`` coordinate stack, so it is peeled from the
     interior axes ``1+|K| .. 1+|K|+|C|`` of the coordinate supercores; the frame's whole stack is ``C``. The
     leaves are paired for you (a plain :py:func:`stacking.tree_zip` would recurse into the data tuples).
     Inverse of :py:func:`utv_stack_frame_stack`."""
-    n_tangent, n_frame = _tangent_stack_split(frame_data, coordinates_data)
+    n_tangent, n_frame = _tangent_stack_split(frame_data, coordinates)
     frame_tree = ufv_operations.ufv_unstack(frame_data, 4)  # frame stack is all C
-    coordinates_tree = ufv_operations.ufv_unstack_axes(coordinates_data, 2,
-                                                      range(1 + n_tangent, 1 + n_tangent + n_frame))
+    coordinates_tree = stacking.unstack(tuple(coordinates), axes=tuple(range(1 + n_tangent, 1 + n_tangent + n_frame)))
     return _pair_leaves(frame_tree, coordinates_tree, n_frame)
 
 
 def utv_stack_frame_stack(
-        paired_tree,  # array-like tree (shape C) of (frame_data, coordinates_data) pairs
-):  # -> (frame_data [stack C], coordinates_data [stack K + C])
-    """Stack a ``C``-shaped tree of ``(frame_data, coordinates_data)`` pairs over the frame stack ``C``.
+        paired_tree,  # array-like tree (shape C) of (frame_data, (V, H)) pairs
+):  # -> (frame_data [stack C], (V, H) [stack K + C])
+    """Stack a ``C``-shaped tree of ``(frame_data, (V, H))`` pairs over the frame stack ``C``.
 
     The frame stack is placed *innermost* (the coordinate stack becomes ``K + C``), matching the frame-inner
     convention. Frames of DIFFERENT ranks stack into one batch (varying-``C`` -- the per-element masks just
@@ -156,23 +157,21 @@ def utv_stack_frame_stack(
     n_frame = _depth_to_pair(paired_tree)
     frame_tree, coordinates_tree = _unpair_leaves(paired_tree, n_frame)
     frame_data = ufv_operations.ufv_stack(frame_tree, 4)                 # C at axes 1.. (frame stack = C)
-    n_tangent = ufv_operations._first_data_leaf(coordinates_tree)[0].ndim - 3 # |K| of a coordinates leaf
-    coordinates_data = ufv_operations.ufv_stack_axes(coordinates_tree, 2, axes_start=1 + n_tangent) # C after K
-    return frame_data, coordinates_data
+    n_tangent = ufv_operations._first_data_leaf(coordinates_tree)[0].ndim - 3 # |K| of a (V, H) leaf
+    axes = tuple(range(1 + n_tangent, 1 + n_tangent + n_frame))              # C after K
+    coordinates = tuple(stacking.stack(coordinates_tree, axes))
+    return frame_data, coordinates
 
 
 def utv_sum_tangent_stack(
-        coordinates_data,        # coordinates .data, supercore stack = K + C
-        n_tangent:   int,        # |K|
-        axis:        typ.Optional[int] = None,  # 0-based index WITHIN K (None = the whole tangent stack)
-):  # -> coordinates .data with the summed K axes removed (stack = C, or K-with-one-axis-removed)
+        coordinates:  typ.Tuple[NDArray, NDArray],  # (V, H), supercore stack = K + C
+        n_tangent:    int,                          # |K|
+        axis:         typ.Optional[int] = None,     # 0-based index WITHIN K (None = the whole tangent stack)
+) -> typ.Tuple[NDArray, NDArray]:                   # (V, H) with the summed K axes removed (stack = C, or K less one axis)
     """Sum the coordinates over the tangent stack ``K`` (a batch of tangents at one frame -> their sum;
-    corewise == the tangent sum, by linearity). The frame stack ``C`` is preserved.
-
-    The supercores sum via ``xnp``; the masks **OR** over the same axes (host ``np``). Because a ``K`` stack
-    shares one frame, its masks are constant along ``K``, so the OR is a no-op (the summed tangent carries
-    the frame's gauge masks) -- but it is the correct reduction in general. ``axis`` indexes within ``K``."""
-    tkv, ttv, shape, masks = coordinates_data
+    corewise == the tangent sum, by linearity). The frame stack ``C`` is preserved, and with it the frame: a
+    ``K`` stack shares one frame, so the sum is read through the same masks. ``axis`` indexes within ``K``."""
+    tkv, ttv = coordinates
     xnp, _, _ = get_backend(True, tree_contains_jax((tkv, ttv)))
 
     if axis is None:
@@ -185,14 +184,13 @@ def utv_sum_tangent_stack(
         k_axes = (1 + axis % n_tangent,)
     new_tkv = xnp.sum(tkv, axis=k_axes)
     new_ttv = xnp.sum(ttv, axis=k_axes)
-    new_masks = tuple(np.any(m, axis=k_axes) for m in masks)   # host np: OR the real slots over K
-    return new_tkv, new_ttv, shape, new_masks
+    return new_tkv, new_ttv
 
 
 def utv_to_ut3(
-        frame_data,       # UT3Frame .data:      (down, up, left, right, shape, (4 masks)),  supercore stack = C
-        coordinates_data, # uniform coordinates .data: (tkv, ttv, shape, (4 masks)),              supercore stack = K + C
-        shared_data: typ.Optional['sharing_module.SharedFrameData'] = None,  # tied embedding (SF-T3)
+        frame_data,                                                           # UT3Frame .data, stack = C
+        coordinates:  typ.Tuple[NDArray, NDArray],                            # (V, H), supercore stack = K + C
+        shared_data:  typ.Optional['sharing_module.SharedFrameData'] = None,  # tied embedding (SF-T3)
 ):  # -> doubled-rank UniformTuckerTensorTrain .data: (tucker_supercore, tt_supercore, shape, (tucker_mask, tt_mask))
     """Doubled-rank uniform Tucker tensor train representing a uniform frame-coordinates tangent vector.
 
@@ -206,8 +204,8 @@ def utv_to_ut3(
     ``left_ext = [var_left, ones]`` and ``right_ext = [ones, var_right]``.
 
     Stack-aware: the coordinate supercores carry ``K + C``; the frame supercores (stack ``C``) are broadcast
-    up to ``K + C`` (mirror ragged ``bcast``), and the masks (host numpy, carrying ``K + C`` already from
-    the coordinates) are concatenated on the host. The result is a new tensor, masked with the doubled masks.
+    up to ``K + C`` (mirror ragged ``bcast``), and so are the frame's masks (host numpy; the coordinates' masks are
+    the frame's gauge-shifted ones over ``K``), which are concatenated on the host. The result is a new tensor, masked with the doubled masks.
     For the point plus the tangent, add ``Hc[d-1]`` to the last TT slice of the coordinates first, slice by slice:
     ``ttv[-1] + Hc[-1]`` broadcasts over the tangent stack ``K``, where adding whole supercores would not.
 
@@ -218,9 +216,10 @@ def utv_to_ut3(
     center core ``H_i`` replaces ``U_i`` (an exact rewrite of each Tucker term). ``Ddot`` has the DOWN
     width, so the coordinate block is rebuilt at height ``nD``: singleton slices zero-pad from ``nU``
     (block masks pad with False); group block masks are the frame's DOWN mask."""
-    down_sc, up_sc, left_sc, right_sc, shape, _base_masks = frame_data
-    tkv, ttv, _shape_v, var_masks = coordinates_data
-    var_down_mask, var_up_mask, var_left_mask, var_right_mask = var_masks
+    down_sc, up_sc, left_sc, right_sc, shape, frame_masks = frame_data
+    tkv, ttv = coordinates
+    var_down_mask, var_up_mask, var_left_mask, var_right_mask = ufv_masking.ufv_coordinate_masks_over_stack(
+        frame_masks, down_sc.shape[1:-2], tkv.shape[1:-2])
 
     use_jax = tree_contains_jax((down_sc, up_sc, left_sc, right_sc, tkv, ttv))
     xnp, _, _ = get_backend(True, use_jax)
@@ -330,13 +329,13 @@ def utv_to_ut3(
 
 
 def utv_retract(
-        frame_data,       # UT3Frame .data:      supercore stack = C
-        centers:          typ.Tuple[
-            NDArray,      # Vc_sc, the Tucker centers. (d,)+C+(nU, N)
-            NDArray,      # Hc_sc, the TT centers.     (d,)+C+(rL, nD, rR)
+        frame_data,                                                           # UT3Frame .data, supercore stack = C
+        centers:      typ.Tuple[
+            NDArray,                                                          # Vc_sc, the Tucker centers. (d,)+C+(nU, N)
+            NDArray,                                                          # Hc_sc, the TT centers.     (d,)+C+(rL, nD, rR)
         ],
-        coordinates_data, # uniform coordinates .data: supercore stack = K + C
-        shared_data: typ.Optional['sharing_module.SharedFrameData'] = None,  # tied retraction (SF-T3)
+        coordinates:  typ.Tuple[NDArray, NDArray],                            # (V, H), supercore stack = K + C
+        shared_data:  typ.Optional['sharing_module.SharedFrameData'] = None,  # tied retraction (SF-T3)
 ):  # -> retracted UniformTuckerTensorTrain .data (at the point's ranks; stack = K + C)
     """The uniform twin of :py:func:`~t3toolbox.backend.algebra.tv_operations.tv_retract`: ``x + v`` truncated back
     to the point's ranks.
@@ -356,7 +355,7 @@ def utv_retract(
     With ``shared_data``, the SF-T3 tied retraction (mirroring ragged ``tv_retract``): the TIED
     doubled-rank embedding (:py:func:`utv_to_ut3` with ``shared_data``) followed by the GROUPED
     mask-truncated SVD (``ut3svd(sharing=...)``), so the retracted point's factors stay exactly tied."""
-    doubled = utv_to_ut3(frame_data, _add_point_coordinates(centers, coordinates_data),
+    doubled = utv_to_ut3(frame_data, _add_point_coordinates(centers, coordinates),
                          shared_data=shared_data)    # .data, stack K + C
     ss = doubled[0].shape[1:-2]                       # K + C (the shifted UT3 stack)
     C = frame_data[0].shape[1:-2]                     # C (the frame stack)
@@ -387,29 +386,32 @@ def _add_point_coordinates(
             NDArray,      # Vc_sc, the Tucker centers. (d,)+C+(nU, N)
             NDArray,      # Hc_sc, the TT centers.     (d,)+C+(rL, nD, rR)
         ],
-        coordinates_data,  # (tkv, ttv) or (tkv, ttv, shape, masks): supercore stack = K + C
-):  # -> coordinates_data with Hc[d-1] added to the last TT slice; the rest as given
+        coordinates:      typ.Tuple[NDArray, NDArray],  # (V, H), supercore stack = K + C
+) -> typ.Tuple[NDArray, NDArray]:                   # (V, H) with Hc[d-1] added to the last TT slice
     """The coordinates of ``v + x``: ``Hc[d-1]`` added to the last TT slice, over any tangent stack ``K``. The
     centers have no ``K`` axes, so they are added slice by slice: adding whole supercores would line the leading
     ``d`` axis of the centers up with ``K``."""
-    tkv, ttv = coordinates_data[0], coordinates_data[1]
+    tkv, ttv = coordinates
     xnp, _, _ = get_backend(True, tree_contains_jax((ttv, centers[1])))
     last = ttv[-1] + centers[1][-1]                   # K+C + C: C innermost, so the center broadcasts over K
-    return (tkv, xnp.concatenate([ttv[:-1], last[None]], axis=0)) + tuple(coordinates_data[2:])
+    return tkv, xnp.concatenate([ttv[:-1], last[None]], axis=0)
 
 
 def utv_corewise_inner(
-        coordinates_a: typ.Tuple,  # uniform coordinates .data: (tkv, ttv, shape, masks), supercore stack = K + C
-        coordinates_b: typ.Tuple,  # uniform coordinates .data: same structure as coordinates_a
-        n_stack:       int,        # number of leading stack axes (K + C) to keep; 0 -> a single scalar
-) -> NDArray:                      # coordinate inner product, shape = stack_shape[:n_stack] (scalar if n_stack==0)
+        coordinates_a:  typ.Tuple[NDArray, NDArray],  # (V, H), supercore stack = K + C
+        coordinates_b:  typ.Tuple[NDArray, NDArray],  # (V, H), the same shapes
+        shape:          typ.Sequence[int],            # (N0,...,N(d-1))
+        masks:          typ.Tuple,                    # (down, up, left, right) of the legs, each (d,)+K+C+(size,); HOST
+        n_stack:        int,                          # number of leading stack axes (K + C) to keep; 0 -> a scalar
+) -> NDArray:                                         # coordinate inner product, shape=(K+C)[:n_stack]
     """The raw coordinate (corewise) inner product of two uniform tangents' coordinates -- mask-applied and
     stack-keeping; **not** the Hilbert-Schmidt metric.
 
     The raw-tuple backend twin of
     :py:meth:`UT3Tangent.coordinate_dot <t3toolbox.uniform_tangent_vectors.UT3Tangent.coordinate_dot>`
-    (which delegates here). Masks both coordinate supercores once (each by its own masks -- so the garbage
-    padding is zeroed, never summed into the dot), then sums the elementwise product over the leading mode
+    (which delegates here). Masks both coordinate supercores once (by ``masks``, the masks of their legs -- at a
+    frame its gauge-shifted masks over ``K``, :py:func:`~t3toolbox.backend.algebra.ufv_masking.ufv_coordinate_masks_over_stack`;
+    so the garbage padding is zeroed, never summed into the dot), then sums the elementwise product over the leading mode
     index ``d`` and the trailing core axes, **keeping the first** ``n_stack`` **stack axes** (one dot per
     stacked tangent). Pass ``n_stack = len(stack_shape)`` to keep the whole ``K + C`` stack, or
     ``n_stack = 0`` to collapse to a single scalar -- the unstacked optimizer's coordinate ``⟨·,·⟩``, the
@@ -418,9 +420,9 @@ def utv_corewise_inner(
     """
     use_jax = tree_contains_jax((coordinates_a[0], coordinates_a[1], coordinates_b[0], coordinates_b[1]))
     xnp, _, _ = get_backend(True, use_jax)
-    def masked(v):   # (tkv, ttv) masked by its own masks (stack = K + C)
-        real = _supercore_real_slots(ufv_masking.ufv_apply_coordinates_masks, v[:2], v[2:])
-        return tuple(xnp.where(m, sc, xnp.zeros((), dtype=sc.dtype)) for sc, m in zip(v[:2], real))
+    def masked(v):   # (tkv, ttv) masked (stack = K + C)
+        real = _supercore_real_slots(lambda c: ufv_masking.ufv_apply_coordinates_masks(c, shape, masks), v)
+        return tuple(xnp.where(m, sc, xnp.zeros((), dtype=sc.dtype)) for sc, m in zip(v, real))
     masked_a, masked_b = masked(coordinates_a), masked(coordinates_b)
     total = 0.0
     for sa, sb in zip(masked_a, masked_b):
@@ -429,22 +431,22 @@ def utv_corewise_inner(
 
 
 def utv_orthogonal_gauge_projection(
-        frame_data,       # UT3Frame .data
-        coordinates_data, # uniform coordinates .data
-        shared_data: typ.Optional['sharing_module.SharedFrameData'] = None,  # tied post-pass (SF-T3)
+        frame_data,                                                              # UT3Frame .data, stack = C
+        coordinates:     typ.Tuple[NDArray, NDArray],                            # (V, H), stack = K + C
+        shared_data:     typ.Optional['sharing_module.SharedFrameData'] = None,  # tied post-pass (SF-T3)
         left_boundary:   typ.Union[None, typ.Literal['ones']] = 'ones',
         right_boundary:  typ.Union[None, typ.Literal['ones']] = 'ones',
-        who:             typ.Optional[str] = None,                       # the caller named in an error; None: this function
-):  # -> gauged coordinates .data (same masks; the tangent VECTOR changes)
+        who:             typ.Optional[str] = None,                               # the caller named in an error; None: this function
+) -> typ.Tuple[NDArray, NDArray]:                                                # gauged (V, H); the tangent VECTOR changes
     """Orthogonally project the coordinates onto the gauge-satisfying subspace (the uniform mirror of
     :py:func:`tv_operations.tv_orthogonal_gauge_projection`). Removes the component of each Tucker
     coordinate parallel to its down-core ``D`` and of each left-interior TT coordinate parallel to its
     left-core ``L``, which enforces the gauge conditions. The
     represented tangent vector CHANGES (orthogonal, not oblique).
 
-    Mask-once up front (the frame and coordinate padding zeroed), then mask-agnostic einsums vectorized over
-    the leading mode axis ``d`` (a per-core *map*); the last TT coordinate is left unchanged (the ``[:-1]``
-    boundary). The output carries the coordinate's masks unchanged (gauge preserves the rank structure).
+    Mask-once up front (the frame and coordinate padding zeroed, the coordinates through the frame's masks), then
+    mask-agnostic einsums vectorized over the leading mode axis ``d`` (a per-core *map*); the last TT coordinate is
+    left unchanged (the ``[:-1]`` boundary). The output is at the same frame (gauge preserves the rank structure).
 
     With ``shared_data`` (the frame's uniform SF-T3 companion,
     :py:func:`~t3toolbox.backend.algebra.sharing.ufv_shared_frame_data`), the tied post-pass fires after the
@@ -452,14 +454,22 @@ def utv_orthogonal_gauge_projection(
     leg must be open or of size 1 (:py:func:`~t3toolbox.backend.algebra.fv_operations.fv_require_legs_open_or_size_one`)."""
     fv_operations.fv_require_legs_open_or_size_one(frame_data, left_boundary, right_boundary,
                                                    who or 'utv_orthogonal_gauge_projection')
-    return _orthogonal_gauge_projection(frame_data, coordinates_data, shared_data)
+    return _orthogonal_gauge_projection(frame_data, coordinates, shared_data)
 
 
-def _orthogonal_gauge_projection(frame_data, coordinates_data, shared_data):
+def _coordinate_masks_at(
+        frame_data,                                 # UT3Frame .data, stack = C
+        coordinates:  typ.Tuple[NDArray, NDArray],  # (V, H), stack = K + C
+) -> typ.Tuple:                                     # the frame's gauge-shifted masks over K + C; HOST
+    return ufv_masking.ufv_coordinate_masks_over_stack(frame_data[5], frame_data[0].shape[1:-2],
+                                                       coordinates[0].shape[1:-2])
+
+
+def _orthogonal_gauge_projection(frame_data, coordinates, shared_data):
     """:py:func:`utv_orthogonal_gauge_projection` after its check of the boundary legs."""
     down_sc, _up, left_sc, _right = ufv_masking.ufv_apply_frame_masks(frame_data)
-    tkv, ttv = ufv_masking.ufv_apply_coordinates_masks(coordinates_data)
-    _tkv0, _ttv0, shape, masks = coordinates_data
+    shape, masks = frame_data[4], _coordinate_masks_at(frame_data, coordinates)
+    tkv, ttv = ufv_masking.ufv_apply_coordinates_masks(coordinates, shape, masks)
     xnp, _, _ = get_backend(True, tree_contains_jax((down_sc, left_sc, tkv, ttv)))
 
     # TT coordinates: remove the L-parallel component (vectorized over d); keep the last core unchanged.
@@ -472,8 +482,8 @@ def _orthogonal_gauge_projection(frame_data, coordinates_data, shared_data):
     new_tkv = tkv - xnp.einsum('d...jk,d...ko->d...jo', gram_tk, down_sc)
 
     if shared_data is not None and sharing_module.nontrivial_groups(shared_data.groups):
-        return sharing_module.ufv_share_tucker_coordinates((new_tkv, new_ttv, shape, masks), shared_data)
-    return new_tkv, new_ttv, shape, masks
+        return sharing_module.ufv_share_tucker_coordinates((new_tkv, new_ttv), shape, masks, shared_data)
+    return new_tkv, new_ttv
 
 
 def _utv_oblique_gauge_step(
@@ -491,12 +501,12 @@ def _utv_oblique_gauge_step(
 
 
 def utv_oblique_gauge_projection(
-        frame_data,       # UT3Frame .data
-        coordinates_data, # uniform coordinates .data
+        frame_data,                                                      # UT3Frame .data, stack = C
+        coordinates:     typ.Tuple[NDArray, NDArray],                    # (V, H), stack = K + C
         left_boundary:   typ.Union[None, typ.Literal['ones']] = 'ones',
         right_boundary:  typ.Union[None, typ.Literal['ones']] = 'ones',
         who:             typ.Optional[str] = None,                       # the caller named in an error; None: this function
-):  # -> gauged coordinates .data (same masks; the tangent VECTOR is PRESERVED)
+) -> typ.Tuple[NDArray, NDArray]:                                        # gauged (V, H); the tangent VECTOR is PRESERVED
     """Project the coordinates onto the gauge-satisfying subspace while PRESERVING the tangent vector (the
     uniform mirror of :py:func:`tv_operations.tv_oblique_gauge_projection`). The Tucker perturbation is
     made perpendicular to ``D`` (compensating through the up core ``U``), then the TT coordinates are made
@@ -510,8 +520,8 @@ def utv_oblique_gauge_projection(
     fv_operations.fv_require_legs_open_or_size_one(frame_data, left_boundary, right_boundary,
                                                    who or 'utv_oblique_gauge_projection')
     down_sc, up_sc, left_sc, right_sc = ufv_masking.ufv_apply_frame_masks(frame_data)
-    tkv, ttv = ufv_masking.ufv_apply_coordinates_masks(coordinates_data)
-    _tkv0, _ttv0, shape, masks = coordinates_data
+    tkv, ttv = ufv_masking.ufv_apply_coordinates_masks(coordinates, frame_data[4],
+                                                       _coordinate_masks_at(frame_data, coordinates))
     xnp, _, xscan = get_backend(True, tree_contains_jax((down_sc, up_sc, left_sc, right_sc, tkv, ttv)))
 
     # Make Tucker coordinates perpendicular to D; compensate through the up core U (vectorized over d).
@@ -529,18 +539,18 @@ def utv_oblique_gauge_projection(
     _, (proj_stack, H_stack) = xscan(_utv_oblique_gauge_step, xnp.zeros(ss + (rL, rR)), (left_sc, right_sc, ttv))
     new_ttv = xnp.concatenate([proj_stack[:-1], H_stack[-1:]], axis=0)         # last core: un-projected
 
-    return new_tkv, new_ttv, shape, masks
+    return new_tkv, new_ttv
 
 
 def utv_gauge_residual(
-        frame_data,       # UT3Frame .data
-        coordinates_data, # uniform coordinates .data
+        frame_data,                                                      # UT3Frame .data, stack = C
+        coordinates:     typ.Tuple[NDArray, NDArray],                    # (V, H), stack = K + C
 
-        scale:  typ.Optional[NDArray] = None,  # operand scale, broadcastable to K+C (trailing axes), >= 0; None = own norm
+        scale:           typ.Optional[NDArray] = None,                   # operand scale, broadcastable to K+C (trailing axes), >= 0; None = own norm
         left_boundary:   typ.Union[None, typ.Literal['ones']] = 'ones',
         right_boundary:  typ.Union[None, typ.Literal['ones']] = 'ones',
         who:             typ.Optional[str] = None,                       # the caller named in an error; None: this function
-) -> NDArray:  # shape = coordinate stack (K+C); per stack element (scalar/0-d when unstacked)
+) -> NDArray:                                                            # shape = coordinate stack (K+C); per stack element (scalar/0-d when unstacked)
     """Max violation of the gauge conditions for a uniform tangent vector, **per stack element** (the
     uniform mirror of :py:func:`tv_operations.tv_gauge_residual`).
 
@@ -561,7 +571,8 @@ def utv_gauge_residual(
     fv_operations.fv_require_legs_open_or_size_one(frame_data, left_boundary, right_boundary,
                                                    who or 'utv_gauge_residual')
     down_sc, _up, left_sc, _right = ufv_masking.ufv_apply_frame_masks(frame_data)
-    tkv, ttv = ufv_masking.ufv_apply_coordinates_masks(coordinates_data)
+    tkv, ttv = ufv_masking.ufv_apply_coordinates_masks(coordinates, frame_data[4],
+                                                       _coordinate_masks_at(frame_data, coordinates))
     xnp, _, _ = get_backend(True, tree_contains_jax((down_sc, left_sc, tkv, ttv, scale)))
 
     g_tk = xnp.einsum('d...ia,d...ja->d...ij', down_sc, tkv)                   # D V^T,         (d,)+stack+(nD, nU)
@@ -582,14 +593,14 @@ def utv_gauge_residual(
 
 
 def utv_project_ut3_onto_tangent_space(
-        frame_data,  # UT3Frame .data (an orthogonal frame), supercore stack = C
-        x_data,      # UniformTuckerTensorTrain .data to project, supercore stack = K + C (K tangents at the frame)
+        frame_data,                                                              # UT3Frame .data (an orthogonal frame), supercore stack = C
+        x_data,                                                                  # UniformTuckerTensorTrain .data to project, supercore stack = K + C (K tangents at the frame)
 
-        shared_data: typ.Optional['sharing_module.SharedFrameData'] = None,  # tied post-pass (SF-T3)
+        shared_data:     typ.Optional['sharing_module.SharedFrameData'] = None,  # tied post-pass (SF-T3)
         left_boundary:   typ.Union[None, typ.Literal['ones']] = 'ones',
         right_boundary:  typ.Union[None, typ.Literal['ones']] = 'ones',
-        who:             typ.Optional[str] = None,                       # the caller named in an error; None: this function
-):  # -> gauged coordinates .data (the orthogonal projection of x onto the tangent space at the frame); stack K + C
+        who:             typ.Optional[str] = None,                               # the caller named in an error; None: this function
+) -> typ.Tuple[NDArray, NDArray]:                                                # gauged (V, H): the orthogonal projection of x onto the tangent space; stack K + C
     """Orthogonal projection of a uniform Tucker tensor train onto the tangent space at an orthogonal frame
     (the uniform mirror of :py:func:`tv_operations.tv_project_t3_onto_tangent_space`). Returns gauged
     coordinates representing the projection of ``x`` *directly* onto the tangent space (the linear subspace;
@@ -609,8 +620,7 @@ def utv_project_ut3_onto_tangent_space(
                                                    who or 'utv_project_ut3_onto_tangent_space')
     down_sc, up_sc, left_sc, right_sc = ufv_masking.ufv_apply_frame_masks(frame_data)
     other_tk, other_tt = ut3_masking.ut3_apply_masks(x_data)
-    shape = frame_data[4]
-    down_mask, up_mask, frame_left_mask, frame_right_mask = frame_data[5]
+    _down_mask, _up_mask, frame_left_mask, frame_right_mask = frame_data[5]
     xnp, _, _ = get_backend(True, tree_contains_jax((down_sc, up_sc, left_sc, right_sc, other_tk, other_tt)))
 
     # Re-express x's TT cores in the frame's down-Tucker basis (vectorized over d).
@@ -636,12 +646,10 @@ def utv_project_ut3_onto_tangent_space(
     M  = xnp.einsum('d...xiy,d...xjy->d...ij', env, up_sc)                     # (d,)+stack+(n_x, nU)
     V  = xnp.einsum('d...ij,d...io->d...jo', M, other_tk)                      # tucker coordinate, (d,)+stack+(nU, N)
 
-    # Gauge the ungauged coordinates (they carry the frame's gauge-shifted masks).
-    # the gauge masks over the projected tensor's stack K + C (C = the frame's; the einsums above broadcast
-    # a C-stacked frame over x's extra leading K for free because C is innermost)
-    gauge_masks = ufv_masking.ufv_coordinate_masks_over_stack(
-        (down_mask, up_mask, frame_left_mask, frame_right_mask), frame_data[0].shape[1:-2], V.shape[1:-2])
-    return _orthogonal_gauge_projection(frame_data, (V, H, shape, gauge_masks), shared_data)
+    # Gauge the ungauged coordinates, read through the frame's gauge-shifted masks over the projected tensor's
+    # stack K + C (C = the frame's; the einsums above broadcast a C-stacked frame over x's extra leading K for free
+    # because C is innermost)
+    return _orthogonal_gauge_projection(frame_data, (V, H), shared_data)
 
 
 def _check_uniform_lift_factors(
@@ -692,10 +700,10 @@ def _group_sum(sc, group):   # (d,)+K+C+(...) -> (K+C)+(...): the sum of a group
 
 
 def utv_corewise_lift(
-        frame_data,         # UT3Frame .data (an orthogonal frame), supercore stack = C
-        coordinates_data,   # uniform coordinates .data, supercore stack = K + C (masks over K + C)
-        lift_factors,       # fv_operations.LiftFactors of the frame, ufv_operations.ufv_lift_factors; stack C
-):  # -> plain-UT3 .data of the raw direction theta_hat = (Bdot, Gdot, shape, (down, left) masks over K + C)
+        frame_data,                                 # UT3Frame .data (an orthogonal frame), supercore stack = C
+        coordinates:  typ.Tuple[NDArray, NDArray],  # (V, H), supercore stack = K + C
+        lift_factors,                               # fv_operations.LiftFactors of the frame, ufv_lift_factors; stack C
+) -> typ.Tuple[NDArray, NDArray]:  # core_directions theta_hat = (Bdot, Gdot), at the point's masks; stack K + C
     """The uniform twin of :py:func:`~t3toolbox.backend.algebra.tv_operations.tv_corewise_lift`: frame coordinates ->
     raw core variations of the point's cores (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_point_cores`),
     ``theta_hat``, the lift of ``v``,
@@ -703,12 +711,12 @@ def utv_corewise_lift(
     ``Bdot_i = (S_i^T)^{+eps} V_i``,   ``Gdot_i = H_i x_3 T_i^{+eps}`` (``i <= d-2``),   ``Gdot_{d-1} = H_{d-1}``,
 
     as two ``d``-prefixed grouped contractions over the whole supercores (the last TT slot is the factors'
-    boundary pass-through slice, so it needs no special case). The coordinates are masked on entry with their
-    own masks. The output is in the layout of the point's cores
+    boundary pass-through slice, so it needs no special case). The coordinates are masked on entry with the frame's
+    gauge-shifted masks over ``K``. The output is in the layout of the point's cores
     (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_point_cores`): TT supercore padded to ``max(rL, rR)``,
-    the last core's right leg in the right basis; it carries those masks, broadcast over ``K``, and is re-masked with
-    them, so its padding is exactly zero. Per stack element, the real block is the ragged
-    lift of the real blocks (``to_uniform -> lift -> to_ragged == lift``).
+    the last core's right leg in the right basis; it is read through the point's masks, which the frame gives, and
+    is re-masked with them, so its padding is exactly zero. Per stack element, the real block is the ragged lift of
+    the real blocks (``to_uniform -> lift -> to_ragged == lift``).
 
     **Shared points.** With tied lift factors (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_tied_lift_factors`)
     each nontrivial sharing group's Tucker slots lift to ONE factor direction, ``Bdot_g = M_g^{+eps} [V_i1; ...]``
@@ -734,18 +742,19 @@ def utv_corewise_lift(
     >>> frame, centers = fvc.t3_orthogonal_representations(x.data)
     >>> v = fvo.fv_coordinates_randn(fvo.fv_coordinate_shapes(frame), ())
     >>> uframe = ufc.t3frame_to_ut3frame(frame, N=8, nD=4, nU=4, rL=3, rR=3)
-    >>> ucenters = ufc.t3coordinates_to_ut3coordinates(centers, N=8, nD=4, nU=4, rL=3, rR=3)[:2]
+    >>> ucenters = ufc.t3coordinates_to_ut3coordinates(centers, N=8, nD=4, nU=4, rL=3, rR=3)
     >>> uv = ufc.t3coordinates_to_ut3coordinates(v, N=8, nD=4, nU=4, rL=3, rR=3)
     >>> theta_hat = utvo.utv_corewise_lift(uframe, uv, ufo.ufv_lift_factors(uframe, ucenters, 0.0))
     >>> ragged = tvo.tv_corewise_lift(frame, v, fvo.fv_lift_factors(frame, centers, 0.0))
-    >>> theta_hat[0].shape, theta_hat[1].shape                       # (d,)+(nD, N), (d,)+(rL, nD, rL)
-    ((3, 4, 8), (3, 3, 4, 3))
+    >>> len(theta_hat), theta_hat[0].shape, theta_hat[1].shape       # (d,)+(nD, N), (d,)+(rL, nD, rL)
+    (2, (3, 4, 8), (3, 3, 4, 3))
     >>> all(np.allclose(theta_hat[1][i][:G.shape[0], :G.shape[1], :G.shape[2]], G) for i, G in enumerate(ragged[1]))
     True
     """
     groups = _check_uniform_lift_factors(frame_data, lift_factors, 'utv_corewise_lift')
-    tkv, ttv = ufv_masking.ufv_apply_coordinates_masks(coordinates_data)          # mask on entry (own masks)
     shape = tuple(frame_data[4])
+    tkv, ttv = ufv_masking.ufv_apply_coordinates_masks(coordinates, shape,       # mask on entry (the frame's)
+                                                       _coordinate_masks_at(frame_data, coordinates))
     Bdot = contractions.contract('dCux,dKCxn->dKCun', lift_factors.tucker_pinvs, tkv)
     Bdot = _tie_group_slices(Bdot, groups, [                                      # the tied lift: Bdot_g at each
         (sharing_module._tied_filtered_solve(lift_factors.shared_data, gi, tkv, lift_factors.tied_filters[gi]),)
@@ -754,47 +763,57 @@ def utv_corewise_lift(
     r = lift_factors.bond_pinvs.shape[-1]                                         # the point's width, max(rL, rR)
     xnp, _, _ = get_backend(True, tree_contains_jax((Gdot,)))
     Gdot = xnp.pad(Gdot, [(0, 0)] * (Gdot.ndim - 3) + [(0, r - Gdot.shape[-3]), (0, 0), (0, 0)])
+    masks = _point_masks_at(frame_data, r, tkv.shape[1:-2])
+    return tuple(ut3_masking.ut3_apply_masks((Bdot, Gdot, shape, masks)))
+
+
+def _point_masks_at(
+        frame_data,                         # UT3Frame .data, stack = C
+        r:           int,                   # the point's TT width, max(rL, rR)
+        stack:       typ.Tuple[int, ...],   # K + C, the stack of the core directions
+) -> typ.Tuple:                             # (tucker, tt) masks of the point's cores (ufv_point_cores) over K + C; HOST
     down_mask, _up, left_mask, right_mask = frame_data[5]
     point_masks = (down_mask, ufv_operations._point_tt_mask(left_mask, right_mask, r))
-    masks = ufv_masking._masks_over_stack(point_masks, frame_data[0].shape[1:-2], tkv.shape[1:-2])
-    return tuple(ut3_masking.ut3_apply_masks((Bdot, Gdot, shape, masks))) + (shape, masks)
+    return ufv_masking._masks_over_stack(point_masks, frame_data[0].shape[1:-2], stack)
 
 
 def utv_corewise_lift_transpose(
-        frame_data,         # UT3Frame .data (an orthogonal frame), supercore stack = C
-        core_directions,    # plain-UT3 .data of raw core variations (Bdot, Gdot, shape, masks), stack K + C
-        lift_factors,       # fv_operations.LiftFactors of the frame, ufv_operations.ufv_lift_factors; stack C
-):  # -> UNGAUGED uniform coordinates .data (V, H, shape, the frame's coordinate masks over K + C)
+        frame_data,                                     # UT3Frame .data (an orthogonal frame), supercore stack = C
+        core_directions:  typ.Tuple[NDArray, NDArray],  # (Bdot, Gdot), raw directions of the point's cores, stack K + C
+        lift_factors,                                   # fv_operations.LiftFactors of the frame, ufv_lift_factors; stack C
+) -> typ.Tuple[NDArray, NDArray]:  # UNGAUGED (V, H) at the frame, stack K + C
     """The uniform twin of :py:func:`~t3toolbox.backend.algebra.tv_operations.tv_corewise_lift_transpose`: raw core
     coordinates back to frame coordinates, ``V_i = ((S_i^T)^{+eps})^T Bdot_i``, ``H_i = Gdot_i x_3 (T_i^{+eps})^T``
     (the last TT slot through the boundary pass-through), the exact adjoint of :py:func:`utv_corewise_lift` in the
     masked coordinate inner products, per ``K + C`` element, at every damping. The input is masked on entry
-    with its own masks (``ut3_apply_masks`` broadcasts ``C`` masks over ``K``); the output carries the frame's
-    gauge-shifted coordinate masks over ``K + C``, re-masked with them. Ungauged, as the ragged twin. With tied lift
+    with the point's masks, which the frame gives (those of :py:func:`utv_corewise_lift`'s output); the output is
+    re-masked with the frame's gauge-shifted coordinate masks over ``K + C``. Ungauged, as the ragged twin. With tied lift
     factors each group's raw Tucker coordinates are summed over the group modes' slices (``T^T``) and mapped back by
     the tied solve's adjoint into the group modes' slices; the result is untied, as the ragged twin's."""
     groups = _check_uniform_lift_factors(frame_data, lift_factors, 'utv_corewise_lift_transpose')
-    Bd, Gd = ut3_masking.ut3_apply_masks(core_directions)                          # mask on entry (own masks)
     shape = tuple(frame_data[4])
+    r = lift_factors.bond_pinvs.shape[-1]                                         # the point's width, max(rL, rR)
+    Bd, Gd = ut3_masking.ut3_apply_masks(tuple(core_directions) + (shape, _point_masks_at(   # mask on entry
+        frame_data, r, core_directions[0].shape[1:-2])))
     V = contractions.contract('dCux,dKCun->dKCxn', lift_factors.tucker_pinvs, Bd)
     V = _tie_group_slices(V, groups, [                                             # T^T, then the solve's adjoint
         sharing_module._tied_filtered_solve_transpose(lift_factors.shared_data, gi, _group_sum(Bd, group),
                                                       lift_factors.tied_filters[gi])
         for gi, group in enumerate(groups)])
-    r = lift_factors.bond_pinvs.shape[-1]                                         # the point's width, max(rL, rR)
     xnp, _, _ = get_backend(True, tree_contains_jax((Gd,)))
     Gd = Gd[..., :frame_data[2].shape[-1], :, :]                                   # the left leg: rL's width
     Gd = xnp.pad(Gd, [(0, 0)] * (Gd.ndim - 1) + [(0, r - Gd.shape[-1])])           # the right leg: r (it may be rL)
     H = contractions.contract('dKCaic,dCbc->dKCaib', Gd, lift_factors.bond_pinvs)
-    masks = ufv_masking.ufv_coordinate_masks_over_stack(frame_data[5], frame_data[0].shape[1:-2], Bd.shape[1:-2])
-    return tuple(ufv_masking.ufv_apply_coordinates_masks((V, H, shape, masks))) + (shape, masks)
+    return tuple(ufv_masking.ufv_apply_coordinates_masks((V, H), shape, _coordinate_masks_at(frame_data, (V, H))))
 
 
 def ufv_weighted_norm(
-        coordinates:  typ.Tuple,  # uniform coordinates .data: (tkv, ttv, shape, masks), stack = K + C
-        weights:      typ.Tuple,  # UT3FrameWeights .data: (down, up, left, right, masks), stack = C
-        n_stack:      int,        # leading K+C stack axes to keep; 0 -> a single scalar
-) -> NDArray:                     # weighted coordinate norm, shape = stack_shape[:n_stack]
+        coordinates:  typ.Tuple[NDArray, NDArray],  # (V, H), stack = K + C
+        shape:        typ.Sequence[int],            # (N0,...,N(d-1))
+        masks:        typ.Tuple,                    # (down, up, left, right) of the legs, each (d,)+K+C+(size,); HOST
+        weights:      typ.Tuple,                    # UT3FrameWeights .data: (down, up, left, right, masks), stack = C
+        n_stack:      int,                          # leading K+C stack axes to keep; 0 -> a single scalar
+) -> NDArray:                                       # weighted coordinate norm, shape=(K+C)[:n_stack]
     """Weighted (Grasedyck-Kramer) coordinate norm of a uniform tangent's coordinates: absorb the metric
     into the coordinate supercores, then take the corewise stack-norm. Uniform twin of ``fv_weighted_norm``.
 
@@ -805,7 +824,7 @@ def ufv_weighted_norm(
 
     Weighting does not mask; the reduction does (``utv_corewise_inner`` masks its own input), so garbage
     padding is zeroed where the sum happens. **Precondition:** the weight's masks (broadcast over ``K``)
-    must equal the coordinates' -- ``ufv_weights_consistent``; the frontend enforces it.
+    must equal ``masks`` -- ``ufv_weights_consistent``; the frontend enforces it.
 
     **Named for its operand, placed for its imports.** The prefix is ``ufv_`` because the operands are
     coordinates + weights with no frame (the ``fv`` family), matching the ragged twin ``fv_weighted_norm``
@@ -817,22 +836,24 @@ def ufv_weighted_norm(
     ``corewise`` module.)
     """
     weighted = ufv_operations.ufv_absorb_weights(coordinates, weights)
-    xnp, _, _ = get_backend(True, tree_contains_jax(weighted[:2]))
-    return xnp.sqrt(xnp.abs(utv_corewise_inner(weighted, weighted, n_stack)))
+    xnp, _, _ = get_backend(True, tree_contains_jax(weighted))
+    return xnp.sqrt(xnp.abs(utv_corewise_inner(weighted, weighted, shape, masks, n_stack)))
 
 
 def ufv_weighted_inner(
-        coordinates_a:  typ.Tuple,  # uniform coordinates .data of A, stack = K + C
-        coordinates_b:  typ.Tuple,  # uniform coordinates .data of B, stack = K + C (same frame as A)
-        weights:        typ.Tuple,  # ONE metric: UT3FrameWeights .data, stack = C
-        n_stack:        int,        # leading K+C stack axes to keep; 0 -> a single scalar
-) -> NDArray:                       # weighted coordinate inner product, shape = stack_shape[:n_stack]
+        coordinates_a:  typ.Tuple[NDArray, NDArray],  # (V, H) of A, stack = K + C
+        coordinates_b:  typ.Tuple[NDArray, NDArray],  # (V, H) of B, stack = K + C (same frame as A)
+        shape:          typ.Sequence[int],            # (N0,...,N(d-1))
+        masks:          typ.Tuple,                    # (down, up, left, right) of the legs, each (d,)+K+C+(size,); HOST
+        weights:        typ.Tuple,                    # ONE metric: UT3FrameWeights .data, stack = C
+        n_stack:        int,                          # leading K+C stack axes to keep; 0 -> a single scalar
+) -> NDArray:                                         # weighted coordinate inner product, shape=(K+C)[:n_stack]
     """Weighted coordinate inner product ``<absorb(W, A), absorb(W, B)>`` w.r.t. **one** metric -- absorb
     into both tangents' coordinates and dot. Uniform twin of ``fv_weighted_inner``. The caller checks
     same-frame; the frontend also checks the metric against the frame."""
     weighted_a = ufv_operations.ufv_absorb_weights(coordinates_a, weights)
     weighted_b = ufv_operations.ufv_absorb_weights(coordinates_b, weights)
-    return utv_corewise_inner(weighted_a, weighted_b, n_stack)
+    return utv_corewise_inner(weighted_a, weighted_b, shape, masks, n_stack)
 
 
 def utv_squash_tails(
@@ -851,8 +872,7 @@ def utv_squash_tails(
     D, U, L, R, shape, masks = frame_data
     V, H = coordinates
     squashed = ufv_operations.ufv_squash_tails(frame_data, left_boundary, right_boundary)
-    var_masks = ufv_masking.ufv_coordinate_masks_over_stack(masks, D.shape[1:-2], V.shape[1:-2])
-    V, H = ufv_masking.ufv_apply_coordinates_masks((V, H, shape, var_masks))
+    V, H = ufv_masking.ufv_apply_coordinates_masks((V, H), shape, _coordinate_masks_at(frame_data, (V, H)))
     xnp, _, _ = get_backend(True, tree_contains_jax((V, H, left_boundary, right_boundary)))
     stack = H.shape[1:-3]                                                         # K + C
 

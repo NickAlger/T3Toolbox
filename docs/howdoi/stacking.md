@@ -533,7 +533,7 @@ b = t3t.TuckerTensorTrain.randn((10, 11, 12), (2, 4, 2), (1, 2, 2, 1))
 ua = t3t.UniformTuckerTensorTrain.from_t3(a)
 uab = t3t.UniformTuckerTensorTrain.stack((ua, t3t.UniformTuckerTensorTrain.from_t3(b, n=ua.n, r=ua.r)))
 frame = t3t.MANIFOLD.base_point(uab).frame                 # C = (2,)
-u = t3t.MANIFOLD.randn(frame, tangent_stack_shape=(4,))  # K = (4,)
+u = t3t.MANIFOLD.randn(frame, tangent_stack_shape=(4,))    # K = (4,)
 U = u.to_dense()
 
 print(u.tangent_stack_shape, u.frame_stack_shape, u.stack_shape)
@@ -725,7 +725,9 @@ True
 Complete program: [stacking_backend_uniform_tangent.py](../../examples/howdoi/stacking_backend_uniform_tangent.py)
 
 The functions are in [`utv_operations`](#t3toolbox.backend.algebra.utv_operations). The stack axes start at
-axis 1 of the supercores:
+axis 1 of the supercores. The coordinates are two supercores, read through the frame's masks; a reduction that
+takes no frame takes those masks over the whole stack `K + C`
+([`ufv_coordinate_masks_over_stack`](#t3toolbox.backend.algebra.ufv_masking.ufv_coordinate_masks_over_stack)):
 
 ```python
 import numpy as np
@@ -737,9 +739,9 @@ np.random.seed(0)
 xs = t3t.UniformTuckerTensorTrain.from_t3(
     t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), stack_shape=(2,)))
 point = t3t.MANIFOLD.base_point(xs).frame
-frame = point.data                                                         # stack C = (2,)
-vmasks = ufv_masking.ufv_coordinate_masks_over_stack(frame[5], (2,), (4, 2)) # the coordinates' masks, over K + C
-u = tuple(t3t.MANIFOLD.randn(point, tangent_stack_shape=(4,)).coordinates) + (frame[4], vmasks)   # stack K + C = (4, 2)
+frame = point.data                                                           # stack C = (2,)
+u = t3t.MANIFOLD.randn(point, tangent_stack_shape=(4,)).coordinates          # stack K + C = (4, 2)
+masks = ufv_masking.ufv_coordinate_masks_over_stack(frame[5], (2,), (4, 2))  # the frame's, over K + C
 
 
 def dense(frame, u):
@@ -759,7 +761,7 @@ print(np.allclose(dense(*utv_operations.utv_stack_frame_stack(ff)), U))
 
 s = utv_operations.utv_sum_tangent_stack(u, 1)  # sum over K, which has 1 axis
 print(np.allclose(dense(frame, s), U.sum(axis=0)))
-print(np.allclose(utv_operations.utv_corewise_inner(u, u, 2), np.einsum('kcijl,kcijl->kc', U, U)))
+print(np.allclose(utv_operations.utv_corewise_inner(u, u, frame[4], masks, 2), np.einsum('kcijl,kcijl->kc', U, U)))
 ```
 
 ```text

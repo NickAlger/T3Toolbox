@@ -47,7 +47,7 @@ it lacks, you get by building a ragged T3 and converting it
 | Make one | [`MANIFOLD.randn(frame)`](#t3toolbox.manifold.ManifoldGeometry.randn), and [more ways](tangent_vectors.md#make-tangent-vectors) | [more ways](tangent_vectors.md#backend-ragged-frames-and-coordinates) | [more ways](tangent_vectors.md#backend-uniform-frames-and-coordinates) |
 | Dense tensor | [`u.to_dense()`](#t3toolbox.tangent_vectors.T3Tangent.to_dense) | [`tv_to_dense(frame, u)`](#t3toolbox.backend.algebra.tv_operations.tv_to_dense) | `ut3_to_dense(utv_to_ut3(frame, u))` |
 | Frame and coordinates | `u.frame`, [`u.coordinates`](#t3toolbox.tangent_vectors.T3Tangent.coordinates) | two separate tuples | two separate tuples |
-| Save | [`u.save('u.npz')`](#t3toolbox.tangent_vectors.T3Tangent.save) | `save_core_families('u.npz', frame + u)` | [`ufv_save`](#t3toolbox.backend.algebra.ufv_operations.ufv_save) the frame and the coordinates |
+| Save | [`u.save('u.npz')`](#t3toolbox.tangent_vectors.T3Tangent.save) | `save_core_families('u.npz', frame + u)` | [`ufv_save`](#t3toolbox.backend.algebra.ufv_operations.ufv_save) the frame, `np.savez` the coordinates |
 | Load | [`T3Tangent.load('u.npz')`](#t3toolbox.tangent_vectors.T3Tangent.load) (uniform: [`UT3Tangent.load`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.load)) | `load_core_families('u.npz')` | [`ufv_load`](#t3toolbox.backend.algebra.ufv_operations.ufv_load) each |
 | Save, load a frame alone | [`frame.save`](#t3toolbox.tangent_vectors.T3Frame.save), [`T3Frame.load`](#t3toolbox.tangent_vectors.T3Frame.load); uniform: [`UT3Frame.save`](#t3toolbox.uniform_tangent_vectors.UT3Frame.save), [`UT3Frame.load`](#t3toolbox.uniform_tangent_vectors.UT3Frame.load) | `save_core_families('f.npz', frame)`, `load_core_families('f.npz')` | [`ufv_save('f.npz', frame)`](#t3toolbox.backend.algebra.ufv_operations.ufv_save), [`ufv_load('f.npz')`](#t3toolbox.backend.algebra.ufv_operations.ufv_load) |
 
@@ -769,35 +769,36 @@ True
 
 Complete program: [create_backend_uniform_tangent.py](../../examples/howdoi/create_backend_uniform_tangent.py)
 
-The uniform frame is `(down, up, left, right, shape, masks)` and the coordinates
-`(tucker_coordinates, tt_coordinates, shape, masks)`.
+The uniform frame is `(down, up, left, right, shape, masks)` and the coordinates two supercores
+`(tucker_coordinates, tt_coordinates)`, read through the frame's masks.
 [`ufv_save`](#t3toolbox.backend.algebra.ufv_operations.ufv_save) and
-[`ufv_load`](#t3toolbox.backend.algebra.ufv_operations.ufv_load) save and load either one:
+[`ufv_load`](#t3toolbox.backend.algebra.ufv_operations.ufv_load) save and load the frame; the coordinates are two
+plain arrays:
 
 ```python
 import numpy as np
 import t3toolbox as t3t
-from t3toolbox.backend.algebra import ufv_masking, ufv_operations, utv_operations
+from t3toolbox.backend.algebra import ufv_operations, utv_operations
 from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 
 np.random.seed(0)
 ux = t3t.UniformTuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 point = t3t.MANIFOLD.base_point(ux).frame
 frame = point.data                                  # (down, up, left, right, shape, masks)
-vmasks = ufv_masking.ufv_coordinate_masks(frame[5]) # the coordinates' masks, from the frame's
-u = tuple(t3t.MANIFOLD.randn(point).coordinates) + (frame[4], vmasks)  # (tucker_coordinates, tt_coordinates, shape, masks)
+u = t3t.MANIFOLD.randn(point).coordinates           # (tucker_coordinates, tt_coordinates)
 U = ut3_to_dense(utv_operations.utv_to_ut3(frame, u))
 
 ufv_operations.ufv_save('frame.npz', frame)
-ufv_operations.ufv_save('u_coordinates.npz', u)
+np.savez('u_coordinates.npz', *u)
 frame_loaded = ufv_operations.ufv_load('frame.npz')
-u_loaded = ufv_operations.ufv_load('u_coordinates.npz')
+with np.load('u_coordinates.npz') as f:
+    u_loaded = (f['arr_0'], f['arr_1'])
 print(len(frame_loaded), len(u_loaded))
 print(np.allclose(ut3_to_dense(utv_operations.utv_to_ut3(frame_loaded, u_loaded)), U))
 ```
 
 ```text
-6 4
+6 2
 True
 ```
 
@@ -940,5 +941,3 @@ Backend, tangent vectors. [`tv_operations`](#t3toolbox.backend.algebra.tv_operat
 [`ufv_operations`](#t3toolbox.backend.algebra.ufv_operations):
 [`ufv_save`](#t3toolbox.backend.algebra.ufv_operations.ufv_save),
 [`ufv_load`](#t3toolbox.backend.algebra.ufv_operations.ufv_load).
-[`ufv_masking`](#t3toolbox.backend.algebra.ufv_masking):
-[`ufv_coordinate_masks`](#t3toolbox.backend.algebra.ufv_masking.ufv_coordinate_masks)

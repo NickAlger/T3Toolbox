@@ -453,7 +453,7 @@ class TestStacks(unittest.TestCase):
         stack = lambda arrays: np.stack(arrays, axis=1).reshape(arrays[0].shape[:1] + C + arrays[0].shape[1:])
         frame = tuple(stack([f[k] for f in frames]) for k in range(4)) + (shape, tuple(
             stack([f[5][k] for f in frames]) for k in range(4)))
-        ucoordinates = (stack([v[0] for v in coordinates]), stack([v[1] for v in coordinates]), shape, ())
+        ucoordinates = (stack([v[0] for v in coordinates]), stack([v[1] for v in coordinates]))
         out = tuple(stack([np.array(r[3][j]) for r in ragged]) for j in range(2))
         return ragged, frames, coordinates, frame, ucoordinates, out
 
@@ -541,7 +541,7 @@ class TestStepStructuralErrors(unittest.TestCase):
 
     def test_shapes_and_split(self):
         with self.assertRaisesRegex(ValueError, 'tt coordinates has shape'):
-            self.call(var=(self.var[0], self.var[1][..., :-1]) + self.var[2:])
+            self.call(var=(self.var[0], self.var[1][..., :-1]))
         with self.assertRaisesRegex(ValueError, 'split'):
             self.call(split=(self.split[0], 0))
 
@@ -660,15 +660,16 @@ class TestCompaction(unittest.TestCase):
         upoint, widths = level_of(x_old, shape, target)
         Fc = uniform_padded_frames.ufv_compact_frame(frame, widths)
         d = len(shape)
-        zero = (np.zeros((d, widths[1], Fc[0].shape[-1])), np.zeros((d, widths[2], widths[0], widths[3])), Fc[4],
-                ufv_masking.ufv_coordinate_masks(Fc[5]))
-        centers = uniform_padded_frames.ufv_padded_centers(ufc.t3coordinates_to_ut3coordinates(old_centers), Fc)
+        zero = (np.zeros((d, widths[1], Fc[0].shape[-1])), np.zeros((d, widths[2], widths[0], widths[3])))
+        old_frame = ufc.t3frame_to_ut3frame(fvc.t3_orthogonal_representations(x_old.data)[0])  # old_centers' frame
+        centers = uniform_padded_frames.ufv_padded_centers(ufc.t3coordinates_to_ut3coordinates(old_centers),
+                                                           ufv_masking.ufv_coordinate_masks(old_frame[5]), Fc)
         X = ut3_conversions.ut3_to_dense(utvo.utv_retract(Fc, centers, zero))
         X_old = x_old.to_dense()
         self.assertLessEqual(np.linalg.norm(X - X_old), 1e-12 * np.linalg.norm(X_old))
         from_frame = geometry.UniformManifoldGeometryOps.from_frame(Fc, upoint.masks.data)
         from_point = geometry.UniformManifoldGeometryOps.from_point(upoint.data)
-        self.assertTrue(all(np.array_equal(a, b) for a, b in zip(from_frame.var_masks, from_point.var_masks)))
+        self.assertTrue(all(np.array_equal(a, b) for a, b in zip(from_frame.coordinate_masks, from_point.coordinate_masks)))
 
     def test_a_count_above_its_width(self):
         _, _, frame, _, _, _ = self.padded()

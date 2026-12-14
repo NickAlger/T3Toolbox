@@ -571,7 +571,8 @@ zero. The functions are in [`ut3_operations`](#t3toolbox.backend.algebra.ut3_ope
 
 ```python
 import numpy as np
-from t3toolbox.backend.algebra import ufv_conversions, ufv_operations, ut3_constructors, ut3_linalg, ut3_operations, utv_operations
+from t3toolbox.backend.algebra import (ufv_conversions, ufv_masking, ufv_operations, ut3_constructors, ut3_linalg,
+                                       ut3_operations, utv_operations)
 from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 
 np.random.seed(0)
@@ -618,23 +619,27 @@ True
 
 A uniform metric is `(down, up, left, right, masks)`. The functions are in
 [`ufv_operations`](#t3toolbox.backend.algebra.ufv_operations), except the weighted norm and inner product,
-which are in [`utv_operations`](#t3toolbox.backend.algebra.utv_operations). Fill the coordinates' supercores
-with random numbers and gauge them, as on the
+which are in [`utv_operations`](#t3toolbox.backend.algebra.utv_operations); they take the coordinates with the
+masks they are read through, [`ufv_coordinate_masks`](#t3toolbox.backend.algebra.ufv_masking.ufv_coordinate_masks)
+of the frame's. Fill the coordinates' supercores with random numbers and gauge them, as on the
 [tangent vectors page](tangent_vectors.md#backend-uniform-frames-and-coordinates):
 
 ```python
-frame, v0 = ufv_conversions.ut3_orthogonal_representations(x)
+frame, _ = ufv_conversions.ut3_orthogonal_representations(x)
+shape, masks = frame[4], ufv_masking.ufv_coordinate_masks(frame[5])  # what the coordinates are read through
 fw = ufv_operations.ufv_weights_from_ut3_weights(w)
 
 def randn_gauged():
-    g = (np.random.randn(*v0[0].shape), np.random.randn(*v0[1].shape)) + v0[2:]
+    g = tuple(np.random.randn(*s) for s in ufv_operations.ufv_coordinate_shapes(frame))
     return utv_operations.utv_orthogonal_gauge_projection(frame, g)
 
 u, v = randn_gauged(), randn_gauged()
 uw, vw = ufv_operations.ufv_absorb_weights(u, fw), ufv_operations.ufv_absorb_weights(v, fw)
-print(ufv_operations.ufv_weights_consistent(u, fw))
-print(np.isclose(utv_operations.ufv_weighted_norm(u, fw, 0), utv_operations.utv_corewise_inner(uw, uw, 0) ** 0.5, atol=0))
-print(np.isclose(utv_operations.ufv_weighted_inner(u, v, fw, 0), utv_operations.utv_corewise_inner(uw, vw, 0), atol=0))
+print(ufv_operations.ufv_weights_consistent(u, masks, fw))
+print(np.isclose(utv_operations.ufv_weighted_norm(u, shape, masks, fw, 0),
+                 utv_operations.utv_corewise_inner(uw, uw, shape, masks, 0) ** 0.5, atol=0))
+print(np.isclose(utv_operations.ufv_weighted_inner(u, v, shape, masks, fw, 0),
+                 utv_operations.utv_corewise_inner(uw, vw, shape, masks, 0), atol=0))
 ```
 
 ```text
@@ -790,7 +795,9 @@ Backend, uniform. [`ut3_operations`](#t3toolbox.backend.algebra.ut3_operations):
 [`ut3_add`](#t3toolbox.backend.algebra.ut3_linalg.ut3_add).
 [`ut3_constructors.ut3_corewise_randn`](#t3toolbox.backend.algebra.ut3_constructors.ut3_corewise_randn).
 [`ut3_conversions.t3weights_to_ut3weights`](#t3toolbox.backend.algebra.ut3_conversions.t3weights_to_ut3weights).
-[`ufv_conversions.ut3_orthogonal_representations`](#t3toolbox.backend.algebra.ufv_conversions.ut3_orthogonal_representations).
+[`ufv_conversions.ut3_orthogonal_representations`](#t3toolbox.backend.algebra.ufv_conversions.ut3_orthogonal_representations),
+[`ufv_masking.ufv_coordinate_masks`](#t3toolbox.backend.algebra.ufv_masking.ufv_coordinate_masks),
+[`ufv_operations.ufv_coordinate_shapes`](#t3toolbox.backend.algebra.ufv_operations.ufv_coordinate_shapes).
 [`ufv_operations`](#t3toolbox.backend.algebra.ufv_operations):
 [`ufv_weights_from_ut3_weights`](#t3toolbox.backend.algebra.ufv_operations.ufv_weights_from_ut3_weights),
 [`ufv_absorb_weights`](#t3toolbox.backend.algebra.ufv_operations.ufv_absorb_weights),

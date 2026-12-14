@@ -355,7 +355,7 @@ class TestTheCheck(unittest.TestCase):
         """On the uniform layout a packed probe ``y`` or full weight has the edge ``N`` (since K1's part 2: an edge of
         1 is refused, as a size-1 structural axis)."""
         ux = ut3.UniformTuckerTensorTrain.from_t3(self.x)
-        frame, (Vc_sc, Hc_sc, _, _) = ufv_conversions.ut3_orthogonal_representations(ux.data)
+        frame, (Vc_sc, Hc_sc) = ufv_conversions.ut3_orthogonal_representations(ux.data)
         centers = (Vc_sc, Hc_sc)
         N = max(SHAPE)
         W = (3,)
@@ -384,7 +384,7 @@ class TestAZeroWeightDeletesASample(unittest.TestCase):
         V = [rng.standard_normal(np.shape(U)[-2:-1] + (n,)) for U, n in zip(frame[1], SHAPE)]
         H = [rng.standard_normal(np.shape(L)[:-1] + np.shape(R)[-1:]) for L, R in zip(frame[2], frame[3])]
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
-        ufr, (Vc_sc, Hc_sc, _, _) = ufv_conversions.ut3_orthogonal_representations(ux.data)
+        ufr, (Vc_sc, Hc_sc) = ufv_conversions.ut3_orthogonal_representations(ux.data)
         names = ('f', 'g', 'Jp_norm_sq', 'JtJp')
         W, drop = (5,), 2
         keep = [j for j in range(W[0]) if j != drop]

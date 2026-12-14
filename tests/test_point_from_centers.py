@@ -415,7 +415,7 @@ class TestTheFactorsAndTheLift(unittest.TestCase):
         uframe, ucenters = _uniform(frame, centers)
         widths = (uframe[0].shape[-1], uframe[0].shape[-2], uframe[1].shape[-2], uframe[2].shape[-1],
                   uframe[3].shape[-1])
-        dB, dG, _, _ = utvo.utv_corewise_lift(uframe, ufc.t3coordinates_to_ut3coordinates(v, *widths),
+        dB, dG = utvo.utv_corewise_lift(uframe, ufc.t3coordinates_to_ut3coordinates(v, *widths),
                                               ufo.ufv_lift_factors(uframe, ucenters, 0.0, **OPEN))
         cut = lambda A, ref: A[tuple(slice(0, n) for n in ref.shape)]
         return theta_hat, (tuple(cut(dB[i], B) for i, B in enumerate(theta_hat[0])),

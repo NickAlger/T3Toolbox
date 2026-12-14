@@ -46,8 +46,8 @@ import from ``t3toolbox.backend``:
     :py:func:`entries_data_block_norms`, :py:func:`equalizing_weight`, :py:func:`probe_rescale_direction`,
     :py:func:`apply_rescale_direction` and :py:func:`t3_unscale_modes`
     (:py:mod:`t3toolbox.backend.sampling.data_preparation`), and this module's own :py:func:`probe_rescale_modes` and
-    :py:func:`apply_rescale_modes`, which check the form of the scales (one per coordinate) and then call the
-    backend function of the same name, which does not; a tensor fitted in rescaled coordinates also has the
+    :py:func:`apply_rescale_modes`, which check the form of the scales (one per mode coordinate) and then call the
+    backend function of the same name, which does not; a tensor fitted in rescaled mode coordinates also has the
     method ``x.unscale_modes(scales)``, which makes the same check;
   * the kind is in each name; the functions take the ragged form, and refuse a ``PackedVectors``, naming its
     ``.unpack()``: prepare the data ragged, then pack the batch once;
@@ -516,17 +516,17 @@ def probe_rescale_modes(
                                            #   scales
         typ.Tuple[NDArray, ...],           # y: Y*, mode i's data divided by scales[i]
 ]:
-    """Rescale the coordinates of each mode of a probe sample: the inputs times ``scales``, the data divided by them.
+    """Rescale the mode coordinates of a probe sample: the inputs times ``scales``, the data divided by them.
 
     The frontend's function over :py:func:`t3toolbox.backend.sampling.data_preparation.probe_rescale_modes`, with the
     same arguments and the same result (its docstring has the mathematics and an example): coordinate ``j`` of mode
     ``i`` of every slot of every input jet is multiplied by ``scales[i][j]``, and the data of mode ``i`` are divided by
     ``scales[i]``. This changes the unknowns: after the fit, ``x.unscale_modes(scales)`` gives the fitted tensor
-    in the original coordinates.
+    in the original mode coordinates.
 
     **What this function adds is the check of the widths**, which the backend function does not make: one vector of
     ``Ni`` scales per mode, with the mode sizes read off the sample (the last axis of each ``ww[i]``), through
-    :py:func:`t3toolbox.backend.sampling.data_preparation.check_coordinate_scales`, and the last axis of each ``y[i]`` the
+    :py:func:`t3toolbox.backend.sampling.data_preparation.check_mode_scales`, and the last axis of each ``y[i]`` the
     sample's ``Ni``. Scales that are not a tuple or a list raise a ``TypeError``; scales of a wrong count, of a wrong
     length for a mode (a length of 1 included) or that are not vectors, and data whose mode sizes are not the
     sample's, raise a ``ValueError``, where the backend function would broadcast, or read one mode's data against
@@ -545,7 +545,7 @@ def probe_rescale_modes(
     y: tuple or list of NDArray
         The data: ``len=d``, ``elm_shape=F+X+(Ni,)``.
     scales: tuple or list of NDArray
-        One positive scale per coordinate: ``len=d``, ``elm_shape=(Ni,)``.
+        One positive scale per mode coordinate: ``len=d``, ``elm_shape=(Ni,)``.
 
     Returns
     -------
@@ -578,7 +578,7 @@ def probe_rescale_modes(
     >>> x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
     >>> ww = [np.random.randn(7, N) for N in x.shape]
     >>> y = x.probe(ww)
-    >>> scales = [10.0 ** np.random.randn(N) for N in x.shape]          # one scale per coordinate
+    >>> scales = [10.0 ** np.random.randn(N) for N in x.shape]          # one scale per mode coordinate
     >>> ww_rescaled, y_rescaled = fitting.probe_rescale_modes((), ww, y, scales)
     >>> print(bool(np.allclose(ww_rescaled[1], ww[1] * scales[1])), bool(np.allclose(y_rescaled[1], y[1] / scales[1])))
     True True
@@ -592,7 +592,7 @@ def probe_rescale_modes(
     """
     name = 'probe_rescale_modes'
     widths = _sample_widths(sample, name)                               # the form first: the widths are read off it
-    backend_preparation.check_coordinate_scales(scales, widths)
+    backend_preparation.check_mode_scales(scales, widths)
     backend_jets._require_ragged(y, name, 'y')                          # y's widths against the sample's: a mode of
     backend_jets._require_same_count(name, (('sample', sample), ('y', y)))   #   y that is another mode's is named here
     for i, (y_FXo, N) in enumerate(zip(y, widths)):
@@ -612,11 +612,11 @@ def apply_rescale_modes(
                                            #   scales
         NDArray,                           # y: Y*, as given (the same object): a number per sample does not change
 ]:
-    """Rescale the coordinates of each mode of an apply sample: the inputs times ``scales``; the data do not change.
+    """Rescale the mode coordinates of an apply sample: the inputs times ``scales``; the data do not change.
 
     The frontend's function over :py:func:`t3toolbox.backend.sampling.data_preparation.apply_rescale_modes`, with the
     same arguments and the same result: the inputs as in :py:func:`probe_rescale_modes`, the data returned as
-    given (an apply output is a number per sample, which the change of coordinates does not change). What it adds is
+    given (an apply output is a number per sample, which the change of mode coordinates does not change). What it adds is
     :py:func:`probe_rescale_modes`' check of ``scales``, made in the same way and order.
 
     Parameters
@@ -628,7 +628,7 @@ def apply_rescale_modes(
     y: NDArray
         The data: ``shape=F+X``.
     scales: tuple or list of NDArray
-        One positive scale per coordinate: ``len=d``, ``elm_shape=(Ni,)``.
+        One positive scale per mode coordinate: ``len=d``, ``elm_shape=(Ni,)``.
 
     Returns
     -------
@@ -660,7 +660,7 @@ def apply_rescale_modes(
     >>> x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
     >>> ww = [np.random.randn(7, N) for N in x.shape]
     >>> y = x.apply(ww)
-    >>> scales = [10.0 ** np.random.randn(N) for N in x.shape]          # one scale per coordinate
+    >>> scales = [10.0 ** np.random.randn(N) for N in x.shape]          # one scale per mode coordinate
     >>> ww_rescaled, y_rescaled = fitting.apply_rescale_modes((), ww, y, scales)
     >>> print(bool(np.allclose(ww_rescaled[1], ww[1] * scales[1])), y_rescaled is y)
     True True
@@ -673,7 +673,7 @@ def apply_rescale_modes(
     ValueError: scales[0] has shape (1,); expected (N_0,) = (4,): one scale per coordinate of mode 0
     """
     name = 'apply_rescale_modes'
-    backend_preparation.check_coordinate_scales(scales, _sample_widths(sample, name))   # the sample's form first
+    backend_preparation.check_mode_scales(scales, _sample_widths(sample, name))   # the sample's form first
     return backend_preparation.apply_rescale_modes(order, sample, y, scales)
 
 
@@ -958,13 +958,13 @@ class LocalModel:
                     'LocalModel', 'the trial vector\'s Tucker arrays')
             return self.backend.riesz(raw)
         if _is_uniform_frame(self._frame):
-            gauged = utv_operations.utv_oblique_gauge_projection(self._frame.data, p._variations)
+            gauged = utv_operations.utv_oblique_gauge_projection(self._frame.data, p.coordinates)
         else:
             gauged = tv_operations.tv_oblique_gauge_projection(self._frame.data, raw)
         if isinstance(self.geometry, t3m.SharedManifoldGeometry):     # safe mode: a tangent of the shared manifold
-            self.geometry._require_tied_vector(gauged, self.backend.geom_aux, 'LocalModel',
+            self.geometry._require_tied_vector(self._frame, gauged, self.backend.geom_aux, 'LocalModel',
                                                'an untied one is not a tangent of the shared manifold')
-        return tuple(gauged[:2]) if _is_uniform_frame(self._frame) else gauged
+        return tuple(gauged) if _is_uniform_frame(self._frame) else gauged
 
     def _covector(self, raw):                    # T* coordinates -> a cotangent at frame (corewise: at the point)
         if not _is_manifold(self.geometry):
@@ -1183,7 +1183,7 @@ def _given_start(
     return start.frame, start.centers
 
 
-def check_given_frame(
+def check_given_base_point(
         geometry,                    # a manifold geometry (a corewise one has no frame of its own: the point)
         frame,                       # a T3Frame / UT3Frame the caller supplied
         centers:   typ.Tuple,        # its point's centers (Vc, Hc) (uniform: two supercores)
@@ -1237,7 +1237,7 @@ def local_model(
     passes with its arrays unread), checks it structurally before any work (``batch.check``), and in safe
     mode checks a start the caller gives as ``base_point=`` (``x`` as a base point of its layer,
     :py:class:`~t3toolbox.tangent_vectors.T3BasePoint` or
-    :py:class:`~t3toolbox.uniform_tangent_vectors.UT3BasePoint`) (:py:func:`check_given_frame`: orthonormal,
+    :py:class:`~t3toolbox.uniform_tangent_vectors.UT3BasePoint`) (:py:func:`check_given_base_point`: orthonormal,
     consistent, tied on a shared
     geometry, representing ``x``), then calls the
     backend :py:func:`~t3toolbox.backend.optimization.optimizers.local_model`. The model keeps the user's point: no reduction to
@@ -1279,14 +1279,13 @@ def local_model(
     frame = frame_data = centers = None
     if base_point is not None:                                           # the caller's start: its frame and centers
         frame, centers = _given_start(base_point, x, 'local_model')
-        check_given_frame(geometry, frame, centers, x, 'local_model')
+        check_given_base_point(geometry, frame, centers, x, 'local_model')
         frame_data = frame.data
     else:
         x = _tied(geometry, x)
     bbatch = prepare_batch(batch, x, 'local_model')
     if frame is None and uniform and manifold:                           # the geometry from the frame
-        frame_data, coordinates = ufv_conversions.ut3_orthogonal_representations(x.data)
-        centers = (coordinates[0], coordinates[1])
+        frame_data, centers = ufv_conversions.ut3_orthogonal_representations(x.data)
     geom = backend_geometry(geometry, x, frame_data if uniform and manifold else None)
     bmodel = bopt.local_model(geom, oracle, bbatch, (x.data[0], x.data[1]), regularizer, hessian, curvature_damping,
                               base_point=None if frame_data is None else (frame_data, centers))

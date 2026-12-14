@@ -351,8 +351,9 @@ class TestTheUniformLift(unittest.TestCase):
                                                                                                          **widths)[:2]
         uv = ufc.t3coordinates_to_ut3coordinates(v, **widths)
         lift_factors = ufo.ufv_lift_factors(uframe, ucenters, 0.0, **OPEN)
-        dB, dG, _, (down_mask, tt_mask) = utvo.utv_corewise_lift(uframe, uv, lift_factors)
-        np.testing.assert_array_equal(tt_mask, ufo.ufv_point_cores(uframe, ucenters)[3][1])     # the point's layout
+        dB, dG = utvo.utv_corewise_lift(uframe, uv, lift_factors)
+        tt_mask = ufo.ufv_point_cores(uframe, ucenters)[3][1]                                    # the point's layout
+        np.testing.assert_array_equal(np.any(dG != 0, axis=(-3, -2)) <= tt_mask[1:], True)    # zero off its masks
         uniform = (_cut(dB, ragged[0]), _cut(dG, ragged[1]))
         _assert_close(self, uniform, ragged, 'the uniform lift is the ragged one', rtol=1e-12)
         B, G = fvo.fv_point_cores(frame, centers)

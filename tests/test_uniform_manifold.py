@@ -112,7 +112,7 @@ def _hetero_tangents(seed=0):
 # Forced padding STRICTLY above the real max ranks of _STRUCT (nD=3, nU<=4, rL=rR=2; N=6) so EVERY core
 # has a padded region (default from_t3 pads to max(ranks), leaving the max-rank core unpadded).
 _PAD_T3   = dict(N=8, n=5, r=4)                                  # UniformTuckerTensorTrain.from_t3
-_PAD_BV   = dict(N=8, nD=5, nU=5, rL=4, rR=4)                    # from_t3frame / from_t3coordinates
+_PAD_BV   = dict(N=8, nD=5, nU=5, rL=4, rR=4)                    # from_t3frame / from_t3tangent  
 
 
 def _point(x, force_pad=False):
@@ -127,15 +127,16 @@ def _frame(x, force_pad=False):
     return p.frame, p.centers
 
 
-def _vdata(frame, coordinates):
-    """The backend's coordinates data: coordinates read through the frame's masks (over K + C)."""
-    return ubv._variations_data(frame, coordinates)
+def _masks(frame, coordinates):
+    """The masks the coordinates at ``frame`` are read through: the frame's gauge-shifted masks, over K + C."""
+    return ubv._coordinate_masks(frame, coordinates)
 
 
 def _real_slots(frame, coordinates):
     """The real slots of bare coordinates at ``frame``, as booleans."""
-    vd = _vdata(frame, coordinates)
-    return common._supercore_real_slots(ufv_masking.ufv_apply_coordinates_masks, tuple(coordinates), tuple(vd[2:]))
+    masks = _masks(frame, coordinates)
+    return common._supercore_real_slots(
+        lambda c: ufv_masking.ufv_apply_coordinates_masks(c, frame.shape, masks), tuple(coordinates))
 
 
 def _corrupt(obj, scale=1e3):
@@ -157,8 +158,8 @@ def _corrupt(obj, scale=1e3):
 
 def _corrupt_coordinates(frame, coordinates, scale=1e3):
     """Bare coordinates (or centers) at ``frame`` with ``scale`` * garbage in every padded slot."""
-    vd = _vdata(frame, coordinates)
-    ind = ufv_masking.ufv_apply_coordinates_masks(tuple(np.ones_like(a) for a in coordinates) + tuple(vd[2:]))
+    ind = ufv_masking.ufv_apply_coordinates_masks(tuple(np.ones_like(a) for a in coordinates), frame.shape,
+                                                  _masks(frame, coordinates))
     return tuple(a + scale * (1.0 - i) for a, i in zip(coordinates, ind))
 
 
@@ -376,7 +377,7 @@ class TestCoordinateMetricVsRagged(unittest.TestCase):
             with self.subTest(stack_shape=stack_shape):
                 uv, _ = self._pair(stack_shape)
                 back = np.asarray(utv_operations.utv_corewise_inner(
-                    uv._variations, uv._variations, len(stack_shape)))
+                    uv.coordinates, uv.coordinates, uv.frame.shape, uv._coordinate_masks, len(stack_shape)))
                 front = np.asarray(uv.coordinate_dot(uv))
                 self.assertEqual(back.shape, front.shape)          # () unstacked, (2,) frame-stacked
                 self.assertTrue(np.allclose(back, front))
@@ -385,11 +386,11 @@ class TestCoordinateMetricVsRagged(unittest.TestCase):
         # Raw-tuple garbage-robustness: the backend masks internally, so big finite garbage in the
         # masked-out padding leaves the coordinate dot unchanged (never summed).
         uv, _ = self._pair()
-        vd = uv._variations
-        clean = float(utv_operations.utv_corewise_inner(vd, vd, 0))
+        vd, shape, masks = uv.coordinates, uv.frame.shape, uv._coordinate_masks
+        clean = float(utv_operations.utv_corewise_inner(vd, vd, shape, masks, 0))
         real_only = tuple(np.where(r, c, 0.0) for c, r in zip(uv.coordinates, _real_slots(uv.frame, uv.coordinates)))
-        garb = _corrupt_coordinates(uv.frame, real_only, 1e6) + tuple(vd[2:])
-        self.assertTrue(np.allclose(float(utv_operations.utv_corewise_inner(garb, vd, 0)), clean))
+        garb = _corrupt_coordinates(uv.frame, real_only, 1e6)
+        self.assertTrue(np.allclose(float(utv_operations.utv_corewise_inner(garb, vd, shape, masks, 0)), clean))
 
 
 class TestCheckersAndDimension(unittest.TestCase):
@@ -630,12 +631,12 @@ class TestStackUnstack(unittest.TestCase):
     def test_sum_tangents_single_axis(self):
         x = t3.TuckerTensorTrain.randn(*_STRUCT)
         B, _ = _uniform_frame(x)
-        v = ubv.UT3Tangent(B, _K_coordinates(B, (2, 3)))                  # K = (2, 3)
+        v = ubv.UT3Tangent(B, _K_coordinates(B, (2, 3)))                   # K = (2, 3)
         s = v.sum_tangents(axis=0)                                         # sum the outer K axis -> K=(3,)
         self.assertEqual(s.tangent_stack_shape, (3,))
         # cross-check against an explicit sum over that axis of the masked supercores
-        tkv = np.asarray(ufv_masking.ufv_apply_coordinates_masks(v._variations)[0]).sum(axis=1)
-        self.assertTrue(np.allclose(np.asarray(ufv_masking.ufv_apply_coordinates_masks(s._variations)[0]), tkv))
+        tkv = np.asarray(ufv_masking.ufv_apply_coordinates_masks(v.coordinates, v.frame.shape, v._coordinate_masks)[0]).sum(axis=1)
+        self.assertTrue(np.allclose(np.asarray(ufv_masking.ufv_apply_coordinates_masks(s.coordinates, s.frame.shape, s._coordinate_masks)[0]), tkv))
 
     @unittest.skipUnless(HAS_JAX, "jax not installed")
     def test_stack_frame_jax_supercores_host_masks(self):
@@ -749,8 +750,7 @@ class TestDoubledRankToDense(unittest.TestCase):
             d1_frame = (np.random.randn(1, 2, 5), np.random.randn(1, 1, 2, 1), np.random.randn(1, 1, 2, 1),
                         np.random.randn(1, 1, 2, 1), (5,),
                         (np.ones((1, 2), bool), np.ones((1, 1), bool), np.ones((2, 1), bool), np.ones((2, 1), bool)))
-            d1_var = (np.random.randn(1, 1, 5), np.random.randn(1, 1, 2, 1), (5,),
-                      (np.ones((1, 2), bool), np.ones((1, 1), bool), np.ones((1, 1), bool), np.ones((1, 1), bool)))
+            d1_var = (np.random.randn(1, 1, 5), np.random.randn(1, 1, 2, 1))
             utv_operations.utv_to_ut3(d1_frame, d1_var)
 
     @unittest.skipUnless(HAS_JAX, "jax not installed")
@@ -790,7 +790,7 @@ class TestExactMasks(unittest.TestCase):
         # Here we only assert the masks are canonical (prefix), which a garbage/non-prefix mask would fail.
         for ss, K, fp in _CONFIGS:
             x, v = _make_point_tangent(ss, K, fp)
-            ru = _wrap_ut3(self.utv_operations.utv_retract(v.frame.data, x.centers, v._variations))
+            ru = _wrap_ut3(self.utv_operations.utv_retract(v.frame.data, x.centers, v.coordinates))
             with self.subTest(ss=ss, K=K, fp=fp):
                 self.assertTrue(_is_prefix(ru.masks.tucker_edge_mask))
                 self.assertTrue(_is_prefix(ru.masks.tt_edge_mask))
@@ -799,10 +799,10 @@ class TestExactMasks(unittest.TestCase):
         for which in ('utv_orthogonal_gauge_projection', 'utv_oblique_gauge_projection'):
             for ss, K, fp in _CONFIGS:
                 v = _make_tangent(ss, K, fp)
-                gd = getattr(self.utv_operations, which)(v.frame.data, v._variations)
+                gd = getattr(self.utv_operations, which)(v.frame.data, v.coordinates)
                 with self.subTest(which=which, ss=ss, K=K, fp=fp):
-                    # gauge must not change the masks (the backend's coordinates data carry them)
-                    self.assertTrue(all(np.array_equal(a, b) for a, b in zip(gd[3], v._variations[3])))
+                    # gauge stays at the frame: bare coordinates of the same shapes, read through its masks
+                    self.assertEqual([np.shape(a) for a in gd], [np.shape(a) for a in v.coordinates])
 
     def test_project_masks_are_gauge_masks(self):
         for ss, _K, fp in [c for c in _CONFIGS if not c[1]]:                    # project is C-only (no K)
@@ -811,7 +811,7 @@ class TestExactMasks(unittest.TestCase):
                   if fp else ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn(*_STRUCT, stack_shape=ss)))
             pv = self.utv_operations.utv_project_ut3_onto_tangent_space(B.data, xu.data)
             with self.subTest(ss=ss, fp=fp):
-                self.assertTrue(all(np.array_equal(a, b) for a, b in zip(pv[3], ubv.UT3Tangent.zeros(B)._variations[3])))
+                self.assertEqual([np.shape(a) for a in pv], [np.shape(a) for a in ubv.UT3Tangent.zeros(B).coordinates])
 
     def test_stack_unstack_preserves_masks(self):
         # full unstack then restack: the masks must round-trip exactly (array-level, not just dense)
@@ -859,9 +859,9 @@ class TestGarbageInputRobustness(unittest.TestCase):
         for ss, K, fp in _CONFIGS:
             x, v = _make_point_tangent(ss, K, fp)
             clean = np.asarray(_wrap_ut3(self.utv_operations.utv_retract(
-                v.frame.data, x.centers, v._variations)).to_dense())
+                v.frame.data, x.centers, v.coordinates)).to_dense())
             xc = _corrupt(x)
-            vc = _vdata(xc.frame, _corrupt_coordinates(xc.frame, v.coordinates))
+            vc = _corrupt_coordinates(xc.frame, v.coordinates)
             dirty = np.asarray(_wrap_ut3(self.utv_operations.utv_retract(xc.frame.data, xc.centers, vc)).to_dense())
             with self.subTest(ss=ss, K=K, fp=fp):
                 self.assertTrue(np.allclose(clean, dirty, atol=1e-9))
@@ -872,9 +872,9 @@ class TestGarbageInputRobustness(unittest.TestCase):
                 v = _make_tangent(ss, K, fp)
                 vc = _corrupt(v)
                 proj = getattr(self.utv_operations, which)
-                clean = np.asarray(ubv.UT3Tangent(v.frame, proj(v.frame.data, v._variations)[:2]).to_dense())
+                clean = np.asarray(ubv.UT3Tangent(v.frame, proj(v.frame.data, v.coordinates)).to_dense())
                 dirty = np.asarray(ubv.UT3Tangent(
-                    v.frame, proj(vc.frame.data, vc._variations)[:2]).to_dense())
+                    v.frame, proj(vc.frame.data, vc.coordinates)).to_dense())
                 with self.subTest(which=which, ss=ss, K=K, fp=fp):
                     self.assertTrue(np.allclose(clean, dirty, atol=1e-9))
 
@@ -882,8 +882,8 @@ class TestGarbageInputRobustness(unittest.TestCase):
         for ss, K, fp in _CONFIGS:
             v = _make_tangent(ss, K, fp)
             vc = _corrupt(v)
-            clean = np.asarray(self.utv_operations.utv_gauge_residual(v.frame.data, v._variations))
-            dirty = np.asarray(self.utv_operations.utv_gauge_residual(vc.frame.data, vc._variations))
+            clean = np.asarray(self.utv_operations.utv_gauge_residual(v.frame.data, v.coordinates))
+            dirty = np.asarray(self.utv_operations.utv_gauge_residual(vc.frame.data, vc.coordinates))
             with self.subTest(ss=ss, K=K, fp=fp):
                 self.assertTrue(np.allclose(clean, dirty, atol=1e-9))
 
@@ -922,7 +922,7 @@ class TestRetract(unittest.TestCase):
         self.utv_operations, self.tops = utv_operations, tops
 
     def _check(self, x, v):
-        ru = _wrap_ut3(self.utv_operations.utv_retract(v.frame.data, x.centers, v._variations))
+        ru = _wrap_ut3(self.utv_operations.utv_retract(v.frame.data, x.centers, v.coordinates))
         # retracted padded dims = max actual rank across the stack, never exceeding the frame padding
         self.assertLessEqual(ru.n, v.frame.nD)
         self.assertLessEqual(ru.r, v.frame.rL)
@@ -960,15 +960,14 @@ class TestRetract(unittest.TestCase):
         B, V = x.frame, x.centers
         Bj, Vj, Cj = B.to_jax(), tuple(common.to_jax(c) for c in V), tuple(common.to_jax(c) for c in x.centers)
         bsh, bmk = Bj.data[4], Bj.data[5]
-        vsh, vmk = _vdata(Bj, Vj)[2:]
 
         def f(u, dn, lt, rt, tk, tt, ck, ct):
             fd = (u, dn, lt, rt, bsh, bmk)
-            return _wrap_ut3(self.utv_operations.utv_retract(fd, (ck, ct), (tk, tt, vsh, vmk))).to_dense()
+            return _wrap_ut3(self.utv_operations.utv_retract(fd, (ck, ct), (tk, tt))).to_dense()
 
         dense = np.asarray(jax.jit(f)(Bj.data[0], Bj.data[1], Bj.data[2], Bj.data[3], Vj[0], Vj[1], Cj[0], Cj[1]))
         ref = np.asarray(_wrap_ut3(self.utv_operations.utv_retract(
-            B.data, x.centers, ubv.UT3Tangent(B, V)._variations)).to_dense())   # float64 ground truth
+            B.data, x.centers, ubv.UT3Tangent(B, V).coordinates)).to_dense())   # float64 ground truth
         self.assertTrue(np.allclose(dense, ref, rtol=1e-3, atol=1e-3))              # jit is float32
 
 
@@ -983,7 +982,7 @@ class TestGauge(unittest.TestCase):
 
     def _gauged_tangent(self, v, which):  # apply a backend gauge projection -> a new UT3Tangent
         proj = getattr(self.utv_operations, which)
-        return ubv.UT3Tangent(v.frame, proj(v.frame.data, v._variations)[:2])
+        return ubv.UT3Tangent(v.frame, proj(v.frame.data, v.coordinates))
 
     def _ragged(self, leaf):
         return leaf.to_t3tangent()
@@ -1057,11 +1056,10 @@ class TestGauge(unittest.TestCase):
         B, V = _uniform_frame(t3.TuckerTensorTrain.randn((4, 5, 6, 7), (2, 3, 2, 3), (1, 2, 3, 2, 1)))
         Bj, Vj = B.to_jax(), tuple(common.to_jax(c) for c in V)
         bsh, bmk = Bj.data[4], Bj.data[5]
-        vsh, vmk = _vdata(Bj, Vj)[2:]
 
         def f(u, dn, lt, rt, tk, tt):
             bd = (u, dn, lt, rt, bsh, bmk)
-            vd = self.utv_operations.utv_oblique_gauge_projection(bd, (tk, tt, vsh, vmk))
+            vd = self.utv_operations.utv_oblique_gauge_projection(bd, (tk, tt))
             return ubv.UT3Tangent(ubv._frame_of(bd), tuple(vd[:2])).to_dense()
 
         dense = np.asarray(jax.jit(f)(Bj.data[0], Bj.data[1], Bj.data[2], Bj.data[3], Vj[0], Vj[1]))
@@ -1477,8 +1475,8 @@ class TestUniformCorewiseGeometry(unittest.TestCase):
                 np.random.seed(7); clean = geom.randn(x, K)
                 np.random.seed(7); junk = geom.randn(x, K, zero_padding=False)
                 self.assertEqual(junk.stack_shape, K + (2,))
-                real = common._supercore_real_slots(ufv_masking.ufv_apply_coordinates_masks, clean.coordinates,
-                                                    tuple(clean._variations[2:]))
+                real = common._supercore_real_slots(lambda c: ufv_masking.ufv_apply_coordinates_masks(
+                    c, clean.shape, clean._coordinate_masks), clean.coordinates)
                 self.assertFalse(all(m.all() for m in real))                     # there is padding
                 want = raw if gname == 'corewise' else clean.coordinates
                 for c, j, r, w, m in zip(clean.coordinates, junk.coordinates, raw, want, real):
@@ -1560,7 +1558,10 @@ def _utv_gauge_residual_b6ad78b(frame_data, coordinates_data):
     ``scale=None`` path must match it to roundoff (bitwise at S7b, checked once out-of-tree; a permanent bitwise
     test would pin the float summation order and fail on any harmless refactor)."""
     down_sc, _up, left_sc, _right = ufv_masking.ufv_apply_frame_masks(frame_data)
-    tkv, ttv = ufv_masking.ufv_apply_coordinates_masks(coordinates_data)
+    tkv, ttv = ufv_masking.ufv_apply_coordinates_masks(coordinates_data, frame_data[4],
+                                                       ufv_masking.ufv_coordinate_masks_over_stack(
+                                                           frame_data[5], frame_data[0].shape[1:-2],
+                                                           coordinates_data[0].shape[1:-2]))
     xnp = np
     g_tk = xnp.einsum('d...ia,d...ja->d...ij', down_sc, tkv)
     dev_tk = xnp.max(xnp.abs(g_tk), axis=(-2, -1))
@@ -1589,17 +1590,17 @@ class TestUniformGaugeResidualBackend(unittest.TestCase):
                 elif which == 'zeros':
                     v = ubv.UT3Tangent.zeros(v.frame, tangent_stack_shape=K)
                 with self.subTest(ss=ss, K=K, fp=fp, which=which):
-                    ref = _utv_gauge_residual_b6ad78b(v.frame.data, v._variations)
-                    default = utv_operations.utv_gauge_residual(v.frame.data, v._variations)
+                    ref = _utv_gauge_residual_b6ad78b(v.frame.data, v.coordinates)
+                    default = utv_operations.utv_gauge_residual(v.frame.data, v.coordinates)
                     self.assertEqual(np.shape(default), v.stack_shape)
                     self.assertTrue(np.allclose(default, ref, rtol=1e-13, atol=0.0))
-                    for got in (utv_operations.utv_gauge_residual(v.frame.data, v._variations, scale=None),
+                    for got in (utv_operations.utv_gauge_residual(v.frame.data, v.coordinates, scale=None),
                                 v.gauge_residual()):                          # the frontend: the same code path
                         self.assertEqual(np.asarray(got).tobytes(), np.asarray(default).tobytes())
 
     def test_explicit_scale_floor_and_shape_check(self):
         v = _make_tangent((2,), (3,), True)                                      # K+C = (3, 2), forced pad
-        fd, vd = v.frame.data, v._variations
+        fd, vd = v.frame.data, v.coordinates
         default = utv_operations.utv_gauge_residual(fd, vd)
         own = np.asarray(v.coordinate_norm())
         self.assertTrue(np.array_equal(utv_operations.utv_gauge_residual(fd, vd, scale=0.0), default))

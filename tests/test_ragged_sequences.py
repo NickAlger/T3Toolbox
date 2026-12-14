@@ -719,7 +719,7 @@ class TestTheUniformLayer(unittest.TestCase):
     def test_a_dtype_that_is_not_an_integer_one_is_refused(self):
         words = r'^sampling_variables: the entries index must be an integer array; got dtype '
         packed = np.stack(self.idx)
-        frame, (Vc_sc, Hc_sc, _, _) = ufv_conversions.ut3_orthogonal_representations(self.ux.data)
+        frame, (Vc_sc, Hc_sc) = ufv_conversions.ut3_orthogonal_representations(self.ux.data)
         for label, index in (('bool', packed > 2), ('float', packed.astype(float))):
             with self.subTest(dtype=label, path='ut3_entries'):
                 with self.assertRaisesRegex(ValueError, words):
@@ -1099,7 +1099,7 @@ class TestTheUniformBackend(unittest.TestCase):
         cd = self.ud.data[:2]
         c_probe_K = packing.pack_vectors([self.rng.standard_normal(self.W + (2, n)) for n in self.SHAPE], N=7)
         c_apply_K, c_entries_K = self.rng.standard_normal(self.W + (2,)), self.rng.standard_normal((6, 2))
-        uv = self.uv._variations
+        uv = self.uv.coordinates
         return {
             'ut3_probe': ('probing.t3_probe', 'point', lambda p, s: ut3_sampling.ut3_probe(p, s)),
             'ut3_apply': ('apply.t3_apply', 'point', lambda p, s: ut3_sampling.ut3_apply(p, s)),
@@ -1176,7 +1176,7 @@ class TestTheUniformBackend(unittest.TestCase):
         self.assertLess(_rel(ut3_sampling.ut3_apply(self.u.data, packed), apply.t3_apply(self.x.data, self.ww)), 1e-12)
         self.assertLess(_rel(ut3_sampling.ut3_entries(self.u.data, packing.pack_index(self.index)),
                              entries.t3_entries(self.x.data, self.index)), 1e-12)
-        self.assert_probe_close(utv_sampling.utv_probe(self.uf.data, self.uv._variations, packed),
+        self.assert_probe_close(utv_sampling.utv_probe(self.uf.data, self.uv.coordinates, packed),
                                 probing.tv_probe(self.rf.data, self.rv, self.ww))
         self.assertLess(_rel(ut3_sampling.ut3_full_sum(self.u.data), np.sum(self.x.to_dense())), 1e-12)
 
@@ -1189,7 +1189,7 @@ class TestTheUniformBackend(unittest.TestCase):
                                 "UniformTuckerTensorTrain's .data (supercores)",
                      'got a ragged one (tuples of cores); for a ragged tensor call t3_unscale_modes',
                      lambda: prep.ut3_unscale_modes(self.x.data, packed))
-        words = 'ut3_unscale_modes: scales is one packed array, (d, N) = (3, 7), one scale per coordinate'
+        words = 'ut3_unscale_modes: scales is one packed array, (d, N) = (3, 7), one scale per mode coordinate'
         self.refused(TypeError, words, 'got a list (ragged); pack it with packing.pack_vectors(scales, N=7)',
                      lambda: prep.ut3_unscale_modes(self.u.data, list(scales)))
         self.refused(TypeError, words, 'got a PackedVectors (its .array is the packed array)',
@@ -1298,7 +1298,7 @@ class TestTheUniformBackend(unittest.TestCase):
         ww = packing.pack_vectors(self.ww, N=7) if uniform else self.ww
         batch = LeastSquaresBatch('probe', (), list(self.ww), list(self.y))
         batch = pack_batch(batch, 7) if uniform else batch
-        twin = {(True, 6): lambda: utv_sampling.utv_probe(frame, self.uv._variations, ww),
+        twin = {(True, 6): lambda: utv_sampling.utv_probe(frame, self.uv.coordinates, ww),
                 (True, 4): lambda: ut3_sampling.ut3_probe(frame, ww),
                 (False, 4): lambda: probing.tv_probe(frame, self.rv, ww),
                 (False, 2): lambda: probing.t3_probe(frame, ww)}[uniform, len(frame)]
@@ -1421,7 +1421,7 @@ class TestTheUniformBackend(unittest.TestCase):
         c_apply, c_entries = self.rng.standard_normal(self.W), self.rng.standard_normal((6,))
         c_apply_K, c_entries_K = self.rng.standard_normal(self.W + (2,)), self.rng.standard_normal((6, 2))
         cd, rcd = self.ud.data[:2], tuple(tuple(cores) for cores in self.direction.data)
-        u, uf, uv, rv = self.u.data, self.uf.data, self.uv._variations, tuple(tuple(cores) for cores in self.rv)
+        u, uf, uv, rv = self.u.data, self.uf.data, self.uv.coordinates, tuple(tuple(cores) for cores in self.rv)
         E5 = 'sampling_variables: on a uniform frame the held %s is one packed array, (d,)+F+W+[K]+C+(N,)'
         E6 = r'^sampling_variables: the held %s is one array of shape \([0-9, ]*\); got a tuple of length 1$'
         E8 = 'sampling_variables: on a uniform frame the direction V is one supercore, (d,)+K+C+(nU,N)'

@@ -67,7 +67,7 @@ class TestUniformGeometryOps(unittest.TestCase):
                             and all(np.array_equal(a, b) for a, b in zip(x.masks.data, frame_back[3])), 'point')
             v1 = geom_front.randn(x, zero_padding=False)                 # the raw draw in the padding
             v2 = geom_front.randn(x, zero_padding=False)
-            real = lambda arrays: ufv_masking.ufv_apply_coordinates_masks(tuple(arrays[:2]) + v1._variations[2:])
+            real = lambda arrays: ufv_masking.ufv_apply_coordinates_masks(tuple(arrays[:2]), x.shape, v1._coordinate_masks)
             proj_front = geom_front.riesz(cv.UT3CorewiseCotangent(v1.coordinates, x.shape, x.masks)).coordinates
             self.assertTrue(_sc_close(real(proj_front), real(ops.riesz(frame_back, v1.coordinates))), 'riesz')
             retr_front = geom_front.retract(x, v1)

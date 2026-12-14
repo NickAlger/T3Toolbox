@@ -65,7 +65,7 @@ False
 When the structural rank exceeds the numerical rank, the SVD fills the prefix with orthonormal
 vectors at the zero-σ slots. This is wanted: it is how a rank-deficient frame leaves its stratum.
 The completion vectors are not unique, but they are traced data, not part of the `jit` cache key,
-so their coordinate costs nothing.
+so their variation costs nothing.
 
 For the masks to mark them real, though, they have to lie on the real slots, and a plain SVD does not
 promise that: the zero-σ subspace contains the pad coordinates, and LAPACK may put the completion

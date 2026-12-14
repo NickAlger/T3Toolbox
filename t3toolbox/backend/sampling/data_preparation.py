@@ -8,7 +8,7 @@ A fit takes the data as they are given and, with no weight, weighs every Taylor 
 Badly scaled data make a badly conditioned fit. The functions here are what a user calls **before** fitting, when
 the batch is made; no fitting function has a keyword for any of them. The kind is in the name of each that depends
 on it (``probe_*``, ``apply_*``, ``entries_*``). They are pure, and work on the ragged form of a sample and its data:
-a sample, the probe kind's data and the coordinate scales are tuples or lists, one array per mode, and a single
+a sample, the probe kind's data and the mode scales are tuples or lists, one array per mode, and a single
 array (packed for the uniform layout) raises a ``TypeError`` naming
 :py:func:`~t3toolbox.backend.sampling.packing.unpack_vectors` (the frontend's ``PackedVectors`` its ``.unpack()``): prepare
 the data ragged, then pack them once. The apply and entries kinds' data are one array. Each function chooses numpy
@@ -19,13 +19,13 @@ sizes ``F = (n_1 + 1, ..., n_m + 1)``; the entries kind has no jets.
 
 Three kinds of preparation, in the order in which they are usually applied:
 
-- **Rescale the coordinates** (:py:func:`probe_rescale_modes`, :py:func:`apply_rescale_modes`).
+- **Rescale the mode coordinates** (:py:func:`probe_rescale_modes`, :py:func:`apply_rescale_modes`).
   Coordinate ``j`` of mode ``i`` of every input
   vector is multiplied by ``scales[i][j]``. This **changes the unknowns**: the tensor fitted to the rescaled
-  sample is the original one seen in the new coordinates. :py:func:`t3_unscale_modes` (and
+  sample is the original one seen in the new mode coordinates. :py:func:`t3_unscale_modes` (and
   :py:func:`ut3_unscale_modes` on the uniform layout) gives the fitted tensor back in the original
   coordinates. For the probe kind the data of a mode live in that mode's coordinates, so they are divided by the
-  scales, which also changes the loss. :py:func:`check_coordinate_scales` checks the form of the scales; the
+  scales, which also changes the loss. :py:func:`check_mode_scales` checks the form of the scales; the
   functions that take them do not.
 - **Rescale the direction** (:py:func:`probe_rescale_direction`, :py:func:`apply_rescale_direction`). A new jet
   variable ``s_j = length_j s'_j``: slot ``k`` of
@@ -44,7 +44,7 @@ small if the blocks are not spread over many decades for a reason of scale.
 
 Examples
 --------
-A tensor seen through badly scaled coordinates, sampled by probes along lines, at the jet shape ``(2,)``, with
+A tensor seen through badly scaled mode coordinates, sampled by probes along lines, at the jet shape ``(2,)``, with
 directions that are too short.
 
 >>> import numpy as np
@@ -82,14 +82,14 @@ The equalizing weight is the inverse of the block norms, so every block of the w
 >>> print(bool(np.allclose(weight * prep.probe_data_block_norms(order, y2), 1.0)))
 True
 
-Rescale the coordinates: the inputs are multiplied by the scales, and the probe data divided by them.
+Rescale the mode coordinates: the inputs are multiplied by the scales, and the probe data divided by them.
 
 >>> scales = [10.0 ** np.random.randn(N) for N in shape]                 # len=d, elm_shape=(Ni,)
 >>> line3, y3 = prep.probe_rescale_modes(order, line2, y2, scales)
 >>> print(bool(np.allclose(line3[1], line2[1] * scales[1])), bool(np.allclose(y3[1], y2[1] / scales[1])))
 True True
 
-A tensor fitted to ``line3`` and ``y3`` lives in the rescaled coordinates; :py:func:`t3_unscale_modes`
+A tensor fitted to ``line3`` and ``y3`` lives in the rescaled mode coordinates; :py:func:`t3_unscale_modes`
 gives it back in the original ones (its docstring has the example).
 """
 import numbers
@@ -115,7 +115,7 @@ __all__ = [
     'apply_rescale_modes',
     't3_unscale_modes',
     'ut3_unscale_modes',
-    'check_coordinate_scales',
+    'check_mode_scales',
 ]
 
 
@@ -125,7 +125,7 @@ def _scaled(
         xnp,                            # numpy or jax.numpy, chosen once over all the inputs of the call
         divide:    bool = False,        # True: divided by the scale; False: multiplied
 ) -> NDArray:                           # shape=X+(Ni,), the last axis scaled entry by entry
-    '''The last axis of an array multiplied (or divided) by one scale per coordinate, in the lower floating
+    '''The last axis of an array multiplied (or divided) by one scale per mode coordinate, in the lower floating
     precision of the two.'''
     dtype = _lowest_precision_dtype(xnp, array_Xo, scale_o)
     array_Xo, scale_o = xnp.asarray(array_Xo, dtype=dtype), xnp.asarray(scale_o, dtype=dtype)
@@ -615,12 +615,12 @@ def probe_rescale_modes(
                                            #   scales
         typ.Tuple[NDArray, ...],           # y: Y*, mode i's data divided by scales[i]
 ]:
-    """Rescale the coordinates of each mode of a probe sample: the inputs times ``scales``, the data divided by them.
+    """Rescale the mode coordinates of a probe sample: the inputs times ``scales``, the data divided by them.
 
     Coordinate ``j`` of mode ``i`` of every slot of every input jet is multiplied by ``scales[i][j]`` (the map is
     linear in the input, so the input jet of the rescaled inputs is the input jet rescaled, slot by slot). This
     **changes the unknowns**. A tensor ``x'`` fitted to the rescaled sample is the wanted tensor ``x`` seen in the
-    new coordinates: ``x'`` applied to ``scales * w`` is ``x`` applied to ``w``. After the fit,
+    new mode coordinates: ``x'`` applied to ``scales * w`` is ``x`` applied to ``w``. After the fit,
     :py:func:`t3_unscale_modes` (or :py:func:`ut3_unscale_modes`, or the ``unscale_modes`` method
     of the tensor) turns ``x'`` into ``x``, with the same ``scales``.
 
@@ -630,11 +630,11 @@ def probe_rescale_modes(
 
     The sample, the data and the scales are one array per mode, tuples or lists of ``d`` arrays, of one count (they
     are paired mode by mode: a ``ValueError`` names the two that disagree); the data lead with the jet axes ``F``
-    exactly. ``order`` is read only for that check of ``y``: the change of coordinates acts on the mode axis, whatever
+    exactly. ``order`` is read only for that check of ``y``: the change of mode coordinates acts on the mode axis, whatever
     the jets. A single array (packed for the uniform layout) raises a ``TypeError`` naming
     :py:func:`~t3toolbox.backend.sampling.packing.unpack_vectors`, and the frontend's ``PackedVectors`` is told its
     ``.unpack()``: prepare the data ragged, then pack. **The widths of ``scales`` are not checked here:** a scale of
-    length 1 is broadcast over its mode, and a zero scale divides the data by zero. :py:func:`check_coordinate_scales`
+    length 1 is broadcast over its mode, and a zero scale divides the data by zero. :py:func:`check_mode_scales`
     checks them; call it first if you want the error (the frontend's
     :py:func:`t3toolbox.fitting.probe_rescale_modes` does). Each result is in the lower floating precision of
     the arrays that meet, and on jax if any of them is.
@@ -649,7 +649,7 @@ def probe_rescale_modes(
         The data: ``len=d``, ``elm_shape=F+X+(Ni,)``, ``X`` the sample stack ``W`` and any stack after it (``W + C`` for
         the data of a fit).
     scales: tuple or list of NDArray
-        One positive scale per coordinate: ``len=d``, ``elm_shape=(Ni,)``.
+        One positive scale per mode coordinate: ``len=d``, ``elm_shape=(Ni,)``.
 
     Returns
     -------
@@ -671,14 +671,14 @@ def probe_rescale_modes(
     See Also
     --------
     apply_rescale_modes
-    check_coordinate_scales
+    check_mode_scales
     t3_unscale_modes
     ut3_unscale_modes
     probe_rescale_direction
 
     Examples
     --------
-    The data of a tensor ``x`` in the original coordinates are, after rescaling, the data of the tensor whose
+    The data of a tensor ``x`` in the original mode coordinates are, after rescaling, the data of the tensor whose
     Tucker cores are those of ``x`` divided by the scales, at the rescaled sample:
 
     >>> import numpy as np
@@ -693,11 +693,11 @@ def probe_rescale_modes(
     >>> y = probing.dense_probe(t3_conversions.t3_to_dense(x), ww)
     >>> scales = [10.0 ** np.random.randn(N) for N in shape]
     >>> ww2, y2 = prep.probe_rescale_modes((), ww, y, scales)
-    >>> x2 = (tuple(B / s for B, s in zip(x[0], scales)), x[1])     # x in the new coordinates
+    >>> x2 = (tuple(B / s for B, s in zip(x[0], scales)), x[1])     # x in the new mode coordinates
     >>> y_of_x2 = probing.dense_probe(t3_conversions.t3_to_dense(x2), ww2)
     >>> print(all(bool(np.allclose(a, b)) for a, b in zip(y2, y_of_x2)))
     True
-    >>> x_back = prep.t3_unscale_modes(x2, scales)            # and back to the original coordinates
+    >>> x_back = prep.t3_unscale_modes(x2, scales)            # and back to the original mode coordinates
     >>> print(bool(np.allclose(x_back[0][1], x[0][1])))
     True
     """
@@ -723,17 +723,17 @@ def apply_rescale_modes(
                                            #   scales
         NDArray,                           # y: Y*, as given (the same object): a number per sample does not change
 ]:
-    """Rescale the coordinates of each mode of an apply sample: the inputs times ``scales``; the data do not change.
+    """Rescale the mode coordinates of an apply sample: the inputs times ``scales``; the data do not change.
 
     As :py:func:`probe_rescale_modes`, for the apply kind: the inputs are rescaled in the same way, and the
     unknowns change in the same way (:py:func:`t3_unscale_modes` undoes it on the fitted tensor). The output of
-    the apply kind is a number per sample, the same at ``scales * w`` for the tensor in the new coordinates as at ``w``
+    the apply kind is a number per sample, the same at ``scales * w`` for the tensor in the new mode coordinates as at ``w``
     for the tensor in the old ones, so the data are returned as given, the same object. ``y`` is still read: one
     array leading with the jet axes ``F`` exactly (``order`` is read only for that check); a tuple, a list or the
     frontend's ``PackedVectors`` (one array per mode: probe data) raises a ``TypeError`` naming
     :py:func:`probe_rescale_modes`. The sample and the scales (of one count), what of ``scales`` is not checked,
     jax and the precision are :py:func:`probe_rescale_modes`'s. The entries kind takes grid points, which have
-    no coordinates to rescale.
+    no mode coordinates to rescale.
 
     Parameters
     ----------
@@ -744,7 +744,7 @@ def apply_rescale_modes(
     y: NDArray
         The data: ``shape=F+X``, ``X`` the sample stack ``W`` and any stack after it (``W + C`` for the data of a fit).
     scales: tuple or list of NDArray
-        One positive scale per coordinate: ``len=d``, ``elm_shape=(Ni,)``.
+        One positive scale per mode coordinate: ``len=d``, ``elm_shape=(Ni,)``.
 
     Returns
     -------
@@ -765,7 +765,7 @@ def apply_rescale_modes(
     See Also
     --------
     probe_rescale_modes
-    check_coordinate_scales
+    check_mode_scales
     t3_unscale_modes
 
     Examples
@@ -784,7 +784,7 @@ def apply_rescale_modes(
     >>> ww2, y2 = prep.apply_rescale_modes((), ww, y, scales)
     >>> print(bool(np.allclose(ww2[1], ww[1] * scales[1])), y2 is y)
     True True
-    >>> x2 = (tuple(B / s for B, s in zip(x[0], scales)), x[1])     # x in the new coordinates
+    >>> x2 = (tuple(B / s for B, s in zip(x[0], scales)), x[1])     # x in the new mode coordinates
     >>> print(bool(np.allclose(apply.dense_apply(t3_conversions.t3_to_dense(x2), ww2), y)))
     True
     """
@@ -804,17 +804,17 @@ def t3_unscale_modes(
         x:       typ.Tuple[
                      typ.Sequence[NDArray],     # tucker_cores, len=d, elm_shape=C+(ni,Ni)
                      typ.Sequence[NDArray],     # tt_cores,     len=d, elm_shape=C+(ri,ni,r(i+1))
-                 ],                             # fitted in rescaled coordinates
+                 ],                             # fitted in rescaled mode coordinates
         scales:  typ.Sequence[NDArray],         # len=d, elm_shape=(Ni,): as given to <kind>_rescale_modes
 ) -> typ.Tuple[
         typ.Tuple[NDArray, ...],                # tucker_cores, same shapes: column j of core i times scales[i][j]
         typ.Tuple[NDArray, ...],                # tt_cores, as given
 ]:
-    """A Tucker tensor train fitted in rescaled coordinates, in the original coordinates.
+    """A Tucker tensor train fitted in rescaled mode coordinates, in the original mode coordinates.
 
     The inverse of :py:func:`probe_rescale_modes` (or :py:func:`apply_rescale_modes`) on the fitted
     tensor. If ``x'`` was fitted to a sample whose
-    coordinates were multiplied by ``scales``, the tensor in the original coordinates is
+    coordinates were multiplied by ``scales``, the tensor in the original mode coordinates is
     ``x[j_0, ..., j_(d-1)] = x'[j_0, ..., j_(d-1)] * scales[0][j_0] * ... * scales[d-1][j_(d-1)]``: applied to
     the original inputs it gives what ``x'`` gives at the rescaled ones. Only the Tucker cores change: column
     ``j`` of core ``i`` is multiplied by ``scales[i][j]``. The ranks stay.
@@ -823,14 +823,14 @@ def t3_unscale_modes(
     single array, scales packed for the uniform layout, raises a ``TypeError`` naming
     :py:func:`~t3toolbox.backend.sampling.packing.unpack_vectors`, the frontend's ``PackedVectors`` its ``.unpack()``; another
     count than the Tucker cores', a ``ValueError``). Its widths are not: a scale of length 1 is broadcast over its mode.
-    :py:func:`check_coordinate_scales` checks them (the ``unscale_modes`` method of the tensor calls it). ``x``
+    :py:func:`check_mode_scales` checks them (the ``unscale_modes`` method of the tensor calls it). ``x``
     is the ragged layer's: a uniform tensor's ``.data`` raises a ``TypeError`` naming
     :py:func:`ut3_unscale_modes`.
 
     Parameters
     ----------
     x: tuple
-        ``(tucker_cores, tt_cores)``: the tensor fitted in the rescaled coordinates. ``tucker_cores``:
+        ``(tucker_cores, tt_cores)``: the tensor fitted in the rescaled mode coordinates. ``tucker_cores``:
         ``len=d``, ``elm_shape=C+(ni,Ni)``.
     scales: Sequence[NDArray]
         The scales that were given to :py:func:`probe_rescale_modes` or :py:func:`apply_rescale_modes`:
@@ -839,7 +839,7 @@ def t3_unscale_modes(
     Returns
     -------
     tuple
-        ``(tucker_cores, tt_cores)``: the same tensor as a function of the original coordinates.
+        ``(tucker_cores, tt_cores)``: the same tensor as a function of the original mode coordinates.
 
     Raises
     ------
@@ -850,14 +850,14 @@ def t3_unscale_modes(
 
     See Also
     --------
-    check_coordinate_scales
+    check_mode_scales
     probe_rescale_modes
     apply_rescale_modes
     ut3_unscale_modes
 
     Examples
     --------
-    The tensor in the original coordinates, applied to the original inputs, gives what the fitted tensor gives
+    The tensor in the original mode coordinates, applied to the original inputs, gives what the fitted tensor gives
     at the rescaled inputs:
 
     >>> import numpy as np
@@ -869,7 +869,7 @@ def t3_unscale_modes(
     >>> shape = (4, 5, 6)
     >>> x_fitted = t3_constructors.t3_corewise_randn(shape, (2, 3, 2), (1, 2, 2, 1))
     >>> scales = [10.0 ** np.random.randn(N) for N in shape]
-    >>> ww = [np.random.randn(7, N) for N in shape]                 # inputs in the original coordinates
+    >>> ww = [np.random.randn(7, N) for N in shape]                 # inputs in the original mode coordinates
     >>> ww_rescaled = [w * s for w, s in zip(ww, scales)]
     >>> x = prep.t3_unscale_modes(x_fitted, scales)
     >>> at_original = apply.dense_apply(t3_conversions.t3_to_dense(x), ww)
@@ -896,15 +896,15 @@ def ut3_unscale_modes(
                      NDArray,                           # tt_supercore,     shape=(d,)+C+(r,n,r)
                      typ.Tuple[int, ...],               # shape, len=d: the mode sizes Ni
                      typ.Tuple[NDArray, NDArray],       # (tucker_edge_mask, tt_edge_mask), host bool
-                 ],                                     # fitted in rescaled coordinates
-        scales:  NDArray,                               # packed, shape=(d,N): one scale per coordinate
+                 ],                                     # fitted in rescaled mode coordinates
+        scales:  NDArray,                               # packed, shape=(d,N): one scale per mode coordinate
 ) -> typ.Tuple[
         NDArray,                                        # tucker_supercore, shape=(d,)+C+(n,N): the last axis scaled
         NDArray,                                        # tt_supercore: its real slots as given
         typ.Tuple[int, ...],                            # shape, as given
         typ.Tuple[NDArray, NDArray],                    # masks, as given
 ]:
-    """A uniform Tucker tensor train fitted in rescaled coordinates, in the original coordinates.
+    """A uniform Tucker tensor train fitted in rescaled mode coordinates, in the original mode coordinates.
 
     The uniform twin of :py:func:`t3_unscale_modes`: the last axis of the Tucker supercore is multiplied by
     the scales of its mode, at all modes at once. ``scales`` is the ragged sequence that was given to
@@ -920,16 +920,16 @@ def ut3_unscale_modes(
     **What is checked.** ``x`` is a uniform tensor's ``.data``: its TT supercore one array (a ``TypeError``), and
     the TT supercore, the mode sizes and the two masks of the shapes its Tucker supercore gives (a ``ValueError``
     naming the part). ``scales`` is one array of shape ``(d, N)`` (a tuple or a list: a ``TypeError``; another shape:
-    a ``ValueError``); its widths cannot be checked once packed: :py:func:`check_coordinate_scales` checks the ragged
+    a ``ValueError``); its widths cannot be checked once packed: :py:func:`check_mode_scales` checks the ragged
     form first.
 
     Parameters
     ----------
     x: tuple
-        The ``.data`` of the uniform tensor fitted in the rescaled coordinates:
+        The ``.data`` of the uniform tensor fitted in the rescaled mode coordinates:
         ``(tucker_supercore, tt_supercore, shape, masks)``.
     scales: NDArray
-        Packed, shape ``(d, N)``: one scale per coordinate.
+        Packed, shape ``(d, N)``: one scale per mode coordinate.
 
     Returns
     -------
@@ -947,7 +947,7 @@ def ut3_unscale_modes(
 
     See Also
     --------
-    check_coordinate_scales
+    check_mode_scales
     t3_unscale_modes
     probe_rescale_modes
 
@@ -998,11 +998,11 @@ def ut3_unscale_modes(
     xnp, _, _ = get_backend(True, tree_contains_jax((tucker_supercore, scales)))
     d, N = tucker_supercore.shape[0], tucker_supercore.shape[-1]
     if packing._form(scales) != 'packed':               # one array, (d, N): its widths are not checked once packed
-        raise TypeError('ut3_unscale_modes: scales is one packed array, (d, N) = %s, one scale per coordinate%s'
+        raise TypeError('ut3_unscale_modes: scales is one packed array, (d, N) = %s, one scale per mode coordinate%s'
                         % ((d, N), packing._packed_refusal_end(scales, 'pack it with packing.pack_vectors(scales, N=%d)'
                                                                % N)))
     if tuple(np.shape(scales)) != (d, N):
-        raise ValueError('ut3_unscale_modes: scales has shape %s; one scale per coordinate, packed: (d, N) = %s'
+        raise ValueError('ut3_unscale_modes: scales has shape %s; one scale per mode coordinate, packed: (d, N) = %s'
                          % (tuple(np.shape(scales)), (d, N)))
     down, left = (np.asarray(mask, dtype=bool) for mask in masks)       # host: (d,)+C+(n,), (d+1,)+C+(r,)
     mode_mask_dN = np.arange(N)[None, :] < np.asarray(shape)[:, None]                   # host: the real coordinates
@@ -1026,7 +1026,7 @@ def _selected(
     return xnp.where(mask, x, xnp.zeros((), dtype=x.dtype))
 
 
-def check_coordinate_scales(
+def check_mode_scales(
         scales:  typ.Sequence[NDArray],    # expected: len=d, elm_shape=(Ni,)
         shape:   typ.Sequence[int],        # the mode sizes N_i, len=d
 ) -> None:
@@ -1080,16 +1080,16 @@ def check_coordinate_scales(
     >>> import t3toolbox.backend.sampling.data_preparation as prep
     >>> shape = (4, 5, 6)
     >>> scales = [np.ones(N) for N in shape]
-    >>> prep.check_coordinate_scales(scales, shape)                 # good: returns nothing
+    >>> prep.check_mode_scales(scales, shape)                 # good: returns nothing
 
     One number per mode is not the form (it would be broadcast without an error by the functions that take
     ``scales``):
 
-    >>> prep.check_coordinate_scales([np.ones(4), np.ones(1), np.ones(6)], shape)   # doctest: +IGNORE_EXCEPTION_DETAIL
+    >>> prep.check_mode_scales([np.ones(4), np.ones(1), np.ones(6)], shape)   # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
         ...
     ValueError: scales[1] has shape (1,); expected (N_1,) = (5,): one scale per coordinate of mode 1
-    >>> prep.check_coordinate_scales(scales[:2], shape)             # doctest: +IGNORE_EXCEPTION_DETAIL
+    >>> prep.check_mode_scales(scales[:2], shape)             # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
         ...
     ValueError: scales must be a tuple or a list with one array per mode (len=d=3, elm_shape=(Ni,)); got length 2
@@ -1097,7 +1097,7 @@ def check_coordinate_scales(
     Scales packed for the uniform layout are checked ragged, before packing:
 
     >>> import t3toolbox.backend.sampling.packing as packing
-    >>> prep.check_coordinate_scales(packing.pack_vectors(scales), shape)   # doctest: +IGNORE_EXCEPTION_DETAIL
+    >>> prep.check_mode_scales(packing.pack_vectors(scales), shape)   # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
         ...
     TypeError: scales must be a tuple or a list with one array per mode (len=d=3, elm_shape=(Ni,)); for one packed ...

@@ -1210,12 +1210,12 @@ class TuckerTensorTrain(common.ExplicitEquality):
             self:    'TuckerTensorTrain',
             scales:  Sequence[NDArray],     # len=d, elm_shape=(Ni,): as given to <kind>_rescale_modes
     ) -> 'TuckerTensorTrain':               # same structure: column j of Tucker core i times scales[i][j]
-        """This tensor, fitted in rescaled coordinates, as a function of the original coordinates.
+        """This tensor, fitted in rescaled mode coordinates, as a function of the original mode coordinates.
 
         The inverse of :py:func:`t3toolbox.fitting.probe_rescale_modes` (or
         :py:func:`t3toolbox.fitting.apply_rescale_modes`) on the fitted tensor. If the sample
         of a fit had coordinate ``j`` of mode ``i`` multiplied by ``scales[i][j]``, the fitted tensor lives in
-        the rescaled coordinates. This returns the tensor that gives the same values at the original inputs:
+        the rescaled mode coordinates. This returns the tensor that gives the same values at the original inputs:
         entry ``(j_0, ..., j_(d-1))`` is multiplied by ``scales[0][j_0] * ... * scales[d-1][j_(d-1)]``. Only the
         Tucker cores change, and the ranks stay. It calls
         :py:func:`t3toolbox.backend.sampling.data_preparation.t3_unscale_modes`.
@@ -1223,19 +1223,19 @@ class TuckerTensorTrain(common.ExplicitEquality):
         Parameters
         ----------
         scales: Sequence[NDArray]
-            The scales that were given to ``<kind>_rescale_modes``: one per coordinate, ``len=d``,
+            The scales that were given to ``<kind>_rescale_modes``: one per mode coordinate, ``len=d``,
             ``elm_shape=(Ni,)``.
 
         Returns
         -------
         TuckerTensorTrain
-            The same tensor in the original coordinates.
+            The same tensor in the original mode coordinates.
 
         Raises
         ------
         TypeError
             If ``scales`` is not a tuple or a list (a ``PackedVectors``: its ``.unpack()``; checked, always, by
-            :py:func:`t3toolbox.backend.sampling.data_preparation.check_coordinate_scales`).
+            :py:func:`t3toolbox.backend.sampling.data_preparation.check_mode_scales`).
         ValueError
             If ``scales`` is not one vector of length ``Ni`` per mode (the same checker).
 
@@ -1246,9 +1246,9 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> import t3toolbox.fitting as fitting
         >>> np.random.seed(0)
         >>> x_true = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
-        >>> ww = [np.random.randn(7, N) for N in x_true.shape]              # inputs in the original coordinates
+        >>> ww = [np.random.randn(7, N) for N in x_true.shape]              # inputs in the original mode coordinates
         >>> y = x_true.apply(ww)
-        >>> scales = [10.0 ** np.random.randn(N) for N in x_true.shape]     # one scale per coordinate
+        >>> scales = [10.0 ** np.random.randn(N) for N in x_true.shape]     # one scale per mode coordinate
         >>> ww_rescaled, y_rescaled = fitting.apply_rescale_modes((), ww, y, scales)
 
         A tensor that fits the rescaled sample (here it is written down, where a fit would find it):
@@ -1257,7 +1257,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(np.allclose(x_fitted.apply(ww_rescaled), y_rescaled))
         True
 
-        Back in the original coordinates it is the tensor that was sampled:
+        Back in the original mode coordinates it is the tensor that was sampled:
 
         >>> x = x_fitted.unscale_modes(scales)
         >>> print(np.allclose(x.apply(ww), y), x.structure == x_true.structure)
@@ -1265,7 +1265,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(np.allclose(x.to_dense(), x_true.to_dense()))
         True
         """
-        data_preparation.check_coordinate_scales(scales, self.shape)
+        data_preparation.check_mode_scales(scales, self.shape)
         return TuckerTensorTrain(*data_preparation.t3_unscale_modes(self.data, scales))
 
     def resize(

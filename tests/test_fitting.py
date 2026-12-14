@@ -1133,7 +1133,7 @@ class TestUniformBackendGeometryFromFrame(unittest.TestCase):
                 reference = bgeo.UniformManifoldGeometryOps.from_point(x.data, sharing)
                 self.assertEqual(built, reference)                             # value equality: every field
                 self.assertEqual(hash(built), hash(reference))
-                for a, b in zip(built.var_masks + built.masks, reference.var_masks + reference.masks):
+                for a, b in zip(built.coordinate_masks + built.masks, reference.coordinate_masks + reference.masks):
                     self.assertEqual(a.shape, b.shape)
                     self.assertTrue(np.array_equal(a, b))
                 self.assertEqual(built.groups, reference.groups)

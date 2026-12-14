@@ -877,12 +877,14 @@ def require_pads_cover(
 
 
 def _supercore_real_slots(
-        apply_masks:  typ.Callable,                # ut3_apply_masks, ufv_apply_frame_masks or ufv_apply_coordinates_masks
+        apply_masks:  typ.Callable,                # ut3_apply_masks, ufv_apply_frame_masks, or one taking the supercores alone
         supercores:   typ.Sequence[NDArray],       # the supercores (numpy, jax or tracers: only their shapes are read)
-        statics:      typ.Tuple,                   # (shape, masks): the rest of the .data that apply_masks takes
+        statics:      typ.Tuple = (),              # (shape, masks): the rest of the .data that apply_masks takes
 ) -> typ.Tuple[NDArray, ...]:                      # HOST bool, one per supercore, its shape: True on the real slots
     """The elementwise masks of a uniform object's supercores: the mask chokepoint applied to host ones. Host
-    numpy, also under jit (the shapes are static), for ``mask=`` of the corewise comparisons and reductions."""
+    numpy, also under jit (the shapes are static), for ``mask=`` of the corewise comparisons and reductions.
+    Coordinates, which carry no masks of their own, pass ``lambda c: ufv_apply_coordinates_masks(c, shape, masks)``
+    and no ``statics``."""
     real = apply_masks(tuple(np.ones(np.shape(sc)) for sc in supercores) + tuple(statics))
     return tuple(np.asarray(r) != 0 for r in real)
 
@@ -890,7 +892,7 @@ def _supercore_real_slots(
 def _select_real_slots(
         apply_masks:  typ.Callable,                # as _supercore_real_slots
         supercores:   typ.Sequence[NDArray],       # the supercores (numpy, jax or tracers)
-        statics:      typ.Tuple,                   # (shape, masks): the rest of the .data that apply_masks takes
+        statics:      typ.Tuple = (),              # as _supercore_real_slots
 ) -> typ.Tuple[NDArray, ...]:                      # the supercores, masked (same dtypes)
     """The supercores masked against the host masks of :py:func:`_supercore_real_slots`; the real slots are returned
     bitwise unchanged."""

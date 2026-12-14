@@ -8,7 +8,8 @@ https://nickalger.github.io/T3Toolbox/howdoi/weights.html
 # --- Backend: uniform ---
 
 import numpy as np
-from t3toolbox.backend.algebra import ufv_conversions, ufv_operations, ut3_constructors, ut3_linalg, ut3_operations, utv_operations
+from t3toolbox.backend.algebra import (ufv_conversions, ufv_masking, ufv_operations, ut3_constructors, ut3_linalg,
+                                       ut3_operations, utv_operations)
 from t3toolbox.backend.algebra.ut3_conversions import ut3_to_dense
 
 np.random.seed(0)
@@ -41,15 +42,18 @@ print(np.allclose(ut3_to_dense(ut3_operations.ut3_absorb_weights(xy, ws)), XW + 
 wp = ut3_operations.ut3_kronecker_weights(w, wy)  # ranks multiply; no uniform product to absorb into
 print(wp[2][0].sum(axis=-1).tolist())             # the Tucker ranks, from the mask
 
-frame, v0 = ufv_conversions.ut3_orthogonal_representations(x)
+frame, _ = ufv_conversions.ut3_orthogonal_representations(x)
+shape, masks = frame[4], ufv_masking.ufv_coordinate_masks(frame[5])  # what the coordinates are read through
 fw = ufv_operations.ufv_weights_from_ut3_weights(w)
 
 def randn_gauged():
-    g = (np.random.randn(*v0[0].shape), np.random.randn(*v0[1].shape)) + v0[2:]
+    g = tuple(np.random.randn(*s) for s in ufv_operations.ufv_coordinate_shapes(frame))
     return utv_operations.utv_orthogonal_gauge_projection(frame, g)
 
 u, v = randn_gauged(), randn_gauged()
 uw, vw = ufv_operations.ufv_absorb_weights(u, fw), ufv_operations.ufv_absorb_weights(v, fw)
-print(ufv_operations.ufv_weights_consistent(u, fw))
-print(np.isclose(utv_operations.ufv_weighted_norm(u, fw, 0), utv_operations.utv_corewise_inner(uw, uw, 0) ** 0.5, atol=0))
-print(np.isclose(utv_operations.ufv_weighted_inner(u, v, fw, 0), utv_operations.utv_corewise_inner(uw, vw, 0), atol=0))
+print(ufv_operations.ufv_weights_consistent(u, masks, fw))
+print(np.isclose(utv_operations.ufv_weighted_norm(u, shape, masks, fw, 0),
+                 utv_operations.utv_corewise_inner(uw, uw, shape, masks, 0) ** 0.5, atol=0))
+print(np.isclose(utv_operations.ufv_weighted_inner(u, v, shape, masks, fw, 0),
+                 utv_operations.utv_corewise_inner(uw, vw, shape, masks, 0), atol=0))

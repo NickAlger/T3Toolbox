@@ -131,8 +131,9 @@ class _Coordinates:
             self.real = [np.ones(a.shape, bool) for a in self.leaves]
             self.frame = bvf.T3Frame(*lm.frame)
         else:
-            self.real = list(_supercore_real_slots(ufv_masking.ufv_apply_coordinates_masks, template,
-                                                   lm.geom._variations(template)[2:]))
+            masks = bgeo._coordinate_masks_for(lm.geom.coordinate_masks, template)
+            self.real = list(_supercore_real_slots(
+                lambda c: ufv_masking.ufv_apply_coordinates_masks(c, lm.geom.shape, masks), template))
             self.frame = ubv.UT3Frame(*lm.frame[:5], ubv.UT3FrameMasks(*lm.frame[5]))
         self.n = sum(int(m.sum()) for m in self.real)
 
@@ -305,7 +306,7 @@ class _Spy:
 def _uniform_gauged(lm, t):
     """The uniform vector ``t`` in gauged coordinates (the oblique projection along the gauge directions)."""
     import t3toolbox.backend.algebra.utv_operations as utv
-    return tuple(utv.utv_oblique_gauge_projection(lm.frame, lm.geom._variations(t))[:2])
+    return tuple(utv.utv_oblique_gauge_projection(lm.frame, t))
 
 
 if __name__ == '__main__':

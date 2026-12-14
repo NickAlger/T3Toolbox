@@ -22,7 +22,7 @@ apply kinds is its input jets ``ww`` (``F_in_i + W + (Ni,)``); the entries kind 
    or shape a ``ValueError``); per-mode arguments paired by index have one count (a cubic tensor, where a short one
    would be read silently).
 4. **The refusals** (`TestTheRaggedOnlyHelpers`): of the kind-first functions, the frontend's two,
-   ``check_coordinate_scales`` and ``t3_unscale_modes``, each with its whole message and its fix run.
+   ``check_mode_scales`` and ``t3_unscale_modes``, each with its whole message and its fix run.
 5. **The uniform twin** (`TestUniformUnscaleCoordinates`), by the three prongs of
    ``docs/contributor/testing_strategy.md``: equal to ragged on real parts over the ``(C, force_pad)`` matrix and
    a stack of varying ranks; the output masks exactly the input's; garbage in every padded slot of the input.
@@ -301,7 +301,7 @@ class TestRescaleCoordinates(unittest.TestCase):
         np.random.seed(0)
         self.rng = np.random.default_rng(8)
         self.x = t3.TuckerTensorTrain.randn(*STRUCTURE)
-        self.scales = [10.0 ** self.rng.uniform(-2.0, 2.0, size=N) for N in SHAPE]      # one scale per coordinate
+        self.scales = [10.0 ** self.rng.uniform(-2.0, 2.0, size=N) for N in SHAPE]      # one scale per mode coordinate
         # the same tensor seen in the rescaled coordinates: what a fit to the rescaled sample finds
         self.x_rescaled = t3.TuckerTensorTrain(tuple(B / s for B, s in zip(self.x.tucker_cores, self.scales)),
                                                self.x.tt_cores)
@@ -399,23 +399,23 @@ class TestRescaleCoordinates(unittest.TestCase):
             ([s[0], tuple(s[1]), s[2]], TypeError, whole('scales[1] is one array of shape (N_1,) = (5,); got a tuple')),
         )
 
-    def test_check_coordinate_scales_passes_good_scales_and_raises_on_each_wrong_form(self):
+    def test_check_mode_scales_passes_good_scales_and_raises_on_each_wrong_form(self):
         s = self.scales
-        self.assertIsNone(prep.check_coordinate_scales(s, SHAPE))
-        self.assertIsNone(prep.check_coordinate_scales(tuple(s), list(SHAPE)))
-        self.assertIsNone(prep.check_coordinate_scales([x.astype(np.float32) for x in s], SHAPE))
-        self.assertIsNone(prep.check_coordinate_scales([np.ones(2)], (2,)))               # one mode
+        self.assertIsNone(prep.check_mode_scales(s, SHAPE))
+        self.assertIsNone(prep.check_mode_scales(tuple(s), list(SHAPE)))
+        self.assertIsNone(prep.check_mode_scales([x.astype(np.float32) for x in s], SHAPE))
+        self.assertIsNone(prep.check_mode_scales([np.ones(2)], (2,)))               # one mode
         for bad, error, pattern in self.wrong_scales():
             with self.subTest(pattern=pattern):
                 with self.assertRaisesRegex(error, pattern):
-                    prep.check_coordinate_scales(bad, SHAPE)
+                    prep.check_mode_scales(bad, SHAPE)
 
-    def test_check_coordinate_scales_looks_at_no_value(self):
+    def test_check_mode_scales_looks_at_no_value(self):
         """Form only: the backend raises on no numerical condition. A zero, a negative, an infinite and a nan
         scale pass, and do what the docstring says: a zero scale zeroes that coordinate's slice of the tensor."""
         s = [x.copy() for x in self.scales]
         s[0][1], s[1][0], s[2][2], s[2][3] = 0.0, -1.0, np.inf, np.nan
-        self.assertIsNone(prep.check_coordinate_scales(s, SHAPE))
+        self.assertIsNone(prep.check_mode_scales(s, SHAPE))
         zero_scale = [x.copy() for x in self.scales]
         zero_scale[0][1] = 0.0
         dense = t3.TuckerTensorTrain(*prep.t3_unscale_modes(self.x.data, zero_scale)).to_dense()
@@ -430,7 +430,7 @@ class TestRescaleCoordinates(unittest.TestCase):
         ww = random_sample(rng, 'apply', ())
         broadcast = [s[0], np.array([3.0]), s[2]]
         with self.assertRaises(ValueError):
-            prep.check_coordinate_scales(broadcast, SHAPE)
+            prep.check_mode_scales(broadcast, SHAPE)
         scaled, _ = prep.apply_rescale_modes((), ww, np.zeros(7), broadcast)
         self.assertLessEqual(relerr(scaled[1], 3.0 * ww[1]), TOL)
         self.assertLessEqual(relerr(prep.t3_unscale_modes(self.x.data, broadcast)[0][1],
@@ -440,7 +440,7 @@ class TestRescaleCoordinates(unittest.TestCase):
         """``fitting.probe_rescale_modes`` and ``fitting.apply_rescale_modes`` are the frontend's own: the
         backend's parameters; each wrong form of the scales raises (a wrong container a ``TypeError``, a wrong count,
         length or rank a ``ValueError``, a length of 1 included, where the backend function broadcasts), in safe and
-        in unsafe mode (structural), through ``check_coordinate_scales``, with the mode sizes read off the sample; on
+        in unsafe mode (structural), through ``check_mode_scales``, with the mode sizes read off the sample; on
         good input, the backend function's arrays exactly (the probe face's of the probe face, the apply face's of the
         apply face: the same object ``y`` for apply)."""
         rng = self.rng
@@ -479,7 +479,7 @@ class TestRescaleCoordinates(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, r'scales\[0\] has shape \(5,\); expected \(N_0,\) = \(4,\)'):
                     front((), ww, random_data(rng, kind, ()), [np.ones(5), np.ones(5), np.ones(6)])
             with self.subTest(kind=kind, check='through the backend checker'):
-                with unittest.mock.patch.object(prep, 'check_coordinate_scales', side_effect=ValueError('the checker')):
+                with unittest.mock.patch.object(prep, 'check_mode_scales', side_effect=ValueError('the checker')):
                     with self.assertRaisesRegex(ValueError, 'the checker'):
                         front((), ww, random_data(rng, kind, ()), self.scales)
 
@@ -537,7 +537,7 @@ class TestRescaleCoordinates(unittest.TestCase):
                 with self.assertRaisesRegex(error, pattern):
                     x.unscale_modes(bad)
             self.assertIsNotNone(x.unscale_modes(tuple(s)))
-            with unittest.mock.patch.object(prep, 'check_coordinate_scales', side_effect=ValueError('the checker')):
+            with unittest.mock.patch.object(prep, 'check_mode_scales', side_effect=ValueError('the checker')):
                 with self.assertRaisesRegex(ValueError, 'the checker'):     # the method calls the backend checker
                     x.unscale_modes(s)
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
@@ -556,7 +556,7 @@ class TestRescaleCoordinates(unittest.TestCase):
                  'with PackedVectors.pack(scales.unpack(), N=%d)' % (who, N + 2, N, N),
                  ut3.PackedVectors.pack(s, N=N + 2)),
                 ('U6 (the backend S3)', ValueError, 'ut3_unscale_modes: scales has shape %s; one scale per '
-                 'coordinate, packed: (d, N) = %s' % ((len(x.shape), 2, N), (len(x.shape), N)),
+                 'mode coordinate, packed: (d, N) = %s' % ((len(x.shape), 2, N), (len(x.shape), N)),
                  ut3.PackedVectors(np.ones((len(x.shape), 2, N)), tuple(x.shape)))]
         for row, error, words, bad in rows:
             with self.subTest(layout='UniformTuckerTensorTrain', row=row):
@@ -741,7 +741,7 @@ def same_values(a, b):
 
 
 class TestTheRaggedOnlyHelpers(unittest.TestCase):
-    """The refusals of the kind-first functions of this module, of the frontend's two, of ``check_coordinate_scales``
+    """The refusals of the kind-first functions of this module, of the frontend's two, of ``check_mode_scales``
     and of ``t3_unscale_modes`` (``k6/prose_edits.md`` §0, rows J1 to J5, J7 to J10, S2, F1 to F3, D1, D2, M4;
     ``k7/prose_edits.md`` §0, rows F5, F5b, F5c: a member of the sample that is not an array, or a number):
     the exception type and the whole message, and each named fix run to its end against the ragged call it names
@@ -947,7 +947,7 @@ class TestTheRaggedOnlyHelpers(unittest.TestCase):
         np.random.seed(39)
         x = t3.TuckerTensorTrain.randn(*STRUCTURE)
         head = 'scales must be a tuple or a list with one array per mode (len=d=3, elm_shape=(Ni,))'
-        for name, f in (('check_coordinate_scales', lambda s: prep.check_coordinate_scales(s, SHAPE)),
+        for name, f in (('check_mode_scales', lambda s: prep.check_mode_scales(s, SHAPE)),
                         ('TuckerTensorTrain.unscale_modes', lambda s: x.unscale_modes(s)),
                         ('fitting.probe_rescale_modes',
                          lambda s: fitting.probe_rescale_modes(order, ww, y, s)),
@@ -1028,7 +1028,7 @@ class TestPublicNames(unittest.TestCase):
                 'apply_rescale_modes',
                 't3_unscale_modes',
                 'ut3_unscale_modes',
-                'check_coordinate_scales',
+                'check_mode_scales',
             ),
         )
 

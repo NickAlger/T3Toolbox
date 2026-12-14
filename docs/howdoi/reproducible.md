@@ -357,25 +357,26 @@ Complete program: [reproducible_backend_uniform.py](../../examples/howdoi/reprod
 
 [`ut3_corewise_randn`](#t3toolbox.backend.algebra.ut3_constructors.ut3_corewise_randn) draws from the
 global state. There is no constructor for random uniform coordinates: fill supercores of the shapes
+[`ufv_coordinate_shapes`](#t3toolbox.backend.algebra.ufv_operations.ufv_coordinate_shapes) gives at the frame
 [`ut3_orthogonal_representations`](#t3toolbox.backend.algebra.ufv_conversions.ut3_orthogonal_representations)
-returns, keep its masks, and gauge:
+returns, and gauge:
 
 ```python
 import numpy as np
 from t3toolbox.backend.base import corewise
-from t3toolbox.backend.algebra import ufv_conversions, ut3_constructors, utv_operations
+from t3toolbox.backend.algebra import ufv_conversions, ufv_operations, ut3_constructors, utv_operations
 
 def draw():
     x = ut3_constructors.ut3_corewise_randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
-    frame, v = ufv_conversions.ut3_orthogonal_representations(x)
-    g = (np.random.randn(*v[0].shape), np.random.randn(*v[1].shape)) + v[2:]  # not gauged
+    frame, _ = ufv_conversions.ut3_orthogonal_representations(x)
+    g = tuple(np.random.randn(*shape) for shape in ufv_operations.ufv_coordinate_shapes(frame))  # not gauged
     return x, frame, utv_operations.utv_orthogonal_gauge_projection(frame, g)
 
 np.random.seed(0)
 x, frame, u = draw()
 np.random.seed(0)
 x_again, frame_again, u_again = draw()
-print(corewise.corewise_equal(x_again[:2], x[:2]), corewise.corewise_equal(u_again[:2], u[:2]))
+print(corewise.corewise_equal(x_again[:2], x[:2]), corewise.corewise_equal(u_again, u))
 print(utv_operations.utv_gauge_residual(frame, u) < 1e-12)
 ```
 
@@ -455,6 +456,7 @@ Backend: [`t3_corewise_randn`](#t3toolbox.backend.algebra.t3_constructors.t3_cor
 [`ufv_save`](#t3toolbox.backend.algebra.ufv_operations.ufv_save),
 [`t3_orthogonal_representations`](#t3toolbox.backend.algebra.fv_conversions.t3_orthogonal_representations),
 [`ut3_orthogonal_representations`](#t3toolbox.backend.algebra.ufv_conversions.ut3_orthogonal_representations),
+[`ufv_operations.ufv_coordinate_shapes`](#t3toolbox.backend.algebra.ufv_operations.ufv_coordinate_shapes),
 [`fv_coordinates_randn`](#t3toolbox.backend.algebra.fv_operations.fv_coordinates_randn),
 [`fv_coordinate_shapes`](#t3toolbox.backend.algebra.fv_operations.fv_coordinate_shapes),
 [`tv_orthogonal_gauge_projection`](#t3toolbox.backend.algebra.tv_operations.tv_orthogonal_gauge_projection),

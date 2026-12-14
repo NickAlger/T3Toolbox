@@ -723,7 +723,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             self:    'UniformTuckerTensorTrain',
             scales:  'PackedVectors',       # (d, N), mode_sizes = self.shape: as given to the rescaling, packed
     ) -> 'UniformTuckerTensorTrain':        # same structure and masks: the Tucker supercore's last axis scaled
-        """This tensor, fitted in rescaled coordinates, as a function of the original coordinates.
+        """This tensor, fitted in rescaled mode coordinates, as a function of the original mode coordinates.
 
         The uniform twin of :py:meth:`t3toolbox.tucker_tensor_train.TuckerTensorTrain.unscale_modes`: if the
         sample of a fit had coordinate ``j`` of mode ``i`` multiplied by ``scales[i][j]``
@@ -752,7 +752,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         >>> import t3toolbox.uniform_tucker_tensor_train as ut3
         >>> np.random.seed(0)
         >>> x_fitted = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
-        >>> scales = [10.0 ** np.random.randn(N) for N in x_fitted.shape]   # one scale per coordinate
+        >>> scales = [10.0 ** np.random.randn(N) for N in x_fitted.shape]   # one scale per mode coordinate
         >>> ux = ut3.UniformTuckerTensorTrain.from_t3(x_fitted)
         >>> ux_original = ux.unscale_modes(ut3.PackedVectors.pack(scales, N=ux.N))
         >>> print(ux_original.tucker_supercore.shape, ux_original.shape)

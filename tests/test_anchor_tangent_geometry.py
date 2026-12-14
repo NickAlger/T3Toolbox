@@ -291,7 +291,7 @@ class _Anchors:
             return tvo.tv_corewise_lift(v.frame.data, v.coordinates,
                                         fvo.fv_lift_factors(v.frame.data, centers, 0.0, **boundaries))
         uniform_centers = self.base_point(self.to_ragged(v).frame, centers).centers
-        dB, dG, _, _ = utvo.utv_corewise_lift(v.frame.data, v._variations,
+        dB, dG = utvo.utv_corewise_lift(v.frame.data, v.coordinates,
                                               ufo.ufv_lift_factors(v.frame.data, uniform_centers, 0.0, **boundaries))
         D, G = fvo.fv_point_cores(self.to_ragged(v).frame.data, centers)   # the real blocks have the point's shapes
         return (tuple(dB[i][:D[i].shape[0], :D[i].shape[1]] for i in range(len(D))),

@@ -278,6 +278,17 @@ def _require_output(
                          % (type(oracle).__name__, name, needed))
 
 
+def _require_base_point(
+        base_point,               # what the caller passed as a base point
+        who:         str,         # the keyword, for the message: 'local_model: base_point', ...
+) -> None:
+    """Structural: a given base point is the pair ``(frame, centers)`` with its centers, else a ``ValueError``."""
+    if not (isinstance(base_point, (tuple, list)) and len(base_point) == 2 and base_point[1] is not None):
+        raise ValueError('%s= takes the pair (frame, centers), the point and its centers, as geom.base_point(x) '
+                         'returns it; got %s' % (who, 'a pair with no centers' if isinstance(base_point, (tuple, list))
+                                                 and len(base_point) == 2 else 'something else (a bare frame?)'))
+
+
 def _require_exact_capable(
         oracle,                   # the fit's Oracle
         geom,                     # the fit's Geometry
@@ -498,7 +509,8 @@ def local_model(
     a given start is a base point ``(frame, centers)``, whose frame's structure is checked by the geometry's
     ``require_frame_structure`` (integers and held masks only; a geometry without that member raises). Nothing
     numerical: **a given frame and its centers are the caller's to vouch for**. The model is the model at the point
-    of ``(frame, centers)``; ``x_cores`` gives only its structure and stack. A frame not orthonormal, or centers of another point, give wrong values with no error: check them with
+    of ``(frame, centers)``; ``x_cores`` gives only its structure and stack. A frame not orthonormal, or centers of
+    another point, give wrong values with no error: check them with
     :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_frame_orthogonality_residual` and
     :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_centers_consistency_residual` (uniform:
     :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_frame_orthogonality_residual`,
@@ -572,6 +584,7 @@ def _local_model_phases(
     if base_point is None:
         frame, centers = geom.base_point(x_cores)
     else:
+        _require_base_point(base_point, 'local_model: base_point')
         frame, centers = base_point
         require = getattr(geom, 'require_frame_structure', None)
         if require is None:
@@ -2193,7 +2206,7 @@ def newton_cg(
     ranks, whose own frame is arbitrary on the new slots, and :py:func:`padded_start` aligns the new slots with the
     misfit gradient (the ``padded_*`` options; ``padded_max_passes=0`` is the hint-free padded frame). Both
     need a manifold geometry. ``use_jit`` governs the alignment as well as CG. With either keyword,
-    ``stats['start_frame']`` is ``'given'`` or ``'padded'`` and ``stats['start_movements']`` the passes. An
+    ``stats['start_base_point']`` is ``'given'`` or ``'padded'`` and ``stats['start_movements']`` the passes. An
     option of a group set without its group engaged (``padded_*`` without ``padded_from``, ``cone_*`` without
     ``'cone'`` or with ``g0norm_newton``) raises, as does zero passes with an option they would not read.
 
@@ -2313,6 +2326,8 @@ def newton_cg(
     ref_selector = _check_g0_reference(g0_reference, 'newton_cg')
     _check_positive_reference('g0norm_newton', g0norm_newton)
     _check_positive_reference('g0norm_cg', g0norm_cg)
+    if start_base_point is not None:
+        _require_base_point(start_base_point, 'newton_cg: start_base_point')
     if start_base_point is not None and padded_from is not None:
         raise ValueError('newton_cg: pass start_base_point or padded_from, not both (padded_from builds the start '
                          'base point)')
@@ -2340,9 +2355,9 @@ def newton_cg(
                 geom, oracle, batch, x0, padded_from, padded_options, use_jit, timing)
             start_base_point = (frame, centers)
             _lap(clock, 'alignment', (frame, centers, movements))
-            extra.update(start_frame='padded', start_movements=_movement_record(movements))
+            extra.update(start_base_point='padded', start_movements=_movement_record(movements))
         elif start_base_point is not None:
-            extra['start_frame'] = 'given'
+            extra['start_base_point'] = 'given'
         if switch is not None:
             tau, k, switch_power, track = switch
         switched = switch is not None and k == 0                        # switch mode: the exact phase (k = 0: from 0)

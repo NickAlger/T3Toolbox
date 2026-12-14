@@ -22,6 +22,7 @@ import t3toolbox.fitting as fitting
 import t3toolbox.backend.optimization.fitting as fb
 import t3toolbox.backend.sampling.sampling_variables as sv
 import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
+import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 from t3toolbox import PackedVectors
 import t3toolbox.optimizers as topt
 from t3toolbox.backend.base.common import jax_available
@@ -423,7 +424,7 @@ class TestEveryUniformMethod(unittest.TestCase):
                 ('U5f', ValueError, 'UT3Frame.apply_transpose: ww is packed to N = 8, where the frame is padded',
                  lambda: v.frame.apply_transpose(wide, np.ones(3))),
                 ('U6 (the backend S3)', ValueError, r'ut3_unscale_modes: scales has shape \(3, 2, 6\); one '
-                 r'scale per coordinate, packed: \(d, N\) = \(3, 6\)',
+                 r'scale per mode coordinate, packed: \(d, N\) = \(3, 6\)',
                  lambda: ux.unscale_modes(PackedVectors(np.ones((3, 2, 6)), (4, 5, 6))))]
         for row, error, words, call in rows:
             with self.subTest(row=row):
@@ -1069,8 +1070,9 @@ class TestARaggedMethodGivenAPackedVectors(unittest.TestCase):
     def setUp(self):
         self.x, self.ux, v = uniform_point()
         self.vr = v.to_t3tangent()
-        _, uniform_centers = ufv_conversions.ut3_orthogonal_representations(self.ux.data)
-        self.centers = ufv_conversions.ut3coordinates_to_t3coordinates(uniform_centers)       # the frame's point's
+        uframe, uniform_centers = ufv_conversions.ut3_orthogonal_representations(self.ux.data)
+        self.centers = ufv_conversions.ut3coordinates_to_t3coordinates(                       # the frame's point's
+            uniform_centers, uframe[4], ufv_masking.ufv_coordinate_masks(uframe[5]))
         rng = np.random.default_rng(13)
         self.ww = [rng.standard_normal((3, n)) for n in SHAPE]
         self.c = [rng.standard_normal((3, n)) for n in SHAPE]

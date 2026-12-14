@@ -961,7 +961,7 @@ class TestFrontendReach(unittest.TestCase):
                     self.assertIs(getattr(fitting, name), getattr(module, name))
                     self.assertIn(name, fitting.__all__)
         for name in ('probe_jet_to_dual_jet', 'apply_jet_to_dual_jet', 'probe_dual_jet_to_jet', 'apply_dual_jet_to_jet',
-                     'check_sample', 'check_data', 'check_weight', 'check_coordinate_scales',
+                     'check_sample', 'check_data', 'check_weight', 'check_mode_scales',
                      'check_perturbation_vectors', 'check_perturbation_index', 'ut3_unscale_modes',
                      'data_metric', 'blocks_to_weight', 'derivative_weight_to_taylor_weight',    # the one-weight functions, gone
                      'prepare_derivative_data',

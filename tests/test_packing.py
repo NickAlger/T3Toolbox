@@ -843,8 +843,8 @@ class TestABackendUsersWalk(unittest.TestCase):
         z = ut3_sampling.ut3_probe(u, packing.pack_vectors(ww, N=N))
         for a, b in zip(packing.unpack_vectors(z, sv.frame_shape(u)), probing.t3_probe(x, ww)):
             self.assertTrue(np.allclose(a, b))
-        V, H, _, _ = utv_sampling.utv_probe_transpose(uframe, packing.pack_vectors(ww, N=N),
-                                                       packing.pack_vectors(c, N=N))
+        V, H = utv_sampling.utv_probe_transpose(uframe, packing.pack_vectors(ww, N=N),
+                                                 packing.pack_vectors(c, N=N))
         rV, rH = probing.tv_probe_transpose(frame, ww, c)
         for got, want in zip(list(V) + list(H), list(rV) + list(rH)):
             self.assertTrue(np.allclose(got[tuple(slice(0, s) for s in want.shape)], want))
