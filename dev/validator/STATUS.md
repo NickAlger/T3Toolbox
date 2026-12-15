@@ -69,15 +69,16 @@ stages land; it is not a log._
   every part carries the object's stacks exactly; an extra leading stack by design is named (`K+C` over `C`);
   `fv_to_t3` promotes every core to `K+C` so that a term of a tangent is an honest T3, and `t3_to_dense`
   requires one stack (both done in B4); `xcat` may refuse strings; the sentence on exact sizes stays in
-  `docs/grouped_contractions.md` and does not go in `CLAUDE.md`. **The three rulings are applied and UNCOMMITTED in the
-  working tree** (ragged with uniform refused with a message that says how to convert; `t3_from_vector` refuses a
-  wrong length; `xcat` refuses strings). The narrowing of `t3_scale` and `t3_plus_scalar` that came with them was
-  undone (one scale per stack element works and has a meaning). `docs/howdoi/checking.md` is edited, with his permission.
-  Left before the commit: the suite under test mode (records in the scratch folder `rulings/tm`;
-  `check-findings`, and `write-findings` if findings went) and the how-do-I guard on all pages. **The fitting
+  `docs/grouped_contractions.md` and does not go in `CLAUDE.md`. **The three rulings are applied** (`680ba4eb`): ragged with uniform
+  refused with a message that says how to convert; `t3_from_vector` refuses a wrong length; `xcat` refuses
+  strings. Two narrowings that came with them were undone before the commit (`t3_scale` with one value per stack
+  element; `xcat` of arrays of different kinds): both worked and had a meaning. Read an implementer's "further
+  narrowing" notes with that in mind. **The fitting
   weights are settled for this arc** (OUTCOMES, last sections): `~W` and `~C` on the full weight, the mode-space
   axis exact; one pattern of 1s across modes stays a packing limitation, outside the type; weights are not
-  redesigned here. **Then B4**: `B4_BRIEF.md`, four parts. Earlier state:
+  redesigned here. **B4 is under way** (`B4_BRIEF.md`, four parts):
+  B4a (`fv_operations`, `fv_conversions`, the `fv_*` of `sharing`; `fv_to_t3` promoted to `K+C`) was launched on
+  2026-12-15. When it reports: nearest tests, a reviewer (its bodies are restructured), commit, push, CI, then B4b. Earlier state:
   B4 waited for his answer to question 1 (Part B is past its estimate: B1 to B3 used 3.2 million agent tokens, the arc 7.2 million, and
   B4 to B8 look like 6 to 8 million more). The other seven are applied when answered: refusals of different
   stacks within one object (2), a damping with more axes (3), `xcat` and strings (4), `x + ux` (5),
