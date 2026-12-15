@@ -60,8 +60,19 @@ stages land; it is not a log._
   B3b (`t3_linalg`, `t3_orthogonalization`, `t3_svd`, `ranks`, `sharing`), B3c (`tucker_tensor_train.py`, ending
   with the whole gate). **B3a is built** (`e1a91a2b`, reviewed, the review's fixes in; CI on that commit to be looked at, since the
   fixes were checked by targeted tests only). **B3b is built** (`a9102eaf`; look at CI on it: the test-mode leg failed on the B3a commit and should pass
-  now). **B3c was launched on 2026-12-15** (`tucker_tensor_train.py`; it ends with the whole gate); when it
-  reports: nearest tests, commit, push, CI, then the check-in brief for the maintainer. B3b in short: 49 functions of
+  now). **B3c is built and UNCOMMITTED in the working tree** (2026-12-15): 41 methods and functions of
+  `tucker_tensor_train.py` parse under their own names (`TuckerTensorTrain.inner: other...`); `validate` of both
+  classes is a parse; `_require_t3_weights_consistent` removed; 3,996 calls compared with the old module, the
+  1,798 both accept bitwise equal; the whole gate passed; five how-do-I pages changed. Its suite run under test
+  mode was still going at hand-back: finish with
+  `tools/run_gate.sh wait /tmp/claude-1000/s/175156383156/scratchpad/b3c/gate_tm`, then
+  `python tools/signature_comments.py check-findings /tmp/claude-1000/s/175156383156/scratchpad/b3c/testmode`
+  (and `write-findings` on it if findings went), the how-do-I guard on all pages, then commit as one change,
+  push, look at CI. If that scratch folder is gone, rerun the suite under test mode. Then write the check-in
+  brief for the maintainer (B1 to B3: what a user sees, every newly refused input, the class (iii) list, the
+  docs prose that changed, the three questions on B2 still open). From B3c for that brief: class (iv): a closing
+  vector that does not fit the leg in the rank methods (it was ignored); unstacked against stacked weights in
+  `T3Weights.allclose`. Construction is cheaper than before (4.7 against 8.5 microseconds at d=3). B3b in short: 49 functions of
   `t3_linalg`, `t3_orthogonalization`, `t3_svd`, `ranks`, `sharing` parse; the implementer compared old and new
   bitwise on 1,847 calls; ratchet 1029 to 934; findings 599 to 538; its gate and the whole suite under test mode
   passed. CI FAILED on the B3a commit in the test-mode leg, as designed, on two findings B3a's last fix left (the
