@@ -5,14 +5,33 @@ stages land; it is not a log._
 
 ## State (2026-12-14)
 
-- **The plan is approved** by the maintainer (2026-12-14), with the six choices that were Claude's (the names
-  `match_types`, "type pattern", `backend/base/type_patterns.py`; the result as a frozen record of plain mappings;
-  Part A before Part B; a slice is a backend family with its frontend classes; the laws stage starts as a spike
-  with a fallback; "uniform" or "packed" as words is left to check-in 1).
-- **Nothing is built.** No file in `t3toolbox/`, `tests/` or `docs/` has been changed.
-- **The branch is `matcher-arc`**, off `graded-messages` at `74f6bc35`. Its first commit holds these notes and
-  nothing else. `main` and `graded-messages` are not touched by the arc.
-- **Next: stage A1**, beginning with step 2 below.
+- **The plan is approved** by the maintainer (2026-12-14), with the six choices that were Claude's.
+- **Stage A1 is built** and committed (`e368fbb4`) on the branch `matcher-arc`, off `graded-messages` at
+  `74f6bc35`: `backend/base/type_patterns.py` (the reader, `match_types`, `TypeMatch`, the vocabulary),
+  `backend/algebra/algebra_types.py` and `backend/sampling/sampling_types.py` (the named patterns), two test
+  files, a dispatch case, an import-graph pin, `docs/type_patterns.md` (a draft), and here
+  `demo_worked_examples.py` with its output and `measure_cost.py`. Reviewed once; the review's six defects are
+  fixed with tests. Nothing in the library calls `match_types`; no existing comment was changed.
+- **Check-in 1 is with the maintainer**: `checkin1_2026-12-14.html`, five questions (one word or two for the
+  form; where the form tag sits beside `None`; whether to keep the far-leg table; names; the docs page). None
+  blocks A2. His answers are applied when they arrive: all are cheap until Part B.
+- **Next: stage A2** (the ratchet, test mode, the list of unpinned splits). `A1_DESIGN.md` is what A1 was built
+  to; where the code and that page differ, the code and the implementer's notes below are right.
+
+### What A1 settled beyond `A1_DESIGN.md`
+
+- Canonical text always writes `shape=`; `took` values read that way.
+- A mistake of the calling function is a `SyntaxError` (an unreadable pattern, a guard with no tag, a name used as
+  two kinds); a caller's mistake is `TypeError` or `ValueError`.
+- A tuple of parts cannot be a member of alternatives yet (`pad_masks` in two functions will need it).
+- A family has `d` or `d+1` members only when some pattern of the call indexes it from `d`; otherwise the members
+  its own sequence shows. A block of no axes has every part `()`.
+- `renamed` renames groups, families, sizes and length names; not part names, guards, the name or the space. A
+  far family cannot be renamed inside a bracket (question 3 of check-in 1 may remove the far-leg table).
+- The parsed body is plain named tuples (`Leaf`, `Constant`, `Alternatives`, `Parts`, `Given`; terms `Group`,
+  `Axes` of `Axis`, `Whole`, `Bracket`), importable from the module, for the tools of A2 and A3.
+- On a uniform array only `[i]`-indexed axes are pads; a fixed-index axis (`r[0]`, `r[d]`) is a true size, which
+  is what a uniform probe's open leg has.
 
 ## Reading order
 
@@ -40,7 +59,7 @@ stages land; it is not a log._
    - how a uniform object is matched: padded axes, pads returned, true mode sizes from the `shape` tuple;
    - what the reader accepts from unconverted files (`PLAN.md` 3.8);
    - `~` and exactness for `contract` and `jet_contract`: designed in A1, switched on in B1.
-3. **A1 itself**: `backend/base/type_patterns.py` and its tests, the declaration modules, a case in
+3. **A1 itself**. Done (2026-12-14), as was step 4, the check-in's page. What the brief was: `backend/base/type_patterns.py` and its tests, the declaration modules, a case in
    `tests/test_dispatch.py`, the import-graph pins, and a drafted page for the language. One implementer on the
    strongest model, then a reviewer. The prototype (`prototype/shapespec.py`) is a reference for the solver and
    the messages, not a base to patch.
@@ -52,9 +71,9 @@ stages land; it is not a log._
 
 | What | When |
 |---|---|
-| "uniform" or "packed", or both as one tag value | check-in 1 |
+| "uniform" or "packed", or both as one tag value | check-in 1: asked, built as `uniform` only |
 | the two examples that pass a `Y*` where a `Y` is due (`examples/fit_hilbert_from_apply_derivatives.py:145` and its `_flat` twin): change them or not | check-in 2 |
-| every input a pattern would refuse although it works today (known: weights of stack `()` on a stacked train; coordinates with `K=(1,)` against `K=(3,)`; an entries index as nested lists) | check-in 2 |
+| every input a pattern would refuse although it works today (known: weights of stack `()` on a stacked train; coordinates with `K=(1,)` against `K=(3,)`; an entries index as nested lists, or with a Python integer among array members; input jets with one axis too many are accepted, `W` absorbs it) | check-in 2 |
 | the cost of the test mode: in CI or a release gate | check-in 2 |
 | the twelve contractions in `padded_frames.py` where a size of 1 meets a size of 0: looked at, cause and repair in `PLAN.md` section 12 | B1 |
 

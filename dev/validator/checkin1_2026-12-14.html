@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Matcher arc, check-in 1: the language and the parser are built</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; font-size: .86rem; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Matcher arc, check-in 1: the language and the parser are built</h1>
+<p class="meta">For Nick. 2026-12-14. Stage A1 of the plan you approved: what was built, how it reads, and five
+questions about notation and names. About ten minutes.</p>
+
+<p class="ask"><strong>What I need from you:</strong> answers to the five questions in the last section, at any
+time. None blocks the next stage: I am carrying on into A2 (the tools in <code>tests/</code> that read the
+comments), which depends on the parser and not on the names. Everything asked here is cheap to change until Part B
+starts putting calls into functions.</p>
+
+<nav><a href="#built">What was built</a><a href="#reads">How it reads</a><a href="#checks">How it was checked</a>
+<a href="#mine">Choices of mine</a><a href="#noticed">Noticed</a><a href="#questions">Questions</a></nav>
+
+<h2>Summary</h2>
+<p>The language of the signature comments now exists as code, with a parser, <code>match_types</code>. Given a
+call's arguments and their type patterns it returns what it deduced (the number of modes, the stacks, every
+per-mode size, which ends are open, the padded widths of a uniform object), or refuses and names the argument. All
+ten functions of our workshop parse on real objects and refuse the inputs we listed. Nothing in the library calls
+it yet, no existing comment was changed, and a user sees no difference. It is on the branch
+<code>matcher-arc</code> (commit <code>e368fbb4</code>), pushed.</p>
+
+<h2 id="built">What was built</h2>
+<table>
+<thead><tr><th>File</th><th>Holds</th><th>Lines</th></tr></thead>
+<tbody>
+<tr><td><code>t3toolbox/backend/base/type_patterns.py</code></td><td>the reader of a type pattern; <code>match_types</code>; the result record; the vocabulary as plain data. Imports numpy and nothing of the library</td><td>1,488 (about 1,000 of code)</td></tr>
+<tr><td><code>t3toolbox/backend/algebra/algebra_types.py</code></td><td>the named patterns: <code>T3</code>, <code>TT_CHAIN</code>, <code>FRAME</code>, <code>CENTERS</code>, <code>COORDINATES</code>, the corewise coordinates, the weights, the integer arguments, the boundary arguments by family, and the uniform twins</td><td>178</td></tr>
+<tr><td><code>t3toolbox/backend/sampling/sampling_types.py</code></td><td>the input jets, an index, the value <code>z</code> of each kind, the data, the weights, the sampling boundaries</td><td>108</td></tr>
+<tr><td><code>tests/test_type_patterns.py</code>, <code>tests/test_type_patterns_named.py</code></td><td>the matcher on arrays made by hand; each named pattern on real objects with a refusal for each; the ten worked examples</td><td>1,443</td></tr>
+<tr><td><code>docs/type_patterns.md</code></td><td><strong>the language's page, drafted. This is the page to read if you read one thing</strong>: every form with an example that runs</td><td>255</td></tr>
+<tr><td><code>dev/validator/demo_worked_examples.out.txt</code></td><td>the ten worked examples: the call, what was deduced, and the refusals with their full messages</td><td>266</td></tr>
+</tbody>
+</table>
+<p>The module is larger than I estimated (700 to 1,100 lines). The reviewer's judgement, which I share after
+reading it: nearly all of it is the language itself. Reading the grammar with its errors is about 400 lines of
+code and matching about 520.</p>
+
+<h2 id="reads">How it reads</h2>
+
+<h3>A signature and its call (worked example 1)</h3>
+<pre><code>def t3_zeros(
+        shape:        typ.Sequence[int],         # value=(N[0],...,N[d-1]): the mode sizes
+        tucker_ranks: typ.Sequence[int],         # value=(n[0],...,n[d-1])
+        tt_ranks:     typ.Sequence[int],         # value=(r[0],...,r[d])
+        stack_shape:  typ.Sequence[int] = (),    # value=C
+        use_jax:      bool = False,
+) -> typ.Tuple[
+    typ.Tuple[NDArray, ...],  # tucker_cores: len=d, elm_shape=C+(n[i], N[i])
+    typ.Tuple[NDArray, ...],  # tt_cores:     len=d, elm_shape=C+(r[i], n[i], r[i+1])
+]:
+    s = match_types('t3_zeros', shape=(shape, MODE_SIZES), tucker_ranks=(tucker_ranks, TUCKER_RANKS),
+                    tt_ranks=(tt_ranks, TT_RANKS), stack_shape=(stack_shape, 'value=C'))
+    d, C, N, n, r = s['d'], s['C'], s['N'], s['n'], s['r']</code></pre>
+<p>Run on <code>shape=(10, 11, 12)</code>, <code>tucker_ranks=(3, 4, 5)</code>, <code>tt_ranks=(1, 2, 6, 1)</code>,
+<code>stack_shape=[2]</code>, the call returns <code>d = 3, C = (2,), N = (10, 11, 12), n = (3, 4, 5),
+r = (1, 2, 6, 1)</code>. With <code>shape</code> one short (today: a T3 with 2 Tucker cores and 3 TT cores, no
+error):</p>
+<pre><code>ValueError: t3_zeros: tucker_ranks and shape disagree on d.
+    tucker_ranks  has the value (3, 4, 5)  so d = 3   [value=(n[0],...,n[d-1])]
+    shape         has the value (10, 11)   so d = 2   [value=(N[0],...,N[d-1])]</code></pre>
+
+<h3>Three named patterns in one call (worked example 5)</h3>
+<pre><code>s = match_types('tv_retract', frame=(frame, FRAME), centers=(centers, CENTERS),
+                coordinates=(coordinates, COORDINATES))
+
+FRAME       = (down, up, left, right), each len=d, elm_shapes C+(nD[i], N[i]), C+(rL[i], nU[i], rR[i+1]),
+                                                              C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])
+COORDINATES = (V, H), each len=d, elm_shapes K+C+(nU[i], N[i]), K+C+(rL[i], nD[i], rR[i+1])
+
+deduced: d = 3,  K = (7,),  C = (2,),  N = (10, 11, 12),  nD = (3, 4, 5),  nU = (2, 4, 5),
+         rL = (1, 2, 6, 1),  rR = (1, 2, 5, 1)</code></pre>
+<p>Given the frame's four stores in the wrong order, the refusal names the two arrays that disagree and adds:
+"The call fits if the parts of frame are read in the order (down, left, up, right); they are (down, up, left,
+right). Were they given out of order?"</p>
+
+<h3>Tags: an open end, and which alternative was taken (worked examples 6 and 8)</h3>
+<pre><code>s = match_types('tv_to_dense', frame=(frame, FRAME), coordinates=(coordinates, COORDINATES),
+                left_boundary=(left_boundary, TANGENT_LEFT_BOUNDARY),
+                right_boundary=(right_boundary, TANGENT_RIGHT_BOUNDARY))
+
+TANGENT_LEFT_BOUNDARY = 'ones' | None | (rL[0],) | C+(rL[0],) | K+C+(rL[0],)
+
+with left_boundary a vector per tangent and right_boundary=None:
+    tags:  {'left_open': False, 'right_open': True}
+    took:  {'left_boundary': 'shape=K+C+(rL[0],)', 'right_boundary': 'None'}</code></pre>
+<p>The return comment <code>shape=K+C+[(rL[0],)]+(N[0],...,N[d-1])+[(rR[d],)]</code> was checked against what the
+real <code>tv_to_dense</code> returned in each of the four combinations of open and closed ends. When a
+<code>c</code> for a transpose lacks its open leg, the refusal ends with the line
+"<code>left_boundary is None, so c carries the leg (rL[0],)</code>".</p>
+
+<h3>A uniform object (worked example 9)</h3>
+<pre><code>s = match_types('my_function', ux=(ux.data, UNIFORM_T3))
+
+sizes:  {'d': 3, 'C': (7,), 'N': (10, 11, 12)}       true mode sizes, from the object's shape tuple
+pads:   {'ux': {'n': 5, 'N': 12, 'r': 6}}           the padded widths; no true ranks (they are in the masks)</code></pre>
+<p>Every uniform object of the library (the T3, the frame, centers, coordinates, both weights, with their masks)
+fitted "its ragged twin's pattern, with the tag and padded axes". No rule about padding was added and no pad of
+one object is compared with another's. So the watch item has not bitten yet; stage B5 is where it would.</p>
+
+<h3>A block the function cannot split (worked example 7)</h3>
+<p><code>probe_data_metric</code> returns <code>'W+K+C': (7, 5, 2)</code> whole. Asking for <code>s['W']</code>
+raises: "W is inside the block W+K+C = (7, 5, 2): the arguments do not determine where the block splits."</p>
+
+<h2 id="checks">How it was checked</h2>
+<table>
+<thead><tr><th>Check</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td>the two new test files, the import-graph pins, the <code>jit</code> and <code>vmap</code> case</td><td>102 tests pass, on Python 3.11 with numpy 2.4 and on Python 3.9 with numpy 1.22</td></tr>
+<tr><td>the tests the change can reach (<code>run_gate.sh affected</code>), the docs check, two source-scanning test files</td><td>316 pass; the docs check has no warnings</td></tr>
+<tr><td>an independent reviewer (another model), with two fuzzers of 70,000 random calls, each accepted call checked by rebuilding every array's shape from the returned record</td><td>the named patterns state what the library's objects hold, none stricter or looser. Six defects found by hand-made cases: two wrong acceptances, three wrong deduced values in corner cases, one refusal without the function's name. All fixed, each with a test that failed before</td></tr>
+<tr><td>under <code>jax.jit</code></td><td>the match runs once, at trace time; a traced value where a size is due is refused</td></tr>
+<tr><td>CI on the pushed branch</td><td>started with the push; I will report it with the next stage</td></tr>
+</tbody>
+</table>
+
+<h3>Cost, measured on this laptop</h3>
+<table>
+<thead><tr><th>Call</th><th>Shapes seen before</th><th>Sizes never seen</th><th>For comparison</th></tr></thead>
+<tbody>
+<tr><td>a T3, <code>d = 3</code> (6 arrays)</td><td>4.5 µs</td><td>75 µs</td><td><code>TuckerTensorTrain.validate</code>: 6.3 µs</td></tr>
+<tr><td>a frame with coordinates, <code>d = 3</code> (18 arrays)</td><td>10 to 12 µs</td><td>180 to 215 µs</td><td><code>T3Tangent.validate</code>: 19.6 µs</td></tr>
+<tr><td>a frame with coordinates, <code>d = 10</code> (60 arrays)</td><td>23 µs</td><td>420 µs</td><td></td></tr>
+</tbody>
+</table>
+<p>For scale: one <code>contract</code> call on small arrays takes 9 µs, <code>x + y</code> on two small T3s 144 µs,
+and their inner product 716 µs. So a parse on familiar shapes costs about as much as one small contraction, and a
+first parse on new sizes about as much as one small operation. The cost does not depend on the arrays' sizes. I do
+not think this meets the plan's stop rule ("a measured cost that matters in eager loops on small arrays"); say so
+if you read it differently.</p>
+
+<h2 id="mine">Choices of mine you may want to change</h2>
+<p>None of these was in the plan. Each is one name or one small rule, and cheap to change now.</p>
+<table>
+<thead><tr><th></th><th>Choice</th><th>Why</th><th>The alternative</th></tr></thead>
+<tbody>
+<tr><td>A</td><td>The declaration modules are <code>algebra_types.py</code> and <code>sampling_types.py</code></td><td>an import reads <code>from ...algebra.algebra_types import T3, FRAME</code>; a second file called <code>type_patterns.py</code> in another folder would confuse</td><td><code>algebra_patterns.py</code>, <code>sampling_patterns.py</code></td></tr>
+<tr><td>B</td><td>A parsed pattern is a <code>TypePattern</code>; <code>type_pattern(text)</code> makes one from a string, <code>tuple_pattern(a=..., b=...)</code> one for a tuple whose parts differ in sort (a uniform T3's data)</td><td>the uniform objects are tuples of supercores, a shape tuple and masks, which the one-line tuple form cannot say</td><td>other names</td></tr>
+<tr><td>C</td><td>The uniform twins are <code>UNIFORM_T3</code>, <code>UNIFORM_FRAME</code>, <code>UNIFORM_COORDINATES</code>, ...</td><td>reads without knowing the class names</td><td><code>UT3</code>, <code>UT3_FRAME</code>, after the classes</td></tr>
+<tr><td>D</td><td><code>s[name]</code> reads the sizes and the tags alike: <code>s['d']</code>, <code>s['left_open']</code>. The pads and the alternatives taken are <code>s.pads</code>, <code>s.took</code></td><td>the worked examples read both this way</td><td>tags only as <code>s.tags['left_open']</code></td></tr>
+<tr><td>E</td><td>A flag reaches the matcher through <code>given</code>, like <code>F</code>: <code>given={'F': F, 'sum_over_samples': sum_over_samples}</code></td><td>one way in for everything known beforehand that is not parsed</td><td>a separate <code>flags=</code> argument</td></tr>
+<tr><td>F</td><td>All jet blocks in one call (<code>F</code>, <code>F_in[i]</code>) have the same number of axes; the matcher knows this</td><td>your statement of how jets work; it is what lets <code>W</code> be solved from the input jets</td><td>pass the number of jet axes by hand</td></tr>
+<tr><td>G</td><td>A mistake of the calling function (a pattern that cannot be read, a guard with no tag supplied) raises <code>SyntaxError</code>; a mistake of its caller raises <code>TypeError</code> or <code>ValueError</code></td><td>the two are different people's mistakes</td><td><code>ValueError</code> throughout</td></tr>
+<tr><td>H</td><td>After a refusal only, the matcher tries whether the call would fit with two parts or two arguments exchanged, and says so</td><td>22 lines; arguments out of order is a common mistake</td><td>leave it out</td></tr>
+<tr><td>I</td><td>In messages a pattern is always printed with its keyword: <code>shape=C+(r[0],)</code>, although <code>C+(r[0],)</code> may be written</td><td>one spelling in every message</td><td>print it as its author wrote it</td></tr>
+</tbody>
+</table>
+
+<h2 id="noticed">Noticed, for later stages</h2>
+<table>
+<thead><tr><th>What</th><th>Where it goes</th></tr></thead>
+<tbody>
+<tr><td>The plan's sketch <code>r=(r, PROBE_VALUE)</code> for <code>probe_data_metric</code> does not work: a probe's value carries bracketed legs and no <code>K</code>, the data metric's <code>r</code> the reverse. The data metric writes its pattern out, as worked example 7 has it</td><td>B6</td></tr>
+<tr><td>A tuple of parts cannot yet be one of several alternatives (<code>None | (Vc, Hc), ...</code>). Two functions take an optional tuple (<code>pad_masks</code>)</td><td>B3 or B4, when reached</td></tr>
+<tr><td>Input jets with one axis too many are not refused: <code>W</code> absorbs the extra axis. This is the trap <code>check_vectors</code> documents today</td><td>B6: a line on the parse result, or leave documented</td></tr>
+<tr><td>A true size given through <code>given</code> must start at member 0, so the true length of a uniform right leg cannot be given alone</td><td>B5, with the watch item</td></tr>
+<tr><td>Inputs a pattern refuses although they work today, beyond the known three: an index one of whose members is a Python integer beside array members</td><td>check-in 2</td></tr>
+<tr><td>The twelve <code>padded_frames.py</code> contractions of a size 1 against a size 0 are explained: the sweeps start from an empty message past each end, and numpy broadcasts 1 against 0 to an empty sum, which is the intended zero. Right numbers by accident of broadcasting</td><td>B1: start each sweep from zeros of the end's own width</td></tr>
+</tbody>
+</table>
+
+<h2>Agent tokens</h2>
+<table>
+<thead><tr><th>What</th><th>Tokens</th></tr></thead>
+<tbody>
+<tr><td>the implementer of A1 (strongest model), first pass</td><td>0.52 million</td></tr>
+<tr><td>the same agent's fix pass after the review</td><td>the harness then reported 0.64 million, which I read as its running total, so about 0.12 million more. If it is not a running total, 0.64 million more</td></tr>
+<tr><td>the reviewer (Opus)</td><td>0.22 million</td></tr>
+<tr><td>stage A1 in all</td><td>about 0.86 million (at most 1.38), against my estimate of 0.6 to 0.9</td></tr>
+<tr><td>the arc so far, with the scouting and the workshop</td><td>about 2.7 million (at most 3.2)</td></tr>
+</tbody>
+</table>
+
+<h2 id="questions">Questions for you</h2>
+<table>
+<thead><tr><th>#</th><th>Question</th><th>What I would do</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><strong>One word or two for the form?</strong> The library says "uniform" for objects (<code>UniformTuckerTensorTrain</code>) and "packed" for per-mode vectors (<code>PackedVectors</code>). In a comment, is a per-mode object that may be one array <code>ragged or uniform</code> in both cases?</td><td>One word, <code>uniform</code>, in the language. It is one idea: the modes stacked on a leading axis. The class <code>PackedVectors</code> keeps its name. Built this way now</td><td><code>ragged or packed</code> accepted as a synonym where the object is a set of per-mode vectors</td><td>a word in one list</td></tr>
+<tr><td>2</td><td><strong>Where does the form sit when an argument may also be <code>None</code>?</strong> As built, tags come before the whole body:<br><code>ragged or uniform, None | len=d, elm_shape=F+~W+~K+~C+(N[i],)</code></td><td>Move the tags into the alternative they describe:<br><code>None | ragged or uniform, len=d, elm_shape=...</code><br>It reads as one says it: "None, or a ragged or uniform sequence of ..."</td><td>leave as built</td><td>about 20 lines now; more once comments are written this way in Part B</td></tr>
+<tr><td>3</td><td><strong>Keep the table for a frame's far legs?</strong> Recall: a frame has two legs at each end, and with an open end the tangent's own leg (<code>rL[0]</code>) appears and the far one (<code>rR[0]</code>) is closed with zero. The matcher holds a small table saying so, so that a bracketed far leg <code>[(rR[0],)]</code> reads as absent. No comment in the library writes a bracketed far leg, so today nothing reads the table. It also forced a rule: a far family cannot be renamed inside a bracket</td><td>Drop it. A bracketed leg is present when its end is open, and that is the whole rule. If the graded boundary messages make a far leg appear, the table comes back with them, designed for what they need</td><td>keep it, as the plan has it</td><td>about 15 lines either way</td></tr>
+<tr><td>4</td><td><strong>Any name you want changed?</strong> <code>match_types</code>, <code>TypeMatch</code>, <code>TypePattern</code>, <code>type_pattern</code>, <code>tuple_pattern</code>; <code>algebra_types</code>, <code>sampling_types</code>; <code>T3</code>, <code>TT_CHAIN</code>, <code>FRAME</code>, <code>CENTERS</code>, <code>COORDINATES</code>, <code>COREWISE_COORDINATES</code>, <code>T3_WEIGHTS</code>, <code>FRAME_WEIGHTS</code>, <code>MODE_SIZES</code>, <code>TUCKER_RANKS</code>, <code>TT_RANKS</code>, <code>METRIC_BOUNDARY</code>, <code>T3_LEFT_BOUNDARY</code>, <code>TANGENT_LEFT_BOUNDARY</code>, <code>SAMPLING_LEFT_BOUNDARY</code>, <code>UNIFORM_T3</code>, ...; <code>INPUT_JETS</code>, <code>INDEX</code>, <code>PROBE_VALUE</code>, <code>PROBE_DATA</code>, <code>PROBE_FULL_WEIGHT</code>, ...; the record's fields <code>sizes</code>, <code>tags</code>, <code>pads</code>, <code>took</code>; the tags <code>left_open</code>, <code>right_open</code>, <code>form</code></td><td>keep them</td><td>yours</td><td>a rename across about ten files now; across the library after Part B</td></tr>
+<tr><td>5</td><td><strong>Is the language's page right in tone and content?</strong> <code>docs/type_patterns.md</code> is a draft of user documentation, which is yours to review. It is wired into the design notes of the docs</td><td>read sections 1 to 4 of it (about five minutes) and tell me what jars; it is finished at the end of the arc</td><td>leave it until the end</td><td>none</td></tr>
+</tbody>
+</table>
+
+<p>Next, unless you say to wait: stage A2. It builds the test that counts the comments that cannot be read, and
+the test mode in which every function's arguments and returns are matched against its own comments while the
+suite runs. Its outcome is the list of comments that are false today.</p>
+
+</main>
+</body>
+</html>

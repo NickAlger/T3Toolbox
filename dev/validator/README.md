@@ -3,12 +3,14 @@
 _**Names:** written before the redesign of frames, tangents and geometries (built 2026-12-12 to 12-14). Where this page says "variations", `frame_variations_format`, `uniform_manifold`, `shared_geometry`, `T3Variations`, "carriers" or `project` on a geometry, read it through `../names_after_the_redesign.md`._
 
 The working notes of the matcher arc: one formal language for the type information the signature comments carry,
-a parser (`match_types`) that functions call on their arguments, and tests that keep the comments true. Nothing
-of it is built; nothing in `t3toolbox/`, `tests/` or `docs/` has been changed by this work.
+a parser (`match_types`) that functions call on their arguments, and tests that keep the comments true. Stage A1
+(the language and the parser, with no call sites) is built; `STATUS.md` says where the arc stands.
 
 **Read `STATUS.md` first** (where the arc stands and what is next), then `PLAN.md` (revision 3, approved by the
 maintainer on 2026-12-14) and `WORKED_EXAMPLES.md`. His brief of the plan is `plan_brief_2026-12-14.html`.
 
+- `checkin1_2026-12-14.html`: the page for the maintainer after stage A1. `A1_DESIGN.md`: the details A1 was built
+  to. `demo_worked_examples.py` and `.out.txt`: the ten worked examples run on real objects; `measure_cost.py`.
 - `PLAN.md`: the plan, for the orchestrator and the implementers. `WORKED_EXAMPLES.md`: ten functions walked
   through with the maintainer.
 - `workshop_2026-12-14/`: `OUTCOMES.md`, the record of his decisions in that workshop; the two files of candidate
