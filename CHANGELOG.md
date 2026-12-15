@@ -86,6 +86,16 @@ All notable changes to T3Toolbox are documented here. The format follows
   argument is `None`, a closing vector whose size is not the leg's; in
   `T3Weights.allclose`, weights with no stack against stacked ones, which were compared over the whole stack at
   once.
+- **A ragged T3 with a uniform one is refused, and so are a wrong vector length and strings in `xcat`.** Ragged
+  works with ragged and uniform with uniform: the binary methods of `TuckerTensorTrain` (`+`, `-`, `*`, `/`,
+  `inner`, `t3m`, `allclose`) given a `UniformTuckerTensorTrain`, and those of `UniformTuckerTensorTrain` given a
+  `TuckerTensorTrain`, raise `TypeError` naming the method and the two classes and saying how to convert
+  (`UniformTuckerTensorTrain.from_t3(x)`, `ux.to_t3()`). `x + ux`, `x - ux` and `x * ux` used to take `ux` for a
+  number and build a T3 that failed later; the others raised an `AttributeError`, a `NotImplementedError` or a
+  message about something else. `t3_from_vector` and `TuckerTensorTrain.from_vector` refuse a vector whose
+  length is not the number of core entries, and give the length they need; a longer vector used to be read only at
+  its start. `xcat` (`backend/base/common.py`) joins two arrays, or two tuples or lists: a string is a `TypeError`
+  (`xcat('ab', 'cd')` gave the tuple of characters).
 
 ### Fixed
 

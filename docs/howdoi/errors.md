@@ -28,8 +28,7 @@ Some messages come from numpy and differ between numpy versions; the table gives
 | `TuckerTensorTrain.__add__: other.tucker_cores[2] and self.tucker_cores[2] disagree on N[2]`, `disagree on the number of axes of C`, `other is an array of shape` (from `x + X`, `x * X`) | [two T3s, or a T3 and a dense array, of different shape or stack shape](#different-shapes-or-stack-shapes) | make the shapes and stack shapes equal |
 | `TuckerTensorTrain.stack: ... disagree on` | [stacking T3s of different ranks](#stack-t3s-of-different-ranks) | [`resize`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.resize) to common ranks, or stack uniform T3s |
 | `does not define ==` | `==` on a library object | [`allclose` or `corewise_equal`](checking.md#compare-two-t3s) |
-| `'TuckerTensorTrain' object has no attribute 'N'` (or `'supercores'`), `TuckerTensorTrain.__mul__: other is an array of shape (1, ...` (from `ux * x`) | [a uniform T3 with a ragged one](#ragged-and-uniform-together) | convert one with `from_t3` or `to_t3` |
-| `unsupported operand type(s) for +: ... and 'UniformTuckerTensorTrain'`, `invalid data type for einsum`, `Cannot cast ufunc ... from dtype('O')` | [a T3 built by `x + ux`, `x - ux` or `x * ux`](#ragged-and-uniform-together), which did not raise | convert one side before combining |
+| `self is a TuckerTensorTrain (ragged) and other a UniformTuckerTensorTrain (uniform)`, or the other way round | [a uniform T3 with a ragged one](#ragged-and-uniform-together) | convert one with `from_t3` or `to_t3`, as the message says |
 | `different padded mode widths N`, `must share the same static layout` | [two uniform T3s padded differently](#different-padded-sizes) | `from_t3(x, N=, n=, r=)`, padding up |
 | `padded size ... is too small` (from `from_t3` and the other converters to uniform) | [a padded size below the object's ranks](#different-padded-sizes) | pad up; to lower the ranks, `resize` or `t3svd` first |
 | `the two are at different frames` | [tangent vectors at different frames](#tangent-vectors-at-different-frames) | `transport` one to the other's frame, or add them as T3s |
@@ -477,8 +476,8 @@ A uniform stack may hold T3s of different ranks
 
 Complete program: [errors_uniform.py](../../examples/howdoi/errors_uniform.py)
 
-Ragged and uniform objects do not mix. A uniform operation given a ragged T3 fails looking for a
-uniform attribute, or misreads it as a dense array:
+Ragged and uniform objects do not mix: ragged works with ragged and uniform with uniform. A method of
+a T3 given a T3 of the other layer, on either side, raises a `TypeError` that says how to convert:
 
 ```python
 import numpy as np
@@ -488,34 +487,29 @@ np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 ux = t3t.UniformTuckerTensorTrain.from_t3(x)
 
-for expr in ['ux + x', 'ux.inner(x)', 'ux.allclose(x)', 'ux * x']:
+try:
+    x + ux
+except TypeError as e:
+    print('TypeError:', e)
+
+for expr in ['x * ux', 'x.inner(ux)', 'ux + x', 'ux.allclose(x)']:
     try:
         eval(expr)
-    except (AttributeError, ValueError) as e:
-        print(expr, '->', type(e).__name__ + ':', e)
+    except TypeError as e:
+        print(expr, '->', str(e).split(';')[0])
 ```
 
 ```text
-ux + x -> AttributeError: 'TuckerTensorTrain' object has no attribute 'N'
-ux.inner(x) -> AttributeError: 'TuckerTensorTrain' object has no attribute 'N'
-ux.allclose(x) -> AttributeError: 'TuckerTensorTrain' object has no attribute 'supercores'
-ux * x -> ValueError: TuckerTensorTrain.__mul__: other is an array of shape (1, 5, 12); an array multiplied with this T3 has its stack and its shape, C+(N[0],...,N[d-1]) = (10, 11, 12).
+TypeError: TuckerTensorTrain.__add__: self is a TuckerTensorTrain (ragged) and other a UniformTuckerTensorTrain (uniform); ragged works with ragged and uniform with uniform. Convert one first: UniformTuckerTensorTrain.from_t3(x) makes a ragged x uniform, ux.to_t3() makes a uniform ux ragged.
+x * ux -> TuckerTensorTrain.__mul__: self is a TuckerTensorTrain (ragged) and other a UniformTuckerTensorTrain (uniform)
+x.inner(ux) -> TuckerTensorTrain.inner: self is a TuckerTensorTrain (ragged) and other a UniformTuckerTensorTrain (uniform)
+ux + x -> UniformTuckerTensorTrain.__add__: self is a UniformTuckerTensorTrain (uniform) and other a TuckerTensorTrain (ragged)
+ux.allclose(x) -> UniformTuckerTensorTrain.allclose: self is a UniformTuckerTensorTrain (uniform) and other a TuckerTensorTrain (ragged)
 ```
 
-The other way round can be worse. `x + ux`, `x - ux` and `x * ux` do not raise: they treat `ux` as
-a number and build a T3 that fails later, in `to_dense`, `norm` or `allclose`, with a message
-about types (`unsupported operand type(s) for +: ... and 'UniformTuckerTensorTrain'`, `invalid data type for einsum`, or
-`Cannot cast ufunc ... from dtype('O')`, depending on the call and the numpy version).
-A call of [`MANIFOLD`](#t3toolbox.manifold.MANIFOLD) with arguments of both kinds does say so:
+A call of [`MANIFOLD`](#t3toolbox.manifold.MANIFOLD) with arguments of both kinds says so too:
 
 ```python
-z = x + ux
-print(z.ranks)  # one more in every rank, as for x + 1.5
-try:
-    z.to_dense()
-except TypeError:
-    print('z.to_dense() raises TypeError')
-
 try:
     t3t.MANIFOLD.project_ambient(t3t.MANIFOLD.base_point(ux).frame, x)  # a uniform frame, a ragged T3
 except TypeError as e:
@@ -523,8 +517,6 @@ except TypeError as e:
 ```
 
 ```text
-((4, 6, 3), (2, 4, 3, 2))
-z.to_dense() raises TypeError
 TypeError: ManifoldGeometry.project_ambient: every argument of one call is of one layer, ragged or uniform; got a UT3Frame (uniform), a TuckerTensorTrain (ragged). Convert to one layer first (UT3Frame: frame.to_t3frame(); TuckerTensorTrain: UniformTuckerTensorTrain.from_t3(x)).
 ```
 

@@ -115,6 +115,18 @@ def t3_to_vector(
     return xnp.concatenate(x_flats)
 
 
+def _require_vector_length(
+        who:  str,          # the function, for its refusal
+        s:    'TypeMatch',  # its parse, as t3_from_vector's
+) -> None:
+    """``x_flat`` has one entry per core entry: ``m = prod(C) (sum_i n[i] N[i] + sum_i r[i] n[i] r[i+1])``."""
+    d, C, N, n, r = s['d'], s['C'], s['N'], s['n'], s['r']
+    size = math.prod(C) * (sum(n[i] * N[i] for i in range(d)) + sum(r[i] * n[i] * r[i + 1] for i in range(d)))
+    if s['m'] != size:
+        raise ValueError('%s: x_flat has length %d; it needs length %d, one entry per core entry of this shape, '
+                         'these ranks and this stack.' % (who, s['m'], size))
+
+
 def t3_from_vector(
         x_flat:        NDArray,                 # shape=(m,); the core entries, as t3_to_vector lays them out
         shape:         typ.Sequence[int],       # value=(N[0],...,N[d-1])
@@ -127,12 +139,12 @@ def t3_from_vector(
 ]:
     """Constructs a T3 from a 1D vector containing the core entries, as :py:func:`t3_to_vector` lays them out.
 
-    The vector's first entries are read, as many as the cores have; entries beyond them are not read and give no
-    error (a known gap, shown in :doc:`/howdoi/outside_tools`).
+    The vector has exactly as many entries as the cores; another length raises ``ValueError``.
     """
     s = match_types('t3_from_vector', x_flat=(x_flat, 'shape=(m,)'), shape=(shape, MODE_SIZES),
                     tucker_ranks=(tucker_ranks, TUCKER_RANKS), tt_ranks=(tt_ranks, TT_RANKS),
                     stack_shape=(stack_shape, 'value=C'))
+    _require_vector_length('t3_from_vector', s)
     d, C, N, n, r = s['d'], s['C'], s['N'], s['n'], s['r']
     tucker_core_shapes = [C + (n[i], N[i]) for i in range(d)]
     tt_core_shapes = [C + (r[i], n[i], r[i + 1]) for i in range(d)]

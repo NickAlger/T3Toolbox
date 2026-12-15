@@ -769,6 +769,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         """Scale by a scalar. (Scalar-only: the elementwise/Hadamard product of two trains is a ragged
         operation -- convert with ``.to_t3()`` and use ragged ``*``.)"""
         cv._refuse_tensor_arithmetic(s, 'x * v')
+        t3._refuse_other_layer('UniformTuckerTensorTrain.__mul__', self, s)
         if isinstance(s, UniformTuckerTensorTrain) or np.ndim(s) != 0:
             raise TypeError(
                 'UniformTuckerTensorTrain.__mul__ takes a SCALAR (got %s). The elementwise product of '
@@ -781,6 +782,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
 
     def __truediv__(self, s) -> 'UniformTuckerTensorTrain':
         """Scale by ``1/s`` (scalar only; the ``__mul__`` guard rejects the rest)."""
+        t3._refuse_other_layer('UniformTuckerTensorTrain.__truediv__', self, s)
         if np.ndim(s) != 0:
             raise TypeError('UniformTuckerTensorTrain.__truediv__ takes a SCALAR divisor; got %s'
                             % type(s).__name__)
@@ -800,6 +802,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         mismatches (shape / d / stack) raise, as for subtraction; padded widths need not match.
         The bitwise representation check is :py:meth:`corewise_equal`; ``==`` is intentionally
         not defined."""
+        t3._refuse_other_layer('UniformTuckerTensorTrain.allclose', self, other)
         if rtol is None:
             rtol = safety.comparison_rtol(self.supercores + other.supercores)
         atol = 0.0 if atol is None else atol
@@ -832,6 +835,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         brings the legs back to one slot. Requires matching shape / d / stack_shape (structural ValueError);
         padded ``n``/``r`` need not match."""
         cv._refuse_tensor_arithmetic(other, 'x + v, x - v')
+        t3._refuse_other_layer('UniformTuckerTensorTrain.__add__', self, other)
         if self.shape != other.shape:
             raise ValueError('Cannot add UniformTuckerTensorTrains with different shapes: %s vs %s.'
                              % (self.shape, other.shape))
@@ -845,6 +849,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         return _from_data(ut3_linalg.ut3_add(self.data, other.data))
 
     def __sub__(self, other: 'UniformTuckerTensorTrain') -> 'UniformTuckerTensorTrain':
+        t3._refuse_other_layer('UniformTuckerTensorTrain.__sub__', self, other)
         return self + (-other)
 
     def sum_stack(self) -> 'UniformTuckerTensorTrain':
@@ -888,6 +893,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         >>> print(np.allclose(ux.inner(uy, left_boundary=None), x.inner(y, left_boundary=None)))
         True
         """
+        t3._refuse_other_layer('UniformTuckerTensorTrain.inner', self, other)
         if self.shape != other.shape:
             raise ValueError('Cannot inner-product UniformTuckerTensorTrains with different shapes: %s vs %s.'
                              % (self.shape, other.shape))

@@ -90,6 +90,21 @@ def _core_directions(
     return core_directions.coordinates
 
 
+def _refuse_other_layer(
+        who:  str,   # the method, for the message
+        x,           # self: a TuckerTensorTrain or a UniformTuckerTensorTrain
+        other,       # the other operand
+) -> None:
+    '''``TypeError`` when a T3's method meets a T3 of the other layer, ragged with uniform (structural, every mode):
+    ragged works with ragged and uniform with uniform, and the message says how to convert.'''
+    if cv._is_tensor(other) and isinstance(other, TuckerTensorTrain) != isinstance(x, TuckerTensorTrain):
+        layer = lambda z: 'ragged' if isinstance(z, TuckerTensorTrain) else 'uniform'
+        raise TypeError('%s: self is a %s (%s) and other a %s (%s); ragged works with ragged and uniform with '
+                        'uniform. Convert one first: UniformTuckerTensorTrain.from_t3(x) makes a ragged x uniform, '
+                        'ux.to_t3() makes a uniform ux ragged.'
+                        % (who, type(x).__name__, layer(x), type(other).__name__, layer(other)))
+
+
 @dataclass(frozen=True, eq=False)   # eq=False -> the ExplicitEquality mixin stands
 class TuckerTensorTrain(common.ExplicitEquality):
     """
@@ -1822,6 +1837,11 @@ class TuckerTensorTrain(common.ExplicitEquality):
             ``T.shape=shape``, ``T.tucker_ranks=tucker_ranks``, ``T.tt_ranks=tt_ranks``,
             ``T.stack_shape=stack_shape``.
 
+        Raises
+        ------
+        ValueError
+            If ``x_flat`` has another length than ``data_size``, the number of core entries.
+
         Examples
         --------
         >>> import numpy as np
@@ -1833,9 +1853,10 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(cw.corewise_norm(cw.corewise_sub(x.data, x2.data)))
         0.0
         """
-        match_types('TuckerTensorTrain.from_vector', x_flat=(x_flat, 'shape=(m,)'), shape=(shape, MODE_SIZES),
-                    tucker_ranks=(tucker_ranks, TUCKER_RANKS), tt_ranks=(tt_ranks, TT_RANKS),
-                    stack_shape=(stack_shape, 'value=C'))
+        s = match_types('TuckerTensorTrain.from_vector', x_flat=(x_flat, 'shape=(m,)'), shape=(shape, MODE_SIZES),
+                        tucker_ranks=(tucker_ranks, TUCKER_RANKS), tt_ranks=(tt_ranks, TT_RANKS),
+                        stack_shape=(stack_shape, 'value=C'))
+        t3_conversions._require_vector_length('TuckerTensorTrain.from_vector', s)
         return TuckerTensorTrain(*t3_conversions.t3_from_vector(
             x_flat, shape, tucker_ranks, tt_ranks, stack_shape=stack_shape,
         ))
@@ -1987,6 +2008,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
         ------
         ValueError
             If shapes and/or stack shapes of self and other are inconsistent.
+        TypeError
+            If ``other`` is a UniformTuckerTensorTrain: ragged works with ragged; convert one of the two first.
 
         See Also
         --------
@@ -2035,6 +2058,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         ((14, 15, 16), (5, 6, 7), (2, 4, 3, 2), ())
         """
         cv._refuse_tensor_arithmetic(other, 'x + v, x - v')
+        _refuse_other_layer('TuckerTensorTrain.__add__', self, other)
         if isinstance(other, TuckerTensorTrain):
             match_types('TuckerTensorTrain.__add__', self=(self.data, T3), other=(other.data, _OTHER))
             return TuckerTensorTrain(*ragged_linalg.t3_add(self.data, other.data))
@@ -2093,6 +2117,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
         ------
         ValueError
             If shapes and/or stack shapes of self and other are inconsistent.
+        TypeError
+            If ``other`` is a UniformTuckerTensorTrain: ragged works with ragged; convert one of the two first.
 
         See Also
         --------
@@ -2138,6 +2164,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         (3, 6, 6, 2)
         """
         cv._refuse_tensor_arithmetic(other, 'x * v')
+        _refuse_other_layer('TuckerTensorTrain.__mul__', self, other)
         if common.is_ndarray(other):
             if other.shape == ():
                 return TuckerTensorTrain(*ragged_linalg.t3_scale(self.data, other))
@@ -2201,6 +2228,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
             elements could truncate to different ranks). Use ``max_*_ranks`` for stacked input, or
             unstack first. Max-rank truncation *is* stacking-compatible.
         """
+        _refuse_other_layer('TuckerTensorTrain.t3m', self, other)
         if not isinstance(other, TuckerTensorTrain):
             raise TypeError('TuckerTensorTrain.t3m: other must be a TuckerTensorTrain; got a %s.' % type(other).__name__)
         match_types('TuckerTensorTrain.t3m', self=(self.data, T3), other=(other.data, _OTHER))
@@ -2236,6 +2264,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
     ) -> 'TuckerTensorTrain':
         """Scale by ``1/s`` (scalar only) -- ``x / 2 == x * 0.5``. For elementwise division by a
         tensor there is no T3 operation (ranks are unbounded); go dense."""
+        _refuse_other_layer('TuckerTensorTrain.__truediv__', self, s)
         if np.ndim(s) != 0:
             raise TypeError('TuckerTensorTrain.__truediv__ takes a SCALAR divisor; got %s'
                             % type(s).__name__)
@@ -2257,6 +2286,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         raise, as for subtraction. The representation-level (bitwise) check is
         :py:meth:`corewise_equal`; ``==`` is intentionally not defined -- say which you mean.
         """
+        _refuse_other_layer('TuckerTensorTrain.allclose', self, other)
         match_types('TuckerTensorTrain.allclose', self=(self.data, T3), other=(other.data, _OTHER))
         if rtol is None:
             rtol = safety.comparison_rtol(self.data, other.data)
@@ -2350,6 +2380,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
         ------
         ValueError
             If shapes and/or stack shapes of self and other are inconsistent.
+        TypeError
+            If ``other`` is a UniformTuckerTensorTrain: ragged works with ragged; convert one of the two first.
 
         See Also
         --------
@@ -2396,6 +2428,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(z.structure)
         ((14, 15, 16), (5, 6, 7), (2, 4, 3, 2), ())
         """
+        _refuse_other_layer('TuckerTensorTrain.__sub__', self, other)
         if isinstance(other, TuckerTensorTrain):
             match_types('TuckerTensorTrain.__sub__', self=(self.data, T3), other=(other.data, _OTHER))
         return self + (-other)
@@ -2447,6 +2480,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
         ------
         ValueError
             - Error raised if the TuckerTensorTrains have different shapes and/or stack shapes.
+        TypeError
+            If ``other`` is a UniformTuckerTensorTrain: ragged works with ragged; convert one of the two first.
 
         See Also
         --------
@@ -2523,6 +2558,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(np.allclose(hs, np.sum(X * Y)))
         True
         """
+        _refuse_other_layer('TuckerTensorTrain.inner', self, other)
         if isinstance(other, TuckerTensorTrain):
             match_types('TuckerTensorTrain.inner', self=(self.data, T3), other=(other.data, _OTHER),
                         left_boundary=(left_boundary, T3_LEFT_BOUNDARY),

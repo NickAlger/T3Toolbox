@@ -14,18 +14,16 @@ np.random.seed(0)
 x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
 ux = t3t.UniformTuckerTensorTrain.from_t3(x)
 
-for expr in ['ux + x', 'ux.inner(x)', 'ux.allclose(x)', 'ux * x']:
+try:
+    x + ux
+except TypeError as e:
+    print('TypeError:', e)
+
+for expr in ['x * ux', 'x.inner(ux)', 'ux + x', 'ux.allclose(x)']:
     try:
         eval(expr)
-    except (AttributeError, ValueError) as e:
-        print(expr, '->', type(e).__name__ + ':', e)
-
-z = x + ux
-print(z.ranks)  # one more in every rank, as for x + 1.5
-try:
-    z.to_dense()
-except TypeError:
-    print('z.to_dense() raises TypeError')
+    except TypeError as e:
+        print(expr, '->', str(e).split(';')[0])
 
 try:
     t3t.MANIFOLD.project_ambient(t3t.MANIFOLD.base_point(ux).frame, x)  # a uniform frame, a ragged T3

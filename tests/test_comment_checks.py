@@ -332,8 +332,8 @@ class TestCallAgainstComment(unittest.TestCase):
         't3toolbox.backend.base.linalg:pad_safe_pinned_completion seed_mask': 'as pinned_mask',
         't3toolbox.backend.base.linalg:pad_safe_pinned_completion row_mask': 'as pinned_mask',
         't3toolbox.backend.algebra.t3_linalg:t3_scale s':
-            'a number; refusing anything else would change what docs/howdoi/errors.md shows: x * ux and x + ux with '
-            'a uniform ux build a T3 that fails later. Left to the maintainer (stage B3b)',
+            'a number, or one per stack element as an array of shape C+(1, 1), which broadcasts against a core: the '
+            'language does not tell () from C+(1, 1) (neither is the other with more leading groups)',
         't3toolbox.backend.algebra.t3_linalg:t3_plus_scalar s': 'as t3_scale',
     }
 

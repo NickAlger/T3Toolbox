@@ -40,8 +40,10 @@ print(vs.shape, xs.data_size)
 xs_again = t3t.TuckerTensorTrain.from_vector(vs, xs.shape, xs.tucker_ranks, xs.tt_ranks, stack_shape=(4,))
 print(xs_again.corewise_equal(xs))
 
-wrong = t3t.TuckerTensorTrain.from_vector(vs, xs.shape, xs.tucker_ranks, xs.tt_ranks)  # no error
-print(wrong.stack_shape, wrong.corewise_equal(xs.unstack()[0]))
+try:
+    t3t.TuckerTensorTrain.from_vector(vs, xs.shape, xs.tucker_ranks, xs.tt_ranks)  # no stack_shape
+except ValueError as e:
+    print('ValueError:', e)
 
 rows = np.concatenate([c.reshape(4, -1) for c in xs.tucker_cores + xs.tt_cores], axis=1)
 print(rows.shape, np.array_equal(rows[1], xs.unstack()[1].to_vector()))

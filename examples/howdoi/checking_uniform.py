@@ -24,6 +24,6 @@ print(np.isclose((ux - ux_wide).norm(), 0.0))
 
 try:
     ux.allclose(x)
-except AttributeError:
-    print('ux.allclose(x) raises AttributeError')
+except TypeError:
+    print('ux.allclose(x) raises TypeError')
 print(ux.to_t3().allclose(x), ux.allclose(t3t.UniformTuckerTensorTrain.from_t3(x)))

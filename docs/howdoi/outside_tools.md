@@ -116,9 +116,9 @@ the cores. For tangent vectors there is a fix: [the gauge](#tangent-vectors-as-f
 
 A stacked T3 flattens to one vector too, but core by core, with the stack axes inside each core.
 The first 152 entries, one element's worth, are therefore not the first element of the stack.
-Give `from_vector` the `stack_shape`. It does not reject a vector that is too long (nor does
-`T3Tangent.from_vector`), so without the stack shape, or with too small a one, it silently reads
-only the start:
+Give `from_vector` the `stack_shape`. Without it, or with too small a one, the vector is longer than
+the cores, and `from_vector` refuses it. (`T3Tangent.from_vector` does not check yet: given a
+vector that is too long, it silently reads only the start.)
 
 ```python
 xs = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), stack_shape=(4,))
@@ -128,14 +128,16 @@ print(vs.shape, xs.data_size)
 xs_again = t3t.TuckerTensorTrain.from_vector(vs, xs.shape, xs.tucker_ranks, xs.tt_ranks, stack_shape=(4,))
 print(xs_again.corewise_equal(xs))
 
-wrong = t3t.TuckerTensorTrain.from_vector(vs, xs.shape, xs.tucker_ranks, xs.tt_ranks)  # no error
-print(wrong.stack_shape, wrong.corewise_equal(xs.unstack()[0]))
+try:
+    t3t.TuckerTensorTrain.from_vector(vs, xs.shape, xs.tucker_ranks, xs.tt_ranks)  # no stack_shape
+except ValueError as e:
+    print('ValueError:', e)
 ```
 
 ```text
 (608,) 608
 True
-() False
+ValueError: TuckerTensorTrain.from_vector: x_flat has length 608; it needs length 152, one entry per core entry of this shape, these ranks and this stack.
 ```
 
 For one row per stack element, flatten each core with the stack axes kept:

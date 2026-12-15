@@ -13,6 +13,7 @@ import unittest
 import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
+import t3toolbox.uniform_tucker_tensor_train as ut3
 
 
 def _t3(rng, shape, tucker_ranks, tt_ranks, stack=()):
@@ -89,6 +90,10 @@ class TestTheMethodsRefuseFirst(unittest.TestCase):
             ('TuckerTensorTrain.from_tensor_train', 'tt_cores',
              lambda: TTT.from_tensor_train([np.ones((1, 5, 2)), np.ones((3, 6, 1))])),
             ('TuckerTensorTrain.from_vector', 'tucker_ranks', lambda: TTT.from_vector(x.to_vector(), shape, n[:2], r)),
+            ('TuckerTensorTrain.from_vector', 'x_flat',
+             lambda: TTT.from_vector(np.append(x.to_vector(), 0.0), shape, n, r, stack_shape=(3,))),
+            ('TuckerTensorTrain.from_vector', 'x_flat',
+             lambda: TTT.from_vector(x.to_vector()[:-1], shape, n, r, stack_shape=(3,))),
             ('TuckerTensorTrain.__add__', 'other', lambda: x + y),
             ('TuckerTensorTrain.__add__', 'other', lambda: x + u),
             ('TuckerTensorTrain.__add__', 'other', lambda: x + np.ones((3, 7, 6, 5))),
@@ -139,6 +144,27 @@ class TestNewlyRefused(unittest.TestCase):
                 getattr(x, method)(left_boundary=np.ones(2))                      # the leg's size: accepted
                 with self.assertRaisesRegex(ValueError, r'^TuckerTensorTrain\.%s: left_boundary' % method):
                     getattr(x, method)(left_boundary=np.ones(3))
+
+    def test_a_t3_of_the_other_layer(self):
+        """x + ux, x - ux and x * ux took a uniform T3 for a number and built a T3 that failed later. Ragged works with
+        ragged and uniform with uniform: each binary method of either class refuses the other, saying how to convert."""
+        x = _t3(np.random.default_rng(4), (5, 6, 7), (2, 3, 4), (1, 3, 4, 1))
+        ux = ut3.UniformTuckerTensorTrain.from_t3(x)
+        rows = [('TuckerTensorTrain.__add__', lambda: x + ux), ('TuckerTensorTrain.__sub__', lambda: x - ux),
+                ('TuckerTensorTrain.__mul__', lambda: x * ux), ('TuckerTensorTrain.__truediv__', lambda: x / ux),
+                ('TuckerTensorTrain.inner', lambda: x.inner(ux)), ('TuckerTensorTrain.t3m', lambda: x.t3m(ux)),
+                ('TuckerTensorTrain.allclose', lambda: x.allclose(ux)),
+                ('UniformTuckerTensorTrain.__add__', lambda: ux + x),
+                ('UniformTuckerTensorTrain.__sub__', lambda: ux - x),
+                ('UniformTuckerTensorTrain.__mul__', lambda: ux * x),
+                ('UniformTuckerTensorTrain.__truediv__', lambda: ux / x),
+                ('UniformTuckerTensorTrain.inner', lambda: ux.inner(x)),
+                ('UniformTuckerTensorTrain.allclose', lambda: ux.allclose(x))]
+        for name, call in rows:
+            with self.subTest(method=name):
+                with self.assertRaisesRegex(TypeError,
+                                            r'^%s: self .* other .*from_t3\(x\).*to_t3\(\)' % re.escape(name)):
+                    call()
 
     def test_weights_of_another_stack_in_allclose(self):
         """Unstacked weights against stacked ones were compared over the whole stack at once."""

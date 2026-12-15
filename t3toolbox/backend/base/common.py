@@ -17,6 +17,8 @@ import functools as ft
 import dataclasses as dc
 import weakref
 
+from t3toolbox.backend.base.type_patterns import match_types
+
 __all__ = [
     'jax_available',
     #
@@ -379,22 +381,21 @@ def xwhile(
 
 
 def xcat(
-        x:  RaggedOrPacked,     # an array (joined on axis 0), or a tuple or a list (joined as a tuple); y's form
-        y:  RaggedOrPacked,     # x's form
-) -> RaggedOrPacked:            # x and y joined: one array, or a tuple
-    """Join two arrays on their first axis, or two sequences as one tuple (a list is taken as a tuple is). Mixed forms
-    raise a ``TypeError``.
+        x:  RaggedOrPacked,  # len=a | shape=(a,)+E
+        y:  RaggedOrPacked,  # len=b | shape=(b,)+E; in x's form
+) -> RaggedOrPacked:         # len=c | shape=(c,)+E; c = a + b: the elements of x, then those of y, in x's form
+    """Join two arrays on their first axis, or two sequences as one tuple (a list is taken as a tuple is). Mixed forms,
+    and a string, raise a ``TypeError``.
     """
+    match_types('xcat', x=(x, 'len=a | shape=(a,)+E'), y=(y, 'len=b | shape=(b,)+E'))
+    if is_ndarray(x) != is_ndarray(y):
+        raise TypeError('xcat: x is a %s and y a %s; give two arrays, or two sequences'
+                        % (type(x).__name__, type(y).__name__))
     if is_ndarray(x):
-        if not is_ndarray(y):
-            raise TypeError('expected an ndarray to append, got %s' % type(y).__name__)
         if is_jax_ndarray(x) or is_jax_ndarray(y):
             return jnp.concatenate([x, y], axis=0)
         else:
             return np.concatenate([x, y], axis=0)
-
-    if not (isinstance(x, typ.Sequence) and isinstance(y, typ.Sequence)):
-        raise TypeError('expected two sequences, got %s and %s' % (type(x).__name__, type(y).__name__))
 
     return tuple(x) + tuple(y)
 

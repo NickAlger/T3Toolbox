@@ -33,11 +33,13 @@ rejection.
 numpy-only (house testing strategy); jit dispatch + the compile-once-across-mask-patterns property
 are covered in ``tests/test_dispatch.py``.
 """
+import re
 import unittest
 import unittest.mock
 
 import numpy as np
 
+import t3toolbox.backend.base.common as common
 import t3toolbox.backend.base.linalg as linalg
 import t3toolbox.backend.algebra.fv_operations as fv_operations
 
@@ -501,6 +503,21 @@ class TestArguments(unittest.TestCase):
             with self.subTest(function=name, argument=argument):
                 with self.assertRaisesRegex(ValueError, r'^%s: .*\b%s\b' % (name, argument)):
                     call()
+
+    def test_xcat_refuses_strings(self):
+        """xcat joins two sequences, or two arrays; xcat('ab', 'cd') gave the tuple of characters."""
+        for x, y, argument in (('ab', 'cd', 'x'), ((np.ones(2),), 'cd', 'y')):
+            with self.subTest(argument=argument):
+                with self.assertRaisesRegex(TypeError, '^xcat: %s ' % argument):
+                    common.xcat(x, y)
+
+    def test_xcat_joins_arrays_of_different_kinds(self):
+        """The members of two sequences need not have the same number of axes: a Tucker core beside a TT core."""
+        B, G = np.ones((2, 5)), np.ones((1, 2, 3))
+        joined = common.xcat((B,), [G, B])
+        self.assertIsInstance(joined, tuple)
+        self.assertEqual([id(a) for a in joined], [id(B), id(G), id(B)])
+        np.testing.assert_array_equal(common.xcat(B, 2 * np.ones((1, 5))), [[1] * 5, [1] * 5, [2] * 5])
 
     def test_a_damping_is_the_same_over_a_leading_stack(self):
         """eps of shape C beside M of shape stack+C, and a number beside any M, equal the per-element calls."""
