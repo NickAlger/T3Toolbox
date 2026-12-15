@@ -18,6 +18,7 @@ import numpy as np
 
 from t3toolbox.backend.base.common import *
 import t3toolbox.backend.base.contractions as contractions
+from t3toolbox.backend.base.type_patterns import match_types
 
 __all__ = [
     'pad_or_truncate',
@@ -87,15 +88,15 @@ def pad_or_truncate(
 ######################################
 
 def truncated_svd(
-        A: NDArray, # shape=(...,N,M)
-        min_rank: int = None,  # 1 <= min_rank <= max_rank <= minimum(N, M)
-        max_rank: int = None,  # 1 <= min_rank <= max_rank <= minimum(N, M)
-        rtol: float = None,  # tail-Frobenius rule: keep the smallest r with ||sigma[r:]||_2 < max(atol, rtol*||sigma||_2)
-        atol: float = None,  # (the TT-SVD truncation criterion; NOT a per-singular-value threshold)
+        A:         NDArray,       # shape=stack+(N, M)
+        min_rank:  int = None,    # a floor on the kept rank r
+        max_rank:  int = None,    # a cap on the kept rank r
+        rtol:      float = None,  # relative tail tolerance; requires stack = ()
+        atol:      float = None,  # absolute tail tolerance; requires stack = ()
 ) -> typ.Tuple[
-    NDArray, # U, shape=(...,N,r)
-    NDArray, # ss, shape=(...,r)
-    NDArray, # Vt, shape=(...,r,M)
+    NDArray,  # U:  shape=stack+(N, r)
+    NDArray,  # ss: shape=stack+(r,)
+    NDArray,  # Vt: shape=stack+(r, M)
 ]:
     '''Compute (truncated) singular value decomposition of matrix A.
 
@@ -105,11 +106,13 @@ def truncated_svd(
     Parameters
     ----------
     A: NDArray
-        Matrix. shape=(..., N, M)
+        Matrix, or a stack of them. shape=stack+(N, M)
     min_rank: int
-        Minimum rank for truncation. Should have 1 <= min_rank <= max_rank <= minimum(N, M).
-    min_rank: int
-        Maximum rank for truncation. Should have 1 <= min_rank <= max_rank <= minimum(N, M).
+        A floor on the kept rank: the kept rank is ``max(min_rank, min(max_rank, k))``, where ``k`` is the rank
+        the tolerances keep (``min(N, M)`` without them), and then at most ``min(N, M)``. ``None`` is 1.
+        ``min_rank > max_rank`` raises.
+    max_rank: int
+        A cap on the kept rank, as above. ``None`` is no cap.
     rtol: float
         Relative tolerance for truncation: keep the smallest rank ``r`` whose discarded tail satisfies
         ``||sigma[r:]||_2 < max(atol, rtol * ||sigma||_2)`` (the tail-Frobenius / TT-SVD rule, so the
@@ -123,12 +126,12 @@ def truncated_svd(
     Returns
     -------
     U: NDArray
-        Left singular vectors. shape=(..., N, r).
+        Left singular vectors. shape=stack+(N, r).
         U.T @ U = identity matrix
     ss: NDArray
-        Singular values. Non-negative. shape=(..., r).
+        Singular values. Non-negative. shape=stack+(r,).
     Vt: NDArray
-        Right singular vectors. shape=(..., r, M)
+        Right singular vectors. shape=stack+(r, M)
         Vt @ Vt.T = identity matrix
 
     Examples
@@ -198,20 +201,20 @@ def truncated_svd(
     '''
     use_jax = is_jax_ndarray(A)
     xnp, _, _ = get_backend(False, use_jax)
+    A = xnp.asarray(A)                          # a nested list is a matrix, as numpy reads it
+    s = match_types('truncated_svd', A=(A, 'shape=stack+(N, M)'))
 
     #
     U0, ss0, Vt0 = xnp.linalg.svd(A, full_matrices=False)
 
     if rtol is None and atol is None:
-        K = ss0.shape[-1]
+        K = min(s['N'], s['M'])
     else:
-        if len(A.shape) > 2:
+        if s['stack'] != ():
             raise ValueError(
-                'Cannot use truncated_svd with rtol or atol for stacked matrix A (len(A.shape) > 2).\n' +
-                'Different elements of the stack could end out having different shapes.\n' +
-                'First unstack, then call truncated_svd for each unstacked matrix.\n' +
-                'A.shape = ' + str(A.shape)
-            )
+                'truncated_svd: rtol and atol need one matrix A, and A is a stack %s of them (A.shape = %s): '
+                'different elements of the stack could keep different ranks. Unstack first, then call '
+                'truncated_svd for each matrix.' % (s['stack'], A.shape))
         rtol1 = 0.0 if rtol is None else rtol
         atol1 = 0.0 if atol is None else atol
         total_fronorm = xnp.sqrt(xnp.sum(ss0**2))
@@ -234,15 +237,15 @@ def truncated_svd(
 
 
 def left_svd(
-        G0_i_a_j: NDArray, # shape=(..., ni, na, nj)
-        min_rank: int = None, # 1 <= min_rank <= max_rank <= minimum(ni*na, nj)
-        max_rank: int = None, # 1 <= min_rank <= max_rank <= minimum(ni*na, nj)
-        rtol: float = None, # removes singular values satisfying sigma < maximum(atol, rtol*sigma1)
-        atol: float = None, # removes singular values satisfying sigma < maximum(atol, rtol*sigma1)
+        G0_i_a_j:  NDArray,       # shape=stack+(i, a, j)
+        min_rank:  int = None,    # a floor on the kept rank x
+        max_rank:  int = None,    # a cap on the kept rank x
+        rtol:      float = None,  # tail tolerance, as in truncated_svd; requires stack = ()
+        atol:      float = None,  # tail tolerance, as in truncated_svd; requires stack = ()
 ) -> typ.Tuple[
-    NDArray, # U_i_a_x, shape=(..., ni, na, r)
-    NDArray, # ss_x,    shape=(.., r)
-    NDArray, # Vt_x_j,  shape=(..., r, nj)
+    NDArray,  # U:  shape=stack+(i, a, x)
+    NDArray,  # ss: shape=stack+(x,)
+    NDArray,  # Vt: shape=stack+(x, j)
 ]:
     '''Compute (truncated) singular value decomposition of 3-tensor left unfolding.
 
@@ -265,27 +268,23 @@ def left_svd(
     >>> print(np.allclose(Um.T @ Um, np.eye(Um.shape[1])))   # left unfolding of U is orthonormal
     True
     '''
-    stack_shape = G0_i_a_j.shape[:-3]
-    ni, na, nj = G0_i_a_j.shape[-3:]
-    G0_ia_j = G0_i_a_j.reshape(stack_shape + (ni*na, nj))
+    s = match_types('left_svd', G0_i_a_j=(G0_i_a_j, 'shape=stack+(i, a, j)'))
+    stack, i, a, j = s['stack'], s['i'], s['a'], s['j']
 
-    U_ia_x, ss_x, Vt_x_j = truncated_svd(G0_ia_j, min_rank, max_rank, rtol, atol)
-
-    nx = ss_x.shape[-1]
-    U_i_a_x = U_ia_x.reshape(stack_shape + (ni, na, nx))
-    return U_i_a_x, ss_x, Vt_x_j
+    U_ia_x, ss_x, Vt_x_j = truncated_svd(G0_i_a_j.reshape(stack + (i * a, j)), min_rank, max_rank, rtol, atol)
+    return U_ia_x.reshape(stack + (i, a, ss_x.shape[-1])), ss_x, Vt_x_j
 
 
 def right_svd(
-        G0_i_a_j: NDArray, # shape=(ni, na, nj)
-        min_rank: int = None, # 1 <= min_rank <= max_rank <= minimum(ni*na, nj)
-        max_rank: int = None, # 1 <= min_rank <= max_rank <= minimum(ni*na, nj)
-        rtol: float = None, # removes singular values satisfying sigma < maximum(atol, rtol*sigma1)
-        atol: float = None, # removes singular values satisfying sigma < maximum(atol, rtol*sigma1)
+        G0_i_a_j:  NDArray,       # shape=stack+(i, a, j)
+        min_rank:  int = None,    # a floor on the kept rank x
+        max_rank:  int = None,    # a cap on the kept rank x
+        rtol:      float = None,  # tail tolerance, as in truncated_svd; requires stack = ()
+        atol:      float = None,  # tail tolerance, as in truncated_svd; requires stack = ()
 ) -> typ.Tuple[
-    NDArray, # U_i_x,       shape=(ni, nx)
-    NDArray, # ss_x,        shape=(nx,)
-    NDArray, # Vt_x_a_j,    shape=(nx, na, nj)
+    NDArray,  # U:  shape=stack+(i, x)
+    NDArray,  # ss: shape=stack+(x,)
+    NDArray,  # Vt: shape=stack+(x, a, j)
 ]:
     '''Compute (truncated) singular value decomposition of 3-tensor right unfolding.
 
@@ -308,6 +307,7 @@ def right_svd(
     >>> print(np.allclose(Vm @ Vm.T, np.eye(Vm.shape[0])))   # right unfolding of Vt is orthonormal
     True
     '''
+    match_types('right_svd', G0_i_a_j=(G0_i_a_j, 'shape=stack+(i, a, j)'))
     G0_j_a_i = G0_i_a_j.swapaxes(-3, -1)
     Vt_j_a_x, ss_x, U_x_i = left_svd(G0_j_a_i, min_rank, max_rank, rtol, atol)
     Vt_x_a_j = Vt_j_a_x.swapaxes(-1, -3)
@@ -316,15 +316,15 @@ def right_svd(
 
 
 def up_svd(
-        G0_i_a_j: NDArray, # shape=(ni, na, nj)
-        min_rank: int = None, # 1 <= min_rank <= max_rank <= minimum(ni*na, nj)
-        max_rank: int = None, # 1 <= min_rank <= max_rank <= minimum(ni*na, nj)
-        rtol: float = None, # removes singular values satisfying sigma < maximum(atol, rtol*sigma1)
-        atol: float = None, # removes singular values satisfying sigma < maximum(atol, rtol*sigma1)
+        G0_i_a_j:  NDArray,       # shape=stack+(i, a, j)
+        min_rank:  int = None,    # a floor on the kept rank x
+        max_rank:  int = None,    # a cap on the kept rank x
+        rtol:      float = None,  # tail tolerance, as in truncated_svd; requires stack = ()
+        atol:      float = None,  # tail tolerance, as in truncated_svd; requires stack = ()
 ) -> typ.Tuple[
-    NDArray, # U_i_x_j, shape=(ni, nx, nj),
-    NDArray, # ss_x,    shape=(nx,)
-    NDArray, # Vt_x_a,  shape=(nx, na)
+    NDArray,  # U:  shape=stack+(i, x, j)
+    NDArray,  # ss: shape=stack+(x,)
+    NDArray,  # Vt: shape=stack+(x, a)
 ]:
     '''Compute (truncated) singular value decomposition of a 3-tensor's up matricization (middle index as rows).
 
@@ -347,6 +347,7 @@ def up_svd(
     >>> print(np.allclose(Um.T @ Um, np.eye(Um.shape[1])))   # up matricization of U is orthonormal
     True
     '''
+    match_types('up_svd', G0_i_a_j=(G0_i_a_j, 'shape=stack+(i, a, j)'))
     G0_i_j_a = G0_i_a_j.swapaxes(-2, -1)
     U_i_j_x, ss_x, Vt_x_a = left_svd(G0_i_j_a, min_rank, max_rank, rtol, atol)
     U_i_x_j = U_i_j_x.swapaxes(-1, -2)
@@ -356,16 +357,16 @@ def up_svd(
 #
 
 def left_svd_pair(
-        G0_i_a_j: NDArray, # shape=(..., ni, na, nj)
-        G1_j_b_k: NDArray, # shape=(..., nj, nb, nk)
-        min_rank: int = None, # 1 <= min_rank <= max_rank <= minimum(ni*na, nj)
-        max_rank: int = None, # 1 <= min_rank <= max_rank <= minimum(ni*na, nj)
-        rtol: float = None, # removes singular values satisfying sigma < maximum(atol, rtol*sigma1)
-        atol: float = None, # removes singular values satisfying sigma < maximum(atol, rtol*sigma1)
+        G0_i_a_j:  NDArray,       # shape=stack+(i, a, j)
+        G1_j_b_k:  NDArray,       # shape=stack+(j, b, k)
+        min_rank:  int = None,    # a floor on the kept rank x
+        max_rank:  int = None,    # a cap on the kept rank x
+        rtol:      float = None,  # tail tolerance, as in truncated_svd; requires stack = ()
+        atol:      float = None,  # tail tolerance, as in truncated_svd; requires stack = ()
 ) -> typ.Tuple[
-    NDArray, # new_G0, shape=(..., ni, na, r)
-    NDArray, # new_G1, shape=(..., r, nb, nj)
-    NDArray, # ss,     shape=(.., r)
+    NDArray,  # new_G0: shape=stack+(i, a, x)
+    NDArray,  # new_G1: shape=stack+(x, b, k)
+    NDArray,  # ss:     shape=stack+(x,)
 ]:
     '''Compute (truncated) singular value decomposition of G0, pushing non-orthogonal remainder onto G1.
 
@@ -393,6 +394,9 @@ def left_svd_pair(
     '''
     use_jax = is_jax_ndarray(G0_i_a_j) or is_jax_ndarray(G1_j_b_k)
     xnp, _, _ = get_backend(False, use_jax)
+    G1_j_b_k = xnp.asarray(G1_j_b_k)            # a nested list is an array, as numpy reads it
+    match_types('left_svd_pair', G0_i_a_j=(G0_i_a_j, 'shape=stack+(i, a, j)'),
+                G1_j_b_k=(G1_j_b_k, 'shape=stack+(j, b, k)'))
 
     #
     U_i_a_x, ss_x, Vt_x_j = left_svd(G0_i_a_j, min_rank, max_rank, rtol, atol)
@@ -402,16 +406,16 @@ def left_svd_pair(
 
 
 def right_svd_pair(
-        G0_i_a_j: NDArray, # shape=(..., ni, na, nj)
-        G1_j_b_k: NDArray, # shape=(..., nj, nb, nk)
-        min_rank: int = None, # 1 <= min_rank <= max_rank <= minimum(ni*na, nj)
-        max_rank: int = None, # 1 <= min_rank <= max_rank <= minimum(ni*na, nj)
-        rtol: float = None, # removes singular values satisfying sigma < maximum(atol, rtol*sigma1)
-        atol: float = None, # removes singular values satisfying sigma < maximum(atol, rtol*sigma1)
+        G0_i_a_j:  NDArray,       # shape=stack+(i, a, j)
+        G1_j_b_k:  NDArray,       # shape=stack+(j, b, k)
+        min_rank:  int = None,    # a floor on the kept rank x
+        max_rank:  int = None,    # a cap on the kept rank x
+        rtol:      float = None,  # tail tolerance, as in truncated_svd; requires stack = ()
+        atol:      float = None,  # tail tolerance, as in truncated_svd; requires stack = ()
 ) -> typ.Tuple[
-    NDArray, # new_G0, shape=(..., ni, na, r)
-    NDArray, # new_G1, shape=(..., r, nb, nj)
-    NDArray, # ss,     shape=(.., r)
+    NDArray,  # new_G0: shape=stack+(i, a, x)
+    NDArray,  # new_G1: shape=stack+(x, b, k)
+    NDArray,  # ss:     shape=stack+(x,)
 ]:
     '''Compute (truncated) singular value decomposition of G1, pushing non-orthogonal remainder onto G0.
 
@@ -437,6 +441,8 @@ def right_svd_pair(
     >>> print(np.allclose(Vm @ Vm.T, np.eye(Vm.shape[0])))   # new_G1 is right-orthonormal
     True
     '''
+    match_types('right_svd_pair', G0_i_a_j=(G0_i_a_j, 'shape=stack+(i, a, j)'),
+                G1_j_b_k=(G1_j_b_k, 'shape=stack+(j, b, k)'))
     rev_new_G1, rev_new_G0, ss = left_svd_pair(
         G1_j_b_k.swapaxes(-1, -3), G0_i_a_j.swapaxes(-1, -3),
         max_rank=max_rank, min_rank=min_rank, rtol=rtol, atol=atol,
@@ -445,16 +451,16 @@ def right_svd_pair(
 
 
 def up_svd_pair(
-        G_i_a_j: NDArray, # shape=(..., ni, na, nj)
-        B_a_o: NDArray, # shape=(..., na, N)
-        min_rank: int = None, # 1 <= min_rank <= max_rank <= minimum(ni*na, nj)
-        max_rank: int = None, # 1 <= min_rank <= max_rank <= minimum(ni*na, nj)
-        rtol: float = None, # removes singular values satisfying sigma < maximum(atol, rtol*sigma1)
-        atol: float = None, # removes singular values satisfying sigma < maximum(atol, rtol*sigma1)
+        G_i_a_j:   NDArray,       # shape=stack+(i, a, j)
+        B_a_o:     NDArray,       # shape=stack+(a, o)
+        min_rank:  int = None,    # a floor on the kept rank x
+        max_rank:  int = None,    # a cap on the kept rank x
+        rtol:      float = None,  # tail tolerance, as in truncated_svd; requires stack = ()
+        atol:      float = None,  # tail tolerance, as in truncated_svd; requires stack = ()
 ) -> typ.Tuple[
-    NDArray, # new_G, shape=(..., ni, nx, nj),
-    NDArray, # new_B, shape=(..., nx, N)
-    NDArray, # ss, shape=(..., nx)
+    NDArray,  # new_G: shape=stack+(i, x, j)
+    NDArray,  # new_B: shape=stack+(x, o)
+    NDArray,  # ss:    shape=stack+(x,)
 ]:
     '''Compute (truncated) singular value decomposition of G, pushing non-orthogonal remainder onto B.
 
@@ -483,6 +489,8 @@ def up_svd_pair(
     '''
     use_jax = is_jax_ndarray(G_i_a_j) or is_jax_ndarray(B_a_o)
     xnp, _, _ = get_backend(False, use_jax)
+    B_a_o = xnp.asarray(B_a_o)                  # a nested list is a matrix, as numpy reads it
+    match_types('up_svd_pair', G_i_a_j=(G_i_a_j, 'shape=stack+(i, a, j)'), B_a_o=(B_a_o, 'shape=stack+(a, o)'))
 
     #
     U_i_x_j, ss_x, Vt_x_a = up_svd(
@@ -494,16 +502,16 @@ def up_svd_pair(
 
 
 def down_svd_pair(
-        G_i_a_j: NDArray, # shape=(..., ni, na, nj)
-        B_a_o: NDArray, # shape=(..., na, N)
-        min_rank: int = None, # 1 <= min_rank <= max_rank <= minimum(ni*na, nj)
-        max_rank: int = None, # 1 <= min_rank <= max_rank <= minimum(ni*na, nj)
-        rtol: float = None, # removes singular values satisfying sigma < maximum(atol, rtol*sigma1)
-        atol: float = None, # removes singular values satisfying sigma < maximum(atol, rtol*sigma1)
+        G_i_a_j:   NDArray,       # shape=stack+(i, a, j)
+        B_a_o:     NDArray,       # shape=stack+(a, o)
+        min_rank:  int = None,    # a floor on the kept rank x
+        max_rank:  int = None,    # a cap on the kept rank x
+        rtol:      float = None,  # tail tolerance, as in truncated_svd; requires stack = ()
+        atol:      float = None,  # tail tolerance, as in truncated_svd; requires stack = ()
 ) -> typ.Tuple[
-    NDArray, # new_G, shape=(..., ni, nx, nj),
-    NDArray, # new_B, shape=(..., nx, N)
-    NDArray, # ss, shape=(..., nx)
+    NDArray,  # new_G: shape=stack+(i, x, j)
+    NDArray,  # new_B: shape=stack+(x, o)
+    NDArray,  # ss:    shape=stack+(x,)
 ]:
     '''Compute (truncated) singular value decomposition of B, pushing non-orthogonal remainder onto G.
 
@@ -530,6 +538,8 @@ def down_svd_pair(
     '''
     use_jax = is_jax_ndarray(G_i_a_j) or is_jax_ndarray(B_a_o)
     xnp, _, _ = get_backend(False, use_jax)
+    G_i_a_j, B_a_o = xnp.asarray(G_i_a_j), xnp.asarray(B_a_o)    # nested lists are arrays, as numpy reads them
+    match_types('down_svd_pair', G_i_a_j=(G_i_a_j, 'shape=stack+(i, a, j)'), B_a_o=(B_a_o, 'shape=stack+(a, o)'))
 
     #
     U_a_x, ss_x, Vt_x_o = truncated_svd(
@@ -564,13 +574,13 @@ def _haar_sketch(M: int) -> np.ndarray:
 
 
 def pad_safe_svd(
-        A:        NDArray, # shape=(...,N,M); padded rows/columns identically zero
-        row_mask: NDArray, # bool, shape=broadcastable to (...,N); True = REAL row, False = padded
-        col_mask: NDArray, # bool, shape=broadcastable to (...,M); True = REAL column, False = padded
+        A:         NDArray,  # shape=stack+(N, M); zero on the padded rows and columns
+        row_mask:  NDArray,  # bool, broadcastable to stack+(N,): True on a real row
+        col_mask:  NDArray,  # bool, broadcastable to stack+(M,): True on a real column
 ) -> typ.Tuple[
-    NDArray, # U,  shape=(...,N,K), K=minimum(N,M); first q=minimum(n,m) columns bitwise zero on padded rows
-    NDArray, # ss, shape=(...,K);   ss[q:] == 0 exactly
-    NDArray, # Vt, shape=(...,K,M); first q rows bitwise zero on padded columns
+    NDArray,  # U:  shape=stack+(N, k); k = min(N, M), the first q = min(n, m) columns bitwise 0 on padded rows
+    NDArray,  # ss: shape=stack+(k,); ss[q:] == 0 exactly
+    NDArray,  # Vt: shape=stack+(k, M); the first q rows bitwise 0 on padded columns
 ]:
     '''SVD of a zero-padded matrix whose null-space vectors are forced OFF the padding.
 
@@ -670,13 +680,14 @@ def pad_safe_svd(
     xnp, _, _ = get_backend(False, use_jax)
 
     A = xnp.asarray(A)
-    N, M = A.shape[-2:]
+    s = match_types('pad_safe_svd', A=(A, 'shape=stack+(N, M)'))
+    N, M = s['N'], s['M']
     if N < M:  # static branch on concrete padded shapes: run tall, swap the factors back
         U_T, ss, Vt_T = pad_safe_svd(A.swapaxes(-2, -1), col_mask, row_mask)
         return Vt_T.swapaxes(-2, -1), ss, U_T.swapaxes(-2, -1)
 
     # broadcast the masks over the leading batch axes up front (take_along_axis needs full ndim)
-    lead = np.broadcast_shapes(A.shape[:-2], np.shape(row_mask)[:-1], np.shape(col_mask)[:-1])
+    lead = np.broadcast_shapes(s['stack'], np.shape(row_mask)[:-1], np.shape(col_mask)[:-1])
     A = xnp.broadcast_to(A, lead + (N, M))
     row_mask = xnp.broadcast_to(xnp.asarray(row_mask).astype(bool), lead + (N,))
     col_mask = xnp.broadcast_to(xnp.asarray(col_mask).astype(bool), lead + (M,))
@@ -724,24 +735,25 @@ def pad_safe_svd(
 
 
 def filtered_reciprocal(
-        s:      NDArray,                     # singular values, shape=C+(k,), descending
-        eps:    typ.Optional[NDArray],       # damping, shape=C (broadcast over k); None -> exact clipped 1/s
+        s:      NDArray,                     # singular values: shape=stack+C+(k,); descending
+        eps:    typ.Optional[NDArray],       # damping: None | shape=~C; None is the exact clipped 1/s
 
-        rcond:  typ.Optional[typ.Union[float, NDArray]] = None,  # relative clip vs s[..., :1]: a scalar, or
-                                                                 #   broadcastable to C+(1,); None -> dtype eps * k
-) -> NDArray:                                # f(s), shape=C+(k,); 0 where clipped
+        rcond:  typ.Optional[typ.Union[float, NDArray]] = None,  # relative clip: None | shape=() | shape=stack+C+(1,);
+                                                                 #   None is dtype eps * k
+) -> NDArray:                                # f(s): shape=stack+C+(k,); 0 where clipped
     '''The clipped, optionally damped reciprocal of a spectrum: ``f(s) = s / (s^2 + eps^2)``.
 
     Every ``s`` at or below the clip ``rcond * s[..., :1]`` (relative to the largest value, so the
     spectrum must be descending, as an SVD returns it) maps to **exactly 0**, whatever ``eps`` is.
-    ``rcond`` is one scalar for the whole stack, or an array broadcastable to ``C+(1,)`` -- one clip per
+    ``rcond`` is one scalar for the whole stack, or an array broadcastable to ``stack+C+(1,)`` -- one clip per
     stack element (the uniform lift passes each padded block's clip at its REAL dimensions this way):
 
     * ``eps=None`` -- the exact clipped reciprocal ``1/s``, the filter of a minimum-norm
       pseudo-inverse -- the shared geometry's clipped group solve (its tied projection and
       retraction) uses exactly this, bit for bit what it always computed;
-    * ``eps`` given (one value per stack element, broadcast over the ``k`` values) -- the Tikhonov
-      filter ``s / (s^2 + eps^2)``: ``~1/s`` for ``s >> eps``, ``~s/eps^2`` for ``s << eps``, and never
+    * ``eps`` given (one value per element of ``C``, or the same along an axis where it has size 1; the same
+      over the leading ``stack`` and broadcast over the ``k`` values; a number is one value for all) -- the
+      Tikhonov filter ``s / (s^2 + eps^2)``: ``~1/s`` for ``s >> eps``, ``~s/eps^2`` for ``s << eps``, and never
       above ``1/(2 eps)``. ``eps = 0`` is the exact reciprocal up to rounding (``s/s^2``).
 
     The clip is what makes ``eps = 0`` safe at a zero-padded warm start, whose padded
@@ -771,23 +783,25 @@ def filtered_reciprocal(
     xnp, _, _ = get_backend(False, use_jax)
 
     s = xnp.asarray(s)
-    eff_rcond = float(np.finfo(s.dtype).eps) * s.shape[-1] if rcond is None else rcond
+    eps = None if eps is None else xnp.asarray(eps)
+    sizes = match_types('filtered_reciprocal', s=(s, 'shape=stack+C+(k,)'), eps=(eps, 'None | shape=~C'))
+    eff_rcond = float(np.finfo(s.dtype).eps) * sizes['k'] if rcond is None else rcond
     keep = s > eff_rcond * s[..., :1]                                  # relative clip against s_1
     if eps is None:
         return xnp.where(keep, 1.0 / xnp.where(keep, s, 1.0), 0.0)     # branch-free clipped 1/s
-    eps_C1 = xnp.asarray(eps)[..., None]                               # C -> C+(1,): broadcast over k
+    eps_C1 = eps[..., None]                                            # C -> C+(1,): broadcast over k
     return xnp.where(keep, s / xnp.where(keep, s * s + eps_C1 * eps_C1, 1.0), 0.0)
 
 
 def damped_pseudo_inverse(
-        M:      NDArray,                     # shape=C+(m, n)
-        eps:    typ.Optional[NDArray],       # damping, shape=C; None -> the clipped (minimum-norm) pinv
+        M:      NDArray,                     # shape=stack+C+(m, n)
+        eps:    typ.Optional[NDArray],       # damping: None | shape=~C; None is the clipped (minimum-norm) pinv
 
-        rcond:  typ.Optional[typ.Union[float, NDArray]] = None,  # relative clip: a scalar, or broadcastable to
-                                                                 #   C+(1,); None -> dtype eps * max(m, n)
+        rcond:  typ.Optional[typ.Union[float, NDArray]] = None,  # relative clip: None | shape=() | shape=stack+C+(1,);
+                                                                 #   None is dtype eps * max(m, n)
 ) -> typ.Tuple[
-        NDArray,                             # M^{+eps}, shape=C+(n, m)
-        NDArray,                             # s, the singular values of M, shape=C+(min(m, n),), descending
+        NDArray,                             # M^{+eps}: shape=stack+C+(n, m)
+        NDArray,                             # the singular values of M: shape=stack+C+(k,); k = min(m, n), descending
 ]:
     '''The damped pseudo-inverse ``M^{+eps} = V f(S) U^T`` of a (stack of) matrices, and its spectrum.
 
@@ -802,7 +816,8 @@ def damped_pseudo_inverse(
     That is what makes it transparent to zero padding, and why it is a plain SVD rather than
     :py:func:`pad_safe_svd` (which exists for consumers that DO keep the basis). Returns the singular
     values too, for diagnostics (the smallest real one is the conditioning the damping guards).
-    Stack-aware (one opaque batch ``C``); dispatch is inferred.
+    Stack-aware: ``eps`` has one value per element of ``C`` (or the same along an axis where it has size 1) and
+    is the same over the leading ``stack`` (a number is one value for all: ``C = ()``); dispatch is inferred.
 
     Examples
     --------
@@ -821,7 +836,9 @@ def damped_pseudo_inverse(
     xnp, _, _ = get_backend(False, use_jax)
 
     M = xnp.asarray(M)
-    m, n = M.shape[-2:]
+    eps = None if eps is None else xnp.asarray(eps)
+    sizes = match_types('damped_pseudo_inverse', M=(M, 'shape=stack+C+(m, n)'), eps=(eps, 'None | shape=~C'))
+    m, n = sizes['m'], sizes['n']
     eff_rcond = float(np.finfo(M.dtype).eps) * max(m, n) if rcond is None else rcond
     U_mk, s_k, Vt_kn = xnp.linalg.svd(M, full_matrices=False)
     f_k = filtered_reciprocal(s_k, eps, eff_rcond)
@@ -833,32 +850,25 @@ def damped_pseudo_inverse(
 #######    Pinned completions    #####
 ######################################
 
-def _check_pinned_operands(
-        pinned:  NDArray,   # C+(n, s)
-        other:   NDArray,   # C+(n, m)
-        k:       int,
-        name:    str,       # the second operand's argument name, for the message
+def _pinned_count(
+        who:  str,          # the calling function, for the message
+        k:    typ.Any,      # the number of completion columns asked for
+        s:    int,          # the number of pinned columns
+        n:    int,          # the number of rows
 ) -> None:
-    '''The structural checks shared by the two pinned primitives (shapes and counts only).'''
+    '''Refuse a ``k`` that is not a count, or more columns than ``R^n`` leaves beside ``s`` pinned ones.'''
     if isinstance(k, bool) or not isinstance(k, (int, np.integer)) or k < 0:
-        raise ValueError('k must be a non-negative int, got %r' % (k,))
-    if pinned.ndim < 2 or other.ndim < 2:
-        raise ValueError('pinned and %s must be C+(n, .) arrays; got shapes %s and %s'
-                         % (name, pinned.shape, other.shape))
-    if pinned.shape[:-1] != other.shape[:-1]:
-        raise ValueError('pinned %s and %s %s must share the stack C and the row count n'
-                         % (pinned.shape, name, other.shape))
-    n, s = pinned.shape[-2:]
+        raise ValueError('%s: k must be a non-negative int, got %r' % (who, k))
     if s + k > n:
-        raise ValueError('s + k = %d + %d exceeds n = %d: no %d orthonormal columns complete %d pinned '
-                         'ones in R^%d' % (s, k, n, k, s, n))
+        raise ValueError('%s: s + k = %d + %d exceeds n = %d: no %d orthonormal columns complete %d pinned '
+                         'ones in R^%d' % (who, s, k, n, k, s, n))
 
 
 def pinned_completion(
-        pinned:  NDArray,   # C+(n, s): orthonormal columns, held fixed (s may be 0)
-        seeds:   NDArray,   # C+(n, m): directions to complete from, in order; m < k pads with zero columns
-        k:       int,       # completion columns; s + k <= n (structural)
-) -> NDArray:               # C+(n, k): orthonormal columns orthogonal to span(pinned); sign-fixed
+        pinned:  NDArray,   # shape=stack+(n, s); orthonormal columns, held fixed
+        seeds:   NDArray,   # shape=stack+(n, m); directions to complete from, in order
+        k:       int,       # the number of completion columns; requires s + k <= n
+) -> NDArray:               # shape=stack+(n, k); orthonormal columns orthogonal to span(pinned), sign-fixed
     '''The ``k`` columns that continue ``pinned`` to an orthonormal set, taken from ``seeds`` in order: the
     sign-fixed Householder QR of ``[pinned | seeds[:k]]``, columns ``s..s+k-1``. Valid for any seeds (a seed in
     the span of the earlier columns is completed deterministically); no threshold. ``s = 0`` with Gaussian
@@ -870,9 +880,9 @@ def pinned_completion(
     is missing (``m < k``) -- Householder QR still returns an orthonormal column there, chosen by the
     reflectors (deterministic for a given backend). So the output is orthonormal and orthogonal to
     ``span(pinned)`` for **every** input; nothing is compared with a tolerance. ``pinned`` is assumed
-    orthonormal (a caveat, not checked). The stack ``C`` is vectorized (one batched QR);
-    ``k = 0`` returns ``C+(n, 0)`` without factorizing. Structural errors (``s + k > n``, mismatched
-    ``C`` or ``n``, a negative ``k``) raise ``ValueError``. Dispatch is inferred from the inputs.
+    orthonormal (a caveat, not checked), and ``s`` may be 0. The stack is vectorized (one batched QR);
+    ``k = 0`` returns ``stack+(n, 0)`` without factorizing. Structural errors (``s + k > n``, mismatched
+    stacks or ``n``, a negative ``k``) raise ``ValueError``. Dispatch is inferred from the inputs.
 
     Examples
     --------
@@ -899,9 +909,9 @@ def pinned_completion(
     True
     True
 
-    A stack ``C`` is one batched call, and ``k = 0`` is an empty completion:
+    A stack is one batched call, and ``k = 0`` is an empty completion:
 
-    >>> Ps = np.linalg.qr(np.random.randn(2, 3, 6, 2))[0]             # C = (2, 3), n = 6, s = 2
+    >>> Ps = np.linalg.qr(np.random.randn(2, 3, 6, 2))[0]             # stack = (2, 3), n = 6, s = 2
     >>> print(linalg.pinned_completion(Ps, np.random.randn(2, 3, 6, 4), 4).shape)
     (2, 3, 6, 4)
     >>> print(linalg.pinned_completion(P, np.random.randn(5, 3), 0).shape)
@@ -919,10 +929,9 @@ def pinned_completion(
 
     pinned = xnp.asarray(pinned)
     seeds = xnp.asarray(seeds)
-    _check_pinned_operands(pinned, seeds, k, 'seeds')
-    C = pinned.shape[:-2]
-    n, s = pinned.shape[-2:]
-    m = seeds.shape[-1]
+    sizes = match_types('pinned_completion', pinned=(pinned, 'shape=stack+(n, s)'), seeds=(seeds, 'shape=stack+(n, m)'))
+    C, n, s, m = sizes['stack'], sizes['n'], sizes['s'], sizes['m']
+    _pinned_count('pinned_completion', k, s, n)
     dtype = xnp.result_type(pinned, seeds)
     if k == 0:
         return xnp.zeros(C + (n, 0), dtype=dtype)
@@ -938,10 +947,10 @@ def pinned_completion(
 
 
 def pinned_leading_columns(
-        pinned:  NDArray,   # C+(n, s): orthonormal columns, held fixed
-        A:       NDArray,   # C+(n, m): the content whose leading directions are wanted
-        k:       int,       # s + k <= n (structural)
-) -> NDArray:               # C+(n, k): the leading k left singular directions of (I - P P^T) A, completed against P
+        pinned:  NDArray,   # shape=stack+(n, s); orthonormal columns, held fixed
+        A:       NDArray,   # shape=stack+(n, m); the content whose leading directions are wanted
+        k:       int,       # the number of columns; requires s + k <= n
+) -> NDArray:               # shape=stack+(n, k); the leading k left singular directions of (I - P P^T) A, completed
     '''The pinned truncated SVD: the leading ``k`` left singular directions of ``A`` projected off
     ``span(pinned)``, completed by :py:func:`pinned_completion` when the projection has rank ``< k``. The
     count ``k`` is the caller's (structural); nothing is compared with a tolerance.
@@ -956,7 +965,7 @@ def pinned_leading_columns(
     ``span(pinned)``) can rotate those columns by O(1), and backends may differ there. A tie at the cut (``sigma_k =
     sigma_{k+1}``) returns some basis of the tied
     subspace, as any truncated SVD does. ``pinned`` is assumed orthonormal (a caveat, not checked). The stack
-    ``C`` is vectorized; ``k = 0`` returns ``C+(n, 0)``; structural errors as :py:func:`pinned_completion`.
+    is vectorized; ``k = 0`` returns ``stack+(n, 0)``; structural errors as :py:func:`pinned_completion`.
 
     Examples
     --------
@@ -986,12 +995,12 @@ def pinned_leading_columns(
 
     pinned = xnp.asarray(pinned)
     A = xnp.asarray(A)
-    _check_pinned_operands(pinned, A, k, 'A')
-    C = pinned.shape[:-2]
-    n = pinned.shape[-2]
+    sizes = match_types('pinned_leading_columns', pinned=(pinned, 'shape=stack+(n, s)'), A=(A, 'shape=stack+(n, m)'))
+    C, n = sizes['stack'], sizes['n']
+    _pinned_count('pinned_leading_columns', k, sizes['s'], n)
     if k == 0:
         return xnp.zeros(C + (n, 0), dtype=xnp.result_type(pinned, A))
-    if A.shape[-1] == 0:    # no content: the completion of zero seeds
+    if sizes['m'] == 0:     # no content: the completion of zero seeds
         return pinned_completion(pinned, A, k)
 
     PtA_Cab = contractions.contract('Cia,Cib->Cab', pinned, A)
@@ -1001,14 +1010,15 @@ def pinned_leading_columns(
 
 
 def pad_safe_pinned_completion(
-        pinned:       NDArray,   # C+(n, s): orthonormal on its real columns; junk entries anything (masked at entry)
-        pinned_mask:  NDArray,   # HOST bool, static, broadcastable to C+(s,): True = a real pinned column
-        seeds:        NDArray,   # C+(n, m): seed columns, completed in column order; junk entries anything
-        seed_mask:    NDArray,   # HOST bool, static, broadcastable to C+(m,): True = complete this seed (per-element counts)
-        row_mask:     NDArray,   # HOST bool, static, broadcastable to C+(n,): True = a real row
-) -> NDArray:                    # C+(n, m): column j = seed j completed against the real pins and the earlier selected seeds
-                                 #   (Gram-Schmidt order, the pinned_completion sign rule) where seed_mask, else 0; bitwise 0 on
-                                 #   junk rows. Per element (structural): sum(seed_mask) <= sum(row_mask) - sum(pinned_mask)
+        pinned:       NDArray,   # shape=stack+(n, s); orthonormal on its real columns, junk entries anything
+        pinned_mask:  NDArray,   # HOST bool, static, broadcastable to stack+(s,): True = a real pinned column
+        seeds:        NDArray,   # shape=stack+(n, m); seed columns, completed in column order; junk entries anything
+        seed_mask:    NDArray,   # HOST bool, static, broadcastable to stack+(m,): True = complete this seed (per-element counts)
+        row_mask:     NDArray,   # HOST bool, static, broadcastable to stack+(n,): True = a real row
+) -> NDArray:                    # shape=stack+(n, m); column j = seed j completed against the real pins and the earlier
+                                 #   selected seeds (Gram-Schmidt order, the pinned_completion sign rule) where seed_mask,
+                                 #   else 0; bitwise 0 on junk rows. Requires, per element, sum(seed_mask) <= sum(row_mask) -
+                                 #   sum(pinned_mask)
     ''':py:func:`pinned_completion` of the real block of a padded matrix, for any mask pattern: the
     sign-fixed Householder QR of ``[real pins | selected seeds]`` on the real rows, scattered back to the
     selected seeds' columns, with every junk entry of the result bitwise zero.
@@ -1058,12 +1068,11 @@ def pad_safe_pinned_completion(
     xnp, _, _ = get_backend(False, tree_contains_jax((pinned, seeds)))
     pinned = xnp.asarray(pinned)
     seeds = xnp.asarray(seeds)
-    n, s = pinned.shape[-2:]
-    m = seeds.shape[-1]
-    if seeds.shape[-2] != n:
-        raise ValueError('pinned %s and seeds %s must have the same rows' % (pinned.shape, seeds.shape))
-    lead = np.broadcast_shapes(pinned.shape[:-2], seeds.shape[:-2], np.shape(pinned_mask)[:-1],
-                               np.shape(seed_mask)[:-1], np.shape(row_mask)[:-1])
+    sizes = match_types('pad_safe_pinned_completion', pinned=(pinned, 'shape=stack+(n, s)'),
+                        seeds=(seeds, 'shape=stack+(n, m)'))
+    n, s, m = sizes['n'], sizes['s'], sizes['m']
+    lead = np.broadcast_shapes(sizes['stack'], np.shape(pinned_mask)[:-1], np.shape(seed_mask)[:-1],
+                               np.shape(row_mask)[:-1])
     pm = np.broadcast_to(np.asarray(pinned_mask, dtype=bool), lead + (s,))
     sm = np.broadcast_to(np.asarray(seed_mask, dtype=bool), lead + (m,))
     rm = np.broadcast_to(np.asarray(row_mask, dtype=bool), lead + (n,))

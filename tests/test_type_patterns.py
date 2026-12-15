@@ -462,6 +462,20 @@ class TestAlternatives(unittest.TestCase):
         s = match_types('f', cores=(cores, CHAIN), left_boundary=(zeros(2), LEFT))
         self.assertEqual((s.took['left_boundary'], s['C'], s['r'][0]), ('shape=(r[0],)', (), 2))
 
+    def test_no_axes_and_a_group_are_told_apart(self):
+        """C is () with a leading group, so () | C is a pattern, in either order; a number takes (), an array of C's
+        axes takes C, and with C = () the two coincide and the shorter is taken."""
+        for pattern in ('None | shape=() | shape=C', 'shape=C | shape=()'):
+            with self.subTest(pattern=pattern):
+                x = 'shape=C+(a,)'
+                self.assertEqual(match_types('f', x=(zeros(7, 3), x), eps=(0.5, pattern)).took['eps'], 'shape=()')
+                self.assertEqual(match_types('f', x=(zeros(7, 3), x), eps=(zeros(7), pattern)).took['eps'], 'shape=C')
+                self.assertEqual(match_types('f', x=(zeros(3), x), eps=(zeros(), pattern)).took['eps'], 'shape=()')
+                self.assertEqual(match_types('f', eps=(0.5, pattern)).took['eps'], 'shape=()')   # C not needed
+                with self.assertRaisesRegex(ValueError, r'^f: eps and x disagree on C'):
+                    match_types('f', x=(zeros(7, 3), x), eps=(zeros(6), pattern))
+        self.assertEqual(type_pattern('shape=() | shape=C+()').text, 'shape=() | shape=C+()')   # as before
+
     def test_an_alternative_that_the_other_arguments_do_not_settle_is_refused(self):
         with self.assertRaisesRegex(ValueError, r'^f: left_boundary .* number of axes of C'):
             match_types('f', left_boundary=(zeros(7, 2), LEFT))

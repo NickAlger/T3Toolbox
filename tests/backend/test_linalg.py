@@ -279,15 +279,16 @@ class TestPinnedCompletion(unittest.TestCase):
     def test_structural_errors(self):
         rng = np.random.default_rng(3)
         P = orthonormal_set(rng, (), 5, 2)
-        for fn in (linalg.pinned_completion, linalg.pinned_leading_columns):
-            with self.subTest(fn=fn.__name__):
-                with self.assertRaisesRegex(ValueError, 'exceeds n'):
+        for fn, other in ((linalg.pinned_completion, 'seeds'), (linalg.pinned_leading_columns, 'A')):
+            name = fn.__name__
+            with self.subTest(fn=name):
+                with self.assertRaisesRegex(ValueError, r'^%s: s \+ k' % name):
                     fn(P, rng.standard_normal((5, 4)), 4)                        # s + k > n
-                with self.assertRaisesRegex(ValueError, 'non-negative int'):
+                with self.assertRaisesRegex(ValueError, r'^%s: k ' % name):
                     fn(P, rng.standard_normal((5, 2)), -1)
-                with self.assertRaisesRegex(ValueError, 'share the stack C'):
+                with self.assertRaisesRegex(ValueError, r'^%s: %s and pinned\b' % (name, other)):
                     fn(P, rng.standard_normal((6, 2)), 1)                        # n mismatch
-                with self.assertRaisesRegex(ValueError, 'share the stack C'):
+                with self.assertRaisesRegex(ValueError, r'^%s: %s\b' % (name, other)):
                     fn(P, rng.standard_normal((3, 5, 2)), 1)                     # stack mismatch
 
     def test_float32_in_float32_out(self):
@@ -470,6 +471,77 @@ class TestPadSafePinnedCompletion(unittest.TestCase):
         linalg.pad_safe_pinned_completion(pinned, pm, seeds, np.array([True, True, True, False]), rm)
         with self.assertRaisesRegex(ValueError, 'more seeds selected'):
             linalg.pad_safe_pinned_completion(pinned, pm, seeds, np.ones(4, bool), rm)
+
+
+class TestArguments(unittest.TestCase):
+    """What each function parses: a wrong argument is refused by the function's name and the argument's; a damping
+    the same over a leading stack, which the mathematics has, is accepted."""
+
+    def test_refusals_name_the_function_and_the_argument(self):
+        rng = np.random.default_rng(0)
+        G = rng.standard_normal((2, 3, 4, 5))
+        M = rng.standard_normal((3, 4, 2))
+        rows = [
+            ('truncated_svd', 'A', lambda: linalg.truncated_svd(np.ones(4))),
+            ('truncated_svd', 'rtol', lambda: linalg.truncated_svd(np.ones((2, 4, 3)), rtol=0.1)),
+            ('left_svd', 'G0_i_a_j', lambda: linalg.left_svd(np.ones((4, 3)))),
+            ('right_svd', 'G0_i_a_j', lambda: linalg.right_svd(np.ones((4, 3)))),
+            ('up_svd', 'G0_i_a_j', lambda: linalg.up_svd(np.ones((4, 3)))),
+            ('left_svd_pair', 'G1_j_b_k', lambda: linalg.left_svd_pair(G, rng.standard_normal((2, 4, 6, 7)))),
+            ('right_svd_pair', 'G1_j_b_k', lambda: linalg.right_svd_pair(G, rng.standard_normal((3, 5, 6, 7)))),
+            ('up_svd_pair', 'B_a_o', lambda: linalg.up_svd_pair(G, rng.standard_normal((2, 3, 6)))),
+            ('down_svd_pair', 'B_a_o', lambda: linalg.down_svd_pair(G, rng.standard_normal((4, 6)))),
+            ('pad_safe_svd', 'A', lambda: linalg.pad_safe_svd(np.ones(4), np.ones(4, bool), np.ones(1, bool))),
+            ('filtered_reciprocal', 'eps', lambda: linalg.filtered_reciprocal(np.ones((3, 2)), np.ones(2))),
+            ('damped_pseudo_inverse', 'eps', lambda: linalg.damped_pseudo_inverse(M, np.ones(4))),
+            ('pad_safe_pinned_completion', 'seeds', lambda: linalg.pad_safe_pinned_completion(
+                np.zeros((5, 2)), np.ones(2, bool), np.zeros((6, 1)), np.ones(1, bool), np.ones(5, bool))),
+        ]
+        for name, argument, call in rows:
+            with self.subTest(function=name, argument=argument):
+                with self.assertRaisesRegex(ValueError, r'^%s: .*\b%s\b' % (name, argument)):
+                    call()
+
+    def test_a_damping_is_the_same_over_a_leading_stack(self):
+        """eps of shape C beside M of shape stack+C, and a number beside any M, equal the per-element calls."""
+        rng = np.random.default_rng(1)
+        M, eps = rng.standard_normal((2, 3, 4, 3)), rng.uniform(0.1, 1.0, 3)
+        Mp, s = linalg.damped_pseudo_inverse(M, eps)
+        for i in range(2):
+            for j in range(3):
+                Mp1, s1 = linalg.damped_pseudo_inverse(M[i, j], eps[j])
+                self.assertTrue(np.allclose(Mp[i, j], Mp1) and np.allclose(s[i, j], s1))
+                self.assertTrue(np.allclose(Mp1, np.linalg.solve(M[i, j].T @ M[i, j] + eps[j] ** 2 * np.eye(3),
+                                                                 M[i, j].T)))
+        Mp, _ = linalg.damped_pseudo_inverse(M, 0.5)
+        self.assertTrue(np.allclose(Mp[1, 2], linalg.damped_pseudo_inverse(M[1, 2], np.array(0.5))[0]))
+
+    def test_a_damping_with_axes_of_size_1_is_the_same_along_them(self):
+        """eps of shape (1,) or (2, 1) beside M of stack (2, 3): the same damping along the axis of size 1, equal to
+        the per-element calls; in damped_pseudo_inverse and in filtered_reciprocal. More axes than M's stack is
+        refused."""
+        rng = np.random.default_rng(2)
+        M = rng.standard_normal((2, 3, 4, 3))
+        S = np.sort(np.abs(rng.standard_normal((2, 3, 4))), axis=-1)[..., ::-1]
+        for eps in (np.array([0.7]), np.array([[0.3], [0.9]])):
+            with self.subTest(eps_shape=eps.shape):
+                Mp, s = linalg.damped_pseudo_inverse(M, eps)
+                f = linalg.filtered_reciprocal(S, eps)
+                for i in range(2):
+                    for j in range(3):
+                        e = np.broadcast_to(eps, (2, 3))[i, j]
+                        self.assertTrue(np.allclose(Mp[i, j], linalg.damped_pseudo_inverse(M[i, j], e)[0]))
+                        self.assertTrue(np.allclose(f[i, j], linalg.filtered_reciprocal(S[i, j], e)))
+        with self.assertRaisesRegex(ValueError, r'^damped_pseudo_inverse: .*\beps\b'):
+            linalg.damped_pseudo_inverse(M[0], np.ones((5, 3)))
+
+    def test_a_nested_list_is_still_a_matrix(self):
+        A = [[3.0, 0.0], [0.0, 2.0], [0.0, 0.0]]
+        U, ss, Vt = linalg.truncated_svd(A)
+        self.assertTrue(np.allclose(ss, [3.0, 2.0]))
+        new_G, new_B, _ = linalg.down_svd_pair(np.ones((1, 2, 1)).tolist(), A[:2])
+        self.assertEqual((new_G.shape, new_B.shape), ((1, 2, 1), (2, 2)))
+
 
 if __name__ == '__main__':
     unittest.main()

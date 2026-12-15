@@ -229,7 +229,7 @@ def corewise_stack_dot(
         n_stack:    int,                               # number of leading stack axes kept (contract the rest)
 
         mask:       typ.Optional[NDArrayTree] = None,  # None, or X's tree of HOST bool leaves, each broadcast to its leaf
-) -> NDArray:  # array of shape = common stack_shape (scalar when n_stack==0); entries outside mask contribute 0
+) -> NDArray:  # shape=stack; the leading n_stack axes of the leaves; entries outside mask contribute 0
     '''Like corewise_dot, but vectorized over the leading ``n_stack`` (stack) axes.
 
     Each leaf is contracted over its trailing (non-stack) axes only, keeping the leading ``n_stack``
@@ -268,7 +268,7 @@ def corewise_stack_dot(
 
 def corewise_stack_scale(
         X:  NDArrayTree,  # tree; each leaf shape = stack_shape + (core dims)
-        s,                # per-stack-slice factor, shape = stack_shape (scalar ndim 0 = uniform)
+        s,                # shape=stack; one factor per stack element; stack is the leading s.ndim axes of each leaf
 ) -> NDArrayTree:         # same tree structure as X, each leaf scaled
     '''Scale each leaf by a per-stack-slice factor ``s``, broadcasting ``s`` over each leaf's trailing
     (non-stack) axes.
@@ -351,7 +351,7 @@ def corewise_stack_norm(
         n_stack:    int,                               # number of leading stack axes kept (one norm per stack slice)
 
         mask:       typ.Optional[NDArrayTree] = None,  # None, or X's tree of HOST bool leaves (as corewise_stack_dot)
-) -> NDArray:  # array of shape = common stack_shape (scalar when n_stack==0); over the entries inside mask
+) -> NDArray:  # shape=stack; the leading n_stack axes of the leaves; over the entries inside mask
     '''Like :py:func:`corewise_norm`, but vectorized over the leading ``n_stack`` (stack) axes.
 
     Returns an array of shape equal to the common leading stack shape -- one norm per stack slice

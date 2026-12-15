@@ -277,5 +277,92 @@ class TestFlow(unittest.TestCase):
         self.assertFalse(any(label.startswith('docs/_build') for label in labels))
 
 
+CALLS = {'t3toolbox/toy.py': '''
+def agrees(
+        x,          # shape=stack+(a, b); the note is not compared
+        y,          # name: shape=stack+(b,)
+        k,          # the number of columns
+) -> NDArray:       # shape=stack+(a,)
+    s = match_types('agrees', x=(x, 'shape=stack+(a, b)'), y=(y, NAMED), given={'k': k})
+    return x
+
+def differs(
+        x,          # shape=C+(a, b)
+        y,          # shape=C+(b,)
+):
+    match_types('differs', x=(x, 'shape=stack+(a, b)'), y=(y, 'shape=C+(b,)'))
+
+def leaves_one_out(
+        x,          # shape=C+(a, b)
+        y,          # None | shape=() | shape=C+(b,); unreadable, a reason
+        z,          # words only
+):
+    match_types('leaves_one_out', x=(x, 'shape=C+(a, b)'), z=(z, 'shape=C'))
+
+def no_call(
+        x,          # shape=C+(a, b)
+):
+    def inner(
+            y,      # shape=C
+    ):
+        match_types('inner', y=(y, 'shape=C'))
+'''}
+
+
+class TestCallAgainstComment(unittest.TestCase):
+    """Check 4 on toy sources, then on the library, where every parameter that claims a shape and is not parsed is
+    in ``UNPARSED`` with the reason."""
+
+    UNPARSED = {
+        't3toolbox.backend.base.linalg:filtered_reciprocal rcond':
+            'a number or stack+C+(1,): neither is the other with more leading groups, so the language cannot tell '
+            'them apart as alternatives',
+        't3toolbox.backend.base.linalg:damped_pseudo_inverse rcond': 'as filtered_reciprocal',
+        't3toolbox.backend.base.linalg:pad_safe_svd row_mask':
+            'one for every element of the stack (fewer leading axes), or per element with axes of size 1 (callers '
+            'pass (d, 1, N) beside A of (d, C, N, M)): (N,) | ~stack+(N,) are alternatives the language refuses',
+        't3toolbox.backend.base.linalg:pad_safe_svd col_mask': 'as row_mask',
+        't3toolbox.backend.base.linalg:pad_safe_pinned_completion pinned_mask': 'as pad_safe_svd row_mask',
+        't3toolbox.backend.base.linalg:pad_safe_pinned_completion seed_mask': 'as pinned_mask',
+        't3toolbox.backend.base.linalg:pad_safe_pinned_completion row_mask': 'as pinned_mask',
+    }
+
+    def check(self, source):
+        library = {'t3toolbox/toy.py': source}
+        comments = reader.read_source('t3toolbox/toy.py', source)
+        findings, counts = checks.call_against_comment(comments, library, {'t3toolbox.toy': {'NAMED': 'shape=stack+(b,)'}})
+        return {f.key.split(':', 1)[1] for f in findings}, counts
+
+    def test_the_rules(self):
+        found, counts = self.check(CALLS['t3toolbox/toy.py'])
+        self.assertEqual(found, {
+            'differs x: the call parses shape=stack+(a, b), the comment reads shape=C+(a, b)',
+            'leaves_one_out y: not parsed',
+            'leaves_one_out z: parsed, and its comment states no pattern'})
+        self.assertEqual(counts['functions with a match_types call'], 4)       # a nested function is its own
+
+    def test_a_named_pattern_is_compared_by_its_text(self):
+        source = CALLS['t3toolbox/toy.py'].replace("'shape=stack+(b,)'", "'shape=stack+(c,)'")
+        library = {'t3toolbox/toy.py': source}
+        comments = reader.read_source('t3toolbox/toy.py', source)
+        findings, _ = checks.call_against_comment(comments, library, {'t3toolbox.toy': {'NAMED': 'shape=stack+(c,)'}})
+        self.assertIn('agrees y: the call parses shape=stack+(c,), the comment reads shape=stack+(b,)',
+                      {f.key.split(':', 1)[1] for f in findings})
+        findings, _ = checks.call_against_comment(comments, library, {'t3toolbox.toy': {}})
+        self.assertTrue(any(f.key.endswith('agrees y: the pattern NAMED is not a string or a name the module defines '
+                                           '(NameError)') for f in findings))
+
+    def test_the_library(self):
+        findings, counts = checks.call_against_comment(reader.read_library())
+        unparsed = {f.key[:-len(': not parsed')] for f in findings if f.key.endswith(': not parsed')}
+        other = ['  %s  [%s]' % (f.key, f.where) for f in findings if not f.key.endswith(': not parsed')]
+        self.assertFalse(other, 'a match_types call that does not state what the comments state:\n' + '\n'.join(other))
+        self.assertEqual(sorted(unparsed - set(self.UNPARSED)), [],
+                         'parameters whose comment claims a shape and that are not parsed: parse them, or list them '
+                         'in UNPARSED with the reason')
+        self.assertEqual(sorted(set(self.UNPARSED) - unparsed), [], 'listed in UNPARSED and now parsed: unlist them')
+        self.assertGreater(counts['arguments compared'], 0)
+
+
 if __name__ == '__main__':
     unittest.main()

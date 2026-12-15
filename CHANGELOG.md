@@ -14,6 +14,18 @@ All notable changes to T3Toolbox are documented here. The format follows
   the string says so by marking that group of its term with `~`: `contract('Cio,~WCo->WCi', ...)`. The jet group
   `P` of `jet_contract` is unchanged: each operand keeps jet sizes of its own. The check reads shapes only and is
   cached on them. Guide: `docs/grouped_contractions.md`, "Sizes are exact".
+- **The backend's linear algebra parses its arguments.** `truncated_svd`, `left_svd`, `right_svd`, `up_svd`, the
+  four `*_svd_pair`, `pad_safe_svd` (its matrix), `filtered_reciprocal`, `damped_pseudo_inverse`,
+  `pinned_completion`, `pinned_leading_columns` and `pad_safe_pinned_completion` (its two matrices), all in
+  `backend/base/linalg.py`, now read their arguments with `match_types` (`docs/type_patterns.md`) and refuse a
+  wrong shape with a `ValueError` that names the function and the argument, where numpy used to raise. Three
+  kinds of input that numpy used to broadcast are now refused: the two arrays of an SVD pair (`left_svd_pair`,
+  `right_svd_pair`, `up_svd_pair`, `down_svd_pair`) with stacks that differ, by an axis of size 1 or by their
+  numbers of axes, since they are parts of one object with one stack; `pinned` and `seeds` of
+  `pad_safe_pinned_completion` with stacks that differ in the same way; and a damping `eps` of
+  `damped_pseudo_inverse` or `filtered_reciprocal` with more axes than the matrices' stack. A damping is a number,
+  or has the shape of the trailing part of that stack, where an axis of size 1 is the same damping along it.
+  `right_svd` and `up_svd` were documented without a stack and always took one; their comments now say so.
 
 ### Fixed
 

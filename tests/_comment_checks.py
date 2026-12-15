@@ -2,7 +2,7 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""Three static checks of the signature comments: a test helper (not a test file), shared by
+"""Four static checks of the signature comments: a test helper (not a test file), shared by
 ``test_comment_checks.py`` and ``tools/signature_comments.py``. Each reads the comments through
 ``_signature_comments.py`` and returns its findings with its counts.
 
@@ -15,12 +15,17 @@
 - :py:func:`flows`: a value of one declared space passed where another is due. Within one function body, one
   doctest or one docs page: a name assigned from a call whose return comment has a space, or the call itself, passed
   as the argument of a call whose parameter comment has another.
+- :py:func:`call_against_comment`: in a function that calls ``match_types``, the call states what the comments state.
+  Each argument the call parses under a parameter's name has the pattern that parameter's comment reads as (a named
+  pattern is compared by its text; the name, the space and the note are not compared), and each parameter whose
+  comment claims a shape is parsed.
 
 A comment that is unreadable, or that has no space, is skipped by the rules that need it.
 """
 import ast
 import collections
 import doctest
+import importlib
 import os
 import re
 import typing as typ
@@ -519,3 +524,118 @@ def flows(comments: typ.List[reader.Comment], sources=None, library=None) -> typ
     counts['callee names with a declared space'] = len(table)
     counts['findings'] = len(unique)
     return list(unique.values()), dict(counts)
+
+
+###############################################################################
+# 4. Call against comment.
+###############################################################################
+
+def _own_nodes(function) -> typ.Iterator:
+    """The nodes of a function's body, without those of the functions, lambdas and classes defined in it."""
+    nested = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)
+    todo = [node for node in function.body if not isinstance(node, nested)]
+    while todo:
+        node = todo.pop()
+        yield node
+        todo += [child for child in ast.iter_child_nodes(node) if not isinstance(child, nested)]
+
+
+def _parameters(function) -> typ.List[str]:
+    a = function.args
+    return [p.arg for p in a.posonlyargs + a.args + ([a.vararg] if a.vararg else []) + a.kwonlyargs
+            + ([a.kwarg] if a.kwarg else [])]
+
+
+def _pattern_text(node, namespace: typ.Callable[[], dict]) -> str:
+    """The text of the pattern a call writes: a string as written, else the expression evaluated in the module (a
+    named pattern, ``T3.renamed(...)``). Raises ValueError for an expression that cannot be evaluated there."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    try:
+        value = eval(compile(ast.Expression(body=node), '<pattern>', 'eval'), dict(namespace()))
+    except Exception as e:
+        raise ValueError('the pattern %s is not a string or a name the module defines (%s)'
+                         % (ast.unparse(node) if hasattr(ast, 'unparse') else '?', type(e).__name__))
+    return value if isinstance(value, str) else value.text
+
+
+def _compared(text: str) -> typ.Tuple:
+    """What of a pattern the two must agree on: its tags and its body (not its name, space or note)."""
+    pattern = type_pattern(text)
+    return pattern.tags, pattern.body
+
+
+def call_against_comment(
+        comments:    typ.List[reader.Comment],
+        library:     typ.Optional[typ.Dict[str, str]] = None,             # file -> source; read from the repo if None
+        namespaces:  typ.Optional[typ.Dict[str, dict]] = None,            # module -> its names; imported if None
+) -> typ.Tuple[typ.List[Finding], typ.Dict[str, int]]:
+    """The findings of check 4, and its counts. A finding's key is ``module:function parameter: what``; a parameter
+    that claims a shape and is not parsed has the key ``module:function parameter: not parsed``."""
+    by_function = collections.defaultdict(dict)
+    for c in comments:
+        if not c.target.startswith('->'):
+            by_function[(c.file, c.function)][c.target] = c
+    counts, findings = collections.Counter(), []
+    files = sorted({c.file for c in comments})
+    for file in files:
+        if library is not None:
+            source = library[file]
+        else:
+            with open(os.path.join(reader.REPO, file), encoding='utf-8') as f:
+                source = f.read()
+        if 'match_types' not in source:
+            continue
+        module = file[:-3].replace(os.sep, '.')
+        namespace = (lambda module=module: namespaces[module]) if namespaces is not None else \
+            (lambda module=module: vars(importlib.import_module(module)))
+        for qualname, node, _ in _functions(ast.parse(source)):
+            calls = [n for n in _own_nodes(node) if isinstance(n, ast.Call) and _callee(n.func) == 'match_types']
+            if not calls:
+                continue
+            counts['functions with a match_types call'] += 1
+            params, written = _parameters(node), by_function.get((file, qualname), {})
+            parsed = set()
+
+            def find(param, what, written_text='', read=''):
+                findings.append(Finding('%s:%s %s: %s' % (module, qualname, param, what), '%s:%d' % (file, node.lineno),
+                                        written_text, read, what))
+
+            for call in calls:
+                for keyword in call.keywords:
+                    if keyword.arg in ('given', 'notes'):
+                        continue
+                    if keyword.arg is None:
+                        counts['skipped: ** arguments'] += 1
+                        continue
+                    if keyword.arg not in params:
+                        counts['skipped: an argument that is not a parameter'] += 1
+                        continue
+                    parsed.add(keyword.arg)
+                    value = keyword.value
+                    if not (isinstance(value, ast.Tuple) and len(value.elts) == 2):
+                        find(keyword.arg, 'the call does not pass (value, pattern)')
+                        continue
+                    try:
+                        text = _pattern_text(value.elts[1], namespace)
+                    except ValueError as e:
+                        find(keyword.arg, str(e))
+                        continue
+                    comment = written.get(keyword.arg)
+                    counts['arguments compared'] += 1
+                    if comment is None or comment.cls == 'words':
+                        find(keyword.arg, 'parsed, and its comment states no pattern',
+                             comment.written if comment else '', text)
+                    elif comment.cls == 'unreadable':
+                        find(keyword.arg, 'parsed, and its comment cannot be read (%s)' % comment.reason,
+                             comment.written, text)
+                    elif _compared(text) not in [_compared(t) for _, t in comment.readings]:
+                        find(keyword.arg, 'the call parses %s, the comment reads %s'
+                             % (type_pattern(text).text, ' or '.join(t for _, t in comment.readings)),
+                             comment.written, text)
+            for param in params:
+                comment = written.get(param)
+                if comment is not None and comment.cls != 'words' and param not in parsed:
+                    find(param, 'not parsed', comment.written, ' || '.join(t for _, t in comment.readings))
+    counts['findings'] = len(findings)
+    return findings, dict(counts)

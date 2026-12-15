@@ -826,9 +826,9 @@ def require_concrete_masks(
 
 
 def prefix_mask(
-        ranks: NDArray,  # HOST int, any shape (e.g. (d,)+stack_shape, or a plain int tuple); the real extent
+        ranks: NDArray,  # HOST int, shape=stack | len=k; the real extents, a sequence of ints read as an array
         pad:   int,      # padded width of the edge
-) -> NDArray:            # HOST bool, static, shape = ranks.shape + (pad,)
+) -> NDArray:            # HOST bool, shape=stack+(pad,); static
     """Boolean prefix indicator: slot ``j`` is real iff ``j < rank`` -- the canonical (prefix) form.
 
     The shared primitive under every prefix structure in the uniform layer: the rank edge masks
@@ -858,7 +858,7 @@ def prefix_mask(
 
 
 def require_pads_cover(
-        sizes: typ.Sequence[typ.Tuple[str, int, int]],  # (name, padded size, largest size it pads), one per size
+        sizes: typ.Sequence[typ.Tuple[str, int, int]],  # len=k; each (name, padded size, largest size it pads)
         hint:  str = '',                                # appended to the message
 ) -> None:
     """Raise ``ValueError`` if a padded size is below the largest size it pads.

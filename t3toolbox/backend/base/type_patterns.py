@@ -651,6 +651,11 @@ _PATTERNS: typ.Dict[typ.Any, TypePattern] = {}  # the one table of patterns: one
                                                 #   under (pattern, renaming) for each renaming asked of it
 
 
+def _nonempty(expr: typ.Tuple) -> typ.Tuple:
+    """The terms of a shape without its empty ``()``, which has no axes: ``()`` and ``C+()`` are ``()`` and ``C``."""
+    return tuple(term for term in expr if not (isinstance(term, Axes) and not term.axes))
+
+
 def _make_pattern(name, space, tags, note, body, source: str) -> TypePattern:
     """The TypePattern of these parts, after the checks a declaration must pass (``source``: the text, for errors)."""
     fields = [space, ' '.join(tag for tag in tags if tag not in _FORMS)]
@@ -665,9 +670,10 @@ def _make_pattern(name, space, tags, note, body, source: str) -> TypePattern:
         members = body.members
         if any(isinstance(member.body, Given) for member in members) or len(set(members)) != len(members):
             raise _declaration_error(source, 'an alternative repeats, or is not a body')
-        arrays = sorted((m for m in members if 'array' in _sorts(m)), key=lambda m: len(m.body.expr))
+        arrays = sorted((m for m in members if 'array' in _sorts(m)), key=lambda m: len(_nonempty(m.body.expr)))
         nested = all(m.body.keyword == 'shape' for m in arrays)
-        for short, long in zip((m.body.expr for m in arrays), (m.body.expr for m in arrays[1:])):
+        exprs = [_nonempty(m.body.expr) for m in arrays]
+        for short, long in zip(exprs, exprs[1:]):
             extra = long[:len(long) - len(short)]
             nested = nested and long[len(extra):] == short and len(extra) > 0 \
                 and all(isinstance(term, Group) and not term.loose for term in extra)
@@ -1145,7 +1151,7 @@ def _by_axes(argument: str, path: str, value, members, pattern: TypePattern, tag
     a fixed place, ``r[d]``, is one axis whatever ``d`` is; only a whole family needs ``d``."""
     occurrence = _array_occurrence(argument, path, value, (), None, members[0])
     needs = []
-    for member in sorted(members, key=lambda m: len(m.body.expr)):
+    for member in sorted(members, key=lambda m: len(_nonempty(m.body.expr))):
         items = _present(member.body.expr, tags, member.text)
         unknown = [it.name for it in items if isinstance(it, Group) and solved.get(it.name) is None]
         if unknown or (solved.get('d') is None and any(isinstance(it, Whole) for it in items)):

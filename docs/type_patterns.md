@@ -20,8 +20,8 @@ what it found, or refuses with a message that names the argument.
 
 ```
 
-The language and the parser are public: you can use them in your own code. Today the library's own signatures
-are not yet all written in this language, and its functions do not yet call `match_types`.
+The language and the parser are public: you can use them in your own code. Today most of the library's own
+signatures are not yet written in this language, and few of its functions call `match_types`.
 
 ## 1. The parts of a pattern
 
