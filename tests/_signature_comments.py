@@ -32,6 +32,14 @@ not in the library, and none of them guesses. Where a comment can be read two wa
 | elm_shape= | ``len=d, C+(n,)`` | ``len=d, elm_shape=C+(n,)`` |
 | each len=d | a tuple of parts with no lengths | ``each len=d`` |
 | [W] | an unguarded optional ``W`` | two readings, with and without ``W`` (weak) |
+| P_in | ``P_in_i`` in a space | ``P`` (the input jets are ``P⊗V_i`` on their own box ``F_in[i]``) |
+
+The name and the space of a read comment are kept beside its readings, which hold the body alone. They come from
+the role and from the reading: before a ``:`` is the name (``z: P⊗V_i*, ...``; ``Y: stack+(r, r)`` names a matrix
+``Y``); a field of the role that is a space, of the vocabulary's factors joined by ``⊗`` and perhaps ``flipped``, is
+the space (``Y*, the data: ...``); a role with no ``:`` and no space is the name. Where a field starts with a space
+and goes on in prose (``Y* in Taylor coordinates``), or two spaces are written, the space is not guessed: the role
+is kept in ``space_lost``.
 
 A weak reading passes if any of its readings fits. Which readings a function's arguments take together is
 test mode's business: the readings of one comment are listed in :py:attr:`Comment.readings`.
@@ -50,7 +58,7 @@ import re
 import tokenize
 import typing as typ
 
-from t3toolbox.backend.base.type_patterns import BOND_FAMILIES, MODE_FAMILIES, Given, Group, Leaf, type_pattern
+from t3toolbox.backend.base.type_patterns import BOND_FAMILIES, MODE_FAMILIES, SPACES, Given, Group, Leaf, type_pattern
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FAMILIES = sorted(MODE_FAMILIES + BOND_FAMILIES, key=len, reverse=True)       # longest first: rL before r
@@ -71,6 +79,9 @@ class Comment(typ.NamedTuple):
     rewrites:   typ.Tuple[str, ...] = ()         # the rewrites applied, by name
     weak:       typ.Tuple[str, ...] = ()         # 'kinds', '[W]': the reading passes if any alternative fits
     reason:     typ.Optional[str] = None         # unreadable: why, '<kind>: <detail>'
+    name:       typ.Optional[str] = None         # read: the comment's name, 'z', 'the input jets'
+    space:      typ.Optional[str] = None         # its space, 'P⊗V_i*', 'Y flipped'; of every class
+    space_lost: typ.Optional[str] = None         # prose that writes a space the reader could not recover
 
 
 class Unreadable(Exception):
@@ -390,7 +401,7 @@ def _locate(
         stack_word:  str,          # what stack_shape becomes
         alone:       bool = True,  # False for one kind's part: a bare body is read as a shape there
         outer:       str = '',     # the prose before the kinds
-) -> typ.Tuple[str, str, typ.List[str], typ.List[str]]:   # (role, implicit note, readings, rewrites)
+) -> typ.Tuple[str, str, typ.List[str], typ.List[str]]:   # (role as written, implicit note, readings, rewrites)
     """Find the body: the longest readable text from the earliest start whose role is prose. Raises
     Unreadable."""
     starts, ends = _cuts(head)
@@ -422,7 +433,7 @@ def _locate(
             if re.search(r'\bstacks?\b', role) and all(re.fullmatch(r'[\w~+]*', r.split('=')[-1])
                                                         for r in readings):
                 raise Unreadable('names a stack: "%s" says what a stack is, not the shape of the value' % role)
-            return role, note, readings, (['role'] if role else []) + done + (['note'] if note else [])
+            return head[:start], note, readings, (['role'] if role else []) + done + (['note'] if note else [])
         error = longest or error
     raise Unreadable(_reason(head, error))
 
@@ -491,23 +502,25 @@ def classify(comment: Comment, stack_word: str = 'stack') -> Comment:
     ``stack_shape`` becomes: ``'C'`` in a function that writes the group C elsewhere."""
     text = comment.written.strip()
     if not claims_shape(text):
-        return comment._replace(cls='words')
+        return _with_space(comment._replace(cls='words'))
     try:
         kinds = _kind_parts(text)
         if kinds is not None:
             role, parts, note = kinds
-            readings, done = [], ['kinds'] + (['role'] if role else [])
+            readings, done, roles = [], ['kinds'] + (['role'] if role else []), [role]
             for kind, piece in parts:
-                _, _, texts, more = _locate(piece, stack_word, False, role)
+                piece_role, _, texts, more = _locate(piece, stack_word, False, role)
                 readings += [(kind, t) for t in texts]
                 done += [d for d in more if d not in done]
+                roles.append(piece_role)
             if _NONE_NOTE.match(note):
                 readings.append((None, 'None'))
                 done.append('None in the note')
             weak = ('kinds',) + (('[W]',) if '[W]' in done else ())
-            return comment._replace(cls='read', readings=tuple(readings), rewrites=tuple(done), weak=weak)
+            return _with_name_and_space(comment._replace(cls='read', readings=tuple(readings), rewrites=tuple(done),
+                                                         weak=weak), roles)
         head, *notes = _split_top(text, ';')
-        _, implicit, texts, done = _locate(head, stack_word)
+        role, implicit, texts, done = _locate(head, stack_word)
         for note in notes:
             if re.match(r'\s*(?:or|else|uniform|packed|ragged)\b', note) and claims_shape(note):
                 raise Unreadable('the note states another form: "%s"' % note.strip()[:50])
@@ -516,13 +529,80 @@ def classify(comment: Comment, stack_word: str = 'stack') -> Comment:
             texts = [_with_none(t) for t in texts]
             done.append('None in the note')
         weak = ('[W]',) if '[W]' in done else ()
-        return comment._replace(cls='read', readings=tuple((None, t) for t in texts), rewrites=tuple(done),
-                                weak=weak)
+        return _with_name_and_space(comment._replace(cls='read', readings=tuple((None, t) for t in texts),
+                                                     rewrites=tuple(done), weak=weak), [role])
     except Unreadable as e:
-        return comment._replace(cls='unreadable', reason=str(e))
+        return _with_space(comment._replace(cls='unreadable', reason=str(e)))
     except SyntaxError as e:
-        return comment._replace(cls='unreadable', reason='not in the language: ' + str(e).split(': ', 1)[-1][:90])
+        return _with_space(comment._replace(cls='unreadable',
+                                            reason='not in the language: ' + str(e).split(': ', 1)[-1][:90]))
 
 
 def _with_none(text: str) -> str:
     return type_pattern(text + ' | None').text
+
+
+###############################################################################
+# The name and the space.
+###############################################################################
+
+_SPACE_START = re.compile(r'(?:(?:P_in(?:_i)?|P|V_i|X|Y|E)\*|Y|ℝ|index\^d)(?=\s|$)|\S*⊗')   # a space in prose
+
+
+def _space_of(field: str) -> typ.Optional[str]:
+    """The space a field of a role writes, ``P_in`` read as ``P``; None if the field is not a space."""
+    words = re.sub(r'\bP_in(?:_i)?(?=[⊗*\s]|$)', 'P', field.strip()).split()
+    if len(words) in (1, 2) and words[1:] in ([], ['flipped']) and all(f in SPACES for f in words[0].split('⊗')):
+        return ' '.join(words)
+    return None
+
+
+def _role_name_and_spaces(role: str) -> typ.Tuple[typ.Optional[str], typ.List[str], bool]:
+    """(name, the spaces written, whether a field starts with a space and goes on in prose) of a role as written.
+    Before a top-level ':' is the name, or, of several fields, the name and a space; after it, spaces and prose."""
+    parts = _split_top(role.strip().rstrip(' ,.'), ':')
+    before, after = parts[0], (':'.join(parts[1:]) if len(parts) > 1 else None)
+    heads = [f.strip() for f in _split_top(before, ',') if f.strip()]
+    tails = [f.strip() for f in _split_top(after or '', ',') if f.strip()]
+    spaces, prose, lost = [], [], False
+    for k, field in enumerate(heads + tails):
+        in_tail = k >= len(heads)
+        if in_tail and claims_shape(before):         # '(d,)+C+(m, k): Y': a shape, then a name
+            lost = lost or bool(_space_of(field))
+            continue
+        alone = not in_tail and after is not None and len(heads) == 1      # 'z:', 'Y*:', 'Y:'
+        if field == 'flipped' and spaces and not spaces[-1].endswith('flipped'):
+            spaces[-1] += ' flipped'                 # 'Y, flipped'
+        elif _space_of(field) and alone and re.fullmatch(r'[A-Za-z_]\w*', field):
+            lost = True                              # 'Y: ...': the space Y, or a matrix named Y?
+        elif _space_of(field):
+            spaces.append(_space_of(field))
+        elif _SPACE_START.match(field):
+            lost = True                              # 'Y* in Taylor coordinates'
+        elif not in_tail:
+            prose.append(field)
+    return (', '.join(prose) or None), spaces, lost
+
+
+def _with_space(comment: Comment) -> Comment:
+    """A comment that is words or unreadable, with the space its prose writes before any ';' (its name is not
+    kept: the whole comment is prose)."""
+    _, spaces, lost = _role_name_and_spaces(_split_top(comment.written, ';')[0])
+    return comment._replace(space=spaces[0] if len(set(spaces)) == 1 else None,
+                            space_lost=(comment.written if lost or len(set(spaces)) > 1 else None))
+
+
+def _with_name_and_space(comment: Comment, roles: typ.List[str]) -> Comment:
+    """A read comment with its name and space, from its roles (one, or one per kind and the prose before the kinds)
+    and its readings."""
+    names, spaces, lost = [], [], [r.strip() for r in roles if _role_name_and_spaces(r)[2]]
+    for role in roles:
+        name, written, _ = _role_name_and_spaces(role)
+        names += [name] if name else []
+        spaces += written
+    spaces += [type_pattern(text).space for _, text in comment.readings if type_pattern(text).space]
+    rewrites = comment.rewrites + (('P_in',) if any(re.search(r'\bP_in', r) for r in roles) else ())
+    if len(set(spaces)) > 1:
+        lost.append('two spaces: ' + ', '.join(sorted(set(spaces))))
+    return comment._replace(name=names[0] if names else None, space=spaces[0] if len(set(spaces)) == 1 else None,
+                            space_lost='; '.join(lost) or None, rewrites=rewrites)

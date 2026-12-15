@@ -1,0 +1,19 @@
+{
+ "flows": {},
+ "seam": {
+  "t3toolbox.backend.algebra.t3_linalg:_inner_product_frame_transpose": "to correct in Part B: the boundary vector writes r[0], r[d] where z writes rZ and the frame rL, rR",
+  "t3toolbox.backend.reference.sampling_definitions:_tensor": "intended: N is tucker's, whose comment cannot be read because tt's note runs onto its line",
+  "t3toolbox.backend.sampling.apply:tv_apply_transpose": "to correct in Part B: the boundary vectors close the frame's legs rL[0], rR[d], written r[0], r[d]",
+  "t3toolbox.backend.sampling.entries:tv_entries_transpose": "to correct in Part B: the boundary vectors close the frame's legs rL[0], rR[d], written r[0], r[d]",
+  "t3toolbox.backend.sampling.probing:tv_probe_transpose": "to correct in Part B: the boundary vectors close the frame's legs rL[0], rR[d], written r[0], r[d]"
+ },
+ "self_consistency": {
+  "t3toolbox.backend.sampling.packing:pack_index ->: index^d: the tag int is not written": "to correct in Part B: int is written after the body, where it reads as a note; the tag goes before it",
+  "t3toolbox.backend.sampling.packing:unpack_index ->: index^d: the tag int is not written": "to correct in Part B: int is written after the body, where it reads as a note; the tag goes before it",
+  "t3toolbox.backend.sampling.packing:unpack_index index: index^d: the tag int is not written": "to correct in Part B: int is written after the body, where it reads as a note; the tag goes before it",
+  "t3toolbox.uniform_tucker_tensor_train:UniformTuckerTensorTrain.entries index: index^d: the tag int is not written": "to correct in Part B: the dtype is said in prose (\"an integer dtype\"); write the tag int",
+  "t3toolbox.uniform_tucker_tensor_train:UniformTuckerTensorTrain.entries_corewise_hessian index: index^d: the tag int is not written": "to correct in Part B: the dtype is said in prose (\"an integer dtype\"); write the tag int",
+  "t3toolbox.uniform_tucker_tensor_train:UniformTuckerTensorTrain.entries_corewise_tangent index: index^d: the tag int is not written": "to correct in Part B: the dtype is said in prose (\"an integer dtype\"); write the tag int",
+  "t3toolbox.uniform_tucker_tensor_train:UniformTuckerTensorTrain.entries_corewise_transpose index: index^d: the tag int is not written": "to correct in Part B: the dtype is said in prose (\"an integer dtype\"); write the tag int"
+ }
+}

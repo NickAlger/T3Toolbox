@@ -1,0 +1,281 @@
+# Authors: Nick Alger and Blake Christierson
+# Copyright: MIT License (2026)
+# Github: https://github.com/NickAlger/T3Toolbox
+"""The three static checks of the signature comments (``_comment_checks.py``): today's findings against the
+committed list ``comment_check_findings.json`` beside this file, and each rule once on a small comment or source,
+where it holds and where it does not.
+
+A finding that is not on the list fails, and so does a listed finding that no longer occurs; each listed finding
+carries a status in a few words. To rewrite the list (keeping the statuses written, a new finding with none):
+
+    PYTHONPATH=$PWD python tools/signature_comments.py write-check-findings
+"""
+import json
+import os
+import unittest
+
+import _comment_checks as checks
+import _signature_comments as reader
+
+LISTED = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'comment_check_findings.json')
+REWRITE = 'PYTHONPATH=$PWD python tools/signature_comments.py write-check-findings'
+
+
+class TestTodaysFindings(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        with open(LISTED, encoding='utf-8') as f:
+            cls.listed = json.load(f)
+        comments = reader.read_library()
+        cls.found = {name: checks.__dict__[name](comments)[0] for name in ('self_consistency', 'seam', 'flows')}
+
+    def test_the_findings_are_the_listed_ones(self):
+        for name, findings in self.found.items():
+            with self.subTest(check=name):
+                keys, listed = {f.key for f in findings}, self.listed.get(name, {})
+                new = ['  %s  [%s] %s' % (f.key, f.where, f.what) for f in findings if f.key not in listed]
+                self.assertFalse(new, '%d findings of %s are not on the list. Look at each, then rewrite the list with '
+                                      '%s and write its status:\n%s' % (len(new), name, REWRITE, '\n'.join(new)))
+                gone = sorted(k for k in listed if k not in keys)
+                self.assertFalse(gone, 'listed findings of %s no longer occur: record it with  %s\n  %s'
+                                 % (name, REWRITE, '\n  '.join(gone)))
+
+    def test_each_listed_finding_has_a_status(self):
+        for name, listed in self.listed.items():
+            with self.subTest(check=name):
+                self.assertEqual([k for k, status in listed.items() if not status.strip()], [])
+
+
+def comment(text, function='f', target='x'):
+    return reader.classify(reader.Comment('t3toolbox/f.py', 't3toolbox.f', function, False, 1, target, text,
+                                          'words'))
+
+
+def problems(text, function='f'):
+    c = comment(text, function)
+    assert c.cls == 'read', c.reason
+    return [f.what for f in checks.self_consistency([c])[0]]
+
+
+class TestTheReaderKeepsTheNameAndTheSpace(unittest.TestCase):
+
+    def check(self, text, name, space, lost=False):
+        c = comment(text)
+        self.assertEqual((c.name, c.space, bool(c.space_lost)), (name, space, lost), c)
+
+    def test_forms(self):
+        self.check('z: P⊗V_i*, len=d, elm_shape=F+W+C+(Ni,)', 'z', 'P⊗V_i*')
+        self.check('input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)', 'input jets', 'P⊗V_i')
+        self.check('Y*, the data: shape=F+W', 'the data', 'Y*')
+        self.check('Jp: P, shape=F+W+K+C', 'Jp', 'P')                  # the space in the body
+        self.check('Y, flipped: shape=F+W', None, 'Y flipped')
+        self.check('Y*: shape=F+W', None, 'Y*')
+        self.check('the singular values, shape=C+(n,)', 'the singular values', None)
+        self.assertIn('P_in', comment('P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)').rewrites)
+
+    def test_no_guessing(self):
+        self.check('Y: stack_shape+(r,r), the running bond factor', None, None, lost=True)   # a matrix named Y?
+        self.check('Y* in Taylor coordinates (or Y in derivative ones): shape=F+W', None, None, lost=True)
+        c = comment('(d,)+C+(m, kf + z): Y')                           # a shape, then a name
+        self.assertEqual((c.cls, c.space, bool(c.space_lost)), ('unreadable', None, True))
+
+    def test_words_and_unreadable_comments_keep_their_space(self):
+        for text, cls, space in (('M r: Y, in r\'s form', 'words', 'Y'), ('X*, stack [W]+K+C', 'unreadable', 'X*')):
+            c = comment(text)
+            self.assertEqual((c.cls, c.space, c.name), (cls, space, None))
+
+
+class TestSelfConsistency(unittest.TestCase):
+    """Each row of the table in ``dev/validator/A3_BRIEF.md``, section 1, once each way."""
+
+    def test_P_and_the_jet_block(self):
+        self.assertEqual(problems('P, shape=F+W+C'), [])
+        self.assertEqual(problems('P*, shape=W+C'), ['P*: the shape does not lead with a jet block'])
+        self.assertEqual(problems('V_i, len=d, elm_shape=W+(N[i],)'), [])
+        self.assertEqual(problems('V_i, len=d, elm_shape=F+W+(N[i],)'),
+                         ['V_i has no P, and the shape leads with the jet block F'])
+        self.assertEqual(problems('P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],)'), [])
+
+    def test_V_i_and_the_mode_axis(self):
+        self.assertEqual(problems('P⊗V_i*, len=d, elm_shape=F+W+[(r[0],)]+(N[i],)+[(r[d],)]'), [])
+        self.assertEqual(problems('P*⊗V_i, (d,)+F+W+C+(N,)'), [])                    # the old uniform spelling
+        self.assertEqual(problems('P⊗V_i*, len=d, elm_shape=F+W+(n[i],)'),
+                         ['P⊗V_i*: the last axis is (n[i],), not (N[i],)'])
+        self.assertEqual(problems('P⊗V_i*, shape=F+W+(N,)'), ['P⊗V_i*: not per mode'])
+
+    def test_X_and_the_core_shapes(self):
+        self.assertEqual(problems('X, (V, H), each len=d, elm_shapes K+C+(nU[i], N[i]), K+C+(rL[i], nD[i], rR[i+1])'),
+                         [])
+        self.assertEqual(problems('X*, len=d, elm_shape=W+K+C+(r[i], n[i], r[i+1])'), [])
+        self.assertEqual(problems('X, (V, H), each len=d, elm_shapes K+C+(rL[i], nD[i], rR[i+1]), K+C+(nU[i], N[i])'),
+                         ['X: the shape after the stacks is not a TT block',
+                          'X: the shape after the stacks is not a Tucker block'])
+        self.assertEqual(problems('X*, len=d, elm_shape=K+C+(N[i],)'),
+                         ['X*: the shape after the stacks is not a Tucker or a TT block'])
+
+    def test_index_and_numbers(self):
+        self.assertEqual(problems('index^d, int, len=d, elm_shape=W'), [])
+        self.assertEqual(problems('index^d, len=d, elm_shape=W'), ['index^d: the tag int is not written'])
+        self.assertEqual(problems('index^d, int, shape=W'), ['index^d: not per mode'])
+        self.assertEqual(problems('ℝ, shape=W+C+[(r[0],)]'), [])
+        self.assertEqual(problems('ℝ, len=d, elm_shape=W+(N[i],)'), ['ℝ: the shape has a mode axis'])
+
+    def test_Y_by_kind(self):
+        self.assertEqual(problems('Y*, shape=F+W', 'apply_f'), [])
+        self.assertEqual(problems('Y*, shape=W', 'entries_f'), [])
+        self.assertEqual(problems('Y*, shape=F+W', 'probe_f'), ['P⊗V_i*: not per mode'])
+        self.assertEqual(problems('Y*, shape=W', 'f'), [])                         # no kind: any of the three
+
+    def test_a_registered_name(self):
+        self.assertEqual(problems('mu: P, len=d+1, elm_shape=F+W+C+(rL[i],)'), [])
+        self.assertEqual(problems('mu: P, len=d, elm_shape=F+W+C+(rL[i],)'), ['mu: a bond variable, so len=d+1'])
+        self.assertEqual(problems('nu_L: P, len=d+1, elm_shape=F+W+C+(rR[i],)'), [])     # rG: rL, or rR at d
+        self.assertEqual(problems('eta: P, len=d, elm_shape=F+W+C+(nD[i],)'), ['eta: the last axis is (nD[i],), not its '
+                                                                              'size nU'])
+        self.assertEqual(problems('V_tilde: X*, len=d, elm_shape=C+(nU[i], N[i])'), [])
+        self.assertEqual(problems('V_tilde: len=d, elm_shape=F+C+(nU[i], N[i])'), ['V_tilde: no jet axes in its row'])
+
+    def test_a_member_and_a_kind(self):
+        self.assertEqual(problems('xi_tilde[i]: shape=F+W+K+C+(n,)', 'xi_tilde_step'), [])    # a step's own names
+        self.assertEqual(problems('z[i]: shape=F+W+C+(n,)', 'z_step'), ['z: the last axis is (n,), not its size N'])
+        self.assertEqual(problems('z: P, shape=F+W+C', 'apply_f'), [])
+        self.assertEqual(problems('z: ℝ, shape=W+C', 'entries_f'), [])                      # entries: no jets
+        self.assertEqual(problems('z: P, len=d, elm_shape=F+W+C+(N[i],)', 'apply_f'), ['z: one per call, so one array'])
+
+    def test_stacks(self):
+        self.assertEqual(problems('shape=W+K+C+(n,)'), [])
+        self.assertEqual(problems('shape=C+K+(n,)'), ['stacks: C+K, not in the order W, K, C'])
+        self.assertEqual(problems("'ones' | None | (r[0],) | C+(r[0],) | W+C+(r[0],)"), [])   # each member alone
+
+
+SEAM = '''
+def two_ways(
+        cores,   # len=d, elm_shape=C+(r[i], n[i], r[i+1])
+) -> NDArray:    # len=d, elm_shape=C+(rL[i], n[i], rR[i+1])
+    pass
+
+def one_way(
+        cores,   # len=d, elm_shape=C+(r[i], n[i], r[i+1])
+) -> NDArray:    # len=d, elm_shape=C+(r[i], n[i], r[i+1])
+    pass
+
+def other_sort(
+        cores,   # len=d, elm_shape=C+(r[i], n[i], r[i+1])
+) -> NDArray:    # shape=C+(n[0],...,n[d-1])
+    pass
+
+def unreadable_input(
+        x,       # len=d, elm_shape=C+(r[i], n[i], r[i+1])
+        y,       # shape=(..., q)
+) -> NDArray:    # len=d, elm_shape=C+(rL[i], n[i], rR[i+1])
+    pass
+'''
+
+
+class TestSeam(unittest.TestCase):
+
+    def test_a_family_written_two_ways(self):
+        findings = {f.key: f.what for f in checks.seam(reader.read_source('t3toolbox/toy.py', SEAM))[0]}
+        self.assertEqual(findings, {
+            't3toolbox.toy:two_ways': 'bond families: the inputs bind r, the returns use rL, rR',
+            't3toolbox.toy:unreadable_input': 'bond families: the inputs bind r, the returns use rL, rR; an input '
+                                              'comment is unreadable, and may bind them'})
+
+    def test_the_sort_of_a_family(self):
+        pattern = reader.type_pattern('len=d+1, elm_shape=(q[i],)')
+        self.assertEqual([checks.family_sort(f, pattern) for f in ('rL', 'nU', 'q', 'rx', 'm')],
+                         ['bond', 'mode', 'bond', 'bond', None])
+
+
+LIBRARY = {'t3toolbox/toy.py': '''
+def probe_make(
+        x,          # shape=C
+) -> NDArray:       # z: P⊗V_i*, len=d, elm_shape=F+W+C+(N[i],)
+    pass
+
+def probe_take(
+        ww,         # P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],)
+        c,          # P*⊗V_i, len=d, elm_shape=F+W+C+(N[i],)
+) -> NDArray:       # shape=C
+    pass
+
+def probe_metric(
+        r,          # Y*, len=d, elm_shape=F+W+C+(N[i],)
+) -> typ.Tuple[
+        NDArray,    # M r: Y, r's shape
+        NDArray,    # Y*, r's shape
+]:
+    pass
+
+class A:
+    def take(
+            self,
+            c,      # P*⊗V_i, len=d, elm_shape=F+W+C+(N[i],)
+    ):
+        pass
+
+class B:
+    def take(
+            self,
+            c,      # P⊗V_i*, len=d, elm_shape=F+W+C+(N[i],)
+    ):
+        pass
+
+    def give(
+            self,
+            c,      # P*⊗V_i, len=d, elm_shape=F+W+C+(N[i],)
+    ):
+        pass
+'''}
+
+SNIPPET = '''
+z = probe_make(x)
+probe_take(ww, z)
+probe_take(ww, c=z)
+probe_take(ww, probe_make(x))
+m, n = probe_metric(z)
+probe_take(ww, m)
+probe_take(ww, n)
+obj.take(z)
+obj.give(z)
+probe_take(m, ww)
+'''
+
+
+class TestFlow(unittest.TestCase):
+
+    def flows(self, sources):
+        comments = reader.read_source('t3toolbox/toy.py', LIBRARY['t3toolbox/toy.py'])
+        findings, counts = checks.flows(comments, sources, LIBRARY)
+        return [f.key.split(': ', 1)[1] for f in findings], counts
+
+    def test_passes(self):
+        found, counts = self.flows([('snippet.py', SNIPPET, 0)])
+        self.assertEqual(found, ['probe_take(c=z)', 'probe_take(c=probe_make(x))', 'probe_take(c=n)', 'give(c=z)',
+                                 'probe_take(ww=m)'])
+        self.assertEqual(counts['skipped: the callee\'s name is ambiguous'], 1)          # obj.take: A or B?
+        self.assertEqual(counts['passes checked'], 8)                    # with z into probe_metric, which fits
+
+    def test_scope_a_body_a_doctest_and_a_page(self):
+        body = 'def f(x, ww):\n    z = probe_make(x)\n    return probe_take(ww, z)\n'
+        doc = 'def g():\n    """\n    >>> z = probe_make(x)\n    >>> probe_take(ww, z)\n    """\n'
+        page = 'Text.\n\n```python\nz = probe_make(x)\n```\n\nMore.\n\n```python\n>>> probe_take(ww, z)\n```\n'
+        sources = [('body.py', body, 0)] + [('doc.py', code, line) for _, line, code in checks._docstrings(doc)] + \
+            [('page.md', checks._markdown_code(page), 0)]
+        found, _ = self.flows(sources)
+        self.assertEqual(found, ['probe_take(c=z)'] * 3)
+        separate, _ = self.flows([('two.py', 'def f(x):\n    z = probe_make(x)\n\ndef g(ww):\n    probe_take(ww, z)\n',
+                                   0)])
+        self.assertEqual(separate, [])                                                 # within one body only
+
+    def test_the_sources(self):
+        labels = [label for label, _, _ in checks.flow_sources()]
+        self.assertTrue(any(label.startswith('examples/') for label in labels))
+        self.assertTrue(any(label.startswith('docs/') and label.endswith('(code blocks)') for label in labels))
+        self.assertTrue(any('(doctest of ' in label for label in labels))
+        self.assertFalse(any(label.startswith('docs/_build') for label in labels))
+
+
+if __name__ == '__main__':
+    unittest.main()
