@@ -58,7 +58,19 @@ stages land; it is not a log._
 - **B3 is under way** (`B3_BRIEF.md`), in three parts, one implementer each, each committed before the next:
   B3a (`tt_operations`, `tt_orthogonalization`, `t3_constructors`, `t3_conversions`, `t3_operations`, `stacking`),
   B3b (`t3_linalg`, `t3_orthogonalization`, `t3_svd`, `ranks`, `sharing`), B3c (`tucker_tensor_train.py`, ending
-  with the whole gate). B3a was launched on 2026-12-15. After B3c: a check-in with the maintainer (a brief as
+  with the whole gate). **B3a is built and UNCOMMITTED in the working tree** (16 files and the new
+  `tests/backend/test_chain_and_t3_arguments.py`): 32 functions parse; ratchet 1079 to 1029; the findings list
+  636 to 599; its gate and the whole suite under test mode passed; three how-do-I pages and the changelog
+  changed. A reviewer is reading the diff (numbers changed by accident; valid inputs refused). Next: act on the
+  review through the B3a implementer, commit as one change, push, then launch B3b the same way.
+  For the check-in after B3c, from B3a's report: the class (iv) refusals (wrong-length ranks and shapes; a T3
+  whose cores differ in number or rank; segments, weights, zipper chains with stacks that do not fit); left
+  accepted (class (iii)): `t3_to_dense` with per-core stacks (its caller is `tv_to_dense`), the mixed tuple and
+  supercore zipper path (B5), `t3_from_vector` with a longer vector (a docs page shows it as a known gap);
+  newly accepted (class (i)): a zipper closing vector with stack `C` beside chain A at `K+C`, unstacked weights
+  in `t3_weights_consistent`; a boundary string other than `'ones'` now raises `TypeError`, not `ValueError`;
+  `require_open_or_size_one` exists in `tt_operations.py` with no caller yet; what the language could not say:
+  a stack per core, a size that depends on a tag, a length `d-1`. After B3c: a check-in with the maintainer (a brief as
   the `briefing` skill describes: what a user sees differently, every newly refused input, the class (iii) list).
 - **Then:** B4 (frames and tangents), B5 (the uniform twins, on the strongest model), B6, B7, B8, as `PLAN.md`
   section 6 lists them. The briefs
