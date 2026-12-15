@@ -59,13 +59,14 @@ stages land; it is not a log._
   B3a (`tt_operations`, `tt_orthogonalization`, `t3_constructors`, `t3_conversions`, `t3_operations`, `stacking`),
   B3b (`t3_linalg`, `t3_orthogonalization`, `t3_svd`, `ranks`, `sharing`), B3c (`tucker_tensor_train.py`, ending
   with the whole gate). **B3a is built** (`e1a91a2b`, reviewed, the review's fixes in; CI on that commit to be looked at, since the
-  fixes were checked by targeted tests only). **B3b is built and UNCOMMITTED in the working tree** (2026-12-15): 49 functions of
+  fixes were checked by targeted tests only). **B3b is built** (`a9102eaf`; look at CI on it: the test-mode leg failed on the B3a commit and should pass
+  now). **B3c was launched on 2026-12-15** (`tucker_tensor_train.py`; it ends with the whole gate); when it
+  reports: nearest tests, commit, push, CI, then the check-in brief for the maintainer. B3b in short: 49 functions of
   `t3_linalg`, `t3_orthogonalization`, `t3_svd`, `ranks`, `sharing` parse; the implementer compared old and new
   bitwise on 1,847 calls; ratchet 1029 to 934; findings 599 to 538; its gate and the whole suite under test mode
   passed. CI FAILED on the B3a commit in the test-mode leg, as designed, on two findings B3a's last fix left (the
-  tangent zippers take a tuple of zippers beside supercores, and the comment states one form); the B3b
-  implementer is correcting that comment. When it reports: nearest tests, commit B3b as one change, push, look
-  at CI, then launch B3c (`tucker_tensor_train.py`; it ends with the whole gate). For the check-in after B3c,
+  tangent zippers take a tuple of zippers beside supercores, and the comment states one form); that comment
+  is corrected in the B3b commit (the `zippers` argument states both forms). For the check-in after B3c,
   from B3b: class (iv) refusals (two T3s with different numbers of modes used to be truncated by `zip`; a rank
   given as a float; spectra with a stack in `edge_condition_numbers`; a `stack_shape` that is not the tensor's
   leading axes in `dense_t3svd`; a closing vector of the wrong size at a step that does not read it); class
