@@ -20,11 +20,15 @@ stages land; it is not a log._
 - **Check-in 1 is answered** (`workshop_2026-12-14/OUTCOMES.md`, last section) and applied (`fe282a6b`): one
   word, `uniform` (firm); a tag sits in the alternative it describes (a lean); no far-leg table, to revisit with
   the graded boundary messages; the names stay (firm).
-- **Check-in 2 is with the maintainer**: `checkin2_2026-12-15.html`. Its questions are listed there; until they
-  are answered, Part B does only what does not depend on them.
+- **Check-in 2 is answered** (2026-12-15; `workshop_2026-12-14/OUTCOMES.md`, last section): inputs accepted
+  today beyond the comment are judged function by function from what the function means, never refused on a
+  default (the three classes are in that section; class (iii) goes to the maintainer in the slice's report); the
+  two examples are changed (B6); **comments spell their shapes out, a frame included: no naming of a declared
+  pattern in a comment**; test mode becomes a CI leg against a committed list of findings, built with the first
+  converted slice; a short report per slice and one check-in after B3.
 - **B1 is under way** (2026-12-15): one implementer on `B1_BRIEF.md` (`contract` and `jet_contract` exact). It
   does not commit; when it reports, rerun its light checks, have a reviewer read the diff (a behaviour change in
-  an interpreter), commit, push. B2 onward waits for the maintainer's answers to questions 1 and 3 of check-in 2.
+  an interpreter), commit, push. B2 starts when B1 is committed (they share the folder `backend/base/` and the suite runs).
 - **Then: the rest of Part B**, B2 (`backend/base/`) first. The briefs
   for A2 to A4 (`A2_BRIEF.md` and so on) are the model for a slice's brief; `PLAN.md` section 6 says when a slice
   is done and section 7 how one function is converted.

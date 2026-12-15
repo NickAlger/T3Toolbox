@@ -173,3 +173,30 @@ Not objected to: the choices A to I of that page (the module names, `TypePattern
 `tuple_pattern`, `UNIFORM_*`, `s[name]` reading sizes and tags, flags through `given`, jet blocks sharing a number
 of axes, `SyntaxError` for the calling function's mistakes, the order hint, `shape=` in messages), and carrying on
 into A2 without waiting.
+
+## Check-in 2, after Part A (2026-12-15)
+
+The page was `../checkin2_2026-12-15.html`. His answers:
+
+| # | Question | Answer |
+|---|---|---|
+| 1 | when today's code accepts something its comment never promised: keep or refuse by default | No default. "This seems like something that has to be judged on a case by case basis, based on an assessment of the intended meaning of each function in question." He asked for concrete examples and where such cases show up; they were given in the conversation (see below) |
+| 2 | the two examples that use a residual as an element of `Y` with no data metric | "Yes, change them." (B6) |
+| 3 | may a comment name a declared pattern in place of spelling it out | "No, spell it out as planned." The ruling of 2026-12-03 stands: a frame is spelled out in every signature that takes one |
+| 4 | where test mode runs | "CI leg." Built with the first converted slice: the suite under test mode against a committed list of findings |
+| 5 | how often to report in Part B | Claude's recommendation: a short written report per slice, one check-in after B3, otherwise only the plan's stop rules |
+
+**How question 1 is carried out in Part B** (Claude's reading of his answer; put to him in the conversation): for
+each function converted, the implementer states in a line what the function computes, and every input accepted
+today beyond what the comment says is put in one of three classes. (i) The function's mathematics has it (a value
+that is the same for every element of a stack; an operand with an extra leading stack; `None` and the defaults):
+it is written into the pattern, as an alternative, as two named stacks, or with `~`. (ii) It is a looser container
+for the same value (a list for a tuple, nested lists for an integer array where the comment already says so): it
+stays accepted. (iii) No meaning can be given to it: it is listed in the slice's report and decided by the
+maintainer before it is refused. Nothing that works today is refused on a default.
+
+Checked by running on 2026-12-15, correcting two cases listed earlier as "accepted today": tangents with
+`K = (1,)` and `K = (3,)` are already refused by the frontend (`+`, `inner`); an entries index with a Python
+integer among array members is already refused. Accepted today: `damped_pseudo_inverse` with a scalar `eps` on a
+stacked matrix (comment: `shape=C`); `t3_absorb_weights` with weights of no stack on a stacked T3; an entries
+index as nested lists (its comment says so); input jets with more leading axes (they are the sample stack `W`).
