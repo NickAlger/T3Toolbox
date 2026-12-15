@@ -37,6 +37,8 @@ import t3toolbox.backend.base.contractions as contractions
 import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 from t3toolbox.backend.base.common import *
+from t3toolbox.backend.base.type_patterns import match_types
+from t3toolbox.backend.algebra.algebra_types import T3, T3_WEIGHTS, MODE_SIZES
 
 __all__ = [
     'validate_sharing',
@@ -68,9 +70,9 @@ __all__ = [
 
 
 def validate_sharing(
-        sharing:    typ.Sequence,       # len=d, static; one hashable group label per mode, e.g. (0, 1, 1)
-        shape:      typ.Sequence[int],  # (N0, ..., N(d-1)); modes sharing a label need equal sizes
-) -> typ.Tuple[typ.Tuple[int, ...], ...]:  # groups, static; mode indices per group (canonical form)
+        sharing:  typ.Sequence,             # len=d; a hashable group label per mode, e.g. (0, 1, 1)
+        shape:    typ.Sequence[int],        # value=(N[0],...,N[d-1]); modes sharing a label need equal sizes
+) -> typ.Tuple[typ.Tuple[int, ...], ...]:  # the groups: the modes of each, ascending, in the order of their first mode
     '''Validate a sharing partition and return its canonical ``groups`` form.
 
     ``sharing`` assigns one hashable group label per mode; modes with equal labels share one
@@ -98,24 +100,26 @@ def validate_sharing(
         ...
     ValueError
     '''
-    shape = tuple(int(N) for N in shape)
-    groups = _groups_from_labels(sharing, len(shape))
+    sharing = tuple(sharing)
+    s = match_types('validate_sharing', sharing=(sharing, 'len=d'), shape=(shape, MODE_SIZES))
+    shape = s['N']
+    groups = _groups_from_labels(sharing, s['d'])
     for group in groups:
         sizes = tuple(shape[ii] for ii in group)
         if len(set(sizes)) > 1:
             raise ValueError(
-                'modes in a sharing group must have equal mode sizes (one shared factor needs '
+                'validate_sharing: modes in a sharing group must have equal mode sizes (one shared factor needs '
                 'one ambient dimension); group %r has sizes %r' % (group, sizes))
     return groups
 
 
 def _groups_from_labels(
-        sharing:    typ.Sequence,   # len=d, static; one hashable group label per mode
-        d:          int,            # number of modes
-) -> typ.Tuple[typ.Tuple[int, ...], ...]:  # canonical groups (no mode-size check -- for shape-free data)
+        sharing:  typ.Sequence,             # len=d; a hashable group label per mode
+        d:        int,                      # the number of modes
+) -> typ.Tuple[typ.Tuple[int, ...], ...]:  # the groups, as validate_sharing gives them, with no check of mode sizes
     '''The label-grouping core of :py:func:`validate_sharing`, without the equal-mode-sizes check --
     for objects that carry no mode sizes (the edge-weight checkers: weights live on internal edges
-    only). Length and hashability are still structural errors.'''
+    only). Length and hashability are structural errors.'''
     sharing = tuple(sharing)
     if len(sharing) != d:
         raise ValueError(
@@ -133,9 +137,9 @@ def _groups_from_labels(
 
 
 def canonical_groups(
-        sharing:  typ.Optional[typ.Sequence],   # len=d group labels, or None
-        shape:    typ.Tuple[int, ...],          # the mode sizes (group members must agree)
-) -> typ.Tuple[typ.Tuple[int, ...], ...]:       # canonical partition, () when there is nothing to tie
+        sharing:  typ.Optional[typ.Sequence],  # None | len=d; a hashable group label per mode
+        shape:    typ.Sequence[int],           # value=(N[0],...,N[d-1]); modes sharing a label need equal sizes
+) -> typ.Tuple[typ.Tuple[int, ...], ...]:      # the groups, as validate_sharing gives them; () if none ties two modes
     """Normalize a ``sharing`` spec to a canonical partition, collapsing "nothing is tied" to ``()``.
 
     ``None`` and an all-singleton partition both give ``()``, so a consumer that stores the partition
@@ -143,6 +147,8 @@ def canonical_groups(
     an object's value identity (a jit ``aux_data`` key). :py:func:`validate_sharing` +
     :py:func:`nontrivial_groups` do the work; this just names the pairing, which callers otherwise
     open-code."""
+    sharing = None if sharing is None else tuple(sharing)
+    match_types('canonical_groups', sharing=(sharing, 'None | len=d'), shape=(shape, MODE_SIZES))
     if sharing is None:
         return ()
     all_groups = validate_sharing(sharing, shape)
@@ -202,13 +208,18 @@ def _validate_group_tucker_ranks(
                 'shared array); group %r has ranks %r' % (group, ranks))
 
 
+# The Tucker factors of a T3 beside its TT cores, which are not read: a T3, a tangent's coordinates (a stack K+C), or
+# the factors alone with tt_cores = ().
+_FACTORS = ('(tucker_cores, tt_cores), lens d, e, elm_shapes stack+(n[i], N[i]), stack+(a[i], b[i], c[i]); '
+            'only tucker_cores is read')
+
+
 def t3_sharing_residual(
-        x:          typ.Tuple[
-            typ.Sequence[NDArray],  # tucker_cores. len=d, elm_shape=stack_shape+(ni, Ni)
-            typ.Sequence[NDArray],  # tt_cores.     len=d, elm_shape=stack_shape+(ri, ni, r(i+1))
-        ],
-        sharing:    typ.Sequence,   # len=d, static; one hashable group label per mode
-) -> NDArray:  # shape = stack_shape; max relative factor deviation per stack element (0 == exactly tied)
+        x:        typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), lens d, e,
+                                                                             #   elm_shapes stack+(n[i], N[i]), stack+(a[i], b[i], c[i]);
+                                                                             #   only tucker_cores is read
+        sharing:  typ.Sequence,                                             # len=d; a hashable group label per mode
+) -> NDArray:                                                           # shape=stack; the largest relative deviation, 0 when tied
     '''Non-enforcing check of the shared-factors property, **per stack element**.
 
     Returns the max over groups and group modes of ``||B_i - B_ref||_F / ||B_ref||_F``
@@ -247,9 +258,10 @@ def t3_sharing_residual(
     >>> print(r.shape, bool(r[0] == 0.0), bool(r[1] > 1e-5))
     (2,) True True
     '''
-    tucker_cores, tt_cores = x
-    shape = tuple(B.shape[-1] for B in tucker_cores)
-    groups = validate_sharing(sharing, shape)
+    sharing = tuple(sharing)
+    s = match_types('t3_sharing_residual', x=(x, _FACTORS), sharing=(sharing, 'len=d'))
+    tucker_cores, _ = x
+    groups = validate_sharing(sharing, s['N'])
     _validate_group_tucker_ranks(tucker_cores, groups)
 
     use_jax = tree_contains_jax(x)
@@ -268,18 +280,17 @@ def t3_sharing_residual(
             devs.append(xnp.where(pos, num / xnp.where(pos, denom, 1.0),   # branch-free zero guard
                                   xnp.where(num > 0.0, xnp.inf, 0.0)))
     if not devs:                                                  # all-singleton: trivially tied
-        return xnp.zeros(tucker_cores[0].shape[:-2])
-    return xnp.max(xnp.stack(devs), axis=0)   # max over the checks, keep stack_shape
+        return xnp.zeros(s['stack'])
+    return xnp.max(xnp.stack(devs), axis=0)   # max over the checks, keep the stack
 
 
 def t3_tucker_factors_shared(
-        x:          typ.Tuple[
-            typ.Sequence[NDArray],  # tucker_cores. len=d, elm_shape=stack_shape+(ni, Ni)
-            typ.Sequence[NDArray],  # tt_cores.     len=d, elm_shape=stack_shape+(ri, ni, r(i+1))
-        ],
-        sharing:    typ.Sequence,   # len=d, static; one hashable group label per mode
-        rtol:       float = 1e-9,   # relative tolerance on the factor deviation
-) -> NDArray:  # bool array, shape = stack_shape (scalar/0-d when unstacked)
+        x:        typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), lens d, e,
+                                                                             #   elm_shapes stack+(n[i], N[i]), stack+(a[i], b[i], c[i]);
+                                                                             #   only tucker_cores is read
+        sharing:  typ.Sequence,                                             # len=d; a hashable group label per mode
+        rtol:     float = 1e-9,                                             # relative tolerance on the factor deviation
+) -> NDArray:                                                               # bool, shape=stack
     '''True (per stack element) where the Tucker factors are tied within every sharing group.
 
     The boolean form of :py:func:`t3_sharing_residual` (``residual <= rtol``) -- a
@@ -300,18 +311,18 @@ def t3_tucker_factors_shared(
     >>> print(bool(sharing.t3_tucker_factors_shared(x.data, (0, 0, 1))))
     False
     '''
+    sharing = tuple(sharing)
+    match_types('t3_tucker_factors_shared', x=(x, _FACTORS), sharing=(sharing, 'len=d'))
     return t3_sharing_residual(x, sharing) <= rtol
 
 
 def t3_tie_tucker_factors(
-        x:          typ.Tuple[
-            typ.Sequence[NDArray],  # tucker_cores. len=d, elm_shape=stack_shape+(ni, Ni)
-            typ.Sequence[NDArray],  # tt_cores.     len=d, elm_shape=stack_shape+(ri, ni, r(i+1))
-        ],
-        sharing:    typ.Sequence,   # len=d, static; one hashable group label per mode
+        x:        typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
+                                                                             #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
+        sharing:  typ.Sequence,                                             # len=d; a hashable group label per mode
 ) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],        # new_tucker_cores. len=d; ONE shared array per group
-    typ.Tuple[NDArray, ...],        # tt_cores, untouched
+    typ.Tuple[NDArray, ...],  # tucker_cores: len=d, elm_shape=C+(n[i], N[i]); one array per group
+    typ.Tuple[NDArray, ...],  # tt_cores:     len=d, elm_shape=C+(r[i], n[i], r[i+1]); untouched
 ]:
     '''Tie the Tucker factors exactly, by per-group arithmetic averaging.
 
@@ -353,9 +364,10 @@ def t3_tie_tucker_factors(
     >>> print(bool(np.array_equal(np.asarray(tk3[0]), np.asarray(tk[0]))))
     True
     '''
+    sharing = tuple(sharing)
+    s = match_types('t3_tie_tucker_factors', x=(x, T3), sharing=(sharing, 'len=d'))
     tucker_cores, tt_cores = x
-    shape = tuple(B.shape[-1] for B in tucker_cores)
-    groups = validate_sharing(sharing, shape)
+    groups = validate_sharing(sharing, s['N'])
     _validate_group_tucker_ranks(tucker_cores, groups)
 
     new_tucker_cores = list(tucker_cores)
@@ -1112,12 +1124,10 @@ def _weights_deviation(vectors, groups, xnp, stack_of):
 
 
 def t3_tucker_weights_sharing_residual(
-        weights:    typ.Tuple[
-            typ.Sequence[NDArray],  # tucker_weights. len=d,   elm_shape=stack_shape+(ni,)
-            typ.Sequence[NDArray],  # tt_weights.     len=d+1, elm_shape=stack_shape+(ri,)
-        ],
-        sharing:    typ.Sequence,   # len=d, static; one hashable group label per mode
-) -> NDArray:  # shape = stack_shape; max relative Tucker-weight deviation per stack element
+        weights:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_weights, tt_weights), lens d, d+1,
+                                                                             #   elm_shapes C+(n[i],), C+(r[i],)
+        sharing:  typ.Sequence,                                             # len=d; a hashable group label per mode
+) -> NDArray:                                                           # shape=C; the largest relative deviation, 0 when equal
     '''Non-enforcing check that edge weights are COMPATIBLE with a sharing partition, per stack
     element: the max over groups and group modes of ``||w_i - w_ref|| / ||w_ref||`` on the TUCKER
     weight vectors. TT-bond weights are unconstrained (they are absorbed into the TT cores and
@@ -1144,32 +1154,34 @@ def t3_tucker_weights_sharing_residual(
     >>> print(bool(sharing.t3_tucker_weights_sharing_residual(W2.data, (0, 0, 1)) > 1e-3))
     True
     '''
+    sharing = tuple(sharing)
+    s = match_types('t3_tucker_weights_sharing_residual', weights=(weights, T3_WEIGHTS),
+                    sharing=(sharing, 'len=d'))
     tucker_weights, _tt_weights = weights
-    d = len(tucker_weights)
-    groups = _groups_from_labels(sharing, d)
+    groups = _groups_from_labels(sharing, s['d'])
     for group in groups:
-        lengths = tuple(tucker_weights[ii].shape[-1] for ii in group)
+        lengths = tuple(s['n'][ii] for ii in group)
         if len(set(lengths)) > 1:
             raise ValueError(
-                'Tucker weights in a sharing group must have equal lengths (one shared rank per '
-                'group); group %r has lengths %r' % (group, lengths))
+                't3_tucker_weights_sharing_residual: Tucker weights in a sharing group must have equal lengths (one '
+                'shared rank per group); group %r has lengths %r' % (group, lengths))
     use_jax = tree_contains_jax(weights)
     xnp, _, _ = get_backend(False, use_jax)
-    return _weights_deviation(tucker_weights, groups, xnp, tucker_weights[0].shape[:-1])
+    return _weights_deviation(tucker_weights, groups, xnp, s['C'])
 
 
 def t3_tucker_weights_shared(
-        weights:    typ.Tuple[
-            typ.Sequence[NDArray],  # tucker_weights. len=d,   elm_shape=stack_shape+(ni,)
-            typ.Sequence[NDArray],  # tt_weights.     len=d+1, elm_shape=stack_shape+(ri,)
-        ],
-        sharing:    typ.Sequence,   # len=d, static; one hashable group label per mode
-        rtol:       float = 1e-9,   # relative tolerance on the Tucker-weight deviation
-) -> NDArray:  # bool array, shape = stack_shape (scalar/0-d when unstacked)
+        weights:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_weights, tt_weights), lens d, d+1,
+                                                                             #   elm_shapes C+(n[i],), C+(r[i],)
+        sharing:  typ.Sequence,                                             # len=d; a hashable group label per mode
+        rtol:     float = 1e-9,                                             # relative tolerance on the Tucker-weight deviation
+) -> NDArray:                                                               # bool, shape=C
     '''True (per stack element) where the Tucker weights are equal within every sharing group --
     the boolean form of :py:func:`t3_tucker_weights_sharing_residual`. A non-enforcing checker:
     absorbing group-UNEQUAL weights into a tied T3 is legitimate (it just unties the result --
     repair with :py:func:`t3_tie_tucker_factors` or re-enter with ``share`` if wanted).'''
+    sharing = tuple(sharing)
+    match_types('t3_tucker_weights_shared', weights=(weights, T3_WEIGHTS), sharing=(sharing, 'len=d'))
     return t3_tucker_weights_sharing_residual(weights, sharing) <= rtol
 
 

@@ -21,6 +21,8 @@ import t3toolbox.backend.algebra.ranks as ranks
 import t3toolbox.backend.algebra.sharing as sharing_module
 import t3toolbox.backend.base.common as common
 from t3toolbox.backend.base.common import *
+from t3toolbox.backend.base.type_patterns import match_types
+from t3toolbox.backend.algebra.algebra_types import T3, T3_LEFT_BOUNDARY, T3_RIGHT_BOUNDARY
 
 __all__ = [
     't3svd',
@@ -33,26 +35,23 @@ __all__ = [
 
 
 def t3svd(
-        x:                 typ.Tuple[
-            typ.Tuple[NDArray,...], # tucker_cores
-            typ.Tuple[NDArray,...], # tt_cores
-        ],
-        max_tt_ranks:      typ.Sequence[int] = None,  # len=d+1
-        max_tucker_ranks:  typ.Sequence[int] = None,  # len=d
-        rtol:              float = None,
-        atol:              float = None,
-        assume_orthogonal: bool = False,
-        sharing:           typ.Sequence = None,       # len=d, static; group labels (None = unshared)
+        x:                  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
+                                                                                       #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
+        max_tt_ranks:       typ.Union[int, typ.Sequence[int], None] = None,           # None | an int | d+1 of them, each an int or None
+        max_tucker_ranks:   typ.Union[int, typ.Sequence[int], None] = None,           # None | an int | d of them, each an int or None
+        rtol:               float = None,                                             # tail tolerance, as in truncated_svd; requires C = ()
+        atol:               float = None,                                             # tail tolerance, as in truncated_svd; requires C = ()
+        assume_orthogonal:  bool = False,                                             # x is right-orthogonal: skip orthogonalizing it
+        sharing:            typ.Sequence = None,                                      # None | len=d; a hashable group label per mode
 
-        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(r0,) or stack_shape+(r0,)
-        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(rd,) or stack_shape+(rd,)
+        left_boundary:      typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (r[0],) | C+(r[0],)
+        right_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (r[d],) | C+(r[d],)
 ) -> typ.Tuple[
-    typ.Tuple[
-        typ.Tuple[NDArray, ...],  # new_tucker_cores
-        typ.Tuple[NDArray, ...],  # new_tt_cores
-    ],
-    typ.Tuple[NDArray,...], # Tucker singular values, len=d
-    typ.Tuple[NDArray,...], # TT singular values, len=d+1
+    typ.Tuple[typ.Tuple[NDArray, ...], typ.Tuple[NDArray, ...]],  # (tucker_cores, tt_cores), each len=d,
+                                                                  #   elm_shapes C+(m[i], N[i]), C+(q[i], m[i], q[i+1]);
+                                                                  #   q[0] = 1 at a closed end, else r[0]; q[d] likewise
+    typ.Tuple[NDArray, ...],                                      # ss_tucker: len=d, elm_shape=C+(m[i],)
+    typ.Tuple[NDArray, ...],                                      # ss_tt:     len=d+1, elm_shape=C+(k[i],); k[i] = q[i] for 0 < i < d
 ]:
     '''Compute (truncated) T3-SVD of TuckerTensorTrain.
 
@@ -90,18 +89,23 @@ def t3svd(
     k * ||T||^2``, so at group modes the per-mode norm identity ``||ss_tucker[i]|| = ||T||`` is
     replaced by the ``sqrt(k)``-inflated group version (cancels in condition-number ratios).
     '''
-    num_cores = len(x[0])
+    sharing = None if sharing is None else tuple(sharing)
+    s = match_types('t3svd', x=(x, T3), sharing=(sharing, 'None | len=d'),
+                    left_boundary=(left_boundary, T3_LEFT_BOUNDARY), right_boundary=(right_boundary, T3_RIGHT_BOUNDARY))
+    num_cores = s['d']
     if assume_orthogonal and num_cores > 1:   # the last core is claimed right-orthogonal, its right leg included
-        tt_operations.tt_require_open_or_size_one(right_boundary, x[1][-1].shape[-1], 'right',
-                                                  't3svd(assume_orthogonal=True)')
+        tt_operations.require_open_or_size_one(
+            't3svd', 'right', s['right_open'], s['r'][num_cores],
+            'With assume_orthogonal=True the last core is claimed right-orthogonal, and closing the leg contracts a '
+            'vector into it, which voids its orthogonality. Keep the leg open (right_boundary=None), or squash first '
+            '(squash_tails) and drop the claim of orthogonality.')
 
     # Accept scalar or per-position max ranks (None entry = no cap at that position).
     max_tucker_ranks = ranks.normalize_max_ranks(max_tucker_ranks, num_cores)
     max_tt_ranks = ranks.normalize_max_ranks(max_tt_ranks, num_cores + 1)
 
     if sharing is not None:
-        shape = tuple(B.shape[-1] for B in x[0])
-        groups = sharing_module.validate_sharing(sharing, shape)
+        groups = sharing_module.validate_sharing(sharing, s['N'])
         if sharing_module.nontrivial_groups(groups):
             return _t3svd_shared(x, groups, max_tt_ranks, max_tucker_ranks, rtol, atol,
                                  assume_orthogonal, left_boundary, right_boundary)
@@ -138,8 +142,8 @@ def t3svd(
 
 
 def _up_matricization(
-        H:  NDArray,  # a TT core, shape=stack_shape+(rL, n, rR)
-) -> NDArray:         # shape=stack_shape+(n, rL*rR)
+        H:  NDArray,  # shape=stack+(rL, n, rR); a TT core
+) -> NDArray:         # shape=stack+(n, m); m = rL rR
     '''The up-matricization W2 of a TT core (Tucker leg to rows), stack-aware.'''
     Hn = H.swapaxes(-3, -2)
     return Hn.reshape(Hn.shape[:-2] + (Hn.shape[-2] * Hn.shape[-1],))
@@ -155,26 +159,23 @@ def _reversed_groups(
 
 
 def _t3svd_shared(
-        x:                 typ.Tuple[
-            typ.Tuple[NDArray, ...],  # tucker_cores; tied within groups (checked by the frontend)
-            typ.Tuple[NDArray, ...],  # tt_cores
-        ],
-        groups:            typ.Tuple[typ.Tuple[int, ...], ...],  # static; canonical (validate_sharing)
-        max_tt_ranks:      typ.Sequence,                         # len=d+1, normalized (entries int or None)
-        max_tucker_ranks:  typ.Sequence,                         # len=d, normalized; must be equal within each group
-        rtol:              float = None,
-        atol:              float = None,
-        assume_orthogonal: bool = False,
+        x:                  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
+                                                                                       #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1]);
+                                                                                       #   tied within groups (checked by the frontend)
+        groups:             typ.Tuple[typ.Tuple[int, ...], ...],                      # the partition, canonical (validate_sharing)
+        max_tt_ranks:       typ.Sequence,                                             # len=d+1; each an int or None
+        max_tucker_ranks:   typ.Sequence,                                             # len=d; each an int or None, equal within each group
+        rtol:               float = None,                                             # tail tolerance, as in truncated_svd; requires C = ()
+        atol:               float = None,                                             # tail tolerance, as in truncated_svd; requires C = ()
+        assume_orthogonal:  bool = False,                                             # x is right-orthogonal: skip orthogonalizing it
 
-        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(r0,) or stack_shape+(r0,)
-        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(rd,) or stack_shape+(rd,)
+        left_boundary:      typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (r[0],) | C+(r[0],)
+        right_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (r[d],) | C+(r[d],)
 ) -> typ.Tuple[
-    typ.Tuple[
-        typ.Tuple[NDArray, ...],  # new_tucker_cores; ONE shared array per group
-        typ.Tuple[NDArray, ...],  # new_tt_cores
-    ],
-    typ.Tuple[NDArray,...], # Tucker singular values, len=d; group modes carry the GROUP spectrum s_g
-    typ.Tuple[NDArray,...], # TT singular values, len=d+1
+    typ.Tuple[typ.Tuple[NDArray, ...], typ.Tuple[NDArray, ...]],  # (tucker_cores, tt_cores), each len=d,
+                                                                  #   elm_shapes C+(m[i], N[i]), C+(q[i], m[i], q[i+1]); one array per group
+    typ.Tuple[NDArray, ...],                                      # ss_tucker: len=d, elm_shape=C+(m[i],); a group's modes have its spectrum
+    typ.Tuple[NDArray, ...],                                      # ss_tt:     len=d+1, elm_shape=C+(k[i],); k[i] = q[i] for 0 < i < d
 ]:
     '''The grouped (SF-T3) T3-SVD: the two-phase rounding of Molozhavenko & Rakhuba (2026),
     Algorithm 1, generalized to an arbitrary partition -- TT-round first, then collect every
@@ -299,18 +300,16 @@ def _t3svd_shared(
 
 
 def t3_rank_adjustment_sweep(
-        x:              typ.Tuple[
-            typ.Tuple[NDArray, ...],  # tucker_cores
-            typ.Tuple[NDArray, ...],  # tt_cores
-        ],
-        direction:      str = 'right_to_left',  # 'right_to_left' | 'left_to_right'
-        sharing:        typ.Sequence = None,    # len=d, static; group labels (None = unshared)
+        x:               typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
+                                                                                    #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
+        direction:       str = 'right_to_left',                                    # 'right_to_left' or 'left_to_right'
+        sharing:         typ.Sequence = None,                                      # None | len=d; a hashable group label per mode
 
-        left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(r0,) or stack_shape+(r0,)
-        right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(rd,) or stack_shape+(rd,)
+        left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (r[0],) | C+(r[0],)
+        right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (r[d],) | C+(r[d],)
 ) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # tucker_cores
-    typ.Tuple[NDArray, ...],  # tt_cores
+    typ.Tuple[NDArray, ...],  # tucker_cores: len=d, elm_shape=C+(m[i], N[i])
+    typ.Tuple[NDArray, ...],  # tt_cores:     len=d, elm_shape=C+(q[i], m[i], q[i+1]); q[0] = 1 at a closed end, else r[0]; q[d] likewise
 ]:
     '''A single lossless directional sweep that drops structurally-redundant ranks (re-SVD each Tucker
     edge and TT bond with **no cap**). The represented tensor is unchanged.
@@ -340,66 +339,64 @@ def t3_rank_adjustment_sweep(
     Boundary legs as in :py:func:`t3svd`: a closed leg is contracted into its end core first, an open
     leg is kept (:doc:`/boundary_legs`).
     '''
+    sharing = None if sharing is None else tuple(sharing)
+    s = match_types('t3_rank_adjustment_sweep', x=(x, T3), sharing=(sharing, 'None | len=d'),
+                    left_boundary=(left_boundary, T3_LEFT_BOUNDARY), right_boundary=(right_boundary, T3_RIGHT_BOUNDARY))
+    num_cores = s['d']
+    if direction not in ('left_to_right', 'right_to_left'):
+        raise ValueError("t3_rank_adjustment_sweep: direction must be 'left_to_right' or 'right_to_left'; got %r"
+                         % (direction,))
     if sharing is not None:
-        shape = tuple(B.shape[-1] for B in x[0])
-        groups = sharing_module.validate_sharing(sharing, shape)
+        groups = sharing_module.validate_sharing(sharing, s['N'])
         if sharing_module.nontrivial_groups(groups):
-            no_tk = (None,) * len(x[0])
-            no_tt = (None,) * (len(x[0]) + 1)
+            no_tk = (None,) * num_cores
+            no_tt = (None,) * (num_cores + 1)
             if direction == 'left_to_right':
                 y, _, _ = _t3svd_shared(x, groups, no_tt, no_tk, None, None,
                                         assume_orthogonal=True,   # no prep, like the unshared sweep
                                         left_boundary=left_boundary, right_boundary=right_boundary)
                 return y
-            elif direction == 'right_to_left':
+            else:
                 xr = (tuple(x[0][::-1]), tt_operations.tt_reverse(x[1]))
-                yr, _, _ = _t3svd_shared(xr, _reversed_groups(groups, len(x[0])), no_tt, no_tk,
+                yr, _, _ = _t3svd_shared(xr, _reversed_groups(groups, num_cores), no_tt, no_tk,
                                          None, None, assume_orthogonal=True,
                                          left_boundary=right_boundary, right_boundary=left_boundary)
                 return (tuple(yr[0][::-1]), tt_operations.tt_reverse(yr[1]))
-            raise ValueError("direction must be 'left_to_right' or 'right_to_left'; got %r" % (direction,))
         # all-singleton partition: fall through to the literal unshared sweep (bit-identical)
 
     x = (x[0], tt_operations.tt_squash_tails(x[1], left_boundary, right_boundary))
-    num_cores = len(x[0])
     for ii in range(num_cores):
-        if x[0][ii].shape[-2] > x[0][ii].shape[-1]:       # n_i > N_i: only a Tucker down-SVD can reduce it
+        if s['n'][ii] > s['N'][ii]:                       # n_i > N_i: only a Tucker down-SVD can reduce it
             x, _ = ragged_orth.t3_down_svd_tucker_core(x, ii)
     if direction == 'right_to_left':
         for ii in range(num_cores - 1, -1, -1):
             x, _ = ragged_orth.t3_down_svd_tt_core(x, ii)        # Tucker: drop n above rL*rR
             if ii > 0:
                 x, _ = ragged_orth.t3_right_svd_tt_core(x, ii)   # bond: drop r above n*rR (push left)
-    elif direction == 'left_to_right':
+    else:
         for ii in range(num_cores):
             x, _ = ragged_orth.t3_down_svd_tt_core(x, ii)        # Tucker
             if ii < num_cores - 1:
                 x, _ = ragged_orth.t3_left_svd_tt_core(x, ii)    # bond (push right)
-    else:
-        raise ValueError("direction must be 'left_to_right' or 'right_to_left'; got %r" % (direction,))
     return x
 
 
 def t3_share_tucker_factors(
-        x:                typ.Tuple[
-            typ.Tuple[NDArray, ...],  # tucker_cores; factors may be arbitrary (untied)
-            typ.Tuple[NDArray, ...],  # tt_cores
-        ],
-        sharing:          typ.Sequence,              # len=d, static; one hashable group label per mode
-        max_tt_ranks:     typ.Sequence[int] = None,  # len=d+1 (or scalar); passed to the grouped t3svd
-        max_tucker_ranks: typ.Sequence[int] = None,  # len=d (or scalar); equal within groups
-        rtol:             float = None,
-        atol:             float = None,
+        x:                 typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
+                                                                                      #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
+        sharing:           typ.Sequence,                                             # len=d; a hashable group label per mode
+        max_tt_ranks:      typ.Union[int, typ.Sequence[int], None] = None,           # None | an int | d+1 of them, each an int or None
+        max_tucker_ranks:  typ.Union[int, typ.Sequence[int], None] = None,           # None | an int | d of them, each an int or None
+        rtol:              float = None,                                             # tail tolerance, as in truncated_svd; requires C = ()
+        atol:              float = None,                                             # tail tolerance, as in truncated_svd; requires C = ()
 
-        left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(r0,) or stack_shape+(r0,)
-        right_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(rd,) or stack_shape+(rd,)
+        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (r[0],) | C+(r[0],)
+        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (r[d],) | C+(r[d],)
 ) -> typ.Tuple[
-    typ.Tuple[
-        typ.Tuple[NDArray, ...],  # new_tucker_cores; ONE shared array per group
-        typ.Tuple[NDArray, ...],  # new_tt_cores
-    ],
-    typ.Tuple[NDArray,...], # Tucker singular values, len=d; group modes carry the group spectrum
-    typ.Tuple[NDArray,...], # TT singular values, len=d+1
+    typ.Tuple[typ.Tuple[NDArray, ...], typ.Tuple[NDArray, ...]],  # (tucker_cores, tt_cores), each len=d,
+                                                                  #   elm_shapes C+(m[i], N[i]), C+(q[i], m[i], q[i+1]); one array per group
+    typ.Tuple[NDArray, ...],                                      # ss_tucker: len=d, elm_shape=C+(m[i],); a group's modes have its spectrum
+    typ.Tuple[NDArray, ...],                                      # ss_tt:     len=d+1, elm_shape=C+(k[i],); k[i] = q[i] for 0 < i < d
 ]:
     '''Quasi-optimal projection of an arbitrary (unshared) T3 onto the shared format.
 
@@ -426,8 +423,10 @@ def t3_share_tucker_factors(
     at rank ``m`` -- dropping numerically-zero directions requires a tolerance, exactly as in
     the unshared ``t3svd``. Boundary legs as in :py:func:`t3svd` (:doc:`/boundary_legs`).
     '''
-    shape = tuple(B.shape[-1] for B in x[0])
-    groups = sharing_module.validate_sharing(sharing, shape)
+    sharing = tuple(sharing)
+    s = match_types('t3_share_tucker_factors', x=(x, T3), sharing=(sharing, 'len=d'),
+                    left_boundary=(left_boundary, T3_LEFT_BOUNDARY), right_boundary=(right_boundary, T3_RIGHT_BOUNDARY))
+    groups = sharing_module.validate_sharing(sharing, s['N'])
     nontrivial = sharing_module.nontrivial_groups(groups)
     if not nontrivial:
         return t3svd(x, max_tt_ranks=max_tt_ranks, max_tucker_ranks=max_tucker_ranks,
@@ -442,7 +441,7 @@ def t3_share_tucker_factors(
         # common row basis of the group's factors + exact per-factor coefficients, one SVD
         B_stack = xnp.concatenate([new_tucker[ii] for ii in group], axis=-2)  # C+(sum n_i, N)
         W_q, s_q, Vt_q = xnp.linalg.svd(B_stack, full_matrices=False)         # basis rows: C+(m, N)
-        offsets = np.cumsum([0] + [new_tucker[ii].shape[-2] for ii in group])
+        offsets = np.cumsum([0] + [s['n'][ii] for ii in group])
         for jj, ii in enumerate(group):
             W_block = W_q[..., offsets[jj]:offsets[jj + 1], :]                # C+(n_i, m)
             P_i = xnp.einsum('...ux,...x->...ux', W_block, s_q)               # B_i = P_i @ Vt_q, exact
@@ -457,17 +456,17 @@ def t3_share_tucker_factors(
 
 
 def dense_tucker_svd(
-        T: common.NDArray, # shape=(N1, N2, .., Nd)
-        min_ranks:  typ.Sequence[int] = None, # len=d
-        max_ranks:  typ.Sequence[int] = None,  # len=d
-        rtol: float = None,
-        atol: float = None,
+        T:          common.NDArray,                  # shape=(N[0],...,N[d-1])
+        min_ranks:  typ.Sequence[int] = None,        # None | len=d | int, uniform, len=d, elm_shape=(); each an int or None
+        max_ranks:  typ.Sequence[int] = None,        # None | len=d | int, uniform, len=d, elm_shape=(); each an int or None
+        rtol:       float = None,                    # tail tolerance, as in truncated_svd
+        atol:       float = None,                    # tail tolerance, as in truncated_svd
 ) -> typ.Tuple[
     typ.Tuple[
-        typ.Tuple[common.NDArray,...], # Tucker bases, ith_elm_shape=(ni, Ni)
-        common.NDArray, # Tucker core, shape=(n1,n2,...,nd)
+        typ.Tuple[common.NDArray, ...],  # bases: len=d, elm_shape=(m[i], N[i])
+        common.NDArray,                  # core:  shape=(m[0],...,m[d-1])
     ],
-    typ.Tuple[common.NDArray,...], # singular values of matricizations
+    typ.Tuple[common.NDArray, ...],      # ss: len=d, elm_shape=(m[i],); of the matricizations
 ]:
     '''Compute Tucker decomposition and matricization singular values for dense tensor.
 
@@ -543,10 +542,13 @@ def dense_tucker_svd(
     >>> print(bool(np.linalg.norm(T - T2) <= np.sqrt(dropped_sq)))  # accuracy bound [Oseledets]
     True
     '''
+    s = match_types('dense_tucker_svd', T=(T, 'shape=(N[0],...,N[d-1])'),
+                    min_ranks=(min_ranks, 'None | len=d | int, uniform, len=d, elm_shape=()'),
+                    max_ranks=(max_ranks, 'None | len=d | int, uniform, len=d, elm_shape=()'))
     bases = []
     singular_values_of_matricizations = []
     C = T
-    for ii in range(len(T.shape)):
+    for ii in range(s['d']):
         C_swap = C.swapaxes(ii,0)
         old_shape_swap = C_swap.shape
 
@@ -568,14 +570,14 @@ def dense_tucker_svd(
 
 
 def dense_ttsvd(
-        T: common.NDArray,  # shape=(N0,...,N(d-1))
-        min_ranks:  typ.Sequence[int] = None, # len=d+1
-        max_ranks:  typ.Sequence[int] = None,  # len=d+1
-        rtol: float = None,
-        atol: float = None,
+        T:          common.NDArray,                  # shape=(N[0],...,N[d-1])
+        min_ranks:  typ.Sequence[int] = None,        # None | len=d+1 | int, uniform, len=d+1, elm_shape=(); each an int or None
+        max_ranks:  typ.Sequence[int] = None,        # None | len=d+1 | int, uniform, len=d+1, elm_shape=(); each an int or None
+        rtol:       float = None,                    # tail tolerance, as in truncated_svd
+        atol:       float = None,                    # tail tolerance, as in truncated_svd
 ) -> typ.Tuple[
-    typ.Tuple[common.NDArray,...], # tt_cores
-    typ.Tuple[common.NDArray,...], # singular values of unfoldings
+    typ.Tuple[common.NDArray, ...],  # tt_cores: len=d, elm_shape=(q[i], N[i], q[i+1])
+    typ.Tuple[common.NDArray, ...],  # ss:       len=d+1, elm_shape=(q[i],); of the unfoldings, ||T|| at the ends
 ]:
     '''Compute tensor train (TT) decomposition and unfolding singular values for dense tensor.
 
@@ -654,6 +656,9 @@ def dense_ttsvd(
     >>> print(bool(np.linalg.norm(T - T2) <= np.sqrt(dropped_sq)))  # accuracy bound [Oseledets]
     True
     '''
+    match_types('dense_ttsvd', T=(T, 'shape=(N[0],...,N[d-1])'),
+                min_ranks=(min_ranks, 'None | len=d+1 | int, uniform, len=d+1, elm_shape=()'),
+                max_ranks=(max_ranks, 'None | len=d+1 | int, uniform, len=d+1, elm_shape=()'))
     use_jax = common.is_jax_ndarray(T)
     xnp, xmap, xscan = common.get_backend(False, use_jax)
 
@@ -686,19 +691,17 @@ def dense_ttsvd(
 
 
 def dense_t3svd(
-        T: common.NDArray, # shape=stack_shape+(N0, .., N(d-1))
-        stack_shape: typ.Sequence[int] = (),
-        max_tucker_ranks:  typ.Sequence[int] = None,  # len=d
-        max_tt_ranks:  typ.Sequence[int] = None,  # len=d+1
-        rtol: float = None,
-        atol: float = None,
+        T:                 common.NDArray,                                  # shape=C+(N[0],...,N[d-1])
+        stack_shape:       typ.Sequence[int] = (),                          # value=C
+        max_tucker_ranks:  typ.Union[int, typ.Sequence[int], None] = None,  # None | an int | d of them, each an int or None
+        max_tt_ranks:      typ.Union[int, typ.Sequence[int], None] = None,  # None | an int | d+1 of them, each an int or None
+        rtol:              float = None,                                    # tail tolerance, as in truncated_svd; requires C = ()
+        atol:              float = None,                                    # tail tolerance, as in truncated_svd; requires C = ()
 ) -> typ.Tuple[
-    typ.Tuple[
-        typ.Tuple[common.NDArray,...], # tucker_cores
-        typ.Tuple[common.NDArray,...], # tt_cores
-    ], # Approximation of T by Tucker tensor train
-    typ.Tuple[common.NDArray,...], # Tucker singular values, len=d
-    typ.Tuple[common.NDArray,...], # TT singular values, len=d+1
+    typ.Tuple[typ.Tuple[common.NDArray, ...], typ.Tuple[common.NDArray, ...]],  # (tucker_cores, tt_cores), each len=d,
+                                                                                #   elm_shapes C+(m[i], N[i]), C+(q[i], m[i], q[i+1])
+    typ.Tuple[common.NDArray, ...],                                             # ss_tucker: len=d, elm_shape=C+(m[i],)
+    typ.Tuple[common.NDArray, ...],                                             # ss_tt:     len=d+1, elm_shape=C+(q[i],)
 ]:
     '''Compute TuckerTensorTrain and edge singular values for dense tensor.
 
@@ -770,11 +773,10 @@ def dense_t3svd(
         ...
     ValueError
     '''
+    s = match_types('dense_t3svd', T=(T, 'shape=C+(N[0],...,N[d-1])'), stack_shape=(stack_shape, 'value=C'))
+    stack_shape, shape = s['C'], s['N']
     use_jax = common.is_jax_ndarray(T)
     xnp, xmap, xscan = common.get_backend(False, use_jax)
-
-    #
-    shape = T.shape[len(stack_shape):]
 
     # Accept scalar or per-position max ranks (None entry = no cap at that position).
     max_tucker_ranks    = ranks.normalize_max_ranks(max_tucker_ranks, len(shape))

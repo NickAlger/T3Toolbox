@@ -36,7 +36,7 @@ Some messages come from numpy and differ between numpy versions; the table gives
 | `different stacks K + C` (tangent vectors) | [different tangent stacks `K`](#the-frame-stack-and-the-tangent-stack) | the same `K` on both |
 | `T3Tangent: the coordinates have the stack`, `T3Tangent: coordinates V[0] has shape` | [coordinates that do not fit the frame](#a-tangent-vector-from-a-frame-and-coordinates) | compare with `frame.coordinate_shapes` |
 | `+ takes a T3Tangent, not a UT3Tangent`, `every argument of one call is of one layer, ragged or uniform` | [ragged and uniform tangent vectors, frames or geometries mixed](#ragged-and-uniform-tangent-vectors) | convert one object, as the message says; convert one vector and transport the other |
-| `stack_shape mismatch`, or a numpy error (`could not be broadcast`, `must match exactly`) raised inside a backend function | [raw data with a wrong shape](#backend-raw-data) | build the class from the data to find the mistake |
+| `t3_add: y.tucker_cores[0] and x.tucker_cores[0] disagree on C` (a backend function's name, then what does not fit), or a numpy error (`could not be broadcast`, `must match exactly`) raised inside a backend function | [raw data with a wrong shape](#backend-raw-data) | build the class from the data to find the mistake |
 
 ## Look at an object
 
@@ -765,8 +765,8 @@ True
 
 Complete program: [errors_backend.py](../../examples/howdoi/errors_backend.py)
 
-The backend functions check almost nothing. A few raise a message of their own (`t3_add` and
-`t3_inner_product` of different stack shapes say `stack_shape mismatch`), but most mistakes raise
+The backend functions check almost nothing. A few name the argument that does not fit (`t3_add` of T3s with
+different stacks says `t3_add: y.tucker_cores[0] and x.tucker_cores[0] disagree on C`), but most mistakes raise
 from numpy deep inside, with a message about arrays, or do not raise at all and give a wrong
 result. Here the Tucker cores are transposed:
 

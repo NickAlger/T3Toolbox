@@ -196,9 +196,9 @@ class TestOversampledRanks(unittest.TestCase):
         for p in (-1, 1.0, True, None):
             with self.subTest(p=p), self.assertRaisesRegex(ValueError, 'non-negative int'):
                 ranks.oversampled_ranks(*args, p)
-        with self.assertRaisesRegex(ValueError, 'len\\(tucker_ranks\\)'):
+        with self.assertRaisesRegex(ValueError, '^oversampled_ranks: .*tucker_ranks'):
             ranks.oversampled_ranks((3, 10, 4), (2, 3), (1, 2, 2, 1), 1)
-        with self.assertRaisesRegex(ValueError, 'len\\(tt_ranks\\)'):
+        with self.assertRaisesRegex(ValueError, '^oversampled_ranks: .*tt_ranks'):
             ranks.oversampled_ranks((3, 10, 4), (2, 3, 2), (1, 2, 1), 1)
         with self.assertRaises(TypeError):                                   # integer tuples in
             ranks.oversampled_ranks((3, 10, 4), (2.0, 3, 2), (1, 2, 2, 1), 1)
@@ -239,17 +239,17 @@ class TestOversampledRanks(unittest.TestCase):
         tucker = np.array([[2, 2], [3, 5], [2, 1]])
         tt = np.array([[1, 1], [2, 2], [2, 1], [1, 1]])
         ranks.oversampled_ranks(shape, tucker, tt, 1)                       # the good input
-        with self.assertRaisesRegex(ValueError, 'share one stack'):
+        with self.assertRaisesRegex(ValueError, '^oversampled_ranks: .*tt_ranks'):
             ranks.oversampled_ranks(shape, tucker, tt[:, :1], 1)
         with self.assertRaisesRegex(ValueError, 'share one stack'):         # a sequence beside a stacked array
             ranks.oversampled_ranks(shape, (2, 3, 2), tt, 1)
-        with self.assertRaises(TypeError):                                  # integer arrays in
+        with self.assertRaisesRegex(ValueError, '^oversampled_ranks: .*tucker_ranks.*int'):   # integer arrays in
             ranks.oversampled_ranks(shape, tucker.astype(float), tt, 1)
-        with self.assertRaisesRegex(ValueError, 'len\\(tucker_ranks\\)'):
+        with self.assertRaisesRegex(ValueError, '^oversampled_ranks: .*tucker_ranks'):
             ranks.oversampled_ranks(shape, tucker[:2], tt, 1)
-        with self.assertRaisesRegex(ValueError, 'len\\(tt_ranks\\)'):
+        with self.assertRaisesRegex(ValueError, '^oversampled_ranks: .*tt_ranks'):
             ranks.oversampled_ranks(shape, tucker, tt[:3], 1)
-        with self.assertRaisesRegex(ValueError, 'len\\(tt_ranks\\)'):       # d = 1: checked before the boundary
+        with self.assertRaisesRegex(ValueError, '^oversampled_ranks: .*tt_ranks'):  # d = 1: checked before the boundary
             ranks.oversampled_ranks((7,), np.array([[2, 3]]), np.array([[1, 1]]), 1)   # splice could lengthen it
         with self.assertRaisesRegex(ValueError, 'non-negative int'):
             ranks.oversampled_ranks(shape, tucker, tt, -1)

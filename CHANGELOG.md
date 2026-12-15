@@ -51,6 +51,28 @@ All notable changes to T3Toolbox are documented here. The format follows
   list, a `range`, a numpy or concrete jax integer array (`match_types`'s `value=` patterns; a traced value is
   refused, saying so). The tangent zippers take their `zippers` as the zipper returns them, a tuple, beside uniform
   chains too.
+- **The T3 linear algebra, orthogonalization, SVD, rank and sharing functions of the backend parse their
+  arguments.** The public functions of `backend/algebra/t3_linalg.py`, `t3_orthogonalization.py`, `t3_svd.py`,
+  `ranks.py` (all but `normalize_max_ranks`) and the T3 functions of `sharing.py` now read their arguments with
+  `match_types` and refuse a wrong one with an error that names the function and the argument; `t3_add` and
+  `t3_inner_product` of different stacks no longer say `stack_shape mismatch`, and `t3svd(assume_orthogonal=True)`
+  on a closed leg wider than 1 says `t3svd: the right boundary leg is closed and has size ...`. What used to pass
+  and is now refused: two T3s with different numbers of modes in `t3_add`, `t3_mult`, the `t3m_*` products and
+  `t3_inner_product`, which silently dropped the trailing modes of the longer; a T3 whose Tucker and TT cores
+  differ in number or rank (the orthogonalizations, the residual and `t3_tie_tucker_factors`); a closing vector
+  that does not fit the T3's leg in the SVD steps of `t3_orthogonalization`, also where the step does not read it;
+  rank sequences of the wrong length (`dense_tucker_svd`, `dense_ttsvd`, where a longer one was ignored, and the
+  rank functions); a `stack_shape` of `dense_t3svd` that is not the leading axes of the tensor, which was
+  reshaped into another tensor; ranks that are not integers, as everywhere sizes are read; spectra with a stack, or
+  as one array, in `edge_condition_numbers` and `compute_continuation_ranks`, where a stacked spectrum's size was
+  taken for its rank; rank stores of different lengths in `frame_has_minimal_ranks`, which answered `False`;
+  weights of the wrong length or with stacks that differ in `t3_tucker_weights_sharing_residual`. Newly accepted:
+  a negative mode `ii` in the orthogonalization steps counts from the end (`t3_left_svd_tt_core` and
+  `t3_right_svd_tt_core` used to pair the wrong cores, `t3_orthogonalize_relative_to_*` raised); a list for
+  `dense_t3svd`'s `stack_shape`. Stated now, as the functions always did: the per-mode sweeps
+  (`t3_up_orthogonalize_tt_cores`, `t3_down_orthogonalize_tucker_cores`) take TT cores that need not form a chain;
+  `t3_inner_product_corewise_transpose` takes a `z` with a stack `K` in front of the point's; the sharing residual
+  reads only the Tucker factors; `edge_condition_numbers` takes its two lists of any lengths.
 
 ### Fixed
 

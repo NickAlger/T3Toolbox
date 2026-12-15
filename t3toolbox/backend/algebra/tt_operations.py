@@ -389,7 +389,8 @@ _TANGENT_A = 'ragged or uniform, len=d, elm_shape=C+(rA[i], n[i], rA[i+1])'
 _TANGENT_B = 'ragged or uniform, len=d, elm_shape=C+(rB[i], n[i], rB[i+1])'
 _TANGENT_A_DOT = 'ragged or uniform, len=d, elm_shape=K+C+(rA[i], n[i], rA[i+1])'
 _TANGENT_B_DOT = 'ragged or uniform, len=d, elm_shape=K+C+(rB[i], n[i], rB[i+1])'
-_TANGENT_ZIPPERS = 'None | ragged or uniform, len=d+1, elm_shape=C+(rA[i], rB[i])'
+# The zipper matrices: as the zipper returns them, a sequence, whatever the chains' form; or stacked into one array.
+_TANGENT_ZIPPERS = 'None | len=d+1, elm_shape=C+(rA[i], rB[i]) | uniform, len=d+1, elm_shape=C+(rA[i], rB[i])'
 
 
 def _zippers_in_form(
@@ -410,7 +411,8 @@ def tt_zipper_tangent_left_to_right(
         coresA_dot:  typ.Union[typ.Sequence[NDArray], NDArray],          # ragged or uniform, len=d, elm_shape=K+C+(rA[i], n[i], rA[i+1])
         coresB_dot:  typ.Union[typ.Sequence[NDArray], NDArray],          # ragged or uniform, len=d, elm_shape=K+C+(rB[i], n[i], rB[i+1])
 
-        zippers:     typ.Optional[typ.Sequence[NDArray]] = None,         # None | ragged or uniform, len=d+1, elm_shape=C+(rA[i], rB[i])
+        zippers:     typ.Union[typ.Sequence[NDArray], NDArray, None] = None,  # None | len=d+1, elm_shape=C+(rA[i], rB[i]) |
+                                                                              #   uniform, len=d+1, elm_shape=C+(rA[i], rB[i])
 ) -> typ.Tuple[NDArray, ...]:                                            # len=d+1, elm_shape=K+C+(rA[i], rB[i]); the first is 0
     """The directional derivative of :py:func:`tt_zipper_left_to_right` along both chains.
 
@@ -422,7 +424,7 @@ def tt_zipper_tangent_left_to_right(
 
     Batching: the chains and the zippers carry ``C``; the two direction chains carry the same ``K + C``
     (a stack of directions at one point), which the tangents inherit. ``zippers`` may be passed when the
-    caller already holds them (a precomputed sweep: in the chains' form, or the tuple the zipper returns);
+    caller already holds them (a precomputed sweep: the tuple the zipper returns, or its matrices stacked);
     ``None`` computes them.
 
     **Polymorphic over the representation**, like its parent: a ragged core tuple or a uniform TT
@@ -451,10 +453,10 @@ def tt_zipper_tangent_left_to_right(
     ...           for zd, p, m in zip(Zdot, zipper_at(h), zipper_at(-h))))
     True
     """
-    zippers = _zippers_in_form(zippers, coresA)
     s = match_types('tt_zipper_tangent_left_to_right', coresA=(coresA, _TANGENT_A), coresB=(coresB, _TANGENT_B),
                     coresA_dot=(coresA_dot, _TANGENT_A_DOT), coresB_dot=(coresB_dot, _TANGENT_B_DOT),
                     zippers=(zippers, _TANGENT_ZIPPERS))
+    zippers = _zippers_in_form(zippers, coresA)
     is_uniform = s['form'] == 'uniform'
     use_jax = tree_contains_jax((coresA, coresB, coresA_dot, coresB_dot, zippers))
     xnp, _, xscan = get_backend(is_uniform, use_jax)
@@ -477,14 +479,15 @@ def tt_zipper_tangent_right_to_left(
         coresA_dot:  typ.Union[typ.Sequence[NDArray], NDArray],          # ragged or uniform, len=d, elm_shape=K+C+(rA[i], n[i], rA[i+1])
         coresB_dot:  typ.Union[typ.Sequence[NDArray], NDArray],          # ragged or uniform, len=d, elm_shape=K+C+(rB[i], n[i], rB[i+1])
 
-        zippers:     typ.Optional[typ.Sequence[NDArray]] = None,         # None | ragged or uniform, len=d+1, elm_shape=C+(rA[i], rB[i])
+        zippers:     typ.Union[typ.Sequence[NDArray], NDArray, None] = None,  # None | len=d+1, elm_shape=C+(rA[i], rB[i]) |
+                                                                              #   uniform, len=d+1, elm_shape=C+(rA[i], rB[i])
 ) -> typ.Tuple[NDArray, ...]:                                            # len=d+1, elm_shape=K+C+(rA[i], rB[i]); the last is 0
     """As :py:func:`tt_zipper_tangent_left_to_right`, for :py:func:`tt_zipper_right_to_left` (``zippers``
     are that function's output). Polymorphic via :py:func:`tt_reverse`."""
-    zippers = _zippers_in_form(zippers, coresA)
     match_types('tt_zipper_tangent_right_to_left', coresA=(coresA, _TANGENT_A), coresB=(coresB, _TANGENT_B),
                 coresA_dot=(coresA_dot, _TANGENT_A_DOT), coresB_dot=(coresB_dot, _TANGENT_B_DOT),
                 zippers=(zippers, _TANGENT_ZIPPERS))
+    zippers = _zippers_in_form(zippers, coresA)
     rev = tt_reverse
     rev_zippers = None if zippers is None else zippers[::-1]
     out = tt_zipper_tangent_left_to_right(rev(coresA), rev(coresB), rev(coresA_dot), rev(coresB_dot),

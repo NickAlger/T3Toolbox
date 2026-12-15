@@ -109,7 +109,7 @@ print(sr.is_right_orthogonal(), sr.tt_ranks)
 try:
     sr.t3svd(max_tt_ranks=2, assume_orthogonal=True)
 except ValueError as e:
-    print('ValueError:', str(e).split(':')[0])
+    print('ValueError:', str(e).split('. ')[0])
 
 sr = s.squash_tails().down_orthogonalize_tucker_cores().right_orthogonalize_tt_cores()
 a, _, _ = sr.t3svd(max_tt_ranks=2, assume_orthogonal=True)

@@ -325,6 +325,10 @@ class TestCallAgainstComment(unittest.TestCase):
         't3toolbox.backend.base.linalg:pad_safe_pinned_completion pinned_mask': 'as pad_safe_svd row_mask',
         't3toolbox.backend.base.linalg:pad_safe_pinned_completion seed_mask': 'as pinned_mask',
         't3toolbox.backend.base.linalg:pad_safe_pinned_completion row_mask': 'as pinned_mask',
+        't3toolbox.backend.algebra.t3_linalg:t3_scale s':
+            'a number; refusing anything else would change what docs/howdoi/errors.md shows: x * ux and x + ux with '
+            'a uniform ux build a T3 that fails later. Left to the maintainer (stage B3b)',
+        't3toolbox.backend.algebra.t3_linalg:t3_plus_scalar s': 'as t3_scale',
     }
 
     def check(self, source):
