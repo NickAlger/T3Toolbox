@@ -561,7 +561,7 @@ class TestTheLegs(unittest.TestCase):
 
     def test_a_frame_core_is_orthonormal_from_its_plus_legs_to_its_minus_leg(self):
         """On the library's own frame, with the declared ``-`` axis as the output ``M M^T = I``, and with any other
-        axis as the output it is not. The last left core and the first right core hold the point and are left out."""
+        axis as the output it is not. Every site, the end cores included."""
         x = t3_constructors.t3_corewise_randn((7, 8, 9, 6, 7), (3, 4, 3, 4, 3), (2, 3, 5, 4, 3, 2))
         (D, U, L, R), _ = fv_conversions.t3_orthogonal_representations(x)
         d = len(D)
@@ -570,9 +570,9 @@ class TestTheLegs(unittest.TestCase):
             M = np.moveaxis(core, out_axis, 0).reshape(core.shape[out_axis], -1)
             return np.abs(M @ M.T - np.eye(M.shape[0])).max()
 
-        for name, store, sites in (('D', D, range(d)), ('U', U, range(d)), ('L', L, range(d - 1)), ('R', R, range(1, d))):
+        for name, store in (('D', D), ('U', U), ('L', L), ('R', R)):
             (minus,) = [axis for axis, leg in enumerate(sv._CORE_LEGS[name]) if leg[3] == '-']
-            for i in sites:
+            for i in range(d):
                 with self.subTest(core=name, site=i):
                     self.assertLess(error(store[i], minus), 1e-12)
                     if min(store[i].shape) > 1:                     # a leg of size 1 makes the question empty
