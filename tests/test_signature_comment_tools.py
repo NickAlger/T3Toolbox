@@ -66,6 +66,10 @@ class TestTheRewrites(unittest.TestCase):
     def test_as_written(self):
         c = read("'ones' | None | (r[0],) | C+(r[0],)")
         self.assertEqual((c.cls, c.rewrites), ('read', ()))
+        for text in ('None | ragged or uniform, len=d, elm_shape=C+(n[i],)', 'None | HOST bool, shape=(n,)',
+                     'None | (V, H), each len=d, elm_shapes K+C+(nU[i], N[i]), K+C+(rL[i], nD[i], rR[i+1])'):
+            c = read(text)                                    # a tag sits in its member; a tuple of parts beside None
+            self.assertEqual((c.cls, texts(c), c.rewrites), ('read', [text], ()), c.reason)
 
     def test_role_and_note(self):
         self.check('the singular values, shape=C+(n,)', ['shape=C+(n,)'], 'role')
@@ -81,6 +85,10 @@ class TestTheRewrites(unittest.TestCase):
         self.check('shape=C+(r,); None if the leg is open', ['shape=C+(r,) | None'], 'None in the note')
         self.check('shape=(r0,) or C+(r0,)', ['shape=(r[0],) | shape=C+(r[0],)'], 'or')
         self.check('shape=C+(r,), or None', ['shape=C+(r,) | None'], 'or None')
+        self.check('ragged or uniform, len=d, elm_shape=C+(n[i],); None = ones',      # the tag is not an "or"
+                   ['ragged or uniform, len=d, elm_shape=C+(n[i],) | None'], 'None in the note')
+        self.check('(V, H), each len=d, elm_shapes K+C+(nU[i],), K+C+(nD[i],); None = zero',
+                   ['(V, H), each len=d, elm_shapes K+C+(nU[i],), K+C+(nD[i],) | None'], 'None in the note')
 
     def test_names(self):
         self.check('len=d, elm_shape=C+(rLi, nDi, rR(i+1))', ['len=d, elm_shape=C+(rL[i], nD[i], rR[i+1])'],

@@ -294,7 +294,8 @@ def _split_top(text: str, separator: str) -> typ.List[str]:
 def _rewrite_body(body: str, stack_word: str, done: typ.List[str]) -> typ.List[str]:
     """The canonical text of a body, or two (with and without an unguarded [W]). Raises Unreadable."""
     body = _rewrite_names(body.strip(), stack_word, done)
-    pieces = [p.strip(' ,') for p in _split_top(body, ' or ')]
+    pieces = [p.strip(' ,').replace('ragged+or+uniform', 'ragged or uniform')       # the tag is not two alternatives
+              for p in _split_top(body.replace('ragged or uniform', 'ragged+or+uniform'), ' or ')]
     if len(pieces) > 1:
         done.append('or None' if 'None' in pieces else 'or')
         body = ' | '.join(pieces)

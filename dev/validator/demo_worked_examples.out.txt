@@ -140,7 +140,7 @@
 
   refused (ValueError): a left vector of the wrong size
     ValueError: tv_to_dense: left_boundary and frame.up[0] disagree on rL[0].
-        left_boundary  has shape (5,)          so rL[0] = 5   ['ones' | None | shape=(rL[0],) | shape=C+(rL[0],) | shape=K+C+(rL[0],)]
+        left_boundary  has shape (5,)          so rL[0] = 5   [shape=(rL[0],)]
         frame.up[0]    has shape (2, 2, 3, 2)  so rL[0] = 2   [len=d, elm_shape=C+(rL[i], nU[i], rR[i+1])]
 
   refused (ValueError): a left vector with a stack that is none of the listed forms
@@ -154,11 +154,11 @@
 ==============================================================================================================
   match_types('probe_data_metric', r=(r, 'r: Y*, ragged or uniform, len=d, elm_shape=F+W+K+C+(N[i],)'),
               block_weight=(block_weight, 'None | shape=(d,)+F'),
-              full_weight=(full_weight, 'ragged or uniform, None | len=d, elm_shape=F+~W+~K+~C+(N[i],)'),
+              full_weight=(full_weight, 'None | ragged or uniform, len=d, elm_shape=F+~W+~K+~C+(N[i],)'),
               minibatch_scale=(minibatch_scale, 'None | shape=()'), given={'F': tuple(n + 1 for n in order)})
     deduced: d = 3,  F = (3,),  N = (10, 11, 12),  W+K+C = (7, 5, 2)
     tags:    {'form': 'ragged'}
-    took:    {'block_weight': 'shape=(d,)+F', 'full_weight': 'len=d, elm_shape=F+~W+~K+~C+(N[i],)', 'minibatch_scale': 'shape=()'}
+    took:    {'block_weight': 'shape=(d,)+F', 'full_weight': 'ragged or uniform, len=d, elm_shape=F+~W+~K+~C+(N[i],)', 'minibatch_scale': 'shape=()'}
 
   refused (ValueError): asking the result for W (the function cannot tell W from K from C: it is on the list of unpinned splits)
     ValueError: W is inside the block W+K+C = (7, 5, 2): the arguments do not determine where the block splits. Read the block whole, or settle the split with a value in given.
@@ -170,7 +170,7 @@
     pads:    {'r': {'N': 12}}
 
   refused (ValueError): a full weight with an axis neither 1 nor the size
-    ValueError: probe_data_metric: full_weight[0] has shape (3, 7, 4, 2, 10): its axes ~W+~K+~C are (7, 4, 2), where each must be 1 or its size in W+K+C = (7, 5, 2) (from r[0])  [ragged or uniform, None | len=d, elm_shape=F+~W+~K+~C+(N[i],)]
+    ValueError: probe_data_metric: full_weight[0] has shape (3, 7, 4, 2, 10): its axes ~W+~K+~C are (7, 4, 2), where each must be 1 or its size in W+K+C = (7, 5, 2) (from r[0])  [ragged or uniform, len=d, elm_shape=F+~W+~K+~C+(N[i],)]
         A weight the same for every sample has an axis of 1 in place of W.
 
   refused (ValueError): a ragged r whose arrays disagree on the stack (a check gained)
@@ -184,7 +184,7 @@
 
   refused (ValueError): a block weight of another shape
     ValueError: probe_data_metric: block_weight and given disagree on F.
-        block_weight  has shape (3, 2)  so F = (2,)   [None | shape=(d,)+F]
+        block_weight  has shape (3, 2)  so F = (2,)   [shape=(d,)+F]
         given                           so F = (3,)
 
 ==============================================================================================================

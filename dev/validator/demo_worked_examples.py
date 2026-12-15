@@ -224,7 +224,7 @@ refused("a string that is not 'ones'", lambda: match_types(
 title('7. probe_data_metric: Y* to Y, two forms, two weights')
 
 DATA_METRIC_R = 'r: Y*, ragged or uniform, len=d, elm_shape=F+W+K+C+(N[i],)'
-DATA_METRIC_FULL_WEIGHT = 'ragged or uniform, None | len=d, elm_shape=F+~W+~K+~C+(N[i],)'
+DATA_METRIC_FULL_WEIGHT = 'None | ragged or uniform, len=d, elm_shape=F+~W+~K+~C+(N[i],)'
 
 
 def parse_data_metric(order, r, block_weight, full_weight, minibatch_scale):

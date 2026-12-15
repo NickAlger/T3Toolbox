@@ -25,7 +25,7 @@ are not yet all written in this language, and its functions do not yet call `mat
 
 ## 1. The parts of a pattern
 
-    [name ':'] [space ','] [tags ','] body [';' note]
+    [name ':'] [space ','] member ('|' member)* [';' note]         member:  None | 'a string' | [tags ','] body
 
 | Part | Example | Says |
 |---|---|---|
@@ -35,8 +35,10 @@ are not yet all written in this language, and its functions do not yet call `mat
 | body | `len=d, elm_shape=C+(n[i], N[i])` | the container and the shape (section 2) |
 | note | `; requires stack = ()` | free words, for what the language does not state |
 
-Only the body is required. The declared spaces are `P`, `V_i`, `X`, `Y`, `E`, each with its dual (`P*`), and `ℝ`
-and `index^d`.
+Only a body is required. Most patterns have one member. Where there are several, joined by `|`, the argument is
+one of them (section 4), and tags sit in the member they describe:
+`None | ragged or uniform, len=d, elm_shape=F+~W+(N[i],)`. The declared spaces are `P`, `V_i`, `X`, `Y`, `E`, each
+with its dual (`P*`), and `ℝ` and `index^d`.
 
 ## 2. Bodies
 
@@ -48,7 +50,7 @@ and `index^d`.
 | `value=` expr | a tuple, a list or a numpy array of integers, read as a shape would be | `value=(N[0],...,N[d-1])`, `value=C` |
 | `len=` L `, elm_value=` expr | a sequence of integer tuples | `len=d, elm_value=(rL[i], nD[i], rR[i+1])` |
 | `len=` L | a sequence of anything; only its length is read | `len=d+1` |
-| body `\|` body ... | one of several; a member may be `None` or a quoted string (section 4) | `'ones' \| None \| (r[0],) \| C+(r[0],)` |
+| member `\|` member ... | one of several; a member may be `None` or a quoted string (section 4) | `'ones' \| None \| (r[0],) \| C+(r[0],)` |
 
 A length L is `d`, `d+1`, an integer, or another name. A tuple whose parts are of different sorts is built in
 code, with [`tuple_pattern`](#t3toolbox.backend.base.type_patterns.tuple_pattern).
@@ -128,16 +130,29 @@ decided before any shape is matched.
 
 ```
 
-At a frame each end has two legs. The far ones are absent in both states today; the small table that says so is
-data of the module (`LEG_TABLE`). Which legs are far goes by the name of the family: `rR` at the left end and `rL`
-at the right (`FAR_LEGS`). A leg of any other family is the object's own, so `renamed` refuses to rename `rR` or `rL`
-in a pattern that brackets its far leg.
+A bracketed leg is present exactly where its end is open, whatever its family. (At a frame each end has a second,
+far leg, `rR[0]` and `rL[d]`; it is an axis of no argument today, and is not written in brackets.)
 
 **Alternatives** are told apart by sort, then by number of axes, never by sizes: `None` takes `None`, a string
-the quoted string equal to it, a sequence the sequence member, and an array the first array member whose number
-of axes fits, with the groups as the other arguments solved them. So of two array members, one is the other with
-more leading groups (`(r[0],)`, `C+(r[0],)`, `W+C+(r[0],)`); a pattern whose members cannot be told apart is
-refused when it is read. `took` records the choice.
+the quoted string equal to it, a tuple or a list the member that is a sequence or a tuple of parts, and an array
+the first array member whose number of axes fits, with the groups as the other arguments solved them. So at most
+one member takes a tuple, and of two array members one is the other with more leading groups (`(r[0],)`,
+`C+(r[0],)`, `W+C+(r[0],)`); a pattern whose members cannot be told apart is refused when it is read. `took`
+records the choice, as the member's text.
+
+```python
+>>> coordinates = 'None | (V, H), each len=d, elm_shapes K+C+(n[i],), K+C+(r[i], r[i+1])'
+>>> match_types('f', coordinates=(None, coordinates)).took['coordinates']
+'None'
+>>> s = match_types('f', coordinates=(([np.zeros((5, 4))], [np.zeros((5, 2, 3))]), coordinates))
+>>> s['K+C'], s['n'], s['r']
+((5,), (4,), (2, 3))
+
+```
+
+The choice by number of axes needs only what it depends on. An axis at a fixed place is one axis whatever `d` is,
+so `(r[d],) | stack+(r[d],)` is chosen without knowing `d`; the size is then returned under its name as written,
+`s['r[d]']`, since its place in the family `r` is not known.
 
 ## 5. Ragged and uniform
 
@@ -176,7 +191,7 @@ values.
 
 | Field | Holds |
 |---|---|
-| `sizes` | `d`; each group, a tuple; each size, an integer; each family, a tuple over its members, with `None` for a member no argument showed. A family indexed from `d` (written whole, with `[d]`, or with `[i]` in a sequence of `d` or `d+1`) has `d` members, or `d+1` when it is indexed up to `d`; any other family has the members its arguments show |
+| `sizes` | `d`; each group, a tuple; each size, an integer; each family, a tuple over its members, with `None` for a member no argument showed. A family indexed from `d` (written whole, with `[d]`, or with `[i]` in a sequence of `d` or `d+1`) has `d` members, or `d+1` when it is indexed up to `d`; any other family has the members its arguments show. A size at `r[d]` where `d` is not known is under `'r[d]'` |
 | `tags` | section 4 |
 | `pads` | section 5 |
 | `took` | for an argument with alternatives, the text of the one it took |

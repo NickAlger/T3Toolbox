@@ -476,7 +476,7 @@ class TestWorkedExamples(_Objects):
     def parse_data_metric(self, order, r_, block_weight, full_weight, minibatch_scale):
         return match_types('probe_data_metric', r=(r_, 'r: Y*, ragged or uniform, len=d, elm_shape=F+W+K+C+(N[i],)'),
                            block_weight=(block_weight, 'None | shape=(d,)+F'),
-                           full_weight=(full_weight, 'ragged or uniform, None | len=d, elm_shape=F+~W+~K+~C+(N[i],)'),
+                           full_weight=(full_weight, 'None | ragged or uniform, len=d, elm_shape=F+~W+~K+~C+(N[i],)'),
                            minibatch_scale=(minibatch_scale, 'None | shape=()'),
                            given={'F': tuple(m + 1 for m in order)})
 
