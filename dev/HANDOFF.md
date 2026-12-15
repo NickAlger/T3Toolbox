@@ -208,6 +208,9 @@ the order as it stood before that, and still holds for everything else._
 5. From the simplification arc, with no place in that order yet (the maintainer's to set): the `allclose` audit he
    asked for after the redesign; the ten questions and the remaining candidates of `dev/simplification/README.md`;
    the graded boundary messages (`dev/graded_boundary_messages/`).
+6. Some time after the matcher arc: an audit of the complete API surface (the maintainer, 2026-12-15): which public
+   functions are mathematics, which help a user with our conventions, and which are plumbing that need not be public.
+   What was settled and what has been read: `dev/API_SURFACE_AUDIT.md`.
 
 ## Waiting on the maintainer
 
