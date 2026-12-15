@@ -77,8 +77,17 @@ a gauge needs each leg open or of size 1.
 
 ## From part B4a and its review (2026-12-15)
 
-- **An object is given whole.** Half of a pair of coordinates, `(V, ())`, or a frame without one of its stores, is
-  refused even by a function that reads only the other half. List such refusals all the same.
+- **An argument that is an object is given whole, and a piece that stands on its own is an object too** (the
+  maintainer agrees with the broad idea, with two cautions, 2026-12-15).
+  - Where a function's argument is a frame, a pair of coordinates or a T3, all its parts are there: half of a pair,
+    `(V, ())`, or a frame without a store is refused, also by a function that reads only the other part. List such
+    refusals.
+  - **This does not change signatures.** A function that takes a piece keeps taking the piece. "There are some
+    circumstances where a piece of an object makes sense independently, for example the tt cores within a t3 form
+    their own independent unit, and it would be inappropriate for tt-based operations to require passing tucker
+    cores." The Tucker factors are another such unit.
+  - A caller that passes a pair with an empty half is a sign that the function is about the piece. Report it; do not
+    change the signature on your own (known: `manifold.py:735` passes `(tucker, ())` to `t3_sharing_residual`).
 - A tangent stack of size 1 beside a larger one, on two tangents, is refused: size 1 stands for a larger size only
   where the pattern marks it.
 - `tv_to_dense` (B4b) builds all `2d` terms before summing them. Since `fv_to_t3` promotes each term to `K+C`, under

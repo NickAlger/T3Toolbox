@@ -311,3 +311,13 @@ mode's size (the padded one on the uniform layer), **return a wrong tensor with 
 To do after B4a is committed, for all three, with a test where the two sizes are equal. **The
 frontend's `x * s` and `x + s` take it too** ("Yes, allow it as recommended"). The identity with the dense tensor aligns
 `s` with the stack axes, `s[..., None, ..., None] * x.to_dense()`, not with numpy's last axes: the docstring says so.
+
+**"An object is given whole", after B4a (2026-12-15).** "I see the value here and I'm ok with the broad idea", with two
+points: if it meant functions now taking a piece must take the whole object, that changes signatures, "probably a good
+trade, but we need to be aware that we are making it"; and "there are some circumstances where a piece of an object
+makes sense independently" (the TT cores of a T3 are their own unit, and a TT operation should not require Tucker
+cores). As carried out: no signature changes in this arc; the rule is about an argument that already is an object.
+Checked on the same day over the public functions of `backend/algebra`, by parameter names: functions on T3s, frames and
+tangents take the object whole, chain functions take the TT cores alone; the one library call found with an empty
+half is `manifold.py:735`, `t3_sharing_residual((tucker, ()), ...)`. Asked: should that function take the Tucker
+factors alone. Not checked: the sampling and optimization folders, and the frontend.
