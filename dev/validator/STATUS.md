@@ -61,8 +61,13 @@ stages land; it is not a log._
   with the whole gate). **B3a is built** (`e1a91a2b`, reviewed, the review's fixes in; CI on that commit to be looked at, since the
   fixes were checked by targeted tests only). **B3b is built** (`a9102eaf`; look at CI on it: the test-mode leg failed on the B3a commit and should pass
   now). **B3c is built** (`73cfd0d7`; look at CI on it). **Check-in 3 is with the maintainer**:
-  `checkin3_2026-12-15.html`, eight questions. **Nothing is running. B4 is NOT started and waits for his answer
-  to question 1** (Part B is past its estimate: B1 to B3 used 3.2 million agent tokens, the arc 7.2 million, and
+  `checkin3_2026-12-15.html`, eight questions. **His first answers are in `workshop_2026-12-14/OUTCOMES.md`, last section**
+  (2026-12-15): continue, costs acceptable, reviewer as I see fit; keep refusing a damping with more axes; refuse
+  `x + ux` (principle: ragged with ragged, uniform with uniform, mixed is an error that says how to convert);
+  refuse a vector of the wrong length in `t3_from_vector`; on the uniform layer weights must be stacked (a lean);
+  `xcat` and the home of the sentence on exact sizes were put back to him. **B4 is NOT started: he asked for a
+  short pause to think through examples of stacks within one object (question 2) first.** Earlier state:
+  B4 waited for his answer to question 1 (Part B is past its estimate: B1 to B3 used 3.2 million agent tokens, the arc 7.2 million, and
   B4 to B8 look like 6 to 8 million more). The other seven are applied when answered: refusals of different
   stacks within one object (2), a damping with more axes (3), `xcat` and strings (4), `x + ux` (5),
   `t3_from_vector` (6), unstacked weights on the uniform layer (7), a sentence for the project guide (8).

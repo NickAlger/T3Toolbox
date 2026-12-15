@@ -200,3 +200,18 @@ Checked by running on 2026-12-15, correcting two cases listed earlier as "accept
 integer among array members is already refused. Accepted today: `damped_pseudo_inverse` with a scalar `eps` on a
 stacked matrix (comment: `shape=C`); `t3_absorb_weights` with weights of no stack on a stacked T3; an entries
 index as nested lists (its comment says so); input jets with more leading axes (they are the sample stack `W`).
+
+## Check-in 3, after stage B3 (2026-12-15): first answers
+
+The page was `../checkin3_2026-12-15.html`. He was still reading it; these came first.
+
+| # | Question | Answer |
+|---|---|---|
+| 1 | continue Part B although it is past its estimate | "Yes, continue. The costs are acceptable. Use the reviewer as you see fit." |
+| 2 | parts of one object with different stacks | Probably never intended: "For things like a T3, its cores should all have the same stack C; if some cores have a different stack, then it is an error." Different stacks on different objects in one function are common (a T3 at `C`, probing vectors at `W`). The place he sees room for confusion: backend functions on tangents, whose frame has `C` and whose coordinates have `K+C`. **A short pause to think through a handful of examples together before B4.** |
+| 3 | a damping with more axes than the matrices' stack | "Yes, keep refusing." |
+| 4 | may `xcat` refuse strings | Not ruled: due diligence first. `xcat` exists to concatenate arrays with the numpy or jax dispatch; strings are not traced data and can be joined with numpy. Checked the same day: `xcat` has four call sites, all in `t3_orthogonalization.py`, all joining tuples of cores or supercores; `xappend` and `xprepend` are never given a string either. Put back to him with that |
+| 5 | may `x + ux` and `x * ux` refuse | Yes, and as a principle: **in a polymorphic function ragged works with ragged and uniform with uniform; mixed is an error whose message tells the user how to convert between the two.** Mixing was supported in some places in the past and is not intended any more |
+| 6 | may `t3_from_vector` refuse a vector of the wrong length | "Yes, definitely." |
+| 7 | unstacked weights on a stacked uniform T3 | A lean: no. "Everything in uniform is supposed to be stacked." To check: whether the user has the tools to do the stacking. Checked: `T3Weights.stack` (a tree of weights into stacked weights) and `UT3Weights.from_t3weights` exist, so it can be done in two steps; there is no tool that repeats one set of weights over a stack, and `UT3Weights` has no `stack` of its own. A note to consider adding one later |
+| 8 | the sentence on exact sizes | The sentence is good; where it goes was unclear. It was proposed for `CLAUDE.md` at the repository root (titled "T3Toolbox — project guide"), at the end of the paragraph "To contract arrays, reach for `contractions.contract`" under "Batch axes". Put back to him |
