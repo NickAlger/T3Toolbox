@@ -136,3 +136,19 @@ def _release_jax_memory_above_the_limit():
         ctypes.CDLL('libc.so.6').malloc_trim(0)     # hand the freed memory back to the system (glibc only)
     except (OSError, AttributeError):
         pass
+
+
+# ---------------------------------------------------------------- test mode: the signature comments against the values
+#
+# With T3TOOLBOX_TYPE_TEST_MODE set to a folder, every library function's arguments and returns are matched against
+# its own signature comments while the tests run, and the outcomes are written to that folder, one file per process
+# (tests/_comment_test_mode.py; the report: python tools/signature_comments.py report FOLDER). It records and never
+# raises. Unset, it does nothing at all.
+
+_TYPE_TEST_MODE = os.environ.get('T3TOOLBOX_TYPE_TEST_MODE', '')
+if _TYPE_TEST_MODE:
+    import _comment_test_mode
+    _comment_test_mode.install()
+
+    def pytest_sessionfinish(session):
+        _comment_test_mode.write_records(_TYPE_TEST_MODE)

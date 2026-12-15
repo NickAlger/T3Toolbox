@@ -1,0 +1,303 @@
+"""The signature comments read as type patterns: print them, keep the ratchet's baseline, and report test mode.
+
+    python tools/signature_comments.py corpus [--class read|words|unreadable] [FILE ...]
+                                                     # each comment: where, its class, its reading or reason
+    python tools/signature_comments.py counts        # the classes per folder; unreadable comments per file
+    python tools/signature_comments.py write-baseline
+                                                     # tests/signature_comment_baseline.json := today's counts
+    python tools/signature_comments.py report FOLDER # merge test mode's records in FOLDER into
+                                                     #   dev/validator/a2_findings/report.md and records.json
+
+The reader is ``tests/_signature_comments.py``; test mode is ``tests/_comment_test_mode.py``, switched on by
+running the tests with ``T3TOOLBOX_TYPE_TEST_MODE=FOLDER``. Run from the repository root with ``PYTHONPATH=$PWD``.
+"""
+import collections
+import functools
+import glob
+import json
+import os
+import re
+import sys
+import types
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(REPO, 'tests'))
+import _signature_comments as reader      # noqa: E402
+
+BASELINE = os.path.join(REPO, 'tests', 'signature_comment_baseline.json')
+FINDINGS = os.path.join(REPO, 'dev', 'validator', 'a2_findings')
+FOLDERS = ('base', 'algebra', 'sampling', 'optimization', 'reference', 'frontend')
+
+
+def folder_of(file: str) -> str:
+    parts = file.split('/')
+    return parts[2] if parts[1] == 'backend' and len(parts) > 3 else 'frontend'
+
+
+def corpus(args) -> None:
+    only = args[args.index('--class') + 1] if '--class' in args else None
+    files = [a for a in args if a.endswith('.py')]
+    for c in reader.read_library():
+        if (only and c.cls != only) or (files and c.file not in files):
+            continue
+        what = ' || '.join('%s%s' % (label + ': ' if label else '', text) for label, text in c.readings) \
+            if c.cls == 'read' else (c.reason or '')
+        extra = '  [%s]' % ', '.join(c.rewrites) if c.rewrites else ''
+        print('%s:%d %s %s | %-10s | %s\n        %s%s' % (c.file, c.line, c.function, c.target, c.cls, c.written,
+                                                        what, extra))
+
+
+def counts(_args) -> None:
+    comments = reader.read_library()
+    table = collections.Counter((folder_of(c.file), c.cls) for c in comments)
+    print('%-14s %7s %7s %11s' % ('folder', 'words', 'read', 'unreadable'))
+    for f in FOLDERS:
+        print('%-14s %7d %7d %11d' % (f, table[(f, 'words')], table[(f, 'read')], table[(f, 'unreadable')]))
+    for file, n in reader.unreadable_counts(comments).items():
+        print('%5d  %s' % (n, file))
+
+
+def write_baseline(_args) -> None:
+    counted = reader.unreadable_counts(reader.read_library())
+    with open(BASELINE, 'w') as f:
+        json.dump(counted, f, indent=1)
+        f.write('\n')
+    print('wrote %s: %d unreadable comments in %d files' % (BASELINE, sum(counted.values()), len(counted)))
+
+
+###############################################################################
+# The report of test mode.
+###############################################################################
+
+def merge(folder: str) -> dict:
+    """The records of every process in ``folder``, merged: counts added, the first example kept."""
+    calls, records, wrapped, not_reached = collections.Counter(), {}, set(), {}
+    for path in sorted(glob.glob(os.path.join(folder, 'records_*.json'))):
+        with open(path) as f:
+            data = json.load(f)
+        calls.update({n: k for n, k in data['calls'].items() if n.startswith('t3toolbox')})
+        wrapped.update(n for n in data['wrapped'] if n.startswith('t3toolbox'))
+        not_reached.update(data['not_reached'])
+        for r in data['records']:
+            if not r['function'].startswith('t3toolbox'):
+                continue                             # the toy functions of the tools' own tests
+            key = (r['function'], r['outcome'], r['first_line'])
+            if key in records:
+                records[key]['count'] += r['count']
+            else:
+                records[key] = dict(r)
+    return {'calls': dict(calls), 'wrapped': sorted(wrapped), 'not_reached': not_reached,
+            'records': [records[k] for k in sorted(records)]}
+
+
+def held_elsewhere() -> dict:
+    """The wrapped functions that a name test mode does not rebind still holds: a module's table, a partial, a
+    default argument, a closure. Installs test mode in this process to find them."""
+    import _comment_test_mode as mode
+    mode.install()
+    originals = {id(f.__wrapped__): name for name, f in _wrappers(mode).items()}
+    out = collections.defaultdict(list)
+    for module_name, module in list(sys.modules.items()):
+        if not module_name.startswith('t3toolbox'):
+            continue
+        for attribute, value in vars(module).items():
+            for holder, held in _held_by(value, '%s.%s' % (module_name, attribute)):
+                if id(held) in originals:
+                    out[originals[id(held)]].append(holder)
+    return {name: sorted(set(holders)) for name, holders in out.items()}
+
+
+def _wrappers(mode) -> dict:
+    found = {}
+    for module_name, module in list(sys.modules.items()):
+        if module_name.startswith('t3toolbox'):
+            for value in list(vars(module).values()) + [v for c in vars(module).values() if isinstance(c, type)
+                                                        for v in vars(c).values()]:
+                value = getattr(value, '__func__', getattr(value, 'fget', value))
+                if getattr(value, '__t3toolbox_type_test_mode__', False):
+                    found[value.__wrapped__.__module__ + ':' + value.__wrapped__.__qualname__] = value
+    return found
+
+
+def _held_by(value, where: str):
+    """(holder, object) for what a module attribute holds that a name lookup would not see."""
+    if isinstance(value, functools.partial):
+        yield 'a partial at %s' % where, value.func
+    elif isinstance(value, dict):
+        for v in value.values():
+            yield 'the table %s' % where, getattr(v, 'func', v)
+    elif isinstance(value, (tuple, list)):
+        for v in value:
+            yield 'the sequence %s' % where, getattr(v, 'func', v)
+    elif isinstance(value, types.FunctionType) and not getattr(value, '__t3toolbox_type_test_mode__', False):
+        for v in (value.__defaults__ or ()) + tuple((value.__kwdefaults__ or {}).values()):
+            yield 'a default argument of %s' % where, v
+        for cell in value.__closure__ or ():
+            try:
+                yield 'the closure of %s' % where, cell.cell_contents
+            except ValueError:
+                pass
+
+
+def _comments_by_function() -> dict:
+    out = collections.defaultdict(dict)
+    for c in reader.read_library():
+        out['%s:%s' % (c.module, c.function)][c.target] = c
+    return out
+
+
+def _short(name: str) -> str:
+    module, function = name.split(':')
+    return '%s: %s' % (module.replace('t3toolbox.', '').replace('.', '/') + '.py', function)
+
+
+def _cell(text) -> str:
+    return '`%s`' % str(text).replace('|', '\\|').replace('`', "'") if text else ''
+
+
+def _named(message: str, comments: dict) -> list:
+    """The comments of the arguments a refusal names, in the order it names them."""
+    first = message.split('\n')[0]
+    named = []
+    for word in re.findall(r'\b(returned(?:\[\d+\])*|\w+)', first.split(': ', 1)[-1]):
+        target = '->' + word[8:] if word.startswith('returned') else word
+        while target not in comments and target.endswith(']'):
+            target = target[:target.rindex('[')]     # returned[0][1]: an element of the commented returned[0]
+        if target in comments and comments[target] not in named:
+            named.append(comments[target])
+    return named
+
+
+def _grouped(records, outcome: str) -> list:
+    """The records of one outcome, one per function and message with its sizes taken out: (first record, calls,
+    distinct messages)."""
+    groups = collections.OrderedDict()
+    for r in records:
+        if r['outcome'] == outcome:
+            text = re.sub(r"\([^()]*\)|\d+", '#', r['first_line'])
+            groups.setdefault((r['function'], text), []).append(r)
+    return [(rs[0], sum(r['count'] for r in rs), len(rs)) for rs in groups.values()]
+
+
+def _finding_rows(records, outcome: str, by_function: dict) -> list:
+    rows = []
+    for r, calls, distinct in _grouped(records, outcome):
+        comments = by_function.get(r['function'], {})
+        named = _named(r['example'].get('message', ''), comments)
+        shapes = '; '.join('%s %s' % (k, v) for k, v in list(r['example'].get('inputs', {}).items())[:4])
+        if 'returned' in r['example']:
+            shapes += '; returned ' + str(r['example']['returned'])[:120]
+        weak = any(c.weak for c in comments.values())
+        rows.append('| %s%s | %d (%d) | %s | %s | %s | %s | %s |' % (
+            _short(r['function']), ' (weak)' if weak else '', calls, distinct,
+            '<br>'.join('%s %s' % (c.target, _cell(c.written)) for c in named),
+            '<br>'.join(_cell(' \\| '.join(t for _, t in c.readings)) for c in named),
+            '<br>'.join(', '.join(c.rewrites + tuple('weak ' + w for w in c.weak)) for c in named),
+            _cell(shapes[:200]), _cell(r['first_line'][:220])))
+    return rows
+
+
+def _kind_of(first_line: str) -> str:
+    """A message with its function, names and numbers taken out: what kind of refusal it is."""
+    text = first_line.split(': ', 1)[-1]
+    text = re.sub(r'\[[^\]]*\]$', '', text)
+    text = re.sub(r"'[^']*'|\([^()]*\)|\d+", '#', text)
+    return re.sub(r'^\S+', 'X', text)[:90]
+
+
+def report(args) -> None:
+    folder = args[0]
+    merged = merge(folder)
+    merged['held_elsewhere'] = held_elsewhere()
+    os.makedirs(FINDINGS, exist_ok=True)
+    with open(os.path.join(FINDINGS, 'records.json'), 'w') as f:
+        json.dump(merged, f, indent=1)
+    comments = reader.read_library()
+    by_function = _comments_by_function()
+    records, calls = merged['records'], merged['calls']
+    outcomes = collections.Counter()
+    for r in records:
+        outcomes[r['outcome']] += r['count']
+    lines = ['# Stage A2: the signature comments against the values the suite passes', '',
+             '_Generated by `python tools/signature_comments.py report FOLDER` from the records of a run of the suite '
+             'with `T3TOOLBOX_TYPE_TEST_MODE=FOLDER`; the merged records are `records.json` beside this page. The '
+             'reader is `tests/_signature_comments.py`, test mode `tests/_comment_test_mode.py`._', '',
+             '## 1. Totals', '', '| folder | words | read | of which weak | unreadable |', '|---|---|---|---|---|']
+    table = collections.Counter((folder_of(c.file), c.cls) for c in comments)
+    weak = collections.Counter(folder_of(c.file) for c in comments if c.weak)
+    for f in FOLDERS:
+        lines.append('| %s | %d | %d | %d | %d |' % (f, table[(f, 'words')], table[(f, 'read')], weak[f],
+                                                     table[(f, 'unreadable')]))
+    called = [n for n in merged['wrapped'] if calls.get(n)]
+    lines += ['| all | %d | %d | %d | %d |' % (sum(table[(f, 'words')] for f in FOLDERS),
+                                               sum(table[(f, 'read')] for f in FOLDERS), sum(weak.values()),
+                                               sum(table[(f, 'unreadable')] for f in FOLDERS)), '',
+              '| functions | count |', '|---|---|',
+              '| wrapped (a read comment, reachable by name) | %d |' % len(merged['wrapped']),
+              '| called by the suite | %d |' % len(called),
+              '| never called | %d |' % (len(merged['wrapped']) - len(called)),
+              '| with a read comment but not wrapped (section 7) | %d |' % len(merged['not_reached']), '',
+              '| outcome of a call | calls |', '|---|---|']
+    lines += ['| %s | %d |' % (k if k != 'unsplit' else 'of the fits, a block left unsplit', v)
+              for k, v in outcomes.most_common()]
+    header = ['| function | calls (distinct sizes) | comment as written | as read | rewrites | one example\'s shapes '
+              '| its message |',
+              '|---|---|---|---|---|---|---|']
+    for number, outcome, title in ((2, 'returns refused', 'Return comments false of a value the suite passes'),
+                                   (3, 'refused, returned', 'Functions whose accepted inputs differ from their '
+                                                            'comments')):
+        rows = _finding_rows(records, outcome, by_function)
+        kinds = collections.Counter(_kind_of(r['first_line']) for r, _, _ in _grouped(records, outcome))
+        lines += ['', '## %d. %s' % (number, title), '',
+                  '%d functions, %d findings (one per function and message). The kinds of message, with the function, '
+                  'the argument and the sizes taken out:' % (len({r['function'] for r in records
+                                                                  if r['outcome'] == outcome}), len(rows)), '',
+                  '| kind | findings |', '|---|---|'] + ['| %s | %d |' % (_cell(k), v) for k, v in
+                                                        kinds.most_common(25)]
+        lines += ['', 'Each finding, one row per function and message (the sizes taken out): the comments of the '
+                      'arguments the message names, and one example. "(weak)": the function has a comment read '
+                      'weakly (`[W]` both ways, or by kind), so a refusal may be of one reading among several.', ''] \
+            + header + rows
+    lines += ['', '## 4. Functions whose parse leaves a block of groups unsplit', '',
+              '| function | calls | block | shapes |', '|---|---|---|---|']
+    lines += ['| %s | %d | %s | %s |' % (_short(r['function']), calls, _cell(r['first_line']),
+                                         _cell(str(r['example'].get('inputs', ''))[:160]))
+              for r, calls, _ in _grouped(records, 'unsplit')]
+    reasons = collections.defaultdict(list)
+    for r in records:
+        if r['outcome'] == 'not checkable':
+            reasons[_kind_of(r['first_line'])].append(r)
+    lines += ['', '## 5. Not checkable, by reason', '', '| reason | functions | calls | example |',
+              '|---|---|---|---|']
+    for kind, rs in sorted(reasons.items(), key=lambda kv: -len(kv[1])):
+        lines.append('| %s | %d | %d | %s: %s |' % (_cell(kind), len({r['function'] for r in rs}),
+                                                   sum(r['count'] for r in rs), _short(rs[0]['function']),
+                                                   _cell(rs[0]['first_line'][:160])))
+    by_reason = collections.defaultdict(list)
+    for c in comments:
+        if c.cls == 'unreadable':
+            by_reason[c.reason.split(':')[0]].append(c)
+    lines += ['', '## 6. Unreadable comments', '', '| reason | comments | example |', '|---|---|---|']
+    for reason, cs in sorted(by_reason.items(), key=lambda kv: -len(kv[1])):
+        lines.append('| %s | %d | %s:%d %s |' % (reason, len(cs), cs[0].file, cs[0].line, _cell(cs[0].written)))
+    lines += ['', 'Per file (the ratchet\'s baseline, `tests/signature_comment_baseline.json`):', '',
+              '| file | unreadable |', '|---|---|']
+    lines += ['| %s | %d |' % (f, n) for f, n in reader.unreadable_counts(comments).items()]
+    lines += ['', '## 7. What test mode could not wrap', '', '| function | why |', '|---|---|']
+    lines += ['| %s | %s |' % (_short(n) if ':' in n else n, why) for n, why in sorted(merged['not_reached'].items())]
+    lines += ['', 'Wrapped, but also held where a name lookup does not reach (calls through these are not seen):', '',
+              '| function | held by |', '|---|---|']
+    lines += ['| %s | %s |' % (_short(n), '<br>'.join(h)) for n, h in sorted(merged['held_elsewhere'].items())]
+    lines += ['', '## 8. Never called by the suite (wrapped)', '',
+              ', '.join(_short(n) for n in merged['wrapped'] if not calls.get(n)), '']
+    with open(os.path.join(FINDINGS, 'report.md'), 'w') as f:
+        f.write('\n'.join(lines))
+    print('wrote %s (%d records)' % (os.path.join(FINDINGS, 'report.md'), len(records)))
+
+
+if __name__ == '__main__':
+    commands = {'corpus': corpus, 'counts': counts, 'write-baseline': write_baseline, 'report': report}
+    if len(sys.argv) < 2 or sys.argv[1] not in commands:
+        print(__doc__)
+        sys.exit(2)
+    commands[sys.argv[1]](sys.argv[2:])

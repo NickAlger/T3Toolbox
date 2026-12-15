@@ -1,0 +1,252 @@
+# Authors: Nick Alger and Blake Christierson
+# Copyright: MIT License (2026)
+# Github: https://github.com/NickAlger/T3Toolbox
+"""The tools that read the signature comments: the reader (``_signature_comments.py``) on small sources, each rewrite
+once and each refusal to guess once, and test mode (``_comment_test_mode.py``) on toy functions with true and false
+comments, eagerly and under ``jax.jit``.
+"""
+import unittest
+
+import numpy as np
+
+import _comment_test_mode as mode
+import _signature_comments as reader
+
+
+def read(comment, stack_word='stack'):
+    return reader.classify(reader.Comment('f.py', 'f', 'f', False, 1, 'x', comment, 'words'), stack_word)
+
+
+def texts(c):
+    return [text for _, text in c.readings]
+
+
+class TestFindingTheComments(unittest.TestCase):
+
+    def test_parameters_continuations_one_line_defs_and_tuple_returns(self):
+        source = '''
+def f(
+        a,         # shape=C+(n,)
+        b=None,    # len=d,
+                   #   elm_shape=(r[i],)
+        c=1, e=2,  # shared by two parameters: nobody's
+) -> typ.Tuple[
+    NDArray,       # shape=(n,)
+    typ.Tuple[
+        NDArray,   # shape=C
+        NDArray,   # shape=K
+    ],
+]:
+    pass
+
+class A:
+    def g(self, x) -> NDArray:  # shape=K+C
+        def inner(y):  # shape=(m,)
+            pass
+'''
+        found = {(c.function, c.target): c for c in reader.read_source('t3toolbox/m.py', source)}
+        self.assertEqual(sorted(found), [('A.g', '->'), ('A.g.inner', 'y'), ('f', '->[0]'), ('f', '->[1][0]'),
+                                         ('f', '->[1][1]'), ('f', 'a'), ('f', 'b')])
+        self.assertEqual([found[k].nested for k in [('A.g', '->'), ('A.g.inner', 'y')]], [False, True])
+        self.assertEqual(found[('f', 'b')].written, 'len=d, elm_shape=(r[i],)')
+        self.assertEqual(found[('f', '->[1][1]')].readings, ((None, 'shape=K'),))
+        self.assertEqual(found[('A.g', '->')].module, 't3toolbox.m')
+
+
+class TestTheRewrites(unittest.TestCase):
+    """Each rewrite once: the reading, and the rewrite named."""
+
+    def check(self, comment, readings, rewrite, stack_word='stack', weak=()):
+        c = read(comment, stack_word)
+        self.assertEqual(c.cls, 'read', c.reason)
+        self.assertEqual(texts(c), readings)
+        self.assertIn(rewrite, c.rewrites)
+        self.assertEqual(c.weak, weak)
+
+    def test_as_written(self):
+        c = read("'ones' | None | (r[0],) | C+(r[0],)")
+        self.assertEqual((c.cls, c.rewrites), ('read', ()))
+
+    def test_role_and_note(self):
+        self.check('the singular values, shape=C+(n,)', ['shape=C+(n,)'], 'role')
+        self.check('shape=C+(n,): the singular values', ['shape=C+(n,)'], 'note')
+
+    def test_kinds(self):
+        self.check("the data: probe len=d, F+W+(Ni,); apply F+W; entries W+(1,); None = ones",
+                   ['len=d, elm_shape=F+W+(N[i],)', 'shape=F+W', 'shape=W+(1,)', 'None'], 'kinds', weak=('kinds',))
+        self.assertEqual([label for label, _ in read('probe (d,)+F; apply F; entries ()').readings],
+                         ['probe', 'apply', 'entries'])
+
+    def test_none_in_the_note_and_or(self):
+        self.check('shape=C+(r,); None if the leg is open', ['shape=C+(r,) | None'], 'None in the note')
+        self.check('shape=(r0,) or C+(r0,)', ['shape=(r[0],) | shape=C+(r[0],)'], 'or')
+        self.check('shape=C+(r,), or None', ['shape=C+(r,) | None'], 'or None')
+
+    def test_names(self):
+        self.check('len=d, elm_shape=C+(rLi, nDi, rR(i+1))', ['len=d, elm_shape=C+(rL[i], nD[i], rR[i+1])'],
+                   'glued family')
+        self.check('shape=C+(N0,...,N(d-1))', ['shape=C+(N[0],...,N[d-1])'], 'whole family')
+        self.check('len=d, elm_shape=F_in_i+W+(N[i],)', ['len=d, elm_shape=F_in[i]+W+(N[i],)'], 'F_in_i')
+        self.check('shape=[K]+C', ['shape=K+C'], '[K]')
+        self.check('shape=C+[rL0]+(N0,...,N(d-1))', ['shape=C+[(rL[0],)]+(N[0],...,N[d-1])'], 'bare leg')
+
+    def test_stack_shape_is_C_where_the_function_writes_C_and_stack_elsewhere(self):
+        self.check('shape=stack_shape+(n,)', ['shape=C+(n,)'], 'stack_shape', stack_word='C')
+        self.check('shape=stack_shape+(n,)', ['shape=stack+(n,)'], 'stack_shape', stack_word='stack')
+        self.assertTrue(reader._has_group_C('shape=K+C+(n,)'))
+        self.assertFalse(reader._has_group_C('the C code'))
+
+    def test_containers(self):
+        self.check('len=d, C+(n[i],)', ['len=d, elm_shape=C+(n[i],)'], 'elm_shape=')
+        self.check('(V, H), elm_shapes K+C+(nUi,Ni), K+C+(rLi,nDi,rR(i+1))',
+                   ['(V, H), each len=d, elm_shapes K+C+(nU[i], N[i]), K+C+(rL[i], nD[i], rR[i+1])'], 'each len=d')
+
+    def test_an_unguarded_W_is_read_both_ways(self):
+        self.check('len=d, elm_shape=[W]+K+C+(N[i],)',
+                   ['len=d, elm_shape=W+K+C+(N[i],)', 'len=d, elm_shape=K+C+(N[i],)'], '[W]', weak=('[W]',))
+
+
+class TestNoGuessing(unittest.TestCase):
+    """Where a comment can be read two ways it is unreadable, with the reason."""
+
+    def check(self, comment, reason):
+        c = read(comment)
+        self.assertEqual(c.cls, 'unreadable', c.readings)
+        self.assertTrue(c.reason.startswith(reason), c.reason)
+
+    def test_refusals(self):
+        self.check('len=d, elm_shape=C+(kLi, n[i])', 'glued name')
+        self.check('len=m, elm_shape=(M_j,)', 'glued name')
+        self.check('shape=(N1,...,Nd)', 'glued index')
+        self.check('shape=C+(r[i],)', 'one element')
+        self.check('(Na, Rb)', 'a bare tuple')
+        self.check('K+C', 'a bare group')
+        self.check('(D, U, L, R), each len=d', 'a tuple named by its parts')
+        self.check('tucker_cores, each shape = stack + (n, N)', 'a container in prose')
+        self.check('len=d, the ranks (d,)+C', 'ambiguous end')
+        self.check('a block table: (d,)+F or F', 'ambiguous end')
+        self.check('X*, stack [W]+K+C', 'names a stack')
+        self.check('-> shape=K+C', 'a map')
+        self.check('shape=min(F_in, F)+W', 'arithmetic')
+        self.check('shape=(..., n)', 'the anonymous')
+        self.check('len=d, elm_shape=W+(Ni,); or packed (d,)+W+(N,)', 'the note states another form')
+        self.check('int, shape=W, an axis 1 where the other is wider (it broadcasts)', 'ambiguous end')
+        self.check('the block shape: probe (d,)+F; apply F; entries ()', 'the prose says "shape"')
+
+    def test_a_comment_on_some_kinds_says_nothing_of_the_others(self):
+        c = read('the data: probe len=d, F+W+(Ni,)')
+        self.assertEqual(c.readings, (('probe', 'len=d, elm_shape=F+W+(N[i],)'),))
+        self.assertEqual([mode._speaks_of(c, kind) for kind in ('probe', 'apply', None)], [True, False, False])
+
+    def test_words_are_not_counted(self):
+        for words in ('the step size', 'None: the default rule', 'max over the leading axis + the gram axes'):
+            self.assertEqual(read(words).cls, 'words')
+
+
+TOY = '''
+def true_comment(
+        cores,   # len=d, elm_shape=C+(r[i], n[i], r[i+1])
+        x,       # shape=C+(n[0],)
+) -> NDArray:    # shape=C
+    pass
+
+def false_comment(
+        a,       # shape=C+(n,)
+) -> NDArray:    # shape=C+(n,)
+    pass
+
+def weak(
+        c,               # shape=W+C
+) -> typ.Tuple[NDArray, ...]:  # len=d, elm_shape=[W]+K+C+(n[i],)
+    pass
+
+def boundary(
+        a,               # shape=C+(n,)
+        left_boundary,   # the closing vector, prose only
+) -> NDArray:            # shape=C+[(r[0],)]
+    pass
+'''
+
+
+def _wrapped(test, function, body):
+    """``body`` wrapped with the comments of ``function`` in TOY, recorded under a module of the test's own."""
+    comments = [c for c in reader.read_source('toys/%s.py' % test, TOY) if c.function == function]
+    return mode.wrap(body, comments)
+
+
+def _records(test, function):
+    name = 'toys.%s:%s' % (test, function)
+    return {outcome: count for (fn, outcome, _), (count, _) in mode._RECORDS.items() if fn == name}
+
+
+class TestTestMode(unittest.TestCase):
+
+    def test_a_true_comment_fits_and_a_false_one_is_recorded(self):
+        def true_comment(cores, x):
+            return np.zeros(cores[0].shape[:-3])
+        f = _wrapped('fits', 'true_comment', true_comment)
+        cores = [np.zeros((2, 1, 3, 4)), np.zeros((2, 4, 5, 1))]
+        self.assertEqual(f(cores, np.zeros((2, 3))).shape, (2,))
+        self.assertEqual(f(cores, np.zeros((2, 3))).shape, (2,))           # the second call is remembered
+        self.assertEqual(_records('fits', 'true_comment'), {'fit': 2})
+
+        def false_comment(a):
+            return a.sum(-1)
+        g = _wrapped('fits', 'false_comment', false_comment)
+        g(np.zeros((2, 3)))
+        records = {first: example for (fn, outcome, first), (_, example) in mode._RECORDS.items()
+                   if fn == 'toys.fits:false_comment'}
+        self.assertEqual(_records('fits', 'false_comment'), {'returns refused': 1})
+        first, example = next(iter(records.items()))
+        self.assertTrue(first.startswith('false_comment: returned'), first)
+        self.assertEqual(example['returned'], {'->': '(2,) float64'})
+
+    def test_it_never_raises_and_passes_through(self):
+        def false_comment(a):
+            if a is None:
+                raise KeyError('mine')
+            return 'untouched'
+        g = _wrapped('raises', 'false_comment', false_comment)
+        with self.assertRaises(KeyError):
+            g(None)                                   # refused, and the function raised
+        self.assertEqual(g(np.zeros(3, dtype=int)), 'untouched')
+        self.assertEqual(g(5), 'untouched')            # a number is an array of shape (): refused, returned
+        self.assertEqual(_records('raises', 'false_comment'),
+                         {'refused, raised': 1, 'refused, returned': 1, 'returns refused': 1})
+
+    def test_the_boundary_tag_comes_from_the_argument_even_when_its_comment_is_words(self):
+        def boundary(a, left_boundary):
+            return a if left_boundary is None else a.sum(-1)     # an open end keeps the leg
+        h = _wrapped('tags', 'boundary', boundary)
+        h(np.zeros((2, 3)), None)
+        h(np.zeros((2, 3)), np.ones(3))
+        h(np.zeros((2, 3)), np.ones(3)).shape
+        self.assertEqual(_records('tags', 'boundary'), {'fit': 3})
+
+    def test_a_weak_reading_is_refused_only_if_every_reading_is(self):
+        def weak(c):
+            return (np.zeros(4), np.zeros(5))         # W summed: K+C+(n,), with W+C against K+C left unsplit
+        _wrapped('weak', 'weak', weak)(np.zeros(6))
+        self.assertEqual(_records('weak', 'weak'), {'not checkable': 1})
+
+    def test_under_jit_it_reads_shapes_and_does_not_retrace(self):
+        try:
+            import jax
+            import jax.numpy as jnp
+        except ImportError:
+            self.skipTest('jax is not installed')
+        traces = []
+
+        def true_comment(cores, x):
+            traces.append(1)
+            return jnp.zeros(cores[0].shape[:-3])
+        f = jax.jit(_wrapped('jit', 'true_comment', true_comment))
+        cores = [jnp.zeros((2, 1, 3, 4)), jnp.zeros((2, 4, 5, 1))]
+        f(cores, jnp.zeros((2, 3)))
+        f(cores, jnp.ones((2, 3)))
+        self.assertEqual(len(traces), 1)
+        self.assertEqual(_records('jit', 'true_comment'), {'fit': 1})
+
+
+if __name__ == '__main__':
+    unittest.main()

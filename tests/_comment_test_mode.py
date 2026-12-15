@@ -1,0 +1,409 @@
+# Authors: Nick Alger and Blake Christierson
+# Copyright: MIT License (2026)
+# Github: https://github.com/NickAlger/T3Toolbox
+# Documentation: https://nickalger.github.io/T3Toolbox/index.html
+"""Test mode: while the ordinary suite runs, every library function's arguments and returns are matched against its
+own signature comments. A test helper (not a test file), switched on in ``tests/conftest.py`` by the environment
+variable ``T3TOOLBOX_TYPE_TEST_MODE``, whose value is the folder the records go to.
+
+:py:func:`install` replaces every function and method of ``t3toolbox`` that has a comment of class "read"
+(``_signature_comments.py``) by a wrapper, in every module and class that holds that same function object. The
+wrapper binds the call's arguments by name and
+
+1. matches the inputs the caller passed (a default is the function's own value, not an input), in one
+   ``match_types`` call;
+2. calls the function;
+3. if it returned, matches the inputs and the commented returns together, so that a return's sizes are compared with
+   the inputs'.
+
+It records and never raises: whatever the function returns or raises passes through untouched. Beyond the
+arguments it supplies: each boolean parameter that a guard names, as a flag of its own name; ``left_open`` and
+``right_open`` from ``left_boundary`` and ``right_boundary`` when their comments are not matched; ``F`` from
+``order`` (``tuple(n + 1 for n in order)``). A weak reading (``[W]``, kinds) passes if any of its readings fits; the
+readings of one call take one kind. Outcomes, keyed by function and the first line of the message:
+
+| outcome | meaning |
+|---|---|
+| ``fit`` | inputs fit, returns fit |
+| ``raised`` | inputs fit, the function raised |
+| ``refused, raised`` | inputs refused, and the function raised too: the comment and the code agree |
+| ``refused, returned`` | inputs refused, the function returned: the comment is false or stricter than the code |
+| ``returns refused`` | inputs fit, returns refused: a return comment (or an input comment) is false |
+| ``not checkable`` | a pattern could not be used, or a value it needs was not supplied: why |
+| ``unsplit`` | (beside ``fit``) the parse left a block of groups unsplit |
+
+Results are remembered by function and by what the matcher reads of the values (containers, shapes, dtype kinds,
+integers), so a call on shapes seen before costs a lookup. :py:func:`write_records` writes them at the end of a
+session, one file per process.
+"""
+import collections
+import functools
+import importlib
+import inspect
+import itertools
+import json
+import os
+import pkgutil
+import re
+import types
+import typing as typ
+
+import numpy as np
+
+import _signature_comments
+from t3toolbox.backend.base.type_patterns import match_types
+
+ENV = 'T3TOOLBOX_TYPE_TEST_MODE'
+MAX_COMBINATIONS = 64
+_SKIP_MODULES = ('t3toolbox.backend.base.type_patterns',)           # the matcher itself
+_UNDETERMINED = ('do not determine', 'which of', 'depends on the number of axes')
+
+_RECORDS: typ.Dict[typ.Tuple[str, str, str], list] = {}            # (function, outcome, first line) -> [count, example]
+_CALLS: typ.Counter = collections.Counter()                         # function -> calls
+_INPUTS: typ.Dict = {}                                              # (function, key) -> (status, message, ...)
+_JOINT: typ.Dict = {}                                               # (function, key) -> (status, message, unsplit)
+WRAPPED: typ.Dict[str, '_Spec'] = {}                                # function -> its spec
+NOT_REACHED: typ.Dict[str, str] = {}                                # function -> why it was not wrapped
+
+
+class _Spec(typ.NamedTuple):
+    """What the wrapper of one function needs."""
+    name:        str                                                # 'module:qualname'
+    who:         str                                                # the qualname, for the matcher's messages
+    signature:   inspect.Signature
+    inputs:      typ.Dict[str, _signature_comments.Comment]         # parameter -> its read comment
+    returns:     typ.Tuple[_signature_comments.Comment, ...]        # the read comments of the return, by target
+    guards:      typ.Tuple[str, ...]                                # boolean parameters that a guard names
+
+
+###############################################################################
+# Installing the wrappers.
+###############################################################################
+
+def _modules() -> typ.Dict[str, types.ModuleType]:
+    import t3toolbox
+    out = {'t3toolbox': t3toolbox}
+    for info in pkgutil.walk_packages(t3toolbox.__path__, 't3toolbox.'):
+        try:
+            out[info.name] = importlib.import_module(info.name)
+        except Exception as e:                       # noqa: BLE001 (a module that cannot be imported is listed)
+            NOT_REACHED[info.name + ':*'] = 'the module cannot be imported: %s' % e
+    return out
+
+
+def _resolve(module: types.ModuleType, qualname: str):
+    """(the raw attribute: a function, staticmethod, classmethod or property, or another object; its owner)."""
+    owner, parts = module, qualname.split('.')
+    for part in parts[:-1]:
+        owner = owner.__dict__.get(part)
+        if not isinstance(owner, type):
+            return None, None
+    return owner.__dict__.get(parts[-1]), owner
+
+
+def _function_of(raw):
+    if isinstance(raw, (staticmethod, classmethod)):
+        return raw.__func__
+    if isinstance(raw, property):
+        return raw.fget
+    return raw
+
+
+def install(comments: typ.Optional[typ.List[_signature_comments.Comment]] = None) -> None:
+    """Wrap every function of the library with a read comment, everywhere it is held by name."""
+    comments = _signature_comments.read_library() if comments is None else comments
+    by_function = collections.defaultdict(list)
+    for c in comments:
+        if c.cls == 'read':
+            by_function[(c.module, c.function, c.nested)].append(c)
+    modules = _modules()
+    wrappers = {}                                    # id(original) -> wrapper
+    for (module_name, qualname, nested), found in sorted(by_function.items()):
+        name = '%s:%s' % (module_name, qualname)
+        if nested:
+            NOT_REACHED[name] = 'a nested function (a closure, or a scan body)'
+            continue
+        if module_name in _SKIP_MODULES or module_name not in modules:
+            NOT_REACHED[name] = 'the matcher itself' if module_name in _SKIP_MODULES else 'its module was not imported'
+            continue
+        raw, _ = _resolve(modules[module_name], qualname)
+        func = _function_of(raw)
+        if not isinstance(func, types.FunctionType) or func.__code__.co_name != qualname.split('.')[-1] \
+                or not func.__code__.co_filename.endswith(found[0].file):
+            NOT_REACHED[name] = 'the name is bound to %s (a decorator\'s result)' % type(raw).__name__
+            continue
+        wrappers[id(func)] = wrap(func, found)
+    for module in modules.values():                  # every name bound to a wrapped function, classes included
+        for attribute, value in list(vars(module).items()):
+            if id(value) in wrappers and isinstance(value, types.FunctionType):
+                setattr(module, attribute, wrappers[id(value)])
+            elif isinstance(value, type) and value.__module__.startswith('t3toolbox'):
+                _rebind_class(value, wrappers)
+
+
+def _rebind_class(cls: type, wrappers: typ.Dict[int, typ.Callable]) -> None:
+    for attribute, raw in list(vars(cls).items()):
+        func = _function_of(raw)
+        if id(func) not in wrappers or not isinstance(func, types.FunctionType):
+            continue
+        wrapper = wrappers[id(func)]
+        if isinstance(raw, staticmethod):
+            new = staticmethod(wrapper)
+        elif isinstance(raw, classmethod):
+            new = classmethod(wrapper)
+        elif isinstance(raw, property):
+            new = property(wrapper, raw.fset, raw.fdel, raw.__doc__)
+        else:
+            new = wrapper
+        type.__setattr__(cls, attribute, new)
+
+
+###############################################################################
+# The wrapper.
+###############################################################################
+
+def wrap(func: typ.Callable, comments: typ.List[_signature_comments.Comment]) -> typ.Callable:
+    """The wrapper of one function, given its comments (only the read ones are used)."""
+    name = '%s:%s' % (comments[0].module, comments[0].function)
+    comments = [c for c in comments if c.cls == 'read']
+    signature = inspect.signature(func)
+    guards = {g for c in comments for _, r in c.readings for g in re.findall(r'\bif (?:not )?(\w+)', r)}
+    spec = _Spec(name, comments[0].function, signature, {c.target: c for c in comments if c.target[:2] != '->'},
+                 tuple(c for c in comments if c.target[:2] == '->'), tuple(p for p in signature.parameters
+                                                                           if p in guards))
+    WRAPPED[name] = spec
+
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        try:
+            state = _before(spec, args, kwargs)
+        except Exception as e:                       # noqa: BLE001 (the tool never raises)
+            state = None
+            _record(spec, 'not checkable', 'the tool failed: %s: %s' % (type(e).__name__, e), None)
+        try:
+            result = func(*args, **kwargs)
+        except BaseException:
+            _after(spec, state, raised=True)
+            raise
+        _after(spec, state, result=result)
+        return result
+
+    wrapper.__t3toolbox_type_test_mode__ = True
+    return wrapper
+
+
+def _key(value):
+    """What the matcher reads of a value, as a hashable key."""
+    kind = type(value)
+    if kind is tuple or kind is list:
+        return (kind is tuple, tuple(_key(v) for v in value))
+    if value is None or kind in (bool, int, str):
+        return (kind.__name__, value)
+    if isinstance(value, np.generic):
+        return (kind.__name__, value.item() if value.dtype.kind in 'iub' else None)
+    shape = getattr(value, 'shape', None)
+    if isinstance(shape, tuple):
+        values = tuple(value.tolist()) if kind is np.ndarray and value.ndim == 1 and value.dtype.kind in 'iu' \
+            and value.size <= 64 else None
+        return (kind.__name__, shape, getattr(getattr(value, 'dtype', None), 'kind', None), values)
+    return kind.__name__
+
+
+def _combinations(arguments: typ.Dict[str, _signature_comments.Comment],
+                  kind: typ.Optional[str] = None) -> typ.List[typ.Tuple[typ.Optional[str], typ.Dict[str, str]]]:
+    """The ways to read a call's arguments together, one reading each, all of one kind (and of ``kind`` if given):
+    [(the kind or None, {argument: pattern text})]."""
+    names, out = list(arguments), []
+    for choice in itertools.product(*[arguments[n].readings for n in names]):
+        labels = {label for label, _ in choice if label is not None} | ({kind} if kind else set())
+        if len(labels) <= 1:
+            out.append((next(iter(labels), None), {n: text for n, (_, text) in zip(names, choice)}))
+        if len(out) >= MAX_COMBINATIONS:
+            break
+    return out
+
+
+def _match(spec: _Spec, given, arguments) -> typ.Tuple[str, str, typ.Any]:
+    """('fit', '', TypeMatch) | ('refused' | 'open' | 'not checkable', message, None)."""
+    try:
+        return 'fit', '', match_types(spec.who, given=given, **arguments)
+    except SyntaxError as e:
+        return 'not checkable', 'the pattern cannot be used: %s' % e, None
+    except (TypeError, ValueError) as e:
+        message = str(e)
+        first = message.split('\n')[0]
+        if any(word in first for word in _UNDETERMINED):
+            return 'open', message, None
+        return 'refused', message, None
+
+
+def _before(spec: _Spec, args, kwargs):
+    """Bind the call, match its inputs; the state the matching after the call needs."""
+    try:
+        bound = spec.signature.bind(*args, **kwargs)
+    except TypeError as e:
+        return ('unbound', str(e))
+    passed = dict(bound.arguments)
+    bound.apply_defaults()
+    values = bound.arguments
+    given = {name: values[name] for name in spec.guards if type(values.get(name)) is bool}
+    if isinstance(values.get('order'), (tuple, list)) and all(type(n) is int for n in values['order']):
+        given['F'] = tuple(n + 1 for n in values['order'])
+    used = {name: c for name, c in spec.inputs.items() if name in passed and name not in ('self', 'cls')
+            and spec.signature.parameters[name].kind not in (inspect.Parameter.VAR_POSITIONAL,
+                                                             inspect.Parameter.VAR_KEYWORD)}
+    for name, end in (('left_boundary', 'left_open'), ('right_boundary', 'right_open')):
+        if name in values and name not in used:
+            given[end] = values[name] is None
+    kind = values.get('kind') if isinstance(values.get('kind'), str) else None
+    kind = kind if kind in _signature_comments.KINDS else None
+    used = {n: c for n, c in used.items() if _speaks_of(c, kind)}
+    combos = _combinations(used, kind)
+    key = (spec.name, tuple((n, _key(passed[n])) for n in used), tuple((n, _key(v)) for n, v in given.items()))
+    if key not in _INPUTS:
+        results = [_match(spec, given, {n: (passed[n], text) for n, text in combo.items()}) for _, combo in combos]
+        fitting = [k for k, r in enumerate(results) if r[0] == 'fit'] + \
+            [k for k, r in enumerate(results) if r[0] == 'open']          # the combinations that fit, the open after
+        if any(r[0] == 'fit' for r in results) and not spec.returns:
+            s = next(r[2] for r in results if r[0] == 'fit')
+            unsplit = tuple(sorted(name for name in s.sizes if '+' in name))
+            _INPUTS[key] = ('fit', '', fitting, unsplit)
+        elif fitting:
+            _INPUTS[key] = ('fit', '', fitting, None)
+        else:                                        # refused only if every reading is refused
+            worst = next((r for r in results if r[0] != 'refused'), results[0])
+            _INPUTS[key] = (worst[0], worst[1], [], None)
+    return ('bound', key, combos, given, {n: passed[n] for n in used}, kind)
+
+
+def _speaks_of(comment: _signature_comments.Comment, kind: typ.Optional[str]) -> bool:
+    """Whether a comment says something of a call of this kind (None: the call's kind is not known). A comment that
+    states some kinds only says nothing of the others, nor of a call whose kind is not known."""
+    labels = {label for label, _ in comment.readings}
+    if kind is not None:
+        return bool(labels & {None, kind})
+    return labels <= {None} or set(_signature_comments.KINDS) <= labels
+
+
+def _element(value, target: str):
+    """The part of a returned value a return comment describes: '->' the whole, '->[0][1]' an element."""
+    for index in target[2:].strip('[]').split('][') if target != '->' else ():
+        if not isinstance(value, (tuple, list)) or int(index) >= len(value):
+            raise LookupError('the return has no element %s' % target[2:])
+        value = value[int(index)]
+    return value
+
+
+def _after(spec: _Spec, state, raised: bool = False, result=None) -> None:
+    try:
+        _CALLS[spec.name] += 1
+        if state is None:
+            return
+        if state[0] == 'unbound':
+            _record(spec, 'not checkable', 'the call does not bind: %s' % state[1], None)
+            return
+        _, key, combos, given, values, kind = state
+        if not values and not spec.returns:
+            _record(spec, 'nothing to check', '', None)    # only defaults met the commented parameters
+            return
+        status, message, fitting, unsplit = _INPUTS[key]
+        example = lambda: {'inputs': {n: _describe(v) for n, v in values.items()}}   # noqa: E731
+        if status == 'not checkable':
+            _record(spec, status, message, example)
+        elif status == 'refused':
+            _record(spec, 'refused, raised' if raised else 'refused, returned', message, example)
+        elif raised:
+            _record(spec, 'raised', '', None)
+        elif isinstance(result, types.GeneratorType):
+            _record(spec, 'not checkable', 'the function returns a generator', None)
+        elif unsplit is not None:                    # no return is commented: the inputs decide
+            _record(spec, 'fit', '', None)
+            if unsplit:
+                _record(spec, 'unsplit', ', '.join(unsplit), example)
+        else:
+            _check_returns(spec, key, combos, given, values, fitting, result, kind)
+    except Exception as e:                           # noqa: BLE001 (the tool never raises)
+        _record(spec, 'not checkable', 'the tool failed: %s: %s' % (type(e).__name__, e), None)
+
+
+def _check_returns(spec, key, combos, given, values, fitting, result, kind) -> None:
+    returns = {}
+    for c in spec.returns:
+        if not _speaks_of(c, kind):
+            continue
+        try:
+            returns[c.target] = (_element(result, c.target), c)
+        except LookupError as e:
+            _record(spec, 'returns refused', '%s: %s' % (spec.who, e), lambda: {'returned': _describe(result)})
+            return
+    if not returns and not values:
+        _record(spec, 'nothing to check', '', None)        # the comments state other kinds only
+        return
+    joint_key = (key, tuple((t, _key(v)) for t, (v, _) in returns.items()))
+    if joint_key not in _JOINT:
+        out = ('not checkable', 'the inputs leave a count undetermined, and no return is commented', ())
+        readings = {'returned' + t[2:]: c for t, (_, c) in returns.items()}
+        for k in fitting:                            # refused only if every reading is refused
+            label, inputs = combos[k]
+            for _, extra in _combinations(readings, label or kind) if readings else [(None, {})]:
+                arguments = {n: (values[n], text) for n, text in inputs.items()}
+                arguments.update({n: (returns['->' + n[8:]][0], text) for n, text in extra.items()})
+                status, message, s = _match(spec, given, arguments)
+                if status == 'fit':
+                    out = ('fit', '', tuple(sorted(name for name in s.sizes if '+' in name)))
+                    break
+                if status != 'refused' or out[0] != 'not checkable' or out[1].startswith('the inputs leave'):
+                    out = ('returns refused' if status == 'refused' else 'not checkable', message, ())
+            if out[0] == 'fit':
+                break
+        _JOINT[joint_key] = out
+    status, message, unsplit = _JOINT[joint_key]
+    example = lambda: {'inputs': {n: _describe(v) for n, v in values.items()},          # noqa: E731
+                       'returned': {t: _describe(v) for t, (v, _) in returns.items()}}
+    _record(spec, status, message, example if status != 'fit' else None)
+    if unsplit:
+        _record(spec, 'unsplit', ', '.join(unsplit), example)
+
+
+def _describe(value, depth: int = 0) -> str:
+    """A short description of a value: its container and shapes."""
+    if isinstance(value, (tuple, list)):
+        inner = ', '.join(_describe(v, depth + 1) for v in value[:6]) + (', ...' if len(value) > 6 else '')
+        return ('(%s)' if isinstance(value, tuple) else '[%s]') % inner if depth < 3 else '%s of %d' % (
+            type(value).__name__, len(value))
+    shape = getattr(value, 'shape', None)
+    if isinstance(shape, tuple):
+        return '%s%s %s' % ('' if type(value) is np.ndarray else type(value).__name__ + ' ', shape,
+                            getattr(value, 'dtype', ''))
+    return repr(value)[:40] if value is None or isinstance(value, (bool, int, float, str)) else type(value).__name__
+
+
+def _record(spec: _Spec, outcome: str, message: str, example) -> None:
+    key = (spec.name, outcome, message.split('\n')[0][:300])
+    entry = _RECORDS.get(key)
+    if entry is None:
+        details = example() if example is not None else {}
+        details['message'] = message[:2000]
+        _RECORDS[key] = [1, details]
+    else:
+        entry[0] += 1
+
+
+###############################################################################
+# The records.
+###############################################################################
+
+def write_records(folder: str) -> str:
+    """Write this process's records to ``folder``; returns the file's path."""
+    os.makedirs(folder, exist_ok=True)
+    worker = os.environ.get('PYTEST_XDIST_WORKER', 'main')
+    path = os.path.join(folder, 'records_%s.json' % worker)
+    with open(path, 'w') as f:
+        json.dump({'worker': worker,
+                   'calls': dict(_CALLS),
+                   'wrapped': sorted(WRAPPED),
+                   'not_reached': NOT_REACHED,
+                   'records': [{'function': fn, 'outcome': outcome, 'first_line': first, 'count': count,
+                                'example': example}
+                               for (fn, outcome, first), (count, example) in sorted(_RECORDS.items())]}, f, indent=0)
+    return path
