@@ -255,3 +255,17 @@ block, exact shape, what the library's scaling and equalization build) and a ful
   edited with his permission.
 - **`t3_scale` with one scale per stack element** (`s` of shape `C+(1, 1)`) works and is right, undocumented. An
   implementer had narrowed `s` to a number; that was undone. It stays accepted and unparsed.
+
+## Were the two undone narrowings over-reaches? (2026-12-15, open; to discuss at the next convenience)
+
+He questions the undoing, not the narrowing. In his words: "xcat is a low level helper function, so it's use can be
+fairly judged by use within the library (this is the case for everything in common.py). If no library
+functionality uses xcat to join cores of different axes, we can safely disallow it." And the larger point:
+"Historically we have been overly broad in what functions we make public, which is making these decisions more
+difficult. At the next convenience, let's pause and think about this. Maybe we can close up some of the functions
+that are not intended for the user."
+
+- `xcat`'s four call sites (all in `t3_orthogonalization.py`) join Tucker cores with Tucker cores and TT cores with
+  TT cores. So by his test it may refuse arrays with different numbers of axes. Not changed yet.
+- B4a runs under the cautious instruction (an input that works and has a meaning is not refused); its lists are read
+  again once the question of what is public is settled.
