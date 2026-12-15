@@ -409,8 +409,8 @@ for expr in ['x + y', 'x + x.to_dense().T', 'x * x.to_dense().T', 'xs + x']:
 x + y -> ValueError: TuckerTensorTrain.__add__: other.tucker_cores[2] and self.tucker_cores[2] disagree on N[2].
     other.tucker_cores[2]  has shape (2, 13)  so N[2] = 13   [len=d, elm_shape=C+(n_other[i], N[i])]
     self.tucker_cores[2]   has shape (2, 12)  so N[2] = 12   [len=d, elm_shape=C+(n[i], N[i])]
-x + x.to_dense().T -> ValueError: TuckerTensorTrain.__add__: other is an array of shape (12, 11, 10); an array added to this T3 has its stack and its shape, C+(N[0],...,N[d-1]) = (10, 11, 12).
-x * x.to_dense().T -> ValueError: TuckerTensorTrain.__mul__: other is an array of shape (12, 11, 10); an array multiplied with this T3 has its stack and its shape, C+(N[0],...,N[d-1]) = (10, 11, 12).
+x + x.to_dense().T -> ValueError: TuckerTensorTrain.__add__: other is an array of shape (12, 11, 10); an array added to this T3 has shape () (a number), C = () (one number per stack element) or C+(N[0],...,N[d-1]) = (10, 11, 12) (a dense tensor).
+x * x.to_dense().T -> ValueError: TuckerTensorTrain.__mul__: other is an array of shape (12, 11, 10); an array multiplied with this T3 has shape () (a number), C = () (one number per stack element) or C+(N[0],...,N[d-1]) = (10, 11, 12) (a dense tensor).
 xs + x -> ValueError: TuckerTensorTrain.__add__: other.tucker_cores[0] and self.tucker_cores[0] disagree on the number of axes of C.
     other.tucker_cores[0]  has shape (3, 10)     so the number of axes of C = 0   [len=d, elm_shape=C+(n_other[i], N[i])]
     self.tucker_cores[0]   has shape (4, 3, 10)  so the number of axes of C = 1   [len=d, elm_shape=C+(n[i], N[i])]

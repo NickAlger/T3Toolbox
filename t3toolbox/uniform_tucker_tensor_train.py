@@ -766,26 +766,43 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
 
     # ----------------------------------------------------------------- linear algebra
     def __mul__(self, s) -> 'UniformTuckerTensorTrain':
-        """Scale by a scalar. (Scalar-only: the elementwise/Hadamard product of two trains is a ragged
-        operation -- convert with ``.to_t3()`` and use ragged ``*``.)"""
+        """Scale by a number, or each tensor of a stack by its own number. (Numbers only: the
+        elementwise/Hadamard product of two trains is a ragged operation -- convert with ``.to_t3()`` and use
+        ragged ``*``.)
+
+        A stack of numbers (shape ``stack_shape``) lines up with the stack axes: tensor ``c`` is scaled by
+        ``s[c]``, which is not numpy's alignment of ``x.to_dense() * s``.
+
+        >>> import numpy as np
+        >>> import t3toolbox.tucker_tensor_train as t3
+        >>> import t3toolbox.uniform_tucker_tensor_train as ut3
+        >>> np.random.seed(0)
+        >>> x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1),
+        ...                                                                     stack_shape=(3,)))
+        >>> s = np.array([2.0, -1.0, 0.5])
+        >>> print(np.allclose((x * s).to_dense(), s[:, None, None, None] * x.to_dense()))
+        True
+        """
         cv._refuse_tensor_arithmetic(s, 'x * v')
         t3._refuse_other_layer('UniformTuckerTensorTrain.__mul__', self, s)
-        if isinstance(s, UniformTuckerTensorTrain) or np.ndim(s) != 0:
+        if isinstance(s, UniformTuckerTensorTrain) or np.shape(s) not in ((), self.stack_shape):
             raise TypeError(
-                'UniformTuckerTensorTrain.__mul__ takes a SCALAR (got %s). The elementwise product of '
-                'two trains is not implemented on the uniform layer: convert with .to_t3() and use the '
-                'ragged * (its result generally needs re-padding anyway -- ranks multiply).'
-                % type(s).__name__)
+                'UniformTuckerTensorTrain.__mul__ takes a number, or one per stack element (shape stack_shape = '
+                '%s); got %s of shape %s. The elementwise product of two trains or with a dense tensor is not '
+                'implemented on the uniform layer: convert with .to_t3() and use the ragged * (its result generally '
+                'needs re-padding anyway -- ranks multiply).' % (self.stack_shape, type(s).__name__, np.shape(s)))
         return _from_data(ut3_linalg.ut3_scale(self.data, s))
 
     __rmul__ = __mul__
+    __array_ufunc__ = None  # an array on the left, s * x, defers to __rmul__ and is not broadcast by numpy
 
     def __truediv__(self, s) -> 'UniformTuckerTensorTrain':
-        """Scale by ``1/s`` (scalar only; the ``__mul__`` guard rejects the rest)."""
+        """Scale by ``1/s``: a number, or one per stack element, lined up with the stack axes as in
+        :py:meth:`__mul__`."""
         t3._refuse_other_layer('UniformTuckerTensorTrain.__truediv__', self, s)
-        if np.ndim(s) != 0:
-            raise TypeError('UniformTuckerTensorTrain.__truediv__ takes a SCALAR divisor; got %s'
-                            % type(s).__name__)
+        if np.shape(s) not in ((), self.stack_shape):
+            raise TypeError('UniformTuckerTensorTrain.__truediv__ takes a number, or one per stack element (shape '
+                            'stack_shape = %s); got %s of shape %s' % (self.stack_shape, type(s).__name__, np.shape(s)))
         return self * (1.0 / s)
 
     def allclose(

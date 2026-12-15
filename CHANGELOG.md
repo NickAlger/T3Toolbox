@@ -131,6 +131,15 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Fixed
 
+- **A stack of scalars scales or shifts each T3 of a stack.** `x * s`, `s * x`, `x / s`, `x + s` and `x - s` on a
+  stacked `TuckerTensorTrain`, `x * s`, `s * x` and `x / s` on a `UniformTuckerTensorTrain`, and the backend
+  `t3_scale`, `t3_plus_scalar` and `ut3_scale` take `s` of shape `()` or of the stack shape `C`; a stack lines up
+  with the stack axes (`(x * s).to_dense() == s[:, None, None, None] * x.to_dense()` for one stack axis and three
+  modes). An `s` of shape `C` used to raise numpy's broadcasting error, or, where the stack's size equalled the
+  last mode's (the padded mode width on the uniform layer), to return a wrong tensor silently. An `s` of shape
+  `C+(1, 1)` is refused. With a numpy array on the left, `s * x` used to return an object array of T3s; the two
+  classes now opt out of numpy's operators (`__array_ufunc__ = None`), so it is `x * s`, and `X * x` with a dense
+  `X` is the dense product.
 - **Converting to the uniform layout no longer truncates.** `UniformTuckerTensorTrain.from_t3(x, n=, r=)` (and the
   backend `t3_to_ut3`, which also took `N=`) sliced the cores when a padded size was below the ranks, silently
   returning another tensor. Every ragged-to-uniform converter that takes padded sizes (`from_t3`, `from_t3weights`,

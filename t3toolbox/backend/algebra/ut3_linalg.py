@@ -23,6 +23,7 @@ import t3toolbox.backend.algebra.t3_operations as t3_operations
 import t3toolbox.backend.algebra.t3_linalg as t3_linalg
 import t3toolbox.backend.base.contractions as contractions
 from t3toolbox.backend.base.common import *
+from t3toolbox.backend.base.type_patterns import match_types
 
 if jax_available:          # the custom_jvp rules below need jax itself, not only jnp
     import jax
@@ -50,13 +51,23 @@ __all__ = [
 UT3Data = typ.Tuple[NDArray, NDArray, typ.Tuple[int, ...], typ.Tuple[NDArray, NDArray]]
 
 
-def ut3_scale(x: UT3Data, s) -> UT3Data:  # z = s * x
-    """Scale a uniform Tucker tensor train by a scalar (scales the last Tucker supercore slice; shape and
-    masks unchanged)."""
+def ut3_scale(
+        x:  UT3Data,  # a uniform T3, as UniformTuckerTensorTrain.data holds it
+        s,            # shape=() | shape=C
+) -> UT3Data:         # s * x, with x's shape and masks
+    """Scale a uniform Tucker tensor train by a number, or each tensor of a stack by its own number (scales the
+    last Tucker supercore slice; shape and masks unchanged).
+
+    A stack of numbers (shape ``C``) lines up with the stack axes, as in
+    :py:func:`~t3toolbox.backend.algebra.t3_linalg.t3_scale`: tensor ``c`` is scaled by ``s[c]``.
+    """
+    tk, tt, shape, masks = x
+    p = match_types('ut3_scale', tucker_supercore=(tk, 'uniform, len=d, elm_shape=C+(n[i], N[i])'),
+                    s=(s, 'shape=() | shape=C'))
+    s_C11 = s if p.took['s'] == 'shape=()' else s[..., None, None]  # a stack of numbers, against a core's two axes
     use_jax = tree_contains_jax(x[:2])
     xnp, _, _ = get_backend(True, use_jax)
-    tk, tt, shape, masks = x
-    scaled = xnp.concatenate([tk[:-1], s * tk[-1:]], axis=0)
+    scaled = xnp.concatenate([tk[:-1], s_C11 * tk[-1:]], axis=0)
     return scaled, tt, shape, masks
 
 

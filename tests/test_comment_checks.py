@@ -331,10 +331,6 @@ class TestCallAgainstComment(unittest.TestCase):
         't3toolbox.backend.base.linalg:pad_safe_pinned_completion pinned_mask': 'as pad_safe_svd row_mask',
         't3toolbox.backend.base.linalg:pad_safe_pinned_completion seed_mask': 'as pinned_mask',
         't3toolbox.backend.base.linalg:pad_safe_pinned_completion row_mask': 'as pinned_mask',
-        't3toolbox.backend.algebra.t3_linalg:t3_scale s':
-            'a number, or one per stack element as an array of shape C+(1, 1), which broadcasts against a core: the '
-            'language does not tell () from C+(1, 1) (neither is the other with more leading groups)',
-        't3toolbox.backend.algebra.t3_linalg:t3_plus_scalar s': 'as t3_scale',
     }
 
     def check(self, source):

@@ -117,6 +117,8 @@ C. Related, from the same review: in float32 (jax without x64) `allclose` with i
 9. Stacked `xs * np.array([2., 3.])` (one scalar per stack element) raises: the frontend wants a
    dense array of shape `stack_shape + shape`. The backend `t3_scale(xs.data, s[:, None, None])`
    does scale per element, by broadcasting, undocumented.
+   *Closed (matcher arc, 2026-12-15):* `s` of shape `()` or `C` on both layers (`*`, `/`, ragged `+`, `-`;
+   `t3_scale`, `t3_plus_scalar`, `ut3_scale`), lined up with the stack axes; `s[:, None, None]` is refused.
 
 ## Rounding
 

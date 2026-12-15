@@ -1990,12 +1990,17 @@ class TuckerTensorTrain(common.ExplicitEquality):
         - ``TuckerTensorTrain + scalar -> TuckerTensorTrain``
             (self + other).to_dense() = self.to_dense() + other * np.ones(self.stack_shape + self.shape)
 
+        - ``TuckerTensorTrain + stack of scalars -> TuckerTensorTrain``
+            each tensor of the stack plus its own number, as in :py:meth:`__mul__`
+
         Parameters
         ----------
         other: TuckerTensorTrain or NDArray or scalar
             Other tensor or scalar to add to this TuckerTensorTrain.
             If ``other`` is TuckerTensorTrain, requires ``other.shape=self.shape`` and ``other.stack_shape=self.stack_shape``.
-            If ``other`` is NDArray, requires ``other.shape=self.stack_shape+self.shape``.
+            If ``other`` is NDArray, requires ``other.shape=self.stack_shape+self.shape`` (a dense tensor), or
+            ``other.shape=self.stack_shape`` (one scalar per stack element, lined up with the stack axes), or
+            ``other.shape=()``.
 
         Returns
         -------
@@ -2064,13 +2069,14 @@ class TuckerTensorTrain(common.ExplicitEquality):
             return TuckerTensorTrain(*ragged_linalg.t3_add(self.data, other.data))
 
         elif common.is_ndarray(other):
-            if other.shape == (): # scalar "array"
+            if other.shape in ((), self.stack_shape): # a number, or one per stack element
                 return TuckerTensorTrain(*ragged_linalg.t3_plus_scalar(self.data, other))
 
             if other.shape != self.stack_shape + self.shape:
                 raise ValueError('TuckerTensorTrain.__add__: other is an array of shape %s; an array added to this T3 '
-                                 'has its stack and its shape, C+(N[0],...,N[d-1]) = %s.'
-                                 % (other.shape, self.stack_shape + self.shape))
+                                 'has shape () (a number), C = %s (one number per stack element) or '
+                                 'C+(N[0],...,N[d-1]) = %s (a dense tensor).'
+                                 % (other.shape, self.stack_shape, self.stack_shape + self.shape))
             return self.to_dense() + other
 
         else: # assume other is a scalar
@@ -2099,12 +2105,17 @@ class TuckerTensorTrain(common.ExplicitEquality):
         - ``TuckerTensorTrain * scalar -> TuckerTensorTrain``
             (self * other).to_dense() = self.to_dense() * other
 
+        - ``TuckerTensorTrain * stack of scalars -> TuckerTensorTrain``
+            each tensor of the stack times its own number (example below)
+
         Parameters
         ----------
         other: TuckerTensorTrain or NDArray or scalar
             Other tensor or scalar to be multiplied this TuckerTensorTrain with.
             If ``other`` is TuckerTensorTrain, requires ``other.shape=self.shape`` and ``other.stack_shape=self.stack_shape``.
-            If ``other`` is NDArray, requires ``other.shape=self.stack_shape+self.shape``.
+            If ``other`` is NDArray, requires ``other.shape=self.stack_shape+self.shape`` (a dense tensor), or
+            ``other.shape=self.stack_shape`` (one scalar per stack element), or ``other.shape=()``.
+            A stack of scalars lines up with the stack axes, which is not numpy's alignment of ``self.to_dense() * other``.
 
         Returns
         -------
@@ -2142,6 +2153,14 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> import numpy as np
         >>> import t3toolbox.tucker_tensor_train as t3
         >>> np.random.seed(0)
+        >>> x = t3.TuckerTensorTrain.randn((14, 15, 16), (4, 5, 6), (1, 3, 2, 1), stack_shape=(3,))
+        >>> s = np.array([2.0, -1.0, 0.5])                # one scalar per stack element
+        >>> print(np.allclose((x * s).to_dense(), s[:, None, None, None] * x.to_dense()))
+        True
+
+        >>> import numpy as np
+        >>> import t3toolbox.tucker_tensor_train as t3
+        >>> np.random.seed(0)
         >>> x = t3.TuckerTensorTrain.randn((14, 15, 16), (4, 5, 6), (1, 3, 2, 1), stack_shape=(2, 3))
         >>> y = np.random.randn(*(x.stack_shape + x.shape))
         >>> xy = x * y                                    # T3 * ndarray -> dense ndarray (elementwise product)
@@ -2166,13 +2185,14 @@ class TuckerTensorTrain(common.ExplicitEquality):
         cv._refuse_tensor_arithmetic(other, 'x * v')
         _refuse_other_layer('TuckerTensorTrain.__mul__', self, other)
         if common.is_ndarray(other):
-            if other.shape == ():
+            if other.shape in ((), self.stack_shape):   # a number, or one per stack element
                 return TuckerTensorTrain(*ragged_linalg.t3_scale(self.data, other))
             else:
                 if other.shape != self.stack_shape + self.shape:
                     raise ValueError('TuckerTensorTrain.__mul__: other is an array of shape %s; an array multiplied '
-                                     'with this T3 has its stack and its shape, C+(N[0],...,N[d-1]) = %s.'
-                                     % (other.shape, self.stack_shape + self.shape))
+                                     'with this T3 has shape () (a number), C = %s (one number per stack element) '
+                                     'or C+(N[0],...,N[d-1]) = %s (a dense tensor).'
+                                     % (other.shape, self.stack_shape, self.stack_shape + self.shape))
                 return self.to_dense() * other
 
         elif isinstance(other, TuckerTensorTrain):
@@ -2257,17 +2277,19 @@ class TuckerTensorTrain(common.ExplicitEquality):
         return TuckerTensorTrain(*backend(self.data, other.data, **kw))
 
     __rmul__ = __mul__      # scalar * x == x * scalar (elementwise * commutes)
+    __array_ufunc__ = None  # an array on the left, s * x, defers to __rmul__ and is not broadcast by numpy
 
     def __truediv__(
             self,
-            s,  # scalar divisor
+            s,  # shape=() | shape=C
     ) -> 'TuckerTensorTrain':
-        """Scale by ``1/s`` (scalar only) -- ``x / 2 == x * 0.5``. For elementwise division by a
-        tensor there is no T3 operation (ranks are unbounded); go dense."""
+        """Scale by ``1/s`` -- ``x / 2 == x * 0.5``; a stack of divisors (shape ``C``) lines up with the stack axes,
+        as in :py:meth:`__mul__`. For elementwise division by a tensor there is no T3 operation (ranks are
+        unbounded); go dense."""
         _refuse_other_layer('TuckerTensorTrain.__truediv__', self, s)
-        if np.ndim(s) != 0:
-            raise TypeError('TuckerTensorTrain.__truediv__ takes a SCALAR divisor; got %s'
-                            % type(s).__name__)
+        if np.shape(s) not in ((), self.stack_shape):
+            raise TypeError('TuckerTensorTrain.__truediv__ takes a number, or one per stack element (shape C = %s); '
+                            'got %s of shape %s' % (self.stack_shape, type(s).__name__, np.shape(s)))
         return self * (1.0 / s)
 
     def allclose(
@@ -2367,7 +2389,9 @@ class TuckerTensorTrain(common.ExplicitEquality):
         other: TuckerTensorTrain or NDArray or scalar
             Other tensor or scalar to be subtracted from this TuckerTensorTrain.
             If ``other`` is TuckerTensorTrain, requires ``other.shape=self.shape`` and ``other.stack_shape=self.stack_shape``.
-            If ``other`` is NDArray, requires ``other.shape=self.stack_shape+self.shape``.
+            If ``other`` is NDArray, requires ``other.shape=self.stack_shape+self.shape`` (a dense tensor), or
+            ``other.shape=self.stack_shape`` (one scalar per stack element, lined up with the stack axes), or
+            ``other.shape=()``.
 
         Returns
         -------

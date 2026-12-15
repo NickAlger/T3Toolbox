@@ -169,18 +169,24 @@ def t3_sum_stack(
 def t3_scale(
         x:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
                                                                        #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
-        s,                                                            # shape=(); a number
+        s,                                                            # shape=() | shape=C
 ) -> typ.Tuple[
     typ.Tuple[NDArray, ...],  # tucker_cores: len=d, elm_shape=C+(n[i], N[i]); the last one times s
     typ.Tuple[NDArray, ...],  # tt_cores:     len=d, elm_shape=C+(r[i], n[i], r[i+1]); copies
 ]:
-    """Multipy a Tucker tensor train by a scaling factor.
+    """Multiply a Tucker tensor train by a number, or each tensor of a stack by its own number.
+
+    A number ``s`` (shape ``()``) scales every tensor of the stack. A stack of numbers (shape ``C``) lines up with
+    the stack axes: tensor ``c`` is scaled by ``s[c]``. For one stack axis and three modes,
+    ``t3_to_dense(t3_scale(x, s))`` is ``s[:, None, None, None] * t3_to_dense(x)``, which is not numpy's alignment
+    of ``t3_to_dense(x) * s``.
     """
-    match_types('t3_scale', x=(x, T3))
+    p = match_types('t3_scale', x=(x, T3), s=(s, 'shape=() | shape=C'))
+    s_C11 = s if p.took['s'] == 'shape=()' else s[..., None, None]  # a stack of numbers, against a core's two axes
     tucker_cores, tt_cores = x
 
     scaled_tucker_cores = [B.copy() for B in tucker_cores]
-    scaled_tucker_cores[-1] = scaled_tucker_cores[-1] * s
+    scaled_tucker_cores[-1] = scaled_tucker_cores[-1] * s_C11
 
     copied_tt_cores = [G.copy() for G in tt_cores]
 
@@ -647,13 +653,18 @@ def t3m_swap(
 def t3_plus_scalar(
         x:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
                                                                        #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
-        s,                                                            # shape=(); a number
+        s,                                                            # shape=() | shape=C
 ) -> typ.Tuple[
     typ.Tuple[NDArray, ...],  # tucker_cores: len=d, elm_shape=C+(m[i], N[i]); m[i] = n[i] + 1
     typ.Tuple[NDArray, ...],  # tt_cores:     len=d, elm_shape=C+(q[i], m[i], q[i+1]); q[i] = r[i] + 1
 ]:
-    """Add a scalar to a Tucker tensor train: ``(x + s).to_dense() == x.to_dense() + s``."""
-    p = match_types('t3_plus_scalar', x=(x, T3))
+    """Add a number to every entry of a Tucker tensor train, or to each tensor of a stack its own number.
+
+    A number ``s`` (shape ``()``) is added to every tensor of the stack; a stack of numbers (shape ``C``) lines up
+    with the stack axes, as in :py:func:`t3_scale`: for one stack axis and three modes,
+    ``t3_to_dense(t3_plus_scalar(x, s))`` is ``t3_to_dense(x) + s[:, None, None, None]``.
+    """
+    p = match_types('t3_plus_scalar', x=(x, T3), s=(s, 'shape=() | shape=C'))
     use_jax = tree_contains_jax(x)
 
     y0 = t3_constructors.t3_ones(p['N'], p['C'], use_jax=use_jax)
