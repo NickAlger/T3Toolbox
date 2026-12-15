@@ -1,0 +1,266 @@
+
+==============================================================================================================
+1. t3_zeros: integer arguments that carry sizes
+==============================================================================================================
+  match_types('t3_zeros', shape=(shape, MODE_SIZES), tucker_ranks=(tucker_ranks, TUCKER_RANKS),
+              tt_ranks=(tt_ranks, TT_RANKS), stack_shape=(stack_shape, 'value=C'))
+  MODE_SIZES = value=(N[0],...,N[d-1]);  TUCKER_RANKS = value=(n[0],...,n[d-1]);  TT_RANKS = value=(r[0],...,r[d])
+    deduced: d = 3,  C = (2,),  N = (10, 11, 12),  n = (3, 4, 5),  r = (1, 2, 6, 1)
+    (stack_shape was the list [2]: a sequence in, a tuple out)
+
+  refused (ValueError): tucker_ranks one short (today: a T3 with a mode dropped)
+    ValueError: t3_zeros: tucker_ranks and shape disagree on d.
+        tucker_ranks  has the value (3, 4)        so d = 2   [value=(n[0],...,n[d-1])]
+        shape         has the value (10, 11, 12)  so d = 3   [value=(N[0],...,N[d-1])]
+
+  refused (ValueError): shape one short (today: 2 Tucker cores and 3 TT cores)
+    ValueError: t3_zeros: tucker_ranks and shape disagree on d.
+        tucker_ranks  has the value (3, 4, 5)  so d = 3   [value=(n[0],...,n[d-1])]
+        shape         has the value (10, 11)   so d = 2   [value=(N[0],...,N[d-1])]
+
+  refused (ValueError): tt_ranks one short (today: an IndexError)
+    ValueError: t3_zeros: tt_ranks and shape disagree on d.
+        tt_ranks  has the value (1, 2, 6)     so d = 2   [value=(r[0],...,r[d])]
+        shape     has the value (10, 11, 12)  so d = 3   [value=(N[0],...,N[d-1])]
+
+  refused (ValueError): tt_ranks one long (today: ignored)
+    ValueError: t3_zeros: tt_ranks and shape disagree on d.
+        tt_ranks  has the value (1, 2, 6, 1, 1)  so d = 4   [value=(r[0],...,r[d])]
+        shape     has the value (10, 11, 12)     so d = 3   [value=(N[0],...,N[d-1])]
+
+==============================================================================================================
+2. left_svd: one array over any leading axes
+==============================================================================================================
+  match_types('left_svd', G0_i_a_j=(G0_i_a_j, 'shape=stack+(i, a, j)'))        G0_i_a_j.shape = (2, 3, 4, 5, 6)
+    deduced: stack = (2, 3),  i = 4,  a = 5,  j = 6
+  the returns of the real left_svd, against the return comments (the kept rank x is bound by them):
+    deduced: stack = (2, 3),  i = 4,  a = 5,  j = 6,  x = 6
+
+  refused (ValueError): a matrix
+    ValueError: left_svd: G0_i_a_j has shape (4, 5): the wrong number of axes for its pattern  [shape=stack+(i, a, j)]
+
+  refused (TypeError): a list of arrays
+    TypeError: left_svd: G0_i_a_j must be one array; got a list of 2  [shape=stack+(i, a, j)]
+
+==============================================================================================================
+3. nu_step: a body that is one jet_contract (no match_types call; its comments stay)
+==============================================================================================================
+  The comments, as they read after the arc, parsed with type_pattern:
+    nu_PWKCb   name='the carry'  body=shape=F+W+K+C+(rb,)  note=None
+    G_Caib     name='a TT core'  body=shape=C+(ra, n, rb)  note=None
+    xi_PWCi    name='the leaf of site i'  body=shape=F_leaf+~W+C+(n,)  note='F_leaf = min(F_in, F)'
+    return     name=None  body=shape=F+W+K+C+(ra,)  note=None
+
+  The values the step is handed are read from the parse of its caller, the function that takes x and ww:
+  match_types('t3_apply', x=(x, T3), ww=(ww, INPUT_JETS), given={'F': F})
+    deduced: d = 3,  F = (3,),  F_in = ((2,), (2,), (2,)),  W = (7,),  C = (2,),  n = (3, 4, 5),  r = (1, 2, 6, 1)
+    tags:    {'form': 'ragged'}
+    so at site i = 1 the step has: C = (2,), (ra, n, rb) = (r[i], n[i], r[i+1]) = (2, 4, 6), W = (7,), F = (3,), F_leaf = (2,)
+
+  refused (ValueError): input jets on other mode sizes than the T3
+    ValueError: t3_apply: ww[2] and x.tucker_cores[2] disagree on N[2].
+        ww[2]              has shape (2, 7, 13)  so N[2] = 13   [input jets: P⊗V_i, ragged or uniform, len=d, elm_shape=F_in[i]+W+(N[i],)]
+        x.tucker_cores[2]  has shape (2, 5, 12)  so N[2] = 12   [len=d, elm_shape=C+(n[i], N[i])]
+
+==============================================================================================================
+4. tt_zipper_left_to_right: two chains, a boundary, two forms
+==============================================================================================================
+  match_types('tt_zipper_left_to_right', coresA=(coresA, 'ragged or uniform, len=d, elm_shape=K+C+(rA[i], n[i], rA[i+1])'),
+              coresB=(coresB, 'ragged or uniform, len=d, elm_shape=C+(rB[i], n[i], rB[i+1])'),
+              left_boundary=(left_boundary, "'ones' | None | (r,) | C+(r,)"), start=(start, 'None | shape=K+C+(rA[0], rB[0])'))
+  chain A at K+C = (6, 2), chain B at C = (2,); left_boundary a vector per stack element:
+    deduced: d = 3,  K = (6,),  C = (2,),  n = (3, 4, 5),  rA = (2, 4, 3, 1),  rB = (2, 2, 6, 1),  r = 2
+    tags:    {'left_open': False, 'form': 'ragged'}
+    took:    {'start': 'None', 'left_boundary': 'shape=C+(r,)'}
+    the note "None or a vector needs rA[0] = rB[0]" is one line on this result: True
+  both chains as supercores (the uniform form), the left end open:
+    deduced: d = 3,  K = (6,),  C = (2,)
+    tags:    {'left_open': True, 'form': 'uniform'}
+    took:    {'left_boundary': 'None', 'start': 'None'}
+    pads:    {'coresA': {'rA': 4, 'n': 5}, 'coresB': {'rB': 6, 'n': 5}}
+
+  refused (TypeError): a tuple of cores for A and a supercore for B (45 calls do this today: ut3_linalg.py:465)
+    TypeError: tt_zipper_left_to_right: coresA is ragged and coresB is uniform: the arguments that say "ragged or uniform" take one form in one call (a sequence of arrays is ragged, one array is uniform)
+
+  refused (ValueError): chains that disagree on a Tucker rank
+    ValueError: tt_zipper_left_to_right: coresB[1] and coresA[1] disagree on n[1].
+        coresB[1]  has shape (2, 2, 7, 6)     so n[1] = 7   [ragged or uniform, len=d, elm_shape=C+(rB[i], n[i], rB[i+1])]
+        coresA[1]  has shape (6, 2, 4, 4, 3)  so n[1] = 4   [ragged or uniform, len=d, elm_shape=K+C+(rA[i], n[i], rA[i+1])]
+
+==============================================================================================================
+5. tv_retract: a frame, centers, coordinates
+==============================================================================================================
+  match_types('tv_retract', frame=(frame, FRAME), centers=(centers, CENTERS),
+              coordinates=(coordinates, COORDINATES))
+  FRAME       = (down, up, left, right), each len=d, elm_shapes C+(nD[i], N[i]), C+(rL[i], nU[i], rR[i+1]), C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])
+  CENTERS     = (Vc, Hc), each len=d, elm_shapes C+(nU[i], N[i]), C+(rL[i], nD[i], rR[i+1])
+  COORDINATES = (V, H), each len=d, elm_shapes K+C+(nU[i], N[i]), K+C+(rL[i], nD[i], rR[i+1])
+    deduced: d = 3,  K = (7,),  C = (2,),  N = (10, 11, 12),  nD = (3, 4, 5),  nU = (2, 4, 5),  rL = (1, 2, 6, 1),  rR = (1, 2, 5, 1)
+    the point's TT ranks, written out (no derived family): s['rL'][:d] + (s['rR'][d],) = (1, 2, 6, 1)
+
+  refused (ValueError): coordinates whose stack does not end in the frame's
+    ValueError: tv_retract: coordinates.V[0] and frame.down[0] disagree on C.
+        coordinates.V[0]  has shape (7, 3, 2, 10)  so C = (3,)   [len=d, elm_shape=K+C+(nU[i], N[i])]
+        frame.down[0]     has shape (2, 3, 10)     so C = (2,)   [len=d, elm_shape=C+(nD[i], N[i])]
+
+  refused (ValueError): the parts of the frame out of order
+    ValueError: tv_retract: frame.left[0] and frame.down[0] disagree on nD[0].
+        frame.left[0]  has shape (2, 1, 2, 2)  so nD[0] = 2   [len=d, elm_shape=C+(rL[i], nD[i], rL[i+1])]
+        frame.down[0]  has shape (2, 3, 10)    so nD[0] = 3   [len=d, elm_shape=C+(nD[i], N[i])]
+        The call fits if the parts of frame are read in the order (down, left, up, right); they are (down, up, left, right). Were they given out of order?
+
+==============================================================================================================
+6. tv_to_dense: a boundary with three stacks, legs in the return
+==============================================================================================================
+  match_types('tv_to_dense', frame=(frame, FRAME), coordinates=(coordinates, COORDINATES),
+              left_boundary=(left_boundary, TANGENT_LEFT_BOUNDARY),
+              right_boundary=(right_boundary, TANGENT_RIGHT_BOUNDARY), result=(dense, 'shape=K+C+[(rL[0],)]+(N[0],...,N[d-1])+[(rR[d],)]'))
+  TANGENT_LEFT_BOUNDARY = 'ones' | None | shape=(rL[0],) | shape=C+(rL[0],) | shape=K+C+(rL[0],)
+  (the result of the real tv_to_dense is matched in the same call, as the test mode of stage A2 will)
+
+  left_boundary, right_boundary = 'ones', 'ones':   the result has shape (7, 2, 10, 11, 12)
+    deduced: K = (7,),  C = (2,),  rL = (2, 2, 6, 3),  rR = (2, 2, 6, 3)
+    tags:    {'left_open': False, 'right_open': False}
+    took:    {'left_boundary': "'ones'", 'right_boundary': "'ones'"}
+
+  left_boundary, right_boundary = None, None:   the result has shape (7, 2, 2, 10, 11, 12, 3)
+    deduced: K = (7,),  C = (2,),  rL = (2, 2, 6, 3),  rR = (2, 2, 6, 3)
+    tags:    {'left_open': True, 'right_open': True}
+    took:    {'left_boundary': 'None', 'right_boundary': 'None'}
+
+  left_boundary, right_boundary = (rL[0],) and C+(rR[d],):   the result has shape (7, 2, 10, 11, 12)
+    deduced: K = (7,),  C = (2,),  rL = (2, 2, 6, 3),  rR = (2, 2, 6, 3)
+    tags:    {'left_open': False, 'right_open': False}
+    took:    {'left_boundary': 'shape=(rL[0],)', 'right_boundary': 'shape=C+(rR[d],)'}
+
+  left_boundary, right_boundary = K+C+(rL[0],) and None:   the result has shape (7, 2, 10, 11, 12, 3)
+    deduced: K = (7,),  C = (2,),  rL = (2, 2, 6, 3),  rR = (2, 2, 6, 3)
+    tags:    {'left_open': False, 'right_open': True}
+    took:    {'right_boundary': 'None', 'left_boundary': 'shape=K+C+(rL[0],)'}
+
+  refused (ValueError): a left vector of the wrong size
+    ValueError: tv_to_dense: left_boundary and frame.up[0] disagree on rL[0].
+        left_boundary  has shape (5,)          so rL[0] = 5   ['ones' | None | shape=(rL[0],) | shape=C+(rL[0],) | shape=K+C+(rL[0],)]
+        frame.up[0]    has shape (2, 2, 3, 2)  so rL[0] = 2   [len=d, elm_shape=C+(rL[i], nU[i], rR[i+1])]
+
+  refused (ValueError): a left vector with a stack that is none of the listed forms
+    ValueError: tv_to_dense: left_boundary has shape (4, 7, 2, 2): 4 axes, where its pattern needs 1 for shape=(rL[0],), 2 for shape=C+(rL[0],), 3 for shape=K+C+(rL[0],)  ['ones' | None | shape=(rL[0],) | shape=C+(rL[0],) | shape=K+C+(rL[0],)]
+
+  refused (TypeError): a string that is not 'ones'
+    TypeError: tv_to_dense: left_boundary must be one of: 'ones' | None | shape=(rL[0],) | shape=C+(rL[0],) | shape=K+C+(rL[0],); got 'zeros'
+
+==============================================================================================================
+7. probe_data_metric: Y* to Y, two forms, two weights
+==============================================================================================================
+  match_types('probe_data_metric', r=(r, 'r: Y*, ragged or uniform, len=d, elm_shape=F+W+K+C+(N[i],)'),
+              block_weight=(block_weight, 'None | shape=(d,)+F'),
+              full_weight=(full_weight, 'ragged or uniform, None | len=d, elm_shape=F+~W+~K+~C+(N[i],)'),
+              minibatch_scale=(minibatch_scale, 'None | shape=()'), given={'F': tuple(n + 1 for n in order)})
+    deduced: d = 3,  F = (3,),  N = (10, 11, 12),  W+K+C = (7, 5, 2)
+    tags:    {'form': 'ragged'}
+    took:    {'block_weight': 'shape=(d,)+F', 'full_weight': 'len=d, elm_shape=F+~W+~K+~C+(N[i],)', 'minibatch_scale': 'shape=()'}
+
+  refused (ValueError): asking the result for W (the function cannot tell W from K from C: it is on the list of unpinned splits)
+    ValueError: W is inside the block W+K+C = (7, 5, 2): the arguments do not determine where the block splits. Read the block whole, or settle the split with a value in given.
+
+  the packed form, with no weights:
+    deduced: d = 3,  F = (3,),  W+K+C = (7, 5, 2)
+    tags:    {'form': 'uniform'}
+    took:    {'block_weight': 'None', 'full_weight': 'None', 'minibatch_scale': 'None'}
+    pads:    {'r': {'N': 12}}
+
+  refused (ValueError): a full weight with an axis neither 1 nor the size
+    ValueError: probe_data_metric: full_weight[0] has shape (3, 7, 4, 2, 10): its axes ~W+~K+~C are (7, 4, 2), where each must be 1 or its size in W+K+C = (7, 5, 2) (from r[0])  [ragged or uniform, None | len=d, elm_shape=F+~W+~K+~C+(N[i],)]
+        A weight the same for every sample has an axis of 1 in place of W.
+
+  refused (ValueError): a ragged r whose arrays disagree on the stack (a check gained)
+    ValueError: probe_data_metric: r[2] and r[0] disagree on W+K+C.
+        r[2]  has shape (3, 7, 5, 4, 12)  so W+K+C = (7, 5, 4)   [r: Y*, ragged or uniform, len=d, elm_shape=F+W+K+C+(N[i],)]
+        r[0]  has shape (3, 7, 5, 2, 10)  so W+K+C = (7, 5, 2)   [r: Y*, ragged or uniform, len=d, elm_shape=F+W+K+C+(N[i],)]
+
+  refused (TypeError): a packed full weight with a ragged r
+    TypeError: probe_data_metric: r is ragged and full_weight is uniform: the arguments that say "ragged or uniform" take one form in one call (a sequence of arrays is ragged, one array is uniform)
+        A weight the same for every sample has an axis of 1 in place of W.
+
+  refused (ValueError): a block weight of another shape
+    ValueError: probe_data_metric: block_weight and given disagree on F.
+        block_weight  has shape (3, 2)  so F = (2,)   [None | shape=(d,)+F]
+        given                           so F = (3,)
+
+==============================================================================================================
+8. tv_probe_transpose: a c in Y, the result in X*
+==============================================================================================================
+  match_types('tv_probe_transpose', frame=(frame, FRAME), ww=(ww, INPUT_JETS),
+              c=(c, 'c: P*⊗V_i, len=d, elm_shape=F+W+K+C+[(rL[0],)]+(N[i],)+[(rR[d],)]'),
+              left_boundary=(left_boundary, SAMPLING_LEFT_BOUNDARY.renamed(r='rL')),
+              right_boundary=(right_boundary, SAMPLING_RIGHT_BOUNDARY.renamed(r='rR')),
+              given={'F': F, 'sum_over_samples': sum_over_samples},
+              V=(V, 'V blocks: X*, len=d, elm_shape=[W if not sum_over_samples]+K+C+(nU[i], N[i])'),
+              H=(H, 'H blocks: X*, len=d, elm_shape=[W if not sum_over_samples]+K+C+(rL[i], nD[i], rR[i+1])'))
+  INPUT_JETS = input jets: P⊗V_i, ragged or uniform, len=d, elm_shape=F_in[i]+W+(N[i],)
+  (V, H are what the real tv_probe_transpose returned, matched in the same call)
+
+  the left end open (c carries the leg), a stack K = (5,) of c, summed over the samples:
+    deduced: d = 3,  F = (2,),  W = (7,),  K = (5,),  C = (2,),  rL = (2, 2, 6, 1),  rR = (2, 2, 5, 1)
+    tags:    {'sum_over_samples': True, 'left_open': True, 'right_open': False, 'form': 'ragged'}
+    took:    {'left_boundary': 'None', 'right_boundary': "'ones'"}
+
+  both ends closed, the left with a vector per sample; W kept:
+    deduced: W = (7,),  K = (5,),  C = (2,)
+    tags:    {'sum_over_samples': False, 'left_open': False, 'right_open': False, 'form': 'ragged'}
+    took:    {'right_boundary': "'ones'", 'left_boundary': 'shape=W+C+(rL[0],)'}
+
+  refused (ValueError): a c without the open leg, refused in the name of c
+    ValueError: tv_probe_transpose: c[0] and frame.down[0] disagree on C.
+        c[0]           has shape (2, 7, 5, 2, 10)  so C = (5,)   [c: P*⊗V_i, len=d, elm_shape=F+W+K+C+[(rL[0],)]+(N[i],)+[(rR[d],)]]
+        frame.down[0]  has shape (2, 3, 10)        so C = (2,)   [len=d, elm_shape=C+(nD[i], N[i])]
+        left_boundary is None, so c carries the leg (rL[0],)
+
+  refused (ValueError): a c on other mode sizes
+    ValueError: tv_probe_transpose: c[2] and frame.down[2] disagree on N[2].
+        c[2]           has shape (2, 7, 5, 2, 13)  so N[2] = 13   [c: P*⊗V_i, len=d, elm_shape=F+W+K+C+[(rL[0],)]+(N[i],)+[(rR[d],)]]
+        frame.down[2]  has shape (2, 5, 12)        so N[2] = 12   [len=d, elm_shape=C+(nD[i], N[i])]
+
+==============================================================================================================
+9. t3_to_ut3: the converter
+==============================================================================================================
+  match_types('t3_to_ut3', x=(x, T3), result=(result, UNIFORM_T3))
+  T3         = (tucker_cores, tt_cores), each len=d, elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
+  UNIFORM_T3 = (tucker_supercore, tt_supercore, shape, masks) with tucker_supercore {uniform, len=d, elm_shape=C+(n[i], N[i])}, tt_supercore {uniform, len=d, elm_shape=C+(r[i], n[i], r[i+1])}, shape {value=(N[0],...,N[d-1])}, masks {(tucker_edge_mask, tt_edge_mask) with tucker_edge_mask {HOST bool, uniform, len=d, elm_shape=C+(n[i],)}, tt_edge_mask {HOST bool, uniform, len=d+1, elm_shape=C+(r[i],)}}
+    deduced: d = 3,  C = (2,),  N = (10, 11, 12),  n = (3, 4, 5),  r = (1, 2, 6, 1)
+    pads:    {'result': {'n': 5, 'N': 14, 'r': 6}}
+  the uniform object alone: the pads, the true mode sizes from its shape tuple, and no true ranks:
+    deduced: d = 3,  C = (2,),  N = (10, 11, 12)
+    pads:    {'x': {'n': 5, 'N': 14, 'r': 6}}
+    'n' in s.sizes: False,  'r' in s.sizes: False
+
+  refused (KeyError): asking for a true rank
+    KeyError: r was not bound by any argument; bound: d, C, N
+
+  refused (ValueError): a shape tuple with a mode size beyond the padded width
+    ValueError: ut3_something: x.tucker_supercore has shape (3, 2, 5, 14), so N is padded to 14 in x; but N[2] = 15 (from x.shape). A padded width is at least every true size.
+
+  refused (ValueError): a mask that is not boolean
+    ValueError: ut3_something: x.masks.tucker_edge_mask must have a bool dtype; got float64  [HOST bool, uniform, len=d, elm_shape=C+(n[i],)]
+
+  refused (TypeError): the ragged cores where the uniform object is due
+    TypeError: ut3_something: x must be a tuple (tucker_supercore, tt_supercore, shape, masks); got a tuple of 2
+
+==============================================================================================================
+10. fv_require_legs_open_or_size_one: a helper that only validates (no call of its own)
+==============================================================================================================
+  The helper's caller parses, with the boundary pattern of the metric family, METRIC_BOUNDARY = 'ones' | None:
+  s = match_types('MANIFOLD.inner', frame=(frame, FRAME), left_boundary=(left_boundary, METRIC_BOUNDARY),
+                  right_boundary=(right_boundary, METRIC_BOUNDARY), notes={...})
+  require_open_or_size_one('MANIFOLD.inner', 'left', s['left_open'], s['rL'][0], why=METRIC_NEEDS_OPEN_LEG)
+    deduced: d = 3,  rL = (2, 2, 6, 1),  rR = (2, 2, 5, 1)
+    tags:    {'left_open': True, 'right_open': False}
+    took:    {'left_boundary': 'None', 'right_boundary': "'ones'"}
+    the helper's values, read from the parse: left_open = True, rL[0] = 2; right_open = False, rR[d] = 1
+
+  refused (TypeError): an array as a boundary of the metric (the pattern, with the caller's note)
+    TypeError: MANIFOLD.inner: left_boundary must be one of: 'ones' | None; got one array of shape (2,)
+        A vector closes the leg, which changes the frame: squash it first.
+
+  refused (ValueError): the wide leg closed with ones (not the language: the one small function, on the parse result)
+    ValueError: MANIFOLD.inner: the left leg has size 2 and is closed with ones, and the metric of a frame is that of the tensors with their boundary legs open. Pass left_boundary=None, or squash the leg first.

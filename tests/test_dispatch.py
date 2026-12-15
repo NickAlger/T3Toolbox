@@ -4755,3 +4755,40 @@ class TestTheCorewiseMask(unittest.TestCase):
             gi = np.asarray(gi)
             self.assertFalse(gi[~m].any())
             self.assertTrue(np.allclose(gi[m], x[m] / np.sqrt(np.sum(ref)), rtol=1e-12, atol=0.0))
+
+
+@unittest.skipUnless(HAS_JAX, "jax not available")
+class TestMatchTypes(unittest.TestCase):
+    """``match_types`` on jax arrays. It reads shapes and dtypes and no values, so under ``jax.jit`` it runs once, at
+    trace time, and what it returns is static structure; under ``jax.vmap`` it sees the arrays without the mapped
+    axis. A refusal raises while tracing; a traced integer where a size is due is refused."""
+
+    def test_jit_and_vmap(self):
+        from t3toolbox.backend.base.type_patterns import match_types
+        chain, left = 'len=d, elm_shape=C+(r[i], n[i], r[i+1])', "'ones' | None | (r[0],) | C+(r[0],)"
+        cores = (jnp.zeros((7, 2, 4, 3)), jnp.zeros((7, 3, 5, 6)))          # C = (7,)
+        b = jnp.ones((7, 2))
+        seen = []
+
+        def f(cores, b):
+            s = match_types('f', cores=(cores, chain), left_boundary=(b, left))
+            seen.append((s['d'], s['C'], s['n'], s['r'], s.took['left_boundary']))
+            return jnp.zeros(s['C'] + (s['d'],)) + jnp.sum(b)               # the parse result as static structure
+
+        self.assertEqual(f(cores, b).shape, (7, 2))                          # eager, on jax arrays
+        jitted = jax.jit(f)
+        out = jitted(cores, b)
+        jitted(cores, b)
+        self.assertEqual(seen, [(2, (7,), (4, 5), (2, 3, 6), 'shape=C+(r[0],)')] * 2)     # eager; then once, at trace time
+        self.assertTrue(common.is_jax_ndarray(out))
+        self.assertEqual(out.shape, (7, 2))
+        mapped = jax.vmap(f)(cores, b)                                       # C is the mapped axis: the match does not see it
+        self.assertEqual(seen[-1], (2, (), (4, 5), (2, 3, 6), 'shape=(r[0],)'))
+        self.assertEqual(mapped.shape, (7, 2))
+        with self.assertRaisesRegex(ValueError, r'^f: cores\[1\] and cores\[0\] disagree on r\[1\]'):
+            jitted((cores[0], jnp.zeros((7, 9, 5, 6))), b)                   # refused while tracing
+        with self.assertRaisesRegex(TypeError, r'^f: shape must hold static integers'):
+            jax.jit(lambda k: match_types('f', shape=((k, 3), 'value=(a, b)'))['a'])(4)
+        self.assertEqual(match_types('f', x=(jnp.zeros(3, dtype=bool), 'bool, shape=(k,)'))['k'], 3)
+        with self.assertRaisesRegex(TypeError, r'^f: x must be a host \(numpy\) array'):
+            match_types('f', x=(jnp.zeros(3, dtype=bool), 'HOST bool, shape=(k,)'))

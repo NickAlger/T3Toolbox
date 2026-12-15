@@ -1,0 +1,1488 @@
+# Authors: Nick Alger and Blake Christierson
+# Copyright: MIT License (2026)
+# Github: https://github.com/NickAlger/T3Toolbox
+# Documentation: https://nickalger.github.io/T3Toolbox/index.html
+"""Type patterns: the language of the signature comments, and its parser ``match_types``.
+
+A **type pattern** is the text of a signature comment, read formally::
+
+    z: P⊗V_i*, len=d, elm_shape=F+W+C+[(r[0],)]+(N[i],)+[(r[d],)]
+
+a name (``z``), a space (``P⊗V_i*``), tags, a body (a sequence of ``d`` arrays and the shape of the
+``i``-th), and a note after ``;``. In a shape, a term outside parentheses is a **group** of zero or
+more axes (``C``, ``W``), a name inside parentheses is one axis, ``N[i]`` is member ``i`` of a
+**family** of sizes, and a bracketed term is present or absent as a **tag** of the call says.
+
+:py:func:`match_types` takes a call's arguments with their patterns and solves for every name: the
+number of modes ``d``, the stacks, each size. It returns them (a :py:class:`TypeMatch`), or refuses
+with a message that names the argument. It is a parser: a function body uses what it returns.
+
+    >>> import numpy as np
+    >>> from t3toolbox.backend.base.type_patterns import match_types
+    >>> cores = [np.zeros((7, 1, 4, 3)), np.zeros((7, 3, 5, 2))]
+    >>> s = match_types('my_function', cores=(cores, 'len=d, elm_shape=C+(r[i], n[i], r[i+1])'))
+    >>> print(s['d'], s['C'], s['n'], s['r'])
+    2 (7,) (4, 5) (1, 3, 2)
+
+The language, form by form, with examples: :doc:`/type_patterns`. The patterns of the library's own
+objects (a T3, a frame, coordinates, the sampling data) are declared in
+:py:mod:`t3toolbox.backend.algebra.algebra_types` and :py:mod:`t3toolbox.backend.sampling.sampling_types`.
+
+A parsed pattern (:py:class:`TypePattern`) holds its body as plain named tuples, defined below:
+``Leaf`` (one array, a sequence, or integers), ``Constant`` (``None`` or a string), ``Alternatives``,
+``Parts`` (a tuple of named parts) and ``Given``; a shape is a tuple of the terms ``Group``, ``Axes``
+(of ``Axis``), ``Whole`` and ``Bracket``.
+"""
+import collections
+import dataclasses
+import functools
+import itertools
+import numbers
+import re
+import types
+import typing as typ
+from fractions import Fraction
+
+import numpy as np
+
+__all__ = [
+    'match_types',
+    'TypeMatch',
+    'TypePattern',
+    'type_pattern',
+    'tuple_pattern',
+    #
+    'SPACES',
+    'STACKS',
+    'JET_BLOCKS',
+    'MODE_FAMILIES',
+    'BOND_FAMILIES',
+    'BOUNDARY_ARGUMENTS',
+    'FAR_LEGS',
+    'LEG_TABLE',
+]
+
+
+###############################################################################
+# The vocabulary: the declared symbols of the language in this library.
+###############################################################################
+
+# The spaces, and the block of axes each occupies. Read by the reader of a pattern (a first field made of
+# these is the space) and by the tools that compare a comment's space with its shape.
+SPACES = {
+    'P':       'the jets: a jet block (F, F_in[i]), one axis per jet variable',
+    'P*':      'the dual of the jets: a jet block',
+    'V_i':     'mode space i: the axis (N[i],)',
+    'V_i*':    'the dual of mode space i: the axis (N[i],)',
+    'X':       'the coordinates of a tangent or of a core direction: the core shapes',
+    'X*':      'the dual of the coordinates: the core shapes',
+    'Y':       'the dual of the measurements: the shape of z',
+    'Y*':      'the measurements: the shape of z (probe P⊗V_i* per mode, apply P, entries ℝ)',
+    'E':       'the ambient tensor space: the axes (N[0],...,N[d-1])',
+    'E*':      'the dual of the ambient tensor space: the axes (N[0],...,N[d-1])',
+    'ℝ':       'the numbers: no axes',
+    'index^d': 'a grid point per sample: an integer per mode',
+}
+
+# The stacks, in the library's order W+K+C: samples, tangents at one base point, base points. Read by the tools
+# that check the order; to the matcher they are groups like any other.
+STACKS = ('W', 'K', 'C')
+
+# The jet blocks. Read by the matcher: all jet blocks of one call have the same number of axes (every operand of a
+# jet_contract has the same number of jet axes); their sizes may differ.
+JET_BLOCKS = ('F', 'F_in')
+
+# The library's family letters. Read by the reader, to refuse the glued spellings (Ni, r0) of these letters, and by
+# the tools. The matcher derives whether a family has d or d+1 members from how the patterns index it, so that a
+# renamed family (rx) or a user's own letters need no entry.
+MODE_FAMILIES = ('N', 'n', 'nD', 'nU')
+BOND_FAMILIES = ('r', 'rL', 'rR', 'rA', 'rB')
+
+# The arguments that say whether an end of a chain is open: open if and only if the value is None. Read by the
+# matcher, which sets the tags 'left_open' and 'right_open' from them.
+BOUNDARY_ARGUMENTS = {'left_boundary': 'left', 'right_boundary': 'right'}
+
+# The leg table. A bracketed leg with no guard, [(rL[0],)], is present or absent by the state of its end and by
+# whether its family is the far one there (a frame has two legs at each end). Read by the matcher.
+FAR_LEGS = {'left': ('rR',), 'right': ('rL',)}
+LEG_TABLE = {
+    ('open', 'own'):   True,
+    ('open', 'far'):   False,     # closed with zero today
+    ('closed', 'own'): False,
+    ('closed', 'far'): False,
+}
+
+_DTYPE_KINDS = {'bool': 'b', 'int': 'iu', 'float': 'f'}     # a dtype tag -> the numpy dtype kinds it accepts
+_TAG_WORDS = ('HOST', 'bool', 'int', 'float', 'uniform', 'ragged or uniform')   # in the order they are written
+_FORMS = ('uniform', 'ragged or uniform')
+_KEYWORDS = ('shape', 'len', 'elm_shape', 'value', 'elm_value')
+_NAME = r'[A-Za-z_][A-Za-z0-9_]*'
+
+
+###############################################################################
+# A parsed pattern: plain named tuples.
+###############################################################################
+
+class Axis(typ.NamedTuple):
+    """One axis inside parentheses: ``5``, ``a``, ``N[i]``, ``r[i+1]``, ``r[0]``, ``r[d]``."""
+    name:   typ.Union[str, int]                      # the size's name; an integer for a literal size
+    index:  typ.Optional[typ.Tuple[str, int]] = None  # None: a plain size. A family member: ('i', 1) is [i+1],
+                                                     #   ('d', -1) is [d-1], ('', 2) is [2]
+
+
+class Group(typ.NamedTuple):
+    """A block of zero or more axes with one name: ``C``, ``~C``, ``F_in[i]``."""
+    name:      str
+    per_mode:  bool = False    # F_in[i]: one block per mode
+    loose:     bool = False    # ~C: each axis C's size or 1
+
+
+class Axes(typ.NamedTuple):
+    """A parenthesized term: ``(r[i], n[i], r[i+1])``, ``()``."""
+    axes:  typ.Tuple[Axis, ...]
+
+
+class Whole(typ.NamedTuple):
+    """A whole family written out: ``(N[0],...,N[d-1])`` (``d`` axes) or ``(r[0],...,r[d])`` (``d+1`` axes)."""
+    name:  str
+    bond:  bool                # True: the last index is d, so d+1 members
+
+
+class Bracket(typ.NamedTuple):
+    """A term that is present or absent: a leg ``[(r[0],)]``, or a guarded term ``[W if not sum_over_samples]``."""
+    term:     typ.Union[Group, Axes]
+    guard:    typ.Optional[str] = None    # the tag that decides; None: a leg, decided by its end's tag
+    negated:  bool = False                # 'if not'
+
+
+class Leaf(typ.NamedTuple):
+    """A body that is matched against one value: ``shape=``, ``len=, elm_shape=``, ``value=``, ``len=, elm_value=``,
+    ``len=``."""
+    keyword:  str                                               # 'shape' | 'elm_shape' | 'value' | 'elm_value' | 'len'
+    length:   typ.Optional[typ.Tuple[typ.Optional[str], int]]   # d+1 is ('d', 1); 3 is (None, 3); None without len=
+    expr:     typ.Optional[typ.Tuple]                           # the terms; None for 'len'
+
+
+class Constant(typ.NamedTuple):
+    """An alternative that is one value: ``None`` or a quoted string."""
+    value:  typ.Optional[str]
+
+
+class Alternatives(typ.NamedTuple):
+    """Bodies joined by ``|``."""
+    members:  typ.Tuple[typ.Union[Leaf, Constant], ...]
+
+
+class Parts(typ.NamedTuple):
+    """A tuple of named parts, each with a pattern of its own."""
+    names:     typ.Tuple[str, ...]
+    patterns:  typ.Tuple['TypePattern', ...]
+
+
+class Given(typ.NamedTuple):
+    """Documentation of a value passed as ``given``: ``F = order+1``."""
+    name:   str
+    prose:  str
+
+
+@dataclasses.dataclass(frozen=True, eq=False)
+class TypePattern:
+    """One parsed type pattern. Made by :py:func:`type_pattern` from a string or by :py:func:`tuple_pattern` from
+    parts; immutable, and one object per distinct ``text``, so it is compared and hashed by identity.
+
+    - ``text``: the canonical spelling, which the messages show;
+    - ``name``, ``space``, ``note``: those parts of the comment, or ``None``. The matcher stores and ignores them;
+    - ``tags``: the words among ``HOST``, ``bool``, ``int``, ``float``, ``uniform``, ``ragged or uniform``;
+    - ``body``: a ``Leaf``, ``Alternatives``, ``Parts`` or ``Given`` (the named tuples of this module);
+    - ``names``, ``families``, ``reads_values``: read off the body when the pattern is made, for the matcher.
+
+    Examples
+    --------
+    >>> from t3toolbox.backend.base.type_patterns import type_pattern
+    >>> p = type_pattern('z: P⊗V_i*, len=d, elm_shape=F+W+C+(N[i],); the value of a probe')
+    >>> print(p.name, '|', p.space, '|', p.note)
+    z | P⊗V_i* | the value of a probe
+    >>> print(p.body.keyword, p.body.length, p.body.expr[0])
+    elm_shape ('d', 0) Group(name='F', per_mode=False, loose=False)
+    >>> print(p.renamed(N='M', C='S').text)
+    z: P⊗V_i*, len=d, elm_shape=F+W+S+(M[i],); the value of a probe
+    """
+    text:          str
+    name:          typ.Optional[str]
+    space:         typ.Optional[str]
+    tags:          typ.Tuple[str, ...]
+    note:          typ.Optional[str]
+    body:          typ.Union[Leaf, Alternatives, Parts, Given]
+    names:         typ.Tuple[typ.Tuple[str, str], ...] = ()   # (name, 'group' | 'mode group' | 'size' | 'family')
+    families:      typ.Tuple[typ.Tuple[str, int], ...] = ()   # the families indexed from d: (family, 1 if it
+                                                              #   reaches member d, so d+1 members, else 0)
+    reads_values:  bool = False                               # a value= body somewhere: the cache keys integers
+
+    def renamed(self, **letters: str) -> 'TypePattern':
+        """This pattern with families, groups and sizes renamed throughout, parts included:
+        ``T3.renamed(n='nx', r='rx')`` for a second operand. ``d`` and ``i`` keep their names. Renaming a name the
+        pattern does not use, or to one it already uses, is a ``SyntaxError``; so is renaming a family whose far
+        leg the pattern brackets (``FAR_LEGS`` goes by the family's name)."""
+        key = (self, tuple(sorted(letters.items())))
+        if key not in _PATTERNS:                     # remembered: a renaming written in a call costs a lookup
+            _PATTERNS[key] = _renamed(self, letters)
+        return _PATTERNS[key]
+
+    def __repr__(self) -> str:
+        return 'TypePattern(%r)' % self.text
+
+
+@dataclasses.dataclass(frozen=True)
+class TypeMatch:
+    """What :py:func:`match_types` deduced from a call: four read-only mappings of plain values.
+
+    - ``sizes``: every solved name. ``'d': 3``; a group, ``'C': (2,)``; a family, a tuple over its members,
+      ``'N': (4, 5, 6)``, with ``None`` for a member that no argument shows (a family indexed from ``d`` has ``d``
+      members, or ``d+1`` if it is indexed up to ``d``; another has those its arguments show); a group per mode,
+      ``'F_in': ((2,), (2,), (1,))``; a block of adjacent groups that the arguments do not split, under its whole
+      name, ``'W+K+C': (7, 2)``.
+    - ``tags``: ``'left_open'``, ``'right_open'``, each flag given, and ``'form'`` (``'ragged'`` or ``'uniform'``).
+    - ``pads``: for each argument with a uniform part, ``{family: padded width}``.
+    - ``took``: for each argument (or part) whose pattern has alternatives, the text of the one it took.
+
+    ``s[name]`` reads ``sizes``, then ``tags``. A name inside an unsplit block raises a ``ValueError`` that names
+    the block; a name that nothing bound raises a ``KeyError`` that lists what was bound.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from t3toolbox.backend.base.type_patterns import match_types
+    >>> s = match_types('f', x=(np.zeros((2, 3, 5)), 'shape=W+C+(a,)'), y=(np.zeros((3, 5)), 'shape=C+(a,)'),
+    ...                 left_boundary=(None, "'ones' | None"))
+    >>> print(dict(s.sizes), dict(s.tags), dict(s.took))
+    {'W': (2,), 'C': (3,), 'a': 5} {'left_open': True} {'left_boundary': 'None'}
+    >>> print(s['W'], s['left_open'])
+    (2,) True
+    """
+    sizes:  typ.Mapping[str, typ.Any]
+    tags:   typ.Mapping[str, typ.Any]
+    pads:   typ.Mapping[str, typ.Mapping[str, int]]
+    took:   typ.Mapping[str, str]
+
+    def __getitem__(self, name: str):
+        try:
+            return self.sizes[name]
+        except KeyError:
+            pass
+        if name in self.tags:
+            return self.tags[name]
+        for block in self.sizes:
+            if '+' in block and name in block.split('+'):
+                raise ValueError('%s is inside the block %s = %s: the arguments do not determine where the block '
+                                 'splits. Read the block whole, or settle the split with a value in given.'
+                                 % (name, block, self.sizes[block]))
+        raise KeyError('%s was not bound by any argument; bound: %s'
+                       % (name, ', '.join(list(self.sizes) + list(self.tags)) or 'nothing'))
+
+
+###############################################################################
+# Reading a pattern.
+###############################################################################
+
+def _declaration_error(text: str, what: str, token: typ.Optional[str] = None) -> SyntaxError:
+    return SyntaxError('type pattern %r: %s%s' % (text, what, '' if token is None else ' (at %r)' % (token,)))
+
+
+def _cut(s: str, separator: str) -> typ.Tuple[str, typ.Optional[str]]:
+    """``(before, after)`` the first separator outside parentheses, brackets and quoted strings; ``after`` is None
+    if there is none."""
+    depth, k = 0, 0
+    while k < len(s):
+        ch = s[k]
+        if ch in '\'"' and s.find(ch, k + 1) > 0:   # a quoted string: skip it
+            k = s.find(ch, k + 1)
+        elif ch in '([':
+            depth += 1
+        elif ch in ')]':
+            depth -= 1
+        elif ch == separator and depth == 0:
+            return s[:k].strip(), s[k + 1:].strip()
+        k += 1
+    return s.strip(), None
+
+
+def _split_top(s: str, separator: str) -> typ.List[str]:
+    """Split at every separator outside parentheses, brackets and quoted strings."""
+    out = []
+    while s is not None:
+        field, s = _cut(s, separator)
+        out.append(field)
+    return out
+
+
+_TOKEN = re.compile(r'\s*(\.\.\.|%s|\d+|[+\-~*()\[\],])' % _NAME)
+
+
+def _tokens(expr: str, text: str) -> typ.List[typ.Optional[str]]:   # the tokens, then None for the end
+    tokens, k, expr = [], 0, expr.strip()
+    while k < len(expr):
+        m = _TOKEN.match(expr, k)
+        if m is None:
+            raise _declaration_error(text, 'cannot read the shape', expr[k:])
+        tokens.append(m.group(1))
+        k = m.end()
+    return tokens + [None]
+
+
+def _is_name(token: typ.Optional[str]) -> bool:
+    return token is not None and re.fullmatch(_NAME, token) is not None
+
+
+def _expect(tokens, k: int, token: str, text: str) -> int:
+    if tokens[k] != token:
+        raise _declaration_error(text, 'expected %r' % token, tokens[k])
+    return k + 1
+
+
+def _read_axis(tokens, k: int, per_mode: bool, text: str) -> typ.Tuple[Axis, int]:
+    token = tokens[k]
+    if token is not None and token.isdigit():
+        return Axis(int(token)), k + 1
+    if not _is_name(token):
+        raise _declaration_error(text, 'cannot read the axis', token)
+    if tokens[k + 1] == '(':
+        raise _declaration_error(text, 'a family is written with brackets, %s[i+1], not glued' % token, token + '(')
+    if tokens[k + 1] != '[':
+        if len(token) > 1 and token[-1] in 'i0d' and token[:-1] in MODE_FAMILIES + BOND_FAMILIES:
+            raise _declaration_error(text, 'a family is written with brackets, %s[%s], not glued'
+                                     % (token[:-1], token[-1]), token)
+        return Axis(token), k + 1
+    base, k = tokens[k + 2], k + 3
+    if base == 'i' or base == 'd':
+        if base == 'i' and not per_mode:
+            raise _declaration_error(text, 'the index i is the position in a sequence: [i] needs len=..., elm_shape=',
+                                     token + '[i')
+        offset = 0
+        if tokens[k] in ('+', '-') and (tokens[k + 1] or '').isdigit():     # [i+1], [d-1]
+            offset, k = int(tokens[k] + tokens[k + 1]), k + 2
+        return Axis(token, (base, offset)), _expect(tokens, k, ']', text)
+    if base is not None and base.isdigit():
+        return Axis(token, ('', int(base))), _expect(tokens, k, ']', text)
+    raise _declaration_error(text, 'cannot read the index of %s' % token, base)
+
+
+def _read_axes(tokens, k: int, per_mode: bool, text: str) -> typ.Tuple[typ.Union[Axes, Whole], int]:
+    """The term that starts with '(' at position k."""
+    k, axes = k + 1, []
+    while tokens[k] != ')':
+        if tokens[k] == '...':                      # a whole family: (N[0],...,N[d-1]) or (r[0],...,r[d])
+            last, k = _read_axis(tokens, _expect(tokens, k + 1, ',', text), False, text)
+            if (len(axes) != 1 or axes[0].index != ('', 0) or last.name != axes[0].name
+                    or last.index not in (('d', -1), ('d', 0)) or tokens[k] != ')'):
+                raise _declaration_error(text, 'a whole family is written (N[0],...,N[d-1]) or (r[0],...,r[d])', '...')
+            return Whole(last.name, last.index == ('d', 0)), k + 1
+        axis, k = _read_axis(tokens, k, per_mode, text)
+        axes.append(axis)
+        if tokens[k] != ')':
+            k = _expect(tokens, k, ',', text)
+    return Axes(tuple(axes)), k + 1
+
+
+def _read_term(tokens, k: int, per_mode: bool, text: str) -> typ.Tuple[typ.Any, int]:
+    token = tokens[k]
+    if token == '(':
+        return _read_axes(tokens, k, per_mode, text)
+    if token == '~':
+        if not _is_name(tokens[k + 1]):
+            raise _declaration_error(text, '~ goes before a group', tokens[k + 1])
+        return Group(tokens[k + 1], False, True), k + 2
+    if token == '[':
+        term, k = _read_term(tokens, k + 1, per_mode, text)
+        guard, negated = None, False
+        if tokens[k] == 'if':
+            negated = tokens[k + 1] == 'not'
+            guard, k = tokens[k + 1 + negated], k + 2 + negated
+            if not _is_name(guard):
+                raise _declaration_error(text, 'a guard is "if NAME" or "if not NAME"', guard)
+        k = _expect(tokens, k, ']', text)
+        is_leg = (isinstance(term, Axes) and len(term.axes) == 1 and term.axes[0].index in (('', 0), ('d', 0)))
+        if guard is None and not is_leg:
+            raise _declaration_error(
+                text, 'a bracket with no guard must be a leg, [(r[0],)] or [(r[d],)]. A group that may be empty is '
+                      'written plain (K, not [K]); a term that a flag decides writes its guard, [W if not flag]')
+        if not isinstance(term, (Group, Axes)):
+            raise _declaration_error(text, 'a bracket holds a group or a parenthesized term')
+        return Bracket(term, guard, negated), k
+    if token == '...':
+        raise _declaration_error(text, 'the anonymous ... is not in the language: name the group (C, W, stack)', token)
+    if token == '*':
+        raise _declaration_error(text, '*G is not in the language: write the groups (K+C against C), or ~G', token)
+    if not _is_name(token):
+        raise _declaration_error(text, 'cannot read the term', token)
+    if tokens[k + 1] == '[':                        # a group per mode: F_in[i]
+        if tokens[k + 2] != 'i' or not per_mode:
+            raise _declaration_error(text, 'a group per mode is written %s[i], inside len=..., elm_shape=' % token,
+                                     token + '[')
+        return Group(token, True, False), _expect(tokens, k + 3, ']', text)
+    return Group(token, False, False), k + 1
+
+
+def _read_expr(expr: str, per_mode: bool, text: str) -> typ.Tuple:
+    tokens, terms, k = _tokens(expr, text), [], 0
+    while True:
+        term, k = _read_term(tokens, k, per_mode, text)
+        terms.append(term)
+        if tokens[k] is None:
+            return tuple(terms)
+        k = _expect(tokens, k, '+', text)
+
+
+def _read_length(field: str, text: str) -> typ.Tuple[typ.Optional[str], int]:
+    m = re.fullmatch(r'(%s|\d+)\s*(?:([+-])\s*(\d+))?' % _NAME, field.strip())
+    if m is None:
+        raise _declaration_error(text, 'cannot read the length', field)
+    offset = int(m.group(3) or 0) * (-1 if m.group(2) == '-' else 1)
+    return (None, int(m.group(1)) + offset) if m.group(1).isdigit() else (m.group(1), offset)
+
+
+def _keyword(field: str) -> typ.Tuple[typ.Optional[str], str]:      # ('shape', 'K+C') for 'shape=K+C'
+    m = re.match(r'(%s)\s*=\s*(.*)$' % _NAME, field, re.DOTALL)
+    return (m.group(1), m.group(2)) if m else (None, field)
+
+
+def _read_member(alternative: str, text: str) -> typ.Union[Leaf, Constant, Given]:
+    """One body with no '|': None, a quoted string, or a leaf."""
+    if alternative == 'None':
+        return Constant(None)
+    if len(alternative) >= 2 and alternative[0] in '\'"' and alternative[-1] == alternative[0]:
+        return Constant(alternative[1:-1])
+    fields = _split_top(alternative, ',')
+    keyword, rest = _keyword(fields[0])
+    if keyword is not None and keyword not in _KEYWORDS and len(fields) == 1:
+        return Given(keyword, rest.strip())
+    if keyword == 'len':
+        length = _read_length(rest, text)
+        if len(fields) == 1:
+            return Leaf('len', length, None)
+        keyword, rest = _keyword(fields[1])
+        if len(fields) == 2 and keyword in ('elm_shape', 'elm_value'):
+            return Leaf(keyword, length, _read_expr(rest, True, text))
+    elif len(fields) == 1 and keyword in ('shape', 'value', None):
+        return Leaf(keyword or 'shape', None, _read_expr(rest, False, text))
+    raise _declaration_error(text, 'cannot read the body: one of shape=, len=, len= with elm_shape= or elm_value=, '
+                                   'value=, a tuple of parts, None, a quoted string', alternative)
+
+
+def _read_tags(fields: typ.List[str], text: str) -> typ.Tuple[typ.Tuple[str, ...], typ.List[str]]:
+    """The tag fields at the front; returns (tags in canonical order, the fields after them)."""
+    tags = []
+    while fields:
+        words = [fields[0]] if fields[0] == 'ragged or uniform' else fields[0].split()
+        if 'broadcast' in words:
+            raise _declaration_error(text, 'the tag broadcast is not in the language: mark the group with ~',
+                                     'broadcast')
+        if not words or any(word not in _TAG_WORDS for word in words):
+            break
+        tags, fields = tags + words, fields[1:]
+    for exclusive in (tuple(_DTYPE_KINDS), _FORMS):
+        if len(tags) != len(set(tags)) or sum(tag in exclusive for tag in tags) > 1:
+            raise _declaration_error(text, 'the tags repeat or contradict each other', ', '.join(tags))
+    return tuple(tag for tag in _TAG_WORDS if tag in tags), fields
+
+
+def _read_space(field: str) -> typ.Optional[str]:
+    words = field.split()
+    if len(words) == 1 or (len(words) == 2 and words[1] == 'flipped'):
+        if all(factor in SPACES for factor in words[0].split('⊗')):
+            return ' '.join(words)
+    return None
+
+
+def type_pattern(
+        text:  str,       # a pattern in the language: [name:] [space,] [tags,] body [; note]
+) -> TypePattern:
+    """Read a type pattern from its text. A pattern that cannot be read raises ``SyntaxError`` naming the text and
+    the token; the page :doc:`/type_patterns` states the language.
+
+    Examples
+    --------
+    >>> from t3toolbox.backend.base.type_patterns import type_pattern
+    >>> p = type_pattern("'ones' | None | (r[0],) | C+(r[0],)")
+    >>> print(p.text)
+    'ones' | None | shape=(r[0],) | shape=C+(r[0],)
+    >>> type_pattern('shape=[K]+C')                                  # doctest: +ELLIPSIS
+    Traceback (most recent call last):
+        ...
+    SyntaxError: type pattern 'shape=[K]+C': a bracket with no guard must be a leg, [(r[0],)] or [(r[d],)]. ...
+    """
+    if text in _PATTERNS:
+        return _PATTERNS[text]
+    rest, note = _cut(text, ';')
+    name, body_text = _cut(rest, ':')
+    if body_text is None:                            # no colon: no name
+        name, body_text = None, rest
+    fields = _split_top(body_text, ',')
+    space = _read_space(fields[0])
+    tags, fields = _read_tags(fields[1:] if space else fields, text)
+    if not fields or not fields[0]:
+        raise _declaration_error(text, 'there is no body')
+    if fields[0].startswith('(') and len(fields) > 1 and re.match(r'(each len\s*=|lens\s)', fields[1]):
+        body = _read_parts(fields, tags, text)                       # (names), each len=d, elm_shapes e, e
+    else:
+        members = tuple(_read_member(alternative, text) for alternative in _split_top(', '.join(fields), '|'))
+        body = members[0] if len(members) == 1 else Alternatives(members)
+    return _PATTERNS.setdefault(text, _make_pattern(name, space, tags, note, body, text))
+
+
+def _read_parts(fields: typ.List[str], tags: typ.Tuple[str, ...], text: str) -> Parts:
+    names = tuple(_split_top(fields[0][1:-1], ','))
+    if not fields[0].endswith(')') or not all(_is_name(name) for name in names):
+        raise _declaration_error(text, 'cannot read the names of the parts', fields[0])
+    if fields[1].startswith('each'):
+        lengths, rest = [_read_length(fields[1].split('=', 1)[1], text)] * len(names), fields[2:]
+    else:
+        lengths = [_read_length(field, text) for field in [fields[1][4:]] + fields[2:1 + len(names)]]
+        rest = fields[1 + len(names):]
+    if len(rest) != len(names) or len(lengths) != len(names) or not rest[0].startswith('elm_shapes'):
+        raise _declaration_error(text, 'a tuple of %d parts states %d lengths (each len=, or lens) and, after '
+                                       'elm_shapes, %d shapes' % (len(names), len(names), len(names)))
+    exprs = [_read_expr(expr, True, text) for expr in [rest[0][len('elm_shapes'):]] + rest[1:]]
+    return Parts(names, tuple(_make_pattern(None, None, tags, None, Leaf('elm_shape', length, expr), text)
+                              for length, expr in zip(lengths, exprs)))
+
+
+def tuple_pattern(
+        **parts:  typ.Union[str, TypePattern],     # part name = its pattern, in the tuple's order; parts may nest
+) -> TypePattern:
+    """The pattern of a tuple of named parts, each part with a pattern of its own. For a tuple whose parts are of
+    different sorts; a tuple of sequences of arrays is also written as one string,
+    ``'(tucker_cores, tt_cores), each len=d, elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])'``.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from t3toolbox.backend.base.type_patterns import match_types, tuple_pattern
+    >>> BOX = tuple_pattern(corner='shape=(k,)', sides='value=(N[0],...,N[d-1])')
+    >>> s = match_types('f', box=((np.zeros(2), (4, 5, 6)), BOX))
+    >>> print(s['k'], s['d'], s['N'])
+    2 3 (4, 5, 6)
+    """
+    patterns = tuple(type_pattern(p) if isinstance(p, str) else p for p in parts.values())
+    return _make_pattern(None, None, (), None, Parts(tuple(parts), patterns), 'a tuple pattern')
+
+
+# ---------------------------------------------------------------------------------------------- the canonical text
+
+def _axis_text(axis: Axis) -> str:
+    if axis.index is None:
+        return str(axis.name)
+    base, offset = axis.index
+    return '%s[%s]' % (axis.name, base + ('%+d' % offset if offset and base else str(offset) if not base else ''))
+
+
+def _term_text(term) -> str:
+    if isinstance(term, Group):
+        return ('~' if term.loose else '') + term.name + ('[i]' if term.per_mode else '')
+    if isinstance(term, Axes):
+        return '(%s%s)' % (', '.join(_axis_text(axis) for axis in term.axes), ',' if len(term.axes) == 1 else '')
+    if isinstance(term, Whole):
+        return '(%s[0],...,%s[%s])' % (term.name, term.name, 'd' if term.bond else 'd-1')
+    guard = '' if term.guard is None else ' if %s%s' % ('not ' if term.negated else '', term.guard)
+    return '[%s%s]' % (_term_text(term.term), guard)
+
+
+def _length_text(length: typ.Tuple[typ.Optional[str], int]) -> str:
+    name, offset = length
+    return str(offset) if name is None else name + ('%+d' % offset if offset else '')
+
+
+def _body_text(body, tags: typ.Tuple[str, ...] = ()) -> str:
+    if isinstance(body, Constant):
+        return 'None' if body.value is None else repr(body.value)
+    if isinstance(body, Given):
+        return '%s = %s' % (body.name, body.prose)
+    if isinstance(body, Alternatives):
+        return ' | '.join(_body_text(member) for member in body.members)
+    if isinstance(body, Leaf):
+        fields = [] if body.length is None else ['len=' + _length_text(body.length)]
+        if body.expr is not None:
+            fields.append('%s=%s' % (body.keyword, '+'.join(map(_term_text, body.expr))))
+        return ', '.join(fields)
+    plain = all(isinstance(p.body, Leaf) and p.body.keyword == 'elm_shape' and p.tags == tags
+                and p.name is p.space is p.note is None for p in body.patterns)
+    if not plain:                                    # parts of different sorts: no string spelling; for messages
+        return '(%s) with %s' % (', '.join(body.names),
+                                 ', '.join('%s {%s}' % (n, p.text) for n, p in zip(body.names, body.patterns)))
+    lengths = [_length_text(p.body.length) for p in body.patterns]
+    lens = 'each len=' + lengths[0] if len(set(lengths)) == 1 else 'lens ' + ', '.join(lengths)
+    return '(%s), %s, elm_shapes %s' % (', '.join(body.names), lens,
+                                        ', '.join('+'.join(map(_term_text, p.body.expr)) for p in body.patterns))
+
+
+def _leaves(body) -> typ.Iterator[Leaf]:
+    """Every Leaf of a body, through parts and alternatives."""
+    if isinstance(body, Leaf):
+        yield body
+    elif isinstance(body, Alternatives):
+        yield from (member for member in body.members if isinstance(member, Leaf))
+    elif isinstance(body, Parts):
+        for pattern in body.patterns:
+            yield from _leaves(pattern.body)
+
+
+def _terms(leaf: Leaf) -> typ.Iterator:
+    """Every Group, Axis and Whole of a leaf's shape, the ones inside brackets included."""
+    for term in leaf.expr or ():
+        term = term.term if isinstance(term, Bracket) else term
+        yield from (term.axes if isinstance(term, Axes) else (term,))
+
+
+def _sorts(member, tags: typ.Tuple[str, ...]) -> typ.Tuple[str, ...]:
+    """Which containers a member of a pattern takes: 'array' (one array or a number), 'sequence' (a tuple or list)."""
+    if member.keyword == 'shape':
+        return ('array',)
+    if member.keyword == 'elm_shape' and 'uniform' in tags:
+        return ('array',)
+    if member.keyword == 'elm_shape' and 'ragged or uniform' in tags:
+        return ('array', 'sequence')
+    return ('sequence',)
+
+
+_PATTERNS: typ.Dict[typ.Any, TypePattern] = {}  # the one table of patterns: one object per canonical text, found
+                                                #   under that text, under each spelling it was read from, and
+                                                #   under (pattern, renaming) for each renaming asked of it
+
+
+def _make_pattern(name, space, tags, note, body, source: str) -> TypePattern:
+    """The TypePattern of these parts, after the checks a declaration must pass (``source``: the text, for errors)."""
+    fields = [space, ' '.join(tag for tag in tags if tag not in _FORMS)]
+    fields += [tag for tag in tags if tag in _FORMS] + [_body_text(body, tags)]
+    text = ('%s: ' % name if name else '') + ', '.join(f for f in fields if f) + ('; %s' % note if note else '')
+    if text in _PATTERNS:
+        return _PATTERNS[text]
+    leaves = list(_leaves(body))
+    if any(tag in _FORMS for tag in tags) and not any(leaf.keyword == 'elm_shape' for leaf in leaves):
+        raise _declaration_error(source, 'a form (uniform, ragged or uniform) is for a body len=..., elm_shape=')
+    if isinstance(body, Alternatives):
+        members = body.members
+        if any(isinstance(member, Given) for member in members) or len(set(members)) != len(members):
+            raise _declaration_error(source, 'an alternative repeats, or is not a body')
+        arrays = sorted((m for m in members if isinstance(m, Leaf) and 'array' in _sorts(m, tags)),
+                        key=lambda m: len(m.expr))
+        nested = all(m.keyword == 'shape' for m in arrays)
+        for short, long in zip(arrays, arrays[1:]):
+            extra = long.expr[:len(long.expr) - len(short.expr)]
+            nested = nested and long.expr[len(extra):] == short.expr and len(extra) > 0 \
+                and all(isinstance(term, Group) and not term.loose for term in extra)
+        if (len(arrays) > 1 and not nested) or sum('sequence' in _sorts(m, tags) for m in members
+                                                   if isinstance(m, Leaf)) > 1:
+            raise _declaration_error(
+                source, 'the alternatives cannot be told apart. At most one may be a sequence; of two that are arrays, '
+                        'one must be the other with more leading groups: (r[0],) | C+(r[0],) | W+C+(r[0],)')
+    names, families = _names(body, source)           # a name used as two kinds, an index beyond d: refused here
+    return _PATTERNS.setdefault(text, TypePattern(text, name, space, tags, note, body, names, families,
+                                                  any(leaf.keyword in ('value', 'elm_value') for leaf in leaves)))
+
+
+def _names(body, source: str) -> typ.Tuple[typ.Tuple, typ.Tuple]:
+    """The names a body uses, with the kind of each ('group', 'mode group', 'size', 'family'); and its families
+    (and groups per mode) that are indexed from d, each with 1 if it reaches member d (d+1 members) and else 0."""
+    kinds, reach = {}, {}
+
+    def use(name, kind):
+        if kinds.setdefault(name, kind) != kind:
+            raise _declaration_error(source, 'the name %s is used both as a %s and as a %s' % (name, kinds[name], kind))
+
+    for leaf in _leaves(body):
+        per_mode = leaf.length is not None and leaf.length[0] == 'd'      # a sequence of d+k: [i+j] reaches d+k-1+j
+        if leaf.length is not None and leaf.length[0] is not None:
+            use(leaf.length[0], 'size')
+        for term in _terms(leaf):
+            far = None
+            if isinstance(term, Group):
+                use(term.name, 'mode group' if term.per_mode else 'group')
+                far = min(leaf.length[1] - 1, 0) if term.per_mode and per_mode else None
+            elif isinstance(term, Whole):
+                use(term.name, 'family')
+                far = 0 if term.bond else -1
+            elif term.index is not None:
+                use(term.name, 'family')
+                base, offset = term.index
+                far = leaf.length[1] - 1 + offset if base == 'i' and per_mode else offset if base == 'd' else None
+            elif isinstance(term.name, str):
+                use(term.name, 'size')
+            if _needs_d(term):
+                use('d', 'size')
+            if far is not None and far > 0:
+                raise _declaration_error(source, 'the family %s is indexed beyond d' % term.name)
+            if far is not None:
+                reach[term.name] = max(reach.get(term.name, far), far)
+    return tuple(kinds.items()), tuple((name, int(far == 0)) for name, far in reach.items())
+
+
+def _needs_d(item) -> bool:
+    """A whole family, or an axis indexed from d: its place cannot be read without the number of modes."""
+    return isinstance(item, Whole) or (isinstance(item, Axis) and item.index is not None and item.index[0] == 'd')
+
+
+def _leg_end(leg: Bracket) -> typ.Tuple[str, str]:
+    """A bracketed leg's end, 'left' or 'right', and whether its family is the 'own' or the 'far' one there."""
+    axis = leg.term.axes[0]
+    end = 'left' if axis.index == ('', 0) else 'right'
+    return end, 'far' if axis.name in FAR_LEGS[end] else 'own'
+
+
+def _renamed(pattern: TypePattern, table: typ.Dict[str, str]) -> TypePattern:
+    used = {name for name, _ in pattern.names}
+    legs = [term for leaf in _leaves(pattern.body) for term in leaf.expr or ()
+            if isinstance(term, Bracket) and term.guard is None and _leg_end(term)[1] == 'far']
+    for old, new in table.items():
+        if old in ('d', 'i') or new in ('d', 'i') or not _is_name(new):
+            raise _declaration_error(pattern.text, 'cannot rename %s to %s: d and i keep their names' % (old, new))
+        if old not in used:
+            raise _declaration_error(pattern.text, 'cannot rename %s: the pattern does not use it' % old)
+        if new in used or list(table.values()).count(new) > 1:
+            raise _declaration_error(pattern.text, 'cannot rename %s to %s: the name is taken' % (old, new))
+        if any(leg.term.axes[0].name == old for leg in legs):
+            raise _declaration_error(pattern.text, 'cannot rename %s: the pattern brackets its far leg, and which '
+                                     'legs are far goes by the name of the family (FAR_LEGS)' % old)
+
+    def term_(term):
+        if isinstance(term, Bracket):
+            return term._replace(term=term_(term.term))
+        if isinstance(term, Axes):
+            return Axes(tuple(axis._replace(name=table.get(axis.name, axis.name)) for axis in term.axes))
+        return term._replace(name=table.get(term.name, term.name))
+
+    def body_(body):
+        if isinstance(body, Leaf):
+            length = body.length and (table.get(body.length[0], body.length[0]), body.length[1])
+            return Leaf(body.keyword, length, body.expr and tuple(term_(term) for term in body.expr))
+        if isinstance(body, Alternatives):
+            return Alternatives(tuple(body_(member) for member in body.members))
+        if isinstance(body, Parts):
+            return Parts(body.names, tuple(pattern_(p) for p in body.patterns))
+        return body
+
+    def pattern_(p):
+        return _make_pattern(p.name, p.space, p.tags, p.note, body_(p.body), p.text)
+
+    return pattern_(pattern)
+
+
+###############################################################################
+# Matching.
+###############################################################################
+
+class _Refusal(Exception):
+    """An argument does not fit. Raised inside; ``match_types`` raises it as ``kind`` with the caller's name."""
+    def __init__(self, kind, arguments: typ.Tuple, text: str):
+        super().__init__(text)
+        self.kind, self.arguments, self.text = kind, arguments, text
+
+
+class _Source(typ.NamedTuple):
+    """Where a value was read: for the messages."""
+    argument:  typ.Optional[str]     # the top-level argument
+    path:      str                   # as a person would write it: x.tucker_cores[1]
+    has:       str                   # 'has shape (2, 4, 9)'
+    text:      str                   # the pattern's text
+
+
+class _Occurrence(typ.NamedTuple):
+    """One shape to be matched against one list of terms: an array, an array of a sequence, or integers."""
+    source:   _Source
+    shape:    typ.Tuple[int, ...]    # the array's shape (a uniform array's without its mode axis), or the integers
+    items:    typ.Tuple              # the pattern's terms, every bracket in or out: Axis, Group, Whole
+    index:    typ.Optional[int]      # the position in a ragged sequence; None outside one
+    uniform:  typ.Optional[int]      # for a uniform array, the length of its mode axis: its family axes are pads
+
+
+_GIVEN = _Source(None, 'given', '', '')
+_COUNTS = _Source(None, 'the counts of the arguments', '', '')
+
+
+def _describe(value) -> str:
+    if value is None or isinstance(value, str):
+        return 'None' if value is None else repr(str(value))
+    if hasattr(value, 'shape') and hasattr(value, 'dtype'):
+        return 'one array of shape %s' % (tuple(value.shape),)
+    if isinstance(value, (tuple, list)):
+        return 'a %s of %d' % (type(value).__name__, len(value))
+    return 'a %s' % type(value).__name__
+
+
+def _disagreement(label: str, new, old) -> _Refusal:
+    """Two sightings of one name disagree: show both, presume neither."""
+    width, has = max(len(new[1].path), len(old[1].path)), max(len(new[1].has), len(old[1].has))
+    lines = ['%s and %s disagree on %s.' % (new[1].path, old[1].path, label)]
+    for value, source in (new, old):
+        lines.append(('    %-*s  %-*s  so %s = %s' % (width, source.path, has, source.has, label, value)
+                      + ('   [%s]' % source.text if source.text else '')))
+    return _Refusal(ValueError, (new[1].argument, old[1].argument), '\n'.join(lines))
+
+
+def _bind(values: typ.Dict, key, value, source: _Source, label: typ.Optional[str] = None) -> None:
+    """The first sighting of a name binds it and records where; a later one is compared."""
+    known = values.setdefault(key, (value, source))
+    if known[0] != value:
+        raise _disagreement(label or (key[0] if key[1] is None else '%s[%d]' % key), (value, source), known)
+
+
+def _read_given(given: typ.Mapping, kinds: typ.Dict[str, str]) -> typ.Dict:
+    """The values of ``given`` as plain Python (integers, booleans, tuples of them), each of the sort that its name
+    has in the patterns of the call."""
+    def plain(value):
+        if isinstance(value, (bool, np.bool_)):
+            return bool(value)
+        if isinstance(value, numbers.Integral):
+            return int(value)
+        if isinstance(value, np.ndarray):
+            value = value.tolist()
+        if isinstance(value, (tuple, list)):
+            return tuple(plain(v) for v in value)
+        raise _Refusal(TypeError, (), 'given[%r] must be static: an integer, a boolean or a tuple of them; got %s. '
+                       '(Under jax.jit a size cannot be a traced value.)' % (name, _describe(value)))
+
+    due = {'size': 'an integer', 'group': 'a tuple of integers', 'family': 'a tuple of integers',
+           'mode group': 'a tuple of tuples of integers'}
+    static = {}
+    for name, value in given.items():
+        static[name], kind = plain(value), kinds.get(name)
+        tuples = static[name] if kind == 'mode group' and type(static[name]) is tuple else (static[name],)
+        fits = type(static[name]) is int if kind == 'size' else all(
+            type(t) is tuple and all(type(v) is int for v in t) for t in tuples)
+        if kind is not None and not fits and type(static[name]) is not bool:      # a boolean is a tag: the caller's
+            raise _Refusal(TypeError, (), 'given[%r] is %r, where the patterns use %s as a %s: %s is due'
+                           % (name, static[name], name, kind, due[kind]))
+    return static
+
+
+def _integers(argument: str, path: str, value, items, index, text: str) -> _Occurrence:
+    """The integers of a ``value=`` body (a tuple, a list or a numpy integer array of sizes), read as a shape."""
+    if isinstance(value, np.ndarray) and value.ndim == 1 and value.dtype.kind in 'iu':
+        value = value.tolist()
+    if not isinstance(value, (tuple, list)):
+        raise _Refusal(TypeError, (argument,), '%s must be a tuple or a list of integers; got %s  [%s]'
+                       % (path, _describe(value), text))
+    if any(isinstance(v, bool) or not isinstance(v, numbers.Integral) for v in value):
+        raise _Refusal(TypeError, (argument,),
+                       '%s must hold static integers; got %s. (Under jax.jit a size cannot be a traced value.)  [%s]'
+                       % (path, ', '.join(sorted({type(v).__name__ for v in value})), text))
+    if any(v < 0 for v in value):
+        raise _Refusal(ValueError, (argument,), '%s has a negative size: %s  [%s]' % (path, tuple(value), text))
+    integers = tuple(int(v) for v in value)
+    return _Occurrence(_Source(argument, path, 'has the value %s' % (integers,), text), integers, items, index, None)
+
+
+def _array_occurrence(argument: str, path: str, value, items, index, pattern: TypePattern) -> _Occurrence:
+    """One array (or number) with its container and tags checked."""
+    if isinstance(value, numbers.Number):
+        shape, dtype = (), np.asarray(value).dtype
+    elif hasattr(value, 'shape') and hasattr(value, 'dtype'):
+        shape, dtype = tuple(value.shape), value.dtype
+    else:
+        raise _Refusal(TypeError, (argument,), '%s must be one array; got %s  [%s]'
+                       % (path, _describe(value), pattern.text))
+    for tag in pattern.tags:
+        if tag == 'HOST' and not isinstance(value, (np.ndarray, np.generic, numbers.Number)):
+            raise _Refusal(TypeError, (argument,), '%s must be a host (numpy) array; got a %s  [%s]'
+                           % (path, type(value).__name__, pattern.text))
+        if tag in _DTYPE_KINDS and dtype.kind not in _DTYPE_KINDS[tag]:
+            raise _Refusal(ValueError, (argument,), '%s must have a %s dtype; got %s  [%s]'
+                           % (path, tag, dtype, pattern.text))
+    return _Occurrence(_Source(argument, path, 'has shape %s' % (shape,), pattern.text), shape, items, index, None)
+
+
+def _decided(term: Bracket, tags: typ.Dict) -> typ.Tuple[str, typ.Optional[bool]]:
+    """The tag a bracketed term reads, and whether the term is present (None: the call does not supply the tag)."""
+    tag = term.guard or _leg_end(term)[0] + '_open'
+    if not isinstance(tags.get(tag), bool):
+        return tag, None
+    if term.guard is not None:
+        return tag, tags[tag] != term.negated
+    return tag, LEG_TABLE[('open' if tags[tag] else 'closed', _leg_end(term)[1])]     # a leg: through the leg table
+
+
+def _present(expr: typ.Tuple, tags: typ.Dict, text: str) -> typ.Tuple:
+    """The terms of a shape with every bracket decided by the tags: a flat tuple of Axis, Group, Whole."""
+    items = []
+    for term in expr:
+        if isinstance(term, Bracket):
+            tag, present = _decided(term, tags)
+            if present is None:
+                supply = ('given={%r: ...}' % tag if term.guard else
+                          'the argument %s_boundary or given={%r: ...}' % (tag[:-5], tag))
+                raise _Refusal(SyntaxError, (), 'the pattern %r has the term %s, which reads the tag %s, and the '
+                               'call does not supply it: it needs %s. This is a mistake in the function that '
+                               'calls match_types, not in its caller.' % (text, _term_text(term), tag, supply))
+            if not present:
+                continue
+            term = term.term
+        items.extend(term.axes if isinstance(term, Axes) else (term,))
+    return tuple(items)
+
+
+def _carried(arguments: typ.Sequence, patterns: typ.Dict, tags: typ.Dict) -> str:
+    """For a refusal: a line for each bracketed term that an argument's pattern has in this call, with its reason."""
+    lines = []
+    for argument in (a for a in arguments if a in patterns):
+        for term in (term for leaf in _leaves(patterns[argument].body) for term in leaf.expr or ()):
+            tag, present = _decided(term, tags) if isinstance(term, Bracket) else (None, False)
+            if present:
+                why = '%s is %s' % (tag, tags[tag])
+                if term.guard is None and tag[:-5] + '_boundary' in patterns:
+                    why = '%s_boundary is None' % tag[:-5]
+                lines.append('\n    %s, so %s carries %s%s'
+                             % (why, argument, '' if term.guard else 'the leg ', _term_text(term.term)))
+    return ''.join(dict.fromkeys(lines))
+
+
+def _flatten(argument: str, path: str, value, pattern: TypePattern, leaves: typ.List) -> None:
+    """Step 1: the leaves of an argument along its tuple pattern, each (argument, path, value, pattern)."""
+    body = pattern.body
+    if isinstance(body, Given):
+        raise _Refusal(SyntaxError, (), 'the pattern %r of %s documents a value known beforehand; pass the value '
+                       'itself: given={%r: ...}. (If a body was meant, its keywords are %s.)'
+                       % (pattern.text, path, body.name, ', '.join(k + '=' for k in _KEYWORDS)))
+    if not isinstance(body, Parts):
+        leaves.append((argument, path, value, pattern))
+        return
+    if not isinstance(value, (tuple, list)) or len(value) != len(body.names):
+        raise _Refusal(TypeError, (argument,), '%s must be a tuple (%s); got %s'
+                       % (path, ', '.join(body.names), _describe(value)))
+    for part, sub_pattern, part_value in zip(body.names, body.patterns, value):
+        _flatten(argument, '%s.%s' % (path, part), part_value, sub_pattern, leaves)
+
+
+def _by_sort(argument: str, path: str, value, pattern: TypePattern) -> typ.List:
+    """The members of a pattern that a value of this sort can take (the alternatives' rule, by sort)."""
+    if not isinstance(pattern.body, Alternatives):
+        return [pattern.body]
+    members = pattern.body.members
+    leaves = [m for m in members if isinstance(m, Leaf)]
+    if value is None or isinstance(value, str):
+        fit = [m for m in members if m == Constant(value)]
+    elif isinstance(value, (tuple, list)):
+        fit = [m for m in leaves if 'sequence' in _sorts(m, pattern.tags)]
+    else:
+        fit = [m for m in leaves if 'array' in _sorts(m, pattern.tags)] or \
+            [m for m in leaves if m.keyword == 'value' and isinstance(value, np.ndarray)]
+    if not fit:
+        raise _Refusal(TypeError, (argument,), '%s must be one of: %s; got %s'
+                       % (path, pattern.text, _describe(value)))
+    return fit
+
+
+def _read_leaf(argument, path, value, leaf: Leaf, pattern: TypePattern, tags, forms, occurrences, counts) -> None:
+    """The occurrences and the counts of one leaf, its containers checked."""
+    text = pattern.text
+    items = None if leaf.expr is None else _present(leaf.expr, tags, text)
+    if leaf.keyword == 'shape':
+        occurrences.append(_array_occurrence(argument, path, value, items, None, pattern))
+        return
+    if leaf.keyword == 'value':
+        occurrences.append(_integers(argument, path, value, items, None, text))
+        return
+    form = 'ragged'
+    if leaf.keyword == 'elm_shape' and 'uniform' in pattern.tags:
+        form = 'uniform'
+    elif leaf.keyword == 'elm_shape' and 'ragged or uniform' in pattern.tags:
+        form = forms[path] = 'ragged' if isinstance(value, (tuple, list)) else 'uniform'
+    if form == 'uniform':                            # one array, its first axis the modes
+        whole = _array_occurrence(argument, path, value, items, None, pattern)
+        if len(whole.shape) == 0:
+            raise _Refusal(TypeError, (argument,), '%s must be one array whose first axis is the modes (the uniform '
+                           'form); got %s  [%s]' % (path, _describe(value), text))
+        counts.append((leaf.length, whole.shape[0], whole.source))
+        occurrences.append(whole._replace(shape=whole.shape[1:], uniform=whole.shape[0]))
+        return
+    if not isinstance(value, (tuple, list)):
+        hint = ' One array is the uniform form.' if leaf.keyword == 'elm_shape' and hasattr(value, 'shape') else ''
+        raise _Refusal(TypeError, (argument,), '%s must be a tuple or a list (one member per mode); got %s.%s  [%s]'
+                       % (path, _describe(value), hint, text))
+    counts.append((leaf.length, len(value), _Source(argument, path, 'has %d members' % len(value), text)))
+    for i, member in enumerate(value):
+        if leaf.keyword == 'elm_shape':
+            occurrences.append(_array_occurrence(argument, '%s[%d]' % (path, i), member, items, i, pattern))
+        elif leaf.keyword == 'elm_value':
+            occurrences.append(_integers(argument, '%s[%d]' % (path, i), member, items, i, text))
+
+
+# ---------------------------------------------------------------------------------------------- numbers of axes
+
+@functools.lru_cache(maxsize=1024)
+def _solve_lengths(
+        rows:  typ.Tuple[typ.Tuple[typ.Tuple[int, ...], int], ...],   # (coefficients of the n unknowns, right side)
+        n:     int,
+) -> typ.Tuple[typ.Optional[int], ...]:                              # len=n: each unknown, None if not determined
+    """Exact elimination over the rationals; remembered, since the same patterns on arrays of the same numbers of
+    axes are one system. Raises ``ValueError`` for an inconsistent system, or a solution that is not a nonnegative
+    integer."""
+    mat = [[Fraction(c) for c in coefficients] + [Fraction(rhs)] for coefficients, rhs in rows]
+    pivots, r = [], 0
+    for c in range(n):
+        pivot = next((i for i in range(r, len(mat)) if mat[i][c] != 0), None)
+        if pivot is None:
+            continue
+        mat[r], mat[pivot] = mat[pivot], mat[r]
+        mat[r] = [x / mat[r][c] for x in mat[r]]
+        for i in range(len(mat)):
+            if i != r and mat[i][c] != 0:
+                k = mat[i][c]
+                mat[i] = [x - k * y for x, y in zip(mat[i], mat[r])]
+        pivots.append((r, c))
+        r += 1
+    if any(all(x == 0 for x in row[:n]) and row[n] != 0 for row in mat):
+        raise ValueError('inconsistent')
+    out = [None] * n
+    for rr, cc in pivots:
+        if all(mat[rr][j] == 0 for j in range(n) if j != cc):     # no free unknown in the row: determined
+            if mat[rr][n].denominator != 1 or mat[rr][n] < 0:
+                raise ValueError('inconsistent')
+            out[cc] = int(mat[rr][n])
+    return tuple(out)
+
+
+def _solution(rows: typ.List, extra: typ.Sequence[str] = ()) -> typ.Dict[str, typ.Optional[int]]:
+    """The unknowns of rows ``(coefficients {name: c}, right-hand side, source)``, solved."""
+    names = tuple(dict.fromkeys([name for row in rows for name in row[0]] + list(extra)))
+    matrix = tuple(dict.fromkeys((tuple(row[0].get(name, 0) for name in names), row[1]) for row in rows))
+    return dict(zip(names, _solve_lengths(matrix, len(names))))
+
+
+def _blame(rows: typ.List, kinds: typ.Dict[str, str]) -> _Refusal:
+    """The system is inconsistent: the first argument that breaks it, against the one before it that settled the
+    same unknown alone (both are shown), or else with what the ones before it settled together."""
+    for k, (coefficients, rhs, source) in enumerate(rows):
+        try:
+            _solution(rows[:k + 1])
+        except ValueError:
+            if source is None or source is _GIVEN:
+                break
+            alone = [row for row in rows[:k] if row[0] == coefficients and row[2] is not None and row[1] != rhs]
+            if alone and list(coefficients.values()) == [1]:
+                name = next(iter(coefficients))
+                label = name if kinds.get(name) == 'size' else 'the number of axes of %s' % name
+                return _disagreement(label, (rhs, source), alone[0][1:])
+            before = _solution(rows[:k])
+            known = ['%s has %d %s' % (name, before[name], 'axis' if before[name] == 1 else 'axes')
+                     if kinds.get(name, 'group') in ('group', 'mode group') else '%s = %d' % (name, before[name])
+                     for name in coefficients if before.get(name) is not None]
+            names = set(coefficients)
+            for row in rows[:k] * k:                 # the unknowns tied to this argument's through earlier arguments
+                names |= set(row[0]) if names & set(row[0]) else set()
+            settled_by = dict.fromkeys(row[2].path.split('[')[0] for row in rows[:k]
+                                       if row[2] is not None and names & set(row[0]))
+            where = ', where %s (from %s)' % (' and '.join(known), ', '.join(settled_by)) if known else ''
+            what = 'the wrong number of axes' if source.has.startswith('has shape') else 'the wrong count'
+            return _Refusal(ValueError, (source.argument,), '%s %s: %s for its pattern%s  [%s]'
+                            % (source.path, source.has, what, where, source.text))
+    return _Refusal(ValueError, (), 'the values in given contradict each other, or the jet blocks %s do not have one '
+                    'number of axes' % ', '.join(JET_BLOCKS))
+
+
+def _unsplit_blocks(occurrences, undetermined: typ.Set[str]) -> typ.Optional[typ.List[typ.Tuple[str, ...]]]:
+    """The runs of adjacent groups whose split is not determined, if each such group is always in the same run (all
+    marked ~ or none): the blocks to carry whole. None if they are not such runs."""
+    runs = set()
+    for occurrence in occurrences:
+        run = []
+        for item in occurrence.items + (None,):
+            if isinstance(item, Group) and item.name in undetermined and not item.per_mode:
+                run.append(item)
+            elif run:
+                if len({g.loose for g in run}) > 1:
+                    return None
+                runs.add(tuple(g.name for g in run))
+                run = []
+    names = [name for run in runs for name in run]
+    return sorted(runs) if len(names) == len(set(names)) and set(names) == undetermined else None
+
+
+def _numbers_of_axes(occurrences, counts, static, kinds, beyond_d) -> typ.Tuple[typ.Dict, typ.Dict]:
+    """Step 3: the number of axes of every group and every length (``d``), from one exact linear system; never
+    from sizes. Returns ``(solved, block_of)``: name -> integer, with an unsplit block under its whole name, and
+    group -> the block it is inside."""
+    rows = []                                        # (coefficients {name: c}, right-hand side, source)
+    for name, value in static.items():
+        kind = kinds.get(name)
+        if kind == 'size' and isinstance(value, int):
+            rows.append(({name: 1}, value, _GIVEN))
+        elif kind == 'mode group' and len(value) > 0:
+            rows.append(({name: 1}, len(value[0]), _GIVEN))
+        elif kind == 'group' or (name in JET_BLOCKS and kind is None):    # a jet block, even if no pattern names it
+            rows.append(({name: 1}, len(value), _GIVEN))
+        if name in beyond_d:                         # a family indexed from d: it has d members, or d+1
+            rows.append(({'d': 1}, len(value) - beyond_d[name], _GIVEN))
+    jets = [name for name in JET_BLOCKS if kinds.get(name, 'group' if name in static else None) is not None]
+    rows += [({a: 1, b: -1}, 0, None) for a, b in zip(jets, jets[1:])]
+    for (name, offset), n, source in counts:         # a literal length is a row with no unknown
+        rows.append(({name: 1} if name else {}, n - offset, source))
+    row_of, needs_d = {}, False                      # the arrays of one sequence share their terms, and so their row
+    for occurrence in occurrences:
+        items = occurrence.items
+        if id(items) not in row_of:
+            coefficients, fixed = {}, 0
+            for item in items:
+                if isinstance(item, Group):
+                    coefficients[item.name] = coefficients.get(item.name, 0) + 1
+                elif isinstance(item, Whole):
+                    coefficients['d'] = coefficients.get('d', 0) + 1
+                    fixed += item.bond
+                else:
+                    fixed += 1
+                needs_d = needs_d or _needs_d(item)
+            row_of[id(items)] = (coefficients, fixed)
+        coefficients, fixed = row_of[id(items)]
+        rows.append((coefficients, len(occurrence.shape) - fixed, occurrence.source))
+    block_of = {}
+    try:
+        solved = _solution(rows, ['d'] if needs_d else [])
+        undetermined = {name for name, n in solved.items() if n is None}
+        blocks = _unsplit_blocks(occurrences, undetermined) if undetermined else None
+        if blocks and all(len({row[0].get(name, 0) for name in block}) == 1 for row in rows for block in blocks):
+            block_of = {name: '+'.join(block) for block in blocks for name in block}
+            rows = [({block_of.get(name, name): c for name, c in row[0].items()},) + row[1:] for row in rows]
+            solved = _solution(rows)
+    except ValueError:
+        raise _blame(rows, kinds) from None
+    for name, block in list(block_of.items()):       # a block of no axes: each of its groups is (), and determined
+        if solved[block] == 0:
+            solved[name] = 0
+            del block_of[name]
+    if all(n is not None for n in solved.values()):
+        return solved, block_of
+    groups = sorted(name for name in undetermined if kinds.get(name) != 'size')
+    sizes = sorted(undetermined - set(groups))
+    what = ' and '.join((['the numbers of axes of %s' % ', '.join(groups)] if groups else []) + sizes)
+    raise _Refusal(ValueError, (), 'the arguments do not determine %s. A value in given settles it: given={%r: ...}.'
+                   % (what, (groups + sizes)[0]))
+
+
+def _by_axes(argument: str, path: str, value, members, pattern: TypePattern, tags, solved, block_of) -> Leaf:
+    """Step 4: among array alternatives, the first whose number of axes fits, with the groups as solved."""
+    occurrence = _array_occurrence(argument, path, value, (), None, pattern)
+    needs = []
+    for member in sorted(members, key=lambda m: len(m.expr)):
+        items = _present(member.expr, tags, pattern.text)
+        unknown = [it.name for it in items if isinstance(it, Group) and solved.get(it.name) is None]
+        if unknown or (any(_needs_d(it) for it in items) and solved.get('d') is None):
+            raise _Refusal(ValueError, (argument,), '%s %s, and which of %s it is depends on the number of axes of '
+                           '%s, which the other arguments do not determine. A value in given settles it.'
+                           % (path, occurrence.source.has, pattern.text, ', '.join(unknown) or 'd'))
+        need = sum(solved[it.name] if isinstance(it, Group) else solved['d'] + it.bond if isinstance(it, Whole) else 1
+                   for it in items)
+        if need == len(occurrence.shape):
+            return member
+        needs.append('%d for %s' % (need, _body_text(member)))
+    raise _Refusal(ValueError, (argument,), '%s %s: %d axes, where its pattern needs %s  [%s]'
+                   % (path, occurrence.source.has, len(occurrence.shape), ', '.join(needs), pattern.text))
+
+
+# ---------------------------------------------------------------------------------------------- sizes
+
+def _bind_sizes(occurrence: _Occurrence, solved, block_of, values, pads, loose) -> None:
+    """Step 5, for one occurrence: walk its shape along its terms; the first sighting of a name binds it."""
+    source, shape, index, position, k = occurrence.source, occurrence.shape, occurrence.index, 0, 0
+    items = occurrence.items
+    while k < len(items):
+        item = items[k]
+        if isinstance(item, Axis):
+            size = shape[position]
+            if item.index is None and isinstance(item.name, int):
+                if size != item.name:
+                    raise _Refusal(ValueError, (source.argument,),
+                                   '%s %s: axis %d is %d, where its pattern says %d  [%s]'
+                                   % (source.path, source.has, position, size, item.name, source.text))
+            elif item.index is None:
+                _bind(values, (item.name, None), size, source)
+            elif occurrence.uniform is not None and item.index[0] == 'i':      # a padded axis of a uniform array
+                _bind(pads, (source.argument, item.name), size, source,
+                      'the padded width of %s in %s' % (item.name, source.argument))
+            else:
+                base, offset = item.index
+                member = offset + (index if base == 'i' else solved['d'] if base == 'd' else 0)
+                if member < 0:
+                    raise _Refusal(SyntaxError, (), 'the pattern %r indexes the family %s below 0'
+                                   % (source.text, item.name))
+                _bind(values, (item.name, member), size, source)
+            position, k = position + 1, k + 1
+        elif isinstance(item, Whole):
+            for member in range(solved['d'] + item.bond):
+                _bind(values, (item.name, member), shape[position + member], source)
+            position, k = position + solved['d'] + item.bond, k + 1
+        else:
+            name = block_of.get(item.name, item.name)
+            run = len(name.split('+')) if item.name in block_of else 1     # an unsplit block is matched whole
+            got = shape[position:position + solved[name]]
+            if item.loose:
+                loose.append((name, got, source))
+            elif not item.per_mode:
+                _bind(values, (name, None), got, source)
+            else:                                    # a group per mode; on a uniform array, the same for every mode
+                for member in ([index] if occurrence.uniform is None else range(occurrence.uniform)):
+                    _bind(values, (name, member), got, source)
+            position, k = position + solved[name], k + run
+
+
+def _bind_loose(loose, values) -> None:
+    """``~G``: each axis G's size or 1. With no plain G anywhere, G is its ~ sightings broadcast together, as numpy
+    broadcasts: they must agree up to 1."""
+    together = {}
+    for name, got, source in loose:
+        known = values.get((name, None)) or together.get(name)
+        if known is None:
+            together[name] = (got, source)
+        elif (name, None) in values and any(a != b and a != 1 for a, b in zip(got, known[0])):
+            raise _Refusal(ValueError, (source.argument, known[1].argument),
+                           '%s %s: its axes %s are %s, where each must be 1 or its size in %s = %s (from %s)  [%s]'
+                           % (source.path, source.has, '+'.join('~' + g for g in name.split('+')), got, name, known[0],
+                              known[1].path, source.text))
+        elif any(a != b and a != 1 and b != 1 for a, b in zip(got, known[0])):
+            raise _disagreement('~' + name, (got, source), known)
+        elif (name, None) not in values:
+            together[name] = (tuple(b if a == 1 else a for a, b in zip(known[0], got)), source)
+    values.update({(name, None): entry for name, entry in together.items()})
+
+
+def _match(given: typ.Mapping, arguments: typ.Mapping) -> 'TypeMatch':
+    """The parse itself; raises ``_Refusal``."""
+    patterns, kinds, beyond_d = {}, {}, {}           # beyond_d: a family indexed from d -> 1 if d+1 members, else 0
+    for name, pair in arguments.items():
+        if not (isinstance(pair, (tuple, list)) and len(pair) == 2 and isinstance(pair[1], (str, TypePattern))):
+            raise _Refusal(TypeError, (), 'each argument is passed as name=(value, pattern), the pattern a string or '
+                           'a TypePattern; got %s=%s' % (name, _describe(pair)))
+        patterns[name] = pattern = type_pattern(pair[1]) if isinstance(pair[1], str) else pair[1]
+        for used, kind in pattern.names:
+            if kinds.setdefault(used, kind) != kind:
+                raise _Refusal(SyntaxError, (), 'the name %s is used as a %s by one pattern of the call and as a %s by '
+                               'the pattern of %s' % (used, kinds[used], kind, name))
+        for family, plus in pattern.families:
+            beyond_d[family] = max(beyond_d.get(family, 0), plus)
+
+    # step 2, the tags: the boundary arguments and the booleans given
+    static = _read_given(given, kinds)
+    tags = {name: value for name, value in static.items() if isinstance(value, bool)}
+    for name, end in BOUNDARY_ARGUMENTS.items():
+        if name in arguments:
+            if end + '_open' in tags:
+                raise _Refusal(SyntaxError, (), 'the tag %s_open is set twice: by the argument %s and in given'
+                               % (end, name))
+            tags[end + '_open'] = arguments[name][0] is None
+    for name in tags:
+        if name in kinds:
+            raise _Refusal(SyntaxError, (), 'the name %s is a tag of this call and also a %s in a pattern'
+                           % (name, kinds[name]))
+    try:
+        return _steps(arguments, patterns, kinds, beyond_d, static, tags)
+    except _Refusal as refusal:                      # say which bracketed terms its arguments carry in this call
+        refusal.text += _carried(refusal.arguments, patterns, tags)
+        raise
+
+
+def _steps(arguments, patterns, kinds, beyond_d, static, tags) -> 'TypeMatch':
+    """Steps 1 to 6 of the parse, the tags known."""
+    leaves = []                                      # steps 1 and 2: each leaf takes the member its sort allows
+    for name, (value, _) in arguments.items():
+        _flatten(name, name, value, patterns[name], leaves)
+    forms, took, counts, waiting = {}, {}, [], {}
+    per_leaf = [[] for _ in leaves]                  # the occurrences of each leaf, in the arguments' order
+    for slot, (argument, path, value, pattern) in enumerate(leaves):
+        members = _by_sort(argument, path, value, pattern)
+        if len(members) > 1:
+            waiting[slot] = members                  # array alternatives: told apart by number of axes, in step 4
+            continue
+        if isinstance(pattern.body, Alternatives):
+            took[path] = _body_text(members[0])
+        if isinstance(members[0], Leaf):
+            _read_leaf(argument, path, value, members[0], pattern, tags, forms, per_leaf[slot], counts)
+    if len(set(forms.values())) > 1:
+        (a, form_a), (b, form_b) = next((x, y) for x in forms.items() for y in forms.items() if x[1] != y[1])
+        raise _Refusal(TypeError, (a.split('.')[0], b.split('.')[0]), '%s is %s and %s is %s: the arguments that say '
+                       '"ragged or uniform" take one form in one call (a sequence of arrays is ragged, one array is '
+                       'uniform)' % (a, form_a, b, form_b))
+    if forms:
+        tags['form'] = next(iter(forms.values()))
+
+    # step 3: the numbers of axes; step 4: the alternatives that waited for them
+    solved, block_of = _numbers_of_axes([o for group in per_leaf for o in group], counts, static, kinds, beyond_d)
+    for slot, members in waiting.items():
+        argument, path, value, pattern = leaves[slot]
+        member = _by_axes(argument, path, value, members, pattern, tags, solved, block_of)
+        took[path] = _body_text(member)
+        _read_leaf(argument, path, value, member, pattern, tags, forms, per_leaf[slot], counts)
+
+    # step 5: the sizes. What is known beforehand is bound first: the values given, then the lengths just solved
+    values, pads, loose = {}, {}, []
+    for name, value in static.items():
+        if isinstance(value, bool):
+            continue
+        if kinds.get(name) in ('family', 'mode group'):
+            for member, member_value in enumerate(value):
+                values[(name, member)] = (member_value, _GIVEN)
+        else:
+            values[(name, None)] = (value, _GIVEN)
+    for name, n in solved.items():
+        if kinds.get(name) == 'size':
+            _bind(values, (name, None), n, _COUNTS)
+    for group in per_leaf:
+        for occurrence in group:
+            _bind_sizes(occurrence, solved, block_of, values, pads, loose)
+    _bind_loose(loose, values)
+    for (argument, family), (pad, source) in pads.items():      # a pad is at least every true size that is known
+        for (name, member), (true, true_source) in values.items():
+            if name == family and member is not None and true > pad:
+                raise _Refusal(ValueError, (argument, true_source.argument),
+                               '%s %s, so %s is padded to %d in %s; but %s[%d] = %d (from %s). A padded width is at '
+                               'least every true size.' % (source.path, source.has, family, pad, argument, family,
+                                                           member, true, true_source.path))
+
+    # step 6: the record
+    sizes, families = {}, {}
+    for (name, member), (value, _) in values.items():
+        if member is None:
+            sizes[name] = value
+        else:
+            families.setdefault(name, {})[member] = value
+    if sizes.get('d') == 0:                          # no modes: a family of d members has none, and is ()
+        families.update({name: {} for name, plus in beyond_d.items() if plus == 0 and name not in families})
+    for name, members in families.items():
+        count = max(members, default=-1) + 1
+        if 'd' in sizes and name in beyond_d:         # indexed from d: d members, or d+1
+            count = max(count, sizes['d'] + beyond_d[name])
+        sizes[name] = tuple(members.get(member) for member in range(count))
+    argument_pads = {}
+    for (argument, family), (pad, _) in pads.items():
+        argument_pads.setdefault(argument, {})[family] = pad
+    readonly = types.MappingProxyType
+    return TypeMatch(readonly(sizes), readonly(tags), readonly({a: readonly(p) for a, p in argument_pads.items()}),
+                     readonly(took))
+
+
+def _order_hint(given: typ.Mapping, arguments: typ.Mapping) -> typ.Optional[str]:
+    """After a refusal: would the call fit with a tuple's parts, or two arguments, in another order?"""
+    def fits(trial):
+        try:
+            _match(given, trial)
+            return True
+        except (_Refusal, TypeError, ValueError, SyntaxError):
+            return False
+
+    for name, (value, pattern) in arguments.items():
+        parts = getattr((type_pattern(pattern) if isinstance(pattern, str) else pattern).body, 'names', ())
+        if isinstance(value, (tuple, list)) and 1 < len(value) == len(parts) <= 4:
+            for order in itertools.permutations(range(len(parts))):
+                reordered = tuple(value[j] for j in order)
+                if order != tuple(range(len(parts))) and fits({**arguments, name: (reordered, pattern)}):
+                    return ('The call fits if the parts of %s are read in the order (%s); they are (%s). Were they '
+                            'given out of order?' % (name, ', '.join(parts[order.index(j)] for j in range(len(parts))),
+                                                     ', '.join(parts)))
+    for a, b in itertools.combinations(arguments, 2):
+        if fits({**arguments, a: (arguments[b][0], arguments[a][1]), b: (arguments[a][0], arguments[b][1])}):
+            return 'The call fits with %s and %s exchanged. Were they given in the other order?' % (a, b)
+    return None
+
+
+# ---------------------------------------------------------------------------------------------- the cache
+
+_CACHE: 'collections.OrderedDict' = collections.OrderedDict()   # key -> TypeMatch; least recently used first
+_CACHE_SIZE = 4096
+
+
+def _signature(value, with_values: bool):
+    """What of a value a match depends on, as a hashable key: containers, shapes and dtype kinds; None; numbers
+    and strings by type and value; where a pattern reads integers, their values. ``TypeError`` (or
+    ``AttributeError``) for a value that cannot be keyed."""
+    kind = type(value)
+    if kind is np.ndarray and not with_values:
+        return (value.shape, value.dtype.kind, True)
+    if kind is tuple or kind is list:
+        return tuple([_signature(member, with_values) for member in value])
+    if value is None:
+        return None
+    if isinstance(value, (bool, int, float, str, np.generic)):
+        return (kind, value.item() if isinstance(value, np.generic) else value)
+    if kind is np.ndarray and value.dtype.kind in 'iub':
+        return ('values', _signature(value.tolist(), True))
+    shape = value.shape
+    if type(shape) is not tuple:
+        raise TypeError
+    return (shape, value.dtype.kind, kind is np.ndarray)
+
+
+def match_types(
+        who:          str,                                                  # the calling function's name, for messages
+        /,
+        *,
+        given:        typ.Optional[typ.Mapping[str, typ.Any]] = None,       # name -> a value known beforehand
+        notes:        typ.Optional[typ.Mapping[str, str]] = None,           # argument -> a sentence for its refusals
+        **arguments:  typ.Tuple[typ.Any, typ.Union[str, TypePattern]],      # name=(value, pattern)
+) -> TypeMatch:
+    """Parse the arguments of a call against their type patterns: return what they determine, or refuse.
+
+    Each argument is ``name=(value, pattern)``, the pattern a string of the language (:doc:`/type_patterns`) or a
+    :py:class:`TypePattern`. A name that appears in several patterns has one value across the call, exactly. The
+    numbers of axes of the groups are solved first, from the numbers of axes of the arrays alone; then the sizes
+    are read, the first sighting of a name binding it. The result is a :py:class:`TypeMatch`.
+
+    - ``given``: values known beforehand, by name: a size (``d=3``), a group (``F=(3, 2)``), a family's true sizes
+      (``N=(4, 5, 6)``), or a boolean, which is a tag that a guarded term reads (``sum_over_samples=True``).
+    - An argument named ``left_boundary`` or ``right_boundary`` sets the tag ``left_open`` or ``right_open``: the
+      end is open if and only if the value is ``None``. A bracketed leg, ``[(r[0],)]``, is present at an open end.
+    - ``notes``: a sentence to add to the refusals of one argument, for a way out that only the caller knows.
+
+    It reads containers, shapes, dtypes, integers, ``None`` and strings, never an array's values, so under
+    ``jax.jit`` it runs once, at trace time, and under ``jax.vmap`` it sees the arrays without the mapped axis. A
+    size must be static: a traced integer is refused.
+
+    **What raises.** A value that does not fit raises ``TypeError`` (a wrong container) or ``ValueError`` (a wrong
+    count, number of axes, size or dtype), with a message that starts with ``who`` and names the argument. A
+    pattern that cannot be read, or a call whose patterns contradict each other, raises ``SyntaxError``: that is a
+    mistake in the calling function.
+
+    Examples
+    --------
+    Two chains that share their mode sizes, the first with a stack ``K`` beyond the second's ``C``:
+
+    >>> import numpy as np
+    >>> from t3toolbox.backend.base.type_patterns import match_types
+    >>> A = [np.zeros((9, 2, 1, 4, 3)), np.zeros((9, 2, 3, 5, 1))]
+    >>> B = [np.zeros((2, 2, 4, 6)), np.zeros((2, 6, 5, 2))]
+    >>> s = match_types('zipper', coresA=(A, 'len=d, elm_shape=K+C+(rA[i], n[i], rA[i+1])'),
+    ...                 coresB=(B, 'len=d, elm_shape=C+(rB[i], n[i], rB[i+1])'))
+    >>> print(s['d'], s['K'], s['C'], s['n'], s['rA'], s['rB'])
+    2 (9,) (2,) (4, 5) (1, 3, 1) (2, 6, 2)
+
+    A refusal shows both sightings and presumes neither:
+
+    >>> B[1] = np.zeros((2, 6, 7, 2))
+    >>> match_types('zipper', coresA=(A, 'len=d, elm_shape=K+C+(rA[i], n[i], rA[i+1])'),
+    ...             coresB=(B, 'len=d, elm_shape=C+(rB[i], n[i], rB[i+1])'))
+    Traceback (most recent call last):
+        ...
+    ValueError: zipper: coresB[1] and coresA[1] disagree on n[1].
+        coresB[1]  has shape (2, 6, 7, 2)     so n[1] = 7   [len=d, elm_shape=C+(rB[i], n[i], rB[i+1])]
+        coresA[1]  has shape (9, 2, 3, 5, 1)  so n[1] = 5   [len=d, elm_shape=K+C+(rA[i], n[i], rA[i+1])]
+    """
+    given = {} if given is None else given
+    try:                                             # the same patterns on the same shapes have the same parse
+        key = [tuple([(name, _signature(value, True)) for name, value in given.items()])]
+        for name, (value, pattern) in arguments.items():
+            pattern = type_pattern(pattern) if type(pattern) is str else pattern
+            key.append((name, pattern, _signature(value, pattern.reads_values)))
+        key = tuple(key)
+        hit = _CACHE.get(key)
+    except (TypeError, AttributeError, ValueError):  # a value that cannot be keyed: the slow path, which says why
+        key = hit = None
+    if hit is not None:
+        _CACHE.move_to_end(key)
+        return hit
+    try:
+        result = _match(given, arguments)
+    except _Refusal as refusal:
+        lines = ['%s: %s' % (who, refusal.text)]
+        lines += ['    ' + (notes or {})[argument] for argument in dict.fromkeys(refusal.arguments)
+                  if argument in (notes or {})]
+        hint = _order_hint(given, arguments) if refusal.arguments and refusal.kind is not SyntaxError else None
+        raise refusal.kind('\n'.join(lines + (['    ' + hint] if hint else []))) from None
+    if key is not None:
+        _CACHE[key] = result
+        if len(_CACHE) > _CACHE_SIZE:
+            _CACHE.popitem(last=False)               # the least recently used
+    return result

@@ -28,6 +28,7 @@ Core design
    aligned_padded_frame
    naming_conventions
    reading_signatures
+   type_patterns
 
 T3-SVD
 ------

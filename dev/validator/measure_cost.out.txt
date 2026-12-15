@@ -1,0 +1,14 @@
+match_types against a hand-written check of the same facts (times per call; ratios to the hand-written check)
+
+a T3, d = 3 (6 arrays)                  by hand   2.52 us   repeated shapes   4.47 us ( 1.8x)   new sizes   74.92 us ( 29.7x)
+a frame with coordinates, d = 3 (18 arrays)  by hand   6.68 us   repeated shapes  10.29 us ( 1.5x)   new sizes  182.00 us ( 27.3x)
+a T3, d = 10 (20 arrays)                by hand   7.89 us   repeated shapes  10.58 us ( 1.3x)   new sizes  152.44 us ( 19.3x)
+a frame with coordinates, d = 10 (60 arrays)  by hand  18.50 us   repeated shapes  23.05 us ( 1.2x)   new sizes  419.44 us ( 22.7x)
+
+The same by array size: the cost goes by the number of arrays, not their sizes.
+    a T3, d = 3, small arrays: repeated shapes  4.49 us
+    a T3, d = 3, large arrays: repeated shapes  4.72 us
+
+Against the frontend classes' validate methods, on objects built by the library (d = 3, C = (2,), K = (5,)):
+    TuckerTensorTrain.validate against T3          validate   6.29 us   repeated shapes   4.32 us ( 0.7x)   new sizes   91.10 us ( 14.5x)
+    T3Tangent.validate against FRAME, COORDINATES  validate  19.55 us   repeated shapes  11.95 us ( 0.6x)   new sizes  215.79 us ( 11.0x)

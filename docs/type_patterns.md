@@ -1,0 +1,255 @@
+# Type patterns
+
+A **type pattern** states what an argument is, in the part that Python's annotations cannot carry: its container,
+its shape with the blocks of leading axes, its dtype, the space it lives in. It is the text of a signature comment
+([How to read T3Toolbox signatures](reading_signatures.md)), written in one formal language:
+
+    z: P⊗V_i*, len=d, elm_shape=F+W+C+[(r[0],)]+(N[i],)+[(r[d],)]; the value of a probe
+
+[`match_types`](#t3toolbox.backend.base.type_patterns.match_types) takes the arguments of a call with their
+patterns and **parses** them: it solves for every name (the number of modes `d`, each stack, each size) and returns
+what it found, or refuses with a message that names the argument.
+
+```python
+>>> import numpy as np
+>>> from t3toolbox.backend.base.type_patterns import match_types
+>>> cores = [np.zeros((7, 1, 4, 3)), np.zeros((7, 3, 5, 2))]
+>>> s = match_types('my_function', cores=(cores, 'len=d, elm_shape=C+(r[i], n[i], r[i+1])'))
+>>> s['d'], s['C'], s['n'], s['r']
+(2, (7,), (4, 5), (1, 3, 2))
+
+```
+
+The language and the parser are public: you can use them in your own code. Today the library's own signatures
+are not yet all written in this language, and its functions do not yet call `match_types`.
+
+## 1. The parts of a pattern
+
+    [name ':'] [space ','] [tags ','] body [';' note]
+
+| Part | Example | Says |
+|---|---|---|
+| name | `z`, `the carry` | what the thing is, in a word or a few |
+| space | `P⊗V_i*`, `X`, `Y*` | the space it lives in: which axes are jets, which are covectors. Stored, and not used by the parser |
+| tags | `HOST bool`, `int`, `uniform` | a host numpy array; a dtype kind (`bool`, `int`, `float`); the form (section 5) |
+| body | `len=d, elm_shape=C+(n[i], N[i])` | the container and the shape (section 2) |
+| note | `; requires stack = ()` | free words, for what the language does not state |
+
+Only the body is required. The declared spaces are `P`, `V_i`, `X`, `Y`, `E`, each with its dual (`P*`), and `ℝ`
+and `index^d`.
+
+## 2. Bodies
+
+| Body | Matches | Example |
+|---|---|---|
+| `shape=` expr (the keyword may be left out) | one array; a Python number is an array of shape `()` | `shape=K+C+(a, b)` |
+| `len=` L `, elm_shape=` expr | a tuple or a list of arrays; `i` is the position | `len=d, elm_shape=C+(r[i], n[i], r[i+1])` |
+| `(` names `)`, `each len=` L (or `lens` L, L), `elm_shapes` expr, expr | a tuple of named parts, each a sequence of arrays | `(V, H), each len=d, elm_shapes K+C+(nU[i], N[i]), K+C+(rL[i], nD[i], rR[i+1])` |
+| `value=` expr | a tuple, a list or a numpy array of integers, read as a shape would be | `value=(N[0],...,N[d-1])`, `value=C` |
+| `len=` L `, elm_value=` expr | a sequence of integer tuples | `len=d, elm_value=(rL[i], nD[i], rR[i+1])` |
+| `len=` L | a sequence of anything; only its length is read | `len=d+1` |
+| body `\|` body ... | one of several; a member may be `None` or a quoted string (section 4) | `'ones' \| None \| (r[0],) \| C+(r[0],)` |
+
+A length L is `d`, `d+1`, an integer, or another name. A tuple whose parts are of different sorts is built in
+code, with [`tuple_pattern`](#t3toolbox.backend.base.type_patterns.tuple_pattern).
+
+## 3. Shapes
+
+A shape is terms joined by `+`, read left to right along the array's axes.
+
+| Term | Is | Example |
+|---|---|---|
+| a name outside parentheses | a **group**: a block of zero or more axes | `C`, `W`, `stack` |
+| `~` and a group | the same block, where each axis may have the group's size or 1 | `~C` |
+| names inside parentheses | single axes; an integer is an axis of that size | `(a, 3, b)`, `(n,)`, `()` |
+| `N[i]`, `r[i+1]` | member `i` (or `i+1`) of a **family** of sizes, in a sequence | `(r[i], n[i], r[i+1])` |
+| `r[0]`, `r[d]`, `r[d-1]` | a member at a fixed place | `(r[0],)` |
+| `(N[0],...,N[d-1])`, `(r[0],...,r[d])` | a whole family written out: `d` axes, or `d+1` | `C+(N[0],...,N[d-1])` |
+| a group with `[i]` | a group per mode | `F_in[i]` |
+| a term in brackets | a term that is present or absent (section 4) | `[(r[0],)]`, `[W if not sum_over_samples]` |
+
+**Every name has one value across the call.** The first argument that shows a name binds it, and every later
+sighting is compared with it, exactly; only a group marked `~` may differ, by axes of size 1.
+
+**The numbers of axes are solved first, and never guessed from sizes.** Each array gives one equation: its number
+of axes is the number of its single axes plus the lengths of its groups. Here `K` is what the first chain's stack
+has beyond the second's:
+
+```python
+>>> A = [np.zeros((9, 2, 1, 4, 3)), np.zeros((9, 2, 3, 5, 1))]
+>>> B = [np.zeros((2, 2, 4, 6)), np.zeros((2, 6, 5, 2))]
+>>> s = match_types('zipper', coresA=(A, 'len=d, elm_shape=K+C+(rA[i], n[i], rA[i+1])'),
+...                 coresB=(B, 'len=d, elm_shape=C+(rB[i], n[i], rB[i+1])'))
+>>> s['K'], s['C'], s['rA'], s['rB']
+((9,), (2,), (1, 3, 1), (2, 6, 2))
+
+```
+
+When the arrays do not say where a run of adjacent groups splits, the run is carried as one block, under its whole
+name, and asking for one of its parts raises. This is allowed, and worth a second look: the function cannot tell
+those groups apart. (A run with no axes at all is not a block: each of its groups is `()`.)
+
+```python
+>>> r = [np.zeros((3, 7, 5, 2, 10)), np.zeros((3, 7, 5, 2, 11))]
+>>> s = match_types('data_metric', r=(r, 'len=d, elm_shape=F+W+K+C+(N[i],)'), given={'F': (3,)})
+>>> s['W+K+C'], s['N']
+((7, 5, 2), (10, 11))
+>>> s['W']
+Traceback (most recent call last):
+    ...
+ValueError: W is inside the block W+K+C = (7, 5, 2): the arguments do not determine where the block splits. Read the block whole, or settle the split with a value in given.
+
+```
+
+`given=` passes what is known beforehand, by name: a size, a group (above, the jet axes `F`, which need arithmetic
+on `order` first), a family's sizes, or a flag (section 4). Any other undetermined count is refused, and the
+message names the `given` that would settle it. The jet blocks `F` and `F_in[i]` of one call always have the same
+number of axes; their sizes may differ.
+
+## 4. Tags, guards and alternatives
+
+A **tag** is a property of the whole call with two values. A bracketed term reads one: it is present or absent,
+decided before any shape is matched.
+
+| Tag | Set by | Read by |
+|---|---|---|
+| `left_open`, `right_open` | an argument named `left_boundary` or `right_boundary`: the end is open if and only if it is `None` (or a boolean of the tag's name in `given`) | a bracketed leg with nothing else written, `[(r[0],)]`, `[(r[d],)]`: present at an open end ([Boundary legs](boundary_legs.md)) |
+| a flag | a boolean in `given` | a term that writes its guard, `[W if not sum_over_samples]` |
+| `form` | the containers of the arguments that say `ragged or uniform` | section 5 |
+
+```python
+>>> dense = 'shape=C+[(r[0],)]+(N[0],...,N[d-1])+[(r[d],)]'
+>>> left = "'ones' | None | (r[0],) | C+(r[0],)"
+>>> s = match_types('to_dense', cores=(cores, 'len=d, elm_shape=C+(r[i], n[i], r[i+1])'),
+...                 left_boundary=(np.ones((7, 1)), left), right_boundary=(None, "'ones' | None"),
+...                 result=(np.zeros((7, 8, 9, 2)), dense))
+>>> dict(s.tags), dict(s.took), s['N']
+({'left_open': False, 'right_open': True}, {'right_boundary': 'None', 'left_boundary': 'shape=C+(r[0],)'}, (8, 9))
+
+```
+
+At a frame each end has two legs. The far ones are absent in both states today; the small table that says so is
+data of the module (`LEG_TABLE`). Which legs are far goes by the name of the family: `rR` at the left end and `rL`
+at the right (`FAR_LEGS`). A leg of any other family is the object's own, so `renamed` refuses to rename `rR` or `rL`
+in a pattern that brackets its far leg.
+
+**Alternatives** are told apart by sort, then by number of axes, never by sizes: `None` takes `None`, a string
+the quoted string equal to it, a sequence the sequence member, and an array the first array member whose number
+of axes fits, with the groups as the other arguments solved them. So of two array members, one is the other with
+more leading groups (`(r[0],)`, `C+(r[0],)`, `W+C+(r[0],)`); a pattern whose members cannot be told apart is
+refused when it is read. `took` records the choice.
+
+## 5. Ragged and uniform
+
+A body `len=L, elm_shape=expr` has a form. With no word it is **ragged**: a tuple or a list of arrays. With the
+tag `uniform` it is **one array of shape `(L,) + expr`**, its first axis the modes, as the uniform layer holds a
+supercore. With `ragged or uniform` the container decides, the arguments of one call that say so must agree, and
+the tag `form` reports which.
+
+On a uniform array an axis written with a family is **padded**: its size is one padded width for the whole
+family, at least every true size. A match returns the padded widths in `pads`, per argument. The family's own
+name keeps meaning the true sizes, which come from an integer argument (a uniform T3's `shape` tuple) or from
+`given`; true ranks are counts of mask values and are not returned.
+
+```python
+>>> import t3toolbox.tucker_tensor_train as t3
+>>> import t3toolbox.uniform_tucker_tensor_train as ut3
+>>> from t3toolbox.backend.algebra.algebra_types import T3, UNIFORM_T3
+>>> np.random.seed(0)
+>>> x = t3.TuckerTensorTrain.randn((10, 11, 12), (3, 4, 5), (1, 2, 6, 1), stack_shape=(7,))
+>>> s = match_types('my_function', x=(x.data, T3))
+>>> s['N'], s['n'], s['r']
+((10, 11, 12), (3, 4, 5), (1, 2, 6, 1))
+>>> ux = ut3.UniformTuckerTensorTrain.from_t3(x)
+>>> s = match_types('my_function', ux=(ux.data, UNIFORM_T3))
+>>> dict(s.sizes), dict(s.pads['ux'])
+({'d': 3, 'C': (7,), 'N': (10, 11, 12)}, {'n': 5, 'N': 12, 'r': 6})
+
+```
+
+The padded widths of two arguments are not compared with each other.
+
+## 6. What `match_types` returns, and what it refuses
+
+The result is a [`TypeMatch`](#t3toolbox.backend.base.type_patterns.TypeMatch): four read-only mappings of plain
+values.
+
+| Field | Holds |
+|---|---|
+| `sizes` | `d`; each group, a tuple; each size, an integer; each family, a tuple over its members, with `None` for a member no argument showed. A family indexed from `d` (written whole, with `[d]`, or with `[i]` in a sequence of `d` or `d+1`) has `d` members, or `d+1` when it is indexed up to `d`; any other family has the members its arguments show |
+| `tags` | section 4 |
+| `pads` | section 5 |
+| `took` | for an argument with alternatives, the text of the one it took |
+
+`s[name]` reads `sizes`, then `tags`. A name nothing bound raises `KeyError`.
+
+A value that does not fit raises `TypeError` (a wrong container) or `ValueError` (a wrong count, number of axes,
+size or dtype). Such a refusal starts with the calling function's name and names the argument as you would write
+it. Two arguments that disagree, on a size or on a count, are both shown and neither is presumed:
+
+```python
+>>> y = t3.TuckerTensorTrain.randn((10, 11, 13), (2, 2, 2), (1, 2, 2, 1), stack_shape=(7,))
+>>> match_types('t3_inner', x=(x.data, T3.renamed(n='nx', r='rx')), y=(y.data, T3.renamed(n='ny', r='ry')))
+Traceback (most recent call last):
+    ...
+ValueError: t3_inner: y.tucker_cores[2] and x.tucker_cores[2] disagree on N[2].
+    y.tucker_cores[2]  has shape (7, 2, 13)  so N[2] = 13   [len=d, elm_shape=C+(ny[i], N[i])]
+    x.tucker_cores[2]  has shape (7, 5, 12)  so N[2] = 12   [len=d, elm_shape=C+(nx[i], N[i])]
+
+```
+
+Where an argument's pattern has a bracketed term that is present in this call, the refusal adds a line saying so:
+`left_boundary is None, so c carries the leg (r[0],)`.
+
+A pattern that cannot be read raises `SyntaxError`, and so does a call whose patterns contradict each other: those
+are mistakes in the calling function, not in its caller. A named pattern is read when its module is imported, a
+string in a call when the call first runs; the message starts with `type pattern '...'`. One mistake is caught
+only at the call: a body of one field `NAME = words` reads as documentation of a `given`, so a misspelled keyword
+(`shapes=C+(a,)`) is refused when the pattern is passed for a value. Reading the result has errors of its own
+(`s['W']` above), which start with the name asked for.
+
+It reads containers, shapes, dtypes, integers, `None` and strings, and never an array's values. So under
+`jax.jit` it runs once, at trace time, and under `jax.vmap` it sees the arrays without the mapped axis. Its cost
+goes by the number of arrays, not their sizes, and a call on shapes seen before is answered from a cache.
+
+## 7. Using it in your own code
+
+Call it at the top of a function, with the function's name, and use what it returns in the body in place of
+reading shapes:
+
+```python
+>>> def frobenius_norms(
+...         cores,    # len=d, elm_shape=C+(r[i], n[i], r[i+1])
+... ):                # shape=(d,)+C
+...     s = match_types('frobenius_norms', cores=(cores, 'len=d, elm_shape=C+(r[i], n[i], r[i+1])'))
+...     return np.stack([np.sqrt(np.sum(G * G, axis=(-3, -2, -1))) for G in cores]).reshape((s['d'],) + s['C'])
+>>> frobenius_norms(cores).shape
+(2, 7)
+>>> frobenius_norms(cores[0])
+Traceback (most recent call last):
+    ...
+TypeError: frobenius_norms: cores must be a tuple or a list (one member per mode); got one array of shape (7, 1, 4, 3). One array is the uniform form.  [len=d, elm_shape=C+(r[i], n[i], r[i+1])]
+
+```
+
+- **The library's objects have named patterns**: `T3`, `FRAME`, `CENTERS`, `COORDINATES`, the weights, the boundary
+  arguments and the uniform twins in
+  [`algebra_types`](#t3toolbox.backend.algebra.algebra_types); the input jets, an index, the values, the data and
+  the weights of the sampling layer in [`sampling_types`](#t3toolbox.backend.sampling.sampling_types). Each
+  describes the `.data` tuple of its class.
+- **A second operand** takes the pattern with its own letters: `T3.renamed(n='ny', r='ry')`.
+- **A way out that only you know** goes in `notes={'cores': 'Make them with ...'}`: the sentence is added to the
+  refusals of that argument.
+- **A condition the language does not state** (a size that must be 1; two families that must agree at one
+  place) is one line of Python on the result.
+- A pattern is read once: [`type_pattern`](#t3toolbox.backend.base.type_patterns.type_pattern) returns the parsed
+  [`TypePattern`](#t3toolbox.backend.base.type_patterns.TypePattern), with its parts as plain data.
+
+## 8. Planned: exact contractions
+
+Not built. [`contract`](grouped_contractions.md) and `jet_contract` are to become exact in the same sense: on a
+labelled axis (a group letter among `W`, `K`, `C`, or a single letter), a size of 1 on one operand against another
+size on another operand will be refused, naming the operands and the letter, unless the string marks that
+operand's group with `~`, as in `'Caib,P~WCi,PWKCb->PWKCa'`. For the jet group `P` the string will pin only the
+number of jet axes. The check reads shapes only, where the string is expanded, so it costs once per distinct call.
+Today a size of 1 broadcasts silently in both functions.

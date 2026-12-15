@@ -9,7 +9,7 @@ for every ``t3toolbox.*`` import) is not an edge -- it would make every module d
 edge to a package ``__init__`` appears only when a module imports the package itself, or a name defined there.
 Every ``import`` statement counts, function-level ones included: a lazy import is still a dependency.
 
-Seven facts are pinned:
+Eight facts are pinned:
 
 - the backend's import graph (everything reachable from ``t3toolbox/backend/``) is acyclic;
 - the backend's five folders import downward only: a module imports from its own folder and from the folders
@@ -23,7 +23,10 @@ Seven facts are pinned:
 - ``backend/sampling/jets.py``, ``backend/sampling/packing.py`` and ``backend/sampling/data_preparation.py`` import
   only what they are built on;
 - the old sampling kernels' module, ``backend/sampling_derivatives.py``, is gone (deleted in K0; the engine,
-  ``backend/sampling/sampling_variables.py``, computes every sampling variable).
+  ``backend/sampling/sampling_variables.py``, computes every sampling variable);
+- ``backend/base/type_patterns.py`` (the language of the signature comments and its parser) imports nothing of the
+  library, and the two modules that declare named patterns, ``backend/algebra/algebra_types.py`` and
+  ``backend/sampling/sampling_types.py``, import only it.
 """
 import ast
 import importlib.util
@@ -201,6 +204,14 @@ class TestImportGraph(unittest.TestCase):
                        'sampling.utv_sampling'):
             with self.subTest(module=module):
                 self.assertNotIn('t3toolbox.backend.algebra.ut3_operations', GRAPH['t3toolbox.backend.' + module])
+
+    def test_the_type_pattern_modules_import_only_the_language(self):
+        """The language and its parser stand alone; a declaration module states patterns and imports nothing else
+        (so the patterns of an object can be read without loading the functions on it)."""
+        type_patterns = 't3toolbox.backend.base.type_patterns'
+        self.assertEqual(GRAPH[type_patterns], set())
+        self.assertEqual(GRAPH['t3toolbox.backend.algebra.algebra_types'], {type_patterns})
+        self.assertEqual(GRAPH['t3toolbox.backend.sampling.sampling_types'], {type_patterns})
 
     def test_the_old_sampling_kernels_are_gone(self):
         self.assertEqual([m for m in MODULES if m.split('.')[-1] == 'sampling_derivatives'], [])

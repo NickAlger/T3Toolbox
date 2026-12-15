@@ -1,0 +1,869 @@
+# Authors: Nick Alger and Blake Christierson
+# Copyright: MIT License (2026)
+# https://github.com/NickAlger/T3Toolbox
+"""The type-pattern language and its parser ``match_types`` (``t3toolbox/backend/base/type_patterns.py``), on
+arrays made here: no library object is used, and every expected value is written by hand.
+
+What is covered: reading a pattern (each part, each body, the canonical text, every declaration error); each body
+accepted and refused; tags and guards; alternatives; the numbers of axes (an extra leading stack, an unsplit
+block, ``~``); the uniform form and its pads; the result record; the messages (the function's and the argument's
+names, not the sentences); the cache. The named patterns of the library's objects are in
+``tests/test_type_patterns_named.py``; ``jit`` and ``vmap`` in ``tests/test_dispatch.py``.
+"""
+import types
+import unittest
+
+import numpy as np
+
+import t3toolbox.backend.base.type_patterns as tp
+from t3toolbox.backend.base.type_patterns import match_types, type_pattern, tuple_pattern
+
+
+def zeros(*shape, dtype=float):
+    return np.zeros(shape, dtype=dtype)
+
+
+def chain(stack, ranks, sizes):
+    """TT cores of shapes stack + (ranks[i], sizes[i], ranks[i+1])."""
+    return [zeros(*stack, ranks[i], sizes[i], ranks[i + 1]) for i in range(len(sizes))]
+
+
+CHAIN = 'len=d, elm_shape=C+(r[i], n[i], r[i+1])'
+LEFT = "'ones' | None | (r[0],) | C+(r[0],)"
+RIGHT = "'ones' | None | (r[d],) | C+(r[d],)"
+DENSE = 'shape=C+[(r[0],)]+(N[0],...,N[d-1])+[(r[d],)]'
+
+
+class TestReading(unittest.TestCase):
+    """A pattern is read into its parts; its canonical text reads back to the same pattern."""
+
+    def test_the_parts_of_a_comment(self):
+        p = type_pattern('z: P⊗V_i*, len=d, elm_shape=F+W+C+[(r[0],)]+(N[i],)+[(r[d],)]; one array per mode')
+        self.assertEqual((p.name, p.space, p.tags, p.note), ('z', 'P⊗V_i*', (), 'one array per mode'))
+        self.assertEqual(p.body.keyword, 'elm_shape')
+        self.assertEqual(p.body.length, ('d', 0))
+        self.assertEqual(p.body.expr, (
+            tp.Group('F'), tp.Group('W'), tp.Group('C'), tp.Bracket(tp.Axes((tp.Axis('r', ('', 0)),))),
+            tp.Axes((tp.Axis('N', ('i', 0)),)), tp.Bracket(tp.Axes((tp.Axis('r', ('d', 0)),)))))
+
+    def test_names_spaces_tags_and_notes(self):
+        p = type_pattern('HOST bool, uniform, len=d+1, elm_shape=C+(r[i],)')
+        self.assertEqual((p.name, p.space, p.tags, p.body.length), (None, None, ('HOST', 'bool', 'uniform'), ('d', 1)))
+        self.assertEqual(type_pattern('the carry: shape=F+W+K+C+(rb,)').name, 'the carry')
+        self.assertEqual(type_pattern('M r: Y, ragged or uniform, len=d, elm_shape=F+W+(N[i],)').tags,
+                         ('ragged or uniform',))
+        self.assertEqual(type_pattern('JtJp_seed: P* flipped, shape=F+W').space, 'P* flipped')
+        self.assertEqual(type_pattern('index^d, int, len=d, elm_shape=W').space, 'index^d')
+        self.assertEqual(type_pattern("shape=F+W; r's own form; one of two").note, "r's own form; one of two")
+        self.assertIsNone(type_pattern('shape=P+(a,)').space)          # a space's letter as a group needs shape=
+        self.assertEqual(type_pattern('shape=P+(a,)').body.expr[0], tp.Group('P'))
+
+    def test_every_body(self):
+        cases = {
+            'shape=K+C': tp.Leaf('shape', None, (tp.Group('K'), tp.Group('C'))),
+            '(a, 3, b)': tp.Leaf('shape', None, (tp.Axes((tp.Axis('a'), tp.Axis(3), tp.Axis('b'))),)),
+            'shape=()': tp.Leaf('shape', None, (tp.Axes(()),)),
+            'len=d, elm_shape=~W+F_in[i]+(n[i-1],)':
+                tp.Leaf('elm_shape', ('d', 0), (tp.Group('W', loose=True), tp.Group('F_in', per_mode=True),
+                                               tp.Axes((tp.Axis('n', ('i', -1)),)))),
+            'value=(N[0],...,N[d-1])': tp.Leaf('value', None, (tp.Whole('N', False),)),
+            'value=(r[0], ..., r[d])': tp.Leaf('value', None, (tp.Whole('r', True),)),
+            'len=d, elm_value=(rL[i], nD[i], rR[i+1])':
+                tp.Leaf('elm_value', ('d', 0), (tp.Axes((tp.Axis('rL', ('i', 0)), tp.Axis('nD', ('i', 0)),
+                                                         tp.Axis('rR', ('i', 1)))),)),
+            'len=m-1': tp.Leaf('len', ('m', -1), None),
+            'len=3': tp.Leaf('len', (None, 3), None),
+            'F = order+1': tp.Given('F', 'order+1'),
+            'shape=[W if not sum_over_samples]+K+(r[d-1], r[2])':
+                tp.Leaf('shape', None, (tp.Bracket(tp.Group('W'), 'sum_over_samples', True), tp.Group('K'),
+                                        tp.Axes((tp.Axis('r', ('d', -1)), tp.Axis('r', ('', 2)))))),
+        }
+        for text, body in cases.items():
+            with self.subTest(text=text):
+                self.assertEqual(type_pattern(text).body, body)
+
+    def test_alternatives_and_parts(self):
+        p = type_pattern("'ones' | None | (r[0],) | C+(r[0],)")
+        leg = tp.Axes((tp.Axis('r', ('', 0)),))
+        self.assertEqual(p.body, tp.Alternatives((
+            tp.Constant('ones'), tp.Constant(None), tp.Leaf('shape', None, (leg,)),
+            tp.Leaf('shape', None, (tp.Group('C'), leg)))))
+        p = type_pattern('X, (V, H), each len=d, elm_shapes K+C+(nU[i], N[i]), K+C+(rL[i], nD[i], rR[i+1])')
+        self.assertEqual((p.space, p.body.names), ('X', ('V', 'H')))
+        self.assertEqual([part.text for part in p.body.patterns],
+                         ['len=d, elm_shape=K+C+(nU[i], N[i])', 'len=d, elm_shape=K+C+(rL[i], nD[i], rR[i+1])'])
+        p = type_pattern('(a, b), lens d, d+1, elm_shapes C+(n[i],), C+(r[i],)')
+        self.assertEqual([part.body.length for part in p.body.patterns], [('d', 0), ('d', 1)])
+        self.assertEqual(p.text, '(a, b), lens d, d+1, elm_shapes C+(n[i],), C+(r[i],)')
+
+    def test_the_canonical_text_reads_back(self):
+        for text in ('z: P⊗V_i*, len=d, elm_shape=F+W+C+[(r[0],)]+(N[i],)+[(r[d],)]; a note',
+                     "'ones'|None|(r[0],)|C+(r[0],)", 'HOST  bool,uniform, len = d+1, elm_shape = C + ( r[i] , )',
+                     '(V,H),each len=d,elm_shapes K+C+(nU[i],N[i]),K+C+(rL[i],nD[i],rR[i+1])',
+                     'value=(N[0], ..., N[d-1])', 'ragged or uniform, None | len=d, elm_shape=F+~W+(N[i],)',
+                     'shape=[W if not flag]+()+(3, a)', 'len=d, elm_value=(r[i], r[i+1])', 'F = order+1'):
+            with self.subTest(text=text):
+                p = type_pattern(text)
+                self.assertIs(type_pattern(p.text), p)                # one object per canonical text
+        self.assertEqual(type_pattern("'ones'|None|(r[0],)|C+(r[0],)").text,
+                         "'ones' | None | shape=(r[0],) | shape=C+(r[0],)")
+
+    def test_renamed(self):
+        T3 = type_pattern('(tucker_cores, tt_cores), each len=d, elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])')
+        renamed = T3.renamed(n='nx', r='rx', C='S')
+        self.assertEqual(renamed.text,
+                         '(tucker_cores, tt_cores), each len=d, elm_shapes S+(nx[i], N[i]), S+(rx[i], nx[i], rx[i+1])')
+        self.assertIs(T3.renamed(n='nx', r='rx', C='S'), renamed)
+        self.assertEqual(type_pattern('value=(r[0],...,r[d])').renamed(r='rA').text, 'value=(rA[0],...,rA[d])')
+        self.assertEqual(type_pattern("None | [(r[0],)]+C+(a, 3)").renamed(a='b', r='q').text,
+                         'None | shape=[(q[0],)]+C+(b, 3)')
+        for letters in ({'n': 'r'}, {'q': 'z'}, {'d': 'e'}, {'n': 'd'}, {'n': 'x', 'r': 'x'}, {'n': '2n'}):
+            with self.subTest(letters=letters):
+                with self.assertRaises(SyntaxError):
+                    T3.renamed(**letters)
+
+    def test_tuple_pattern(self):
+        inner = tuple_pattern(a='HOST bool, shape=(k,)', b='len=d')
+        outer = tuple_pattern(first='shape=C+(k,)', second=inner, third=type_pattern('value=(N[0],...,N[d-1])'))
+        self.assertEqual(outer.body.names, ('first', 'second', 'third'))
+        self.assertIs(outer.body.patterns[1], inner)
+        self.assertIs(tuple_pattern(a='HOST bool, shape=(k,)', b='len=d'), inner)
+        self.assertIn('second {(a, b) with a {HOST bool, shape=(k,)}', outer.text)
+        homogeneous = tuple_pattern(V='len=d, elm_shape=C+(n[i],)', H='len=d, elm_shape=C+(r[i],)')
+        self.assertIs(homogeneous, type_pattern('(V, H), each len=d, elm_shapes C+(n[i],), C+(r[i],)'))
+
+    def test_declaration_errors(self):
+        bad = {
+            'shape=...+(n, n)':                       'the anonymous',
+            'shape=*G+(n,)':                          r'\*G',
+            'broadcast, shape=C+(n,)':                'broadcast',
+            'len=d, elm_shape=C+(ni, Ni)':            'glued',
+            'len=d, elm_shape=C+(r(i+1),)':           'glued',
+            'shape=(r0,)':                            'glued',
+            'shape=C+(rLd,)':                         'glued',
+            'shape=[K]+C':                            'no guard',
+            'shape=[(a,)]':                           'no guard',
+            'shape=[(r[1],)]':                        'no guard',
+            'shape=C+(N[i],)':                        'index i',
+            'shape=F_in[i]+W':                        'per mode',
+            'value=(N[i],)':                          'index i',
+            "(r[0],) | (rd, )":                       'glued',
+            "(a,) | (b,)":                            'told apart',
+            "C+(a,) | K+(a,)":                        'told apart',
+            "~C+(a,) | (a,)":                         'told apart',
+            'ragged or uniform, shape=C | len=d, elm_shape=C+(n[i],)': 'told apart',
+            'len=d | len=d, elm_value=(n[i],)':       'told apart',
+            'None | None':                            'repeats',
+            'None | F = order+1':                     'not a body',
+            'shape=C+(n,), elm_shape=K':              'cannot read the body',
+            'elm_shape=C+(n[i],)':                    'cannot read the body',
+            'len=d+, elm_shape=C':                    'length',
+            'shape=C+(n,':                            'cannot read the axis',
+            'shape=C+(a b)':                          'expected',
+            'shape=C$':                               'cannot read the shape',
+            'shape=C+':                               'cannot read the term',
+            'shape=[W if]':                           'guard',
+            '(V, H), each len=d, elm_shapes C+(n[i],)': '2 shapes',
+            '(V, H), lens d, elm_shapes C, K':        'length',
+            'uniform, shape=C+(n,)':                  'form',
+            'bool int, shape=C':                      'contradict',
+            'uniform, ragged or uniform, len=d, elm_shape=C': 'contradict',
+            'shape=C+(C,)':                           'used both',
+            'len=d, elm_shape=C+(r[i], r)':           'used both',
+            'len=d+1, elm_shape=C+(r[i+1],)':         'beyond d',
+            'shape=(r[d+1],)':                        'beyond d',
+            'P⊗V_i':                                  'no body',
+            '':                                       'no body',
+        }
+        for text, word in bad.items():
+            with self.subTest(text=text):
+                with self.assertRaisesRegex(SyntaxError, word) as raised:
+                    type_pattern(text)
+                self.assertIn(repr(text), str(raised.exception))      # the message names the pattern's text
+
+
+    def test_a_misspelled_keyword_is_not_documentation_of_a_given(self):
+        for text in ('lenn=d, elm_shape=C+(r[i],)', 'shapes=C+(a,), len=d', 'F = order+1 | None'):
+            with self.subTest(text=text):
+                with self.assertRaises(SyntaxError):
+                    type_pattern(text)
+        self.assertEqual(type_pattern('F_leaf = min(F_in, F)').body, tp.Given('F_leaf', 'min(F_in, F)'))
+        with self.assertRaisesRegex(SyntaxError, r'^f: .*shape=, len=, elm_shape=, value=, elm_value='):
+            match_types('f', x=(zeros(3), 'shapes=C+(a,)'))            # one field reads as F = prose: caught here
+
+    def test_a_far_leg_keeps_its_familys_name(self):
+        """Which legs are far goes by the family's name (``FAR_LEGS``), so renaming such a family where the pattern
+        brackets its far leg would silently make the leg the object's own."""
+        far = type_pattern('len=d, elm_shape=C+[(rR[0],)]+(rL[i],)')
+        with self.assertRaisesRegex(SyntaxError, r'cannot rename rR.*far leg'):
+            far.renamed(rR='rRx', rL='rLx')
+        self.assertEqual(far.renamed(rL='rLx').text, 'len=d, elm_shape=C+[(rR[0],)]+(rLx[i],)')
+        own = type_pattern('shape=C+[(rR[d],)]+(a,)')                     # at the right end rR is the own leg
+        self.assertEqual(own.renamed(rR='rx').text, 'shape=C+[(rx[d],)]+(a,)')
+        with self.assertRaisesRegex(SyntaxError, r'cannot rename rL.*far leg'):
+            type_pattern('shape=C+[(rL[d],)]').renamed(rL='rx')
+
+class TestBodies(unittest.TestCase):
+    """Every body, accepted once and refused once."""
+
+    def test_one_array(self):
+        s = match_types('f', x=(zeros(7, 2, 3, 4), 'shape=C+(a, 3, b)'), y=(2.5, 'shape=()'), n=(4, 'int, shape=()'))
+        self.assertEqual(dict(s.sizes), {'C': (7,), 'a': 2, 'b': 4})
+        for value, kind in ((zeros(7, 3, 5, 4), ValueError), (zeros(3), ValueError), ([zeros(3, 3, 4)], TypeError),
+                            (None, TypeError), ('ones', TypeError)):
+            with self.subTest(value=np.shape(value)):
+                with self.assertRaisesRegex(kind, r'^f: x '):
+                    match_types('f', x=(value, 'shape=C+(a, 3, b)'))
+
+    def test_a_sequence_of_arrays(self):
+        cores = chain((7,), (2, 3, 4, 5), (8, 9, 10))
+        s = match_types('f', cores=(tuple(cores), CHAIN))
+        self.assertEqual(dict(s.sizes), {'d': 3, 'C': (7,), 'r': (2, 3, 4, 5), 'n': (8, 9, 10)})
+        self.assertEqual(match_types('f', cores=(cores, CHAIN)), s)          # a list is a sequence too
+        with self.assertRaisesRegex(ValueError, r'^f: cores\[2\] and cores\[1\] disagree on r\[2\]'):
+            match_types('f', cores=(cores[:2] + [zeros(7, 6, 10, 5)], CHAIN))
+        with self.assertRaisesRegex(ValueError, r'^f: cores\[1\] and cores\[0\] disagree on the number of axes of C'):
+            match_types('f', cores=([cores[0], zeros(3, 9, 4), cores[2]], CHAIN))
+        with self.assertRaisesRegex(TypeError, r'^f: cores must be a tuple or a list'):
+            match_types('f', cores=(cores[0], CHAIN))
+        with self.assertRaisesRegex(TypeError, r'^f: cores\[1\] must be one array'):
+            match_types('f', cores=([cores[0], None, cores[2]], CHAIN))
+        with self.assertRaisesRegex(ValueError, r'^f: y and cores disagree on d'):
+            match_types('f', cores=(cores, CHAIN), y=([zeros(7), zeros(7)], 'len=d, elm_shape=C'))
+        with self.assertRaisesRegex(ValueError, r'^f: y has 2 members'):
+            match_types('f', y=([zeros(7), zeros(7)], 'len=3, elm_shape=C'), given={'C': (7,)})
+
+    def test_a_tuple_of_parts(self):
+        T3 = '(tucker_cores, tt_cores), each len=d, elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])'
+        x = ([zeros(7, 8, 20), zeros(7, 9, 21)], chain((7,), (2, 3, 4), (8, 9)))
+        s = match_types('f', x=(x, T3))
+        self.assertEqual(dict(s.sizes), {'d': 2, 'C': (7,), 'n': (8, 9), 'N': (20, 21), 'r': (2, 3, 4)})
+        with self.assertRaisesRegex(TypeError, r'^f: x must be a tuple \(tucker_cores, tt_cores\)'):
+            match_types('f', x=(x[0][0], T3))
+        with self.assertRaisesRegex(TypeError, r'^f: x must be a tuple \(tucker_cores, tt_cores\)'):
+            match_types('f', x=(x + ((2, 3),), T3))
+        with self.assertRaisesRegex(ValueError, r'^f: x.tt_cores and x.tucker_cores disagree on d'):
+            match_types('f', x=((x[0], x[1][:1]), T3))
+        with self.assertRaisesRegex(ValueError, r'^f: x.tt_cores\[0\] and x.tucker_cores\[0\] disagree on n\[0\]'):
+            match_types('f', x=((x[0], chain((7,), (2, 3, 4), (5, 9))), T3))
+
+    def test_integers(self):
+        s = match_types('f', shape=((4, 5, 6), 'value=(N[0],...,N[d-1])'),
+                        tt_ranks=([1, 2, 3, 1], 'value=(r[0],...,r[d])'),
+                        stack_shape=(np.array([7, 2]), 'value=C'), pair=((3, 9), 'value=(a, b)'))
+        self.assertEqual(dict(s.sizes), {'d': 3, 'N': (4, 5, 6), 'r': (1, 2, 3, 1), 'C': (7, 2), 'a': 3, 'b': 9})
+        self.assertTrue(all(type(n) is int for n in s['C'] + s['N']))
+        with self.assertRaisesRegex(ValueError, r'^f: tt_ranks and shape disagree on d'):
+            match_types('f', shape=((4, 5, 6), 'value=(N[0],...,N[d-1])'),
+                        tt_ranks=((1, 2, 3), 'value=(r[0],...,r[d])'))
+        for value, kind in ((7, TypeError), ((4, 2.0), TypeError), ((4, True), TypeError), ((4, -1), ValueError),
+                            (zeros(2, dtype=float), TypeError), (None, TypeError)):
+            with self.subTest(value=repr(value)):
+                with self.assertRaisesRegex(kind, r'^f: stack_shape '):
+                    match_types('f', stack_shape=(value, 'value=C'))
+
+    def test_a_sequence_of_integer_tuples(self):
+        s = match_types('f', shapes=([(2, 8, 3), (3, 9, 4)], 'len=d, elm_value=(r[i], n[i], r[i+1])'))
+        self.assertEqual(dict(s.sizes), {'d': 2, 'r': (2, 3, 4), 'n': (8, 9)})
+        with self.assertRaisesRegex(ValueError, r'^f: shapes\[1\] and shapes\[0\] disagree on r\[1\]'):
+            match_types('f', shapes=([(2, 8, 3), (5, 9, 4)], 'len=d, elm_value=(r[i], n[i], r[i+1])'))
+        with self.assertRaisesRegex(TypeError, r'^f: shapes\[1\] must be a tuple or a list of integers'):
+            match_types('f', shapes=([(2, 8, 3), zeros(3, 9, 4)], 'len=d, elm_value=(r[i], n[i], r[i+1])'))
+
+    def test_a_sequence_of_anything(self):
+        s = match_types('f', labels=(['a', None, object()], 'len=d'), ends=((1, 2, 3, 4), 'len=d+1'))
+        self.assertEqual(dict(s.sizes), {'d': 3})
+        with self.assertRaisesRegex(ValueError, r'^f: ends and labels disagree on d'):
+            match_types('f', labels=(['a', None, object()], 'len=d'), ends=((1, 2, 3), 'len=d+1'))
+        with self.assertRaisesRegex(TypeError, r'^f: labels must be a tuple or a list'):
+            match_types('f', labels=('abc', 'len=d'))
+
+    def test_documentation_of_a_given_is_not_a_pattern_of_a_value(self):
+        with self.assertRaisesRegex(SyntaxError, r"^f: .*given=\{'F': \.\.\.\}"):
+            match_types('f', order=((2,), 'F = order+1'))
+
+    def test_dtype_and_host_tags(self):
+        mask = zeros(3, 5, dtype=bool)
+        self.assertEqual(match_types('f', mask=(mask, 'HOST bool, shape=(d, n)'))['n'], 5)
+        self.assertEqual(match_types('f', index=([zeros(4, dtype=int), zeros(4, dtype=np.uint8)],
+                                                 'int, len=d, elm_shape=W'))['d'], 2)
+        with self.assertRaisesRegex(ValueError, r'^f: mask must have a bool dtype'):
+            match_types('f', mask=(mask.astype(int), 'HOST bool, shape=(d, n)'))
+        with self.assertRaisesRegex(ValueError, r'^f: index\[1\] must have a int dtype'):
+            match_types('f', index=([zeros(4, dtype=int), zeros(4)], 'int, len=d, elm_shape=W'))
+        with self.assertRaisesRegex(ValueError, r'^f: x must have a float dtype'):
+            match_types('f', x=(zeros(4, dtype=int), 'float, shape=(n,)'))
+
+        class NotHost:                                                    # an array that is not numpy's
+            shape, dtype = (3, 5), np.dtype(bool)
+        with self.assertRaisesRegex(TypeError, r'^f: mask must be a host \(numpy\) array'):
+            match_types('f', mask=(NotHost(), 'HOST bool, shape=(d, n)'))
+
+
+class TestTagsAndGuards(unittest.TestCase):
+    """A bracketed term is in or out by a tag of the call, evaluated before any shape is matched."""
+
+    def test_a_leg_on_an_input_for_each_state_of_the_two_ends(self):
+        cores = chain((7,), (2, 3, 4, 5), (8, 9, 10))
+        for left, right, dense in ((None, None, (7, 2, 20, 21, 22, 5)), (None, 'ones', (7, 2, 20, 21, 22)),
+                                   ('ones', None, (7, 20, 21, 22, 5)), ('ones', 'ones', (7, 20, 21, 22))):
+            with self.subTest(left=left, right=right):
+                s = match_types('f', cores=(cores, CHAIN), left_boundary=(left, LEFT), right_boundary=(right, RIGHT),
+                                c=(zeros(*dense), DENSE))
+                self.assertEqual(dict(s.tags), {'left_open': left is None, 'right_open': right is None})
+                self.assertEqual((s['N'], s['r']), ((20, 21, 22), (2, 3, 4, 5)))
+        with self.assertRaisesRegex(ValueError, r'^f: c '):                 # an open end, and c without its leg
+            match_types('f', cores=(cores, CHAIN), left_boundary=(None, LEFT), right_boundary=('ones', RIGHT),
+                        c=(zeros(7, 20, 21, 22), DENSE))
+        with self.assertRaisesRegex(ValueError, r'^f: c and cores\[0\] disagree on r\[0\]'):
+            match_types('f', cores=(cores, CHAIN), left_boundary=(None, LEFT), right_boundary=('ones', RIGHT),
+                        c=(zeros(7, 3, 20, 21, 22), DENSE))
+
+    def test_a_far_leg_is_absent_in_both_states(self):
+        pattern = 'shape=C+[(rL[0],)]+[(rR[0],)]+(a,)+[(rL[d],)]+[(rR[d],)]'       # own, far, the axis, far, own
+        for left, right, shape in ((None, None, (7, 2, 9, 5)), (None, 'ones', (7, 2, 9)), ('ones', None, (7, 9, 5)),
+                                   ('ones', 'ones', (7, 9))):
+            with self.subTest(left=left, right=right):
+                s = match_types('f', x=(zeros(*shape), pattern), left_boundary=(left, "'ones' | None"),
+                                right_boundary=(right, "'ones' | None"), given={'d': 3, 'C': (7,)})
+                self.assertEqual(s.sizes.get('rL'), None if left is not None else (2, None, None, None))
+                self.assertEqual(s.sizes.get('rR'), None if right is not None else (None, None, None, 5))
+        self.assertEqual(tp.FAR_LEGS, {'left': ('rR',), 'right': ('rL',)})
+        self.assertEqual(tp.LEG_TABLE, {('open', 'own'): True, ('open', 'far'): False, ('closed', 'own'): False,
+                                        ('closed', 'far'): False})
+
+    def test_the_tag_of_an_end_given_as_a_boolean(self):
+        s = match_types('f', c=(zeros(7, 2, 20, 21), DENSE), given={'left_open': True, 'right_open': False, 'd': 2})
+        self.assertEqual((s['C'], s['r'], s['left_open']), ((7,), (2, None, None), True))
+        with self.assertRaisesRegex(SyntaxError, r'^f: .*left_open is set twice'):
+            match_types('f', left_boundary=(None, "'ones' | None"), given={'left_open': True})
+
+    def test_a_flag_guard_both_ways(self):
+        V = 'len=d, elm_shape=[W if not sum_over_samples]+K+(n[i],)'
+        ww = [zeros(9, 20), zeros(9, 21)]
+        kept = match_types('f', ww=(ww, 'len=d, elm_shape=W+(N[i],)'), V=([zeros(9, 5, 3), zeros(9, 5, 4)], V),
+                           given={'sum_over_samples': False})
+        summed = match_types('f', ww=(ww, 'len=d, elm_shape=W+(N[i],)'), V=([zeros(5, 3), zeros(5, 4)], V),
+                             given={'sum_over_samples': True})
+        self.assertEqual((kept['K'], kept['W'], kept['sum_over_samples']), ((5,), (9,), False))
+        self.assertEqual((summed['K'], summed['W'], summed['sum_over_samples']), ((5,), (9,), True))
+        plain = match_types('f', x=(zeros(9, 3), 'shape=[W if keep]+(a,)'), given={'keep': np.bool_(True)})
+        self.assertEqual((plain['W'], plain['keep']), ((9,), True))
+
+    def test_a_missing_tag_is_the_calling_functions_mistake(self):
+        for pattern, word in ((DENSE, 'left_boundary'), ('shape=[W if not sum_over_samples]+(a,)', 'sum_over_samples')):
+            with self.subTest(pattern=pattern):
+                with self.assertRaisesRegex(SyntaxError, r'^f: .*%s.*mistake in the function' % word):
+                    match_types('f', c=(zeros(7, 3), pattern), given={'d': 1})
+        with self.assertRaisesRegex(SyntaxError, r'^f: .*sum_over_samples'):   # an integer is not a flag
+            match_types('f', c=(zeros(7, 3), 'shape=[W if sum_over_samples]+(a,)'), given={'sum_over_samples': 1})
+
+    def test_a_refusal_says_which_bracketed_terms_its_arguments_carry(self):
+        cores = chain((7,), (2, 3, 4, 5), (8, 9, 10))
+        with self.assertRaises(ValueError) as raised:                        # an open left end, and c without its leg
+            match_types('f', cores=(cores, CHAIN), left_boundary=(None, LEFT), right_boundary=('ones', RIGHT),
+                        c=(zeros(7, 20, 21, 22), DENSE))
+        self.assertIn('\n    left_boundary is None, so c carries the leg (r[0],)', str(raised.exception))
+        self.assertNotIn('carries the leg (r[d],)', str(raised.exception))   # the right end is closed
+        with self.assertRaises(ValueError) as raised:
+            match_types('f', ww=([zeros(9, 20)], 'len=d, elm_shape=W+(N[i],)'),
+                        V=([zeros(5, 3)], 'len=d, elm_shape=[W if not sum_over_samples]+(n[i],)'),
+                        given={'sum_over_samples': False})
+        self.assertIn('\n    sum_over_samples is False, so V carries W', str(raised.exception))
+        with self.assertRaises(ValueError) as raised:
+            match_types('f', c=(zeros(7, 3, 20), DENSE), y=(zeros(8), 'shape=C'),
+                        given={'left_open': True, 'right_open': False, 'd': 1})
+        self.assertIn('\n    left_open is True, so c carries the leg (r[0],)', str(raised.exception))
+
+    def test_a_tag_name_is_not_a_size(self):
+        with self.assertRaisesRegex(SyntaxError, r'^f: the name keep is a tag'):
+            match_types('f', x=(zeros(9, 3), 'shape=(keep, a)'), given={'keep': True})
+
+
+class TestAlternatives(unittest.TestCase):
+    """An argument with alternatives takes one, by sort and then by number of axes; ``took`` says which."""
+
+    def test_each_member_of_the_four_boundary_patterns(self):
+        cores, K = chain((7,), (2, 3, 4), (8, 9)), 'len=d, elm_shape=K+C+(n[i],)'
+        coordinates, ww = [zeros(5, 7, 8), zeros(5, 7, 9)], [zeros(6, 8), zeros(6, 9)]
+        families = {
+            'metric':   ("'ones' | None", {'ones': "'ones'", None: 'None'}),
+            'algebra':  (LEFT, {'ones': "'ones'", None: 'None', (2,): 'shape=(r[0],)', (7, 2): 'shape=C+(r[0],)'}),
+            'tangent':  ("'ones' | None | (r[0],) | C+(r[0],) | K+C+(r[0],)",
+                         {'ones': "'ones'", None: 'None', (2,): 'shape=(r[0],)', (7, 2): 'shape=C+(r[0],)',
+                          (5, 7, 2): 'shape=K+C+(r[0],)'}),
+            'sampling': ("'ones' | None | (r[0],) | C+(r[0],) | W+C+(r[0],)",
+                         {'ones': "'ones'", None: 'None', (2,): 'shape=(r[0],)', (7, 2): 'shape=C+(r[0],)',
+                          (6, 7, 2): 'shape=W+C+(r[0],)'}),
+        }
+        for family, (pattern, members) in families.items():
+            for value, took in members.items():
+                with self.subTest(family=family, took=took):
+                    boundary = zeros(*value) if isinstance(value, tuple) else value
+                    s = match_types('f', cores=(cores, CHAIN), coordinates=(coordinates, K),
+                                    ww=(ww, 'len=d, elm_shape=W+(n[i],)'), left_boundary=(boundary, pattern))
+                    self.assertEqual(s.took, {'left_boundary': took})
+                    self.assertEqual(s['left_open'], value is None)
+            with self.subTest(family=family, refused='a list'):
+                with self.assertRaisesRegex(TypeError, r'^f: left_boundary must be one of'):
+                    match_types('f', cores=(cores, CHAIN), left_boundary=([1.0, 1.0], pattern))
+            with self.subTest(family=family, refused='another string'):
+                with self.assertRaisesRegex(TypeError, r"^f: left_boundary must be one of.*got 'zeros'"):
+                    match_types('f', cores=(cores, CHAIN), left_boundary=('zeros', pattern))
+        with self.assertRaisesRegex(ValueError, r'^f: left_boundary has shape \(4, 7, 2\): 3 axes'):
+            match_types('f', cores=(cores, CHAIN), left_boundary=(zeros(4, 7, 2), LEFT))
+        with self.assertRaisesRegex(ValueError, r'^f: left_boundary and cores\[0\] disagree on r\[0\]'):
+            match_types('f', cores=(cores, CHAIN), left_boundary=(zeros(7, 3), LEFT))
+
+    def test_alternatives_with_equal_numbers_of_axes_are_one_pattern(self):
+        cores = chain((), (2, 3, 4), (8, 9))                                 # C = (): (r[0],) and C+(r[0],) coincide
+        s = match_types('f', cores=(cores, CHAIN), left_boundary=(zeros(2), LEFT))
+        self.assertEqual((s.took['left_boundary'], s['C'], s['r'][0]), ('shape=(r[0],)', (), 2))
+
+    def test_an_alternative_that_the_other_arguments_do_not_settle_is_refused(self):
+        with self.assertRaisesRegex(ValueError, r'^f: left_boundary .* number of axes of C'):
+            match_types('f', left_boundary=(zeros(7, 2), LEFT))
+        with self.assertRaisesRegex(ValueError, r'^f: start .* number of axes of K'):     # K and C: an unsplit block
+            match_types('f', x=(zeros(5, 7, 3), 'shape=K+C+(a,)'), start=(zeros(7, 3), 'shape=(a,) | K+(a,)'))
+
+    def test_by_sort(self):
+        weight = 'ragged or uniform, None | len=d, elm_shape=C+(n[i],)'
+        self.assertEqual(match_types('f', w=(None, weight)).took, {'w': 'None'})
+        s = match_types('f', w=([zeros(7, 8), zeros(7, 9)], weight))
+        self.assertEqual((s.took['w'], s['form'], s['n']), ('len=d, elm_shape=C+(n[i],)', 'ragged', (8, 9)))
+        s = match_types('f', w=(zeros(2, 7, 9), weight))
+        self.assertEqual((s['form'], s['d'], s.pads['w']['n']), ('uniform', 2, 9))
+        ranks = 'value=(r[0],...,r[d]) | shape=()'                            # a sequence, or one number
+        self.assertEqual(match_types('f', ranks=((1, 2, 1), ranks))['r'], (1, 2, 1))
+        self.assertEqual(match_types('f', ranks=(3, ranks)).took, {'ranks': 'shape=()'})
+        self.assertEqual(match_types('f', ranks=(np.array([1, 2, 1]), 'None | value=(r[0],...,r[d])'))['d'], 2)
+
+    def test_a_chosen_alternative_takes_part_in_the_solve(self):
+        s = match_types('f', start=(zeros(5, 7, 2, 3), 'None | shape=K+C+(a, b)'), x=(zeros(7, 2), 'shape=C+(a,)'))
+        self.assertEqual((s['K'], s['C'], s['b']), ((5,), (7,), 3))
+
+
+class TestNumbersOfAxes(unittest.TestCase):
+    """The numbers of axes of the groups are solved exactly from the arrays' numbers of axes, never from sizes."""
+
+    def test_an_extra_leading_stack_is_solved(self):
+        A = 'len=d, elm_shape=K+C+(rA[i], n[i], rA[i+1])'
+        B = 'len=d, elm_shape=C+(rB[i], n[i], rB[i+1])'
+        s = match_types('f', coresA=(chain((5, 6, 7), (1, 2, 3), (8, 9)), A),
+                        coresB=(chain((7,), (4, 5, 6), (8, 9)), B))
+        self.assertEqual((s['K'], s['C'], s['rA'], s['rB'], s['n']), ((5, 6), (7,), (1, 2, 3), (4, 5, 6), (8, 9)))
+        s = match_types('f', coresA=(chain((7,), (1, 2, 3), (8, 9)), A), coresB=(chain((7,), (4, 5, 6), (8, 9)), B))
+        self.assertEqual((s['K'], s['C']), ((), (7,)))
+        with self.assertRaisesRegex(ValueError, r'^f: coresB\[0\] has shape \(5, 7, 4, 8, 5\)'):   # K: -1 axes
+            match_types('f', coresA=(chain((7,), (1, 2, 3), (8, 9)), A), coresB=(chain((5, 7), (4, 5, 6), (8, 9)), B))
+        with self.assertRaisesRegex(ValueError, r'^f: coresA\[0\] and coresB\[0\] disagree on C'):
+            match_types('f', coresB=(chain((7,), (4, 5, 6), (8, 9)), B), coresA=(chain((5, 6), (1, 2, 3), (8, 9)), A))
+
+    def test_an_unsplit_block_is_carried_whole(self):
+        r = [zeros(3, 7, 5, 2, 20), zeros(3, 7, 5, 2, 21)]
+        s = match_types('f', r=(r, 'len=d, elm_shape=F+W+K+C+(N[i],)'), given={'F': (3,)})
+        self.assertEqual(dict(s.sizes), {'F': (3,), 'd': 2, 'W+K+C': (7, 5, 2), 'N': (20, 21)})
+        self.assertEqual(s['W+K+C'], (7, 5, 2))
+        for name in ('W', 'K', 'C'):
+            with self.subTest(name=name):
+                with self.assertRaisesRegex(ValueError, r'%s is inside the block W\+K\+C' % name):
+                    s[name]
+        with self.assertRaisesRegex(ValueError, r'^f: r\[1\] and r\[0\] disagree on W\+K\+C'):
+            match_types('f', r=([r[0], zeros(3, 7, 5, 4, 21)], 'len=d, elm_shape=F+W+K+C+(N[i],)'), given={'F': (3,)})
+        with self.assertRaisesRegex(ValueError, r'^f: r\[1\] has shape \(3, 7, 5, 21\)'):    # the block's total differs
+            match_types('f', r=([r[0], zeros(3, 7, 5, 21)], 'len=d, elm_shape=F+W+K+C+(N[i],)'), given={'F': (3,)})
+        split = match_types('f', r=(r, 'len=d, elm_shape=F+W+K+C+(N[i],)'), given={'F': (3,), 'W': (7,), 'C': (2,)})
+        self.assertEqual((split['W'], split['K'], split['C']), ((7,), (5,), (2,)))
+
+    def test_what_is_not_a_block_is_refused_with_the_given_that_settles_it(self):
+        cases = {
+            'the groups apart': {'x': (zeros(5, 3, 7), 'shape=K+(a,)+C')},
+            'two orders':       {'x': (zeros(5, 7, 3), 'shape=K+C+(a,)'), 'y': (zeros(7, 5, 3), 'shape=C+K+(a,)')},
+            'one alone':        {'x': (zeros(5, 7, 3), 'shape=K+C+(a,)'), 'y': (zeros(7, 3), 'shape=C+(a,)'),
+                                 'z': (zeros(4, 9, 3), 'shape=W+S+(a,)'), 'w': (zeros(9, 4), 'shape=S+W')},
+            'no d':             {'x': (zeros(7, 4, 5), 'shape=C+(N[0],...,N[d-1])')},
+        }
+        for case, arguments in cases.items():
+            with self.subTest(case=case):
+                with self.assertRaisesRegex(ValueError, r'^f: the arguments do not determine .*given=\{'):
+                    match_types('f', **arguments)
+        s = match_types('f', x=(zeros(7, 4, 5), 'shape=C+(N[0],...,N[d-1])'), given={'d': 2})
+        self.assertEqual((s['C'], s['N']), ((7,), (4, 5)))
+
+    def test_a_group_marked_loose_has_each_axis_its_size_or_one(self):
+        z = 'len=d, elm_shape=F+W+C+(N[i],)'
+        y = 'len=d, elm_shape=F+W+~C+(N[i],)'
+        zz = [zeros(3, 9, 7, 2, 20), zeros(3, 9, 7, 2, 21)]
+        for C in ((7, 2), (1, 2), (7, 1), (1, 1)):
+            with self.subTest(C=C):
+                s = match_types('f', z=(zz, z), y=([zeros(3, 9, *C, 20), zeros(3, 9, *C, 21)], y),
+                                given={'F': (3,), 'W': (9,)})
+                self.assertEqual(s['C'], (7, 2))
+        with self.assertRaisesRegex(ValueError, r'^f: y\[1\] has shape \(3, 9, 7, 3, 21\)'):
+            match_types('f', z=(zz, z), y=([zeros(3, 9, 7, 2, 20), zeros(3, 9, 7, 3, 21)], y),
+                        given={'F': (3,), 'W': (9,)})
+        with self.assertRaisesRegex(ValueError, r'^f: y\[0\] and given disagree on W'):       # W is not marked: exact
+            match_types('f', z=(zz, z), y=([zeros(3, 1, 7, 2, 20), zeros(3, 1, 7, 2, 21)], y),
+                        given={'F': (3,), 'W': (9,)})
+
+    def test_loose_sightings_alone_bind_their_largest(self):
+        pattern = 'shape=~W+~C+(a,)'
+        s = match_types('f', x=(zeros(9, 1, 3), pattern), y=(zeros(1, 7, 3), pattern), given={'W': (9,)})
+        self.assertEqual(s['C'], (7,))
+        s = match_types('f', x=(zeros(4, 1, 7, 3), 'shape=~C+(a,)'), y=(zeros(1, 5, 1, 3), 'shape=~C+(a,)'))
+        self.assertEqual(s['C'], (4, 5, 7))
+        with self.assertRaisesRegex(ValueError, r'^f: y and x disagree on ~C'):
+            match_types('f', x=(zeros(4, 3), 'shape=~C+(a,)'), y=(zeros(5, 3), 'shape=~C+(a,)'))
+        for shapes in (((0, 3), (1, 3)), ((1, 3), (0, 3))):                  # as numpy broadcasts: 0 against 1 is 0
+            with self.subTest(shapes=shapes):
+                s = match_types('f', x=(zeros(*shapes[0]), 'shape=~C+(a,)'), y=(zeros(*shapes[1]), 'shape=~C+(a,)'))
+                self.assertEqual(s['C'], (0,))
+        whole = match_types('f', r=(zeros(9, 5, 7, 3), 'shape=W+K+C+(a,)'),
+                            w=(zeros(9, 1, 7, 3), 'shape=~W+~K+~C+(a,)'))
+        self.assertEqual(whole['W+K+C'], (9, 5, 7))
+        with self.assertRaisesRegex(ValueError, r'^f: w has shape \(9, 2, 7, 3\)'):
+            match_types('f', r=(zeros(9, 5, 7, 3), 'shape=W+K+C+(a,)'), w=(zeros(9, 2, 7, 3), 'shape=~W+~K+~C+(a,)'))
+
+    def test_the_jet_blocks_of_a_call_have_one_number_of_axes(self):
+        ww = [zeros(3, 2, 9, 20), zeros(3, 1, 9, 21)]                        # F_in = (3, 2) and (3, 1); W = (9,)
+        s = match_types('f', ww=(ww, 'len=d, elm_shape=F_in[i]+W+(N[i],)'), given={'F': (3, 2)})
+        self.assertEqual((s['F_in'], s['W'], s['F']), (((3, 2), (3, 1)), (9,), (3, 2)))
+        s = match_types('f', ww=(ww, 'len=d, elm_shape=F_in[i]+W+(N[i],)'), z=(zeros(4, 4, 9), 'shape=F+W'),
+                        given={'W': (9,)})
+        self.assertEqual((s['F'], s['F_in']), ((4, 4), ((3, 2), (3, 1))))
+        self.assertEqual(tp.JET_BLOCKS, ('F', 'F_in'))
+
+    def test_a_size_only_a_return_would_bind_is_absent(self):
+        s = match_types('f', G=(zeros(7, 4, 5, 6), 'shape=stack+(i, a, j)'))
+        self.assertEqual(dict(s.sizes), {'stack': (7,), 'i': 4, 'a': 5, 'j': 6})
+        with self.assertRaisesRegex(KeyError, 'x was not bound by any argument; bound: stack, i, a, j'):
+            s['x']
+        s = match_types('f', G=(zeros(7, 4, 5, 6), 'shape=stack+(i, a, j)'),
+                        U=(zeros(7, 4, 5, 3), 'shape=stack+(i, a, x)'),
+                        ss=(zeros(7, 3), 'shape=stack+(x,)'))
+        self.assertEqual(s['x'], 3)
+
+    def test_an_axis_named_like_a_length_is_that_number(self):
+        s = match_types('f', r=([zeros(3, 20), zeros(3, 21)], 'len=d, elm_shape=F+(N[i],)'),
+                        b=(zeros(2, 3), 'shape=(d,)+F'))
+        self.assertEqual((s['d'], s['F']), (2, (3,)))
+        with self.assertRaisesRegex(ValueError, r'^f: b and the counts of the arguments disagree on d'):
+            match_types('f', r=([zeros(3, 20), zeros(3, 21)], 'len=d, elm_shape=F+(N[i],)'),
+                        b=(zeros(4, 3), 'shape=(d,)+F'))
+        self.assertEqual(match_types('f', b=(zeros(4, 3), 'shape=(d,)+F'))['d'], 4)
+
+    def test_families(self):
+        s = match_types('f', left=(zeros(2), 'shape=(r[0],)'), last=(zeros(5), 'shape=(r[d],)'),
+                        mid=(zeros(9), 'shape=(n[1],)'),
+                        given={'d': 3})
+        self.assertEqual((s['r'], s['n']), ((2, None, None, 5), (None, 9)))    # d+1 members; as far as shown
+        s = match_types('f', Z=([zeros(2, 4), zeros(3, 5), zeros(6, 7)], 'len=d+1, elm_shape=(rA[i], rB[i])'))
+        self.assertEqual((s['d'], s['rA'], s['rB']), (2, (2, 3, 6), (4, 5, 7)))
+        s = match_types('f', x=([zeros(4), zeros(5)], 'len=d, elm_shape=(N[i],)'), given={'N': (4, 5)})
+        self.assertEqual(s['N'], (4, 5))
+        with self.assertRaisesRegex(ValueError, r'^f: x\[1\] and given disagree on N\[1\]'):
+            match_types('f', x=([zeros(4), zeros(5)], 'len=d, elm_shape=(N[i],)'), given={'N': (4, 6)})
+        with self.assertRaisesRegex(SyntaxError, r'^f: the name r is used as a family .* as a size'):
+            match_types('f', x=(zeros(4), 'shape=(r[0],)'), y=(zeros(4), 'shape=(r,)'))
+
+    def test_what_is_given(self):
+        s = match_types('f', x=(zeros(3, 9, 7, 4), 'shape=F+W+C+(a,)'), given={'F': [3], 'C': np.array([7])})
+        self.assertEqual(dict(s.sizes), {'F': (3,), 'C': (7,), 'W': (9,), 'a': 4})
+        with self.assertRaisesRegex(ValueError, r'^f: x and given disagree on C'):
+            match_types('f', x=(zeros(3, 9, 7, 4), 'shape=F+W+C+(a,)'), given={'F': (3,), 'C': (8,)})
+        with self.assertRaisesRegex(ValueError, r'^f: x and given disagree on a'):
+            match_types('f', x=(zeros(4), 'shape=(a,)'), given={'a': 5})
+        with self.assertRaisesRegex(TypeError, r"^f: given\['F'\] must be static"):
+            match_types('f', x=(zeros(4), 'shape=F'), given={'F': 2.5})
+        self.assertEqual(match_types('f', x=(zeros(4), 'shape=(a,)'), given={'unused': (1, 2)})['unused'], (1, 2))
+
+
+    def test_a_given_family_has_the_length_d_says(self):
+        for N in ((4, 5, 6), (4,)):
+            with self.subTest(N=N):
+                with self.assertRaisesRegex(ValueError, r'^f: x and given disagree on d'):
+                    match_types('f', x=([zeros(4), zeros(5)], 'len=d, elm_shape=(N[i],)'), given={'N': N})
+                with self.assertRaisesRegex(ValueError, r'^f: x and given disagree on d'):
+                    match_types('f', x=((4, 5), 'value=(N[0],...,N[d-1])'), given={'N': N})
+        with self.assertRaisesRegex(ValueError, r'^f: x and given disagree on d'):      # a bond family: d+1 members
+            match_types('f', x=([zeros(4, 5), zeros(5, 6)], 'len=d, elm_shape=(r[i], r[i+1])'), given={'r': (4, 5)})
+        s = match_types('f', x=([zeros(4, 5), zeros(5, 6)], 'len=d, elm_shape=(r[i], r[i+1])'), given={'r': (4, 5, 6)})
+        self.assertEqual((s['d'], s['r']), (2, (4, 5, 6)))
+        s = match_types('f', x=([zeros(9), zeros(9)], 'len=d, elm_shape=(a,)'), given={'N': (4, 5, 6)})
+        self.assertEqual((s['d'], s['N']), (2, (4, 5, 6)))               # no pattern ties N to d
+
+    def test_a_family_not_indexed_from_d_has_the_members_its_sequence_shows(self):
+        s = match_types('f', x=([zeros(2)], 'len=m, elm_shape=(a[i],)'),
+                        y=([zeros(3), zeros(4), zeros(5)], 'len=d, elm_shape=(b[i],)'))
+        self.assertEqual((s['m'], s['d'], s['a'], s['b']), (1, 3, (2,), (3, 4, 5)))
+        s = match_types('f', x=(zeros(9), 'shape=(n[1],)'), given={'d': 3})
+        self.assertEqual(s['n'], (None, 9))
+
+    def test_with_no_modes_a_family_of_d_members_is_empty(self):
+        s = match_types('f', shape=((), 'value=(N[0],...,N[d-1])'), x=([], 'len=d, elm_shape=C+(n[i], N[i])'),
+                        tt_ranks=((1,), 'value=(r[0],...,r[d])'))
+        self.assertEqual(dict(s.sizes), {'d': 0, 'r': (1,), 'N': (), 'n': ()})
+
+    def test_values_of_given_of_the_wrong_sort_are_refused_in_the_house_form(self):
+        cases = (({'N': 5}, ([zeros(4)], 'len=d, elm_shape=(N[i],)')), ({'C': 5}, (zeros(2, 4), 'shape=C+(a,)')),
+                 ({'d': (1,)}, ([zeros(4)], 'len=d, elm_shape=(N[i],)')), ({'a': (4,)}, (zeros(2, 4), 'shape=C+(a,)')),
+                 ({'F_in': (2, 2)}, ([zeros(2, 4)], 'len=d, elm_shape=F_in[i]+(N[i],)')),
+                 ({'C': 2.5}, (zeros(2, 4), 'shape=C+(a,)')), ({'C': ('x',)}, (zeros(2, 4), 'shape=C+(a,)')))
+        for given, x in cases:
+            with self.subTest(given=repr(given)):
+                with self.assertRaisesRegex(TypeError, r"^f: given\['%s'\]" % next(iter(given))):
+                    match_types('f', x=x, given=given)
+
+    def test_a_block_of_no_axes_is_not_a_block(self):
+        s = match_types('f', x=(zeros(3), 'shape=K+C+(a,)'), w=(zeros(3), 'shape=~K+~C+(a,)'))
+        self.assertEqual(dict(s.sizes), {'K': (), 'C': (), 'a': 3})
+        self.assertEqual((s['K'], s['C']), ((), ()))
+
+    def test_every_refusal_of_a_wrong_number_of_axes_is_in_the_house_form(self):
+        with self.assertRaisesRegex(ValueError, r'^f: x has shape \(3,\)'):          # the block K+C would have -1 axes
+            match_types('f', x=(zeros(3), 'shape=K+C+(a, b)'))
+        with self.assertRaisesRegex(ValueError, r'^f: y has shape \(3,\)'):
+            match_types('f', x=(zeros(5, 3, 4), 'shape=K+C+(a, b)'), y=(zeros(3), 'shape=K+C+(a, b)'))
+
+    def test_a_conflict_of_counts_shows_both_sides(self):
+        with self.assertRaises(ValueError) as raised:
+            match_types('t3_zeros', shape=((10, 11), 'value=(N[0],...,N[d-1])'),
+                        tucker_ranks=((3, 4, 5), 'value=(n[0],...,n[d-1])'))
+        self.assertEqual(str(raised.exception).split('\n'), [
+            't3_zeros: tucker_ranks and shape disagree on d.',
+            '    tucker_ranks  has the value (3, 4, 5)  so d = 3   [value=(n[0],...,n[d-1])]',
+            '    shape         has the value (10, 11)   so d = 2   [value=(N[0],...,N[d-1])]'])
+        with self.assertRaisesRegex(ValueError, r'^f: x\[1\] and x\[0\] disagree on the number of axes of C'):
+            match_types('f', x=([zeros(7, 4), zeros(7, 2, 5)], 'len=d, elm_shape=C+(n[i],)'))
+        with self.assertRaisesRegex(ValueError, r'^f: z has shape \(5, 7, 3\).*from x, y\)'):   # settled by two
+            match_types('f', x=(zeros(5, 7, 3), 'shape=K+C+(a,)'), y=(zeros(7, 3), 'shape=C+(a,)'),
+                        z=(zeros(5, 7, 3), 'shape=K+(a,)'))
+
+class TestUniform(unittest.TestCase):
+    """A per-mode body in the uniform form: one array whose first axis is the modes, its family axes padded."""
+
+    UT3 = tuple_pattern(
+        tucker_supercore='uniform, len=d, elm_shape=C+(n[i], N[i])',
+        tt_supercore='uniform, len=d, elm_shape=C+(r[i], n[i], r[i+1])',
+        shape='value=(N[0],...,N[d-1])',
+        masks=tuple_pattern(tucker_edge_mask='HOST bool, uniform, len=d, elm_shape=C+(n[i],)',
+                            tt_edge_mask='HOST bool, uniform, len=d+1, elm_shape=C+(r[i],)'))
+
+    @staticmethod
+    def ut3(d=3, C=(7,), n=4, N=12, r=5, shape=(10, 11, 12)):
+        return (zeros(d, *C, n, N), zeros(d, *C, r, n, r), shape,
+                (zeros(d, *C, n, dtype=bool), zeros(d + 1, *C, r, dtype=bool)))
+
+    def test_a_uniform_t3_and_its_masks(self):
+        s = match_types('f', x=(self.ut3(), self.UT3))
+        self.assertEqual(dict(s.sizes), {'d': 3, 'C': (7,), 'N': (10, 11, 12)})    # true mode sizes; no true ranks
+        self.assertEqual({a: dict(p) for a, p in s.pads.items()}, {'x': {'n': 4, 'N': 12, 'r': 5}})
+        self.assertNotIn('form', s.tags)                                       # no argument says 'ragged or uniform'
+        x = self.ut3()
+        refusals = {
+            'x.tt_supercore and x.tucker_supercore disagree on the padded width of n':
+                (x[0], zeros(3, 7, 5, 6, 5), x[2], x[3]),
+            'x.tt_supercore and x.tt_supercore disagree on the padded width of r':        # two pads in one core
+                (x[0], zeros(3, 7, 5, 4, 6), x[2], x[3]),
+            'x.masks.tt_edge_mask and x.tucker_supercore disagree on d':
+                (x[0], x[1], x[2], (x[3][0], zeros(3, 7, 5, dtype=bool))),
+            'x.masks.tucker_edge_mask must have a bool dtype': (x[0], x[1], x[2], (zeros(3, 7, 4), x[3][1])),
+            'x.shape and x.tucker_supercore disagree on d': (x[0], x[1], (10, 11), x[3]),
+            'x.tucker_supercore must be one array': ([x[0][0], x[0][1], x[0][2]], x[1], x[2], x[3]),
+            'x.masks must be a tuple \\(tucker_edge_mask, tt_edge_mask\\)': (x[0], x[1], x[2], x[3][0]),
+        }
+        for first_line, value in refusals.items():
+            with self.subTest(first_line=first_line):
+                with self.assertRaisesRegex((TypeError, ValueError), '^f: ' + first_line):
+                    match_types('f', x=(value, self.UT3))
+
+    def test_a_pad_is_at_least_every_true_size(self):
+        with self.assertRaisesRegex(ValueError, r'^f: x.tucker_supercore .*N is padded to 12.*N\[1\] = 13'):
+            match_types('f', x=(self.ut3(shape=(10, 13, 12)), self.UT3))
+        match_types('f', x=(self.ut3(shape=(10, 12, 0)), self.UT3))
+        with self.assertRaisesRegex(ValueError, r'^f: x.tt_supercore .*r is padded to 5.*r\[2\] = 6'):
+            match_types('f', x=(self.ut3(), self.UT3), given={'r': (1, 2, 6, 1)})
+        ragged = ([zeros(7, 2, 10), zeros(7, 4, 11), zeros(7, 3, 12)], chain((7,), (1, 5, 2, 1), (2, 4, 3)))
+        T3 = '(tucker_cores, tt_cores), each len=d, elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])'
+        s = match_types('f', x=(ragged, T3), ux=(self.ut3(), self.UT3))       # the converter: true sizes and pads
+        self.assertEqual((s['n'], s['r'], dict(s.pads['ux'])), ((2, 4, 3), (1, 5, 2, 1), {'n': 4, 'N': 12, 'r': 5}))
+        with self.assertRaisesRegex(ValueError, r'^f: ux.tucker_supercore .*n is padded to 3'):
+            match_types('f', x=(ragged, T3), ux=(self.ut3(n=3), self.UT3))
+
+    def test_pads_of_different_arguments_are_not_compared(self):
+        s = match_types('f', x=(self.ut3(r=5), self.UT3), y=(self.ut3(r=8, n=6, N=14), self.UT3))
+        self.assertEqual({a: dict(p) for a, p in s.pads.items()},
+                         {'x': {'n': 4, 'N': 12, 'r': 5}, 'y': {'n': 6, 'N': 14, 'r': 8}})
+        with self.assertRaisesRegex(ValueError, r'^f: y.tucker_supercore and x.tucker_supercore disagree on C'):
+            match_types('f', x=(self.ut3(), self.UT3), y=(self.ut3(C=(8,)), self.UT3))
+
+    def test_one_form_per_call(self):
+        A = 'ragged or uniform, len=d, elm_shape=K+C+(rA[i], n[i], rA[i+1])'
+        B = 'ragged or uniform, len=d, elm_shape=C+(rB[i], n[i], rB[i+1])'
+        ragged = match_types('f', coresA=(chain((5, 7), (1, 2, 3), (8, 9)), A),
+                             coresB=(chain((7,), (4, 5, 6), (8, 9)), B))
+        self.assertEqual((ragged['form'], ragged['K'], ragged['rA'], dict(ragged.pads)),
+                         ('ragged', (5,), (1, 2, 3), {}))
+        uniform = match_types('f', coresA=(zeros(2, 5, 7, 3, 9, 3), A), coresB=(zeros(2, 7, 6, 9, 6), B))
+        self.assertEqual((uniform['form'], uniform['d'], uniform['K'], uniform['C']), ('uniform', 2, (5,), (7,)))
+        self.assertEqual({a: dict(p) for a, p in uniform.pads.items()},
+                         {'coresA': {'rA': 3, 'n': 9}, 'coresB': {'rB': 6, 'n': 9}})
+        self.assertNotIn('rA', uniform.sizes)
+        with self.assertRaisesRegex(TypeError, r'^f: coresA is ragged and coresB is uniform'):
+            match_types('f', coresA=(chain((5, 7), (1, 2, 3), (8, 9)), A), coresB=(zeros(2, 7, 6, 9, 6), B))
+        equal_shapes = [zeros(7, 3, 9, 3), zeros(7, 3, 9, 3)]                 # a sequence is ragged whatever its shapes
+        self.assertEqual(match_types('f', coresB=(equal_shapes, B))['form'], 'ragged')
+        with self.assertRaisesRegex(TypeError, r'^f: cores must be a tuple or a list .*uniform form'):
+            match_types('f', cores=(zeros(2, 7, 3, 9, 3), CHAIN))            # a pattern with no form is ragged
+        with self.assertRaisesRegex(TypeError, r'^f: cores must be one array'):
+            match_types('f', cores=(equal_shapes, 'uniform, ' + CHAIN))
+
+    def test_a_group_per_mode_is_one_block_on_a_uniform_array(self):
+        s = match_types('f', ww=(zeros(3, 2, 9, 12), 'uniform, len=d, elm_shape=F_in[i]+W+(N[i],)'),
+                        given={'F': (4,), 'N': (10, 11, 12)})
+        self.assertEqual((s['F_in'], s['W'], s['N'], dict(s.pads['ww'])),
+                         (((2,), (2,), (2,)), (9,), (10, 11, 12), {'N': 12}))
+
+
+class TestTheRecord(unittest.TestCase):
+
+    def test_it_is_read_only_plain_and_repeatable(self):
+        arguments = dict(cores=(chain((7,), (2, 3, 4), (8, 9)), CHAIN), left_boundary=(None, LEFT),
+                         w=(zeros(2, 7, 9), 'uniform, len=d, elm_shape=C+(n[i],)'))
+        s = match_types('f', **arguments)
+        for mapping in (s.sizes, s.tags, s.pads, s.took, s.pads['w']):
+            self.assertIsInstance(mapping, types.MappingProxyType)
+            with self.assertRaises(TypeError):
+                mapping['new'] = 1
+        with self.assertRaises(AttributeError):
+            s.sizes = {}
+
+        def plain(value):
+            return type(value) in (int, str, bool) or (type(value) is tuple and all(plain(v) for v in value))
+        for mapping in (s.sizes, s.tags, s.took, s.pads['w']):
+            for key, value in mapping.items():
+                self.assertIs(type(key), str)
+                self.assertTrue(plain(value), (key, value))
+        again = match_types('g', **arguments)                                # the caller's name is not part of it
+        self.assertEqual(again, s)
+        tp._CACHE.clear()
+        self.assertEqual(match_types('f', **arguments), s)                   # equal when parsed afresh
+        self.assertEqual(sorted(vars(s)), ['pads', 'sizes', 'tags', 'took'])
+
+    def test_reading_by_name(self):
+        s = match_types('f', x=(zeros(7, 3), 'shape=C+(a,)'), left_boundary=('ones', "'ones' | None"),
+                        given={'flag': True})
+        self.assertEqual((s['C'], s['a'], s['left_open'], s['flag']), ((7,), 3, False, True))
+        self.assertEqual((dict(s.sizes), dict(s.tags)), ({'C': (7,), 'a': 3}, {'flag': True, 'left_open': False}))
+
+
+class TestMessages(unittest.TestCase):
+    """A refusal names the calling function and the argument, shows both sides, and takes the caller's note."""
+
+    def test_two_sightings_are_shown_and_neither_presumed(self):
+        with self.assertRaises(ValueError) as raised:
+            match_types('t3_inner', x=([zeros(2, 4, 9)], 'len=d, elm_shape=C+(nx[i], N[i])'),
+                        y=([zeros(2, 5, 1)], 'len=d, elm_shape=C+(ny[i], N[i])'))
+        self.assertEqual(str(raised.exception).split('\n'), [
+            't3_inner: y[0] and x[0] disagree on N[0].',
+            '    y[0]  has shape (2, 5, 1)  so N[0] = 1   [len=d, elm_shape=C+(ny[i], N[i])]',
+            '    x[0]  has shape (2, 4, 9)  so N[0] = 9   [len=d, elm_shape=C+(nx[i], N[i])]'])
+
+    def test_notes(self):
+        notes = {'vectors': 'Pack them with pack_vectors.', 'other': 'Not shown.'}
+        with self.assertRaisesRegex(TypeError, r'^f: vectors must be one array.*\n    Pack them with pack_vectors\.$'):
+            match_types('f', vectors=([zeros(3)], 'shape=(n,)'), notes=notes)
+        with self.assertRaises(ValueError) as raised:                        # a refusal about two arguments
+            match_types('f', vectors=(zeros(3), 'shape=(n,)'), y=(zeros(4), 'shape=(n,)'), notes=notes)
+        self.assertEqual(str(raised.exception).split('\n')[-1], '    Pack them with pack_vectors.')
+        self.assertNotIn('Not shown', str(raised.exception))
+
+    def test_the_order_hint(self):
+        T3 = '(tucker_cores, tt_cores), each len=d, elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])'
+        x = ([zeros(7, 8, 20), zeros(7, 9, 21)], chain((7,), (2, 3, 4), (8, 9)))
+        with self.assertRaisesRegex(ValueError, r'^f: x.*(\n.*)*order \(tt_cores, tucker_cores\)'):
+            match_types('f', x=((x[1], x[0]), T3))
+        with self.assertRaisesRegex(ValueError, r'^f: (.*\n)*.*fits with x and ww exchanged'):
+            match_types('f', x=([zeros(5, 20), zeros(5, 21)], CHAIN), ww=(x[1], 'len=d, elm_shape=W+(N[i],)'))
+
+    def test_what_is_not_a_pair(self):
+        with self.assertRaisesRegex(TypeError, r'^f: each argument is passed as name=\(value, pattern\)'):
+            match_types('f', x=zeros(3))
+        with self.assertRaisesRegex(TypeError, r'^f: each argument is passed as name=\(value, pattern\)'):
+            match_types('f', x=(zeros(3), 5))
+        with self.assertRaisesRegex(SyntaxError, r"type pattern 'shape=\[K\]'"):
+            match_types('f', x=(zeros(3), 'shape=[K]'))
+
+
+class TestTheCache(unittest.TestCase):
+
+    def test_a_repeated_call_is_remembered_and_a_refusal_is_not(self):
+        tp._CACHE.clear()
+        cores = chain((7,), (2, 3, 4), (8, 9))
+        first = match_types('f', cores=(cores, CHAIN))
+        self.assertEqual(len(tp._CACHE), 1)
+        self.assertIs(match_types('g', cores=(tuple(chain((7,), (2, 3, 4), (8, 9))), CHAIN)), first)
+        self.assertIs(match_types('f', cores=(cores, type_pattern(CHAIN))), first)       # a string or its pattern
+        self.assertIsNot(match_types('f', cores=(chain((7,), (2, 3, 5), (8, 9)), CHAIN)), first)
+        self.assertEqual(len(tp._CACHE), 2)
+        for _ in range(2):
+            with self.assertRaises(ValueError):
+                match_types('f', cores=([cores[0], cores[0]], CHAIN))
+        self.assertEqual(len(tp._CACHE), 2)
+
+    def test_what_a_key_tells_apart(self):
+        tp._CACHE.clear()
+        self.assertEqual(match_types('f', x=((4, 5), 'value=(a, b)'))['b'], 5)
+        self.assertEqual(match_types('f', x=((4, 6), 'value=(a, b)'))['b'], 6)           # integers are keyed by value
+        self.assertEqual(match_types('f', x=(np.array([4, 7]), 'value=(a, b)'))['b'], 7)
+        self.assertEqual(match_types('f', x=(zeros(4, 5), 'shape=(a, b)'), given={'a': 4})['b'], 5)
+        with self.assertRaises(ValueError):
+            match_types('f', x=(zeros(4, 5), 'shape=(a, b)'), given={'a': 3})            # given is part of the key
+        match_types('f', x=(zeros(4), 'float, shape=(a,)'))
+        with self.assertRaises(ValueError):
+            match_types('f', x=(zeros(4, dtype=int), 'float, shape=(a,)'))               # so is the dtype kind
+        match_types('f', x=(2, 'int, shape=()'))
+        with self.assertRaises(ValueError):
+            match_types('f', x=(2.0, 'int, shape=()'))                                   # and a number's type
+        match_types('f', x=(None, "'ones' | None"))
+        with self.assertRaises(TypeError):
+            match_types('f', x=('twos', "'ones' | None"))
+        guarded = 'shape=[W if flag]+(a,)'                                               # numpy scalars: type and value
+        self.assertEqual(match_types('f', x=(zeros(3, 4), guarded), given={'flag': np.True_})['W'], (3,))
+        with self.assertRaises(ValueError):
+            match_types('f', x=(zeros(3, 4), guarded), given={'flag': np.False_})
+        self.assertEqual(match_types('f', x=(np.str_('ones'), "'ones' | None")).took, {'x': "'ones'"})
+        with self.assertRaises(TypeError):
+            match_types('f', x=(np.str_('zeros'), "'ones' | None"))
+        match_types('f', x=(np.int64(2), 'int, shape=()'))
+        with self.assertRaises(ValueError):
+            match_types('f', x=(np.float64(2.0), 'int, shape=()'))
+
+    def test_an_argument_given_as_a_list_is_read_the_same_on_both_paths(self):
+        tp._CACHE.clear()
+        fresh = match_types('f', x=[zeros(2, 3), 'shape=C+(a,)'])                        # the full parse
+        self.assertEqual((fresh['C'], fresh['a']), ((2,), 3))
+        self.assertIs(match_types('f', x=[zeros(2, 3), 'shape=C+(a,)']), fresh)          # the cache
+        self.assertIs(match_types('f', x=(zeros(2, 3), 'shape=C+(a,)')), fresh)
+
+    def test_it_is_bounded_and_evicts_the_least_recently_used(self):
+        tp._CACHE.clear()
+        size, tp._CACHE_SIZE = tp._CACHE_SIZE, 4
+        try:
+            results = [match_types('f', x=(zeros(n), 'shape=(a,)')) for n in range(1, 5)]
+            self.assertIs(match_types('f', x=(zeros(1), 'shape=(a,)')), results[0])      # used again: now the newest
+            match_types('f', x=(zeros(5), 'shape=(a,)'))                                 # evicts the shape (2,)
+            self.assertEqual(len(tp._CACHE), 4)
+            self.assertIs(match_types('f', x=(zeros(1), 'shape=(a,)')), results[0])
+            self.assertIsNot(match_types('f', x=(zeros(2), 'shape=(a,)')), results[1])
+        finally:
+            tp._CACHE_SIZE = size
+
+    def test_a_call_that_cannot_be_keyed_takes_the_slow_path(self):
+        tp._CACHE.clear()
+        s = match_types('f', labels=([object(), object()], 'len=d'))
+        self.assertEqual((s['d'], len(tp._CACHE)), (2, 0))
+
+
+if __name__ == '__main__':
+    unittest.main()
