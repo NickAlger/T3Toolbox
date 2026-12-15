@@ -308,5 +308,6 @@ each tensor in the tensor stack is scaled by the corresponding scalar." So `s: s
 `s[:, None, None]` form goes. This is a bug today, not only a comment: run on 2026-12-15, `t3_scale`,
 `t3_plus_scalar` and `ut3_scale` given `s` of shape `C` raise numpy's error, or, where the stack's size equals the last
 mode's size (the padded one on the uniform layer), **return a wrong tensor with no error** (`s` lands on the mode axis).
-To do after B4a is committed, for all three, with a test where the two sizes are equal. Asked: whether the
-frontend's `x * s` and `x + s`, which refuse such an `s` today, should take it too.
+To do after B4a is committed, for all three, with a test where the two sizes are equal. **The
+frontend's `x * s` and `x + s` take it too** ("Yes, allow it as recommended"). The identity with the dense tensor aligns
+`s` with the stack axes, `s[..., None, ..., None] * x.to_dense()`, not with numpy's last axes: the docstring says so.

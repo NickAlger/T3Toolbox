@@ -79,7 +79,8 @@ stages land; it is not a log._
   redesigned here. **Between B4a and B4b** (OUTCOMES, last sections; none of it
   done yet): (1) leave the agreed plumbing functions out of `__all__` and say so in each module's docstring; `xcat`
   may then refuse arrays with different numbers of axes; (2) `t3_scale`, `t3_plus_scalar`, `ut3_scale` take one
-  number or one per stack element (`shape=() | shape=C`), which fixes a silent wrong answer. For B5 and B6: the tools
+  number or one per stack element (`shape=() | shape=C`), which fixes a silent wrong answer; `x * s`, `x + s` and
+  the uniform `ux * s` take it too, and their docstrings say that `s` lines up with the stack axes. For B5 and B6: the tools
   that help a user with our conventions (`check_*`, `partition_static`, `rebuild_static`) are public, need the most
   care in their messages, and are named on no user page today. **B4 is under way** (`B4_BRIEF.md`, four parts):
   B4a (`fv_operations`, `fv_conversions`, the `fv_*` of `sharing`; `fv_to_t3` promoted to `K+C`) was launched on
