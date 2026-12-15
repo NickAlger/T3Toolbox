@@ -56,7 +56,7 @@ stages land; it is not a log._
 | the two examples that pass a `Y*` where a `Y` is due (`examples/fit_hilbert_from_apply_derivatives.py:145` and its `_flat` twin): change them or not | check-in 2 |
 | every input a pattern would refuse although it works today (known: weights of stack `()` on a stacked train; coordinates with `K=(1,)` against `K=(3,)`; an entries index as nested lists) | check-in 2 |
 | the cost of the test mode: in CI or a release gate | check-in 2 |
-| the twelve contractions in `padded_frames.py` where a size of 1 meets a size of 0 | before B1 |
+| the twelve contractions in `padded_frames.py` where a size of 1 meets a size of 0: looked at, cause and repair in `PLAN.md` section 12 | B1 |
 
 ## Things said that are easy to lose
 

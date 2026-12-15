@@ -608,7 +608,7 @@ Things that have come up, and what was decided:
 | Finding | Where | Stage |
 |---|---|---|
 | the return comments of `t3_zeros` and `t3_corewise_randn` write one rank family as `rL` and `rR` | `backend/algebra/t3_constructors.py` | B3 |
-| a size of 1 against a size of 0 in twelve contractions | `backend/algebra/padded_frames.py` 464 to 604 | B1 |
+| a size of 1 against a size of 0 in twelve contractions. Looked at on 2026-12-14: the message sweeps start from an empty message past each end (`edge_end`, `coordinates_end`: an axis `k` of width 0), and the end core's completion block has width 1 when the old block there has width 0 (an empty frame). numpy broadcasts 1 against 0 to an empty sum, which is the intended zero, so the numbers are right by accident of broadcasting. Padded frames refuse boundary bonds other than 1 (a stated limitation), so a width of 2 against 0 cannot arise today. The repair for B1: start each sweep from zeros of the end's own completion width | `backend/algebra/padded_frames.py` 464 to 604; the starts at 683 and 684 | B1 |
 | the zipper is handed a tuple and a supercore | `ut3_linalg.py:465` into `t3_linalg._inner_product_frame_transpose` | B5 |
 | `tv_squash_tails` refuses a `K+C` boundary vector that `tv_to_dense` accepts | `backend/algebra/tv_operations.py` | B4; and the second look at boundary calls in `dev/graded_boundary_messages/` |
 | three statements of "weights fit a T3" disagree (exact; `C` or `()`; any broadcast) | `t3_weights_consistent`, `_require_t3_weights_consistent`, `t3_absorb_weights` | B3 |
