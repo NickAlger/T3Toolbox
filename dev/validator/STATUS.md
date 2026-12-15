@@ -3,32 +3,38 @@
 _The orchestrator's page: read this first when picking the arc up. Keep it to a screen or two and edit it as
 stages land; it is not a log._
 
-## State (2026-12-14)
+## State (2026-12-15)
 
-- **The plan is approved** by the maintainer (2026-12-14), with the six choices that were Claude's.
-- **Stage A1 is built** and committed (`e368fbb4`) on the branch `matcher-arc`, off `graded-messages` at
-  `74f6bc35`: `backend/base/type_patterns.py` (the reader, `match_types`, `TypeMatch`, the vocabulary),
-  `backend/algebra/algebra_types.py` and `backend/sampling/sampling_types.py` (the named patterns), two test
-  files, a dispatch case, an import-graph pin, `docs/type_patterns.md` (a draft), and here
-  `demo_worked_examples.py` with its output and `measure_cost.py`. Reviewed once; the review's six defects are
-  fixed with tests. Nothing in the library calls `match_types`; no existing comment was changed.
-- **Check-in 1 is answered** (2026-12-14; `workshop_2026-12-14/OUTCOMES.md`, last section): one word,
-  `uniform` (firm); tags move into the alternative they describe (a lean); the far-leg table is Claude's call and
-  is dropped, to revisit with the graded boundary messages; the names stay (firm); the docs page read well. The
-  two changes to `type_patterns.py` (tags per alternative; no far-leg table) are made after the A2 implementer has
-  finished with the working tree.
-- **Stage A2 is built** (`7c6df481`): the reader `tests/_signature_comments.py`, the ratchet
-  `tests/test_signature_comment_ratchet.py` (1,124 unreadable comments in 55 files at its start), test mode
-  `tests/_comment_test_mode.py` (on with `T3TOOLBOX_TYPE_TEST_MODE=FOLDER`; the suite's results are the same and
-  it costs 2 to 8% more time), the command `tools/signature_comments.py`, and the first findings in
-  `a2_findings/report.md`. That report is regenerated after the parser changes above (its rows marked "(weak)"
-  predate a fix in the tool).
-- **Stage A5 is built** (`d8a6b5ab`): `tests/test_sampling_step_typing.py` types 166 of the engine's 274 rows
-  against the library's leg tables and lists the 108 whose step is not a contraction; no typing error found.
-- **Under way or next:** the parser changes after check-in 1; then A3 (`A3_BRIEF.md`), then A4 (the laws spike),
-  then check-in 2.
-- Stage A2's brief was `A2_BRIEF.md`. What followed is kept below for the record: **stage A2** (the ratchet, test mode, the list of unpinned splits). `A1_DESIGN.md` is what A1 was built
-  to; where the code and that page differ, the code and the implementer's notes below are right.
+- **The plan is approved** (2026-12-14). **Part A is built**, on the branch `matcher-arc` (off `graded-messages`
+  at `74f6bc35`), pushed, CI green up to A3. Nothing in the library calls `match_types` yet, and no existing
+  signature comment has been rewritten: Part A changes nothing a user sees.
+
+  | Stage | Commit | What exists |
+  |---|---|---|
+  | A1 | `e368fbb4`, `fe282a6b` | `backend/base/type_patterns.py` (the reader of a pattern, `match_types`, `TypeMatch`, the vocabulary); the named patterns in `backend/algebra/algebra_types.py` and `backend/sampling/sampling_types.py`; `tests/test_type_patterns.py`, `tests/test_type_patterns_named.py`; `docs/type_patterns.md` (a draft the maintainer read and found clear); `demo_worked_examples.py`, `measure_cost.py` here |
+  | A2 | `7c6df481`, `19779759` | the reader of comments `tests/_signature_comments.py`; the ratchet `tests/test_signature_comment_ratchet.py` with `tests/signature_comment_baseline.json` (1,124 unreadable comments); test mode `tests/_comment_test_mode.py` (on with `T3TOOLBOX_TYPE_TEST_MODE=FOLDER`; same suite results, 2 to 8% more time); the command `tools/signature_comments.py`; findings in `a2_findings/report.md` |
+  | A3 | `8fae1e26` | `tests/_comment_checks.py`, `tests/test_comment_checks.py`, `tests/comment_check_findings.json`: a comment agrees with itself (7 findings), families across the seam (5), flow (0 of 98 passes); `a3_findings.md` |
+  | A4 | `69cfc51c` | `tests/_laws_from_comments.py`, `tests/test_laws_from_comments.py`: both laws on the 78 functions with movers derived from the comments' spaces (179 of 280 movements derived, none disagreeing; 101 supplied by a table of eleven rows with reasons) |
+  | A5 | `d8a6b5ab` | `tests/_step_typing.py`, `tests/test_sampling_step_typing.py`: 166 of the engine's 274 rows typed against the library's leg tables, 108 listed (steps that are not contractions); no typing error |
+
+- **Check-in 1 is answered** (`workshop_2026-12-14/OUTCOMES.md`, last section) and applied (`fe282a6b`): one
+  word, `uniform` (firm); a tag sits in the alternative it describes (a lean); no far-leg table, to revisit with
+  the graded boundary messages; the names stay (firm).
+- **Check-in 2 is with the maintainer**: `checkin2_2026-12-15.html`. Its questions are listed there; until they
+  are answered, Part B does only what does not depend on them.
+- **Next: Part B**, beginning with B1 (`contract` and `jet_contract` exact) and B2 (`backend/base/`). The briefs
+  for A2 to A4 (`A2_BRIEF.md` and so on) are the model for a slice's brief; `PLAN.md` section 6 says when a slice
+  is done and section 7 how one function is converted.
+
+### How a stage has been run (what worked)
+
+- A brief in this folder; one implementer; it returns its report as its final message and does not commit, add,
+  stash or push; the orchestrator reruns the light checks, commits with explicit paths and pushes. A reviewer was
+  used once, for A1, and found six real defects: worth it where a mistake is a wrong answer.
+- While an agent has the working tree, notes are committed with `git commit --only -- <paths>`.
+- One heavy run at a time. The whole suite under test mode:
+  `T3TOOLBOX_TYPE_TEST_MODE=<folder> tools/run_gate.sh --detach -n 4 -l <logs> suite`, then
+  `python tools/signature_comments.py report <folder>` (about 18 minutes).
 
 ### What A1 settled beyond `A1_DESIGN.md`
 

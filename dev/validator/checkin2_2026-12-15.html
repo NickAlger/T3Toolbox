@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Matcher arc, check-in 2: Part A is built; what it found</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; font-size: .86rem; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Matcher arc, check-in 2: Part A is built; what it found</h1>
+<p class="meta">For Nick. 2026-12-15. The five stages of Part A, what their tools found in the library as it
+stands, and five questions before Part B starts changing function bodies. About fifteen minutes.</p>
+
+<p class="ask"><strong>What I need from you:</strong> answers to the five questions in the last section.
+Questions 1 and 3 shape every slice of Part B, so I will hold the slices that write comments (B2 onward) until I
+have them. Meanwhile I start B1, making <code>contract</code> exact, which depends on none of them.</p>
+
+<nav><a href="#built">What exists</a><a href="#found">What it found</a><a href="#mine">Choices of mine</a>
+<a href="#cost">Cost</a><a href="#questions">Questions</a></nav>
+
+<h2>Summary</h2>
+<p>Part A is complete: the language and the parser, and four kinds of test that hold the comments to account.
+Nothing in the library calls the parser yet and no comment has been rewritten, so a user sees no change. The
+tests now know, for every function, whether its comments can be read and whether they are true of the values the
+suite passes. The engine's contractions and the declared spaces passed every check: no typing error, no wrong
+space, no wrong flow. What is wrong is in the comments themselves: 1,124 cannot be read yet, 6 functions have a
+false return comment, and 206 accept inputs their comments do not state. Those are Part B's work list.</p>
+
+<h2 id="built">What exists now</h2>
+<table>
+<thead><tr><th>Stage</th><th>What it is</th><th>Where</th><th>Result today</th></tr></thead>
+<tbody>
+<tr><td>A1</td><td>the language and the parser <code>match_types</code>, with your check-in 1 answers applied</td><td><code>backend/base/type_patterns.py</code>; the named patterns in <code>algebra_types.py</code>, <code>sampling_types.py</code>; <code>docs/type_patterns.md</code></td><td>122 tests; the ten worked examples parse and refuse as agreed</td></tr>
+<tr><td>A2</td><td>a reader of every signature comment; a count of the unreadable ones that may only go down; a <strong>test mode</strong> that matches every function's arguments and returns against its own comments while the suite runs</td><td><code>tests/_signature_comments.py</code>, <code>tests/_comment_test_mode.py</code>, <code>tools/signature_comments.py</code></td><td>591 functions checked on 12 million calls; findings below</td></tr>
+<tr><td>A3</td><td>three static checks: a comment agrees with itself; one family is not written two ways across a function; a value of one space is not passed where another is due</td><td><code>tests/_comment_checks.py</code></td><td>7, 5 and 0 findings</td></tr>
+<tr><td>A4</td><td>the jet law and the input law applied with each value moved <em>as its comment's space says</em></td><td><code>tests/test_laws_from_comments.py</code></td><td>179 of 280 movements derived from comments; none disagrees with the hand-written ones</td></tr>
+<tr><td>A5</td><td>a static check that each summed letter of an engine step joins a vector end with a covector end of one edge in one basis</td><td><code>tests/test_sampling_step_typing.py</code></td><td>166 of 274 rows typed, all pass; 108 are steps that are not contractions</td></tr>
+</tbody>
+</table>
+<p>To see the comments as the tools read them:
+<code>PYTHONPATH=$PWD python tools/signature_comments.py corpus t3toolbox/backend/algebra/tv_operations.py</code>.
+The findings in full: <code>dev/validator/a2_findings/report.md</code> and <code>dev/validator/a3_findings.md</code>.</p>
+
+<h2 id="found">What it found</h2>
+
+<h3>The comments, counted</h3>
+<table>
+<thead><tr><th>Of 5,178 signature comments</th><th>Count</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>plain words</td><td>2,570</td><td>a description; nothing to check</td></tr>
+<tr><td>read as a type pattern</td><td>1,484</td><td>as written, or after mechanical rewrites of the older spellings (<code>Ni</code> to <code>N[i]</code>, and so on)</td></tr>
+<tr><td>claim a shape and cannot be read</td><td>1,124</td><td>the work list; a test holds the count per file</td></tr>
+</tbody>
+</table>
+<p>The largest kinds among the 1,124: a tuple named by its parts with no shapes, such as
+<code>(D, U, L, R), each len=d</code> or <code>as UniformTuckerTensorTrain.data</code> (294, question 3);
+arithmetic or prose inside a shape (92 + 89); a comment that names a stack and not the shape (84); a bare tuple or
+group with no keyword (140); the anonymous <code>...</code> (45).</p>
+
+<h3>Comments false of the values that flow</h3>
+<table>
+<thead><tr><th>Finding</th><th>Where</th><th>What is wrong</th><th>Fixed in</th></tr></thead>
+<tbody>
+<tr><td>singular values commented <code>shape=(nx,)</code></td><td><code>linalg.right_svd</code>, <code>up_svd</code></td><td>they carry the stack: <code>(2, 1)</code> was returned</td><td>B2</td></tr>
+<tr><td>a return commented as <code>d</code> arrays is one array</td><td><code>tt_reverse</code> (43,320 calls), <code>t3_inner_product_corewise_hessian_from_sweep</code></td><td>the first is handed supercores and returns one; the second returns one array for the Tucker block</td><td>B3, B5</td></tr>
+<tr><td>the return reuses the input's leg sizes</td><td><code>_tt_squash_tails_ragged</code></td><td>a closed end becomes size 1; the comment writes the same <code>rL</code></td><td>B3</td></tr>
+<tr><td>two lists disagree on <code>d</code></td><td><code>edge_condition_numbers</code></td><td>lengths 2 and 4 where the comments say <code>d</code> and <code>d+1</code>; it looks like shared factors shortening the Tucker list. To look at</td><td>B3</td></tr>
+<tr><td>boundary arguments commented <code>shape=(r0,) or C+(r0,)</code></td><td>about 150 functions, 375 findings</td><td>the comment names neither <code>'ones'</code>, the default, nor <code>None</code></td><td>each slice</td></tr>
+<tr><td>rank and sharing arguments commented <code>len=d</code></td><td>about 24 functions</td><td><code>None</code> is accepted, and for the ranks a plain integer</td><td>B3</td></tr>
+<tr><td>functions commented ragged that are passed supercores</td><td>the zippers, <code>g_step</code>, the engine's <code>_read_K</code></td><td>they take both forms: the comment becomes <code>ragged or uniform</code></td><td>B3, B5, B8</td></tr>
+<tr><td>a <code>PackedVectors</code> where the comment says one array</td><td>11 methods of the uniform frontend</td><td>the comment describes the array inside the object</td><td>B5, B6</td></tr>
+<tr><td>size disagreements accepted</td><td>the dense reference only</td><td>one comment there stands for three kinds; the tool reads it weakly. No real disagreement seen</td><td>B6</td></tr>
+</tbody>
+</table>
+
+<h3>The static checks</h3>
+<table>
+<thead><tr><th>Check</th><th>Findings</th></tr></thead>
+<tbody>
+<tr><td>a comment agrees with itself</td><td>7: an <code>index^d</code> whose integer dtype is said in prose, not as the tag <code>int</code></td></tr>
+<tr><td>one family written two ways</td><td>5: the transposes' boundary vectors write <code>r[0]</code> where the frame's leg is <code>rL[0]</code>. The <code>rL</code>/<code>rR</code> comment on <code>t3_zeros</code> will show once its inputs are written as <code>value=</code> patterns</td></tr>
+<tr><td>flow</td><td>none in 98 direct passes (library, examples, doctests, docs pages)</td></tr>
+<tr><td>the laws from the comments</td><td>no declared space is wrong. An entries measurement and its dual are both written <code>ℝ</code>, which says "does not move", yet the input law moves them in opposite ways. By your principle that the space is one across kinds, they become <code>Y*</code> and <code>Y</code> in B6</td></tr>
+<tr><td>the engine's contractions</td><td>none wrong. The leg tables do not declare legs for the boundary vectors, or the leg at bond <code>d</code> of the chains swept through the point's last core. Those belong to the graded boundary messages and to Part 2</td></tr>
+</tbody>
+</table>
+
+<h3>The two examples (question 2)</h3>
+<p><code>examples/fit_hilbert_from_apply_derivatives.py:145</code> and its <code>_flat</code> twin were known to
+pass a <code>Y*</code> where a <code>Y</code> is due. The flow check does not flag them, and the reason is
+instructive. The helper in between, <code>apply_taylor_to_derivatives</code>, declares in its return comment
+"<code>Y*</code> in derivative coordinates (or <code>Y</code> in Taylor ones)", so its output may honestly be a
+<code>Y</code>. The mistake is one step earlier: the residual <code>r</code>, an element of <code>Y*</code>, is
+used as an element of <code>Y</code> with no data metric applied. A check of direct passes cannot see that; a
+type for the data side would.</p>
+
+<h2 id="mine">Choices of mine you may want to change</h2>
+<table>
+<thead><tr><th></th><th>Choice</th><th>Why</th><th>The alternative, and its cost</th></tr></thead>
+<tbody>
+<tr><td>A</td><td>In A4, where a comment declares no space, the test supplies one from a table of eleven rows, each with its reason (a method's receiver has no comment; a frame has no space; an entries value is written <code>ℝ</code>)</td><td>all 78 functions run through one path, and the table is the list of what the comments lack. It empties as Part B writes spaces; a row no function needs fails the test</td><td>test only the 20 functions whose comments suffice. A few lines</td></tr>
+<tr><td>B</td><td>In A5, one rule beyond legs: a term has as many tilde operands and dot operands as its result</td><td>a tilde variable has the same legs as the plain one, so "a tilde where the plain variable belongs" is invisible to legs</td><td>legs only. Ten lines</td></tr>
+<tr><td>C</td><td>The reader does not guess: a bare tuple or group with no keyword (140 comments) is unreadable, not read as a shape</td><td>a wrong reading would surface as a false finding</td><td>read them as shapes. One rule</td></tr>
+<tr><td>D</td><td>With a leg's size seen and <code>d</code> unknown, the parse returns it under the key <code>'r[d]'</code></td><td>a lone boundary argument can then be checked</td><td>refuse such a call. A few lines</td></tr>
+<tr><td>E</td><td>The 2.2 MB of raw records from test mode are not committed; the report made from them is</td><td>they are regenerated by one command</td><td>commit them</td></tr>
+</tbody>
+</table>
+
+<h2 id="cost">Cost</h2>
+<table>
+<thead><tr><th>What</th><th>Measured</th></tr></thead>
+<tbody>
+<tr><td>the suite with test mode on</td><td>the same results; 2 to 8% more time (1,048 s off; 1,064 to 1,132 s on)</td></tr>
+<tr><td>the static checks, the laws, the engine typing</td><td>about 30 seconds together</td></tr>
+<tr><td>agent tokens, Part A</td><td>2.2 million: A1 0.97 (implementer 0.75, reviewer 0.22), A2 0.47, A3 0.30, A4 0.29, A5 0.18. My estimate was 2 to 3 million</td></tr>
+<tr><td>agent tokens, the arc so far</td><td>4.0 million, with the scouting and the workshop</td></tr>
+<tr><td>estimate for Part B</td><td>5 to 8 million, mostly Opus, as before. B5 (the uniform twins) on the strongest model</td></tr>
+</tbody>
+</table>
+
+<h2 id="questions">Questions for you</h2>
+<table>
+<thead><tr><th>#</th><th>Question</th><th>What I would do</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><strong>When today's code accepts something its comment never promised, is the default to keep it or to refuse it?</strong> Part B will meet this many times. Known cases: coordinates with a tangent stack <code>K = (1,)</code> beside <code>K = (3,)</code> (numpy broadcasts); an entries index given as nested lists, or with a Python integer among arrays; input jets with one axis too many (the sample stack absorbs it)</td><td>Three rules. (i) Where the mathematics takes any sequence, accept it and convert (your "sequence in, tuple out"): the nested lists stay accepted. (ii) A size of 1 standing for a larger stack is refused unless the function's mathematics has it, in which case the comment says <code>~K</code>: the <code>K = (1,)</code> case is refused. (iii) Anything a test, an example or a docs page relies on comes to you first, with the slice's report listing every refusal that is new</td><td>keep everything that works today, writing each tolerance into the comment</td><td>per case, a mark in a comment</td></tr>
+<tr><td>2</td><td><strong>The two examples: change them?</strong> They use a residual as an element of <code>Y</code> with no data metric (above)</td><td>Yes, in B6: pass the residual through the data metric, as the doctests now do. Examples are what users copy</td><td>leave them; note it in the example</td><td>two short edits</td></tr>
+<tr><td>3</td><td><strong>May a comment name a declared pattern in place of spelling it out?</strong> Your ruling of 2026-12-03 is that comments keep their shapes spelled out and named patterns are for code. The count is now in: 294 comments today say only <code>(D, U, L, R), each len=d</code> or <code>as UniformTuckerTensorTrain.data</code>. Spelled out, a frame is two lines in every signature that takes one, and a uniform T3 is six</td><td>Spell out what fits on one line (a T3, a chain, coordinates, centers, weights). For the frame and the uniform objects, let the comment be the pattern's name, checked to exist: <code>frame: T3Frame.data,  # FRAME</code>. The reader is one jump from the definition, which prints the shapes</td><td>spell out everything, as ruled. Signatures taking a frame grow by a line or two each; those taking uniform objects by up to five</td><td>moderate: the comments of about 300 parameters</td></tr>
+<tr><td>4</td><td><strong>Where should test mode run?</strong> Today it only records. To be a check it compares its findings with a committed list and fails on a new one, as the other tools do</td><td>One leg of CI runs the suite with it on, against the list. I build that with the first converted slice (B2), when the list starts to shrink. It costs that leg 2 to 8%</td><td>only as a release-gate step run by hand</td><td>a line in the workflow</td></tr>
+<tr><td>5</td><td><strong>How often do you want to hear from me in Part B?</strong> It is eight slices; messages and refusals start to change for users at B3 (T3s and <code>TuckerTensorTrain</code>)</td><td>A short written report per slice, as the plan has it, and one check-in after B3, the first slice a user can feel. Otherwise I stop only for the plan's stop rules</td><td>a check-in after every slice; or none until the end</td><td>none</td></tr>
+</tbody>
+</table>
+
+</main>
+</body>
+</html>

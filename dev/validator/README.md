@@ -9,6 +9,8 @@ a parser (`match_types`) that functions call on their arguments, and tests that 
 **Read `STATUS.md` first** (where the arc stands and what is next), then `PLAN.md` (revision 3, approved by the
 maintainer on 2026-12-14) and `WORKED_EXAMPLES.md`. His brief of the plan is `plan_brief_2026-12-14.html`.
 
+- `checkin2_2026-12-15.html`: the page for the maintainer after Part A, with what its tools found;
+  `a2_findings/report.md` and `a3_findings.md` are the findings in full; `A2_BRIEF.md` to `A4_BRIEF.md` the briefs.
 - `checkin1_2026-12-14.html`: the page for the maintainer after stage A1. `A1_DESIGN.md`: the details A1 was built
   to. `demo_worked_examples.py` and `.out.txt`: the ten worked examples run on real objects; `measure_cost.py`.
 - `PLAN.md`: the plan, for the orchestrator and the implementers. `WORKED_EXAMPLES.md`: ten functions walked

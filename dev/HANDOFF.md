@@ -58,10 +58,14 @@ out; the handoff as it stood just before is `dev/archive/handoff_2026-12-14_pre-
   comments true; Part A builds the language and the tests and changes nothing a user sees, Part B converts the
   functions a family at a time. His decisions in the workshop of that day are in
   `dev/validator/workshop_2026-12-14/OUTCOMES.md`. The arc has a branch of its own, `matcher-arc`, off
-  `graded-messages` at `74f6bc35`. **Stage A1 is built there** (2026-12-14): `backend/base/type_patterns.py` with
-  `match_types`, the named patterns in `backend/algebra/algebra_types.py` and
-  `backend/sampling/sampling_types.py`, their tests, and a drafted page `docs/type_patterns.md`. Nothing in the
-  library calls the parser yet. Check-in 1 is with the maintainer (`dev/validator/checkin1_2026-12-14.html`).
+  `graded-messages` at `74f6bc35`. **Part A is built there** (2026-12-15): the language and the parser
+  (`backend/base/type_patterns.py` with `match_types`; the named patterns in `backend/algebra/algebra_types.py`
+  and `backend/sampling/sampling_types.py`; a drafted page `docs/type_patterns.md`), and the tests that hold the
+  comments to account (a reader of every signature comment with a ratchet on the unreadable ones; a test mode that
+  matches values against comments while the suite runs; three static checks; the laws derived from the comments'
+  spaces; a static typing of the engine's contractions). Nothing in the library calls the parser yet and no comment
+  has been rewritten. Check-in 2 is with the maintainer (`dev/validator/checkin2_2026-12-15.html`); Part B, which
+  converts the function bodies family by family, is next.
 - **No building is under way** apart from the matcher arc above, which is about to start. The redesign above (2026-12-12 to 12-14) was the latest. The building session before it (2026-12-07/08) was the first longer piece of
   independent work: four slices, seven agents, one report, `dev/archive/process_2026-12-08/independent_arc_report.html`. Its four
   closing decisions were answered on 2026-12-08 (the report's last table). **Everything about the refactor is in `dev/refactor/`; start at
