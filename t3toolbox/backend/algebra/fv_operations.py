@@ -121,8 +121,9 @@ def fv_coordinates_from_vector(
 
 
 def fv_coordinate_shapes(
-        frame:  typ.Tuple[typ.Sequence[NDArray], ...],  # (down, up, left, right), each len=d, elm_shapes C+(nD[i], N[i]),
-                                                        #   C+(rL[i], nU[i], rR[i+1]), C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])
+        frame:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
+                          typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (down, up, left, right), each len=d, elm_shapes C+(nD[i], N[i]),
+                                                                          #   C+(rL[i], nU[i], rR[i+1]), C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])
 ) -> typ.Tuple[
     typ.Tuple[typ.Tuple[int, int], ...],       # tucker_coordinate_shapes: len=d, elm_value=(nU[i], N[i])
     typ.Tuple[typ.Tuple[int, int, int], ...],  # tt_coordinate_shapes:     len=d, elm_value=(rL[i], nD[i], rR[i+1])
@@ -260,8 +261,9 @@ def fv_require_legs_open_or_size_one(
 
 
 def fv_frame_reverse(
-        frame:  typ.Tuple[typ.Sequence[NDArray], ...],  # (down, up, left, right), each len=d, elm_shapes C+(nD[i], N[i]),
-                                                        #   C+(rL[i], nU[i], rR[i+1]), C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])
+        frame:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
+                          typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (down, up, left, right), each len=d, elm_shapes C+(nD[i], N[i]),
+                                                                          #   C+(rL[i], nU[i], rR[i+1]), C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])
 ) -> typ.Tuple[
     typ.Tuple[NDArray, ...],  # down:  len=d, elm_shape=C+(mD[i], M[i]); M[i] = N[d-1-i], mD[i] = nD[d-1-i]
     typ.Tuple[NDArray, ...],  # up:    len=d, elm_shape=C+(sL[i], mU[i], sR[i+1]); mU[i] = nU[d-1-i], sL[i] = rR[d-i], sR[i] = rL[d-i]
@@ -285,11 +287,12 @@ def fv_frame_reverse(
 
 
 def fv_squash_tails(
-        frame:           typ.Tuple[typ.Sequence[NDArray], ...],                   # (down, up, left, right), each len=d,
-                                                                                  #   elm_shapes C+(nD[i], N[i]), C+(rL[i], nU[i], rR[i+1]),
-                                                                                  #   C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])
-        left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (rL[0],) | C+(rL[0],)
-        right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (rR[d],) | C+(rR[d],)
+        frame:           typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
+                                   typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (down, up, left, right), each len=d,
+                                                                                   #   elm_shapes C+(nD[i], N[i]), C+(rL[i], nU[i], rR[i+1]),
+                                                                                   #   C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])
+        left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (rL[0],) | C+(rL[0],)
+        right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (rR[d],) | C+(rR[d],)
 ) -> typ.Tuple[
     typ.Tuple[NDArray, ...],        # down:  len=d, elm_shape=C+(nD[i], N[i]); unchanged
     typ.Tuple[NDArray, ...],        # up:    len=d, elm_shape=C+(sL[i], nU[i], sR[i+1]); U[0] closed on the left, U[d-1] on the right
@@ -318,11 +321,13 @@ def fv_squash_tails(
 
 
 def fv_segment(
-        frame:  typ.Tuple[typ.Sequence[NDArray], ...],  # (down, up, left, right), each len=d, elm_shapes C+(nD[i], N[i]),
-                                                        #   C+(rL[i], nU[i], rR[i+1]), C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])
-        start:  typ.Optional[int] = None,               # Python slice start (None -> 0; negatives wrap)
-        stop:   typ.Optional[int] = None,               # Python slice stop  (None -> d; negatives wrap)
-) -> typ.Tuple[typ.Tuple[NDArray, ...], ...]:           # (down, up, left, right) at the sites start .. stop-1
+        frame:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
+                          typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (down, up, left, right), each len=d, elm_shapes C+(nD[i], N[i]),
+                                                                          #   C+(rL[i], nU[i], rR[i+1]), C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])
+        start:  typ.Optional[int] = None,                                 # Python slice start (None -> 0; negatives wrap)
+        stop:   typ.Optional[int] = None,                                 # Python slice stop  (None -> d; negatives wrap)
+) -> typ.Tuple[typ.Tuple[NDArray, ...], typ.Tuple[NDArray, ...],
+               typ.Tuple[NDArray, ...], typ.Tuple[NDArray, ...]]:         # (down, up, left, right) at the sites start .. stop-1
     """The piece of a frame at the sites ``start, ..., stop - 1``: every store sliced. A piece with no site raises
     ``ValueError``. Inverse of :py:func:`fv_concatenate`."""
     d = match_types('fv_segment', frame=(frame, FRAME))['d']
@@ -334,8 +339,10 @@ def fv_segment(
 
 
 def fv_concatenate(
-        frames:  typ.Sequence[typ.Tuple[typ.Sequence[NDArray], ...]],  # pieces (down, up, left, right), in order, each a frame
-) -> typ.Tuple[typ.Tuple[NDArray, ...], ...]:                          # the frame of the pieces: its stores joined
+        frames:  typ.Sequence[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
+                                        typ.Sequence[NDArray], typ.Sequence[NDArray]]],  # pieces (down, up, left, right), in order, each a frame
+) -> typ.Tuple[typ.Tuple[NDArray, ...], typ.Tuple[NDArray, ...],
+               typ.Tuple[NDArray, ...], typ.Tuple[NDArray, ...]]:                        # the frame of the pieces: its stores joined
     """Join frame pieces end to end: every store concatenated (inverse of :py:func:`fv_segment`).
 
     At each seam both bases must agree in size: the last left core's right leg ``rL`` and the next piece's first left
@@ -359,9 +366,10 @@ def fv_concatenate(
 
 
 def fv_frame_orthogonality_residual(
-        frame:  typ.Tuple[typ.Sequence[NDArray], ...],  # (down, up, left, right), each len=d, elm_shapes C+(nD[i], N[i]),
-                                                        #   C+(rL[i], nU[i], rR[i+1]), C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])
-) -> NDArray:                                           # shape=C
+        frame:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
+                          typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (down, up, left, right), each len=d, elm_shapes C+(nD[i], N[i]),
+                                                                          #   C+(rL[i], nU[i], rR[i+1]), C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])
+) -> NDArray:                                                             # shape=C
     '''The largest deviation of a frame's cores from orthonormal, **per stack element**.
 
     Every core of every store, each Gram matrix against the identity: ``D[i]`` over its mode leg, ``U[i]`` over its
@@ -391,7 +399,8 @@ def fv_frame_orthogonality_residual(
 
 # ---- the point, from the frame and its centers ---------------------------------------------------------------
 def fv_point_cores(
-        frame:    typ.Tuple[typ.Sequence[NDArray], ...],                        # (down, up, left, right), each len=d,
+        frame:    typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
+                            typ.Sequence[NDArray], typ.Sequence[NDArray]],      # (down, up, left, right), each len=d,
                                                                                 #   elm_shapes C+(nD[i], N[i]), C+(rL[i], nU[i], rR[i+1]),
                                                                                 #   C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])
         centers:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],      # (Vc, Hc), each len=d,
@@ -668,7 +677,8 @@ def _centers_residual_of(
 
 
 def fv_centers_consistency_residual(
-        frame:    typ.Tuple[typ.Sequence[NDArray], ...],                                   # (down, up, left, right), each len=d,
+        frame:    typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
+                            typ.Sequence[NDArray], typ.Sequence[NDArray]],                 # (down, up, left, right), each len=d,
                                                                                            #   elm_shapes C+(nD[i], N[i]), C+(rL[i], nU[i], rR[i+1]),
                                                                                            #   C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])
         centers:  typ.Tuple[typ.Optional[typ.Sequence[NDArray]], typ.Sequence[NDArray]],   # (Vc, Hc) with Vc {None | len=d, elm_shape=C+(nU[i], N[i])},
@@ -782,11 +792,12 @@ def _haar_rows(
 
 
 def fv_zero_point_frame(
-        frame:   typ.Tuple[typ.Sequence[NDArray], ...],      # (down, up, left, right), each len=d, elm_shapes C+(nD[i], N[i]),
-                                                             #   C+(rL[i], nU[i], rR[i+1]), C+(rL[i], nD[i], rL[i+1]),
-                                                             #   C+(rR[i], nD[i], rR[i+1]); C = () (a limitation)
-        groups:  typ.Tuple[typ.Tuple[int, ...], ...] = (),   # sharing partition (canonical_groups); () = unshared
-        seed:    int = ZERO_FRAME_SEED,                      # the Haar stream seed: a fixed convention
+        frame:   typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
+                           typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (down, up, left, right), each len=d, elm_shapes C+(nD[i], N[i]),
+                                                                           #   C+(rL[i], nU[i], rR[i+1]), C+(rL[i], nD[i], rL[i+1]),
+                                                                           #   C+(rR[i], nD[i], rR[i+1]); C = () (a limitation)
+        groups:  typ.Tuple[typ.Tuple[int, ...], ...] = (),                 # sharing partition (canonical_groups); () = unshared
+        seed:    int = ZERO_FRAME_SEED,                                    # the Haar stream seed: a fixed convention
 ) -> typ.Tuple[
     typ.Tuple[NDArray, ...],  # down:  len=d, elm_shape=(nD[i], N[i]); seeded Haar rows, one draw per group
     typ.Tuple[NDArray, ...],  # up:    len=d, elm_shape=(rL[i], nU[i], rR[i+1]); identity-prefix, orthonormal
@@ -923,10 +934,12 @@ def fv_zero_point_frame(
 # The frame's center factors, and the lift factors of the exact Riemannian Hessian
 # --------------------------------------------------------------------------------------------------
 def fv_center_factors(
-        frame:    typ.Tuple[typ.Sequence[NDArray], ...],                        # ragged or uniform, (down, up, left, right), each len=d,
+        frame:    typ.Union[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray], typ.Sequence[NDArray], typ.Sequence[NDArray]],
+                            typ.Tuple[NDArray, NDArray, NDArray, NDArray]],     # ragged or uniform, (down, up, left, right), each len=d,
                                                                                 #   elm_shapes C+(nD[i], N[i]), C+(rL[i], nU[i], rR[i+1]),
                                                                                 #   C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])
-        centers:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],      # ragged or uniform, (Vc, Hc), each len=d,
+        centers:  typ.Union[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],
+                            typ.Tuple[NDArray, NDArray]],                       # ragged or uniform, (Vc, Hc), each len=d,
                                                                                 #   elm_shapes C+(nU[i], N[i]), C+(rL[i], nD[i], rR[i+1])
 ) -> typ.Tuple[
     typ.Tuple[NDArray, ...],        # tucker factors S_i^T: len=d, elm_shape=C+(nU[i], nD[i])
@@ -1014,7 +1027,8 @@ class LiftFactors:
 
 
 def fv_lift_factors(
-        frame:              typ.Tuple[typ.Sequence[NDArray], ...],                      # (down, up, left, right), each len=d,
+        frame:              typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
+                                      typ.Sequence[NDArray], typ.Sequence[NDArray]],    # (down, up, left, right), each len=d,
                                                                                         #   elm_shapes C+(nD[i], N[i]), C+(rL[i], nU[i], rR[i+1]),
                                                                                         #   C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])
         centers:            typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],    # (Vc, Hc), each len=d,
@@ -1113,7 +1127,8 @@ def fv_lift_factors(
 def fv_absorb_weights(
         coordinates:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # X, (V, H), each len=d,
                                                                                 #   elm_shapes K+C+(nU[i], N[i]), K+C+(rL[i], nD[i], rR[i+1])
-        weights:      typ.Tuple[typ.Sequence[NDArray], ...],                    # (down_weights, up_weights, left_weights, right_weights), each len=d,
+        weights:      typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
+                                typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (down_weights, up_weights, left_weights, right_weights), each len=d,
                                                                                 #   elm_shapes C+(nD[i],), C+(nU[i],), C+(rL[i],), C+(rR[i+1],)
 ) -> typ.Tuple[
     typ.Tuple[NDArray, ...],  # weighted tucker_coordinates: X, len=d, elm_shape=K+C+(nU[i], N[i])
@@ -1144,7 +1159,8 @@ def fv_absorb_weights(
 def fv_weights_consistent(
         coordinates:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # X, (V, H), each len=d,
                                                                                 #   elm_shapes K+C+(nU[i], N[i]), K+C+(rL[i], nD[i], rR[i+1])
-        weights:      typ.Tuple[typ.Sequence[NDArray], ...],                    # (down_weights, up_weights, left_weights, right_weights), each len=d,
+        weights:      typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
+                                typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (down_weights, up_weights, left_weights, right_weights), each len=d,
                                                                                 #   elm_shapes C+(nD[i],), C+(nU[i],), C+(rL[i],), C+(rR[i+1],)
 ) -> bool:                                                                      # whether the weights fit the coordinates
     """True iff the four weight families (each len=d) can be absorbed into ``coordinates``, as
@@ -1176,10 +1192,12 @@ _FRAME_WEIGHTS_B = FRAME_WEIGHTS.renamed(nD='nDB', nU='nUB', rL='rLB', rR='rRB')
 
 
 def fv_concatenate_weights(
-        weights_A:  typ.Tuple[typ.Sequence[NDArray], ...],  # (down_weights, up_weights, left_weights, right_weights), each len=d,
-                                                            #   elm_shapes C+(nDA[i],), C+(nUA[i],), C+(rLA[i],), C+(rRA[i+1],)
-        weights_B:  typ.Tuple[typ.Sequence[NDArray], ...],  # (down_weights, up_weights, left_weights, right_weights), each len=d,
-                                                            #   elm_shapes C+(nDB[i],), C+(nUB[i],), C+(rLB[i],), C+(rRB[i+1],)
+        weights_A:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
+                              typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (down_weights, up_weights, left_weights, right_weights), each len=d,
+                                                                              #   elm_shapes C+(nDA[i],), C+(nUA[i],), C+(rLA[i],), C+(rRA[i+1],)
+        weights_B:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
+                              typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (down_weights, up_weights, left_weights, right_weights), each len=d,
+                                                                              #   elm_shapes C+(nDB[i],), C+(nUB[i],), C+(rLB[i],), C+(rRB[i+1],)
 ) -> typ.Tuple[
     typ.Tuple[NDArray, ...],  # down_weights:  len=d, elm_shape=C+(mD[i],); mD[i] = nDA[i] + nDB[i]
     typ.Tuple[NDArray, ...],  # up_weights:    len=d, elm_shape=C+(mU[i],); mU[i] = nUA[i] + nUB[i]
@@ -1196,12 +1214,14 @@ def fv_concatenate_weights(
 
 
 def fv_kronecker_weights(
-        weights_A:  typ.Tuple[typ.Sequence[NDArray], ...],  # (down_weights, up_weights, left_weights, right_weights), each len=d,
-                                                            #   elm_shapes SA+(nDA[i],), SA+(nUA[i],), SA+(rLA[i],), SA+(rRA[i+1],);
-                                                            #   SA is C or ()
-        weights_B:  typ.Tuple[typ.Sequence[NDArray], ...],  # (down_weights, up_weights, left_weights, right_weights), each len=d,
-                                                            #   elm_shapes SB+(nDB[i],), SB+(nUB[i],), SB+(rLB[i],), SB+(rRB[i+1],);
-                                                            #   SB is C or ()
+        weights_A:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
+                              typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (down_weights, up_weights, left_weights, right_weights), each len=d,
+                                                                              #   elm_shapes SA+(nDA[i],), SA+(nUA[i],), SA+(rLA[i],), SA+(rRA[i+1],);
+                                                                              #   SA is C or ()
+        weights_B:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
+                              typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (down_weights, up_weights, left_weights, right_weights), each len=d,
+                                                                              #   elm_shapes SB+(nDB[i],), SB+(nUB[i],), SB+(rLB[i],), SB+(rRB[i+1],);
+                                                                              #   SB is C or ()
 ) -> typ.Tuple[
     typ.Tuple[NDArray, ...],  # down_weights:  len=d, elm_shape=C+(mD[i],); mD[i] = nDA[i] nDB[i]
     typ.Tuple[NDArray, ...],  # up_weights:    len=d, elm_shape=C+(mU[i],); mU[i] = nUA[i] nUB[i]
@@ -1255,7 +1275,8 @@ def t3weights_to_t3frameweights(
 def fv_weighted_norm(
         coordinates:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],   # X, (V, H), each len=d,
                                                                                  #   elm_shapes K+C+(nU[i], N[i]), K+C+(rL[i], nD[i], rR[i+1])
-        weights:      typ.Tuple[typ.Sequence[NDArray], ...],                     # (down_weights, up_weights, left_weights, right_weights), each len=d,
+        weights:      typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
+                                typ.Sequence[NDArray], typ.Sequence[NDArray]],   # (down_weights, up_weights, left_weights, right_weights), each len=d,
                                                                                  #   elm_shapes C+(nD[i],), C+(nU[i],), C+(rL[i],), C+(rR[i+1],)
         n_stack:      int,                                                       # how many leading stack axes are kept
 ) -> NDArray:                                                                    # shape=stack; the leading n_stack axes of K+C
@@ -1272,7 +1293,8 @@ def fv_weighted_inner(
         coordinates_B:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # X, (V, H), each len=d,
                                                                                   #   elm_shapes KB+C+(nU[i], N[i]), KB+C+(rL[i], nD[i], rR[i+1]);
                                                                                   #   KB is a trailing part of K
-        weights:        typ.Tuple[typ.Sequence[NDArray], ...],                    # (down_weights, up_weights, left_weights, right_weights), each len=d,
+        weights:        typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
+                                  typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (down_weights, up_weights, left_weights, right_weights), each len=d,
                                                                                   #   elm_shapes C+(nD[i],), C+(nU[i],), C+(rL[i],), C+(rR[i+1],)
         n_stack:        int,                                                      # how many leading stack axes are kept
 ) -> NDArray:                                                                     # shape=stack; the leading n_stack axes of K+C

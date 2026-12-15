@@ -1269,10 +1269,10 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     def resize(
             self,
-            new_shape:         Sequence[int],         # value=(new_N[0],...,new_N[d-1])
-            new_tucker_ranks:  Sequence[int],         # value=(new_n[0],...,new_n[d-1])
-            new_tt_ranks:      Sequence[int],         # value=(new_r[0],...,new_r[d])
-            sharing:           typ.Sequence = None,   # None | len=d; a hashable group label per mode
+            new_shape:         Sequence[int],                      # value=(new_N[0],...,new_N[d-1])
+            new_tucker_ranks:  Sequence[int],                      # value=(new_n[0],...,new_n[d-1])
+            new_tt_ranks:      Sequence[int],                      # value=(new_r[0],...,new_r[d])
+            sharing:           typ.Optional[typ.Sequence] = None,  # None | len=d; a hashable group label per mode
     ) -> 'TuckerTensorTrain':
         '''Change shape and ranks by resizing cores. Makes cores bigger via zero padding. Makes cores smaller via truncation.
 
@@ -1496,10 +1496,10 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     @staticmethod
     def zeros(
-            shape:          Sequence[int],          # value=(N[0],...,N[d-1])
-            tucker_ranks:   Sequence[int] = None,   # None | value=(n[0],...,n[d-1]); None is all ones
-            tt_ranks:       Sequence[int] = None,   # None | value=(r[0],...,r[d]); None is all ones
-            stack_shape:    Sequence[int] = (),     # value=C
+            shape:          Sequence[int],                       # value=(N[0],...,N[d-1])
+            tucker_ranks:   typ.Optional[Sequence[int]] = None,  # None | value=(n[0],...,n[d-1]); None is all ones
+            tt_ranks:       typ.Optional[Sequence[int]] = None,  # None | value=(r[0],...,r[d]); None is all ones
+            stack_shape:    Sequence[int] = (),                  # value=C
             use_jax:        bool = False,
     ) -> 'TuckerTensorTrain':
         """Construct a Tucker tensor train of zeros.
@@ -4500,7 +4500,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
             rtol:              float = None,
             atol:              float = None,
             assume_orthogonal: bool = False,
-            sharing:           typ.Sequence = None,                                     # None | len=d; a hashable group label per mode
+            sharing:           typ.Optional[typ.Sequence] = None,                       # None | len=d; a hashable group label per mode
 
             left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (r[0],) | C+(r[0],)
             right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (r[d],) | C+(r[d],)
@@ -4839,13 +4839,13 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     def continuation_ranks(
             self:           'TuckerTensorTrain',
-            tau:            float = 10.0,              # grow an edge only if kappa_i < kappa_max / tau  (tau > 1)
-            n_chunk:        int   = 1,                 # rank increment added to each grown edge
-            kappa_guard:    float = 1e12,              # absolute safety cap: never grow an edge with kappa_i >= this
-            max_grow:       typ.Optional[int] = None,  # cap on #edges grown per call (None = all eligible)
+            tau:            float = 10.0,                       # grow an edge only if kappa_i < kappa_max / tau  (tau > 1)
+            n_chunk:        int   = 1,                          # rank increment added to each grown edge
+            kappa_guard:    float = 1e12,                       # absolute safety cap: never grow an edge with kappa_i >= this
+            max_grow:       typ.Optional[int] = None,           # cap on #edges grown per call (None = all eligible)
             rtol:           float = None,
             atol:           float = None,
-            sharing:        typ.Sequence = None,       # None | len=d; a hashable group label per mode
+            sharing:        typ.Optional[typ.Sequence] = None,  # None | len=d; a hashable group label per mode
 
             left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (r[0],) | C+(r[0],)
             right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (r[d],) | C+(r[d],)
@@ -4968,8 +4968,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     def rank_adjustment_sweep(
             self,
-            direction:      str = 'right_to_left',   # 'right_to_left' | 'left_to_right'
-            sharing:        typ.Sequence = None,     # None | len=d; a hashable group label per mode
+            direction:      str = 'right_to_left',              # 'right_to_left' | 'left_to_right'
+            sharing:        typ.Optional[typ.Sequence] = None,  # None | len=d; a hashable group label per mode
 
             left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (r[0],) | C+(r[0],)
             right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (r[d],) | C+(r[d],)

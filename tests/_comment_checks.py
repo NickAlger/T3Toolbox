@@ -2,7 +2,7 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""Four static checks of the signature comments: a test helper (not a test file), shared by
+"""Five static checks of the signature comments: a test helper (not a test file), shared by
 ``test_comment_checks.py`` and ``tools/signature_comments.py``. Each reads the comments through
 ``_signature_comments.py`` and returns its findings with its counts.
 
@@ -20,6 +20,11 @@
   pattern is compared by its text; the name, the space and the note are not compared), and each parameter whose
   comment claims a shape is parsed. An object of a frontend class, parsed as ``x=(x.data, PATTERN)``, has its type
   in its annotation and needs no comment.
+- :py:func:`annotation_against_comment`: in a function that calls ``match_types``, each annotation admits what its
+  comment allows. A tuple of ``k`` named parts is annotated as a tuple of ``k`` elements (``...`` and a bare ``Tuple``
+  do not say how many); a ``None`` or a quoted string among the alternatives is admitted; ``ragged or uniform`` admits
+  a sequence and an array, a per-mode body with no form word a sequence, ``uniform`` and ``shape=`` an array (or a
+  number where the shape is ``()``). An annotation the check cannot read (``typ.Any``, an alias, a class) passes.
 
 A comment that is unreadable, or that has no space, is skipped by the rules that need it.
 """
@@ -32,7 +37,7 @@ import re
 import typing as typ
 
 from t3toolbox.backend.base.type_patterns import (BOND_FAMILIES, JET_BLOCKS, MODE_FAMILIES, STACKS, Alternatives,
-                                                  Axes, Bracket, Group, Leaf, Parts, Whole, _axis_text,
+                                                  Axes, Bracket, Constant, Group, Leaf, Parts, Whole, _axis_text,
                                                   type_pattern)
 from t3toolbox.backend.sampling.sampling_variables import _KIND_SHAPES, _SHAPES
 
@@ -643,5 +648,140 @@ def call_against_comment(
                 comment = written.get(param)
                 if comment is not None and comment.cls != 'words' and param not in parsed:
                     find(param, 'not parsed', comment.written, ' || '.join(t for _, t in comment.readings))
+    counts['findings'] = len(findings)
+    return findings, dict(counts)
+
+
+###############################################################################
+# 5. Annotation against comment.
+###############################################################################
+
+ARRAYS = ('NDArray', 'ndarray', 'Array')
+SEQUENCES = ('Tuple', 'tuple', 'Sequence', 'List', 'list')
+NUMBERS = ('int', 'float', 'complex', 'bool')
+
+
+def _head(node) -> typ.Optional[str]:
+    """``Tuple`` for ``typ.Tuple[...]``, ``Tuple`` or ``tuple``."""
+    node = node.value if isinstance(node, ast.Subscript) else node
+    return node.attr if isinstance(node, ast.Attribute) else getattr(node, 'id', None)
+
+
+def _arguments(node) -> typ.List:
+    inner = node.slice.value if type(node.slice).__name__ == 'Index' else node.slice          # Python 3.8
+    return list(inner.elts) if isinstance(inner, ast.Tuple) else [inner]
+
+
+def _alternatives(node) -> typ.List:
+    """The members of a union, unions flattened; ``Optional[X]`` is X and None. A missing annotation is []."""
+    if node is None:
+        return []
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
+        return _alternatives(node.left) + _alternatives(node.right)
+    if isinstance(node, ast.Subscript) and _head(node) in ('Union', 'Optional'):
+        extra = [ast.Constant(None)] if _head(node) == 'Optional' else []
+        return [m for a in _arguments(node) for m in _alternatives(a)] + extra
+    return [node]
+
+
+def _admits(node) -> typ.Set[str]:
+    """What one alternative admits: 'None', 'array', 'sequence', 'number', 'str', 'str:VALUE', or 'any'."""
+    head = _head(node)
+    if isinstance(node, ast.Constant):
+        return {'None'} if node.value is None else {'any'}
+    if head == 'Literal':
+        return {'str:%s' % a.value for a in _arguments(node) if isinstance(a, ast.Constant)}
+    return {'array'} if head in ARRAYS else {'sequence'} if head in SEQUENCES else {'number'} if head in NUMBERS \
+        else {'str'} if head == 'str' else {'sequence', 'array'} if head == 'RaggedOrPacked' else {'any'}
+
+
+def _elements(node) -> typ.Optional[typ.List]:
+    """The elements of ``Tuple[a, b]`` written out; None for ``Tuple[X, ...]``, a bare ``Tuple`` or another
+    sequence."""
+    if not (isinstance(node, ast.Subscript) and _head(node) in ('Tuple', 'tuple')):
+        return None
+    elements = _arguments(node)
+    return None if any(isinstance(e, ast.Constant) and e.value is Ellipsis for e in elements) else elements
+
+
+def _written(nodes) -> str:
+    return ' | '.join(ast.unparse(n) for n in nodes) or 'nothing'
+
+
+def annotation_problems(pattern, nodes: typ.List) -> typ.List[str]:
+    """What of the pattern the annotation, given as its alternatives ``nodes``, does not admit."""
+    body, out = pattern.body, []
+    admitted = set().union(*[_admits(n) for n in nodes])
+    if 'any' in admitted:
+        return []
+    if isinstance(body, Alternatives):
+        return [p for member in body.members for p in annotation_problems(member, nodes)]
+    if isinstance(body, Constant):
+        if body.value is None and 'None' not in admitted:
+            out.append('the comment allows None, annotated %s' % _written(nodes))
+        if body.value is not None and not admitted & {'str', 'str:' + body.value}:
+            out.append("the comment allows '%s', annotated %s" % (body.value, _written(nodes)))
+    elif isinstance(body, Parts):
+        tuples = [_elements(n) for n in nodes if 'sequence' in _admits(n)]
+        if not tuples or any(t is None or len(t) != len(body.names) for t in tuples):
+            return ['a tuple of %d parts, annotated %s' % (len(body.names), _written(nodes))]
+        for j, part in enumerate(body.patterns):
+            out += ['%s: %s' % (body.names[j], p) for p in annotation_problems(part, [t[j] for t in tuples])]
+    elif isinstance(body, Leaf) and body.keyword != 'value':
+        if body.keyword == 'shape':
+            needed = [{'array', 'number'} if body.expr == (Axes(()),) else {'array'}]
+        else:
+            needed = [{'sequence'}, {'array'}] if 'ragged or uniform' in pattern.tags else \
+                [{'array'}] if 'uniform' in pattern.tags else [{'sequence'}]
+        missing = [' or '.join(sorted(n)) for n in needed if not admitted & n]
+        if missing:
+            out.append('the comment allows %s, annotated %s' % (' and '.join(missing), _written(nodes)))
+    return out
+
+
+def _target_annotation(function, target: str):
+    """The annotation of a parameter, of the return, or of one element of the return ('->[1][0]')."""
+    if not target.startswith('->'):
+        a = function.args
+        return next((p.annotation for p in a.posonlyargs + a.args + [a.vararg, a.kwarg] + a.kwonlyargs
+                     if p is not None and p.arg == target), None)
+    node = function.returns
+    for k in re.findall(r'\[(\d+)\]', target):
+        node = _elements(node)[int(k)]
+    return node
+
+
+def annotation_against_comment(
+        comments:  typ.List[reader.Comment],
+        library:   typ.Optional[typ.Dict[str, str]] = None,  # file -> source; read from the repo if None
+        listed:    typ.Iterable[str] = (),                   # module:qualname of unconverted functions
+) -> typ.Tuple[typ.List[Finding], typ.Dict[str, int]]:
+    """The findings of check 5, and its counts. In a function that calls ``match_types``, and in those ``listed``,
+    each comment read as a pattern against its annotation. A finding's key is ``module:function target: what``."""
+    by_function = collections.defaultdict(list)
+    for c in comments:
+        if c.cls == 'read':
+            by_function[(c.file, c.function)].append(c)
+    counts, findings, listed = collections.Counter(), [], set(listed)
+    for file in sorted({c.file for c in comments}):
+        if library is not None:
+            source = library[file]
+        else:
+            with open(os.path.join(reader.REPO, file), encoding='utf-8') as f:
+                source = f.read()
+        module = file[:-3].replace(os.sep, '.')
+        for qualname, node, _ in _functions(ast.parse(source)):
+            converted = any(isinstance(n, ast.Call) and _callee(n.func) == 'match_types' for n in _own_nodes(node))
+            if not (converted or module + ':' + qualname in listed):
+                continue
+            counts['functions examined'] += 1
+            for c in by_function.get((file, qualname), []):
+                counts['comments compared'] += 1
+                nodes = _alternatives(_target_annotation(node, c.target))
+                tries = [annotation_problems(type_pattern(text), nodes) for _, text in c.readings]
+                for what in sorted(set(min(tries, key=len))):
+                    findings.append(Finding('%s:%s %s: %s' % (module, qualname, c.target, what),
+                                            '%s:%d' % (file, c.line), c.written,
+                                            ' || '.join(t for _, t in c.readings), what))
     counts['findings'] = len(findings)
     return findings, dict(counts)

@@ -258,7 +258,8 @@ _ZIPPER_BOUNDARY = "'ones' | None | (r,) | C+(r,)"
 def _one_form(
         coresA:  typ.Union[typ.Sequence[NDArray], NDArray],  # ragged or uniform
         coresB:  typ.Union[typ.Sequence[NDArray], NDArray],  # ragged or uniform
-) -> typ.Tuple:                                              # the two; coresB ragged where it was the one supercore
+) -> typ.Tuple[typ.Union[typ.Sequence[NDArray], NDArray],
+               typ.Union[typ.Sequence[NDArray], NDArray]]:   # the two; coresB ragged where it was the one supercore
     """The zippers are handed a tuple for ``A`` and a supercore for ``B`` on one path:
     ``t3_linalg._inner_product_frame_transpose`` called from ``ut3_linalg.py`` (``ut3_inner_product_corewise_transpose``)
     with a uniform frame. A supercore read as a tuple of its cores gives the numbers that path always had. The path
@@ -370,9 +371,9 @@ def tt_zipper_right_to_left(
 
 
 def _tt_zipper_tangent_step(
-        Zdot:  NDArray,                       # the carry: shape=K+C+(a, b)
-        data:  typ.Tuple[NDArray, ...],       # the zipper matrix i, core i of each chain, and their directions
-) -> typ.Tuple[NDArray, typ.Tuple[NDArray]]:  # the next carry, and Zdot
+        Zdot:  NDArray,                                                 # the carry: shape=K+C+(a, b)
+        data:  typ.Tuple[NDArray, NDArray, NDArray, NDArray, NDArray],  # the zipper matrix i, core i of each chain, and their directions
+) -> typ.Tuple[NDArray, typ.Tuple[NDArray]]:                            # the next carry, and Zdot
     '''One core of :py:func:`tt_zipper_tangent_left_to_right`: the product rule of
     ``Z_(i+1) = Z_i A_i B_i`` (carry, A-direction and B-direction terms). Closure-free scan body --
     ``docs/contributor/scan_body_principles.md`` (``contract`` dispatches on its own operands).'''

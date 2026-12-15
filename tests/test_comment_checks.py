@@ -1,9 +1,9 @@
 # Authors: Nick Alger and Blake Christierson
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
-"""The three static checks of the signature comments (``_comment_checks.py``): today's findings against the
-committed list ``comment_check_findings.json`` beside this file, and each rule once on a small comment or source,
-where it holds and where it does not.
+"""The static checks of the signature comments (``_comment_checks.py``): the findings of the first three against
+the committed list ``comment_check_findings.json`` beside this file, those of the last two against the exceptions
+their test classes list, and each rule once on a small comment or source, where it holds and where it does not.
 
 A finding that is not on the list fails, and so does a listed finding that no longer occurs; each listed finding
 carries a status in a few words. To rewrite the list (keeping the statuses written, a new finding with none):
@@ -370,6 +370,86 @@ class TestCallAgainstComment(unittest.TestCase):
                          'in UNPARSED with the reason')
         self.assertEqual(sorted(set(self.UNPARSED) - unparsed), [], 'listed in UNPARSED and now parsed: unlist them')
         self.assertGreater(counts['arguments compared'], 0)
+
+
+ANNOTATIONS = '''
+def converted(
+        frame:   typ.Tuple[typ.Sequence[NDArray], ...],                    # (a, b, c, d), each len=d, elm_shapes C, C, C, C
+        four:    typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
+                           typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (a, b, c, d), each len=d, elm_shapes C, C, C, C
+        three:   typ.Tuple[NDArray, NDArray, NDArray],                     # (a, b, c, d), each len=d, elm_shapes C, C, C, C
+        bare:    typ.Tuple,                                                # (a, b), each len=d, elm_shapes C, C
+        pair:    typ.Union[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],
+                           typ.Tuple[NDArray, NDArray]],                   # ragged or uniform, (a, b), each len=d, elm_shapes C, C
+        ragged:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # ragged or uniform, (a, b), each len=d, elm_shapes C, C
+        cores:   typ.Sequence[NDArray],                                    # ragged or uniform, len=d, elm_shape=C
+        both:    RaggedOrPacked,                                           # ragged or uniform, len=d, elm_shape=C
+        tied:    typ.Tuple[RaggedOrPacked, RaggedOrPacked],                # ragged or uniform, (a, b), each len=d, elm_shapes C, C
+        sup:     NDArray,                                                  # uniform, len=d, elm_shape=C
+        seq:     NDArray,                                                  # len=d, elm_shape=C
+        arr:     typ.Sequence[NDArray],                                    # shape=C
+        num:     float,                                                    # shape=()
+        missing,                                                           # shape=C
+        anyway:  typ.Any,                                                  # shape=C
+        *,
+        none:    typ.Sequence[int] = None,                                 # None | len=d
+        maybe:   typ.Optional[typ.Sequence[int]] = None,                   # None | len=d
+        ones:    typ.Union[NDArray, None] = 'ones',                        # 'ones' | None | shape=C+(r,)
+        lit:     typ.Union[NDArray, typ.Literal['ones']] = 'ones',         # 'ones' | shape=C+(r,)
+        word:    typ.Union[NDArray, str] = 'ones',                         # 'ones' | shape=C+(r,)
+) -> typ.Tuple[
+    typ.Tuple[NDArray, ...],                                               # len=d, elm_shape=C
+    typ.Tuple[NDArray, ...],                                               # (a, b), each len=d, elm_shapes C, C
+]:
+    match_types('converted')
+
+def not_converted(
+        x:  typ.Tuple,                                                     # (a, b), each len=d, elm_shapes C, C
+):
+    pass
+'''
+
+
+class TestAnnotationAgainstComment(unittest.TestCase):
+    """Check 5 on a toy source, then on the library: in a function that calls ``match_types`` every annotation admits
+    what its comment allows, and a tuple of a fixed number of parts has one element per part, so that an annotation
+    once spelled out is not shortened to ``...`` again. ``UNCHECKED`` lists the exceptions with the reason."""
+
+    UNCHECKED = {
+        't3toolbox.backend.algebra.ut3_linalg:ut3_scale s: the comment allows array or number, annotated nothing':
+            'not annotated before the matcher arc; the uniform files are changed only where the arc changed them',
+        't3toolbox.backend.algebra.ut3_linalg:ut3_scale s: the comment allows array, annotated nothing': 'as above',
+    }
+
+    def test_the_rules(self):
+        comments = reader.read_source('t3toolbox/toy.py', ANNOTATIONS)
+        findings, counts = checks.annotation_against_comment(comments, {'t3toolbox/toy.py': ANNOTATIONS})
+        self.assertEqual({f.key.split(':', 1)[1] for f in findings}, {
+            'converted frame: a tuple of 4 parts, annotated typ.Tuple[typ.Sequence[NDArray], ...]',
+            'converted three: a tuple of 4 parts, annotated typ.Tuple[NDArray, NDArray, NDArray]',
+            'converted bare: a tuple of 2 parts, annotated typ.Tuple',
+            'converted ragged: a: the comment allows array, annotated typ.Sequence[NDArray]',
+            'converted ragged: b: the comment allows array, annotated typ.Sequence[NDArray]',
+            'converted cores: the comment allows array, annotated typ.Sequence[NDArray]',
+            'converted seq: the comment allows sequence, annotated NDArray',
+            'converted arr: the comment allows array, annotated typ.Sequence[NDArray]',
+            'converted missing: the comment allows array, annotated nothing',
+            'converted none: the comment allows None, annotated typ.Sequence[int]',
+            "converted ones: the comment allows 'ones', annotated NDArray | None",
+            'converted ->[1]: a tuple of 2 parts, annotated typ.Tuple[NDArray, ...]'})
+        self.assertEqual(counts['functions examined'], 1)                     # not_converted is not
+        listed, _ = checks.annotation_against_comment(comments, {'t3toolbox/toy.py': ANNOTATIONS},
+                                                      ['t3toolbox.toy:not_converted'])
+        self.assertIn('t3toolbox.toy:not_converted x: a tuple of 2 parts, annotated typ.Tuple',
+                      {f.key for f in listed})
+
+    def test_the_library(self):
+        findings, counts = checks.annotation_against_comment(reader.read_library())
+        found = {f.key: f.where for f in findings}
+        new = ['  %s  [%s]' % (key, where) for key, where in sorted(found.items()) if key not in self.UNCHECKED]
+        self.assertFalse(new, 'annotations that do not admit what their comments allow:\n' + '\n'.join(new))
+        self.assertEqual(sorted(set(self.UNCHECKED) - set(found)), [], 'listed in UNCHECKED and now fine: unlist them')
+        self.assertGreater(counts['comments compared'], 0)
 
 
 if __name__ == '__main__':

@@ -42,7 +42,7 @@ def t3svd(
         rtol:               float = None,                                             # tail tolerance, as in truncated_svd; requires C = ()
         atol:               float = None,                                             # tail tolerance, as in truncated_svd; requires C = ()
         assume_orthogonal:  bool = False,                                             # x is right-orthogonal: skip orthogonalizing it
-        sharing:            typ.Sequence = None,                                      # None | len=d; a hashable group label per mode
+        sharing:            typ.Optional[typ.Sequence] = None,                        # None | len=d; a hashable group label per mode
 
         left_boundary:      typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (r[0],) | C+(r[0],)
         right_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (r[d],) | C+(r[d],)
@@ -303,7 +303,7 @@ def t3_rank_adjustment_sweep(
         x:               typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
                                                                                     #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
         direction:       str = 'right_to_left',                                    # 'right_to_left' or 'left_to_right'
-        sharing:         typ.Sequence = None,                                      # None | len=d; a hashable group label per mode
+        sharing:         typ.Optional[typ.Sequence] = None,                        # None | len=d; a hashable group label per mode
 
         left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (r[0],) | C+(r[0],)
         right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (r[d],) | C+(r[d],)
@@ -456,11 +456,11 @@ def t3_share_tucker_factors(
 
 
 def dense_tucker_svd(
-        T:          common.NDArray,                  # shape=(N[0],...,N[d-1])
-        min_ranks:  typ.Sequence[int] = None,        # None | len=d | int, uniform, len=d, elm_shape=(); each an int or None
-        max_ranks:  typ.Sequence[int] = None,        # None | len=d | int, uniform, len=d, elm_shape=(); each an int or None
-        rtol:       float = None,                    # tail tolerance, as in truncated_svd
-        atol:       float = None,                    # tail tolerance, as in truncated_svd
+        T:          common.NDArray,                                      # shape=(N[0],...,N[d-1])
+        min_ranks:  typ.Union[typ.Sequence[int], NDArray, None] = None,  # None | len=d | int, uniform, len=d, elm_shape=(); each an int or None
+        max_ranks:  typ.Union[typ.Sequence[int], NDArray, None] = None,  # None | len=d | int, uniform, len=d, elm_shape=(); each an int or None
+        rtol:       float = None,                                        # tail tolerance, as in truncated_svd
+        atol:       float = None,                                        # tail tolerance, as in truncated_svd
 ) -> typ.Tuple[
     typ.Tuple[
         typ.Tuple[common.NDArray, ...],  # bases: len=d, elm_shape=(m[i], N[i])
@@ -570,11 +570,11 @@ def dense_tucker_svd(
 
 
 def dense_ttsvd(
-        T:          common.NDArray,                  # shape=(N[0],...,N[d-1])
-        min_ranks:  typ.Sequence[int] = None,        # None | len=d+1 | int, uniform, len=d+1, elm_shape=(); each an int or None
-        max_ranks:  typ.Sequence[int] = None,        # None | len=d+1 | int, uniform, len=d+1, elm_shape=(); each an int or None
-        rtol:       float = None,                    # tail tolerance, as in truncated_svd
-        atol:       float = None,                    # tail tolerance, as in truncated_svd
+        T:          common.NDArray,                                      # shape=(N[0],...,N[d-1])
+        min_ranks:  typ.Union[typ.Sequence[int], NDArray, None] = None,  # None | len=d+1 | int, uniform, len=d+1, elm_shape=(); each an int or None
+        max_ranks:  typ.Union[typ.Sequence[int], NDArray, None] = None,  # None | len=d+1 | int, uniform, len=d+1, elm_shape=(); each an int or None
+        rtol:       float = None,                                        # tail tolerance, as in truncated_svd
+        atol:       float = None,                                        # tail tolerance, as in truncated_svd
 ) -> typ.Tuple[
     typ.Tuple[common.NDArray, ...],  # tt_cores: len=d, elm_shape=(q[i], N[i], q[i+1])
     typ.Tuple[common.NDArray, ...],  # ss:       len=d+1, elm_shape=(q[i],); of the unfoldings, ||T|| at the ends

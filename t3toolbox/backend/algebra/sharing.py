@@ -504,10 +504,12 @@ class SharedFrameData:
 
 
 def fv_shared_frame_data(
-        frame_data:  typ.Tuple[typ.Sequence[NDArray], ...],                        # ragged or uniform, (down, up, left, right), each len=d,
+        frame_data:  typ.Union[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray], typ.Sequence[NDArray], typ.Sequence[NDArray]],
+                               typ.Tuple[NDArray, NDArray, NDArray, NDArray]],     # ragged or uniform, (down, up, left, right), each len=d,
                                                                                    #   elm_shapes C+(nD[i], N[i]), C+(rL[i], nU[i], rR[i+1]),
                                                                                    #   C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])
-        centers:     typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],      # ragged or uniform, (Vc, Hc), each len=d,
+        centers:     typ.Union[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],
+                               typ.Tuple[NDArray, NDArray]],                       # ragged or uniform, (Vc, Hc), each len=d,
                                                                                    #   elm_shapes C+(nU[i], N[i]), C+(rL[i], nD[i], rR[i+1])
         groups:      typ.Tuple[typ.Tuple[int, ...], ...],                          # static; canonical partition (validate_sharing)
 ) -> SharedFrameData:
@@ -583,7 +585,8 @@ def fv_shared_frame_data(
 
 
 def fv_share_tucker_coordinates(
-        coordinates_data:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],   # X, ragged or uniform, (V, H), each len=d,
+        coordinates_data:  typ.Union[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],
+                                     typ.Tuple[NDArray, NDArray]],                    # X, ragged or uniform, (V, H), each len=d,
                                                                                       #   elm_shapes K+C+(nU[i], N[i]), K+C+(rL[i], nD[i], rR[i+1])
         shared_data:       'SharedFrameData',                                         # the frame's companion (fv_shared_frame_data)
         rcond:             float = None,                                              # relative clip on the group spectrum; None -> dtype eps * max dim
@@ -717,7 +720,8 @@ def _tied_filtered_solve_transpose(
 
 
 def fv_tied_ambient_directions(
-        coordinates_data:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],   # X, ragged or uniform, (V, H), each len=d,
+        coordinates_data:  typ.Union[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],
+                                     typ.Tuple[NDArray, NDArray]],                    # X, ragged or uniform, (V, H), each len=d,
                                                                                       #   elm_shapes K+C+(nU[i], N[i]), K+C+(rL[i], nD[i], rR[i+1])
         shared_data:       'SharedFrameData',                                         # the frame's companion (fv_shared_frame_data)
         rcond:             float = None,                                              # relative clip on the group spectrum; None -> dtype eps * max dim
@@ -737,7 +741,8 @@ def fv_tied_ambient_directions(
 
 
 def fv_tied_lift_factors(
-        frame:              typ.Tuple[typ.Sequence[NDArray], ...],                      # (down, up, left, right), each len=d,
+        frame:              typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
+                                      typ.Sequence[NDArray], typ.Sequence[NDArray]],    # (down, up, left, right), each len=d,
                                                                                         #   elm_shapes C+(nD[i], N[i]), C+(rL[i], nU[i], rR[i+1]),
                                                                                         #   C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])
         centers:            typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],    # (Vc, Hc), each len=d,
@@ -824,7 +829,8 @@ def fv_tied_lift_factors(
 
 
 def fv_share_tucker_coordinates_corewise(
-        coordinates_data:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # ragged or uniform, (dB, dG), each len=d,
+        coordinates_data:  typ.Union[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],
+                                     typ.Tuple[NDArray, NDArray]],                   # ragged or uniform, (dB, dG), each len=d,
                                                                                      #   elm_shapes K+C+(n[i], N[i]), K+C+(r[i], n[i], r[i+1])
         groups:            typ.Tuple[typ.Tuple[int, ...], ...],                      # static; canonical (validate_sharing)
 ) -> typ.Tuple[

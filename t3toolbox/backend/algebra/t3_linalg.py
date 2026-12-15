@@ -169,7 +169,7 @@ def t3_sum_stack(
 def t3_scale(
         x:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
                                                                        #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
-        s,                                                            # shape=() | shape=C
+        s:  typ.Union[float, NDArray],                                # shape=() | shape=C
 ) -> typ.Tuple[
     typ.Tuple[NDArray, ...],  # tucker_cores: len=d, elm_shape=C+(n[i], N[i]); the last one times s
     typ.Tuple[NDArray, ...],  # tt_cores:     len=d, elm_shape=C+(r[i], n[i], r[i+1]); copies
@@ -653,7 +653,7 @@ def t3m_swap(
 def t3_plus_scalar(
         x:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
                                                                        #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
-        s,                                                            # shape=() | shape=C
+        s:  typ.Union[float, NDArray],                                # shape=() | shape=C
 ) -> typ.Tuple[
     typ.Tuple[NDArray, ...],  # tucker_cores: len=d, elm_shape=C+(m[i], N[i]); m[i] = n[i] + 1
     typ.Tuple[NDArray, ...],  # tt_cores:     len=d, elm_shape=C+(q[i], m[i], q[i+1]); q[i] = r[i] + 1
@@ -785,15 +785,17 @@ def _inner_product_coordinates_step(
 
 
 def _inner_product_frame_transpose(
-        frame:           typ.Tuple[typ.Sequence[NDArray], ...],                    # ragged or uniform, (down, up, left, right), each len=d,
+        frame:           typ.Union[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray], typ.Sequence[NDArray], typ.Sequence[NDArray]],
+                                   typ.Tuple[NDArray, NDArray, NDArray, NDArray]],  # ragged or uniform, (down, up, left, right), each len=d,
                                                                                     #   elm_shapes C+(nD[i], N[i]), C+(rL[i], nU[i], rR[i+1]),
                                                                                     #   C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])
-        z:               typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # ragged or uniform, (tucker_cores, tt_cores), each len=d,
+        z:               typ.Union[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],
+                                   typ.Tuple[NDArray, NDArray]],                    # ragged or uniform, (tucker_cores, tt_cores), each len=d,
                                                                                     #   elm_shapes stack+(nZ[i], N[i]), stack+(rZ[i], nZ[i], rZ[i+1]);
                                                                                     #   stack is K+C, or none: one z for every frame
-        left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (rL[0],) | C+(rL[0],);
+        left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',    # 'ones' | None | (rL[0],) | C+(rL[0],);
                                                                                     #   None or a vector needs rZ[0] = rL[0]
-        right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (rR[d],) | C+(rR[d],);
+        right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',    # 'ones' | None | (rR[d],) | C+(rR[d],);
                                                                                     #   None or a vector needs rZ[d] = rR[d]
 ) -> typ.Tuple[
     typ.Tuple[NDArray, ...],  # V: len=d, elm_shape=K+C+(nU[i], N[i]); not gauged
@@ -838,9 +840,11 @@ def _inner_product_frame_transpose(
 
 
 def t3_inner_product_corewise_transpose(
-        z:               typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # ragged or uniform, (tucker_cores, tt_cores), each len=d,
+        z:               typ.Union[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],
+                                   typ.Tuple[NDArray, NDArray]],                   # ragged or uniform, (tucker_cores, tt_cores), each len=d,
                                                                                     #   elm_shapes K+C+(nZ[i], N[i]), K+C+(rZ[i], nZ[i], rZ[i+1])
-        core_pair:       typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # ragged or uniform, (tucker_cores, tt_cores), each len=d,
+        core_pair:       typ.Union[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],
+                                   typ.Tuple[NDArray, NDArray]],                   # ragged or uniform, (tucker_cores, tt_cores), each len=d,
                                                                                     #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
 
         left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (r[0],) | C+(r[0],);
@@ -889,9 +893,11 @@ def t3_inner_product_corewise_transpose(
 
 
 def t3_precompute_inner_product_sweep(
-        z:               typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # ragged or uniform, (tucker_cores, tt_cores), each len=d,
+        z:               typ.Union[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],
+                                   typ.Tuple[NDArray, NDArray]],                   # ragged or uniform, (tucker_cores, tt_cores), each len=d,
                                                                                     #   elm_shapes C+(nZ[i], N[i]), C+(rZ[i], nZ[i], rZ[i+1])
-        core_pair:       typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # ragged or uniform, (tucker_cores, tt_cores), each len=d,
+        core_pair:       typ.Union[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],
+                                   typ.Tuple[NDArray, NDArray]],                   # ragged or uniform, (tucker_cores, tt_cores), each len=d,
                                                                                     #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
 
         left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (r[0],) | C+(r[0],);
@@ -950,11 +956,14 @@ def t3_precompute_inner_product_sweep(
 
 
 def t3_inner_product_corewise_hessian(
-        z:                typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],   # ragged or uniform, (tucker_cores, tt_cores), each len=d,
+        z:                typ.Union[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],
+                                    typ.Tuple[NDArray, NDArray]],                    # ragged or uniform, (tucker_cores, tt_cores), each len=d,
                                                                                      #   elm_shapes C+(nZ[i], N[i]), C+(rZ[i], nZ[i], rZ[i+1])
-        core_pair:        typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],   # ragged or uniform, (tucker_cores, tt_cores), each len=d,
+        core_pair:        typ.Union[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],
+                                    typ.Tuple[NDArray, NDArray]],                    # ragged or uniform, (tucker_cores, tt_cores), each len=d,
                                                                                      #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
-        core_directions:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],   # ragged or uniform, (dB, dG), each len=d,
+        core_directions:  typ.Union[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],
+                                    typ.Tuple[NDArray, NDArray]],                    # ragged or uniform, (dB, dG), each len=d,
                                                                                      #   elm_shapes K+C+(n[i], N[i]), K+C+(r[i], n[i], r[i+1])
 
         left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',    # 'ones' | None | (r[0],) | C+(r[0],);
@@ -1022,15 +1031,20 @@ def t3_inner_product_corewise_hessian(
 
 
 def t3_inner_product_corewise_hessian_from_sweep(
-        z:                typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],   # ragged or uniform, (tucker_cores, tt_cores), each len=d,
-                                                                                     #   elm_shapes C+(nZ[i], N[i]), C+(rZ[i], nZ[i], rZ[i+1])
-        core_pair:        typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],   # ragged or uniform, (tucker_cores, tt_cores), each len=d,
-                                                                                     #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
-        core_directions:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],   # ragged or uniform, (dB, dG), each len=d,
-                                                                                     #   elm_shapes K+C+(n[i], N[i]), K+C+(r[i], n[i], r[i+1])
-        sweep:            typ.Tuple[typ.Sequence[NDArray], ...],                     # ragged or uniform, (zB, G2, ZL, ZR, env), each len=d,
-                                                                                     #   elm_shapes C+(nZ[i], n[i]), C+(rZ[i], n[i], rZ[i+1]), C+(rZ[i], r[i]),
-                                                                                     #   C+(rZ[i+1], r[i+1]), C+(r[i], nZ[i], r[i+1])
+        z:                typ.Union[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],
+                                    typ.Tuple[NDArray, NDArray]],                             # ragged or uniform, (tucker_cores, tt_cores), each len=d,
+                                                                                              #   elm_shapes C+(nZ[i], N[i]), C+(rZ[i], nZ[i], rZ[i+1])
+        core_pair:        typ.Union[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],
+                                    typ.Tuple[NDArray, NDArray]],                             # ragged or uniform, (tucker_cores, tt_cores), each len=d,
+                                                                                              #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
+        core_directions:  typ.Union[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],
+                                    typ.Tuple[NDArray, NDArray]],                             # ragged or uniform, (dB, dG), each len=d,
+                                                                                              #   elm_shapes K+C+(n[i], N[i]), K+C+(r[i], n[i], r[i+1])
+        sweep:            typ.Union[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray], typ.Sequence[NDArray],
+                                              typ.Sequence[NDArray], typ.Sequence[NDArray]],
+                                    typ.Tuple[NDArray, NDArray, NDArray, NDArray, NDArray]],  # ragged or uniform, (zB, G2, ZL, ZR, env), each len=d,
+                                                                                              #   elm_shapes C+(nZ[i], n[i]), C+(rZ[i], n[i], rZ[i+1]), C+(rZ[i], r[i]),
+                                                                                              #   C+(rZ[i+1], r[i+1]), C+(r[i], nZ[i], r[i+1])
 ) -> typ.Tuple[
     typ.Union[typ.Tuple[NDArray, ...], NDArray],  # Tucker block of K_z theta_hat: ragged or uniform, len=d, elm_shape=K+C+(n[i], N[i])
     typ.Union[typ.Tuple[NDArray, ...], NDArray],  # TT block of K_z theta_hat:     ragged or uniform, len=d, elm_shape=K+C+(r[i], n[i], r[i+1])
