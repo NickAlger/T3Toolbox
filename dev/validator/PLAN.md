@@ -230,10 +230,11 @@ is tried both ways.
 - **Open or closed is type information of the call**: it changes what every argument and the result denote. 39
   functions have a bracketed leg on an input (a transpose's `c` carries the legs when they are open), 50 on a
   return.
-- **The tag is per leg and the end's argument sets it.** A frame has two legs at each end. Today `None` opens its
-  own leg (`rL[0]`, `rR[d]`) and leaves the far one closed with zero. The vocabulary holds that as a small table
-  from the state of the end's argument to the state of each leg. If the graded boundary messages change it, the
-  table changes and no comment does.
+- **The end's argument sets the tag, and a bracketed leg is present when its end is open.** A frame has two legs
+  at each end. Today `None` opens its own leg (`rL[0]`, `rR[d]`) and leaves the far one closed with zero, so no
+  comment writes a bracketed far leg. A1 first held this as a table from the state of the end to the state of
+  each leg; nothing read it, and it was dropped after check-in 1 (the maintainer: "Revisit in graded boundary
+  messages. For now your call."). If a far leg can one day be open, the table returns with that design.
 - **The tie rests on the two parameter names** `left_boundary` and `right_boundary` (250 of 266 boundary functions
   use exactly these); a lint requires that a bracketed leg has its boundary parameter. The nine private helpers of
   the dense reference that take openness from a settings record write an explicit guard or stay unchecked.
@@ -283,8 +284,10 @@ which differs by family:
 - Padded widths are not part of the type between two objects unless the operation contracts slot with slot (two
   packers pad `rL` differently for objects made from one ragged frame; the docs say padded widths "need not"
   agree across an open leg).
-- *(A1)* The words: the library says `uniform` for objects and `packed` for per-mode vectors (`PackedVectors`,
-  `RaggedOrPacked`, `packing.form_of`). Whether the grammar has one word or both as synonyms.
+- The word is `uniform`, for objects and for per-mode vectors alike (the maintainer at check-in 1, firm). The
+  library's names `PackedVectors`, `RaggedOrPacked`, `packing.form_of` stay; `packed` is not a word of the
+  language. A pattern with neither word is ragged; `ragged or uniform` lets the container decide. Among
+  alternatives a tag sits in the alternative it describes: `None | ragged or uniform, len=d, elm_shape=...`.
 - **Watch item (the maintainer):** "the padding is tricky and I can imagine possible traps. So if this starts to
   lead to complications during the implementation we should revisit it rather than barreling on." See 9.
 

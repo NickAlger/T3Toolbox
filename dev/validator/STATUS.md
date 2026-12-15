@@ -12,9 +12,11 @@ stages land; it is not a log._
   files, a dispatch case, an import-graph pin, `docs/type_patterns.md` (a draft), and here
   `demo_worked_examples.py` with its output and `measure_cost.py`. Reviewed once; the review's six defects are
   fixed with tests. Nothing in the library calls `match_types`; no existing comment was changed.
-- **Check-in 1 is with the maintainer**: `checkin1_2026-12-14.html`, five questions (one word or two for the
-  form; where the form tag sits beside `None`; whether to keep the far-leg table; names; the docs page). None
-  blocks A2. His answers are applied when they arrive: all are cheap until Part B.
+- **Check-in 1 is answered** (2026-12-14; `workshop_2026-12-14/OUTCOMES.md`, last section): one word,
+  `uniform` (firm); tags move into the alternative they describe (a lean); the far-leg table is Claude's call and
+  is dropped, to revisit with the graded boundary messages; the names stay (firm); the docs page read well. The
+  two changes to `type_patterns.py` (tags per alternative; no far-leg table) are made after the A2 implementer has
+  finished with the working tree.
 - **Next: stage A2** (the ratchet, test mode, the list of unpinned splits). `A1_DESIGN.md` is what A1 was built
   to; where the code and that page differ, the code and the implementer's notes below are right.
 

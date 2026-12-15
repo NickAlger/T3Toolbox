@@ -156,3 +156,20 @@ Reserve: `t3svd`, `fv_concatenate`, `t3_absorb_weights`, `LeastSquaresBatch.take
 is a backend family with its frontend classes; the laws stage starts as a spike with a fallback; "uniform" or
 "packed" as words is left to check-in 1. Implementation starts after the conversation is compacted; where the arc
 stands is `../STATUS.md`.
+
+## Check-in 1, after stage A1 (2026-12-14)
+
+The page was `../checkin1_2026-12-14.html`. "Good work so far." His answers:
+
+| # | Question | Answer | Firmness |
+|---|---|---|---|
+| 1 | one word or two for the form | "One word: uniform." `packed` is not a word of the language; the class `PackedVectors` keeps its name | firm |
+| 2 | where the tags sit when an argument may also be `None` | "Move the tags into the alternative they describe": `None \| ragged or uniform, len=d, elm_shape=...` | a lean |
+| 3 | keep the table for a frame's far legs | "Revisit in graded boundary messages. For now your call." Claude's call: drop it; a bracketed leg is present when its end is open. It comes back, if needed, with the graded boundary messages | Claude's call, to revisit |
+| 4 | any name to change | "Keep them." | firm |
+| 5 | the language's page `docs/type_patterns.md` | "read quite well. I had no problems following it." | |
+
+Not objected to: the choices A to I of that page (the module names, `TypePattern` with `type_pattern` and
+`tuple_pattern`, `UNIFORM_*`, `s[name]` reading sizes and tags, flags through `given`, jet blocks sharing a number
+of axes, `SyntaxError` for the calling function's mistakes, the order hint, `shape=` in messages), and carrying on
+into A2 without waiting.
