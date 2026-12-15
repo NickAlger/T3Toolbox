@@ -27,7 +27,7 @@ stages land; it is not a log._
 ## First steps
 
 1. **A branch of its own** off `graded-messages`, and a first commit holding these notes. Done (2026-12-14).
-2. **Settle A1's open details in writing before an implementer starts** (they are marked *(A1)* in `PLAN.md`
+2. **Settle A1's open details in writing before an implementer starts.** Done: `A1_DESIGN.md` (2026-12-14). The list was (they are marked *(A1)* in `PLAN.md`
    sections 3 and 4). The orchestrator does this, so that the language stays one design:
    - the result record: its fields and keys (sizes; tags such as `form`, `left_open`, `right_open`; pads; which
      alternative each argument took);
