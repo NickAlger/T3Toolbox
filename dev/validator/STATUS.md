@@ -35,7 +35,7 @@ stages land; it is not a log._
   are exact: a size of 1 against another size raises, unless the string marks that operand's group with `~`,
   which is written only where the operand really is the same for every element of the group"), which is his to
   add.
-- **B2 is built and UNCOMMITTED in the working tree** (2026-12-15; `B2_BRIEF.md`): 14 functions of
+- **B2 is built** (`12cd4e40`, 2026-12-15; `B2_BRIEF.md`; the two follow-ups named below are in): 14 functions of
   `backend/base/linalg.py` open with `match_types`; comments of `linalg`, `common`, `corewise` made canonical
   (ratchet 1124 to 1079); the helper `_check_pinned_operands` removed; the call-against-comment check added to
   `tests/_comment_checks.py` (`TestCallAgainstComment`, with a list `UNPARSED` of 7 arguments and reasons); a
@@ -50,7 +50,9 @@ stages land; it is not a log._
   functions (`(N,)` or broadcast to `stack+(N,)`), `rcond` (`()` or `stack+C+(1,)`), the trees of `corewise.py`.
   A fourth class was needed beside the three of check-in 2: (iv) the function's meaning excludes the input (a
   mistake the caller would want to hear about): refused, and listed in the slice's report.
-- **After B2:** test mode as a CI leg against a committed list of findings (the maintainer's answer 4); then B3.
+- **Under way:** test mode as a CI leg against a committed list of findings (the maintainer's answer 4), one
+  small agent. **Then B3** (chains and T3s: `tt_*`, `t3_*`, ranks, sharing, stacking, with `TuckerTensorTrain`):
+  write `B3_BRIEF.md` on the model of `B2_BRIEF.md`, with the four classes below, and launch one implementer.
 - **Then: the rest of Part B**, B3 (chains and T3s with `TuckerTensorTrain`) next; a check-in with the
   maintainer after B3. The briefs
   for A2 to A4 (`A2_BRIEF.md` and so on) are the model for a slice's brief; `PLAN.md` section 6 says when a slice
