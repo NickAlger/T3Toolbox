@@ -49,7 +49,17 @@ out; the handoff as it stood just before is `dev/archive/handoff_2026-12-14_pre-
   be rerun against the redesigned interface before it counts as a check. **One commit on the branch does not
   import** (`61687421`: a notes commit swept in two staged file moves; the next commit completes it); the maintainer
   chose to leave it, so a bisect should skip it.
-- **No building is under way.** The redesign above (2026-12-12 to 12-14) was the latest. The building session before it (2026-12-07/08) was the first longer piece of
+- **The matcher arc was planned again on 2026-12-14** (the maintainer's request; much had changed since the plan
+  of 2026-12-03). The plan is `dev/validator/PLAN.md` (revision 3), **approved by him the same day**; his brief is
+  `dev/validator/plan_brief_2026-12-14.html`. **To pick the arc up, read `dev/validator/STATUS.md`**: it says what is
+  next (stage A1) and what to read. In one paragraph: the arc puts the library's implicit type information
+  (name, space, container, shape) into one formal language for the signature comments, a parser `match_types` that
+  functions call at the top of their bodies throughout the backend and in the frontend, and tests that keep the
+  comments true; Part A builds the language and the tests and changes nothing a user sees, Part B converts the
+  functions a family at a time. His decisions in the workshop of that day are in
+  `dev/validator/workshop_2026-12-14/OUTCOMES.md`. Nothing of it is built yet. The arc has
+  a branch of its own, `matcher-arc`, off `graded-messages` at `74f6bc35`; its first commit holds the notes.
+- **No building is under way** apart from the matcher arc above, which is about to start. The redesign above (2026-12-12 to 12-14) was the latest. The building session before it (2026-12-07/08) was the first longer piece of
   independent work: four slices, seven agents, one report, `dev/archive/process_2026-12-08/independent_arc_report.html`. Its four
   closing decisions were answered on 2026-12-08 (the report's last table). **Everything about the refactor is in `dev/refactor/`; start at
   `dev/refactor/README.md`.**
@@ -171,6 +181,10 @@ Not written, and each needs the maintainer:
 
 ## What is next, in order
 
+_Changed on 2026-12-14: the maintainer took up the matcher arc now, ahead of the rest of this list, and without the
+`typ.Any` audit, which is out of the arc. Its plan is approved; start at `dev/validator/STATUS.md`. The list below is
+the order as it stood before that, and still holds for everything else._
+
 1. The maintainer reads `dev/refactor/` (and the story, `dev/refactor/story/index.html`).
 2. (Done: the process work is finished, the maintainer, 2026-12-08.)
 3. The rest of Part 1: P19, then the check-in on `t3_corewise_frame` (`dev/refactor/07_REMAINING_PART1.md`,
@@ -212,7 +226,7 @@ Not written, and each needs the maintainer:
 | The refactor: purpose, design, record, remaining work, roadmap, decisions, process | `dev/refactor/` |
 | The gate script and its two helpers | `tools/` (moved 2026-12-07 from `dev/refactor/tools/`, which keeps the refactor's own tools) |
 | The "How do I ...?" pages' working notes (page ideas, library findings, wiring plan) | `dev/howdoi/` |
-| The matcher plan and the maintainer's rulings on it | `dev/validator/` |
+| The matcher arc: the plan (revision 3, 2026-12-14), the worked examples, the workshop record, the scouting | `dev/validator/` (start at its `README.md`) |
 | The simplification arc: the candidates not yet acted on, both survey rounds | `dev/simplification/` |
 | The planned work on graded boundary messages | `dev/graded_boundary_messages/` |
 | Old names to new, after the redesign of frames, tangents and geometries | `dev/names_after_the_redesign.md` |

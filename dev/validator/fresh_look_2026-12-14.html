@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The matcher arc: revised brief</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>The matcher arc: revised brief</h1>
+<p class="meta">For Nick. 2026-12-14, second draft. It replaces the <a href="fresh_look_2026-12-14_r1.html">first
+draft</a> after our conversation: what the arc is, what we have agreed, how I would stage it, and what is still
+open. Nothing is built.</p>
+
+<p class="ask"><strong>What I need from you:</strong> the six decisions in section 7, and a word on whether
+sections 1 to 5 say what you meant. After that I write the plan document.</p>
+
+<nav>
+<a href="#type">1. One type</a>
+<a href="#agreed">2. Agreed</a>
+<a href="#demands">3. What the library asks</a>
+<a href="#language">4. The language</a>
+<a href="#stages">5. Stages</a>
+<a href="#risks">6. Risks</a>
+<a href="#decisions">7. Decisions</a>
+<a href="#evidence">8. Evidence</a>
+</nav>
+
+<h2>Summary</h2>
+<p>The first draft read the arc as a shape checker, used sparingly. You corrected three things, and the arc below is
+built on them.</p>
+<ul>
+<li><strong>It is about the whole type</strong>, of which the shape is one part: the name, the space (jets and
+duality), the container and the shape.</li>
+<li><strong>It is a parser.</strong> It returns what it deduced, and the body uses that.</li>
+<li><strong>It is used throughout the backend</strong>, at the top of basically every function that has implicit
+type constraints, with a lean towards parsing when in doubt.</li>
+</ul>
+<p>The arc is larger than the one I drew, and it touches most functions of the library. To keep that safe I would do
+it in two parts. Part A changes nothing a user can see: it builds the language, and tests that say for every function
+whether its comment is true, in shape and in space. Part B then converts the bodies, family by family, with Part A's
+findings in hand.</p>
+
+<h2 id="type">1. One type, four parts</h2>
+<p>The return comment of <code>t3_probe</code>:</p>
+<pre><code># z: P⊗V_i*, len=d, elm_shape=F+W+C+[(r0,)]+(Ni,)+[(rd,)]</code></pre>
+<table>
+<thead><tr><th>Part</th><th>Here</th><th>What it says</th><th>Can an array show it?</th></tr></thead>
+<tbody>
+<tr><td>name</td><td><code>z</code></td><td>Which registered sampling variable this is. The engine's table has a row
+for it: <code>z | mode | F | N_i | Y*</code>.</td><td>No.</td></tr>
+<tr><td>space</td><td><code>P⊗V_i*</code></td><td>Some groups are jets, in forward order (not flipped). The mode
+axis is a covector.</td><td>No.</td></tr>
+<tr><td>container</td><td><code>len=d</code></td><td>A sequence, one array per mode.</td><td>Yes.</td></tr>
+<tr><td>shape</td><td><code>F+W+C+[(r0,)]+(Ni,)+[(rd,)]</code></td><td>The blocks of axes and their sizes; a leg is
+present when open.</td><td>Yes.</td></tr>
+</tbody>
+</table>
+
+<p>One reader turns a comment into one plain record with these four fields. Several small tools use the record, each
+for one purpose:</p>
+
+<table>
+<thead><tr><th>Purpose</th><th>When</th><th>Uses</th><th>Today</th></tr></thead>
+<tbody>
+<tr><td>Deduce the jet axes and their sizes, the stacks, every per-mode size</td><td>run time, at the top of a
+function</td><td>container, shape</td><td>by hand, per function</td></tr>
+<tr><td>Refuse what does not fit, naming the argument</td><td>run time</td><td>container, shape</td>
+<td>the frontend classes and the boundary checks; little else in the backend</td></tr>
+<tr><td>A signpost for the reader</td><td>reading</td><td>all four</td><td>yes</td></tr>
+<tr><td>A function does not pass the wrong kind of object into another</td><td>static</td><td>space</td>
+<td>an old prototype; two examples still pass a <code>Y*</code> where a <code>Y</code> is due</td></tr>
+<tr><td>The comment's shape is true of the values that flow, returns included</td><td>tests</td>
+<td>container, shape</td><td>no</td></tr>
+<tr><td>The comment's space is true: the function commutes with the transformation law of its declared
+spaces</td><td>tests</td><td>space</td><td>for 78 functions, with each argument's law written by hand</td></tr>
+<tr><td>One comment agrees with itself: <code>P</code> with a leading <code>F</code>, <code>V_i*</code> with
+<code>Ni</code>, <code>z</code> with the engine's row</td><td>static</td><td>all four</td><td>no</td></tr>
+<tr><td>A contraction joins a vector end with a covector end of one space</td><td>static, on the engine's
+steps</td><td>space, name</td><td>the leg table is declared and tested numerically; nothing reads the step
+strings</td></tr>
+</tbody>
+</table>
+<p>Rows 1, 3 and 4 are the uses you named. Row 2 is the matcher's own, and row 5 was in the plan of 12-03. The
+last three are the additions you agreed to plan for. I noted that the static check of row 4 sees few flows inside
+the library; your answer was that the jet and duality typing in the sampling layer is the end of a long repair, and
+the value is in keeping it from coming apart again.</p>
+
+<h2 id="agreed">2. What we have agreed</h2>
+<table>
+<thead><tr><th>#</th><th>Principle</th><th>What follows</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><strong>A parser, not a checker.</strong> It returns the structure it deduced.</td>
+<td>The result is plain data the body reads (<code>s['C']</code>, <code>s['N']</code>). Where a parse succeeds
+without pinning a group split, that is allowed and is a smell: a tool lists those functions for a second
+look.</td></tr>
+<tr><td>2</td><td><strong>Throughout the backend.</strong> Basically every function with implicit type constraints
+opens with a parse; when in doubt, parse.</td>
+<td>The backend is where inputs are least constrained. The earlier rule "private helpers get no call" is
+gone.</td></tr>
+<tr><td>3</td><td><strong>The contract is at the two seams.</strong></td>
+<td>Inputs are parsed at the top, at run time. The output is stated in the return comment. Names inside a body are
+judgement.</td></tr>
+<tr><td>4</td><td><strong>Which private helpers parse</strong> is judged case by case.</td>
+<td>What the examples showed: a function parses when its arguments must fit each other and no contraction string in
+its body already says so. A body made of contraction strings is parsed by them. A helper that exists to validate or
+to read sizes is replaced by the parse and removed.</td></tr>
+<tr><td>5</td><td><strong>Where things live.</strong></td>
+<td>The language, the parser and the vocabulary of spaces in <code>backend/base/</code>. Each declaration with its
+subject: the patterns of a T3 or a frame in <code>algebra</code>, the sampling variables' table in
+<code>sampling</code>. Tools that read source comments in <code>tests/</code> and <code>tools/</code>. Imports stay
+one-directional.</td></tr>
+<tr><td>6</td><td><strong>A space is optional.</strong> Where the conventions determine it, it is written; where
+they do not, it is left out.</td>
+<td>Frames and coordinates get <code>X</code> or <code>X*</code> in <code>algebra</code>, since the stores'
+conventions give their legs. A plain T3's cores get none: there is no arrow convention for them. A comment with no
+space is skipped by the space tools. I would not use <code>E</code> for "undetermined": it already names the ambient
+tensor space in six comments and the law tests.</td></tr>
+<tr><td>7</td><td><strong>No switch to turn parsing off.</strong></td>
+<td>Under <code>jit</code> it runs once. One can be added later if use shows a cost.</td></tr>
+<tr><td>8</td><td><strong>An explicit call in the body</strong>, kept in step with the comment by a lint (your
+ruling of 12-03).</td>
+<td>It stands. In the examples the arguments were library objects or parts of them, which get named patterns, so
+little is written twice.</td></tr>
+</tbody>
+</table>
+
+<h2 id="demands">3. What the library as it is asks of the tool</h2>
+<p>From the scouting. In the first draft these were reasons to leave functions out; with the tool used everywhere
+they are requirements on it.</p>
+<table>
+<thead><tr><th>Fact</th><th>Number</th><th>What it asks</th></tr></thead>
+<tbody>
+<tr><td>Boundary arguments: <code>'ones'</code>, <code>None</code>, or a vector with stack <code>()</code>,
+<code>C</code>, <code>W+C</code> or <code>K+C</code></td><td>280 functions</td>
+<td>Alternatives, a string value and <code>None</code> in the language, with the parse reporting which one it
+found (decision 2).</td></tr>
+<tr><td>Open legs: an axis present only when the leg is open; and <code>r0</code> in another argument must be the
+T3's own first bond</td><td>90 comments; about 430 with <code>r0</code> or <code>rd</code></td>
+<td>An optional term, and a per-mode family read at a fixed position.</td></tr>
+<tr><td>Functions that take one of several forms: ragged or uniform, a frame or a corewise point, optional
+tuples</td><td>25 comments labelled so; 12 combinations at the engine's entry</td>
+<td>The function picks the pattern in Python, or the pattern has alternatives. The parser does not guess.</td></tr>
+<tr><td>On the uniform layer every size in a shape is a padded width; the true sizes are counts of mask
+values</td><td>132 uniform functions in <code>algebra</code></td><td>Decision 3.</td></tr>
+<tr><td><code>contract</code> accepts a size of 1 against any size</td><td>37 of about 1,500 strings rely on it</td>
+<td>If a contraction string is to stand as a function's parse, it has to be exact (decision 1).</td></tr>
+<tr><td>The same shape fact is written in several places</td><td>a frame's fit in 5, coordinates in a frame's slots
+in 4</td><td>Named patterns, each stated once, used by the classes, the backend and the engine.</td></tr>
+<tr><td>The engine has its own table of each variable's shape and type</td><td>40 variables</td>
+<td>That table stays the one statement about a sampling variable. Comments that name one are compared with it;
+patterns for held variables come from it.</td></tr>
+<tr><td>Refusal messages: three styles, no written convention; tests depend on their text</td><td>490
+assertions</td><td>One stated form for a refusal, and a rule for what tests pin.</td></tr>
+<tr><td>Comments that carry a shape and parse against the draft grammar as written</td><td>543 of 2,828</td>
+<td>A reader that tolerates prose around the four parts, and a canonical form written when a function is
+converted.</td></tr>
+</tbody>
+</table>
+
+<h2 id="language">4. The language</h2>
+<table>
+<thead><tr><th></th><th>What</th><th>Example</th></tr></thead>
+<tbody>
+<tr><td>Fits today</td><td>Every ragged object; the tie between a frame and what sits in its slots; the stacks; a
+size of 1 allowed on a marked stack.</td><td><code>H: len=d, elm_shape=K+C+(rL[i], nD[i], rR[i+1])</code></td></tr>
+<tr><td>Add</td><td>A family at a fixed position.</td><td><code>C+(r[0],)</code></td></tr>
+<tr><td>Add</td><td>A term that may be absent.</td><td><code>C+[(r[0],)]+...+[(r[d],)]</code></td></tr>
+<tr><td>Add</td><td>Alternatives, with a string value and <code>None</code> among them. The parse says which was
+given.</td><td><code>'ones' | None | (r[0],) | C+(r[0],) | W+C+(r[0],)</code></td></tr>
+<tr><td>Add</td><td>The name and the space as formal parts, with a vocabulary that ties each space to the block of
+axes it occupies.</td><td><code>z: P⊗V_i*, ...</code>; <code>P</code> occupies <code>F</code>, <code>V_i</code>
+occupies <code>(N[i],)</code></td></tr>
+<tr><td>Stays out</td><td>numpy-style broadcasting; the anonymous <code>...</code>; anything read from mask values
+(decision 3).</td><td></td></tr>
+</tbody>
+</table>
+
+<p>A sketch of a converted function. The call form and the pattern names are for the plan; the point is what the
+top of a body looks like and what it hands back.</p>
+<pre><code>def t3_probe(
+        x:               typ.Tuple,              # the point: X, (tucker_cores, tt_cores), elm_shapes
+                                                 #   C+(n[i],N[i]), C+(r[i],n[i],r[i+1])
+        ww:              typ.Sequence[NDArray],  # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],)
+        order:           typ.Tuple[int, ...] = (),       # F = order+1
+        left_boundary:   ... = 'ones',           # 'ones' | None | (r[0],) | C+(r[0],) | W+C+(r[0],)
+        right_boundary:  ... = 'ones',           # 'ones' | None | (r[d],) | C+(r[d],) | W+C+(r[d],)
+) -&gt; typ.Tuple[NDArray, ...]:                    # z: P⊗V_i*, len=d, elm_shape=F+W+C+[(r[0],)]+(N[i],)+[(r[d],)]
+    s = match_shapes('t3_probe', x=(x, T3), ww=(ww, INPUT_JETS),
+                     left_boundary=(left_boundary, LEFT_BOUNDARY), right_boundary=(right_boundary, RIGHT_BOUNDARY),
+                     given={'len_F_in': len(order)})
+    # s['d'], s['C'], s['W'], s['N'], s['r'], s['F_in'] are solved; s['left_boundary'] names the alternative given</code></pre>
+
+<p>A refusal, from the prototype on a real pair of tensors today (the library returns two numbers for this
+call):</p>
+<pre><code>t3_inner_product: y.tucker_cores[1] and x.tucker_cores[1] disagree on N[1].
+    y.tucker_cores[1]  has shape (2, 5, 1)  so N[1] = 1   [len=d, elm_shape=C+(nyi,Ni)]
+    x.tucker_cores[1]  has shape (2, 4, 9)  so N[1] = 9   [len=d, elm_shape=C+(nxi,Ni)]</code></pre>
+
+<h2 id="stages">5. The arc in stages</h2>
+<p><strong>Part A: nothing a user sees changes.</strong> It builds the language and the tests. At its end we know,
+for every function, whether its comment parses, whether it is true of the values the suite passes, and whether its
+declared spaces hold. I would check in with you there: what Part A finds is a list of decisions (a false comment, a
+function that accepts more than it says).</p>
+<table>
+<thead><tr><th>Stage</th><th>What</th><th>Size, as far as known</th></tr></thead>
+<tbody>
+<tr><td>A1</td><td>The language and the parser in <code>backend/base/</code>: the reader of a comment (four
+fields), <code>match_shapes</code>, the vocabulary of spaces, the named patterns in their folders. No call
+sites.</td><td>One module and its tests; a few small declaration modules.</td></tr>
+<tr><td>A2</td><td>Shapes checked in tests: under a test-time switch each function's arguments and returns are
+matched against its own comments while the suite runs. A count per file of comments that do not parse, which may
+only go down.</td><td>Tests and one tool. Its running cost is not known until built.</td></tr>
+<tr><td>A3</td><td>One comment agrees with itself (space with shape, name with the engine's table), and the static
+check that a value of one declared kind is not passed where another is due.</td>
+<td>Tests. The first was prototyped: 0 violations in 236 comments then.</td></tr>
+<tr><td>A4</td><td>Laws from the comments: for a function whose comments declare spaces, the test moves each argument
+by its space's law and checks the result moves by its own.</td>
+<td>104 functions declare a space today. How much of the hand-written laws this can take over is the first thing to
+find out.</td></tr>
+<tr><td>A5</td><td>The engine's step strings read against the leg table.</td>
+<td>About 90 strings, 274 rows of the graph. The old prototype typed 184 rows before it met names it did not
+know.</td></tr>
+</tbody>
+</table>
+
+<p><strong>Part B: bodies are converted.</strong> Wrong answers and numpy errors become refusals; some messages
+change.</p>
+<table>
+<thead><tr><th>Stage</th><th>What</th><th>Size, as far as known</th></tr></thead>
+<tbody>
+<tr><td>B1</td><td><code>contract</code> made exact, if you decide so.</td><td>37 strings to mark or repair.</td></tr>
+<tr><td>B2</td><td>Each object stated once: the 15 <code>validate</code> methods, the frontend's helpers for "same
+stack", "same frame structure" and "at this point", and the backend's restatements of the same facts.</td>
+<td>About 350 lines of checking in <code>validate</code> alone become a few lines per class.</td></tr>
+<tr><td>B3</td><td>The backend, a family at a time: <code>base</code>; ragged <code>algebra</code>; its uniform
+twins; the sampling wrappers, jets, packing and data preparation; <code>optimization</code>. In each function: the
+opening parse where judged; the comments put in canonical form; validating and size-reading helpers removed; a space
+added where the conventions give one.</td>
+<td>492 public backend functions, 362 with an array argument; private ones by principle 4. The library has 1,698
+functions with parameters.</td></tr>
+<tr><td>B4</td><td>The engine's entry, last. Its hand-written readers become parses where the language can say it;
+its table supplies the patterns of its variables.</td>
+<td>215 checking lines today. Graded boundary messages will later rebuild its boundary arguments.</td></tr>
+</tbody>
+</table>
+<p>Eight of the 49 open findings are closed along the way, in B1 to B3.</p>
+
+<h2 id="risks">6. Risks, and what contains each</h2>
+<table>
+<thead><tr><th>Risk</th><th>What contains it</th></tr></thead>
+<tbody>
+<tr><td>A long conversion meets functions that accept something other than their comment says.</td>
+<td>A2 finds them all before any body is touched. Each becomes a decision made once, not a surprise mid-family.</td></tr>
+<tr><td>A parse refuses an input that works today. Known cases: weights of stack <code>()</code> on a stacked
+train; tangents with <code>K=(1,)</code> against <code>K=(3,)</code>; an entries index given as nested
+lists.</td>
+<td>Each is listed by A2 and decided: mark it in the pattern, or let it become a refusal.</td></tr>
+<tr><td>The language grows past "each case in a line".</td>
+<td>The additions in section 4 are forms the comments already write. A stop rule for the build: a function whose
+inputs the language cannot state is brought back to you, not worked around.</td></tr>
+<tr><td>The law tests give false comfort.</td>
+<td>They are homogeneity tests: necessary, not sufficient, as their own page says. The dense oracles stay the
+primary tests.</td></tr>
+<tr><td>Coming work moves what was converted: the default environment of a leg, graded boundary messages, packed
+tensors, Part 2's changes to the step strings.</td>
+<td>What moves is patterns and comments, a line each, and A5's reader of the strings. The machinery does not. The
+engine's entry goes last for this reason.</td></tr>
+<tr><td>Cost in eager loops on small arrays.</td>
+<td>A parse costs by the number of arrays, not their sizes, and repeated shapes come from a cache. Step functions
+that are one contraction get no call. Measured after B2.</td></tr>
+<tr><td>490 test assertions depend on message text.</td>
+<td>Re-pinned a family at a time, to the function's and the argument's names.</td></tr>
+</tbody>
+</table>
+
+<h2 id="decisions">7. Decisions for you</h2>
+<table>
+<thead><tr><th>#</th><th>Question</th><th>What I would do</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td>1</td>
+<td><strong>Should <code>contract</code> refuse a size of 1 against another size on a labelled axis?</strong> Today
+it broadcasts, as numpy's einsum does. Principle 4 lets a contraction string stand as a function's parse, which
+holds only if the string is exact.</td>
+<td>Yes, exact by default, with the mark <code>~</code> of your ruling 12 where a size of 1 is meant. In a full run
+of the suite, 37 of about 1,500 strings rely on it. 25 are the engine's steps, on purpose: an open leg runs as extra
+sample axes and the input leaves carry those axes at size 1. Marking that operand <code>~W</code> makes the reliance
+visible. The other 12 are in the padded-frame builder, where a size of 1 meets a size of 0; that looks unintended
+and I would look at it first.</td>
+<td>Leave <code>contract</code> as it is. Then functions whose bodies are contraction strings need a parse call of
+their own to be safe, the per-site step functions among them.</td>
+<td>Low. Loosening it later breaks no caller.</td></tr>
+<tr><td>2</td>
+<td><strong>Do alternatives, a string value and <code>None</code> enter the language?</strong> They are what a
+boundary argument is, and 280 functions take one.</td>
+<td>Yes. 146 comments already write alternatives with a bar, so the reader has to read them in any case. In a call,
+the parse returns which alternative was given, and "this leg is open or of size 1" is then one line on the
+result.</td>
+<td>Keep boundary arguments in their three helper functions, outside the parse. Then part of the input seam of 280
+functions is not in the parse, and their comments are not checked.</td>
+<td>Medium once functions are converted: each boundary pattern would be rewritten.</td></tr>
+<tr><td>3</td>
+<td><strong>What does a parse return for a uniform object?</strong> Its shapes give padded widths; the true ranks
+and leg sizes are counts of mask values.</td>
+<td>In this arc: the container (<code>d</code>, the stacks, the padded widths, the masks' shapes). True sizes keep
+coming from the existing mask helpers, which already return what they read. Masks are host arrays today, so a
+pattern could read their values; but Part 2's idea of traced masks would take that away, and the two should be
+settled together.</td>
+<td>Let a pattern bind true sizes from mask values now. A uniform parse is then as informative as a ragged one, and
+is tied to masks staying host arrays.</td>
+<td>Low to add later; high to remove once bodies rely on it.</td></tr>
+<tr><td>4</td>
+<td><strong>How is a per-mode size written in a converted comment?</strong> Three spellings are in use:
+<code>Ni</code>, <code>r(i+1)</code> (542 comments); <code>N[i]</code>, <code>rR[i+1]</code> (148 lines, the
+redesign's files); <code>r0</code>, <code>rd</code> for the ends (about 430).</td>
+<td>A lean: brackets. <code>r[i+1]</code> is what the solved value is in Python, it cannot be misread, and the ends
+<code>r[0]</code>, <code>r[d]</code> fall under the same rule. The reader accepts the glued forms too, so unconverted
+files still parse. A comment is rewritten when its function is converted, and in no separate sweep.</td>
+<td>The glued form as canonical (your ruling of 12-03). Shorter; needs a rule for telling a glued index from a
+name.</td>
+<td>Low while the reader accepts both.</td></tr>
+<tr><td>5</td>
+<td><strong>Does the <code>typ.Any</code> audit open the arc?</strong> 234 lines outside the dense reference; 108
+are in the backend optimizers, on arguments known only by what they can do (a geometry, an oracle, a batch).</td>
+<td>No. Settling those means settling what a geometry and an oracle must provide, which is the standing question in
+<code>dev/OPEN_QUESTION_extension_surface.md</code> and work for a session with you. Nothing in the arc waits on it,
+and A2 produces the reasoned list as a by-product.</td>
+<td>The audit first, as ruled on 12-03.</td>
+<td>None.</td></tr>
+<tr><td>6</td>
+<td><strong>Functions split by kind.</strong> The simplification arc left this here: could one function serve
+<code>probe</code>, <code>apply</code> and <code>entries</code> where the computation is the same?</td>
+<td>Keep the split. The space is the same across kinds (<code>Y*</code>), but its shape is not, so one function
+would have a shape that depends on something other than its arguments' shapes. Comments of the form
+<code>probe: | apply: | entries:</code> stay where code is kind-generic by design (96 comments, 83 in the dense
+reference).</td>
+<td>A variable over forms in the language, as the <code>RaggedOrPacked</code> annotation is for ragged and
+packed.</td>
+<td>None now; high once functions have been merged.</td></tr>
+</tbody>
+</table>
+
+<h3>Smaller calls I would make myself; say so if you would not</h3>
+<table>
+<thead><tr><th>Call</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td>The output seam is checked in the test mode (A2), not parsed on every call.</td>
+<td>The function made that value itself; checking it against its own comment is a test's job.</td></tr>
+<tr><td>Part A before Part B, with a check-in between; the engine's entry last.</td><td>Section 6.</td></tr>
+<tr><td>Refusals in the redesign's form: <code>who: what is wrong, with the sizes. The way out.</code> A disagreement
+between two arguments shows both. A short contributor page says so.</td>
+<td>With every level parsing, the outermost function refuses first, in the caller's terms. The parameters that only
+carry a caller's name into a message (150 functions) can then go, case by case.</td></tr>
+<tr><td>The parser's cache evicts.</td>
+<td>The prototype's stops taking entries at 4,096 shapes and is slow from then on.</td></tr>
+<tr><td>In <code>algebra</code>, a space is added to a coordinate argument when its function is converted, and in no
+separate sweep.</td><td>Principle 6.</td></tr>
+</tbody>
+</table>
+
+<h2 id="evidence">8. Evidence</h2>
+<table>
+<thead><tr><th>Source</th><th>What it covers</th></tr></thead>
+<tbody>
+<tr><td><a href="fresh_look_2026-12-14_r1.html">first draft</a></td><td>The slice-by-slice reading of the 12-03
+plan, and the table of what in it does not hold up. Its proposal is superseded by this page.</td></tr>
+<tr><td><a href="fresh_look_2026-12-14_detail.html">second page</a></td><td>Your eighteen rulings of 12-03 one by
+one, updated; things noticed and left alone.</td></tr>
+<tr><td><a href="scouting_2026-12-14/1_signature_comment_corpus.md">scouting/1</a> to
+<a href="scouting_2026-12-14/4_engine_duality_coming_work.md">4</a></td>
+<td>The comment corpus; checking code today and the mistakes replayed; the prototype against today's objects; the
+engine's tables, duality in the classes, coming work.</td></tr>
+<tr><td><a href="scouting_2026-12-14/5_contract_size_one_probe.md">scouting/5</a></td>
+<td>Which <code>contract</code> strings rely on a size of 1.</td></tr>
+</tbody>
+</table>
+<p>Not yet looked at: how much of the hand-written laws in <code>tests/_typing_laws.py</code> can be derived from
+comments (A4); the running cost of the test mode (A2); any jax path, since all scouting ran on numpy.</p>
+
+</main>
+</body>
+</html>

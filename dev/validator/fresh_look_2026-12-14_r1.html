@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The matcher arc: a fresh look</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+.keep { color: #1d6b2c; font-weight: 600; }
+.revise { color: #9a5b00; font-weight: 600; }
+.done { color: #555; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>The matcher arc: a fresh look</h1>
+<p class="meta">For Nick. 2026-12-14. What the arc is for, how the plan of 2026-12-03 holds up against the library
+as it is today, and what I would change. Nothing was built and no file of the library was touched.</p>
+
+<p class="ask"><strong>What I need from you:</strong> the seven decisions in the table near the end. The sections
+before it are the reasoning. Once we have talked them through, I write the consolidated plan.</p>
+
+<nav>
+<a href="#purpose">Purpose</a>
+<a href="#plan">The plan today</a>
+<a href="#unclear">What does not hold up</a>
+<a href="#principles">First principles</a>
+<a href="#arc">The arc I would build</a>
+<a href="#language">The language</a>
+<a href="#decisions">Decisions</a>
+<a href="#evidence">Evidence</a>
+</nav>
+
+<h2>Summary</h2>
+<p>The core of the plan holds. The shape comments are already a small formal language, and one function that matches
+arguments against it says in a line what a <code>validate</code> method writes in fifty: I checked this again on
+today's classes, with the same verdicts on 31 inputs. Four things around that core have moved since the plan was
+written.</p>
+<ul>
+<li>The part of the hand-written checking that a shape pattern can replace is about 8% of body lines, not the 19% the
+plan leaned on.</li>
+<li>The language cannot say three things the library now does everywhere: boundary arguments, open legs, and anything
+on the uniform layer whose true size lives in a mask.</li>
+<li>Most of the duality slice was built on 2026-12-08, and tangent against cotangent is now a class distinction.</li>
+<li>Work that is planned next (the default environment, graded boundary messages, packed tensors) would redo parts of
+a rollout to every public function.</li>
+</ul>
+<p>So I would build a smaller arc: the matcher; the test mode that checks every comment against the values that flow;
+each object's shape stated once; and entry checks on the ragged functions that take the library's objects. I would add
+one thing the plan does not have, strictness in the primitives every computation passes through, and take three things
+out: the duality lints, the <code>typ.Any</code> audit, and the rewrite of about 2,000 comments.</p>
+
+<h2 id="purpose">1. What the arc is for</h2>
+<p>In this library the trailing comment on an argument is its type: the part Python's annotations cannot express.
+No tool reads those comments. The arc gives that type system a checker. Two words first. A <em>shape pattern</em> is
+a comment's shape made formal, such as <code>len=d, elm_shape=C+(r[i], n[i], r[i+1])</code>. The <em>matcher</em> is
+one function, <code>match_shapes</code>, that takes arguments with their patterns and either finds one value for every
+name in them (<code>d</code>, <code>C</code>, each <code>n[i]</code>) or raises, naming the arguments that disagree.</p>
+
+<table>
+<thead><tr><th>Aim</th><th>In plain words</th><th>Where it stands today (measured on the current tree)</th></tr></thead>
+<tbody>
+<tr><td>Refuse what does not fit, and name the argument</td>
+<td>Someone working on raw <code>.data</code> tuples who passes cores that do not fit gets a message about their
+argument, not a wrong number or a numpy error from ten calls down.</td>
+<td>Of 56 recorded mistakes on raw tuples: 3 return a wrong answer silently, 22 fail with an opaque error, 8 with a
+weak one, 17 with a good message. Of 25 mistakes natural to the new objects: 2 silently wrong, 3 silent broadcasts,
+10 opaque, 8 good (all eight are the redesign's checks on boundary legs and seams).</td></tr>
+<tr><td>Keep the comments true</td>
+<td>A machine checks that each comment, returns included, describes the values that actually flow.</td>
+<td>5,832 signature comments, 2,828 with a shape. Fourteen false comments on the SVD functions are an open finding.
+Three spellings of a per-mode size are now in use.</td></tr>
+<tr><td>State each shape fact once</td>
+<td>"A frame's four families fit" is written in one place and used by everything that needs it.</td>
+<td>That fact is written in 5 places; "coordinates fill a frame's holes" in 4; "a T3's cores fit" a second time in
+the corewise classes. Inside the engine, the shape of <code>mu</code> is stated five times in three spellings.</td></tr>
+<tr><td>Shorter bodies</td>
+<td>Less checking code written by hand.</td>
+<td>About 1,140 lines state a relation between shapes. The 15 <code>validate</code> methods are 313 of them, all
+inline.</td></tr>
+<tr><td>Vector against covector</td>
+<td>Catch a covector passed where a vector is due. No shape can show this, so it is a check of declarations.</td>
+<td>Largely built since the plan (section 3, row 9).</td></tr>
+</tbody>
+</table>
+
+<p>The plan had a sixth aim, "the body stops re-deriving sizes, because the match returns them". The code does not
+support it as an aim: no <code>contract</code> call in the library passes <code>len_W=</code> or its siblings,
+<code>GroupLengths</code> is built in one place, and at most half of the 1,295 places that read a size read it from
+an argument of a public function. It is a convenience where it happens to apply.</p>
+
+<h2 id="plan">2. The plan of 2026-12-03, slice by slice</h2>
+<table>
+<thead><tr><th>Slice</th><th>What it was</th><th>What I found</th><th>What I would do</th></tr></thead>
+<tbody>
+<tr><td>V0</td><td>The <code>typ.Any</code> audit opens the arc.</td>
+<td>234 lines outside the dense reference; 108 are in one file, the backend optimizers, where the arguments are
+objects known only by what they can do (a geometry, a batch, an oracle, a regularizer).</td>
+<td>Take it out of the arc (decision 6).</td></tr>
+<tr><td>V1</td><td>The matcher module: parser, matcher, named patterns.</td>
+<td>The prototype still works. Its patterns for the ragged objects fit the redesigned classes unchanged, with
+"variations" renamed.</td>
+<td>Build it, a little smaller (section 5).</td></tr>
+<tr><td>V2</td><td>The comment grammar, and a lint that every comment parses.</td>
+<td>19% of the shape comments parse as written.</td>
+<td>Build it, with a grammar that reads what is written (decision 3).</td></tr>
+<tr><td>V3</td><td>Rewrite the comments to the grammar.</td>
+<td>Now 1,316 by rule and 685 by hand (was 1,065 and 470).</td>
+<td>No mass rewrite (decision 3).</td></tr>
+<tr><td>V4</td><td>The frontend's <code>validate</code> methods on patterns.</td>
+<td>15 methods, 313 lines. <code>TuckerTensorTrain</code> goes from 48 lines to 3, <code>T3Tangent</code> from 108
+to 1, <code>UniformTuckerTensorTrain</code> from 30 to 3, same verdicts.</td>
+<td>Build it, and include the other places that restate the same facts.</td></tr>
+<tr><td>V5</td><td>Every public backend function calls the matcher.</td>
+<td>492 functions now (was 440): 156 ragged and 132 uniform in <code>algebra</code>, 91 in <code>sampling</code>, 59 in
+<code>base</code>, 38 in the dense reference.</td>
+<td>Narrow it, with a list that may only shrink (decision 1).</td></tr>
+<tr><td>V6</td><td>Signature-check mode: the test suite checks every comment against the values that flow.</td>
+<td>Not built. It is the only part that checks return comments.</td>
+<td>Build it, and before V5: it is the evidence for what each function accepts today.</td></tr>
+<tr><td>V7</td><td>The duality lints, the arrow table, the arrow convention in the docs.</td>
+<td>The arrow table, the convention on the docs page and five tests were added on 2026-12-08. The seed route is built
+in all 18 wrappers.</td>
+<td>Drop it from the arc (decision 5).</td></tr>
+</tbody>
+</table>
+
+<h2 id="unclear">3. What does not hold up, or is unclear</h2>
+<table>
+<thead><tr><th>#</th><th>The plan says</th><th>What I found</th><th>What follows</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Checking is 19% of body lines, and the matcher replaces it.</td>
+<td>20.9% today. Split by kind: 7.7% states a relation between shapes; 5.8% checks a container, a layer or a class,
+often with the fix in the message ("pack them once with <code>packing.pack_vectors(ww, N=6)</code>"); the rest is
+numerical checks, options and sharing.</td>
+<td>The saving is real and under half the claim. It sits in the <code>validate</code> methods and the packing
+checkers.</td></tr>
+<tr><td>2</td><td>It closes the silent wrong answers.</td>
+<td>Of the 49 open findings, a shape check at a function's entry closes 8; a plain type check closes 5 more; 32 are
+about values, defaults or documents. None of the redesign's own nineteen is a shape mistake.</td>
+<td>The matcher's effect is mainly on opaque errors. It does not replace the bug-fix block.</td></tr>
+<tr><td>3</td><td>(Not in the plan.) Boundary arguments.</td>
+<td>280 functions take <code>left_boundary</code>. Its value is <code>'ones'</code>, <code>None</code>, or a vector
+with stack <code>()</code>, <code>C</code>, <code>W+C</code> or <code>K+C</code> depending on the function. The
+language has no string value and no alternatives. Three small helper functions check these today.</td>
+<td>They stay helper functions. The language should not grow to hold them.</td></tr>
+<tr><td>4</td><td>The first and last bond are <code>r0</code> and <code>rd</code>.</td>
+<td>Inside a T3's own pattern this works at any leg size. In any other argument, <code>r0</code> is a new name tied to
+nothing: a value with an open leg of size 2 matched a T3 whose leg is 3. And <code>[(r0,)]</code>, a leg present
+only when open, is in 90 comments and does not parse.</td>
+<td>Two small additions to the language (section 6).</td></tr>
+<tr><td>5</td><td>Uniform objects have patterns too.</td>
+<td>They match, and every size solved is a padded width. The true sizes are counts of mask values. A closing vector
+has its leg's true length, so the pattern accepts the vector the library refuses and refuses the one it takes.</td>
+<td>On the uniform layer a match checks the container and no more. That is what the uniform <code>validate</code>
+methods check today.</td></tr>
+<tr><td>6</td><td>One pattern per argument.</td>
+<td>Many functions choose between shapes in Python: ragged or uniform in one function (25 comments), the three kinds,
+a frame or a corewise point, optional tuples. The engine's entry has 12 combinations.</td>
+<td>The function picks the pattern; the matcher does not guess. This limits what a match at the engine's entry
+would save.</td></tr>
+<tr><td>7</td><td>The engine's entry becomes matches.</td>
+<td>The engine already has a table with the shape of each of its 40 variables, a hand-written record of the call's
+sizes, and a table-driven check of held variables. Its other inputs are checked by hand beside the table.</td>
+<td>A match there is a further statement of facts the engine declares, in the place most about to change
+(row 10).</td></tr>
+<tr><td>8</td><td>The pattern is written twice, in the comment and in the call, and a lint proves they agree.</td>
+<td>That lint needs the named patterns resolved from source, and two helper methods that exist only for it.</td>
+<td>I would defer the lint: signature-check mode tests the comment and the call against the same values.</td></tr>
+<tr><td>9</td><td>Duality is linted in the arc.</td>
+<td>Tangent against cotangent is now a pair of classes, refused in every mode, in both layers. The arrow table and
+convention exist and are tested numerically. What no class or test sees: the data side, where a
+<code>c</code> and a <code>z</code> are both plain arrays (<code>frame.apply_transpose(ww, v.apply(ww))</code> is
+accepted); and everything on raw tuples.</td>
+<td>What is left is either Part 2's planned "hard typing inside the engine", which is the same check, or a question
+about types that no lint settles.</td></tr>
+<tr><td>10</td><td>Signatures are settled after Part 1.</td>
+<td>Three planned pieces change them: the default environment of a leg (ones or open) changes the return shape of
+every function with boundary arguments; graded boundary messages rebuild the engine's boundary arguments; packed
+tensors change the packed form of per-mode data.</td>
+<td>Entry checks on objects are safe to build now. Return comments of boundary functions and the engine's entry
+are not.</td></tr>
+<tr><td>11</td><td>Refusal messages are generated in one form.</td>
+<td>490 test assertions depend on message text, nearly all on a keyword from the middle of a sentence. Three message
+styles coexist. No contributor page says how a refusal is worded. 150 functions carry a parameter whose only use is
+to name something in a message.</td>
+<td>The arc needs one stated form for refusals, and a rule for what tests pin.</td></tr>
+<tr><td>12</td><td>Per-mode sizes are written <code>Ni</code>, <code>r(i+1)</code>.</td>
+<td>The redesign's files write <code>N[i]</code>, <code>rR[i+1]</code> (148 lines in 13 files); the older ones the
+glued form (542 comments); the ends are <code>r0</code>, <code>rd</code> (about 430).</td>
+<td>Decision 4.</td></tr>
+<tr><td>13</td><td>The matcher shares its solver with <code>contract</code>.</td>
+<td>The two want opposite things when the shapes do not pin a split: <code>contract</code> raises, the matcher must
+carry on with the block unsplit. What is common is twenty-five lines of elimination.</td>
+<td>Keep them apart for now.</td></tr>
+</tbody>
+</table>
+
+<h2 id="principles">4. From first principles: where a structural check can live</h2>
+<p>A structural mistake is arrays that do not fit each other. There are three places to stop one, and the plan uses
+only the first two.</p>
+
+<figure>
+<svg viewBox="0 0 900 150" width="100%" role="img" aria-label="A call passes through three places where a structural check can live">
+  <style>
+    .b { fill: #f0f0ea; stroke: #8a8a80; }
+    .n { fill: #fff7dc; stroke: #c9b458; }
+    text { font: 14px system-ui, sans-serif; fill: #1c1c1c; }
+    .s { font-size: 12px; fill: #555; }
+  </style>
+  <rect class="b" x="10" y="30" width="240" height="80" rx="6"/>
+  <text x="130" y="60" text-anchor="middle">A frontend object is built</text>
+  <text class="s" x="130" y="82" text-anchor="middle">validate: these arrays fit together</text>
+  <rect class="b" x="330" y="30" width="240" height="80" rx="6"/>
+  <text x="450" y="60" text-anchor="middle">A function is entered</text>
+  <text class="s" x="450" y="82" text-anchor="middle">these arguments fit each other</text>
+  <rect class="n" x="650" y="30" width="240" height="80" rx="6"/>
+  <text x="770" y="60" text-anchor="middle">A primitive runs</text>
+  <text class="s" x="770" y="82" text-anchor="middle">contract, ragged_scan, zip, einsum</text>
+  <path d="M250 70 H326" stroke="#555" stroke-width="1.5" marker-end="url(#a)"/>
+  <path d="M570 70 H646" stroke="#555" stroke-width="1.5" marker-end="url(#a)"/>
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#555"/></marker></defs>
+  <text class="s" x="130" y="130" text-anchor="middle">raw-tuple users skip this</text>
+  <text class="s" x="450" y="130" text-anchor="middle">the matcher's place</text>
+  <text class="s" x="770" y="130" text-anchor="middle">every computation passes here</text>
+</svg>
+<figcaption>A check at the third place covers public and private functions alike and needs no call sites. Its message
+can only speak of the primitive, not of the caller's argument.</figcaption>
+</figure>
+
+<table>
+<thead><tr><th>Place</th><th>What it stops</th><th>The message</th><th>Today</th></tr></thead>
+<tbody>
+<tr><td>Building a frontend object</td><td>Arrays of one object that do not fit.</td><td>Names the class and the
+part.</td><td>15 <code>validate</code> methods, thorough. Raw-tuple users never reach them.</td></tr>
+<tr><td>Entering a function</td><td>Arguments that do not fit each other, including arguments the first contraction
+never touches.</td><td>Names the function and the argument. This is where a good message comes from.</td>
+<td>The redesign's boundary preconditions, done well. Almost nothing else in <code>algebra</code>.</td></tr>
+<tr><td>Inside a primitive</td><td>The silent cases: a size of 1 where a size of <code>n</code> is meant, and two
+sequences of different lengths.</td><td>Names the primitive only.</td>
+<td><code>ragged_scan</code> and <code>ragged_map</code> refuse unequal lengths. That one
+rule closed one of the four known truncations with no check added to any function. <code>contract</code> still
+accepts a size of 1 against any size.</td></tr>
+</tbody>
+</table>
+
+<pre><code>contract('Wab,Wbc-&gt;Wac', A, B)        # A has W=(7,), B has W=(1,): returns shape (7, 2, 4), no error
+t3_add(x, y)                          # d=3 and d=2: returns a T3 with 2 cores
+tv_to_dense(frame, (V[:2], H))        # a short V: the third Tucker term is dropped, off by 32
+apply.t3_apply((B, G), ww)            # G[1]'s left rank is 1, G[0]'s right rank is 2: returns numbers</code></pre>
+<p>All four run today on raw tuples. The first and last are a size of 1 broadcast by einsum; the middle two are a
+<code>zip</code> that stops at the shorter sequence.</p>
+
+<p>The two kinds of protection are different in kind. "No structural mistake returns a number" is a guarantee, and
+the cheapest place to give it is the primitives. "The message names your argument" is quality, and only an entry
+check gives it. The plan asks the entry checks to do both jobs, which is why it needs all 492 functions. With the
+primitives strict, the entry checks can go where messages matter most, and the rest can follow without urgency.</p>
+<p>I measured how much the library leans on the size-1 case, by running the whole suite once with a test-time counter
+around <code>contract</code>: of 7.8 million calls from about 1,500 distinct strings, 37 strings ever met a size of 1
+against another size, in two places (decision 2).</p>
+
+<h2 id="arc">5. The arc I would build</h2>
+<table>
+<thead><tr><th>Step</th><th>What</th><th>Size</th><th>What a user sees change</th></tr></thead>
+<tbody>
+<tr><td>1. The matcher</td>
+<td>One module, <code>backend/base/shape_patterns.py</code>: the parser, <code>match_shapes</code>, and a named
+pattern for each object (a T3, a frame, coordinates, centers, corewise vectors, the weights, input jets, an index,
+the uniform containers). Public. No call sites yet.</td>
+<td>About 500 lines and its tests. The fourth interpreter: this page is the proposal the project guide asks for.</td>
+<td>Nothing.</td></tr>
+<tr><td>2. Comments checked in tests</td>
+<td>Signature-check mode: under a test-time switch, each public function is wrapped so that its arguments and its
+returns are matched against its own comments while the ordinary suite runs. With it, a lint that keeps a count per
+file of comments that have a shape and do not parse; the count may only go down.</td>
+<td>Tests and one tool. Its running cost is unknown until built: it decides CI or release gate.</td>
+<td>Nothing. It reports every comment that is false of a value the suite passes, and it shows, function by
+function, whether a pattern would refuse something that works today.</td></tr>
+<tr><td>3. Each object stated once</td>
+<td>The 15 <code>validate</code> methods, the two <code>_check_coordinates</code>, and the backend's restatements
+of the same facts (the padded-frame builders, the geometry's frame check) use the named patterns.</td>
+<td>About 350 lines of checking become a few lines per class.</td>
+<td>Frontend refusals change wording; same verdicts.</td></tr>
+<tr><td>4. Ragged entry checks</td>
+<td>The public ragged functions whose arguments are the library's objects on raw tuples match them at entry:
+roughly 100 of <code>algebra</code>'s 156 ragged functions (counted by argument names), and the <code>t3_</code> and <code>tv_</code> sampling
+wrappers (which closes the engine's one hole, a point whose cores do not chain). A test holds the list of public
+functions not yet covered, each with a reason, and fails if the list grows.</td>
+<td>One line per function, a refusal test per family.</td>
+<td>On raw tuples, opaque errors and the remaining silent answers become refusals that name the argument.</td></tr>
+<tr><td>5. Strict primitives</td>
+<td>If you agree (decision 2): <code>contract</code> refuses a size of 1 against another size on a labelled axis
+unless the string marks it; sequences of unequal length are refused where they are zipped.</td>
+<td>Small in <code>contract</code>. The 105 <code>zip</code> calls in <code>algebra</code> need a look each.</td>
+<td>A wrong answer becomes an error, in private code too.</td></tr>
+</tbody>
+</table>
+
+<p><strong>Left out of the arc:</strong> the <code>typ.Any</code> audit; the duality lints; the engine's entry; the
+uniform backend functions beyond what step 3 gives them (they go on step 4's list); any mass rewrite of comments.
+Eight of the open findings are closed by steps 3 to 5 and would be done here, not by hand in the bug-fix block
+first.</p>
+
+<h2 id="language">6. The language: what fits, what to add, what to keep out</h2>
+<p>The principle I would hold to: <strong>the matcher is for what the comment notation already says in a line.
+Whatever takes a paragraph stays a named helper function.</strong> An interpreter earns its place by stating each
+case in a line; where it cannot, a plain function is easier to read than a bigger language.</p>
+
+<table>
+<thead><tr><th></th><th>What</th><th>Example</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td>Fits today</td><td>Every ragged object; the tie between a frame and what sits in its slots; the stacks
+<code>W</code>, <code>K</code>, <code>C</code>; a size of 1 allowed on a named stack.</td>
+<td><code>H: len=d, elm_shape=K+C+(rL[i], nD[i], rR[i+1])</code></td>
+<td>Checked by matching real instances with all sizes distinct, and by refusing a wrong one for each.</td></tr>
+<tr><td>Add</td><td>A member of a per-mode family at a fixed position.</td>
+<td><code>shape=C+(r[0],)</code> for a closing vector</td>
+<td>So that the leg in another argument is the T3's leg and not a new name.</td></tr>
+<tr><td>Add</td><td>A term that may be absent.</td>
+<td><code>shape=C+[(r[0],)]+(N[0],...,N[d-1])+[(r[d],)]</code></td>
+<td>90 comments write an open leg this way. In a call the function says whether the leg is there; in the test
+mode both readings are tried.</td></tr>
+<tr><td>Add</td><td>Alternatives in a comment.</td>
+<td><code>(r[0],) | C+(r[0],) | W+C+(r[0],)</code></td>
+<td>146 comments write them. For checking comments in tests only; a call passes one pattern.</td></tr>
+<tr><td>Keep out</td><td>String values and "one of these three kinds of thing".</td>
+<td><code>'ones' | None | array</code></td>
+<td>A boundary argument is not a shape. The helpers that check it stay.</td></tr>
+<tr><td>Keep out</td><td>Anything read from mask values.</td>
+<td>a uniform leg's true length</td>
+<td>The matcher reads shapes only, so it runs once under <code>jit</code>. The uniform helpers stay.</td></tr>
+<tr><td>Keep out</td><td>A shape chosen by a string argument.</td>
+<td><code>Z[kind]</code></td>
+<td>Decision 7.</td></tr>
+<tr><td>Already out</td><td>numpy-style broadcasting; the anonymous <code>...</code>.</td><td></td>
+<td>Your ruling 12 stands.</td></tr>
+</tbody>
+</table>
+
+<p>What a converted function looks like. The comments stay spelled out, as you ruled; the body names the
+patterns.</p>
+<pre><code>def t3_inner_product(
+        x:  typ.Tuple,   # (tucker_cores, tt_cores), elm_shapes C+(nx[i],N[i]), C+(rx[i],nx[i],rx[i+1])
+        y:  typ.Tuple,   # (tucker_cores, tt_cores), elm_shapes C+(ny[i],N[i]), C+(ry[i],ny[i],ry[i+1])
+        ...
+) -&gt; NDArray:            # shape=C
+    match_shapes('t3_inner_product', x=(x, T3.renamed(n='nx', r='rx')), y=(y, T3.renamed(n='ny', r='ry')))</code></pre>
+<p>The two operands share <code>d</code>, <code>C</code> and every <code>N[i]</code>, and nothing else: that is the
+function's precondition, in one line. A refusal reads:</p>
+<pre><code>t3_inner_product: y.tucker_cores[1] and x.tucker_cores[1] disagree on N[1].
+    y.tucker_cores[1]  has shape (2, 5, 1)  so N[1] = 1   [len=d, elm_shape=C+(nyi,Ni)]
+    x.tucker_cores[1]  has shape (2, 4, 9)  so N[1] = 9   [len=d, elm_shape=C+(nxi,Ni)]</code></pre>
+<p>That is the prototype's message on a real pair of tensors, run today. On the same pair the library returns two
+numbers.</p>
+
+<h2 id="decisions">7. Decisions for you</h2>
+<p>Each of your eighteen rulings of 2026-12-03, with whether I would keep it, is on the <a href="fresh_look_2026-12-14_detail.html">second page</a>. The ones I would revise are all here.</p>
+<table>
+<thead><tr><th>#</th><th>Question</th><th>What I would do</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td>1</td>
+<td><strong>Which backend functions check their arguments at entry in this arc?</strong></td>
+<td>The public ragged functions that take the library's objects on raw tuples (step 4 above), with a test-held list
+of the public functions not yet covered. "Every public function" stays the direction; this arc does not have to
+arrive there.</td>
+<td>All 492 now, as ruled on 12-03. For: one rule, no judgement about which. Against: the 132 uniform functions get
+a container check only; most of <code>base</code>'s 59 functions take single arrays and have nothing relational to check; and the default
+environment, graded boundary messages and a possible rename of <code>fv_</code>, <code>tv_</code> would each touch
+many of them again.</td>
+<td>Low. Covering more functions later only adds lines.</td></tr>
+<tr><td>2</td>
+<td><strong>Should <code>contract</code> refuse a size of 1 against another size on a labelled axis?</strong> Today it
+broadcasts, as numpy's einsum does. Mathematically a repeated index means one dimension.</td>
+<td>Yes, exact by default, with the mark <code>~</code> of ruling 12 where a size of 1 is meant. Measured on the
+whole suite: 37 of about 1,500 strings ever rely on it. 25 are the engine's steps, on purpose: an open leg runs as
+extra sample axes, and the input leaves carry those axes at size 1 (the choice your note for Part 2 records as open).
+Marking that operand <code>~W</code> makes the reliance visible in the string. The other 12 are in the padded-frame
+builder, where a size of 1 meets a size of 0; that looks unintended, and I would look at it first. This changes an
+interpreter's language, so it is yours to decide. The 147 plain einsum lines in <code>algebra</code> are not reached
+by it; entry checks cover those functions.</td>
+<td>Leave <code>contract</code> as it is, and rely on entry checks alone. Private code and the uncovered functions then
+keep the silent case.</td>
+<td>Low. Loosening it again later breaks no caller.</td></tr>
+<tr><td>3</td>
+<td><strong>Does the grammar bend to the comments, or the comments to the grammar?</strong></td>
+<td>The parser finds the pattern inside the comment; words before and after it are the note. A name before a
+<code>+</code> is a group whatever it is called, so <code>stack_shape+(...)</code> parses. Then 913 of the 1,316
+"fixable by rule" comments parse with no edit. No mass rewrite: comments that have a shape and do not parse are
+counted per file, and the count may only go down.</td>
+<td>The plan's strict grammar, and rewriting about 2,000 comments in 50 files. For: one spelling everywhere, at once.
+Against: scripted comment edits have broken aligned columns before, and each rule's edits need your eye.</td>
+<td>Low. The grammar can be tightened later, a file at a time.</td></tr>
+<tr><td>4</td>
+<td><strong>How is a per-mode size written from now on?</strong> Three spellings are in use: <code>Ni</code>,
+<code>r(i+1)</code> (542 comments); <code>N[i]</code>, <code>rR[i+1]</code> (148 lines, the redesign's files);
+<code>r0</code>, <code>rd</code> for the ends (about 430).</td>
+<td>A lean: brackets. <code>r[i+1]</code> is what the solved value is in Python; it cannot be misread
+(<code>ni</code>: a name, or <code>n</code> at <code>i</code>?); and the end sizes <code>r[0]</code>, <code>r[d]</code>
+fall under the same rule. The parser reads the glued forms as the same thing, so nothing existing has to be
+rewritten.</td>
+<td>The glued form, as ruled on 12-03, with the 148 bracket lines changed back. Shorter to read; needs a rule
+for telling a glued index from a name.</td>
+<td>Low while the parser reads both.</td></tr>
+<tr><td>5</td>
+<td><strong>Do the duality lints stay in the arc?</strong></td>
+<td>No. Since the plan: tangent and cotangent are classes; the arrow table and convention are written and tested;
+the seed route is built. Two things are left. A static check of the engine's step strings is what Part 2's
+"hard typing inside the engine" plans to do at import, so building a lint now is building it twice. And the data
+side (a <code>c</code> against a <code>z</code>) is a question of whether those should be types, which I would
+raise with you separately.</td>
+<td>Revive the prototype lint. It refuses 90 of the engine's 274 rows for names it does not know, so it needs
+rebuilding, and Part 2 changes the strings it reads.</td>
+<td>None. It can be added at any time.</td></tr>
+<tr><td>6</td>
+<td><strong>Does the <code>typ.Any</code> audit open the arc?</strong></td>
+<td>No. Nearly half of what is left is in the backend optimizers, where settling an annotation means settling what a
+geometry, an oracle and a batch must provide. That is the standing question in
+<code>dev/OPEN_QUESTION_extension_surface.md</code>, and work for a session with you, not for independent work.
+Nothing in the arc waits on it. I can prepare the reasoned list as a by-product of step 2.</td>
+<td>V0 as ruled. For: one pass over the signatures. Against: it holds the arc behind a design question of another
+kind.</td>
+<td>None.</td></tr>
+<tr><td>7</td>
+<td><strong>Functions split by kind.</strong> The simplification arc left this to us: could one function serve
+<code>probe</code>, <code>apply</code> and <code>entries</code> where the computation is the same, if the shape
+language could say "the output has the input's type"?</td>
+<td>Keep the split. Saying it needs a variable that stands for "one of three shapes", which is a type that depends
+on something other than the arguments' shapes: what your rule on strict shape typing excludes. The
+<code>probe: | apply: | entries:</code> comments stay only where code is kind-generic by design (96 comments, 83 of
+them in the dense reference).</td>
+<td>Add a variable over forms to the language, as the <code>RaggedOrPacked</code> annotation is for ragged and
+packed. One more concept for every reader of a signature.</td>
+<td>None now; high once functions have been merged.</td></tr>
+</tbody>
+</table>
+
+<h3>Smaller calls I would make myself; say so if you would not</h3>
+<table>
+<thead><tr><th>Call</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>match_shapes</code> returns a plain read-only mapping (<code>s['C']</code>, <code>s['N']</code>). The
+plan's <code>lens()</code> and <code>group_lengths()</code> are dropped.</td>
+<td>Plain data. The two methods would have one caller between them, and there the value would be wrong: with a leg
+open, the engine runs the leg as extra sample axes, so its <code>W</code> is not the caller's.</td></tr>
+<tr><td>The matcher keeps its own elimination, apart from <code>contract</code>'s solver.</td>
+<td>Section 3, row 13.</td></tr>
+<tr><td>Refusals in the redesign's form: <code>who: what is wrong, with the sizes. The way out.</code> A disagreement
+between two arguments shows both. Tests pin the function's name and the argument's name, not the sentence. A short
+contributor page says so.</td>
+<td>Three styles coexist and no page states one.</td></tr>
+<tr><td>The matcher's cache evicts.</td>
+<td>The prototype's stops taking entries at 4,096 shapes; a long rank-adaptive run would then pay the slow path
+(about ten times a hand-written <code>validate</code>) on every call.</td></tr>
+<tr><td>The engine's entry is left as it is.</td>
+<td>Section 3, rows 7 and 10.</td></tr>
+</tbody>
+</table>
+
+<h2 id="evidence">8. Evidence, and what was not checked</h2>
+<table>
+<thead><tr><th>Source</th><th>What it covers</th></tr></thead>
+<tbody>
+<tr><td><a href="scouting_2026-12-14/1_signature_comment_corpus.md">scouting/1</a></td>
+<td>The comment corpus regenerated on today's tree: counts, the lint's rules, how the notation moved,
+<code>typ.Any</code>, the public surface.</td></tr>
+<tr><td><a href="scouting_2026-12-14/2_checking_code_today.md">scouting/2</a></td>
+<td>Checking code today: every <code>validate</code>, the helpers, the engine's entry, the 56 mistakes and 25 new
+ones replayed against the library, the 49 open findings, pinned messages.</td></tr>
+<tr><td><a href="scouting_2026-12-14/3_prototype_against_todays_objects.md">scouting/3</a></td>
+<td>The prototype against today's objects: a pattern for each, what the grammar cannot say, five functions before
+and after, what <code>contract</code> already checks, cost.</td></tr>
+<tr><td><a href="scouting_2026-12-14/4_engine_duality_coming_work.md">scouting/4</a></td>
+<td>Duality in the classes, the engine's own tables, the old lints rerun, the arrow convention, the seed route, and
+each piece of coming work with what it would redo.</td></tr>
+<tr><td><a href="scouting_2026-12-14/5_contract_size_one_probe.md">scouting/5</a></td>
+<td>The count of <code>contract</code> calls that rely on a size of 1, string by string, with the probe that made it.</td></tr>
+<tr><td><a href="fresh_look_2026-12-14_detail.html">second page</a></td><td>Your eighteen rulings one by one; things noticed along the way and left alone.</td></tr>
+<tr><td><a href="PLAN.md">PLAN.md</a>, <a href="DECISIONS.md">DECISIONS.md</a></td><td>The plan and rulings of 2026-12-03.</td></tr>
+</tbody>
+</table>
+<p>The scouts were four agents, read-only on the repository; the fifth measurement is mine. Their scripts were in a scratch folder that a reboot
+clears; the reports quote what was run. Not checked: any jax path (all runs were numpy); the cost of signature-check
+mode; how many of the 105 <code>zip</code> calls in <code>algebra</code> can meet unequal lengths. The counts by kind
+of check in section 3, row 1 come from a pattern over message texts and are good to a few points.</p>
+
+</main>
+</body>
+</html>

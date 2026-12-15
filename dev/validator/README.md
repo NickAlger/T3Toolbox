@@ -2,15 +2,27 @@
 
 _**Names:** written before the redesign of frames, tangents and geometries (built 2026-12-12 to 12-14). Where this page says "variations", `frame_variations_format`, `uniform_manifold`, `shared_geometry`, `T3Variations`, "carriers" or `project` on a geometry, read it through `../names_after_the_redesign.md`._
 
-A planning workspace (2026-12-03): a unified validator for the type information the signature comments carry.
-**Read `PLAN.md`, then `DECISIONS.md`.** Nothing here is library
-code, and nothing in `t3toolbox/`, `tests/` or `docs/` was changed by this work.
+The working notes of the matcher arc: one formal language for the type information the signature comments carry,
+a parser (`match_types`) that functions call on their arguments, and tests that keep the comments true. Nothing
+of it is built; nothing in `t3toolbox/`, `tests/` or `docs/` has been changed by this work.
 
-- `PLAN.md`: the plan (revision 2, carrying the maintainer's rulings). `PLAN_r1.md`: the first revision.
-- `DECISIONS.md`: the maintainer's rulings, in his words. `FOR_THE_REFACTOR.md`: what they ask of the graded-messages refactor.
-- `prototype/`: a working matcher (`shapespec.py`) and the runs the plan quotes.
-- `survey/`: the nine reports the plan is built on (A to I) and their data.
-- `tools/`, `experiments/`: the survey scripts, each with its saved output.
+**Read `STATUS.md` first** (where the arc stands and what is next), then `PLAN.md` (revision 3, approved by the
+maintainer on 2026-12-14) and `WORKED_EXAMPLES.md`. His brief of the plan is `plan_brief_2026-12-14.html`.
+
+- `PLAN.md`: the plan, for the orchestrator and the implementers. `WORKED_EXAMPLES.md`: ten functions walked
+  through with the maintainer.
+- `workshop_2026-12-14/`: `OUTCOMES.md`, the record of his decisions in that workshop; the two files of candidate
+  examples.
+- `scouting_2026-12-14/`: five reports on the library as it stood on 2026-12-14, and the probe behind the fifth.
+- `fresh_look_2026-12-14.html` (second draft; `_r1` the first; `_detail` the second page): the briefs that led to
+  the plan. The first draft's proposal, a sparing shape checker, was corrected by the maintainer.
+- `PLAN_2026-12-03.md`, `PLAN_r1.md`, `DECISIONS.md`, `FOR_THE_REFACTOR.md`: the plan of 2026-12-03 and its
+  rulings. Superseded as a plan; kept for the surveys and the reasoning. Several of those rulings stand (the plan's
+  section 11 says which).
+- `prototype/`: a working matcher of the older design (`shapespec.py`) and the duality lints' prototype; a
+  reference for the solver and the messages, not a base to patch.
+- `survey/`, `tools/`, `experiments/`: the surveys of 2026-12-03, their scripts and data. Their counts are of that
+  date.
 
 To rerun a demo: `PYTHONPATH=<repo root> <env python> dev/validator/prototype/demo_basic.py`.
 

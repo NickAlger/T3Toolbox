@@ -1,0 +1,158 @@
+# Workshop outcomes
+
+A running record of what the maintainer decided while walking through examples with the brief
+(`../fresh_look_2026-12-14.html`) as the guide. It feeds the plan document. Candidates are in the two
+`candidates_*.md` files beside this one. Firmness is recorded where he gave it.
+
+## Decisions on the brief's section 7 (2026-12-14)
+
+| # | Decision | Answer | Firmness |
+|---|---|---|---|
+| 1 | `contract` exact by default, `~` where a size of 1 is meant | agreed | lean |
+| 2 | alternatives, a string value and `None` in the language | agreed | lean |
+| 3 | what a parse returns for a uniform object | open: ragged or uniform is to be a dimension of the type; to be confirmed on a uniform example | |
+| 4 | per-mode sizes in brackets (`N[i]`, `r[i+1]`, `r[0]`, `r[d]`) in converted comments | agreed | firm |
+| 5 | the `typ.Any` audit is out of the arc | agreed | Claude's call |
+| 6 | functions stay split by kind | agreed | lean |
+
+The "smaller calls" of the brief: "seem reasonable".
+
+Also said: the matcher engine is public, for users' own code. A new name for `match_shapes` is wanted;
+`match_types` (with "type pattern", module `backend/base/type_patterns.py`) was proposed and not yet answered.
+A tuple-of-parts comment states its lengths (`each len=d`); the omission in 83 of 87 such comments is a habit.
+
+## Battery
+
+1 `t3_zeros`, 2 `left_svd`, 3 `nu_step`, 4 `tt_zipper_left_to_right`, 5 `tv_retract`, 6 `tv_to_dense`,
+7 `probe_data_metric`, 8 `tv_probe_transpose`, 9 `t3_to_ut3`, 10 `fv_require_legs_open_or_size_one`.
+Reserve: `t3svd`, `fv_concatenate`, `t3_absorb_weights`, `LeastSquaresBatch.take`, the engine's entry.
+
+## Example 1: `t3_zeros` (integer arguments that carry sizes)
+
+- **An integer argument gets a pattern matched against its value**, as an array's shape would be
+  (`value=...`). Agreed, "subject to updating if we encounter unforeseen problems". `given={...}` stays for values
+  that need arithmetic first (`F = order+1`).
+- **A whole family is written `(N[0],...,N[d-1])`**, a bond family `(r[0],...,r[d])`. Reason: easier for a reader who
+  does not know the notation; the length is the acknowledged cost. The last index states the length.
+- **Sequence in, tuple out**, where possible and within reason: the parse accepts any sequence of integers and
+  returns tuples, and the annotation is corrected to say `Sequence`.
+- The return comment's `rLi ... rR(i+1)` on `t3_zeros` and `t3_corewise_randn` is a comment bug (one family `r`).
+  No frame or tangent code calls these constructors; coordinates are made by `fv_coordinates_zeros` /
+  `fv_coordinates_randn` from explicit per-core shapes read off the frame by `fv_coordinate_shapes`.
+- Seen on the way: `fv_coordinates_zeros` takes a pair of sequences of integer tuples (`CoordinateShapes`); the
+  value form extends to it as `len=d, elm_value=(rL[i], nD[i], rR[i+1])`, beside `elm_shape=` for arrays.
+
+## Example 2: `left_svd` (one array over any leading axes)
+
+- **"Any leading axes" is the word `stack`** (a lean), not a letter: `shape=stack+(i, a, j)`. Reason: the length
+  hints that it is a different sort of thing from the named stacks, and that a named stack should be used where one
+  exists. The anonymous `...` stays out of the language.
+- **A size that no input determines may appear in a return** (the kept rank). It is bound by the returned values
+  and must agree among them. Agreed.
+- **A public one-array helper like this one parses**: the refusal names the argument and the axes it needs, and
+  the body wants the solved values. Not a rule: "I am not sure if it makes sense in general, especially if the case
+  is really trivial." Judged case by case.
+- **One-off conditions with complicated logic are stated in the comment's note and checked by hand**, not put in
+  the language ("I would lean against bloating the language with every kind of special case we come across").
+  Here: `rtol`/`atol` given requires no stack, which `truncated_svd` already refuses.
+- A size is named by its axis letter where that reads well (`stack+(i, a, j)`), since `ni` would read as a family
+  at `i`. Not everywhere: in the step functions `i` is also the site, and `(ra, n, rb)` stays.
+- The maintainer's remark on example 1: the `rL`/`rR` comment is seen as a bug once the comment language is formal.
+  Note for the plan: the test mode alone would not flag it (two return-only families match any chain); a static
+  check would, e.g. "an input binds a family that the return never uses, while the return uses families no input
+  binds".
+
+## Example 3: `nu_step` (a body that is one `jet_contract`)
+
+- **No matcher call**: the function calls `jet_contract` at once, and the string is its parse. **Its signature
+  comments stay** ("The signature comments are useful, however").
+- **A step's name and space are declared by the graph's rows**, not in the step's signature. Agreed.
+- **Jets.** The maintainer's reading, confirmed in `jet_contract`'s docstring: every operand whose term has `P`
+  has the same number of jet axes (`lens.P`); their sizes may differ per operand; the return's jet sizes are
+  `order + 1`. His principle: **"we parse and check as much as the mathematics allows."**
+- **`[K]` carries no information where `K` may simply be empty**: write `K`. Brackets are for a term whose
+  presence is decided by something other than its own value (a flag: `[W]` under `sum_over_samples`; a boundary:
+  `[(r[0],)]`).
+
+## Follow-up on example 3, and examples 4 and 5 (the zipper; `tv_retract`)
+
+- **Jets are forgetful**: a jet is a local Taylor series, and it does not remember which function it came from.
+  No mark for an "exact" jet operand in a contraction string (the maintainer; he asked to be told if conventions
+  differ: the standard definition agrees with him). Where the library does treat a short jet as exact, that is the
+  input: `P_in_i`, and the jet-size column `'leaf'` of the engine's table. So the distinction is already in the
+  types, and `jet_contract` standing alone keeps its documented caveat (open finding 24).
+- **Ragged or uniform is a tag on the type.** A supercore on the uniform layer is one contiguous array; a sequence
+  of arrays that happen to have equal shapes is ragged. With the tag, the `len=d, elm_shape=` spelling describes a
+  per-site object in both forms. Mixed forms in one call are not a third case: the kernel path that passes the
+  zipper a tuple and a supercore (`ut3_linalg.py:465` into `_inner_product_frame_transpose`, 45 calls in eight
+  test files) is a finding to repair.
+- **A private scan body may keep a `'...'` einsum** when its only caller has parsed the operands ("I don't like
+  ...'s if they can be avoided, but this one is not worth changing").
+- **`rG` is written out** where it occurs (`rL` up to bond `d-1`, `rR` at bond `d`); no derived families in the
+  vocabulary ("a weird one").
+- Applied without objection: an extra leading stack on one operand is written with two named groups (`K+C`
+  against `C`), solved, not guessed; a one-off condition between a boundary alternative and two other arguments
+  (`None` or a vector needs `rA[0] = rB[0]`) is a note and one line on the parse result; one call with the three
+  named patterns `FRAME`, `CENTERS`, `COORDINATES` opens `tv_retract`, and `_tangent_stack_split` goes.
+
+## Tags (from examples 6 and 7; the maintainer's idea, 2026-12-14)
+
+- **`P_in` is dropped as a space.** Nothing uses it (65 comments, no code). Input jets are `P⊗V_i` on their own box
+  `F_in[i]`; the vocabulary says once that a jet axis shorter than the box is zero beyond.
+- **Open or closed is type information of the call**, "another kind of type information": each end of a chain is
+  open or closed in one call, set by whether `left_boundary` (`right_boundary`) is `None`, and read by every
+  bracketed leg in the signature, inputs and returns alike. Agreed ("I like the idea of tags to deal with this kind
+  of distinction").
+- **Tag is one concept** for three things: ragged or uniform (set by the container), an end being open (set by a
+  boundary argument), a flag-driven term (set by a boolean). A bracketed term has a guard; a bracketed leg takes its
+  end's tag with nothing extra written; any other bracketed term writes its guard (`[W if not sum_over_samples]`).
+  The matcher evaluates tags first, then every pattern is plain.
+- **`left_boundary` and `right_boundary` are the entire left and right environments**, not things that close one
+  particular T3 or tangent, and there are to be no separate `left_*` arguments such as a `left_mu` ("We were already
+  leaning towards this anyways"). The tag asks only whether an environment was supplied; what the environment is
+  belongs to the argument's pattern, which differs by family and can grow from a vector to a record.
+- Still open from that batch: whether a boundary vector must be one of the listed forms (`_over_stack` accepts any
+  trailing part of the stack); whether `probe_data_metric` keeps `W+K+C` in its comment although it cannot tell them
+  apart.
+
+## Examples 8, 9, 10 (`tv_probe_transpose`; `t3_to_ut3`; `fv_require_legs_open_or_size_one`)
+
+- **Tags are per leg, set by the end's environment** (the refinement was put to him with the environment answer;
+  not objected to). Today `None` opens the own leg and closes the far one with zero: a small table in the vocabulary.
+- **`tv_probe_transpose` as sketched "looks good"**: the legs on the input `c` decided by the boundary tags before
+  matching; `[W if not sum_over_samples]` on the return; `K` solved at the seam; the refusal names `c`.
+- **The frontend parses too** ("I'd prefer to parse the frontend too, to help the frontend user"). A frontend
+  method that delegates opens with its own parse under its own name; the backend function parses again. The
+  parameters that only carry a caller's name into a backend message can then go.
+- **Uniform patterns: agreed** ("Yes, I think this is right"). A uniform object's pattern is its ragged twin's with
+  the tag `uniform`; the family letters mean true sizes; an array axis written with a family is padded, at least
+  every member; the parse returns the pads under their own keys and the true mode sizes from the `shape` tuple;
+  true ranks stay in the masks. This settles decision 3. **A watch item:** "the padding is tricky and I can imagine
+  possible traps. So if this starts to lead to complications during the implementation we should revisit it rather
+  than barreling on."
+- **"Open or of size 1" is not added to the language.** The matcher part of `fv_require_legs_open_or_size_one`, and
+  maybe the whole function, is hoisted one level up into its callers; whether a small function for the precondition
+  and its wording remains is under discussion.
+- Not answered, taken as Claude's recommendation until he says otherwise: a boundary vector must be one of the
+  forms its comment lists; `probe_data_metric` keeps `W+K+C` in its comment.
+
+## Closing the workshop (2026-12-14)
+
+- **Thinning or removing helpers by hoisting their matcher functionality one level up is a general principle of
+  the arc**, within reason. "If helper functions start becoming unnecessary and disappearing, that is a sign that
+  things are going well."
+- One small function for the precondition "closed and wider than 1 is refused" (taking plain values from the
+  caller's parse, with the reason as words) replaces `fv_require_legs_open_or_size_one` and
+  `tt_require_open_or_size_one`. Proposed by Claude as a small call; not objected to ("Excellent").
+- **A boundary vector must be one of the forms its comment lists**: "fine for now"; it may be adjusted when the
+  graded boundary messages are designed.
+- **`probe_data_metric` keeps `W+K+C`** in its comment.
+- "I think we are aligned and you understand my intentions." Next: the plan document (`../PLAN.md`) and a brief.
+
+## Approval (2026-12-14)
+
+"Your 6 calls are good, and I approve the plan." The six: the names `match_types`, "type pattern" and
+`backend/base/type_patterns.py`; the parse returns a frozen record of plain mappings; Part A before Part B; a slice
+is a backend family with its frontend classes; the laws stage starts as a spike with a fallback; "uniform" or
+"packed" as words is left to check-in 1. Implementation starts after the conversation is compacted; where the arc
+stands is `../STATUS.md`.

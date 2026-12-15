@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The matcher arc, a fresh look: detail</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+.keep { color: #1d6b2c; font-weight: 600; }
+.revise { color: #9a5b00; font-weight: 600; }
+.done { color: #555; font-weight: 600; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>The matcher arc, a fresh look: detail</h1>
+<p class="meta">For Nick. 2026-12-14, updated with the second draft. The second page of <a href="fresh_look_2026-12-14.html">the brief</a>: your
+rulings one by one, and things noticed along the way.</p>
+
+<p class="ask"><strong>What I need from you:</strong> nothing; this is for reference. The decisions are on the first
+page.</p>
+
+<h2>Your eighteen rulings of 2026-12-03</h2>
+<p>Updated for the second draft. "Decision", "principle" and "stage" refer to the first page.</p>
+<table>
+<thead><tr><th>#</th><th>Ruling</th><th>Verdict</th><th>Note</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>An explicit call in the body, kept in step with the comment by a lint.</td>
+<td><span class="keep">keep</span></td><td>Principle 8.</td></tr>
+<tr><td>2</td><td>Every public backend function calls the matcher.</td><td><span class="keep">keep</span>, and wider</td>
+<td>Private functions too, by judgement (principles 2 and 4).</td></tr>
+<tr><td>3</td><td>Its own arc, between Part 1 and Part 2.</td><td><span class="keep">keep</span></td><td></td></tr>
+<tr><td>4</td><td>Comments keep shapes spelled out; named patterns in code only.</td><td><span class="keep">keep</span></td><td></td></tr>
+<tr><td>5</td><td><code>;</code> ends the pattern; tags before the shape; the glued <code>Ni</code>.</td>
+<td><span class="keep">keep</span> the first two; the spelling is <span class="revise">open</span></td><td>Decision 4.</td></tr>
+<tr><td>6</td><td><code>match_shapes</code>; frozen dataclasses; the names of the named patterns.</td>
+<td><span class="keep">keep</span></td><td><code>VARIATIONS</code> becomes <code>COORDINATES</code>; centers and boundary arguments get patterns.</td></tr>
+<tr><td>7</td><td>The matcher is public.</td><td><span class="keep">keep</span></td><td></td></tr>
+<tr><td>8</td><td>Messages help the user who meets them, and name the fix where it is clear.</td><td><span class="keep">keep</span></td><td>Smaller calls.</td></tr>
+<tr><td>9</td><td>Signature-check mode; return comments kept true by machine.</td><td><span class="keep">keep</span></td><td>Stage A2.</td></tr>
+<tr><td>10</td><td>Duality linted where it is declared.</td><td><span class="keep">keep</span></td>
+<td>Stages A3 to A5. The arrow table and convention it asked for were built on 2026-12-08.</td></tr>
+<tr><td>11</td><td>The words: shape pattern, matcher, <code>TuplePattern</code>, <code>ShapeMatch</code>.</td><td><span class="keep">keep</span></td>
+<td>The result is plain data; whether it needs a class of its own is for the plan.</td></tr>
+<tr><td>12</td><td>numpy-style broadcasting out of the language; <code>~G</code> for a size of 1 on a named stack.</td>
+<td><span class="keep">keep</span></td><td>Decision 1 applies the same rule to <code>contract</code>.</td></tr>
+<tr><td>13</td><td>A kind-dependent shape is written <code>probe: ... | apply: ... | entries: ...</code>.</td>
+<td><span class="keep">keep</span></td><td>For code that is kind-generic by design only (decision 6).</td></tr>
+<tr><td>14</td><td><code># F = order+1</code> for an argument that carries a size.</td><td><span class="keep">keep</span></td><td></td></tr>
+<tr><td>15, 16</td><td>The dense reference is exempt and has a tier of its own.</td><td><span class="done">done</span></td>
+<td><code>backend/reference/</code>. Its comments are still read and checked from outside (stages A2 to A4).</td></tr>
+<tr><td>17</td><td>The seed route.</td><td><span class="done">done</span></td><td>All 18 wrappers and the doctests. Two examples still pass a <code>Y*</code> where a <code>Y</code> is due.</td></tr>
+<tr><td>18</td><td>P19 leaves the grammar to this arc; the <code>typ.Any</code> audit opens the arc.</td>
+<td><span class="keep">keep</span> the first; <span class="revise">revise</span> the second</td><td>Decision 5.</td></tr>
+</tbody>
+</table>
+
+<h2>Noticed and left alone</h2>
+<table>
+<thead><tr><th>What</th><th>Where</th></tr></thead>
+<tbody>
+<tr><td>The boundary helpers name neither the function nor the argument: <code>a boundary argument is an array, None
+or 'ones'; got the string 'open'</code>.</td><td><code>tt_boundary_is_open</code>, <code>tt_boundary_vector</code></td></tr>
+<tr><td>Two uniform packers pad <code>rL</code> to different widths for objects made from one ragged frame (12 and 8
+in the case run). The numbers agreed in the two operations tried.</td>
+<td><code>UT3Frame.from_t3frame</code>; <code>UT3Tangent.from_t3tangent</code></td></tr>
+<tr><td>A tangent's <code>to_dense</code> with a boundary vector of stack <code>K</code> only fails inside numpy.</td>
+<td><code>tv_operations</code></td></tr>
+<tr><td>The ragged tangent classes dropped the space prefixes (<code>P*⊗V_i</code>) that their uniform twins kept;
+functions carrying one fell from 180 to 104.</td><td><code>tangent_vectors.py</code></td></tr>
+<tr><td>A test of the frame's legs still skips the two end cores, which have been genuine orthonormal cores since the
+redesign.</td><td><code>tests/test_sampling_typed.py:564</code></td></tr>
+<tr><td>The glossary's Symbols section does not define <code>X</code>, <code>X*</code> as spaces;
+<code>reading_signatures.md</code> still shows <code>compute_mu</code>.</td><td>P19's</td></tr>
+<tr><td>Notes that say the arrow convention "appears in no file" and that the matcher arc supplies Part 2's arrow
+table.</td><td><code>FOR_THE_REFACTOR.md</code>; <code>08_ROADMAP.md</code> section 2b and Part 2 item 19</td></tr>
+</tbody>
+</table>
+
+</main>
+</body>
+</html>

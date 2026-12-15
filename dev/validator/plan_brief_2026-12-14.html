@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The matcher arc: the plan, for approval</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>The matcher arc: the plan, for approval</h1>
+<p class="meta">For Nick. 2026-12-14. What the plan document says, in the order you would want to check it:
+what will exist at the end, the language as the workshop left it, the stages, and the choices in it that are mine.
+Nothing is built.</p>
+
+<p class="ask"><strong>What I need from you:</strong> approval of the plan, or what to change. The six choices in
+section 6 are mine and you have not ruled on them; the rest is what we agreed. After approval I start stage A1 and
+come back at the first check-in.</p>
+
+<nav>
+<a href="#end">1. At the end</a>
+<a href="#language">2. The language</a>
+<a href="#stages">3. Stages</a>
+<a href="#see">4. Seeing it work</a>
+<a href="#code">5. In the code</a>
+<a href="#mine">6. My choices</a>
+<a href="#risks">7. Risks</a>
+<a href="#cost">8. Cost</a>
+<a href="#files">9. Files</a>
+</nav>
+
+<h2>Summary</h2>
+<p>The arc puts the library's implicit type information into one framework: a formal language for the signature
+comments, a parser that a function calls at the top of its body, and tests that keep the comments true in shape and
+in space. The parser is used throughout the backend, and in the frontend too. The work is in two parts. Part A
+builds the language and the tests and changes nothing a user can see. Part B converts the functions, a family at a
+time, and helpers that only validate or read sizes disappear as it goes. The plan document is
+<a href="PLAN.md">PLAN.md</a>; the ten examples we walked through are in
+<a href="WORKED_EXAMPLES.md">WORKED_EXAMPLES.md</a> for the implementers.</p>
+
+<h2 id="end">1. What will exist at the end</h2>
+<table>
+<thead><tr><th>For whom</th><th>What</th></tr></thead>
+<tbody>
+<tr><td>Someone calling the backend on raw tuples</td>
+<td>A structural mistake is refused at the function they called, in a message that names their argument, its
+shape and what it disagrees with. Today the same mistakes give a wrong answer, a numpy error from deep inside, or a
+refusal in the name of an internal variable.</td></tr>
+<tr><td>Someone calling the frontend</td>
+<td>The same, under the frontend method's name.</td></tr>
+<tr><td>Someone writing their own code on T3 data</td>
+<td>A public function, <code>match_types</code>, with the library's named patterns, that parses their arguments
+and returns the sizes.</td></tr>
+<tr><td>Someone reading a signature</td>
+<td>One notation, in every file, with a page that defines it. Each comment says the name, the space, the container
+and the shape, as far as each applies.</td></tr>
+<tr><td>Someone changing the library</td>
+<td>Tests that fail when a comment stops being true: in its shapes, returns included; in its declared spaces, by
+the transformation laws; against the engine's table; and in the engine's contraction strings.</td></tr>
+<tr><td>You, reading a function body</td>
+<td>The first line says what the arguments must be. The lines after it use <code>s['d']</code>,
+<code>s['C']</code>, <code>s['N']</code> where they read shapes today. Fewer helpers.</td></tr>
+</tbody>
+</table>
+
+<h2 id="language">2. The language, as the workshop left it</h2>
+<pre><code>def tv_probe_transpose(
+        frame:             typ.Tuple,                # (down, up, left, right), each len=d, elm_shapes C+(nD[i],N[i]),
+                                                     #   C+(rL[i],nU[i],rR[i+1]), C+(rL[i],nD[i],rL[i+1]), C+(rR[i],nD[i],rR[i+1])
+        ww:                typ.Sequence[NDArray],    # input jets: P⊗V_i, len=d, elm_shape=F_in[i]+W+(N[i],)
+        c:                 typ.Sequence[NDArray],    # c: P*⊗V_i, len=d, elm_shape=F+W+K+C+[(rL[0],)]+(N[i],)+[(rR[d],)]
+        order:             typ.Sequence[int] = (),   # F = order+1
+        sum_over_samples:  bool = True,
+        left_boundary:     ... = 'ones',             # 'ones' | None | (rL[0],) | C+(rL[0],) | W+C+(rL[0],)
+        right_boundary:    ... = 'ones',             # 'ones' | None | (rR[d],) | C+(rR[d],) | W+C+(rR[d],)
+) -&gt; typ.Tuple[
+        typ.Tuple[NDArray, ...],                     # V blocks: X*, len=d, elm_shape=[W if not sum_over_samples]+K+C+(nU[i],N[i])
+        typ.Tuple[NDArray, ...],                     # H blocks: X*, len=d, elm_shape=[W if not sum_over_samples]+K+C+(rL[i],nD[i],rR[i+1])
+]:
+    s = match_types('tv_probe_transpose', frame=(frame, FRAME), ww=(ww, INPUT_JETS), c=(c, PROBE_SEED), ...)</code></pre>
+
+<table>
+<thead><tr><th>Element</th><th>Written</th><th>Decided in</th></tr></thead>
+<tbody>
+<tr><td>the four parts of a type</td><td><code>name: space, container, shape; note</code></td><td>your first correction</td></tr>
+<tr><td>a per-mode or per-bond size</td><td><code>N[i]</code>, <code>r[i+1]</code>, <code>r[0]</code>, <code>r[d]</code></td><td>decision 4, firm</td></tr>
+<tr><td>a whole family</td><td><code>(N[0],...,N[d-1])</code>; a bond family ends at <code>[d]</code></td><td>example 1</td></tr>
+<tr><td>an integer argument that carries sizes</td><td><code>value=(N[0],...,N[d-1])</code>, <code>value=C</code>; <code>F = order+1</code> where arithmetic comes first</td><td>example 1</td></tr>
+<tr><td>any leading axes</td><td>the word <code>stack</code></td><td>example 2</td></tr>
+<tr><td>a size no input determines</td><td>allowed in a return; must agree among the returned values</td><td>example 2</td></tr>
+<tr><td>an extra leading stack on one operand</td><td><code>K+C</code> against <code>C</code></td><td>example 4</td></tr>
+<tr><td>a size of 1 allowed</td><td><code>~W</code>, per group; also in <code>contract</code> strings, which become exact otherwise</td><td>decision 1; example 7</td></tr>
+<tr><td>alternatives</td><td><code>'ones' | None | (r[0],) | C+(r[0],)</code>, told apart by number of axes</td><td>decision 2</td></tr>
+<tr><td>a term that may be absent</td><td>brackets with a guard: a leg takes its end's tag with nothing written; anything else writes it, <code>[W if not sum_over_samples]</code></td><td>tags, your idea</td></tr>
+<tr><td>ragged or uniform</td><td>a tag; a uniform object's pattern is its ragged twin's, the letters meaning true sizes, the array axes padded</td><td>examples 4 and 9</td></tr>
+<tr><td>a condition that is a one-off</td><td>a note after <code>;</code> and a line on the parse result</td><td>example 2, stated generally</td></tr>
+<tr><td>left out</td><td>the anonymous <code>...</code>; numpy-style broadcasting; <code>P_in</code>; <code>[K]</code> where <code>K</code> may simply be empty; derived families such as <code>rG</code>; a mark for exact jets; anything read from mask values</td><td>examples 2 to 5</td></tr>
+</tbody>
+</table>
+
+<p>Boundary arguments are whole environments. The tag asks only whether one was supplied; what it is belongs to the
+argument's pattern, which differs by family and can grow from a vector to a record. The tag is per leg, and a small
+table in the vocabulary says what the end's argument does to each leg (today <code>None</code> opens a frame's own
+leg and leaves the far one closed with zero).</p>
+
+<h2 id="stages">3. The stages</h2>
+<table>
+<thead><tr><th>Stage</th><th>What</th><th>What a user sees change</th></tr></thead>
+<tbody>
+<tr><td>A1</td><td>The language and the matcher in <code>backend/base/</code>; the named patterns; the language's page drafted. No call sites.</td><td>nothing</td></tr>
+<tr><td colspan="3"><strong>Check-in 1:</strong> the language's page and the names. About ten minutes of your time.</td></tr>
+<tr><td>A2</td><td>Shapes checked in tests: each function's arguments and returns against its own comments while the suite runs. A count per file of comments that cannot be read, which may only go down. The list of functions whose parse leaves a split unpinned.</td><td>nothing</td></tr>
+<tr><td>A3</td><td>A comment agrees with itself and with the engine's table; an input family that the return never uses (the <code>rL</code>/<code>rR</code> kind of bug); a value of one space passed where another is due.</td><td>nothing</td></tr>
+<tr><td>A4</td><td>Laws from the comments: move each argument by its declared space's law, check the result moves by its own.</td><td>nothing</td></tr>
+<tr><td>A5</td><td>The engine's step strings read against the leg table, row by row.</td><td>nothing</td></tr>
+<tr><td colspan="3"><strong>Check-in 2:</strong> a brief with what Part A found. It will be a list of decisions: false comments, inputs a pattern would refuse although they work today, the two examples that pass a <code>Y*</code> where a <code>Y</code> is due, the cost of the test mode.</td></tr>
+<tr><td>B1</td><td><code>contract</code> and <code>jet_contract</code> exact.</td><td>a size of 1 against another size is refused unless marked</td></tr>
+<tr><td>B2 to B7</td><td>The backend a family at a time, each with the frontend classes over it: <code>base</code>; chains and T3s; frames and tangents; the uniform twins; sampling; optimization.</td><td>refusals where there were wrong answers or numpy errors; new wording of messages</td></tr>
+<tr><td>B8</td><td>The engine's entry, last.</td><td>the same</td></tr>
+</tbody>
+</table>
+<p>A slice of Part B is done when every public function in it parses or is listed with a reason, its comments are
+canonical, the test mode passes on it, its refusals are tested, the helpers it removed are listed, and every input
+that worked before and is now refused has been listed and decided. Seven of the 49 open findings are closed on the
+way.</p>
+
+<h2 id="see">4. How you will see it working</h2>
+<table>
+<thead><tr><th>After</th><th>What you can run or read</th></tr></thead>
+<tbody>
+<tr><td>A1</td><td>A short script that parses the ten worked examples on real objects and prints what each returns and how each refuses a wrong input; and the language's page.</td></tr>
+<tr><td>A2</td><td>The suite under the test mode, and its report: every comment that is false of a value the suite passes.</td></tr>
+<tr><td>A4, A5</td><td>The law tests and the contraction check running as ordinary tests, each with a seeded mistake it catches.</td></tr>
+<tr><td>each slice</td><td>A short report: what a user sees change, what was removed, what was found; the diff of one or two converted functions worth reading.</td></tr>
+</tbody>
+</table>
+
+<h2 id="code">5. What will look different in the code</h2>
+<table>
+<thead><tr><th>Where</th><th>What</th></tr></thead>
+<tbody>
+<tr><td>new</td><td><code>backend/base/type_patterns.py</code>; small declaration modules for the named patterns in <code>algebra</code> and <code>sampling</code>; tools and tests that read comments; pages for the language, the matcher and refusal wording.</td></tr>
+<tr><td>every converted function</td><td>canonical comments; a <code>match_types</code> line at the top; shape reads of arguments replaced by the parse's values.</td></tr>
+<tr><td>gone</td><td>helpers that only validate or read sizes (<code>_check_coordinates</code>, <code>_tangent_stack_split</code>, <code>_bonds</code>, <code>_check_lift_lengths</code>, most of the packing readers, and others as they turn up); the bodies of the 15 <code>validate</code> methods; parameters that only carry a caller's name into a message.</td></tr>
+<tr><td>changed</td><td>refusal messages, to one form; about 490 test assertions that depend on message text are re-pinned to the function's and the argument's names.</td></tr>
+<tr><td><code>contract</code></td><td>exact, with <code>~</code> on the 25 engine strings whose leaves carry open legs at size 1.</td></tr>
+<tr><td>not touched</td><td>the dense reference's bodies (its comments are made canonical and checked from outside); arguments known only by what they can do; the boundary design.</td></tr>
+</tbody>
+</table>
+
+<h2 id="mine">6. Choices in the plan that are mine</h2>
+<table>
+<thead><tr><th>#</th><th>Question</th><th>What I chose</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>The names.</td>
+<td><code>match_types</code>; "type pattern" for the string; <code>backend/base/type_patterns.py</code>. I used them through the workshop and you did not object, but you have not ruled.</td>
+<td><code>parse_types</code>, if the parser should be in the name.</td>
+<td>Low before Part B; a rename across every converted function after.</td></tr>
+<tr><td>2</td><td>What the parse returns.</td>
+<td>A frozen record holding plain read-only mappings: the solved sizes (<code>s['d']</code>, <code>s['C']</code>, <code>s['N']</code>), the tags, the pads of a uniform object, and which alternative each argument took. No methods.</td>
+<td>One flat mapping. It cannot hold an argument named <code>N</code> beside a family named <code>N</code>.</td>
+<td>Low before Part B.</td></tr>
+<tr><td>3</td><td>The order.</td>
+<td>All the tests first (Part A), then the conversion, with two check-ins.</td>
+<td>Convert family by family from the start, building each test when it is first needed. Faster to a visible change; the surprises then arrive in the middle of a conversion.</td>
+<td>None; it is only an order.</td></tr>
+<tr><td>4</td><td>What a slice is.</td>
+<td>A backend family together with its frontend classes, so that the frontend's parse, the removal of name-carrying parameters and the re-pinning of messages happen once per family.</td>
+<td>The whole backend first, then the frontend.</td>
+<td>None.</td></tr>
+<tr><td>5</td><td>Laws from the comments (A4).</td>
+<td>Start by finding out how much of the hand-written laws can be derived. If little, fall back to checking that the comments' spaces agree with the hand-written laws, and tell you.</td>
+<td>Commit to the full derivation now.</td>
+<td>None.</td></tr>
+<tr><td>6</td><td>The words for the form.</td>
+<td>Left for check-in 1: the library says "uniform" for objects and "packed" for per-mode vectors. Either the grammar has one word, or both as synonyms of one tag value.</td>
+<td></td>
+<td>Low.</td></tr>
+</tbody>
+</table>
+<p>Smaller ones, in the plan: a branch of its own off <code>graded-messages</code>; the matcher keeps its own small
+solver apart from <code>contract</code>'s; one small function for "closed and wider than 1 is refused"; docs
+drafted by agents and reviewed by you at the check-ins.</p>
+
+<h2 id="risks">7. Risks, and the rules for stopping</h2>
+<table>
+<thead><tr><th>Risk</th><th>What contains it</th></tr></thead>
+<tbody>
+<tr><td>The uniform padding has a trap (your caution).</td><td>A stop rule: a pad that must be compared across objects, a true size the parse needs and cannot have, or a wish to add a rule about padding, brings the question back to you.</td></tr>
+<tr><td>The language grows.</td><td>A function whose inputs cannot be stated is brought back; no form is added in passing, and nothing is worked around.</td></tr>
+<tr><td>A conversion refuses an input that works today.</td><td>Part A lists these before any body changes. In Part B each is listed and decided, not patched around.</td></tr>
+<tr><td>Coming work moves what was converted (the default environment, graded boundary messages, packed tensors, Part 2's step strings).</td><td>What moves is patterns and comments, a line each. The engine's entry goes last. Nothing assumes a boundary datum is a vector beyond the patterns.</td></tr>
+<tr><td>The laws give false comfort.</td><td>They are homogeneity tests, necessary and not sufficient; the dense oracles stay the primary tests.</td></tr>
+<tr><td>Cost in eager loops on small arrays.</td><td>A parse costs by the number of arrays, not their sizes; step functions that are one contraction get no call. Measured after the first family.</td></tr>
+<tr><td>The work is long.</td><td>Each stage and slice is committed when its checks pass and leaves the library working. A slice that grows well past its size stops.</td></tr>
+</tbody>
+</table>
+
+<h2 id="cost">8. Cost</h2>
+<p>A rough guess, to be replaced by actual figures at each check-in. The scouting and the example selection in this
+session used about 1.8 million subagent tokens across six agents. I expect Part A to take two to three million and
+Part B five to eight, mostly on Opus, with the strongest model for the language and matcher (A1), the laws spike
+(A4) and the uniform slice (B5), and Sonnet for re-pinning messages and for comments from an exact list. I would
+run one implementer at a time, with a reviewer where a mistake would be a wrong answer.</p>
+
+<h2 id="files">9. Where things are</h2>
+<table>
+<thead><tr><th>File</th><th>What</th></tr></thead>
+<tbody>
+<tr><td><a href="PLAN.md">PLAN.md</a></td><td>The plan, for the orchestrator and implementers: principles, the language, the matcher, the tools, stages and when each is done, how to convert a function, stop rules, the decision table.</td></tr>
+<tr><td><a href="WORKED_EXAMPLES.md">WORKED_EXAMPLES.md</a></td><td>The ten examples, each with what was decided there.</td></tr>
+<tr><td><a href="workshop_2026-12-14/OUTCOMES.md">workshop/OUTCOMES.md</a></td><td>The record of your decisions through the workshop, with your words where you gave firmness.</td></tr>
+<tr><td><a href="fresh_look_2026-12-14.html">the second brief</a>, <a href="scouting_2026-12-14/1_signature_comment_corpus.md">scouting</a></td><td>The earlier brief and the evidence.</td></tr>
+<tr><td><a href="PLAN_2026-12-03.md">PLAN_2026-12-03.md</a></td><td>The plan this one replaces.</td></tr>
+</tbody>
+</table>
+
+<h3>Left out of the arc</h3>
+<table>
+<thead><tr><th>What</th><th>Where it goes</th></tr></thead>
+<tbody>
+<tr><td>the <code>typ.Any</code> audit</td><td>a session with you; A2 can produce the reasoned list</td></tr>
+<tr><td>whether a <code>c</code> and a <code>z</code> should be different classes</td><td>to raise separately</td></tr>
+<tr><td>an arrow convention for plain T3 cores</td><td>separately</td></tr>
+<tr><td>patterns that read mask values</td><td>with Part 2 and the traced-masks idea</td></tr>
+<tr><td>the graded boundary messages; the default environment</td><td>their own arc</td></tr>
+</tbody>
+</table>
+
+</main>
+</body>
+</html>
