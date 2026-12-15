@@ -73,6 +73,19 @@ All notable changes to T3Toolbox are documented here. The format follows
   (`t3_up_orthogonalize_tt_cores`, `t3_down_orthogonalize_tucker_cores`) take TT cores that need not form a chain;
   `t3_inner_product_corewise_transpose` takes a `z` with a stack `K` in front of the point's; the sharing residual
   reads only the Tucker factors; `edge_condition_numbers` takes its two lists of any lengths.
+- **`TuckerTensorTrain` and `T3Weights` parse their arguments under their own names.** The constructors read
+  their arrays with `match_types`, and a misfit says which arrays disagree and on what
+  (`TuckerTensorTrain: tt_cores[1] and tt_cores[0] disagree on r[1].`), in place of `Inconsistent
+  TuckerTensorTrain.` with the lists of ranks or stacks. The methods that take another object, sizes, sharing
+  labels, weights or boundary arguments parse them before they call the backend, so a refusal names the method as
+  called and the argument as the user sees it (`TuckerTensorTrain.inner: other.tucker_cores[2] and
+  self.tucker_cores[2] disagree on N[2]`), where it used to name the backend function (`t3_corewise_randn`,
+  `t3_stack`, ...) or say `inconsistent shapes`, `t3m shape mismatch`, `Wrong number of TT ranks`, `weight widths
+  do not match`. What used to pass and is now refused: in `minimal_ranks`, `has_minimal_ranks`,
+  `has_numerically_minimal_ranks`, `oversampled_ranks` and `get_minimal_ranks`, which read only whether a boundary
+  argument is `None`, a closing vector whose size is not the leg's; in
+  `T3Weights.allclose`, weights with no stack against stacked ones, which were compared over the whole stack at
+  once.
 
 ### Fixed
 

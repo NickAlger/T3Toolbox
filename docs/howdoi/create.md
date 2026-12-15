@@ -133,8 +133,9 @@ except ValueError as e:
 ```
 
 ```text
-ValueError: Inconsistent TuckerTensorTrain.
-(1, 2, 3, 2) = left_tt_ranks != right_tt_ranks = (1, 3, 1, 2)
+ValueError: TuckerTensorTrain: tt_cores[1] and tt_cores[0] disagree on r[1].
+    tt_cores[1]  has shape (2, 2, 1)  so r[1] = 2   [len=d, elm_shape=C+(r[i], n[i], r[i+1])]
+    tt_cores[0]  has shape (1, 3, 3)  so r[1] = 3   [len=d, elm_shape=C+(r[i], n[i], r[i+1])]
 ```
 
 The class is frozen, but its cores are ordinary arrays, which you can still change in place.

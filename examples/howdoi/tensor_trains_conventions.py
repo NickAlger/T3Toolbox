@@ -28,7 +28,7 @@ print(np.allclose(y.to_dense(), T))
 try:
     t3t.TuckerTensorTrain(tuple(A), core_tt)  # not transposed: wrong
 except ValueError as e:
-    print('ValueError:', str(e).splitlines()[-1])
+    print('ValueError:', str(e).splitlines()[0])
 
 S = np.random.randn(3, 3)  # a square factor for mode 0
 z_right = t3t.TuckerTensorTrain((S.T, A[1].T, A[2].T), core_tt)

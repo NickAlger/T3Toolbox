@@ -41,7 +41,7 @@
  "t3toolbox/manifold.py": 8,
  "t3toolbox/optimizers.py": 2,
  "t3toolbox/tangent_vectors.py": 32,
- "t3toolbox/tucker_tensor_train.py": 32,
+ "t3toolbox/tucker_tensor_train.py": 14,
  "t3toolbox/uniform_tangent_vectors.py": 55,
  "t3toolbox/uniform_tucker_tensor_train.py": 41
 }

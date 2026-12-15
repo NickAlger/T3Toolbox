@@ -18,7 +18,8 @@
 - :py:func:`call_against_comment`: in a function that calls ``match_types``, the call states what the comments state.
   Each argument the call parses under a parameter's name has the pattern that parameter's comment reads as (a named
   pattern is compared by its text; the name, the space and the note are not compared), and each parameter whose
-  comment claims a shape is parsed.
+  comment claims a shape is parsed. An object of a frontend class, parsed as ``x=(x.data, PATTERN)``, has its type
+  in its annotation and needs no comment.
 
 A comment that is unreadable, or that has no space, is skipped by the rules that need it.
 """
@@ -615,6 +616,11 @@ def call_against_comment(
                     value = keyword.value
                     if not (isinstance(value, ast.Tuple) and len(value.elts) == 2):
                         find(keyword.arg, 'the call does not pass (value, pattern)')
+                        continue
+                    passed = value.elts[0]
+                    if (isinstance(passed, ast.Attribute) and passed.attr == 'data'
+                            and isinstance(passed.value, ast.Name) and passed.value.id == keyword.arg):
+                        counts['skipped: an object, parsed by its .data'] += 1
                         continue
                     try:
                         text = _pattern_text(value.elts[1], namespace)

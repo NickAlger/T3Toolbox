@@ -7,7 +7,8 @@ If your message is not there, [look at the objects](#look-at-an-object) and comp
 with the [shape comment in the signature](#read-the-shape-comment-in-a-signature) of the function
 that raised. The classes check their structure (shapes, ranks, lengths, stack shapes) every time
 one is built, so a structural mistake made in the frontend almost always raises at once; the
-exceptions are shown below. The backend checks almost nothing:
+exceptions are shown below. A message starts with the name of the function that refused, as you
+called it (`TuckerTensorTrain.__add__`), and names the argument. Some backend functions check less:
 [build a class from the raw data](#backend-raw-data) to check it.
 
 Errors about numbers rather than shapes (a frame that is not orthogonal, coordinates that are not
@@ -18,16 +19,16 @@ Some messages come from numpy and differ between numpy versions; the table gives
 
 | The error says | Cause | Fix |
 |---|---|---|
-| `tucker_cores[0].shape[-2] != tt_cores[0].shape[-2]` | [a Tucker core stored as `(N, n)`](#tucker-cores-the-wrong-way-round) | transpose it to `(n, N)` |
-| `left_tt_ranks != right_tt_ranks` | [neighbouring TT cores disagree on a rank](#tt-ranks-that-do-not-match), or the [TT core axes are in another order](#read-the-shape-comment-in-a-signature) | fix the core; transpose to `(r_left, n, r_right)` |
-| `tt_cores[0] has less than 3 indices` | [an end core without its boundary axis](#end-cores-with-two-axes), or [Tucker and TT cores passed in the wrong order](#other-constructor-errors) | `G[np.newaxis]`; `TuckerTensorTrain(tucker_cores, tt_cores)` |
-| `len(tucker_cores) != len(tt_cores)`, `tt_stack_shapes` | [a core missing, or stack axes on some cores only](#other-constructor-errors) | one Tucker core and one TT core per mode, all with the same stack axes |
-| `Wrong number of TT ranks`, `Wrong number of Tucker ranks` (from `zeros`); `disagree on d` (from `randn`); `rank spec has shape` (uniform `randn`) | [a rank sequence of the wrong length, or the Tucker and TT ranks swapped](#ranks-for-a-constructor) | `d` Tucker ranks and `d + 1` TT ranks: `randn(shape, tucker_ranks, tt_ranks)` |
+| `TuckerTensorTrain: tt_cores[0] and tucker_cores[0] disagree on n[0]` | [a Tucker core stored as `(N, n)`](#tucker-cores-the-wrong-way-round) | transpose it to `(n, N)` |
+| `TuckerTensorTrain: tt_cores[1] and tt_cores[0] disagree on r[1]` | [neighbouring TT cores disagree on a rank](#tt-ranks-that-do-not-match), or the [TT core axes are in another order](#read-the-shape-comment-in-a-signature) | fix the core; transpose to `(r_left, n, r_right)` |
+| `TuckerTensorTrain: tt_cores[0] and tucker_cores[0] disagree on the number of axes of C` | [an end core without its boundary axis](#end-cores-with-two-axes), or [Tucker and TT cores passed in the wrong order](#other-constructor-errors) | `G[np.newaxis]`; `TuckerTensorTrain(tucker_cores, tt_cores)` |
+| `TuckerTensorTrain: tt_cores and tucker_cores disagree on d`, `tucker_cores[1] and tucker_cores[0] disagree on the number of axes of C` | [a core missing, or stack axes on some cores only](#other-constructor-errors) | one Tucker core and one TT core per mode, all with the same stack axes |
+| `tt_ranks and shape disagree on d` (from `zeros`, `randn`); `rank spec has shape` (uniform `randn`) | [a rank sequence of the wrong length, or the Tucker and TT ranks swapped](#ranks-for-a-constructor) | `d` Tucker ranks and `d + 1` TT ranks: `randn(shape, tucker_ranks, tt_ranks)` |
 | `must be a sequence of integers`, `'int' object is not iterable` | [a number where a sequence is needed](#ranks-for-a-constructor), for ranks or `stack_shape` | `(3, 3, 3)`, not `3`; `stack_shape=(4,)`, not `4` |
-| `inconsistent shapes`, `different stack shapes`, `Cannot multiply: the array has shape` (from `x * X`) | [two T3s, or a T3 and a dense array, of different shape or stack shape](#different-shapes-or-stack-shapes) | make the shapes and stack shapes equal |
-| `t3_stack: ... disagree on` (from `stack`) | [stacking T3s of different ranks](#stack-t3s-of-different-ranks) | [`resize`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.resize) to common ranks, or stack uniform T3s |
+| `TuckerTensorTrain.__add__: other.tucker_cores[2] and self.tucker_cores[2] disagree on N[2]`, `disagree on the number of axes of C`, `other is an array of shape` (from `x + X`, `x * X`) | [two T3s, or a T3 and a dense array, of different shape or stack shape](#different-shapes-or-stack-shapes) | make the shapes and stack shapes equal |
+| `TuckerTensorTrain.stack: ... disagree on` | [stacking T3s of different ranks](#stack-t3s-of-different-ranks) | [`resize`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.resize) to common ranks, or stack uniform T3s |
 | `does not define ==` | `==` on a library object | [`allclose` or `corewise_equal`](checking.md#compare-two-t3s) |
-| `'TuckerTensorTrain' object has no attribute 'N'` (or `'supercores'`), `Cannot multiply: the array has shape (1, ...` (from `ux * x`) | [a uniform T3 with a ragged one](#ragged-and-uniform-together) | convert one with `from_t3` or `to_t3` |
+| `'TuckerTensorTrain' object has no attribute 'N'` (or `'supercores'`), `TuckerTensorTrain.__mul__: other is an array of shape (1, ...` (from `ux * x`) | [a uniform T3 with a ragged one](#ragged-and-uniform-together) | convert one with `from_t3` or `to_t3` |
 | `unsupported operand type(s) for +: ... and 'UniformTuckerTensorTrain'`, `invalid data type for einsum`, `Cannot cast ufunc ... from dtype('O')` | [a T3 built by `x + ux`, `x - ux` or `x * ux`](#ragged-and-uniform-together), which did not raise | convert one side before combining |
 | `different padded mode widths N`, `must share the same static layout` | [two uniform T3s padded differently](#different-padded-sizes) | `from_t3(x, N=, n=, r=)`, padding up |
 | `padded size ... is too small` (from `from_t3` and the other converters to uniform) | [a padded size below the object's ranks](#different-padded-sizes) | pad up; to lower the ranks, `resize` or `t3svd` first |
@@ -36,7 +37,7 @@ Some messages come from numpy and differ between numpy versions; the table gives
 | `different stacks K + C` (tangent vectors) | [different tangent stacks `K`](#the-frame-stack-and-the-tangent-stack) | the same `K` on both |
 | `T3Tangent: the coordinates have the stack`, `T3Tangent: coordinates V[0] has shape` | [coordinates that do not fit the frame](#a-tangent-vector-from-a-frame-and-coordinates) | compare with `frame.coordinate_shapes` |
 | `+ takes a T3Tangent, not a UT3Tangent`, `every argument of one call is of one layer, ragged or uniform` | [ragged and uniform tangent vectors, frames or geometries mixed](#ragged-and-uniform-tangent-vectors) | convert one object, as the message says; convert one vector and transport the other |
-| `t3_add: y.tucker_cores[0] and x.tucker_cores[0] disagree on C` (a backend function's name, then what does not fit), or a numpy error (`could not be broadcast`, `must match exactly`) raised inside a backend function | [raw data with a wrong shape](#backend-raw-data) | build the class from the data to find the mistake |
+| `t3_add: y.tucker_cores[0] and x.tucker_cores[0] disagree on C` (a backend function's name, then what does not fit), or a numpy error (`could not be broadcast`, `must match exactly`) raised inside a backend function | [raw data with a wrong shape](#backend-raw-data) | read the names in the message, or build the class from the data |
 
 ## Look at an object
 
@@ -145,7 +146,7 @@ except ValueError as e:
 ```
 
 ```text
-ValueError: t3_from_tensor_train: tt_cores[1] and tt_cores[0] disagree on r[1].
+ValueError: TuckerTensorTrain.from_tensor_train: tt_cores[1] and tt_cores[0] disagree on r[1].
     tt_cores[1]  has shape (11, 3, 2)  so r[1] = 11   [len=d, elm_shape=C+(r[i], N[i], r[i+1])]
     tt_cores[0]  has shape (10, 1, 3)  so r[1] = 3   [len=d, elm_shape=C+(r[i], N[i], r[i+1])]
 ```
@@ -208,7 +209,8 @@ TuckerTensorTrain(shape=(10, 11, 12), tucker_ranks=(3, 5, 2), tt_ranks=(1, 3, 2,
 ### Tucker cores the wrong way round
 
 A Tucker core is `(n, N)`: rank first. Many libraries store a factor matrix as `(N, n)`. The
-message names the core, and `shape[-2]` is the axis that should hold the rank:
+message names the two cores that disagree on the Tucker rank `n[0]`, with the shape each has and the
+pattern it is read by:
 
 ```python
 A = [B.T for B in tucker_cores]  # factor matrices, (N, n)
@@ -221,8 +223,9 @@ x = t3t.TuckerTensorTrain([a.T for a in A], tt_cores)  # transpose back
 ```
 
 ```text
-ValueError: Inconsistent TuckerTensorTrain.
-10 = tucker_cores[0].shape[-2] != tt_cores[0].shape[-2] = 3
+ValueError: TuckerTensorTrain: tt_cores[0] and tucker_cores[0] disagree on n[0].
+    tt_cores[0]      has shape (1, 3, 3)  so n[0] = 3   [len=d, elm_shape=C+(r[i], n[i], r[i+1])]
+    tucker_cores[0]  has shape (10, 3)    so n[0] = 10   [len=d, elm_shape=C+(n[i], N[i])]
 ```
 
 A square factor (`N = n`) is not caught, and gives a different tensor;
@@ -230,9 +233,8 @@ A square factor (`N = n`) is not caught, and gives a different tensor;
 
 ### TT ranks that do not match
 
-The right rank of each TT core must equal the left rank of the next. The message lists the left
-ranks of all cores against the right ranks; the first entry that differs is the bad edge (edge 1
-here, between cores 0 and 1):
+The right rank of each TT core must equal the left rank of the next. The message names the two
+cores and the bond where they disagree (`r[1]` here, between cores 0 and 1):
 
 ```python
 bad = [tt_cores[0], np.random.randn(4, 5, 2), tt_cores[2]]
@@ -243,14 +245,16 @@ except ValueError as e:
 ```
 
 ```text
-ValueError: Inconsistent TuckerTensorTrain.
-(1, 4, 2, 1) = left_tt_ranks != right_tt_ranks = (1, 3, 2, 1)
+ValueError: TuckerTensorTrain: tt_cores[1] and tt_cores[0] disagree on r[1].
+    tt_cores[1]  has shape (4, 5, 2)  so r[1] = 4   [len=d, elm_shape=C+(r[i], n[i], r[i+1])]
+    tt_cores[0]  has shape (1, 3, 3)  so r[1] = 3   [len=d, elm_shape=C+(r[i], n[i], r[i+1])]
 ```
 
 ### End cores with two axes
 
 Some libraries store the first and last TT cores as matrices, dropping the boundary axis of size
-1. Add it back:
+1. The message reads the stack `C` off each core, the axes before the core's own; a TT core of two
+axes leaves `C` with `-1` axes, one axis short. Add it back:
 
 ```python
 first, last = tt_cores[0][0], tt_cores[2][..., 0]  # shapes (3, 3) and (2, 2)
@@ -264,8 +268,9 @@ print(y.tt_ranks, y.allclose(x))
 ```
 
 ```text
-ValueError: Inconsistent TuckerTensorTrain.
-tt_cores[0] has less than 3 indices. shape=(3, 3)
+ValueError: TuckerTensorTrain: tt_cores[0] and tucker_cores[0] disagree on the number of axes of C.
+    tt_cores[0]      has shape (3, 3)   so the number of axes of C = -1   [len=d, elm_shape=C+(r[i], n[i], r[i+1])]
+    tucker_cores[0]  has shape (3, 10)  so the number of axes of C = 0   [len=d, elm_shape=C+(n[i], N[i])]
 (1, 3, 2, 1) True
 ```
 
@@ -289,13 +294,16 @@ for tucker, tt in [(tucker_cores, tt_cores[:2]),
 ```
 
 ```text
-ValueError: Inconsistent TuckerTensorTrain.
-3 = len(tucker_cores) != len(tt_cores) = 2
-ValueError: Inconsistent TuckerTensorTrain.
-((), (), ()) = tt_stack_shapes
-((4,), (), ()) = tucker_stack_shapes
-ValueError: Inconsistent TuckerTensorTrain.
-tt_cores[0] has less than 3 indices. shape=(3, 10)
+ValueError: TuckerTensorTrain: tt_cores and tucker_cores disagree on d.
+    tt_cores      has 2 members  so d = 2   [len=d, elm_shape=C+(r[i], n[i], r[i+1])]
+    tucker_cores  has 3 members  so d = 3   [len=d, elm_shape=C+(n[i], N[i])]
+ValueError: TuckerTensorTrain: tucker_cores[1] and tucker_cores[0] disagree on the number of axes of C.
+    tucker_cores[1]  has shape (5, 11)     so the number of axes of C = 0   [len=d, elm_shape=C+(n[i], N[i])]
+    tucker_cores[0]  has shape (4, 3, 10)  so the number of axes of C = 1   [len=d, elm_shape=C+(n[i], N[i])]
+ValueError: TuckerTensorTrain: tt_cores[0] and tucker_cores[0] disagree on the number of axes of C.
+    tt_cores[0]      has shape (3, 10)    so the number of axes of C = -1   [len=d, elm_shape=C+(r[i], n[i], r[i+1])]
+    tucker_cores[0]  has shape (1, 3, 3)  so the number of axes of C = 1   [len=d, elm_shape=C+(n[i], N[i])]
+    The call fits with tucker_cores and tt_cores exchanged. Were they given in the other order?
 ```
 
 To build from the raw data `x.data`, unpack it: `TuckerTensorTrain(*x.data)`.
@@ -315,10 +323,12 @@ for tucker_ranks, tt_ranks in [((3, 5, 2), (3, 2, 1)), ((3, 5), (1, 3, 2, 1))]:
 ```
 
 ```text
-ValueError: Wrong number of TT ranks.
-3 = len(tt_ranks) != len(shape)+1 = 4
-ValueError: Wrong number of Tucker ranks.
-2 = len(tucker_ranks) != len(shape) = 3
+ValueError: TuckerTensorTrain.zeros: tt_ranks and shape disagree on d.
+    tt_ranks  has the value (3, 2, 1)     so d = 2   [value=(r[0],...,r[d])]
+    shape     has the value (10, 11, 12)  so d = 3   [value=(N[0],...,N[d-1])]
+ValueError: TuckerTensorTrain.zeros: tucker_ranks and shape disagree on d.
+    tucker_ranks  has the value (3, 5)        so d = 2   [value=(n[0],...,n[d-1])]
+    shape         has the value (10, 11, 12)  so d = 3   [value=(N[0],...,N[d-1])]
 ```
 
 [`randn`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.randn) checks the same lengths. Its
@@ -334,10 +344,10 @@ for tucker_ranks, tt_ranks in [((3, 5, 2), (3, 2, 1)), ((1, 3, 2, 1), (3, 5, 2))
 ```
 
 ```text
-ValueError: t3_corewise_randn: tt_ranks and shape disagree on d.
+ValueError: TuckerTensorTrain.randn: tt_ranks and shape disagree on d.
     tt_ranks  has the value (3, 2, 1)     so d = 2   [value=(r[0],...,r[d])]
     shape     has the value (10, 11, 12)  so d = 3   [value=(N[0],...,N[d-1])]
-ValueError: t3_corewise_randn: tucker_ranks and shape disagree on d.
+ValueError: TuckerTensorTrain.randn: tucker_ranks and shape disagree on d.
     tucker_ranks  has the value (1, 3, 2, 1)  so d = 4   [value=(n[0],...,n[d-1])]
     shape         has the value (10, 11, 12)  so d = 3   [value=(N[0],...,N[d-1])]
     The call fits with tucker_ranks and tt_ranks exchanged. Were they given in the other order?
@@ -360,8 +370,8 @@ print(z.ranks, z.stack_shape)
 ```
 
 ```text
-TypeError: t3_corewise_randn: tucker_ranks must be a sequence of integers; got an int  [value=(n[0],...,n[d-1])]
-TypeError: t3_corewise_randn: stack_shape must be a sequence of integers; got an int  [value=C]
+TypeError: TuckerTensorTrain.randn: tucker_ranks must be a sequence of integers; got an int  [value=(n[0],...,n[d-1])]
+TypeError: TuckerTensorTrain.randn: stack_shape must be a sequence of integers; got an int  [value=C]
 ((3, 3, 3), (1, 3, 3, 1)) (4,)
 ```
 
@@ -397,11 +407,14 @@ for expr in ['x + y', 'x + x.to_dense().T', 'x * x.to_dense().T', 'xs + x']:
 ```
 
 ```text
-x + y -> ValueError: Attempted to add TuckerTensorTrains self+other with inconsistent shapes.(10, 11, 12) = self.shape != other.shape = (10, 11, 13)
-x + x.to_dense().T -> ValueError: Attempted to add TuckerTensorTrain self to array other with inconsistent shapes.(10, 11, 12) = self.stack_shape + self.shape != other.shape = (12, 11, 10)
-x * x.to_dense().T -> ValueError: Cannot multiply: the array has shape (12, 11, 10), expected stack_shape + shape = (10, 11, 12)
-xs + x -> ValueError: Cannot add TuckerTensorTrains with different stack shapes.
-(4,) = self.stack_shape != other.stack_shape = ()
+x + y -> ValueError: TuckerTensorTrain.__add__: other.tucker_cores[2] and self.tucker_cores[2] disagree on N[2].
+    other.tucker_cores[2]  has shape (2, 13)  so N[2] = 13   [len=d, elm_shape=C+(n_other[i], N[i])]
+    self.tucker_cores[2]   has shape (2, 12)  so N[2] = 12   [len=d, elm_shape=C+(n[i], N[i])]
+x + x.to_dense().T -> ValueError: TuckerTensorTrain.__add__: other is an array of shape (12, 11, 10); an array added to this T3 has its stack and its shape, C+(N[0],...,N[d-1]) = (10, 11, 12).
+x * x.to_dense().T -> ValueError: TuckerTensorTrain.__mul__: other is an array of shape (12, 11, 10); an array multiplied with this T3 has its stack and its shape, C+(N[0],...,N[d-1]) = (10, 11, 12).
+xs + x -> ValueError: TuckerTensorTrain.__add__: other.tucker_cores[0] and self.tucker_cores[0] disagree on the number of axes of C.
+    other.tucker_cores[0]  has shape (3, 10)     so the number of axes of C = 0   [len=d, elm_shape=C+(n_other[i], N[i])]
+    self.tucker_cores[0]   has shape (4, 3, 10)  so the number of axes of C = 1   [len=d, elm_shape=C+(n[i], N[i])]
 ```
 
 To combine one T3 with every element of a stack, stack copies of it first:
@@ -420,7 +433,7 @@ print((xs + x4).stack_shape)
 A ragged stack holds T3s of one structure, so
 [`stack`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.stack) needs equal ranks. With different
 ranks it raises a `ValueError` that names the first rank on which two of the T3s disagree
-(`t3_stack: xx[1].tucker_cores[0] and xx[0].tucker_cores[0] disagree on n[0]`). This happens
+(`TuckerTensorTrain.stack: xx[1].tucker_cores[0] and xx[0].tucker_cores[0] disagree on n[0]`). This happens
 easily: `x + x` has the same tensor as `2 * x` but twice the ranks, and boundary TT ranks of 2:
 
 ```python
@@ -486,7 +499,7 @@ for expr in ['ux + x', 'ux.inner(x)', 'ux.allclose(x)', 'ux * x']:
 ux + x -> AttributeError: 'TuckerTensorTrain' object has no attribute 'N'
 ux.inner(x) -> AttributeError: 'TuckerTensorTrain' object has no attribute 'N'
 ux.allclose(x) -> AttributeError: 'TuckerTensorTrain' object has no attribute 'supercores'
-ux * x -> ValueError: Cannot multiply: the array has shape (1, 5, 12), expected stack_shape + shape = (10, 11, 12)
+ux * x -> ValueError: TuckerTensorTrain.__mul__: other is an array of shape (1, 5, 12); an array multiplied with this T3 has its stack and its shape, C+(N[0],...,N[d-1]) = (10, 11, 12).
 ```
 
 The other way round can be worse. `x + ux`, `x - ux` and `x * ux` do not raise: they treat `ux` as
@@ -765,10 +778,11 @@ True
 
 Complete program: [errors_backend.py](../../examples/howdoi/errors_backend.py)
 
-The backend functions check almost nothing. A few name the argument that does not fit (`t3_add` of T3s with
-different stacks says `t3_add: y.tucker_cores[0] and x.tucker_cores[0] disagree on C`), but most mistakes raise
-from numpy deep inside, with a message about arrays, or do not raise at all and give a wrong
-result. Here the Tucker cores are transposed:
+The backend functions of the chain and T3 algebra refuse an argument that does not fit by the
+function's name and the argument's, as the classes do (`t3_add` of T3s with different stacks says
+`t3_add: y.tucker_cores[0] and x.tucker_cores[0] disagree on C`). Other backend functions check
+less: a mistake may raise from numpy deep inside, with a message about arrays, or not raise at all
+and give a wrong result. Here the Tucker cores are transposed:
 
 ```python
 import numpy as np
@@ -780,15 +794,16 @@ x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)).data  # (
 bad = (tuple(B.T for B in x[0]), x[1])
 try:
     t3_conversions.t3_to_dense(bad)
-except ValueError:
-    print('t3_to_dense raises ValueError (from numpy)')
+except ValueError as e:
+    print('ValueError:', str(e).splitlines()[0])
 ```
 
 ```text
-t3_to_dense raises ValueError (from numpy)
+ValueError: t3_to_dense: x.tt_cores[0] and x.tucker_cores[0] disagree on n[0].
 ```
 
-To find the mistake, build the class from the data. It checks the structure and says what is wrong:
+Where a backend function does not check, build the class from the data. It checks the structure
+and says what is wrong:
 
 ```python
 try:
@@ -798,8 +813,9 @@ except ValueError as e:
 ```
 
 ```text
-ValueError: Inconsistent TuckerTensorTrain.
-10 = tucker_cores[0].shape[-2] != tt_cores[0].shape[-2] = 3
+ValueError: TuckerTensorTrain: tt_cores[0] and tucker_cores[0] disagree on n[0].
+    tt_cores[0]      has shape (1, 3, 3)  so n[0] = 3   [len=d, elm_shape=C+(r[i], n[i], r[i+1])]
+    tucker_cores[0]  has shape (10, 3)    so n[0] = 10   [len=d, elm_shape=C+(n[i], N[i])]
 ```
 
 [`t3_core_shapes`](#t3toolbox.backend.algebra.t3_operations.t3_core_shapes) gives the shapes the cores

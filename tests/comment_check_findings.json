@@ -37,7 +37,11 @@
   "t3toolbox.backend.reference.sampling_definitions:_tensor": "intended: N is tucker's, whose comment cannot be read because tt's note runs onto its line",
   "t3toolbox.backend.sampling.apply:tv_apply_transpose": "to correct in Part B: the boundary vectors close the frame's legs rL[0], rR[d], written r[0], r[d]",
   "t3toolbox.backend.sampling.entries:tv_entries_transpose": "to correct in Part B: the boundary vectors close the frame's legs rL[0], rR[d], written r[0], r[d]",
-  "t3toolbox.backend.sampling.probing:tv_probe_transpose": "to correct in Part B: the boundary vectors close the frame's legs rL[0], rR[d], written r[0], r[d]"
+  "t3toolbox.backend.sampling.probing:tv_probe_transpose": "to correct in Part B: the boundary vectors close the frame's legs rL[0], rR[d], written r[0], r[d]",
+  "t3toolbox.tucker_tensor_train:TuckerTensorTrain.continuation_ranks": "intended: new ranks, as compute_continuation_ranks; the language has no arithmetic",
+  "t3toolbox.tucker_tensor_train:TuckerTensorTrain.oversampled_ranks": "intended: new ranks, as ranks.oversampled_ranks; the language has no arithmetic",
+  "t3toolbox.tucker_tensor_train:TuckerTensorTrain.t3svd": "intended: an SVD keeps a rank no input determines",
+  "t3toolbox.tucker_tensor_train:TuckerTensorTrain.t3svd_dense": "intended: an SVD keeps a rank no input determines (the Tucker ranks of the result)"
  },
  "self_consistency": {
   "t3toolbox.backend.sampling.packing:pack_index ->: index^d: the tag int is not written": "to correct in Part B: int is written after the body, where it reads as a note; the tag goes before it",

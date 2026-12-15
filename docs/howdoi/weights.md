@@ -129,7 +129,9 @@ except ValueError as e:
 ```
 
 ```text
-ValueError: t3_weighted_norm: weight widths do not match the train ranks: tucker (3, 5, 2) vs (2, 3, 2), tt (1, 3, 2, 1) vs (1, 2, 2, 1)
+ValueError: t3_weighted_norm: weights.tucker_weights[0] and x.tucker_cores[0] disagree on n[0].
+    weights.tucker_weights[0]  has shape (3,)     so n[0] = 3   [len=d, elm_shape=S+(n[i],)]
+    x.tucker_cores[0]          has shape (2, 10)  so n[0] = 2   [len=d, elm_shape=C+(n[i], N[i])]
 ```
 
 Weights act on cores, so a weighted norm depends on the representation, not only on the tensor.

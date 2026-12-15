@@ -284,8 +284,9 @@ except ValueError as e:
 ```
 
 ```text
-ValueError: Cannot add TuckerTensorTrains with different stack shapes.
-(4,) = self.stack_shape != other.stack_shape = ()
+ValueError: TuckerTensorTrain.__add__: other.tucker_cores[0] and self.tucker_cores[0] disagree on the number of axes of C.
+    other.tucker_cores[0]  has shape (2, 10)     so the number of axes of C = 0   [len=d, elm_shape=C+(n_other[i], N[i])]
+    self.tucker_cores[0]   has shape (4, 3, 10)  so the number of axes of C = 1   [len=d, elm_shape=C+(n[i], N[i])]
 ```
 
 To add the elements of a stack to each other, use

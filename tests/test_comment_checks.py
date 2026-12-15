@@ -306,6 +306,12 @@ def no_call(
             y,      # shape=C
     ):
         match_types('inner', y=(y, 'shape=C'))
+
+def an_object(
+        x,          # an object of a frontend class: its annotation says what it is
+        y,          # an object too
+):
+    match_types('an_object', x=(x.data, 'shape=C+(a,)'), y=(x.data, 'shape=C+(a,)'))
 '''}
 
 
@@ -342,8 +348,10 @@ class TestCallAgainstComment(unittest.TestCase):
         self.assertEqual(found, {
             'differs x: the call parses shape=stack+(a, b), the comment reads shape=C+(a, b)',
             'leaves_one_out y: not parsed',
-            'leaves_one_out z: parsed, and its comment states no pattern'})
-        self.assertEqual(counts['functions with a match_types call'], 4)       # a nested function is its own
+            'leaves_one_out z: parsed, and its comment states no pattern',
+            'an_object y: parsed, and its comment states no pattern'})                # x.data is x's, not y's
+        self.assertEqual(counts['functions with a match_types call'], 5)       # a nested function is its own
+        self.assertEqual(counts['skipped: an object, parsed by its .data'], 1)
 
     def test_a_named_pattern_is_compared_by_its_text(self):
         source = CALLS['t3toolbox/toy.py'].replace("'shape=stack+(b,)'", "'shape=stack+(c,)'")

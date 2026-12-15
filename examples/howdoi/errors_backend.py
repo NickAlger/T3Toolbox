@@ -16,8 +16,8 @@ x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1)).data  # (
 bad = (tuple(B.T for B in x[0]), x[1])
 try:
     t3_conversions.t3_to_dense(bad)
-except ValueError:
-    print('t3_to_dense raises ValueError (from numpy)')
+except ValueError as e:
+    print('ValueError:', str(e).splitlines()[0])
 
 try:
     t3t.TuckerTensorTrain(*bad)
