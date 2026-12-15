@@ -17,7 +17,17 @@ stages land; it is not a log._
   is dropped, to revisit with the graded boundary messages; the names stay (firm); the docs page read well. The
   two changes to `type_patterns.py` (tags per alternative; no far-leg table) are made after the A2 implementer has
   finished with the working tree.
-- **Next: stage A2** (the ratchet, test mode, the list of unpinned splits). `A1_DESIGN.md` is what A1 was built
+- **Stage A2 is built** (`7c6df481`): the reader `tests/_signature_comments.py`, the ratchet
+  `tests/test_signature_comment_ratchet.py` (1,124 unreadable comments in 55 files at its start), test mode
+  `tests/_comment_test_mode.py` (on with `T3TOOLBOX_TYPE_TEST_MODE=FOLDER`; the suite's results are the same and
+  it costs 2 to 8% more time), the command `tools/signature_comments.py`, and the first findings in
+  `a2_findings/report.md`. That report is regenerated after the parser changes above (its rows marked "(weak)"
+  predate a fix in the tool).
+- **Stage A5 is built** (`d8a6b5ab`): `tests/test_sampling_step_typing.py` types 166 of the engine's 274 rows
+  against the library's leg tables and lists the 108 whose step is not a contraction; no typing error found.
+- **Under way or next:** the parser changes after check-in 1; then A3 (`A3_BRIEF.md`), then A4 (the laws spike),
+  then check-in 2.
+- Stage A2's brief was `A2_BRIEF.md`. What followed is kept below for the record: **stage A2** (the ratchet, test mode, the list of unpinned splits). `A1_DESIGN.md` is what A1 was built
   to; where the code and that page differ, the code and the implementer's notes below are right.
 
 ### What A1 settled beyond `A1_DESIGN.md`
@@ -76,7 +86,8 @@ stages land; it is not a log._
 | "uniform" or "packed", or both as one tag value | check-in 1: asked, built as `uniform` only |
 | the two examples that pass a `Y*` where a `Y` is due (`examples/fit_hilbert_from_apply_derivatives.py:145` and its `_flat` twin): change them or not | check-in 2 |
 | every input a pattern would refuse although it works today (known: weights of stack `()` on a stacked train; coordinates with `K=(1,)` against `K=(3,)`; an entries index as nested lists, or with a Python integer among array members; input jets with one axis too many are accepted, `W` absorbs it) | check-in 2 |
-| the cost of the test mode: in CI or a release gate | check-in 2 |
+| the cost of the test mode: in CI or a release gate (measured: 2 to 8% of the suite's time) | check-in 2 |
+| A5: what the leg tables do not declare: legs for the boundary vectors `b_left`, `b_right`; the leg at bond `d` of the chains swept through `G` (`nu_L`, `mu_dot`, their tildes), where `G[d-1] = Hc[d-1]`; which names are directions. And its one rule beyond legs: a term has as many tilde and dot operands as its result | check-in 2 |
 | the twelve contractions in `padded_frames.py` where a size of 1 meets a size of 0: looked at, cause and repair in `PLAN.md` section 12 | B1 |
 
 ## Things said that are easy to lose
