@@ -85,9 +85,12 @@ stages land; it is not a log._
   the branch `matcher-arc-annotations` (pushed for CI), with a check of annotations against comments: cherry-pick it
   onto `matcher-arc` once B4b is committed, run the check on `tv_operations.py`, then delete the branch and its
   worktree. Asked, not answered: a second type variable for inputs that take both layers, any sequence or one array
-  (proposed name `RaggedOrUniform`), in place of the long unions. **B4b (`tv_operations`) was launched on 2026-12-15**: when
-  it reports, nearest tests, a reviewer, commit, push, CI, then B4c (`padded_frames`), then B4d (the frontend, with the
-  sharing functions' new signatures and names). For B5: `ut3_scale` parses only its Tucker supercore and `s`, because a
+  (proposed name `RaggedOrUniform`), in place of the long unions. **B4b is built and UNCOMMITTED in the working tree**
+  (2026-12-15): 15 of 17 functions of `tv_operations` parse (the two that take trees cannot); `_tangent_stack_split`,
+  `_over_stack`, `_check_lift_lengths` gone from it; 11,559 calls compared, bitwise equal, none newly accepted; ratchet
+  893 to 871, findings 490 to 487; whole suite under test mode passed. A reviewer is reading it. Then: its fixes,
+  commit, the annotation branch on top, push, CI, B4c (`padded_frames`), B4d (the frontend, with the sharing
+  functions' new signatures and names). For B5: `ut3_scale` parses only its Tucker supercore and `s`, because a
   signature comment cannot state a tuple of parts of different sorts (a uniform T3's `.data`); B5 has to settle how
   such a comment is written. B4a in short: 30 functions of `fv_operations`,
   `fv_conversions` and the `fv_*` of `sharing` parse; `fv_to_t3` returns an honest T3 at `K+C` and `t3_to_dense`
