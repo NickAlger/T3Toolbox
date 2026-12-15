@@ -22,7 +22,10 @@ stages land; it is not a log._
   the graded boundary messages; the names stay (firm).
 - **Check-in 2 is with the maintainer**: `checkin2_2026-12-15.html`. Its questions are listed there; until they
   are answered, Part B does only what does not depend on them.
-- **Next: Part B**, beginning with B1 (`contract` and `jet_contract` exact) and B2 (`backend/base/`). The briefs
+- **B1 is under way** (2026-12-15): one implementer on `B1_BRIEF.md` (`contract` and `jet_contract` exact). It
+  does not commit; when it reports, rerun its light checks, have a reviewer read the diff (a behaviour change in
+  an interpreter), commit, push. B2 onward waits for the maintainer's answers to questions 1 and 3 of check-in 2.
+- **Then: the rest of Part B**, B2 (`backend/base/`) first. The briefs
   for A2 to A4 (`A2_BRIEF.md` and so on) are the model for a slice's brief; `PLAN.md` section 6 says when a slice
   is done and section 7 how one function is converted.
 
