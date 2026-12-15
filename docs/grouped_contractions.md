@@ -91,13 +91,56 @@ The subscripts are standard einsum format with one extension:
 - **lowercase letter = one axis**, exactly as in einsum.
 - An explicit `->` output is required; whitespace is allowed; `'...'` is not part of the dialect
   (an uppercase group subsumes it); no symbol may repeat within one term.
-- Group axes follow einsum's usual extent rules: the same group's axes must agree across the
-  operands that carry it (checked per axis), except that a size-1 axis broadcasts.
+- **`~` before a group of an input term** says that operand may have size 1 on the group's axes
+  (below, "Sizes are exact").
 
 Dispatch follows the house convention: numpy-vs-jax is inferred from the operands, the numpy path
 uses the greedy pairwise BLAS-friendly contraction order when there are **more than two operands**
 (with two or fewer there is nothing to order, so no `optimize=` is passed), and jax gets a single
 fused einsum for XLA to optimize.
+
+### Sizes are exact
+
+An axis, of a group or a single letter, has one size on every operand that carries it. Unlike
+einsum, `contract` does not broadcast a size of 1 against another size: that is refused, naming
+the string, the operands and the axis, because a stack of the wrong size would otherwise give a
+wrong answer silently.
+
+```python
+>>> A = rng.standard_normal((2, 4, 3))          # C=(2,), legs (i, o)
+>>> x = rng.standard_normal((5, 2, 3))          # W=(5,), C=(2,), leg o
+>>> m = rng.standard_normal((1, 2, 3))          # W=(1,): one vector for every sample
+>>> contract('Cio,WCo,WCo->WCi', A, x, m)      # doctest: +IGNORE_EXCEPTION_DETAIL
+Traceback (most recent call last):
+    ...
+ValueError: contract('Cio,WCo,WCo->WCi'): axis 0 of group W has size 1 on operand 2 (term 'WCo') and
+size 5 on operand 1 (term 'WCo'). A size of 1 does not broadcast; where operand 2 is the same for every
+element of W, the string marks its group: '~W'.
+
+```
+
+Where the mathematics does mean "this operand is the same for every element of the group", the
+string says so with `~` before that group in the operand's term. Each axis of the marked group then
+has the group's size or 1 on that operand, and the result is that of the operand broadcast out:
+
+```python
+>>> y = contract('Cio,WCo,~WCo->WCi', A, x, m)
+>>> y.shape
+(5, 2, 4)
+>>> bool(np.allclose(y, np.einsum('cio,wco,wco->wci', A, x, np.broadcast_to(m, (5, 2, 3)))))
+True
+
+```
+
+The mark goes on a group of an input term, never on the output and never on a single letter: a
+single axis of size 1 against another size is always refused. A size of 0 is a size like any
+other (1 against 0 is refused too, unless marked); a refusal in `jet_contract` names the
+caller's own string. The library's own marks are in the sampling engine's steps, on the operands
+that receive its leaves, which do not depend on an open boundary leg and so have size 1 where it
+runs as extra sample axes (`'PWCa,Caib,P~WCi->PWCb'`). One marked slot, in the `H` readout, holds
+a leaf in the apply and entries kinds and the full `xi_tilde` in the probe kind. In `jet_contract`
+the jet group `P` takes no mark: each operand's jet sizes are its own already, a jet being zero
+beyond them.
 
 ## 3. Usage
 
@@ -201,12 +244,14 @@ one call that covers every batch configuration — use `contract`. See
   sit in their group, and a summed axis costs exactly the all-reduce the mathematics requires.
   (Compiler-verified over every subscripts string in the library:
   `tests/test_contractions_sharding.py`.)
-- **Per-axis shape checking.** Each group axis is a named einsum index, so mismatched extents
-  between operands raise instead of silently computing garbage — including the treacherous case
-  where a transposed batch (`W=(2,3)` vs `(3,2)`) has the same total size.
+- **Per-axis shape checking.** Each group axis is checked on its own, so mismatched extents
+  between operands raise instead of silently computing garbage — a size of 1 against another size
+  where no `~` allows it, and the treacherous case where a transposed batch (`W=(2,3)` vs `(3,2)`)
+  has the same total size.
 - **Negligible overhead.** The parse/solve/expansion is cached on `(subscripts, operand ndims,
-  supplements)`; a warm call is a dictionary lookup plus the einsum. Under `jit` all of it happens
-  at trace time, so the compiled program contains only the einsum.
+  supplements)`, and the size check on the operand shapes; a warm call on shapes seen before is a
+  dictionary lookup plus the einsum. Under `jit` all of it happens at trace time, so the compiled
+  program contains only the einsum.
 
 ## 5. Where it came from (motivation, in brief)
 

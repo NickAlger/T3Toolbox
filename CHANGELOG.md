@@ -5,6 +5,16 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ## Unreleased
 
+### Changed — breaking
+
+- **`contract` and `jet_contract` no longer broadcast a size of 1.** On an axis of a group (`W`, `K`, `C`, any
+  uppercase letter) or a single letter, a size of 1 on one operand against another size on another used to be
+  broadcast by einsum, so a mistake in a stack could give a wrong answer silently; it now raises `ValueError`
+  naming the string, the operands and the axis. Where an operand really is the same for every element of a group,
+  the string says so by marking that group of its term with `~`: `contract('Cio,~WCo->WCi', ...)`. The jet group
+  `P` of `jet_contract` is unchanged: each operand keeps jet sizes of its own. The check reads shapes only and is
+  cached on them. Guide: `docs/grouped_contractions.md`, "Sizes are exact".
+
 ### Fixed
 
 - **Converting to the uniform layout no longer truncates.** `UniformTuckerTensorTrain.from_t3(x, n=, r=)` (and the

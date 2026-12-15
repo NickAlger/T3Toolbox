@@ -36,7 +36,8 @@ suite carries the weight the per-function oracles used to. Independent lines of 
 ground truths -- dense ``np.einsum`` references that never touch the interpreter -- are the
 library-wide anchor; see ``docs/contributor/testing_strategy.md``.)
 
-Numpy-only, per the house convention.
+Numpy-only, per the house convention, but for one test that a refusal of sizes is raised at trace time under
+``jit`` (`TestExactSizes`, the exact sizes and the mark ``~``).
 """
 import ast
 import itertools
@@ -50,6 +51,7 @@ import unittest.mock
 import numpy as np
 
 import t3toolbox
+import t3toolbox.backend.base.common as common
 import t3toolbox.backend.base.contractions as contractions
 from t3toolbox.backend.base.contractions import contract
 
@@ -438,7 +440,7 @@ HISTORICAL = {
     'dCkxb,dCak->dCaxb': '',
 }
 
-SUBS_RE = re.compile(r'^[A-Za-z]+(,[A-Za-z]+)*->[A-Za-z]*$')
+SUBS_RE = re.compile(r'^(~?[A-Za-z])+(,(~?[A-Za-z])+)*->[A-Za-z]*$')     # '~' marks a group of an input term
 LIBRARY_ROOT = pathlib.Path(t3toolbox.__file__).parent
 
 
@@ -508,7 +510,7 @@ def groups_of(subscripts):
 def build_operands(subscripts, shapes, rng):
     """Random operands for a grouped subscripts string; ``shapes`` maps group letter -> shape."""
     ops = []
-    for term in subscripts.split('->')[0].split(','):
+    for term in subscripts.replace('~', '').split('->')[0].split(','):
         shape = ()
         for ch in term:
             shape += shapes[ch] if ch.isupper() else (AXIS_SIZE[ch],)
@@ -523,10 +525,12 @@ def all_lens(subscripts, shapes):
 
 def loop_oracle(subscripts, operands, group_shapes):
     """The definitional reference: the lowercase-only contraction mapped over every group index
-    tuple, accumulating (+=) over groups absent from the output."""
+    tuple, accumulating (+=) over groups absent from the output. An operand whose term marks a group
+    '~' is read at index 0 on each of the group's axes where it has size 1."""
     s = subscripts.replace(' ', '')
     lhs, out = s.split('->')
-    terms = lhs.split(',')
+    marks = [{t[k + 1] for k in range(len(t) - 1) if t[k] == '~'} for t in lhs.split(',')]
+    terms = lhs.replace('~', '').split(',')
 
     size = {}
     for t, op in zip(terms, operands):
@@ -549,10 +553,14 @@ def loop_oracle(subscripts, operands, group_shapes):
     for assign in itertools.product(*[list(np.ndindex(*group_shapes[g])) for g in groups]):
         gidx = dict(zip(groups, assign))
         sliced = []
-        for t, op in zip(terms, operands):
+        for t, op, marked in zip(terms, operands, marks):
             index = ()
             for ch in t:
-                index += gidx[ch] if ch.isupper() else (slice(None),)
+                if ch in marked:
+                    n = len(index)
+                    index += tuple(0 if op.shape[n + k] == 1 else j for k, j in enumerate(gidx[ch]))
+                else:
+                    index += gidx[ch] if ch.isupper() else (slice(None),)
             sliced.append(op[index])
         oidx = ()
         for ch in out:
@@ -757,6 +765,101 @@ class TestErrorsAndValidation(unittest.TestCase):
             contract('Wab,c->Wabc', np.ones(1), np.ones(3))     # forces len_W = -1
 
 
+class TestExactSizes(unittest.TestCase):
+    """An axis has one size on every operand that carries it: a size of 1 against another size is refused,
+    naming the string, the operands and the axis, unless the operand's term marks the group '~'. With the
+    mark the operand is the same for every element of the group: the value is that of the operand broadcast
+    out explicitly, by plain einsum."""
+
+    def test_a_size_of_1_is_refused_on_a_single_letter_and_on_a_group(self):
+        rng = np.random.default_rng(0)
+        for subs, shapes, axis in (
+                ('ab,bc->ac', ((2, 1), (3, 4)), r'\bb has size 1 on operand 0'),
+                ('ab,bc->ac', ((2, 3), (1, 4)), r'\bb has size 1 on operand 1'),
+                ('Wa,Wb->Wab', ((7, 2), (1, 3)), 'axis 0 of group W has size 1 on operand 1'),
+                ('Wa,Cab,Wb->WCa', ((4, 1, 2), (5, 2, 3), (4, 6, 3)), 'axis 1 of group W has size 1 on operand 0'),
+                ('Wa,Wb->Wab', ((1, 2), (0, 3)), 'axis 0 of group W has size 1 on operand 0 .* size 0')):
+            with self.subTest(subs=subs, shapes=shapes):
+                with self.assertRaisesRegex(ValueError, re.escape("contract(%r)" % subs) + '.*' + axis):
+                    contract(subs, *(rng.standard_normal(s) for s in shapes))
+
+    def test_two_sizes_other_than_1_are_refused(self):
+        with self.assertRaisesRegex(ValueError, 'axis 1 of group W has size 3 on operand 0 .* size 2 on operand 1'):
+            contract('Wa,Wb->Wab', np.ones((2, 3, 4)), np.ones((2, 2, 5)), len_W=2)
+
+    def test_a_marked_group_is_broadcast(self):
+        rng = np.random.default_rng(1)
+        A = rng.standard_normal((4, 3, 2, 5))                      # W=(4, 3), axes (a, b)
+        x = rng.standard_normal((2,))                              # axis a
+        for leaf_W in ((1, 1), (1, 3), (4, 1), (4, 3)):
+            with self.subTest(leaf_W=leaf_W):
+                y = rng.standard_normal(leaf_W + (5,))             # ~W, axis b
+                got = contract('Wab,a,~Wb->W', A, x, y)
+                ref = np.einsum('uvab,a,uvb->uv', A, x, np.broadcast_to(y, (4, 3, 5)))
+                self.assertEqual(got.shape, (4, 3))
+                self.assertTrue(np.allclose(got, ref, rtol=1e-12, atol=1e-12))
+        self.assertEqual(contract('Wa,~Wb->Wab', np.ones((0, 2)), np.ones((1, 3))).shape, (0, 2, 3))   # 1 against 0
+
+    def test_the_mark_is_on_an_input_group_and_is_read_from_the_string(self):
+        ones = (np.ones((2, 3)), np.ones((2, 4)))
+        for subs, what in (('Wa,Wb->~Wab', 'in the output'), ('Wa,W~b->Wab', 'not before a group'),
+                           ('~a,ab->b', 'not before a group'), ('Wa,Wb~->Wab', 'not before a group'),
+                           ('~~Wa,Wb->Wab', 'not before a group')):
+            with self.subTest(subs=subs):
+                with self.assertRaisesRegex(ValueError, re.escape("contract(%r): '~'" % subs) + '.*' + what):
+                    contract(subs, *ones)                          # the sizes agree: refused when read
+
+    def test_a_mark_on_one_of_two_groups_that_travel_together_asks_for_the_split(self):
+        # W and K always travel together, so their split is unobservable; a mark on one makes it observable.
+        A, x1, x5 = np.ones((3, 2)), np.ones((1, 2)), np.ones((5, 2))
+        for subs in ('Cio,~WKCo,WKCo->WKCi', 'Cio,W~KCo,WKCo->WKCi'):
+            with self.subTest(subs=subs):
+                with self.assertRaisesRegex(ValueError, 'do not determine the axis counts of group.*len_W'):
+                    contract(subs, A, x1, x5)
+        self.assertEqual(contract('Cio,~WKCo,WKCo->WKCi', A, x1, x5, len_W=1).shape, (5, 3))
+        with self.assertRaisesRegex(ValueError, 'axis 0 of group K has size 1'):
+            contract('Cio,~WKCo,WKCo->WKCi', A, x1, x5, len_K=1)
+        self.assertEqual(contract('Cio,~W~KCo,WKCo->WKCi', A, x1, x5).shape, (5, 3))   # both marked: one run
+
+    def test_jet_contract_is_exact_on_W_and_marks_a_leaf(self):
+        rng = np.random.default_rng(2)
+        lens = contractions.GroupLengths(P=1, W=1, K=0, C=0)
+        mu = rng.standard_normal((4, 5, 2))                        # P=(4,), W=(5,), axis a
+        G = rng.standard_normal((2, 3, 4))                         # axes (a, i, b)
+        xi = rng.standard_normal((2, 1, 3))                        # P=(2,), W=(1,), axis i: a leaf of two slots
+        for form in ('loop', 'scan'):                              # the caller's own string and terms
+            with self.assertRaisesRegex(ValueError, re.escape("jet_contract('PWCa,Caib,PWCi->PWCb'): axis 0 of "
+                                                              "group W has size 1 on operand 2 (term 'PWCi')")):
+                contractions.jet_contract('PWCa,Caib,PWCi->PWCb', mu, G, xi, lens=lens, order=(3,), over_orders=form)
+        xi_W = np.broadcast_to(xi, (2, 5, 3))
+        for form in ('loop', 'scan'):
+            with self.subTest(form=form):
+                out = contractions.jet_contract('PWCa,Caib,P~WCi->PWCb', mu, G, xi, lens=lens, order=(3,),
+                                                over_orders=form)
+                self.assertEqual(out.shape, (4, 5, 4))
+                for k in range(4):                                 # order k: the slots j of xi with k - j in mu
+                    ref = sum(np.einsum('wa,aib,wi->wb', mu[k - j], G, xi_W[j]) for j in range(min(k + 1, 2)))
+                    self.assertTrue(np.allclose(out[k], ref, rtol=1e-12, atol=1e-12))
+
+    def test_jet_contract_P_keeps_each_operands_own_sizes_and_takes_no_mark(self):
+        rng = np.random.default_rng(3)
+        lens = contractions.GroupLengths(P=1, W=1, K=0, C=0)
+        mu, G, xi = rng.standard_normal((4, 5, 2)), rng.standard_normal((2, 3, 4)), rng.standard_normal((1, 5, 3))
+        out = contractions.jet_contract('PWCa,Caib,PWCi->PWCb', mu, G, xi, lens=lens, order=(3,), over_orders='loop')
+        self.assertTrue(np.allclose(out, np.einsum('pwa,aib,wi->pwb', mu, G, xi[0])))   # P: 4 against 1, a constant
+        with self.assertRaisesRegex(ValueError, "'~P'"):
+            contractions.jet_contract('~PWCa,Caib,PWCi->PWCb', mu, G, xi, lens=lens, order=(3,), over_orders='loop')
+
+    @unittest.skipUnless(common.jax_available, 'jax not available')
+    def test_a_refusal_under_jit_is_raised_at_trace_time(self):
+        import jax
+        f = jax.jit(lambda a, b: contract('Wa,Wb->Wab', a, b))
+        with self.assertRaisesRegex(ValueError, 'axis 0 of group W has size 1'):
+            f.lower(np.ones((1, 2)), np.ones((3, 4)))              # lowering traces and runs nothing
+        g = jax.jit(lambda a, b: contract('~Wa,Wb->Wab', a, b))
+        self.assertEqual(g(np.ones((1, 2)), np.ones((3, 4))).shape, (3, 2, 4))
+
+
 def scan_literal_jet_call_sites():
     """The subscripts of every ``jet_contract(<string literal>, ...)`` call in the library (whitespace
     stripped). Self-maintaining: a new call site is swept the moment it is written."""
@@ -777,7 +880,8 @@ class TestJetLiteralsStayInJetContract(unittest.TestCase):
     """The two guards of leaving the ``jet_contract`` literals out of ``scan_vocabulary``: (i) a grouped string
     literal of the library that names the jet group ``P`` is the first argument of a ``jet_contract`` call (so no
     such string reaches ``contract`` unswept); (ii) every literal of a ``jet_contract`` call is in
-    ``_jet_contract_cases.STRINGS`` (so the case file stays the list of what the library writes)."""
+    ``_jet_contract_cases.STRINGS`` but for its ``~`` marks (so the case file stays the list of what the library
+    writes)."""
 
     def test_every_P_literal_is_a_jet_contract_literal(self):
         found = set()
@@ -815,7 +919,7 @@ class TestJetLiteralsStayInJetContract(unittest.TestCase):
         strings = {string for _, string in jet_cases.ALL_STRINGS}
         for literal in sorted(scan_literal_jet_call_sites()):
             with self.subTest(literal=literal):
-                self.assertIn(literal, strings)
+                self.assertIn(literal.replace('~', ''), strings)       # the cases are written without the marks
 
 
 class TestJetContractDerivedStrings(unittest.TestCase):
@@ -837,11 +941,12 @@ class TestJetContractDerivedStrings(unittest.TestCase):
     def _group_shapes(made, operands, lens):
         """group letter -> shape, read off the operands a recorded call was handed."""
         shapes = {}
-        for term, op in zip(made.split('->')[0].split(','), operands):
+        for term, op in zip(made.replace('~', '').split('->')[0].split(','), operands):
             pos = 0
             for ch in term:
                 if ch.isupper():
-                    shapes[ch] = op.shape[pos:pos + lens['len_' + ch]]
+                    here = op.shape[pos:pos + lens['len_' + ch]]       # a marked operand may have 1s there
+                    shapes[ch] = tuple(old if new == 1 else new for old, new in zip(shapes.get(ch, here), here))
                     pos += lens['len_' + ch]
                 else:
                     pos += 1
@@ -866,7 +971,7 @@ class TestJetContractDerivedStrings(unittest.TestCase):
             for order, form in itertools.product(((), (2,), (1, 2)), ('scan', 'loop')):
                 shape_of = dict(W=(3,), K=(2,) if 'K' in literal else (), C=(2,))
                 for label, sizes, out_order in (self._library_shapes(literal, order) if order else [('', {}, ())]):
-                    arrays = jet_cases.build(literal, sizes, shape_of, rng)
+                    arrays = jet_cases.build(literal.replace('~', ''), sizes, shape_of, rng)
                     record = contractions.GroupLengths(P=len(out_order), W=1, K=len(shape_of['K']), C=1)
                     with unittest.mock.patch.object(contractions, 'contract', wraps=contract) as spy:
                         contractions.jet_contract(literal, *arrays, lens=record, order=out_order, over_orders=form)

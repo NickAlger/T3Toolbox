@@ -18,6 +18,11 @@ The strings are the final ones of the library (the ``C`` group written, and ``K`
 so the stacks change the record, not the strings. The call goes through the module attribute
 ``contractions.jet_contract``, so that a test can record every call.
 
+**A leaf's ``W`` is marked** ``~`` where it meets an operand that carries ``W`` (``'PWCa,Caib,P~WCi->PWCb'``): an open
+boundary leg runs as extra sample axes, and the leaves (``w``, ``xi``, ``xi_dot``, ``xi_U_dot``) do not depend on the
+legs, so they have size 1 on those axes (the boundary note of :py:mod:`t3toolbox.backend.sampling.sampling_variables`).
+Every other size is exact: ``jet_contract`` refuses a size of 1 against another size where no ``~`` allows it.
+
 **The jet shape of each output** is the declared one (the table of
 :py:mod:`t3toolbox.backend.sampling.sampling_variables`): a full jet ``F`` (``order``) for every variable but the leaves, whose
 jet shape is the input's, clipped to ``F`` axis by axis. A leaf step reads the input's jet sizes off the operand's
@@ -100,7 +105,7 @@ def mu_step(
         form:     str,
 ) -> NDArray:                               # the left of bond i+1, F+W+C+(rb,)
     '''``mu[i+1] = mu_term(mu[i], L[i], xi[i])``.'''
-    return contractions.jet_contract('PWCa,Caib,PWCi->PWCb', mu_PWCa, G_Caib, xi_PWCi,
+    return contractions.jet_contract('PWCa,Caib,P~WCi->PWCb', mu_PWCa, G_Caib, xi_PWCi,
                                      lens=lens, order=order, over_orders=form)
 
 
@@ -116,7 +121,7 @@ def nu_step(
     '''``nu[i] = nu_term(R[i], xi[i], nu[i+1])``; with the ``L`` cores, ``nu_L``. Started from the seed times the
     boundary vector it is the apply kind's ``nu_tilde`` (or ``nu_L_tilde``), the seed sitting on the vector that
     closes bond ``d``; the carry has ``K`` there in the adjoint seeded by ``Jp``.'''
-    return contractions.jet_contract('Caib,PWCi,PWKCb->PWKCa', G_Caib, xi_PWCi, nu_PWKCb,
+    return contractions.jet_contract('Caib,P~WCi,PWKCb->PWKCa', G_Caib, xi_PWCi, nu_PWKCb,
                                      lens=lens, order=order, over_orders=form)
 
 
@@ -177,7 +182,7 @@ def mu_tilde_step(
         form:           str,
 ) -> NDArray:                               # mu_tilde at bond i+1, F+W+[K]+C+(rb,)
     '''``mu_tilde[i+1] = mu_term(mu_tilde[i], L[i], xi[i]) + mu_term(mu[i], L[i], xi_tilde[i])``.'''
-    return (contractions.jet_contract('PWKCa,Caib,PWCi->PWKCb', mu_tilde_PWCa, G_Caib, xi_PWCi,
+    return (contractions.jet_contract('PWKCa,Caib,P~WCi->PWKCb', mu_tilde_PWCa, G_Caib, xi_PWCi,
                                       lens=lens, order=order, over_orders=form)
             + contractions.jet_contract('PWCa,Caib,PWKCi->PWKCb', mu_PWCa, G_Caib, xi_tilde_PWCi,
                                         lens=lens, order=order, over_orders=form))
@@ -195,7 +200,7 @@ def nu_tilde_step(
         form:           str,
 ) -> NDArray:                               # nu_tilde at bond i, F+W+[K]+C+(ra,)
     '''``nu_tilde[i] = nu_term(R[i], xi[i], nu_tilde[i+1]) + nu_term(R[i], xi_tilde[i], nu[i+1])``.'''
-    return (contractions.jet_contract('Caib,PWCi,PWKCb->PWKCa', G_Caib, xi_PWCi, nu_tilde_PWCb,
+    return (contractions.jet_contract('Caib,P~WCi,PWKCb->PWKCa', G_Caib, xi_PWCi, nu_tilde_PWCb,
                                       lens=lens, order=order, over_orders=form)
             + contractions.jet_contract('Caib,PWKCi,PWCb->PWKCa', G_Caib, xi_tilde_PWCi, nu_PWCb,
                                         lens=lens, order=order, over_orders=form))
@@ -261,11 +266,11 @@ def V_tilde_step(
     from the top slots of ``eta_tilde``: with ``S`` those slots, the corner of ``eta_tilde * w`` is the coefficient
     ``a - 1`` of ``S * w``, so it is a readout at the corner ``a - 1``, the leaf's jet shape.'''
     if keep_W:                              # W kept: the readouts with W first
-        return (contractions.jet_contract('PWKCi,PWo->WKCio', top_PWCi, w_PWo,
+        return (contractions.jet_contract('PWKCi,P~Wo->WKCio', top_PWCi, w_PWo,
                                           lens=lens, order=_leaf_order(w_PWo, order), over_orders=form)
                 + contractions.jet_contract('PWCi,PWKCo->WKCio', eta_PWCi, w_tilde_PWCo,
                                             lens=lens, order=order, over_orders=form))
-    return (contractions.jet_contract('PWKCi,PWo->KCio', top_PWCi, w_PWo,
+    return (contractions.jet_contract('PWKCi,P~Wo->KCio', top_PWCi, w_PWo,
                                       lens=lens, order=_leaf_order(w_PWo, order), over_orders=form)
             + contractions.jet_contract('PWCi,PWKCo->KCio', eta_PWCi, w_tilde_PWCo,
                                         lens=lens, order=order, over_orders=form))
@@ -285,20 +290,21 @@ def H_tilde_step(
         keep_W:         bool = False,       # True: W kept, one block per sample (sum_over_samples=False)
 ) -> NDArray:                               # H_tilde[i]: [K]+C+(ra, n, rb), summed over W ([W]+...: keep_W)
     '''``H_tilde[i]``, the corner of ``H_term(mu_tilde, xi, nu) + H_term(mu, xi_tilde, nu) + H_term(mu, xi,
-    nu_tilde)`` at site ``i``: three readouts, the tilde on each of the three in turn.'''
+    nu_tilde)`` at site ``i``: three readouts, the tilde on each of the three in turn. The apply and entries kinds
+    pass the leaf ``xi_dot`` as ``xi_tilde`` (their tilde-dot), so its ``W`` is marked ``~`` too.'''
     if keep_W:                              # W kept: the readouts with W first
-        return (contractions.jet_contract('PWKCa,PWCi,PWCb->WKCaib', mu_tilde_PWCa, xi_PWCi, nu_PWCb,
+        return (contractions.jet_contract('PWKCa,P~WCi,PWCb->WKCaib', mu_tilde_PWCa, xi_PWCi, nu_PWCb,
                                           lens=lens, order=order, over_orders=form)
-                + contractions.jet_contract('PWCa,PWKCi,PWCb->WKCaib', mu_PWCa, xi_tilde_PWCi, nu_PWCb,
+                + contractions.jet_contract('PWCa,P~WKCi,PWCb->WKCaib', mu_PWCa, xi_tilde_PWCi, nu_PWCb,
                                             lens=lens, order=order, over_orders=form)
-                + contractions.jet_contract('PWCa,PWCi,PWKCb->WKCaib', mu_PWCa, xi_PWCi, nu_tilde_PWCb,
+                + contractions.jet_contract('PWCa,P~WCi,PWKCb->WKCaib', mu_PWCa, xi_PWCi, nu_tilde_PWCb,
                                             lens=lens, order=order, over_orders=form))
 
-    return (contractions.jet_contract('PWKCa,PWCi,PWCb->KCaib', mu_tilde_PWCa, xi_PWCi, nu_PWCb,
+    return (contractions.jet_contract('PWKCa,P~WCi,PWCb->KCaib', mu_tilde_PWCa, xi_PWCi, nu_PWCb,
                                       lens=lens, order=order, over_orders=form)
-            + contractions.jet_contract('PWCa,PWKCi,PWCb->KCaib', mu_PWCa, xi_tilde_PWCi, nu_PWCb,
+            + contractions.jet_contract('PWCa,P~WKCi,PWCb->KCaib', mu_PWCa, xi_tilde_PWCi, nu_PWCb,
                                         lens=lens, order=order, over_orders=form)
-            + contractions.jet_contract('PWCa,PWCi,PWKCb->KCaib', mu_PWCa, xi_PWCi, nu_tilde_PWCb,
+            + contractions.jet_contract('PWCa,P~WCi,PWKCb->KCaib', mu_PWCa, xi_PWCi, nu_tilde_PWCb,
                                         lens=lens, order=order, over_orders=form))
 
 
@@ -337,11 +343,11 @@ def mu_dot_step(
 ) -> NDArray:                               # the carry at bond i+1, F+W+K+C+(rb,)
     '''``mu_R_dot[i+1] = mu_term(mu_R_dot[i], R[i], xi[i]) + mu_term(mu[i], H[i], xi[i])
     + mu_term(mu[i], U[i], xi_U_dot[i])``: the carry, or the direction at site ``i`` (``H``, or ``U`` over ``V``).'''
-    return (contractions.jet_contract('PWKCa,Caib,PWCi->PWKCb', mu_dot_PWKCa, G_Caib, xi_PWCi,
+    return (contractions.jet_contract('PWKCa,Caib,P~WCi->PWKCb', mu_dot_PWKCa, G_Caib, xi_PWCi,
                                       lens=lens, order=order, over_orders=form)
-            + contractions.jet_contract('PWCa,KCaib,PWCi->PWKCb', mu_PWCa, H_KCaib, xi_PWCi,
+            + contractions.jet_contract('PWCa,KCaib,P~WCi->PWKCb', mu_PWCa, H_KCaib, xi_PWCi,
                                         lens=lens, order=order, over_orders=form)
-            + contractions.jet_contract('PWCa,Caib,PWKCi->PWKCb', mu_PWCa, G_up_Caib, xi_dot_PWKCi,
+            + contractions.jet_contract('PWCa,Caib,P~WKCi->PWKCb', mu_PWCa, G_up_Caib, xi_dot_PWKCi,
                                         lens=lens, order=order, over_orders=form))
 
 
@@ -360,11 +366,11 @@ def nu_dot_step(
 ) -> NDArray:                               # the carry at bond i, F+W+K+C+(ra,)
     '''``nu_L_dot[i] = nu_term(L[i], xi[i], nu_L_dot[i+1]) + nu_term(H[i], xi[i], nu[i+1])
     + nu_term(U[i], xi_U_dot[i], nu[i+1])``.'''
-    return (contractions.jet_contract('Caib,PWCi,PWKCb->PWKCa', G_Caib, xi_PWCi, nu_dot_PWKCb,
+    return (contractions.jet_contract('Caib,P~WCi,PWKCb->PWKCa', G_Caib, xi_PWCi, nu_dot_PWKCb,
                                       lens=lens, order=order, over_orders=form)
-            + contractions.jet_contract('KCaib,PWCi,PWCb->PWKCa', H_KCaib, xi_PWCi, nu_PWCb,
+            + contractions.jet_contract('KCaib,P~WCi,PWCb->PWKCa', H_KCaib, xi_PWCi, nu_PWCb,
                                         lens=lens, order=order, over_orders=form)
-            + contractions.jet_contract('Caib,PWKCi,PWCb->PWKCa', G_up_Caib, xi_dot_PWKCi, nu_PWCb,
+            + contractions.jet_contract('Caib,P~WKCi,PWCb->PWKCa', G_up_Caib, xi_dot_PWKCi, nu_PWCb,
                                         lens=lens, order=order, over_orders=form))
 
 
@@ -446,15 +452,15 @@ def mu_tilde_dot_step(
     '''``mu_tilde_dot[i+1]``: six terms, the direction in the carry, the core or the leaf of site ``i``, and the seed
     in the carry or the leaf: ``mu_term`` of ``(mu_tilde_dot, G, xi)``, ``(mu_dot, G, xi_tilde)``, ``(mu_tilde, G,
     xi_dot)``, ``(mu, G, xi_tilde_dot)``, ``(mu_tilde, G_dot, xi)``, ``(mu, G_dot, xi_tilde)``.'''
-    return (contractions.jet_contract('PWKCa,Caib,PWCi->PWKCb', mu_tilde_dot_PWKCa, G_Caib, xi_PWCi,
+    return (contractions.jet_contract('PWKCa,Caib,P~WCi->PWKCb', mu_tilde_dot_PWKCa, G_Caib, xi_PWCi,
                                       lens=lens, order=order, over_orders=form)
             + contractions.jet_contract('PWKCa,Caib,PWCi->PWKCb', mu_dot_PWKCa, G_Caib, xi_tilde_PWCi,
                                         lens=lens, order=order, over_orders=form)
-            + contractions.jet_contract('PWCa,Caib,PWKCi->PWKCb', mu_tilde_PWCa, G_Caib, xi_dot_PWKCi,
+            + contractions.jet_contract('PWCa,Caib,P~WKCi->PWKCb', mu_tilde_PWCa, G_Caib, xi_dot_PWKCi,
                                         lens=lens, order=order, over_orders=form)
             + contractions.jet_contract('PWCa,Caib,PWKCi->PWKCb', mu_PWCa, G_Caib, xi_tilde_dot_PWKCi,
                                         lens=lens, order=order, over_orders=form)
-            + contractions.jet_contract('PWCa,KCaib,PWCi->PWKCb', mu_tilde_PWCa, G_dot_KCaib, xi_PWCi,
+            + contractions.jet_contract('PWCa,KCaib,P~WCi->PWKCb', mu_tilde_PWCa, G_dot_KCaib, xi_PWCi,
                                         lens=lens, order=order, over_orders=form)
             + contractions.jet_contract('PWCa,KCaib,PWCi->PWKCb', mu_PWCa, G_dot_KCaib, xi_tilde_PWCi,
                                         lens=lens, order=order, over_orders=form))
@@ -479,15 +485,15 @@ def nu_tilde_dot_step(
     '''``nu_L_tilde_dot[i]``: the six mirror terms, ``nu_term`` of ``(G, xi, nu_L_tilde_dot)``, ``(G, xi_tilde,
     nu_L_dot)``, ``(G, xi_dot, nu_L_tilde)``, ``(G, xi_tilde_dot, nu_L)``, ``(G_dot, xi, nu_L_tilde)``, ``(G_dot,
     xi_tilde, nu_L)``.'''
-    return (contractions.jet_contract('Caib,PWCi,PWKCb->PWKCa', G_Caib, xi_PWCi, nu_tilde_dot_PWKCb,
+    return (contractions.jet_contract('Caib,P~WCi,PWKCb->PWKCa', G_Caib, xi_PWCi, nu_tilde_dot_PWKCb,
                                       lens=lens, order=order, over_orders=form)
             + contractions.jet_contract('Caib,PWCi,PWKCb->PWKCa', G_Caib, xi_tilde_PWCi, nu_dot_PWKCb,
                                         lens=lens, order=order, over_orders=form)
-            + contractions.jet_contract('Caib,PWKCi,PWCb->PWKCa', G_Caib, xi_dot_PWKCi, nu_tilde_PWCb,
+            + contractions.jet_contract('Caib,P~WKCi,PWCb->PWKCa', G_Caib, xi_dot_PWKCi, nu_tilde_PWCb,
                                         lens=lens, order=order, over_orders=form)
             + contractions.jet_contract('Caib,PWKCi,PWCb->PWKCa', G_Caib, xi_tilde_dot_PWKCi, nu_PWCb,
                                         lens=lens, order=order, over_orders=form)
-            + contractions.jet_contract('KCaib,PWCi,PWCb->PWKCa', G_dot_KCaib, xi_PWCi, nu_tilde_PWCb,
+            + contractions.jet_contract('KCaib,P~WCi,PWCb->PWKCa', G_dot_KCaib, xi_PWCi, nu_tilde_PWCb,
                                         lens=lens, order=order, over_orders=form)
             + contractions.jet_contract('KCaib,PWCi,PWCb->PWKCa', G_dot_KCaib, xi_tilde_PWCi, nu_PWCb,
                                         lens=lens, order=order, over_orders=form))
@@ -581,11 +587,11 @@ def V_tilde_dot_step(
     '''``V_tilde_dot[i]``, the corner of ``V_term(eta_D_tilde_dot[i], w[i]) + V_term(eta_D_dot[i], w_tilde[i])``,
     the first from the top slots at the corner ``a - 1``.'''
     if keep_W:                              # W kept: the readouts with W first
-        return (contractions.jet_contract('PWKCi,PWo->WKCio', top_PWKCi, w_PWo,
+        return (contractions.jet_contract('PWKCi,P~Wo->WKCio', top_PWKCi, w_PWo,
                                           lens=lens, order=_leaf_order(w_PWo, order), over_orders=form)
                 + contractions.jet_contract('PWKCi,PWCo->WKCio', eta_dot_PWKCi, w_tilde_PWCo,
                                             lens=lens, order=order, over_orders=form))
-    return (contractions.jet_contract('PWKCi,PWo->KCio', top_PWKCi, w_PWo,
+    return (contractions.jet_contract('PWKCi,P~Wo->KCio', top_PWKCi, w_PWo,
                                       lens=lens, order=_leaf_order(w_PWo, order), over_orders=form)
             + contractions.jet_contract('PWKCi,PWCo->KCio', eta_dot_PWKCi, w_tilde_PWCo,
                                         lens=lens, order=order, over_orders=form))
@@ -613,40 +619,40 @@ def H_tilde_dot_step(
     '''``H_tilde_dot[i]``, nine readouts of ``(mu, xi, nu_L)``: the tilde on one and the dot on one, both on one
     (its tilde-dot) in three, on two different ones in six.'''
     if keep_W:                              # W kept: the readouts with W first
-        return (contractions.jet_contract('PWKCa,PWCi,PWCb->WKCaib', mu_tilde_dot_PWKCa, xi_PWCi, nu_PWCb,
+        return (contractions.jet_contract('PWKCa,P~WCi,PWCb->WKCaib', mu_tilde_dot_PWKCa, xi_PWCi, nu_PWCb,
                                           lens=lens, order=order, over_orders=form)
                 + contractions.jet_contract('PWCa,PWKCi,PWCb->WKCaib', mu_PWCa, xi_tilde_dot_PWKCi, nu_PWCb,
                                             lens=lens, order=order, over_orders=form)
-                + contractions.jet_contract('PWCa,PWCi,PWKCb->WKCaib', mu_PWCa, xi_PWCi, nu_tilde_dot_PWKCb,
+                + contractions.jet_contract('PWCa,P~WCi,PWKCb->WKCaib', mu_PWCa, xi_PWCi, nu_tilde_dot_PWKCb,
                                             lens=lens, order=order, over_orders=form)
                 + contractions.jet_contract('PWKCa,PWCi,PWCb->WKCaib', mu_dot_PWKCa, xi_tilde_PWCi, nu_PWCb,
                                             lens=lens, order=order, over_orders=form)
-                + contractions.jet_contract('PWKCa,PWCi,PWCb->WKCaib', mu_dot_PWKCa, xi_PWCi, nu_tilde_PWCb,
+                + contractions.jet_contract('PWKCa,P~WCi,PWCb->WKCaib', mu_dot_PWKCa, xi_PWCi, nu_tilde_PWCb,
                                             lens=lens, order=order, over_orders=form)
-                + contractions.jet_contract('PWCa,PWKCi,PWCb->WKCaib', mu_tilde_PWCa, xi_dot_PWKCi, nu_PWCb,
+                + contractions.jet_contract('PWCa,P~WKCi,PWCb->WKCaib', mu_tilde_PWCa, xi_dot_PWKCi, nu_PWCb,
                                             lens=lens, order=order, over_orders=form)
-                + contractions.jet_contract('PWCa,PWKCi,PWCb->WKCaib', mu_PWCa, xi_dot_PWKCi, nu_tilde_PWCb,
+                + contractions.jet_contract('PWCa,P~WKCi,PWCb->WKCaib', mu_PWCa, xi_dot_PWKCi, nu_tilde_PWCb,
                                             lens=lens, order=order, over_orders=form)
-                + contractions.jet_contract('PWCa,PWCi,PWKCb->WKCaib', mu_tilde_PWCa, xi_PWCi, nu_dot_PWKCb,
+                + contractions.jet_contract('PWCa,P~WCi,PWKCb->WKCaib', mu_tilde_PWCa, xi_PWCi, nu_dot_PWKCb,
                                             lens=lens, order=order, over_orders=form)
                 + contractions.jet_contract('PWCa,PWCi,PWKCb->WKCaib', mu_PWCa, xi_tilde_PWCi, nu_dot_PWKCb,
                                             lens=lens, order=order, over_orders=form))
 
-    return (contractions.jet_contract('PWKCa,PWCi,PWCb->KCaib', mu_tilde_dot_PWKCa, xi_PWCi, nu_PWCb,
+    return (contractions.jet_contract('PWKCa,P~WCi,PWCb->KCaib', mu_tilde_dot_PWKCa, xi_PWCi, nu_PWCb,
                                       lens=lens, order=order, over_orders=form)
             + contractions.jet_contract('PWCa,PWKCi,PWCb->KCaib', mu_PWCa, xi_tilde_dot_PWKCi, nu_PWCb,
                                         lens=lens, order=order, over_orders=form)
-            + contractions.jet_contract('PWCa,PWCi,PWKCb->KCaib', mu_PWCa, xi_PWCi, nu_tilde_dot_PWKCb,
+            + contractions.jet_contract('PWCa,P~WCi,PWKCb->KCaib', mu_PWCa, xi_PWCi, nu_tilde_dot_PWKCb,
                                         lens=lens, order=order, over_orders=form)
             + contractions.jet_contract('PWKCa,PWCi,PWCb->KCaib', mu_dot_PWKCa, xi_tilde_PWCi, nu_PWCb,
                                         lens=lens, order=order, over_orders=form)
-            + contractions.jet_contract('PWKCa,PWCi,PWCb->KCaib', mu_dot_PWKCa, xi_PWCi, nu_tilde_PWCb,
+            + contractions.jet_contract('PWKCa,P~WCi,PWCb->KCaib', mu_dot_PWKCa, xi_PWCi, nu_tilde_PWCb,
                                         lens=lens, order=order, over_orders=form)
-            + contractions.jet_contract('PWCa,PWKCi,PWCb->KCaib', mu_tilde_PWCa, xi_dot_PWKCi, nu_PWCb,
+            + contractions.jet_contract('PWCa,P~WKCi,PWCb->KCaib', mu_tilde_PWCa, xi_dot_PWKCi, nu_PWCb,
                                         lens=lens, order=order, over_orders=form)
-            + contractions.jet_contract('PWCa,PWKCi,PWCb->KCaib', mu_PWCa, xi_dot_PWKCi, nu_tilde_PWCb,
+            + contractions.jet_contract('PWCa,P~WKCi,PWCb->KCaib', mu_PWCa, xi_dot_PWKCi, nu_tilde_PWCb,
                                         lens=lens, order=order, over_orders=form)
-            + contractions.jet_contract('PWCa,PWCi,PWKCb->KCaib', mu_tilde_PWCa, xi_PWCi, nu_dot_PWKCb,
+            + contractions.jet_contract('PWCa,P~WCi,PWKCb->KCaib', mu_tilde_PWCa, xi_PWCi, nu_dot_PWKCb,
                                         lens=lens, order=order, over_orders=form)
             + contractions.jet_contract('PWCa,PWCi,PWKCb->KCaib', mu_PWCa, xi_tilde_PWCi, nu_dot_PWKCb,
                                         lens=lens, order=order, over_orders=form))
@@ -727,9 +733,9 @@ def V_top_step(
     '''The block ``V_term`` of a trunk's tilde and the input, read at the corner: from the top slots, a readout at
     the corner ``a - 1``. The apply kind's ``V_tilde`` and ``V_tilde_dot`` (no seed at a leaf: one term).'''
     if keep_W:                              # W kept: the readouts with W first
-        return contractions.jet_contract('PWKCi,PWo->WKCio', top_PWKCi, w_PWo,
+        return contractions.jet_contract('PWKCi,P~Wo->WKCio', top_PWKCi, w_PWo,
                                          lens=lens, order=_leaf_order(w_PWo, order), over_orders=form)
-    return contractions.jet_contract('PWKCi,PWo->KCio', top_PWKCi, w_PWo,
+    return contractions.jet_contract('PWKCi,P~Wo->KCio', top_PWKCi, w_PWo,
                                      lens=lens, order=_leaf_order(w_PWo, order), over_orders=form)
 
 
@@ -746,10 +752,10 @@ def H_readout_step(
     '''The apply kind's ``H_tilde[i]``, the corner of ``H_term(mu[i], xi[i], nu_tilde[i+1])``: one readout, the
     seed being only on the right.'''
     if keep_W:                              # W kept: the readouts with W first
-        return contractions.jet_contract('PWCa,PWCi,PWKCb->WKCaib', mu_PWCa, xi_PWCi, nu_PWKCb,
+        return contractions.jet_contract('PWCa,P~WCi,PWKCb->WKCaib', mu_PWCa, xi_PWCi, nu_PWKCb,
                                          lens=lens, order=order, over_orders=form)
 
-    return contractions.jet_contract('PWCa,PWCi,PWKCb->KCaib', mu_PWCa, xi_PWCi, nu_PWKCb,
+    return contractions.jet_contract('PWCa,P~WCi,PWKCb->KCaib', mu_PWCa, xi_PWCi, nu_PWKCb,
                                      lens=lens, order=order, over_orders=form)
 
 

@@ -103,10 +103,10 @@ WRONG_ROWS = (
 # Wrong step strings: (what is wrong, the step, the text in its source, the wrong text, a fragment of the message).
 WRONG_STRINGS = (
     ('mu_step joins the carry on its output leg', 'mu_step',
-     "'PWCa,Caib,PWCi->PWCb', mu_PWCa", "'PWCb,Caib,PWCi->PWCa', mu_PWCa",
+     "'PWCa,Caib,P~WCi->PWCb', mu_PWCa", "'PWCb,Caib,P~WCi->PWCa', mu_PWCa",
      'letter b joins bond i in L - (mu) with bond i+1 in L - (L)'),
     ('mu_dot_step: the direction term through the core of the other basis, R not U', 'mu_dot_step',
-     "'PWCa,Caib,PWKCi->PWKCb', mu_PWCa, G_up_Caib", "'PWCa,Caib,PWKCi->PWKCb', mu_PWCa, G_Caib",
+     "'PWCa,Caib,P~WKCi->PWKCb', mu_PWCa, G_up_Caib", "'PWCa,Caib,P~WKCi->PWKCb', mu_PWCa, G_Caib",
      'letter a joins bond i in L - (mu) with bond i in R - (R)'),
     ('nu_tilde_step: the seed term joins xi_tilde on the wrong leg of the core', 'nu_tilde_step',
      "'Caib,PWKCi,PWCb->PWKCa', G_Caib, xi_tilde_PWCi", "'Caib,PWKCa,PWCb->PWKCi', G_Caib, xi_tilde_PWCi",

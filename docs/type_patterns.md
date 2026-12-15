@@ -260,11 +260,12 @@ TypeError: frobenius_norms: cores must be a tuple or a list (one member per mode
 - A pattern is read once: [`type_pattern`](#t3toolbox.backend.base.type_patterns.type_pattern) returns the parsed
   [`TypePattern`](#t3toolbox.backend.base.type_patterns.TypePattern), with its parts as plain data.
 
-## 8. Planned: exact contractions
+## 8. Exact contractions
 
-Not built. [`contract`](grouped_contractions.md) and `jet_contract` are to become exact in the same sense: on a
-labelled axis (a group letter among `W`, `K`, `C`, or a single letter), a size of 1 on one operand against another
-size on another operand will be refused, naming the operands and the letter, unless the string marks that
-operand's group with `~`, as in `'Caib,P~WCi,PWKCb->PWKCa'`. For the jet group `P` the string will pin only the
-number of jet axes. The check reads shapes only, where the string is expanded, so it costs once per distinct call.
-Today a size of 1 broadcasts silently in both functions.
+[`contract`](grouped_contractions.md) and `jet_contract` are exact in the same sense: on a labelled axis (a group
+letter such as `W`, `K`, `C`, or a single letter), a size of 1 on one operand against another size on another
+operand is refused, naming the string, the operands and the axis, unless the string marks that operand's group with
+`~`, as in `'Caib,P~WCi,PWKCb->PWKCa'`: there, as in a pattern, each axis of the group may have the group's size
+or 1. The jet group `P` of `jet_contract` takes no mark; each operand's jet sizes are its own. The check reads
+shapes only and is cached on them. How to write the mark, with an example: [Sizes are
+exact](grouped_contractions.md#sizes-are-exact).

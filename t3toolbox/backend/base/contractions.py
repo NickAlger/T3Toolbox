@@ -9,6 +9,7 @@ An einsum whose UPPERCASE letters each stand for a GROUP of zero or more axes (`
 the machinery for independent batch blocks living on DIFFERENT operand subsets -- what a single
 leading ``'...'`` einsum cannot express. Group sizes are solved from the operand ndims; each group
 expands into fresh single-axis letters; ONE ordinary einsum runs on the operands exactly as given.
+Sizes are exact: a size of 1 against another size is refused unless the term marks the group ``~``.
 Full design: ``docs/batching_and_stacking.md`` (esp. §4).
 
 ``jet_contract`` is ``contract`` with one more rule: the jet group ``P`` (the jet axes, one per jet
@@ -92,7 +93,7 @@ def _pairwise_path(
     MOST indices (so no outer products), 2 operands at a time (every step BLAS-eligible). Keyed only on
     the subscript string (index sharing is size-independent), so it is computed once per distinct
     contraction and cached. Reproduces the toolkit's old hand-picked `[(0,1),(0,1)]` paths.'''
-    terms = [set(t) for t in subscripts.split('->')[0].split(',')]
+    terms = [set(t) - {'~'} for t in subscripts.split('->')[0].split(',')]
     path = []
     while len(terms) > 2:
         n = len(terms)
@@ -127,7 +128,9 @@ def _grouped_einsum(
 # of zero or more axes (W probe stack, K tangent stack, C frame stack, ...); lowercase letters are
 # single axes as usual. The interpreter solves each group's axis count from the operand ndims (a
 # small exact linear system; see `_solve_group_lengths`), expands every group into fresh
-# single-axis letters, and runs ONE ordinary einsum on the operands EXACTLY AS GIVEN.
+# single-axis letters, checks that each axis has one size on every operand (a size of 1 only where
+# the term marks the group '~'; see `_checked_subscripts`), and runs ONE ordinary einsum on the
+# operands EXACTLY AS GIVEN.
 #
 # No reshape ever happens (see the SHARDING note above): every axis of every group is shardable,
 # and no fusion of two groups is even expressible. The numpy pairwise path is computed on the
@@ -144,10 +147,13 @@ class _Underdetermined(Exception):
 
 def _parse_grouped_subscripts(
         subscripts: str,    # grouped einsum string, e.g. 'WCo,WCa->Cao' (whitespace allowed)
-) -> tuple:                 # (input_terms, output_term): tuple of str, str
+) -> tuple:                 # (input_terms, output_term, marked): tuple of str without the marks, str, and per
+                            #   input term the frozenset of its groups marked '~'
     '''Validates and splits a grouped-einsum string. Uppercase = group, lowercase = single axis;
     explicit '->' required; '...' forbidden (an uppercase group subsumes it); no symbol may repeat
-    within one term; every output symbol must appear in some input term.'''
+    within one term; every output symbol must appear in some input term. A '~' before a group of an
+    input term marks it: that operand may have size 1 on the group's axes. Not on a single letter,
+    not on the output.'''
     s = subscripts.replace(' ', '')
     if '...' in s:
         raise ValueError(f"contract({subscripts!r}): '...' is not part of the grouped-einsum "
@@ -155,7 +161,17 @@ def _parse_grouped_subscripts(
     if s.count('->') != 1:
         raise ValueError(f"contract({subscripts!r}): an explicit '->' output is required.")
     lhs, out = s.split('->')
-    terms = tuple(lhs.split(','))
+    if '~' in out:
+        raise ValueError(f"contract({subscripts!r}): '~' in the output {out!r} -- the mark is on an input "
+                         f"term's group, saying that operand may have size 1 there.")
+    marked = []
+    for t in lhs.split(','):
+        if any(ch == '~' and not (nxt.isupper() and nxt in _LETTERS) for ch, nxt in zip(t, t[1:] + ' ')):
+            raise ValueError(f"contract({subscripts!r}): '~' in {t!r} is not before a group -- it marks an "
+                             f"uppercase group of an input term; a single axis of size 1 against another "
+                             f"size is always refused.")
+        marked.append(frozenset(nxt for ch, nxt in zip(t, t[1:]) if ch == '~'))
+    terms = tuple(t.replace('~', '') for t in lhs.split(','))
     for t in terms:
         if t == '' or any(ch not in _LETTERS for ch in t):
             raise ValueError(f"contract({subscripts!r}): invalid term {t!r} -- input terms are "
@@ -171,18 +187,21 @@ def _parse_grouped_subscripts(
     if missing:
         raise ValueError(f"contract({subscripts!r}): output symbol(s) {sorted(missing)} do not "
                          f"appear in any input term.")
-    return terms, out
+    return terms, out, tuple(marked)
 
 
 def _co_travel_runs(
-        terms: typ.Tuple[str, ...],     # input terms + output, e.g. ('WKCi', 'Cio', 'WKCo')
-        groups: typ.Tuple[str, ...],    # the group letters, in first-appearance order
-) -> typ.Tuple[typ.Tuple[str, ...], ...]:   # partition of `groups` into maximal co-traveling runs
+        terms:  typ.Tuple[str, ...],                # input terms + output, e.g. ('WKCi', 'Cio', 'WKCo')
+        groups: typ.Tuple[str, ...],                # the group letters, in first-appearance order
+        marked: typ.Tuple[typ.FrozenSet[str], ...], # per input term, its groups marked '~'
+) -> typ.Tuple[typ.Tuple[str, ...], ...]:           # partition of `groups` into maximal co-traveling runs
     '''Groups X, Y merge into one run iff every occurrence of X is immediately followed by Y and
-    every occurrence of Y is immediately preceded by X, across ALL terms including the output. The
-    boundary inside such a run is unobservable: any split of the run's total axis count yields the
-    identical expanded einsum, so only the run TOTAL ever needs to be determined. (This is the
-    interpreter's form of the old rule "do not demand a split a contraction does not need".)'''
+    every occurrence of Y is immediately preceded by X, across ALL terms including the output, and
+    every term marks both '~' or neither. The boundary inside such a run is unobservable: any split
+    of the run's total axis count yields the identical expanded einsum and the same size check, so
+    only the run TOTAL ever needs to be determined. (This is the interpreter's form of the old rule
+    "do not demand a split a contraction does not need".) A mark on one of the two would make the
+    split observable: it says which axes may have size 1.'''
     follower = {g: set() for g in groups}
     preceder = {g: set() for g in groups}
     for t in terms:
@@ -191,7 +210,7 @@ def _co_travel_runs(
                 follower[ch].add(t[i + 1] if i + 1 < len(t) else None)
                 preceder[ch].add(t[i - 1] if i > 0 else None)
     nxt = {x: y for x in groups for y in groups
-           if follower[x] == {y} and preceder[y] == {x}}
+           if follower[x] == {y} and preceder[y] == {x} and all((x in m) == (y in m) for m in marked)}
     has_prev = set(nxt.values())
     runs = []
     for g in groups:
@@ -205,11 +224,12 @@ def _co_travel_runs(
 
 
 def _solve_group_lengths(
-        subscripts: str,                    # the original string (for error messages)
-        terms: typ.Tuple[str, ...],         # input terms
-        out: str,                           # output term
-        ndims: typ.Tuple[int, ...],         # ndim of each operand
-        lens: typ.Dict[str, int],           # supplied len_<G> values (may be empty / redundant)
+        subscripts: str,                                # the original string (for error messages)
+        terms:      typ.Tuple[str, ...],                # input terms
+        out:        str,                                # output term
+        ndims:      typ.Tuple[int, ...],                # ndim of each operand
+        lens:       typ.Dict[str, int],                 # supplied len_<G> values (may be empty / redundant)
+        marked:     typ.Tuple[typ.FrozenSet[str], ...], # per input term, its groups marked '~'
 ) -> typ.Dict[str, int]:                    # axis count for every group letter
     '''Solves each group's axis count from the operand ndims plus any supplied lengths.
 
@@ -293,7 +313,7 @@ def _solve_group_lengths(
             raise inconsistent
         return int(value)
 
-    runs = _co_travel_runs(terms + (out,), tuple(groups))
+    runs = _co_travel_runs(terms + (out,), tuple(groups), marked)
     lengths = {}
     undetermined_runs = []
     for run in runs:
@@ -322,19 +342,24 @@ def _solve_group_lengths(
 
 @functools.lru_cache(maxsize=None)
 def _expanded_subscripts(
-        subscripts: str,                # grouped einsum string (whitespace already stripped is NOT required)
-        ndims: typ.Tuple[int, ...],     # ndim of each operand
-        lens_items: tuple,              # sorted ((group, length), ...) from the len_<G> kwargs
-) -> str:                               # ordinary einsum string, every group expanded to fresh letters
+        subscripts:  str,                   # grouped einsum string (whitespace already stripped is NOT required)
+        ndims:       typ.Tuple[int, ...],   # ndim of each operand
+        lens_items:  tuple,                 # sorted ((group, length), ...) from the len_<G> kwargs
+) -> typ.Tuple[
+    str,                                                                       # the ordinary einsum string
+    typ.Tuple[typ.Tuple[typ.Tuple[str, typ.Optional[int], bool], ...], ...],   # the operands' axes, for the size check:
+                                                                               #   group or single letter, index in the
+                                                                               #   group or None, marked '~' (may be 1)
+]:
     '''Expands a grouped-einsum string to an ordinary one for given operand ndims. Groups expand,
     in first-appearance order, into consecutive fresh letters (singles keep their letters, so the
-    expansion stays readable); cached, so per-call work is one dict lookup plus the einsum.'''
-    terms, out = _parse_grouped_subscripts(subscripts)
+    expansion stays readable). Cached on the ndims; the sizes are checked by `_checked_subscripts`.'''
+    terms, out, marked = _parse_grouped_subscripts(subscripts)
     if len(terms) != len(ndims):
         raise ValueError(f"contract({subscripts!r}): {len(terms)} input term(s) but "
                          f"{len(ndims)} operand(s).")
     try:
-        lengths = _solve_group_lengths(subscripts, terms, out, ndims, dict(lens_items))
+        lengths = _solve_group_lengths(subscripts, terms, out, ndims, dict(lens_items), marked)
     except _Underdetermined as e:
         (runs,) = e.args
         candidates = ', '.join(f'len_{g}' for run in runs for g in run)
@@ -362,7 +387,69 @@ def _expanded_subscripts(
     def expand(term):
         return ''.join(letters[ch] if ch.isupper() else ch for ch in term)
 
-    return ','.join(expand(t) for t in terms) + '->' + expand(out)
+    def axes(term, loose):      # (group or single letter, index in the group or None, may it have size 1)
+        return tuple(axis for ch in term for axis in (
+            [(ch, k, ch in loose) for k in range(lengths[ch])] if ch.isupper() else [(ch, None, False)]))
+
+    return (','.join(expand(t) for t in terms) + '->' + expand(out),
+            tuple(axes(t, loose) for t, loose in zip(terms, marked)))
+
+
+@functools.lru_cache(maxsize=4096)
+def _checked_subscripts(
+        subscripts: str,                                    # grouped einsum string
+        shapes:     typ.Tuple[typ.Tuple[int, ...], ...],    # the shape of each operand
+        lens_items: tuple,                                  # sorted ((group, length), ...) from the len_<G> kwargs
+) -> str:                                                   # the ordinary einsum string of `_expanded_subscripts`
+    '''The expansion, once every axis is checked to have one size on all the operands that carry it. A size
+    of 1 against another size is refused unless that operand's term marks the group '~'; the result then has
+    the other size. Shapes only, so it is cached on them: a call on shapes seen before is one lookup.'''
+    einsum, axes = _expanded_subscripts(subscripts, tuple(len(shape) for shape in shapes), lens_items)
+    clash = _size_clash(einsum, axes, shapes)
+    if clash:
+        raise _size_error(f"contract({subscripts!r})", subscripts, *clash)
+    return einsum
+
+
+def _size_clash(
+        einsum:  str,                                                                       # the expanded string
+        axes:    typ.Tuple[typ.Tuple[typ.Tuple[str, typ.Optional[int], bool], ...], ...],   # of `_expanded_subscripts`
+        shapes:  typ.Tuple[typ.Tuple[int, ...], ...],                                       # the shape of each operand
+) -> typ.Optional[tuple]:                                                                   # None, or the axis and two
+                                                                                            #   clashing (operand, size)
+    '''The first axis with two sizes on two operands, where neither is a size of 1 on a marked axis.'''
+    terms = einsum.split('->')[0].split(',')
+    found = {}      # einsum letter -> (operand, size): the first operand where its size is not 1
+    for p, (term, shape) in enumerate(zip(terms, shapes)):
+        for j, (letter, size) in enumerate(zip(term, shape)):
+            if size != 1 and found.setdefault(letter, (p, size))[1] != size:
+                return axes[p][j], found[letter], (p, size)
+    for p, (term, shape) in enumerate(zip(terms, shapes)):
+        for j, (letter, size) in enumerate(zip(term, shape)):
+            if size == 1 and letter in found and not axes[p][j][2]:
+                return axes[p][j], (p, 1), found[letter]
+    return None
+
+
+def _size_error(
+        what:       str,                                        # who refuses, e.g. "contract('ab,bc->ac')"
+        subscripts: str,                                        # the caller's string, for the operands' terms
+        axis:       typ.Tuple[str, typ.Optional[int], bool],    # an axis of `_expanded_subscripts`
+        a:          typ.Tuple[int, int],                        # an operand and its size there
+        b:          typ.Tuple[int, int],                        # another operand and another size
+) -> ValueError:
+    '''The refusal of two sizes of one axis, naming the string, the operands with their terms, and the axis.'''
+    symbol, k, _ = axis
+    raw = subscripts.replace(' ', '').split('->')[0].split(',')
+    message = (f"{what}: {symbol if k is None else f'axis {k} of group {symbol}'} has size "
+               f"{a[1]} on operand {a[0]} (term {raw[a[0]]!r}) and size {b[1]} on operand {b[0]} (term "
+               f"{raw[b[0]]!r}).")
+    if a[1] == 1 and k is None:
+        message += " A single axis of size 1 does not broadcast."
+    elif a[1] == 1:
+        message += (f" A size of 1 does not broadcast; where operand {a[0]} is the same for every element of "
+                    f"{symbol}, the string marks its group: '~{symbol}'.")
+    return ValueError(message)
 
 
 def contract(
@@ -382,9 +469,10 @@ def contract(
     Full usage guide with examples: ``docs/grouped_contractions.md``; block-letter conventions
     (``W`` probe stack, ``K`` tangent stack, ``C`` frame stack, frame-inner order) are in
     ``docs/batching_and_stacking.md``; implementation internals:
-    ``docs/contributor/contractions_internals.md``. Group axes follow einsum's usual extent rules:
-    mismatched sizes for the same group axis raise, except that a size-1 axis broadcasts (standard
-    einsum semantics on both backends).
+    ``docs/contributor/contractions_internals.md``. The sizes are exact: an axis has one size on every
+    operand that carries it, and a size of 1 against another size raises, unless the operand's term
+    marks that group with ``~`` (``'Cio,~WCo->WCi'``: this operand may have size 1 on each axis of
+    ``W``, and is then the same for every element there). A single axis has no mark.
 
     A batched matvec where the matrix batch ``C`` is shared and the vector batch ``W`` rides:
 
@@ -416,6 +504,16 @@ def contract(
     ValueError: contract('WCo,WCa->Cao'): the operand ndims do not determine ...
     >>> contract('WCo,WCa->Cao', zo, za, len_W=1).shape                 # sum over the probe stack W
     (2, 6, 3)
+
+    A size of 1 does not broadcast unless the string says so with ``~``:
+
+    >>> x1 = np.ones((1, 2, 3))                                         # W=(1,), where x has W=(5,)
+    >>> contract('Cio,WCo,WCo->WCi', A, x, x1)                          # doctest: +IGNORE_EXCEPTION_DETAIL
+    Traceback (most recent call last):
+        ...
+    ValueError: contract('Cio,WCo,WCo->WCi'): axis 0 of group W has size 1 on operand 2 ...
+    >>> contract('Cio,WCo,~WCo->WCi', A, x, x1).shape                   # x1 the same for every sample
+    (5, 2, 4)
     """
     lens = {}
     for key, value in group_lens.items():
@@ -423,8 +521,7 @@ def contract(
             raise TypeError(f"contract() got an unexpected keyword argument {key!r} -- group "
                             f"lengths are passed as len_<GROUP LETTER>, e.g. len_W=2.")
         lens[key[4]] = operator.index(value)
-    ndims = tuple(op.ndim for op in operands)
-    expanded = _expanded_subscripts(subscripts, ndims, tuple(sorted(lens.items())))
+    expanded = _checked_subscripts(subscripts, tuple(op.shape for op in operands), tuple(sorted(lens.items())))
 
     use_jax = tree_contains_jax(operands)
     xnp, _, _ = get_backend(True, use_jax)
@@ -557,7 +654,7 @@ def _read_order(
 
 class _JetString(typ.NamedTuple):
     '''A jet_contract string as read off the string alone, by `_read_jet_string`.'''
-    terms:  typ.Tuple[str, ...]     # the input terms
+    terms:  typ.Tuple[str, ...]     # the input terms, as written (a group marked '~' keeps its mark)
     out:    str                     # the output term
     jets:   typ.Tuple[int, ...]     # the operands whose term has P, in the order of the string
 
@@ -568,12 +665,16 @@ def _read_jet_string(
 ) -> _JetString:
     '''Validates a jet_contract string and reads which terms have the jet group. From the string alone, so
     a call site is wrong at every order or at none. Cached: per-call work is one dict lookup.'''
-    terms, out = _parse_grouped_subscripts(subscripts)
+    plain, out, marked = _parse_grouped_subscripts(subscripts)
+    terms = tuple(subscripts.split('->')[0].split(','))        # as written, with the marks: the steps keep them
     what = f"jet_contract({subscripts!r})"
-    unknown = sorted({ch for t in terms + (out,) for ch in t if ch.isupper()} - _JET_GROUPS)
+    unknown = sorted({ch for t in plain + (out,) for ch in t if ch.isupper()} - _JET_GROUPS)
     if unknown:
         raise ValueError(f"{what}: group(s) {unknown} are not groups of a jet_contract string -- the "
                          f"groups are P, W, K, C, the ones GroupLengths counts.")
+    if any('P' in loose for loose in marked):
+        raise ValueError(f"{what}: '~P' -- the jet group takes no mark: an operand's jet sizes are its own "
+                         f"already (a jet is zero beyond them).")
     for t in terms + (out,):
         if 'P' in t and t[0] != 'P':
             raise ValueError(f"{what}: the jet group P must lead its term, got {t!r}.")
@@ -637,6 +738,22 @@ def _jet_roles(
     first, second = sorted(ranked[:2])
     taken = tuple(p for p in reading.jets if p not in (first, second))
     return _JetRoles('readout', stepped(taken), first, second, taken, first_full(taken))
+
+
+@functools.lru_cache(maxsize=4096)
+def _check_jet_sizes(
+        subscripts: str,                                    # a jet_contract string, whitespace stripped
+        shapes:     typ.Tuple[typ.Tuple[int, ...], ...],    # each operand's shape without its jet axes
+        lens:       GroupLengths,
+) -> None:
+    '''The exact sizes of a jet_contract call, refused under the caller's own string: those of `contract` on the
+    string with P deleted, the jet axes dropped. Cached on the shapes, as `_checked_subscripts` is.'''
+    plain = subscripts.replace('P', '')
+    groups = tuple(sorted((g, getattr(lens, g)) for g in set(plain) & _JET_GROUPS))
+    einsum, axes = _expanded_subscripts(plain, tuple(len(shape) for shape in shapes), groups)
+    clash = _size_clash(einsum, axes, shapes)
+    if clash:
+        raise _size_error(f"jet_contract({subscripts!r})", subscripts, *clash)
 
 
 def _jet_group_lens(
@@ -783,10 +900,13 @@ def jet_contract(
 
     ``lens`` is one record of the axis counts of every group, the same at every call of a computation.
     Every group of the string is pinned by it, so an operand with a stray or a missing axis raises
-    rather than being read as a longer stack. ``order`` is a tuple (an integer raises). A string must
-    have ``P`` on some operand, and no input term may be ``P`` alone (give it a group beside ``P``, such
-    as ``W`` of zero axes). Numpy or jax is inferred from the operands; nothing is reshaped, so every
-    sub-axis of ``W``, ``K`` and ``C`` shards free, as with ``contract``.
+    rather than being read as a longer stack. The sizes of ``W``, ``K``, ``C`` and the single axes are
+    exact, as in ``contract`` (a term may mark a group ``~``: ``'PWCa,Caib,P~WCi->PWCb'``), and a refusal
+    names this string and its operands; the sizes of ``P`` are each operand's own, and take no mark.
+    ``order`` is a tuple (an integer raises). A string must have ``P`` on some operand, and no input term
+    may be ``P`` alone (give it a group beside ``P``, such as ``W`` of zero axes). Numpy or jax is inferred
+    from the operands; nothing is reshaped, so every sub-axis of ``W``, ``K`` and ``C`` shards free, as with
+    ``contract``.
 
     One step of a sweep with one jet variable: the full jet ``mu`` through a core ``G`` and a leaf ``xi``
     of two slots (an input line ``w + s p``).
@@ -868,12 +988,14 @@ def jet_contract(
     if len(operands) != len(terms):
         raise ValueError(f"{what}: {len(terms)} input term(s) but {len(operands)} operand(s).")
     for p, (term, operand) in enumerate(zip(terms, operands)):
-        ndim = sum(getattr(lens, ch) if ch.isupper() else 1 for ch in term)
+        ndim = sum(getattr(lens, ch) if ch.isupper() else 1 for ch in term.replace('~', ''))
         if operand.ndim != ndim:
             raise ValueError(f"{what}: operand {p} (term {term!r}) has ndim {operand.ndim}, but the term has "
                              f"ndim {ndim} with {lens}.")
 
     m = lens.P
+    _check_jet_sizes(subscripts, tuple(op.shape[m:] if p in reading.jets else op.shape
+                                       for p, op in enumerate(operands)), lens)
     if m == 0:                                      # no jets: exactly one contraction
         return contract(subscripts, *operands, **_jet_group_lens(subscripts, lens))
 

@@ -8,32 +8,39 @@ to the library. How to write a string and call `contract` is
 | If you are asking | Read |
 |---|---|
 | I added a `contract` call and a test fails. What is owed? | [§9](#9-the-evidence-structure-and-the-one-maintenance-duty), last paragraph |
+| Why is a size of 1 refused, and what does `~` say? | [§7](#7-sizes-checked-per-axis) |
 | Why does my string need `len_W=`? | [§3](#3-group-lengths-as-an-exact-linear-system) |
 | Why are `W` and `K` never asked to be split? | [§4](#4-co-traveling-runs--the-splits-that-never-matter) |
-| Why not reshape the groups instead? | [§7](#7-what-einsum-validates-for-free), [§8](#8-sharding-by-construction-and-by-compiler) |
+| Why not reshape the groups instead? | [§7](#7-sizes-checked-per-axis), [§8](#8-sharding-by-construction-and-by-compiler) |
 | How is the code checked? | [§9](#9-the-evidence-structure-and-the-one-maintenance-duty) |
 
 ## 1. The pipeline
 
-A call runs four stages; the first three are pure string/integer work, cached as a unit:
+A call runs five stages; the first four are pure string/integer work, cached:
 
 ```
-parse            'WCo,WCa->Cao'  ->  input terms ('WCo','WCa'), output 'Cao'; validation
+parse            'WCo,WCa->Cao'  ->  input terms ('WCo','WCa'), output 'Cao', marks; validation
 solve lengths    operand ndims + len_* kwargs  ->  {W: 1, C: 1}   (exact linear algebra)
 expand           groups -> fresh single-axis letters  ->  'bco,bca->cao' (ordinary einsum)
+check sizes      operand shapes  ->  each letter one size, or 1 where its group is marked '~'
 dispatch         numpy: greedy pairwise path (computed on the GROUPED string); jax: one einsum
 ```
 
-The cache key is `(subscripts, tuple of operand ndims, sorted len_* items)` — everything the
-expansion depends on. A warm call is one dictionary lookup plus the einsum: **no reshape, no shape
-arithmetic, no per-call string work**. Under `jit`, `.ndim` of a tracer is static, so all of this
-happens once at trace time and the compiled program contains only the einsum.
+The first three are cached on `(subscripts, tuple of operand ndims, sorted len_* items)`
+(`_expanded_subscripts`), everything the expansion depends on; the size check on the operand
+shapes in place of the ndims (`_checked_subscripts`, which calls the first). A warm call on shapes
+seen before is one dictionary lookup plus the einsum: **no reshape, no shape arithmetic, no
+per-call string work**. Under `jit` the shapes of a tracer are static, so all of this happens once
+at trace time and the compiled program contains only the einsum. The shape-keyed cache is bounded
+(4096 entries, least recently used dropped), since a long computation may meet many shapes.
 
 ## 2. Parsing and the dialect's hard edges
 
-`_parse_grouped_subscripts` enforces: ascii letters only; exactly one `->` (explicit output);
+`_parse_grouped_subscripts` enforces: ascii letters only, and `~` only before a group of an input
+term (never in the output, never before a single letter); exactly one `->` (explicit output);
 nonempty input terms (the output may be empty = scalar); no symbol repeated within a term; every
-output symbol present in some input; no `'...'` (groups subsume it). Whitespace is stripped, so
+output symbol present in some input; no `'...'` (groups subsume it). It returns the terms without
+the marks, and for each input term the set of its marked groups. Whitespace is stripped, so
 `'WCo, WCa -> Cao'` and `'WCo,WCa->Cao'` are the same contraction (they get separate
 `_expanded_subscripts` cache entries — the cache is keyed on the raw argument — and error messages
 quote the caller's *original* string; only `_pairwise_path` is keyed on the stripped form).
@@ -98,11 +105,15 @@ identical expanded einsum, so demanding one would be pure bureaucracy.
 
 `_co_travel_runs` merges `X` and `Y` into one run iff **every occurrence of `X` is immediately
 followed by `Y`, and every occurrence of `Y` is immediately preceded by `X`, across all input terms
-AND the output.** Two details carry the correctness:
+AND the output, and every term marks both `~` or neither.** Three details carry the correctness:
 
 - **The output must be included.** In `'WCo,WCa->Cao'`, `W` is always followed by `C` in the input
   terms — but the output contains `C` *without* a preceding `W`. The boundary is observable there
   (`C` survives, `W` is summed), so the merge must not happen, and it doesn't.
+- **A mark on one of the two makes the split observable.** In `'Cio,~WKCo,WKCo->WKCi'` the size
+  check lets the axes of `W` have size 1 on the second operand and not those of `K`, so whether a
+  call is accepted depends on which axes are `W`'s. The two are not merged, and the string asks for
+  a `len_W` or `len_K` like any undetermined split. `'Cio,~W~KCo,WKCo->WKCi'` marks both and merges.
 - **The merge edges form chains, never cycles.** An edge `X→Y` requires `follower(X) = {Y}` and
   `preceder(Y) = {X}` exactly; a cycle `X→Y→X` would force a term containing `…XYX…`, i.e. a
   repeated symbol in one term, which the parser rejects. So runs are read off by walking maximal
@@ -110,16 +121,17 @@ AND the output.** Two details carry the correctness:
 
 Only each run's **total** must be determined by the linear system. Members whose individual lengths
 happen to be pinned (including by a redundant `len_*`) keep their values; the remainder is assigned
-arbitrarily to the first free member — legitimate precisely because the expansion is invariant to
-the split (the members' fresh letters concatenate identically for every split; this is pinned
-bitwise by `TestSplitInvariance`).
+arbitrarily to the first free member — legitimate precisely because the expansion, and the size
+check, are invariant to the split (the members' fresh letters concatenate identically for every
+split, and their marks agree; this is pinned bitwise by `TestSplitInvariance`, and the marks by
+`TestExactSizes`).
 
 ## 5. Letter assignment and expansion
 
 Groups expand, in first-appearance order (scanning input terms left to right, then the output),
 into consecutive fresh letters from a pool: lowercase letters not used as singles in the string,
 then uppercase letters not used as group names. Singles keep their own letters, which keeps
-generated strings readable in a debugger. Real examples (via `_expanded_subscripts`):
+generated strings readable in a debugger. Real examples (the string `_expanded_subscripts` returns):
 
 ```
 'Cio,WCo->WCi'              |W|=1, |C|=1   ->   'aio,bao->bai'
@@ -150,15 +162,20 @@ The greedy path, however, is computed on the **grouped** string, not the expande
 Computing greedy on the *expanded* string would also skew the heuristic itself: a 3-axis group
 would count as three shared indices where it used to count as one.
 
-## 7. What einsum validates for free
+## 7. Sizes, checked per axis
 
-Because every group axis is a named index in the expanded einsum, extent agreement is checked
-**per axis, per operand** by einsum itself. A flatten could not do this: a transposed batch
-(`W=(2,3)` on one operand, `(3,2)` on another) flattens to the same size 6, so a reshape would
-succeed and the contraction would silently compute garbage. Expanded, the axes carry sizes 2,3 vs
-3,2 and einsum raises. One deliberate inheritance from einsum semantics: a size-1 group axis
-**broadcasts** against the matching axis of other operands, as in einsum (documented in
-`contract`).
+Because every group axis is a named index in the expanded einsum, extent agreement can be checked
+**per axis, per operand**. A flatten could not do this: a transposed batch (`W=(2,3)` on one
+operand, `(3,2)` on another) flattens to the same size 6, so a reshape would succeed and the
+contraction would silently compute garbage. Expanded, the axes carry sizes 2,3 vs 3,2.
+
+The check is the interpreter's own (`_checked_subscripts`), not einsum's, because einsum broadcasts
+a size of 1 against any other size. The rule: every letter of the expanded string has one size on
+the operands that carry it; an operand may have size 1 where another has another size only on an
+axis of a group its term marks `~`, and the result then has the other size. The refusal names the
+string, the two operands with their terms, and the axis (`b`, or `axis 1 of group W`). `expand`
+records, for each axis of each operand, what it is and whether it is marked, so that the check
+needs only the shapes.
 
 The interpreter's own errors are designed to name the fix: underdetermined → which `len_*` to pass
 (and that the need is string-level, not shape-level); inconsistent/negative/fractional solve →
@@ -182,7 +199,7 @@ member). The compiler is the only instrument that sees layout.
 
 The interpreter is a single implementation serving every grouped contraction in the library, so its
 test suite (`tests/test_contractions_interpreter.py`) carries the weight of every call site. The
-six lines of evidence, each independent of the implementation's mechanism:
+seven lines of evidence, each independent of the implementation's mechanism:
 
 1. **the definitional loop oracle** — the lowercase-only contraction literally mapped over every
    group index tuple, over the full vocabulary × an empty/single/multi-axis shape matrix;
@@ -193,7 +210,10 @@ six lines of evidence, each independent of the implementation's mechanism:
 4. **split invariance** — all valid splits of a co-traveling run give bitwise-identical results;
 5. **the error contract**, plus generic strings beyond the library's letters;
 6. **`jet_contract`'s derived strings** (`TestJetContractDerivedStrings`) — every string
-   `jet_contract` hands `contract` is valid, carries every group length, and matches the definition.
+   `jet_contract` hands `contract` is valid, carries every group length, and matches the definition;
+7. **exact sizes** (`TestExactSizes`) — a size of 1 against another refused on a single letter and on a
+   group, in both interpreters and at trace time under `jit`; with `~`, the value of the operand broadcast
+   out by hand; the mark refused on the output and on a single letter.
 
 The vocabulary for (1), (3) and the sharding sweep is **AST-scanned from the library source**, so a
 new call site is covered the moment it is written — there is no inventory to maintain.

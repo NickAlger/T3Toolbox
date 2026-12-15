@@ -46,7 +46,8 @@ def read_steps(
         for call in ast.walk(node):
             if (isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute)
                     and call.func.attr == 'jet_contract' and isinstance(call.args[0], ast.Constant)):
-                inputs, output = call.args[0].value.split('->')
+                # a '~' before a group says the operand may have size 1 there: sizes, not legs, so it is dropped
+                inputs, output = call.args[0].value.replace('~', '').split('->')
                 operands = tuple(params.index(a.id) for a in call.args[1:])
                 terms.append(Term(tuple(inputs.split(',')), output, operands))
         steps[node.name] = (len(params), tuple(terms))

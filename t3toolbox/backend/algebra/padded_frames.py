@@ -680,23 +680,28 @@ def tv_align_padded_frame(
                                  'per group' % (group, tuple(stores[i] for i in group), which))
 
     dtype = xnp.result_type(D[0], V[0])
-    edge_end = (xnp.zeros(C + (0, 1), dtype=dtype), xnp.zeros(C + (0, 0), dtype=dtype))   # the messages past the ends
-    coordinates_end = (xnp.zeros(C + (0, 0), dtype=dtype), xnp.zeros(C + (1, 0), dtype=dtype))
+    # Past each end the messages are zero, of the width of the end core's completion on that side: kL(d) past the
+    # right end, kR(0) past the left (1 from the zero tensor's frame, whose old end blocks are empty; 0 otherwise).
+    kL_end, kR_end = rL[d] - rL0[d], rR[0] - rR0[0]
+    edge_end_L = (xnp.zeros(C + (kL_end, rR[d]), dtype=dtype), xnp.zeros(C + (kL_end, 0), dtype=dtype))  # PhiL, XiL
+    edge_end_R = (xnp.zeros(C + (kR_end, rL[0]), dtype=dtype), xnp.zeros(C + (kR_end, 0), dtype=dtype))  # PhiR, XiR
+    coordinates_end_L = (xnp.zeros(C + (0, 0), dtype=dtype), xnp.zeros(C + (rL1[0], kR_end), dtype=dtype))
+    coordinates_end_R = (xnp.zeros(C + (0, 0), dtype=dtype), xnp.zeros(C + (rR1[d], kL_end), dtype=dtype))
 
     # -- step 1: far-side messages at the old frames, from the far leaves inward
     PhiU, XiU = xmap(_up_message, (tuple(V[i][..., nU0[i]:, :] for i in range(d)), D))
     js = tuple(range(d - 1, 0, -1))
-    _, ys = xscan(_left_message_step, edge_end, (
+    _, ys = xscan(_left_message_step, edge_end_L, (
         tuple(H[j][..., rL0[j]:, :, :] for j in js), tuple(U[j][..., rL0[j]:, nU0[j]:, :] for j in js),
         tuple(L[j][..., rL0[j]:, :, rL0[j + 1]:] for j in js), tuple(R[j] for j in js),
         tuple(PhiU[j] for j in js), tuple(XiU[j] for j in js)))
-    PhiL, XiL = (tuple(m[::-1]) + (end,) for m, end in zip(ys or ((), ()), edge_end))   # index i: c_i -> c_(i+1)
+    PhiL, XiL = (tuple(m[::-1]) + (end,) for m, end in zip(ys or ((), ()), edge_end_L))  # index i: c_i -> c_(i+1)
     js = tuple(range(d - 1))
-    _, ys = xscan(_right_message_step, edge_end, (
+    _, ys = xscan(_right_message_step, edge_end_R, (
         tuple(H[j][..., rR0[j + 1]:] for j in js), tuple(U[j][..., nU0[j]:, rR0[j + 1]:] for j in js),
         tuple(R[j][..., rR0[j]:, :, rR0[j + 1]:] for j in js), tuple(L[j] for j in js),
         tuple(PhiU[j] for j in js), tuple(XiU[j] for j in js)))
-    PhiR, XiR = ((end,) + tuple(m) for m, end in zip(ys or ((), ()), edge_end))         # index i: c_i -> c_(i-1)
+    PhiR, XiR = ((end,) + tuple(m) for m, end in zip(ys or ((), ()), edge_end_R))        # index i: c_i -> c_(i-1)
     PhiD, XiD = xmap(_down_message, (
         tuple(H[i][..., nD0[i]:, :] for i in range(d)), tuple(L[i][..., nD0[i]:, rL0[i + 1]:] for i in range(d)),
         tuple(R[i][..., rR0[i]:, nD0[i]:, :] for i in range(d)), U, PhiL, XiL, PhiR, XiR))
@@ -713,24 +718,24 @@ def tv_align_padded_frame(
     down = tuple(D1[j] for j, _ in group_of)                                          # one array per group
 
     js = tuple(range(d - 1))
-    _, ys = xscan(_left_edge_step, coordinates_end, (
+    _, ys = xscan(_left_edge_step, coordinates_end_L, (
         tuple(H[i][..., rR0[i + 1]:] for i in js), tuple(U[i][..., nU0[i]:, rR0[i + 1]:] for i in js),
         tuple(R[i][..., rR0[i]:, :, rR0[i + 1]:] for i in js), tuple(L[i][..., rL0[i + 1]:] for i in js),
         tuple(_embed(L[i][..., :rL0[i], :nD0[i], :rL0[i + 1]], (rL1[i], nD1[i], rL0[i + 1])) for i in js),
         tuple(oD[i] for i in js), tuple(PsiD[i] for i in js), tuple(PhiL[i][..., rR0[i + 1]:] for i in js),
         tuple(XiL[i] for i in js), tuple(rL1[i + 1] - rL0[i + 1] for i in js), ('L' in update,) * len(js)))
     left, oL, PsiL, moves_L = ys or ((), (), (), ())
-    oL, PsiL = ((end,) + tuple(m) for m, end in zip((oL, PsiL), coordinates_end))         # index i: c_(i-1) -> c_i
+    oL, PsiL = ((end,) + tuple(m) for m, end in zip((oL, PsiL), coordinates_end_L))      # index i: c_(i-1) -> c_i
 
     js = tuple(range(d - 1, 0, -1))
-    _, ys = xscan(_right_edge_step, coordinates_end, (
+    _, ys = xscan(_right_edge_step, coordinates_end_R, (
         tuple(H[i][..., rL0[i]:, :, :] for i in js), tuple(U[i][..., rL0[i]:, nU0[i]:, :] for i in js),
         tuple(L[i][..., rL0[i]:, :, rL0[i + 1]:] for i in js), tuple(R[i][..., rR0[i]:, :, :] for i in js),
         tuple(_embed(R[i][..., :rR0[i], :nD0[i], :rR0[i + 1]], (rR0[i], nD1[i], rR1[i + 1])) for i in js),
         tuple(oD[i] for i in js), tuple(PsiD[i] for i in js), tuple(PhiR[i][..., rL0[i]:] for i in js),
         tuple(XiR[i] for i in js), tuple(rR1[i] - rR0[i] for i in js), ('R' in update,) * len(js)))
     right, oR, PsiR, moves_R = (tuple(m[::-1]) for m in (ys or ((), (), (), ())))
-    oR, PsiR = (tuple(m) + (end,) for m, end in zip((oR, PsiR), coordinates_end))         # index i: c_(i+1) -> c_i
+    oR, PsiR = (tuple(m) + (end,) for m, end in zip((oR, PsiR), coordinates_end_R))      # index i: c_(i+1) -> c_i
 
     up, moves_U = xmap(_up_edge, (
         tuple(H[i][..., nD0[i]:, :] for i in range(d)), tuple(L[i][..., nD0[i]:, rL0[i + 1]:] for i in range(d)),

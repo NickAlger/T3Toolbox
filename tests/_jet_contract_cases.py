@@ -17,7 +17,9 @@ A variable has the shape ``P + W + [K] + C + (size,)``:
     W   the sample stack, K the stack of directions (on the one operand that carries it),
     C   the stack of base points (on every core and every variable, not on an input)
 
-``STRINGS`` holds the strings by family, each as it stands at a call site. Every string is written for ONE
+``STRINGS`` holds the strings by family, each as it stands at a call site but for the ``~`` a call site writes
+on a leaf's ``W`` (``'PWCa,Caib,P~WCi->PWCb'``): the operands built here have the full ``W``, for which the mark
+changes nothing, and one string serves the sites with and without it. Every string is written for ONE
 site's arrays, which is what a step sees on both layouts: the site axis of the uniform layout is not a group
 of these strings. A string no longer shows which operand is a leaf; ``LEAF`` says it, and
 ``library_shapes`` gives the jet sizes the library passes.

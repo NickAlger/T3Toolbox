@@ -1,4 +1,7 @@
-"""A pytest plugin (test-time only, nothing in the repo changes): wrap `contractions.contract` and
+"""Written against the interpreter as it stood before stage B1 (2026-12-15); kept for the record. It no longer
+runs: `contract` now refuses what it recorded, and `_expanded_subscripts` returns a pair.
+
+A pytest plugin (test-time only, nothing in the repo changes): wrap `contractions.contract` and
 record every call in which one einsum letter is given the size 1 by one operand and a size > 1 by
 another, that is, every call that relies on numpy's size-1 broadcasting on a labelled axis.
 
