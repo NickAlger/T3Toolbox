@@ -83,8 +83,18 @@ stages land; it is not a log._
   the uniform `ux * s` take it too, and their docstrings say that `s` lines up with the stack axes. For B5 and B6: the tools
   that help a user with our conventions (`check_*`, `partition_static`, `rebuild_static`) are public, need the most
   care in their messages, and are named on no user page today. **B4 is under way** (`B4_BRIEF.md`, four parts):
-  B4a (`fv_operations`, `fv_conversions`, the `fv_*` of `sharing`; `fv_to_t3` promoted to `K+C`) was launched on
-  2026-12-15. When it reports: nearest tests, a reviewer (its bodies are restructured), commit, push, CI, then B4b. Earlier state:
+  **B4a is built and UNCOMMITTED in the working tree** (2026-12-15): 30 functions of `fv_operations`,
+  `fv_conversions` and the `fv_*` of `sharing` parse; `fv_to_t3` returns an honest T3 at `K+C` and `t3_to_dense`
+  requires one stack (`t3_broadcast_to_common_stack` removed); 3,448 calls compared with the old code; ratchet 916 to
+  893; findings 496 to 490. A reviewer is reading the diff; then commit, push, CI, the items between B4a and B4b,
+  then B4b. To read in its report when judging: three findings were ADDED for the predicate `fv_weights_consistent`
+  (it answers `False` for misfit weights; `t3_weights_consistent` has the same entry); `fv_lift_factors` keeps a
+  `who=`; `curvature_damping` is unparsed; docs prose changed in `docs/batching_and_stacking.md` section 5 and the
+  glossary entry "heterogeneous stack" (for the maintainer's review at the next check-in).
+  **An intermittent failure to watch:** `tests/backend/test_padded_frame.py::TestStepInvariances::test_float32`
+  failed once in B2's and once in B4a's whole-suite run under test mode (in B4a's: numpy's "SVD did not converge" in
+  `pinned_leading_columns`, float32, on seeded inputs). Not reproduced in 1,758 runs alone at 1, 2, 4 and 8 threads;
+  never seen on CI. Cause unknown. Earlier state:
   B4 waited for his answer to question 1 (Part B is past its estimate: B1 to B3 used 3.2 million agent tokens, the arc 7.2 million, and
   B4 to B8 look like 6 to 8 million more). The other seven are applied when answered: refusals of different
   stacks within one object (2), a damping with more axes (3), `xcat` and strings (4), `x + ux` (5),
