@@ -76,16 +76,16 @@ stages land; it is not a log._
   narrowing" notes with that in mind. **The fitting
   weights are settled for this arc** (OUTCOMES, last sections): `~W` and `~C` on the full weight, the mode-space
   axis exact; one pattern of 1s across modes stays a packing limitation, outside the type; weights are not
-  redesigned here. **Between B4a and B4b** (OUTCOMES, last sections; none of it
-  done yet): (1) leave the agreed plumbing functions out of `__all__` and say so in each module's docstring; `xcat`
-  may then refuse arrays with different numbers of axes; (2) `t3_scale`, `t3_plus_scalar`, `ut3_scale` take one
-  number or one per stack element (`shape=() | shape=C`), which fixes a silent wrong answer; `x * s`, `x + s` and
-  the uniform `ux * s` take it too, and their docstrings say that `s` lines up with the stack axes. For B5 and B6: the tools
+  redesigned here. For B5 and B6: the tools
   that help a user with our conventions (`check_*`, `partition_static`, `rebuild_static`) are public, need the most
   care in their messages, and are named on no user page today. **B4 is under way** (`B4_BRIEF.md`, four parts):
-  **B4a is built** (`272d32c1`, reviewed; look at CI on it). **The items between B4a and B4b were given to one
-  implementer on 2026-12-15** (scaling by one number per stack element; plumbing out of `__all__`; `xcat`): it does not
-  commit; when it reports, nearest tests, commit, push, CI, then B4b. B4a in short: 30 functions of `fv_operations`,
+  **B4a is built** (`272d32c1`, reviewed; look at CI on it). **The items between B4a and B4b are done**
+  (`786980d9`: scaling and shifting by one number per stack element, which fixed a silent wrong answer; `ac29136d`:
+  plumbing out of `__all__`, `xcat` joins cores of one kind). **B4b (`tv_operations`) was launched on 2026-12-15**: when
+  it reports, nearest tests, a reviewer, commit, push, CI, then B4c (`padded_frames`), then B4d (the frontend, with the
+  sharing functions' new signatures and names). For B5: `ut3_scale` parses only its Tucker supercore and `s`, because a
+  signature comment cannot state a tuple of parts of different sorts (a uniform T3's `.data`); B5 has to settle how
+  such a comment is written. B4a in short: 30 functions of `fv_operations`,
   `fv_conversions` and the `fv_*` of `sharing` parse; `fv_to_t3` returns an honest T3 at `K+C` and `t3_to_dense`
   requires one stack (`t3_broadcast_to_common_stack` removed); 3,448 calls compared with the old code; ratchet 916 to
   893; findings 496 to 490. Four refusals its review found and I kept, to tell the maintainer at the check-in (told in the
