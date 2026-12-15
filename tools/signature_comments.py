@@ -7,6 +7,11 @@
                                                      # tests/signature_comment_baseline.json := today's counts
     python tools/signature_comments.py report FOLDER # merge test mode's records in FOLDER into
                                                      #   dev/validator/a2_findings/report.md and records.json
+    python tools/signature_comments.py check-findings FOLDER
+                                                     # fails on a finding of sections 2 and 3 of that report not
+                                                     #   on tests/comment_test_mode_findings.json
+    python tools/signature_comments.py write-findings FOLDER
+                                                     # tests/comment_test_mode_findings.json := the findings in FOLDER
     python tools/signature_comments.py write-check-findings
                                                      # tests/comment_check_findings.json := today's findings of
                                                      #   the three static checks, keeping each status written
@@ -173,26 +178,35 @@ def _named(message: str, comments: dict) -> list:
     return named
 
 
+def _without_sizes(first_line: str) -> str:
+    """A message with its shapes and numbers taken out."""
+    return re.sub(r"\([^()]*\)|\d+", '#', first_line)
+
+
 def _grouped(records, outcome: str) -> list:
     """The records of one outcome, one per function and message with its sizes taken out: (first record, calls,
     distinct messages)."""
     groups = collections.OrderedDict()
     for r in records:
         if r['outcome'] == outcome:
-            text = re.sub(r"\([^()]*\)|\d+", '#', r['first_line'])
-            groups.setdefault((r['function'], text), []).append(r)
+            groups.setdefault((r['function'], _without_sizes(r['first_line'])), []).append(r)
     return [(rs[0], sum(r['count'] for r in rs), len(rs)) for rs in groups.values()]
+
+
+def _example(r: dict, by_function: dict) -> tuple:
+    """(the comments the message names, the example's shapes, whether the function has a comment read weakly)."""
+    comments = by_function.get(r['function'], {})
+    named = _named(r['example'].get('message', ''), comments)
+    shapes = '; '.join('%s %s' % (k, v) for k, v in list(r['example'].get('inputs', {}).items())[:4])
+    if 'returned' in r['example']:
+        shapes += '; returned ' + str(r['example']['returned'])[:120]
+    return named, shapes, any(c.weak for c in comments.values())
 
 
 def _finding_rows(records, outcome: str, by_function: dict) -> list:
     rows = []
     for r, calls, distinct in _grouped(records, outcome):
-        comments = by_function.get(r['function'], {})
-        named = _named(r['example'].get('message', ''), comments)
-        shapes = '; '.join('%s %s' % (k, v) for k, v in list(r['example'].get('inputs', {}).items())[:4])
-        if 'returned' in r['example']:
-            shapes += '; returned ' + str(r['example']['returned'])[:120]
-        weak = any(c.weak for c in comments.values())
+        named, shapes, weak = _example(r, by_function)
         rows.append('| %s%s | %d (%d) | %s | %s | %s | %s | %s |' % (
             _short(r['function']), ' (weak)' if weak else '', calls, distinct,
             '<br>'.join('%s %s' % (c.target, _cell(c.written)) for c in named),
@@ -301,6 +315,63 @@ def report(args) -> None:
 
 
 ###############################################################################
+# Test mode's findings against a committed list.
+###############################################################################
+
+TEST_MODE_FINDINGS = os.path.join(REPO, 'tests', 'comment_test_mode_findings.json')
+FINDING_KINDS = (('returns refused', 'a return comment false of a value the suite passes'),
+                 ('refused, returned', 'the function accepted an input its comments do not state'))
+WRITE_FINDINGS = 'PYTHONPATH=$PWD python tools/signature_comments.py write-findings FOLDER'
+
+
+def findings_of_test_mode(folder: str) -> dict:
+    """{outcome: {'module:function | message with its sizes taken out': its first record}}, for the two kinds of
+    finding of sections 2 and 3 of the report."""
+    if not glob.glob(os.path.join(folder, 'records_*.json')):
+        sys.exit('no records_*.json in %s: was the suite run with T3TOOLBOX_TYPE_TEST_MODE=%s?' % (folder, folder))
+    records = merge(folder)['records']
+    return {outcome: {'%s | %s' % (r['function'], _without_sizes(r['first_line'])): r
+                      for r, _, _ in _grouped(records, outcome)} for outcome, _ in FINDING_KINDS}
+
+
+def compare(found: dict, listed: dict) -> tuple:
+    """(the findings not on the list: (outcome, key, record); the listed ones that did not occur: (outcome, key))."""
+    new = [(o, k, r) for o, rs in found.items() for k, r in sorted(rs.items()) if k not in listed.get(o, ())]
+    gone = [(o, k) for o, ks in listed.items() for k in ks if k not in found.get(o, {})]
+    return new, gone
+
+
+def check_findings(args) -> None:
+    found = findings_of_test_mode(args[0])
+    with open(TEST_MODE_FINDINGS, encoding='utf-8') as f:
+        new, gone = compare(found, json.load(f))
+    for outcome, key in gone:
+        print('note: listed under "%s" and did not occur in this run: %s' % (outcome, key))
+    by_function = _comments_by_function() if new else {}
+    for outcome, key, r in new:
+        named, shapes, weak = _example(r, by_function)
+        print('\nNEW, %s: %s%s\n  key (under "%s"): %s\n  message: %s\n  example: %s' % (
+            dict(FINDING_KINDS)[outcome], _short(r['function']), ' (weak: a comment read more than one way)'
+            if weak else '', outcome, json.dumps(key), r['first_line'], shapes))
+        for c in named:
+            print('  %s written: %s\n  %s read as: %s' % (c.target, c.written, ' ' * len(c.target),
+                                                      ' | '.join(t for _, t in c.readings)))
+    if new:
+        sys.exit('\n%d findings of test mode are not on %s. Correct the comment or the code; or, for a known finding '
+                 'awaiting its slice, add its key to the list (or rewrite the list from a run: %s).'
+                 % (len(new), os.path.relpath(TEST_MODE_FINDINGS, REPO), WRITE_FINDINGS))
+    print('test mode: %d findings, all on the list' % sum(len(rs) for rs in found.values()))
+
+
+def write_findings(args) -> None:
+    found = findings_of_test_mode(args[0])
+    with open(TEST_MODE_FINDINGS, 'w', encoding='utf-8') as f:
+        json.dump({o: sorted(rs) for o, rs in found.items()}, f, indent=1, ensure_ascii=False)
+        f.write('\n')
+    print('wrote %s: %s' % (TEST_MODE_FINDINGS, ', '.join('%d "%s"' % (len(rs), o) for o, rs in found.items())))
+
+
+###############################################################################
 # The static checks.
 ###############################################################################
 
@@ -368,6 +439,7 @@ def check_report(_args) -> None:
 
 if __name__ == '__main__':
     commands = {'corpus': corpus, 'counts': counts, 'write-baseline': write_baseline, 'report': report,
+                'check-findings': check_findings, 'write-findings': write_findings,
                 'write-check-findings': write_check_findings, 'check-report': check_report}
     if len(sys.argv) < 2 or sys.argv[1] not in commands:
         print(__doc__)

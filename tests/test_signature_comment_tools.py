@@ -5,7 +5,13 @@
 once and each refusal to guess once, and test mode (``_comment_test_mode.py``) on toy functions with true and false
 comments, eagerly and under ``jax.jit``.
 """
+import importlib.util
+import io
+import json
+import os
+import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 
 import numpy as np
 
@@ -254,6 +260,53 @@ class TestTestMode(unittest.TestCase):
         f(cores, jnp.ones((2, 3)))
         self.assertEqual(len(traces), 1)
         self.assertEqual(_records('jit', 'true_comment'), {'fit': 1})
+
+
+def _tool():
+    """``tools/signature_comments.py``, imported by path (``tools`` is not a package)."""
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'tools', 'signature_comments.py')
+    spec = importlib.util.spec_from_file_location('signature_comments_tool', path)
+    tool = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tool)
+    return tool
+
+
+class TestFindingsAgainstTheList(unittest.TestCase):
+    """check-findings on hand-made records: a listed finding passes, a new one fails, a listed one that did not occur
+    is a note."""
+
+    def test_listed_new_and_gone(self):
+        tool = _tool()
+        record = {'outcome': 'returns refused', 'count': 1, 'example': {'message': ''}}
+        old = dict(record, function='t3toolbox.m:f', first_line='f: returned has shape (2, 3); its comment says (4,)')
+        new = dict(record, function='t3toolbox.m:g', first_line='g: returned[0] and x disagree on d.')
+        listed = {'returns refused': ['t3toolbox.m:f | f: returned has shape #; its comment says #',
+                                      't3toolbox.m:h | h: gone'], 'refused, returned': []}
+        with tempfile.TemporaryDirectory() as folder:
+            for i, records in enumerate(([old], [new, dict(old, first_line=old['first_line'].replace('2', '5'))])):
+                with open(os.path.join(folder, 'records_gw%d.json' % i), 'w') as f:
+                    json.dump({'calls': {}, 'wrapped': [], 'not_reached': {}, 'records': records}, f)
+            with open(os.path.join(folder, 'list.json'), 'w') as f:
+                json.dump(listed, f)
+            tool.TEST_MODE_FINDINGS = os.path.join(folder, 'list.json')
+            out = io.StringIO()
+            with redirect_stdout(out), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as failed:
+                tool.check_findings([folder])
+            self.assertEqual(str(failed.exception).count('findings of test mode are not on'), 1)
+            self.assertIn('note: listed under "returns refused" and did not occur in this run: t3toolbox.m:h',
+                          out.getvalue())
+            self.assertIn('NEW', out.getvalue())
+            self.assertIn('t3toolbox.m:g | g: returned[#] and x disagree on d.', out.getvalue())
+            self.assertNotIn('m.py: f', out.getvalue())      # f is listed, at any sizes
+
+            listed['returns refused'].append('t3toolbox.m:g | g: returned[#] and x disagree on d.')
+            with open(tool.TEST_MODE_FINDINGS, 'w') as f:
+                json.dump(listed, f)
+            out = io.StringIO()
+            with redirect_stdout(out):
+                tool.check_findings([folder])                # passes, with the note
+            self.assertIn('note: ', out.getvalue())
+            self.assertIn('2 findings, all on the list', out.getvalue())
 
 
 if __name__ == '__main__':
