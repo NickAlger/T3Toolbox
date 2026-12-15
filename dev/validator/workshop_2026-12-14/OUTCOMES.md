@@ -269,3 +269,16 @@ that are not intended for the user."
   TT cores. So by his test it may refuse arrays with different numbers of axes. Not changed yet.
 - B4a runs under the cautious instruction (an input that works and has a meaning is not refused); its lists are read
   again once the question of what is public is settled.
+
+### What should be public, continued (2026-12-15; being discussed, nothing changed)
+
+- **No simple metric.** "I want to be very very careful to not let simple metric like 'used in an example' or
+  'computes something with the library's objects' become the test for whether something should be part of the API
+  surface. I expect this would exclude a huge amount of things which are useful to users." His example:
+  `truncated_svd` is useful to users and stays user-facing.
+- **The split he sees:** "computes something mathematical" against "is plumbing", a hard line, since broadly
+  construed almost anything is mathematical ("after all, concatenation is a mathematical operation").
+  `tt_boundary_is_open` and `require_open_or_size_one` seem internal to him; `tt_boundary_vector` is harder to say
+  (a user closing a boundary has one case, and most of the function is validation, done at the seam anyway).
+- Of the 90 backend functions that neither the user docs nor the frontend name (the engine's steps aside), reading
+  each one's purpose puts about 22 as plumbing; most of the rest are mathematics.
