@@ -75,6 +75,18 @@ a gauge needs each leg open or of size 1.
 - `tv_squash_tails` refuses a `K+C` boundary vector that `tv_to_dense` accepts (`PLAN.md` section 12). Do not
   settle it: report what each would compute.
 
+## From part B4a and its review (2026-12-15)
+
+- **An object is given whole.** Half of a pair of coordinates, `(V, ())`, or a frame without one of its stores, is
+  refused even by a function that reads only the other half. List such refusals all the same.
+- A tangent stack of size 1 beside a larger one, on two tangents, is refused: size 1 stands for a larger size only
+  where the pattern marks it.
+- `tv_to_dense` (B4b) builds all `2d` terms before summing them. Since `fv_to_t3` promotes each term to `K+C`, under
+  jax that holds `2d` promoted frames at once, where it held one. Sum each term as it is made.
+- **Public or plumbing** (the maintainer, 2026-12-15): a function that is mathematics, or that helps a user with our
+  conventions where they meet them, is judged by what an input means; plumbing is judged by what the library passes.
+  The plumbing agreed so far is in OUTCOMES ("three classes, not two"); in doubt a function is not plumbing.
+
 ## Findings known in these files
 
 - `_tangent_stack_split` (its ragged copy) and `_over_stack` exist only to read stacks: the parse replaces them.
