@@ -298,3 +298,15 @@ that are not intended for the user."
 `normalize_max_ranks`, `tree_depth`, `get_first_leaf`, `trees_have_same_structure`, `tree_depth_of_tree_over_leaf`.
 The sharing-label converters were in doubt and stay public. Read one function at a time; in doubt, public. Still to
 settle: how plumbing is marked.
+
+**Marking plumbing, settled (2026-12-15):** "Agreed; leave those functions out of `__all__`", and say so in the module's
+docstring, as `sampling_steps.py` does.
+
+**`t3_scale`, settled (2026-12-15).** "The user can pass a single scalar number, in which case all tensors in the stack
+are scaled by that number, or it can take a stack of scalars of the same shape as the tensor stack, C, in which case
+each tensor in the tensor stack is scaled by the corresponding scalar." So `s: shape=() | shape=C`; the accidental
+`s[:, None, None]` form goes. This is a bug today, not only a comment: run on 2026-12-15, `t3_scale`,
+`t3_plus_scalar` and `ut3_scale` given `s` of shape `C` raise numpy's error, or, where the stack's size equals the last
+mode's size (the padded one on the uniform layer), **return a wrong tensor with no error** (`s` lands on the mode axis).
+To do after B4a is committed, for all three, with a test where the two sizes are equal. Asked: whether the
+frontend's `x * s` and `x + s`, which refuse such an `s` today, should take it too.

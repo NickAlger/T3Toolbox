@@ -76,7 +76,12 @@ stages land; it is not a log._
   narrowing" notes with that in mind. **The fitting
   weights are settled for this arc** (OUTCOMES, last sections): `~W` and `~C` on the full weight, the mode-space
   axis exact; one pattern of 1s across modes stays a packing limitation, outside the type; weights are not
-  redesigned here. **B4 is under way** (`B4_BRIEF.md`, four parts):
+  redesigned here. **Between B4a and B4b** (OUTCOMES, last sections; none of it
+  done yet): (1) leave the agreed plumbing functions out of `__all__` and say so in each module's docstring; `xcat`
+  may then refuse arrays with different numbers of axes; (2) `t3_scale`, `t3_plus_scalar`, `ut3_scale` take one
+  number or one per stack element (`shape=() | shape=C`), which fixes a silent wrong answer. For B5 and B6: the tools
+  that help a user with our conventions (`check_*`, `partition_static`, `rebuild_static`) are public, need the most
+  care in their messages, and are named on no user page today. **B4 is under way** (`B4_BRIEF.md`, four parts):
   B4a (`fv_operations`, `fv_conversions`, the `fv_*` of `sharing`; `fv_to_t3` promoted to `K+C`) was launched on
   2026-12-15. When it reports: nearest tests, a reviewer (its bodies are restructured), commit, push, CI, then B4b. Earlier state:
   B4 waited for his answer to question 1 (Part B is past its estimate: B1 to B3 used 3.2 million agent tokens, the arc 7.2 million, and
