@@ -69,12 +69,16 @@ stages land; it is not a log._
   every part carries the object's stacks exactly; an extra leading stack by design is named (`K+C` over `C`);
   `fv_to_t3` promotes every core to `K+C` so that a term of a tangent is an honest T3, and `t3_to_dense`
   requires one stack (both done in B4); `xcat` may refuse strings; the sentence on exact sizes stays in
-  `docs/grouped_contractions.md` and does not go in `CLAUDE.md`. **Running on 2026-12-15:** (1) a small
-  implementer applying three rulings (ragged with uniform refused with a message that says how to convert;
-  `t3_from_vector` refuses a wrong length; `xcat` refuses strings): it does not commit; when it reports, nearest
-  tests, commit, push. (2) a read-only survey of how the weights for fitting are handled (his caveat to the
-  rule: either broadcast over the modes or full over the modes; is mixing used or meaningful?): its answer goes
-  to him, and decides the weight patterns of B6. **Then B4**, whose brief is still to be written. Earlier state:
+  `docs/grouped_contractions.md` and does not go in `CLAUDE.md`. **The three rulings are applied and UNCOMMITTED in the
+  working tree** (ragged with uniform refused with a message that says how to convert; `t3_from_vector` refuses a
+  wrong length; `xcat` refuses strings). The narrowing of `t3_scale` and `t3_plus_scalar` that came with them was
+  undone (one scale per stack element works and has a meaning). Two things are left before the commit: the suite
+  under test mode (records in the scratch folder `rulings/tm`; `check-findings`, and `write-findings` if findings
+  went), and **`docs/howdoi/checking.md`, whose program catches `AttributeError` where `ux.allclose(x)` now raises
+  `TypeError`: the implementer's edit of that page was blocked by the permission check, so it waits for the
+  maintainer's word; do not make it without that.** The how-do-I guard fails on that page until then. **The survey
+  of the fitting weights is done** (`weights_survey_2026-12-15.md`) and his answer to it is awaited; it decides
+  B6's weight patterns and blocks nothing before that. **Then B4**: `B4_BRIEF.md`, four parts. Earlier state:
   B4 waited for his answer to question 1 (Part B is past its estimate: B1 to B3 used 3.2 million agent tokens, the arc 7.2 million, and
   B4 to B8 look like 6 to 8 million more). The other seven are applied when answered: refusals of different
   stacks within one object (2), a damping with more axes (3), `xcat` and strings (4), `x + ux` (5),

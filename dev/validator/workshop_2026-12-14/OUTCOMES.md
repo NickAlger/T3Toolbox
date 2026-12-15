@@ -236,3 +236,15 @@ The page was `../checkin3_2026-12-15.html`. He was still reading it; these came 
   CLAUDE.md with minutia like this"): its home is a page a developer reaches for when writing a contraction. It
   is already there: `docs/grouped_contractions.md`, the subsection "Sizes are exact", which the project guide's
   table "When you work on..." points to for contracting arrays.
+
+## Put to the maintainer on 2026-12-15, not yet answered
+
+- **The weights for fitting** (`../weights_survey_2026-12-15.md`). Two weights multiply in fitting: a block weight
+  (one number per block, exact shape, what the library's scaling and equalization build) and a full weight (shaped
+  like `z`; each axis of `W` and `C` its size or 1; the mode-space axis exact). Mixtures exist and are used: the
+  documented typical full weight is full over the mode space and of size 1 over samples. Claude's recommendation:
+  keep `~W` and `~C` on the full weight with the mode-space axis exact, since a full weight is a second object
+  beside the data. Open: whether the `d` arrays of a probe full weight must share one pattern of 1s (required
+  today by the checker and the engine, as a packing limitation; not by `probe_data_metric` or the pattern).
+- **`t3_scale` with one scale per stack element** (`s` of shape `C+(1, 1)`): works and is right, undocumented. An
+  implementer had narrowed `s` to a number; that was undone. It stays accepted and unparsed.
