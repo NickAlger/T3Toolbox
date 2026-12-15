@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Matcher arc, check-in 3: chains and T3s are converted</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; font-size: .86rem; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Matcher arc, check-in 3: chains and T3s are converted</h1>
+<p class="meta">For Nick. 2026-12-15. Stages B1, B2 and B3 of the plan: what a user now sees, every input that
+worked before and is refused now, the inputs I left accepted for you to rule on, and eight questions. About
+fifteen minutes.</p>
+
+<p class="ask"><strong>What I need from you:</strong> answers to the eight questions in the last section. I have
+stopped here and will not start B4 until I have question 1, because Part B is running past my estimate and that
+is yours to weigh. The others can be answered at any time; each is cheap to apply.</p>
+
+<nav><a href="#done">What is done</a><a href="#sees">What a user sees</a><a href="#refused">Newly refused</a>
+<a href="#kept">Left accepted</a><a href="#lang">What the language could not say</a><a href="#docs">Docs to review</a>
+<a href="#questions">Questions</a></nav>
+
+<h2>Summary</h2>
+<p>The contraction interpreters are exact, and 136 functions and methods now open with a parse of their
+arguments: the linear algebra helpers of <code>backend/base</code>, the chain and T3 algebra of
+<code>backend/algebra</code>, and the frontend class <code>TuckerTensorTrain</code> with <code>T3Weights</code>.
+Each converted function was compared with its previous version on random inputs, and wherever both accept an
+input the results are bitwise equal. Wrong inputs that used to give a silent wrong answer, a numpy error or a
+broken object are now refused by the function's and the argument's name. Everything is on
+<code>matcher-arc</code>, pushed, with CI green up to the commit before the last (the last is running).</p>
+
+<h2 id="done">What is done</h2>
+<table>
+<thead><tr><th>Stage</th><th>What</th><th>Functions that parse</th><th>How it was checked</th></tr></thead>
+<tbody>
+<tr><td>B1</td><td><code>contract</code> and <code>jet_contract</code> exact; <code>~</code> marks an operand's group that may have size 1</td><td>the two interpreters; 42 engine call sites marked</td><td>an independent reviewer: 4,000 random strings against a hand rule; the padded-frame outputs bitwise unchanged</td></tr>
+<tr><td>B2</td><td><code>backend/base/linalg.py</code>: the SVDs and SVD pairs, the damped pseudo-inverse, the pinned completions</td><td>14</td><td>the whole suite under test mode</td></tr>
+<tr><td>B3a</td><td>chain and T3 operations, constructors, conversions</td><td>32</td><td>an independent reviewer: old against new, bitwise, both layers, numpy and jax</td></tr>
+<tr><td>B3b</td><td>T3 linear algebra, orthogonalization, <code>t3svd</code>, ranks, sharing</td><td>49</td><td>old against new on 1,847 calls, bitwise</td></tr>
+<tr><td>B3c</td><td><code>TuckerTensorTrain</code>, <code>T3Weights</code></td><td>41</td><td>old against new on 3,996 calls, bitwise; the whole gate</td></tr>
+<tr><td></td><td>test mode as a leg of CI, as you chose</td><td></td><td>it failed once, correctly: a function accepted a form its comment did not state</td></tr>
+</tbody>
+</table>
+
+<table>
+<thead><tr><th>Measure</th><th>At the end of Part A</th><th>Now</th></tr></thead>
+<tbody>
+<tr><td>signature comments that claim a shape and cannot be read</td><td>1,124</td><td>916</td></tr>
+<tr><td>functions with a return comment false of a value the suite passes</td><td>6</td><td>0</td></tr>
+<tr><td>places where a function accepts what its comments do not state</td><td>632</td><td>496</td></tr>
+<tr><td>open findings closed along the way</td><td></td><td>wrong-length ranks in <code>randn</code>; modes dropped silently by <code>t3_to_dense</code>, <code>t3_add</code>, <code>t3_mult</code>, the inner product; <code>stack</code> of T3s of different ranks; three disagreeing statements of "weights fit a T3"</td></tr>
+<tr><td>helpers that only validated, removed</td><td></td><td><code>_check_pinned_operands</code>, <code>_require_t3_weights_consistent</code></td></tr>
+</tbody>
+</table>
+
+<h2 id="sees">What a user sees</h2>
+<p>Building an object, before and after:</p>
+<pre><code>before:  ValueError: Inconsistent TuckerTensorTrain.  (followed by lists of ranks)
+
+after:   ValueError: TuckerTensorTrain: tt_cores[1] and tt_cores[0] disagree on r[1].
+             tt_cores[1]  has shape (4, 5, 2)  so r[1] = 4   [len=d, elm_shape=C+(r[i], n[i], r[i+1])]
+             tt_cores[0]  has shape (1, 3, 3)  so r[1] = 3   [len=d, elm_shape=C+(r[i], n[i], r[i+1])]</code></pre>
+<p>A method refuses first and in the user's terms; the backend function parses again under its own name:</p>
+<pre><code>TuckerTensorTrain.inner: other.tucker_cores[2] and self.tucker_cores[2] disagree on N[2].
+
+t3_corewise_randn: tucker_ranks and shape disagree on d.
+    tucker_ranks  has the value (1, 3, 2, 1)  so d = 4   [value=(n[0],...,n[d-1])]
+    shape         has the value (10, 11, 12)  so d = 3   [value=(N[0],...,N[d-1])]
+    The call fits with tucker_ranks and tt_ranks exchanged. Were they given in the other order?</code></pre>
+<p>Building a <code>TuckerTensorTrain</code> costs less than before (4.7 µs against 8.5 µs at <code>d = 3</code>),
+because the parse is remembered for shapes seen before. A <code>contract</code> call costs about 0.1 µs more.</p>
+
+<h2 id="refused">Inputs that worked before and are refused now</h2>
+<p>Each was judged from what the function means, as you asked: these are the cases where the meaning excludes the
+input, so it is a mistake the caller would want to hear about. No test, example, doctest or docs page relied on
+any of them. The changelog lists them.</p>
+<table>
+<thead><tr><th>Input</th><th>Where</th><th>What the old code did</th></tr></thead>
+<tbody>
+<tr><td>a size of 1 against another size in a contraction string</td><td><code>contract</code>, <code>jet_contract</code></td><td>numpy broadcast silently</td></tr>
+<tr><td>rank or shape sequences of the wrong length, or ranks swapped</td><td>the constructors (<code>zeros</code>, <code>randn</code>), <code>t3_core_shapes</code>, <code>t3_from_vector</code>, the rank functions</td><td>dropped modes silently, ignored the extra entries, or raised <code>IndexError</code></td></tr>
+<tr><td>two T3s with different numbers of modes</td><td><code>+</code>, <code>*</code>, <code>t3m</code>, <code>inner</code>, the weighted inner product</td><td><code>zip</code> dropped the trailing modes: a wrong T3 or a wrong number</td></tr>
+<tr><td>a T3 whose Tucker and TT cores differ in number or rank; TT cores whose neighbouring ranks differ</td><td>most T3 functions</td><td>truncated by <code>zip</code>, or a numpy error, or a broken T3 built</td></tr>
+<tr><td>parts of one object with different stacks</td><td>the two cores of an SVD pair; <code>pinned</code> and <code>seeds</code>; the segments of <code>t3_concatenate</code>; the cores given to <code>tt_reverse</code>, <code>tt_squash_tails</code></td><td>broadcast, or a T3 with mixed stacks built</td></tr>
+<tr><td>weights whose stack is neither the T3's nor empty; two sets of weights with two different stacks</td><td><code>t3_absorb_weights</code>, the weight combines, <code>T3Weights.allclose</code></td><td>broadcast; <code>allclose</code> compared over the whole stack at once</td></tr>
+<tr><td>a closing vector that does not fit its leg, where the function does not read it</td><td>the rank methods; two SVD steps away from the ends</td><td>ignored</td></tr>
+<tr><td>a rank given as a float (<code>2.0</code>)</td><td>the rank functions</td><td>used as given</td></tr>
+<tr><td>a damping <code>eps</code> with more axes than the matrices' stack</td><td><code>damped_pseudo_inverse</code>, <code>filtered_reciprocal</code></td><td>broadcast: several dampings of one matrix</td></tr>
+<tr><td>spectra with a stack, or one array for a spectrum</td><td><code>edge_condition_numbers</code>, <code>compute_continuation_ranks</code></td><td>one condition number over all stack elements; silently wrong</td></tr>
+<tr><td>a <code>stack_shape</code> that is not the tensor's leading axes</td><td><code>dense_t3svd</code></td><td>silently reshaped into another tensor</td></tr>
+<tr><td>a chain B with a stack that chain A does not end with</td><td>the zippers</td><td>broadcast</td></tr>
+</tbody>
+</table>
+<p>Two changes of exception class: a boundary string other than <code>'ones'</code> is now a
+<code>TypeError</code> (it was a <code>ValueError</code>), and a wrong dtype is a <code>ValueError</code>.</p>
+
+<h3>Accepted on purpose, because the mathematics has it</h3>
+<table>
+<thead><tr><th>Input</th><th>Where</th></tr></thead>
+<tbody>
+<tr><td>a damping with an axis of size 1 (the same damping along it), written <code>~C</code></td><td><code>damped_pseudo_inverse</code></td></tr>
+<tr><td>weights with no stack on a stacked T3; one unstacked operand in a product of weights</td><td><code>t3_absorb_weights</code>, <code>t3_weights_consistent</code>, <code>t3_kronecker_weights</code></td></tr>
+<tr><td>a closing vector with stack <code>C</code> beside a chain at <code>K+C</code> (it is shared by the tangent stack)</td><td>the zippers; newly accepted</td></tr>
+<tr><td>sizes as any sequence of integers: a list, a <code>range</code>, an integer array</td><td>every integer argument</td></tr>
+<tr><td>a negative mode index, counted from the end as <code>t3_segment</code> does</td><td>the orthogonalization steps; two of them paired the wrong cores for one before</td></tr>
+</tbody>
+</table>
+
+<h2 id="kept">Left accepted, because I could not give it a meaning or a docs page shows it</h2>
+<table>
+<thead><tr><th></th><th>Input</th><th>What happens today</th></tr></thead>
+<tbody>
+<tr><td>A</td><td><code>x + ux</code>, <code>x * ux</code>: a ragged T3 with a uniform one</td><td>the uniform object reaches the scale or shift as if it were a number and a T3 is built that fails later. <code>docs/howdoi/errors.md</code> shows it as a known gap</td></tr>
+<tr><td>B</td><td><code>t3_from_vector</code> with a vector longer than the cores need</td><td>reads the start of it. A docs page shows it as a known gap</td></tr>
+<tr><td>C</td><td><code>xcat('ab', 'cd')</code>: two strings</td><td>returns the tuple of their characters</td></tr>
+<tr><td>D</td><td>masks of the pad-safe functions with more leading axes than the matrix</td><td>the result takes those axes</td></tr>
+<tr><td>E</td><td><code>t3_to_dense</code> with cores whose stacks differ and broadcast to one</td><td>its one caller, <code>tv_to_dense</code>, passes the single-core terms of a stack of tangents: meaningful, and the language has no stack per core. Decided with B4</td></tr>
+<tr><td>F</td><td>the zipper handed a tuple of cores and a supercore</td><td>the known path you ruled a finding; repaired with the uniform twins in B5</td></tr>
+</tbody>
+</table>
+
+<h2 id="lang">What the language could not say</h2>
+<p>No form was added. Each of these is left unparsed, with its comment in precise words and the old check kept.</p>
+<table>
+<thead><tr><th>What</th><th>Where</th><th>Why not</th></tr></thead>
+<tbody>
+<tr><td>the rank caps: a number, or <code>d</code> entries each an integer or <code>None</code></td><td><code>t3svd</code>, <code>t3m</code>, <code>share</code>, <code>dense_t3svd</code></td><td>no sequence whose members may be <code>None</code></td></tr>
+<tr><td>a mask that is one for all, or broadcast along part of the stack</td><td>the five masks of the pad-safe functions</td><td>the two alternatives cannot be told apart by number of axes</td></tr>
+<tr><td><code>rcond</code>: a number, or an array with a trailing axis of 1</td><td>the damped functions</td><td>the same</td></tr>
+<tr><td>trees of arrays of any nesting</td><td><code>corewise.py</code>, <code>stacking.py</code></td><td>the language describes fixed containers</td></tr>
+<tr><td>a size that depends on a tag (a closed end becomes 1); a family indexed from the end; a length <code>d-1</code></td><td>seven return comments use a fresh family with a note</td><td>no arithmetic in a shape, on purpose</td></tr>
+</tbody>
+</table>
+<p>My reading: these are few and of different kinds, and none would be served by one small addition. I would
+leave the language as it is.</p>
+
+<h2 id="docs">Docs prose that changed, for your review</h2>
+<table>
+<thead><tr><th>Page</th><th>What changed</th></tr></thead>
+<tbody>
+<tr><td><code>docs/howdoi/errors.md</code></td><td>the most: its table rows and printed messages; the paragraph on TT ranks that do not match; the section on ranks for a constructor (the old silent example is gone); the sentence "the backend functions check almost nothing", rewritten</td></tr>
+<tr><td><code>docs/howdoi/create.md</code>, <code>arithmetic.md</code>, <code>modes.md</code>, <code>tensor_trains.md</code>, <code>orthogonalize.md</code></td><td>printed messages only</td></tr>
+<tr><td><code>docs/howdoi/weights.md</code></td><td><code>is_consistent_with</code> is now <code>True</code> for unstacked weights on the ragged layer; the uniform twin still says <code>False</code> until B5</td></tr>
+<tr><td><code>docs/grouped_contractions.md</code>, <code>docs/contributor/contractions_internals.md</code></td><td>a subsection "Sizes are exact"; the pipeline's new stage</td></tr>
+<tr><td><code>docs/contributor/testing_strategy.md</code></td><td>a section on the test-mode check in CI</td></tr>
+<tr><td><code>docs/type_patterns.md</code></td><td>the section on contractions describes what is built; integer arguments take any sequence</td></tr>
+<tr><td><code>CHANGELOG.md</code></td><td>four entries under Unreleased, "Changed — breaking"</td></tr>
+</tbody>
+</table>
+
+<h2 id="questions">Questions for you</h2>
+<table>
+<thead><tr><th>#</th><th>Question</th><th>What I would do</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><strong>Part B is running past my estimate. Continue as it is going?</strong> B1 to B3 used 3.2 million agent tokens (B1 0.55, B2 0.46, the CI leg 0.10, B3 2.04). The arc stands at 7.2 million. What is left is larger than what is done: frames and tangents with three frontend files (B4), the uniform twins (B5), sampling (B6), optimization (B7), the engine's entry (B8). At the rate of B3 I expect 6 to 8 million more, so Part B would end near 10 million against my estimate of 5 to 8</td><td>Continue, with two economies: a reviewer only for the parts whose bodies are restructured (B4's tangent operations, B5), and each implementer doing the old-against-new comparison itself, which worked in B3b and B3c</td><td>stop after B4 and take stock; or convert only the backend of B4 to B8 and leave their frontend classes for later</td><td>none: a matter of when</td></tr>
+<tr><td>2</td><td><strong>Parts of one object with different stacks: refuse?</strong> (asked after B2.) The two cores of an SVD pair, <code>pinned</code> and <code>seeds</code>, the cores of one chain</td><td>refuse, as built: a chain has one stack</td><td>accept a stack of size 1 beside a larger one</td><td>a mark per pattern</td></tr>
+<tr><td>3</td><td><strong>A damping with more axes than the matrices' stack: refuse?</strong> (asked after B2.) It would be a sweep of dampings over one matrix</td><td>refuse, as built; nothing uses it</td><td>leave <code>eps</code> outside the parse so that a sweep works</td><td>one pattern</td></tr>
+<tr><td>4</td><td><strong>May <code>xcat</code> refuse strings</strong> (row C)?</td><td>yes; then it parses like the others</td><td>leave it</td><td>a line</td></tr>
+<tr><td>5</td><td><strong>May <code>x + ux</code> and <code>x * ux</code> refuse</strong> (row A), naming the two classes and how to convert one?</td><td>yes: today it builds a T3 that fails later, far from the mistake. The docs page then shows the refusal</td><td>leave the gap as documented</td><td>a line and a docs example</td></tr>
+<tr><td>6</td><td><strong>May <code>t3_from_vector</code> refuse a vector of the wrong length</strong> (row B)?</td><td>yes, both too long and too short</td><td>leave it</td><td>a line and a docs example</td></tr>
+<tr><td>7</td><td><strong>On the uniform layer, should unstacked weights fit a stacked T3 too?</strong> The ragged layer takes them; the uniform twin refuses them</td><td>yes, in B5: the two layers should agree, and one set of weights for every T3 of a stack has a plain meaning</td><td>keep the uniform layer strict and say so in its docstring</td><td>small</td></tr>
+<tr><td>8</td><td><strong>A sentence for the project guide</strong>, at the end of the paragraph on <code>contract</code>: "Its sizes are exact: a size of 1 against another size raises, unless the string marks that operand's group with <code>~</code> (<code>'Cio,~WCo-&gt;WCi'</code>), which is written only where the operand really is the same for every element of the group."</td><td>add it; the guide is yours, so I have not</td><td>leave the guide as it is</td><td>none</td></tr>
+</tbody>
+</table>
+
+</main>
+</body>
+</html>

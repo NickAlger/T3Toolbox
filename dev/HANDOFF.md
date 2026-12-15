@@ -64,8 +64,10 @@ out; the handoff as it stood just before is `dev/archive/handoff_2026-12-14_pre-
   comments to account (a reader of every signature comment with a ratchet on the unreadable ones; a test mode that
   matches values against comments while the suite runs; three static checks; the laws derived from the comments'
   spaces; a static typing of the engine's contractions). Nothing in the library calls the parser yet and no comment
-  has been rewritten. Check-in 2 is with the maintainer (`dev/validator/checkin2_2026-12-15.html`); Part B, which
-  converts the function bodies family by family, is next.
+  has been rewritten. Part B, which converts the function bodies family by family, is under
+  way: `contract` and `jet_contract` are exact (B1), and `backend/base/linalg.py` (B2), the chain and T3 algebra
+  and `TuckerTensorTrain` (B3) parse their arguments; test mode runs as a leg of CI. Check-in 3 is with the
+  maintainer (`dev/validator/checkin3_2026-12-15.html`); frames and tangents (B4) are next.
 - **No building is under way** apart from the matcher arc above, which is about to start. The redesign above (2026-12-12 to 12-14) was the latest. The building session before it (2026-12-07/08) was the first longer piece of
   independent work: four slices, seven agents, one report, `dev/archive/process_2026-12-08/independent_arc_report.html`. Its four
   closing decisions were answered on 2026-12-08 (the report's last table). **Everything about the refactor is in `dev/refactor/`; start at

@@ -60,17 +60,21 @@ stages land; it is not a log._
   B3b (`t3_linalg`, `t3_orthogonalization`, `t3_svd`, `ranks`, `sharing`), B3c (`tucker_tensor_train.py`, ending
   with the whole gate). **B3a is built** (`e1a91a2b`, reviewed, the review's fixes in; CI on that commit to be looked at, since the
   fixes were checked by targeted tests only). **B3b is built** (`a9102eaf`; look at CI on it: the test-mode leg failed on the B3a commit and should pass
-  now). **B3c is built and UNCOMMITTED in the working tree** (2026-12-15): 41 methods and functions of
+  now). **B3c is built** (`73cfd0d7`; look at CI on it). **Check-in 3 is with the maintainer**:
+  `checkin3_2026-12-15.html`, eight questions. **Nothing is running. B4 is NOT started and waits for his answer
+  to question 1** (Part B is past its estimate: B1 to B3 used 3.2 million agent tokens, the arc 7.2 million, and
+  B4 to B8 look like 6 to 8 million more). The other seven are applied when answered: refusals of different
+  stacks within one object (2), a damping with more axes (3), `xcat` and strings (4), `x + ux` (5),
+  `t3_from_vector` (6), unstacked weights on the uniform layer (7), a sentence for the project guide (8).
+  To start B4 afterwards: write `B4_BRIEF.md` on the model of `B3_BRIEF.md` (frames and tangents: `fv_*`,
+  `tv_*`, `padded_frames`, the `fv_` functions of `sharing.py`, with `tangent_vectors.py`,
+  `corewise_vectors.py`, `manifold.py`; spaces `X`, `X*` on coordinates; `require_open_or_size_one` replaces
+  `fv_require_legs_open_or_size_one`; `t3_to_dense` with per-core stacks is decided there), in parts, each
+  implementer comparing old against new itself. B3c in short: 41 methods and functions of
   `tucker_tensor_train.py` parse under their own names (`TuckerTensorTrain.inner: other...`); `validate` of both
   classes is a parse; `_require_t3_weights_consistent` removed; 3,996 calls compared with the old module, the
-  1,798 both accept bitwise equal; the whole gate passed; five how-do-I pages changed. Its suite run under test
-  mode was still going at hand-back: finish with
-  `tools/run_gate.sh wait /tmp/claude-1000/s/175156383156/scratchpad/b3c/gate_tm`, then
-  `python tools/signature_comments.py check-findings /tmp/claude-1000/s/175156383156/scratchpad/b3c/testmode`
-  (and `write-findings` on it if findings went), the how-do-I guard on all pages, then commit as one change,
-  push, look at CI. If that scratch folder is gone, rerun the suite under test mode. Then write the check-in
-  brief for the maintainer (B1 to B3: what a user sees, every newly refused input, the class (iii) list, the
-  docs prose that changed, the three questions on B2 still open). From B3c for that brief: class (iv): a closing
+  1,798 both accept bitwise equal; the whole gate passed; five how-do-I pages changed. Its suite run under test mode passed (findings 536 to 496, none a false
+  return comment). From B3c for that brief: class (iv): a closing
   vector that does not fit the leg in the rank methods (it was ignored); unstacked against stacked weights in
   `T3Weights.allclose`. Construction is cheaper than before (4.7 against 8.5 microseconds at d=3). B3b in short: 49 functions of
   `t3_linalg`, `t3_orthogonalization`, `t3_svd`, `ranks`, `sharing` parse; the implementer compared old and new
