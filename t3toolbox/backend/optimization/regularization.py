@@ -17,6 +17,8 @@ is a new subclass with the same four methods -- ``LocalModel`` / the optimizers 
 
 **Under minibatching the regularizer is not scaled** (graded messages, O-21): a drawn batch's misfit is scaled by the
 oracle to estimate the full misfit, and the regularizer is a term of the full objective, not a sum over samples.
+
+``require_unstacked_for_regularizer`` is internal to the library.
 """
 import dataclasses as dc
 import typing as typ
@@ -50,7 +52,6 @@ def require_unstacked_for_regularizer(
 __all__ = [
     'Regularizer',
     'IdentityRegularizer',
-    'require_unstacked_for_regularizer',
 ]
 
 

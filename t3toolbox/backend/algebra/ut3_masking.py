@@ -11,6 +11,8 @@ uniform mask-representation contract, shared by every uniform object's masks.)
 Masks are boolean vectors (prefix in canonical form, possibly gappy after arithmetic),
 static structure, and ALWAYS host numpy (``np``, never ``xnp``) -- do not "fix" that
 (``docs/uniform_masks_vs_ranks.md``, ``docs/contributor/uniform_rank_masks_rationale.md``).
+
+``ut3_boundary_vector`` is internal to the library.
 """
 import numpy as np
 import typing as typ
@@ -23,7 +25,6 @@ __all__ = [
     'ut3_make_masks',
     'ut3_apply_masks',
     'ut3_end_slots',
-    'ut3_boundary_vector',
 ]
 
 

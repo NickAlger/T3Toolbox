@@ -9,6 +9,9 @@ machinery; ``is_ndarray``/``is_jax_ndarray``/``tree_contains_jax`` are the type-
 predicates behind the no-``use_jax``-parameter convention (dispatch is inferred from the input
 arrays at the lowest level); ``ValueHashedMasks`` is the value-based hash/eq mixin that keeps a
 rebuilt-but-identical mask holder on the same jit cache key.
+
+``xcat``, ``xappend``, ``xprepend``, ``ragged_scan``, ``numpy_scan``, ``ragged_map``, ``numpy_map``,
+``items_are_uniform``, ``readonly_mask_copies`` and ``require_pads_cover`` are internal to the library.
 """
 import numpy as np
 import warnings
@@ -39,27 +42,17 @@ __all__ = [
     'rebuild_static',
     'require_concrete_masks',
     'prefix_mask',
-    'require_pads_cover',
     #
-    'ragged_scan',
-    'numpy_scan',
     'jax_scan',
     #
-    'ragged_map',
-    'numpy_map',
     'jax_map',
     #
     'get_backend',
     'xwhile',
-    'xcat',
-    'xappend',
-    'xprepend',
     'tree_contains_jax',
     'ExplicitEquality',
-    'readonly_mask_copies',
     'tree_to_jax',
     'tree_block_until_ready',
-    'items_are_uniform',
     #
     'randn',
     #
@@ -381,13 +374,15 @@ def xwhile(
 
 
 def xcat(
-        x:  RaggedOrPacked,  # len=a | shape=(a,)+E
-        y:  RaggedOrPacked,  # len=b | shape=(b,)+E; in x's form
-) -> RaggedOrPacked:         # len=c | shape=(c,)+E; c = a + b: the elements of x, then those of y, in x's form
-    """Join two arrays on their first axis, or two sequences as one tuple (a list is taken as a tuple is). Mixed forms,
-    and a string, raise a ``TypeError``.
+        x:  RaggedOrPacked,  # len=a, elm_shape=Ex[i] | shape=(a,)+E
+        y:  RaggedOrPacked,  # len=b, elm_shape=Ey[i] | shape=(b,)+E; in x's form, members with as many axes as x's
+) -> RaggedOrPacked:         # len=c, elm_shape=Ez[i] | shape=(c,)+E; c = a + b: the elements of x, then those of y
+    """Join two arrays on their first axis, or two sequences of arrays as one tuple (a list is taken as a tuple is).
+    The members of two sequences have one number of axes (Tucker cores with Tucker cores, TT cores with TT cores); an
+    empty sequence joins any. Mixed forms, and a string, raise a ``TypeError``.
     """
-    match_types('xcat', x=(x, 'len=a | shape=(a,)+E'), y=(y, 'len=b | shape=(b,)+E'))
+    p = match_types('xcat', x=(x, 'len=a, elm_shape=Ex[i] | shape=(a,)+E'),
+                    y=(y, 'len=b, elm_shape=Ey[i] | shape=(b,)+E'))
     if is_ndarray(x) != is_ndarray(y):
         raise TypeError('xcat: x is a %s and y a %s; give two arrays, or two sequences'
                         % (type(x).__name__, type(y).__name__))
@@ -397,6 +392,9 @@ def xcat(
         else:
             return np.concatenate([x, y], axis=0)
 
+    if p['a'] and p['b'] and len(p['Ex'][0]) != len(p['Ey'][0]):
+        raise ValueError('xcat: the members of y have %d axes and those of x %d; the members of the two sequences '
+                         'have one number of axes.' % (len(p['Ey'][0]), len(p['Ex'][0])))
     return tuple(x) + tuple(y)
 
 

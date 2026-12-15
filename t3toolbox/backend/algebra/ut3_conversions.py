@@ -18,6 +18,7 @@ import t3toolbox.backend.algebra.tt_operations as tt_operations
 import t3toolbox.backend.algebra.t3_operations as t3_ops
 import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 from t3toolbox.backend.base.common import *
+from t3toolbox.backend.base.common import require_pads_cover
 import t3toolbox.backend.base.contractions as contractions
 
 __all__ = [

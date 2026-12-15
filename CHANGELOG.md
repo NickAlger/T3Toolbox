@@ -128,6 +128,12 @@ All notable changes to T3Toolbox are documented here. The format follows
   `-1` to `-d+1` it built a malformed T3); `fv_to_t3` on supercores with a stack `K` of tangents. Stated now, as the
   function always did: `fv_weighted_inner` pairs each tangent of `coordinates_A` with a `coordinates_B` whose stack
   is a trailing part of A's.
+- **Plumbing leaves the public interface.** `xcat`, `xappend`, `xprepend`, `ragged_scan`, `numpy_scan`, `ragged_map`,
+  `numpy_map`, `items_are_uniform`, `readonly_mask_copies`, `require_pads_cover` (`backend/base/common.py`),
+  `tt_boundary_is_open`, `tt_boundary_vector`, `require_open_or_size_one`, `tt_require_open_or_size_one`,
+  `ut3_boundary_vector`, `require_unstacked_for_regularizer`, `normalize_max_ranks`, `tree_depth`, `get_first_leaf`
+  and `trees_have_same_structure` are no longer in their modules' `__all__` (so not in a star import, nor in the API
+  reference); they are still importable by name.
 
 ### Fixed
 

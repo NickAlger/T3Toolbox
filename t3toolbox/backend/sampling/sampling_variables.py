@@ -424,6 +424,7 @@ import t3toolbox.backend.base.contractions as contractions
 import t3toolbox.backend.sampling.packing as packing
 import t3toolbox.backend.sampling.sampling_steps as sampling_steps
 from t3toolbox.backend.base.common import *
+from t3toolbox.backend.base.common import xappend, xprepend
 from t3toolbox.backend.sampling.jets import _lowest_precision_dtype, _read_block_weight
 
 if jax_available:

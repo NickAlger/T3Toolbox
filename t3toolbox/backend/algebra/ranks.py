@@ -7,6 +7,8 @@
 Mostly cheap structural integer arithmetic -- bare ``minimal_ranks`` means the structural notion,
 per the naming convention; the SVD-based ``numerically_minimal`` checkers live with their
 operations -- plus edge condition-number diagnostics.
+
+``normalize_max_ranks`` is internal to the library.
 """
 import numpy as np
 import typing as typ
@@ -26,7 +28,6 @@ __all__ = [
     'compute_orthogonal_representation_ranks',
     'compute_manifold_dim',
     'frame_has_minimal_ranks',
-    'normalize_max_ranks',
 ]
 
 

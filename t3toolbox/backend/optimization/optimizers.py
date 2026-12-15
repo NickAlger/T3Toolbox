@@ -505,7 +505,7 @@ def local_model(
     It checks only what is structural, before any work: the ``hessian`` mode; ``hessian='exact'`` needs an oracle that
     supplies ``Kp`` (``'Kp'`` in ``oracle.optional_outputs``) and a geometry with the four exact-mode members (see
     :py:class:`Geometry`); ``curvature_damping`` with Gauss-Newton raises, where nothing would read it; a regularizer
-    on a stacked point raises (:py:func:`~t3toolbox.backend.optimization.regularization.require_unstacked_for_regularizer`);
+    on a stacked point raises (``regularization.require_unstacked_for_regularizer``);
     a given start is a base point ``(frame, centers)``, whose frame's structure is checked by the geometry's
     ``require_frame_structure`` (integers and held masks only; a geometry without that member raises). Nothing
     numerical: **a given frame and its centers are the caller's to vouch for**. The model is the model at the point
@@ -720,7 +720,7 @@ def _require_unstacked(
     and return a shape-``C`` objective, so rolling your own loop over a stacked fit works. It is only
     the library optimizers' scalar reductions that do not. (A **regularizer** on a stacked point is a
     separate matter and raises on that path too --
-    :py:func:`~t3toolbox.backend.optimization.regularization.require_unstacked_for_regularizer`.) A possible future
+    ``regularization.require_unstacked_for_regularizer``.) A possible future
     feature.
 
     Structural (a shape question), so it raises in both safety modes and is jit-safe."""

@@ -14,6 +14,8 @@ does **not** use the masking layer: weighting and masking are kept apart, and th
 both need (``prefix_mask``, ``require_concrete_masks``) live in ``common``
 (``docs/contributor/weighted_internals.md``). The one masking call in this module is
 ``ut3_squash_tails``'s mask-on-entry, which is a structural op, not a weighted one.
+
+``tree_depth_of_tree_over_leaf`` is internal to the library.
 """
 import numpy as np
 import typing as typ

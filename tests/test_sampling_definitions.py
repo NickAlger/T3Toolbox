@@ -1644,7 +1644,7 @@ class TestStructure(unittest.TestCase):
             "from t3toolbox.backend.sampling import probing as _p",
             "from t3toolbox.backend.base.common import jax_scan as _scan",          # a named import from common
             "from . import probing as _p",                                          # a relative import
-            "_scan = ragged_scan",                                                  # a scan out of common's star
+            "_scan = jax_scan",                                                     # a scan out of common's star
             "_, _map, _ = get_backend(True, False)",                                # a map out of get_backend
             "_xnp, xmap, xscan = get_backend(True, False)",
             "_old = __import__('t3toolbox.backend.sampling.probing')",

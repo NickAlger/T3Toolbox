@@ -8,6 +8,8 @@
 ragged/uniform twins. This is one of three distinct meanings of "stacking" in the library --
 distinct from leading ``stack_shape`` batch axes on one object's cores, and from the uniform
 supercore representation (``docs/batching_and_stacking.md``).
+
+``tree_depth``, ``get_first_leaf`` and ``trees_have_same_structure`` are internal to the library.
 """
 import numpy as np
 import typing as typ
@@ -21,9 +23,6 @@ from t3toolbox.backend.base.common import *
 # For where this fits the broader batching design, see docs/batching_and_stacking.md (§1, §6).
 
 __all__ = [
-    'tree_depth',
-    'get_first_leaf',
-    'trees_have_same_structure',
     'apply_func_to_leaf_subtrees',
     'stack',
     'unstack',

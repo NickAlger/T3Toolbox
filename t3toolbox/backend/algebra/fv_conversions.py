@@ -8,6 +8,8 @@
 (data-level twin of the frontend function); ``fv_to_t3`` reconstructs the SINGLE term selected
 by a frame/coordinates pairing -- not the tangent sum (that is ``tv_operations.tv_to_t3``;
 same-looking near-twins, different math).
+
+``require_left_orthogonality_kept`` is internal to the library.
 """
 import numpy as np
 import typing as typ

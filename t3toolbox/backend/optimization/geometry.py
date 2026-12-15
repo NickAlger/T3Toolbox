@@ -57,6 +57,7 @@ import numpy as np
 
 from t3toolbox.backend.base.common import *
 from t3toolbox.backend.base.common import _supercore_real_slots, _select_real_slots
+from t3toolbox.backend.base.common import readonly_mask_copies
 from t3toolbox.backend.algebra import tv_operations as tops
 from t3toolbox.backend.algebra import utv_operations as utv_ops
 from t3toolbox.backend.algebra import ufv_conversions

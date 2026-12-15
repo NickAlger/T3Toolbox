@@ -511,12 +511,17 @@ class TestArguments(unittest.TestCase):
                 with self.assertRaisesRegex(TypeError, '^xcat: %s ' % argument):
                     common.xcat(x, y)
 
-    def test_xcat_joins_arrays_of_different_kinds(self):
-        """The members of two sequences need not have the same number of axes: a Tucker core beside a TT core."""
-        B, G = np.ones((2, 5)), np.ones((1, 2, 3))
-        joined = common.xcat((B,), [G, B])
+    def test_xcat_refuses_members_with_different_numbers_of_axes(self):
+        """Tucker cores join Tucker cores and TT cores join TT cores: a Tucker core beside a TT core is refused, within
+        one sequence or across the two; an empty sequence joins any."""
+        B, B2, G = np.ones((2, 5)), np.ones((3, 6)), np.ones((1, 2, 3))
+        for x, y, argument in (((B,), [G], 'y'), ((B, G), (), 'x'), ((), [G, B], 'y')):
+            with self.subTest(argument=argument):
+                with self.assertRaisesRegex(ValueError, r'^xcat: .*\b%s\b' % argument):
+                    common.xcat(x, y)
+        joined = common.xcat((B,), [B2, B])
         self.assertIsInstance(joined, tuple)
-        self.assertEqual([id(a) for a in joined], [id(B), id(G), id(B)])
+        self.assertEqual([id(a) for a in joined], [id(B), id(B2), id(B)])
         np.testing.assert_array_equal(common.xcat(B, 2 * np.ones((1, 5))), [[1] * 5, [1] * 5, [2] * 5])
 
     def test_a_damping_is_the_same_over_a_leading_stack(self):

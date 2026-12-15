@@ -9,6 +9,9 @@ tuple of ``C+(r[i], n[i], r[i+1])`` arrays) or uniform (one ``(d,)+C+(r, n, r)``
 supercore). Every public function here is polymorphic over the two (the parse of its arguments says
 which form it was given), following the shared-sweep precedent of ``tt_orthogonalization``; the ragged
 name doubles as the polymorphic name, so there is no separate ``utt_`` twin.
+
+``tt_boundary_is_open``, ``tt_boundary_vector``, ``require_open_or_size_one`` and ``tt_require_open_or_size_one``
+are internal to the library.
 """
 import numpy as np
 import typing as typ
@@ -19,10 +22,6 @@ import t3toolbox.backend.base.linalg as linalg
 from t3toolbox.backend.base.type_patterns import match_types
 
 __all__ = [
-    'tt_boundary_is_open',
-    'tt_boundary_vector',
-    'require_open_or_size_one',
-    'tt_require_open_or_size_one',
     'tt_reverse',
     'tt_squash_tails',
     'tt_change_core_shapes',

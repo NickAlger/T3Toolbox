@@ -17,6 +17,7 @@ import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 import t3toolbox.backend.algebra.ut3_operations as ut3_operations
 from t3toolbox.backend.base.common import *
+from t3toolbox.backend.base.common import require_pads_cover
 
 __all__ = [
     'ut3_orthogonal_representations',

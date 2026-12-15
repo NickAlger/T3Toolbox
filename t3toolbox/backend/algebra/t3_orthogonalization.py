@@ -16,6 +16,7 @@ import t3toolbox.backend.base.contractions as contractions
 import t3toolbox.backend.algebra.tt_operations as tt_operations
 import t3toolbox.backend.algebra.tt_orthogonalization as orth
 from t3toolbox.backend.base.common import *
+from t3toolbox.backend.base.common import xcat, xprepend
 from t3toolbox.backend.base.type_patterns import match_types
 from t3toolbox.backend.algebra.algebra_types import T3, T3_LEFT_BOUNDARY, T3_RIGHT_BOUNDARY
 
