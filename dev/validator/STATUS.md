@@ -72,13 +72,12 @@ stages land; it is not a log._
   `docs/grouped_contractions.md` and does not go in `CLAUDE.md`. **The three rulings are applied and UNCOMMITTED in the
   working tree** (ragged with uniform refused with a message that says how to convert; `t3_from_vector` refuses a
   wrong length; `xcat` refuses strings). The narrowing of `t3_scale` and `t3_plus_scalar` that came with them was
-  undone (one scale per stack element works and has a meaning). Two things are left before the commit: the suite
-  under test mode (records in the scratch folder `rulings/tm`; `check-findings`, and `write-findings` if findings
-  went), and **`docs/howdoi/checking.md`, whose program catches `AttributeError` where `ux.allclose(x)` now raises
-  `TypeError`: the implementer's edit of that page was blocked by the permission check, so it waits for the
-  maintainer's word; do not make it without that.** The how-do-I guard fails on that page until then. **The survey
-  of the fitting weights is done** (`weights_survey_2026-12-15.md`) and his answer to it is awaited; it decides
-  B6's weight patterns and blocks nothing before that. **Then B4**: `B4_BRIEF.md`, four parts. Earlier state:
+  undone (one scale per stack element works and has a meaning). `docs/howdoi/checking.md` is edited, with his permission.
+  Left before the commit: the suite under test mode (records in the scratch folder `rulings/tm`;
+  `check-findings`, and `write-findings` if findings went) and the how-do-I guard on all pages. **The fitting
+  weights are settled for this arc** (OUTCOMES, last sections): `~W` and `~C` on the full weight, the mode-space
+  axis exact; one pattern of 1s across modes stays a packing limitation, outside the type; weights are not
+  redesigned here. **Then B4**: `B4_BRIEF.md`, four parts. Earlier state:
   B4 waited for his answer to question 1 (Part B is past its estimate: B1 to B3 used 3.2 million agent tokens, the arc 7.2 million, and
   B4 to B8 look like 6 to 8 million more). The other seven are applied when answered: refusals of different
   stacks within one object (2), a damping with more axes (3), `xcat` and strings (4), `x + ux` (5),

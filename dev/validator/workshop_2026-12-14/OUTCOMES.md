@@ -237,14 +237,21 @@ The page was `../checkin3_2026-12-15.html`. He was still reading it; these came 
   is already there: `docs/grouped_contractions.md`, the subsection "Sizes are exact", which the project guide's
   table "When you work on..." points to for contracting arrays.
 
-## Put to the maintainer on 2026-12-15, not yet answered
+## The weights for fitting, settled for this arc (2026-12-15)
 
-- **The weights for fitting** (`../weights_survey_2026-12-15.md`). Two weights multiply in fitting: a block weight
-  (one number per block, exact shape, what the library's scaling and equalization build) and a full weight (shaped
-  like `z`; each axis of `W` and `C` its size or 1; the mode-space axis exact). Mixtures exist and are used: the
-  documented typical full weight is full over the mode space and of size 1 over samples. Claude's recommendation:
-  keep `~W` and `~C` on the full weight with the mode-space axis exact, since a full weight is a second object
-  beside the data. Open: whether the `d` arrays of a probe full weight must share one pattern of 1s (required
-  today by the checker and the engine, as a packing limitation; not by `probe_data_metric` or the pattern).
-- **`t3_scale` with one scale per stack element** (`s` of shape `C+(1, 1)`): works and is right, undocumented. An
+The survey is `../weights_survey_2026-12-15.md`. Two weights multiply in fitting: a block weight (one number per
+block, exact shape, what the library's scaling and equalization build) and a full weight (shaped like `z`).
+
+- **"Yes, keep ~W and ~C on the full weight, with the mode-space axis exact."** The pattern is as
+  `sampling_types.py` has it.
+- **One pattern of 1s across the `d` arrays of a probe full weight:** keep the requirement where packing needs
+  it, stated there as a limitation, and not part of the type.
+- "We may revisit these items in a later arc; full weights keep coming up as a sticking point. This is beyond the
+  scope of the matcher arc." So B6 writes the patterns and corrects the comments; it does not redesign weights.
+
+## The rulings of check-in 3 as applied
+
+- Ragged with uniform is refused, `/` included; `docs/howdoi/checking.md` caught the old exception type and was
+  edited with his permission.
+- **`t3_scale` with one scale per stack element** (`s` of shape `C+(1, 1)`) works and is right, undocumented. An
   implementer had narrowed `s` to a number; that was undone. It stays accepted and unparsed.
