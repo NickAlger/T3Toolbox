@@ -215,3 +215,24 @@ The page was `../checkin3_2026-12-15.html`. He was still reading it; these came 
 | 6 | may `t3_from_vector` refuse a vector of the wrong length | "Yes, definitely." |
 | 7 | unstacked weights on a stacked uniform T3 | A lean: no. "Everything in uniform is supposed to be stacked." To check: whether the user has the tools to do the stacking. Checked: `T3Weights.stack` (a tree of weights into stacked weights) and `UT3Weights.from_t3weights` exist, so it can be done in two steps; there is no tool that repeats one set of weights over a stack, and `UT3Weights` has no `stack` of its own. A note to consider adding one later |
 | 8 | the sentence on exact sizes | The sentence is good; where it goes was unclear. It was proposed for `CLAUDE.md` at the repository root (titled "T3Toolbox — project guide"), at the end of the paragraph "To contract arrays, reach for `contractions.contract`" under "Batch axes". Put back to him |
+
+## Check-in 3, continued (2026-12-15): stacks within one object
+
+- **The rule, agreed ("The rule makes sense to me"):** within one object every part carries the object's stacks,
+  with exactly the same sizes; where an object has a part with an extra leading stack by design (a tangent's
+  coordinates at `K+C` over its frame at `C`; uniform masks at `C` beside coordinates at `K+C`), the pattern names
+  both and the common part agrees exactly; a stack of size 1 never stands for a larger one inside an object.
+- **His one caveat: the weights for fitting.** The intended end state supports either weights broadcast over the
+  modes (the normal case, built by scaling and equalization) or full weights over the modes (fine control:
+  individual scaling of components in each mode's space). He does not think there is a use for mixing the two but
+  is not certain, and asked for a look at how weights are handled for fitting. An agent was sent to survey it
+  (read only); its answer goes to him before B6 writes those patterns.
+- **`fv_to_t3` (one term of a tangent as a T3):** "promote all cores to have stacks K+C and make the result an
+  honest-to-goodness T3 with stack K+C." The cost is memory, about 2x, and extracting one term of a stacked
+  tangent is not performance critical; a user with such a need can build the mixed object themselves. So
+  `t3_to_dense` requires one stack like every other T3 function. Done in B4.
+- **`xcat` may refuse strings.**
+- **The sentence on exact sizes does not go in `CLAUDE.md`** ("I would prefer not to bloat the project's
+  CLAUDE.md with minutia like this"): its home is a page a developer reaches for when writing a contraction. It
+  is already there: `docs/grouped_contractions.md`, the subsection "Sizes are exact", which the project guide's
+  table "When you work on..." points to for contracting arrays.
