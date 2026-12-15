@@ -106,6 +106,8 @@ a gauge needs each leg open or of size 1.
   where the pattern marks it.
 - `tv_to_dense` (B4b) builds all `2d` terms before summing them. Since `fv_to_t3` promotes each term to `K+C`, under
   jax that holds `2d` promoted frames at once, where it held one. Sum each term as it is made.
+- **Annotations never get weaker** (`PLAN.md` P16). A frame is a `typ.Tuple` of four sequences, spelled out, never
+  `typ.Tuple[typ.Sequence[NDArray], ...]`. Put every annotation you changed in your report, old and new.
 - **Public or plumbing** (the maintainer, 2026-12-15): a function that is mathematics, or that helps a user with our
   conventions where they meet them, is judged by what an input means; plumbing is judged by what the library passes.
   The plumbing agreed so far is in OUTCOMES ("three classes, not two"); in doubt a function is not plumbing.

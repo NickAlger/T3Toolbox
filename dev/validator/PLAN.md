@@ -145,6 +145,15 @@ out; named patterns are used in code only (the maintainer's rulings of 2026-12-0
 the shape is not. A kind-dependent shape in one comment is for code that is kind-generic by design (the engine,
 the batch, the dense reference).
 
+**P16. The annotations get stronger, never weaker** (the maintainer, 2026-12-15, after B4a had shortened a frame's four
+stores to `typ.Tuple[typ.Sequence[NDArray], ...]`). "Automatic type checking built into python can no longer ensure
+that the right number of stores are given, and IDEs cannot help the user in this regard. The additions of this
+matcher arc should strictly strengthen the existing typing, not weaken it." So: an object with a fixed number of
+parts has one element per part in its annotation, and `...` is for a tuple of `d` things; what a comment allows
+(`None`, `'ones'`, a number, one array or a sequence) its annotation allows; a bare `typ.Tuple` or a missing
+annotation is filled in when a function is converted. An input that takes any sequence says `typ.Sequence` (P9): that
+is accurate and not a weakening. A static check holds annotations to their comments.
+
 ## 3. The language
 
 Decided unless marked *(A1)*: those details are settled in stage A1 and shown to the maintainer with the

@@ -333,3 +333,9 @@ change with the signatures** ("Yes, please rename as recommended"), after `tucke
 `t3_sharing_residual` to `tucker_sharing_residual` (the name he was shown); following it, `t3_tucker_factors_shared` to
 `tucker_factors_shared` and `t3_tie_tucker_factors` to `tucker_tie_factors` (told to him in the same conversation). The
 uniform twins' names are proposed to him when they change.
+
+**The annotations must not get weaker (2026-12-15).** He noticed in the code that frames had become
+`typ.Tuple[typ.Sequence[NDArray], ...]` where four sequences were spelled out before. "The additions of this matcher arc
+should strictly strengthen the existing typing, not weaken it." Measured against the code before the arc: 21
+annotations had lost their fixed number of parts, 19 of them in B4a. Now principle P16 of the plan; repaired, with a
+static check of annotations against comments.
