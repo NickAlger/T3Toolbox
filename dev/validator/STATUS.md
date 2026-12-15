@@ -50,11 +50,18 @@ stages land; it is not a log._
   functions (`(N,)` or broadcast to `stack+(N,)`), `rcond` (`()` or `stack+C+(1,)`), the trees of `corewise.py`.
   A fourth class was needed beside the three of check-in 2: (iv) the function's meaning excludes the input (a
   mistake the caller would want to hear about): refused, and listed in the slice's report.
-- **Under way:** test mode as a CI leg against a committed list of findings (the maintainer's answer 4), one
-  small agent. **Then B3** (chains and T3s: `tt_*`, `t3_*`, ranks, sharing, stacking, with `TuckerTensorTrain`):
-  write `B3_BRIEF.md` on the model of `B2_BRIEF.md`, with the four classes below, and launch one implementer.
-- **Then: the rest of Part B**, B3 (chains and T3s with `TuckerTensorTrain`) next; a check-in with the
-  maintainer after B3. The briefs
+- **Test mode is a CI leg** (`6f2b5585`, `68763a5c`; two commits because the first held only the list, a staging
+  mistake): the Python 3.11 leg runs the suite with it on, and the last step runs
+  `python tools/signature_comments.py check-findings` against `tests/comment_test_mode_findings.json` (636
+  findings on 2026-12-15; `write-findings FOLDER` rewrites it from a local run). Look at the first CI run of that
+  leg: a finding that occurs on CI and not locally fails it by design, and its printed key is pasted into the list.
+- **B3 is under way** (`B3_BRIEF.md`), in three parts, one implementer each, each committed before the next:
+  B3a (`tt_operations`, `tt_orthogonalization`, `t3_constructors`, `t3_conversions`, `t3_operations`, `stacking`),
+  B3b (`t3_linalg`, `t3_orthogonalization`, `t3_svd`, `ranks`, `sharing`), B3c (`tucker_tensor_train.py`, ending
+  with the whole gate). B3a was launched on 2026-12-15. After B3c: a check-in with the maintainer (a brief as
+  the `briefing` skill describes: what a user sees differently, every newly refused input, the class (iii) list).
+- **Then:** B4 (frames and tangents), B5 (the uniform twins, on the strongest model), B6, B7, B8, as `PLAN.md`
+  section 6 lists them. The briefs
   for A2 to A4 (`A2_BRIEF.md` and so on) are the model for a slice's brief; `PLAN.md` section 6 says when a slice
   is done and section 7 how one function is converted.
 
