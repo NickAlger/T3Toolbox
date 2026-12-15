@@ -10,7 +10,6 @@ import t3toolbox.manifold as t3m
 import t3toolbox.backend.base.corewise as cw
 import t3toolbox.backend.algebra.fv_conversions as fvc
 import t3toolbox.backend.algebra.fv_operations as fvo
-import t3toolbox.backend.algebra.t3_operations as t3_operations
 
 np.random.seed(0)
 tol = 1e-9
@@ -65,9 +64,8 @@ def _slice_coordinates(var, idx):
 
 
 def _slot_t3(index, frame, coordinates):
-    """The T3 of one slot term (the backend ``fv_to_t3``), its frame cores broadcast to the coordinates' stack."""
-    return t3.TuckerTensorTrain(*t3_operations.t3_broadcast_to_common_stack(
-        *fvc.fv_to_t3(index, frame.data, coordinates)))
+    """The T3 of one slot term (the backend ``fv_to_t3``), at the coordinates' stack."""
+    return t3.TuckerTensorTrain(*fvc.fv_to_t3(index, frame.data, coordinates))
 
 
 class TestTangentVectors(unittest.TestCase):

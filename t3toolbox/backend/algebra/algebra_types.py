@@ -51,6 +51,11 @@ __all__ = [
     'COREWISE_COORDINATES',
     'T3_WEIGHTS',
     'FRAME_WEIGHTS',
+    'T3_RAGGED_OR_UNIFORM',
+    'FRAME_RAGGED_OR_UNIFORM',
+    'CENTERS_RAGGED_OR_UNIFORM',
+    'COORDINATES_RAGGED_OR_UNIFORM',
+    'COREWISE_COORDINATES_RAGGED_OR_UNIFORM',
     #
     'MODE_SIZES',
     'TUCKER_RANKS',
@@ -93,6 +98,20 @@ COORDINATES = type_pattern('(V, H), each len=d, elm_shapes K+C+(nU[i], N[i]), K+
 
 # A corewise tangent's or cotangent's coordinates: arrays of the shapes of a T3's cores, K of them at each point.
 COREWISE_COORDINATES = type_pattern('(dB, dG), each len=d, elm_shapes K+C+(n[i], N[i]), K+C+(r[i], n[i], r[i+1])')
+
+# The same objects in either form, for the functions that both layers call with them: the ragged .data tuple, or a
+# tuple of bare supercores (no masks, no shape), as the uniform layer passes them.
+T3_RAGGED_OR_UNIFORM = type_pattern('ragged or uniform, (tucker_cores, tt_cores), each len=d, '
+                                    'elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])')
+FRAME_RAGGED_OR_UNIFORM = type_pattern('ragged or uniform, (down, up, left, right), each len=d, elm_shapes '
+                                       'C+(nD[i], N[i]), C+(rL[i], nU[i], rR[i+1]), C+(rL[i], nD[i], rL[i+1]), '
+                                       'C+(rR[i], nD[i], rR[i+1])')
+CENTERS_RAGGED_OR_UNIFORM = type_pattern('ragged or uniform, (Vc, Hc), each len=d, elm_shapes C+(nU[i], N[i]), '
+                                         'C+(rL[i], nD[i], rR[i+1])')
+COORDINATES_RAGGED_OR_UNIFORM = type_pattern('ragged or uniform, (V, H), each len=d, elm_shapes K+C+(nU[i], N[i]), '
+                                             'K+C+(rL[i], nD[i], rR[i+1])')
+COREWISE_COORDINATES_RAGGED_OR_UNIFORM = type_pattern('ragged or uniform, (dB, dG), each len=d, elm_shapes '
+                                                      'K+C+(n[i], N[i]), K+C+(r[i], n[i], r[i+1])')
 
 # T3Weights.data: a weight per Tucker edge and per bond. T3FrameWeights.data: a weight per leg of each slot.
 T3_WEIGHTS = type_pattern('(tucker_weights, tt_weights), lens d, d+1, elm_shapes C+(n[i],), C+(r[i],)')

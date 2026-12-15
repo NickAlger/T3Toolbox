@@ -4,11 +4,9 @@
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
 """Structural operations on ragged t3 data.
 
-Squash tails, segment/concatenate, stack/unstack, broadcast-to-common-stack, core-shape
-utilities, and the weighted-layer core ops (``t3_absorb_weights`` / ``t3_{concatenate,kronecker}_weights``
-/ ``t3_weights_consistent``).
+Squash tails, segment/concatenate, stack/unstack, core-shape utilities, and the weighted-layer core ops
+(``t3_absorb_weights`` / ``t3_{concatenate,kronecker}_weights`` / ``t3_weights_consistent``).
 """
-import numpy as np
 import typing as typ
 import math
 
@@ -22,7 +20,6 @@ from t3toolbox.backend.algebra.tt_operations import tt_reverse, tt_squash_tails,
 
 __all__ = [
     't3_absorb_tucker_into_tt',
-    't3_broadcast_to_common_stack',
     't3_squash_tails',
     't3_pushforward',
     't3_segment',
@@ -37,33 +34,6 @@ __all__ = [
     't3_concatenate_weights',
     't3_kronecker_weights',
 ]
-
-
-def t3_broadcast_to_common_stack(
-        tucker_cores:  typ.Sequence[NDArray],  # the Tucker cores of a T3, each with a stack of its own
-        tt_cores:      typ.Sequence[NDArray],  # the TT cores of that T3, each with a stack of its own
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # the Tucker cores, on the common stack
-    typ.Tuple[NDArray, ...],  # the TT cores, on the common stack
-]:
-    """Broadcast every core of a T3 up to the common (broadcast) stack of all its cores.
-
-    Cores may carry different but broadcastable leading stack axes -- e.g. a single-core-replacement
-    term (``fv_to_t3``) or a tangent term mixes a V+G-stacked coordinate core with G-stacked frame
-    cores (the shared base point replicated over the tangent stack V). Returns the cores all stacked
-    at the common ``np.broadcast_shapes`` stack ``C``, so the result is a valid uniform-stack T3. A no-op
-    when every core already shares one stack. Only the stacks are read: the cores of a T3, ``C+(n[i], N[i])`` and
-    ``C+(r[i], n[i], r[i+1])`` with ``C`` the common stack, give a T3. The language of the signature comments has
-    no form for a stack per core, so the comments are words.
-    """
-    xnp, _, _ = get_backend(False, tree_contains_jax((tucker_cores, tt_cores)))
-    vs = np.broadcast_shapes(                       # common stack_shape
-        *(B.shape[:-2] for B in tucker_cores),
-        *(G.shape[:-3] for G in tt_cores),
-    )
-    new_tucker_cores = tuple(xnp.broadcast_to(B, vs + B.shape[-2:]) for B in tucker_cores)
-    new_tt_cores     = tuple(xnp.broadcast_to(G, vs + G.shape[-3:]) for G in tt_cores)
-    return new_tucker_cores, new_tt_cores
 
 
 def t3_absorb_tucker_into_tt(

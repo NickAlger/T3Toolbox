@@ -267,6 +267,49 @@ class TestUniformObjects(_Objects):
                      weights=(weights.data, A.UNIFORM_FRAME_WEIGHTS))
 
 
+class TestEitherForm(_Objects):
+    """The objects in either form, for the functions both layers call: the ragged ``.data`` tuple, or the tuple of
+    bare supercores (no masks, no shape). The form is one per call."""
+
+    def test_t3_in_both_forms(self):
+        s = match_types('f', x=(self.x.data, A.T3_RAGGED_OR_UNIFORM))
+        self.assertEqual((s['form'], s['C'], s['n'], s['N'], s['r']), ('ragged', C, n, N, r))
+        s = match_types('f', x=(self.ux.data[:2], A.T3_RAGGED_OR_UNIFORM))
+        self.assertEqual((s['form'], s['C'], pads(s)), ('uniform', C, {'x': {'n': self.ux.n, 'N': self.ux.N,
+                                                                              'r': self.ux.r}}))
+        self.refused(TypeError, r'x.tucker_cores is ragged and x.tt_cores is uniform',
+                     x=((self.x.tucker_cores, self.ux.tt_supercore), A.T3_RAGGED_OR_UNIFORM))
+
+    def test_frame_centers_coordinates_in_both_forms(self):
+        s = match_types('f', frame=(self.frame.data, A.FRAME_RAGGED_OR_UNIFORM),
+                        centers=(self.point.centers, A.CENTERS_RAGGED_OR_UNIFORM),
+                        coordinates=(self.tangent.coordinates, A.COORDINATES_RAGGED_OR_UNIFORM))
+        self.assertEqual({name: s[name] for name in self.frame_ranks}, self.frame_ranks)
+        self.assertEqual((s['form'], s['C'], s['K']), ('ragged', C, K))
+        uframe = self.upoint.frame
+        s = match_types('f', frame=(uframe.data[:4], A.FRAME_RAGGED_OR_UNIFORM),
+                        centers=(self.upoint.centers, A.CENTERS_RAGGED_OR_UNIFORM),
+                        coordinates=(self.utangent.coordinates, A.COORDINATES_RAGGED_OR_UNIFORM))
+        expected = {'nD': uframe.nD, 'N': uframe.N, 'rL': uframe.rL, 'nU': uframe.nU, 'rR': uframe.rR}
+        self.assertEqual((s['form'], s['C'], s['K']), ('uniform', C, K))
+        self.assertEqual(pads(s), {'frame': expected, 'centers': expected, 'coordinates': expected})
+        self.refused(TypeError, r'frame.down is uniform and centers.Vc is ragged',
+                     frame=(uframe.data[:4], A.FRAME_RAGGED_OR_UNIFORM),
+                     centers=(self.point.centers, A.CENTERS_RAGGED_OR_UNIFORM))
+        self.refused(TypeError, r'frame.down is ragged and coordinates.V is uniform',
+                     frame=(self.frame.data, A.FRAME_RAGGED_OR_UNIFORM),
+                     coordinates=(self.utangent.coordinates, A.COORDINATES_RAGGED_OR_UNIFORM))
+
+    def test_corewise_coordinates_in_both_forms(self):
+        for x in (self.x, self.ux):
+            v = t3m.COREWISE.randn(x, K)
+            s = match_types('f', v=(v.coordinates, A.COREWISE_COORDINATES_RAGGED_OR_UNIFORM))
+            self.assertEqual(s['K+C'], K + C)
+        self.refused(ValueError, r'v.dG\[0\] has shape \(9, 8, 3, 10\)',
+                     v=((self.tangent.coordinates[0], self.tangent.coordinates[0]),
+                        A.COREWISE_COORDINATES_RAGGED_OR_UNIFORM))
+
+
 class TestSamplingObjects(_Objects):
 
     @classmethod

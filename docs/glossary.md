@@ -77,9 +77,10 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **Hadamard product** (`t3m`, `x * y`; also: elementwise product, `⊙`). The elementwise product of represented
   tensors (ragged layer only); ranks multiply. `x * y` is exact; `t3m` can also truncate, by `'form_then_round'`,
   `'inplace_fused'` (default) or `'swap'`. [`t3m` methods](t3m_methods.md)
-- **heterogeneous stack**. One T3 whose cores carry different but broadcastable stacks, e.g. frame cores `C` and
-  coordinate cores `K + C`. Allowed in the backend; frontend classes require one `stack_shape`.
-  [Heterogeneous tuples](batching_and_stacking.md#5-heterogeneous-but-broadcastable-tuples-and-the-backendfrontend-split)
+- **heterogeneous stack**. Cores of one T3 that carry different stacks, e.g. frame cores `C` and a coordinate core
+  `K + C`. Not a T3: within one object every part carries the object's stack, and the T3 functions refuse it; a term
+  of a tangent made into a T3 (`fv_to_t3`) has every core at `K + C`.
+  [Frames and coordinates](batching_and_stacking.md#5-frames-coordinates-and-where-the-broadcast-is-materialized)
 - **Hilbert–Schmidt** (also: HS, Frobenius; `inner`, `norm`). The inner product and norm of the represented dense
   tensors, `Σ X[i]·Y[i]`. On tangents it is `MANIFOLD.inner`/`norm`; the corewise metric equals it only on an
   orthonormal frame with gauged coordinates.

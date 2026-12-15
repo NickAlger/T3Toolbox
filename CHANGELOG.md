@@ -28,14 +28,13 @@ All notable changes to T3Toolbox are documented here. The format follows
   `right_svd` and `up_svd` were documented without a stack and always took one; their comments now say so.
 - **The chain and T3 functions of the backend parse their arguments.** The functions of
   `backend/algebra/tt_operations.py`, `tt_orthogonalization.py`, `t3_constructors.py`, `t3_conversions.py` and
-  `t3_operations.py` (all but `t3_to_vector`, `t3_broadcast_to_common_stack` and the boundary helpers) now read
+  `t3_operations.py` (all but `t3_to_vector` and the boundary helpers) now read
   their arguments with `match_types` and refuse a wrong one with an error that names the function and the
   argument. What used to pass and is now refused, each because it is not the object the function is about:
   rank and size sequences of the wrong length (`t3_zeros`, `t3_corewise_randn`, so `TuckerTensorTrain.randn`,
   `t3_core_shapes`, `t3_from_vector`, `tt_change_core_shapes`, `tucker_change_core_shapes`), where a shorter
   sequence silently dropped modes and a longer one was ignored; a T3 whose Tucker and TT cores differ in number,
-  in their ranks or in their stack (`t3_to_dense` and `t3_to_tensor_train` silently dropped modes; `t3_to_dense`
-  still takes cores whose stacks broadcast to one, and broadcasts them first); TT cores whose neighbouring ranks
+  in their ranks or in their stack (`t3_to_dense` and `t3_to_tensor_train` silently dropped modes); TT cores whose neighbouring ranks
   differ (`t3_from_tensor_train`, `tt_change_core_shapes`, the zippers, the orthogonalizations);
   canonical factors of different ranks (`t3_from_canonical`); Tucker and TT cores of different forms
   (`t3_absorb_tucker_into_tt`); segments with different stacks (`t3_concatenate`); two weight tuples of different
@@ -96,6 +95,39 @@ All notable changes to T3Toolbox are documented here. The format follows
   length is not the number of core entries, and give the length they need; a longer vector used to be read only at
   its start. `xcat` (`backend/base/common.py`) joins two arrays, or two tuples or lists: a string is a `TypeError`
   (`xcat('ab', 'cd')` gave the tuple of characters).
+
+- **The frame and coordinates functions of the backend parse their arguments; one term of a stack of tangents is
+  a T3 on the tangents' stack.** The public functions of `backend/algebra/fv_operations.py` (all but
+  `fv_require_legs_open_or_size_one`, kept for the uniform layer), `fv_conversions.py` and the `fv_*` functions of
+  `sharing.py` now read their arguments with `match_types` and refuse a wrong one with an error that names the
+  function and the argument; a tangent's coordinates whose stack does not end in the frame's stack `C` are refused
+  with both stacks shown (`fv_to_t3: coordinates.V[0] and frame.down[0] disagree on C.`), and a frame and
+  coordinates given in the other order say so. `fv_to_t3` returns a T3 with one stack: every frame core is broadcast
+  to the coordinates' stack `K + C` (on numpy a read-only view), so a term of a stack of tangents is a stack of T3s.
+  `t3_to_dense` now takes a T3 with one stack only, like every other T3 function, and `t3_broadcast_to_common_stack`
+  is gone; `tv_to_dense` gives the same numbers as before. `fv_coordinates_from_vector`, and so
+  `T3Tangent.from_vector` and `T3CorewiseTangent.from_vector`, refuse a vector whose length is not the number of
+  coordinate entries; a longer one used to be read only at its start. Refused before and now with another
+  exception: a closing vector in `fv_lift_factors` is a `TypeError` (it was a `ValueError`; the metric's boundary is
+  `'ones'` or `None`), and a site beyond the frame in `fv_to_t3` a `ValueError` (it was an `IndexError`); a closed
+  leg wider than 1 in `fv_lift_factors` says `fv_lift_factors: the left boundary leg is closed and has size ...`. What used to pass and is now refused: a frame whose stores disagree in number, in
+  their ranks or in their stack (every function that takes a frame; most read only the shapes they needed);
+  coordinates on a frame stack of size 1 against a larger one (`fv_to_t3`, which broadcast it); two lists of
+  coordinate shapes of different lengths (the coordinate constructors); frame weights whose stack is neither a
+  trailing part of the coordinates' stack nor empty (`fv_absorb_weights`, `fv_weighted_norm`, `fv_weighted_inner`,
+  which broadcast them; `fv_weights_consistent` already said `False`), and two weight tuples of different lengths
+  or stacks (`fv_concatenate_weights`, `fv_kronecker_weights`); coordinates whose stack does not end in the stack of
+  the sharing companion (`fv_share_tucker_coordinates`, `fv_tied_ambient_directions`,
+  `fv_tied_coordinates_residual`, `fv_tied_lift_factors`, which broadcast it); coordinates given as their Tucker
+  part alone, `(V, ())`, in `fv_share_tucker_coordinates`, `fv_share_tucker_coordinates_corewise` and
+  `fv_tied_ambient_directions`, and a frame without its up store in `fv_centers_consistency_residual` with
+  `Vc=None` (half of an object is not the object); in `fv_weighted_inner`, `coordinates_B` with a tangent stack of
+  size 1 beside a larger one of `coordinates_A` (an axis of size 1 does not stand for a larger one); in
+  `fv_kronecker_weights`, one operand on a trailing part of the other's stack (as `t3_kronecker_weights`). Newly
+  accepted: a negative site in `fv_to_t3` counts from the end (from
+  `-1` to `-d+1` it built a malformed T3); `fv_to_t3` on supercores with a stack `K` of tangents. Stated now, as the
+  function always did: `fv_weighted_inner` pairs each tangent of `coordinates_A` with a `coordinates_B` whose stack
+  is a trailing part of A's.
 
 ### Fixed
 

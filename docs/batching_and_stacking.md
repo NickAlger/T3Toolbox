@@ -81,7 +81,7 @@ The codebase annotates shapes in trailing comments and encodes them in names. Th
 | **tangent stack `K`** | a batch of tangent vectors at one frame, on the coordinate cores only; `T3Tangent.tangent_stack_shape`. |
 | **frame-inner** | the ordering rule: `C` innermost, `W`/`K` outermost (`W + K + C`). |
 | **`frame_stack_shape` / `tangent_stack_shape`** | a `T3Tangent`'s `C` and `K` parts, *derived* from the (frame, coordinates) pairing (§6), not stored. |
-| **heterogeneous stack** | one T3 whose cores have different-but-broadcastable stacks (frame `C`, coordinate `K+C`). First-class in the backend (§5). |
+| **heterogeneous stack** | cores of one T3 with different stacks (frame `C`, coordinate `K+C`). Not a T3: the T3 functions refuse it; a term of a tangent made into a T3 has every core at `K+C` (§5). |
 | **"the split is recovered"** | `C`/`K`/`W` lengths are read off operand shapes wherever the shapes can pin them; `contract` demands an explicit `len_<G>=` exactly when they cannot (§4). The tangent `K`/`C` split is derived from the (frame, coordinates) pairing (§6). |
 | **`sum_over_probes`** | transpose flag (§11): `False` (default, **primary**) keeps the probe stack `W` as an output stack — one tangent/tensor per probe; `True` sums `W` (`= Σ_W` of `False`) for the optimization `Jᵀr`. |
 | **ragged / uniform / weighted** | the three representations. **ragged** (tuples of arrays) is the default; **uniform** (supercores + masks) is the jit/GPU mirror of the whole stack (`docs/uniform_equivalence_contract.md`); **weighted** is diagonal edge weights on the internal edges — a data format + `absorb` into cores, not a separate object layer (`docs/weighting.md`). |
@@ -101,12 +101,9 @@ The codebase annotates shapes in trailing comments and encodes them in names. Th
 - There are **two machineries** for batch axes: a leading `...` in einsum (for *one* broadcastable
   prefix) and the **grouped-einsum interpreter** `contractions.contract` (for *two* independent
   blocks on different operand subsets) (§4).
-- A T3 may have **heterogeneous-but-broadcastable** core stacks (e.g. frame cores `C`, one coordinate
-  core `K+C`). This is *first-class* in the backend; `t3_broadcast_to_common_stack` materializes it
-  when a uniform-stack object is required (§5).
-- Backend functions accept raw tuples and tolerate heterogeneous stacks; **frontend dataclasses
-  (`validate`) require a uniform stack**. That asymmetry explains where broadcasting is lazy vs
-  materialized (§5).
+- A T3's cores have **one stack**, in the backend as in the frontend. A tangent pairs a frame at `C` with
+  coordinates at `K+C`; the `'...'` operations on the pair broadcast the frame over `K` lazily, and a term of
+  the tangent made into a T3 (`fv_to_t3`) has every core at `K+C` (§5).
 - The `K`/`C` split is **not stored** — it is recovered from the `(frame, coordinates)` pairing (§6).
 - `jax` pytree registration makes `T3Tangent` `vmap`/`jit`-able; **the frame and coordinates are both
   leaves** (the same-frame guard is numerical, not identity), so the frame flows as traced data with no
@@ -254,37 +251,37 @@ compiling every subscripts string in the library under virtual devices —
 
 ---
 
-## 5. Heterogeneous-but-broadcastable tuples, and the backend/frontend split
+## 5. Frames, coordinates and where the broadcast is materialized
 
-A subtle but pervasive pattern: a single T3's cores may have **different (but broadcastable) stacks**.
-The archetype is a **tangent term**: the frame cores carry `C`, but one coordinate core carries `K + C`.
-Per §3 this is a *deliberate, valid* layout — frame-inner makes `C` the suffix of `K + C`, so the
-operation broadcasts the frame over `K`.
+A subtle but pervasive pattern: a tangent's frame cores carry `C`, but its coordinate cores carry `K + C`.
+Per §3 this is a *deliberate, valid* layout — frame-inner makes `C` the suffix of `K + C`, so an
+operation on the pair broadcasts the frame over `K`. A T3 itself has one stack: within one object every part
+carries the object's stack exactly.
 
 - **The `'...'`-einsum ops handle this for free** (gauge, `project_*`). They never materialize
   the broadcast — they keep the frame at `C` and let `'...'` replicate it. This is the *efficient*
   pattern (no `|K|` copies of the frame).
-- **The one reshape-based primitive, `to_dense`, is broadcast-aware** via
-  **`t3_broadcast_to_common_stack`** (`backend/algebra/t3_operations.py`): compute `np.broadcast_shapes` of all
-  core stacks, `broadcast_to` each core up, then contract. No-op for a uniform-stack T3.
+- **A term of a tangent made into a T3 materializes it**: `fv_to_t3` (`backend/algebra/fv_conversions.py`)
+  broadcasts every frame core to `K + C`, so the term is a T3 with one stack, and `t3_to_dense` (which takes one
+  stack, like every T3 function) needs nothing special. `tv_to_dense` sums these terms.
 
 ### Backend tuples vs frontend dataclasses — the validate asymmetry
 
 This is *the* thing that decides where broadcasting is lazy vs materialized:
 
-- **Backend functions take raw `(tucker_cores, tt_cores)` tuples and tolerate heterogeneous stacks.**
-  Heterogeneous-but-broadcastable tuples are first-class there.
+- **Backend functions take raw tuples.** Those on a pair (frame, coordinates) keep the frame at `C`; those on a
+  T3 take one stack.
 - **Frontend dataclasses validate a UNIFORM stack.** `TuckerTensorTrain.validate()` (and
   `T3Frame`/`T3BasePoint`/`T3Tangent`) *hard-require* every core to share one `stack_shape`. So **any builder that
   produces a class instance must materialize the broadcast to uniform**:
   - `tv_to_t3` → must broadcast frame→`K+C` before concatenating the doubled-rank cores (its output
     *is* a validated `TuckerTensorTrain`; `[D_i ; V_i]` is one array).
-  - the backend `fv_to_t3` term, wrapped in a `TuckerTensorTrain` → must `t3_broadcast_to_common_stack`
-    the mixed-stack term first.
-  - whereas `to_dense` produces a *bare array*, so it can broadcast lazily inside the contraction.
+  - the backend `fv_to_t3` term, wrapped in a `TuckerTensorTrain`: it is already at `K + C`, as is every term
+    that `tv_to_dense` sums.
 
-> Rule of thumb: **bare-array output → broadcast lazily; validated-class-instance output → materialize
-> the broadcast to a uniform stack.**
+> Rule of thumb: **an operation on the pair (frame, coordinates) that returns coordinates → broadcast lazily
+> (the `'...'` einsums of the gauge and the projections); a T3, a class instance or a backend term → materialize
+> the broadcast to one stack.**
 
 ---
 
@@ -424,7 +421,8 @@ The naming scheme encodes axis layout — once you know it, the einsums read the
 
 | Concern | Look at |
 |---|---|
-| The `'...'`-einsum ops (broadcast a frame over `K`/`W`) | `backend/algebra/t3_conversions.py` (`t3_to_dense`) + `backend/algebra/t3_operations.py` (`t3_broadcast_to_common_stack`), `backend/algebra/tv_operations.py` (`tv_to_dense/_t3`, gauge, `project_*`) |
+| The `'...'`-einsum ops (broadcast a frame over `K`/`W`) | `backend/algebra/tv_operations.py` (gauge, `project_*`) |
+| The frame broadcast to `K + C` (materialized) | `backend/algebra/fv_conversions.py` (`fv_to_t3`, so `tv_to_dense`), `backend/algebra/tv_operations.py` (`tv_to_t3`) |
 | The grouped-einsum interpreter (`W`/`K`/`C` group blocks) | `backend/base/contractions.py` (`contract`) |
 | Probing (2-block `W`,`C`; 3-block `W`,`K`,`C` for a tangent-stacked tangent — forward + transpose) | `backend/sampling/probing.py`, `tangent_vectors.py` (`T3Tangent.probe`, `T3Frame.probe_transpose`) |
 | Tree ↔ stacked-object (meaning 2) | `backend/algebra/stacking.py` |

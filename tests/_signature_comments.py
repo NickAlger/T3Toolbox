@@ -240,8 +240,14 @@ _CLAIM = re.compile(r'''
 
 
 def claims_shape(text: str) -> bool:
-    """Whether a comment claims a shape, a value or a container (and so is not words)."""
-    return bool(_CLAIM.search(text)) or text.split(';')[0].strip() in ('C', 'K', 'W', 'K+C', 'W+K+C', 'stack')
+    """Whether a comment claims a shape, a value or a container (and so is not words); also a boundary argument of the
+    metric, ``'ones' | None``, whose alternatives are a quoted string and ``None``."""
+    head = text.split(';')[0].strip()
+    return bool(_CLAIM.search(text)) or head in ('C', 'K', 'W', 'K+C', 'W+K+C', 'stack') or \
+        _STRINGS_AND_NONE.fullmatch(head) is not None
+
+
+_STRINGS_AND_NONE = re.compile(r"(?=.*\bNone\b)(?=.*')(?:'[^']*'|None)(?:\s*\|\s*(?:'[^']*'|None))+")
 
 
 def _has_group_C(text: str) -> bool:
@@ -292,10 +298,10 @@ def _rewrite_names(body: str, stack_word: str, done: typ.List[str]) -> str:
 
 
 def _split_top(text: str, separator: str) -> typ.List[str]:
-    """``text`` split at ``separator`` outside brackets."""
+    """``text`` split at ``separator`` outside brackets and braces (a tuple's parts, ``(Vc, Hc) with Vc {...}``)."""
     out, depth, start = [], 0, 0
     for k, ch in enumerate(text):
-        depth += (ch in '([') - (ch in ')]')
+        depth += (ch in '([{') - (ch in ')]}')
         if depth == 0 and text.startswith(separator, k):
             out.append(text[start:k])
             start = k + len(separator)
@@ -336,7 +342,8 @@ def _read(body: str, stack_word: str, alone: bool, role: str) -> typ.Tuple[typ.L
     if re.search(r"(?<!'s )\bshapes?\b", role) and '=' not in body:      # "z's shape": it has z's shape
         raise Unreadable('the prose says "shape" and the body has no keyword: the value may be the shape itself '
                          '("%s")' % role[:40])
-    for names in [] if 'elm_shapes' in body else re.findall(r'\(([^()]*,[^()]*)\)', body):
+    with_parts = 'elm_shapes' in body or re.search(r'\)\s+with\s', body)      # '(Vc, Hc) with Vc {...}': its parts
+    for names in [] if with_parts else re.findall(r'\(([^()]*,[^()]*)\)', body):
         names = [n.strip() for n in names.split(',') if n.strip()]
         if len(names) > 1 and (all(re.fullmatch(r'[DULRVHBG](?:c|_dot|_sc)?', n) for n in names)
                                or any(re.fullmatch(_PART, n) and len(n) > 2 for n in names)):
@@ -494,7 +501,7 @@ def _kind_parts(text: str) -> typ.Optional[typ.Tuple[str, typ.List[typ.Tuple[str
 
 
 def _top_level(text: str, k: int) -> bool:
-    return text[:k].count('(') == text[:k].count(')') and text[:k].count('[') == text[:k].count(']')
+    return all(text[:k].count(a) == text[:k].count(b) for a, b in ('()', '[]', '{}'))
 
 
 def classify(comment: Comment, stack_word: str = 'stack') -> Comment:

@@ -19,6 +19,9 @@ import t3toolbox.backend.algebra.t3_orthogonalization as ragged_orth
 import t3toolbox.backend.algebra.ut3_orthogonalization as uniform_orth
 import t3toolbox.backend.algebra.ranks as ranks
 import t3toolbox.backend.base.linalg as linalg
+from t3toolbox.backend.base.type_patterns import match_types
+from t3toolbox.backend.algebra.algebra_types import T3_LEFT_BOUNDARY, T3_RIGHT_BOUNDARY, T3_RAGGED_OR_UNIFORM
+from t3toolbox.backend.algebra.algebra_types import FRAME_RAGGED_OR_UNIFORM, COORDINATES_RAGGED_OR_UNIFORM
 
 from t3toolbox.backend.base.common import NDArray, is_ndarray, get_backend
 
@@ -30,96 +33,71 @@ __all__ = [
 
 
 def t3_corewise_frame(
-        x_cores:  typ.Tuple,   # (tucker_cores, tt_cores)
-) -> typ.Tuple:                # (D, U, L, R) = (B, G, G, G); the raw cores ARE the frame
-    '''The **corewise** frame of a T3: the Section 6.3 substitution ``(U, L, R) -> G``.
+        x_cores:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # ragged or uniform, (tucker_cores, tt_cores), each len=d,
+                                                                            #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
+) -> typ.Tuple[typ.Sequence[NDArray], ...]:                                 # ragged or uniform, (down, up, left, right), each len=d,
+                                                                            #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1]),
+                                                                            #   C+(r[i], n[i], r[i+1]), C+(r[i], n[i], r[i+1])
+    '''The **corewise** frame of a T3: the Section 6.3 substitution ``(U, L, R) -> G``, so ``(D, U, L, R) = (B, G, G, G)``.
 
     The counterpart of :py:func:`t3_orthogonal_representations` -- the two ways to make a frame from a
     point. Where the orthogonal representation builds an orthonormal frame with a gauge, this one just
     re-labels the cores, which is what makes the corewise geometry the over-parametrized Euclidean one
     (no gauge, additive retraction). Trivial to write and easy to write in the wrong slot order, so it
     is named here rather than open-coded.'''
+    match_types('t3_corewise_frame', x_cores=(x_cores, T3_RAGGED_OR_UNIFORM))
     tucker_cores, tt_cores = x_cores
     return (tucker_cores, tt_cores, tt_cores, tt_cores)
 
 
 def fv_to_t3(
-        index: typ.Tuple[
-            bool, # If True, use TT coordinate. If False, use Tucker coordinate
-            int, # index of coordinate
-        ],
-        frame: typ.Union[
-            typ.Tuple[
-                typ.Tuple[NDArray, ...],  # down_tucker_cores
-                typ.Tuple[NDArray, ...],  # up_tt_cores
-                typ.Tuple[NDArray, ...],  # left_tt_cores
-                typ.Tuple[NDArray, ...],  # right_tt_cores
-            ], # ragged
-            typ.Tuple[
-                NDArray,  # down_tucker_supercore
-                NDArray,  # up_tt_supercore
-                NDArray,  # left_tt_supercore
-                NDArray,  # right_tt_supercore
-            ], # uniform
-        ],
-        coordinates: typ.Union[
-            typ.Tuple[
-                typ.Tuple[NDArray, ...],  # tucker_coordinates
-                typ.Tuple[NDArray, ...],  # tt_coordinates
-            ], # ragged
-            typ.Tuple[
-                NDArray,  # tucker_coordinates_supercore
-                NDArray,  # tt_coordinates_supercore
-            ], # uniform
-        ],
-) -> typ.Union[
-    typ.Tuple[
-        typ.Tuple[NDArray,...], # tucker_cores
-        typ.Tuple[NDArray,...], # tt_cores
-    ], # ragged
-    typ.Tuple[
-        NDArray, # tucker_supercore
-        NDArray, # tt_supercore
-    ], # uniform
-]:
-    '''Convert ith frame-coordinate representation to TuckerTensorTrain.
+        index:        typ.Tuple[bool, int],                                      # len=2; (use_tt_coordinate, i), i may count from the end
+        frame:        typ.Tuple[typ.Sequence[NDArray], ...],                     # ragged or uniform, (down, up, left, right), each len=d,
+                                                                                 #   elm_shapes C+(nD[i], N[i]), C+(rL[i], nU[i], rR[i+1]),
+                                                                                 #   C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])
+        coordinates:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],   # X, ragged or uniform, (V, H), each len=d,
+                                                                                 #   elm_shapes K+C+(nU[i], N[i]), K+C+(rL[i], nD[i], rR[i+1])
+) -> typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]]:                    # ragged or uniform, (tucker_cores, tt_cores), each len=d,
+                                                                                 #   elm_shapes K+C+(n[i], N[i]), K+C+(r[i], n[i], r[i+1])
+    '''The T3 of one term of a tangent: the coordinate in one slot, the frame's cores in the others.
+
+    With ``index = (False, i)`` the Tucker coordinate ``V[i]`` takes the place of ``D[i]`` and the up core ``U[i]``
+    the place of the TT core at site ``i``; with ``(True, i)`` the TT coordinate ``H[i]`` takes the TT core's place.
+    The TT cores are the left cores before site ``i`` and the right cores after it. The tangent is the sum of its
+    ``2 d`` terms (:py:func:`~t3toolbox.backend.algebra.tv_operations.tv_to_dense`); a negative ``i`` counts from the
+    end.
+
+    The result is a T3 with one stack: every frame core is broadcast from ``C`` to the coordinates' ``K + C``, so a
+    term of a stack of tangents is a stack of T3s (on numpy the broadcast frame cores are read-only views). In the
+    form it was given, its ranks are those of the cores in the slots it names.
     '''
+    s = match_types('fv_to_t3', index=(index, 'len=2'), frame=(frame, FRAME_RAGGED_OR_UNIFORM),
+                    coordinates=(coordinates, COORDINATES_RAGGED_OR_UNIFORM))
+    d, K = s['d'], s['K']
+    use_tt_coord, ii = index
+    if not -d <= ii < d:
+        raise ValueError('fv_to_t3: index (%r, %r) names site %r of a frame with %d sites.' % (use_tt_coord, ii, ii, d))
+    ii = ii % d
     down_tucker_cores, up_tt_cores, left_tt_cores, right_tt_cores = frame
     tucker_coordinates, tt_coordinates = coordinates
-
-    is_uniform = is_ndarray(down_tucker_cores)
     xnp, _, _ = get_backend(True, tree_contains_jax((frame, coordinates)))
 
-    use_tt_coord, ii = index
+    def over_K(core):  # a frame core, broadcast over the tangents' stack K as well
+        return xnp.broadcast_to(core, K + core.shape) if K else core
 
     if use_tt_coord:
-        x_tucker_cores = down_tucker_cores
-
-        LL = left_tt_cores[:ii]
-        H = tt_coordinates[ii]
-        RR = right_tt_cores[ii+1:]
-        if is_uniform:
-            x_tt_cores = xnp.concatenate([LL, H.reshape((1,)+H.shape), RR])
-        else:
-            x_tt_cores = tuple(LL) + (H,) + tuple(RR)
+        tucker = [over_K(down_tucker_cores[j]) for j in range(d)]
+        tt = [over_K(left_tt_cores[j]) for j in range(ii)] + [tt_coordinates[ii]] + \
+             [over_K(right_tt_cores[j]) for j in range(ii + 1, d)]
     else:
-        left_DD = down_tucker_cores[:ii]
-        V = tucker_coordinates[ii]
-        right_DD = down_tucker_cores[ii+1:]
-        if is_uniform:
-            x_tucker_cores = xnp.concatenate([left_DD, V.reshape((1,)+V.shape), right_DD])
-        else:
-            x_tucker_cores = tuple(left_DD) + (V,) + tuple(right_DD)
+        tucker = [over_K(down_tucker_cores[j]) for j in range(ii)] + [tucker_coordinates[ii]] + \
+                 [over_K(down_tucker_cores[j]) for j in range(ii + 1, d)]
+        tt = [over_K(left_tt_cores[j]) for j in range(ii)] + [over_K(up_tt_cores[ii])] + \
+             [over_K(right_tt_cores[j]) for j in range(ii + 1, d)]
 
-        LL = left_tt_cores[:ii]
-        U = up_tt_cores[ii]
-        RR = right_tt_cores[ii+1:]
-        if is_uniform:
-            x_tt_cores = xnp.concatenate([LL, U.reshape((1,)+U.shape), RR])
-        else:
-            x_tt_cores = tuple(LL) + (U,) + tuple(RR)
-
-    return x_tucker_cores, x_tt_cores
+    if s['form'] == 'uniform':
+        return xnp.stack(tucker), xnp.stack(tt)
+    return tuple(tucker), tuple(tt)
 
 
 def _end_core(
@@ -181,49 +159,22 @@ def require_left_orthogonality_kept(
 
 
 def t3_orthogonal_representations(
-        x: typ.Union[
-            typ.Tuple[
-                typ.Tuple[NDArray,...], # tucker_cores
-                typ.Tuple[NDArray,...], # tt_cores
-            ], # ragged
-            typ.Tuple[
-                NDArray, # tucker_supercore
-                NDArray, # tt_supercore
-            ], # uniform
-        ],
-        already_left_orthogonal: bool = False,
-        left_boundary:           typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(r0,) or C+(r0,)
-        right_boundary:          typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(rd,) or C+(rd,)
+        x:                        typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # ragged or uniform, (tucker_cores, tt_cores), each len=d,
+                                                                                            #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
+        already_left_orthogonal:  bool = False,
+        left_boundary:            typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (r[0],) | C+(r[0],)
+        right_boundary:           typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (r[d],) | C+(r[d],)
 
-        uniform_masks: typ.Optional[typ.Tuple[typ.Sequence[int], NDArray, NDArray]] = None,
-                       # uniform only: (shape, tucker_edge_mask, tt_edge_mask) -- HOST static ints +
-                       # bool rank masks of the input .data. Given -> every SVD in the sweep is
-                       # PAD-SAFE (linalg.pad_safe_svd) with the mask recurrences threaded per step.
-) -> typ.Union[
-    typ.Tuple[
-        typ.Tuple[
-            typ.Tuple[NDArray,...], # down_tucker_cores
-            typ.Tuple[NDArray, ...],  # up_tt_cores
-            typ.Tuple[NDArray,...], # left_tt_cores
-            typ.Tuple[NDArray,...], # right_tt_cores
-        ],
-        typ.Tuple[
-            typ.Tuple[NDArray,...], # tucker_coordinates
-            typ.Tuple[NDArray,...], # tt_coordinates
-        ],
-    ], # ragged
-    typ.Tuple[
-        typ.Tuple[
-            NDArray,  # down_tucker_supercore
-            NDArray,  # up_tt_supercore
-            NDArray,  # left_tt_supercore
-            NDArray,  # right_tt_supercore
-        ],
-        typ.Tuple[
-            NDArray,  # tucker_coordinates_supercore
-            NDArray,  # tt_coordinates_supercore
-        ],
-    ],  # uniform
+        uniform_masks:            typ.Optional[typ.Tuple[typ.Sequence[int], NDArray, NDArray]] = None,
+                                  # uniform only: (shape, tucker_edge_mask, tt_edge_mask) -- HOST static ints +
+                                  # bool rank masks of the input .data. Given -> every SVD in the sweep is
+                                  # PAD-SAFE (linalg.pad_safe_svd) with the mask recurrences threaded per step.
+) -> typ.Tuple[
+    typ.Tuple[typ.Sequence[NDArray], ...],                          # frame:   ragged or uniform, (down, up, left, right), each len=d,
+                                                                    #   elm_shapes C+(nD[i], N[i]), C+(rL[i], nU[i], rR[i+1]),
+                                                                    #   C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])
+    typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],        # centers: ragged or uniform, (Vc, Hc), each len=d,
+                                                                    #   elm_shapes C+(nU[i], N[i]), C+(rL[i], nD[i], rR[i+1])
 ]:
     '''The orthonormal frame of a T3 and the T3's centers at it, ``((D, U, L, R), (Vc, Hc))``.
 
@@ -233,12 +184,15 @@ def t3_orthogonal_representations(
     :py:func:`~t3toolbox.backend.algebra.ranks.compute_orthogonal_representation_ranks`.
 
     A closed boundary leg (``'ones'`` or an array) is contracted with its vector first, so it has size 1; an open
-    leg (``None``) is kept (:doc:`/boundary_legs`). With ``already_left_orthogonal=True`` the left sweep is skipped,
+    leg (``None``) is kept (:doc:`/boundary_legs`): the frame's ``rL[0]`` is 1 at a closed left end and ``r[0]`` at an
+    open one, and ``rR[d]`` likewise. With ``already_left_orthogonal=True`` the left sweep is skipped,
     and the left leg must be open, or of size 1 and closed with ones (``ValueError`` otherwise): a closing vector
     would be contracted into the first core and void its left-orthogonality. On the uniform layer with ``uniform_masks`` a closing vector has the
     padded width (:py:func:`~t3toolbox.backend.algebra.tt_operations.tt_squash_tails`).
     '''
-    is_uniform = is_ndarray(x[0])
+    s = match_types('t3_orthogonal_representations', x=(x, T3_RAGGED_OR_UNIFORM),
+                    left_boundary=(left_boundary, T3_LEFT_BOUNDARY), right_boundary=(right_boundary, T3_RIGHT_BOUNDARY))
+    is_uniform = s['form'] == 'uniform'
 
     if uniform_masks is not None and not is_uniform:
         raise ValueError('uniform_masks is only meaningful for uniform (supercore) input')
@@ -251,9 +205,11 @@ def t3_orthogonal_representations(
         down_orthogonalize_tucker_cores = ragged_orth.t3_down_orthogonalize_tucker_cores
         up_orthogonalize_tt_cores = ragged_orth.t3_up_orthogonalize_tt_cores
 
-    if already_left_orthogonal and len(x[0]) > 1:   # the first core is claimed left-orthogonal
-        left_size = (x[1][0].shape[-3] if uniform_masks is None
-                     else int(np.asarray(uniform_masks[2][0]).sum(axis=-1).max(initial=0)))
+    if already_left_orthogonal and s['d'] > 1:   # the first core is claimed left-orthogonal
+        if uniform_masks is not None:             # the leg's most real slots
+            left_size = int(np.asarray(uniform_masks[2][0]).sum(axis=-1).max(initial=0))
+        else:
+            left_size = s.pads['x']['r'] if is_uniform else s['r'][0]
         require_left_orthogonality_kept(left_boundary, left_size)
     # tt_squash_tails is polymorphic over the representation (ragged core tuple / supercore)
     x = (x[0], tt_operations.tt_squash_tails(x[1], left_boundary, right_boundary))

@@ -38,7 +38,10 @@ import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 from t3toolbox.backend.base.common import *
 from t3toolbox.backend.base.type_patterns import match_types
-from t3toolbox.backend.algebra.algebra_types import T3, T3_WEIGHTS, MODE_SIZES
+from t3toolbox.backend.algebra.algebra_types import T3, T3_WEIGHTS, MODE_SIZES, FRAME, CENTERS, COORDINATES
+from t3toolbox.backend.algebra.algebra_types import (FRAME_RAGGED_OR_UNIFORM, CENTERS_RAGGED_OR_UNIFORM,
+                                                     COORDINATES_RAGGED_OR_UNIFORM,
+                                                     COREWISE_COORDINATES_RAGGED_OR_UNIFORM)
 
 __all__ = [
     'validate_sharing',
@@ -461,6 +464,11 @@ def ut3_tie_tucker_factors(
     return xnp.stack(slices), tt_supercore, shape, masks
 
 
+# The group spectra of a frame's companion (SharedFrameData.svd_s): one per nontrivial group, on the frame's stack C.
+# Parsed beside a tangent's coordinates, they set C, and K is what the coordinates have beyond it.
+_COMPANION_SPECTRA = 'len=g, elm_shape=C+(q[i],)'
+
+
 @dataclass(frozen=True, eq=False)  # eq=False -> identity hash/eq (array fields; value-eq is ambiguous)
 class SharedFrameData:
     '''The per-frame companion of the shared geometry: everything the tied projection,
@@ -496,17 +504,12 @@ class SharedFrameData:
 
 
 def fv_shared_frame_data(
-        frame_data: typ.Tuple[
-            typ.Sequence[NDArray],  # down_tucker_cores. len=d, elm_shape=C+(nDi, Ni)
-            typ.Sequence[NDArray],  # up_tt_cores.       len=d, elm_shape=C+(rLi, nUi, rR(i+1))
-            typ.Sequence[NDArray],  # left_tt_cores.     len=d, elm_shape=C+(rLi, nDi, rL(i+1))
-            typ.Sequence[NDArray],  # right_tt_cores.    len=d, elm_shape=C+(rRi, nDi, rR(i+1))
-        ],
-        centers:    typ.Tuple[
-            typ.Sequence[NDArray],  # Vc, the Tucker centers. len=d, elm_shape=C+(nUi, Ni)
-            typ.Sequence[NDArray],  # Hc, the TT centers.     len=d, elm_shape=C+(rLi, nDi, rR(i+1))
-        ],
-        groups:     typ.Tuple[typ.Tuple[int, ...], ...],  # static; canonical partition (validate_sharing)
+        frame_data:  typ.Tuple[typ.Sequence[NDArray], ...],                        # ragged or uniform, (down, up, left, right), each len=d,
+                                                                                   #   elm_shapes C+(nD[i], N[i]), C+(rL[i], nU[i], rR[i+1]),
+                                                                                   #   C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])
+        centers:     typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],      # ragged or uniform, (Vc, Hc), each len=d,
+                                                                                   #   elm_shapes C+(nU[i], N[i]), C+(rL[i], nD[i], rR[i+1])
+        groups:      typ.Tuple[typ.Tuple[int, ...], ...],                          # static; canonical partition (validate_sharing)
 ) -> SharedFrameData:
     '''Derive the shared-geometry companion from an **orthogonal** frame and the point's centers.
 
@@ -552,6 +555,8 @@ def fv_shared_frame_data(
     >>> print(bool(np.allclose(np.asarray(sfd.svd_s[0]), s_dense[:3])))
     True
     '''
+    match_types('fv_shared_frame_data', frame_data=(frame_data, FRAME_RAGGED_OR_UNIFORM),
+                centers=(centers, CENTERS_RAGGED_OR_UNIFORM))
     use_jax = tree_contains_jax(frame_data)
     xnp, _, _ = get_backend(False, use_jax)
 
@@ -578,12 +583,10 @@ def fv_shared_frame_data(
 
 
 def fv_share_tucker_coordinates(
-        coordinates_data: typ.Tuple[
-            typ.Sequence[NDArray],  # tucker_coordinates. len=d, elm_shape=(K+C)+(nUi, Ni)
-            typ.Sequence[NDArray],  # tt_coordinates.    len=d, elm_shape=(K+C)+(rLi, nDi, rR(i+1))
-        ],
-        shared_data:    'SharedFrameData',    # the frame's companion (fv_shared_frame_data)
-        rcond:          float = None,         # relative clip on the group spectrum; None -> dtype eps * max dim
+        coordinates_data:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],   # X, ragged or uniform, (V, H), each len=d,
+                                                                                      #   elm_shapes K+C+(nU[i], N[i]), K+C+(rL[i], nD[i], rR[i+1])
+        shared_data:       'SharedFrameData',                                         # the frame's companion (fv_shared_frame_data)
+        rcond:             float = None,                                              # relative clip on the group spectrum; None -> dtype eps * max dim
 ) -> typ.Tuple[
     typ.Tuple[NDArray, ...],  # tucker_coordinates, tied within groups (exact row blocks of one solve)
     typ.Tuple[NDArray, ...],  # tt_coordinates, untouched
@@ -632,6 +635,8 @@ def fv_share_tucker_coordinates(
     >>> print(float(tvo.tv_gauge_residual(frame_d, tied)) < 1e-12)                  # still gauged
     True
     '''
+    match_types('fv_share_tucker_coordinates', coordinates_data=(coordinates_data, COORDINATES_RAGGED_OR_UNIFORM),
+                **{'shared_data.svd_s': (shared_data.svd_s, _COMPANION_SPECTRA)})
     tucker_coordinates, tt_coordinates = coordinates_data
     use_jax = tree_contains_jax(coordinates_data)
     xnp, _, _ = get_backend(False, use_jax)
@@ -712,13 +717,11 @@ def _tied_filtered_solve_transpose(
 
 
 def fv_tied_ambient_directions(
-        coordinates_data: typ.Tuple[
-            typ.Sequence[NDArray],  # tucker_coordinates. len=d, elm_shape=(K+C)+(nUi, Ni)
-            typ.Sequence[NDArray],  # tt_coordinates.    len=d, elm_shape=(K+C)+(rLi, nDi, rR(i+1))
-        ],
-        shared_data:    'SharedFrameData',    # the frame's companion (fv_shared_frame_data)
-        rcond:          float = None,         # relative clip on the group spectrum; None -> dtype eps * max dim
-) -> typ.Tuple[NDArray, ...]:  # per NONTRIVIAL group: Ddot, elm_shape=(K+C)+(n_g, N)
+        coordinates_data:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],   # X, ragged or uniform, (V, H), each len=d,
+                                                                                      #   elm_shapes K+C+(nU[i], N[i]), K+C+(rL[i], nD[i], rR[i+1])
+        shared_data:       'SharedFrameData',                                         # the frame's companion (fv_shared_frame_data)
+        rcond:             float = None,                                              # relative clip on the group spectrum; None -> dtype eps * max dim
+) -> typ.Tuple[NDArray, ...]:  # Ddot: len=g, elm_shape=K+C+(nG[i], NG[i]); one per nontrivial group, its rank and mode size
     '''Recover each group's common gauged ambient direction ``Ddot`` from (tied) Tucker
     coordinates -- the clipped least-squares solve of
     :py:func:`fv_share_tucker_coordinates`, returning ``Ddot`` itself instead of the
@@ -726,26 +729,23 @@ def fv_tied_ambient_directions(
     input it returns the least-squares fit (the tied projection's ambient direction). The
     shared retraction uses this to build the TIED doubled-rank embedding
     (``[D_g | Ddot]`` per group, with the center cores as the paired blocks).'''
+    match_types('fv_tied_ambient_directions', coordinates_data=(coordinates_data, COORDINATES_RAGGED_OR_UNIFORM),
+                **{'shared_data.svd_s': (shared_data.svd_s, _COMPANION_SPECTRA)})
     tucker_coordinates, _ = coordinates_data
     return tuple(_tied_filtered_solve(shared_data, gi, tucker_coordinates, _tied_filter(shared_data, gi, None, rcond))
                  for gi in range(len(nontrivial_groups(shared_data.groups))))
 
 
 def fv_tied_lift_factors(
-        frame:              typ.Tuple[
-            typ.Sequence[NDArray],                  # down_tucker_cores. len=d, elm_shape=C+(nDi, Ni)
-            typ.Sequence[NDArray],                  # up_tt_cores.       len=d, elm_shape=C+(rLi, nUi, rR(i+1))
-            typ.Sequence[NDArray],                  # left_tt_cores.     len=d, elm_shape=C+(rLi, nDi, rL(i+1))
-            typ.Sequence[NDArray],                  # right_tt_cores.    len=d, elm_shape=C+(rRi, nDi, rR(i+1))
-        ],
-        centers:            typ.Tuple[
-            typ.Sequence[NDArray],                  # Vc, the Tucker centers. len=d, elm_shape=C+(nUi, Ni)
-            typ.Sequence[NDArray],                  # Hc, the TT centers.     len=d, elm_shape=C+(rLi, nDi, rR(i+1))
-        ],
-        curvature_damping:  typ.Union[float, NDArray],  # RELATIVE: eps = curvature_damping * ||X||_HS, >= 0
-        shared_data:        SharedFrameData,            # the frame's companion (fv_shared_frame_data)
-        rcond:              typ.Optional[float] = None, # relative clip, per mode and per group
-) -> fv_operations.LiftFactors:                         # with shared_data and one tied filter per nontrivial group
+        frame:              typ.Tuple[typ.Sequence[NDArray], ...],                      # (down, up, left, right), each len=d,
+                                                                                        #   elm_shapes C+(nD[i], N[i]), C+(rL[i], nU[i], rR[i+1]),
+                                                                                        #   C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])
+        centers:            typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],    # (Vc, Hc), each len=d,
+                                                                                        #   elm_shapes C+(nU[i], N[i]), C+(rL[i], nD[i], rR[i+1])
+        curvature_damping:  typ.Union[float, NDArray],                                  # RELATIVE: eps = curvature_damping * ||X||_HS, >= 0
+        shared_data:        SharedFrameData,                                            # the frame's companion (fv_shared_frame_data)
+        rcond:              typ.Optional[float] = None,                                 # relative clip, per mode and per group
+) -> fv_operations.LiftFactors:                                                         # with shared_data and one tied filter per nontrivial group
     '''The lift factors of a SHARED point -- :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_lift_factors` plus,
     per nontrivial sharing group, the damped filter of the group's tied solve -- so that
     :py:func:`~t3toolbox.backend.algebra.tv_operations.tv_corewise_lift` lifts the group's Tucker slots TIED.
@@ -815,6 +815,8 @@ def fv_tied_lift_factors(
     ...                                          tvo.tv_to_dense(frame, v)), np.allclose(Bdot_pm[0], Bdot_pm[1]))
     2 True False
     '''
+    match_types('fv_tied_lift_factors', frame=(frame, FRAME), centers=(centers, CENTERS),
+                **{'shared_data.svd_s': (shared_data.svd_s, _COMPANION_SPECTRA)})
     lift_factors = fv_operations.fv_lift_factors(frame, centers, curvature_damping, rcond, who='fv_tied_lift_factors')
     tied_filters = tuple(_tied_filter(shared_data, gi, lift_factors.eps, rcond)
                          for gi in range(len(nontrivial_groups(shared_data.groups))))
@@ -822,11 +824,9 @@ def fv_tied_lift_factors(
 
 
 def fv_share_tucker_coordinates_corewise(
-        coordinates_data: typ.Tuple[
-            typ.Sequence[NDArray],  # tucker_coordinates. len=d, elm_shape=(K+C)+(ni, Ni)
-            typ.Sequence[NDArray],  # tt_coordinates.    len=d, elm_shape=(K+C)+(rLi, ni, rR(i+1))
-        ],
-        groups:         typ.Tuple[typ.Tuple[int, ...], ...],  # static; canonical (validate_sharing)
+        coordinates_data:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # ragged or uniform, (dB, dG), each len=d,
+                                                                                     #   elm_shapes K+C+(n[i], N[i]), K+C+(r[i], n[i], r[i+1])
+        groups:            typ.Tuple[typ.Tuple[int, ...], ...],                      # static; canonical (validate_sharing)
 ) -> typ.Tuple[
     typ.Tuple[NDArray, ...],  # tucker_coordinates; ONE mean array per group
     typ.Tuple[NDArray, ...],  # tt_coordinates, untouched
@@ -842,6 +842,8 @@ def fv_share_tucker_coordinates_corewise(
     two geometries tie by orthogonal projection in their OWN metrics on their OWN coordinates,
     and the formulas differ (see :py:func:`fv_share_tucker_coordinates`).
     '''
+    match_types('fv_share_tucker_coordinates_corewise',
+                coordinates_data=(coordinates_data, COREWISE_COORDINATES_RAGGED_OR_UNIFORM))
     tucker_coordinates, tt_coordinates = coordinates_data
     new_tucker = list(tucker_coordinates)
     for group in nontrivial_groups(groups):
@@ -857,13 +859,11 @@ def fv_share_tucker_coordinates_corewise(
 
 ############################################################
 def fv_tied_coordinates_residual(
-        coordinates:    typ.Tuple[
-            typ.Sequence[NDArray],  # tucker_coordinates. len=d, elm_shape=K+C+(nUi, Ni)
-            typ.Sequence[NDArray],  # tt_coordinates.    len=d, elm_shape=K+C+(rLi, nDi, rR(i+1))
-        ],
-        shared_data:    'SharedFrameData',  # the frame's companion (fv_shared_frame_data)
-        rcond:          typ.Optional[float] = None,  # relative clip on the group spectrum; None -> dtype eps
-) -> NDArray:  # shape = K + C; relative deviation per stack element (0 == already tied)
+        coordinates:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],   # X, (V, H), each len=d,
+                                                                                 #   elm_shapes K+C+(nU[i], N[i]), K+C+(rL[i], nD[i], rR[i+1])
+        shared_data:  'SharedFrameData',                                         # the frame's companion (fv_shared_frame_data)
+        rcond:        typ.Optional[float] = None,                                # relative clip on the group spectrum; None -> dtype eps
+) -> NDArray:                                                                    # shape=K+C; relative deviation per stack element (0 == already tied)
     '''How far a tangent's coordinates are from the TIED tangent subspace, per stack element.
 
     One **global Frobenius** ratio: ``||Pi_sh(V) - V||_F / ||V||_F``, with both norms taken over all
@@ -897,6 +897,8 @@ def fv_tied_coordinates_residual(
     >>> print(bool(sharing.fv_tied_coordinates_residual(raw.coordinates, companion) > 0.1))
     True
     '''
+    match_types('fv_tied_coordinates_residual', coordinates=(coordinates, COORDINATES),
+                **{'shared_data.svd_s': (shared_data.svd_s, _COMPANION_SPECTRA)})
     tucker_coordinates, _ = coordinates
     tied, _ = fv_share_tucker_coordinates(coordinates, shared_data, rcond=rcond)
     xnp, _, _ = get_backend(False, tree_contains_jax((tucker_coordinates, shared_data.svd_s)))

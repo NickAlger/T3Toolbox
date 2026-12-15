@@ -14,7 +14,7 @@ from t3toolbox.backend.base.common import *
 from t3toolbox.backend.base.type_patterns import match_types
 from t3toolbox.backend.algebra.algebra_types import T3, TT_CHAIN, MODE_SIZES, TUCKER_RANKS, TT_RANKS
 from t3toolbox.backend.algebra.algebra_types import T3_LEFT_BOUNDARY, T3_RIGHT_BOUNDARY
-from t3toolbox.backend.algebra.t3_operations import t3_absorb_tucker_into_tt, t3_broadcast_to_common_stack
+from t3toolbox.backend.algebra.t3_operations import t3_absorb_tucker_into_tt
 
 __all__ = [
     't3_to_dense',
@@ -37,15 +37,10 @@ def t3_to_dense(
 
     An open leg (``None``) is an axis of the result: the left leg before the modes, the right leg after.
     See :doc:`/boundary_legs`.
-
-    The cores are first broadcast to one stack ``C``: ``tv_to_dense`` passes the single-core-replacement terms of a
-    stack of tangents, whose one coordinate core carries the tangents' stack ``K`` in front of the frame's ``C``
-    (:py:func:`~t3toolbox.backend.algebra.t3_operations.t3_broadcast_to_common_stack`). That call path is to be
-    revisited with the tangents' stage of the matcher arc; a T3 is otherwise one stack throughout.
     """
-    tucker_cores, tt_cores = t3_broadcast_to_common_stack(*x)
-    match_types('t3_to_dense', x=((tucker_cores, tt_cores), T3), left_boundary=(left_boundary, T3_LEFT_BOUNDARY),
+    match_types('t3_to_dense', x=(x, T3), left_boundary=(left_boundary, T3_LEFT_BOUNDARY),
                 right_boundary=(right_boundary, T3_RIGHT_BOUNDARY))
+    tucker_cores, tt_cores = x
     return t3_to_dense_chain(tucker_cores, tt_cores, left_boundary, right_boundary)
 
 

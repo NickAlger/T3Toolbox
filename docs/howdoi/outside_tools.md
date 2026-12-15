@@ -117,8 +117,7 @@ the cores. For tangent vectors there is a fix: [the gauge](#tangent-vectors-as-f
 A stacked T3 flattens to one vector too, but core by core, with the stack axes inside each core.
 The first 152 entries, one element's worth, are therefore not the first element of the stack.
 Give `from_vector` the `stack_shape`. Without it, or with too small a one, the vector is longer than
-the cores, and `from_vector` refuses it. (`T3Tangent.from_vector` does not check yet: given a
-vector that is too long, it silently reads only the start.)
+the cores, and `from_vector` refuses it. `T3Tangent.from_vector` refuses a vector of the wrong length too.
 
 ```python
 xs = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1), stack_shape=(4,))
