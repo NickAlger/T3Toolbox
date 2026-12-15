@@ -15,6 +15,8 @@ import t3toolbox.backend.base.linalg as linalg
 import t3toolbox.backend.algebra.t3_operations as ragged_operations
 import t3toolbox.backend.algebra.ut3_operations as uniform_operations
 from t3toolbox.backend.base.common import *
+from t3toolbox.backend.base.type_patterns import match_types
+from t3toolbox.backend.algebra.algebra_types import TT_CHAIN
 
 __all__ = [
     'tt_left_orthogonalize',
@@ -23,9 +25,9 @@ __all__ = [
 
 
 def _tt_left_step(
-        H0: NDArray,               # carry: running right factor, stack_shape+(rL,n,rR)
-        x:  typ.Tuple[NDArray],    # (G1,) the next TT core
-) -> typ.Tuple[NDArray, typ.Tuple[NDArray, NDArray]]:   # (next carry, (L0, H0))
+        H0:  NDArray,                                     # the carry, the running right factor: shape=stack+(a, n, b)
+        x:   typ.Tuple[NDArray],                          # the next TT core, alone in a tuple
+) -> typ.Tuple[NDArray, typ.Tuple[NDArray, NDArray]]:     # the next carry, and the orthogonal core with the carry
     '''One core of the left-orthogonalizing sweep of :py:func:`tt_left_orthogonalize`. Closure-free
     scan body -- ``docs/contributor/scan_body_principles.md``.'''
     G1 = x[0]
@@ -34,9 +36,9 @@ def _tt_left_step(
 
 
 def _tt_left_step_pad_safe(
-        H0: NDArray,                # carry: running right factor, stack_shape+(rL,n,rR)
-        x:  typ.Tuple[NDArray, NDArray, NDArray, NDArray],   # (G1, row_mask, col_mask, out_mask)
-) -> typ.Tuple[NDArray, typ.Tuple[NDArray, NDArray]]:        # (next carry, (L0, H0))
+        H0:  NDArray,                                          # the carry, the running right factor: shape=stack+(a, n, b)
+        x:   typ.Tuple[NDArray, NDArray, NDArray, NDArray],    # the next TT core, then its row, column and output masks
+) -> typ.Tuple[NDArray, typ.Tuple[NDArray, NDArray]]:          # the next carry, and the orthogonal core with the carry
     """Pad-safe twin of :py:func:`_tt_left_step` for the uniform representation: the
     left unfolding's SVD goes through :py:func:`~t3toolbox.backend.base.linalg.pad_safe_svd`, so at a
     numerically rank-deficient point the sigma~0 completion columns stay OFF the padded slots (a
@@ -56,38 +58,45 @@ def _tt_left_step_pad_safe(
 
 
 def tt_left_orthogonalize(
-        tt_cores: typ.Union[
-            typ.Sequence[NDArray], # ragged. len=d, elm_shape=stack_shape+(ri,ni,r(i+1))
-            NDArray, # uniform. shape=(d,)+stack_shape+(r,n,r)
-        ],
-        return_coordinate_cores: bool = False,
+        tt_cores:                 typ.Union[typ.Sequence[NDArray], NDArray],                # ragged or uniform, len=d, elm_shape=C+(r[i], n[i], r[i+1])
+        return_coordinate_cores:  bool = False,
 
-        pad_masks: typ.Optional[typ.Tuple[NDArray, NDArray, NDArray]] = None,
+        pad_masks:                typ.Optional[typ.Tuple[NDArray, NDArray, NDArray]] = None,
                    # uniform only. Per-step HOST masks (rows, cols, outs), each stacked (d-1,)+stack+(...),
                    # from ut3_orthogonalization._tt_left_sweep_pad_masks -> the sweep SVDs are pad-safe.
 ) -> typ.Union[
-    typ.Tuple[NDArray,...], # left_tt_cores
-    typ.Tuple[typ.Tuple[NDArray,...], typ.Tuple[NDArray,...]], # left_tt_cores, var_tt_cores
+    typ.Tuple[NDArray, ...],                                      # the left-orthogonal cores
+    typ.Tuple[typ.Tuple[NDArray, ...], typ.Tuple[NDArray, ...]],  # with return_coordinate_cores: also the coordinate cores
 ]:
     """Left-orthogonalize a Tensor train (no Tucker).
+
+    Returns the cores ``L[0], ..., L[d-2], H[d-1]``, in the form of ``tt_cores``: the first ``d-1`` left-orthogonal,
+    the last the running right factor, not orthogonalized. With ``return_coordinate_cores``, also the cores ``H[i]``,
+    each the running right factor at site ``i``, and the tensor is ``L[0] ... L[i-1] H[i] G[i+1] ... G[d-1]``. The
+    ranks are ``q[0] = r[0]`` and, for ``i < d-1``, ``q[i+1] = min(q[i] n[i], r[i+1])``, those of a reduced SVD of
+    each left unfolding: ``L[i]`` has shape ``C+(q[i], n[i], q[i+1])`` and ``H[i]`` has ``C+(q[i], n[i], r[i+1])``,
+    so the last core has the right leg ``r[d]`` of ``tt_cores``, whatever its size. A uniform chain keeps its padded
+    shape.
 
     ``pad_masks`` (uniform only): run each step's SVD through
     :py:func:`~t3toolbox.backend.base.linalg.pad_safe_svd` with the given per-step masks, so sigma~0
     completion columns stay off the padded slots and the output chain is bitwise-clean.
     """
-    is_uniform = is_ndarray(tt_cores)
+    s = match_types('tt_left_orthogonalize', tt_cores=(tt_cores, TT_CHAIN))
+    is_uniform = s['form'] == 'uniform'
     use_jax = tree_contains_jax(tt_cores)
     xnp, xmap, xscan = get_backend(is_uniform, use_jax)
 
     if pad_masks is not None and not is_uniform:
-        raise ValueError('pad_masks is only meaningful for the uniform (supercore) representation')
+        raise ValueError('tt_left_orthogonalize: pad_masks is for a uniform chain, and tt_cores is ragged. Leave '
+                         'pad_masks at None.')
 
     init = tt_cores[0]
     if pad_masks is None:
         step, xs = _tt_left_step, (tt_cores[1:],)
     else:
         step, xs = _tt_left_step_pad_safe, (tt_cores[1:],) + tuple(pad_masks)
-    if len(xs[0]) > 0:  # >1 core to sweep; len() works for a ragged tuple and a uniform supercore alike
+    if s['d'] > 1:  # more than one core to sweep
         Hf, (LL0, HH0) = xscan(step, init, xs)
     else:
         Hf = init
@@ -96,7 +105,7 @@ def tt_left_orthogonalize(
 
     if is_uniform:
         Hf1 = Hf.reshape((1,) + Hf.shape)
-        if len(xs[0]) > 0:
+        if s['d'] > 1:
             left_tt_cores = xnp.concatenate([LL0, Hf1])
             var_tt_cores  = xnp.concatenate([HH0, Hf1])
         else:
@@ -113,19 +122,24 @@ def tt_left_orthogonalize(
 
 
 def tt_right_orthogonalize(
-        tt_cores: typ.Union[
-            typ.Sequence[NDArray],  # ragged. len=d, elm_shape=stack_shape+(ri,ni,r(i+1))
-            NDArray,  # uniform. shape=(d,)+stack_shape+(r,n,r)
-        ],
-        return_coordinate_cores: bool = False,
+        tt_cores:                 typ.Union[typ.Sequence[NDArray], NDArray],                # ragged or uniform, len=d, elm_shape=C+(r[i], n[i], r[i+1])
+        return_coordinate_cores:  bool = False,
 
-        pad_masks: typ.Optional[typ.Tuple[NDArray, NDArray, NDArray]] = None,
+        pad_masks:                typ.Optional[typ.Tuple[NDArray, NDArray, NDArray]] = None,
                    # uniform only; per-step masks IN THE EXECUTED (reversed) ORIENTATION -- build with
                    # ut3_orthogonalization._tt_left_sweep_pad_masks on [::-1]-reversed inputs.
 ) -> typ.Union[
-    typ.Tuple[NDArray,...], # right_tt_cores
-    typ.Tuple[typ.Tuple[NDArray,...], typ.Tuple[NDArray,...]], # right_tt_cores, var_tt_cores
+    typ.Tuple[NDArray, ...],                                      # the right-orthogonal cores
+    typ.Tuple[typ.Tuple[NDArray, ...], typ.Tuple[NDArray, ...]],  # with return_coordinate_cores: also the coordinate cores
 ]:
+    """Right-orthogonalize a Tensor train (no Tucker): :py:func:`tt_left_orthogonalize` of the reversed chain,
+    reversed.
+
+    The mirror image: the first core is the running left factor, not orthogonalized, with the left leg ``r[0]`` of
+    ``tt_cores``; the others are right-orthogonal, with ranks ``p[d] = r[d]`` and, for ``i > 0``,
+    ``p[i] = min(n[i] p[i+1], r[i])``.
+    """
+    match_types('tt_right_orthogonalize', tt_cores=(tt_cores, TT_CHAIN))
     reverse = tt_operations.tt_reverse   # polymorphic (ragged core tuple or uniform supercore)
 
     result = tt_left_orthogonalize(
@@ -135,5 +149,3 @@ def tt_right_orthogonalize(
         return reverse(result[0]), reverse(result[1])
     else:
         return reverse(result)
-
-

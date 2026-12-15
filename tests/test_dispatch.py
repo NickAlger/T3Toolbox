@@ -4787,8 +4787,11 @@ class TestMatchTypes(unittest.TestCase):
         self.assertEqual(mapped.shape, (7, 2))
         with self.assertRaisesRegex(ValueError, r'^f: cores\[1\] and cores\[0\] disagree on r\[1\]'):
             jitted((cores[0], jnp.zeros((7, 9, 5, 6))), b)                   # refused while tracing
-        with self.assertRaisesRegex(TypeError, r'^f: shape must hold static integers'):
+        with self.assertRaisesRegex(TypeError, r'^f: shape holds a traced value'):
             jax.jit(lambda k: match_types('f', shape=((k, 3), 'value=(a, b)'))['a'])(4)
+        with self.assertRaisesRegex(TypeError, r'^f: shape is a traced value'):
+            jax.jit(lambda k: match_types('f', shape=(k, 'value=(a, b)'))['a'])(jnp.array([4, 3]))
+        self.assertEqual(match_types('f', shape=(jnp.array([4, 3]), 'value=(a, b)'))['a'], 4)    # concrete: read
         self.assertEqual(match_types('f', x=(jnp.zeros(3, dtype=bool), 'bool, shape=(k,)'))['k'], 3)
         with self.assertRaisesRegex(TypeError, r'^f: x must be a host \(numpy\) array'):
             match_types('f', x=(jnp.zeros(3, dtype=bool), 'HOST bool, shape=(k,)'))

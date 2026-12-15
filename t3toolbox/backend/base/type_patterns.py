@@ -35,10 +35,12 @@ A parsed pattern (:py:class:`TypePattern`) holds its body as plain named tuples,
 (of ``Axis``), ``Whole`` and ``Bracket``.
 """
 import collections
+import collections.abc
 import dataclasses
 import functools
 import itertools
 import numbers
+import operator
 import re
 import types
 import typing as typ
@@ -795,7 +797,8 @@ def _describe(value) -> str:
         return 'one array of shape %s' % (tuple(value.shape),)
     if isinstance(value, (tuple, list)):
         return 'a %s of %d' % (type(value).__name__, len(value))
-    return 'a %s' % type(value).__name__
+    name = type(value).__name__
+    return '%s %s' % ('an' if name[:1] in 'aeiou' else 'a', name)
 
 
 def _disagreement(label: str, new, old) -> _Refusal:
@@ -827,8 +830,9 @@ def _read_given(given: typ.Mapping, kinds: typ.Dict[str, str]) -> typ.Dict:
             value = value.tolist()
         if isinstance(value, (tuple, list)):
             return tuple(plain(v) for v in value)
-        raise _Refusal(TypeError, (), 'given[%r] must be static: an integer, a boolean or a tuple of them; got %s. '
-                       '(Under jax.jit a size cannot be a traced value.)' % (name, _describe(value)))
+        raise _Refusal(TypeError, (), 'given[%r] must be static: an integer, a boolean or a tuple of them; got %s.%s'
+                       % (name, _describe(value), ' Under jax.jit a size cannot be a traced value.' if _traced(value)
+                          else ''))
 
     due = {'size': 'an integer', 'group': 'a tuple of integers', 'family': 'a tuple of integers',
            'mode group': 'a tuple of tuples of integers'}
@@ -844,20 +848,40 @@ def _read_given(given: typ.Mapping, kinds: typ.Dict[str, str]) -> typ.Dict:
     return static
 
 
+def _traced(value) -> bool:
+    """Whether a value is a jax tracer: a value known only at run time under ``jax.jit``."""
+    return any(cls.__name__.endswith('Tracer') for cls in type(value).__mro__)
+
+
 def _integers(argument: str, path: str, value, items, index, text: str) -> _Occurrence:
-    """The integers of a ``value=`` body (a tuple, a list or a numpy integer array of sizes), read as a shape."""
-    if isinstance(value, np.ndarray) and value.ndim == 1 and value.dtype.kind in 'iu':
-        value = value.tolist()
-    if not isinstance(value, (tuple, list)):
-        raise _Refusal(TypeError, (argument,), '%s must be a tuple or a list of integers; got %s  [%s]'
+    """The integers of a ``value=`` body, read as a shape: any sequence whose items are integers in the sense of
+    ``operator.index`` (a tuple, a list, a range, a one-axis numpy or concrete jax integer array), not booleans."""
+    if _traced(value):
+        raise _Refusal(TypeError, (argument,), '%s is a traced value: under jax.jit a size cannot be traced; pass it '
+                       'as a static argument  [%s]' % (path, text))
+    if hasattr(value, 'shape') and hasattr(value, 'dtype'):          # an array: one axis of integers
+        if len(value.shape) != 1 or np.dtype(value.dtype).kind not in 'iu':
+            raise _Refusal(TypeError, (argument,), '%s must be a sequence of integers; got %s of dtype %s  [%s]'
+                           % (path, _describe(value), np.dtype(value.dtype).name, text))
+        value = np.asarray(value).tolist()
+    if isinstance(value, (str, bytes)) or not isinstance(value, collections.abc.Sequence):
+        raise _Refusal(TypeError, (argument,), '%s must be a sequence of integers; got %s  [%s]'
                        % (path, _describe(value), text))
-    if any(isinstance(v, bool) or not isinstance(v, numbers.Integral) for v in value):
-        raise _Refusal(TypeError, (argument,),
-                       '%s must hold static integers; got %s. (Under jax.jit a size cannot be a traced value.)  [%s]'
-                       % (path, ', '.join(sorted({type(v).__name__ for v in value})), text))
-    if any(v < 0 for v in value):
-        raise _Refusal(ValueError, (argument,), '%s has a negative size: %s  [%s]' % (path, tuple(value), text))
-    integers = tuple(int(v) for v in value)
+    if any(_traced(v) for v in value):
+        raise _Refusal(TypeError, (argument,), '%s holds a traced value: under jax.jit a size cannot be traced; pass '
+                       'it as a static argument  [%s]' % (path, text))
+    integers = []
+    for v in value:
+        try:
+            if isinstance(v, (bool, np.bool_)):
+                raise TypeError
+            integers.append(operator.index(v))
+        except TypeError:
+            raise _Refusal(TypeError, (argument,), '%s must be a sequence of integers; it holds %r, a %s  [%s]'
+                           % (path, v, type(v).__name__, text)) from None
+    if any(v < 0 for v in integers):
+        raise _Refusal(ValueError, (argument,), '%s has a negative size: %s  [%s]' % (path, tuple(integers), text))
+    integers = tuple(integers)
     return _Occurrence(_Source(argument, path, 'has the value %s' % (integers,), text), integers, items, index, None)
 
 
@@ -952,9 +976,9 @@ def _by_sort(argument: str, path: str, value, pattern: TypePattern) -> typ.List[
         fit = [m for m in members if m.body == Constant(value)]
     elif isinstance(value, (tuple, list)):
         fit = [m for m in leaves if 'sequence' in _sorts(m)]
-    else:
+    else:                                            # a value= member also takes a range or an integer array
         fit = [m for m in leaves if 'array' in _sorts(m)] or \
-            [m for m in leaves if m.body.keyword == 'value' and isinstance(value, np.ndarray)]
+            [m for m in leaves if m.body.keyword == 'value' and (isinstance(value, range) or hasattr(value, 'dtype'))]
     if not fit:
         raise _Refusal(TypeError, (argument,), '%s must be one of: %s; got %s'
                        % (path, pattern.text, _describe(value)))
@@ -1400,7 +1424,13 @@ def _signature(value, with_values: bool):
         return (kind, value.item() if isinstance(value, np.generic) else value)
     if kind is np.ndarray and value.dtype.kind in 'iub':
         return ('values', _signature(value.tolist(), True))
+    if with_values and isinstance(value, range):
+        return ('values', tuple(value))
     shape = value.shape
+    if with_values and np.dtype(value.dtype).kind in 'iub':  # a jax integer array: its values, or no key when traced
+        if _traced(value):
+            raise TypeError
+        return ('values', _signature(np.asarray(value).tolist(), True))
     if type(shape) is not tuple:
         raise TypeError
     return (shape, value.dtype.kind, kind is np.ndarray)

@@ -2,6 +2,13 @@
  "flows": {},
  "seam": {
   "t3toolbox.backend.algebra.t3_linalg:_inner_product_frame_transpose": "to correct in Part B: the boundary vector writes r[0], r[d] where z writes rZ and the frame rL, rR",
+  "t3toolbox.backend.algebra.t3_operations:t3_concatenate_weights": "intended: the ranks add, m[i] = nA[i] + nB[i] and q[i] = rA[i] + rB[i]; the language has no arithmetic, so the note says it",
+  "t3toolbox.backend.algebra.t3_operations:t3_kronecker_weights": "intended: the ranks multiply, m[i] = nA[i] nB[i] and q[i] = rA[i] rB[i]; the language has no arithmetic, so the note says it",
+  "t3toolbox.backend.algebra.t3_operations:t3_pushforward": "intended: the ranks double inside, m[i] = 2n[i] and q[i] = 2r[i] for 0 < i < d; the language has no arithmetic, so the note says it",
+  "t3toolbox.backend.algebra.t3_operations:t3_squash_tails": "intended: a closed end has size 1, q[0] is 1 or r[0]; the language cannot say a size depends on a tag, so the note says it",
+  "t3toolbox.backend.algebra.tt_operations:_tt_squash_tails_ragged": "intended: a closed end has size 1, as tt_squash_tails",
+  "t3toolbox.backend.algebra.tt_operations:tt_reverse": "intended: the input's sizes in reverse order, a[i] = rR[d-i]; the language indexes no family from the end, so the docstring says it",
+  "t3toolbox.backend.algebra.tt_operations:tt_squash_tails": "intended: a closed end of a ragged chain has size 1, sL[0] is 1 or rL[0]; the language cannot say a size depends on a tag, so the docstring says it",
   "t3toolbox.backend.reference.sampling_definitions:_tensor": "intended: N is tucker's, whose comment cannot be read because tt's note runs onto its line",
   "t3toolbox.backend.sampling.apply:tv_apply_transpose": "to correct in Part B: the boundary vectors close the frame's legs rL[0], rR[d], written r[0], r[d]",
   "t3toolbox.backend.sampling.entries:tv_entries_transpose": "to correct in Part B: the boundary vectors close the frame's legs rL[0], rR[d], written r[0], r[d]",

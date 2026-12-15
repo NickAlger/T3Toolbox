@@ -11,7 +11,10 @@ import typing as typ
 import t3toolbox.backend.base.contractions as contractions
 import t3toolbox.backend.algebra.tt_operations as tt_operations
 from t3toolbox.backend.base.common import *
-from t3toolbox.backend.algebra.t3_operations import t3_absorb_tucker_into_tt, t3_broadcast_to_common_stack, t3_core_shapes
+from t3toolbox.backend.base.type_patterns import match_types
+from t3toolbox.backend.algebra.algebra_types import T3, TT_CHAIN, MODE_SIZES, TUCKER_RANKS, TT_RANKS
+from t3toolbox.backend.algebra.algebra_types import T3_LEFT_BOUNDARY, T3_RIGHT_BOUNDARY
+from t3toolbox.backend.algebra.t3_operations import t3_absorb_tucker_into_tt, t3_broadcast_to_common_stack
 
 __all__ = [
     't3_to_dense',
@@ -25,45 +28,46 @@ __all__ = [
 
 
 def t3_to_dense(
-        x:              typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores)
-        left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # shape=(r0,) or stack_shape+(r0,)
-        right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # shape=(rd,) or stack_shape+(rd,)
-) -> NDArray:  # shape=stack_shape+[(r0,)]+(N0,...,N(d-1))+[(rd,)]; a bracketed leg is present when open
+        x:               typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
+                                                                                    #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
+        left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (r[0],) | C+(r[0],)
+        right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (r[d],) | C+(r[d],)
+) -> NDArray:                                                                       # shape=C+[(r[0],)]+(N[0],...,N[d-1])+[(r[d],)]
     """The dense tensor of a Tucker tensor train, with its boundary legs closed or open as given.
 
     An open leg (``None``) is an axis of the result: the left leg before the modes, the right leg after.
     See :doc:`/boundary_legs`.
-    """
-    tucker_cores, tt_cores = x
 
-    # Cores may carry different (but broadcastable) leading stack axes (e.g. a tangent term mixes a
-    # V+G-stacked coordinate core with G-stacked frame cores); broadcast to the common stack so the
-    # reshape-based contraction sees one uniform stack_shape. No-op for a uniform-stack T3.
-    tucker_cores, tt_cores = t3_broadcast_to_common_stack(tucker_cores, tt_cores)
+    The cores are first broadcast to one stack ``C``: ``tv_to_dense`` passes the single-core-replacement terms of a
+    stack of tangents, whose one coordinate core carries the tangents' stack ``K`` in front of the frame's ``C``
+    (:py:func:`~t3toolbox.backend.algebra.t3_operations.t3_broadcast_to_common_stack`). That call path is to be
+    revisited with the tangents' stage of the matcher arc; a T3 is otherwise one stack throughout.
+    """
+    tucker_cores, tt_cores = t3_broadcast_to_common_stack(*x)
+    match_types('t3_to_dense', x=((tucker_cores, tt_cores), T3), left_boundary=(left_boundary, T3_LEFT_BOUNDARY),
+                right_boundary=(right_boundary, T3_RIGHT_BOUNDARY))
     return t3_to_dense_chain(tucker_cores, tt_cores, left_boundary, right_boundary)
 
 
 def t3_to_dense_chain(
-        tucker_cores:   typ.Union[
-            typ.Sequence[NDArray],  # ragged:  len=d, elm_shape=stack_shape+(ni, Ni)
-            NDArray,                # uniform: shape=(d,)+stack_shape+(ni, Ni)
-        ],
-        tt_cores:       typ.Union[
-            typ.Sequence[NDArray],  # ragged:  len=d, elm_shape=stack_shape+(ri, ni, r(i+1))
-            NDArray,                # uniform: shape=(d,)+stack_shape+(ri, ni, r(i+1))
-        ],
-        left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(r0,) or stack_shape+(r0,)
-        right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(rd,) or stack_shape+(rd,)
-) -> NDArray:  # stack_shape+[(r0,)]+(N0,...,N(d-1))+[(rd,)]; a bracketed leg is present when open
+        tucker_cores:    typ.Union[typ.Sequence[NDArray], NDArray],               # ragged or uniform, len=d, elm_shape=C+(n[i], N[i])
+        tt_cores:        typ.Union[typ.Sequence[NDArray], NDArray],               # ragged or uniform, len=d, elm_shape=C+(r[i], n[i], r[i+1])
+        left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (r[0],) | C+(r[0],)
+        right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (r[d],) | C+(r[d],)
+) -> NDArray:                                                                     # shape=C+[(r[0],)]+(N[0],...,N[d-1])+[(r[d],)]
     """Chain-contract (Tucker-absorbed) TT cores into a dense tensor -- the representation-agnostic core
     of :py:func:`t3_to_dense`, with the same boundary arguments.
 
     Works on a ragged core tuple *or* a uniform supercore array: it only zips/indexes the cores and uses
     a leading ``'...'`` for the stack, so a supercore's leading mode axis is consumed by iteration just
     like a tuple. Callers handle the representation-specific pre/post steps (ragged: broadcast to a common
-    stack; uniform: mask, then static prefix-slice to the real shape).
+    stack; uniform: mask, then static prefix-slice to the real shape). On a uniform supercore every size is a
+    padded width, a closing vector's included.
     """
-    vs = tucker_cores[0].shape[:-2]  # stack_shape
+    s = match_types('t3_to_dense_chain', tucker_cores=(tucker_cores, 'ragged or uniform, len=d, elm_shape=C+(n[i], N[i])'),
+                    tt_cores=(tt_cores, TT_CHAIN), left_boundary=(left_boundary, T3_LEFT_BOUNDARY),
+                    right_boundary=(right_boundary, T3_RIGHT_BOUNDARY))
+    vs = s['C']
 
     big_tt_cores = t3_absorb_tucker_into_tt(tucker_cores, tt_cores)
 
@@ -94,9 +98,11 @@ def t3_to_dense_chain(
 
 
 def t3_to_vector(
-        x: typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores)
-) -> NDArray: # shape=(x_size,)
-    """Converts T3 to a 1D vector containing all of the core entries.
+        x:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # a T3's two sequences of cores, or any two of arrays
+) -> NDArray:                                                          # shape=(m,); m the number of entries
+    """The entries of every core in one vector: the Tucker cores, then the TT cores, each core flattened in C
+    order. It reads only that ``x`` is two sequences of arrays, so it serves for a tangent's or a corewise
+    vector's coordinates too.
     """
     xnp, _, _ = get_backend(False, tree_contains_jax(x))
 
@@ -110,20 +116,26 @@ def t3_to_vector(
 
 
 def t3_from_vector(
-        x_flat:       NDArray,                 # shape=(x_size,), all core entries flattened
-        shape:        typ.Sequence[int],       # len=d, the tensor mode sizes (N0,...,N(d-1))
-        tucker_ranks: typ.Sequence[int],       # len=d
-        tt_ranks:     typ.Sequence[int],       # len=d+1
-        stack_shape:  typ.Sequence[int] = (),  # leading batch axes
+        x_flat:        NDArray,                 # shape=(m,); the core entries, as t3_to_vector lays them out
+        shape:         typ.Sequence[int],       # value=(N[0],...,N[d-1])
+        tucker_ranks:  typ.Sequence[int],       # value=(n[0],...,n[d-1])
+        tt_ranks:      typ.Sequence[int],       # value=(r[0],...,r[d])
+        stack_shape:   typ.Sequence[int] = (),  # value=C
 ) -> typ.Tuple[
-    typ.Sequence[NDArray],  # tucker_cores. len=d, elm_shape=stack_shape+(ni,Ni)
-    typ.Sequence[NDArray],  # tt_cores.     len=d, elm_shape=stack_shape+(rLi,ni,rR(i+1))
+    typ.Tuple[NDArray, ...],  # tucker_cores: len=d, elm_shape=C+(n[i], N[i])
+    typ.Tuple[NDArray, ...],  # tt_cores:     len=d, elm_shape=C+(r[i], n[i], r[i+1])
 ]:
-    """Constructs a T3 from a 1D vector containing the core entries
+    """Constructs a T3 from a 1D vector containing the core entries, as :py:func:`t3_to_vector` lays them out.
+
+    The vector's first entries are read, as many as the cores have; entries beyond them are not read and give no
+    error (a known gap, shown in :doc:`/howdoi/outside_tools`).
     """
-    tucker_core_shapes, tt_core_shapes = t3_core_shapes(
-        shape, tucker_ranks, tt_ranks, stack_shape=stack_shape,
-    )
+    s = match_types('t3_from_vector', x_flat=(x_flat, 'shape=(m,)'), shape=(shape, MODE_SIZES),
+                    tucker_ranks=(tucker_ranks, TUCKER_RANKS), tt_ranks=(tt_ranks, TT_RANKS),
+                    stack_shape=(stack_shape, 'value=C'))
+    d, C, N, n, r = s['d'], s['C'], s['N'], s['n'], s['r']
+    tucker_core_shapes = [C + (n[i], N[i]) for i in range(d)]
+    tt_core_shapes = [C + (r[i], n[i], r[i + 1]) for i in range(d)]
 
     start = 0
     tucker_cores = []
@@ -144,14 +156,13 @@ def t3_from_vector(
 
 
 def t3_to_tensor_train(
-        x: typ.Tuple[
-            typ.Tuple[NDArray, ...],  # tucker_cores. len=d, elm_shape=stack_shape+(ni,Ni)
-            typ.Tuple[NDArray, ...],  # tt_cores.     len=d, elm_shape=stack_shape+(rLi,ni,rR(i+1))
-        ],
-) -> typ.Tuple[NDArray, ...]:  # tt_cores (Tucker absorbed). len=d, elm_shape=stack_shape+(rLi,Ni,rR(i+1))
+        x:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
+                                                                       #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
+) -> typ.Tuple[NDArray, ...]:                                          # len=d, elm_shape=C+(r[i], N[i], r[i+1])
     """Convert TuckerTensorTrain to tensor train by contracting Tucker bases with TT cores.
     """
-    use_jax = any([is_jax_ndarray(c) for c in x[0]]) or any([is_jax_ndarray(c) for c in x[1]])
+    s = match_types('t3_to_tensor_train', x=(x, T3))
+    use_jax = tree_contains_jax(x)
     xnp, _, _ = get_backend(False, use_jax)
 
     return tuple(
@@ -161,45 +172,41 @@ def t3_to_tensor_train(
 
 
 def t3_from_tensor_train(
-        tt_cores: typ.Sequence[NDArray],  # len=d, elm_shape=stack_shape+(rLi,Ni,rR(i+1))
+        tt_cores:  typ.Sequence[NDArray],  # len=d, elm_shape=C+(r[i], N[i], r[i+1])
 ) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # tucker_cores. len=d, identity bases, elm_shape=stack_shape+(Ni,Ni)
-    typ.Tuple[NDArray, ...],  # tt_cores.     len=d, elm_shape=stack_shape+(rLi,Ni,rR(i+1))
+    typ.Tuple[NDArray, ...],  # tucker_cores: len=d, elm_shape=C+(N[i], N[i]); identities
+    typ.Tuple[NDArray, ...],  # tt_cores:     len=d, elm_shape=C+(r[i], N[i], r[i+1])
 ]:
     """Convert tensor train into Tucker tensor train by using identity matrices for Tucker bases.
     """
-    use_jax = any(is_jax_ndarray(G) for G in tt_cores)
+    s = match_types('t3_from_tensor_train', tt_cores=(tt_cores, 'len=d, elm_shape=C+(r[i], N[i], r[i+1])'))
+    use_jax = tree_contains_jax(tt_cores)
     xnp, _, _ = get_backend(False, use_jax)
 
-    shape = tuple(G.shape[-2] for G in tt_cores)
-    stack_shape = tt_cores[0].shape[:-3]
-
     tucker_cores = tuple(
-        xnp.tensordot(xnp.ones(stack_shape), xnp.eye(N), axes=[(), ()]) for N in shape
+        xnp.tensordot(xnp.ones(s['C']), xnp.eye(N), axes=[(), ()]) for N in s['N']
     )
     return tucker_cores, tuple(tt_cores)
 
 
 def t3_from_canonical(
-        factors: typ.Sequence[NDArray],  # len=d, elm_shape=stack_shape+(canonical_rank,Ni)
+        factors:  typ.Sequence[NDArray],  # len=d, elm_shape=C+(k, N[i]); k the canonical rank
 ) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # tucker_cores. len=d, elm_shape=stack_shape+(canonical_rank,Ni)
-    typ.Tuple[NDArray, ...],  # tt_cores.     len=d, superdiagonal, elm_shape=stack_shape+(cr,cr,cr)
+    typ.Tuple[NDArray, ...],  # tucker_cores: len=d, elm_shape=C+(k, N[i])
+    typ.Tuple[NDArray, ...],  # tt_cores:     len=d, elm_shape=C+(k, k, k); superdiagonal
 ]:
     """Constructs Tucker tensor train from Canonical decomposition.
     """
-    use_jax = any([is_jax_ndarray(F) for F in factors])
+    s = match_types('t3_from_canonical', factors=(factors, 'len=d, elm_shape=C+(k, N[i])'))
+    use_jax = tree_contains_jax(factors)
     xnp, _, _ = get_backend(False, use_jax)
 
     #
-    shape = tuple(F.shape[-1] for F in factors)
-    n = factors[0].shape[-2] # canonical_rank
-    ss = factors[0].shape[:-2] # stack_shape
-
+    n = s['k']  # canonical_rank
     I = xnp.eye(n)
     I3 = xnp.einsum('ij,jk,ki->ijk', I, I, I) # 3D tensor with ones on the superdiagonal and zeros elsewhere
-    G = xnp.tensordot(xnp.ones(ss), I3, axes=[(),()])
+    G = xnp.tensordot(xnp.ones(s['C']), I3, axes=[(), ()])
 
-    tt_cores = tuple(G for _ in range(len(shape)))
+    tt_cores = tuple(G for _ in range(s['d']))
     tucker_cores = tuple(factors)
     return tucker_cores, tt_cores

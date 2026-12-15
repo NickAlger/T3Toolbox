@@ -125,8 +125,7 @@ except ValueError as e:
 ```
 
 ```text
-First and last TT-ranks inconsistent for concatenation.
-3 = x.tt_ranks[-1] != y.tt_ranks[0] = 1
+t3_concatenate: xx[0] and xx[1] do not meet at their seam: the last TT rank of xx[0] is 3 and the first TT rank of xx[1] is 1.
 ```
 
 ### Split and join again

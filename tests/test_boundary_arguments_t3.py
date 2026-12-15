@@ -387,8 +387,8 @@ class TestRaises(_Case):
             self.x.to_dense(left_boundary=np.ones(2))
         with self.assertRaises(ValueError):
             self.x.squash_tails(right_boundary=np.ones((5, 2)))         # a stack the T3 does not have
-        with self.assertRaises(ValueError):
-            self.x.norm(left_boundary='zeros')
+        with self.assertRaisesRegex(TypeError, r"left_boundary must be one of.*got 'zeros'"):
+            self.x.norm(left_boundary='zeros')                          # a string other than 'ones'
         with self.assertRaises(TypeError):
             self.x.to_dense(left_boundary=[1.0, 1.0, 1.0])
 

@@ -311,8 +311,7 @@ print(np.isclose(t3t.t3_weighted_norm(xs, ws)[1], t3t.t3_weighted_norm(x1, ws.un
 True
 ```
 
-Unstacked weights apply to every element of the stack. `is_consistent_with` asks for the exact
-stack, so it says `False` here although the operation runs:
+Unstacked weights apply to every element of the stack, and `is_consistent_with` says they fit:
 
 ```python
 w1 = ws.unstack()[1]
@@ -321,7 +320,7 @@ print(np.isclose(t3t.t3_weighted_norm(xs, w1)[0], t3t.t3_weighted_norm(xs.unstac
 ```
 
 ```text
-(2,) False
+(2,) True
 True
 ```
 

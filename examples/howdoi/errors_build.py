@@ -66,11 +66,8 @@ for tucker_ranks, tt_ranks in [((3, 5, 2), (3, 2, 1)), ((3, 5), (1, 3, 2, 1))]:
 for tucker_ranks, tt_ranks in [((3, 5, 2), (3, 2, 1)), ((1, 3, 2, 1), (3, 5, 2))]:
     try:
         t3t.TuckerTensorTrain.randn((10, 11, 12), tucker_ranks, tt_ranks)
-    except IndexError as e:
-        print('IndexError:', e)
-
-w = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5), (1, 3, 2, 1))  # a Tucker rank missing
-print(w.shape, w.ranks)
+    except ValueError as e:
+        print('ValueError:', e)
 
 for call in ['t3t.TuckerTensorTrain.randn((10, 11, 12), 3, (1, 3, 3, 1))',
              't3t.TuckerTensorTrain.randn((10, 11, 12), (3, 3, 3), (1, 3, 3, 1), stack_shape=4)']:

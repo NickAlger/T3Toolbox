@@ -161,7 +161,7 @@ class TestRaggedObjects(_Objects):
                      tt_ranks=((2, 7, 6), A.TT_RANKS))
         self.refused(ValueError, r'x.tucker_cores\[1\] and shape disagree on N\[1\]',
                      shape=((10, 99, 12), A.MODE_SIZES), x=(self.x.data, A.T3))
-        self.refused(TypeError, r'shape must be a tuple or a list of integers', shape=(10, A.MODE_SIZES))
+        self.refused(TypeError, r'shape must be a sequence of integers', shape=(10, A.MODE_SIZES))
 
     def test_boundaries_of_the_algebra(self):
         x, frame = (self.x.data, A.T3), (self.frame.data, A.FRAME)

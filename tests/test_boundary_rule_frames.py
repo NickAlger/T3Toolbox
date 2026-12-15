@@ -394,9 +394,10 @@ class _Rule(_Layer):
         p = self.base_point(_point((4, 5, 6), (2, 3, 2), (2, 3, 2, 3)), OPEN)
         q = self.base_point(_point((4, 5, 6), (2, 3, 2), (3, 3, 2, 3)), OPEN)      # a left leg of another size
         v = self.tangent(q.frame)
-        with self.assertRaisesRegex(ValueError, 'agree'):
+        refused = 'agree' if self.uniform else r'^tt_zipper_left_to_right: left_boundary'
+        with self.assertRaisesRegex(ValueError, refused):
             t3m.MANIFOLD.transport(v, p.frame, **OPEN)
-        with self.assertRaisesRegex(ValueError, 'agree'):
+        with self.assertRaisesRegex(ValueError, refused):
             t3m.MANIFOLD.project_ambient(p.frame, self.T3(_point((4, 5, 6), (2, 3, 2), (3, 3, 2, 3)), p.frame), **OPEN)
         if not self.uniform:
             with self.assertRaisesRegex(ValueError, 'must end in'):

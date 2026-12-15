@@ -295,8 +295,13 @@ class TestBodies(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r'^f: tt_ranks and shape disagree on d'):
             match_types('f', shape=((4, 5, 6), 'value=(N[0],...,N[d-1])'),
                         tt_ranks=((1, 2, 3), 'value=(r[0],...,r[d])'))
+        s = match_types('f', a=(range(4, 7), 'value=(N[0],...,N[d-1])'), b=(np.array([3, 1]), 'value=C'),
+                        c=((np.int64(2), 5), 'value=(p, q)'))
+        self.assertEqual((s['N'], s['C'], s['p'], s['q']), ((4, 5, 6), (3, 1), 2, 5))  # any sequence of integers
+        self.assertTrue(all(type(n) is int for n in s['N'] + s['C']))
         for value, kind in ((7, TypeError), ((4, 2.0), TypeError), ((4, True), TypeError), ((4, -1), ValueError),
-                            (zeros(2, dtype=float), TypeError), (None, TypeError)):
+                            (zeros(2, dtype=float), TypeError), (None, TypeError), ('ab', TypeError),
+                            (np.zeros((2, 2), dtype=int), TypeError)):
             with self.subTest(value=repr(value)):
                 with self.assertRaisesRegex(kind, r'^f: stack_shape '):
                     match_types('f', stack_shape=(value, 'value=C'))
@@ -306,7 +311,7 @@ class TestBodies(unittest.TestCase):
         self.assertEqual(dict(s.sizes), {'d': 2, 'r': (2, 3, 4), 'n': (8, 9)})
         with self.assertRaisesRegex(ValueError, r'^f: shapes\[1\] and shapes\[0\] disagree on r\[1\]'):
             match_types('f', shapes=([(2, 8, 3), (5, 9, 4)], 'len=d, elm_value=(r[i], n[i], r[i+1])'))
-        with self.assertRaisesRegex(TypeError, r'^f: shapes\[1\] must be a tuple or a list of integers'):
+        with self.assertRaisesRegex(TypeError, r'^f: shapes\[1\] must be a sequence of integers'):
             match_types('f', shapes=([(2, 8, 3), zeros(3, 9, 4)], 'len=d, elm_value=(r[i], n[i], r[i+1])'))
 
     def test_a_sequence_of_anything(self):

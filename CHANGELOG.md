@@ -26,6 +26,31 @@ All notable changes to T3Toolbox are documented here. The format follows
   `damped_pseudo_inverse` or `filtered_reciprocal` with more axes than the matrices' stack. A damping is a number,
   or has the shape of the trailing part of that stack, where an axis of size 1 is the same damping along it.
   `right_svd` and `up_svd` were documented without a stack and always took one; their comments now say so.
+- **The chain and T3 functions of the backend parse their arguments.** The functions of
+  `backend/algebra/tt_operations.py`, `tt_orthogonalization.py`, `t3_constructors.py`, `t3_conversions.py` and
+  `t3_operations.py` (all but `t3_to_vector`, `t3_broadcast_to_common_stack` and the boundary helpers) now read
+  their arguments with `match_types` and refuse a wrong one with an error that names the function and the
+  argument. What used to pass and is now refused, each because it is not the object the function is about:
+  rank and size sequences of the wrong length (`t3_zeros`, `t3_corewise_randn`, so `TuckerTensorTrain.randn`,
+  `t3_core_shapes`, `t3_from_vector`, `tt_change_core_shapes`, `tucker_change_core_shapes`), where a shorter
+  sequence silently dropped modes and a longer one was ignored; a T3 whose Tucker and TT cores differ in number,
+  in their ranks or in their stack (`t3_to_dense` and `t3_to_tensor_train` silently dropped modes; `t3_to_dense`
+  still takes cores whose stacks broadcast to one, and broadcasts them first); TT cores whose neighbouring ranks
+  differ (`t3_from_tensor_train`, `tt_change_core_shapes`, the zippers, the orthogonalizations);
+  canonical factors of different ranks (`t3_from_canonical`); Tucker and TT cores of different forms
+  (`t3_absorb_tucker_into_tt`); segments with different stacks (`t3_concatenate`); two weight tuples of different
+  lengths (`t3_concatenate_weights`, `t3_kronecker_weights`) or stacks (`t3_concatenate_weights`, and
+  `t3_kronecker_weights` for two different stacks; one operand's weights with no stack are taken, as before);
+  weights whose stack is neither the T3's nor empty (`t3_absorb_weights`, which used to broadcast them); in the
+  zippers, chain `B` with a stack that chain `A` does not end with, and two direction chains with different
+  stacks. `TuckerTensorTrain.stack` of T3s with different ranks now names the first rank that differs, where numpy
+  raised its own error. A boundary string other than `'ones'` is a `TypeError` in these functions (it was a
+  `ValueError`). Newly accepted: a closing vector with the stack `C` in the zippers when chain `A` carries a stack
+  `K` in front of it; `t3_weights_consistent` is `True`
+  for weights with no stack, as `t3_absorb_weights` takes them. Sizes may be any sequence of integers: a tuple, a
+  list, a `range`, a numpy or concrete jax integer array (`match_types`'s `value=` patterns; a traced value is
+  refused, saying so). The tangent zippers take their `zippers` as the zipper returns them, a tuple, beside uniform
+  chains too.
 
 ### Fixed
 
