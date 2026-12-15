@@ -321,3 +321,11 @@ Checked on the same day over the public functions of `backend/algebra`, by param
 tangents take the object whole, chain functions take the TT cores alone; the one library call found with an empty
 half is `manifold.py:735`, `t3_sharing_residual((tucker, ()), ...)`. Asked: should that function take the Tucker
 factors alone. Not checked: the sampling and optimization folders, and the frontend.
+
+**Settled: the sharing residual takes the Tucker factors alone (2026-12-15).** "Yes, this is probably right. Although we
+do not support it, this could be useful independently for tying tucker factors when a different type of tensor
+network is in the center instead of a tt": a plain Tucker decomposition with shared factors, or a tree Tucker network
+whose outermost cores are basis matrices that may be shared. No plan to support these soon; "the conceptual existence
+of such extensions argues for treating it this way." For `t3_sharing_residual`, `t3_tucker_factors_shared` and their
+uniform twins; done in B4d (the twins may wait for B5). The same reasoning is worth applying to the tying function:
+to be put to him, not decided.

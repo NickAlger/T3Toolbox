@@ -87,7 +87,13 @@ a gauge needs each leg open or of size 1.
     their own independent unit, and it would be inappropriate for tt-based operations to require passing tucker
     cores." The Tucker factors are another such unit.
   - A caller that passes a pair with an empty half is a sign that the function is about the piece. Report it; do not
-    change the signature on your own (known: `manifold.py:735` passes `(tucker, ())` to `t3_sharing_residual`).
+    change the signature on your own.
+  - **One signature does change, in B4d, by his decision:** `t3_sharing_residual` and `t3_tucker_factors_shared` take the
+    Tucker factors alone, not a T3 (`manifold.py:735` passes `(tucker, ())` today). His reason: Tucker factors may be
+    shared around a center that is not a TT, so the function belongs to the factors. Their callers are in
+    `tucker_tensor_train.py`, `fitting.py`, `manifold.py`. The uniform twins read masks with the factors: change them
+    too if the same form is natural there, otherwise leave them to B5 and say why. Whether the names still fit is his:
+    propose, do not rename. `CHANGELOG.md` says what changed.
 - A tangent stack of size 1 beside a larger one, on two tangents, is refused: size 1 stands for a larger size only
   where the pattern marks it.
 - `tv_to_dense` (B4b) builds all `2d` terms before summing them. Since `fv_to_t3` promotes each term to `K+C`, under
