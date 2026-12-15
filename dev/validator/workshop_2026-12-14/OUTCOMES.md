@@ -282,3 +282,19 @@ that are not intended for the user."
   (a user closing a boundary has one case, and most of the function is validation, done at the seam anyway).
 - Of the 90 backend functions that neither the user docs nor the frontend name (the engine's steps aside), reading
   each one's purpose puts about 22 as plumbing; most of the rest are mathematics.
+
+**Settled (2026-12-15): three classes, not two.**
+
+1. **Mathematics**: public. An input is judged by what it means.
+2. **Tools for our conventions, where a user meets them**: public, and "arguably the most important tools for the user,
+   since they can't lean on the mathematical meaning to figure out what to do." His examples: the `check_*` functions
+   of `packing.py`; `partition_static`, `rebuild_static`. An input is judged by what a user could bring to it.
+3. **Plumbing**: serves our conventions where a user never meets them. An input is judged by what the library passes.
+
+"I agree with all of the plumbing calls in the table": in `common.py` `xcat`, `xappend`, `xprepend`, `ragged_scan`,
+`numpy_scan`, `ragged_map`, `numpy_map`, `items_are_uniform`, `readonly_mask_copies`, `require_pads_cover`;
+`tt_boundary_is_open`, `tt_boundary_vector`, `ut3_boundary_vector`; `require_open_or_size_one`,
+`tt_require_open_or_size_one`, `require_left_orthogonality_kept`, `require_unstacked_for_regularizer`;
+`normalize_max_ranks`, `tree_depth`, `get_first_leaf`, `trees_have_same_structure`, `tree_depth_of_tree_over_leaf`.
+The sharing-label converters were in doubt and stay public. Read one function at a time; in doubt, public. Still to
+settle: how plumbing is marked.
