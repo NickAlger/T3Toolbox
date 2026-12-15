@@ -58,17 +58,18 @@ stages land; it is not a log._
 - **B3 is under way** (`B3_BRIEF.md`), in three parts, one implementer each, each committed before the next:
   B3a (`tt_operations`, `tt_orthogonalization`, `t3_constructors`, `t3_conversions`, `t3_operations`, `stacking`),
   B3b (`t3_linalg`, `t3_orthogonalization`, `t3_svd`, `ranks`, `sharing`), B3c (`tucker_tensor_train.py`, ending
-  with the whole gate). **B3a is built and UNCOMMITTED in the working tree** (16 files and the new
-  `tests/backend/test_chain_and_t3_arguments.py`): 32 functions parse; ratchet 1079 to 1029; the findings list
+  with the whole gate). **B3a is built** (`e1a91a2b`, reviewed, the review's fixes in; CI on that commit to be looked at, since the
+  fixes were checked by targeted tests only). **B3b was launched on 2026-12-15** on the same brief; when it
+  reports: nearest tests, a reviewer if bodies were restructured, commit, push, then B3c. B3a in short: 32 functions parse; ratchet 1079 to 1029; the findings list
   636 to 599; its gate and the whole suite under test mode passed; three how-do-I pages and the changelog
-  changed. A reviewer is reading the diff (numbers changed by accident; valid inputs refused). Next: act on the
-  review through the B3a implementer, commit as one change, push, then launch B3b the same way.
-  For the check-in after B3c, from B3a's report: the class (iv) refusals (wrong-length ranks and shapes; a T3
+  changed.   For the check-in after B3c, from B3a's report: the class (iv) refusals (wrong-length ranks and shapes; a T3
   whose cores differ in number or rank; segments, weights, zipper chains with stacks that do not fit); left
   accepted (class (iii)): `t3_to_dense` with per-core stacks (its caller is `tv_to_dense`), the mixed tuple and
   supercore zipper path (B5), `t3_from_vector` with a longer vector (a docs page shows it as a known gap);
   newly accepted (class (i)): a zipper closing vector with stack `C` beside chain A at `K+C`, unstacked weights
-  in `t3_weights_consistent`; a boundary string other than `'ones'` now raises `TypeError`, not `ValueError`;
+  in `t3_weights_consistent` (the uniform twin still says `False` until B5; `docs/howdoi/weights.md` shows both), sizes as any
+  integer sequence, one unstacked operand in `t3_kronecker_weights`; the zippers take the extra stack `K` only on
+  chain A; a boundary string other than `'ones'` now raises `TypeError`, not `ValueError`;
   `require_open_or_size_one` exists in `tt_operations.py` with no caller yet; what the language could not say:
   a stack per core, a size that depends on a tag, a length `d-1`. After B3c: a check-in with the maintainer (a brief as
   the `briefing` skill describes: what a user sees differently, every newly refused input, the class (iii) list).
