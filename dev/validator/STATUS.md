@@ -26,9 +26,15 @@ stages land; it is not a log._
   two examples are changed (B6); **comments spell their shapes out, a frame included: no naming of a declared
   pattern in a comment**; test mode becomes a CI leg against a committed list of findings, built with the first
   converted slice; a short report per slice and one check-in after B3.
-- **B1 is under way** (2026-12-15): one implementer on `B1_BRIEF.md` (`contract` and `jet_contract` exact). It
-  does not commit; when it reports, rerun its light checks, have a reviewer read the diff (a behaviour change in
-  an interpreter), commit, push. B2 starts when B1 is committed (they share the folder `backend/base/` and the suite runs).
+- **B1 is built and under review** (2026-12-15): `contract` and `jet_contract` exact, `~` on a group
+  (`B1_BRIEF.md`). The implementer's work is UNCOMMITTED in the working tree (11 files: `contractions.py`,
+  `sampling_steps.py` with 42 strings marked `~W`, `padded_frames.py`, tests, three docs pages, `CHANGELOG.md`);
+  its whole gate passed. A reviewer is reading the diff. Next: act on the review (send fixes to the same
+  implementer), rerun the nearest tests, commit as one change, push. To tell the maintainer in the slice report:
+  one slot of `H_tilde_step` is marked although in the probe kind it holds the full `xi_tilde` (the alternative is
+  a separate step for apply and entries); the sentence proposed for the project guide's paragraph on `contract`
+  ("Its sizes are exact: a size of 1 against another size raises, unless the string marks that operand's group
+  with `~`, which is written only where the operand really is the same for every element of the group").
 - **Then: the rest of Part B**, B2 (`backend/base/`) first. The briefs
   for A2 to A4 (`A2_BRIEF.md` and so on) are the model for a slice's brief; `PLAN.md` section 6 says when a slice
   is done and section 7 how one function is converted.
