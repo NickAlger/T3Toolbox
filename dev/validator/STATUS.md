@@ -81,7 +81,11 @@ stages land; it is not a log._
   care in their messages, and are named on no user page today. **B4 is under way** (`B4_BRIEF.md`, four parts):
   **B4a is built** (`272d32c1`, reviewed; look at CI on it). **The items between B4a and B4b are done**
   (`786980d9`: scaling and shifting by one number per stack element, which fixed a silent wrong answer; `ac29136d`:
-  plumbing out of `__all__`, `xcat` joins cores of one kind). **B4b (`tv_operations`) was launched on 2026-12-15**: when
+  plumbing out of `__all__`, `xcat` joins cores of one kind). **The annotations weakened by B3 and B4a are repaired** on
+  the branch `matcher-arc-annotations` (pushed for CI), with a check of annotations against comments: cherry-pick it
+  onto `matcher-arc` once B4b is committed, run the check on `tv_operations.py`, then delete the branch and its
+  worktree. Asked, not answered: a second type variable for inputs that take both layers, any sequence or one array
+  (proposed name `RaggedOrUniform`), in place of the long unions. **B4b (`tv_operations`) was launched on 2026-12-15**: when
   it reports, nearest tests, a reviewer, commit, push, CI, then B4c (`padded_frames`), then B4d (the frontend, with the
   sharing functions' new signatures and names). For B5: `ut3_scale` parses only its Tucker supercore and `s`, because a
   signature comment cannot state a tuple of parts of different sorts (a uniform T3's `.data`); B5 has to settle how
