@@ -83,11 +83,14 @@ stages land; it is not a log._
   the uniform `ux * s` take it too, and their docstrings say that `s` lines up with the stack axes. For B5 and B6: the tools
   that help a user with our conventions (`check_*`, `partition_static`, `rebuild_static`) are public, need the most
   care in their messages, and are named on no user page today. **B4 is under way** (`B4_BRIEF.md`, four parts):
-  **B4a is built and UNCOMMITTED in the working tree** (2026-12-15): 30 functions of `fv_operations`,
+  **B4a is built** (`272d32c1`, reviewed; look at CI on it). **The items between B4a and B4b were given to one
+  implementer on 2026-12-15** (scaling by one number per stack element; plumbing out of `__all__`; `xcat`): it does not
+  commit; when it reports, nearest tests, commit, push, CI, then B4b. B4a in short: 30 functions of `fv_operations`,
   `fv_conversions` and the `fv_*` of `sharing` parse; `fv_to_t3` returns an honest T3 at `K+C` and `t3_to_dense`
   requires one stack (`t3_broadcast_to_common_stack` removed); 3,448 calls compared with the old code; ratchet 916 to
-  893; findings 496 to 490. A reviewer is reading the diff; then commit, push, CI, the items between B4a and B4b,
-  then B4b. To read in its report when judging: three findings were ADDED for the predicate `fv_weights_consistent`
+  893; findings 496 to 490. Four refusals its review found and I kept, to tell the maintainer at the check-in (told in the
+  conversation too): half of a pair of coordinates, a frame without a store, a tangent stack of size 1 beside a larger
+  one in `fv_weighted_inner`, weights on a trailing part of the other's stack in `fv_kronecker_weights`. Also: three findings were ADDED for the predicate `fv_weights_consistent`
   (it answers `False` for misfit weights; `t3_weights_consistent` has the same entry); `fv_lift_factors` keeps a
   `who=`; `curvature_damping` is unparsed; docs prose changed in `docs/batching_and_stacking.md` section 5 and the
   glossary entry "heterogeneous stack" (for the maintainer's review at the next check-in).
