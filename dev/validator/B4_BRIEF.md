@@ -88,12 +88,20 @@ a gauge needs each leg open or of size 1.
     cores." The Tucker factors are another such unit.
   - A caller that passes a pair with an empty half is a sign that the function is about the piece. Report it; do not
     change the signature on your own.
-  - **One signature does change, in B4d, by his decision:** `t3_sharing_residual` and `t3_tucker_factors_shared` take the
-    Tucker factors alone, not a T3 (`manifold.py:735` passes `(tucker, ())` today). His reason: Tucker factors may be
-    shared around a center that is not a TT, so the function belongs to the factors. Their callers are in
-    `tucker_tensor_train.py`, `fitting.py`, `manifold.py`. The uniform twins read masks with the factors: change them
-    too if the same form is natural there, otherwise leave them to B5 and say why. Whether the names still fit is his:
-    propose, do not rename. `CHANGELOG.md` says what changed.
+  - **Three signatures do change, in B4d, by his decision, and their names with them.** They take the Tucker factors
+    alone, not a T3, because factors may be shared around a center that is not a TT (a plain Tucker decomposition, a
+    tree Tucker network):
+
+    | Today | Becomes |
+    |---|---|
+    | `t3_sharing_residual(x, sharing)` | `tucker_sharing_residual(tucker_factors, sharing)` |
+    | `t3_tucker_factors_shared(x, sharing, ...)` | `tucker_factors_shared(tucker_factors, sharing, ...)` |
+    | `t3_tie_tucker_factors(x, sharing)`, returns a T3 | `tucker_tie_factors(tucker_factors, sharing)`, returns the tied factors; a T3's caller keeps its TT cores |
+
+    Callers are in `tucker_tensor_train.py`, `fitting.py`, `manifold.py` (line 735 passes `(tucker, ())` today), and
+    wherever a grep finds them, docs and how-do-I pages included. No alias is kept for the old names; `CHANGELOG.md`
+    gives old and new. Read `docs/contributor/refactoring_methodology.md` first. The uniform twins read masks with the
+    factors: if the same form is natural there, propose it with names and leave the change to B5.
 - A tangent stack of size 1 beside a larger one, on two tangents, is refused: size 1 stands for a larger size only
   where the pattern marks it.
 - `tv_to_dense` (B4b) builds all `2d` terms before summing them. Since `fv_to_t3` promotes each term to `K+C`, under

@@ -327,5 +327,9 @@ do not support it, this could be useful independently for tying tucker factors w
 network is in the center instead of a tt": a plain Tucker decomposition with shared factors, or a tree Tucker network
 whose outermost cores are basis matrices that may be shared. No plan to support these soon; "the conceptual existence
 of such extensions argues for treating it this way." For `t3_sharing_residual`, `t3_tucker_factors_shared` and their
-uniform twins; done in B4d (the twins may wait for B5). The same reasoning is worth applying to the tying function:
-to be put to him, not decided.
+uniform twins; done in B4d (the twins may wait for B5). **The tying function
+too** ("Yes, good idea"): `t3_tie_tucker_factors` takes the factors and returns the tied factors. **And the names
+change with the signatures** ("Yes, please rename as recommended"), after `tucker_change_core_shapes`:
+`t3_sharing_residual` to `tucker_sharing_residual` (the name he was shown); following it, `t3_tucker_factors_shared` to
+`tucker_factors_shared` and `t3_tie_tucker_factors` to `tucker_tie_factors` (told to him in the same conversation). The
+uniform twins' names are proposed to him when they change.
