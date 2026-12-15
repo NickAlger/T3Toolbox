@@ -65,8 +65,16 @@ stages land; it is not a log._
   (2026-12-15): continue, costs acceptable, reviewer as I see fit; keep refusing a damping with more axes; refuse
   `x + ux` (principle: ragged with ragged, uniform with uniform, mixed is an error that says how to convert);
   refuse a vector of the wrong length in `t3_from_vector`; on the uniform layer weights must be stacked (a lean);
-  `xcat` and the home of the sentence on exact sizes were put back to him. **B4 is NOT started: he asked for a
-  short pause to think through examples of stacks within one object (question 2) first.** Earlier state:
+  `xcat` and the home of the sentence on exact sizes were put back to him. **Question 2 is settled** (OUTCOMES, "Check-in 3, continued"): within one object
+  every part carries the object's stacks exactly; an extra leading stack by design is named (`K+C` over `C`);
+  `fv_to_t3` promotes every core to `K+C` so that a term of a tangent is an honest T3, and `t3_to_dense`
+  requires one stack (both done in B4); `xcat` may refuse strings; the sentence on exact sizes stays in
+  `docs/grouped_contractions.md` and does not go in `CLAUDE.md`. **Running on 2026-12-15:** (1) a small
+  implementer applying three rulings (ragged with uniform refused with a message that says how to convert;
+  `t3_from_vector` refuses a wrong length; `xcat` refuses strings): it does not commit; when it reports, nearest
+  tests, commit, push. (2) a read-only survey of how the weights for fitting are handled (his caveat to the
+  rule: either broadcast over the modes or full over the modes; is mixing used or meaningful?): its answer goes
+  to him, and decides the weight patterns of B6. **Then B4**, whose brief is still to be written. Earlier state:
   B4 waited for his answer to question 1 (Part B is past its estimate: B1 to B3 used 3.2 million agent tokens, the arc 7.2 million, and
   B4 to B8 look like 6 to 8 million more). The other seven are applied when answered: refusals of different
   stacks within one object (2), a damping with more axes (3), `xcat` and strings (4), `x + ux` (5),
