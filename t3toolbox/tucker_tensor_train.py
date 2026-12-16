@@ -5428,7 +5428,11 @@ class T3Weights(common.ExplicitEquality):
                 Spec(name='tucker_weights', len='d',   elm_shape='C+(n_other[i],)'),
                 Spec(name='tt_weights',     len='d+1', elm_shape='C+(r_other[i],)')
             ],
-    ) -> 'T3Weights':
+    ) -> Annotated[
+        'T3Weights',
+        Spec(name='tucker_weights', len='d',   elm_shape='C+(n[i]+n_other[i],)'),
+        Spec(name='tt_weights',     len='d+1', elm_shape='C+(r[i]+r_other[i],)')
+    ]:
         """Per-edge concatenation with ``other`` -- the ``+`` / direct-sum combine (ranks add)."""
         match_types(T3Weights.concatenate, locals())
         return T3Weights(*ragged_operations.t3_concatenate_weights(self.data, other.data))

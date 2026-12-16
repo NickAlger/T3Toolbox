@@ -66,7 +66,7 @@ import typing as typ
 
 import t3toolbox.backend.base.common as common
 from t3toolbox.backend.base.type_patterns import (BOND_FAMILIES, BOUNDARY_ARGUMENTS, MODE_FAMILIES, SPACES, Given, Group,
-                                                  Leaf, Spec, _annotation_choices, _specs, type_pattern)
+                                                  Leaf, Spec, _annotation_choices, _class_fields, _specs, type_pattern)
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FAMILIES = sorted(MODE_FAMILIES + BOND_FAMILIES, key=len, reverse=True)       # longest first: rL before r
@@ -240,7 +240,7 @@ def read_source(file: str, source: str) -> typ.List[Comment]:
     module = module[:-len('.__init__')] if module.endswith('.__init__') else module
     comments, out = _comment_lines(source), []
     for node, function, nested, targets in _signatures(ast.parse(source), comments):
-        annotated = annotated_targets(node)
+        annotated = {**_annotated_self(module, node, function, nested), **annotated_targets(node)}
         for target, annotation in annotated.items():
             out.append(from_annotation(Comment(file, module, function, nested, annotation.lineno, target,
                                                ast.unparse(annotation), 'words'), annotation))
@@ -249,6 +249,20 @@ def read_source(file: str, source: str) -> typ.List[Comment]:
         for target, line, text in targets:
             out.append(classify(Comment(file, module, function, nested, line, target, text, 'words'), stack_word))
     return out
+
+
+def _annotated_self(module: str, node, function: str, nested: bool) -> typ.Dict[str, ast.AST]:
+    """``self`` of a method whose return states a pattern, as an object of its class, where the class states its types on
+    its fields: the return's letters are then those of ``self`` (``match_types`` reads it so too)."""
+    parameters = _parameters(node)
+    if nested or function.count('.') != 1 or not parameters or parameters[0].arg != 'self' or parameters[0].annotation \
+            or not any(_annotated_elements(node.returns, '->')):
+        return {}
+    try:
+        cls = getattr(importlib.import_module(module), function.split('.')[0], None)
+    except ImportError:                              # a source made in a test
+        return {}
+    return {'self': ast.copy_location(ast.Constant(cls.__name__), node)} if isinstance(cls, type) and _class_fields(cls) else {}
 
 
 def from_annotation(comment: Comment, annotation: ast.AST) -> Comment:

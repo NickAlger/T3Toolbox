@@ -583,7 +583,7 @@ def call_against_comment(
     that claims a shape and is not parsed has the key ``module:function parameter: not parsed``."""
     by_function = collections.defaultdict(dict)
     for c in comments:
-        if not c.target.startswith('->'):
+        if not c.target.startswith('->') and c.target != 'self':            # self is read from its class: no comment
             by_function[(c.file, c.function)][c.target] = c
     counts, findings = collections.Counter(), []
     files = sorted({c.file for c in comments})
@@ -766,6 +766,8 @@ def annotation_against_comment(
     each comment read as a pattern against its annotation. A finding's key is ``module:function target: what``."""
     by_function = collections.defaultdict(list)
     for c in comments:
+        if c.target == 'self':                       # read from its class: no comment, no annotation
+            continue
         if c.cls == 'read':
             by_function[(c.file, c.function)].append(c)
     counts, findings, listed = collections.Counter(), [], set(listed)

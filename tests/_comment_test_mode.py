@@ -251,7 +251,7 @@ def _before(spec: _Spec, args, kwargs):
     given = {name: values[name] for name in spec.guards if type(values.get(name)) is bool}
     if isinstance(values.get('order'), (tuple, list)) and all(type(n) is int for n in values['order']):
         given['F'] = tuple(n + 1 for n in values['order'])
-    used = {name: c for name, c in spec.inputs.items() if name in passed and name not in ('self', 'cls')
+    used = {name: c for name, c in spec.inputs.items() if name in passed and name != 'cls'
             and spec.signature.parameters[name].kind not in (inspect.Parameter.VAR_POSITIONAL,
                                                              inspect.Parameter.VAR_KEYWORD)
             and not _passed_over(spec, name, passed[name])}

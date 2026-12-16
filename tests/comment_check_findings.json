@@ -79,6 +79,7 @@
   "t3toolbox.backend.sampling.apply:tv_apply_transpose": "to correct in Part B: the boundary vectors close the frame's legs rL[0], rR[d], written r[0], r[d]",
   "t3toolbox.backend.sampling.entries:tv_entries_transpose": "to correct in Part B: the boundary vectors close the frame's legs rL[0], rR[d], written r[0], r[d]",
   "t3toolbox.backend.sampling.probing:tv_probe_transpose": "to correct in Part B: the boundary vectors close the frame's legs rL[0], rR[d], written r[0], r[d]",
+  "t3toolbox.tangent_vectors:T3Frame.minimal_ranks": "intended: new ranks, the minimal ones, as ranks.compute_minimal_ranks; the language has no min",
   "t3toolbox.tucker_tensor_train:TuckerTensorTrain.continuation_ranks": "intended: new ranks, as compute_continuation_ranks; the language has no arithmetic",
   "t3toolbox.tucker_tensor_train:TuckerTensorTrain.get_minimal_ranks": "intended: new ranks, the minimal ones, as ranks.compute_minimal_ranks; the language has no min",
   "t3toolbox.tucker_tensor_train:TuckerTensorTrain.minimal_ranks": "intended: new ranks, the minimal ones, as ranks.compute_minimal_ranks; the language has no min",
