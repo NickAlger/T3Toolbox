@@ -252,8 +252,8 @@ ValueError: TuckerTensorTrain: tt_cores[1] and tt_cores[0] disagree on r[1].
 ### End cores with two axes
 
 Some libraries store the first and last TT cores as matrices, dropping the boundary axis of size
-1. The message reads the stack `C` off each core, the axes before the core's own; a TT core of two
-axes leaves `C` with `-1` axes, one axis short. Add it back:
+1. The message says how many axes such a core has and how many its pattern needs. Add the axis
+back:
 
 ```python
 first, last = tt_cores[0][0], tt_cores[2][..., 0]  # shapes (3, 3) and (2, 2)
@@ -267,9 +267,7 @@ print(y.tt_ranks, y.allclose(x))
 ```
 
 ```text
-ValueError: TuckerTensorTrain: tt_cores[0] and tucker_cores[0] disagree on the number of axes of C.
-    tt_cores[0]      has shape (3, 3)   so the number of axes of C = -1   [len=d, elm_shape=C+(r[i], n[i], r[i+1])]
-    tucker_cores[0]  has shape (3, 10)  so the number of axes of C = 0   [len=d, elm_shape=C+(n[i], N[i])]
+ValueError: TuckerTensorTrain: tt_cores[0] has shape (3, 3): 2 axes, where its pattern needs 3: C has 0 axes (from tucker_cores)  [len=d, elm_shape=C+(r[i], n[i], r[i+1])]
 (1, 3, 2, 1) True
 ```
 
@@ -299,9 +297,7 @@ ValueError: TuckerTensorTrain: tt_cores and tucker_cores disagree on d.
 ValueError: TuckerTensorTrain: tucker_cores[1] and tucker_cores[0] disagree on the number of axes of C.
     tucker_cores[1]  has shape (5, 11)     so the number of axes of C = 0   [len=d, elm_shape=C+(n[i], N[i])]
     tucker_cores[0]  has shape (4, 3, 10)  so the number of axes of C = 1   [len=d, elm_shape=C+(n[i], N[i])]
-ValueError: TuckerTensorTrain: tt_cores[0] and tucker_cores[0] disagree on the number of axes of C.
-    tt_cores[0]      has shape (3, 10)    so the number of axes of C = -1   [len=d, elm_shape=C+(r[i], n[i], r[i+1])]
-    tucker_cores[0]  has shape (1, 3, 3)  so the number of axes of C = 1   [len=d, elm_shape=C+(n[i], N[i])]
+ValueError: TuckerTensorTrain: tt_cores[0] has shape (3, 10): 2 axes, where its pattern needs 4: C has 1 axis (from tucker_cores)  [len=d, elm_shape=C+(r[i], n[i], r[i+1])]
     The call fits with tucker_cores and tt_cores exchanged. Were they given in the other order?
 ```
 
