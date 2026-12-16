@@ -7,16 +7,24 @@ arrays made here: no library object is used, and every expected value is written
 What is covered: reading a pattern (each part, each body, the canonical text, every declaration error); each body
 accepted and refused; tags and guards; alternatives; the numbers of axes (an extra leading stack, an unsplit
 block, ``~``); the uniform form and its pads; the result record; the messages (the function's and the argument's
-names, not the sentences); the cache. The named patterns of the library's objects are in
-``tests/test_type_patterns_named.py``; ``jit`` and ``vmap`` in ``tests/test_dispatch.py``.
+names, not the sentences); the cache; the patterns in a signature's annotations (``Spec``, ``signature_patterns``,
+``match_types(f, locals())``), with ``jit`` and ``vmap``. The named patterns of the library's objects are in
+``tests/test_type_patterns_named.py``; ``jit`` and ``vmap`` of a call that states them in ``tests/test_dispatch.py``.
 """
+import copy
+import functools
+import gc
+import pickle
 import types
+import typing as typ
 import unittest
+import weakref
+from typing import Annotated
 
 import numpy as np
 
 import t3toolbox.backend.base.type_patterns as tp
-from t3toolbox.backend.base.type_patterns import match_types, type_pattern, tuple_pattern
+from t3toolbox.backend.base.type_patterns import Spec, match_types, signature_patterns, type_pattern, tuple_pattern
 
 
 def zeros(*shape, dtype=float):
@@ -979,6 +987,282 @@ class TestTheCache(unittest.TestCase):
         tp._CACHE.clear()
         s = match_types('f', labels=([object(), object()], 'len=d'))
         self.assertEqual((s['d'], len(tp._CACHE)), (2, 0))
+
+
+Array = np.ndarray
+Either = typ.TypeVar('Either', typ.Tuple[np.ndarray, ...], np.ndarray)
+
+
+class TestSpec(unittest.TestCase):
+    """``Spec``: what it refuses when it is made, and that it is plain data."""
+
+    def test_what_does_not_go_together_is_refused_when_it_is_made(self):
+        for fields, says in (
+                (dict(elm_shape='C+(a,)'), "len='d'"),
+                (dict(elm_value='(a,)'), "len='d'"),
+                (dict(shape='C+(a,)', len='d'), "elm_shape='...'"),
+                (dict(value='(a,)', len='d'), "elm_value='...'"),
+                (dict(shape='C', value='C'), 'shape and value do not go together'),
+                (dict(shape='C', len='d', elm_shape='C'), 'shape and elm_shape do not go together'),
+                (dict(), 'states no shape'),
+                (dict(name='x', space='X', note='words'), 'states no shape'),
+                (dict(shape='C', tags='uniform'), 'tags is'),                       # the Python type says the form
+                (dict(shape='C', tags='bool int'), 'contradict'),
+                (dict(shape='C', tags='complex'), 'tags is'),
+                (dict(shape='C', space='Q'), 'the space is not one of'),
+                (dict(len=3), 'each field is a string')):
+            with self.subTest(fields=repr(fields)):
+                with self.assertRaises(SyntaxError) as caught:
+                    Spec(**fields)
+                self.assertIn(says, str(caught.exception))
+                self.assertIn('Spec(', str(caught.exception))
+
+    def test_a_field_holds_its_own_part_of_the_language_and_no_more(self):
+        for fields in (dict(shape='C+(a,'), dict(shape=''), dict(shape='C, len=d'), dict(shape='C; a note'),
+                       dict(shape='shape=C'), dict(shape='None | C'), dict(shape="'ones' | C"), dict(shape='C+(a[i],)'),
+                       dict(shape='(a,) | (b,)'), dict(len='d', elm_shape='C+(n[i],) | C'), dict(value='C | K'),
+                       dict(len='d, elm_shape=C')):
+            with self.subTest(fields=repr(fields)), self.assertRaises(SyntaxError):
+                Spec(**fields)
+
+    def test_fields_are_given_by_name_and_a_misspelled_one_fails(self):
+        with self.assertRaisesRegex(TypeError, 'by name'):
+            Spec('C+(a,)')
+        with self.assertRaisesRegex(TypeError, 'shapes'):
+            Spec(shapes='C+(a,)')
+
+    def test_it_is_plain_data(self):
+        spec = Spec(len='d', name='down', elm_shape='C+(n[i],)')
+        self.assertEqual(repr(spec), "Spec(name='down', len='d', elm_shape='C+(n[i],)')")
+        self.assertEqual(eval(repr(spec)), spec)
+        self.assertEqual(len({spec, copy.copy(spec), pickle.loads(pickle.dumps(spec))}), 1)
+        with self.assertRaises(AttributeError):
+            spec.name = 'up'
+
+
+class TestSignaturePatterns(unittest.TestCase):
+    """The pattern of an annotation is the very object that the same pattern written in the language gives."""
+
+    def check(self, annotation, text):
+        def f(x): pass
+        f.__annotations__ = {'x': annotation, 'return': int}
+        self.assertIs(signature_patterns(f)['x'], type_pattern(text) if isinstance(text, str) else text)
+
+    def test_the_container_says_the_form(self):
+        spec = Spec(len='d', elm_shape='C+(n[i],)')
+        for sequence in (typ.Sequence[Array], typ.Tuple[Array, ...], typ.List[Array], tuple, list):
+            self.check(Annotated[sequence, spec], 'len=d, elm_shape=C+(n[i],)')
+        self.check(Annotated[Array, spec], 'uniform, len=d, elm_shape=C+(n[i],)')
+        self.check(Annotated[Either, spec], 'ragged or uniform, len=d, elm_shape=C+(n[i],)')
+        self.check(Annotated[Array, Spec(tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                   'HOST bool, uniform, len=d+1, elm_shape=C+(r[i],)')
+
+    def test_every_body(self):
+        self.check(Annotated[Array, Spec(shape='K+C+[(r[0],)]+(N[0],...,N[d-1])')], 'shape=K+C+[(r[0],)]+(N[0],...,N[d-1])')
+        self.check(Annotated[typ.Union[float, Array], Spec(shape='() | C')], 'shape=() | shape=C')      # a number
+        self.check(Annotated[typ.Sequence[int], Spec(value='(N[0],...,N[d-1])')], 'value=(N[0],...,N[d-1])')
+        self.check(Annotated[typ.Sequence[typ.Tuple[int, ...]], Spec(len='d', elm_value='(r[i], n[i])')],
+                   'len=d, elm_value=(r[i], n[i])')
+        self.check(Annotated[typ.Sequence[typ.Any], Spec(len='d+1')], 'len=d+1')
+        self.check(Annotated[Array, Spec(tags='int', shape='W')], 'int, shape=W')
+
+    def test_the_alternatives_are_in_one_order(self):
+        legs = Annotated[Array, Spec(shape='(r[0],) | C+(r[0],)')]
+        text = "'ones' | None | (r[0],) | C+(r[0],)"
+        self.check(typ.Union[legs, None, typ.Literal['ones']], text)
+        self.check(typ.Union[typ.Literal['ones'], legs, None], text)
+        self.check(typ.Optional[Annotated[typ.Sequence[Array], Spec(len='d', elm_shape='C')]], 'None | len=d, elm_shape=C')
+        self.check(typ.Union[Annotated[Array, Spec(shape='C')], Annotated[typ.Sequence[Array], Spec(len='d')]],
+                   'shape=C | len=d')
+
+    def test_an_object(self):
+        V = Annotated[typ.Sequence[Array], Spec(name='V', space='X', len='d', elm_shape='K+C+(n[i],)', note='words')]
+        H = Annotated[typ.Sequence[Array], Spec(name='H', space='X', len='d+1', elm_shape='K+C+(r[i],)')]
+        text = '(V, H), lens d, d+1, elm_shapes K+C+(n[i],), K+C+(r[i],)'
+        self.check(typ.Tuple[V, H], text)
+        self.check(typ.Optional[typ.Tuple[V, H]], 'None | ' + text)
+        self.check(typ.Tuple[V, Annotated[typ.Sequence[int], Spec(name='shape', value='(n[0],...,n[d-1])')]],
+                   tuple_pattern(V='len=d, elm_shape=K+C+(n[i],)', shape='value=(n[0],...,n[d-1])'))
+
+    def test_a_name_a_space_and_a_note_are_for_the_reader(self):
+        self.check(Annotated[Array, Spec(name='z', space='Y*', shape='W+C', note='one number per sample')], 'shape=W+C')
+
+    def test_parameters_without_a_pattern_are_left_out(self):
+        def f(a, b: int, c: typ.Optional[str] = None, d: typ.Literal['left', 'right'] = 'left',
+              e: 'a name that nothing defines' = None, g: Annotated[int, 'of another library'] = 0,         # noqa: F722
+              x: Annotated[Array, Spec(shape='C')] = None, left_boundary: typ.Union[None, typ.Literal['ones']] = None,
+              *args: int, **kwargs) -> Annotated[Array, Spec(shape='K')]: pass
+        found = signature_patterns(f)
+        self.assertEqual({name: p.text for name, p in found.items()},
+                         {'x': 'shape=C', 'left_boundary': "'ones' | None"})       # no None for a default of None
+        with self.assertRaises(TypeError):
+            found['x'] = None
+
+    def test_annotations_left_as_text(self):
+        names = {'typ': typ, 'Annotated': Annotated, 'Spec': Spec, 'NDArray': np.ndarray}
+        exec("from __future__ import annotations\n"
+             "def f(x: Annotated[NDArray, Spec(shape='C')], y: OnlyForATypeChecker): pass\n"
+             "def g(x: Annotated[Missing, Spec(shape='C')]): pass\n"
+             "def h(x: Annotated[NDArray, Spec(shapes='C')]): pass\n", names)
+        self.assertEqual(list(signature_patterns(names['f'])), ['x'])
+        for name in 'gh':
+            with self.assertRaisesRegex(SyntaxError, '^%s, the annotation of x: ' % name):
+                signature_patterns(names[name])
+
+    def test_an_annotation_that_cannot_be_read_is_refused_by_function_and_parameter(self):
+        C, named = Spec(shape='C'), Annotated[Array, Spec(name='a', shape='C')]
+        for annotation, says in (
+                (Annotated[typ.Sequence[Array], C], 'shape is of one array'),
+                (Annotated[Either, C], 'shape is of one array'),
+                (typ.Union[Annotated[Array, C], int], 'states no pattern'),
+                (typ.Tuple[named, Annotated[Array, C]], 'a name of its own'),
+                (typ.Tuple[named, named], 'a name of its own'),
+                (typ.Tuple[named, int], 'a name of its own'),
+                (typ.Sequence[named], 'states no pattern'),
+                (Annotated[Array, C, Spec(shape='K')], 'states no pattern'),
+                (typ.Union[Annotated[Array, C], Annotated[Array, Spec(shape='(a,)')]], 'cannot be told apart')):
+            def f(x): pass
+            f.__annotations__ = {'x': annotation}
+            with self.subTest(annotation=repr(annotation)):
+                for _ in range(2):                                                  # a refusal is not remembered
+                    with self.assertRaises(SyntaxError) as caught:
+                        signature_patterns(f)
+                    self.assertIn('f, the annotation of x: ', str(caught.exception))
+                    self.assertIn(says, str(caught.exception))
+
+        def g(left_boundary: typ.Union[Array, None]): pass                          # it sets a tag, so it is read
+        with self.assertRaisesRegex(SyntaxError, 'g, the annotation of left_boundary: .* states no pattern'):
+            signature_patterns(g)
+
+    def test_the_reading_is_remembered_by_function_and_let_go_with_it(self):
+        def make(shape):
+            def f(x: Annotated[Array, Spec(shape=shape)]):
+                return match_types(f, locals())
+            return f
+        f, g = make('C+(a,)'), make('C+(b,)')                                        # one name and one code object
+        self.assertIs(f.__code__, g.__code__)
+        self.assertEqual((f(zeros(2))['a'], g(zeros(2))['b'], f(zeros(3))['a']), (2, 2, 3))
+        self.assertIs(signature_patterns(f), signature_patterns(f))
+        gone = weakref.ref(f)
+        del f
+        gc.collect()
+        self.assertIsNone(gone())
+
+
+def apply_like(
+        x:                 Annotated[Array, Spec(shape='C+(a,)')],
+        c:                 Annotated[Array, Spec(shape='[W if not sum_over_samples]+C')],
+        left_boundary:     typ.Union[None, typ.Literal['ones'], Annotated[Array, Spec(shape='(b,)')]] = 'ones',
+        sum_over_samples:  bool = False,
+        who:               typ.Optional[str] = None,
+        **more,
+):
+    s = match_types(apply_like, locals(), who=who, notes={'c': 'A way out.'}, **more)
+    return s
+
+
+class TestACallOnTheAnnotations(unittest.TestCase):
+    """``match_types(f, locals())``: the values from the mapping, the patterns from the annotations."""
+
+    def test_it_is_the_call_that_states_them(self):
+        tp._CACHE.clear()
+        x, c = zeros(3, 5), zeros(7, 3)
+        stated = match_types('g', given={'sum_over_samples': False}, x=(x, 'shape=C+(a,)'),
+                             c=(c, 'shape=[W if not sum_over_samples]+C'),
+                             left_boundary=(None, "'ones' | None | (b,)"))
+        self.assertIs(apply_like(x, c, None), stated)                                # the same entry of the cache
+        self.assertEqual((stated['W'], stated['left_open']), ((7,), True))
+
+    def test_a_flag_is_found_among_the_arguments(self):
+        self.assertEqual(apply_like(zeros(3, 5), zeros(7, 3))['W'], (7,))
+        s = apply_like(zeros(3, 5), zeros(3), sum_over_samples=True)
+        self.assertEqual((s['C'], 'W' in s.sizes, s['sum_over_samples']), ((3,), False, True))
+        s = apply_like(zeros(3, 5), zeros(3), given={'sum_over_samples': True, 'C': (3,)})      # given goes first
+        self.assertEqual(s['sum_over_samples'], True)
+
+    def test_who(self):
+        for who, name in ((None, 'apply_like'), ('Frontend.apply', 'Frontend.apply')):
+            with self.assertRaises(ValueError) as caught:
+                apply_like(zeros(3, 5), zeros(7, 2), who=who)
+            self.assertTrue(str(caught.exception).startswith(name + ': c '))
+            self.assertIn('A way out.', str(caught.exception))
+
+    def test_a_value_that_is_not_a_parameter_is_added(self):
+        s = apply_like(zeros(3, 5), zeros(7, 3), **{'lift.factor': (zeros(5, 4), 'shape=(a, q)')})
+        self.assertEqual(s['q'], 4)
+        with self.assertRaisesRegex(ValueError, r'^apply_like: lift.factor and x disagree on a'):
+            apply_like(zeros(3, 5), zeros(7, 3), **{'lift.factor': (zeros(6, 4), 'shape=(a, q)')})
+
+    def test_a_typevar_takes_one_form_in_a_call(self):
+        spec = Spec(len='d', elm_shape='C+(n[i],)')
+
+        def f(x: Annotated[Either, spec], y: Annotated[Either, spec]):
+            return match_types(f, locals())
+        self.assertEqual(f([zeros(4)], [zeros(4)])['form'], 'ragged')
+        self.assertEqual(f(zeros(1, 4), zeros(1, 4))['form'], 'uniform')
+        with self.assertRaises(TypeError):
+            f([zeros(4)], zeros(1, 4))
+
+    def test_a_wrapped_function_and_a_nested_one(self):
+        def wrapped_by(wrapper):
+            @wrapper
+            def f(x: Annotated[Array, Spec(shape='C+(a,)')], y=None):
+                return match_types(f, locals())
+            return f
+
+        def plain(f):
+            @functools.wraps(f)
+            def wrapper(*args, **kwargs):
+                return f(*args, **kwargs)
+            return wrapper
+
+        def test_mode(f):
+            import _comment_test_mode as mode
+            import _signature_comments as reader
+            return mode.wrap(f, [reader.Comment('f.py', 'f', 'f', True, 1, 'x', '', 'read', ((None, 'shape=C+(a,)'),))])
+
+        for wrapper in (lambda f: f, plain, lambda f: plain(plain(f)), test_mode):
+            f = wrapped_by(wrapper)
+            self.assertEqual(f(zeros(2, 3))['C'], (2,))
+            with self.assertRaisesRegex(TypeError, r'^TestACall.*f: x must be one array'):
+                f(None)
+
+    def test_under_jit_and_vmap(self):
+        try:
+            import jax
+        except ImportError:
+            self.skipTest('jax is not installed')
+        seen = []
+
+        @functools.partial(jax.jit, static_argnames='flag')
+        def f(x: Annotated[Array, Spec(shape='[W if flag]+C+(a,)')], y: Annotated[Array, Spec(shape='C')], flag=True):
+            s = match_types(f, locals())
+            seen.append((s['C'], s['a']) + ((s['W'],) if flag else ()))
+            return x
+
+        f(zeros(7, 2, 3), zeros(2))
+        f(zeros(2, 3), zeros(2), flag=False)
+        self.assertEqual(seen, [((2,), 3, (7,)), ((2,), 3)])
+
+        def g(x: Annotated[Array, Spec(shape='C+(a,)')]):
+            seen.append(match_types(g, locals())['C'])
+            return x
+        jax.vmap(g)(zeros(5, 2, 3))
+        self.assertEqual(seen[-1], (2,))
+
+    def test_mistakes_in_the_calling_function(self):
+        def none(x: Array):
+            match_types(none, locals())
+        with self.assertRaisesRegex(SyntaxError, 'none: no parameter has a pattern'):
+            none(zeros(2))
+
+        def f(x: Annotated[Array, Spec(shape='C')]): pass
+        for call in (lambda: match_types(f), lambda: match_types(f, x=(zeros(2), 'shape=C')),
+                     lambda: match_types('f', {'x': zeros(2)}), lambda: match_types('f', who=(zeros(2), 'shape=C'))):
+            with self.assertRaisesRegex(TypeError, 'match_types takes'):
+                call()
+        with self.assertRaises(KeyError):
+            match_types(f, {'y': zeros(2)})
 
 
 if __name__ == '__main__':

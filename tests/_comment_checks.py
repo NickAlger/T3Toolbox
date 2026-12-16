@@ -2,7 +2,7 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""Five static checks of the signature comments: a test helper (not a test file), shared by
+"""Six static checks of the signature comments: a test helper (not a test file), shared by
 ``test_comment_checks.py`` and ``tools/signature_comments.py``. Each reads the comments through
 ``_signature_comments.py`` and returns its findings with its counts.
 
@@ -25,6 +25,9 @@
   do not say how many); a ``None`` or a quoted string among the alternatives is admitted; ``ragged or uniform`` admits
   a sequence and an array, a per-mode body with no form word a sequence, ``uniform`` and ``shape=`` an array (or a
   number where the shape is ``()``). An annotation the check cannot read (``typ.Any``, an alias, a class) passes.
+- :py:func:`calls_on_annotations`: in a function that opens with ``match_types(f, locals())``, which reads its patterns
+  from its annotations, the call is the first statement and names that function, and every parameter that may be an
+  array has a pattern. Checks 4 and 5 have nothing to compare there: the annotation is the one statement.
 
 A comment that is unreadable, or that has no space, is skipped by the rules that need it.
 """
@@ -607,9 +610,12 @@ def call_against_comment(
                 findings.append(Finding('%s:%s %s: %s' % (module, qualname, param, what), '%s:%d' % (file, node.lineno),
                                         written_text, read, what))
 
+            if any(_on_annotations(call) for call in calls):
+                counts['functions parsed from their annotations'] += 1
+                parsed |= set(reader.annotated_targets(node))
             for call in calls:
                 for keyword in call.keywords:
-                    if keyword.arg in ('given', 'notes'):
+                    if keyword.arg in ('given', 'notes', 'who'):
                         continue
                     if keyword.arg is None:
                         counts['skipped: ** arguments'] += 1
@@ -783,5 +789,54 @@ def annotation_against_comment(
                     findings.append(Finding('%s:%s %s: %s' % (module, qualname, c.target, what),
                                             '%s:%d' % (file, c.line), c.written,
                                             ' || '.join(t for _, t in c.readings), what))
+    counts['findings'] = len(findings)
+    return findings, dict(counts)
+
+
+###############################################################################
+# 6. The call that reads the annotations.
+###############################################################################
+
+def _on_annotations(call: ast.Call) -> bool:
+    """Whether a ``match_types`` call is of the form ``match_types(f, locals())``."""
+    return len(call.args) == 2
+
+
+def calls_on_annotations(
+        library:  typ.Optional[typ.Dict[str, str]] = None,   # file -> source; read from the repo if None
+) -> typ.Tuple[typ.List[Finding], typ.Dict[str, int]]:
+    """The findings of check 6, and its counts. A finding's key is ``module:function: what``, or ``module:function
+    parameter: what`` for a parameter that may be an array (by a name in its annotation, or for want of one) and has
+    no pattern."""
+    counts, findings = collections.Counter(), []
+    for file in sorted(library) if library is not None else reader.library_files():
+        if library is not None:
+            source = library[file]
+        else:
+            with open(os.path.join(reader.REPO, file), encoding='utf-8') as f:
+                source = f.read()
+        if 'match_types' not in source:
+            continue
+        for qualname, node, method in _functions(ast.parse(source)):
+            calls = [n for n in _own_nodes(node) if isinstance(n, ast.Call) and _callee(n.func) == 'match_types'
+                     and _on_annotations(n)]
+            if not calls:
+                continue
+            counts['functions examined'] += 1
+            problems = []
+            first = node.body[ast.get_docstring(node) is not None]
+            if len(calls) > 1 or getattr(first, 'value', None) is not calls[0]:
+                problems.append(': the call is not the first statement')
+            named, values = [ast.unparse(a) for a in calls[0].args]
+            if values != 'locals()' or not ('.' + qualname).endswith('.' + named):
+                problems.append(': the call reads %s and %s, not this function and its locals()' % (named, values))
+            patterns = reader.annotated_targets(node)
+            for p in reader._parameters(node)[method:]:                        # not a method's self
+                names = {getattr(n, 'attr', getattr(n, 'id', None)) for n in ast.walk(p.annotation or ast.Name('Any'))}
+                if p.arg not in patterns and names & {*ARRAYS, 'RaggedOrPacked', 'Any'}:
+                    problems.append(' %s: may be an array, and has no pattern' % p.arg)
+            for what in problems:
+                findings.append(Finding('%s:%s%s' % (file[:-3].replace(os.sep, '.'), qualname, what),
+                                        '%s:%d' % (file, node.lineno), '', '', what))
     counts['findings'] = len(findings)
     return findings, dict(counts)

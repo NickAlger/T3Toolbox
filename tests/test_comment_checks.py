@@ -2,7 +2,7 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 """The static checks of the signature comments (``_comment_checks.py``): the findings of the first three against
-the committed list ``comment_check_findings.json`` beside this file, those of the last two against the exceptions
+the committed list ``comment_check_findings.json`` beside this file, those of the others against the exceptions
 their test classes list, and each rule once on a small comment or source, where it holds and where it does not.
 
 A finding that is not on the list fails, and so does a listed finding that no longer occurs; each listed finding
@@ -450,6 +450,96 @@ class TestAnnotationAgainstComment(unittest.TestCase):
         self.assertFalse(new, 'annotations that do not admit what their comments allow:\n' + '\n'.join(new))
         self.assertEqual(sorted(set(self.UNCHECKED) - set(found)), [], 'listed in UNCHECKED and now fine: unlist them')
         self.assertGreater(counts['comments compared'], 0)
+
+
+ON_ANNOTATIONS = '''
+def good(
+        x:     Tuple[
+            Annotated[Sequence[NDArray], Spec(name='D', space='X', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='G', space='X', len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],   # words beside a pattern
+        left_boundary:  Union[None, Literal['ones']] = 'ones',
+        k:     int = 3,
+        who:   str = None,
+) -> Tuple[
+    Annotated[NDArray, Spec(name='z', space='Y*', shape='C')],
+    int,     # the rank
+]:
+    """With a docstring."""
+    s = match_types(good, locals(), who=who)
+    return s
+
+def late(x: Annotated[NDArray, Spec(shape='C+(a,)')]):
+    y = x + 1
+    s = match_types(late, locals())
+
+def another(x: Annotated[NDArray, Spec(shape='C+(a,)')]):
+    s = match_types(good, locals())
+
+def bare(
+        x:     Annotated[NDArray, Spec(shape='C+(a,)')],
+        y:     Optional[NDArray],
+        z:     Any,
+        w,
+        v:     NDArray,    # shape=C+(a,)
+):
+    s = match_types(bare, locals())
+
+class A:
+    def method(self, x: Annotated[NDArray, Spec(shape='C+(a,)')]):
+        s = match_types(A.method, locals())
+        def inner(y: Annotated[NDArray, Spec(shape='C+(a,)')]):
+            return match_types(inner, locals())
+
+def unreadable(x: Annotated[NDArray, Spec(shape='C+(a,')], y: Annotated[NDArray, Spec(len='d', elm_shape='C+(n[i],)')]):
+    s = match_types(unreadable, locals())
+'''
+
+
+class TestCallsOnAnnotations(unittest.TestCase):
+    """Functions that open with ``match_types(f, locals())``: what the reader makes of their annotations, and check 6
+    on a toy source and on the library, where a parameter that may be an array and has no pattern is in ``WITHOUT``
+    with the reason."""
+
+    WITHOUT = {
+        't3toolbox.backend.algebra.tv_operations:tv_gauge_residual scale: may be an array, and has no pattern':
+            "any array that numpy broadcasts to the stack K+C: the language states no broadcasting of a shorter shape; "
+            'checked in the body',
+    }
+
+    def test_the_records(self):
+        records = {(c.function, c.target): c for c in reader.read_source('t3toolbox/toy.py', ON_ANNOTATIONS)}
+        x, z = records['good', 'x'], records['good', '->[0]']
+        self.assertEqual((x.cls, x.readings, x.name, x.space), (
+            'read', ((None, '(D, G), each len=d, elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])'),), None, 'X'))
+        self.assertEqual((z.readings, z.name, z.space), (((None, 'shape=C'),), 'z', 'Y*'))
+        self.assertEqual(records['good', 'left_boundary'].readings, ((None, "'ones' | None"),))
+        self.assertEqual(records['good', '->[1]'].cls, 'words')               # a comment, where there is no pattern
+        self.assertEqual((records['unreadable', 'x'].cls, records['unreadable', 'y'].readings),
+                         ('unreadable', ((None, 'uniform, len=d, elm_shape=C+(n[i],)'),)))
+        self.assertTrue(records['A.method.inner', 'y'].nested)
+
+    def test_the_rules(self):
+        findings, counts = checks.calls_on_annotations({'t3toolbox/toy.py': ON_ANNOTATIONS})
+        self.assertEqual({f.key.split(':', 1)[1] for f in findings}, {
+            'late: the call is not the first statement',
+            'another: the call reads good and locals(), not this function and its locals()',
+            'bare y: may be an array, and has no pattern', 'bare z: may be an array, and has no pattern',
+            'bare w: may be an array, and has no pattern', 'bare v: may be an array, and has no pattern'})
+        self.assertEqual(counts['functions examined'], 7)
+
+    def test_a_shape_in_a_comment_there_is_not_parsed(self):
+        comments = reader.read_source('t3toolbox/toy.py', ON_ANNOTATIONS)
+        findings, _ = checks.call_against_comment(comments, {'t3toolbox/toy.py': ON_ANNOTATIONS}, {})
+        self.assertEqual([f.key.split(':', 1)[1] for f in findings], ['bare v: not parsed'])
+
+    def test_the_library(self):
+        findings, counts = checks.calls_on_annotations()
+        found = {f.key: f.where for f in findings}
+        new = ['  %s  [%s]' % (key, where) for key, where in sorted(found.items()) if key not in self.WITHOUT]
+        self.assertFalse(new, 'calls of match_types(f, locals()) to look at:\n' + '\n'.join(new))
+        self.assertEqual(sorted(set(self.WITHOUT) - set(found)), [], 'listed in WITHOUT and now fine: unlist them')
+        self.assertGreater(counts['functions examined'], 0)
 
 
 if __name__ == '__main__':
