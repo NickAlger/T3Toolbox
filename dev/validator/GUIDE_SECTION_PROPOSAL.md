@@ -23,7 +23,8 @@ something lives in, stands beside it in an `Annotated`, as a `Spec` in the libra
         s = match_types(tv_squash_tails, locals())
 
 `match_types` reads the annotations, checks the arguments against them and against each other, and returns the sizes (`s['d']`,
-`s['C']`). So the types are true, because every call tests them, and a body does not read sizes by hand or check shapes itself.
+`s['C']`). So the types of the arguments stay true, because every call tests them (those of a return are tested by the suite), and a body
+does not read sizes by hand or check shapes itself. It is the first statement.
 
 - **One question: what is this?** Not what it is for. Words that are not a type go in a trailing comment or the docstring.
 - **Spelled out, every time**, a frame's four stores included: the reader should not have to look a name up. A class is the
