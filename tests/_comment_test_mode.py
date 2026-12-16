@@ -339,7 +339,10 @@ def _check_returns(spec, key, combos, given, values, fitting, result, kind) -> N
         if not _speaks_of(c, kind):
             continue
         try:
-            returns[c.target] = (_element(result, c.target), c)
+            value = _element(result, c.target)
+            if _fields(value) is not value and "Annotated['%s'" % type(value).__name__ not in c.written:
+                continue                             # a class's name alone, in a return, says the class and no sizes
+            returns[c.target] = (_fields(value), c)                           # an object: its fields
         except LookupError as e:
             _record(spec, 'returns refused', '%s: %s' % (spec.who, e), lambda: {'returned': _describe(result)})
             return

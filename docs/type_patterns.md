@@ -49,7 +49,7 @@ with its dual (`P*`), and `ℝ` and `index^d`.
 | `(` names `)`, `each len=` L (or `lens` L, L), `elm_shapes` expr, expr | a tuple of named parts, each a sequence of arrays | `(V, H), each len=d, elm_shapes K+C+(nU[i], N[i]), K+C+(rL[i], nD[i], rR[i+1])` |
 | `value=` expr | a sequence of integers (a tuple, a list, a `range`, a numpy or concrete jax integer array; not booleans, and not a traced value), read as a shape would be | `value=(N[0],...,N[d-1])`, `value=C` |
 | `len=` L `, elm_value=` expr | a sequence of integer tuples | `len=d, elm_value=(rL[i], nD[i], rR[i+1])` |
-| `len=` L | a sequence of anything; only its length is read | `len=d+1` |
+| `len=` L | an ordered collection with a length (a tuple, a list, a string, a range, an array of one axis or more; not a set or a generator); only its length is read | `len=d+1` |
 | member `\|` member ... | one of several; a member may be `None` or a quoted string (section 4) | `'ones' \| None \| (r[0],) \| C+(r[0],)` |
 
 A length L is `d`, `d+1`, an integer, or another name. A tuple whose parts are of different sorts is built in
@@ -135,7 +135,9 @@ far leg, `rR[0]` and `rL[d]`; it is an axis of no argument today, and is not wri
 
 **Alternatives** are told apart by sort, then by number of axes, never by sizes: `None` takes `None`, a string
 the quoted string equal to it, a tuple or a list the member that is a sequence or a tuple of parts, and an array
-the first array member whose number of axes fits, with the groups as the other arguments solved them. So at most
+the first array member whose number of axes fits, with the groups as the other arguments solved them. A member that
+states only a length, `len=d`, also takes any other string, a range, and an array that no member with axes takes
+(`None | int, shape=() | len=d` sends `3` to the integer and `np.array([3, 4])` to the length). So at most
 one member takes a tuple, and of two array members one is the other with more leading groups (`(r[0],)`,
 `C+(r[0],)`, `W+C+(r[0],)`); a pattern whose members cannot be told apart is refused when it is read. `took`
 records the choice, as the member's text.

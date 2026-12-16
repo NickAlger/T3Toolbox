@@ -144,3 +144,14 @@ The maintainer read the trial file and wants the form "on the whole library". Hi
   depth, and writing out the letters of a nested field beside its class has no form yet (refused with a clear message).
 - **B6**: `entries` and its kin take nested lists of integers as an index, which the language cannot state (5 findings of test mode).
 - Trailing words ("input jets") were visible on the docs page in the verbatim signature, and are not any more.
+
+## Step B, second round (2026-12-16)
+
+- Layout: the column of annotations is two spaces after the longest `name:` of a table; a line alone, or broken, has one space. A
+  line may be about 125 wide, its comment included. `tools/check_signature_columns.py` holds this in files that write `Spec(`.
+- `len` alone takes any ordered collection with a length. A bare `int` beside a pattern in a `Union` is one integer:
+  `Union[None, int, Annotated[Sequence[Optional[int]], Spec(len='d')]]`.
+- **In a return, a class's name alone says the class and nothing of its sizes** (the orchestrator's call, to tell the
+  maintainer): a sum's ranks and an SVD's are their own. As a parameter it means the class's own letters (his rule C).
+- What stays without a stated type, and why: trees of objects (`stack`, `unstack`), a sequence of objects each with letters of its
+  own (`concatenate`), `order` (its values are F minus one), axis arguments, `tv_segment`'s return.

@@ -788,7 +788,8 @@ class Spec:
       ``'C+(r[i], n[i], r[i+1])'`` (one array whose first axis is that sequence, where the Python type is one array);
     - ``value``: integers, as the sizes they are, ``'(N[0],...,N[d-1])'``;
     - ``len`` and ``elm_value``: a sequence of tuples of integers;
-    - ``len`` alone: a sequence of which only the length is stated.
+    - ``len`` alone: an ordered collection of which only the length is stated (a tuple, a list, a string, a range,
+      an array of one axis or more; not a set or a generator).
 
     The others are optional:
 
@@ -946,6 +947,8 @@ def _annotation_members(annotation, namespace) -> typ.List[TypePattern]:
         return [type_pattern('None')]
     if origin is typ.Literal:
         return [type_pattern(repr(word)) for word in arguments]
+    if annotation is int:                                        # beside a pattern in a Union: one integer
+        return list(_spec_members(Spec(tags='int', shape='()')))
     if origin is typ.Union:
         return [member for argument in arguments for member in _annotation_members(argument, namespace)]
     if origin is tuple and Ellipsis not in arguments:            # a tuple of parts: each part says its name
@@ -1050,7 +1053,8 @@ def signature_patterns(
 
     - ``Annotated[Sequence[NDArray], Spec(len='d', elm_shape='C+(n[i],)')]`` is ragged; with ``NDArray`` it is
       uniform (one array, its first axis the modes); with a TypeVar, which stands for one or the other, it is either.
-    - ``Union`` joins alternatives; ``None`` and ``Literal['ones']`` in it are alternatives too.
+    - ``Union`` joins alternatives; ``None``, ``Literal['ones']`` and ``int`` (one integer: ``Spec(tags='int',
+      shape='()')``) in it are alternatives too.
     - ``Tuple[A, B]`` is a tuple of parts, and each of its parts an ``Annotated`` whose ``Spec`` has a name.
     - A name elsewhere and a space are for the reader of the signature: the pattern returned has none.
 
@@ -1065,6 +1069,8 @@ def signature_patterns(
 
     :py:func:`match_types` then takes the fields of the value, which must be an object of the class (also where the
     class stands in a ``Union`` with an array or ``None``: a tuple there is refused).
+    In the annotation of a return, the class's name alone says the class and nothing of its sizes: those of a result are
+    often its own (a sum's ranks, an SVD's).
 
     A boundary argument (``left_boundary``, ``right_boundary``) is read also where only ``None`` and ``'ones'`` are
     allowed, since its value sets a tag. The annotation of the return is not read: a call is not matched against it.
@@ -1230,6 +1236,14 @@ def _integers(argument: str, path: str, value, items, index, text: str) -> _Occu
     return _Occurrence(_Source(argument, path, 'has the value %s' % (integers,), text), integers, items, index, None)
 
 
+def _has_length(value) -> bool:
+    """Whether a value is what ``len`` alone takes: an ordered collection with a length (a tuple, a list, a string,
+    a range, an array of one axis or more), not a set, a mapping or a generator."""
+    if hasattr(value, 'shape') and hasattr(value, 'dtype'):
+        return len(value.shape) > 0
+    return isinstance(value, collections.abc.Sequence)
+
+
 def _array_occurrence(argument: str, path: str, value, items, index, pattern: TypePattern) -> _Occurrence:
     """One array (or number) with its container and tags checked."""
     if isinstance(value, numbers.Number):
@@ -1324,6 +1338,10 @@ def _by_sort(argument: str, path: str, value, pattern: TypePattern) -> typ.List[
     else:                                            # a value= member also takes a range or an integer array
         fit = [m for m in leaves if 'array' in _sorts(m)] or \
             [m for m in leaves if m.body.keyword == 'value' and (isinstance(value, range) or hasattr(value, 'dtype'))]
+    lengths = [m for m in leaves if m.body.keyword == 'len']
+    taken = fit if isinstance(value, str) else [m for m in fit if 'array' in _sorts(m) and _nonempty(m.body.expr)]
+    if lengths and _has_length(value) and not taken:     # only a length: any ordered collection that a quoted
+        fit = lengths                                    #   string, or an alternative with axes, does not take
     if not fit:
         raise _Refusal(TypeError, (argument,), '%s must be one of: %s; got %s'
                        % (path, pattern.text, _describe(value)))
@@ -1339,6 +1357,12 @@ def _read_leaf(argument, path, value, pattern: TypePattern, tags, forms, occurre
         return
     if leaf.keyword == 'value':
         occurrences.append(_integers(argument, path, value, items, None, text))
+        return
+    if leaf.keyword == 'len':
+        if not _has_length(value):
+            raise _Refusal(TypeError, (argument,), '%s must be an ordered collection with a length (a tuple, a list, '
+                           'a string, a range, an array); got %s  [%s]' % (path, _describe(value), text))
+        counts.append((leaf.length, len(value), _Source(argument, path, 'has %d members' % len(value), text)))
         return
     form = 'ragged'
     if leaf.keyword == 'elm_shape' and 'uniform' in pattern.tags:

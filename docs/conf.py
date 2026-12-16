@@ -1,6 +1,7 @@
 import ast
 import functools
 import pathlib
+import re
 import textwrap
 import tomllib
 
@@ -230,7 +231,8 @@ class _WithoutSpecs(ast.NodeTransformer):
             self.specs = before
         several = sum(map(bool, found)) > 1
         for python_type, specs in zip(types, found):
-            whose = python_type.value if isinstance(python_type, ast.Constant) else ast.unparse(python_type)
+            whose = ast.unparse(python_type).strip("'")               # a class may be written as text
+            whose = re.sub(r'\b(?:\w+\.)+(\w+)', r'\1', whose).replace('Ellipsis', '...')    # a label, not a link
             self.specs += ['%s%s%s' % (whose, '.' if len(specs) > 1 else ': ', spec) for spec in specs] if several else specs
         node.slice.elts = types
         return node

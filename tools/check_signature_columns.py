@@ -7,14 +7,21 @@ A signature is read as the table the style page describes (`docs/contributor/sig
 annotations and trailing `#` comments, each in a column. The script does not decide what a block is. A block is
 whatever the author made: a run of lines with no blank line in it (the arguments and the return are separate
 tables). The lines inside a type that spans several lines are a block of their own, apart from the arguments
-around them. It checks two things and nothing else:
+around them.
 
-- every argument's annotation starts in the same column, across the whole signature, but for a type that spans
-  several lines (an object written part by part), whose table is inside it;
+A file whose types are in its annotations (a signature writes `Spec(`) is a table where it can be one, a clean block where it
+cannot: a broken argument (a type that spans lines) also ends a block, and nothing is aligned with or across it.
+There the script checks:
+
+- within a block, the annotations of its arguments start in the same column;
+- an argument alone in its block, or broken, has one space after its colon;
 - within a block, every trailing comment starts in the same column.
 
+In a file still on comments, every argument's annotation starts in the same column across the whole signature, but
+for a type that spans several lines, and within a block every trailing comment starts in the same column.
+
 So splitting a long signature into blocks to keep the comments on the page is the author's call, and the script
-accepts any split. It says nothing about what a comment contains.
+accepts any split. It says nothing about what a comment contains, nor about the length of a line.
 """
 import ast
 import collections
@@ -69,6 +76,8 @@ def mode(values):
 def check(path, only_changed):
     source = open(path).read()
     lines = source.split('\n')
+    annotated = any('Spec(' in line for _, first, last in signatures(ast.parse(source))       # its types are in its
+                    for line in lines[first - 1:last])                                          #   annotations
     comments, depths = comment_columns(source)
     touched = changed_lines(path) if only_changed else None
     findings = []
@@ -77,6 +86,7 @@ def check(path, only_changed):
             continue
         annotation = {}                                              # line -> column where the annotation starts
         table, run = collections.defaultdict(list), 0                # (run, bracket depth) -> its commented lines
+        runs, broken = {}, False                                     # line -> its run; the last argument broke
         base = depths.get(first, 0) + 1                              # the depth of the arguments themselves
         for number in range(first + 1, last + 1):
             line = lines[number - 1]
@@ -87,12 +97,32 @@ def check(path, only_changed):
             if line.lstrip().startswith(')') and depth == base:      # `) -> ...:` ends the arguments' table
                 run += 1
             match = ARGUMENT.match(line)
-            if match and depth == base and depths.get(number + 1, base) == base:   # a type that spans lines starts
-                annotation[number] = match.end()                                   #   where its author put it
+            if annotated and match and depth == base:
+                if broken or depths.get(number + 1, base) != base:  # a broken argument is a block of its own
+                    run += 1
+                broken = depths.get(number + 1, base) != base
+                if broken and match.group(3) != ': ':
+                    findings.append('%s:%d: %s: a broken argument has one space after its colon'
+                                    % (path, number, name))
+                elif not broken:
+                    annotation[number], runs[number] = match.end(), run
+            elif match and depth == base and depths.get(number + 1, base) == base:   # a type that spans lines
+                annotation[number] = match.end()                                     #   starts where its author put it
             if number in comments and line[:comments[number]].strip():          # a trailing comment, not a
                 table[run, depth].append(number)                                #   comment-only line
         blocks = list(table.values())
-        if len(annotation) > 1:
+        if annotated:
+            for block in set(runs.values()):
+                numbers = [number for number in annotation if runs[number] == block]
+                column = mode(annotation[number] for number in numbers)
+                for number in numbers:
+                    if len(numbers) == 1 and not lines[number - 1][:annotation[number]].endswith(': '):
+                        findings.append('%s:%d: %s: an argument alone in its block has one space after its colon'
+                                        % (path, number, name))
+                    elif annotation[number] != column:
+                        findings.append('%s:%d: %s: annotation starts in column %d, the others of its block in %d'
+                                        % (path, number, name, annotation[number] + 1, column + 1))
+        elif len(annotation) > 1:
             column = mode(annotation.values())
             for number, got in annotation.items():
                 if got != column:

@@ -328,8 +328,17 @@ class TestBodies(unittest.TestCase):
         self.assertEqual(dict(s.sizes), {'d': 3})
         with self.assertRaisesRegex(ValueError, r'^f: ends and labels disagree on d'):
             match_types('f', labels=(['a', None, object()], 'len=d'), ends=((1, 2, 3), 'len=d+1'))
-        with self.assertRaisesRegex(TypeError, r'^f: labels must be a tuple or a list'):
-            match_types('f', labels=('abc', 'len=d'))
+        for labels in ('abc', range(3), np.zeros((3, 2)), (0, 1, 2)):        # any ordered collection with a length
+            self.assertEqual(match_types('f', labels=(labels, 'len=d'))['d'], 3)
+            self.assertEqual(match_types('f', labels=(labels, 'None | len=d'))['d'], 3)
+        for labels in ({0, 1, 2}, (k for k in range(3)), np.zeros(())):      # no order, or no length
+            with self.assertRaisesRegex(TypeError, r'^f: labels must be'):
+                match_types('f', labels=(labels, 'len=d'))
+            with self.assertRaisesRegex(TypeError, r'^f: labels must be'):
+                match_types('f', labels=(labels, 'None | len=d'))
+        self.assertEqual(match_types('f', b=('ones', "'ones' | len=d")).took['b'], "'ones'")    # a quoted string first
+        s = match_types('f', labels=(zeros(3), 'shape=C | len=d'), given={'d': 3})      # an array of axes: the
+        self.assertEqual(s.took['labels'], 'shape=C')                                    #   shape, as before
 
     def test_documentation_of_a_given_is_not_a_pattern_of_a_value(self):
         with self.assertRaisesRegex(SyntaxError, r"^f: .*given=\{'F': \.\.\.\}"):
@@ -1078,6 +1087,22 @@ class TestSignaturePatterns(unittest.TestCase):
         self.check(typ.Union[Annotated[Array, Spec(shape='C')], Annotated[typ.Sequence[Array], Spec(len='d')]],
                    'shape=C | len=d')
 
+    def test_an_integer_beside_a_pattern(self):
+        self.check(typ.Union[None, int, Annotated[typ.Sequence[typ.Optional[int]], Spec(len='d')]],
+                   'None | int, shape=() | len=d')
+        self.check(typ.Union[Annotated[Array, Spec(shape='C')], int], 'shape=C | int, shape=()')
+
+        def f(x: Annotated[typ.Sequence[Array], Spec(len='d', elm_shape='(n[i],)')],
+              caps: typ.Union[None, int, Annotated[typ.Sequence[typ.Optional[int]], Spec(len='d')]] = None):
+            return match_types(f, locals())
+        x = [zeros(2), zeros(3)]
+        for caps, took in ((None, 'None'), (4, 'int, shape=()'), (np.int64(4), 'int, shape=()'), ((4, None), 'len=d'),
+                           (np.array([4, 5]), 'len=d')):
+            self.assertEqual(f(x, caps).took['caps'], took)
+        for caps, error in ((True, ValueError), (2.0, ValueError), ((4,), ValueError), ({4, 5}, TypeError)):
+            with self.assertRaises(error):
+                f(x, caps)
+
     def test_an_object(self):
         V = Annotated[typ.Sequence[Array], Spec(name='V', space='X', len='d', elm_shape='K+C+(n[i],)')]
         H = Annotated[typ.Sequence[Array], Spec(name='H', space='X', len='d+1', elm_shape='K+C+(r[i],)')]
@@ -1117,7 +1142,7 @@ class TestSignaturePatterns(unittest.TestCase):
         for annotation, says in (
                 (Annotated[typ.Sequence[Array], C], 'shape is of one array'),
                 (Annotated[Either, C], 'shape is of one array'),
-                (typ.Union[Annotated[Array, C], int], 'states no pattern'),
+                (typ.Union[Annotated[Array, C], float], 'states no pattern'),
                 (typ.Tuple[named, Annotated[Array, C]], 'a name of its own'),
                 (typ.Tuple[named, named], 'a name of its own'),
                 (typ.Tuple[named, int], 'a name of its own'),

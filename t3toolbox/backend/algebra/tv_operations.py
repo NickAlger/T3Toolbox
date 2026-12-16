@@ -62,10 +62,10 @@ def tv_to_dense(
             Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
             Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
         ],
-        left_boundary:   Union[
+        left_boundary: Union[
             None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],) | K+C+(rL[0],)')]
         ] = 'ones',
-        right_boundary:  Union[
+        right_boundary: Union[
             None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],) | K+C+(rR[d],)')]
         ] = 'ones',
 ) -> Annotated[NDArray, Spec(shape='K+C+[(rL[0],)]+(N[0],...,N[d-1])+[(rR[d],)]')]:
@@ -108,8 +108,8 @@ _METRIC_NOTES = {'left_boundary': fv_operations._METRIC_BOUNDARY_NOTE,
 
 
 def _require_legs_open_or_size_one(
-        who:  str,           # the function that needs it
-        s:    'TypeMatch',   # a parse of the frame and of both boundary arguments
+        who:  str,          # the function that needs it
+        s:    'TypeMatch',  # a parse of the frame and of both boundary arguments
 ) -> None:
     """Each boundary leg of the frame open, or of size 1: the precondition of the metric and the gauge."""
     tt_operations.require_open_or_size_one(who, 'left', s['left_open'], s['rL'][0],
@@ -129,10 +129,11 @@ def tv_orthogonal_gauge_projection(
             Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='K+C+(nU[i], N[i])')],
             Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
         ],
-        shared_data:     Optional['sharing_module.SharedFrameData'] = None,  # the frame's companion (fv_shared_frame_data)
+        shared_data: Optional['sharing_module.SharedFrameData'] = None,  # the frame's companion (fv_shared_frame_data)
+
         left_boundary:   Union[None, Literal['ones']] = 'ones',
         right_boundary:  Union[None, Literal['ones']] = 'ones',
-        who:             Optional[str] = None,                               # the caller named in an error; None: this function
+        who:             Optional[str] = None,  # the caller named in an error; None: this function
 ) -> Tuple[
     Annotated[Tuple[NDArray, ...], Spec(name='gauged V', len='d', elm_shape='K+C+(nU[i], N[i])')],
     Annotated[Tuple[NDArray, ...], Spec(name='gauged H', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
@@ -159,7 +160,22 @@ def tv_orthogonal_gauge_projection(
     return _orthogonal_gauge_projection(frame, coordinates, shared_data)
 
 
-def _orthogonal_gauge_projection(frame, coordinates, shared_data):
+def _orthogonal_gauge_projection(
+        frame: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+        ],
+        coordinates: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='V', len='d', elm_shape='K+C+(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+        ],
+        shared_data: Optional['sharing_module.SharedFrameData'],
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='gauged V', len='d', elm_shape='K+C+(nU[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='gauged H', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+]:
     """:py:func:`tv_orthogonal_gauge_projection` after its check of the boundary legs."""
     down_tucker_cores, up_tt_cores, left_tt_cores, right_tt_cores = frame
     tucker_coordinates, tt_coordinates = coordinates
@@ -264,7 +280,7 @@ def tv_to_t3(
             Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
             Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
         ],
-        shared_data:  Optional['sharing_module.SharedFrameData'] = None,  # the frame's companion (fv_shared_frame_data)
+        shared_data: Optional['sharing_module.SharedFrameData'] = None,  # the frame's companion (fv_shared_frame_data)
 ) -> Tuple[
     Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='K+C+(n[i], N[i])')],
     Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
@@ -392,10 +408,11 @@ def tv_project_t3_onto_tangent_space(
             Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='stack+(nZ[i], N[i])')],
             Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='stack+(rZ[i], nZ[i], rZ[i+1])')],
         ],  # stack is K+C, or none: one tensor for every frame
-        shared_data:     Optional['sharing_module.SharedFrameData'] = None,  # the frame's companion (fv_shared_frame_data)
-        left_boundary:   Union[None, Literal['ones']] = 'ones',              # None needs rZ[0] = rL[0]
-        right_boundary:  Union[None, Literal['ones']] = 'ones',              # None needs rZ[d] = rR[d]
-        who:             Optional[str] = None,                               # the caller named in an error; None: this function
+        shared_data: Optional['sharing_module.SharedFrameData'] = None,  # the frame's companion (fv_shared_frame_data)
+
+        left_boundary:   Union[None, Literal['ones']] = 'ones',  # None needs rZ[0] = rL[0]
+        right_boundary:  Union[None, Literal['ones']] = 'ones',  # None needs rZ[d] = rR[d]
+        who:             Optional[str] = None,                   # the caller named in an error; None: this function
 ) -> Tuple[
     Annotated[Tuple[NDArray, ...], Spec(name='gauged V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
     Annotated[Tuple[NDArray, ...], Spec(name='gauged H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
@@ -434,11 +451,12 @@ def tv_project_dense_onto_tangent_space(
             Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
         ],
-        Z:               Annotated[NDArray, Spec(shape='K+C+[(rL[0],)]+(N[0],...,N[d-1])+[(rR[d],)]')],
-        shared_data:     Optional['sharing_module.SharedFrameData'] = None,  # the frame's companion (fv_shared_frame_data)
+        Z:            Annotated[NDArray, Spec(shape='K+C+[(rL[0],)]+(N[0],...,N[d-1])+[(rR[d],)]')],
+        shared_data:  Optional['sharing_module.SharedFrameData'] = None,  # the frame's companion (fv_shared_frame_data)
+
         left_boundary:   Union[None, Literal['ones']] = 'ones',
         right_boundary:  Union[None, Literal['ones']] = 'ones',
-        who:             Optional[str] = None,                               # the caller named in an error; None: this function
+        who:             Optional[str] = None,  # the caller named in an error; None: this function
 ) -> Tuple[
     Annotated[Tuple[NDArray, ...], Spec(name='gauged V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
     Annotated[Tuple[NDArray, ...], Spec(name='gauged H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
@@ -522,8 +540,8 @@ _BOND_PINVS = 'len=m, elm_shape=C+(rR[i+1], rL[i+1])'
 
 
 def _require_a_bond_factor_per_interior_bond(
-        who:  str,           # the function that reads them
-        s:    'TypeMatch',   # a parse of the frame and of lift_factors.bond_pinvs
+        who:  str,          # the function that reads them
+        s:    'TypeMatch',  # a parse of the frame and of lift_factors.bond_pinvs
 ) -> None:
     """The line beside the parse of the lift factors: ``m = d - 1``."""
     if s['m'] != s['d'] - 1:
@@ -533,7 +551,7 @@ def _require_a_bond_factor_per_interior_bond(
 
 
 def _tied_lift_groups(
-        lift_factors:   fv_operations.LiftFactors,
+        lift_factors: fv_operations.LiftFactors,
 ) -> Tuple[Tuple[int, ...], ...]:  # the nontrivial sharing groups the lift ties; () unshared
     """The groups whose Tucker slots the lift ties (one per tied filter), checked against the filters."""
     if lift_factors.shared_data is None:
@@ -556,7 +574,7 @@ def tv_corewise_lift(
             Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
             Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
         ],
-        lift_factors:  fv_operations.LiftFactors,  # the frame's (fv_operations.fv_lift_factors)
+        lift_factors: fv_operations.LiftFactors,  # the frame's (fv_operations.fv_lift_factors)
 ) -> Tuple[
     Annotated[Tuple[NDArray, ...], Spec(name='Bdot', space='X', len='d', elm_shape='K+C+(nD[i], N[i])')],
     Annotated[Tuple[NDArray, ...], Spec(name='Gdot', space='X', len='d', elm_shape='K+C+(rG[i], nD[i], rG[i+1])')],
@@ -652,7 +670,7 @@ def tv_corewise_lift_transpose(
             Annotated[Sequence[NDArray], Spec(name='dB', space='X*', len='d', elm_shape='K+C+(nD[i], N[i])')],
             Annotated[Sequence[NDArray], Spec(name='dG', space='X*', len='d', elm_shape='K+C+(rG[i], nD[i], rG[i+1])')],
         ],  # rG[i] = rL[i] for i < d, rG[d] = rR[d]
-        lift_factors:  fv_operations.LiftFactors,  # the frame's (fv_operations.fv_lift_factors)
+        lift_factors: fv_operations.LiftFactors,  # the frame's (fv_operations.fv_lift_factors)
 ) -> Tuple[
     Annotated[Tuple[NDArray, ...], Spec(name='ungauged V', space='X*', len='d', elm_shape='K+C+(nU[i], N[i])')],
     Annotated[Tuple[NDArray, ...], Spec(name='ungauged H', space='X*', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
@@ -729,7 +747,7 @@ def tv_corewise_lift_transpose(
 def _pair_frame_leaves(
         frame_tree,        # C-shaped tree of frame-data tuples,      n_frame levels deep
         coordinates_tree,  # C-shaped tree of coordinates-data tuples, n_frame levels deep
-        n_frame:     int,  # frame-stack depth |C|
+        n_frame: int,      # frame-stack depth |C|
 ):  # -> C-shaped tree of (frame_data, coordinates_data) pairs
     """Pair a frame-data tree and a coordinates-data tree (same C-shaped outer structure, n_frame axes
     deep) leaf-by-leaf into one C-shaped tree of ``(frame_data, coordinates_data)`` pairs.
@@ -744,8 +762,8 @@ def _pair_frame_leaves(
 
 
 def _unpair_frame_leaves(
-        paired_tree,        # C-shaped tree of (frame_data, coordinates_data) pairs
-        n_frame:     int,   # frame-stack depth |C|
+        paired_tree,   # C-shaped tree of (frame_data, coordinates_data) pairs
+        n_frame: int,  # frame-stack depth |C|
 ):  # -> (frame_tree, coordinates_tree), each C-shaped
     """Inverse of :py:func:`_pair_frame_leaves`: split a C-shaped tree of ``(frame_data,
     coordinates_data)`` pairs back into a ``(frame_tree, coordinates_tree)``.
@@ -778,8 +796,8 @@ def tv_unstack_tangent_stack(
 
 
 def tv_stack_tangent_stack(
-        coordinates_tree:  Tuple[Any, ...],  # nested tuples, a level per tangent axis; each leaf the coordinates
-                                             #   of one tangent per frame
+        coordinates_tree: Tuple[Any, ...],  # nested tuples, a level per tangent axis; each leaf the coordinates
+                                            #   of one tangent per frame
 ) -> Tuple[
     Annotated[Tuple[NDArray, ...], Spec(name='V', len='d', elm_shape='K+C+(nU[i], N[i])')],
     Annotated[Tuple[NDArray, ...], Spec(name='H', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
@@ -821,7 +839,8 @@ def tv_unstack_frame_stack(
 
 
 def tv_stack_frame_stack(
-        paired_tree:  Tuple[Any, ...],  # nested tuples, a level per frame axis; each leaf a pair (frame, coordinates) at one frame
+        paired_tree: Tuple[Any, ...],  # nested tuples, a level per frame axis; each leaf a pair (frame, coordinates)
+                                       #   at one frame
 ) -> Tuple[
     Tuple[
         Annotated[Tuple[NDArray, ...], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
@@ -941,9 +960,9 @@ def tv_gauge_residual(
 
 
 def _check_gauge_scale_shape(
-        scale,                                                          # the operand scale passed to a *_gauge_residual
-        stack_shape:    Annotated[Tuple[int, ...], Spec(value='K+C')],  # the coordinates' stack
-        who:            str,
+        scale,                                                        # the operand scale passed to a *_gauge_residual
+        stack_shape:  Annotated[Tuple[int, ...], Spec(value='K+C')],  # the coordinates' stack
+        who:          str,
 ) -> None:
     '''Structural check (always on): ``scale`` must broadcast against the coordinate stack ``K+C`` by numpy's
     trailing-axis rule WITHOUT growing it (a scalar, ``C``, or ``K+C``). Shared with the uniform twin.'''
@@ -972,7 +991,7 @@ def tv_retract(
             Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
             Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
         ],
-        shared_data:  Optional['sharing_module.SharedFrameData'] = None,  # the frame's companion (fv_shared_frame_data)
+        shared_data: Optional['sharing_module.SharedFrameData'] = None,  # the frame's companion (fv_shared_frame_data)
 ) -> Tuple[
     Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='K+C+(m[i], N[i])')],
     Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='K+C+(q[i], m[i], q[i+1])')],
@@ -1114,15 +1133,21 @@ def tv_segment(
 
 
 def tv_concatenate(
-        pieces:  Sequence[Tuple[
+        pieces: Sequence[Tuple[
             Tuple[Sequence[NDArray], Sequence[NDArray], Sequence[NDArray], Sequence[NDArray]],
             Tuple[Sequence[NDArray], Sequence[NDArray]],
         ]],  # (frame, coordinates) pairs, in order, each a frame and coordinates at it
 ) -> Tuple[
     Tuple[
-        Tuple[NDArray, ...], Tuple[NDArray, ...], Tuple[NDArray, ...], Tuple[NDArray, ...]
-    ],                                                # the frame of the pieces (fv_operations.fv_concatenate)
-    Tuple[Tuple[NDArray, ...], Tuple[NDArray, ...]],  # the coordinates of the pieces: theirs joined
+        Annotated[Tuple[NDArray, ...], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+    ],  # the frame of the pieces (fv_operations.fv_concatenate)
+    Tuple[
+        Annotated[Tuple[NDArray, ...], Spec(name='V', len='d', elm_shape='K+C+(nU[i], N[i])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='H', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+    ],  # the coordinates of the pieces: theirs joined
 ]:
     """Join pieces of frames with their coordinates (or centers) end to end: every store concatenated (inverse of
     :py:func:`tv_segment`). The frames join as in :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_concatenate`;
