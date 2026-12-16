@@ -3,6 +3,26 @@
 _The orchestrator's page: read this first when picking the arc up. Keep it to a screen or two and edit it as
 stages land; it is not a log._
 
+## Now: independent work through the remaining slices (go-ahead 2026-12-15, night)
+
+The maintainer asked whether the orchestrator is set up "to continue independently through the remaining slices", and gave the
+priority: "The most important thing in the matcher arc is to get the implicit typing system working
+(language+parser+annotated) and apply it to the library." The layout of signatures he "will want to look at by eye
+eventually"; nothing waits for it. The order, each step committed and pushed on `matcher-arc` when its checks pass:
+
+1. **Step B, second round** (`ANNOTATED_B_BRIEF.md`, its end): under way. The first round is `5617531c`.
+2. **Step C**: the files finished in B2 to B4c, a whole file at a time, on the model of `tucker_tensor_train.py` and
+   `tv_operations.py`; each pattern the same object as before; `annotated_missing.py` for types never stated.
+3. **Step D**: the docs pages on signatures. The project guide's "Signature comments" is drafted for him, not edited.
+4. **B4d**, then **B5** to **B8** (`PLAN.md`), written in the new form. A check-in page after B4, which the work does not wait for.
+
+**What is decided without him**: software decisions, layout, names of private things, how the parser unpacks nested objects.
+**What is left as it is and listed for him**: a change to the mathematics, to a public interface or convention beyond those he
+has settled; an input accepted today whose meaning is unclear (class (iii)); anything a permission check refuses. A slice
+goes around such a point and continues.
+
+The rest of this page is the record up to there; where it says that something waits for him, the above replaces it.
+
 ## State (2026-12-15)
 
 - **The plan is approved** (2026-12-14). **Part A is built**, on the branch `matcher-arc` (off `graded-messages`
