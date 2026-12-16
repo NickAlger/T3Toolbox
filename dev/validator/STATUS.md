@@ -86,8 +86,9 @@ stages land; it is not a log._
   a second type variable for inputs that take both layers, any sequence or one array (proposed name
   `RaggedOrUniform`), in place of the long unions. **B4b is built** (`486e21ee`, reviewed: no number changed, no
   meaningful input refused): `tv_operations`; findings 490 to 487, ratchet 893 to 871. **Running on 2026-12-15:**
-  (1) B4c (`padded_frames`) in the main checkout: it does not commit; when it reports, nearest tests, a reviewer,
-  commit, push, CI. (2) a small change to the parser's message for a wrong number of axes ("2 axes, where its pattern
+  (1) B4c (`padded_frames`) is **built and UNCOMMITTED in the
+  main checkout**: 1,269 calls compared bitwise equal; ratchet 871 to 830, findings 487 to 486; whole suite under test
+  mode passed; a reviewer is checking that its 41 rewritten comments are true; then commit, push, CI. (2) a small change to the parser's message for a wrong number of axes ("2 axes, where its pattern
   needs at least 3"), in the worktree `scratchpad/wt_message`, branch `matcher-arc-message`: commit it there,
   cherry-pick it onto `matcher-arc` after B4c, remove the worktree and branch; it rewrites keys of
   `tests/comment_test_mode_findings.json`, which B4c may also touch. **HOLD B4d: the maintainer is considering moving the type information from the comments into
