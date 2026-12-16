@@ -17,8 +17,8 @@ eventually"; nothing waits for it. The order, each step committed and pushed on 
 3. **Step D is done**: the docs pages on signatures. The project guide's "Signature comments" is drafted for the maintainer, not
    edited: `GUIDE_SECTION_PROPOSAL.md`.
 4. **B4 is done** (`9cb16037` and the commit after it), the complete gate green. The check-in page is `checkin4_2026-12-16.html`,
-   three questions; the work does not wait for it. **B5** (`B5_BRIEF.md`, three parts; B5a under way, on the strongest model, as the
-   plan says), then **B6** to **B8** (`PLAN.md`), written in the new form.
+   three questions; the work does not wait for it. **B5** (`B5_BRIEF.md`, three parts): B5a is done (uniform T3; 5,080 lines became 6,540, four fifths of it the spelled-out
+   objects, 113 of them: **his call asked** whether the raw uniform tuple gets a class of its own in place of that). B5b and B5c wait, then **B6** to **B8** (`PLAN.md`), written in the new form.
    At the end of each stage, run `docs/howdoi/check_howdoi.py docs/howdoi/*.md` by hand: neither CI nor the gate does.
    **For the maintainer**: (a) `docs/howdoi/errors.md` and `docs/howdoi/weights.md` print messages that have changed; the permission check
    refused the edit of the first, so both wait for his word (`docs/howdoi/check_howdoi.py` fails on these two); (b) `+` on tangents is 1.6 to

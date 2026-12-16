@@ -192,7 +192,9 @@ the tag `form` reports which. In a signature the Python type says the form: `Seq
 On a uniform array an axis written with a family is **padded**: its size is one padded width for the whole
 family, at least every true size. A match returns the padded widths in `pads`, per argument. The family's own
 name keeps meaning the true sizes, which come from an integer argument (a uniform T3's `shape` tuple) or from
-`given`; true ranks are counts of mask values and are not returned.
+`given`; true ranks are counts of mask values and are not returned. An axis at a fixed place is a true size too: the
+`r[0]` of a uniform T3's boundary vector is the real length of its leg, which the parse compares with the padded
+width only (it may not exceed it); that it is the number of real slots is for the function to check.
 
 ```python
 >>> import t3toolbox.tucker_tensor_train as t3
@@ -282,8 +284,9 @@ library's.
 | `len`, `elm_value` | a sequence of tuples of integers | `Spec(len='d', elm_value='(rL[i], nD[i], rR[i+1])')` |
 | `len` alone | an ordered collection of which only the length is stated | `Spec(len='d+1')` |
 | `name` | what to call it; each part of a tuple needs one, and refusals use it (`frame.down[1]`) | `Spec(name='down', ...)` |
+| `name` alone | beside a tuple of parts: the name of a part that is itself a tuple (a uniform T3's masks) | `Annotated[Tuple[...], Spec(name='masks')]` |
 | `space` | the space it lives in; not used by the parser | `Spec(space='P⊗V_i', ...)` |
-| `tags` | the dtype kind, `HOST` (a numpy array also under jax), or both | `Spec(tags='HOST bool', ...)` |
+| `tags` | the dtype kind, `HOST` (a numpy array also under jax; a concrete jax array is taken too, a traced one refused), or both | `Spec(tags='HOST bool', ...)` |
 
 A `Spec` that cannot be read, or whose fields do not go together, raises `SyntaxError` when it is made, so when its
 module is imported. Words on the letters (`n[i] = nD[i] + nU[i]`) are not a type: they go in a trailing comment.
@@ -330,8 +333,10 @@ value:
 - an object whose letters differ has them written out beside the class, one `Spec` for each field, by name; a
   field with parts of its own (a tangent's `frame`, its pair of coordinates) takes one `Spec` for each part, by its
   path, `Spec(name='frame.left_tt_cores', ...)`;
+- in a `Union` of several such classes, `Union[TuckerTensorTrain, UniformTuckerTensorTrain]`, the class of the value
+  says which is meant, and the value is matched against that one's pattern;
 - in a `Union` beside such a class, a dataclass whose fields state no types yet is passed over: an object of it is
-  not matched (`Union[T3Tangent, UT3Tangent]`, while the uniform classes state none);
+  not matched (`Union[T3Tangent, UT3Tangent]`, while the uniform class states none);
 - in the annotation of a return, the class's name alone says the class and nothing of its sizes, since a result's
   sizes are often its own (a sum's ranks).
 

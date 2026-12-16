@@ -155,3 +155,18 @@ The maintainer read the trial file and wants the form "on the whole library". Hi
   maintainer): a sum's ranks and an SVD's are their own. As a parameter it means the class's own letters (his rule C).
 - What stays without a stated type, and why: trees of objects (`stack`, `unstack`), a sequence of objects each with letters of its
   own (`concatenate`), `order` (its values are F minus one), axis arguments, `tv_segment`'s return.
+
+## Uniform objects, from B5a (2026-12-16): what B5b and B5c need to know
+
+- `Spec(name='masks')` alone names a tuple of parts inside a tuple. A `Union` of two stated classes is told apart by the value's class.
+- `r[0]` on the uniform layer is the leg's real length (a size at a fixed place is a true size); the function still compares it with
+  the number of real slots.
+- In `manifold.py`, both `project_ambient` name `ut3.UniformTuckerTensorTrain` bare for `z`, which reads as stack `C`: `z` is at `K+C`,
+  write its letters out. `UT3CorewiseTangent.masks` is `'ut3.UT3Masks'`, a name its module cannot evaluate: until it can, the class
+  counts as stating nothing.
+- Pads are compared within one argument only: validate a class through `self`, not field by field.
+- Masks inside a scan step are traced: `bool` there, not `HOST bool`.
+- `uniform_masks=` of `fv_conversions.t3_orthogonal_representations` can now be stated. The `ut3_*` functions of `sharing.py` are in no
+  part's list: take them with B5b.
+- A concrete jax array is taken where `HOST` is written (it ran before, outside jit); a traced one is refused. Asked of the maintainer.
+- Scripts: `scratchpad/b5a` (`newsig.py`, `record.py`, `replay.py`, `cmp2.py`, `front.py`, `bench.py`).

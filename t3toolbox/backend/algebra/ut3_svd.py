@@ -8,7 +8,7 @@
 masks are a deterministic prefix (``docs/contributor/uniform_svd_prefix_orthogonalization.md``).
 """
 import numpy as np
-import typing as typ
+from typing import Annotated, Literal, Optional, Sequence, Tuple, Union
 
 import t3toolbox.backend.algebra.tt_operations as tt_operations
 import t3toolbox.backend.algebra.tt_orthogonalization as orth
@@ -20,6 +20,7 @@ import t3toolbox.backend.base.contractions as contractions
 import t3toolbox.backend.algebra.ranks as ranks
 import t3toolbox.backend.algebra.sharing as sharing_module
 from t3toolbox.backend.base.common import *
+from t3toolbox.backend.base.type_patterns import Spec, match_types
 
 __all__ = [
     'ut3svd',
@@ -27,12 +28,12 @@ __all__ = [
     'ut3_rank_adjustment_sweep',
 ]
 
-# .data[2] is the static int-tuple shape; .data[3] = (tucker_edge_mask, tt_edge_mask) are HOST bool,
-# static structure (numpy, never traced); the supercores are xnp.
-UT3Data = typ.Tuple[NDArray, NDArray, typ.Tuple[int, ...], typ.Tuple[NDArray, NDArray]]
 
-
-def _cap_ranks(current, spec, length):  # current: HOST int (length,)+stack ; spec: None|int|seq|array
+def _cap_ranks(
+        current:  Annotated[NDArray, Spec(tags='HOST int', len='length', elm_shape='C')],
+        spec:     Union[None, int, Annotated[Union[Sequence[Union[None, int, NDArray]], NDArray], Spec(len='length')]],
+        length:   int,
+) -> Annotated[NDArray, Spec(tags='HOST int', len='length', elm_shape='C')]:
     """Cap current real ranks by a max-rank spec (None = no cap; per-position None entries allowed).
 
     np (host): ranks are mask (structure) metadata, computed on the host (a jax rank under jit is a
@@ -46,16 +47,38 @@ def _cap_ranks(current, spec, length):  # current: HOST int (length,)+stack ; sp
 
 
 def _leg_size(
-        end_mask: NDArray,  # HOST bool, C+(r,): one boundary row of a tt_edge_mask
-) -> int:                   # its most real slots over the stack
+        end_mask: Annotated[NDArray, Spec(tags='HOST bool', shape='C+(r,)')],  # one boundary row of a tt_edge_mask
+) -> int:  # its most real slots over the stack
     return int(np.asarray(end_mask).sum(axis=-1).max(initial=0))
 
 
 def _close_or_compact_ends(
-        data:           UT3Data,                                        # (tucker_supercore, tt_supercore, shape, masks)
-        left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']],  # shape=(k0,) or C+(k0,); k0 real slots
-        right_boundary: typ.Union[NDArray, None, typ.Literal['ones']],  # shape=(kd,) or C+(kd,); kd real slots
-) -> UT3Data:  # the same open tensor; a closed leg squashed to slot 0, an open leg's real slots moved to a prefix
+        data: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]],
+        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]],
+) -> Tuple[
+    Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
+    Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(q[i], n[i], q[i+1])')],
+    Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(q[i],)')],
+        ],
+        Spec(name='masks')
+    ],
+]:  # the same open tensor; a closed leg squashed to slot 0, an open leg's real slots moved to a prefix
     """The boundary legs in the form the sweeps take: a closed leg is contracted into its end core
     (:py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_squash_tails`); an open leg keeps its real slots,
     in order, moved to the front of the padded leg (the sweeps read the end masks as prefixes)."""
@@ -81,18 +104,46 @@ def _close_or_compact_ends(
 
 
 def ut3svd(
-        data:              UT3Data,
-        max_tucker_ranks:  typ.Union[int, typ.Sequence[int], NDArray, None] = None,  # scalar / len=d / (d,)+stack
-        max_tt_ranks:      typ.Union[int, typ.Sequence[int], NDArray, None] = None,  # scalar / len=d+1 / (d+1,)+stack
-        assume_orthogonal: bool = False,
-        sharing:           typ.Optional[typ.Sequence] = None,                        # len=d, static; one hashable group label per mode (None = unshared)
+        data: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
 
-        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # shape=(k0,) or C+(k0,); k0 real slots
-        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # shape=(kd,) or C+(kd,); kd real slots
-) -> typ.Tuple[
-    UT3Data,  # new_x (left-orthogonal; the raw-sweep ranks -- NOT necessarily minimal under truncation)
-    NDArray,  # Tucker singular values, shape=(d,)+stack+(n',)
-    NDArray,  # TT singular values,     shape=(d+1,)+stack+(r',)
+        max_tucker_ranks: Union[
+            None, int, Annotated[Union[Sequence[Union[None, int, NDArray]], NDArray], Spec(len='d')]
+        ] = None,  # one cap, one per mode, or one per mode and stack element, (d,)+C
+        max_tt_ranks: Union[
+            None, int, Annotated[Union[Sequence[Union[None, int, NDArray]], NDArray], Spec(len='d+1')]
+        ] = None,  # one cap, one per bond, or one per bond and stack element, (d+1,)+C
+
+        assume_orthogonal:  bool = False,                                         # data is right-orthogonal
+        sharing:            Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode, static
+
+        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
+        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
+) -> Tuple[
+    Tuple[
+        Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(m[i], N[i])')],
+        Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')],
+        Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+        Annotated[
+            Tuple[
+                Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(m[i],)')],
+                Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(q[i],)')],
+            ],
+            Spec(name='masks')
+        ],
+    ],  # left-orthogonal, at the raw sweep's ranks: not necessarily minimal under truncation
+    Annotated[NDArray, Spec(name='ss_tucker', len='d',   elm_shape='C+(m[i],)')],
+    Annotated[NDArray, Spec(name='ss_tt',     len='d+1', elm_shape='C+(q[i],)')],
 ]:
     """Mask-truncated T3-SVD of a uniform Tucker tensor train -- the basic algorithm, matching ragged
     ``t3svd`` on real parts. Always **left-orthogonal**; under truncation **not** necessarily minimal.
@@ -119,6 +170,7 @@ def ut3svd(
     With ``assume_orthogonal=True`` a closed right leg wider than one slot raises ``ValueError``: closing it
     would void the right-orthogonality of the last core.
     """
+    match_types(ut3svd, locals())
     if assume_orthogonal and data[0].shape[0] > 1:
         tt_operations.tt_require_open_or_size_one(right_boundary, _leg_size(data[3][1][-1]), 'right',
                                                   'ut3svd(assume_orthogonal=True)')
@@ -178,13 +230,35 @@ def ut3svd(
 
 
 def ut3_rank_adjustment_sweep(
-        data:           UT3Data,
-        direction:      str = 'right_to_left',                                   # 'right_to_left' | 'left_to_right'
-        sharing:        typ.Optional[typ.Sequence] = None,                       # len=d, static; one hashable group label per mode (None = unshared)
+        data: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+        direction:  Literal['right_to_left', 'left_to_right'] = 'right_to_left',
+        sharing:    Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode, static
 
-        left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(k0,) or C+(k0,); k0 real slots
-        right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(kd,) or C+(kd,); kd real slots
-) -> UT3Data:
+        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
+        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
+) -> Tuple[
+    Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(m[i], N[i])')],
+    Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')],
+    Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(m[i],)')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(q[i],)')],
+        ],
+        Spec(name='masks')
+    ],
+]:  # at the minimal ranks
     """A single lossless directional sweep that drops structurally-redundant ranks -- the uniform analog
     of ragged ``rank_adjustment_sweep`` (the minimization step; :py:func:`ut3svd` does not minimize).
 
@@ -206,6 +280,7 @@ def ut3_rank_adjustment_sweep(
     ``'right_to_left'``, the right end for ``'left_to_right'``) would void that orthogonality, so it raises
     ``ValueError``.
     """
+    match_types(ut3_rank_adjustment_sweep, locals())
     if data[0].shape[0] > 1:
         side, end, b = (('left', 0, left_boundary) if direction == 'right_to_left' else
                         ('right', -1, right_boundary))
@@ -224,11 +299,34 @@ def ut3_rank_adjustment_sweep(
 
 
 def _reduce_left_to_right(
-        data:           UT3Data,                                                 # closed legs squashed, open legs a prefix
-        sharing:        typ.Optional[typ.Sequence] = None,                       # len=d, static; group labels (None = unshared)
-        left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(k0,) or C+(k0,); k0 real slots
-        right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(kd,) or C+(kd,); kd real slots
-) -> UT3Data:
+        data: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],  # closed legs squashed, open legs a prefix
+        sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode, static
+
+        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(a,) | C+(a,)')]] = 'ones',
+        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(b,) | C+(b,)')]] = 'ones',
+) -> Tuple[
+    Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(m[i], N[i])')],
+    Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')],
+    Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(m[i],)')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(q[i],)')],
+        ],
+        Spec(name='masks')
+    ],
+]:  # at the minimal ranks
     """Single left-to-right reduction to minimal ranks, skipping orthogonalization (assumes the input is
     right-orthogonal). Only whether a boundary argument is ``None`` is read. Lossless when that precondition holds. Shrinks the padded supercore to minimal
     (with ``sharing``: to the SHARED minimal ranks, via the grouped two-phase sweep)."""
@@ -266,11 +364,21 @@ def _reduce_left_to_right(
 
 
 def _ut3svd_step(
-        carry: NDArray,        # Y: stack_shape+(r,r), the running bond factor
-        x:     typ.Tuple[NDArray, NDArray, NDArray, NDArray],  # (B, G, frame_mask, tt_mask_i), one mode
-) -> typ.Tuple[
-        NDArray,               # Y_next: stack_shape+(r,r)
-        typ.Tuple[NDArray, NDArray, NDArray, NDArray],  # (new_B, new_G, ss_frame, ss_tt)
+        carry: Annotated[NDArray, Spec(shape='C+(r, r)')],  # Y, the running bond factor
+        x: Tuple[
+            Annotated[NDArray, Spec(name='B',          shape='C+(n, N)')],
+            Annotated[NDArray, Spec(name='G',          shape='C+(r, n, r)')],
+            Annotated[NDArray, Spec(name='frame_mask', tags='bool', shape='C+(n,)')],
+            Annotated[NDArray, Spec(name='tt_mask_i',  tags='bool', shape='C+(r,)')],
+        ],  # one mode
+) -> Tuple[
+    Annotated[NDArray, Spec(name='Y_next', shape='C+(r, r)')],
+    Tuple[
+        Annotated[NDArray, Spec(name='new_B',    shape='C+(n, N)')],
+        Annotated[NDArray, Spec(name='new_G',    shape='C+(r, n, r)')],
+        Annotated[NDArray, Spec(name='ss_frame', shape='C+(n,)')],
+        Annotated[NDArray, Spec(name='ss_tt',    shape='C+(r,)')],
+    ],
 ]:
     '''One mode of the uniform T3-SVD sweep of :py:func:`ut3svd_supercores`. Closure-free scan
     body -- ``docs/contributor/scan_body_principles.md``.'''
@@ -307,13 +415,25 @@ def _ut3svd_step(
 
 
 def _ut3svd_step_pad_safe(
-        carry: NDArray,        # Y: stack_shape+(r,r), the running bond factor
-        x:     typ.Tuple[NDArray, NDArray, NDArray, NDArray, NDArray, NDArray, NDArray, NDArray],
-               # (B, G, frame_mask, tt_mask_i, row1, col1, row2, col2) -- one mode; the last four are
-               # the pad-safe content masks (HOST, from the raw-sweep recurrence)
-) -> typ.Tuple[
-        NDArray,               # Y_next: stack_shape+(r,r)
-        typ.Tuple[NDArray, NDArray, NDArray, NDArray],  # (new_B, new_G, ss_frame, ss_tt)
+        carry: Annotated[NDArray, Spec(shape='C+(r, r)')],  # Y, the running bond factor
+        x: Tuple[
+            Annotated[NDArray, Spec(name='B',          shape='C+(n, N)')],
+            Annotated[NDArray, Spec(name='G',          shape='C+(r, n, r)')],
+            Annotated[NDArray, Spec(name='frame_mask', tags='bool', shape='C+(n,)')],
+            Annotated[NDArray, Spec(name='tt_mask_i',  tags='bool', shape='C+(r,)')],
+            Annotated[NDArray, Spec(name='row1',       tags='bool', shape='C+(rr,)')],
+            Annotated[NDArray, Spec(name='col1',       tags='bool', shape='C+(n,)')],
+            Annotated[NDArray, Spec(name='row2',       tags='bool', shape='C+(rn,)')],
+            Annotated[NDArray, Spec(name='col2',       tags='bool', shape='C+(r,)')],
+        ],  # one mode, rr = r r, rn = r n; the last four are the pad-safe content masks, from the raw-sweep recurrence
+) -> Tuple[
+    Annotated[NDArray, Spec(name='Y_next', shape='C+(r, r)')],
+    Tuple[
+        Annotated[NDArray, Spec(name='new_B',    shape='C+(n, N)')],
+        Annotated[NDArray, Spec(name='new_G',    shape='C+(r, n, r)')],
+        Annotated[NDArray, Spec(name='ss_frame', shape='C+(n,)')],
+        Annotated[NDArray, Spec(name='ss_tt',    shape='C+(r,)')],
+    ],
 ]:
     """Pad-safe twin of :py:func:`_ut3svd_step`: both kept-basis SVDs go through
     :py:func:`~t3toolbox.backend.base.linalg.pad_safe_svd`, so at a numerically rank-deficient point the
@@ -353,12 +473,22 @@ def _ut3svd_step_pad_safe(
 
 
 def _raw_sweep_step_masks(
-        shape,          # static int tuple, len=d
-        tkm,            # HOST bool (d,)+stack+(n,)   -- input content masks (post entry-masking)
-        ttm_sq,         # HOST bool (d+1,)+stack+(r,) -- input content masks, POST-SQUASH boundaries
-        cap_tkm,        # HOST bool (d,)+stack+(n,)   -- the truncation cap masks
-        cap_ttm,        # HOST bool (d+1,)+stack+(r,)
-):
+        shape:    Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+        tkm:      Annotated[NDArray, Spec(tags='HOST bool', len='d', elm_shape='C+(n[i],)')],     # input content masks
+        ttm_sq:   Annotated[NDArray, Spec(tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],   # input content masks, the
+                                                                                                  #   boundaries POST-SQUASH
+        cap_tkm:  Annotated[NDArray, Spec(tags='HOST bool', len='d', elm_shape='C+(cn[i],)')],    # the truncation cap masks
+        cap_ttm:  Annotated[NDArray, Spec(tags='HOST bool', len='d+1', elm_shape='C+(cr[i],)')],  # the truncation cap masks
+) -> Tuple[
+    Tuple[
+        Annotated[NDArray, Spec(name='row1', tags='HOST bool', len='d', elm_shape='C+(rr,)')],  # rr = r r, the padded widths
+        Annotated[NDArray, Spec(name='col1', tags='HOST bool', len='d', elm_shape='C+(n[i],)')],
+        Annotated[NDArray, Spec(name='row2', tags='HOST bool', len='d', elm_shape='C+(rn,)')],  # rn = r n, the padded widths
+        Annotated[NDArray, Spec(name='col2', tags='HOST bool', len='d', elm_shape='C+(r[i+1],)')],
+    ],
+    Annotated[NDArray, Spec(name='n0', tags='HOST int', len='d',   elm_shape='C')],  # the content ranks before the scan
+    Annotated[NDArray, Spec(name='rr', tags='HOST int', len='d+1', elm_shape='C')],  # the content ranks before the scan
+]:
     """Per-step pad-safe masks for the (unshared) ut3svd scan: the raw-sweep rank recurrence
     (:py:func:`~t3toolbox.backend.algebra.ranks.compute_raw_sweep_ranks`), evaluated stepwise on the host.
     Returns stacked (d, ...) arrays (row1, col1, row2, col2) plus the pre-scan content ranks
@@ -390,24 +520,31 @@ def _raw_sweep_step_masks(
 
 
 def ut3svd_supercores(
-        cores: typ.Tuple[
-            NDArray,  # tucker_supercore (assumed masked)
-            NDArray,  # tt_supercore     (assumed masked)
-        ],
-        rank_truncation_masks: typ.Tuple[
-            NDArray,  # tucker_edge_mask -- prefix truncation masks
-            NDArray,  # tt_edge_mask
-        ],
-        squash_tails_first: bool = True,
-        skip_orthogonalization: bool = False,  # assume input already right-orthogonal (Tucker down + TT right)
+        cores: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],  # assumed masked
+        rank_truncation_masks: Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(cn[i],)')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(cr[i],)')],
+        ],  # prefix truncation masks, at the widths of the cores
+        squash_tails_first:      bool = True,
+        skip_orthogonalization:  bool = False,  # assume input already right-orthogonal (Tucker down + TT right)
 
-        content: typ.Optional[typ.Tuple[typ.Sequence[int], NDArray, NDArray]] = None,
-                 # (shape, tucker_edge_mask, tt_edge_mask) of the INPUT -- HOST. Given -> every
-                 # kept-basis SVD (pre-orthogonalization + scan) is PAD-SAFE.
-) -> typ.Tuple[
-    typ.Tuple[NDArray, NDArray],  # (tucker_supercore, tt_supercore) at the INPUT padded (n, r)
-    NDArray,  # frame_singular_values, shape=(d,)+stack+(n,)
-    NDArray,  # tt_singular_values,    shape=(d+1,)+stack+(r,)
+        content: Optional[
+            Tuple[
+                Annotated[Sequence[int], Spec(name='shape', value='(N[0],...,N[d-1])')],
+                Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+                Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+            ]
+        ] = None,  # of the INPUT. Given -> every kept-basis SVD (pre-orthogonalization + scan) is PAD-SAFE
+) -> Tuple[
+    Tuple[
+        Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(m[i], N[i])')],
+        Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')],
+    ],  # at the INPUT padded widths
+    Annotated[NDArray, Spec(name='ss_tucker', len='d',   elm_shape='C+(m[i],)')],
+    Annotated[NDArray, Spec(name='ss_tt',     len='d+1', elm_shape='C+(q[i],)')],
 ]:
     """The T3-SVD sweep: orthogonalize, then a left-to-right scan that SVDs each Tucker/TT edge, pads the
     factors back to the padded size, and multiplies by the prefix truncation masks. Operates at the input
@@ -421,12 +558,12 @@ def ut3svd_supercores(
     wrong if the input is not in that form (not checked). With ``squash_tails_first`` it raises ``ValueError``
     when the right leg (its real slots in ``content``, else in the cap mask) is wider than one slot.
     """
+    match_types(ut3svd_supercores, locals())
     use_jax = tree_contains_jax(cores)
     xnp, _, xscan = get_backend(True, use_jax)
 
     frame_supercore, tt_supercore = cores
     frame_masks, tt_masks = rank_truncation_masks
-    require_concrete_masks(frame_masks, tt_masks)  # masks (constant operands) are host
 
     if skip_orthogonalization and squash_tails_first and tt_supercore.shape[0] > 1:
         right_mask = tt_masks[-1] if content is None else content[2][-1]
@@ -496,11 +633,17 @@ def ut3svd_supercores(
 
 
 def _ut3svd_shared_step(
-        carry: NDArray,                      # Y: stack_shape+(r,r), the running bond factor
-        x:     typ.Tuple[NDArray, NDArray],  # (G, tt_mask_i), one mode
-) -> typ.Tuple[
-        NDArray,                             # Y_next: stack_shape+(r,r)
-        typ.Tuple[NDArray, NDArray],         # (new_G, ss)
+        carry: Annotated[NDArray, Spec(shape='C+(r, r)')],  # Y, the running bond factor
+        x: Tuple[
+            Annotated[NDArray, Spec(name='G',         shape='C+(r, n, r)')],
+            Annotated[NDArray, Spec(name='tt_mask_i', tags='bool', shape='C+(r,)')],
+        ],  # one mode
+) -> Tuple[
+    Annotated[NDArray, Spec(name='Y_next', shape='C+(r, r)')],
+    Tuple[
+        Annotated[NDArray, Spec(name='new_G', shape='C+(r, n, r)')],
+        Annotated[NDArray, Spec(name='ss',    shape='C+(r,)')],
+    ],
 ]:
     '''One mode of the TT-bond rounding scan of :py:func:`_ut3svd_shared_supercores` -- :py:func:`_ut3svd_step`
     without the Tucker steps. Closure-free scan body -- ``docs/contributor/scan_body_principles.md``.'''
@@ -524,11 +667,19 @@ def _ut3svd_shared_step(
 
 
 def _ut3svd_shared_step_pad_safe(
-        carry: NDArray,                      # Y: stack_shape+(r,r), the running bond factor
-        x:     typ.Tuple[NDArray, NDArray, NDArray, NDArray],  # (G, tt_mask_i, row1, col1), one mode
-) -> typ.Tuple[
-        NDArray,                             # Y_next: stack_shape+(r,r)
-        typ.Tuple[NDArray, NDArray],         # (new_G, ss)
+        carry: Annotated[NDArray, Spec(shape='C+(r, r)')],  # Y, the running bond factor
+        x: Tuple[
+            Annotated[NDArray, Spec(name='G',         shape='C+(r, n, r)')],
+            Annotated[NDArray, Spec(name='tt_mask_i', tags='bool', shape='C+(r,)')],
+            Annotated[NDArray, Spec(name='row1',      tags='bool', shape='C+(rn,)')],
+            Annotated[NDArray, Spec(name='col1',      tags='bool', shape='C+(r,)')],
+        ],  # one mode, rn = r n; the last two are the pad-safe content masks
+) -> Tuple[
+    Annotated[NDArray, Spec(name='Y_next', shape='C+(r, r)')],
+    Tuple[
+        Annotated[NDArray, Spec(name='new_G', shape='C+(r, n, r)')],
+        Annotated[NDArray, Spec(name='ss',    shape='C+(r,)')],
+    ],
 ]:
     """Pad-safe twin of :py:func:`_ut3svd_shared_step`: the bond-rounding SVD goes
     through :py:func:`~t3toolbox.backend.base.linalg.pad_safe_svd`. Closure-free scan body; masks ride
@@ -553,24 +704,31 @@ def _ut3svd_shared_step_pad_safe(
 
 
 def _ut3svd_shared_supercores(
-        cores: typ.Tuple[
-            NDArray,  # tucker_supercore (assumed masked; factors tied within groups on real content)
-            NDArray,  # tt_supercore     (assumed masked)
-        ],
-        rank_truncation_masks: typ.Tuple[
-            NDArray,  # tucker_edge_mask -- prefix cap masks; equal within groups (validated upstream)
-            NDArray,  # tt_edge_mask
-        ],
-        groups: typ.Tuple[typ.Tuple[int, ...], ...],  # static; canonical partition with >= 1 real group
-        skip_orthogonalization: bool = False,  # assume input already right-orthogonal (Tucker down + TT right)
+        cores: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],  # assumed masked; factors tied within groups on real content
+        rank_truncation_masks: Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(cn[i],)')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(cr[i],)')],
+        ],  # prefix cap masks; equal within groups (validated upstream)
+        groups:                  Tuple[Tuple[int, ...], ...],  # static; canonical partition with >= 1 real group
+        skip_orthogonalization:  bool = False,                 # input already right-orthogonal (Tucker down + TT right)
 
-        content: typ.Optional[typ.Tuple[typ.Sequence[int], NDArray, NDArray]] = None,
-                 # (shape, tucker_edge_mask, tt_edge_mask) of the INPUT -- HOST. Given -> every
-                 # kept-basis SVD (pre-orthogonalization + all four phases) is PAD-SAFE.
-) -> typ.Tuple[
-    typ.Tuple[NDArray, NDArray],  # (tucker_supercore, tt_supercore) at the INPUT padded (n, r)
-    NDArray,  # frame_singular_values, shape=(d,)+stack+(n,); group modes carry the group spectrum s_g
-    NDArray,  # tt_singular_values,    shape=(d+1,)+stack+(r,)
+        content: Optional[
+            Tuple[
+                Annotated[Sequence[int], Spec(name='shape', value='(N[0],...,N[d-1])')],
+                Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+                Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+            ]
+        ] = None,  # of the INPUT. Given -> every kept-basis SVD (pre-orthogonalization + all four phases) is PAD-SAFE
+) -> Tuple[
+    Tuple[
+        Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(m[i], N[i])')],
+        Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')],
+    ],  # at the INPUT padded widths
+    Annotated[NDArray, Spec(name='ss_tucker', len='d',   elm_shape='C+(m[i],)')],  # group modes: the group spectrum s_g
+    Annotated[NDArray, Spec(name='ss_tt',     len='d+1', elm_shape='C+(q[i],)')],
 ]:
     """The grouped (SF-T3) uniform T3-SVD sweep -- the two-phase rounding of ragged ``_t3svd_shared``
     on supercores (Molozhavenko & Rakhuba 2026, Algorithm 1): (1) a TT-bond rounding scan with the

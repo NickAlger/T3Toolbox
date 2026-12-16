@@ -789,13 +789,16 @@ class Spec:
     - ``value``: integers, as the sizes they are, ``'(N[0],...,N[d-1])'``;
     - ``len`` and ``elm_value``: a sequence of tuples of integers;
     - ``len`` alone: an ordered collection of which only the length is stated (a tuple, a list, a string, a range,
-      an array of one axis or more; not a set or a generator).
+      an array of one axis or more; not a set or a generator);
+    - ``name`` alone, beside a tuple of parts: the name of a part that is itself a tuple of parts,
+      ``Annotated[Tuple[Annotated[...], Annotated[...]], Spec(name='masks')]``.
 
     The others are optional:
 
     - ``name``: what to call it. A part of an object needs one, ``'down'``: refusals name it, ``frame.down[1]``;
     - ``space``: the space it lives in, ``'X'``, ``'P⊗V_i*'``. Not used by the parser;
-    - ``tags``: the dtype, ``'bool'``, ``'int'`` or ``'float'``; ``'HOST'``, a numpy array also under jax; or both.
+    - ``tags``: the dtype, ``'bool'``, ``'int'`` or ``'float'``; ``'HOST'``, a numpy array also under jax (a
+      concrete jax array is taken too, a traced one refused); or both.
 
     The Python type says the rest (:py:func:`signature_patterns`). Words on the letters (``n[i] = nD[i] + nU[i]``) are
     not type information: they go in a comment beside the annotation, or in the docstring. Fields that do not go
@@ -838,7 +841,8 @@ def _spec_members(
         spec:  Spec,
 ) -> typ.Tuple[TypePattern, ...]:
     """The alternatives that a ``Spec`` states, each a pattern of its own, without the name and the space: those are
-    for the reader of the signature, and what a call is matched against has none. Raises ``SyntaxError``."""
+    for the reader of the signature, and what a call is matched against has none. None for a name alone. Raises
+    ``SyntaxError``."""
     def refuse(what):
         raise SyntaxError('%r: %s' % (spec, what))
 
@@ -847,6 +851,8 @@ def _spec_members(
     stated = [field for field in _BODIES if getattr(spec, field) is not None]
     if len(stated) > 1:
         refuse('%s do not go together: write one of %s' % (' and '.join(stated), ', '.join(_BODIES)))
+    if not stated and spec.len is None and spec.name is not None and spec.space is None and spec.tags is None:
+        return ()                                    # a name alone: of a tuple of parts, which state the rest
     if not stated and spec.len is None:
         refuse("it states no shape: write shape='...' for one array, len='d', elm_shape='...' for a sequence of arrays")
     keyword = stated[0] if stated else 'len'
@@ -949,6 +955,19 @@ def _annotation_pattern(annotation, namespace: typ.Optional[typ.Dict[str, typ.An
     return _make_pattern(None, None, (), None, Alternatives(tuple(members)), ' | '.join(m.text for m in members))
 
 
+def _annotation_choices(annotation, namespace) -> typ.List[typ.Tuple[typ.Optional[type], TypePattern]]:
+    """(class, pattern) for each class of an annotation whose fields state their types: the pattern of the annotation
+    with the other such classes of its ``Union`` left out, since two objects are told apart by their class and not by
+    their shapes. ``(None, pattern)`` where there is no such class."""
+    members = _union_members(annotation)
+    classes = [_object_class(member, namespace) for member in members]
+    if not any(classes):
+        return [(None, _annotation_pattern(annotation, namespace))]
+    return [(cls, _annotation_pattern(typ.Union[tuple(m for m, other in zip(members, classes) if other in (None, cls))],
+                                      namespace))
+            for cls in classes if cls is not None]
+
+
 def _annotation_members(annotation, namespace) -> typ.List[TypePattern]:
     """The alternatives of an annotation, each a pattern of its own."""
     origin, arguments, specs = typ.get_origin(annotation), typ.get_args(annotation), _specs(annotation)
@@ -988,7 +1007,13 @@ def _annotation_members(annotation, namespace) -> typ.List[TypePattern]:
         parts = Parts(tuple(name for name, _ in fields), tuple(_annotation_pattern(a, module) for _, a in fields))
         return [_make_pattern(None, None, (), None, parts, cls.__name__)]
     if origin is typ.Annotated and len(specs) == 1:
-        return [_in_container(member, arguments[0], specs[0]) for member in _spec_members(specs[0])]
+        members = _spec_members(specs[0])
+        if not members and typ.get_origin(arguments[0]) is tuple and Ellipsis not in typ.get_args(arguments[0]):
+            return _annotation_members(arguments[0], namespace)  # a tuple of parts and its name
+        if not members:
+            raise SyntaxError('%r: a name alone is of a tuple of parts, Tuple[Annotated[...], ...], each part with its '
+                              'own Spec; the Python type beside it is %s' % (specs[0], arguments[0]))
+        return [_in_container(member, arguments[0], specs[0]) for member in members]
     raise SyntaxError('%s states no pattern: it needs Annotated[..., Spec(...)], or a class whose fields state theirs'
                       % (annotation,))
 
@@ -1035,16 +1060,17 @@ class _Object(typ.NamedTuple):
     alone:   bool                     # nothing else is allowed: any other value is refused
     fields:  typ.Tuple[typ.Tuple[str, typ.Optional['_Object']], ...]   # its parts in order: each field, and the
                                                                        #   object it holds if it holds one
-    passed:  typ.Tuple[type, ...] = ()  # classes beside it whose objects are passed over (_classes_passed_over)
+    beside:  typ.Tuple[type, ...] = ()  # the other classes of its Union: an object of one whose fields state no types
+                                        #   is passed over (_classes_passed_over), of another has its own _Object
 
 
 @functools.lru_cache(maxsize=None)                   # a class is read once
-def _object_of(cls: type, alone: bool, passed: typ.Tuple[type, ...] = ()) -> _Object:
+def _object_of(cls: type, alone: bool, beside: typ.Tuple[type, ...] = ()) -> _Object:
     """An object of ``cls`` as match_types takes it apart: a field that holds an object of a class whose fields
     state their types (a tangent's frame) is taken apart in turn."""
     module = vars(sys.modules[cls.__module__])
     inner = [(field, _object_class(annotation, module)) for field, annotation in _class_fields(cls)]
-    return _Object(cls, alone, tuple((field, None if c is None else _object_of(c, True)) for field, c in inner), passed)
+    return _Object(cls, alone, tuple((field, None if c is None else _object_of(c, True)) for field, c in inner), beside)
 
 
 def _method_class(function) -> typ.Optional[type]:
@@ -1059,7 +1085,10 @@ def _method_class(function) -> typ.Optional[type]:
 
 def _read_signature(
         function:  typ.Callable,
-) -> typ.Tuple[typ.Mapping[str, TypePattern], typ.Mapping[str, _Object]]:   # the patterns and the objects, by name
+) -> typ.Tuple[
+    typ.Mapping[str, TypePattern],                                    # the patterns, by name
+    typ.Mapping[str, typ.Tuple[typ.Tuple[_Object, TypePattern], ...]],  # the objects, by name: one for each class
+]:
     if function not in _SIGNATURES:
         inner = inspect.unwrap(function)
         annotations, namespace = dict(inner.__annotations__), inner.__globals__
@@ -1073,13 +1102,16 @@ def _read_signature(
                 continue
             try:
                 annotation = _evaluated(annotation, namespace)
-                if _states_pattern(annotation, namespace) or name in BOUNDARY_ARGUMENTS:
-                    patterns[name] = _annotation_pattern(annotation, namespace)
-                members = _union_members(annotation)        # at most one is an object: the pattern tells them apart
-                passed = _classes_passed_over(members, namespace)
-                for cls in (_object_class(member, namespace) for member in members):
-                    if cls is not None:
-                        objects[name] = _object_of(cls, len(members) - len(passed) == 1, passed)
+                if not _states_pattern(annotation, namespace) and name not in BOUNDARY_ARGUMENTS:
+                    continue
+                choices = _annotation_choices(annotation, namespace)
+                patterns[name] = choices[0][1]
+                if choices[0][0] is not None:
+                    members = _union_members(annotation)
+                    classes = tuple(cls for cls, _ in choices) + _classes_passed_over(members, namespace)
+                    objects[name] = tuple(
+                        (_object_of(cls, len(classes) == len(members), tuple(c for c in classes if c is not cls)), pattern)
+                        for cls, pattern in choices)
             except SyntaxError as e:
                 raise SyntaxError('%s, the annotation of %s: %s' % (inner.__qualname__, name, e)) from None
         _SIGNATURES[function] = types.MappingProxyType(patterns), types.MappingProxyType(objects)
@@ -1110,6 +1142,9 @@ def signature_patterns(
       ``Spec`` for each field, by name;
     - a method's ``self``, which has no annotation, is an object of the method's class;
     - a field that holds an object of such a class (a tangent's ``frame``) is a part with parts of its own;
+    - in a ``Union`` of several such classes, ``Union['TuckerTensorTrain', 'UniformTuckerTensorTrain']``, the value's
+      class says which is meant, and the value is matched against that one's pattern. The pattern returned here is that
+      of the first;
     - in a ``Union`` beside such a class, a dataclass whose fields state no types yet is passed over: an object of it
       is not matched (``Union['T3Tangent', 'UT3Tangent']``, while the uniform class states none).
 
@@ -1154,10 +1189,10 @@ def _fields_of(value, obj: _Object, path: str, argument: str):
         return tuple(getattr(value, field) if inner is None else
                      _fields_of(getattr(value, field), inner, '%s.%s' % (path, field), argument)
                      for field, inner in obj.fields)
-    if obj.passed and isinstance(value, obj.passed):
+    if obj.beside and isinstance(value, obj.beside):
         return _PASSED
     if obj.alone or isinstance(value, (tuple, list)):
-        classes = ' or a '.join(c.__name__ for c in (obj.cls,) + obj.passed)
+        classes = ' or a '.join(c.__name__ for c in (obj.cls,) + obj.beside)
         raise _Refusal(TypeError, (argument,), '%s must be a %s; got %s' % (path, classes, _describe(value)))
     return value
 
@@ -1268,17 +1303,22 @@ def _read_given(given: typ.Mapping, kinds: typ.Dict[str, str]) -> typ.Dict:
     return static
 
 
+@functools.lru_cache(maxsize=256)                     # asked of every jax array of every call
+def _is_tracer(kind: type) -> bool:
+    return any(cls.__name__.endswith('Tracer') for cls in kind.__mro__)
+
+
 def _traced(value) -> bool:
     """Whether a value is a jax tracer: a value known only at run time under ``jax.jit``."""
-    return any(cls.__name__.endswith('Tracer') for cls in type(value).__mro__)
+    return _is_tracer(type(value))
 
 
 def _integers(argument: str, path: str, value, items, index, text: str) -> _Occurrence:
     """The integers of a ``value=`` body, read as a shape: any sequence whose items are integers in the sense of
     ``operator.index`` (a tuple, a list, a range, a one-axis numpy or concrete jax integer array), not booleans."""
     if _traced(value):
-        raise _Refusal(TypeError, (argument,), '%s is a traced value: under jax.jit a size cannot be traced; pass it '
-                       'as a static argument  [%s]' % (path, text))
+        raise _Refusal(TypeError, (argument,), '%s is a traced value: under jax.jit a size cannot be traced; close '
+                       'over it as a constant, or pass it as a static argument  [%s]' % (path, text))
     if hasattr(value, 'shape') and hasattr(value, 'dtype'):          # an array: one axis of integers
         if len(value.shape) != 1 or np.dtype(value.dtype).kind not in 'iu':
             raise _Refusal(TypeError, (argument,), '%s must be a sequence of integers; got %s of dtype %s  [%s]'
@@ -1288,8 +1328,8 @@ def _integers(argument: str, path: str, value, items, index, text: str) -> _Occu
         raise _Refusal(TypeError, (argument,), '%s must be a sequence of integers; got %s  [%s]'
                        % (path, _describe(value), text))
     if any(_traced(v) for v in value):
-        raise _Refusal(TypeError, (argument,), '%s holds a traced value: under jax.jit a size cannot be traced; pass '
-                       'it as a static argument  [%s]' % (path, text))
+        raise _Refusal(TypeError, (argument,), '%s holds a traced value: under jax.jit a size cannot be traced; close '
+                       'over it as a constant, or pass it as a static argument  [%s]' % (path, text))
     integers = []
     for v in value:
         try:
@@ -1323,9 +1363,10 @@ def _array_occurrence(argument: str, path: str, value, items, index, pattern: Ty
         raise _Refusal(TypeError, (argument,), '%s must be one array; got %s  [%s]'
                        % (path, _describe(value), pattern.text))
     for tag in pattern.tags:
-        if tag == 'HOST' and not isinstance(value, (np.ndarray, np.generic, numbers.Number)):
-            raise _Refusal(TypeError, (argument,), '%s must be a host (numpy) array; got a %s  [%s]'
-                           % (path, type(value).__name__, pattern.text))
+        if tag == 'HOST' and _traced(value):
+            raise _Refusal(TypeError, (argument,), '%s is a traced value, where a host (numpy) array is due: static '
+                           'structure, a mask, cannot be traced under jax.jit; close over it as a constant and trace '
+                           'only the data  [%s]' % (path, pattern.text))
         if tag in _DTYPE_KINDS and dtype.kind not in _DTYPE_KINDS[tag]:
             raise _Refusal(ValueError, (argument,), '%s must have a %s dtype; got %s  [%s]'
                            % (path, tag, dtype, pattern.text))
@@ -1857,9 +1898,9 @@ _CACHE_SIZE = 4096
 
 
 def _signature(value, with_values: bool):
-    """What of a value a match depends on, as a hashable key: containers, shapes and dtype kinds; None; numbers
-    and strings by type and value; where a pattern reads integers, their values. ``TypeError`` (or
-    ``AttributeError``) for a value that cannot be keyed."""
+    """What of a value a match depends on, as a hashable key: containers, shapes, dtype kinds and whether an array is
+    numpy's, jax's or traced; None; numbers and strings by type and value; where a pattern reads integers, their values.
+    ``TypeError`` (or ``AttributeError``) for a value that cannot be keyed."""
     kind = type(value)
     if kind is np.ndarray and not with_values:
         return (value.shape, value.dtype.kind, True)
@@ -1883,7 +1924,16 @@ def _signature(value, with_values: bool):
         return ('values', _signature(np.asarray(value).tolist(), True))
     if type(shape) is not tuple:
         raise TypeError
-    return (shape, value.dtype.kind, kind is np.ndarray)
+    return (shape, value.dtype.kind, kind is np.ndarray or ('traced' if _is_tracer(kind) else False))
+
+
+def _argument_key(value, pattern: TypePattern):
+    """The key of one argument: along a tuple of parts, so that integers are keyed by their values only in the parts
+    that read them (a uniform T3's ``shape``, not its masks)."""
+    if pattern.reads_values and type(pattern.body) is Parts and type(value) is tuple \
+            and len(value) == len(pattern.body.names):
+        return tuple([_argument_key(v, p) for v, p in zip(value, pattern.body.patterns)])
+    return _signature(value, pattern.reads_values)
 
 
 def match_types(
@@ -1974,18 +2024,23 @@ def match_types(
             raise SyntaxError('%s: no parameter has a pattern in its annotation' % function.__qualname__)
         who = who or function.__qualname__
         given = {**{flag: values[flag] for p in patterns.values() for flag in p.flags if flag in values}, **given}
-        try:                                         # an object is matched by its fields
-            taken = {name: _fields_of(values[name], objects[name], name, name) if name in objects else values[name]
-                     for name in patterns}
-        except _Refusal as refusal:
-            raise _refused(refusal, who, notes) from None
-        arguments = {**{name: (taken[name], p) for name, p in patterns.items() if taken[name] is not _PASSED},
-                     **arguments}
+        taken = {}
+        for name, pattern in patterns.items():
+            value = values[name]
+            if name in objects:                      # an object is matched by its fields, against its class's pattern
+                obj, pattern = next((o for o in objects[name] if isinstance(value, o[0].cls)), objects[name][0])
+                try:
+                    value = _fields_of(value, obj, name, name)
+                except _Refusal as refusal:
+                    raise _refused(refusal, who, notes) from None
+            if value is not _PASSED:
+                taken[name] = (value, pattern)
+        arguments = {**taken, **arguments}
     try:                                             # the same patterns on the same shapes have the same parse
         key = [tuple([(name, _signature(value, True)) for name, value in given.items()])]
         for name, (value, pattern) in arguments.items():
             pattern = type_pattern(pattern) if type(pattern) is str else pattern
-            key.append((name, pattern, _signature(value, pattern.reads_values)))
+            key.append((name, pattern, _argument_key(value, pattern)))
         key = tuple(key)
         hit = _CACHE.get(key)
     except (TypeError, AttributeError, ValueError):  # a value that cannot be keyed: the slow path, which says why

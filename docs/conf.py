@@ -221,8 +221,14 @@ class _WithoutSpecs(ast.NodeTransformer):
 
     def visit_Subscript(self, node):
         if _bare(node.value) == 'Annotated':
-            self.specs += [_spec(spec) for spec in node.slice.elts[1:] if isinstance(spec, ast.Call)]
+            specs = [_spec(spec) for spec in node.slice.elts[1:] if isinstance(spec, ast.Call)]
             node = node.slice.elts[0]
+            if len(specs) == 1 and specs[0].endswith(': '):      # a name alone, of a tuple of parts: 'masks.tt_edge_mask: ...'
+                parts = _WithoutSpecs()
+                node = parts.visit(node)
+                self.specs += [specs[0][:-2] + '.' + part for part in parts.specs]
+                return node
+            self.specs += specs
         elif _bare(node.value) == 'Union':
             return self._union(node)
         return self.generic_visit(node)

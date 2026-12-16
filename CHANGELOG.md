@@ -196,6 +196,19 @@ All notable changes to T3Toolbox are documented here. The format follows
   is due is a `TypeError` (it was an `AttributeError`). `TuckerTensorTrain.pushforward` parses its vector too. Outside
   `jit`, `COREWISE.retract` and the sum of two corewise vectors take about 8 microseconds more at three modes; the
   manifold's metric, retraction and projections up to 25.
+- **The uniform T3 functions and classes parse their arguments.** `UniformTuckerTensorTrain` and `UT3Weights` state their
+  types on their fields, and their methods, with the public functions of `backend/algebra/ut3_*.py`, read their arguments
+  with `match_types` and refuse a wrong one by name. The numbers are unchanged, in the padding too. What used to pass and
+  is now refused, in the backend, each because it is not a uniform T3: supercores and masks whose stacks, numbers of modes
+  or padded widths differ (numpy broadcast some of them); a `shape` that is not `d` integers within the padded `N`; masks
+  that are not boolean arrays. In both layers:
+  mode sizes or one rank for all given as a float or a boolean. In `minimal_ranks`, `oversampled_ranks` and
+  `has_minimal_ranks`, a closing vector longer than the padded leg, which was ignored. `ut3_absorb_weights` takes weights
+  with the T3's stack or with none, and no other that numpy would broadcast; `ut3_weights_consistent` is `False` for an
+  `x` whose parts do not fit together. A traced shape or mask is a `TypeError` that says to close over it (it was a
+  `ValueError` on the masks), and so are a boundary string other than `'ones'` (it was a `ValueError`) and an operand of
+  another class (it was an `AttributeError`). The zippers (`tt_zipper_left_to_right`, `_right_to_left`) refuse a tuple
+  for one chain beside a supercore for the other, either way round.
 - **The type variable `RaggedOrPacked` is now `RaggedOrUniform`** (`backend/base/common.py`): one word, uniform, for the
   form with one array. What it allows is unchanged. There is no alias.
 - **Plumbing leaves the public interface.** `xcat`, `xappend`, `xprepend`, `ragged_scan`, `numpy_scan`, `ragged_map`,

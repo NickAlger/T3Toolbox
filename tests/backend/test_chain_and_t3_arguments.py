@@ -137,19 +137,8 @@ class TestAccepted(unittest.TestCase):
         self.assertFalse(t3o.t3_weights_consistent(x, _weights(rng, (2, 3), (2, 3, 1), stack=(1,))))
         self.assertFalse(t3o.t3_weights_consistent(x, _weights(rng, (2, 3), (2, 3, 2), stack=(3,))))
 
-    def test_the_zippers_accept_a_tuple_and_a_supercore_for_now(self):
-        """The call path of ut3_linalg into t3_linalg._inner_product_frame_transpose: chain A a tuple, chain B a
-        supercore. The supercore is read as its cores (stage B5 repairs the path)."""
-        rng = np.random.default_rng(3)
-        _, A = _t3(rng, (4, 4, 4), (3, 3, 3), (1, 3, 3, 1))
-        _, B = _t3(rng, (4, 4, 4), (3, 3, 3), (3, 3, 3, 3))                     # one shape for every core
-        for zipper in (tto.tt_zipper_left_to_right, tto.tt_zipper_right_to_left):
-            with self.subTest(zipper=zipper.__name__):
-                mixed, ragged = zipper(A, np.stack(B)), zipper(A, B)
-                self.assertTrue(all(np.array_equal(m, g) for m, g in zip(mixed, ragged)))
-
-    def test_the_other_mix_of_forms_is_refused(self):
-        """A supercore for chain A beside a tuple for chain B is not the known call path: the parse refuses it."""
+    def test_the_zippers_take_two_chains_of_one_form(self):
+        """A supercore for one chain beside a tuple for the other is refused, either way round."""
         rng = np.random.default_rng(4)
         _, A = _t3(rng, (4, 4, 4), (3, 3, 3), (3, 3, 3, 3))
         _, B = _t3(rng, (4, 4, 4), (3, 3, 3), (1, 3, 3, 1))
@@ -157,6 +146,8 @@ class TestAccepted(unittest.TestCase):
             with self.subTest(zipper=zipper.__name__):
                 with self.assertRaisesRegex(TypeError, r'^%s: coresA is uniform and coresB is ragged' % zipper.__name__):
                     zipper(np.stack(A), B)
+                with self.assertRaisesRegex(TypeError, r'^%s: coresA is ragged and coresB is uniform' % zipper.__name__):
+                    zipper(B, np.stack(A))
 
     def test_the_tangent_zippers_take_the_zippers_as_the_zipper_returns_them(self):
         """Beside supercores, the tuple that tt_zipper_*_to_* returns is the same matrices as their stack."""

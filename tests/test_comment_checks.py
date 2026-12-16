@@ -331,6 +331,9 @@ class TestCallAgainstComment(unittest.TestCase):
         't3toolbox.backend.base.linalg:pad_safe_pinned_completion pinned_mask': 'as pad_safe_svd row_mask',
         't3toolbox.backend.base.linalg:pad_safe_pinned_completion seed_mask': 'as pinned_mask',
         't3toolbox.backend.base.linalg:pad_safe_pinned_completion row_mask': 'as pinned_mask',
+        **{'t3toolbox.backend.algebra.ut3_orthogonalization:%s_supercores %s_mask' % (function, mask):
+            'handed to pad_safe_svd, so its types: one for the whole stack, or per element with axes of size 1'
+           for function in ('down_orthogonalize_tucker', 'up_orthogonalize_tt') for mask in ('row', 'col', 'out')},
     }
 
     def check(self, source):
@@ -369,7 +372,7 @@ class TestCallAgainstComment(unittest.TestCase):
                          'parameters whose comment claims a shape and that are not parsed: parse them, or list them '
                          'in UNPARSED with the reason')
         self.assertEqual(sorted(set(self.UNPARSED) - unparsed), [], 'listed in UNPARSED and now parsed: unlist them')
-        self.assertGreater(counts['arguments compared'], 0)
+        self.assertGreater(counts['functions with a match_types call'], 0)     # none is left whose call states its patterns
 
 
 ANNOTATIONS = '''
@@ -415,11 +418,7 @@ class TestAnnotationAgainstComment(unittest.TestCase):
     what its comment allows, and a tuple of a fixed number of parts has one element per part, so that an annotation
     once spelled out is not shortened to ``...`` again. ``UNCHECKED`` lists the exceptions with the reason."""
 
-    UNCHECKED = {
-        't3toolbox.backend.algebra.ut3_linalg:ut3_scale s: the comment allows array or number, annotated nothing':
-            'not annotated before the matcher arc; the uniform files are changed only where the arc changed them',
-        't3toolbox.backend.algebra.ut3_linalg:ut3_scale s: the comment allows array, annotated nothing': 'as above',
-    }
+    UNCHECKED = {}
 
     def test_the_rules(self):
         comments = reader.read_source('t3toolbox/toy.py', ANNOTATIONS)
@@ -508,10 +507,19 @@ class TestCallsOnAnnotations(unittest.TestCase):
         **{'t3toolbox.tucker_tensor_train:TuckerTensorTrain.%s: the call is not the first statement' % function:
             'an operand of the other layer is refused first, by a message that says how to convert it'
            for function in ('allclose', 't3m', 'inner')},
-        **{'t3toolbox.backend.algebra.tt_operations:tt_zipper_%s: the call is not the first statement' % function:
-            'a tuple for coresA and a supercore for coresB is read as two tuples first (_one_form), the one mixed '
-            'path, to be repaired in stage B5; the parser refuses a mix of forms'
-           for function in ('left_to_right', 'right_to_left')},
+        **{'t3toolbox.uniform_tucker_tensor_train:UniformTuckerTensorTrain.%s: the call is not the first statement' % function:
+            'an operand of the other layer is refused first, by a message that says how to convert it'
+           for function in ('allclose', '__add__', '__sub__', 'inner')},
+        't3toolbox.uniform_tucker_tensor_train:UT3Weights.from_ut3svd kwargs: may be an array, and has no pattern':
+            'passed on to UniformTuckerTensorTrain.t3svd, which parses them',
+        't3toolbox.backend.algebra.ut3_operations:ut3_weights_consistent: the call is not the first statement':
+            'a predicate: the call is inside a try, and a refusal is its answer, False; a traced mask is refused before it',
+        **{'t3toolbox.backend.algebra.%s like: may be an array, and has no pattern' % function:
+            'any array: only its dtype is read, and whether it is a jax array'
+           for function in ('ut3_masking:ut3_boundary_vector', 'ut3_linalg:ut3_zipper_boundary')},
+        **{'t3toolbox.backend.algebra.ut3_orthogonalization:%s_supercores %s_mask: may be an array, and has no pattern'
+           % (function, mask): 'unparsed, with the reason in TestCallAgainstComment.UNPARSED'
+           for function in ('down_orthogonalize_tucker', 'up_orthogonalize_tt') for mask in ('row', 'col', 'out')},
         't3toolbox.backend.algebra.t3_operations:t3_weights_consistent: the call is not the first statement':
             'a predicate: the call is inside a try, and a refusal is its answer, False',
         **{'t3toolbox.backend.algebra.tt_orthogonalization:tt_%s_orthogonalize pad_masks: may be an array, and has '

@@ -9,7 +9,7 @@
 ## The constraint
 
 A uniform `.data` tuple carries **masks** (static structure, host numpy). They cannot be jit-*traced*: a
-traced mask breaks host-int extraction (`int(mask.sum())`) and is rejected by `require_concrete_masks`. So
+traced mask breaks host-int extraction (`int(mask.sum())`) and is refused with a message that says so. So
 under jit the masks must be **static** — closed over, not passed as traced args.
 
 ## The recipe (the `optimizers.py` pattern, uniform-adapted)
@@ -79,9 +79,9 @@ state, recomputed only at rank-continuation boundaries); the design record is
   supercores first, then the static `shape` int tuple, then the two rank masks as a sub-tuple
   (supercore-only ops take `.data[:2]`; mask-using ops unpack `.data[3]`).
 - **Misuse is guarded, and the error explains the fix**: passing the masks among the *traced*
-  arguments (e.g. `jax.jit(ut3_to_dense)(data)`, which traces every leaf) raises a clear
-  "uniform masks must be concrete host arrays … close over the masks and trace only the
-  supercores" instead of jax's cryptic `ConcretizationTypeError`.
+  arguments (e.g. `jax.jit(ut3_to_dense)(data)`, which traces every leaf, the `shape` too) raises an
+  error that names the traced part and says to close over it and trace only the data, instead of jax's
+  cryptic `ConcretizationTypeError`.
 - **The performance story**: under jit the host-numpy masks fold into the compiled program as
   device constants — zero per-call transfer, structure resolved at compile time. Run *eagerly* on
   GPU, the masking multiply moves the KB-scale masks host→device per op (~µs, dominated by eager

@@ -28,12 +28,12 @@ print(np.isclose(norm_jit(xj[0], xj[1]), np.linalg.norm(ut3_to_dense(x)), rtol=1
 
 try:
     jax.jit(ut3_norm)(xj)
-except ValueError as e:
-    print('ValueError:', str(e).split(' -- ')[0])
+except TypeError as e:
+    print('TypeError:', str(e).split('  [')[0])
 
 bad = tree_to_jax(x)
 print(isinstance(bad[3][0], jax.Array))  # the masks are now jax
 try:
     jax.jit(lambda tucker, tt: ut3_norm((tucker, tt) + bad[2:]))(bad[0], bad[1])
-except jax.errors.TracerArrayConversionError:
-    print('jit with jax masks: TracerArrayConversionError')
+except TypeError as e:
+    print('jit with jax masks: TypeError:', str(e).split(',')[0])

@@ -250,23 +250,6 @@ def _tt_zipper_step(
     return Z_next, (Z,)
 
 
-def _one_form(
-        coresA:  Union[Sequence[NDArray], NDArray],  # ragged or uniform
-        coresB:  Union[Sequence[NDArray], NDArray],  # ragged or uniform
-) -> Tuple[
-    Union[Sequence[NDArray], NDArray],  # coresA
-    Union[Sequence[NDArray], NDArray],  # coresB, ragged where it was the one supercore
-]:
-    """The zippers are handed a tuple for ``A`` and a supercore for ``B`` on one path:
-    ``t3_linalg._inner_product_frame_transpose`` called from ``ut3_linalg.py`` (``ut3_inner_product_corewise_transpose``)
-    with a uniform frame. A supercore read as a tuple of its cores gives the numbers that path always had. The path
-    is to be repaired in stage B5 of the matcher arc (``dev/validator/PLAN.md`` section 12); until then the zippers
-    accept that one mix. The other (a supercore for ``A``, a tuple for ``B``) is left to the parse, which refuses it."""
-    if not is_ndarray(coresA) and is_ndarray(coresB):
-        return coresA, tuple(coresB)
-    return coresA, coresB
-
-
 def _zipper_end_legs(
         s:     'TypeMatch',  # the zipper's parse
         bond:  int,          # 0 or d: the end
@@ -330,7 +313,6 @@ def tt_zipper_left_to_right(
     mode axis -- still returned as a tuple of d+1 matrices (the caller stacks if it wants a supercore). A leg's
     size there is its padded width.
     """
-    coresA, coresB = _one_form(coresA, coresB)
     s = match_types(tt_zipper_left_to_right, locals())
     if start is None:
         rA0, rB0 = _zipper_end_legs(s, 0)
@@ -353,7 +335,6 @@ def tt_zipper_right_to_left(
     """As :py:func:`tt_zipper_left_to_right`, accumulating right-to-left from ``right_boundary`` (or from ``start``):
     matrix ``i`` contracts everything right of bond ``i``. Polymorphic via :py:func:`tt_reverse` (ragged core tuple
     or uniform supercore)."""
-    coresA, coresB = _one_form(coresA, coresB)
     s = match_types(tt_zipper_right_to_left, locals())
     if start is None:
         rAd, rBd = _zipper_end_legs(s, s['d'])

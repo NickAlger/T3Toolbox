@@ -18,13 +18,15 @@ both need (``prefix_mask``, ``require_concrete_masks``) live in ``common``
 ``tree_depth_of_tree_over_leaf`` is internal to the library.
 """
 import numpy as np
-import typing as typ
+from typing import Annotated, Literal, Optional, Sequence, Tuple, Union
 
 import t3toolbox.backend.algebra.stacking as stacking
 import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 from t3toolbox.backend.base.common import *
 from t3toolbox.backend.algebra.tt_operations import tt_reverse, tt_squash_tails
 from t3toolbox.backend.algebra.t3_operations import _jet_cores
+from t3toolbox.backend.algebra.algebra_types import UNIFORM_T3
+from t3toolbox.backend.base.type_patterns import Spec, match_types
 
 __all__ = [
     'ut3_squash_tails',
@@ -45,20 +47,10 @@ __all__ = [
     'ut3_kronecker_weights',
 ]
 
-# A uniform-T3 .data tuple: (tucker_supercore, tt_supercore, shape, (tucker_edge_mask, tt_edge_mask)).
-# `shape` is a static int tuple (N0,...,N(d-1)); the two rank masks are HOST bool, static structure
-# (numpy, never traced); the supercores are xnp data.
-UT3Data = typ.Tuple[NDArray, NDArray, typ.Tuple[int, ...], typ.Tuple[NDArray, NDArray]]
 
-# A uniform-T3-WEIGHTS .data tuple: (tucker_weight_supercore, tt_weight_supercore, (2 edge masks)).
-# NO `shape`: weights live only on the INTERNAL edges -- a weight has no physical mode legs (external
-# weights are out of scope; docs/contributor/weighted_internals.md). Otherwise it mirrors UT3Data: the
-# supercores are xnp data, the masks are HOST bool static structure and are the SAME masks as the object
-# the weight pairs with (a weight's edges are the tensor's edges).
-UT3WeightsData = typ.Tuple[NDArray, NDArray, typ.Tuple[NDArray, NDArray]]
-
-
-def ut3_leaf_structure(d: int):  # leaf-structure template for stacking.apply_func_to_leaf_subtrees
+def ut3_leaf_structure(
+        d: int,  # the number of modes
+) -> Tuple:  # the leaf-structure template for stacking.apply_func_to_leaf_subtrees
     """Template marking one uniform-T3 ``.data`` leaf for the tree machinery in ``stacking.py``.
 
     The leaf is ``(tucker_supercore, tt_supercore, shape, (tucker_mask, tt_mask))``. The ``shape``
@@ -68,7 +60,20 @@ def ut3_leaf_structure(d: int):  # leaf-structure template for stacking.apply_fu
     return (None, None, (None,) * d, (None, None))
 
 
-def _first_data_leaf(xx):  # drill to the first .data leaf without recursing into the int-tuple `shape`
+def _first_data_leaf(
+        xx,  # a uniform T3's .data, or a nested tree of them
+) -> Tuple[
+    Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
+    Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+    Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+        ],
+        Spec(name='masks')
+    ],
+]:  # the first leaf, reached without recursing into its int-tuple shape
     # A .data leaf has an ndarray (tucker_supercore) at [0]; a nesting node has a subtree (tuple) there.
     # (get_first_leaf can't be used here: it would drill into `shape`, which is itself a Sequence.)
     while not is_ndarray(xx[0]):
@@ -77,10 +82,32 @@ def _first_data_leaf(xx):  # drill to the first .data leaf without recursing int
 
 
 def ut3_squash_tails(
-        data:           UT3Data,                                                 # (tucker_supercore, tt_supercore, shape, masks)
-        left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(k0,) or C+(k0,); k0 real slots
-        right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(kd,) or C+(kd,); kd real slots
-) -> UT3Data:  # the same tensor closed with ones; a closed end has one real slot, slot 0
+        data: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
+        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
+) -> Tuple[
+    Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
+    Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(q[i], n[i], q[i+1])')],
+    Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(q[i],)')],
+        ],
+        Spec(name='masks')
+    ],
+]:  # q[0] = 1 at a closed end, its one real slot slot 0, else r[0]; q[d] likewise
     """Contract the boundary vectors into the end TT cores, so that each closed end has one real slot.
 
     The uniform twin of :py:func:`~t3toolbox.backend.algebra.t3_operations.t3_squash_tails`. A closing vector
@@ -88,8 +115,8 @@ def ut3_squash_tails(
     real slots in order. A closed end is left with slot 0 real; an end given ``None`` is left as it is. The
     supercores are masked first, so junk in the padding never reaches the sum. See :doc:`/boundary_legs`.
     """
+    match_types(ut3_squash_tails, locals())
     tk, tt, shape, (tkm, ttm) = data
-    require_concrete_masks(tkm, ttm)  # masks are host, not traced
     tk, tt = ut3_masking.ut3_apply_masks(data)
     b_L_Cr = ut3_masking.ut3_boundary_vector(left_boundary, ttm[0], 'left', tt)
     b_R_Cr = ut3_masking.ut3_boundary_vector(right_boundary, ttm[-1], 'right', tt)
@@ -102,9 +129,34 @@ def ut3_squash_tails(
 
 
 def ut3_corewise_add(
-        x:           UT3Data,                       # the point: (B_sc, G_sc, shape, masks), stack C
-        directions:  typ.Tuple[NDArray, NDArray],   # (dB_sc, dG_sc), the same padded shapes, stack K+C
-) -> UT3Data:                                       # the cores x + directions, stack K+C, x's masks over K
+        x: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+        directions: Tuple[
+            Annotated[NDArray, Spec(name='dB', len='d', elm_shape='K+C+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='dG', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
+        ],  # of x's padded shapes
+) -> Tuple[
+    Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='K+C+(n[i], N[i])')],
+    Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
+    Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='K+C+(n[i],)')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='K+C+(r[i],)')],
+        ],
+        Spec(name='masks')
+    ],
+]:  # x + directions, x's masks over K
     """The uniform T3 whose supercores are ``x``'s plus the directions: the corewise sum, the retraction of the
     core space. A stack ``K`` in front of ``x``'s stack gives ``K`` sums: the supercores lead with the site axis, so
     ``x`` gets ``len(K)`` size-1 axes after it rather than numpy's leading broadcast. The padding is don't-care.
@@ -122,19 +174,44 @@ def ut3_corewise_add(
     >>> print(tt.shape, ttm.shape, bool(np.allclose(tt[:, 1], ux.tt_supercore + dG[:, 1])))
     (3, 2, 2, 3, 2) (4, 2, 2) True
     """
+    s = match_types(ut3_corewise_add, locals())
     B, G, shape, (tkm, ttm) = x
     dB, dG = directions
-    S = tuple(dB.shape[1:-2])
-    n_K = dB.ndim - B.ndim
+    S, n_K = s['K'] + s['C'], len(s['K'])
     over_K = lambda a: a.reshape(a.shape[:1] + (1,) * n_K + a.shape[1:])     # (L,)+C+... -> (L,)+(1,)*|K|+C+...
     masks = tuple(np.broadcast_to(over_K(m), m.shape[:1] + S + m.shape[-1:]) for m in (tkm, ttm))
     return over_K(B) + dB, over_K(G) + dG, shape, masks
 
 
 def ut3_pushforward(
-        x:           UT3Data,                       # the point: (B_sc, G_sc, shape, masks), stack C
-        directions:  typ.Tuple[NDArray, NDArray],   # (dB_sc, dG_sc): (d,)+K+C+(n, N), (d,)+K+C+(r, n, r)
-) -> UT3Data:                                       # padded widths 2n, 2r; stack K+C
+        x: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+        directions: Tuple[
+            Annotated[NDArray, Spec(name='dB', len='d', elm_shape='K+C+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='dG', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
+        ],  # of x's padded shapes
+) -> Tuple[
+    Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='K+C+(m[i], N[i])')],
+    Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='K+C+(q[i], m[i], q[i+1])')],
+    Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='K+C+(m[i],)')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='K+C+(q[i],)')],
+        ],
+        Spec(name='masks')
+    ],
+]:  # m[i] = 2n[i]; q[i] = 2r[i] for 0 < i < d, q[0] = r[0], q[d] = r[d]
     """The derivative of the uniform T3 ``x`` along core directions, as a uniform T3 of doubled ranks.
 
     The uniform twin of :py:func:`~t3toolbox.backend.algebra.t3_operations.t3_pushforward`. Every slice is the full block core; the ends are closed by the masks instead of by slicing: bond 0 keeps the
@@ -159,12 +236,11 @@ def ut3_pushforward(
     >>> bool(np.allclose(J.to_dense(), ragged.to_dense()))
     True
     """
+    s = match_types(ut3_pushforward, locals())
     B, G, shape, (tkm, ttm) = x
     dB, dG = directions
-    require_concrete_masks(tkm, ttm)
     xnp, _, _ = get_backend(True, tree_contains_jax((B, G, dB, dG)))
-    C, S = tuple(B.shape[1:-2]), tuple(dB.shape[1:-2])
-    n_K = len(S) - len(C)
+    S, n_K = s['K'] + s['C'], len(s['K'])
     over_K = lambda a: a.reshape(a.shape[:1] + (1,) * n_K + a.shape[1:])     # (L,)+C+... -> (L,)+(1,)*|K|+C+...
     tucker, tt = _jet_cores(over_K(B), over_K(G), dB, dG, xnp)
     m_tk = np.broadcast_to(over_K(tkm), tkm.shape[:1] + S + tkm.shape[-1:])
@@ -177,14 +253,37 @@ def ut3_pushforward(
 
 
 def ut3_pad_ranks(
-        data: UT3Data,
-        n:    int,          # target padded Tucker rank (>= the current padded n)
-        r:    int,          # target padded TT rank    (>= the current padded r)
-) -> UT3Data:               # the same tensor, ranks and masks, stored at padded dims (n, r)
+        data: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+        n:  int,  # target padded Tucker rank (>= the current padded width)
+        r:  int,  # target padded TT rank     (>= the current padded width)
+) -> Tuple[
+    Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
+    Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+    Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+        ],
+        Spec(name='masks')
+    ],
+]:  # the same tensor, ranks and masks, stored at the padded widths n, r
     """Zero-pad the rank dims of a uniform T3 to ``(n, r)`` -- the storage changes, the represented tensor,
     the ranks and the mask CONTENT do not (the new slots are padding: mask False, value 0). The inverse of
     the pad-shrinking ``ut3svd`` does (which slices to the max rank it kept); ``utv_retract`` uses it to
     return a point at the frame's padded dims, so the optimizers' loop-invariant masks stay valid."""
+    match_types(ut3_pad_ranks, locals())
     tk, tt, shape, (tkm, ttm) = data
     n0, r0 = tk.shape[-2], tt.shape[-1]
     if n < n0 or r < r0:
@@ -201,18 +300,35 @@ def ut3_pad_ranks(
 
 
 def ut3_segment(
-        data:  UT3Data,                    # (tucker_supercore, tt_supercore, shape, masks)
-        start: typ.Optional[int] = None,   # Python slice start (None -> 0; negatives wrap)
-        stop:  typ.Optional[int] = None,   # Python slice stop  (None -> d; negatives wrap)
-) -> UT3Data:  # the sites start..stop-1 with the bonds start..stop, at the same padded widths
+        data: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+        start:  Optional[int] = None,  # Python slice start (None -> 0; negatives wrap)
+        stop:   Optional[int] = None,  # Python slice stop  (None -> d; negatives wrap)
+) -> Tuple[
+    NDArray,                  # tucker_supercore[start:stop]
+    NDArray,                  # tt_supercore[start:stop]
+    Tuple[int, ...],          # shape[start:stop]
+    Tuple[NDArray, NDArray],  # (tucker_edge_mask[start:stop], tt_edge_mask[start:stop+1])
+]:
     """The piece of a uniform T3 at the sites ``start, ..., stop - 1``: the uniform twin of
     :py:func:`~t3toolbox.backend.algebra.t3_operations.t3_segment`. A piece with no site raises ``ValueError``.
 
     The supercores and the Tucker mask are sliced over the sites, the TT mask over the bonds
     ``start..stop``; the padded widths stay. Inverse of :py:func:`ut3_concatenate`.
     """
+    s = match_types(ut3_segment, locals())
     tk, tt, shape, (tkm, ttm) = data
-    d = tk.shape[0]
+    d = s['d']
     sites = range(d)[slice(start, stop)]
     if len(sites) < 1:
         raise ValueError('a segment has at least one site; got start=%r, stop=%r for d=%d' % (start, stop, d))
@@ -221,8 +337,21 @@ def ut3_segment(
 
 
 def ut3_concatenate(
-        xx: typ.Sequence[UT3Data],  # uniform T3 pieces, in order; equal stacks; seam masks equal slot by slot
-) -> UT3Data:                       # the joined chain, at the largest padded widths of the pieces
+        xx: Sequence[
+            Tuple[NDArray, NDArray, Sequence[int], Tuple[NDArray, NDArray]]
+        ],  # the pieces' .data, in order, with one stack; seam masks equal slot by slot
+) -> Tuple[
+    Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
+    Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+    Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+        ],
+        Spec(name='masks')
+    ],
+]:  # the joined chain, at the largest padded widths of the pieces
     """Join uniform T3 pieces end to end: the uniform twin of
     :py:func:`~t3toolbox.backend.algebra.t3_operations.t3_concatenate` (inverse of :py:func:`ut3_segment`).
 
@@ -233,7 +362,7 @@ def ut3_concatenate(
     """
     if len(xx) < 1:
         raise ValueError('ut3_concatenate needs at least one piece; got none')
-    stacks = {x[0].shape[1:-2] for x in xx}
+    stacks = {match_types('ut3_concatenate', **{'xx[%d]' % k: (x, UNIFORM_T3)})['C'] for k, x in enumerate(xx)}
     if len(stacks) > 1:
         raise ValueError('ut3_concatenate: the pieces have different stack shapes %s' % sorted(stacks))
     N = max(x[0].shape[-1] for x in xx)
@@ -258,29 +387,60 @@ def ut3_concatenate(
     return tk, tt, shape, (tkm, ttm)
 
 
-def ut3_reverse(data: UT3Data) -> UT3Data:
+def ut3_reverse(
+        data: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+) -> Tuple[
+    Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(m[i], M[i])')],
+    Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')],
+    Annotated[Tuple[int, ...], Spec(name='shape', value='(M[0],...,M[d-1])')],
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(m[i],)')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(q[i],)')],
+        ],
+        Spec(name='masks')
+    ],
+]:  # m[i] = n[d-1-i], M[i] = N[d-1-i], q[i] = r[d-i]
     """Reverse the mode order (supercores, shape, and masks). Operates on the full .data tuple."""
+    match_types(ut3_reverse, locals())
     tk, tt, shape, (tkm, ttm) = data
     return tk[::-1], tt_reverse(tt), shape[::-1], (tkm[::-1], ttm[::-1])
 
 
 def ut3_unstack(
-        x: typ.Tuple[
-            NDArray,                          # tucker_supercore
-            NDArray,                          # tt_supercore
-            typ.Tuple[int, ...],              # shape
-            typ.Tuple[NDArray, NDArray],      # (tucker_edge_mask, tt_edge_mask)
+        x: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                ],
+                Spec(name='masks')
+            ],
         ],
-):  # -> nested tuple (shaped like stack_shape) of unstacked uniform-T3 .data leaves
+):  # -> nested tuple (shaped like C) of unstacked uniform-T3 .data leaves
     """Unstack a uniform Tucker tensor train into an array-like tree of unstacked ones.
 
     The stack lives at axes ``1 .. len(stack_shape)`` (axis 0 is the mode index ``d``). The supercores
     and the rank masks unstack along it; ``shape`` is shared and replicated onto every leaf (the
     ndarray-only ``(tk, tt, tkm, ttm)`` go through the tree machinery; ``shape`` is woven in after).
     """
+    s = match_types(ut3_unstack, locals())
     tucker_supercore, tt_supercore, shape, (tucker_edge_mask, tt_edge_mask) = x
-    stack_shape = tucker_supercore.shape[1:-2]
-    axes = tuple(range(1, 1 + len(stack_shape)))
+    axes = tuple(range(1, 1 + len(s['C'])))
 
     tree = stacking.unstack((tucker_supercore, tt_supercore, tucker_edge_mask, tt_edge_mask), axes=axes)
 
@@ -292,12 +452,18 @@ def ut3_unstack(
 
 
 def ut3_stack(
-        xx,  # nested tuple (shaped like stack_shape) of unstacked uniform-T3 .data leaves
-) -> typ.Tuple[
-    NDArray,                          # tucker_supercore
-    NDArray,                          # tt_supercore
-    typ.Tuple[int, ...],              # shape
-    typ.Tuple[NDArray, NDArray],      # (tucker_edge_mask, tt_edge_mask)
+        xx,  # nested tuple (shaped like C) of unstacked uniform-T3 .data leaves
+) -> Tuple[
+    Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
+    Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+    Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+        ],
+        Spec(name='masks')
+    ],
 ]:
     """Stack an array-like tree of uniform Tucker tensor trains into one.
 
@@ -335,9 +501,41 @@ def tree_depth_of_tree_over_leaf(
 
 
 def ut3_absorb_weights(
-        x:       UT3Data,         # (tucker_supercore, tt_supercore, shape, masks)
-        weights: UT3WeightsData,  # (tucker_weight_supercore, tt_weight_supercore, masks)
-) -> UT3Data:                     # the weighted train: same shape, same masks (absorb preserves both)
+        x: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+        weights: Tuple[
+            Annotated[NDArray, Spec(name='tucker_weight_supercore', len='d',   elm_shape='S+(n[i],)')],
+            Annotated[NDArray, Spec(name='tt_weight_supercore',     len='d+1', elm_shape='S+(r[i],)')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='S+(n[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='S+(r[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],  # S is C or (); masks equal to x's
+) -> Tuple[
+    Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
+    Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+    Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+        ],
+        Spec(name='masks')
+    ],
+]:  # the weighted train: x's shape and masks
     """Contract diagonal edge weights into a uniform Tucker tensor train's supercores (shape-preserving).
 
     The uniform twin of ``t3_absorb_weights``, with the same side-convention, but vectorized over the
@@ -362,6 +560,10 @@ def ut3_absorb_weights(
     slot of ``x``). The frontend enforces it; a raw-``.data`` user should call the predicate first. This
     is the same precondition uniform adds to coordinate add/sub (``docs/uniform_masks_vs_ranks.md``).
     """
+    s = match_types(ut3_absorb_weights, locals())
+    if s['S'] not in ((), s['C']):
+        raise ValueError('ut3_absorb_weights: weights have the stack %s and x has the stack %s; the weights have the stack '
+                         'of x, or none (one set of weights for the whole stack)' % (s['S'], s['C']))
     xnp, _, _ = get_backend(True, tree_contains_jax((x[:2], weights[:2])))
     tucker_supercore, tt_supercore, shape, masks = x
     tucker_weight_supercore, tt_weight_supercore, _ = weights
@@ -379,9 +581,30 @@ def ut3_absorb_weights(
 
 
 def ut3_weights_consistent(
-        x:       UT3Data,         # (tucker_supercore, tt_supercore, shape, masks)
-        weights: UT3WeightsData,  # (tucker_weight_supercore, tt_weight_supercore, masks)
-) -> bool:                        # True iff `weights` can be absorbed into `x`
+        x: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+        weights: Tuple[
+            Annotated[NDArray, Spec(name='tucker_weight_supercore', len='d',   elm_shape='C+(n[i],)')],
+            Annotated[NDArray, Spec(name='tt_weight_supercore',     len='d+1', elm_shape='C+(r[i],)')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+) -> bool:  # whether the weights can be absorbed into x
     """True iff ``weights`` fits ``x``: the padded weight shapes match, **and the edge masks are equal**.
 
     Mask equality is the substance, and it is what the ragged twin (``t3_weights_consistent``, which
@@ -393,28 +616,43 @@ def ut3_weights_consistent(
     explicit structural predicate -- the same precondition uniform adds to coordinate add/sub
     (``docs/uniform_masks_vs_ranks.md``). Non-raising (the frontend raises).
     """
-    tucker_supercore, tt_supercore, _, (tucker_edge_mask, tt_edge_mask) = x
-    tucker_weight_supercore, tt_weight_supercore, (weight_tucker_mask, weight_tt_mask) = weights
-
-    d     = tucker_supercore.shape[0]
-    stack = tucker_supercore.shape[1:-2]
-    n     = tucker_supercore.shape[-2]
-    r     = tt_supercore.shape[-1]
-
-    if tuple(tucker_weight_supercore.shape) != (d,) + stack + (n,):
+    require_concrete_masks(*x[-1], *weights[-1])  # a traced mask is a mistake of the caller, not a misfit
+    try:
+        match_types(ut3_weights_consistent, locals())
+    except (TypeError, ValueError):
         return False
-    if tuple(tt_weight_supercore.shape) != (d + 1,) + stack + (r,):
-        return False
+    (tucker_edge_mask, tt_edge_mask), (weight_tucker_mask, weight_tt_mask) = x[3], weights[2]
 
-    # np (host): masks are static structure, so this is a cheap host-side compare -- valid under jit.
+    # np (host): masks are static structure, so this is a cheap host-side compare -- valid under jit. Each object's
+    # masks have its padded widths, so equal masks are equal widths.
     return (np.array_equal(weight_tucker_mask, tucker_edge_mask)
             and np.array_equal(weight_tt_mask, tt_edge_mask))
 
 
 def _ut3_map_real_weights(
-        weights: UT3WeightsData,  # (tucker_weight_supercore, tt_weight_supercore, masks)
-        fn,                       # (xnp, w) -> w, applied elementwise to the REAL slots only
-) -> UT3WeightsData:              # fn on the real slots; padding forced to a canonical, finite 0
+        weights: Tuple[
+            Annotated[NDArray, Spec(name='tucker_weight_supercore', len='d',   elm_shape='C+(n[i],)')],
+            Annotated[NDArray, Spec(name='tt_weight_supercore',     len='d+1', elm_shape='C+(r[i],)')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+        fn,  # (xnp, w) -> w, applied elementwise to the REAL slots only
+) -> Tuple[
+    Annotated[NDArray, Spec(name='tucker_weight_supercore', len='d',   elm_shape='C+(n[i],)')],
+    Annotated[NDArray, Spec(name='tt_weight_supercore',     len='d+1', elm_shape='C+(r[i],)')],
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+        ],
+        Spec(name='masks')
+    ],
+]:  # fn on the real slots; padding forced to a canonical, finite 0
     """Apply ``fn`` to the real slots of both weight supercores, forcing the padding to a finite ``0``.
 
     The padding is **neutralized to 1 before ``fn`` runs**, then overwritten with ``0`` -- the standard
@@ -428,7 +666,6 @@ def _ut3_map_real_weights(
     """
     xnp, _, _ = get_backend(True, tree_contains_jax(weights[:2]))
     tucker_weight_supercore, tt_weight_supercore, (tucker_edge_mask, tt_edge_mask) = weights
-    require_concrete_masks(tucker_edge_mask, tt_edge_mask)  # masks are host, not traced
 
     def go(w, m):
         neutral = xnp.where(m, w, 1.0)         # padding (canonical 0 OR garbage) -> 1: fn safe, grad finite
@@ -440,8 +677,28 @@ def _ut3_map_real_weights(
 
 
 def ut3_reciprocal_weights(
-        weights: UT3WeightsData,  # (tucker_weight_supercore, tt_weight_supercore, masks)
-) -> UT3WeightsData:              # 1/w on the real slots; padding a canonical, finite 0; masks unchanged
+        weights: Tuple[
+            Annotated[NDArray, Spec(name='tucker_weight_supercore', len='d',   elm_shape='C+(n[i],)')],
+            Annotated[NDArray, Spec(name='tt_weight_supercore',     len='d+1', elm_shape='C+(r[i],)')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+) -> Tuple[
+    Annotated[NDArray, Spec(name='tucker_weight_supercore', len='d',   elm_shape='C+(n[i],)')],
+    Annotated[NDArray, Spec(name='tt_weight_supercore',     len='d+1', elm_shape='C+(r[i],)')],
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+        ],
+        Spec(name='masks')
+    ],
+]:  # 1/w on the real slots; padding a canonical, finite 0; masks unchanged
     """Elementwise ``1/w`` on the real slots (masks unchanged) -- e.g. to form inverse-singular-value
     weights.
 
@@ -454,29 +711,74 @@ def ut3_reciprocal_weights(
     exactly as in the ragged layer. It is a real weight, not a padding artifact, so it is the caller's to
     avoid -- silently clamping it would hide a rank-deficient point.
     """
+    match_types(ut3_reciprocal_weights, locals())
     return _ut3_map_real_weights(weights, lambda xnp, w: 1.0 / w)
 
 
 def ut3_sqrt_weights(
-        weights: UT3WeightsData,  # (tucker_weight_supercore, tt_weight_supercore, masks)
-) -> UT3WeightsData:              # sqrt(w) on the real slots; padding a canonical, finite 0; masks unchanged
+        weights: Tuple[
+            Annotated[NDArray, Spec(name='tucker_weight_supercore', len='d',   elm_shape='C+(n[i],)')],
+            Annotated[NDArray, Spec(name='tt_weight_supercore',     len='d+1', elm_shape='C+(r[i],)')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+) -> Tuple[
+    Annotated[NDArray, Spec(name='tucker_weight_supercore', len='d',   elm_shape='C+(n[i],)')],
+    Annotated[NDArray, Spec(name='tt_weight_supercore',     len='d+1', elm_shape='C+(r[i],)')],
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+        ],
+        Spec(name='masks')
+    ],
+]:  # sqrt(w) on the real slots; padding a canonical, finite 0; masks unchanged
     """Elementwise ``sqrt`` on the real slots (masks unchanged). The padding is neutralized rather than
     square-rooted: ``sqrt`` is fine at the canonical ``0`` but not differentiable there (an ``inf``
     gradient), and garbage padding can be negative (``nan``). See :py:func:`_ut3_map_real_weights`."""
+    match_types(ut3_sqrt_weights, locals())
     return _ut3_map_real_weights(weights, lambda xnp, w: xnp.sqrt(w))
 
 
-def _weight_pair_backend(weights_A: UT3WeightsData, weights_B: UT3WeightsData):
-    """``(xnp, A supercores, B supercores, A masks, B masks)`` for the two-weight combines."""
-    xnp, _, _ = get_backend(True, tree_contains_jax((weights_A[:2], weights_B[:2])))
-    require_concrete_masks(*weights_A[2], *weights_B[2])  # masks are host, not traced
-    return xnp, weights_A[:2], weights_B[:2], weights_A[2], weights_B[2]
-
-
 def ut3_concatenate_weights(
-        weights_A: UT3WeightsData,  # (tucker_weight_supercore, tt_weight_supercore, masks)
-        weights_B: UT3WeightsData,  # (tucker_weight_supercore, tt_weight_supercore, masks)
-) -> UT3WeightsData:                # per-edge concatenation: padded widths ADD, masks concatenate
+        weights_A: Tuple[
+            Annotated[NDArray, Spec(name='tucker_weight_supercore', len='d',   elm_shape='C+(nA[i],)')],
+            Annotated[NDArray, Spec(name='tt_weight_supercore',     len='d+1', elm_shape='C+(rA[i],)')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(nA[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(rA[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+        weights_B: Tuple[
+            Annotated[NDArray, Spec(name='tucker_weight_supercore', len='d',   elm_shape='C+(nB[i],)')],
+            Annotated[NDArray, Spec(name='tt_weight_supercore',     len='d+1', elm_shape='C+(rB[i],)')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(nB[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(rB[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+) -> Tuple[
+    Annotated[NDArray, Spec(name='tucker_weight_supercore', len='d',   elm_shape='C+(m[i],)')],
+    Annotated[NDArray, Spec(name='tt_weight_supercore',     len='d+1', elm_shape='C+(q[i],)')],
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(m[i],)')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(q[i],)')],
+        ],
+        Spec(name='masks')
+    ],
+]:  # m[i] = nA[i] + nB[i]; q[i] = rA[i] + rB[i]; the padded widths add
     """Per-edge concatenation of two uniform weights -- the ``+`` / direct-sum combine, where ranks add.
     Uniform twin of ``t3_concatenate_weights``, and the weight-side partner of ``ut3_add`` (which
     concatenates the *object's* rank masks in exactly the same way).
@@ -492,7 +794,9 @@ def ut3_concatenate_weights(
     Neither operand's real slots move, so no masking is needed: the supercores are copied, not reduced,
     and each output slot comes from exactly one input slot (garbage padding stays in the padding).
     """
-    xnp, (tkA, ttA), (tkB, ttB), (tkmA, ttmA), (tkmB, ttmB) = _weight_pair_backend(weights_A, weights_B)
+    match_types(ut3_concatenate_weights, locals())
+    xnp, _, _ = get_backend(True, tree_contains_jax((weights_A[:2], weights_B[:2])))
+    (tkA, ttA, (tkmA, ttmA)), (tkB, ttB, (tkmB, ttmB)) = weights_A, weights_B
     tucker = xnp.concatenate([tkA, tkB], axis=-1)
     tt     = xnp.concatenate([ttA, ttB], axis=-1)
     # np (host): masks are static structure -- concatenation IS the closure of the mask algebra under +.
@@ -501,9 +805,39 @@ def ut3_concatenate_weights(
 
 
 def ut3_kronecker_weights(
-        weights_A: UT3WeightsData,  # (tucker_weight_supercore, tt_weight_supercore, masks)
-        weights_B: UT3WeightsData,  # (tucker_weight_supercore, tt_weight_supercore, masks)
-) -> UT3WeightsData:                # per-edge Kronecker: padded widths MULTIPLY, masks Kronecker
+        weights_A: Tuple[
+            Annotated[NDArray, Spec(name='tucker_weight_supercore', len='d',   elm_shape='C+(nA[i],)')],
+            Annotated[NDArray, Spec(name='tt_weight_supercore',     len='d+1', elm_shape='C+(rA[i],)')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(nA[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(rA[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+        weights_B: Tuple[
+            Annotated[NDArray, Spec(name='tucker_weight_supercore', len='d',   elm_shape='C+(nB[i],)')],
+            Annotated[NDArray, Spec(name='tt_weight_supercore',     len='d+1', elm_shape='C+(rB[i],)')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(nB[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(rB[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+) -> Tuple[
+    Annotated[NDArray, Spec(name='tucker_weight_supercore', len='d',   elm_shape='C+(m[i],)')],
+    Annotated[NDArray, Spec(name='tt_weight_supercore',     len='d+1', elm_shape='C+(q[i],)')],
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(m[i],)')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(q[i],)')],
+        ],
+        Spec(name='masks')
+    ],
+]:  # m[i] = nA[i] nB[i]; q[i] = rA[i] rB[i]; the padded widths multiply
     """Per-edge Kronecker product of two uniform weights -- the Hadamard (``⊙``) combine, where ranks
     multiply. Uniform twin of ``t3_kronecker_weights``.
 
@@ -532,7 +866,9 @@ def ut3_kronecker_weights(
     op ships verified against the ragged oracle but without a uniform core-combine partner -- see
     ``docs/contributor/weighted_internals.md``, "concatenate and kronecker".
     """
-    xnp, (tkA, ttA), (tkB, ttB), (tkmA, ttmA), (tkmB, ttmB) = _weight_pair_backend(weights_A, weights_B)
+    match_types(ut3_kronecker_weights, locals())
+    xnp, _, _ = get_backend(True, tree_contains_jax((weights_A[:2], weights_B[:2])))
+    (tkA, ttA, (tkmA, ttmA)), (tkB, ttB, (tkmB, ttmB)) = weights_A, weights_B
 
     def kron_last(a, b, np_module):  # (...,pA),(...,pB) -> (...,pA*pB), A-major, shared prefix broadcast
         prefix = np_module.broadcast_shapes(a.shape[:-1], b.shape[:-1])

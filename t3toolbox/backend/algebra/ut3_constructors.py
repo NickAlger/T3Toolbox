@@ -19,12 +19,14 @@ Following the layer-wide rule (``docs/contributor/uniform_pytree_composition.md`
 flag for the supercores (there is no array input to infer from). ``ut3_load`` keeps ``use_jax`` for the
 supercores but always returns numpy (host) bool masks.
 """
+import os
 import numpy as np
-import typing as typ
+from typing import Annotated, BinaryIO, Literal, Optional, Sequence, Tuple, Union
 
 import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 from t3toolbox.backend.base.common import *
 import t3toolbox.backend.base.common as common
+from t3toolbox.backend.base.type_patterns import Spec, match_types
 
 __all__ = [
     'ut3_zeros',
@@ -34,16 +36,12 @@ __all__ = [
     'ut3_load',
 ]
 
-# .data[2] is the static int-tuple shape; .data[3] = (tucker_edge_mask, tt_edge_mask) are HOST bool,
-# static structure (numpy, never traced); the supercores are xnp.
-UT3Data = typ.Tuple[NDArray, NDArray, typ.Tuple[int, ...], typ.Tuple[NDArray, NDArray]]
-
 
 def _broadcast_ranks(
-        ranks_spec,                       # int | Sequence[int] (len=length, per-stack uniform) | array (length,)+stack
-        length:      int,                 # d for Tucker ranks, d+1 for TT ranks
-        stack_shape: typ.Tuple[int, ...],
-) -> NDArray:                             # HOST int, shape=(length,)+stack_shape
+        ranks_spec:   Union[int, Annotated[Union[Sequence[int], NDArray], Spec(len='length')]],  # as ut3_zeros takes ranks
+        length:       int,                                                                       # d, or d+1 for TT ranks
+        stack_shape:  Annotated[Tuple[int, ...], Spec(value='C')],
+) -> Annotated[NDArray, Spec(tags='HOST int', len='length', elm_shape='C')]:
     """Normalize a rank spec to a HOST int rank array of shape ``(length,)+stack_shape``.
 
     Accepts a single int (every mode/stack element the same), a ``len=length`` sequence (uniform across
@@ -63,13 +61,24 @@ def _broadcast_ranks(
 
 
 def _ut3_constant(
-        fill,                                          # 'zeros' | 'ones' | 'randn'
-        shape:        typ.Sequence[int],               # (N0,...,N(d-1))
-        tucker_ranks,                                  # int | len-d seq | (d,)+stack array
-        tt_ranks,                                      # int | len-(d+1) seq | (d+1,)+stack array
-        stack_shape:  typ.Tuple[int, ...] = (),
-        use_jax:      bool = False,                    # constructor: chooses the SUPERCORE type
-) -> UT3Data:
+        fill:          Literal['zeros', 'ones', 'randn'],
+        shape:         Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+        tucker_ranks:  Union[int, Annotated[Union[Sequence[int], NDArray], Spec(len='d')]],    # as ut3_zeros
+        tt_ranks:      Union[int, Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')]],  # as ut3_zeros
+        stack_shape:   Annotated[Sequence[int], Spec(value='C')] = (),
+        use_jax:       bool = False,                                                           # the supercores' type
+) -> Tuple[
+    Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
+    Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+    Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+        ],
+        Spec(name='masks')
+    ],
+]:
     """Build a UT3 ``.data`` tuple with the supercores filled by ``fill`` (masked in padded regions).
 
     Direct construction: the padded sizes are ``N=max(shape)``, ``n=max(tucker_ranks)``,
@@ -108,13 +117,27 @@ def _ut3_constant(
 
 
 def ut3_zeros(
-        shape:        typ.Sequence[int],               # (N0,...,N(d-1))
-        tucker_ranks=None,                             # int | len-d seq | (d,)+stack array;   None -> all 1
-        tt_ranks=None,                                 # int | len-(d+1) seq | (d+1,)+stack array; None -> all 1
-        stack_shape:  typ.Tuple[int, ...] = (),
-        use_jax:      bool = False,                    # constructor: chooses the SUPERCORE type
-) -> UT3Data:
-    """Uniform Tucker tensor train of zeros. ``tucker_ranks``/``tt_ranks`` may vary per stack element."""
+        shape:         Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+        tucker_ranks:  Union[None, int, Annotated[Union[Sequence[int], NDArray], Spec(len='d')]] = None,    # None: all 1
+        tt_ranks:      Union[None, int, Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')]] = None,  # None: all 1
+        stack_shape:   Annotated[Sequence[int], Spec(value='C')] = (),
+
+        use_jax: bool = False,  # constructor: chooses the supercores' type; the masks are numpy
+) -> Tuple[
+    Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
+    Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+    Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+        ],
+        Spec(name='masks')
+    ],
+]:
+    """Uniform Tucker tensor train of zeros. ``tucker_ranks``/``tt_ranks`` are one number for every edge, one per edge,
+    or an array ``(d,)+C`` / ``(d+1,)+C``, in which they may vary per stack element."""
+    match_types(ut3_zeros, locals())
     d = len(shape)
     tucker_ranks = 1 if tucker_ranks is None else tucker_ranks
     tt_ranks     = 1 if tt_ranks is None else tt_ranks
@@ -122,32 +145,68 @@ def ut3_zeros(
 
 
 def ut3_ones(
-        shape:        typ.Sequence[int],               # (N0,...,N(d-1))
-        stack_shape:  typ.Tuple[int, ...] = (),
-        use_jax:      bool = False,                    # constructor: chooses the SUPERCORE type
-) -> UT3Data:
+        shape:        Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+        stack_shape:  Annotated[Sequence[int], Spec(value='C')] = (),
+        use_jax:      bool = False,  # constructor: chooses the supercores' type; the masks are numpy
+) -> Tuple[
+    Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
+    Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+    Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+        ],
+        Spec(name='masks')
+    ],
+]:  # n[i] = r[i] = 1
     """Rank-1 uniform Tucker tensor train representing a tensor full of ones (every real entry == 1)."""
+    match_types(ut3_ones, locals())
     return _ut3_constant('ones', shape, 1, 1, stack_shape, use_jax=use_jax)
 
 
 def ut3_corewise_randn(
-        shape:        typ.Sequence[int],               # (N0,...,N(d-1))
-        tucker_ranks,                                  # int | len-d seq | (d,)+stack array
-        tt_ranks,                                      # int | len-(d+1) seq | (d+1,)+stack array
-        stack_shape:  typ.Tuple[int, ...] = (),
-        use_jax:      bool = False,                    # constructor: chooses the SUPERCORE type
-) -> UT3Data:
+        shape:         Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+        tucker_ranks:  Union[int, Annotated[Union[Sequence[int], NDArray], Spec(len='d')]],    # as ut3_zeros
+        tt_ranks:      Union[int, Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')]],  # as ut3_zeros
+        stack_shape:   Annotated[Sequence[int], Spec(value='C')] = (),
+
+        use_jax: bool = False,  # constructor: chooses the supercores' type; the masks are numpy
+) -> Tuple[
+    Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
+    Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+    Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+        ],
+        Spec(name='masks')
+    ],
+]:
     """Uniform Tucker tensor train with random N(0,1) supercores (padded regions masked to zero).
 
     ``tucker_ranks``/``tt_ranks`` may vary per stack element (the variety) -- a full ``(d,)+stack`` /
     ``(d+1,)+stack`` array sets per-element ranks while keeping one padded supercore shape.
     """
+    match_types(ut3_corewise_randn, locals())
     return _ut3_constant('randn', shape, tucker_ranks, tt_ranks, stack_shape, use_jax=use_jax)
 
 
 def ut3_save(
-        file,         # path or open file object to write the .npz to
-        data: UT3Data,
+        file: Union[str, 'os.PathLike', BinaryIO],  # path or open file object to write the .npz to
+        data: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
 ) -> None:
     """Save a uniform Tucker tensor train (2 supercores + 2 rank masks + the shape ints) to a ``.npz``.
 
@@ -156,6 +215,7 @@ def ut3_save(
     :py:func:`ut3_load` regroups them. ``np.savez`` stores the boolean masks with their dtype, so
     ``ut3_load`` recovers numpy bool masks.
     """
+    match_types(ut3_save, locals())
     tucker_supercore, tt_supercore, shape, masks = data
     common.save_core_families(file, (
         (tucker_supercore, tt_supercore),
@@ -165,9 +225,20 @@ def ut3_save(
 
 
 def ut3_load(
-        file,                  # path or open file object to read the .npz from
-        use_jax: bool = False, # chooses the SUPERCORE type; masks always come back numpy (host) bool
-) -> UT3Data:
+        file:     Union[str, 'os.PathLike', BinaryIO],  # path or open file object to read the .npz from
+        use_jax:  bool = False,                         # the supercores' type; masks always come back numpy bool
+) -> Tuple[
+    Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
+    Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+    Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+        ],
+        Spec(name='masks')
+    ],
+]:
     """Load a uniform Tucker tensor train from a ``.npz`` file written by :py:func:`ut3_save`.
 
     The supercores follow ``use_jax``; the masks stay **numpy (host) bool** regardless -- a jax mask is a

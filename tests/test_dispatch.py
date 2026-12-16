@@ -4380,7 +4380,8 @@ class TestTracedMaskGuard(unittest.TestCase):
     (docs/contributor/uniform_pytree_composition.md). Getting that wrong is an easy, natural mistake --
     `jax.jit(op)(obj.data)` traces every leaf, masks included -- and without the guard it surfaces as
     jax's cryptic TracerArrayConversionError from deep inside a numpy call. `require_concrete_masks`
-    turns it into an error that names the fix.
+    turns it into an error that names the fix; in a function that parses its arguments the parse does, at the
+    first traced value that is due static (the shape, then the masks).
 
     This pins the guard at every chokepoint, on all four uniform object kinds: plain, frame, coordinates,
     and weights. The frame/coordinate ones were unguarded until 2026-07-15 -- the guard lived in
@@ -4393,6 +4394,14 @@ class TestTracedMaskGuard(unittest.TestCase):
             with self.assertRaises(ValueError) as cm:
                 jax.jit(fn)(data)          # traces every leaf -> the masks become tracers
             self.assertIn('uniform masks must be concrete', str(cm.exception))
+
+    def _assert_parsed(self, name, fn, data):      # fn parses its arguments: data whole, then its masks alone, traced
+        import jax
+        for traced, call in ((data, fn), (data[-1], lambda masks: fn(data[:-1] + (masks,)))):
+            with self.subTest(op=name, masks_alone=traced is not data):
+                with self.assertRaisesRegex(TypeError, r'^%s: \w+\.(shape holds|masks\.\w+ is) a traced value.*close over it'
+                                                       % name):
+                    jax.jit(call)(traced)
 
     def test_traced_masks_rejected_everywhere(self):
         if not common.jax_available:
@@ -4417,10 +4426,10 @@ class TestTracedMaskGuard(unittest.TestCase):
                             common.to_jax(uW.tt_weight_supercore), uW.masks)
 
         # plain layer
-        self._assert_actionable('ut3_apply_masks', ut3_masking.ut3_apply_masks, ux.data)
-        self._assert_actionable('ut3_to_dense', ut3_conversions.ut3_to_dense, ux.data)
-        self._assert_actionable('ut3_to_t3', ut3_conversions.ut3_to_t3, ux.data)
-        self._assert_actionable('ut3_squash_tails', ut3_operations.ut3_squash_tails, ux.data)
+        self._assert_parsed('ut3_apply_masks', ut3_masking.ut3_apply_masks, ux.data)
+        self._assert_parsed('ut3_to_dense', ut3_conversions.ut3_to_dense, ux.data)
+        self._assert_parsed('ut3_to_t3', ut3_conversions.ut3_to_t3, ux.data)
+        self._assert_parsed('ut3_squash_tails', ut3_operations.ut3_squash_tails, ux.data)
         # frame / coordinates (unguarded before 2026-07-15)
         self._assert_actionable('ufv_apply_frame_masks',
                                 ufv_masking.ufv_apply_frame_masks, frame.data)
@@ -4431,10 +4440,8 @@ class TestTracedMaskGuard(unittest.TestCase):
         self._assert_actionable('ut3coordinates_to_t3coordinates',
                                 lambda a: ufv_conversions.ut3coordinates_to_t3coordinates(*a), coordinates)
         # weights
-        self._assert_actionable('ut3weights_to_t3weights',
-                                ut3_conversions.ut3weights_to_t3weights, jW.data)
-        self._assert_actionable('ut3_reciprocal_weights',
-                                ut3_operations.ut3_reciprocal_weights, jW.data)
+        self._assert_parsed('ut3weights_to_t3weights', ut3_conversions.ut3weights_to_t3weights, jW.data)
+        self._assert_parsed('ut3_reciprocal_weights', ut3_operations.ut3_reciprocal_weights, jW.data)
 
     def test_the_right_form_works(self):
         """The counterpart: close over the masks, trace only the supercores -- the documented recipe."""
@@ -4790,5 +4797,7 @@ class TestMatchTypes(unittest.TestCase):
             jax.jit(lambda k: match_types('f', shape=(k, 'value=(a, b)'))['a'])(jnp.array([4, 3]))
         self.assertEqual(match_types('f', shape=(jnp.array([4, 3]), 'value=(a, b)'))['a'], 4)    # concrete: read
         self.assertEqual(match_types('f', x=(jnp.zeros(3, dtype=bool), 'bool, shape=(k,)'))['k'], 3)
-        with self.assertRaisesRegex(TypeError, r'^f: x must be a host \(numpy\) array'):
-            match_types('f', x=(jnp.zeros(3, dtype=bool), 'HOST bool, shape=(k,)'))
+        host = lambda x: match_types('f', x=(x, 'HOST bool, shape=(k,)'))['k']                     # noqa: E731
+        self.assertEqual(host(jnp.zeros(3, dtype=bool)), 3)                                        # concrete: taken
+        with self.assertRaisesRegex(TypeError, r'^f: x is a traced value, where a host \(numpy\) array is due'):
+            jax.jit(host)(jnp.zeros(3, dtype=bool))

@@ -54,6 +54,27 @@
   "t3toolbox.backend.algebra.tv_operations:tv_retract": "intended: an SVD keeps a rank no input determines; the note says what it is (at most the point's ranks)",
   "t3toolbox.backend.algebra.tv_operations:tv_squash_tails": "intended: a closed end has size 1, sL[0] is 1 or rL[0]; the language cannot say a size depends on a tag, so the note says it",
   "t3toolbox.backend.algebra.tv_operations:tv_to_t3": "intended: the ranks add, n[i] = nD[i] + nU[i] and r[i] = rL[i] + rR[i] inside; the language has no arithmetic, so the note says it",
+  "t3toolbox.backend.algebra.ut3_linalg:_ut3_left_orthogonalized": "intended: an orthogonalization keeps the ranks its SVDs find, which no input determines",
+  "t3toolbox.backend.algebra.ut3_linalg:ut3_add": "intended: the ranks add; the note says it, the language has no arithmetic",
+  "t3toolbox.backend.algebra.ut3_linalg:ut3_sum_stack": "intended: the ranks add over the stack; the note says it, the language has no arithmetic",
+  "t3toolbox.backend.algebra.ut3_operations:ut3_concatenate_weights": "intended: the ranks add; the note says it, the language has no arithmetic",
+  "t3toolbox.backend.algebra.ut3_operations:ut3_kronecker_weights": "intended: the ranks multiply; the note says it, the language has no arithmetic",
+  "t3toolbox.backend.algebra.ut3_operations:ut3_pushforward": "intended: the ranks double; the note says it, the language has no arithmetic",
+  "t3toolbox.backend.algebra.ut3_operations:ut3_reverse": "intended: the sizes in the other order; the note says it, the language has no d-1-i",
+  "t3toolbox.backend.algebra.ut3_operations:ut3_squash_tails": "intended: a closed end has one real slot; the note says it",
+  "t3toolbox.backend.algebra.ut3_orthogonalization:_rebased_bond_masks": "intended: an orthogonalization keeps the ranks its SVDs find, which no input determines",
+  "t3toolbox.backend.algebra.ut3_orthogonalization:down_orthogonalize_tucker_supercores": "intended: an orthogonalization keeps the ranks its SVDs find, which no input determines",
+  "t3toolbox.backend.algebra.ut3_orthogonalization:up_orthogonalize_tt_supercores": "intended: an orthogonalization keeps the ranks its SVDs find, which no input determines",
+  "t3toolbox.backend.algebra.ut3_orthogonalization:ut3_down_orthogonalize_tucker_cores": "intended: an orthogonalization keeps the ranks its SVDs find, which no input determines",
+  "t3toolbox.backend.algebra.ut3_orthogonalization:ut3_left_orthogonalize_tt_cores": "intended: an orthogonalization keeps the ranks its SVDs find, which no input determines",
+  "t3toolbox.backend.algebra.ut3_orthogonalization:ut3_right_orthogonalize_tt_cores": "intended: an orthogonalization keeps the ranks its SVDs find, which no input determines",
+  "t3toolbox.backend.algebra.ut3_orthogonalization:ut3_up_orthogonalize_tt_cores": "intended: an orthogonalization keeps the ranks its SVDs find, which no input determines",
+  "t3toolbox.backend.algebra.ut3_svd:_close_or_compact_ends": "intended: a closed end has one real slot; the note says it",
+  "t3toolbox.backend.algebra.ut3_svd:_reduce_left_to_right": "intended: an orthogonalization keeps the ranks its SVDs find, which no input determines",
+  "t3toolbox.backend.algebra.ut3_svd:_ut3svd_shared_supercores": "intended: an orthogonalization keeps the ranks its SVDs find, which no input determines",
+  "t3toolbox.backend.algebra.ut3_svd:ut3_rank_adjustment_sweep": "intended: an orthogonalization keeps the ranks its SVDs find, which no input determines",
+  "t3toolbox.backend.algebra.ut3_svd:ut3svd": "intended: an orthogonalization keeps the ranks its SVDs find, which no input determines",
+  "t3toolbox.backend.algebra.ut3_svd:ut3svd_supercores": "intended: an orthogonalization keeps the ranks its SVDs find, which no input determines",
   "t3toolbox.backend.reference.sampling_definitions:_tensor": "intended: N is tucker's, whose comment cannot be read because tt's note runs onto its line",
   "t3toolbox.backend.sampling.apply:tv_apply_transpose": "to correct in Part B: the boundary vectors close the frame's legs rL[0], rR[d], written r[0], r[d]",
   "t3toolbox.backend.sampling.entries:tv_entries_transpose": "to correct in Part B: the boundary vectors close the frame's legs rL[0], rR[d], written r[0], r[d]",
@@ -63,15 +84,12 @@
   "t3toolbox.tucker_tensor_train:TuckerTensorTrain.minimal_ranks": "intended: new ranks, the minimal ones, as ranks.compute_minimal_ranks; the language has no min",
   "t3toolbox.tucker_tensor_train:TuckerTensorTrain.oversampled_ranks": "intended: new ranks, as ranks.oversampled_ranks; the language has no arithmetic",
   "t3toolbox.tucker_tensor_train:TuckerTensorTrain.t3svd": "intended: an SVD keeps a rank no input determines",
-  "t3toolbox.tucker_tensor_train:TuckerTensorTrain.t3svd_dense": "intended: an SVD keeps a rank no input determines (the Tucker ranks of the result)"
+  "t3toolbox.tucker_tensor_train:TuckerTensorTrain.t3svd_dense": "intended: an SVD keeps a rank no input determines (the Tucker ranks of the result)",
+  "t3toolbox.uniform_tucker_tensor_train:UniformTuckerTensorTrain.t3svd": "intended: an orthogonalization keeps the ranks its SVDs find, which no input determines"
  },
  "self_consistency": {
   "t3toolbox.backend.sampling.packing:pack_index ->: index^d: the tag int is not written": "to correct in Part B: int is written after the body, where it reads as a note; the tag goes before it",
   "t3toolbox.backend.sampling.packing:unpack_index ->: index^d: the tag int is not written": "to correct in Part B: int is written after the body, where it reads as a note; the tag goes before it",
-  "t3toolbox.backend.sampling.packing:unpack_index index: index^d: the tag int is not written": "to correct in Part B: int is written after the body, where it reads as a note; the tag goes before it",
-  "t3toolbox.uniform_tucker_tensor_train:UniformTuckerTensorTrain.entries index: index^d: the tag int is not written": "to correct in Part B: the dtype is said in prose (\"an integer dtype\"); write the tag int",
-  "t3toolbox.uniform_tucker_tensor_train:UniformTuckerTensorTrain.entries_corewise_hessian index: index^d: the tag int is not written": "to correct in Part B: the dtype is said in prose (\"an integer dtype\"); write the tag int",
-  "t3toolbox.uniform_tucker_tensor_train:UniformTuckerTensorTrain.entries_corewise_tangent index: index^d: the tag int is not written": "to correct in Part B: the dtype is said in prose (\"an integer dtype\"); write the tag int",
-  "t3toolbox.uniform_tucker_tensor_train:UniformTuckerTensorTrain.entries_corewise_transpose index: index^d: the tag int is not written": "to correct in Part B: the dtype is said in prose (\"an integer dtype\"); write the tag int"
+  "t3toolbox.backend.sampling.packing:unpack_index index: index^d: the tag int is not written": "to correct in Part B: int is written after the body, where it reads as a note; the tag goes before it"
  }
 }

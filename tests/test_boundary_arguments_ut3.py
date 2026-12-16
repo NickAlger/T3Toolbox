@@ -472,7 +472,7 @@ class TestRaises(_Case):
             s.to_dense(left_boundary=np.ones(s.r))                                     # the padded width, not k0
         with self.assertRaisesRegex(ValueError, 'real slots'):
             s.squash_tails(np.ones(k0 + 1))
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(TypeError, 'left_boundary'):
             s.to_dense(left_boundary='zeros')
         other = UT3.from_t3(self.randn_t3((5, 6), (3, 4), (2, 3, 2), ()))
         with self.assertRaisesRegex(ValueError, 'real lengths must agree'):

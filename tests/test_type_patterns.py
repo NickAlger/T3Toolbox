@@ -24,6 +24,7 @@ from typing import Annotated, Union
 
 import numpy as np
 
+import t3toolbox.backend.base.common as common
 import t3toolbox.backend.base.type_patterns as tp
 from t3toolbox.backend.base.type_patterns import Spec, match_types, signature_patterns, type_pattern, tuple_pattern
 
@@ -356,10 +357,14 @@ class TestBodies(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r'^f: x must have a float dtype'):
             match_types('f', x=(zeros(4, dtype=int), 'float, shape=(n,)'))
 
-        class NotHost:                                                    # an array that is not numpy's
-            shape, dtype = (3, 5), np.dtype(bool)
-        with self.assertRaisesRegex(TypeError, r'^f: mask must be a host \(numpy\) array'):
-            match_types('f', mask=(NotHost(), 'HOST bool, shape=(d, n)'))
+    @unittest.skipUnless(common.jax_available, 'jax not available')
+    def test_a_host_array_may_be_a_concrete_jax_array_and_not_a_traced_one(self):
+        import jax
+        mask = zeros(3, 5, dtype=bool)
+        read = lambda m: match_types('f', mask=(m, 'HOST bool, shape=(d, n)'))['n']          # noqa: E731
+        self.assertEqual(read(jax.numpy.asarray(mask)), 5)                # looser than the type says: taken, eagerly
+        with self.assertRaisesRegex(TypeError, r'^f: mask is a traced value, where a host \(numpy\) array is due'):
+            jax.jit(read)(mask)
 
 
 class TestTagsAndGuards(unittest.TestCase):
@@ -1377,7 +1382,7 @@ class TestObjects(unittest.TestCase):
                 (Annotated['Box', Spec(name='cores', len='d', elm_shape='(m[i], N[i])')], 'one Spec for each'),
                 (Annotated['Box', Spec(name='cores', len='d', elm_shape='(m[i], N[i])'),
                            Spec(name='weight', len='d+1', elm_shape='(s[i],)')], 'one Spec for each'),
-                (typ.Union['Box', 'Twin'], 'cannot be told apart')):
+                (typ.Union['Box', typ.Tuple[Annotated[Array, Spec(name='a', shape='C')]]], 'cannot be told apart')):
             def f(x): pass
             f.__annotations__ = {'x': annotation}
             with self.subTest(annotation=repr(annotation)), self.assertRaises(SyntaxError) as caught:
@@ -1538,6 +1543,108 @@ class TestAClassWhoseFieldsStateNothing(unittest.TestCase):
             with self.subTest(got=got), self.assertRaisesRegex(
                     TypeError, r'^box_or_unstated: y must be a Box or a Unstated; got ' + got):
                 box_or_unstated(x, value)
+
+
+def box_or_twin(
+        x:  Union[Box, 'Twin', 'Unstated', Annotated[Array, Spec(shape='C+(q,)')]],
+        y:  Union[Annotated['Box', Spec(name='cores', len='d', elm_shape='K+(m[i], N[i])'),
+                                   Spec(name='weights', len='d+1', elm_shape='K+(s[i],)')], 'Twin'],
+):
+    return match_types(box_or_twin, locals())
+
+
+class TestSeveralClassesInAUnion(unittest.TestCase):
+    """A ``Union`` of several classes whose fields state their types (a ragged class and its uniform twin): the class of
+    the value says which is meant, and the value is matched against that one's pattern."""
+
+    def test_the_class_of_the_value_chooses_the_pattern(self):
+        x, t = box((7,), (2, 3), (4, 5), (1, 6, 1)), Twin((zeros(2, 4), zeros(3, 5)))
+        s = box_or_twin(x, x)
+        self.assertEqual((s['C'], s['n'], s['r'], s['K'], s['m'], s['s']),
+                         ((7,), (2, 3), (1, 6, 1), (7,), (2, 3), (1, 6, 1)))
+        s = box_or_twin(t, x)
+        self.assertEqual((s['n'], s['N'], s['m'], s['K']), ((2, 3), (4, 5), (2, 3), (7,)))
+        self.assertNotIn('r', s.sizes)                                               # a Twin has no weights
+        self.assertNotIn('m', box_or_twin(x, t).sizes)
+        with self.assertRaisesRegex(ValueError, r'^box_or_twin: y.cores\[1\] and x.cores\[1\] disagree on N\[1\]'):
+            box_or_twin(x, Twin((zeros(2, 4), zeros(3, 9))))
+
+    def test_beside_another_alternative_and_a_class_that_states_nothing(self):
+        t = Twin((zeros(2, 4),))
+        s = box_or_twin(Unstated(zeros(3)), t)                                       # passed over
+        self.assertEqual((s['n'], s['N']), ((2,), (4,)))
+
+    def test_the_pattern_returned_is_that_of_the_first(self):
+        found = signature_patterns(box_or_twin)
+        self.assertIs(found['x'], type_pattern('(cores, weights), %s | shape=C+(q,)' % BOX))
+        self.assertIs(found['y'], signature_patterns(spelled_out)['b'])
+
+    def test_another_value_is_refused_naming_the_classes(self):
+        t = Twin((zeros(2, 4),))
+        for value, got in ((zeros(2), 'one array of shape'), ((t.cores,), 'a tuple of 1'), (Unstated(zeros(2)), 'a Unst'),
+                           (None, 'None')):
+            with self.subTest(got=got), self.assertRaisesRegex(TypeError, r'^box_or_twin: y must be a Box or a Twin; got '
+                                                                          + got):
+                box_or_twin(t, value)
+        with self.assertRaisesRegex(TypeError, r'^box_or_twin: x must be a Box or a Twin or a Unstated; got a tuple'):
+            box_or_twin((t.cores,), t)
+
+
+def with_masks(
+        x: typ.Tuple[
+            Annotated[Array, Spec(name='cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[typ.Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                typ.Tuple[
+                    Annotated[Array, Spec(name='a', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+                    Annotated[Array, Spec(name='b', tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+):
+    return match_types(with_masks, locals())
+
+
+class TestATupleInsideATuple(unittest.TestCase):
+    """``Spec(name=...)`` alone, beside a tuple of parts: the name of a part that is itself a tuple (a uniform object's
+    masks)."""
+
+    def value(self, **change):
+        parts = dict(cores=zeros(2, 7, 3, 5), shape=(4, 5), a=np.ones((2, 7, 3), bool), b=np.ones((3, 7, 6), bool))
+        parts.update(change)
+        return parts['cores'], parts['shape'], (parts['a'], parts['b'])
+
+    def test_the_pattern_is_the_one_tuple_pattern_makes(self):
+        self.assertIs(signature_patterns(with_masks)['x'], tuple_pattern(
+            cores='uniform, len=d, elm_shape=C+(n[i], N[i])', shape='value=(N[0],...,N[d-1])',
+            masks=tuple_pattern(a='HOST bool, uniform, len=d, elm_shape=C+(n[i],)',
+                                b='HOST bool, uniform, len=d+1, elm_shape=C+(r[i],)')))
+
+    def test_a_refusal_names_the_path(self):
+        s = with_masks(self.value())
+        self.assertEqual((s['d'], s['C'], s['N'], dict(s.pads['x'])), (2, (7,), (4, 5), {'n': 3, 'N': 5, 'r': 6}))
+        for change, says in ((dict(a=np.ones((2, 7, 4), bool)), r'x.masks.a and x.cores disagree on the padded width of n'),
+                             (dict(b=np.ones((2, 7, 6), bool)), r'x.masks.b'),
+                             (dict(a=np.ones((2, 7, 3))), r'x.masks.a must have a bool dtype'),
+                             (dict(shape=(4, 6)), r'N is padded to 5 in x; but N\[1\] = 6'),
+                             (dict(shape=(4, -1)), r'x.shape has a negative size')):
+            with self.subTest(says=says), self.assertRaisesRegex(ValueError, says):
+                with_masks(self.value(**change))
+
+    def test_a_name_alone_is_of_a_tuple_of_parts(self):
+        for annotation in (Annotated[Array, Spec(name='a')], Annotated[typ.Tuple[Array, ...], Spec(name='a')]):
+            def f(x): pass
+            f.__annotations__ = {'x': annotation}
+            with self.subTest(annotation=repr(annotation)), self.assertRaisesRegex(SyntaxError, 'a name alone is of a tuple'):
+                signature_patterns(f)
+        with self.assertRaisesRegex(SyntaxError, 'states no shape'):
+            Spec(name='a', tags='bool')
+
+    def test_masks_are_not_keyed_by_their_values(self):
+        s = with_masks(self.value())
+        self.assertIs(with_masks(self.value(a=np.zeros((2, 7, 3), bool))), s)        # only its shape and dtype are read
+        self.assertEqual(with_masks(self.value(shape=(5, 5)))['N'], (5, 5))          # the sizes are read
 
 
 if __name__ == '__main__':

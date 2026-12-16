@@ -518,3 +518,4 @@ is to make the class slot annotations the source of truth for the frontend and u
 the T3.body.patterns as the source of truth for the backend."
 
 **3.** He needs his computer from 10:00 (Central) on 2026-12-16: pause before that.
+**Go-ahead for A (2026-12-16): "Yes, go ahead with the steps in A": one rule for class names in returns and parameters; the rest written out; sums and products of sizes in returns only. B (validate reads the class slots) agreed with his lean.**

@@ -66,7 +66,7 @@ import typing as typ
 
 import t3toolbox.backend.base.common as common
 from t3toolbox.backend.base.type_patterns import (BOND_FAMILIES, BOUNDARY_ARGUMENTS, MODE_FAMILIES, SPACES, Given, Group,
-                                                  Leaf, Spec, _annotation_pattern, _specs, type_pattern)
+                                                  Leaf, Spec, _annotation_choices, _specs, type_pattern)
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FAMILIES = sorted(MODE_FAMILIES + BOND_FAMILIES, key=len, reverse=True)       # longest first: rL before r
@@ -252,18 +252,19 @@ def read_source(file: str, source: str) -> typ.List[Comment]:
 
 
 def from_annotation(comment: Comment, annotation: ast.AST) -> Comment:
-    """The record of a pattern that an annotation states: its reading is the library's own."""
+    """The record of a pattern that an annotation states: its reading is the library's own. A ``Union`` of several
+    classes whose fields state their types has one reading for each class: a value fits the one of its class."""
     try:
         names = vars(importlib.import_module(comment.module))
     except ImportError:                              # a source made in a test
         names = {**vars(typ), **vars(common), Spec.__name__: Spec}
     try:
         evaluated = eval(compile(ast.Expression(annotation), comment.file, 'eval'), dict(names))
-        pattern, specs = _annotation_pattern(evaluated, names), _specs(evaluated)
+        choices, specs = _annotation_choices(evaluated, names), _specs(evaluated)
     except Exception as e:                           # noqa: BLE001 (the library's refusal, or a name not defined)
         return comment._replace(cls='unreadable', reason='%s' % e)
     spaces = {spec.space for spec in specs}
-    return comment._replace(cls='read', readings=((None, pattern.text),),
+    return comment._replace(cls='read', readings=tuple((None, pattern.text) for _, pattern in choices),
                             name=specs[0].name if len(specs) == 1 else None,
                             space=spaces.pop() if len(spaces) == 1 else None,
                             space_lost=comment.written if len(spaces) > 1 else None)
