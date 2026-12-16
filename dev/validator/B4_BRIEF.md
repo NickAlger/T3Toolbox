@@ -119,6 +119,8 @@ a gauge needs each leg open or of size 1.
   states goes, what it does not stays a line.
 - `padded_frames.py` refuses boundary bonds other than 1. That is a stated limitation: keep it, and keep its
   wording as a limitation.
+- `tests/test_boundary_rule_frames.py::test_a_closing_array_raises` accepts either exception on the ragged layer, because
+  four methods of `T3Frame` still raise the old `ValueError`: once B4d has converted them, pin the `TypeError`.
 - The refusals of `T3Frame`, `T3Tangent` and the geometries are pinned in many tests; re-pin to names only what
   your change breaks.
 

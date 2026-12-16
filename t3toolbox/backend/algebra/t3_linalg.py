@@ -789,7 +789,8 @@ def _inner_product_frame_transpose(
                                                                                     #   elm_shapes C+(nD[i], N[i]), C+(rL[i], nU[i], rR[i+1]),
                                                                                     #   C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])
         z:               typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # ragged or uniform, (tucker_cores, tt_cores), each len=d,
-                                                                                    #   elm_shapes K+C+(nZ[i], N[i]), K+C+(rZ[i], nZ[i], rZ[i+1])
+                                                                                    #   elm_shapes stack+(nZ[i], N[i]), stack+(rZ[i], nZ[i], rZ[i+1]);
+                                                                                    #   stack is K+C, or none: one z for every frame
         left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (rL[0],) | C+(rL[0],);
                                                                                     #   None or a vector needs rZ[0] = rL[0]
         right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (rR[d],) | C+(rR[d],);

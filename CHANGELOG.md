@@ -128,6 +128,27 @@ All notable changes to T3Toolbox are documented here. The format follows
   `-1` to `-d+1` it built a malformed T3); `fv_to_t3` on supercores with a stack `K` of tangents. Stated now, as the
   function always did: `fv_weighted_inner` pairs each tangent of `coordinates_A` with a `coordinates_B` whose stack
   is a trailing part of A's.
+- **The tangent functions of the backend parse their arguments.** The public functions of
+  `backend/algebra/tv_operations.py` (all but `tv_stack_tangent_stack` and `tv_stack_frame_stack`, which take trees)
+  now read the frame, the coordinates, the centers, the lift factors and the boundary arguments with `match_types`
+  and refuse a wrong one with an error that names the function and the argument; coordinates whose stack does not end
+  in the frame's are refused with both stacks shown, and a frame and coordinates given in the other order say so.
+  `tv_to_dense` adds its `2d` terms as it makes them. Refused before and now with another exception: a closing vector
+  in the metric and gauge functions (`tv_orthogonal_gauge_projection`, `tv_oblique_gauge_projection`,
+  `tv_project_t3_onto_tangent_space`, `tv_project_dense_onto_tangent_space`, `tv_gauge_residual`, and through them
+  `MANIFOLD.inner`, `riesz`, `T3Tangent.gauged` and the rest) is a `TypeError` (it was a `ValueError`); a closed leg
+  wider than 1 says `...: the left boundary leg is closed and has size ...`; the refusal names the caller given as
+  `who`. What used to pass and is now refused: coordinates, centers, a dense `Z`, a T3 `x` or core directions that do
+  not fit the frame, in their sizes, their number or their stack (most functions read only the shapes they used;
+  the lift and its transpose read none of the frame's); coordinates on a frame stack of size 1 against a larger one,
+  or with no stack at a stacked frame, where the gauge projections broadcast them; in `tv_to_dense`, a closing vector
+  on a part of the stack other than none, `C` or `K + C`, or with axes of size 1 standing for the stack's; in
+  `tv_corewise_lift` and its transpose, lift factors of another stack, or core directions whose last TT bond is not
+  the point's `rR[d]` (it passed through unread); in `tv_concatenate`, a piece whose coordinates do not fit its frame; in
+  `tv_project_t3_onto_tangent_space`, an `x` on a trailing part of the frames' stack `C`, or with axes of size 1 for
+  `C`'s. Stated now, as the functions always did: `tv_project_t3_onto_tangent_space` projects an `x` with no stack at
+  every frame of a stack; `tv_gauge_residual` takes `scale` as before, any shape numpy broadcasts to `K + C` without
+  growing it.
 - **Plumbing leaves the public interface.** `xcat`, `xappend`, `xprepend`, `ragged_scan`, `numpy_scan`, `ragged_map`,
   `numpy_map`, `items_are_uniform`, `readonly_mask_copies`, `require_pads_cover` (`backend/base/common.py`),
   `tt_boundary_is_open`, `tt_boundary_vector`, `require_open_or_size_one`, `tt_require_open_or_size_one`,

@@ -363,8 +363,10 @@ class _Rule(_Layer):
     def test_a_closing_array_raises(self):
         for name, x, p, F, b in self.frames():
             array = dict(b, left_boundary=np.ones(np.asarray(p.frame.left_ranks).reshape(p.d + 1, -1)[0, 0]))
+            # ragged: the metric's parse raises a TypeError, T3Frame's own methods still a ValueError
+            refusal = (ValueError, 'closing vector') if self.uniform else ((TypeError, ValueError), 'left_boundary')
             for member, call in self.members(p, array).items():
-                with self.subTest(case=name, member=member), self.assertRaisesRegex(ValueError, 'closing vector'):
+                with self.subTest(case=name, member=member), self.assertRaisesRegex(*refusal):
                     call()
 
     def test_at_boundary_size_one_the_default_and_none_agree(self):
@@ -400,7 +402,7 @@ class _Rule(_Layer):
         with self.assertRaisesRegex(ValueError, refused):
             t3m.MANIFOLD.project_ambient(p.frame, self.T3(_point((4, 5, 6), (2, 3, 2), (3, 3, 2, 3)), p.frame), **OPEN)
         if not self.uniform:
-            with self.assertRaisesRegex(ValueError, 'must end in'):
+            with self.assertRaisesRegex(ValueError, r'^ManifoldGeometry.project_ambient: Z'):
                 t3m.MANIFOLD.project_ambient(p.frame, np.zeros((3, 4, 5, 6, 3)), **OPEN)
 
     def test_stacks_C_and_K(self):
