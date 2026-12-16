@@ -339,3 +339,21 @@ uniform twins' names are proposed to him when they change.
 should strictly strengthen the existing typing, not weaken it." Measured against the code before the arc: 21
 annotations had lost their fixed number of parts, 19 of them in B4a. Now principle P16 of the plan; repaired, with a
 static check of annotations against comments.
+
+## The type information in the annotation itself? (2026-12-15, the maintainer's idea; under discussion)
+
+He wonders "whether the signature comment is the appropriate place to carry the implicit type information", and
+proposes `typ.Annotated[NDArray, ...]`: the source of truth in the code and not in comments; "the change would be largely
+mechanical, and probably a strict improvement". Open for him: whether ragged or uniform belongs to the language or is a
+constrained TypeVar. He asked whether to pause the arc and talk now, or to finish the arc and plan this after.
+
+A throwaway prototype (`../annotated_trial_2026-12-15/`: `proto.py` runs, `typed.py` is for mypy), on today's parser:
+
+- `typ.Annotated` exists from Python 3.9, our floor; the prototype runs on 3.9 and 3.11.
+- `t3_zeros`, `tv_to_dense` with its boundary, a T3 in either form and a uniform T3's whole `.data` (which a signature
+  comment cannot state today) are parsed from the annotations alone, with the same results and refusals as today.
+- The Python type carries the container: `None` and `'ones'`, the number of parts, and ragged or uniform (a `Sequence`,
+  an array, or the TypeVar) need no words in the pattern.
+- mypy sees through it: a frame of three stores, a wrong string and a mixed call are errors.
+- Seen: the names of the parts (down, up, left, right) go missing from messages unless the pattern carries them; a short
+  alias for `typ.Annotated` hides it from mypy. Not tried: how the API reference and an IDE show it.

@@ -90,7 +90,9 @@ stages land; it is not a log._
   commit, push, CI. (2) a small change to the parser's message for a wrong number of axes ("2 axes, where its pattern
   needs at least 3"), in the worktree `scratchpad/wt_message`, branch `matcher-arc-message`: commit it there,
   cherry-pick it onto `matcher-arc` after B4c, remove the worktree and branch; it rewrites keys of
-  `tests/comment_test_mode_findings.json`, which B4c may also touch. Then B4d (the frontend, with the sharing
+  `tests/comment_test_mode_findings.json`, which B4c may also touch. **HOLD B4d: the maintainer is considering moving the type information from the comments into
+  `typ.Annotated` (OUTCOMES, last section; prototype in `annotated_trial_2026-12-15/`). Finish and commit B4c and the
+  message change, then settle that with him before converting anything more.** Then B4d (the frontend, with the sharing
   functions' new signatures and names; whole gate), and a check-in with the maintainer. For B5: `ut3_scale` parses only its Tucker supercore and `s`, because a
   signature comment cannot state a tuple of parts of different sorts (a uniform T3's `.data`); B5 has to settle how
   such a comment is written. B4a in short: 30 functions of `fv_operations`,
