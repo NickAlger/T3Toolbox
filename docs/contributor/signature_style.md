@@ -74,7 +74,8 @@ holds.
 - **A bare class name** as a parameter, `other: 'TuckerTensorTrain'`, has the class's own letters, so the same
   sizes as `self`.
 - **An object whose letters differ** has them written out beside the class name, one `Spec` for each field, by name
-  (`TuckerTensorTrain.inner` below).
+  (`TuckerTensorTrain.inner` below); a field with parts of its own, one for each part by its path
+  (`Spec(name='frame.left_tt_cores', ...)`, as in `ManifoldGeometry.transport`).
 - **In a return**, the class's name alone says the class and nothing of its sizes: a sum's ranks and an SVD's are
   their own.
 

@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Matcher arc: check-in after stage B4</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.4rem; }
+nav a { margin-right: 1rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Matcher arc: check-in after stage B4</h1>
+<p class="meta">For Nick. 2026-12-16. What was done overnight, what behaves differently, and what I need from you. The work goes on with the uniform layer meanwhile.</p>
+
+<p class="ask"><strong>What I need from you:</strong> the three questions just below. Nothing waits for them except the two docs pages in question 1. The rest is for reading, and for saying where you disagree.</p>
+
+<h2>Questions for you</h2>
+<table>
+<thead><tr><th>#</th><th>Question</th><th>What I would do</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>May <code>docs/howdoi/errors.md</code> and <code>docs/howdoi/weights.md</code> be updated? They print error messages that have changed, so their example output is out of date. The permission check refused an agent's edit of the first page, and I did not make it in its place.</td><td>Yes: regenerate the output, and correct the rows of the table that quote messages.</td><td>You edit them, or they wait until the arc ends.</td><td>None</td></tr>
+<tr><td>2</td><td>May the section "Signature comments" of <code>CLAUDE.md</code> be replaced? The text is in <code>dev/validator/GUIDE_SECTION_PROPOSAL.md</code>, about a screen long. Until then the guide describes the old form to every new session.</td><td>Yes, with your corrections.</td><td>Wait until the last file is converted.</td><td>None</td></tr>
+<tr><td>3</td><td>Adding two tangents outside <code>jit</code> takes about 45 microseconds where it took 25 (three modes), because the parse reads the shapes of both tangents whole. Is that acceptable?</td><td>Leave it. Inside <code>jit</code> it runs only once, while tracing; next to one product with the Hessian it is small.</td><td>Remember each object's shapes on the object, as a cached property does. An estimate is that <code>+</code> would cost about what it did. The parser would then write into objects.</td><td>Small, either way</td></tr>
+</tbody>
+</table>
+
+<h2>Where things are</h2>
+<table>
+<thead><tr><th>Step</th><th>What</th><th>State</th></tr></thead>
+<tbody>
+<tr><td>Your three points</td><td>Missing types stated (<code>get_minimal_ranks</code> and others); the parse first, then <code>sharing = tuple(sharing)</code>; signatures as tables, broken only where too long</td><td>Done</td></tr>
+<tr><td>Finished files converted</td><td>17 backend files from stages B2 to B4c, besides <code>tv_operations.py</code> and <code>tucker_tensor_train.py</code></td><td>Done</td></tr>
+<tr><td>Docs on signatures</td><td><code>reading_signatures.md</code> (users), <code>signature_style.md</code> (contributors), <code>type_patterns.md</code> (using the parser in one's own code)</td><td>Done</td></tr>
+<tr><td>Stage B4d</td><td><code>tangent_vectors.py</code>, <code>corewise_vectors.py</code>, <code>manifold.py</code>; the three sharing functions renamed as you decided</td><td>Done (the ragged layer is complete, but for sampling)</td></tr>
+<tr><td>Stages B5 to B8</td><td>Uniform layer, sampling, optimization, the engine's entry</td><td>B5 is next; its brief is written</td></tr>
+</tbody>
+</table>
+<p>Each step was compared with the code before it, on thousands of calls: where both accept a call, the results are equal to the last bit. The whole test suite passed after each step.</p>
+
+<h2>What a signature looks like now</h2>
+<p>A class states its types once, on its fields. A tangent holds a frame, whose class has stated its own:</p>
+<pre><code>class T3Tangent(_CoordinatesAtFrame):
+    coordinates: Tuple[
+        Annotated[Tuple[NDArray, ...], Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+    ]</code></pre>
+<p>So a method says little, and means all of it. Here <code>other</code> has the ranks, the modes and the stacks of <code>self</code>:</p>
+<pre><code>def coordinate_dot(self, other: 'T3Tangent') -> Annotated[NDArray, Spec(shape='K+C')]:
+    match_types(T3Tangent.coordinate_dot, locals())</code></pre>
+<p>And a refusal names the place as a user writes it:</p>
+<pre><code>+: other.frame.down_tucker_cores[0] and self.frame.down_tucker_cores[0] disagree on nD[0].</code></pre>
+
+<h2>Inputs that were accepted and are now refused</h2>
+<p>The kinds of input in stage B4 and this night's work; the complete list, function by function, is in <code>CHANGELOG.md</code> under "Unreleased". Say where you disagree.</p>
+<table>
+<thead><tr><th>Input</th><th>What it did</th><th>Why it is refused</th></tr></thead>
+<tbody>
+<tr><td><code>sharing=</code> given as a set</td><td>Worked, with the labels in an arbitrary order</td><td>A set has no order, so its labels name no modes</td></tr>
+<tr><td><code>sharing=</code> given as a generator</td><td>Worked</td><td>The parse comes first, and a generator can be read only once. Any sequence or array is taken</td></tr>
+<tr><td><code>max_tucker_ranks=True</code></td><td>A cap of 1</td><td>Almost surely a mistake</td></tr>
+<tr><td><code>MANIFOLD.randn(..., entrywise=True, left_boundary=array)</code></td><td>The array was ignored</td><td>The metric takes no closing vector, and the same call without <code>entrywise</code> already raised</td></tr>
+<tr><td><code>T3CorewiseTangent.zeros(ux)</code> or <code>from_vector</code>, with a uniform T3</td><td>A ragged vector of the padded shapes</td><td>Your rule: the layers are not mixed; the message says how to convert</td></tr>
+<tr><td>Half of a pair of coordinates, <code>(V, ())</code>, or a frame without one of its stores</td><td>Worked in backend functions that read only the other half</td><td>An object is given whole</td></tr>
+<tr><td>A tangent stack of size 1 beside a larger one, in <code>fv_weighted_inner</code></td><td>Was repeated</td><td>Size 1 stands for a larger size only where the type says so</td></tr>
+<tr><td>Weights on a trailing part of the other's stack, in <code>fv_kronecker_weights</code></td><td>Were repeated</td><td>The same</td></tr>
+<tr><td>Coordinates, centers, a dense tensor, a T3 or lift factors that do not fit the frame, in the backend's tangent functions</td><td>Went through unread where the function did not use the part that misfits</td><td>The sizes contradict each other</td></tr>
+<tr><td>Coordinates at a frame stack of size 1, or at none, beside a larger one, in the gauge projections; a T3 to project on a trailing part of the frames' stack</td><td>Were repeated</td><td>The same rule on size 1. A T3 with no stack at all is still projected at every frame</td></tr>
+<tr><td>A closing vector on a part of the stack other than none, <code>C</code> or <code>K + C</code>, in <code>tv_to_dense</code></td><td>Was repeated</td><td>It is none of the three forms of a boundary vector</td></tr>
+<tr><td>Old centers that do not fit the frame, in <code>fv_padded_centers</code></td><td>Were cut or padded silently</td><td>The result was not the point asked for</td></tr>
+<tr><td>Target ranks given as floats, in <code>fv_aligned_padded_frame</code></td><td>Were cut to integers</td><td>A rank is an integer</td></tr>
+<tr><td>Cores or coordinates given as nested lists of numbers in place of arrays, in the padded-frame functions (<code>fv_padded_frame</code>, <code>tv_align_padded_frame</code>)</td><td>Were converted</td><td>The type says arrays</td></tr>
+</tbody>
+</table>
+
+<h2>Calls I made that you may see differently</h2>
+<table>
+<thead><tr><th>What</th><th>Why</th><th>The alternative</th></tr></thead>
+<tbody>
+<tr><td>In a <strong>return</strong>, a class's name alone says the class and nothing about its sizes. (As a parameter it means the class's own letters, as you approved.)</td><td><code>x + y</code> returns a T3 whose ranks are sums, so the strict reading would make many signatures false</td><td>Write out the letters of every returned object</td></tr>
+<tr><td>Where an object's letters differ inside a nested part, they are written by path: <code>Spec(name='coordinates.V', ...)</code></td><td><code>transport</code> needs it: its tangent is at another frame than the new one</td><td>None that I found simpler</td></tr>
+<tr><td>In a <code>Union</code> of a ragged and a uniform class, the parser passes over the uniform one for now</td><td>The uniform classes state no types until B5</td><td>Goes away with B5</td></tr>
+<tr><td>Boundary pairs with the words "only whether it is None is read" stay broken into blocks</td><td>The words make the line too long</td><td>Move the words to the docstring; then they are two aligned lines like the others</td></tr>
+<tr><td><code>LiftFactors</code> and <code>SharedFrameData</code> keep their types in words</td><td>Their ragged and uniform forms have different lengths, or stating them changes other functions' checks</td><td>Settled with the uniform layer, if at all</td></tr>
+<tr><td>A glossary entry for <code>Spec</code></td><td>The docs use the word</td><td>Remove it</td></tr>
+</tbody>
+</table>
+
+<h2>Noticed and left alone</h2>
+<ul>
+<li>The signatures of <code>+</code> and <code>-</code> on tangents show the private class <code>_CoordinatesAtFrame</code>, because the language has no way to say "the class of self".</li>
+<li><code>manifold_dim</code> takes a structure of three parts or of four, which the language cannot tell apart; it is described in words.</li>
+<li>The docstring of <code>ManifoldGeometry</code> says an array as a boundary raises <code>ValueError</code>; on the ragged layer it is a <code>TypeError</code>, and was before.</li>
+<li>No tool repeats one set of weights over a stack, and <code>UT3Weights</code> has no <code>stack</code>. This matters for your rule that uniform weights are stacked: B5 looks at it.</li>
+<li>The check of the how-do-I pages runs neither on CI nor in the gate script, so a page can go stale unnoticed. I now run it at the end of each stage.</li>
+<li>From the earlier parts of B4, the wording changed in <code>docs/batching_and_stacking.md</code>, section 5, and in the glossary's "heterogeneous stack".</li>
+</ul>
+
+<h2>Cost</h2>
+<p>This night used about 3.2 million agent tokens; Part B so far about 12 million, the arc about 16 million. These are my sums from the agents' reports, without my own use. B5 to B8 are four large stages; from the size of the earlier ones, I expect them to need several million more.</p>
+
+</main>
+</body>
+</html>

@@ -28,6 +28,10 @@ import t3toolbox.backend.algebra.ut3_conversions as ut3c
 OPEN = dict(left_boundary=None, right_boundary=None)   # the lift's legs: open (a leg of size 1 reads the same)
 
 
+def _tied(x, labels):   # a T3's cores (tucker_cores, tt_cores), its Tucker factors tied by the mean
+    return sharing.tucker_tie_factors(x[0], labels), tuple(x[1])
+
+
 # Minimal ranks, so that the lift is exact (at d = 2 minimality leaves no room for the ranks to differ).
 #        shape             Tucker ranks     TT ranks          stack
 CASES = {'d=1':           ((7,),            (3,),            (1, 1),          ()),
@@ -104,8 +108,7 @@ def _shared_point(d, rng):
     shape, tucker, tt = {2: ((6, 6), (3, 3), (1, 3, 1)), 4: ((6, 6, 5, 7), (3, 3, 2, 4), (1, 3, 4, 2, 1))}[d]
     np.random.seed(int(rng.integers(1 << 30)))
     labels = (0, 0) + tuple(range(1, d - 1))
-    x = t3.TuckerTensorTrain(*sharing.t3_tie_tucker_factors(t3.TuckerTensorTrain.randn(shape, tucker, tt).data,
-                                                            labels)) * SCALE
+    x = t3.TuckerTensorTrain(*_tied(t3.TuckerTensorTrain.randn(shape, tucker, tt).data, labels)) * SCALE
     frame, centers = fvc.t3_orthogonal_representations(x.data)
     return x, frame, centers, sharing.validate_sharing(labels, shape)
 

@@ -110,10 +110,10 @@ class TestSharingCheckers(unittest.TestCase):
             for STACK_SHAPE in STACK_SHAPES:
                 with self.subTest(STRUCTURE=STRUCTURE, STACK_SHAPE=STACK_SHAPE):
                     x_data, sharing_spec, _ = _tied_data(STRUCTURE, STACK_SHAPE)
-                    r = np.asarray(sharing.t3_sharing_residual(x_data, sharing_spec))
+                    r = np.asarray(sharing.tucker_sharing_residual(x_data[0], sharing_spec))
                     self.assertEqual(r.shape, STACK_SHAPE)
                     self.assertTrue(np.all(r == 0.0))
-                    self.assertTrue(np.all(sharing.t3_tucker_factors_shared(x_data, sharing_spec)))
+                    self.assertTrue(np.all(sharing.tucker_factors_shared(x_data[0], sharing_spec)))
 
     def test_perturbation_is_detected_relative(self):
         eps = 1e-6
@@ -126,12 +126,10 @@ class TestSharingCheckers(unittest.TestCase):
                     B = np.asarray(tk[group[-1]]).copy()
                     B += eps * np.linalg.norm(B) / np.sqrt(B.size) * np.random.randn(*B.shape)
                     tk[group[-1]] = B
-                    r = np.asarray(sharing.t3_sharing_residual((tuple(tk), tt), sharing_spec))
+                    r = np.asarray(sharing.tucker_sharing_residual(tk, sharing_spec))
                     self.assertTrue(np.all(r > eps / 100) and np.all(r < eps * 100))
-                    self.assertTrue(np.all(sharing.t3_tucker_factors_shared((tuple(tk), tt),
-                                                                            sharing_spec, rtol=1e-3)))
-                    self.assertFalse(np.any(sharing.t3_tucker_factors_shared((tuple(tk), tt),
-                                                                             sharing_spec, rtol=1e-9)))
+                    self.assertTrue(np.all(sharing.tucker_factors_shared(tk, sharing_spec, rtol=1e-3)))
+                    self.assertFalse(np.any(sharing.tucker_factors_shared(tk, sharing_spec, rtol=1e-9)))
 
     def test_per_stack_element_verdicts(self):
         (tk, tt), sharing_spec, groups = _tied_data(SHARED_STRUCTURES[2], (2,))
@@ -140,34 +138,30 @@ class TestSharingCheckers(unittest.TestCase):
         B = np.asarray(tk[group[1]]).copy()
         B[1] += 1e-3 * np.random.randn(*B.shape[1:])             # perturb stack element 1 only
         tk[group[1]] = B
-        r = np.asarray(sharing.t3_sharing_residual((tuple(tk), tt), sharing_spec))
+        r = np.asarray(sharing.tucker_sharing_residual(tk, sharing_spec))
         self.assertEqual(r.shape, (2,))
         self.assertEqual(float(r[0]), 0.0)
         self.assertGreater(float(r[1]), 1e-5)
-        verdicts = np.asarray(sharing.t3_tucker_factors_shared((tuple(tk), tt), sharing_spec))
+        verdicts = np.asarray(sharing.tucker_factors_shared(tk, sharing_spec))
         self.assertTrue(bool(verdicts[0]) and not bool(verdicts[1]))
 
     def test_zero_reference_conventions(self):
         # tied zeros -> 0; zero reference with a nonzero other factor -> inf
-        shape, n, r = (6, 6), (3, 3), (1, 2, 1)
-        x = t3.TuckerTensorTrain.randn(shape, n, r)
-        _, tt = x.data
         Z = np.zeros((3, 6))
-        self.assertEqual(float(sharing.t3_sharing_residual(((Z, Z), tt), (0, 0))), 0.0)
-        r_inf = sharing.t3_sharing_residual(((Z, np.random.randn(3, 6)), tt), (0, 0))
+        self.assertEqual(float(sharing.tucker_sharing_residual((Z, Z), (0, 0))), 0.0)
+        r_inf = sharing.tucker_sharing_residual((Z, np.random.randn(3, 6)), (0, 0))
         self.assertTrue(np.isinf(float(r_inf)))
 
     def test_group_rank_mismatch_raises(self):
         # equal mode sizes but unequal Tucker ranks within a group: structural error
         tk = (np.random.randn(3, 6), np.random.randn(2, 6))
-        tt = (np.random.randn(1, 3, 2), np.random.randn(2, 2, 1))
         with self.assertRaises(ValueError):
-            sharing.t3_sharing_residual((tk, tt), (0, 0))
+            sharing.tucker_sharing_residual(tk, (0, 0))
         with self.assertRaises(ValueError):
-            sharing.t3_tie_tucker_factors((tk, tt), (0, 0))
+            sharing.tucker_tie_factors(tk, (0, 0))
 
     def test_frontend_method_has_shared_tucker_factors(self):
-        # the method form of t3_tucker_factors_shared (a property checker of the T3, hence a method
+        # the method form of tucker_factors_shared (a property checker of the T3, hence a method
         # -- not a free function: it combines the T3 with a spec, not with another substantive object)
         x = t3.TuckerTensorTrain.randn((6, 6, 5), (3, 3, 2), (1, 2, 2, 1))
         self.assertFalse(bool(x.has_shared_tucker_factors((0, 0, 1))))
@@ -191,9 +185,8 @@ class TestShareTuckerCores(unittest.TestCase):
                     shape, n, r, sharing_spec = STRUCTURE
                     x = t3.TuckerTensorTrain.randn(shape, n, r, stack_shape=STACK_SHAPE)
                     tk, tt = x.data
-                    tk2, tt2 = sharing.t3_tie_tucker_factors(x.data, sharing_spec)
+                    tk2 = sharing.tucker_tie_factors(tk, sharing_spec)
                     groups = sharing.validate_sharing(sharing_spec, shape)
-                    self.assertIs(tt2[0], tt[0])                 # tt cores untouched (same objects)
                     for group in groups:
                         for ii in group:
                             self.assertIs(tk2[ii], tk2[group[0]])   # ONE array per group
@@ -202,13 +195,13 @@ class TestShareTuckerCores(unittest.TestCase):
                             self.assertTrue(np.allclose(np.asarray(tk2[group[0]]), ref))
                         else:
                             self.assertIs(tk2[group[0]], tk[group[0]])   # singleton: passthrough
-                    res = sharing.t3_sharing_residual((tk2, tt2), sharing_spec)
+                    res = sharing.tucker_sharing_residual(tk2, sharing_spec)
                     self.assertTrue(np.all(np.asarray(res) == 0.0))
 
     def test_tied_input_is_unchanged(self):
         # mean of identical arrays is exact in floating point -> values unchanged, tensor unchanged
         x_data, sharing_spec, _ = _tied_data(SHARED_STRUCTURES[2], ())
-        tk2, tt2 = sharing.t3_tie_tucker_factors(x_data, sharing_spec)
+        tk2, tt2 = sharing.tucker_tie_factors(x_data[0], sharing_spec), x_data[1]
         for A, B in zip(tk2, x_data[0]):
             self.assertTrue(np.array_equal(np.asarray(A), np.asarray(B)))
         x_dense = t3.TuckerTensorTrain(*x_data).to_dense()
@@ -423,7 +416,7 @@ class TestShareTuckerFactors(unittest.TestCase):
                 x_dense = np.asarray(t3.TuckerTensorTrain(*x_data).to_dense())
                 x_un = _untie_representation(x_data)
                 self.assertGreater(float(np.asarray(
-                    sharing.t3_sharing_residual(x_un, spec))), 1e-3)     # genuinely untied
+                    sharing.tucker_sharing_residual(x_un[0], spec))), 1e-3)     # genuinely untied
                 y, _, _ = bt3svd.t3_share_tucker_factors(x_un, spec, rtol=1e-12)
                 yT = t3.TuckerTensorTrain(*y)
                 self.assertTrue(np.allclose(np.asarray(yT.to_dense()), x_dense))
@@ -924,12 +917,11 @@ class TestSharedGeometry(unittest.TestCase):
         geom = t3m.shared(t3m.MANIFOLD, (0, 0))
         self.assertFalse(bool(np.all(x_untied.has_shared_tucker_factors((0, 0)))))
         p = geom.base_point(x_untied)                         # no raise
-        tied_point = t3.TuckerTensorTrain(
-            *sharing.t3_tie_tucker_factors(x_untied.data, (0, 0)))
+        tied_point = t3.TuckerTensorTrain(sharing.tucker_tie_factors(x_untied.tucker_cores, (0, 0)), x_untied.tt_cores)
         self.assertTrue(np.allclose(np.asarray(p.to_t3().to_dense()),
                                     np.asarray(tied_point.to_dense())))
         # an already-tied point is a bitwise fixed point -- the ordinary path is untouched
-        x_tied = t3.TuckerTensorTrain(*sharing.t3_tie_tucker_factors(x_untied.data, (0, 0)))
+        x_tied = t3.TuckerTensorTrain(sharing.tucker_tie_factors(x_untied.tucker_cores, (0, 0)), x_untied.tt_cores)
         f2 = geom.base_point(x_tied).frame
         for A, B in zip(f2.data[0], t3m.MANIFOLD.base_point(x_tied).frame.data[0]):
             self.assertTrue(np.array_equal(np.asarray(A), np.asarray(B)))
@@ -991,7 +983,7 @@ class TestSharedGeometry(unittest.TestCase):
 
         def cb(info):
             tied_per_iter.append(bool(np.all(np.asarray(
-                sharing.t3_tucker_factors_shared(info.x_cores, spec)))))
+                sharing.tucker_factors_shared(info.x_cores[0], spec)))))
 
         x0 = t3.TuckerTensorTrain.zeros(shape, n, r)
         x_fit, stats = optimizers.newton_cg(t3m.shared(t3m.MANIFOLD, spec), oracle, batch, x0,

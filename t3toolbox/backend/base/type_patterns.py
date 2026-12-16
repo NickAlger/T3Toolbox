@@ -930,6 +930,15 @@ def _union_members(annotation) -> typ.Tuple:
     return typ.get_args(annotation) if typ.get_origin(annotation) is typ.Union else (annotation,)
 
 
+def _classes_passed_over(members, namespace) -> typ.Tuple[type, ...]:
+    """The classes of a ``Union`` whose fields state no types yet, beside a class whose fields do: an object of one of
+    them is passed over by the parse (the uniform twin of a ragged class, until its own fields state their types)."""
+    if not any(_object_class(member, namespace) for member in members):
+        return ()
+    classes = [_evaluated(member, namespace) for member in members]
+    return tuple(c for c in classes if isinstance(c, type) and dataclasses.is_dataclass(c) and not _class_fields(c))
+
+
 def _annotation_pattern(annotation, namespace: typ.Optional[typ.Dict[str, typ.Any]] = None) -> TypePattern:
     """The pattern an annotation states. Its alternatives are in the order strings, ``None``, the rest, however the
     ``Union`` orders them. A class written as text is looked up in ``namespace``."""
@@ -950,7 +959,9 @@ def _annotation_members(annotation, namespace) -> typ.List[TypePattern]:
     if annotation is int:                                        # beside a pattern in a Union: one integer
         return list(_spec_members(Spec(tags='int', shape='()')))
     if origin is typ.Union:
-        return [member for argument in arguments for member in _annotation_members(argument, namespace)]
+        passed = _classes_passed_over(arguments, namespace)
+        return [member for argument in arguments if _evaluated(argument, namespace) not in passed
+                for member in _annotation_members(argument, namespace)]
     if origin is tuple and Ellipsis not in arguments:            # a tuple of parts: each part says its name
         names = tuple(spec.name for spec in specs)
         if len(names) != len(arguments) or None in names or len(set(names)) < len(names):
@@ -962,12 +973,17 @@ def _annotation_members(annotation, namespace) -> typ.List[TypePattern]:
     if cls is not None:                                          # an object: its parts are the class's fields
         fields = _class_fields(cls)
         if specs:                                                # its letters spelled out, one Spec for each field
-            stated, names = {spec.name: spec for spec in specs}, [name for name, _ in fields]
-            if sorted(stated) != sorted(names) or len(stated) < len(specs):
+            stated, names = {}, [name for name, _ in fields]
+            for spec in specs:                                   # by the field's name, or a path into it
+                head, _, rest = str(spec.name).partition('.')
+                stated.setdefault(head, []).append(dataclasses.replace(spec, name=rest) if rest else spec)
+            if sorted(stated) != sorted(names) or any(len(v) > 1 and not all(m.name for m in v) for v in stated.values()):
                 raise SyntaxError('an object of %s whose letters are written out has one Spec for each of its fields, '
-                                  'by name: %s; got the names %s'
+                                  'by name, or for a field with parts one for each part, by its path (frame.left): %s; '
+                                  'got the names %s'
                                   % (cls.__name__, ', '.join(names), ', '.join(str(spec.name) for spec in specs)))
-            fields = [(name, _respelled(field, stated[name], cls)) for name, field in fields]
+            module = vars(sys.modules[cls.__module__])
+            fields = [(name, _respelled(name, field, stated[name], cls, module)) for name, field in fields]
         module = vars(sys.modules[cls.__module__])
         parts = Parts(tuple(name for name, _ in fields), tuple(_annotation_pattern(a, module) for _, a in fields))
         return [_make_pattern(None, None, (), None, parts, cls.__name__)]
@@ -977,13 +993,28 @@ def _annotation_members(annotation, namespace) -> typ.List[TypePattern]:
                       % (annotation,))
 
 
-def _respelled(field, spec: Spec, cls: type):
-    """A field's annotation with another ``Spec`` beside its Python type: the field of an object whose letters are
-    written out."""
-    if typ.get_origin(field) is not typ.Annotated or len(_specs(field)) != 1:
-        raise SyntaxError('the field %s of %s is an object or a tuple of parts: its letters cannot be written out '
-                          'beside the class yet' % (spec.name, cls.__name__))
-    return typ.Annotated[typ.get_args(field)[0], spec]
+def _respelled(name: str, field, specs: typ.List[Spec], cls: type, namespace):
+    """A field's annotation with other ``Spec`` s beside its Python type: the field of an object whose letters are
+    written out. A field of one Python type takes one ``Spec``, named as the field; a field with parts (an object, a
+    tuple of parts) one for each of its parts, named by the path below the field."""
+    paths = [spec.name for spec in specs]
+    if paths == [name]:                                          # the field itself
+        if typ.get_origin(field) is not typ.Annotated or len(_specs(field)) != 1:
+            raise SyntaxError('the field %s of %s is an object or a tuple of parts: write one Spec for each of its '
+                              'parts, by its path, %s.part' % (name, cls.__name__, name))
+        return typ.Annotated[typ.get_args(field)[0], specs[0]]
+    inner = _object_class(field, namespace)
+    if inner is not None and all(paths):                         # an object inside: its letters by their paths
+        return typ.Annotated[(inner,) + tuple(specs)]
+    if typ.get_origin(field) is tuple and Ellipsis not in typ.get_args(field) and all(paths):   # a tuple of parts
+        parts = typ.get_args(field)
+        names = [_specs(part)[0].name for part in parts]
+        if sorted(paths) != sorted(names):
+            raise SyntaxError('a tuple of parts of %s has one Spec for each part, by its path: %s; got %s'
+                              % (cls.__name__, ', '.join(names), ', '.join(paths)))
+        by_name = {spec.name: spec for spec in specs}
+        return typ.Tuple[tuple(typ.Annotated[typ.get_args(part)[0], by_name[name]] for part, name in zip(parts, names))]
+    raise SyntaxError('the field %s of %s has no parts named %s' % (name, cls.__name__, ', '.join(map(str, paths))))
 
 
 def _in_container(member: TypePattern, container, spec: Spec) -> TypePattern:
@@ -1004,15 +1035,16 @@ class _Object(typ.NamedTuple):
     alone:   bool                     # nothing else is allowed: any other value is refused
     fields:  typ.Tuple[typ.Tuple[str, typ.Optional['_Object']], ...]   # its parts in order: each field, and the
                                                                        #   object it holds if it holds one
+    passed:  typ.Tuple[type, ...] = ()  # classes beside it whose objects are passed over (_classes_passed_over)
 
 
 @functools.lru_cache(maxsize=None)                   # a class is read once
-def _object_of(cls: type, alone: bool) -> _Object:
+def _object_of(cls: type, alone: bool, passed: typ.Tuple[type, ...] = ()) -> _Object:
     """An object of ``cls`` as match_types takes it apart: a field that holds an object of a class whose fields
     state their types (a tangent's frame) is taken apart in turn."""
     module = vars(sys.modules[cls.__module__])
     inner = [(field, _object_class(annotation, module)) for field, annotation in _class_fields(cls)]
-    return _Object(cls, alone, tuple((field, None if c is None else _object_of(c, True)) for field, c in inner))
+    return _Object(cls, alone, tuple((field, None if c is None else _object_of(c, True)) for field, c in inner), passed)
 
 
 def _method_class(function) -> typ.Optional[type]:
@@ -1044,9 +1076,10 @@ def _read_signature(
                 if _states_pattern(annotation, namespace) or name in BOUNDARY_ARGUMENTS:
                     patterns[name] = _annotation_pattern(annotation, namespace)
                 members = _union_members(annotation)        # at most one is an object: the pattern tells them apart
+                passed = _classes_passed_over(members, namespace)
                 for cls in (_object_class(member, namespace) for member in members):
                     if cls is not None:
-                        objects[name] = _object_of(cls, len(members) == 1)
+                        objects[name] = _object_of(cls, len(members) - len(passed) == 1, passed)
             except SyntaxError as e:
                 raise SyntaxError('%s, the annotation of %s: %s' % (inner.__qualname__, name, e)) from None
         _SIGNATURES[function] = types.MappingProxyType(patterns), types.MappingProxyType(objects)
@@ -1076,7 +1109,9 @@ def signature_patterns(
     - ``Annotated['TuckerTensorTrain', Spec(name='tucker_cores', ...), Spec(name='tt_cores', ...)]`` has others, one
       ``Spec`` for each field, by name;
     - a method's ``self``, which has no annotation, is an object of the method's class;
-    - a field that holds an object of such a class (a tangent's ``frame``) is a part with parts of its own.
+    - a field that holds an object of such a class (a tangent's ``frame``) is a part with parts of its own;
+    - in a ``Union`` beside such a class, a dataclass whose fields state no types yet is passed over: an object of it
+      is not matched (``Union['T3Tangent', 'UT3Tangent']``, while the uniform class states none).
 
     :py:func:`match_types` then takes the fields of the value, which must be an object of the class (also where the
     class stands in a ``Union`` with an array or ``None``: a tuple there is refused), and an object in a field apart in
@@ -1119,9 +1154,15 @@ def _fields_of(value, obj: _Object, path: str, argument: str):
         return tuple(getattr(value, field) if inner is None else
                      _fields_of(getattr(value, field), inner, '%s.%s' % (path, field), argument)
                      for field, inner in obj.fields)
+    if obj.passed and isinstance(value, obj.passed):
+        return _PASSED
     if obj.alone or isinstance(value, (tuple, list)):
-        raise _Refusal(TypeError, (argument,), '%s must be a %s; got %s' % (path, obj.cls.__name__, _describe(value)))
+        classes = ' or a '.join(c.__name__ for c in (obj.cls,) + obj.passed)
+        raise _Refusal(TypeError, (argument,), '%s must be a %s; got %s' % (path, classes, _describe(value)))
     return value
+
+
+_PASSED = object()   # what _fields_of gives for an object passed over: its argument is not matched
 
 
 ###############################################################################
@@ -1938,7 +1979,8 @@ def match_types(
                      for name in patterns}
         except _Refusal as refusal:
             raise _refused(refusal, who, notes) from None
-        arguments = {**{name: (taken[name], p) for name, p in patterns.items()}, **arguments}
+        arguments = {**{name: (taken[name], p) for name, p in patterns.items() if taken[name] is not _PASSED},
+                     **arguments}
     try:                                             # the same patterns on the same shapes have the same parse
         key = [tuple([(name, _signature(value, True)) for name, value in given.items()])]
         for name, (value, pattern) in arguments.items():

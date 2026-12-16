@@ -84,6 +84,10 @@ _TOL = 1e-13
 _MANIFOLD, _COREWISE = bgeo.ManifoldGeometryOps(), bgeo.CorewiseGeometryOps()
 
 
+def _tied(x, labels):   # a T3's cores (tucker_cores, tt_cores), its Tucker factors tied by the mean
+    return sharing.tucker_tie_factors(x[0], labels), tuple(x[1])
+
+
 # ---------------------------------------------------------------------------------------------------
 # Packing: ragged per-element objects -> one uniform stack, padding FORCED (one more slot than any element)
 # ---------------------------------------------------------------------------------------------------
@@ -1220,7 +1224,7 @@ _SH_DISCRIMINATING = ('ceiling varying', 'two groups varying', 'one group')
 
 def _shared_unit_point(struct, labels):
     """A random TIED T3 (one factor array per group) scaled to ``||X||_HS = 1``."""
-    tk, tt = sharing.t3_tie_tucker_factors(t3.TuckerTensorTrain.randn(*struct).data, labels)
+    tk, tt = _tied(t3.TuckerTensorTrain.randn(*struct).data, labels)
     nrm = float(np.linalg.norm(np.asarray(t3c.t3_to_dense((tk, tt)))))
     return tuple(tk), tuple(tt[:-1]) + (tt[-1] / nrm,)
 
@@ -1438,10 +1442,10 @@ class TestUniformSharedTiedLift(unittest.TestCase):
         ~4e14 there, ragged and uniform alike (a clip at the padded dimensions would drop it to 0)."""
         np.random.seed(0)
         shape, labels = (5, 5, 7), (0, 0, 1)
-        x1, x2 = (t3.TuckerTensorTrain(*sharing.t3_tie_tucker_factors(
+        x1, x2 = (t3.TuckerTensorTrain(*_tied(
             t3.TuckerTensorTrain.randn(shape, (1, 1, 1), (1, 1, 1, 1)).data, labels)) for _ in range(2))
         x = x1 * (1.0 / float(np.linalg.norm(x1.to_dense()))) + x2 * (2.5e-15 / float(np.linalg.norm(x2.to_dense())))
-        frame, centers = fvc.t3_orthogonal_representations(sharing.t3_tie_tucker_factors(x.data, labels))
+        frame, centers = fvc.t3_orthogonal_representations(_tied(x.data, labels))
         groups = sharing.validate_sharing(labels, shape)
         sfd = sharing.fv_shared_frame_data(frame, centers, groups)
         eps = np.finfo(float).eps
@@ -1594,7 +1598,7 @@ class TestUniformSharedExactModel(unittest.TestCase):
         rng = np.random.default_rng(81)
         np.random.seed(82)
         labels = (0, 0, 1)
-        x = t3.TuckerTensorTrain(*sharing.t3_tie_tucker_factors(
+        x = t3.TuckerTensorTrain(*_tied(
             t3.TuckerTensorTrain.randn((6, 6, 6), (4, 4, 4), (1, 9, 9, 1)).data, labels))
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
         rframe, rcenters = fvc.t3_orthogonal_representations(x.data)
@@ -1840,14 +1844,14 @@ def _shared_restart_template(shape, level1, restart, target, W, seed=7):
     rng = np.random.default_rng(seed)
     np.random.seed(seed)
     labels = (0, 0, 1)
-    tgt = t3.TuckerTensorTrain(*sharing.t3_tie_tucker_factors(t3.TuckerTensorTrain.randn(shape, *target).data, labels))
+    tgt = t3.TuckerTensorTrain(*_tied(t3.TuckerTensorTrain.randn(shape, *target).data, labels))
     ww = [rng.standard_normal((W, N)) for N in shape]
     pp = [rng.standard_normal((W, N)) for N in shape]
     weight = np.array([1.0, 0.5, 0.25])
     data = [z + 0.05 * np.linalg.norm(z) / z.size ** 0.5 * rng.standard_normal(z.shape)
             for z in _derivatives(tgt.data, ww, pp, 2)]
     problem = _pd(_MANIFOLD.with_sharing(labels, shape), ww, pp, data, 2, weight)
-    x0 = sharing.t3_tie_tucker_factors(t3.TuckerTensorTrain.randn(shape, *level1).data, labels)
+    x0 = _tied(t3.TuckerTensorTrain.randn(shape, *level1).data, labels)
     x1, _ = problem.newton_cg(x0, max_newton=30, gtol_rel=1e-10)
     return problem, (ww, pp), data, weight, t3.TuckerTensorTrain(*x1).resize(shape, *restart, sharing=labels)
 
@@ -1914,8 +1918,7 @@ class TestUniformSharedExactNewton(unittest.TestCase):
         rng = np.random.default_rng(7)
         np.random.seed(7)
         labels = (0, 0, 1)
-        tgt = t3.TuckerTensorTrain(*sharing.t3_tie_tucker_factors(t3.TuckerTensorTrain.randn(shape, *target).data,
-                                                                   labels))
+        tgt = t3.TuckerTensorTrain(*_tied(t3.TuckerTensorTrain.randn(shape, *target).data, labels))
         ww = [rng.standard_normal((W, N)) for N in shape]
         pp = [rng.standard_normal((W, N)) for N in shape]
         weight = np.array([1.0, 0.5, 0.25])
@@ -1923,8 +1926,8 @@ class TestUniformSharedExactNewton(unittest.TestCase):
                 for z in _derivatives(tgt.data, ww, pp, 2)]
         problem = _pd(_MANIFOLD.with_sharing(labels, shape), ww, pp, data, 2, weight)
         np.random.seed(3)
-        x0 = t3.TuckerTensorTrain(*sharing.t3_tie_tucker_factors(t3.TuckerTensorTrain.randn(shape, *restart_ranks).data,
-                                                                 labels)).t3svd(sharing=labels)[0]
+        x0 = t3.TuckerTensorTrain(*_tied(t3.TuckerTensorTrain.randn(shape, *restart_ranks).data, labels))
+        x0 = x0.t3svd(sharing=labels)[0]
         _, ragged = problem.newton_cg(x0.data, max_newton=40, hessian='exact')
         self.assertEqual(ragged['stop_reason'], 'gradient')
         uprob, ux = _uniform_shared_problem(problem, (ww, pp), data, weight, x0)

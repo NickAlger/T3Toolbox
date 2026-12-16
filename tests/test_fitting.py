@@ -52,6 +52,10 @@ GEOMS = {'manifold': t3m.MANIFOLD, 'corewise': t3m.COREWISE}
 RTOL, ATOL = 1e-9, 1e-9
 
 
+def _tied(x, labels):   # a T3's cores (tucker_cores, tt_cores), its Tucker factors tied by the mean
+    return bsharing.tucker_tie_factors(x[0], labels), tuple(x[1])
+
+
 def _ragged(t):
     return isinstance(t, (bvf.T3Tangent, bvf.T3Cotangent))
 
@@ -1050,7 +1054,7 @@ def _ex_problem(struct, order, W, rng, sharing=None):
     curvature term is O(1)): the point x, the sample ``(ww, pp)``, the derivative data.'''
     x, other = _ex_unit_point(struct), _ex_unit_point(struct)
     if sharing is not None:                                   # a tied point (the shared geometries' set)
-        x = t3.TuckerTensorTrain(*bsharing.t3_tie_tucker_factors(x.data, sharing))
+        x = t3.TuckerTensorTrain(bsharing.tucker_tie_factors(x.tucker_cores, sharing), x.tt_cores)
     ww = [rng.standard_normal((W, N)) for N in struct[0]]
     pp = [rng.standard_normal((W, N)) for N in struct[0]]
     data = [z + 0.1 * rng.standard_normal(z.shape) for z in dd.forward(other, 'probe', ww, pp, order)]
@@ -1104,7 +1108,7 @@ class TestUniformBackendGeometryFromFrame(unittest.TestCase):
             with self.subTest(case=name):
                 rx = t3.TuckerTensorTrain.randn(*struct, stack_shape=C)
                 if sharing is not None:
-                    rx = t3.TuckerTensorTrain(*bsharing.t3_tie_tucker_factors(rx.data, sharing))
+                    rx = t3.TuckerTensorTrain(bsharing.tucker_tie_factors(rx.tucker_cores, sharing), rx.tt_cores)
                 x = ut3.UniformTuckerTensorTrain.from_t3(rx)
                 geom = t3m.MANIFOLD if sharing is None else t3m.shared(t3m.MANIFOLD, sharing)
                 ww = [rng.standard_normal((6, N)) for N in struct[0]]
@@ -1477,7 +1481,7 @@ class TestExactLocalModel(unittest.TestCase):
             for struct, labels in ((_EX_MINIMAL, None), (_EX_SHAREABLE, (0, 0, 1))):
                 x, other = _ex_unit_point(struct), _ex_unit_point(struct)
                 if labels is not None:
-                    x = t3.TuckerTensorTrain(*bsharing.t3_tie_tucker_factors(x.data, labels))
+                    x = t3.TuckerTensorTrain(bsharing.tucker_tie_factors(x.tucker_cores, labels), x.tt_cores)
                 d = len(struct[0])
                 if kind == 'entries':
                     sample = np.stack([rng.integers(0, N, size=9) for N in struct[0]])
@@ -1512,7 +1516,7 @@ class TestExactLocalModel(unittest.TestCase):
             for struct, labels in ((_EX_MINIMAL, None), (_EX_SHAREABLE, (0, 0, 1))):
                 x, other = _ex_unit_point(struct), _ex_unit_point(struct)
                 if labels is not None:
-                    x = t3.TuckerTensorTrain(*bsharing.t3_tie_tucker_factors(x.data, labels))
+                    x = t3.TuckerTensorTrain(bsharing.tucker_tie_factors(x.tucker_cores, labels), x.tt_cores)
                 pp = [rng.standard_normal((9, N)) for N in struct[0]]
                 if kind == 'entries_derivatives':
                     first = tuple(rng.integers(0, N, size=9) for N in struct[0])
@@ -1555,7 +1559,7 @@ class TestExactLocalModel(unittest.TestCase):
                 with self.subTest(kind=name, geometry=type(geom).__name__):
                     self.assertFalse(_model(geom, xx, name, sample, data, order).is_exact)
                     self.assertTrue(_model(geom, xx, name, sample, data, order, hessian='exact').is_exact)
-        xt = t3.TuckerTensorTrain(*bsharing.t3_tie_tucker_factors(
+        xt = t3.TuckerTensorTrain(*_tied(
             t3.TuckerTensorTrain.randn(*_EX_SHAREABLE).data, (0, 0, 1)))
         uxt = ut3.UniformTuckerTensorTrain.from_t3(xt)
         wws, pps = [rng.standard_normal((6, N)) for N in xt.shape], [rng.standard_normal((6, N)) for N in xt.shape]

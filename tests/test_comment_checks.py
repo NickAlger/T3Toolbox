@@ -551,6 +551,24 @@ class TestCallsOnAnnotations(unittest.TestCase):
             'by a message that names the class: the annotation names the shared base class, and the parser cannot '
             'say "the class of self"'
            for function in ('__add__', '__sub__', '_check_same_frame')},
+        **{'t3toolbox.corewise_vectors:%s: the call is not the first statement' % function:
+            'an operand of another class (a tensor, a covector beside a vector) is refused first, by a message that '
+            'names the class: the annotation of +, - and allclose names the shared base class, and the parser '
+            'cannot say "the class of self"'
+           for function in ('_CorewiseCoordinates.__add__', '_CorewiseCoordinates.__sub__',
+                            '_CorewiseCoordinates.allclose', 'T3CorewiseTangent.coordinate_dot',
+                            'T3CorewiseCotangent.pair')},
+        **{'t3toolbox.manifold:%s: the call is not the first statement' % function:
+            'the uniform branch comes first and is not parsed: the uniform classes state no types yet (stage B5)'
+           for function in ('ManifoldGeometry.base_point', 'ManifoldGeometry.riesz', 'ManifoldGeometry.inner',
+                            'ManifoldGeometry.norm', 'ManifoldGeometry.retract', 'ManifoldGeometry.project_ambient',
+                            'ManifoldGeometry.transport', 'ManifoldGeometry.randn',
+                            'SharedManifoldGeometry.base_point', 'SharedManifoldGeometry.shared_frame_data',
+                            'SharedManifoldGeometry.riesz', 'SharedManifoldGeometry.retract',
+                            'SharedManifoldGeometry.project_ambient', 'SharedManifoldGeometry.transport',
+                            'SharedManifoldGeometry.randn', 'SharedManifoldGeometry.project_tied',
+                            'CorewiseGeometry.base_point', 'CorewiseGeometry.riesz', 'CorewiseGeometry.inner',
+                            'CorewiseGeometry.norm', 'CorewiseGeometry.retract', 'CorewiseGeometry.randn')},
     }
 
     def test_the_records(self):

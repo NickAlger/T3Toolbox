@@ -51,5 +51,5 @@ y = t3t.TuckerTensorTrain.randn((10, 10, 12), (3, 3, 2), (1, 3, 2, 1))
 y_tied = y.share(sharing)
 if safety.checks_active(y.data, y_tied.data):
     tol = safety.effective_rtol(y.data, y_tied.data)
-    print(backend_sharing.t3_sharing_residual(y.data, sharing) <= tol,
-          backend_sharing.t3_sharing_residual(y_tied.data, sharing) <= tol)
+    print(backend_sharing.tucker_sharing_residual(y.tucker_cores, sharing) <= tol,
+          backend_sharing.tucker_sharing_residual(y_tied.tucker_cores, sharing) <= tol)

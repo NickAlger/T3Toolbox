@@ -33,12 +33,12 @@
  "t3toolbox/backend/sampling/sampling_variables.py": 14,
  "t3toolbox/backend/sampling/ut3_sampling.py": 28,
  "t3toolbox/backend/sampling/utv_sampling.py": 16,
- "t3toolbox/corewise_vectors.py": 9,
+ "t3toolbox/corewise_vectors.py": 5,
  "t3toolbox/fitting.py": 7,
- "t3toolbox/manifold.py": 8,
+ "t3toolbox/manifold.py": 2,
  "t3toolbox/optimizers.py": 2,
  "t3toolbox/tangent_vectors.py": 9,
- "t3toolbox/tucker_tensor_train.py": 14,
+ "t3toolbox/tucker_tensor_train.py": 13,
  "t3toolbox/uniform_tangent_vectors.py": 55,
  "t3toolbox/uniform_tucker_tensor_train.py": 41
 }

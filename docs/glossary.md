@@ -205,7 +205,7 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **tangent stack `K`** (`tangent_stack_shape`). A batch of tangent vectors at one frame; it lives on the coordinate
   cores only, so a tangent's stack is `K + C`. `K` means nothing else.
   [The three batch blocks](batching_and_stacking.md#2-the-three-batch-blocks-c-w-k)
-- **tied** (`TIED` in the contract tables; `has_shared_tucker_factors`, `t3_tie_tucker_factors`; also: untied). The
+- **tied** (`TIED` in the contract tables; `has_shared_tucker_factors`, `tucker_tie_factors`; also: untied). The
   Tucker factors of each sharing group are numerically equal. Per-mode operations that treat group modes differently untie them.
   [The format](sharing.md#the-format-an-ordinary-t3-with-tied-factors)
 - **truncation spec** (`max_tucker_ranks`, `max_tt_ranks`, `rtol`, `atol`). Rank caps (an int or a per-position

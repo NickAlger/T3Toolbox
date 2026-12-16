@@ -954,7 +954,7 @@ class LocalModel:
             if self.geometry.sharing is not None:   # safe mode: a vector of the tied subspace
                 t3m._tied_check(raw, lambda: (
                     backend_sharing.ut3_sharing_residual(raw + (p.shape, p._full_masks), self.geometry.sharing)
-                    if _is_uniform_frame(self._frame) else backend_sharing.t3_sharing_residual(raw, self.geometry.sharing)),
+                    if _is_uniform_frame(self._frame) else backend_sharing.tucker_sharing_residual(raw[0], self.geometry.sharing)),
                     'LocalModel', 'the trial vector\'s Tucker arrays')
             return self.backend.riesz(raw)
         if _is_uniform_frame(self._frame):
@@ -1112,7 +1112,7 @@ def _tied(geometry, x):
     backend_sharing.validate_sharing(sharing, x.shape)              # structural validation
     if isinstance(x, ut3.UniformTuckerTensorTrain):
         return ubv._ut3_from_data(backend_sharing.ut3_tie_tucker_factors(x.data, sharing))
-    return t3.TuckerTensorTrain(*backend_sharing.t3_tie_tucker_factors(x.data, sharing))
+    return t3.TuckerTensorTrain(backend_sharing.tucker_tie_factors(x.tucker_cores, sharing), x.tt_cores)
 
 
 def prepare_batch(

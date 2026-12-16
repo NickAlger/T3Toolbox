@@ -30,7 +30,7 @@ print(tv_operations.tv_gauge_residual(frame, u) < 1e-12)
 
 step = (tuple(0.1 * V for V in u[0]), tuple(0.1 * H for H in u[1]))
 x_new = tv_operations.tv_retract(frame, centers, step, shared_data=sd)
-print(x_new[0][0] is x_new[0][1], bool(sharing.t3_tucker_factors_shared(x_new, labels)))
+print(x_new[0][0] is x_new[0][1], bool(sharing.tucker_factors_shared(x_new[0], labels)))
 
 x_plus_u = (u[0], u[1][:-1] + (u[1][-1] + centers[1][-1],))  # add Hc[d-1] to the last TT slot
 shifted = tv_operations.tv_to_t3(frame, x_plus_u, shared_data=sd)  # x + u, tied
@@ -44,5 +44,6 @@ gc = (tuple(np.random.randn(*B.shape) for B in x[0]), tuple(np.random.randn(*G.s
 c = sharing.fv_share_tucker_coordinates_corewise(gc, groups)
 print(np.allclose(c[0][0], c[0][1]))
 
-x_c = sharing.t3_tie_tucker_factors(cw.corewise_add(x, c), labels)
+tucker_c, tt_c = cw.corewise_add(x, c)
+x_c = (sharing.tucker_tie_factors(tucker_c, labels), tt_c)
 print(x_c[0][0] is x_c[0][1], np.allclose(x_c[0][0], x[0][0] + c[0][0]))

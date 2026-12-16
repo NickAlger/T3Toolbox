@@ -24,6 +24,10 @@ import _fits as F       # the backend fits and the 2026.5.0 vocabulary in the ne
 SHAPE, TUCKER, TT = (8, 8, 8), (3, 3, 3), (1, 3, 3, 1)
 
 
+def _tied(x, labels):   # a T3's cores (tucker_cores, tt_cores), its Tucker factors tied by the mean
+    return bsharing.tucker_tie_factors(x[0], labels), tuple(x[1])
+
+
 def dense_probe(A, ww):
     d = len(ww); out = []
     for free in range(d):
@@ -439,7 +443,7 @@ class TestTheStart(unittest.TestCase):
         labels = (0, 1, 0)
         geom = t3m.shared(t3m.MANIFOLD, labels)
         x0 = t3.TuckerTensorTrain.randn(self.shape, (2, 3, 2), (1, 2, 2, 1))           # untied
-        tied = t3.TuckerTensorTrain(*bsharing.t3_tie_tucker_factors(x0.data, labels))
+        tied = t3.TuckerTensorTrain(bsharing.tucker_tie_factors(x0.tucker_cores, labels), x0.tt_cores)
         for name, run in self.runs.items():
             with self.subTest(name), warnings.catch_warnings():
                 warnings.simplefilter('ignore')
@@ -727,7 +731,7 @@ def _twin(geometry, oracle, batch, x0):
     if sharing is not None:                                          # the shared base point: x0 tied
         x0 = (ut3.UniformTuckerTensorTrain(*bsharing.ut3_tie_tucker_factors(x0.data, sharing)[:3], x0.masks)
               if isinstance(x0, ut3.UniformTuckerTensorTrain)
-              else t3.TuckerTensorTrain(*bsharing.t3_tie_tucker_factors(x0.data, sharing)))
+              else t3.TuckerTensorTrain(bsharing.tucker_tie_factors(x0.tucker_cores, sharing), x0.tt_cores))
     manifold = isinstance(base, t3m.ManifoldGeometry)
     if isinstance(x0, ut3.UniformTuckerTensorTrain):
         x = ufit.uniform_minimal(x0, sharing=sharing) if manifold else x0
@@ -773,7 +777,7 @@ def _shared_restart_problem(W):
     rng = np.random.default_rng(7)
     np.random.seed(7)
     shape, labels = (6, 6, 6), (0, 0, 1)
-    target = t3.TuckerTensorTrain(*bsharing.t3_tie_tucker_factors(
+    target = t3.TuckerTensorTrain(*_tied(
         t3.TuckerTensorTrain.randn(shape, (4, 4, 4), (1, 4, 4, 1)).data, labels))
     ww = [rng.standard_normal((W, N)) for N in shape]
     pp = [rng.standard_normal((W, N)) for N in shape]
@@ -781,7 +785,7 @@ def _shared_restart_problem(W):
     data = [z + 0.05 * np.linalg.norm(z) / z.size ** 0.5 * rng.standard_normal(z.shape)
             for z in dd.forward(target, 'probe', ww, pp, 2)]
     oracle, batch = F.old_vocabulary('probe_derivatives', (ww, pp), data, shape, order=2, weight=weight)
-    x0 = bsharing.t3_tie_tucker_factors(t3.TuckerTensorTrain.randn(shape, (2, 2, 2), (1, 2, 2, 1)).data, labels)
+    x0 = _tied(t3.TuckerTensorTrain.randn(shape, (2, 2, 2), (1, 2, 2, 1)).data, labels)
     x1, _ = bopt.newton_cg(bgeo.ManifoldGeometryOps().with_sharing(labels, shape), oracle, batch, x0, max_newton=30,
                            gtol_rel=1e-10)
     return oracle, batch, t3.TuckerTensorTrain(*x1).resize(shape, (3, 3, 3), (1, 3, 3, 1), sharing=labels)
@@ -871,7 +875,7 @@ class TestFrontendExactNewton(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "newton_cg: hessian must be 'gauss_newton', 'exact' or 'switch'"):
                 call(t3m.MANIFOLD, restart, hessian='newton')
         setup.assert_not_called()
-        tied = t3.TuckerTensorTrain(*bsharing.t3_tie_tucker_factors(restart.data, (0, 0, 1)))
+        tied = t3.TuckerTensorTrain(*_tied(restart.data, (0, 0, 1)))
         utied = ut3.UniformTuckerTensorTrain.from_t3(tied)
         for geom, x in ((t3m.shared(t3m.MANIFOLD, (0, 0, 1)), tied), (t3m.shared(t3m.COREWISE, (0, 0, 1)), tied),
                         (t3m.shared(t3m.MANIFOLD, (0, 0, 1)), utied),
@@ -1572,7 +1576,7 @@ class TestNewtonTailsRegularizedAndShared(unittest.TestCase):
 
     def test_regularized_and_shared_fits_converge(self):
         batch, x0 = _tail_problem()
-        tied = t3.TuckerTensorTrain(*bsharing.t3_tie_tucker_factors(x0.data, (0, 0, 1)))
+        tied = t3.TuckerTensorTrain(*_tied(x0.data, (0, 0, 1)))
         cases = [('manifold, lam 0.01, uniform', t3m.MANIFOLD, x0, 1e-2, True),
                  ('shared, lam 0.3, uniform', t3m.shared(t3m.MANIFOLD, (0, 0, 1)), tied, 0.3, True),
                  ('shared, lam 0.3, ragged', t3m.shared(t3m.MANIFOLD, (0, 0, 1)), tied, 0.3, False)]

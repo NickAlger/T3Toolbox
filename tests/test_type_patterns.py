@@ -1450,5 +1450,95 @@ class TestObjectsInObjects(unittest.TestCase):
             Pack.make(x)
 
 
+@dataclasses.dataclass(frozen=True)
+class Halves:
+    """An object whose field is a tuple of parts."""
+    halves: typ.Tuple[
+        Annotated[typ.Tuple[Array, ...], Spec(name='a', len='d', elm_shape='(n[i],)')],
+        Annotated[typ.Tuple[Array, ...], Spec(name='b', len='d', elm_shape='(n[i], m[i])')],
+    ]
+
+
+def by_paths(
+        p:  Pack,
+        q:  Annotated[
+            'Pack',
+            Spec(name='box.cores',   len='d',   elm_shape='C+(nq[i], N[i])'),
+            Spec(name='box.weights', len='d+1', elm_shape='C+(rq[i],)'),
+            Spec(name='extra',       shape='Kq+C+(nq[0],)'),
+        ],
+        h:  Annotated[
+            'Halves', Spec(name='halves.a', len='d', elm_shape='(N[i],)'), Spec(name='halves.b', len='d', elm_shape='(N[i], k[i])')
+        ],
+):
+    return match_types(by_paths, locals())
+
+
+class TestLettersOfPartsByPath(unittest.TestCase):
+    """The letters of an object written out beside its class: a field with parts takes one Spec for each part, by
+    its path below the field (an object inside, a tuple of parts)."""
+
+    def test_the_letters_by_path_are_the_objects_own(self):
+        p, q = pack((5,), (7,), (2, 3), (4, 5), (1, 6, 1)), pack((8,), (7,), (3, 3), (4, 5), (2, 2, 2))
+        h = Halves(((zeros(4), zeros(5)), (zeros(4, 9), zeros(5, 1))))
+        s = by_paths(p, q, h)
+        self.assertEqual((s['n'], s['nq'], s['rq'], s['K'], s['Kq'], s['k']),
+                         ((2, 3), (3, 3), (2, 2, 2), (5,), (8,), (9, 1)))
+        with self.assertRaisesRegex(ValueError, r'^by_paths: q.box.cores\[1\] and p.box.cores\[1\] disagree on N\[1\]'):
+            by_paths(p, pack((8,), (7,), (3, 3), (4, 6), (2, 2, 2)), h)
+        with self.assertRaisesRegex(ValueError, r'^by_paths: h.halves.a\[0\] and p.box.cores\[0\] disagree on N\[0\]'):
+            by_paths(p, q, Halves(((zeros(3), zeros(5)), (zeros(3, 9), zeros(5, 1)))))
+
+    def test_every_part_has_a_spec(self):
+        for annotation, says in (
+                (Annotated['Pack', Spec(name='box', len='d', elm_shape='(m[i], N[i])'), Spec(name='extra', shape='()')],
+                 'write one Spec for each of its parts'),
+                (Annotated['Pack', Spec(name='box.cores', len='d', elm_shape='(m[i], N[i])'),
+                           Spec(name='extra', shape='()')], 'one Spec for each of its fields'),
+                (Annotated['Halves', Spec(name='halves.a', len='d', elm_shape='(N[i],)'),
+                           Spec(name='halves.c', len='d', elm_shape='(N[i],)')], 'one Spec for each part')):
+            def f(x): pass
+            f.__annotations__ = {'x': annotation}
+            with self.subTest(annotation=repr(annotation)), self.assertRaises(SyntaxError) as caught:
+                signature_patterns(f)
+            self.assertIn(says, str(caught.exception))
+
+
+@dataclasses.dataclass(frozen=True)
+class Unstated:
+    """A class whose fields state no types yet: beside a Box in a Union, its objects are passed over."""
+    cores:  Array
+
+
+def box_or_unstated(
+        x:  Union[Box, 'Unstated'],
+        y:  Union[Box, 'Unstated'],
+):
+    return match_types(box_or_unstated, locals())
+
+
+class TestAClassWhoseFieldsStateNothing(unittest.TestCase):
+    """In a ``Union`` beside a class whose fields state their types, a dataclass whose fields state none (a uniform
+    class before it states its types): its objects are passed over, the other class's are matched."""
+
+    def test_the_pattern_is_that_of_the_class_that_states_its_types(self):
+        self.assertIs(signature_patterns(box_or_unstated)['x'], signature_patterns(Box.pair)['self'])
+
+    def test_an_object_of_it_is_not_matched(self):
+        x, u = box((7,), (2, 3), (4, 5), (1, 6, 1)), Unstated(zeros(3))
+        self.assertNotIn('n', box_or_unstated(u, u).sizes)
+        self.assertEqual(box_or_unstated(x, u)['n'], (2, 3))
+        self.assertEqual(box_or_unstated(u, x)['n'], (2, 3))
+        with self.assertRaisesRegex(ValueError, r'^box_or_unstated: y.cores\[1\] and x.cores\[1\] disagree on n\[1\]'):
+            box_or_unstated(x, box((7,), (2, 9), (4, 5), (1, 6, 1)))
+
+    def test_another_value_is_refused_naming_both_classes(self):
+        x = box((), (2,), (4,), (1, 1))
+        for value, got in ((zeros(2), 'one array of shape'), ((x.cores, x.weights), 'a tuple of 2'), (None, 'None')):
+            with self.subTest(got=got), self.assertRaisesRegex(
+                    TypeError, r'^box_or_unstated: y must be a Box or a Unstated; got ' + got):
+                box_or_unstated(x, value)
+
+
 if __name__ == '__main__':
     unittest.main()

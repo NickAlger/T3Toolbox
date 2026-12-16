@@ -96,7 +96,7 @@ def _problem(layer, sharing, lam=0.0, hessian='gauss_newton', seed=0):
     np.random.seed(seed)
     x = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT)
     if sharing is not None:
-        x = t3.TuckerTensorTrain(*bsharing.t3_tie_tucker_factors(x.data, sharing))
+        x = t3.TuckerTensorTrain(bsharing.tucker_tie_factors(x.tucker_cores, sharing), x.tt_cores)
     ww = [rng.standard_normal((60, N)) for N in SHAPE]
     y = rng.standard_normal(60)
     fw = rng.uniform(0.5, 2.0, 60)

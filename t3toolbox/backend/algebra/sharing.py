@@ -6,8 +6,8 @@
 per-frame companion.
 
 ``validate_sharing`` canonicalizes a per-mode label spec into the static ``groups`` form;
-``t3_sharing_residual`` / ``t3_tucker_factors_shared`` are the non-enforcing tied-factors
-checkers (the safe-mode precondition behind the shared operations); ``t3_tie_tucker_factors``
+``tucker_sharing_residual`` / ``tucker_factors_shared`` are the non-enforcing tied-factors
+checkers (the safe-mode precondition behind the shared operations); ``tucker_tie_factors``
 is the plain per-group mean (drift repair for nearly-tied POINTS -- never the metric
 projection of a tangent, which is geometry-specific and lives with the shared geometry).
 ``fv_shared_frame_data`` derives the :py:class:`SharedFrameData` companion from an
@@ -44,9 +44,9 @@ __all__ = [
     'nontrivial_groups',
     'canonical_groups',
     'groups_to_labels',
-    't3_sharing_residual',
-    't3_tucker_factors_shared',
-    't3_tie_tucker_factors',
+    'tucker_sharing_residual',
+    'tucker_factors_shared',
+    'tucker_tie_factors',
     'ut3_tie_tucker_factors',
     'SharedFrameData',
     'fv_shared_frame_data',
@@ -207,11 +207,9 @@ def _validate_group_tucker_ranks(
                 'shared array); group %r has ranks %r' % (group, ranks))
 
 
-def t3_sharing_residual(
-        x: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='stack+(n[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='e', elm_shape='stack+(a[i], b[i], c[i])')],
-        ],  # only tucker_cores is read: a T3, a tangent's coordinates (a stack K+C), or tt_cores = ()
+def tucker_sharing_residual(
+        tucker_factors: Annotated[Sequence[NDArray], Spec(len='d', elm_shape='stack+(n[i], N[i])')],
+
         sharing: Annotated[Sequence, Spec(len='d')],  # a hashable group label per mode
 ) -> Annotated[NDArray, Spec(shape='stack')]:  # the largest relative deviation, 0 when tied
     '''Non-enforcing check of the shared-factors property, **per stack element**.
@@ -225,6 +223,9 @@ def t3_sharing_residual(
     sites). Structural problems -- invalid partition, unequal Tucker ranks within a group --
     raise unconditionally.
 
+    The factors are the Tucker cores of a T3, or of any network that shares Tucker factors around another center (a
+    plain Tucker decomposition), or a tangent's Tucker coordinates (a stack ``K+C``).
+
     Examples
     --------
     Exactly-tied factors (one array used at both modes) give exactly 0; independent random
@@ -235,40 +236,38 @@ def t3_sharing_residual(
     >>> import t3toolbox.backend.algebra.sharing as sharing
     >>> np.random.seed(0)
     >>> x = t3.TuckerTensorTrain.randn((6, 6, 5), (3, 3, 2), (1, 2, 2, 1))
-    >>> tk, tt = x.data
-    >>> tied = ((tk[0], tk[0], tk[2]), tt)                       # tie modes 0, 1
-    >>> print(float(sharing.t3_sharing_residual(tied, (0, 0, 1))))
+    >>> tk = x.tucker_cores
+    >>> print(float(sharing.tucker_sharing_residual((tk[0], tk[0], tk[2]), (0, 0, 1))))   # tie modes 0, 1
     0.0
-    >>> print(bool(sharing.t3_sharing_residual(x.data, (0, 0, 1)) > 0.1))
+    >>> print(bool(sharing.tucker_sharing_residual(tk, (0, 0, 1)) > 0.1))
     True
 
     Stack-aware -- one verdict per stack element (perturb one element of a tied stack):
 
     >>> xs = t3.TuckerTensorTrain.randn((6, 6), (3, 3), (1, 2, 1), stack_shape=(2,))
-    >>> tks, tts = xs.data
+    >>> tks = xs.tucker_cores
     >>> B2 = np.asarray(tks[0]).copy()
     >>> B2[1] += 1e-3 * np.random.randn(3, 6)                    # perturb stack element 1 only
-    >>> r = sharing.t3_sharing_residual(((tks[0], B2), tts), (0, 0))
+    >>> r = sharing.tucker_sharing_residual((tks[0], B2), (0, 0))
     >>> print(r.shape, bool(r[0] == 0.0), bool(r[1] > 1e-5))
     (2,) True True
     '''
-    s = match_types(t3_sharing_residual, locals())
+    s = match_types(tucker_sharing_residual, locals())
     sharing = tuple(sharing)
-    tucker_cores, _ = x
     groups = validate_sharing(sharing, s['N'])
-    _validate_group_tucker_ranks(tucker_cores, groups)
+    _validate_group_tucker_ranks(tucker_factors, groups)
 
-    use_jax = tree_contains_jax(x)
+    use_jax = tree_contains_jax(tucker_factors)
     xnp, _, _ = get_backend(False, use_jax)
 
     devs = []
     for group in groups:
         if len(group) < 2:
             continue
-        B_ref = tucker_cores[group[0]]
+        B_ref = tucker_factors[group[0]]
         denom = xnp.sqrt(xnp.sum(B_ref * B_ref, axis=(-2, -1)))   # keep stack
         for ii in group[1:]:
-            diff = tucker_cores[ii] - B_ref
+            diff = tucker_factors[ii] - B_ref
             num = xnp.sqrt(xnp.sum(diff * diff, axis=(-2, -1)))
             pos = denom > 0.0
             devs.append(xnp.where(pos, num / xnp.where(pos, denom, 1.0),   # branch-free zero guard
@@ -278,20 +277,18 @@ def t3_sharing_residual(
     return xnp.max(xnp.stack(devs), axis=0)   # max over the checks, keep the stack
 
 
-def t3_tucker_factors_shared(
-        x: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='stack+(n[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='e', elm_shape='stack+(a[i], b[i], c[i])')],
-        ],  # only tucker_cores is read: a T3, a tangent's coordinates (a stack K+C), or tt_cores = ()
+def tucker_factors_shared(
+        tucker_factors: Annotated[Sequence[NDArray], Spec(len='d', elm_shape='stack+(n[i], N[i])')],
+
         sharing:  Annotated[Sequence, Spec(len='d')],  # a hashable group label per mode
         rtol:     float = 1e-9,                        # relative tolerance on the factor deviation
 ) -> Annotated[NDArray, Spec(tags='bool', shape='stack')]:
     '''True (per stack element) where the Tucker factors are tied within every sharing group.
 
-    The boolean form of :py:func:`t3_sharing_residual` (``residual <= rtol``) -- a
+    The boolean form of :py:func:`tucker_sharing_residual` (``residual <= rtol``) -- a
     non-enforcing checker with an explicit tolerance (the backend is check-free; frontend
     safe-mode sites pair the residual with ``safety.effective_rtol`` instead). Reduce with
-    ``.all()`` for a single verdict on a stacked ``x``.
+    ``.all()`` for a single verdict on a stack of factors.
 
     Examples
     --------
@@ -300,39 +297,36 @@ def t3_tucker_factors_shared(
     >>> import t3toolbox.backend.algebra.sharing as sharing
     >>> np.random.seed(0)
     >>> x = t3.TuckerTensorTrain.randn((6, 6, 5), (3, 3, 2), (1, 2, 2, 1))
-    >>> tk, tt = x.data
-    >>> print(bool(sharing.t3_tucker_factors_shared(((tk[0], tk[0], tk[2]), tt), (0, 0, 1))))
+    >>> tk = x.tucker_cores
+    >>> print(bool(sharing.tucker_factors_shared((tk[0], tk[0], tk[2]), (0, 0, 1))))
     True
-    >>> print(bool(sharing.t3_tucker_factors_shared(x.data, (0, 0, 1))))
+    >>> print(bool(sharing.tucker_factors_shared(tk, (0, 0, 1))))
     False
     '''
-    match_types(t3_tucker_factors_shared, locals())
+    match_types(tucker_factors_shared, locals())
     sharing = tuple(sharing)
-    return t3_sharing_residual(x, sharing) <= rtol
+    return tucker_sharing_residual(tucker_factors, sharing) <= rtol
 
 
-def t3_tie_tucker_factors(
-        x: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
-        ],
+def tucker_tie_factors(
+        tucker_factors: Annotated[Sequence[NDArray], Spec(len='d', elm_shape='C+(n[i], N[i])')],
+
         sharing: Annotated[Sequence, Spec(len='d')],  # a hashable group label per mode
-) -> Tuple[
-    Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
-    Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
-]:  # tucker_cores: one array per group; tt_cores untouched
+) -> Annotated[Tuple[NDArray, ...], Spec(len='d', elm_shape='C+(n[i], N[i])')]:  # one array object at the modes of a group
     '''Tie the Tucker factors exactly, by per-group arithmetic averaging.
 
     Each group's factor is replaced by the group mean, and the SAME array is assigned to every
-    mode of the group -- the tie is exact by construction, never floating-point agreement. TT
-    cores are untouched. The represented tensor changes unless the factors were already tied
+    mode of the group -- the tie is exact by construction, never floating-point agreement. The
+    represented tensor changes unless the factors were already tied
     (drift repair for NEARLY-tied points, e.g. insurance after an operation that guarantees
     ties only to roundoff). The mean is computed as ``B_ref + mean(B_i - B_ref)``, so an
     exactly-tied group is a **bitwise fixed point** for any group size (the plain
     ``sum(B_i)/k`` would perturb the last ulp already at ``k = 3``).
 
-    This is a repair of a POINT's representation, **not** the metric projection of a tangent
-    onto the tied tangent space -- tangent tying is geometry-specific (the manifold geometry
+    The factors are those of a point: of a T3, whose TT cores are then kept as they are
+    (``TuckerTensorTrain(tucker_tie_factors(x.tucker_cores, sharing), x.tt_cores)``), or of any network that shares
+    Tucker factors around another center. This is a repair of a POINT's representation, **not** the metric
+    projection of a tangent onto the tied tangent space -- tangent tying is geometry-specific (the manifold geometry
     weights coordinates by the frame's ``S`` factors; the corewise geometry averages raw core
     perturbations) and lives with the shared geometry.
 
@@ -346,42 +340,42 @@ def t3_tie_tucker_factors(
     >>> import t3toolbox.backend.algebra.sharing as sharing
     >>> np.random.seed(0)
     >>> x = t3.TuckerTensorTrain.randn((6, 6, 5), (3, 3, 2), (1, 2, 2, 1))
-    >>> tk, tt = x.data
-    >>> tk2, tt2 = sharing.t3_tie_tucker_factors(x.data, (0, 0, 1))
-    >>> print(tk2[0] is tk2[1], tt2 is tt)
-    True True
+    >>> tk = x.tucker_cores
+    >>> tk2 = sharing.tucker_tie_factors(tk, (0, 0, 1))
+    >>> print(tk2[0] is tk2[1])
+    True
     >>> print(bool(np.allclose(np.asarray(tk2[0]), (np.asarray(tk[0]) + np.asarray(tk[1])) / 2)))
     True
-    >>> print(float(sharing.t3_sharing_residual((tk2, tt2), (0, 0, 1))))
+    >>> print(float(sharing.tucker_sharing_residual(tk2, (0, 0, 1))))
     0.0
+    >>> y = t3.TuckerTensorTrain(tk2, x.tt_cores)                  # the tied T3
 
     Already-tied input comes back with unchanged factor values:
 
-    >>> tk3, _ = sharing.t3_tie_tucker_factors(((tk[0], tk[0], tk[2]), tt), (0, 0, 1))
+    >>> tk3 = sharing.tucker_tie_factors((tk[0], tk[0], tk[2]), (0, 0, 1))
     >>> print(bool(np.array_equal(np.asarray(tk3[0]), np.asarray(tk[0]))))
     True
     '''
-    s = match_types(t3_tie_tucker_factors, locals())
+    s = match_types(tucker_tie_factors, locals())
     sharing = tuple(sharing)
-    tucker_cores, tt_cores = x
     groups = validate_sharing(sharing, s['N'])
-    _validate_group_tucker_ranks(tucker_cores, groups)
+    _validate_group_tucker_ranks(tucker_factors, groups)
 
-    new_tucker_cores = list(tucker_cores)
+    new_factors = list(tucker_factors)
     for group in groups:
         if len(group) < 2:
             continue
         # mean = B_ref + mean(B_i - B_ref): algebraically the group mean, but an exactly-tied
         # group is a bitwise fixed point (the differences are exactly zero) for ANY group size
         # -- the plain (sum B_i)/k rounds twice and perturbs the last ulp already at k=3.
-        B_ref = tucker_cores[group[0]]
-        drift = tucker_cores[group[1]] - B_ref
+        B_ref = tucker_factors[group[0]]
+        drift = tucker_factors[group[1]] - B_ref
         for ii in group[2:]:
-            drift = drift + (tucker_cores[ii] - B_ref)
+            drift = drift + (tucker_factors[ii] - B_ref)
         mean = B_ref + drift / len(group)
         for ii in group:
-            new_tucker_cores[ii] = mean       # the SAME array object at every group mode
-    return tuple(new_tucker_cores), tuple(tt_cores)
+            new_factors[ii] = mean       # the SAME array object at every group mode
+    return tuple(new_factors)
 
 
 def ut3_tie_tucker_factors(
@@ -398,7 +392,7 @@ def ut3_tie_tucker_factors(
     Sequence[int],                  # shape, untouched
     Tuple[NDArray, NDArray],        # masks, untouched (the tie changes values, never ranks)
 ]:
-    '''The uniform twin of :py:func:`t3_tie_tucker_factors`: tie the Tucker factors exactly, by
+    '''The uniform twin of :py:func:`tucker_tie_factors`: tie the Tucker factors exactly, by
     per-group arithmetic averaging of the supercore slices.
 
     Use this to repair **numerical drift** away from equal factors without round-tripping through the
@@ -799,7 +793,7 @@ def fv_tied_lift_factors(
     >>> import t3toolbox.backend.algebra.sharing as sharing
     >>> np.random.seed(0)
     >>> x = t3.TuckerTensorTrain.randn((6, 6, 4), (4, 4, 2), (1, 2, 2, 1))
-    >>> x = t3.TuckerTensorTrain(*sharing.t3_tie_tucker_factors(x.data, (0, 0, 1)))      # a tied point
+    >>> x = t3.TuckerTensorTrain(sharing.tucker_tie_factors(x.tucker_cores, (0, 0, 1)), x.tt_cores)   # a tied point
     >>> frame, centers = fvc.t3_orthogonal_representations(x.data)
     >>> sfd = sharing.fv_shared_frame_data(frame, centers, sharing.validate_sharing((0, 0, 1), x.shape))
     >>> v = tvo.tv_orthogonal_gauge_projection(frame, fvo.fv_coordinates_randn(fvo.fv_coordinate_shapes(frame)),
@@ -879,7 +873,7 @@ def fv_tied_coordinates_residual(
     ``d`` Tucker coordinate cores at once (sum of squares, then one square root) and the stack axes
     ``K + C`` kept. Only the Tucker coordinates can be untied -- the TT coordinates are unrestricted --
     so they alone enter the norm. Zero reference with a nonzero deviation gives ``inf``, branch-free,
-    matching :py:func:`t3_sharing_residual`.
+    matching :py:func:`tucker_sharing_residual`.
 
     This is the non-enforcing checker behind the shared geometry's TIED-tangent precondition. It costs
     one tied projection, which is strictly cheaper than the retraction it guards.
@@ -951,7 +945,7 @@ def ut3_sharing_residual(
         ],
         sharing:    Sequence,       # len=d, static; one hashable group label per mode
 ) -> NDArray:  # shape = stack_shape; max relative factor deviation per stack element (0 == exactly tied)
-    '''The uniform twin of :py:func:`t3_sharing_residual`: per stack element, the max over groups and
+    '''The uniform twin of :py:func:`tucker_sharing_residual`: per stack element, the max over groups and
     group modes of ``||B_i - B_ref||_F / ||B_ref||_F`` on the MASKED factor content (padding is
     don't-care garbage, so it is zeroed before comparing -- two elements tied on their real content
     are tied regardless of their padding). Structural problems -- invalid partition, unequal Tucker
@@ -1011,7 +1005,7 @@ def ut3_tucker_factors_shared(
         rtol:       float = 1e-9,   # relative tolerance on the factor deviation
 ) -> NDArray:  # bool array, shape = stack_shape (scalar/0-d when unstacked)
     '''True (per stack element) where the MASKED Tucker factors are tied within every sharing group --
-    the uniform twin of :py:func:`t3_tucker_factors_shared` (the boolean form of
+    the uniform twin of :py:func:`tucker_factors_shared` (the boolean form of
     :py:func:`ut3_sharing_residual`; a non-enforcing checker).'''
     return ut3_sharing_residual(data, sharing) <= rtol
 
@@ -1192,7 +1186,7 @@ def t3_tucker_weights_shared(
     '''True (per stack element) where the Tucker weights are equal within every sharing group --
     the boolean form of :py:func:`t3_tucker_weights_sharing_residual`. A non-enforcing checker:
     absorbing group-UNEQUAL weights into a tied T3 is legitimate (it just unties the result --
-    repair with :py:func:`t3_tie_tucker_factors` or re-enter with ``share`` if wanted).'''
+    repair with :py:func:`tucker_tie_factors` or re-enter with ``share`` if wanted).'''
     match_types(t3_tucker_weights_shared, locals())
     sharing = tuple(sharing)
     return t3_tucker_weights_sharing_residual(weights, sharing) <= rtol

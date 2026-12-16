@@ -44,7 +44,7 @@ see below).
 
 **Shared Tucker factors** work the same way —
 `backend/algebra/sharing.py` is one module, but each function inside it carries the family prefix of the data
-it operates on (`t3_sharing_residual`, `ut3_tucker_factors_shared`, `fv_shared_frame_data`,
+it operates on (`tucker_sharing_residual`, `ut3_tucker_factors_shared`, `fv_shared_frame_data`,
 `ufv_share_tucker_coordinates`). A *feature* is not a family.
 
 What the prefix tells apart: `fv_to_t3(index, frame, coordinates)` materializes ONE indexed term
@@ -149,9 +149,9 @@ which layer you are holding.
     **property**.
   - **Backend: `<family>_<subject>_<predicate>`, adjective last.** The family prefix comes first
     (that is the whole grammar), so `t3_is_...` would read badly and bury the subject. Hence
-    `t3_tucker_factors_shared`, `ut3_tucker_weights_shared`, `fv_weights_consistent`
+    `tucker_factors_shared`, `ut3_tucker_weights_shared`, `fv_weights_consistent`
     (`ranks.frame_has_minimal_ranks` is an exception). The paired *residual* — the continuous quantity the boolean
-    thresholds — takes the same stem with `_residual` (`t3_sharing_residual`,
+    thresholds — takes the same stem with `_residual` (`tucker_sharing_residual`,
     `fv_tied_coordinates_residual`), and both keep the stack.
 - **`_hessian`** — the derivative of the same-stem corewise transpose along raw core directions:
   `t3_<kind>_corewise_hessian` is `d/dθ̂` of `t3_<kind>_corewise_transpose` (`<kind>` = `probe` /

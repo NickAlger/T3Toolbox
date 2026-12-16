@@ -137,11 +137,10 @@ class TestRefusals(unittest.TestCase):
              lambda: ranks.frame_has_minimal_ranks(shape, n, n, r, r[:3])),
             ('validate_sharing', 'shape', ValueError, lambda: sharing.validate_sharing((0, 0, 1), (4, 4))),
             ('canonical_groups', 'sharing', ValueError, lambda: sharing.canonical_groups((0, 0), shape)),
-            ('t3_sharing_residual', 'x', ValueError,
-             lambda: sharing.t3_sharing_residual((x[0], other_stack[1]), (0, 0, 1))),
-            ('t3_tucker_factors_shared', 'sharing', ValueError,
-             lambda: sharing.t3_tucker_factors_shared(x, (0, 0))),
-            ('t3_tie_tucker_factors', 'x', ValueError, lambda: sharing.t3_tie_tucker_factors(short, (0, 0, 1))),
+            ('tucker_sharing_residual', 'tucker_factors', ValueError,
+             lambda: sharing.tucker_sharing_residual(x[0][:2] + other_stack[0][2:], (0, 0, 1))),
+            ('tucker_factors_shared', 'sharing', ValueError, lambda: sharing.tucker_factors_shared(x[0], (0, 0))),
+            ('tucker_tie_factors', 'tucker_factors', ValueError, lambda: sharing.tucker_tie_factors(short[0], (0, 0, 1))),
             ('t3_tucker_weights_sharing_residual', 'weights', ValueError,
              lambda: sharing.t3_tucker_weights_sharing_residual((w[0], w[1][:3]), (0, 0, 1))),
             ('t3_tucker_weights_shared', 'sharing', ValueError,
@@ -181,22 +180,21 @@ class TestAccepted(unittest.TestCase):
             for got, want in zip(grad[0] + grad[1], ref[0] + ref[1]):
                 np.testing.assert_allclose(got[k], want, rtol=1e-12, atol=1e-12)
 
-    def test_the_sharing_residual_reads_only_the_tucker_factors(self):
-        """Factors with no TT cores, or a tangent's coordinates with a stack K+C, as the geometries pass them."""
+    def test_the_sharing_residual_of_factors_with_a_stack(self):
+        """Factors with a stack, as a tangent's Tucker coordinates (K+C): one residual per stack element."""
         rng = np.random.default_rng(3)
-        tucker, tt = _t3(rng, (4, 4, 5), (2, 2, 3), (1, 2, 2, 1), stack=(3, 2))
+        tucker, _ = _t3(rng, (4, 4, 5), (2, 2, 3), (1, 2, 2, 1), stack=(3, 2))
         tied = (tucker[0], tucker[0], tucker[2])
-        self.assertTrue(np.array_equal(sharing.t3_sharing_residual((tied, ()), (0, 0, 1)), np.zeros((3, 2))))
-        np.testing.assert_array_equal(sharing.t3_sharing_residual((tucker, ()), (0, 0, 1)),
-                                      sharing.t3_sharing_residual((tucker, tt), (0, 0, 1)))
+        self.assertTrue(np.array_equal(sharing.tucker_sharing_residual(tied, (0, 0, 1)), np.zeros((3, 2))))
+        self.assertTrue(np.all(sharing.tucker_sharing_residual(tucker, (0, 0, 1)) > 0))
 
     def test_sharing_labels_in_a_list(self):
         """A list of labels is the tuple of its labels."""
         rng = np.random.default_rng(4)
         x = _t3(rng, (4, 4, 5), (2, 2, 3), (1, 2, 2, 1))
         self.assertEqual(sharing.validate_sharing([0, 0, 1], (4, 4, 5)), sharing.validate_sharing((0, 0, 1), (4, 4, 5)))
-        np.testing.assert_array_equal(sharing.t3_sharing_residual(x, [0, 0, 1]),
-                                      sharing.t3_sharing_residual(x, (0, 0, 1)))
+        np.testing.assert_array_equal(sharing.tucker_sharing_residual(x[0], [0, 0, 1]),
+                                      sharing.tucker_sharing_residual(x[0], (0, 0, 1)))
 
     def test_ranks_per_stack_element_are_each_element_alone(self):
         """Rank arrays (d,)+C and (d+1,)+C: each column is the sequence call."""

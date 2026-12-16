@@ -327,7 +327,11 @@ value:
 
 - the class's name alone, `x: TuckerTensorTrain` (or `'TuckerTensorTrain'`), has the letters of the fields;
 - a method's `self`, which has no annotation, is an object of the method's class, with the same letters;
-- an object whose letters differ has them written out beside the class, one `Spec` for each field, by name;
+- an object whose letters differ has them written out beside the class, one `Spec` for each field, by name; a
+  field with parts of its own (a tangent's `frame`, its pair of coordinates) takes one `Spec` for each part, by its
+  path, `Spec(name='frame.left_tt_cores', ...)`;
+- in a `Union` beside such a class, a dataclass whose fields state no types yet is passed over: an object of it is
+  not matched (`Union[T3Tangent, UT3Tangent]`, while the uniform classes state none);
 - in the annotation of a return, the class's name alone says the class and nothing of its sizes, since a result's
   sizes are often its own (a sum's ranks).
 

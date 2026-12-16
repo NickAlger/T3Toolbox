@@ -848,7 +848,7 @@ def ufv_tied_lift_factors(
     >>> import t3toolbox.backend.algebra.utv_operations as utvo
     >>> np.random.seed(0)
     >>> x = t3.TuckerTensorTrain.randn((6, 6, 4), (4, 4, 2), (1, 2, 2, 1))
-    >>> x = sharing.t3_tie_tucker_factors(x.data, (0, 0, 1))                      # a tied point
+    >>> x = (sharing.tucker_tie_factors(x.tucker_cores, (0, 0, 1)), x.tt_cores)    # a tied point
     >>> frame, centers = fvc.t3_orthogonal_representations(x)
     >>> groups = sharing.validate_sharing((0, 0, 1), (6, 6, 4))
     >>> lf = sharing.fv_tied_lift_factors(frame, centers, 1e-3, sharing.fv_shared_frame_data(frame, centers, groups))

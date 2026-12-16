@@ -963,7 +963,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         """True (per stack element) if the Tucker factors are tied within every sharing group.
 
         Non-enforcing convenience checker (relative factor deviation ``<= rtol``; see
-        :py:func:`~t3toolbox.backend.algebra.sharing.t3_sharing_residual`). Structural problems -- wrong
+        :py:func:`~t3toolbox.backend.algebra.sharing.tucker_sharing_residual`). Structural problems -- wrong
         ``sharing`` length, unequal mode sizes or Tucker ranks within a group -- raise
         unconditionally. **Per-stack-element bool array** (scalar when unstacked); reduce with
         ``.all()`` for a single verdict. A tied T3 is what :py:meth:`share` returns and what the
@@ -984,7 +984,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         """
         match_types(TuckerTensorTrain.has_shared_tucker_factors, locals())
         sharing = tuple(sharing)
-        return backend_sharing.t3_tucker_factors_shared(self.data, sharing, rtol=rtol)
+        return backend_sharing.tucker_factors_shared(self.tucker_cores, sharing, rtol=rtol)
 
     def validate(self) -> None:
         """Check that the cores fit together: one Tucker core and one TT core per mode, at least one mode, each
@@ -1350,11 +1350,11 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
         if sharing is not None and safety.checks_active(self.data):
             atol_check = safety.effective_rtol(self.data)
-            residual = backend_sharing.t3_sharing_residual(self.data, sharing)
+            residual = backend_sharing.tucker_sharing_residual(self.tucker_cores, sharing)
             safety.require(bool((residual <= atol_check).all()),
                            'resize(sharing=...) requires the Tucker factors to be tied within each '
                            'sharing group (the resized group factor is ONE shared array). Tie them '
-                           'first (backend.algebra.sharing.t3_tie_tucker_factors), or run in unsafe mode '
+                           'first (backend.algebra.sharing.tucker_tie_factors), or run in unsafe mode '
                            '(safety.unsafe()).')
 
         new_tucker_cores = ragged_operations.tucker_change_core_shapes(tucker_cores, new_shape, new_tucker_ranks)
@@ -1362,8 +1362,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
         if sharing is not None:
             # exact on tied input (drift-form mean returns the reference bitwise); ONE array per group
-            new_tucker_cores, new_tt_cores = backend_sharing.t3_tie_tucker_factors(
-                (tuple(new_tucker_cores), tuple(new_tt_cores)), sharing)
+            new_tucker_cores = backend_sharing.tucker_tie_factors(new_tucker_cores, sharing)
 
         return TuckerTensorTrain(tuple(new_tucker_cores), tuple(new_tt_cores))
 
@@ -4341,8 +4340,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     def pushforward(
             self,
-            v: 'cv.T3CorewiseTangent',  # stack K+C
-    ) -> 'TuckerTensorTrain':           # doubled ranks, stack K+C, this tensor's boundary legs
+            v: 'cv.T3CorewiseTangent',
+    ) -> 'TuckerTensorTrain':  # doubled ranks, stack K+C, this tensor's boundary legs
         """The tensor of the core-space vector ``v`` at this point: the derivative of ``(B, G) ↦`` the tensor along
         ``v``, as a T3 of doubled ranks.
 
@@ -4372,8 +4371,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> bool(np.allclose(Jv.to_dense(), fd, atol=1e-4))
         True
         """
-        return TuckerTensorTrain(*ragged_operations.t3_pushforward(
-            self.data, _core_directions(self, v, 'TuckerTensorTrain.pushforward', 'v')))
+        match_types(TuckerTensorTrain.pushforward, locals())
+        return TuckerTensorTrain(*ragged_operations.t3_pushforward(self.data, v.coordinates))
 
 
     def probe_corewise_tangent(
@@ -4815,7 +4814,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         (2, 2, 2) True
 
         Untied factors with ``sharing`` raise in safe mode (grouped truncation assumes one basis
-        per group -- tie first, e.g. ``backend.algebra.sharing.t3_tie_tucker_factors``, or run inside
+        per group -- tie first, e.g. ``backend.algebra.sharing.tucker_tie_factors``, or run inside
         ``safety.unsafe()``):
 
         >>> x_untied = t3.TuckerTensorTrain.randn((6, 6, 5), (3, 3, 2), (1, 2, 2, 1))
@@ -4846,11 +4845,11 @@ class TuckerTensorTrain(common.ExplicitEquality):
             )
         if sharing is not None and safety.checks_active(self.data):
             atol_check = safety.effective_rtol(self.data)
-            residual = backend_sharing.t3_sharing_residual(self.data, sharing)
+            residual = backend_sharing.tucker_sharing_residual(self.tucker_cores, sharing)
             safety.require(bool((residual <= atol_check).all()),
                            't3svd(sharing=...) requires the Tucker factors to be tied within each '
                            'sharing group (grouped truncation picks ONE basis per group). Tie them '
-                           'first (backend.algebra.sharing.t3_tie_tucker_factors), or run in unsafe mode '
+                           'first (backend.algebra.sharing.tucker_tie_factors), or run in unsafe mode '
                            '(safety.unsafe()).')
 
         result = ragged_t3svd.t3svd(
@@ -5147,11 +5146,11 @@ class TuckerTensorTrain(common.ExplicitEquality):
         sharing = None if sharing is None else tuple(sharing)
         if sharing is not None and safety.checks_active(self.data):
             atol_check = safety.effective_rtol(self.data)
-            residual = backend_sharing.t3_sharing_residual(self.data, sharing)
+            residual = backend_sharing.tucker_sharing_residual(self.tucker_cores, sharing)
             safety.require(bool((residual <= atol_check).all()),
                            'rank_adjustment_sweep(sharing=...) requires the Tucker factors to be '
                            'tied within each sharing group. Tie them first '
-                           '(backend.algebra.sharing.t3_tie_tucker_factors), or run in unsafe mode '
+                           '(backend.algebra.sharing.tucker_tie_factors), or run in unsafe mode '
                            '(safety.unsafe()).')
         return TuckerTensorTrain(*ragged_t3svd.t3_rank_adjustment_sweep(
             self.data, direction, sharing=sharing, left_boundary=left_boundary, right_boundary=right_boundary))

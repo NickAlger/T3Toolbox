@@ -401,7 +401,7 @@ class _Rule(_Layer):
         with self.assertRaisesRegex(ValueError, refused):
             t3m.MANIFOLD.project_ambient(p.frame, self.T3(_point((4, 5, 6), (2, 3, 2), (3, 3, 2, 3)), p.frame), **OPEN)
         if not self.uniform:
-            with self.assertRaisesRegex(ValueError, r'^ManifoldGeometry.project_ambient: Z'):
+            with self.assertRaisesRegex(ValueError, r'^ManifoldGeometry.project_ambient: z'):
                 t3m.MANIFOLD.project_ambient(p.frame, np.zeros((3, 4, 5, 6, 3)), **OPEN)
 
     def test_stacks_C_and_K(self):

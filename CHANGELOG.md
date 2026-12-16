@@ -58,7 +58,7 @@ All notable changes to T3Toolbox are documented here. The format follows
   on a closed leg wider than 1 says `t3svd: the right boundary leg is closed and has size ...`. What used to pass
   and is now refused: two T3s with different numbers of modes in `t3_add`, `t3_mult`, the `t3m_*` products and
   `t3_inner_product`, which silently dropped the trailing modes of the longer; a T3 whose Tucker and TT cores
-  differ in number or rank (the orthogonalizations, the residual and `t3_tie_tucker_factors`); a closing vector
+  differ in number or rank (the orthogonalizations); a closing vector
   that does not fit the T3's leg in the SVD steps of `t3_orthogonalization`, also where the step does not read it;
   rank sequences of the wrong length (`dense_tucker_svd`, `dense_ttsvd`, where a longer one was ignored, and the
   rank functions); a `stack_shape` of `dense_t3svd` that is not the leading axes of the tensor, which was
@@ -179,6 +179,23 @@ All notable changes to T3Toolbox are documented here. The format follows
   object of the wrong class are a `TypeError`, as is a closing vector given to a frame's rank methods; a frame without
   sites is a `ValueError`. Adding two tangents outside `jit` takes about 20 microseconds more at three modes; building a
   frame or a tangent takes less than before.
+- **The sharing checkers and the tie take the Tucker factors alone** (`backend/algebra/sharing.py`), since factors may be
+  shared around a center that is not a TT: `t3_sharing_residual(x, sharing)` is now
+  `tucker_sharing_residual(tucker_factors, sharing)`, `t3_tucker_factors_shared(x, sharing, rtol)` is
+  `tucker_factors_shared(tucker_factors, sharing, rtol)`, and `t3_tie_tucker_factors(x, sharing)`, which returned a
+  T3's two tuples of cores, is `tucker_tie_factors(tucker_factors, sharing)`, which returns the tied factors: a T3 keeps
+  its TT cores, `TuckerTensorTrain(tucker_tie_factors(x.tucker_cores, sharing), x.tt_cores)`. There is no alias. The
+  numbers are unchanged.
+- **The corewise vectors and the geometries parse their arguments.** `T3CorewiseTangent` and `T3CorewiseCotangent` state
+  their types on their fields, and their methods, `MANIFOLD`, `shared(MANIFOLD, sharing)`, `COREWISE` and
+  `shared(COREWISE, sharing)` read them with `match_types` on the ragged layer (the uniform layer is unchanged): a
+  refusal names the method and the array as a user writes it (`ManifoldGeometry.retract: v.frame.down_tucker_cores[0]
+  and x.frame.down_tucker_cores[0] disagree on nD[0]`). Newly refused: a closing vector given to
+  `MANIFOLD.randn(frame, entrywise=True)` (a `TypeError`, as without `entrywise`), and a `UniformTuckerTensorTrain`
+  given to `T3CorewiseTangent.zeros` or `from_vector` (a `TypeError` that names the uniform twin). A tuple where a point
+  is due is a `TypeError` (it was an `AttributeError`). `TuckerTensorTrain.pushforward` parses its vector too. Outside
+  `jit`, `COREWISE.retract` and the sum of two corewise vectors take about 8 microseconds more at three modes; the
+  manifold's metric, retraction and projections up to 25.
 - **The type variable `RaggedOrPacked` is now `RaggedOrUniform`** (`backend/base/common.py`): one word, uniform, for the
   form with one array. What it allows is unchanged. There is no alias.
 - **Plumbing leaves the public interface.** `xcat`, `xappend`, `xprepend`, `ragged_scan`, `numpy_scan`, `ragged_map`,

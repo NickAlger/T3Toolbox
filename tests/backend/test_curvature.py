@@ -115,6 +115,10 @@ _STRUCTURES = {'minimal': _MINIMAL, 'tucker_slack': _TUCKER_SLACK, 'tt_slack': _
 _STACKS = [((), ()), ((), (2,)), ((3,), ()), ((3,), (2,)), ((2, 2), (2, 3))]   # (K, C)
 
 
+def _tied(x, labels):   # a T3's cores (tucker_cores, tt_cores), its Tucker factors tied by the mean
+    return sharing.tucker_tie_factors(x[0], labels), tuple(x[1])
+
+
 def _elem(tree, idx):
     """Slice every array leaf of a nested tuple at the leading index ``idx``."""
     if isinstance(tree, (tuple, list)):
@@ -2183,7 +2187,7 @@ _SH_STRUCTURES = {'minimal': _SH_MINIMAL, 'ceiling': _SH_CEILING, 'two_groups': 
 def _shared_unit_point(struct, labels, C=()):
     """A random TIED T3 (one factor array per sharing group) scaled to ``||X||_HS = 1`` per stack element."""
     x = t3.TuckerTensorTrain.randn(*struct, stack_shape=C)
-    tk, tt = sharing.t3_tie_tucker_factors(x.data, labels)
+    tk, tt = _tied(x.data, labels)
     X = np.asarray(t3c.t3_to_dense((tk, tt)))
     nrm = np.asarray(np.sqrt(np.sum(X ** 2, axis=tuple(range(len(C), X.ndim)))))
     return tuple(tk), tuple(tt[:-1]) + (tt[-1] / nrm[..., None, None, None],)
@@ -2480,7 +2484,7 @@ class TestSharedExactLocalModel(unittest.TestCase):
             with self.subTest(seed=seed, C=C):
                 np.random.seed(seed)
                 x = t3.TuckerTensorTrain.randn(shape, (2, 3, 3, 2), (1, 2, 3, 2, 1), stack_shape=C)
-                tk, tt = sharing.t3_tie_tucker_factors(x.data, labels)
+                tk, tt = _tied(x.data, labels)
                 G1 = np.array(tt[1])
                 G1[..., 2, :] *= 1e-3
                 x = (tk, (tt[0], G1) + tuple(tt[2:]))
@@ -2514,7 +2518,7 @@ class TestSharedExactLocalModel(unittest.TestCase):
             with self.subTest(C=C):
                 np.random.seed(7)
                 x = t3.TuckerTensorTrain.randn(shape, (2, 3, 3, 2), (1, 2, 3, 2, 1), stack_shape=C)
-                frame, centers = geom.base_point(sharing.t3_tie_tucker_factors(x.data, labels))
+                frame, centers = geom.base_point(_tied(x.data, labels))
                 aux = geom.precompute(frame, centers)
                 g = geom.riesz(frame, fvo.fv_coordinates_randn(fvo.fv_coordinate_shapes(frame), C), aux)
                 for cd in (0.0, 1e-3):
@@ -2608,7 +2612,7 @@ def _shared_restart_problem(W):
     rng = np.random.default_rng(7)
     np.random.seed(7)
     shape, labels = (6, 6, 6), (0, 0, 1)
-    target = t3.TuckerTensorTrain(*sharing.t3_tie_tucker_factors(
+    target = t3.TuckerTensorTrain(*_tied(
         t3.TuckerTensorTrain.randn(shape, (4, 4, 4), (1, 4, 4, 1)).data, labels))
     ww = [rng.standard_normal((W, N)) for N in shape]
     pp = [rng.standard_normal((W, N)) for N in shape]
@@ -2616,7 +2620,7 @@ def _shared_restart_problem(W):
             for z in dd.forward(target, 'probe', ww, pp, 2)]
     problem = F.derivative_fit(_MANIFOLD.with_sharing(labels, shape), 'probe', 2, ww, pp, data,
                                block_weight=_probe_weight([1.0, 0.5, 0.25], 3, 2))
-    x0 = sharing.t3_tie_tucker_factors(t3.TuckerTensorTrain.randn(shape, (2, 2, 2), (1, 2, 2, 1)).data, labels)
+    x0 = _tied(t3.TuckerTensorTrain.randn(shape, (2, 2, 2), (1, 2, 2, 1)).data, labels)
     x1, _ = problem.newton_cg(x0, max_newton=30, gtol_rel=1e-10)
     return problem, t3.TuckerTensorTrain(*x1).resize(shape, (3, 3, 3), (1, 3, 3, 1), sharing=labels)
 

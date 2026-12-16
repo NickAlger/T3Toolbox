@@ -21,6 +21,10 @@ import t3toolbox.backend.algebra.t3_conversions as t3c
 import t3toolbox.backend.algebra.tv_operations as tvo
 
 
+def _tied(x, labels):   # a T3's cores (tucker_cores, tt_cores), its Tucker factors tied by the mean
+    return sharing.tucker_tie_factors(x[0], labels), tuple(x[1])
+
+
 def _t3(rng, shape, tucker_ranks, tt_ranks, stack=()):
     tucker = tuple(rng.standard_normal(stack + (n, N)) for n, N in zip(tucker_ranks, shape))
     tt = tuple(rng.standard_normal(stack + (tt_ranks[i], tucker_ranks[i], tt_ranks[i + 1])) for i in range(len(shape)))
@@ -60,11 +64,10 @@ class TestRefusals(unittest.TestCase):
         w = _frame_weights(rng, frame, (3,))
         x = _t3(rng, (5, 6, 7), (2, 3, 2), (1, 3, 2, 1), (3,))
         wide, wide_centers = _frame_and_centers(rng, stack=(3,), tt_ranks=(2, 3, 2, 1), left_boundary=None)
-        tied = t3.TuckerTensorTrain(*sharing.t3_tie_tucker_factors(_t3(rng, (6, 6, 7), (2, 2, 2), (1, 3, 2, 1)), (0, 0, 1)))
+        tied = t3.TuckerTensorTrain(*_tied(_t3(rng, (6, 6, 7), (2, 2, 2), (1, 3, 2, 1)), (0, 0, 1)))
         tied_frame, tied_centers = fvc.t3_orthogonal_representations(tied.data)
         companion = sharing.fv_shared_frame_data(tied_frame, tied_centers, sharing.validate_sharing((0, 0, 1), (6, 6, 7)))
-        stacked = t3.TuckerTensorTrain(*sharing.t3_tie_tucker_factors(_t3(rng, (6, 6, 7), (2, 2, 2), (1, 3, 2, 1), (2,)),
-                                                                      (0, 0, 1)))
+        stacked = t3.TuckerTensorTrain(*_tied(_t3(rng, (6, 6, 7), (2, 2, 2), (1, 3, 2, 1), (2,)), (0, 0, 1)))
         stacked_frame, stacked_centers = fvc.t3_orthogonal_representations(stacked.data)
         stacked_companion = sharing.fv_shared_frame_data(stacked_frame, stacked_centers, companion.groups)
         v_tied = _coordinates(rng, tied_frame, K=(4,))

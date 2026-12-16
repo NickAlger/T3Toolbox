@@ -543,7 +543,7 @@ True False
 ```
 
 The backend's grouped `t3svd(x, sharing=...)` does not check tied factors either.
-[`t3_sharing_residual`](#t3toolbox.backend.algebra.sharing.t3_sharing_residual) is the check (0 when tied),
+[`tucker_sharing_residual`](#t3toolbox.backend.algebra.sharing.tucker_sharing_residual) is the check (0 when tied),
 and [`fv_tied_coordinates_residual`](#t3toolbox.backend.algebra.sharing.fv_tied_coordinates_residual) the one
 for tangent coordinates:
 
@@ -555,8 +555,8 @@ y = t3t.TuckerTensorTrain.randn((10, 10, 12), (3, 3, 2), (1, 3, 2, 1))
 y_tied = y.share(sharing)
 if safety.checks_active(y.data, y_tied.data):
     tol = safety.effective_rtol(y.data, y_tied.data)
-    print(backend_sharing.t3_sharing_residual(y.data, sharing) <= tol,
-          backend_sharing.t3_sharing_residual(y_tied.data, sharing) <= tol)
+    print(backend_sharing.tucker_sharing_residual(y.tucker_cores, sharing) <= tol,
+          backend_sharing.tucker_sharing_residual(y_tied.tucker_cores, sharing) <= tol)
 ```
 
 ```text
@@ -672,6 +672,6 @@ Backend. [`corewise_dot`](#t3toolbox.backend.base.corewise.corewise_dot);
 [`ufv_frame_orthogonality_residual`](#t3toolbox.backend.algebra.ufv_operations.ufv_frame_orthogonality_residual);
 [`utv_gauge_residual`](#t3toolbox.backend.algebra.utv_operations.utv_gauge_residual);
 [`ufv_apply_frame_masks`](#t3toolbox.backend.algebra.ufv_masking.ufv_apply_frame_masks);
-[`t3_sharing_residual`](#t3toolbox.backend.algebra.sharing.t3_sharing_residual),
+[`tucker_sharing_residual`](#t3toolbox.backend.algebra.sharing.tucker_sharing_residual),
 [`ut3_sharing_residual`](#t3toolbox.backend.algebra.sharing.ut3_sharing_residual),
 [`fv_tied_coordinates_residual`](#t3toolbox.backend.algebra.sharing.fv_tied_coordinates_residual)

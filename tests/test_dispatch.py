@@ -54,6 +54,10 @@ import _derivative_data as dd       # derivative data from the merged methods (P
 import _fits as F                   # a backend fit (geometry, oracle, batch, regularizer) from plain specs (P16)
 
 
+def _tied(x, labels):   # a T3's cores (tucker_cores, tt_cores), its Tucker factors tied by the mean
+    return bsharing.tucker_tie_factors(x[0], labels), tuple(x[1])
+
+
 def _fmodel(geometry, x, kind, sample, data, order=None, weight=None, **kw):
     '''The frontend local model of a fit stated in the 2026.5.0 vocabulary (``F.old_vocabulary``): plain kinds at the
     jet shape (), derivative data along lines through ``prepare_probe_derivative_data`` /
@@ -1682,15 +1686,9 @@ class TestDispatch(unittest.TestCase):
         # sharing residual / checker / mean-repair (sharing.py); `sharing` is static, closed over
         stk = (jnp.asarray(np.random.randn(3, 6)),) * 2
         stt = (jnp.asarray(np.random.randn(1, 3, 2)), jnp.asarray(np.random.randn(2, 3, 1)))
-        self.assert_jit_jax(lambda a0, a1, g0, g1:
-                            bsharing.t3_sharing_residual(((a0, a1), (g0, g1)), (0, 0)),
-                            stk[0], stk[1], stt[0], stt[1])
-        self.assert_jit_jax(lambda a0, a1, g0, g1:
-                            bsharing.t3_tucker_factors_shared(((a0, a1), (g0, g1)), (0, 0)),
-                            stk[0], stk[1], stt[0], stt[1])
-        self.assert_jit_jax(lambda a0, a1, g0, g1:
-                            bsharing.t3_tie_tucker_factors(((a0, a1), (g0, g1)), (0, 0)),
-                            stk[0], stk[1], stt[0], stt[1])
+        self.assert_jit_jax(lambda a0, a1: bsharing.tucker_sharing_residual((a0, a1), (0, 0)), stk[0], stk[1])
+        self.assert_jit_jax(lambda a0, a1: bsharing.tucker_factors_shared((a0, a1), (0, 0)), stk[0], stk[1])
+        self.assert_jit_jax(lambda a0, a1: bsharing.tucker_tie_factors((a0, a1), (0, 0)), stk[0], stk[1])
         # the weights-compatibility residual/checker (weights carry no shape; labels-only groups)
         wv = (jnp.asarray(np.random.rand(3)),) * 2
         wtt = tuple(jnp.asarray(np.random.rand(k)) for k in (1, 2, 1))
@@ -2203,7 +2201,7 @@ class TestDispatch(unittest.TestCase):
 
         def tied_point():
             x = t3.TuckerTensorTrain.randn(SH, TK, TT)
-            return t3.TuckerTensorTrain(*bsharing.t3_tie_tucker_factors(x.data, labels)).to_jax()
+            return t3.TuckerTensorTrain(bsharing.tucker_tie_factors(x.tucker_cores, labels), x.tt_cores).to_jax()
 
         ww = [jnp.asarray(rng.standard_normal((W, n))) for n in SH]
         pp = [jnp.asarray(rng.standard_normal((W, n))) for n in SH]
@@ -2411,8 +2409,7 @@ class TestDispatch(unittest.TestCase):
         np.random.seed(13)
 
         def tied_ragged():
-            return t3.TuckerTensorTrain(*bsharing.t3_tie_tucker_factors(t3.TuckerTensorTrain.randn(SH, TK, TT).data,
-                                                                        labels))
+            return t3.TuckerTensorTrain(*_tied(t3.TuckerTensorTrain.randn(SH, TK, TT).data, labels))
 
         def tied_point():
             return ut3.UniformTuckerTensorTrain.from_t3(tied_ragged()).to_jax()

@@ -63,7 +63,7 @@ geometries, sampling kinds), whose equality decides compiled-program reuse
 | **orthogonal** (`ORTH`) | the frame is orthonormal (D/U/L/R conditions) | `T3Frame.is_orthogonal(atol)` |
 | **gauged** (`GAUGE`) | the coordinates satisfy the gauge conditions (47)–(48), relative to the tangent's own norm ([below](#the-gauge-check-relative-to-the-own-norm)) | `T3Tangent.is_gauged(atol)` |
 | **minimal rank** | no stored rank is redundant | `has_minimal_ranks` (structural) / `has_numerically_minimal_ranks` (numerical) — **diagnostic only, never enforced** (see the verdict below) |
-| **tied factors** (`TIED`) | the Tucker factors are numerically equal within each sharing group ([`sharing.md`](sharing.md)) | `has_shared_tucker_factors(sharing, rtol)` (ragged and uniform; the residual is `backend.algebra.sharing.t3_sharing_residual` / `ut3_sharing_residual`) |
+| **tied factors** (`TIED`) | the Tucker factors are numerically equal within each sharing group ([`sharing.md`](sharing.md)) | `has_shared_tucker_factors(sharing, rtol)` (ragged and uniform; the residual is `backend.algebra.sharing.tucker_sharing_residual` / `ut3_sharing_residual`) |
 
 Checkers are **per stack element** (they return a verdict of shape `stack_shape`); a safe-mode
 precondition requires **all** elements to pass. The checks are cheap in loops: the underlying

@@ -151,7 +151,7 @@ class TestPushforward(unittest.TestCase):
             x.pushforward(g)
         with self.assertRaisesRegex(TypeError, 'v must be a T3CorewiseTangent'):
             x.pushforward(x.data)
-        with self.assertRaisesRegex(ValueError, 'core shapes'):
+        with self.assertRaisesRegex(ValueError, r'^TuckerTensorTrain.pushforward: v.coordinates'):
             x.pushforward(C.randn(t3.TuckerTensorTrain.randn((5, 7), (3, 4), (2, 3, 3))))
 
 

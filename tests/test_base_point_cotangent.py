@@ -304,7 +304,7 @@ class TestGeometry(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'different frames'):
             M.retract(p, M.randn(q.frame))
         other_shape = M.base_point(SCALE * t3.TuckerTensorTrain.randn((5, 6), (2, 2), (1, 2, 1)))
-        with safety.unsafe(), self.assertRaisesRegex(ValueError, 'different core shapes'):
+        with safety.unsafe(), self.assertRaisesRegex(ValueError, r'^ManifoldGeometry.retract: v.frame.\S+ and x.frame'):
             M.retract(p, M.randn(other_shape.frame))
 
     def test_project_tied_is_the_dense_projection_onto_the_tied_tangent_space(self):
