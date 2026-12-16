@@ -383,8 +383,8 @@ def converted(
                            typ.Tuple[NDArray, NDArray]],                   # ragged or uniform, (a, b), each len=d, elm_shapes C, C
         ragged:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # ragged or uniform, (a, b), each len=d, elm_shapes C, C
         cores:   typ.Sequence[NDArray],                                    # ragged or uniform, len=d, elm_shape=C
-        both:    RaggedOrPacked,                                           # ragged or uniform, len=d, elm_shape=C
-        tied:    typ.Tuple[RaggedOrPacked, RaggedOrPacked],                # ragged or uniform, (a, b), each len=d, elm_shapes C, C
+        both:    RaggedOrUniform,                                          # ragged or uniform, len=d, elm_shape=C
+        tied:    typ.Tuple[RaggedOrUniform, RaggedOrUniform],              # ragged or uniform, (a, b), each len=d, elm_shapes C, C
         sup:     NDArray,                                                  # uniform, len=d, elm_shape=C
         seq:     NDArray,                                                  # len=d, elm_shape=C
         arr:     typ.Sequence[NDArray],                                    # shape=C

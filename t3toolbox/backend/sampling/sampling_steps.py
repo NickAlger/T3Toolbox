@@ -892,11 +892,11 @@ def _modes(
 
 
 def _with_K(
-        full_weight:  typ.Optional[RaggedOrPacked],     # of the type of z with no K: probe len=d or
+        full_weight:  typ.Optional[RaggedOrUniform],    # of the type of z with no K: probe len=d or
                                                         #   (d,)+F+W+C+(N,); else F+W+C or W+C; None = ones
         kind:         str,
         lens:         contractions.GroupLengths,
-) -> typ.Optional[RaggedOrPacked]:                      # the full weight with lens.K size-1 axes after F + W, its form
+) -> typ.Optional[RaggedOrUniform]:                     # the full weight with lens.K size-1 axes after F + W, its form
     '''The full weight placed against a variable that carries the stack of directions ``K`` (``Jp`` and the adjoint it
     seeds): ``lens.K`` axes of size 1 inserted at index ``lead + m + len(W)``, ``lead`` 1 for a mode-leading array
     (a probe full weight packed, or given as one array) and 0 for each array of a tuple or a list and for apply and
@@ -1006,7 +1006,7 @@ def Jp_norm_sq_step(
 
 
 def w_tilde_step(
-        r:             RaggedOrPacked,          # of the type of z: probe len=d (or packed), elm_shape=F+W+[K]+C+(Ni,);
+        r:             RaggedOrUniform,         # of the type of z: probe len=d (or packed), elm_shape=F+W+[K]+C+(Ni,);
                                                 #   apply F+W+[K]+C
         block_weight:  typ.Optional[NDArray],   # one per block: probe (d,)+F, apply F, entries (); None = ones
         full_weight:   typ.Optional[typ.Union[typ.Sequence[NDArray], NDArray, numbers.Number]],
@@ -1016,7 +1016,7 @@ def w_tilde_step(
         order:         typ.Tuple[int, ...],
         form:          str,
         kind:          str,
-) -> RaggedOrPacked:                            # the seed: Y in the engine's flipped coordinates, r's form
+) -> RaggedOrUniform:                           # the seed: Y in the engine's flipped coordinates, r's form
     '''The seed of the adjoint: the data metric at ``gamma = 1``, ``block_weight**2 * full_weight**2 * r``, then
     the flip of every jet axis. The probe kind's is one array per mode (packed in, packed out on the uniform
     layout); the apply kind's one number per sample and slot, which sits on the vector that closes bond ``d``.
@@ -1047,7 +1047,7 @@ def g_step(
 
 
 def r_step(
-        z:      RaggedOrPacked,             # of the type of z: probe len=d (or packed), elm_shape=F+W+C+(Ni,);
+        z:      RaggedOrUniform,            # of the type of z: probe len=d (or packed), elm_shape=F+W+C+(Ni,);
                                             #   apply F+W+C
         y:      typ.Union[typ.Sequence[NDArray], NDArray, numbers.Number],
                                             # the data, of the type of z: z's shape, C axes 1 or full (checked on entry)
@@ -1056,7 +1056,7 @@ def r_step(
         order:  typ.Tuple[int, ...],
         form:   str,
         kind:   str,
-) -> RaggedOrPacked:                        # r = z - y, of the type of z, z's form
+) -> RaggedOrUniform:                       # r = z - y, of the type of z, z's form
     '''The residual, the library's sign: ``r = z - y``, mode by mode for the probe kind (one array on the uniform
     layout). ``y`` has ``z``'s shape but for ``C`` axes of 1, so ``z - y`` places it by position: data shared by a
     stack has size-1 ``C`` axes.'''

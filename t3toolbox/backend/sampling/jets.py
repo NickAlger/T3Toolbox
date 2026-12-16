@@ -1066,14 +1066,14 @@ def _metric(                                                # the data metric's 
 
 def probe_data_metric(
         order:            typ.Tuple[int, ...],              # the jet shape; F = tuple(n+1 for n in order)
-        r:                RaggedOrPacked,                   # Y*: len=d, elm_shape=F+W+[K]+C+(Ni,); or packed
+        r:                RaggedOrUniform,                  # Y*: len=d, elm_shape=F+W+[K]+C+(Ni,); or packed
                                                             #   (d,)+F+W+[K]+C+(N,)
         block_weight:     typ.Optional[NDArray],            # shape=(d,)+F exactly; None = ones
-        full_weight:      typ.Optional[RaggedOrPacked],     # in r's form and rank: the mode, F and the edge exact,
+        full_weight:      typ.Optional[RaggedOrUniform],    # in r's form and rank: the mode, F and the edge exact,
                                                             #   each other axis 1 or r's size; None = ones
 
         minibatch_scale:  typ.Optional[typ.Union[float, NDArray]],   # gamma: a number or a 0-d array; None = 1
-) -> RaggedOrPacked:                                        # M r: Y, in r's form
+) -> RaggedOrUniform:                                       # M r: Y, in r's form
     """The data metric ``M: Y* -> Y`` of the probe kind: ``gamma * block_weight**2 * full_weight**2 * r``.
 
     The misfit of a least-squares fit is ``f = 1/2 <M r, r>`` with ``r = z - y``, and its gradient is ``J^T (M r)``.
@@ -1767,9 +1767,9 @@ def _affine_jet_of_one_array(
 
 
 def affine_jet(
-        ww:             RaggedOrPacked,             # V_i, len=d, elm_shape=W+(Ni,); or packed (d,)+W+(N,)
-        *directions:    RaggedOrPacked,             # V_i, m of them, each of the form and shapes of ww
-) -> RaggedOrPacked:                                # P_in_i⊗V_i, len=d, elm_shape=(2,)*m+W+(Ni,); or packed
+        ww:             RaggedOrUniform,            # V_i, len=d, elm_shape=W+(Ni,); or packed (d,)+W+(N,)
+        *directions:    RaggedOrUniform,            # V_i, m of them, each of the form and shapes of ww
+) -> RaggedOrUniform:                               # P_in_i⊗V_i, len=d, elm_shape=(2,)*m+W+(Ni,); or packed
                                                     #   (d,)+(2,)*m+W+(N,)
     """The input jet of the point ``ww`` moved along ``m`` directions: ``w + s_1 p_1 + ... + s_m p_m``.
 
@@ -1791,14 +1791,14 @@ def affine_jet(
 
     Parameters
     ----------
-    ww: RaggedOrPacked
+    ww: RaggedOrUniform
         The point. len=d, elm_shape=W+(Ni,); or packed, shape=(d,)+W+(N,)
-    *directions: RaggedOrPacked
+    *directions: RaggedOrUniform
         The directions ``p_1 ... p_m``, each of the form and the shapes of ``ww``.
 
     Returns
     -------
-    RaggedOrPacked
+    RaggedOrUniform
         The input jet. len=d, elm_shape=(2,)*m+W+(Ni,); or packed, shape=(d,)+(2,)*m+W+(N,)
 
     Raises

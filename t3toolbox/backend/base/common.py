@@ -26,7 +26,7 @@ __all__ = [
     'jax_available',
     #
     'NDArray',
-    'RaggedOrPacked',
+    'RaggedOrUniform',
     'is_ndarray',
     'is_boolean_ndarray',
     'is_jax_ndarray',
@@ -73,13 +73,13 @@ NDArray = np.ndarray
 if jax_available:
     NDArray = typ.Union[np.ndarray, jnp.ndarray]
 
-RaggedOrPacked = typ.TypeVar('RaggedOrPacked', typ.Tuple[NDArray, ...], NDArray)
-'''A per-site object in either of its two forms, ragged or packed, the same form in and out.
+RaggedOrUniform = typ.TypeVar('RaggedOrUniform', typ.Tuple[NDArray, ...], NDArray)
+'''A per-site object in either of its two forms, ragged or uniform, the same form in and out.
 
-Ragged is a tuple of ``d`` arrays (a list is accepted where a tuple is, and a tuple is returned); packed is one array
+Ragged is a tuple of ``d`` arrays (a list is accepted where a tuple is, and a tuple is returned); uniform is one array
 with the site axis leading (a supercore, or packed vectors). A function annotated with it in several places takes
-them all in one form and returns that form; mixed forms are a structural error. The two words are the ones
-:py:func:`~t3toolbox.backend.sampling.packing.form_of` returns.'''
+them all in one form and returns that form; mixed forms are a structural error.
+:py:func:`~t3toolbox.backend.sampling.packing.form_of` tells the two apart (it calls the second ``'packed'``).'''
 
 is_ndarray = lambda x: isinstance(x, np.ndarray)
 if jax_available:
@@ -374,9 +374,9 @@ def xwhile(
 
 
 def xcat(
-        x:  RaggedOrPacked,  # len=a, elm_shape=Ex[i] | shape=(a,)+E
-        y:  RaggedOrPacked,  # len=b, elm_shape=Ey[i] | shape=(b,)+E; in x's form, members with as many axes as x's
-) -> RaggedOrPacked:         # len=c, elm_shape=Ez[i] | shape=(c,)+E; c = a + b: the elements of x, then those of y
+        x:  RaggedOrUniform, # len=a, elm_shape=Ex[i] | shape=(a,)+E
+        y:  RaggedOrUniform, # len=b, elm_shape=Ey[i] | shape=(b,)+E; in x's form, members with as many axes as x's
+) -> RaggedOrUniform:        # len=c, elm_shape=Ez[i] | shape=(c,)+E; c = a + b: the elements of x, then those of y
     """Join two arrays on their first axis, or two sequences of arrays as one tuple (a list is taken as a tuple is).
     The members of two sequences have one number of axes (Tucker cores with Tucker cores, TT cores with TT cores); an
     empty sequence joins any. Mixed forms, and a string, raise a ``TypeError``.
@@ -399,9 +399,9 @@ def xcat(
 
 
 def xappend(
-        S:  RaggedOrPacked,     # an array, or a tuple or a list
+        S:  RaggedOrUniform,    # an array, or a tuple or a list
         x:  NDArray,            # a slice of S (S an array) or an element (S a sequence)
-) -> RaggedOrPacked:            # S with x appended: one array, or a tuple
+) -> RaggedOrUniform:           # S with x appended: one array, or a tuple
     """Append slice to array or element to sequence
     """
     if is_ndarray(S):
@@ -423,8 +423,8 @@ def xappend(
 
 def xprepend(
         x:  NDArray,            # a slice of S (S an array) or an element (S a sequence)
-        S:  RaggedOrPacked,     # an array, or a tuple or a list
-) -> RaggedOrPacked:            # S with x prepended: one array, or a tuple
+        S:  RaggedOrUniform,    # an array, or a tuple or a list
+) -> RaggedOrUniform:           # S with x prepended: one array, or a tuple
     """Prepend slice to array or element to sequence
     """
     if is_ndarray(S):

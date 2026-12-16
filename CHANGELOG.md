@@ -163,6 +163,8 @@ All notable changes to T3Toolbox are documented here. The format follows
   their two parts empty (the result had one empty part); target ranks given as floats in `fv_aligned_padded_frame` (they were truncated to integers); frame
   cores or coordinates given as nested lists in place of arrays (`fv_padded_frame`, `tv_align_padded_frame`), as in
   the other frame functions.
+- **The type variable `RaggedOrPacked` is now `RaggedOrUniform`** (`backend/base/common.py`): one word, uniform, for the
+  form with one array. What it allows is unchanged. There is no alias.
 - **Plumbing leaves the public interface.** `xcat`, `xappend`, `xprepend`, `ragged_scan`, `numpy_scan`, `ragged_map`,
   `numpy_map`, `items_are_uniform`, `readonly_mask_copies`, `require_pads_cover` (`backend/base/common.py`),
   `tt_boundary_is_open`, `tt_boundary_vector`, `require_open_or_size_one`, `tt_require_open_or_size_one`,

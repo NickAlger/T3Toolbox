@@ -56,13 +56,13 @@ def t3_corewise_frame(
 
 def fv_to_t3(
         index:        typ.Tuple[bool, int],                                      # len=2; (use_tt_coordinate, i), i may count from the end
-        frame:        typ.Tuple[RaggedOrPacked, RaggedOrPacked,
-                                RaggedOrPacked, RaggedOrPacked],                 # ragged or uniform, (down, up, left, right), each len=d,
+        frame:        typ.Tuple[RaggedOrUniform, RaggedOrUniform,
+                                RaggedOrUniform, RaggedOrUniform],               # ragged or uniform, (down, up, left, right), each len=d,
                                                                                  #   elm_shapes C+(nD[i], N[i]), C+(rL[i], nU[i], rR[i+1]),
                                                                                  #   C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])
-        coordinates:  typ.Tuple[RaggedOrPacked, RaggedOrPacked],                 # X, ragged or uniform, (V, H), each len=d,
+        coordinates:  typ.Tuple[RaggedOrUniform, RaggedOrUniform],               # X, ragged or uniform, (V, H), each len=d,
                                                                                  #   elm_shapes K+C+(nU[i], N[i]), K+C+(rL[i], nD[i], rR[i+1])
-) -> typ.Tuple[RaggedOrPacked, RaggedOrPacked]:                                  # ragged or uniform, (tucker_cores, tt_cores), each len=d,
+) -> typ.Tuple[RaggedOrUniform, RaggedOrUniform]:                                # ragged or uniform, (tucker_cores, tt_cores), each len=d,
                                                                                  #   elm_shapes K+C+(n[i], N[i]), K+C+(r[i], n[i], r[i+1])
     '''The T3 of one term of a tangent: the coordinate in one slot, the frame's cores in the others.
 
@@ -164,7 +164,7 @@ def require_left_orthogonality_kept(
 
 
 def t3_orthogonal_representations(
-        x:                        typ.Tuple[RaggedOrPacked, RaggedOrPacked],                # ragged or uniform, (tucker_cores, tt_cores), each len=d,
+        x:                        typ.Tuple[RaggedOrUniform, RaggedOrUniform],              # ragged or uniform, (tucker_cores, tt_cores), each len=d,
                                                                                             #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
         already_left_orthogonal:  bool = False,
         left_boundary:            typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (r[0],) | C+(r[0],)
@@ -175,11 +175,11 @@ def t3_orthogonal_representations(
                                   # bool rank masks of the input .data. Given -> every SVD in the sweep is
                                   # PAD-SAFE (linalg.pad_safe_svd) with the mask recurrences threaded per step.
 ) -> typ.Tuple[
-    typ.Tuple[RaggedOrPacked, RaggedOrPacked,
-              RaggedOrPacked, RaggedOrPacked],                      # frame:   ragged or uniform, (down, up, left, right), each len=d,
+    typ.Tuple[RaggedOrUniform, RaggedOrUniform,
+              RaggedOrUniform, RaggedOrUniform],                    # frame:   ragged or uniform, (down, up, left, right), each len=d,
                                                                     #   elm_shapes C+(nD[i], N[i]), C+(rL[i], nU[i], rR[i+1]),
                                                                     #   C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])
-    typ.Tuple[RaggedOrPacked, RaggedOrPacked],                      # centers: ragged or uniform, (Vc, Hc), each len=d,
+    typ.Tuple[RaggedOrUniform, RaggedOrUniform],                    # centers: ragged or uniform, (Vc, Hc), each len=d,
                                                                     #   elm_shapes C+(nU[i], N[i]), C+(rL[i], nD[i], rR[i+1])
 ]:
     '''The orthonormal frame of a T3 and the T3's centers at it, ``((D, U, L, R), (Vc, Hc))``.

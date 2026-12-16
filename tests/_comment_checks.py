@@ -698,7 +698,7 @@ def _admits(node) -> typ.Set[str]:
     if head == 'Literal':
         return {'str:%s' % a.value for a in _arguments(node) if isinstance(a, ast.Constant)}
     return {'array'} if head in ARRAYS else {'sequence'} if head in SEQUENCES else {'number'} if head in NUMBERS \
-        else {'str'} if head == 'str' else {'sequence', 'array'} if head == 'RaggedOrPacked' else {'any'}
+        else {'str'} if head == 'str' else {'sequence', 'array'} if head == 'RaggedOrUniform' else {'any'}
 
 
 def _elements(node) -> typ.Optional[typ.List]:
@@ -833,7 +833,7 @@ def calls_on_annotations(
             patterns = reader.annotated_targets(node)
             for p in reader._parameters(node)[method:]:                        # not a method's self
                 names = {getattr(n, 'attr', getattr(n, 'id', None)) for n in ast.walk(p.annotation or ast.Name('Any'))}
-                if p.arg not in patterns and names & {*ARRAYS, 'RaggedOrPacked', 'Any'}:
+                if p.arg not in patterns and names & {*ARRAYS, 'RaggedOrUniform', 'Any'}:
                     problems.append(' %s: may be an array, and has no pattern' % p.arg)
             for what in problems:
                 findings.append(Finding('%s:%s%s' % (file[:-3].replace(os.sep, '.'), qualname, what),

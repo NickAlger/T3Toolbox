@@ -6,7 +6,7 @@
 Each test is checked against something other than the function under test: index loops (the packers and unpackers),
 the old checkers' rejection tables written out row by row with their exception types and words (the checkers), the
 sampling engine on a ragged frame (the rule of the data and the full weight: an independent statement of it until K5),
-and the frontend objects' own ``stack_shape`` (``frame_stack_shape``). Also here: ``RaggedOrPacked``'s behaviour on the
+and the frontend objects' own ``stack_shape`` (``frame_stack_shape``). Also here: ``RaggedOrUniform``'s behaviour on the
 joiners of ``common`` and on ``jets.affine_jet`` (a tuple for a sequence, one form throughout).
 """
 import ast
@@ -716,7 +716,7 @@ class TestFrameStackShape(unittest.TestCase):
                     sv.frame_stack_shape(frame)
 
 
-class TestRaggedOrPacked(unittest.TestCase):
+class TestRaggedOrUniform(unittest.TestCase):
     """The behaviour the annotation states: a sequence in gives a tuple out, an array an array; mixed forms raise."""
 
     def test_the_joiners_and_affine_jet_give_a_tuple_for_lists(self):
