@@ -81,16 +81,17 @@ stages land; it is not a log._
   care in their messages, and are named on no user page today. **B4 is under way** (`B4_BRIEF.md`, four parts):
   **B4a is built** (`272d32c1`, reviewed; look at CI on it). **The items between B4a and B4b are done**
   (`786980d9`: scaling and shifting by one number per stack element, which fixed a silent wrong answer; `ac29136d`:
-  plumbing out of `__all__`, `xcat` joins cores of one kind). **The annotations weakened by B3 and B4a are repaired** on
-  the branch `matcher-arc-annotations` (pushed for CI), with a check of annotations against comments: cherry-pick it
-  onto `matcher-arc` once B4b is committed, run the check on `tv_operations.py`, then delete the branch and its
-  worktree. Asked, not answered: a second type variable for inputs that take both layers, any sequence or one array
-  (proposed name `RaggedOrUniform`), in place of the long unions. **B4b is built and UNCOMMITTED in the working tree**
-  (2026-12-15): 15 of 17 functions of `tv_operations` parse (the two that take trees cannot); `_tangent_stack_split`,
-  `_over_stack`, `_check_lift_lengths` gone from it; 11,559 calls compared, bitwise equal, none newly accepted; ratchet
-  893 to 871, findings 490 to 487; whole suite under test mode passed. A reviewer is reading it. Then: its fixes,
-  commit, the annotation branch on top, push, CI, B4c (`padded_frames`), B4d (the frontend, with the sharing
-  functions' new signatures and names). For B5: `ut3_scale` parses only its Tucker supercore and `s`, because a
+  plumbing out of `__all__`, `xcat` joins cores of one kind). **The annotations weakened by B3 and B4a are repaired**
+  (`223a9455`), and a static check holds every function with a parse to its comments' types (P16). Asked, not answered:
+  a second type variable for inputs that take both layers, any sequence or one array (proposed name
+  `RaggedOrUniform`), in place of the long unions. **B4b is built** (`486e21ee`, reviewed: no number changed, no
+  meaningful input refused): `tv_operations`; findings 490 to 487, ratchet 893 to 871. **Running on 2026-12-15:**
+  (1) B4c (`padded_frames`) in the main checkout: it does not commit; when it reports, nearest tests, a reviewer,
+  commit, push, CI. (2) a small change to the parser's message for a wrong number of axes ("2 axes, where its pattern
+  needs at least 3"), in the worktree `scratchpad/wt_message`, branch `matcher-arc-message`: commit it there,
+  cherry-pick it onto `matcher-arc` after B4c, remove the worktree and branch; it rewrites keys of
+  `tests/comment_test_mode_findings.json`, which B4c may also touch. Then B4d (the frontend, with the sharing
+  functions' new signatures and names; whole gate), and a check-in with the maintainer. For B5: `ut3_scale` parses only its Tucker supercore and `s`, because a
   signature comment cannot state a tuple of parts of different sorts (a uniform T3's `.data`); B5 has to settle how
   such a comment is written. B4a in short: 30 functions of `fv_operations`,
   `fv_conversions` and the `fv_*` of `sharing` parse; `fv_to_t3` returns an honest T3 at `K+C` and `t3_to_dense`
