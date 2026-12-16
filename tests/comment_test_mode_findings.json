@@ -4,7 +4,6 @@
   "t3toolbox.backend.algebra.fv_operations:fv_weights_consistent | fv_weights_consistent: weights.down_weights and coordinates.V disagree on d.",
   "t3toolbox.backend.algebra.fv_operations:fv_weights_consistent | fv_weights_consistent: weights.down_weights[#] and coordinates.V[#] disagree on C.",
   "t3toolbox.backend.algebra.fv_operations:fv_weights_consistent | fv_weights_consistent: weights.right_weights[#] and coordinates.H[#] disagree on rR[#].",
-  "t3toolbox.backend.algebra.padded_frames:_aligning_pass | _aligning_pass: sharing must be a tuple or a list #; got None.  [len=d]",
   "t3toolbox.backend.algebra.t3_operations:t3_weights_consistent | t#_weights_consistent: weights.tt_weights[#] and x#.tt_cores[#] disagree on r[#].",
   "t3toolbox.backend.algebra.tt_operations:tt_zipper_left_to_right | tt_zipper_left_to_right: coresA is ragged and coresB is uniform: the arguments that say \"ragged or uniform\" take one form in one call #",
   "t3toolbox.backend.algebra.tt_operations:tt_zipper_right_to_left | tt_zipper_right_to_left: coresA is ragged and coresB is uniform: the arguments that say \"ragged or uniform\" take one form in one call #",

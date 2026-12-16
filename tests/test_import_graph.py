@@ -150,9 +150,9 @@ class TestImportGraph(unittest.TestCase):
                           't3toolbox.backend.optimization.regularization'})
 
     def test_the_padded_frame_modules_import_downward(self):
-        base = {'t3toolbox.backend.base.' + n for n in ('common', 'contractions', 'linalg')}
+        base = {'t3toolbox.backend.base.' + n for n in ('common', 'contractions', 'linalg', 'type_patterns')}
         allowed = {
-            'padded_frames': ('ranks', 'sharing', 'fv_operations'),
+            'padded_frames': ('ranks', 'sharing', 'fv_operations', 'algebra_types'),
             'uniform_padded_frames': ('ranks', 'sharing', 'ufv_masking', 'ufv_operations', 'fv_operations',
                                       'padded_frames'),
         }

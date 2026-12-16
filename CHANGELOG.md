@@ -149,6 +149,20 @@ All notable changes to T3Toolbox are documented here. The format follows
   `C`'s. Stated now, as the functions always did: `tv_project_t3_onto_tangent_space` projects an `x` with no stack at
   every frame of a stack; `tv_gauge_residual` takes `scale` as before, any shape numpy broadcasts to `K + C` without
   growing it.
+- **The padded frames parse their arguments.** `fv_empty_frame`, `fv_padded_frame`, `fv_padded_centers`,
+  `tv_align_padded_frame` and `fv_aligned_padded_frame` (`backend/algebra/padded_frames.py`) now read their frames,
+  centers, coordinates, ranks and sharing labels with `match_types` and refuse a wrong one with an error that names the
+  function and the argument (`fv_padded_frame: old_frame.right[1] and old_frame.right[0] disagree on old_rR[1].`); a
+  frame that fits together but is not in the layout of an orthogonal representation still says which core differs.
+  The numbers are unchanged, bitwise. `fv_padded_frame`, `tv_align_padded_frame` and `fv_aligned_padded_frame` refuse
+  boundary legs and boundary TT ranks other than 1 as before, and the message now says that this is a limitation of
+  the implementation. A frame of other than four stores is a `TypeError` (it was a `ValueError`). What used to pass
+  and is now refused: in `fv_padded_centers`, old centers wider than the frame on some rank (they were truncated), of
+  other mode sizes (they were padded or truncated), with another number of modes than the frame's (`zip` cut them
+  silently to the shorter), with a stack other than the frame's (the result took the centers' stack), or with one of
+  their two parts empty (the result had one empty part); target ranks given as floats in `fv_aligned_padded_frame` (they were truncated to integers); frame
+  cores or coordinates given as nested lists in place of arrays (`fv_padded_frame`, `tv_align_padded_frame`), as in
+  the other frame functions.
 - **Plumbing leaves the public interface.** `xcat`, `xappend`, `xprepend`, `ragged_scan`, `numpy_scan`, `ragged_map`,
   `numpy_map`, `items_are_uniform`, `readonly_mask_copies`, `require_pads_cover` (`backend/base/common.py`),
   `tt_boundary_is_open`, `tt_boundary_vector`, `require_open_or_size_one`, `tt_require_open_or_size_one`,

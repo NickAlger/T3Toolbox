@@ -420,15 +420,16 @@ class TestStructuralErrors(unittest.TestCase):
         padded_frames.fv_padded_frame(self.old, *self.target)
 
     def test_old_frame_layout(self):
-        """The old frame must have an orthogonal representation's layout, read off its down and left widths."""
+        """The old frame must have an orthogonal representation's layout, read off its down and left widths. Cores
+        that do not fit together are refused by the parse, which names the function and the argument."""
         down, up, left, right = self.old
         cases = {
             'an up width':        (self.replaced('up', 1, np.zeros((2, 3, 2))), 'old_frame up\\[1\\]'),
-            'a right width':      (self.replaced('right', 1, np.zeros((3, 2, 2))), 'old_frame right\\[1\\]'),
-            'inconsistent left':  (self.replaced('left', 0, np.zeros((1, 2, 3))), 'old_frame left\\[0\\]'),
-            'left boundary bond': (self.replaced('left', 0, np.zeros((2, 2, 2))), 'old_frame left\\[0\\]'),
-            'a stack on one core': (self.replaced('up', 2, np.zeros((1,) + up[2].shape)), 'old_frame up\\[2\\]'),
-            'store lengths':      ((down, up, left[:2], right), 'one core per mode'),
+            'a right width':      (self.replaced('right', 1, np.zeros((3, 2, 2))), 'fv_padded_frame: old_frame'),
+            'inconsistent left':  (self.replaced('left', 0, np.zeros((1, 2, 3))), 'fv_padded_frame: old_frame'),
+            'left boundary bond': (self.replaced('left', 0, np.zeros((2, 2, 2))), 'fv_padded_frame: old_frame'),
+            'a stack on one core': (self.replaced('up', 2, np.zeros((1,) + up[2].shape)), 'fv_padded_frame: old_frame'),
+            'store lengths':      ((down, up, left[:2], right), 'fv_padded_frame: old_frame'),
         }
         for name, (frame, message) in cases.items():
             with self.subTest(case=name), self.assertRaisesRegex(ValueError, message):
@@ -812,13 +813,21 @@ class TestStepDegenerateAndStructural(StepAsserts):
     def test_frame_and_coordinate_shapes(self):
         down, up, left, right = self.start
         bad_frame = (down, up[:1] + (np.zeros((2, 3, 2)),) + up[2:], left, right)
-        with self.assertRaisesRegex(ValueError, 'frame up\\[1\\]'):
+        with self.assertRaisesRegex(ValueError, 'tv_align_padded_frame: frame'):
             self.step(frame=bad_frame)
+        wide_up = (down, up[:1] + (np.zeros(up[1].shape[:1] + (up[1].shape[1] + 1,) + up[1].shape[2:]),) + up[2:],
+                   left, right)
         V, H = self.coordinates
-        with self.assertRaisesRegex(ValueError, 'tucker coordinates'):
+        wide_V = V[:1] + (np.zeros((V[1].shape[0] + 1, V[1].shape[1])),) + V[2:]
+        with self.assertRaisesRegex(ValueError, 'tv_align_padded_frame: frame up\\[1\\]'):    # fits, not the layout
+            self.step(frame=wide_up, coordinates=(wide_V, H))
+        V, H = self.coordinates
+        with self.assertRaisesRegex(ValueError, 'tv_align_padded_frame: coordinates.V\\[0\\]'):
             self.step(coordinates=((np.zeros((1, 5)),) + V[1:], H))
-        with self.assertRaisesRegex(ValueError, 'tt coordinates'):
+        with self.assertRaisesRegex(ValueError, 'tv_align_padded_frame: coordinates.H'):
             self.step(coordinates=(V, H[:3]))
+        with self.assertRaisesRegex(ValueError, 'tv_align_padded_frame: coordinates'):      # a stack the frame lacks
+            self.step(coordinates=tuple(tuple(c[None] for c in cores) for cores in self.coordinates))
 
     def test_unequal_group_stores(self):
         """Sharing labels on stores unequal within a group: the old frame's, the output's, the frame's own."""
@@ -1026,12 +1035,13 @@ class TestLoopSchedule(unittest.TestCase):
             self.assertTrue(all(np.array_equal(g, w) for g, w in zip(got, want)))
 
     def stop_after(self, prescribed, **kw):
-        """The number of passes the loop runs when the step returns the prescribed movements in turn."""
+        """The number of passes the loop runs when the step returns the prescribed movements in turn: on a stack of two
+        frames (a number is both elements' movement, a pair one each), as a step's movement has the frame's stack."""
         moves = iter(prescribed)
-        fake = lambda frame, coordinates, *args, **kws: (frame, np.asarray(next(moves)))
+        old = tuple(tuple(np.broadcast_to(c, (2,) + c.shape) for c in cores) for cores in self.old)
+        fake = lambda frame, coordinates, *args, **kws: (frame, np.broadcast_to(np.asarray(next(moves), float), (2,)))
         with unittest.mock.patch.object(padded_frames, 'tv_align_padded_frame', side_effect=fake):
-            _, movements = padded_frames.fv_aligned_padded_frame(self.old, *self.target, None, lambda F, h: None,
-                                                                 **kw)
+            _, movements = padded_frames.fv_aligned_padded_frame(old, *self.target, None, lambda F, h: None, **kw)
         return len(movements)
 
     def test_the_stop_rule(self):
