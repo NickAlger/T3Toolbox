@@ -17,7 +17,7 @@ something lives in, stands beside it in an `Annotated`, as a `Spec` in the libra
 A backend function takes raw data, and spells it out:
 
     def t3_squash_tails(
-            x: Tuple[
+            data: Tuple[
                 Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
                 Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
             ],
