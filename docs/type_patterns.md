@@ -1,27 +1,46 @@
 # Type patterns
 
-A **type pattern** states what an argument is, in the part that Python's annotations cannot carry: its container,
-its shape with the blocks of leading axes, its dtype, the space it lives in. It is the text of a signature comment
-([How to read T3Toolbox signatures](reading_signatures.md)), written in one formal language:
-
-    z: P⊗V_i*, len=d, elm_shape=F+W+C+[(r[0],)]+(N[i],)+[(r[d],)]; the value of a probe
-
-[`match_types`](#t3toolbox.backend.base.type_patterns.match_types) takes the arguments of a call with their
-patterns and **parses** them: it solves for every name (the number of modes `d`, each stack, each size) and returns
-what it found, or refuses with a message that names the argument.
+A **type pattern** states what an argument is, in the part that Python's annotations cannot carry: its shape with
+the blocks of leading axes, its dtype, the space it lives in. A signature writes it beside the Python type, as a
+[`Spec`](#t3toolbox.backend.base.type_patterns.Spec) in an `Annotated`, and the function's first statement,
+[`match_types`](#t3toolbox.backend.base.type_patterns.match_types)`(f, locals())`, **parses** the call: it solves
+for every name (the number of modes `d`, each stack, each size) and returns what it found, or refuses with a message
+that names the argument.
 
 ```python
 >>> import numpy as np
->>> from t3toolbox.backend.base.type_patterns import match_types
+>>> from typing import Annotated, Sequence
+>>> from t3toolbox.backend.base.common import NDArray
+>>> from t3toolbox.backend.base.type_patterns import Spec, match_types
+>>> def number_of_entries(
+...         cores:  Annotated[Sequence[NDArray], Spec(len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+... ) -> int:
+...     s = match_types(number_of_entries, locals())
+...     return int(np.prod(s['C'] + s['n']))
 >>> cores = [np.zeros((7, 1, 4, 3)), np.zeros((7, 3, 5, 2))]
+>>> number_of_entries(cores)
+140
+>>> number_of_entries([np.zeros((7, 1, 4, 3)), np.zeros((7, 2, 5, 2))])
+Traceback (most recent call last):
+    ...
+ValueError: number_of_entries: cores[1] and cores[0] disagree on r[1].
+    cores[1]  has shape (7, 2, 5, 2)  so r[1] = 2   [len=d, elm_shape=C+(r[i], n[i], r[i+1])]
+    cores[0]  has shape (7, 1, 4, 3)  so r[1] = 3   [len=d, elm_shape=C+(r[i], n[i], r[i+1])]
+
+```
+
+The same pattern can be written as one string and given in the call, which is how this page shows the language
+(sections 1 to 6); how a signature states it is section 7.
+
+```python
 >>> s = match_types('my_function', cores=(cores, 'len=d, elm_shape=C+(r[i], n[i], r[i+1])'))
 >>> s['d'], s['C'], s['n'], s['r']
 (2, (7,), (4, 5), (1, 3, 2))
 
 ```
 
-The language and the parser are public: you can use them in your own code. Today most of the library's own
-signatures are not yet written in this language, and few of its functions call `match_types`.
+The language and the parser are public: you can use them in your own code. How to read the signatures of the
+library: [How to read T3Toolbox signatures](reading_signatures.md).
 
 ## 1. The parts of a pattern
 
@@ -40,6 +59,9 @@ one of them (section 4), and tags sit in the member they describe:
 `None | ragged or uniform, len=d, elm_shape=F+~W+(N[i],)`. The declared spaces are `P`, `V_i`, `X`, `Y`, `E`, each
 with its dual (`P*`), and `ℝ` and `index^d`.
 
+In a signature the name, the space, the tags and the body are the fields of a `Spec`. The Python type beside it
+says the form (section 5) and the alternatives `None` and quoted strings, and a note is a trailing comment (section 7).
+
 ## 2. Bodies
 
 | Body | Matches | Example |
@@ -54,6 +76,9 @@ with its dual (`P*`), and `ℝ` and `index^d`.
 
 A length L is `d`, `d+1`, an integer, or another name. A tuple whose parts are of different sorts is built in
 code, with [`tuple_pattern`](#t3toolbox.backend.base.type_patterns.tuple_pattern).
+
+In a `Spec` the keywords of a body are its fields, `Spec(len='d', elm_shape='C+(r[i], n[i], r[i+1])')`; a tuple of
+named parts is a `Tuple` of annotations, each with a named `Spec` (section 7).
 
 ## 3. Shapes
 
@@ -116,7 +141,7 @@ decided before any shape is matched.
 | Tag | Set by | Read by |
 |---|---|---|
 | `left_open`, `right_open` | an argument named `left_boundary` or `right_boundary`: the end is open if and only if it is `None` (or a boolean of the tag's name in `given`) | a bracketed leg with nothing else written, `[(r[0],)]`, `[(r[d],)]`: present at an open end ([Boundary legs](boundary_legs.md)) |
-| a flag | a boolean in `given` | a term that writes its guard, `[W if not sum_over_samples]` |
+| a flag | a boolean in `given`, or the parameter of that name in `match_types(f, locals())` | a term that writes its guard, `[W if not sum_over_samples]` |
 | `form` | the containers of the arguments that say `ragged or uniform` | section 5 |
 
 ```python
@@ -161,7 +186,8 @@ so `(r[d],) | stack+(r[d],)` is chosen without knowing `d`; the size is then ret
 A body `len=L, elm_shape=expr` has a form. With no word it is **ragged**: a tuple or a list of arrays. With the
 tag `uniform` it is **one array of shape `(L,) + expr`**, its first axis the modes, as the uniform layer holds a
 supercore. With `ragged or uniform` the container decides, the arguments of one call that say so must agree, and
-the tag `form` reports which.
+the tag `form` reports which. In a signature the Python type says the form: `Sequence[NDArray]` is ragged,
+`NDArray` uniform, and `RaggedOrUniform` either (section 7).
 
 On a uniform array an axis written with a family is **padded**: its size is one padded width for the whole
 family, at least every true size. A match returns the padded widths in `pads`, per argument. The family's own
@@ -240,38 +266,126 @@ It reads containers, shapes, dtypes, integers, `None` and strings, and never an 
 `jax.jit` it runs once, at trace time, and under `jax.vmap` it sees the arrays without the mapped axis. Its cost
 goes by the number of arrays, not their sizes, and a call on shapes seen before is answered from a cache.
 
-## 7. Using it in your own code
+## 7. In a signature
 
-Call it at the top of a function, with the function's name, and use what it returns in the body in place of
-reading shapes:
+A function states each argument's pattern beside its Python type, `Annotated[<Python type>, Spec(...)]`, and parses
+its call in its first statement, `s = match_types(f, locals())`. A user's function is written the same way as the
+library's.
+
+**A `Spec`** holds the parts of section 1 as fields, each a string of the language, given by name:
+
+| Field | Says | Example |
+|---|---|---|
+| `shape` | the axes of one array; alternatives joined by `\|` | `Spec(shape='K+C+(a, b)')`, `Spec(shape='(r[0],) \| C+(r[0],)')` |
+| `len`, `elm_shape` | a sequence of arrays: its length, and the axes of array `i` | `Spec(len='d', elm_shape='C+(r[i], n[i], r[i+1])')` |
+| `value` | integers, read as the sizes they are | `Spec(value='(N[0],...,N[d-1])')` |
+| `len`, `elm_value` | a sequence of tuples of integers | `Spec(len='d', elm_value='(rL[i], nD[i], rR[i+1])')` |
+| `len` alone | an ordered collection of which only the length is stated | `Spec(len='d+1')` |
+| `name` | what to call it; each part of a tuple needs one, and refusals use it (`frame.down[1]`) | `Spec(name='down', ...)` |
+| `space` | the space it lives in; not used by the parser | `Spec(space='P⊗V_i', ...)` |
+| `tags` | the dtype kind, `HOST` (a numpy array also under jax), or both | `Spec(tags='HOST bool', ...)` |
+
+A `Spec` that cannot be read, or whose fields do not go together, raises `SyntaxError` when it is made, so when its
+module is imported. Words on the letters (`n[i] = nD[i] + nU[i]`) are not a type: they go in a trailing comment.
+
+**The Python type** says the rest:
+
+| Python type | Is |
+|---|---|
+| `Annotated[Sequence[NDArray], Spec(len=..., elm_shape=...)]`, or `Tuple[NDArray, ...]` | ragged: a tuple or a list of arrays |
+| `Annotated[NDArray, Spec(len=..., elm_shape=...)]` | uniform: one array, its first axis the sequence (section 5) |
+| `Annotated[RaggedOrUniform, Spec(len=..., elm_shape=...)]` | either; the same form in every argument so annotated, and `s['form']` says which |
+| `Annotated[NDArray, Spec(shape=...)]` | one array |
+| `Tuple[Annotated[..., Spec(name='V', ...)], Annotated[..., Spec(name='H', ...)]]` | a tuple of named parts |
+| `Union[...]`, `Optional[...]` | alternatives (section 4); `None`, `Literal['ones']` and `int` (one integer) in it are alternatives too |
+| a class whose fields state their types | an object of it (below) |
+
+`NDArray` and `RaggedOrUniform` are in `t3toolbox.backend.base.common`. A parameter whose annotation states no pattern is not
+read, but for `left_boundary` and `right_boundary`, whose `None` sets a tag (section 4).
 
 ```python
->>> def frobenius_norms(
-...         cores,    # len=d, elm_shape=C+(r[i], n[i], r[i+1])
-... ):                # shape=(d,)+C
-...     s = match_types('frobenius_norms', cores=(cores, 'len=d, elm_shape=C+(r[i], n[i], r[i+1])'))
-...     return np.stack([np.sqrt(np.sum(G * G, axis=(-3, -2, -1))) for G in cores]).reshape((s['d'],) + s['C'])
->>> frobenius_norms(cores).shape
-(2, 7)
->>> frobenius_norms(cores[0])
-Traceback (most recent call last):
-    ...
-TypeError: frobenius_norms: cores must be a tuple or a list (one member per mode); got one array of shape (7, 1, 4, 3). One array is the uniform form.  [len=d, elm_shape=C+(r[i], n[i], r[i+1])]
+>>> from t3toolbox.backend.base.common import RaggedOrUniform
+>>> def form_and_length(
+...         cores:  Annotated[RaggedOrUniform, Spec(len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+... ):
+...     s = match_types(form_and_length, locals())
+...     return s['form'], s['d']
+>>> form_and_length(cores)
+('ragged', 2)
+>>> form_and_length(np.zeros((2, 7, 3, 5, 3)))
+('uniform', 2)
 
 ```
 
-- **The library's objects have named patterns**: `T3`, `FRAME`, `CENTERS`, `COORDINATES`, the weights, the boundary
-  arguments and the uniform twins in
-  [`algebra_types`](#t3toolbox.backend.algebra.algebra_types); the input jets, an index, the values, the data and
-  the weights of the sampling layer in [`sampling_types`](#t3toolbox.backend.sampling.sampling_types). Each
-  describes the `.data` tuple of its class.
-- **A second operand** takes the pattern with its own letters: `T3.renamed(n='ny', r='ry')`.
-- **A way out that only you know** goes in `notes={'cores': 'Make them with ...'}`: the sentence is added to the
-  refusals of that argument.
-- **A condition the language does not state** (a size that must be 1; two families that must agree at one
-  place) is one line of Python on the result.
-- A pattern is read once: [`type_pattern`](#t3toolbox.backend.base.type_patterns.type_pattern) returns the parsed
-  [`TypePattern`](#t3toolbox.backend.base.type_patterns.TypePattern), with its parts as plain data.
+**Objects.** A class (a dataclass) states its types once, on its fields, as `TuckerTensorTrain` does:
+
+    tucker_cores:  Annotated[Tuple[NDArray, ...], Spec(len='d', elm_shape='C+(n[i], N[i])')]
+    tt_cores:      Annotated[Tuple[NDArray, ...], Spec(len='d', elm_shape='C+(r[i], n[i], r[i+1])')]
+
+An object of the class is then a tuple of parts, one for each such field, and `match_types` takes the fields of the
+value:
+
+- the class's name alone, `x: TuckerTensorTrain` (or `'TuckerTensorTrain'`), has the letters of the fields;
+- a method's `self`, which has no annotation, is an object of the method's class, with the same letters;
+- an object whose letters differ has them written out beside the class, one `Spec` for each field, by name;
+- in the annotation of a return, the class's name alone says the class and nothing of its sizes, since a result's
+  sizes are often its own (a sum's ranks).
+
+```python
+>>> import t3toolbox.tucker_tensor_train as t3
+>>> def tucker_ranks(
+...         x: t3.TuckerTensorTrain,
+...         y: Annotated[
+...             t3.TuckerTensorTrain,
+...             Spec(name='tucker_cores', len='d', elm_shape='C+(ny[i], N[i])'),
+...             Spec(name='tt_cores',     len='d', elm_shape='C+(ry[i], ny[i], ry[i+1])')
+...         ],
+... ):
+...     s = match_types(tucker_ranks, locals())
+...     return s['n'], s['ny']
+>>> np.random.seed(0)
+>>> x = t3.TuckerTensorTrain.randn((10, 11, 12), (3, 4, 5), (1, 2, 6, 1))
+>>> tucker_ranks(x, t3.TuckerTensorTrain.randn((10, 11, 12), (2, 2, 2), (1, 2, 2, 1)))
+((3, 4, 5), (2, 2, 2))
+>>> tucker_ranks(x, t3.TuckerTensorTrain.randn((10, 11, 13), (2, 2, 2), (1, 2, 2, 1)))
+Traceback (most recent call last):
+    ...
+ValueError: tucker_ranks: y.tucker_cores[2] and x.tucker_cores[2] disagree on N[2].
+    y.tucker_cores[2]  has shape (2, 13)  so N[2] = 13   [len=d, elm_shape=C+(ny[i], N[i])]
+    x.tucker_cores[2]  has shape (5, 12)  so N[2] = 12   [len=d, elm_shape=C+(n[i], N[i])]
+
+```
+
+**The call.** `match_types(f, locals())` takes the parameters of `f` whose annotation carries a pattern, and each
+value by name from the mapping, and ignores everything else in it. It is the first statement, so that it sees the
+arguments as they were passed. Its messages start with the function's qualified name. Beside the mapping it takes
+
+- `given=`, for what needs arithmetic first (the jet axes `F` from `order`);
+- `notes={'cores': 'Make them with ...'}`, a sentence added to the refusals of that argument, for a way out that
+  only you know;
+- `who=`, the name messages start with, where a function speaks for its caller;
+- `name=(value, pattern)`, as in sections 1 to 6, for a value that is not a parameter.
+
+The return's annotation is not read: a call is not matched against it. A condition the language does not state (a
+size that must be 1; two families that must agree at one place) is one line of Python on the result.
+[`signature_patterns`](#t3toolbox.backend.base.type_patterns.signature_patterns) shows what is read:
+
+```python
+>>> from t3toolbox.backend.base.type_patterns import signature_patterns
+>>> for name, pattern in signature_patterns(tucker_ranks).items():
+...     print(name, '|', pattern.text)
+x | (tucker_cores, tt_cores), each len=d, elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
+y | (tucker_cores, tt_cores), each len=d, elm_shapes C+(ny[i], N[i]), C+(ry[i], ny[i], ry[i+1])
+
+```
+
+**Named patterns**, for the form with patterns in the call: the library's objects have them, each describing the
+`.data` tuple of its class (`T3`, `FRAME`, `CENTERS`, `COORDINATES`, the weights, the boundary arguments and the
+uniform twins in [`algebra_types`](#t3toolbox.backend.algebra.algebra_types); the input jets, an index, the values,
+the data and the weights of the sampling layer in
+[`sampling_types`](#t3toolbox.backend.sampling.sampling_types)). A second operand takes one with its own letters,
+`T3.renamed(n='ny', r='ry')`, and [`type_pattern`](#t3toolbox.backend.base.type_patterns.type_pattern) reads a
+string once into a [`TypePattern`](#t3toolbox.backend.base.type_patterns.TypePattern), with its parts as plain data.
 
 ## 8. Exact contractions
 

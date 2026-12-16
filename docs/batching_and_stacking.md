@@ -55,7 +55,7 @@ across the `K` tangents at it — never copied; frame-inner broadcasting (§3) h
 
 ### Shape-notation legend (how to read the shapes in the code)
 
-The codebase annotates shapes in trailing comments and encodes them in names. The whole scheme:
+The codebase states shapes in signatures ([How to read T3Toolbox signatures](reading_signatures.md)) and encodes them in names. The whole scheme:
 
 - A core's shape is written **`stack_shape + (tensor/rank axes)`**, e.g. `Bi.shape = stack_shape + (nᵢ, Nᵢ)`.
 - **Capital letters are grouped batch blocks**, each standing for **zero or more** axes: **`C`** frame/core
@@ -87,7 +87,7 @@ The codebase annotates shapes in trailing comments and encodes them in names. Th
 | **ragged / uniform / weighted** | the three representations. **ragged** (tuples of arrays) is the default; **uniform** (supercores + masks) is the jit/GPU mirror of the whole stack (`docs/uniform_equivalence_contract.md`); **weighted** is diagonal edge weights on the internal edges — a data format + `absorb` into cores, not a separate object layer (`docs/weighting.md`). |
 
 > The block letters `W`/`K`/`C` are deliberately disjoint from the core/coordinate symbols
-> (`D`,`U`,`L`,`R`,`B`,`G`,`V`,`H`) and from `Jᵀ`/tensor/`T3`, so a shape comment is never ambiguous.
+> (`D`,`U`,`L`,`R`,`B`,`G`,`V`,`H`) and from `Jᵀ`/tensor/`T3`, so a shape in a signature is never ambiguous.
 
 ---
 

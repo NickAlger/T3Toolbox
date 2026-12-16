@@ -5,7 +5,7 @@ https://nickalger.github.io/T3Toolbox/howdoi/errors.html
 (source: docs/howdoi/errors.md). GENERATED from that page; edit the page, not this file.
 """
 
-# --- Read the shape comment in a signature ---
+# --- Read the shapes in a signature ---
 
 import inspect
 import numpy as np

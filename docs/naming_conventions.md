@@ -176,7 +176,7 @@ the three batch blocks, and lowercase letters for single axes in contraction str
 
 **`P`** is the group of jet axes (the jets on the box `F`, one axis per jet variable), leading every term that has it
 (`jet_contract('PWCa,Caib,PWCi->PWCb', ...)`, `GroupLengths(P=m, W=..., K=..., C=...)`); **`Q`** is reserved for the
-dual-jet axes. `J` is the Jacobian only (`J`, `Jp`, `JtJp`). In shape comments **a concrete shape spells the sizes**
+dual-jet axes. `J` is the Jacobian only (`J`, `Jp`, `JtJp`). In signatures **a concrete shape spells the sizes**
 (`F`, the box; `F_in_i`, the input jets' own sizes; `min(F_in_i, F)` for a leaf) and **a family of shapes spells the
 group**: `P + W + [K] + C + (size,)`, where `[G]` marks a group present only for some variables or settings. Any
 group may also be empty (zero axes).

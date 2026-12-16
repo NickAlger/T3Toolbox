@@ -230,7 +230,7 @@ and backend), and every section is a complete program you can download and run.
 
 - [find your error message, its cause and the fix](errors.md#how-do-i-fix-a-shape-or-rank-error)
 - [look at the shape, ranks and stack shapes of an object](errors.md#look-at-an-object)
-- [read the shape comment in a signature](errors.md#read-the-shape-comment-in-a-signature)
+- [read the shapes in a signature](errors.md#read-the-shapes-in-a-signature)
 - [build a T3 from your own cores](errors.md#build-a-t3-from-cores), and
   [give ranks to a constructor](errors.md#ranks-for-a-constructor)
 - [combine or stack T3s of different shapes or ranks](errors.md#combine-two-t3s)

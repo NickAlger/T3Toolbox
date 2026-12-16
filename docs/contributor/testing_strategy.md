@@ -153,15 +153,16 @@ geometry, representation and sharing). Seed each case's global and `default_rng`
 global stream once made a sweep flaky, and a per-case seed keeps a case independent of which ran
 before it.
 
-## Signature comments against the suite's values
+## Signatures against the suite's values
 
 On the Python 3.11 leg, CI runs the suite in test mode (`T3TOOLBOX_TYPE_TEST_MODE=FOLDER`), which
-matches each library function's arguments and returns against its signature comments, and then
+matches each library function's arguments and returns against the types its signature states (its
+`Spec`s, or its comments in a file not yet converted), and then
 `python tools/signature_comments.py check-findings FOLDER` compares what it found with the committed
 list `tests/comment_test_mode_findings.json`. A finding not on the list fails the step, printed with
-the comment, the pattern it was read as and one example. It means one of two things: a return
-comment is false of a value the suite passes, or a function accepted an input its comments do not
-state. Resolve it by correcting the comment or the code; or, for a known finding left for later
+the stated type, the pattern it was read as and one example. It means one of two things: a return's
+stated type is false of a value the suite passes, or a function accepted an input its signature does
+not state. Resolve it by correcting the signature or the code; or, for a known finding left for later
 work, by adding its printed key to the list (or rewriting the list from a local run with
 `write-findings FOLDER`). A listed finding that did not occur is only a note, since which tests
 run differs between machines.

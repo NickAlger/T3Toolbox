@@ -99,7 +99,7 @@ edge, a core's edge points away from its side (a left core's edge points right, 
 to the leaf). A frame keeps the stores in the order `(down, up, left, right)`, Tucker family first as in
 `TuckerTensorTrain.data`.
 
-**Letters.** Diagrams, equations, shape comments and the `update` argument write the stores `D`, `U`, `L`, `R`
+**Letters.** Diagrams, equations, signatures and the `update` argument write the stores `D`, `U`, `L`, `R`
 (`Dᵢ` the down core, the Tucker factor; `Uᵢ` the up core). Their widths are `nD` (the down store's: the Tucker
 factor's rows), `nU` (the up store's: the up core's mode leg), `rL` and `rR` (the left and right stores'
 bonds); at a minimal frame the down and up ranks agree. A T3's own cores, outside a frame, are `Bᵢ` (Tucker) and

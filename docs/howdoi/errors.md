@@ -4,7 +4,7 @@
 
 Find the message in the table below and follow the link to the code that raises it and the fix.
 If your message is not there, [look at the objects](#look-at-an-object) and compare their shapes
-with the [shape comment in the signature](#read-the-shape-comment-in-a-signature) of the function
+with the [shapes in the signature](#read-the-shapes-in-a-signature) of the function
 that raised. The classes check their structure (shapes, ranks, lengths, stack shapes) every time
 one is built, so a structural mistake made in the frontend almost always raises at once; the
 exceptions are shown below. A message starts with the name of the function that refused, as you
@@ -20,7 +20,7 @@ Some messages come from numpy and differ between numpy versions; the table gives
 | The error says | Cause | Fix |
 |---|---|---|
 | `TuckerTensorTrain: tt_cores[0] and tucker_cores[0] disagree on n[0]` | [a Tucker core stored as `(N, n)`](#tucker-cores-the-wrong-way-round) | transpose it to `(n, N)` |
-| `TuckerTensorTrain: tt_cores[1] and tt_cores[0] disagree on r[1]` | [neighbouring TT cores disagree on a rank](#tt-ranks-that-do-not-match), or the [TT core axes are in another order](#read-the-shape-comment-in-a-signature) | fix the core; transpose to `(r_left, n, r_right)` |
+| `TuckerTensorTrain: tt_cores[1] and tt_cores[0] disagree on r[1]` | [neighbouring TT cores disagree on a rank](#tt-ranks-that-do-not-match), or the [TT core axes are in another order](#read-the-shapes-in-a-signature) | fix the core; transpose to `(r_left, n, r_right)` |
 | `TuckerTensorTrain: tt_cores[0] and tucker_cores[0] disagree on the number of axes of C` | [an end core without its boundary axis](#end-cores-with-two-axes), or [Tucker and TT cores passed in the wrong order](#other-constructor-errors) | `G[np.newaxis]`; `TuckerTensorTrain(tucker_cores, tt_cores)` |
 | `TuckerTensorTrain: tt_cores and tucker_cores disagree on d`, `tucker_cores[1] and tucker_cores[0] disagree on the number of axes of C` | [a core missing, or stack axes on some cores only](#other-constructor-errors) | one Tucker core and one TT core per mode, all with the same stack axes |
 | `tt_ranks and shape disagree on d` (from `zeros`, `randn`); `rank spec has shape` (uniform `randn`) | [a rank sequence of the wrong length, or the Tucker and TT ranks swapped](#ranks-for-a-constructor) | `d` Tucker ranks and `d + 1` TT ranks: `randn(shape, tucker_ranks, tt_ranks)` |
@@ -121,12 +121,12 @@ T3Frame(shape=(10, 11, 12), down_ranks=(3, 5, 2), left_ranks=(1, 3, 2, 1))
 [(4, 3, 10), (4, 5, 11), (4, 2, 12)]
 ```
 
-## Read the shape comment in a signature
+## Read the shapes in a signature
 
 Complete program: [errors_signatures.py](../../examples/howdoi/errors_signatures.py)
 
-Every function states the shapes of its arguments in a comment at the end of each line of its
-signature. The API reference shows these comments, and so does the source. Here is
+Every function states the shapes of its arguments in its signature, beside each Python type.
+The API reference shows them in the description of each parameter, and so does the source. Here is
 an error, and the signature that explains it. These TT cores store their axes as
 `(N, r_left, r_right)`:
 
@@ -159,10 +159,10 @@ print(source[:source.index('"""')])
 
 ```text
 def t3_from_tensor_train(
-        tt_cores:  typ.Sequence[NDArray],  # len=d, elm_shape=C+(r[i], N[i], r[i+1])
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # tucker_cores: len=d, elm_shape=C+(N[i], N[i]); identities
-    typ.Tuple[NDArray, ...],  # tt_cores:     len=d, elm_shape=C+(r[i], N[i], r[i+1])
+        tt_cores: Annotated[Sequence[NDArray], Spec(len='d', elm_shape='C+(r[i], N[i], r[i+1])')],
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(N[i], N[i])')],  # identities
+    Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], N[i], r[i+1])')],
 ]:
 ```
 
@@ -875,7 +875,7 @@ gives the coordinate supercore shapes.
 
 ## See also
 
-- [How to read T3Toolbox signatures](../reading_signatures.md): the shape comments in full.
+- [How to read T3Toolbox signatures](../reading_signatures.md): the notation in full.
 - [How do I create a Tucker tensor train, read it back, and save it?](create.md)
 - [How do I move between tensor trains and Tucker tensor trains, or port code from another tensor-train library?](tensor_trains.md): core layouts
   in other libraries.

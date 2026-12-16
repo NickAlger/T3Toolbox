@@ -131,9 +131,9 @@ Backend modules follow the family-prefix grammar (``t3_`` ragged tensor, ``ut3_`
   :py:mod:`~t3toolbox.backend.base.linalg`, :py:mod:`~t3toolbox.backend.algebra.ranks`.
 
 .. note::
-	The rendered signatures on the module pages are regenerated from the parsed source, so each
-	function page also shows the **verbatim source signature** -- including the trailing
-	shape-contract comments, which are the real type contract (:doc:`contributor/signature_style`).
+	The rendered signatures show the Python types, and each parameter's description starts with its
+	shapes, the ``Spec`` from its annotation (:doc:`reading_signatures`). A function not yet moved to
+	annotations shows its **verbatim source signature** instead, with the trailing shape comments.
 
 Complete module pages
 ---------------------

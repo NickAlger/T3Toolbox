@@ -1,9 +1,9 @@
-# Signature comments
+# Types in signatures
 
-How to write the trailing `#` comments in a signature. How to read them, with a decode table, is
-the user page [How to read T3Toolbox signatures](../reading_signatures.md). The letters are in
-[Batching and stacking](../batching_and_stacking.md) and the glossary's
-[Symbols](../glossary.md#symbols).
+How to write what a signature says about its arguments and its return, and where each thing goes. How to read
+one is the user page [How to read T3Toolbox signatures](../reading_signatures.md); the language of the patterns,
+and how `match_types` reads them, is [Type patterns](../type_patterns.md). The letters are in
+[Batching and stacking](../batching_and_stacking.md) and the glossary's [Symbols](../glossary.md#symbols).
 
 ## The reader
 
@@ -13,91 +13,159 @@ to it.
 
 ## The goal
 
-In array code Python's annotations say little: nearly everything is an `NDArray` or a sequence of
-them. The reader needs the type in the mathematical sense: what kind of object this is. **The
-trailing comment carries the part of the type that the annotation cannot.**
+In array code Python's types say little: nearly everything is an array or a sequence of them. The reader needs
+the type in the mathematical sense: what kind of object this is. **Python's type says what Python can express, and
+a `Spec` beside it, in an `Annotated`, says the rest.** The function's first statement,
+`s = match_types(f, locals())`, reads the annotations and checks each call against them, so the types stay true,
+and the body takes its sizes from `s` (`s['d']`, `s['C']`) and does not read shapes or check them itself.
 
-What that part is depends on the object, and it has grown with the library:
-
-| A comment can say | For example |
-|---|---|
-| the shape, with its batch blocks | `shape=W+C+(Ni,)` |
-| the length of a sequence | `len=d+1` |
-| which axes are jet axes | `F+W+(Ni,)`, with `F=tuple(n+1 for n in order)` |
-| the space the object lives in, primal or dual | `P⊗V_i*`, `X*` |
-| which part of a plain tuple this is | `(tucker_cores, tt_cores)` |
-| that an array is host numpy, or has a dtype | `HOST bool` |
-| a range | `0 <= shift <= n_slots` |
-
-These are examples, not a limit. When the library gains a new kind of structure, ask the question
-the comment answers: **what is this?** If the new information answers it, it belongs.
+| What | Where | For example |
+|---|---|---|
+| the container: an array, a sequence of arrays, either, a tuple of parts, a class | the Python type | `Sequence[NDArray]`, `NDArray`, `RaggedOrUniform`, `Tuple[...]`, `'TuckerTensorTrain'` |
+| the alternatives Python can name | the Python type | `None`, `Literal['ones']`, `int` in a `Union` |
+| the shape with its blocks, a length, the integers that are sizes | the `Spec` | `shape='W+C+(N[i],)'`, `len='d+1'`, `value='(r[0],...,r[d])'` |
+| which axes are jet axes, the space, primal or dual | the `Spec` | `elm_shape='F+W+(N[i],)'`, `space='P⊗V_i*'` |
+| the name of a part | the `Spec` | `name='down'` |
+| a host numpy array, a dtype kind | the `Spec` | `tags='HOST bool'` |
+| words about the argument, a remark on the letters, a condition that ties arguments together | a trailing `#` comment | `# for numerical stability`, `# None or a vector needs ry[0] = rx[0]` |
+| what the function does with it, how a default behaves, why it exists | the docstring | |
 
 ## Aims
 
 Most important first.
 
-- **Say what the thing is.** What the function does with it, how a default behaves and why the
-  argument exists are the docstring's to say. A comment that describes behaviour is a second copy
-  of the docstring, and the two drift apart.
-- **Readable at a glance.** One argument per line and one return element per line, with names,
-  annotations and comments each in a column, so the signature reads as a table.
-- **Nothing said twice.** What Python can express goes in the annotation, where tools can read it.
-  The comment carries the rest. When the name and the annotation already answer the question, no
-  comment is needed, so a comment's presence tells the reader there is more to know.
-- **One vocabulary.** The same letters as the suffixes on local variables (`mu_WCa`) and the
-  `contract` strings, and the same symbols as the glossary.
+- **Say what the thing is.** What the function does with it is the docstring's to say. A comment that describes
+  behaviour is a second copy of the docstring, and the two drift apart.
+- **Spelled out, every time**, a frame's four stores included: the reader should not have to look a name up. A
+  class is the exception: it states its types once, on its fields (below).
+- **All that can be stated.** A file states every type it can when it is converted, also on parameters and returns
+  that never had a comment, where the code or the docstring says what they are: a return of two tuples of ranks is
+  `len='d'` and `len='d+1'`, or better their values.
+- **Readable at a glance.** The signature reads as a table where it can (Layout).
+- **Nothing said twice.** What the Python type says is not repeated in the `Spec`: no `None`, no quoted strings, no
+  word for the form.
+- **One vocabulary.** The same letters as the suffixes on local variables (`mu_WCa`) and the `contract` strings,
+  and the same symbols as the glossary.
 - **Within reason.** The spirit matters more than the letter.
+
+## Layout
+
+- **A table where you can have one.** An argument stays on one line where it fits, about 125 characters with its
+  comment. Lines directly under one another are aligned as a table: the annotations start two spaces after the
+  longest `name:`, and the comments in a column of their own.
+- **A clean block where you cannot.** An argument that does not fit is broken at its first bracket, the closing
+  bracket on a line of its own; inside, as much as possible stays on one line, and a longer one breaks again at the
+  next natural place. Nothing is aligned with or across a broken argument or a blank line: an argument alone has one
+  space after its colon.
+- **An object's parts**, one per line, are a table of their own: names, types and `Spec`s lined up.
+- **Names.** `from typing import Annotated, Literal, Optional, Sequence, Tuple, Union` at the top of the file, and
+  the bare names, without `typ.` and without an alias, which a type checker cannot see through. A converted file
+  does not use `from __future__ import annotations`, which would hide a misspelled field until the first call.
+- **The call comes first**, after the docstring. A conversion of an argument (`sharing = tuple(sharing)`) follows it.
+
+`tools/check_signature_columns.py FILE` reports columns that are not straight. It says nothing about what a line
+holds.
+
+## Objects
+
+- **A class states its types once, on its fields**:
+  `tucker_cores: Annotated[Tuple[NDArray, ...], Spec(len='d', elm_shape='C+(n[i], N[i])')]`.
+- **`self` carries nothing**: its letters are those of its class's fields.
+- **A bare class name** as a parameter, `other: 'TuckerTensorTrain'`, has the class's own letters, so the same
+  sizes as `self`.
+- **An object whose letters differ** has them written out beside the class name, one `Spec` for each field, by name
+  (`TuckerTensorTrain.inner` below).
+- **In a return**, the class's name alone says the class and nothing of its sizes: a sum's ranks and an SVD's are
+  their own.
 
 ## Examples
 
-Shapes and lengths (`backend/algebra/tt_operations.py`):
+Two chains, ragged or uniform, and a boundary (`backend/algebra/tt_operations.py`). Two tables, separated by a
+blank line:
 
 ```python
 def tt_zipper_left_to_right(
-        coresA:     typ.Sequence[NDArray],  # len=d, elm_shape=stack_shape+(rAi, ni, rA(i+1))
-        coresB:     typ.Sequence[NDArray],  # len=d, elm_shape=stack_shape+(rBi, ni, rB(i+1))
-) -> typ.Tuple[NDArray, ...]:  # zipper matrices, len=d+1, elm_shape=stack_shape+(rAi, rBi)
+        coresA:  Annotated[RaggedOrUniform, Spec(len='d', elm_shape='K+C+(rA[i], n[i], rA[i+1])')],
+        coresB:  Annotated[RaggedOrUniform, Spec(len='d', elm_shape='C+(rB[i], n[i], rB[i+1])')],
+
+        left_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,)')]] = 'ones',
+        start:          Optional[Annotated[NDArray, Spec(shape='K+C+(rA[0], rB[0])')]] = None,
+) -> Annotated[Tuple[NDArray, ...], Spec(len='d+1', elm_shape='K+C+(rA[i], rB[i])')]:
 ```
 
-Spaces and jet axes (`backend/sampling/probing.py`). The result is in the dual of `V_i`; `F` is
-the block of jet axes; the first comment was too long for its line and continues below itself:
+Integers that are sizes, and a return of named parts (`backend/algebra/t3_constructors.py`). The comment on
+`use_jax` is words, not a type:
 
 ```python
-def t3_probe(
-        x:                 typ.Tuple,                    # the point: X, (tucker_cores, tt_cores), elm_shapes
-                                                         #   C+(nDi,Ni), C+(ri,nDi,r(i+1))
-        ww:                typ.Sequence[NDArray],        # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
-        order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
-) -> typ.Tuple[NDArray, ...]:               # z: P⊗V_i*, len=d, elm_shape=F+W+C+(Ni,)
+def t3_zeros(
+        shape:         Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+        tucker_ranks:  Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],
+        tt_ranks:      Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],
+        stack_shape:   Annotated[Sequence[int], Spec(value='C')] = (),
+
+        use_jax: bool = False,  # constructor: no array inputs, so the flag chooses the output type
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+]:
 ```
 
-Scalars, in groups (from `TuckerTensorTrain.t3m`). The annotations differ a lot in length, so a
-blank line separates groups and each group has its own comment column:
+Objects, and broken arguments (`TuckerTensorTrain.inner`). `self` is unannotated; `other` is a T3 with ranks of
+its own, or a dense array; a condition that ties the boundaries to `other` is a comment:
 
 ```python
-            max_tucker_ranks:   typ.Union[int, Sequence[int], None] = None,  # scalar (caps all) or len=d
-            max_tt_ranks:       typ.Union[int, Sequence[int], None] = None,  # scalar (caps all) or len=d+1
+    def inner(
+            self,
+            other: Union[
+                Annotated[
+                    'TuckerTensorTrain',
+                    Spec(name='tucker_cores', len='d', elm_shape='C+(n_other[i], N[i])'),
+                    Spec(name='tt_cores',     len='d', elm_shape='C+(r_other[i], n_other[i], r_other[i+1])')
+                ],
+                Annotated[NDArray, Spec(shape='C+[(r[0],)]+(N[0],...,N[d-1])+[(r[d],)]')]
+            ],
+            use_orthogonalization: bool = True,  # for numerical stability
 
-            rtol:               typ.Optional[float] = None,  # requires unstacked
-            atol:               typ.Optional[float] = None,  # requires unstacked
+            left_boundary: Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]
+            ] = 'ones',  # None or a vector needs other's leg of size r[0]
+            right_boundary: Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]
+            ] = 'ones',  # None or a vector needs other's leg of size r[d]
+    ) -> Annotated[NDArray, Spec(shape='C')]:
+```
+
+Spaces and jet axes (`TuckerTensorTrain.apply`). The input jets are in `P⊗V_i`; `F` is the block of jet axes of the
+result, and the comment on `order` says how it follows from it:
+
+```python
+    def apply(
+            self,
+            ww: Annotated[Sequence[NDArray], Spec(space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')],  # input jets
+
+            order: Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
+            ...
+    ) -> Annotated[NDArray, Spec(name='z', space='P', shape='F+W+C+[(r[0],)]+[(r[d],)]')]:
 ```
 
 ## Judgement calls
 
-- **Where the comment column goes.** One column for the whole signature is the usual choice. When
-  it would leave some comments far from their lines, group the arguments with blank lines and
-  align within each group, as in `t3m`. The test is the eye.
-- **Words beside symbols.** A word that says what the thing is ("the point", "zipper matrices")
-  helps. A phrase that says what it is for goes in the docstring.
-- **A condition that ties arguments together.** `# requires unstacked` on `t3m`'s `rtol` is less
-  about what `rtol` is than about the call as a whole: giving a tolerance changes what the operands
-  may be. A strict reading would send it to the docstring. It stays, because it changes what the
-  reader may pass, and the signature is where they look.
-- **Flags.** A flag usually needs no comment. If it changes the shape of what is returned, the
-  return's comment can show that: `[W]` is a block present for some settings.
-- **Small things.** An obvious scalar, a closure inside a `map`, or a `contract` call whose string
-  already states the shapes needs nothing more.
-- **Other signatures.** A change touches the signatures it needs to. Restyling others is work of
-  its own.
-- **Keeping them true.** No tool checks the comments, so when a shape changes, the comment changes
-  with it.
+- **Words beside symbols.** A short `name` that says what the thing is (`'z'`, `'gauged H'`) helps, and refusals use
+  it. A phrase that says what it is for goes in the docstring.
+- **A condition that ties arguments together** is less about what one argument is than about the call. It stays
+  beside the argument as a comment where it changes what the reader may pass (`inner`'s boundaries above), and a
+  `Spec` cannot hold it.
+- **Flags.** A flag usually needs no comment. If it changes the shape of what is returned, the return's `Spec` can
+  show it with a guarded term, `[W if not sum_over_samples]`: the block is present as the flag says.
+- **What has no stated type**, because the language cannot say it: a tree of objects, a sequence of objects each
+  with letters of its own, an axis argument. The Python type stands alone there.
+- **Small things.** An obvious scalar, a closure inside a `map`, or a `contract` call whose string already states
+  the shapes needs nothing more.
+- **Other signatures.** A change touches the signatures it needs to. Restyling others is work of its own.
+
+## Files not yet converted
+
+Some files still state these types in a trailing `#` comment after the Python type: the same language, written as
+one string, `name: space, tags, body; note` (see [Signatures with
+comments](../reading_signatures.md#signatures-with-comments)). Such a signature keeps its comments in one column,
+and a change to it keeps them true by hand.

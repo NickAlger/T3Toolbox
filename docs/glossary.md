@@ -766,7 +766,7 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **`HISTORICAL`** (`tests/test_contractions_interpreter.py`). The frozen table giving, for every library `contract`
   string, which `len_*` supplement it requires; a new string must be added by hand.
   [The evidence structure](contributor/contractions_internals.md#9-the-evidence-structure-and-the-one-maintenance-duty)
-- **HOST tag** (`HOST bool, static`). A shape-comment tag: the array must be host numpy, never jax or traced, because
+- **HOST tag** (`tags='HOST bool'`; `HOST bool, static` in a comment). A tag of a type pattern: the array must be host numpy, never jax or traced, because
   it is static structure (the masks). [The decode table](reading_signatures.md#the-decode-table)
 - **import-graph test** (`tests/test_import_graph.py`). Checks that the backend import graph is acyclic and that
   `backend/optimization/optimizers.py` imports only `common`, `regularization` and `corewise`.
@@ -816,8 +816,11 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **semantic markers** (`corewise`, `numerically_`, `_trs`, `_hessian`, `_tangent`, `_from_sweep`, `lift`). Name parts
   that separate same-looking near-twins with different math; `corewise` and `numerically_` are rename-invariant.
   [Semantic markers](naming_conventions.md#semantic-markers-load-bearing--you-can-trust-them)
-- **shape comment** (`# len=d, elm_shape=…`, `shape=`). The trailing comment on each signature line, stating what
-  Python types cannot: shapes, lengths, constraints. [Reading signatures](reading_signatures.md)
+- **shape comment** (`# len=d, elm_shape=…`, `shape=`). The trailing comment on a signature line, stating what
+  Python types cannot, in a file not yet moved to `Spec`.
+  [Signatures with comments](reading_signatures.md#signatures-with-comments)
+- **`Spec`** (`Annotated[NDArray, Spec(shape='C+(a,)')]`). What an argument is beyond its Python type (shape,
+  lengths, space, tags), beside it in a signature; `match_types` reads it. [Reading signatures](reading_signatures.md)
 - **stack matrix**. The standard parametrization of uniform tests: no stack, `C`, `K`, `K + C`, forced padding,
   multi-axis stacks, varying rank across `C`. [The stack matrix](contributor/testing_strategy.md#the-stack-matrix)
 - **structural vs numerical**. Structural problems (shapes, ranks, masks, options) always raise, in both modes and
@@ -842,7 +845,7 @@ different pages are collected at the end, in [Symbols](#symbols).
 
 ## Symbols
 
-Uppercase `C`, `W`, `K` are reserved for the batch blocks in shape comments and contraction strings, `P` for the
+Uppercase `C`, `W`, `K` are reserved for the batch blocks in signatures and contraction strings, `P` for the
 jet axes and `Q` for the dual-jet axes; lowercase letters are single axes. `J` is the Jacobian only. A frame's stores
 are written `D`, `U`, `L`, `R` (down, up, left, right), with widths `nD` (the down store's: the Tucker factor's
 rows), `nU` (the up store's: the up core's mode leg), `rL` and `rR`; a T3's own cores are `B` (Tucker) and `G` (TT).
