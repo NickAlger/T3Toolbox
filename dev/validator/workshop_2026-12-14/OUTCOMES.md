@@ -497,3 +497,24 @@ it, don't try to align over a broken block." His example, the width being "a jud
                     None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
                 ] = 'ones',
         ) -> Annotated[NDArray, Spec(name='z', space='P', shape='F+W+C+[(r[0],)]+[(r[d],)]')]:
+
+## While skimming `tucker_tensor_train.py` (2026-12-16, morning)
+
+**1. Objects that go in and come out should say their shapes and ranks too.** Annotating the frontend class "is not strictly
+necessary from a safety point of view, but it could be useful as a means of communicating to the user of the code what
+constraints their inputs need to satisfy, and what the function ensures": that in `concatenate` the first rank of the next
+matches the last of the one before; that in addition "the ranks add, and that the boundary ranks of the result are not
+squashed". "It also serves as a contract defining the function going forward, so changes to the backend don't silently update
+the frontend." His example: `unscale_modes`' trailing comment, "the same structure", "is the sort of thing that the annotations
+are made for". He asks whether it is easy; "if it is difficult then we will have to weigh it".
+  - Tried (2026-12-16): the result of `x + y`, with new letters for its ranks, fits; "the same structure" holds for
+    `unscale_modes`, `x * 2`, `-x` and is found false for `x + y` and `reverse`. A rank that is a sum cannot be written: the
+    language has no arithmetic. Proposed to him: (a) a bare class name in a return means the class's letters, as in a parameter
+    (this would reverse the orchestrator's call of the night); (b) anything else is written out; (c) `+` and `*` between sizes,
+    in returns only. The suite's test mode checks returns.
+
+**2. One source of truth for a class's types.** `validate` reads `T3.body.patterns` while the methods read the class slots. "My lean
+is to make the class slot annotations the source of truth for the frontend and use it throughout, e.g., in validate, and keep
+the T3.body.patterns as the source of truth for the backend."
+
+**3.** He needs his computer from 10:00 (Central) on 2026-12-16: pause before that.
