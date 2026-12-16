@@ -464,3 +464,36 @@ trial merged into `matcher-arc`, its copy and branch deleted (done); `tv_operati
 final form, for him to read before the script converts the rest. "We are very far away from merging into main even after
 this arc completes; graded messages still contains much work to be done."
 Left for B6: `packing.form_of` returns the word `'packed'` (29 uses of the string in the library).
+
+## His first look at `tucker_tensor_train.py` in the new form (2026-12-15, night): "Overall looking good"
+
+**1. Types still unstated.** "Some functions like get_minimal_ranks have some implicit type information which could be
+helpful to annotate. In this case, the tucker ranks have len=d, and the tt ranks have len d+1. There were at least a couple
+like this. Perhaps a more thorough vetting of the annotations is intended for a later pass". (Claude's call: no later
+pass; a file states all it can when it is converted.)
+
+**2. `sharing = tuple(sharing)` before the matcher**: "I assume this is intentional? Just want to double check since it
+changes locals." (It was: the parser refused an array of labels. The parser is to accept it, and the call to come first.)
+
+**3. Line splitting, restated; this replaces the stricter reading of his earlier examples.** "The idea is that we try to
+keep things on the same line as much as possible. And then only if we cannot, break out a little block with line breaks.
+Within that block we try to keep things on one line as much as possible. Basically, the more things are on one line, the more
+easy it is for me to read things as a table. But once a line gets too long we are forced to break it, and so we break it
+cleanly into a new block. Also, the annotations before a break do not need to be aligned with each other." "Maybe think of
+it like this: a vertically contiguous table-like aligned block is a big win, so take it when you can get it. If you can't get
+it, don't try to align over a broken block." His example, the width being "a judgement call" (the `ww` line, 119 characters,
+"looks ok"; the two boundaries on one line, 135, "are a bit long"):
+
+        def apply(
+                self,
+                ww: Annotated[Sequence[NDArray], Spec(space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')], # input jets
+
+                order: Tuple[int, ...] = (), # the jet shape; F=tuple(n+1 for n in order)
+
+                left_boundary: Union[
+                    None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+                ] = 'ones',
+                right_boundary: Union[
+                    None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+                ] = 'ones',
+        ) -> Annotated[NDArray, Spec(name='z', space='P', shape='F+W+C+[(r[0],)]+[(r[d],)]')]:

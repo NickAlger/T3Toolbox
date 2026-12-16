@@ -27,7 +27,7 @@ import t3toolbox.backend.sampling.packing as packing
 import t3toolbox.backend.sampling.probing as probing
 import t3toolbox.backend.algebra.algebra_types as A
 import t3toolbox.backend.sampling.sampling_types as S
-from t3toolbox.backend.base.type_patterns import match_types, TypePattern
+from t3toolbox.backend.base.type_patterns import match_types, signature_patterns, TypePattern
 
 N, n, r, C, K = (10, 11, 12), (3, 4, 5), (2, 7, 6, 3), (8,), (9,)      # every size different
 OPEN = dict(left_boundary=None, right_boundary=None)
@@ -89,6 +89,13 @@ class TestRaggedObjects(_Objects):
         z = t3.TuckerTensorTrain.randn((10, 11, 13), (2, 3, 4), (1, 5, 4, 1), stack_shape=C)
         self.refused(ValueError, r'y.tucker_cores\[2\] and x.tucker_cores\[2\] disagree on N\[2\]',
                      x=(self.x.data, A.T3.renamed(n='nx', r='rx')), y=(z.data, A.T3.renamed(n='ny', r='ry')))
+
+    def test_the_classes_state_the_named_patterns_on_their_fields(self):
+        patterns = signature_patterns(t3.TuckerTensorTrain.inner)
+        self.assertIs(patterns['self'], A.T3)
+        self.assertIs(patterns['other'].body.members[0], A.T3.renamed(n='n_other', r='r_other'))
+        self.assertIs(signature_patterns(t3.T3Weights.allclose)['self'], A.T3_WEIGHTS)
+        self.assertIs(signature_patterns(t3.t3_absorb_weights)['weights'], A.T3_WEIGHTS.renamed(C='S'))
 
     def test_tt_chain_in_both_forms(self):
         s = match_types('f', cores=(self.x.tt_cores, A.TT_CHAIN))

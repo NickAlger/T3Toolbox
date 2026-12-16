@@ -69,3 +69,28 @@ fields also show their types.
 
 What you built, in a page: the decisions you took; every signature you found hard to write and how it reads now; what the form
 could not say; behaviour differences, if any; what the script for the other files needs to know; file sizes before and after.
+
+# Step B, second round (2026-12-15, night)
+
+The first round is built, checked and committed. The maintainer has read part of `tucker_tensor_train.py`: "Overall
+looking good", with three points (OUTCOMES, "His first look"; `ANNOTATED_DESIGN.md`, last section, items 1, 7 and 8). In the
+same two files:
+
+1. **Line style**, item 1 of the design. Go signature by signature: what fits in about 125 characters goes back on one line;
+   contiguous one-line arguments are a table; no alignment with or across a broken argument.
+2. **Types still unstated.** `python dev/validator/annotated_missing.py FILE` lists 40 or so candidates in
+   `tucker_tensor_train.py` and a dozen in `tv_operations.py`. State each from what the code does (read it, and check the
+   claim on a call), e.g. the returns of `get_minimal_ranks`, `minimal_ranks`, `data`, `ranks`, `stack_shape`, `to_vector`. A return has
+   letters of its own where its sizes are new. Leave what the language cannot say or where a type would say nothing (`save`'s
+   `file`), and list those in the report. A parameter that becomes stated in a function that parses is then also checked: if
+   that refuses something accepted today, say so.
+3. **The call first.** A pattern of `len` alone ("a sequence of which only the length is stated") accepts any ordered
+   collection with a length (a tuple, a list, a string, a range, an array of one axis or more), not a set nor a generator. Then
+   the nine `sharing = tuple(sharing)` follow the call, and their entries in `WITHOUT` go. A generator or a set of labels, taken
+   today, is then refused: right, the annotation says `Sequence`, and a set has no order.
+4. **`max_tucker_ranks: Union[int, Sequence[int], None]`** and its kin: if a small addition (about 20 lines) lets a bare `int`
+   stand beside a pattern in a `Union`, so that `Union[None, int, Annotated[Sequence[Optional[int]], Spec(len='d')]]` states it, do
+   it; if it wants more, leave the words and report what it would take.
+5. `TuckerTensorTrain.inner`'s docstring gives `other` as `TuckerTensorTrain` only: it is `TuckerTensorTrain or NDArray`.
+
+Checks as in the first round, in the foreground, the tests nearest to the change; the orchestrator runs the whole suite again.

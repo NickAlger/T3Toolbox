@@ -70,11 +70,12 @@ autoapi_options = [
 html_theme = 'pydata_sphinx_theme'
 
 # -- Verbatim source signatures ----------------------------------------------
-# The trailing `#` shape comments in signatures ARE the type contract in this codebase
+# A signature not yet moved to annotations states its types in trailing `#` shape comments
 # (docs/contributor/signature_style.md) -- but autoapi regenerates signatures from the parsed AST, where
 # comments no longer exist. So the function/method templates (docs/_templates/autoapi/) call the
 # `verbatim_signature` filter below to pull each object's signature -- comments, alignment and
-# all -- straight out of the source file, and render it as a literal code block on the page.
+# all -- straight out of the source file, and render it as a literal code block on the page. A signature
+# whose annotations carry Specs is not shown so: see "Types from the annotations" below.
 
 
 @functools.lru_cache(maxsize=None)
@@ -118,7 +119,8 @@ def verbatim_signature(obj):
                     return ''
                 end = node.body[0].lineno - 1 if node.body else node.end_lineno
                 end = max(end, node.lineno)  # one-line defs
-                return textwrap.dedent('\n'.join(lines[node.lineno - 1: end])).rstrip()
+                text = textwrap.dedent('\n'.join(lines[node.lineno - 1: end])).rstrip()
+                return '' if 'Spec(' in text else text    # its types are in its parameters' descriptions
         return ''
     except Exception:
         return ''
@@ -192,26 +194,124 @@ class _ObjectModuleContext(SphinxPostTransform):
                         ref['py:class'] = clsname
 
 
-# The list of parameters under a signature shows the Python types alone. The Specs beside them in an annotation
-# (docs/type_patterns.md) are in the source of the signature, shown verbatim above the list; here they would make it a
-# wall of text, and sphinx would look for links to the letters in them.
+# -- Types from the annotations -------------------------------------------------
+# A signature states its types in its annotations, Annotated[<Python type>, Spec(...)] (docs/type_patterns.md). The
+# page shows the Python type where sphinx shows a type (the signature, a parameter's type, an attribute's), and each
+# Spec, spelled as the language writes it, at the head of the description of its parameter, return or attribute.
+# A function whose annotations carry Specs is not shown verbatim. Sphinx sees no Spec, so it looks for no links in one.
+def _spec(call):
+    """'name: space, tags, body' for one Spec(...) call: the language's spelling (name, space and tags if given)."""
+    fields = {keyword.arg: ast.literal_eval(keyword.value) for keyword in call.keywords}
+    body = ', '.join('%s=%s' % (k, fields[k]) for k in ('shape', 'len', 'elm_shape', 'value', 'elm_value') if k in fields)
+    return ('%s: ' % fields['name'] if 'name' in fields else '') + ', '.join(
+        field for field in (fields.get('space'), fields.get('tags'), body) if field)
+
+
 class _WithoutSpecs(ast.NodeTransformer):
+    """Annotated[T, Spec(...), ...] -> T, the Specs kept in the order they are written."""
+    def __init__(self):
+        self.specs = []
+
     def visit_Subscript(self, node):
-        self.generic_visit(node)
-        return node.slice.elts[0] if getattr(node.value, 'id', None) == 'Annotated' else node
+        if getattr(node.value, 'id', None) == 'Annotated':
+            self.specs += [_spec(spec) for spec in node.slice.elts[1:] if isinstance(spec, ast.Call)]
+            node = node.slice.elts[0]
+        elif getattr(node.value, 'id', None) == 'Union':
+            return self._union(node)
+        return self.generic_visit(node)
+
+    def _union(self, node):
+        """Where several alternatives have Specs, each Spec says whose it is: 'NDArray: shape=C'; 'T3Weights.tt_weights: ...'."""
+        found, types = [], []
+        for member in node.slice.elts:
+            self.specs, before = [], self.specs
+            types.append(self.visit(member))
+            found.append(self.specs)
+            self.specs = before
+        several = sum(map(bool, found)) > 1
+        for python_type, specs in zip(types, found):
+            whose = python_type.value if isinstance(python_type, ast.Constant) else ast.unparse(python_type)
+            self.specs += ['%s%s%s' % (whose, '.' if len(specs) > 1 else ': ', spec) for spec in specs] if several else specs
+        node.slice.elts = types
+        return node
 
 
-def _parameters_without_specs(app, env, docnames):
-    for annotations in getattr(env, 'autoapi_annotations', {}).values():
-        for name, text in annotations.items():
-            if 'Annotated[' in (text or ''):
-                annotations[name] = ast.unparse(_WithoutSpecs().visit(ast.parse(text, mode='eval')))
+def _types(text):
+    """(the Python type, the Specs) of an annotation written as text."""
+    if 'Spec(' not in (text or ''):
+        return text, []
+    reader = _WithoutSpecs()
+    return ast.unparse(reader.visit(ast.parse(text, mode='eval'))), reader.specs
+
+
+def _python_types(text):
+    """A signature's arguments, or one annotation, with the Python types alone."""
+    if 'Spec(' not in (text or ''):
+        return text
+    try:
+        return _types(text)[0]                       # one annotation
+    except SyntaxError:                              # the arguments of a signature
+        function = ast.parse('def f(%s): pass' % text).body[0]
+    for argument in ast.walk(function.args):
+        if isinstance(argument, ast.arg) and argument.annotation is not None:
+            argument.annotation = _WithoutSpecs().visit(argument.annotation)
+    return ast.unparse(function.args)
+
+
+def _spec_nodes(specs):
+    """One Spec as a literal; several (the parts of an object) as a list of them."""
+    from docutils import nodes
+    if len(specs) == 1:
+        return [nodes.paragraph('', '', nodes.literal(text=specs[0]))]
+    return [nodes.bullet_list('', *[nodes.list_item('', nodes.paragraph('', '', nodes.literal(text=spec)))
+                                    for spec in specs])]
+
+
+def _record_specs(app, env, docnames):
+    """Before reading: each Spec of each function's annotations kept aside, and the Python types left to sphinx."""
+    env.t3toolbox_specs = {}
+    for name, annotations in getattr(env, 'autoapi_annotations', {}).items():
+        for argument, text in annotations.items():
+            annotations[argument], specs = _types(text)
+            if specs:
+                env.t3toolbox_specs[name, argument] = specs
+
+
+def _write_specs(app, domain, objtype, contentnode):
+    """Each recorded Spec at the head of its parameter's or return's description (after autodoc adds the fields)."""
+    from docutils import nodes
+    signature = contentnode.parent[0]
+    name = '.'.join(part for part in (signature.get('module'), signature.get('fullname')) if part)
+    specs = {argument: found for (owner, argument), found in getattr(app.env, 't3toolbox_specs', {}).items()
+             if owner == name}
+    for field_list in [n for n in contentnode if isinstance(n, nodes.field_list)][:1]:
+        bodies = {field[0].astext(): field[1] for field in field_list}
+        for argument, found in specs.items():
+            title = 'returns' if argument == 'return' else 'param ' + argument
+            if title not in bodies:
+                field_list += nodes.field('', nodes.field_name('', title), nodes.field_body())
+                bodies[title] = field_list[-1][1]
+            body = bodies[title]
+            if len(body) and isinstance(body[0], nodes.paragraph) and not body[0].astext().strip():
+                del body[0]                              # autodoc's empty description
+            body[0:0] = _spec_nodes(found)               # alone in the body, one Spec reads inline after the type
+
+
+def _attribute_specs(app, what, name, obj, skip, options):
+    """An attribute (a dataclass field) or a property: its Python type in :type:, its Specs before its docstring."""
+    if what in ('attribute', 'property', 'data') and 'Spec(' in (getattr(obj, 'annotation', None) or ''):
+        obj.annotation, specs = _types(obj.annotation)
+        lines = ['``%s``' % specs[0]] if len(specs) == 1 else ['- ``%s``' % spec for spec in specs]
+        obj.docstring = '\n'.join(lines) + '\n\n' + (obj.docstring or '')
+    return None
 
 
 def setup(app):
+    app.connect('autoapi-skip-member', _attribute_specs)
     app.connect('autoapi-skip-member', _skip_duplicate_bindings)
     app.add_post_transform(_ObjectModuleContext)
-    app.connect('env-before-read-docs', _parameters_without_specs)
+    app.connect('env-before-read-docs', _record_specs)
+    app.connect('object-description-transform', _write_specs, priority=600)
 
 
 def autoapi_prepare_jinja_env(jinja_env):
@@ -223,3 +323,4 @@ def autoapi_prepare_jinja_env(jinja_env):
 
     jinja_env.filters["class_method_format"] = get_class_and_method
     jinja_env.filters["verbatim_signature"] = verbatim_signature
+    jinja_env.filters["python_types"] = _python_types

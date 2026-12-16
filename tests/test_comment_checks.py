@@ -505,6 +505,15 @@ class TestCallsOnAnnotations(unittest.TestCase):
         't3toolbox.backend.algebra.tv_operations:tv_gauge_residual scale: may be an array, and has no pattern':
             "any array that numpy broadcasts to the stack K+C: the language states no broadcasting of a shorter shape; "
             'checked in the body',
+        **{'t3toolbox.tucker_tensor_train:%s: the call is not the first statement' % function:
+            'the labels of sharing are made a tuple first: any sequence of labels is accepted, an array too'
+           for function in ('TuckerTensorTrain.get_minimal_ranks', 'TuckerTensorTrain.oversampled_ranks',
+                            'TuckerTensorTrain.has_shared_tucker_factors', 'TuckerTensorTrain.resize',
+                            'TuckerTensorTrain.t3svd', 'TuckerTensorTrain.share', 'TuckerTensorTrain.continuation_ranks',
+                            'TuckerTensorTrain.rank_adjustment_sweep', 'T3Weights.has_shared_tucker_weights')},
+        **{'t3toolbox.tucker_tensor_train:TuckerTensorTrain.%s: the call is not the first statement' % function:
+            'an operand of the other layer is refused first, by a message that says how to convert it'
+           for function in ('allclose', 't3m', 'inner')},
     }
 
     def test_the_records(self):

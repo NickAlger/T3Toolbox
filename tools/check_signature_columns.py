@@ -9,7 +9,8 @@ whatever the author made: a run of lines with no blank line in it (the arguments
 tables). The lines inside a type that spans several lines are a block of their own, apart from the arguments
 around them. It checks two things and nothing else:
 
-- every argument's annotation starts in the same column, across the whole signature;
+- every argument's annotation starts in the same column, across the whole signature, but for a type that spans
+  several lines (an object written part by part), whose table is inside it;
 - within a block, every trailing comment starts in the same column.
 
 So splitting a long signature into blocks to keep the comments on the page is the author's call, and the script
@@ -86,8 +87,8 @@ def check(path, only_changed):
             if line.lstrip().startswith(')') and depth == base:      # `) -> ...:` ends the arguments' table
                 run += 1
             match = ARGUMENT.match(line)
-            if match and depth == base:
-                annotation[number] = match.end()
+            if match and depth == base and depths.get(number + 1, base) == base:   # a type that spans lines starts
+                annotation[number] = match.end()                                   #   where its author put it
             if number in comments and line[:comments[number]].strip():          # a trailing comment, not a
                 table[run, depth].append(number)                                #   comment-only line
         blocks = list(table.values())

@@ -115,8 +115,12 @@ test mode passed, 487 findings all listed. What it settled or turned up:
 The maintainer read the trial file and wants the form "on the whole library". His words and code examples are in
 `workshop_2026-12-14/OUTCOMES.md`, "The trial is read". To apply, on the trial first:
 
-1. **Splitting long lines**: at the initial bracket, the closing bracket on a line of its own; then, if still long, one
-   element per line. For a `Union` and for an `Annotated` alike. Never a continuation aligned under an inner bracket.
+1. **Lines: a table where you can have one, a clean block where you cannot** (his restatement, OUTCOMES, "His first look").
+   One argument on one line where it fits, up to about 125 characters (119 "looks ok", 135 is "a bit long"; the usual
+   pair of boundaries is 121). Lines directly under one another are aligned as a table: names, annotations, comments. An
+   argument that does not fit is broken at the initial bracket, its closing bracket on a line of its own, and inside the block
+   as much as possible stays on one line. Nothing is aligned with, or across, a broken argument or a blank line: one
+   space after the colon there.
 2. **`note` leaves `Spec`**: a remark on the letters is a trailing comment or goes in the docstring.
 3. **Names of returned parts** are short (`'gauged H'`).
 4. **Docs** (tentative, for the rest of this arc): the docs build writes each parameter's shapes into the API page's
@@ -125,3 +129,18 @@ The maintainer read the trial file and wants the form "on the whole library". Hi
 6. **Objects** (settled; examples in OUTCOMES, "Objects, boundaries, the docs"): a class states its types once, on its
    fields; `self` carries nothing; a bare class name means the class's own letters; an object whose letters differ has
    them spelled out beside the class name, one `Spec` for each field. The parser has to learn to read a class.
+7. **A file states all the types it can when it is converted**: also the parameters and returns that never had a
+   comment, where the code or the docstring says what they are (a return of two tuples of ranks is `len='d'` and
+   `len='d+1'`, or better its values). `dev/validator/annotated_missing.py FILE...` lists the candidates.
+8. **The call comes first.** A conversion (`sharing = tuple(sharing)`) follows it.
+
+## Step B, first round: what the other files need to know (2026-12-15)
+
+- The script must keep each argument's **space**: the law tests read it (losing `P⊗V_i` from `ww` broke 24 of them).
+- `x.data` with the class's own letters becomes the bare class name, `self.data` nothing at all. Explicit calls stay where the
+  language cannot tell the alternatives apart (`__add__`, `__mul__`: an array `C` or `C+(N[0],...)`), for a tree of objects
+  (`stack`), and in a constructor's `validate`.
+- **B4d**: a tangent's `frame` is an object inside an object. The pattern nests already; the value has to be unpacked to the same
+  depth, and writing out the letters of a nested field beside its class has no form yet (refused with a clear message).
+- **B6**: `entries` and its kin take nested lists of integers as an index, which the language cannot state (5 findings of test mode).
+- Trailing words ("input jets") were visible on the docs page in the verbatim signature, and are not any more.

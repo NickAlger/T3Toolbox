@@ -51,7 +51,7 @@ import typing as typ
 import numpy as np
 
 import _signature_comments
-from t3toolbox.backend.base.type_patterns import match_types
+from t3toolbox.backend.base.type_patterns import _class_fields, match_types
 
 ENV = 'T3TOOLBOX_TYPE_TEST_MODE'
 MAX_COMBINATIONS = 64
@@ -243,7 +243,7 @@ def _before(spec: _Spec, args, kwargs):
         bound = spec.signature.bind(*args, **kwargs)
     except TypeError as e:
         return ('unbound', str(e))
-    passed = dict(bound.arguments)
+    passed = {name: _fields(value) for name, value in bound.arguments.items()}
     bound.apply_defaults()
     values = bound.arguments
     given = {name: values[name] for name in spec.guards if type(values.get(name)) is bool}
@@ -274,6 +274,13 @@ def _before(spec: _Spec, args, kwargs):
             worst = next((r for r in results if r[0] != 'refused'), results[0])
             _INPUTS[key] = (worst[0], worst[1], [], None)
     return ('bound', key, combos, given, {n: passed[n] for n in used}, kind)
+
+
+def _fields(value):
+    """An object of a class whose fields state their types, as the tuple of those fields its pattern matches (as
+    ``match_types(f, locals())`` takes it); any other value as it is."""
+    fields = () if isinstance(value, type) else _class_fields(type(value))
+    return tuple(getattr(value, name) for name, _ in fields) if fields else value
 
 
 def _speaks_of(comment: _signature_comments.Comment, kind: typ.Optional[str]) -> bool:

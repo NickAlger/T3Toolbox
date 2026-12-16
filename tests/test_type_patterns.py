@@ -12,6 +12,7 @@ names, not the sentences); the cache; the patterns in a signature's annotations 
 ``tests/test_type_patterns_named.py``; ``jit`` and ``vmap`` of a call that states them in ``tests/test_dispatch.py``.
 """
 import copy
+import dataclasses
 import functools
 import gc
 import pickle
@@ -19,7 +20,7 @@ import types
 import typing as typ
 import unittest
 import weakref
-from typing import Annotated
+from typing import Annotated, Union
 
 import numpy as np
 
@@ -1005,7 +1006,7 @@ class TestSpec(unittest.TestCase):
                 (dict(shape='C', value='C'), 'shape and value do not go together'),
                 (dict(shape='C', len='d', elm_shape='C'), 'shape and elm_shape do not go together'),
                 (dict(), 'states no shape'),
-                (dict(name='x', space='X', note='words'), 'states no shape'),
+                (dict(name='x', space='X'), 'states no shape'),
                 (dict(shape='C', tags='uniform'), 'tags is'),                       # the Python type says the form
                 (dict(shape='C', tags='bool int'), 'contradict'),
                 (dict(shape='C', tags='complex'), 'tags is'),
@@ -1030,6 +1031,8 @@ class TestSpec(unittest.TestCase):
             Spec('C+(a,)')
         with self.assertRaisesRegex(TypeError, 'shapes'):
             Spec(shapes='C+(a,)')
+        with self.assertRaisesRegex(TypeError, 'note'):                         # words on the letters are a comment
+            Spec(shape='C+(a,)', note='a is the width')
 
     def test_it_is_plain_data(self):
         spec = Spec(len='d', name='down', elm_shape='C+(n[i],)')
@@ -1076,7 +1079,7 @@ class TestSignaturePatterns(unittest.TestCase):
                    'shape=C | len=d')
 
     def test_an_object(self):
-        V = Annotated[typ.Sequence[Array], Spec(name='V', space='X', len='d', elm_shape='K+C+(n[i],)', note='words')]
+        V = Annotated[typ.Sequence[Array], Spec(name='V', space='X', len='d', elm_shape='K+C+(n[i],)')]
         H = Annotated[typ.Sequence[Array], Spec(name='H', space='X', len='d+1', elm_shape='K+C+(r[i],)')]
         text = '(V, H), lens d, d+1, elm_shapes K+C+(n[i],), K+C+(r[i],)'
         self.check(typ.Tuple[V, H], text)
@@ -1084,8 +1087,8 @@ class TestSignaturePatterns(unittest.TestCase):
         self.check(typ.Tuple[V, Annotated[typ.Sequence[int], Spec(name='shape', value='(n[0],...,n[d-1])')]],
                    tuple_pattern(V='len=d, elm_shape=K+C+(n[i],)', shape='value=(n[0],...,n[d-1])'))
 
-    def test_a_name_a_space_and_a_note_are_for_the_reader(self):
-        self.check(Annotated[Array, Spec(name='z', space='Y*', shape='W+C', note='one number per sample')], 'shape=W+C')
+    def test_a_name_and_a_space_are_for_the_reader(self):
+        self.check(Annotated[Array, Spec(name='z', space='Y*', shape='W+C')], 'shape=W+C')
 
     def test_parameters_without_a_pattern_are_left_out(self):
         def f(a, b: int, c: typ.Optional[str] = None, d: typ.Literal['left', 'right'] = 'left',
@@ -1263,6 +1266,116 @@ class TestACallOnTheAnnotations(unittest.TestCase):
                 call()
         with self.assertRaises(KeyError):
             match_types(f, {'y': zeros(2)})
+
+
+@dataclasses.dataclass(frozen=True)
+class Box:
+    """An object whose fields state their types: its parts are cores and weights, not label."""
+    cores:    Annotated[typ.Tuple[Array, ...], Spec(len='d', elm_shape='C+(n[i], N[i])')]
+    weights:  Annotated[typ.Tuple[Array, ...], Spec(len='d+1', elm_shape='C+(r[i],)')]
+    label:    str = ''
+
+    def pair(
+            self,
+            other:  'Box',
+            scale:  Annotated[Array, Spec(shape='C')],
+    ):
+        return match_types(Box.pair, locals())
+
+
+BOX = 'lens d, d+1, elm_shapes C+(n[i], N[i]), C+(r[i],)'
+
+
+def box(stack, n, N, r, label=''):
+    return Box(tuple(zeros(*stack, a, b) for a, b in zip(n, N)), tuple(zeros(*stack, a) for a in r), label)
+
+
+def spelled_out(
+        a:  'Box',
+        b:  Annotated[
+            'Box',
+            Spec(name='weights', len='d+1', elm_shape='K+(s[i],)'),
+            Spec(name='cores',   len='d',   elm_shape='K+(m[i], N[i])')
+        ],
+):
+    return match_types(spelled_out, locals())
+
+
+def box_or_array(
+        x:  Union[Box, Annotated[Array, Spec(shape='C+(q,)')], None],
+):
+    return match_types(box_or_array, locals())
+
+
+class TestObjects(unittest.TestCase):
+    """An object of a class whose fields state their types: ``self``, the class's name alone (its own letters), the
+    class with its letters written out, and the class beside an array or ``None``."""
+
+    def test_the_pattern_of_an_object_is_that_of_a_tuple_of_its_fields(self):
+        self.assertIs(signature_patterns(Box.pair)['self'], type_pattern('(cores, weights), ' + BOX))
+        self.assertIs(signature_patterns(Box.pair)['other'], signature_patterns(Box.pair)['self'])
+        self.assertIs(signature_patterns(spelled_out)['b'],
+                      type_pattern('(cores, weights), lens d, d+1, elm_shapes K+(m[i], N[i]), K+(s[i],)'))
+        self.assertIs(signature_patterns(box_or_array)['x'],
+                      type_pattern('None | (cores, weights), %s | shape=C+(q,)' % BOX))
+
+    def test_self_and_a_class_name_have_the_letters_of_the_class(self):
+        x = box((7,), (2, 3), (4, 5), (1, 6, 1), label='not a part')
+        s = x.pair(box((7,), (2, 3), (4, 5), (1, 6, 1)), zeros(7))
+        self.assertEqual((s['d'], s['C'], s['n'], s['N'], s['r']), (2, (7,), (2, 3), (4, 5), (1, 6, 1)))
+        with self.assertRaisesRegex(ValueError, r'^Box.pair: other.cores\[1\] and self.cores\[1\] disagree on n\[1\]'):
+            x.pair(box((7,), (2, 9), (4, 5), (1, 6, 1)), zeros(7))
+
+    def test_letters_written_out_are_the_objects_own(self):
+        s = spelled_out(box((7,), (2, 3), (4, 5), (1, 6, 1)), box((8, 2), (9, 9), (4, 5), (1, 2, 1)))
+        self.assertEqual((s['C'], s['n'], s['K'], s['m'], s['s']), ((7,), (2, 3), (8, 2), (9, 9), (1, 2, 1)))
+        with self.assertRaisesRegex(ValueError, r'^spelled_out: b.cores\[1\] and a.cores\[1\] disagree on N\[1\]'):
+            spelled_out(box((7,), (2, 3), (4, 5), (1, 6, 1)), box((), (2, 3), (4, 6), (1, 6, 1)))
+
+    def test_beside_an_array_or_none(self):
+        self.assertEqual(box_or_array(box((7,), (2,), (4,), (1, 1)))['n'], (2,))
+        self.assertEqual(box_or_array(zeros(7, 3))['q'], 3)
+        self.assertEqual(dict(box_or_array(None).took), {'x': 'None'})
+
+    def test_a_value_that_is_not_an_object_of_the_class_is_refused(self):
+        x = box((), (2,), (4,), (1, 1))
+        for call, got in ((lambda: x.pair(x.cores, zeros()), 'a tuple of 1'),
+                          (lambda: x.pair(zeros(2), zeros()), 'one array of shape'),
+                          (lambda: Box.pair((x.cores, x.weights), x, zeros()), 'a tuple of 2'),
+                          (lambda: box_or_array((x.cores, x.weights)), 'a tuple of 2'),
+                          (lambda: box_or_array([x.cores, x.weights]), 'a list of 2')):
+            with self.subTest(got=got), self.assertRaisesRegex(TypeError, r'^\S+: \w+ must be a Box; got ' + got):
+                call()
+
+    def test_mistakes_in_the_annotation(self):
+        for annotation, says in (
+                (Annotated['Box', Spec(name='cores', len='d', elm_shape='(m[i], N[i])')], 'one Spec for each'),
+                (Annotated['Box', Spec(name='cores', len='d', elm_shape='(m[i], N[i])'),
+                           Spec(name='weight', len='d+1', elm_shape='(s[i],)')], 'one Spec for each'),
+                (typ.Union['Box', 'Twin'], 'cannot be told apart')):
+            def f(x): pass
+            f.__annotations__ = {'x': annotation}
+            with self.subTest(annotation=repr(annotation)), self.assertRaises(SyntaxError) as caught:
+                signature_patterns(f)
+            self.assertIn('f, the annotation of x: ', str(caught.exception))
+            self.assertIn(says, str(caught.exception))
+
+    def test_a_wrapped_function_and_a_class_defined_later(self):
+        @functools.wraps(spelled_out)
+        def wrapper(*args):
+            return spelled_out(*args)
+        x = box((), (2,), (4,), (1, 1))
+        self.assertEqual(wrapper(x, x)['m'], (2,))
+        self.assertEqual(dict(signature_patterns(wrapper)), dict(signature_patterns(spelled_out)))
+        self.assertEqual(Twin((zeros(3, 5),)).own()['n'], (3,))                    # Twin is defined below
+
+
+@dataclasses.dataclass(frozen=True)
+class Twin:
+    cores:  Annotated[typ.Tuple[Array, ...], Spec(len='d', elm_shape='(n[i], N[i])')]
+
+    def own(self):
+        return match_types(Twin.own, locals())
 
 
 if __name__ == '__main__':

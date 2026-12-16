@@ -259,7 +259,7 @@ def from_annotation(comment: Comment, annotation: ast.AST) -> Comment:
         names = {**vars(typ), **vars(common), Spec.__name__: Spec}
     try:
         evaluated = eval(compile(ast.Expression(annotation), comment.file, 'eval'), dict(names))
-        pattern, specs = _annotation_pattern(evaluated), _specs(evaluated)
+        pattern, specs = _annotation_pattern(evaluated, names), _specs(evaluated)
     except Exception as e:                           # noqa: BLE001 (the library's refusal, or a name not defined)
         return comment._replace(cls='unreadable', reason='%s' % e)
     spaces = {spec.space for spec in specs}

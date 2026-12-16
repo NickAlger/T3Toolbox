@@ -163,6 +163,10 @@ All notable changes to T3Toolbox are documented here. The format follows
   their two parts empty (the result had one empty part); target ranks given as floats in `fv_aligned_padded_frame` (they were truncated to integers); frame
   cores or coordinates given as nested lists in place of arrays (`fv_padded_frame`, `tv_align_padded_frame`), as in
   the other frame functions.
+- **An object of the wrong class is a `TypeError`.** `TuckerTensorTrain.allclose`, `T3Weights.allclose`, `.concatenate`,
+  `.kronecker`, `t3_absorb_weights`, `t3_weighted_norm` and `t3_weighted_inner`, given a tuple, an array, `None` or an
+  object of another class, raise a `TypeError` that names the argument and the class it must be. They raised an
+  `AttributeError`, or a `ValueError` about sizes.
 - **The type variable `RaggedOrPacked` is now `RaggedOrUniform`** (`backend/base/common.py`): one word, uniform, for the
   form with one array. What it allows is unchanged. There is no alias.
 - **Plumbing leaves the public interface.** `xcat`, `xappend`, `xprepend`, `ragged_scan`, `numpy_scan`, `ragged_map`,

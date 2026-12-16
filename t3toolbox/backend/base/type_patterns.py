@@ -46,6 +46,7 @@ import itertools
 import numbers
 import operator
 import re
+import sys
 import types
 import typing as typ
 import weakref
@@ -793,11 +794,11 @@ class Spec:
 
     - ``name``: what to call it. A part of an object needs one, ``'down'``: refusals name it, ``frame.down[1]``;
     - ``space``: the space it lives in, ``'X'``, ``'P⊗V_i*'``. Not used by the parser;
-    - ``tags``: the dtype, ``'bool'``, ``'int'`` or ``'float'``; ``'HOST'``, a numpy array also under jax; or both;
-    - ``note``: words on the letters, ``'n[i] = nD[i] + nU[i]'``. Not used by the parser.
+    - ``tags``: the dtype, ``'bool'``, ``'int'`` or ``'float'``; ``'HOST'``, a numpy array also under jax; or both.
 
-    The Python type says the rest (:py:func:`signature_patterns`). Fields that do not go together, or that cannot be
-    read, raise ``SyntaxError`` when the object is made.
+    The Python type says the rest (:py:func:`signature_patterns`). Words on the letters (``n[i] = nD[i] + nU[i]``) are
+    not type information: they go in a comment beside the annotation, or in the docstring. Fields that do not go
+    together, or that cannot be read, raise ``SyntaxError`` when the object is made.
 
     Examples
     --------
@@ -817,7 +818,6 @@ class Spec:
     elm_shape:  typ.Optional[str] = None
     value:      typ.Optional[str] = None
     elm_value:  typ.Optional[str] = None
-    note:       typ.Optional[str] = None
 
     def __new__(cls, *args, **fields):
         if args:
@@ -836,8 +836,8 @@ class Spec:
 def _spec_members(
         spec:  Spec,
 ) -> typ.Tuple[TypePattern, ...]:
-    """The alternatives that a ``Spec`` states, each a pattern of its own, without the name, the space and the note:
-    those are for the reader of the signature, and what a call is matched against has none. Raises ``SyntaxError``."""
+    """The alternatives that a ``Spec`` states, each a pattern of its own, without the name and the space: those are
+    for the reader of the signature, and what a call is matched against has none. Raises ``SyntaxError``."""
     def refuse(what):
         raise SyntaxError('%r: %s' % (spec, what))
 
@@ -873,7 +873,7 @@ def _spec_members(
     return members
 
 
-_SIGNATURES: 'weakref.WeakKeyDictionary' = weakref.WeakKeyDictionary()    # function -> {parameter: its pattern}
+_SIGNATURES: 'weakref.WeakKeyDictionary' = weakref.WeakKeyDictionary()    # function -> (patterns, objects)
 
 
 def _specs(annotation) -> typ.List[Spec]:
@@ -884,8 +884,11 @@ def _specs(annotation) -> typ.List[Spec]:
 
 
 def _evaluated(annotation, namespace: typ.Dict[str, typ.Any]):
-    """An annotation as an object, where ``from __future__ import annotations`` left its text. A text that cannot be
-    evaluated (a name that only a type checker imports) stays text, unless it writes a ``Spec``."""
+    """An annotation as an object, where it is text: a quoted name (``'TuckerTensorTrain'``, a forward reference), or
+    an annotation left as text by ``from __future__ import annotations``. A text that cannot be evaluated (a name that
+    only a type checker imports) stays text, unless it writes a ``Spec``."""
+    if isinstance(annotation, typ.ForwardRef):
+        annotation = annotation.__forward_arg__
     if isinstance(annotation, str):
         try:
             return eval(annotation, namespace)
@@ -895,17 +898,48 @@ def _evaluated(annotation, namespace: typ.Dict[str, typ.Any]):
     return annotation
 
 
-def _annotation_pattern(annotation) -> TypePattern:
+@functools.lru_cache(maxsize=None)                   # a class is read once
+def _class_fields(cls: type) -> typ.Tuple[typ.Tuple[str, typ.Any], ...]:
+    """(field, its annotation) of each field of a dataclass whose annotation states a type pattern, in the class's
+    order: the parts of an object of the class. Empty for any other class."""
+    if not dataclasses.is_dataclass(cls):
+        return ()
+    namespace = vars(sys.modules[cls.__module__])
+    fields = [(f.name, _evaluated(f.type, namespace)) for f in dataclasses.fields(cls)]
+    try:
+        return tuple((name, annotation) for name, annotation in fields if _states_pattern(annotation, namespace))
+    except SyntaxError as e:
+        raise SyntaxError('%s, the annotation of a field: %s' % (cls.__qualname__, e)) from None
+
+
+def _object_class(annotation, namespace) -> typ.Optional[type]:
+    """The class that an annotation names, alone or in an ``Annotated``, if its fields state their types; else None."""
+    if typ.get_origin(annotation) is typ.Annotated:
+        annotation = typ.get_args(annotation)[0]
+    annotation = _evaluated(annotation, namespace)
+    return annotation if isinstance(annotation, type) and _class_fields(annotation) else None
+
+
+def _states_pattern(annotation, namespace) -> bool:
+    """Whether an annotation states a pattern: it writes a ``Spec``, or names a class whose fields state theirs."""
+    return bool(_specs(annotation)) or any(_object_class(member, namespace) for member in _union_members(annotation))
+
+
+def _union_members(annotation) -> typ.Tuple:
+    return typ.get_args(annotation) if typ.get_origin(annotation) is typ.Union else (annotation,)
+
+
+def _annotation_pattern(annotation, namespace: typ.Optional[typ.Dict[str, typ.Any]] = None) -> TypePattern:
     """The pattern an annotation states. Its alternatives are in the order strings, ``None``, the rest, however the
-    ``Union`` orders them."""
-    members = sorted(_annotation_members(annotation),
+    ``Union`` orders them. A class written as text is looked up in ``namespace``."""
+    members = sorted(_annotation_members(annotation, namespace or {}),
                      key=lambda m: int(m.body.value is None) if isinstance(m.body, Constant) else 2)
     if len(members) == 1:
         return members[0]
     return _make_pattern(None, None, (), None, Alternatives(tuple(members)), ' | '.join(m.text for m in members))
 
 
-def _annotation_members(annotation) -> typ.List[TypePattern]:
+def _annotation_members(annotation, namespace) -> typ.List[TypePattern]:
     """The alternatives of an annotation, each a pattern of its own."""
     origin, arguments, specs = typ.get_origin(annotation), typ.get_args(annotation), _specs(annotation)
     if annotation is None or annotation is type(None):
@@ -913,17 +947,40 @@ def _annotation_members(annotation) -> typ.List[TypePattern]:
     if origin is typ.Literal:
         return [type_pattern(repr(word)) for word in arguments]
     if origin is typ.Union:
-        return [member for argument in arguments for member in _annotation_members(argument)]
-    if origin is tuple and Ellipsis not in arguments:            # an object: each part says its name
+        return [member for argument in arguments for member in _annotation_members(argument, namespace)]
+    if origin is tuple and Ellipsis not in arguments:            # a tuple of parts: each part says its name
         names = tuple(spec.name for spec in specs)
         if len(names) != len(arguments) or None in names or len(set(names)) < len(names):
             raise SyntaxError("each part of a tuple needs one Spec, with a name of its own, Spec(name='...', ...); the "
                               "names of these %d parts: %s" % (len(arguments), ', '.join(map(str, names))))
-        parts = Parts(names, tuple(_annotation_pattern(argument) for argument in arguments))
+        parts = Parts(names, tuple(_annotation_pattern(argument, namespace) for argument in arguments))
         return [_make_pattern(None, None, (), None, parts, 'a tuple')]
+    cls = _object_class(annotation, namespace)
+    if cls is not None:                                          # an object: its parts are the class's fields
+        fields = _class_fields(cls)
+        if specs:                                                # its letters spelled out, one Spec for each field
+            stated, names = {spec.name: spec for spec in specs}, [name for name, _ in fields]
+            if sorted(stated) != sorted(names) or len(stated) < len(specs):
+                raise SyntaxError('an object of %s whose letters are written out has one Spec for each of its fields, '
+                                  'by name: %s; got the names %s'
+                                  % (cls.__name__, ', '.join(names), ', '.join(str(spec.name) for spec in specs)))
+            fields = [(name, _respelled(field, stated[name], cls)) for name, field in fields]
+        module = vars(sys.modules[cls.__module__])
+        parts = Parts(tuple(name for name, _ in fields), tuple(_annotation_pattern(a, module) for _, a in fields))
+        return [_make_pattern(None, None, (), None, parts, cls.__name__)]
     if origin is typ.Annotated and len(specs) == 1:
         return [_in_container(member, arguments[0], specs[0]) for member in _spec_members(specs[0])]
-    raise SyntaxError('%s states no pattern: it needs Annotated[..., Spec(...)]' % (annotation,))
+    raise SyntaxError('%s states no pattern: it needs Annotated[..., Spec(...)], or a class whose fields state theirs'
+                      % (annotation,))
+
+
+def _respelled(field, spec: Spec, cls: type):
+    """A field's annotation with another ``Spec`` beside its Python type: the field of an object whose letters are
+    written out."""
+    if typ.get_origin(field) is not typ.Annotated or len(_specs(field)) != 1:
+        raise SyntaxError('the field %s of %s is an object or a tuple of parts: its letters cannot be written out '
+                          'beside the class yet' % (spec.name, cls.__name__))
+    return typ.Annotated[typ.get_args(field)[0], spec]
 
 
 def _in_container(member: TypePattern, container, spec: Spec) -> TypePattern:
@@ -938,6 +995,51 @@ def _in_container(member: TypePattern, container, spec: Spec) -> TypePattern:
     return member
 
 
+class _Object(typ.NamedTuple):
+    """A parameter whose value is an object of a class (or may be): match_types matches the object's fields."""
+    cls:     type
+    alone:   bool                     # nothing else is allowed: any other value is refused
+    fields:  typ.Tuple[str, ...]      # the fields that are its parts, in order
+
+
+def _method_class(function) -> typ.Optional[type]:
+    """The class that defines a method, by its qualified name: ``TuckerTensorTrain`` for ``TuckerTensorTrain.inner``."""
+    owner = None
+    for part in function.__qualname__.split('.')[:-1]:
+        owner = (function.__globals__ if owner is None else vars(owner)).get(part)
+        if not isinstance(owner, type):
+            return None
+    return owner
+
+
+def _read_signature(
+        function:  typ.Callable,
+) -> typ.Tuple[typ.Mapping[str, TypePattern], typ.Mapping[str, _Object]]:   # the patterns and the objects, by name
+    if function not in _SIGNATURES:
+        inner = inspect.unwrap(function)
+        annotations, namespace = dict(inner.__annotations__), inner.__globals__
+        first = next(iter(inspect.signature(inner).parameters), None)
+        cls = _method_class(inner) if first == 'self' and 'self' not in annotations else None
+        if cls is not None and _class_fields(cls):   # self: an object of its class, read from the class
+            annotations = {'self': cls, **annotations}
+        patterns, objects = {}, {}
+        for name, annotation in annotations.items():
+            if name == 'return':
+                continue
+            try:
+                annotation = _evaluated(annotation, namespace)
+                if _states_pattern(annotation, namespace) or name in BOUNDARY_ARGUMENTS:
+                    patterns[name] = _annotation_pattern(annotation, namespace)
+                members = _union_members(annotation)        # at most one is an object: the pattern tells them apart
+                for cls in (_object_class(member, namespace) for member in members):
+                    if cls is not None:
+                        objects[name] = _Object(cls, len(members) == 1, tuple(f for f, _ in _class_fields(cls)))
+            except SyntaxError as e:
+                raise SyntaxError('%s, the annotation of %s: %s' % (inner.__qualname__, name, e)) from None
+        _SIGNATURES[function] = types.MappingProxyType(patterns), types.MappingProxyType(objects)
+    return _SIGNATURES[function]
+
+
 def signature_patterns(
         function:  typ.Callable,             # a function, or a wrapper of one that has __wrapped__ (functools.wraps)
 ) -> typ.Mapping[str, TypePattern]:          # parameter -> its pattern, in the signature's order
@@ -949,8 +1051,20 @@ def signature_patterns(
     - ``Annotated[Sequence[NDArray], Spec(len='d', elm_shape='C+(n[i],)')]`` is ragged; with ``NDArray`` it is
       uniform (one array, its first axis the modes); with a TypeVar, which stands for one or the other, it is either.
     - ``Union`` joins alternatives; ``None`` and ``Literal['ones']`` in it are alternatives too.
-    - ``Tuple[A, B]`` is an object, and each of its parts an ``Annotated`` whose ``Spec`` has a name.
-    - A name elsewhere, a space and a note are for the reader of the signature: the pattern returned has none.
+    - ``Tuple[A, B]`` is a tuple of parts, and each of its parts an ``Annotated`` whose ``Spec`` has a name.
+    - A name elsewhere and a space are for the reader of the signature: the pattern returned has none.
+
+    **Objects.** A dataclass may state its types once, on its fields:
+    ``tucker_cores: Annotated[Tuple[NDArray, ...], Spec(len='d', elm_shape='C+(n[i], N[i])')]``. An object of it is a
+    tuple of parts, one for each such field, named as the field:
+
+    - the class's name alone, ``'TuckerTensorTrain'``, has the class's own letters;
+    - ``Annotated['TuckerTensorTrain', Spec(name='tucker_cores', ...), Spec(name='tt_cores', ...)]`` has others, one
+      ``Spec`` for each field, by name;
+    - a method's ``self``, which has no annotation, is an object of the method's class.
+
+    :py:func:`match_types` then takes the fields of the value, which must be an object of the class (also where the
+    class stands in a ``Union`` with an array or ``None``: a tuple there is refused).
 
     A boundary argument (``left_boundary``, ``right_boundary``) is read also where only ``None`` and ``'ones'`` are
     allowed, since its value sets a tag. The annotation of the return is not read: a call is not matched against it.
@@ -973,20 +1087,20 @@ def signature_patterns(
     ...     print(name, '|', pattern.text)
     cores | len=d, elm_shape=C+(r[i], n[i], r[i+1])
     v | None | shape=C
+    >>> import t3toolbox.tucker_tensor_train as t3
+    >>> print(signature_patterns(t3.TuckerTensorTrain.norm)['self'].text)
+    (tucker_cores, tt_cores), each len=d, elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
     """
-    if function not in _SIGNATURES:
-        inner, patterns = inspect.unwrap(function), {}
-        for name, annotation in inner.__annotations__.items():
-            if name == 'return':
-                continue
-            try:
-                annotation = _evaluated(annotation, inner.__globals__)
-                if _specs(annotation) or name in BOUNDARY_ARGUMENTS:
-                    patterns[name] = _annotation_pattern(annotation)
-            except SyntaxError as e:
-                raise SyntaxError('%s, the annotation of %s: %s' % (inner.__qualname__, name, e)) from None
-        _SIGNATURES[function] = types.MappingProxyType(patterns)
-    return _SIGNATURES[function]
+    return _read_signature(function)[0]
+
+
+def _fields_of(value, obj: _Object, name: str, who: str):
+    """The fields of an object as the tuple its pattern matches; another value where the annotation allows one."""
+    if isinstance(value, obj.cls):
+        return tuple(getattr(value, field) for field in obj.fields)
+    if obj.alone or isinstance(value, (tuple, list)):
+        raise TypeError('%s: %s must be a %s; got %s' % (who, name, obj.cls.__name__, _describe(value)))
+    return value
 
 
 ###############################################################################
@@ -1758,12 +1872,14 @@ def match_types(
                         'name and arguments with their patterns, match_types("f", x=(x, "shape=C")); who is a name')
     given = {} if given is None else given
     if values is not None:
-        patterns = signature_patterns(function)
+        patterns, objects = _read_signature(function)
         if not patterns:
             raise SyntaxError('%s: no parameter has a pattern in its annotation' % function.__qualname__)
-        given = {**{flag: values[flag] for p in patterns.values() for flag in p.flags if flag in values}, **given}
-        arguments = {**{name: (values[name], p) for name, p in patterns.items()}, **arguments}
         who = who or function.__qualname__
+        given = {**{flag: values[flag] for p in patterns.values() for flag in p.flags if flag in values}, **given}
+        taken = {name: _fields_of(values[name], objects[name], name, who) if name in objects else values[name]
+                 for name in patterns}                # an object is matched by its fields
+        arguments = {**{name: (taken[name], p) for name, p in patterns.items()}, **arguments}
     try:                                             # the same patterns on the same shapes have the same parse
         key = [tuple([(name, _signature(value, True)) for name, value in given.items()])]
         for name, (value, pattern) in arguments.items():

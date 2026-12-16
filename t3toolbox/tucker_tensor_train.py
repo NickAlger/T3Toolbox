@@ -8,7 +8,6 @@ Basic Tucker tensor trains with non-uniform (ragged) shape and ranks.
 import math
 import numpy as np
 import numbers
-import typing as typ
 import functools as ft
 from dataclasses import dataclass
 from functools import cached_property
@@ -35,11 +34,9 @@ import t3toolbox.corewise_vectors as cv
 
 import t3toolbox.backend.base.common as common
 from t3toolbox.backend.base.common import NDArray
-from t3toolbox.backend.base.type_patterns import match_types
-from t3toolbox.backend.algebra.algebra_types import T3, T3_WEIGHTS, MODE_SIZES, TUCKER_RANKS, TT_RANKS
-from t3toolbox.backend.algebra.algebra_types import T3_LEFT_BOUNDARY, T3_RIGHT_BOUNDARY
-from collections.abc import Sequence
-from typing import Tuple
+from t3toolbox.backend.base.type_patterns import Spec, match_types
+from t3toolbox.backend.algebra.algebra_types import T3, T3_WEIGHTS
+from typing import Annotated, Literal, Optional, Sequence, Tuple, Union
 
 jax = None
 if common.jax_available:
@@ -69,8 +66,8 @@ __all__ = [
 # ``packing.check_index`` are called here, and the form of a direction is guarded here; everything else is the engine's.
 
 def _sample_shape(
-        ww,                                # input jets, len=d, elm_shape=F_in_i+W+(Ni,)
-) -> typ.Optional[Tuple[int, ...]]:        # (N0, ..., N(d-1)) read off the vectors' last axes; None if no sequence
+        ww:  Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F_in[i]+W+(N[i],)')],  # input jets
+) -> Optional[Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')]]:  # None if ww is not a sequence
     '''The mode sizes a frame-free sample implies (the ambient transposes have no object to read them from); ``None``
     for what is not a tuple or a list, whose count is not known: its refusal (``packing.check_vectors``, which reads the
     form first) then states no count.'''
@@ -340,7 +337,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
     True
     """
 
-    tucker_cores:   Tuple[NDArray,...] # len=d, elm_shape=C+(n[i], N[i])
+    tucker_cores:  Annotated[Tuple[NDArray, ...], Spec(len='d', elm_shape='C+(n[i], N[i])')]
     """Tucker cores for the TuckerTensorTrain.
     
     - ``tucker_cores=(B0, ..., B(d-1))``. 
@@ -358,7 +355,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
     True
     """
 
-    tt_cores:       Tuple[NDArray,...] # len=d, elm_shape=C+(r[i], n[i], r[i+1])
+    tt_cores:      Annotated[Tuple[NDArray, ...], Spec(len='d', elm_shape='C+(r[i], n[i], r[i+1])')]
     """TT cores for the TuckerTensorTrain.
 
     - ``tt_cores=(G0, ..., G(d-1))``. 
@@ -449,7 +446,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         return self.tucker_cores[0].shape[:-2]
 
     @cached_property
-    def shape(self) -> Tuple[int, ...]: # len=d
+    def shape(self) -> Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')]:
         """Shape of the represented dense tensor. ``shape=(N0,...,N(d-1))``
 
         Examples
@@ -465,7 +462,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         return tuple([B.shape[-1] for B in self.tucker_cores])
 
     @cached_property
-    def tucker_ranks(self) -> Tuple[int, ...]: # len=d
+    def tucker_ranks(self) -> Annotated[Tuple[int, ...], Spec(value='(n[0],...,n[d-1])')]:
         """Tucker ranks. ``tucker_ranks=(n0,...,n(d-1))``
 
         Examples
@@ -481,7 +478,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         return tuple([B.shape[-2] for B in self.tucker_cores])
 
     @cached_property
-    def tt_ranks(self) -> Tuple[int, ...]: # len=d+1
+    def tt_ranks(self) -> Annotated[Tuple[int, ...], Spec(value='(r[0],...,r[d])')]:
         """TT ranks. ``tt_ranks=(r0,...,rd)``
 
         >>> import numpy as np
@@ -517,10 +514,10 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     @cached_property
     def structure(self) -> Tuple[
-        Tuple[int,...], # shape:        value=(N[0],...,N[d-1])
-        Tuple[int,...], # tucker_ranks: value=(n[0],...,n[d-1])
-        Tuple[int,...], # tt_ranks:     value=(r[0],...,r[d])
-        Tuple[int,...], # stack_shape:  value=C
+        Annotated[Tuple[int, ...], Spec(name='shape',        value='(N[0],...,N[d-1])')],
+        Annotated[Tuple[int, ...], Spec(name='tucker_ranks', value='(n[0],...,n[d-1])')],
+        Annotated[Tuple[int, ...], Spec(name='tt_ranks',     value='(r[0],...,r[d])')],
+        Annotated[Tuple[int, ...], Spec(name='stack_shape',  value='C')],
     ]:
         """Tuple containing tensor shape, Tucker ranks, TT ranks, and stack shape.
 
@@ -544,13 +541,15 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     @staticmethod
     def get_core_shapes(
-            shape:         Sequence[int],       # value=(N[0],...,N[d-1])
-            tucker_ranks:  Sequence[int],       # value=(n[0],...,n[d-1])
-            tt_ranks:      Sequence[int],       # value=(r[0],...,r[d])
-            stack_shape:   Sequence[int] = (),  # value=C
+            shape:         Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+            tucker_ranks:  Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],
+            tt_ranks:      Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],
+            stack_shape:   Annotated[Sequence[int], Spec(value='C')] = (),
     ) -> Tuple[
-        Tuple[Tuple[int, ...], ...],  # tucker_core_shapes: len=d, elm_value=C+(n[i], N[i])
-        Tuple[Tuple[int, ...], ...],  # tt_core_shapes:     len=d, elm_value=C+(r[i], n[i], r[i+1])
+        Annotated[Tuple[Tuple[int, ...], ...], Spec(name='tucker_core_shapes', len='d', elm_value='C+(n[i], N[i])')],
+        Annotated[
+            Tuple[Tuple[int, ...], ...], Spec(name='tt_core_shapes', len='d', elm_value='C+(r[i], n[i], r[i+1])')
+        ],
     ]:
         """Compute the Tucker and TT core shapes for a Tucker tensor train.
 
@@ -580,17 +579,17 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(x.core_shapes)    # the core_shapes property reports the per-slice shapes (stack stripped)
         (((4, 14), (5, 15), (6, 16)), ((1, 4, 3), (3, 5, 4), (4, 6, 5)))
         """
-        match_types('TuckerTensorTrain.get_core_shapes', shape=(shape, MODE_SIZES),
-                    tucker_ranks=(tucker_ranks, TUCKER_RANKS), tt_ranks=(tt_ranks, TT_RANKS),
-                    stack_shape=(stack_shape, 'value=C'))
+        match_types(TuckerTensorTrain.get_core_shapes, locals())
         return ragged_operations.t3_core_shapes(
             shape, tucker_ranks, tt_ranks, stack_shape,
         )
 
     @cached_property
     def core_shapes(self) -> Tuple[
-        Tuple[Tuple[int,...],...], # tucker core shapes
-        Tuple[Tuple[int,...],...], # tt core shapes
+        Annotated[Tuple[Tuple[int, ...], ...], Spec(name='tucker core shapes', len='d', elm_value='(n[i], N[i])')],
+        Annotated[
+            Tuple[Tuple[int, ...], ...], Spec(name='tt core shapes', len='d', elm_value='(r[i], n[i], r[i+1])')
+        ],
     ]:
         """Shapes of the Tucker and TT cores.
 
@@ -648,13 +647,23 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     @staticmethod
     def get_minimal_ranks(
-            shape:          Sequence[int],                                           # value=(N[0],...,N[d-1])
-            tucker_ranks:   typ.Union[Sequence[int], NDArray],                       # value=(n[0],...,n[d-1]) | int, uniform, len=d, elm_shape=C
-            tt_ranks:       typ.Union[Sequence[int], NDArray],                       # value=(r[0],...,r[d]) | int, uniform, len=d+1, elm_shape=C
-            sharing:        typ.Optional[typ.Sequence] = None,                       # None | len=d; a hashable group label per mode
+            shape:          Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+            tucker_ranks:   Union[
+                Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],
+                Annotated[NDArray, Spec(tags='int', len='d', elm_shape='C')]
+            ],
+            tt_ranks:       Union[
+                Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],
+                Annotated[NDArray, Spec(tags='int', len='d+1', elm_shape='C')]
+            ],
+            sharing:        Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
 
-            left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (r[0],) | C+(r[0],); only whether it is None is read
-            right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (r[d],) | C+(r[d],); only whether it is None is read
+            left_boundary:  Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]
+            ] = 'ones',  # only whether it is None is read
+            right_boundary: Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]
+            ] = 'ones',  # only whether it is None is read
     ) -> Tuple[
         Tuple[int, ...],  # the minimal Tucker ranks, in the form of tucker_ranks
         Tuple[int, ...],  # the minimal TT ranks, in the form of tt_ranks
@@ -707,18 +716,18 @@ class TuckerTensorTrain(common.ExplicitEquality):
         ((4, 4, 2), (1, 2, 2, 1))
         '''
         sharing = None if sharing is None else tuple(sharing)
-        match_types('TuckerTensorTrain.get_minimal_ranks', shape=(shape, MODE_SIZES),
-                    tucker_ranks=(tucker_ranks, 'value=(n[0],...,n[d-1]) | int, uniform, len=d, elm_shape=C'),
-                    tt_ranks=(tt_ranks, 'value=(r[0],...,r[d]) | int, uniform, len=d+1, elm_shape=C'),
-                    sharing=(sharing, 'None | len=d'),
-                    left_boundary=(left_boundary, T3_LEFT_BOUNDARY), right_boundary=(right_boundary, T3_RIGHT_BOUNDARY))
+        match_types(TuckerTensorTrain.get_minimal_ranks, locals())
         return ranks.compute_minimal_ranks(shape, tucker_ranks, tt_ranks, sharing=sharing,
                                            left_boundary=left_boundary, right_boundary=right_boundary)
 
     def minimal_ranks(
             self,
-            left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (r[0],) | C+(r[0],); only whether it is None is read
-            right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (r[d],) | C+(r[d],); only whether it is None is read
+            left_boundary:  Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]
+            ] = 'ones',  # only whether it is None is read
+            right_boundary: Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]
+            ] = 'ones',  # only whether it is None is read
     ) -> Tuple[Tuple[int,...], Tuple[int,...]]:
         """Ranks of the smallest possible TuckerTensorTrain that could represent 
         the same dense tensor as this TuckerTensorTrain. 
@@ -754,8 +763,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(x.minimal_ranks())
         ((4, 5, 6, 7), (1, 4, 20, 7, 1))
         """
-        match_types('TuckerTensorTrain.minimal_ranks', self=(self.data, T3),
-                    left_boundary=(left_boundary, T3_LEFT_BOUNDARY), right_boundary=(right_boundary, T3_RIGHT_BOUNDARY))
+        match_types(TuckerTensorTrain.minimal_ranks, locals())
         minimal_tucker_ranks, minimal_tt_ranks = TuckerTensorTrain.get_minimal_ranks(
             self.shape, self.tucker_ranks, self.tt_ranks,
             left_boundary=left_boundary, right_boundary=right_boundary,
@@ -764,14 +772,18 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     def oversampled_ranks(
             self,
-            p:              int,                                                     # the rank increment, p >= 0
-            sharing:        typ.Optional[typ.Sequence] = None,                       # None | len=d; a hashable group label per mode
+            p:              int,                                                  # the rank increment, p >= 0
+            sharing:        Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
 
-            left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (r[0],) | C+(r[0],); only whether it is None is read
-            right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (r[d],) | C+(r[d],); only whether it is None is read
-    ) -> typ.Tuple[
-        typ.Tuple[int, ...],   # tucker ranks: value=(m[0],...,m[d-1])
-        typ.Tuple[int, ...],   # tt ranks:     value=(q[0],...,q[d])
+            left_boundary:  Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]
+            ] = 'ones',  # only whether it is None is read
+            right_boundary: Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]
+            ] = 'ones',  # only whether it is None is read
+    ) -> Tuple[
+        Annotated[Tuple[int, ...], Spec(name='tucker ranks', value='(m[0],...,m[d-1])')],
+        Annotated[Tuple[int, ...], Spec(name='tt ranks',     value='(q[0],...,q[d])')],
     ]:
         """This point's ranks plus ``p`` on every Tucker rank and interior bond, made structurally minimal and never
         below the current ones: the working ranks of an oversampled alignment (``fv_aligned_padded_frame``'s
@@ -785,15 +797,18 @@ class TuckerTensorTrain(common.ExplicitEquality):
         ((4, 5, 4), (1, 4, 4, 1))
         """
         sharing = None if sharing is None else tuple(sharing)
-        match_types('TuckerTensorTrain.oversampled_ranks', self=(self.data, T3), sharing=(sharing, 'None | len=d'),
-                    left_boundary=(left_boundary, T3_LEFT_BOUNDARY), right_boundary=(right_boundary, T3_RIGHT_BOUNDARY))
+        match_types(TuckerTensorTrain.oversampled_ranks, locals())
         return ranks.oversampled_ranks(self.shape, self.tucker_ranks, self.tt_ranks, p, sharing,
                                        left_boundary=left_boundary, right_boundary=right_boundary)
 
     def has_minimal_ranks(
             self,
-            left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (r[0],) | C+(r[0],); only whether it is None is read
-            right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (r[d],) | C+(r[d],); only whether it is None is read
+            left_boundary:  Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]
+            ] = 'ones',  # only whether it is None is read
+            right_boundary: Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]
+            ] = 'ones',  # only whether it is None is read
     ) -> bool:
         """True if this Tucker tensor train's ranks are minimal, False otherwise. The boundary arguments are those of
         :py:meth:`minimal_ranks`.
@@ -825,17 +840,21 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(x2.has_minimal_ranks())
         True
         """
-        match_types('TuckerTensorTrain.has_minimal_ranks', self=(self.data, T3),
-                    left_boundary=(left_boundary, T3_LEFT_BOUNDARY), right_boundary=(right_boundary, T3_RIGHT_BOUNDARY))
+        match_types(TuckerTensorTrain.has_minimal_ranks, locals())
         return (self.tucker_ranks, self.tt_ranks) == self.minimal_ranks(left_boundary, right_boundary)
 
     def has_numerically_minimal_ranks(
             self,
             rtol:           float = 1e-9,
 
-            left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (r[0],) | C+(r[0],)
-            right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (r[d],) | C+(r[d],)
-    ) -> typ.Union[bool, NDArray]:  # HOST bool, shape=C; one False for the whole stack where the ranks are not structurally minimal
+            left_boundary:  Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]
+            ] = 'ones',
+            right_boundary: Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]
+            ] = 'ones',
+    ) -> Annotated[Union[bool, NDArray], Spec(tags='HOST bool', shape='C')]:  # one False for the whole stack where the
+                                                                                #   ranks are not structurally minimal
         """True if the ranks are **numerically** minimal: no stored rank is numerically redundant.
 
         Distinct from :py:meth:`has_minimal_ranks`, which is **structural** (ranks equal the structural
@@ -863,8 +882,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(xbig.has_minimal_ranks(), xbig.has_numerically_minimal_ranks())
         False False
         """
-        match_types('TuckerTensorTrain.has_numerically_minimal_ranks', self=(self.data, T3),
-                    left_boundary=(left_boundary, T3_LEFT_BOUNDARY), right_boundary=(right_boundary, T3_RIGHT_BOUNDARY))
+        match_types(TuckerTensorTrain.has_numerically_minimal_ranks, locals())
         boundaries = dict(left_boundary=left_boundary, right_boundary=right_boundary)
         if self.ranks != self.get_minimal_ranks(self.shape, self.tucker_ranks, self.tt_ranks, **boundaries):
             return False                                 # structural redundancy => numerical redundancy
@@ -879,7 +897,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         truncated = self.t3svd(rtol=rtol, **boundaries)[0]
         return (self.tucker_ranks, self.tt_ranks) == (truncated.tucker_ranks, truncated.tt_ranks)
 
-    def is_left_orthogonal(self, atol: float = 1e-9) -> NDArray:  # bool array, shape = stack_shape (scalar unstacked)
+    def is_left_orthogonal(self, atol: float = 1e-9) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
         """True (per stack element) if this T3 is in **left-orthogonal form**: every Tucker core
         down-orthogonal and every TT core except the last left-orthogonal (the last TT core is the center
         remainder).
@@ -913,7 +931,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         """
         return ragged_orthogonalization.t3_orthogonality_residual(self.data, 'left') <= atol
 
-    def is_right_orthogonal(self, atol: float = 1e-9) -> NDArray:  # bool array, shape = stack_shape (scalar unstacked)
+    def is_right_orthogonal(self, atol: float = 1e-9) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
         """True (per stack element) if this T3 is in **right-orthogonal form**: every Tucker core
         down-orthogonal and every TT core except the first right-orthogonal (the first TT core is the
         center remainder).
@@ -928,9 +946,9 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     def has_shared_tucker_factors(
             self,
-            sharing:    typ.Sequence,   # len=d; one hashable group label per mode
-            rtol:       float = 1e-9,   # relative tolerance on the factor deviation
-    ) -> NDArray:                       # bool, shape=C
+            sharing:    Annotated[Sequence, Spec(len='d')],  # one hashable group label per mode
+            rtol:       float = 1e-9,                        # relative tolerance on the factor deviation
+    ) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
         """True (per stack element) if the Tucker factors are tied within every sharing group.
 
         Non-enforcing convenience checker (relative factor deviation ``<= rtol``; see
@@ -954,7 +972,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         True
         """
         sharing = tuple(sharing)
-        match_types('TuckerTensorTrain.has_shared_tucker_factors', self=(self.data, T3), sharing=(sharing, 'len=d'))
+        match_types(TuckerTensorTrain.has_shared_tucker_factors, locals())
         return backend_sharing.t3_tucker_factors_shared(self.data, sharing, rtol=rtol)
 
     def validate(self):
@@ -978,9 +996,13 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     def to_dense(
             self,
-            left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (r[0],) | C+(r[0],)
-            right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (r[d],) | C+(r[d],)
-    ) -> NDArray:                                                                   # shape=C+[(r[0],)]+(N[0],...,N[d-1])+[(r[d],)]
+            left_boundary:  Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]
+            ] = 'ones',
+            right_boundary: Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]
+            ] = 'ones',
+    ) -> Annotated[NDArray, Spec(shape='C+[(r[0],)]+(N[0],...,N[d-1])+[(r[d],)]')]:
         """The dense tensor of this Tucker tensor train.
 
         Each boundary leg is closed with ones (the default), closed with a given vector, or left open
@@ -1039,8 +1061,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(np.allclose(x_dense, x_dense2))
         True
         """
-        match_types('TuckerTensorTrain.to_dense', self=(self.data, T3),
-                    left_boundary=(left_boundary, T3_LEFT_BOUNDARY), right_boundary=(right_boundary, T3_RIGHT_BOUNDARY))
+        match_types(TuckerTensorTrain.to_dense, locals())
         return t3_conversions.t3_to_dense(self.data, left_boundary, right_boundary)
 
     def segment(
@@ -1131,8 +1152,12 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     def squash_tails(
             self,
-            left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (r[0],) | C+(r[0],)
-            right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (r[d],) | C+(r[d],)
+            left_boundary:  Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]
+            ] = 'ones',
+            right_boundary: Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]
+            ] = 'ones',
     ) -> 'TuckerTensorTrain':
         """Contract the boundary vectors into the end TT cores, so that each closed end has size 1.
 
@@ -1166,8 +1191,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(np.allclose(x3.to_dense(right_boundary=None), x.to_dense(left_boundary=a, right_boundary=None)))
         True
         """
-        match_types('TuckerTensorTrain.squash_tails', self=(self.data, T3),
-                    left_boundary=(left_boundary, T3_LEFT_BOUNDARY), right_boundary=(right_boundary, T3_RIGHT_BOUNDARY))
+        match_types(TuckerTensorTrain.squash_tails, locals())
         return TuckerTensorTrain(*ragged_operations.t3_squash_tails(self.data, left_boundary, right_boundary))
 
     def reverse(self) -> 'TuckerTensorTrain':
@@ -1206,9 +1230,9 @@ class TuckerTensorTrain(common.ExplicitEquality):
         return TuckerTensorTrain(reversed_tucker_cores, reversed_tt_cores)
 
     def unscale_modes(
-            self:    'TuckerTensorTrain',
-            scales:  Sequence[NDArray],     # len=d, elm_shape=(Ni,): as given to <kind>_rescale_modes
-    ) -> 'TuckerTensorTrain':               # same structure: column j of Tucker core i times scales[i][j]
+            self,
+            scales:  Annotated[Sequence[NDArray], Spec(len='d', elm_shape='(N[i],)')],  # from <kind>_rescale_modes
+    ) -> 'TuckerTensorTrain':  # the same structure: column j of Tucker core i times scales[i][j]
         """This tensor, fitted in rescaled mode coordinates, as a function of the original mode coordinates.
 
         The inverse of :py:func:`t3toolbox.fitting.probe_rescale_modes` (or
@@ -1269,10 +1293,10 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     def resize(
             self,
-            new_shape:         Sequence[int],                      # value=(new_N[0],...,new_N[d-1])
-            new_tucker_ranks:  Sequence[int],                      # value=(new_n[0],...,new_n[d-1])
-            new_tt_ranks:      Sequence[int],                      # value=(new_r[0],...,new_r[d])
-            sharing:           typ.Optional[typ.Sequence] = None,  # None | len=d; a hashable group label per mode
+            new_shape:         Annotated[Sequence[int], Spec(value='(new_N[0],...,new_N[d-1])')],
+            new_tucker_ranks:  Annotated[Sequence[int], Spec(value='(new_n[0],...,new_n[d-1])')],
+            new_tt_ranks:      Annotated[Sequence[int], Spec(value='(new_r[0],...,new_r[d])')],
+            sharing:           Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
     ) -> 'TuckerTensorTrain':
         '''Change shape and ranks by resizing cores. Makes cores bigger via zero padding. Makes cores smaller via truncation.
 
@@ -1318,10 +1342,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         True True
         '''
         sharing = None if sharing is None else tuple(sharing)
-        match_types('TuckerTensorTrain.resize', self=(self.data, T3),
-                    new_shape=(new_shape, 'value=(new_N[0],...,new_N[d-1])'),
-                    new_tucker_ranks=(new_tucker_ranks, 'value=(new_n[0],...,new_n[d-1])'),
-                    new_tt_ranks=(new_tt_ranks, 'value=(new_r[0],...,new_r[d])'), sharing=(sharing, 'None | len=d'))
+        match_types(TuckerTensorTrain.resize, locals())
         tucker_cores, tt_cores = self.data
 
         if sharing is not None and safety.checks_active(self.data):
@@ -1496,11 +1517,11 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     @staticmethod
     def zeros(
-            shape:          Sequence[int],                       # value=(N[0],...,N[d-1])
-            tucker_ranks:   typ.Optional[Sequence[int]] = None,  # None | value=(n[0],...,n[d-1]); None is all ones
-            tt_ranks:       typ.Optional[Sequence[int]] = None,  # None | value=(r[0],...,r[d]); None is all ones
-            stack_shape:    Sequence[int] = (),                  # value=C
-            use_jax:        bool = False,
+            shape:         Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+            tucker_ranks:  Optional[Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')]] = None,  # None: all ones
+            tt_ranks:      Optional[Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')]] = None,    # None: all ones
+            stack_shape:   Annotated[Sequence[int], Spec(value='C')] = (),
+            use_jax:       bool = False,
     ) -> 'TuckerTensorTrain':
         """Construct a Tucker tensor train of zeros.
 
@@ -1539,9 +1560,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(np.linalg.norm(z.to_dense()))
         0.0
         """
-        d = match_types('TuckerTensorTrain.zeros', shape=(shape, MODE_SIZES),
-                        tucker_ranks=(tucker_ranks, 'None | value=(n[0],...,n[d-1])'),
-                        tt_ranks=(tt_ranks, 'None | value=(r[0],...,r[d])'), stack_shape=(stack_shape, 'value=C'))['d']
+        s = match_types(TuckerTensorTrain.zeros, locals())
+        d = s['d']
         tucker_ranks = (1,)*d if tucker_ranks is None else tucker_ranks
         tt_ranks = (1,)*(d+1) if tt_ranks is None else tt_ranks
 
@@ -1551,8 +1571,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     @staticmethod
     def ones(
-            shape:        Sequence[int],         # value=(N[0],...,N[d-1])
-            stack_shape:  Sequence[int] = (),    # value=C
+            shape:        Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+            stack_shape:  Annotated[Sequence[int], Spec(value='C')] = (),
             use_jax:      bool = False,
     ) -> 'TuckerTensorTrain':
         """Construct TuckerTensorTrain representation of dense tensor filled with ones.
@@ -1591,17 +1611,17 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(x.tt_ranks)
         (1, 1, 1, 1)
         """
-        match_types('TuckerTensorTrain.ones', shape=(shape, MODE_SIZES), stack_shape=(stack_shape, 'value=C'))
+        match_types(TuckerTensorTrain.ones, locals())
         return TuckerTensorTrain(*t3_constructors.t3_ones(
             shape, stack_shape, use_jax=use_jax,
         ))
 
     @staticmethod
     def randn(
-            shape:         Sequence[int],         # value=(N[0],...,N[d-1])
-            tucker_ranks:  Sequence[int],         # value=(n[0],...,n[d-1])
-            tt_ranks:      Sequence[int],         # value=(r[0],...,r[d])
-            stack_shape:   Sequence[int] = (),    # value=C
+            shape:         Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+            tucker_ranks:  Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],
+            tt_ranks:      Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],
+            stack_shape:   Annotated[Sequence[int], Spec(value='C')] = (),
             use_jax:       bool = False,
     ) -> 'TuckerTensorTrain':
         """Construct a Tucker tensor train with random cores. Core entries are i.i.d. draws from N(0,1).
@@ -1644,8 +1664,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(np.any(x.tucker_cores[0] != 0.0))  # cores are filled with N(0,1) draws, not zeros
         True
         """
-        match_types('TuckerTensorTrain.randn', shape=(shape, MODE_SIZES), tucker_ranks=(tucker_ranks, TUCKER_RANKS),
-                    tt_ranks=(tt_ranks, TT_RANKS), stack_shape=(stack_shape, 'value=C'))
+        match_types(TuckerTensorTrain.randn, locals())
         return TuckerTensorTrain(*t3_constructors.t3_corewise_randn(
             shape, tucker_ranks, tt_ranks, stack_shape, use_jax=use_jax,
         ))
@@ -1656,7 +1675,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     @staticmethod
     def from_canonical(
-            factors:  Sequence[NDArray],  # len=d, elm_shape=C+(k, N[i]); k the canonical rank
+            factors:  Annotated[Sequence[NDArray], Spec(len='d', elm_shape='C+(k, N[i])')],  # k the canonical rank
     ) -> 'TuckerTensorTrain':
         """Constructs TuckerTensorTrain from Canonical decomposition.
 
@@ -1704,12 +1723,12 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(x.tt_ranks)
         (3, 3, 3, 3)
         """
-        match_types('TuckerTensorTrain.from_canonical', factors=(factors, 'len=d, elm_shape=C+(k, N[i])'))
+        match_types(TuckerTensorTrain.from_canonical, locals())
         return TuckerTensorTrain(*t3_conversions.t3_from_canonical(factors))
 
     @staticmethod
     def from_tensor_train(
-            tt_cores:  Sequence[NDArray],  # len=d, elm_shape=C+(r[i], N[i], r[i+1])
+            tt_cores:  Annotated[Sequence[NDArray], Spec(len='d', elm_shape='C+(r[i], N[i], r[i+1])')],
     ) -> 'TuckerTensorTrain':
         """Convert tensor train into Tucker tensor train by using identity matrices for Tucker bases.
 
@@ -1740,12 +1759,12 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(np.allclose(x_dense, x_dense2))
         True
         """
-        match_types('TuckerTensorTrain.from_tensor_train', tt_cores=(tt_cores, 'len=d, elm_shape=C+(r[i], N[i], r[i+1])'))
+        match_types(TuckerTensorTrain.from_tensor_train, locals())
         return TuckerTensorTrain(*t3_conversions.t3_from_tensor_train(tt_cores))
 
     def to_tensor_train(
             self,
-    ) -> Tuple[NDArray,...]: # tt_cores
+    ) -> Annotated[Tuple[NDArray, ...], Spec(name='tt_cores', len='d', elm_shape='C+(r[i], N[i], r[i+1])')]:
         """Convert this TuckerTensorTrain to a tensor train by contracting Tucker bases with TT cores.
 
         Returns
@@ -1804,11 +1823,11 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     @staticmethod
     def from_vector(
-            x_flat:         NDArray,             # shape=(m,); the core entries, as to_vector lays them out
-            shape:          Sequence[int],       # value=(N[0],...,N[d-1])
-            tucker_ranks:   Sequence[int],       # value=(n[0],...,n[d-1])
-            tt_ranks:       Sequence[int],       # value=(r[0],...,r[d])
-            stack_shape:    Sequence[int] = (),  # value=C
+            x_flat:         Annotated[NDArray, Spec(shape='(m,)')],  # the core entries, as to_vector lays them out
+            shape:          Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+            tucker_ranks:   Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],
+            tt_ranks:       Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],
+            stack_shape:    Annotated[Sequence[int], Spec(value='C')] = (),
     ) -> 'TuckerTensorTrain':
         """Constructs a TuckerTensorTrain from a 1D vector containing the core entries.
 
@@ -1853,9 +1872,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(cw.corewise_norm(cw.corewise_sub(x.data, x2.data)))
         0.0
         """
-        s = match_types('TuckerTensorTrain.from_vector', x_flat=(x_flat, 'shape=(m,)'), shape=(shape, MODE_SIZES),
-                        tucker_ranks=(tucker_ranks, TUCKER_RANKS), tt_ranks=(tt_ranks, TT_RANKS),
-                        stack_shape=(stack_shape, 'value=C'))
+        s = match_types(TuckerTensorTrain.from_vector, locals())
         t3_conversions._require_vector_length('TuckerTensorTrain.from_vector', s)
         return TuckerTensorTrain(*t3_conversions.t3_from_vector(
             x_flat, shape, tucker_ranks, tt_ranks, stack_shape=stack_shape,
@@ -2204,16 +2221,20 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     def t3m(
             self,
-            other:              'TuckerTensorTrain',                         # this T3's shape and stack
-            method:             str = 'inplace_fused',                       # the memory-light default for large d
+            other:             Annotated[
+                'TuckerTensorTrain',
+                Spec(name='tucker_cores', len='d', elm_shape='C+(n_other[i], N[i])'),
+                Spec(name='tt_cores',     len='d', elm_shape='C+(r_other[i], n_other[i], r_other[i+1])')
+            ],
+            method:            str = 'inplace_fused',  # the memory-light default for large d
 
-            max_tucker_ranks:   typ.Union[int, Sequence[int], None] = None,  # None | an int | d of them, each an int or None
-            max_tt_ranks:       typ.Union[int, Sequence[int], None] = None,  # None | an int | d+1 of them, each an int or None
+            max_tucker_ranks:  Union[int, Sequence[int], None] = None,  # None | an int | d of them, each an int or None
+            max_tt_ranks:      Union[int, Sequence[int], None] = None,  # None | an int | d+1 of them, each an int or None
 
-            rtol:               typ.Optional[float] = None,                  # requires unstacked
-            atol:               typ.Optional[float] = None,                  # requires unstacked
+            rtol:              Optional[float] = None,  # requires unstacked
+            atol:              Optional[float] = None,  # requires unstacked
 
-            oversample:         float = 1,                                   # method='swap' only; intermediate-rank relaxation
+            oversample:        float = 1,  # method='swap' only; intermediate-rank relaxation
     ) -> 'TuckerTensorTrain':
         """Elementwise (Hadamard) product ``self ⊙ other`` with optional rank truncation.
 
@@ -2249,9 +2270,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
             unstack first. Max-rank truncation *is* stacking-compatible.
         """
         _refuse_other_layer('TuckerTensorTrain.t3m', self, other)
-        if not isinstance(other, TuckerTensorTrain):
-            raise TypeError('TuckerTensorTrain.t3m: other must be a TuckerTensorTrain; got a %s.' % type(other).__name__)
-        match_types('TuckerTensorTrain.t3m', self=(self.data, T3), other=(other.data, _OTHER))
+        match_types(TuckerTensorTrain.t3m, locals())
         if (rtol is not None or atol is not None) and len(self.stack_shape) > 0:
             raise ValueError(
                 'rtol/atol truncation is not supported for stacked Tucker tensor trains '
@@ -2281,7 +2300,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     def __truediv__(
             self,
-            s,  # shape=() | shape=C
+            s:  Annotated[Union[float, NDArray], Spec(shape='() | C')],
     ) -> 'TuckerTensorTrain':
         """Scale by ``1/s`` -- ``x / 2 == x * 0.5``; a stack of divisors (shape ``C``) lines up with the stack axes,
         as in :py:meth:`__mul__`. For elementwise division by a tensor there is no T3 operation (ranks are
@@ -2294,11 +2313,15 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     def allclose(
             self,
-            other: 'TuckerTensorTrain',
+            other:  Annotated[
+                'TuckerTensorTrain',
+                Spec(name='tucker_cores', len='d', elm_shape='C+(n_other[i], N[i])'),
+                Spec(name='tt_cores',     len='d', elm_shape='C+(r_other[i], n_other[i], r_other[i+1])')
+            ],
 
-            rtol:  typ.Optional[float] = None,  # None: the ambient jax-aware default (safety.comparison_rtol)
-            atol:  typ.Optional[float] = None,  # None: 0.0
-    ) -> NDArray:                               # bool, shape=C; reduce with .all()
+            rtol:   Optional[float] = None,  # None: the ambient jax-aware default (safety.comparison_rtol)
+            atol:   Optional[float] = None,  # None: 0.0
+    ) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:  # reduce with .all()
         """True where the REPRESENTED tensors are numerically equal, per stack element:
         ``||self - other|| <= atol + rtol * max(||self||, ||other||)``.
 
@@ -2309,7 +2332,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         :py:meth:`corewise_equal`; ``==`` is intentionally not defined -- say which you mean.
         """
         _refuse_other_layer('TuckerTensorTrain.allclose', self, other)
-        match_types('TuckerTensorTrain.allclose', self=(self.data, T3), other=(other.data, _OTHER))
+        match_types(TuckerTensorTrain.allclose, locals())
         if rtol is None:
             rtol = safety.comparison_rtol(self.data, other.data)
         atol = 0.0 if atol is None else atol
@@ -2459,12 +2482,23 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     def inner(
             self,
-            other:                 typ.Union['TuckerTensorTrain', NDArray],
-            use_orthogonalization: bool = True,                                             # for numerical stability
+            other:                 Union[
+                Annotated[
+                    'TuckerTensorTrain',
+                    Spec(name='tucker_cores', len='d', elm_shape='C+(n_other[i], N[i])'),
+                    Spec(name='tt_cores',     len='d', elm_shape='C+(r_other[i], n_other[i], r_other[i+1])')
+                ],
+                Annotated[NDArray, Spec(shape='C+[(r[0],)]+(N[0],...,N[d-1])+[(r[d],)]')]
+            ],
+            use_orthogonalization: bool = True,  # for numerical stability
 
-            left_boundary:         typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (r[0],) | C+(r[0],); None or a vector needs other's leg of size r[0]
-            right_boundary:        typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (r[d],) | C+(r[d],); None or a vector needs other's leg of size r[d]
-    ) -> NDArray:                                                                          # shape=C
+            left_boundary:         Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]
+            ] = 'ones',  # None or a vector needs other's leg of size r[0]
+            right_boundary:        Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]
+            ] = 'ones',  # None or a vector needs other's leg of size r[d]
+    ) -> Annotated[NDArray, Spec(shape='C')]:
         """Compute Hilbert-Schmidt inner product of this TuckerTensorTrain with other tensor, ``result=(self, other)_HS``.
 
         The Hilbert-Schmidt inner product is defined with respect to the dense tensors *represented* by the
@@ -2583,39 +2617,34 @@ class TuckerTensorTrain(common.ExplicitEquality):
         True
         """
         _refuse_other_layer('TuckerTensorTrain.inner', self, other)
-        if isinstance(other, TuckerTensorTrain):
-            match_types('TuckerTensorTrain.inner', self=(self.data, T3), other=(other.data, _OTHER),
-                        left_boundary=(left_boundary, T3_LEFT_BOUNDARY),
-                        right_boundary=(right_boundary, T3_RIGHT_BOUNDARY))
-            return ragged_linalg.t3_inner_product(
-                self.data, other.data, use_orthogonalization, left_boundary, right_boundary,
-            )
-
-        elif common.is_ndarray(other):
-            match_types('TuckerTensorTrain.inner', self=(self.data, T3), left_boundary=(left_boundary, T3_LEFT_BOUNDARY),
-                        right_boundary=(right_boundary, T3_RIGHT_BOUNDARY))
-            dense = self.to_dense(left_boundary, right_boundary)
-            if dense.shape != other.shape:
-                raise ValueError('TuckerTensorTrain.inner: other is an array of shape %s; it is paired with '
-                                 'self.to_dense(left_boundary, right_boundary), of shape %s.' % (other.shape, dense.shape))
-            contraction_inds = tuple(range(len(self.stack_shape), len(other.shape)))
-            contraction_inds = contraction_inds if contraction_inds else None
-
-            return (dense * other).sum(axis=tuple(contraction_inds))
-
-        else:
+        if not isinstance(other, TuckerTensorTrain) and not common.is_ndarray(other):
             raise NotImplementedError(
                 'T3 inner product only implemented for other in: {T3, dense}.\n'
                 + 'type(other) = ' + str(type(other))
             )
+        match_types(TuckerTensorTrain.inner, locals())
+        if isinstance(other, TuckerTensorTrain):
+            return ragged_linalg.t3_inner_product(
+                self.data, other.data, use_orthogonalization, left_boundary, right_boundary,
+            )
+
+        dense = self.to_dense(left_boundary, right_boundary)       # other has its shape
+        contraction_inds = tuple(range(len(self.stack_shape), len(other.shape)))
+        contraction_inds = contraction_inds if contraction_inds else None
+
+        return (dense * other).sum(axis=tuple(contraction_inds))
 
     def norm(
             self,
-            use_orthogonalization: bool = True,                                             # for numerical stability
+            use_orthogonalization: bool = True,  # for numerical stability
 
-            left_boundary:         typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (r[0],) | C+(r[0],)
-            right_boundary:        typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (r[d],) | C+(r[d],)
-    ) -> NDArray:                                                                          # shape=C
+            left_boundary:         Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]
+            ] = 'ones',
+            right_boundary:        Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]
+            ] = 'ones',
+    ) -> Annotated[NDArray, Spec(shape='C')]:
         """Compute Hilbert-Schmidt (Frobenius) norm of this TuckerTensorTrain.
 
         The Hilbert-Schmidt norm is defined with respect to the dense tensor *represented* by the
@@ -2671,17 +2700,20 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(np.allclose(norms_x, norms_x_dense))
         True
         """
-        match_types('TuckerTensorTrain.norm', self=(self.data, T3),
-                    left_boundary=(left_boundary, T3_LEFT_BOUNDARY), right_boundary=(right_boundary, T3_RIGHT_BOUNDARY))
+        match_types(TuckerTensorTrain.norm, locals())
         return ragged_linalg.t3_norm(self.data, use_orthogonalization, left_boundary, right_boundary)
 
     def sum(
             self,
-            axis:           typ.Union[int, Sequence[int], None] = None,              # modes to sum (None -> all)
+            axis:           Union[int, Sequence[int], None] = None,  # modes to sum (None -> all)
 
-            left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (r[0],) | C+(r[0],)
-            right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (r[d],) | C+(r[d],)
-    ) -> typ.Union['TuckerTensorTrain', NDArray]:
+            left_boundary:  Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]
+            ] = 'ones',
+            right_boundary: Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]
+            ] = 'ones',
+    ) -> Union['TuckerTensorTrain', NDArray]:
         """Sum over one or more axes of TuckerTensorTrain.
 
         The sum is defined with respect to the dense tensor *represented* by the TuckerTensorTrain.
@@ -2773,8 +2805,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(S.stack_shape)
         (2, 3)
         """
-        match_types('TuckerTensorTrain.sum', self=(self.data, T3),
-                    left_boundary=(left_boundary, T3_LEFT_BOUNDARY), right_boundary=(right_boundary, T3_RIGHT_BOUNDARY))
+        match_types(TuckerTensorTrain.sum, locals())
         result = ragged_operations.t3_sum(self.data, axis, left_boundary, right_boundary)
         if isinstance(result, Sequence):
             result = TuckerTensorTrain(*result)
@@ -2983,16 +3014,18 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     def left_svd_tt_core(
             self,
-            ii:             int,                                                     # which tt core to orthogonalize
+            ii:             int,  # which tt core to orthogonalize
             min_rank:       int = None,
             max_rank:       int = None,
             rtol:           float = None,
             atol:           float = None,
 
-            right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (r[d],) | C+(r[d],)
+            right_boundary: Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]
+            ] = 'ones',
     ) -> Tuple[
-        'TuckerTensorTrain',  # new_x
-        NDArray,              # singular values: shape=C+(k,); k the new TT rank at bond ii+1
+        'TuckerTensorTrain',                                                  # new_x
+        Annotated[NDArray, Spec(name='singular values', shape='C+(k,)')],     # k the new TT rank at bond ii+1
     ]:
         '''Compute SVD of ith TT-core left unfolding and contract non-orthogonal factor into the TT-core to the right.
 
@@ -3053,8 +3086,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(bool(np.linalg.norm(np.einsum('iaj,iak->jk', G, G) - np.eye(G.shape[2])) < 1e-12)) # TT-core is left-orthogonal
         True
         '''
-        match_types('TuckerTensorTrain.left_svd_tt_core', self=(self.data, T3),
-                    right_boundary=(right_boundary, T3_RIGHT_BOUNDARY))
+        match_types(TuckerTensorTrain.left_svd_tt_core, locals())
         result = ragged_orthogonalization.t3_left_svd_tt_core(
             self.data, ii, min_rank=min_rank, max_rank=max_rank, rtol=rtol, atol=atol,
             right_boundary=right_boundary,
@@ -3063,16 +3095,16 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     def right_svd_tt_core(
             self,
-            ii:            int,                                                     # which tt core to orthogonalize
+            ii:            int,  # which tt core to orthogonalize
             min_rank:      int = None,
             max_rank:      int = None,
             rtol:          float = None,
             atol:          float = None,
 
-            left_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (r[0],) | C+(r[0],)
+            left_boundary: Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
     ) -> Tuple[
-        'TuckerTensorTrain',  # new_x
-        NDArray,              # singular values: shape=C+(k,); k the new TT rank at bond ii
+        'TuckerTensorTrain',                                                  # new_x
+        Annotated[NDArray, Spec(name='singular values', shape='C+(k,)')],     # k the new TT rank at bond ii
     ]:
         '''Compute SVD of ith TT-core right unfolding and contract non-orthogonal factor into the TT-core to the left.
 
@@ -3133,8 +3165,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(bool(np.linalg.norm(np.einsum('iaj,kaj->ik', G, G) - np.eye(G.shape[0])) < 1e-12)) # TT-core is right orthogonal
         True
         '''
-        match_types('TuckerTensorTrain.right_svd_tt_core', self=(self.data, T3),
-                    left_boundary=(left_boundary, T3_LEFT_BOUNDARY))
+        match_types(TuckerTensorTrain.right_svd_tt_core, locals())
         result = ragged_orthogonalization.t3_right_svd_tt_core(
             self.data, ii, min_rank=min_rank, max_rank=max_rank, rtol=rtol, atol=atol,
             left_boundary=left_boundary,
@@ -3149,8 +3180,8 @@ class TuckerTensorTrain(common.ExplicitEquality):
             rtol:      float = None,
             atol:      float = None,
     ) -> Tuple[
-        'TuckerTensorTrain',  # new_x
-        NDArray,              # singular values: shape=C+(k,); k the new Tucker rank at mode ii
+        'TuckerTensorTrain',                                                  # new_x
+        Annotated[NDArray, Spec(name='singular values', shape='C+(k,)')],     # k the new Tucker rank at mode ii
     ]:
         '''Compute SVD of ith TT-core matricization and contract non-orthogonal factor down into the tucker core below.
 
@@ -3555,14 +3586,18 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     def entries(
             self,
-            index:             typ.Sequence[typ.Union[     # index^d: len=d, elm_shape=W, an integer dtype (not
-                                   NDArray,                #   bool), one W exactly (not broadcast); a member is an
-                                   numbers.Integral,       #   array, an integer or a (nested) list of integers
-                                   typ.Sequence]],
+            index:             Annotated[
+                Sequence[Union[NDArray, numbers.Integral, Sequence]],
+                Spec(space='index^d', tags='int', len='d', elm_shape='W')
+            ],  # one W exactly (not broadcast); a member is an array, an integer or a (nested) list of integers
 
-            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
-            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-    ) -> NDArray:                               # z: ℝ, shape=W+C+[(r0,)]+[(rd,)]
+            left_boundary:     Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+            ] = 'ones',
+            right_boundary:    Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+            ] = 'ones',
+    ) -> Annotated[NDArray, Spec(name='z', space='ℝ', shape='W+C+[(r[0],)]+[(r[d],)]')]:
         '''Compute an entry (or multiple entries) of a Tucker tensor train.
 
         The boundary legs are closed with ones (the default), with a given vector (one per stack element, or one per
@@ -3709,12 +3744,19 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     def apply(
             self,
-            ww:                Sequence[NDArray],          # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
-            order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
+            ww:                Annotated[
+                Sequence[NDArray], Spec(space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')
+            ],  # input jets
 
-            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
-            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-    ) -> NDArray:                               # z: P, shape=F+W+C+[(r0,)]+[(rd,)]
+            order:             Tuple[int, ...] = (),        # the jet shape; F=tuple(n+1 for n in order)
+
+            left_boundary:     Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+            ] = 'ones',
+            right_boundary:    Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+            ] = 'ones',
+    ) -> Annotated[NDArray, Spec(name='z', space='P', shape='F+W+C+[(r[0],)]+[(r[d],)]')]:
         '''Contract a Tucker tensor train with vectors in all indices.
 
         The boundary legs are closed with ones (the default), with a given vector (one per stack element, or one per
@@ -3813,12 +3855,21 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     def probe(
             self,
-            ww:                Sequence[NDArray],          # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
-            order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
+            ww:                Annotated[
+                Sequence[NDArray], Spec(space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')
+            ],  # input jets
 
-            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
-            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-    ) -> Tuple[NDArray, ...]:                   # z: P⊗V_i*, len=d, elm_shape=F+W+C+[(r0,)]+(Ni,)+[(rd,)]
+            order:             Tuple[int, ...] = (),        # the jet shape; F=tuple(n+1 for n in order)
+
+            left_boundary:     Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+            ] = 'ones',
+            right_boundary:    Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+            ] = 'ones',
+    ) -> Annotated[
+        Tuple[NDArray, ...], Spec(name='z', space='P⊗V_i*', len='d', elm_shape='F+W+C+[(r[0],)]+(N[i],)+[(r[d],)]')
+    ]:
         """Probe a TuckerTensorTrain.
 
         The boundary legs are closed with ones (the default), with a given vector (one per stack element, or one per
@@ -3927,10 +3978,16 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     @staticmethod
     def probe_ambient_transpose(
-            ww:                Sequence[NDArray],          # probe vectors: V_i, len=d, elm_shape=W+(Ni,)
-            c:                 Sequence[NDArray],          # V_i, len=d, elm_shape=W+C+(Ni,)
-            sum_over_samples:  bool = False,               # True: W folds into the CP rank
-    ) -> Sequence[NDArray]:                                # CP factors: E*, len=d, elm_shape=stack+(R,Ni)
+            ww:                Annotated[
+                Sequence[NDArray], Spec(space='V_i', len='d', elm_shape='W+(N[i],)')
+            ],  # probe vectors
+            c:                 Annotated[Sequence[NDArray], Spec(space='V_i', len='d', elm_shape='W+C+(N[i],)')],
+
+            sum_over_samples:  bool = False,  # True: W folds into the CP rank
+    ) -> Annotated[
+        Sequence[NDArray],
+        Spec(name='CP factors', space='E*', len='d', elm_shape='[W if not sum_over_samples]+C+(R, N[i])')
+    ]:
         """Ambient transpose of :py:meth:`probe`: back-project ``c`` into canonical (CP) factors.
 
         The probe counterpart of :py:meth:`apply_ambient_transpose` -- the literal adjoint of ``probe`` as a linear map
@@ -3992,14 +4049,23 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     def probe_corewise_transpose(
             self,
-            ww:                Sequence[NDArray],          # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
-            c:                 Sequence[NDArray],          # P*⊗V_i, len=d, elm_shape=F+W+[K]+C+[(r0,)]+(Ni,)+[(rd,)]
-            order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
-            sum_over_samples:  bool = True,                # False: W joins the stack
+            ww:                Annotated[
+                Sequence[NDArray], Spec(space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')
+            ],  # input jets
+            c:                 Annotated[
+                Sequence[NDArray], Spec(space='P*⊗V_i', len='d', elm_shape='F+W+K+C+[(r[0],)]+(N[i],)+[(r[d],)]')
+            ],
 
-            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
-            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-    ) -> 'cv.T3CorewiseCotangent':                         # X*, stack [W]+[K]+C
+            order:             Tuple[int, ...] = (),        # the jet shape; F=tuple(n+1 for n in order)
+            sum_over_samples:  bool = True,                 # False: W joins the stack
+
+            left_boundary:     Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+            ] = 'ones',
+            right_boundary:    Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+            ] = 'ones',
+    ) -> 'cv.T3CorewiseCotangent':  # X*, stack [W]+[K]+C
         """Corewise (non-manifold) transpose of :py:meth:`probe`: the derivative of ``⟨c, self.probe(ww)⟩`` in this
         tensor's cores, a covector of the core space.
 
@@ -4046,10 +4112,16 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     @staticmethod
     def apply_ambient_transpose(
-            ww:                Sequence[NDArray],          # apply vectors: V_i, len=d, elm_shape=W+(Ni,)
-            c:                 NDArray,                    # ℝ, shape=W+C
-            sum_over_samples:  bool = False,               # True: W becomes the CP rank
-    ) -> Sequence[NDArray]:                                # CP factors: E*, len=d, elm_shape=stack+(R,Ni)
+            ww:                Annotated[
+                Sequence[NDArray], Spec(space='V_i', len='d', elm_shape='W+(N[i],)')
+            ],  # apply vectors
+            c:                 Annotated[NDArray, Spec(space='ℝ', shape='W+C')],
+
+            sum_over_samples:  bool = False,  # True: W becomes the CP rank
+    ) -> Annotated[
+        Sequence[NDArray],
+        Spec(name='CP factors', space='E*', len='d', elm_shape='[W if not sum_over_samples]+C+(R, N[i])')
+    ]:
         """Ambient transpose of :py:meth:`apply`: back-project ``c`` into canonical (CP) factors.
 
         This is **one of three** transposes of ``apply`` -- make sure it is the one you want (full
@@ -4113,14 +4185,18 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     @staticmethod
     def entries_ambient_transpose(
-            index:             typ.Sequence[typ.Union[     # index^d: len=d, elm_shape=W, an integer dtype (not bool),
-                                   NDArray,                #   one W exactly (not broadcast); a member is an array, an
-                                   numbers.Integral,       #   integer or a (nested) list of integers
-                                   typ.Sequence]],
-            shape:             Sequence[int],              # the mode sizes (N0, ..., N(d-1))
-            c:                 NDArray,                    # ℝ, shape=W+C
-            sum_over_samples:  bool = False,               # True: W becomes the CP rank (collisions scatter-add)
-    ) -> Sequence[NDArray]:                                # CP factors: E*, len=d, elm_shape=stack+(R,Ni)
+            index:             Annotated[
+                Sequence[Union[NDArray, numbers.Integral, Sequence]],
+                Spec(space='index^d', tags='int', len='d', elm_shape='W')
+            ],  # one W exactly (not broadcast); a member is an array, an integer or a (nested) list of integers
+            shape:             Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+            c:                 Annotated[NDArray, Spec(space='ℝ', shape='W+C')],
+
+            sum_over_samples:  bool = False,  # True: W becomes the CP rank (collisions scatter-add)
+    ) -> Annotated[
+        Sequence[NDArray],
+        Spec(name='CP factors', space='E*', len='d', elm_shape='[W if not sum_over_samples]+C+(R, N[i])')
+    ]:
         """Ambient transpose of :py:meth:`entries`: scatter ``c`` at ``index`` into canonical (CP) factors.
 
         The ``entries`` counterpart of :py:meth:`apply_ambient_transpose` -- identical, with the apply
@@ -4171,14 +4247,21 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     def apply_corewise_transpose(
             self,
-            ww:                Sequence[NDArray],          # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
-            c:                 NDArray,                    # P*, shape=F+W+[K]+C+[(r0,)]+[(rd,)]
-            order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
-            sum_over_samples:  bool = True,                # False: W joins the stack
+            ww:                Annotated[
+                Sequence[NDArray], Spec(space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')
+            ],  # input jets
+            c:                 Annotated[NDArray, Spec(space='P*', shape='F+W+K+C+[(r[0],)]+[(r[d],)]')],
 
-            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
-            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-    ) -> 'cv.T3CorewiseCotangent':                         # X*, stack [W]+[K]+C
+            order:             Tuple[int, ...] = (),        # the jet shape; F=tuple(n+1 for n in order)
+            sum_over_samples:  bool = True,                 # False: W joins the stack
+
+            left_boundary:     Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+            ] = 'ones',
+            right_boundary:    Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+            ] = 'ones',
+    ) -> 'cv.T3CorewiseCotangent':  # X*, stack [W]+[K]+C
         """Corewise (non-manifold) transpose of :py:meth:`apply`: the derivative of ``⟨c, self.apply(ww)⟩`` in this
         tensor's cores, a covector of the core space.
 
@@ -4239,16 +4322,21 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     def entries_corewise_transpose(
             self,
-            index:             typ.Sequence[typ.Union[     # index^d: len=d, elm_shape=W, an integer dtype (not bool),
-                                   NDArray,                #   one W exactly (not broadcast); a member is an array, an
-                                   numbers.Integral,       #   integer or a (nested) list of integers
-                                   typ.Sequence]],
-            c:                 NDArray,                    # ℝ, shape=W+[K]+C+[(r0,)]+[(rd,)]
-            sum_over_samples:  bool = True,                # False: W joins the stack
+            index:             Annotated[
+                Sequence[Union[NDArray, numbers.Integral, Sequence]],
+                Spec(space='index^d', tags='int', len='d', elm_shape='W')
+            ],  # one W exactly (not broadcast); a member is an array, an integer or a (nested) list of integers
+            c:                 Annotated[NDArray, Spec(space='ℝ', shape='W+K+C+[(r[0],)]+[(r[d],)]')],
 
-            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
-            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-    ) -> 'cv.T3CorewiseCotangent':                         # X*, stack [W]+[K]+C
+            sum_over_samples:  bool = True,                 # False: W joins the stack
+
+            left_boundary:     Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+            ] = 'ones',
+            right_boundary:    Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+            ] = 'ones',
+    ) -> 'cv.T3CorewiseCotangent':  # X*, stack [W]+[K]+C
         """Corewise (non-manifold) transpose of :py:meth:`entries`: the derivative of ``⟨c, self.entries(index)⟩`` in
         this tensor's cores, a covector of the core space.
 
@@ -4311,13 +4399,22 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     def probe_corewise_tangent(
             self,
-            ww:                Sequence[NDArray],          # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
-            core_directions:   'cv.T3CorewiseTangent',     # X, stack K+C
-            order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
+            ww:                Annotated[
+                Sequence[NDArray], Spec(space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')
+            ],  # input jets
 
-            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
-            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-    ) -> Tuple[NDArray, ...]:                              # J v: P⊗V_i*, len=d, elm_shape=F+W+K+C+[(r0,)]+(Ni,)+[(rd,)]
+            core_directions:   'cv.T3CorewiseTangent',      # X, stack K+C
+            order:             Tuple[int, ...] = (),        # the jet shape; F=tuple(n+1 for n in order)
+
+            left_boundary:     Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+            ] = 'ones',
+            right_boundary:    Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+            ] = 'ones',
+    ) -> Annotated[
+        Tuple[NDArray, ...], Spec(name='J v', space='P⊗V_i*', len='d', elm_shape='F+W+K+C+[(r[0],)]+(N[i],)+[(r[d],)]')
+    ]:
         """The corewise forward derivative of :py:meth:`probe`: ``J v``, the derivative of ``self.probe(ww)``
         along the core-space vector ``core_directions``, which is ``self.pushforward(v).probe(ww)``.
 
@@ -4363,13 +4460,20 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     def apply_corewise_tangent(
             self,
-            ww:                Sequence[NDArray],          # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
-            core_directions:   'cv.T3CorewiseTangent',     # X, stack K+C
-            order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
+            ww:                Annotated[
+                Sequence[NDArray], Spec(space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')
+            ],  # input jets
 
-            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
-            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-    ) -> NDArray:                                          # J v: P, shape=F+W+K+C+[(r0,)]+[(rd,)]
+            core_directions:   'cv.T3CorewiseTangent',      # X, stack K+C
+            order:             Tuple[int, ...] = (),        # the jet shape; F=tuple(n+1 for n in order)
+
+            left_boundary:     Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+            ] = 'ones',
+            right_boundary:    Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+            ] = 'ones',
+    ) -> Annotated[NDArray, Spec(name='J v', space='P', shape='F+W+K+C+[(r[0],)]+[(r[d],)]')]:
         """The corewise forward derivative of :py:meth:`apply`, as :py:meth:`probe_corewise_tangent`."""
         packing.check_vectors(ww, order, self.shape)
         directions = _core_directions(self, core_directions, 'TuckerTensorTrain.apply_corewise_tangent')
@@ -4378,15 +4482,20 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     def entries_corewise_tangent(
             self,
-            index:             typ.Sequence[typ.Union[     # index^d: len=d, elm_shape=W, an integer dtype (not bool),
-                                   NDArray,                #   one W exactly (not broadcast); a member is an array, an
-                                   numbers.Integral,       #   integer or a (nested) list of integers
-                                   typ.Sequence]],
-            core_directions:   'cv.T3CorewiseTangent',     # X, stack K+C
+            index:             Annotated[
+                Sequence[Union[NDArray, numbers.Integral, Sequence]],
+                Spec(space='index^d', tags='int', len='d', elm_shape='W')
+            ],  # one W exactly (not broadcast); a member is an array, an integer or a (nested) list of integers
 
-            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
-            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-    ) -> NDArray:                                          # J v: ℝ, shape=W+K+C+[(r0,)]+[(rd,)]
+            core_directions:   'cv.T3CorewiseTangent',      # X, stack K+C
+
+            left_boundary:     Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+            ] = 'ones',
+            right_boundary:    Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+            ] = 'ones',
+    ) -> Annotated[NDArray, Spec(name='J v', space='ℝ', shape='W+K+C+[(r[0],)]+[(r[d],)]')]:
         """The corewise forward derivative of :py:meth:`entries`, as :py:meth:`probe_corewise_tangent`."""
         packing.check_index(index, self.shape)
         directions = _core_directions(self, core_directions, 'TuckerTensorTrain.entries_corewise_tangent')
@@ -4395,15 +4504,24 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     def probe_corewise_hessian(
             self,
-            ww:                Sequence[NDArray],          # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
-            c:                 Sequence[NDArray],          # P*⊗V_i, len=d, elm_shape=F+W+C+[(r0,)]+(Ni,)+[(rd,)]
-            core_directions:   'cv.T3CorewiseTangent',     # X, stack K+C
-            order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
-            sum_over_samples:  bool = True,                # False: W joins the blocks' stack
+            ww:                Annotated[
+                Sequence[NDArray], Spec(space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')
+            ],  # input jets
+            c:                 Annotated[
+                Sequence[NDArray], Spec(space='P*⊗V_i', len='d', elm_shape='F+W+C+[(r[0],)]+(N[i],)+[(r[d],)]')
+            ],
 
-            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
-            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-    ) -> 'cv.T3CorewiseCotangent':                         # X*, stack [W]+K+C
+            core_directions:   'cv.T3CorewiseTangent',      # X, stack K+C
+            order:             Tuple[int, ...] = (),        # the jet shape; F=tuple(n+1 for n in order)
+            sum_over_samples:  bool = True,                 # False: W joins the blocks' stack
+
+            left_boundary:     Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+            ] = 'ones',
+            right_boundary:    Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+            ] = 'ones',
+    ) -> 'cv.T3CorewiseCotangent':  # X*, stack [W]+K+C
         """The corewise Hessian of probing: the second derivative of ``phi(x) = <c, x.probe(ww)>`` in the cores at
         ``self``, applied to ``core_directions`` (the derivative of :py:meth:`probe_corewise_transpose` along it), a
         covector of the core space.
@@ -4449,15 +4567,22 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     def apply_corewise_hessian(
             self,
-            ww:                Sequence[NDArray],          # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
-            c:                 NDArray,                    # P*, shape=F+W+C+[(r0,)]+[(rd,)]
-            core_directions:   'cv.T3CorewiseTangent',     # X, stack K+C
-            order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
-            sum_over_samples:  bool = True,                # False: W joins the blocks' stack
+            ww:                Annotated[
+                Sequence[NDArray], Spec(space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')
+            ],  # input jets
+            c:                 Annotated[NDArray, Spec(space='P*', shape='F+W+C+[(r[0],)]+[(r[d],)]')],
 
-            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
-            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-    ) -> 'cv.T3CorewiseCotangent':                         # X*, stack [W]+K+C
+            core_directions:   'cv.T3CorewiseTangent',      # X, stack K+C
+            order:             Tuple[int, ...] = (),        # the jet shape; F=tuple(n+1 for n in order)
+            sum_over_samples:  bool = True,                 # False: W joins the blocks' stack
+
+            left_boundary:     Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+            ] = 'ones',
+            right_boundary:    Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+            ] = 'ones',
+    ) -> 'cv.T3CorewiseCotangent':  # X*, stack [W]+K+C
         """The corewise Hessian of :py:meth:`apply`, as :py:meth:`probe_corewise_hessian`. It is the Hessian of
         ``phi_c(x) = <c, z(x)>``, not of a fit; at ``c = M r`` it is the term the exact Hessian adds to Gauss-Newton."""
         packing.check_vectors(ww, order, self.shape)
@@ -4469,17 +4594,22 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     def entries_corewise_hessian(
             self,
-            index:             typ.Sequence[typ.Union[     # index^d: len=d, elm_shape=W, an integer dtype (not bool),
-                                   NDArray,                #   one W exactly (not broadcast); a member is an array, an
-                                   numbers.Integral,       #   integer or a (nested) list of integers
-                                   typ.Sequence]],
-            c:                 NDArray,                    # ℝ, shape=W+C+[(r0,)]+[(rd,)]
-            core_directions:   'cv.T3CorewiseTangent',     # X, stack K+C
-            sum_over_samples:  bool = True,                # False: W joins the blocks' stack
+            index:             Annotated[
+                Sequence[Union[NDArray, numbers.Integral, Sequence]],
+                Spec(space='index^d', tags='int', len='d', elm_shape='W')
+            ],  # one W exactly (not broadcast); a member is an array, an integer or a (nested) list of integers
+            c:                 Annotated[NDArray, Spec(space='ℝ', shape='W+C+[(r[0],)]+[(r[d],)]')],
 
-            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
-            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-    ) -> 'cv.T3CorewiseCotangent':                         # X*, stack [W]+K+C
+            core_directions:   'cv.T3CorewiseTangent',      # X, stack K+C
+            sum_over_samples:  bool = True,                 # False: W joins the blocks' stack
+
+            left_boundary:     Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+            ] = 'ones',
+            right_boundary:    Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+            ] = 'ones',
+    ) -> 'cv.T3CorewiseCotangent':  # X*, stack [W]+K+C
         """The corewise Hessian of :py:meth:`entries`, as :py:meth:`probe_corewise_hessian`. It is the Hessian of
         ``phi_c(x) = <c, z(x)>``, not of a fit; at ``c = M r`` it is the term the exact Hessian adds to Gauss-Newton."""
         packing.check_index(index, self.shape)
@@ -4494,20 +4624,25 @@ class TuckerTensorTrain(common.ExplicitEquality):
     ##############################################################
 
     def t3svd(
-            self:              'TuckerTensorTrain',
-            max_tt_ranks:      typ.Union[int, Sequence[int]] = None,                    # None | an int | d+1 of them, each an int or None
-            max_tucker_ranks:  typ.Union[int, Sequence[int]] = None,                    # None | an int | d of them, each an int or None
+            self,
+            max_tt_ranks:      Union[int, Sequence[int]] = None,  # None | an int | d+1 of them, each an int or None
+            max_tucker_ranks:  Union[int, Sequence[int]] = None,  # None | an int | d of them, each an int or None
             rtol:              float = None,
             atol:              float = None,
             assume_orthogonal: bool = False,
-            sharing:           typ.Optional[typ.Sequence] = None,                       # None | len=d; a hashable group label per mode
 
-            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (r[0],) | C+(r[0],)
-            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (r[d],) | C+(r[d],)
+            sharing:           Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
+
+            left_boundary:     Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]
+            ] = 'ones',
+            right_boundary:    Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]
+            ] = 'ones',
     ) -> Tuple[
-        'TuckerTensorTrain', # new_x
-        Tuple[NDArray,...],  # Tucker singular values: len=d, elm_shape=C+(m[i],)
-        Tuple[NDArray,...],  # TT singular values:     len=d+1, elm_shape=C+(k[i],)
+        'TuckerTensorTrain',  # new_x
+        Annotated[Tuple[NDArray, ...], Spec(name='Tucker singular values', len='d',   elm_shape='C+(m[i],)')],
+        Annotated[Tuple[NDArray, ...], Spec(name='TT singular values',     len='d+1', elm_shape='C+(k[i],)')],
     ]:
         '''Compute (truncated) T3-SVD of Tucker tensor train.
         
@@ -4737,8 +4872,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         True
         '''
         sharing = None if sharing is None else tuple(sharing)
-        match_types('TuckerTensorTrain.t3svd', self=(self.data, T3), sharing=(sharing, 'None | len=d'),
-                    left_boundary=(left_boundary, T3_LEFT_BOUNDARY), right_boundary=(right_boundary, T3_RIGHT_BOUNDARY))
+        match_types(TuckerTensorTrain.t3svd, locals())
         if len(self.stack_shape) > 0 and ((rtol is not None) or (atol is not None)):
             raise ValueError(
                 'Cannot use rtol or atol with t3svd for stacked Tucker tensor train.\n' +
@@ -4764,14 +4898,19 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     def share(
             self,
-            sharing:          typ.Sequence,                                            # len=d; one hashable group label per mode
-            max_tt_ranks:     typ.Union[int, Sequence[int]] = None,                    # None | an int | d+1 of them, each an int or None
-            max_tucker_ranks: typ.Union[int, Sequence[int]] = None,                    # None | an int | d of them, each an int or None; equal within groups
+            sharing:          Annotated[Sequence, Spec(len='d')],     # one hashable group label per mode
+            max_tt_ranks:     Union[int, Sequence[int]] = None,       # None | an int | d+1 of them, each an int or None
+            max_tucker_ranks: Union[int, Sequence[int]] = None,       # None | an int | d of them, each an int or None;
+                                                                      #   equal within groups
             rtol:             float = None,
             atol:             float = None,
 
-            left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (r[0],) | C+(r[0],)
-            right_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (r[d],) | C+(r[d],)
+            left_boundary:    Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]
+            ] = 'ones',
+            right_boundary:   Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]
+            ] = 'ones',
     ) -> 'TuckerTensorTrain':
         '''Project onto the shared-Tucker-factors (SF-T3) format: one Tucker factor per sharing group.
 
@@ -4824,8 +4963,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         True True
         '''
         sharing = tuple(sharing)
-        match_types('TuckerTensorTrain.share', self=(self.data, T3), sharing=(sharing, 'len=d'),
-                    left_boundary=(left_boundary, T3_LEFT_BOUNDARY), right_boundary=(right_boundary, T3_RIGHT_BOUNDARY))
+        match_types(TuckerTensorTrain.share, locals())
         if (rtol is not None or atol is not None) and len(self.stack_shape) > 0:
             raise ValueError(
                 'rtol/atol truncation is not supported for stacked Tucker tensor trains in share() '
@@ -4838,20 +4976,25 @@ class TuckerTensorTrain(common.ExplicitEquality):
         return TuckerTensorTrain(*result[0])
 
     def continuation_ranks(
-            self:           'TuckerTensorTrain',
-            tau:            float = 10.0,                       # grow an edge only if kappa_i < kappa_max / tau  (tau > 1)
-            n_chunk:        int   = 1,                          # rank increment added to each grown edge
-            kappa_guard:    float = 1e12,                       # absolute safety cap: never grow an edge with kappa_i >= this
-            max_grow:       typ.Optional[int] = None,           # cap on #edges grown per call (None = all eligible)
+            self,
+            tau:            float = 10.0,          # grow an edge only if kappa_i < kappa_max / tau  (tau > 1)
+            n_chunk:        int   = 1,             # rank increment added to each grown edge
+            kappa_guard:    float = 1e12,          # absolute safety cap: never grow an edge with kappa_i >= this
+            max_grow:       Optional[int] = None,  # cap on #edges grown per call (None = all eligible)
             rtol:           float = None,
             atol:           float = None,
-            sharing:        typ.Optional[typ.Sequence] = None,  # None | len=d; a hashable group label per mode
 
-            left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (r[0],) | C+(r[0],)
-            right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (r[d],) | C+(r[d],)
+            sharing:        Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
+
+            left_boundary:  Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]
+            ] = 'ones',
+            right_boundary: Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]
+            ] = 'ones',
     ) -> Tuple[
-        Tuple[int, ...],  # value=(m[0],...,m[d-1]); the new Tucker ranks
-        Tuple[int, ...],  # value=(q[0],...,q[d]); the new TT ranks
+        Annotated[Tuple[int, ...], Spec(name='new Tucker ranks', value='(m[0],...,m[d-1])')],
+        Annotated[Tuple[int, ...], Spec(name='new TT ranks',     value='(q[0],...,q[d])')],
     ]:
         '''Rank-continuation update (Section 5.4.1): the ranks to grow to next, from this iterate's spectra.
 
@@ -4951,8 +5094,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         ((3, 3, 2), (1, 2, 2, 1))
         '''
         sharing = None if sharing is None else tuple(sharing)
-        match_types('TuckerTensorTrain.continuation_ranks', self=(self.data, T3), sharing=(sharing, 'None | len=d'),
-                    left_boundary=(left_boundary, T3_LEFT_BOUNDARY), right_boundary=(right_boundary, T3_RIGHT_BOUNDARY))
+        match_types(TuckerTensorTrain.continuation_ranks, locals())
         if len(self.stack_shape) > 0:
             raise ValueError(
                 'continuation_ranks is defined for a single (unstacked) Tucker tensor train.\n'
@@ -4968,11 +5110,15 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     def rank_adjustment_sweep(
             self,
-            direction:      str = 'right_to_left',              # 'right_to_left' | 'left_to_right'
-            sharing:        typ.Optional[typ.Sequence] = None,  # None | len=d; a hashable group label per mode
+            direction:      str = 'right_to_left',                                # 'right_to_left' | 'left_to_right'
+            sharing:        Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
 
-            left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (r[0],) | C+(r[0],)
-            right_boundary: typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (r[d],) | C+(r[d],)
+            left_boundary:  Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]
+            ] = 'ones',
+            right_boundary: Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]
+            ] = 'ones',
     ) -> 'TuckerTensorTrain':
         """A single lossless directional sweep that drops structurally-redundant ranks (the separate
         rank-minimization step; :py:meth:`t3svd` itself does **not** minimize). Returns the adjusted T3.
@@ -5043,8 +5189,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         True
         """
         sharing = None if sharing is None else tuple(sharing)
-        match_types('TuckerTensorTrain.rank_adjustment_sweep', self=(self.data, T3), sharing=(sharing, 'None | len=d'),
-                    left_boundary=(left_boundary, T3_LEFT_BOUNDARY), right_boundary=(right_boundary, T3_RIGHT_BOUNDARY))
+        match_types(TuckerTensorTrain.rank_adjustment_sweep, locals())
         if sharing is not None and safety.checks_active(self.data):
             atol_check = safety.effective_rtol(self.data)
             residual = backend_sharing.t3_sharing_residual(self.data, sharing)
@@ -5058,16 +5203,16 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
     @staticmethod
     def t3svd_dense(
-            T:                 NDArray,                                  # shape=C+(N[0],...,N[d-1])
-            stack_shape:       Sequence[int] = (),                       # value=C
-            max_tucker_ranks:  typ.Union[int, Sequence[int]] = None,     # None | an int | d of them, each an int or None
-            max_tt_ranks:      typ.Union[int, Sequence[int]] = None,     # None | an int | d+1 of them, each an int or None
+            T:                 Annotated[NDArray, Spec(shape='C+(N[0],...,N[d-1])')],
+            stack_shape:       Annotated[Sequence[int], Spec(value='C')] = (),
+            max_tucker_ranks:  Union[int, Sequence[int]] = None,  # None | an int | d of them, each an int or None
+            max_tt_ranks:      Union[int, Sequence[int]] = None,  # None | an int | d+1 of them, each an int or None
             rtol:              float = None,
             atol:              float = None,
     ) -> Tuple[
         'TuckerTensorTrain',  # Approximation of T by Tucker tensor train
-        Tuple[NDArray, ...],  # Tucker singular values: len=d, elm_shape=C+(n[i],)
-        Tuple[NDArray, ...],  # TT singular values:     len=d+1, elm_shape=C+(r[i],)
+        Annotated[Tuple[NDArray, ...], Spec(name='Tucker singular values', len='d',   elm_shape='C+(n[i],)')],
+        Annotated[Tuple[NDArray, ...], Spec(name='TT singular values',     len='d+1', elm_shape='C+(r[i],)')],
     ]:
         '''Compute :py:class:`.TuckerTensorTrain` representation or approximation of a dense tensor.
 
@@ -5142,8 +5287,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(bool(rel_err <= math.sqrt(2 * 3 - 1) * 1e-3))
         True
         '''
-        match_types('TuckerTensorTrain.t3svd_dense', T=(T, 'shape=C+(N[0],...,N[d-1])'),
-                    stack_shape=(stack_shape, 'value=C'))
+        match_types(TuckerTensorTrain.t3svd_dense, locals())
         if stack_shape and ((rtol is not None) or (atol is not None)):
             raise ValueError(
                 'Cannot use t3svd_dense with rtol or atol for stacked tensor T.\n' +
@@ -5193,8 +5337,8 @@ class T3Weights(common.ExplicitEquality):
     >>> print(xw.ranks == x.ranks)
     True
     """
-    tucker_weights: Tuple[NDArray, ...]  # len=d,   elm_shape=C+(n[i],)
-    tt_weights:     Tuple[NDArray, ...]  # len=d+1, elm_shape=C+(r[i],)
+    tucker_weights:  Annotated[Tuple[NDArray, ...], Spec(len='d',   elm_shape='C+(n[i],)')]
+    tt_weights:      Annotated[Tuple[NDArray, ...], Spec(len='d+1', elm_shape='C+(r[i],)')]
 
     @cached_property
     def data(self) -> Tuple[Tuple[NDArray, ...], Tuple[NDArray, ...]]:
@@ -5205,11 +5349,11 @@ class T3Weights(common.ExplicitEquality):
         return len(self.tucker_weights)
 
     @cached_property
-    def tucker_ranks(self) -> Tuple[int, ...]:  # len=d
+    def tucker_ranks(self) -> Annotated[Tuple[int, ...], Spec(value='(n[0],...,n[d-1])')]:
         return tuple(int(w.shape[-1]) for w in self.tucker_weights)
 
     @cached_property
-    def tt_ranks(self) -> Tuple[int, ...]:  # len=d+1
+    def tt_ranks(self) -> Annotated[Tuple[int, ...], Spec(value='(r[0],...,r[d])')]:
         return tuple(int(w.shape[-1]) for w in self.tt_weights)
 
     @cached_property
@@ -5236,9 +5380,9 @@ class T3Weights(common.ExplicitEquality):
 
     def has_shared_tucker_weights(
             self,
-            sharing:    typ.Sequence,   # len=d; one hashable group label per mode
-            rtol:       float = 1e-9,   # relative tolerance on the Tucker-weight deviation
-    ) -> NDArray:                       # bool, shape=C
+            sharing:    Annotated[Sequence, Spec(len='d')],  # one hashable group label per mode
+            rtol:       float = 1e-9,                        # relative tolerance on the Tucker-weight deviation
+    ) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
         """True (per stack element) if the Tucker weights are equal within every sharing group --
         i.e. these weights are COMPATIBLE with the sharing partition: absorbing them into a tied
         T3 keeps it tied (Tucker weights scale the factors; equal group weights scale a shared
@@ -5268,7 +5412,7 @@ class T3Weights(common.ExplicitEquality):
         True
         """
         sharing = tuple(sharing)
-        match_types('T3Weights.has_shared_tucker_weights', self=(self.data, T3_WEIGHTS), sharing=(sharing, 'len=d'))
+        match_types(T3Weights.has_shared_tucker_weights, locals())
         return backend_sharing.t3_tucker_weights_shared(self.data, sharing, rtol=rtol)
 
     def reciprocal(self) -> 'T3Weights':
@@ -5290,14 +5434,14 @@ class T3Weights(common.ExplicitEquality):
             self,
             other: 'T3Weights',
 
-            rtol:  typ.Optional[float] = None,  # None: the ambient jax-aware default (safety.comparison_rtol)
-            atol:  typ.Optional[float] = None,  # None: 0.0
-    ) -> NDArray:                               # bool, shape=C; reduce with .all()
+            rtol:  Optional[float] = None,  # None: the ambient jax-aware default (safety.comparison_rtol)
+            atol:  Optional[float] = None,  # None: 0.0
+    ) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:  # reduce with .all()
         """True where the edge-weight vectors are numerically equal, per stack element:
         ``||self - other|| <= atol + rtol * max(||self||, ||other||)`` over the concatenated edge
         vectors (the weights ARE the mathematical object). Weights of other ranks or another stack raise. Bitwise:
         :py:meth:`corewise_equal`; ``==`` is intentionally not defined -- say which you mean."""
-        match_types('T3Weights.allclose', self=(self.data, T3_WEIGHTS), other=(other.data, T3_WEIGHTS))
+        match_types(T3Weights.allclose, locals())
         if rtol is None:
             rtol = safety.comparison_rtol(self.data, other.data)
         atol = 0.0 if atol is None else atol
@@ -5317,18 +5461,30 @@ class T3Weights(common.ExplicitEquality):
         """Bitwise equality of the stored edge vectors (``False`` on mismatch, never raises)."""
         return type(other) is type(self) and corewise.corewise_equal(self.data, other.data)
 
-    def concatenate(self, other: 'T3Weights') -> 'T3Weights':
+    def concatenate(
+            self,
+            other:  Annotated[
+                'T3Weights',
+                Spec(name='tucker_weights', len='d',   elm_shape='C+(n_other[i],)'),
+                Spec(name='tt_weights',     len='d+1', elm_shape='C+(r_other[i],)')
+            ],
+    ) -> 'T3Weights':
         """Per-edge concatenation with ``other`` -- the ``+`` / direct-sum combine (ranks add)."""
-        match_types('T3Weights.concatenate', self=(self.data, T3_WEIGHTS),
-                    other=(other.data, T3_WEIGHTS.renamed(n='n_other', r='r_other')))
+        match_types(T3Weights.concatenate, locals())
         return T3Weights(*ragged_operations.t3_concatenate_weights(self.data, other.data))
 
-    def kronecker(self, other: 'T3Weights') -> 'T3Weights':
+    def kronecker(
+            self,
+            other:  Annotated[
+                'T3Weights',
+                Spec(name='tucker_weights', len='d',   elm_shape='C_other+(n_other[i],)'),
+                Spec(name='tt_weights',     len='d+1', elm_shape='C_other+(r_other[i],)')
+            ],
+    ) -> 'T3Weights':
         """Per-edge Kronecker product with ``other`` -- the Hadamard (elementwise-product) combine (ranks
         multiply): the weights of ``A ⊙ B`` are the Kronecker products of the edge weights. Each operand's weights
         have one stack ``C``, or none."""
-        match_types('T3Weights.kronecker', self=(self.data, T3_WEIGHTS),
-                    other=(other.data, T3_WEIGHTS.renamed(n='n_other', r='r_other', C='C_other')))
+        match_types(T3Weights.kronecker, locals())
         return T3Weights(*ragged_operations.t3_kronecker_weights(self.data, other.data))
 
     def unstack(self):  # an array-like tree of T3Weights, one leaf per element of the stack
@@ -5358,50 +5514,70 @@ class T3Weights(common.ExplicitEquality):
         return cls(tuple(tucker_svals), tuple(tt_svals))
 
 
-# Weights with a stack S of their own: S is the T3's stack C, or () for one set of weights shared by the whole stack.
-_WEIGHTS_ON_S = T3_WEIGHTS.renamed(C='S')
-
-
-def t3_absorb_weights(x: 'TuckerTensorTrain', weights: T3Weights) -> 'TuckerTensorTrain':
+def t3_absorb_weights(
+        x:        'TuckerTensorTrain',
+        weights:  Annotated[
+            'T3Weights',
+            Spec(name='tucker_weights', len='d',   elm_shape='S+(n[i],)'),
+            Spec(name='tt_weights',     len='d+1', elm_shape='S+(r[i],)')
+        ],  # S is x's stack C, or () for one set of weights for the whole stack
+) -> 'TuckerTensorTrain':
     """Contract diagonal edge weights into ``x``'s cores (shape-preserving): the returned
     ``TuckerTensorTrain`` represents the fully-weighted network. ``weights`` must match ``x``'s ranks;
     its stack must equal ``x``'s or be ``()`` (broadcast). See
     :py:func:`t3toolbox.backend.algebra.t3_operations.t3_absorb_weights` for the side-conventions."""
-    s = match_types('t3_absorb_weights', x=(x.data, T3), weights=(weights.data, _WEIGHTS_ON_S))
+    s = match_types(t3_absorb_weights, locals())
     ragged_linalg._require_weights_stack('t3_absorb_weights', 'weights', 'x', s['S'], s['C'])
     return TuckerTensorTrain(*ragged_operations.t3_absorb_weights(x.data, weights.data))
 
 
 def t3_weighted_norm(
-        x:       'TuckerTensorTrain',
-        weights: T3Weights,
+        x:                      'TuckerTensorTrain',
+        weights:                Annotated[
+            'T3Weights',
+            Spec(name='tucker_weights', len='d',   elm_shape='S+(n[i],)'),
+            Spec(name='tt_weights',     len='d+1', elm_shape='S+(r[i],)')
+        ],  # S is x's stack C, or () for one set of weights for the whole stack
 
-        use_orthogonalization: bool = True,   # for numerical stability (as the backend / uniform twins)
-) -> NDArray:
+        use_orthogonalization:  bool = True,  # for numerical stability (as the backend / uniform twins)
+) -> Annotated[NDArray, Spec(shape='C')]:
     """Weighted Hilbert-Schmidt norm ``||absorb_weights(x, weights)||`` (returns an array of shape
     ``stack_shape``; a scalar when unstacked). ``use_orthogonalization`` passes through to the backend
     (the kwarg its backend and uniform twins always had)."""
-    s = match_types('t3_weighted_norm', x=(x.data, T3), weights=(weights.data, _WEIGHTS_ON_S))
+    s = match_types(t3_weighted_norm, locals())
     ragged_linalg._require_weights_stack('t3_weighted_norm', 'weights', 'x', s['S'], s['C'])
     return ragged_linalg.t3_weighted_norm(x.data, weights.data,
                                           use_orthogonalization=use_orthogonalization)
 
 
 def t3_weighted_inner(
-        x_A:                    'TuckerTensorTrain',
-        weights_A:              T3Weights,
-        x_B:                    'TuckerTensorTrain',
-        weights_B:              T3Weights,
+        x_A:                    Annotated[
+            'TuckerTensorTrain',
+            Spec(name='tucker_cores', len='d', elm_shape='C+(nA[i], N[i])'),
+            Spec(name='tt_cores',     len='d', elm_shape='C+(rA[i], nA[i], rA[i+1])')
+        ],
+        weights_A:              Annotated[
+            'T3Weights',
+            Spec(name='tucker_weights', len='d',   elm_shape='SA+(nA[i],)'),
+            Spec(name='tt_weights',     len='d+1', elm_shape='SA+(rA[i],)')
+        ],  # SA is C, or () for one set of weights for the whole stack
+        x_B:                    Annotated[
+            'TuckerTensorTrain',
+            Spec(name='tucker_cores', len='d', elm_shape='C+(nB[i], N[i])'),
+            Spec(name='tt_cores',     len='d', elm_shape='C+(rB[i], nB[i], rB[i+1])')
+        ],
+        weights_B:              Annotated[
+            'T3Weights',
+            Spec(name='tucker_weights', len='d',   elm_shape='SB+(nB[i],)'),
+            Spec(name='tt_weights',     len='d+1', elm_shape='SB+(rB[i],)')
+        ],  # SB is C, or () for one set of weights for the whole stack
 
-        use_orthogonalization:  bool = True,   # for numerical stability (as the backend / uniform twins)
-) -> NDArray:                                  # weighted HS inner product, shape=C
+        use_orthogonalization:  bool = True,  # for numerical stability (as the backend / uniform twins)
+) -> Annotated[NDArray, Spec(shape='C')]:  # the weighted Hilbert-Schmidt inner product
     """Weighted Hilbert-Schmidt inner product of two weighted Tucker tensor trains
     ``<absorb_weights(x_A, weights_A), absorb_weights(x_B, weights_B)>``. Operands share physical shape;
     ranks/weights may differ."""
-    s = match_types('t3_weighted_inner', x_A=(x_A.data, T3.renamed(n='nA', r='rA')),
-                    weights_A=(weights_A.data, T3_WEIGHTS.renamed(n='nA', r='rA', C='SA')),
-                    x_B=(x_B.data, T3.renamed(n='nB', r='rB')),
-                    weights_B=(weights_B.data, T3_WEIGHTS.renamed(n='nB', r='rB', C='SB')))
+    s = match_types(t3_weighted_inner, locals())
     ragged_linalg._require_weights_stack('t3_weighted_inner', 'weights_A', 'x_A', s['SA'], s['C'])
     ragged_linalg._require_weights_stack('t3_weighted_inner', 'weights_B', 'x_B', s['SB'], s['C'])
     return ragged_linalg.t3_weighted_inner(x_A.data, weights_A.data, x_B.data, weights_B.data,
