@@ -10,11 +10,13 @@ priority: "The most important thing in the matcher arc is to get the implicit ty
 (language+parser+annotated) and apply it to the library." The layout of signatures he "will want to look at by eye
 eventually"; nothing waits for it. The order, each step committed and pushed on `matcher-arc` when its checks pass:
 
-1. **Step B, second round** (`ANNOTATED_B_BRIEF.md`, its end): under way. The first round is `5617531c`.
-2. **Step C**: the files finished in B2 to B4c, a whole file at a time, on the model of `tucker_tensor_train.py` and
-   `tv_operations.py`; each pattern the same object as before; `annotated_missing.py` for types never stated.
-3. **Step D**: the docs pages on signatures. The project guide's "Signature comments" is drafted for him, not edited.
-4. **B4d**, then **B5** to **B8** (`PLAN.md`), written in the new form. A check-in page after B4, which the work does not wait for.
+1. **Step B is done** (`5617531c`, `510d4888`).
+2. **Step C is done** (C1 `eb11cc5e`; C2 the commit after `e70b961b`): all files of B2 to B4c state their types in annotations.
+   For the maintainer: `sharing` as a generator is refused (the parse comes first); `LiftFactors` and `SharedFrameData` keep
+   words (their two forms have different lengths); a test that replaces a converted function by a mock needs `functools.wraps`.
+3. **Step D**: the docs pages on signatures, under way on the branch `matcher-arc-docs`. The project guide's "Signature comments"
+   is drafted for him, not edited: `GUIDE_SECTION_PROPOSAL.md`.
+4. **B4d** (`B4D_BRIEF.md`, two parts; the first under way), then **B5** to **B8** (`PLAN.md`), written in the new form. A check-in page after B4, which the work does not wait for.
 
 **What is decided without him**: software decisions, layout, names of private things, how the parser unpacks nested objects.
 **What is left as it is and listed for him**: a change to the mathematics, to a public interface or convention beyond those he

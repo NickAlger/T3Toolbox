@@ -50,6 +50,7 @@ T4 and T6, the loop ``fv_aligned_padded_frame``:
 
 numpy-only (house testing strategy); jax dispatch is in ``tests/test_dispatch.py``.
 """
+import functools
 import os
 import sys
 import unittest
@@ -951,10 +952,14 @@ class TestLoopSchedule(unittest.TestCase):
 
     def run_recorded(self, **kw):
         """(frame, movements, [(update, output Tucker ranks or None)] per pass)."""
-        with unittest.mock.patch.object(padded_frames, 'tv_align_padded_frame',
-                                        wraps=padded_frames.tv_align_padded_frame) as step:
+        real, calls = padded_frames.tv_align_padded_frame, []
+
+        @functools.wraps(real)              # the real step reads its annotations through its own name, now this one
+        def step(*args, **kwargs):
+            calls.append((args[7], args[4]))                             # positional: (update, output Tucker ranks)
+            return real(*args, **kwargs)
+        with unittest.mock.patch.object(padded_frames, 'tv_align_padded_frame', step):
             F, movements = padded_frames.fv_aligned_padded_frame(self.old, *self.target, self.S, self.project, **kw)
-        calls = [(c.args[7], c.args[4]) for c in step.call_args_list]    # positional: (update, output Tucker ranks)
         return F, movements, calls
 
     def test_working_equals_target_has_no_oversampled_phase(self):

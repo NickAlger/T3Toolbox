@@ -518,6 +518,30 @@ class TestCallsOnAnnotations(unittest.TestCase):
            'no pattern' % side: "the masks of the sweep's steps, made by "
            'ut3_orthogonalization._tt_left_sweep_pad_masks; their widths have no letters in the signature'
            for side in ('left', 'right')},
+        **{'t3toolbox.backend.base.linalg:%s: the call is not the first statement' % function:
+            'a nested list is an array, as numpy reads it: the arrays are converted before the call, which refuses a '
+            'list where an array is due'
+           for function in ('truncated_svd', 'left_svd_pair', 'up_svd_pair', 'down_svd_pair', 'pad_safe_svd',
+                            'filtered_reciprocal', 'damped_pseudo_inverse', 'pinned_completion',
+                            'pinned_leading_columns', 'pad_safe_pinned_completion')},
+        **{'t3toolbox.backend.base.linalg:%s: may be an array, and has no pattern' % argument:
+            'unparsed, with the reason in TestCallAgainstComment.UNPARSED'
+           for argument in ('filtered_reciprocal rcond', 'damped_pseudo_inverse rcond', 'pad_safe_svd row_mask',
+                            'pad_safe_svd col_mask', 'pad_safe_pinned_completion pinned_mask',
+                            'pad_safe_pinned_completion seed_mask', 'pad_safe_pinned_completion row_mask')},
+        't3toolbox.backend.algebra.fv_operations:fv_weights_consistent: the call is not the first statement':
+            'a predicate: the call is inside a try, and a refusal is its answer, False',
+        't3toolbox.backend.algebra.fv_operations:fv_centers_consistency_residual: the call is not the first statement':
+            'centers = (Vc, None) is refused first, by a message that says Hc is required',
+        **{'t3toolbox.backend.algebra.%s curvature_damping: may be an array, and has no pattern' % function:
+            'a number, or an array that numpy broadcasts to the frame stack C: the language states no broadcasting of '
+            'a shorter shape'
+           for function in ('fv_operations:fv_lift_factors', 'sharing:fv_tied_lift_factors')},
+        't3toolbox.backend.algebra.fv_conversions:t3_orthogonal_representations uniform_masks: may be an array, and '
+        'has no pattern':
+            "a uniform object's shape and masks, a tuple whose parts have no names yet: to settle with the uniform layer",
+        't3toolbox.backend.algebra.padded_frames:_fv_aligned_padded_frame hint: may be an array, and has no pattern':
+            "opaque: handed to project unread, so its type is project's",
     }
 
     def test_the_records(self):

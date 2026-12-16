@@ -15,12 +15,12 @@ rebuilt-but-identical mask holder on the same jit cache key.
 """
 import numpy as np
 import warnings
-import typing as typ
+from typing import Annotated, Any, Callable, Dict, Optional, Sequence, Tuple, TypeVar, Union
 import functools as ft
 import dataclasses as dc
 import weakref
 
-from t3toolbox.backend.base.type_patterns import match_types
+from t3toolbox.backend.base.type_patterns import Spec, match_types
 
 __all__ = [
     'jax_available',
@@ -71,9 +71,9 @@ except ImportError:
 
 NDArray = np.ndarray
 if jax_available:
-    NDArray = typ.Union[np.ndarray, jnp.ndarray]
+    NDArray = Union[np.ndarray, jnp.ndarray]
 
-RaggedOrUniform = typ.TypeVar('RaggedOrUniform', typ.Tuple[NDArray, ...], NDArray)
+RaggedOrUniform = TypeVar('RaggedOrUniform', Tuple[NDArray, ...], NDArray)
 '''A per-site object in either of its two forms, ragged or uniform, the same form in and out.
 
 Ragged is a tuple of ``d`` arrays (a list is accepted where a tuple is, and a tuple is returned); uniform is one array
@@ -134,7 +134,7 @@ to_numpy = lambda x: np.array(x)
 #
 
 
-CarryType = typ.TypeVar('CarryType')
+CarryType = TypeVar('CarryType')
 
 
 def _common_length(xs, who: str) -> int:
@@ -146,26 +146,26 @@ def _common_length(xs, who: str) -> int:
 
 
 def ragged_scan(
-        f: typ.Callable[
+        f: Callable[
             [CarryType,
-             typ.Sequence[NDArray],   # len=num_inputs
+             Sequence[NDArray],       # len=num_inputs
              ],
-            typ.Tuple[
+            Tuple[
                 CarryType,
-                typ.Sequence[NDArray],   # len=num_outputs
+                Sequence[NDArray],       # len=num_outputs
             ],
         ],
         init: CarryType,
-        xs: typ.Sequence[
-            typ.Union[
-                typ.Sequence[NDArray], # len=scan_length
+        xs: Sequence[
+            Union[
+                Sequence[NDArray], # len=scan_length
                 NDArray, # shape[0]=scan_length
             ]
         ], # len=num_inputs
-) -> typ.Tuple[
+) -> Tuple[
     CarryType,
-    typ.Tuple[
-        typ.Tuple[NDArray, ...], # len=scan_length
+    Tuple[
+        Tuple[NDArray, ...], # len=scan_length
         ...
     ],  # len=num_outputs,
 ]:
@@ -191,25 +191,25 @@ def ragged_scan(
 
 
 def numpy_scan(
-        f: typ.Callable[
+        f: Callable[
             [CarryType,
-             typ.Sequence[NDArray],  # len=num_inputs
+             Sequence[NDArray],  # len=num_inputs
              ],
-            typ.Tuple[
+            Tuple[
                 CarryType,
-                typ.Sequence[NDArray],  # len=num_outputs
+                Sequence[NDArray],  # len=num_outputs
             ],
         ],
         init: CarryType,
-        xs: typ.Sequence[
-            typ.Union[
-                typ.Sequence[NDArray],  # len=scan_length
+        xs: Sequence[
+            Union[
+                Sequence[NDArray],  # len=scan_length
                 NDArray,  # shape[0]=scan_length
             ]
         ],  # len=num_inputs
-) -> typ.Tuple[
+) -> Tuple[
     CarryType,
-    typ.Tuple[
+    Tuple[
         NDArray, # shape[0]=scan_length
         ...
     ],  # len=num_outputs,
@@ -223,22 +223,22 @@ def numpy_scan(
 
 
 def ragged_map(
-        f: typ.Callable[
+        f: Callable[
             [
-                typ.Sequence[NDArray],  # len=num_inputs
+                Sequence[NDArray],  # len=num_inputs
              ],
-            typ.Tuple[
-                typ.Sequence[NDArray],  # len=num_outputs
+            Tuple[
+                Sequence[NDArray],  # len=num_outputs
             ],
         ],
-        xs: typ.Sequence[
-            typ.Union[
-                typ.Sequence[NDArray],  # len=map_length
+        xs: Sequence[
+            Union[
+                Sequence[NDArray],  # len=map_length
                 NDArray,  # shape[0]=map_length
             ]
         ],  # len=num_inputs
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # len=map_length
+) -> Tuple[
+    Tuple[NDArray, ...],  # len=map_length
     ...
 ]:  # len=num_outputs
     map_length = _common_length(xs, 'ragged_map')
@@ -258,22 +258,22 @@ def ragged_map(
 
 
 def numpy_map(
-        f: typ.Callable[
+        f: Callable[
             [CarryType,
-             typ.Sequence[NDArray],  # len=num_inputs
+             Sequence[NDArray],  # len=num_inputs
              ],
-            typ.Tuple[
+            Tuple[
                 CarryType,
-                typ.Sequence[NDArray],  # len=num_outputs
+                Sequence[NDArray],  # len=num_outputs
             ],
         ],
-        xs: typ.Sequence[
-            typ.Union[
-                typ.Sequence[NDArray],  # len=map_length
+        xs: Sequence[
+            Union[
+                Sequence[NDArray],  # len=map_length
                 NDArray,  # shape[0]=map_length
             ]
         ],  # len=num_inputs
-) -> typ.Tuple[
+) -> Tuple[
     NDArray,  # shape[0]=map_length
     ...
 ]:  # len=num_outputs,
@@ -353,10 +353,10 @@ def get_backend(
 
 
 def xwhile(
-        cond,                  # state -> 0-d bool (eager) / traced bool (jit): loop while True
-        body,                  # state -> state (a pytree of the SAME structure and leaf shapes)
-        init_state,            # the loop-carried state (pytree)
-        use_jit: bool = False, # True + jax state -> jax.lax.while_loop; else a Python while loop
+        cond,                   # state -> 0-d bool (eager) / traced bool (jit): loop while True
+        body,                   # state -> state (a pytree of the SAME structure and leaf shapes)
+        init_state,             # the loop-carried state (pytree)
+        use_jit: bool = False,  # True + jax state -> jax.lax.while_loop; else a Python while loop
 ):
     """Data-dependent ``while`` with the numpy / eager-jax / jit dispatch -- the ``xscan`` precedent for a
     ``while``. With ``use_jit`` and a jax state it compiles via ``jax.lax.while_loop``; otherwise (numpy,
@@ -374,15 +374,20 @@ def xwhile(
 
 
 def xcat(
-        x:  RaggedOrUniform, # len=a, elm_shape=Ex[i] | shape=(a,)+E
-        y:  RaggedOrUniform, # len=b, elm_shape=Ey[i] | shape=(b,)+E; in x's form, members with as many axes as x's
-) -> RaggedOrUniform:        # len=c, elm_shape=Ez[i] | shape=(c,)+E; c = a + b: the elements of x, then those of y
+        x: Union[
+            Annotated[Sequence[NDArray], Spec(len='a', elm_shape='Ex[i]')], Annotated[NDArray, Spec(shape='(a,)+E')]
+        ],
+        y: Union[
+            Annotated[Sequence[NDArray], Spec(len='b', elm_shape='Ey[i]')], Annotated[NDArray, Spec(shape='(b,)+E')]
+        ],  # in x's form, members with as many axes as x's
+) -> Union[
+    Annotated[Tuple[NDArray, ...], Spec(len='c', elm_shape='Ez[i]')], Annotated[NDArray, Spec(shape='(c,)+E')]
+]:  # c = a + b: the elements of x, then those of y
     """Join two arrays on their first axis, or two sequences of arrays as one tuple (a list is taken as a tuple is).
     The members of two sequences have one number of axes (Tucker cores with Tucker cores, TT cores with TT cores); an
     empty sequence joins any. Mixed forms, and a string, raise a ``TypeError``.
     """
-    p = match_types('xcat', x=(x, 'len=a, elm_shape=Ex[i] | shape=(a,)+E'),
-                    y=(y, 'len=b, elm_shape=Ey[i] | shape=(b,)+E'))
+    p = match_types(xcat, locals())
     if is_ndarray(x) != is_ndarray(y):
         raise TypeError('xcat: x is a %s and y a %s; give two arrays, or two sequences'
                         % (type(x).__name__, type(y).__name__))
@@ -399,9 +404,9 @@ def xcat(
 
 
 def xappend(
-        S:  RaggedOrUniform,    # an array, or a tuple or a list
-        x:  NDArray,            # a slice of S (S an array) or an element (S a sequence)
-) -> RaggedOrUniform:           # S with x appended: one array, or a tuple
+        S:  RaggedOrUniform,  # an array, or a tuple or a list
+        x:  NDArray,          # a slice of S (S an array) or an element (S a sequence)
+) -> RaggedOrUniform:  # S with x appended: one array, or a tuple
     """Append slice to array or element to sequence
     """
     if is_ndarray(S):
@@ -412,7 +417,7 @@ def xappend(
         else:
             return np.concatenate([S, x.reshape((1,)+x.shape)], axis=0)
 
-    if not isinstance(S, typ.Sequence):
+    if not isinstance(S, Sequence):
         raise TypeError('expected a sequence, got %s' % type(S).__name__)
 
     if len(S) == 0:
@@ -422,9 +427,9 @@ def xappend(
 
 
 def xprepend(
-        x:  NDArray,            # a slice of S (S an array) or an element (S a sequence)
-        S:  RaggedOrUniform,    # an array, or a tuple or a list
-) -> RaggedOrUniform:           # S with x prepended: one array, or a tuple
+        x:  NDArray,          # a slice of S (S an array) or an element (S a sequence)
+        S:  RaggedOrUniform,  # an array, or a tuple or a list
+) -> RaggedOrUniform:  # S with x prepended: one array, or a tuple
     """Prepend slice to array or element to sequence
     """
     if is_ndarray(S):
@@ -435,7 +440,7 @@ def xprepend(
         else:
             return np.concatenate([x.reshape((1,)+x.shape), S], axis=0)
 
-    if not isinstance(S, typ.Sequence):
+    if not isinstance(S, Sequence):
         raise TypeError('expected a sequence, got %s' % type(S).__name__)
 
     if len(S) == 0:
@@ -453,7 +458,7 @@ def randn(*args, use_jax: bool):
 
 
 def tree_contains_jax(T):
-    if isinstance(T, typ.Sequence) and not isinstance(T, (str, bytes)):   # str IS a Sequence of strs:
+    if isinstance(T, Sequence) and not isinstance(T, (str, bytes)):       # str IS a Sequence of strs:
         return any([tree_contains_jax(t) for t in T])                     # treat it as a leaf, not a
     return is_jax_ndarray(T)                                              # branch
 
@@ -463,13 +468,13 @@ def tree_to_jax(T):
     structure; leaves already jax are a no-op (``jnp.asarray``). Numpy ``float64`` leaves become jax
     ``float32`` unless jax x64 is enabled -- the caller opts into jax precision. Without jax: numpy leaves
     and a one-time warning (the jax-absent policy, :py:func:`jax_or_warn`)."""
-    if isinstance(T, typ.Sequence) and not isinstance(T, (str, bytes)):   # str = a leaf
+    if isinstance(T, Sequence) and not isinstance(T, (str, bytes)):       # str = a leaf
         return type(T)(tree_to_jax(t) for t in T)   # preserve list-vs-tuple
     return jnp.asarray(T) if jax_or_warn('tree_to_jax') else np.asarray(T)
 
 
 def tree_block_until_ready(
-        tree:  typ.Any,   # any pytree: jax / numpy arrays, Python scalars, None, registered dataclasses
+        tree: Any,  # any pytree: jax / numpy arrays, Python scalars, None, registered dataclasses
 ) -> None:
     """Wait until every jax array in ``tree`` is computed: ``jax.block_until_ready(tree)`` when a leaf is a jax
     array; otherwise nothing (numpy is synchronous). jax dispatches asynchronously, so a host clock read right after
@@ -489,7 +494,7 @@ def items_are_uniform(
     if is_ndarray(xx):
         return True
 
-    elif isinstance(xx, typ.Sequence):
+    elif isinstance(xx, Sequence):
         if all([is_ndarray(xi) for xi in xx]):
             if len(xx) == 0:
                 return True
@@ -502,9 +507,9 @@ def items_are_uniform(
 
 
 def save_core_families(
-        file,                                # path or open file object to write the .npz to
-        families,                            # sequence of core-families, each a sequence of arrays
-        kind:      typ.Optional[str] = None, # the name of what is saved (a class name), recorded in the file
+        file,                        # path or open file object to write the .npz to
+        families,                    # sequence of core-families, each a sequence of arrays
+        kind: Optional[str] = None,  # the name of what is saved (a class name), recorded in the file
 ) -> None:
     """Save a sequence of core-families (each a sequence of arrays) to a ``.npz`` file.
 
@@ -519,10 +524,10 @@ def save_core_families(
 
 
 def load_core_families(
-        file,                                # path or open file object to read the .npz from
-        kind:      typ.Optional[str] = None, # the name the file must record, if it records one
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # one core-family per element
+        file,                        # path or open file object to read the .npz from
+        kind: Optional[str] = None,  # the name the file must record, if it records one
+) -> Tuple[
+    Tuple[NDArray, ...],  # one core-family per element
     ...,
 ]:
     """Inverse of :py:func:`save_core_families`: load a ``.npz`` file into a tuple of core-families.
@@ -596,10 +601,10 @@ class ExplicitEquality:
 
 
 def _rebuilt(
-        cls:     type,                       # a pytree class whose constructor checks the structure
-        leaves:  typ.Sequence[object],       # the leaves jax rebuilds it from (tree_leaves of its children)
-        fields:  typ.Dict[str, object],      # the constructor's arguments, by name
-) -> object:                                 # an instance of cls
+        cls:     type,               # a pytree class whose constructor checks the structure
+        leaves:  Sequence[object],   # the leaves jax rebuilds it from (tree_leaves of its children)
+        fields:  Dict[str, object],  # the constructor's arguments, by name
+) -> object:  # an instance of cls
     '''A pytree's unflatten that checks every real rebuild. jax rebuilds a pytree from placeholder leaves to read its
     structure (older versions on every ``vmap``, newer ones when an ``in_axes`` does not match), which a checking
     constructor would refuse; so the fields are set unchecked only when every leaf is one of jax's placeholders, a
@@ -633,7 +638,7 @@ class ValueHashedMasks:
     """
 
     @ft.cached_property
-    def _content_key(self) -> typ.Tuple:
+    def _content_key(self) -> Tuple:
         # shape + dtype + bytes: the ONE key both __hash__ and __eq__ use, so the hash/eq contract
         # (a == b => hash(a) == hash(b)) holds BY CONSTRUCTION -- the old pair (bytes-based hash,
         # dtype-blind array_equal eq that also zip-truncated) could disagree.
@@ -712,7 +717,7 @@ class ValueHashedFields:
                 % (type(self).__name__, ', '.join(sorted(repr(k) for k in stray))))
 
     @ft.cached_property
-    def _fields_key(self) -> typ.Tuple:
+    def _fields_key(self) -> Tuple:
         # Checked HERE, not in __post_init__: a hand-written __init__ sets its attributes AFTER calling
         # the dataclass __init__ (which is what runs __post_init__), so at that point there is nothing to
         # see. First hash/eq is both late enough to catch it and exactly the moment it would do harm.
@@ -735,7 +740,7 @@ class ValueHashedFields:
 class StaticSkeleton(ValueHashedFields):
     """The static half of a partitioned data tuple -- tree shape plus the static values, hashed by value
     so it can ride as jax ``aux_data``. Produced by :py:func:`partition_static`."""
-    tree: typ.Any = ()
+    tree: Any = ()
 
 
 def _is_static_leaf(x) -> bool:
@@ -751,10 +756,10 @@ def _is_static_leaf(x) -> bool:
 
 
 def partition_static(
-        tree,   # a tuple/list tree of arrays and static structure (a frame's .data, a frame sweep, ...)
-) -> typ.Tuple[
-    typ.Tuple,        # the dynamic leaves, in traversal order -- the jax pytree children
-    StaticSkeleton,   # the tree shape + static values -- the jax pytree aux_data
+        tree,  # a tuple/list tree of arrays and static structure (a frame's .data, a frame sweep, ...)
+) -> Tuple[
+    Tuple,           # the dynamic leaves, in traversal order -- the jax pytree children
+    StaticSkeleton,  # the tree shape + static values -- the jax pytree aux_data
 ]:
     """Split a raw backend data tuple into what jax should TRACE and what it must keep STATIC.
 
@@ -780,7 +785,7 @@ def partition_static(
 
 
 def rebuild_static(
-        dynamic:   typ.Sequence,   # the dynamic leaves from partition_static (or their traced/updated twins)
+        dynamic:   Sequence,        # the dynamic leaves from partition_static (or their traced/updated twins)
         skeleton:  StaticSkeleton,  # the matching skeleton
 ):
     """Reassemble the tuple tree :py:func:`partition_static` split, substituting ``dynamic`` in order."""
@@ -825,9 +830,11 @@ def require_concrete_masks(
 
 
 def prefix_mask(
-        ranks: NDArray,  # HOST int, shape=stack | len=k; the real extents, a sequence of ints read as an array
-        pad:   int,      # padded width of the edge
-) -> NDArray:            # HOST bool, shape=stack+(pad,); static
+        ranks: Union[
+            Annotated[NDArray, Spec(tags='HOST int', shape='stack')], Annotated[Sequence[int], Spec(len='k')]
+        ],  # the real extents, a sequence of ints read as an array
+        pad: int,  # padded width of the edge
+) -> Annotated[NDArray, Spec(tags='HOST bool', shape='stack+(pad,)')]:  # static
     """Boolean prefix indicator: slot ``j`` is real iff ``j < rank`` -- the canonical (prefix) form.
 
     The shared primitive under every prefix structure in the uniform layer: the rank edge masks
@@ -857,8 +864,8 @@ def prefix_mask(
 
 
 def require_pads_cover(
-        sizes: typ.Sequence[typ.Tuple[str, int, int]],  # len=k; each (name, padded size, largest size it pads)
-        hint:  str = '',                                # appended to the message
+        sizes:  Annotated[Sequence[Tuple[str, int, int]], Spec(len='k')],  # each (name, padded size, largest size it pads)
+        hint:   str = '',                                                  # appended to the message
 ) -> None:
     """Raise ``ValueError`` if a padded size is below the largest size it pads.
 
@@ -876,10 +883,10 @@ def require_pads_cover(
 
 
 def _supercore_real_slots(
-        apply_masks:  typ.Callable,                # ut3_apply_masks, ufv_apply_frame_masks, or one taking the supercores alone
-        supercores:   typ.Sequence[NDArray],       # the supercores (numpy, jax or tracers: only their shapes are read)
-        statics:      typ.Tuple = (),              # (shape, masks): the rest of the .data that apply_masks takes
-) -> typ.Tuple[NDArray, ...]:                      # HOST bool, one per supercore, its shape: True on the real slots
+        apply_masks:  Callable,           # ut3_apply_masks, ufv_apply_frame_masks, or one taking the supercores alone
+        supercores:   Sequence[NDArray],  # the supercores (numpy, jax or tracers: only their shapes are read)
+        statics:      Tuple = (),         # (shape, masks): the rest of the .data that apply_masks takes
+) -> Tuple[NDArray, ...]:  # HOST bool, one per supercore, its shape: True on the real slots
     """The elementwise masks of a uniform object's supercores: the mask chokepoint applied to host ones. Host
     numpy, also under jit (the shapes are static), for ``mask=`` of the corewise comparisons and reductions.
     Coordinates, which carry no masks of their own, pass ``lambda c: ufv_apply_coordinates_masks(c, shape, masks)``
@@ -889,10 +896,10 @@ def _supercore_real_slots(
 
 
 def _select_real_slots(
-        apply_masks:  typ.Callable,                # as _supercore_real_slots
-        supercores:   typ.Sequence[NDArray],       # the supercores (numpy, jax or tracers)
-        statics:      typ.Tuple = (),              # as _supercore_real_slots
-) -> typ.Tuple[NDArray, ...]:                      # the supercores, masked (same dtypes)
+        apply_masks:  Callable,           # as _supercore_real_slots
+        supercores:   Sequence[NDArray],  # the supercores (numpy, jax or tracers)
+        statics:      Tuple = (),         # as _supercore_real_slots
+) -> Tuple[NDArray, ...]:  # the supercores, masked (same dtypes)
     """The supercores masked against the host masks of :py:func:`_supercore_real_slots`; the real slots are returned
     bitwise unchanged."""
     xnp, _, _ = get_backend(True, tree_contains_jax(tuple(supercores)))

@@ -12,7 +12,7 @@ same-looking near-twins, different math).
 ``require_left_orthogonality_kept`` is internal to the library.
 """
 import numpy as np
-import typing as typ
+from typing import Annotated, Literal, Optional, Sequence, Tuple, Union
 
 from t3toolbox.backend.base.common import *
 import t3toolbox.backend.algebra.tt_orthogonalization as orth
@@ -21,9 +21,7 @@ import t3toolbox.backend.algebra.t3_orthogonalization as ragged_orth
 import t3toolbox.backend.algebra.ut3_orthogonalization as uniform_orth
 import t3toolbox.backend.algebra.ranks as ranks
 import t3toolbox.backend.base.linalg as linalg
-from t3toolbox.backend.base.type_patterns import match_types
-from t3toolbox.backend.algebra.algebra_types import T3_LEFT_BOUNDARY, T3_RIGHT_BOUNDARY, T3_RAGGED_OR_UNIFORM
-from t3toolbox.backend.algebra.algebra_types import FRAME_RAGGED_OR_UNIFORM, COORDINATES_RAGGED_OR_UNIFORM
+from t3toolbox.backend.base.type_patterns import Spec, match_types
 
 from t3toolbox.backend.base.common import NDArray, is_ndarray, get_backend
 
@@ -35,13 +33,16 @@ __all__ = [
 
 
 def t3_corewise_frame(
-        x_cores:  typ.Union[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],
-                            typ.Tuple[NDArray, NDArray]],                     # ragged or uniform, (tucker_cores, tt_cores), each len=d,
-                                                                              #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
-) -> typ.Union[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray], typ.Sequence[NDArray], typ.Sequence[NDArray]],
-               typ.Tuple[NDArray, NDArray, NDArray, NDArray]]:                # ragged or uniform, (down, up, left, right), each len=d,
-                                                                              #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1]),
-                                                                              #   C+(r[i], n[i], r[i+1]), C+(r[i], n[i], r[i+1])
+        x_cores: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],
+) -> Tuple[
+    Annotated[RaggedOrUniform, Spec(name='down',  len='d', elm_shape='C+(n[i], N[i])')],
+    Annotated[RaggedOrUniform, Spec(name='up',    len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+    Annotated[RaggedOrUniform, Spec(name='left',  len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+    Annotated[RaggedOrUniform, Spec(name='right', len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+]:
     '''The **corewise** frame of a T3: the Section 6.3 substitution ``(U, L, R) -> G``, so ``(D, U, L, R) = (B, G, G, G)``.
 
     The counterpart of :py:func:`t3_orthogonal_representations` -- the two ways to make a frame from a
@@ -49,21 +50,27 @@ def t3_corewise_frame(
     re-labels the cores, which is what makes the corewise geometry the over-parametrized Euclidean one
     (no gauge, additive retraction). Trivial to write and easy to write in the wrong slot order, so it
     is named here rather than open-coded.'''
-    match_types('t3_corewise_frame', x_cores=(x_cores, T3_RAGGED_OR_UNIFORM))
+    match_types(t3_corewise_frame, locals())
     tucker_cores, tt_cores = x_cores
     return (tucker_cores, tt_cores, tt_cores, tt_cores)
 
 
 def fv_to_t3(
-        index:        typ.Tuple[bool, int],                                      # len=2; (use_tt_coordinate, i), i may count from the end
-        frame:        typ.Tuple[RaggedOrUniform, RaggedOrUniform,
-                                RaggedOrUniform, RaggedOrUniform],               # ragged or uniform, (down, up, left, right), each len=d,
-                                                                                 #   elm_shapes C+(nD[i], N[i]), C+(rL[i], nU[i], rR[i+1]),
-                                                                                 #   C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])
-        coordinates:  typ.Tuple[RaggedOrUniform, RaggedOrUniform],               # X, ragged or uniform, (V, H), each len=d,
-                                                                                 #   elm_shapes K+C+(nU[i], N[i]), K+C+(rL[i], nD[i], rR[i+1])
-) -> typ.Tuple[RaggedOrUniform, RaggedOrUniform]:                                # ragged or uniform, (tucker_cores, tt_cores), each len=d,
-                                                                                 #   elm_shapes K+C+(n[i], N[i]), K+C+(r[i], n[i], r[i+1])
+        index: Annotated[Tuple[bool, int], Spec(len='2')],  # (use_tt_coordinate, i), i may count from the end
+        frame: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+            Annotated[RaggedOrUniform, Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+            Annotated[RaggedOrUniform, Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+        ],
+        coordinates: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+        ],
+) -> Tuple[
+    Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='K+C+(n[i], N[i])')],
+    Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
+]:
     '''The T3 of one term of a tangent: the coordinate in one slot, the frame's cores in the others.
 
     With ``index = (False, i)`` the Tucker coordinate ``V[i]`` takes the place of ``D[i]`` and the up core ``U[i]``
@@ -76,8 +83,7 @@ def fv_to_t3(
     term of a stack of tangents is a stack of T3s (on numpy the broadcast frame cores are read-only views). In the
     form it was given, its ranks are those of the cores in the slots it names.
     '''
-    s = match_types('fv_to_t3', index=(index, 'len=2'), frame=(frame, FRAME_RAGGED_OR_UNIFORM),
-                    coordinates=(coordinates, COORDINATES_RAGGED_OR_UNIFORM))
+    s = match_types(fv_to_t3, locals())
     d, K = s['d'], s['K']
     use_tt_coord, ii = index
     if not -d <= ii < d:
@@ -106,11 +112,13 @@ def fv_to_t3(
 
 
 def _end_core(
-        X:          NDArray,   # C+(a, n, b): the remainder of a left sweep, the last TT center Hc[d-1]
-        pad_masks:  typ.Optional[typ.Tuple[NDArray, NDArray, NDArray]] = None,
+        X:          Annotated[NDArray, Spec(shape='C+(a, n, b)')],  # the remainder of a left sweep, the last TT center
+                                                                    #   Hc[d-1]
+        pad_masks:  Optional[Tuple[NDArray, NDArray, NDArray]] = None,
                     # uniform only, HOST bool: (rows, cols, out), C+(a*n,), C+(b,), C+(b,): the real rows of X's left
                     # unfolding, its real columns, the real columns of the result (a prefix)
-) -> NDArray:          # C+(a, n, k): an isometry from X's left and mode legs to its right leg; ragged k = min(a*n, b), uniform k = b
+) -> Annotated[NDArray, Spec(shape='C+(a, n, k)')]:  # an isometry from X's left and mode legs to its right leg; ragged
+                                                     #   k = min(a*n, b), uniform k = b
     """The last step of a left sweep: the left-orthonormal factor of the remainder ``X``, on its left unfolding.
 
     Where the right leg has size 1 the step is a normalization, ``X / ||X||``, whose sign is fixed; at ``X = 0`` it
@@ -149,8 +157,8 @@ def _end_core(
 
 
 def require_left_orthogonality_kept(
-        left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']],  # the left boundary argument
-        left_size:      int,                                            # the left leg's size (uniform: most real slots)
+        left_boundary:  Union[NDArray, None, Literal['ones']],  # the left boundary argument
+        left_size:      int,                                    # the left leg's size (uniform: most real slots)
 ) -> None:
     """``ValueError`` unless closing the left leg keeps a left-orthogonal first core so: the leg is open, or it has
     size 1 and is closed with ones. A closing array is contracted into the core and scales it."""
@@ -164,23 +172,30 @@ def require_left_orthogonality_kept(
 
 
 def t3_orthogonal_representations(
-        x:                        typ.Tuple[RaggedOrUniform, RaggedOrUniform],              # ragged or uniform, (tucker_cores, tt_cores), each len=d,
-                                                                                            #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
-        already_left_orthogonal:  bool = False,
-        left_boundary:            typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (r[0],) | C+(r[0],)
-        right_boundary:           typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (r[d],) | C+(r[d],)
+        x: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],
+        already_left_orthogonal: bool = False,
 
-        uniform_masks:            typ.Optional[typ.Tuple[typ.Sequence[int], NDArray, NDArray]] = None,
+        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
+        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
+
+        uniform_masks: Optional[Tuple[Sequence[int], NDArray, NDArray]] = None,
                                   # uniform only: (shape, tucker_edge_mask, tt_edge_mask) -- HOST static ints +
                                   # bool rank masks of the input .data. Given -> every SVD in the sweep is
                                   # PAD-SAFE (linalg.pad_safe_svd) with the mask recurrences threaded per step.
-) -> typ.Tuple[
-    typ.Tuple[RaggedOrUniform, RaggedOrUniform,
-              RaggedOrUniform, RaggedOrUniform],                    # frame:   ragged or uniform, (down, up, left, right), each len=d,
-                                                                    #   elm_shapes C+(nD[i], N[i]), C+(rL[i], nU[i], rR[i+1]),
-                                                                    #   C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])
-    typ.Tuple[RaggedOrUniform, RaggedOrUniform],                    # centers: ragged or uniform, (Vc, Hc), each len=d,
-                                                                    #   elm_shapes C+(nU[i], N[i]), C+(rL[i], nD[i], rR[i+1])
+) -> Tuple[
+    Tuple[
+        Annotated[RaggedOrUniform, Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
+        Annotated[RaggedOrUniform, Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+        Annotated[RaggedOrUniform, Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+        Annotated[RaggedOrUniform, Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+    ],
+    Tuple[
+        Annotated[RaggedOrUniform, Spec(name='Vc', len='d', elm_shape='C+(nU[i], N[i])')],
+        Annotated[RaggedOrUniform, Spec(name='Hc', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
+    ],
 ]:
     '''The orthonormal frame of a T3 and the T3's centers at it, ``((D, U, L, R), (Vc, Hc))``.
 
@@ -196,8 +211,7 @@ def t3_orthogonal_representations(
     would be contracted into the first core and void its left-orthogonality. On the uniform layer with ``uniform_masks`` a closing vector has the
     padded width (:py:func:`~t3toolbox.backend.algebra.tt_operations.tt_squash_tails`).
     '''
-    s = match_types('t3_orthogonal_representations', x=(x, T3_RAGGED_OR_UNIFORM),
-                    left_boundary=(left_boundary, T3_LEFT_BOUNDARY), right_boundary=(right_boundary, T3_RIGHT_BOUNDARY))
+    s = match_types(t3_orthogonal_representations, locals())
     is_uniform = s['form'] == 'uniform'
 
     if uniform_masks is not None and not is_uniform:

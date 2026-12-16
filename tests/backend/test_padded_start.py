@@ -57,6 +57,7 @@ tuple of four elements (2026.5.0's two, P16's three, five, a list of four) is re
 ``padded_start``, ``newton_cg(padded_from=)`` and the ``'cone'`` reference.
 """
 import dataclasses as dc
+import functools
 import inspect
 import itertools
 import os
@@ -700,13 +701,14 @@ class TestMemberTiming(unittest.TestCase):
             starts = []
             real_start = getattr(module, start_name)
 
+            @functools.wraps(real_start)     # the real start reads its annotations through its own name, now this one
             def start(*args, **kwargs):
                 starts.append(real_start(*args, **kwargs))
                 return starts[-1]
             for timing in (True, False):
                 with self.subTest(layer=layer, timing=timing):
                     starts.clear()
-                    with unittest.mock.patch.object(module, start_name, side_effect=start), \
+                    with unittest.mock.patch.object(module, start_name, start), \
                             unittest.mock.patch.object(module, 'tree_block_until_ready',
                                                        wraps=common.tree_block_until_ready) as sync:
                         out = aligned_by_member(layer, timing=timing, tol=0.0, max_passes=6)

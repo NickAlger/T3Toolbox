@@ -138,6 +138,8 @@ def _tags(pattern) -> typing.Optional[str]:
 def _leaf_node(p, py, is_return, name, space):
     """One alternative that is not None, a string or a shape: Annotated[container, Spec(...)]."""
     leaf = p.body
+    if isinstance(leaf, tp.Parts):                   # None | (a, b): Optional[Tuple[...]]
+        return node_for(p, [], is_return, None, space)
     if not isinstance(leaf, tp.Leaf):
         raise Unspellable('a %s inside alternatives' % type(leaf).__name__)
     length = None if leaf.length is None else tp._length_text(leaf.length)
@@ -171,8 +173,11 @@ def node_for(p, py: typing.List[str], is_return: bool, name=None, space=None):
     if isinstance(body, tp.Parts):
         parts = []
         for part_name, part in zip(body.names, body.patterns):
-            if isinstance(part.body, (tp.Parts, tp.Alternatives)):
+            if isinstance(part.body, tp.Parts):
                 raise Unspellable('a part that is %s' % type(part.body).__name__)
+            if isinstance(part.body, tp.Alternatives):       # None | a leaf: Optional[Annotated[...]]
+                parts.append(node_for(part, [], is_return, part_name, space))
+                continue
             parts.append(_leaf_node(part, [], is_return, part_name, space))
         return Sub('Tuple', padded(parts))
     members = body.members if isinstance(body, tp.Alternatives) else (p,)
@@ -253,6 +258,8 @@ def _words(comment, used_name: bool) -> str:
 
 
 def _short_name(name: typing.Optional[str]) -> typing.Optional[str]:
+    if name and set(name.split()) <= set(tp._TAG_WORDS) | {'float64', 'float32'}:
+        return None                                  # tags (HOST bool), not a name
     return name if name and len(name) <= 30 and len(name.split()) <= 3 and not re.search(r'[()=,:]', name) else None
 
 
@@ -309,6 +316,10 @@ def _old_call(function: Function, module):
             extras.append(kw)
             continue
         value = kw.value
+        if kw.arg is None and isinstance(value, ast.Dict) and all(
+                isinstance(k, ast.Constant) and isinstance(k.value, str) and k.value not in params for k in value.keys):
+            extras.append(kw)                        # **{'x.field': (value, pattern)}: values that are not parameters
+            continue
         if kw.arg is None or kw.arg not in params or not isinstance(value, ast.Tuple) or len(value.elts) != 2 or \
                 not (isinstance(value.elts[0], ast.Name) and value.elts[0].id == kw.arg):
             extras.append(kw)
@@ -763,7 +774,12 @@ def convert_file(path: str, dry: bool) -> typing.List[str]:
             continue
         sig, call_edit = convert_function(function, lines, own, module, comment_lines, report)
         if sig is not None:
-            edits.append((function.first, function.last, _wrapped(sig)))
+            last = function.last                     # the return's comment, continued on comment-only lines
+            if last in comment_lines and not comment_lines[last][2]:
+                while last + 1 in comment_lines and comment_lines[last + 1][2] and \
+                        comment_lines[last + 1][0] >= comment_lines[function.last][0]:
+                    last += 1
+            edits.append((function.first, last, _wrapped(sig)))
         if call_edit is not None:
             edits.append(call_edit)
     new_lines = _apply(lines, edits)
@@ -829,12 +845,26 @@ def _typing_names(text: str, report) -> str:
         if t.type == tokenize.NAME and t.string == 'typ' and dot.string == '.' and name.type == tokenize.NAME and \
                 (k == 0 or tokens[k - 1].string != '.'):
             spans.append((t.start, dot.end))
+    comments = {t.start[0]: t.start[1] for t in tokens if t.type == tokenize.COMMENT}
+    removed = collections.Counter()
     for (l1, c1), (l2, c2) in reversed(spans):
         lines[l1 - 1] = lines[l1 - 1][:c1] + lines[l1 - 1][c2:]
+        removed[l1] += c2 - c1
+    for line, width in removed.items():              # a trailing comment in a column (3 spaces or more before it,
+        if line in comments:                         #   in a signature left as it was or in a body) keeps its column
+            k = comments[line] - width
+            text = lines[line - 1]
+            code = text[:k].rstrip()
+            if code and comments[line] - len(code) - width >= 3:
+                lines[line - 1] = code + ' ' * (comments[line] - len(code)) + text[k:]
     return '\n'.join(lines)
 
 
 def _imports(text: str, report) -> str:
+    if re.search(r'^from __future__ import annotations$', text, flags=re.M):   # a converted file does not use it
+        text = re.sub(r'^from __future__ import annotations\n\n?', '', text, flags=re.M)
+        report.append('NOTE from __future__ import annotations removed: names imported for type checking only '
+                      'are now evaluated')
     tree = ast.parse(text)
     used = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
     names = sorted(n for n in used if n in typing.__all__ and n not in ('TYPE_CHECKING',))
@@ -855,20 +885,20 @@ def _imports(text: str, report) -> str:
         report.append('LEFT no import typing as typ: add %s' % line)
     text = '\n'.join(lines)
     if 'Spec(' in text:
-        text = re.sub(r'^from t3toolbox\.backend\.base\.type_patterns import match_types$',
-                      'from t3toolbox.backend.base.type_patterns import Spec, match_types', text, flags=re.M)
+        text = re.sub(r'^from t3toolbox\.backend\.base\.type_patterns import (?!.*\bSpec\b)(.*)$',
+                      r'from t3toolbox.backend.base.type_patterns import Spec, \1', text, flags=re.M)
         if not re.search(r'^from t3toolbox\.backend\.base\.type_patterns import .*\bSpec\b', text, flags=re.M):
             report.append('LEFT Spec is used and not imported: add it')
     tree = ast.parse(text)
     used = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
 
-    def keep(match):
-        imported = [n.strip() for n in match.group(2).replace('(', '').replace(')', '').split(',') if n.strip()]
-        kept = [n for n in imported if n in used]
-        if not kept:
-            return ''
-        return '%s%s\n' % (match.group(1), ', '.join(kept))
-    text = re.sub(r'^(from t3toolbox\.backend\.algebra\.algebra_types import )(.+)\n', keep, text, flags=re.M)
+    lines = text.split('\n')
+    for node in reversed([n for n in tree.body if isinstance(n, ast.ImportFrom)
+                          and n.module == 't3toolbox.backend.algebra.algebra_types']):
+        kept = [a.name for a in node.names if a.name in used]   # the import may span lines, in brackets
+        line = 'from t3toolbox.backend.algebra.algebra_types import %s' % ', '.join(kept)
+        lines[node.lineno - 1:node.end_lineno] = [line] if kept else []
+    text = '\n'.join(lines)
     return re.sub(r'\n\n\n\n+', '\n\n\n', text.replace('\n\n\n\nimport', '\n\nimport'))
 
 
@@ -885,6 +915,7 @@ def compare(path: str) -> typing.List[str]:
     module = importlib.import_module(name)
     old = type(sys)('_old_' + name.replace('.', '_'))
     old.__file__ = path
+    sys.modules[old.__name__] = old                  # a dataclass under from __future__ looks its module up
     exec(compile(old_source, path, 'exec'), vars(old))
     old_tree = ast.parse(old_source)
     out = []

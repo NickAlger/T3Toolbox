@@ -641,7 +641,7 @@ class TestCheckersNotGuarantees(unittest.TestCase):
                     continue
                 for node in ast.walk(function):
                     name = node.attr if isinstance(node, ast.Attribute) else node.id if isinstance(node, ast.Name) else None
-                    if name in names:
+                    if name in names and name != function.name:     # its own match_types call names it
                         uses.add((path.name, function.name, name))
         self.assertEqual(uses, {('ufv_operations.py', 'ufv_centers_consistency_residual', 'fv_centers_consistency_residual')})
         self.assertTrue(names <= set(fvo.__all__) | set(ufvo.__all__))

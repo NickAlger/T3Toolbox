@@ -12,11 +12,9 @@
 coordinates to raw core variations (the lift of the exact Riemannian Hessian). The
 ``fv_*_weights`` functions are the weighted-layer tangent metric (absorb into the coordinate cores).
 """
-from __future__ import annotations
-
 import dataclasses as dc
 import math
-import typing as typ
+from typing import Annotated, Any, Callable, Literal, Optional, Sequence, Tuple, Union
 import numpy as np
 
 import t3toolbox.backend.algebra.tt_operations as tt_operations
@@ -26,10 +24,8 @@ import t3toolbox.backend.base.contractions as contractions
 import t3toolbox.backend.base.linalg as linalg
 from t3toolbox.backend.base.common import *
 import t3toolbox.backend.base.corewise as corewise
-from t3toolbox.backend.base.type_patterns import match_types, tuple_pattern
-from t3toolbox.backend.algebra.algebra_types import (FRAME, CENTERS, COORDINATES, FRAME_WEIGHTS, T3_WEIGHTS,
-                                                     METRIC_BOUNDARY, FRAME_RAGGED_OR_UNIFORM,
-                                                     CENTERS_RAGGED_OR_UNIFORM)
+from t3toolbox.backend.base.type_patterns import Spec, match_types
+from t3toolbox.backend.algebra.algebra_types import FRAME
 
 __all__ = [
     'fv_coordinate_shapes',
@@ -67,19 +63,10 @@ __all__ = [
 # layout, whereas coordinates are given their shapes directly as two families
 # (tucker_coordinate_shapes, tt_coordinate_shapes).
 
-CoordinateShapes = typ.Tuple[
-    typ.Sequence[typ.Sequence[int]],  # tucker_coordinate_shapes
-    typ.Sequence[typ.Sequence[int]],  # tt_coordinate_shapes
-]
-
-# The shapes of the coordinates at a frame, without their stack (fv_coordinate_shapes).
-_COORDINATE_SHAPES = tuple_pattern(tucker_coordinate_shapes='len=d, elm_value=(nU[i], N[i])',
-                                   tt_coordinate_shapes='len=d, elm_value=(rL[i], nD[i], rR[i+1])')
-
 
 def _coordinates_size(
-        s:  'TypeMatch',   # a parse of coordinate_shapes and the stack
-) -> int:                  # the number of coordinate entries
+        s: 'TypeMatch',  # a parse of coordinate_shapes and the stack
+) -> int:  # the number of coordinate entries
     """``prod(stack) (sum_i nU[i] N[i] + sum_i rL[i] nD[i] rR[i+1])``."""
     d, nU, N, rL, nD, rR = s['d'], s['nU'], s['N'], s['rL'], s['nD'], s['rR']
     return math.prod(s['stack']) * (sum(nU[i] * N[i] for i in range(d))
@@ -87,14 +74,15 @@ def _coordinates_size(
 
 
 def fv_coordinates_from_vector(
-        flat:               NDArray,                 # shape=(m,); the coordinate entries, as t3_to_vector lays them out
-        coordinate_shapes:  CoordinateShapes,        # (tucker_coordinate_shapes, tt_coordinate_shapes) with
-                                                     #   tucker_coordinate_shapes {len=d, elm_value=(nU[i], N[i])},
-                                                     #   tt_coordinate_shapes {len=d, elm_value=(rL[i], nD[i], rR[i+1])}
-        stack_shape:        typ.Sequence[int] = (),  # value=stack
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # tucker_coordinates: len=d, elm_shape=stack+(nU[i], N[i])
-    typ.Tuple[NDArray, ...],  # tt_coordinates:     len=d, elm_shape=stack+(rL[i], nD[i], rR[i+1])
+        flat: Annotated[NDArray, Spec(shape='(m,)')],  # the coordinate entries, as t3_to_vector lays them out
+        coordinate_shapes: Tuple[
+            Annotated[Sequence[Sequence[int]], Spec(name='tucker_coordinate_shapes', len='d', elm_value='(nU[i], N[i])')],
+            Annotated[Sequence[Sequence[int]], Spec(name='tt_coordinate_shapes', len='d', elm_value='(rL[i], nD[i], rR[i+1])')],
+        ],
+        stack_shape: Annotated[Sequence[int], Spec(value='stack')] = (),
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='tucker_coordinates', len='d', elm_shape='stack+(nU[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='tt_coordinates',     len='d', elm_shape='stack+(rL[i], nD[i], rR[i+1])')],
 ]:
     '''Rebuild coordinate cores from a 1D vector (inverse of flattening the coordinate cores).
 
@@ -102,8 +90,7 @@ def fv_coordinates_from_vector(
     (tucker-coordinate cores first, then tt-coordinate cores). The cores are views of ``flat``, not copies. The
     vector has exactly as many entries as the cores; another length raises ``ValueError``.
     '''
-    s = match_types('fv_coordinates_from_vector', flat=(flat, 'shape=(m,)'),
-                    coordinate_shapes=(coordinate_shapes, _COORDINATE_SHAPES), stack_shape=(stack_shape, 'value=stack'))
+    s = match_types(fv_coordinates_from_vector, locals())
     if s['m'] != _coordinates_size(s):
         raise ValueError('fv_coordinates_from_vector: flat has length %d; it needs length %d, one entry per coordinate '
                          'entry of these shapes and this stack.' % (s['m'], _coordinates_size(s)))
@@ -121,12 +108,15 @@ def fv_coordinates_from_vector(
 
 
 def fv_coordinate_shapes(
-        frame:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
-                          typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (down, up, left, right), each len=d, elm_shapes C+(nD[i], N[i]),
-                                                                          #   C+(rL[i], nU[i], rR[i+1]), C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])
-) -> typ.Tuple[
-    typ.Tuple[typ.Tuple[int, int], ...],       # tucker_coordinate_shapes: len=d, elm_value=(nU[i], N[i])
-    typ.Tuple[typ.Tuple[int, int, int], ...],  # tt_coordinate_shapes:     len=d, elm_value=(rL[i], nD[i], rR[i+1])
+        frame: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+        ],
+) -> Tuple[
+    Annotated[Tuple[Tuple[int, int], ...], Spec(name='tucker_coordinate_shapes', len='d', elm_value='(nU[i], N[i])')],
+    Annotated[Tuple[Tuple[int, int, int], ...], Spec(name='tt_coordinate_shapes', len='d', elm_value='(rL[i], nD[i], rR[i+1])')],
 ]:
     '''The coordinate shapes of a frame, without the stack: ``(nU[i], N[i])`` per Tucker coordinate and
     ``(rL[i], nD[i], rR[i+1])`` per TT coordinate.
@@ -137,7 +127,7 @@ def fv_coordinate_shapes(
     core's own trailing axis, which is the NEXT bond -- the gauge shift ``left[:-1]`` / ``right[1:]``
     in mask form), so open-coding these indices is how they drift. Feed the result to
     :py:func:`fv_coordinates_zeros` / :py:func:`fv_coordinates_randn`.'''
-    s = match_types('fv_coordinate_shapes', frame=(frame, FRAME))
+    s = match_types(fv_coordinate_shapes, locals())
     d, N, nD, nU, rL, rR = s['d'], s['N'], s['nD'], s['nU'], s['rL'], s['rR']
     tucker_coordinate_shapes = tuple((nU[i], N[i]) for i in range(d))
     tt_coordinate_shapes = tuple((rL[i], nD[i], rR[i + 1]) for i in range(d))
@@ -145,18 +135,18 @@ def fv_coordinate_shapes(
 
 
 def fv_coordinates_zeros(
-        coordinate_shapes:  CoordinateShapes,        # (tucker_coordinate_shapes, tt_coordinate_shapes) with
-                                                     #   tucker_coordinate_shapes {len=d, elm_value=(nU[i], N[i])},
-                                                     #   tt_coordinate_shapes {len=d, elm_value=(rL[i], nD[i], rR[i+1])}
-        stack_shape:        typ.Sequence[int] = (),  # value=stack
-        use_jax:            bool = False,
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # tucker_coordinates: len=d, elm_shape=stack+(nU[i], N[i])
-    typ.Tuple[NDArray, ...],  # tt_coordinates:     len=d, elm_shape=stack+(rL[i], nD[i], rR[i+1])
+        coordinate_shapes: Tuple[
+            Annotated[Sequence[Sequence[int]], Spec(name='tucker_coordinate_shapes', len='d', elm_value='(nU[i], N[i])')],
+            Annotated[Sequence[Sequence[int]], Spec(name='tt_coordinate_shapes', len='d', elm_value='(rL[i], nD[i], rR[i+1])')],
+        ],
+        stack_shape:  Annotated[Sequence[int], Spec(value='stack')] = (),
+        use_jax:      bool = False,
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='tucker_coordinates', len='d', elm_shape='stack+(nU[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='tt_coordinates',     len='d', elm_shape='stack+(rL[i], nD[i], rR[i+1])')],
 ]:
     '''All-zero coordinate cores of the given coordinate shapes (and stack).'''
-    s = match_types('fv_coordinates_zeros', coordinate_shapes=(coordinate_shapes, _COORDINATE_SHAPES),
-                    stack_shape=(stack_shape, 'value=stack'))
+    s = match_types(fv_coordinates_zeros, locals())
     xnp, _, _ = get_backend(False, use_jax)
     d, stack = s['d'], s['stack']
     tucker = tuple(xnp.zeros(stack + (s['nU'][i], s['N'][i])) for i in range(d))
@@ -165,18 +155,18 @@ def fv_coordinates_zeros(
 
 
 def fv_coordinates_randn(
-        coordinate_shapes:  CoordinateShapes,        # (tucker_coordinate_shapes, tt_coordinate_shapes) with
-                                                     #   tucker_coordinate_shapes {len=d, elm_value=(nU[i], N[i])},
-                                                     #   tt_coordinate_shapes {len=d, elm_value=(rL[i], nD[i], rR[i+1])}
-        stack_shape:        typ.Sequence[int] = (),  # value=stack
-        use_jax:            bool = False,
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # tucker_coordinates: len=d, elm_shape=stack+(nU[i], N[i])
-    typ.Tuple[NDArray, ...],  # tt_coordinates:     len=d, elm_shape=stack+(rL[i], nD[i], rR[i+1])
+        coordinate_shapes: Tuple[
+            Annotated[Sequence[Sequence[int]], Spec(name='tucker_coordinate_shapes', len='d', elm_value='(nU[i], N[i])')],
+            Annotated[Sequence[Sequence[int]], Spec(name='tt_coordinate_shapes', len='d', elm_value='(rL[i], nD[i], rR[i+1])')],
+        ],
+        stack_shape:  Annotated[Sequence[int], Spec(value='stack')] = (),
+        use_jax:      bool = False,
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='tucker_coordinates', len='d', elm_shape='stack+(nU[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='tt_coordinates',     len='d', elm_shape='stack+(rL[i], nD[i], rR[i+1])')],
 ]:
     '''I.i.d. standard-normal coordinate cores of the given coordinate shapes (and stack).'''
-    s = match_types('fv_coordinates_randn', coordinate_shapes=(coordinate_shapes, _COORDINATE_SHAPES),
-                    stack_shape=(stack_shape, 'value=stack'))
+    s = match_types(fv_coordinates_randn, locals())
     d, stack = s['d'], s['stack']
     tucker = tuple(randn(*(stack + (s['nU'][i], s['N'][i])), use_jax=use_jax) for i in range(d))
     tt = tuple(randn(*(stack + (s['rL'][i], s['nD'][i], s['rR'][i + 1])), use_jax=use_jax) for i in range(d))
@@ -184,23 +174,23 @@ def fv_coordinates_randn(
 
 
 def fv_coordinates_unit(
-        coordinate_shapes:  CoordinateShapes,                         # (tucker_coordinate_shapes, tt_coordinate_shapes) with
-                                                                      #   tucker_coordinate_shapes {len=d, elm_value=(nU[i], N[i])},
-                                                                      #   tt_coordinate_shapes {len=d, elm_value=(rL[i], nD[i], rR[i+1])}
-        index:              typ.Tuple[bool, int, typ.Sequence[int]],  # use_tt_coordinate, the site i, the index within its slot
-        stack_shape:        typ.Sequence[int] = (),                   # value=stack
-        use_jax:            bool = False,
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # tucker_coordinates: len=d, elm_shape=stack+(nU[i], N[i])
-    typ.Tuple[NDArray, ...],  # tt_coordinates:     len=d, elm_shape=stack+(rL[i], nD[i], rR[i+1])
+        coordinate_shapes: Tuple[
+            Annotated[Sequence[Sequence[int]], Spec(name='tucker_coordinate_shapes', len='d', elm_value='(nU[i], N[i])')],
+            Annotated[Sequence[Sequence[int]], Spec(name='tt_coordinate_shapes', len='d', elm_value='(rL[i], nD[i], rR[i+1])')],
+        ],
+        index:        Tuple[bool, int, Sequence[int]],  # use_tt_coordinate, the site i, the index within its slot
+        stack_shape:  Annotated[Sequence[int], Spec(value='stack')] = (),
+        use_jax:      bool = False,
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='tucker_coordinates', len='d', elm_shape='stack+(nU[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='tt_coordinates',     len='d', elm_shape='stack+(rL[i], nD[i], rR[i+1])')],
 ]:
     '''Canonical unit coordinate: all-zero cores except a single entry set to 1.
 
     ``index = (use_tt_coordinate, i, within_index)`` selects the family (tt if ``use_tt_coordinate``
     else tucker), the core position ``i``, and the within-core entry (broadcast over the stack).
     '''
-    s = match_types('fv_coordinates_unit', coordinate_shapes=(coordinate_shapes, _COORDINATE_SHAPES),
-                    stack_shape=(stack_shape, 'value=stack'))
+    s = match_types(fv_coordinates_unit, locals())
     use_tt_coordinate, i, within_index = index
     d, stack = s['d'], s['stack']
     tucker = [np.zeros(stack + (s['nU'][j], s['N'][j])) for j in range(d)]
@@ -225,10 +215,10 @@ _METRIC_NEEDS_OPEN_LEG = ("{side}_boundary='ones' closes it with ones, a change 
 
 
 def fv_require_legs_open_or_size_one(
-        frame:           typ.Tuple,                                        # ragged (D, U, L, R), or uniform frame .data
-        left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']],
-        right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']],
-        who:             str,                                              # the caller, for the message
+        frame:           Tuple,  # ragged (D, U, L, R), or uniform frame .data
+        left_boundary:   Union[NDArray, None, Literal['ones']],
+        right_boundary:  Union[NDArray, None, Literal['ones']],
+        who:             str,    # the caller, for the message
 ) -> None:
     """Raise ``ValueError`` unless each boundary leg of the frame's tensors is open (``None``), or has size 1 and is
     closed with ``'ones'``.
@@ -261,15 +251,18 @@ def fv_require_legs_open_or_size_one(
 
 
 def fv_frame_reverse(
-        frame:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
-                          typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (down, up, left, right), each len=d, elm_shapes C+(nD[i], N[i]),
-                                                                          #   C+(rL[i], nU[i], rR[i+1]), C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # down:  len=d, elm_shape=C+(mD[i], M[i]); M[i] = N[d-1-i], mD[i] = nD[d-1-i]
-    typ.Tuple[NDArray, ...],  # up:    len=d, elm_shape=C+(sL[i], mU[i], sR[i+1]); mU[i] = nU[d-1-i], sL[i] = rR[d-i], sR[i] = rL[d-i]
-    typ.Tuple[NDArray, ...],  # left:  len=d, elm_shape=C+(sL[i], mD[i], sL[i+1]); the old right cores, reversed
-    typ.Tuple[NDArray, ...],  # right: len=d, elm_shape=C+(sR[i], mD[i], sR[i+1]); the old left cores, reversed
-]:
+        frame: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+        ],
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='down',  len='d', elm_shape='C+(mD[i], M[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='up',    len='d', elm_shape='C+(sL[i], mU[i], sR[i+1])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='left',  len='d', elm_shape='C+(sL[i], mD[i], sL[i+1])')],  # the old right cores
+    Annotated[Tuple[NDArray, ...], Spec(name='right', len='d', elm_shape='C+(sR[i], mD[i], sR[i+1])')],  # the old left cores
+]:  # M[i] = N[d-1-i], mD[i] = nD[d-1-i], mU[i] = nU[d-1-i], sL[i] = rR[d-i], sR[i] = rL[d-i]; each store reversed
     '''Reverse the mode order of a T3 frame 4-tuple ``(down, up, left, right)``.
 
     The left and right TT families **swap roles**: reversing a left-orthogonal chain yields a
@@ -277,7 +270,7 @@ def fv_frame_reverse(
     (the down-tucker family is reversed; the up family is reversed per :py:func:`tt_reverse`). The
     redundant left/right store makes this exact with no re-orthogonalization. Inverse of itself.
     '''
-    match_types('fv_frame_reverse', frame=(frame, FRAME))
+    match_types(fv_frame_reverse, locals())
     down_tucker_cores, up_tt_cores, left_tt_cores, right_tt_cores = frame
     rev = tt_operations.tt_reverse
     return (tuple(D.copy() for D in down_tucker_cores[::-1]),
@@ -287,18 +280,20 @@ def fv_frame_reverse(
 
 
 def fv_squash_tails(
-        frame:           typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
-                                   typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (down, up, left, right), each len=d,
-                                                                                   #   elm_shapes C+(nD[i], N[i]), C+(rL[i], nU[i], rR[i+1]),
-                                                                                   #   C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])
-        left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (rL[0],) | C+(rL[0],)
-        right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (rR[d],) | C+(rR[d],)
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],        # down:  len=d, elm_shape=C+(nD[i], N[i]); unchanged
-    typ.Tuple[NDArray, ...],        # up:    len=d, elm_shape=C+(sL[i], nU[i], sR[i+1]); U[0] closed on the left, U[d-1] on the right
-    typ.Tuple[NDArray, ...],        # left:  len=d, elm_shape=C+(sL[i], nD[i], sL[i+1]); L[0] closed on the left
-    typ.Tuple[NDArray, ...],        # right: len=d, elm_shape=C+(sR[i], nD[i], sR[i+1]); R[d-1] closed on the right
-]:
+        frame: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+        ],
+        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],)')]] = 'ones',
+        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],)')]] = 'ones',
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],  # unchanged
+    Annotated[Tuple[NDArray, ...], Spec(name='up',    len='d', elm_shape='C+(sL[i], nU[i], sR[i+1])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='left',  len='d', elm_shape='C+(sL[i], nD[i], sL[i+1])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='right', len='d', elm_shape='C+(sR[i], nD[i], sR[i+1])')],
+]:  # U[0] and L[0] closed on the left, U[d-1] and R[d-1] on the right
     """The frame with the closing vectors contracted into every core that carries the tensor's boundary legs:
     ``L[0]`` and ``U[0]`` on the left leg ``rL[0]``, ``R[d-1]`` and ``U[d-1]`` on the right leg ``rR[d]``.
 
@@ -309,9 +304,7 @@ def fv_squash_tails(
     On a leg wider than 1 the squashed end cores are not orthonormal. The coordinates' twin is
     :py:func:`~t3toolbox.backend.algebra.tv_operations.tv_squash_tails`.
     """
-    match_types('fv_squash_tails', frame=(frame, FRAME),
-                left_boundary=(left_boundary, "'ones' | None | (rL[0],) | C+(rL[0],)"),
-                right_boundary=(right_boundary, "'ones' | None | (rR[d],) | C+(rR[d],)"))
+    match_types(fv_squash_tails, locals())
     down_tucker_cores, up_tt_cores, left_tt_cores, right_tt_cores = frame
     squash = tt_operations.tt_squash_tails
     return (tuple(down_tucker_cores),
@@ -321,16 +314,21 @@ def fv_squash_tails(
 
 
 def fv_segment(
-        frame:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
-                          typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (down, up, left, right), each len=d, elm_shapes C+(nD[i], N[i]),
-                                                                          #   C+(rL[i], nU[i], rR[i+1]), C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])
-        start:  typ.Optional[int] = None,                                 # Python slice start (None -> 0; negatives wrap)
-        stop:   typ.Optional[int] = None,                                 # Python slice stop  (None -> d; negatives wrap)
-) -> typ.Tuple[typ.Tuple[NDArray, ...], typ.Tuple[NDArray, ...],
-               typ.Tuple[NDArray, ...], typ.Tuple[NDArray, ...]]:         # (down, up, left, right) at the sites start .. stop-1
+        frame: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+        ],
+        start:  Optional[int] = None,  # Python slice start (None -> 0; negatives wrap)
+        stop:   Optional[int] = None,  # Python slice stop  (None -> d; negatives wrap)
+) -> Tuple[
+    Tuple[NDArray, ...], Tuple[NDArray, ...], Tuple[NDArray, ...], Tuple[NDArray, ...]
+]:  # (down, up, left, right) at the sites start .. stop-1
     """The piece of a frame at the sites ``start, ..., stop - 1``: every store sliced. A piece with no site raises
     ``ValueError``. Inverse of :py:func:`fv_concatenate`."""
-    d = match_types('fv_segment', frame=(frame, FRAME))['d']
+    s = match_types(fv_segment, locals())
+    d = s['d']
     sites = range(d)[slice(start, stop)]
     if len(sites) < 1:
         raise ValueError('fv_segment: start=%r and stop=%r select no site of the %d; a segment has at least one site.'
@@ -339,10 +337,12 @@ def fv_segment(
 
 
 def fv_concatenate(
-        frames:  typ.Sequence[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
-                                        typ.Sequence[NDArray], typ.Sequence[NDArray]]],  # pieces (down, up, left, right), in order, each a frame
-) -> typ.Tuple[typ.Tuple[NDArray, ...], typ.Tuple[NDArray, ...],
-               typ.Tuple[NDArray, ...], typ.Tuple[NDArray, ...]]:                        # the frame of the pieces: its stores joined
+        frames: Sequence[
+            Tuple[Sequence[NDArray], Sequence[NDArray], Sequence[NDArray], Sequence[NDArray]]
+        ],  # pieces (down, up, left, right), in order, each a frame
+) -> Tuple[
+    Tuple[NDArray, ...], Tuple[NDArray, ...], Tuple[NDArray, ...], Tuple[NDArray, ...]
+]:  # the frame of the pieces: its stores joined
     """Join frame pieces end to end: every store concatenated (inverse of :py:func:`fv_segment`).
 
     At each seam both bases must agree in size: the last left core's right leg ``rL`` and the next piece's first left
@@ -366,10 +366,13 @@ def fv_concatenate(
 
 
 def fv_frame_orthogonality_residual(
-        frame:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
-                          typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (down, up, left, right), each len=d, elm_shapes C+(nD[i], N[i]),
-                                                                          #   C+(rL[i], nU[i], rR[i+1]), C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])
-) -> NDArray:                                                             # shape=C
+        frame: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+        ],
+) -> Annotated[NDArray, Spec(shape='C')]:
     '''The largest deviation of a frame's cores from orthonormal, **per stack element**.
 
     Every core of every store, each Gram matrix against the identity: ``D[i]`` over its mode leg, ``U[i]`` over its
@@ -377,7 +380,7 @@ def fv_frame_orthogonality_residual(
     absolute deviation reduced over the **non-stack** axes (shape ``C``); a caller thresholds it
     (``<= atol``) for a per-element boolean orthogonality test.
     '''
-    s = match_types('fv_frame_orthogonality_residual', frame=(frame, FRAME))
+    s = match_types(fv_frame_orthogonality_residual, locals())
     DD, UU, LL, RR = frame
     xnp, _, _ = get_backend(False, tree_contains_jax(frame))
 
@@ -399,17 +402,20 @@ def fv_frame_orthogonality_residual(
 
 # ---- the point, from the frame and its centers ---------------------------------------------------------------
 def fv_point_cores(
-        frame:    typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
-                            typ.Sequence[NDArray], typ.Sequence[NDArray]],      # (down, up, left, right), each len=d,
-                                                                                #   elm_shapes C+(nD[i], N[i]), C+(rL[i], nU[i], rR[i+1]),
-                                                                                #   C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])
-        centers:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],      # (Vc, Hc), each len=d,
-                                                                                #   elm_shapes C+(nU[i], N[i]), C+(rL[i], nD[i], rR[i+1])
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],        # tucker_cores: len=d, elm_shape=C+(nD[i], N[i]); D
-    typ.Tuple[NDArray, ...],        # tt_cores:     len=d, elm_shape=C+(rG[i], nD[i], rG[i+1]); L[0], ..., L[d-2], Hc[d-1]:
-                                    #   rG[i] = rL[i] for i < d, rG[d] = rR[d]
-]:
+        frame: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+        ],
+        centers: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='C+(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='Hc', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
+        ],
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(nD[i], N[i])')],  # D
+    Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(rG[i], nD[i], rG[i+1])')],
+]:  # tt_cores: L[0], ..., L[d-2], Hc[d-1]; rG[i] = rL[i] for i < d, rG[d] = rR[d]
     '''The point's cores in left-canonical form: Tucker cores ``D``, TT cores ``L[0], ..., L[d-2], Hc[d-1]``.
 
     The last TT center in its slot, with the left cores before it, is the point itself::
@@ -435,19 +441,21 @@ def fv_point_cores(
     >>> bool(np.allclose(t3c.t3_to_dense(fvo.fv_point_cores(frame, centers)), x.to_dense()))
     True
     '''
-    match_types('fv_point_cores', frame=(frame, FRAME), centers=(centers, CENTERS))
+    match_types(fv_point_cores, locals())
     down_tucker_cores, _up_tt_cores, left_tt_cores, _right_tt_cores = frame
     _Vc, Hc = centers
     return tuple(down_tucker_cores), tuple(left_tt_cores[:-1]) + (Hc[-1],)
 
 
 def fv_point_coordinates(
-        centers:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (Vc, Hc), each len=d,
-                                                                            #   elm_shapes C+(nU[i], N[i]), C+(rL[i], nD[i], rR[i+1])
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],        # tucker_coordinates: X, len=d, elm_shape=C+(nU[i], N[i]); zero
-    typ.Tuple[NDArray, ...],        # tt_coordinates:     X, len=d, elm_shape=C+(rL[i], nD[i], rR[i+1]); zero except Hc[d-1]
-]:
+        centers: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='C+(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='Hc', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
+        ],
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='tucker_coordinates', space='X', len='d', elm_shape='C+(nU[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='tt_coordinates',     space='X', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
+]:  # zero, except Hc[d-1] in the last of the TT coordinates
     '''The point as coordinates at its own frame: zero in every slot except the last TT slot, which holds
     ``Hc[d-1]``.
 
@@ -468,7 +476,7 @@ def fv_point_coordinates(
     >>> bool(np.allclose(tvo.tv_to_dense(frame, fvo.fv_point_coordinates(centers)), x.to_dense()))
     True
     '''
-    match_types('fv_point_coordinates', centers=(centers, CENTERS))
+    match_types(fv_point_coordinates, locals())
     Vc, Hc = centers
     xnp, _, _ = get_backend(False, tree_contains_jax(centers))
     return (tuple(xnp.zeros_like(V) for V in Vc),
@@ -481,8 +489,8 @@ def fv_point_coordinates(
 # names its twin: a change to one is to be made to the other.
 
 def _tucker_down_factors(
-        tucker_cores:  typ.Sequence[NDArray],   # len=d, elm_shape=C+(n[i], N[i])
-) -> typ.Tuple[NDArray, ...]:                   # R: len=d, elm_shape=C+(x[i], n[i]); x[i] = min(n[i], N[i])
+        tucker_cores: Annotated[Sequence[NDArray], Spec(len='d', elm_shape='C+(n[i], N[i])')],
+) -> Annotated[Tuple[NDArray, ...], Spec(name='R', len='d', elm_shape='C+(x[i], n[i])')]:  # x[i] = min(n[i], N[i])
     """The factor ``R[i]`` of each Tucker core, ``B[i] = R[i]^T Q[i]`` with ``Q[i]`` of orthonormal rows. A T3
     whose TT cores have absorbed ``R`` (:py:func:`_tt_absorb_down_factors`) is ``Q`` under a TT, so its norm is
     the TT's, and two T3s on the same Tucker cores differ by the difference of their two TTs. One SVD of a
@@ -498,17 +506,17 @@ def _tucker_down_factors(
 
 
 def _tt_absorb_down_factors(
-        tt_cores:  typ.Sequence[NDArray],   # len=d, elm_shape=C+(r[i], n[i], r[i+1])
-        factors:   typ.Sequence[NDArray],   # R: len=d, elm_shape=C+(x[i], n[i]); from _tucker_down_factors
-) -> typ.Tuple[NDArray, ...]:               # len=d, elm_shape=C+(r[i], x[i], r[i+1])
+        tt_cores:  Annotated[Sequence[NDArray], Spec(len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        factors:   Annotated[Sequence[NDArray], Spec(len='d', elm_shape='C+(x[i], n[i])')],  # R; from _tucker_down_factors
+) -> Annotated[Tuple[NDArray, ...], Spec(len='d', elm_shape='C+(r[i], x[i], r[i+1])')]:
     """Each TT core with its Tucker core's factor on the Tucker edge."""
     xnp, _, _ = get_backend(False, tree_contains_jax((tt_cores, factors)))
     return tuple(xnp.einsum('...aib,...xi->...axb', G_aib, R_xi) for G_aib, R_xi in zip(tt_cores, factors))
 
 
 def _tt_left_orthogonal_form(
-        tt_cores:  typ.Sequence[NDArray],   # len=d, elm_shape=C+(r[i], x[i], r[i+1]); any end bonds (tails)
-) -> typ.Tuple[NDArray, ...]:               # left-orthogonal, end bonds 1; the last core carries the norm
+        tt_cores: Annotated[Sequence[NDArray], Spec(len='d', elm_shape='C+(r[i], x[i], r[i+1])')],  # any end bonds (tails)
+) -> Tuple[NDArray, ...]:  # left-orthogonal, end bonds 1; the last core carries the norm
     """The same TT in left-orthogonal form, with the tails summed (a tail stands for a sum over its index):
     every core but the last then has unit scale, and the last one's norm is the norm of the tensor."""
     xnp, _, _ = get_backend(False, tree_contains_jax(tt_cores))
@@ -519,9 +527,9 @@ def _tt_left_orthogonal_form(
 
 
 def _largest_magnitude(
-        A:            NDArray,   # shape=C+(core axes)
-        n_core_axes:  int,       # the number of trailing core axes
-) -> NDArray:                    # shape=C+(1,)*n_core_axes: max |A| over the core axes, 1 where A is zero there
+        A:            NDArray,  # shape=C+(core axes)
+        n_core_axes:  int,      # the number of trailing core axes
+) -> NDArray:  # shape=C+(1,)*n_core_axes: max |A| over the core axes, 1 where A is zero there
     """The largest magnitude of each stack element's core, kept broadcastable against it; 1 for a zero core, so
     that it can be divided by."""
     xnp, _, _ = get_backend(False, tree_contains_jax(A))
@@ -530,8 +538,8 @@ def _largest_magnitude(
 
 
 def _tt_left_orthogonal_norm(
-        tt_cores:  typ.Sequence[NDArray],   # left-orthogonal, end bonds 1
-) -> NDArray:                               # shape=C
+        tt_cores: Sequence[NDArray],  # left-orthogonal, end bonds 1
+) -> Annotated[NDArray, Spec(shape='C')]:
     """The norm of a TT in left-orthogonal form: the Frobenius norm of its last core, per stack element. The
     core is divided by its largest magnitude before it is squared, so the norm overflows only where it is not
     representable (a plain sum of squares overflows from ``1.8e19`` in float32; a denominator that overflowed
@@ -546,9 +554,9 @@ def _tt_left_orthogonal_norm(
 
 
 def _tt_core_direct_sum(
-        A_aib:  NDArray,   # shape=C+(a0, n, a1)
-        B_aib:  NDArray,   # shape=C+(b0, n, b1)
-) -> NDArray:              # shape=C+(a0+b0, n, a1+b1): A in the leading block of both bonds, B in the trailing one
+        A_aib:  Annotated[NDArray, Spec(shape='C+(a0, n, a1)')],
+        B_aib:  Annotated[NDArray, Spec(shape='C+(b0, n, b1)')],
+) -> NDArray:  # shape=C+(a0+b0, n, a1+b1): A in the leading block of both bonds, B in the trailing one
     """The block-diagonal TT core ``[[A, 0], [0, B]]`` over the two bonds: the core of the sum of two TTs.
 
     Twin: the TT cores of ``t3_linalg.t3_add`` (which also stacks the Tucker cores)."""
@@ -562,9 +570,9 @@ def _tt_core_direct_sum(
 
 
 def _tt_difference_norm(
-        x_tt:  typ.Sequence[NDArray],   # left-orthogonal, end bonds 1. len=d, elm_shape=C+(., xi, .)
-        y_tt:  typ.Sequence[NDArray],   # left-orthogonal, end bonds 1. len=d, the same Tucker edges xi
-) -> NDArray:                           # shape=C: ||TT(x) - TT(y)||
+        x_tt:  Annotated[Sequence[NDArray], Spec(len='d', elm_shape='C+(a[i], x[i], a[i+1])')],  # left-orthogonal, end bonds 1
+        y_tt:  Annotated[Sequence[NDArray], Spec(len='d', elm_shape='C+(b[i], x[i], b[i+1])')],  # left-orthogonal, end bonds 1
+) -> Annotated[NDArray, Spec(shape='C')]:  # ||TT(x) - TT(y)||
     """``||TT(x) - TT(y)||`` of two TTs in left-orthogonal form (:py:func:`_tt_left_orthogonal_form`), per
     stack element, without a dense tensor: the difference is the TT of the block-diagonal cores, and its norm is
     read off its last core after one more left orthogonalization.
@@ -580,11 +588,12 @@ def _tt_difference_norm(
 
 
 def _zero_stack_elements_that_are_not_finite(
-        families:  typ.Sequence[typ.Sequence[NDArray]],   # tuples of cores, elm_shape=C+(core axes)
-        n_stack:   int,                                   # len(C)
-) -> typ.Tuple[
-    NDArray,                                  # finite_C: bool, shape=C. True where every core of the element is finite
-    typ.Tuple[typ.Tuple[NDArray, ...], ...],  # the families, the cores of the other stack elements set to zero
+        families:  Sequence[Sequence[NDArray]],  # tuples of cores, elm_shape=C+(core axes)
+        n_stack:   int,                          # len(C)
+) -> Tuple[
+    Annotated[NDArray, Spec(name='finite_C', tags='bool', shape='C')],  # True where every core of the element is finite
+    Tuple[Tuple[NDArray, ...], ...],                                    # the families, the cores of the other stack
+                                                                        #   elements set to zero
 ]:
     """The guard that lets a checker return instead of raising (or hanging): numpy's SVD raises on a matrix
     with a ``nan`` and can run forever on one with an ``inf``. A stack element with a core that is not finite
@@ -601,9 +610,9 @@ def _zero_stack_elements_that_are_not_finite(
 
 
 def _relative_residual(
-        num:  NDArray,   # shape=C: the norm of a difference (or the largest of several)
-        den:  NDArray,   # shape=C: the norm of the reference tensor
-) -> NDArray:            # shape=C, in the dtype of num: num / max(1, den); nan where a norm is not finite
+        num:  Annotated[NDArray, Spec(shape='C')],  # the norm of a difference (or the largest of several)
+        den:  Annotated[NDArray, Spec(shape='C')],  # the norm of the reference tensor
+) -> Annotated[NDArray, Spec(shape='C')]:  # in the dtype of num: num / max(1, den); nan where a norm is not finite
     """``num / max(1, den)``, and ``nan`` (never 0, never a pass) where a norm is not finite: a tensor whose
     norm is not representable in the dtype, or a sweep that overflowed."""
     xnp, _, _ = get_backend(False, tree_contains_jax((num, den)))
@@ -612,10 +621,10 @@ def _relative_residual(
 
 
 def _per_stack_element_if_the_svd_fails(
-        residual_of:  typ.Callable,                              # families -> residual, shape=C
-        families:     typ.Sequence[typ.Sequence[NDArray]],       # tuples of cores, elm_shape=C+(core axes), all finite
-        n_stack:      int,                                       # len(C)
-) -> NDArray:                                                    # shape=C
+        residual_of:  Callable,                     # families -> residual, shape=C
+        families:     Sequence[Sequence[NDArray]],  # tuples of cores, elm_shape=C+(core axes), all finite
+        n_stack:      int,                          # len(C)
+) -> Annotated[NDArray, Spec(shape='C')]:
     """``residual_of(families)``; and, where numpy's SVD raises on it (finite cores whose products overflow
     inside the sweep, or an SVD that does not converge), the same one stack element at a time, with ``nan`` for
     the elements it raises on and the residual for the others. jax raises nothing and gives ``nan`` for such an
@@ -635,14 +644,9 @@ def _per_stack_element_if_the_svd_fails(
         return out
 
 
-# A base point's centers, whose Tucker centers may be absent.
-_CENTERS_VC_OR_NONE = tuple_pattern(Vc='None | len=d, elm_shape=C+(nU[i], N[i])',
-                                    Hc='len=d, elm_shape=C+(rL[i], nD[i], rR[i+1])')
-
-
 def _centers_residual_of(
-        families:  typ.Tuple,   # (D, L[:d-1], R[1:], U or (), Vc or (), Hc), every core finite; () = not given
-) -> NDArray:                   # shape=C
+        families: Tuple,  # (D, L[:d-1], R[1:], U or (), Vc or (), Hc), every core finite; () = not given
+) -> Annotated[NDArray, Spec(shape='C')]:
     """The centers' residual on finite cores (:py:func:`fv_centers_consistency_residual`)."""
     DD, LL, RR, UU, Vc, Hc = families
     d = len(DD)
@@ -677,13 +681,17 @@ def _centers_residual_of(
 
 
 def fv_centers_consistency_residual(
-        frame:    typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
-                            typ.Sequence[NDArray], typ.Sequence[NDArray]],                 # (down, up, left, right), each len=d,
-                                                                                           #   elm_shapes C+(nD[i], N[i]), C+(rL[i], nU[i], rR[i+1]),
-                                                                                           #   C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])
-        centers:  typ.Tuple[typ.Optional[typ.Sequence[NDArray]], typ.Sequence[NDArray]],   # (Vc, Hc) with Vc {None | len=d, elm_shape=C+(nU[i], N[i])},
-                                                                                           #   Hc {len=d, elm_shape=C+(rL[i], nD[i], rR[i+1])}
-) -> NDArray:                                                                              # shape=C
+        frame: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+        ],
+        centers: Tuple[
+            Optional[Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='C+(nU[i], N[i])')]],
+            Annotated[Sequence[NDArray], Spec(name='Hc', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
+        ],
+) -> Annotated[NDArray, Spec(shape='C')]:
     '''How far the centers ``(Vc, Hc)`` are from being coordinate vectors of one point at the frame: the largest
     relative mismatch, per stack element.
 
@@ -748,7 +756,7 @@ def fv_centers_consistency_residual(
     Vc, Hc = centers
     if Hc is None:
         raise ValueError('centers = (Vc, None): the TT centers Hc are required (the point is read through Hc[d-1])')
-    s = match_types('fv_centers_consistency_residual', frame=(frame, FRAME), centers=(centers, _CENTERS_VC_OR_NONE))
+    s = match_types(fv_centers_consistency_residual, locals())
     xnp, _, _ = get_backend(False, tree_contains_jax((frame, centers)))
     n_stack = len(s['C'])
     # the families that are read; with no Vc, Vc and the up store are ()
@@ -768,7 +776,7 @@ ZERO_FRAME_SEED = 0   # the Haar draws' seed: a fixed CONVENTION, not a tunable
 def _identity_prefix(
         rows:  int,
         cols:  int,
-) -> NDArray:          # HOST float64, shape=(rows, cols): ones on the leading diagonal, zeros elsewhere
+) -> Annotated[NDArray, Spec(tags='HOST float', shape='(rows, cols)')]:  # float64; ones on the leading diagonal
     """The ``rows x cols`` matrix with ones on its leading diagonal -- orthonormal rows when
     ``rows <= cols``, orthonormal columns when ``rows >= cols``."""
     out = np.zeros((rows, cols))
@@ -778,11 +786,11 @@ def _identity_prefix(
 
 
 def _haar_rows(
-        n:     int,    # the number of rows (the group's Tucker rank), n <= N
-        N:     int,    # the mode size
-        key:   int,    # the stream key: the group's first mode index
+        n:     int,  # the number of rows (the group's Tucker rank), n <= N
+        N:     int,  # the mode size
+        key:   int,  # the stream key: the group's first mode index
         seed:  int,
-) -> NDArray:          # HOST float64, shape=(n, N): orthonormal rows, Haar-distributed, sign-fixed
+) -> Annotated[NDArray, Spec(tags='HOST float', shape='(n, N)')]:  # float64; orthonormal rows, Haar, sign-fixed
     """``n`` Haar-distributed orthonormal rows in ``R^N``, from the keyed legacy stream
     ``RandomState([seed, key])`` -- rank-independent and nested by construction (see
     :py:func:`fv_zero_point_frame`)."""
@@ -792,18 +800,20 @@ def _haar_rows(
 
 
 def fv_zero_point_frame(
-        frame:   typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
-                           typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (down, up, left, right), each len=d, elm_shapes C+(nD[i], N[i]),
-                                                                           #   C+(rL[i], nU[i], rR[i+1]), C+(rL[i], nD[i], rL[i+1]),
-                                                                           #   C+(rR[i], nD[i], rR[i+1]); C = () (a limitation)
-        groups:  typ.Tuple[typ.Tuple[int, ...], ...] = (),                 # sharing partition (canonical_groups); () = unshared
-        seed:    int = ZERO_FRAME_SEED,                                    # the Haar stream seed: a fixed convention
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # down:  len=d, elm_shape=(nD[i], N[i]); seeded Haar rows, one draw per group
-    typ.Tuple[NDArray, ...],  # up:    len=d, elm_shape=(rL[i], nU[i], rR[i+1]); identity-prefix, orthonormal
-    typ.Tuple[NDArray, ...],  # left:  len=d, elm_shape=(rL[i], nD[i], rL[i+1]); identity-prefix, left-orthogonal
-    typ.Tuple[NDArray, ...],  # right: len=d, elm_shape=(rR[i], nD[i], rR[i+1]); identity-prefix, right-orthogonal
-]:
+        frame: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+        ],  # C = () (a limitation)
+        groups:  Tuple[Tuple[int, ...], ...] = (),  # sharing partition (canonical_groups); () = unshared
+        seed:    int = ZERO_FRAME_SEED,             # the Haar stream seed: a fixed convention
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='down',  len='d', elm_shape='(nD[i], N[i])')],            # seeded Haar rows
+    Annotated[Tuple[NDArray, ...], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],  # orthonormal
+    Annotated[Tuple[NDArray, ...], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],  # left-orthogonal
+    Annotated[Tuple[NDArray, ...], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],  # right-orthogonal
+]:  # down: one Haar draw per group; up, left, right: identity-prefix
     '''The canonical orthonormal frame **at the zero tensor**, with ``frame``'s structure (its core shapes).
 
     At ``X = 0`` every orthonormal completion is a valid frame, and the Riemannian gradient's norm there
@@ -882,7 +892,7 @@ def fv_zero_point_frame(
     >>> bool(np.array_equal(down_shared[0], down_shared[1]))
     True
     '''
-    s = match_types('fv_zero_point_frame', frame=(frame, FRAME))
+    s = match_types(fv_zero_point_frame, locals())
     if s['C']:
         raise NotImplementedError(
             "fv_zero_point_frame: a STACKED template (stack C = %r) is not supported. The zero-point frame "
@@ -934,16 +944,19 @@ def fv_zero_point_frame(
 # The frame's center factors, and the lift factors of the exact Riemannian Hessian
 # --------------------------------------------------------------------------------------------------
 def fv_center_factors(
-        frame:    typ.Union[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray], typ.Sequence[NDArray], typ.Sequence[NDArray]],
-                            typ.Tuple[NDArray, NDArray, NDArray, NDArray]],     # ragged or uniform, (down, up, left, right), each len=d,
-                                                                                #   elm_shapes C+(nD[i], N[i]), C+(rL[i], nU[i], rR[i+1]),
-                                                                                #   C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])
-        centers:  typ.Union[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],
-                            typ.Tuple[NDArray, NDArray]],                       # ragged or uniform, (Vc, Hc), each len=d,
-                                                                                #   elm_shapes C+(nU[i], N[i]), C+(rL[i], nD[i], rR[i+1])
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],        # tucker factors S_i^T: len=d, elm_shape=C+(nU[i], nD[i])
-    typ.Tuple[NDArray, ...],        # bond factors T_i:     len=e, elm_shape=C+(rL[i+1], rR[i+1]); e = d-1
+        frame: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+            Annotated[RaggedOrUniform, Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+            Annotated[RaggedOrUniform, Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+        ],
+        centers: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='Vc', len='d', elm_shape='C+(nU[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='Hc', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
+        ],
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='S^T', len='d',   elm_shape='C+(nU[i], nD[i])')],     # the Tucker factors
+    Annotated[Tuple[NDArray, ...], Spec(name='T',   len='d-1', elm_shape='C+(rL[i+1], rR[i+1])')],  # the bond factors
 ]:
     '''The Tucker factors ``S_i^T = <U_i, Hc_i>`` and the bond factors ``T_i = <L_i, Hc_i>`` of a point at its
     frame: each one contraction of a frame core with the TT center at its own site.
@@ -983,8 +996,8 @@ def fv_center_factors(
     >>> print(np.allclose(s_bond, np.linalg.svd(X.reshape(30, 7), compute_uv=False)[:2]))
     True
     '''
-    d = match_types('fv_center_factors', frame=(frame, FRAME_RAGGED_OR_UNIFORM),
-                    centers=(centers, CENTERS_RAGGED_OR_UNIFORM))['d']
+    s = match_types(fv_center_factors, locals())
+    d = s['d']
     _down_tucker_cores, up_tt_cores, left_tt_cores, _right_tt_cores = frame
     _Vc, Hc = centers
     tucker_factors_T = tuple(contractions.contract('Caxb,Caub->Cxu', up_tt_cores[ii], Hc[ii]) for ii in range(d))
@@ -1016,28 +1029,32 @@ class LiftFactors:
     :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_tied_lift_factors` adds the frame's UNIFORM companion and its
     group filters, zeroed on the companion's padded ``s_g`` levels.
     '''
-    tucker_pinvs:  typ.Tuple[NDArray, ...]  # (S_i^T)^{+eps}. len=d,   elm_shape=C+(nDi, nUi)
-    bond_pinvs:    typ.Tuple[NDArray, ...]  # T_i^{+eps}.     len=d-1, elm_shape=C+(rR(i+1), rL(i+1))
-    tucker_svals:  typ.Tuple[NDArray, ...]  # sigma(S_i).     len=d,   elm_shape=C+(nUi,)
-    bond_svals:    typ.Tuple[NDArray, ...]  # sigma(T_i).     len=d-1, elm_shape=C+(rR(i+1),)
+    tucker_pinvs:  Tuple[NDArray, ...]      # (S_i^T)^{+eps}. len=d,   elm_shape=C+(nDi, nUi)
+    bond_pinvs:    Tuple[NDArray, ...]      # T_i^{+eps}.     len=d-1, elm_shape=C+(rR(i+1), rL(i+1))
+    tucker_svals:  Tuple[NDArray, ...]      # sigma(S_i).     len=d,   elm_shape=C+(nUi,)
+    bond_svals:    Tuple[NDArray, ...]      # sigma(T_i).     len=d-1, elm_shape=C+(rR(i+1),)
     eps:           NDArray                  # absolute damping used, shape=C
 
-    shared_data:   typ.Any = None                 # shared points: the frame's SF-T3 companion (sharing.SharedFrameData)
-    tied_filters:  typ.Tuple[NDArray, ...] = ()   # per nontrivial group: f(s_g) at eps, elm_shape=C+(q_g,)
+    shared_data:   Any = None                     # shared points: the frame's SF-T3 companion (sharing.SharedFrameData)
+    tied_filters:  Tuple[NDArray, ...] = ()       # per nontrivial group: f(s_g) at eps, elm_shape=C+(q_g,)
 
 
 def fv_lift_factors(
-        frame:              typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
-                                      typ.Sequence[NDArray], typ.Sequence[NDArray]],    # (down, up, left, right), each len=d,
-                                                                                        #   elm_shapes C+(nD[i], N[i]), C+(rL[i], nU[i], rR[i+1]),
-                                                                                        #   C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])
-        centers:            typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],    # (Vc, Hc), each len=d,
-                                                                                        #   elm_shapes C+(nU[i], N[i]), C+(rL[i], nD[i], rR[i+1])
-        curvature_damping:  typ.Union[float, NDArray],                                  # RELATIVE: eps = curvature_damping * ||X||_HS, >= 0
-        rcond:              typ.Optional[float] = None,                                 # relative clip (linalg.damped_pseudo_inverse)
-        left_boundary:      typ.Union[None, typ.Literal['ones']] = 'ones',              # 'ones' | None
-        right_boundary:     typ.Union[None, typ.Literal['ones']] = 'ones',              # 'ones' | None
-        who:                typ.Optional[str] = None,                                   # the caller named in an error; None: this function
+        frame: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+        ],
+        centers: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='C+(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='Hc', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
+        ],
+        curvature_damping:  Union[float, NDArray],   # RELATIVE: eps = curvature_damping * ||X||_HS, >= 0
+        rcond:              Optional[float] = None,  # relative clip (linalg.damped_pseudo_inverse)
+        left_boundary:      Optional[Literal['ones']] = 'ones',
+        right_boundary:     Optional[Literal['ones']] = 'ones',
+        who:                Optional[str] = None,    # the caller named in an error; None: this function
 ) -> LiftFactors:
     '''The damped pseudo-inverses that lift frame coordinates to raw core variations.
 
@@ -1100,8 +1117,7 @@ def fv_lift_factors(
     ...       np.allclose(lf0.bond_pinvs[0], np.linalg.pinv(bond_factors[0])))
     True True
     '''
-    s = match_types('fv_lift_factors', frame=(frame, FRAME), centers=(centers, CENTERS),
-                    left_boundary=(left_boundary, METRIC_BOUNDARY), right_boundary=(right_boundary, METRIC_BOUNDARY),
+    s = match_types(fv_lift_factors, locals(),
                     notes={'left_boundary': _METRIC_BOUNDARY_NOTE, 'right_boundary': _METRIC_BOUNDARY_NOTE})
     if isinstance(curvature_damping, (int, float)) and curvature_damping < 0:
         raise ValueError('fv_lift_factors: curvature_damping must be >= 0 (it is relative to ||X||_HS); '
@@ -1125,14 +1141,19 @@ def fv_lift_factors(
 
 
 def fv_absorb_weights(
-        coordinates:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # X, (V, H), each len=d,
-                                                                                #   elm_shapes K+C+(nU[i], N[i]), K+C+(rL[i], nD[i], rR[i+1])
-        weights:      typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
-                                typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (down_weights, up_weights, left_weights, right_weights), each len=d,
-                                                                                #   elm_shapes C+(nD[i],), C+(nU[i],), C+(rL[i],), C+(rR[i+1],)
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # weighted tucker_coordinates: X, len=d, elm_shape=K+C+(nU[i], N[i])
-    typ.Tuple[NDArray, ...],  # weighted tt_coordinates:     X, len=d, elm_shape=K+C+(rL[i], nD[i], rR[i+1])
+        coordinates: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+        ],
+        weights: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='down_weights',  len='d', elm_shape='C+(nD[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='up_weights',    len='d', elm_shape='C+(nU[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='left_weights',  len='d', elm_shape='C+(rL[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='right_weights', len='d', elm_shape='C+(rR[i+1],)')],
+        ],
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='weighted V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='weighted H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
 ]:
     """Absorb the four-family metric weights into the COORDINATE cores (the tangent metric on coordinates,
     i.e. on the coordinates): ``up`` -> V's ``nU`` leg; ``down``/``left``/``right`` -> H's
@@ -1146,7 +1167,7 @@ def fv_absorb_weights(
     ``K+C``: it does not, and conflating the two was a real bug once
     (``docs/contributor/weighted_internals.md``). So the weights' stack is the trailing part of the coordinates'
     stack (``()`` included: one metric for every tangent); any other is refused (``ValueError``)."""
-    match_types('fv_absorb_weights', coordinates=(coordinates, COORDINATES), weights=(weights, FRAME_WEIGHTS))
+    match_types(fv_absorb_weights, locals())
     xnp, _, _ = get_backend(False, tree_contains_jax((coordinates, weights)))
     V_cores, H_cores = coordinates
     down, up, left, right = weights
@@ -1157,12 +1178,17 @@ def fv_absorb_weights(
 
 
 def fv_weights_consistent(
-        coordinates:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # X, (V, H), each len=d,
-                                                                                #   elm_shapes K+C+(nU[i], N[i]), K+C+(rL[i], nD[i], rR[i+1])
-        weights:      typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
-                                typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (down_weights, up_weights, left_weights, right_weights), each len=d,
-                                                                                #   elm_shapes C+(nD[i],), C+(nU[i],), C+(rL[i],), C+(rR[i+1],)
-) -> bool:                                                                      # whether the weights fit the coordinates
+        coordinates: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+        ],
+        weights: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='down_weights',  len='d', elm_shape='C+(nD[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='up_weights',    len='d', elm_shape='C+(nU[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='left_weights',  len='d', elm_shape='C+(rL[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='right_weights', len='d', elm_shape='C+(rR[i+1],)')],
+        ],
+) -> bool:  # whether the weights fit the coordinates
     """True iff the four weight families (each len=d) can be absorbed into ``coordinates``, as
     :py:func:`fv_absorb_weights` takes them. A predicate: it does not raise on any such misfit.
 
@@ -1181,60 +1207,64 @@ def fv_weights_consistent(
     and is checked by the weighted members of ``T3Tangent`` at the tangent level.
     """
     try:
-        match_types('fv_weights_consistent', coordinates=(coordinates, COORDINATES), weights=(weights, FRAME_WEIGHTS))
+        match_types(fv_weights_consistent, locals())
     except (TypeError, ValueError):
         return False
     return True
 
 
-_FRAME_WEIGHTS_A = FRAME_WEIGHTS.renamed(nD='nDA', nU='nUA', rL='rLA', rR='rRA')
-_FRAME_WEIGHTS_B = FRAME_WEIGHTS.renamed(nD='nDB', nU='nUB', rL='rLB', rR='rRB')
-
-
 def fv_concatenate_weights(
-        weights_A:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
-                              typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (down_weights, up_weights, left_weights, right_weights), each len=d,
-                                                                              #   elm_shapes C+(nDA[i],), C+(nUA[i],), C+(rLA[i],), C+(rRA[i+1],)
-        weights_B:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
-                              typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (down_weights, up_weights, left_weights, right_weights), each len=d,
-                                                                              #   elm_shapes C+(nDB[i],), C+(nUB[i],), C+(rLB[i],), C+(rRB[i+1],)
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # down_weights:  len=d, elm_shape=C+(mD[i],); mD[i] = nDA[i] + nDB[i]
-    typ.Tuple[NDArray, ...],  # up_weights:    len=d, elm_shape=C+(mU[i],); mU[i] = nUA[i] + nUB[i]
-    typ.Tuple[NDArray, ...],  # left_weights:  len=d, elm_shape=C+(sL[i],); sL[i] = rLA[i] + rLB[i]
-    typ.Tuple[NDArray, ...],  # right_weights: len=d, elm_shape=C+(sR[i+1],); sR[i] = rRA[i] + rRB[i]
+        weights_A: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='down_weights',  len='d', elm_shape='C+(nDA[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='up_weights',    len='d', elm_shape='C+(nUA[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='left_weights',  len='d', elm_shape='C+(rLA[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='right_weights', len='d', elm_shape='C+(rRA[i+1],)')],
+        ],
+        weights_B: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='down_weights',  len='d', elm_shape='C+(nDB[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='up_weights',    len='d', elm_shape='C+(nUB[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='left_weights',  len='d', elm_shape='C+(rLB[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='right_weights', len='d', elm_shape='C+(rRB[i+1],)')],
+        ],
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='down_weights',  len='d', elm_shape='C+(mD[i],)')],    # mD[i] = nDA[i] + nDB[i]
+    Annotated[Tuple[NDArray, ...], Spec(name='up_weights',    len='d', elm_shape='C+(mU[i],)')],    # mU[i] = nUA[i] + nUB[i]
+    Annotated[Tuple[NDArray, ...], Spec(name='left_weights',  len='d', elm_shape='C+(sL[i],)')],    # sL[i] = rLA[i] + rLB[i]
+    Annotated[Tuple[NDArray, ...], Spec(name='right_weights', len='d', elm_shape='C+(sR[i+1],)')],  # sR[i] = rRA[i] + rRB[i]
 ]:
     """Per-edge concatenation of two frame-weight 4-tuples (the '+' combine; ranks add). Last-axis ``concatenate``;
     the shared ``C`` stack rides along."""
-    match_types('fv_concatenate_weights', weights_A=(weights_A, _FRAME_WEIGHTS_A),
-                weights_B=(weights_B, _FRAME_WEIGHTS_B))
+    match_types(fv_concatenate_weights, locals())
     xnp, _, _ = get_backend(False, tree_contains_jax((weights_A, weights_B)))
     return tuple(tuple(xnp.concatenate([a, b], axis=-1) for a, b in zip(fA, fB))
                  for fA, fB in zip(weights_A, weights_B))
 
 
 def fv_kronecker_weights(
-        weights_A:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
-                              typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (down_weights, up_weights, left_weights, right_weights), each len=d,
-                                                                              #   elm_shapes SA+(nDA[i],), SA+(nUA[i],), SA+(rLA[i],), SA+(rRA[i+1],);
-                                                                              #   SA is C or ()
-        weights_B:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
-                              typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (down_weights, up_weights, left_weights, right_weights), each len=d,
-                                                                              #   elm_shapes SB+(nDB[i],), SB+(nUB[i],), SB+(rLB[i],), SB+(rRB[i+1],);
-                                                                              #   SB is C or ()
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # down_weights:  len=d, elm_shape=C+(mD[i],); mD[i] = nDA[i] nDB[i]
-    typ.Tuple[NDArray, ...],  # up_weights:    len=d, elm_shape=C+(mU[i],); mU[i] = nUA[i] nUB[i]
-    typ.Tuple[NDArray, ...],  # left_weights:  len=d, elm_shape=C+(sL[i],); sL[i] = rLA[i] rLB[i]
-    typ.Tuple[NDArray, ...],  # right_weights: len=d, elm_shape=C+(sR[i+1],); sR[i] = rRA[i] rRB[i]
+        weights_A: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='down_weights',  len='d', elm_shape='SA+(nDA[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='up_weights',    len='d', elm_shape='SA+(nUA[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='left_weights',  len='d', elm_shape='SA+(rLA[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='right_weights', len='d', elm_shape='SA+(rRA[i+1],)')],
+        ],  # SA is C or ()
+        weights_B: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='down_weights',  len='d', elm_shape='SB+(nDB[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='up_weights',    len='d', elm_shape='SB+(nUB[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='left_weights',  len='d', elm_shape='SB+(rLB[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='right_weights', len='d', elm_shape='SB+(rRB[i+1],)')],
+        ],  # SB is C or ()
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='down_weights',  len='d', elm_shape='C+(mD[i],)')],    # mD[i] = nDA[i] nDB[i]
+    Annotated[Tuple[NDArray, ...], Spec(name='up_weights',    len='d', elm_shape='C+(mU[i],)')],    # mU[i] = nUA[i] nUB[i]
+    Annotated[Tuple[NDArray, ...], Spec(name='left_weights',  len='d', elm_shape='C+(sL[i],)')],    # sL[i] = rLA[i] rLB[i]
+    Annotated[Tuple[NDArray, ...], Spec(name='right_weights', len='d', elm_shape='C+(sR[i+1],)')],  # sR[i] = rRA[i] rRB[i]
 ]:
     """Per-edge Kronecker product of two frame-weight 4-tuples (the Hadamard combine; ranks multiply).
     Last-axis outer product over the stack (A-major); NOT np.kron.
 
     Each operand's weights have the stack ``C``, or none: weights with no stack are the same for every element of
     the stack, so a product with stacked weights has the stack ``C``."""
-    s = match_types('fv_kronecker_weights', weights_A=(weights_A, _FRAME_WEIGHTS_A.renamed(C='SA')),
-                    weights_B=(weights_B, _FRAME_WEIGHTS_B.renamed(C='SB')))
+    s = match_types(fv_kronecker_weights, locals())
     if () not in (s['SA'], s['SB']) and s['SA'] != s['SB']:
         raise ValueError('fv_kronecker_weights: weights_A have the stack %s and weights_B the stack %s; each operand\'s '
                          'weights have one stack C, or none.' % (s['SA'], s['SB']))
@@ -1248,13 +1278,15 @@ def fv_kronecker_weights(
 
 
 def t3weights_to_t3frameweights(
-        t3_weights:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_weights, tt_weights), lens d, d+1,
-                                                                               #   elm_shapes C+(n[i],), C+(r[i],)
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # down_weights:  len=d, elm_shape=C+(n[i],); tucker_weights
-    typ.Tuple[NDArray, ...],  # up_weights:    len=d, elm_shape=C+(n[i],); tucker_weights
-    typ.Tuple[NDArray, ...],  # left_weights:  len=d, elm_shape=C+(r[i],); tt_weights[:-1]
-    typ.Tuple[NDArray, ...],  # right_weights: len=d, elm_shape=C+(r[i+1],); tt_weights[1:]
+        t3_weights: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_weights', len='d', elm_shape='C+(n[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='tt_weights',     len='d+1', elm_shape='C+(r[i],)')],
+        ],
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='down_weights',  len='d', elm_shape='C+(n[i],)')],    # tucker_weights
+    Annotated[Tuple[NDArray, ...], Spec(name='up_weights',    len='d', elm_shape='C+(n[i],)')],    # tucker_weights
+    Annotated[Tuple[NDArray, ...], Spec(name='left_weights',  len='d', elm_shape='C+(r[i],)')],    # tt_weights[:-1]
+    Annotated[Tuple[NDArray, ...], Spec(name='right_weights', len='d', elm_shape='C+(r[i+1],)')],  # tt_weights[1:]
 ]:
     """Build frame weights (a tangent metric) from base-point edge weights ``(tucker_weights, tt_weights)``.
 
@@ -1263,7 +1295,7 @@ def t3weights_to_t3frameweights(
     non-obvious, hence a named function. The result is a valid ``T3FrameWeights``; it pairs with a
     **minimal-rank** tangent (where the up/complement rank ``nU`` equals the Tucker rank ``nD``, e.g. from
     ``t3svd``). A non-minimal tangent has ``nU < nD`` and would mismatch the up family at use."""
-    match_types('t3weights_to_t3frameweights', t3_weights=(t3_weights, T3_WEIGHTS))
+    match_types(t3weights_to_t3frameweights, locals())
     tucker_weights, tt_weights = t3_weights
     down = tuple(tucker_weights)
     up = tuple(tucker_weights)
@@ -1273,37 +1305,47 @@ def t3weights_to_t3frameweights(
 
 
 def fv_weighted_norm(
-        coordinates:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],   # X, (V, H), each len=d,
-                                                                                 #   elm_shapes K+C+(nU[i], N[i]), K+C+(rL[i], nD[i], rR[i+1])
-        weights:      typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
-                                typ.Sequence[NDArray], typ.Sequence[NDArray]],   # (down_weights, up_weights, left_weights, right_weights), each len=d,
-                                                                                 #   elm_shapes C+(nD[i],), C+(nU[i],), C+(rL[i],), C+(rR[i+1],)
-        n_stack:      int,                                                       # how many leading stack axes are kept
-) -> NDArray:                                                                    # shape=stack; the leading n_stack axes of K+C
+        coordinates: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+        ],
+        weights: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='down_weights',  len='d', elm_shape='C+(nD[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='up_weights',    len='d', elm_shape='C+(nU[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='left_weights',  len='d', elm_shape='C+(rL[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='right_weights', len='d', elm_shape='C+(rR[i+1],)')],
+        ],
+        n_stack: int,  # how many leading stack axes are kept
+) -> Annotated[NDArray, Spec(shape='stack')]:  # the leading n_stack axes of K+C
     """Weighted (Grasedyck-Kramer) coordinate norm of a tangent's coordinates: the corewise stack-norm of
     the weight-absorbed coordinates. The frame (orthonormal) is not needed. Backend twin of
     ``T3Tangent.weighted_norm``."""
-    match_types('fv_weighted_norm', coordinates=(coordinates, COORDINATES), weights=(weights, FRAME_WEIGHTS))
+    match_types(fv_weighted_norm, locals())
     return corewise.corewise_stack_norm(fv_absorb_weights(coordinates, weights), n_stack)
 
 
 def fv_weighted_inner(
-        coordinates_A:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # X, (V, H), each len=d,
-                                                                                  #   elm_shapes K+C+(nU[i], N[i]), K+C+(rL[i], nD[i], rR[i+1])
-        coordinates_B:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # X, (V, H), each len=d,
-                                                                                  #   elm_shapes KB+C+(nU[i], N[i]), KB+C+(rL[i], nD[i], rR[i+1]);
-                                                                                  #   KB is a trailing part of K
-        weights:        typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
-                                  typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (down_weights, up_weights, left_weights, right_weights), each len=d,
-                                                                                  #   elm_shapes C+(nD[i],), C+(nU[i],), C+(rL[i],), C+(rR[i+1],)
-        n_stack:        int,                                                      # how many leading stack axes are kept
-) -> NDArray:                                                                     # shape=stack; the leading n_stack axes of K+C
+        coordinates_A: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+        ],
+        coordinates_B: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='KB+C+(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='KB+C+(rL[i], nD[i], rR[i+1])')],
+        ],  # KB is a trailing part of K
+        weights: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='down_weights',  len='d', elm_shape='C+(nD[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='up_weights',    len='d', elm_shape='C+(nU[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='left_weights',  len='d', elm_shape='C+(rL[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='right_weights', len='d', elm_shape='C+(rR[i+1],)')],
+        ],
+        n_stack: int,  # how many leading stack axes are kept
+) -> Annotated[NDArray, Spec(shape='stack')]:  # the leading n_stack axes of K+C
     """Weighted coordinate inner product ``<absorb(W,A), absorb(W,B)>`` w.r.t. one metric ``weights`` --
     the corewise stack-dot of the two weight-absorbed coordinates. The caller checks same-frame. Backend
     twin of ``T3Tangent.weighted_inner``. ``B``'s stack is ``A``'s or a trailing part of it (the frame's ``C`` alone,
     say): each tangent of ``A`` is paired with the ``B`` its trailing axes name."""
-    s = match_types('fv_weighted_inner', coordinates_A=(coordinates_A, COORDINATES),
-                    coordinates_B=(coordinates_B, COORDINATES.renamed(K='KB')), weights=(weights, FRAME_WEIGHTS))
+    s = match_types(fv_weighted_inner, locals())
     K, KB = s['K'], s['KB']
     if KB != K[len(K) - len(KB):]:
         raise ValueError('fv_weighted_inner: coordinates_A have the stack %s and coordinates_B the stack %s; the stack of '

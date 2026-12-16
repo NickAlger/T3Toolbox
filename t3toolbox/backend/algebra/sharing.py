@@ -25,7 +25,7 @@ shared-factor format originates with SF-Tucker: Peshekhonov, Arzhantsev & Rakhub
 (AISTATS, PMLR 238).
 """
 import numpy as np
-import typing as typ
+from typing import Annotated, Optional, Sequence, Tuple, Union
 import dataclasses as dc
 from dataclasses import dataclass
 
@@ -37,11 +37,7 @@ import t3toolbox.backend.base.contractions as contractions
 import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 from t3toolbox.backend.base.common import *
-from t3toolbox.backend.base.type_patterns import match_types
-from t3toolbox.backend.algebra.algebra_types import T3, T3_WEIGHTS, MODE_SIZES, FRAME, CENTERS, COORDINATES
-from t3toolbox.backend.algebra.algebra_types import (FRAME_RAGGED_OR_UNIFORM, CENTERS_RAGGED_OR_UNIFORM,
-                                                     COORDINATES_RAGGED_OR_UNIFORM,
-                                                     COREWISE_COORDINATES_RAGGED_OR_UNIFORM)
+from t3toolbox.backend.base.type_patterns import Spec, match_types
 
 __all__ = [
     'validate_sharing',
@@ -73,9 +69,9 @@ __all__ = [
 
 
 def validate_sharing(
-        sharing:  typ.Sequence,             # len=d; a hashable group label per mode, e.g. (0, 1, 1)
-        shape:    typ.Sequence[int],        # value=(N[0],...,N[d-1]); modes sharing a label need equal sizes
-) -> typ.Tuple[typ.Tuple[int, ...], ...]:  # the groups: the modes of each, ascending, in the order of their first mode
+        sharing:  Annotated[Sequence, Spec(len='d')],                         # a hashable group label per mode, e.g. (0, 1, 1)
+        shape:    Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],  # modes sharing a label need equal sizes
+) -> Tuple[Tuple[int, ...], ...]:  # the groups: the modes of each, ascending, in the order of their first mode
     '''Validate a sharing partition and return its canonical ``groups`` form.
 
     ``sharing`` assigns one hashable group label per mode; modes with equal labels share one
@@ -103,8 +99,8 @@ def validate_sharing(
         ...
     ValueError
     '''
+    s = match_types(validate_sharing, locals())
     sharing = tuple(sharing)
-    s = match_types('validate_sharing', sharing=(sharing, 'len=d'), shape=(shape, MODE_SIZES))
     shape = s['N']
     groups = _groups_from_labels(sharing, s['d'])
     for group in groups:
@@ -117,9 +113,9 @@ def validate_sharing(
 
 
 def _groups_from_labels(
-        sharing:  typ.Sequence,             # len=d; a hashable group label per mode
-        d:        int,                      # the number of modes
-) -> typ.Tuple[typ.Tuple[int, ...], ...]:  # the groups, as validate_sharing gives them, with no check of mode sizes
+        sharing:  Annotated[Sequence, Spec(len='d')],  # a hashable group label per mode
+        d:        int,                                 # the number of modes
+) -> Tuple[Tuple[int, ...], ...]:  # the groups, as validate_sharing gives them, with no check of mode sizes
     '''The label-grouping core of :py:func:`validate_sharing`, without the equal-mode-sizes check --
     for objects that carry no mode sizes (the edge-weight checkers: weights live on internal edges
     only). Length and hashability are structural errors.'''
@@ -140,9 +136,9 @@ def _groups_from_labels(
 
 
 def canonical_groups(
-        sharing:  typ.Optional[typ.Sequence],  # None | len=d; a hashable group label per mode
-        shape:    typ.Sequence[int],           # value=(N[0],...,N[d-1]); modes sharing a label need equal sizes
-) -> typ.Tuple[typ.Tuple[int, ...], ...]:      # the groups, as validate_sharing gives them; () if none ties two modes
+        sharing:  Optional[Annotated[Sequence, Spec(len='d')]],               # a hashable group label per mode
+        shape:    Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],  # modes sharing a label need equal sizes
+) -> Tuple[Tuple[int, ...], ...]:  # the groups, as validate_sharing gives them; () if none ties two modes
     """Normalize a ``sharing`` spec to a canonical partition, collapsing "nothing is tied" to ``()``.
 
     ``None`` and an all-singleton partition both give ``()``, so a consumer that stores the partition
@@ -150,8 +146,8 @@ def canonical_groups(
     an object's value identity (a jit ``aux_data`` key). :py:func:`validate_sharing` +
     :py:func:`nontrivial_groups` do the work; this just names the pairing, which callers otherwise
     open-code."""
+    match_types(canonical_groups, locals())
     sharing = None if sharing is None else tuple(sharing)
-    match_types('canonical_groups', sharing=(sharing, 'None | len=d'), shape=(shape, MODE_SIZES))
     if sharing is None:
         return ()
     all_groups = validate_sharing(sharing, shape)
@@ -159,8 +155,8 @@ def canonical_groups(
 
 
 def nontrivial_groups(
-        groups: typ.Tuple[typ.Tuple[int, ...], ...],  # static; canonical form (validate_sharing)
-) -> typ.Tuple[typ.Tuple[int, ...], ...]:             # static; the groups with >= 2 modes
+        groups: Tuple[Tuple[int, ...], ...],  # static; canonical form (validate_sharing)
+) -> Tuple[Tuple[int, ...], ...]:  # static; the groups with >= 2 modes
     '''The sharing groups that actually tie anything (two or more modes), in canonical order.
 
     An all-singleton result means the partition is trivial -- shared operations dispatch to
@@ -179,8 +175,8 @@ def nontrivial_groups(
 
 
 def groups_to_labels(
-        groups: typ.Tuple[typ.Tuple[int, ...], ...],  # static; canonical form (validate_sharing)
-) -> typ.Tuple[int, ...]:                             # len=d, static; the per-mode label spec
+        groups: Tuple[Tuple[int, ...], ...],  # static; canonical form (validate_sharing)
+) -> Annotated[Tuple[int, ...], Spec(len='d')]:  # static; the per-mode label spec
     '''The inverse of :py:func:`validate_sharing`: per-mode integer labels for a canonical
     partition (``validate_sharing(groups_to_labels(g), shape) == g``).
 
@@ -199,8 +195,8 @@ def groups_to_labels(
 
 
 def _validate_group_tucker_ranks(
-        tucker_cores:   typ.Sequence[NDArray],                # len=d, elm_shape=stack_shape+(ni, Ni)
-        groups:         typ.Tuple[typ.Tuple[int, ...], ...],  # static; from validate_sharing
+        tucker_cores:  Annotated[Sequence[NDArray], Spec(len='d', elm_shape='stack+(n[i], N[i])')],
+        groups:        Tuple[Tuple[int, ...], ...],  # static; from validate_sharing
 ) -> None:
     '''Structural check: tied factors need equal Tucker ranks within each group (always raises).'''
     for group in groups:
@@ -211,18 +207,13 @@ def _validate_group_tucker_ranks(
                 'shared array); group %r has ranks %r' % (group, ranks))
 
 
-# The Tucker factors of a T3 beside its TT cores, which are not read: a T3, a tangent's coordinates (a stack K+C), or
-# the factors alone with tt_cores = ().
-_FACTORS = ('(tucker_cores, tt_cores), lens d, e, elm_shapes stack+(n[i], N[i]), stack+(a[i], b[i], c[i]); '
-            'only tucker_cores is read')
-
-
 def t3_sharing_residual(
-        x:        typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), lens d, e,
-                                                                             #   elm_shapes stack+(n[i], N[i]), stack+(a[i], b[i], c[i]);
-                                                                             #   only tucker_cores is read
-        sharing:  typ.Sequence,                                             # len=d; a hashable group label per mode
-) -> NDArray:                                                           # shape=stack; the largest relative deviation, 0 when tied
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='stack+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='e', elm_shape='stack+(a[i], b[i], c[i])')],
+        ],  # only tucker_cores is read: a T3, a tangent's coordinates (a stack K+C), or tt_cores = ()
+        sharing: Annotated[Sequence, Spec(len='d')],  # a hashable group label per mode
+) -> Annotated[NDArray, Spec(shape='stack')]:  # the largest relative deviation, 0 when tied
     '''Non-enforcing check of the shared-factors property, **per stack element**.
 
     Returns the max over groups and group modes of ``||B_i - B_ref||_F / ||B_ref||_F``
@@ -261,8 +252,8 @@ def t3_sharing_residual(
     >>> print(r.shape, bool(r[0] == 0.0), bool(r[1] > 1e-5))
     (2,) True True
     '''
+    s = match_types(t3_sharing_residual, locals())
     sharing = tuple(sharing)
-    s = match_types('t3_sharing_residual', x=(x, _FACTORS), sharing=(sharing, 'len=d'))
     tucker_cores, _ = x
     groups = validate_sharing(sharing, s['N'])
     _validate_group_tucker_ranks(tucker_cores, groups)
@@ -288,12 +279,13 @@ def t3_sharing_residual(
 
 
 def t3_tucker_factors_shared(
-        x:        typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), lens d, e,
-                                                                             #   elm_shapes stack+(n[i], N[i]), stack+(a[i], b[i], c[i]);
-                                                                             #   only tucker_cores is read
-        sharing:  typ.Sequence,                                             # len=d; a hashable group label per mode
-        rtol:     float = 1e-9,                                             # relative tolerance on the factor deviation
-) -> NDArray:                                                               # bool, shape=stack
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='stack+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='e', elm_shape='stack+(a[i], b[i], c[i])')],
+        ],  # only tucker_cores is read: a T3, a tangent's coordinates (a stack K+C), or tt_cores = ()
+        sharing:  Annotated[Sequence, Spec(len='d')],  # a hashable group label per mode
+        rtol:     float = 1e-9,                        # relative tolerance on the factor deviation
+) -> Annotated[NDArray, Spec(tags='bool', shape='stack')]:
     '''True (per stack element) where the Tucker factors are tied within every sharing group.
 
     The boolean form of :py:func:`t3_sharing_residual` (``residual <= rtol``) -- a
@@ -314,19 +306,21 @@ def t3_tucker_factors_shared(
     >>> print(bool(sharing.t3_tucker_factors_shared(x.data, (0, 0, 1))))
     False
     '''
+    match_types(t3_tucker_factors_shared, locals())
     sharing = tuple(sharing)
-    match_types('t3_tucker_factors_shared', x=(x, _FACTORS), sharing=(sharing, 'len=d'))
     return t3_sharing_residual(x, sharing) <= rtol
 
 
 def t3_tie_tucker_factors(
-        x:        typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                             #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
-        sharing:  typ.Sequence,                                             # len=d; a hashable group label per mode
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # tucker_cores: len=d, elm_shape=C+(n[i], N[i]); one array per group
-    typ.Tuple[NDArray, ...],  # tt_cores:     len=d, elm_shape=C+(r[i], n[i], r[i+1]); untouched
-]:
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],
+        sharing: Annotated[Sequence, Spec(len='d')],  # a hashable group label per mode
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+]:  # tucker_cores: one array per group; tt_cores untouched
     '''Tie the Tucker factors exactly, by per-group arithmetic averaging.
 
     Each group's factor is replaced by the group mean, and the SAME array is assigned to every
@@ -367,8 +361,8 @@ def t3_tie_tucker_factors(
     >>> print(bool(np.array_equal(np.asarray(tk3[0]), np.asarray(tk[0]))))
     True
     '''
+    s = match_types(t3_tie_tucker_factors, locals())
     sharing = tuple(sharing)
-    s = match_types('t3_tie_tucker_factors', x=(x, T3), sharing=(sharing, 'len=d'))
     tucker_cores, tt_cores = x
     groups = validate_sharing(sharing, s['N'])
     _validate_group_tucker_ranks(tucker_cores, groups)
@@ -391,18 +385,18 @@ def t3_tie_tucker_factors(
 
 
 def ut3_tie_tucker_factors(
-        data:       typ.Tuple[
+        data:       Tuple[
             NDArray,             # tucker_supercore, shape=(d,)+stack+(n,N)
             NDArray,             # tt_supercore,     shape=(d,)+stack+(r,n,r)
-            typ.Sequence[int],   # shape, static int tuple
-            typ.Tuple[NDArray, NDArray],  # (tucker_edge_mask, tt_edge_mask), HOST bool, static
+            Sequence[int],       # shape, static int tuple
+            Tuple[NDArray, NDArray],  # (tucker_edge_mask, tt_edge_mask), HOST bool, static
         ],
-        sharing:    typ.Sequence,   # len=d, static; one hashable group label per mode
-) -> typ.Tuple[
+        sharing:    Sequence,       # len=d, static; one hashable group label per mode
+) -> Tuple[
     NDArray,                        # tucker_supercore with each group's slices set to the group mean
     NDArray,                        # tt_supercore, untouched
-    typ.Sequence[int],              # shape, untouched
-    typ.Tuple[NDArray, NDArray],    # masks, untouched (the tie changes values, never ranks)
+    Sequence[int],                  # shape, untouched
+    Tuple[NDArray, NDArray],        # masks, untouched (the tie changes values, never ranks)
 ]:
     '''The uniform twin of :py:func:`t3_tie_tucker_factors`: tie the Tucker factors exactly, by
     per-group arithmetic averaging of the supercore slices.
@@ -504,14 +498,17 @@ class SharedFrameData:
 
 
 def fv_shared_frame_data(
-        frame_data:  typ.Union[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray], typ.Sequence[NDArray], typ.Sequence[NDArray]],
-                               typ.Tuple[NDArray, NDArray, NDArray, NDArray]],     # ragged or uniform, (down, up, left, right), each len=d,
-                                                                                   #   elm_shapes C+(nD[i], N[i]), C+(rL[i], nU[i], rR[i+1]),
-                                                                                   #   C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])
-        centers:     typ.Union[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],
-                               typ.Tuple[NDArray, NDArray]],                       # ragged or uniform, (Vc, Hc), each len=d,
-                                                                                   #   elm_shapes C+(nU[i], N[i]), C+(rL[i], nD[i], rR[i+1])
-        groups:      typ.Tuple[typ.Tuple[int, ...], ...],                          # static; canonical partition (validate_sharing)
+        frame_data: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+            Annotated[RaggedOrUniform, Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+            Annotated[RaggedOrUniform, Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+        ],
+        centers: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='Vc', len='d', elm_shape='C+(nU[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='Hc', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
+        ],
+        groups: Tuple[Tuple[int, ...], ...],  # static; canonical partition (validate_sharing)
 ) -> SharedFrameData:
     '''Derive the shared-geometry companion from an **orthogonal** frame and the point's centers.
 
@@ -557,8 +554,7 @@ def fv_shared_frame_data(
     >>> print(bool(np.allclose(np.asarray(sfd.svd_s[0]), s_dense[:3])))
     True
     '''
-    match_types('fv_shared_frame_data', frame_data=(frame_data, FRAME_RAGGED_OR_UNIFORM),
-                centers=(centers, CENTERS_RAGGED_OR_UNIFORM))
+    match_types(fv_shared_frame_data, locals())
     use_jax = tree_contains_jax(frame_data)
     xnp, _, _ = get_backend(False, use_jax)
 
@@ -585,14 +581,15 @@ def fv_shared_frame_data(
 
 
 def fv_share_tucker_coordinates(
-        coordinates_data:  typ.Union[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],
-                                     typ.Tuple[NDArray, NDArray]],                    # X, ragged or uniform, (V, H), each len=d,
-                                                                                      #   elm_shapes K+C+(nU[i], N[i]), K+C+(rL[i], nD[i], rR[i+1])
-        shared_data:       'SharedFrameData',                                         # the frame's companion (fv_shared_frame_data)
-        rcond:             float = None,                                              # relative clip on the group spectrum; None -> dtype eps * max dim
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # tucker_coordinates, tied within groups (exact row blocks of one solve)
-    typ.Tuple[NDArray, ...],  # tt_coordinates, untouched
+        coordinates_data: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+        ],
+        shared_data:  'SharedFrameData',  # the frame's companion (fv_shared_frame_data)
+        rcond:        float = None,       # relative clip on the group spectrum; None -> dtype eps * max dim
+) -> Tuple[
+    Tuple[NDArray, ...],  # tucker_coordinates, tied within groups (exact row blocks of one solve)
+    Tuple[NDArray, ...],  # tt_coordinates, untouched
 ]:
     '''The tied post-pass of the shared MANIFOLD geometry: orthogonally project gauged Tucker
     coordinates onto the tied subspace ``{V_i = S_i^T Ddot, common gauged Ddot}``.
@@ -638,8 +635,7 @@ def fv_share_tucker_coordinates(
     >>> print(float(tvo.tv_gauge_residual(frame_d, tied)) < 1e-12)                  # still gauged
     True
     '''
-    match_types('fv_share_tucker_coordinates', coordinates_data=(coordinates_data, COORDINATES_RAGGED_OR_UNIFORM),
-                **{'shared_data.svd_s': (shared_data.svd_s, _COMPANION_SPECTRA)})
+    match_types(fv_share_tucker_coordinates, locals(), **{'shared_data.svd_s': (shared_data.svd_s, _COMPANION_SPECTRA)})
     tucker_coordinates, tt_coordinates = coordinates_data
     use_jax = tree_contains_jax(coordinates_data)
     xnp, _, _ = get_backend(False, use_jax)
@@ -660,12 +656,12 @@ def fv_share_tucker_coordinates(
 
 def _tied_filter(
         shared_data:  SharedFrameData,
-        gi:           int,                       # index into the companion's nontrivial-group tuples
-        eps:          typ.Optional[NDArray],     # damping, shape=C; None -> the exact clipped reciprocal
+        gi:           int,                                            # index into the companion's nontrivial-group tuples
+        eps:          Optional[Annotated[NDArray, Spec(shape='C')]],  # damping; None -> the exact clipped reciprocal
 
-        rcond:        typ.Optional[typ.Union[float, NDArray]],  # relative clip: a scalar, or broadcastable to C+(1,);
-                                                                #   None -> dtype eps * max(sum nU_i, n_g)
-) -> NDArray:                                    # f(s_g), shape=C+(q,); 0 where clipped
+        rcond: Optional[Union[float, NDArray]],  # relative clip: a scalar, or broadcastable to C+(1,);
+                                                 #   None -> dtype eps * max(sum nU_i, n_g)
+) -> Annotated[NDArray, Spec(shape='C+(q,)')]:  # f(s_g); 0 where clipped
     '''The filter of group ``gi``'s tied solve: :py:func:`~t3toolbox.backend.base.linalg.filtered_reciprocal` of
     the group spectrum ``s_g``, with the solve's default clip ``dtype eps * max(sum_i nU_i, n_g)`` --
     ``numpy.linalg.pinv``'s for the stacked ``M_g``. ``eps=None`` is the clipped pseudo-inverse of the tied
@@ -679,11 +675,11 @@ def _tied_filter(
 
 
 def _tied_filtered_solve(
-        shared_data:        SharedFrameData,
-        gi:                 int,                    # index into the companion's nontrivial-group tuples
-        tucker_coordinates: typ.Sequence[NDArray],  # len=d, elm_shape=(K+C)+(nUi, Ni); the group's are read
-        s_filter:           NDArray,                # f(s_g), shape=C+(q,) (_tied_filter)
-) -> NDArray:                                       # Ddot = Vt_M^T f(s_g) U_M^T [V_i1; ...], (K+C)+(n_g, N)
+        shared_data:         SharedFrameData,
+        gi:                  int,                                       # index into the companion's nontrivial-group tuples
+        tucker_coordinates:  Sequence[NDArray],                         # len=d, elm_shape=(K+C)+(nUi, Ni); the group's are read
+        s_filter:            Annotated[NDArray, Spec(shape='C+(q,)')],  # f(s_g); (_tied_filter)
+) -> NDArray:  # Ddot = Vt_M^T f(s_g) U_M^T [V_i1; ...], (K+C)+(n_g, N)
     '''The filtered least-squares solve ``Ddot = M_g^{+f} [stacked V_i]`` against the companion's stacked-``S``
     SVD ``M_g = U_M diag(s_g) Vt_M`` (sensitivity ``kappa_g``, never the normal equations' ``kappa_g^2``).
 
@@ -703,10 +699,10 @@ def _tied_filtered_solve(
 
 def _tied_filtered_solve_transpose(
         shared_data:  SharedFrameData,
-        gi:           int,                     # index into the companion's nontrivial-group tuples
-        Ddot:         NDArray,                 # elm_shape=(K+C)+(n_g, N): a direction on the group factor
-        s_filter:     NDArray,                 # f(s_g), shape=C+(q,) (_tied_filter)
-) -> typ.Tuple[NDArray, ...]:                  # per group mode: (U_M f(s_g) Vt_M Ddot) row block, (K+C)+(nUi, N)
+        gi:           int,                                       # index into the companion's nontrivial-group tuples
+        Ddot:         NDArray,                                   # elm_shape=(K+C)+(n_g, N): a direction on the group factor
+        s_filter:     Annotated[NDArray, Spec(shape='C+(q,)')],  # f(s_g); (_tied_filter)
+) -> Tuple[NDArray, ...]:  # per group mode: (U_M f(s_g) Vt_M Ddot) row block, (K+C)+(nUi, N)
     '''The adjoint of :py:func:`_tied_filtered_solve` -- ``(M_g^{+f})^T Ddot = U_M diag(f(s_g)) Vt_M Ddot``,
     split into the group modes' row blocks by ``row_splits`` -- in the coordinate inner product, per ``K + C``
     element: ``<solve(V), Y> == sum_i <V_i, transpose(Y)_i>``. The same filter serves both directions, so
@@ -720,12 +716,15 @@ def _tied_filtered_solve_transpose(
 
 
 def fv_tied_ambient_directions(
-        coordinates_data:  typ.Union[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],
-                                     typ.Tuple[NDArray, NDArray]],                    # X, ragged or uniform, (V, H), each len=d,
-                                                                                      #   elm_shapes K+C+(nU[i], N[i]), K+C+(rL[i], nD[i], rR[i+1])
-        shared_data:       'SharedFrameData',                                         # the frame's companion (fv_shared_frame_data)
-        rcond:             float = None,                                              # relative clip on the group spectrum; None -> dtype eps * max dim
-) -> typ.Tuple[NDArray, ...]:  # Ddot: len=g, elm_shape=K+C+(nG[i], NG[i]); one per nontrivial group, its rank and mode size
+        coordinates_data: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+        ],
+        shared_data:  'SharedFrameData',  # the frame's companion (fv_shared_frame_data)
+        rcond:        float = None,       # relative clip on the group spectrum; None -> dtype eps * max dim
+) -> Annotated[
+    Tuple[NDArray, ...], Spec(name='Ddot', len='g', elm_shape='K+C+(nG[i], NG[i])')
+]:  # one per nontrivial group, its rank and mode size
     '''Recover each group's common gauged ambient direction ``Ddot`` from (tied) Tucker
     coordinates -- the clipped least-squares solve of
     :py:func:`fv_share_tucker_coordinates`, returning ``Ddot`` itself instead of the
@@ -733,24 +732,27 @@ def fv_tied_ambient_directions(
     input it returns the least-squares fit (the tied projection's ambient direction). The
     shared retraction uses this to build the TIED doubled-rank embedding
     (``[D_g | Ddot]`` per group, with the center cores as the paired blocks).'''
-    match_types('fv_tied_ambient_directions', coordinates_data=(coordinates_data, COORDINATES_RAGGED_OR_UNIFORM),
-                **{'shared_data.svd_s': (shared_data.svd_s, _COMPANION_SPECTRA)})
+    match_types(fv_tied_ambient_directions, locals(), **{'shared_data.svd_s': (shared_data.svd_s, _COMPANION_SPECTRA)})
     tucker_coordinates, _ = coordinates_data
     return tuple(_tied_filtered_solve(shared_data, gi, tucker_coordinates, _tied_filter(shared_data, gi, None, rcond))
                  for gi in range(len(nontrivial_groups(shared_data.groups))))
 
 
 def fv_tied_lift_factors(
-        frame:              typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
-                                      typ.Sequence[NDArray], typ.Sequence[NDArray]],    # (down, up, left, right), each len=d,
-                                                                                        #   elm_shapes C+(nD[i], N[i]), C+(rL[i], nU[i], rR[i+1]),
-                                                                                        #   C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])
-        centers:            typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],    # (Vc, Hc), each len=d,
-                                                                                        #   elm_shapes C+(nU[i], N[i]), C+(rL[i], nD[i], rR[i+1])
-        curvature_damping:  typ.Union[float, NDArray],                                  # RELATIVE: eps = curvature_damping * ||X||_HS, >= 0
-        shared_data:        SharedFrameData,                                            # the frame's companion (fv_shared_frame_data)
-        rcond:              typ.Optional[float] = None,                                 # relative clip, per mode and per group
-) -> fv_operations.LiftFactors:                                                         # with shared_data and one tied filter per nontrivial group
+        frame: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+        ],
+        centers: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='Vc', len='d', elm_shape='C+(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='Hc', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
+        ],
+        curvature_damping:  Union[float, NDArray],   # RELATIVE: eps = curvature_damping * ||X||_HS, >= 0
+        shared_data:        SharedFrameData,         # the frame's companion (fv_shared_frame_data)
+        rcond:              Optional[float] = None,  # relative clip, per mode and per group
+) -> fv_operations.LiftFactors:  # with shared_data and one tied filter per nontrivial group
     '''The lift factors of a SHARED point -- :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_lift_factors` plus,
     per nontrivial sharing group, the damped filter of the group's tied solve -- so that
     :py:func:`~t3toolbox.backend.algebra.tv_operations.tv_corewise_lift` lifts the group's Tucker slots TIED.
@@ -820,8 +822,7 @@ def fv_tied_lift_factors(
     ...                                          tvo.tv_to_dense(frame, v)), np.allclose(Bdot_pm[0], Bdot_pm[1]))
     2 True False
     '''
-    match_types('fv_tied_lift_factors', frame=(frame, FRAME), centers=(centers, CENTERS),
-                **{'shared_data.svd_s': (shared_data.svd_s, _COMPANION_SPECTRA)})
+    match_types(fv_tied_lift_factors, locals(), **{'shared_data.svd_s': (shared_data.svd_s, _COMPANION_SPECTRA)})
     lift_factors = fv_operations.fv_lift_factors(frame, centers, curvature_damping, rcond, who='fv_tied_lift_factors')
     tied_filters = tuple(_tied_filter(shared_data, gi, lift_factors.eps, rcond)
                          for gi in range(len(nontrivial_groups(shared_data.groups))))
@@ -829,13 +830,14 @@ def fv_tied_lift_factors(
 
 
 def fv_share_tucker_coordinates_corewise(
-        coordinates_data:  typ.Union[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],
-                                     typ.Tuple[NDArray, NDArray]],                   # ragged or uniform, (dB, dG), each len=d,
-                                                                                     #   elm_shapes K+C+(n[i], N[i]), K+C+(r[i], n[i], r[i+1])
-        groups:            typ.Tuple[typ.Tuple[int, ...], ...],                      # static; canonical (validate_sharing)
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # tucker_coordinates; ONE mean array per group
-    typ.Tuple[NDArray, ...],  # tt_coordinates, untouched
+        coordinates_data: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='dB', len='d', elm_shape='K+C+(n[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='dG', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
+        ],
+        groups: Tuple[Tuple[int, ...], ...],  # static; canonical (validate_sharing)
+) -> Tuple[
+    Tuple[NDArray, ...],  # tucker_coordinates; ONE mean array per group
+    Tuple[NDArray, ...],  # tt_coordinates, untouched
 ]:
     '''The tied post-pass of the shared COREWISE geometry: orthogonally project raw core
     perturbations onto the tied subspace ``{dB_i all equal within each group}``.
@@ -848,8 +850,7 @@ def fv_share_tucker_coordinates_corewise(
     two geometries tie by orthogonal projection in their OWN metrics on their OWN coordinates,
     and the formulas differ (see :py:func:`fv_share_tucker_coordinates`).
     '''
-    match_types('fv_share_tucker_coordinates_corewise',
-                coordinates_data=(coordinates_data, COREWISE_COORDINATES_RAGGED_OR_UNIFORM))
+    match_types(fv_share_tucker_coordinates_corewise, locals())
     tucker_coordinates, tt_coordinates = coordinates_data
     new_tucker = list(tucker_coordinates)
     for group in nontrivial_groups(groups):
@@ -865,11 +866,13 @@ def fv_share_tucker_coordinates_corewise(
 
 ############################################################
 def fv_tied_coordinates_residual(
-        coordinates:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],   # X, (V, H), each len=d,
-                                                                                 #   elm_shapes K+C+(nU[i], N[i]), K+C+(rL[i], nD[i], rR[i+1])
-        shared_data:  'SharedFrameData',                                         # the frame's companion (fv_shared_frame_data)
-        rcond:        typ.Optional[float] = None,                                # relative clip on the group spectrum; None -> dtype eps
-) -> NDArray:                                                                    # shape=K+C; relative deviation per stack element (0 == already tied)
+        coordinates: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+        ],
+        shared_data:  'SharedFrameData',       # the frame's companion (fv_shared_frame_data)
+        rcond:        Optional[float] = None,  # relative clip on the group spectrum; None -> dtype eps
+) -> Annotated[NDArray, Spec(shape='K+C')]:  # relative deviation per stack element (0 == already tied)
     '''How far a tangent's coordinates are from the TIED tangent subspace, per stack element.
 
     One **global Frobenius** ratio: ``||Pi_sh(V) - V||_F / ||V||_F``, with both norms taken over all
@@ -903,8 +906,7 @@ def fv_tied_coordinates_residual(
     >>> print(bool(sharing.fv_tied_coordinates_residual(raw.coordinates, companion) > 0.1))
     True
     '''
-    match_types('fv_tied_coordinates_residual', coordinates=(coordinates, COORDINATES),
-                **{'shared_data.svd_s': (shared_data.svd_s, _COMPANION_SPECTRA)})
+    match_types(fv_tied_coordinates_residual, locals(), **{'shared_data.svd_s': (shared_data.svd_s, _COMPANION_SPECTRA)})
     tucker_coordinates, _ = coordinates
     tied, _ = fv_share_tucker_coordinates(coordinates, shared_data, rcond=rcond)
     xnp, _, _ = get_backend(False, tree_contains_jax((tucker_coordinates, shared_data.svd_s)))
@@ -928,8 +930,8 @@ def fv_tied_coordinates_residual(
 
 
 def _validate_group_tucker_rank_masks(
-        tucker_mask:    NDArray,                              # HOST bool, shape=(d,)+stack+(n,)
-        groups:         typ.Tuple[typ.Tuple[int, ...], ...],  # static; canonical (validate_sharing)
+        tucker_mask:  Annotated[NDArray, Spec(tags='HOST bool', shape='(d,)+stack+(n,)')],
+        groups:       Tuple[Tuple[int, ...], ...],  # static; canonical (validate_sharing)
 ):
     '''Structural: tied factors need equal Tucker rank masks within each group (per stack element).'''
     for group in nontrivial_groups(groups):
@@ -941,13 +943,13 @@ def _validate_group_tucker_rank_masks(
 
 
 def ut3_sharing_residual(
-        data:       typ.Tuple[
+        data:       Tuple[
             NDArray,             # tucker_supercore, shape=(d,)+stack+(n,N)
             NDArray,             # tt_supercore,     shape=(d,)+stack+(r,n,r)
-            typ.Sequence[int],   # shape, static int tuple
-            typ.Tuple[NDArray, NDArray],  # (tucker_edge_mask, tt_edge_mask), HOST bool, static
+            Sequence[int],       # shape, static int tuple
+            Tuple[NDArray, NDArray],  # (tucker_edge_mask, tt_edge_mask), HOST bool, static
         ],
-        sharing:    typ.Sequence,   # len=d, static; one hashable group label per mode
+        sharing:    Sequence,       # len=d, static; one hashable group label per mode
 ) -> NDArray:  # shape = stack_shape; max relative factor deviation per stack element (0 == exactly tied)
     '''The uniform twin of :py:func:`t3_sharing_residual`: per stack element, the max over groups and
     group modes of ``||B_i - B_ref||_F / ||B_ref||_F`` on the MASKED factor content (padding is
@@ -999,13 +1001,13 @@ def ut3_sharing_residual(
 
 
 def ut3_tucker_factors_shared(
-        data:       typ.Tuple[
+        data:       Tuple[
             NDArray,             # tucker_supercore, shape=(d,)+stack+(n,N)
             NDArray,             # tt_supercore,     shape=(d,)+stack+(r,n,r)
-            typ.Sequence[int],   # shape, static int tuple
-            typ.Tuple[NDArray, NDArray],  # (tucker_edge_mask, tt_edge_mask), HOST bool, static
+            Sequence[int],       # shape, static int tuple
+            Tuple[NDArray, NDArray],  # (tucker_edge_mask, tt_edge_mask), HOST bool, static
         ],
-        sharing:    typ.Sequence,   # len=d, static; one hashable group label per mode
+        sharing:    Sequence,       # len=d, static; one hashable group label per mode
         rtol:       float = 1e-9,   # relative tolerance on the factor deviation
 ) -> NDArray:  # bool array, shape = stack_shape (scalar/0-d when unstacked)
     '''True (per stack element) where the MASKED Tucker factors are tied within every sharing group --
@@ -1016,11 +1018,11 @@ def ut3_tucker_factors_shared(
 
 def ufv_shared_frame_data(
         frame_data,  # UT3Frame .data: (down_sc, up_sc, left_sc, right_sc, shape, (4 masks)); stack = C
-        centers:    typ.Tuple[
+        centers:    Tuple[
             NDArray,                                      # Vc_sc, the Tucker centers. (d,)+C+(nU, N)
             NDArray,                                      # Hc_sc, the TT centers.     (d,)+C+(rL, nD, rR)
         ],
-        groups:     typ.Tuple[typ.Tuple[int, ...], ...],  # static; canonical partition (validate_sharing)
+        groups:     Tuple[Tuple[int, ...], ...],  # static; canonical partition (validate_sharing)
 ) -> 'SharedFrameData':
     '''The uniform twin of :py:func:`fv_shared_frame_data`: the IDENTICAL polymorphic derivation
     (``S_i^T = <U_i, Hc_i>`` per mode, one batched thin SVD per group of the statically-gathered
@@ -1043,12 +1045,12 @@ def ufv_shared_frame_data(
 
 
 def ufv_share_tucker_coordinates(
-        coordinates:  typ.Tuple[NDArray, NDArray],  # (V, H), stack = K + C
-        shape:        typ.Sequence[int],            # (N0,...,N(d-1))
-        masks:        typ.Tuple,                    # (down, up, left, right) of the legs, each (d,)+K+C+(size,); HOST
-        shared_data:  'SharedFrameData',            # the frame's UNIFORM companion (ufv_shared_frame_data)
-        rcond:        float = None,                 # relative clip on the group spectrum; None -> dtype eps * max dim
-) -> typ.Tuple[NDArray, NDArray]:                   # tied (V, H), read through the same masks; padded rows exactly zero
+        coordinates:  Tuple[NDArray, NDArray],  # (V, H), stack = K + C
+        shape:        Sequence[int],            # (N0,...,N(d-1))
+        masks:        Tuple,                    # (down, up, left, right) of the legs, each (d,)+K+C+(size,); HOST
+        shared_data:  'SharedFrameData',        # the frame's UNIFORM companion (ufv_shared_frame_data)
+        rcond:        float = None,             # relative clip on the group spectrum; None -> dtype eps * max dim
+) -> Tuple[NDArray, NDArray]:  # tied (V, H), read through the same masks; padded rows exactly zero
     '''The uniform twin of :py:func:`fv_share_tucker_coordinates` (the manifold tied post-pass):
     mask the coordinate supercores, delegate to the polymorphic ragged solve on the mode slices,
     re-stack, re-mask. The redistribution ``U_M diag(s_g) Vt_M Ddot`` reaches the padded rows only through
@@ -1063,11 +1065,11 @@ def ufv_share_tucker_coordinates(
 
 
 def ufv_share_tucker_coordinates_corewise(
-        coordinates:  typ.Tuple[NDArray, NDArray],           # (dB, dG), stack = K + C
-        shape:        typ.Sequence[int],                     # (N0,...,N(d-1))
-        masks:        typ.Tuple,                             # the corewise frame's four (ufv_corewise_coordinate_masks), over K + C
-        groups:       typ.Tuple[typ.Tuple[int, ...], ...],   # static; canonical (validate_sharing)
-) -> typ.Tuple[NDArray, NDArray]:                            # tied (dB, dG): the per-group drift-form mean
+        coordinates:  Tuple[NDArray, NDArray],      # (dB, dG), stack = K + C
+        shape:        Sequence[int],                # (N0,...,N(d-1))
+        masks:        Tuple,                        # the corewise frame's four (ufv_corewise_coordinate_masks), over K + C
+        groups:       Tuple[Tuple[int, ...], ...],  # static; canonical (validate_sharing)
+) -> Tuple[NDArray, NDArray]:  # tied (dB, dG): the per-group drift-form mean
     '''The uniform twin of :py:func:`fv_share_tucker_coordinates_corewise` (the corewise tied post-pass):
     mask, delegate to the polymorphic per-group drift-form mean on the mode slices, re-stack. ``masks`` are those
     of the corewise frame ``(B, G, G, G)``
@@ -1080,12 +1082,12 @@ def ufv_share_tucker_coordinates_corewise(
 
 
 def ufv_tied_coordinates_residual(
-        coordinates:  typ.Tuple[NDArray, NDArray],  # (V, H), stack = K + C
-        shape:        typ.Sequence[int],            # (N0,...,N(d-1))
-        masks:        typ.Tuple,                    # (down, up, left, right) of the legs, each (d,)+K+C+(size,); HOST
-        shared_data:  'SharedFrameData',            # the frame's UNIFORM companion (ufv_shared_frame_data)
-        rcond:        typ.Optional[float] = None,   # relative clip on the group spectrum; None -> dtype eps
-) -> NDArray:  # shape = K + C; relative deviation per stack element (0 == already tied)
+        coordinates:  Tuple[NDArray, NDArray],  # (V, H), stack = K + C
+        shape:        Sequence[int],            # (N0,...,N(d-1))
+        masks:        Tuple,                    # (down, up, left, right) of the legs, each (d,)+K+C+(size,); HOST
+        shared_data:  'SharedFrameData',        # the frame's UNIFORM companion (ufv_shared_frame_data)
+        rcond:        Optional[float] = None,   # relative clip on the group spectrum; None -> dtype eps
+) -> Annotated[NDArray, Spec(shape='K+C')]:  # relative deviation per stack element (0 == already tied)
     '''The uniform twin of :py:func:`fv_tied_coordinates_residual`, on the MASKED coordinate content.
 
     Same single global Frobenius ratio with the ``K + C`` stack kept -- masked first, because padding is
@@ -1132,10 +1134,12 @@ def _weights_deviation(vectors, groups, xnp, stack_of):
 
 
 def t3_tucker_weights_sharing_residual(
-        weights:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_weights, tt_weights), lens d, d+1,
-                                                                             #   elm_shapes C+(n[i],), C+(r[i],)
-        sharing:  typ.Sequence,                                             # len=d; a hashable group label per mode
-) -> NDArray:                                                           # shape=C; the largest relative deviation, 0 when equal
+        weights: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_weights', len='d', elm_shape='C+(n[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='tt_weights',     len='d+1', elm_shape='C+(r[i],)')],
+        ],
+        sharing: Annotated[Sequence, Spec(len='d')],  # a hashable group label per mode
+) -> Annotated[NDArray, Spec(shape='C')]:  # the largest relative deviation, 0 when equal
     '''Non-enforcing check that edge weights are COMPATIBLE with a sharing partition, per stack
     element: the max over groups and group modes of ``||w_i - w_ref|| / ||w_ref||`` on the TUCKER
     weight vectors. TT-bond weights are unconstrained (they are absorbed into the TT cores and
@@ -1162,9 +1166,8 @@ def t3_tucker_weights_sharing_residual(
     >>> print(bool(sharing.t3_tucker_weights_sharing_residual(W2.data, (0, 0, 1)) > 1e-3))
     True
     '''
+    s = match_types(t3_tucker_weights_sharing_residual, locals())
     sharing = tuple(sharing)
-    s = match_types('t3_tucker_weights_sharing_residual', weights=(weights, T3_WEIGHTS),
-                    sharing=(sharing, 'len=d'))
     tucker_weights, _tt_weights = weights
     groups = _groups_from_labels(sharing, s['d'])
     for group in groups:
@@ -1179,27 +1182,29 @@ def t3_tucker_weights_sharing_residual(
 
 
 def t3_tucker_weights_shared(
-        weights:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_weights, tt_weights), lens d, d+1,
-                                                                             #   elm_shapes C+(n[i],), C+(r[i],)
-        sharing:  typ.Sequence,                                             # len=d; a hashable group label per mode
-        rtol:     float = 1e-9,                                             # relative tolerance on the Tucker-weight deviation
-) -> NDArray:                                                               # bool, shape=C
+        weights: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_weights', len='d', elm_shape='C+(n[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='tt_weights',     len='d+1', elm_shape='C+(r[i],)')],
+        ],
+        sharing:  Annotated[Sequence, Spec(len='d')],  # a hashable group label per mode
+        rtol:     float = 1e-9,                        # relative tolerance on the Tucker-weight deviation
+) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
     '''True (per stack element) where the Tucker weights are equal within every sharing group --
     the boolean form of :py:func:`t3_tucker_weights_sharing_residual`. A non-enforcing checker:
     absorbing group-UNEQUAL weights into a tied T3 is legitimate (it just unties the result --
     repair with :py:func:`t3_tie_tucker_factors` or re-enter with ``share`` if wanted).'''
+    match_types(t3_tucker_weights_shared, locals())
     sharing = tuple(sharing)
-    match_types('t3_tucker_weights_shared', weights=(weights, T3_WEIGHTS), sharing=(sharing, 'len=d'))
     return t3_tucker_weights_sharing_residual(weights, sharing) <= rtol
 
 
 def ut3_tucker_weights_sharing_residual(
-        weights_data:   typ.Tuple[
+        weights_data:   Tuple[
             NDArray,             # tucker_weight_supercore, shape=(d,)+stack+(n,)
             NDArray,             # tt_weight_supercore,     shape=(d+1,)+stack+(r,)
-            typ.Tuple[NDArray, NDArray],  # (tucker_edge_mask, tt_edge_mask), HOST bool, static
+            Tuple[NDArray, NDArray],  # (tucker_edge_mask, tt_edge_mask), HOST bool, static
         ],
-        sharing:        typ.Sequence,   # len=d, static; one hashable group label per mode
+        sharing:        Sequence,       # len=d, static; one hashable group label per mode
 ) -> NDArray:  # shape = stack_shape; max relative MASKED Tucker-weight deviation per stack element
     '''The uniform twin of :py:func:`t3_tucker_weights_sharing_residual`: the comparison runs on the
     MASKED Tucker weight vectors (padding is don't-care), and unequal group rank masks raise
@@ -1215,12 +1220,12 @@ def ut3_tucker_weights_sharing_residual(
 
 
 def ut3_tucker_weights_shared(
-        weights_data:   typ.Tuple[
+        weights_data:   Tuple[
             NDArray,             # tucker_weight_supercore, shape=(d,)+stack+(n,)
             NDArray,             # tt_weight_supercore,     shape=(d+1,)+stack+(r,)
-            typ.Tuple[NDArray, NDArray],  # (tucker_edge_mask, tt_edge_mask), HOST bool, static
+            Tuple[NDArray, NDArray],  # (tucker_edge_mask, tt_edge_mask), HOST bool, static
         ],
-        sharing:        typ.Sequence,   # len=d, static; one hashable group label per mode
+        sharing:        Sequence,       # len=d, static; one hashable group label per mode
         rtol:           float = 1e-9,   # relative tolerance on the Tucker-weight deviation
 ) -> NDArray:  # bool array, shape = stack_shape (scalar/0-d when unstacked)
     '''True (per stack element) where the MASKED Tucker weights are equal within every sharing

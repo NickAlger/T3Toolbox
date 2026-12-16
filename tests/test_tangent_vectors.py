@@ -505,8 +505,14 @@ class TestTangentVectors(unittest.TestCase):
         x = t3.TuckerTensorTrain.randn((10, 11, 12), (3, 4, 3), (1, 2, 2, 1))
         p = bvf.t3_orthogonal_representations(x)
         other = bvf.t3_orthogonal_representations(x)
-        with mock.patch.object(fvo, 'fv_centers_consistency_residual',
-                               wraps=fvo.fv_centers_consistency_residual) as backend_checker:
+        import functools
+        real = fvo.fv_centers_consistency_residual
+        backend_checker = mock.MagicMock(wraps=real)
+
+        @functools.wraps(real)          # the checker reads its annotations through its own name, now this function's
+        def spy(*args, **kwargs):
+            return backend_checker(*args, **kwargs)
+        with mock.patch.object(fvo, 'fv_centers_consistency_residual', spy):
             self.assertNotIn('consistency_residual', p.__dict__)
             self.assertTrue(p.is_consistent())
             self.assertEqual(backend_checker.call_count, 1)

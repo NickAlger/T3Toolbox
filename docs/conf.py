@@ -208,16 +208,22 @@ def _spec(call):
         field for field in (fields.get('space'), fields.get('tags'), body) if field)
 
 
+def _bare(node):
+    """A name, or the last part of a dotted one: autoapi writes a name a module has from a star import with that
+    module's path (t3toolbox.backend.base.common.Annotated, now that common imports the typing names bare)."""
+    return getattr(node, 'id', None) or getattr(node, 'attr', None)
+
+
 class _WithoutSpecs(ast.NodeTransformer):
     """Annotated[T, Spec(...), ...] -> T, the Specs kept in the order they are written."""
     def __init__(self):
         self.specs = []
 
     def visit_Subscript(self, node):
-        if getattr(node.value, 'id', None) == 'Annotated':
+        if _bare(node.value) == 'Annotated':
             self.specs += [_spec(spec) for spec in node.slice.elts[1:] if isinstance(spec, ast.Call)]
             node = node.slice.elts[0]
-        elif getattr(node.value, 'id', None) == 'Union':
+        elif _bare(node.value) == 'Union':
             return self._union(node)
         return self.generic_visit(node)
 
