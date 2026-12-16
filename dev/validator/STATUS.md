@@ -3,6 +3,15 @@
 _The orchestrator's page: read this first when picking the arc up. Keep it to a screen or two and edit it as
 stages land; it is not a log._
 
+## Paused on 2026-12-16, about 9:30 Central: the maintainer needs his computer
+
+Nothing is running. Start again when he says so, in this order: (1) `RETURNS_BRIEF.md` (returned objects say their structure; his
+go-ahead is given, the language's part is built); (2) B5b, B5c (`B5_BRIEF.md`, and "Uniform objects, from B5a" in
+`ANNOTATED_DESIGN.md`), after his answer on spelling uniform objects out; (3) B6 to B8.
+**Open questions to him**: three on `checkin4_2026-12-16.html`; whether the raw uniform tuple gets a class of its own in place of about
+eleven lines each time; whether a mask may be a concrete jax array outside `jit` (accepted as before; two tests that pinned the
+opposite were changed).
+
 ## Now: independent work through the remaining slices (go-ahead 2026-12-15, night)
 
 The maintainer asked whether the orchestrator is set up "to continue independently through the remaining slices", and gave the
