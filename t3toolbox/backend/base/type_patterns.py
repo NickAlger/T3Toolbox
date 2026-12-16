@@ -2,9 +2,9 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""Type patterns: the language of the signature comments, and its parser ``match_types``.
+"""Type patterns: the language of the shapes written in a signature, and its parser ``match_types``.
 
-A **type pattern** is the text of a signature comment, read formally::
+A **type pattern** is the part of a type that Python's annotations cannot express, written formally::
 
     z: P⊗V_i*, len=d, elm_shape=F+W+C+[(r[0],)]+(N[i],)+[(r[d],)]
 
@@ -25,6 +25,9 @@ with a message that names the argument. It is a parser: a function body uses wha
     >>> print(s['d'], s['C'], s['n'], s['r'])
     2 (7,) (4, 5) (1, 3, 2)
 
+A signature carries its patterns in its annotations, ``Annotated[NDArray, Spec(shape='C+(a,)')]`` (or in a comment), and
+``match_types(f, locals())``, the first statement of ``f``, reads them there (:py:func:`signature_patterns`).
+
 The language, form by form, with examples: :doc:`/type_patterns`. The patterns of the library's own
 objects (a T3, a frame, coordinates, the sampling data) are declared in
 :py:mod:`t3toolbox.backend.algebra.algebra_types` and :py:mod:`t3toolbox.backend.sampling.sampling_types`.
@@ -38,22 +41,26 @@ import collections
 import collections.abc
 import dataclasses
 import functools
+import inspect
 import itertools
 import numbers
 import operator
 import re
 import types
 import typing as typ
+import weakref
 from fractions import Fraction
 
 import numpy as np
 
 __all__ = [
     'match_types',
+    'Spec',
     'TypeMatch',
     'TypePattern',
     'type_pattern',
     'tuple_pattern',
+    'signature_patterns',
     #
     'SPACES',
     'STACKS',
@@ -186,7 +193,7 @@ class TypePattern:
     - ``name``, ``space``, ``note``: those parts of the comment, or ``None``. The matcher stores and ignores them;
     - ``tags``: the words among ``HOST``, ``bool``, ``int``, ``float``, ``uniform``, ``ragged or uniform``;
     - ``body``: a ``Leaf``, ``Constant``, ``Alternatives``, ``Parts`` or ``Given`` (named tuples of this module);
-    - ``names``, ``families``, ``reads_values``: read off the body when the pattern is made, for the matcher.
+    - ``names``, ``families``, ``reads_values``, ``flags``: read off the body when the pattern is made, for the matcher.
 
     Examples
     --------
@@ -209,6 +216,7 @@ class TypePattern:
     families:      typ.Tuple[typ.Tuple[str, int], ...] = ()   # the families indexed from d: (family, 1 if it
                                                               #   reaches member d, so d+1 members, else 0)
     reads_values:  bool = False                               # a value= body somewhere: the cache keys integers
+    flags:         typ.Tuple[str, ...] = ()                   # the tags its guards read: [W if not sum_over_samples]
 
     def renamed(self, **letters: str) -> 'TypePattern':
         """This pattern with families, groups and sizes renamed throughout, parts included:
@@ -684,8 +692,10 @@ def _make_pattern(name, space, tags, note, body, source: str) -> TypePattern:
                 source, 'the alternatives cannot be told apart. At most one may be a sequence or a tuple of parts; of '
                         'two that are arrays, one must be the other with more leading groups: (r[0],) | C+(r[0],)')
     names, families = _names(body, source)           # a name used as two kinds, an index beyond d: refused here
+    flags = dict.fromkeys(t.guard for leaf in leaves for t in leaf.expr or () if isinstance(t, Bracket) and t.guard)
     return _PATTERNS.setdefault(text, TypePattern(text, name, space, tags, note, body, names, families,
-                                                  any(leaf.keyword in ('value', 'elm_value') for leaf in leaves)))
+                                                  any(leaf.keyword in ('value', 'elm_value') for leaf in leaves),
+                                                  tuple(flags)))
 
 
 def _names(body, source: str) -> typ.Tuple[typ.Tuple, typ.Tuple]:
@@ -756,6 +766,227 @@ def _renamed(pattern: TypePattern, table: typ.Dict[str, str]) -> TypePattern:
         return _make_pattern(p.name, p.space, p.tags, p.note, body_(p.body), p.text)
 
     return pattern_(pattern)
+
+
+###############################################################################
+# Reading a signature.
+###############################################################################
+
+_BODIES = ('shape', 'elm_shape', 'value', 'elm_value')     # the fields of a Spec that say the axes, or the integers
+
+
+@dataclasses.dataclass(frozen=True, repr=False)
+class Spec:
+    """What an array is, beside its Python type in an annotation: ``Annotated[NDArray, Spec(shape='C+(a, b)')]``. Each
+    field is a string of the language (:doc:`/type_patterns`), given by name; most annotations need one to three.
+
+    One of these says what it is:
+
+    - ``shape``: the axes of one array, ``'K+C+(a, b)'``; alternatives are joined by ``|``, ``'(r[0],) | C+(r[0],)'``;
+    - ``len`` and ``elm_shape``: a sequence of arrays, its length ``'d'`` and the axes of array ``i``,
+      ``'C+(r[i], n[i], r[i+1])'`` (one array whose first axis is that sequence, where the Python type is one array);
+    - ``value``: integers, as the sizes they are, ``'(N[0],...,N[d-1])'``;
+    - ``len`` and ``elm_value``: a sequence of tuples of integers;
+    - ``len`` alone: a sequence of which only the length is stated.
+
+    The others are optional:
+
+    - ``name``: what to call it. A part of an object needs one, ``'down'``: refusals name it, ``frame.down[1]``;
+    - ``space``: the space it lives in, ``'X'``, ``'P⊗V_i*'``. Not used by the parser;
+    - ``tags``: the dtype, ``'bool'``, ``'int'`` or ``'float'``; ``'HOST'``, a numpy array also under jax; or both;
+    - ``note``: words on the letters, ``'n[i] = nD[i] + nU[i]'``. Not used by the parser.
+
+    The Python type says the rest (:py:func:`signature_patterns`). Fields that do not go together, or that cannot be
+    read, raise ``SyntaxError`` when the object is made.
+
+    Examples
+    --------
+    >>> from t3toolbox.backend.base.type_patterns import Spec
+    >>> Spec(name='down', len='d', elm_shape='C+(nD[i], N[i])')
+    Spec(name='down', len='d', elm_shape='C+(nD[i], N[i])')
+    >>> Spec(elm_shape='C+(a,)')                                     # doctest: +ELLIPSIS
+    Traceback (most recent call last):
+        ...
+    SyntaxError: Spec(elm_shape='C+(a,)'): elm_shape is of one member of a sequence: write its length too, len='d'. ...
+    """
+    name:       typ.Optional[str] = None
+    space:      typ.Optional[str] = None
+    tags:       typ.Optional[str] = None
+    shape:      typ.Optional[str] = None
+    len:        typ.Optional[str] = None
+    elm_shape:  typ.Optional[str] = None
+    value:      typ.Optional[str] = None
+    elm_value:  typ.Optional[str] = None
+    note:       typ.Optional[str] = None
+
+    def __new__(cls, *args, **fields):
+        if args:
+            raise TypeError("the fields of a Spec are given by name, Spec(shape='C+(a,)'); got %r" % (args,))
+        return super().__new__(cls)
+
+    def __post_init__(self):
+        _spec_members(self)                          # refuses what cannot be read
+
+    def __repr__(self) -> str:
+        given = [(f.name, getattr(self, f.name)) for f in dataclasses.fields(self)]
+        return 'Spec(%s)' % ', '.join('%s=%r' % pair for pair in given if pair[1] is not None)
+
+
+@functools.lru_cache(maxsize=None)                   # an object's parts are the same in many signatures
+def _spec_members(
+        spec:  Spec,
+) -> typ.Tuple[TypePattern, ...]:
+    """The alternatives that a ``Spec`` states, each a pattern of its own, without the name, the space and the note:
+    those are for the reader of the signature, and what a call is matched against has none. Raises ``SyntaxError``."""
+    def refuse(what):
+        raise SyntaxError('%r: %s' % (spec, what))
+
+    if any(not isinstance(field, (str, type(None))) for field in dataclasses.astuple(spec)):
+        refuse("each field is a string, as the language writes it: len='3'")
+    stated = [field for field in _BODIES if getattr(spec, field) is not None]
+    if len(stated) > 1:
+        refuse('%s do not go together: write one of %s' % (' and '.join(stated), ', '.join(_BODIES)))
+    if not stated and spec.len is None:
+        refuse("it states no shape: write shape='...' for one array, len='d', elm_shape='...' for a sequence of arrays")
+    keyword = stated[0] if stated else 'len'
+    per_member = keyword in ('elm_shape', 'elm_value')
+    if per_member and spec.len is None:
+        refuse("%s is of one member of a sequence: write its length too, len='d'. One array is shape='...'" % keyword)
+    if keyword in ('shape', 'value') and spec.len is not None:
+        refuse("%s is of the whole, and has no len: write len='d', elm_%s='...' for a sequence" % (keyword, keyword))
+    if spec.space is not None and _read_space(spec.space) is None:
+        refuse('the space is not one of %s, nor a product P⊗V_i of them' % ', '.join(SPACES))
+    tags, rest = _read_tags([spec.tags], repr(spec)) if spec.tags is not None else ((), [])
+    if rest or any(tag in _FORMS for tag in tags):
+        refuse("tags is 'HOST', one of 'bool', 'int', 'float', or both, 'HOST bool'")
+    length = None if spec.len is None else _read_length(spec.len, repr(spec))
+    if not stated:
+        expressions = [None]
+    else:
+        texts = _split_top(spec.shape, '|') if keyword == 'shape' else [getattr(spec, keyword)]
+        if 'None' in texts:
+            refuse('None is said by the Python type, Union[None, Annotated[...]]')
+        expressions = [_read_expr(text, per_member, repr(spec)) for text in texts]
+    members = tuple(_make_pattern(None, None, tags, None, Leaf(keyword, length, e), repr(spec)) for e in expressions)
+    if len(members) > 1:
+        _make_pattern(None, None, (), None, Alternatives(members), repr(spec))       # refused if not told apart
+    return members
+
+
+_SIGNATURES: 'weakref.WeakKeyDictionary' = weakref.WeakKeyDictionary()    # function -> {parameter: its pattern}
+
+
+def _specs(annotation) -> typ.List[Spec]:
+    """Every ``Spec`` in an annotation, in order."""
+    if typ.get_origin(annotation) is typ.Annotated:
+        return [spec for spec in annotation.__metadata__ if isinstance(spec, Spec)]
+    return [spec for argument in typ.get_args(annotation) for spec in _specs(argument)]
+
+
+def _evaluated(annotation, namespace: typ.Dict[str, typ.Any]):
+    """An annotation as an object, where ``from __future__ import annotations`` left its text. A text that cannot be
+    evaluated (a name that only a type checker imports) stays text, unless it writes a ``Spec``."""
+    if isinstance(annotation, str):
+        try:
+            return eval(annotation, namespace)
+        except Exception as e:                       # noqa: BLE001 (whatever evaluating it raises)
+            if Spec.__name__ + '(' in annotation:
+                raise SyntaxError('%s: %s' % (type(e).__name__, e)) from None
+    return annotation
+
+
+def _annotation_pattern(annotation) -> TypePattern:
+    """The pattern an annotation states. Its alternatives are in the order strings, ``None``, the rest, however the
+    ``Union`` orders them."""
+    members = sorted(_annotation_members(annotation),
+                     key=lambda m: int(m.body.value is None) if isinstance(m.body, Constant) else 2)
+    if len(members) == 1:
+        return members[0]
+    return _make_pattern(None, None, (), None, Alternatives(tuple(members)), ' | '.join(m.text for m in members))
+
+
+def _annotation_members(annotation) -> typ.List[TypePattern]:
+    """The alternatives of an annotation, each a pattern of its own."""
+    origin, arguments, specs = typ.get_origin(annotation), typ.get_args(annotation), _specs(annotation)
+    if annotation is None or annotation is type(None):
+        return [type_pattern('None')]
+    if origin is typ.Literal:
+        return [type_pattern(repr(word)) for word in arguments]
+    if origin is typ.Union:
+        return [member for argument in arguments for member in _annotation_members(argument)]
+    if origin is tuple and Ellipsis not in arguments:            # an object: each part says its name
+        names = tuple(spec.name for spec in specs)
+        if len(names) != len(arguments) or None in names or len(set(names)) < len(names):
+            raise SyntaxError("each part of a tuple needs one Spec, with a name of its own, Spec(name='...', ...); the "
+                              "names of these %d parts: %s" % (len(arguments), ', '.join(map(str, names))))
+        parts = Parts(names, tuple(_annotation_pattern(argument) for argument in arguments))
+        return [_make_pattern(None, None, (), None, parts, 'a tuple')]
+    if origin is typ.Annotated and len(specs) == 1:
+        return [_in_container(member, arguments[0], specs[0]) for member in _spec_members(specs[0])]
+    raise SyntaxError('%s states no pattern: it needs Annotated[..., Spec(...)]' % (annotation,))
+
+
+def _in_container(member: TypePattern, container, spec: Spec) -> TypePattern:
+    """One alternative of a ``Spec``, with the word its Python type says: a sequence of arrays is ragged (no word), one
+    array is ``uniform``, a TypeVar is either."""
+    sequence = (typ.get_origin(container) or container) in (tuple, list, collections.abc.Sequence)
+    word = None if sequence else 'ragged or uniform' if isinstance(container, typ.TypeVar) else 'uniform'
+    if member.body.keyword == 'shape' and word != 'uniform':
+        raise SyntaxError('%r: shape is of one array, and the Python type beside it is %s' % (spec, container))
+    if member.body.keyword == 'elm_shape' and word is not None:
+        return _make_pattern(None, None, member.tags + (word,), None, member.body, repr(spec))
+    return member
+
+
+def signature_patterns(
+        function:  typ.Callable,             # a function, or a wrapper of one that has __wrapped__ (functools.wraps)
+) -> typ.Mapping[str, TypePattern]:          # parameter -> its pattern, in the signature's order
+    """The type patterns in the annotations of a function's parameters, as :py:func:`match_types` reads them. A
+    parameter whose annotation carries no pattern is left out.
+
+    A :py:class:`Spec` in an ``Annotated`` states the shape, and the Python type beside it the rest:
+
+    - ``Annotated[Sequence[NDArray], Spec(len='d', elm_shape='C+(n[i],)')]`` is ragged; with ``NDArray`` it is
+      uniform (one array, its first axis the modes); with a TypeVar, which stands for one or the other, it is either.
+    - ``Union`` joins alternatives; ``None`` and ``Literal['ones']`` in it are alternatives too.
+    - ``Tuple[A, B]`` is an object, and each of its parts an ``Annotated`` whose ``Spec`` has a name.
+    - A name elsewhere, a space and a note are for the reader of the signature: the pattern returned has none.
+
+    A boundary argument (``left_boundary``, ``right_boundary``) is read also where only ``None`` and ``'ones'`` are
+    allowed, since its value sets a tag. The annotation of the return is not read: a call is not matched against it.
+
+    The annotations are read once per function. One that cannot be read raises ``SyntaxError`` naming the function and
+    the parameter.
+
+    Examples
+    --------
+    >>> from typing import Annotated, Optional, Sequence
+    >>> import numpy as np
+    >>> from t3toolbox.backend.base.type_patterns import Spec, signature_patterns
+    >>> def f(
+    ...         cores:  Annotated[Sequence[np.ndarray], Spec(len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+    ...         v:      Optional[Annotated[np.ndarray, Spec(space='Y*', shape='C')]] = None,
+    ...         rtol:   float = 0.0,
+    ... ):
+    ...     pass
+    >>> for name, pattern in signature_patterns(f).items():
+    ...     print(name, '|', pattern.text)
+    cores | len=d, elm_shape=C+(r[i], n[i], r[i+1])
+    v | None | shape=C
+    """
+    if function not in _SIGNATURES:
+        inner, patterns = inspect.unwrap(function), {}
+        for name, annotation in inner.__annotations__.items():
+            if name == 'return':
+                continue
+            try:
+                annotation = _evaluated(annotation, inner.__globals__)
+                if _specs(annotation) or name in BOUNDARY_ARGUMENTS:
+                    patterns[name] = _annotation_pattern(annotation)
+            except SyntaxError as e:
+                raise SyntaxError('%s, the annotation of %s: %s' % (inner.__qualname__, name, e)) from None
+        _SIGNATURES[function] = types.MappingProxyType(patterns)
+    return _SIGNATURES[function]
 
 
 ###############################################################################
@@ -1446,24 +1677,35 @@ def _signature(value, with_values: bool):
 
 
 def match_types(
-        who:          str,                                                  # the calling function's name, for messages
+        function:     typ.Union[str, typ.Callable],                         # the calling function, or its name
+        values:       typ.Optional[typ.Mapping[str, typ.Any]] = None,       # with a function: parameter -> value
         /,
         *,
         given:        typ.Optional[typ.Mapping[str, typ.Any]] = None,       # name -> a value known beforehand
         notes:        typ.Optional[typ.Mapping[str, str]] = None,           # argument -> a sentence for its refusals
+        who:          typ.Optional[str] = None,                             # a name for messages, if not function's
         **arguments:  typ.Tuple[typ.Any, typ.Union[str, TypePattern]],      # name=(value, pattern)
 ) -> TypeMatch:
     """Parse the arguments of a call against their type patterns: return what they determine, or refuse.
 
-    Each argument is ``name=(value, pattern)``, the pattern a string of the language (:doc:`/type_patterns`) or a
-    :py:class:`TypePattern`. A name that appears in several patterns has one value across the call, exactly. The
-    numbers of axes of the groups are solved first, from the numbers of axes of the arrays alone; then the sizes
-    are read, the first sighting of a name binding it. The result is a :py:class:`TypeMatch`.
+    ``match_types(f, locals())``, the first statement of ``f``, takes the patterns from the annotations of ``f``
+    (:py:func:`signature_patterns`) and each value, by the parameter's name, from the mapping. Parameters whose
+    annotation carries no pattern are ignored, and so is everything else in the mapping.
+
+    ``match_types('f', x=(x, pattern), ...)`` states them in the call: each argument is ``name=(value, pattern)``, the
+    pattern a string of the language (:doc:`/type_patterns`) or a :py:class:`TypePattern`. The first form takes such
+    arguments too, for a value that is not a parameter (a field of one).
+
+    A name that appears in several patterns has one value across the call, exactly. The numbers of axes of the groups
+    are solved first, from the numbers of axes of the arrays alone; then the sizes are read, the first sighting of a
+    name binding it. The result is a :py:class:`TypeMatch`.
 
     - ``given``: values known beforehand, by name: a size (``d=3``), a group (``F=(3, 2)``), a family's true sizes
       (``N=(4, 5, 6)``), or a boolean, which is a tag that a guarded term reads (``sum_over_samples=True``).
+      With a function, a flag that is one of its parameters is found in the mapping.
     - An argument named ``left_boundary`` or ``right_boundary`` sets the tag ``left_open`` or ``right_open``: the
       end is open if and only if the value is ``None``. A bracketed leg, ``[(r[0],)]``, is present at an open end.
+    - ``who``: the name that messages start with, where a function speaks for its caller. ``None``: its own name.
     - ``notes``: a sentence to add to the refusals of one argument, for a way out that only the caller knows.
 
     It reads containers, shapes, dtypes, integers, ``None`` and strings, never an array's values, so under
@@ -1471,16 +1713,28 @@ def match_types(
     size must be static: a traced integer is refused.
 
     **What raises.** A value that does not fit raises ``TypeError`` (a wrong container) or ``ValueError`` (a wrong
-    count, number of axes, size or dtype), with a message that starts with ``who`` and names the argument. A
-    pattern that cannot be read, or a call whose patterns contradict each other, raises ``SyntaxError``: that is a
+    count, number of axes, size or dtype), with a message that starts with the function's name and names the argument.
+    A pattern that cannot be read, or a call whose patterns contradict each other, raises ``SyntaxError``: that is a
     mistake in the calling function.
 
     Examples
     --------
-    Two chains that share their mode sizes, the first with a stack ``K`` beyond the second's ``C``:
+    A function that parses its arguments:
 
+    >>> from typing import Annotated, Sequence
     >>> import numpy as np
-    >>> from t3toolbox.backend.base.type_patterns import match_types
+    >>> from t3toolbox.backend.base.type_patterns import Spec, match_types
+    >>> def number_of_entries(
+    ...         cores:  Annotated[Sequence[np.ndarray], Spec(len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+    ... ) -> int:
+    ...     s = match_types(number_of_entries, locals())
+    ...     return int(np.prod(s['C'] + s['n']))
+    >>> number_of_entries([np.zeros((7, 1, 4, 3)), np.zeros((7, 3, 5, 2))])
+    140
+
+    The patterns stated in the call. Two chains share their mode sizes, the first with a stack ``K`` beyond the
+    second's ``C``:
+
     >>> A = [np.zeros((9, 2, 1, 4, 3)), np.zeros((9, 2, 3, 5, 1))]
     >>> B = [np.zeros((2, 2, 4, 6)), np.zeros((2, 6, 5, 2))]
     >>> s = match_types('zipper', coresA=(A, 'len=d, elm_shape=K+C+(rA[i], n[i], rA[i+1])'),
@@ -1499,7 +1753,17 @@ def match_types(
         coresB[1]  has shape (2, 6, 7, 2)     so n[1] = 7   [len=d, elm_shape=C+(rB[i], n[i], rB[i+1])]
         coresA[1]  has shape (9, 2, 3, 5, 1)  so n[1] = 5   [len=d, elm_shape=K+C+(rA[i], n[i], rA[i+1])]
     """
+    if isinstance(function, str) != (values is None) or not isinstance(who, (str, type(None))):
+        raise TypeError('match_types takes a function and a mapping of its arguments, match_types(f, locals()), or a '
+                        'name and arguments with their patterns, match_types("f", x=(x, "shape=C")); who is a name')
     given = {} if given is None else given
+    if values is not None:
+        patterns = signature_patterns(function)
+        if not patterns:
+            raise SyntaxError('%s: no parameter has a pattern in its annotation' % function.__qualname__)
+        given = {**{flag: values[flag] for p in patterns.values() for flag in p.flags if flag in values}, **given}
+        arguments = {**{name: (values[name], p) for name, p in patterns.items()}, **arguments}
+        who = who or function.__qualname__
     try:                                             # the same patterns on the same shapes have the same parse
         key = [tuple([(name, _signature(value, True)) for name, value in given.items()])]
         for name, (value, pattern) in arguments.items():
@@ -1515,7 +1779,7 @@ def match_types(
     try:
         result = _match(given, arguments)
     except _Refusal as refusal:
-        lines = ['%s: %s' % (who, refusal.text)]
+        lines = ['%s: %s' % (who or function, refusal.text)]
         lines += ['    ' + (notes or {})[argument] for argument in dict.fromkeys(refusal.arguments)
                   if argument in (notes or {})]
         hint = _order_hint(given, arguments) if refusal.arguments and refusal.kind is not SyntaxError else None

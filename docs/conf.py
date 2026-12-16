@@ -192,9 +192,26 @@ class _ObjectModuleContext(SphinxPostTransform):
                         ref['py:class'] = clsname
 
 
+# The list of parameters under a signature shows the Python types alone. The Specs beside them in an annotation
+# (docs/type_patterns.md) are in the source of the signature, shown verbatim above the list; here they would make it a
+# wall of text, and sphinx would look for links to the letters in them.
+class _WithoutSpecs(ast.NodeTransformer):
+    def visit_Subscript(self, node):
+        self.generic_visit(node)
+        return node.slice.elts[0] if getattr(node.value, 'id', None) == 'Annotated' else node
+
+
+def _parameters_without_specs(app, env, docnames):
+    for annotations in getattr(env, 'autoapi_annotations', {}).values():
+        for name, text in annotations.items():
+            if 'Annotated[' in (text or ''):
+                annotations[name] = ast.unparse(_WithoutSpecs().visit(ast.parse(text, mode='eval')))
+
+
 def setup(app):
     app.connect('autoapi-skip-member', _skip_duplicate_bindings)
     app.add_post_transform(_ObjectModuleContext)
+    app.connect('env-before-read-docs', _parameters_without_specs)
 
 
 def autoapi_prepare_jinja_env(jinja_env):

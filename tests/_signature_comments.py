@@ -41,6 +41,11 @@ the space (``Y*, the data: ...``); a role with no ``:`` and no space is the name
 and goes on in prose (``Y* in Taylor coordinates``), or two spaces are written, the space is not guessed: the role
 is kept in ``space_lost``.
 
+**A signature that writes its patterns in its annotations** (``Annotated[NDArray, Spec(shape='C')]``) gives the same records:
+one for each parameter that has a pattern, one for each element of the return that has one, its reading the pattern that
+the library's own reader makes of the annotation, or "unreadable" with the library's reason. Nothing is rewritten.
+The trailing comment of such a parameter or element is words for a person, and gives no record of its own.
+
 A weak reading passes if any of its readings fits. Which readings a function's arguments take together is
 test mode's business: the readings of one comment are listed in :py:attr:`Comment.readings`.
 
@@ -52,13 +57,16 @@ that says "each", "per", "stack" or "or"; a tuple named by its parts (``(D, U, L
 """
 import ast
 import collections
+import importlib
 import io
 import os
 import re
 import tokenize
 import typing as typ
 
-from t3toolbox.backend.base.type_patterns import BOND_FAMILIES, MODE_FAMILIES, SPACES, Given, Group, Leaf, type_pattern
+import t3toolbox.backend.base.common as common
+from t3toolbox.backend.base.type_patterns import (BOND_FAMILIES, BOUNDARY_ARGUMENTS, MODE_FAMILIES, SPACES, Given, Group,
+                                                  Leaf, Spec, _annotation_pattern, _specs, type_pattern)
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FAMILIES = sorted(MODE_FAMILIES + BOND_FAMILIES, key=len, reverse=True)       # longest first: rL before r
@@ -152,8 +160,39 @@ def _return_targets(node, comments, last: int, path: str = '->') -> typ.List[typ
     return []
 
 
-def _signatures(tree, comments) -> typ.Iterator[typ.Tuple[str, bool, typ.List[typ.Tuple[str, int, str]]]]:
-    """(function, nested, [(target, line, comment)]) of every function of a module."""
+def _parameters(function) -> typ.List[ast.arg]:
+    a = function.args
+    return a.posonlyargs + a.args + ([a.vararg] if a.vararg else []) + a.kwonlyargs + ([a.kwarg] if a.kwarg else [])
+
+
+def _has_spec(node) -> bool:
+    """Whether an annotation writes a ``Spec(...)``, the library's object for a pattern."""
+    return node is not None and any(isinstance(n, ast.Call) and getattr(n.func, 'id', None) == Spec.__name__
+                                    for n in ast.walk(node))
+
+
+def _annotated_elements(node, path: str) -> typ.Iterator[typ.Tuple[str, ast.AST]]:
+    """(target, annotation) of each element of a return that writes a pattern, nested tuples included."""
+    elements = _tuple_elements(node)
+    if elements is not None:
+        for k, element in enumerate(elements):
+            yield from _annotated_elements(element, '%s[%d]' % (path, k))
+    elif _has_spec(node):
+        yield path, node
+
+
+def annotated_targets(function) -> typ.Dict[str, ast.AST]:
+    """target -> annotation, for each parameter and each element of the return whose annotation states a pattern. As
+    in the library (``signature_patterns``), a boundary argument states one with ``None`` and ``'ones'`` alone; here
+    only where the signature writes a pattern somewhere, since elsewhere a comment states it."""
+    parameters = _parameters(function)
+    out = {p.arg: p.annotation for p in parameters if _has_spec(p.annotation)}
+    out.update(_annotated_elements(function.returns, '->'))
+    return {**{p.arg: p.annotation for p in parameters if out and p.arg in BOUNDARY_ARGUMENTS and p.annotation}, **out}
+
+
+def _signatures(tree, comments) -> typ.Iterator[typ.Tuple[ast.AST, str, bool, typ.List[typ.Tuple[str, int, str]]]]:
+    """(the function, its name, nested, [(target, line, comment)]) of every function of a module."""
     def walk(node, prefix, nested):
         for child in ast.iter_child_nodes(node):
             if isinstance(child, ast.ClassDef):
@@ -168,8 +207,7 @@ def _signatures(tree, comments) -> typ.Iterator[typ.Tuple[str, bool, typ.List[ty
         last = node.body[0].lineno - 1
         returns_line = node.returns.lineno if node.returns is not None else None
         a = node.args
-        parameters = a.posonlyargs + a.args + ([a.vararg] if a.vararg else []) + a.kwonlyargs + \
-            ([a.kwarg] if a.kwarg else [])
+        parameters = _parameters(node)
         defaults = dict(zip([id(p) for p in (a.posonlyargs + a.args)[len(a.posonlyargs + a.args) - len(a.defaults):]],
                             a.defaults))
         defaults.update({id(p): d for p, d in zip(a.kwonlyargs, a.kw_defaults) if d is not None})
@@ -184,7 +222,7 @@ def _signatures(tree, comments) -> typ.Iterator[typ.Tuple[str, bool, typ.List[ty
                     targets.append((p.arg, line, text))
         if node.returns is not None:
             targets += _return_targets(node.returns, comments, last)
-        yield name, nested, targets
+        yield node, name, nested, targets
 
 
 def library_files(root: str = REPO) -> typ.List[str]:
@@ -197,15 +235,38 @@ def library_files(root: str = REPO) -> typ.List[str]:
 
 
 def read_source(file: str, source: str) -> typ.List[Comment]:
-    """Every signature comment of one module's source, classified."""
+    """Every signature comment of one module's source, classified, and every pattern its annotations state."""
     module = file[:-3].replace(os.sep, '.')
     module = module[:-len('.__init__')] if module.endswith('.__init__') else module
     comments, out = _comment_lines(source), []
-    for function, nested, targets in _signatures(ast.parse(source), comments):
+    for node, function, nested, targets in _signatures(ast.parse(source), comments):
+        annotated = annotated_targets(node)
+        for target, annotation in annotated.items():
+            out.append(from_annotation(Comment(file, module, function, nested, annotation.lineno, target,
+                                               ast.unparse(annotation), 'words'), annotation))
+        targets = [t for t in targets if not any(a.startswith(t[0]) for a in annotated)]     # '->' holds '->[0][1]'
         stack_word = 'C' if any(_has_group_C(text) for _, _, text in targets) else 'stack'
         for target, line, text in targets:
             out.append(classify(Comment(file, module, function, nested, line, target, text, 'words'), stack_word))
     return out
+
+
+def from_annotation(comment: Comment, annotation: ast.AST) -> Comment:
+    """The record of a pattern that an annotation states: its reading is the library's own."""
+    try:
+        names = vars(importlib.import_module(comment.module))
+    except ImportError:                              # a source made in a test
+        names = {**vars(typ), **vars(common), Spec.__name__: Spec}
+    try:
+        evaluated = eval(compile(ast.Expression(annotation), comment.file, 'eval'), dict(names))
+        pattern, specs = _annotation_pattern(evaluated), _specs(evaluated)
+    except Exception as e:                           # noqa: BLE001 (the library's refusal, or a name not defined)
+        return comment._replace(cls='unreadable', reason='%s' % e)
+    spaces = {spec.space for spec in specs}
+    return comment._replace(cls='read', readings=((None, pattern.text),),
+                            name=specs[0].name if len(specs) == 1 else None,
+                            space=spaces.pop() if len(spaces) == 1 else None,
+                            space_lost=comment.written if len(spaces) > 1 else None)
 
 
 def read_library(root: str = REPO) -> typ.List[Comment]:
