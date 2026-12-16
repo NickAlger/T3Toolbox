@@ -710,6 +710,37 @@ class TestNumbersOfAxes(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r'^f: y has shape \(3,\)'):
             match_types('f', x=(zeros(5, 3, 4), 'shape=K+C+(a, b)'), y=(zeros(3), 'shape=K+C+(a, b)'))
 
+    def test_a_wrong_number_of_axes_says_how_many_its_pattern_needs(self):
+        f, mu = (zeros(7, 3, 4), 'shape=C+(a, b)'), (zeros(3, 10), 'shape=C+(n, N)')     # C has 1 axis; 0 axes
+        cases = {   # the least number needed: the pattern's axes outside groups, and the groups known before
+            'V[0] has shape (2, 5): 2 axes, where its pattern needs at least 3: C has 1 axis (from f)':   # K unknown
+                dict(f=f, V=([zeros(2, 5)], 'len=d, elm_shape=K+C+(n[i], N[i])')),
+            'x has shape (3,): 1 axis, where its pattern needs at least 2':          # nothing known before it
+                dict(x=(zeros(3), 'shape=K+C+(a, b)')),
+            'x has shape (3, 4, 5): 3 axes, where its pattern needs 2':             # no group: exactly
+                dict(x=(zeros(3, 4, 5), 'shape=(a, b)')),
+            'z has shape (5, 7, 3): 3 axes, where its pattern needs 2: K has 1 axis (from x, y)':    # too many
+                dict(x=(zeros(5, 7, 3), 'shape=K+C+(a,)'), y=(zeros(7, 3), 'shape=C+(a,)'),
+                     z=(zeros(5, 7, 3), 'shape=K+(a,)')),
+            't has shape (3, 3): 2 axes, where its pattern needs 3: C has 0 axes (from mu)':   # was "C = -1"
+                dict(mu=mu, t=(zeros(3, 3), 'shape=C+(r, n, s)')),
+            'u has shape (3, 4): 2 axes, where its pattern needs 4: C has 1 axis (from f)':   # with the mode axis
+                dict(f=f, u=(zeros(3, 4), 'uniform, len=d, elm_shape=C+(n[i], N[i])')),
+            'z has shape (4,): 1 axis, where its pattern needs 3: F has 1 axis (from given, w)':   # jets: F = F_in
+                dict(w=([zeros(3, 9, 20)], 'len=d, elm_shape=F_in[i]+W+(N[i],)'), z=(zeros(4), 'shape=F+(a, b)'),
+                     given={'F': (3,)}),
+            'y has shape (): 0 axes, where its pattern needs 3: d = 2 (from x)':    # a whole family of d axes
+                dict(x=([zeros(4), zeros(5)], 'len=d, elm_shape=(N[i],)'), y=(zeros(), 'shape=(N[0],...,N[d-1])+(a,)')),
+            'w has shape (5, 3): the wrong number of axes for its pattern':        # enough axes: K = C = L = 1/2
+                dict(x=(zeros(5, 3), 'shape=K+C+(a,)'), y=(zeros(5, 3), 'shape=K+L+(a,)'),
+                     w=(zeros(5, 3), 'shape=C+L+(a,)')),
+        }
+        for message, arguments in cases.items():
+            with self.subTest(message=message):
+                with self.assertRaises(ValueError) as raised:
+                    match_types('f', **arguments)
+                self.assertEqual(str(raised.exception).split('  [')[0], 'f: ' + message)
+
     def test_a_conflict_of_counts_shows_both_sides(self):
         with self.assertRaises(ValueError) as raised:
             match_types('t3_zeros', shape=((10, 11), 'value=(N[0],...,N[d-1])'),

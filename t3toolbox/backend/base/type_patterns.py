@@ -1064,18 +1064,20 @@ def _solution(rows: typ.List) -> typ.Dict[str, typ.Optional[int]]:
 
 def _blame(rows: typ.List, kinds: typ.Dict[str, str]) -> _Refusal:
     """The system is inconsistent: the first argument that breaks it, against the one before it that settled the
-    same unknown alone (both are shown), or else with what the ones before it settled together."""
-    for k, (coefficients, rhs, source) in enumerate(rows):
+    same unknown alone (both are shown), or else with what the ones before it settled together. An array is told how
+    many axes its pattern needs (at least, while a group is not known), where that number shows what is wrong."""
+    for k, (coefficients, rhs, source, fixed) in enumerate(rows):
         try:
             _solution(rows[:k + 1])
         except ValueError:
             if source is None or source is _GIVEN:
                 break
+            shape = source.has.startswith('has shape')
             alone = [row for row in rows[:k] if row[0] == coefficients and row[2] is not None and row[1] != rhs]
-            if alone and list(coefficients.values()) == [1]:
+            if alone and list(coefficients.values()) == [1] and not (shape and rhs < 0):
                 name = next(iter(coefficients))
                 label = name if kinds.get(name) == 'size' else 'the number of axes of %s' % name
-                return _disagreement(label, (rhs, source), alone[0][1:])
+                return _disagreement(label, (rhs, source), alone[0][1:3])
             before = _solution(rows[:k])
             known = ['%s has %d %s' % (name, before[name], 'axis' if before[name] == 1 else 'axes')
                      if kinds.get(name, 'group') in ('group', 'mode group') else '%s = %d' % (name, before[name])
@@ -1085,10 +1087,16 @@ def _blame(rows: typ.List, kinds: typ.Dict[str, str]) -> _Refusal:
                 names |= set(row[0]) if names & set(row[0]) else set()
             settled_by = dict.fromkeys(row[2].path.split('[')[0] for row in rows[:k]
                                        if row[2] is not None and names & set(row[0]))
-            where = ', where %s (from %s)' % (' and '.join(known), ', '.join(settled_by)) if known else ''
-            what = 'the wrong number of axes' if source.has.startswith('has shape') else 'the wrong count'
+            where = '%s (from %s)' % (' and '.join(known), ', '.join(settled_by)) if known else ''
+            least = fixed + sum(c * before[name] for name, c in coefficients.items() if before.get(name) is not None)
+            unknown = any(before.get(name) is None for name in coefficients)       # each a number of axes: >= 0
+            if shape and (rhs + fixed < least or not unknown):
+                return _Refusal(ValueError, (source.argument,), '%s %s: %d %s, where its pattern needs %s%d%s  [%s]'
+                                % (source.path, source.has, rhs + fixed, 'axis' if rhs + fixed == 1 else 'axes',
+                                   'at least ' if unknown else '', least, where and ': ' + where, source.text))
+            what = 'the wrong number of axes' if shape else 'the wrong count'
             return _Refusal(ValueError, (source.argument,), '%s %s: %s for its pattern%s  [%s]'
-                            % (source.path, source.has, what, where, source.text))
+                            % (source.path, source.has, what, where and ', where ' + where, source.text))
     return _Refusal(ValueError, (), 'the values in given contradict each other, or the jet blocks %s do not have one '
                     'number of axes' % ', '.join(JET_BLOCKS))
 
@@ -1115,21 +1123,21 @@ def _numbers_of_axes(occurrences, counts, static, kinds, beyond_d) -> typ.Tuple[
     """Step 3: the number of axes of every group and every length (``d``), from one exact linear system; never
     from sizes. Returns ``(solved, block_of)``: name -> integer, with an unsplit block under its whole name, and
     group -> the block it is inside."""
-    rows = []                                        # (coefficients {name: c}, right-hand side, source)
+    rows = []         # (coefficients {name: c}, right-hand side, source, the axes or members of no unknown)
     for name, value in static.items():
         kind = kinds.get(name)
         if kind == 'size' and isinstance(value, int):
-            rows.append(({name: 1}, value, _GIVEN))
+            rows.append(({name: 1}, value, _GIVEN, 0))
         elif kind == 'mode group' and len(value) > 0:
-            rows.append(({name: 1}, len(value[0]), _GIVEN))
+            rows.append(({name: 1}, len(value[0]), _GIVEN, 0))
         elif kind == 'group' or (name in JET_BLOCKS and kind is None):    # a jet block, even if no pattern names it
-            rows.append(({name: 1}, len(value), _GIVEN))
+            rows.append(({name: 1}, len(value), _GIVEN, 0))
         if name in beyond_d:                         # a family indexed from d: it has d members, or d+1
-            rows.append(({'d': 1}, len(value) - beyond_d[name], _GIVEN))
+            rows.append(({'d': 1}, len(value) - beyond_d[name], _GIVEN, 0))
     jets = [name for name in JET_BLOCKS if kinds.get(name, 'group' if name in static else None) is not None]
-    rows += [({a: 1, b: -1}, 0, None) for a, b in zip(jets, jets[1:])]
+    rows += [({a: 1, b: -1}, 0, None, 0) for a, b in zip(jets, jets[1:])]
     for (name, offset), n, source in counts:         # a literal length is a row with no unknown
-        rows.append(({name: 1} if name else {}, n - offset, source))
+        rows.append(({name: 1} if name else {}, n - offset, source, offset))
     row_of = {}                                      # the arrays of one sequence share their terms, and so their row
     for occurrence in occurrences:
         items = occurrence.items
@@ -1145,7 +1153,8 @@ def _numbers_of_axes(occurrences, counts, static, kinds, beyond_d) -> typ.Tuple[
                     fixed += 1
             row_of[id(items)] = (coefficients, fixed)
         coefficients, fixed = row_of[id(items)]
-        rows.append((coefficients, len(occurrence.shape) - fixed, occurrence.source))
+        rows.append((coefficients, len(occurrence.shape) - fixed, occurrence.source,
+                     fixed + (occurrence.uniform is not None)))   # a uniform array's mode axis is in its message
     block_of = {}
     try:
         solved = _solution(rows)

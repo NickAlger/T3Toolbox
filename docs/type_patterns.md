@@ -213,6 +213,17 @@ ValueError: t3_inner: y.tucker_cores[2] and x.tucker_cores[2] disagree on N[2].
 
 ```
 
+An argument with the wrong number of axes is told how many its pattern needs, from what the arguments before it
+settled ("at least" where a group of its pattern is not yet known):
+
+```python
+>>> match_types('f', x=(x.data, T3), w=(np.zeros((2, 5)), 'shape=K+C+(a, b)'))
+Traceback (most recent call last):
+    ...
+ValueError: f: w has shape (2, 5): 2 axes, where its pattern needs at least 3: C has 1 axis (from x.tucker_cores, x.tt_cores)  [shape=K+C+(a, b)]
+
+```
+
 Where an argument's pattern has a bracketed term that is present in this call, the refusal adds a line saying so:
 `left_boundary is None, so c carries the leg (r[0],)`.
 
