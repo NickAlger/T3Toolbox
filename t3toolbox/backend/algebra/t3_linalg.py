@@ -13,7 +13,7 @@ inner product's derivatives in the cores: ``t3_inner_product_corewise_transpose`
 directions, the exact Riemannian Hessian's T3-T3 term), with ``t3_precompute_inner_product_sweep``.
 """
 import numpy as np
-import typing as typ
+from typing import Annotated, Any, Literal, Optional, Sequence, Tuple, Union
 import math
 
 from t3toolbox.backend.algebra.t3_operations import tt_squash_tails
@@ -28,9 +28,7 @@ import t3toolbox.backend.algebra.tt_orthogonalization as orth
 import t3toolbox.backend.base.linalg as linalg
 import t3toolbox.backend.algebra.ranks as ranks
 from t3toolbox.backend.base.common import *
-from t3toolbox.backend.base.type_patterns import match_types
-from t3toolbox.backend.algebra.algebra_types import T3, T3_WEIGHTS
-from t3toolbox.backend.algebra.algebra_types import T3_LEFT_BOUNDARY, T3_RIGHT_BOUNDARY
+from t3toolbox.backend.base.type_patterns import Spec, match_types
 
 __all__ = [
     't3_add',
@@ -53,17 +51,21 @@ __all__ = [
 
 
 def t3_add(
-        x:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                       #   elm_shapes C+(nx[i], N[i]), C+(rx[i], nx[i], rx[i+1])
-        y:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                       #   elm_shapes C+(ny[i], N[i]), C+(ry[i], ny[i], ry[i+1])
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # tucker_cores: len=d, elm_shape=C+(m[i], N[i]); m[i] = nx[i] + ny[i]
-    typ.Tuple[NDArray, ...],  # tt_cores:     len=d, elm_shape=C+(q[i], m[i], q[i+1]); q[i] = rx[i] + ry[i]
-]:
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(nx[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(rx[i], nx[i], rx[i+1])')],
+        ],
+        y: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(ny[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(ry[i], ny[i], ry[i+1])')],
+        ],
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')],
+]:  # m[i] = nx[i] + ny[i]; q[i] = rx[i] + ry[i]
     """Add Tucker tensor trains x and y, yielding a Tucker tensor train with summed ranks.
     """
-    s = match_types('t3_add', x=(x, T3.renamed(n='nx', r='rx')), y=(y, T3.renamed(n='ny', r='ry')))
+    s = match_types(t3_add, locals())
     C, nx, rx, ny, ry = s['C'], s['nx'], s['rx'], s['ny'], s['ry']
     use_jax = tree_contains_jax((x, y))
     xnp, xmap, _ = get_backend(False, use_jax)
@@ -92,13 +94,15 @@ def t3_add(
 
 
 def t3_sum_stack(
-        x:     typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                          #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
-        axis:  typ.Union[int, typ.Sequence[int], None] = None,           # the axes of C summed over; None sums them all
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # tucker_cores: len=d, elm_shape=S+(m[i], N[i]); S what is kept of C, m[i] = k n[i]
-    typ.Tuple[NDArray, ...],  # tt_cores:     len=d, elm_shape=S+(q[i], m[i], q[i+1]); q[i] = k r[i], k the elements summed
-]:
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],
+        axis: Union[int, Sequence[int], None] = None,  # the axes of C summed over; None sums them all
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='S+(m[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='S+(q[i], m[i], q[i+1])')],
+]:  # S what is kept of C, m[i] = k n[i]; q[i] = k r[i], k the elements summed
     """Sum the dense tensors represented by a stacked Tucker tensor train over stack axes.
 
     This is the genuine tensor sum (summing the represented dense tensors), NOT a corewise sum
@@ -110,7 +114,8 @@ def t3_sum_stack(
     merging) and into the TT ranks (block-diagonally). Closed with ones it is the sum of the tensors
     closed with ones (:doc:`/boundary_legs`); ``tt_squash_tails`` brings its boundary legs back to size 1.
     """
-    stack_shape = match_types('t3_sum_stack', x=(x, T3))['C']
+    s = match_types(t3_sum_stack, locals())
+    stack_shape = s['C']
     tucker_cores, tt_cores = x
 
     use_jax = tree_contains_jax(x)
@@ -123,7 +128,7 @@ def t3_sum_stack(
         summed_axes = list(range(m))
     elif isinstance(axis, np.ndarray):                     # ndarray axis (0-d or 1-d) works too
         summed_axes = [int(a) for a in np.atleast_1d(axis)]
-    elif not isinstance(axis, typ.Sequence):
+    elif not isinstance(axis, Sequence):
         summed_axes = [int(axis)]
     else:
         summed_axes = [int(a) for a in axis]
@@ -167,13 +172,15 @@ def t3_sum_stack(
 
 
 def t3_scale(
-        x:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                       #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
-        s:  typ.Union[float, NDArray],                                # shape=() | shape=C
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # tucker_cores: len=d, elm_shape=C+(n[i], N[i]); the last one times s
-    typ.Tuple[NDArray, ...],  # tt_cores:     len=d, elm_shape=C+(r[i], n[i], r[i+1]); copies
-]:
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],
+        s: Annotated[Union[float, NDArray], Spec(shape='() | C')],
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+]:  # the last Tucker core times s; the TT cores copies
     """Multiply a Tucker tensor train by a number, or each tensor of a stack by its own number.
 
     A number ``s`` (shape ``()``) scales every tensor of the stack. A stack of numbers (shape ``C``) lines up with
@@ -181,7 +188,7 @@ def t3_scale(
     ``t3_to_dense(t3_scale(x, s))`` is ``s[:, None, None, None] * t3_to_dense(x)``, which is not numpy's alignment
     of ``t3_to_dense(x) * s``.
     """
-    p = match_types('t3_scale', x=(x, T3), s=(s, 'shape=() | shape=C'))
+    p = match_types(t3_scale, locals())
     s_C11 = s if p.took['s'] == 'shape=()' else s[..., None, None]  # a stack of numbers, against a core's two axes
     tucker_cores, tt_cores = x
 
@@ -194,11 +201,11 @@ def t3_scale(
 
 
 def _require_legs_agree(
-        who:   str,                                                 # the function, for its refusal
-        s:     'TypeMatch',                                         # its parse
-        a:     typ.Tuple[str, str],                                 # one operand: its argument and its bond family
-        b:     typ.Tuple[str, str],                                 # the other operand, likewise
-        ends:  typ.Sequence[typ.Tuple[str, int, typ.Any]],          # (side, bond, boundary argument) of each end
+        who:   str,                             # the function, for its refusal
+        s:     'TypeMatch',                     # its parse
+        a:     Tuple[str, str],                 # one operand: its argument and its bond family
+        b:     Tuple[str, str],                 # the other operand, likewise
+        ends:  Sequence[Tuple[str, int, Any]],  # (side, bond, boundary argument) of each end
 ) -> None:
     """At each end, ``None`` contracts the leg of ``a`` with the leg of ``b`` and a vector closes both, so the two
     legs need one size (the vector's, if a vector); ``'ones'`` closes each with ones of its own size. On the uniform
@@ -218,26 +225,30 @@ def _require_legs_agree(
 
 
 def t3_inner_product(
-        x:                      typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                                           #   elm_shapes C+(nx[i], N[i]), C+(rx[i], nx[i], rx[i+1])
-        y:                      typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                                           #   elm_shapes C+(ny[i], N[i]), C+(ry[i], ny[i], ry[i+1])
-        use_orthogonalization:  bool = True,                                              # for numerical stability
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(nx[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(rx[i], nx[i], rx[i+1])')],
+        ],
+        y: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(ny[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(ry[i], ny[i], ry[i+1])')],
+        ],
+        use_orthogonalization: bool = True,  # for numerical stability
 
-        left_boundary:          typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (rx[0],) | C+(rx[0],);
-                                                                                           #   None or a vector needs ry[0] = rx[0]
-        right_boundary:         typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (rx[d],) | C+(rx[d],);
-                                                                                           #   None or a vector needs ry[d] = rx[d]
-) -> NDArray:                                                                             # shape=C
+        left_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rx[0],) | C+(rx[0],)')]
+        ] = 'ones',  # None or a vector needs ry[0] = rx[0]
+        right_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rx[d],) | C+(rx[d],)')]
+        ] = 'ones',  # None or a vector needs ry[d] = rx[d]
+) -> Annotated[NDArray, Spec(shape='C')]:
     """Hilbert-Schmidt inner product of the tensors of two Tucker tensor trains.
 
     ``'ones'`` closes each operand's leg with ones of its own size; an array closes both operands' legs
     with it (their sizes must both equal its length); ``None`` contracts the leg between the operands
     (their sizes must agree). See :doc:`/boundary_legs`.
     """
-    s = match_types('t3_inner_product', x=(x, T3.renamed(n='nx', r='rx')), y=(y, T3.renamed(n='ny', r='ry')),
-                    left_boundary=(left_boundary, "'ones' | None | (rx[0],) | C+(rx[0],)"),
-                    right_boundary=(right_boundary, "'ones' | None | (rx[d],) | C+(rx[d],)"))
+    s = match_types(t3_inner_product, locals())
     _require_legs_agree('t3_inner_product', s, ('x', 'rx'), ('y', 'ry'),
                         (('left', 0, left_boundary), ('right', s['d'], right_boundary)))
     use_jax = tree_contains_jax((x, y, left_boundary, right_boundary))
@@ -268,20 +279,21 @@ def t3_inner_product(
 
 
 def t3_norm(
-        x:                      typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                                           #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
-        use_orthogonalization:  bool = True,                                              # for numerical stability
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],
+        use_orthogonalization: bool = True,  # for numerical stability
 
-        left_boundary:          typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (r[0],) | C+(r[0],)
-        right_boundary:         typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (r[d],) | C+(r[d],)
-) -> NDArray:                                                                             # shape=C
+        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
+        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
+) -> Annotated[NDArray, Spec(shape='C')]:
     """Hilbert-Schmidt (Frobenius) norm of the tensor of a Tucker tensor train.
 
     A closed end is first contracted with its vector; with an open end (``None``) it is the norm of the
     tensor with that leg as an axis. See :doc:`/boundary_legs`.
     """
-    match_types('t3_norm', x=(x, T3), left_boundary=(left_boundary, T3_LEFT_BOUNDARY),
-                right_boundary=(right_boundary, T3_RIGHT_BOUNDARY))
+    match_types(t3_norm, locals())
     use_jax = tree_contains_jax((x, left_boundary, right_boundary))
     xnp, _, _ = get_backend(False, use_jax)
 
@@ -298,20 +310,24 @@ def t3_norm(
 
 
 def t3_mult(
-        x:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                       #   elm_shapes C+(nx[i], N[i]), C+(rx[i], nx[i], rx[i+1])
-        y:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                       #   elm_shapes C+(ny[i], N[i]), C+(ry[i], ny[i], ry[i+1])
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # tucker_cores: len=d, elm_shape=C+(m[i], N[i]); m[i] = nx[i] ny[i]
-    typ.Tuple[NDArray, ...],  # tt_cores:     len=d, elm_shape=C+(q[i], m[i], q[i+1]); q[i] = rx[i] ry[i]
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(nx[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(rx[i], nx[i], rx[i+1])')],
+        ],
+        y: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(ny[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(ry[i], ny[i], ry[i+1])')],
+        ],
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])')],          # m[i] = nx[i] ny[i]
+    Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')],  # q[i] = rx[i] ry[i]
 ]:
     """Pointwise multiply Tucker tensor trains x and y, yielding a Tucker tensor train with multiplied ranks.
 
     This is the conventional "dumb" algorithm which does not do intermediate rank truncation.
     Ideally, we should also implement the newer "TTM" algorithm at some point.
     """
-    s = match_types('t3_mult', x=(x, T3.renamed(n='nx', r='rx')), y=(y, T3.renamed(n='ny', r='ry')))
+    s = match_types(t3_mult, locals())
     d, C, N, nx, rx, ny, ry = s['d'], s['C'], s['N'], s['nx'], s['rx'], s['ny'], s['ry']
     use_jax = tree_contains_jax((x, y))
     xnp, xmap, _ = get_backend(False, use_jax)
@@ -329,19 +345,23 @@ def t3_mult(
 
 
 def t3m_form_then_round(
-        x:                 typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                                      #   elm_shapes C+(nx[i], N[i]), C+(rx[i], nx[i], rx[i+1])
-        y:                 typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                                      #   elm_shapes C+(ny[i], N[i]), C+(ry[i], ny[i], ry[i+1])
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(nx[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(rx[i], nx[i], rx[i+1])')],
+        ],
+        y: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(ny[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(ry[i], ny[i], ry[i+1])')],
+        ],
 
-        max_tucker_ranks:  typ.Union[int, typ.Sequence[int], None] = None,          # None | an int | d of them, each an int or None
-        max_tt_ranks:      typ.Union[int, typ.Sequence[int], None] = None,          # None | an int | d+1 of them, each an int or None
+        max_tucker_ranks:  Union[None, int, Annotated[Sequence[Optional[int]], Spec(len='d')]] = None,
+        max_tt_ranks:      Union[None, int, Annotated[Sequence[Optional[int]], Spec(len='d+1')]] = None,
 
-        rtol:              typ.Optional[float] = None,                              # tail tolerance, as in truncated_svd; requires C = ()
-        atol:              typ.Optional[float] = None,                              # tail tolerance, as in truncated_svd; requires C = ()
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # tucker_cores: len=d, elm_shape=C+(m[i], N[i])
-    typ.Tuple[NDArray, ...],  # tt_cores:     len=d, elm_shape=C+(q[i], m[i], q[i+1])
+        rtol:  Optional[float] = None,  # tail tolerance, as in truncated_svd; requires C = ()
+        atol:  Optional[float] = None,  # tail tolerance, as in truncated_svd; requires C = ()
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')],
 ]:
     '''Elementwise product ``x ⊙ y`` -- method (a): form the full product, then round.
 
@@ -351,7 +371,7 @@ def t3m_form_then_round(
     whole product -- see ``docs/ttm_t3m_ht_note.tex`` for the cost trade-off vs the fused / swap methods.
     Stack-aware with max-rank truncation; ``rtol``/``atol`` require unstacked.
     '''
-    match_types('t3m_form_then_round', x=(x, T3.renamed(n='nx', r='rx')), y=(y, T3.renamed(n='ny', r='ry')))
+    match_types(t3m_form_then_round, locals())
     product = t3_mult(x, y)
     if max_tucker_ranks is None and max_tt_ranks is None and rtol is None and atol is None:
         return product
@@ -361,19 +381,23 @@ def t3m_form_then_round(
 
 
 def t3m_inplace_fused(
-        x:                 typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                                      #   elm_shapes C+(nx[i], N[i]), C+(rx[i], nx[i], rx[i+1])
-        y:                 typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                                      #   elm_shapes C+(ny[i], N[i]), C+(ry[i], ny[i], ry[i+1])
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(nx[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(rx[i], nx[i], rx[i+1])')],
+        ],
+        y: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(ny[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(ry[i], ny[i], ry[i+1])')],
+        ],
 
-        max_tucker_ranks:  typ.Union[int, typ.Sequence[int], None] = None,          # None | an int | d of them, each an int or None
-        max_tt_ranks:      typ.Union[int, typ.Sequence[int], None] = None,          # None | an int | d+1 of them, each an int or None
+        max_tucker_ranks:  Union[None, int, Annotated[Sequence[Optional[int]], Spec(len='d')]] = None,
+        max_tt_ranks:      Union[None, int, Annotated[Sequence[Optional[int]], Spec(len='d+1')]] = None,
 
-        rtol:              typ.Optional[float] = None,                              # tail tolerance, as in truncated_svd; requires C = ()
-        atol:              typ.Optional[float] = None,                              # tail tolerance, as in truncated_svd; requires C = ()
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # tucker_cores: len=d, elm_shape=C+(m[i], N[i])
-    typ.Tuple[NDArray, ...],  # tt_cores:     len=d, elm_shape=C+(q[i], m[i], q[i+1])
+        rtol:  Optional[float] = None,  # tail tolerance, as in truncated_svd; requires C = ()
+        atol:  Optional[float] = None,  # tail tolerance, as in truncated_svd; requires C = ()
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')],
 ]:
     '''Elementwise product ``x ⊙ y`` -- method (b): a fused left-to-right sweep that truncates as it
     goes, never materializing the full product (the workhorse; see ``docs/ttm_t3m_ht_note.tex``).
@@ -386,7 +410,7 @@ def t3m_inplace_fused(
     right-canonical. ``O(d·r⁴)``, memory ``O(r̃·n²·r²)`` (one site). Stack-aware with max-rank
     truncation; ``rtol``/``atol`` require unstacked. No truncation requested -> the exact full product.
     '''
-    s = match_types('t3m_inplace_fused', x=(x, T3.renamed(n='nx', r='rx')), y=(y, T3.renamed(n='ny', r='ry')))
+    s = match_types(t3m_inplace_fused, locals())
     if max_tucker_ranks is None and max_tt_ranks is None and rtol is None and atol is None:
         return t3_mult(x, y)
 
@@ -456,9 +480,9 @@ def t3m_inplace_fused(
 
 
 def _t3m_swap_pair(
-        eL,                     # the left element of the chain, [G, B, mode]: a TT core, its Tucker core, its mode
-        eR,                     # the right element, likewise; its TT core's left bond is eL's right bond
-        push:       str,        # 'left'|'right' -- which side the orthogonality center lands on
+        eL,         # the left element of the chain, [G, B, mode]: a TT core, its Tucker core, its mode
+        eR,         # the right element, likewise; its TT core's left bond is eL's right bond
+        push: str,  # 'left'|'right' -- which side the orthogonality center lands on
         max_rank,
         rtol,
         atol,
@@ -492,8 +516,8 @@ def _t3m_swap_pair(
 
 
 def _t3m_contract_pair(
-        eL,                     # a_i, [G, B, mode]: a TT core, its Tucker core, its mode
-        eR,                     # b_i, likewise, at the same mode; its TT core's left bond is eL's right bond
+        eL,  # a_i, [G, B, mode]: a TT core, its Tucker core, its mode
+        eR,  # b_i, likewise, at the same mode; its TT core's left bond is eL's right bond
         max_tucker_rank,
         rtol,
         atol,
@@ -531,9 +555,9 @@ def _t3m_contract_pair(
 
 
 def _t3m_move_center(
-        chain,                  # list of [G, B, mode]
-        frm:    int,
-        to:     int,
+        chain,  # list of [G, B, mode]
+        frm:  int,
+        to:   int,
 ) -> int:
     '''Move the orthogonality center from index ``frm`` to ``to`` with no truncation.
 
@@ -553,21 +577,25 @@ def _t3m_move_center(
 
 
 def t3m_swap(
-        x:                 typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                                      #   elm_shapes C+(nx[i], N[i]), C+(rx[i], nx[i], rx[i+1])
-        y:                 typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                                      #   elm_shapes C+(ny[i], N[i]), C+(ry[i], ny[i], ry[i+1])
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(nx[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(rx[i], nx[i], rx[i+1])')],
+        ],
+        y: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(ny[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(ry[i], ny[i], ry[i+1])')],
+        ],
 
-        max_tucker_ranks:  typ.Union[int, typ.Sequence[int], None] = None,          # None | an int | d of them, each an int or None
-        max_tt_ranks:      typ.Union[int, typ.Sequence[int], None] = None,          # None | an int | d+1 of them, each an int or None
+        max_tucker_ranks:  Union[None, int, Annotated[Sequence[Optional[int]], Spec(len='d')]] = None,
+        max_tt_ranks:      Union[None, int, Annotated[Sequence[Optional[int]], Spec(len='d+1')]] = None,
 
-        rtol:              typ.Optional[float] = None,                              # tail tolerance, as in truncated_svd; requires C = ()
-        atol:              typ.Optional[float] = None,                              # tail tolerance, as in truncated_svd; requires C = ()
+        rtol:  Optional[float] = None,  # tail tolerance, as in truncated_svd; requires C = ()
+        atol:  Optional[float] = None,  # tail tolerance, as in truncated_svd; requires C = ()
 
-        oversample:        float = 1,                                               # >= 1; the relaxation of the in-process caps and tolerances
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # tucker_cores: len=d, elm_shape=C+(m[i], N[i])
-    typ.Tuple[NDArray, ...],  # tt_cores:     len=d, elm_shape=C+(q[i], m[i], q[i+1])
+        oversample: float = 1,  # >= 1; the relaxation of the in-process caps and tolerances
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')],
 ]:
     '''Elementwise product ``x ⊙ y`` -- method (c): the swap-based TTM generalization, for
     ``r ≫ d`` (huge TT bonds, few modes); ``O(d²·r³)`` compute, ``O(r̃²)`` memory.
@@ -591,7 +619,7 @@ def t3m_swap(
     bonds). Stack-aware with max-rank truncation; ``rtol``/``atol`` require unstacked. No
     truncation requested -> the exact full product.
     '''
-    s = match_types('t3m_swap', x=(x, T3.renamed(n='nx', r='rx')), y=(y, T3.renamed(n='ny', r='ry')))
+    s = match_types(t3m_swap, locals())
     if max_tucker_ranks is None and max_tt_ranks is None and rtol is None and atol is None:
         return t3_mult(x, y)
     if oversample < 1:
@@ -651,12 +679,14 @@ def t3m_swap(
 
 
 def t3_plus_scalar(
-        x:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                       #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
-        s:  typ.Union[float, NDArray],                                # shape=() | shape=C
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # tucker_cores: len=d, elm_shape=C+(m[i], N[i]); m[i] = n[i] + 1
-    typ.Tuple[NDArray, ...],  # tt_cores:     len=d, elm_shape=C+(q[i], m[i], q[i+1]); q[i] = r[i] + 1
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],
+        s: Annotated[Union[float, NDArray], Spec(shape='() | C')],
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])')],          # m[i] = n[i] + 1
+    Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')],  # q[i] = r[i] + 1
 ]:
     """Add a number to every entry of a Tucker tensor train, or to each tensor of a stack its own number.
 
@@ -664,7 +694,7 @@ def t3_plus_scalar(
     with the stack axes, as in :py:func:`t3_scale`: for one stack axis and three modes,
     ``t3_to_dense(t3_plus_scalar(x, s))`` is ``t3_to_dense(x) + s[:, None, None, None]``.
     """
-    p = match_types('t3_plus_scalar', x=(x, T3), s=(s, 'shape=() | shape=C'))
+    p = match_types(t3_plus_scalar, locals())
     use_jax = tree_contains_jax(x)
 
     y0 = t3_constructors.t3_ones(p['N'], p['C'], use_jax=use_jax)
@@ -673,24 +703,12 @@ def t3_plus_scalar(
     return xs
 
 
-
-
-
-
-
-
-
-
-# The weights of a T3, with a stack S of their own: the T3's stack C, or () for one set of weights for the whole stack.
-_T3_WEIGHTS_ON_S = T3_WEIGHTS.renamed(C='S')
-
-
 def _require_weights_stack(
-        who:      str,                  # the function, for its refusal
-        weights:  str,                  # the weights' argument
-        x:        str,                  # the T3's argument
-        S:        typ.Tuple[int, ...],  # value=S: the weights' stack
-        C:        typ.Tuple[int, ...],  # value=C: the T3's stack
+        who:      str,                                          # the function, for its refusal
+        weights:  str,                                          # the weights' argument
+        x:        str,                                          # the T3's argument
+        S:        Annotated[Tuple[int, ...], Spec(value='S')],  # the weights' stack
+        C:        Annotated[Tuple[int, ...], Spec(value='C')],  # the T3's stack
 ) -> None:
     """Weights have their T3's stack, or none (one set of weights for the whole stack), as
     :py:func:`~t3toolbox.backend.algebra.t3_operations.t3_absorb_weights` takes them."""
@@ -700,37 +718,46 @@ def _require_weights_stack(
 
 
 def t3_weighted_norm(
-        x0:                     typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                                           #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
-        weights:                typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_weights, tt_weights), lens d, d+1,
-                                                                                           #   elm_shapes S+(n[i],), S+(r[i],); S is C or ()
-        use_orthogonalization:  bool = True,                                              # for numerical stability
-) -> NDArray:                                                                             # shape=C
+        x0: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],
+        weights: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_weights', len='d', elm_shape='S+(n[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='tt_weights',     len='d+1', elm_shape='S+(r[i],)')],
+        ],  # S is C or ()
+        use_orthogonalization: bool = True,  # for numerical stability
+) -> Annotated[NDArray, Spec(shape='C')]:
     """Weighted Hilbert-Schmidt norm of a Tucker tensor train: ``t3_norm(absorb(x0, weights))`` -- the norm
     of the fully-weighted network. The plain norm squares the inserted diagonals (so ``diag(1/sigma)``
     penalises by ``1/sigma^2``)."""
-    s = match_types('t3_weighted_norm', x0=(x0, T3), weights=(weights, _T3_WEIGHTS_ON_S))
+    s = match_types(t3_weighted_norm, locals())
     _require_weights_stack('t3_weighted_norm', 'weights', 'x0', s['S'], s['C'])
     return t3_norm(t3_ops.t3_absorb_weights(x0, weights), use_orthogonalization=use_orthogonalization)
 
 
 def t3_weighted_inner(
-        x0_A:                   typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                                           #   elm_shapes C+(nA[i], N[i]), C+(rA[i], nA[i], rA[i+1])
-        weights_A:              typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_weights, tt_weights), lens d, d+1,
-                                                                                           #   elm_shapes SA+(nA[i],), SA+(rA[i],); SA is C or ()
-        x0_B:                   typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                                           #   elm_shapes C+(nB[i], N[i]), C+(rB[i], nB[i], rB[i+1])
-        weights_B:              typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_weights, tt_weights), lens d, d+1,
-                                                                                           #   elm_shapes SB+(nB[i],), SB+(rB[i],); SB is C or ()
-        use_orthogonalization:  bool = True,                                              # for numerical stability
-) -> NDArray:                                                                             # shape=C
+        x0_A: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(nA[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(rA[i], nA[i], rA[i+1])')],
+        ],
+        weights_A: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_weights', len='d', elm_shape='SA+(nA[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='tt_weights',     len='d+1', elm_shape='SA+(rA[i],)')],
+        ],  # SA is C or ()
+        x0_B: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(nB[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(rB[i], nB[i], rB[i+1])')],
+        ],
+        weights_B: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_weights', len='d', elm_shape='SB+(nB[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='tt_weights',     len='d+1', elm_shape='SB+(rB[i],)')],
+        ],  # SB is C or ()
+        use_orthogonalization: bool = True,  # for numerical stability
+) -> Annotated[NDArray, Spec(shape='C')]:
     """Weighted Hilbert-Schmidt inner product ``<absorb(A), absorb(B)>`` of two weighted Tucker tensor
     trains. A and B must share physical shape (same ambient space); ranks/weights may differ."""
-    s = match_types('t3_weighted_inner', x0_A=(x0_A, T3.renamed(n='nA', r='rA')),
-                    weights_A=(weights_A, T3_WEIGHTS.renamed(n='nA', r='rA', C='SA')),
-                    x0_B=(x0_B, T3.renamed(n='nB', r='rB')),
-                    weights_B=(weights_B, T3_WEIGHTS.renamed(n='nB', r='rB', C='SB')))
+    s = match_types(t3_weighted_inner, locals())
     _require_weights_stack('t3_weighted_inner', 'weights_A', 'x0_A', s['SA'], s['C'])
     _require_weights_stack('t3_weighted_inner', 'weights_B', 'x0_B', s['SB'], s['C'])
     return t3_inner_product(t3_ops.t3_absorb_weights(x0_A, weights_A),
@@ -742,19 +769,11 @@ def t3_weighted_inner(
 # The inner product <z, Phi(theta)> as a function of the cores: its gradient and Hessian
 # (the T3-T3 term of the exact Riemannian Hessian)
 # --------------------------------------------------------------------------------------------------
-# The operands of <z, Phi(theta)> and its derivatives, in either form: z, the point theta, the directions, the sweep.
-_Z = 'ragged or uniform, (tucker_cores, tt_cores), each len=d, elm_shapes C+(nZ[i], N[i]), C+(rZ[i], nZ[i], rZ[i+1])'
-_Z_ON_KC = ('ragged or uniform, (tucker_cores, tt_cores), each len=d, elm_shapes K+C+(nZ[i], N[i]), '
-            'K+C+(rZ[i], nZ[i], rZ[i+1])')
-_THETA = 'ragged or uniform, (tucker_cores, tt_cores), each len=d, elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])'
-_DIRECTIONS = 'ragged or uniform, (dB, dG), each len=d, elm_shapes K+C+(n[i], N[i]), K+C+(r[i], n[i], r[i+1])'
-_SWEEP = ('ragged or uniform, (zB, G2, ZL, ZR, env), each len=d, elm_shapes C+(nZ[i], n[i]), C+(rZ[i], n[i], rZ[i+1]), '
-          'C+(rZ[i], r[i]), C+(rZ[i+1], r[i+1]), C+(r[i], nZ[i], r[i+1])')
 
 
 def _inner_product_rebasis_step(
-        x: typ.Tuple[NDArray, NDArray, NDArray],   # at one mode: z's TT core and Tucker core, the frame's down core
-) -> typ.Tuple[NDArray]:                           # z's TT core in the down core's basis, alone in a tuple
+        x: Tuple[NDArray, NDArray, NDArray],  # at one mode: z's TT core and Tucker core, the frame's down core
+) -> Tuple[NDArray]:  # z's TT core in the down core's basis, alone in a tuple
     """Re-express one TT core of ``z`` in the frame's down-Tucker basis, for
     :py:func:`_inner_product_frame_transpose`. Closure-free map body --
     ``docs/contributor/scan_body_principles.md``."""
@@ -766,9 +785,9 @@ def _inner_product_rebasis_step(
 
 
 def _inner_product_coordinates_step(
-        x: typ.Tuple[NDArray, NDArray, NDArray,
-                     NDArray, NDArray, NDArray],   # at one mode: ZL, ZR, z's TT and Tucker cores, the frame's U, D
-) -> typ.Tuple[
+        x: Tuple[NDArray, NDArray, NDArray, NDArray, NDArray, NDArray],  # at one mode: ZL, ZR, z's TT and Tucker cores, the
+                                                                         #   frame's U, D
+) -> Tuple[
     NDArray,  # H, the TT coordinate at that mode, not gauged
     NDArray,  # V, the Tucker coordinate at that mode, not gauged
 ]:
@@ -785,21 +804,25 @@ def _inner_product_coordinates_step(
 
 
 def _inner_product_frame_transpose(
-        frame:           typ.Union[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray], typ.Sequence[NDArray], typ.Sequence[NDArray]],
-                                   typ.Tuple[NDArray, NDArray, NDArray, NDArray]],  # ragged or uniform, (down, up, left, right), each len=d,
-                                                                                    #   elm_shapes C+(nD[i], N[i]), C+(rL[i], nU[i], rR[i+1]),
-                                                                                    #   C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])
-        z:               typ.Union[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],
-                                   typ.Tuple[NDArray, NDArray]],                    # ragged or uniform, (tucker_cores, tt_cores), each len=d,
-                                                                                    #   elm_shapes stack+(nZ[i], N[i]), stack+(rZ[i], nZ[i], rZ[i+1]);
-                                                                                    #   stack is K+C, or none: one z for every frame
-        left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',    # 'ones' | None | (rL[0],) | C+(rL[0],);
-                                                                                    #   None or a vector needs rZ[0] = rL[0]
-        right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',    # 'ones' | None | (rR[d],) | C+(rR[d],);
-                                                                                    #   None or a vector needs rZ[d] = rR[d]
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # V: len=d, elm_shape=K+C+(nU[i], N[i]); not gauged
-    typ.Tuple[NDArray, ...],  # H: len=d, elm_shape=K+C+(rL[i], nD[i], rR[i+1]); not gauged
+        frame: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+            Annotated[RaggedOrUniform, Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+            Annotated[RaggedOrUniform, Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+        ],
+        z: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='stack+(nZ[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='stack+(rZ[i], nZ[i], rZ[i+1])')],
+        ],  # stack is K+C, or none: one z for every frame
+        left_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],)')]
+        ] = 'ones',  # None or a vector needs rZ[0] = rL[0]
+        right_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],)')]
+        ] = 'ones',  # None or a vector needs rZ[d] = rR[d]
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='V', len='d', elm_shape='K+C+(nU[i], N[i])')],            # not gauged
+    Annotated[Tuple[NDArray, ...], Spec(name='H', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],  # not gauged
 ]:
     """The frame transpose of the inner product with ``z``: ``E^T z``, the coordinates of ``<z, term>``
     against every single-core-replacement term of the frame (``E`` maps coordinates to the tangent sum).
@@ -840,20 +863,24 @@ def _inner_product_frame_transpose(
 
 
 def t3_inner_product_corewise_transpose(
-        z:               typ.Union[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],
-                                   typ.Tuple[NDArray, NDArray]],                   # ragged or uniform, (tucker_cores, tt_cores), each len=d,
-                                                                                    #   elm_shapes K+C+(nZ[i], N[i]), K+C+(rZ[i], nZ[i], rZ[i+1])
-        core_pair:       typ.Union[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],
-                                   typ.Tuple[NDArray, NDArray]],                   # ragged or uniform, (tucker_cores, tt_cores), each len=d,
-                                                                                    #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
+        z: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='K+C+(nZ[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='K+C+(rZ[i], nZ[i], rZ[i+1])')],
+        ],
+        core_pair: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],
 
-        left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (r[0],) | C+(r[0],);
-                                                                                    #   None or a vector needs rZ[0] = r[0]
-        right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (r[d],) | C+(r[d],);
-                                                                                    #   None or a vector needs rZ[d] = r[d]
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # the Tucker gradients: len=d, elm_shape=K+C+(n[i], N[i])
-    typ.Tuple[NDArray, ...],  # the TT gradients:     len=d, elm_shape=K+C+(r[i], n[i], r[i+1])
+        left_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]
+        ] = 'ones',  # None or a vector needs rZ[0] = r[0]
+        right_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]
+        ] = 'ones',  # None or a vector needs rZ[d] = r[d]
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='the Tucker gradients', len='d', elm_shape='K+C+(n[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='the TT gradients',     len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
 ]:
     """The gradient of ``theta -> <z, Phi(theta)>`` with respect to the raw cores ``theta = core_pair``.
 
@@ -884,8 +911,7 @@ def t3_inner_product_corewise_transpose(
     >>> print(bool(np.isclose(cw.corewise_dot(grad, theta), 6 * t3la.t3_inner_product(z, theta))))
     True
     """
-    s = match_types('t3_inner_product_corewise_transpose', z=(z, _Z_ON_KC), core_pair=(core_pair, _THETA),
-                    left_boundary=(left_boundary, T3_LEFT_BOUNDARY), right_boundary=(right_boundary, T3_RIGHT_BOUNDARY))
+    s = match_types(t3_inner_product_corewise_transpose, locals())
     _require_legs_agree('t3_inner_product_corewise_transpose', s, ('z', 'rZ'), ('core_pair', 'r'),
                         (('left', 0, left_boundary), ('right', s['d'], right_boundary)))
     return _inner_product_frame_transpose(fv_conversions.t3_corewise_frame(core_pair), z,
@@ -893,23 +919,27 @@ def t3_inner_product_corewise_transpose(
 
 
 def t3_precompute_inner_product_sweep(
-        z:               typ.Union[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],
-                                   typ.Tuple[NDArray, NDArray]],                   # ragged or uniform, (tucker_cores, tt_cores), each len=d,
-                                                                                    #   elm_shapes C+(nZ[i], N[i]), C+(rZ[i], nZ[i], rZ[i+1])
-        core_pair:       typ.Union[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],
-                                   typ.Tuple[NDArray, NDArray]],                   # ragged or uniform, (tucker_cores, tt_cores), each len=d,
-                                                                                    #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
+        z: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(nZ[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(rZ[i], nZ[i], rZ[i+1])')],
+        ],
+        core_pair: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],
 
-        left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (r[0],) | C+(r[0],);
-                                                                                    #   None or a vector needs rZ[0] = r[0]
-        right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (r[d],) | C+(r[d],);
-                                                                                    #   None or a vector needs rZ[d] = r[d]
-) -> typ.Tuple[
-    typ.Union[typ.Tuple[NDArray, ...], NDArray],  # zB:  ragged or uniform, len=d, elm_shape=C+(nZ[i], n[i]); z's Tucker cores against theta's
-    typ.Union[typ.Tuple[NDArray, ...], NDArray],  # G2:  ragged or uniform, len=d, elm_shape=C+(rZ[i], n[i], rZ[i+1]); z's TT cores in theta's basis
-    typ.Union[typ.Tuple[NDArray, ...], NDArray],  # ZL:  ragged or uniform, len=d, elm_shape=C+(rZ[i], r[i]); left environments
-    typ.Union[typ.Tuple[NDArray, ...], NDArray],  # ZR:  ragged or uniform, len=d, elm_shape=C+(rZ[i+1], r[i+1]); right environments
-    typ.Union[typ.Tuple[NDArray, ...], NDArray],  # env: ragged or uniform, len=d, elm_shape=C+(r[i], nZ[i], r[i+1]); one-hole environments
+        left_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]
+        ] = 'ones',  # None or a vector needs rZ[0] = r[0]
+        right_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]
+        ] = 'ones',  # None or a vector needs rZ[d] = r[d]
+) -> Tuple[
+    Annotated[RaggedOrUniform, Spec(name='zB',  len='d', elm_shape='C+(nZ[i], n[i])')],           # z's Tucker cores against theta's
+    Annotated[RaggedOrUniform, Spec(name='G2',  len='d', elm_shape='C+(rZ[i], n[i], rZ[i+1])')],  # z's TT cores in theta's basis
+    Annotated[RaggedOrUniform, Spec(name='ZL',  len='d', elm_shape='C+(rZ[i], r[i])')],           # left environments
+    Annotated[RaggedOrUniform, Spec(name='ZR',  len='d', elm_shape='C+(rZ[i+1], r[i+1])')],       # right environments
+    Annotated[RaggedOrUniform, Spec(name='env', len='d', elm_shape='C+(r[i], nZ[i], r[i+1])')],   # one-hole environments
 ]:
     """The ``(z, theta)``-dependent part of :py:func:`t3_inner_product_corewise_hessian`, computed once.
 
@@ -928,8 +958,7 @@ def t3_precompute_inner_product_sweep(
     contract: a uniform caller masks ``z`` and ``theta`` first
     (:py:func:`~t3toolbox.backend.algebra.ut3_linalg.ut3_precompute_inner_product_sweep`).
     """
-    s = match_types('t3_precompute_inner_product_sweep', z=(z, _Z), core_pair=(core_pair, _THETA),
-                    left_boundary=(left_boundary, T3_LEFT_BOUNDARY), right_boundary=(right_boundary, T3_RIGHT_BOUNDARY))
+    s = match_types(t3_precompute_inner_product_sweep, locals())
     _require_legs_agree('t3_precompute_inner_product_sweep', s, ('z', 'rZ'), ('core_pair', 'r'),
                         (('left', 0, left_boundary), ('right', s['d'], right_boundary)))
     z_tucker, z_tt = z
@@ -956,23 +985,28 @@ def t3_precompute_inner_product_sweep(
 
 
 def t3_inner_product_corewise_hessian(
-        z:                typ.Union[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],
-                                    typ.Tuple[NDArray, NDArray]],                    # ragged or uniform, (tucker_cores, tt_cores), each len=d,
-                                                                                     #   elm_shapes C+(nZ[i], N[i]), C+(rZ[i], nZ[i], rZ[i+1])
-        core_pair:        typ.Union[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],
-                                    typ.Tuple[NDArray, NDArray]],                    # ragged or uniform, (tucker_cores, tt_cores), each len=d,
-                                                                                     #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
-        core_directions:  typ.Union[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],
-                                    typ.Tuple[NDArray, NDArray]],                    # ragged or uniform, (dB, dG), each len=d,
-                                                                                     #   elm_shapes K+C+(n[i], N[i]), K+C+(r[i], n[i], r[i+1])
+        z: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(nZ[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(rZ[i], nZ[i], rZ[i+1])')],
+        ],
+        core_pair: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],
+        core_directions: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='dB', len='d', elm_shape='K+C+(n[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='dG', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
+        ],
 
-        left_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',    # 'ones' | None | (r[0],) | C+(r[0],);
-                                                                                     #   None or a vector needs rZ[0] = r[0]
-        right_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',    # 'ones' | None | (r[d],) | C+(r[d],);
-                                                                                     #   None or a vector needs rZ[d] = r[d]
-) -> typ.Tuple[
-    typ.Union[typ.Tuple[NDArray, ...], NDArray],  # Tucker block of K_z theta_hat: ragged or uniform, len=d, elm_shape=K+C+(n[i], N[i])
-    typ.Union[typ.Tuple[NDArray, ...], NDArray],  # TT block of K_z theta_hat:     ragged or uniform, len=d, elm_shape=K+C+(r[i], n[i], r[i+1])
+        left_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]
+        ] = 'ones',  # None or a vector needs rZ[0] = r[0]
+        right_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]
+        ] = 'ones',  # None or a vector needs rZ[d] = r[d]
+) -> Tuple[
+    Annotated[RaggedOrUniform, Spec(len='d', elm_shape='K+C+(n[i], N[i])')],          # Tucker block of K_z theta_hat
+    Annotated[RaggedOrUniform, Spec(len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],  # TT block of K_z theta_hat
 ]:
     """The core-coordinate Hessian of ``theta -> <z, Phi(theta)>`` applied to ``theta_hat``:
 
@@ -1021,9 +1055,7 @@ def t3_inner_product_corewise_hessian(
     >>> print(bool(np.isclose(cw.corewise_dot(b, Ka), cw.corewise_dot(a, Kb))))
     True
     """
-    s = match_types('t3_inner_product_corewise_hessian', z=(z, _Z), core_pair=(core_pair, _THETA),
-                    core_directions=(core_directions, _DIRECTIONS), left_boundary=(left_boundary, T3_LEFT_BOUNDARY),
-                    right_boundary=(right_boundary, T3_RIGHT_BOUNDARY))
+    s = match_types(t3_inner_product_corewise_hessian, locals())
     _require_legs_agree('t3_inner_product_corewise_hessian', s, ('z', 'rZ'), ('core_pair', 'r'),
                         (('left', 0, left_boundary), ('right', s['d'], right_boundary)))
     sweep = t3_precompute_inner_product_sweep(z, core_pair, left_boundary, right_boundary)
@@ -1031,23 +1063,28 @@ def t3_inner_product_corewise_hessian(
 
 
 def t3_inner_product_corewise_hessian_from_sweep(
-        z:                typ.Union[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],
-                                    typ.Tuple[NDArray, NDArray]],                             # ragged or uniform, (tucker_cores, tt_cores), each len=d,
-                                                                                              #   elm_shapes C+(nZ[i], N[i]), C+(rZ[i], nZ[i], rZ[i+1])
-        core_pair:        typ.Union[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],
-                                    typ.Tuple[NDArray, NDArray]],                             # ragged or uniform, (tucker_cores, tt_cores), each len=d,
-                                                                                              #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
-        core_directions:  typ.Union[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],
-                                    typ.Tuple[NDArray, NDArray]],                             # ragged or uniform, (dB, dG), each len=d,
-                                                                                              #   elm_shapes K+C+(n[i], N[i]), K+C+(r[i], n[i], r[i+1])
-        sweep:            typ.Union[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray], typ.Sequence[NDArray],
-                                              typ.Sequence[NDArray], typ.Sequence[NDArray]],
-                                    typ.Tuple[NDArray, NDArray, NDArray, NDArray, NDArray]],  # ragged or uniform, (zB, G2, ZL, ZR, env), each len=d,
-                                                                                              #   elm_shapes C+(nZ[i], n[i]), C+(rZ[i], n[i], rZ[i+1]), C+(rZ[i], r[i]),
-                                                                                              #   C+(rZ[i+1], r[i+1]), C+(r[i], nZ[i], r[i+1])
-) -> typ.Tuple[
-    typ.Union[typ.Tuple[NDArray, ...], NDArray],  # Tucker block of K_z theta_hat: ragged or uniform, len=d, elm_shape=K+C+(n[i], N[i])
-    typ.Union[typ.Tuple[NDArray, ...], NDArray],  # TT block of K_z theta_hat:     ragged or uniform, len=d, elm_shape=K+C+(r[i], n[i], r[i+1])
+        z: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(nZ[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(rZ[i], nZ[i], rZ[i+1])')],
+        ],
+        core_pair: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],
+        core_directions: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='dB', len='d', elm_shape='K+C+(n[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='dG', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
+        ],
+        sweep: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='zB',  len='d', elm_shape='C+(nZ[i], n[i])')],
+            Annotated[RaggedOrUniform, Spec(name='G2',  len='d', elm_shape='C+(rZ[i], n[i], rZ[i+1])')],
+            Annotated[RaggedOrUniform, Spec(name='ZL',  len='d', elm_shape='C+(rZ[i], r[i])')],
+            Annotated[RaggedOrUniform, Spec(name='ZR',  len='d', elm_shape='C+(rZ[i+1], r[i+1])')],
+            Annotated[RaggedOrUniform, Spec(name='env', len='d', elm_shape='C+(r[i], nZ[i], r[i+1])')],
+        ],
+) -> Tuple[
+    Annotated[RaggedOrUniform, Spec(len='d', elm_shape='K+C+(n[i], N[i])')],          # Tucker block of K_z theta_hat
+    Annotated[RaggedOrUniform, Spec(len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],  # TT block of K_z theta_hat
 ]:
     """:py:func:`t3_inner_product_corewise_hessian` with the ``(z, theta)`` sweep precomputed
     (:py:func:`t3_precompute_inner_product_sweep`): only the direction-dependent (dotted) terms run here.
@@ -1063,8 +1100,7 @@ def t3_inner_product_corewise_hessian_from_sweep(
     slots, so a uniform caller masks ``z``, ``theta`` AND ``theta_hat`` first and re-masks the output
     (:py:func:`~t3toolbox.backend.algebra.ut3_linalg.ut3_inner_product_corewise_hessian_from_sweep`).
     """
-    s = match_types('t3_inner_product_corewise_hessian_from_sweep', z=(z, _Z), core_pair=(core_pair, _THETA),
-                    core_directions=(core_directions, _DIRECTIONS), sweep=(sweep, _SWEEP))
+    s = match_types(t3_inner_product_corewise_hessian_from_sweep, locals())
     zB, G2, ZL, ZR, env = sweep
     z_tucker, z_tt = z
     tucker_cores, tt_cores = core_pair

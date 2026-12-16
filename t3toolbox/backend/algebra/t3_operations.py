@@ -7,15 +7,14 @@
 Squash tails, segment/concatenate, stack/unstack, core-shape utilities, and the weighted-layer core ops
 (``t3_absorb_weights`` / ``t3_{concatenate,kronecker}_weights`` / ``t3_weights_consistent``).
 """
-import typing as typ
+from typing import Annotated, Any, List, Literal, Optional, Sequence, Tuple, Union
 import math
 
 import t3toolbox.backend.base.linalg as linalg
 import t3toolbox.backend.algebra.stacking as stacking
 from t3toolbox.backend.base.common import *
-from t3toolbox.backend.base.type_patterns import match_types
-from t3toolbox.backend.algebra.algebra_types import T3, COREWISE_COORDINATES, T3_WEIGHTS, MODE_SIZES, TUCKER_RANKS
-from t3toolbox.backend.algebra.algebra_types import TT_RANKS, T3_LEFT_BOUNDARY, T3_RIGHT_BOUNDARY
+from t3toolbox.backend.base.type_patterns import Spec, match_types
+from t3toolbox.backend.algebra.algebra_types import T3
 from t3toolbox.backend.algebra.tt_operations import tt_reverse, tt_squash_tails, tt_change_core_shapes
 
 __all__ = [
@@ -37,9 +36,9 @@ __all__ = [
 
 
 def t3_absorb_tucker_into_tt(
-        tucker_cores:  typ.Union[typ.Sequence[NDArray], NDArray],  # ragged or uniform, len=d, elm_shape=C+(n[i], N[i])
-        tt_cores:      typ.Union[typ.Sequence[NDArray], NDArray],  # ragged or uniform, len=d, elm_shape=C+(r[i], n[i], r[i+1])
-) -> typ.Union[typ.Tuple[NDArray, ...], NDArray]:                  # ragged or uniform, len=d, elm_shape=C+(r[i], N[i], r[i+1])
+        tucker_cores:  Annotated[RaggedOrUniform, Spec(len='d', elm_shape='C+(n[i], N[i])')],
+        tt_cores:      Annotated[RaggedOrUniform, Spec(len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+) -> Annotated[RaggedOrUniform, Spec(len='d', elm_shape='C+(r[i], N[i], r[i+1])')]:
     """Absorb each Tucker core into its TT core, replacing the mode (``n``) leg with the physical (``N``)
     leg: ``big_tt[...,a,o,b] = sum_n tt[...,a,n,b] * tucker[...,n,o]``.
 
@@ -47,9 +46,7 @@ def t3_absorb_tucker_into_tt(
     vectorization win), a per-core list-comp for ragged tuples. The opening step of both :py:func:`t3_to_dense`
     (`t3_to_dense_chain`) and the inner-product/norm zipper. The two families are in one form.
     """
-    s = match_types('t3_absorb_tucker_into_tt',
-                    tucker_cores=(tucker_cores, 'ragged or uniform, len=d, elm_shape=C+(n[i], N[i])'),
-                    tt_cores=(tt_cores, 'ragged or uniform, len=d, elm_shape=C+(r[i], n[i], r[i+1])'))
+    s = match_types(t3_absorb_tucker_into_tt, locals())
     is_uniform = s['form'] == 'uniform'
     use_jax = tree_contains_jax((tucker_cores, tt_cores))
     xnp, _, _ = get_backend(is_uniform, use_jax)
@@ -60,14 +57,15 @@ def t3_absorb_tucker_into_tt(
 
 
 def _jet_cores(
-        B:   NDArray,   # the point's Tucker core; its stack broadcasts to the stack of dB
-        G:   NDArray,   # the point's TT core; its stack broadcasts to the stack of dG
-        dB:  NDArray,   # its direction: shape=stack+(n, N)
-        dG:  NDArray,   # its direction: shape=stack+(a, n, b)
-        xnp,            # numpy or jax.numpy
-) -> typ.Tuple[
-    NDArray,            # [B; dB]: shape=stack+(m, N); m = 2n
-    NDArray,            # the block core: shape=stack+(a2, m, b2); a2 = 2a, m = 2n, b2 = 2b
+        B:  NDArray,  # the point's Tucker core; its stack broadcasts to the stack of dB
+        G:  NDArray,  # the point's TT core; its stack broadcasts to the stack of dG
+
+        dB:  Annotated[NDArray, Spec(shape='stack+(n, N)')],     # its direction
+        dG:  Annotated[NDArray, Spec(shape='stack+(a, n, b)')],  # its direction
+        xnp,                                                     # numpy or jax.numpy
+) -> Tuple[
+    Annotated[NDArray, Spec(name='[B; dB]',        shape='stack+(m, N)')],       # m = 2n
+    Annotated[NDArray, Spec(name='the block core', shape='stack+(a2, m, b2)')],  # a2 = 2a, m = 2n, b2 = 2b
 ]:
     """One site of the first-order jet of a T3: the Tucker core ``[B; dB]`` and the TT core whose first ``n`` mode
     slots (read through ``B``) hold ``[[G, dG], [0, G]]`` and last ``n`` (read through ``dB``) ``[[0, G], [0, 0]]``,
@@ -81,14 +79,18 @@ def _jet_cores(
 
 
 def t3_pushforward(
-        x:           typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                                #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
-        directions:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (dB, dG), each len=d,
-                                                                                #   elm_shapes K+C+(n[i], N[i]), K+C+(r[i], n[i], r[i+1])
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],        # tucker_cores: len=d, elm_shape=K+C+(m[i], N[i]); m[i] = 2n[i]
-    typ.Tuple[NDArray, ...],        # tt_cores:     len=d, elm_shape=K+C+(q[i], m[i], q[i+1]); q[i] = 2r[i] for 0 < i < d, q[0] = r[0], q[d] = r[d]
-]:
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],
+        directions: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='dB', len='d', elm_shape='K+C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='dG', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
+        ],
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='K+C+(m[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='K+C+(q[i], m[i], q[i+1])')],
+]:  # m[i] = 2n[i]; q[i] = 2r[i] for 0 < i < d, q[0] = r[0], q[d] = r[d]
     """The derivative of ``(B, G) ↦ the tensor of (B, G)`` along ``(dB, dG)``, as a T3 of doubled ranks.
 
     It is the sum of the ``2d`` T3s that each have one core of ``x`` replaced by its direction. Site ``i`` is the
@@ -111,7 +113,7 @@ def t3_pushforward(
     >>> bool(np.allclose(J.to_dense(), (step.to_dense() - x.to_dense()) / s, atol=1e-4))
     True
     """
-    s = match_types('t3_pushforward', x=(x, T3), directions=(directions, COREWISE_COORDINATES))
+    s = match_types(t3_pushforward, locals())
     tucker_cores, tt_cores = x
     dB, dG = directions
     xnp, _, _ = get_backend(False, tree_contains_jax((x, directions)))
@@ -125,40 +127,44 @@ def t3_pushforward(
 
 
 def t3_squash_tails(
-        data:            typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                                    #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
-        left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (r[0],) | C+(r[0],)
-        right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (r[d],) | C+(r[d],)
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # tucker_cores: len=d, elm_shape=C+(n[i], N[i])
-    typ.Tuple[NDArray, ...],  # tt_cores:     len=d, elm_shape=C+(q[i], n[i], q[i+1]); q[0] = 1 at a closed end, else r[0]; q[d] likewise; else q[i] = r[i]
-]:
+        data: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],
+        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
+        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], n[i], q[i+1])')],
+]:  # q[0] = 1 at a closed end, else r[0]; q[d] likewise; else q[i] = r[i]
     """Contract the boundary vectors into the end TT cores of a T3, so that each closed end has size 1.
 
     The Tucker cores are untouched; the TT chain goes through
     :py:func:`~t3toolbox.backend.algebra.tt_operations.tt_squash_tails`. See :doc:`/boundary_legs`.
     """
-    match_types('t3_squash_tails', data=(data, T3), left_boundary=(left_boundary, T3_LEFT_BOUNDARY),
-                right_boundary=(right_boundary, T3_RIGHT_BOUNDARY))
+    match_types(t3_squash_tails, locals())
     tucker_cores, tt_cores = data
     return tuple(tucker_cores), tt_squash_tails(tt_cores, left_boundary, right_boundary)
 
 
 def t3_segment(
-        data:   typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                           #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
-        start:  typ.Optional[int] = None,                                 # Python slice start (None -> 0; negatives wrap)
-        stop:   typ.Optional[int] = None,                                 # Python slice stop  (None -> d; negatives wrap)
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # tucker_cores[start:stop]
-    typ.Tuple[NDArray, ...],  # tt_cores[start:stop]
+        data: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],
+        start:  Optional[int] = None,  # Python slice start (None -> 0; negatives wrap)
+        stop:   Optional[int] = None,  # Python slice stop  (None -> d; negatives wrap)
+) -> Tuple[
+    Tuple[NDArray, ...],  # tucker_cores[start:stop]
+    Tuple[NDArray, ...],  # tt_cores[start:stop]
 ]:
     """Contiguous mode-segment of a T3: slice both core families over modes ``start:stop``.
 
     ``start``/``stop`` follow Python slice semantics (``None`` -> the ends; negatives wrap), with a
     length >= 1 guard. Inverse of :py:func:`t3_concatenate`.
     """
-    d = match_types('t3_segment', data=(data, T3))['d']
+    s = match_types(t3_segment, locals())
+    d = s['d']
     tucker_cores, tt_cores = data
     start0, stop0 = start, stop
     if start is None:
@@ -176,10 +182,10 @@ def t3_segment(
 
 
 def t3_concatenate(
-        xx:  typ.Sequence[typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]]],  # T3 data tuples, each (tucker_cores, tt_cores) with one stack
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # tucker_cores: len=d, elm_shape=C+(n[i], N[i])
-    typ.Tuple[NDArray, ...],  # tt_cores:     len=d, elm_shape=C+(r[i], n[i], r[i+1])
+        xx: Sequence[Tuple[Sequence[NDArray], Sequence[NDArray]]],  # the T3s' data, in order, with one stack
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
 ]:
     """Concatenate a sequence of T3 segments into one T3 (inverse of :py:func:`t3_segment`).
 
@@ -205,15 +211,13 @@ def t3_concatenate(
 
 
 def tucker_change_core_shapes(
-        tucker_cores:      typ.Sequence[NDArray],  # len=d, elm_shape=C+(n[i], N[i])
-        new_shape:         typ.Sequence[int],      # value=(new_N[0],...,new_N[d-1])
-        new_tucker_ranks:  typ.Sequence[int],      # value=(new_n[0],...,new_n[d-1])
-) -> typ.Tuple[NDArray, ...]:                      # len=d, elm_shape=C+(new_n[i], new_N[i])
+        tucker_cores:      Annotated[Sequence[NDArray], Spec(len='d', elm_shape='C+(n[i], N[i])')],
+        new_shape:         Annotated[Sequence[int], Spec(value='(new_N[0],...,new_N[d-1])')],
+        new_tucker_ranks:  Annotated[Sequence[int], Spec(value='(new_n[0],...,new_n[d-1])')],
+) -> Annotated[Tuple[NDArray, ...], Spec(len='d', elm_shape='C+(new_n[i], new_N[i])')]:
     """Increase/decrease the Tucker ranks and/or the mode sizes of Tucker cores using zero padding/truncation.
     """
-    s = match_types('tucker_change_core_shapes', tucker_cores=(tucker_cores, 'len=d, elm_shape=C+(n[i], N[i])'),
-                    new_shape=(new_shape, 'value=(new_N[0],...,new_N[d-1])'),
-                    new_tucker_ranks=(new_tucker_ranks, 'value=(new_n[0],...,new_n[d-1])'))
+    s = match_types(tucker_change_core_shapes, locals())
     n, N, new_n, new_N = s['n'], s['N'], s['new_n'], s['new_N']
     stack_pad = ((0, 0),) * len(s['C'])
     return tuple(linalg.pad_or_truncate(tucker_cores[i], stack_pad + ((0, new_n[i] - n[i]), (0, new_N[i] - N[i])))
@@ -221,10 +225,10 @@ def tucker_change_core_shapes(
 
 
 def _t3_leaves(
-        xx,                  # a tree of T3 data tuples: nested sequences, the T3s at depth levels
-        levels:  int,        # the number of levels above the T3s
-        path:    str,        # how xx is written, for messages
-) -> typ.List[typ.Tuple[str, typ.Any]]:   # the T3s in order, each beside how it is written
+        xx,            # a tree of T3 data tuples: nested sequences, the T3s at depth levels
+        levels:  int,  # the number of levels above the T3s
+        path:    str,  # how xx is written, for messages
+) -> List[Tuple[str, Any]]:  # the T3s in order, each beside how it is written
     if levels == 0:
         return [(path, xx)]
     return [leaf for k, x in enumerate(xx) for leaf in _t3_leaves(x, levels - 1, '%s[%d]' % (path, k))]
@@ -232,9 +236,9 @@ def _t3_leaves(
 
 def t3_stack(
         xx,  # array-like structure of nested tuples containing Tucker tensor trains (stack tree)
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # tucker_cores: len=d, elm_shape=C+(n[i], N[i])
-    typ.Tuple[NDArray, ...],  # tt_cores:     len=d, elm_shape=C+(r[i], n[i], r[i+1])
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
 ]:
     """Stack a tree of T3s into one T3, the tree's levels before the T3s' own stack: ``C`` is the tree's shape
     followed by that stack. The T3s have one structure (shape, ranks and stack), or a ``ValueError`` names the
@@ -249,13 +253,15 @@ def t3_stack(
 
 
 def t3_unstack(
-        x:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                       #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],
 ):  # -> array-like structure of nested tuples containing Tucker tensor trains (shape = stack_shape)
     """Given multiple stacked T3s, this unstacks them
     into an array-like structure of nested tuples with the same "shape" as the stacking shape ``C``.
     """
-    s = match_types('t3_unstack', x=(x, T3))
+    s = match_types(t3_unstack, locals())
     x_unstacked = stacking.unstack(x, tuple(range(len(s['C']))))
     return x_unstacked
 
@@ -271,32 +277,36 @@ def t3_unstack(
 
 
 def t3_core_shapes(
-        shape:         typ.Sequence[int],       # value=(N[0],...,N[d-1])
-        tucker_ranks:  typ.Sequence[int],       # value=(n[0],...,n[d-1])
-        tt_ranks:      typ.Sequence[int],       # value=(r[0],...,r[d])
-        stack_shape:   typ.Sequence[int] = (),  # value=C
-) -> typ.Tuple[
-    typ.Tuple[typ.Tuple[int, ...], ...],  # tucker_core_shapes: len=d, elm_value=C+(n[i], N[i])
-    typ.Tuple[typ.Tuple[int, ...], ...],  # tt_core_shapes:     len=d, elm_value=C+(r[i], n[i], r[i+1])
+        shape:         Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+        tucker_ranks:  Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],
+        tt_ranks:      Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],
+        stack_shape:   Annotated[Sequence[int], Spec(value='C')] = (),
+) -> Tuple[
+    Annotated[Tuple[Tuple[int, ...], ...], Spec(name='tucker_core_shapes', len='d', elm_value='C+(n[i], N[i])')],
+    Annotated[Tuple[Tuple[int, ...], ...], Spec(name='tt_core_shapes',     len='d', elm_value='C+(r[i], n[i], r[i+1])')],
 ]:
     """Determines the shapes of the T3 cores based on the ranks.
     """
-    s = match_types('t3_core_shapes', shape=(shape, MODE_SIZES), tucker_ranks=(tucker_ranks, TUCKER_RANKS),
-                    tt_ranks=(tt_ranks, TT_RANKS), stack_shape=(stack_shape, 'value=C'))
+    s = match_types(t3_core_shapes, locals())
     d, C, N, n, r = s['d'], s['C'], s['N'], s['n'], s['r']
     return tuple(C + (n[i], N[i]) for i in range(d)), tuple(C + (r[i], n[i], r[i + 1]) for i in range(d))
 
 
 def t3_sum(
-        x:               typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                                    #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
-        axis:            typ.Union[int, typ.Sequence[int], None] = None,           # modes to sum (None -> all); negatives wrap
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],
+        axis: Union[int, Sequence[int], None] = None,  # modes to sum (None -> all); negatives wrap
 
-        left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (r[0],) | C+(r[0],)
-        right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (r[d],) | C+(r[d],)
-) -> typ.Union[
-    typ.Tuple[typ.Tuple[NDArray, ...], typ.Tuple[NDArray, ...]],  # some modes kept: T3 data over the kept modes
-    NDArray,                                                      # all modes summed: shape=C+[(r[0],)]+[(r[d],)]
+        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
+        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
+) -> Union[
+    Tuple[
+        Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='e', elm_shape='C+(m[i], M[i])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='e', elm_shape='C+(q[i], m[i], q[i+1])')],
+    ],  # some modes kept: a T3 over the e modes kept
+    Annotated[NDArray, Spec(shape='C+[(r[0],)]+[(r[d],)]')],  # all modes summed
 ]:
     """Sum the tensor over some or all of its modes.
 
@@ -305,8 +315,7 @@ def t3_sum(
     gives a T3 over the rest, a chain: an array is contracted into its end core, while ``'ones'`` and ``None``
     leave the leg as it is.
     """
-    s = match_types('t3_sum', x=(x, T3), left_boundary=(left_boundary, T3_LEFT_BOUNDARY),
-                    right_boundary=(right_boundary, T3_RIGHT_BOUNDARY))
+    s = match_types(t3_sum, locals())
     tucker_cores, tt_cores = x
     # only an array is contracted in now; a leg given 'ones' is summed (closed with ones) at a full sum below
     as_array = lambda b: None if b is None or isinstance(b, str) else b
@@ -318,7 +327,7 @@ def t3_sum(
 
     if axis is None:
         axis = list(range(d))
-    elif not isinstance(axis, typ.Sequence):
+    elif not isinstance(axis, Sequence):
         axis = [axis]
     else:
         axis = list(axis)
@@ -359,19 +368,18 @@ def t3_sum(
     return S
 
 
-# The weights of a T3, with a stack S of their own: S is the T3's stack C, or () for one set of weights shared by the
-# whole stack. "S is C or ()" is a line on the parse in each function that takes weights.
-_T3_WEIGHTS_ON_S = T3_WEIGHTS.renamed(C='S')
-
-
 def t3_absorb_weights(
-        x0:       typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                             #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
-        weights:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_weights, tt_weights), lens d, d+1,
-                                                                             #   elm_shapes S+(n[i],), S+(r[i],); S is C or ()
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # tucker_cores: len=d, elm_shape=C+(n[i], N[i])
-    typ.Tuple[NDArray, ...],  # tt_cores:     len=d, elm_shape=C+(r[i], n[i], r[i+1])
+        x0: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],
+        weights: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_weights', len='d', elm_shape='S+(n[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='tt_weights',     len='d+1', elm_shape='S+(r[i],)')],
+        ],  # S is C or ()
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
 ]:
     """Contract diagonal edge weights into a Tucker tensor train's cores (shape-preserving).
 
@@ -388,7 +396,7 @@ def t3_absorb_weights(
 
     jax-ness is inferred.
     """
-    s = match_types('t3_absorb_weights', x0=(x0, T3), weights=(weights, _T3_WEIGHTS_ON_S))
+    s = match_types(t3_absorb_weights, locals())
     if s['S'] not in ((), s['C']):
         raise ValueError('t3_absorb_weights: the weights have the stack %s and the T3 x0 has the stack %s; the weights '
                          'have the T3\'s stack, or none (one set of weights for the whole stack).' % (s['S'], s['C']))
@@ -410,35 +418,42 @@ def t3_absorb_weights(
 
 
 def t3_weights_consistent(
-        x0:       typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                             #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
-        weights:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_weights, tt_weights), lens d, d+1,
-                                                                             #   elm_shapes S+(n[i],), S+(r[i],); S is C or ()
-) -> bool:                                                                   # whether the weights fit x0
+        x0: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],
+        weights: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_weights', len='d', elm_shape='S+(n[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='tt_weights',     len='d+1', elm_shape='S+(r[i],)')],
+        ],  # S is C or ()
+) -> bool:  # whether the weights fit x0
     """True iff the weights fit the T3 ``x0`` as :py:func:`t3_absorb_weights` takes them: their lengths ``d`` and
     ``d+1``, their widths the T3's ranks, and their stack the T3's or none. A predicate: it does not raise on any
     such misfit.
     """
     try:
-        s = match_types('t3_weights_consistent', x0=(x0, T3), weights=(weights, _T3_WEIGHTS_ON_S))
+        s = match_types(t3_weights_consistent, locals())
     except (TypeError, ValueError):
         return False
     return s['S'] in ((), s['C'])
 
 
 def t3_concatenate_weights(
-        weights_A:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_weights, tt_weights), lens d, d+1,
-                                                                               #   elm_shapes C+(nA[i],), C+(rA[i],)
-        weights_B:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_weights, tt_weights), lens d, d+1,
-                                                                               #   elm_shapes C+(nB[i],), C+(rB[i],)
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # tucker_weights: len=d, elm_shape=C+(m[i],); m[i] = nA[i] + nB[i]
-    typ.Tuple[NDArray, ...],  # tt_weights:     len=d+1, elm_shape=C+(q[i],); q[i] = rA[i] + rB[i]
+        weights_A: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_weights', len='d', elm_shape='C+(nA[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='tt_weights',     len='d+1', elm_shape='C+(rA[i],)')],
+        ],
+        weights_B: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_weights', len='d', elm_shape='C+(nB[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='tt_weights',     len='d+1', elm_shape='C+(rB[i],)')],
+        ],
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='tucker_weights', len='d', elm_shape='C+(m[i],)')],    # m[i] = nA[i] + nB[i]
+    Annotated[Tuple[NDArray, ...], Spec(name='tt_weights',     len='d+1', elm_shape='C+(q[i],)')],  # q[i] = rA[i] + rB[i]
 ]:
     """Per-edge concatenation of two weight tuples (the ``+`` / direct-sum combine: ranks add). Last-axis
     ``concatenate``; the shared ``C`` stack rides along."""
-    match_types('t3_concatenate_weights', weights_A=(weights_A, T3_WEIGHTS.renamed(n='nA', r='rA')),
-                weights_B=(weights_B, T3_WEIGHTS.renamed(n='nB', r='rB')))
+    match_types(t3_concatenate_weights, locals())
     xnp, _, _ = get_backend(False, tree_contains_jax((weights_A, weights_B)))
     (twA, ttA), (twB, ttB) = weights_A, weights_B
     tucker = tuple(xnp.concatenate([a, b], axis=-1) for a, b in zip(twA, twB))
@@ -447,13 +462,17 @@ def t3_concatenate_weights(
 
 
 def t3_kronecker_weights(
-        weights_A:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_weights, tt_weights), lens d, d+1,
-                                                                               #   elm_shapes SA+(nA[i],), SA+(rA[i],); SA is C or ()
-        weights_B:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_weights, tt_weights), lens d, d+1,
-                                                                               #   elm_shapes SB+(nB[i],), SB+(rB[i],); SB is C or ()
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # tucker_weights: len=d, elm_shape=C+(m[i],); m[i] = nA[i] nB[i]
-    typ.Tuple[NDArray, ...],  # tt_weights:     len=d+1, elm_shape=C+(q[i],); q[i] = rA[i] rB[i]
+        weights_A: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_weights', len='d', elm_shape='SA+(nA[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='tt_weights',     len='d+1', elm_shape='SA+(rA[i],)')],
+        ],  # SA is C or ()
+        weights_B: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_weights', len='d', elm_shape='SB+(nB[i],)')],
+            Annotated[Sequence[NDArray], Spec(name='tt_weights',     len='d+1', elm_shape='SB+(rB[i],)')],
+        ],  # SB is C or ()
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='tucker_weights', len='d', elm_shape='C+(m[i],)')],    # m[i] = nA[i] nB[i]
+    Annotated[Tuple[NDArray, ...], Spec(name='tt_weights',     len='d+1', elm_shape='C+(q[i],)')],  # q[i] = rA[i] rB[i]
 ]:
     """Per-edge Kronecker product of two weight tuples (the Hadamard ``*`` combine: ranks multiply). The
     weights of ``A ⊙ B`` (elementwise product of the represented tensors) are the Kronecker products of the
@@ -463,8 +482,7 @@ def t3_kronecker_weights(
 
     Each operand's weights have the stack ``C``, or none: weights with no stack are the same for every element of
     the stack, as :py:func:`t3_absorb_weights` takes them, so a product with stacked weights has the stack ``C``."""
-    s = match_types('t3_kronecker_weights', weights_A=(weights_A, T3_WEIGHTS.renamed(n='nA', r='rA', C='SA')),
-                    weights_B=(weights_B, T3_WEIGHTS.renamed(n='nB', r='rB', C='SB')))
+    s = match_types(t3_kronecker_weights, locals())
     if () not in (s['SA'], s['SB']) and s['SA'] != s['SB']:
         raise ValueError('t3_kronecker_weights: weights_A have the stack %s and weights_B the stack %s; each operand\'s '
                          'weights have one stack C, or none.' % (s['SA'], s['SB']))

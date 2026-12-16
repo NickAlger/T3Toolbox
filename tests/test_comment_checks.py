@@ -508,6 +508,16 @@ class TestCallsOnAnnotations(unittest.TestCase):
         **{'t3toolbox.tucker_tensor_train:TuckerTensorTrain.%s: the call is not the first statement' % function:
             'an operand of the other layer is refused first, by a message that says how to convert it'
            for function in ('allclose', 't3m', 'inner')},
+        **{'t3toolbox.backend.algebra.tt_operations:tt_zipper_%s: the call is not the first statement' % function:
+            'a tuple for coresA and a supercore for coresB is read as two tuples first (_one_form), the one mixed '
+            'path, to be repaired in stage B5; the parser refuses a mix of forms'
+           for function in ('left_to_right', 'right_to_left')},
+        't3toolbox.backend.algebra.t3_operations:t3_weights_consistent: the call is not the first statement':
+            'a predicate: the call is inside a try, and a refusal is its answer, False',
+        **{'t3toolbox.backend.algebra.tt_orthogonalization:tt_%s_orthogonalize pad_masks: may be an array, and has '
+           'no pattern' % side: "the masks of the sweep's steps, made by "
+           'ut3_orthogonalization._tt_left_sweep_pad_masks; their widths have no letters in the signature'
+           for side in ('left', 'right')},
     }
 
     def test_the_records(self):

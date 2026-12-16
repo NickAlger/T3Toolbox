@@ -11,13 +11,12 @@ operations -- plus edge condition-number diagnostics.
 ``normalize_max_ranks`` is internal to the library.
 """
 import numpy as np
-import typing as typ
+from typing import Annotated, Literal, Optional, Sequence, Tuple, Union
 
 import t3toolbox.backend.base.linalg as linalg
 import t3toolbox.backend.algebra.sharing as sharing_module
 from t3toolbox.backend.base.common import *
-from t3toolbox.backend.base.type_patterns import match_types
-from t3toolbox.backend.algebra.algebra_types import MODE_SIZES
+from t3toolbox.backend.base.type_patterns import Spec, match_types
 
 __all__ = [
     'compute_minimal_ranks',
@@ -41,9 +40,9 @@ _RIGHT = "'ones' | None | (b,) | C+(b,)"
 
 
 def normalize_max_ranks(
-        spec,          # None | an int | length of them, each an int or None
-        length: int,   # d for Tucker ranks, d+1 for TT ranks
-) -> typ.Tuple:        # len=length; each an int or None, None where there is no cap
+        spec:    Union[None, int, Sequence[Optional[int]]],  # a sequence has length members
+        length:  int,                                        # d for Tucker ranks, d+1 for TT ranks
+) -> Tuple[Optional[int], ...]:  # length members; None where there is no cap
     '''Normalize a max-rank specification to a per-position tuple.
 
     ``None`` -> no cap anywhere; a scalar caps every position uniformly; a sequence is per-position
@@ -62,17 +61,33 @@ def normalize_max_ranks(
 
 
 def compute_minimal_ranks(
-        shape:           typ.Sequence[int],                                       # value=(N[0],...,N[d-1])
-        tucker_ranks:    typ.Union[typ.Sequence[int], NDArray],                   # value=(n[0],...,n[d-1]) | int, uniform, len=d, elm_shape=C
-        tt_ranks:        typ.Union[typ.Sequence[int], NDArray],                   # value=(r[0],...,r[d]) | int, uniform, len=d+1, elm_shape=C
-        sharing:         typ.Optional[typ.Sequence] = None,                       # None | len=d; a hashable group label per mode
-        use_jax:         bool = False,                                            # jax arrays for array ranks
+        shape: Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+        tucker_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],
+            Annotated[NDArray, Spec(tags='int', len='d', elm_shape='C')]
+        ],
+        tt_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],
+            Annotated[NDArray, Spec(tags='int', len='d+1', elm_shape='C')]
+        ],
+        sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
+        use_jax:  bool = False,                                         # jax arrays for array ranks
 
-        left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (a,) | C+(a,); only whether it is None is read
-        right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (b,) | C+(b,); only whether it is None is read
-) -> typ.Tuple[
-    typ.Union[typ.Tuple[int, ...], NDArray],  # the minimal Tucker ranks, in the form of tucker_ranks
-    typ.Union[typ.Tuple[int, ...], NDArray],  # the minimal TT ranks, in the form of tt_ranks
+        left_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(a,) | C+(a,)')]
+        ] = 'ones',  # only whether it is None is read
+        right_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(b,) | C+(b,)')]
+        ] = 'ones',  # only whether it is None is read
+) -> Tuple[
+    Union[
+        Annotated[Tuple[int, ...], Spec(name='tucker ranks', value='(m[0],...,m[d-1])')],
+        Annotated[NDArray, Spec(tags='int', len='d', elm_shape='C')]
+    ],  # the minimal Tucker ranks, in the form of tucker_ranks
+    Union[
+        Annotated[Tuple[int, ...], Spec(name='tt ranks', value='(q[0],...,q[d])')],
+        Annotated[NDArray, Spec(tags='int', len='d+1', elm_shape='C')]
+    ],  # the minimal TT ranks, in the form of tt_ranks
 ]:
     '''Find minimal ranks for a generic Tucker tensor train with a given structure.
 
@@ -99,11 +114,8 @@ def compute_minimal_ranks(
     (structural error otherwise -- an unequal proposal is not a shared rank vector).
     ``sharing=None`` or an all-singleton partition is the existing unshared reduction exactly.
     '''
+    s = match_types(compute_minimal_ranks, locals())
     sharing = None if sharing is None else tuple(sharing)
-    s = match_types('compute_minimal_ranks', shape=(shape, MODE_SIZES), tucker_ranks=(tucker_ranks, _TUCKER_RANKS),
-                    tt_ranks=(tt_ranks, _TT_RANKS),
-                    sharing=(sharing, 'None | len=d'),
-                    left_boundary=(left_boundary, _LEFT), right_boundary=(right_boundary, _RIGHT))
     d, shape = s['d'], s['N']
     groups = None
     if sharing is not None:
@@ -114,7 +126,7 @@ def compute_minimal_ranks(
 
     xnp, _, _ = get_backend(False, use_jax)
 
-    is_sequence = isinstance(tucker_ranks, typ.Sequence)
+    is_sequence = isinstance(tucker_ranks, Sequence)
 
     tucker_ranks = xnp.array(tucker_ranks)
     tt_ranks = xnp.array(tt_ranks)
@@ -186,17 +198,33 @@ def compute_minimal_ranks(
 
 
 def oversampled_ranks(
-        shape:           typ.Sequence[int],                                       # value=(N[0],...,N[d-1])
-        tucker_ranks:    typ.Union[typ.Sequence[int], NDArray],                   # value=(n[0],...,n[d-1]) | int, uniform, len=d, elm_shape=C
-        tt_ranks:        typ.Union[typ.Sequence[int], NDArray],                   # value=(r[0],...,r[d]) | int, uniform, len=d+1, elm_shape=C
-        p:               int,                                                     # the rank increment, p >= 0
-        sharing:         typ.Optional[typ.Sequence] = None,                       # None | len=d; a hashable group label per mode
+        shape: Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+        tucker_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],
+            Annotated[NDArray, Spec(tags='int', len='d', elm_shape='C')]
+        ],
+        tt_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],
+            Annotated[NDArray, Spec(tags='int', len='d+1', elm_shape='C')]
+        ],
+        p:        int,                                                  # the rank increment, p >= 0
+        sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
 
-        left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (a,) | C+(a,); only whether it is None is read
-        right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (b,) | C+(b,); only whether it is None is read
-) -> typ.Tuple[
-    typ.Union[typ.Tuple[int, ...], NDArray],  # Tucker ranks: value=(m[0],...,m[d-1]) | HOST int, uniform, len=d, elm_shape=C
-    typ.Union[typ.Tuple[int, ...], NDArray],  # TT ranks:     value=(q[0],...,q[d]) | HOST int, uniform, len=d+1, elm_shape=C
+        left_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(a,) | C+(a,)')]
+        ] = 'ones',  # only whether it is None is read
+        right_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(b,) | C+(b,)')]
+        ] = 'ones',  # only whether it is None is read
+) -> Tuple[
+    Union[
+        Annotated[Tuple[int, ...], Spec(name='Tucker ranks', value='(m[0],...,m[d-1])')],
+        Annotated[NDArray, Spec(tags='HOST int', len='d', elm_shape='C')]
+    ],
+    Union[
+        Annotated[Tuple[int, ...], Spec(name='TT ranks', value='(q[0],...,q[d])')],
+        Annotated[NDArray, Spec(tags='HOST int', len='d+1', elm_shape='C')]
+    ],
 ]:
     '''Oversampled working ranks: ``+p`` on every Tucker rank and interior bond, structurally minimal,
     never below the input.
@@ -259,16 +287,13 @@ def oversampled_ranks(
     >>> print(ranks.oversampled_ranks((3, 10, 4), (2, 5, 1), (1, 2, 1, 1), 1))     # the second column alone
     ((3, 6, 2), (1, 3, 2, 1))
     '''
+    s = match_types(oversampled_ranks, locals())
     sharing = None if sharing is None else tuple(sharing)
-    s = match_types('oversampled_ranks', shape=(shape, MODE_SIZES), tucker_ranks=(tucker_ranks, _TUCKER_RANKS),
-                    tt_ranks=(tt_ranks, _TT_RANKS),
-                    sharing=(sharing, 'None | len=d'),
-                    left_boundary=(left_boundary, _LEFT), right_boundary=(right_boundary, _RIGHT))
     if isinstance(p, bool) or not isinstance(p, (int, np.integer)) or p < 0:
         raise ValueError('oversampled_ranks: p must be a non-negative int, got %r' % (p,))
     p = int(p)
     left_open, right_open = s['left_open'], s['right_open']
-    if isinstance(tucker_ranks, typ.Sequence) and isinstance(tt_ranks, typ.Sequence):
+    if isinstance(tucker_ranks, Sequence) and isinstance(tt_ranks, Sequence):
         tucker_ranks, tt_ranks = s['n'], s['r']
 
         plus_tucker = tuple(n + p for n in tucker_ranks)
@@ -294,8 +319,8 @@ def oversampled_ranks(
 
 
 def _edge_condition_number(
-        singular_values: NDArray,  # shape=(k,); nonnegative, descending
-) -> float:                        # sigma_1 / sigma_k, with degenerate-edge conventions (see below)
+        singular_values: Annotated[NDArray, Spec(shape='(k,)')],  # nonnegative, descending
+) -> float:  # sigma_1 / sigma_k, with degenerate-edge conventions (see below)
     s = np.asarray(singular_values, dtype=float)
     if s.size == 0:
         return 1.0
@@ -309,11 +334,11 @@ def _edge_condition_number(
 
 
 def edge_condition_numbers(
-        tucker_singular_values:  typ.Sequence[NDArray],  # len=p, elm_shape=(n[i],); each descending
-        tt_singular_values:      typ.Sequence[NDArray],  # len=q, elm_shape=(r[i],); each descending
-) -> typ.Tuple[
-    typ.Tuple[float, ...],  # len=p; the Tucker edge condition numbers
-    typ.Tuple[float, ...],  # len=q; the TT edge condition numbers
+        tucker_singular_values:  Annotated[Sequence[NDArray], Spec(len='p', elm_shape='(n[i],)')],  # each descending
+        tt_singular_values:      Annotated[Sequence[NDArray], Spec(len='q', elm_shape='(r[i],)')],  # each descending
+) -> Tuple[
+    Annotated[Tuple[float, ...], Spec(len='p')],  # the Tucker edge condition numbers
+    Annotated[Tuple[float, ...], Spec(len='q')],  # the TT edge condition numbers
 ]:
     '''Edge condition numbers ``kappa_i = sigma_{i,1} / sigma_{i,r_i}`` of the matricizations and unfoldings.
 
@@ -323,28 +348,33 @@ def edge_condition_numbers(
     two sequences may have any lengths. Degenerate-edge conventions keep the value defined on any
     iterate (including the zero tensor): an all-zero edge -> ``1.0``; a rank-deficient edge -> ``+inf``.
     '''
-    match_types('edge_condition_numbers', tucker_singular_values=(tucker_singular_values, 'len=p, elm_shape=(n[i],)'),
-                tt_singular_values=(tt_singular_values, 'len=q, elm_shape=(r[i],)'))
+    match_types(edge_condition_numbers, locals())
     kappa_tucker = tuple(_edge_condition_number(s) for s in tucker_singular_values)
     kappa_tt     = tuple(_edge_condition_number(s) for s in tt_singular_values)
     return kappa_tucker, kappa_tt
 
 
 def _grow_capped_edges(
-        shape:           typ.Sequence[int],                                       # value=(N[0],...,N[d-1])
-        tucker_ranks:    typ.Tuple[int, ...],                                     # value=(n[0],...,n[d-1]); the current ranks
-        tt_ranks:        typ.Tuple[int, ...],                                     # value=(r[0],...,r[d]); the current ranks
-        candidates:      typ.Sequence[typ.Tuple[float, int, int]],                # len=k; each (kappa, kind, index): kind 0 a Tucker mode, 1 a TT bond
+        shape:         Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+        tucker_ranks:  Annotated[Tuple[int, ...], Spec(value='(n[0],...,n[d-1])')],  # the current ranks
+        tt_ranks:      Annotated[Tuple[int, ...], Spec(value='(r[0],...,r[d])')],    # the current ranks
+        candidates: Annotated[
+            Sequence[Tuple[float, int, int]], Spec(len='k')
+        ],  # each (kappa, kind, index): kind 0 a Tucker mode, 1 a TT bond
 
-        n_chunk:         int,                                                     # the increment of a grown edge
-        max_grow:        int,                                                     # >= 1; the most edges grown
-        sharing:         typ.Optional[typ.Sequence] = None,                       # None | len=d; a kind-0 candidate is a whole group
+        n_chunk:   int,                                                  # the increment of a grown edge
+        max_grow:  int,                                                  # >= 1; the most edges grown
+        sharing:   Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a kind-0 candidate is a whole group
 
-        left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (a,) | C+(a,); only whether it is None is read
-        right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (b,) | C+(b,); only whether it is None is read
-) -> typ.Tuple[
-    typ.Tuple[int, ...],  # value=(m[0],...,m[d-1]); the new Tucker ranks
-    typ.Tuple[int, ...],  # value=(q[0],...,q[d]); the new TT ranks
+        left_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(a,) | C+(a,)')]
+        ] = 'ones',  # only whether it is None is read
+        right_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(b,) | C+(b,)')]
+        ] = 'ones',  # only whether it is None is read
+) -> Tuple[
+    Annotated[Tuple[int, ...], Spec(value='(m[0],...,m[d-1])')],  # the new Tucker ranks
+    Annotated[Tuple[int, ...], Spec(value='(q[0],...,q[d])')],    # the new TT ranks
 ]:
     '''Grow up to ``max_grow`` of the candidate edges, best-conditioned (smallest kappa) first, taking
     each only if it survives useless-rank removal -- so a structurally-capped edge is skipped and the
@@ -380,20 +410,26 @@ def _grow_capped_edges(
 
 
 def compute_continuation_ranks(
-        shape:                   typ.Sequence[int],                                       # value=(N[0],...,N[d-1])
-        tucker_singular_values:  typ.Sequence[NDArray],                                   # len=d, elm_shape=(n[i],); each descending
-        tt_singular_values:      typ.Sequence[NDArray],                                   # len=d+1, elm_shape=(r[i],); each descending
-        tau:                     float = 10.0,                                            # grow edge i only if kappa_i < kappa_max / tau  (tau > 1)
-        n_chunk:                 int   = 1,                                               # rank increment added to each grown edge
-        kappa_guard:             float = 1e12,                                            # absolute safety cap: never grow an edge with kappa_i >= this
-        max_grow:                typ.Optional[int] = None,                                # cap on #edges grown per call (None = all eligible)
-        sharing:                 typ.Optional[typ.Sequence] = None,                       # None | len=d; a hashable group label per mode
+        shape:                   Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+        tucker_singular_values:  Annotated[Sequence[NDArray], Spec(len='d', elm_shape='(n[i],)')],    # each descending
+        tt_singular_values:      Annotated[Sequence[NDArray], Spec(len='d+1', elm_shape='(r[i],)')],  # each descending
 
-        left_boundary:           typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (a,) | C+(a,); only whether it is None is read
-        right_boundary:          typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (b,) | C+(b,); only whether it is None is read
-) -> typ.Tuple[
-    typ.Tuple[int, ...],  # value=(m[0],...,m[d-1]); the new Tucker ranks
-    typ.Tuple[int, ...],  # value=(q[0],...,q[d]); the new TT ranks
+        tau:          float = 10.0,          # grow edge i only if kappa_i < kappa_max / tau  (tau > 1)
+        n_chunk:      int = 1,               # rank increment added to each grown edge
+        kappa_guard:  float = 1e12,          # absolute safety cap: never grow an edge with kappa_i >= this
+        max_grow:     Optional[int] = None,  # cap on #edges grown per call (None = all eligible)
+
+        sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
+
+        left_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(a,) | C+(a,)')]
+        ] = 'ones',  # only whether it is None is read
+        right_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(b,) | C+(b,)')]
+        ] = 'ones',  # only whether it is None is read
+) -> Tuple[
+    Annotated[Tuple[int, ...], Spec(value='(m[0],...,m[d-1])')],  # the new Tucker ranks
+    Annotated[Tuple[int, ...], Spec(value='(q[0],...,q[d])')],    # the new TT ranks
 ]:
     '''Rank-continuation update: choose new ranks from the current iterate's matricization and unfolding singular values.
 
@@ -470,12 +506,8 @@ def compute_continuation_ranks(
     Cf. Molozhavenko & Rakhuba (2026, SF-ETT); the shared-factor format originates with SF-Tucker
     (Peshekhonov, Arzhantsev & Rakhuba, 2024).
     '''
+    s = match_types(compute_continuation_ranks, locals())
     sharing = None if sharing is None else tuple(sharing)
-    s = match_types('compute_continuation_ranks', shape=(shape, MODE_SIZES),
-                    tucker_singular_values=(tucker_singular_values, 'len=d, elm_shape=(n[i],)'),
-                    tt_singular_values=(tt_singular_values, 'len=d+1, elm_shape=(r[i],)'),
-                    sharing=(sharing, 'None | len=d'),
-                    left_boundary=(left_boundary, _LEFT), right_boundary=(right_boundary, _RIGHT))
     if not (max_grow is None or max_grow >= 1):
         raise ValueError('compute_continuation_ranks: max_grow must be None or >= 1; got %r' % (max_grow,))
     groups = None
@@ -546,19 +578,41 @@ def compute_continuation_ranks(
 
 
 def compute_raw_sweep_ranks(
-        shape:             typ.Sequence[int],                                       # value=(N[0],...,N[d-1])
-        tucker_ranks:      typ.Union[typ.Sequence[int], NDArray],                   # value=(n[0],...,n[d-1]) | int, uniform, len=d, elm_shape=C
-        tt_ranks:          typ.Union[typ.Sequence[int], NDArray],                   # value=(r[0],...,r[d]) | int, uniform, len=d+1, elm_shape=C
-        cap_tucker_ranks:  typ.Union[typ.Sequence[int], NDArray],                   # value=(cn[0],...,cn[d-1]) | int, uniform, len=d, elm_shape=C
-        cap_tt_ranks:      typ.Union[typ.Sequence[int], NDArray],                   # value=(cr[0],...,cr[d]) | int, uniform, len=d+1, elm_shape=C
-        sharing:           typ.Optional[typ.Sequence] = None,                       # None | len=d; a hashable group label per mode
-        use_jax:           bool = False,                                            # jax arrays for array ranks
+        shape: Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+        tucker_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],
+            Annotated[NDArray, Spec(tags='int', len='d', elm_shape='C')]
+        ],
+        tt_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],
+            Annotated[NDArray, Spec(tags='int', len='d+1', elm_shape='C')]
+        ],
+        cap_tucker_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(cn[0],...,cn[d-1])')],
+            Annotated[NDArray, Spec(tags='int', len='d', elm_shape='C')]
+        ],
+        cap_tt_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(cr[0],...,cr[d])')],
+            Annotated[NDArray, Spec(tags='int', len='d+1', elm_shape='C')]
+        ],
+        sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
+        use_jax:  bool = False,                                         # jax arrays for array ranks
 
-        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (a,) | C+(a,); only whether it is None is read
-        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (b,) | C+(b,); only whether it is None is read
-) -> typ.Tuple[
-    typ.Union[typ.Tuple[int, ...], NDArray],  # the Tucker ranks the sweep gives, in the form of tucker_ranks
-    typ.Union[typ.Tuple[int, ...], NDArray],  # the TT ranks the sweep gives, in the form of tt_ranks
+        left_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(a,) | C+(a,)')]
+        ] = 'ones',  # only whether it is None is read
+        right_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(b,) | C+(b,)')]
+        ] = 'ones',  # only whether it is None is read
+) -> Tuple[
+    Union[
+        Annotated[Tuple[int, ...], Spec(name='tucker ranks', value='(m[0],...,m[d-1])')],
+        Annotated[NDArray, Spec(tags='int', len='d', elm_shape='C')]
+    ],  # the Tucker ranks the sweep gives, in the form of tucker_ranks
+    Union[
+        Annotated[Tuple[int, ...], Spec(name='tt ranks', value='(q[0],...,q[d])')],
+        Annotated[NDArray, Spec(tags='int', len='d+1', elm_shape='C')]
+    ],  # the TT ranks the sweep gives, in the form of tt_ranks
 ]:
     '''Ranks the T3-SVD sweep produces under hard rank caps -- i.e. the ranks ``t3svd`` returns (it does
     not minimize; see :py:func:`rank_adjustment_sweep`). The sweep is down-orthogonalize,
@@ -581,13 +635,8 @@ def compute_raw_sweep_ranks(
     A closed boundary leg is squashed to 1 before the sweep; an open one (``None``, :doc:`/boundary_legs`)
     keeps its size and is never truncated, as in ``t3svd``. Only whether a boundary argument is ``None`` is read.
     '''
+    s = match_types(compute_raw_sweep_ranks, locals())
     sharing = None if sharing is None else tuple(sharing)
-    s = match_types('compute_raw_sweep_ranks', shape=(shape, MODE_SIZES), tucker_ranks=(tucker_ranks, _TUCKER_RANKS),
-                    tt_ranks=(tt_ranks, _TT_RANKS),
-                    cap_tucker_ranks=(cap_tucker_ranks, 'value=(cn[0],...,cn[d-1]) | int, uniform, len=d, elm_shape=C'),
-                    cap_tt_ranks=(cap_tt_ranks, 'value=(cr[0],...,cr[d]) | int, uniform, len=d+1, elm_shape=C'),
-                    sharing=(sharing, 'None | len=d'),
-                    left_boundary=(left_boundary, _LEFT), right_boundary=(right_boundary, _RIGHT))
     d, shape = s['d'], s['N']
     groups = None
     if sharing is not None:
@@ -597,7 +646,7 @@ def compute_raw_sweep_ranks(
 
     xnp, _, _ = get_backend(False, use_jax)
 
-    is_sequence = isinstance(tucker_ranks, typ.Sequence)
+    is_sequence = isinstance(tucker_ranks, Sequence)
     tucker_ranks = xnp.array(tucker_ranks)
     tt_ranks = xnp.array(tt_ranks)
     cap_tucker_ranks = xnp.array(cap_tucker_ranks)
@@ -653,18 +702,40 @@ def compute_raw_sweep_ranks(
 
 
 def compute_orthogonal_representation_ranks(
-        shape:           typ.Sequence[int],                                       # value=(N[0],...,N[d-1])
-        tucker_ranks:    typ.Union[typ.Sequence[int], NDArray],                   # value=(n[0],...,n[d-1]) | int, uniform, len=d, elm_shape=C
-        tt_ranks:        typ.Union[typ.Sequence[int], NDArray],                   # value=(r[0],...,r[d]) | int, uniform, len=d+1, elm_shape=C
-        use_jax:         bool = False,                                            # not read
+        shape: Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+        tucker_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],
+            Annotated[NDArray, Spec(tags='int', len='d', elm_shape='C')]
+        ],
+        tt_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],
+            Annotated[NDArray, Spec(tags='int', len='d+1', elm_shape='C')]
+        ],
+        use_jax: bool = False,  # not read
 
-        left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (a,) | C+(a,); only whether it is None is read
-        right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (b,) | C+(b,); only whether it is None is read
-) -> typ.Tuple[
-    typ.Union[typ.Tuple[int, ...], NDArray],  # down_ranks:  value=(nD[0],...,nD[d-1]) | int, uniform, len=d, elm_shape=C
-    typ.Union[typ.Tuple[int, ...], NDArray],  # up_ranks:    value=(nU[0],...,nU[d-1]) | int, uniform, len=d, elm_shape=C
-    typ.Union[typ.Tuple[int, ...], NDArray],  # left_ranks:  value=(rL[0],...,rL[d]) | int, uniform, len=d+1, elm_shape=C
-    typ.Union[typ.Tuple[int, ...], NDArray],  # right_ranks: value=(rR[0],...,rR[d]) | int, uniform, len=d+1, elm_shape=C
+        left_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(a,) | C+(a,)')]
+        ] = 'ones',  # only whether it is None is read
+        right_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(b,) | C+(b,)')]
+        ] = 'ones',  # only whether it is None is read
+) -> Tuple[
+    Union[
+        Annotated[Tuple[int, ...], Spec(name='down_ranks', value='(nD[0],...,nD[d-1])')],
+        Annotated[NDArray, Spec(tags='int', len='d', elm_shape='C')]
+    ],
+    Union[
+        Annotated[Tuple[int, ...], Spec(name='up_ranks', value='(nU[0],...,nU[d-1])')],
+        Annotated[NDArray, Spec(tags='int', len='d', elm_shape='C')]
+    ],
+    Union[
+        Annotated[Tuple[int, ...], Spec(name='left_ranks', value='(rL[0],...,rL[d])')],
+        Annotated[NDArray, Spec(tags='int', len='d+1', elm_shape='C')]
+    ],
+    Union[
+        Annotated[Tuple[int, ...], Spec(name='right_ranks', value='(rR[0],...,rR[d])')],
+        Annotated[NDArray, Spec(tags='int', len='d+1', elm_shape='C')]
+    ],
 ]:
     '''The ranks of the frame that the orthogonal representation of a T3 with these ranks has, without computing it.
 
@@ -696,9 +767,7 @@ def compute_orthogonal_representation_ranks(
     ...                                               right_boundary=None)
     ((3, 4, 1), (3, 4, 1), (2, 3, 2, 2), (2, 3, 2, 5))
     '''
-    s = match_types('compute_orthogonal_representation_ranks', shape=(shape, MODE_SIZES),
-                    tucker_ranks=(tucker_ranks, _TUCKER_RANKS), tt_ranks=(tt_ranks, _TT_RANKS),
-                    left_boundary=(left_boundary, _LEFT), right_boundary=(right_boundary, _RIGHT))
+    s = match_types(compute_orthogonal_representation_ranks, locals())
     d, shape = s['d'], s['N']
     tucker_ranks_arr = np.asarray(tucker_ranks)
     tt_ranks_arr = np.asarray(tt_ranks)
@@ -718,20 +787,24 @@ def compute_orthogonal_representation_ranks(
         right[i] = np.minimum(left[i], down[i] * right[i + 1])
     right[0] = np.minimum(left[0], down[0] * right[1])
     up = [np.minimum(down[i], left[i] * right[i + 1]) for i in range(d)]
-    if isinstance(tucker_ranks, typ.Sequence):
+    if isinstance(tucker_ranks, Sequence):
         return (tuple(int(n) for n in down), tuple(int(n) for n in up),
                 tuple(int(r) for r in left), tuple(int(r) for r in right))
     return np.stack(down), np.stack(up), np.stack(left), np.stack(right)
 
 def compute_manifold_dim(
-        shape:           typ.Sequence[int],                                       # value=(N[0],...,N[d-1])
-        tucker_ranks:    typ.Sequence[int],                                       # value=(n[0],...,n[d-1])
-        tt_ranks:        typ.Sequence[int],                                       # value=(r[0],...,r[d])
+        shape:         Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+        tucker_ranks:  Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],
+        tt_ranks:      Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],
 
-        sharing:         typ.Optional[typ.Sequence] = None,                       # None | len=d; a hashable group label per mode
+        sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
 
-        left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (a,) | C+(a,); only whether it is None is read
-        right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (b,) | C+(b,); only whether it is None is read
+        left_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(a,) | C+(a,)')]
+        ] = 'ones',  # only whether it is None is read
+        right_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(b,) | C+(b,)')]
+        ] = 'ones',  # only whether it is None is read
 ) -> int:
     '''Dimension of the fixed-rank Tucker tensor train manifold for the given structure.
 
@@ -752,12 +825,8 @@ def compute_manifold_dim(
     An open boundary leg (``None``) is a leg of the tensor, and the manifold is that of the tensors with the leg
     open; a closed leg has size 1 (:doc:`/boundary_legs`).
     '''
+    s = match_types(compute_manifold_dim, locals())
     sharing = None if sharing is None else tuple(sharing)
-    s = match_types('compute_manifold_dim', shape=(shape, MODE_SIZES),
-                    tucker_ranks=(tucker_ranks, 'value=(n[0],...,n[d-1])'),
-                    tt_ranks=(tt_ranks, 'value=(r[0],...,r[d])'),
-                    sharing=(sharing, 'None | len=d'),
-                    left_boundary=(left_boundary, _LEFT), right_boundary=(right_boundary, _RIGHT))
     min_tucker_ranks, min_tt_ranks = compute_minimal_ranks(shape, tucker_ranks, tt_ranks, sharing=sharing,
                                                            left_boundary=left_boundary, right_boundary=right_boundary)
 
@@ -785,16 +854,20 @@ def compute_manifold_dim(
 
 
 def frame_has_minimal_ranks(
-        shape:           typ.Sequence[int],                                       # value=(N[0],...,N[d-1])
-        down_ranks:      typ.Sequence[int],                                       # value=(nD[0],...,nD[d-1])
-        up_ranks:        typ.Sequence[int],                                       # value=(nU[0],...,nU[d-1])
-        left_ranks:      typ.Sequence[int],                                       # value=(rL[0],...,rL[d])
-        right_ranks:     typ.Sequence[int],                                       # value=(rR[0],...,rR[d])
+        shape:        Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+        down_ranks:   Annotated[Sequence[int], Spec(value='(nD[0],...,nD[d-1])')],
+        up_ranks:     Annotated[Sequence[int], Spec(value='(nU[0],...,nU[d-1])')],
+        left_ranks:   Annotated[Sequence[int], Spec(value='(rL[0],...,rL[d])')],
+        right_ranks:  Annotated[Sequence[int], Spec(value='(rR[0],...,rR[d])')],
 
-        sharing:         typ.Optional[typ.Sequence] = None,                       # None | len=d; a hashable group label per mode
+        sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
 
-        left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (a,) | C+(a,); only whether it is None is read
-        right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (b,) | C+(b,); only whether it is None is read
+        left_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(a,) | C+(a,)')]
+        ] = 'ones',  # only whether it is None is read
+        right_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(b,) | C+(b,)')]
+        ] = 'ones',  # only whether it is None is read
 ) -> bool:
     '''True if a T3Frame with these (redundant) ranks is structurally minimal.
 
@@ -808,14 +881,8 @@ def frame_has_minimal_ranks(
     rank -- shared or not -- is not a correctness precondition for any verified operation, and a
     freshly rank-padded warm start legitimately sits below full shared rank).
     '''
+    s = match_types(frame_has_minimal_ranks, locals())
     sharing = None if sharing is None else tuple(sharing)
-    s = match_types('frame_has_minimal_ranks', shape=(shape, MODE_SIZES),
-                    down_ranks=(down_ranks, 'value=(nD[0],...,nD[d-1])'),
-                    up_ranks=(up_ranks, 'value=(nU[0],...,nU[d-1])'),
-                    left_ranks=(left_ranks, 'value=(rL[0],...,rL[d])'),
-                    right_ranks=(right_ranks, 'value=(rR[0],...,rR[d])'),
-                    sharing=(sharing, 'None | len=d'),
-                    left_boundary=(left_boundary, _LEFT), right_boundary=(right_boundary, _RIGHT))
     d = s['d']
     first = 1 if s['left_open'] else 0          # the bonds whose two sizes must agree
     last = d if s['right_open'] else d + 1

@@ -9,7 +9,7 @@ built from, the relative-orthogonalization helpers, and ``t3_orthogonality_resid
 non-enforcing checker behind the safe-mode orthogonal-frame precondition).
 """
 import numpy as np
-import typing as typ
+from typing import Annotated, Literal, Sequence, Tuple, Union
 
 import t3toolbox.backend.base.linalg as linalg
 import t3toolbox.backend.base.contractions as contractions
@@ -17,8 +17,7 @@ import t3toolbox.backend.algebra.tt_operations as tt_operations
 import t3toolbox.backend.algebra.tt_orthogonalization as orth
 from t3toolbox.backend.base.common import *
 from t3toolbox.backend.base.common import xcat, xprepend
-from t3toolbox.backend.base.type_patterns import match_types
-from t3toolbox.backend.algebra.algebra_types import T3, T3_LEFT_BOUNDARY, T3_RIGHT_BOUNDARY
+from t3toolbox.backend.base.type_patterns import Spec, match_types
 
 __all__ = [
     't3_left_orthogonalize',
@@ -44,7 +43,7 @@ def _mode(
         who:  str,  # the function, for its refusal
         ii:   int,  # a mode, 0 <= ii < d; a negative one counts from the end, as a Python index does
         d:    int,  # the number of modes
-) -> int:           # the mode, 0 <= ii < d
+) -> int:  # the mode, 0 <= ii < d
     """The mode ``ii`` names, or a ``ValueError`` naming the function and ``ii``."""
     if not -d <= ii < d:
         raise ValueError('%s: ii = %d is not a mode of a T3 with %d modes; give 0 <= ii < %d.' % (who, ii, d, d))
@@ -52,10 +51,12 @@ def _mode(
 
 
 def t3_orthogonality_residual(
-        x:     typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                         #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
-        side:  str,                                                      # 'left' or 'right', in any case
-) -> NDArray:                                                            # shape=C; the largest deviation, 0 when exact
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],
+        side: str,  # 'left' or 'right', in any case
+) -> Annotated[NDArray, Spec(shape='C')]:  # the largest deviation, 0 when exact
     '''Non-enforcing check of T3 *left/right-orthogonal form*: Tucker cores down-orthogonal AND TT
     cores left- (``side='left'``) or right- (``side='right'``) orthogonal, **per stack element**.
 
@@ -70,7 +71,7 @@ def t3_orthogonality_residual(
     This is the form :py:func:`t3_left_orthogonalize` / :py:func:`t3_right_orthogonalize` produce and
     the form ``t3svd(..., assume_orthogonal=...)`` may assume.
     '''
-    s = match_types('t3_orthogonality_residual', x=(x, T3))
+    s = match_types(t3_orthogonality_residual, locals())
     d, n, r = s['d'], s['n'], s['r']
     side = side.lower()
     tucker_cores, tt_cores = x
@@ -97,40 +98,44 @@ def t3_orthogonality_residual(
 
 
 def t3_left_orthogonalize(
-        x:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                       #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # down_tucker_cores: len=d, elm_shape=C+(m[i], N[i]); m[i] = min(n[i], N[i])
-    typ.Tuple[NDArray, ...],  # left_tt_cores:     len=d, elm_shape=C+(q[i], m[i], q[i+1]); q[0] = r[0], q[d] = r[d]
-]:
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='down_tucker_cores', len='d', elm_shape='C+(m[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='left_tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')],
+]:  # m[i] = min(n[i], N[i]); q[0] = r[0], q[d] = r[d]
     """Left orthogonalize T3: the Tucker cores down-orthogonal, then the TT cores left-orthogonal but the last
     (:py:func:`~t3toolbox.backend.algebra.tt_orthogonalization.tt_left_orthogonalize`), which keeps the right leg.
     """
-    match_types('t3_left_orthogonalize', x=(x, T3))
+    match_types(t3_left_orthogonalize, locals())
     down_tucker_cores, tt_cores = t3_down_orthogonalize_tucker_cores(x)
     left_tt_cores = orth.tt_left_orthogonalize(tt_cores)
     return (down_tucker_cores, left_tt_cores)
 
 
 def t3_right_orthogonalize(
-        x:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                       #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # down_tucker_cores: len=d, elm_shape=C+(m[i], N[i]); m[i] = min(n[i], N[i])
-    typ.Tuple[NDArray, ...],  # right_tt_cores:    len=d, elm_shape=C+(q[i], m[i], q[i+1]); q[0] = r[0], q[d] = r[d]
-]:
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='down_tucker_cores', len='d', elm_shape='C+(m[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='right_tt_cores',    len='d', elm_shape='C+(q[i], m[i], q[i+1])')],
+]:  # m[i] = min(n[i], N[i]); q[0] = r[0], q[d] = r[d]
     """Right orthogonalize T3: the Tucker cores down-orthogonal, then the TT cores right-orthogonal but the first
     (:py:func:`~t3toolbox.backend.algebra.tt_orthogonalization.tt_right_orthogonalize`), which keeps the left leg.
     """
-    match_types('t3_right_orthogonalize', x=(x, T3))
+    match_types(t3_right_orthogonalize, locals())
     down_tucker_cores, tt_cores = t3_down_orthogonalize_tucker_cores(x)
     right_tt_cores = orth.tt_right_orthogonalize(tt_cores)
     return (down_tucker_cores, right_tt_cores)
 
 
 def _up_orthogonalize_tt_cores_step(
-        x: typ.Tuple[NDArray, NDArray],   # at one mode: the Tucker core, the TT core
-) -> typ.Tuple[
+        x: Tuple[NDArray, NDArray],  # at one mode: the Tucker core, the TT core
+) -> Tuple[
     NDArray,  # Vxo, the Tucker coordinate at that mode
     NDArray,  # Uaxb, the up-orthogonal TT core at that mode
 ]:
@@ -155,26 +160,28 @@ def _up_orthogonalize_tt_cores_step(
 
 
 def t3_up_orthogonalize_tt_cores(
-        x:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                       #   elm_shapes C+(n[i], N[i]), C+(rL[i], n[i], rR[i+1])
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # tucker_coordinates: len=d, elm_shape=C+(m[i], N[i]); m[i] = min(rL[i] rR[i+1], n[i])
-    typ.Tuple[NDArray, ...],  # outer_tt_cores:     len=d, elm_shape=C+(rL[i], m[i], rR[i+1])
-]:
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(rL[i], n[i], rR[i+1])')],
+        ],
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='tucker_coordinates', len='d', elm_shape='C+(m[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='outer_tt_cores',     len='d', elm_shape='C+(rL[i], m[i], rR[i+1])')],
+]:  # m[i] = min(rL[i] rR[i+1], n[i])
     """Up-orthogonalize the TT cores, pushing the remainders down onto the Tucker cores below.
 
     Each mode is done on its own, so the TT cores need not form a chain: a tangent's TT coordinates,
     ``(rL[i], nD[i], rR[i+1])``, are up-orthogonalized the same way.
     """
-    match_types('t3_up_orthogonalize_tt_cores', x=(x, _CORES))
+    match_types(t3_up_orthogonalize_tt_cores, locals())
     _, xmap, _ = get_backend(False, tree_contains_jax(x))
     tucker_coordinates, outer_tt_cores = xmap(_up_orthogonalize_tt_cores_step, x)
     return (tucker_coordinates, outer_tt_cores)
 
 
 def _down_orthogonalize_tucker_cores_step(
-        x: typ.Tuple[NDArray, NDArray],   # at one mode: the Tucker core, the TT core
-) -> typ.Tuple[
+        x: Tuple[NDArray, NDArray],  # at one mode: the Tucker core, the TT core
+) -> Tuple[
     NDArray,  # new_Bxo, the down-orthogonal Tucker core at that mode
     NDArray,  # new_Gaxb, the TT core at that mode, the remainder absorbed
 ]:
@@ -194,38 +201,44 @@ def _down_orthogonalize_tucker_cores_step(
 
 
 def t3_down_orthogonalize_tucker_cores(
-        x:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                       #   elm_shapes C+(n[i], N[i]), C+(rL[i], n[i], rR[i+1])
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # down_tucker_cores: len=d, elm_shape=C+(m[i], N[i]); m[i] = min(n[i], N[i])
-    typ.Tuple[NDArray, ...],  # new_tt_cores:      len=d, elm_shape=C+(rL[i], m[i], rR[i+1])
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(rL[i], n[i], rR[i+1])')],
+        ],
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='down_tucker_cores', len='d', elm_shape='C+(m[i], N[i])')],  # m[i] = min(n[i], N[i])
+    Annotated[Tuple[NDArray, ...], Spec(name='new_tt_cores',      len='d', elm_shape='C+(rL[i], m[i], rR[i+1])')],
 ]:
     """Down-orthogonalize the Tucker cores, pushing the remainders up onto the TT cores above.
 
     Each mode is done on its own, so the TT cores need not form a chain.
     """
-    match_types('t3_down_orthogonalize_tucker_cores', x=(x, _CORES))
+    match_types(t3_down_orthogonalize_tucker_cores, locals())
     _, xmap, _ = get_backend(False, tree_contains_jax(x))
     down_tucker_cores, new_tt_cores = xmap(_down_orthogonalize_tucker_cores_step, x)
     return (down_tucker_cores, new_tt_cores)
 
 
 def t3_down_svd_tucker_core(
-        x:         typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                              #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
-        ii:        int,                                                      # the mode; negatives count from the end
-        min_rank:  int = None,                                               # a floor on the kept rank k
-        max_rank:  int = None,                                               # a cap on the kept rank k
-        rtol:      float = None,                                             # tail tolerance, as in truncated_svd; requires C = ()
-        atol:      float = None,                                             # tail tolerance, as in truncated_svd; requires C = ()
-) -> typ.Tuple[
-    typ.Tuple[typ.Tuple[NDArray, ...], typ.Tuple[NDArray, ...]],  # (tucker_cores, tt_cores), each len=d,
-                                                                  #   elm_shapes C+(m[i], N[i]), C+(r[i], m[i], r[i+1]); m[i] = n[i] but at ii
-    NDArray,                                                      # ss: shape=C+(k,); k = m[ii]
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],
+        ii:        int,           # the mode; negatives count from the end
+        min_rank:  int = None,    # a floor on the kept rank k
+        max_rank:  int = None,    # a cap on the kept rank k
+        rtol:      float = None,  # tail tolerance, as in truncated_svd; requires C = ()
+        atol:      float = None,  # tail tolerance, as in truncated_svd; requires C = ()
+) -> Tuple[
+    Tuple[
+        Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], m[i], r[i+1])')],
+    ],  # m[i] = n[i] but at ii
+    Annotated[NDArray, Spec(name='ss', shape='C+(k,)')],  # k = m[ii]
 ]:
     '''Compute SVD of ith tucker core and contract non-orthogonal factor up into the TT-core above.
     '''
-    s = match_types('t3_down_svd_tucker_core', x=(x, T3))
+    s = match_types(t3_down_svd_tucker_core, locals())
     ii = _mode('t3_down_svd_tucker_core', ii, s['d'])
     tucker_cores, tt_cores = x
 
@@ -243,19 +256,23 @@ def t3_down_svd_tucker_core(
 
 
 def t3_left_svd_tt_core(
-        x:               typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                                    #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
-        ii:              int,                                                      # the TT core; negatives count from the end
-        min_rank:        int = None,                                               # a floor on the kept rank k
-        max_rank:        int = None,                                               # a cap on the kept rank k
-        rtol:            float = None,                                             # tail tolerance, as in truncated_svd; requires C = ()
-        atol:            float = None,                                             # tail tolerance, as in truncated_svd; requires C = ()
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],
+        ii:        int,           # the TT core; negatives count from the end
+        min_rank:  int = None,    # a floor on the kept rank k
+        max_rank:  int = None,    # a cap on the kept rank k
+        rtol:      float = None,  # tail tolerance, as in truncated_svd; requires C = ()
+        atol:      float = None,  # tail tolerance, as in truncated_svd; requires C = ()
 
-        right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (r[d],) | C+(r[d],)
-) -> typ.Tuple[
-    typ.Tuple[typ.Tuple[NDArray, ...], typ.Tuple[NDArray, ...]],  # (tucker_cores, tt_cores), each len=d,
-                                                                  #   elm_shapes C+(n[i], N[i]), C+(q[i], n[i], q[i+1]); q[i] = r[i] but at ii+1
-    NDArray,                                                      # ss: shape=C+(k,); k = q[ii+1]
+        right_boundary: Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
+) -> Tuple[
+    Tuple[
+        Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], n[i], q[i+1])')],
+    ],  # q[i] = r[i] but at ii+1
+    Annotated[NDArray, Spec(name='ss', shape='C+(k,)')],  # k = q[ii+1]
 ]:
     '''Compute SVD of ith TT-core left unfolding and contract non-orthogonal factor into the TT-core to the right.
 
@@ -264,7 +281,7 @@ def t3_left_svd_tt_core(
     vector, and its right leg has the size ``k``. ``None`` there raises ``ValueError``: an open leg has nowhere to
     take the factor. Elsewhere ``right_boundary`` is not read.
     '''
-    s = match_types('t3_left_svd_tt_core', x=(x, T3), right_boundary=(right_boundary, T3_RIGHT_BOUNDARY))
+    s = match_types(t3_left_svd_tt_core, locals())
     d = s['d']
     ii = _mode('t3_left_svd_tt_core', ii, d)
     tucker_cores, tt_cores = x
@@ -295,19 +312,23 @@ def t3_left_svd_tt_core(
 
 
 def t3_right_svd_tt_core(
-        x:              typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                                   #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
-        ii:             int,                                                      # the TT core; negatives count from the end
-        min_rank:       int = None,                                               # a floor on the kept rank k
-        max_rank:       int = None,                                               # a cap on the kept rank k
-        rtol:           float = None,                                             # tail tolerance, as in truncated_svd; requires C = ()
-        atol:           float = None,                                             # tail tolerance, as in truncated_svd; requires C = ()
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],
+        ii:        int,           # the TT core; negatives count from the end
+        min_rank:  int = None,    # a floor on the kept rank k
+        max_rank:  int = None,    # a cap on the kept rank k
+        rtol:      float = None,  # tail tolerance, as in truncated_svd; requires C = ()
+        atol:      float = None,  # tail tolerance, as in truncated_svd; requires C = ()
 
-        left_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (r[0],) | C+(r[0],)
-) -> typ.Tuple[
-    typ.Tuple[typ.Tuple[NDArray, ...], typ.Tuple[NDArray, ...]],  # (tucker_cores, tt_cores), each len=d,
-                                                                  #   elm_shapes C+(n[i], N[i]), C+(q[i], n[i], q[i+1]); q[i] = r[i] but at ii
-    NDArray,                                                      # ss: shape=C+(k,); k = q[ii]
+        left_boundary: Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
+) -> Tuple[
+    Tuple[
+        Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], n[i], q[i+1])')],
+    ],  # q[i] = r[i] but at ii
+    Annotated[NDArray, Spec(name='ss', shape='C+(k,)')],  # k = q[ii]
 ]:
     '''Compute SVD of ith TT-core right unfolding and contract non-orthogonal factor into the TT-core to the left.
 
@@ -316,7 +337,7 @@ def t3_right_svd_tt_core(
     vector, and its left leg has the size ``k``. ``None`` there raises ``ValueError``: an open leg has nowhere to
     take the factor. Elsewhere ``left_boundary`` is not read.
     '''
-    s = match_types('t3_right_svd_tt_core', x=(x, T3), left_boundary=(left_boundary, T3_LEFT_BOUNDARY))
+    s = match_types(t3_right_svd_tt_core, locals())
     ii = _mode('t3_right_svd_tt_core', ii, s['d'])
     tucker_cores, tt_cores = x
 
@@ -345,21 +366,25 @@ def t3_right_svd_tt_core(
 
 
 def t3_down_svd_tt_core(
-        x:         typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                              #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
-        ii:        int,                                                      # the TT core; negatives count from the end
-        min_rank:  int = None,                                               # a floor on the kept rank k
-        max_rank:  int = None,                                               # a cap on the kept rank k
-        rtol:      float = None,                                             # tail tolerance, as in truncated_svd; requires C = ()
-        atol:      float = None,                                             # tail tolerance, as in truncated_svd; requires C = ()
-) -> typ.Tuple[
-    typ.Tuple[typ.Tuple[NDArray, ...], typ.Tuple[NDArray, ...]],  # (tucker_cores, tt_cores), each len=d,
-                                                                  #   elm_shapes C+(m[i], N[i]), C+(r[i], m[i], r[i+1]); m[i] = n[i] but at ii
-    NDArray,                                                      # ss: shape=C+(k,); k = m[ii]
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],
+        ii:        int,           # the TT core; negatives count from the end
+        min_rank:  int = None,    # a floor on the kept rank k
+        max_rank:  int = None,    # a cap on the kept rank k
+        rtol:      float = None,  # tail tolerance, as in truncated_svd; requires C = ()
+        atol:      float = None,  # tail tolerance, as in truncated_svd; requires C = ()
+) -> Tuple[
+    Tuple[
+        Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], m[i], r[i+1])')],
+    ],  # m[i] = n[i] but at ii
+    Annotated[NDArray, Spec(name='ss', shape='C+(k,)')],  # k = m[ii]
 ]:
     '''Compute SVD of ith TT-core matricization and keep non-orthogonal factor with this core.
     '''
-    s = match_types('t3_down_svd_tt_core', x=(x, T3))
+    s = match_types(t3_down_svd_tt_core, locals())
     ii = _mode('t3_down_svd_tt_core', ii, s['d'])
     use_jax = tree_contains_jax(x)
     xnp, _, _ = get_backend(False, use_jax)
@@ -381,21 +406,25 @@ def t3_down_svd_tt_core(
 
 
 def t3_up_svd_tt_core(
-        x:         typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                              #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
-        ii:        int,                                                      # the TT core; negatives count from the end
-        min_rank:  int = None,                                               # a floor on the kept rank k
-        max_rank:  int = None,                                               # a cap on the kept rank k
-        rtol:      float = None,                                             # tail tolerance, as in truncated_svd; requires C = ()
-        atol:      float = None,                                             # tail tolerance, as in truncated_svd; requires C = ()
-) -> typ.Tuple[
-    typ.Tuple[typ.Tuple[NDArray, ...], typ.Tuple[NDArray, ...]],  # (tucker_cores, tt_cores), each len=d,
-                                                                  #   elm_shapes C+(m[i], N[i]), C+(r[i], m[i], r[i+1]); m[i] = n[i] but at ii
-    NDArray,                                                      # ss: shape=C+(k,); k = m[ii]
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],
+        ii:        int,           # the TT core; negatives count from the end
+        min_rank:  int = None,    # a floor on the kept rank k
+        max_rank:  int = None,    # a cap on the kept rank k
+        rtol:      float = None,  # tail tolerance, as in truncated_svd; requires C = ()
+        atol:      float = None,  # tail tolerance, as in truncated_svd; requires C = ()
+) -> Tuple[
+    Tuple[
+        Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], m[i], r[i+1])')],
+    ],  # m[i] = n[i] but at ii
+    Annotated[NDArray, Spec(name='ss', shape='C+(k,)')],  # k = m[ii]
 ]:
     '''Compute SVD of ith TT-core matricization and contract non-orthogonal factor down into the tucker core below.
     '''
-    s = match_types('t3_up_svd_tt_core', x=(x, T3))
+    s = match_types(t3_up_svd_tt_core, locals())
     ii = _mode('t3_up_svd_tt_core', ii, s['d'])
     tucker_cores, tt_cores = x
 
@@ -413,16 +442,18 @@ def t3_up_svd_tt_core(
 
 
 def t3_orthogonalize_relative_to_tucker_core(
-        x:   typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                        #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
-        ii:  int,                                                      # the Tucker core kept non-orthogonal; negatives count from the end
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # tucker_cores: len=d, elm_shape=C+(m[i], N[i])
-    typ.Tuple[NDArray, ...],  # tt_cores:     len=d, elm_shape=C+(q[i], m[i], q[i+1]); q[0] = r[0], q[d] = r[d]
-]:
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],
+        ii: int,  # the Tucker core kept non-orthogonal; negatives count from the end
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')],
+]:  # q[0] = r[0], q[d] = r[d]
     '''Orthogonalize all cores in the TuckerTensorTrain except for the ith tucker core.
     '''
-    s = match_types('t3_orthogonalize_relative_to_tucker_core', x=(x, T3))
+    s = match_types(t3_orthogonalize_relative_to_tucker_core, locals())
     ii = _mode('t3_orthogonalize_relative_to_tucker_core', ii, s['d'])
     tucker_cores, tt_cores = x
 
@@ -442,16 +473,18 @@ def t3_orthogonalize_relative_to_tucker_core(
 
 
 def t3_orthogonalize_relative_to_tt_core(
-        x:   typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                        #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
-        ii:  int,                                                      # the TT core kept non-orthogonal; negatives count from the end
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # tucker_cores: len=d, elm_shape=C+(m[i], N[i]); m[i] = min(n[i], N[i])
-    typ.Tuple[NDArray, ...],  # tt_cores:     len=d, elm_shape=C+(q[i], m[i], q[i+1]); q[0] = r[0], q[d] = r[d]
-]:
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],
+        ii: int,  # the TT core kept non-orthogonal; negatives count from the end
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')],
+]:  # m[i] = min(n[i], N[i]); q[0] = r[0], q[d] = r[d]
     '''Orthogonalize all cores in the TuckerTensorTrain except for the ith TT-core.
     '''
-    s = match_types('t3_orthogonalize_relative_to_tt_core', x=(x, T3))
+    s = match_types(t3_orthogonalize_relative_to_tt_core, locals())
     ii = _mode('t3_orthogonalize_relative_to_tt_core', ii, s['d'])
     tucker_cores, tt_cores = t3_down_orthogonalize_tucker_cores(x)
 

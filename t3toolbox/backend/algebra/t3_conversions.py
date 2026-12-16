@@ -6,14 +6,12 @@
 (dense tensor, flat vector, plain tensor train, canonical/CP factors)."""
 import math
 import numpy as np
-import typing as typ
+from typing import Annotated, Literal, Sequence, Tuple, Union
 
 import t3toolbox.backend.base.contractions as contractions
 import t3toolbox.backend.algebra.tt_operations as tt_operations
 from t3toolbox.backend.base.common import *
-from t3toolbox.backend.base.type_patterns import match_types
-from t3toolbox.backend.algebra.algebra_types import T3, TT_CHAIN, MODE_SIZES, TUCKER_RANKS, TT_RANKS
-from t3toolbox.backend.algebra.algebra_types import T3_LEFT_BOUNDARY, T3_RIGHT_BOUNDARY
+from t3toolbox.backend.base.type_patterns import Spec, match_types
 from t3toolbox.backend.algebra.t3_operations import t3_absorb_tucker_into_tt
 
 __all__ = [
@@ -28,28 +26,29 @@ __all__ = [
 
 
 def t3_to_dense(
-        x:               typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                                    #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
-        left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (r[0],) | C+(r[0],)
-        right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (r[d],) | C+(r[d],)
-) -> NDArray:                                                                       # shape=C+[(r[0],)]+(N[0],...,N[d-1])+[(r[d],)]
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],
+        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
+        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
+) -> Annotated[NDArray, Spec(shape='C+[(r[0],)]+(N[0],...,N[d-1])+[(r[d],)]')]:
     """The dense tensor of a Tucker tensor train, with its boundary legs closed or open as given.
 
     An open leg (``None``) is an axis of the result: the left leg before the modes, the right leg after.
     See :doc:`/boundary_legs`.
     """
-    match_types('t3_to_dense', x=(x, T3), left_boundary=(left_boundary, T3_LEFT_BOUNDARY),
-                right_boundary=(right_boundary, T3_RIGHT_BOUNDARY))
+    match_types(t3_to_dense, locals())
     tucker_cores, tt_cores = x
     return t3_to_dense_chain(tucker_cores, tt_cores, left_boundary, right_boundary)
 
 
 def t3_to_dense_chain(
-        tucker_cores:    typ.Union[typ.Sequence[NDArray], NDArray],               # ragged or uniform, len=d, elm_shape=C+(n[i], N[i])
-        tt_cores:        typ.Union[typ.Sequence[NDArray], NDArray],               # ragged or uniform, len=d, elm_shape=C+(r[i], n[i], r[i+1])
-        left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (r[0],) | C+(r[0],)
-        right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # 'ones' | None | (r[d],) | C+(r[d],)
-) -> NDArray:                                                                     # shape=C+[(r[0],)]+(N[0],...,N[d-1])+[(r[d],)]
+        tucker_cores:    Annotated[RaggedOrUniform, Spec(len='d', elm_shape='C+(n[i], N[i])')],
+        tt_cores:        Annotated[RaggedOrUniform, Spec(len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
+        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
+) -> Annotated[NDArray, Spec(shape='C+[(r[0],)]+(N[0],...,N[d-1])+[(r[d],)]')]:
     """Chain-contract (Tucker-absorbed) TT cores into a dense tensor -- the representation-agnostic core
     of :py:func:`t3_to_dense`, with the same boundary arguments.
 
@@ -59,9 +58,7 @@ def t3_to_dense_chain(
     stack; uniform: mask, then static prefix-slice to the real shape). On a uniform supercore every size is a
     padded width, a closing vector's included.
     """
-    s = match_types('t3_to_dense_chain', tucker_cores=(tucker_cores, 'ragged or uniform, len=d, elm_shape=C+(n[i], N[i])'),
-                    tt_cores=(tt_cores, TT_CHAIN), left_boundary=(left_boundary, T3_LEFT_BOUNDARY),
-                    right_boundary=(right_boundary, T3_RIGHT_BOUNDARY))
+    s = match_types(t3_to_dense_chain, locals())
     vs = s['C']
 
     big_tt_cores = t3_absorb_tucker_into_tt(tucker_cores, tt_cores)
@@ -93,8 +90,8 @@ def t3_to_dense_chain(
 
 
 def t3_to_vector(
-        x:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # a T3's two sequences of cores, or any two of arrays
-) -> NDArray:                                                          # shape=(m,); m the number of entries
+        x: Tuple[Sequence[NDArray], Sequence[NDArray]],  # a T3's two sequences of cores, or any two of arrays
+) -> Annotated[NDArray, Spec(shape='(m,)')]:  # m the number of entries
     """The entries of every core in one vector: the Tucker cores, then the TT cores, each core flattened in C
     order. It reads only that ``x`` is two sequences of arrays, so it serves for a tangent's or a corewise
     vector's coordinates too.
@@ -123,22 +120,20 @@ def _require_vector_length(
 
 
 def t3_from_vector(
-        x_flat:        NDArray,                 # shape=(m,); the core entries, as t3_to_vector lays them out
-        shape:         typ.Sequence[int],       # value=(N[0],...,N[d-1])
-        tucker_ranks:  typ.Sequence[int],       # value=(n[0],...,n[d-1])
-        tt_ranks:      typ.Sequence[int],       # value=(r[0],...,r[d])
-        stack_shape:   typ.Sequence[int] = (),  # value=C
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # tucker_cores: len=d, elm_shape=C+(n[i], N[i])
-    typ.Tuple[NDArray, ...],  # tt_cores:     len=d, elm_shape=C+(r[i], n[i], r[i+1])
+        x_flat:        Annotated[NDArray, Spec(shape='(m,)')],  # the core entries, as t3_to_vector lays them out
+        shape:         Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+        tucker_ranks:  Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],
+        tt_ranks:      Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],
+        stack_shape:   Annotated[Sequence[int], Spec(value='C')] = (),
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
 ]:
     """Constructs a T3 from a 1D vector containing the core entries, as :py:func:`t3_to_vector` lays them out.
 
     The vector has exactly as many entries as the cores; another length raises ``ValueError``.
     """
-    s = match_types('t3_from_vector', x_flat=(x_flat, 'shape=(m,)'), shape=(shape, MODE_SIZES),
-                    tucker_ranks=(tucker_ranks, TUCKER_RANKS), tt_ranks=(tt_ranks, TT_RANKS),
-                    stack_shape=(stack_shape, 'value=C'))
+    s = match_types(t3_from_vector, locals())
     _require_vector_length('t3_from_vector', s)
     d, C, N, n, r = s['d'], s['C'], s['N'], s['n'], s['r']
     tucker_core_shapes = [C + (n[i], N[i]) for i in range(d)]
@@ -163,12 +158,14 @@ def t3_from_vector(
 
 
 def t3_to_tensor_train(
-        x:  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                       #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
-) -> typ.Tuple[NDArray, ...]:                                          # len=d, elm_shape=C+(r[i], N[i], r[i+1])
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],
+) -> Annotated[Tuple[NDArray, ...], Spec(len='d', elm_shape='C+(r[i], N[i], r[i+1])')]:
     """Convert TuckerTensorTrain to tensor train by contracting Tucker bases with TT cores.
     """
-    s = match_types('t3_to_tensor_train', x=(x, T3))
+    s = match_types(t3_to_tensor_train, locals())
     use_jax = tree_contains_jax(x)
     xnp, _, _ = get_backend(False, use_jax)
 
@@ -179,14 +176,14 @@ def t3_to_tensor_train(
 
 
 def t3_from_tensor_train(
-        tt_cores:  typ.Sequence[NDArray],  # len=d, elm_shape=C+(r[i], N[i], r[i+1])
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # tucker_cores: len=d, elm_shape=C+(N[i], N[i]); identities
-    typ.Tuple[NDArray, ...],  # tt_cores:     len=d, elm_shape=C+(r[i], N[i], r[i+1])
+        tt_cores: Annotated[Sequence[NDArray], Spec(len='d', elm_shape='C+(r[i], N[i], r[i+1])')],
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(N[i], N[i])')],  # identities
+    Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], N[i], r[i+1])')],
 ]:
     """Convert tensor train into Tucker tensor train by using identity matrices for Tucker bases.
     """
-    s = match_types('t3_from_tensor_train', tt_cores=(tt_cores, 'len=d, elm_shape=C+(r[i], N[i], r[i+1])'))
+    s = match_types(t3_from_tensor_train, locals())
     use_jax = tree_contains_jax(tt_cores)
     xnp, _, _ = get_backend(False, use_jax)
 
@@ -197,14 +194,14 @@ def t3_from_tensor_train(
 
 
 def t3_from_canonical(
-        factors:  typ.Sequence[NDArray],  # len=d, elm_shape=C+(k, N[i]); k the canonical rank
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # tucker_cores: len=d, elm_shape=C+(k, N[i])
-    typ.Tuple[NDArray, ...],  # tt_cores:     len=d, elm_shape=C+(k, k, k); superdiagonal
+        factors: Annotated[Sequence[NDArray], Spec(len='d', elm_shape='C+(k, N[i])')],  # k the canonical rank
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(k, N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(k, k, k)')],  # superdiagonal
 ]:
     """Constructs Tucker tensor train from Canonical decomposition.
     """
-    s = match_types('t3_from_canonical', factors=(factors, 'len=d, elm_shape=C+(k, N[i])'))
+    s = match_types(t3_from_canonical, locals())
     use_jax = tree_contains_jax(factors)
     xnp, _, _ = get_backend(False, use_jax)
 

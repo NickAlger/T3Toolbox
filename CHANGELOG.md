@@ -167,7 +167,8 @@ All notable changes to T3Toolbox are documented here. The format follows
   `.kronecker`, `t3_absorb_weights`, `t3_weighted_norm` and `t3_weighted_inner`, given a tuple, an array, `None` or an
   object of another class, raise a `TypeError` that names the argument and the class it must be. They raised an
   `AttributeError`, or a `ValueError` about sizes.
-- **`sharing=` and rank caps on a T3.** In the methods of `TuckerTensorTrain` and `T3Weights`, `sharing` given as a set or
+- **`sharing=` and rank caps on a T3.** In the methods of `TuckerTensorTrain` and `T3Weights`, and in the functions of
+  `backend/algebra/ranks.py` and `t3_svd.py`, `sharing` given as a set or
   a generator is a `TypeError`: a set has no order, so its labels name no modes. Any ordered collection is taken (a tuple,
   a list, an array, a range, a string). `max_tucker_ranks` and `max_tt_ranks` refuse `True`, which meant a cap of 1; a cap
   of the wrong kind can raise a different one of `TypeError` and `ValueError` than before.

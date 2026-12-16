@@ -10,7 +10,7 @@ Design + minimal-rank discussion: the ``docs/t3svd_*`` notes.
 """
 import math
 import numpy as np
-import typing as typ
+from typing import Annotated, Literal, Optional, Sequence, Tuple, Union
 
 import t3toolbox.backend.algebra.tt_operations as tt_operations
 import t3toolbox.backend.algebra.t3_operations as ragged_ops
@@ -21,8 +21,7 @@ import t3toolbox.backend.algebra.ranks as ranks
 import t3toolbox.backend.algebra.sharing as sharing_module
 import t3toolbox.backend.base.common as common
 from t3toolbox.backend.base.common import *
-from t3toolbox.backend.base.type_patterns import match_types
-from t3toolbox.backend.algebra.algebra_types import T3, T3_LEFT_BOUNDARY, T3_RIGHT_BOUNDARY
+from t3toolbox.backend.base.type_patterns import Spec, match_types
 
 __all__ = [
     't3svd',
@@ -35,23 +34,28 @@ __all__ = [
 
 
 def t3svd(
-        x:                  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                                       #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
-        max_tt_ranks:       typ.Union[int, typ.Sequence[int], None] = None,           # None | an int | d+1 of them, each an int or None
-        max_tucker_ranks:   typ.Union[int, typ.Sequence[int], None] = None,           # None | an int | d of them, each an int or None
-        rtol:               float = None,                                             # tail tolerance, as in truncated_svd; requires C = ()
-        atol:               float = None,                                             # tail tolerance, as in truncated_svd; requires C = ()
-        assume_orthogonal:  bool = False,                                             # x is right-orthogonal: skip orthogonalizing it
-        sharing:            typ.Optional[typ.Sequence] = None,                        # None | len=d; a hashable group label per mode
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],
+        max_tt_ranks:      Union[None, int, Annotated[Sequence[Optional[int]], Spec(len='d+1')]] = None,
+        max_tucker_ranks:  Union[None, int, Annotated[Sequence[Optional[int]], Spec(len='d')]] = None,
 
-        left_boundary:      typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (r[0],) | C+(r[0],)
-        right_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (r[d],) | C+(r[d],)
-) -> typ.Tuple[
-    typ.Tuple[typ.Tuple[NDArray, ...], typ.Tuple[NDArray, ...]],  # (tucker_cores, tt_cores), each len=d,
-                                                                  #   elm_shapes C+(m[i], N[i]), C+(q[i], m[i], q[i+1]);
-                                                                  #   q[0] = 1 at a closed end, else r[0]; q[d] likewise
-    typ.Tuple[NDArray, ...],                                      # ss_tucker: len=d, elm_shape=C+(m[i],)
-    typ.Tuple[NDArray, ...],                                      # ss_tt:     len=d+1, elm_shape=C+(k[i],); k[i] = q[i] for 0 < i < d
+        rtol:               float = None,  # tail tolerance, as in truncated_svd; requires C = ()
+        atol:               float = None,  # tail tolerance, as in truncated_svd; requires C = ()
+        assume_orthogonal:  bool = False,  # x is right-orthogonal: skip orthogonalizing it
+
+        sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
+
+        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
+        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
+) -> Tuple[
+    Tuple[
+        Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')],
+    ],  # q[0] = 1 at a closed end, else r[0]; q[d] likewise
+    Annotated[Tuple[NDArray, ...], Spec(name='ss_tucker', len='d',   elm_shape='C+(m[i],)')],
+    Annotated[Tuple[NDArray, ...], Spec(name='ss_tt',     len='d+1', elm_shape='C+(k[i],)')],  # k[i] = q[i] for 0 < i < d
 ]:
     '''Compute (truncated) T3-SVD of TuckerTensorTrain.
 
@@ -89,9 +93,8 @@ def t3svd(
     k * ||T||^2``, so at group modes the per-mode norm identity ``||ss_tucker[i]|| = ||T||`` is
     replaced by the ``sqrt(k)``-inflated group version (cancels in condition-number ratios).
     '''
+    s = match_types(t3svd, locals())
     sharing = None if sharing is None else tuple(sharing)
-    s = match_types('t3svd', x=(x, T3), sharing=(sharing, 'None | len=d'),
-                    left_boundary=(left_boundary, T3_LEFT_BOUNDARY), right_boundary=(right_boundary, T3_RIGHT_BOUNDARY))
     num_cores = s['d']
     if assume_orthogonal and num_cores > 1:   # the last core is claimed right-orthogonal, its right leg included
         tt_operations.require_open_or_size_one(
@@ -142,40 +145,44 @@ def t3svd(
 
 
 def _up_matricization(
-        H:  NDArray,  # shape=stack+(rL, n, rR); a TT core
-) -> NDArray:         # shape=stack+(n, m); m = rL rR
+        H: Annotated[NDArray, Spec(shape='stack+(rL, n, rR)')],  # a TT core
+) -> Annotated[NDArray, Spec(shape='stack+(n, m)')]:  # m = rL rR
     '''The up-matricization W2 of a TT core (Tucker leg to rows), stack-aware.'''
     Hn = H.swapaxes(-3, -2)
     return Hn.reshape(Hn.shape[:-2] + (Hn.shape[-2] * Hn.shape[-1],))
 
 
 def _reversed_groups(
-        groups: typ.Tuple[typ.Tuple[int, ...], ...],  # static; canonical partition
-        d:      int,                                  # number of modes
-) -> typ.Tuple[typ.Tuple[int, ...], ...]:             # static; the partition of the REVERSED mode order
+        groups:  Tuple[Tuple[int, ...], ...],  # static; canonical partition
+        d:       int,                          # number of modes
+) -> Tuple[Tuple[int, ...], ...]:  # static; the partition of the REVERSED mode order
     '''Remap a canonical partition through the mode reversal ``i -> d-1-i`` (re-canonicalized).'''
     remapped = [tuple(sorted(d - 1 - ii for ii in group)) for group in groups]
     return tuple(sorted(remapped, key=lambda group: group[0]))
 
 
 def _t3svd_shared(
-        x:                  typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                                       #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1]);
-                                                                                       #   tied within groups (checked by the frontend)
-        groups:             typ.Tuple[typ.Tuple[int, ...], ...],                      # the partition, canonical (validate_sharing)
-        max_tt_ranks:       typ.Sequence,                                             # len=d+1; each an int or None
-        max_tucker_ranks:   typ.Sequence,                                             # len=d; each an int or None, equal within each group
-        rtol:               float = None,                                             # tail tolerance, as in truncated_svd; requires C = ()
-        atol:               float = None,                                             # tail tolerance, as in truncated_svd; requires C = ()
-        assume_orthogonal:  bool = False,                                             # x is right-orthogonal: skip orthogonalizing it
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],  # tied within groups (checked by the frontend)
+        groups:            Tuple[Tuple[int, ...], ...],                         # the partition, canonical (validate_sharing)
+        max_tt_ranks:      Annotated[Sequence[Optional[int]], Spec(len='d+1')],
+        max_tucker_ranks:  Annotated[Sequence[Optional[int]], Spec(len='d')],   # equal within each group
 
-        left_boundary:      typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (r[0],) | C+(r[0],)
-        right_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (r[d],) | C+(r[d],)
-) -> typ.Tuple[
-    typ.Tuple[typ.Tuple[NDArray, ...], typ.Tuple[NDArray, ...]],  # (tucker_cores, tt_cores), each len=d,
-                                                                  #   elm_shapes C+(m[i], N[i]), C+(q[i], m[i], q[i+1]); one array per group
-    typ.Tuple[NDArray, ...],                                      # ss_tucker: len=d, elm_shape=C+(m[i],); a group's modes have its spectrum
-    typ.Tuple[NDArray, ...],                                      # ss_tt:     len=d+1, elm_shape=C+(k[i],); k[i] = q[i] for 0 < i < d
+        rtol:               float = None,  # tail tolerance, as in truncated_svd; requires C = ()
+        atol:               float = None,  # tail tolerance, as in truncated_svd; requires C = ()
+        assume_orthogonal:  bool = False,  # x is right-orthogonal: skip orthogonalizing it
+
+        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
+        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
+) -> Tuple[
+    Tuple[
+        Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')],
+    ],  # one array per group
+    Annotated[Tuple[NDArray, ...], Spec(name='ss_tucker', len='d',   elm_shape='C+(m[i],)')],    # a group's modes have its spectrum
+    Annotated[Tuple[NDArray, ...], Spec(name='ss_tt',     len='d+1', elm_shape='C+(k[i],)')],  # k[i] = q[i] for 0 < i < d
 ]:
     '''The grouped (SF-T3) T3-SVD: the two-phase rounding of Molozhavenko & Rakhuba (2026),
     Algorithm 1, generalized to an arbitrary partition -- TT-round first, then collect every
@@ -300,17 +307,19 @@ def _t3svd_shared(
 
 
 def t3_rank_adjustment_sweep(
-        x:               typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                                    #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
-        direction:       str = 'right_to_left',                                    # 'right_to_left' or 'left_to_right'
-        sharing:         typ.Optional[typ.Sequence] = None,                        # None | len=d; a hashable group label per mode
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],
+        direction:  str = 'right_to_left',                                # 'right_to_left' or 'left_to_right'
+        sharing:    Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode
 
-        left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (r[0],) | C+(r[0],)
-        right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (r[d],) | C+(r[d],)
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],  # tucker_cores: len=d, elm_shape=C+(m[i], N[i])
-    typ.Tuple[NDArray, ...],  # tt_cores:     len=d, elm_shape=C+(q[i], m[i], q[i+1]); q[0] = 1 at a closed end, else r[0]; q[d] likewise
-]:
+        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
+        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')],
+]:  # q[0] = 1 at a closed end, else r[0]; q[d] likewise
     '''A single lossless directional sweep that drops structurally-redundant ranks (re-SVD each Tucker
     edge and TT bond with **no cap**). The represented tensor is unchanged.
 
@@ -339,9 +348,8 @@ def t3_rank_adjustment_sweep(
     Boundary legs as in :py:func:`t3svd`: a closed leg is contracted into its end core first, an open
     leg is kept (:doc:`/boundary_legs`).
     '''
+    s = match_types(t3_rank_adjustment_sweep, locals())
     sharing = None if sharing is None else tuple(sharing)
-    s = match_types('t3_rank_adjustment_sweep', x=(x, T3), sharing=(sharing, 'None | len=d'),
-                    left_boundary=(left_boundary, T3_LEFT_BOUNDARY), right_boundary=(right_boundary, T3_RIGHT_BOUNDARY))
     num_cores = s['d']
     if direction not in ('left_to_right', 'right_to_left'):
         raise ValueError("t3_rank_adjustment_sweep: direction must be 'left_to_right' or 'right_to_left'; got %r"
@@ -382,21 +390,25 @@ def t3_rank_adjustment_sweep(
 
 
 def t3_share_tucker_factors(
-        x:                 typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  # (tucker_cores, tt_cores), each len=d,
-                                                                                      #   elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
-        sharing:           typ.Sequence,                                             # len=d; a hashable group label per mode
-        max_tt_ranks:      typ.Union[int, typ.Sequence[int], None] = None,           # None | an int | d+1 of them, each an int or None
-        max_tucker_ranks:  typ.Union[int, typ.Sequence[int], None] = None,           # None | an int | d of them, each an int or None
-        rtol:              float = None,                                             # tail tolerance, as in truncated_svd; requires C = ()
-        atol:              float = None,                                             # tail tolerance, as in truncated_svd; requires C = ()
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],
+        sharing:           Annotated[Sequence, Spec(len='d')],  # a hashable group label per mode
+        max_tt_ranks:      Union[None, int, Annotated[Sequence[Optional[int]], Spec(len='d+1')]] = None,
+        max_tucker_ranks:  Union[None, int, Annotated[Sequence[Optional[int]], Spec(len='d')]] = None,
+        rtol:              float = None,                        # tail tolerance, as in truncated_svd; requires C = ()
+        atol:              float = None,                        # tail tolerance, as in truncated_svd; requires C = ()
 
-        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (r[0],) | C+(r[0],)
-        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # 'ones' | None | (r[d],) | C+(r[d],)
-) -> typ.Tuple[
-    typ.Tuple[typ.Tuple[NDArray, ...], typ.Tuple[NDArray, ...]],  # (tucker_cores, tt_cores), each len=d,
-                                                                  #   elm_shapes C+(m[i], N[i]), C+(q[i], m[i], q[i+1]); one array per group
-    typ.Tuple[NDArray, ...],                                      # ss_tucker: len=d, elm_shape=C+(m[i],); a group's modes have its spectrum
-    typ.Tuple[NDArray, ...],                                      # ss_tt:     len=d+1, elm_shape=C+(k[i],); k[i] = q[i] for 0 < i < d
+        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
+        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
+) -> Tuple[
+    Tuple[
+        Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')],
+    ],  # one array per group
+    Annotated[Tuple[NDArray, ...], Spec(name='ss_tucker', len='d',   elm_shape='C+(m[i],)')],    # a group's modes have its spectrum
+    Annotated[Tuple[NDArray, ...], Spec(name='ss_tt',     len='d+1', elm_shape='C+(k[i],)')],  # k[i] = q[i] for 0 < i < d
 ]:
     '''Quasi-optimal projection of an arbitrary (unshared) T3 onto the shared format.
 
@@ -423,9 +435,8 @@ def t3_share_tucker_factors(
     at rank ``m`` -- dropping numerically-zero directions requires a tolerance, exactly as in
     the unshared ``t3svd``. Boundary legs as in :py:func:`t3svd` (:doc:`/boundary_legs`).
     '''
+    s = match_types(t3_share_tucker_factors, locals())
     sharing = tuple(sharing)
-    s = match_types('t3_share_tucker_factors', x=(x, T3), sharing=(sharing, 'len=d'),
-                    left_boundary=(left_boundary, T3_LEFT_BOUNDARY), right_boundary=(right_boundary, T3_RIGHT_BOUNDARY))
     groups = sharing_module.validate_sharing(sharing, s['N'])
     nontrivial = sharing_module.nontrivial_groups(groups)
     if not nontrivial:
@@ -456,17 +467,25 @@ def t3_share_tucker_factors(
 
 
 def dense_tucker_svd(
-        T:          common.NDArray,                                      # shape=(N[0],...,N[d-1])
-        min_ranks:  typ.Union[typ.Sequence[int], NDArray, None] = None,  # None | len=d | int, uniform, len=d, elm_shape=(); each an int or None
-        max_ranks:  typ.Union[typ.Sequence[int], NDArray, None] = None,  # None | len=d | int, uniform, len=d, elm_shape=(); each an int or None
-        rtol:       float = None,                                        # tail tolerance, as in truncated_svd
-        atol:       float = None,                                        # tail tolerance, as in truncated_svd
-) -> typ.Tuple[
-    typ.Tuple[
-        typ.Tuple[common.NDArray, ...],  # bases: len=d, elm_shape=(m[i], N[i])
-        common.NDArray,                  # core:  shape=(m[0],...,m[d-1])
+        T: Annotated[NDArray, Spec(shape='(N[0],...,N[d-1])')],
+        min_ranks: Union[
+            None,
+            Annotated[Sequence[Optional[int]], Spec(len='d')],
+            Annotated[NDArray, Spec(tags='int', len='d', elm_shape='()')]
+        ] = None,
+        max_ranks: Union[
+            None,
+            Annotated[Sequence[Optional[int]], Spec(len='d')],
+            Annotated[NDArray, Spec(tags='int', len='d', elm_shape='()')]
+        ] = None,
+        rtol:  float = None,  # tail tolerance, as in truncated_svd
+        atol:  float = None,  # tail tolerance, as in truncated_svd
+) -> Tuple[
+    Tuple[
+        Annotated[Tuple[NDArray, ...], Spec(name='bases', len='d', elm_shape='(m[i], N[i])')],
+        Annotated[NDArray, Spec(name='core',  shape='(m[0],...,m[d-1])')],
     ],
-    typ.Tuple[common.NDArray, ...],      # ss: len=d, elm_shape=(m[i],); of the matricizations
+    Annotated[Tuple[NDArray, ...], Spec(name='ss', len='d', elm_shape='(m[i],)')],  # of the matricizations
 ]:
     '''Compute Tucker decomposition and matricization singular values for dense tensor.
 
@@ -542,9 +561,7 @@ def dense_tucker_svd(
     >>> print(bool(np.linalg.norm(T - T2) <= np.sqrt(dropped_sq)))  # accuracy bound [Oseledets]
     True
     '''
-    s = match_types('dense_tucker_svd', T=(T, 'shape=(N[0],...,N[d-1])'),
-                    min_ranks=(min_ranks, 'None | len=d | int, uniform, len=d, elm_shape=()'),
-                    max_ranks=(max_ranks, 'None | len=d | int, uniform, len=d, elm_shape=()'))
+    s = match_types(dense_tucker_svd, locals())
     bases = []
     singular_values_of_matricizations = []
     C = T
@@ -570,14 +587,22 @@ def dense_tucker_svd(
 
 
 def dense_ttsvd(
-        T:          common.NDArray,                                      # shape=(N[0],...,N[d-1])
-        min_ranks:  typ.Union[typ.Sequence[int], NDArray, None] = None,  # None | len=d+1 | int, uniform, len=d+1, elm_shape=(); each an int or None
-        max_ranks:  typ.Union[typ.Sequence[int], NDArray, None] = None,  # None | len=d+1 | int, uniform, len=d+1, elm_shape=(); each an int or None
-        rtol:       float = None,                                        # tail tolerance, as in truncated_svd
-        atol:       float = None,                                        # tail tolerance, as in truncated_svd
-) -> typ.Tuple[
-    typ.Tuple[common.NDArray, ...],  # tt_cores: len=d, elm_shape=(q[i], N[i], q[i+1])
-    typ.Tuple[common.NDArray, ...],  # ss:       len=d+1, elm_shape=(q[i],); of the unfoldings, ||T|| at the ends
+        T: Annotated[NDArray, Spec(shape='(N[0],...,N[d-1])')],
+        min_ranks: Union[
+            None,
+            Annotated[Sequence[Optional[int]], Spec(len='d+1')],
+            Annotated[NDArray, Spec(tags='int', len='d+1', elm_shape='()')]
+        ] = None,
+        max_ranks: Union[
+            None,
+            Annotated[Sequence[Optional[int]], Spec(len='d+1')],
+            Annotated[NDArray, Spec(tags='int', len='d+1', elm_shape='()')]
+        ] = None,
+        rtol:  float = None,  # tail tolerance, as in truncated_svd
+        atol:  float = None,  # tail tolerance, as in truncated_svd
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='tt_cores', len='d', elm_shape='(q[i], N[i], q[i+1])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='ss',       len='d+1', elm_shape='(q[i],)')],  # of the unfoldings, ||T|| at the ends
 ]:
     '''Compute tensor train (TT) decomposition and unfolding singular values for dense tensor.
 
@@ -656,9 +681,7 @@ def dense_ttsvd(
     >>> print(bool(np.linalg.norm(T - T2) <= np.sqrt(dropped_sq)))  # accuracy bound [Oseledets]
     True
     '''
-    match_types('dense_ttsvd', T=(T, 'shape=(N[0],...,N[d-1])'),
-                min_ranks=(min_ranks, 'None | len=d+1 | int, uniform, len=d+1, elm_shape=()'),
-                max_ranks=(max_ranks, 'None | len=d+1 | int, uniform, len=d+1, elm_shape=()'))
+    match_types(dense_ttsvd, locals())
     use_jax = common.is_jax_ndarray(T)
     xnp, xmap, xscan = common.get_backend(False, use_jax)
 
@@ -691,17 +714,19 @@ def dense_ttsvd(
 
 
 def dense_t3svd(
-        T:                 common.NDArray,                                  # shape=C+(N[0],...,N[d-1])
-        stack_shape:       typ.Sequence[int] = (),                          # value=C
-        max_tucker_ranks:  typ.Union[int, typ.Sequence[int], None] = None,  # None | an int | d of them, each an int or None
-        max_tt_ranks:      typ.Union[int, typ.Sequence[int], None] = None,  # None | an int | d+1 of them, each an int or None
-        rtol:              float = None,                                    # tail tolerance, as in truncated_svd; requires C = ()
-        atol:              float = None,                                    # tail tolerance, as in truncated_svd; requires C = ()
-) -> typ.Tuple[
-    typ.Tuple[typ.Tuple[common.NDArray, ...], typ.Tuple[common.NDArray, ...]],  # (tucker_cores, tt_cores), each len=d,
-                                                                                #   elm_shapes C+(m[i], N[i]), C+(q[i], m[i], q[i+1])
-    typ.Tuple[common.NDArray, ...],                                             # ss_tucker: len=d, elm_shape=C+(m[i],)
-    typ.Tuple[common.NDArray, ...],                                             # ss_tt:     len=d+1, elm_shape=C+(q[i],)
+        T:                 Annotated[NDArray, Spec(shape='C+(N[0],...,N[d-1])')],
+        stack_shape:       Annotated[Sequence[int], Spec(value='C')] = (),
+        max_tucker_ranks:  Union[None, int, Annotated[Sequence[Optional[int]], Spec(len='d')]] = None,
+        max_tt_ranks:      Union[None, int, Annotated[Sequence[Optional[int]], Spec(len='d+1')]] = None,
+        rtol:              float = None,  # tail tolerance, as in truncated_svd; requires C = ()
+        atol:              float = None,  # tail tolerance, as in truncated_svd; requires C = ()
+) -> Tuple[
+    Tuple[
+        Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')],
+    ],
+    Annotated[Tuple[NDArray, ...], Spec(name='ss_tucker', len='d',   elm_shape='C+(m[i],)')],
+    Annotated[Tuple[NDArray, ...], Spec(name='ss_tt',     len='d+1', elm_shape='C+(q[i],)')],
 ]:
     '''Compute TuckerTensorTrain and edge singular values for dense tensor.
 
@@ -773,7 +798,7 @@ def dense_t3svd(
         ...
     ValueError
     '''
-    s = match_types('dense_t3svd', T=(T, 'shape=C+(N[0],...,N[d-1])'), stack_shape=(stack_shape, 'value=C'))
+    s = match_types(dense_t3svd, locals())
     stack_shape, shape = s['C'], s['N']
     use_jax = common.is_jax_ndarray(T)
     xnp, xmap, xscan = common.get_backend(False, use_jax)
