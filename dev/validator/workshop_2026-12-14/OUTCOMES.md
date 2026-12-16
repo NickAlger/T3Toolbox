@@ -367,3 +367,8 @@ is lost". The comparison page is `../annotated_trial_2026-12-15/signatures_2026-
 Python 3.9 and 3.11), with four questions: the layout (every piece on its own line, or one part of an object per line);
 how a body asks for its parse; whether a signature may name a whole object; the trial file. Found while writing it:
 `RaggedOrUniform` should take tuples, as `RaggedOrPacked` does, not any sequence, or results lose their tuple type.
+
+**His answers on the page (2026-12-15).** (1) "Oh! Option B reads extremely well to me. Better than the original." (2)
+"Using locals() is clean"; the parser looks only at parameters whose annotation carries a pattern. (3) "I like to keep
+spelling it out. Constrained typevars force an exception to this and are a known limitation." (4) "tv_operations.py is
+a good trial." The design as it is to be built: `../ANNOTATED_DESIGN.md`.
