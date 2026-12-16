@@ -32,9 +32,9 @@ Some messages come from numpy and differ between numpy versions; the table gives
 | `different padded mode widths N`, `must share the same static layout` | [two uniform T3s padded differently](#different-padded-sizes) | `from_t3(x, N=, n=, r=)`, padding up |
 | `padded size ... is too small` (from `from_t3` and the other converters to uniform) | [a padded size below the object's ranks](#different-padded-sizes) | pad up; to lower the ranks, `resize` or `t3svd` first |
 | `the two are at different frames` | [tangent vectors at different frames](#tangent-vectors-at-different-frames) | `transport` one to the other's frame, or add them as T3s |
-| `the two frames have different core shapes` | [tangent vectors at frames of different ranks](#tangent-vectors-at-different-frames), or [the frame stack and the tangent stack confused](#the-frame-stack-and-the-tangent-stack) | as above; `C` for base points, `K` for vectors at one point |
-| `different stacks K + C` (tangent vectors) | [different tangent stacks `K`](#the-frame-stack-and-the-tangent-stack) | the same `K` on both |
-| `T3Tangent: the coordinates have the stack`, `T3Tangent: coordinates V[0] has shape` | [coordinates that do not fit the frame](#a-tangent-vector-from-a-frame-and-coordinates) | compare with `frame.coordinate_shapes` |
+| `+: other.frame.down_tucker_cores[0] and self.frame.down_tucker_cores[0] disagree on` | [tangent vectors at frames of different ranks](#tangent-vectors-at-different-frames), or [the frame stack and the tangent stack confused](#the-frame-stack-and-the-tangent-stack) | as above; `C` for base points, `K` for vectors at one point |
+| `+: other.coordinates.V[0] has shape ... where its pattern needs`, or `disagree on K` | [different tangent stacks `K`](#the-frame-stack-and-the-tangent-stack) | the same `K` on both |
+| `T3Tangent: coordinates.V[0] has shape`, `T3Tangent: coordinates.V[0] and frame.up_tt_cores[0] disagree on nU[0]` | [coordinates that do not fit the frame](#a-tangent-vector-from-a-frame-and-coordinates) | compare with `frame.coordinate_shapes` |
 | `+ takes a T3Tangent, not a UT3Tangent`, `every argument of one call is of one layer, ragged or uniform` | [ragged and uniform tangent vectors, frames or geometries mixed](#ragged-and-uniform-tangent-vectors) | convert one object, as the message says; convert one vector and transport the other |
 | `t3_add: y.tucker_cores[0] and x.tucker_cores[0] disagree on C` (a backend function's name, then what does not fit), or a numpy error (`could not be broadcast`, `must match exactly`) raised inside a backend function | [raw data with a wrong shape](#backend-raw-data) | read the names in the message, or build the class from the data |
 
@@ -622,11 +622,11 @@ uy = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(y).frame)
 try:
     u + uy
 except ValueError as e:
-    print('ValueError:', str(e).split(' (')[0])  # the message goes on to list every core shape
+    print('ValueError:', str(e).splitlines()[0])  # the message goes on to show the two shapes
 ```
 
 ```text
-ValueError: +: the two frames have different core shapes
+ValueError: +: other.frame.down_tucker_cores[0] and self.frame.down_tucker_cores[0] disagree on nD[0].
 ```
 
 There are two fixes, and they give different results.
@@ -671,13 +671,13 @@ print(u_c.stack_shape, u_c.tangent_stack_shape, u_c.frame_stack_shape)
 try:
     u_k + u_c
 except ValueError as e:
-    print('ValueError:', str(e).split(' (')[0])  # the message goes on to list every core shape
+    print('ValueError:', str(e).splitlines()[0])  # the message goes on to show the two shapes
 ```
 
 ```text
 (4,) (4,) ()
 (4,) () (4,)
-ValueError: +: the two frames have different core shapes
+ValueError: +: other.frame.down_tucker_cores[0] and self.frame.down_tucker_cores[0] disagree on the number of axes of C.
 ```
 
 Passing `tangent_stack_shape=(4,)` to `randn` at the stacked frame makes four vectors at each of four
@@ -694,7 +694,7 @@ except ValueError as e:
 
 ```text
 (4, 4)
-ValueError: +: different stacks K + C: (4, 4) and (4,)
+ValueError: +: other.coordinates.V[0] has shape (4, 3, 10): 3 axes, where its pattern needs 4: K has 1 axis and C has 1 axis (from self.frame.down_tucker_cores, self.frame.up_tt_cores, self.frame.left_tt_cores, self.frame.right_tt_cores, self.coordinates.V, self.coordinates.H, other.frame.down_tucker_cores, other.frame.up_tt_cores, other.frame.left_tt_cores, other.frame.right_tt_cores)  [len=d, elm_shape=K+C+(nU[i], N[i])]
 ```
 
 [Stacked tangent vectors](stacking.md#stacked-tangent-vectors) shows how to split and join each
@@ -719,8 +719,10 @@ print(t3t.MANIFOLD.base_point(y).frame.coordinate_shapes)
 ```
 
 ```text
-ValueError: T3Tangent: the coordinates have the stack (); it must be K + the frame stack C = (4,)
-ValueError: T3Tangent: coordinates V[0] has shape (3, 10); the frame's slot needs (2, 10)
+ValueError: T3Tangent: coordinates.V[0] has shape (3, 10): 2 axes, where its pattern needs at least 3: C has 1 axis (from frame.down_tucker_cores, frame.up_tt_cores, frame.left_tt_cores, frame.right_tt_cores)  [len=d, elm_shape=K+C+(nU[i], N[i])]
+ValueError: T3Tangent: coordinates.V[0] and frame.up_tt_cores[0] disagree on nU[0].
+    coordinates.V[0]      has shape (3, 10)    so nU[0] = 3   [len=d, elm_shape=K+C+(nU[i], N[i])]
+    frame.up_tt_cores[0]  has shape (1, 2, 2)  so nU[0] = 2   [len=d, elm_shape=C+(rL[i], nU[i], rR[i+1])]
 (((2, 10), (3, 11), (2, 12)), ((1, 2, 2), (2, 3, 2), (2, 2, 1)))
 ```
 
@@ -847,7 +849,9 @@ except ValueError as e:
 ```text
 ((3, 10), (5, 11), (2, 12))
 ((2, 10), (3, 11), (2, 12))
-ValueError: T3Tangent: coordinates V[0] has shape (2, 10); the frame's slot needs (3, 10)
+ValueError: T3Tangent: coordinates.V[0] and frame.up_tt_cores[0] disagree on nU[0].
+    coordinates.V[0]      has shape (2, 10)    so nU[0] = 2   [len=d, elm_shape=K+C+(nU[i], N[i])]
+    frame.up_tt_cores[0]  has shape (1, 3, 3)  so nU[0] = 3   [len=d, elm_shape=C+(rL[i], nU[i], rR[i+1])]
 ```
 
 The raw data of a uniform T3 is `(tucker_supercore, tt_supercore, shape, masks)`, with the masks
@@ -867,7 +871,9 @@ except ValueError as e:
 
 ```text
 UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=5, r=3)
-ValueError: Inconsistent UniformTuckerTensorTrain: tt_supercore.shape = (3, 3, 5, 3), expected (3, 3, 4, 3) (d=3, stack_shape=(), n=4, N=12, r=3).
+ValueError: UniformTuckerTensorTrain: self.tt_supercore and self.tucker_supercore disagree on the padded width of n in self.
+    self.tt_supercore      has shape (3, 3, 5, 3)  so the padded width of n in self = 5   [uniform, len=d, elm_shape=C+(r[i], n[i], r[i+1])]
+    self.tucker_supercore  has shape (3, 4, 12)    so the padded width of n in self = 4   [uniform, len=d, elm_shape=C+(n[i], N[i])]
 ```
 
 For uniform frames, [`ufv_coordinate_shapes`](#t3toolbox.backend.algebra.ufv_operations.ufv_coordinate_shapes)

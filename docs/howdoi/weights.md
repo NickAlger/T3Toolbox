@@ -366,13 +366,13 @@ print(fw_kc.is_consistent_with(u))
 try:
     u.weighted_norm(fw_kc)
 except ValueError as e:
-    print('ValueError:', str(e).splitlines()[-1])
+    print('ValueError:', str(e).splitlines()[0])
 print(fv_operations.fv_absorb_weights(u.coordinates, fw_kc.data)[0][0].shape[:-2])
 ```
 
 ```text
 True
-ValueError: (3, 2) = weights.stack_shape != (2,) = frame.stack_shape
+ValueError: T3Tangent.weighted_norm: weights.down_weights[0] and self.frame.down_tucker_cores[0] disagree on the number of axes of C.
 (3, 2)
 ```
 

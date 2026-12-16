@@ -519,3 +519,21 @@ the T3.body.patterns as the source of truth for the backend."
 
 **3.** He needs his computer from 10:00 (Central) on 2026-12-16: pause before that.
 **Go-ahead for A (2026-12-16): "Yes, go ahead with the steps in A": one rule for class names in returns and parameters; the rest written out; sums and products of sizes in returns only. B (validate reads the class slots) agreed with his lean.**
+
+## After reading the night's transcript (2026-12-16, about 9:00)
+
+- **`sharing` as a set or a generator: refusing is fine.** "The natural definition of tied modes is as a collection of disjoint subsets
+  of 1,...,d, each subset specifying a group of modes which share a single Tucker factor." "If there is uncertainty we can be strict
+  in what we accept, and it is the caller's responsibility to satisfy our contract." (A general leaning, worth remembering when an
+  odd container is judged.)
+- **The project guide's section: yes to putting it in `CLAUDE.md`**, "because it is something that will be useful for any agent working on
+  the code", and "looks pretty good overall". Asked: an example with a return annotation, "since this will serve as the guiding light
+  for all agents going forward"; "Spelled out, every time" must not read as outlawing an annotated class. "After this goes in, we
+  should make sure to sweep the documents and make sure that stale guidance is removed" (`signature_style.md` and others). Revised in
+  `GUIDE_SECTION_PROPOSAL.md`.
+- **`squash_tails` annotates its return**: the ranks are the same but for the ones squashed, which become 1.
+- **`LiftFactors`: a second look in the uniform stage.** "The fact that there is a difference in form between ragged and uniform is a code
+  smell. Can the format be unified without making the structure too awkward?" And `SharedFrameData` with it.
+- **`reading_signatures.md`: good**; its part on the old comment style goes when the whole library is converted.
+- **The two how-do-I pages: update them** (done).
+- **`+` on tangents at 45 microseconds is fine.** "If the costs get out of control, we may need to consider more detailed fixes."

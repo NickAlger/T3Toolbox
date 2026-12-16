@@ -26,7 +26,7 @@ uy = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(y).frame)
 try:
     u + uy
 except ValueError as e:
-    print('ValueError:', str(e).split(' (')[0])  # the message goes on to list every core shape
+    print('ValueError:', str(e).splitlines()[0])  # the message goes on to show the two shapes
 
 u2_moved = t3t.MANIFOLD.transport(u2, frame)
 w = u + u2_moved
@@ -46,7 +46,7 @@ print(u_c.stack_shape, u_c.tangent_stack_shape, u_c.frame_stack_shape)
 try:
     u_k + u_c
 except ValueError as e:
-    print('ValueError:', str(e).split(' (')[0])  # the message goes on to list every core shape
+    print('ValueError:', str(e).splitlines()[0])  # the message goes on to show the two shapes
 
 u_kc = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(xs).frame, tangent_stack_shape=(4,))
 print(u_kc.stack_shape)

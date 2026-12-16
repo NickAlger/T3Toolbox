@@ -44,5 +44,5 @@ print(fw_kc.is_consistent_with(u))
 try:
     u.weighted_norm(fw_kc)
 except ValueError as e:
-    print('ValueError:', str(e).splitlines()[-1])
+    print('ValueError:', str(e).splitlines()[0])
 print(fv_operations.fv_absorb_weights(u.coordinates, fw_kc.data)[0][0].shape[:-2])

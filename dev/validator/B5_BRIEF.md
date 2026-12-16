@@ -76,3 +76,16 @@ A partial stage with a clear list is a good result.
   empty and not, ranks that vary across the stack, and pads wider than any rank.
 - `tests/test_dispatch.py`: masks are static under jit; a parse runs while tracing and must not read a traced value.
 - The cost of a parse on hot paths (the metric, the retraction, `+`), eager and under jit, before and after.
+
+## Added on 2026-12-16, for B5b: `LiftFactors` and `SharedFrameData`
+
+The maintainer asks whether the two layers can have one form (OUTCOMES, "After reading the night's transcript").
+- **`LiftFactors.bond_pinvs`** has `d - 1` factors on the ragged layer, the interior bonds' `T_i^{+eps}`, and `d` slots on the uniform one,
+  whose last is a pass-through (an identity at the last boundary), so that one contraction runs over all the modes. Proposal: `d` factors in
+  both, the last the identity of size `rR[d]`: `len='d', elm_shape='C+(rR[i+1], rG[i+1])'`, with `rG[i] = rL[i]` for `i < d` and
+  `rG[d] = rR[d]`, the family that `tv_corewise_lift` already uses for the point's bonds. The ragged lift then loses its special case at the
+  last site. `bond_svals` has `d - 1` in both already. Check the numbers (the ragged last core is multiplied by an identity: the same
+  bits), the checks on the number of factors in `tv_operations.py` (the lift and its transpose), the tied factors, jax's pytree, and
+  that both layers' classes of regularization still read what they did. If it comes out awkward, stop and say so.
+- **`SharedFrameData`** has one array or tuple for each nontrivial group, in both layers, and its `centers` a tuple in a tuple. Look at what can
+  be stated on the fields, and at whether `layout` is needed once the arrays say their form. Propose before changing it.
