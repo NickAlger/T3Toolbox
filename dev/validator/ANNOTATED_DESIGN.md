@@ -86,3 +86,26 @@ suite's tests on tangents pass unchanged, messages included; and the maintainer 
 
 Not settled yet, and not part of the trial: how a frontend method states `self` and other objects; the uniform layer;
 the name of the TypeVar (`RaggedOrPacked` today).
+
+## The trial, built (2026-12-15)
+
+On the branch `matcher-arc-annotated` (on top of the message change); the maintainer is reading the file. Whole suite under
+test mode passed, 487 findings all listed. What it settled or turned up:
+
+- **A remark on the letters of a whole returned object** has no single `Spec` to go in: a comment after the closing `]:`.
+- A `Spec`'s name, space and note are not part of the pattern a call is matched with, so patterns stay the same objects.
+- `Union[None, Literal['ones']]` has no `Spec` and still sets the open-end tag: the two boundary arguments are always read,
+  no other `Literal` is.
+- Values that are not parameters (two fields of `lift_factors`) are passed beside the mapping, by name.
+- `who` is now a reserved keyword of `match_types`.
+- `from __future__ import annotations` would hide a misspelled field until the first call: a converted file does not use it.
+- A nested tuple as a part (a uniform object's masks) has no place for its own name yet: to settle with the uniform layer.
+- Cost: 2.5 to 3 microseconds more per accepted call at d = 3 (11 to 16 before), 0.1 ms once per function, 1 ms more to
+  import this module.
+- **For the script that converts the other 171 functions**: the call is not first in 59; a `Union` of two tuples stands for
+  "ragged or uniform" in 52 (wants the TypeVar); the value is `x.data` or `self.data` in 44 (the frontend question);
+  `**` arguments 9; not a parameter 5; parts of different sorts 5. 182 comments carry prose to sort into a name, a note or
+  a comment.
+- `tools/check_signature_columns.py` has to learn multi-line annotations.
+- `docs/type_patterns.md`, `docs/reading_signatures.md`, `docs/contributor/signature_style.md` and the project guide's
+  "Signature comments" describe comments only: rewritten if he adopts it.
