@@ -92,11 +92,25 @@ A shape is terms joined by `+`, read left to right along the array's axes.
 | `N[i]`, `r[i+1]` | member `i` (or `i+1`) of a **family** of sizes, in a sequence | `(r[i], n[i], r[i+1])` |
 | `r[0]`, `r[d]`, `r[d-1]` | a member at a fixed place | `(r[0],)` |
 | `(N[0],...,N[d-1])`, `(r[0],...,r[d])` | a whole family written out: `d` axes, or `d+1` | `C+(N[0],...,N[d-1])` |
+| sizes joined by `+` and `*` | one axis whose size is worked out from others | `(n[i]+ny[i], N[i])`, `(2*a+1,)` |
 | a group with `[i]` | a group per mode | `F_in[i]` |
 | a term in brackets | a term that is present or absent (section 4) | `[(r[0],)]`, `[W if not sum_over_samples]` |
 
 **Every name has one value across the call.** The first argument that shows a name binds it, and every later
 sighting is compared with it, exactly; only a group marked `~` may differ, by axes of size 1.
+
+**A size that is worked out from others is checked, and never solved for**: every size in it must be known from the
+rest of the call. It is for what a function returns, where the ranks of a sum of tensors add. In the annotation of a
+parameter it is refused: there each size is a name.
+
+```python
+>>> s = match_types('join', a=(np.zeros(3), '(m,)'), b=(np.zeros(4), '(n,)'), joined=(np.zeros(7), '(m+n,)'))
+>>> match_types('join', a=(np.zeros(3), '(m,)'), b=(np.zeros(4), '(n,)'), joined=(np.zeros(8), '(m+n,)'))
+Traceback (most recent call last):
+    ...
+ValueError: join: joined has shape (8,): axis 0 is 8, where its pattern says m+n = 3+4 = 7  [shape=(m+n,)]
+
+```
 
 **The numbers of axes are solved first, and never guessed from sizes.** Each array gives one equation: its number
 of axes is the number of its single axes plus the lengths of its groups. Here `K` is what the first chain's stack

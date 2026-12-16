@@ -35,8 +35,7 @@ from t3toolbox.backend.algebra.padded_frames import (ALIGN_OVERSAMPLING, ALIGN_O
                                              ALIGN_TOL, ALIGN_ALTERNATE)
 import t3toolbox.backend.base.corewise as cw
 from t3toolbox.backend.base.common import *
-from t3toolbox.backend.base.type_patterns import Spec, TypeMatch, TypePattern, match_types, signature_patterns
-from t3toolbox.backend.algebra.algebra_types import FRAME, FRAME_WEIGHTS
+from t3toolbox.backend.base.type_patterns import Spec, TypeMatch, class_pattern, match_types
 
 
 __all__ = [
@@ -386,7 +385,7 @@ class T3Frame(common.ExplicitEquality):
         '''Check that the cores fit together: four stores of ``d`` cores each, at least one site, one stack ``C`` on
         every core, and each rank shared by the cores that meet at it. A misfit raises ``ValueError`` (``TypeError``
         for a wrong container) naming the cores.'''
-        down, up, left, right = FRAME.body.patterns
+        down, up, left, right = class_pattern(T3Frame).body.patterns
         s = match_types('T3Frame', down_tucker_cores=(self.down_tucker_cores, down), up_tt_cores=(self.up_tt_cores, up),
                         left_tt_cores=(self.left_tt_cores, left), right_tt_cores=(self.right_tt_cores, right))
         if s['d'] < 1:
@@ -443,7 +442,7 @@ class T3Frame(common.ExplicitEquality):
                 return xs.data
             return tuple([_data(x, '%s[%d]' % (path, k)) for k, x in enumerate(xs)])
         xx_data = _data(xx, 'xx')
-        match_types('T3Frame.stack', **{path: (x.data, _class_pattern(T3Frame)) for path, x in leaves})
+        match_types('T3Frame.stack', **{path: (x.data, class_pattern(T3Frame)) for path, x in leaves})
         return T3Frame(*stacking.basic_ragged_stack(xx_data))
 
     @staticmethod
@@ -1089,12 +1088,6 @@ class T3BasePoint(common.ExplicitEquality):
         return T3BasePoint(T3Frame(*frame), padded_frames.fv_padded_centers(old_centers, frame))
 
 
-def _class_pattern(cls: type) -> TypePattern:
-    """The pattern an object of ``cls`` is matched with, its parts named as its fields: that of a method's ``self``
-    (:py:func:`~t3toolbox.backend.base.type_patterns.signature_patterns`)."""
-    return signature_patterns(cls.validate)['self']
-
-
 def _pair_of_tuples(pair):   # (V, H) as two tuples; anything else as it is, for the parse to refuse
     if isinstance(pair, (tuple, list)) and len(pair) == 2:
         return tuple(pair[0]), tuple(pair[1])
@@ -1112,7 +1105,7 @@ def _validate_at_frame(
                    if isinstance(getattr(obj, arrays), T3Frame) else '')
         raise TypeError('%s: frame must be a T3Frame; got a %s%s'
                         % (type(obj).__name__, type(obj.frame).__name__, swapped))
-    frame, pair = _class_pattern(type(obj)).body.patterns
+    frame, pair = class_pattern(type(obj)).body.patterns
     match_types(type(obj).__name__, frame=(obj.frame.data, frame), **{arrays: (getattr(obj, arrays), pair)})
 
 
@@ -2150,7 +2143,7 @@ class T3FrameWeights(common.ExplicitEquality):
 
     def validate(self) -> None:
         """Structural: four families each of length d, and one stack C on every vector."""
-        down, up, left, right = FRAME_WEIGHTS.body.patterns
+        down, up, left, right = class_pattern(T3FrameWeights).body.patterns
         match_types('T3FrameWeights', down_weights=(self.down_weights, down), up_weights=(self.up_weights, up),
                     left_weights=(self.left_weights, left), right_weights=(self.right_weights, right))
 

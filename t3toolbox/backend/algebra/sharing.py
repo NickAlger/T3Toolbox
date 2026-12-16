@@ -670,9 +670,9 @@ def _tied_filter(
 
 def _tied_filtered_solve(
         shared_data:         SharedFrameData,
-        gi:                  int,                                       # index into the companion's nontrivial-group tuples
-        tucker_coordinates:  Sequence[NDArray],                         # len=d, elm_shape=(K+C)+(nUi, Ni); the group's are read
-        s_filter:            Annotated[NDArray, Spec(shape='C+(q,)')],  # f(s_g); (_tied_filter)
+        gi:                  int,  # index into the companion's nontrivial-group tuples
+        tucker_coordinates:  Annotated[RaggedOrUniform, Spec(len='d', elm_shape='K+C+(nU[i], N[i])')],  # the group's are read
+        s_filter:            Annotated[NDArray, Spec(shape='C+(q,)')],                                  # f(s_g); (_tied_filter)
 ) -> NDArray:  # Ddot = Vt_M^T f(s_g) U_M^T [V_i1; ...], (K+C)+(n_g, N)
     '''The filtered least-squares solve ``Ddot = M_g^{+f} [stacked V_i]`` against the companion's stacked-``S``
     SVD ``M_g = U_M diag(s_g) Vt_M`` (sensitivity ``kappa_g``, never the normal equations' ``kappa_g^2``).
@@ -1194,8 +1194,8 @@ def t3_tucker_weights_shared(
 
 def ut3_tucker_weights_sharing_residual(
         weights_data:   Tuple[
-            NDArray,             # tucker_weight_supercore, shape=(d,)+stack+(n,)
-            NDArray,             # tt_weight_supercore,     shape=(d+1,)+stack+(r,)
+            NDArray,                  # tucker_weight_supercore, shape=(d,)+stack+(n,)
+            NDArray,                  # tt_weight_supercore,     shape=(d+1,)+stack+(r,)
             Tuple[NDArray, NDArray],  # (tucker_edge_mask, tt_edge_mask), HOST bool, static
         ],
         sharing:        Sequence,       # len=d, static; one hashable group label per mode
@@ -1215,8 +1215,8 @@ def ut3_tucker_weights_sharing_residual(
 
 def ut3_tucker_weights_shared(
         weights_data:   Tuple[
-            NDArray,             # tucker_weight_supercore, shape=(d,)+stack+(n,)
-            NDArray,             # tt_weight_supercore,     shape=(d+1,)+stack+(r,)
+            NDArray,                  # tucker_weight_supercore, shape=(d,)+stack+(n,)
+            NDArray,                  # tt_weight_supercore,     shape=(d+1,)+stack+(r,)
             Tuple[NDArray, NDArray],  # (tucker_edge_mask, tt_edge_mask), HOST bool, static
         ],
         sharing:        Sequence,       # len=d, static; one hashable group label per mode

@@ -34,16 +34,13 @@ import t3toolbox.corewise_vectors as cv
 
 import t3toolbox.backend.base.common as common
 from t3toolbox.backend.base.common import NDArray
-from t3toolbox.backend.base.type_patterns import Spec, match_types
-from t3toolbox.backend.algebra.algebra_types import T3, T3_WEIGHTS
+from t3toolbox.backend.base.type_patterns import Spec, class_pattern, match_types
 from typing import Annotated, Literal, Optional, Sequence, Tuple, Union
 
 jax = None
 if common.jax_available:
     import jax
 
-# A second T3 operand: its own Tucker and TT ranks, the first operand's mode sizes and stack.
-_OTHER = T3.renamed(n='n_other', r='r_other')
 
 __all__ = [
     'TuckerTensorTrain',
@@ -991,7 +988,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         Tucker rank shared by its two cores, each TT rank by its two neighbouring cores, and one stack on every core.
         A misfit raises ``ValueError`` (``TypeError`` for a wrong container) naming the cores.
         """
-        tucker_pattern, tt_pattern = T3.body.patterns
+        tucker_pattern, tt_pattern = class_pattern(TuckerTensorTrain).body.patterns
         s = match_types('TuckerTensorTrain', tucker_cores=(self.tucker_cores, tucker_pattern),
                         tt_cores=(self.tt_cores, tt_pattern))
         if s['d'] < 1:
@@ -1508,7 +1505,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
                 return xs.data
             return tuple([_data(x, '%s[%d]' % (path, k)) for k, x in enumerate(xs)])
         xx_data = _data(xx, 'xx')
-        match_types('TuckerTensorTrain.stack', **{path: (x.data, T3) for path, x in leaves})
+        match_types('TuckerTensorTrain.stack', **{path: (x.data, class_pattern(TuckerTensorTrain)) for path, x in leaves})
 
         stacked_tucker_cores, stacked_tt_cores = ragged_operations.t3_stack(xx_data)
         return TuckerTensorTrain(stacked_tucker_cores, stacked_tt_cores)
@@ -2084,7 +2081,9 @@ class TuckerTensorTrain(common.ExplicitEquality):
         cv._refuse_tensor_arithmetic(other, 'x + v, x - v')
         _refuse_other_layer('TuckerTensorTrain.__add__', self, other)
         if isinstance(other, TuckerTensorTrain):
-            match_types('TuckerTensorTrain.__add__', self=(self.data, T3), other=(other.data, _OTHER))
+            of_class = class_pattern(TuckerTensorTrain)
+            match_types('TuckerTensorTrain.__add__', self=(self.data, of_class),
+                        other=(other.data, of_class.renamed(n='n_other', r='r_other')))
             return TuckerTensorTrain(*ragged_linalg.t3_add(self.data, other.data))
 
         elif common.is_ndarray(other):
@@ -2215,7 +2214,9 @@ class TuckerTensorTrain(common.ExplicitEquality):
                 return self.to_dense() * other
 
         elif isinstance(other, TuckerTensorTrain):
-            match_types('TuckerTensorTrain.__mul__', self=(self.data, T3), other=(other.data, _OTHER))
+            of_class = class_pattern(TuckerTensorTrain)
+            match_types('TuckerTensorTrain.__mul__', self=(self.data, of_class),
+                        other=(other.data, of_class.renamed(n='n_other', r='r_other')))
             return self.t3m(other, method='form_then_round')
 
         else: # assume scalar
@@ -2479,7 +2480,9 @@ class TuckerTensorTrain(common.ExplicitEquality):
         """
         _refuse_other_layer('TuckerTensorTrain.__sub__', self, other)
         if isinstance(other, TuckerTensorTrain):
-            match_types('TuckerTensorTrain.__sub__', self=(self.data, T3), other=(other.data, _OTHER))
+            of_class = class_pattern(TuckerTensorTrain)
+            match_types('TuckerTensorTrain.__sub__', self=(self.data, of_class),
+                        other=(other.data, of_class.renamed(n='n_other', r='r_other')))
         return self + (-other)
 
     def inner(
@@ -5321,7 +5324,7 @@ class T3Weights(common.ExplicitEquality):
         """Check that the vectors fit together: ``d`` Tucker weights and ``d+1`` TT weights, at least one mode, and
         one stack on every vector. A misfit raises ``ValueError`` (``TypeError`` for a wrong container) naming the
         vectors."""
-        tucker_pattern, tt_pattern = T3_WEIGHTS.body.patterns
+        tucker_pattern, tt_pattern = class_pattern(T3Weights).body.patterns
         s = match_types('T3Weights', tucker_weights=(self.tucker_weights, tucker_pattern),
                         tt_weights=(self.tt_weights, tt_pattern))
         if s['d'] < 1:

@@ -34,7 +34,7 @@ import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
 import t3toolbox.backend.algebra.utv_operations as utv_operations
 import t3toolbox.tucker_tensor_train as t3   # read when a signature is: the tensor module imports this one
 from t3toolbox.backend.base.common import NDArray, tree_contains_jax, to_jax, to_numpy
-from t3toolbox.backend.base.type_patterns import Spec, TypePattern, match_types, signature_patterns
+from t3toolbox.backend.base.type_patterns import Spec, class_pattern, match_types
 
 if TYPE_CHECKING:   # the uniform tensor module imports this one: a name for the annotations only
     import t3toolbox.uniform_tucker_tensor_train as ut3
@@ -71,11 +71,6 @@ _RAGGED_POINT_NOTES = {'x': 'A uniform point takes the uniform vectors (UT3Corew
                             'ragged point.'}
 
 
-def _class_pattern(cls: type) -> TypePattern:
-    """The pattern an object of ``cls`` is matched with, its parts named as its fields: that of a method's ``self``."""
-    return signature_patterns(cls.validate)['self']
-
-
 ############################################
 ##########    The ragged layer    ##########
 ############################################
@@ -97,7 +92,7 @@ class _CorewiseCoordinates(common.ExplicitEquality):
 
     def validate(self) -> None:
         """Check that ``(dB, dG)`` have the shapes of a T3's cores, with one stack in front; raise otherwise."""
-        match_types(type(self).__name__, coordinates=(self.coordinates, _class_pattern(type(self)).body.patterns[0]))
+        match_types(type(self).__name__, coordinates=(self.coordinates, class_pattern(type(self)).body.patterns[0]))
         if not self.coordinates[0]:
             raise ValueError('%s: dB and dG must have one array per site, d >= 1; got none' % type(self).__name__)
 
@@ -298,7 +293,7 @@ class _CorewiseCoordinates(common.ExplicitEquality):
                 for k, sub in enumerate(t):
                     _walk(sub, '%s[%d]' % (path, k))
         _walk(tree, 'tree')
-        match_types('%s.stack' % cls.__name__, **{path: (v.coordinates, _class_pattern(cls).body.patterns[0])
+        match_types('%s.stack' % cls.__name__, **{path: (v.coordinates, class_pattern(cls).body.patterns[0])
                                                  for path, v in leaves})
         return cls(t3_operations.t3_stack(_leaves_map(tree, None, lambda leaf: leaf.coordinates)))
 

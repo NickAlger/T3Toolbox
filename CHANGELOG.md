@@ -209,6 +209,9 @@ All notable changes to T3Toolbox are documented here. The format follows
   `ValueError` on the masks), and so are a boundary string other than `'ones'` (it was a `ValueError`) and an operand of
   another class (it was an `AttributeError`). The zippers (`tt_zipper_left_to_right`, `_right_to_left`) refuse a tuple
   for one chain beside a supercore for the other, either way round.
+- **`match_types` reads a size worked out from others**, `(n[i]+ny[i], N[i])` or `(2*a+1,)`, and checks it against them: for
+  what a function returns, where ranks add or multiply. `class_pattern(cls)` gives the pattern that a class states on its
+  fields (`backend/base/type_patterns.py`).
 - **The type variable `RaggedOrPacked` is now `RaggedOrUniform`** (`backend/base/common.py`): one word, uniform, for the
   form with one array. What it allows is unchanged. There is no alias.
 - **Plumbing leaves the public interface.** `xcat`, `xappend`, `xprepend`, `ragged_scan`, `numpy_scan`, `ragged_map`,

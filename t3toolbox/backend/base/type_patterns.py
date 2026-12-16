@@ -35,7 +35,7 @@ objects (a T3, a frame, coordinates, the sampling data) are declared in
 A parsed pattern (:py:class:`TypePattern`) holds its body as plain named tuples, defined below:
 ``Leaf`` (one array, a sequence, or integers), ``Constant`` (``None`` or a string), ``Alternatives``,
 ``Parts`` (a tuple of named parts) and ``Given``; a shape is a tuple of the terms ``Group``, ``Axes``
-(of ``Axis``), ``Whole`` and ``Bracket``.
+(of ``Axis`` and ``Sum``), ``Whole`` and ``Bracket``.
 """
 import collections
 import collections.abc
@@ -43,6 +43,7 @@ import dataclasses
 import functools
 import inspect
 import itertools
+import math
 import numbers
 import operator
 import re
@@ -62,6 +63,7 @@ __all__ = [
     'type_pattern',
     'tuple_pattern',
     'signature_patterns',
+    'class_pattern',
     #
     'SPACES',
     'STACKS',
@@ -130,6 +132,13 @@ class Axis(typ.NamedTuple):
                                                      #   ('d', -1) is [d-1], ('', 2) is [2]
 
 
+class Sum(typ.NamedTuple):
+    """One axis whose size is worked out from others: ``n[i]+ny[i]``, ``n[i]*ny[i]``, ``2*r[i]``. A sum of products of
+    sizes. It is checked against the sizes found elsewhere, never solved for."""
+    products:  typ.Tuple[typ.Tuple[Axis, ...], ...]
+    name = index = None                              # not a size with a name of its own
+
+
 class Group(typ.NamedTuple):
     """A block of zero or more axes with one name: ``C``, ``~C``, ``F_in[i]``."""
     name:      str
@@ -139,7 +148,7 @@ class Group(typ.NamedTuple):
 
 class Axes(typ.NamedTuple):
     """A parenthesized term: ``(r[i], n[i], r[i+1])``, ``()``."""
-    axes:  typ.Tuple[Axis, ...]
+    axes:  typ.Tuple[typ.Union[Axis, Sum], ...]
 
 
 class Whole(typ.NamedTuple):
@@ -366,6 +375,20 @@ def _read_axis(tokens, k: int, per_mode: bool, text: str) -> typ.Tuple[Axis, int
     raise _declaration_error(text, 'cannot read the index of %s' % token, base)
 
 
+def _read_size(tokens, k: int, per_mode: bool, text: str) -> typ.Tuple[typ.Union[Axis, Sum], int]:
+    """One axis between commas: a size, or a sum of products of sizes."""
+    axis, k = _read_axis(tokens, k, per_mode, text)
+    products = [[axis]]
+    while tokens[k] in ('+', '*'):
+        operation = tokens[k]
+        axis, k = _read_axis(tokens, k + 1, per_mode, text)
+        if operation == '+':
+            products.append([axis])
+        else:
+            products[-1].append(axis)
+    return (axis if products == [[axis]] else Sum(tuple(map(tuple, products)))), k
+
+
 def _read_axes(tokens, k: int, per_mode: bool, text: str) -> typ.Tuple[typ.Union[Axes, Whole], int]:
     """The term that starts with '(' at position k."""
     k, axes = k + 1, []
@@ -376,7 +399,7 @@ def _read_axes(tokens, k: int, per_mode: bool, text: str) -> typ.Tuple[typ.Union
                     or last.index not in (('d', -1), ('d', 0)) or tokens[k] != ')'):
                 raise _declaration_error(text, 'a whole family is written (N[0],...,N[d-1]) or (r[0],...,r[d])', '...')
             return Whole(last.name, last.index == ('d', 0)), k + 1
-        axis, k = _read_axis(tokens, k, per_mode, text)
+        axis, k = _read_size(tokens, k, per_mode, text)
         axes.append(axis)
         if tokens[k] != ')':
             k = _expect(tokens, k, ',', text)
@@ -582,7 +605,9 @@ def tuple_pattern(
 
 # ---------------------------------------------------------------------------------------------- the canonical text
 
-def _axis_text(axis: Axis) -> str:
+def _axis_text(axis: typ.Union[Axis, Sum]) -> str:
+    if isinstance(axis, Sum):
+        return '+'.join('*'.join(map(_axis_text, product)) for product in axis.products)
     if axis.index is None:
         return str(axis.name)
     base, offset = axis.index
@@ -638,10 +663,16 @@ def _leaves(body) -> typ.Iterator[Leaf]:
 
 
 def _terms(leaf: Leaf) -> typ.Iterator:
-    """Every Group, Axis and Whole of a leaf's shape, the ones inside brackets included."""
+    """Every Group, Axis, Sum and Whole of a leaf's shape, the ones inside brackets included."""
     for term in leaf.expr or ():
         term = term.term if isinstance(term, Bracket) else term
         yield from (term.axes if isinstance(term, Axes) else (term,))
+
+
+def _sizes(leaf: Leaf) -> typ.Iterator:
+    """The terms of :py:func:`_terms`, each ``Sum`` by the sizes it is worked out from."""
+    for term in _terms(leaf):
+        yield from (itertools.chain(*term.products) if isinstance(term, Sum) else (term,))
 
 
 def _sorts(member: 'TypePattern') -> typ.Tuple[str, ...]:
@@ -712,7 +743,7 @@ def _names(body, source: str) -> typ.Tuple[typ.Tuple, typ.Tuple]:
         per_mode = leaf.length is not None and leaf.length[0] == 'd'      # a sequence of d+k: [i+j] reaches d+k-1+j
         if leaf.length is not None and leaf.length[0] is not None:
             use(leaf.length[0], 'size')
-        for term in _terms(leaf):
+        for term in _sizes(leaf):
             far = None
             if isinstance(term, Group):
                 use(term.name, 'mode group' if term.per_mode else 'group')
@@ -746,11 +777,16 @@ def _renamed(pattern: TypePattern, table: typ.Dict[str, str]) -> TypePattern:
         if new in used or list(table.values()).count(new) > 1:
             raise _declaration_error(pattern.text, 'cannot rename %s to %s: the name is taken' % (old, new))
 
+    def axis_(axis):
+        if isinstance(axis, Sum):
+            return Sum(tuple(tuple(axis_(factor) for factor in product) for product in axis.products))
+        return axis._replace(name=table.get(axis.name, axis.name))
+
     def term_(term):
         if isinstance(term, Bracket):
             return term._replace(term=term_(term.term))
         if isinstance(term, Axes):
-            return Axes(tuple(axis._replace(name=table.get(axis.name, axis.name)) for axis in term.axes))
+            return Axes(tuple(axis_(axis) for axis in term.axes))
         return term._replace(name=table.get(term.name, term.name))
 
     def body_(body):
@@ -1086,7 +1122,7 @@ def _method_class(function) -> typ.Optional[type]:
 def _read_signature(
         function:  typ.Callable,
 ) -> typ.Tuple[
-    typ.Mapping[str, TypePattern],                                    # the patterns, by name
+    typ.Mapping[str, TypePattern],                                      # the patterns, by name
     typ.Mapping[str, typ.Tuple[typ.Tuple[_Object, TypePattern], ...]],  # the objects, by name: one for each class
 ]:
     if function not in _SIGNATURES:
@@ -1106,6 +1142,10 @@ def _read_signature(
                     continue
                 choices = _annotation_choices(annotation, namespace)
                 patterns[name] = choices[0][1]
+                if any(isinstance(term, Sum) for _, pattern in choices for leaf in _leaves(pattern.body)
+                       for term in _terms(leaf)):
+                    raise SyntaxError('a size worked out from others (n[i]+ny[i]) is for a return; in a parameter each '
+                                      'size is a name')
                 if choices[0][0] is not None:
                     members = _union_members(annotation)
                     classes = tuple(cls for cls, _ in choices) + _classes_passed_over(members, namespace)
@@ -1180,6 +1220,26 @@ def signature_patterns(
     (tucker_cores, tt_cores), each len=d, elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
     """
     return _read_signature(function)[0]
+
+
+@functools.lru_cache(maxsize=None)                   # a class is read once
+def class_pattern(
+        cls:  type,          # a dataclass whose fields state their types
+) -> TypePattern:            # a tuple of parts, named as the fields
+    """The type pattern of an object of ``cls``, read from the annotations of its fields, where the class states its
+    types. For a constructor, which checks its fields one by one under their own names, and for a tree of objects; a
+    method reads its ``self`` with :py:func:`match_types`.
+
+    Examples
+    --------
+    >>> import t3toolbox.tucker_tensor_train as t3
+    >>> from t3toolbox.backend.base.type_patterns import class_pattern
+    >>> print(class_pattern(t3.TuckerTensorTrain).text)
+    (tucker_cores, tt_cores), each len=d, elm_shapes C+(n[i], N[i]), C+(r[i], n[i], r[i+1])
+    """
+    if not _class_fields(cls):
+        raise TypeError('%s is not a dataclass whose fields state their types' % (cls,))
+    return _annotation_pattern(cls, vars(sys.modules[cls.__module__]))
 
 
 def _fields_of(value, obj: _Object, path: str, argument: str):
@@ -1682,7 +1742,7 @@ def _by_axes(argument: str, path: str, value, members, pattern: TypePattern, tag
 
 # ---------------------------------------------------------------------------------------------- sizes
 
-def _bind_sizes(occurrence: _Occurrence, solved, block_of, values, pads, loose, later) -> None:
+def _bind_sizes(occurrence: _Occurrence, solved, block_of, values, pads, loose, later, sums) -> None:
     """Step 5, for one occurrence: walk its shape along its terms; the first sighting of a name binds it."""
     source, shape, index, position, k = occurrence.source, occurrence.shape, occurrence.index, 0, 0
     items = occurrence.items
@@ -1710,6 +1770,10 @@ def _bind_sizes(occurrence: _Occurrence, solved, block_of, values, pads, loose, 
                                    % (source.text, item.name))
                 _bind(values, (item.name, member), size, source)
             position, k = position + 1, k + 1
+        elif isinstance(item, Sum):                  # checked when every size is known
+            if occurrence.uniform is None or not any(axis.index for axis in itertools.chain(*item.products)):
+                sums.append((item, index, position, source, shape[position]))      # a padded width is no such sum
+            position, k = position + 1, k + 1
         elif isinstance(item, Whole):
             for member in range(solved['d'] + item.bond):
                 _bind(values, (item.name, member), shape[position + member], source)
@@ -1726,6 +1790,28 @@ def _bind_sizes(occurrence: _Occurrence, solved, block_of, values, pads, loose, 
                 for member in ([index] if occurrence.uniform is None else range(occurrence.uniform)):
                     _bind(values, (name, member), got, source)
             position, k = position + solved[name], k + run
+
+
+def _check_sums(sums, values, d) -> None:
+    """Each axis that is a sum or a product of sizes, against those sizes."""
+    def size(axis, index):
+        if isinstance(axis.name, int):
+            return axis.name
+        base, offset = axis.index or (None, None)
+        member = None if base is None else offset + {'i': index, 'd': d, '': 0}[base]
+        return values.get((axis.name, member), (None,))[0]
+
+    for item, index, position, source, got in sums:
+        products = [[size(axis, index) for axis in product] for product in item.products]
+        if any(n is None for product in products for n in product):
+            unknown = [_axis_text(a) for p in item.products for a in p if size(a, index) is None]
+            raise _Refusal(ValueError, (source.argument,), '%s: the arguments do not determine %s, which the size %s is '
+                           'worked out from  [%s]' % (source.path, unknown[0], _axis_text(item), source.text))
+        due = sum(map(math.prod, products))
+        if got != due:
+            raise _Refusal(ValueError, (source.argument,), '%s %s: axis %d is %d, where its pattern says %s = %s = %d  [%s]'
+                           % (source.path, source.has, position, got, _axis_text(item),
+                              '+'.join('*'.join(map(str, product)) for product in products), due, source.text))
 
 
 def _bind_loose(loose, values) -> None:
@@ -1817,7 +1903,7 @@ def _steps(arguments, patterns, kinds, beyond_d, static, tags) -> 'TypeMatch':
         _read_leaf(argument, path, value, member, tags, forms, per_leaf[slot], counts)
 
     # step 5: the sizes. What is known beforehand is bound first: the values given, then the lengths just solved
-    values, pads, loose, later = {}, {}, [], []
+    values, pads, loose, later, sums = {}, {}, [], [], []
     for name, value in static.items():
         if isinstance(value, bool):
             continue
@@ -1831,12 +1917,13 @@ def _steps(arguments, patterns, kinds, beyond_d, static, tags) -> 'TypeMatch':
             _bind(values, (name, None), n, _COUNTS)
     for group in per_leaf:
         for occurrence in group:
-            _bind_sizes(occurrence, solved, block_of, values, pads, loose, later)
+            _bind_sizes(occurrence, solved, block_of, values, pads, loose, later, sums)
     d = values.get(('d', None), (None,))[0]
     for item, size, source in later:                 # an axis at r[d]: a member of r if some axis gave d; else the
         key = (_axis_text(item), None) if d is None else (item.name, d + item.index[1])    # size under 'r[d]'
         _bind(values, key, size, source)
     _bind_loose(loose, values)
+    _check_sums(sums, values, d)
     for (argument, family), (pad, source) in pads.items():      # a pad is at least every true size that is known
         for (name, member), (true, true_source) in values.items():
             if name == family and member is not None and true > pad:

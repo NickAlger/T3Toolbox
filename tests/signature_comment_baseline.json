@@ -1,10 +1,10 @@
 {
- "t3toolbox/backend/algebra/fv_operations.py": 7,
- "t3toolbox/backend/algebra/sharing.py": 15,
+ "t3toolbox/backend/algebra/fv_operations.py": 6,
+ "t3toolbox/backend/algebra/sharing.py": 14,
  "t3toolbox/backend/algebra/ufv_conversions.py": 7,
- "t3toolbox/backend/algebra/ufv_masking.py": 14,
- "t3toolbox/backend/algebra/ufv_operations.py": 28,
- "t3toolbox/backend/algebra/uniform_padded_frames.py": 47,
+ "t3toolbox/backend/algebra/ufv_masking.py": 10,
+ "t3toolbox/backend/algebra/ufv_operations.py": 25,
+ "t3toolbox/backend/algebra/uniform_padded_frames.py": 42,
  "t3toolbox/backend/algebra/ut3_conversions.py": 2,
  "t3toolbox/backend/algebra/ut3_operations.py": 1,
  "t3toolbox/backend/algebra/ut3_orthogonalization.py": 7,
@@ -14,7 +14,7 @@
  "t3toolbox/backend/base/linalg.py": 7,
  "t3toolbox/backend/base/type_patterns.py": 2,
  "t3toolbox/backend/optimization/fitting.py": 2,
- "t3toolbox/backend/optimization/geometry.py": 17,
+ "t3toolbox/backend/optimization/geometry.py": 16,
  "t3toolbox/backend/optimization/optimizer_display.py": 3,
  "t3toolbox/backend/optimization/optimizers.py": 9,
  "t3toolbox/backend/optimization/regularization.py": 1,
@@ -35,6 +35,6 @@
  "t3toolbox/optimizers.py": 2,
  "t3toolbox/tangent_vectors.py": 9,
  "t3toolbox/tucker_tensor_train.py": 13,
- "t3toolbox/uniform_tangent_vectors.py": 55,
+ "t3toolbox/uniform_tangent_vectors.py": 53,
  "t3toolbox/uniform_tucker_tensor_train.py": 22
 }

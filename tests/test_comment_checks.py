@@ -77,7 +77,7 @@ class TestTheReaderKeepsTheNameAndTheSpace(unittest.TestCase):
     def test_no_guessing(self):
         self.check('Y: stack_shape+(r,r), the running bond factor', None, None, lost=True)   # a matrix named Y?
         self.check('Y* in Taylor coordinates (or Y in derivative ones): shape=F+W', None, None, lost=True)
-        c = comment('(d,)+C+(m, kf + z): Y')                           # a shape, then a name
+        c = comment('(d,)+C+(m, kf - z): Y')                           # a shape, then a name
         self.assertEqual((c.cls, c.space, bool(c.space_lost)), ('unreadable', None, True))
 
     def test_words_and_unreadable_comments_keep_their_space(self):

@@ -367,6 +367,47 @@ class TestBodies(unittest.TestCase):
             jax.jit(read)(mask)
 
 
+class TestSumsAndProducts(unittest.TestCase):
+    """An axis whose size is worked out from others: checked, never solved for, and not for a parameter."""
+
+    SUM = 'len=d, elm_shape=C+(r[i]+q[i], n[i], r[i+1]+q[i+1])'
+
+    def test_reading(self):
+        for text in (self.SUM, 'shape=(a*b+c,)', 'shape=(2*a+1, b)', 'len=d, elm_shape=C+(r[i]*q[i], r[i+1]*q[i+1])'):
+            with self.subTest(text):
+                self.assertEqual(type_pattern(text).text, text)
+        self.assertEqual(type_pattern(self.SUM).renamed(r='s').text, self.SUM.replace('r[', 's['))
+        self.assertEqual(dict(type_pattern('shape=(a*b+2,)').names), {'a': 'size', 'b': 'size'})
+        for text in ('shape=(a+,)', 'shape=(*a,)', 'value=(n[0]+m[0],...,n[d-1])'):
+            with self.subTest(text), self.assertRaises(SyntaxError):
+                type_pattern(text)
+
+    def test_a_sum_is_checked_wherever_it_stands(self):
+        x, y = chain((7,), (1, 3, 1), (4, 5)), chain((7,), (2, 2, 4), (4, 5))
+        z = chain((7,), (3, 5, 5), (4, 5))
+        patterns = dict(x=CHAIN, y='len=d, elm_shape=C+(q[i], n[i], q[i+1])', z=self.SUM)
+        for order in ('xyz', 'zyx'):                                      # before or after the sizes it needs
+            s = match_types('f', **{name: (dict(x=x, y=y, z=z)[name], patterns[name]) for name in order})
+            self.assertEqual((s['r'], s['q']), ((1, 3, 1), (2, 2, 4)))
+        with self.assertRaisesRegex(ValueError, r'^f: z\[0\] has shape .*: axis 1 is 4, .*r\[i\]\+q\[i\] = 1\+2 = 3'):
+            match_types('f', x=(x, patterns['x']), y=(y, patterns['y']), z=(chain((7,), (4, 5, 5), (4, 5)), self.SUM))
+        self.assertEqual(match_types('f', a=(zeros(2, 3), 'shape=(a, b)'), c=(zeros(7), 'shape=(a*b+1,)'))['a'], 2)
+
+    def test_a_size_that_nothing_determines(self):
+        with self.assertRaisesRegex(ValueError, r'^f: c: the arguments do not determine b, which the size a\+b'):
+            match_types('f', a=(zeros(2), 'shape=(a,)'), c=(zeros(7), 'shape=(a+b,)'))
+
+    def test_not_in_a_parameter(self):
+        def f(a: Annotated[np.ndarray, Spec(shape='(a+1,)')]):
+            return match_types(f, locals())
+        with self.assertRaisesRegex(SyntaxError, r'annotation of a: .*is for a return'):
+            f(zeros(3))
+
+        def g(a: Annotated[np.ndarray, Spec(shape='(a,)')]) -> Annotated[np.ndarray, Spec(shape='(a+1,)')]:
+            return match_types(g, locals())
+        self.assertEqual(g(zeros(3))['a'], 3)
+
+
 class TestTagsAndGuards(unittest.TestCase):
     """A bracketed term is in or out by a tag of the call, evaluated before any shape is matched."""
 
