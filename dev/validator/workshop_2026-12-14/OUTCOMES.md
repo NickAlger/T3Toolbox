@@ -458,3 +458,9 @@ functions), with examples, before a script converts the rest and before B4d.
 **3. The docs: the build writes the shapes** into the parameter list, from the annotations; the docstring holds words
 only. **Tentative**: "Let's try the build for now and see how it goes for the rest of this arc. We may change this
 later." The cost named to him: `help()` does not show the shapes neatly.
+
+**The rename and the go-ahead (2026-12-15).** `RaggedOrPacked` becomes `RaggedOrUniform` ("Yes, rename"). Go-ahead for: the
+trial merged into `matcher-arc`, its copy and branch deleted (done); `tv_operations.py` and `tucker_tensor_train.py` in
+final form, for him to read before the script converts the rest. "We are very far away from merging into main even after
+this arc completes; graded messages still contains much work to be done."
+Left for B6: `packing.form_of` returns the word `'packed'` (29 uses of the string in the library).
