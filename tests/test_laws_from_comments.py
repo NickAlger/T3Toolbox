@@ -86,17 +86,15 @@ SUPPLIED = (
     (r'utv_\w+_transpose$',                                  '->',          None, 'X*',     UNREAD),
     (r'utv_(probe|apply|entries)$',                          'coordinates', None, 'X',      PROSE),
     (r'UT3Tangent\.apply$',                                  'ww',          None, 'P⊗V_i',  PROSE),
-    (r'T3(Frame|Tangent)\.',                                 'ww',          None, 'P⊗V_i',  UNWRITTEN),
     (r'U?T3Frame\.',                                         'c',           None, 'Y',      UNWRITTEN),
     (r'U?T3Frame\.',                                         '->',          None, 'X*',     UNWRITTEN),
-    (r'T3Tangent\.',                                         '->',          None, 'Y*',     UNWRITTEN),
     (r'.*entries',                                           'c',           'ℝ',  'Y',      REAL),
     (r'.*entries',                                           '->',          'ℝ',  'Y*',     REAL),
 )
 
 # How many of the 78 need a row of SUPPLIED for each reason (a function may need several), and how many need none.
 DERIVED = 'every mover is derived from the comments'
-CENSUS = {DERIVED: 20, RECEIVER: 36, REAL: 23, FRAME: 12, UNWRITTEN: 9, PROSE: 4, UNREAD: 3}
+CENSUS = {DERIVED: 20, RECEIVER: 36, REAL: 25, FRAME: 12, UNWRITTEN: 6, PROSE: 4, UNREAD: 3}
 
 # The hand-written tests whose assert_law calls are recorded: (module, test case, method, 0 the transposes | 1 the
 # forwards and tangents, whether it is the jet law).

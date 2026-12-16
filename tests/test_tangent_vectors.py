@@ -688,7 +688,8 @@ class TestReviewC13Frames(unittest.TestCase):
         var2 = bvf.t3_orthogonal_representations(x2).centers
         with self.assertRaises(ValueError) as cm:
             bvf.T3Tangent(frame3, var2)
-        self.assertIn('d=3', str(cm.exception))
+        self.assertIn('disagree on d', str(cm.exception))
+        self.assertIn('so d = 3', str(cm.exception))
 
     def test_validate_message_reports_the_ranks_not_the_stack(self):
         np.random.seed(4)
@@ -698,7 +699,8 @@ class TestReviewC13Frames(unittest.TestCase):
         down[1] = np.random.randn(2, 3, 4, 6)                      # Tucker rank 4 where L/R say 3
         with self.assertRaises(ValueError) as cm:
             bvf.T3Frame(tuple(down), frame.up_tt_cores, frame.left_tt_cores, frame.right_tt_cores)
-        self.assertIn('D.shape[-2]=4', str(cm.exception))
+        self.assertIn('down_tucker_cores[1]', str(cm.exception))
+        self.assertIn('so nD[1] = 4', str(cm.exception))
 
 if __name__ == "__main__":
     unittest.main()

@@ -542,6 +542,15 @@ class TestCallsOnAnnotations(unittest.TestCase):
             "a uniform object's shape and masks, a tuple whose parts have no names yet: to settle with the uniform layer",
         't3toolbox.backend.algebra.padded_frames:_fv_aligned_padded_frame hint: may be an array, and has no pattern':
             "opaque: handed to project unread, so its type is project's",
+        't3toolbox.tangent_vectors:fv_aligned_padded_frame hint: may be an array, and has no pattern':
+            "opaque: a T3, a dense array or anything project takes, so its type is project's",
+        't3toolbox.tangent_vectors:t3svd_orthogonal_representations t3svd_kwargs: may be an array, and has no pattern':
+            'passed on to TuckerTensorTrain.t3svd, which parses them',
+        **{'t3toolbox.tangent_vectors:_CoordinatesAtFrame.%s: the call is not the first statement' % function:
+            'an operand of another class (a cotangent beside a tangent, a uniform tangent, a number) is refused first, '
+            'by a message that names the class: the annotation names the shared base class, and the parser cannot '
+            'say "the class of self"'
+           for function in ('__add__', '__sub__', '_check_same_frame')},
     }
 
     def test_the_records(self):

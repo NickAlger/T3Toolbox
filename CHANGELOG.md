@@ -172,6 +172,13 @@ All notable changes to T3Toolbox are documented here. The format follows
   a generator is a `TypeError`: a set has no order, so its labels name no modes. Any ordered collection is taken (a tuple,
   a list, an array, a range, a string). `max_tucker_ranks` and `max_tt_ranks` refuse `True`, which meant a cap of 1; a cap
   of the wrong kind can raise a different one of `TypeError` and `ValueError` than before.
+- **The frames and tangents parse their arguments.** `T3Frame`, `T3BasePoint`, `T3Tangent`, `T3Cotangent` and `T3FrameWeights`
+  state their types on their fields, and their methods read them with `match_types`: a refusal names the method and the
+  array as a user writes it (`other.frame.down_tucker_cores[0] and self.frame.down_tucker_cores[0] disagree on nD[0]`).
+  What is accepted is unchanged. Some refusals have another type: a pair of coordinates without its two parts and an
+  object of the wrong class are a `TypeError`, as is a closing vector given to a frame's rank methods; a frame without
+  sites is a `ValueError`. Adding two tangents outside `jit` takes about 20 microseconds more at three modes; building a
+  frame or a tangent takes less than before.
 - **The type variable `RaggedOrPacked` is now `RaggedOrUniform`** (`backend/base/common.py`): one word, uniform, for the
   form with one array. What it allows is unchanged. There is no alias.
 - **Plumbing leaves the public interface.** `xcat`, `xappend`, `xprepend`, `ragged_scan`, `numpy_scan`, `ragged_map`,

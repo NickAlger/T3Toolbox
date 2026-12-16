@@ -1002,7 +1002,17 @@ class _Object(typ.NamedTuple):
     """A parameter whose value is an object of a class (or may be): match_types matches the object's fields."""
     cls:     type
     alone:   bool                     # nothing else is allowed: any other value is refused
-    fields:  typ.Tuple[str, ...]      # the fields that are its parts, in order
+    fields:  typ.Tuple[typ.Tuple[str, typ.Optional['_Object']], ...]   # its parts in order: each field, and the
+                                                                       #   object it holds if it holds one
+
+
+@functools.lru_cache(maxsize=None)                   # a class is read once
+def _object_of(cls: type, alone: bool) -> _Object:
+    """An object of ``cls`` as match_types takes it apart: a field that holds an object of a class whose fields
+    state their types (a tangent's frame) is taken apart in turn."""
+    module = vars(sys.modules[cls.__module__])
+    inner = [(field, _object_class(annotation, module)) for field, annotation in _class_fields(cls)]
+    return _Object(cls, alone, tuple((field, None if c is None else _object_of(c, True)) for field, c in inner))
 
 
 def _method_class(function) -> typ.Optional[type]:
@@ -1036,7 +1046,7 @@ def _read_signature(
                 members = _union_members(annotation)        # at most one is an object: the pattern tells them apart
                 for cls in (_object_class(member, namespace) for member in members):
                     if cls is not None:
-                        objects[name] = _Object(cls, len(members) == 1, tuple(f for f, _ in _class_fields(cls)))
+                        objects[name] = _object_of(cls, len(members) == 1)
             except SyntaxError as e:
                 raise SyntaxError('%s, the annotation of %s: %s' % (inner.__qualname__, name, e)) from None
         _SIGNATURES[function] = types.MappingProxyType(patterns), types.MappingProxyType(objects)
@@ -1065,10 +1075,12 @@ def signature_patterns(
     - the class's name alone, ``'TuckerTensorTrain'``, has the class's own letters;
     - ``Annotated['TuckerTensorTrain', Spec(name='tucker_cores', ...), Spec(name='tt_cores', ...)]`` has others, one
       ``Spec`` for each field, by name;
-    - a method's ``self``, which has no annotation, is an object of the method's class.
+    - a method's ``self``, which has no annotation, is an object of the method's class;
+    - a field that holds an object of such a class (a tangent's ``frame``) is a part with parts of its own.
 
     :py:func:`match_types` then takes the fields of the value, which must be an object of the class (also where the
-    class stands in a ``Union`` with an array or ``None``: a tuple there is refused).
+    class stands in a ``Union`` with an array or ``None``: a tuple there is refused), and an object in a field apart in
+    turn; a refusal names the path, ``v.frame.down_tucker_cores[1]``.
     In the annotation of a return, the class's name alone says the class and nothing of its sizes: those of a result are
     often its own (a sum's ranks, an SVD's).
 
@@ -1100,12 +1112,15 @@ def signature_patterns(
     return _read_signature(function)[0]
 
 
-def _fields_of(value, obj: _Object, name: str, who: str):
-    """The fields of an object as the tuple its pattern matches; another value where the annotation allows one."""
+def _fields_of(value, obj: _Object, path: str, argument: str):
+    """The fields of an object as the tuple its pattern matches, an object in a field taken apart in turn; another
+    value where the annotation allows one. ``path`` is how a user writes the value, ``v.frame``."""
     if isinstance(value, obj.cls):
-        return tuple(getattr(value, field) for field in obj.fields)
+        return tuple(getattr(value, field) if inner is None else
+                     _fields_of(getattr(value, field), inner, '%s.%s' % (path, field), argument)
+                     for field, inner in obj.fields)
     if obj.alone or isinstance(value, (tuple, list)):
-        raise TypeError('%s: %s must be a %s; got %s' % (who, name, obj.cls.__name__, _describe(value)))
+        raise _Refusal(TypeError, (argument,), '%s must be a %s; got %s' % (path, obj.cls.__name__, _describe(value)))
     return value
 
 
@@ -1139,6 +1154,19 @@ class _Occurrence(typ.NamedTuple):
 
 _GIVEN = _Source(None, 'given', '', '')
 _COUNTS = _Source(None, 'the counts of the arguments', '', '')
+
+
+def _refused(
+        refusal:  _Refusal,
+        who:      str,                                  # the name the message starts with
+        notes:    typ.Optional[typ.Mapping[str, str]],  # argument -> a sentence for its refusals
+        hint:     typ.Optional[str] = None,             # a last line, on the order of the arguments
+) -> Exception:                                         # the exception match_types raises
+    """A refusal as the exception a user sees: the caller's name, the text, the notes of its arguments, the hint."""
+    lines = ['%s: %s' % (who, refusal.text)]
+    lines += ['    ' + (notes or {})[argument] for argument in dict.fromkeys(refusal.arguments)
+              if argument in (notes or {})]
+    return refusal.kind('\n'.join(lines + (['    ' + hint] if hint else [])))
 
 
 def _describe(value) -> str:
@@ -1795,6 +1823,9 @@ def _signature(value, with_values: bool):
     if kind is np.ndarray and not with_values:
         return (value.shape, value.dtype.kind, True)
     if kind is tuple or kind is list:
+        if not with_values:                          # numpy members, the common case, keyed here without a call
+            return tuple([(m.shape, m.dtype.kind, True) if type(m) is np.ndarray else _signature(m, False)
+                          for m in value])
         return tuple([_signature(member, with_values) for member in value])
     if value is None:
         return None
@@ -1896,13 +1927,17 @@ def match_types(
                         'name and arguments with their patterns, match_types("f", x=(x, "shape=C")); who is a name')
     given = {} if given is None else given
     if values is not None:
+        function = getattr(function, '__func__', function)   # a classmethod, cls.f: its function
         patterns, objects = _read_signature(function)
         if not patterns:
             raise SyntaxError('%s: no parameter has a pattern in its annotation' % function.__qualname__)
         who = who or function.__qualname__
         given = {**{flag: values[flag] for p in patterns.values() for flag in p.flags if flag in values}, **given}
-        taken = {name: _fields_of(values[name], objects[name], name, who) if name in objects else values[name]
-                 for name in patterns}                # an object is matched by its fields
+        try:                                         # an object is matched by its fields
+            taken = {name: _fields_of(values[name], objects[name], name, name) if name in objects else values[name]
+                     for name in patterns}
+        except _Refusal as refusal:
+            raise _refused(refusal, who, notes) from None
         arguments = {**{name: (taken[name], p) for name, p in patterns.items()}, **arguments}
     try:                                             # the same patterns on the same shapes have the same parse
         key = [tuple([(name, _signature(value, True)) for name, value in given.items()])]
@@ -1919,11 +1954,8 @@ def match_types(
     try:
         result = _match(given, arguments)
     except _Refusal as refusal:
-        lines = ['%s: %s' % (who or function, refusal.text)]
-        lines += ['    ' + (notes or {})[argument] for argument in dict.fromkeys(refusal.arguments)
-                  if argument in (notes or {})]
         hint = _order_hint(given, arguments) if refusal.arguments and refusal.kind is not SyntaxError else None
-        raise refusal.kind('\n'.join(lines + (['    ' + hint] if hint else []))) from None
+        raise _refused(refusal, who or function, notes, hint) from None
     if key is not None:
         _CACHE[key] = result
         if len(_CACHE) > _CACHE_SIZE:

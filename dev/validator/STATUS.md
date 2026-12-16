@@ -16,7 +16,14 @@ eventually"; nothing waits for it. The order, each step committed and pushed on 
    words (their two forms have different lengths); a test that replaces a converted function by a mock needs `functools.wraps`.
 3. **Step D is done**: the docs pages on signatures. The project guide's "Signature comments" is drafted for the maintainer, not
    edited: `GUIDE_SECTION_PROPOSAL.md`.
-4. **B4d** (`B4D_BRIEF.md`, two parts; the first under way), then **B5** to **B8** (`PLAN.md`), written in the new form. A check-in page after B4, which the work does not wait for.
+4. **B4d** (`B4D_BRIEF.md`): the first part (`tangent_vectors.py`, objects inside objects) is done, the second under way. Then
+   **B5** (`B5_BRIEF.md`, three parts) to **B8** (`PLAN.md`), written in the new form.
+   **For the maintainer**: (a) `docs/howdoi/errors.md` and `docs/howdoi/weights.md` print messages that have changed; the permission check
+   refused the edit of the first, so both wait for his word (`docs/howdoi/check_howdoi.py` fails on these two); (b) `+` on tangents is 1.6 to
+   1.85 times slower outside `jit` (45 against 25 microseconds at d = 3), since the parse reads both operands whole; a key
+   remembered on each object would repair it, and was not built; (c) the signatures of `+`, `-` show the private base class
+   `_CoordinatesAtFrame`, because the language has no "the class of self".
+   A check-in page after B4, which the work does not wait for.
 
 **What is decided without him**: software decisions, layout, names of private things, how the parser unpacks nested objects.
 **What is left as it is and listed for him**: a change to the mathematics, to a public interface or convention beyond those he

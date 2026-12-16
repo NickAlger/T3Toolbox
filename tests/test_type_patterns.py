@@ -1403,5 +1403,52 @@ class Twin:
         return match_types(Twin.own, locals())
 
 
+@dataclasses.dataclass(frozen=True)
+class Pack:
+    """An object that holds an object: a Box, and an array with a stack K before the box's C."""
+    box:    Box
+    extra:  Annotated[Array, Spec(shape='K+C+(n[0],)')]
+
+    def with_other(self, other: 'Pack'):
+        return match_types(Pack.with_other, locals(), notes={'other': 'a note on other'})
+
+    @classmethod
+    def make(cls, box: Box):
+        return match_types(Pack.make, locals(), who='%s.make' % cls.__name__)
+
+
+def pack(stack_k, stack_c, n, N, r):
+    return Pack(box(stack_c, n, N, r), zeros(*stack_k, *stack_c, n[0]))
+
+
+class TestObjectsInObjects(unittest.TestCase):
+    """A field that holds an object of a class whose fields state their types: the pattern nests, the value is
+    taken apart to the same depth, and a refusal names the path as a user writes it."""
+
+    def test_the_pattern_nests(self):
+        pattern = signature_patterns(Pack.with_other)['self']
+        self.assertEqual(pattern.body.names, ('box', 'extra'))
+        self.assertIs(pattern.body.patterns[0], signature_patterns(Box.pair)['self'])
+        self.assertIs(pattern.body.patterns[1], type_pattern('shape=K+C+(n[0],)'))
+        self.assertIs(signature_patterns(Pack.with_other)['other'], pattern)
+
+    def test_the_letters_of_the_inner_object(self):
+        x = pack((5,), (7,), (2, 3), (4, 5), (1, 6, 1))
+        s = x.with_other(pack((5,), (7,), (2, 3), (4, 5), (1, 6, 1)))
+        self.assertEqual((s['K'], s['C'], s['n'], s['N'], s['r']), ((5,), (7,), (2, 3), (4, 5), (1, 6, 1)))
+        self.assertEqual(Pack.make(x.box)['n'], (2, 3))                              # a classmethod, by cls.f
+
+    def test_a_refusal_names_the_path(self):
+        x = pack((5,), (7,), (2, 3), (4, 5), (1, 6, 1))
+        with self.assertRaisesRegex(ValueError, r'^Pack.with_other: other.box.cores\[1\] and self.box.cores\[1\] '
+                                                r'disagree on n\[1\]'):
+            x.with_other(pack((5,), (7,), (2, 9), (4, 5), (1, 6, 1)))
+        with self.assertRaisesRegex(TypeError, r'^Pack.with_other: other.box must be a Box; got a tuple of 2\n'
+                                               r'    a note on other$'):
+            x.with_other(Pack((x.box.cores, x.box.weights), x.extra))
+        with self.assertRaisesRegex(TypeError, r'^Pack.make: box must be a Box; got a Pack'):
+            Pack.make(x)
+
+
 if __name__ == '__main__':
     unittest.main()
