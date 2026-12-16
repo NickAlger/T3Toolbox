@@ -431,3 +431,30 @@ putting it in a trailing comment or in a docstring." So the field `note` goes.
 
 Next, as put to him before: how a signature states an object whose arrays are inside it (`self.data`, `x.data`: 44
 functions), with examples, before a script converts the rest and before B4d.
+
+## Objects, boundaries, the docs: his answers (2026-12-15, after compacting)
+
+**1. Objects: yes** ("I am happy with A to D. This is what I was envisioning as well."):
+- **A.** A class states its types once, on its fields: `tucker_cores: Annotated[Tuple[NDArray, ...], Spec(len='d', elm_shape='C+(n[i], N[i])')]`.
+- **B.** `self` carries nothing: the parser reads its class, so `n`, `N`, `r`, `C` in a method's signature are those of `self`.
+- **C.** A bare class name means the class's own letters: `other: 'T3Tangent'` has the ranks, modes and stacks of `self`.
+- **D.** An object whose letters differ has them spelled out beside the class name, one `Spec` for each field:
+
+        other: Union[
+            Annotated[
+                'TuckerTensorTrain',
+                Spec(name='tucker_cores', len='d', elm_shape='C+(nB[i], N[i])'),
+                Spec(name='tt_cores',     len='d', elm_shape='C+(rB[i], nB[i], rB[i+1])')
+            ],
+            Annotated[NDArray, Spec(shape='C+[(r[0],)]+(N[0],...,N[d-1])+[(r[d],)]')]
+        ],
+
+  (Not a renaming `Spec(letters='n=nB, r=rB')`: a second notation.) A prototype on the trial branch: A and D give the
+  same pattern objects as `T3` and `T3.renamed(...)`; the language already reads "an object or an array"; the parser
+  has to learn to read a class.
+
+**2. Boundaries: left as they are.** "We will address them more thoroughly in the graded boundary messages arc."
+
+**3. The docs: the build writes the shapes** into the parameter list, from the annotations; the docstring holds words
+only. **Tentative**: "Let's try the build for now and see how it goes for the rest of this arc. We may change this
+later." The cost named to him: `help()` does not show the shapes neatly.

@@ -119,8 +119,9 @@ The maintainer read the trial file and wants the form "on the whole library". Hi
    element per line. For a `Union` and for an `Annotated` alike. Never a continuation aligned under an inner bracket.
 2. **`note` leaves `Spec`**: a remark on the letters is a trailing comment or goes in the docstring.
 3. **Names of returned parts** are short (`'gauged H'`).
-4. **Docs**: a "Parameters" section in the docstring states each parameter's type information, checked by program against
-   the annotations, which are the source of truth; the verbatim signature then leaves the API page. To design: what the
-   section looks like, whether it is written by hand and checked or written by a tool, and what it says of a return.
-5. **Boundaries** stay as they are for this arc unless a better way is agreed; otherwise the graded boundary messages.
-6. **Objects** (`self`, `x.data`): a proposal with examples goes to him before the script runs.
+4. **Docs** (tentative, for the rest of this arc): the docs build writes each parameter's shapes into the API page's
+   parameter list, from the annotations. The docstring holds words only, and the verbatim signature leaves the page.
+5. **Boundaries** stay as they are for this arc; the graded boundary messages arc takes them up.
+6. **Objects** (settled; examples in OUTCOMES, "Objects, boundaries, the docs"): a class states its types once, on its
+   fields; `self` carries nothing; a bare class name means the class's own letters; an object whose letters differ has
+   them spelled out beside the class name, one `Spec` for each field. The parser has to learn to read a class.

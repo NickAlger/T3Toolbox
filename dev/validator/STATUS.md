@@ -92,11 +92,14 @@ stages land; it is not a log._
   **Read `ANNOTATED_DESIGN.md`, its last section above all, and OUTCOMES, "The trial is read"** (his answers verbatim).
   The trial is on the branch `matcher-arc-annotated` (`f8cde37c`, pushed, CI green; its worktree
   `scratchpad/wt_annotated` may be gone after a reboot), behind `matcher-arc` by B4c (the message change is in both).
-  In order: (1) the conversation with him on boundaries (`None`, `'ones'`, a vector), the docstring's Parameters
-  section, and how an object is stated (`self.data`, `x.data`: 44 functions); (2) rebase the trial onto `matcher-arc`
-  and apply his changes (line splitting, no `note`, short names); (3) the TypeVar for "ragged or uniform" (52 functions;
-  name open, `RaggedOrUniform` proposed, tuples only); (4) the other 171 functions by script, each pattern checked to be
-  the same object; (5) the docs pages, the project guide's "Signature comments" (his to change), and P14 of the plan.
+  **How an object is stated, the boundaries (left as they are) and the docs (written by the build, tentative) are
+  settled** (OUTCOMES, "Objects, boundaries, the docs"). This is a step between B4c and B4d; no finished stage is redone.
+  Proposed to him, his go-ahead asked: (1) merge `matcher-arc-annotated` into `matcher-arc` (a test merge on 2026-12-15
+  had no conflicts) and work only there afterwards; (2) apply his changes to `tv_operations.py`, teach the parser to read
+  a class, the docs build to write the shapes, and convert `tucker_tensor_train.py`: he reads these two files; (3) the
+  other finished files by script, a whole file at a time, each pattern checked to be the same object, with the TypeVar
+  for "ragged or uniform" (52 functions; its name asked, `RaggedOrUniform` proposed, tuples only); (4) the docs pages,
+  the project guide's "Signature comments" (his to change), P14 of the plan. B4d to B8 are written in the new form.
   Then B4d (the frontend, with the sharing
   functions' new signatures and names; whole gate), and a check-in with the maintainer. For B5: `ut3_scale` parses only its Tucker supercore and `s`, because a
   signature comment cannot state a tuple of parts of different sorts (a uniform T3's `.data`); B5 has to settle how

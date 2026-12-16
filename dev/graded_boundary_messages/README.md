@@ -33,6 +33,11 @@ The ten questions of `SEGMENTS_AND_ENVIRONMENTS.md`, section 4. Two of them are 
 - **The default environment: closed with ones, or open?** (2026-12-14: "we need to do this eventually"; this arc is
   probably the time.) Today every boundary argument defaults to `'ones'`. Open is the universal form and the one
   the metric and the gauge are right for. The default is not to be changed before he decides.
+- **How a boundary argument is written.** Today it is `None` (open), `'ones'`, or a vector, and the maintainer finds the
+  union "somewhat awkward" (2026-12-15): were open the default, a user would pass an array of ones, but "in practice open
+  boundaries are the weird case, and ones are the common case, so we need to keep ones as the default". Left for this
+  arc. One idea, not decided: a word for each named environment, `'ones'` and `'open'`, and no `None`, which in Python
+  usually reads as "nothing given".
 - **A second look at the boundary calls made in the redesign** (2026-12-13: they stand, and are worth revisiting
   here). They are listed in item 9 of that section.
 
