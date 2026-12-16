@@ -2,13 +2,15 @@
 
 _**Names:** written before the redesign of frames, tangents and geometries (built 2026-12-12 to 12-14). Where this page says "variations", `frame_variations_format`, `uniform_manifold`, `shared_geometry`, `T3Variations`, "carriers" or `project` on a geometry, read it through `../names_after_the_redesign.md`._
 
-The working notes of the matcher arc: one formal language for the type information the signature comments carry,
-a parser (`match_types`) that functions call on their arguments, and tests that keep the comments true. Stage A1
-(the language and the parser, with no call sites) is built; `STATUS.md` says where the arc stands.
+The working notes of the matcher arc: one formal language for the types in signatures, a parser (`match_types`) that functions call on
+their arguments, and tests that keep the types true.
 
-**Read `STATUS.md` first** (where the arc stands and what is next), then `PLAN.md` (revision 3, approved by the
-maintainer on 2026-12-14) and `WORKED_EXAMPLES.md`. His brief of the plan is `plan_brief_2026-12-14.html`.
+**Read `STATUS.md` first** (where the arc stands and what is next), then `ANNOTATED_DESIGN.md` (the form the types have now, in annotations) and
+`PLAN.md` (revision 3, approved on 2026-12-14; where it says "signature comment", read "annotation").
 
+- Briefs of what is next: `RETURNS_BRIEF.md`, `B5_BRIEF.md`. Of what is built: `B1_BRIEF.md` to `B4_BRIEF.md`, `B4D_BRIEF.md`, `ANNOTATED_B_BRIEF.md`,
+  `ANNOTATED_C_BRIEF.md`. The tools of the conversion: `annotate_files.py`, `annotated_missing.py`.
+- `checkin4_2026-12-16.html`, `checkin3_2026-12-15.html`: the pages for the maintainer after B4 and B3.
 - `checkin2_2026-12-15.html`: the page for the maintainer after Part A, with what its tools found;
   `a2_findings/report.md` and `a3_findings.md` are the findings in full; `A2_BRIEF.md` to `A4_BRIEF.md` the briefs.
 - `checkin1_2026-12-14.html`: the page for the maintainer after stage A1. `A1_DESIGN.md`: the details A1 was built

@@ -49,26 +49,27 @@ out; the handoff as it stood just before is `dev/archive/handoff_2026-12-14_pre-
   be rerun against the redesigned interface before it counts as a check. **One commit on the branch does not
   import** (`61687421`: a notes commit swept in two staged file moves; the next commit completes it); the maintainer
   chose to leave it, so a bisect should skip it.
-- **The matcher arc was planned again on 2026-12-14** (the maintainer's request; much had changed since the plan
-  of 2026-12-03). The plan is `dev/validator/PLAN.md` (revision 3), **approved by him the same day**; his brief is
-  `dev/validator/plan_brief_2026-12-14.html`. **To pick the arc up, read `dev/validator/STATUS.md`**: it says what is
-  next (stage A1) and what to read. In one paragraph: the arc puts the library's implicit type information
-  (name, space, container, shape) into one formal language for the signature comments, a parser `match_types` that
-  functions call at the top of their bodies throughout the backend and in the frontend, and tests that keep the
-  comments true; Part A builds the language and the tests and changes nothing a user sees, Part B converts the
-  functions a family at a time. His decisions in the workshop of that day are in
-  `dev/validator/workshop_2026-12-14/OUTCOMES.md`. The arc has a branch of its own, `matcher-arc`, off
-  `graded-messages` at `74f6bc35`. **Part A is built there** (2026-12-15): the language and the parser
-  (`backend/base/type_patterns.py` with `match_types`; the named patterns in `backend/algebra/algebra_types.py`
-  and `backend/sampling/sampling_types.py`; a drafted page `docs/type_patterns.md`), and the tests that hold the
-  comments to account (a reader of every signature comment with a ratchet on the unreadable ones; a test mode that
-  matches values against comments while the suite runs; three static checks; the laws derived from the comments'
-  spaces; a static typing of the engine's contractions). Nothing in the library calls the parser yet and no comment
-  has been rewritten. Part B, which converts the function bodies family by family, is under
-  way: `contract` and `jet_contract` are exact (B1), and `backend/base/linalg.py` (B2), the chain and T3 algebra
-  and `TuckerTensorTrain` (B3) parse their arguments; test mode runs as a leg of CI. Check-in 3 is with the
-  maintainer (`dev/validator/checkin3_2026-12-15.html`); frames and tangents (B4) are next.
-- **No building is under way** apart from the matcher arc above, which is about to start. The redesign above (2026-12-12 to 12-14) was the latest. The building session before it (2026-12-07/08) was the first longer piece of
+- **The matcher arc is under way, on its own branch `matcher-arc`** (off `graded-messages` at `74f6bc35`), and **paused since
+  2026-12-16** (the maintainer needs his computer; everything is committed and pushed). **To pick it up, read
+  `dev/validator/STATUS.md`.** In one paragraph: a signature states what its arguments and its return are in its annotations,
+  Python's type with a `Spec` beside it for shapes, stacks and spaces, in one formal language (`docs/type_patterns.md`); `match_types`
+  reads them, as the first statement of a function, checks the arguments and returns the sizes; the test suite checks the
+  returns (its test mode, a leg of CI). The guide's section is "Types in signatures" in `CLAUDE.md`.
+
+  | Stage | State |
+  |---|---|
+  | Part A: the language, the parser, the tests | built 2026-12-14/15 |
+  | B1 to B4: `contract` exact; linear algebra; chains and T3s; frames and tangents, with their frontends | built, the last on 2026-12-16; check-in page `dev/validator/checkin4_2026-12-16.html` |
+  | Types moved from comments into annotations (the maintainer's idea, adopted 2026-12-15) | done in every file of B1 to B4 |
+  | B5a: the uniform T3 functions and class | built |
+  | Returned objects say their structure (ranks that add, a tail squashed) | the language's part built; the frontend's signatures next (`RETURNS_BRIEF.md`) |
+  | B5b, B5c: uniform frames and tangents, with a second look at `LiftFactors` | briefed (`B5_BRIEF.md`) |
+  | B6 sampling, B7 optimization, B8 the engine's entry | planned (`PLAN.md`) |
+
+  The maintainer's decisions, in his words, are in `dev/validator/workshop_2026-12-14/OUTCOMES.md`. When the last file is converted:
+  remove what the docs say of the comment form (`docs/reading_signatures.md`, `signature_style.md`, `type_patterns.md`, the glossary,
+  the last lines of the guide's section), and sweep for stale guidance.
+- **No other building is under way.** The redesign above (2026-12-12 to 12-14) was the latest. The building session before it (2026-12-07/08) was the first longer piece of
   independent work: four slices, seven agents, one report, `dev/archive/process_2026-12-08/independent_arc_report.html`. Its four
   closing decisions were answered on 2026-12-08 (the report's last table). **Everything about the refactor is in `dev/refactor/`; start at
   `dev/refactor/README.md`.**
@@ -191,7 +192,7 @@ Not written, and each needs the maintainer:
 ## What is next, in order
 
 _Changed on 2026-12-14: the maintainer took up the matcher arc now, ahead of the rest of this list, and without the
-`typ.Any` audit, which is out of the arc. Its plan is approved; start at `dev/validator/STATUS.md`. The list below is
+`typ.Any` audit, which is out of the arc. It is under way and paused; start at `dev/validator/STATUS.md`. The list below is
 the order as it stood before that, and still holds for everything else._
 
 1. The maintainer reads `dev/refactor/` (and the story, `dev/refactor/story/index.html`).
@@ -214,6 +215,9 @@ the order as it stood before that, and still holds for everything else._
 
 ## Waiting on the maintainer
 
+- **The matcher arc:** whether a raw uniform object in a backend signature stays spelled out (about eleven lines each time) or gets one
+  small class with typed fields, used by name; whether a mask may be a concrete jax array outside `jit` (accepted today). Both are
+  wanted before B5b.
 - **GitHub.** The branch `graded-messages` is pushed (it is pushed after every slice now). Still to do, when you
   have looked:
 

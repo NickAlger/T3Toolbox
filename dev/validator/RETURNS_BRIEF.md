@@ -31,3 +31,10 @@ The contract is held by the suite's test mode, on CI; a user's call does not che
 - On the uniform layer the ranks are the true ones and an axis is padded: a sum of families on a padded axis is not checked. State it all
   the same if it is true of the real ranks.
 - `validate` and the constructors read the class slots already (`class_pattern`).
+
+**Already done (2026-12-16)**: test mode matches a method's `self` where its return states a pattern (until then it skipped an argument called
+`self`, so that nothing tied a return to it); `T3Weights.concatenate` states its return.
+
+**A gap to close first**: a return whose sizes the arguments do not determine is recorded as "not checkable" and is not a finding, so a claim
+can go untested without anyone seeing it (it happened with the sum in `T3Weights.concatenate`). Where a return writes a sum, or a class, not
+being checkable should be a finding. And try each new kind of claim once with a false one, on a test that calls the function.

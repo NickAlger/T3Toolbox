@@ -537,3 +537,6 @@ the T3.body.patterns as the source of truth for the backend."
 - **`reading_signatures.md`: good**; its part on the old comment style goes when the whole library is converted.
 - **The two how-do-I pages: update them** (done).
 - **`+` on tangents at 45 microseconds is fine.** "If the costs get out of control, we may need to consider more detailed fixes."
+
+**The section goes into `CLAUDE.md`: "Yes, please put the revised section into CLAUDE.md. Then update the handoff, commit and push, and we
+will pause."** (2026-12-16; done.)

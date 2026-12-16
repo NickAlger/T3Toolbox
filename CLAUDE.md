@@ -52,9 +52,8 @@ plain data serve that better than a software pattern the reader would first have
 Three aims hold everywhere:
 
 - **Mutable state is avoided** as far as is reasonable.
-- **Functions are typed as far as possible**: annotations for what Python can express, the trailing
-  shape comment for what it cannot (`docs/contributor/signature_style.md`). This has drifted
-  (`typ.Any`); an audit is planned.
+- **Functions are typed as far as possible**: Python's annotation for what it can express, a `Spec` beside it
+  for what it cannot ("Types in signatures", below). This has drifted (`typ.Any`); an audit is planned.
 - **The frontend is frozen dataclasses** that hold the arrays defining an object. A method unpacks
   `.data`, calls a backend function and re-wraps. The frontend does little itself.
 
@@ -139,9 +138,9 @@ examples from the folder you are working in.
 | `optimization` | `geometry`, `optimizers`, `fitting`, `regularization`, ... | Fitting T3s to sampling data. An optimizer knows nothing of what is fitted: it speaks to a geometry (where you optimize) and an oracle (what is fitted). These are frozen classes whose parameters are fields, since a closure would hide them from the compilation key (`docs/contributor/parameters_not_closures.md`); the mathematics in their methods is also reachable as functions. |
 | `reference` | `sampling_definitions` | Dense definitions of the sampling quantities, written to be read and used as test oracles. Shares no code with what it tests. |
 
-**Interpreters.** The library has three: `contract` (grouped index strings), `jet_contract` (the
-same, with the jet axes multiplying as truncated polynomials) and the sampling engine (a declared
-graph of rules). A fourth, the shape matcher, is planned. Each replaced a large family of
+**Interpreters.** The library has four: `contract` (grouped index strings), `jet_contract` (the
+same, with the jet axes multiplying as truncated polynomials), the sampling engine (a declared
+graph of rules) and `match_types` (the types in signatures, `docs/type_patterns.md`). Each replaced a large family of
 hand-written, near-identical code with one declared language close to the mathematical notation and
 one implementation. They are deliberate designs and the model for any future interpreter. A new one
 is a decision for the whole library: it is warranted when one structure recurs across a large part
@@ -227,26 +226,59 @@ Considerations that matter in one area only. Each page says more than fits here.
 The style is deliberate and in places unusual. It carries meaning that normalizing it, or running an
 auto-formatter, would remove.
 
-### Signature comments
+### Types in signatures
 
-The trailing `#` on an argument or a return is a **type**: it carries the part of what the thing is
-that Python's annotations cannot express, such as its shape, the space it lives in, or which axes
-are jets. It is written for people, who read a signature as a table when they jump to a definition.
+A signature says what each argument and each return **is**. Python's annotation says what Python can express (an array, a
+sequence of arrays, a class, how many parts a tuple has). What it cannot, such as a shape, which axes are stacks, or the space
+something lives in, stands beside it in an `Annotated`, as a `Spec` in the library's small language (`docs/type_patterns.md`).
 
-    def tt_zipper_left_to_right(
-            coresA:  typ.Sequence[NDArray],  # len=d, elm_shape=C+(rAi, ni, rA(i+1))
-            coresB:  typ.Sequence[NDArray],  # len=d, elm_shape=C+(rBi, ni, rB(i+1))
-    ) -> typ.Tuple[NDArray, ...]:            # len=d+1, elm_shape=C+(rAi, rBi)
+A backend function takes raw data, and spells it out:
 
-- **One question: what is this?** Not what it is for. If the annotation or the name already answers
-  it, no comment is needed. What the function does with the argument, how a default behaves, or why it
-  exists goes in the docstring.
-- **A table.** One argument per line, one return element per line; names, annotations and comments
-  each in a column. After changing a line, check the columns of the whole block.
-- **One signature at a time.** A change touches the signatures it needs to. Restyling others is
-  work of its own.
+    def t3_squash_tails(
+            data: Tuple[
+                Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+                Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            ],
+            left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
+            right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
+    ) -> Tuple[
+        Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], n[i], q[i+1])')],
+    ]:  # q[i] = r[i], but q[0] = 1 and q[d] = 1 at a closed end
+        s = match_types(t3_squash_tails, locals())
 
-Examples and judgement calls: `docs/contributor/signature_style.md`.
+A class states its types once, on its fields. Its name in a signature, and `self`, mean those; an object whose ranks differ has
+them written beside the name, on the way in and on the way out:
+
+    def concatenate(
+            self,
+            other: Annotated[
+                'T3Weights',
+                Spec(name='tucker_weights', len='d',   elm_shape='C+(n_other[i],)'),
+                Spec(name='tt_weights',     len='d+1', elm_shape='C+(r_other[i],)')
+            ],
+    ) -> Annotated[
+        'T3Weights',
+        Spec(name='tucker_weights', len='d',   elm_shape='C+(n[i]+n_other[i],)'),
+        Spec(name='tt_weights',     len='d+1', elm_shape='C+(r[i]+r_other[i],)')
+    ]:
+        match_types(T3Weights.concatenate, locals())
+
+`match_types`, the first statement, checks the arguments against the annotations and against each other, and returns the sizes
+(`s['d']`, `s['C']`), so a body does not read sizes by hand or check shapes itself. The test suite checks the returns. Together
+they are the function's contract.
+
+- **One question: what is this?** Not what it is for. Words that are not a type go in a trailing comment or the docstring.
+- **The reader does not have to look a name up.** Raw data is spelled out where it stands, a frame's four stores included, and not
+  given an alias. A class is not an alias: it is the object's type, and is used by name as above.
+- **What goes in and what comes out.** Every parameter and every return states what the language can say, new ranks included; what
+  it cannot say (`q[0] = 1 at a closed end`) is a trailing comment.
+- **A table.** An argument stays on one line where it fits (about 125 wide), and lines directly under one another are aligned.
+  One that does not fit becomes a block broken at its first bracket, with as much as possible on one line inside, and nothing is
+  aligned across it.
+
+Files not yet converted say the same in a trailing `#` comment. Examples and judgement calls:
+`docs/contributor/signature_style.md`.
 
 ### Other conventions
 
@@ -257,13 +289,13 @@ Examples and judgement calls: `docs/contributor/signature_style.md`.
 - **Names** help the user find and understand things; when convention and clarity conflict, clarity
   wins. The grammar and its deliberate exceptions: `docs/naming_conventions.md`.
 - **Locals carry their axis layout in a suffix** (`mu_WCa`, `C_aib`), in the same letters as the
-  signature comments and the `contract` strings.
+  signatures and the `contract` strings.
 - **Core names are uppercase single letters** (`D U L R B G V H`): they are the mathematical names.
   A linter will object.
 
 ## Documentation
 
-Every text has one reader and answers one question for them: a signature comment says what an
+Every text has one reader and answers one question for them: a signature says what an
 argument is; a docstring, what the function computes and what to know to call it; a how-do-I page,
 how to do a task; a design note, why. Each fact has a natural home, the text whose reader will
 look for it; elsewhere, link to it.

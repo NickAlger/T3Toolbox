@@ -3,14 +3,22 @@
 _The orchestrator's page: read this first when picking the arc up. Keep it to a screen or two and edit it as
 stages land; it is not a log._
 
-## Paused on 2026-12-16, about 9:30 Central: the maintainer needs his computer
+## Paused on 2026-12-16, in the morning: the maintainer needs his computer
 
-Nothing is running. Start again when he says so, in this order: (1) `RETURNS_BRIEF.md` (returned objects say their structure; his
-go-ahead is given, the language's part is built); (2) B5b, B5c (`B5_BRIEF.md`, and "Uniform objects, from B5a" in
-`ANNOTATED_DESIGN.md`), after his answer on spelling uniform objects out; (3) B6 to B8.
-**Open questions to him**: three on `checkin4_2026-12-16.html`; whether the raw uniform tuple gets a class of its own in place of about
-eleven lines each time; whether a mask may be a concrete jax array outside `jit` (accepted as before; two tests that pinned the
-opposite were changed).
+Nothing is running; everything is committed and pushed. Start again when he says so, in this order:
+
+1. **Returned objects** (`RETURNS_BRIEF.md`, his go-ahead given). Built: sums and products of sizes in the language; `class_pattern`; the test
+   tools read a method's `self` where its return states a pattern; `T3Weights.concatenate` says its ranks add. To do: a bare class
+   name in a return, and as a parameter, recorded and checked by test mode; then the signatures it finds false.
+2. **B5b**, then **B5c** (`B5_BRIEF.md`, its last section on `LiftFactors` and `SharedFrameData` included; "Uniform objects, from B5a" in
+   `ANNOTATED_DESIGN.md`), after his answer on spelling uniform objects out.
+3. **B6** to **B8** (`PLAN.md`), each with a brief.
+
+**Open questions to him**: whether the raw uniform tuple gets a class of its own in place of about eleven lines each time; whether a
+mask may be a concrete jax array outside `jit` (accepted as before; two tests that pinned the opposite were changed). He has not yet
+answered on the rest of `checkin4_2026-12-16.html` (he was about to read it).
+**Answered on 2026-12-16** (OUTCOMES, its last two sections): the guide's section is in `CLAUDE.md`; the how-do-I pages are updated; the
+cost of `+` is fine; sets and generators for `sharing` stay refused.
 
 ## Now: independent work through the remaining slices (go-ahead 2026-12-15, night)
 
@@ -23,18 +31,13 @@ eventually"; nothing waits for it. The order, each step committed and pushed on 
 2. **Step C is done** (C1 `eb11cc5e`; C2 the commit after `e70b961b`): all files of B2 to B4c state their types in annotations.
    For the maintainer: `sharing` as a generator is refused (the parse comes first); `LiftFactors` and `SharedFrameData` keep
    words (their two forms have different lengths); a test that replaces a converted function by a mock needs `functools.wraps`.
-3. **Step D is done**: the docs pages on signatures. The project guide's "Signature comments" is drafted for the maintainer, not
-   edited: `GUIDE_SECTION_PROPOSAL.md`.
+3. **Step D is done**: the docs pages on signatures. The project guide's section is in `CLAUDE.md` since 2026-12-16.
 4. **B4 is done** (`9cb16037` and the commit after it), the complete gate green. The check-in page is `checkin4_2026-12-16.html`,
    three questions; the work does not wait for it. **B5** (`B5_BRIEF.md`, three parts): B5a is done (uniform T3; 5,080 lines became 6,540, four fifths of it the spelled-out
    objects, 113 of them: **his call asked** whether the raw uniform tuple gets a class of its own in place of that). B5b and B5c wait, then **B6** to **B8** (`PLAN.md`), written in the new form.
    At the end of each stage, run `docs/howdoi/check_howdoi.py docs/howdoi/*.md` by hand: neither CI nor the gate does.
-   **For the maintainer**: (a) `docs/howdoi/errors.md` and `docs/howdoi/weights.md` print messages that have changed; the permission check
-   refused the edit of the first, so both wait for his word (`docs/howdoi/check_howdoi.py` fails on these two); (b) `+` on tangents is 1.6 to
-   1.85 times slower outside `jit` (45 against 25 microseconds at d = 3), since the parse reads both operands whole; a key
-   remembered on each object would repair it, and was not built; (c) the signatures of `+`, `-` show the private base class
-   `_CoordinatesAtFrame`, because the language has no "the class of self".
-   
+   Left as it is: the signatures of `+`, `-` on tangents show the private base class `_CoordinatesAtFrame`, because the language has no
+   "the class of self".
 
 **What is decided without him**: software decisions, layout, names of private things, how the parser unpacks nested objects.
 **What is left as it is and listed for him**: a change to the mathematics, to a public interface or convention beyond those he

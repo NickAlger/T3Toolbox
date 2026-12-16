@@ -1,4 +1,6 @@
-# Proposed text for the project guide, "Signature comments"
+# The project guide's section on signatures: IN `CLAUDE.md` since 2026-12-16, with the maintainer's word
+
+_What follows is the proposal as it was accepted; the guide is the text that counts._
 
 _2026-12-16, by the orchestrator, for the maintainer; revised the same day after his reading (examples with returns; "spelled out" said so
 that it does not outlaw a class by name). The second example is true once `RETURNS_BRIEF.md` is built._
