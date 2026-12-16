@@ -85,18 +85,18 @@ stages land; it is not a log._
   (`223a9455`), and a static check holds every function with a parse to its comments' types (P16). Asked, not answered:
   a second type variable for inputs that take both layers, any sequence or one array (proposed name
   `RaggedOrUniform`), in place of the long unions. **B4b is built** (`486e21ee`, reviewed: no number changed, no
-  meaningful input refused): `tv_operations`; findings 490 to 487, ratchet 893 to 871. **Running on 2026-12-15:**
-  (1) B4c (`padded_frames`) is **built and UNCOMMITTED in the
-  main checkout**: 1,269 calls compared bitwise equal; ratchet 871 to 830, findings 487 to 486; whole suite under test
-  mode passed; a reviewer is checking that its 41 rewritten comments are true; then commit, push, CI. (2) a small change to the parser's message for a wrong number of axes ("2 axes, where its pattern
-  needs at least 3"), in the worktree `scratchpad/wt_message`, branch `matcher-arc-message`: commit it there,
-  cherry-pick it onto `matcher-arc` after B4c, remove the worktree and branch; it rewrites keys of
-  `tests/comment_test_mode_findings.json`, which B4c may also touch. **HOLD B4d: the maintainer is considering moving the type information from the comments into
-  `typ.Annotated` (OUTCOMES, last section; prototype in `annotated_trial_2026-12-15/`). Finish and commit B4c and the
-  message change, then settle that with him before converting anything more.** He likes how it reads
-  (layout B) and chose `tv_operations.py` as the trial: `ANNOTATED_DESIGN.md`, being built in the worktree
-  `scratchpad/wt_annotated`, branch `matcher-arc-annotated`, on top of the message change. He reads the trial file before
-  anything else is converted; then the converted functions by script, each pattern checked identical, then B4d to B8. Then B4d (the frontend, with the sharing
+  meaningful input refused): `tv_operations`; findings 490 to 487, ratchet 893 to 871. **B4c is built** (`a89d50d0`, reviewed: no number
+  moved, all 15 private steps' shapes checked against their docstrings), and **a refusal now says how many axes an
+  argument has and how many it needs** (`729a7a32`). Ratchet 830, findings 486. Look at CI on that commit. **Nothing is
+  running. THE ARC WAITS FOR THE MAINTAINER'S READING OF THE TRIAL**: the types in `Annotated` beside the Python type,
+  `tv_operations.py` converted, on the branch `matcher-arc-annotated` (`f8cde37c`; its worktree is in a scratch folder a
+  reboot clears, the branch is pushed). `ANNOTATED_DESIGN.md` has the design, what is settled (layout B, `Spec`, full
+  names, `locals()`), what the trial turned up, and what converting the other 171 functions has to handle. Asked of
+  him: adopt it for the whole library; boundary arguments on two lines; where notes go; shorter names for returned
+  parts. If he adopts it: rebase the trial onto `matcher-arc`; settle with him how an object's data (`self.data`,
+  `x.data`: 44 functions) is stated; make "ragged or uniform" the TypeVar (52 functions; its name is open,
+  `RaggedOrUniform` proposed); convert by script with each pattern checked to be the same object; rewrite the docs pages
+  and the comment rule of the plan (P14). If he does not: delete the branch, and go on. Then B4d (the frontend, with the sharing
   functions' new signatures and names; whole gate), and a check-in with the maintainer. For B5: `ut3_scale` parses only its Tucker supercore and `s`, because a
   signature comment cannot state a tuple of parts of different sorts (a uniform T3's `.data`); B5 has to settle how
   such a comment is written. B4a in short: 30 functions of `fv_operations`,
