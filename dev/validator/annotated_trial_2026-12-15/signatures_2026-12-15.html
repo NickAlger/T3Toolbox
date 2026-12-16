@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Types in the annotation: six signatures, today and new</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 84rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.4rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+p, li { max-width: 48rem; }
+.meta { color: #666; font-size: .9rem; font-weight: normal; }
+.lab { margin: 1rem 0 .2rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; max-width: 66rem; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f5f5f0; border: 1px solid #e2e2da; padding: .7rem .9rem; overflow-x: auto; border-radius: 4px; font-size: .84rem; line-height: 1.45; margin: .2rem 0 1rem; }
+pre code { background: none; padding: 0; font-size: 1em; }
+.c { color: #6b7280; } .s { color: #0f6b3a; } .k { color: #7a3e9d; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 48rem; }
+nav { font-size: .92rem; margin: .6rem 0 1.2rem; } nav a { margin-right: 1rem; }
+</style>
+</head>
+<body>
+<main>
+<h1>Types in the annotation: six signatures, today and new</h1>
+<p class="meta">For Nick. 2026-12-15. Your idea of carrying the type information in <code>typ.Annotated</code>, written
+out on real functions so that you can judge how it reads.</p>
+
+<p class="ask"><strong>What I need from you:</strong> first your eye. Do you want to read signatures like these every day?
+If not, the rest does not matter. Then the four questions at the end.</p>
+
+<nav><a href="#sig">The signatures</a><a href="#form">Ragged or uniform</a><a href="#lang">What leaves the language</a>
+<a href="#open">Still open</a><a href="#q">Questions</a></nav>
+
+<p>Every new signature on this page is code that I ran, on Python 3.9 and 3.11, with a throwaway reader in front of
+today's parser. Each one parsed real objects, and wrong calls were refused as they are today. Colours are as an editor
+shows them: green for strings, grey for comments. Two layouts are shown where there is a difference: <strong>A</strong>
+is yours, with every piece on its own line; <strong>B</strong> keeps one part of an object on one line, so that the parts
+still form a table.</p>
+
+<h2 id="sig">1. <code>tv_to_dense</code>: a frame, coordinates, two boundaries</h2>
+<p>The densest one. Today each store's name, Python type and shape are in three places. In the new form a store is one
+line that says all three. The new form is longer, and narrower: the widest line goes from 145 characters to 99.</p>
+<p class="lab"><strong>Today</strong> <span class="meta">10 lines, the widest 145 characters</span></p>
+<pre><code><span class="k">def</span> tv_to_dense(
+        frame:           typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray],
+                                   typ.Sequence[NDArray], typ.Sequence[NDArray]],  <span class="c"># (down, up, left, right), each len=d,</span>
+                                                                                    <span class="c">#   elm_shapes C+(nD[i], N[i]), C+(rL[i], nU[i], rR[i+1]),</span>
+                                                                                    <span class="c">#   C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])</span>
+        coordinates:     typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]],  <span class="c"># X, (V, H), each len=d,</span>
+                                                                                    <span class="c">#   elm_shapes K+C+(nU[i], N[i]), K+C+(rL[i], nD[i], rR[i+1])</span>
+        left_boundary:   typ.Union[NDArray, <span class="k">None</span>, typ.Literal[<span class="s">&#x27;ones&#x27;</span>]] = <span class="s">&#x27;ones&#x27;</span>,   <span class="c"># &#x27;ones&#x27; | None | (rL[0],) | C+(rL[0],) | K+C+(rL[0],)</span>
+        right_boundary:  typ.Union[NDArray, <span class="k">None</span>, typ.Literal[<span class="s">&#x27;ones&#x27;</span>]] = <span class="s">&#x27;ones&#x27;</span>,   <span class="c"># &#x27;ones&#x27; | None | (rR[d],) | C+(rR[d],) | K+C+(rR[d],)</span>
+) -&gt; NDArray:                                                                       <span class="c"># shape=K+C+[(rL[0],)]+(N[0],...,N[d-1])+[(rR[d],)]</span></code></pre>
+<p class="lab"><strong>New, every piece on its own line (A)</strong> <span class="meta">49 lines, the widest 68 characters</span></p>
+<pre><code><span class="k">def</span> tv_to_dense(
+        frame: typ.Tuple[
+            Annotated[
+                typ.Sequence[NDArray],
+                <span class="s">&#x27;down: len=d, elm_shape=C+(nD[i], N[i])&#x27;</span>
+            ],
+            Annotated[
+                typ.Sequence[NDArray],
+                <span class="s">&#x27;up: len=d, elm_shape=C+(rL[i], nU[i], rR[i+1])&#x27;</span>
+            ],
+            Annotated[
+                typ.Sequence[NDArray],
+                <span class="s">&#x27;left: len=d, elm_shape=C+(rL[i], nD[i], rL[i+1])&#x27;</span>
+            ],
+            Annotated[
+                typ.Sequence[NDArray],
+                <span class="s">&#x27;right: len=d, elm_shape=C+(rR[i], nD[i], rR[i+1])&#x27;</span>
+            ],
+        ],
+        coordinates: typ.Tuple[
+            Annotated[
+                typ.Sequence[NDArray],
+                <span class="s">&#x27;V: X, len=d, elm_shape=K+C+(nU[i], N[i])&#x27;</span>
+            ],
+            Annotated[
+                typ.Sequence[NDArray],
+                <span class="s">&#x27;H: X, len=d, elm_shape=K+C+(rL[i], nD[i], rR[i+1])&#x27;</span>
+            ],
+        ],
+        left_boundary: typ.Union[
+            Annotated[
+                NDArray,
+                <span class="s">&#x27;(rL[0],) | C+(rL[0],) | K+C+(rL[0],)&#x27;</span>
+            ],
+            <span class="k">None</span>,
+            typ.Literal[<span class="s">&#x27;ones&#x27;</span>],
+        ] = <span class="s">&#x27;ones&#x27;</span>,
+        right_boundary: typ.Union[
+            Annotated[
+                NDArray,
+                <span class="s">&#x27;(rR[d],) | C+(rR[d],) | K+C+(rR[d],)&#x27;</span>
+            ],
+            <span class="k">None</span>,
+            typ.Literal[<span class="s">&#x27;ones&#x27;</span>],
+        ] = <span class="s">&#x27;ones&#x27;</span>,
+) -&gt; Annotated[
+    NDArray,
+    <span class="s">&#x27;shape=K+C+[(rL[0],)]+(N[0],...,N[d-1])+[(rR[d],)]&#x27;</span>
+]:</code></pre>
+<p class="lab"><strong>New, one part per line (B)</strong> <span class="meta">18 lines, the widest 99 characters</span></p>
+<pre><code><span class="k">def</span> tv_to_dense(
+        frame: typ.Tuple[
+            Annotated[typ.Sequence[NDArray], <span class="s">&#x27;down:  len=d, elm_shape=C+(nD[i], N[i])&#x27;</span>],
+            Annotated[typ.Sequence[NDArray], <span class="s">&#x27;up:    len=d, elm_shape=C+(rL[i], nU[i], rR[i+1])&#x27;</span>],
+            Annotated[typ.Sequence[NDArray], <span class="s">&#x27;left:  len=d, elm_shape=C+(rL[i], nD[i], rL[i+1])&#x27;</span>],
+            Annotated[typ.Sequence[NDArray], <span class="s">&#x27;right: len=d, elm_shape=C+(rR[i], nD[i], rR[i+1])&#x27;</span>],
+        ],
+        coordinates: typ.Tuple[
+            Annotated[typ.Sequence[NDArray], <span class="s">&#x27;V: X, len=d, elm_shape=K+C+(nU[i], N[i])&#x27;</span>],
+            Annotated[typ.Sequence[NDArray], <span class="s">&#x27;H: X, len=d, elm_shape=K+C+(rL[i], nD[i], rR[i+1])&#x27;</span>],
+        ],
+        left_boundary: typ.Union[
+            Annotated[NDArray, <span class="s">&#x27;(rL[0],) | C+(rL[0],) | K+C+(rL[0],)&#x27;</span>], <span class="k">None</span>, typ.Literal[<span class="s">&#x27;ones&#x27;</span>],
+        ] = <span class="s">&#x27;ones&#x27;</span>,
+        right_boundary: typ.Union[
+            Annotated[NDArray, <span class="s">&#x27;(rR[d],) | C+(rR[d],) | K+C+(rR[d],)&#x27;</span>], <span class="k">None</span>, typ.Literal[<span class="s">&#x27;ones&#x27;</span>],
+        ] = <span class="s">&#x27;ones&#x27;</span>,
+) -&gt; Annotated[NDArray, <span class="s">&#x27;shape=K+C+[(rL[0],)]+(N[0],...,N[d-1])+[(rR[d],)]&#x27;</span>]:</code></pre>
+
+
+<h2>2. <code>t3_zeros</code>: integer arguments</h2>
+<p>Short patterns fit on the line, so layout B stays the table you have now.</p>
+<p class="lab"><strong>Today</strong> <span class="meta">11 lines, the widest 105 characters</span></p>
+<pre><code><span class="k">def</span> t3_zeros(
+        shape:         typ.Sequence[int],         <span class="c"># value=(N[0],...,N[d-1])</span>
+        tucker_ranks:  typ.Sequence[int],         <span class="c"># value=(n[0],...,n[d-1])</span>
+        tt_ranks:      typ.Sequence[int],         <span class="c"># value=(r[0],...,r[d])</span>
+        stack_shape:   typ.Sequence[int] = (),    <span class="c"># value=C</span>
+
+        use_jax:       bool = <span class="k">False</span>,  <span class="c"># constructor: no array inputs, so the flag chooses the output type</span>
+) -&gt; typ.Tuple[
+    typ.Tuple[NDArray, ...],  <span class="c"># tucker_cores: len=d, elm_shape=C+(n[i], N[i])</span>
+    typ.Tuple[NDArray, ...],  <span class="c"># tt_cores:     len=d, elm_shape=C+(r[i], n[i], r[i+1])</span>
+]:</code></pre>
+<p class="lab"><strong>New, every piece on its own line (A)</strong> <span class="meta">28 lines, the widest 99 characters</span></p>
+<pre><code><span class="k">def</span> t3_zeros(
+        shape: Annotated[
+            typ.Sequence[int],
+            <span class="s">&#x27;value=(N[0],...,N[d-1])&#x27;</span>
+        ],
+        tucker_ranks: Annotated[
+            typ.Sequence[int],
+            <span class="s">&#x27;value=(n[0],...,n[d-1])&#x27;</span>
+        ],
+        tt_ranks: Annotated[
+            typ.Sequence[int],
+            <span class="s">&#x27;value=(r[0],...,r[d])&#x27;</span>
+        ],
+        stack_shape: Annotated[
+            typ.Sequence[int],
+            <span class="s">&#x27;value=C&#x27;</span>
+        ] = (),
+        use_jax: bool = <span class="k">False</span>,  <span class="c"># constructor: no array inputs, so the flag chooses the output type</span>
+) -&gt; typ.Tuple[
+    Annotated[
+        typ.Tuple[NDArray, ...],
+        <span class="s">&#x27;tucker_cores: len=d, elm_shape=C+(n[i], N[i])&#x27;</span>
+    ],
+    Annotated[
+        typ.Tuple[NDArray, ...],
+        <span class="s">&#x27;tt_cores: len=d, elm_shape=C+(r[i], n[i], r[i+1])&#x27;</span>
+    ],
+]:</code></pre>
+<p class="lab"><strong>New, one part per line (B)</strong> <span class="meta">11 lines, the widest 105 characters</span></p>
+<pre><code><span class="k">def</span> t3_zeros(
+        shape:         Annotated[typ.Sequence[int], <span class="s">&#x27;value=(N[0],...,N[d-1])&#x27;</span>],
+        tucker_ranks:  Annotated[typ.Sequence[int], <span class="s">&#x27;value=(n[0],...,n[d-1])&#x27;</span>],
+        tt_ranks:      Annotated[typ.Sequence[int], <span class="s">&#x27;value=(r[0],...,r[d])&#x27;</span>],
+        stack_shape:   Annotated[typ.Sequence[int], <span class="s">&#x27;value=C&#x27;</span>] = (),
+
+        use_jax:       bool = <span class="k">False</span>,  <span class="c"># constructor: no array inputs, so the flag chooses the output type</span>
+) -&gt; typ.Tuple[
+    Annotated[typ.Tuple[NDArray, ...], <span class="s">&#x27;tucker_cores: len=d, elm_shape=C+(n[i], N[i])&#x27;</span>],
+    Annotated[typ.Tuple[NDArray, ...], <span class="s">&#x27;tt_cores:     len=d, elm_shape=C+(r[i], n[i], r[i+1])&#x27;</span>],
+]:</code></pre>
+
+
+<h2>3. <code>fv_to_t3</code>: both layers</h2>
+<p>The words "ragged or uniform" are gone. The Python type <code>RaggedOrUniform</code> says it, once for each part, and
+it also says that all of them are the same.</p>
+<p class="lab"><strong>Today</strong> <span class="meta">10 lines, the widest 142 characters</span></p>
+<pre><code><span class="k">def</span> fv_to_t3(
+        index:        typ.Tuple[bool, int],                                      <span class="c"># len=2; (use_tt_coordinate, i), i may count from the end</span>
+        frame:        typ.Tuple[RaggedOrPacked, RaggedOrPacked,
+                                RaggedOrPacked, RaggedOrPacked],                 <span class="c"># ragged or uniform, (down, up, left, right), each len=d,</span>
+                                                                                 <span class="c">#   elm_shapes C+(nD[i], N[i]), C+(rL[i], nU[i], rR[i+1]),</span>
+                                                                                 <span class="c">#   C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])</span>
+        coordinates:  typ.Tuple[RaggedOrPacked, RaggedOrPacked],                 <span class="c"># X, ragged or uniform, (V, H), each len=d,</span>
+                                                                                 <span class="c">#   elm_shapes K+C+(nU[i], N[i]), K+C+(rL[i], nD[i], rR[i+1])</span>
+) -&gt; typ.Tuple[RaggedOrPacked, RaggedOrPacked]:                                  <span class="c"># ragged or uniform, (tucker_cores, tt_cores), each len=d,</span>
+                                                                                 <span class="c">#   elm_shapes K+C+(n[i], N[i]), K+C+(r[i], n[i], r[i+1])</span></code></pre>
+<p class="lab"><strong>New, layout B</strong> <span class="meta">16 lines, the widest 93 characters</span></p>
+<pre><code><span class="k">def</span> fv_to_t3(
+        index: typ.Tuple[bool, int],  <span class="c"># (use_tt_coordinate, i), i may count from the end</span>
+        frame: typ.Tuple[
+            Annotated[RaggedOrUniform, <span class="s">&#x27;down:  len=d, elm_shape=C+(nD[i], N[i])&#x27;</span>],
+            Annotated[RaggedOrUniform, <span class="s">&#x27;up:    len=d, elm_shape=C+(rL[i], nU[i], rR[i+1])&#x27;</span>],
+            Annotated[RaggedOrUniform, <span class="s">&#x27;left:  len=d, elm_shape=C+(rL[i], nD[i], rL[i+1])&#x27;</span>],
+            Annotated[RaggedOrUniform, <span class="s">&#x27;right: len=d, elm_shape=C+(rR[i], nD[i], rR[i+1])&#x27;</span>],
+        ],
+        coordinates: typ.Tuple[
+            Annotated[RaggedOrUniform, <span class="s">&#x27;V: X, len=d, elm_shape=K+C+(nU[i], N[i])&#x27;</span>],
+            Annotated[RaggedOrUniform, <span class="s">&#x27;H: X, len=d, elm_shape=K+C+(rL[i], nD[i], rR[i+1])&#x27;</span>],
+        ],
+) -&gt; typ.Tuple[
+    Annotated[RaggedOrUniform, <span class="s">&#x27;tucker_cores: len=d, elm_shape=K+C+(n[i], N[i])&#x27;</span>],
+    Annotated[RaggedOrUniform, <span class="s">&#x27;tt_cores:     len=d, elm_shape=K+C+(r[i], n[i], r[i+1])&#x27;</span>],
+]:</code></pre>
+
+
+<h2>4. <code>ut3_scale</code>: a uniform T3's whole <code>.data</code></h2>
+<p>A comment cannot describe <code>x</code> today, because its parts are of different kinds: two supercores, a tuple of
+integers, a pair of masks. That is the problem stage B5 would have started with.</p>
+<p class="lab"><strong>Today</strong> <span class="meta">4 lines, the widest 79 characters</span></p>
+<pre><code><span class="k">def</span> ut3_scale(
+        x:  UT3Data,  <span class="c"># a uniform T3, as UniformTuckerTensorTrain.data holds it</span>
+        s,            <span class="c"># shape=() | shape=C</span>
+) -&gt; UT3Data:         <span class="c"># s * x, with x&#x27;s shape and masks</span></code></pre>
+<p class="lab"><strong>New, layout B</strong> <span class="meta">12 lines, the widest 99 characters</span></p>
+<pre><code><span class="k">def</span> ut3_scale(
+        x: typ.Tuple[
+            Annotated[NDArray, <span class="s">&#x27;tucker_supercore: len=d, elm_shape=C+(n[i], N[i])&#x27;</span>],
+            Annotated[NDArray, <span class="s">&#x27;tt_supercore:     len=d, elm_shape=C+(r[i], n[i], r[i+1])&#x27;</span>],
+            Annotated[typ.Sequence[int], <span class="s">&#x27;shape: value=(N[0],...,N[d-1])&#x27;</span>],
+            typ.Tuple[
+                Annotated[np.ndarray, <span class="s">&#x27;tucker_edge_mask: HOST bool, len=d,   elm_shape=C+(n[i],)&#x27;</span>],
+                Annotated[np.ndarray, <span class="s">&#x27;tt_edge_mask:     HOST bool, len=d+1, elm_shape=C+(r[i],)&#x27;</span>],
+            ],
+        ],
+        s: Annotated[typ.Union[float, NDArray], <span class="s">&#x27;() | C&#x27;</span>],
+):</code></pre>
+
+
+<h2>5. <code>left_svd</code>: one array, and arguments that need only words</h2>
+<p>Words stay comments.</p>
+<p class="lab"><strong>Today</strong> <span class="meta">11 lines, the widest 92 characters</span></p>
+<pre><code><span class="k">def</span> left_svd(
+        G0_i_a_j:  NDArray,       <span class="c"># shape=stack+(i, a, j)</span>
+        min_rank:  int = <span class="k">None</span>,    <span class="c"># a floor on the kept rank x</span>
+        max_rank:  int = <span class="k">None</span>,    <span class="c"># a cap on the kept rank x</span>
+        rtol:      float = <span class="k">None</span>,  <span class="c"># tail tolerance, as in truncated_svd; requires stack = ()</span>
+        atol:      float = <span class="k">None</span>,  <span class="c"># tail tolerance, as in truncated_svd; requires stack = ()</span>
+) -&gt; typ.Tuple[
+    NDArray,  <span class="c"># U:  shape=stack+(i, a, x)</span>
+    NDArray,  <span class="c"># ss: shape=stack+(x,)</span>
+    NDArray,  <span class="c"># Vt: shape=stack+(x, j)</span>
+]:</code></pre>
+<p class="lab"><strong>New, layout B</strong> <span class="meta">11 lines, the widest 92 characters</span></p>
+<pre><code><span class="k">def</span> left_svd(
+        G0_i_a_j:  Annotated[NDArray, <span class="s">&#x27;shape=stack+(i, a, j)&#x27;</span>],
+        min_rank:  int = <span class="k">None</span>,    <span class="c"># a floor on the kept rank x</span>
+        max_rank:  int = <span class="k">None</span>,    <span class="c"># a cap on the kept rank x</span>
+        rtol:      float = <span class="k">None</span>,  <span class="c"># tail tolerance, as in truncated_svd; requires stack = ()</span>
+        atol:      float = <span class="k">None</span>,  <span class="c"># tail tolerance, as in truncated_svd; requires stack = ()</span>
+) -&gt; typ.Tuple[
+    Annotated[NDArray, <span class="s">&#x27;U:  shape=stack+(i, a, x)&#x27;</span>],
+    Annotated[NDArray, <span class="s">&#x27;ss: shape=stack+(x,)&#x27;</span>],
+    Annotated[NDArray, <span class="s">&#x27;Vt: shape=stack+(x, j)&#x27;</span>],
+]:</code></pre>
+
+
+<h2>6. <code>probe_data_metric</code>: jets, weights, <code>None</code></h2>
+<p>Not converted yet, so the "today" version is in the older notation.</p>
+<p class="lab"><strong>Today</strong> <span class="meta">10 lines, the widest 115 characters</span></p>
+<pre><code><span class="k">def</span> probe_data_metric(
+        order:            typ.Tuple[int, ...],              <span class="c"># the jet shape; F = tuple(n+1 for n in order)</span>
+        r:                RaggedOrPacked,                   <span class="c"># Y*: len=d, elm_shape=F+W+[K]+C+(Ni,); or packed</span>
+                                                            <span class="c">#   (d,)+F+W+[K]+C+(N,)</span>
+        block_weight:     typ.Optional[NDArray],            <span class="c"># shape=(d,)+F exactly; None = ones</span>
+        full_weight:      typ.Optional[RaggedOrPacked],     <span class="c"># in r&#x27;s form and rank: the mode, F and the edge exact,</span>
+                                                            <span class="c">#   each other axis 1 or r&#x27;s size; None = ones</span>
+
+        minibatch_scale:  typ.Optional[typ.Union[float, NDArray]],   <span class="c"># gamma: a number or a 0-d array; None = 1</span>
+) -&gt; RaggedOrPacked:                                        <span class="c"># M r: Y, in r&#x27;s form</span></code></pre>
+<p class="lab"><strong>New, layout B</strong> <span class="meta">13 lines, the widest 81 characters</span></p>
+<pre><code><span class="k">def</span> probe_data_metric(
+        order: typ.Sequence[int],  <span class="c"># the jet shape; F = tuple(n+1 for n in order)</span>
+        r: Annotated[RaggedOrUniform, <span class="s">&#x27;Y*, len=d, elm_shape=F+W+K+C+(N[i],)&#x27;</span>],
+        block_weight: typ.Optional[
+            Annotated[NDArray, <span class="s">&#x27;shape=(d,)+F&#x27;</span>]
+        ],                         <span class="c"># None is ones</span>
+        full_weight: typ.Optional[
+            Annotated[RaggedOrUniform, <span class="s">&#x27;len=d, elm_shape=F+~W+~K+~C+(N[i],)&#x27;</span>]
+        ],                         <span class="c"># None is ones</span>
+        minibatch_scale: typ.Optional[
+            Annotated[typ.Union[float, NDArray], <span class="s">&#x27;shape=()&#x27;</span>]
+        ],                         <span class="c"># None is 1</span>
+) -&gt; Annotated[RaggedOrUniform, <span class="s">&#x27;M r: Y, len=d, elm_shape=F+W+K+C+(N[i],)&#x27;</span>]:</code></pre>
+
+
+<h2 id="form">Ragged or uniform: who works it out, and who is told</h2>
+<p>You asked whether the parser has to deduce the form again, and how a function learns it. The annotation says what is
+<em>allowed</em>. Only the value says what this call <em>is</em>, and the parser sees that as soon as it looks: a tuple of
+arrays, or one array. So it costs nothing, and your idea of keeping the form as an output is what the parser already does:</p>
+<table>
+<thead><tr><th>The annotation</th><th>The parser</th><th>The function</th></tr></thead>
+<tbody>
+<tr><td><code>typ.Sequence[NDArray]</code></td><td>requires a sequence</td><td>knows it is ragged</td></tr>
+<tr><td><code>NDArray</code>, with <code>len=d, elm_shape=...</code></td><td>requires one array, modes first</td><td>knows it is uniform</td></tr>
+<tr><td><code>RaggedOrUniform</code></td><td>takes either, and requires the same one everywhere in the call</td><td>reads <code>s['form']</code>, which is <code>'ragged'</code> or <code>'uniform'</code></td></tr>
+</tbody>
+</table>
+<p><code>RaggedOrUniform</code> would be today's <code>RaggedOrPacked</code> under the word you chose. I first proposed
+letting it take any sequence, and I take that back: a type variable gives back what it was given, so results would be
+typed "sequence" where today they are typed "tuple". It should take tuples, as now. A list of cores would still run; only
+a type checker would object.</p>
+
+<h2 id="lang">What leaves the language, and what is gained</h2>
+<table>
+<thead><tr><th>Today in the comment language</th><th>In the new form</th></tr></thead>
+<tbody>
+<tr><td><code>ragged or uniform</code>, <code>uniform</code></td><td>the Python type</td></tr>
+<tr><td><code>'ones' | None | ...</code></td><td>the Python type; the pattern keeps only the shapes an array may have</td></tr>
+<tr><td><code>(down, up, left, right), each len=d, elm_shapes ...</code></td><td>each part carries its own pattern, with its name</td></tr>
+<tr><td>the call in the body repeating the patterns</td><td>the body reads them from its own signature</td></tr>
+<tr><td>the tests that compare call, comment and annotation</td><td>nothing left to compare</td></tr>
+<tr><td>the reader that interprets the older comment spellings</td><td>not needed for converted functions</td></tr>
+</tbody>
+</table>
+<p>What stays: the language of shapes, stacks, jets and spaces; the parser and its messages; and the tests that check a
+signature against the values that pass through, because an annotation can be wrong too.</p>
+
+<h2 id="open">Still open</h2>
+<table>
+<thead><tr><th></th><th>What</th><th>What I know</th></tr></thead>
+<tbody>
+<tr><td>A</td><td>A frontend method, where <code>self</code> is an object</td><td>not tried. Its patterns could come from the class's own fields, annotated the same way</td></tr>
+<tr><td>B</td><td>How an IDE and the API reference show it</td><td>not tried. Today's comments appear in neither. <code>inspect.signature</code> does show the new form, so there is something to show</td></tr>
+<tr><td>C</td><td>Words about an argument that has a pattern, such as "None is ones"</td><td>a comment beside it, as in example 6. In B they end up on the closing bracket, which is not pretty</td></tr>
+<tr><td>D</td><td><code>shape=...</code> and <code>name=...</code> as keywords, as you first wrote it</td><td>Python does not allow keywords inside the brackets. It has to be a string, or an object such as <code>Shape('C+(a, b)')</code>. I used the string because the language exists and one string reads best</td></tr>
+<tr><td>E</td><td>The length of <code>typ.Annotated</code></td><td>these examples import the bare name <code>Annotated</code>. mypy follows that. It does not follow a short alias such as <code>A = typ.Annotated</code></td></tr>
+</tbody>
+</table>
+
+<h2 id="q">Questions</h2>
+<table>
+<thead><tr><th>#</th><th>Question</th><th>What I would do</th><th>The alternative</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><strong>Does it read well enough, and which layout?</strong></td><td>B: short arguments on one line, an object's parts one per line with their patterns lined up. It keeps the table inside each object, where the shapes are compared</td><td>A everywhere: narrower lines, and more than twice as many of them (49 against 18 for <code>tv_to_dense</code>)</td></tr>
+<tr><td>2</td><td><strong>How does a body ask for its parse?</strong> The patterns are in the signature, so the call only has to say which function and which values</td><td><code>s = match_types(tv_to_dense, locals())</code> as the first line. Nothing can be forgotten or misspelled</td><td>name each one: <code>match_types(tv_to_dense, frame=frame, coordinates=coordinates, ...)</code>. Plainer Python, and it repeats the arguments</td></tr>
+<tr><td>3</td><td><strong>May a signature use a name for a whole object</strong>, such as <code>frame: Frame</code>, with the four stores written once? You ruled that comments spell shapes out. With annotations a name would work for mypy and the parser as well</td><td>keep spelling out for now, as you ruled, and look again after the trial file. Four lines for a frame in every signature is the price</td><td>names for the common objects: much shorter, one jump away from the shapes</td></tr>
+<tr><td>4</td><td><strong>Which file for the trial?</strong></td><td><code>tv_operations.py</code>: frames, coordinates, boundaries and lift factors, 17 functions, well tested and just reviewed</td><td>a uniform file, which would test example 4 harder</td></tr>
+</tbody>
+</table>
+</main>
+</body>
+</html>

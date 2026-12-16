@@ -357,3 +357,13 @@ A throwaway prototype (`../annotated_trial_2026-12-15/`: `proto.py` runs, `typed
 - mypy sees through it: a frame of three stores, a wrong string and a mixed call are errors.
 - Seen: the names of the parts (down, up, left, right) go missing from messages unless the pattern carries them; a short
   alias for `typ.Annotated` hides it from mypy. Not tried: how the API reference and an IDE show it.
+
+**Decided the same day, on the idea of `typ.Annotated`:** the order works for him (finish B4c; hold B4d; signatures written
+out side by side; one file as a trial; then the converted functions by script with each pattern checked identical; then
+B4d to B8 in the new form). Ragged or uniform in the Python type "seems preferrable"; his concern, that the parser
+deduces it again and that functions need to know it, is met by keeping the form an output of the parser
+(`s['form']`), as it is today. On density: newlines and white space make it readable "even though the table structure
+is lost". The comparison page is `../annotated_trial_2026-12-15/signatures_2026-12-15.html` (six functions, each run on
+Python 3.9 and 3.11), with four questions: the layout (every piece on its own line, or one part of an object per line);
+how a body asks for its parse; whether a signature may name a whole object; the trial file. Found while writing it:
+`RaggedOrUniform` should take tuples, as `RaggedOrPacked` does, not any sequence, or results lose their tuple type.
