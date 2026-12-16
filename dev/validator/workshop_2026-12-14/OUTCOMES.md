@@ -372,3 +372,7 @@ how a body asks for its parse; whether a signature may name a whole object; the 
 "Using locals() is clean"; the parser looks only at parameters whose annotation carries a pattern. (3) "I like to keep
 spelling it out. Constrained typevars force an exception to this and are a known limitation." (4) "tv_operations.py is
 a good trial." The design as it is to be built: `../ANNOTATED_DESIGN.md`.
+
+**The pattern's form, settled the same day.** An object with named fields and not one string ("I think a newcomer to the
+library will understand this better. The length is an accepted limitation."); the name `Spec` ("Spec is good"); full
+names without the `typ.` prefix, `Annotated[Sequence[NDArray], Spec(...)]`, and no abbreviations.

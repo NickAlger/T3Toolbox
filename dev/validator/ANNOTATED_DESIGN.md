@@ -25,14 +25,14 @@ signature. The language, the parser and its messages stay as they are: the reade
 
 ```python
 def tv_to_dense(
-        frame: typ.Tuple[
-            Annotated[typ.Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
-            Annotated[typ.Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
-            Annotated[typ.Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
-            Annotated[typ.Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+        frame: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
         ],
-        left_boundary: typ.Union[
-            Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],) | K+C+(rL[0],)')], None, typ.Literal['ones'],
+        left_boundary: Union[
+            Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],) | K+C+(rL[0],)')], None, Literal['ones'],
         ] = 'ones',
         ...
 ) -> Annotated[NDArray, Spec(shape='K+C+[(rL[0],)]+(N[0],...,N[d-1])+[(rR[d],)]')]:
@@ -40,16 +40,16 @@ def tv_to_dense(
 ```
 
 - **The pattern is an object with named fields, not one string** (the maintainer's lean, 2026-12-15: "I think a newcomer to
-  the library will understand this better. The length is an accepted limitation."). `Spec` is the name he saw; it is kept
-  in one place. Keywords written directly in the brackets are a syntax error in Python. The object is read into the same
+  the library will understand this better. The length is an accepted limitation."). The name `Spec` is settled ("Spec is good"). Keywords written directly in the brackets are a syntax error in Python. The object is read into the same
   `TypePattern` as a comment's text. A misspelled field fails when the module is imported. The single string is not kept
   as a second way to write it.
 - An argument that fits stays on one line, names and annotations in columns, as today.
 - An object has one part per line, the parts' names, types and patterns lined up: the table is inside the object.
 - **Spelled out, always** (his ruling, repeated): no name for a whole object. A constrained TypeVar is the one exception,
   because Python has no other way to say "the same one throughout".
-- `from typing import Annotated`; never an assignment alias, which hides it from a type checker. Shorter names by import
-  (`from typing import Annotated as Ann, Sequence as Seq`) are his idea for the length; mypy follows those. Open.
+- **Full names without `typ.`** (settled): `from typing import Annotated, Literal, Optional, Sequence, Tuple, Union` at the
+  top of a converted file, and the bare names in all its annotations. No abbreviations: a newcomer can look up
+  `Sequence`, not `Seq`. Never an assignment alias, which hides the type from a type checker.
 - Words stay `#` comments when they are about the argument (`# a floor on the kept rank x`). A remark about the
   pattern's own letters (`q[i] = rL[i] + rR[i]`) is the pattern's note, a field of its own.
 
