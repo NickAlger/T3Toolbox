@@ -181,7 +181,7 @@ def _t3svd_shared(
         Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])')],
         Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')],
     ],  # one array per group
-    Annotated[Tuple[NDArray, ...], Spec(name='ss_tucker', len='d',   elm_shape='C+(m[i],)')],    # a group's modes have its spectrum
+    Annotated[Tuple[NDArray, ...], Spec(name='ss_tucker', len='d',   elm_shape='C+(m[i],)')],  # a group's modes have its spectrum
     Annotated[Tuple[NDArray, ...], Spec(name='ss_tt',     len='d+1', elm_shape='C+(k[i],)')],  # k[i] = q[i] for 0 < i < d
 ]:
     '''The grouped (SF-T3) T3-SVD: the two-phase rounding of Molozhavenko & Rakhuba (2026),
@@ -407,7 +407,7 @@ def t3_share_tucker_factors(
         Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])')],
         Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')],
     ],  # one array per group
-    Annotated[Tuple[NDArray, ...], Spec(name='ss_tucker', len='d',   elm_shape='C+(m[i],)')],    # a group's modes have its spectrum
+    Annotated[Tuple[NDArray, ...], Spec(name='ss_tucker', len='d',   elm_shape='C+(m[i],)')],  # a group's modes have its spectrum
     Annotated[Tuple[NDArray, ...], Spec(name='ss_tt',     len='d+1', elm_shape='C+(k[i],)')],  # k[i] = q[i] for 0 < i < d
 ]:
     '''Quasi-optimal projection of an arbitrary (unshared) T3 onto the shared format.
