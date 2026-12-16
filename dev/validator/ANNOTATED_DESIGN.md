@@ -109,3 +109,18 @@ test mode passed, 487 findings all listed. What it settled or turned up:
 - `tools/check_signature_columns.py` has to learn multi-line annotations.
 - `docs/type_patterns.md`, `docs/reading_signatures.md`, `docs/contributor/signature_style.md` and the project guide's
   "Signature comments" describe comments only: rewritten if he adopts it.
+
+## ADOPTED (2026-12-15): what changes from the trial
+
+The maintainer read the trial file and wants the form "on the whole library". His words and code examples are in
+`workshop_2026-12-14/OUTCOMES.md`, "The trial is read". To apply, on the trial first:
+
+1. **Splitting long lines**: at the initial bracket, the closing bracket on a line of its own; then, if still long, one
+   element per line. For a `Union` and for an `Annotated` alike. Never a continuation aligned under an inner bracket.
+2. **`note` leaves `Spec`**: a remark on the letters is a trailing comment or goes in the docstring.
+3. **Names of returned parts** are short (`'gauged H'`).
+4. **Docs**: a "Parameters" section in the docstring states each parameter's type information, checked by program against
+   the annotations, which are the source of truth; the verbatim signature then leaves the API page. To design: what the
+   section looks like, whether it is written by hand and checked or written by a tool, and what it says of a return.
+5. **Boundaries** stay as they are for this arc unless a better way is agreed; otherwise the graded boundary messages.
+6. **Objects** (`self`, `x.data`): a proposal with examples goes to him before the script runs.

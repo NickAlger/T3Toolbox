@@ -376,3 +376,58 @@ a good trial." The design as it is to be built: `../ANNOTATED_DESIGN.md`.
 **The pattern's form, settled the same day.** An object with named fields and not one string ("I think a newcomer to the
 library will understand this better. The length is an accepted limitation."); the name `Spec` ("Spec is good"); full
 names without the `typ.` prefix, `Annotated[Sequence[NDArray], Spec(...)]`, and no abbreviations.
+
+## The trial is read: ADOPTED for the whole library (2026-12-15, evening)
+
+"This is really excellent. With this format, I can see and understand the types of a function at a glance." "Yes, this is
+design pattern is excellent and I want it on the whole library. I will probably start using this pattern
+(language+parser+typ.Annotated) to handle other thorny typing situations I encounter in the future in other projects."
+
+**1. How long lines are split.** At the initial bracket first, with the closing bracket on a new line ("I understand that
+for AIs these extra lines make it harder to understand, but for me as a human, it helps"). In his words and code:
+
+        left_boundary:   Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],) | K+C+(rL[0],)')]
+        ] = 'ones',
+
+  "And if it becomes really long, this allows further newlines at natural places":
+
+        left_boundary:   Union[
+            None,
+            Literal['ones'],
+            Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],) | K+C+(rL[0],)')]
+        ] = 'ones',
+
+  And a part that is too long:
+
+            Annotated[
+                Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')
+            ],
+
+  or, longer still:
+
+            Annotated[
+                Sequence[NDArray],
+                Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')
+            ],
+
+**2. Boundaries: the union with `None` and `'ones'` "feels somewhat awkward".** If open (`None`) were the default, a user
+would pass an array of ones and much would resolve; minimalism argues that open is the most natural. "But in practice
+open boundaries are the weird case, and ones are the common case, so we need to keep ones as the default. It seems like
+there must be a better way to handle it. I don't know. If you have any good ideas, I'd like to hear them. But if nothing
+immediately comes to mind we can go with it how it is for the remainder of the matcher arc and revisit the issue in the
+graded boundary messages arc."
+
+**3. The docs.** The type information goes into the docstring, "e.g., under a 'Parameters' heading", checked by program
+against the annotations: "the type annotations are the source of truth and drift between the docstring and the
+annotations is caught immediately. In this case it will no longer be useful to also render the signature in the docs; our
+main purpose for doing it now is to show the type comments."
+
+**4. Notes stay out of the `Spec`.** "It is not really type information. Or if it is type information, it is not part of
+the language and should be handled elsewhere; putting it in the spec makes two sources of truth. I would lean towards
+putting it in a trailing comment or in a docstring." So the field `note` goes.
+
+**5. Long names of returned parts:** "I'm ambivalent on the long names. Your call." (Claude's call: shorten.)
+
+Next, as put to him before: how a signature states an object whose arrays are inside it (`self.data`, `x.data`: 44
+functions), with examples, before a script converts the rest and before B4d.

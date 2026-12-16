@@ -88,15 +88,16 @@ stages land; it is not a log._
   meaningful input refused): `tv_operations`; findings 490 to 487, ratchet 893 to 871. **B4c is built** (`a89d50d0`, reviewed: no number
   moved, all 15 private steps' shapes checked against their docstrings), and **a refusal now says how many axes an
   argument has and how many it needs** (`729a7a32`). Ratchet 830, findings 486. Look at CI on that commit. **Nothing is
-  running. THE ARC WAITS FOR THE MAINTAINER'S READING OF THE TRIAL**: the types in `Annotated` beside the Python type,
-  `tv_operations.py` converted, on the branch `matcher-arc-annotated` (`f8cde37c`; its worktree is in a scratch folder a
-  reboot clears, the branch is pushed). `ANNOTATED_DESIGN.md` has the design, what is settled (layout B, `Spec`, full
-  names, `locals()`), what the trial turned up, and what converting the other 171 functions has to handle. Asked of
-  him: adopt it for the whole library; boundary arguments on two lines; where notes go; shorter names for returned
-  parts. If he adopts it: rebase the trial onto `matcher-arc`; settle with him how an object's data (`self.data`,
-  `x.data`: 44 functions) is stated; make "ragged or uniform" the TypeVar (52 functions; its name is open,
-  `RaggedOrUniform` proposed); convert by script with each pattern checked to be the same object; rewrite the docs pages
-  and the comment rule of the plan (P14). If he does not: delete the branch, and go on. Then B4d (the frontend, with the sharing
+  running. THE TRIAL IS ADOPTED FOR THE WHOLE LIBRARY** (2026-12-15): the types in `Annotated` beside the Python type.
+  **Read `ANNOTATED_DESIGN.md`, its last section above all, and OUTCOMES, "The trial is read"** (his answers verbatim).
+  The trial is on the branch `matcher-arc-annotated` (`f8cde37c`, pushed, CI green; its worktree
+  `scratchpad/wt_annotated` may be gone after a reboot), behind `matcher-arc` by B4c (the message change is in both).
+  In order: (1) the conversation with him on boundaries (`None`, `'ones'`, a vector), the docstring's Parameters
+  section, and how an object is stated (`self.data`, `x.data`: 44 functions); (2) rebase the trial onto `matcher-arc`
+  and apply his changes (line splitting, no `note`, short names); (3) the TypeVar for "ragged or uniform" (52 functions;
+  name open, `RaggedOrUniform` proposed, tuples only); (4) the other 171 functions by script, each pattern checked to be
+  the same object; (5) the docs pages, the project guide's "Signature comments" (his to change), and P14 of the plan.
+  Then B4d (the frontend, with the sharing
   functions' new signatures and names; whole gate), and a check-in with the maintainer. For B5: `ut3_scale` parses only its Tucker supercore and `s`, because a
   signature comment cannot state a tuple of parts of different sorts (a uniform T3's `.data`); B5 has to settle how
   such a comment is written. B4a in short: 30 functions of `fv_operations`,
