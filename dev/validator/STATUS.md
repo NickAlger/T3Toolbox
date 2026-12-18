@@ -7,7 +7,11 @@ stages land; it is not a log._
 
 The maintainer is back; long test runs are free. In this order, each committed and pushed when its checks pass:
 
-1. **Returned objects** (`RETURNS_BRIEF.md`, his go-ahead given): under way.
+1. **Returned objects are done** (`RETURNS_BRIEF.md`; 2026-12-18), but for the uniform tangents and frames, which B5c takes. Test mode has
+   a third kind of finding, "returns not checkable". For the maintainer: `T3Frame.random_orthogonal_like` returns smaller ranks than
+   its docstring says when the given frame's ranks are not minimal; `__add__`, `__sub__`, `__mul__` say their ranks in a comment only,
+   since the result depends on what `other` is (idea put to him: `typing.overload` stubs, one per case). For B7: five keys on test
+   mode's list are `optimizers.py`'s `Point` alias, false of a result with other ranks.
 2. **B5b**, then **B5c** (`B5_BRIEF.md`, its last section on `LiftFactors` and `SharedFrameData` included; "Uniform objects, from B5a" in
    `ANNOTATED_DESIGN.md`). **Uniform objects stay spelled out in the backend** (his answer, 2026-12-18: "This is helpful to me").
 3. **B6** to **B8** (`PLAN.md`), each with a brief.

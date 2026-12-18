@@ -1190,8 +1190,8 @@ def signature_patterns(
     :py:func:`match_types` then takes the fields of the value, which must be an object of the class (also where the
     class stands in a ``Union`` with an array or ``None``: a tuple there is refused), and an object in a field apart in
     turn; a refusal names the path, ``v.frame.down_tucker_cores[1]``.
-    In the annotation of a return, the class's name alone says the class and nothing of its sizes: those of a result are
-    often its own (a sum's ranks, an SVD's).
+    In the annotation of a return the class's name alone has the class's letters too, the same sizes as ``self``; a result
+    whose sizes are its own (a sum's ranks, an SVD's) has them written out.
 
     A boundary argument (``left_boundary``, ``right_boundary``) is read also where only ``None`` and ``'ones'`` are
     allowed, since its value sets a tag. The annotation of the return is not read: a call is not matched against it.

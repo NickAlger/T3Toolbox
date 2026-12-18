@@ -76,8 +76,10 @@ holds.
 - **An object whose letters differ** has them written out beside the class name, one `Spec` for each field, by name
   (`TuckerTensorTrain.inner` below); a field with parts of its own, one for each part by its path
   (`Spec(name='frame.left_tt_cores', ...)`, as in `ManifoldGeometry.transport`).
-- **In a return**, the class's name alone says the class and nothing of its sizes: a sum's ranks and an SVD's are
-  their own.
+- **In a return** the same: the class's name alone has the class's letters, so the same sizes as `self`. A result
+  whose sizes are its own (a sum's ranks, an SVD's) has them written out, the ranks that add or multiply as such
+  (`C+(n[i]+n_other[i], N[i])`), new ranks under new letters with what ties them to the old in a trailing comment
+  (`# q[0] = 1 at a closed end, else r[0]`). The suite's test mode holds it true.
 
 ## Examples
 

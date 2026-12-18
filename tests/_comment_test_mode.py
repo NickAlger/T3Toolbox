@@ -30,6 +30,7 @@ readings of one call take one kind. Outcomes, keyed by function and the first li
 | ``refused, returned`` | inputs refused, the function returned: the comment is false or stricter than the code |
 | ``returns refused`` | inputs fit, returns refused: a return comment (or an input comment) is false |
 | ``not checkable`` | a pattern could not be used, or a value it needs was not supplied: why |
+| ``returns not checkable`` | as ``not checkable``, where a return is an object or writes a sum: its claim goes unchecked |
 | ``unsplit`` | (beside ``fit``) the parse left a block of groups unsplit |
 
 Results are remembered by function and by what the matcher reads of the values (containers, shapes, dtype kinds,
@@ -37,6 +38,7 @@ integers), so a call on shapes seen before costs a lookup. :py:func:`write_recor
 session, one file per process.
 """
 import collections
+import dataclasses
 import functools
 import importlib
 import inspect
@@ -52,8 +54,8 @@ import typing as typ
 import numpy as np
 
 import _signature_comments
-from t3toolbox.backend.base.type_patterns import (_class_fields, _classes_passed_over, _evaluated, _union_members,
-                                                  match_types)
+from t3toolbox.backend.base.type_patterns import (Sum, _class_fields, _classes_passed_over, _evaluated, _leaves, _terms,
+                                                  _union_members, match_types, type_pattern)
 
 ENV = 'T3TOOLBOX_TYPE_TEST_MODE'
 MAX_COMBINATIONS = 64
@@ -251,10 +253,10 @@ def _before(spec: _Spec, args, kwargs):
     given = {name: values[name] for name in spec.guards if type(values.get(name)) is bool}
     if isinstance(values.get('order'), (tuple, list)) and all(type(n) is int for n in values['order']):
         given['F'] = tuple(n + 1 for n in values['order'])
-    used = {name: c for name, c in spec.inputs.items() if name in passed and name != 'cls'
+    used = {name: _of_class(c, values[name]) for name, c in spec.inputs.items() if name in passed and name != 'cls'
             and spec.signature.parameters[name].kind not in (inspect.Parameter.VAR_POSITIONAL,
                                                              inspect.Parameter.VAR_KEYWORD)
-            and not _passed_over(spec, name, passed[name])}
+            and not _passed_over(spec, spec.signature.parameters[name].annotation, values[name])}
     for name, end in (('left_boundary', 'left_open'), ('right_boundary', 'right_open')):
         if name in values and name not in used:
             given[end] = values[name] is None
@@ -286,11 +288,17 @@ def _fields(value):
     return tuple(_fields(getattr(value, name)) for name, _ in fields) if fields else value
 
 
-def _passed_over(spec: _Spec, name: str, value) -> bool:
+def _of_class(comment: _signature_comments.Comment, value) -> _signature_comments.Comment:
+    """The comment with only the readings of the value's class, where its readings are of several classes (a ``Union`` of
+    them): the value is matched against the pattern of its own class, as ``match_types`` matches it."""
+    own = tuple(r for r, cls in zip(comment.readings, comment.classes) if cls is not None and cls == type(value).__name__)
+    return comment._replace(readings=own) if own else comment
+
+
+def _passed_over(spec: _Spec, annotation, value) -> bool:
     """A value the parse passes over, and so does test mode: an object of a dataclass whose fields state no types,
     where the annotation names its class beside a class whose fields do (a uniform object, until its class states
     its types)."""
-    annotation = spec.signature.parameters[name].annotation
     if annotation is inspect.Parameter.empty:
         return False
     namespace = vars(sys.modules.get(spec.name.split(':')[0], types))       # a function's module (a toy has none)
@@ -349,15 +357,17 @@ def _after(spec: _Spec, state, raised: bool = False, result=None) -> None:
 
 
 def _check_returns(spec, key, combos, given, values, fitting, result, kind) -> None:
-    returns = {}
+    returns, claims = {}, False                      # claims: a return is an object, or writes a sum
     for c in spec.returns:
         if not _speaks_of(c, kind):
             continue
         try:
             value = _element(result, c.target)
-            if _fields(value) is not value and "Annotated['%s'" % type(value).__name__ not in c.written:
-                continue                             # a class's name alone, in a return, says the class and no sizes
+            if _fields(value) is value and dataclasses.is_dataclass(value) and _passed_over(spec, c.written, value):
+                continue                             # an object of a class whose fields state no types yet
+            c = _of_class(c, value)
             returns[c.target] = (_fields(value), c)                           # an object: its fields
+            claims = claims or _fields(value) is not value or _has_sum(c)
         except LookupError as e:
             _record(spec, 'returns refused', '%s: %s' % (spec.who, e), lambda: {'returned': _describe(result)})
             return
@@ -383,11 +393,19 @@ def _check_returns(spec, key, combos, given, values, fitting, result, kind) -> N
                 break
         _JOINT[joint_key] = out
     status, message, unsplit = _JOINT[joint_key]
+    if status == 'not checkable' and claims:
+        status = 'returns not checkable'             # a claim that is never checked: a finding
     example = lambda: {'inputs': {n: _describe(v) for n, v in values.items()},          # noqa: E731
                        'returned': {t: _describe(v) for t, (v, _) in returns.items()}}
     _record(spec, status, message, example if status != 'fit' else None)
     if unsplit:
         _record(spec, 'unsplit', ', '.join(unsplit), example)
+
+
+def _has_sum(comment: _signature_comments.Comment) -> bool:
+    """Whether a return comment writes a size worked out from others (``n[i]+n_other[i]``)."""
+    return any(isinstance(term, Sum) for _, text in comment.readings for leaf in _leaves(type_pattern(text).body)
+               for term in _terms(leaf))
 
 
 def _describe(value, depth: int = 0) -> str:

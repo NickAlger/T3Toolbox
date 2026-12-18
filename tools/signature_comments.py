@@ -320,7 +320,8 @@ def report(args) -> None:
 
 TEST_MODE_FINDINGS = os.path.join(REPO, 'tests', 'comment_test_mode_findings.json')
 FINDING_KINDS = (('returns refused', 'a return comment false of a value the suite passes'),
-                 ('refused, returned', 'the function accepted an input its comments do not state'))
+                 ('refused, returned', 'the function accepted an input its comments do not state'),
+                 ('returns not checkable', 'a return that is an object or writes a sum, whose sizes the call leaves open'))
 WRITE_FINDINGS = 'PYTHONPATH=$PWD python tools/signature_comments.py write-findings FOLDER'
 
 

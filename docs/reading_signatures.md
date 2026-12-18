@@ -57,8 +57,9 @@ written as `name: space, tags, body`: for `frame`, the four lines `down: len=d, 
 | `space='X'`, `space='P⊗V_i*'` | the space the thing lives in; `*` marks the dual, a covector |
 | `tags='HOST bool'` | a host numpy array of booleans, never jax or traced: static structure, such as the masks of the uniform layer. No tag: any dtype, numpy or jax |
 | `name='down'` | the name of a part; refusals use it (`frame.down[1]`) |
-| a class, `other: 'TuckerTensorTrain'`, or `self` | an object of the class, whose fields state their types; it has the letters of the fields, so the same sizes as `self` |
+| a class, `other: 'TuckerTensorTrain'`, `-> 'TuckerTensorTrain'`, or `self` | an object of the class, whose fields state their types; it has the letters of the fields, so the same sizes as `self`, in a return as in a parameter |
 | `Annotated['TuckerTensorTrain', Spec(name='tucker_cores', ...), Spec(name='tt_cores', ...)]` | an object of the class with letters of its own |
+| `(n[i]+n_other[i], N[i])`, `(r[i]*r_other[i],)` | in a return, a size worked out from others: the ranks of a sum add, those of a product multiply |
 | `# for numerical stability` | words about the argument, after the annotation |
 
 The whole language: [Type patterns](type_patterns.md).

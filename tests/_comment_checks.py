@@ -612,7 +612,11 @@ def call_against_comment(
 
             if any(_on_annotations(call) for call in calls):
                 counts['functions parsed from their annotations'] += 1
-                parsed |= set(reader.annotated_targets(node))
+                try:
+                    names = namespace()                  # to read a class's name as an object
+                except (KeyError, ImportError):          # a toy source
+                    names = None
+                parsed |= set(reader.annotated_targets(node, names))
             for call in calls:
                 for keyword in call.keywords:
                     if keyword.arg in ('given', 'notes', 'who'):

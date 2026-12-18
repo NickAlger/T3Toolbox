@@ -1,5 +1,9 @@
 {
- "returns refused": [],
+ "returns refused": [
+  "t3toolbox.optimizers:adam | adam: returned[#].tucker_cores[#] and x#.tucker_cores[#] disagree on n[#].",
+  "t3toolbox.optimizers:gradient_descent | gradient_descent: returned[#].tt_cores[#] and x#.tt_cores[#] disagree on r[#].",
+  "t3toolbox.optimizers:newton_cg | newton_cg: returned[#].tt_cores[#] and x#.tt_cores[#] disagree on r[#]."
+ ],
  "refused, returned": [
   "t3toolbox.backend.algebra.fv_operations:fv_weights_consistent | fv_weights_consistent: weights.down_weights and coordinates.V disagree on d.",
   "t3toolbox.backend.algebra.fv_operations:fv_weights_consistent | fv_weights_consistent: weights.down_weights[#] and coordinates.V[#] disagree on C.",
@@ -317,6 +321,8 @@
   "t3toolbox.backend.sampling.utv_sampling:utv_probe | utv_probe: left_boundary must be one of: shape=# | shape=C+# | shape=W+C+#; got 'ones'",
   "t3toolbox.backend.sampling.utv_sampling:utv_probe | utv_probe: left_boundary must be one of: shape=# | shape=C+# | shape=W+C+#; got None",
   "t3toolbox.backend.sampling.utv_sampling:utv_probe_transpose | utv_probe_transpose: left_boundary must be one of: shape=# | shape=C+# | shape=W+C+#; got 'ones'",
+  "t3toolbox.optimizers:_old_point_data | _old_point_data: x#.tucker_cores[#] and x_old.tucker_cores[#] disagree on n[#].",
+  "t3toolbox.optimizers:newton_cg | newton_cg: padded_from.tucker_cores[#] and x#.tucker_cores[#] disagree on n[#].",
   "t3toolbox.tangent_vectors:T3Frame.entries_transpose | T#Frame.entries_transpose: index[#] must be one array; got a list of #  [int, len=d, elm_shape=W]",
   "t3toolbox.tangent_vectors:T3Tangent.entries | T#Tangent.entries: index[#] must be one array; got a list of #  [int, len=d, elm_shape=W]",
   "t3toolbox.tucker_tensor_train:TuckerTensorTrain.entries | TuckerTensorTrain.entries: index[#] must be one array; got a list of #  [int, len=d, elm_shape=W]",
@@ -353,5 +359,6 @@
   "t3toolbox.uniform_tucker_tensor_train:UniformTuckerTensorTrain.probe_corewise_hessian | UniformTuckerTensorTrain.probe_corewise_hessian: ww must be one array; got a PackedVectors  [shape=#+F_in+W+#]",
   "t3toolbox.uniform_tucker_tensor_train:UniformTuckerTensorTrain.probe_corewise_tangent | UniformTuckerTensorTrain.probe_corewise_tangent: ww must be one array; got a PackedVectors  [shape=#+F_in+W+#]",
   "t3toolbox.uniform_tucker_tensor_train:UniformTuckerTensorTrain.probe_corewise_transpose | UniformTuckerTensorTrain.probe_corewise_transpose: ww must be one array; got a PackedVectors  [shape=#+F_in+W+#]"
- ]
+ ],
+ "returns not checkable": []
 }

@@ -243,6 +243,32 @@ class TestTestMode(unittest.TestCase):
         _wrapped('weak', 'weak', weak)(np.zeros(6))
         self.assertEqual(_records('weak', 'weak'), {'not checkable': 1})
 
+    def test_a_class_name_alone_in_a_return_is_the_structure_of_self(self):
+        import t3toolbox.tucker_tensor_train as t3
+        path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 't3toolbox',
+                            'tucker_tensor_train.py')
+        with open(path, encoding='utf-8') as f:
+            comments = [c for c in reader.read_source('t3toolbox/tucker_tensor_train.py', f.read())
+                        if c.function == 'TuckerTensorTrain.to_numpy']
+        self.assertEqual({c.target for c in comments}, {'self', '->'})
+        x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 3, 1))
+        before = {key: list(entry) for key, entry in mode._RECORDS.items()}
+        mode.wrap(lambda self: self.reverse(), comments)(x)          # a train of other ranks than self's
+        mine = {key[1] for key in mode._RECORDS if key[0].endswith(':TuckerTensorTrain.to_numpy')
+                and key not in before}
+        mode._RECORDS.clear()                                        # not a finding of the suite's own run
+        mode._RECORDS.update(before)
+        self.assertEqual(mine, {'returns refused'})
+
+    def test_a_return_that_cannot_be_checked_is_a_finding_where_it_writes_a_sum(self):
+        source = ("def unchecked(\n"
+                  "        a: Annotated[NDArray, Spec(shape='C+(n,)')],\n"
+                  ") -> Annotated[NDArray, Spec(shape='C+(n+m,)')]:\n"
+                  "    pass\n")
+        comments = reader.read_source('toys/sums.py', source)
+        mode.wrap(lambda a: np.zeros((2, 5)), comments)(np.zeros((2, 3)))      # nothing binds m
+        self.assertEqual(_records('sums', 'unchecked'), {'returns not checkable': 1})
+
     def test_under_jit_it_reads_shapes_and_does_not_retrace(self):
         try:
             import jax

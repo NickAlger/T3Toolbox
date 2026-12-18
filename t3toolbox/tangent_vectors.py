@@ -471,7 +471,15 @@ class T3Frame(common.ExplicitEquality):
         return t3_orthogonal_representations(x).frame
 
     @staticmethod
-    def random_orthogonal_like(frame: 'T3Frame') -> 'T3Frame':
+    def random_orthogonal_like(
+            frame: 'T3Frame',
+    ) -> Annotated[
+        'T3Frame',
+        Spec(name='down_tucker_cores', len='d', elm_shape='C+(mD[i], N[i])'),
+        Spec(name='up_tt_cores',       len='d', elm_shape='C+(sL[i], mU[i], sR[i+1])'),
+        Spec(name='left_tt_cores',     len='d', elm_shape='C+(sL[i], mD[i], sL[i+1])'),
+        Spec(name='right_tt_cores',    len='d', elm_shape='C+(sR[i], mD[i], sR[i+1])')
+    ]:  # frame's ranks where they are minimal; smaller where they are not
         """A random orthonormal frame with the shape, ranks, boundary legs and stack of ``frame``: the frame, with its
         legs open, of a random tensor of the ranks of ``frame``'s tensors."""
         match_types(T3Frame.random_orthogonal_like, locals())
@@ -493,7 +501,15 @@ class T3Frame(common.ExplicitEquality):
         b = T3Frame(f[0], f[1], f[2], f[3])
         return b.to_jax() if use_jax else b
 
-    def reverse(self) -> 'T3Frame':
+    def reverse(
+            self,
+    ) -> Annotated[
+        'T3Frame',
+        Spec(name='down_tucker_cores', len='d', elm_shape='C+(mD[i], M[i])'),
+        Spec(name='up_tt_cores',       len='d', elm_shape='C+(sL[i], mU[i], sR[i+1])'),
+        Spec(name='left_tt_cores',     len='d', elm_shape='C+(sL[i], mD[i], sL[i+1])'),
+        Spec(name='right_tt_cores',    len='d', elm_shape='C+(sR[i], mD[i], sR[i+1])')
+    ]:  # M[i] = N[d-1-i], mD[i] = nD[d-1-i], mU[i] = nU[d-1-i], sL[i] = rR[d-i], sR[i] = rL[d-i]
         """The frame of the mode-reversed tensors: the stores reversed, left and right exchanged.
 
         Reversing a left-orthogonal chain gives a right-orthogonal one, so the result is orthonormal when ``self``
@@ -504,7 +520,13 @@ class T3Frame(common.ExplicitEquality):
             self,
             left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],)')]] = 'ones',
             right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],)')]] = 'ones',
-    ) -> 'T3Frame':
+    ) -> Annotated[
+        'T3Frame',
+        Spec(name='down_tucker_cores', len='d', elm_shape='C+(nD[i], N[i])'),
+        Spec(name='up_tt_cores',       len='d', elm_shape='C+(sL[i], nU[i], sR[i+1])'),
+        Spec(name='left_tt_cores',     len='d', elm_shape='C+(sL[i], nD[i], sL[i+1])'),
+        Spec(name='right_tt_cores',    len='d', elm_shape='C+(sR[i], nD[i], sR[i+1])')
+    ]:  # sL, sR are rL, rR, but sL[0] = 1 at a closed left end, sR[d] = 1 at a closed right end
         """The frame with the closing vectors contracted into every core that carries the tensors' boundary legs:
         ``L[0]`` and ``U[0]`` on the left leg ``rL[0]``, ``R[d-1]`` and ``U[d-1]`` on the right leg ``rR[d]``.
 
@@ -536,7 +558,13 @@ class T3Frame(common.ExplicitEquality):
             self,
             start:  Optional[int] = None,  # Python slice start (None -> 0; negatives wrap)
             stop:   Optional[int] = None,  # Python slice stop  (None -> d; negatives wrap)
-    ) -> 'T3Frame':
+    ) -> Annotated[
+        'T3Frame',
+        Spec(name='down_tucker_cores', len='e', elm_shape='C+(mD[i], M[i])'),
+        Spec(name='up_tt_cores',       len='e', elm_shape='C+(sL[i], mU[i], sR[i+1])'),
+        Spec(name='left_tt_cores',     len='e', elm_shape='C+(sL[i], mD[i], sL[i+1])'),
+        Spec(name='right_tt_cores',    len='e', elm_shape='C+(sR[i], mD[i], sR[i+1])')
+    ]:  # e sites, start to stop-1; M[i] = N[start+i], and so on
         """The piece of the frame at the sites ``start, ..., stop - 1``: every store sliced, as
         :py:meth:`TuckerTensorTrain.segment <t3toolbox.tucker_tensor_train.TuckerTensorTrain.segment>`. A piece of an
         orthonormal frame is orthonormal. :py:meth:`concatenate` joins pieces.
@@ -608,7 +636,15 @@ class T3Frame(common.ExplicitEquality):
             right_boundary: Union[
                 None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],) | W+C+(rR[d],)')]
             ] = 'ones',
-    ) -> 'T3Cotangent':  # stack [W]+K over C
+    ) -> Annotated[
+        'T3Cotangent',
+        Spec(name='frame.down_tucker_cores', len='d', elm_shape='C+(nD[i], N[i])'),
+        Spec(name='frame.up_tt_cores',       len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])'),
+        Spec(name='frame.left_tt_cores',     len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])'),
+        Spec(name='frame.right_tt_cores',    len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])'),
+        Spec(name='coordinates.V', space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(nU[i], N[i])'),
+        Spec(name='coordinates.H', space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(rL[i], nD[i], rR[i+1])')
+    ]:
         """The transpose ``Jᵀ c`` of :py:meth:`T3Tangent.probe` at this frame: a covector.
 
         With a boundary leg open, ``c`` carries it as the value does, and the result contracts it; a closed leg takes
@@ -658,7 +694,15 @@ class T3Frame(common.ExplicitEquality):
             right_boundary: Union[
                 None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],) | W+C+(rR[d],)')]
             ] = 'ones',
-    ) -> 'T3Cotangent':  # stack [W]+K over C
+    ) -> Annotated[
+        'T3Cotangent',
+        Spec(name='frame.down_tucker_cores', len='d', elm_shape='C+(nD[i], N[i])'),
+        Spec(name='frame.up_tt_cores',       len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])'),
+        Spec(name='frame.left_tt_cores',     len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])'),
+        Spec(name='frame.right_tt_cores',    len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])'),
+        Spec(name='coordinates.V', space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(nU[i], N[i])'),
+        Spec(name='coordinates.H', space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(rL[i], nD[i], rR[i+1])')
+    ]:
         """The transpose ``Jᵀ c`` of :py:meth:`T3Tangent.apply` at this frame: a covector.
 
         As :py:meth:`probe_transpose`, for the all-modes contraction: ``(Jᵀ c).pair(v) = Σ c · v.apply(ww)``.
@@ -696,7 +740,15 @@ class T3Frame(common.ExplicitEquality):
             right_boundary: Union[
                 None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],) | W+C+(rR[d],)')]
             ] = 'ones',
-    ) -> 'T3Cotangent':  # stack [W]+K over C
+    ) -> Annotated[
+        'T3Cotangent',
+        Spec(name='frame.down_tucker_cores', len='d', elm_shape='C+(nD[i], N[i])'),
+        Spec(name='frame.up_tt_cores',       len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])'),
+        Spec(name='frame.left_tt_cores',     len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])'),
+        Spec(name='frame.right_tt_cores',    len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])'),
+        Spec(name='coordinates.V', space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(nU[i], N[i])'),
+        Spec(name='coordinates.H', space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(rL[i], nD[i], rR[i+1])')
+    ]:
         """The transpose ``Jᵀ c`` of :py:meth:`T3Tangent.entries` at this frame: a covector.
 
         As :py:meth:`apply_transpose`, with unit vectors at ``index``: ``(Jᵀ c).pair(v) = Σ c · v.entries(index)``.
@@ -902,7 +954,13 @@ class T3BasePoint(common.ExplicitEquality):
         p = T3BasePoint(T3Frame(f[0], f[1], f[2], f[3]), (f[4], f[5]))
         return p.to_jax() if use_jax else p
 
-    def to_t3(self) -> 't3.TuckerTensorTrain':
+    def to_t3(
+            self,
+    ) -> Annotated[
+        't3.TuckerTensorTrain',
+        Spec(name='tucker_cores', len='d', elm_shape='C+(nD[i], N[i])'),
+        Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], nD[i], q[i+1])')
+    ]:  # q[i] = rL[i] for i < d, q[d] = rR[d]
         """The point, in left-canonical form: Tucker cores ``D``, TT cores ``L[0], ..., L[d-2], Hc[d-1]``.
 
         Examples
@@ -981,7 +1039,17 @@ class T3BasePoint(common.ExplicitEquality):
             stacking.apply_func_to_leaf_subtrees(xx, lambda p: p.data, None))
         return T3BasePoint(T3Frame(*frame), centers)
 
-    def reverse(self) -> 'T3BasePoint':
+    def reverse(
+            self,
+    ) -> Annotated[
+        'T3BasePoint',
+        Spec(name='frame.down_tucker_cores', len='d', elm_shape='C+(mD[i], M[i])'),
+        Spec(name='frame.up_tt_cores',       len='d', elm_shape='C+(sL[i], mU[i], sR[i+1])'),
+        Spec(name='frame.left_tt_cores',     len='d', elm_shape='C+(sL[i], mD[i], sL[i+1])'),
+        Spec(name='frame.right_tt_cores',    len='d', elm_shape='C+(sR[i], mD[i], sR[i+1])'),
+        Spec(name='centers.Vc',              len='d', elm_shape='C+(mU[i], M[i])'),
+        Spec(name='centers.Hc',              len='d', elm_shape='C+(sL[i], mD[i], sR[i+1])')
+    ]:  # M[i] = N[d-1-i], mD[i] = nD[d-1-i], mU[i] = nU[d-1-i], sL[i] = rR[d-i], sR[i] = rL[d-i]
         """The base point of the mode-reversed tensor: the frame reversed, ``Vc`` reversed, ``Hc`` reversed with
         each core's bond legs exchanged."""
         Vc, Hc = self.centers
@@ -991,7 +1059,15 @@ class T3BasePoint(common.ExplicitEquality):
             self,
             left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],)')]] = 'ones',
             right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],)')]] = 'ones',
-    ) -> 'T3BasePoint':
+    ) -> Annotated[
+        'T3BasePoint',
+        Spec(name='frame.down_tucker_cores', len='d', elm_shape='C+(nD[i], N[i])'),
+        Spec(name='frame.up_tt_cores',       len='d', elm_shape='C+(sL[i], nU[i], sR[i+1])'),
+        Spec(name='frame.left_tt_cores',     len='d', elm_shape='C+(sL[i], nD[i], sL[i+1])'),
+        Spec(name='frame.right_tt_cores',    len='d', elm_shape='C+(sR[i], nD[i], sR[i+1])'),
+        Spec(name='centers.Vc',              len='d', elm_shape='C+(nU[i], N[i])'),
+        Spec(name='centers.Hc',              len='d', elm_shape='C+(sL[i], nD[i], sR[i+1])')
+    ]:  # sL, sR are rL, rR, but sL[0] = 1 at a closed left end, sR[d] = 1 at a closed right end
         """The frame squashed (:py:meth:`T3Frame.squash_tails`), and the centers ``Hc[0]``, ``Hc[d-1]`` with it.
 
         The centers stay the centers of the closed point: :py:meth:`to_t3` is the point with its legs closed by the
@@ -1005,7 +1081,15 @@ class T3BasePoint(common.ExplicitEquality):
             self,
             start:  Optional[int] = None,  # Python slice start (None -> 0; negatives wrap)
             stop:   Optional[int] = None,  # Python slice stop  (None -> d; negatives wrap)
-    ) -> 'T3BasePoint':
+    ) -> Annotated[
+        'T3BasePoint',
+        Spec(name='frame.down_tucker_cores', len='e', elm_shape='C+(mD[i], M[i])'),
+        Spec(name='frame.up_tt_cores',       len='e', elm_shape='C+(sL[i], mU[i], sR[i+1])'),
+        Spec(name='frame.left_tt_cores',     len='e', elm_shape='C+(sL[i], mD[i], sL[i+1])'),
+        Spec(name='frame.right_tt_cores',    len='e', elm_shape='C+(sR[i], mD[i], sR[i+1])'),
+        Spec(name='centers.Vc',              len='e', elm_shape='C+(mU[i], M[i])'),
+        Spec(name='centers.Hc',              len='e', elm_shape='C+(sL[i], mD[i], sR[i+1])')
+    ]:  # e sites, start to stop-1; M[i] = N[start+i], and so on
         """The piece at the sites ``start, ..., stop - 1``: the frame's piece and the centers at those sites.
 
         A piece's tensors have open boundary legs at the cut. Each piece contains the center at its own sites, so the
@@ -1480,7 +1564,13 @@ class T3Tangent(_CoordinatesAtFrame):
     ]
 
     # ---- the tensor -----------------------------------------------------------------------------------------------
-    def to_t3(self) -> 't3.TuckerTensorTrain':
+    def to_t3(
+            self,
+    ) -> Annotated[
+        't3.TuckerTensorTrain',
+        Spec(name='tucker_cores', len='d', elm_shape='K+C+(m[i], N[i])'),
+        Spec(name='tt_cores',     len='d', elm_shape='K+C+(q[i], m[i], q[i+1])')
+    ]:  # m[i] = nD[i] + nU[i]; q[i] = rL[i] + rR[i] for 0 < i < d, q[0] = rL[0], q[d] = rR[d]
         """The vector's tensor as a Tucker tensor train of doubled ranks, with stack ``K + C``.
 
         The tensor ``x + v`` is ``(x.as_tangent() + v).to_t3()``, with ``x`` the base point."""
@@ -1650,7 +1740,15 @@ class T3Tangent(_CoordinatesAtFrame):
             self,
             left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],)')]] = 'ones',
             right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],)')]] = 'ones',
-    ) -> 'T3Tangent':
+    ) -> Annotated[
+        'T3Tangent',
+        Spec(name='frame.down_tucker_cores', len='d', elm_shape='C+(nD[i], N[i])'),
+        Spec(name='frame.up_tt_cores',       len='d', elm_shape='C+(sL[i], nU[i], sR[i+1])'),
+        Spec(name='frame.left_tt_cores',     len='d', elm_shape='C+(sL[i], nD[i], sL[i+1])'),
+        Spec(name='frame.right_tt_cores',    len='d', elm_shape='C+(sR[i], nD[i], sR[i+1])'),
+        Spec(name='coordinates.V',           space='X', len='d', elm_shape='K+C+(nU[i], N[i])'),
+        Spec(name='coordinates.H',           space='X', len='d', elm_shape='K+C+(sL[i], nD[i], sR[i+1])')
+    ]:  # sL, sR are rL, rR, but sL[0] = 1 at a closed left end, sR[d] = 1 at a closed right end
         """The vector at the squashed frame (:py:meth:`T3Frame.squash_tails`), with ``H[0]`` and ``H[d-1]`` closed
         alike: the same closed tensor, ``v.squash_tails(a, b).to_dense() == v.to_dense(a, b)``.
 
@@ -1808,7 +1906,13 @@ class T3Tangent(_CoordinatesAtFrame):
                                                                             #   'U' up, 'L' left, 'R' right; the rest
                                                                             #   transported
     ) -> Tuple[
-        T3Frame,                                               # the aligned frame
+        Annotated[
+            'T3Frame',
+            Spec(name='down_tucker_cores', len='d', elm_shape='C+(new_nD[i], N[i])'),
+            Spec(name='up_tt_cores',       len='d', elm_shape='C+(new_rL[i], new_nU[i], new_rR[i+1])'),
+            Spec(name='left_tt_cores',     len='d', elm_shape='C+(new_rL[i], new_nD[i], new_rL[i+1])'),
+            Spec(name='right_tt_cores',    len='d', elm_shape='C+(new_rR[i], new_nD[i], new_rR[i+1])')
+        ],  # the aligned frame, at the output ranks
         Annotated[NDArray, Spec(name='movement', shape='C')],
     ]:
         """One alignment step of this tangent's padded frame: every new slot replaced by this tangent's leading new
@@ -2112,7 +2216,7 @@ class T3FrameWeights(common.ExplicitEquality):
 
     def corewise_equal(
             self,
-            other: 'T3FrameWeights',
+            other: object,  # anything: False but for a T3FrameWeights with the same arrays
     ) -> bool:
         """Bitwise equality of the stored weight vectors (``False`` on mismatch, never raises)."""
         return type(other) is type(self) and cw.corewise_equal(self.data, other.data)
@@ -2167,7 +2271,15 @@ class T3FrameWeights(common.ExplicitEquality):
         xnp, _, _ = get_backend(False, tree_contains_jax(self.data))
         return T3FrameWeights(*[tuple(xnp.sqrt(w) for w in fam) for fam in self.data])
 
-    def reverse(self) -> 'T3FrameWeights':
+    def reverse(
+            self,
+    ) -> Annotated[
+        'T3FrameWeights',
+        Spec(name='down_weights',  len='d', elm_shape='C+(mD[i],)'),
+        Spec(name='up_weights',    len='d', elm_shape='C+(mU[i],)'),
+        Spec(name='left_weights',  len='d', elm_shape='C+(sL[i],)'),
+        Spec(name='right_weights', len='d', elm_shape='C+(sR[i+1],)')
+    ]:  # mD[i] = nD[d-1-i], mU[i] = nU[d-1-i], sL[i] = rR[d-i], sR[i] = rL[d-i]
         """Reverse the mode order, swapping ``left``<->``right`` (mirrors :py:meth:`T3Frame.reverse`)."""
         return T3FrameWeights(self.down_weights[::-1], self.up_weights[::-1],
                               self.right_weights[::-1], self.left_weights[::-1])
@@ -2181,7 +2293,13 @@ class T3FrameWeights(common.ExplicitEquality):
                 Spec(name='left_weights',  len='d', elm_shape='C+(rL_other[i],)'),
                 Spec(name='right_weights', len='d', elm_shape='C+(rR_other[i+1],)')
             ],
-    ) -> 'T3FrameWeights':
+    ) -> Annotated[
+        'T3FrameWeights',
+        Spec(name='down_weights',  len='d', elm_shape='C+(nD[i]+nD_other[i],)'),
+        Spec(name='up_weights',    len='d', elm_shape='C+(nU[i]+nU_other[i],)'),
+        Spec(name='left_weights',  len='d', elm_shape='C+(rL[i]+rL_other[i],)'),
+        Spec(name='right_weights', len='d', elm_shape='C+(rR[i+1]+rR_other[i+1],)')
+    ]:
         """Per-edge concatenation (the ``+`` combine; ranks add)."""
         match_types(T3FrameWeights.concatenate, locals())
         return T3FrameWeights(*fv_operations.fv_concatenate_weights(self.data, other.data))
@@ -2195,7 +2313,13 @@ class T3FrameWeights(common.ExplicitEquality):
                 Spec(name='left_weights',  len='d', elm_shape='C+(rL_other[i],)'),
                 Spec(name='right_weights', len='d', elm_shape='C+(rR_other[i+1],)')
             ],
-    ) -> 'T3FrameWeights':
+    ) -> Annotated[
+        'T3FrameWeights',
+        Spec(name='down_weights',  len='d', elm_shape='C+(nD[i]*nD_other[i],)'),
+        Spec(name='up_weights',    len='d', elm_shape='C+(nU[i]*nU_other[i],)'),
+        Spec(name='left_weights',  len='d', elm_shape='C+(rL[i]*rL_other[i],)'),
+        Spec(name='right_weights', len='d', elm_shape='C+(rR[i+1]*rR_other[i+1],)')
+    ]:
         """Per-edge Kronecker product (the Hadamard combine; ranks multiply)."""
         match_types(T3FrameWeights.kronecker, locals())
         return T3FrameWeights(*fv_operations.fv_kronecker_weights(self.data, other.data))
@@ -2215,7 +2339,13 @@ class T3FrameWeights(common.ExplicitEquality):
     def from_t3weights(
             cls,
             t3_weights: 't3.T3Weights',
-    ) -> 'T3FrameWeights':
+    ) -> Annotated[
+        'T3FrameWeights',
+        Spec(name='down_weights',  len='d', elm_shape='C+(n[i],)'),
+        Spec(name='up_weights',    len='d', elm_shape='C+(n[i],)'),
+        Spec(name='left_weights',  len='d', elm_shape='C+(r[i],)'),
+        Spec(name='right_weights', len='d', elm_shape='C+(r[i+1],)')
+    ]:
         """Build a tangent metric from base-point edge weights (e.g. ``T3Weights.from_t3svd(x)``):
         ``down = up = tucker_weights``, ``left = tt_weights[:-1]``, ``right = tt_weights[1:]``. The TT
         slicing follows the ``Hᵢ`` bond convention (``Hᵢ``'s left bond is TT bond ``i``, right bond
@@ -2233,8 +2363,12 @@ def t3svd_orthogonal_representations(
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
         **t3svd_kwargs,  # passed to TuckerTensorTrain.t3svd (max_*_ranks, rtol, atol, sharing, ...)
 ) -> Tuple[
-    T3BasePoint,     # the T3-SVD of x at an orthonormal frame in the T3-SVD's gauge (its Tucker basis the singular one)
-    't3.T3Weights',  # the singular values
+    T3BasePoint,  # the T3-SVD of x at an orthonormal frame in the T3-SVD's gauge (its Tucker basis the singular one)
+    Annotated[
+        't3.T3Weights',
+        Spec(name='tucker_weights', len='d',   elm_shape='C+(m[i],)'),
+        Spec(name='tt_weights',     len='d+1', elm_shape='C+(k[i],)')
+    ],  # the singular values; m and k the ranks of the T3-SVD
 ]:
     '''The T3-SVD of ``x`` at an orthonormal frame whose Tucker basis is the singular basis, with the singular values.
 

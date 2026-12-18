@@ -79,7 +79,8 @@ jobs:
       - name: Documentation doctests
         run: |
           python -m doctest $(ls docs/*.md docs/contributor/*.md | grep -v 'doctest_style.md')
-      # Test mode's findings (a return comment false of a value; an input accepted that the comments do not state)
+      # Test mode's findings (a return comment false of a value; an input accepted that the comments do not state; a
+      # return that is an object or writes a sum, left unchecked)
       # against the committed list tests/comment_test_mode_findings.json: a finding not on it fails, a listed one that
       # did not occur is a note. To resolve one, correct the comment or the code; or add the printed key to the list
       # (or rewrite it from a local run: python tools/signature_comments.py write-findings FOLDER). Last in the job,

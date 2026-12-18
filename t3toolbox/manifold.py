@@ -193,8 +193,16 @@ def _uniform_tangent(frame, coordinates) -> ubv.UT3Tangent:  # backend (V, H) ->
 
 
 def _project_ambient(
-        frame:           bvf.T3Frame,
-        z:               Union[t3.TuckerTensorTrain, NDArray],
+        frame: bvf.T3Frame,
+        z: Union[
+            Annotated[
+                't3.TuckerTensorTrain',
+                Spec(name='tucker_cores', len='d', elm_shape='stack+(nZ[i], N[i])'),
+                Spec(name='tt_cores',     len='d', elm_shape='stack+(rZ[i], nZ[i], rZ[i+1])'),
+            ],
+            Annotated[NDArray, Spec(shape='K+C+[(rL[0],)]+(N[0],...,N[d-1])+[(rR[d],)]')],
+        ],  # a T3 or a dense tensor; the stack K+C, or a T3 with none
+
         method:          str,
         shared_data,                                  # the companion, or None
         left_boundary:   Union[None, Literal['ones']],
@@ -464,7 +472,14 @@ class ManifoldGeometry:
             self,
             x:  Union[bvf.T3BasePoint, ubv.UT3BasePoint],
             v:  Union[bvf.T3Tangent, ubv.UT3Tangent],      # at x's frame
-    ) -> Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain]:  # at x's ranks, of x's layer
+    ) -> Union[
+        Annotated[
+            't3.TuckerTensorTrain',
+            Spec(name='tucker_cores', len='d', elm_shape='K+C+(m[i], N[i])'),
+            Spec(name='tt_cores',     len='d', elm_shape='K+C+(q[i], m[i], q[i+1])')
+        ],
+        ut3.UniformTuckerTensorTrain,
+    ]:  # of x's layer, at x's ranks: m[i] <= nD[i]; q[i] <= rL[i] for 0 < i < d, q[0] = rL[0], q[d] = rR[d]
         """The point ``x + v`` truncated back to ``x``'s ranks by the T3-SVD.
 
         A retraction of second order on a frame of minimal rank (it agrees with the exponential map to second order).
@@ -940,7 +955,14 @@ class SharedManifoldGeometry:
             x:            Union[bvf.T3BasePoint, ubv.UT3BasePoint],
             v:            Union[bvf.T3Tangent, ubv.UT3Tangent],              # tied, at x's frame
             shared_data:  Optional[backend_sharing.SharedFrameData] = None,  # x's companion
-    ) -> Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain]:  # tied, at x's ranks
+    ) -> Union[
+        Annotated[
+            't3.TuckerTensorTrain',
+            Spec(name='tucker_cores', len='d', elm_shape='K+C+(m[i], N[i])'),
+            Spec(name='tt_cores',     len='d', elm_shape='K+C+(q[i], m[i], q[i+1])')
+        ],
+        ut3.UniformTuckerTensorTrain,
+    ]:  # tied, of x's layer, at x's ranks: m[i] <= nD[i]; q[i] <= rL[i] for 0 < i < d, q[0] = rL[0], q[d] = rR[d]
         """The tied point ``x + v`` truncated to ``x``'s ranks by the grouped T3-SVD; it stays exactly tied.
 
         ``v`` is gauged first. Safe mode checks, besides the frame, that ``x``'s factors are tied and that ``v`` is a
@@ -1359,7 +1381,21 @@ class CorewiseGeometry:
             self,
             x:  Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],
             v:  Union[cv.T3CorewiseTangent, cv.UT3CorewiseTangent],          # of x's core shapes
-    ) -> Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain]:  # of x's layer
+    ) -> Union[
+        Annotated[
+            't3.TuckerTensorTrain',
+            Spec(name='tucker_cores', len='d', elm_shape='K+C+(n[i], N[i])'),
+            Spec(name='tt_cores',     len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')
+        ],
+        Annotated[
+            ut3.UniformTuckerTensorTrain,
+            Spec(name='tucker_supercore',       len='d', elm_shape='K+C+(n[i], N[i])'),
+            Spec(name='tt_supercore',           len='d', elm_shape='K+C+(r[i], n[i], r[i+1])'),
+            Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+            Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='K+C+(n[i],)'),
+            Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='K+C+(r[i],)')
+        ],
+    ]:  # of x's layer, with v's stack K
         """The point with the cores ``x + v``.
 
         ``v`` has ``x``'s core shapes (uniform: padded shapes and masks), checked in every mode; a stack ``K`` in

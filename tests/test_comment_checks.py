@@ -334,6 +334,9 @@ class TestCallAgainstComment(unittest.TestCase):
         **{'t3toolbox.backend.algebra.ut3_orthogonalization:%s_supercores %s_mask' % (function, mask):
             'handed to pad_safe_svd, so its types: one for the whole stack, or per element with axes of size 1'
            for function in ('down_orthogonalize_tucker', 'up_orthogonalize_tt') for mask in ('row', 'col', 'out')},
+        't3toolbox.tangent_vectors:_validate_at_frame obj':
+            'the constructors\' check: it parses the fields of obj one by one, under the names of the constructor\'s '
+            'arguments (frame, and centers or coordinates), so that a refusal names what the caller passed',
     }
 
     def check(self, source):

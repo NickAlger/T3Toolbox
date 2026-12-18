@@ -209,6 +209,11 @@ All notable changes to T3Toolbox are documented here. The format follows
   `ValueError` on the masks), and so are a boundary string other than `'ones'` (it was a `ValueError`) and an operand of
   another class (it was an `AttributeError`). The zippers (`tt_zipper_left_to_right`, `_right_to_left`) refuse a tuple
   for one chain beside a supercore for the other, either way round.
+- **The frontend's signatures say the structure of what they return.** A class's name alone, as a parameter or a return, means
+  the ranks, mode sizes and stacks of `self`; a result with other ranks has them written beside the class (`squash_tails`,
+  `reverse`, `segment`, the SVDs and orthogonalizations, `t3m`, `pushforward`, the weights' `concatenate` and `kronecker`, the
+  geometries' `retract`), with sums and products where ranks add or multiply. The test suite checks these on every push. No
+  behaviour changes.
 - **`match_types` reads a size worked out from others**, `(n[i]+ny[i], N[i])` or `(2*a+1,)`, and checks it against them: for
   what a function returns, where ranks add or multiply. `class_pattern(cls)` gives the pattern that a class states on its
   fields (`backend/base/type_patterns.py`).

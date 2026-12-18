@@ -546,10 +546,10 @@ def ufv_point_cores(
 
 
 def _point_tt_mask(
-        left_mask:   NDArray,   # HOST bool, (d+1,)+C+(rL,): the frame's left masks
-        right_mask:  NDArray,   # HOST bool, (d+1,)+C+(rR,): the frame's right masks
+        left_mask:   NDArray,   # HOST bool, uniform, len=d+1, elm_shape=C+(rL,): the frame's left masks
+        right_mask:  NDArray,   # HOST bool, uniform, len=d+1, elm_shape=C+(rR,): the frame's right masks
         r:           int,       # the padded width, >= max(rL, rR)
-) -> NDArray:                   # HOST bool, (d+1,)+C+(r,): left at bonds 0 .. d-1, right at bond d
+) -> NDArray:                   # HOST bool, uniform, len=d+1, elm_shape=C+(r,): left at bonds 0 .. d-1, right at bond d
     '''The bond masks of the point's TT cores ``(L[0], ..., L[d-2], Hc[d-1])`` in the layout of
     :py:func:`ufv_point_cores`.'''
     pad = lambda m: np.pad(np.asarray(m, dtype=bool), [(0, 0)] * (np.ndim(m) - 1) + [(0, r - np.shape(m)[-1])])

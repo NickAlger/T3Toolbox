@@ -167,6 +167,15 @@ class TestT3Weights(unittest.TestCase):
                     dC = t3.t3_absorb_weights(hadamard_cores(xA, xB), WC).to_dense()
                     self.assertLess(np.linalg.norm(dC - dA * dB) / max(np.linalg.norm(dA * dB), 1e-30), 1e-11)
 
+    def test_kronecker_of_operands_of_different_ranks(self):
+        """The ranks multiply edge by edge, also where the two operands' ranks differ."""
+        rng = np.random.default_rng(6)
+        xA = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 3, 2), (1, 2, 3, 1))
+        xB = t3.TuckerTensorTrain.randn((4, 5, 6), (3, 2, 4), (1, 3, 2, 1))
+        WC = rand_weights(xA, rng).kronecker(rand_weights(xB, rng))
+        self.assertEqual(WC.tucker_ranks, (6, 6, 8))
+        self.assertEqual(WC.tt_ranks, (1, 6, 6, 1))
+
     def test_structural_ops(self):
         """reverse / stack / unstack round-trips; reverse mirrors TuckerTensorTrain.reverse."""
         rng = np.random.default_rng(3)

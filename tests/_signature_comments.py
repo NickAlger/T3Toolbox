@@ -41,10 +41,13 @@ the space (``Y*, the data: ...``); a role with no ``:`` and no space is the name
 and goes on in prose (``Y* in Taylor coordinates``), or two spaces are written, the space is not guessed: the role
 is kept in ``space_lost``.
 
-**A signature that writes its patterns in its annotations** (``Annotated[NDArray, Spec(shape='C')]``) gives the same records:
-one for each parameter that has a pattern, one for each element of the return that has one, its reading the pattern that
-the library's own reader makes of the annotation, or "unreadable" with the library's reason. Nothing is rewritten.
-The trailing comment of such a parameter or element is words for a person, and gives no record of its own.
+**A signature that writes its patterns in its annotations** (``Annotated[NDArray, Spec(shape='C')]``, or a class whose
+fields state their types, ``'TuckerTensorTrain'``) gives the same records: one for each parameter that has a pattern, one
+for each element of the return that has one, and a method's ``self`` where either is recorded, its reading the pattern
+that the library's own reader makes of the annotation, or "unreadable" with the library's reason. Nothing is rewritten.
+A class's name alone has the class's letters, in a return as in a parameter: the same sizes as ``self``. The trailing
+comment of such a parameter or element is words for a person, and gives no record of its own. A ``typing.overload``
+stub gives none: its function is the definition that follows.
 
 A weak reading passes if any of its readings fits. Which readings a function's arguments take together is
 test mode's business: the readings of one comment are listed in :py:attr:`Comment.readings`.
@@ -66,7 +69,8 @@ import typing as typ
 
 import t3toolbox.backend.base.common as common
 from t3toolbox.backend.base.type_patterns import (BOND_FAMILIES, BOUNDARY_ARGUMENTS, MODE_FAMILIES, SPACES, Given, Group,
-                                                  Leaf, Spec, _annotation_choices, _class_fields, _specs, type_pattern)
+                                                  Leaf, Spec, _annotation_choices, _class_fields, _specs, _states_pattern,
+                                                  type_pattern)
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FAMILIES = sorted(MODE_FAMILIES + BOND_FAMILIES, key=len, reverse=True)       # longest first: rL before r
@@ -90,6 +94,7 @@ class Comment(typ.NamedTuple):
     name:       typ.Optional[str] = None         # read: the comment's name, 'z', 'the input jets'
     space:      typ.Optional[str] = None         # its space, 'P⊗V_i*', 'Y flipped'; of every class
     space_lost: typ.Optional[str] = None         # prose that writes a space the reader could not recover
+    classes:    typ.Tuple[typ.Optional[str], ...] = ()   # of an annotation: the class of each reading, or None
 
 
 class Unreadable(Exception):
@@ -165,30 +170,40 @@ def _parameters(function) -> typ.List[ast.arg]:
     return a.posonlyargs + a.args + ([a.vararg] if a.vararg else []) + a.kwonlyargs + ([a.kwarg] if a.kwarg else [])
 
 
-def _has_spec(node) -> bool:
-    """Whether an annotation writes a ``Spec(...)``, the library's object for a pattern."""
-    return node is not None and any(isinstance(n, ast.Call) and getattr(n.func, 'id', None) == Spec.__name__
-                                    for n in ast.walk(node))
+def _has_spec(node, namespace: typ.Optional[typ.Dict[str, typ.Any]] = None) -> bool:
+    """Whether an annotation states a pattern: it writes a ``Spec(...)``, the library's object for a pattern, or (where
+    the module's ``namespace`` is given) it names a class whose fields state their types, alone or in a ``Union``."""
+    if node is None:
+        return False
+    if any(isinstance(n, ast.Call) and getattr(n.func, 'id', None) == Spec.__name__ for n in ast.walk(node)):
+        return True
+    try:
+        return namespace is not None and _states_pattern(eval(compile(ast.Expression(node), '', 'eval'),
+                                                              dict(namespace)), namespace)
+    except Exception:                                # noqa: BLE001 (a name the module does not define)
+        return False
 
 
-def _annotated_elements(node, path: str) -> typ.Iterator[typ.Tuple[str, ast.AST]]:
-    """(target, annotation) of each element of a return that writes a pattern, nested tuples included."""
+def _annotated_elements(node, path: str, namespace=None) -> typ.Iterator[typ.Tuple[str, ast.AST]]:
+    """(target, annotation) of each element of a return that states a pattern, nested tuples included."""
     elements = _tuple_elements(node)
     if elements is not None:
         for k, element in enumerate(elements):
-            yield from _annotated_elements(element, '%s[%d]' % (path, k))
-    elif _has_spec(node):
+            yield from _annotated_elements(element, '%s[%d]' % (path, k), namespace)
+    elif _has_spec(node, namespace):
         yield path, node
 
 
-def annotated_targets(function) -> typ.Dict[str, ast.AST]:
-    """target -> annotation, for each parameter and each element of the return whose annotation states a pattern. As
-    in the library (``signature_patterns``), a boundary argument states one with ``None`` and ``'ones'`` alone; here
-    only where the signature writes a pattern somewhere, since elsewhere a comment states it."""
+def annotated_targets(function, namespace: typ.Optional[typ.Dict[str, typ.Any]] = None) -> typ.Dict[str, ast.AST]:
+    """target -> annotation, for each parameter and each element of the return whose annotation states a pattern: a
+    ``Spec``, or, given the module's ``namespace``, a class whose fields state their types. As in the library
+    (``signature_patterns``), a boundary argument states one with ``None`` and ``'ones'`` alone; here only where the
+    signature writes a ``Spec`` somewhere, since elsewhere a comment states it."""
     parameters = _parameters(function)
-    out = {p.arg: p.annotation for p in parameters if _has_spec(p.annotation)}
-    out.update(_annotated_elements(function.returns, '->'))
-    return {**{p.arg: p.annotation for p in parameters if out and p.arg in BOUNDARY_ARGUMENTS and p.annotation}, **out}
+    out = {p.arg: p.annotation for p in parameters if _has_spec(p.annotation, namespace)}
+    out.update(_annotated_elements(function.returns, '->', namespace))
+    writes = any(_has_spec(node) for node in [p.annotation for p in parameters] + [function.returns])
+    return {**{p.arg: p.annotation for p in parameters if writes and p.arg in BOUNDARY_ARGUMENTS and p.annotation}, **out}
 
 
 def _signatures(tree, comments) -> typ.Iterator[typ.Tuple[ast.AST, str, bool, typ.List[typ.Tuple[str, int, str]]]]:
@@ -238,9 +253,12 @@ def read_source(file: str, source: str) -> typ.List[Comment]:
     """Every signature comment of one module's source, classified, and every pattern its annotations state."""
     module = file[:-3].replace(os.sep, '.')
     module = module[:-len('.__init__')] if module.endswith('.__init__') else module
-    comments, out = _comment_lines(source), []
+    comments, out, namespace = _comment_lines(source), [], _namespace(module)
     for node, function, nested, targets in _signatures(ast.parse(source), comments):
-        annotated = {**_annotated_self(module, node, function, nested), **annotated_targets(node)}
+        if any(_name_of(d) == 'overload' for d in node.decorator_list):
+            continue                                 # a typing.overload stub: the function is the def that follows
+        annotated = annotated_targets(node, namespace)
+        annotated = {**_annotated_self(module, node, function, nested, annotated), **annotated}
         for target, annotation in annotated.items():
             out.append(from_annotation(Comment(file, module, function, nested, annotation.lineno, target,
                                                ast.unparse(annotation), 'words'), annotation))
@@ -251,17 +269,26 @@ def read_source(file: str, source: str) -> typ.List[Comment]:
     return out
 
 
-def _annotated_self(module: str, node, function: str, nested: bool) -> typ.Dict[str, ast.AST]:
-    """``self`` of a method whose return states a pattern, as an object of its class, where the class states its types on
-    its fields: the return's letters are then those of ``self`` (``match_types`` reads it so too)."""
+def _namespace(module: str) -> typ.Optional[typ.Dict[str, typ.Any]]:
+    """The names of a module, or None for a source made in a test."""
+    try:
+        return vars(importlib.import_module(module))
+    except ImportError:
+        return None
+
+
+def _name_of(node) -> typ.Optional[str]:
+    return node.attr if isinstance(node, ast.Attribute) else getattr(node, 'id', None)
+
+
+def _annotated_self(module: str, node, function: str, nested: bool, annotated) -> typ.Dict[str, ast.AST]:
+    """``self`` of a method where another parameter or the return states a pattern, as an object of its class, where the
+    class states its types on its fields: their letters are then those of ``self`` (``match_types`` reads it so too)."""
     parameters = _parameters(node)
     if nested or function.count('.') != 1 or not parameters or parameters[0].arg != 'self' or parameters[0].annotation \
-            or not any(_annotated_elements(node.returns, '->')):
+            or not annotated:
         return {}
-    try:
-        cls = getattr(importlib.import_module(module), function.split('.')[0], None)
-    except ImportError:                              # a source made in a test
-        return {}
+    cls = getattr(importlib.import_module(module), function.split('.')[0], None) if _namespace(module) else None
     return {'self': ast.copy_location(ast.Constant(cls.__name__), node)} if isinstance(cls, type) and _class_fields(cls) else {}
 
 
@@ -278,7 +305,12 @@ def from_annotation(comment: Comment, annotation: ast.AST) -> Comment:
     except Exception as e:                           # noqa: BLE001 (the library's refusal, or a name not defined)
         return comment._replace(cls='unreadable', reason='%s' % e)
     spaces = {spec.space for spec in specs}
+    if spaces <= {None} and comment.target not in ('self', '->') and not comment.target.startswith('->'):
+        # a parameter that names a class alone has the space its fields state (a tangent's coordinates are in X)
+        spaces = {spec.space for cls, _ in choices if cls is not None for _, field in _class_fields(cls)
+                  for spec in _specs(field) if spec.space} or spaces
     return comment._replace(cls='read', readings=tuple((None, pattern.text) for _, pattern in choices),
+                            classes=tuple(None if cls is None else cls.__name__ for cls, _ in choices),
                             name=specs[0].name if len(specs) == 1 else None,
                             space=spaces.pop() if len(spaces) == 1 else None,
                             space_lost=comment.written if len(spaces) > 1 else None)

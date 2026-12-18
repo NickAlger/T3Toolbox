@@ -351,8 +351,8 @@ value:
   says which is meant, and the value is matched against that one's pattern;
 - in a `Union` beside such a class, a dataclass whose fields state no types yet is passed over: an object of it is
   not matched (`Union[T3Tangent, UT3Tangent]`, while the uniform class states none);
-- in the annotation of a return, the class's name alone says the class and nothing of its sizes, since a result's
-  sizes are often its own (a sum's ranks).
+- in the annotation of a return the same holds: the class's name alone has the class's letters, so the same sizes
+  as `self`; a result whose sizes are its own (a sum's ranks, an SVD's) has them written out.
 
 ```python
 >>> import t3toolbox.tucker_tensor_train as t3
@@ -389,8 +389,9 @@ arguments as they were passed. Its messages start with the function's qualified 
 - `who=`, the name messages start with, where a function speaks for its caller;
 - `name=(value, pattern)`, as in sections 1 to 6, for a value that is not a parameter.
 
-The return's annotation is not read: a call is not matched against it. A condition the language does not state (a
-size that must be 1; two families that must agree at one place) is one line of Python on the result.
+The return's annotation is not read: a call is not matched against it (the test suite's test mode matches returns).
+A condition the language does not state (a size that must be 1; two families that must agree at one place) is one
+line of Python on the result.
 [`signature_patterns`](#t3toolbox.backend.base.type_patterns.signature_patterns) shows what is read:
 
 ```python
