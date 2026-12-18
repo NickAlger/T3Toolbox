@@ -300,7 +300,7 @@ library's.
 | `name` | what to call it; each part of a tuple needs one, and refusals use it (`frame.down[1]`) | `Spec(name='down', ...)` |
 | `name` alone | beside a tuple of parts: the name of a part that is itself a tuple (a uniform T3's masks) | `Annotated[Tuple[...], Spec(name='masks')]` |
 | `space` | the space it lives in; not used by the parser | `Spec(space='P⊗V_i', ...)` |
-| `tags` | the dtype kind, `HOST` (a numpy array also under jax; a concrete jax array is taken too, a traced one refused), or both | `Spec(tags='HOST bool', ...)` |
+| `tags` | the dtype kind, `HOST` (a numpy array also under jax), or both | `Spec(tags='HOST bool', ...)` |
 
 A `Spec` that cannot be read, or whose fields do not go together, raises `SyntaxError` when it is made, so when its
 module is imported. Words on the letters (`n[i] = nD[i] + nU[i]`) are not a type: they go in a trailing comment.

@@ -201,7 +201,7 @@ All notable changes to T3Toolbox are documented here. The format follows
   with `match_types` and refuse a wrong one by name. The numbers are unchanged, in the padding too. What used to pass and
   is now refused, in the backend, each because it is not a uniform T3: supercores and masks whose stacks, numbers of modes
   or padded widths differ (numpy broadcast some of them); a `shape` that is not `d` integers within the padded `N`; masks
-  that are not boolean arrays. In both layers:
+  that are not boolean numpy arrays, so also `tree_to_jax(data)`, which ran eagerly and failed under jit. In both layers:
   mode sizes or one rank for all given as a float or a boolean. In `minimal_ranks`, `oversampled_ranks` and
   `has_minimal_ranks`, a closing vector longer than the padded leg, which was ignored. `ut3_absorb_weights` takes weights
   with the T3's stack or with none, and no other that numpy would broadcast; `ut3_weights_consistent` is `False` for an

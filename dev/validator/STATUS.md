@@ -3,22 +3,19 @@
 _The orchestrator's page: read this first when picking the arc up. Keep it to a screen or two and edit it as
 stages land; it is not a log._
 
-## Paused on 2026-12-16, in the morning: the maintainer needs his computer
+## Under way again since 2026-12-18
 
-Nothing is running; everything is committed and pushed. Start again when he says so, in this order:
+The maintainer is back; long test runs are free. In this order, each committed and pushed when its checks pass:
 
-1. **Returned objects** (`RETURNS_BRIEF.md`, his go-ahead given). Built: sums and products of sizes in the language; `class_pattern`; the test
-   tools read a method's `self` where its return states a pattern; `T3Weights.concatenate` says its ranks add. To do: a bare class
-   name in a return, and as a parameter, recorded and checked by test mode; then the signatures it finds false.
+1. **Returned objects** (`RETURNS_BRIEF.md`, his go-ahead given): under way.
 2. **B5b**, then **B5c** (`B5_BRIEF.md`, its last section on `LiftFactors` and `SharedFrameData` included; "Uniform objects, from B5a" in
-   `ANNOTATED_DESIGN.md`), after his answer on spelling uniform objects out.
+   `ANNOTATED_DESIGN.md`). **Uniform objects stay spelled out in the backend** (his answer, 2026-12-18: "This is helpful to me").
 3. **B6** to **B8** (`PLAN.md`), each with a brief.
 
-**Open questions to him**: whether the raw uniform tuple gets a class of its own in place of about eleven lines each time; whether a
-mask may be a concrete jax array outside `jit` (accepted as before; two tests that pinned the opposite were changed). He has not yet
-answered on the rest of `checkin4_2026-12-16.html` (he was about to read it).
-**Answered on 2026-12-16** (OUTCOMES, its last two sections): the guide's section is in `CLAUDE.md`; the how-do-I pages are updated; the
-cost of `+` is fine; sets and generators for `sharing` stay refused.
+Settled on 2026-12-18 (OUTCOMES, last section): masks are numpy arrays outside `jit` too (strict again). Not yet heard: his reading of
+`checkin4_2026-12-16.html` beyond what he answered on the 16th.
+A lesson of the pause: the last change before it went in with the nearest tests only, and CI failed on a key of test mode's list. Run
+the whole suite in test mode before the last push of a session.
 
 ## Now: independent work through the remaining slices (go-ahead 2026-12-15, night)
 

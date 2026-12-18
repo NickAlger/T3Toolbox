@@ -611,20 +611,20 @@ TypeError: ut3_norm: x.shape holds a traced value: under jax.jit a size cannot b
 ```
 
 Do not convert uniform data with `tree_to_jax`: it turns the shape and the masks into jax arrays
-too. That runs eagerly, but fails under jit:
+too, and a mask must be a numpy array, outside jit as well:
 
 ```python
 bad = tree_to_jax(x)
 print(isinstance(bad[3][0], jax.Array))  # the masks are now jax
 try:
-    jax.jit(lambda tucker, tt: ut3_norm((tucker, tt) + bad[2:]))(bad[0], bad[1])
+    ut3_norm(bad)
 except TypeError as e:
-    print('jit with jax masks: TypeError:', str(e).split(',')[0])
+    print('TypeError:', str(e).split(';')[0])
 ```
 
 ```text
 True
-jit with jax masks: TypeError: ut3_boundary_vector: end_mask is a traced value
+TypeError: ut3_norm: x.masks.tucker_edge_mask must be a host (numpy) array
 ```
 
 [Jitting uniform T3s](../uniform_backend_jit_recipe.md) shows a whole optimization step jitted this

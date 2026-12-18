@@ -548,3 +548,6 @@ will pause."** (2026-12-16; done.)
 - **Masks as jax arrays outside `jit`**: he is neither for nor against, and asks for the reasoning; he recalls the design chose numpy, one
   reason being that `grad` should not differentiate with respect to a mask. Put to him: go back to requiring numpy (the design, the
   docs page and the two tests that were changed all said so; the only reason for the looser check was that it ran before).
+- **Masks are numpy arrays, outside `jit` too**: "Yes, make masks strict again." (2026-12-18; done: a concrete jax array where `HOST` is
+  written is a `TypeError`, a traced one too, with the message that says to close over it.)
+- Long test runs are free again. An external drive, `/media/nick/Expansion` (1.9 TB), may be used for space.

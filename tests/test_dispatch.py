@@ -4798,6 +4798,7 @@ class TestMatchTypes(unittest.TestCase):
         self.assertEqual(match_types('f', shape=(jnp.array([4, 3]), 'value=(a, b)'))['a'], 4)    # concrete: read
         self.assertEqual(match_types('f', x=(jnp.zeros(3, dtype=bool), 'bool, shape=(k,)'))['k'], 3)
         host = lambda x: match_types('f', x=(x, 'HOST bool, shape=(k,)'))['k']                     # noqa: E731
-        self.assertEqual(host(jnp.zeros(3, dtype=bool)), 3)                                        # concrete: taken
+        with self.assertRaisesRegex(TypeError, r'^f: x must be a host \(numpy\) array'):
+            host(jnp.zeros(3, dtype=bool))                                                         # concrete: refused too
         with self.assertRaisesRegex(TypeError, r'^f: x is a traced value, where a host \(numpy\) array is due'):
             jax.jit(host)(jnp.zeros(3, dtype=bool))

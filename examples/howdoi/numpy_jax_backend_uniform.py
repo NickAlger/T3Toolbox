@@ -34,6 +34,6 @@ except TypeError as e:
 bad = tree_to_jax(x)
 print(isinstance(bad[3][0], jax.Array))  # the masks are now jax
 try:
-    jax.jit(lambda tucker, tt: ut3_norm((tucker, tt) + bad[2:]))(bad[0], bad[1])
+    ut3_norm(bad)
 except TypeError as e:
-    print('jit with jax masks: TypeError:', str(e).split(',')[0])
+    print('TypeError:', str(e).split(';')[0])

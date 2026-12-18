@@ -833,8 +833,7 @@ class Spec:
 
     - ``name``: what to call it. A part of an object needs one, ``'down'``: refusals name it, ``frame.down[1]``;
     - ``space``: the space it lives in, ``'X'``, ``'P⊗V_i*'``. Not used by the parser;
-    - ``tags``: the dtype, ``'bool'``, ``'int'`` or ``'float'``; ``'HOST'``, a numpy array also under jax (a
-      concrete jax array is taken too, a traced one refused); or both.
+    - ``tags``: the dtype, ``'bool'``, ``'int'`` or ``'float'``; ``'HOST'``, a numpy array also under jax; or both.
 
     The Python type says the rest (:py:func:`signature_patterns`). Words on the letters (``n[i] = nD[i] + nU[i]``) are
     not type information: they go in a comment beside the annotation, or in the docstring. Fields that do not go
@@ -1427,6 +1426,9 @@ def _array_occurrence(argument: str, path: str, value, items, index, pattern: Ty
             raise _Refusal(TypeError, (argument,), '%s is a traced value, where a host (numpy) array is due: static '
                            'structure, a mask, cannot be traced under jax.jit; close over it as a constant and trace '
                            'only the data  [%s]' % (path, pattern.text))
+        if tag == 'HOST' and not isinstance(value, (np.ndarray, np.generic, numbers.Number)):
+            raise _Refusal(TypeError, (argument,), '%s must be a host (numpy) array; got a %s  [%s]'
+                           % (path, type(value).__name__, pattern.text))
         if tag in _DTYPE_KINDS and dtype.kind not in _DTYPE_KINDS[tag]:
             raise _Refusal(ValueError, (argument,), '%s must have a %s dtype; got %s  [%s]'
                            % (path, tag, dtype, pattern.text))

@@ -358,11 +358,12 @@ class TestBodies(unittest.TestCase):
             match_types('f', x=(zeros(4, dtype=int), 'float, shape=(n,)'))
 
     @unittest.skipUnless(common.jax_available, 'jax not available')
-    def test_a_host_array_may_be_a_concrete_jax_array_and_not_a_traced_one(self):
+    def test_a_host_array_is_numpy_s_not_a_jax_array_concrete_or_traced(self):
         import jax
         mask = zeros(3, 5, dtype=bool)
         read = lambda m: match_types('f', mask=(m, 'HOST bool, shape=(d, n)'))['n']          # noqa: E731
-        self.assertEqual(read(jax.numpy.asarray(mask)), 5)                # looser than the type says: taken, eagerly
+        with self.assertRaisesRegex(TypeError, r'^f: mask must be a host \(numpy\) array; got a '):
+            read(jax.numpy.asarray(mask))                                 # concrete: refused outside jit too
         with self.assertRaisesRegex(TypeError, r'^f: mask is a traced value, where a host \(numpy\) array is due'):
             jax.jit(read)(mask)
 
