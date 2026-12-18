@@ -551,3 +551,14 @@ will pause."** (2026-12-16; done.)
 - **Masks are numpy arrays, outside `jit` too**: "Yes, make masks strict again." (2026-12-18; done: a concrete jax array where `HOST` is
   written is a `TypeError`, a traced one too, with the message that says to close over it.)
 - Long test runs are free again. An external drive, `/media/nick/Expansion` (1.9 TB), may be used for space.
+
+## 2026-12-18, later
+
+- **`T3Frame.random_orthogonal_like`: "Not a bug; update the docstring. Intended ranks are whatever the algorithm outputs."** He asked whether the
+  resulting ranks are minimal in the sense of `t3svd` or simply reduced. Checked on 400 random frames: they are exactly
+  `compute_orthogonal_representation_ranks` (legs open) of the frame's mode sizes, down ranks and tensor TT ranks; a base point's frame keeps its
+  ranks (200 of 200); for other frames they are reduced and in a third of the cases not minimal. The docstring says so.
+- **`typing.overload` for `+`, `-`, `*`: "Yes, good idea. Please use overload."** One stub for each kind of `other`, each with its exact ranks.
+- **Bitwise equivalence is not required of numerical code**: "Small differences due to floating point rounding are acceptable as long as the new
+  algorithm remains roughly as numerically stable as the old one." (For a change that only moves types into annotations nothing should move at all,
+  so comparing bits is still the cheap check there; for a change of an algorithm or a form, compare to rounding and look at stability.)

@@ -479,9 +479,26 @@ class T3Frame(common.ExplicitEquality):
         Spec(name='up_tt_cores',       len='d', elm_shape='C+(sL[i], mU[i], sR[i+1])'),
         Spec(name='left_tt_cores',     len='d', elm_shape='C+(sL[i], mD[i], sL[i+1])'),
         Spec(name='right_tt_cores',    len='d', elm_shape='C+(sR[i], mD[i], sR[i+1])')
-    ]:  # frame's ranks where they are minimal; smaller where they are not
-        """A random orthonormal frame with the shape, ranks, boundary legs and stack of ``frame``: the frame, with its
-        legs open, of a random tensor of the ranks of ``frame``'s tensors."""
+    ]:  # the ranks of an orthogonal representation: frame's own if it is one, else smaller
+        """A random orthonormal frame with the shape, boundary legs and stack of ``frame``: the frame, with its legs
+        open, of a random tensor with the ranks of ``frame``'s tensors (its down ranks, and its left ranks up to bond
+        ``d - 1`` with its right rank at bond ``d``).
+
+        Its ranks are those that orthogonalizing such a tensor gives,
+        :py:func:`~t3toolbox.backend.algebra.ranks.compute_orthogonal_representation_ranks`. They are ``frame``'s own
+        when ``frame`` is the frame of a base point. For a frame with other ranks they are smaller: reduced by the
+        sweeps of the orthogonalization, which is not always down to minimal ranks
+        (:py:meth:`has_minimal_ranks`).
+
+        >>> import numpy as np
+        >>> import t3toolbox as t3t
+        >>> np.random.seed(0)
+        >>> x = t3t.TuckerTensorTrain.randn((6, 7, 8), (2, 3, 2), (1, 3, 2, 1))
+        >>> frame = t3t.MANIFOLD.base_point(x).frame
+        >>> other = t3t.T3Frame.random_orthogonal_like(frame)
+        >>> print(other.structure == frame.structure, bool(other.is_orthogonal()))
+        True True
+        """
         match_types(T3Frame.random_orthogonal_like, locals())
         x = t3.TuckerTensorTrain.randn(frame.shape, frame.down_ranks, _tensor_tt_ranks(frame),
                                        stack_shape=frame.stack_shape, use_jax=frame.contains_jax)
