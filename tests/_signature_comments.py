@@ -47,7 +47,8 @@ for each element of the return that has one, and a method's ``self`` where eithe
 that the library's own reader makes of the annotation, or "unreadable" with the library's reason. Nothing is rewritten.
 A class's name alone has the class's letters, in a return as in a parameter: the same sizes as ``self``. The trailing
 comment of such a parameter or element is words for a person, and gives no record of its own. A ``typing.overload``
-stub gives none: its function is the definition that follows.
+stub is one case of the definition that follows: its records are those of that function, with :py:attr:`Comment.case`
+its place among the function's stubs.
 
 A weak reading passes if any of its readings fits. Which readings a function's arguments take together is
 test mode's business: the readings of one comment are listed in :py:attr:`Comment.readings`.
@@ -95,6 +96,7 @@ class Comment(typ.NamedTuple):
     space:      typ.Optional[str] = None         # its space, 'P⊗V_i*', 'Y flipped'; of every class
     space_lost: typ.Optional[str] = None         # prose that writes a space the reader could not recover
     classes:    typ.Tuple[typ.Optional[str], ...] = ()   # of an annotation: the class of each reading, or None
+    case:       typ.Optional[int] = None         # of a typing.overload stub: its place among the function's stubs
 
 
 class Unreadable(Exception):
@@ -254,14 +256,18 @@ def read_source(file: str, source: str) -> typ.List[Comment]:
     module = file[:-3].replace(os.sep, '.')
     module = module[:-len('.__init__')] if module.endswith('.__init__') else module
     comments, out, namespace = _comment_lines(source), [], _namespace(module)
+    stubs = collections.Counter()                    # function -> its typing.overload stubs so far
     for node, function, nested, targets in _signatures(ast.parse(source), comments):
+        case = None
         if any(_name_of(d) == 'overload' for d in node.decorator_list):
-            continue                                 # a typing.overload stub: the function is the def that follows
+            case, stubs[function] = stubs[function], stubs[function] + 1
         annotated = annotated_targets(node, namespace)
         annotated = {**_annotated_self(module, node, function, nested, annotated), **annotated}
         for target, annotation in annotated.items():
             out.append(from_annotation(Comment(file, module, function, nested, annotation.lineno, target,
-                                               ast.unparse(annotation), 'words'), annotation))
+                                               ast.unparse(annotation), 'words', case=case), annotation))
+        if case is not None:
+            continue                                 # a stub's trailing comments are words for a person
         targets = [t for t in targets if not any(a.startswith(t[0]) for a in annotated)]     # '->' holds '->[0][1]'
         stack_word = 'C' if any(_has_group_C(text) for _, _, text in targets) else 'stack'
         for target, line, text in targets:

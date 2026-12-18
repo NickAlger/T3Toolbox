@@ -269,6 +269,23 @@ class TestTestMode(unittest.TestCase):
         mode.wrap(lambda a: np.zeros((2, 5)), comments)(np.zeros((2, 3)))      # nothing binds m
         self.assertEqual(_records('sums', 'unchecked'), {'returns not checkable': 1})
 
+    def test_the_first_overload_stub_that_fits_a_call_is_its_case(self):
+        source = ("@overload\n"
+                  "def cases(a: Annotated[NDArray, Spec(shape='C+(n,)')]) -> Annotated[NDArray, Spec(shape='C+(n+1,)')]:\n"
+                  "    ...\n"
+                  "@overload\n"
+                  "def cases(a: Annotated[NDArray, Spec(shape='()')]) -> Annotated[NDArray, Spec(shape='(2,)')]: ...\n"
+                  "def cases(a):\n"
+                  "    pass\n")
+        comments = reader.read_source('toys/cases.py', source)
+        self.assertEqual({(c.case, c.target) for c in comments}, {(0, 'a'), (0, '->'), (1, 'a'), (1, '->')})
+        f = mode.wrap(lambda a: np.zeros(3) if np.ndim(a) == 0 else np.zeros(a.shape[:-1] + (a.shape[-1] + 1,)),
+                      comments)
+        f(np.zeros((4, 5)))                          # the first case, true
+        f(np.zeros(()))                              # the second case, whose return is false
+        f(None)                                      # no case
+        self.assertEqual(_records('cases', 'cases'), {'fit': 1, 'returns refused': 1, 'refused, returned': 1})
+
     def test_under_jit_it_reads_shapes_and_does_not_retrace(self):
         try:
             import jax

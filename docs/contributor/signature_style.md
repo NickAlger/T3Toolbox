@@ -80,6 +80,10 @@ holds.
   whose sizes are its own (a sum's ranks, an SVD's) has them written out, the ranks that add or multiply as such
   (`C+(n[i]+n_other[i], N[i])`), new ranks under new letters with what ties them to the old in a trailing comment
   (`# q[0] = 1 at a closed end, else r[0]`). The suite's test mode holds it true.
+- **A return that depends on what an argument is**, as `x + other` on another T3, a number or a dense tensor, has
+  one `typing.overload` stub for each kind above the definition, each stating its return exactly
+  (`TuckerTensorTrain.__add__`); the definition keeps the union. Test mode checks each call against the first stub
+  that fits it; a call that fits none and returns is a finding.
 
 ## Examples
 

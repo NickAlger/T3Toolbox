@@ -464,7 +464,11 @@ class ManifoldGeometry:
                                       len(v.stack_shape))
 
     @overload
-    def retract(self, x: bvf.T3BasePoint, v: bvf.T3Tangent) -> t3.TuckerTensorTrain: ...
+    def retract(self, x: bvf.T3BasePoint, v: bvf.T3Tangent) -> Annotated[
+        't3.TuckerTensorTrain',
+        Spec(name='tucker_cores', len='d', elm_shape='K+C+(m[i], N[i])'),
+        Spec(name='tt_cores',     len='d', elm_shape='K+C+(q[i], m[i], q[i+1])')
+    ]: ...
     @overload
     def retract(self, x: ubv.UT3BasePoint, v: ubv.UT3Tangent) -> ut3.UniformTuckerTensorTrain: ...
 
@@ -922,7 +926,11 @@ class SharedManifoldGeometry:
 
     @overload
     def retract(self, x: bvf.T3BasePoint, v: bvf.T3Tangent,
-                shared_data: Optional[backend_sharing.SharedFrameData] = None) -> t3.TuckerTensorTrain: ...
+                shared_data: Optional[backend_sharing.SharedFrameData] = None) -> Annotated[
+        't3.TuckerTensorTrain',
+        Spec(name='tucker_cores', len='d', elm_shape='K+C+(m[i], N[i])'),
+        Spec(name='tt_cores',     len='d', elm_shape='K+C+(q[i], m[i], q[i+1])')
+    ]: ...
     @overload
     def retract(self, x: ubv.UT3BasePoint, v: ubv.UT3Tangent,
                 shared_data: Optional[backend_sharing.SharedFrameData] = None) -> ut3.UniformTuckerTensorTrain: ...
@@ -1373,9 +1381,20 @@ class CorewiseGeometry:
         return v.coordinate_norm()
 
     @overload
-    def retract(self, x: t3.TuckerTensorTrain, v: cv.T3CorewiseTangent) -> t3.TuckerTensorTrain: ...
+    def retract(self, x: t3.TuckerTensorTrain, v: cv.T3CorewiseTangent) -> Annotated[
+        't3.TuckerTensorTrain',
+        Spec(name='tucker_cores', len='d', elm_shape='K+C+(n[i], N[i])'),
+        Spec(name='tt_cores',     len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')
+    ]: ...
     @overload
-    def retract(self, x: ut3.UniformTuckerTensorTrain, v: cv.UT3CorewiseTangent) -> ut3.UniformTuckerTensorTrain: ...
+    def retract(self, x: ut3.UniformTuckerTensorTrain, v: cv.UT3CorewiseTangent) -> Annotated[
+        ut3.UniformTuckerTensorTrain,
+        Spec(name='tucker_supercore',       len='d', elm_shape='K+C+(n[i], N[i])'),
+        Spec(name='tt_supercore',           len='d', elm_shape='K+C+(r[i], n[i], r[i+1])'),
+        Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+        Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='K+C+(n[i],)'),
+        Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='K+C+(r[i],)')
+    ]: ...
 
     def retract(
             self,

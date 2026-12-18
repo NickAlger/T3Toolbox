@@ -89,16 +89,44 @@ def _find_def(tree, qual_parts):
     """Walk nested ClassDef/FunctionDef scopes by name; return the final node or None."""
     node, scope = None, tree
     for part in qual_parts:
-        node = None
-        for child in getattr(scope, 'body', []):
-            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) \
-                    and child.name == part:
-                node = child
-                break
-        if node is None:
+        found = [child for child in getattr(scope, 'body', [])
+                 if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and child.name == part]
+        if not found:
             return None
-        scope = node
+        node = scope = found[-1]             # the last: a definition follows its typing.overload stubs
     return node
+
+
+def _overload_stubs(tree, qual_parts):
+    """The typing.overload stubs of a function, in order (FunctionDef nodes); [] if it has none."""
+    scope = _find_def(tree, qual_parts[:-1]) if len(qual_parts) > 1 else tree
+    return [child for child in getattr(scope, 'body', [])
+            if isinstance(child, ast.FunctionDef) and child.name == qual_parts[-1]
+            and any(getattr(d, 'id', getattr(d, 'attr', None)) == 'overload' for d in child.decorator_list)]
+
+
+def _source_of(obj):
+    """(the lines, the tree, the qualified name's parts) of the module that defines an autoapi object; None if not found."""
+    full_name = obj.obj.get('full_name') or obj.id
+    qual_name = obj.obj.get('qual_name') or full_name.rsplit('.', 1)[-1]
+    if not full_name.endswith('.' + qual_name):
+        return None
+    mod_rel = pathlib.Path(*full_name[: -(len(qual_name) + 1)].split('.'))
+    for cand in (_REPO_ROOT / mod_rel.with_suffix('.py'), _REPO_ROOT / mod_rel / '__init__.py'):
+        if cand.is_file():
+            return _parsed_source(cand) + (qual_name.split('.'),)
+    return None
+
+
+def overload_cases(obj):
+    """The typing.overload stubs of a function exactly as written, one after another: each states one kind of argument
+    and what comes back for it. '' if the function has none, or anything is unavailable."""
+    try:
+        lines, tree, parts = _source_of(obj)
+        stubs = _overload_stubs(tree, parts)
+        return '\n'.join(textwrap.dedent('\n'.join(lines[s.lineno - 1: s.end_lineno])).rstrip() for s in stubs)
+    except Exception:
+        return ''
 
 
 def verbatim_signature(obj):
@@ -337,4 +365,5 @@ def autoapi_prepare_jinja_env(jinja_env):
 
     jinja_env.filters["class_method_format"] = get_class_and_method
     jinja_env.filters["verbatim_signature"] = verbatim_signature
+    jinja_env.filters["overload_cases"] = overload_cases
     jinja_env.filters["python_types"] = _python_types

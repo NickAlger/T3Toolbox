@@ -274,9 +274,9 @@ def seam(comments: typ.List[reader.Comment]) -> typ.Tuple[typ.List[Finding], typ
     """The findings of check 2, and its counts."""
     by_function = collections.defaultdict(list)
     for c in comments:
-        by_function[(c.file, c.module, c.function)].append(c)
+        by_function[(c.file, c.module, c.function, -1 if c.case is None else c.case)].append(c)
     counts, findings = collections.Counter(), []
-    for (file, module, function), cs in sorted(by_function.items()):
+    for (file, module, function, case), cs in sorted(by_function.items()):
         inputs = [c for c in cs if not c.target.startswith('->')]
         returns = [c for c in cs if c.target.startswith('->') and c.cls == 'read']
         if not returns:
@@ -293,7 +293,8 @@ def seam(comments: typ.List[reader.Comment]) -> typ.Tuple[typ.List[Finding], typ
                 pairs.append('%s families: the inputs bind %s, the returns use %s' % (sort, ', '.join(unused),
                                                                                     ', '.join(new)))
         if pairs:
-            findings.append(Finding('%s:%s' % (module, function), '%s:%d' % (file, min(c.line for c in returns)),
+            findings.append(Finding('%s:%s%s' % (module, function, '' if case < 0 else ' case %d' % case),
+                                    '%s:%d' % (file, min(c.line for c in returns)),
                                     ' || '.join('%s: %s' % (c.target, c.written) for c in returns),
                                     ' || '.join('%s: %s' % (c.target, t) for c in returns for _, t in c.readings),
                                     '; '.join(pairs) + ('; an input comment is unreadable, and may bind them'
@@ -319,7 +320,7 @@ def declarations(comments: typ.List[reader.Comment],
     source, read from the repository where not given."""
     spaces = collections.defaultdict(dict)
     for c in comments:
-        if c.space:
+        if c.space and c.case is None:               # a typing.overload stub's is not the definition's
             spaces[(c.file, c.function)][c.target] = c.space
     out = collections.defaultdict(list)
     for file in sorted({f for f, _ in spaces}):
@@ -583,7 +584,7 @@ def call_against_comment(
     that claims a shape and is not parsed has the key ``module:function parameter: not parsed``."""
     by_function = collections.defaultdict(dict)
     for c in comments:
-        if not c.target.startswith('->') and c.target != 'self':            # self is read from its class: no comment
+        if c.case is None and not c.target.startswith('->') and c.target != 'self':   # self: read from its class
             by_function[(c.file, c.function)][c.target] = c
     counts, findings = collections.Counter(), []
     files = sorted({c.file for c in comments})
@@ -770,7 +771,7 @@ def annotation_against_comment(
     each comment read as a pattern against its annotation. A finding's key is ``module:function target: what``."""
     by_function = collections.defaultdict(list)
     for c in comments:
-        if c.target == 'self':                       # read from its class: no comment, no annotation
+        if c.target == 'self' or c.case is not None:     # read from its class; a stub's is not the definition's
             continue
         if c.cls == 'read':
             by_function[(c.file, c.function)].append(c)

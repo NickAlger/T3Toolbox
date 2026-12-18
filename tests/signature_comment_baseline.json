@@ -31,7 +31,7 @@
  "t3toolbox/backend/sampling/utv_sampling.py": 16,
  "t3toolbox/corewise_vectors.py": 3,
  "t3toolbox/fitting.py": 7,
- "t3toolbox/manifold.py": 2,
+ "t3toolbox/manifold.py": 4,
  "t3toolbox/optimizers.py": 4,
  "t3toolbox/tangent_vectors.py": 6,
  "t3toolbox/tucker_tensor_train.py": 3,

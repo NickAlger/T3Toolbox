@@ -390,6 +390,9 @@ arguments as they were passed. Its messages start with the function's qualified 
 - `name=(value, pattern)`, as in sections 1 to 6, for a value that is not a parameter.
 
 The return's annotation is not read: a call is not matched against it (the test suite's test mode matches returns).
+Nor are `typing.overload` stubs, the cases of a function whose return depends on what an argument is
+(`TuckerTensorTrain.__add__`: another T3, a number, a dense tensor); test mode matches each call against the first
+case that fits it.
 A condition the language does not state (a size that must be 1; two families that must agree at one place) is one
 line of Python on the result.
 [`signature_patterns`](#t3toolbox.backend.base.type_patterns.signature_patterns) shows what is read:

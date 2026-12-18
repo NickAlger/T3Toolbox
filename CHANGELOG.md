@@ -231,6 +231,10 @@ All notable changes to T3Toolbox are documented here. The format follows
   `utv_align_padded_frame`, `ufv_compact_frame` and `ufv_aligned_padded_frame` (`backend/algebra/uniform_padded_frames.py`) read
   their frames, centers, coordinates and ranks with `match_types`. The numbers are unchanged. Newly refused: masks that are not
   boolean numpy arrays; a supercore with another number of modes than the frame's (numpy broadcast it); widths given as floats.
+- **`+`, `-` and `*` on a `TuckerTensorTrain` state their ranks**, in one `typing.overload` case for each kind of operand (a T3: the ranks
+  add, or multiply, at the boundary bonds too; a number: each rank grows by one, or stays; a dense tensor: a dense array). The API pages
+  show the cases as written. `t3m`'s docstring said that its result always has boundary ranks 1: that holds when a truncation is asked
+  for, and with none the result is the exact product. No behaviour changes.
 - **The frontend's signatures say the structure of what they return.** A class's name alone, as a parameter or a return, means
   the ranks, mode sizes and stacks of `self`; a result with other ranks has them written beside the class (`squash_tails`,
   `reverse`, `segment`, the SVDs and orthogonalizations, `t3m`, `pushforward`, the weights' `concatenate` and `kronecker`, the

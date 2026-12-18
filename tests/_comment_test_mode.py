@@ -16,7 +16,9 @@ wrapper binds the call's arguments by name and
 3. if it returned, matches the inputs and the commented returns together, so that a return's sizes are compared with
    the inputs'.
 
-It records and never raises: whatever the function returns or raises passes through untouched. Beyond the
+A function with ``typing.overload`` stubs has one case for each: its call is matched, as above, against the first
+case whose parameters fit it as well (an object fits a parameter that names its class), and a call that fits none is
+refused. It records and never raises: whatever the function returns or raises passes through untouched. Beyond the
 arguments it supplies: each boolean parameter that a guard names, as a flag of its own name; ``left_open`` and
 ``right_open`` from ``left_boundary`` and ``right_boundary`` when their comments are not matched; ``F`` from
 ``order`` (``tuple(n + 1 for n in order)``). A weak reading (``[W]``, kinds) passes if any of its readings fits; the
@@ -78,6 +80,7 @@ class _Spec(typ.NamedTuple):
     inputs:      typ.Dict[str, _signature_comments.Comment]         # parameter -> its read comment
     returns:     typ.Tuple[_signature_comments.Comment, ...]        # the read comments of the return, by target
     guards:      typ.Tuple[str, ...]                                # boolean parameters that a guard names
+    case:        typ.Optional[int] = None                           # of a typing.overload stub: its place
 
 
 ###############################################################################
@@ -167,29 +170,43 @@ def _rebind_class(cls: type, wrappers: typ.Dict[int, typ.Callable]) -> None:
 ###############################################################################
 
 def wrap(func: typ.Callable, comments: typ.List[_signature_comments.Comment]) -> typ.Callable:
-    """The wrapper of one function, given its comments (only the read ones are used)."""
+    """The wrapper of one function, given its comments (only the read ones are used). The definition's own comments
+    are matched on every call; where the function has typing.overload stubs, the first stub that fits the call is
+    matched as well (:py:func:`_case`)."""
     name = '%s:%s' % (comments[0].module, comments[0].function)
     comments = [c for c in comments if c.cls == 'read']
     signature = inspect.signature(func)
-    guards = {g for c in comments for _, r in c.readings for g in re.findall(r'\bif (?:not )?(\w+)', r)}
-    spec = _Spec(name, comments[0].function, signature, {c.target: c for c in comments if c.target[:2] != '->'},
-                 tuple(c for c in comments if c.target[:2] == '->'), tuple(p for p in signature.parameters
-                                                                           if p in guards))
-    WRAPPED[name] = spec
+
+    def spec_of(case):
+        found = [c for c in comments if c.case == case]
+        guards = {g for c in found for _, r in c.readings for g in re.findall(r'\bif (?:not )?(\w+)', r)}
+        return _Spec(name, comments[0].function, signature, {c.target: c for c in found if c.target[:2] != '->'},
+                     tuple(c for c in found if c.target[:2] == '->'), tuple(p for p in signature.parameters
+                                                                            if p in guards), case)
+
+    cases = [spec_of(k) for k in sorted({c.case for c in comments if c.case is not None})]
+    checks = [(spec, functools.partial(_before, spec)) for spec in [spec_of(None)] if spec.inputs or spec.returns]
+    checks += [(cases[0], functools.partial(_case, cases))] if cases else []
+    WRAPPED[name] = checks[0][0]
 
     @functools.wraps(func)
     def wrapper(*args, **kwargs):
-        try:
-            state = _before(spec, args, kwargs)
-        except Exception as e:                       # noqa: BLE001 (the tool never raises)
-            state = None
-            _record(spec, 'not checkable', 'the tool failed: %s: %s' % (type(e).__name__, e), None)
+        _CALLS[name] += 1
+        states = []
+        for spec, before in checks:
+            try:
+                states.append(before(args, kwargs))
+            except Exception as e:                   # noqa: BLE001 (the tool never raises)
+                states.append((spec, None))
+                _record(spec, 'not checkable', 'the tool failed: %s: %s' % (type(e).__name__, e), None)
         try:
             result = func(*args, **kwargs)
         except BaseException:
-            _after(spec, state, raised=True)
+            for spec, state in states:
+                _after(spec, state, raised=True)
             raise
-        _after(spec, state, result=result)
+        for spec, state in states:
+            _after(spec, state, result=result)
         return result
 
     wrapper.__t3toolbox_type_test_mode__ = True
@@ -241,12 +258,37 @@ def _match(spec: _Spec, given, arguments) -> typ.Tuple[str, str, typ.Any]:
         return 'refused', message, None
 
 
+def _case(cases: typ.List[_Spec], args, kwargs):
+    """(the first case whose inputs fit the call, its state): an object fits a parameter that names its class, and
+    any other value one that names none; then the patterns decide, as :py:func:`_before` matches them. Where none
+    fits, the state says so, or is None if an argument is an object of a class whose fields state no types (the parse
+    passes it over, and a stub that names only such classes has no records)."""
+    refusals = []
+    for spec in cases:
+        try:
+            arguments = spec.signature.bind(*args, **kwargs).arguments
+        except TypeError as e:
+            return spec, ('unbound', str(e))
+        wrong = [n for n, c in spec.inputs.items() if n in arguments and dataclasses.is_dataclass(arguments[n])
+                 and not isinstance(arguments[n], type) and type(arguments[n]).__name__ not in c.classes]
+        if wrong:
+            refusals.append('%s is a %s' % (wrong[0], type(arguments[wrong[0]]).__name__))
+            continue
+        _, state = _before(spec, args, kwargs)
+        if _INPUTS[state[1]][0] == 'fit':
+            return spec, state
+        refusals.append(_INPUTS[state[1]][1].split('\n')[0].replace(spec.who + ': ', '', 1))
+    if any(dataclasses.is_dataclass(v) and not _class_fields(type(v)) for v in arguments.values()):
+        return cases[0], None
+    return cases[0], ('no case', '%s: fits none of its %d cases: %s' % (cases[0].who, len(cases), ' | '.join(refusals)))
+
+
 def _before(spec: _Spec, args, kwargs):
-    """Bind the call, match its inputs; the state the matching after the call needs."""
+    """Bind the call, match its inputs; (the spec, the state the matching after the call needs)."""
     try:
         bound = spec.signature.bind(*args, **kwargs)
     except TypeError as e:
-        return ('unbound', str(e))
+        return spec, ('unbound', str(e))
     passed = {name: _fields(value) for name, value in bound.arguments.items()}
     bound.apply_defaults()
     values = bound.arguments
@@ -264,7 +306,8 @@ def _before(spec: _Spec, args, kwargs):
     kind = kind if kind in _signature_comments.KINDS else None
     used = {n: c for n, c in used.items() if _speaks_of(c, kind)}
     combos = _combinations(used, kind)
-    key = (spec.name, tuple((n, _key(passed[n])) for n in used), tuple((n, _key(v)) for n, v in given.items()))
+    key = (spec.name, spec.case, tuple((n, _key(passed[n])) for n in used),
+           tuple((n, _key(v)) for n, v in given.items()))
     if key not in _INPUTS:
         results = [_match(spec, given, {n: (passed[n], text) for n, text in combo.items()}) for _, combo in combos]
         fitting = [k for k, r in enumerate(results) if r[0] == 'fit'] + \
@@ -278,7 +321,7 @@ def _before(spec: _Spec, args, kwargs):
         else:                                        # refused only if every reading is refused
             worst = next((r for r in results if r[0] != 'refused'), results[0])
             _INPUTS[key] = (worst[0], worst[1], [], None)
-    return ('bound', key, combos, given, {n: passed[n] for n in used}, kind)
+    return spec, ('bound', key, combos, given, {n: passed[n] for n in used}, kind)
 
 
 def _fields(value):
@@ -326,11 +369,13 @@ def _element(value, target: str):
 
 def _after(spec: _Spec, state, raised: bool = False, result=None) -> None:
     try:
-        _CALLS[spec.name] += 1
         if state is None:
             return
         if state[0] == 'unbound':
             _record(spec, 'not checkable', 'the call does not bind: %s' % state[1], None)
+            return
+        if state[0] == 'no case':
+            _record(spec, 'refused, raised' if raised else 'refused, returned', state[1], None)
             return
         _, key, combos, given, values, kind = state
         if not values and not spec.returns:

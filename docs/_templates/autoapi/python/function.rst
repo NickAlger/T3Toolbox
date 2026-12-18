@@ -7,7 +7,7 @@
 .. py:function:: {% if is_own_page %}{{ obj.id }}{% else %}{{ obj.short_name }}{% endif %}({{ obj.args|python_types }}){% if obj.return_annotation is not none %} -> {{ obj.return_annotation|python_types }}{% endif %}
    {% for (args, return_annotation) in obj.overloads %}
 
-                 {%+ if is_own_page %}{{ obj.id }}{% else %}{{ obj.short_name }}{% endif %}({{ args }}){% if return_annotation is not none %} -> {{ return_annotation }}{% endif %}
+                 {%+ if is_own_page %}{{ obj.id }}{% else %}{{ obj.short_name }}{% endif %}({{ args|python_types }}){% if return_annotation is not none %} -> {{ return_annotation|python_types }}{% endif %}
    {% endfor %}
    {% for property in obj.properties %}
 
@@ -20,6 +20,16 @@
    .. code-block:: python
 
       {{ vsig|indent(6) }}
+   {% endif %}
+   {% set cases = obj|overload_cases %}
+   {% if cases %}
+
+
+   The cases, as the source states them:
+
+   .. code-block:: python
+
+      {{ cases|indent(6) }}
    {% endif %}
 
    {% if obj.docstring %}

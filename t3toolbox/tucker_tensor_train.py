@@ -35,7 +35,7 @@ import t3toolbox.corewise_vectors as cv
 import t3toolbox.backend.base.common as common
 from t3toolbox.backend.base.common import NDArray
 from t3toolbox.backend.base.type_patterns import Spec, class_pattern, match_types
-from typing import Annotated, Literal, Optional, Sequence, Tuple, Union
+from typing import Annotated, Literal, Optional, Sequence, Tuple, Union, overload
 
 jax = None
 if common.jax_available:
@@ -2014,6 +2014,34 @@ class TuckerTensorTrain(common.ExplicitEquality):
     ##########    Linear Algebra    ##########
     ##########################################
 
+    @overload
+    def __add__(
+            self,
+            other: Annotated[
+                'TuckerTensorTrain',
+                Spec(name='tucker_cores', len='d', elm_shape='C+(n_other[i], N[i])'),
+                Spec(name='tt_cores',     len='d', elm_shape='C+(r_other[i], n_other[i], r_other[i+1])')
+            ],
+    ) -> Annotated[
+        'TuckerTensorTrain',
+        Spec(name='tucker_cores', len='d', elm_shape='C+(n[i]+n_other[i], N[i])'),
+        Spec(name='tt_cores',     len='d', elm_shape='C+(r[i]+r_other[i], n[i]+n_other[i], r[i+1]+r_other[i+1])')
+    ]: ...
+    @overload
+    def __add__(
+            self,
+            other: Annotated[Union[float, NDArray], Spec(shape='() | C')],
+    ) -> Annotated[
+        'TuckerTensorTrain',
+        Spec(name='tucker_cores', len='d', elm_shape='C+(n[i]+1, N[i])'),
+        Spec(name='tt_cores',     len='d', elm_shape='C+(r[i]+1, n[i]+1, r[i+1]+1)')
+    ]: ...
+    @overload
+    def __add__(
+            self,
+            other: Annotated[NDArray, Spec(shape='C+(N[0],...,N[d-1])')],
+    ) -> Annotated[NDArray, Spec(shape='C+(N[0],...,N[d-1])')]: ...
+
     def __add__(
             self,
             other: Union['TuckerTensorTrain', NDArray, float],
@@ -2024,7 +2052,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
             Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')
         ],
         Annotated[NDArray, Spec(shape='C+(N[0],...,N[d-1])')]
-    ]:  # m[i] = n[i] + other's n[i], q[i] = r[i] + other's r[i]; n[i] + 1 and r[i] + 1 for numbers
+    ]:  # m[i], q[i]: as the cases above say
         """Add this TuckerTensorTrains self to other tensor, yielding a tensor ``result = self + other`` with summed ranks.
 
         Addition is defined with respect to the dense ``N0 x ... x N(d-1)`` tensor that
@@ -2137,6 +2165,30 @@ class TuckerTensorTrain(common.ExplicitEquality):
         else: # assume other is a scalar
             return TuckerTensorTrain(*ragged_linalg.t3_plus_scalar(self.data, other))
 
+    @overload
+    def __mul__(
+            self,
+            other: Annotated[
+                'TuckerTensorTrain',
+                Spec(name='tucker_cores', len='d', elm_shape='C+(n_other[i], N[i])'),
+                Spec(name='tt_cores',     len='d', elm_shape='C+(r_other[i], n_other[i], r_other[i+1])')
+            ],
+    ) -> Annotated[
+        'TuckerTensorTrain',
+        Spec(name='tucker_cores', len='d', elm_shape='C+(n[i]*n_other[i], N[i])'),
+        Spec(name='tt_cores',     len='d', elm_shape='C+(r[i]*r_other[i], n[i]*n_other[i], r[i+1]*r_other[i+1])')
+    ]: ...
+    @overload
+    def __mul__(
+            self,
+            other: Annotated[Union[float, NDArray], Spec(shape='() | C')],
+    ) -> 'TuckerTensorTrain': ...
+    @overload
+    def __mul__(
+            self,
+            other: Annotated[NDArray, Spec(shape='C+(N[0],...,N[d-1])')],
+    ) -> Annotated[NDArray, Spec(shape='C+(N[0],...,N[d-1])')]: ...
+
     def __mul__(
             self,
             other:    Union['TuckerTensorTrain', NDArray, float],
@@ -2148,7 +2200,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
             Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')
         ],
         Annotated[NDArray, Spec(shape='C+(N[0],...,N[d-1])')]
-    ]:  # m[i] = n[i] times other's n[i], q[i] likewise; m[i] = n[i] and q[i] = r[i] for numbers
+    ]:  # m[i], q[i]: as the cases above say
         """Elementwise multiplication of a Tucker tensor train by another tensor, ``result = self * other``.
 
         Multiplication is defined with respect to the dense ``N0 x ... x N(d-1)`` tensor that
@@ -2286,7 +2338,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         'TuckerTensorTrain',
         Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])'),
         Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')
-    ]:  # m[i] <= n[i] n_other[i], q[i] <= r[i] r_other[i]; q[0] = q[d] = 1
+    ]:  # no truncation asked: m[i] = n[i] n_other[i], q[i] = r[i] r_other[i]; else no larger, and q[0] = q[d] = 1
         """Elementwise (Hadamard) product ``self ⊙ other`` with optional rank truncation.
 
         Like ``self * other`` (whose ranks multiply: ``n_x·n_y`` Tucker, ``r_x·r_y`` TT) but able to
@@ -2302,11 +2354,11 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
         Truncation (any combination; default none ⇒ exact full product): ``max_tucker_ranks`` /
         ``max_tt_ranks`` (a scalar caps every position, or a per-position sequence) and ``rtol`` /
-        ``atol`` (per-step relative/absolute tolerances). Every method canonicalizes both operands'
-        boundary TT bonds to 1 on entry, so the result always has ``r0 = rd = 1`` even if the operands
-        did not -- a truncating product has no Kronecker structure to preserve there, unlike the exact
-        ``*`` / ``t3_mult`` (``docs/t3m_methods.md``).
-        It closes its operands with ones (:doc:`/boundary_legs`); to close with other vectors, use
+        ``atol`` (per-step relative/absolute tolerances). With no truncation asked, every method returns the
+        exact product, as ``*`` does, its boundary TT bonds multiplied like the others. With any truncation
+        asked, every method first closes both operands' boundary legs with ones (:doc:`/boundary_legs`), so
+        the result has ``r0 = rd = 1`` even if the operands did not: a truncating product has no Kronecker
+        structure to preserve there (``docs/t3m_methods.md``). To close with other vectors, use
         ``x.squash_tails(a, b).t3m(y.squash_tails(a2, b2))``.
 
         ``oversample`` (``method='swap'`` only, ``>= 1``, default ``1`` = off): relaxes the
@@ -2436,6 +2488,34 @@ class TuckerTensorTrain(common.ExplicitEquality):
         """
         return self * (-1.0)
 
+    @overload
+    def __sub__(
+            self,
+            other: Annotated[
+                'TuckerTensorTrain',
+                Spec(name='tucker_cores', len='d', elm_shape='C+(n_other[i], N[i])'),
+                Spec(name='tt_cores',     len='d', elm_shape='C+(r_other[i], n_other[i], r_other[i+1])')
+            ],
+    ) -> Annotated[
+        'TuckerTensorTrain',
+        Spec(name='tucker_cores', len='d', elm_shape='C+(n[i]+n_other[i], N[i])'),
+        Spec(name='tt_cores',     len='d', elm_shape='C+(r[i]+r_other[i], n[i]+n_other[i], r[i+1]+r_other[i+1])')
+    ]: ...
+    @overload
+    def __sub__(
+            self,
+            other: Annotated[Union[float, NDArray], Spec(shape='() | C')],
+    ) -> Annotated[
+        'TuckerTensorTrain',
+        Spec(name='tucker_cores', len='d', elm_shape='C+(n[i]+1, N[i])'),
+        Spec(name='tt_cores',     len='d', elm_shape='C+(r[i]+1, n[i]+1, r[i+1]+1)')
+    ]: ...
+    @overload
+    def __sub__(
+            self,
+            other: Annotated[NDArray, Spec(shape='C+(N[0],...,N[d-1])')],
+    ) -> Annotated[NDArray, Spec(shape='C+(N[0],...,N[d-1])')]: ...
+
     def __sub__(
             self,
             other: Union['TuckerTensorTrain', NDArray, float],
@@ -2446,7 +2526,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
             Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')
         ],
         Annotated[NDArray, Spec(shape='C+(N[0],...,N[d-1])')]
-    ]:  # m[i] = n[i] + other's n[i], q[i] = r[i] + other's r[i]; n[i] + 1 and r[i] + 1 for numbers
+    ]:  # m[i], q[i]: as the cases above say
         """Subtract Tucker tensor trains, ``result = self - other``, yielding a Tucker tensor train with summed ranks.
 
         Subtraction is defined with respect to the dense ``N0 x ... x N(d-1)`` tensor that
