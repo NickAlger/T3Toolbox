@@ -19,7 +19,9 @@ The maintainer is back; long test runs are free. In this order, each committed a
    microseconds, which is 20% of the eager uniform metric at small sizes and nothing under `jit`; a `Spec` on the array fields of `LiftFactors` and
    `SharedFrameData` was not tried. (`B5_BRIEF.md`, its last section on `LiftFactors` and `SharedFrameData` included; "Uniform objects, from B5a" in
    `ANNOTATED_DESIGN.md`). **Uniform objects stay spelled out in the backend** (his answer, 2026-12-18: "This is helpful to me").
-3. **B6** to **B8** (`PLAN.md`), each with a brief.
+3. **`OVERLOADS_BRIEF.md`**: `+`, `-`, `*` state their ranks, one `typing.overload` stub for each kind of operand (his go-ahead, 2026-12-18). After
+   `uniform_padded_frames.py`, before or after B5c, since it touches the test tools.
+4. **B6** to **B8** (`PLAN.md`), each with a brief. He said on 2026-12-18 that numerical code need not match earlier results bit for bit.
 
 Settled on 2026-12-18 (OUTCOMES, last section): masks are numpy arrays outside `jit` too (strict again). Not yet heard: his reading of
 `checkin4_2026-12-16.html` beyond what he answered on the 16th.
