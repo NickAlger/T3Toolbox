@@ -38,3 +38,9 @@ The contract is held by the suite's test mode, on CI; a user's call does not che
 **A gap to close first**: a return whose sizes the arguments do not determine is recorded as "not checkable" and is not a finding, so a claim
 can go untested without anyone seeing it (it happened with the sum in `T3Weights.concatenate`). Where a return writes a sum, or a class, not
 being checkable should be a finding. And try each new kind of claim once with a false one, on a test that calls the function.
+
+**Added 2026-12-18.** The frontend's `squash_tails` methods state their return (the maintainer asked): the ranks are the same but for a squashed
+end, which becomes 1; the backend's `t3_squash_tails` is the model (new letters `q`, the condition as a trailing comment). Scratch files go in
+`/media/nick/Expansion/t3toolbox_work/returns` (the laptop's scratch folder is cleared at a reboot). The files in scope: `tucker_tensor_train.py`,
+`tangent_vectors.py`, `corewise_vectors.py`, `manifold.py`, `uniform_tucker_tensor_train.py`. The uniform tangents and frames wait for B5c.
+
