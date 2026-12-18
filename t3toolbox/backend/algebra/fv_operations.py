@@ -955,7 +955,7 @@ def fv_center_factors(
             Annotated[RaggedOrUniform, Spec(name='Hc', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
         ],
 ) -> Tuple[
-    Annotated[Tuple[NDArray, ...], Spec(name='S^T', len='d',   elm_shape='C+(nU[i], nD[i])')],     # the Tucker factors
+    Annotated[Tuple[NDArray, ...], Spec(name='S^T', len='d',   elm_shape='C+(nU[i], nD[i])')],      # the Tucker factors
     Annotated[Tuple[NDArray, ...], Spec(name='T',   len='d-1', elm_shape='C+(rL[i+1], rR[i+1])')],  # the bond factors
 ]:
     '''The Tucker factors ``S_i^T = <U_i, Hc_i>`` and the bond factors ``T_i = <L_i, Hc_i>`` of a point at its
