@@ -38,6 +38,11 @@ The ten questions of `SEGMENTS_AND_ENVIRONMENTS.md`, section 4. Two of them are 
   boundaries are the weird case, and ones are the common case, so we need to keep ones as the default". Left for this
   arc. One idea, not decided: a word for each named environment, `'ones'` and `'open'`, and no `None`, which in Python
   usually reads as "nothing given".
+- **`t3m` closes its operands' boundary legs with ones whenever a truncation is asked for, and not otherwise** (found 2026-12-18; the
+  maintainer: "Leave the t3m boundary issue for graded boundary messages"). For TT ranks `(2,2,3,3)` and `(3,2,2,2)`, `x.t3m(y)` has TT ranks
+  `(6,4,6,6)`, the exact product, and `x.t3m(y, max_tt_ranks=50)` has `(1,4,4,1)`, in all three methods. It is documented, and it is a
+  leg closed inside a function, on a condition the caller may not think of as changing the object. To settle: whether a truncating
+  product takes boundary arguments like the other functions, keeps the legs open, or raises on a wide leg closed by default.
 - **A second look at the boundary calls made in the redesign** (2026-12-13: they stand, and are worth revisiting
   here). They are listed in item 9 of that section.
 

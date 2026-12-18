@@ -562,3 +562,4 @@ will pause."** (2026-12-16; done.)
 - **Bitwise equivalence is not required of numerical code**: "Small differences due to floating point rounding are acceptable as long as the new
   algorithm remains roughly as numerically stable as the old one." (For a change that only moves types into annotations nothing should move at all,
   so comparing bits is still the cheap check there; for a change of an algorithm or a form, compare to rounding and look at stability.)
+- **`t3m` and the boundary legs**: "Leave the t3m boundary issue for graded boundary messages." Noted in `dev/graded_boundary_messages/README.md`.
