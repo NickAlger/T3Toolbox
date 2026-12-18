@@ -1307,3 +1307,55 @@ class TestCoordinatesSumStack(unittest.TestCase):
                                                & masks[3][..., None, None, :])))
                 self.assertFalse(np.any(Vs * ~masks[1][..., :, None]))
 
+
+
+class TestTheClassesParseTheirParts(unittest.TestCase):
+    """A uniform frame, base point or tangent whose parts do not fit together is refused when it is made, by name."""
+
+    def setUp(self):
+        np.random.seed(0)
+        x = ut3.UniformTuckerTensorTrain.randn((5, 6, 7), np.array([[2, 3], [3, 2], [2, 2]]),
+                                               np.array([[1, 1], [2, 3], [2, 1], [1, 1]]), stack_shape=(2,))
+        self.p = ubv.ut3_orthogonal_representations(x)
+        self.frame = self.p.frame
+        self.v = t3m.MANIFOLD.randn(self.frame, (4,))
+
+    def test_a_frame(self):
+        D, U, L, R = self.frame.supercores
+        shape, masks = self.frame.shape, self.frame.masks
+        integer = ubv.UT3FrameMasks(*(m.astype(int) for m in masks.data))
+        for name, parts, refusal in (
+                ('integer masks', (D, U, L, R, shape, integer), (ValueError, 'masks.down_mask must have a bool dtype')),
+                ('masks as a tuple', (D, U, L, R, shape, masks.data), (TypeError, 'masks must be a UT3FrameMasks')),
+                ('a store of another width', (D, U[..., :-1, :], L, R, shape, masks), (ValueError, 'padded width of nU')),
+                ('a store of another stack', (D, U, np.stack([L, L], axis=1), R, shape, masks), (ValueError, 'axes of C')),
+                ('a mode size beyond N', (D, U, L, R, shape[:-1] + (self.frame.N + 1,), masks), (ValueError, 'padded')),
+                ('one mode size short', (D, U, L, R, shape[:-1], masks), (ValueError, 'disagree on d'))):
+            with self.subTest(name), self.assertRaisesRegex(*refusal):
+                ubv.UT3Frame(*parts)
+
+    def test_coordinates_and_centers(self):
+        V, H = self.v.coordinates
+        for name, make, refusal in (
+                ('a ragged frame', lambda: ubv.UT3Tangent(self.frame.to_t3frame()[0], (V, H)), (TypeError, 'frame must be a UT3Frame')),
+                ('V of another width', lambda: ubv.UT3Tangent(self.frame, (V[..., :-1], H)), (ValueError, 'padded width of N')),
+                ('H of another width', lambda: ubv.UT3Tangent(self.frame, (V, H[..., :-1, :])), (ValueError, 'padded width of nD')),
+                ('another frame stack', lambda: ubv.UT3Tangent(self.frame, (V[:, :, :1], H[:, :, :1])), (ValueError, 'disagree on C')),
+                ('lists of slices', lambda: ubv.UT3Cotangent(self.frame, (list(V), list(H))), (TypeError, 'must be one array')),
+                ('centers with a stack K', lambda: ubv.UT3BasePoint(self.frame, (V, H)), (ValueError, 'axes of C'))):
+            with self.subTest(name), self.assertRaisesRegex(*refusal):
+                make()
+        self.assertEqual(ubv.UT3Tangent(self.frame, [V, H]).tangent_stack_shape, (4,))   # a list of the two supercores
+
+    def test_two_tangents_with_other_stacks(self):
+        with self.assertRaisesRegex(ValueError, 'disagree on K'):
+            self.v + ubv.UT3Tangent.zeros(self.frame, (3,))
+
+    def test_the_backend_refuses_a_tensor_of_other_mode_sizes(self):
+        import t3toolbox.backend.algebra.utv_operations as utv_operations
+        z = self.v.to_ut3()
+        tk, tt, shape, masks = z.data
+        with self.assertRaisesRegex(ValueError, r'x_data.shape and frame_data.shape disagree on N\[2\]'):
+            utv_operations.utv_project_ut3_onto_tangent_space(self.frame.data, (tk, tt, shape[:-1] + (shape[-1] - 1,), masks))
+        V, H = utv_operations.utv_project_ut3_onto_tangent_space(self.frame.data, z.data)
+        self.assertEqual(V.shape, self.v.coordinates[0].shape)

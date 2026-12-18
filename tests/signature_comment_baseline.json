@@ -8,7 +8,7 @@
  "t3toolbox/backend/algebra/ut3_conversions.py": 2,
  "t3toolbox/backend/algebra/ut3_operations.py": 1,
  "t3toolbox/backend/algebra/ut3_orthogonalization.py": 7,
- "t3toolbox/backend/algebra/utv_operations.py": 53,
+ "t3toolbox/backend/algebra/utv_operations.py": 6,
  "t3toolbox/backend/base/contractions.py": 8,
  "t3toolbox/backend/base/corewise.py": 4,
  "t3toolbox/backend/base/linalg.py": 7,
@@ -35,6 +35,6 @@
  "t3toolbox/optimizers.py": 4,
  "t3toolbox/tangent_vectors.py": 6,
  "t3toolbox/tucker_tensor_train.py": 3,
- "t3toolbox/uniform_tangent_vectors.py": 52,
+ "t3toolbox/uniform_tangent_vectors.py": 6,
  "t3toolbox/uniform_tucker_tensor_train.py": 21
 }

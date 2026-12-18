@@ -22,7 +22,9 @@ The maintainer is back; long test runs are free. In this order, each committed a
 3. **The overload cases are done** (`OVERLOADS_BRIEF.md`; 2026-12-18): `+`, `-`, `*` state their ranks by case, test mode picks the case a call
    fits, the docs page shows the cases as written. `match_types` does not read overloads (it would need Python 3.11). Put to the maintainer:
    `t3m` closes its operands' boundary legs with ones whenever a truncation is asked for, and not otherwise.
-   **Now: B5c** (uniform tangent functions and the uniform frontend classes), the last part of B5.
+   **B5c, first half, is done** (2026-12-18): `utv_operations.py` and `uniform_tangent_vectors.py`; no parser change; `fv_require_legs_open_or_size_one`
+   is gone. **Now: its second half**, the uniform corewise classes and the uniform branches of `manifold.py` (five keys of `manifold.py` sit on test
+   mode's list until then; the first half's report lists what the second needs).
 4. **B6** to **B8** (`PLAN.md`), each with a brief. He said on 2026-12-18 that numerical code need not match earlier results bit for bit.
 
 Settled on 2026-12-18 (OUTCOMES, last section): masks are numpy arrays outside `jit` too (strict again). Not yet heard: his reading of

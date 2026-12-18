@@ -164,7 +164,7 @@ def space_problems(space: str, leaves: typ.List[_Leaf]) -> typ.List[str]:
                 out.append('%s: not per mode' % space)
             elif not _is(_last_axis(terms), ('N',), old):
                 out.append('%s: the last axis is %s, not (N[i],)' % (space, _text(_last_axis(terms))))
-        if 'X' in factors or 'X*' in factors:
+        if ('X' in factors or 'X*' in factors) and 'bool' not in lf.tags:   # a mask of an object is not in its space
             which = None if lf.parts != 2 else ('Tucker', 'TT')[lf.part]
             problem = _block_problem(terms, old, which)
             if problem:

@@ -33,7 +33,6 @@ __all__ = [
     'fv_coordinates_zeros',
     'fv_coordinates_randn',
     'fv_coordinates_unit',
-    'fv_require_legs_open_or_size_one',
     'fv_frame_reverse',
     'fv_squash_tails',
     'fv_segment',
@@ -212,42 +211,6 @@ _METRIC_BOUNDARY_NOTE = ('The coordinate metric and the gauge need each boundary
 _METRIC_NEEDS_OPEN_LEG = ("{side}_boundary='ones' closes it with ones, a change of frame, which the coordinate metric and "
                           "the gauge cannot see through. Pass {side}_boundary=None for the metric of the tensor with that "
                           "leg open, or close the point first: " + _CLOSE_THE_POINT_FIRST)
-
-
-def fv_require_legs_open_or_size_one(
-        frame:           Tuple,  # ragged (D, U, L, R), or uniform frame .data
-        left_boundary:   Union[NDArray, None, Literal['ones']],
-        right_boundary:  Union[NDArray, None, Literal['ones']],
-        who:             str,    # the caller, for the message
-) -> None:
-    """Raise ``ValueError`` unless each boundary leg of the frame's tensors is open (``None``), or has size 1 and is
-    closed with ``'ones'``.
-
-    The coordinate metric and the gauge are those of the tensors with their boundary legs open; closing a leg wider
-    than 1 with a vector is a change of frame, which they cannot see through. An array closes the leg with a vector,
-    so it raises at any size. The legs are ``rL[0]`` and ``rR[d]``; on a uniform frame (``.data`` of six members) a
-    leg's size is its largest number of real slots over the stack. Structural: it runs in every mode and under
-    ``jit``. See :doc:`/boundary_legs`.
-    """
-    if len(frame) == 6:                                               # uniform: (D, U, L, R, shape, masks), HOST masks
-        left_size = int(np.max(np.asarray(frame[5][2])[0].sum(axis=-1), initial=0))
-        right_size = int(np.max(np.asarray(frame[5][3])[-1].sum(axis=-1), initial=0))
-    else:
-        left_size, right_size = int(frame[2][0].shape[-3]), int(frame[3][-1].shape[-1])
-    for side, boundary, size in (('left', left_boundary, left_size), ('right', right_boundary, right_size)):
-        if tt_operations.tt_boundary_is_open(boundary):
-            continue
-        if not isinstance(boundary, str):
-            raise ValueError(
-                '%s takes no closing vector (%s_boundary is an array): the coordinate metric and the gauge need each '
-                'boundary leg open or of size 1, and closing a leg is a change of frame. Close the point first: %s'
-                % (who, side, _CLOSE_THE_POINT_FIRST))
-        if size > 1:
-            raise ValueError(
-                "%s: the %s boundary leg has size %d, and %s_boundary='ones' would close it with ones, which the "
-                'coordinate metric and the gauge cannot see through. Pass %s_boundary=None for the metric of the '
-                'tensor with that leg open, or close the point first: %s'
-                % (who, side, size, side, side, _CLOSE_THE_POINT_FIRST))
 
 
 def fv_frame_reverse(

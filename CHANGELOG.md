@@ -104,7 +104,7 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 - **The frame and coordinates functions of the backend parse their arguments; one term of a stack of tangents is
   a T3 on the tangents' stack.** The public functions of `backend/algebra/fv_operations.py` (all but
-  `fv_require_legs_open_or_size_one`, kept for the uniform layer), `fv_conversions.py` and the `fv_*` functions of
+  `fv_require_legs_open_or_size_one`, since removed), `fv_conversions.py` and the `fv_*` functions of
   `sharing.py` now read their arguments with `match_types` and refuse a wrong one with an error that names the
   function and the argument; a tangent's coordinates whose stack does not end in the frame's stack `C` are refused
   with both stacks shown (`fv_to_t3: coordinates.V[0] and frame.down[0] disagree on C.`), and a frame and
@@ -231,6 +231,19 @@ All notable changes to T3Toolbox are documented here. The format follows
   `utv_align_padded_frame`, `ufv_compact_frame` and `ufv_aligned_padded_frame` (`backend/algebra/uniform_padded_frames.py`) read
   their frames, centers, coordinates and ranks with `match_types`. The numbers are unchanged. Newly refused: masks that are not
   boolean numpy arrays; a supercore with another number of modes than the frame's (numpy broadcast it); widths given as floats.
+- **The uniform frames and tangents parse their arguments.** `UT3Frame`, `UT3BasePoint`, `UT3Tangent`, `UT3Cotangent` and
+  `UT3FrameWeights` (`uniform_tangent_vectors.py`) state their types on their fields, and their methods, with the functions of
+  `backend/algebra/utv_operations.py` (all but the stacking functions and `utv_concatenate`), read their arguments with
+  `match_types` and refuse a wrong one by name; a method that returns an object with other ranks says them in its signature.
+  The numbers are unchanged, in the padding too. A misfit at construction is the parser's message, naming the two parts that
+  disagree, where `UT3Frame` printed a table of all its shapes. Newly refused: masks of a frame that are not boolean (integer
+  masks made a frame); coordinates given as two lists of slices in place of two supercores; in the backend, a frame or
+  coordinates whose supercores and masks differ in their stacks, numbers of modes or padded widths, and a tensor to project
+  whose mode sizes are not the frame's. A closing vector given to a function of the metric or the gauge (`gauged`,
+  `gauge_residual`, `normalized`, `allclose`, `pair`, the rank functions of a frame, and the geometries on the uniform
+  layer) is a `TypeError`, as on the ragged layer (it was a `ValueError`). `fv_require_legs_open_or_size_one`
+  (`backend/algebra/fv_operations.py`) is removed: each function checks its legs with `tt_operations.require_open_or_size_one`,
+  on the uniform layer with a leg's largest number of real slots over the stack.
 - **`+`, `-` and `*` on a `TuckerTensorTrain` state their ranks**, in one `typing.overload` case for each kind of operand (a T3: the ranks
   add, or multiply, at the boundary bonds too; a number: each rank grows by one, or stays; a dense tensor: a dense array). The API pages
   show the cases as written. `t3m`'s docstring said that its result always has boundary ranks 1: that holds when a truncation is asked

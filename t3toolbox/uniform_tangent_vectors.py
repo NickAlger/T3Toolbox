@@ -12,7 +12,7 @@ are those of :py:mod:`t3toolbox.manifold`, which serve both layers.
 import math
 import numbers
 import numpy as np
-import typing as typ
+from typing import Annotated, Any, Callable, Collection, Dict, List, Literal, Optional, Sequence, Tuple, Union
 import t3toolbox.safety as safety_mod
 import functools as ft
 from dataclasses import dataclass
@@ -24,7 +24,8 @@ import t3toolbox.backend.base.corewise as cw
 import t3toolbox.backend.algebra.ranks as ranks
 import t3toolbox.backend.algebra.stacking as stacking
 import t3toolbox.backend.algebra.ufv_operations as ufv_operations
-import t3toolbox.backend.algebra.fv_operations as fv_operations
+import t3toolbox.backend.algebra.tt_operations as tt_operations
+import t3toolbox.backend.algebra.tv_operations as tv_operations
 import t3toolbox.backend.algebra.ufv_masking as masking
 import t3toolbox.backend.algebra.uniform_padded_frames as uniform_padded_frames
 import t3toolbox.backend.algebra.utv_operations as utv_operations
@@ -35,6 +36,7 @@ from t3toolbox.backend.algebra.padded_frames import (ALIGN_OVERSAMPLING, ALIGN_O
                                              ALIGN_TOL, ALIGN_ALTERNATE)
 import t3toolbox.backend.base.common as common
 from t3toolbox.backend.base.common import *
+from t3toolbox.backend.base.type_patterns import Spec, TypeMatch, match_types
 
 
 __all__ = [
@@ -61,10 +63,10 @@ class UT3FrameMasks(common.ValueHashedMasks):
     ``docs/contributor/uniform_pytree_composition.md``. (The physical ``shape`` is a separate static int tuple on
     :py:class:`UT3Frame` -- not a mask, and value-hashable.)
     """
-    down_mask:        NDArray  # dtype=bool, (d,)  +stack_shape+(nD,)
-    up_mask:          NDArray  # dtype=bool, (d,)  +stack_shape+(nU,)
-    frame_left_mask:  NDArray  # dtype=bool, (d+1,)+stack_shape+(rL,)
-    frame_right_mask: NDArray  # dtype=bool, (d+1,)+stack_shape+(rR,)
+    down_mask:         Annotated[NDArray, Spec(tags='HOST bool', len='d',   elm_shape='C+(nD[i],)')]
+    up_mask:           Annotated[NDArray, Spec(tags='HOST bool', len='d',   elm_shape='C+(nU[i],)')]
+    frame_left_mask:   Annotated[NDArray, Spec(tags='HOST bool', len='d+1', elm_shape='C+(rL[i],)')]
+    frame_right_mask:  Annotated[NDArray, Spec(tags='HOST bool', len='d+1', elm_shape='C+(rR[i],)')]
 
     def __post_init__(self):
         # Defensive READ-ONLY copies: the value key is cached on this frozen holder, so an aliased
@@ -75,13 +77,33 @@ class UT3FrameMasks(common.ValueHashedMasks):
             object.__setattr__(self, _f, _m)
 
     @property
-    def data(self) -> typ.Tuple[NDArray, NDArray, NDArray, NDArray]:
+    def data(self) -> Tuple[
+        Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='C+(nD[i],)')],
+        Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='C+(nU[i],)')],
+        Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(rL[i],)')],
+        Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(rR[i],)')],
+    ]:
         """The four raw rank-mask arrays, ``(down_mask, up_mask, frame_left_mask, frame_right_mask)``."""
         return self.down_mask, self.up_mask, self.frame_left_mask, self.frame_right_mask
 
 
 def _frame_of(
-        frame_data:  typ.Tuple,   # uniform frame .data (any mask pattern)
+        frame_data: Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(nD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='C+(nD[i],)')],
+                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='C+(nU[i],)')],
+                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(rL[i],)')],
+                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(rR[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
 ) -> 'UT3Frame':
     """A uniform frame object from its data."""
     D, U, L, R, shape, masks = frame_data
@@ -89,12 +111,12 @@ def _frame_of(
 
 
 def _supercores_allclose(
-        a:        typ.Tuple[NDArray, ...],   # supercores, each (d,)+stack+core, the padding zeroed
-        b:        typ.Tuple[NDArray, ...],   # the same shapes
+        a:        Tuple[NDArray, ...],  # supercores, each (d,)+stack+core, the padding zeroed
+        b:        Tuple[NDArray, ...],  # the same shapes
         n_stack:  int,
-        rtol:     typ.Optional[float],
-        atol:     typ.Optional[float],
-) -> NDArray:                                # bool, shape=the stack
+        rtol:     Optional[float],
+        atol:     Optional[float],
+) -> NDArray:                           # bool, shape=the stack
     """Norm-based closeness of two tuples of masked supercores, per stack element."""
     if rtol is None:
         rtol = safety_mod.comparison_rtol(a + b)
@@ -152,22 +174,30 @@ class UT3Frame(common.ExplicitEquality):
     >>> print(frame.coordinate_shapes, bool(frame.is_orthogonal()))         # the padded slots (V, H)
     ((3, 4, 12), (3, 2, 4, 2)) True
     """
-    down_tucker_supercore:  NDArray              # shape=(d,)+C+(nD, N)
-    up_tt_supercore:        NDArray              # shape=(d,)+C+(rL, nU, rR)
-    left_tt_supercore:      NDArray              # shape=(d,)+C+(rL, nD, rL)
-    right_tt_supercore:     NDArray              # shape=(d,)+C+(rR, nD, rR)
-    shape:                  typ.Tuple[int, ...]  # len=d; (N0,...,N(d-1)) real mode dims, shared across the stack
-    masks:                  UT3FrameMasks        # static rank structure (the four edge masks)
+    down_tucker_supercore:  Annotated[NDArray, Spec(len='d', elm_shape='C+(nD[i], N[i])')]
+    up_tt_supercore:        Annotated[NDArray, Spec(len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')]
+    left_tt_supercore:      Annotated[NDArray, Spec(len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')]
+    right_tt_supercore:     Annotated[NDArray, Spec(len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')]
+    shape:                  Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')]  # the real mode sizes, for all the stack
+    masks:                  UT3FrameMasks                                                # static rank structure: four masks
 
     @ft.cached_property
-    def data(self) -> typ.Tuple[
-        NDArray,                                   # down_tucker_supercore
-        NDArray,                                   # up_tt_supercore
-        NDArray,                                   # left_tt_supercore
-        NDArray,                                   # right_tt_supercore
-        typ.Tuple[int, ...],                       # shape
-        typ.Tuple[NDArray, NDArray, NDArray, NDArray],  # (down_mask, up_mask, frame_left_mask, frame_right_mask)
-    ]:
+    def data(self) -> Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(nD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='C+(nD[i],)')],
+                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='C+(nU[i],)')],
+                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(rL[i],)')],
+                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(rR[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ]:
         return (
             self.down_tucker_supercore, self.up_tt_supercore,
             self.left_tt_supercore, self.right_tt_supercore,
@@ -199,54 +229,48 @@ class UT3Frame(common.ExplicitEquality):
         return self.right_tt_supercore.shape[-1]
 
     @ft.cached_property
-    def stack_shape(self) -> typ.Tuple[int,...]:   # C
+    def stack_shape(self) -> Annotated[Tuple[int, ...], Spec(value='C')]:
         """The frame stack ``C``: a batch of frames, on every supercore after the site axis."""
         return self.down_tucker_supercore.shape[1:-2]
 
     @ft.cached_property
-    def uniform_structure(self) -> typ.Tuple[
-        int, # d
-        int, # N
-        int, # nD
-        int, # nU
-        int, # rL
-        int, # rR
-        typ.Tuple[int,...], # stack_shape
-    ]:
+    def uniform_structure(self) -> Tuple[
+        int, int, int, int, int, int, Annotated[Tuple[int, ...], Spec(name='stack_shape', value='C')]
+    ]:  # d and the padded widths N, nD, nU, rL, rR, then the stack
         return self.d, self.N, self.nD, self.nU, self.rL, self.rR, self.stack_shape
 
     @ft.cached_property
-    def coordinate_shapes(self) -> typ.Tuple[
-        typ.Tuple[int,...], # the Tucker slots' supercore: (d, nU, N)
-        typ.Tuple[int,...], # the TT slots' supercore:     (d, rL, nD, rR)
+    def coordinate_shapes(self) -> Tuple[
+        Tuple[int, int, int],       # the Tucker slots' supercore: d, then the padded widths nU and N
+        Tuple[int, int, int, int],  # the TT slots' supercore:     d, then the padded widths rL, nD and rR
     ]:
         """The padded shapes of the coordinate supercores ``(V, H)`` at this frame, without the stack."""
         return (self.d, self.nU, self.N), (self.d, self.rL, self.nD, self.rR)
 
     @ft.cached_property
-    def down_ranks(self) -> NDArray:   # int, shape=(d,)+C
+    def down_ranks(self) -> Annotated[NDArray, Spec(tags='HOST int', len='d', elm_shape='C')]:
         return self.masks.down_mask.sum(axis=-1)
 
     @ft.cached_property
-    def up_ranks(self) -> NDArray:     # int, shape=(d,)+C
+    def up_ranks(self) -> Annotated[NDArray, Spec(tags='HOST int', len='d', elm_shape='C')]:
         return self.masks.up_mask.sum(axis=-1)
 
     @ft.cached_property
-    def left_ranks(self) -> NDArray:   # int, shape=(d+1,)+C
+    def left_ranks(self) -> Annotated[NDArray, Spec(tags='HOST int', len='d+1', elm_shape='C')]:
         return self.masks.frame_left_mask.sum(axis=-1)
 
     @ft.cached_property
-    def right_ranks(self) -> NDArray:  # int, shape=(d+1,)+C
+    def right_ranks(self) -> Annotated[NDArray, Spec(tags='HOST int', len='d+1', elm_shape='C')]:
         return self.masks.frame_right_mask.sum(axis=-1)
 
     @ft.cached_property
-    def structure(self) -> typ.Tuple[
-        typ.Tuple[int, ...], # shape
-        NDArray, # down_ranks
-        NDArray,  # up_ranks
-        NDArray, # left_ranks
-        NDArray, # right_ranks
-        typ.Tuple[int,...], # stack_shape
+    def structure(self) -> Tuple[
+        Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+        Annotated[NDArray, Spec(name='down_ranks',  tags='HOST int', len='d',   elm_shape='C')],
+        Annotated[NDArray, Spec(name='up_ranks',    tags='HOST int', len='d',   elm_shape='C')],
+        Annotated[NDArray, Spec(name='left_ranks',  tags='HOST int', len='d+1', elm_shape='C')],
+        Annotated[NDArray, Spec(name='right_ranks', tags='HOST int', len='d+1', elm_shape='C')],
+        Annotated[Tuple[int, ...], Spec(name='stack_shape', value='C')],
     ]:
         return (
             self.shape, self.down_ranks, self.up_ranks,
@@ -274,13 +298,13 @@ class UT3Frame(common.ExplicitEquality):
 
     # ------------------------------------------------------------- validity checkers (per stack element)
     @ft.cached_property
-    def orthogonality_residual(self) -> NDArray:  # shape=C
+    def orthogonality_residual(self) -> Annotated[NDArray, Spec(shape='C')]:
         """The largest deviation of the real entries from orthonormal, per stack element (cached): the ragged
         :py:attr:`~t3toolbox.tangent_vectors.T3Frame.orthogonality_residual`, element by element
         (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_frame_orthogonality_residual`)."""
         return ufv_operations.ufv_frame_orthogonality_residual(self.data)
 
-    def is_orthogonal(self, atol: float = 1e-9) -> NDArray:  # bool, shape=C
+    def is_orthogonal(self, atol: float = 1e-9) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
         """True, per stack element, where the frame is orthonormal to within ``atol``: the checks of
         :py:meth:`T3Frame.is_orthogonal <t3toolbox.tangent_vectors.T3Frame.is_orthogonal>`, on the real
         entries. Reduce with ``.all()`` for one verdict."""
@@ -288,26 +312,31 @@ class UT3Frame(common.ExplicitEquality):
 
     def minimal_ranks(
             self,
-            left_boundary:   typ.Union[None, typ.Literal['ones']] = 'ones',
-            right_boundary:  typ.Union[None, typ.Literal['ones']] = 'ones',
-    ):                                                                      # (min_tucker (d,)+C, min_tt (d+1,)+C), host int
+            left_boundary:   Union[None, Literal['ones']] = 'ones',
+            right_boundary:  Union[None, Literal['ones']] = 'ones',
+    ) -> Tuple[
+        Annotated[NDArray, Spec(name='tucker ranks', tags='HOST int', len='d',   elm_shape='C')],
+        Annotated[NDArray, Spec(name='tt ranks',     tags='HOST int', len='d+1', elm_shape='C')],
+    ]:
         """Structural minimal ranks ``(min_tucker_ranks, min_tt_ranks)`` for this frame's shape and ranks, per stack
         element (the ranks may vary across the stack). Host integers. The boundary arguments are those of
         :py:meth:`T3Frame.minimal_ranks <t3toolbox.tangent_vectors.T3Frame.minimal_ranks>`."""
-        fv_operations.fv_require_legs_open_or_size_one(self.data, left_boundary, right_boundary,
-                                                       'UT3Frame.minimal_ranks')
+        s = match_types(UT3Frame.minimal_ranks, locals())
+        _require_legs_open_or_size_one('UT3Frame.minimal_ranks', s, self)
         return ranks.compute_minimal_ranks(self.shape, self.down_ranks, bvf._tensor_tt_ranks(self),
                                            left_boundary=left_boundary, right_boundary=right_boundary)
 
     def has_minimal_ranks(
             self,
-            left_boundary:   typ.Union[None, typ.Literal['ones']] = 'ones',
-            right_boundary:  typ.Union[None, typ.Literal['ones']] = 'ones',
-    ) -> NDArray:                                                           # bool, shape=C
+            left_boundary:   Union[None, Literal['ones']] = 'ones',
+            right_boundary:  Union[None, Literal['ones']] = 'ones',
+    ) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
         """True, per stack element, if the frame's ranks are structurally minimal: ``left == right`` (not compared at
         an open boundary bond), ``down == up``, and those ranks minimal for the shape (:py:meth:`minimal_ranks`,
         with the boundary arguments). Integer arithmetic on the masks; minimal rank is a precondition of no
         operation."""
+        s = match_types(UT3Frame.has_minimal_ranks, locals())
+        _require_legs_open_or_size_one('UT3Frame.has_minimal_ranks', s, self)
         down, up = np.asarray(self.down_ranks), np.asarray(self.up_ranks)        # (d,)+stack
         left, right = np.asarray(self.left_ranks), np.asarray(self.right_ranks)  # (d+1,)+stack
         mn_tk, mn_tt = self.minimal_ranks(left_boundary, right_boundary)
@@ -320,26 +349,28 @@ class UT3Frame(common.ExplicitEquality):
     def has_numerically_minimal_ranks(
             self,
             atol:            float = 1e-9,
-            left_boundary:   typ.Union[None, typ.Literal['ones']] = 'ones',
-            right_boundary:  typ.Union[None, typ.Literal['ones']] = 'ones',
-    ) -> NDArray:                                                           # bool, shape=C
+            left_boundary:   Union[None, Literal['ones']] = 'ones',
+            right_boundary:  Union[None, Literal['ones']] = 'ones',
+    ) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
         """True, per stack element, if the frame is orthonormal and its ranks are structurally minimal
         (``is_orthogonal(atol) & has_minimal_ranks(...)``: orthonormal cores have full rank, so no SVD is
         needed)."""
+        s = match_types(UT3Frame.has_numerically_minimal_ranks, locals())
+        _require_legs_open_or_size_one('UT3Frame.has_numerically_minimal_ranks', s, self)
         return self.is_orthogonal(atol=atol) & self.has_minimal_ranks(left_boundary, right_boundary)
 
     def tangent_space_dimension(
             self,
-            left_boundary:   typ.Union[None, typ.Literal['ones']] = 'ones',
-            right_boundary:  typ.Union[None, typ.Literal['ones']] = 'ones',
-    ):                                                                      # int (C = ()) or an int array of shape C
+            left_boundary:   Union[None, Literal['ones']] = 'ones',
+            right_boundary:  Union[None, Literal['ones']] = 'ones',
+    ) -> Union[int, Annotated[NDArray, Spec(tags='HOST int', shape='C')]]:  # an int where C = ()
         """The dimension of the tangent space at this frame, per stack element: that of the manifold of Tucker
         tensor trains of the frame's shape and ranks, after their reduction to minimal ranks
         (:py:func:`~t3toolbox.backend.algebra.ranks.compute_manifold_dim`). Host integers. The boundary arguments are
         those of :py:meth:`T3Frame.tangent_space_dimension
         <t3toolbox.tangent_vectors.T3Frame.tangent_space_dimension>`."""
-        fv_operations.fv_require_legs_open_or_size_one(self.data, left_boundary, right_boundary,
-                                                       'UT3Frame.tangent_space_dimension')
+        s = match_types(UT3Frame.tangent_space_dimension, locals())
+        _require_legs_open_or_size_one('UT3Frame.tangent_space_dimension', s, self)
         down = np.asarray(self.down_ranks)    # (d,)   + C
         left = bvf._tensor_tt_ranks(self)     # (d+1,) + C: the tensors' TT ranks
 
@@ -358,11 +389,11 @@ class UT3Frame(common.ExplicitEquality):
 
     def allclose(
             self,
-            other: 'UT3Frame',
+            other: 'UT3Frame',  # of the same padded widths and masks
 
-            rtol:  typ.Optional[float] = None,  # None: the jax-aware default (safety.comparison_rtol)
-            atol:  typ.Optional[float] = None,  # None: 0.0
-    ) -> NDArray:  # bool, shape=C
+            rtol:  Optional[float] = None,  # None: the jax-aware default (safety.comparison_rtol)
+            atol:  Optional[float] = None,  # None: 0.0
+    ) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
         """True, per stack element, where the two frames have numerically equal cores: their real entries, with
         ``||self - other|| <= atol + rtol * max(||self||, ||other||)`` over the four stores. The padding is not
         compared. Frames of other padded shapes, mode sizes or masks raise ``ValueError``. Whether two base points
@@ -380,6 +411,7 @@ class UT3Frame(common.ExplicitEquality):
         >>> print(f.allclose(f.copy()), f.allclose(ubv.ut3_orthogonal_representations(-x).frame))
         True False
         """
+        match_types(UT3Frame.allclose, locals())
         _require_same_frame_structure(self, other, 'UT3Frame.allclose')
         a = masking.ufv_apply_frame_masks(self.data)
         b = masking.ufv_apply_frame_masks(other.data)
@@ -388,17 +420,18 @@ class UT3Frame(common.ExplicitEquality):
     # ------------------------------------------------------------- ragged <-> uniform conversions
     @staticmethod
     def from_t3frame(
-            frame: bvf.T3Frame,
-            N:  typ.Optional[int] = None,   # padded mode dim   (default max(shape))
-            nD: typ.Optional[int] = None,   # padded down rank  (default max(down_ranks))
-            nU: typ.Optional[int] = None,   # padded up rank    (default max(up_ranks))
-            rL: typ.Optional[int] = None,   # padded left rank  (default max(left_ranks))
-            rR: typ.Optional[int] = None,   # padded right rank (default max(right_ranks))
+            frame:  bvf.T3Frame,
+            N:      Optional[int] = None,  # padded mode size  (default max(N[i]))
+            nD:     Optional[int] = None,  # padded down rank  (default max(nD[i]))
+            nU:     Optional[int] = None,  # padded up rank    (default max(nU[i]))
+            rL:     Optional[int] = None,  # padded left rank  (default max(rL[i]))
+            rR:     Optional[int] = None,  # padded right rank (default max(rR[i]))
     ) -> 'UT3Frame':
         """Pack a ragged :py:class:`~t3toolbox.tangent_vectors.T3Frame` into a uniform frame.
 
         A ragged frame's ranks are shared across its stack ``C``, so the masks are the same on every stack element.
         A padded size below the object's size raises ``ValueError``."""
+        match_types(UT3Frame.from_t3frame, locals())
         c_down, c_up, lc, rc, shape, masks = ufv_conversions.t3frame_to_ut3frame(
             frame.data, N=N, nD=nD, nU=nU, rL=rL, rR=rR)
         return UT3Frame(c_down, c_up, lc, rc, shape, UT3FrameMasks(*masks))
@@ -413,25 +446,61 @@ class UT3Frame(common.ExplicitEquality):
             ((None,) * self.d,) * 4,  # leaf_structure: 4 core-families, each a length-d tuple
         )
 
-    def reverse(self) -> 'UT3Frame':
+    def reverse(
+            self,
+    ) -> Annotated[
+        'UT3Frame',
+        Spec(name='down_tucker_supercore',  len='d', elm_shape='C+(mD[i], M[i])'),
+        Spec(name='up_tt_supercore',        len='d', elm_shape='C+(sL[i], mU[i], sR[i+1])'),
+        Spec(name='left_tt_supercore',      len='d', elm_shape='C+(sL[i], mD[i], sL[i+1])'),
+        Spec(name='right_tt_supercore',     len='d', elm_shape='C+(sR[i], mD[i], sR[i+1])'),
+        Spec(name='shape',                  value='(M[0],...,M[d-1])'),
+        Spec(name='masks.down_mask',        tags='HOST bool', len='d',   elm_shape='C+(mD[i],)'),
+        Spec(name='masks.up_mask',          tags='HOST bool', len='d',   elm_shape='C+(mU[i],)'),
+        Spec(name='masks.frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(sL[i],)'),
+        Spec(name='masks.frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(sR[i],)')
+    ]:  # M[i] = N[d-1-i], mD[i] = nD[d-1-i], mU[i] = nU[d-1-i], sL[i] = rR[d-i], sR[i] = rL[d-i]
         """The frame of the mode-reversed tensors: the stores reversed, left and right exchanged (masks too)."""
         return _frame_of(ufv_operations.ufv_frame_reverse(self.data))
 
     def squash_tails(
             self,
-            left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(k0,) or C+(k0,); k0 real slots
-            right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(kd,) or C+(kd,); kd real slots
-    ) -> 'UT3Frame':
+            left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],)')]] = 'ones',
+            right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],)')]] = 'ones',
+    ) -> Annotated[
+        'UT3Frame',
+        Spec(name='down_tucker_supercore',  len='d', elm_shape='C+(nD[i], N[i])'),
+        Spec(name='up_tt_supercore',        len='d', elm_shape='C+(sL[i], nU[i], sR[i+1])'),
+        Spec(name='left_tt_supercore',      len='d', elm_shape='C+(sL[i], nD[i], sL[i+1])'),
+        Spec(name='right_tt_supercore',     len='d', elm_shape='C+(sR[i], nD[i], sR[i+1])'),
+        Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+        Spec(name='masks.down_mask',        tags='HOST bool', len='d',   elm_shape='C+(nD[i],)'),
+        Spec(name='masks.up_mask',          tags='HOST bool', len='d',   elm_shape='C+(nU[i],)'),
+        Spec(name='masks.frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(sL[i],)'),
+        Spec(name='masks.frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(sR[i],)')
+    ]:  # sL, sR are rL, rR, but sL[0] = 1 at a closed left end (its one real slot slot 0), sR[d] likewise
         """The uniform twin of :py:meth:`T3Frame.squash_tails <t3toolbox.tangent_vectors.T3Frame.squash_tails>`.
         A closing vector has the leg's real length and closes its real slots in order, as for a uniform T3; a closed
         leg is left with one real slot, slot 0 (:doc:`/boundary_legs`)."""
+        match_types(UT3Frame.squash_tails, locals())
         return _frame_of(ufv_operations.ufv_squash_tails(self.data, left_boundary, right_boundary))
 
     def segment(
             self,
-            start:  typ.Optional[int] = None,   # Python slice start (None -> 0; negatives wrap)
-            stop:   typ.Optional[int] = None,   # Python slice stop  (None -> d; negatives wrap)
-    ) -> 'UT3Frame':
+            start:  Optional[int] = None,  # Python slice start (None -> 0; negatives wrap)
+            stop:   Optional[int] = None,  # Python slice stop  (None -> d; negatives wrap)
+    ) -> Annotated[
+        'UT3Frame',
+        Spec(name='down_tucker_supercore',  len='e', elm_shape='C+(mD[i], M[i])'),
+        Spec(name='up_tt_supercore',        len='e', elm_shape='C+(sL[i], mU[i], sR[i+1])'),
+        Spec(name='left_tt_supercore',      len='e', elm_shape='C+(sL[i], mD[i], sL[i+1])'),
+        Spec(name='right_tt_supercore',     len='e', elm_shape='C+(sR[i], mD[i], sR[i+1])'),
+        Spec(name='shape',                  len='e'),
+        Spec(name='masks.down_mask',        tags='HOST bool', len='e',   elm_shape='C+(mD[i],)'),
+        Spec(name='masks.up_mask',          tags='HOST bool', len='e',   elm_shape='C+(mU[i],)'),
+        Spec(name='masks.frame_left_mask',  tags='HOST bool', len='e+1', elm_shape='C+(sL[i],)'),
+        Spec(name='masks.frame_right_mask', tags='HOST bool', len='e+1', elm_shape='C+(sR[i],)')
+    ]:  # e sites, start to stop-1, at the same padded widths; M[i] = N[start+i], and so on
         """The piece at the sites ``start, ..., stop - 1``, at the same padded widths.
 
         The uniform twin of :py:meth:`T3Frame.segment <t3toolbox.tangent_vectors.T3Frame.segment>`."""
@@ -439,8 +508,8 @@ class UT3Frame(common.ExplicitEquality):
 
     @staticmethod
     def concatenate(
-            frames:  typ.Sequence['UT3Frame'],   # pieces in order, one stack C
-    ) -> 'UT3Frame':
+            frames: Sequence['UT3Frame'],  # pieces in order, one stack C
+    ) -> 'UT3Frame':                   # the joined frame, at the largest padded widths
         """Join pieces end to end, padded to common widths.
 
         The uniform twin of :py:meth:`T3Frame.concatenate <t3toolbox.tangent_vectors.T3Frame.concatenate>`. At
@@ -460,11 +529,11 @@ class UT3Frame(common.ExplicitEquality):
 
     @staticmethod
     def random_orthogonal(
-            shape:        typ.Sequence[int],    # (N0,...,N(d-1))
-            tucker_ranks,                       # int | len-d seq | (d,)+C array (ranks may vary across C)
-            tt_ranks,                           # int | len-(d+1) seq | (d+1,)+C array
-            stack_shape:  typ.Tuple[int, ...] = (),   # C
-            use_jax:      bool = False,
+            shape:         Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+            tucker_ranks:  Union[int, Annotated[Union[Sequence[int], NDArray], Spec(len='d')]],    # one, per mode, or (d,)+C
+            tt_ranks:      Union[int, Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')]],  # one, per bond, or (d+1,)+C
+            stack_shape:   Annotated[Sequence[int], Spec(value='C')] = (),
+            use_jax:       bool = False,
     ) -> 'UT3Frame':
         """A random orthonormal frame: the frame of ``UniformTuckerTensorTrain.randn(shape, tucker_ranks, tt_ranks)``.
 
@@ -475,14 +544,29 @@ class UT3Frame(common.ExplicitEquality):
         >>> print(frame.down_ranks.tolist(), bool(frame.is_orthogonal()))
         [2, 3, 2] True
         """
+        match_types(UT3Frame.random_orthogonal, locals())
         x = ut3.UniformTuckerTensorTrain.randn(shape, tucker_ranks, tt_ranks,
                                                stack_shape=tuple(stack_shape), use_jax=use_jax)
         return ut3_orthogonal_representations(x).frame
 
     @staticmethod
-    def random_orthogonal_like(frame: 'UT3Frame') -> 'UT3Frame':
+    def random_orthogonal_like(
+            frame: 'UT3Frame',
+    ) -> Annotated[
+        'UT3Frame',
+        Spec(name='down_tucker_supercore',  len='d', elm_shape='C+(mD[i], N[i])'),
+        Spec(name='up_tt_supercore',        len='d', elm_shape='C+(sL[i], mU[i], sR[i+1])'),
+        Spec(name='left_tt_supercore',      len='d', elm_shape='C+(sL[i], mD[i], sL[i+1])'),
+        Spec(name='right_tt_supercore',     len='d', elm_shape='C+(sR[i], mD[i], sR[i+1])'),
+        Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+        Spec(name='masks.down_mask',        tags='HOST bool', len='d',   elm_shape='C+(mD[i],)'),
+        Spec(name='masks.up_mask',          tags='HOST bool', len='d',   elm_shape='C+(mU[i],)'),
+        Spec(name='masks.frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(sL[i],)'),
+        Spec(name='masks.frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(sR[i],)')
+    ]:  # the ranks of an orthogonal representation: frame's own if it is one, else smaller
         """A random orthonormal frame with the shape, ranks, boundary legs and stack of ``frame``: the frame, with its
         legs open, of a random tensor of the ranks of ``frame``'s tensors."""
+        match_types(UT3Frame.random_orthogonal_like, locals())
         x = ut3.UniformTuckerTensorTrain.randn(frame.shape, frame.down_ranks, bvf._tensor_tt_ranks(frame),
                                                stack_shape=tuple(frame.stack_shape), use_jax=frame.contains_jax)
         return ut3_orthogonal_representations(x, left_boundary=None, right_boundary=None).frame
@@ -500,7 +584,12 @@ class UT3Frame(common.ExplicitEquality):
 
     # ------------------------------------------------------------- dtype / copy / repr
     @ft.cached_property
-    def supercores(self) -> typ.Tuple[NDArray, NDArray, NDArray, NDArray]:
+    def supercores(self) -> Tuple[
+        Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(nD[i], N[i])')],
+        Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+        Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+        Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+    ]:
         """The four padded supercores ``(down, up, left, right)`` (the data; masks ride separately)."""
         return (self.down_tucker_supercore, self.up_tt_supercore,
                 self.left_tt_supercore, self.right_tt_supercore)
@@ -528,45 +617,16 @@ class UT3Frame(common.ExplicitEquality):
                 % (self.shape, self.N, self.nD, self.nU, self.rL, self.rR, ss))
 
     def validate(self) -> None:
-        '''Check that the supercores and masks have consistent shapes and that ``shape`` is ``d`` mode sizes within
-        the padded ``N``; raise ``ValueError`` otherwise.'''
-        down_mask, up_mask, frame_left_mask, frame_right_mask = self.masks.data
-
-        DD_good = self.down_tucker_supercore.shape  == (self.d,) + self.stack_shape + (self.nD, self.N)
-        UU_good = self.up_tt_supercore.shape        == (self.d,) + self.stack_shape + (self.rL, self.nU, self.rR)
-        LL_good = self.left_tt_supercore.shape      == (self.d,) + self.stack_shape + (self.rL, self.nD, self.rL)
-        RR_good = self.right_tt_supercore.shape     == (self.d,) + self.stack_shape + (self.rR, self.nD, self.rR)
-
-        DM_good = down_mask.shape        == (self.d,) + self.stack_shape + (self.nD,)
-        UM_good = up_mask.shape          == (self.d,) + self.stack_shape + (self.nU,)
-        LM_good = frame_left_mask.shape  == (self.d + 1,) + self.stack_shape + (self.rL,)
-        RM_good = frame_right_mask.shape == (self.d + 1,) + self.stack_shape + (self.rR,)
-
-        SH_good = (len(self.shape) == self.d) and all(0 <= Ni <= self.N for Ni in self.shape)
-
-        bad_str = lambda x: ' <-- Bad' if not x else ''
-
-        shapes_string = ''
-        shapes_string += 'down_tucker_supercore.shape = ' + str(self.down_tucker_supercore.shape)  + ' =? (d,) + stack_shape + (nD, N)' + bad_str(DD_good) + '\n'
-        shapes_string += 'up_tt_supercore.shape       = ' + str(self.up_tt_supercore.shape)        + ' =? (d,) + stack_shape + (rL, nU, rR)' + bad_str(UU_good) + '\n'
-        shapes_string += 'left_tt_supercore.shape     = ' + str(self.left_tt_supercore.shape)      + ' =? (d,) + stack_shape + (rL, nD, rL)' + bad_str(LL_good) + '\n'
-        shapes_string += 'right_tt_supercore.shape    = ' + str(self.right_tt_supercore.shape)     + ' =? (d,) + stack_shape + (rR, nD, rR)' + bad_str(RR_good) + '\n'
-        shapes_string += 'down_mask.shape             = ' + str(down_mask.shape) + ' =? (d,) + stack_shape + (nD,)' + bad_str(DM_good) + '\n'
-        shapes_string += 'up_mask.shape               = ' + str(up_mask.shape) + ' =? (d,) + stack_shape + (nU,)' + bad_str(UM_good) + '\n'
-        shapes_string += 'frame_left_mask.shape       = ' + str(frame_left_mask.shape) + ' =? (d+1,) + stack_shape + (rL,)' + bad_str(LM_good) + '\n'
-        shapes_string += 'frame_right_mask.shape      = ' + str(frame_right_mask.shape) + ' =? (d+1,) + stack_shape + (rR,)' + bad_str(RM_good) + '\n'
-        shapes_string += 'shape                       = ' + str(self.shape) + ' =? length-d ints in [0, N]' + bad_str(SH_good)
-
-        if not (DD_good and UU_good and LL_good and RR_good and DM_good and UM_good and LM_good and RM_good and SH_good):
-            raise ValueError(
-                'Inconsistent shapes for UT3Frame.\n'
-                + shapes_string
-            )
+        """Check that the parts fit together: the supercores and the masks have one ``d``, one stack and one padded
+        width for each of ``nD``, ``nU``, ``rL`` and ``rR``, the masks are boolean numpy arrays, and ``shape`` has ``d``
+        mode sizes within the padded ``N``. A misfit raises ``ValueError`` (``TypeError`` for a wrong container) naming
+        the part."""
+        match_types(UT3Frame.validate, locals(), who='UT3Frame')
 
     def __post_init__(self):
         self.validate()
 
-    def unstack(self):
+    def unstack(self):  # an array-like tree (shaped like C) of unstacked frames
         """Unstack over the stack ``C`` into a nested tuple of frames, shaped like ``C``."""
         return stacking.apply_func_to_leaf_subtrees(
             ufv_operations.ufv_unstack(self.data, 4),
@@ -575,7 +635,9 @@ class UT3Frame(common.ExplicitEquality):
         )
 
     @staticmethod
-    def stack(xx) -> 'UT3Frame':   # xx: a nested tuple of UT3Frame
+    def stack(
+            xx,  # an array-like tree of UT3Frames
+    ) -> 'UT3Frame':
         """Stack a nested tuple of frames into one frame; the inverse of :py:meth:`unstack`. The masks may differ
         across the stack; the padded widths and ``shape`` may not."""
         data_tree = stacking.apply_func_to_leaf_subtrees(xx, lambda b: b.data, None)
@@ -587,12 +649,29 @@ class UT3Frame(common.ExplicitEquality):
             ww:                ut3.PackedVectors,          # input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,),
                                                            #   mode_sizes=self.shape
             c:                 ut3.PackedVectors,          # P*⊗V_i, (d,)+F+W+[K]+C+[(r0,)]+(N,), mode_sizes=self.shape
-            order:             typ.Tuple[int, ...] = (),   # the jet shape; F=tuple(n+1 for n in order)
+            order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
             sum_over_samples:  bool = True,                # False: keep the sample stack W
 
-            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
-            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-    ) -> 'UT3Cotangent':                                   # stack [W]+[K] over C
+            left_boundary: Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],) | W+C+(rL[0],)')]
+            ] = 'ones',
+            right_boundary: Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],) | W+C+(rR[d],)')]
+            ] = 'ones',
+    ) -> Annotated[
+        'UT3Cotangent',
+        Spec(name='frame.down_tucker_supercore',  len='d', elm_shape='C+(nD[i], N[i])'),
+        Spec(name='frame.up_tt_supercore',        len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])'),
+        Spec(name='frame.left_tt_supercore',      len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])'),
+        Spec(name='frame.right_tt_supercore',     len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])'),
+        Spec(name='frame.shape',                  value='(N[0],...,N[d-1])'),
+        Spec(name='frame.masks.down_mask',        tags='HOST bool', len='d',   elm_shape='C+(nD[i],)'),
+        Spec(name='frame.masks.up_mask',          tags='HOST bool', len='d',   elm_shape='C+(nU[i],)'),
+        Spec(name='frame.masks.frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(rL[i],)'),
+        Spec(name='frame.masks.frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(rR[i],)'),
+        Spec(name='coordinates.V',                space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(nU[i], N[i])'),
+        Spec(name='coordinates.H',                space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(rL[i], nD[i], rR[i+1])')
+    ]:
         """The transpose ``Jᵀ c`` of :py:meth:`UT3Tangent.probe` at this frame: a covector.
 
         With a boundary leg open, ``c`` carries it as the value does, and the result contracts it; a closed leg takes
@@ -631,13 +710,30 @@ class UT3Frame(common.ExplicitEquality):
             self,
             ww:                ut3.PackedVectors,          # input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,),
                                                            #   mode_sizes=self.shape
-            c:                 NDArray,                    # P*, shape=F+W+[K]+C+[(r0,)]+[(rd,)]
-            order:             typ.Tuple[int, ...] = (),   # the jet shape; F=tuple(n+1 for n in order)
+            c:                 Annotated[NDArray, Spec(space='P*', shape='F+W+K+C+[(rL[0],)]+[(rR[d],)]')],
+            order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
             sum_over_samples:  bool = True,                # False: keep the sample stack W
 
-            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
-            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-    ) -> 'UT3Cotangent':                                   # stack [W]+[K] over C
+            left_boundary: Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],) | W+C+(rL[0],)')]
+            ] = 'ones',
+            right_boundary: Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],) | W+C+(rR[d],)')]
+            ] = 'ones',
+    ) -> Annotated[
+        'UT3Cotangent',
+        Spec(name='frame.down_tucker_supercore',  len='d', elm_shape='C+(nD[i], N[i])'),
+        Spec(name='frame.up_tt_supercore',        len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])'),
+        Spec(name='frame.left_tt_supercore',      len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])'),
+        Spec(name='frame.right_tt_supercore',     len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])'),
+        Spec(name='frame.shape',                  value='(N[0],...,N[d-1])'),
+        Spec(name='frame.masks.down_mask',        tags='HOST bool', len='d',   elm_shape='C+(nD[i],)'),
+        Spec(name='frame.masks.up_mask',          tags='HOST bool', len='d',   elm_shape='C+(nU[i],)'),
+        Spec(name='frame.masks.frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(rL[i],)'),
+        Spec(name='frame.masks.frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(rR[i],)'),
+        Spec(name='coordinates.V',                space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(nU[i], N[i])'),
+        Spec(name='coordinates.H',                space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(rL[i], nD[i], rR[i+1])')
+    ]:
         """The transpose ``Jᵀ c`` of :py:meth:`UT3Tangent.apply` at this frame: a covector,
         ``(Jᵀ c).pair(v) = Σ c · v.apply(ww)``. As :py:meth:`probe_transpose`."""
         ww = ut3._require_packed(ww, 'ww', 'UT3Frame.apply_transpose', 'the frame', self.shape, self.N, order)
@@ -648,13 +744,31 @@ class UT3Frame(common.ExplicitEquality):
 
     def entries_transpose(
             self,
-            index:             NDArray,                    # shape=(d,)+W, an integer dtype (not bool): one array
-            c:                 NDArray,                    # shape=W+[K]+C+[(r0,)]+[(rd,)]
-            sum_over_samples:  bool = True,                # False: keep the sample stack W
+            index: Annotated[NDArray, Spec(space='index^d', tags='int', len='d', elm_shape='W')],  # one array, not bool
+            c:     Annotated[NDArray, Spec(space='ℝ', shape='W+K+C+[(rL[0],)]+[(rR[d],)]')],
 
-            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
-            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-    ) -> 'UT3Cotangent':                                   # stack [W]+[K] over C
+            sum_over_samples: bool = True,  # False: keep the sample stack W
+
+            left_boundary: Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],) | W+C+(rL[0],)')]
+            ] = 'ones',
+            right_boundary: Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],) | W+C+(rR[d],)')]
+            ] = 'ones',
+    ) -> Annotated[
+        'UT3Cotangent',
+        Spec(name='frame.down_tucker_supercore',  len='d', elm_shape='C+(nD[i], N[i])'),
+        Spec(name='frame.up_tt_supercore',        len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])'),
+        Spec(name='frame.left_tt_supercore',      len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])'),
+        Spec(name='frame.right_tt_supercore',     len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])'),
+        Spec(name='frame.shape',                  value='(N[0],...,N[d-1])'),
+        Spec(name='frame.masks.down_mask',        tags='HOST bool', len='d',   elm_shape='C+(nD[i],)'),
+        Spec(name='frame.masks.up_mask',          tags='HOST bool', len='d',   elm_shape='C+(nU[i],)'),
+        Spec(name='frame.masks.frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(rL[i],)'),
+        Spec(name='frame.masks.frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(rR[i],)'),
+        Spec(name='coordinates.V',                space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(nU[i], N[i])'),
+        Spec(name='coordinates.H',                space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(rL[i], nD[i], rR[i+1])')
+    ]:
         """The transpose ``Jᵀ c`` of :py:meth:`UT3Tangent.entries` at this frame: a covector,
         ``(Jᵀ c).pair(v) = Σ c · v.entries(index)``. ``index`` is one integer array, as for
         :py:meth:`UT3Tangent.entries`."""
@@ -663,6 +777,20 @@ class UT3Frame(common.ExplicitEquality):
         coordinates = utv_sampling.utv_entries_transpose(self.data, index, c, sum_over_samples=sum_over_samples,
                                                          left_boundary=left_boundary, right_boundary=right_boundary)
         return UT3Cotangent(self, tuple(coordinates))
+
+
+def _require_legs_open_or_size_one(
+        who:    str,        # the function that needs it
+        s:      TypeMatch,  # a parse of both boundary arguments
+        frame:  UT3Frame,
+) -> None:
+    """Each boundary leg of the frame open, or of size 1: a leg's size is its largest number of real slots over the
+    stack."""
+    why = bvf._RANKS_NEED_OPEN_LEG
+    tt_operations.require_open_or_size_one(who, 'left', s['left_open'],
+                                           int(np.max(frame.left_ranks[0], initial=0)), why.format(side='left'))
+    tt_operations.require_open_or_size_one(who, 'right', s['right_open'],
+                                           int(np.max(frame.right_ranks[-1], initial=0)), why.format(side='right'))
 
 
 def _require_same_frame_structure(frame_a: UT3Frame, frame_b: UT3Frame, who: str) -> None:
@@ -703,22 +831,46 @@ def _require_orthogonal_frame(frame: UT3Frame, who: str) -> None:
 
 
 def _coordinate_masks(
-        frame:        UT3Frame,
-        coordinates:  typ.Tuple[NDArray, NDArray],   # (V, H), stack K + C
-) -> typ.Tuple:                                      # (down, up, left, right), each (d,)+K+C+(size,); HOST
+        frame: UT3Frame,
+        coordinates: Tuple[
+            Annotated[NDArray, Spec(name='V', len='d', elm_shape='K+C+(nU[i], N[i])')],
+            Annotated[NDArray, Spec(name='H', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+        ],
+) -> Tuple[
+    Annotated[NDArray, Spec(name='down',  tags='HOST bool', len='d', elm_shape='K+C+(nD[i],)')],
+    Annotated[NDArray, Spec(name='up',    tags='HOST bool', len='d', elm_shape='K+C+(nU[i],)')],
+    Annotated[NDArray, Spec(name='left',  tags='HOST bool', len='d', elm_shape='K+C+(rL[i],)')],
+    Annotated[NDArray, Spec(name='right', tags='HOST bool', len='d', elm_shape='K+C+(rR[i+1],)')],
+]:
     """The masks the coordinates at ``frame`` are read through: the frame's gauge-shifted masks, broadcast over ``K``."""
     return masking.ufv_coordinate_masks_over_stack(frame.masks.data, frame.stack_shape,
                                                    tuple(coordinates[0].shape[1:-2]))
 
 
-def _ut3_from_data(data) -> 'ut3.UniformTuckerTensorTrain':   # (tucker_sc, tt_sc, shape, (tucker_mask, tt_mask))
+def _ut3_from_data(
+        data: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+) -> 'ut3.UniformTuckerTensorTrain':
     return ut3.UniformTuckerTensorTrain(data[0], data[1], tuple(data[2]), ut3.UT3Masks(*data[3]))
 
 
 def _noise(
         frame:  UT3Frame,
-        K:      typ.Tuple[int, ...],
-) -> typ.Tuple[NDArray, NDArray]:   # i.i.d. N(0, 1) supercores (V, H) at frame, stack K + C, padding included
+        K:      Annotated[Sequence[int], Spec(value='K')],
+) -> Tuple[
+    Annotated[NDArray, Spec(name='V', len='d', elm_shape='K+C+(nU[i], N[i])')],
+    Annotated[NDArray, Spec(name='H', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+]:  # i.i.d. N(0, 1) supercores at frame, padding included
     full = (frame.d,) + tuple(K) + frame.stack_shape
     (_, nU, N), (_, rL, nD, rR) = frame.coordinate_shapes
     return (common.randn(*(full + (nU, N)), use_jax=frame.contains_jax),
@@ -726,9 +878,9 @@ def _noise(
 
 
 def _with_padding(
-        v,                                                    # a UT3Tangent or UT3Cotangent: the real entries
-        padding:  typ.Optional[typ.Tuple[NDArray, NDArray]],  # the padding to put back; None: zero
-):                                                            # of v's class, at v's frame (the same object)
+        v:        '_UniformCoordinatesAtFrame',        # a UT3Tangent or a UT3Cotangent: the real entries
+        padding:  Optional[Tuple[NDArray, NDArray]],   # the padding to put back; None: zero
+):                                                     # of v's class, at v's frame (the same object)
     """``v``'s real entries, with zero padding or the padding of ``padding``."""
     masks = v._coordinate_masks
     real = common._supercore_real_slots(
@@ -737,33 +889,6 @@ def _with_padding(
                                                                   + (() if padding is None else tuple(padding))))
     pad = tuple(xnp.zeros((), dtype=c.dtype) for c in v.coordinates) if padding is None else padding
     return type(v)(v.frame, tuple(xnp.where(m, c, p) for m, c, p in zip(real, v.coordinates, pad)))
-
-
-def _check_coordinates(
-        frame:        UT3Frame,
-        coordinates:  typ.Tuple,     # (V, H)
-        who:          str,
-        what:         str,           # 'coordinates' or 'centers'
-        exact_stack:  bool,          # True: the stack is C; False: K + C
-) -> typ.Tuple[int, ...]:            # the stack K
-    """Structural: two supercores of the frame's padded slot shapes, with the stack ``C`` (or ``K + C``)."""
-    if len(coordinates) != 2:
-        raise ValueError('%s: %s must be a pair (V, H) of supercores, got %d members' % (who, what, len(coordinates)))
-    V, H = coordinates
-    if np.ndim(V) < 3:
-        raise ValueError('%s: %s V is not a (stacked) supercore: shape %s' % (who, what, np.shape(V)))
-    (d, nU, N), (_d, rL, nD, rR) = frame.coordinate_shapes
-    C = tuple(frame.stack_shape)
-    full = tuple(np.shape(V)[1:-2])
-    K = full[:len(full) - len(C)]
-    if full[len(K):] != C or (exact_stack and K):
-        raise ValueError('%s: the %s have the stack %s; it must be %s the frame stack C = %s'
-                         % (who, what, full, 'exactly' if exact_stack else 'K +', C))
-    for name, a, s in (('V', V, (d,) + full + (nU, N)), ('H', H, (d,) + full + (rL, nD, rR))):
-        if tuple(np.shape(a)) != s:
-            raise ValueError("%s: %s %s has shape %s; the frame's slots need %s"
-                             % (who, what, name, tuple(np.shape(a)), s))
-    return K
 
 
 @dataclass(frozen=True, eq=False)   # eq=False -> the ExplicitEquality mixin stands
@@ -812,8 +937,11 @@ class UT3BasePoint(common.ExplicitEquality):
     >>> print(bool(p.frame.is_orthogonal()), bool(p.is_consistent()), bool(p.to_ut3().allclose(x)))
     True True True
     """
-    frame:    UT3Frame
-    centers:  typ.Tuple[NDArray, NDArray]   # (Vc: (d,)+C+(nU, N), Hc: (d,)+C+(rL, nD, rR))
+    frame: UT3Frame
+    centers: Tuple[
+        Annotated[NDArray, Spec(name='Vc', len='d', elm_shape='C+(nU[i], N[i])')],
+        Annotated[NDArray, Spec(name='Hc', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
+    ]
 
     def __post_init__(self):
         Vc, Hc = self.centers
@@ -822,17 +950,14 @@ class UT3BasePoint(common.ExplicitEquality):
 
     def validate(self) -> None:
         """Check the frame, and that the centers fill its slots with the stack ``C`` exactly; raise otherwise."""
-        if not isinstance(self.frame, UT3Frame):
-            raise TypeError('UT3BasePoint: frame must be a UT3Frame, got %s' % type(self.frame).__name__)
-        self.frame.validate()
-        _check_coordinates(self.frame, self.centers, 'UT3BasePoint', 'centers', exact_stack=True)
+        match_types(UT3BasePoint.validate, locals(), who='UT3BasePoint')
 
     @property
-    def tucker_centers(self) -> NDArray:   # Vc: (d,)+C+(nU, N)
+    def tucker_centers(self) -> Annotated[NDArray, Spec(len='d', elm_shape='C+(nU[i], N[i])')]:
         return self.centers[0]
 
     @property
-    def tt_centers(self) -> NDArray:       # Hc: (d,)+C+(rL, nD, rR)
+    def tt_centers(self) -> Annotated[NDArray, Spec(len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')]:
         return self.centers[1]
 
     @property
@@ -840,15 +965,15 @@ class UT3BasePoint(common.ExplicitEquality):
         return self.frame.d
 
     @property
-    def shape(self) -> typ.Tuple[int, ...]:
+    def shape(self) -> Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')]:
         return self.frame.shape
 
     @property
-    def stack_shape(self) -> typ.Tuple[int, ...]:   # C
+    def stack_shape(self) -> Annotated[Tuple[int, ...], Spec(value='C')]:
         return self.frame.stack_shape
 
     @ft.cached_property
-    def data(self) -> typ.Tuple[typ.Tuple, typ.Tuple]:   # (frame.data, (Vc, Hc))
+    def data(self) -> Tuple[Tuple, Tuple]:   # (frame.data, (Vc, Hc))
         return self.frame.data, self.centers
 
     def to_jax(self) -> 'UT3BasePoint':
@@ -893,7 +1018,16 @@ class UT3BasePoint(common.ExplicitEquality):
         *sc, shape, masks = ufv_operations.ufv_load(file, use_jax=use_jax, kind='UT3BasePoint')
         return UT3BasePoint(_frame_of(tuple(sc[:4]) + (shape, masks)), (sc[4], sc[5]))
 
-    def to_ut3(self) -> 'ut3.UniformTuckerTensorTrain':
+    def to_ut3(
+            self,
+    ) -> Annotated[
+        'ut3.UniformTuckerTensorTrain',
+        Spec(name='tucker_supercore',       len='d', elm_shape='C+(nD[i], N[i])'),
+        Spec(name='tt_supercore',           len='d', elm_shape='C+(q[i], nD[i], q[i+1])'),
+        Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+        Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(nD[i],)'),
+        Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(q[i],)')
+    ]:  # q[i] = rL[i] for i < d, q[d] = rR[d]; padded to max(rL, rR)
         """The point, in left-canonical form: Tucker supercore ``D``, TT cores ``L[0], ..., L[d-2], Hc[d-1]``
         (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_point_cores`).
 
@@ -932,7 +1066,7 @@ class UT3BasePoint(common.ExplicitEquality):
         return UT3Tangent(self.frame, ufv_operations.ufv_point_coordinates(self.centers))
 
     @ft.cached_property
-    def consistency_residual(self) -> NDArray:  # shape=C
+    def consistency_residual(self) -> Annotated[NDArray, Spec(shape='C')]:
         """How far the ``2d`` centers are from describing one point, relative, per stack element (cached): the ragged
         :py:attr:`~t3toolbox.tangent_vectors.T3BasePoint.consistency_residual` on the real entries
         (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_centers_consistency_residual`).
@@ -954,11 +1088,11 @@ class UT3BasePoint(common.ExplicitEquality):
         """
         return ufv_operations.ufv_centers_consistency_residual(self.frame.data, self.centers)
 
-    def is_consistent(self, rtol: float = 1e-9) -> NDArray:  # bool, shape=C
+    def is_consistent(self, rtol: float = 1e-9) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
         """True, per stack element, where :py:attr:`consistency_residual` is at most ``rtol``."""
         return self.consistency_residual <= rtol
 
-    def unstack(self):
+    def unstack(self):  # an array-like tree (shaped like C) of unstacked base points
         """Unstack over the stack ``C`` into a nested tuple of base points, shaped like ``C``."""
         paired = utv_operations.utv_unstack_frame_stack(self.frame.data, self.centers)
         leaf_structure = (ufv_operations.ufv_leaf_structure(self.d, 4), (None, None))
@@ -966,34 +1100,78 @@ class UT3BasePoint(common.ExplicitEquality):
             paired, lambda fc: UT3BasePoint(_frame_of(fc[0]), tuple(fc[1])), leaf_structure)
 
     @staticmethod
-    def stack(xx) -> 'UT3BasePoint':
+    def stack(
+            xx,  # an array-like tree of UT3BasePoints
+    ) -> 'UT3BasePoint':
         """Stack a nested tuple of base points into one; the inverse of :py:meth:`unstack`."""
         frame_data, centers = utv_operations.utv_stack_frame_stack(stacking.apply_func_to_leaf_subtrees(
             xx, lambda p: (p.frame.data, p.centers), None))
         return UT3BasePoint(_frame_of(frame_data), tuple(centers))
 
-    def reverse(self) -> 'UT3BasePoint':
+    def reverse(
+            self,
+    ) -> Annotated[
+        'UT3BasePoint',
+        Spec(name='frame.down_tucker_supercore',  len='d', elm_shape='C+(mD[i], M[i])'),
+        Spec(name='frame.up_tt_supercore',        len='d', elm_shape='C+(sL[i], mU[i], sR[i+1])'),
+        Spec(name='frame.left_tt_supercore',      len='d', elm_shape='C+(sL[i], mD[i], sL[i+1])'),
+        Spec(name='frame.right_tt_supercore',     len='d', elm_shape='C+(sR[i], mD[i], sR[i+1])'),
+        Spec(name='frame.shape',                  value='(M[0],...,M[d-1])'),
+        Spec(name='frame.masks.down_mask',        tags='HOST bool', len='d',   elm_shape='C+(mD[i],)'),
+        Spec(name='frame.masks.up_mask',          tags='HOST bool', len='d',   elm_shape='C+(mU[i],)'),
+        Spec(name='frame.masks.frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(sL[i],)'),
+        Spec(name='frame.masks.frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(sR[i],)'),
+        Spec(name='centers.Vc',                   len='d', elm_shape='C+(mU[i], M[i])'),
+        Spec(name='centers.Hc',                   len='d', elm_shape='C+(sL[i], mD[i], sR[i+1])')
+    ]:  # M[i] = N[d-1-i], mD[i] = nD[d-1-i], mU[i] = nU[d-1-i], sL[i] = rR[d-i], sR[i] = rL[d-i]
         """The base point of the mode-reversed tensor: the frame reversed, ``Vc`` reversed, ``Hc`` reversed with each
         slice's bond legs exchanged."""
         return UT3BasePoint(self.frame.reverse(), tuple(ufv_operations.ufv_coordinates_reverse(self.centers)))
 
     def squash_tails(
             self,
-            left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(k0,) or C+(k0,); k0 real slots
-            right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(kd,) or C+(kd,); kd real slots
-    ) -> 'UT3BasePoint':
+            left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],)')]] = 'ones',
+            right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],)')]] = 'ones',
+    ) -> Annotated[
+        'UT3BasePoint',
+        Spec(name='frame.down_tucker_supercore',  len='d', elm_shape='C+(nD[i], N[i])'),
+        Spec(name='frame.up_tt_supercore',        len='d', elm_shape='C+(sL[i], nU[i], sR[i+1])'),
+        Spec(name='frame.left_tt_supercore',      len='d', elm_shape='C+(sL[i], nD[i], sL[i+1])'),
+        Spec(name='frame.right_tt_supercore',     len='d', elm_shape='C+(sR[i], nD[i], sR[i+1])'),
+        Spec(name='frame.shape',                  value='(N[0],...,N[d-1])'),
+        Spec(name='frame.masks.down_mask',        tags='HOST bool', len='d',   elm_shape='C+(nD[i],)'),
+        Spec(name='frame.masks.up_mask',          tags='HOST bool', len='d',   elm_shape='C+(nU[i],)'),
+        Spec(name='frame.masks.frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(sL[i],)'),
+        Spec(name='frame.masks.frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(sR[i],)'),
+        Spec(name='centers.Vc',                   len='d', elm_shape='C+(nU[i], N[i])'),
+        Spec(name='centers.Hc',                   len='d', elm_shape='C+(sL[i], nD[i], sR[i+1])')
+    ]:  # sL, sR are rL, rR, but sL[0] = 1 at a closed left end (its one real slot slot 0), sR[d] likewise
         """The frame squashed (:py:meth:`UT3Frame.squash_tails`), and the centers with it.
 
         The uniform twin of :py:meth:`T3BasePoint.squash_tails
         <t3toolbox.tangent_vectors.T3BasePoint.squash_tails>`."""
+        match_types(UT3BasePoint.squash_tails, locals())
         frame, centers = utv_operations.utv_squash_tails(self.frame.data, self.centers, left_boundary, right_boundary)
         return UT3BasePoint(_frame_of(frame), centers)
 
     def segment(
             self,
-            start:  typ.Optional[int] = None,   # Python slice start (None -> 0; negatives wrap)
-            stop:   typ.Optional[int] = None,   # Python slice stop  (None -> d; negatives wrap)
-    ) -> 'UT3BasePoint':
+            start:  Optional[int] = None,  # Python slice start (None -> 0; negatives wrap)
+            stop:   Optional[int] = None,  # Python slice stop  (None -> d; negatives wrap)
+    ) -> Annotated[
+        'UT3BasePoint',
+        Spec(name='frame.down_tucker_supercore',  len='e', elm_shape='C+(mD[i], M[i])'),
+        Spec(name='frame.up_tt_supercore',        len='e', elm_shape='C+(sL[i], mU[i], sR[i+1])'),
+        Spec(name='frame.left_tt_supercore',      len='e', elm_shape='C+(sL[i], mD[i], sL[i+1])'),
+        Spec(name='frame.right_tt_supercore',     len='e', elm_shape='C+(sR[i], mD[i], sR[i+1])'),
+        Spec(name='frame.shape',                  len='e'),
+        Spec(name='frame.masks.down_mask',        tags='HOST bool', len='e',   elm_shape='C+(mD[i],)'),
+        Spec(name='frame.masks.up_mask',          tags='HOST bool', len='e',   elm_shape='C+(mU[i],)'),
+        Spec(name='frame.masks.frame_left_mask',  tags='HOST bool', len='e+1', elm_shape='C+(sL[i],)'),
+        Spec(name='frame.masks.frame_right_mask', tags='HOST bool', len='e+1', elm_shape='C+(sR[i],)'),
+        Spec(name='centers.Vc',                   len='e', elm_shape='C+(mU[i], M[i])'),
+        Spec(name='centers.Hc',                   len='e', elm_shape='C+(sL[i], mD[i], sR[i+1])')
+    ]:  # e sites, start to stop-1, at the same padded widths; M[i] = N[start+i], and so on
         """The piece at the sites ``start, ..., stop - 1``: the frame's piece and the centers there.
 
         The uniform twin of :py:meth:`T3BasePoint.segment <t3toolbox.tangent_vectors.T3BasePoint.segment>`,
@@ -1003,8 +1181,8 @@ class UT3BasePoint(common.ExplicitEquality):
 
     @staticmethod
     def concatenate(
-            points:  typ.Sequence['UT3BasePoint'],   # pieces in order
-    ) -> 'UT3BasePoint':
+            points: Sequence['UT3BasePoint'],  # pieces in order, one stack C
+    ) -> 'UT3BasePoint':                   # the joined point, at the largest padded widths
         """Join pieces end to end, the frames as in :py:meth:`UT3Frame.concatenate`.
 
         The uniform twin of :py:meth:`T3BasePoint.concatenate
@@ -1015,14 +1193,15 @@ class UT3BasePoint(common.ExplicitEquality):
 
     def allclose(
             self,
-            other: 'UT3BasePoint',
+            other: 'UT3BasePoint',  # of the same padded widths and masks
 
-            rtol:  typ.Optional[float] = None,  # None: the jax-aware default (safety.comparison_rtol)
-            atol:  typ.Optional[float] = None,  # None: 0.0
-    ) -> NDArray:  # bool, shape=C
+            rtol:  Optional[float] = None,  # None: the jax-aware default (safety.comparison_rtol)
+            atol:  Optional[float] = None,  # None: 0.0
+    ) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
         """True, per stack element, where the frames and the centers are numerically equal on their real entries (as
         :py:meth:`UT3Frame.allclose`, on each). Whether two base points are the same point, in any frame, is
         ``x.to_ut3().allclose(y.to_ut3())``."""
+        match_types(UT3BasePoint.allclose, locals())
         frames = self.frame.allclose(other.frame, rtol=rtol, atol=atol)
         a = masking.ufv_apply_coordinates_masks(self.centers, self.frame.shape,
                                                 _coordinate_masks(self.frame, self.centers))
@@ -1034,18 +1213,19 @@ class UT3BasePoint(common.ExplicitEquality):
     @staticmethod
     def from_t3basepoint(
             x:   bvf.T3BasePoint,
-            N:   typ.Optional[int] = None,   # padded mode dim   (default max(shape))
-            nD:  typ.Optional[int] = None,   # padded down rank  (default max(down_ranks))
-            nU:  typ.Optional[int] = None,   # padded up rank    (default max(up_ranks))
-            rL:  typ.Optional[int] = None,   # padded left rank  (default max(left_ranks))
-            rR:  typ.Optional[int] = None,   # padded right rank (default max(right_ranks))
+            N:   Optional[int] = None,  # padded mode size  (default max(N[i]))
+            nD:  Optional[int] = None,  # padded down rank  (default max(nD[i]))
+            nU:  Optional[int] = None,  # padded up rank    (default max(nU[i]))
+            rL:  Optional[int] = None,  # padded left rank  (default max(rL[i]))
+            rR:  Optional[int] = None,  # padded right rank (default max(rR[i]))
     ) -> 'UT3BasePoint':
         """Pack a ragged :py:class:`~t3toolbox.tangent_vectors.T3BasePoint` into a uniform one; the frame and
         the centers are padded to the same widths. A padded size below the object's size raises ``ValueError``."""
+        match_types(UT3BasePoint.from_t3basepoint, locals())
         frame, pad = _packed_frame(x.frame, N, nD, nU, rL, rR)
         return UT3BasePoint(frame, tuple(ufv_conversions.t3coordinates_to_ut3coordinates(x.centers, **pad)))
 
-    def to_t3basepoint(self):  # -> T3BasePoint, or a nested tuple (shaped like C) of them if stacked
+    def to_t3basepoint(self):  # a T3BasePoint if C = (), else a nested tree (shaped like C) of them
         """The ragged :py:class:`~t3toolbox.tangent_vectors.T3BasePoint`; stacked, a nested tuple of them
         shaped like ``C`` (the ranks may vary across the stack)."""
         if self.stack_shape:
@@ -1054,15 +1234,15 @@ class UT3BasePoint(common.ExplicitEquality):
 
     @staticmethod
     def padded(
-            x_old:         'ut3.UniformTuckerTensorTrain',             # the old point (reduced to minimal ranks here); rank 0 = the zero tensor
-            tucker_ranks:  typ.Union[typ.Sequence[int], NDArray],      # len=d, or HOST int (d,)+C, target
-            tt_ranks:      typ.Union[typ.Sequence[int], NDArray],      # len=d+1, or HOST int (d+1,)+C, target
+            x_old:         'ut3.UniformTuckerTensorTrain',                             # reduced to minimal ranks here; rank 0: zero
+            tucker_ranks:  Annotated[Union[Sequence[int], NDArray], Spec(len='d')],    # target: per mode, or HOST int (d,)+C
+            tt_ranks:      Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')],  # target: per bond, or HOST int (d+1,)+C
 
-            sharing:       typ.Optional[typ.Sequence] = None,          # len=d group labels; None = unshared
-            seed:          int = ZERO_FRAME_SEED,                      # the keyed seed streams of the completions
-    ) -> typ.Tuple[
-        'UT3BasePoint',        # x_old at the hint-free padded frame, in block layout
-        typ.Tuple[int, int],   # split (Na, Rb), for UT3Tangent.align_padded
+            sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode; None = unshared
+            seed:     int = ZERO_FRAME_SEED,                                # the keyed seed streams of the completions
+    ) -> Tuple[
+        'UT3BasePoint',   # x_old at the hint-free padded frame, in block layout, at the target ranks
+        Tuple[int, int],  # split (Na, Rb), for UT3Tangent.align_padded
     ]:
         """``x_old`` at larger ranks, at its hint-free padded frame in block layout: the uniform twin of
         :py:meth:`T3BasePoint.padded <t3toolbox.tangent_vectors.T3BasePoint.padded>`.
@@ -1090,6 +1270,7 @@ class UT3BasePoint(common.ExplicitEquality):
         >>> split, p.frame.down_ranks.tolist(), bool(p.frame.is_orthogonal()), bool(p.to_ut3().allclose(x_old))
         ((2, 2), [3, 4, 3], True, True)
         """
+        match_types(UT3BasePoint.padded, locals(), notes=_X_OLD_NOTES)
         old_frame, old_centers = _old_base_point_data(x_old, sharing, 'UT3BasePoint.padded')
         frame, split = uniform_padded_frames.ufv_padded_frame(old_frame, tucker_ranks, tt_ranks, sharing=sharing,
                                                               seed=seed)
@@ -1100,12 +1281,12 @@ class UT3BasePoint(common.ExplicitEquality):
 
 def _packed_frame(
         frame:  bvf.T3Frame,
-        N:      typ.Optional[int],
-        nD:     typ.Optional[int],
-        nU:     typ.Optional[int],
-        rL:     typ.Optional[int],
-        rR:     typ.Optional[int],
-) -> typ.Tuple['UT3Frame', typ.Dict[str, int]]:   # the uniform frame, and the widths, for packing coordinates alike
+        N:      Optional[int],
+        nD:     Optional[int],
+        nU:     Optional[int],
+        rL:     Optional[int],
+        rR:     Optional[int],
+) -> Tuple['UT3Frame', Dict[str, int]]:  # the uniform frame, and the widths, for packing coordinates alike
     """A ragged frame packed at widths derived from it where not given, and those widths."""
     pad = dict(N=max(frame.shape) if N is None else N,
                nD=int(max(frame.down_ranks)) if nD is None else nD,
@@ -1116,16 +1297,22 @@ def _packed_frame(
 
 
 def _ragged_coordinates(
-        frame:        UT3Frame,                       # unstacked
-        coordinates:  typ.Tuple[NDArray, NDArray],    # (V, H), stack C = ()
-) -> typ.Tuple[typ.Tuple[NDArray, ...], typ.Tuple[NDArray, ...]]:   # ragged (V, H)
+        frame: UT3Frame,  # unstacked: C = ()
+        coordinates: Tuple[
+            Annotated[NDArray, Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
+            Annotated[NDArray, Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+        ],
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='V', len='d', elm_shape='(nU[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='H', len='d', elm_shape='(rL[i], nD[i], rR[i+1])')],
+]:  # the real entries, ragged
     """The real entries of unstacked coordinates, as ragged arrays."""
     V, H = ufv_conversions.ut3coordinates_to_t3coordinates(coordinates, frame.shape,
                                                            _coordinate_masks(frame, coordinates))
     return tuple(V), tuple(H)
 
 
-def _flatten_leaves(tree, cls) -> typ.List:
+def _flatten_leaves(tree, cls) -> List:
     """The leaves of a nested tuple of objects of class ``cls``, in row-major order."""
     if isinstance(tree, _UniformCoordinatesAtFrame):
         if not isinstance(tree, cls):
@@ -1141,8 +1328,11 @@ def _flatten_leaves(tree, cls) -> typ.List:
 class _UniformCoordinatesAtFrame(common.ExplicitEquality):
     """A uniform frame and coordinates ``(V, H)`` in its slots: the fields and members :py:class:`UT3Tangent` and
     :py:class:`UT3Cotangent` share (structure, arithmetic, stacks, persistence). Not public."""
-    frame:        UT3Frame
-    coordinates:  typ.Tuple[NDArray, NDArray]   # (V: (d,)+K+C+(nU, N), H: (d,)+K+C+(rL, nD, rR))
+    frame: UT3Frame
+    coordinates: Tuple[
+        Annotated[NDArray, Spec(name='V', len='d', elm_shape='K+C+(nU[i], N[i])')],
+        Annotated[NDArray, Spec(name='H', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+    ]
 
     _ragged_class = None   # the ragged twin, set on the subclasses
 
@@ -1153,17 +1343,14 @@ class _UniformCoordinatesAtFrame(common.ExplicitEquality):
 
     def validate(self) -> None:
         """Check the frame, and that the coordinates fill its slots with a stack ``K + C``; raise otherwise."""
-        if not isinstance(self.frame, UT3Frame):
-            raise TypeError('%s: frame must be a UT3Frame, got %s' % (type(self).__name__, type(self.frame).__name__))
-        self.frame.validate()
-        _check_coordinates(self.frame, self.coordinates, type(self).__name__, 'coordinates', exact_stack=False)
+        match_types(_UniformCoordinatesAtFrame.validate, locals(), who=type(self).__name__)
 
     @property
-    def tucker_coordinates(self) -> NDArray:   # V: (d,)+K+C+(nU, N)
+    def tucker_coordinates(self) -> Annotated[NDArray, Spec(len='d', elm_shape='K+C+(nU[i], N[i])')]:
         return self.coordinates[0]
 
     @property
-    def tt_coordinates(self) -> NDArray:       # H: (d,)+K+C+(rL, nD, rR)
+    def tt_coordinates(self) -> Annotated[NDArray, Spec(len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')]:
         return self.coordinates[1]
 
     @property
@@ -1171,31 +1358,36 @@ class _UniformCoordinatesAtFrame(common.ExplicitEquality):
         return self.frame.d
 
     @property
-    def shape(self) -> typ.Tuple[int, ...]:
+    def shape(self) -> Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')]:
         return self.frame.shape
 
     @property
-    def frame_stack_shape(self) -> typ.Tuple[int, ...]:   # C
+    def frame_stack_shape(self) -> Annotated[Tuple[int, ...], Spec(value='C')]:
         """The frame stack ``C``, the frame's ``stack_shape``."""
         return self.frame.stack_shape
 
     @ft.cached_property
-    def tangent_stack_shape(self) -> typ.Tuple[int, ...]:   # K
+    def tangent_stack_shape(self) -> Annotated[Tuple[int, ...], Spec(value='K')]:
         """The stack ``K`` at each frame: the coordinates' stack axes before ``C``."""
         full = tuple(self.coordinates[0].shape[1:-2])
         return full[:len(full) - len(self.frame_stack_shape)]
 
     @property
-    def stack_shape(self) -> typ.Tuple[int, ...]:   # K + C
+    def stack_shape(self) -> Annotated[Tuple[int, ...], Spec(value='K+C')]:
         """``K + C``: the shape of a value per stack member, such as ``coordinate_dot``'s."""
         return self.tangent_stack_shape + self.frame_stack_shape
 
     @ft.cached_property
-    def data(self) -> typ.Tuple[typ.Tuple, typ.Tuple]:   # (frame.data, (V, H))
+    def data(self) -> Tuple[Tuple, Tuple]:   # (frame.data, (V, H))
         return self.frame.data, self.coordinates
 
     @ft.cached_property
-    def _coordinate_masks(self) -> typ.Tuple:   # the frame's slot masks over K + C, for the backend
+    def _coordinate_masks(self) -> Tuple[
+        Annotated[NDArray, Spec(name='down',  tags='HOST bool', len='d', elm_shape='K+C+(nD[i],)')],
+        Annotated[NDArray, Spec(name='up',    tags='HOST bool', len='d', elm_shape='K+C+(nU[i],)')],
+        Annotated[NDArray, Spec(name='left',  tags='HOST bool', len='d', elm_shape='K+C+(rL[i],)')],
+        Annotated[NDArray, Spec(name='right', tags='HOST bool', len='d', elm_shape='K+C+(rR[i+1],)')],
+    ]:  # the frame's slot masks over K + C, for the backend
         return _coordinate_masks(self.frame, self.coordinates)
 
     def _like(self, coordinates, frame=None):
@@ -1234,34 +1426,50 @@ class _UniformCoordinatesAtFrame(common.ExplicitEquality):
                    self.frame_stack_shape))
 
     # ---- the same frame -------------------------------------------------------------------------------------------
-    def _check_same_frame(self, other, who: str, other_type: typ.Optional[type] = None) -> None:
+    def _check_same_frame(
+            self,
+            other:       '_UniformCoordinatesAtFrame',  # of the class other_type, with the letters of self
+            who:         str,
+            other_type:  Optional[type] = None,         # None: this class
+    ) -> None:
         """``other`` of the class ``other_type`` (default this one), at the same frame (:py:func:`_require_same_frame`),
         with the same stack ``K + C``."""
         other_type = type(self) if other_type is None else other_type
         if type(other) is not other_type:
             raise TypeError('%s takes a %s, not a %s' % (who, other_type.__name__, type(other).__name__))
+        match_types(_UniformCoordinatesAtFrame._check_same_frame, locals(), who=who)
         _require_same_frame(self.frame, other.frame, who)
-        if self.stack_shape != other.stack_shape:
-            raise ValueError('%s: different stacks K + C: %s and %s' % (who, self.stack_shape, other.stack_shape))
 
     # ---- arithmetic -----------------------------------------------------------------------------------------------
-    def __add__(self, other):
-        """The sum; both at the same frame."""
+    def __add__(
+            self,
+            other: '_UniformCoordinatesAtFrame',  # of this class
+    ):                                            # of this class
+        """The sum; both at the same frame, with the same stack ``K + C``."""
         self._check_same_frame(other, '+')
         return self._like(cw.corewise_add(self.coordinates, other.coordinates))
 
-    def __sub__(self, other):
-        """The difference; both at the same frame."""
+    def __sub__(
+            self,
+            other: '_UniformCoordinatesAtFrame',  # of this class
+    ):                                            # of this class
+        """The difference; both at the same frame, with the same stack ``K + C``."""
         self._check_same_frame(other, '-')
         return self._like(cw.corewise_sub(self.coordinates, other.coordinates))
 
-    def __mul__(self, scalar):
+    def __mul__(
+            self,
+            scalar: Union[float, NDArray],  # a scalar, or an array that numpy broadcasts to each supercore
+    ):                                      # of this class
         """Scaled by a scalar."""
         return self._like(cw.corewise_scale(self.coordinates, scalar))
 
     __rmul__ = __mul__
 
-    def __truediv__(self, s):
+    def __truediv__(
+            self,
+            s: Annotated[Union[float, NDArray], Spec(shape='()')],
+    ):  # of this class
         """Scaled by ``1/s``, a scalar."""
         if np.ndim(s) != 0:
             raise TypeError('%s / s takes a scalar s; got %s' % (type(self).__name__, type(s).__name__))
@@ -1270,7 +1478,7 @@ class _UniformCoordinatesAtFrame(common.ExplicitEquality):
     def __neg__(self):
         return self * (-1.0)
 
-    def _coordinate_dot(self, other) -> NDArray:   # the dot of the real entries, shape K + C
+    def _coordinate_dot(self, other) -> Annotated[NDArray, Spec(shape='K+C')]:   # the dot of the real entries
         return utv_operations.utv_corewise_inner(self.coordinates, other.coordinates, self.frame.shape,
                                                  self._coordinate_masks, len(self.stack_shape))
 
@@ -1279,9 +1487,10 @@ class _UniformCoordinatesAtFrame(common.ExplicitEquality):
     def zeros(
             cls,
             frame:                UT3Frame,
-            tangent_stack_shape:  typ.Tuple[int, ...] = (),   # K
-    ):
+            tangent_stack_shape:  Annotated[Sequence[int], Spec(value='K')] = (),
+    ):  # of this class
         """Zero coordinates at ``frame``, with a stack ``K`` (numpy or jax as the frame)."""
+        match_types(_UniformCoordinatesAtFrame.zeros, locals(), who='%s.zeros' % cls.__name__)
         full = (frame.d,) + tuple(tangent_stack_shape) + frame.stack_shape
         (_, nU, N), (_, rL, nD, rR) = frame.coordinate_shapes
         V, H = np.zeros(full + (nU, N)), np.zeros(full + (rL, nD, rR))
@@ -1290,18 +1499,23 @@ class _UniformCoordinatesAtFrame(common.ExplicitEquality):
         return cls(frame, (V, H))
 
     @classmethod
-    def zeros_like(cls, other):
+    def zeros_like(
+            cls,
+            other: '_UniformCoordinatesAtFrame',  # a tangent or a cotangent
+    ):                                            # of this class
         """Zero coordinates at ``other``'s frame, with its stack ``K``."""
+        match_types(_UniformCoordinatesAtFrame.zeros_like, locals(), who='%s.zeros_like' % cls.__name__)
         return cls.zeros(other.frame, other.tangent_stack_shape)
 
     @classmethod
     def unit(
             cls,
             frame:  UT3Frame,
-            index:  typ.Tuple[bool, int, typ.Sequence[int]],   # (use_tt_coordinate, i, index within the padded slot)
-    ):
+            index:  Tuple[bool, int, Sequence[int]],  # use_tt_coordinate, the site i, the index within the padded slot
+    ):                                                # of this class
         """Coordinates zero except one entry, 1: in the TT slot ``i`` if ``use_tt_coordinate``, else the Tucker slot
         ``i``, at the index within the padded slot (on every stack element). The entry is meaningful in a real slot."""
+        match_types(_UniformCoordinatesAtFrame.unit, locals(), who='%s.unit' % cls.__name__)
         z = cls.zeros(frame)
         V, H = (np.array(to_numpy(a)) for a in z.coordinates)
         use_tt, i, within = index
@@ -1317,7 +1531,11 @@ class _UniformCoordinatesAtFrame(common.ExplicitEquality):
                                 kind=type(self).__name__)
 
     @classmethod
-    def load(cls, file, use_jax: bool = False):
+    def load(
+            cls,
+            file,                    # path or file-like (.npz saved by save)
+            use_jax: bool = False,
+    ):                               # of this class
         """Load what :py:meth:`save` saved; a file saved by another class raises ``ValueError``."""
         *sc, shape, masks = ufv_operations.ufv_load(file, use_jax=use_jax, kind=cls.__name__)
         return cls(_frame_of(tuple(sc[:4]) + (shape, masks)), (sc[4], sc[5]))
@@ -1329,9 +1547,9 @@ class _UniformCoordinatesAtFrame(common.ExplicitEquality):
 
     def segment(
             self,
-            start:  typ.Optional[int] = None,   # Python slice start (None -> 0; negatives wrap)
-            stop:   typ.Optional[int] = None,   # Python slice stop  (None -> d; negatives wrap)
-    ):                                          # of this class, at the frame's piece
+            start:  Optional[int] = None,  # Python slice start (None -> 0; negatives wrap)
+            stop:   Optional[int] = None,  # Python slice stop  (None -> d; negatives wrap)
+    ):                                     # of this class, at the frame's piece
         """The piece at the sites ``start, ..., stop - 1``: the frame's piece (:py:meth:`UT3Frame.segment`) and the
         coordinates at those sites."""
         frame, coordinates = utv_operations.utv_segment(self.frame.data, self.coordinates, start, stop)
@@ -1340,8 +1558,8 @@ class _UniformCoordinatesAtFrame(common.ExplicitEquality):
     @classmethod
     def concatenate(
             cls,
-            pieces:  typ.Sequence,   # objects of this class, in order, one stack K + C
-    ):                               # of this class
+            pieces: Sequence,  # objects of this class, in order, one stack K + C
+    ):                         # of this class, at the largest padded widths
         """Join pieces end to end: the frames as in :py:meth:`UT3Frame.concatenate` (padded to common widths), the
         coordinates padded alike and concatenated. The gauge is not kept across the join."""
         pieces = bvf._require_pieces(pieces, cls, 'UT3Tangent.from_t3tangent(v) or UT3Cotangent.from_t3cotangent(g)')
@@ -1407,6 +1625,7 @@ class _UniformCoordinatesAtFrame(common.ExplicitEquality):
         return cls(frame, tuple(ufv_conversions.t3coordinates_to_ut3coordinates(x.coordinates, **pad)))
 
 
+@dataclass(frozen=True, eq=False, repr=False)   # restates the coordinates' field with their space
 class UT3Tangent(_UniformCoordinatesAtFrame):
     """A tangent vector at a uniform frame: the uniform twin of :py:class:`~t3toolbox.tangent_vectors.T3Tangent`,
     a :py:class:`UT3Frame` and coordinates ``(V, H)`` in its slots, two supercores with one slice per site::
@@ -1437,10 +1656,24 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
     >>> print(bool(np.allclose(w.to_dense(), v.to_dense())), w.is_gauged())
     True [ True  True]
     """
+    coordinates: Tuple[
+        Annotated[NDArray, Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
+        Annotated[NDArray, Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+    ]
+
     _ragged_class = bvf.T3Tangent
 
     # ---- the tensor -----------------------------------------------------------------------------------------------
-    def to_ut3(self) -> 'ut3.UniformTuckerTensorTrain':
+    def to_ut3(
+            self,
+    ) -> Annotated[
+        'ut3.UniformTuckerTensorTrain',
+        Spec(name='tucker_supercore',       len='d', elm_shape='K+C+(m[i], N[i])'),
+        Spec(name='tt_supercore',           len='d', elm_shape='K+C+(q[i], m[i], q[i+1])'),
+        Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+        Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='K+C+(m[i],)'),
+        Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='K+C+(q[i],)')
+    ]:  # m[i] = nD[i] + nU[i]; q[i] = rL[i] + rR[i] for 0 < i < d, q[0] = rL[0], q[d] = rR[d]
         """The vector's tensor as a uniform Tucker tensor train of doubled ranks, with stack ``K + C``.
 
         The tensor ``x + v`` is ``(x.as_tangent() + v).to_ut3()``, with ``x`` the base point
@@ -1450,12 +1683,18 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
 
     def to_dense(
             self,
-            left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(k0,), C+(k0,) or K+C+(k0,); k0 real slots
-            right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(kd,), C+(kd,) or K+C+(kd,); kd real slots
-    ) -> NDArray:                                                                     # shape=K+C+[k0]+(N0,...,N(d-1))+[kd]
+            left_boundary: Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],) | K+C+(rL[0],)')]
+            ] = 'ones',
+            right_boundary: Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],) | K+C+(rR[d],)')]
+            ] = 'ones',
+    ) -> Annotated[NDArray, Spec(shape='K+C+[(rL[0],)]+(N[0],...,N[d-1])+[(rR[d],)]')]:
         """The vector's dense tensor (``to_ut3().to_dense(left_boundary, right_boundary)``): its boundary legs are the
         frame's ``left[0]`` and ``right[d]``, closed or kept as for a uniform T3 (:doc:`/boundary_legs`); a closing
         vector per frame (``C + (k,)``) is shared by the stack ``K``."""
+        match_types(UT3Tangent.to_dense, locals())
+
         def over(b):   # a closing vector per frame, broadcast over K
             if b is None or isinstance(b, str) or np.ndim(b) <= 1:
                 return b
@@ -1464,13 +1703,27 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
 
     def squash_tails(
             self,
-            left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(k0,) or C+(k0,); k0 real slots
-            right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(kd,) or C+(kd,); kd real slots
-    ) -> 'UT3Tangent':
+            left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],)')]] = 'ones',
+            right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],)')]] = 'ones',
+    ) -> Annotated[
+        'UT3Tangent',
+        Spec(name='frame.down_tucker_supercore',  len='d', elm_shape='C+(nD[i], N[i])'),
+        Spec(name='frame.up_tt_supercore',        len='d', elm_shape='C+(sL[i], nU[i], sR[i+1])'),
+        Spec(name='frame.left_tt_supercore',      len='d', elm_shape='C+(sL[i], nD[i], sL[i+1])'),
+        Spec(name='frame.right_tt_supercore',     len='d', elm_shape='C+(sR[i], nD[i], sR[i+1])'),
+        Spec(name='frame.shape',                  value='(N[0],...,N[d-1])'),
+        Spec(name='frame.masks.down_mask',        tags='HOST bool', len='d',   elm_shape='C+(nD[i],)'),
+        Spec(name='frame.masks.up_mask',          tags='HOST bool', len='d',   elm_shape='C+(nU[i],)'),
+        Spec(name='frame.masks.frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(sL[i],)'),
+        Spec(name='frame.masks.frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(sR[i],)'),
+        Spec(name='coordinates.V',                space='X', len='d', elm_shape='K+C+(nU[i], N[i])'),
+        Spec(name='coordinates.H',                space='X', len='d', elm_shape='K+C+(sL[i], nD[i], sR[i+1])')
+    ]:  # sL, sR are rL, rR, but sL[0] = 1 at a closed left end (its one real slot slot 0), sR[d] likewise
         """The vector at the squashed frame (:py:meth:`UT3Frame.squash_tails`), with the same closed tensor.
 
         The uniform twin of :py:meth:`T3Tangent.squash_tails
         <t3toolbox.tangent_vectors.T3Tangent.squash_tails>`."""
+        match_types(UT3Tangent.squash_tails, locals())
         frame, coordinates = utv_operations.utv_squash_tails(self.frame.data, self.coordinates, left_boundary,
                                                              right_boundary)
         return UT3Tangent(_frame_of(frame), coordinates)
@@ -1478,8 +1731,8 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
     # ---- the gauge ------------------------------------------------------------------------------------------------
     def gauged(
             self,
-            left_boundary:   typ.Union[None, typ.Literal['ones']] = 'ones',
-            right_boundary:  typ.Union[None, typ.Literal['ones']] = 'ones',
+            left_boundary:   Union[None, Literal['ones']] = 'ones',
+            right_boundary:  Union[None, Literal['ones']] = 'ones',
     ) -> 'UT3Tangent':
         """The same vector in gauged coordinates (the oblique projection along the gauge directions). Needs an
         orthonormal frame, checked in safe mode. Each boundary leg must be open (``None``) or of size 1 (``'ones'``,
@@ -1498,9 +1751,15 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         >>> print(type(g).__name__, float(g.gauge_residual()) < 1e-12, bool(np.allclose(g.to_dense(), v.to_dense())))
         UT3Tangent True True
         """
+        match_types(UT3Tangent.gauged, locals(), notes=tv_operations._METRIC_NOTES)
         return self._gauged(left_boundary, right_boundary, 'UT3Tangent.gauged')
 
-    def _gauged(self, left_boundary, right_boundary, who: str) -> 'UT3Tangent':
+    def _gauged(
+            self,
+            left_boundary:   Union[None, Literal['ones']],
+            right_boundary:  Union[None, Literal['ones']],
+            who:             str,
+    ) -> 'UT3Tangent':
         """:py:meth:`gauged`, naming ``who`` in its errors."""
         _require_orthogonal_frame(self.frame, who)
         return UT3Tangent(self.frame, utv_operations.utv_oblique_gauge_projection(
@@ -1508,26 +1767,28 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
 
     def gauge_residual(
             self,
-            left_boundary:   typ.Union[None, typ.Literal['ones']] = 'ones',
-            right_boundary:  typ.Union[None, typ.Literal['ones']] = 'ones',
-    ) -> NDArray:                                                           # shape=K+C
+            left_boundary:   Union[None, Literal['ones']] = 'ones',
+            right_boundary:  Union[None, Literal['ones']] = 'ones',
+    ) -> Annotated[NDArray, Spec(shape='K+C')]:
         """The largest violation of the gauge conditions relative to the coordinates' norm, per vector: the
         conditions of :py:meth:`T3Tangent.gauge_residual <t3toolbox.tangent_vectors.T3Tangent.gauge_residual>`,
         on the real entries. A zero vector is gauged. The boundary arguments are those of :py:meth:`gauged`."""
+        match_types(UT3Tangent.gauge_residual, locals(), notes=tv_operations._METRIC_NOTES)
         return utv_operations.utv_gauge_residual(self.frame.data, self.coordinates, left_boundary=left_boundary,
                                                  right_boundary=right_boundary, who='UT3Tangent.gauge_residual')
 
     def is_gauged(
             self,
             atol:            float = 1e-9,
-            left_boundary:   typ.Union[None, typ.Literal['ones']] = 'ones',
-            right_boundary:  typ.Union[None, typ.Literal['ones']] = 'ones',
-    ) -> NDArray:                                                           # bool, shape=K+C
+            left_boundary:   Union[None, Literal['ones']] = 'ones',
+            right_boundary:  Union[None, Literal['ones']] = 'ones',
+    ) -> Annotated[NDArray, Spec(tags='bool', shape='K+C')]:
         """True, per vector, where :py:meth:`gauge_residual` is at most ``atol``."""
+        match_types(UT3Tangent.is_gauged, locals(), notes=tv_operations._METRIC_NOTES)
         return self.gauge_residual(left_boundary, right_boundary) <= atol
 
     # ---- coordinates ----------------------------------------------------------------------------------------------
-    def coordinate_dot(self, other: 'UT3Tangent') -> NDArray:  # shape=K+C
+    def coordinate_dot(self, other: 'UT3Tangent') -> Annotated[NDArray, Spec(shape='K+C')]:
         """The bare dot of the two coordinate arrays' real entries, per vector; both at the same frame. At an
         orthonormal frame it is the inner product of the tensors when both are gauged; the metric is
         ``MANIFOLD.inner``, which gauges first.
@@ -1549,7 +1810,7 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         self._check_same_frame(other, 'UT3Tangent.coordinate_dot')
         return self._coordinate_dot(other)
 
-    def coordinate_norm(self) -> NDArray:  # shape=K+C
+    def coordinate_norm(self) -> Annotated[NDArray, Spec(shape='K+C')]:
         """The bare norm of the coordinates' real entries, per vector (the tensor's norm when gauged at an orthonormal
         frame)."""
         xnp, _, _ = get_backend(True, self.contains_jax)
@@ -1557,8 +1818,8 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
 
     def normalized(
             self,
-            left_boundary:   typ.Union[None, typ.Literal['ones']] = 'ones',
-            right_boundary:  typ.Union[None, typ.Literal['ones']] = 'ones',
+            left_boundary:   Union[None, Literal['ones']] = 'ones',
+            right_boundary:  Union[None, Literal['ones']] = 'ones',
     ) -> 'UT3Tangent':
         """Each vector scaled to norm 1: divided by the norm of its tensor, the coordinate norm of its gauged
         coordinates (as ``MANIFOLD.norm``, with the same boundary arguments). Needs an orthonormal frame, checked in
@@ -1576,6 +1837,7 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         >>> print(np.round(np.linalg.norm(n.to_dense().reshape(2, -1), axis=1), 12))
         [1. 1.]
         """
+        match_types(UT3Tangent.normalized, locals(), notes=tv_operations._METRIC_NOTES)
         norm = self._gauged(left_boundary, right_boundary, 'UT3Tangent.normalized').coordinate_norm()
         n_stack = len(self.stack_shape)
         scale = lambda sc: sc * (1.0 / norm).reshape((1,) + self.stack_shape + (1,) * (sc.ndim - 1 - n_stack))
@@ -1583,13 +1845,13 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
 
     def allclose(
             self,
-            other:           'UT3Tangent',
+            other: 'UT3Tangent',
 
-            rtol:            typ.Optional[float] = None,                    # None: the jax-aware default (safety.comparison_rtol)
+            rtol:            Optional[float] = None,  # None: the jax-aware default (safety.comparison_rtol)
             atol:            float = 0.0,
-            left_boundary:   typ.Union[None, typ.Literal['ones']] = 'ones',
-            right_boundary:  typ.Union[None, typ.Literal['ones']] = 'ones',
-    ) -> NDArray:                                                           # bool, shape=K+C
+            left_boundary:   Union[None, Literal['ones']] = 'ones',
+            right_boundary:  Union[None, Literal['ones']] = 'ones',
+    ) -> Annotated[NDArray, Spec(tags='bool', shape='K+C')]:
         """True, per vector, where the two are the same vector: ``||v - w|| <= atol + rtol * max(||v||, ||w||)``,
         the norms of the tensors. Both at the same frame, which must be orthonormal (checked in safe mode): the
         coordinates are gauged before their real entries are compared. The boundary arguments are those of
@@ -1620,11 +1882,15 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
             self,
             ww:                ut3.PackedVectors,          # input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,),
                                                            #   mode_sizes=self.shape
-            order:             typ.Tuple[int, ...] = (),   # the jet shape; F=tuple(n+1 for n in order)
+            order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
 
-            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
-            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-    ) -> ut3.PackedVectors:                     # J v: P⊗V_i*, (d,)+F+W+K+C+[(r0,)]+(N,), mode_sizes=self.shape
+            left_boundary: Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],) | W+C+(rL[0],)')]
+            ] = 'ones',
+            right_boundary: Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],) | W+C+(rR[d],)')]
+            ] = 'ones',
+    ) -> ut3.PackedVectors:  # J v: P⊗V_i*, (d,)+F+W+K+C+[(rL[0],)]+(N,), mode_sizes=self.shape
         """Probe the vector's tensor (``J v``): the uniform twin of
         :py:meth:`T3Tangent.probe <t3toolbox.tangent_vectors.T3Tangent.probe>`, with ``ww`` and the result
         :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors` of this tangent's mode sizes and its frame's
@@ -1662,11 +1928,15 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
     def apply(
             self,
             ww:                ut3.PackedVectors,          # input jets: as in probe
-            order:             typ.Tuple[int, ...] = (),   # the jet shape; F=tuple(n+1 for n in order)
+            order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
 
-            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
-            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-    ) -> NDArray:                               # J v: P, shape=F+W+K+C+[(r0,)]+[(rd,)]
+            left_boundary: Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],) | W+C+(rL[0],)')]
+            ] = 'ones',
+            right_boundary: Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],) | W+C+(rR[d],)')]
+            ] = 'ones',
+    ) -> Annotated[NDArray, Spec(name='z', space='P', shape='F+W+K+C+[(rL[0],)]+[(rR[d],)]')]:
         """Contract the vector's tensor with ``ww`` in every mode (``J v``); stacked ``W + K + C``. The uniform twin
         of :py:meth:`T3Tangent.apply <t3toolbox.tangent_vectors.T3Tangent.apply>`, ``ww`` packed as for
         :py:meth:`probe`. The adjoint is :py:meth:`UT3Frame.apply_transpose`.
@@ -1690,11 +1960,15 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
 
     def entries(
             self,
-            index:             NDArray,                    # shape=(d,)+W, an integer dtype (not bool): one array
+            index: Annotated[NDArray, Spec(space='index^d', tags='int', len='d', elm_shape='W')],  # one array, not bool
 
-            left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
-            right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-    ) -> NDArray:                               # J v: ℝ, shape=W+K+C+[(r0,)]+[(rd,)]
+            left_boundary: Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],) | W+C+(rL[0],)')]
+            ] = 'ones',
+            right_boundary: Union[
+                None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],) | W+C+(rR[d],)')]
+            ] = 'ones',
+    ) -> Annotated[NDArray, Spec(name='z', space='ℝ', shape='W+K+C+[(rL[0],)]+[(rR[d],)]')]:
         """Entries of the vector's tensor at ``index`` (one integer array ``(d,) + W``, as for
         :py:meth:`~t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.entries`), without forming it. The
         adjoint is :py:meth:`UT3Frame.entries_transpose`.
@@ -1718,16 +1992,31 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
     # ---- padded frames --------------------------------------------------------------------------------------------
     def align_padded(
             self,
-            split:         typ.Tuple[int, int],                                       # (Na, Rb), from UT3BasePoint.padded
+            split: Tuple[int, int],  # the pair Na, Rb that UT3BasePoint.padded returns
 
-            tucker_ranks:  typ.Optional[typ.Union[typ.Sequence[int], NDArray]] = None,   # len=d or HOST int (d,)+C, output; None = the frame's own
-            tt_ranks:      typ.Optional[typ.Union[typ.Sequence[int], NDArray]] = None,   # len=d+1 or HOST int (d+1,)+C; None = the frame's own
+            tucker_ranks: Optional[
+                Annotated[Union[Sequence[int], NDArray], Spec(len='d')]
+            ] = None,  # output: one per mode, or HOST int (d,)+C; None = the frame's own
+            tt_ranks: Optional[
+                Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')]
+            ] = None,  # output: one per bond, or HOST int (d+1,)+C; None = the frame's own
 
-            sharing:       typ.Optional[typ.Sequence] = None,                         # len=d group labels; None = unshared
-            update:        typ.Collection[str] = ('D', 'U', 'L', 'R'),                # as T3Tangent.align_padded
-    ) -> typ.Tuple[
-        UT3Frame,   # the aligned frame, block layout, new blocks real-first
-        NDArray,    # movement, shape=C
+            sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode; None = unshared
+            update:   Collection[str] = ('D', 'U', 'L', 'R'),               # as T3Tangent.align_padded
+    ) -> Tuple[
+        Annotated[
+            'UT3Frame',
+            Spec(name='down_tucker_supercore',  len='d', elm_shape='C+(new_nD[i], N[i])'),
+            Spec(name='up_tt_supercore',        len='d', elm_shape='C+(new_rL[i], new_nU[i], new_rR[i+1])'),
+            Spec(name='left_tt_supercore',      len='d', elm_shape='C+(new_rL[i], new_nD[i], new_rL[i+1])'),
+            Spec(name='right_tt_supercore',     len='d', elm_shape='C+(new_rR[i], new_nD[i], new_rR[i+1])'),
+            Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+            Spec(name='masks.down_mask',        tags='HOST bool', len='d',   elm_shape='C+(new_nD[i],)'),
+            Spec(name='masks.up_mask',          tags='HOST bool', len='d',   elm_shape='C+(new_nU[i],)'),
+            Spec(name='masks.frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(new_rL[i],)'),
+            Spec(name='masks.frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(new_rR[i],)')
+        ],  # the aligned frame, block layout, new blocks real-first, at the output ranks and the same padded widths
+        Annotated[NDArray, Spec(name='movement', shape='C')],
     ]:
         """One alignment step of this tangent's block-layout padded frame: the uniform twin of
         :py:meth:`T3Tangent.align_padded <t3toolbox.tangent_vectors.T3Tangent.align_padded>`. The old blocks
@@ -1750,29 +2039,42 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         >>> bool(F1.is_orthogonal()), float(movement) > 0
         (True, True)
         """
+        match_types(UT3Tangent.align_padded, locals())
         frame, movement = uniform_padded_frames.utv_align_padded_frame(
             self.frame.data, self.coordinates, split, tucker_ranks, tt_ranks, sharing=sharing, update=update)
         return _frame_of(frame), movement
 
     # ---- edge weights (experimental) ------------------------------------------------------------------------------
-    def absorb_weights(self, weights: 'UT3FrameWeights') -> 'UT3Tangent':
+    def absorb_weights(
+            self,
+            weights: 'UT3FrameWeights',  # at this frame: its stack C exactly, its masks the slots'
+    ) -> 'UT3Tangent':
         """The coordinates with the metric ``weights`` absorbed (``up`` into ``V``; ``down``, ``left``, ``right``
         into ``H``), at the same frame: the uniform twin of
         :py:meth:`T3Tangent.absorb_weights <t3toolbox.tangent_vectors.T3Tangent.absorb_weights>`. Its
         :py:meth:`coordinate_norm` is :py:meth:`weighted_norm`. The result is not gauged in general."""
+        match_types(UT3Tangent.absorb_weights, locals())
         _check_ufw_pair(self.frame, weights)
         if not weights.is_consistent_with(self):
             raise ValueError('UT3Tangent.absorb_weights: the weights do not fit the coordinates\' slots and masks')
         return UT3Tangent(self.frame, ufv_operations.ufv_absorb_weights(self.coordinates, weights.data))
 
-    def weighted_norm(self, weights: 'UT3FrameWeights') -> NDArray:  # shape=K+C
+    def weighted_norm(
+            self,
+            weights: 'UT3FrameWeights',  # at this frame: its stack C exactly, its masks the slots'
+    ) -> Annotated[NDArray, Spec(shape='K+C')]:
         """The coordinate norm with the metric ``weights`` absorbed (Grasedyck-Kramer); ``weights`` has the frame
         stack ``C`` exactly (:py:func:`~t3toolbox.backend.algebra.utv_operations.ufv_weighted_norm`)."""
+        match_types(UT3Tangent.weighted_norm, locals())
         _check_ufw_pair(self.frame, weights)
         return utv_operations.ufv_weighted_norm(self.coordinates, self.frame.shape, self._coordinate_masks, weights.data,
                                                 len(self.stack_shape))
 
-    def weighted_inner(self, other: 'UT3Tangent', weights: 'UT3FrameWeights') -> NDArray:  # shape=K+C
+    def weighted_inner(
+            self,
+            other:    'UT3Tangent',
+            weights:  'UT3FrameWeights',  # at this frame: its stack C exactly, its masks the slots'
+    ) -> Annotated[NDArray, Spec(shape='K+C')]:
         """The coordinate dot with the metric ``weights`` absorbed into both; at the same frame."""
         self._check_same_frame(other, 'UT3Tangent.weighted_inner')
         _check_ufw_pair(self.frame, weights)
@@ -1780,7 +2082,7 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
                                                  self._coordinate_masks, weights.data, len(self.stack_shape))
 
     # ---- ragged <-> uniform ---------------------------------------------------------------------------------------
-    def to_t3tangent(self):  # -> T3Tangent, or a nested tuple (shaped like K + C) of unstacked ones if stacked
+    def to_t3tangent(self):  # a T3Tangent if unstacked, else a nested tree (shaped like the stack) of unstacked ones
         """The ragged :py:class:`~t3toolbox.tangent_vectors.T3Tangent`; stacked, a nested tuple shaped like
         ``K + C`` of unstacked ones (a ragged tangent cannot carry ranks that vary across ``C``).
 
@@ -1802,11 +2104,11 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
     def from_t3tangent(
             cls,
             tangent:  bvf.T3Tangent,
-            N:   typ.Optional[int] = None,   # padded mode dim   (default max(shape))
-            nD:  typ.Optional[int] = None,   # padded down rank  (default max(down_ranks))
-            nU:  typ.Optional[int] = None,   # padded up rank    (default max(up_ranks))
-            rL:  typ.Optional[int] = None,   # padded left rank  (default max(left_ranks))
-            rR:  typ.Optional[int] = None,   # padded right rank (default max(right_ranks))
+            N:        Optional[int] = None,  # padded mode size  (default max(N[i]))
+            nD:       Optional[int] = None,  # padded down rank  (default max(nD[i]))
+            nU:       Optional[int] = None,  # padded up rank    (default max(nU[i]))
+            rL:       Optional[int] = None,  # padded left rank  (default max(rL[i]))
+            rR:       Optional[int] = None,  # padded right rank (default max(rR[i]))
     ) -> 'UT3Tangent':
         """Pack a ragged :py:class:`~t3toolbox.tangent_vectors.T3Tangent` into a uniform one; the inverse of
         :py:meth:`to_t3tangent` on one tangent. The frame and the coordinates are padded to the same widths. A padded
@@ -1814,6 +2116,7 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         return cls._from_ragged(tangent, N, nD, nU, rL, rR)
 
 
+@dataclass(frozen=True, eq=False, repr=False)   # restates the coordinates' field with their space
 class UT3Cotangent(_UniformCoordinatesAtFrame):
     """A covector at a uniform frame: the uniform twin of
     :py:class:`~t3toolbox.tangent_vectors.T3Cotangent`, coordinates ``γ = (V, H)`` in the frame's slots,
@@ -1842,14 +2145,19 @@ class UT3Cotangent(_UniformCoordinatesAtFrame):
     >>> print(type(g).__name__, bool(np.isclose(g.pair(v), t3m.MANIFOLD.inner(t3m.MANIFOLD.riesz(g), v))))
     UT3Cotangent True
     """
+    coordinates: Tuple[
+        Annotated[NDArray, Spec(name='V', space='X*', len='d', elm_shape='K+C+(nU[i], N[i])')],
+        Annotated[NDArray, Spec(name='H', space='X*', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+    ]
+
     _ragged_class = bvf.T3Cotangent
 
     def pair(
             self,
             v:               UT3Tangent,
-            left_boundary:   typ.Union[None, typ.Literal['ones']] = 'ones',
-            right_boundary:  typ.Union[None, typ.Literal['ones']] = 'ones',
-    ) -> NDArray:                                                           # shape=K+C
+            left_boundary:   Union[None, Literal['ones']] = 'ones',
+            right_boundary:  Union[None, Literal['ones']] = 'ones',
+    ) -> Annotated[NDArray, Spec(shape='K+C')]:
         """The covector applied to the vector ``v``: ``v`` gauged, then the coordinate dot of the real entries. Both
         at the same frame, which must be orthonormal (checked in safe mode). The boundary arguments are those of
         :py:meth:`UT3Tangent.gauged`.
@@ -1875,7 +2183,7 @@ class UT3Cotangent(_UniformCoordinatesAtFrame):
         self._check_same_frame(v, 'UT3Cotangent.pair', UT3Tangent)
         return self._coordinate_dot(v._gauged(left_boundary, right_boundary, 'UT3Cotangent.pair'))
 
-    def coordinate_dot(self, v: UT3Tangent) -> NDArray:  # shape=K+C
+    def coordinate_dot(self, v: UT3Tangent) -> Annotated[NDArray, Spec(shape='K+C')]:
         """The bare dot of the coordinates' real entries with ``v``'s, per vector; equal to :py:meth:`pair` when ``v``
         is gauged or the covector came from a transpose."""
         self._check_same_frame(v, 'UT3Cotangent.coordinate_dot', UT3Tangent)
@@ -1883,13 +2191,13 @@ class UT3Cotangent(_UniformCoordinatesAtFrame):
 
     def allclose(
             self,
-            other:           'UT3Cotangent',
+            other: 'UT3Cotangent',
 
-            rtol:            typ.Optional[float] = None,                    # None: the jax-aware default (safety.comparison_rtol)
+            rtol:            Optional[float] = None,  # None: the jax-aware default (safety.comparison_rtol)
             atol:            float = 0.0,
-            left_boundary:   typ.Union[None, typ.Literal['ones']] = 'ones',
-            right_boundary:  typ.Union[None, typ.Literal['ones']] = 'ones',
-    ) -> NDArray:                                                           # bool, shape=K+C
+            left_boundary:   Union[None, Literal['ones']] = 'ones',
+            right_boundary:  Union[None, Literal['ones']] = 'ones',
+    ) -> Annotated[NDArray, Spec(tags='bool', shape='K+C')]:
         """True, per covector, where the two are the same covector: their Riesz images are close as vectors
         (``||Π(g - h)|| <= atol + rtol * max(||Π g||, ||Π h||)``). Both at the same frame, which must be orthonormal
         (checked in safe mode). The boundary arguments are those of :py:meth:`pair`."""
@@ -1905,7 +2213,7 @@ class UT3Cotangent(_UniformCoordinatesAtFrame):
         return (a - b).coordinate_norm() <= atol + rtol * xnp.maximum(a.coordinate_norm(), b.coordinate_norm())
 
     # ---- ragged <-> uniform ---------------------------------------------------------------------------------------
-    def to_t3cotangent(self):  # -> T3Cotangent, or a nested tuple (shaped like K + C) of unstacked ones if stacked
+    def to_t3cotangent(self):  # a T3Cotangent if unstacked, else a nested tree (shaped like the stack) of unstacked ones
         """The ragged :py:class:`~t3toolbox.tangent_vectors.T3Cotangent`; stacked, a nested tuple shaped like
         ``K + C`` of unstacked ones."""
         return self._to_ragged()
@@ -1914,11 +2222,11 @@ class UT3Cotangent(_UniformCoordinatesAtFrame):
     def from_t3cotangent(
             cls,
             cotangent:  bvf.T3Cotangent,
-            N:   typ.Optional[int] = None,   # padded mode dim   (default max(shape))
-            nD:  typ.Optional[int] = None,   # padded down rank  (default max(down_ranks))
-            nU:  typ.Optional[int] = None,   # padded up rank    (default max(up_ranks))
-            rL:  typ.Optional[int] = None,   # padded left rank  (default max(left_ranks))
-            rR:  typ.Optional[int] = None,   # padded right rank (default max(right_ranks))
+            N:          Optional[int] = None,  # padded mode size  (default max(N[i]))
+            nD:         Optional[int] = None,  # padded down rank  (default max(nD[i]))
+            nU:         Optional[int] = None,  # padded up rank    (default max(nU[i]))
+            rL:         Optional[int] = None,  # padded left rank  (default max(rL[i]))
+            rR:         Optional[int] = None,  # padded right rank (default max(rR[i]))
     ) -> 'UT3Cotangent':
         """Pack a ragged :py:class:`~t3toolbox.tangent_vectors.T3Cotangent` into a uniform one; the inverse of
         :py:meth:`to_t3cotangent` on one covector."""
@@ -1927,10 +2235,11 @@ class UT3Cotangent(_UniformCoordinatesAtFrame):
 
 def ut3_orthogonal_representations(
         x:                        ut3.UniformTuckerTensorTrain,
-        already_left_orthogonal:  bool = False,                                            # x's TT cores are left-orthogonal and its Tucker cores orthonormal
-        left_boundary:            typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(k0,) or C+(k0,); k0 real slots
-        right_boundary:           typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(kd,) or C+(kd,); kd real slots
-) -> UT3BasePoint:                                                                         # x at an orthonormal frame
+        already_left_orthogonal:  bool = False,  # x's TT cores are left-orthogonal and its Tucker cores orthonormal
+
+        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
+        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
+) -> UT3BasePoint:  # x at an orthonormal frame
     '''``x`` with an orthonormal frame at it: the frame and ``x``'s centers. The uniform twin of
     :py:func:`~t3toolbox.tangent_vectors.t3_orthogonal_representations`, element by element, with the same
     boundary arguments (a closing vector has the leg's real length). The masks of the frame are prefix masks from the
@@ -1951,6 +2260,7 @@ def ut3_orthogonal_representations(
     >>> print(bool(p.to_ut3().allclose(x)))
     True
     '''
+    match_types(ut3_orthogonal_representations, locals())
     frame_data, coordinate_data = ufv_conversions.ut3_orthogonal_representations(
         x.data, already_left_orthogonal=already_left_orthogonal, left_boundary=left_boundary,
         right_boundary=right_boundary)
@@ -1966,10 +2276,10 @@ class UT3FrameWeightsMasks(common.ValueHashedMasks):
     Value-hashed (the :py:class:`~t3toolbox.backend.base.common.ValueHashedMasks` mixin) so a rebuilt-but-identical
     holder is the same jit cache key. The left and right masks have ``d`` rows, one per TT slot (the frame's bond
     masks have ``d + 1``)."""
-    down_mask:   NDArray  # dtype=bool, (d,)+C+(nD,)
-    up_mask:     NDArray  # dtype=bool, (d,)+C+(nU,)
-    left_mask:   NDArray  # dtype=bool, (d,)+C+(rL,)
-    right_mask:  NDArray  # dtype=bool, (d,)+C+(rR,)
+    down_mask:   Annotated[NDArray, Spec(tags='HOST bool', len='d', elm_shape='C+(nD[i],)')]
+    up_mask:     Annotated[NDArray, Spec(tags='HOST bool', len='d', elm_shape='C+(nU[i],)')]
+    left_mask:   Annotated[NDArray, Spec(tags='HOST bool', len='d', elm_shape='C+(rL[i],)')]
+    right_mask:  Annotated[NDArray, Spec(tags='HOST bool', len='d', elm_shape='C+(rR[i+1],)')]
 
     def __post_init__(self):
         # Defensive READ-ONLY copies: the value key is cached on this frozen holder.
@@ -1979,7 +2289,12 @@ class UT3FrameWeightsMasks(common.ValueHashedMasks):
             object.__setattr__(self, _f, _m)
 
     @property
-    def data(self) -> typ.Tuple[NDArray, NDArray, NDArray, NDArray]:
+    def data(self) -> Tuple[
+        Annotated[NDArray, Spec(name='down_mask',  tags='HOST bool', len='d', elm_shape='C+(nD[i],)')],
+        Annotated[NDArray, Spec(name='up_mask',    tags='HOST bool', len='d', elm_shape='C+(nU[i],)')],
+        Annotated[NDArray, Spec(name='left_mask',  tags='HOST bool', len='d', elm_shape='C+(rL[i],)')],
+        Annotated[NDArray, Spec(name='right_mask', tags='HOST bool', len='d', elm_shape='C+(rR[i+1],)')],
+    ]:
         """``(down_mask, up_mask, left_mask, right_mask)``."""
         return self.down_mask, self.up_mask, self.left_mask, self.right_mask
 
@@ -2024,21 +2339,40 @@ class UT3FrameWeights(common.ExplicitEquality):
     >>> print(np.asarray(v.weighted_norm(W)).shape)        # one norm per stacked tangent
     (3, 2)
     """
-    down_weight_supercore:  NDArray               # (d,)+C+(nD,)
-    up_weight_supercore:    NDArray               # (d,)+C+(nU,)
-    left_weight_supercore:  NDArray               # (d,)+C+(rL,)
-    right_weight_supercore: NDArray               # (d,)+C+(rR,)
-    masks:                  UT3FrameWeightsMasks  # static rank structure: the frame's slot masks, at C
+    down_weight_supercore:   Annotated[NDArray, Spec(len='d', elm_shape='C+(nD[i],)')]
+    up_weight_supercore:     Annotated[NDArray, Spec(len='d', elm_shape='C+(nU[i],)')]
+    left_weight_supercore:   Annotated[NDArray, Spec(len='d', elm_shape='C+(rL[i],)')]
+    right_weight_supercore:  Annotated[NDArray, Spec(len='d', elm_shape='C+(rR[i+1],)')]
+    masks:                   UT3FrameWeightsMasks  # static rank structure: the frame's slot masks, at C
 
     # ----------------------------------------------------------------- views
     @ft.cached_property
-    def supercores(self) -> typ.Tuple[NDArray, NDArray, NDArray, NDArray]:
+    def supercores(self) -> Tuple[
+        Annotated[NDArray, Spec(name='down_weight_supercore',  len='d', elm_shape='C+(nD[i],)')],
+        Annotated[NDArray, Spec(name='up_weight_supercore',    len='d', elm_shape='C+(nU[i],)')],
+        Annotated[NDArray, Spec(name='left_weight_supercore',  len='d', elm_shape='C+(rL[i],)')],
+        Annotated[NDArray, Spec(name='right_weight_supercore', len='d', elm_shape='C+(rR[i+1],)')],
+    ]:
         """``(down, up, left, right)`` weight supercores."""
         return (self.down_weight_supercore, self.up_weight_supercore,
                 self.left_weight_supercore, self.right_weight_supercore)
 
     @ft.cached_property
-    def data(self) -> typ.Tuple:
+    def data(self) -> Tuple[
+        Annotated[NDArray, Spec(name='down_weight_supercore',  len='d', elm_shape='C+(nD[i],)')],
+        Annotated[NDArray, Spec(name='up_weight_supercore',    len='d', elm_shape='C+(nU[i],)')],
+        Annotated[NDArray, Spec(name='left_weight_supercore',  len='d', elm_shape='C+(rL[i],)')],
+        Annotated[NDArray, Spec(name='right_weight_supercore', len='d', elm_shape='C+(rR[i+1],)')],
+        Annotated[
+            Tuple[
+                Annotated[NDArray, Spec(name='down_mask',  tags='HOST bool', len='d', elm_shape='C+(nD[i],)')],
+                Annotated[NDArray, Spec(name='up_mask',    tags='HOST bool', len='d', elm_shape='C+(nU[i],)')],
+                Annotated[NDArray, Spec(name='left_mask',  tags='HOST bool', len='d', elm_shape='C+(rL[i],)')],
+                Annotated[NDArray, Spec(name='right_mask', tags='HOST bool', len='d', elm_shape='C+(rR[i+1],)')],
+            ],
+            Spec(name='masks')
+        ],
+    ]:
         """Raw-array view, mirroring the fields: ``(down, up, left, right, (4 rank masks))``. Backend
         ``ufv_*_weights`` / ``utv_weighted_*`` functions take this layout. A **5-tuple** -- one shorter
         than ``UT3Frame.data``, which also carries ``shape``."""
@@ -2066,42 +2400,33 @@ class UT3FrameWeights(common.ExplicitEquality):
         return self.right_weight_supercore.shape[-1]
 
     @ft.cached_property
-    def stack_shape(self) -> typ.Tuple[int, ...]:
+    def stack_shape(self) -> Annotated[Tuple[int, ...], Spec(value='C')]:
         """The **frame** stack ``C`` (``()`` if unstacked) -- never the coordinates' ``K + C``."""
         return self.down_weight_supercore.shape[1:-1]
 
     # ------------------------------------------------- original (real) structure
     @ft.cached_property
-    def down_ranks(self) -> NDArray:  # dtype=int, (d,)+C
+    def down_ranks(self) -> Annotated[NDArray, Spec(tags='HOST int', len='d', elm_shape='C')]:
         return self.masks.down_mask.sum(axis=-1)
 
     @ft.cached_property
-    def up_ranks(self) -> NDArray:  # dtype=int, (d,)+C
+    def up_ranks(self) -> Annotated[NDArray, Spec(tags='HOST int', len='d', elm_shape='C')]:
         return self.masks.up_mask.sum(axis=-1)
 
     @ft.cached_property
-    def left_ranks(self) -> NDArray:  # dtype=int, (d,)+C
+    def left_ranks(self) -> Annotated[NDArray, Spec(tags='HOST int', len='d', elm_shape='C')]:
         return self.masks.left_mask.sum(axis=-1)
 
     @ft.cached_property
-    def right_ranks(self) -> NDArray:  # dtype=int, (d,)+C
+    def right_ranks(self) -> Annotated[NDArray, Spec(tags='HOST int', len='d', elm_shape='C')]:
         return self.masks.right_mask.sum(axis=-1)
 
     # ----------------------------------------------------------------- validation
     def validate(self) -> None:
-        """Structural: the four masks are boolean and match their supercores (same ``(d,)+C+(size,)``)."""
-        for m, name in zip(self.masks.data, ('down_mask', 'up_mask', 'left_mask', 'right_mask')):
-            if not common.is_boolean_ndarray(m):
-                raise ValueError('UT3FrameWeights: %s must be a boolean array (got %s).'
-                                 % (name, getattr(m, 'dtype', type(m))))
-        d, ss = self.d, self.stack_shape
-        for sc, m, name in zip(self.supercores, self.masks.data, ('down', 'up', 'left', 'right')):
-            if tuple(sc.shape) != (d,) + ss + (sc.shape[-1],):
-                raise ValueError('Inconsistent UT3FrameWeights: %s_weight_supercore.shape = %s, expected '
-                                 '(d=%d,) + stack_shape=%s + (size,).' % (name, tuple(sc.shape), d, ss))
-            if tuple(m.shape) != tuple(sc.shape):
-                raise ValueError('Inconsistent UT3FrameWeights: %s mask shape %s != supercore shape %s.'
-                                 % (name, tuple(m.shape), tuple(sc.shape)))
+        """Check that the supercores and the masks fit together: one ``d``, one stack, one padded width for each of
+        ``nD``, ``nU``, ``rL`` and ``rR``, and masks that are boolean numpy arrays. A misfit raises ``ValueError``
+        (``TypeError`` for a wrong container) naming the part."""
+        match_types(UT3FrameWeights.validate, locals(), who='UT3FrameWeights')
 
     def __post_init__(self):
         self.validate()
@@ -2112,7 +2437,10 @@ class UT3FrameWeights(common.ExplicitEquality):
                 % (self.d, self.nD, self.nU, self.rL, self.rR, ss))
 
     # ----------------------------------------------------------------- operations
-    def is_consistent_with(self, tangent) -> bool:
+    def is_consistent_with(
+            self,
+            tangent,  # a UT3Tangent or a UT3Cotangent
+    ) -> bool:
         """True iff this metric can be absorbed into a ``UT3Tangent``'s coordinates (non-raising): padded widths
         match, this weight's stack ``C`` is the **trailing part** of the coordinates' stack ``K + C``, and the masks
         agree with the slot masks (broadcast constant over ``K``). Whether the metric belongs to a particular frame
@@ -2137,17 +2465,78 @@ class UT3FrameWeights(common.ExplicitEquality):
         finite zero (masks unchanged)."""
         return _frame_weights_from_data(ufv_operations.ufv_sqrt_weights(self.data))
 
-    def concatenate(self, other: 'UT3FrameWeights') -> 'UT3FrameWeights':
+    def concatenate(
+            self,
+            other: Annotated[
+                'UT3FrameWeights',
+                Spec(name='down_weight_supercore',  len='d', elm_shape='C+(nD_other[i],)'),
+                Spec(name='up_weight_supercore',    len='d', elm_shape='C+(nU_other[i],)'),
+                Spec(name='left_weight_supercore',  len='d', elm_shape='C+(rL_other[i],)'),
+                Spec(name='right_weight_supercore', len='d', elm_shape='C+(rR_other[i+1],)'),
+                Spec(name='masks.down_mask',        tags='HOST bool', len='d', elm_shape='C+(nD_other[i],)'),
+                Spec(name='masks.up_mask',          tags='HOST bool', len='d', elm_shape='C+(nU_other[i],)'),
+                Spec(name='masks.left_mask',        tags='HOST bool', len='d', elm_shape='C+(rL_other[i],)'),
+                Spec(name='masks.right_mask',       tags='HOST bool', len='d', elm_shape='C+(rR_other[i+1],)')
+            ],
+    ) -> Annotated[
+        'UT3FrameWeights',
+        Spec(name='down_weight_supercore',  len='d', elm_shape='C+(nD[i]+nD_other[i],)'),
+        Spec(name='up_weight_supercore',    len='d', elm_shape='C+(nU[i]+nU_other[i],)'),
+        Spec(name='left_weight_supercore',  len='d', elm_shape='C+(rL[i]+rL_other[i],)'),
+        Spec(name='right_weight_supercore', len='d', elm_shape='C+(rR[i+1]+rR_other[i+1],)'),
+        Spec(name='masks.down_mask',        tags='HOST bool', len='d', elm_shape='C+(nD[i]+nD_other[i],)'),
+        Spec(name='masks.up_mask',          tags='HOST bool', len='d', elm_shape='C+(nU[i]+nU_other[i],)'),
+        Spec(name='masks.left_mask',        tags='HOST bool', len='d', elm_shape='C+(rL[i]+rL_other[i],)'),
+        Spec(name='masks.right_mask',       tags='HOST bool', len='d', elm_shape='C+(rR[i+1]+rR_other[i+1],)')
+    ]:
         """Per-edge concatenation (the ``+`` combine; ranks add). Output masks may go gappy."""
+        match_types(UT3FrameWeights.concatenate, locals())
         return _frame_weights_from_data(ufv_operations.ufv_concatenate_weights(self.data, other.data))
 
-    def kronecker(self, other: 'UT3FrameWeights') -> 'UT3FrameWeights':
+    def kronecker(
+            self,
+            other: Annotated[
+                'UT3FrameWeights',
+                Spec(name='down_weight_supercore',  len='d', elm_shape='C+(nD_other[i],)'),
+                Spec(name='up_weight_supercore',    len='d', elm_shape='C+(nU_other[i],)'),
+                Spec(name='left_weight_supercore',  len='d', elm_shape='C+(rL_other[i],)'),
+                Spec(name='right_weight_supercore', len='d', elm_shape='C+(rR_other[i+1],)'),
+                Spec(name='masks.down_mask',        tags='HOST bool', len='d', elm_shape='C+(nD_other[i],)'),
+                Spec(name='masks.up_mask',          tags='HOST bool', len='d', elm_shape='C+(nU_other[i],)'),
+                Spec(name='masks.left_mask',        tags='HOST bool', len='d', elm_shape='C+(rL_other[i],)'),
+                Spec(name='masks.right_mask',       tags='HOST bool', len='d', elm_shape='C+(rR_other[i+1],)')
+            ],
+    ) -> Annotated[
+        'UT3FrameWeights',
+        Spec(name='down_weight_supercore',  len='d', elm_shape='C+(nD[i]*nD_other[i],)'),
+        Spec(name='up_weight_supercore',    len='d', elm_shape='C+(nU[i]*nU_other[i],)'),
+        Spec(name='left_weight_supercore',  len='d', elm_shape='C+(rL[i]*rL_other[i],)'),
+        Spec(name='right_weight_supercore', len='d', elm_shape='C+(rR[i+1]*rR_other[i+1],)'),
+        Spec(name='masks.down_mask',        tags='HOST bool', len='d', elm_shape='C+(nD[i]*nD_other[i],)'),
+        Spec(name='masks.up_mask',          tags='HOST bool', len='d', elm_shape='C+(nU[i]*nU_other[i],)'),
+        Spec(name='masks.left_mask',        tags='HOST bool', len='d', elm_shape='C+(rL[i]*rL_other[i],)'),
+        Spec(name='masks.right_mask',       tags='HOST bool', len='d', elm_shape='C+(rR[i+1]*rR_other[i+1],)')
+    ]:
         """Per-edge Kronecker product (the Hadamard combine; ranks multiply). Output masks are strided."""
+        match_types(UT3FrameWeights.kronecker, locals())
         return _frame_weights_from_data(ufv_operations.ufv_kronecker_weights(self.data, other.data))
 
     # ----------------------------------------------------------------- constructors
     @classmethod
-    def from_ut3weights(cls, weights: 'ut3.UT3Weights') -> 'UT3FrameWeights':
+    def from_ut3weights(
+            cls,
+            weights: 'ut3.UT3Weights',
+    ) -> Annotated[
+        'UT3FrameWeights',
+        Spec(name='down_weight_supercore',  len='d', elm_shape='C+(n[i],)'),
+        Spec(name='up_weight_supercore',    len='d', elm_shape='C+(n[i],)'),
+        Spec(name='left_weight_supercore',  len='d', elm_shape='C+(r[i],)'),
+        Spec(name='right_weight_supercore', len='d', elm_shape='C+(r[i+1],)'),
+        Spec(name='masks.down_mask',        tags='HOST bool', len='d', elm_shape='C+(n[i],)'),
+        Spec(name='masks.up_mask',          tags='HOST bool', len='d', elm_shape='C+(n[i],)'),
+        Spec(name='masks.left_mask',        tags='HOST bool', len='d', elm_shape='C+(r[i],)'),
+        Spec(name='masks.right_mask',       tags='HOST bool', len='d', elm_shape='C+(r[i+1],)')
+    ]:
         """Build a tangent metric from uniform base-point edge weights (e.g.
         ``UT3Weights.from_ut3svd(x)``): ``down = up = tucker``, ``left = tt[:-1]``, ``right = tt[1:]``, on
         the supercores **and** the masks. The TT slicing follows the ``H_i`` bond convention (``H_i``'s
@@ -2159,16 +2548,17 @@ class UT3FrameWeights(common.ExplicitEquality):
         rejected by :py:meth:`is_consistent_with` rather than silently absorbed. The Grasedyck-Kramer
         metric is ``UT3FrameWeights.from_ut3weights(UT3Weights.from_ut3svd(x)).reciprocal()``.
         """
+        match_types(UT3FrameWeights.from_ut3weights, locals(), who='%s.from_ut3weights' % cls.__name__)
         return _frame_weights_from_data(ufv_operations.ufv_weights_from_ut3_weights(weights.data))
 
     # ----------------------------------------------------------------- ragged <-> uniform conversions
     @staticmethod
     def from_t3frameweights(
-            weights: 'bvf.T3FrameWeights',
-            nD: typ.Optional[int] = None,   # padded down rank  (default max); pass to match the tangent's pad
-            nU: typ.Optional[int] = None,   # padded up rank    (default max)
-            rL: typ.Optional[int] = None,   # padded left rank  (default max)
-            rR: typ.Optional[int] = None,   # padded right rank (default max)
+            weights:  'bvf.T3FrameWeights',
+            nD:       Optional[int] = None,  # padded down rank  (default max); pass to match the tangent's pad
+            nU:       Optional[int] = None,  # padded up rank    (default max)
+            rL:       Optional[int] = None,  # padded left rank  (default max)
+            rR:       Optional[int] = None,  # padded right rank (default max)
     ) -> 'UT3FrameWeights':
         """Pack a ragged :py:class:`~t3toolbox.tangent_vectors.T3FrameWeights` into a uniform one.
 
@@ -2180,19 +2570,21 @@ class UT3FrameWeights(common.ExplicitEquality):
         ValueError
             If a padded rank is below a rank of the weights.
         """
+        match_types(UT3FrameWeights.from_t3frameweights, locals())
         return _frame_weights_from_data(
             ufv_conversions.t3frameweights_to_ut3frameweights(weights.data, nD=nD, nU=nU, rL=rL, rR=rR))
 
     def allclose(
             self,
-            other: 'UT3FrameWeights',
+            other: 'UT3FrameWeights',  # with self's masks
 
-            rtol:  typ.Optional[float] = None,  # None: the ambient jax-aware default (safety.comparison_rtol)
-            atol:  typ.Optional[float] = None,  # None: 0.0
-    ) -> NDArray:  # bool, shape = stack_shape (C); scalar unstacked; reduce with .all()
+            rtol:  Optional[float] = None,  # None: the ambient jax-aware default (safety.comparison_rtol)
+            atol:  Optional[float] = None,  # None: 0.0
+    ) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:  # reduce with .all()
         """True where the MASKED weight supercores are numerically equal, per stack element
         (norm-based ``atol + rtol * max`` reference). Different masks raise. Bitwise on the real slots:
         :py:meth:`corewise_equal`; ``==`` is undefined."""
+        match_types(UT3FrameWeights.allclose, locals())
         if not cw.corewise_equal(self.masks.data, other.masks.data):
             raise ValueError('UT3FrameWeights.allclose: different rank masks')
         if rtol is None:
@@ -2210,7 +2602,7 @@ class UT3FrameWeights(common.ExplicitEquality):
 
     def corewise_equal(
             self,
-            other: 'UT3FrameWeights',
+            other: object,  # anything: False but for a UT3FrameWeights with the same representation
     ) -> bool:
         """Bitwise equality of the stored representation -- masks, and supercores on the real slots
         (the padding is not compared; ``False`` on any mismatch, never raises)."""
@@ -2218,7 +2610,7 @@ class UT3FrameWeights(common.ExplicitEquality):
                 and cw.corewise_equal(self.masks.data, other.masks.data)
                 and cw.corewise_equal(self.supercores, other.supercores, mask=self.masks.data))
 
-    def to_t3frameweights(self):  # -> T3FrameWeights (unstacked) or a nested tree (shaped like C) of them
+    def to_t3frameweights(self):  # a T3FrameWeights if C = (), else a nested tree (shaped like C) of them
         """Convert back to ragged form. Unstacked: one
         :py:class:`~t3toolbox.tangent_vectors.T3FrameWeights`. Stacked: a nested tree of them (a
         varying-rank stack has no single stacked ragged weight -- the :py:meth:`UT3Frame.to_t3frame`
@@ -2231,7 +2623,23 @@ class UT3FrameWeights(common.ExplicitEquality):
         return _wrap(ufv_conversions.ut3frameweights_to_t3frameweights(self.data))
 
 
-def _frame_weights_from_data(data: typ.Tuple) -> 'UT3FrameWeights':
+def _frame_weights_from_data(
+        data: Tuple[
+            Annotated[NDArray, Spec(name='down_weight_supercore',  len='d', elm_shape='C+(nD[i],)')],
+            Annotated[NDArray, Spec(name='up_weight_supercore',    len='d', elm_shape='C+(nU[i],)')],
+            Annotated[NDArray, Spec(name='left_weight_supercore',  len='d', elm_shape='C+(rL[i],)')],
+            Annotated[NDArray, Spec(name='right_weight_supercore', len='d', elm_shape='C+(rR[i+1],)')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='down_mask',  tags='HOST bool', len='d', elm_shape='C+(nD[i],)')],
+                    Annotated[NDArray, Spec(name='up_mask',    tags='HOST bool', len='d', elm_shape='C+(nU[i],)')],
+                    Annotated[NDArray, Spec(name='left_mask',  tags='HOST bool', len='d', elm_shape='C+(rL[i],)')],
+                    Annotated[NDArray, Spec(name='right_mask', tags='HOST bool', len='d', elm_shape='C+(rR[i+1],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+) -> 'UT3FrameWeights':
     """Wrap a backend frame-weights ``.data`` tuple ``(down, up, left, right, (4 masks))`` into a
     :py:class:`UT3FrameWeights`."""
     return UT3FrameWeights(*data[:4], UT3FrameWeightsMasks(*data[4]))
@@ -2239,17 +2647,24 @@ def _frame_weights_from_data(data: typ.Tuple) -> 'UT3FrameWeights':
 
 def ut3svd_orthogonal_representations(
         x:               ut3.UniformTuckerTensorTrain,
-        left_boundary:   typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(k0,) or C+(k0,); k0 real slots
-        right_boundary:  typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',  # shape=(kd,) or C+(kd,); kd real slots
-        **t3svd_kwargs,                                                           # passed to UniformTuckerTensorTrain.t3svd (max_*_ranks, sharing, ...)
-) -> typ.Tuple[
-    UT3BasePoint,        # the T3-SVD of x at an orthonormal frame in the T3-SVD's gauge
-    'ut3.UT3Weights',    # the singular values (the result's masks), ready for UT3FrameWeights.from_ut3weights
+        left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],)')]] = 'ones',
+        right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],)')]] = 'ones',
+        **t3svd_kwargs,  # passed to UniformTuckerTensorTrain.t3svd (max_*_ranks, sharing, ...)
+) -> Tuple[
+    UT3BasePoint,  # the T3-SVD of x at an orthonormal frame in the T3-SVD's gauge (its Tucker basis the singular one)
+    Annotated[
+        'ut3.UT3Weights',
+        Spec(name='tucker_weight_supercore', len='d',   elm_shape='C+(m[i],)'),
+        Spec(name='tt_weight_supercore',     len='d+1', elm_shape='C+(k[i],)'),
+        Spec(name='masks.tucker_edge_mask',  tags='HOST bool', len='d',   elm_shape='C+(m[i],)'),
+        Spec(name='masks.tt_edge_mask',      tags='HOST bool', len='d+1', elm_shape='C+(k[i],)')
+    ],  # the singular values; m and k the ranks of the T3-SVD
 ]:
     '''The T3-SVD of ``x`` at an orthonormal frame whose Tucker basis is the singular basis, with the singular
     values: the uniform twin of :py:func:`~t3toolbox.tangent_vectors.t3svd_orthogonal_representations`
     (``x.t3svd(left_boundary=..., right_boundary=..., **t3svd_kwargs)``, then :py:func:`ut3_orthogonal_representations`
     with ``already_left_orthogonal=True``).'''
+    match_types(ut3svd_orthogonal_representations, locals())
     xs, tucker_svals, tt_svals = x.t3svd(left_boundary=left_boundary, right_boundary=right_boundary, **t3svd_kwargs)
     return (ut3_orthogonal_representations(xs, already_left_orthogonal=True, left_boundary=None, right_boundary=None),
             ut3.UT3Weights(tucker_svals, tt_svals, xs.masks))
@@ -2341,11 +2756,17 @@ if common.jax_available:
 # --------------------------------------------------------------------------------------------------
 # The aligned padded frame (frontend twins of backend.algebra.uniform_padded_frames)
 # --------------------------------------------------------------------------------------------------
+
+# A ragged old point: the way out, beside its refusal.
+_X_OLD_NOTES = {'x_old': 'A TuckerTensorTrain becomes a UniformTuckerTensorTrain with '
+                         'UniformTuckerTensorTrain.from_t3(x_old, N=...).'}
+
+
 def _old_base_point_data(
         x_old:    'ut3.UniformTuckerTensorTrain',
-        sharing:  typ.Optional[typ.Sequence],
+        sharing:  Optional[Annotated[Sequence, Spec(len='d')]],
         who:      str,
-) -> typ.Tuple:   # (frame data, centers (Vc, Hc)); the empty frame and None for a structurally zero x_old
+) -> Tuple[Tuple, Optional[Tuple]]:  # (frame data, centers (Vc, Hc)); the empty frame and None for a structurally zero x_old
     """The old point at its frame: checked, reduced to minimal ranks (sharing-aware), orthogonalized."""
     if not isinstance(x_old, ut3.UniformTuckerTensorTrain):
         hint = (' (convert a TuckerTensorTrain with UniformTuckerTensorTrain.from_t3(x_old, N=...))'
@@ -2367,25 +2788,29 @@ def _old_base_point_data(
 
 
 def ufv_aligned_padded_frame(
-        x_old:               'ut3.UniformTuckerTensorTrain',              # the old point; rank 0 = the zero tensor
-        tucker_ranks:        typ.Union[typ.Sequence[int], NDArray],       # len=d, or HOST int (d,)+C, target
-        tt_ranks:            typ.Union[typ.Sequence[int], NDArray],       # len=d+1, or HOST int (d+1,)+C, target
-        hint:                typ.Any,                                     # UniformTuckerTensorTrain (x_old's padded N), or anything with `project`
-        project:             typ.Optional[typ.Callable] = None,           # project(frame_data, hint) -> (V, H); None = by the hint's class
+        x_old:         'ut3.UniformTuckerTensorTrain',                             # the old point; rank 0 = the zero tensor
+        tucker_ranks:  Annotated[Union[Sequence[int], NDArray], Spec(len='d')],    # target: per mode, or HOST int (d,)+C
+        tt_ranks:      Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')],  # target: per bond, or HOST int (d+1,)+C
+        hint:          Any,                                                        # a UniformTuckerTensorTrain at x_old's
+                                                                                   #   padded N, or anything project takes
+        project:       Optional[Callable] = None,                                  # project(frame_data, hint) -> (V, H);
+                                                                                   #   None = by the hint's class
 
-        level_widths:        typ.Optional[typ.Tuple[int, int, int, int]] = None,   # (WU, WD, WL, WR); None = ufv_frame_widths(x_old.N, max target Tucker rank, max target TT rank)
+        level_widths: Optional[Tuple[int, int, int, int]] = None,  # the widths WU, WD, WL, WR; None = ufv_frame_widths(
+                                                                   #   x_old.N, max target Tucker rank, max target TT rank)
 
-        sharing:             typ.Optional[typ.Sequence] = None,           # len=d group labels; None = unshared
+        sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode; None = unshared
+
         oversampling:        int   = ALIGN_OVERSAMPLING,
         oversampled_passes:  int   = ALIGN_OVERSAMPLED_PASSES,
         max_passes:          int   = ALIGN_MAX_PASSES,
         tol:                 float = ALIGN_TOL,
         alternate:           bool  = ALIGN_ALTERNATE,
         seed:                int   = ZERO_FRAME_SEED,
-        use_jit:             bool  = False,                               # the whole loop as one jax.jit; `project` must then be traceable
-) -> typ.Tuple[
-    UT3BasePoint,   # x_old at the aligned frame, at level_widths, prefix masks (the level's frame structure)
-    NDArray,        # movements, shape=(max_passes,)+C, NaN after the last pass
+        use_jit:             bool  = False,                       # the whole loop as one jax.jit; project must be traceable
+) -> Tuple[
+    UT3BasePoint,                                                # x_old at the aligned frame, at level_widths, prefix masks
+    Annotated[NDArray, Spec(name='movements', shape='(p,)+C')],  # p = max_passes; NaN after the last pass
 ]:
     """The uniform twin of :py:func:`~t3toolbox.tangent_vectors.fv_aligned_padded_frame`: a padded frame of
     ``x_old`` whose new directions are aligned with a hint, returned at a level's padded widths with ``x_old``'s
@@ -2458,6 +2883,7 @@ def ufv_aligned_padded_frame(
     >>> movements.shape, len(ran) < 300, bool(np.all(ran[-2:] < 1e-10))
     ((300,), True, True)
     """
+    match_types(ufv_aligned_padded_frame, locals(), notes=_X_OLD_NOTES)
     old, old_centers = _old_base_point_data(x_old, sharing, 'ufv_aligned_padded_frame')
     if project is None:
         if isinstance(hint, ut3.UniformTuckerTensorTrain):

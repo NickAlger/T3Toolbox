@@ -570,6 +570,18 @@ class TestCallsOnAnnotations(unittest.TestCase):
             'by a message that names the class: the annotation names the shared base class, and the parser cannot '
             'say "the class of self"'
            for function in ('__add__', '__sub__', '_check_same_frame')},
+        't3toolbox.uniform_tangent_vectors:_UniformCoordinatesAtFrame._check_same_frame: the call is not the first '
+        'statement':
+            'an operand of another class (a cotangent beside a tangent, a ragged tangent, a number) is refused first, '
+            'by a message that names the class: the annotation names the shared base class, and the parser cannot '
+            'say "the class of self"',
+        't3toolbox.backend.algebra.utv_operations:utv_gauge_residual scale: may be an array, and has no pattern':
+            'as tv_gauge_residual: any array that numpy broadcasts to the stack K+C; checked in the body',
+        't3toolbox.uniform_tangent_vectors:ufv_aligned_padded_frame hint: may be an array, and has no pattern':
+            "opaque: a uniform T3 or anything project takes, so its type is project's",
+        't3toolbox.uniform_tangent_vectors:ut3svd_orthogonal_representations t3svd_kwargs: may be an array, and has '
+        'no pattern':
+            'passed on to UniformTuckerTensorTrain.t3svd, which parses them',
         **{'t3toolbox.corewise_vectors:%s: the call is not the first statement' % function:
             'an operand of another class (a tensor, a covector beside a vector) is refused first, by a message that '
             'names the class: the annotation of +, - and allclose names the shared base class, and the parser '

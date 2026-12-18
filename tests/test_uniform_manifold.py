@@ -747,7 +747,7 @@ class TestDoubledRankToDense(unittest.TestCase):
         # message is reachable through a genuine d=1 build path is out of scope -- check the guard directly.
         with self.assertRaises(NotImplementedError):
             # craft a minimal d=1 .data pair (square bonds so shapes are valid) to hit the guard
-            d1_frame = (np.random.randn(1, 2, 5), np.random.randn(1, 1, 2, 1), np.random.randn(1, 1, 2, 1),
+            d1_frame = (np.random.randn(1, 2, 5), np.random.randn(1, 1, 1, 1), np.random.randn(1, 1, 2, 1),
                         np.random.randn(1, 1, 2, 1), (5,),
                         (np.ones((1, 2), bool), np.ones((1, 1), bool), np.ones((2, 1), bool), np.ones((2, 1), bool)))
             d1_var = (np.random.randn(1, 1, 5), np.random.randn(1, 1, 2, 1))

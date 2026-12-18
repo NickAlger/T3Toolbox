@@ -363,7 +363,7 @@ class _Rule(_Layer):
     def test_a_closing_array_raises(self):
         for name, x, p, F, b in self.frames():
             array = dict(b, left_boundary=np.ones(np.asarray(p.frame.left_ranks).reshape(p.d + 1, -1)[0, 0]))
-            refusal = (ValueError, 'closing vector') if self.uniform else (TypeError, 'left_boundary')   # ragged: the parse
+            refusal = (TypeError, 'left_boundary')   # the parse, on both layers
             for member, call in self.members(p, array).items():
                 with self.subTest(case=name, member=member), self.assertRaisesRegex(*refusal):
                     call()

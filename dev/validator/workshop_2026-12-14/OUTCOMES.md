@@ -563,3 +563,4 @@ will pause."** (2026-12-16; done.)
   algorithm remains roughly as numerically stable as the old one." (For a change that only moves types into annotations nothing should move at all,
   so comparing bits is still the cheap check there; for a change of an algorithm or a form, compare to rounding and look at stability.)
 - **`t3m` and the boundary legs**: "Leave the t3m boundary issue for graded boundary messages." Noted in `dev/graded_boundary_messages/README.md`.
+- **Uniform `+` and `-` on tangents keep their parse** ("Leave the parse in + and -"), though eager `v + w` went from 17 to 50 microseconds; nothing under `jit`.
