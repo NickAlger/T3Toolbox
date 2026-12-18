@@ -6,13 +6,14 @@
 
 Masks are static structure and ALWAYS host numpy (``np``, never ``xnp``) -- intentional, required
 for jit; do not "fix" it (``docs/uniform_masks_vs_ranks.md``, ``docs/contributor/uniform_pytree_composition.md``).
-The two ``ufv_apply_*_masks`` functions are the frame/coordinate **mask chokepoints** and guard the
-contract with ``require_concrete_masks``, mirroring ``ut3_apply_masks`` on the plain layer.
+The two ``ufv_apply_*_masks`` functions are the frame/coordinate **mask chokepoints**: they refuse a traced
+mask (``HOST`` in their signatures), mirroring ``ut3_apply_masks`` on the plain layer.
 """
 import numpy as np
-import typing as typ
+from typing import Annotated, Sequence, Tuple, Union
 
 from t3toolbox.backend.base.common import *
+from t3toolbox.backend.base.type_patterns import Spec, match_types
 
 __all__ = [
     'ufv_make_frame_masks',
@@ -26,24 +27,44 @@ __all__ = [
 
 
 def ufv_coordinate_masks(
-        frame_masks:  typ.Tuple[NDArray, NDArray, NDArray, NDArray],  # (down, up, frame_left, frame_right); HOST bool
-) -> typ.Tuple[NDArray, NDArray, NDArray, NDArray]:                   # (down, up, left[:-1], right[1:])
+        frame_masks: Tuple[
+            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='C+(nD[i],)')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='C+(nU[i],)')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(rL[i],)')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(rR[i],)')],
+        ],
+) -> Tuple[
+    Annotated[NDArray, Spec(name='down',  tags='HOST bool', len='d', elm_shape='C+(nD[i],)')],
+    Annotated[NDArray, Spec(name='up',    tags='HOST bool', len='d', elm_shape='C+(nU[i],)')],
+    Annotated[NDArray, Spec(name='left',  tags='HOST bool', len='d', elm_shape='C+(rL[i],)')],
+    Annotated[NDArray, Spec(name='right', tags='HOST bool', len='d', elm_shape='C+(rR[i+1],)')],
+]:  # down, up, left[:-1], right[1:]
     """The coordinate masks of a frame: its rank masks with the **gauge shift** applied.
 
     A coordinate occupies one TT slot, not a boundary edge, so it takes the frame's left masks without
     the last and the right masks without the first. The down/up masks pass through. This one line is
     the whole convention, and it was previously open-coded at four sites; call it rather than slicing
     by hand."""
+    match_types(ufv_coordinate_masks, locals())
     down_mask, up_mask, frame_left_mask, frame_right_mask = frame_masks
     return (down_mask, up_mask, frame_left_mask[:-1], frame_right_mask[1:])
 
 
 def ufv_corewise_coordinate_masks(
-        point_masks:  typ.Tuple[NDArray, NDArray],   # a point's (tucker, tt) masks, (d,)+C+(n,), (d+1,)+C+(r,); HOST bool
-) -> typ.Tuple[NDArray, NDArray, NDArray, NDArray]:  # (tucker, tucker, tt[:-1], tt[1:])
+        point_masks: Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+        ],  # a point's masks
+) -> Tuple[
+    Annotated[NDArray, Spec(name='down',  tags='HOST bool', len='d', elm_shape='C+(n[i],)')],
+    Annotated[NDArray, Spec(name='up',    tags='HOST bool', len='d', elm_shape='C+(n[i],)')],
+    Annotated[NDArray, Spec(name='left',  tags='HOST bool', len='d', elm_shape='C+(r[i],)')],
+    Annotated[NDArray, Spec(name='right', tags='HOST bool', len='d', elm_shape='C+(r[i+1],)')],
+]:  # tucker, tucker, tt[:-1], tt[1:]
     """The masks of the corewise frame ``(B, G, G, G)`` of a point, as the masks of its coordinates' legs
     (:py:func:`ufv_coordinate_masks` of the frame's masks ``(tucker, tucker, tt, tt)``): those of a corewise
     direction ``(dB, dG)``, the point's Tucker mask on ``dB``'s rank leg and its TT masks on ``dG``'s bonds."""
+    match_types(ufv_corewise_coordinate_masks, locals())
     tucker_mask, tt_mask = point_masks
     return ufv_coordinate_masks((tucker_mask, tucker_mask, tt_mask, tt_mask))
 
@@ -52,7 +73,7 @@ def ufv_frame_widths(
         N:  int,   # the point's padded mode size
         n:  int,   # its padded Tucker width
         r:  int,   # its padded TT width
-) -> typ.Tuple[
+) -> Tuple[
     int,   # WD = min(n, N)
     int,   # WU = min(n, N, r*r)
     int,   # WL = r
@@ -73,23 +94,36 @@ def ufv_frame_widths(
 
 
 def ufv_make_frame_masks(
-        down_ranks:  NDArray,   # HOST int, (d,)   + stack_shape
-        up_ranks:    NDArray,   # HOST int, (d,)   + stack_shape
-        left_ranks:  NDArray,   # HOST int, (d+1,) + stack_shape
-        right_ranks: NDArray,   # HOST int, (d+1,) + stack_shape
-        nD: int,
-        nU: int,
-        rL: int,
-        rR: int,
-) -> typ.Tuple[
-    NDArray,  # down_mask,  HOST bool, (d,)   + stack_shape + (nD,)
-    NDArray,  # up_mask,    HOST bool, (d,)   + stack_shape + (nU,)
-    NDArray,  # left_mask,  HOST bool, (d+1,) + stack_shape + (rL,)
-    NDArray,  # right_mask, HOST bool, (d+1,) + stack_shape + (rR,)
-]:
+        down_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(nD[0],...,nD[d-1])')],
+            Annotated[NDArray, Spec(tags='int', len='d', elm_shape='C')]
+        ],  # one rank per mode, or per mode and stack element
+        up_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(nU[0],...,nU[d-1])')],
+            Annotated[NDArray, Spec(tags='int', len='d', elm_shape='C')]
+        ],
+        left_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(rL[0],...,rL[d])')],
+            Annotated[NDArray, Spec(tags='int', len='d+1', elm_shape='C')]
+        ],
+        right_ranks: Union[
+            Annotated[Sequence[int], Spec(value='(rR[0],...,rR[d])')],
+            Annotated[NDArray, Spec(tags='int', len='d+1', elm_shape='C')]
+        ],
+        nD:  int,  # the padded widths of the four masks
+        nU:  int,
+        rL:  int,
+        rR:  int,
+) -> Tuple[
+    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='C+(nD[i],)')],
+    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='C+(nU[i],)')],
+    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(rL[i],)')],
+    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(rR[i],)')],
+]:  # the padded widths are nD, nU, rL, rR
     """Build the prefix RANK edge masks for a uniform frame. The physical ``shape`` is a separate
     int tuple (not a mask), so this returns only the four rank masks. HOST numpy (masks are static
     structure -- ``np``, not ``xnp``; see ``docs/contributor/uniform_pytree_composition.md``)."""
+    match_types(ufv_make_frame_masks, locals())
     down_mask  = prefix_mask(down_ranks, nD)
     up_mask    = prefix_mask(up_ranks, nU)
     left_mask  = prefix_mask(left_ranks, rL)
@@ -98,31 +132,34 @@ def ufv_make_frame_masks(
 
 
 def ufv_apply_frame_masks(
-        data: typ.Tuple[
-            NDArray,             # down_tucker_supercore,  (d,)+stack_shape+(nD, N)
-            NDArray,             # up_tt_supercore,        (d,)+stack_shape+(rL, nU, rR)
-            NDArray,             # left_tt_supercore,      (d,)+stack_shape+(rL, nD, rL)
-            NDArray,             # right_tt_supercore,     (d,)+stack_shape+(rR, nD, rR)
-            typ.Sequence[int],   # shape = (N0,...,N(d-1)), static int tuple
-            typ.Tuple[
-                NDArray,  # down_mask,        dtype=bool, (d,)  +stack_shape+(nD,)
-                NDArray,  # up_mask,          dtype=bool, (d,)  +stack_shape+(nU,)
-                NDArray,  # frame_left_mask,  dtype=bool, (d+1,)+stack_shape+(rL,)
-                NDArray,  # frame_right_mask, dtype=bool, (d+1,)+stack_shape+(rR,)
+        data: Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(nD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[int], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='C+(nD[i],)')],
+                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='C+(nU[i],)')],
+                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(rL[i],)')],
+                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(rR[i],)')],
+                ],
+                Spec(name='masks')
             ],
         ],
-) -> typ.Tuple[
-    NDArray,  # masked_down_tucker_supercore
-    NDArray,  # masked_up_tt_supercore
-    NDArray,  # masked_left_tt_supercore
-    NDArray,  # masked_right_tt_supercore
-]:
+) -> Tuple[
+    Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(nD[i], N[i])')],
+    Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+    Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+    Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+]:  # masked
     """Zero the padded ("garbage") regions of the frame supercores via the edge masks. The physical
     ``shape_mask`` is reconstructed on the host from the static ``shape`` ints (``np``, never ``jnp`` --
     a traced mask breaks the layer; see ``docs/contributor/uniform_pytree_composition.md``)."""
+    match_types(ufv_apply_frame_masks, locals())
     (down_tucker_supercore, up_tt_supercore, left_tt_supercore, right_tt_supercore,
      shape, (down_mask, up_mask, frame_left_mask, frame_right_mask)) = data
-    require_concrete_masks(down_mask, up_mask, frame_left_mask, frame_right_mask)  # host, not traced
 
     d = down_tucker_supercore.shape[0]
     ss = down_tucker_supercore.shape[1:-2]
@@ -155,28 +192,28 @@ def ufv_apply_frame_masks(
 
 
 def ufv_apply_coordinates_masks(
-        coordinates:  typ.Tuple[
-            NDArray,                                   # tucker_coordinates_supercore, V, (d,)+stack_shape+(nU, N)
-            NDArray,                                   # tt_coordinates_supercore,    H, (d,)+stack_shape+(rL, nD, rR)
+        coordinates: Tuple[
+            Annotated[NDArray, Spec(name='V', len='d', elm_shape='S+(nU[i], N[i])')],
+            Annotated[NDArray, Spec(name='H', len='d', elm_shape='S+(rL[i], nD[i], rR[i+1])')],
         ],
-        shape:        typ.Sequence[int],               # (N0,...,N(d-1)), static int tuple
-        masks:        typ.Tuple[
-            NDArray,                                   # down,  HOST bool, (d,)+stack_shape+(nD,)
-            NDArray,                                   # up,    HOST bool, (d,)+stack_shape+(nU,)
-            NDArray,                                   # left,  HOST bool, (d,)+stack_shape+(rL,)
-            NDArray,                                   # right, HOST bool, (d,)+stack_shape+(rR,)
-        ],
-) -> typ.Tuple[
-    NDArray,                                           # masked_tucker_coordinates_supercore
-    NDArray,                                           # masked_tt_coordinates_supercore
-]:
+        shape: Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+        masks: Tuple[
+            Annotated[NDArray, Spec(name='down',  tags='HOST bool', len='d', elm_shape='S+(nD[i],)')],
+            Annotated[NDArray, Spec(name='up',    tags='HOST bool', len='d', elm_shape='S+(nU[i],)')],
+            Annotated[NDArray, Spec(name='left',  tags='HOST bool', len='d', elm_shape='S+(rL[i],)')],
+            Annotated[NDArray, Spec(name='right', tags='HOST bool', len='d', elm_shape='S+(rR[i+1],)')],
+        ],  # of the legs of the coordinates
+) -> Tuple[
+    Annotated[NDArray, Spec(name='V', len='d', elm_shape='S+(nU[i], N[i])')],
+    Annotated[NDArray, Spec(name='H', len='d', elm_shape='S+(rL[i], nD[i], rR[i+1])')],
+]:  # masked
     """Zero the padded ("garbage") regions of the coordinate supercores via the masks of their legs: ``V``'s by
     ``up`` and the mode sizes, ``H``'s by ``left``, ``down`` and ``right`` (at a frame, its gauge-shifted masks,
     :py:func:`ufv_coordinate_masks`). ``shape_mask`` is reconstructed on the host from the static ``shape`` ints
     (``np``, never ``jnp``)."""
+    match_types(ufv_apply_coordinates_masks, locals())
     tucker_coordinates_supercore, tt_coordinates_supercore = coordinates
     down_mask, up_mask, coordinates_left_mask, coordinates_right_mask = masks
-    require_concrete_masks(down_mask, up_mask, coordinates_left_mask, coordinates_right_mask) # host, not traced
 
     d = tucker_coordinates_supercore.shape[0]
     ss = tucker_coordinates_supercore.shape[1:-2]
@@ -206,24 +243,35 @@ def ufv_apply_coordinates_masks(
 
 
 def ufv_coordinate_masks_over_stack(
-        frame_masks,        # the frame's (down, up, frame_left, frame_right) masks, each (len,)+C+(size,)
-        frame_stack,        # C, the frame stack
-        out_stack,          # K + C, the stack of the coordinates the masks are for (K leading, possibly empty)
-):                          # -> the 4 coordinate masks, each (d,)+K+C+(size,), HOST numpy
+        frame_masks: Tuple[
+            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='C+(nD[i],)')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='C+(nU[i],)')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(rL[i],)')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(rR[i],)')],
+        ],
+        frame_stack:  Annotated[Sequence[int], Spec(value='C')],
+        out_stack:    Annotated[Sequence[int], Spec(value='K+C')],  # the stack of the coordinates the masks are for
+) -> Tuple[
+    Annotated[NDArray, Spec(name='down',  tags='HOST bool', len='d', elm_shape='K+C+(nD[i],)')],
+    Annotated[NDArray, Spec(name='up',    tags='HOST bool', len='d', elm_shape='K+C+(nU[i],)')],
+    Annotated[NDArray, Spec(name='left',  tags='HOST bool', len='d', elm_shape='K+C+(rL[i],)')],
+    Annotated[NDArray, Spec(name='right', tags='HOST bool', len='d', elm_shape='K+C+(rR[i+1],)')],
+]:  # read-only broadcast views
     """The frame's gauge-shifted coordinate masks (:py:func:`ufv_coordinate_masks`) broadcast (constant) over
     an extra leading tangent stack ``K`` -- the masks a ``K``-stack of tangents at one ``C``-stacked frame
     carries. Every op that produces coordinates with a stack wider than the frame's needs this: the
     sampling transposes (``K_new`` = the kept probe/tangent stack), the ambient projection of a
     ``K``-stacked gradient, hence ``transport`` of a ``K``-stacked tangent (the last two used to hand a
     ``C``-stack mask to ``K+C`` coordinates and fail in a reshape). Host numpy: static structure."""
+    match_types(ufv_coordinate_masks_over_stack, locals())
     return _masks_over_stack(ufv_coordinate_masks(frame_masks), frame_stack, out_stack)
 
 
 def _masks_over_stack(
-        masks,              # a family of masks, each (len,)+C+(size,), HOST numpy
-        frame_stack,        # C, the stack the masks carry
-        out_stack,          # K + C, the stack of the arrays the masks are for (K leading, possibly empty)
-):                          # -> the same family, each (len,)+K+C+(size,), HOST numpy (a read-only broadcast view)
+        masks:        Sequence[NDArray],  # a family of masks, each (len,)+C+(size,), HOST bool
+        frame_stack:  Sequence[int],      # C, the stack the masks carry
+        out_stack:    Sequence[int],      # K + C, the stack of the arrays the masks are for (K leading, possibly empty)
+) -> Tuple[NDArray, ...]:                 # the same family, each (len,)+K+C+(size,), HOST bool (a read-only broadcast view)
     """Broadcast a mask family (constant) over an extra leading tangent stack ``K`` -- the shared half of
     :py:func:`ufv_coordinate_masks_over_stack`, for masks that are already gauge-shifted (a geometry's held
     coordinate masks) or that need no shift (a point's ``(down, left)`` pair). ``K = ()`` returns views of the

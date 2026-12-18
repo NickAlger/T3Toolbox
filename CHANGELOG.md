@@ -7,6 +7,12 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Changed — breaking
 
+- **`LiftFactors.bond_pinvs` has `d` factors on the ragged layer too**, where it had `d - 1`: the bond factors
+  `T_i^{+eps}` of the interior bonds, then the identity of size `rR[d]` at the last bond, as the uniform layer
+  already had. `tv_corewise_lift` and `tv_corewise_lift_transpose` contract every site with its factor, the last
+  with the identity, so on finite numbers the lift is unchanged; they refuse lift factors with `d - 1` bond
+  factors. Code that builds a `LiftFactors` by hand, or reads `bond_pinvs` beside `bond_svals` (still `d - 1`),
+  sees the extra factor.
 - **`contract` and `jet_contract` no longer broadcast a size of 1.** On an axis of a group (`W`, `K`, `C`, any
   uppercase letter) or a single letter, a size of 1 on one operand against another size on another used to be
   broadcast by einsum, so a mistake in a stack could give a wrong answer silently; it now raises `ValueError`
@@ -209,6 +215,18 @@ All notable changes to T3Toolbox are documented here. The format follows
   `ValueError` on the masks), and so are a boundary string other than `'ones'` (it was a `ValueError`) and an operand of
   another class (it was an `AttributeError`). The zippers (`tt_zipper_left_to_right`, `_right_to_left`) refuse a tuple
   for one chain beside a supercore for the other, either way round.
+- **The uniform frame functions of the backend parse their arguments.** The functions of `backend/algebra/ufv_masking.py`,
+  `ufv_conversions.py` and `ufv_operations.py` (all but the stacking functions, `ufv_concatenate`, `ufv_save` and
+  `ufv_load`), and the uniform functions of `sharing.py`, read their arguments with `match_types` and refuse a wrong one by
+  name. The numbers are unchanged, in the padding too. What used to pass and is now refused, each because it is not the
+  object the function is about: a uniform frame, or a pair of coordinates or of centers, whose supercores and masks differ
+  in their stacks or numbers of modes (some were broadcast, and `ufv_frame_reverse`, `ufv_segment`, `ufv_point_cores`,
+  `ufv_coordinate_shapes` and `ut3_corewise_frame` read only some parts); masks that are not boolean numpy arrays;
+  weights whose stack is not the coordinates' frame stack `C` (`ufv_absorb_weights`, where numpy broadcast a size of 1);
+  sharing labels that are not one per mode (`ut3_tie_tucker_factors`). `ufv_weights_consistent` is `False` for
+  coordinates, masks or weights whose parts do not fit together. A traced shape or mask is a `TypeError` that says to
+  close over it (it was a `ValueError` on the masks), and a closing vector given to `ufv_lift_factors` is a `TypeError`
+  (it was a `ValueError`).
 - **The frontend's signatures say the structure of what they return.** A class's name alone, as a parameter or a return, means
   the ranks, mode sizes and stacks of `self`; a result with other ranks has them written beside the class (`squash_tails`,
   `reverse`, `segment`, the SVDs and orthogonalizations, `t3m`, `pushforward`, the weights' `concatenate` and `kronecker`, the

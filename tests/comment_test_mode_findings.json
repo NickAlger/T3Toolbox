@@ -9,13 +9,6 @@
   "t3toolbox.backend.algebra.fv_operations:fv_weights_consistent | fv_weights_consistent: weights.down_weights[#] and coordinates.V[#] disagree on C.",
   "t3toolbox.backend.algebra.fv_operations:fv_weights_consistent | fv_weights_consistent: weights.right_weights[#] and coordinates.H[#] disagree on rR[#].",
   "t3toolbox.backend.algebra.t3_operations:t3_weights_consistent | t#_weights_consistent: weights.tt_weights[#] and x#.tt_cores[#] disagree on r[#].",
-  "t3toolbox.backend.algebra.ufv_conversions:ut3_orthogonal_representations | ut#_orthogonal_representations: left_boundary must be one of: shape=# | shape=C+#; got 'ones'",
-  "t3toolbox.backend.algebra.ufv_conversions:ut3_orthogonal_representations | ut#_orthogonal_representations: left_boundary must be one of: shape=# | shape=C+#; got None",
-  "t3toolbox.backend.algebra.ufv_conversions:ut3_orthogonal_representations | ut#_orthogonal_representations: right_boundary must be one of: shape=# | shape=C+#; got 'ones'",
-  "t3toolbox.backend.algebra.ufv_conversions:ut3_orthogonal_representations | ut#_orthogonal_representations: right_boundary must be one of: shape=# | shape=C+#; got None",
-  "t3toolbox.backend.algebra.ufv_operations:ufv_squash_tails | ufv_squash_tails: left_boundary must be one of: shape=# | shape=C+#; got 'ones'",
-  "t3toolbox.backend.algebra.ufv_operations:ufv_squash_tails | ufv_squash_tails: left_boundary must be one of: shape=# | shape=C+#; got None",
-  "t3toolbox.backend.algebra.ufv_operations:ufv_squash_tails | ufv_squash_tails: right_boundary must be one of: shape=# | shape=C+#; got None",
   "t3toolbox.backend.algebra.utv_operations:utv_squash_tails | utv_squash_tails: left_boundary must be one of: shape=# | shape=C+#; got 'ones'",
   "t3toolbox.backend.algebra.utv_operations:utv_squash_tails | utv_squash_tails: left_boundary must be one of: shape=# | shape=C+#; got None",
   "t3toolbox.backend.algebra.utv_operations:utv_squash_tails | utv_squash_tails: right_boundary must be one of: shape=# | shape=C+#; got None",
@@ -350,15 +343,7 @@
   "t3toolbox.uniform_tangent_vectors:ut3_orthogonal_representations | ut#_orthogonal_representations: right_boundary must be one of: shape=# | shape=C+#; got None",
   "t3toolbox.uniform_tangent_vectors:ut3svd_orthogonal_representations | ut#svd_orthogonal_representations: left_boundary must be one of: shape=# | shape=C+#; got 'ones'",
   "t3toolbox.uniform_tangent_vectors:ut3svd_orthogonal_representations | ut#svd_orthogonal_representations: left_boundary must be one of: shape=# | shape=C+#; got None",
-  "t3toolbox.uniform_tucker_tensor_train:UT3Masks.data | UT#Masks.data: self.tucker_edge_mask must have a bool dtype; got int#  [HOST bool, uniform, len=d, elm_shape=C+#]",
-  "t3toolbox.uniform_tucker_tensor_train:UniformTuckerTensorTrain.apply | UniformTuckerTensorTrain.apply: ww must be one array; got a PackedVectors  [shape=#+F_in+W+#]",
-  "t3toolbox.uniform_tucker_tensor_train:UniformTuckerTensorTrain.apply_corewise_hessian | UniformTuckerTensorTrain.apply_corewise_hessian: ww must be one array; got a PackedVectors  [shape=#+F_in+W+#]",
-  "t3toolbox.uniform_tucker_tensor_train:UniformTuckerTensorTrain.apply_corewise_tangent | UniformTuckerTensorTrain.apply_corewise_tangent: ww must be one array; got a PackedVectors  [shape=#+F_in+W+#]",
-  "t3toolbox.uniform_tucker_tensor_train:UniformTuckerTensorTrain.apply_corewise_transpose | UniformTuckerTensorTrain.apply_corewise_transpose: ww must be one array; got a PackedVectors  [shape=#+F_in+W+#]",
-  "t3toolbox.uniform_tucker_tensor_train:UniformTuckerTensorTrain.probe | UniformTuckerTensorTrain.probe: ww must be one array; got a PackedVectors  [shape=#+F_in+W+#]",
-  "t3toolbox.uniform_tucker_tensor_train:UniformTuckerTensorTrain.probe_corewise_hessian | UniformTuckerTensorTrain.probe_corewise_hessian: ww must be one array; got a PackedVectors  [shape=#+F_in+W+#]",
-  "t3toolbox.uniform_tucker_tensor_train:UniformTuckerTensorTrain.probe_corewise_tangent | UniformTuckerTensorTrain.probe_corewise_tangent: ww must be one array; got a PackedVectors  [shape=#+F_in+W+#]",
-  "t3toolbox.uniform_tucker_tensor_train:UniformTuckerTensorTrain.probe_corewise_transpose | UniformTuckerTensorTrain.probe_corewise_transpose: ww must be one array; got a PackedVectors  [shape=#+F_in+W+#]"
+  "t3toolbox.uniform_tucker_tensor_train:UT3Masks.data | UT#Masks.data: self.tucker_edge_mask must have a bool dtype; got int#  [HOST bool, uniform, len=d, elm_shape=C+#]"
  ],
  "returns not checkable": []
 }

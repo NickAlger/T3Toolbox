@@ -1024,13 +1024,13 @@ class LiftFactors:
 
     **Uniform frames.** :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_lift_factors` fills the same fields with
     SUPERCORES (mode index ``d`` leading, then ``C``) where this one holds per-mode tuples, at the frame's padded
-    sizes with exactly-zero padding; its ``bond_pinvs`` carries one more slot, the last TT slot's boundary
-    pass-through, so it has ``d`` slots (``bond_svals`` keeps ``d - 1``). At a shared uniform point
+    sizes with exactly-zero padding. At a shared uniform point
     :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_tied_lift_factors` adds the frame's UNIFORM companion and its
     group filters, zeroed on the companion's padded ``s_g`` levels.
     '''
     tucker_pinvs:  Tuple[NDArray, ...]      # (S_i^T)^{+eps}. len=d,   elm_shape=C+(nDi, nUi)
-    bond_pinvs:    Tuple[NDArray, ...]      # T_i^{+eps}.     len=d-1, elm_shape=C+(rR(i+1), rL(i+1))
+    bond_pinvs:    Tuple[NDArray, ...]      # T_i^{+eps}, i < d-1, then the identity at bond d: the last TT slot is not
+                                            #   damped. len=d, elm_shape=C+(rR[i+1], rG[i+1]); rG = rL, but rG[d] = rR[d]
     tucker_svals:  Tuple[NDArray, ...]      # sigma(S_i).     len=d,   elm_shape=C+(nUi,)
     bond_svals:    Tuple[NDArray, ...]      # sigma(T_i).     len=d-1, elm_shape=C+(rR(i+1),)
     eps:           NDArray                  # absolute damping used, shape=C
@@ -1135,7 +1135,9 @@ def fv_lift_factors(
 
     tucker = tuple(linalg.damped_pseudo_inverse(S_T, eps, rcond) for S_T in tucker_factors_T)
     bond = tuple(linalg.damped_pseudo_inverse(T, eps, rcond) for T in bond_factors)
-    return LiftFactors(tucker_pinvs=tuple(p for p, _ in tucker), bond_pinvs=tuple(p for p, _ in bond),
+    rR_d = s['rR'][s['d']]
+    last = xnp.broadcast_to(xnp.eye(rR_d, dtype=tucker[0][0].dtype), s['C'] + (rR_d, rR_d))   # Gdot_{d-1} = H_{d-1}
+    return LiftFactors(tucker_pinvs=tuple(p for p, _ in tucker), bond_pinvs=tuple(p for p, _ in bond) + (last,),
                        tucker_svals=tuple(s for _, s in tucker), bond_svals=tuple(s for _, s in bond),
                        eps=eps)
 

@@ -14,6 +14,7 @@ in the old point's frame too.
 import dataclasses as dc
 import os
 import sys
+import functools
 import unittest
 import unittest.mock
 
@@ -183,6 +184,7 @@ def _junk_old_frames():
     ``base_point``: junk its frames there too.'''
     real = ufv_conversions.ut3_orthogonal_representations
 
+    @functools.wraps(real)   # the function reads its annotations through its own name, now this function's
     def junky(*args, **kwargs):
         frame, coordinates = real(*args, **kwargs)
         return _junk_uniform(frame, 3), coordinates

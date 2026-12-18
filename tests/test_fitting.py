@@ -15,6 +15,7 @@ and that the frontend model is its backend twin (``bopt.local_model`` on the sam
 '''
 
 import contextlib
+import functools
 import dataclasses as dc
 import unittest
 
@@ -1114,8 +1115,13 @@ class TestUniformBackendGeometryFromFrame(unittest.TestCase):
                 ww = [rng.standard_normal((6, N)) for N in struct[0]]
                 y = [rng.standard_normal((6,) + (1,) * len(C) + (N,)) for N in struct[0]]   # shared by C: size 1
                 oracle, batch = LeastSquaresOracle(), LeastSquaresBatch('probe', (), ww, y)
-                with mock.patch.object(ufc, 'ut3_orthogonal_representations',
-                                       wraps=ufc.ut3_orthogonal_representations) as spy:
+                real = ufc.ut3_orthogonal_representations
+                spy = mock.MagicMock(wraps=real)
+
+                @functools.wraps(real)   # the function reads its annotations through its own name, now this function's
+                def counted(*args, **kwargs):
+                    return spy(*args, **kwargs)
+                with mock.patch.object(ufc, 'ut3_orthogonal_representations', counted):
                     m = fitting.local_model(geom, oracle, batch.pack(N=x.N), x)
                 self.assertEqual(spy.call_count, 1)                           # the frame's, and no other
                 built = m.backend.geom

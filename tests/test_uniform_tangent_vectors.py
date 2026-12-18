@@ -1011,9 +1011,15 @@ class TestUT3FrameCheckers(unittest.TestCase):
         # cached like orthogonality_residual, and through the uniform backend twin (no UT3 arithmetic)
         import unittest.mock as mock
         import t3toolbox.backend.algebra.ufv_operations as ufvo
+        import functools
         p = self._point(ss=(2,))
-        with mock.patch.object(ufvo, 'ufv_centers_consistency_residual',
-                               wraps=ufvo.ufv_centers_consistency_residual) as backend_checker, \
+        real = ufvo.ufv_centers_consistency_residual
+        backend_checker = mock.MagicMock(wraps=real)
+
+        @functools.wraps(real)          # the checker reads its annotations through its own name, now this function's
+        def spy(*args, **kwargs):
+            return backend_checker(*args, **kwargs)
+        with mock.patch.object(ufvo, 'ufv_centers_consistency_residual', spy), \
                 mock.patch.object(ut3.UniformTuckerTensorTrain, 'norm') as ut3_norm:
             self.assertNotIn('consistency_residual', p.__dict__)
             self.assertTrue(p.is_consistent().all())

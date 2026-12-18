@@ -534,20 +534,24 @@ def tv_project_dense_onto_tangent_space(
 
 
 # The factors of a frame's lift that the lift reads (fv_operations.fv_lift_factors), on the frame's stack C: a Tucker
-# factor per site, and a bond factor per interior bond, m = d - 1 of them (a line: the language writes no length d - 1).
+# factor per site and a bond factor per site, the last the identity at bond d. rG are the bonds of the point's cores.
 _TUCKER_PINVS = 'len=d, elm_shape=C+(nD[i], nU[i])'
-_BOND_PINVS = 'len=m, elm_shape=C+(rR[i+1], rL[i+1])'
+_BOND_PINVS = 'len=d, elm_shape=C+(rR[i+1], rG[i+1])'
 
 
-def _require_a_bond_factor_per_interior_bond(
-        who:  str,          # the function that reads them
-        s:    'TypeMatch',  # a parse of the frame and of lift_factors.bond_pinvs
+def _require_the_bonds_of_the_point(
+        who:   str,          # the function that reads them
+        what:  str,          # the argument that carries rG
+        s:     'TypeMatch',  # a parse of the frame and of what carries rG
+        i0:    int,          # the first bond that the argument carries: 0 or 1
 ) -> None:
-    """The line beside the parse of the lift factors: ``m = d - 1``."""
-    if s['m'] != s['d'] - 1:
-        raise ValueError('%s: lift_factors.bond_pinvs has %d factors; a frame of %d sites has %d interior bonds, a '
-                         'factor for each. Make the factors with fv_lift_factors of this frame.'
-                         % (who, s['m'], s['d'], s['d'] - 1))
+    """The line beside the parse: ``rG[i] = rL[i]`` for ``i < d`` and ``rG[d] = rR[d]``."""
+    d = s['d']
+    point = s['rL'][:d] + (s['rR'][d],)
+    if tuple(s['rG'][i0:]) != point[i0:]:
+        raise ValueError('%s: %s has the bonds %s; the point\'s cores have the bonds %s, the left bases rL up to bond '
+                         'd-1 and the right basis rR at bond d (fv_point_cores).'
+                         % (who, what, tuple(s['rG'][i0:]), point[i0:]))
 
 
 def _tied_lift_groups(
@@ -640,7 +644,7 @@ def tv_corewise_lift(
     s = match_types(tv_corewise_lift, locals(),
                     **{'lift_factors.tucker_pinvs': (lift_factors.tucker_pinvs, _TUCKER_PINVS),
                        'lift_factors.bond_pinvs': (lift_factors.bond_pinvs, _BOND_PINVS)})
-    _require_a_bond_factor_per_interior_bond('tv_corewise_lift', s)
+    _require_the_bonds_of_the_point('tv_corewise_lift', 'lift_factors.bond_pinvs, from bond 1,', s, 1)
     d = s['d']
     tucker_coordinates, tt_coordinates = coordinates
     groups = _tied_lift_groups(lift_factors)
@@ -655,7 +659,7 @@ def tv_corewise_lift(
         for ii in group:
             Bdot[ii] = Bdot_g                                             # ONE array per group (T copies it)
     Gdot = tuple(contractions.contract('KCaib,Cbc->KCaic', tt_coordinates[ii], lift_factors.bond_pinvs[ii])
-                 for ii in range(d - 1)) + (tt_coordinates[d - 1],)       # the last TT slot: undamped
+                 for ii in range(d))                                      # the last factor is the identity
     return tuple(Bdot), Gdot
 
 
@@ -718,12 +722,8 @@ def tv_corewise_lift_transpose(
     s = match_types(tv_corewise_lift_transpose, locals(),
                     **{'lift_factors.tucker_pinvs': (lift_factors.tucker_pinvs, _TUCKER_PINVS),
                        'lift_factors.bond_pinvs': (lift_factors.bond_pinvs, _BOND_PINVS)})
-    _require_a_bond_factor_per_interior_bond('tv_corewise_lift_transpose', s)
+    _require_the_bonds_of_the_point('tv_corewise_lift_transpose', 'core_directions.dG', s, 0)
     d = s['d']
-    if s['rG'] != s['rL'][:d] + (s['rR'][d],):
-        raise ValueError('tv_corewise_lift_transpose: core_directions.dG has the bonds %s; the point\'s cores have the '
-                         'bonds %s, the left bases rL up to bond d-1 and the right basis rR at bond d (fv_point_cores).'
-                         % (s['rG'], s['rL'][:d] + (s['rR'][d],)))
     Bdot, Gdot = core_directions
     groups = _tied_lift_groups(lift_factors)
 
@@ -740,7 +740,7 @@ def tv_corewise_lift_transpose(
         for ii, V_i in zip(group, blocks):
             V[ii] = V_i
     H = tuple(contractions.contract('KCaic,Cbc->KCaib', Gdot[ii], lift_factors.bond_pinvs[ii])
-              for ii in range(d - 1)) + (Gdot[d - 1],)                    # the last TT slot: undamped
+              for ii in range(d))                                         # the last factor is the identity
     return tuple(V), H
 
 

@@ -547,7 +547,12 @@ class TestCallsOnAnnotations(unittest.TestCase):
         **{'t3toolbox.backend.algebra.%s curvature_damping: may be an array, and has no pattern' % function:
             'a number, or an array that numpy broadcasts to the frame stack C: the language states no broadcasting of '
             'a shorter shape'
-           for function in ('fv_operations:fv_lift_factors', 'sharing:fv_tied_lift_factors')},
+           for function in ('fv_operations:fv_lift_factors', 'sharing:fv_tied_lift_factors',
+                            'ufv_operations:ufv_lift_factors', 'ufv_operations:ufv_tied_lift_factors')},
+        't3toolbox.backend.algebra.ufv_operations:ufv_weights_consistent: the call is not the first statement':
+            'a predicate: the call is inside a try, and a refusal is its answer, False; a traced mask is refused before it',
+        't3toolbox.backend.algebra.ufv_operations:ufv_centers_consistency_residual: the call is not the first statement':
+            'centers = (Vc, None) is refused first, by a message that says Hc is required',
         't3toolbox.backend.algebra.fv_conversions:t3_orthogonal_representations uniform_masks: may be an array, and '
         'has no pattern':
             "a uniform object's shape and masks, a tuple whose parts have no names yet: to settle with the uniform layer",

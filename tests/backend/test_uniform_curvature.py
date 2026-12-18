@@ -307,8 +307,7 @@ class TestUniformLiftFactors(unittest.TestCase):
                     lf = [fvo.fv_lift_factors(f, c_, cd) for f, c_ in zip(rframes, rcenters)]
                     ulf = ufo.ufv_lift_factors(uframe, ucenters, cd)
                     _compare(self, ulf.tucker_pinvs, lambda c: lf[c].tucker_pinvs, (), n, 'tucker_pinvs')
-                    _compare(self, ulf.bond_pinvs, lambda c: lf[c].bond_pinvs + (np.ones((1, 1)),), (), n,
-                             'bond_pinvs + the boundary slot')
+                    _compare(self, ulf.bond_pinvs, lambda c: lf[c].bond_pinvs, (), n, 'bond_pinvs')
                     _compare(self, ulf.tucker_svals, lambda c: lf[c].tucker_svals, (), n, 'tucker_svals')
                     if len(lf[0].bond_svals):
                         _compare(self, ulf.bond_svals, lambda c: lf[c].bond_svals, (), n, 'bond_svals')
@@ -334,8 +333,7 @@ class TestUniformLiftFactors(unittest.TestCase):
             with self.subTest(curvature_damping=cd):
                 lf, ulf = fvo.fv_lift_factors(frame, centers, cd), ufo.ufv_lift_factors(uframe, ucenters, cd)
                 _compare(self, ulf.tucker_pinvs, lambda c: lf.tucker_pinvs, (), 1, 'tucker_pinvs', tol=1e-12)
-                _compare(self, ulf.bond_pinvs, lambda c: lf.bond_pinvs + (np.ones((1, 1)),), (), 1, 'bond_pinvs',
-                         tol=1e-12)
+                _compare(self, ulf.bond_pinvs, lambda c: lf.bond_pinvs, (), 1, 'bond_pinvs', tol=1e-12)
                 self.assertEqual(float(bgeo._uniform_lift_sigma_min(ulf, uframe[5])),
                                  float(bgeo._lift_sigma_min(lf)))
 
@@ -353,7 +351,7 @@ class TestUniformLiftFactors(unittest.TestCase):
         lf = fvo.fv_lift_factors(frame, centers, 0.0)
         ulf = ufo.ufv_lift_factors(ufc.t3frame_to_ut3frame(frame, N=8, nD=8, nU=8, rL=8, rR=8),
                                    ufc.t3coordinates_to_ut3coordinates(centers, N=8, nD=8, nU=8, rL=8, rR=8), 0.0)
-        for ragged, uniform in ((lf.tucker_pinvs, ulf.tucker_pinvs), (lf.bond_pinvs, ulf.bond_pinvs[:-1])):
+        for ragged, uniform in ((lf.tucker_pinvs, ulf.tucker_pinvs), (lf.bond_pinvs[:-1], ulf.bond_pinvs[:-1])):
             for P, U in zip(ragged, uniform):
                 self.assertGreater(np.linalg.norm(P), 1e14)                     # kept by the ragged clip
                 self.assertLess(abs(np.linalg.norm(U) / np.linalg.norm(P) - 1.0), 1e-2)

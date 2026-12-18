@@ -25,7 +25,7 @@ shared-factor format originates with SF-Tucker: Peshekhonov, Arzhantsev & Rakhub
 (AISTATS, PMLR 238).
 """
 import numpy as np
-from typing import Annotated, Optional, Sequence, Tuple, Union
+from typing import Annotated, Literal, Optional, Sequence, Tuple, Union
 import dataclasses as dc
 from dataclasses import dataclass
 
@@ -379,19 +379,32 @@ def tucker_tie_factors(
 
 
 def ut3_tie_tucker_factors(
-        data:       Tuple[
-            NDArray,             # tucker_supercore, shape=(d,)+stack+(n,N)
-            NDArray,             # tt_supercore,     shape=(d,)+stack+(r,n,r)
-            Sequence[int],       # shape, static int tuple
-            Tuple[NDArray, NDArray],  # (tucker_edge_mask, tt_edge_mask), HOST bool, static
+        data: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            Annotated[Sequence[int], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                ],
+                Spec(name='masks')
+            ],
         ],
-        sharing:    Sequence,       # len=d, static; one hashable group label per mode
+
+        sharing: Annotated[Sequence, Spec(len='d')],  # a hashable group label per mode
 ) -> Tuple[
-    NDArray,                        # tucker_supercore with each group's slices set to the group mean
-    NDArray,                        # tt_supercore, untouched
-    Sequence[int],                  # shape, untouched
-    Tuple[NDArray, NDArray],        # masks, untouched (the tie changes values, never ranks)
-]:
+    Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
+    Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+    Annotated[Sequence[int], Spec(name='shape', value='(N[0],...,N[d-1])')],
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+        ],
+        Spec(name='masks')
+    ],
+]:  # each group's Tucker slices set to the group mean; the TT supercore, shape and masks are the input's
     '''The uniform twin of :py:func:`tucker_tie_factors`: tie the Tucker factors exactly, by
     per-group arithmetic averaging of the supercore slices.
 
@@ -433,6 +446,7 @@ def ut3_tie_tucker_factors(
     >>> print(bool(np.array_equal(np.asarray(again[0]), np.asarray(tied[0]))))
     True
     '''
+    match_types(ut3_tie_tucker_factors, locals())
     tucker_supercore, tt_supercore, shape, masks = data
     groups = validate_sharing(sharing, shape)
     _validate_group_tucker_rank_masks(masks[0], groups)
@@ -482,13 +496,15 @@ class SharedFrameData:
     ratio). Cf. Peshekhonov, Arzhantsev & Rakhuba (2024, SF-Tucker) and Molozhavenko &
     Rakhuba (2026, SF-ETT), whose algorithms compute this same object.
     '''
-    groups:     tuple  # static; the FULL canonical partition (validate_sharing form)
-    row_splits: tuple  # static; per nontrivial group: cumulative row offsets of the stacked S^T blocks, len=k+1
-    centers:    tuple  # per nontrivial group: tuple of center cores H_i, elm_shape=C+(rLi, nDi, rR(i+1))
-    svd_U:      tuple  # per nontrivial group: left factor of thin SVD of M_g,  shape=C+(sum_nU, q)
-    svd_s:      tuple  # per nontrivial group: singular values of M_g = the group spectrum s_g, C+(q,)
-    svd_Vt:     tuple  # per nontrivial group: right factor of thin SVD of M_g, shape=C+(q, n_g)
-    layout:     str = 'ragged'   # static; 'ragged' (fv_shared_frame_data) or 'uniform' (ufv_shared_frame_data)
+    groups:      Tuple[Tuple[int, ...], ...]      # static; the FULL canonical partition (validate_sharing form)
+    row_splits:  Tuple[Tuple[int, ...], ...]      # static; per nontrivial group: row offsets of the stacked S^T blocks, len=k+1
+    centers:     Tuple[Tuple[NDArray, ...], ...]  # per nontrivial group: the center cores H_i, each C+(rLi, nDi, rR(i+1))
+    svd_U:       Tuple[NDArray, ...]              # per nontrivial group: left factor of thin SVD of M_g,  shape=C+(sum_nU, q)
+    svd_s:       Tuple[NDArray, ...]              # per nontrivial group: the group spectrum s_g, shape=C+(q,)
+    svd_Vt:      Tuple[NDArray, ...]              # per nontrivial group: right factor of thin SVD of M_g, shape=C+(q, n_g)
+    layout:      Literal['ragged', 'uniform'] = 'ragged'  # static; which of fv_ or ufv_shared_frame_data made it. The arrays
+                                                          #   have one form in both: on the uniform layer they are slices of
+                                                          #   the masked supercores, at the padded widths
 
 
 def fv_shared_frame_data(
@@ -924,9 +940,9 @@ def fv_tied_coordinates_residual(
 
 
 def _validate_group_tucker_rank_masks(
-        tucker_mask:  Annotated[NDArray, Spec(tags='HOST bool', shape='(d,)+stack+(n,)')],
+        tucker_mask:  Annotated[NDArray, Spec(tags='HOST bool', len='d', elm_shape='C+(n[i],)')],
         groups:       Tuple[Tuple[int, ...], ...],  # static; canonical (validate_sharing)
-):
+) -> None:
     '''Structural: tied factors need equal Tucker rank masks within each group (per stack element).'''
     for group in nontrivial_groups(groups):
         for jj in group[1:]:
@@ -937,14 +953,21 @@ def _validate_group_tucker_rank_masks(
 
 
 def ut3_sharing_residual(
-        data:       Tuple[
-            NDArray,             # tucker_supercore, shape=(d,)+stack+(n,N)
-            NDArray,             # tt_supercore,     shape=(d,)+stack+(r,n,r)
-            Sequence[int],       # shape, static int tuple
-            Tuple[NDArray, NDArray],  # (tucker_edge_mask, tt_edge_mask), HOST bool, static
+        data: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            Annotated[Sequence[int], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                ],
+                Spec(name='masks')
+            ],
         ],
-        sharing:    Sequence,       # len=d, static; one hashable group label per mode
-) -> NDArray:  # shape = stack_shape; max relative factor deviation per stack element (0 == exactly tied)
+
+        sharing: Annotated[Sequence, Spec(len='d')],  # a hashable group label per mode
+) -> Annotated[NDArray, Spec(shape='C')]:  # the largest relative factor deviation, 0 when tied
     '''The uniform twin of :py:func:`tucker_sharing_residual`: per stack element, the max over groups and
     group modes of ``||B_i - B_ref||_F / ||B_ref||_F`` on the MASKED factor content (padding is
     don't-care garbage, so it is zeroed before comparing -- two elements tied on their real content
@@ -968,6 +991,7 @@ def ut3_sharing_residual(
     >>> print(bool(sharing.ut3_sharing_residual(u2.data, (0, 0, 1)) > 0.1))
     True
     '''
+    match_types(ut3_sharing_residual, locals())
     shape = data[2]
     tucker_mask, _tt_mask = data[3]
     groups = validate_sharing(sharing, shape)
@@ -995,28 +1019,51 @@ def ut3_sharing_residual(
 
 
 def ut3_tucker_factors_shared(
-        data:       Tuple[
-            NDArray,             # tucker_supercore, shape=(d,)+stack+(n,N)
-            NDArray,             # tt_supercore,     shape=(d,)+stack+(r,n,r)
-            Sequence[int],       # shape, static int tuple
-            Tuple[NDArray, NDArray],  # (tucker_edge_mask, tt_edge_mask), HOST bool, static
+        data: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            Annotated[Sequence[int], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                ],
+                Spec(name='masks')
+            ],
         ],
-        sharing:    Sequence,       # len=d, static; one hashable group label per mode
-        rtol:       float = 1e-9,   # relative tolerance on the factor deviation
-) -> NDArray:  # bool array, shape = stack_shape (scalar/0-d when unstacked)
+
+        sharing:  Annotated[Sequence, Spec(len='d')],  # a hashable group label per mode
+        rtol:     float = 1e-9,                        # relative tolerance on the factor deviation
+) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
     '''True (per stack element) where the MASKED Tucker factors are tied within every sharing group --
     the uniform twin of :py:func:`tucker_factors_shared` (the boolean form of
     :py:func:`ut3_sharing_residual`; a non-enforcing checker).'''
+    match_types(ut3_tucker_factors_shared, locals())
     return ut3_sharing_residual(data, sharing) <= rtol
 
 
 def ufv_shared_frame_data(
-        frame_data,  # UT3Frame .data: (down_sc, up_sc, left_sc, right_sc, shape, (4 masks)); stack = C
-        centers:    Tuple[
-            NDArray,                                      # Vc_sc, the Tucker centers. (d,)+C+(nU, N)
-            NDArray,                                      # Hc_sc, the TT centers.     (d,)+C+(rL, nD, rR)
+        frame_data: Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(nD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[int], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='C+(nD[i],)')],
+                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='C+(nU[i],)')],
+                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(rL[i],)')],
+                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(rR[i],)')],
+                ],
+                Spec(name='masks')
+            ],
         ],
-        groups:     Tuple[Tuple[int, ...], ...],  # static; canonical partition (validate_sharing)
+        centers: Tuple[
+            Annotated[NDArray, Spec(name='Vc', len='d', elm_shape='C+(nU[i], N[i])')],
+            Annotated[NDArray, Spec(name='Hc', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
+        ],
+        groups: Tuple[Tuple[int, ...], ...],  # static; canonical partition (validate_sharing)
 ) -> 'SharedFrameData':
     '''The uniform twin of :py:func:`fv_shared_frame_data`: the IDENTICAL polymorphic derivation
     (``S_i^T = <U_i, Hc_i>`` per mode, one batched thin SVD per group of the statically-gathered
@@ -1032,6 +1079,7 @@ def ufv_shared_frame_data(
     Container reuse: the returned :py:class:`SharedFrameData` holds SUPERCORE SLICES at the padded
     dims (frame stack ``C`` leading; ``row_splits`` are multiples of the padded ``nU``).
     '''
+    match_types(ufv_shared_frame_data, locals())
     masked_centers = ufv_masking.ufv_apply_coordinates_masks(centers, frame_data[4],
                                                              ufv_masking.ufv_coordinate_masks(frame_data[5]))
     ragged_form = fv_shared_frame_data(tuple(ufv_masking.ufv_apply_frame_masks(frame_data)), masked_centers, groups)
@@ -1039,18 +1087,30 @@ def ufv_shared_frame_data(
 
 
 def ufv_share_tucker_coordinates(
-        coordinates:  Tuple[NDArray, NDArray],  # (V, H), stack = K + C
-        shape:        Sequence[int],            # (N0,...,N(d-1))
-        masks:        Tuple,                    # (down, up, left, right) of the legs, each (d,)+K+C+(size,); HOST
-        shared_data:  'SharedFrameData',        # the frame's UNIFORM companion (ufv_shared_frame_data)
-        rcond:        float = None,             # relative clip on the group spectrum; None -> dtype eps * max dim
-) -> Tuple[NDArray, NDArray]:  # tied (V, H), read through the same masks; padded rows exactly zero
+        coordinates: Tuple[
+            Annotated[NDArray, Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
+            Annotated[NDArray, Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+        ],
+        shape: Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+        masks: Tuple[
+            Annotated[NDArray, Spec(name='down',  tags='HOST bool', len='d', elm_shape='K+C+(nD[i],)')],
+            Annotated[NDArray, Spec(name='up',    tags='HOST bool', len='d', elm_shape='K+C+(nU[i],)')],
+            Annotated[NDArray, Spec(name='left',  tags='HOST bool', len='d', elm_shape='K+C+(rL[i],)')],
+            Annotated[NDArray, Spec(name='right', tags='HOST bool', len='d', elm_shape='K+C+(rR[i+1],)')],
+        ],  # of the legs of the coordinates
+        shared_data:  'SharedFrameData',       # the frame's UNIFORM companion (ufv_shared_frame_data)
+        rcond:        Optional[float] = None,  # relative clip on the group spectrum; None -> dtype eps * max dim
+) -> Tuple[
+    Annotated[NDArray, Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
+    Annotated[NDArray, Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+]:  # tied; read through the same masks; padded rows exactly zero
     '''The uniform twin of :py:func:`fv_share_tucker_coordinates` (the manifold tied post-pass):
     mask the coordinate supercores, delegate to the polymorphic ragged solve on the mode slices,
     re-stack, re-mask. The redistribution ``U_M diag(s_g) Vt_M Ddot`` reaches the padded rows only through
     ``U_M``'s padded-row entries, which the SVD leaves at roundoff (~1e-16), not at an exact zero; the
     re-mask makes the output masked-clean (the real blocks are untouched, bit for bit). ``masks`` are those of the
     coordinates' legs: the frame's gauge-shifted masks over ``K``.'''
+    match_types(ufv_share_tucker_coordinates, locals(), **{'shared_data.svd_s': (shared_data.svd_s, _COMPANION_SPECTRA)})
     tkv, ttv = ufv_masking.ufv_apply_coordinates_masks(coordinates, shape, masks)
     use_jax = tree_contains_jax(tuple(coordinates))
     xnp, _, _ = get_backend(True, use_jax)
@@ -1059,15 +1119,27 @@ def ufv_share_tucker_coordinates(
 
 
 def ufv_share_tucker_coordinates_corewise(
-        coordinates:  Tuple[NDArray, NDArray],      # (dB, dG), stack = K + C
-        shape:        Sequence[int],                # (N0,...,N(d-1))
-        masks:        Tuple,                        # the corewise frame's four (ufv_corewise_coordinate_masks), over K + C
-        groups:       Tuple[Tuple[int, ...], ...],  # static; canonical (validate_sharing)
-) -> Tuple[NDArray, NDArray]:  # tied (dB, dG): the per-group drift-form mean
+        coordinates: Tuple[
+            Annotated[NDArray, Spec(name='dB', len='d', elm_shape='S+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='dG', len='d', elm_shape='S+(r[i], n[i], r[i+1])')],
+        ],
+        shape: Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+        masks: Tuple[
+            Annotated[NDArray, Spec(name='down',  tags='HOST bool', len='d', elm_shape='S+(n[i],)')],
+            Annotated[NDArray, Spec(name='up',    tags='HOST bool', len='d', elm_shape='S+(n[i],)')],
+            Annotated[NDArray, Spec(name='left',  tags='HOST bool', len='d', elm_shape='S+(r[i],)')],
+            Annotated[NDArray, Spec(name='right', tags='HOST bool', len='d', elm_shape='S+(r[i+1],)')],
+        ],  # the corewise frame's four (ufv_corewise_coordinate_masks), over the stack of the coordinates
+        groups: Tuple[Tuple[int, ...], ...],  # static; canonical (validate_sharing)
+) -> Tuple[
+    Annotated[NDArray, Spec(name='dB', len='d', elm_shape='S+(n[i], N[i])')],
+    Annotated[NDArray, Spec(name='dG', len='d', elm_shape='S+(r[i], n[i], r[i+1])')],
+]:  # tied: the per-group drift-form mean
     '''The uniform twin of :py:func:`fv_share_tucker_coordinates_corewise` (the corewise tied post-pass):
     mask, delegate to the polymorphic per-group drift-form mean on the mode slices, re-stack. ``masks`` are those
     of the corewise frame ``(B, G, G, G)``
     (:py:func:`~t3toolbox.backend.algebra.ufv_masking.ufv_corewise_coordinate_masks`), over ``K + C``.'''
+    match_types(ufv_share_tucker_coordinates_corewise, locals())
     tkv, ttv = ufv_masking.ufv_apply_coordinates_masks(coordinates, shape, masks)
     use_jax = tree_contains_jax(tuple(coordinates))
     xnp, _, _ = get_backend(True, use_jax)
@@ -1076,11 +1148,19 @@ def ufv_share_tucker_coordinates_corewise(
 
 
 def ufv_tied_coordinates_residual(
-        coordinates:  Tuple[NDArray, NDArray],  # (V, H), stack = K + C
-        shape:        Sequence[int],            # (N0,...,N(d-1))
-        masks:        Tuple,                    # (down, up, left, right) of the legs, each (d,)+K+C+(size,); HOST
-        shared_data:  'SharedFrameData',        # the frame's UNIFORM companion (ufv_shared_frame_data)
-        rcond:        Optional[float] = None,   # relative clip on the group spectrum; None -> dtype eps
+        coordinates: Tuple[
+            Annotated[NDArray, Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
+            Annotated[NDArray, Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+        ],
+        shape: Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+        masks: Tuple[
+            Annotated[NDArray, Spec(name='down',  tags='HOST bool', len='d', elm_shape='K+C+(nD[i],)')],
+            Annotated[NDArray, Spec(name='up',    tags='HOST bool', len='d', elm_shape='K+C+(nU[i],)')],
+            Annotated[NDArray, Spec(name='left',  tags='HOST bool', len='d', elm_shape='K+C+(rL[i],)')],
+            Annotated[NDArray, Spec(name='right', tags='HOST bool', len='d', elm_shape='K+C+(rR[i+1],)')],
+        ],  # of the legs of the coordinates
+        shared_data:  'SharedFrameData',       # the frame's UNIFORM companion (ufv_shared_frame_data)
+        rcond:        Optional[float] = None,  # relative clip on the group spectrum; None -> dtype eps
 ) -> Annotated[NDArray, Spec(shape='K+C')]:  # relative deviation per stack element (0 == already tied)
     '''The uniform twin of :py:func:`fv_tied_coordinates_residual`, on the MASKED coordinate content.
 
@@ -1089,6 +1169,7 @@ def ufv_tied_coordinates_residual(
     holds. The core axes summed over are the supercore's trailing ``(nUi, Ni)``; the leading ``d`` axis
     is summed as well, since the norm spans all ``d`` cores.
     '''
+    match_types(ufv_tied_coordinates_residual, locals(), **{'shared_data.svd_s': (shared_data.svd_s, _COMPANION_SPECTRA)})
     tkv, ttv = ufv_masking.ufv_apply_coordinates_masks(coordinates, shape, masks)
     tied_sc = ufv_share_tucker_coordinates(coordinates, shape, masks, shared_data, rcond=rcond)[0]
     xnp, _, _ = get_backend(True, tree_contains_jax((tuple(coordinates), shared_data.svd_s)))
@@ -1193,19 +1274,26 @@ def t3_tucker_weights_shared(
 
 
 def ut3_tucker_weights_sharing_residual(
-        weights_data:   Tuple[
-            NDArray,                  # tucker_weight_supercore, shape=(d,)+stack+(n,)
-            NDArray,                  # tt_weight_supercore,     shape=(d+1,)+stack+(r,)
-            Tuple[NDArray, NDArray],  # (tucker_edge_mask, tt_edge_mask), HOST bool, static
+        weights_data: Tuple[
+            Annotated[NDArray, Spec(name='tucker_weight_supercore', len='d',   elm_shape='C+(n[i],)')],
+            Annotated[NDArray, Spec(name='tt_weight_supercore',     len='d+1', elm_shape='C+(r[i],)')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                ],
+                Spec(name='masks')
+            ],
         ],
-        sharing:        Sequence,       # len=d, static; one hashable group label per mode
-) -> NDArray:  # shape = stack_shape; max relative MASKED Tucker-weight deviation per stack element
+
+        sharing: Annotated[Sequence, Spec(len='d')],  # a hashable group label per mode
+) -> Annotated[NDArray, Spec(shape='C')]:  # the largest relative deviation of the masked Tucker weights, 0 when equal
     '''The uniform twin of :py:func:`t3_tucker_weights_sharing_residual`: the comparison runs on the
     MASKED Tucker weight vectors (padding is don't-care), and unequal group rank masks raise
     (structural -- unequal ranks cannot carry one shared weight).'''
+    s = match_types(ut3_tucker_weights_sharing_residual, locals())
     tucker_w_sc, _tt_w_sc, (tucker_mask, _tt_mask) = weights_data
-    d = tucker_w_sc.shape[0]
-    groups = _groups_from_labels(sharing, d)
+    groups = _groups_from_labels(sharing, s['d'])
     _validate_group_tucker_rank_masks(tucker_mask, groups)
     use_jax = tree_contains_jax(weights_data[:2])
     xnp, _, _ = get_backend(True, use_jax)
@@ -1214,16 +1302,24 @@ def ut3_tucker_weights_sharing_residual(
 
 
 def ut3_tucker_weights_shared(
-        weights_data:   Tuple[
-            NDArray,                  # tucker_weight_supercore, shape=(d,)+stack+(n,)
-            NDArray,                  # tt_weight_supercore,     shape=(d+1,)+stack+(r,)
-            Tuple[NDArray, NDArray],  # (tucker_edge_mask, tt_edge_mask), HOST bool, static
+        weights_data: Tuple[
+            Annotated[NDArray, Spec(name='tucker_weight_supercore', len='d',   elm_shape='C+(n[i],)')],
+            Annotated[NDArray, Spec(name='tt_weight_supercore',     len='d+1', elm_shape='C+(r[i],)')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                ],
+                Spec(name='masks')
+            ],
         ],
-        sharing:        Sequence,       # len=d, static; one hashable group label per mode
-        rtol:           float = 1e-9,   # relative tolerance on the Tucker-weight deviation
-) -> NDArray:  # bool array, shape = stack_shape (scalar/0-d when unstacked)
+
+        sharing:  Annotated[Sequence, Spec(len='d')],  # a hashable group label per mode
+        rtol:     float = 1e-9,                        # relative tolerance on the Tucker-weight deviation
+) -> Annotated[NDArray, Spec(tags='bool', shape='C')]:
     '''True (per stack element) where the MASKED Tucker weights are equal within every sharing
     group -- the boolean form of :py:func:`ut3_tucker_weights_sharing_residual` (non-enforcing).'''
+    match_types(ut3_tucker_weights_shared, locals())
     return ut3_tucker_weights_sharing_residual(weights_data, sharing) <= rtol
 
 

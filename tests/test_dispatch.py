@@ -1732,7 +1732,7 @@ class TestDispatch(unittest.TestCase):
 
         lf = fv_operations.fv_lift_factors(fd, self.var, 1e-6)
         leaves, treedef = jax.tree_util.tree_flatten(lf)
-        self.assertEqual(len(leaves), 4 * len(fd[0]) - 1)                       # every array a leaf
+        self.assertEqual(len(leaves), 4 * len(fd[0]))        # every array a leaf: d, d and d, d - 1 factors, and eps
         self.assertIsInstance(jax.tree_util.tree_unflatten(treedef, leaves), fv_operations.LiftFactors)
 
         traces = [0]
@@ -4388,19 +4388,12 @@ class TestTracedMaskGuard(unittest.TestCase):
     ut3_masking and the ufv layer simply never called it.
     """
 
-    def _assert_actionable(self, name, fn, data):
-        import jax
-        with self.subTest(op=name):
-            with self.assertRaises(ValueError) as cm:
-                jax.jit(fn)(data)          # traces every leaf -> the masks become tracers
-            self.assertIn('uniform masks must be concrete', str(cm.exception))
-
     def _assert_parsed(self, name, fn, data):      # fn parses its arguments: data whole, then its masks alone, traced
         import jax
         for traced, call in ((data, fn), (data[-1], lambda masks: fn(data[:-1] + (masks,)))):
             with self.subTest(op=name, masks_alone=traced is not data):
-                with self.assertRaisesRegex(TypeError, r'^%s: \w+\.(shape holds|masks\.\w+ is) a traced value.*close over it'
-                                                       % name):
+                with self.assertRaisesRegex(                  # the masks are in an object, or an argument of their own
+                        TypeError, r'^%s: (\w+\.)?(shape holds|masks\.\w+ is) a traced value.*close over it' % name):
                     jax.jit(call)(traced)
 
     def test_traced_masks_rejected_everywhere(self):
@@ -4431,14 +4424,12 @@ class TestTracedMaskGuard(unittest.TestCase):
         self._assert_parsed('ut3_to_t3', ut3_conversions.ut3_to_t3, ux.data)
         self._assert_parsed('ut3_squash_tails', ut3_operations.ut3_squash_tails, ux.data)
         # frame / coordinates (unguarded before 2026-07-15)
-        self._assert_actionable('ufv_apply_frame_masks',
-                                ufv_masking.ufv_apply_frame_masks, frame.data)
-        self._assert_actionable('ufv_apply_coordinates_masks',
-                                lambda a: ufv_masking.ufv_apply_coordinates_masks(*a), coordinates)
-        self._assert_actionable('ut3frame_to_t3frame',
-                                ufv_conversions.ut3frame_to_t3frame, frame.data)
-        self._assert_actionable('ut3coordinates_to_t3coordinates',
-                                lambda a: ufv_conversions.ut3coordinates_to_t3coordinates(*a), coordinates)
+        self._assert_parsed('ufv_apply_frame_masks', ufv_masking.ufv_apply_frame_masks, frame.data)
+        self._assert_parsed('ufv_apply_coordinates_masks',
+                            lambda a: ufv_masking.ufv_apply_coordinates_masks(*a), coordinates)
+        self._assert_parsed('ut3frame_to_t3frame', ufv_conversions.ut3frame_to_t3frame, frame.data)
+        self._assert_parsed('ut3coordinates_to_t3coordinates',
+                            lambda a: ufv_conversions.ut3coordinates_to_t3coordinates(*a), coordinates)
         # weights
         self._assert_parsed('ut3weights_to_t3weights', ut3_conversions.ut3weights_to_t3weights, jW.data)
         self._assert_parsed('ut3_reciprocal_weights', ut3_operations.ut3_reciprocal_weights, jW.data)

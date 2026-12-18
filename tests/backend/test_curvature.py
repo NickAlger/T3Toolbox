@@ -250,7 +250,7 @@ class TestLiftIdentity(unittest.TestCase):
         _, frame, centers = _point_and_frame(_MINIMAL, (2,))
         v = _random_coordinates(frame, (3, 2))
         theta_hat = tv.tv_corewise_lift(frame, v, fvo.fv_lift_factors(frame, centers, 1e-1))
-        self.assertIs(theta_hat[1][-1], v[1][-1])
+        np.testing.assert_array_equal(theta_hat[1][-1], v[1][-1])   # the last bond factor is the identity
 
     def test_mode_count_mismatch_raises(self):
         _, frame, centers = _point_and_frame(_MINIMAL, ())

@@ -12,7 +12,12 @@ The maintainer is back; long test runs are free. In this order, each committed a
    its docstring says when the given frame's ranks are not minimal; `__add__`, `__sub__`, `__mul__` say their ranks in a comment only,
    since the result depends on what `other` is (idea put to him: `typing.overload` stubs, one per case). For B7: five keys on test
    mode's list are `optimizers.py`'s `Point` alias, false of a result with other ranks.
-2. **B5b**, then **B5c** (`B5_BRIEF.md`, its last section on `LiftFactors` and `SharedFrameData` included; "Uniform objects, from B5a" in
+2. **B5b's first part is done** (2026-12-18): `ufv_masking`, `ufv_conversions`, `ufv_operations`, the uniform functions of `sharing.py`, and
+   **`LiftFactors` has one form in both layers** (`d` bond factors, the last an identity; told to the maintainer with its three corner cases: the
+   sign of a zero, a non-finite entry spreading along its row at an open wide leg, the last slot promoted like the others). `SharedFrameData`
+   keeps `layout`. Left: `uniform_padded_frames.py` (under way), then **B5c**. For him: a parse of a uniform object with masks costs about 15
+   microseconds, which is 20% of the eager uniform metric at small sizes and nothing under `jit`; a `Spec` on the array fields of `LiftFactors` and
+   `SharedFrameData` was not tried. (`B5_BRIEF.md`, its last section on `LiftFactors` and `SharedFrameData` included; "Uniform objects, from B5a" in
    `ANNOTATED_DESIGN.md`). **Uniform objects stay spelled out in the backend** (his answer, 2026-12-18: "This is helpful to me").
 3. **B6** to **B8** (`PLAN.md`), each with a brief.
 
