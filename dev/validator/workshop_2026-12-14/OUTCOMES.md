@@ -540,3 +540,11 @@ the T3.body.patterns as the source of truth for the backend."
 
 **The section goes into `CLAUDE.md`: "Yes, please put the revised section into CLAUDE.md. Then update the handoff, commit and push, and we
 will pause."** (2026-12-16; done.)
+
+## Back after two days (2026-12-18)
+
+- **Uniform objects in the backend stay spelled out**: "Please spell it out in the backend. This is helpful to me." (No class for the raw
+  uniform tuple. B5b and B5c go ahead as B5a did.)
+- **Masks as jax arrays outside `jit`**: he is neither for nor against, and asks for the reasoning; he recalls the design chose numpy, one
+  reason being that `grad` should not differentiate with respect to a mask. Put to him: go back to requiring numpy (the design, the
+  docs page and the two tests that were changed all said so; the only reason for the looser check was that it ran before).
