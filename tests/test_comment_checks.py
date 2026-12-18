@@ -558,6 +558,9 @@ class TestCallsOnAnnotations(unittest.TestCase):
             "a uniform object's shape and masks, a tuple whose parts have no names yet: to settle with the uniform layer",
         't3toolbox.backend.algebra.padded_frames:_fv_aligned_padded_frame hint: may be an array, and has no pattern':
             "opaque: handed to project unread, so its type is project's",
+        't3toolbox.backend.algebra.uniform_padded_frames:_ufv_aligned_padded_frame hint: may be an array, and has no '
+        'pattern':
+            "opaque: handed to project unread, so its type is project's",
         't3toolbox.tangent_vectors:fv_aligned_padded_frame hint: may be an array, and has no pattern':
             "opaque: a T3, a dense array or anything project takes, so its type is project's",
         't3toolbox.tangent_vectors:t3svd_orthogonal_representations t3svd_kwargs: may be an array, and has no pattern':

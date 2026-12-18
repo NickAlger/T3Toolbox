@@ -324,11 +324,6 @@ def ufv_coordinates_reverse(
     return tkv[::-1], tt_operations.tt_reverse(ttv)
 
 
-UFrameData = Tuple[NDArray, NDArray, NDArray, NDArray, Tuple[int, ...], Tuple[NDArray, NDArray, NDArray, NDArray]]
-#   a UT3Frame's .data: down (d,)+C+(nD, N), up (d,)+C+(rL, nU, rR), left (d,)+C+(rL, nD, rL), right (d,)+C+(rR, nD, rR),
-#   shape (len=d), masks HOST bool (down (d,)+C+(nD,), up (d,)+C+(nU,), left (d+1,)+C+(rL,), right (d+1,)+C+(rR,))
-
-
 def ufv_squash_tails(
         frame_data: Tuple[
             Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(nD[i], N[i])')],

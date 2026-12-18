@@ -44,6 +44,7 @@ T8-T12 and T17; the jitted loop's T12 and T13 rows are in ``tests/test_dispatch.
 
 numpy-only (house testing strategy).
 """
+import functools
 import os
 import sys
 import unittest
@@ -311,7 +312,7 @@ class TestStartStructuralErrors(unittest.TestCase):
     def test_target_ranks(self):
         with self.assertRaisesRegex(ValueError, 'boundary TT ranks'):
             uniform_padded_frames.ufv_padded_frame(self.uold, self.target[0], (2, 3, 5, 3, 1))
-        with self.assertRaisesRegex(ValueError, 'tucker_ranks has shape'):
+        with self.assertRaisesRegex(ValueError, r'^ufv_padded_frame: (.|\n)*tucker_ranks'):   # the parse: one rank short
             uniform_padded_frames.ufv_padded_frame(self.uold, (3, 4, 5), self.target[1])
         with self.assertRaises(TypeError):
             uniform_padded_frames.ufv_padded_frame(self.uold, (3.0, 4, 5, 3), self.target[1])
@@ -781,12 +782,16 @@ class TestLoopSchedule(unittest.TestCase):
 
     def run_recorded(self, **kw):
         """[(update, output Tucker ranks or None)] per pass."""
-        with unittest.mock.patch.object(uniform_padded_frames, 'utv_align_padded_frame',
-                                        wraps=uniform_padded_frames.utv_align_padded_frame) as step:
+        real, calls = uniform_padded_frames.utv_align_padded_frame, []
+
+        @functools.wraps(real)              # the real step reads its annotations through its own name, now this one
+        def step(*args, **kwargs):
+            calls.append((kwargs['update'], None if args[3] is None else tuple(np.asarray(args[3]).tolist())))
+            return real(*args, **kwargs)
+        with unittest.mock.patch.object(uniform_padded_frames, 'utv_align_padded_frame', step):
             uniform_padded_frames.ufv_aligned_padded_frame(self.old, *self.target, self.hint.data, self.project,
                                                            self.widths, **kw)
-        return [(c.kwargs['update'], None if c.args[3] is None else tuple(np.asarray(c.args[3]).tolist()))
-                for c in step.call_args_list]
+        return calls
 
     def test_the_schedule(self):
         t = self.target[0]
@@ -808,11 +813,12 @@ class TestLoopSchedule(unittest.TestCase):
         real = uniform_padded_frames.utv_align_padded_frame
         seen = []
 
+        @functools.wraps(real)              # as in run_recorded
         def fake(frame, coordinates, split, *args, **kws):
             F, _ = real(frame, coordinates, split, *args, **kws)
             seen.append(float(next(moves)))
             return F, np.asarray(seen[-1])
-        with unittest.mock.patch.object(uniform_padded_frames, 'utv_align_padded_frame', side_effect=fake):
+        with unittest.mock.patch.object(uniform_padded_frames, 'utv_align_padded_frame', fake):
             _, movements = uniform_padded_frames.ufv_aligned_padded_frame(self.old, *self.target, self.hint.data,
                                                                           self.project, self.widths, **kw)
         np.testing.assert_array_equal(movements, seen + [np.nan] * (len(movements) - len(seen)))

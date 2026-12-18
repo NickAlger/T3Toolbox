@@ -21,7 +21,7 @@ eagerly, or under ``use_jit`` as ONE ``jax.jit`` of the whole loop.
 """
 import functools as ft
 import time
-import typing as typ
+from typing import Annotated, Any, Callable, Collection, Optional, Sequence, Tuple, Union
 import numpy as np
 
 import t3toolbox.backend.base.contractions as contractions
@@ -33,6 +33,7 @@ import t3toolbox.backend.algebra.ufv_operations as ufv_operations
 from t3toolbox.backend.algebra.ufv_operations import _pad_trailing
 from t3toolbox.backend.base.common import *
 from t3toolbox.backend.algebra.fv_operations import ZERO_FRAME_SEED
+from t3toolbox.backend.base.type_patterns import Spec, match_types
 from t3toolbox.backend.algebra.padded_frames import (ALIGN_OVERSAMPLING, ALIGN_OVERSAMPLED_PASSES, ALIGN_MAX_PASSES,
                                              ALIGN_TOL, ALIGN_ALTERNATE, _seed_rows, _unfold, _fold, _root,
                                              _new_coordinates, _edge_content, _left_message_step,
@@ -47,15 +48,19 @@ __all__ = [
     'ufv_aligned_padded_frame',
 ]
 
-UFrameData = ufv_operations.UFrameData   # in a block layout nU = nD and rL = rR
+# In the signatures below a family letter (nD, nU, rL, rR, N) is a true size and the array axis written with it is padded
+# to one width (docs/type_patterns.md, section 5). The old frame's families are old_nD and so on, an alignment step's
+# output's new_nD and so on. In a block layout the padded widths are nT = Na + Ka for nD and nU, and rT = Rb + Kb for
+# rL and rR; a step's output has nT1 = Na + Ka1 and rT1 = Rb + Kb1.
 
 
 def _rank_array(
-        rank_spec:    typ.Union[typ.Sequence[int], NDArray],  # len=length, or HOST int (length,)+C
-        length:       int,                                    # d or d+1
-        stack_shape:  typ.Tuple[int, ...],                    # C
-        name:         str,                                    # for the message
-) -> NDArray:                                                 # HOST int, (length,)+C
+        rank_spec:    Annotated[Union[Sequence[int], NDArray], Spec(len='length')],  # one rank per member, or a HOST int
+                                                                                     #   array (length,)+C
+        length:       int,                                                           # d or d+1
+        stack_shape:  Annotated[Tuple[int, ...], Spec(value='C')],
+        name:         str,                                                           # for the message
+) -> Annotated[NDArray, Spec(tags='HOST int', shape='(length,)+C')]:
     """Ranks per stack element: a sequence broadcast over the stack, or a full array checked."""
     arr = np.asarray(rank_spec)
     if not np.issubdtype(arr.dtype, np.integer):
@@ -69,26 +74,29 @@ def _rank_array(
 
 
 def _pad_mask(
-        mask:   NDArray,   # HOST bool, (...,)+(w,)
-        width:  int,       # >= w
-) -> NDArray:              # HOST bool, (...,)+(width,): False appended
+        mask:   Annotated[NDArray, Spec(tags='HOST bool', shape='S+(w,)')],
+        width:  int,                                                         # >= w
+) -> Annotated[NDArray, Spec(tags='HOST bool', shape='S+(width,)')]:  # False appended
     """A mask with junk slots appended."""
     return np.concatenate([mask, np.zeros(mask.shape[:-1] + (width - mask.shape[-1],), dtype=bool)], axis=-1)
 
 
 def _store_seeds(
-        store:   str,       # 'up' | 'left' | 'right'
-        keys:    NDArray,   # HOST int, (M,): each core's mode
-        rows_a:  NDArray,   # HOST bool, (M,)+C+(wa,): the matricization's or unfolding's first row slot, real slots
-        rows_b:  NDArray,   # HOST bool, (M,)+C+(wb,): the second row slot (a-major rows)
-        pins:    NDArray,   # HOST bool, (M,)+C+(w,): the old columns' mask (its sum: the old width)
-        count:   NDArray,   # HOST int, (M,)+C: the new columns
-        width:   int,       # the completion block's width, >= every count
+        store:   str,                                                               # 'up' | 'left' | 'right'
+        keys:    Annotated[NDArray, Spec(tags='HOST int', shape='(M,)')],           # each core's mode
+        rows_a:  Annotated[NDArray, Spec(tags='HOST bool', shape='(M,)+C+(wa,)')],  # the matricization's or unfolding's
+                                                                                    #   first row slot, real slots
+        rows_b:  Annotated[NDArray, Spec(tags='HOST bool', shape='(M,)+C+(wb,)')],  # the second row slot (a-major rows)
+        pins:    Annotated[NDArray, Spec(tags='HOST bool', shape='(M,)+C+(w,)')],   # the old columns' mask (its sum: the
+                                                                                    #   old width)
+        count:   Annotated[NDArray, Spec(tags='HOST int', shape='(M,)+C')],         # the new columns
+        width:   int,                                                               # the completion block's width, >=
+                                                                                    #   every count
         seed:    int,
-) -> typ.Tuple[
-    NDArray,   # seeds. HOST float, (M,)+C+(wa*wb, width): the ragged convention's seed rows at the real rows, junk zero
-    NDArray,   # the real rows. HOST bool, (M,)+C+(wa*wb,)
-]:
+) -> Tuple[
+    Annotated[NDArray, Spec(name='seeds', tags='HOST float', shape='(M,)+C+(wa*wb, width)')],
+    Annotated[NDArray, Spec(name='real',  tags='HOST bool',  shape='(M,)+C+(wa*wb,)')],
+]:  # seeds: the ragged convention's seed rows at the real rows, junk zero; real: the real rows
     """The hint-free convention's seeds of one store, per core and stack element, placed at the real rows of the store's
     matricization or unfolding (in flat slot order: the ragged row-major order, since the masks keep the real slots in order)."""
     lead = rows_a.shape[:-1]
@@ -105,12 +113,15 @@ def _store_seeds(
 
 
 def _store_completion(
-        P:            NDArray,   # (M,)+C+(rows, w): the old cores matricized or unfolded at the new widths (zero off their real rows)
-        pinned_mask:  NDArray,   # HOST bool, (M,)+C+(w,): the old columns' mask
-        seeds:        NDArray,   # HOST float, (M,)+C+(rows, width): from _store_seeds
-        real:         NDArray,   # HOST bool, (M,)+C+(rows,): the real rows of the matricization or unfolding
-        count:        NDArray,   # HOST int, (M,)+C: the new columns
-) -> NDArray:                    # (M,)+C+(rows, width): the completion, real columns first, junk bitwise zero
+        P:            Annotated[NDArray, Spec(shape='(M,)+C+(rows, w)')],                         # the old cores matricized
+                                                                                                  #   or unfolded at the new
+                                                                                                  #   widths (zero off their
+                                                                                                  #   real rows)
+        pinned_mask:  Annotated[NDArray, Spec(tags='HOST bool', shape='(M,)+C+(w,)')],            # the old columns' mask
+        seeds:        Annotated[NDArray, Spec(tags='HOST float', shape='(M,)+C+(rows, width)')],  # from _store_seeds
+        real:         Annotated[NDArray, Spec(tags='HOST bool', shape='(M,)+C+(rows,)')],         # the real rows
+        count:        Annotated[NDArray, Spec(tags='HOST int', shape='(M,)+C')],                  # the new columns
+) -> Annotated[NDArray, Spec(shape='(M,)+C+(rows, width)')]:  # the completion, real columns first, junk bitwise zero
     """One store's completion, batched over its cores: the seeds completed against the old columns (pad-safe)."""
     xnp, _, _ = get_backend(True, tree_contains_jax(P))
     width = seeds.shape[-1]
@@ -121,18 +132,27 @@ def _store_completion(
 
 
 def ufv_empty_frame(
-        shape:        typ.Sequence[int],        # len=d, the real mode sizes
-        N:            typ.Optional[int] = None, # the padded mode size; None = max(shape)
-        stack_shape:  typ.Sequence[int] = (),   # C
-        use_jax:      bool = False,             # array-free constructor: chooses the supercore type (masks are always host)
-) -> typ.Tuple[                                 # the frame of the zero tensor (Na = 0, Rb = 1; default float):
-    NDArray,               # down.  shape=(d,)+C+(0, N)
-    NDArray,               # up.    shape=(d,)+C+(1, 0, 1)
-    NDArray,               # left.  shape=(d,)+C+(1, 0, 1)
-    NDArray,               # right. shape=(d,)+C+(1, 0, 1)
-    typ.Tuple[int, ...],   # shape, len=d
-    typ.Tuple[NDArray, NDArray, NDArray, NDArray],   # masks, HOST bool: down/up (d,)+C+(0,); left/right (d+1,)+C+(1,), True at left bond 0 and right bond d only
-]:
+        shape:        Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],  # the real mode sizes
+        N:            Optional[int] = None,                                       # the padded mode size; None = max(shape)
+        stack_shape:  Annotated[Sequence[int], Spec(value='C')] = (),
+        use_jax:      bool = False,                                               # the supercores' array type
+) -> Tuple[
+    Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(nD[i], N[i])')],
+    Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+    Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+    Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+    Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='C+(nD[i],)')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='C+(nU[i],)')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(rL[i],)')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(rR[i],)')],
+        ],
+        Spec(name='masks')
+    ],
+]:  # the frame of the zero tensor (default float), at the padded widths nD = nU = 0 and rL = rR = 1; the masks are host
+    #   arrays, True at left bond 0 and right bond d only
     """The frame of the zero tensor in block layout: its orthogonal representation's prefix masks at widths (0, 0, 1, 1).
 
     Examples
@@ -144,9 +164,9 @@ def ufv_empty_frame(
     >>> print(masks[2][:, 0].ravel().tolist())         # left masks, stack element 0: real at bond 0 only
     [True, False, False, False]
     """
+    s = match_types(ufv_empty_frame, locals())
     xnp, _, _ = get_backend(True, use_jax)
-    d = len(shape)
-    C = tuple(stack_shape)
+    d, C = s['d'], s['C']
     N = max(shape) if N is None else int(N)
     if N < max(shape):
         raise ValueError('N = %d is below the largest mode size %d' % (N, max(shape)))
@@ -160,23 +180,54 @@ def ufv_empty_frame(
 
 
 def ufv_padded_frame(
-        old_frame_data:  UFrameData,                                  # the old frame at its own widths, any mask pattern, stack C
-        tucker_ranks:    typ.Union[typ.Sequence[int], NDArray],       # len=d, or HOST int (d,)+C (per stack element)
-        tt_ranks:        typ.Union[typ.Sequence[int], NDArray],       # len=d+1, or HOST int (d+1,)+C
+        old_frame_data: Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(old_nD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(old_rL[i], old_nU[i], old_rR[i+1])')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(old_rL[i], old_nD[i], old_rL[i+1])')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(old_rR[i], old_nD[i], old_rR[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='C+(old_nD[i],)')],
+                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='C+(old_nU[i],)')],
+                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(old_rL[i],)')],
+                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(old_rR[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],  # at its own widths, any mask pattern
+        tucker_ranks:  Annotated[Union[Sequence[int], NDArray], Spec(len='d')],    # the target's: a rank per mode, or a HOST
+        tt_ranks:      Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')],  #   int array (d,)+C, a rank per mode and
+                                                                                   #   stack element; (d+1,)+C for the TT
+                                                                                   #   ranks, the boundary ranks 1
 
-        sharing:         typ.Optional[typ.Sequence] = None,           # len=d group labels; None = unshared
-        seed:            int = ZERO_FRAME_SEED,                       # the keyed seed streams
-) -> typ.Tuple[
-    UFrameData,            # block layout: [old block | new block] per slot, old frame as given (junk zeroed), completions real-first
-    typ.Tuple[int, int],   # split (Na, Rb): the static old-block widths
+        sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a group label per mode
+        seed:     int = ZERO_FRAME_SEED,                                # the keyed seed streams
+) -> Tuple[
+    Tuple[
+        Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(nD[i], N[i])')],
+        Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+        Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+        Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+        Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+        Annotated[
+            Tuple[
+                Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='C+(nD[i],)')],
+                Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='C+(nU[i],)')],
+                Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(rL[i],)')],
+                Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(rR[i],)')],
+            ],
+            Spec(name='masks')
+        ],
+    ],  # block layout: [old block | new block] per slot, old frame as given (junk zeroed), completions real-first
+    Annotated[Tuple[int, int], Spec(name='split', value='(Na, Rb)')],  # the static old-block widths
 ]:
     """The hint-free padded frame in block layout: the old frame in the old blocks, the completions by the hint-free convention."""
+    s = match_types(ufv_padded_frame, locals())
+    d, C = s['d'], s['C']
     D0, U0, L0, R0, shape, masks = old_frame_data
-    require_concrete_masks(*masks)
     xnp, _, _ = get_backend(True, tree_contains_jax((D0, U0, L0, R0)))
     mD0, mU0, mL0, mR0 = (np.asarray(m, dtype=bool) for m in masks)
-    d = len(shape)
-    C = tuple(D0.shape[1:-2])
     N = int(D0.shape[-1])
     dtype = D0.dtype
 
@@ -253,15 +304,36 @@ def ufv_padded_frame(
 
 
 def ufv_padded_centers(
-        old_centers:  typ.Optional[typ.Tuple[NDArray, NDArray]],  # the old point's (Vc_sc, Hc_sc), the second result of
-                                                                  #   ut3_orthogonal_representations; None: the zero tensor
-        old_masks:    typ.Optional[typ.Tuple],                    # their legs' (down, up, left, right) masks, each
-                                                                  #   (d,)+C+(size,): the old frame's, gauge-shifted; HOST
-        frame_data:   UFrameData,                                 # a padded frame of the old one: block layout, or compacted
-) -> typ.Tuple[
-    NDArray,                                              # Vc_sc, (d,)+C+(nU, N) at the frame's widths
-    NDArray,                                              # Hc_sc, (d,)+C+(rL, nD, rR) at the frame's widths
-]:
+        old_centers: Optional[Tuple[
+            Annotated[NDArray, Spec(name='Vc', len='d', elm_shape='C+(old_nU[i], N[i])')],
+            Annotated[NDArray, Spec(name='Hc', len='d', elm_shape='C+(old_rL[i], old_nD[i], old_rR[i+1])')],
+        ]],  # the old point's centers, the second result of ut3_orthogonal_representations; None: the zero tensor
+        old_masks: Optional[Tuple[
+            Annotated[NDArray, Spec(name='down',  tags='HOST bool', len='d', elm_shape='C+(old_nD[i],)')],
+            Annotated[NDArray, Spec(name='up',    tags='HOST bool', len='d', elm_shape='C+(old_nU[i],)')],
+            Annotated[NDArray, Spec(name='left',  tags='HOST bool', len='d', elm_shape='C+(old_rL[i],)')],
+            Annotated[NDArray, Spec(name='right', tags='HOST bool', len='d', elm_shape='C+(old_rR[i+1],)')],
+        ]],  # their legs' masks: the old frame's, gauge-shifted (ufv_coordinate_masks)
+        frame_data: Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(nD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='C+(nD[i],)')],
+                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='C+(nU[i],)')],
+                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(rL[i],)')],
+                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(rR[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],  # a padded frame of the old one: block layout, or compacted
+) -> Tuple[
+    Annotated[NDArray, Spec(name='Vc', len='d', elm_shape='C+(nU[i], N[i])')],
+    Annotated[NDArray, Spec(name='Hc', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
+]:  # at the frame's widths
     """The centers of the old point at a padded frame: the uniform twin of
     :py:func:`~t3toolbox.backend.algebra.padded_frames.fv_padded_centers`.
 
@@ -290,13 +362,12 @@ def ufv_padded_centers(
     >>> bool(np.allclose(ut3c.ut3_to_dense(ufvo.ufv_point_cores(frame, centers)), x_old.to_dense()))
     True
     """
+    match_types(ufv_padded_centers, locals())
     xnp, _, _ = get_backend(True, tree_contains_jax(frame_data[:4]))
     dtype = frame_data[0].dtype
     shapes = ufv_operations.ufv_coordinate_shapes(frame_data)
     if old_centers is None:
         return tuple(xnp.zeros(s, dtype=dtype) for s in shapes)
-    require_concrete_masks(*old_masks)
-    require_concrete_masks(*frame_data[5])
     first = lambda m: np.argsort(~np.asarray(m, dtype=bool), axis=-1, kind='stable')    # real slots first
     place = lambda m: np.argsort(first(m), axis=-1, kind='stable')                     # and back, at m's real slots
     take = lambda A, index, axis: xnp.take_along_axis(A, xnp.asarray(index), axis=axis)
@@ -321,10 +392,11 @@ def ufv_padded_centers(
 # [Abar | Y_perp / (4 |Y_perp|_F)], its triplets after the pins (the old-block mask sum) picked by a host one-hot.
 # --------------------------------------------------------------------------------------------------
 def _new_coordinates_d(
-        X:     NDArray,   # (d,)+C+(a, n, b): cores in their old slot coordinates
-        o:     NDArray,   # (d,)+C+(k1, k): the coordinate maps of the edges indexing slot `axis`
-        axis:  int,       # -3 | -1
-) -> NDArray:             # (d,)+C+(a', n, b'): slot `axis` in the new coordinates
+        X:     Annotated[NDArray, Spec(len='d', elm_shape='C+(a, n, b)')],  # cores in their old slot coordinates
+        o:     Annotated[NDArray, Spec(len='d', elm_shape='C+(k1, k)')],    # the coordinate maps of the edges indexing slot
+                                                                            #   `axis`
+        axis:  int,                                                         # -3 | -1
+) -> Annotated[NDArray, Spec(len='d', elm_shape='C+(a1, n, b1)')]:  # slot `axis` in the new coordinates
     """:py:func:`padded_frames._new_coordinates` over all modes at once (a bond slot)."""
     xnp, _, _ = get_backend(True, tree_contains_jax((X, o)))
     r = X.shape[axis] - o.shape[-1]
@@ -336,11 +408,13 @@ def _new_coordinates_d(
 
 
 def _pad_safe_basis(
-        Abar:   NDArray,   # (...,)+(m, a): the pinned old block, orthonormal on its real columns, junk zero
-        pins:   NDArray,   # bool, (...,)+(a,): its real columns
-        Yperp:  NDArray,   # (...,)+(m, w): the content, orthogonal to Abar, zero on junk rows
-        rows:   NDArray,   # bool, (...,)+(m,): the edge's real rows
-) -> NDArray:              # (...,)+(m, min(m, a + w)): the pins, the content by singular value, then real completions
+        Abar:   Annotated[NDArray, Spec(shape='S+(m, a)')],             # the pinned old block, orthonormal on its real
+                                                                        #   columns, junk zero
+        pins:   Annotated[NDArray, Spec(tags='bool', shape='S+(a,)')],  # its real columns
+        Yperp:  Annotated[NDArray, Spec(shape='S+(m, w)')],             # the content, orthogonal to Abar, zero on junk rows
+        rows:   Annotated[NDArray, Spec(tags='bool', shape='S+(m,)')],  # the edge's real rows
+) -> Annotated[NDArray, Spec(shape='S+(m, q)')]:  # q = min(m, a + w): the pins, the content by singular value, then real
+                                                  #   completions
     """The ordered left singular vectors of ``[Abar | Yperp / (4 |Yperp|_F)]`` (a zero content stays zero)."""
     xnp, _, _ = get_backend(True, tree_contains_jax((Abar, Yperp)))
     lead = Yperp.shape[:-2]
@@ -354,16 +428,19 @@ def _pad_safe_basis(
 
 
 def _u_edge(
-        Abar:   NDArray,   # C+(m, a): the pinned old block
-        pins:   NDArray,   # bool, C+(a,): its real columns
-        g_old:  NDArray,   # C+(m, k): the old completion in the new coordinates
-        Y:      NDArray,   # C+(m, w): the content (g_old itself when the store is transported)
-        rows:   NDArray,   # bool, C+(m,): the edge's real rows
-        sel:    NDArray,   # bool, C+(a + k1, k1): the one-hot picking the triplets after the pins
-) -> typ.Tuple[
-    NDArray,   # P+. C+(m, k1): the new completion, junk rows and unselected columns exactly zero
-    NDArray,   # o.  C+(k1, k): P+^T g_old
-    NDArray,   # movement, shape=C: ||g_old - P+ o||_F
+        Abar:   Annotated[NDArray, Spec(shape='C+(m, a)')],                 # the pinned old block
+        pins:   Annotated[NDArray, Spec(tags='bool', shape='C+(a,)')],      # its real columns
+        g_old:  Annotated[NDArray, Spec(shape='C+(m, k)')],                 # the old completion in the new coordinates
+        Y:      Annotated[NDArray, Spec(shape='C+(m, w)')],                 # the content (g_old itself when the store is
+                                                                            #   transported)
+        rows:   Annotated[NDArray, Spec(tags='bool', shape='C+(m,)')],      # the edge's real rows
+        sel:    Annotated[NDArray, Spec(tags='bool', shape='C+(p, k1)')],   # p = a + k1: the one-hot picking the triplets
+                                                                            #   after the pins
+) -> Tuple[
+    Annotated[NDArray, Spec(name='P',        shape='C+(m, k1)')],  # P+: the new completion, junk rows and unselected columns
+                                                                   #   exactly zero
+    Annotated[NDArray, Spec(name='o',        shape='C+(k1, k)')],  # P+^T g_old
+    Annotated[NDArray, Spec(name='movement', shape='C')],          # ||g_old - P+ o||_F
 ]:
     """One directed edge's new completion, coordinate map and movement (a scan body's edge)."""
     xnp, _, _ = get_backend(True, tree_contains_jax((Abar, g_old, Y, sel)))
@@ -380,16 +457,16 @@ def _u_edge(
 
 
 def _u_edge_d(
-        Abar:   NDArray,   # (d,)+C+(m, a)
-        pins:   NDArray,   # bool, (d,)+C+(a,)
-        g_old:  NDArray,   # (d,)+C+(m, k)
-        Y:      NDArray,   # (d,)+C+(m, w)
-        rows:   NDArray,   # bool, (d,)+C+(m,)
-        sel:    NDArray,   # bool, (d,)+C+(a + k1, k1)
-) -> typ.Tuple[
-    NDArray,   # P+. (d,)+C+(m, k1)
-    NDArray,   # o.  (d,)+C+(k1, k)
-    NDArray,   # movement, (d,)+C
+        Abar:   Annotated[NDArray, Spec(shape='(M,)+C+(m, a)')],                # M = d, or the number of sharing groups
+        pins:   Annotated[NDArray, Spec(tags='bool', shape='(M,)+C+(a,)')],
+        g_old:  Annotated[NDArray, Spec(shape='(M,)+C+(m, k)')],
+        Y:      Annotated[NDArray, Spec(shape='(M,)+C+(m, w)')],
+        rows:   Annotated[NDArray, Spec(tags='bool', shape='(M,)+C+(m,)')],
+        sel:    Annotated[NDArray, Spec(tags='bool', shape='(M,)+C+(p, k1)')],  # p = a + k1
+) -> Tuple[
+    Annotated[NDArray, Spec(name='P',        shape='(M,)+C+(m, k1)')],
+    Annotated[NDArray, Spec(name='o',        shape='(M,)+C+(k1, k)')],
+    Annotated[NDArray, Spec(name='movement', shape='(M,)+C')],
 ]:
     """:py:func:`_u_edge` for all modes (or all sharing groups) at once."""
     xnp, _, _ = get_backend(True, tree_contains_jax((Abar, g_old, Y)))
@@ -406,11 +483,11 @@ def _u_edge_d(
 
 
 def _u_content_d(
-        g_old:  NDArray,   # (d,)+C+(m, k): the old completion in the new coordinates
-        g_new:  NDArray,   # (d,)+C+(m, kf): the near terms on the far completion
-        PhiP:   NDArray,   # (d,)+C+(k, kf): the far messages, completion part
-        Xi:     NDArray,   # (d,)+C+(k, z): the far messages' Gram roots
-) -> NDArray:              # (d,)+C+(m, kf + z): Y
+        g_old:  Annotated[NDArray, Spec(len='d', elm_shape='C+(m, k)')],   # the old completion in the new coordinates
+        g_new:  Annotated[NDArray, Spec(len='d', elm_shape='C+(m, kf)')],  # the near terms on the far completion
+        PhiP:   Annotated[NDArray, Spec(len='d', elm_shape='C+(k, kf)')],  # the far messages, completion part
+        Xi:     Annotated[NDArray, Spec(len='d', elm_shape='C+(k, z)')],   # the far messages' Gram roots
+) -> Annotated[NDArray, Spec(name='Y', len='d', elm_shape='C+(m, kf+z)')]:
     """An edge's normal content ``Y = [g_old Phi_P + g_new | g_old Xi]`` for all modes at once."""
     xnp, _, _ = get_backend(True, tree_contains_jax((g_old, g_new, PhiP, Xi)))
     return xnp.concatenate([contractions.contract('dCik,dCkb->dCib', g_old, PhiP) + g_new,
@@ -418,11 +495,11 @@ def _u_content_d(
 
 
 def _u_up_messages(
-        VP:  NDArray,   # (d,)+C+(Ka, N): the coordinates' completion rows
-        D:   NDArray,   # (d,)+C+(nT, N)
-) -> typ.Tuple[
-    NDArray,   # PhiU. (d,)+C+(Ka, nT)
-    NDArray,   # XiU.  (d,)+C+(Ka, min(N, Ka))
+        VP:  Annotated[NDArray, Spec(len='d', elm_shape='C+(Ka, N[i])')],  # the coordinates' completion rows
+        D:   Annotated[NDArray, Spec(len='d', elm_shape='C+(nT, N[i])')],
+) -> Tuple[
+    Annotated[NDArray, Spec(name='PhiU', len='d', elm_shape='C+(Ka, nT)')],
+    Annotated[NDArray, Spec(name='XiU',  len='d', elm_shape='C+(Ka, z)')],  # z = min(Ka, the padded mode size)
 ]:
     """The messages of the edges core -> leaf, all modes at once."""
     PhiU = contractions.contract('dCkn,dCun->dCku', VP, D)
@@ -430,17 +507,18 @@ def _u_up_messages(
 
 
 def _u_down_messages(
-        H_P:  NDArray,   # (d,)+C+(rT, Ka, rT): the tangent cores at the Tucker completion slots
-        bL:   NDArray,   # (d,)+C+(rT, Ka, Kb)
-        bR:   NDArray,   # (d,)+C+(Kb, Ka, rT)
-        U:    NDArray,   # (d,)+C+(rT, nT, rT)
-        PhiL: NDArray,   # (d,)+C+(Kb, rT): edge c_i -> c_(i+1); zero at d-1
-        XiL:  NDArray,   # (d,)+C+(Kb, Kb)
-        PhiR: NDArray,   # (d,)+C+(Kb, rT): edge c_i -> c_(i-1); zero at 0
-        XiR:  NDArray,   # (d,)+C+(Kb, Kb)
-) -> typ.Tuple[
-    NDArray,   # PhiD. (d,)+C+(Ka, nT)
-    NDArray,   # XiD.  (d,)+C+(Ka, z)
+        H_P:   Annotated[NDArray, Spec(len='d', elm_shape='C+(rT, Ka, rT)')],  # the tangent cores at the Tucker completion
+                                                                               #   slots
+        bL:    Annotated[NDArray, Spec(len='d', elm_shape='C+(rT, Ka, Kb)')],
+        bR:    Annotated[NDArray, Spec(len='d', elm_shape='C+(Kb, Ka, rT)')],
+        U:     Annotated[NDArray, Spec(len='d', elm_shape='C+(rT, nT, rT)')],
+        PhiL:  Annotated[NDArray, Spec(len='d', elm_shape='C+(Kb, rT)')],      # edge c_i -> c_(i+1); zero at d-1
+        XiL:   Annotated[NDArray, Spec(len='d', elm_shape='C+(Kb, Kb)')],
+        PhiR:  Annotated[NDArray, Spec(len='d', elm_shape='C+(Kb, rT)')],      # edge c_i -> c_(i-1); zero at 0
+        XiR:   Annotated[NDArray, Spec(len='d', elm_shape='C+(Kb, Kb)')],
+) -> Tuple[
+    Annotated[NDArray, Spec(name='PhiD', len='d', elm_shape='C+(Ka, nT)')],
+    Annotated[NDArray, Spec(name='XiD',  len='d', elm_shape='C+(Ka, z)')],
 ]:
     """The messages of the edges leaf -> core, all modes at once."""
     xnp, _, _ = get_backend(True, tree_contains_jax((H_P, bL, bR, U, PhiL, XiL, PhiR, XiR)))
@@ -454,16 +532,36 @@ def _u_down_messages(
 
 
 def _u_left_edge(
-        carry:  typ.Tuple[NDArray, NDArray],   # (o_L, Psi_L) of the edge c_(i-1) -> c_i: C+(Kb1, Kb) ;
-                                               #   C+(rT1, Kb)
-        x:      typ.Tuple[NDArray, ...],       # (H_P, U_P, R_P, L_P, A, o_D, PsiD, PhiP, Xi, rows, pins, sel) at core i:
-                                               #   C+(rT, nT, Kb) ; C+(rT, Ka, Kb) ; C+(Kb, nT, Kb) ; C+(rT, nT, Kb) ;
-                                               #   C+(rT1, nT1, Rb) ; C+(Ka1, Ka) ; C+(nT1, Ka) ; C+(Kb, Kb) ; C+(Kb, Kb) ;
-                                               #   bool C+(rT1 nT1,) ; bool C+(Rb,) ; bool C+(Rb + Kb1, Kb1)
-        on:     bool,                          # False: the store is transported
-) -> typ.Tuple[
-    typ.Tuple[NDArray, NDArray],               # (o_L, Psi_L) of the edge c_i -> c_(i+1)
-    typ.Tuple[NDArray, NDArray, NDArray, NDArray],   # (L+_i C+(rT1, nT1, rT1), o_L, Psi_L, movement C)
+        carry: Tuple[
+            Annotated[NDArray, Spec(name='o_L',   shape='C+(Kb1, Kb)')],
+            Annotated[NDArray, Spec(name='Psi_L', shape='C+(rT1, Kb)')],
+        ],  # of the edge c_(i-1) -> c_i
+        x: Tuple[
+            Annotated[NDArray, Spec(name='H_P',  shape='C+(rT, nT, Kb)')],
+            Annotated[NDArray, Spec(name='U_P',  shape='C+(rT, Ka, Kb)')],
+            Annotated[NDArray, Spec(name='R_P',  shape='C+(Kb, nT, Kb)')],
+            Annotated[NDArray, Spec(name='L_P',  shape='C+(rT, nT, Kb)')],
+            Annotated[NDArray, Spec(name='A',    shape='C+(rT1, nT1, Rb)')],
+            Annotated[NDArray, Spec(name='o_D',  shape='C+(Ka1, Ka)')],
+            Annotated[NDArray, Spec(name='PsiD', shape='C+(nT1, Ka)')],
+            Annotated[NDArray, Spec(name='PhiP', shape='C+(Kb, Kb)')],
+            Annotated[NDArray, Spec(name='Xi',   shape='C+(Kb, Kb)')],
+            Annotated[NDArray, Spec(name='rows', tags='bool', shape='C+(p,)')],
+            Annotated[NDArray, Spec(name='pins', tags='bool', shape='C+(Rb,)')],
+            Annotated[NDArray, Spec(name='sel',  tags='bool', shape='C+(q, Kb1)')],
+        ],  # at core i; p = rT1*nT1 and q = Rb + Kb1; the masks are traced inside a scan
+        on: bool,  # False: the store is transported
+) -> Tuple[
+    Tuple[
+        Annotated[NDArray, Spec(name='o_L',   shape='C+(Kb1, Kb)')],
+        Annotated[NDArray, Spec(name='Psi_L', shape='C+(rT1, Kb)')],
+    ],  # of the edge c_i -> c_(i+1)
+    Tuple[
+        Annotated[NDArray, Spec(name='L',        shape='C+(rT1, nT1, rT1)')],
+        Annotated[NDArray, Spec(name='o_L',      shape='C+(Kb1, Kb)')],
+        Annotated[NDArray, Spec(name='Psi_L',    shape='C+(rT1, Kb)')],
+        Annotated[NDArray, Spec(name='movement', shape='C')],
+    ],  # the new left core, the edge's coordinate map and message, its movement
 ]:
     """One edge c_i -> c_(i+1) of the left sweep."""
     xnp, _, _ = get_backend(True, tree_contains_jax((carry, x)))
@@ -483,32 +581,52 @@ def _u_left_edge(
 
 
 def _u_left_edge_step(
-        carry:  typ.Tuple[NDArray, NDArray],   # as _u_left_edge
-        x:      typ.Tuple[NDArray, ...],       # as _u_left_edge
-) -> typ.Tuple[typ.Tuple[NDArray, NDArray], typ.Tuple[NDArray, NDArray, NDArray, NDArray]]:
+        carry:  Tuple[NDArray, NDArray],  # as _u_left_edge
+        x:      Tuple[NDArray, ...],      # as _u_left_edge
+) -> Tuple[Tuple[NDArray, NDArray], Tuple[NDArray, NDArray, NDArray, NDArray]]:  # as _u_left_edge
     """One edge of the left sweep, the store updated (scan body)."""
     return _u_left_edge(carry, x, True)
 
 
 def _u_left_edge_transport_step(
-        carry:  typ.Tuple[NDArray, NDArray],   # as _u_left_edge
-        x:      typ.Tuple[NDArray, ...],       # as _u_left_edge
-) -> typ.Tuple[typ.Tuple[NDArray, NDArray], typ.Tuple[NDArray, NDArray, NDArray, NDArray]]:
+        carry:  Tuple[NDArray, NDArray],  # as _u_left_edge
+        x:      Tuple[NDArray, ...],      # as _u_left_edge
+) -> Tuple[Tuple[NDArray, NDArray], Tuple[NDArray, NDArray, NDArray, NDArray]]:  # as _u_left_edge
     """One edge of the left sweep, the store transported (scan body)."""
     return _u_left_edge(carry, x, False)
 
 
 def _u_right_edge(
-        carry:  typ.Tuple[NDArray, NDArray],   # (o_R, Psi_R) of the edge c_(i+1) -> c_i: C+(Kb1, Kb) ;
-                                               #   C+(rT1, Kb)
-        x:      typ.Tuple[NDArray, ...],       # (H_P, U_P, L_P, R_P, A, o_D, PsiD, PhiP, Xi, rows, pins, sel) at core i:
-                                               #   C+(Kb, nT, rT) ; C+(Kb, Ka, rT) ; C+(Kb, nT, Kb) ; C+(Kb, nT, rT) ;
-                                               #   C+(Rb, nT1, rT1) ; C+(Ka1, Ka) ; C+(nT1, Ka) ; C+(Kb, Kb) ; C+(Kb, Kb) ;
-                                               #   bool C+(nT1 rT1,) ; bool C+(Rb,) ; bool C+(Rb + Kb1, Kb1)
-        on:     bool,                          # False: the store is transported
-) -> typ.Tuple[
-    typ.Tuple[NDArray, NDArray],               # (o_R, Psi_R) of the edge c_i -> c_(i-1)
-    typ.Tuple[NDArray, NDArray, NDArray, NDArray],   # (R+_i C+(rT1, nT1, rT1), o_R, Psi_R, movement C)
+        carry: Tuple[
+            Annotated[NDArray, Spec(name='o_R',   shape='C+(Kb1, Kb)')],
+            Annotated[NDArray, Spec(name='Psi_R', shape='C+(rT1, Kb)')],
+        ],  # of the edge c_(i+1) -> c_i
+        x: Tuple[
+            Annotated[NDArray, Spec(name='H_P',  shape='C+(Kb, nT, rT)')],
+            Annotated[NDArray, Spec(name='U_P',  shape='C+(Kb, Ka, rT)')],
+            Annotated[NDArray, Spec(name='L_P',  shape='C+(Kb, nT, Kb)')],
+            Annotated[NDArray, Spec(name='R_P',  shape='C+(Kb, nT, rT)')],
+            Annotated[NDArray, Spec(name='A',    shape='C+(Rb, nT1, rT1)')],
+            Annotated[NDArray, Spec(name='o_D',  shape='C+(Ka1, Ka)')],
+            Annotated[NDArray, Spec(name='PsiD', shape='C+(nT1, Ka)')],
+            Annotated[NDArray, Spec(name='PhiP', shape='C+(Kb, Kb)')],
+            Annotated[NDArray, Spec(name='Xi',   shape='C+(Kb, Kb)')],
+            Annotated[NDArray, Spec(name='rows', tags='bool', shape='C+(p,)')],
+            Annotated[NDArray, Spec(name='pins', tags='bool', shape='C+(Rb,)')],
+            Annotated[NDArray, Spec(name='sel',  tags='bool', shape='C+(q, Kb1)')],
+        ],  # at core i; p = nT1*rT1 and q = Rb + Kb1; the masks are traced inside a scan
+        on: bool,  # False: the store is transported
+) -> Tuple[
+    Tuple[
+        Annotated[NDArray, Spec(name='o_R',   shape='C+(Kb1, Kb)')],
+        Annotated[NDArray, Spec(name='Psi_R', shape='C+(rT1, Kb)')],
+    ],  # of the edge c_i -> c_(i-1)
+    Tuple[
+        Annotated[NDArray, Spec(name='R',        shape='C+(rT1, nT1, rT1)')],
+        Annotated[NDArray, Spec(name='o_R',      shape='C+(Kb1, Kb)')],
+        Annotated[NDArray, Spec(name='Psi_R',    shape='C+(rT1, Kb)')],
+        Annotated[NDArray, Spec(name='movement', shape='C')],
+    ],  # the new right core, the edge's coordinate map and message, its movement
 ]:
     """One edge c_i -> c_(i-1) of the right sweep (run on reversed inputs)."""
     xnp, _, _ = get_backend(True, tree_contains_jax((carry, x)))
@@ -528,29 +646,29 @@ def _u_right_edge(
 
 
 def _u_right_edge_step(
-        carry:  typ.Tuple[NDArray, NDArray],   # as _u_right_edge
-        x:      typ.Tuple[NDArray, ...],       # as _u_right_edge
-) -> typ.Tuple[typ.Tuple[NDArray, NDArray], typ.Tuple[NDArray, NDArray, NDArray, NDArray]]:
+        carry:  Tuple[NDArray, NDArray],  # as _u_right_edge
+        x:      Tuple[NDArray, ...],      # as _u_right_edge
+) -> Tuple[Tuple[NDArray, NDArray], Tuple[NDArray, NDArray, NDArray, NDArray]]:  # as _u_right_edge
     """One edge of the right sweep, the store updated (scan body)."""
     return _u_right_edge(carry, x, True)
 
 
 def _u_right_edge_transport_step(
-        carry:  typ.Tuple[NDArray, NDArray],   # as _u_right_edge
-        x:      typ.Tuple[NDArray, ...],       # as _u_right_edge
-) -> typ.Tuple[typ.Tuple[NDArray, NDArray], typ.Tuple[NDArray, NDArray, NDArray, NDArray]]:
+        carry:  Tuple[NDArray, NDArray],  # as _u_right_edge
+        x:      Tuple[NDArray, ...],      # as _u_right_edge
+) -> Tuple[Tuple[NDArray, NDArray], Tuple[NDArray, NDArray, NDArray, NDArray]]:  # as _u_right_edge
     """One edge of the right sweep, the store transported (scan body)."""
     return _u_right_edge(carry, x, False)
 
 
 def _sweep(
-        xscan:   typ.Callable,                 # the backend's scan
-        body:    typ.Callable,                 # a module-level scan body
-        init:    typ.Tuple[NDArray, ...],      # the carry past the end
-        xs:      typ.Tuple[NDArray, ...],      # the per-step inputs, (n,)+... each
-        empty:   typ.Tuple[NDArray, ...],      # the outputs of a zero-length sweep (d = 1), (0,)+... each
-        reverse: bool,                         # True: from the last step to the first
-) -> typ.Tuple[NDArray, ...]:                  # the stacked outputs, in step order
+        xscan:    Callable,             # the backend's scan
+        body:     Callable,             # a module-level scan body
+        init:     Tuple[NDArray, ...],  # the carry past the end
+        xs:       Tuple[NDArray, ...],  # the per-step inputs, (n,)+... each
+        empty:    Tuple[NDArray, ...],  # the outputs of a zero-length sweep (d = 1), (0,)+... each
+        reverse:  bool,                 # True: from the last step to the first
+) -> Tuple[NDArray, ...]:  # the stacked outputs, in step order
     """A sweep along the mode axis (``xscan`` on reversed inputs for a reverse sweep, outputs reversed back)."""
     if xs[0].shape[0] == 0:
         return empty
@@ -560,21 +678,27 @@ def _sweep(
 
 
 def _selection(
-        pins:    NDArray,   # HOST int, (...,): the pin count (the old-block mask sum)
-        k_mask:  NDArray,   # HOST bool, (...,)+(K1,): the output completion mask
-        A:       int,       # the old-block width
-) -> NDArray:               # HOST bool, (...,)+(A + K1, K1): column j picks triplet pins + j where k_mask[j]
+        pins:    Annotated[NDArray, Spec(tags='HOST int', shape='S')],         # the pin count (the old-block mask sum)
+        k_mask:  Annotated[NDArray, Spec(tags='HOST bool', shape='S+(K1,)')],  # the output completion mask
+        A:       int,                                                          # the old-block width
+) -> Annotated[NDArray, Spec(tags='HOST bool', shape='S+(p, K1)')]:  # p = A + K1; column j picks triplet pins + j where
+                                                                     #   k_mask[j]
     """The static one-hot selecting an edge's completion triplets (they follow the pins in pad_safe_svd's order)."""
     K1 = k_mask.shape[-1]
     return (np.arange(A + K1)[:, None] == np.asarray(pins)[..., None, None] + np.arange(K1)) & k_mask[..., None, :]
 
 
 def _end_core(
-        old:     NDArray,                          # C+(a, n, b): an end core of the old frame, masked
-        empty:   NDArray,                          # HOST bool, C: the old frame has no slot on the outer leg (the zero tensor)
-        masks:   typ.Tuple[NDArray, NDArray, NDArray],   # HOST bool, the padded core's three legs' masks, C+(wa,), C+(wn,), C+(wb,)
-        widths:  typ.Tuple[int, int, int],         # the padded core's widths (wa, wn, wb)
-) -> NDArray:                                      # C+widths
+        old:    Annotated[NDArray, Spec(shape='C+(a, n, b)')],     # an end core of the old frame, masked
+        empty:  Annotated[NDArray, Spec(tags='bool', shape='C')],  # the old frame has no slot on the outer leg (the zero
+                                                                   #   tensor); traced inside the whole-loop jit when C = ()
+        masks: Tuple[
+            Annotated[NDArray, Spec(name='a_mask', tags='HOST bool', shape='C+(wa,)')],
+            Annotated[NDArray, Spec(name='n_mask', tags='HOST bool', shape='C+(wn,)')],
+            Annotated[NDArray, Spec(name='b_mask', tags='HOST bool', shape='C+(wb,)')],
+        ],  # the padded core's three legs' masks
+        widths: Annotated[Tuple[int, int, int], Spec(value='(wa, wn, wb)')],  # the padded core's widths
+) -> Annotated[NDArray, Spec(shape='C+(wa, wn, wb)')]:
     """An end core of a padded frame: the old core, zero-padded; from the zero tensor, the unit core with its one at
     the first real slot of every leg. Its outer leg gains no slot from a nonzero old point."""
     xnp, _, _ = get_backend(True, tree_contains_jax(old))
@@ -584,17 +708,20 @@ def _end_core(
 
 
 def _utv_align_kernel(
-        dynamic:   typ.Tuple[NDArray, ...],   # partition_static's dynamic leaves: the supercores and the coordinates
-        skeleton:  StaticSkeleton,            # the rest: shape, masks, row masks, pins, selections, group tables
-        split:     typ.Tuple[int, int],       # (Na, Rb), static
-        update:    typ.Tuple[str, ...],       # static: the stores updated (canonical letters); the rest transported
-) -> typ.Tuple[
-    NDArray,   # D+. (d,)+C+(nT1, N)
-    NDArray,   # U+. (d,)+C+(rT1, nT1, rT1)
-    NDArray,   # L+. (d,)+C+(rT1, nT1, rT1)
-    NDArray,   # R+. (d,)+C+(rT1, nT1, rT1)
-    NDArray,   # movement, shape=C
-]:
+        dynamic:   Tuple[NDArray, ...],                                 # partition_static's dynamic leaves: the supercores and
+                                                                        #   the coordinates
+        skeleton:  StaticSkeleton,                                      # the rest: shape, masks, row masks, pins, selections,
+                                                                        #   group tables
+        split:     Annotated[Tuple[int, int], Spec(value='(Na, Rb)')],  # static
+        update:    Tuple[str, ...],                                     # static: the stores updated (canonical letters); the
+                                                                        #   rest transported
+) -> Tuple[
+    Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(new_nD[i], N[i])')],
+    Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(new_rL[i], new_nU[i], new_rR[i+1])')],
+    Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(new_rL[i], new_nD[i], new_rL[i+1])')],
+    Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(new_rR[i], new_nD[i], new_rR[i+1])')],
+    Annotated[NDArray, Spec(name='movement', shape='C')],
+]:  # the new supercores, at the padded widths nT1 = Na + Ka1 (Tucker) and rT1 = Rb + Kb1 (bonds)
     """The arithmetic of :py:func:`utv_align_padded_frame` (jittable: every static is in ``skeleton``, ``split``, ``update``)."""
     (D, U, L, R), (V, H), host = rebuild_static(dynamic, skeleton)
     shape, masks, (rowD, rowL, rowR, rowU), (pinD, pinL, pinR, pinU), (selD, selL, selR, selU), groups, ends = host
@@ -680,28 +807,62 @@ def _utv_align_kernel(
 
 
 def utv_align_padded_frame(
-        frame_data:       UFrameData,                                        # block layout, any mask pattern in either block
-        coordinates:      typ.Tuple[NDArray, NDArray],                       # (V, H): a tangent vector at `frame_data`
-        split:            typ.Tuple[int, int],                               # (Na, Rb), static
+        frame_data: Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(nD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='C+(nD[i],)')],
+                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='C+(nU[i],)')],
+                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(rL[i],)')],
+                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(rR[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],  # block layout (the padded widths nD = nU and rL = rR), any mask pattern in either block
+        coordinates: Tuple[
+            Annotated[NDArray, Spec(name='V', space='X', len='d', elm_shape='C+(nU[i], N[i])')],
+            Annotated[NDArray, Spec(name='H', space='X', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
+        ],  # a tangent vector at `frame_data`
+        split: Annotated[Tuple[int, int], Spec(value='(Na, Rb)')],  # the old-block widths, static
 
-        tucker_ranks:     typ.Optional[typ.Union[typ.Sequence[int], NDArray]] = None,   # len=d or HOST int (d,)+C; None = the frame's own
-        tt_ranks:         typ.Optional[typ.Union[typ.Sequence[int], NDArray]] = None,   # len=d+1 or HOST int (d+1,)+C; None = the frame's own
+        tucker_ranks:  Optional[Annotated[Union[Sequence[int], NDArray], Spec(len='d')]] = None,    # the output's, as
+        tt_ranks:      Optional[Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')]] = None,  #   ufv_padded_frame's
+                                                                                                    #   target; None = the
+                                                                                                    #   frame's own
 
-        sharing:          typ.Optional[typ.Sequence] = None,                 # len=d group labels; None = unshared
-        update:           typ.Collection[str] = ('D', 'U', 'L', 'R'),        # static; as tv_align_padded_frame
-) -> typ.Tuple[
-    UFrameData,   # new blocks at the output widths (the counts' maxima), real-first; old blocks as given
-    NDArray,      # movement, shape=C
+        sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a group label per mode
+        update:   Collection[str] = ('D', 'U', 'L', 'R'),               # static; as tv_align_padded_frame
+) -> Tuple[
+    Tuple[
+        Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(new_nD[i], N[i])')],
+        Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(new_rL[i], new_nU[i], new_rR[i+1])')],
+        Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(new_rL[i], new_nD[i], new_rL[i+1])')],
+        Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(new_rR[i], new_nD[i], new_rR[i+1])')],
+        Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+        Annotated[
+            Tuple[
+                Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='C+(new_nD[i],)')],
+                Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='C+(new_nU[i],)')],
+                Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(new_rL[i],)')],
+                Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(new_rR[i],)')],
+            ],
+            Spec(name='masks')
+        ],
+    ],  # new blocks at the output widths (the counts' maxima), real-first; old blocks as given
+    Annotated[NDArray, Spec(name='movement', shape='C')],
 ]:
     """One alignment step in block layout: the uniform twin of ``padded_frames.tv_align_padded_frame``."""
+    s = match_types(utv_align_padded_frame, locals())
     update = _update_stores(update)
+    d, C = s['d'], s['C']
     D, U, L, R, shape, masks = frame_data
     V, H = coordinates
-    require_concrete_masks(*masks)
     mD, mU, mL, mR = (np.asarray(m, dtype=bool) for m in masks)
     shape = tuple(int(n) for n in shape)
-    d = len(shape)
-    C = tuple(D.shape[1:-2])
     nT, N = int(D.shape[-2]), int(D.shape[-1])
     rT = int(L.shape[-1])
     Na, Rb = (int(w) for w in split)
@@ -787,12 +948,42 @@ def utv_align_padded_frame(
 # loops run only inside the one jax.jit of the core, whose cache is the core's identity and static arguments.
 # --------------------------------------------------------------------------------------------------
 def ufv_compact_frame(
-        frame_data:    UFrameData,                     # any layout and mask pattern
-        level_widths:  typ.Tuple[int, int, int, int],  # (WD, WU, WL, WR), each >= every real count of its store
-) -> UFrameData:                                       # junk-last, junk zeroed; masks = ufv_make_frame_masks of the counts at level_widths
+        frame_data: Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(nD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='C+(nD[i],)')],
+                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='C+(nU[i],)')],
+                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(rL[i],)')],
+                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(rR[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],  # any layout and mask pattern
+        level_widths: Annotated[Tuple[int, int, int, int], Spec(value='(WD, WU, WL, WR)')],  # each >= its store's real counts
+) -> Tuple[
+    Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(nD[i], N[i])')],
+    Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+    Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+    Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+    Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='C+(nD[i],)')],
+            Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='C+(nU[i],)')],
+            Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(rL[i],)')],
+            Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(rR[i],)')],
+        ],
+        Spec(name='masks')
+    ],
+]:  # at the padded widths (WD, WU, WL, WR): junk-last, junk zeroed; masks = ufv_make_frame_masks of the counts
     """The frame with every store's real slots first (in their order) at ``level_widths``: static gathers, prefix masks."""
+    match_types(ufv_compact_frame, locals())
     D, U, L, R, shape, masks = frame_data
-    require_concrete_masks(*masks)
     xnp, _, _ = get_backend(True, tree_contains_jax((D, U, L, R)))
     masks = tuple(np.asarray(m, dtype=bool) for m in masks)
     WD, WU, WL, WR = (int(w) for w in level_widths)
@@ -817,10 +1008,10 @@ def ufv_compact_frame(
 
 
 def _record(
-        movements:  NDArray,   # (max_passes,)+C
-        i:          typ.Any,   # the pass index (int, or traced)
-        movement:   NDArray,   # C
-) -> NDArray:                  # movements with slot i set
+        movements:  Annotated[NDArray, Spec(shape='(passes,)+C')],  # passes = max_passes
+        i:          Any,                                            # the pass index (int, or traced)
+        movement:   Annotated[NDArray, Spec(shape='C')],
+) -> Annotated[NDArray, Spec(shape='(passes,)+C')]:  # movements with slot i set
     """One pass's movement written into the fixed-length record (branch-free)."""
     xnp, _, _ = get_backend(True, tree_contains_jax((movements, movement)))
     hit = (xnp.arange(movements.shape[0]) == i).reshape((-1,) + (1,) * (movements.ndim - 1))
@@ -828,12 +1019,13 @@ def _record(
 
 
 def _aligning_pass(
-        statics:  typ.Tuple,                  # (project, hint, shape, masks, split, (tucker, tt) output ranks or (None, None), sharing, update, clock)
-        cores:    typ.Tuple[NDArray, ...],    # (D, U, L, R) in block layout at `masks`
-) -> typ.Tuple[
-    typ.Tuple[NDArray, ...],                  # the cores after the pass
-    typ.Tuple[NDArray, NDArray, NDArray, NDArray],   # their masks (host)
-    NDArray,                                  # the pass's movement, shape=C
+        statics:  Tuple,                # (project, hint, shape, masks, split, (tucker, tt) output ranks or (None, None),
+                                        #   sharing, update, clock)
+        cores:    Tuple[NDArray, ...],  # (D, U, L, R) in block layout at `masks`
+) -> Tuple[
+    Tuple[NDArray, ...],                                   # the cores after the pass
+    Tuple[NDArray, NDArray, NDArray, NDArray],             # their masks (host)
+    Annotated[NDArray, Spec(name='movement', shape='C')],  # the pass's movement
 ]:
     """One pass: project at the block-layout frame, then one step. With a ``clock`` (a host list; eager only, the
     kernel refuses one under ``use_jit``) the pass ends synchronized and appends its seconds; the kernel synchronizes
@@ -851,10 +1043,10 @@ def _aligning_pass(
 
 
 def _oversampled_body(
-        statics:  typ.Tuple,   # as _aligning_pass, at the working structure, all four stores
-        i:        typ.Any,     # the pass index
-        state:    typ.Tuple,   # (cores, movements)
-) -> typ.Tuple:
+        statics:  Tuple,  # as _aligning_pass, at the working structure, all four stores
+        i:        Any,    # the pass index
+        state:    Tuple,  # (cores, movements)
+) -> Tuple:
     """One oversampled pass (fori body)."""
     cores, movements = state
     cores, _, movement = _aligning_pass(statics, cores)
@@ -862,17 +1054,17 @@ def _oversampled_body(
 
 
 def _pairs_cond(
-        state:  typ.Tuple,   # (pass index, cores, movements, stop, tol, max_passes)
-) -> NDArray:                # 0-d bool: run another (('D', 'L'), ('U', 'R')) pair
+        state: Tuple,  # (pass index, cores, movements, stop, tol, max_passes)
+) -> NDArray:  # 0-d bool: run another (('D', 'L'), ('U', 'R')) pair
     """Not stopped, and a whole pair fits under the cap."""
     i, _, _, stop, _, cap = state
     return ~stop & (i + 2 <= cap)
 
 
 def _pairs_body(
-        statics:  typ.Tuple[typ.Tuple, typ.Tuple],   # the ('D', 'L') and ('U', 'R') statics, at the target structure
-        state:    typ.Tuple,                         # (pass index, cores, movements, stop, tol, max_passes)
-) -> typ.Tuple:
+        statics:  Tuple[Tuple, Tuple],  # the ('D', 'L') and ('U', 'R') statics, at the target structure
+        state:    Tuple,                # (pass index, cores, movements, stop, tol, max_passes)
+) -> Tuple:
     """One (('D', 'L'), ('U', 'R')) pair; the stop: both movements below tol (the max over the stack; a NaN never
     stops)."""
     xnp, _, _ = get_backend(True, tree_contains_jax(state[1:3]))
@@ -884,9 +1076,9 @@ def _pairs_body(
 
 
 def _final_pass(
-        statics:  typ.Tuple,   # the ('D', 'L') pass's statics
-        state:    typ.Tuple,   # (pass index, cores, movements, stop, tol, max_passes)
-) -> typ.Tuple:
+        statics:  Tuple,  # the ('D', 'L') pass's statics
+        state:    Tuple,  # (pass index, cores, movements, stop, tol, max_passes)
+) -> Tuple:
     """The odd remainder's final ('D', 'L') pass."""
     i, cores, movements, stop, tol, cap = state
     cores, _, movement = _aligning_pass(statics, cores)
@@ -894,24 +1086,24 @@ def _final_pass(
 
 
 def _no_pass(
-        state:  typ.Tuple,
-) -> typ.Tuple:
+        state: Tuple,
+) -> Tuple:
     """The state unchanged (the other branch of the final pass)."""
     return state
 
 
 def _single_cond(
-        state:  typ.Tuple,   # (pass index, cores, movements, stop, tol, max_passes)
-) -> NDArray:                # 0-d bool
+        state: Tuple,  # (pass index, cores, movements, stop, tol, max_passes)
+) -> NDArray:  # 0-d bool
     """Not stopped, and under the cap."""
     i, _, _, stop, _, cap = state
     return ~stop & (i < cap)
 
 
 def _single_body(
-        statics:  typ.Tuple,   # the all-store pass's statics, at the target structure
-        state:    typ.Tuple,
-) -> typ.Tuple:
+        statics:  Tuple,  # the all-store pass's statics, at the target structure
+        state:    Tuple,
+) -> Tuple:
     """One simultaneous pass; the stop: its movement below tol."""
     xnp, _, _ = get_backend(True, tree_contains_jax(state[1:3]))
     i, cores, movements, _, tol, cap = state
@@ -938,25 +1130,30 @@ def _cond(pred, true_fn, false_fn, state, use_jit):
 
 
 def _nested_tuple(
-        a:  NDArray,   # HOST int array
-) -> typ.Any:          # nested tuples of Python ints (hashable; np.asarray restores the array)
+        a: Annotated[NDArray, Spec(tags='HOST int', shape='S')],
+) -> Any:  # nested tuples of Python ints (hashable; np.asarray restores the array)
     """A host int array as a static (hashable) value."""
     return tuple(_nested_tuple(x) for x in a) if np.ndim(a) else int(a)
 
 
 def _ufv_aligned_loop_kernel(
-        dynamic:   typ.Tuple,   # partition_static's dynamic leaves of (old frame data, hint)
-        tol:       typ.Any,     # the stop threshold (traced under jit)
+        dynamic:   Tuple,            # partition_static's dynamic leaves of (old frame data, hint)
+        tol:       Any,              # the stop threshold (traced under jit)
         skeleton:  StaticSkeleton,   # the rest of (old frame data, hint)
-        project:   typ.Callable,     # project(frame_data, hint) -> coordinates (module-level under jit)
-        schedule:  typ.Tuple,   # (working ranks, target ranks, sharing, seed, n_over, max_passes, alternate, level_widths), hashable
-        use_jit:   bool,        # True: inside jax.jit (lax loops); False: Python loops, eager
+        project:   Callable,         # project(frame_data, hint) -> coordinates (module-level under jit)
+        schedule:  Tuple,            # (working ranks, target ranks, sharing, seed, n_over, max_passes, alternate,
+                                     #   level_widths), hashable
+        use_jit:   bool,             # True: inside jax.jit (lax loops); False: Python loops, eager
 
-        clock:     typ.Optional[list] = None,   # eager only: one float appended per pass, its seconds; with use_jit, a ValueError
-) -> typ.Tuple[
-    NDArray, NDArray, NDArray, NDArray,   # the aligned frame's supercores, compacted to level_widths
-    NDArray,                              # movements, (max_passes,)+C, NaN after the last pass
-]:
+        clock: Optional[list] = None,  # eager only: one float appended per pass, its seconds; with use_jit, a
+                                       #   ValueError
+) -> Tuple[
+    Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(nD[i], N[i])')],
+    Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+    Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+    Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+    Annotated[NDArray, Spec(name='movements', shape='(passes,)+C')],
+]:  # the aligned frame's supercores, compacted to level_widths; passes = max_passes, NaN after the last pass
     """The loop of :py:func:`ufv_aligned_padded_frame`: the start, the passes on the pair schedule, the compaction.
 
     Its loop bodies are bound with ``functools.partial``; those partials reach a lax primitive only under
@@ -997,24 +1194,62 @@ def _ufv_aligned_loop_kernel(
 
 
 def ufv_aligned_padded_frame(
-        old_frame_data:      UFrameData,                              # the old frame, stack C (ufv_empty_frame for the zero tensor)
-        tucker_ranks:        typ.Union[typ.Sequence[int], NDArray],   # len=d or HOST int (d,)+C, target
-        tt_ranks:            typ.Union[typ.Sequence[int], NDArray],   # len=d+1 or HOST int (d+1,)+C, target
-        hint:                typ.Any,                                 # opaque: handed to `project` unread
-        project:             typ.Callable,                            # project(frame_data, hint) -> (V, H); traceable and module-level under use_jit
-        level_widths:        typ.Tuple[int, int, int, int],           # (WD, WU, WL, WR): the compaction widths (the level's frame)
+        old_frame_data: Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(old_nD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(old_rL[i], old_nU[i], old_rR[i+1])')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(old_rL[i], old_nD[i], old_rL[i+1])')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(old_rR[i], old_nD[i], old_rR[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='C+(old_nD[i],)')],
+                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='C+(old_nU[i],)')],
+                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(old_rL[i],)')],
+                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(old_rR[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],  # ufv_empty_frame for the zero tensor
+        tucker_ranks:  Annotated[Union[Sequence[int], NDArray], Spec(len='d')],    # the target's: a rank per mode, or a HOST
+        tt_ranks:      Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')],  #   int array (d,)+C, a rank per mode and
+                                                                                   #   stack element; (d+1,)+C for the TT
+                                                                                   #   ranks, the boundary ranks 1
+        hint:          Any,                                                        # opaque: handed to `project` unread
+        project:       Callable,                                                   # project(frame_data, hint) -> (V, H);
+                                                                                   #   traceable and module-level under
+                                                                                   #   use_jit
+        level_widths:  Annotated[Tuple[int, int, int, int], Spec(value='(WD, WU, WL, WR)')],
 
-        sharing:             typ.Optional[typ.Sequence] = None,       # len=d group labels; None = unshared
-        oversampling:        int   = ALIGN_OVERSAMPLING,              # as fv_aligned_padded_frame (constants from padded_frames)
+        sharing:             Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a group label per mode
+        oversampling:        int   = ALIGN_OVERSAMPLING,                           # as fv_aligned_padded_frame (constants
+                                                                                   #   from padded_frames)
         oversampled_passes:  int   = ALIGN_OVERSAMPLED_PASSES,
-        max_passes:          int   = ALIGN_MAX_PASSES,                # static under use_jit (the movements' length)
-        tol:                 float = ALIGN_TOL,                       # traced under use_jit
+        max_passes:          int   = ALIGN_MAX_PASSES,                             # static under use_jit (the movements'
+                                                                                   #   length)
+        tol:                 float = ALIGN_TOL,                                    # traced under use_jit
         alternate:           bool  = ALIGN_ALTERNATE,
         seed:                int   = ZERO_FRAME_SEED,
-        use_jit:             bool  = False,                           # the WHOLE loop as one jax.jit; else a host loop, eager kernel
-) -> typ.Tuple[
-    UFrameData,   # the aligned frame compacted to level_widths, prefix masks
-    NDArray,      # movements, shape=(max_passes,)+C, NaN after the last pass (both modes)
+        use_jit:             bool  = False,                                        # the WHOLE loop as one jax.jit; else a
+                                                                                   #   host loop, eager kernel
+) -> Tuple[
+    Tuple[
+        Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(nD[i], N[i])')],
+        Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+        Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+        Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+        Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+        Annotated[
+            Tuple[
+                Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='C+(nD[i],)')],
+                Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='C+(nU[i],)')],
+                Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(rL[i],)')],
+                Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(rR[i],)')],
+            ],
+            Spec(name='masks')
+        ],
+    ],  # the aligned frame compacted to level_widths, prefix masks
+    Annotated[NDArray, Spec(name='movements', shape='(passes,)+C')],  # passes = max_passes; NaN after the last pass (both
+                                                                      #   modes)
 ]:
     """The aligned padded frame in block layout, compacted to ``level_widths``: the uniform twin of ``fv_aligned_padded_frame``."""
     return _ufv_aligned_padded_frame(old_frame_data, tucker_ranks, tt_ranks, hint, project, level_widths,
@@ -1024,14 +1259,29 @@ def ufv_aligned_padded_frame(
 
 
 def _ufv_aligned_padded_frame(
-        old_frame_data:      UFrameData,                              # the arguments of ufv_aligned_padded_frame, then timing
-        tucker_ranks:        typ.Union[typ.Sequence[int], NDArray],
-        tt_ranks:            typ.Union[typ.Sequence[int], NDArray],
-        hint:                typ.Any,
-        project:             typ.Callable,
-        level_widths:        typ.Tuple[int, int, int, int],
+        old_frame_data: Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(old_nD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(old_rL[i], old_nU[i], old_rR[i+1])')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(old_rL[i], old_nD[i], old_rL[i+1])')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(old_rR[i], old_nD[i], old_rR[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='C+(old_nD[i],)')],
+                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='C+(old_nU[i],)')],
+                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(old_rL[i],)')],
+                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(old_rR[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],  # the arguments of ufv_aligned_padded_frame, then timing
+        tucker_ranks:  Annotated[Union[Sequence[int], NDArray], Spec(len='d')],
+        tt_ranks:      Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')],
+        hint:          Any,
+        project:       Callable,
+        level_widths:  Annotated[Tuple[int, int, int, int], Spec(value='(WD, WU, WL, WR)')],
 
-        sharing:             typ.Optional[typ.Sequence] = None,
+        sharing:             Optional[Annotated[Sequence, Spec(len='d')]] = None,
         oversampling:        int   = ALIGN_OVERSAMPLING,
         oversampled_passes:  int   = ALIGN_OVERSAMPLED_PASSES,
         max_passes:          int   = ALIGN_MAX_PASSES,
@@ -1039,16 +1289,33 @@ def _ufv_aligned_padded_frame(
         alternate:           bool  = ALIGN_ALTERNATE,
         seed:                int   = ZERO_FRAME_SEED,
         use_jit:             bool  = False,
-        timing:              bool  = False,                           # True: every pass clocked when eager
-) -> typ.Tuple[
-    UFrameData,                            # the aligned frame compacted to level_widths, prefix masks
-    NDArray,                               # movements, shape=(max_passes,)+C, NaN after the last pass
-    typ.Optional[typ.Tuple[float, ...]],   # timing=True: the seconds per pass (() when no pass runs; None under use_jit); else None
+        timing:              bool  = False,  # True: every pass clocked when eager
+) -> Tuple[
+    Tuple[
+        Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(nD[i], N[i])')],
+        Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+        Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+        Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+        Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+        Annotated[
+            Tuple[
+                Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='C+(nD[i],)')],
+                Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='C+(nU[i],)')],
+                Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(rL[i],)')],
+                Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(rR[i],)')],
+            ],
+            Spec(name='masks')
+        ],
+    ],  # the aligned frame compacted to level_widths, prefix masks
+    Annotated[NDArray, Spec(name='movements', shape='(passes,)+C')],  # passes = max_passes; NaN after the last pass
+    Optional[Tuple[float, ...]],                                      # timing=True: the seconds per pass (() when no pass
+                                                                      #   runs; None under use_jit); else None
 ]:
     """:py:func:`ufv_aligned_padded_frame` with the seconds per pass (the geometry member's ``timing``). Eagerly, each
     pass is clocked from a synchronized start to a synchronized end (the start frame is synchronized before pass 1);
     under ``use_jit`` the whole loop is one program, so there is nothing per pass to read: ``None``, and the program is
     the untimed one. ``timing=False`` adds no synchronization and no clock reading."""
+    match_types(_ufv_aligned_padded_frame, locals(), who='ufv_aligned_padded_frame')  # the public name: this is its body
     for name, value in (('max_passes', max_passes), ('oversampled_passes', oversampled_passes),
                         ('oversampling', oversampling)):
         if isinstance(value, bool) or not isinstance(value, (int, np.integer)) or value < 0:
@@ -1057,7 +1324,6 @@ def _ufv_aligned_padded_frame(
     if jitted:                                                  # asking for jit opts into jax: the old frame's
         old_frame_data = tuple(tree_to_jax(a) for a in old_frame_data[:4]) + tuple(old_frame_data[4:])   # supercores
     D0, _, _, _, shape, masks = old_frame_data
-    require_concrete_masks(*masks)
     shape = tuple(int(n) for n in shape)
     d, C = len(shape), tuple(D0.shape[1:-2])
     level_widths = tuple(int(w) for w in level_widths)

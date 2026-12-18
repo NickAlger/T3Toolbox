@@ -227,6 +227,10 @@ All notable changes to T3Toolbox are documented here. The format follows
   coordinates, masks or weights whose parts do not fit together. A traced shape or mask is a `TypeError` that says to
   close over it (it was a `ValueError` on the masks), and a closing vector given to `ufv_lift_factors` is a `TypeError`
   (it was a `ValueError`).
+- **The uniform padded frames parse their arguments.** `ufv_empty_frame`, `ufv_padded_frame`, `ufv_padded_centers`,
+  `utv_align_padded_frame`, `ufv_compact_frame` and `ufv_aligned_padded_frame` (`backend/algebra/uniform_padded_frames.py`) read
+  their frames, centers, coordinates and ranks with `match_types`. The numbers are unchanged. Newly refused: masks that are not
+  boolean numpy arrays; a supercore with another number of modes than the frame's (numpy broadcast it); widths given as floats.
 - **The frontend's signatures say the structure of what they return.** A class's name alone, as a parameter or a return, means
   the ranks, mode sizes and stacks of `self`; a result with other ranks has them written beside the class (`squash_tails`,
   `reverse`, `segment`, the SVDs and orthogonalizations, `t3m`, `pushforward`, the weights' `concatenate` and `kronecker`, the

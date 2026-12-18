@@ -3441,7 +3441,8 @@ class TestDispatch(unittest.TestCase):
                 self.assertTrue(all(np.array_equal(a[..., :Rb, :Na, :Rb], b[..., :Rb, :Na, :Rb])
                                     for a, b in zip(F_j[1:], F_np[1:4])))
         traced = lambda data: uniform_padded_frames.ufv_padded_frame(data, (3, 3, 3), (1, 3, 3, 1))[0][:4]
-        with self.assertRaisesRegex(ValueError, 'uniform masks must be concrete'):
+        with self.assertRaisesRegex(                  # the parse, at the first traced value that is due static
+                TypeError, r'^ufv_padded_frame: old_frame_data\.shape holds a traced value.*close over it'):
             jax.jit(traced)(gappy[0])
 
     def test_uniform_align_padded_frame_dispatch(self):
@@ -3516,7 +3517,8 @@ class TestDispatch(unittest.TestCase):
             self.assertLessEqual(distance(testing.element(tuple(np.asarray(a) for a in F_j[:4]) + tuple(F_np[4:]), e),
                                           testing.element(F_np, e)), 1e-12)
         self.assertLessEqual(float(np.max(np.abs(np.asarray(mv_j) - mv_np))), 1e-12)
-        with self.assertRaisesRegex(ValueError, 'uniform masks must be concrete'):
+        with self.assertRaisesRegex(                  # the parse, at the first traced value that is due static
+                TypeError, r'^utv_align_padded_frame: frame_data\.shape holds a traced value.*close over it'):
             jax.jit(lambda data: uniform_padded_frames.utv_align_padded_frame(data, var, (4, 4), *out_ranks)[1])(frame)
 
     def test_compact_frame_dispatch(self):
