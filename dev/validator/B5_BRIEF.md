@@ -89,3 +89,17 @@ The maintainer asks whether the two layers can have one form (OUTCOMES, "After r
   that both layers' classes of regularization still read what they did. If it comes out awkward, stop and say so.
 - **`SharedFrameData`** has one array or tuple for each nontrivial group, in both layers, and its `centers` a tuple in a tuple. Look at what can
   be stated on the fields, and at whether `layout` is needed once the arrays say their form. Propose before changing it.
+
+## Added on 2026-12-18
+
+- **Uniform objects stay spelled out in the backend** (the maintainer, asked with B5a's count of lines: "Please spell it out in the backend. This is
+  helpful to me."). No class or alias for the raw uniform tuple.
+- **Masks are numpy arrays, outside `jit` too** (his decision): `HOST` refuses a concrete jax array as well as a traced one.
+- **Returns state their structure** (`RETURNS_BRIEF.md`, built for the ragged layer and the uniform T3): a class's name alone means the letters of
+  `self`, other ranks are written out, and test mode reports a stated return that a call leaves unchecked ("returns not checkable"). B5c does this for
+  the uniform frames and tangents as it converts them; on a padded axis a sum of families is stated and not checked.
+- B5a's scripts and the old-against-new harnesses were in the laptop's scratch folder, which a reboot cleared: write what you need again, in
+  `/media/nick/Expansion/t3toolbox_work/<part>`, which stays. The method: record the calls of each function while the tests run, replay them with
+  altered arguments on a copy of the old module (`git show HEAD:path`) and on the new one, compare whole arrays bitwise and the types of exceptions.
+- The `ut3_*` functions of `sharing.py` belong to B5b.
+
