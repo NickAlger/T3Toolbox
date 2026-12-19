@@ -28,35 +28,12 @@ The maintainer is back; long test runs are free. In this order, each committed a
    refused when the signature is read. For the maintainer: seven corewise signatures write `other` out because `UT3CorewiseTangent.stack`
    returns masks with the whole stack, not the point's `C`; `MANIFOLD.transport` on the uniform layer fails with a numpy error when the new frame is
    padded to another `N` (it did before).
-4. **B6** (`B6_BRIEF.md`, three parts). **B6a, first half, is done** (2026-12-18): `packing.py` and `PackedVectors`. Its second half is under way
-   (`jets.py`, `data_preparation.py`), with three additions decided by the orchestrator: the parser reads named arguments first where a checker
-   wants its data blamed, not its reference; a lost hint comes back as a note; under the tag `int` a nested list of integers is read as numpy
-   reads it, so that an index parses. The ratchet's count for `fitting.py` rose from 7 to 22 (it names `PackedVectors` in a `Union` beside
-   unannotated types): B7 converts that file. Then **B7**, **B8** (`PLAN.md`), each with a brief. He said on 2026-12-18 that numerical code need not match earlier results bit for bit.
-
-Settled on 2026-12-18 (OUTCOMES, last section): masks are numpy arrays outside `jit` too (strict again). Not yet heard: his reading of
-`checkin4_2026-12-16.html` beyond what he answered on the 16th.
-A lesson of the pause: the last change before it went in with the nearest tests only, and CI failed on a key of test mode's list. Run
-the whole suite in test mode before the last push of a session.
-
-## Now: independent work through the remaining slices (go-ahead 2026-12-15, night)
-
-The maintainer asked whether the orchestrator is set up "to continue independently through the remaining slices", and gave the
-priority: "The most important thing in the matcher arc is to get the implicit typing system working
-(language+parser+annotated) and apply it to the library." The layout of signatures he "will want to look at by eye
-eventually"; nothing waits for it. The order, each step committed and pushed on `matcher-arc` when its checks pass:
-
-1. **Step B is done** (`5617531c`, `510d4888`).
-2. **Step C is done** (C1 `eb11cc5e`; C2 the commit after `e70b961b`): all files of B2 to B4c state their types in annotations.
-   For the maintainer: `sharing` as a generator is refused (the parse comes first); `LiftFactors` and `SharedFrameData` keep
-   words (their two forms have different lengths); a test that replaces a converted function by a mock needs `functools.wraps`.
-3. **Step D is done**: the docs pages on signatures. The project guide's section is in `CLAUDE.md` since 2026-12-16.
-4. **B4 is done** (`9cb16037` and the commit after it), the complete gate green. The check-in page is `checkin4_2026-12-16.html`,
-   three questions; the work does not wait for it. **B5** (`B5_BRIEF.md`, three parts): B5a is done (uniform T3; 5,080 lines became 6,540, four fifths of it the spelled-out
-   objects, 113 of them: **his call asked** whether the raw uniform tuple gets a class of its own in place of that). B5b and B5c wait, then **B6** to **B8** (`PLAN.md`), written in the new form.
-   At the end of each stage, run `docs/howdoi/check_howdoi.py docs/howdoi/*.md` by hand: neither CI nor the gate does.
-   Left as it is: the signatures of `+`, `-` on tangents show the private base class `_CoordinatesAtFrame`, because the language has no
-   "the class of self".
+4. **B6** (`B6_BRIEF.md`, three parts). **B6a is done** (2026-12-19): `packing.py`, `PackedVectors`, `jets.py`, `data_preparation.py`. With it: the
+   parser's `first=` (arguments read first, so that a checker blames its data and not its reference); nested lists of integers read as numpy
+   does under the tag `int` (indexes parse; ten keys left test mode's list); `form_of` returns `'uniform'` (his decision); and
+   `MANIFOLD.transport` / `project_ambient` work across padded mode widths (his word: fix it now). **B6b is under way** (the typed entries and the
+   frontend's sampling methods), then B6c (the dense reference's comments, the docs). The ratchet's count for `fitting.py` is 22 until B7
+   converts it. Then **B7**, **B8** (`PLAN.md`), each with a brief.
 
 **What is decided without him**: software decisions, layout, names of private things, how the parser unpacks nested objects.
 **What is left as it is and listed for him**: a change to the mathematics, to a public interface or convention beyond those he
