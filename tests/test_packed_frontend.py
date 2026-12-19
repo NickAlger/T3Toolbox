@@ -414,12 +414,12 @@ class TestEveryUniformMethod(unittest.TestCase):
         other = PackedVectors.pack([np.ones((3, n)) for n in (4, 5, 5)])
         wide = PackedVectors.pack([np.ones((3, n)) for n in (4, 5, 6)], N=8)
         rows = [('U4', ValueError,
-                 r'UniformTuckerTensorTrain.probe: ww has the mode sizes \(4, 5, 5\), where this tensor '
-                 r'has the shape \(4, 5, 6\)', lambda: ux.probe(other)),
+                 r'^UniformTuckerTensorTrain\.probe: ww\.mode_sizes and self\.shape disagree on N\[2\]\.\n'
+                 r'.*has the value \(4, 5, 5\).*\n.*has the value \(4, 5, 6\)', lambda: ux.probe(other)),
                 ('U5', ValueError,
                  'UniformTuckerTensorTrain.apply: ww is packed to N = 8, where this tensor is padded to '
                  'N = 6', lambda: ux.apply(wide)),
-                ('U4t', ValueError, 'UT3Tangent.probe: ww has the mode sizes .* where this tangent has',
+                ('U4t', ValueError, r'^UT3Tangent\.probe: ww\.mode_sizes and self\.frame\.shape disagree on N\[2\]\.',
                  lambda: v.probe(other)),
                 ('U5f', ValueError, 'UT3Frame.apply_transpose: ww is packed to N = 8, where the frame is padded',
                  lambda: v.frame.apply_transpose(wide, np.ones(3))),
@@ -652,8 +652,11 @@ class TestTheCustomLossWalk(unittest.TestCase):
 
 SHAPE = (4, 5, 6)
 U_HEAD = '%s: %s is a PackedVectors, the packed array with the mode sizes it was packed from; got '
-I_HEAD = '%s: index is one integer array of shape (d,)+W on the uniform layer; got '
-I_FIX = "; pack numpy's multi-index (a tuple of d integer arrays) with t3toolbox.backend.sampling.packing.pack_index(index)"
+P_HEAD = '%s: %s must be a PackedVectors; got '     # a sampling method's parse; then its way out, P_FIX
+P_FIX = '\n    A PackedVectors is the packed array with the mode sizes it was packed from: '
+I_HEAD = '%s: index must be one array whose first axis is the modes (the uniform form); got '
+I_FIX = ("  [int, uniform, len=d, elm_shape=W]\n    numpy's multi-index, a tuple or a list of d arrays, is the ragged "
+         'form: pack it with t3toolbox.backend.sampling.packing.pack_index(index).')
 E1_WORDS = ("%s: %s is a t3toolbox.backend.optimization.fitting.LeastSquaresBatch, the backend's; the frontend takes a "
             't3toolbox.fitting.LeastSquaresBatch, made with the same arguments (a packed per-mode member wrapped with '
             'its mode sizes, PackedVectors(array, mode_sizes)), and hands the backend its .data')
@@ -727,19 +730,27 @@ class TestTheRefusals(unittest.TestCase):
         N, shape = self.ux.N, SHAPE
         for who, name, call in self.per_mode_calls():
             fix = 'pack it once with PackedVectors.pack(%s, N=%d)' % (name, N)
-            for form, given, words in (
-                    ('U1 a tuple', tuple(self.ww), 'a tuple (ragged); ' + fix),
-                    ('U1 a list', list(self.ww), 'a list (ragged); ' + fix),
-                    ('U2', self.pw.array, 'one bare array; wrap a packed array with its mode sizes, '
-                                          'PackedVectors(array, %s)' % (shape,)),
-                    ('U3', {}, 'a dict; make it with PackedVectors.pack(%s, N=%d)' % (name, N))):
+            if who.endswith('unscale_modes'):                               # not a sampling method: its own check
+                rows = (('U1 a tuple', tuple(self.ww), U_HEAD % (who, name) + 'a tuple (ragged); ' + fix),
+                        ('U1 a list', list(self.ww), U_HEAD % (who, name) + 'a list (ragged); ' + fix),
+                        ('U2', self.pw.array, U_HEAD % (who, name) + 'one bare array; wrap a packed array with its '
+                                              'mode sizes, PackedVectors(array, %s)' % (shape,)),
+                        ('U3', {}, U_HEAD % (who, name) + 'a dict; make it with PackedVectors.pack(%s, N=%d)' % (name, N)))
+            else:                                                           # a sampling method: its parse, the way out
+                rows = (('U1 a tuple', tuple(self.ww), P_HEAD % (who, name) + 'a tuple of 3' + P_FIX + fix + '.'),
+                        ('U1 a list', list(self.ww), P_HEAD % (who, name) + 'a list of 3' + P_FIX + fix + '.'),
+                        ('U2', self.pw.array, P_HEAD % (who, name) + 'one array of shape (3, 3, 6)' + P_FIX + 'wrap a '
+                                              'packed array with its mode sizes, PackedVectors(array, %s).' % (shape,)),
+                        ('U3', {}, P_HEAD % (who, name) + 'a dict' + P_FIX + 'make it with PackedVectors.pack(%s, N=%d).'
+                                   % (name, N)))
+            for form, given, words in rows:
                 with self.subTest(method=who, parameter=name, row=form):
-                    with self.assertRaisesRegex(TypeError, exactly(U_HEAD % (who, name) + words)):
+                    with self.assertRaisesRegex(TypeError, exactly(words)):
                         call(given)
         jets = [np.ones((2, 3, n)) for n in SHAPE]                         # U1 names the jet shape of input jets
-        with self.assertRaisesRegex(TypeError, exactly(U_HEAD % ('UniformTuckerTensorTrain.probe', 'ww') + 'a list '
-                                                       '(ragged); pack it once with PackedVectors.pack(ww, N=6, '
-                                                       'order=(1,))')):
+        with self.assertRaisesRegex(TypeError, exactly(P_HEAD % ('UniformTuckerTensorTrain.probe', 'ww') + 'a list of 3'
+                                                       + P_FIX + 'pack it once with PackedVectors.pack(ww, N=6, '
+                                                       'order=(1,)).')):
             self.ux.probe(jets, (1,))
 
     def test_U7(self):
@@ -752,70 +763,78 @@ class TestTheRefusals(unittest.TestCase):
                  ('UT3Frame.entries_transpose', lambda: fr.entries_transpose(self.index, pc))]
         for who, call in calls:
             with self.subTest(method=who):
-                with self.assertRaisesRegex(TypeError, exactly('%s: c is one array (it has no mode axis); got a '
-                                                               'PackedVectors; its .array is the packed array' % who)):
+                with self.assertRaisesRegex(TypeError, exactly('%s: c must be one array; got a PackedVectors  [shape=%s]\n'
+                                                               '    c has no mode axis: it is one array; a PackedVectors '
+                                                               'holds the packed array as its .array.'
+                                                               % (who, 'W+K+C+[(rL[0],)]+[(rR[d],)]' if who.startswith('UT3')
+                                                                  and 'entries' in who else
+                                                                  'F+W+K+C+[(rL[0],)]+[(rR[d],)]' if who.startswith('UT3')
+                                                                  else ('W+' if 'entries' in who else 'F+W+')
+                                                                  + ('C' if 'hessian' in who else 'K+C')
+                                                                  + '+[(r[0],)]+[(r[d],)]'))):
                     call()
 
-    def test_I1_to_I3_and_the_engine_s_rows(self):
+    def test_I1_to_I3_and_a_bool_array(self):
         for who, call in self.index_calls():
+            one = '%s: index must be one array (or a nested list of integers); got ' % who
             for row, given, words in (
-                    ('I1 a tuple', tuple(self.index), 'a tuple (ragged)'),
-                    ('I1 a list', self.index.tolist(), 'a list (ragged)'),
-                    ('I1 a bool among integers', (True, 0, 1), 'a tuple (ragged)'),
+                    ('I1 a tuple', tuple(self.index), I_HEAD % who + 'a tuple of 3' + I_FIX),
+                    ('I1 a list', self.index.tolist(), I_HEAD % who + 'a list of 3' + I_FIX),
+                    ('I1 a bool among integers', (True, 0, 1), I_HEAD % who + 'a tuple of 3' + I_FIX),
                     ('I2', PackedVectors(self.index, (3, 3, 3)),
-                     'a PackedVectors (an index has no edge: it is one bare integer array)'),
-                    ('I3', {}, 'a dict')):
+                     one + 'a PackedVectors  [int, uniform, len=d, elm_shape=W]\n    An index has no edge: it is one bare '
+                           'integer array, not a PackedVectors.'),
+                    ('I3', {}, one + 'a dict  [int, uniform, len=d, elm_shape=W]')):
                 with self.subTest(method=who, row=row):
-                    with self.assertRaisesRegex(TypeError, exactly(I_HEAD % who + words + I_FIX)):
+                    with self.assertRaisesRegex(TypeError, exactly(words)):
                         call(given)
-            with self.subTest(method=who, row="the engine's: a bool array"):
-                with self.assertRaisesRegex(ValueError, '^sampling_variables: the entries index must be an integer '
-                                                        'array; got dtype bool'):
+            with self.subTest(method=who, row='a bool array'):
+                with self.assertRaisesRegex(ValueError, exactly('%s: index must have a int dtype; got bool  [int, uniform, '
+                                                                'len=d, elm_shape=W]' % who)):
                     call(self.index > 1)
             with self.subTest(method=who, row='one array'):
                 call(self.index)
 
     def test_the_order_of_the_checks(self):
         U, N = 'UniformTuckerTensorTrain.', self.ux.N
-        u1 = U_HEAD % (U + 'probe', 'ww') + 'a list (ragged); pack it once with PackedVectors.pack(ww, N=%d)' % N
+        u1 = P_HEAD % (U + 'probe', 'ww') + 'a list of %d' + P_FIX + 'pack it once with PackedVectors.pack(ww, N=6).'
+        order = '^%sprobe: order is the jet shape' % U
         rows = [
-            ('the container before the order (an integer)', TypeError, exactly(u1),
+            ('the order before the container (an integer): the parse is given the jet shape', TypeError, order,
              lambda: self.ux.probe(list(self.ww), 2)),
-            ('the container before the order (a list)', TypeError, exactly(u1),
-             lambda: self.ux.probe(list(self.ww), [1])),
-            ('the order read after the container', TypeError, '^sampling_variables: order is the jet shape',
-             lambda: self.ux.probe(self.pw, 2)),
-            ('the container before the count', TypeError, exactly(u1), lambda: self.ux.probe(self.ww[:2])),
+            ('the order before the container (a list)', TypeError, order, lambda: self.ux.probe(list(self.ww), [1])),
+            ('the order of a PackedVectors', TypeError, order, lambda: self.ux.probe(self.pw, 2)),
+            ('the container before the count', TypeError, exactly(u1 % 2), lambda: self.ux.probe(self.ww[:2])),
             ('the mode sizes before the width', ValueError,
-             exactly('%sprobe: ww has the mode sizes (4, 5, 5), where this tensor has the shape (4, 5, 6); data of '
-                     'other widths are not data of this tensor' % U),
+             '^' + re.escape('%sprobe: ww.mode_sizes and self.shape disagree on N[2].' % U),
              lambda: self.ux.probe(PackedVectors.pack([np.ones((3, n)) for n in (4, 5, 5)], N=8))),
-            ('ww before c', TypeError, '^' + re.escape(U_HEAD % (U + 'apply_corewise_transpose', 'ww')),
+            ('ww before c', TypeError, '^' + re.escape(P_HEAD % (U + 'apply_corewise_transpose', 'ww')),
              lambda: self.ux.apply_corewise_transpose(list(self.ww), self.pc).coordinates),
-            ("the index's container before the engine's d", TypeError,
-             exactly(I_HEAD % (U + 'entries') + 'a tuple (ragged)' + I_FIX),
+            ("the index's container before its d", TypeError,
+             exactly(I_HEAD % (U + 'entries') + 'a tuple of 2' + I_FIX),
              lambda: self.ux.entries(tuple(self.index[:2])))]
         for row, error, words, call in rows:
             with self.subTest(row=row):
                 with self.assertRaisesRegex(error, words):
                     call()
 
-    def test_the_hessians_read_c_before_the_directions(self):
-        '''The three Hessians read their arguments in their order: the sample, ``c``, then the directions. Given a
-        ``c`` of the wrong form and malformed directions, each refuses ``c`` (the fifth reviewer's Q2).'''
+    def test_the_hessians_read_c_and_the_directions(self):
+        '''Given a ``c`` of the wrong form and malformed directions, a Hessian's parse refuses the argument it reads
+        first: the arguments that are objects of a class (a ``PackedVectors``, a corewise tangent) in their order, then
+        the arrays. So ``probe_corewise_hessian`` refuses its ``c`` (a ``PackedVectors``), and the apply and entries
+        Hessians, whose ``c`` is one array, their directions.'''
         ux, U = self.ux, 'UniformTuckerTensorTrain.'
         bad_dirs = (1, 2)
         ragged_c = list(self.pc.unpack())
         rows = [('probe_corewise_hessian', lambda: ux.probe_corewise_hessian(self.pw, ragged_c, bad_dirs).coordinates,
-                 U + 'probe_corewise_hessian: c is a PackedVectors, the packed array with the mode sizes it was packed '
-                     'from; got a list (ragged)'),
+                 P_HEAD % (U + 'probe_corewise_hessian', 'c') + 'a list of 3'),
                 ('apply_corewise_hessian', lambda: ux.apply_corewise_hessian(self.pw, self.pc, bad_dirs).coordinates,
-                 U + 'apply_corewise_hessian: c is one array (it has no mode axis); got a PackedVectors'),
+                 U + 'apply_corewise_hessian: core_directions must be a UT3CorewiseTangent; got a tuple of 2'),
                 ('entries_corewise_hessian', lambda: ux.entries_corewise_hessian(self.index, self.pc, bad_dirs).coordinates,
-                 U + 'entries_corewise_hessian: c is one array (it has no mode axis); got a PackedVectors')]
+                 U + 'entries_corewise_hessian: core_directions must be a UT3CorewiseTangent; got a tuple of 2')]
         for method, call, words in rows:
             with self.subTest(method=method):
-                with self.assertRaisesRegex(TypeError, '^' + re.escape(words) + ';'):
+                with self.assertRaisesRegex(TypeError, '^' + re.escape(words)):
                     call()
 
 
@@ -1061,15 +1080,21 @@ class TestARaggedMethodGivenAPackedVectors(unittest.TestCase):
 
     PV = '; got a PackedVectors (its .unpack() is the ragged form)'
     UNPACK = '; for one packed array use packing.unpack_vectors(packed, mode_sizes)'
-    VECTORS = 'check_vectors: vectors'                     # a parse: its words, then a note with the way out
-    DATA = 'check_probe_data: y'
-    PARSED = (VECTORS, DATA)
+    DATA = 'check_probe_data: y'                           # a parse: its words, then a note with the way out
+    PATTERNS = {                                           # the parses, by their words: the pattern of the argument
+        DATA: 'len=d, elm_shape=F+W+~C+(N[i],)',
+        'TuckerTensorTrain.probe: ww': 'len=d, elm_shape=F_in[i]+W+(N[i],)',
+        'TuckerTensorTrain.apply: ww': 'len=d, elm_shape=F_in[i]+W+(N[i],)',
+        'TuckerTensorTrain.probe_corewise_transpose: ww': 'len=d, elm_shape=F_in[i]+W+(N[i],)',
+        'T3Tangent.probe: ww': 'len=d, elm_shape=F_in[i]+W+(N[i],)',
+        'TuckerTensorTrain.probe_ambient_transpose: c': 'len=d, elm_shape=W+C+(N[i],)',
+        'TuckerTensorTrain.probe_corewise_transpose: c': 'len=d, elm_shape=F+W+K+C+[(r[0],)]+(N[i],)+[(r[d],)]',
+        'TuckerTensorTrain.probe_corewise_hessian: c': 'len=d, elm_shape=F+W+C+[(r[0],)]+(N[i],)+[(r[d],)]',
+        'T3Frame.probe_transpose: c': 'len=d, elm_shape=F+W+K+C+[(rL[0],)]+(N[i],)+[(rR[d],)]'}
+    PARSED = tuple(PATTERNS)
     NOTES = {'one array (uniform)': 'One array is the packed form, which has lost the widths N_i: for one packed '
                                    'array use packing.unpack_vectors(packed, mode_sizes).',
              'a PackedVectors': 'A PackedVectors is packed: its .unpack() is the ragged form.'}
-    HELD = 'sampling_variables: on a ragged frame the held %s is a tuple or a list of 3 arrays, one per mode'
-    SEED = HELD % 'JtJp_seed (the flipped c of a transpose)'
-    W_TILDE = HELD % 'w_tilde (the flipped c of a Hessian)'
 
     def setUp(self):
         self.x, self.ux, v = uniform_point()
@@ -1086,19 +1111,20 @@ class TestARaggedMethodGivenAPackedVectors(unittest.TestCase):
         the ending).'''
         x, vr, ww, c, T = self.x, self.vr, self.ww, self.c, bvf.T3Frame
         return [
-            ('O5a', 'TuckerTensorTrain.probe, ww', ww, lambda a: x.probe(a), self.VECTORS),
-            ('O5a', 'TuckerTensorTrain.apply, ww', ww, lambda a: x.apply(a), self.VECTORS),
+            ('O5a', 'TuckerTensorTrain.probe, ww', ww, lambda a: x.probe(a), 'TuckerTensorTrain.probe: ww'),
+            ('O5a', 'TuckerTensorTrain.apply, ww', ww, lambda a: x.apply(a), 'TuckerTensorTrain.apply: ww'),
             ('O5a', 'TuckerTensorTrain.probe_corewise_transpose, ww', ww,
-             lambda a: x.probe_corewise_transpose(a, c).coordinates, self.VECTORS),
-            ('O5a', 'T3Tangent.probe, ww', ww, lambda a: vr.probe(a), self.VECTORS),       # the parse of check_vectors
+             lambda a: x.probe_corewise_transpose(a, c).coordinates, 'TuckerTensorTrain.probe_corewise_transpose: ww'),
+            ('O5a', 'T3Tangent.probe, ww', ww, lambda a: vr.probe(a), 'T3Tangent.probe: ww'),
             ('O5b', 'TuckerTensorTrain.probe_ambient_transpose, c', c,
-             lambda a: t3.TuckerTensorTrain.probe_ambient_transpose(ww, a),
-             't3_probe_ambient_transpose: c is a tuple or a list of d arrays, one per mode'),
+             lambda a: t3.TuckerTensorTrain.probe_ambient_transpose(ww, a), 'TuckerTensorTrain.probe_ambient_transpose: c'),
             ('O5c', 'TuckerTensorTrain.probe_corewise_transpose, c', c,
-             lambda a: x.probe_corewise_transpose(ww, a).coordinates, self.SEED),
+             lambda a: x.probe_corewise_transpose(ww, a).coordinates, 'TuckerTensorTrain.probe_corewise_transpose: c'),
             ('O5c', 'TuckerTensorTrain.probe_corewise_hessian, c', c,
-             lambda a: x.probe_corewise_hessian(ww, a, _cwd.direction(x, x.data)).coordinates, self.W_TILDE),
-            ('O5c', 'T3Frame.probe_transpose, c', c, lambda a: T.probe_transpose(vr.frame, ww, a), self.SEED),
+             lambda a: x.probe_corewise_hessian(ww, a, _cwd.direction(x, x.data)).coordinates,
+             'TuckerTensorTrain.probe_corewise_hessian: c'),
+            ('O5c', 'T3Frame.probe_transpose, c', c, lambda a: T.probe_transpose(vr.frame, ww, a),
+             'T3Frame.probe_transpose: c'),
             ('O5d', 'a ragged fit, the batch of the backend: check, y', c,
              lambda a: fb.LeastSquaresBatch('probe', (), ww, a).check(SHAPE), self.DATA),   # check_probe_data's parse
             ('O5d', 'a ragged fit, the engine: y', c,
@@ -1131,9 +1157,9 @@ class TestARaggedMethodGivenAPackedVectors(unittest.TestCase):
         the note with the way out (none for a dict).'''
         got = {'a PackedVectors': 'a PackedVectors.', 'one array (uniform)': 'one array of shape (3, 3, 6). One array '
                'is the uniform form.', 'a dict': 'a dict.'}[given]
-        pattern = {self.VECTORS: 'len=d, elm_shape=F_in[i]+W+(N[i],)', self.DATA: 'len=d, elm_shape=F+W+~C+(N[i],)'}
-        note = self.NOTES.get(given, packing._Y_RULE if words == self.DATA else packing._JETS)   # no way out: the rule
-        return (' must be a tuple or a list (one member per mode); got %s  [%s]' % (got, pattern[words])
+        rule = packing._Y_RULE if words == self.DATA else packing._JETS if words.endswith(': ww') else None
+        note = self.NOTES.get(given, rule)                 # no way out: the rule, if the argument has one
+        return (' must be a tuple or a list (one member per mode); got %s  [%s]' % (got, self.PATTERNS[words])
                 + ('\n    ' + note if note else ''))
 
 

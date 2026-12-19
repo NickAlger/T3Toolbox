@@ -28,6 +28,7 @@ import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 import t3toolbox.backend.algebra.ut3_operations as ut3_operations
 import t3toolbox.backend.algebra.ut3_orthogonalization as ut3_orthogonalization
 import t3toolbox.backend.algebra.ut3_linalg as ut3_linalg
+import t3toolbox.backend.sampling.probing as probing
 import t3toolbox.backend.sampling.ut3_sampling as ut3_sampling
 import t3toolbox.backend.sampling.packing as packing
 import t3toolbox.backend.base.contractions as contractions
@@ -116,7 +117,7 @@ class PackedVectors(common.ExplicitEquality):
     >>> ux.probe(PackedVectors.pack([np.random.randn(7, N) for N in (4, 5, 5)]))   # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
         ...
-    ValueError: UniformTuckerTensorTrain.probe: ww has the mode sizes (4, 5, 5), where this tensor ...
+    ValueError: UniformTuckerTensorTrain.probe: ww.mode_sizes and self.shape disagree on N[2]. ...
     """
     array:       Annotated[NDArray, Spec(len='d', elm_shape='stack+(N[i],)')]        # the packed object; a jax pytree leaf
     mode_sizes:  Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')]      # the real widths; static (aux)
@@ -329,6 +330,22 @@ def _require_right_leg_closed(
                          'returns (d,)+F+W+[K]+C+[(r0,)]+(N,)+(rd,)' % who)
 
 
+def _packed_fix(
+        name:   str,                # the parameter: 'ww', 'c', 'scales', 'r'
+        value:  Any,                # what was given where a PackedVectors is due, not one
+        shape:  Tuple[int, ...],    # the object's mode sizes
+        N:      int,                # the object's padded width
+        order:  Tuple[int, ...],    # input jets: their jet shape, for the packer named; () for anything else
+) -> str:  # how to make the PackedVectors from what was given
+    jets = ', order=%r' % (order,) if isinstance(order, tuple) and order else ''   # another order: its reader's
+    form = packing._form(value)
+    if form == 'ragged':
+        return 'pack it once with PackedVectors.pack(%s, N=%d%s)' % (name, N, jets)
+    if form == 'uniform':
+        return 'wrap a packed array with its mode sizes, PackedVectors(array, %s)' % (tuple(shape),)
+    return 'make it with PackedVectors.pack(%s, N=%d%s)' % (name, N, jets)
+
+
 def _require_packed(
         value: Union[PackedVectors, Sequence[NDArray], NDArray],  # what was given; only a PackedVectors is not refused
 
@@ -343,56 +360,51 @@ def _require_packed(
     object's ``shape`` and whose width is its ``N`` (two static tuples, so the check runs under ``jax.jit``); its
     array is returned. Anything else is a ``TypeError`` naming the fix, other mode sizes or width a ``ValueError``.'''
     if not isinstance(value, PackedVectors):
-        form = packing._form(value)
-        jets = ', order=%r' % (order,) if isinstance(order, tuple) and order else ''   # another order: its reader's
-        if form == 'ragged':
-            fix = 'pack it once with PackedVectors.pack(%s, N=%d%s)' % (name, N, jets)
-        elif form == 'uniform':
-            fix = 'wrap a packed array with its mode sizes, PackedVectors(array, %s)' % (tuple(shape),)
-        else:
-            fix = 'make it with PackedVectors.pack(%s, N=%d%s)' % (name, N, jets)
         raise TypeError('%s: %s is a PackedVectors, the packed array with the mode sizes it was packed from; got %s; '
-                        '%s' % (who, name, _given_where_packed(value), fix))
+                        '%s' % (who, name, _given_where_packed(value), _packed_fix(name, value, shape, N, order)))
     if value.mode_sizes != tuple(shape):
         raise ValueError('%s: %s has the mode sizes %s, where %s has the shape %s; data of other widths are not data '
                          'of %s' % (who, name, value.mode_sizes, noun, tuple(shape), noun))
-    if value.N != N:
-        raise ValueError('%s: %s is packed to N = %d, where %s is padded to N = %d; repack it with '
-                         'PackedVectors.pack(%s.unpack(), N=%d)' % (who, name, value.N, noun, N, name, N))
+    _require_width(value, name, who, noun, N)
     return value.array
 
 
-def _require_index_array(
-        index:  Union[NDArray, Sequence[Union[NDArray, numbers.Integral, Sequence]], PackedVectors],
+def _require_width(
+        value:  PackedVectors,              # a per-mode argument, parsed
+        name:   str,                        # its parameter: 'ww', 'c'
         who:    str,                        # the method
-) -> NDArray:                               # the index as given: (d,)+W (its d, dtype and range are the engine's)
-    '''The entries index of a uniform frontend method: one integer array ``(d,) + W``, returned as given (its ``d``,
-    dtype and range are the engine's to check). A tuple or a list (numpy's multi-index), a :py:class:`~.PackedVectors`,
-    or anything else that is not one array is a ``TypeError`` naming
-    :py:func:`~t3toolbox.backend.sampling.packing.pack_index`, which packs numpy's multi-index.'''
-    if isinstance(index, PackedVectors):
-        given = 'a PackedVectors (an index has no edge: it is one bare integer array)'
-    elif isinstance(index, (tuple, list)) or not all(hasattr(index, a) for a in ('shape', 'ndim', 'dtype')):
-        given = _given_where_packed(index)
-    else:
-        return index
-    raise TypeError("%s: index is one integer array of shape (d,)+W on the uniform layer; got %s; pack numpy's "
-                    'multi-index (a tuple of d integer arrays) with t3toolbox.backend.sampling.packing.pack_index(index)'
-                    % (who, given))
+        noun:   str,                        # 'this tensor' | 'this tangent' | 'the frame' | 'the batch'
+        N:      int,                        # the object's padded width
+) -> None:
+    '''A :py:class:`~.PackedVectors` is packed to the object's padded width ``N``: a ``ValueError`` naming the
+    repacking otherwise. (The parse of a uniform argument compares its true sizes, the mode sizes, and not its padded
+    width.)'''
+    if value.N != N:
+        raise ValueError('%s: %s is packed to N = %d, where %s is padded to N = %d; repack it with '
+                         'PackedVectors.pack(%s.unpack(), N=%d)' % (who, name, value.N, noun, N, name, N))
 
 
-def _require_no_edge(
-        value: Union[NDArray, PackedVectors],  # what was given where one array with no mode axis is due
-
-        name:   str,                        # its parameter: 'c'
-        who:    str,                        # the method
-) -> NDArray:                               # value, as given
-    '''An argument of a uniform frontend method that has no mode axis (apply's and entries' ``c``): one array, as
-    given; a :py:class:`~.PackedVectors` is a ``TypeError`` (its ``.array`` is the packed array).'''
-    if isinstance(value, PackedVectors):
-        raise TypeError('%s: %s is one array (it has no mode axis); got a PackedVectors; its .array is the packed '
-                        'array' % (who, name))
-    return value
+def _sample_notes(
+        shape:     Tuple[int, ...],  # the object's mode sizes
+        N:         int,              # the object's padded width
+        order:     Any,              # the jet shape as given, for the packer named
+        **values:  Any,              # argument -> as given: 'ww' and a probe's 'c' (each a PackedVectors), 'index',
+                                     #   and 'c_array', an apply's or entries' c (one array)
+) -> dict:  # argument -> the way out its refusal ends with
+    '''The ways out a uniform frontend sampling method adds to the refusals of its arguments: what is not a
+    :py:class:`~.PackedVectors` where one is due is told how to make one (as :py:func:`_require_packed` tells it), a
+    ``PackedVectors`` where one array is due its ``.array``, and an index how to pack numpy's multi-index.'''
+    notes = {}
+    for name, value in values.items():
+        if name == 'index':
+            notes.update(probing._notes('uniform', None, index=value))
+        elif name == 'c_array':
+            if isinstance(value, PackedVectors):
+                notes['c'] = 'c has no mode axis: it is one array; a PackedVectors holds the packed array as its .array.'
+        elif not isinstance(value, PackedVectors):
+            fix = _packed_fix(name, value, shape, N, order if name == 'ww' else ())
+            notes[name] = 'A PackedVectors is the packed array with the mode sizes it was packed from: %s.' % fix
+    return notes
 
 
 @dataclass(frozen=True, eq=False)  # eq=False -> the mixin's VALUE-based __hash__/__eq__ stand (a bare
@@ -1032,7 +1044,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             right_boundary: Union[
                 None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
             ] = 'ones',
-    ) -> Annotated[NDArray, Spec(name='z', space='ℝ', shape='W+C+[(r[0],)]+[(r[d],)]')]:
+    ) -> Annotated[NDArray, Spec(name='z', space='Y*', shape='W+C+[(r[0],)]+[(r[d],)]')]:
         """Entry/entries of the represented dense tensor at ``index``, evaluated without forming it: the uniform twin of
         :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.entries` (one call of
         :py:func:`~t3toolbox.backend.sampling.ut3_sampling.ut3_entries`).
@@ -1075,9 +1087,10 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         >>> x.entries(idx)                                          # doctest: +IGNORE_EXCEPTION_DETAIL
         Traceback (most recent call last):
             ...
-        TypeError: UniformTuckerTensorTrain.entries: index is one integer array of shape (d,)+W ...
+        TypeError: UniformTuckerTensorTrain.entries: index must be one array whose first axis is the modes ...
         """
-        index = _require_index_array(index, 'UniformTuckerTensorTrain.entries')
+        match_types(UniformTuckerTensorTrain.entries, locals(),
+                    notes=_sample_notes(self.shape, self.N, (), index=index))
         return ut3_sampling.ut3_entries(self.data, index, left_boundary=left_boundary, right_boundary=right_boundary)
 
     def apply(
@@ -1129,10 +1142,13 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         >>> x.apply(ww)                                             # doctest: +IGNORE_EXCEPTION_DETAIL
         Traceback (most recent call last):
             ...
-        TypeError: UniformTuckerTensorTrain.apply: ww is a PackedVectors, the packed array with the mode sizes ...
+        TypeError: UniformTuckerTensorTrain.apply: ww must be a PackedVectors; got a tuple of 3 ...
         """
-        ww = _require_packed(ww, 'ww', 'UniformTuckerTensorTrain.apply', 'this tensor', self.shape, self.N, order)
-        return ut3_sampling.ut3_apply(self.data, ww, order=order,
+        match_types(UniformTuckerTensorTrain.apply, locals(),
+                    given={'F': packing._box(order, 'UniformTuckerTensorTrain.apply')},
+                    notes=_sample_notes(self.shape, self.N, order, ww=ww))
+        _require_width(ww, 'ww', 'UniformTuckerTensorTrain.apply', 'this tensor', self.N)
+        return ut3_sampling.ut3_apply(self.data, ww.array, order=order,
                                       left_boundary=left_boundary, right_boundary=right_boundary)
 
     def probe(
@@ -1197,9 +1213,12 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         >>> print(bool(np.allclose(zz.unpack()[0], np.einsum('ijk,j,k->i', x.to_dense(), ww[1], ww[2]))))
         True
         """
+        match_types(UniformTuckerTensorTrain.probe, locals(),
+                    given={'F': packing._box(order, 'UniformTuckerTensorTrain.probe')},
+                    notes=_sample_notes(self.shape, self.N, order, ww=ww))
         _require_right_leg_closed(right_boundary, 'UniformTuckerTensorTrain.probe')
-        ww = _require_packed(ww, 'ww', 'UniformTuckerTensorTrain.probe', 'this tensor', self.shape, self.N, order)
-        return PackedVectors(ut3_sampling.ut3_probe(self.data, ww, order=order,
+        _require_width(ww, 'ww', 'UniformTuckerTensorTrain.probe', 'this tensor', self.N)
+        return PackedVectors(ut3_sampling.ut3_probe(self.data, ww.array, order=order,
                                                     left_boundary=left_boundary,
                                                     right_boundary=right_boundary), self.shape)
 
@@ -1269,10 +1288,11 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         >>> bool(np.isclose(g.pair(v), c @ x.apply_corewise_tangent(ww, v)))
         True
         """
-        ww = _require_packed(ww, 'ww', 'UniformTuckerTensorTrain.apply_corewise_transpose', 'this tensor', self.shape,
-                             self.N, order)
-        c = _require_no_edge(c, 'c', 'UniformTuckerTensorTrain.apply_corewise_transpose')
-        return self._cotangent(ut3_sampling.ut3_apply_corewise_transpose(self.data, ww, c, order=order,
+        match_types(UniformTuckerTensorTrain.apply_corewise_transpose, locals(),
+                    given={'F': packing._box(order, 'UniformTuckerTensorTrain.apply_corewise_transpose')},
+                    notes=_sample_notes(self.shape, self.N, order, ww=ww, c_array=c))
+        _require_width(ww, 'ww', 'UniformTuckerTensorTrain.apply_corewise_transpose', 'this tensor', self.N)
+        return self._cotangent(ut3_sampling.ut3_apply_corewise_transpose(self.data, ww.array, c, order=order,
                                                                          sum_over_samples=sum_over_samples,
                                                                          left_boundary=left_boundary,
                                                                          right_boundary=right_boundary))
@@ -1280,7 +1300,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
     def entries_corewise_transpose(
             self,
             index:  Annotated[NDArray, Spec(space='index^d', tags='int', len='d', elm_shape='W')],  # one array, not bool
-            c:      Annotated[NDArray, Spec(space='ℝ', shape='W+K+C+[(r[0],)]+[(r[d],)]')],
+            c:      Annotated[NDArray, Spec(space='Y', shape='W+K+C+[(r[0],)]+[(r[d],)]')],
 
             sum_over_samples: bool = True,  # False: W joins the stack
 
@@ -1302,8 +1322,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         one-hot :py:meth:`apply_corewise_transpose`, scattering ``c`` at ``index``). ``index`` is one integer array
         ``(d,) + W``, as for :py:meth:`entries` (a tuple or a list is refused, naming ``packing.pack_index``); ``c`` one
         array. See :py:meth:`apply_corewise_transpose` for what is returned and ``sum_over_samples``."""
-        index = _require_index_array(index, 'UniformTuckerTensorTrain.entries_corewise_transpose')
-        c = _require_no_edge(c, 'c', 'UniformTuckerTensorTrain.entries_corewise_transpose')
+        match_types(UniformTuckerTensorTrain.entries_corewise_transpose, locals(),
+                    notes=_sample_notes(self.shape, self.N, (), index=index, c_array=c))
         return self._cotangent(ut3_sampling.ut3_entries_corewise_transpose(self.data, index, c,
                                                                            sum_over_samples=sum_over_samples,
                                                                            left_boundary=left_boundary,
@@ -1345,20 +1365,33 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         ``dataclasses.replace(z, array=...)`` of it), each refused as in :py:meth:`probe`.
         See :py:meth:`apply_corewise_transpose` for what is returned and ``sum_over_samples``, and for the boundary
         legs; the right leg cannot be open here, as for :py:meth:`probe`."""
+        match_types(UniformTuckerTensorTrain.probe_corewise_transpose, locals(),
+                    given={'F': packing._box(order, 'UniformTuckerTensorTrain.probe_corewise_transpose')},
+                    notes=_sample_notes(self.shape, self.N, order, ww=ww, c=c))
         _require_right_leg_closed(right_boundary, 'UniformTuckerTensorTrain.probe_corewise_transpose')
-        ww = _require_packed(ww, 'ww', 'UniformTuckerTensorTrain.probe_corewise_transpose', 'this tensor', self.shape,
-                             self.N, order)
-        c = _require_packed(c, 'c', 'UniformTuckerTensorTrain.probe_corewise_transpose', 'this tensor', self.shape,
-                            self.N)
-        return self._cotangent(ut3_sampling.ut3_probe_corewise_transpose(self.data, ww, c, order=order,
+        _require_width(ww, 'ww', 'UniformTuckerTensorTrain.probe_corewise_transpose', 'this tensor', self.N)
+        _require_width(c, 'c', 'UniformTuckerTensorTrain.probe_corewise_transpose', 'this tensor', self.N)
+        return self._cotangent(ut3_sampling.ut3_probe_corewise_transpose(self.data, ww.array, c.array, order=order,
                                                                          sum_over_samples=sum_over_samples,
                                                                          left_boundary=left_boundary,
                                                                          right_boundary=right_boundary))
 
     def _cotangent(
             self,
-            arrays: Tuple[NDArray, NDArray],  # the two supercores, stack [W]+[K]+C
-    ) -> 'cv.UT3CorewiseCotangent':  # a covector with this tensor's masks
+            arrays: Tuple[
+                Annotated[NDArray, Spec(name='dB', space='X*', len='d', elm_shape='S+C+(n[i], N[i])')],
+                Annotated[NDArray, Spec(name='dG', space='X*', len='d', elm_shape='S+C+(r[i], n[i], r[i+1])')],
+            ],  # S: the stack in front of C, [W]+[K] as the transpose left it
+    ) -> Annotated[
+        'cv.UT3CorewiseCotangent',
+        Spec(name='coordinates.dB',         space='X*', len='d', elm_shape='S+C+(n[i], N[i])'),
+        Spec(name='coordinates.dG',         space='X*', len='d', elm_shape='S+C+(r[i], n[i], r[i+1])'),
+        Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+        Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)'),
+        Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')
+    ]:  # this tensor's masks
+        """The covector of the uniform core space at this tensor with the supercores ``arrays``."""
+        match_types(UniformTuckerTensorTrain._cotangent, locals())
         return cv.UT3CorewiseCotangent((arrays[0], arrays[1]), self.shape, self.masks)
 
     def pushforward(
@@ -1411,8 +1444,15 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
                 Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
             ],  # input jets
 
-            core_directions:  'cv.UT3CorewiseTangent',  # X, stack K+C, this tensor's masks
-            order:            Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
+            core_directions: Annotated[
+                'cv.UT3CorewiseTangent',
+                Spec(name='coordinates.dB',         space='X', len='d', elm_shape='K+C+(n[i], N[i])'),
+                Spec(name='coordinates.dG',         space='X', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])'),
+                Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+                Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='M+(n[i],)'),
+                Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='M+(r[i],)')
+            ],  # this tensor's masks over the stack, whether its own have the stack M = C or more of K+C
+            order: Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
 
             left_boundary: Union[
                 None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
@@ -1439,11 +1479,13 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.probe_corewise_tangent`.
         ``ww`` is a :py:class:`~.PackedVectors`, as for :py:meth:`probe`, and the result is one: this
         tensor's mode sizes, ``(d,) + F + W + K + C + (N,)``."""
+        match_types(UniformTuckerTensorTrain.probe_corewise_tangent, locals(),
+                    given={'F': packing._box(order, 'UniformTuckerTensorTrain.probe_corewise_tangent')},
+                    notes=_sample_notes(self.shape, self.N, order, ww=ww))
         _require_right_leg_closed(right_boundary, 'UniformTuckerTensorTrain.probe_corewise_tangent')
-        ww = _require_packed(ww, 'ww', 'UniformTuckerTensorTrain.probe_corewise_tangent', 'this tensor', self.shape,
-                             self.N, order)
+        _require_width(ww, 'ww', 'UniformTuckerTensorTrain.probe_corewise_tangent', 'this tensor', self.N)
         directions = t3._core_directions(self, core_directions, 'UniformTuckerTensorTrain.probe_corewise_tangent')
-        z = ut3_sampling.ut3_probe_corewise_tangent(self.data, ww, directions, order=order,
+        z = ut3_sampling.ut3_probe_corewise_tangent(self.data, ww.array, directions, order=order,
                                                     left_boundary=left_boundary, right_boundary=right_boundary)
         return PackedVectors(z, self.shape)
 
@@ -1460,9 +1502,16 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
                 Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
             ],
 
-            core_directions:   'cv.UT3CorewiseTangent',  # X, stack K+C, this tensor's masks
-            order:             Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
-            sum_over_samples:  bool = True,              # False: W joins the stack
+            core_directions: Annotated[
+                'cv.UT3CorewiseTangent',
+                Spec(name='coordinates.dB',         space='X', len='d', elm_shape='K+C+(n[i], N[i])'),
+                Spec(name='coordinates.dG',         space='X', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])'),
+                Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+                Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='M+(n[i],)'),
+                Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='M+(r[i],)')
+            ],  # this tensor's masks over the stack, whether its own have the stack M = C or more of K+C
+            order:             Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
+            sum_over_samples:  bool = True,           # False: W joins the stack
 
             left_boundary: Union[
                 None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
@@ -1488,13 +1537,14 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         With a boundary leg open, ``c`` carries it as the value does, and the result contracts it; a closed leg takes
         its vector as the value does. The right leg cannot be open here, as for :py:meth:`probe`. See
         :doc:`/boundary_legs`."""
+        match_types(UniformTuckerTensorTrain.probe_corewise_hessian, locals(),
+                    given={'F': packing._box(order, 'UniformTuckerTensorTrain.probe_corewise_hessian')},
+                    notes=_sample_notes(self.shape, self.N, order, ww=ww, c=c))
         _require_right_leg_closed(right_boundary, 'UniformTuckerTensorTrain.probe_corewise_hessian')
-        ww = _require_packed(ww, 'ww', 'UniformTuckerTensorTrain.probe_corewise_hessian', 'this tensor', self.shape,
-                             self.N, order)
-        c = _require_packed(c, 'c', 'UniformTuckerTensorTrain.probe_corewise_hessian', 'this tensor', self.shape,
-                            self.N)
+        _require_width(ww, 'ww', 'UniformTuckerTensorTrain.probe_corewise_hessian', 'this tensor', self.N)
+        _require_width(c, 'c', 'UniformTuckerTensorTrain.probe_corewise_hessian', 'this tensor', self.N)
         directions = t3._core_directions(self, core_directions, 'UniformTuckerTensorTrain.probe_corewise_hessian')
-        return self._cotangent(ut3_sampling.ut3_probe_corewise_hessian(self.data, ww, c, directions, order=order,
+        return self._cotangent(ut3_sampling.ut3_probe_corewise_hessian(self.data, ww.array, c.array, directions, order=order,
                                                                        sum_over_samples=sum_over_samples,
                                                                        left_boundary=left_boundary,
                                                                        right_boundary=right_boundary))
@@ -1507,8 +1557,15 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
                 Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
             ],  # input jets
 
-            core_directions:  'cv.UT3CorewiseTangent',  # X, stack K+C, this tensor's masks
-            order:            Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
+            core_directions: Annotated[
+                'cv.UT3CorewiseTangent',
+                Spec(name='coordinates.dB',         space='X', len='d', elm_shape='K+C+(n[i], N[i])'),
+                Spec(name='coordinates.dG',         space='X', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])'),
+                Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+                Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='M+(n[i],)'),
+                Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='M+(r[i],)')
+            ],  # this tensor's masks over the stack, whether its own have the stack M = C or more of K+C
+            order: Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
 
             left_boundary: Union[
                 None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
@@ -1520,10 +1577,12 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         """The corewise forward derivative of :py:meth:`apply` on supercores, as :py:meth:`probe_corewise_tangent`. The
         uniform mirror of :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.apply_corewise_tangent`. ``ww``
         is a :py:class:`~.PackedVectors`, as for :py:meth:`apply`."""
-        ww = _require_packed(ww, 'ww', 'UniformTuckerTensorTrain.apply_corewise_tangent', 'this tensor', self.shape,
-                             self.N, order)
+        match_types(UniformTuckerTensorTrain.apply_corewise_tangent, locals(),
+                    given={'F': packing._box(order, 'UniformTuckerTensorTrain.apply_corewise_tangent')},
+                    notes=_sample_notes(self.shape, self.N, order, ww=ww))
+        _require_width(ww, 'ww', 'UniformTuckerTensorTrain.apply_corewise_tangent', 'this tensor', self.N)
         directions = t3._core_directions(self, core_directions, 'UniformTuckerTensorTrain.apply_corewise_tangent')
-        return ut3_sampling.ut3_apply_corewise_tangent(self.data, ww, directions, order=order,
+        return ut3_sampling.ut3_apply_corewise_tangent(self.data, ww.array, directions, order=order,
                                                        left_boundary=left_boundary, right_boundary=right_boundary)
 
     def apply_corewise_hessian(
@@ -1536,9 +1595,16 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
 
             c: Annotated[NDArray, Spec(space='P*', shape='F+W+C+[(r[0],)]+[(r[d],)]')],
 
-            core_directions:   'cv.UT3CorewiseTangent',  # X, stack K+C, this tensor's masks
-            order:             Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
-            sum_over_samples:  bool = True,              # False: W joins the stack
+            core_directions: Annotated[
+                'cv.UT3CorewiseTangent',
+                Spec(name='coordinates.dB',         space='X', len='d', elm_shape='K+C+(n[i], N[i])'),
+                Spec(name='coordinates.dG',         space='X', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])'),
+                Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+                Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='M+(n[i],)'),
+                Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='M+(r[i],)')
+            ],  # this tensor's masks over the stack, whether its own have the stack M = C or more of K+C
+            order:             Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
+            sum_over_samples:  bool = True,           # False: W joins the stack
 
             left_boundary: Union[
                 None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
@@ -1558,11 +1624,12 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         :py:class:`~.PackedVectors`, as for :py:meth:`apply`; ``c`` one array (a ``PackedVectors`` there raises a
         ``TypeError``: it has no mode axis). It is the Hessian of ``phi_c(x) = <c, z(x)>``, not of a fit; at
         ``c = M r`` it is the term the exact Hessian adds to Gauss-Newton."""
-        ww = _require_packed(ww, 'ww', 'UniformTuckerTensorTrain.apply_corewise_hessian', 'this tensor', self.shape,
-                             self.N, order)
-        c = _require_no_edge(c, 'c', 'UniformTuckerTensorTrain.apply_corewise_hessian')
+        match_types(UniformTuckerTensorTrain.apply_corewise_hessian, locals(),
+                    given={'F': packing._box(order, 'UniformTuckerTensorTrain.apply_corewise_hessian')},
+                    notes=_sample_notes(self.shape, self.N, order, ww=ww, c_array=c))
+        _require_width(ww, 'ww', 'UniformTuckerTensorTrain.apply_corewise_hessian', 'this tensor', self.N)
         directions = t3._core_directions(self, core_directions, 'UniformTuckerTensorTrain.apply_corewise_hessian')
-        return self._cotangent(ut3_sampling.ut3_apply_corewise_hessian(self.data, ww, c, directions, order=order,
+        return self._cotangent(ut3_sampling.ut3_apply_corewise_hessian(self.data, ww.array, c, directions, order=order,
                                                                        sum_over_samples=sum_over_samples,
                                                                        left_boundary=left_boundary,
                                                                        right_boundary=right_boundary))
@@ -1571,7 +1638,14 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             self,
             index: Annotated[NDArray, Spec(space='index^d', tags='int', len='d', elm_shape='W')],  # one array, not bool
 
-            core_directions: 'cv.UT3CorewiseTangent',  # X, stack K+C, this tensor's masks
+            core_directions: Annotated[
+                'cv.UT3CorewiseTangent',
+                Spec(name='coordinates.dB',         space='X', len='d', elm_shape='K+C+(n[i], N[i])'),
+                Spec(name='coordinates.dG',         space='X', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])'),
+                Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+                Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='M+(n[i],)'),
+                Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='M+(r[i],)')
+            ],  # this tensor's masks over the stack, whether its own have the stack M = C or more of K+C
 
             left_boundary: Union[
                 None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
@@ -1579,11 +1653,12 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             right_boundary: Union[
                 None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
             ] = 'ones',
-    ) -> Annotated[NDArray, Spec(name='J v', space='ℝ', shape='W+K+C+[(r[0],)]+[(r[d],)]')]:
+    ) -> Annotated[NDArray, Spec(name='J v', space='Y*', shape='W+K+C+[(r[0],)]+[(r[d],)]')]:
         """The corewise forward derivative of :py:meth:`entries` on supercores, as :py:meth:`probe_corewise_tangent`.
         The uniform mirror of :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.entries_corewise_tangent`.
         ``index`` is one integer array ``(d,) + W``, as for :py:meth:`entries`."""
-        index = _require_index_array(index, 'UniformTuckerTensorTrain.entries_corewise_tangent')
+        match_types(UniformTuckerTensorTrain.entries_corewise_tangent, locals(),
+                    notes=_sample_notes(self.shape, self.N, (), index=index))
         directions = t3._core_directions(self, core_directions, 'UniformTuckerTensorTrain.entries_corewise_tangent')
         return ut3_sampling.ut3_entries_corewise_tangent(self.data, index, directions,
                                                          left_boundary=left_boundary, right_boundary=right_boundary)
@@ -1591,10 +1666,17 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
     def entries_corewise_hessian(
             self,
             index:  Annotated[NDArray, Spec(space='index^d', tags='int', len='d', elm_shape='W')],  # one array, not bool
-            c:      Annotated[NDArray, Spec(space='ℝ', shape='W+C+[(r[0],)]+[(r[d],)]')],
+            c:      Annotated[NDArray, Spec(space='Y', shape='W+C+[(r[0],)]+[(r[d],)]')],
 
-            core_directions:   'cv.UT3CorewiseTangent',  # X, stack K+C, this tensor's masks
-            sum_over_samples:  bool = True,              # False: W joins the stack
+            core_directions: Annotated[
+                'cv.UT3CorewiseTangent',
+                Spec(name='coordinates.dB',         space='X', len='d', elm_shape='K+C+(n[i], N[i])'),
+                Spec(name='coordinates.dG',         space='X', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])'),
+                Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+                Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='M+(n[i],)'),
+                Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='M+(r[i],)')
+            ],  # this tensor's masks over the stack, whether its own have the stack M = C or more of K+C
+            sum_over_samples: bool = True,  # False: W joins the stack
 
             left_boundary: Union[
                 None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
@@ -1614,8 +1696,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         mirror of :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.entries_corewise_hessian`. ``index`` is
         one integer array ``(d,) + W``, as for :py:meth:`entries`; ``c`` one array. It is the Hessian of
         ``phi_c(x) = <c, z(x)>``, not of a fit; at ``c = M r`` it is the term the exact Hessian adds to Gauss-Newton."""
-        index = _require_index_array(index, 'UniformTuckerTensorTrain.entries_corewise_hessian')
-        c = _require_no_edge(c, 'c', 'UniformTuckerTensorTrain.entries_corewise_hessian')
+        match_types(UniformTuckerTensorTrain.entries_corewise_hessian, locals(),
+                    notes=_sample_notes(self.shape, self.N, (), index=index, c_array=c))
         directions = t3._core_directions(self, core_directions, 'UniformTuckerTensorTrain.entries_corewise_hessian')
         return self._cotangent(ut3_sampling.ut3_entries_corewise_hessian(self.data, index, c, directions,
                                                                          sum_over_samples=sum_over_samples,

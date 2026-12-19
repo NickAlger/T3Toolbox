@@ -539,13 +539,14 @@ class TestCheckData(unittest.TestCase):
                         check(kind, y, sample, ())
 
     def test_the_stated_limit_a_c_of_size_1_passes_where_the_engine_refuses_it(self):
-        """``check_probe_data`` is ``y``'s checker: a ``c`` (of the type of ``z``) with a ``C`` of 1 passes it, and the
-        engine refuses it as a held ``c``; the docstring says so."""
+        """``check_probe_data`` is ``y``'s checker: a ``c`` (of the type of ``z``) with a ``C`` of 1 passes it, and a
+        transpose refuses it (its parse; the engine too, as a held ``c``); the docstring says so."""
         np.random.seed(0)
         x = t3.TuckerTensorTrain.randn(SHAPE, (2, 3, 2), (1, 2, 2, 1), stack_shape=(2,))
         c = [np.ones((7, 1, N)) for N in SHAPE]
         self.assertIsNone(packing.check_probe_data(c, self.ww, (), (2,)))
-        with self.assertRaisesRegex(ValueError, 'held'):
+        with self.assertRaisesRegex(ValueError, r'^TuckerTensorTrain\.probe_corewise_transpose: c\[0\] and '
+                                                r'self\.tucker_cores\[0\] disagree on C\.'):
             t3.TuckerTensorTrain.probe_corewise_transpose(x, self.ww, c)
         self.assertIn('no public checker', packing.check_probe_data.__doc__)
 

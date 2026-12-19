@@ -13,8 +13,8 @@ jets one array ``(d,)+F_in+W+(N,)``, the entries index one integer array ``(d,)+
 ``(d,)+F+W+[K]+C+(N,)``, ``N`` the supercores' padded width
 (:py:func:`~t3toolbox.backend.sampling.sampling_variables.frame_padded_width`). Each is one call of the engine
 (:py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables`) and returns the packed form: a probe result is
-one array. A ragged point is refused, naming the ragged twin; a ragged per-mode argument is
-refused by the engine, naming the packer. The workflow of a backend user: check the ragged data
+one array. Each parses its arguments: a ragged point is refused, naming the ragged twin; a ragged per-mode argument,
+naming the packer. The workflow of a backend user: check the ragged data
 (:py:mod:`~t3toolbox.backend.sampling.packing`'s checkers), pack once (:py:func:`~t3toolbox.backend.sampling.packing.pack_vectors`,
 :py:func:`~t3toolbox.backend.sampling.packing.pack_index`), sample here, unpack a probe result with
 :py:func:`~t3toolbox.backend.sampling.packing.unpack_vectors` and the mode sizes ``x[2]``. **A
@@ -30,11 +30,14 @@ size (one for all, one per base point ``C + (r,)``, or one per sample ``W + C + 
 In the shapes, ``[(r0,)]`` and ``[(rd,)]`` are the open legs, present only where that leg is open: the left one before
 a value's own axes, the right one after. A transpose's ``c`` carries them, and its blocks contract them.
 """
-import typing as typ
+from typing import Annotated, Literal, Tuple, Union
 
 import t3toolbox.backend.sampling.jets as jets
+import t3toolbox.backend.sampling.packing as packing
+import t3toolbox.backend.sampling.probing as probing
 import t3toolbox.backend.sampling.sampling_variables as sampling_variables
 from t3toolbox.backend.base.common import *
+from t3toolbox.backend.base.type_patterns import Spec, match_types
 
 __all__ = [
     'ut3_entries',
@@ -52,68 +55,123 @@ __all__ = [
     'ut3_entries_corewise_hessian',
 ]
 
-# .data[2] is the static int-tuple shape; .data[3] = (tucker_edge_mask, tt_edge_mask) are HOST bool,
-# static structure (numpy, never traced); the supercores are xnp.
-UT3Data = typ.Tuple[NDArray, NDArray, typ.Tuple[int, ...], typ.Tuple[NDArray, NDArray]]
-
-
 def ut3_entries(
-        x:                 UT3Data,                      # the point: X, its .data (B, G, shape, masks), stack C
-        index:             NDArray,                      # index^d, packed (d,)+W, an integer dtype (not bool)
+        x: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', space='X', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     space='X', len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+        index: Annotated[NDArray, Spec(space='index^d', tags='int', len='d', elm_shape='W')],  # packed
 
-        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
-        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-) -> NDArray:                               # z: ℝ, shape=W+C+[(r0,)]+[(rd,)]
+        left_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+        ] = 'ones',
+        right_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+        ] = 'ones',
+) -> Annotated[NDArray, Spec(name='z', space='Y*', shape='W+C+[(r[0],)]+[(r[d],)]')]:
     """Entries of a uniform Tucker tensor train at ``index``: the uniform twin of
     :py:func:`~t3toolbox.backend.sampling.entries.t3_entries`, one call of the engine on ``x`` wanting ``z``. ``index`` is one
     integer array ``(d,) + W`` (numpy's multi-index packed: :py:func:`~t3toolbox.backend.sampling.packing.pack_index`)."""
-    sampling_variables._require_layout(x, 'uniform', 'ut3_entries', 'entries.t3_entries')
+    match_types(ut3_entries, locals(), notes=probing._notes('uniform', 'entries.t3_entries', x=x, index=index))
     (z,) = sampling_variables.sampling_variables('entries', x, index, ('z',),
                                                  left_boundary=left_boundary, right_boundary=right_boundary)
     return z
 
 
 def ut3_apply(
-        x:                 UT3Data,                      # the point: X, its .data (B, G, shape, masks), stack C
-        ww:                NDArray,                      # input jets: P_in_i⊗V_i, packed (d,)+F_in+W+(N,)
-        order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
+        x: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', space='X', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     space='X', len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+        ww: Annotated[NDArray, Spec(name='input jets', space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')],
 
-        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
-        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-) -> NDArray:                               # z: P, shape=F+W+C+[(r0,)]+[(rd,)]
+        order: Tuple[int, ...] = (),  # the jet shape; F = tuple(n+1 for n in order)
+
+        left_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+        ] = 'ones',
+        right_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+        ] = 'ones',
+) -> Annotated[NDArray, Spec(name='z', space='P', shape='F+W+C+[(r[0],)]+[(r[d],)]')]:
     """Contract a uniform Tucker tensor train with the input jets in all modes: the uniform twin of
     :py:func:`~t3toolbox.backend.sampling.apply.t3_apply`, one call of the engine on ``x`` wanting ``z`` (``ww`` packed; one
     array per sample comes out)."""
-    sampling_variables._require_layout(x, 'uniform', 'ut3_apply', 'apply.t3_apply')
+    match_types(ut3_apply, locals(), given={'F': packing._box(order, 'ut3_apply')},
+                notes=probing._notes('uniform', 'apply.t3_apply', order=order, x=x, ww=ww))
     (z,) = sampling_variables.sampling_variables('apply', x, ww, ('z',), order=order,
                                                  left_boundary=left_boundary, right_boundary=right_boundary)
     return z
 
 
 def ut3_probe(
-        x:                 UT3Data,                      # the point: X, its .data (B, G, shape, masks), stack C
-        ww:                NDArray,                      # input jets: P_in_i⊗V_i, packed (d,)+F_in+W+(N,)
-        order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
+        x: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', space='X', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     space='X', len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+        ww: Annotated[NDArray, Spec(name='input jets', space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')],
 
-        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
-        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-) -> NDArray:                               # z: P⊗V_i*, packed (d,)+F+W+C+[(r0,)]+(N,)+[(rd,)]
+        order: Tuple[int, ...] = (),  # the jet shape; F = tuple(n+1 for n in order)
+
+        left_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+        ] = 'ones',
+        right_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+        ] = 'ones',
+) -> Annotated[NDArray, Spec(name='z', space='P⊗V_i*', len='d', elm_shape='F+W+C+[(r[0],)]+(N[i],)+[(r[d],)]')]:  # packed
     """Probe a uniform Tucker tensor train (all modes but one contracted, for each mode in turn): the uniform twin of
     :py:func:`~t3toolbox.backend.sampling.probing.t3_probe`, one call of the engine on ``x`` wanting ``z``. ``ww`` is packed,
     and so is the result: :py:func:`~t3toolbox.backend.sampling.packing.unpack_vectors` with
     ``x[2]`` gives the ragged twin's ``d`` arrays."""
-    sampling_variables._require_layout(x, 'uniform', 'ut3_probe', 'probing.t3_probe')
+    match_types(ut3_probe, locals(), given={'F': packing._box(order, 'ut3_probe')},
+                notes=probing._notes('uniform', 'probing.t3_probe', order=order, x=x, ww=ww))
     (z,) = sampling_variables.sampling_variables('probe', x, ww, ('z',), order=order,
                                                  left_boundary=left_boundary, right_boundary=right_boundary)
     return z
 
 
 def ut3_full_sum(
-        data:              UT3Data,                      # the point: its .data (B, G, shape, masks), stack C
-) -> NDArray:                               # shape=C (a numpy scalar unstacked): the sum over ALL physical modes
+        data: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', space='X', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     space='X', len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+) -> Annotated[NDArray, Spec(shape='C')]:  # the sum over all of the real entries
     """Sum the represented dense tensor over all physical modes: ``apply`` with all-ones vectors (the engine selects
     the ones' padding away, so ones over ``N`` sum only the real ``Ni``)."""
-    sampling_variables._require_layout(data, 'uniform', 'ut3_full_sum', 't3_operations.t3_sum')
+    match_types(ut3_full_sum, locals(), notes=probing._notes('uniform', 't3_operations.t3_sum', data=data))
     use_jax = tree_contains_jax(data[:2])
     xnp, _, _ = get_backend(True, use_jax)
     d, N = data[0].shape[0], data[0].shape[-1]
@@ -131,19 +189,40 @@ def ut3_full_sum(
 
 
 def ut3_apply_corewise_tangent(
-        x:                 UT3Data,                      # the point: X, its .data (B, G, shape, masks), stack C
-        ww:                NDArray,                      # input jets: P_in_i⊗V_i, packed (d,)+F_in+W+(N,)
-        core_directions:   typ.Tuple[NDArray, NDArray],  # X, (B_dot, G_dot): supercores (d,)+K+C+(...), the point's
-                                                         #   sizes
-        order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
+        x: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', space='X', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     space='X', len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+        ww: Annotated[NDArray, Spec(name='input jets', space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')],
+        core_directions: Tuple[
+            Annotated[NDArray, Spec(name='dB', space='X', len='d', elm_shape='K+C+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='dG', space='X', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
+        ],  # masked with the point's masks
 
-        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
-        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-) -> NDArray:                               # J x_dot: P, shape=F+W+K+C+[(r0,)]+[(rd,)]
+        order: Tuple[int, ...] = (),  # the jet shape; F = tuple(n+1 for n in order)
+
+        left_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+        ] = 'ones',
+        right_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+        ] = 'ones',
+) -> Annotated[NDArray, Spec(name='J x_dot', space='P', shape='F+W+K+C+[(r[0],)]+[(r[d],)]')]:
     """The corewise forward derivative on supercores: the uniform twin of
     :py:func:`~t3toolbox.backend.sampling.apply.t3_apply_corewise_tangent`, ``J x_dot`` along ``core_directions``. One call
     of the engine on ``x`` wanting ``Jp`` (its raw route); the engine masks the directions with the point's masks."""
-    sampling_variables._require_layout(x, 'uniform', 'ut3_apply_corewise_tangent', 'apply.t3_apply_corewise_tangent')
+    match_types(ut3_apply_corewise_tangent, locals(),
+                given={'F': packing._box(order, 'ut3_apply_corewise_tangent')},
+                notes=probing._notes('uniform', 'apply.t3_apply_corewise_tangent', order=order, x=x,
+                                     core_directions=core_directions, ww=ww))
     (Jp,) = sampling_variables.sampling_variables('apply', x, ww, ('Jp',), order=order,
                                                    core_directions=core_directions,
                                                    left_boundary=left_boundary, right_boundary=right_boundary)
@@ -151,25 +230,45 @@ def ut3_apply_corewise_tangent(
 
 
 def ut3_apply_corewise_transpose(
-        x:                 UT3Data,                      # the point: X, its .data (B, G, shape, masks), stack C
-        ww:                NDArray,                      # input jets: P_in_i⊗V_i, packed (d,)+F_in+W+(N,)
-        c:                 NDArray,                      # P*, shape=F+W+[K]+C+[(r0,)]+[(rd,)]
-        order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
-        sum_over_samples:  bool = True,                  # False: W joins the stack, W+K+C
+        x: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', space='X', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     space='X', len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+        ww:  Annotated[NDArray, Spec(name='input jets', space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')],
+        c:   Annotated[NDArray, Spec(space='P*', shape='F+W+K+C+[(r[0],)]+[(r[d],)]')],
 
-        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
-        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-) -> typ.Tuple[
-        NDArray,                                         # Tucker block: X*, (d,)+[W]+[K]+C+(n,N)
-        NDArray,                                         # TT block:     X*, (d,)+[W]+[K]+C+(r,n,r)
+        order:             Tuple[int, ...] = (),  # the jet shape; F = tuple(n+1 for n in order)
+        sum_over_samples:  bool = True,           # False: W joins the blocks' stack
+
+        left_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+        ] = 'ones',
+        right_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+        ] = 'ones',
+) -> Tuple[
+    Annotated[NDArray, Spec(name='dB', space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(n[i], N[i])')],
+    Annotated[
+        NDArray, Spec(name='dG', space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(r[i], n[i], r[i+1])')
+    ],
 ]:
     """The corewise transpose on supercores: the uniform twin of
     :py:func:`~t3toolbox.backend.sampling.apply.t3_apply_corewise_transpose`, the gradient of ``<c, z(x)>`` in the cores (``c``
     an element of ``Y``, with no metric, as there). The engine's ``JtJp`` with the flip of ``c``
     (:py:func:`~t3toolbox.backend.sampling.jets.apply_flip_jet_axes`) held as its seed, ``JtJp_seed``; the output is
     masked by the point's masks."""
-    sampling_variables._require_layout(x, 'uniform', 'ut3_apply_corewise_transpose',
-                                       'apply.t3_apply_corewise_transpose')
+    match_types(ut3_apply_corewise_transpose, locals(),
+                given={'F': packing._box(order, 'ut3_apply_corewise_transpose')},
+                notes=probing._notes('uniform', 'apply.t3_apply_corewise_transpose', c_per_mode=False, order=order, x=x,
+                                     ww=ww, c=c))
     held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, 0))
     (blocks,) = sampling_variables.sampling_variables('apply', x, ww, ('JtJp',), order=order, held=held,
                                                        sum_over_samples=sum_over_samples,
@@ -178,20 +277,38 @@ def ut3_apply_corewise_transpose(
 
 
 def ut3_entries_corewise_tangent(
-        x:                 UT3Data,                      # the point: X, its .data (B, G, shape, masks), stack C
-        index:             NDArray,                      # index^d, packed (d,)+W, an integer dtype (not bool)
-        core_directions:   typ.Tuple[NDArray, NDArray],  # X, (B_dot, G_dot): supercores (d,)+K+C+(...), the point's
-                                                         #   sizes
+        x: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', space='X', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     space='X', len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+        index: Annotated[NDArray, Spec(space='index^d', tags='int', len='d', elm_shape='W')],  # packed
+        core_directions: Tuple[
+            Annotated[NDArray, Spec(name='dB', space='X', len='d', elm_shape='K+C+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='dG', space='X', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
+        ],  # masked with the point's masks
 
-        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
-        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-) -> NDArray:                               # J x_dot: ℝ, shape=W+K+C+[(r0,)]+[(rd,)]
+        left_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+        ] = 'ones',
+        right_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+        ] = 'ones',
+) -> Annotated[NDArray, Spec(name='J x_dot', space='Y*', shape='W+K+C+[(r[0],)]+[(r[d],)]')]:
     """The corewise forward derivative on supercores: the uniform twin of
     :py:func:`~t3toolbox.backend.sampling.entries.t3_entries_corewise_tangent`, ``J x_dot`` along ``core_directions``. One
     call of the engine on ``x`` wanting ``Jp`` (its raw route); the engine masks the directions with the point's
     masks."""
-    sampling_variables._require_layout(x, 'uniform', 'ut3_entries_corewise_tangent',
-                                       'entries.t3_entries_corewise_tangent')
+    match_types(ut3_entries_corewise_tangent, locals(),
+                notes=probing._notes('uniform', 'entries.t3_entries_corewise_tangent', x=x,
+                                     core_directions=core_directions, index=index))
     (Jp,) = sampling_variables.sampling_variables('entries', x, index, ('Jp',),
                                                    core_directions=core_directions,
                                                    left_boundary=left_boundary, right_boundary=right_boundary)
@@ -199,23 +316,42 @@ def ut3_entries_corewise_tangent(
 
 
 def ut3_entries_corewise_transpose(
-        x:                 UT3Data,                      # the point: X, its .data (B, G, shape, masks), stack C
-        index:             NDArray,                      # index^d, packed (d,)+W, an integer dtype (not bool)
-        c:                 NDArray,                      # ℝ, shape=W+[K]+C+[(r0,)]+[(rd,)]
-        sum_over_samples:  bool = True,                  # False: W joins the stack, W+K+C
+        x: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', space='X', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     space='X', len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+        index:  Annotated[NDArray, Spec(space='index^d', tags='int', len='d', elm_shape='W')],  # packed
+        c:      Annotated[NDArray, Spec(space='Y', shape='W+K+C+[(r[0],)]+[(r[d],)]')],
 
-        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
-        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-) -> typ.Tuple[
-        NDArray,                                         # Tucker block: X*, (d,)+[W]+[K]+C+(n,N)
-        NDArray,                                         # TT block:     X*, (d,)+[W]+[K]+C+(r,n,r)
+        sum_over_samples: bool = True,  # False: W joins the blocks' stack
+
+        left_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+        ] = 'ones',
+        right_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+        ] = 'ones',
+) -> Tuple[
+    Annotated[NDArray, Spec(name='dB', space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(n[i], N[i])')],
+    Annotated[
+        NDArray, Spec(name='dG', space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(r[i], n[i], r[i+1])')
+    ],
 ]:
     """The corewise transpose on supercores: the uniform twin of
     :py:func:`~t3toolbox.backend.sampling.entries.t3_entries_corewise_transpose`, the gradient of ``<c, z(x)>`` in the cores
     (``c`` an element of ``Y``, with no metric, as there). The engine's ``JtJp`` with ``c`` held as its seed,
     ``JtJp_seed`` (no jet axes: ``c`` is its own flip); the output is masked by the point's masks."""
-    sampling_variables._require_layout(x, 'uniform', 'ut3_entries_corewise_transpose',
-                                       'entries.t3_entries_corewise_transpose')
+    match_types(ut3_entries_corewise_transpose, locals(),
+                notes=probing._notes('uniform', 'entries.t3_entries_corewise_transpose', c_per_mode=False, x=x,
+                                     index=index, c=c))
     held = sampling_variables.HeldVariables(JtJp_seed=c)     # no jet axes: c is its own flip
     (blocks,) = sampling_variables.sampling_variables('entries', x, index, ('JtJp',), held=held,
                                                        sum_over_samples=sum_over_samples,
@@ -224,20 +360,43 @@ def ut3_entries_corewise_transpose(
 
 
 def ut3_probe_corewise_tangent(
-        x:                 UT3Data,                      # the point: X, its .data (B, G, shape, masks), stack C
-        ww:                NDArray,                      # input jets: P_in_i⊗V_i, packed (d,)+F_in+W+(N,)
-        core_directions:   typ.Tuple[NDArray, NDArray],  # X, (B_dot, G_dot): supercores (d,)+K+C+(...), the point's
-                                                         #   sizes
-        order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
+        x: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', space='X', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     space='X', len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+        ww: Annotated[NDArray, Spec(name='input jets', space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')],
+        core_directions: Tuple[
+            Annotated[NDArray, Spec(name='dB', space='X', len='d', elm_shape='K+C+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='dG', space='X', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
+        ],  # masked with the point's masks
 
-        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
-        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-) -> NDArray:                               # J x_dot: P⊗V_i*, packed (d,)+F+W+K+C+[(r0,)]+(N,)+[(rd,)]
+        order: Tuple[int, ...] = (),  # the jet shape; F = tuple(n+1 for n in order)
+
+        left_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+        ] = 'ones',
+        right_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+        ] = 'ones',
+) -> Annotated[
+    NDArray, Spec(name='J x_dot', space='P⊗V_i*', len='d', elm_shape='F+W+K+C+[(r[0],)]+(N[i],)+[(r[d],)]')
+]:  # packed
     """The corewise forward derivative on supercores: the uniform twin of
     :py:func:`~t3toolbox.backend.sampling.probing.t3_probe_corewise_tangent`, ``J x_dot`` along ``core_directions``. One call
     of the engine on ``x`` wanting ``Jp`` (its raw route); the engine masks the directions with the point's masks.
     Packed in, packed out, as :py:func:`ut3_probe`."""
-    sampling_variables._require_layout(x, 'uniform', 'ut3_probe_corewise_tangent', 'probing.t3_probe_corewise_tangent')
+    match_types(ut3_probe_corewise_tangent, locals(),
+                given={'F': packing._box(order, 'ut3_probe_corewise_tangent')},
+                notes=probing._notes('uniform', 'probing.t3_probe_corewise_tangent', order=order, x=x,
+                                     core_directions=core_directions, ww=ww))
     (Jp,) = sampling_variables.sampling_variables('probe', x, ww, ('Jp',), order=order,
                                                    core_directions=core_directions,
                                                    left_boundary=left_boundary, right_boundary=right_boundary)
@@ -245,25 +404,44 @@ def ut3_probe_corewise_tangent(
 
 
 def ut3_probe_corewise_transpose(
-        x:                 UT3Data,                      # the point: X, its .data (B, G, shape, masks), stack C
-        ww:                NDArray,                      # input jets: P_in_i⊗V_i, packed (d,)+F_in+W+(N,)
-        c:                 NDArray,                      # P*⊗V_i, packed (d,)+F+W+[K]+C+[(r0,)]+(N,)+[(rd,)]
-        order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
-        sum_over_samples:  bool = True,                  # False: W joins the stack, W+K+C
+        x: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', space='X', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     space='X', len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+        ww:  Annotated[NDArray, Spec(name='input jets', space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')],
+        c:   Annotated[NDArray, Spec(space='P*⊗V_i', len='d', elm_shape='F+W+K+C+[(r[0],)]+(N[i],)+[(r[d],)]')],  # packed
 
-        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
-        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-) -> typ.Tuple[
-        NDArray,                                         # Tucker block: X*, (d,)+[W]+[K]+C+(n,N)
-        NDArray,                                         # TT block:     X*, (d,)+[W]+[K]+C+(r,n,r)
+        order:             Tuple[int, ...] = (),  # the jet shape; F = tuple(n+1 for n in order)
+        sum_over_samples:  bool = True,           # False: W joins the blocks' stack
+
+        left_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+        ] = 'ones',
+        right_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+        ] = 'ones',
+) -> Tuple[
+    Annotated[NDArray, Spec(name='dB', space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(n[i], N[i])')],
+    Annotated[
+        NDArray, Spec(name='dG', space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(r[i], n[i], r[i+1])')
+    ],
 ]:
     """The corewise transpose on supercores: the uniform twin of
     :py:func:`~t3toolbox.backend.sampling.probing.t3_probe_corewise_transpose`, the gradient of ``<c, z(x)>`` in the cores (``c``
     an element of ``Y``, with no metric, as there). The engine's ``JtJp`` with the flip of ``c``
     (:py:func:`~t3toolbox.backend.sampling.jets.probe_flip_jet_axes`) held as its seed, ``JtJp_seed`` (``ww`` and
     ``c`` packed); the output is masked by the point's masks."""
-    sampling_variables._require_layout(x, 'uniform', 'ut3_probe_corewise_transpose',
-                                       'probing.t3_probe_corewise_transpose')
+    match_types(ut3_probe_corewise_transpose, locals(),
+                given={'F': packing._box(order, 'ut3_probe_corewise_transpose')},
+                notes=probing._notes('uniform', 'probing.t3_probe_corewise_transpose', order=order, x=x, ww=ww, c=c))
     held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, 1))
     (blocks,) = sampling_variables.sampling_variables('probe', x, ww, ('JtJp',), order=order, held=held,
                                                        sum_over_samples=sum_over_samples,
@@ -277,19 +455,39 @@ def ut3_probe_corewise_transpose(
 
 
 def ut3_probe_corewise_hessian(
-        x:                 UT3Data,                      # the point: X, its .data (B, G, shape, masks), stack C
-        ww:                NDArray,                      # input jets: P_in_i⊗V_i, packed (d,)+F_in+W+(N,)
-        c:                 NDArray,                      # P*⊗V_i, packed (d,)+F+W+C+[(r0,)]+(N,)+[(rd,)]
-        core_directions:   typ.Tuple[NDArray, NDArray],  # X, (B_dot, G_dot): supercores (d,)+K+C+(...), the point's
-                                                         #   sizes
-        order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
-        sum_over_samples:  bool = True,                  # False: W joins the stack, W+K+C
+        x: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', space='X', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     space='X', len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+        ww:  Annotated[NDArray, Spec(name='input jets', space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')],
+        c:   Annotated[NDArray, Spec(space='P*⊗V_i', len='d', elm_shape='F+W+C+[(r[0],)]+(N[i],)+[(r[d],)]')],    # packed
+        core_directions: Tuple[
+            Annotated[NDArray, Spec(name='dB', space='X', len='d', elm_shape='K+C+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='dG', space='X', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
+        ],  # masked with the point's masks
 
-        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
-        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-) -> typ.Tuple[
-        NDArray,                                         # Tucker block: X*, (d,)+[W]+K+C+(n,N)
-        NDArray,                                         # TT block:     X*, (d,)+[W]+K+C+(r,n,r)
+        order:             Tuple[int, ...] = (),  # the jet shape; F = tuple(n+1 for n in order)
+        sum_over_samples:  bool = True,           # False: W joins the blocks' stack
+
+        left_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+        ] = 'ones',
+        right_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+        ] = 'ones',
+) -> Tuple[
+    Annotated[NDArray, Spec(name='dB', space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(n[i], N[i])')],
+    Annotated[
+        NDArray, Spec(name='dG', space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(r[i], n[i], r[i+1])')
+    ],
 ]:
     """The uniform twin of :py:func:`~t3toolbox.backend.sampling.probing.t3_probe_corewise_hessian`: the core-coordinate Hessian
     of ``theta -> <c, probe(Phi(theta))>`` applied to ``theta_hat``, on supercores (``c`` an element of ``Y``, with no
@@ -324,7 +522,10 @@ def ut3_probe_corewise_hessian(
     >>> all(np.allclose(KG[i][:G.shape[0], :G.shape[1], :G.shape[2]], G) for i, G in enumerate(ref[1]))
     True
     """
-    sampling_variables._require_layout(x, 'uniform', 'ut3_probe_corewise_hessian', 'probing.t3_probe_corewise_hessian')
+    match_types(ut3_probe_corewise_hessian, locals(),
+                given={'F': packing._box(order, 'ut3_probe_corewise_hessian')},
+                notes=probing._notes('uniform', 'probing.t3_probe_corewise_hessian', order=order, x=x,
+                                     core_directions=core_directions, ww=ww, c=c))
     held = sampling_variables.HeldVariables(w_tilde=jets._flipped_held(c, order, 1))
     (blocks,) = sampling_variables.sampling_variables('probe', x, ww, ('Kp',), order=order, held=held,
                                                        core_directions=core_directions,
@@ -334,24 +535,47 @@ def ut3_probe_corewise_hessian(
 
 
 def ut3_apply_corewise_hessian(
-        x:                 UT3Data,                      # the point: X, its .data (B, G, shape, masks), stack C
-        ww:                NDArray,                      # input jets: P_in_i⊗V_i, packed (d,)+F_in+W+(N,)
-        c:                 NDArray,                      # P*, shape=F+W+C+[(r0,)]+[(rd,)]
-        core_directions:   typ.Tuple[NDArray, NDArray],  # X, (B_dot, G_dot): supercores (d,)+K+C+(...), the point's
-                                                         #   sizes
-        order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
-        sum_over_samples:  bool = True,                  # False: W joins the stack, W+K+C
+        x: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', space='X', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     space='X', len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+        ww:  Annotated[NDArray, Spec(name='input jets', space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')],
+        c:   Annotated[NDArray, Spec(space='P*', shape='F+W+C+[(r[0],)]+[(r[d],)]')],
+        core_directions: Tuple[
+            Annotated[NDArray, Spec(name='dB', space='X', len='d', elm_shape='K+C+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='dG', space='X', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
+        ],  # masked with the point's masks
 
-        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
-        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-) -> typ.Tuple[
-        NDArray,                                         # Tucker block: X*, (d,)+[W]+K+C+(n,N)
-        NDArray,                                         # TT block:     X*, (d,)+[W]+K+C+(r,n,r)
+        order:             Tuple[int, ...] = (),  # the jet shape; F = tuple(n+1 for n in order)
+        sum_over_samples:  bool = True,           # False: W joins the blocks' stack
+
+        left_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+        ] = 'ones',
+        right_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+        ] = 'ones',
+) -> Tuple[
+    Annotated[NDArray, Spec(name='dB', space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(n[i], N[i])')],
+    Annotated[
+        NDArray, Spec(name='dG', space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(r[i], n[i], r[i+1])')
+    ],
 ]:
     """The uniform twin of :py:func:`~t3toolbox.backend.sampling.apply.t3_apply_corewise_hessian` (``theta`` and ``theta_hat``
     masked with ``theta``'s masks, ``ww`` packed, the flip of ``c`` held as ``w_tilde``, the output re-masked), as
     :py:func:`ut3_probe_corewise_hessian`: the Hessian of ``phi_c``, not of a fit."""
-    sampling_variables._require_layout(x, 'uniform', 'ut3_apply_corewise_hessian', 'apply.t3_apply_corewise_hessian')
+    match_types(ut3_apply_corewise_hessian, locals(),
+                given={'F': packing._box(order, 'ut3_apply_corewise_hessian')},
+                notes=probing._notes('uniform', 'apply.t3_apply_corewise_hessian', c_per_mode=False, order=order, x=x,
+                                     core_directions=core_directions, ww=ww, c=c))
     held = sampling_variables.HeldVariables(w_tilde=jets._flipped_held(c, order, 0))
     (blocks,) = sampling_variables.sampling_variables('apply', x, ww, ('Kp',), order=order, held=held,
                                                        core_directions=core_directions,
@@ -361,24 +585,45 @@ def ut3_apply_corewise_hessian(
 
 
 def ut3_entries_corewise_hessian(
-        x:                 UT3Data,                      # the point: X, its .data (B, G, shape, masks), stack C
-        index:             NDArray,                      # index^d, packed (d,)+W, an integer dtype (not bool)
-        c:                 NDArray,                      # ℝ, shape=W+C+[(r0,)]+[(rd,)]
-        core_directions:   typ.Tuple[NDArray, NDArray],  # X, (B_dot, G_dot): supercores (d,)+K+C+(...), the point's
-                                                         #   sizes
-        sum_over_samples:  bool = True,                  # False: W joins the stack, W+K+C
+        x: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', space='X', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     space='X', len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+        index:  Annotated[NDArray, Spec(space='index^d', tags='int', len='d', elm_shape='W')],  # packed
+        c:      Annotated[NDArray, Spec(space='Y', shape='W+C+[(r[0],)]+[(r[d],)]')],
+        core_directions: Tuple[
+            Annotated[NDArray, Spec(name='dB', space='X', len='d', elm_shape='K+C+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='dG', space='X', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
+        ],  # masked with the point's masks
 
-        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
-        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-) -> typ.Tuple[
-        NDArray,                                         # Tucker block: X*, (d,)+[W]+K+C+(n,N)
-        NDArray,                                         # TT block:     X*, (d,)+[W]+K+C+(r,n,r)
+        sum_over_samples: bool = True,  # False: W joins the blocks' stack
+
+        left_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+        ] = 'ones',
+        right_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+        ] = 'ones',
+) -> Tuple[
+    Annotated[NDArray, Spec(name='dB', space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(n[i], N[i])')],
+    Annotated[
+        NDArray, Spec(name='dG', space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(r[i], n[i], r[i+1])')
+    ],
 ]:
     """The uniform twin of :py:func:`~t3toolbox.backend.sampling.entries.t3_entries_corewise_hessian` (``index`` one integer
     array ``(d,) + W``; the one-hot vectors are never formed: the kernel gathers and scatters columns; ``c`` held as
     ``w_tilde``, its own flip), as :py:func:`ut3_apply_corewise_hessian`: the Hessian of ``phi_c``, not of a fit."""
-    sampling_variables._require_layout(x, 'uniform', 'ut3_entries_corewise_hessian',
-                                       'entries.t3_entries_corewise_hessian')
+    match_types(ut3_entries_corewise_hessian, locals(),
+                notes=probing._notes('uniform', 'entries.t3_entries_corewise_hessian', c_per_mode=False, x=x,
+                                     core_directions=core_directions, index=index, c=c))
     held = sampling_variables.HeldVariables(w_tilde=c)       # no jet axes: c is its own flip
     (blocks,) = sampling_variables.sampling_variables('entries', x, index, ('Kp',), held=held,
                                                        core_directions=core_directions,

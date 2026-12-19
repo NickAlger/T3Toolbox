@@ -217,10 +217,11 @@ class TestTheRaggedModeSize(unittest.TestCase):
                 bad = list(ww)
                 bad[i] = ww[i][..., :1]
                 with self.subTest(kind=kind, i=i):
-                    with self.assertRaisesRegex(ValueError, r'w\[%d\] has shape \(3, 1\), where N_%d = %d'
-                                                % (i, i, STRUCT[0][i])):
+                    with self.assertRaisesRegex(ValueError, r'^t3_%s: ww\[%d\] and x\.tucker_cores\[%d\] disagree on '
+                                                            r'N\[%d\]\.\n.*so N\[%d\] = 1 ' % (kind, i, i, i, i)):
                         call(kind, 't3_%s', x.data, bad)
-                    with self.assertRaisesRegex(ValueError, r'mode size N_i'):
+                    with self.assertRaisesRegex(ValueError, r'^tv_%s_transpose: ww\[%d\] and frame\.down\[%d\] disagree '
+                                                            r'on N\[%d\]\.' % (kind, i, i, i)):
                         call(kind, 'tv_%s_transpose', t3m.MANIFOLD.base_point(x).frame.data, bad,
                              residual_like(kind, rng, call(kind, 't3_%s', x.data, ww)))
 

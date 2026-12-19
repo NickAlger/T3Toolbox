@@ -212,20 +212,45 @@ class TestEveryIndexPath(unittest.TestCase):
                         self.assertTrue(_close(score(out), want, 1e-4))
 
 
-def _parsed_index(function):
-    '''The start of a parse's refusal of an index, by the case: the container, the members' dtype, then the counts.'''
+_COUNT = {                    # a parse's refusal of an index of the wrong count, by the function: the reference it meets
+    'x': 'index and x.tucker_cores disagree on d.', 'frame': 'index and frame.down disagree on d.',
+    'self': 'index and self.tucker_cores disagree on d.', 'shape': 'shape and index disagree on d.',
+    'T3Tangent.entries': 'index and self.frame.down_tucker_cores disagree on d.',
+    'T3Frame.entries_transpose': 'index and self.down_tucker_cores disagree on d.',
+}
+
+
+def _parsed_index(function, reference='shape'):
+    '''The start of a parse's refusal of an index, by the case: the container, the members' dtype, then the counts
+    (the index against ``reference``, its key in ``_COUNT``).'''
     container = '%s: index must be a tuple or a list (one member per mode)' % function
-    count = '%s: shape and index disagree on d.' % function
+    count = '%s: %s' % (function, _COUNT[reference])
     dtype = '%s: index[%%d] must have a int dtype' % function
-    return {'one array (d,)+W': container, 'one array of d + 1 rows': container, 'a 0-d array': container,
-            'a generator': container, 'None': container, 'one jax array': container,
-            '()': count, '[]': count, 'd + 1 members': count, 'd - 1 members': count,
-            'd + 1 members, one a float': dtype % 1, 'a float member': dtype % 1, 'a bool member': dtype % 1,
-            'a Python bool': dtype % 0, 'a float member of another shape': dtype % 1,
-            'members (7,), (1,), (7,)': '%s: index[1] and index[0] disagree on W.' % function,
-            'members (1,), (7,), (7,)': '%s: index[1] and index[0] disagree on W.' % function,
-            'an uneven nested list': '%s: index[0] is a nested list that numpy reads as no array of one shape'
-                                     % function}
+    words = {'one array (d,)+W': container, 'one array of d + 1 rows': container, 'a 0-d array': container,
+             'a generator': container, 'None': container, 'one jax array': container,
+             '()': count, '[]': count, 'd + 1 members': count, 'd - 1 members': count,
+             'd + 1 members, one a float': dtype % 1, 'a float member': dtype % 1, 'a bool member': dtype % 1,
+             'a Python bool': dtype % 0, 'a float member of another shape': dtype % 1,
+             'members (7,), (1,), (7,)': '%s: index[1] and index[0] disagree on W.' % function,
+             'members (1,), (7,), (7,)': '%s: index[1] and index[0] disagree on W.' % function,
+             'an uneven nested list': '%s: index[0] is a nested list that numpy reads as no array of one shape'
+                                      % function}
+    if function == 'dense_entries':      # d is the index's: T has the modes after its stack
+        words.update({'()': 'dense_entries: index has no mode', '[]': 'dense_entries: index has no mode',
+                      'd + 1 members': 'dense_entries: T has shape (4, 5, 6): 3 axes, where its pattern needs at '
+                                       'least 4'})
+    return words
+
+
+def _parsed_vectors(function, name='ww'):
+    '''The start of a parse's refusal of per-mode vectors given as one packed array.'''
+    return '%s: %s must be a tuple or a list (one member per mode); got one array of shape (3, 2, 6).' % (function, name)
+
+
+def _is_parse(words):
+    '''A row's words are the start of a parse's message (read whole), not a reader's words up to its first ';'.'''
+    return not words.startswith(('sampling_variables', 'the dense reference', 'LeastSquaresBatch', 'the data y',
+                                 'the full weight', 'check_probe'))
 
 
 def _refusal_rows():
@@ -241,45 +266,43 @@ def _refusal_rows():
     # refused by its dtype ('got dtype object': R1, D2 in the reference), not as unreadable (R3, D2b)
     uneven_is_object = np.lib.NumpyVersion(np.__version__) < '1.24.0'
     rows = []
-    # the index paths, each with its words: (prefix of the member rules, the container's, the count's)
-    engine = ('sampling_variables: ',
-              "sampling_variables: on a ragged frame the entries index is a tuple or a list of 3 integer arrays, each "
-              "of shape W (numpy's multi-index)",
-              'sampling_variables: the entries index has one member per mode, d = 3')
-    frontend = ('PARSED check_index',) * 3           # check_index parses: _parsed_index has its words
-
-    def a1(f):
-        return (f + ': ', f + ": the index is a tuple or a list of d integer arrays, each of shape W (numpy's "
-                "multi-index)")
+    # the index paths, each with its words: each parses, under its own name ('PARSED', the reference of its count),
+    # or the batch's check, under check_index's
+    parsed = lambda reference: ('PARSED', reference, None)
     paths = {
-        't3_entries': (lambda i: entries.t3_entries(x.data, i),) + engine,
-        'tv_entries': (lambda i: entries.tv_entries(fr.data, var, i),) + engine,
-        'tv_entries_transpose': (lambda i: entries.tv_entries_transpose(fr.data, i, c),) + engine,
-        't3_entries_corewise_tangent': (lambda i: entries.t3_entries_corewise_tangent(x.data, i, x.data),) + engine,
-        't3_entries_corewise_transpose': (lambda i: entries.t3_entries_corewise_transpose(x.data, i, c),) + engine,
+        't3_entries': (lambda i: entries.t3_entries(x.data, i),) + parsed('x'),
+        'tv_entries': (lambda i: entries.tv_entries(fr.data, var, i),) + parsed('frame'),
+        'tv_entries_transpose': (lambda i: entries.tv_entries_transpose(fr.data, i, c),) + parsed('frame'),
+        't3_entries_corewise_tangent': (lambda i: entries.t3_entries_corewise_tangent(x.data, i, x.data),)
+        + parsed('x'),
+        't3_entries_corewise_transpose': (lambda i: entries.t3_entries_corewise_transpose(x.data, i, c),)
+        + parsed('x'),
         't3_entries_corewise_hessian':
-            (lambda i: entries.t3_entries_corewise_hessian(x.data, i, c, x.data),) + engine,
-        'dense_entries': (lambda i: entries.dense_entries(X, i),) + a1('dense_entries')
-        + ('dense_entries: the index has one member per mode, 1 <= d <= T.ndim = 3',),
+            (lambda i: entries.t3_entries_corewise_hessian(x.data, i, c, x.data),) + parsed('x'),
+        'dense_entries': (lambda i: entries.dense_entries(X, i),) + parsed('shape'),
         't3_entries_ambient_transpose': (lambda i: entries.t3_entries_ambient_transpose(i, SHAPE, c),)
-        + a1('t3_entries_ambient_transpose')
-        + ('t3_entries_ambient_transpose: the index has one member per mode, len(shape) = 3',),
-        'index_to_one_hot': (lambda i: jets.index_to_one_hot(i, SHAPE),) + ('PARSED index_to_one_hot',) * 3,
-        'check_index': (lambda i: packing.check_index(i, SHAPE),) + frontend,
-        'TuckerTensorTrain.entries': (lambda i: x.entries(i),) + frontend,
-        'TuckerTensorTrain.entries_corewise_transpose': (lambda i: x.entries_corewise_transpose(i, c).coordinates,) + frontend,
-        'TuckerTensorTrain.entries_corewise_tangent': (lambda i: x.entries_corewise_tangent(i, _cwd.direction(x, x.data)),) + frontend,
+        + parsed('shape'),
+        'index_to_one_hot': (lambda i: jets.index_to_one_hot(i, SHAPE),) + parsed('shape'),
+        'check_index': (lambda i: packing.check_index(i, SHAPE),) + parsed('shape'),
+        'TuckerTensorTrain.entries': (lambda i: x.entries(i),) + parsed('self'),
+        'TuckerTensorTrain.entries_corewise_transpose': (lambda i: x.entries_corewise_transpose(i, c).coordinates,)
+        + parsed('self'),
+        'TuckerTensorTrain.entries_corewise_tangent': (lambda i: x.entries_corewise_tangent(i, _cwd.direction(x, x.data)),)
+        + parsed('self'),
         'TuckerTensorTrain.entries_corewise_hessian':
-            (lambda i: x.entries_corewise_hessian(i, c, _cwd.direction(x, x.data)).coordinates,) + frontend,
+            (lambda i: x.entries_corewise_hessian(i, c, _cwd.direction(x, x.data)).coordinates,) + parsed('self'),
         'TuckerTensorTrain.entries_ambient_transpose':
-            (lambda i: t3.TuckerTensorTrain.entries_ambient_transpose(i, SHAPE, c),) + frontend,
-        'T3Tangent.entries': (lambda i: v.entries(i),) + frontend,
-        'T3Frame.entries_transpose': (lambda i: bvf.T3Frame.entries_transpose(fr, i, c),) + frontend,
-        'the batch, check': (lambda i: LeastSquaresBatch('entries', (), i, None).check(SHAPE),) + frontend,
+            (lambda i: t3.TuckerTensorTrain.entries_ambient_transpose(i, SHAPE, c),) + parsed('shape'),
+        'T3Tangent.entries': (lambda i: v.entries(i),) + parsed('T3Tangent.entries'),
+        'T3Frame.entries_transpose': (lambda i: bvf.T3Frame.entries_transpose(fr, i, c),)
+        + parsed('T3Frame.entries_transpose'),
+        'the batch, check': (lambda i: LeastSquaresBatch('entries', (), i, None).check(SHAPE),) + ('PARSED', 'shape',
+                                                                                                     'check_index'),
     }
     packed = np.stack(idx)
-    for name, (call, prefix, container, count) in paths.items():
-        n_words = (lambda n: count % n) if '%d' in count else (lambda n: count)
+    for name, (call, prefix, reference, who) in paths.items():
+        container = count = ''
+        n_words = lambda n: count
         cases = [
             # the container, before the count: one array of d + 1 rows is refused for its form
             ('one array (d,)+W', packed, TypeError, container),
@@ -314,8 +337,8 @@ def _refusal_rows():
             cases.append(('one jax array', jnp.asarray(packed), TypeError, container))
         if name != 'dense_entries':                 # fewer members than T's axes: the leading ones are its stack
             cases.append(('d - 1 members', idx[:2], ValueError, n_words(2)))
-        if prefix.startswith('PARSED '):            # a parse: the start of its message, by the case
-            cases = [(label, index, exc, _parsed_index(prefix.split()[1])[label]) for label, index, exc, _ in cases]
+        # a parse: the start of its message, by the case
+        cases = [(label, index, exc, _parsed_index(who or name, reference)[label]) for label, index, exc, _ in cases]
         for label, index, exc, words in cases:
             rows.append((name, label, lambda call=call, index=index: call(index), exc, words))
     # the dense reference states the rule in its own lines
@@ -372,14 +395,17 @@ def _refusal_rows():
     ww = [np.ones((2, N)) for N in SHAPE]
     packed_ww = np.ones((3, 2, 6))
     unpack = '; for one packed array use packing.unpack_vectors(packed, mode_sizes)'
-    jets_words = 'sampling_variables: on a ragged frame the input jets are a tuple or a list of 3 arrays, one per mode'
-    vectors = 'check_vectors: vectors must be a tuple or a list (one member per mode)'     # its parse's words
     rows += [
-        ('t3_probe', 'one packed array', lambda: probing.t3_probe(x.data, packed_ww), TypeError, jets_words),
-        ('t3_apply', 'one packed array', lambda: apply.t3_apply(x.data, packed_ww), TypeError, jets_words),
-        ('TuckerTensorTrain.probe', 'one packed array', lambda: x.probe(packed_ww), TypeError, vectors),
-        ('TuckerTensorTrain.apply', 'one packed array', lambda: x.apply(packed_ww), TypeError, vectors),
-        ('T3Tangent.probe', 'one packed array', lambda: v.probe(packed_ww), TypeError, vectors),
+        ('t3_probe', 'one packed array', lambda: probing.t3_probe(x.data, packed_ww), TypeError,
+         _parsed_vectors('t3_probe')),
+        ('t3_apply', 'one packed array', lambda: apply.t3_apply(x.data, packed_ww), TypeError,
+         _parsed_vectors('t3_apply')),
+        ('TuckerTensorTrain.probe', 'one packed array', lambda: x.probe(packed_ww), TypeError,
+         _parsed_vectors('TuckerTensorTrain.probe')),
+        ('TuckerTensorTrain.apply', 'one packed array', lambda: x.apply(packed_ww), TypeError,
+         _parsed_vectors('TuckerTensorTrain.apply')),
+        ('T3Tangent.probe', 'one packed array', lambda: v.probe(packed_ww), TypeError,
+         _parsed_vectors('T3Tangent.probe')),
         ('the engine, probe y', 'one array', lambda: sv.sampling_variables('probe', fr.data, ww, ('r',),
                                                                            y=np.zeros((3, 2, 6)),
                                                                            centers=var),
@@ -415,17 +441,17 @@ def _refusal_rows():
          TypeError, 'the full weight of the apply kind is one array, of the type of z'),
         ('t3_probe_ambient_transpose', 'ww one packed array',
          lambda: probing.t3_probe_ambient_transpose(packed_ww, [np.ones((2, 4))] * 3), TypeError,
-         't3_probe_ambient_transpose: the input jets ww are a tuple or a list of d arrays, one per mode'),
+         _parsed_vectors('t3_probe_ambient_transpose')),
         ('t3_probe_ambient_transpose', 'c one packed array',
          lambda: probing.t3_probe_ambient_transpose(ww, np.ones((3, 2, 6))), TypeError,
-         't3_probe_ambient_transpose: c is a tuple or a list of d arrays, one per mode'),
+         _parsed_vectors('t3_probe_ambient_transpose', 'c')),
         ('t3_apply_ambient_transpose', 'ww one packed array',
          lambda: apply.t3_apply_ambient_transpose(packed_ww, np.ones(2)), TypeError,
-         't3_apply_ambient_transpose: the input jets ww are a tuple or a list of d arrays, one per mode'),
+         _parsed_vectors('t3_apply_ambient_transpose')),
         ('dense_probe', 'ww one packed array', lambda: probing.dense_probe(X, packed_ww), TypeError,
-         'dense_probe: the input jets ww are a tuple or a list of d arrays, one per mode'),
+         _parsed_vectors('dense_probe')),
         ('dense_apply', 'ww one packed array', lambda: apply.dense_apply(X, packed_ww), TypeError,
-         'dense_apply: the input jets ww are a tuple or a list of d arrays, one per mode'),
+         _parsed_vectors('dense_apply')),
         ('the dense reference', 'ww one packed array', lambda: sdef.z('probe', fr.data, packed_ww,
                                                                       centers=var), TypeError,
          'the dense reference: the input jets ww are a tuple or a list of d arrays, one per mode'),
@@ -445,8 +471,7 @@ def _refusal_rows():
     rows += [
         ('t3_probe_corewise_transpose', 'c one packed array',
          lambda: probing.t3_probe_corewise_transpose(x.data, ww, np.zeros((3, 2, 6))), TypeError,
-         'sampling_variables: on a ragged frame the held JtJp_seed (the flipped c of a transpose) is a tuple or a list '
-         'of 3 arrays, one per mode'),
+         _parsed_vectors('t3_probe_corewise_transpose', 'c')),
         ('the engine, held', 'z one array', lambda: held(z=np.stack([np.zeros((2, 6))] * 3)), TypeError,
          'sampling_variables: on a ragged frame the held z is a tuple or a list of 3 arrays, one per mode'),
         ('the engine, held', 'mu one array', lambda: held(mu=mu[0]), TypeError,
@@ -461,11 +486,11 @@ def _refusal_rows():
          'sampling_variables: on a ragged frame the held g[1] is a tuple or a list of 3 arrays, one per core'),
     ]
     for _, _, _, _, words in rows:
-        assert ';' not in words, words
+        assert ';' not in words or _is_parse(words), words      # a parse's start is read whole
     rows = [r + (unpack,) if r[4].startswith(('sampling_variables: on a ragged frame the input',
                                                'sampling_variables: on a ragged frame y of the probe',
                                                'sampling_variables: on a ragged frame the full weight of the probe'))
-            else r + ('; got dtype object',) if uneven_is_object and r[1] == 'an uneven nested list'
+            else r + ('; got dtype object',) if uneven_is_object and r[1] == 'an uneven nested list' and not _is_parse(r[4])
             else r + (None,) for r in rows]
     return rows
 
@@ -482,8 +507,8 @@ class TestTheRefusals(unittest.TestCase):
                     call()
                 self.assertIs(type(caught.exception), exc, str(caught.exception))
                 message = str(caught.exception)
-                if words.startswith(('check_index: ', 'index_to_one_hot: ')):     # a parse's message: its start
-                    self.assertTrue(message.startswith(words), message)
+                if _is_parse(words):
+                    self.assertTrue(message.startswith(words), message)      # a parse's message: its start
                 else:
                     self.assertEqual(message.split(';')[0], words)
                 if clause is not None:
@@ -499,20 +524,18 @@ class TestTheRefusals(unittest.TestCase):
             with self.subTest(function=name):
                 with self.assertRaisesRegex(TypeError, r'For one array of shape \(d,\)\+W, pass tuple\(index\)\.$'):
                     call()
-        for name, call in (('t3_entries', lambda: entries.t3_entries(x.data, packed)),
+        for name, call in (('t3_entries', lambda: entries.t3_entries(x.data, packed)),          # a parse, its note
                            ('dense_entries', lambda: entries.dense_entries(x.to_dense(), packed))):
             with self.subTest(function=name):
-                with self.assertRaisesRegex(TypeError, r'pass tuple\(index\); got one array \(uniform\)$'):
+                with self.assertRaisesRegex(TypeError, r'^%s: .*\n.*For one array of shape \(d,\)\+W, pass '
+                                                       r'tuple\(index\)\.$' % name):
                     call()
-        for name, call in (('t3_probe', lambda: probing.t3_probe(x.data, np.ones((3, 2, 6)))),):
+        for name, call in (('t3_probe', lambda: probing.t3_probe(x.data, np.ones((3, 2, 6)))),
+                           ('TuckerTensorTrain.probe', lambda: x.probe(np.ones((3, 2, 6))))):
             with self.subTest(function=name):
-                with self.assertRaisesRegex(TypeError, r'for one packed array use packing\.unpack_vectors\(packed, '
-                                                       r'mode_sizes\); got one array \(uniform\)$'):
+                with self.assertRaisesRegex(TypeError, r'^%s: .*\n.*for one packed array use packing\.unpack_vectors'
+                                                       r'\(packed, mode_sizes\)\.$' % name):
                     call()
-        with self.subTest(function='TuckerTensorTrain.probe'):                 # check_vectors' parse, and its note
-            with self.assertRaisesRegex(TypeError, r'for one packed array use packing\.unpack_vectors\(packed, '
-                                                   r'mode_sizes\)\.$'):
-                x.probe(np.ones((3, 2, 6)))
 
     def test_the_ambient_transposes_read_the_form_first(self):
         '''The frontend ambient transposes read the mode sizes off ``ww``; given one array or no sequence, the form is
@@ -525,9 +548,9 @@ class TestTheRefusals(unittest.TestCase):
                 with self.subTest(function=name, case=label):
                     with self.assertRaises(TypeError) as caught:
                         call(ww, np.ones(2))
-                    message = str(caught.exception)                     # check_vectors' parse, before any size
-                    self.assertTrue(message.startswith('check_vectors: vectors must be a tuple or a list (one member '
-                                                       'per mode); got '), message)
+                    message = str(caught.exception)                     # the method's parse, before any size
+                    self.assertTrue(message.startswith('TuckerTensorTrain.%s: ww must be a tuple or a list (one member '
+                                                       'per mode); got ' % name), message)
                     self.assertEqual('packing.unpack_vectors(packed, mode_sizes)' in message, ww is not None
                                      and not isinstance(ww, type(w for w in ())), message)
 
@@ -571,11 +594,16 @@ class TestRaggedFacesRefuseAUniformObject(unittest.TestCase):
                 with self.subTest(face=face, given=first):
                     with self.assertRaises(TypeError) as caught:
                         function(obj, *rest)
-                    self.assertEqual(
+                    parts = '(tucker_cores, tt_cores); got a tuple of 4' if first == 'x' else \
+                        '(down, up, left, right); got a tuple of 6'
+                    converter = 'ut3_conversions.ut3_to_t3' if first == 'x' else 'ufv_conversions.ut3frame_to_t3frame'
+                    kind = 'point' if first == 'x' else 'frame'
+                    self.assertEqual(        # the parse, and its note: the twin and the converter
                         str(caught.exception),
-                        "%s is the ragged layer's function: its point or frame is tuples of cores (a "
-                        "TuckerTensorTrain's .data, a T3Frame's); got a uniform one (supercores); for a uniform object "
-                        "call %s" % (face, self._twin(face)))
+                        "%s: %s must be a tuple %s\n    A ragged %s's stores are tuples or lists of d cores: for d cores "
+                        "of one shape pass tuple(...) of the store; a uniform %s (supercores) is the uniform layer's: "
+                        "call %s, or convert it whole with %s."
+                        % (face, first, parts, kind, kind, self._twin(face), converter))
 
     def test_each_see_also_names_its_twin(self):
         for module, faces in self.FACES.items():
@@ -725,26 +753,26 @@ class TestTheUniformLayer(unittest.TestCase):
 
     def test_the_frontend_takes_one_array(self):
         np.testing.assert_allclose(self.ux.entries(np.stack(self.idx)), self.X[self.idx], rtol=1e-10)
-        head = (r"^UniformTuckerTensorTrain\.entries: index is one integer array of shape \(d,\)\+W on the uniform "
-                r"layer; got ")
-        for form, index, given in (('a tuple', self.idx, 'a tuple'), ('a list of lists', [m.tolist() for m in self.idx],
-                                                                       'a list'), ('()', (), 'a tuple')):
+        head = (r"^UniformTuckerTensorTrain\.entries: index must be one array whose first axis is the modes \(the "
+                r"uniform form\); got ")
+        for form, index, given in (('a tuple', self.idx, 'a tuple of 3'),
+                                   ('a list of lists', [m.tolist() for m in self.idx], 'a list of 3'),
+                                   ('()', (), 'a tuple of 0'), ('a 0-d array', np.array(3), r'one array of shape \(\)')):
             with self.subTest(form=form):
-                with self.assertRaisesRegex(TypeError, head + given + r" \(ragged\); pack numpy's multi-index"):
+                with self.assertRaisesRegex(TypeError, head + given + r"  \[.*\](\n.*pack_index\(index\)\.)?$"):
                     self.ux.entries(index)
-        with self.assertRaisesRegex(ValueError, "^sampling_variables: the entries kind's index has one row per mode"):
-            self.ux.entries(np.array(3))
 
     def test_a_dtype_that_is_not_an_integer_one_is_refused(self):
         words = r'^sampling_variables: the entries index must be an integer array; got dtype '
+        parsed = r'^%s: index must have a int dtype; got '          # the typed entries' parse
         packed = np.stack(self.idx)
         frame, (Vc_sc, Hc_sc) = ufv_conversions.ut3_orthogonal_representations(self.ux.data)
         for label, index in (('bool', packed > 2), ('float', packed.astype(float))):
             with self.subTest(dtype=label, path='ut3_entries'):
-                with self.assertRaisesRegex(ValueError, words):
+                with self.assertRaisesRegex(ValueError, parsed % 'ut3_entries'):
                     ut3_sampling.ut3_entries(self.ux.data, index)
             with self.subTest(dtype=label, path='utv_entries_transpose'):
-                with self.assertRaisesRegex(ValueError, words):
+                with self.assertRaisesRegex(ValueError, parsed % 'utv_entries_transpose'):
                     utv_sampling.utv_entries_transpose(frame, index, np.ones(7))
             batch = LeastSquaresBatch('entries', (), index, np.zeros(7))
             with self.subTest(dtype=label, path='the oracle, a packed batch'):
@@ -756,7 +784,7 @@ class TestTheUniformLayer(unittest.TestCase):
                                    fitting.LeastSquaresBatch('entries', (), index, np.zeros(7)), self.ux, max_newton=1)
             if jax_available:
                 with self.subTest(dtype=label, path='ut3_entries under jit'):
-                    with self.assertRaisesRegex(ValueError, words):
+                    with self.assertRaisesRegex(ValueError, parsed % 'ut3_entries'):
                         jax.jit(lambda i: ut3_sampling.ut3_entries(self.ux.data, i))(jnp.asarray(index))
 
 
@@ -855,6 +883,15 @@ class TestTheUniformBackend(unittest.TestCase):
         self.assertEqual(message.split(';')[0], words, message)
         if fix is not None:
             self.assertTrue(message.endswith(fix), (fix, message))
+
+    def parsed(self, exception, start, end, call):
+        """``call`` raises ``exception`` from a parse: its message starts with ``start`` and ends with ``end`` (its
+        note, the way out) exactly."""
+        with self.assertRaises(exception) as caught:
+            call()
+        message = str(caught.exception)
+        self.assertTrue(message.startswith(start), (start, message))
+        self.assertTrue(message.endswith(end), (end, message))
 
     def packed_vectors(self, array):
         return ut3.PackedVectors(np.asarray(array), self.SHAPE)
@@ -974,11 +1011,10 @@ class TestTheUniformBackend(unittest.TestCase):
                      lambda: sv.sampling_variables('probe', self.u.data, packed_ww, ('z',),
                                                    held=sv.HeldVariables(xi=self.packed_vectors(np.zeros((3, 7))))))
         c = self.rng.standard_normal(self.W)                                         # an apply c: one array, W
-        self.refused(TypeError, 'sampling_variables: the held JtJp_seed is one array of shape (2,)',
-                     'got a PackedVectors (the held JtJp_seed has no mode axis; a PackedVectors holds a per-mode '
-                     'object)',
-                     lambda: ut3_sampling.ut3_apply_corewise_transpose(self.u.data, packed_ww, self.packed_vectors(
-                         np.zeros((3, 7)))))
+        self.parsed(TypeError, 'ut3_apply_corewise_transpose: c must be one array; got a PackedVectors',
+                    'c has no mode axis: it is one array; a PackedVectors holds a per-mode object.',
+                    lambda: ut3_sampling.ut3_apply_corewise_transpose(self.u.data, packed_ww, self.packed_vectors(
+                        np.zeros((3, 7)))))
         ut3_sampling.ut3_apply_corewise_transpose(self.u.data, packed_ww, c)                     # one array: runs
 
     def test_E8_E9_E10_the_directions_and_Vc(self):
@@ -1165,10 +1201,11 @@ class TestTheUniformBackend(unittest.TestCase):
             packed = packing.pack_index(self.index) if entries_kind else packing.pack_vectors(self.ww, N=7)
             uniform, ragged = (self.u.data, self.x.data) if on == 'point' else (self.uf.data, self.rf.data)
             with self.subTest(twin=name):
-                self.refused(TypeError, "%s is the uniform layer's function: its point or frame is supercores (a "
-                                        "UniformTuckerTensorTrain's .data, a UT3Frame's)" % name,
-                             'got a ragged one (tuples of cores); for a ragged object call ' + twin,
-                             lambda: call(ragged, packed))
+                given = 'data' if name == 'ut3_full_sum' else 'x' if on == 'point' else 'frame'
+                self.parsed(TypeError, '%s: %s must be a tuple (' % (name, given),
+                            "is the ragged layer's: call %s, or convert it whole with %s."
+                            % (twin, 'ut3_conversions.t3_to_ut3' if on == 'point' else
+                               'ufv_conversions.t3frame_to_ut3frame'), lambda: call(ragged, packed))
                 module, function = twin.split('.')
                 self.assertTrue(callable(getattr(modules[module], function)))       # the twin it names exists
                 call(uniform, packed)                                                # the uniform object runs
@@ -1180,13 +1217,12 @@ class TestTheUniformBackend(unittest.TestCase):
             uniform = self.u.data if on == 'point' else self.uf.data
             with self.subTest(twin=name):
                 if 'entries' in name:
-                    self.refused(TypeError, 'sampling_variables: on a uniform frame the entries index is one integer '
-                                            'array, (d,)+W', 'packing.pack_index(index)',
-                                 lambda: call(uniform, self.index))
+                    self.parsed(TypeError, '%s: index must be one array whose first axis is the modes (the uniform '
+                                           'form); got a tuple of 3' % name, 'packing.pack_index(index).',
+                                lambda: call(uniform, self.index))
                 else:
-                    self.refused(TypeError, 'sampling_variables: on a uniform frame the input jets are one packed '
-                                            'array, (d,)+F_in+W+(N,)', 'packing.pack_vectors(ww, N=7)',
-                                 lambda: call(uniform, list(self.ww)))
+                    self.parsed(TypeError, '%s: ww must be one array; got a list of 3' % name,
+                                'packing.pack_vectors(ww, N=7).', lambda: call(uniform, list(self.ww)))
 
     def test_the_twins_give_the_ragged_values_on_packed_input(self):
         """What a 2026.5.0 caller meets with packed input: the numbers of the ragged twin (probe packed out)."""
@@ -1257,12 +1293,11 @@ class TestTheUniformBackend(unittest.TestCase):
         ww = ut3.PackedVectors.pack(self.ww, N=7)
         c_ragged = [self.rng.standard_normal(self.W + (n,)) for n in self.SHAPE]
         c = ut3.PackedVectors.pack(c_ragged, N=7)
-        end = 'got a PackedVectors (its .array is the packed array)'
-        self.refused(TypeError, 'sampling_variables: on a uniform frame the input jets are one packed array, '
-                                '(d,)+F_in+W+(N,)', end, lambda: ut3_sampling.ut3_probe(self.u.data, ww))
-        self.refused(TypeError, 'sampling_variables: on a uniform frame the held JtJp_seed is one packed array, '
-                                '(d,)+F+W+[K]+C+(N,)', end,
-                     lambda: ut3_sampling.ut3_probe_corewise_transpose(self.u.data, ww.array, c))
+        end = 'A PackedVectors holds the packed array as its .array (and unpacks itself: .unpack()).'
+        self.parsed(TypeError, 'ut3_probe: ww must be one array; got a PackedVectors', end,
+                    lambda: ut3_sampling.ut3_probe(self.u.data, ww))
+        self.parsed(TypeError, 'ut3_probe_corewise_transpose: c must be one array; got a PackedVectors', end,
+                    lambda: ut3_sampling.ut3_probe_corewise_transpose(self.u.data, ww.array, c))
         self.assert_probe_close(ut3_sampling.ut3_probe(self.u.data, ww.array), probing.t3_probe(self.x.data, self.ww))
         got = ut3_sampling.ut3_probe_corewise_transpose(self.u.data, ww.array, c.array)
         want = probing.t3_probe_corewise_transpose(self.x.data, self.ww, c_ragged)
@@ -1378,6 +1413,13 @@ class TestTheUniformBackend(unittest.TestCase):
         for label, frame, centers, uniform, words, fix in rows:
             for reader, call in self.store_readers(frame, centers, uniform):
                 with self.subTest(row=label, reader=reader):
+                    if reader == 'the twin':           # its parse: the store named, the converter in its note
+                        twin = {(True, 6): 'utv_probe', (True, 4): 'ut3_probe', (False, 4): 'tv_probe',
+                                (False, 2): 't3_probe'}[uniform, len(frame)]
+                        self.parsed(TypeError, '%s: %s.' % (twin, 'frame' if len(frame) in (4, 6) and not (
+                            uniform and len(frame) == 4) else 'x'),
+                                    'convert it whole with %s.' % words.rsplit(' ', 1)[1], call)
+                        continue
                     with self.assertRaises(TypeError) as caught:
                         call()
                     self.assertEqual(str(caught.exception), words)
@@ -1436,15 +1478,17 @@ class TestTheUniformBackend(unittest.TestCase):
         c_apply_K, c_entries_K = self.rng.standard_normal(self.W + (2,)), self.rng.standard_normal((6, 2))
         cd, rcd = self.ud.data[:2], tuple(tuple(cores) for cores in self.direction.data)
         u, uf, uv, rv = self.u.data, self.uf.data, self.uv.coordinates, tuple(tuple(cores) for cores in self.rv)
-        E5 = 'sampling_variables: on a uniform frame the held %s is one packed array, (d,)+F+W+[K]+C+(N,)'
-        E6 = r'^sampling_variables: the held %s is one array of shape \([0-9, ]*\); got a tuple of length 1$'
-        E8 = 'sampling_variables: on a uniform frame the direction V is one supercore, (d,)+K+C+(nU,N)'
-        E9 = 'sampling_variables: on a uniform frame the direction D_dot is one supercore, (d,)+K+C+(nD,N)'
-        rows = (   # twin, argument, the call, the words (E6: a pattern of the whole message)
+        E5 = ('%s: c must be one array; got a list of 3', 'pack it once with packing.pack_vectors(c, N=7).')
+        E6 = ('%s: c must be one array; got a tuple of 1  [shape=', ']')       # no way out: the pattern ends it
+        E8 = ('%s: coordinates.V must be one array; got a tuple of 3', "converts ragged coordinates at this frame's "
+                                                                          'widths.')
+        E9 = ('%s: core_directions.dB must be one array; got a tuple of 3', "converts a ragged one at this point's "
+                                                                              'widths.')
+        rows = (   # twin, argument, the call, the start and the end of the parse's refusal
             ('ut3_probe_corewise_transpose', 'c', lambda: ut3_sampling.ut3_probe_corewise_transpose(u, ww, c_probe),
-             E5 % 'JtJp_seed'),
+             E5),
             ('ut3_probe_corewise_hessian', 'c', lambda: ut3_sampling.ut3_probe_corewise_hessian(
-                u, ww, c_probe, cd), E5 % 'w_tilde'),
+                u, ww, c_probe, cd), E5),
             ('ut3_probe_corewise_hessian', 'core_directions', lambda: ut3_sampling.ut3_probe_corewise_hessian(
                 u, ww, packing.pack_vectors(c_probe, N=7), rcd), E9),
             ('ut3_probe_corewise_tangent', 'core_directions',
@@ -1454,34 +1498,28 @@ class TestTheUniformBackend(unittest.TestCase):
             ('ut3_entries_corewise_tangent', 'core_directions',
              lambda: ut3_sampling.ut3_entries_corewise_tangent(u, index, rcd), E9),
             ('ut3_apply_corewise_transpose', 'c',
-             lambda: ut3_sampling.ut3_apply_corewise_transpose(u, ww, (c_apply,)), E6 % 'JtJp_seed'),
+             lambda: ut3_sampling.ut3_apply_corewise_transpose(u, ww, (c_apply,)), E6),
             ('ut3_entries_corewise_transpose', 'c',
-             lambda: ut3_sampling.ut3_entries_corewise_transpose(u, index, (c_entries,)), E6 % 'JtJp_seed'),
+             lambda: ut3_sampling.ut3_entries_corewise_transpose(u, index, (c_entries,)), E6),
             ('ut3_apply_corewise_hessian', 'c',
-             lambda: ut3_sampling.ut3_apply_corewise_hessian(u, ww, (c_apply,), cd), E6 % 'w_tilde'),
+             lambda: ut3_sampling.ut3_apply_corewise_hessian(u, ww, (c_apply,), cd), E6),
             ('ut3_apply_corewise_hessian', 'core_directions',
              lambda: ut3_sampling.ut3_apply_corewise_hessian(u, ww, c_apply, rcd), E9),
             ('ut3_entries_corewise_hessian', 'c',
-             lambda: ut3_sampling.ut3_entries_corewise_hessian(u, index, (c_entries,), cd), E6 % 'w_tilde'),
+             lambda: ut3_sampling.ut3_entries_corewise_hessian(u, index, (c_entries,), cd), E6),
             ('ut3_entries_corewise_hessian', 'core_directions',
              lambda: ut3_sampling.ut3_entries_corewise_hessian(u, index, c_entries, rcd), E9),
             ('utv_probe', 'coordinates', lambda: utv_sampling.utv_probe(uf, rv, ww), E8),
             ('utv_apply', 'coordinates', lambda: utv_sampling.utv_apply(uf, rv, ww), E8),
             ('utv_entries', 'coordinates', lambda: utv_sampling.utv_entries(uf, rv, index), E8),
-            ('utv_probe_transpose', 'c', lambda: utv_sampling.utv_probe_transpose(uf, ww, c_probe_K),
-             E5 % 'JtJp_seed'),
-            ('utv_apply_transpose', 'c', lambda: utv_sampling.utv_apply_transpose(uf, ww, (c_apply_K,)),
-             E6 % 'JtJp_seed'),
+            ('utv_probe_transpose', 'c', lambda: utv_sampling.utv_probe_transpose(uf, ww, c_probe_K), E5),
+            ('utv_apply_transpose', 'c', lambda: utv_sampling.utv_apply_transpose(uf, ww, (c_apply_K,)), E6),
             ('utv_entries_transpose', 'c',
-             lambda: utv_sampling.utv_entries_transpose(uf, index, (c_entries_K,)), E6 % 'JtJp_seed'),
+             lambda: utv_sampling.utv_entries_transpose(uf, index, (c_entries_K,)), E6),
         )
-        for twin, argument, call, words in rows:
+        for twin, argument, call, (start, end) in rows:
             with self.subTest(twin=twin, argument=argument):
-                if words.startswith('^'):
-                    with self.assertRaisesRegex(TypeError, words):
-                        call()
-                else:
-                    self.refused(TypeError, words, None, call)
+                self.parsed(TypeError, start % twin, end, call)
         # the packed forms, run: the probe Hessian's c and directions, the coordinates of a tangent
         ut3_sampling.ut3_probe_corewise_hessian(u, ww, packing.pack_vectors(c_probe, N=7), cd)
         utv_sampling.utv_probe(uf, uv, ww)
@@ -1578,6 +1616,7 @@ class TestASampleMemberThatIsNotAnArray(unittest.TestCase):
     still be lists (K3); a traced sample runs under ``jax.jit``."""
 
     SHAPE = (4, 5, 3)
+    PARSING = ('t3_probe', 't3_apply', 'tv_probe')     # the typed entries parse their arguments first
 
     def setUp(self):
         np.random.seed(0)
@@ -1613,8 +1652,12 @@ class TestASampleMemberThatIsNotAnArray(unittest.TestCase):
                 with self.subTest(call=label, member=kind):
                     with self.assertRaises(TypeError) as caught:
                         call(sample)
-                    self.assertEqual(str(caught.exception), 'sampling_variables: every input is one array (numpy or '
-                                     'jax); w[1] is a %s' % type(sample[1]).__name__)
+                    if label in self.PARSING:       # the function's parse, before the engine
+                        self.assertTrue(str(caught.exception).startswith('%s: ww[1] must be one array; got ' % label),
+                                        str(caught.exception))
+                    else:
+                        self.assertEqual(str(caught.exception), 'sampling_variables: every input is one array (numpy '
+                                         'or jax); w[1] is a %s' % type(sample[1]).__name__)
                     if kind in ('a list', 'a tuple'):                     # the fix: the member as an array
                         got = call([sample[0], np.asarray(sample[1]), sample[2]])
                         self.assertTrue(all(np.array_equal(a, b) for a, b in zip(_leaves(got), _leaves(want))))
@@ -1630,7 +1673,13 @@ class TestASampleMemberThatIsNotAnArray(unittest.TestCase):
                 with self.subTest(call=label, member=given):
                     with self.assertRaises(ValueError) as caught:
                         call(sample)
-                    self.assertEqual(str(caught.exception), expected)
+                    if label in self.PARSING:       # the function's parse: the member's number of axes
+                        mode = 0 if given.endswith('mode 0') else 1
+                        self.assertTrue(str(caught.exception).startswith('%s: ww[%d] has shape (): 0 axes, where its '
+                                                                         'pattern needs ' % (label, mode)),
+                                        str(caught.exception))
+                    else:
+                        self.assertEqual(str(caught.exception), expected)
         jets_ = [self.rng.standard_normal((2, 6, n)) for n in self.SHAPE]           # a jet shape (1,): F_in = (2,)
         y = [self.rng.standard_normal((2, 6, n)) for n in self.SHAPE]
         batch = LeastSquaresBatch('probe', (1,), (jets_[0], 3.0, jets_[2]), tuple(y))

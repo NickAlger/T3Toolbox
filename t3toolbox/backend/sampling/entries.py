@@ -31,13 +31,15 @@ a value's own axes, the right one after. A transpose's ``c`` carries them, and i
 transposes take neither: they take no tensor and no frame; they are adjoints on the dense space, where there is no
 chain to close.
 """
-import numbers
-import typing as typ
+from typing import Annotated, Literal, Sequence, Tuple, Union
 
 import t3toolbox.backend.sampling.apply as apply
+import t3toolbox.backend.sampling.jets as jets
 import t3toolbox.backend.sampling.packing as packing
+import t3toolbox.backend.sampling.probing as probing
 import t3toolbox.backend.sampling.sampling_variables as sampling_variables
 from t3toolbox.backend.base.common import *
+from t3toolbox.backend.base.type_patterns import Spec, match_types
 
 __all__ = [
     't3_entries',
@@ -53,16 +55,21 @@ __all__ = [
 
 
 def t3_entries(
-        x:                 typ.Tuple,                    # the point: X, (tucker_cores, tt_cores), elm_shapes
-                                                         #   C+(nDi,Ni), C+(ri,nDi,r(i+1))
-        index:             typ.Sequence[typ.Union[       # index^d: the grid points, len=d, elm_shape=W, an integer
-                               NDArray,                  #   dtype (not bool), one W exactly (not broadcast); a member
-                               numbers.Integral,         #   is an array, an integer or a (nested) list of integers
-                               typ.Sequence]],
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', space='X', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     space='X', len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],
+        index: Annotated[
+            Sequence[Union[NDArray, int, Sequence]], Spec(space='index^d', tags='int', len='d', elm_shape='W')
+        ],  # one W exactly (not broadcast); a member an integer array, an integer or a nested list of integers
 
-        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
-        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-) -> NDArray:                               # z: ℝ, shape=W+C+[(r0,)]+[(rd,)]
+        left_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+        ] = 'ones',
+        right_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+        ] = 'ones',
+) -> Annotated[NDArray, Spec(name='z', space='Y*', shape='W+C+[(r[0],)]+[(r[d],)]')]:
     '''The entries of a Tucker tensor train at the grid points ``index``.
 
     One call of :py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables` wanting ``z`` on the point ``x``
@@ -92,25 +99,27 @@ def t3_entries(
     >>> entries.t3_entries(x, rows)                                            # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
         ...
-    TypeError: sampling_variables: on a ragged frame the entries index is a tuple or a list of d integer arrays, ...
+    TypeError: t3_entries: index must be a tuple or a list (one member per mode); got one array of shape (3, 3). ...
     >>> print(np.array_equal(entries.t3_entries(x, tuple(rows)), z))
     True
     '''
-    sampling_variables._require_layout(x, 'ragged', 't3_entries', 'ut3_sampling.ut3_entries')
+    match_types(t3_entries, locals(), notes=probing._notes('ragged', 'ut3_sampling.ut3_entries', x=x, index=index))
     (z,) = sampling_variables.sampling_variables('entries', x, index, ('z',),
                                                  left_boundary=left_boundary, right_boundary=right_boundary)
     return z
 
 
 def t3_entries_ambient_transpose(
-        index:              typ.Sequence[typ.Union[  # index^d: len=d, elm_shape=W, an integer dtype (not bool), one W
-                                NDArray,             #   exactly (not broadcast); a member is an array, an integer or a
-                                numbers.Integral,    #   (nested) list of integers
-                                typ.Sequence]],
-        shape:              typ.Sequence[int],       # ambient dims (N0,...,N(d-1)) -- to size the one-hots
-        c:                  NDArray,                 # ℝ, shape=W+C
-        sum_over_samples:   bool = False,            # True: W becomes the CP rank (scatter-adds collisions)
-) -> typ.Sequence[NDArray]:  # canonical (CP) factors: E*, len=d, ith elm_shape=stack_shape+(R, Ni)
+        index: Annotated[
+            Sequence[Union[NDArray, int, Sequence]], Spec(space='index^d', tags='int', len='d', elm_shape='W')
+        ],  # one W exactly (not broadcast); a member an integer array, an integer or a nested list of integers
+        shape:  Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],  # sizes the one-hot vectors
+        c:      Annotated[NDArray, Spec(space='Y', shape='W+C')],
+
+        sum_over_samples: bool = False,  # True: W becomes the CP rank (scatter-adds collisions)
+) -> Annotated[
+    Tuple[NDArray, ...], Spec(name='CP factors', space='E*', len='d', elm_shape='[W if not sum_over_samples]+C+(R, N[i])')
+]:  # R = 1; with sum_over_samples, the number of samples
     '''Ambient transpose of :py:func:`t3_entries`: scatter ``c`` at ``index`` into CP factors.
 
     The ``entries`` counterpart of :py:func:`t3_apply_ambient_transpose` -- identical with the apply vectors replaced by
@@ -143,14 +152,10 @@ def t3_entries_ambient_transpose(
     >>> print(float(T[3, 5, 7]), float(T[0, 1, 2]), float(np.abs(T).sum()))   # c scattered at the index, zero elsewhere
     2.0 -1.0 3.0
     '''
-    if packing._form(index) != 'ragged':                # the container, the count, the members (read once)
-        raise TypeError("t3_entries_ambient_transpose: the index is a tuple or a list of d integer arrays, each of "
-                        "shape W (numpy's multi-index); for one array of shape (d,)+W, pass tuple(index); got %s"
-                        % packing._given(index))
-    if len(index) != len(shape):
-        raise ValueError('t3_entries_ambient_transpose: the index has one member per mode, len(shape) = %d; got %d'
-                         % (len(shape), len(index)))
-    index = packing._require_index_members(index, 't3_entries_ambient_transpose: ')
+    s = match_types(t3_entries_ambient_transpose, locals(), notes=probing._notes('ragged', None, index=index))
+    jets._require_modes(s['d'], 't3_entries_ambient_transpose', 'index')
+    index = tuple(packing._index_member(member, 't3_entries_ambient_transpose: index[%d]' % i)
+                  for i, member in enumerate(index))
     use_jax = tree_contains_jax((c, index))
     xnp, _, _ = get_backend(False, use_jax)
     # one-hot CP factors e_{index_i}, elm_shape = W + (Ni,). eye(N)[index] follows numpy index semantics
@@ -161,16 +166,27 @@ def t3_entries_ambient_transpose(
 
 
 def tv_entries(
-        frame:             typ.Tuple,                    # the base point: (D, U, L, R)
-        coordinates:       typ.Tuple,                    # X, (V, H), elm_shapes K+C+(nUi,Ni), K+C+(rLi,nDi,rR(i+1))
-        index:             typ.Sequence[typ.Union[       # index^d: the grid points, len=d, elm_shape=W, an integer
-                               NDArray,                  #   dtype (not bool), one W exactly (not broadcast); a member
-                               numbers.Integral,         #   is an array, an integer or a (nested) list of integers
-                               typ.Sequence]],
+        frame: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+        ],
+        coordinates: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+        ],
+        index: Annotated[
+            Sequence[Union[NDArray, int, Sequence]], Spec(space='index^d', tags='int', len='d', elm_shape='W')
+        ],  # one W exactly (not broadcast); a member an integer array, an integer or a nested list of integers
 
-        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
-        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-) -> NDArray:                               # Jp: ℝ, shape=W+K+C+[(r0,)]+[(rd,)]
+        left_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],) | W+C+(rL[0],)')]
+        ] = 'ones',
+        right_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],) | W+C+(rR[d],)')]
+        ] = 'ones',
+) -> Annotated[NDArray, Spec(name='Jp', space='Y*', shape='W+K+C+[(rL[0],)]+[(rR[d],)]')]:
     '''The entries of a tangent vector: ``J p``, the derivative along the direction ``coordinates`` at ``frame``.
 
     One call of :py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables` wanting ``Jp``.
@@ -193,26 +209,42 @@ def tv_entries(
     >>> print(Jp.shape)
     (3,)
     '''
-    sampling_variables._require_layout(frame, 'ragged', 'tv_entries', 'utv_sampling.utv_entries')
+    match_types(tv_entries, locals(),
+                notes=probing._notes('ragged', 'utv_sampling.utv_entries', frame=frame, coordinates=coordinates,
+                                     index=index))
     (Jp,) = sampling_variables.sampling_variables('entries', frame, index, ('Jp',), coordinates=coordinates,
                                                   left_boundary=left_boundary, right_boundary=right_boundary)
     return Jp
 
 
 def tv_entries_transpose(
-        frame:             typ.Tuple,                    # the base point: (D, U, L, R)
-        index:             typ.Sequence[typ.Union[       # index^d: the grid points, len=d, elm_shape=W, an integer
-                               NDArray,                  #   dtype (not bool), one W exactly (not broadcast); a member
-                               numbers.Integral,         #   is an array, an integer or a (nested) list of integers
-                               typ.Sequence]],
-        c:                 NDArray,                      # ℝ, shape=W+[K]+C+[(r0,)]+[(rd,)]
-        sum_over_samples:  bool = True,                  # False: W joins the stack, W+K+C
+        frame: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+        ],
+        index: Annotated[
+            Sequence[Union[NDArray, int, Sequence]], Spec(space='index^d', tags='int', len='d', elm_shape='W')
+        ],  # one W exactly (not broadcast); a member an integer array, an integer or a nested list of integers
+        c: Annotated[NDArray, Spec(space='Y', shape='W+K+C+[(rL[0],)]+[(rR[d],)]')],
 
-        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
-        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-) -> typ.Tuple[
-        typ.Tuple[NDArray, ...],                         # V blocks: X*, len=d, elm_shape=[W]+[K]+C+(nUi,Ni)
-        typ.Tuple[NDArray, ...],                         # H blocks: X*, len=d, elm_shape=[W]+[K]+C+(rLi,nDi,rR(i+1))
+        sum_over_samples: bool = True,  # False: W joins the blocks' stack
+
+        left_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],) | W+C+(rL[0],)')]
+        ] = 'ones',
+        right_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],) | W+C+(rR[d],)')]
+        ] = 'ones',
+) -> Tuple[
+    Annotated[
+        Tuple[NDArray, ...], Spec(name='V', space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(nU[i], N[i])')
+    ],
+    Annotated[
+        Tuple[NDArray, ...],
+        Spec(name='H', space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(rL[i], nD[i], rR[i+1])')
+    ],
 ]:
     '''The transpose of :py:func:`tv_entries`: ``J^T`` applied to ``c``, a tangent's blocks at ``frame``.
 
@@ -248,7 +280,8 @@ def tv_entries_transpose(
     >>> print(bool(np.isclose(pair((V, H), coordinates), float(np.sum(Jp * Jp)))))      # <p, J^T J p> = |J p|^2
     True
     '''
-    sampling_variables._require_layout(frame, 'ragged', 'tv_entries_transpose', 'utv_sampling.utv_entries_transpose')
+    match_types(tv_entries_transpose, locals(),
+                notes=probing._notes('ragged', 'utv_sampling.utv_entries_transpose', frame=frame, index=index))
     held = sampling_variables.HeldVariables(JtJp_seed=c)     # no jet axes: c is its own flip
     (blocks,) = sampling_variables.sampling_variables('entries', frame, index, ('JtJp',), held=held,
                                                        sum_over_samples=sum_over_samples,
@@ -257,16 +290,25 @@ def tv_entries_transpose(
 
 
 def t3_entries_corewise_tangent(
-        x:                 typ.Tuple,                    # the point: X, (B, G), whose cores the directions vary
-        index:             typ.Sequence[typ.Union[       # index^d: the grid points, len=d, elm_shape=W, an integer
-                               NDArray,                  #   dtype (not bool), one W exactly (not broadcast); a member
-                               numbers.Integral,         #   is an array, an integer or a (nested) list of integers
-                               typ.Sequence]],
-        core_directions:   typ.Tuple,                    # X, (B_dot, G_dot), the shapes of B, G with K+C
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', space='X', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     space='X', len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],
+        index: Annotated[
+            Sequence[Union[NDArray, int, Sequence]], Spec(space='index^d', tags='int', len='d', elm_shape='W')
+        ],  # one W exactly (not broadcast); a member an integer array, an integer or a nested list of integers
+        core_directions: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='dB', space='X', len='d', elm_shape='K+C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='dG', space='X', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
+        ],
 
-        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
-        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-) -> NDArray:                               # J x_dot: ℝ, shape=W+K+C+[(r0,)]+[(rd,)]
+        left_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+        ] = 'ones',
+        right_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+        ] = 'ones',
+) -> Annotated[NDArray, Spec(name='J x_dot', space='Y*', shape='W+K+C+[(r[0],)]+[(r[d],)]')]:
     '''The corewise forward derivative: ``J x_dot``, the derivative of ``z(x)`` (:py:func:`t3_entries`) along
     ``core_directions = (B_dot, G_dot)``, of the type of ``z`` with the stack of directions ``K`` after ``W``.
 
@@ -301,8 +343,9 @@ def t3_entries_corewise_tangent(
     >>> print(np.allclose(Jx, 6 * z))                                     # Euler: J x = 2d z
     True
     '''
-    sampling_variables._require_layout(x, 'ragged', 't3_entries_corewise_tangent',
-                                       'ut3_sampling.ut3_entries_corewise_tangent')
+    match_types(t3_entries_corewise_tangent, locals(),
+                notes=probing._notes('ragged', 'ut3_sampling.ut3_entries_corewise_tangent', x=x,
+                                     core_directions=core_directions, index=index))
     (Jp,) = sampling_variables.sampling_variables('entries', x, index, ('Jp',),
                                                    core_directions=core_directions,
                                                    left_boundary=left_boundary, right_boundary=right_boundary)
@@ -310,20 +353,31 @@ def t3_entries_corewise_tangent(
 
 
 def t3_entries_corewise_transpose(
-        x:                 typ.Tuple,                    # the point: X, (tucker_cores, tt_cores)
-        index:             typ.Sequence[typ.Union[       # index^d: the grid points, len=d, elm_shape=W, an integer
-                               NDArray,                  #   dtype (not bool), one W exactly (not broadcast); a member
-                               numbers.Integral,         #   is an array, an integer or a (nested) list of integers
-                               typ.Sequence]],
-        c:                 NDArray,                      # ℝ, shape=W+[K]+C+[(r0,)]+[(rd,)]
-        sum_over_samples:  bool = True,                  # False: W joins the stack, W+K+C
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', space='X', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     space='X', len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],
+        index: Annotated[
+            Sequence[Union[NDArray, int, Sequence]], Spec(space='index^d', tags='int', len='d', elm_shape='W')
+        ],  # one W exactly (not broadcast); a member an integer array, an integer or a nested list of integers
+        c: Annotated[NDArray, Spec(space='Y', shape='W+K+C+[(r[0],)]+[(r[d],)]')],
 
-        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
-        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-) -> typ.Tuple[
-        typ.Tuple[NDArray, ...],                         # Tucker-core blocks: X*, len=d, elm_shape=[W]+[K]+C+(nDi,Ni)
-        typ.Tuple[NDArray, ...],                         # TT-core blocks:     X*, len=d,
-                                                         #   elm_shape=[W]+[K]+C+(ri,nDi,r(i+1))
+        sum_over_samples: bool = True,  # False: W joins the blocks' stack
+
+        left_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+        ] = 'ones',
+        right_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+        ] = 'ones',
+) -> Tuple[
+    Annotated[
+        Tuple[NDArray, ...], Spec(name='dB', space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(n[i], N[i])')
+    ],
+    Annotated[
+        Tuple[NDArray, ...],
+        Spec(name='dG', space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(r[i], n[i], r[i+1])')
+    ],
 ]:
     '''The corewise transpose: ``J^T`` applied to ``c`` in the cores of the point ``x``, the gradient of
     ``phi_c(x) = <c, z(x)>`` (the pairing of ``Y`` with ``Y*``, slot by slot: no metric).
@@ -358,8 +412,8 @@ def t3_entries_corewise_transpose(
     >>> print([b.shape for b in B], [g.shape for g in G])
     [(2, 4), (3, 5), (2, 6)] [(1, 2, 2), (2, 3, 2), (2, 2, 1)]
     '''
-    sampling_variables._require_layout(x, 'ragged', 't3_entries_corewise_transpose',
-                                       'ut3_sampling.ut3_entries_corewise_transpose')
+    match_types(t3_entries_corewise_transpose, locals(),
+                notes=probing._notes('ragged', 'ut3_sampling.ut3_entries_corewise_transpose', x=x, index=index))
     held = sampling_variables.HeldVariables(JtJp_seed=c)     # no jet axes: c is its own flip
     (blocks,) = sampling_variables.sampling_variables('entries', x, index, ('JtJp',), held=held,
                                                        sum_over_samples=sum_over_samples,
@@ -368,20 +422,35 @@ def t3_entries_corewise_transpose(
 
 
 def t3_entries_corewise_hessian(
-        x:                 typ.Tuple,                    # the point: X, (B, G), whose cores the directions vary
-        index:             typ.Sequence[typ.Union[       # index^d: the grid points, len=d, elm_shape=W, an integer
-                               NDArray,                  #   dtype (not bool), one W exactly (not broadcast); a member
-                               numbers.Integral,         #   is an array, an integer or a (nested) list of integers
-                               typ.Sequence]],
-        c:                 NDArray,                      # ℝ, shape=W+C+[(r0,)]+[(rd,)]
-        core_directions:   typ.Tuple,                    # X, (B_dot, G_dot), the shapes of B, G with K+C
-        sum_over_samples:  bool = True,                  # False: W joins the stack, W+K+C
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', space='X', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     space='X', len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],
+        index: Annotated[
+            Sequence[Union[NDArray, int, Sequence]], Spec(space='index^d', tags='int', len='d', elm_shape='W')
+        ],  # one W exactly (not broadcast); a member an integer array, an integer or a nested list of integers
+        c: Annotated[NDArray, Spec(space='Y', shape='W+C+[(r[0],)]+[(r[d],)]')],
+        core_directions: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='dB', space='X', len='d', elm_shape='K+C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='dG', space='X', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
+        ],
 
-        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
-        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-) -> typ.Tuple[
-        typ.Tuple[NDArray, ...],                         # Tucker block: X*, len=d, elm_shape=[W]+K+C+(nDi,Ni)
-        typ.Tuple[NDArray, ...],                         # TT block:     X*, len=d, elm_shape=[W]+K+C+(ri,nDi,r(i+1))
+        sum_over_samples: bool = True,  # False: W joins the blocks' stack
+
+        left_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
+        ] = 'ones',
+        right_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
+        ] = 'ones',
+) -> Tuple[
+    Annotated[
+        Tuple[NDArray, ...], Spec(name='dB', space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(n[i], N[i])')
+    ],
+    Annotated[
+        Tuple[NDArray, ...],
+        Spec(name='dG', space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(r[i], n[i], r[i+1])')
+    ],
 ]:
     '''The corewise Hessian: the second derivative of ``phi_c(x) = <c, z(x)>`` in the cores, applied to
     ``core_directions`` (the derivative of :py:func:`t3_entries_corewise_transpose` along them). It is the Hessian of
@@ -418,8 +487,9 @@ def t3_entries_corewise_hessian(
     >>> print([b.shape for b in KB], [g.shape for g in KG])
     [(2, 4), (3, 5), (2, 6)] [(1, 2, 2), (2, 3, 2), (2, 2, 1)]
     '''
-    sampling_variables._require_layout(x, 'ragged', 't3_entries_corewise_hessian',
-                                       'ut3_sampling.ut3_entries_corewise_hessian')
+    match_types(t3_entries_corewise_hessian, locals(),
+                notes=probing._notes('ragged', 'ut3_sampling.ut3_entries_corewise_hessian', x=x,
+                                     core_directions=core_directions, index=index))
     held = sampling_variables.HeldVariables(w_tilde=c)       # no jet axes: c is its own flip
     (blocks,) = sampling_variables.sampling_variables('entries', x, index, ('Kp',), held=held,
                                                        core_directions=core_directions,
@@ -433,12 +503,11 @@ def t3_entries_corewise_hessian(
 ##########################################
 
 def dense_entries(
-        T:      NDArray,                 # E, shape=C+(N0,...,N(d-1))
-        index:  typ.Sequence[typ.Union[  # index^d: len=d, elm_shape=W, an integer dtype (not bool), one W exactly (not
-                    NDArray,             #   broadcast); a member is an array, an integer or a (nested) list of integers
-                    numbers.Integral,
-                    typ.Sequence]],
-) -> NDArray:                            # z: ℝ, shape=W+C
+        T: Annotated[NDArray, Spec(space='E', shape='C+(N[0],...,N[d-1])')],
+        index: Annotated[
+            Sequence[Union[NDArray, int, Sequence]], Spec(space='index^d', tags='int', len='d', elm_shape='W')
+        ],  # one W exactly (not broadcast); a member an integer array, an integer or a nested list of integers
+) -> Annotated[NDArray, Spec(name='z', space='Y*', shape='W+C')]:
     """Entries of a dense tensor: ``T[index]``, numpy's multi-index, one number per sample.
 
     The dense ground truth of ``entries``. The tensor is indexed, with no arithmetic: an entry comes back as it is
@@ -459,7 +528,7 @@ def dense_entries(
         The tensor. shape=C+(N0,...,N(d-1)); ``d`` is the length of ``index``, and the axes before the last ``d`` are
         the stack ``C``. With fewer members than ``T`` has modes, the leading modes are read as a stack, and
         ``dense_entries(x.to_dense(), idx)`` differs from ``x.entries(idx)``, which requires ``d`` members.
-    index: typ.Sequence[NDArray]
+    index: Sequence[NDArray]
         The grid points, numpy's multi-index: ``d`` integer arrays of one shape ``W``. len=d, elm_shape=W
 
     Returns
@@ -515,7 +584,7 @@ def dense_entries(
     >>> t3e.dense_entries(T, ([3, 0], [1], [0, 11]))      # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
         ...
-    ValueError: dense_entries: index[1] has shape (1,), where index[0] has (2,): ...
+    ValueError: dense_entries: index[1] and index[0] disagree on W. ...
 
     Off the grid, along ``e_index + s pp``: the apply at the one-hot vectors moved in the direction ``pp``. Slot 0
     is the entry; slot 1 the sum over the modes of ``pp`` contracted into that mode, at the grid point in the
@@ -540,18 +609,12 @@ def dense_entries(
     >>> print(bool(np.allclose(z[1], slope)))
     True
     """
-    if packing._form(index) != 'ragged':                # the container, the count, the members (read once)
-        raise TypeError("dense_entries: the index is a tuple or a list of d integer arrays, each of shape W (numpy's "
-                        'multi-index); for one array of shape (d,)+W, pass tuple(index); got %s'
-                        % packing._given(index))
+    s = match_types(dense_entries, locals(), notes=probing._notes('ragged', None, index=index))
+    jets._require_modes(s['d'], 'dense_entries', 'index')
     xnp, _, _ = get_backend(True, tree_contains_jax((T, index)))
     T = xnp.asarray(T)
-    d = len(index)
-    if d == 0 or d > T.ndim:                            # the axes before the last d are the stack C
-        raise ValueError('dense_entries: the index has one member per mode, 1 <= d <= T.ndim = %d; got %d'
-                         % (T.ndim, d))
-    index = packing._require_index_members(index, 'dense_entries: ')
-    n_C, n_W = T.ndim - d, index[0].ndim
+    index = tuple(packing._index_member(member, 'dense_entries: index[%d]' % i) for i, member in enumerate(index))
+    n_C, n_W = len(s['C']), len(s['W'])
     z_CW = T[(Ellipsis,) + index]                                               # numpy's multi-index: no arithmetic
     return xnp.moveaxis(z_CW, tuple(range(n_C, n_C + n_W)), tuple(range(n_W)))  # C + W -> W + C
 

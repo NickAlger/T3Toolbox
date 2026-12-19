@@ -27,6 +27,28 @@ All notable changes to T3Toolbox are documented here. The format follows
   (`prepare_probe_derivative_data`); a sample and its data with different numbers of modes or widths in the
   rescalings; a scale with more than one axis. `unpack_index` of a 0-d array is a `TypeError` (it was a
   `ValueError`).
+- **The typed sampling functions and the frontend's sampling methods parse their arguments**: `t3_probe`, `tv_probe`
+  and their transposes, tangents and Hessians, `dense_probe`, and the same of the apply and entries kinds
+  (`backend/sampling/probing.py`, `apply.py`, `entries.py`), their uniform twins (`ut3_sampling.py`,
+  `utv_sampling.py`), and the `probe*`, `apply*`, `entries*` methods of `TuckerTensorTrain`,
+  `UniformTuckerTensorTrain`, `T3Frame`, `T3Tangent`, `UT3Frame` and `UT3Tangent`. A refusal starts with the
+  function or the method the user called (`TuckerTensorTrain.probe: ww[2] and self.tucker_cores[2] disagree on
+  N[2].`), where it started with `check_vectors`, `check_index` or `sampling_variables`; a note under it keeps what
+  the old message told the user to do (call the twin of the other layer, convert a point or a frame whole, pass
+  `tuple(index)`, unpack or pack the sample with the widths named, `PackedVectors.pack(ww, N=...)`). The order of
+  the checks follows the parse: the jet shape is read first (it gives the jet axes), then the objects of a class
+  (a uniform Hessian refuses malformed directions before an apply or entries `c` of the wrong form), then the
+  arrays. Some refusals change their exception: a boundary string other than `'ones'` is a `TypeError` (it was a
+  `ValueError`), as is a 0-d array given as a uniform index. Newly refused, each a mistake: an ambient transpose
+  given input vectors or a `c` whose sample stacks differ by mode, or of another number of modes, where they were
+  broadcast or truncated by `zip`; a `c` or a dense tensor given as a Python list of numbers where one array is due
+  (`t3_apply_ambient_transpose`, `t3_entries_ambient_transpose`, `dense_entries`), as everywhere else the parser
+  reads an array. The spaces of an entries measurement and of its `c` are written `Y*` and `Y` (they were `ℝ`).
+- **The two examples `fit_hilbert_from_apply_derivatives.py` and its `_flat` twin pass the residual through the
+  data metric** before the transpose (`apply_data_metric` with the Taylor block weight `t!/s_t` of the fit), where
+  they passed the residual itself, an element of `Y*` where one of `Y` is due. The gradient is the same up to
+  rounding (5e-16 relative); MC-SGD's stopping rule amplifies that rounding, so the printed tables change from the
+  third rank level on.
 - **`match_types` reads a nested list of integers as numpy reads it**, under the tag `int`, where one array is due
   (an entries index's members): its shape from its lengths, its dtype from its leaves, refused if ragged; a
   traced leaf is read by its shape. And `match_types(..., first=(...))` reads the named arguments before the

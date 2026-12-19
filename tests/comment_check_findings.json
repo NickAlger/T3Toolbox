@@ -93,9 +93,6 @@
   "t3toolbox.backend.algebra.utv_operations:utv_squash_tails": "intended: a closed end has one real slot; the language cannot say a size depends on a tag, so the note says it",
   "t3toolbox.backend.algebra.utv_operations:utv_to_ut3": "intended: the ranks add, n[i] = nD[i] + nU[i] and r[i] = rR[i] + rL[i] inside; the language cannot write a sum that differs at the ends or at a tied mode, so the note says it",
   "t3toolbox.backend.reference.sampling_definitions:_tensor": "intended: N is tucker's, whose comment cannot be read because tt's note runs onto its line",
-  "t3toolbox.backend.sampling.apply:tv_apply_transpose": "to correct in Part B: the boundary vectors close the frame's legs rL[0], rR[d], written r[0], r[d]",
-  "t3toolbox.backend.sampling.entries:tv_entries_transpose": "to correct in Part B: the boundary vectors close the frame's legs rL[0], rR[d], written r[0], r[d]",
-  "t3toolbox.backend.sampling.probing:tv_probe_transpose": "to correct in Part B: the boundary vectors close the frame's legs rL[0], rR[d], written r[0], r[d]",
   "t3toolbox.manifold:ManifoldGeometry.base_point": "intended: the frame's rank stores are its own, those of an orthonormal frame of the tensor; the docstring says what they are",
   "t3toolbox.manifold:ManifoldGeometry.base_point case 0": "intended: the frame's rank stores are its own, those of an orthonormal frame of the tensor; the docstring says what they are; the same in its stub for the ragged layer",
   "t3toolbox.manifold:ManifoldGeometry.base_point case 1": "intended: the frame's rank stores are its own, those of an orthonormal frame of the tensor; the docstring says what they are; the same in its stub for the uniform layer",
@@ -177,6 +174,5 @@
   "t3toolbox.uniform_tucker_tensor_train:UniformTuckerTensorTrain.t3svd": "intended: an orthogonalization keeps the ranks its SVDs find, which no input determines",
   "t3toolbox.uniform_tucker_tensor_train:UniformTuckerTensorTrain.up_orthogonalize_tt_cores": "intended: an SVD or a QR keeps a rank no input determines; the note says how it is tied to the input's"
  },
- "self_consistency": {
- }
+ "self_consistency": {}
 }

@@ -448,13 +448,14 @@ class TestRaises(_Case):
         ww = [self.rng.standard_normal(W + (N,)) for N in x.shape]
         for bad in (np.ones(3), np.ones((4, 2)), np.ones(W + (3, 2)), np.ones((2, 3, 2))):
             with self.subTest(shape=bad.shape):
-                with self.assertRaisesRegex(ValueError, 'the left boundary vector has shape'):
+                with self.assertRaisesRegex(ValueError, r'^TuckerTensorTrain\.apply: left_boundary (has shape|and )'):
                     x.apply(ww, left_boundary=bad)
-                with self.assertRaisesRegex(ValueError, 'the left boundary vector has shape'):
-                    u.apply(PV.pack(ww, N=u.N), left_boundary=bad)
-        with self.assertRaisesRegex(ValueError, "got the string 'zeros'"):
+                with self.assertRaisesRegex(ValueError, r'^(UniformTuckerTensorTrain\.apply: left_boundary (has shape|and )|'
+                                                        r'sampling_variables: the left boundary vector has shape)'):
+                    u.apply(PV.pack(ww, N=u.N), left_boundary=bad)     # the real leg: the engine's (padded: the parse)
+        with self.assertRaisesRegex(TypeError, r"^TuckerTensorTrain\.probe: right_boundary must be one of: .*; got 'zeros'"):
             x.probe(ww, right_boundary='zeros')
-        with self.assertRaisesRegex(TypeError, 'a boundary argument'):
+        with self.assertRaisesRegex(TypeError, r'^TuckerTensorTrain\.apply: right_boundary must be one of: .*; got a list'):
             x.apply(ww, right_boundary=[1.0, 2.0, 3.0])
 
     def test_a_held_chain_with_an_open_leg(self):

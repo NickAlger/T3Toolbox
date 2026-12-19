@@ -125,14 +125,13 @@ class TestUniformSamplingTakesPackedVectors(unittest.TestCase):
         return [np.random.randn(W, n) for n in _STRUCT[0]]
 
     def _refused(self, call, ww_r, ww_p, who):
-        head = '^' + re.escape(who + ': ww is a PackedVectors, the packed array with the mode sizes it was packed '
-                                     'from; got ')
-        with self.assertRaisesRegex(TypeError, head + re.escape('a list (ragged); pack it once with '
-                                                                'PackedVectors.pack(ww, N=%d)' % self.N)):
+        head = '^' + re.escape(who + ': ww must be a PackedVectors; got ')
+        note = re.escape('\n    A PackedVectors is the packed array with the mode sizes it was packed from: ')
+        with self.assertRaisesRegex(TypeError, head + 'a list of 3' + note + re.escape(
+                'pack it once with PackedVectors.pack(ww, N=%d).' % self.N) + '$'):
             call(ww_r)
-        bare = 'one bare array; wrap a packed array with its mode sizes, PackedVectors(array, %s)' % (
-            tuple(_STRUCT[0]),)
-        with self.assertRaisesRegex(TypeError, head + re.escape(bare)):
+        bare = 'wrap a packed array with its mode sizes, PackedVectors(array, %s).' % (tuple(_STRUCT[0]),)
+        with self.assertRaisesRegex(TypeError, head + 'one array of shape .*' + note + re.escape(bare) + '$'):
             call(ww_p)
 
     def test_probe_takes_packed_vectors_and_agrees(self):
@@ -153,7 +152,8 @@ class TestUniformSamplingTakesPackedVectors(unittest.TestCase):
         out = dd.forward(self.x, 'probe', ww_r, pp_r, 3)              # the harness packs a ragged jet for a uniform x
         ref = dd.forward(self.x.to_t3(), 'probe', ww_r, pp_r, 3)
         self.assertTrue(all(np.allclose(np.asarray(a), np.asarray(b)) for a, b in zip(out, ref)))
-        with self.assertRaisesRegex(TypeError, r'ww is a PackedVectors, .*; got one bare array'):
+        with self.assertRaisesRegex(TypeError, r': ww must be a PackedVectors; got one array of shape .*\n.*wrap a packed '
+                                               r'array with its mode sizes'):
             dd.forward(self.x, 'probe', packing.pack_vectors(ww_r, self.N), packing.pack_vectors(pp_r, self.N), 3)
 
 

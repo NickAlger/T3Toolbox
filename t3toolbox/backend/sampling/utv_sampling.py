@@ -24,12 +24,15 @@ size (one for all, one per base point ``C + (r,)``, or one per sample ``W + C + 
 In the shapes, ``[(r0,)]`` and ``[(rd,)]`` are the open legs, present only where that leg is open: the left one before
 a value's own axes, the right one after. A transpose's ``c`` carries them, and its blocks contract them.
 """
-import typing as typ
+from typing import Annotated, Literal, Tuple, Union
 
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 import t3toolbox.backend.sampling.jets as jets
+import t3toolbox.backend.sampling.packing as packing
+import t3toolbox.backend.sampling.probing as probing
 import t3toolbox.backend.sampling.sampling_variables as sampling_variables
 from t3toolbox.backend.base.common import *
+from t3toolbox.backend.base.type_patterns import Spec, match_types
 
 __all__ = [
     'utv_probe',
@@ -42,19 +45,46 @@ __all__ = [
 
 
 def utv_probe(
-        frame:             typ.Tuple,                    # the base point: UT3Frame .data (D, U, L, R, shape, masks),
-                                                         #   stack C
-        coordinates:       typ.Tuple[NDArray, NDArray],  # X: (V, H), read through the frame's masks
-        ww:                NDArray,                      # input jets: P_in_i⊗V_i, packed (d,)+F_in+W+(N,)
-        order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
+        frame: Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(nD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='C+(nD[i],)')],
+                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='C+(nU[i],)')],
+                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(rL[i],)')],
+                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(rR[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+        coordinates: Tuple[
+            Annotated[NDArray, Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
+            Annotated[NDArray, Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+        ],  # read through the frame's masks
+        ww: Annotated[NDArray, Spec(name='input jets', space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')],
 
-        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
-        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-) -> NDArray:                               # Jp: P⊗V_i*, packed (d,)+F+W+K+C+[(r0,)]+(N,)+[(rd,)]
+        order: Tuple[int, ...] = (),  # the jet shape; F = tuple(n+1 for n in order)
+
+        left_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],) | W+C+(rL[0],)')]
+        ] = 'ones',
+        right_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],) | W+C+(rR[d],)')]
+        ] = 'ones',
+) -> Annotated[
+    NDArray, Spec(name='Jp', space='P⊗V_i*', len='d', elm_shape='F+W+K+C+[(rL[0],)]+(N[i],)+[(rR[d],)]')
+]:  # packed
     """The uniform twin of :py:func:`~t3toolbox.backend.sampling.probing.tv_probe` (the bare ``J``, no gauge projector): one
     call of the engine on the frame wanting ``Jp``. The coordinates are masked by the frame's gauge-shifted masks.
     ``ww`` is packed, and so is the result."""
-    sampling_variables._require_layout(frame, 'uniform', 'utv_probe', 'probing.tv_probe')
+    match_types(utv_probe, locals(),
+                given={'F': packing._box(order, 'utv_probe')},
+                notes=probing._notes('uniform', 'probing.tv_probe', order=order, frame=frame, coordinates=coordinates,
+                                     ww=ww))
     (Jp,) = sampling_variables.sampling_variables('probe', frame, ww, ('Jp',), order=order,
                                                    coordinates=tuple(coordinates),
                                                    left_boundary=left_boundary, right_boundary=right_boundary)
@@ -62,18 +92,43 @@ def utv_probe(
 
 
 def utv_apply(
-        frame:             typ.Tuple,                    # the base point: UT3Frame .data (D, U, L, R, shape, masks),
-                                                         #   stack C
-        coordinates:       typ.Tuple[NDArray, NDArray],  # X: (V, H), read through the frame's masks
-        ww:                NDArray,                      # input jets: P_in_i⊗V_i, packed (d,)+F_in+W+(N,)
-        order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
+        frame: Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(nD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='C+(nD[i],)')],
+                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='C+(nU[i],)')],
+                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(rL[i],)')],
+                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(rR[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+        coordinates: Tuple[
+            Annotated[NDArray, Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
+            Annotated[NDArray, Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+        ],  # read through the frame's masks
+        ww: Annotated[NDArray, Spec(name='input jets', space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')],
 
-        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
-        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-) -> NDArray:                               # Jp: P, shape=F+W+K+C+[(r0,)]+[(rd,)]
+        order: Tuple[int, ...] = (),  # the jet shape; F = tuple(n+1 for n in order)
+
+        left_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],) | W+C+(rL[0],)')]
+        ] = 'ones',
+        right_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],) | W+C+(rR[d],)')]
+        ] = 'ones',
+) -> Annotated[NDArray, Spec(name='Jp', space='P', shape='F+W+K+C+[(rL[0],)]+[(rR[d],)]')]:
     """The uniform twin of :py:func:`~t3toolbox.backend.sampling.apply.tv_apply` (the bare ``J``, no gauge projector): one
     call of the engine on the frame wanting ``Jp``. The coordinates are masked by the frame's gauge-shifted masks."""
-    sampling_variables._require_layout(frame, 'uniform', 'utv_apply', 'apply.tv_apply')
+    match_types(utv_apply, locals(),
+                given={'F': packing._box(order, 'utv_apply')},
+                notes=probing._notes('uniform', 'apply.tv_apply', order=order, frame=frame, coordinates=coordinates,
+                                     ww=ww))
     (Jp,) = sampling_variables.sampling_variables('apply', frame, ww, ('Jp',), order=order,
                                                    coordinates=tuple(coordinates),
                                                    left_boundary=left_boundary, right_boundary=right_boundary)
@@ -81,18 +136,41 @@ def utv_apply(
 
 
 def utv_entries(
-        frame:             typ.Tuple,                    # the base point: UT3Frame .data (D, U, L, R, shape, masks),
-                                                         #   stack C
-        coordinates:       typ.Tuple[NDArray, NDArray],  # X: (V, H), read through the frame's masks
-        index:             NDArray,                      # index^d, packed (d,)+W, an integer dtype (not bool)
+        frame: Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(nD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='C+(nD[i],)')],
+                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='C+(nU[i],)')],
+                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(rL[i],)')],
+                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(rR[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+        coordinates: Tuple[
+            Annotated[NDArray, Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
+            Annotated[NDArray, Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
+        ],  # read through the frame's masks
+        index: Annotated[NDArray, Spec(space='index^d', tags='int', len='d', elm_shape='W')],  # packed
 
-        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
-        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-) -> NDArray:                               # Jp: ℝ, shape=W+K+C+[(r0,)]+[(rd,)]
+        left_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],) | W+C+(rL[0],)')]
+        ] = 'ones',
+        right_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],) | W+C+(rR[d],)')]
+        ] = 'ones',
+) -> Annotated[NDArray, Spec(name='Jp', space='Y*', shape='W+K+C+[(rL[0],)]+[(rR[d],)]')]:
     """The uniform twin of :py:func:`~t3toolbox.backend.sampling.entries.tv_entries` (the bare ``J``, no gauge projector):
     one call of the engine on the frame wanting ``Jp``. The coordinates are masked by the frame's gauge-shifted
     masks."""
-    sampling_variables._require_layout(frame, 'uniform', 'utv_entries', 'entries.tv_entries')
+    match_types(utv_entries, locals(),
+                notes=probing._notes('uniform', 'entries.tv_entries', frame=frame, coordinates=coordinates,
+                                     index=index))
     (Jp,) = sampling_variables.sampling_variables('entries', frame, index, ('Jp',),
                                                    coordinates=tuple(coordinates),
                                                    left_boundary=left_boundary, right_boundary=right_boundary)
@@ -117,7 +195,7 @@ def _remasked_transpose_output(
         frame_data,   # UT3Frame .data
         V_tilde,      # bare transpose-output tucker coordinate supercore, (d,)+K_new+C+(nU, N)
         H_tilde,      # bare transpose-output tt coordinate supercore,    (d,)+K_new+C+(rL, nD, rR)
-) -> typ.Tuple[NDArray, NDArray]:   # (V_tilde, H_tilde), re-masked
+) -> Tuple[NDArray, NDArray]:   # (V_tilde, H_tilde), re-masked
     """Re-mask the supercores with the result tangent's coordinate masks (:py:func:`_gauge_masks_over_Knew`). One
     multiply by a host mask: the real block is unchanged bit for bit, and under jit the masks are folded constants."""
     return ufv_masking.ufv_apply_coordinates_masks((V_tilde, H_tilde), frame_data[4],
@@ -125,22 +203,47 @@ def _remasked_transpose_output(
 
 
 def utv_probe_transpose(
-        frame:             typ.Tuple,                    # the base point: UT3Frame .data (D, U, L, R, shape, masks),
-                                                         #   stack C
-        ww:                NDArray,                      # input jets: P_in_i⊗V_i, packed (d,)+F_in+W+(N,)
-        c:                 NDArray,                      # P*⊗V_i, packed (d,)+F+W+[K]+C+[(r0,)]+(N,)+[(rd,)]
-        order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
-        sum_over_samples:  bool = True,                  # False: W joins the stack, W+K+C
+        frame: Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(nD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='C+(nD[i],)')],
+                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='C+(nU[i],)')],
+                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(rL[i],)')],
+                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(rR[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+        ww:  Annotated[NDArray, Spec(name='input jets', space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')],
+        c:   Annotated[NDArray, Spec(space='P*⊗V_i', len='d', elm_shape='F+W+K+C+[(rL[0],)]+(N[i],)+[(rR[d],)]')],  # packed
 
-        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
-        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-):  # -> X*: (V_tilde, H_tilde) at the frame; stack K_new + C
+        order:             Tuple[int, ...] = (),  # the jet shape; F = tuple(n+1 for n in order)
+        sum_over_samples:  bool = True,           # False: W joins the blocks' stack
+
+        left_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],) | W+C+(rL[0],)')]
+        ] = 'ones',
+        right_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],) | W+C+(rR[d],)')]
+        ] = 'ones',
+) -> Tuple[
+    Annotated[NDArray, Spec(name='V', space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(nU[i], N[i])')],
+    Annotated[
+        NDArray, Spec(name='H', space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(rL[i], nD[i], rR[i+1])')
+    ],
+]:
     """The uniform twin of :py:func:`~t3toolbox.backend.sampling.probing.tv_probe_transpose` (the bare ``J^T``, no gauge
     projector; ``c`` an element of ``Y``, with no metric, as there): the engine's ``JtJp`` with the flip of ``c``
     (:py:func:`~t3toolbox.backend.sampling.jets.probe_flip_jet_axes`) held as its seed, ``JtJp_seed`` (``ww`` and
     ``c`` packed), then the output re-masked with the frame's gauge masks broadcast over the new tangent stack
     ``K_new`` (``W+K`` if ``sum_over_samples=False``, else ``K``)."""
-    sampling_variables._require_layout(frame, 'uniform', 'utv_probe_transpose', 'probing.tv_probe_transpose')
+    match_types(utv_probe_transpose, locals(), given={'F': packing._box(order, 'utv_probe_transpose')},
+                notes=probing._notes('uniform', 'probing.tv_probe_transpose', order=order, frame=frame, ww=ww, c=c))
     held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, 1))
     ((V_tilde, H_tilde),) = sampling_variables.sampling_variables('probe', frame, ww, ('JtJp',), order=order, held=held,
                                                                    sum_over_samples=sum_over_samples,
@@ -150,22 +253,48 @@ def utv_probe_transpose(
 
 
 def utv_apply_transpose(
-        frame:             typ.Tuple,                    # the base point: UT3Frame .data (D, U, L, R, shape, masks),
-                                                         #   stack C
-        ww:                NDArray,                      # input jets: P_in_i⊗V_i, packed (d,)+F_in+W+(N,)
-        c:                 NDArray,                      # P*, shape=F+W+[K]+C+[(r0,)]+[(rd,)]
-        order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
-        sum_over_samples:  bool = True,                  # False: W joins the stack, W+K+C
+        frame: Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(nD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='C+(nD[i],)')],
+                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='C+(nU[i],)')],
+                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(rL[i],)')],
+                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(rR[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+        ww:  Annotated[NDArray, Spec(name='input jets', space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')],
+        c:   Annotated[NDArray, Spec(space='P*', shape='F+W+K+C+[(rL[0],)]+[(rR[d],)]')],
 
-        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
-        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-):  # -> X*: (V_tilde, H_tilde) at the frame; stack K_new + C
+        order:             Tuple[int, ...] = (),  # the jet shape; F = tuple(n+1 for n in order)
+        sum_over_samples:  bool = True,           # False: W joins the blocks' stack
+
+        left_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],) | W+C+(rL[0],)')]
+        ] = 'ones',
+        right_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],) | W+C+(rR[d],)')]
+        ] = 'ones',
+) -> Tuple[
+    Annotated[NDArray, Spec(name='V', space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(nU[i], N[i])')],
+    Annotated[
+        NDArray, Spec(name='H', space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(rL[i], nD[i], rR[i+1])')
+    ],
+]:
     """The uniform twin of :py:func:`~t3toolbox.backend.sampling.apply.tv_apply_transpose` (the bare ``J^T``, no gauge projector;
     ``c`` an element of ``Y``, with no metric, as there): the engine's ``JtJp`` with the flip of ``c``
     (:py:func:`~t3toolbox.backend.sampling.jets.apply_flip_jet_axes`) held as its seed, ``JtJp_seed``, then the
     output re-masked with the frame's gauge masks broadcast over the new tangent stack ``K_new`` (``W+K`` if
     ``sum_over_samples=False``, else ``K``)."""
-    sampling_variables._require_layout(frame, 'uniform', 'utv_apply_transpose', 'apply.tv_apply_transpose')
+    match_types(utv_apply_transpose, locals(), given={'F': packing._box(order, 'utv_apply_transpose')},
+                notes=probing._notes('uniform', 'apply.tv_apply_transpose', c_per_mode=False, order=order, frame=frame,
+                                     ww=ww, c=c))
     held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, 0))
     ((V_tilde, H_tilde),) = sampling_variables.sampling_variables('apply', frame, ww, ('JtJp',), order=order, held=held,
                                                                    sum_over_samples=sum_over_samples,
@@ -175,20 +304,46 @@ def utv_apply_transpose(
 
 
 def utv_entries_transpose(
-        frame:             typ.Tuple,                    # the base point: UT3Frame .data (D, U, L, R, shape, masks),
-                                                         #   stack C
-        index:             NDArray,                      # index^d, packed (d,)+W, an integer dtype (not bool)
-        c:                 NDArray,                      # ℝ, shape=W+[K]+C+[(r0,)]+[(rd,)]
-        sum_over_samples:  bool = True,                  # False: W joins the stack, W+K+C
+        frame: Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(nD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='C+(nD[i],)')],
+                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='C+(nU[i],)')],
+                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(rL[i],)')],
+                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(rR[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+        index:  Annotated[NDArray, Spec(space='index^d', tags='int', len='d', elm_shape='W')],  # packed
+        c:      Annotated[NDArray, Spec(space='Y', shape='W+K+C+[(rL[0],)]+[(rR[d],)]')],
 
-        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
-        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-):  # -> X*: (V_tilde, H_tilde) at the frame; stack K_new + C
+        sum_over_samples: bool = True,  # False: W joins the blocks' stack
+
+        left_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],) | W+C+(rL[0],)')]
+        ] = 'ones',
+        right_boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],) | W+C+(rR[d],)')]
+        ] = 'ones',
+) -> Tuple[
+    Annotated[NDArray, Spec(name='V', space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(nU[i], N[i])')],
+    Annotated[
+        NDArray, Spec(name='H', space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(rL[i], nD[i], rR[i+1])')
+    ],
+]:
     """The uniform twin of :py:func:`~t3toolbox.backend.sampling.entries.tv_entries_transpose` (the bare ``J^T``, no gauge
     projector; ``c`` an element of ``Y``, with no metric, as there): the engine's ``JtJp`` with ``c`` held as its seed,
     ``JtJp_seed`` (no jet axes: ``c`` is its own flip), then the output re-masked with the frame's gauge masks
     broadcast over the new tangent stack ``K_new`` (``W+K`` if ``sum_over_samples=False``, else ``K``)."""
-    sampling_variables._require_layout(frame, 'uniform', 'utv_entries_transpose', 'entries.tv_entries_transpose')
+    match_types(utv_entries_transpose, locals(),
+                notes=probing._notes('uniform', 'entries.tv_entries_transpose', c_per_mode=False, frame=frame,
+                                     index=index, c=c))
     held = sampling_variables.HeldVariables(JtJp_seed=c)     # no jet axes: c is its own flip
     ((V_tilde, H_tilde),) = sampling_variables.sampling_variables('entries', frame, index, ('JtJp',), held=held,
                                                                    sum_over_samples=sum_over_samples,

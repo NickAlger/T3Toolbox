@@ -799,9 +799,14 @@ class TestAHeldSeedIsNotWeighted(unittest.TestCase):
                 'uniform hessian': lambda: getattr(ut3_sampling, 'ut3_%s_corewise_hessian' % kind)(
                     u.data, packed_sample, packed_c, ucd, **o),
             }
+            words = {'held w_tilde': 'the held w_tilde',          # the engine; a Hessian's parse: c has an axis too many
+                     'ragged hessian': r'^t3_%s_corewise_hessian: c(\[0\])? has shape \(.*\): \d+ axes, where its '
+                                       r'pattern needs ' % kind,
+                     'uniform hessian': r'^ut3_%s_corewise_hessian: c has shape \(.*\): \d+ axes, where its pattern '
+                                        r'needs ' % kind}
             for label, call in calls.items():
                 with self.subTest(kind=kind, order=order, call=label):
-                    with self.assertRaisesRegex(ValueError, 'the held w_tilde'):
+                    with self.assertRaisesRegex(ValueError, words[label]):
                         call()
 
 

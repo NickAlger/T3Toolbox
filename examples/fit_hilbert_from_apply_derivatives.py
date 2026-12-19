@@ -62,7 +62,8 @@ import numpy as np
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.manifold as t3m
 from t3toolbox.backend.sampling.apply import dense_apply
-from t3toolbox.fitting import affine_jet, apply_taylor_to_derivatives
+from t3toolbox.fitting import (affine_jet, apply_data_metric, apply_derivatives_to_taylor,
+                               apply_taylor_to_derivatives, derivative_block_weight_to_taylor)
 
 
 # --------------------------------------------------------------------------------------------------
@@ -132,18 +133,21 @@ def apply_derivative_operator(ww, pp, order, s_vec):
     """forward / transpose / meas_dot for the per-order-normalized apply-derivative map.
 
     Dividing the output (and the data) by ``s_vec`` (per order, broadcast over the probe stack ``W``)
-    folds the per-order normalization into the operator, so ``transpose(r)`` applies ``J^T`` to
-    ``r / s_vec``. The transpose sums the whole ``W = (n_p, n_x)`` stack -> one tangent."""
+    folds the per-order normalization into the operator, so ``transpose(r)`` applies ``J^T`` to the data
+    metric of ``r``, which carries the ``1 / s_vec``. The transpose sums the whole ``W = (n_p, n_x)`` stack -> one
+    tangent."""
     nW = ww[0].ndim - 1
     sv = s_vec.reshape((order + 1,) + (1,) * nW)               # broadcast over the W probe stack
     jet = affine_jet(ww, pp)                                    # the input jet of the line ww + s pp
-    # derivatives = Taylor coefficients times t!: the forward multiplies by t!, its transpose too (D_t = t! T_t)
-    # (the contragredient rule: the transpose takes c, an element of Y, in Taylor slots; a c in derivative coordinates
-    # converts by apply_taylor_to_derivatives, c_t[k] = k! c_d[k], the opposite of the data's
-    # apply_derivatives_to_taylor)
+    # derivatives = Taylor coefficients times t!: the forward multiplies by t! (D_t = t! T_t), then divides by s_t
     forward = lambda Z: apply_taylor_to_derivatives((order,), np.asarray(Z.apply(jet, (order,)))) / sv
+    # The transpose takes c, an element of Y: a residual r is a measurement (Y*), so it goes through the data metric
+    # first. In Taylor coordinates the residual is r_t s_t / t!, and the fit's block weight is t! / s_t (an unweighted
+    # fit of the normalized derivatives), so c_t = (t! / s_t)^2 r_t s_t / t! = (t! / s_t) r_t.
+    block = derivative_block_weight_to_taylor((order,), 1.0 / s_vec)         # the Taylor block weight t! / s_t
     transpose = lambda r, frame: frame.apply_transpose(
-        jet, apply_taylor_to_derivatives((order,), np.asarray(r) / sv), (order,))
+        jet, apply_data_metric((order,), apply_derivatives_to_taylor((order,), np.asarray(r) * sv), block, None, None),
+        (order,))
     meas_dot = lambda a, b: float(np.sum(np.asarray(a) * np.asarray(b)))
     return forward, transpose, meas_dot
 

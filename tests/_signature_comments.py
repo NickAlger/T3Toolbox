@@ -315,6 +315,9 @@ def from_annotation(comment: Comment, annotation: ast.AST) -> Comment:
     if len(spaces - {None}) == 1 and all(cls is not None and not any(spec.space for _, field in _class_fields(cls)
                                                                      for spec in _specs(field)) for cls, _ in choices):
         spaces -= {None}    # an object of a class with no space of its own, written out: the space one field states
+    elif len(spaces - {None}) == 1 and all(spec.space or spec.value or 'HOST' in (spec.tags or '').split()
+                                           or not (spec.shape or spec.len) for spec in specs):
+        spaces -= {None}    # a uniform object written out: its arrays state the space; its shape and masks have none
     if spaces <= {None} and comment.target not in ('self', '->') and not comment.target.startswith('->'):
         # a parameter that names a class alone has the space its fields state (a tangent's coordinates are in X)
         spaces = {spec.space for cls, _ in choices if cls is not None for _, field in _class_fields(cls)

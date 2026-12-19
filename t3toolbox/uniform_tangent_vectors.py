@@ -29,6 +29,7 @@ import t3toolbox.backend.algebra.tv_operations as tv_operations
 import t3toolbox.backend.algebra.ufv_masking as masking
 import t3toolbox.backend.algebra.uniform_padded_frames as uniform_padded_frames
 import t3toolbox.backend.algebra.utv_operations as utv_operations
+import t3toolbox.backend.sampling.packing as packing
 import t3toolbox.backend.sampling.utv_sampling as utv_sampling
 import t3toolbox.backend.optimization.uniform_fitting as uniform_fitting
 from t3toolbox.backend.algebra.fv_operations import ZERO_FRAME_SEED
@@ -706,10 +707,13 @@ class UT3Frame(common.ExplicitEquality):
         >>> print(type(g).__name__, bool(np.isclose(lhs, g.pair(v))))
         UT3Cotangent True
         """
+        match_types(UT3Frame.probe_transpose, locals(), given={'F': packing._box(order, 'UT3Frame.probe_transpose')},
+                    notes=ut3._sample_notes(self.shape, self.N, order, ww=ww, c=c))
         ut3._require_right_leg_closed(right_boundary, 'UT3Frame.probe_transpose')
-        ww = ut3._require_packed(ww, 'ww', 'UT3Frame.probe_transpose', 'the frame', self.shape, self.N, order)
-        c = ut3._require_packed(c, 'c', 'UT3Frame.probe_transpose', 'the frame', self.shape, self.N)
-        coordinates = utv_sampling.utv_probe_transpose(self.data, ww, c, order=order, sum_over_samples=sum_over_samples,
+        ut3._require_width(ww, 'ww', 'UT3Frame.probe_transpose', 'the frame', self.N)
+        ut3._require_width(c, 'c', 'UT3Frame.probe_transpose', 'the frame', self.N)
+        coordinates = utv_sampling.utv_probe_transpose(self.data, ww.array, c.array, order=order,
+                                                       sum_over_samples=sum_over_samples,
                                                        left_boundary=left_boundary, right_boundary=right_boundary)
         return UT3Cotangent(self, tuple(coordinates))
 
@@ -746,16 +750,18 @@ class UT3Frame(common.ExplicitEquality):
     ]:
         """The transpose ``Jᵀ c`` of :py:meth:`UT3Tangent.apply` at this frame: a covector,
         ``(Jᵀ c).pair(v) = Σ c · v.apply(ww)``. As :py:meth:`probe_transpose`."""
-        ww = ut3._require_packed(ww, 'ww', 'UT3Frame.apply_transpose', 'the frame', self.shape, self.N, order)
-        c = ut3._require_no_edge(c, 'c', 'UT3Frame.apply_transpose')
-        coordinates = utv_sampling.utv_apply_transpose(self.data, ww, c, order=order, sum_over_samples=sum_over_samples,
+        match_types(UT3Frame.apply_transpose, locals(), given={'F': packing._box(order, 'UT3Frame.apply_transpose')},
+                    notes=ut3._sample_notes(self.shape, self.N, order, ww=ww, c_array=c))
+        ut3._require_width(ww, 'ww', 'UT3Frame.apply_transpose', 'the frame', self.N)
+        coordinates = utv_sampling.utv_apply_transpose(self.data, ww.array, c, order=order,
+                                                       sum_over_samples=sum_over_samples,
                                                        left_boundary=left_boundary, right_boundary=right_boundary)
         return UT3Cotangent(self, tuple(coordinates))
 
     def entries_transpose(
             self,
             index: Annotated[NDArray, Spec(space='index^d', tags='int', len='d', elm_shape='W')],  # one array, not bool
-            c:     Annotated[NDArray, Spec(space='ℝ', shape='W+K+C+[(rL[0],)]+[(rR[d],)]')],
+            c:     Annotated[NDArray, Spec(space='Y', shape='W+K+C+[(rL[0],)]+[(rR[d],)]')],
 
             sum_over_samples: bool = True,  # False: keep the sample stack W
 
@@ -782,8 +788,8 @@ class UT3Frame(common.ExplicitEquality):
         """The transpose ``Jᵀ c`` of :py:meth:`UT3Tangent.entries` at this frame: a covector,
         ``(Jᵀ c).pair(v) = Σ c · v.entries(index)``. ``index`` is one integer array, as for
         :py:meth:`UT3Tangent.entries`."""
-        index = ut3._require_index_array(index, 'UT3Frame.entries_transpose')
-        c = ut3._require_no_edge(c, 'c', 'UT3Frame.entries_transpose')
+        match_types(UT3Frame.entries_transpose, locals(),
+                    notes=ut3._sample_notes(self.shape, self.N, (), index=index, c_array=c))
         coordinates = utv_sampling.utv_entries_transpose(self.data, index, c, sum_over_samples=sum_over_samples,
                                                          left_boundary=left_boundary, right_boundary=right_boundary)
         return UT3Cotangent(self, tuple(coordinates))
@@ -1936,9 +1942,11 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         >>> print(bool(np.allclose(zz.unpack()[0], np.einsum('ijk,wj,wk->wi', v.to_dense(), ww[1], ww[2]))))
         True
         """
+        match_types(UT3Tangent.probe, locals(), given={'F': packing._box(order, 'UT3Tangent.probe')},
+                    notes=ut3._sample_notes(self.shape, self.frame.N, order, ww=ww))
         ut3._require_right_leg_closed(right_boundary, 'UT3Tangent.probe')
-        ww = ut3._require_packed(ww, 'ww', 'UT3Tangent.probe', 'this tangent', self.shape, self.frame.N, order)
-        z = utv_sampling.utv_probe(self.frame.data, self.coordinates, ww, order=order,
+        ut3._require_width(ww, 'ww', 'UT3Tangent.probe', 'this tangent', self.frame.N)
+        z = utv_sampling.utv_probe(self.frame.data, self.coordinates, ww.array, order=order,
                                    left_boundary=left_boundary, right_boundary=right_boundary)
         return ut3.PackedVectors(z, self.shape)
 
@@ -1975,8 +1983,10 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         >>> bool(np.isclose(v.apply(ut3.PackedVectors.pack(ww)), np.einsum('ijk,i,j,k->', v.to_dense(), *ww)))
         True
         """
-        ww = ut3._require_packed(ww, 'ww', 'UT3Tangent.apply', 'this tangent', self.shape, self.frame.N, order)
-        return utv_sampling.utv_apply(self.frame.data, self.coordinates, ww, order=order,
+        match_types(UT3Tangent.apply, locals(), given={'F': packing._box(order, 'UT3Tangent.apply')},
+                    notes=ut3._sample_notes(self.shape, self.frame.N, order, ww=ww))
+        ut3._require_width(ww, 'ww', 'UT3Tangent.apply', 'this tangent', self.frame.N)
+        return utv_sampling.utv_apply(self.frame.data, self.coordinates, ww.array, order=order,
                                       left_boundary=left_boundary, right_boundary=right_boundary)
 
     def entries(
@@ -1989,7 +1999,7 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
             right_boundary: Union[
                 None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],) | W+C+(rR[d],)')]
             ] = 'ones',
-    ) -> Annotated[NDArray, Spec(name='z', space='ℝ', shape='W+K+C+[(rL[0],)]+[(rR[d],)]')]:
+    ) -> Annotated[NDArray, Spec(name='z', space='Y*', shape='W+K+C+[(rL[0],)]+[(rR[d],)]')]:
         """Entries of the vector's tensor at ``index`` (one integer array ``(d,) + W``, as for
         :py:meth:`~t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.entries`), without forming it. The
         adjoint is :py:meth:`UT3Frame.entries_transpose`.
@@ -2006,7 +2016,7 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         >>> bool(np.isclose(v.entries(np.array([3, 5, 7])), v.to_dense()[3, 5, 7]))
         True
         """
-        index = ut3._require_index_array(index, 'UT3Tangent.entries')
+        match_types(UT3Tangent.entries, locals(), notes=ut3._sample_notes(self.shape, self.frame.N, (), index=index))
         return utv_sampling.utv_entries(self.frame.data, self.coordinates, index,
                                         left_boundary=left_boundary, right_boundary=right_boundary)
 

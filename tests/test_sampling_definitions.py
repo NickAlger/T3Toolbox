@@ -2137,11 +2137,11 @@ class TestDenseFunctions(unittest.TestCase):
             probing.dense_probe(self.T, short)                              # a wrong mode size
         with self.assertRaisesRegex(ValueError, 'dense_apply'):
             apply.dense_apply(self.T, mixed)                                # sample stacks that differ
-        with self.assertRaisesRegex(ValueError, r'dense_apply: ww\[\d\] has sample stack'):
+        with self.assertRaisesRegex(ValueError, r'^dense_apply: ww\[\d\] has shape \(.*\): \d+ axes, where its pattern needs'):
             apply.dense_apply(self.T, [line[0][0]] + line[1:], (1,))        # one input without its jet axis
         with self.assertRaisesRegex(ValueError, 'dense_probe: ww\\[1\\] has the jet sizes \\(0,\\)'):
             probing.dense_probe(self.T, [line[0], line[1][:0], line[2]], (1,))   # a jet axis of size 0
-        with self.assertRaisesRegex(ValueError, 'dense_apply: ww\\[0\\] has 1 axes'):
+        with self.assertRaisesRegex(ValueError, '^dense_apply: ww\\[0\\] has shape \\(4,\\): 1 axis, where its pattern needs'):
             apply.dense_apply(self.T, [np.ones(4), np.ones((2, 3)), np.ones((2, 5))], (1, 1))    # too few axes
         with self.assertRaisesRegex(ValueError, 'dense_entries'):
             entries.dense_entries(self.T[0, 0], tuple(self.index))          # more index rows than axes

@@ -73,9 +73,6 @@ TRANSPOSES = (
 RECEIVER = 'the receiver has no comment'
 FRAME = 'the frame has no space'
 UNWRITTEN = 'no space is written'
-PROSE = 'the space is in prose the reader cannot recover'
-UNREAD = 'the return has no annotation, so its comment is not read'
-REAL = 'ℝ on an entries value: it says neither measurement nor dual'
 
 # What the comments do not say: (functions, target, declared, space, reason). A row supplies the space of a target
 # (a parameter, or '->' the return) of the functions whose qualified name its pattern matches, where the comment
@@ -83,17 +80,12 @@ REAL = 'ℝ on an entries value: it says neither measurement nor dual'
 SUPPLIED = (
     (r'(Uniform)?TuckerTensorTrain\.|U?T3(Frame|Tangent)\.', 'self',        None, 'X',      RECEIVER),
     (r'u?tv_',                                               'frame',       None, 'X',      FRAME),
-    (r'utv_\w+_transpose$',                                  '->',          None, 'X*',     UNREAD),
-    (r'utv_(probe|apply|entries)$',                          'coordinates', None, 'X',      PROSE),
     (r'U?T3Frame\.',                                         '->',          None, 'X*',     UNWRITTEN),
-    (r'UniformTuckerTensorTrain\.\w+_corewise_',              '->',          None, 'X*',     UNWRITTEN),
-    (r'.*entries',                                           'c',           'ℝ',  'Y',      REAL),
-    (r'.*entries',                                           '->',          'ℝ',  'Y*',     REAL),
 )
 
 # How many of the 78 need a row of SUPPLIED for each reason (a function may need several), and how many need none.
 DERIVED = 'every mover is derived from the comments'
-CENSUS = {DERIVED: 20, RECEIVER: 36, REAL: 26, FRAME: 12, UNWRITTEN: 12, PROSE: 3, UNREAD: 3}
+CENSUS = {DERIVED: 30, RECEIVER: 36, FRAME: 12, UNWRITTEN: 6}
 
 # The hand-written tests whose assert_law calls are recorded: (module, test case, method, 0 the transposes | 1 the
 # forwards and tangents, whether it is the jet law).
@@ -237,8 +229,8 @@ class TestAWrongSpaceFails(unittest.TestCase):
         (JET_FORWARDS,     't3_apply',                      '->',          'P*'),      # a jet read as a dual jet
         (INPUT_FORWARDS,   't3_probe',                      'x',           'ℝ'),       # the point not moved
         (INPUT_FORWARDS,   'tv_probe',                      'frame',       'ℝ'),       # FRAME: the frame not moved
-        (INPUT_FORWARDS,   't3_entries',                    '->',          'ℝ'),       # REAL: ℝ, as it is declared
-        (INPUT_TRANSPOSES, 't3_entries_corewise_transpose', 'c',           'ℝ'),       # REAL
+        (INPUT_FORWARDS,   't3_entries',                    '->',          'ℝ'),       # a measurement not moved
+        (INPUT_TRANSPOSES, 't3_entries_corewise_transpose', 'c',           'ℝ'),       # its dual not moved
     )
 
     def test_each_fails(self):

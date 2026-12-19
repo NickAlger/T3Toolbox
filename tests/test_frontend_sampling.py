@@ -141,9 +141,10 @@ class TestEachMethodIsItsBackendFunction(Fixture):
                             ref = getattr(x, kind + name)(tuple(s), *([_cwd.direction(x, y.data)] if args else []), **kw)
                             call = lambda: getattr(xu, kind + name)(su, *([_cwd.direction(xu, yu.data[:2])] if args else []), **kw)
                             if kind != 'entries' and form == 'ragged':        # the old form: refused (U1)
-                                with self.assertRaisesRegex(TypeError, r'ww is a PackedVectors, .*; got a (list|tuple) '
-                                                                       r'\(ragged\); pack it once with '
-                                                                       r'PackedVectors\.pack\(ww, N=6'):
+                                with self.assertRaisesRegex(TypeError, r'^UniformTuckerTensorTrain\.%s: ww must be a '
+                                                                       r'PackedVectors; got a (list|tuple) .*\n.*pack it '
+                                                                       r'once with PackedVectors\.pack\(ww, N=6'
+                                                                       % (kind + name)):
                                     call()
                                 continue
                             got = call()
@@ -151,6 +152,12 @@ class TestEachMethodIsItsBackendFunction(Fixture):
                                 self.assertIsInstance(got, ut3.PackedVectors)
                                 got = got.unpack()
                             self.assertLess(relerr(got, ref), 1e-12)
+
+
+def qualified(label):
+    """The method a label of ``TestTheChecks.methods`` names, as its refusals start: 'UT3.probe' is
+    UniformTuckerTensorTrain.probe."""
+    return label.replace('UT3.', 'UniformTuckerTensorTrain.', 1).replace('TT.', 'TuckerTensorTrain.', 1)
 
 
 class TestTheChecks(Fixture):
@@ -191,8 +198,8 @@ class TestTheChecks(Fixture):
                 for name, call in self.methods(kind, order).items():
                     with self.subTest(case=label, method=name):
                         if name.startswith('UT3'):                  # the container first
-                            with self.assertRaisesRegex(TypeError, r'ww is a PackedVectors, .*; got a (list|tuple) '
-                                                                   r'\(ragged\); pack it once'):
+                            with self.assertRaisesRegex(TypeError, r'^%s: ww must be a PackedVectors; got a (list|tuple) '
+                                                                   r'.*\n.*: pack it once' % qualified(name)):
                                 call(s)
                         else:
                             with self.assertRaises(ValueError):
@@ -201,12 +208,13 @@ class TestTheChecks(Fixture):
             for name, call in self.methods(kind, (1, 1)).items():
                 if name.startswith('UT3'):
                     with self.subTest(case='packed, too few axes for the jet shape', method=name):
-                        with self.assertRaisesRegex(ValueError, '^sampling_variables: the packed sample must have '
-                                                                'the mode axis, the 2 jet axes'):
+                        with self.assertRaisesRegex(ValueError, r'^%s: ww\.array has shape \(3, 3, 6\): 3 axes, where '
+                                                                r'its pattern needs at least 4: F_in has 2 axes'
+                                                                % qualified(name)):
                             call(packed)
         idx = sample_of('entries', self.rng)
-        engine = {'d - 1 rows': "^sampling_variables: the entries kind's index has one row per mode",
-                  'a float index': '^sampling_variables: the entries index must be an integer array; got dtype'}
+        parse = {'d - 1 rows': r'^%s: index and self\.(frame\.down_)?tucker_supercore disagree on d\.',
+                 'a float index': r'^%s: index must have a int dtype; got float64'}
         for label, s in {'d - 1 rows': idx[:2], 'a float index': idx.astype(float)}.items():
             for name, call in self.methods('entries').items():
                 with self.subTest(case=label, method=name):
@@ -215,11 +223,12 @@ class TestTheChecks(Fixture):
                             call(s)
                         with self.assertRaises(ValueError):
                             call(tuple(s))
-                    else:                                           # uniform: the tuple refused, the array the engine's
-                        with self.assertRaisesRegex(TypeError, r'index is one integer array of shape \(d,\)\+W on '
-                                                               r'the uniform layer; got a tuple \(ragged\)'):
+                    else:                                           # uniform: the tuple refused, then the array's rule
+                        with self.assertRaisesRegex(TypeError, r'^%s: index must be one array whose first axis is the '
+                                                               r'modes \(the uniform form\); got a tuple .*\n.*'
+                                                               r'packing\.pack_index\(index\)' % qualified(name)):
                             call(tuple(s))
-                        with self.assertRaisesRegex(ValueError, engine[label]):
+                        with self.assertRaisesRegex(ValueError, parse[label] % qualified(name)):
                             call(s)
 
     def test_an_integer_order_raises_a_type_error(self):
@@ -250,8 +259,10 @@ class TestTheChecks(Fixture):
         }
         for name, call in uniform.items():
             with self.subTest(method=name, index='a nested list'):
-                with self.assertRaisesRegex(TypeError, r'index is one integer array of shape \(d,\)\+W on the uniform '
-                                                       r'layer; got a list \(ragged\)'):
+                who = qualified(name).replace('UT3Tangent.entries_transpose', 'UT3Frame.entries_transpose')
+                with self.assertRaisesRegex(TypeError, r'^%s: index must be one array whose first axis is the modes '
+                                                       r'\(the uniform form\); got a list .*\n.*packing\.pack_index\(index\)'
+                                                       % who):
                     call(as_list)
         pairs = [
             (self.x.entries(as_list), self.x.entries(tuple(idx))),
@@ -295,7 +306,8 @@ class TestTheChecks(Fixture):
                 with self.assertRaisesRegex(TypeError, r'core_directions must be a UT3CorewiseTangent'):
                     self.xu.probe_corewise_tangent(uw, d)
         other = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 2, 2), (1, 2, 2, 1))   # other core shapes
-        with self.assertRaisesRegex(ValueError, 'core shapes'):
+        with self.assertRaisesRegex(ValueError, r'^TuckerTensorTrain\.probe_corewise_tangent: core_directions\.coordinates'
+                                                r'\.dB\[1\] and self\.tucker_cores\[1\] disagree on n\[1\]\.'):
             self.x.probe_corewise_tangent(ww, _cwd.direction(other, other.data))
         wider = ut3.UniformTuckerTensorTrain.from_t3(self.y, N=6, n=4, r=5)        # other padded widths
         with self.assertRaisesRegex(ValueError, 'padded cores'):
