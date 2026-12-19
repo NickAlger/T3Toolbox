@@ -31,8 +31,12 @@ The maintainer is back; long test runs are free. In this order, each committed a
 4. **B6** (`B6_BRIEF.md`, three parts). **B6a is done** (2026-12-19): `packing.py`, `PackedVectors`, `jets.py`, `data_preparation.py`. With it: the
    parser's `first=` (arguments read first, so that a checker blames its data and not its reference); nested lists of integers read as numpy
    does under the tag `int` (indexes parse; ten keys left test mode's list); `form_of` returns `'uniform'` (his decision); and
-   `MANIFOLD.transport` / `project_ambient` work across padded mode widths (his word: fix it now). **B6b is under way** (the typed entries and the
-   frontend's sampling methods), then B6c (the dense reference's comments, the docs). The ratchet's count for `fitting.py` is 22 until B7
+   `MANIFOLD.transport` / `project_ambient` work across padded mode widths (his word: fix it now). **B6b is done** (2026-12-19): the typed entries and the frontend's sampling methods parse under their own names;
+   test mode's list fell from 312 to 216 keys. For the maintainer: a Python list of numbers as the `c` of an ambient transpose, and a nested list as
+   `dense_entries`' tensor, are refused (they were converted); the two apply-derivative examples' tables changed at the higher levels (the corrected
+   residual agrees to 5e-16; the stopping rule amplifies it). For B8: `sampling_variables._require_layout` has no caller left; the engine's own
+   refusals now fire only for direct calls and the oracles; `probing._notes` duplicates their fix sentences. **B6c is under way** (the dense
+   reference's comments, the docs). The ratchet's count for `fitting.py` is 22 until B7
    converts it. Then **B7**, **B8** (`PLAN.md`), each with a brief.
 
 **What is decided without him**: software decisions, layout, names of private things, how the parser unpacks nested objects.

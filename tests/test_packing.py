@@ -294,9 +294,9 @@ class TestPackIndex(unittest.TestCase):
             ('no mode', ValueError, 'index has no mode', lambda: packing.pack_index([])),
             ('(2,) and (1,)', ValueError, r'pack_index: index\[1\] and index\[0\] disagree on W',
              lambda: packing.pack_index([np.arange(2), np.arange(1)])),
-            ('a float member', ValueError, 'pack_index: index\\[0\\] must have a int dtype; got float64',
+            ('a float member', ValueError, 'pack_index: index\\[0\\] must have an int dtype; got float64',
              lambda: packing.pack_index([np.arange(2.0), np.arange(2)])),
-            ('a bool member', ValueError, 'must have a int dtype; got bool', lambda: packing.pack_index([np.array([True]), [1]])),
+            ('a bool member', ValueError, 'must have an int dtype; got bool', lambda: packing.pack_index([np.array([True]), [1]])),
             ('a nested list of uneven lengths', ValueError, r'pack_index: index\[0\]',
              lambda: packing.pack_index([[[1, 2], [3]], [[1, 2], [3, 4]]])),
             ('unpack a tuple', TypeError, 'unpack_index: index must be one array whose first axis is the modes',
@@ -304,7 +304,7 @@ class TestPackIndex(unittest.TestCase):
             ('unpack 0-d', TypeError, r'unpack_index: index must be one array whose first axis is the modes',
              lambda: packing.unpack_index(np.array(3))),
             ('unpack no mode', ValueError, 'with d >= 1', lambda: packing.unpack_index(np.zeros((0, 2), int))),
-            ('unpack floats', ValueError, 'unpack_index: index must have a int dtype; got float64',
+            ('unpack floats', ValueError, 'unpack_index: index must have an int dtype; got float64',
              lambda: packing.unpack_index(np.zeros((3, 2)))),
         ]
         for label, error, words, call in rows:
@@ -400,7 +400,7 @@ class TestCheckIndex(unittest.TestCase):
             ('the count', ValueError, 'check_index: shape and index disagree on d', tuple(index[:2])),
             ('one array', TypeError, r'pass tuple\(index\)', index),
             ('a 0-d array', TypeError, r'pass tuple\(index\)', np.asarray(3)),
-            ('floats', ValueError, 'check_index: index\\[0\\] must have a int dtype', tuple(index.astype(float))),
+            ('floats', ValueError, 'check_index: index\\[0\\] must have an int dtype', tuple(index.astype(float))),
             ('index beside pp', ValueError, 'check_index: shape and index disagree on d', (index, index)),
             ('(7,) and (1,)', ValueError, 'they are not broadcast', (index[0], index[1][:1], index[2])),
             ('ranks 1 and 2', ValueError, 'they are not broadcast', (index[0], index[1][None], index[2])),
@@ -530,7 +530,7 @@ class TestCheckData(unittest.TestCase):
                                                                                r'check_vectors'),
             ('apply', [self.ww[0], np.zeros((3, 5)), self.ww[2]], np.zeros(7), ValueError,
              r'sample\[1\] and (y|sample\[0\]) disagree on W(.|\n)*check_vectors'),
-            ('entries', (np.zeros(2),) * 3, np.zeros(2), ValueError, r'index\[0\] must have a int dtype(.|\n)*check_index'),
+            ('entries', (np.zeros(2),) * 3, np.zeros(2), ValueError, r'index\[0\] must have an int dtype(.|\n)*check_index'),
         ]
         for kind, sample, y, error, words in rows:
             for check in (data_check, full_check):

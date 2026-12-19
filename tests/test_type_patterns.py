@@ -352,7 +352,7 @@ class TestBodies(unittest.TestCase):
                                                  'int, len=d, elm_shape=W'))['d'], 2)
         with self.assertRaisesRegex(ValueError, r'^f: mask must have a bool dtype'):
             match_types('f', mask=(mask.astype(int), 'HOST bool, shape=(d, n)'))
-        with self.assertRaisesRegex(ValueError, r'^f: index\[1\] must have a int dtype'):
+        with self.assertRaisesRegex(ValueError, r'^f: index\[1\] must have an int dtype'):
             match_types('f', index=([zeros(4, dtype=int), zeros(4)], 'int, len=d, elm_shape=W'))
         with self.assertRaisesRegex(ValueError, r'^f: x must have a float dtype'):
             match_types('f', x=(zeros(4, dtype=int), 'float, shape=(n,)'))
@@ -1706,7 +1706,7 @@ class TestNestedListsOfIntegers(unittest.TestCase):
     def test_refused_if_ragged_not_integers_or_not_int(self):
         rows = [([[1, 2], [3]], ValueError, r'index\[1\] and index\[0\] disagree on W'),
                 ([[[1, 2], [3]], [1, 2]], ValueError, r'index\[0\] is a nested list that numpy reads as no array'),
-                ([[1.0, 2.0], [3, 4]], ValueError, r'index\[0\] must have a int dtype; got float64'),
+                ([[1.0, 2.0], [3, 4]], ValueError, r'index\[0\] must have an int dtype; got float64'),
                 ([[True], [False]], ValueError, 'got bool'),
                 ([['a'], [1]], ValueError, 'no array of one shape'),
                 ([[], []], ValueError, 'got float64')]

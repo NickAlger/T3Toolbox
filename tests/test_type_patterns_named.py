@@ -350,7 +350,7 @@ class TestSamplingObjects(_Objects):
         self.assertEqual((s['W'], s['form']), (self.W, 'ragged'))
         s = match_types('f', index=(packing.pack_index(self.index), S.INDEX))
         self.assertEqual((s['d'], s['W'], s['form']), (3, self.W, 'uniform'))
-        self.refused(ValueError, r'index\[0\] must have a int dtype',
+        self.refused(ValueError, r'index\[0\] must have an int dtype',
                      index=([i.astype(float) for i in self.index], S.INDEX))
         self.refused(ValueError, r'index\[1\] and index\[0\] disagree on W',
                      index=([self.index[0], self.index[1][:4]], S.INDEX))

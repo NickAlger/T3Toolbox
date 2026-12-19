@@ -1454,8 +1454,8 @@ def _array_occurrence(argument: str, path: str, value, items, index, pattern: Ty
             raise _Refusal(TypeError, (argument,), '%s must be a host (numpy) array; got a %s  [%s]'
                            % (path, type(value).__name__, pattern.text))
         if tag in _DTYPE_KINDS and dtype.kind not in _DTYPE_KINDS[tag]:
-            raise _Refusal(ValueError, (argument,), '%s must have a %s dtype; got %s  [%s]'
-                           % (path, tag, dtype, pattern.text))
+            raise _Refusal(ValueError, (argument,), '%s must have %s %s dtype; got %s  [%s]'
+                           % (path, 'an' if tag == 'int' else 'a', tag, dtype, pattern.text))
     return _Occurrence(_Source(argument, path, 'has shape %s' % (shape,), pattern.text), shape, items, index, None)
 
 

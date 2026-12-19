@@ -214,7 +214,7 @@ class TestTheChecks(Fixture):
                             call(packed)
         idx = sample_of('entries', self.rng)
         parse = {'d - 1 rows': r'^%s: index and self\.(frame\.down_)?tucker_supercore disagree on d\.',
-                 'a float index': r'^%s: index must have a int dtype; got float64'}
+                 'a float index': r'^%s: index must have an int dtype; got float64'}
         for label, s in {'d - 1 rows': idx[:2], 'a float index': idx.astype(float)}.items():
             for name, call in self.methods('entries').items():
                 with self.subTest(case=label, method=name):

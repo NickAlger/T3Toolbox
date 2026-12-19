@@ -789,7 +789,7 @@ class TestTheRefusals(unittest.TestCase):
                     with self.assertRaisesRegex(TypeError, exactly(words)):
                         call(given)
             with self.subTest(method=who, row='a bool array'):
-                with self.assertRaisesRegex(ValueError, exactly('%s: index must have a int dtype; got bool  [int, uniform, '
+                with self.assertRaisesRegex(ValueError, exactly('%s: index must have an int dtype; got bool  [int, uniform, '
                                                                 'len=d, elm_shape=W]' % who)):
                     call(self.index > 1)
             with self.subTest(method=who, row='one array'):

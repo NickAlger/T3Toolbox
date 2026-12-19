@@ -225,7 +225,7 @@ def _parsed_index(function, reference='shape'):
     (the index against ``reference``, its key in ``_COUNT``).'''
     container = '%s: index must be a tuple or a list (one member per mode)' % function
     count = '%s: %s' % (function, _COUNT[reference])
-    dtype = '%s: index[%%d] must have a int dtype' % function
+    dtype = '%s: index[%%d] must have an int dtype' % function
     words = {'one array (d,)+W': container, 'one array of d + 1 rows': container, 'a 0-d array': container,
              'a generator': container, 'None': container, 'one jax array': container,
              '()': count, '[]': count, 'd + 1 members': count, 'd - 1 members': count,
@@ -764,7 +764,7 @@ class TestTheUniformLayer(unittest.TestCase):
 
     def test_a_dtype_that_is_not_an_integer_one_is_refused(self):
         words = r'^sampling_variables: the entries index must be an integer array; got dtype '
-        parsed = r'^%s: index must have a int dtype; got '          # the typed entries' parse
+        parsed = r'^%s: index must have an int dtype; got '          # the typed entries' parse
         packed = np.stack(self.idx)
         frame, (Vc_sc, Hc_sc) = ufv_conversions.ut3_orthogonal_representations(self.ux.data)
         for label, index in (('bool', packed > 2), ('float', packed.astype(float))):
@@ -779,7 +779,7 @@ class TestTheUniformLayer(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, words):
                     LeastSquaresOracle().query(frame, batch, ('f',), centers=(Vc_sc, Hc_sc))
             with self.subTest(dtype=label, path='newton_cg, a packed batch (checked where it enters)'):
-                with self.assertRaisesRegex(ValueError, '^unpack_index: index must have a int dtype; got'):
+                with self.assertRaisesRegex(ValueError, '^unpack_index: index must have an int dtype; got'):
                     topt.newton_cg(t3m.MANIFOLD, LeastSquaresOracle(),
                                    fitting.LeastSquaresBatch('entries', (), index, np.zeros(7)), self.ux, max_newton=1)
             if jax_available:
