@@ -59,3 +59,12 @@ print(bad[2])  # the shape (10, 11, 12), stepped
 
 good = jax.tree_util.tree_map(lambda p, g: p - 0.1 * g, ux.data[:2], ugx.data[:2]) + ux.data[2:]
 print(good[2], np.allclose(t3t.UniformTuckerTensorTrain(*good[:3], ux.masks).to_dense(), x_new.to_dense()))
+
+from t3toolbox.backend.base.common import partition_static, rebuild_static
+
+leaves, skeleton = partition_static(ux.data)
+gleaves, _ = partition_static(ugx.data)
+print([leaf.shape for leaf in leaves])
+
+stepped = rebuild_static(jax.tree_util.tree_map(lambda p, g: p - 0.1 * g, leaves, gleaves), skeleton)
+print(stepped[2], np.allclose(t3t.UniformTuckerTensorTrain(*stepped[:3], ux.masks).to_dense(), x_new.to_dense()))

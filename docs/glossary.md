@@ -513,9 +513,10 @@ different pages are collected at the end, in [Symbols](#symbols).
   minibatch steps. [Regularization](fitting_and_optimization.md#49-regularization-an-optional-objective-term)
 - **residual** (`r`). `r = S(x) − y`, unweighted; a list of `d` arrays for probe kinds, jets for derivative kinds. Not a
   checker's `_residual`. [Measurement spaces](entries_apply_probe.md#5-measurement-spaces-for-fitting)
-- **residual weight** (`weight=`, `ω`; per-order, per-mode). A per-`(mode, order)` scaling in the misfit `½‖ω ⊙ r‖²`; a
-  bare vector is per-order. Unrelated to edge weights (`weights`, `*Weights`).
-  [The residual weight](fitting_and_optimization.md#46-the-residual-weight-ω-is-a-per-order--per-mode-matrix-owned-by-the-kind)
+- **residual weight** (`block_weight=`, `full_weight=`; `ω = b f`). The two weights of a fit, which multiply in the
+  misfit `½ Σ b² f² r²`: one number per block (a mode at a jet slot, for probe), and one per measured number. Unrelated to
+  edge weights (`weights`, `*Weights`).
+  [The weights](fitting_and_optimization.md#46-the-weights-a-block-weight-and-a-full-weight)
 - **sample** (`sample=`; also: measurement). The measurement inputs: `ww` or `index`, or `(ww, pp)` / `(index, pp)` for
   derivative kinds. Their stack is `W`. [Drive a library optimizer](fitting_and_optimization.md#21-drive-a-library-optimizer-the-common-case)
 - **sampling kind** (`kind`, `'apply'` … `'probe_derivatives'`; `SamplingKind`; also: kind). What a fit measures. A

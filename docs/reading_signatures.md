@@ -68,19 +68,21 @@ The whole language: [Type patterns](type_patterns.md).
 
 Some modules have not yet moved to annotations. There the Python type stands alone, and the same text follows it in
 a trailing `#` comment, the pattern as one string (`name: space, tags, body; note`). From
-`t3toolbox.backend.sampling.probing`:
+`t3toolbox.fitting`:
 
 ```python
-def t3_probe(
-        x:                 typ.Tuple,                    # the point: X, (tucker_cores, tt_cores), elm_shapes
-                                                         #   C+(nDi,Ni), C+(ri,nDi,r(i+1))
-        ww:                typ.Sequence[NDArray],        # input jets: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
-        order:             typ.Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
-
-        left_boundary:     typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (r0,) | C+(r0,) | W+C+(r0,)
-        right_boundary:    typ.Union[NDArray, None, typ.Literal['ones']] = 'ones',   # (rd,) | C+(rd,) | W+C+(rd,)
-) -> typ.Tuple[NDArray, ...]:               # z: P⊗V_i*, len=d, elm_shape=F+W+C+[(r0,)]+(Ni,)+[(rd,)]
+def probe_rescale_modes(
+        order:   typ.Tuple[int, ...],      # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
+        sample:  typ.Sequence[NDArray],    # the input jets ww: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
+        y:       typ.Sequence[NDArray],    # Y*, the data: len=d, elm_shape=F+X+(Ni,)
+        scales:  typ.Sequence[NDArray],    # len=d, elm_shape=(Ni,): coordinate j of mode i times scales[i][j]
+) -> typ.Tuple[
+        typ.Tuple[NDArray, ...],           # the sample: P_in_i⊗V_i, every slot of every input jet times its mode's
+                                           #   scales
+        typ.Tuple[NDArray, ...],           # y: Y*, mode i's data divided by scales[i]
+]:
 ```
 
-Many comments write a family's member without brackets: `Ni`, `r0`, `r(i+1)` are `N[i]`, `r[0]`, `r[i+1]`.
+Many comments write a family's member without brackets: `Ni`, `F_in_i`, `r0`, `r(i+1)` are `N[i]`, `F_in[i]`, `r[0]`,
+`r[i+1]`; and the space `P_in_i` is `P`, on the input jets' own box.
 The API page shows such a signature as it is in the source, comments included.

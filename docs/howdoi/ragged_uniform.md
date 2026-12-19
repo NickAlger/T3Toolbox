@@ -24,6 +24,7 @@ boundary of your jitted code and convert back for what only the ragged layer has
 | [Base point](#frames-and-base-points) | [`UT3BasePoint.from_t3basepoint(p)`](#t3toolbox.uniform_tangent_vectors.UT3BasePoint.from_t3basepoint) | [`up.to_t3basepoint()`](#t3toolbox.uniform_tangent_vectors.UT3BasePoint.to_t3basepoint) |
 | [Weights](#weights) | [`UT3Weights.from_t3weights(w)`](#t3toolbox.uniform_tucker_tensor_train.UT3Weights.from_t3weights) | [`uw.to_t3weights()`](#t3toolbox.uniform_tucker_tensor_train.UT3Weights.to_t3weights) |
 | [Frame weights](#weights) | [`UT3FrameWeights.from_t3frameweights(w)`](#t3toolbox.uniform_tangent_vectors.UT3FrameWeights.from_t3frameweights) | [`uw.to_t3frameweights()`](#t3toolbox.uniform_tangent_vectors.UT3FrameWeights.to_t3frameweights) |
+| [Sample vectors](#sample-vectors-and-indices) | [`PackedVectors.pack(ww)`](#t3toolbox.uniform_tucker_tensor_train.PackedVectors.pack) | [`pw.unpack()`](#t3toolbox.uniform_tucker_tensor_train.PackedVectors.unpack) |
 
 **Backend**: functions on the raw data (`.data`), run in
 [Backend: Tucker tensor trains](#backend-tucker-tensor-trains) and
@@ -37,6 +38,8 @@ boundary of your jitted code and convert back for what only the ragged layer has
 | coordinates | [`t3coordinates_to_ut3coordinates(v)`](#t3toolbox.backend.algebra.ufv_conversions.t3coordinates_to_ut3coordinates) | [`ut3coordinates_to_t3coordinates(uv, shape, masks)`](#t3toolbox.backend.algebra.ufv_conversions.ut3coordinates_to_t3coordinates) |
 | weights | [`t3weights_to_ut3weights(w)`](#t3toolbox.backend.algebra.ut3_conversions.t3weights_to_ut3weights) | [`ut3weights_to_t3weights(uw)`](#t3toolbox.backend.algebra.ut3_conversions.ut3weights_to_t3weights) |
 | frame weights | [`t3frameweights_to_ut3frameweights(w)`](#t3toolbox.backend.algebra.ufv_conversions.t3frameweights_to_ut3frameweights) | [`ut3frameweights_to_t3frameweights(uw)`](#t3toolbox.backend.algebra.ufv_conversions.ut3frameweights_to_t3frameweights) |
+| [sample vectors](#sample-vectors-and-indices) | [`pack_vectors(ww)`](#t3toolbox.backend.sampling.packing.pack_vectors) | [`unpack_vectors(packed, mode_sizes)`](#t3toolbox.backend.sampling.packing.unpack_vectors) |
+| [an entries index](#sample-vectors-and-indices) | [`pack_index(index)`](#t3toolbox.backend.sampling.packing.pack_index) | [`unpack_index(packed)`](#t3toolbox.backend.sampling.packing.unpack_index) |
 
 Every `to_...` method returns one object for an unstacked input and a nested tuple of unstacked
 objects for a stacked one ([why](#stacked-tucker-tensor-trains)). Every `from_...` method takes
@@ -399,6 +402,71 @@ True
 [Edge weighting](../weighting.md) describes both kinds of weights, and
 [How do I weight a Tucker tensor train or a tangent vector?](weights.md) shows them in use.
 
+## Sample vectors and indices
+
+Complete program: [ragged_uniform_sample.py](../../examples/howdoi/ragged_uniform_sample.py)
+
+The sampling methods take and return per-mode objects, one array per mode: the vectors `ww` of `apply` and
+`probe`, and what `probe` returns. On the uniform layer such an object is one array whose first axis is the
+mode, padded to the width `N`, held in a
+[`PackedVectors`](#t3toolbox.uniform_tucker_tensor_train.PackedVectors) with the mode sizes it was packed from:
+
+```python
+import numpy as np
+import t3toolbox as t3t
+
+np.random.seed(0)
+x = t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))
+ux = t3t.UniformTuckerTensorTrain.from_t3(x)
+ww = [np.random.randn(7, N) for N in x.shape]  # 7 samples, one array per mode
+
+pw = t3t.PackedVectors.pack(ww)
+print(pw)
+z = ux.probe(pw)  # a PackedVectors too
+print([zi.shape for zi in z.unpack()])
+print(all(np.allclose(a, b) for a, b in zip(z.unpack(), x.probe(ww))))
+print(np.allclose(ux.apply(pw), x.apply(ww)))
+```
+
+```text
+PackedVectors(mode_sizes=(10, 11, 12), N=12, array of shape (3, 7, 12), float64)
+[(7, 10), (7, 11), (7, 12)]
+True
+True
+```
+
+On bare arrays, [`pack_vectors`](#t3toolbox.backend.sampling.packing.pack_vectors) and
+[`unpack_vectors`](#t3toolbox.backend.sampling.packing.unpack_vectors) do the same. The mode sizes travel beside
+the packed array, since a zero of the padding cannot be told apart from a zero of the data, and
+[`form_of`](#t3toolbox.backend.sampling.packing.form_of) says which form an object is in. An entries index packs
+to one integer array `(d,) + W` with [`pack_index`](#t3toolbox.backend.sampling.packing.pack_index), and
+[`unpack_index`](#t3toolbox.backend.sampling.packing.unpack_index) gives the tuple back:
+
+```python
+from t3toolbox.backend.sampling.packing import form_of, pack_index, pack_vectors, unpack_index, unpack_vectors
+
+packed = pack_vectors(ww)
+print(packed.shape, form_of(ww), form_of(packed))
+print([w.shape for w in unpack_vectors(packed, x.shape)])
+
+index = (np.array([3, 0, 2]), np.array([1, 4, 4]), np.array([2, 5, 0]))  # 3 entries, numpy's multi-index
+packed_index = pack_index(index)
+print(packed_index.shape, np.allclose(ux.entries(packed_index), x.entries(index)))
+print(all(np.array_equal(a, b) for a, b in zip(unpack_index(packed_index), index)))
+```
+
+```text
+(3, 7, 12) ragged uniform
+[(7, 10), (7, 11), (7, 12)]
+(3, 3) True
+True
+```
+
+Check the ragged form before packing, while the arrays still have their widths: `check_vectors` and
+`check_index` ([Entries, applies, and probes](../entries_apply_probe.md)). A fitting batch
+packs all its members at once, `LeastSquaresBatch(...).pack()`
+([Fitting](../fitting_and_optimization.md#46-the-weights-a-block-weight-and-a-full-weight)).
+
 ## Backend: Tucker tensor trains
 
 Complete program: [ragged_uniform_backend_t3.py](../../examples/howdoi/ragged_uniform_backend_t3.py)
@@ -536,6 +604,7 @@ True True
 - [How do I work with tangent vectors?](tangent_vectors.md#uniform-tangent-vectors): uniform tangent vectors.
 - [How do I weight a Tucker tensor train or a tangent vector?](weights.md#uniform-objects): uniform weights.
 - [How do I use NumPy or JAX arrays, and jit-compile my code?](numpy_jax.md#uniform-objects-under-jit): uniform objects under jit.
+- [Entries, applies, and probes](../entries_apply_probe.md): the sampling methods and their per-mode arguments.
 - [The uniform equivalence contract](../uniform_equivalence_contract.md): what the uniform layer
   promises.
 - [Uniform masks vs ranks](../uniform_masks_vs_ranks.md): how the masks behave.
@@ -626,6 +695,22 @@ Backend. [`ut3_conversions`](#t3toolbox.backend.algebra.ut3_conversions):
 [`t3frameweights_to_ut3frameweights`](#t3toolbox.backend.algebra.ufv_conversions.t3frameweights_to_ut3frameweights),
 [`ut3frameweights_to_t3frameweights`](#t3toolbox.backend.algebra.ufv_conversions.ut3frameweights_to_t3frameweights).
 [`ufv_masking.ufv_coordinate_masks`](#t3toolbox.backend.algebra.ufv_masking.ufv_coordinate_masks).
+Sample vectors. [`PackedVectors`](#t3toolbox.uniform_tucker_tensor_train.PackedVectors):
+[`pack`](#t3toolbox.uniform_tucker_tensor_train.PackedVectors.pack),
+[`unpack`](#t3toolbox.uniform_tucker_tensor_train.PackedVectors.unpack).
+[`packing`](#t3toolbox.backend.sampling.packing):
+[`pack_vectors`](#t3toolbox.backend.sampling.packing.pack_vectors),
+[`unpack_vectors`](#t3toolbox.backend.sampling.packing.unpack_vectors),
+[`pack_index`](#t3toolbox.backend.sampling.packing.pack_index),
+[`unpack_index`](#t3toolbox.backend.sampling.packing.unpack_index),
+[`form_of`](#t3toolbox.backend.sampling.packing.form_of).
+Sampling: [`probe`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.probe),
+[`apply`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.apply),
+[`entries`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.entries);
+uniform: [`probe`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.probe),
+[`apply`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.apply),
+[`entries`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.entries)
+
 Checks: [`t3_to_dense`](#t3toolbox.backend.algebra.t3_conversions.t3_to_dense),
 [`tv_to_dense`](#t3toolbox.backend.algebra.tv_operations.tv_to_dense),
 [`utv_to_ut3`](#t3toolbox.backend.algebra.utv_operations.utv_to_ut3)

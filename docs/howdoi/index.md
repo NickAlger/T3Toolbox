@@ -54,6 +54,7 @@ and backend), and every section is a complete program you can download and run.
 - [choose the padded sizes](ragged_uniform.md#choose-the-padded-sizes)
 - convert [stacked T3s](ragged_uniform.md#stacked-tucker-tensor-trains),
   [tangent vectors](ragged_uniform.md#tangent-vectors) or [weights](ragged_uniform.md#weights)
+- [pack the sample vectors and the entries index of the sampling methods](ragged_uniform.md#sample-vectors-and-indices)
 - do it all with the backend functions, for [T3s](ragged_uniform.md#backend-tucker-tensor-trains)
   or [tangent vectors and weights](ragged_uniform.md#backend-tangent-vectors-and-weights)
 

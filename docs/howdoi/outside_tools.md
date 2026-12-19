@@ -547,7 +547,26 @@ print(good[2], np.allclose(t3t.UniformTuckerTensorTrain(*good[:3], ux.masks).to_
 ```
 
 Map over the supercores, `ux.data[:2]`, and keep the rest. The same holds for the raw data of
-uniform frames and coordinates.
+uniform frames and coordinates. For any raw tuple, however it nests,
+[`partition_static`](#t3toolbox.backend.base.common.partition_static) does the split: the arrays to map
+over, and a skeleton that holds the rest (the shape, the masks) and is hashable, so it can be static under
+`jit`. [`rebuild_static`](#t3toolbox.backend.base.common.rebuild_static) puts the tuple back together:
+
+```python
+from t3toolbox.backend.base.common import partition_static, rebuild_static
+
+leaves, skeleton = partition_static(ux.data)
+gleaves, _ = partition_static(ugx.data)
+print([leaf.shape for leaf in leaves])
+
+stepped = rebuild_static(jax.tree_util.tree_map(lambda p, g: p - 0.1 * g, leaves, gleaves), skeleton)
+print(stepped[2], np.allclose(t3t.UniformTuckerTensorTrain(*stepped[:3], ux.masks).to_dense(), x_new.to_dense()))
+```
+
+```text
+[(3, 5, 12), (3, 3, 5, 3)]
+(10, 11, 12) True
+```
 
 Without jax, the [`corewise`](#t3toolbox.backend.base.corewise) functions do the same arithmetic on any nested
 tuple of arrays in numpy: `corewise_sub(x.data, corewise_scale(gx.data, 0.1))`.
@@ -767,6 +786,9 @@ Backend: [`t3_conversions`](#t3toolbox.backend.algebra.t3_conversions)
 ([`corewise_dot`](#t3toolbox.backend.base.corewise.corewise_dot),
 [`corewise_sub`](#t3toolbox.backend.base.corewise.corewise_sub),
 [`corewise_scale`](#t3toolbox.backend.base.corewise.corewise_scale)),
+[`common`](#t3toolbox.backend.base.common)
+([`partition_static`](#t3toolbox.backend.base.common.partition_static),
+[`rebuild_static`](#t3toolbox.backend.base.common.rebuild_static)),
 [`ut3_conversions`](#t3toolbox.backend.algebra.ut3_conversions)
 ([`t3_to_ut3`](#t3toolbox.backend.algebra.ut3_conversions.t3_to_ut3),
 [`ut3_to_t3`](#t3toolbox.backend.algebra.ut3_conversions.ut3_to_t3),

@@ -92,7 +92,7 @@ True
 True
 
 >>> # fit from probes with a PER-MODE weight (discount a noisier mode; probe-only, see §4.6):
->>> w_mode = [1.0, 1.0, 0.5]                            # ω_mode, shape (d,)
+>>> w_mode = [1.0, 1.0, 0.5]                            # a block weight, shape (d,)
 >>> mode_batch = LeastSquaresBatch('probe', (), ww, pdata, block_weight=np.array(w_mode))
 >>> x_pm, stats = topt.newton_cg(t3m.MANIFOLD, oracle, mode_batch, x0, max_newton=20)
 >>> bool(np.linalg.norm(x_pm.to_dense() - A.to_dense()) < 1e-6 * np.linalg.norm(A.to_dense()))
@@ -136,10 +136,8 @@ True
   (entries — `(d,)+W` integer grid), or the paired `(ww, pp)` / `(index, pp)` for derivatives (`pp` = the
   perturbation directions).
 - **`data`** is the observed `y` — **raw** (the kind applies any weighting internally).
-- **`weight`** (optional residual weight `ω`, see §4.6) is an `ω[mode, order]` matrix with broadcasting:
-  **derivative** kinds take a per-order vector `(order+1,)`; **probe** additionally takes a per-**mode**
-  weight — `probe` (plain) a 1-D `(d,)`, `probe_derivatives` the full `(d, order+1)` matrix. apply/entries
-  contract every mode into a scalar, so they have no mode axis (mode weighting is probe-only).
+- **`block_weight`, `full_weight`** (optional, fields of the batch, §4.6): one number per block (a mode at
+  a jet slot for probe), and one per measured number; they multiply in the misfit `½ Σ b² f² r²`.
 - **`regularizer`** (optional, see §4.9) adds a term `ρ(x)` to the objective; `IdentityRegularizer(λ)`
   is `½λ‖x‖²`, and composes with every optimizer / geometry / kind.
 - **Derivative kinds** take keyword `order` (highest derivative order). `mc_sgd`/`adam` also take `draw`
@@ -175,7 +173,7 @@ True
 ```
 
 `fitting.local_model(geometry, oracle, batch, x)` takes any oracle and its batch: the kind (`'apply'`, `'entries'`,
-`'probe'`) and the jet shape `order` are the oracle's; the sample, the data and an optional weight (§4.6) the batch's.
+`'probe'`) and the jet shape `order` are the oracle's; the sample, the data and the optional weights (§4.6) the batch's.
 The model is generic over the geometry — pass `t3m.MANIFOLD` or `t3m.COREWISE`. On a manifold geometry steps are
 `T3Tangent`s at `model.frame` and the gradient and the Hessian products are `T3Cotangent`s there (each member that
 takes a step reads the vector, whatever coordinates represent it); on a corewise one `model.base_point` is the point (the model has no frame), steps
@@ -397,62 +395,78 @@ For GPU scale: keep the data resident on device and write the draw in jax → th
 produced on-device and consumed on-device, with no per-step host↔device transfer (only a random key
 crosses).
 
-### 4.6 The residual weight `ω` is a per-order / per-mode matrix, owned by the kind
+### 4.6 The weights: a block weight and a full weight
 
-The objective carries an optional **residual weight** `ω`: `½‖ω ⊙ (S(x) − y)‖²`, so `ω` enters **only**
-the `‖·‖²` reduction and the gradient (`𝒥ᵀ ω²r`), while `forward` / `point_forward` / `data` stay
-**raw**. You pass **raw data + a weight**, and a custom `draw` returning raw `data_B` (the natural thing)
-can never silently break the residual — the alternative (fold `1/ω` into the forward and pre-normalize the
-data) would be a footgun for exactly the power-user audience. `ω` is created outside the optimization
-(your choice; default `ω = 1`). It is host-numpy static structure (like the uniform masks), so it folds
-into the compiled program as a device constant.
+The misfit weighs the residual `r = S(x) − y` with two optional weights, fields of the batch
+(`LeastSquaresBatch(kind, order, sample, y, block_weight=b, full_weight=f)`), which multiply:
+`½ Σ b² f² r²`, and the gradient is `𝒥ᵀ b² f² r`. The forward and the data stay raw, in a minibatch too:
+the weights enter only the misfit and its derivatives. With no weight (`None`) every factor is one. Elsewhere on
+this page `ω` stands for the two together, `ω = b f`.
 
-`ω` is a matrix over two axes — **`ω[mode, order]`**, conceptual shape `(d, order+1)` — applied with
-plain NumPy right-aligned broadcasting, so **order is the innermost (rightmost) axis**:
+| | one number per | its shape, exactly: probe | apply | entries |
+|---|---|---|---|---|
+| **block weight** `b` | block: a mode at a jet slot (probe), a jet slot (apply), all of the data (entries) | `(d,) + F` | `F` | `()` |
+| **full weight** `f` | measured number: the shape of `z` | `d` arrays, `F + W + C + (Nᵢ,)` | `F + W + C` | `W + C` |
 
-| you pass | shape | means |
-|---|---|---|
-| a bare vector | `(order+1,)` → `(1, order+1)` | **per-order** (broadcast over modes) |
-| a column | `(d, 1)` | **per-mode** (broadcast over orders) |
-| a matrix | `(d, order+1)` | an independent weight per `(mode, order)` |
+`F` is the box of jet slots (`order` plus one on each axis), `W` the samples, `C` the stack of base points
+(§4.10). Each axis of `W` and of `C` in a full weight may be its size or 1, meaning the same for every
+sample, or for every model of the stack. The mode, the jet slots and the mode edge are the parts of one
+measurement: a size of 1 there is refused, since a weight per mode or per slot is a block weight. A probe
+full weight's `d` arrays share one pattern of 1s, so that they pack into one array: a limitation of packing,
+not of the mathematics (write a shared axis out with `np.broadcast_to`).
 
-**Per-order weighting** is the derivative-kind use case: the symmetric-derivative orders span many
-decades (the order-`t` term carries a `t!`/binomial weight), which wrecks the Gauss-Newton conditioning;
-a per-order `ω` (e.g. per-order RMS, a physical length scale) rebalances them. A bare vector always means
-per-order — this is the backward-compatible reading.
+**The block weight** is what the library's own scaling builds: `equalizing_weight` (every mode and order
+counts about equally), the `k!` factors of derivative data (`prepare_probe_derivative_data`,
+`prepare_apply_derivative_data`), a noise level per mode. Derivative orders span many decades, which wrecks
+the Gauss-Newton conditioning, and a weight per order rebalances them; a weight per order shared by every
+mode of a probe is tiled to the block shape, `np.tile(per_order, (d, 1))`. A weight per mode is the
+inverse-noise weight `1/σᵢ` when the modes are measured at very different precisions; see
+[`examples/fit_per_mode_weight_probes.py`](https://github.com/NickAlger/T3Toolbox/blob/main/examples/fit_per_mode_weight_probes.py).
 
-**Per-mode weighting** is a **probe** feature: only probing produces a per-mode output (one vector per
-mode), so only `probe_model` / `probe_derivatives_model` (and `topt` with `'probe'` /
-`'probe_derivatives'`) accept a mode weight. It up- or down-weights each mode's data — invaluable when the
-modes are measured at very different scales/precisions (e.g. the "forward"/"reverse" modes of a PDE
-operator), where inverse-noise weighting `ω_i = 1/σ_i` is the Gauss–Markov/GLS estimate. See
-[`examples/fit_per_mode_weight_probes.py`](https://github.com/NickAlger/T3Toolbox/blob/main/examples/fit_per_mode_weight_probes.py),
-where it turns an order-`1e-3` recovery into `1e-4` from the same data.
-
-apply/entries contract every mode into a scalar — they have **no mode axis**, so their weight is
-order-only (a per-mode weight is a structural error). Plain `probe_model` has **no order axis**, so its
-weight is a 1-D `(d,)` per-mode vector (a 2-D `(d, 1)` is rejected — this keeps `(d,)` the single,
-forward-stable spelling if a less-important weighting axis is ever added). A per-mode weight may have
-**more** rows than modes — the extra rows are ignored, so one weight can ride through a continuation
-scheme that adds modes — but fewer rows than modes (other than the broadcast `1`) is a structural error,
-on both layers.
+**The full weight** weighs each measured number: a weight per coordinate of a mode, the same for every
+sample, is `F + (1,)*len(W) + (1,)*len(C) + (Nᵢ,)`; `1 / abs(y)` gives the relative misfit. The two
+weights multiply, so a relative full weight can ride beside the `k!` block weight
+([`jets`](#t3toolbox.backend.sampling.jets) says how the two combine on derivative data).
 
 ```python
 >>> # probe_derivatives: down-weight the noisy high orders AND discount a coarse mode, independently:
 >>> ww3, pp3 = [w[:20] for w in ww], [p[:20] for p in pp]                      # 20 probes is plenty here
 >>> y3 = derivative_data('probe', A, ww3, pp3, 3)                              # derivatives, len=d, (order+1)+W+(Ni,)
 >>> mode_w, order_w = [1.0, 0.6, 0.3], [1.0, 0.5, 0.3, 0.2]                    # (d=3,) and (order+1=4,)
->>> blocks = np.outer(mode_w, order_w)                                          # ω[mode,order], (3, 4)
+>>> blocks = np.outer(mode_w, order_w)                                          # one per (mode, order), (3, 4)
 >>> y, block, _ = fitting.prepare_probe_derivative_data((3,), y3, blocks)      # the Taylor block weight, k! blocks
 >>> batch = fitting.LeastSquaresBatch('probe', (3,), affine_jet(ww3, pp3), y, block_weight=block)
 >>> model = fitting.local_model(t3m.MANIFOLD, fitting.LeastSquaresOracle(), batch, x)
 >>> np.shape(block)                                                             # the block shape (d,) + F
 (3, 4)
->>> # plain probe: one value per mode, the block weight as it is:
->>> batch = fitting.LeastSquaresBatch('probe', (), ww, pdata, block_weight=np.array([0.5, 1.0, 2.0]))
+>>> # plain probe: a block weight of one number per mode, and a full weight of one per coordinate:
+>>> b = np.array([0.5, 1.0, 2.0])                                               # (d,)
+>>> f = [np.linspace(1.0, 2.0, N)[None, :] for N in shape]                      # (1,) + (Ni,): the same for every sample
+>>> batch = fitting.LeastSquaresBatch('probe', (), ww, pdata, block_weight=b, full_weight=f)
 >>> model = fitting.local_model(t3m.MANIFOLD, fitting.LeastSquaresOracle(), batch, x)
->>> print(t3m.MANIFOLD.riesz(model.gradient).is_gauged())                     # the Riemannian gradient
+>>> r = [zi - yi for zi, yi in zip(x.probe(ww), pdata)]
+>>> bool(np.isclose(float(model.objective_value), 0.5 * sum(np.sum((b[i] * f[i] * r[i]) ** 2) for i in range(3))))
 True
+
+```
+
+The batch refuses a weight of the wrong shape where it enters a fit. To check data and weights before
+there is a batch, or a tensor, the checkers of
+[`packing`](#t3toolbox.backend.sampling.packing) take the ragged form against the sample:
+`check_probe_data`, `check_apply_data`, `check_entries_data` for `y`, and `check_probe_full_weight`,
+`check_apply_full_weight`, `check_entries_full_weight` for the full weight. Each returns nothing, or raises
+naming the argument and the axis:
+
+```python
+>>> import t3toolbox.backend.sampling.packing as packing
+>>> packing.check_probe_data(pdata, ww, ())                                     # good: returns nothing
+>>> packing.check_probe_full_weight(f, ww, ())
+>>> per_sample = [np.ones((120, 1)) for N in shape]                             # an edge of 1: refused
+>>> packing.check_probe_full_weight(per_sample, ww, ())                         # doctest: +ELLIPSIS
+Traceback (most recent call last):
+    ...
+ValueError: check_probe_full_weight: full_weight[0] and sample[0] disagree on N[0].
+...
 
 ```
 
@@ -1243,6 +1257,12 @@ repo, maintainer-local):
 - **When the data only constrains a structured subspace** (e.g. symmetric tensors), the fit fills
   the unconstrained null space with a large "halo" — **project/symmetrize the fitted tensor** to
   read off the meaningful part.
+- **Mode coordinates of very different scales** can be rescaled before the fit:
+  `fitting.probe_rescale_modes(order, sample, y, scales)` (or `apply_rescale_modes`) multiplies coordinate `j` of
+  mode `i` of every input by `scales[i][j]` and divides the probe data there by it, and `x.unscale_modes(scales)`
+  turns the fitted tensor back to the original coordinates. `scales` is one vector of `Nᵢ` numbers per mode. The
+  frontend functions check that with `check_mode_scales` (`backend.sampling.data_preparation`); a backend user calls
+  it first, since the backend functions would broadcast a scale of length 1 over its mode without an error.
 - **On the fixed-rank manifold, the rank is already your main regularizer.** Before reaching for a
   `regularizer` (§4.9), check whether an appropriate rank — or rank continuation — gives what you need;
   in the maintainer's toy studies identity `λ` was a modest secondary denoiser (most useful on
