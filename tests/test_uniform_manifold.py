@@ -1553,6 +1553,35 @@ class TestKStackedTransportAndProjection(unittest.TestCase):
                 self.assertLess(float(np.max(np.abs(np.asarray(t_u.to_dense()) - np.asarray(t_r.to_dense())))), 1e-9)
 
 
+    def test_frames_and_tensors_padded_to_different_mode_widths(self):
+        """A tangent or a tensor padded to another mode width ``N`` than the new frame transports and projects as
+        the ragged twin does: a padded width is not part of what the objects are. (It raised a numpy broadcasting
+        error until 2026-12-18.) Under jit too."""
+        np.random.seed(72)
+        M = t3m.MANIFOLD
+        x = t3.TuckerTensorTrain.randn((4, 5, 3), (2, 3, 2), (1, 2, 2, 1), stack_shape=(2,))
+        y = t3.TuckerTensorTrain.randn((4, 5, 3), (3, 2, 2), (1, 3, 2, 1), stack_shape=(2,))
+        fr, fr2 = M.base_point(x).frame, M.base_point(y).frame
+        v = M.randn(fr, tangent_stack_shape=(3,))
+        want_transport = np.asarray(M.transport(v, fr2).to_dense())
+        want_projection = np.asarray(M.project_ambient(fr2, v.to_t3()).to_dense())
+        for N_v, N_frame in [(5, 5), (8, 5), (5, 7), (6, 9)]:
+            with self.subTest(N_v=N_v, N_frame=N_frame):
+                uv = ubv.UT3Tangent.from_t3tangent(v, N=N_v)
+                ufr2 = ubv.UT3Frame.from_t3frame(fr2, N=N_frame)
+                got = M.transport(uv, ufr2)
+                self.assertEqual(got.frame.N, N_frame)
+                self.assertLess(float(np.max(np.abs(np.asarray(got.to_dense()) - want_transport))), 1e-12)
+                uz = ut3.UniformTuckerTensorTrain.from_t3(v.to_t3(), N=N_v)
+                got = M.project_ambient(ufr2, uz)
+                self.assertLess(float(np.max(np.abs(np.asarray(got.to_dense()) - want_projection))), 1e-12)
+        if common.jax_available:
+            import jax
+            uv, ufr2 = ubv.UT3Tangent.from_t3tangent(v, N=8).to_jax(), ubv.UT3Frame.from_t3frame(fr2, N=5).to_jax()
+            got = jax.jit(M.transport)(uv, ufr2)
+            self.assertLess(float(np.max(np.abs(np.asarray(got.to_dense()) - want_transport))), 1e-4)   # float32
+
+
 def _utv_gauge_residual_b6ad78b(frame_data, coordinates_data):
     """Reference implementation: the pre-S7b ``utv_gauge_residual`` body (b6ad78b, numpy branch). The
     ``scale=None`` path must match it to roundoff (bitwise at S7b, checked once out-of-tree; a permanent bitwise

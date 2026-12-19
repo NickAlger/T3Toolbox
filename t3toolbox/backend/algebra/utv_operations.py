@@ -34,6 +34,7 @@ import t3toolbox.backend.algebra.fv_operations as fv_operations
 import t3toolbox.backend.algebra.tv_operations as tv_operations
 import t3toolbox.backend.algebra.sharing as sharing_module
 import t3toolbox.backend.base.contractions as contractions
+import t3toolbox.backend.base.linalg as linalg
 from t3toolbox.backend.base.common import *
 from t3toolbox.backend.base.common import _supercore_real_slots, _select_real_slots
 from t3toolbox.backend.base.type_patterns import Spec, match_types
@@ -888,11 +889,19 @@ def utv_project_ut3_onto_tangent_space(
 
     Each boundary leg of the frame must be open or of size 1. With ``'ones'`` the leg of ``x`` is closed with ones;
     with ``None`` it is contracted with the frame's open leg real slot by real slot, and their real lengths must
-    agree (``ValueError`` otherwise), as in :py:func:`~t3toolbox.backend.algebra.ut3_linalg.ut3_inner_product`."""
+    agree (``ValueError`` otherwise), as in :py:func:`~t3toolbox.backend.algebra.ut3_linalg.ut3_inner_product`.
+
+    ``x`` has the frame's mode sizes ``N[i]``; its padded widths, the mode axis included, may be other than the
+    frame's."""
     s = match_types(utv_project_ut3_onto_tangent_space, locals(), who=who, notes=tv_operations._METRIC_NOTES)
     _require_legs_open_or_size_one(who or 'utv_project_ut3_onto_tangent_space', s, frame_data[5])
     down_sc, up_sc, left_sc, right_sc = ufv_masking.ufv_apply_frame_masks(frame_data)
     other_tk, other_tt = ut3_masking.ut3_apply_masks(x_data)
+    # x may be padded to another mode width than the frame: its real entries are the first N[i] slots of each mode,
+    # as the frame's are, so its mode axis is brought to the frame's width (zeros added, or zero padding dropped)
+    N_frame, N_x = down_sc.shape[-1], other_tk.shape[-1]
+    if N_x != N_frame:
+        other_tk = linalg.pad_or_truncate(other_tk, [(0, 0)] * (other_tk.ndim - 1) + [(0, N_frame - N_x)])
     _down_mask, _up_mask, frame_left_mask, frame_right_mask = frame_data[5]
     xnp, _, _ = get_backend(True, tree_contains_jax((down_sc, up_sc, left_sc, right_sc, other_tk, other_tt)))
 

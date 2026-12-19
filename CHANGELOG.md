@@ -299,6 +299,10 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Fixed
 
+- **Uniform objects padded to different mode widths project and transport.** `MANIFOLD.transport(v, frame)` and
+  `MANIFOLD.project_ambient(frame, z)` on the uniform layer (backend: `utv_project_ut3_onto_tangent_space`) failed with a numpy
+  broadcasting error when `v` or `z` was padded to another mode width `N` than `frame`, for example a frame made with
+  `from_t3frame(frame, N=...)`. A padded width is not part of what the objects are: the result is now that of the ragged layer.
 - **A stack of scalars scales or shifts each T3 of a stack.** `x * s`, `s * x`, `x / s`, `x + s` and `x - s` on a
   stacked `TuckerTensorTrain`, `x * s`, `s * x` and `x / s` on a `UniformTuckerTensorTrain`, and the backend
   `t3_scale`, `t3_plus_scalar` and `ut3_scale` take `s` of shape `()` or of the stack shape `C`; a stack lines up
