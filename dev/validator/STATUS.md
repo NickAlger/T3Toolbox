@@ -36,8 +36,16 @@ What follows for how fitting and optimization are divided is decided: a mini-arc
 Stale and left: `docs/fitting_and_optimization.md` (about line 325) and `docs/glossary.md` (line 606) describe `least_squares_problem`,
 `LeastSquaresSetup`, `.rewrap`, which do not exist.
 
+**B8a is built** (2026-12-19): `sampling_steps.py` in annotations (50 functions, no parse; eight false comments corrected, the main one
+that a leaf's sample axes may be of size 1, the strings' `P~W`); nine pass-through helpers of `sampling_variables.py`; and
+`tests/test_engine_table_against_reference.py`, which holds the engine's table of shapes to the reference's return annotations (800
+comparisons; it found the reference's `nu_L_dot` false at bond `d` in the frame's form, corrected). For B8b: `_in_the_left_width` is called
+before the engine's checks and meets a malformed `G_dot` (a key added to test mode's list, to go when the entry parses first); `block_weight`
+of shape `(3,)` from `tests/test_engine_data_space.py` (in chunked runs only); `tools/check_signature_columns.py` reports 22 lines in the
+entry's untouched signatures; `import typing as typ` and `typ.` remain in the entry.
+
 **Next, in order:**
-1. **B8**: the engine's entry (`sampling_variables.py`, `sampling_steps.py`): `B8_BRIEF.md`, two parts. Notes for it:
+1. **B8b**: the engine's entry parses (`B8_BRIEF.md`). Notes for it:
    `sampling_variables._require_layout` has no caller; the engine's refusals fire only for direct calls and the oracles; `probing._notes`
    duplicates their fix sentences; the uniform boundary vector's real leg size is checked only by the engine; one finding,
    `sampling_variables: block_weight and given disagree on the number of axes of F`, shows in chunked test-mode runs only.

@@ -413,6 +413,7 @@ import dataclasses as dc
 import functools
 import numbers
 import typing as typ
+from typing import Annotated, Any, Dict, List, Literal, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
@@ -425,6 +426,7 @@ import t3toolbox.backend.sampling.packing as packing
 import t3toolbox.backend.sampling.sampling_steps as sampling_steps
 from t3toolbox.backend.base.common import *
 from t3toolbox.backend.base.common import xappend, xprepend
+from t3toolbox.backend.base.type_patterns import Spec
 from t3toolbox.backend.sampling.jets import _lowest_precision_dtype, _read_block_weight
 
 if jax_available:
@@ -1212,15 +1214,17 @@ class _Setting(typ.NamedTuple):
     legs:   typ.Tuple[typ.Tuple[str, int], ...] = ()       # the open boundary legs, ('L', r0) then ('R', rd)
 
 
-def _bonds(tt: typ.Sequence[NDArray]) -> typ.Tuple[int, ...]:
+def _bonds(
+        tt: Annotated[Sequence[NDArray], Spec(len='d', elm_shape='stack[i]+(r[i], n[i], r[i+1])')],
+) -> Annotated[Tuple[int, ...], Spec(value='(r[0],...,r[d])')]:  # stack[i] is C, read here before it is checked
     '''The sizes of the bonds 0 .. d in the basis of the TT cores ``tt``.'''
     return tuple(np.shape(G)[-3] for G in tt) + (np.shape(tt[-1])[-1],)
 
 
 def _core_shapes(
-        cores:    typ.Union[typ.Sequence[NDArray], NDArray],     # d cores; or a supercore, (d,)+...
+        cores:    Annotated[RaggedOrUniform, Spec(len='d')],  # d cores; or a supercore, the d cores in one array
         uniform:  bool,
-) -> typ.List[typ.Tuple[int, typ.Tuple[int, ...]]]:             # (i, the shape of core i)
+) -> List[Tuple[int, Tuple[int, ...]]]:                         # (i, the axes of core i)
     '''The shapes of the cores of a store, a direction or the sample, for the readers and the checks: each core's on
     the ragged layout; on the uniform one the supercore read whole, once (its slices share one shape, named as slice
     0), so that no read is a slice per mode. On the uniform layout only one array reaches here: a tuple or a list
@@ -1627,9 +1631,9 @@ def _leg_axes(
 
 
 def _leg_sizes(
-        stores:  typ.Dict[str, typ.Any],                   # D, U, L, R; or D, L on a corewise point
-        masks:   typ.Optional[typ.Dict[str, NDArray]],     # the uniform families; None on ragged
-) -> typ.Tuple[int, int]:                                  # the sizes of the left leg and the right: rL[0], rR[d]
+        stores:  Dict[str, Any],                   # D, U, L, R; or D, L on a corewise point
+        masks:   Optional[Dict[str, NDArray]],     # the uniform families; None on ragged
+) -> Annotated[Tuple[int, int], Spec(value='(rL[0], rR[d])')]:  # the sizes of the left leg and the right
     '''The sizes of the chain's own legs: bond 0 of ``L`` and bond ``d`` of ``R`` (of the point's cores on a corewise
     point); on the uniform layout the number of real slots of the end masks, which must be one across ``C``.'''
     if masks is None:
@@ -1658,13 +1662,17 @@ def _check_boundary(
 
 
 def _boundary_vector(
-        boundary:  typ.Union[NDArray, None, str],   # a boundary argument, checked
-        side:      str,                             # 'left' | 'right'
-        size:      int,                             # the leg's size (uniform: its real slots)
-        setting:   _Setting,                        # the call's, with W the samples (no legs)
-        dtype:     typ.Any,
+        boundary: Union[
+            None, Literal['ones'], Annotated[NDArray, Spec(shape='(r,) | C+(r,) | W+C+(r,)')]
+        ],  # a boundary argument, checked
+        side:     str,                             # 'left' | 'right'
+        size:     int,                             # the leg's size r (uniform: its real slots)
+        setting:  _Setting,                        # the call's, with W the samples (no legs)
+        dtype:    Any,
         xnp,
-) -> NDArray:                                       # W' + legs + C + (r,), W' W or 1s, legs the open legs or 1s
+) -> Annotated[NDArray, Spec(shape='~W+~legs+~C+(width,)')]:  # W's axes, the open legs and C's each its size or 1;
+                                                               #   width r, or on the uniform layout the bond's padded
+                                                               #   width
     '''The vector the sweeps start from at one end, in the engine's layout: the sample stack (its axes 1 where the
     vector is the same for every sample), then one axis per open leg, ``C`` and the leg. ``'ones'`` is ones; an open
     leg is the identity, laid along its own axis of the legs. On the uniform layout it is placed in the real slots of
@@ -1787,10 +1795,11 @@ def _sweep_body(step_name: str, lens: contractions.GroupLengths, order: typ.Tupl
 
 
 def _with_end(
-        bonds:     typ.Any,                 # the d bonds a sweep made (a tuple on ragged)
-        start:     NDArray,                 # its start value
-        at_start:  bool,                    # True: the start is bond 0 (a left sweep); False: bond d
-) -> typ.Any:                               # the d + 1 bonds
+        bonds:     Annotated[RaggedOrUniform, Spec(len='d', elm_shape='stack+(s[i],)')],  # the d bonds a sweep made
+        start:     Annotated[NDArray, Spec(shape='stack+(t,)')],                          # its start value
+        at_start:  bool,                                                                  # True: the start is bond 0 (a
+                                                                                          #   left sweep); False: bond d
+) -> Annotated[RaggedOrUniform, Spec(len='d+1', elm_shape='stack+(r[i],)')]:  # the d + 1 bonds: r = (t,)+s, or s+(t,)
     '''The one place a sweep's result is joined to its start value.'''
     return xprepend(start, bonds) if at_start else xappend(bonds, start)
 
@@ -1895,7 +1904,7 @@ _STORE_FAMILY = {'L': 'left', 'R': 'right', 'G': 'G'}   # the bond family of the
 
 
 def _families(
-        frame:  typ.Tuple,                  # (D, U, L, R, shape, masks) or (B, G, shape, masks)
+        frame: typ.Tuple,  # (D, U, L, R, shape, masks) or (B, G, shape, masks)
 ) -> typ.Dict[str, NDArray]:                # the mask families, host numpy
     """The mask families of a uniform frame or point, checked to be concrete (a traced mask raises)."""
     if len(frame) == 6:
@@ -1913,10 +1922,11 @@ def _families(
 
 
 def _masked(
-        x:      NDArray,                    # (lead,) + stacks + core: lead d or d+1, the stacks ending in C
-        spec:   typ.Tuple,                  # one (family, part) per trailing core axis
-        masks:  typ.Dict[str, NDArray],     # the families, host numpy
-) -> NDArray:                               # x masked: x's dtype and array module
+        x:      Annotated[NDArray, Spec(shape='(l,)+stack+core')],  # l = d or d+1; stack ends in C; core: one axis per
+                                                                    #   entry of spec
+        spec:   Tuple,                                              # one (family, part) per trailing core axis
+        masks:  Dict[str, NDArray],                                 # the families, host numpy
+) -> Annotated[NDArray, Spec(shape='(l,)+stack+core')]:  # x masked: x's dtype and array module
     """``x`` masked by the masks of ``spec``, each a host array ``(lead,) + C + (size,)`` (``N``'s with no ``C``)
     placed on its axis, right-aligned against the stacks so that a ``W`` or ``K`` before ``C`` broadcasts, and their
     AND formed on the host. The result has ``x``'s dtype and array module. No mask, no change."""
@@ -1960,9 +1970,9 @@ def _mask_variable(
 
 
 def _uniform_index(
-        index:  NDArray,                    # the entries kind's grid points, int, (d,)+W
-        shape:  typ.Sequence[int],          # the real mode sizes N_i
-) -> NDArray:                               # the index, a negative one wrapped by its real N_i
+        index:  Annotated[NDArray, Spec(tags='int', shape='(d,)+W')],       # the entries kind's grid points
+        shape:  Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],  # the real mode sizes
+) -> Annotated[NDArray, Spec(tags='int', shape='(d,)+W')]:  # the index, a negative one wrapped by its real N[i]
     """The entries kind's index on a padded ``D``: one array whose dtype is integer and not bool, else a
     ``ValueError`` (a bool array would be read as 0 and 1; only the dtype is read, so this holds under ``jax.jit``).
     A tuple or a list is refused before this (:py:func:`_require_uniform_engine_arguments`): one array has one
@@ -2385,12 +2395,15 @@ def _require_uniform_engine_arguments(
 
 
 def _point_cores(
-        frame:    typ.Tuple,                # a manifold frame, ragged (D, U, L, R) or uniform (D, U, L, R, shape,
-                                            #   masks)
-        centers:  typ.Tuple,                # (Vc, Hc): tuples of d arrays, or two supercores
-        uniform:  bool,
-) -> typ.Union[typ.Tuple[NDArray, ...], NDArray]:   # G: len=d, G[i] = L[i] for i < d-1, G[d-1] = Hc[d-1]; or the
-                                                    #   supercore (d,)+C+(rL, nD, rL), rL the left basis's width
+        frame: Tuple,  # a manifold frame, ragged (D, U, L, R) or uniform (D, U, L, R, shape, masks)
+        centers: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='Vc', len='d', elm_shape='C+(nU[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='Hc', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
+        ],
+        uniform: bool,
+) -> Annotated[
+    RaggedOrUniform, Spec(name='G', len='d', elm_shape='C+(rG[i], nD[i], rG[i+1])')
+]:  # G[i] = L[i] for i < d-1, G[d-1] = Hc[d-1]; rG = rL but rG[d] = rR[d]; uniform: in L's padded width
     """The base point's TT cores ``G = (L[0], ..., L[d-2], Hc[d-1])``: those of
     :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_point_cores`, or on the uniform layout those of
     :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_point_cores` in the left basis's padded width
@@ -2401,10 +2414,26 @@ def _point_cores(
 
 
 def _in_the_left_width(
-        G:      NDArray,                    # a supercore in the layout of ufv_point_cores: (d,)+[K]+C+(r, nD, r)
-        frame:  typ.Tuple,                  # the uniform frame (D, U, L, R, shape, masks)
-        what:   str,                        # 'G' | 'G_dot', for the message
-) -> NDArray:                               # (d,)+[K]+C+(rL, nD, rL)
+        G: Annotated[NDArray, Spec(len='d', elm_shape='K+C+(rG[i], nD[i], rG[i+1])')],  # in the layout of ufv_point_cores
+
+        frame: Tuple[
+            Annotated[NDArray, Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+            Annotated[NDArray, Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+            Annotated[NDArray, Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='down_mask',  tags='HOST bool', len='d',   elm_shape='C+(nD[i],)')],
+                    Annotated[NDArray, Spec(name='up_mask',    tags='HOST bool', len='d',   elm_shape='C+(nU[i],)')],
+                    Annotated[NDArray, Spec(name='left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(rL[i],)')],
+                    Annotated[NDArray, Spec(name='right_mask', tags='HOST bool', len='d+1', elm_shape='C+(rR[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],  # the uniform frame
+        what: str,  # 'G' | 'G_dot', for the message
+) -> Annotated[NDArray, Spec(len='d', elm_shape='K+C+(rL[i], nD[i], rL[i+1])')]:  # G in the left basis's padded width
     """A supercore of the point's TT cores, padded to ``r = max(rL, rR)`` (:py:func:`ufv_point_cores`' layout), read in
     the left basis's padded width ``rL``, in which ``mu`` meets it: the slots beyond ``rL`` are cut. They are padding
     when the right basis's real slots at bond ``d`` lie within ``rL`` (a structural check on the host masks, a

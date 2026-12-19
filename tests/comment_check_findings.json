@@ -106,6 +106,8 @@
   "t3toolbox.backend.optimization.optimizers:gradient_descent": "intended: as adam",
   "t3toolbox.backend.optimization.optimizers:mc_sgd": "intended: as adam",
   "t3toolbox.backend.optimization.optimizers:newton_cg": "intended: as adam",
+  "t3toolbox.backend.reference.sampling_definitions:nu_L_dot": "intended: bond d is rL[d] in the frame's form (coordinates alone) and rR[d] in the raw form (core_directions); one annotation states both with q and a note",
+  "t3toolbox.backend.sampling.sampling_variables:_point_cores": "intended: the point's bonds are rL up to bond d-1 and rR at bond d, written rG with a note, as fv_point_cores",
   "t3toolbox.fitting:_given_start": "intended: a given base point's frame has rank stores of its own, those of an orthonormal frame of x",
   "t3toolbox.manifold:ManifoldGeometry.base_point": "intended: the frame's rank stores are its own, those of an orthonormal frame of the tensor; the docstring says what they are",
   "t3toolbox.manifold:ManifoldGeometry.base_point case 0": "intended: the frame's rank stores are its own, those of an orthonormal frame of the tensor; the docstring says what they are; the same in its stub for the ragged layer",

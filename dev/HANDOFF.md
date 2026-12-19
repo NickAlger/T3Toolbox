@@ -65,7 +65,7 @@ out; the handoff as it stood just before is `dev/archive/handoff_2026-12-14_pre-
   | Returned objects say their structure (ranks that add, a tail squashed); `+`, `-`, `*` by `typing.overload` cases | built, 2026-12-18; the test suite checks returns |
   | B6 sampling | built, 2026-12-19, the dense reference included |
   | B7 optimization | built, 2026-12-19 (what the backend optimizers say of their point awaits the maintainer: `dev/optimizers_what_they_know_2026-12-19.html`) |
-  | B8 the engine's entry | briefed (`B8_BRIEF.md`) |
+  | B8 the engine's entry | B8a (the steps, the table test) built 2026-12-19; B8b (the entry parses) next |
 
 - **Right after the matcher arc: the fitting mini-arc** (the maintainer, 2026-12-19). The optimizers are for least-squares fitting of T3s to
   sampling data, not general optimization. Fitting goes below (the batch, the model at a point), the optimizers above (algorithms that drive

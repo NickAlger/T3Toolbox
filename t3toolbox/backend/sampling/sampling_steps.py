@@ -59,21 +59,22 @@ Every name here is private: the module is the engine's, and its ``__all__`` is e
 """
 import dataclasses as dc
 import numbers
-import typing as typ
+from typing import Annotated, Any, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
 import t3toolbox.backend.base.contractions as contractions
 import t3toolbox.backend.sampling.jets as jets
 from t3toolbox.backend.base.common import *
+from t3toolbox.backend.base.type_patterns import Spec
 
 __all__ = []
 
 
 def _leaf_order(
-        w_PWo:  NDArray,                    # an input jet: m leading jet axes of sizes of its own
-        order:  typ.Tuple[int, ...],        # the jet shape of the call, len=m
-) -> typ.Tuple[int, ...]:                   # the leaf's jet shape: the input's jet sizes clipped to F, minus one
+        w_PWo:  Annotated[NDArray, Spec(shape='F_in+W+(N,)')],  # an input jet, of jet sizes of its own
+        order:  Annotated[Tuple[int, ...], Spec(len='m')],      # the jet shape of the call: m jet axes
+) -> Annotated[Tuple[int, ...], Spec(len='m')]:  # the leaf's jet shape: the input's jet sizes clipped to F, minus one
     return tuple(min(a, n + 1) - 1 for a, n in zip(np.shape(w_PWo)[:len(order)], order))
 
 
@@ -82,13 +83,13 @@ def _leaf_order(
 ###############################################
 
 def xi_step(
-        B_Cio:  NDArray,                    # a Tucker core, C+(n, N): D[i] for xi
-        w_PWo:  NDArray,                    # the input jet of the site, F_in+W+(N,)
+        B_Cio:  Annotated[NDArray, Spec(shape='C+(n, N)')],     # a Tucker core: D[i] for xi
+        w_PWo:  Annotated[NDArray, Spec(shape='F_in+W+(N,)')],  # the input jet of the site
         *,
         lens:   contractions.GroupLengths,
-        order:  typ.Tuple[int, ...],        # the jet shape of the call; the leaf's is the input's, clipped to F
-        form:   str,                        # 'loop' | 'scan'
-) -> NDArray:                               # xi[i]: the leaf. min(F_in, F)+W+C+(n,)
+        order:  Tuple[int, ...],                                # the jet shape of the call
+        form:   str,                                            # 'loop' | 'scan'
+) -> Annotated[NDArray, Spec(shape='F_leaf+W+C+(n,)')]:  # xi[i], the leaf; F_leaf = min(F_in, F)
     '''``xi[i] = xi_term(D[i], w[i])``: the Tucker core applied to the input jet. A ride: exact, of the input's
     degree, with the input's slots beyond the box ``F`` dropped.'''
     return contractions.jet_contract('PWo,Cio->PWCi', w_PWo, B_Cio,
@@ -96,28 +97,28 @@ def xi_step(
 
 
 def mu_step(
-        mu_PWCa:  NDArray,                  # the carry: the left of bond i, F+W+C+(ra,)
-        G_Caib:   NDArray,                  # a TT core, C+(ra, n, rb): L[i] for mu
-        xi_PWCi:  NDArray,                  # the leaf of site i, min(F_in, F)+W+C+(n,)
+        mu_PWCa:  Annotated[NDArray, Spec(shape='F+W+C+(ra,)')],       # the carry: the left of bond i
+        G_Caib:   Annotated[NDArray, Spec(shape='C+(ra, n, rb)')],     # a TT core: L[i] for mu
+        xi_PWCi:  Annotated[NDArray, Spec(shape='F_leaf+~W+C+(n,)')],  # the leaf of site i; F_leaf = min(F_in, F)
         *,
         lens:     contractions.GroupLengths,
-        order:    typ.Tuple[int, ...],
+        order:    Tuple[int, ...],
         form:     str,
-) -> NDArray:                               # the left of bond i+1, F+W+C+(rb,)
+) -> Annotated[NDArray, Spec(shape='F+W+C+(rb,)')]:  # the left of bond i+1
     '''``mu[i+1] = mu_term(mu[i], L[i], xi[i])``.'''
     return contractions.jet_contract('PWCa,Caib,P~WCi->PWCb', mu_PWCa, G_Caib, xi_PWCi,
                                      lens=lens, order=order, over_orders=form)
 
 
 def nu_step(
-        nu_PWKCb:  NDArray,                 # the carry: the right of bond i+1, F+W+[K]+C+(rb,)
-        G_Caib:    NDArray,                 # a TT core, C+(ra, n, rb): R[i] for nu, L[i] for nu_L
-        xi_PWCi:   NDArray,                 # the leaf of site i, min(F_in, F)+W+C+(n,)
+        nu_PWKCb:  Annotated[NDArray, Spec(shape='F+W+K+C+(rb,)')],     # the carry: the right of bond i+1
+        G_Caib:    Annotated[NDArray, Spec(shape='C+(ra, n, rb)')],     # a TT core: R[i] for nu, L[i] for nu_L
+        xi_PWCi:   Annotated[NDArray, Spec(shape='F_leaf+~W+C+(n,)')],  # the leaf of site i; F_leaf = min(F_in, F)
         *,
         lens:      contractions.GroupLengths,
-        order:     typ.Tuple[int, ...],
+        order:     Tuple[int, ...],
         form:      str,
-) -> NDArray:                               # the right of bond i, F+W+[K]+C+(ra,)
+) -> Annotated[NDArray, Spec(shape='F+W+K+C+(ra,)')]:  # the right of bond i
     '''``nu[i] = nu_term(R[i], xi[i], nu[i+1])``; with the ``L`` cores, ``nu_L``. Started from the seed times the
     boundary vector it is the apply kind's ``nu_tilde`` (or ``nu_L_tilde``), the seed sitting on the vector that
     closes bond ``d``; the carry has ``K`` there in the adjoint seeded by ``Jp``.'''
@@ -126,14 +127,14 @@ def nu_step(
 
 
 def eta_step(
-        mu_PWCa:   NDArray,                 # the left of bond i, F+W+C+(ra,)
-        G_Caib:    NDArray,                 # a TT core, C+(ra, n, rb): U[i] for eta, L[i] for eta_D
-        nu_PWKCb:  NDArray,                 # the right of bond i+1, F+W+[K]+C+(rb,)
+        mu_PWCa:   Annotated[NDArray, Spec(shape='F+W+C+(ra,)')],    # the left of bond i
+        G_Caib:    Annotated[NDArray, Spec(shape='C+(ra, n, rb)')],  # a TT core: U[i] for eta, L[i] for eta_D
+        nu_PWKCb:  Annotated[NDArray, Spec(shape='F+W+K+C+(rb,)')],  # the right of bond i+1
         *,
         lens:      contractions.GroupLengths,
-        order:     typ.Tuple[int, ...],
+        order:     Tuple[int, ...],
         form:      str,
-) -> NDArray:                               # the trunk above Tucker edge i, F+W+[K]+C+(n,)
+) -> Annotated[NDArray, Spec(shape='F+W+K+C+(n,)')]:  # the trunk above Tucker edge i
     '''``eta[i] = eta_term(mu[i], U[i], nu[i+1])``; with ``L[i]`` and ``nu_L``, ``eta_D``. With the apply kind's
     ``nu_tilde`` (``K`` on it in the adjoint seeded by ``Jp``), the apply kind's ``eta_tilde``.'''
     return contractions.jet_contract('PWCa,Caib,PWKCb->PWKCi', mu_PWCa, G_Caib, nu_PWKCb,
@@ -141,13 +142,13 @@ def eta_step(
 
 
 def z_step(
-        eta_PWCi:  NDArray,                 # a trunk, F+W+C+(n,): eta_D[i], or eta[i] with the Tucker center
-        B_Cio:     NDArray,                 # a Tucker core, C+(n, N): D[i], or Vc[i] with eta[i]
+        eta_PWCi:  Annotated[NDArray, Spec(shape='F+W+C+(n,)')],  # a trunk: eta_D[i], or eta[i] with the Tucker center
+        B_Cio:     Annotated[NDArray, Spec(shape='C+(n, N)')],    # a Tucker core: D[i], or Vc[i] with eta[i]
         *,
         lens:      contractions.GroupLengths,
-        order:     typ.Tuple[int, ...],
+        order:     Tuple[int, ...],
         form:      str,
-) -> NDArray:                               # z[i]: F+W+C+(N,)
+) -> Annotated[NDArray, Spec(shape='F+W+C+(N,)')]:  # z[i]
     '''``z[i] = z_term(eta_D[i], D[i])``, or ``z_term(eta[i], Vc[i])`` with the Tucker centers.'''
     return contractions.jet_contract('PWCi,Cio->PWCo', eta_PWCi, B_Cio,
                                      lens=lens, order=order, over_orders=form)
@@ -158,29 +159,29 @@ def z_step(
 ###############################################
 
 def xi_tilde_step(
-        B_Cio:          NDArray,            # a Tucker core, C+(n, N): D[i]
-        w_tilde_PWCo:   NDArray,            # the seed of mode i, F+W+[K]+C+(N,), stored flipped
+        B_Cio:         Annotated[NDArray, Spec(shape='C+(n, N)')],      # a Tucker core: D[i]
+        w_tilde_PWCo:  Annotated[NDArray, Spec(shape='F+W+K+C+(N,)')],  # the seed of mode i, stored flipped
         *,
-        lens:           contractions.GroupLengths,
-        order:          typ.Tuple[int, ...],
-        form:           str,
-) -> NDArray:                               # xi_tilde[i]: F+W+[K]+C+(n,)
+        lens:          contractions.GroupLengths,
+        order:         Tuple[int, ...],
+        form:          str,
+) -> Annotated[NDArray, Spec(shape='F+W+K+C+(n,)')]:  # xi_tilde[i]
     '''``xi_tilde[i] = xi_term(D[i], w_tilde[i])``: the Tucker core applied to the seed, a full dual jet.'''
     return contractions.jet_contract('PWKCo,Cio->PWKCi', w_tilde_PWCo, B_Cio,
                                      lens=lens, order=order, over_orders=form)
 
 
 def mu_tilde_step(
-        mu_tilde_PWCa:  NDArray,            # the carry: mu_tilde at bond i, F+W+[K]+C+(ra,)
-        G_Caib:         NDArray,            # L[i], C+(ra, n, rb)
-        mu_PWCa:        NDArray,            # mu at bond i, F+W+C+(ra,)
-        xi_PWCi:        NDArray,            # the leaf of site i, min(F_in, F)+W+C+(n,)
-        xi_tilde_PWCi:  NDArray,            # xi_tilde[i], F+W+[K]+C+(n,)
+        mu_tilde_PWCa:  Annotated[NDArray, Spec(shape='F+W+K+C+(ra,)')],     # the carry: mu_tilde at bond i
+        G_Caib:         Annotated[NDArray, Spec(shape='C+(ra, n, rb)')],     # L[i]
+        mu_PWCa:        Annotated[NDArray, Spec(shape='F+W+C+(ra,)')],       # mu at bond i
+        xi_PWCi:        Annotated[NDArray, Spec(shape='F_leaf+~W+C+(n,)')],  # the leaf of site i; F_leaf = min(F_in, F)
+        xi_tilde_PWCi:  Annotated[NDArray, Spec(shape='F+W+K+C+(n,)')],      # xi_tilde[i]
         *,
         lens:           contractions.GroupLengths,
-        order:          typ.Tuple[int, ...],
+        order:          Tuple[int, ...],
         form:           str,
-) -> NDArray:                               # mu_tilde at bond i+1, F+W+[K]+C+(rb,)
+) -> Annotated[NDArray, Spec(shape='F+W+K+C+(rb,)')]:  # mu_tilde at bond i+1
     '''``mu_tilde[i+1] = mu_term(mu_tilde[i], L[i], xi[i]) + mu_term(mu[i], L[i], xi_tilde[i])``.'''
     return (contractions.jet_contract('PWKCa,Caib,P~WCi->PWKCb', mu_tilde_PWCa, G_Caib, xi_PWCi,
                                       lens=lens, order=order, over_orders=form)
@@ -189,16 +190,16 @@ def mu_tilde_step(
 
 
 def nu_tilde_step(
-        nu_tilde_PWCb:  NDArray,            # the carry: nu_tilde at bond i+1, F+W+[K]+C+(rb,)
-        G_Caib:         NDArray,            # R[i], C+(ra, n, rb)
-        nu_PWCb:        NDArray,            # nu at bond i+1, F+W+C+(rb,)
-        xi_PWCi:        NDArray,            # the leaf of site i
-        xi_tilde_PWCi:  NDArray,            # xi_tilde[i], F+W+[K]+C+(n,)
+        nu_tilde_PWCb:  Annotated[NDArray, Spec(shape='F+W+K+C+(rb,)')],     # the carry: nu_tilde at bond i+1
+        G_Caib:         Annotated[NDArray, Spec(shape='C+(ra, n, rb)')],     # R[i]
+        nu_PWCb:        Annotated[NDArray, Spec(shape='F+W+C+(rb,)')],       # nu at bond i+1
+        xi_PWCi:        Annotated[NDArray, Spec(shape='F_leaf+~W+C+(n,)')],  # the leaf of site i; F_leaf = min(F_in, F)
+        xi_tilde_PWCi:  Annotated[NDArray, Spec(shape='F+W+K+C+(n,)')],      # xi_tilde[i]
         *,
         lens:           contractions.GroupLengths,
-        order:          typ.Tuple[int, ...],
+        order:          Tuple[int, ...],
         form:           str,
-) -> NDArray:                               # nu_tilde at bond i, F+W+[K]+C+(ra,)
+) -> Annotated[NDArray, Spec(shape='F+W+K+C+(ra,)')]:  # nu_tilde at bond i
     '''``nu_tilde[i] = nu_term(R[i], xi[i], nu_tilde[i+1]) + nu_term(R[i], xi_tilde[i], nu[i+1])``.'''
     return (contractions.jet_contract('Caib,P~WCi,PWKCb->PWKCa', G_Caib, xi_PWCi, nu_tilde_PWCb,
                                       lens=lens, order=order, over_orders=form)
@@ -207,16 +208,16 @@ def nu_tilde_step(
 
 
 def eta_tilde_step(
-        mu_tilde_PWCa:  NDArray,            # mu_tilde at bond i, F+W+[K]+C+(ra,)
-        mu_PWCa:        NDArray,            # mu at bond i
-        G_Caib:         NDArray,            # U[i], C+(ra, n, rb)
-        nu_tilde_PWCb:  NDArray,            # nu_tilde at bond i+1, F+W+[K]+C+(rb,)
-        nu_PWCb:        NDArray,            # nu at bond i+1
+        mu_tilde_PWCa:  Annotated[NDArray, Spec(shape='F+W+K+C+(ra,)')],  # mu_tilde at bond i
+        mu_PWCa:        Annotated[NDArray, Spec(shape='F+W+C+(ra,)')],    # mu at bond i
+        G_Caib:         Annotated[NDArray, Spec(shape='C+(ra, n, rb)')],  # U[i]
+        nu_tilde_PWCb:  Annotated[NDArray, Spec(shape='F+W+K+C+(rb,)')],  # nu_tilde at bond i+1
+        nu_PWCb:        Annotated[NDArray, Spec(shape='F+W+C+(rb,)')],    # nu at bond i+1
         *,
         lens:           contractions.GroupLengths,
-        order:          typ.Tuple[int, ...],
+        order:          Tuple[int, ...],
         form:           str,
-) -> NDArray:                               # eta_tilde[i], F+W+[K]+C+(n,)
+) -> Annotated[NDArray, Spec(shape='F+W+K+C+(n,)')]:  # eta_tilde[i], every slot
     '''``eta_tilde[i] = eta_term(mu_tilde[i], U[i], nu[i+1]) + eta_term(mu[i], U[i], nu_tilde[i+1])``, every slot.'''
     return (contractions.jet_contract('PWKCa,Caib,PWCb->PWKCi', mu_tilde_PWCa, G_Caib, nu_PWCb,
                                       lens=lens, order=order, over_orders=form)
@@ -225,17 +226,17 @@ def eta_tilde_step(
 
 
 def eta_tilde_top_step(
-        mu_tilde_PWCa:  NDArray,            # as for eta_tilde_step
-        mu_PWCa:        NDArray,
-        G_Caib:         NDArray,
-        nu_tilde_PWCb:  NDArray,
-        nu_PWCb:        NDArray,
-        w_PWo:          NDArray,            # the input jet of site i: only its jet sizes are read
+        mu_tilde_PWCa:  Annotated[NDArray, Spec(shape='F+W+K+C+(ra,)')],  # mu_tilde at bond i
+        mu_PWCa:        Annotated[NDArray, Spec(shape='F+W+C+(ra,)')],    # mu at bond i
+        G_Caib:         Annotated[NDArray, Spec(shape='C+(ra, n, rb)')],  # U[i]
+        nu_tilde_PWCb:  Annotated[NDArray, Spec(shape='F+W+K+C+(rb,)')],  # nu_tilde at bond i+1
+        nu_PWCb:        Annotated[NDArray, Spec(shape='F+W+C+(rb,)')],    # nu at bond i+1
+        w_PWo:          Annotated[NDArray, Spec(shape='F_in+~W+(N,)')],   # the input jet of site i: its jet sizes only
         *,
         lens:           contractions.GroupLengths,
-        order:          typ.Tuple[int, ...],
+        order:          Tuple[int, ...],
         form:           str,
-) -> NDArray:                               # the top slots of eta_tilde[i]: a+W+[K]+C+(n,), a = min(F_in, F)
+) -> Annotated[NDArray, Spec(shape='F_leaf+W+K+C+(n,)')]:  # the top slots of eta_tilde[i]; F_leaf = min(F_in, F)
     '''The short form of ``eta_tilde[i]``: only the slots ``V_tilde`` reads, ``eta_tilde[i][c - a + 1 : c + 1]`` on
     every jet axis (``c`` the corner, ``a`` the input's jet sizes clipped to the box). Each slot is the coefficient of
     the two terms of ``eta_tilde`` at that slot: two readouts at a lowered corner.'''
@@ -252,16 +253,16 @@ def eta_tilde_top_step(
 
 
 def V_tilde_step(
-        top_PWCi:       NDArray,            # the top slots of eta_tilde[i], a+W+[K]+C+(n,)
-        eta_PWCi:       NDArray,            # eta[i], F+W+C+(n,)
-        w_PWo:          NDArray,            # the input jet of site i, F_in+W+(N,)
-        w_tilde_PWCo:   NDArray,            # the seed of mode i, F+W+[K]+C+(N,)
+        top_PWCi:      Annotated[NDArray, Spec(shape='F_leaf+W+K+C+(n,)')],  # the top slots of eta_tilde[i]
+        eta_PWCi:      Annotated[NDArray, Spec(shape='F+W+C+(n,)')],         # eta[i]
+        w_PWo:         Annotated[NDArray, Spec(shape='F_in+~W+(N,)')],       # the input jet of site i; F_leaf = min(F_in, F)
+        w_tilde_PWCo:  Annotated[NDArray, Spec(shape='F+W+K+C+(N,)')],       # the seed of mode i
         *,
-        lens:           contractions.GroupLengths,
-        order:          typ.Tuple[int, ...],
-        form:           str,
-        keep_W:         bool = False,       # True: W kept, one block per sample (sum_over_samples=False)
-) -> NDArray:                               # V_tilde[i]: [K]+C+(n, N), summed over W ([W]+...: keep_W)
+        lens:          contractions.GroupLengths,
+        order:         Tuple[int, ...],
+        form:          str,
+        keep_W:        bool = False,                                         # True: W kept (sum_over_samples=False)
+) -> Annotated[NDArray, Spec(shape='[W if keep_W]+K+C+(n, N)')]:  # V_tilde[i], summed over W unless keep_W
     '''``V_tilde[i]``, the corner of ``V_term(eta_tilde[i], w[i]) + V_term(eta[i], w_tilde[i])``. The first term
     from the top slots of ``eta_tilde``: with ``S`` those slots, the corner of ``eta_tilde * w`` is the coefficient
     ``a - 1`` of ``S * w``, so it is a readout at the corner ``a - 1``, the leaf's jet shape.'''
@@ -277,18 +278,19 @@ def V_tilde_step(
 
 
 def H_tilde_step(
-        mu_tilde_PWCa:  NDArray,            # mu_tilde at bond i
-        mu_PWCa:        NDArray,            # mu at bond i
-        xi_tilde_PWCi:  NDArray,            # xi_tilde[i]
-        xi_PWCi:        NDArray,            # xi[i], the leaf
-        nu_tilde_PWCb:  NDArray,            # nu_tilde at bond i+1
-        nu_PWCb:        NDArray,            # nu at bond i+1
+        mu_tilde_PWCa:  Annotated[NDArray, Spec(shape='F+W+K+C+(ra,)')],        # mu_tilde at bond i
+        mu_PWCa:        Annotated[NDArray, Spec(shape='F+W+C+(ra,)')],          # mu at bond i
+        xi_tilde_PWCi:  Annotated[NDArray, Spec(shape='F_tilde+~W+K+C+(n,)')],  # xi_tilde[i], F_tilde = F; apply and entries
+                                                                                #   pass the leaf xi_dot, F_tilde = F_leaf
+        xi_PWCi:        Annotated[NDArray, Spec(shape='F_leaf+~W+C+(n,)')],     # xi[i], the leaf; F_leaf = min(F_in, F)
+        nu_tilde_PWCb:  Annotated[NDArray, Spec(shape='F+W+K+C+(rb,)')],        # nu_tilde at bond i+1
+        nu_PWCb:        Annotated[NDArray, Spec(shape='F+W+C+(rb,)')],          # nu at bond i+1
         *,
         lens:           contractions.GroupLengths,
-        order:          typ.Tuple[int, ...],
+        order:          Tuple[int, ...],
         form:           str,
-        keep_W:         bool = False,       # True: W kept, one block per sample (sum_over_samples=False)
-) -> NDArray:                               # H_tilde[i]: [K]+C+(ra, n, rb), summed over W ([W]+...: keep_W)
+        keep_W:         bool = False,                                           # True: W kept (sum_over_samples=False)
+) -> Annotated[NDArray, Spec(shape='[W if keep_W]+K+C+(ra, n, rb)')]:  # H_tilde[i], summed over W unless keep_W
     '''``H_tilde[i]``, the corner of ``H_term(mu_tilde, xi, nu) + H_term(mu, xi_tilde, nu) + H_term(mu, xi,
     nu_tilde)`` at site ``i``: three readouts, the tilde on each of the three in turn. The apply and entries kinds
     pass the leaf ``xi_dot`` as ``xi_tilde`` (their tilde-dot), so its ``W`` is marked ``~`` too.'''
@@ -316,31 +318,32 @@ def H_tilde_step(
 # is U (over xi_U_dot), with the raw form G (over xi_dot).
 
 def xi_dot_step(
-        B_dot_KCio:  NDArray,               # the direction's Tucker core at site i: V[i], K+C+(n, N)
-        w_PWo:       NDArray,               # the input jet of the site
+        B_dot_KCio:  Annotated[NDArray, Spec(shape='K+C+(n, N)')],   # the direction's Tucker core at site i: V[i]
+        w_PWo:       Annotated[NDArray, Spec(shape='F_in+W+(N,)')],  # the input jet of the site
         *,
         lens:        contractions.GroupLengths,
-        order:       typ.Tuple[int, ...],
+        order:       Tuple[int, ...],
         form:        str,
-) -> NDArray:                               # xi_U_dot[i]: min(F_in, F)+W+K+C+(n,), a leaf
+) -> Annotated[NDArray, Spec(shape='F_leaf+W+K+C+(n,)')]:  # xi_U_dot[i], a leaf; F_leaf = min(F_in, F)
     '''``xi_U_dot[i] = xi_term(V[i], w[i])``: the direction's Tucker core applied to the input jet, a leaf.'''
     return contractions.jet_contract('PWo,KCio->PWKCi', w_PWo, B_dot_KCio,
                                      lens=lens, order=_leaf_order(w_PWo, order), over_orders=form)
 
 
 def mu_dot_step(
-        mu_dot_PWKCa:  NDArray,             # the carry at bond i: the direction at one of the sites 0 .. i-1
-        G_Caib:        NDArray,             # the TT core the carry passes: R[i] (frame form)
-        mu_PWCa:       NDArray,             # mu at bond i
-        xi_PWCi:       NDArray,             # the leaf of site i
-        xi_dot_PWKCi:  NDArray,             # the direction's leaf at site i: xi_U_dot[i]
-        G_up_Caib:     NDArray,             # the TT core over it: U[i]
-        H_KCaib:       NDArray,             # the direction's TT core at site i: H[i]
+        mu_dot_PWKCa:  Annotated[NDArray, Spec(shape='F+W+K+C+(ra,)')],       # the carry at bond i: the direction at one of
+                                                                              #   the sites 0 .. i-1
+        G_Caib:        Annotated[NDArray, Spec(shape='C+(ra, n, rb)')],       # the core the carry passes: R[i] (frame form)
+        mu_PWCa:       Annotated[NDArray, Spec(shape='F+W+C+(qa,)')],         # mu at bond i
+        xi_PWCi:       Annotated[NDArray, Spec(shape='F_leaf+~W+C+(n,)')],    # the leaf of site i; F_leaf = min(F_in, F)
+        xi_dot_PWKCi:  Annotated[NDArray, Spec(shape='F_leaf+~W+K+C+(u,)')],  # the direction's leaf at site i: xi_U_dot[i]
+        G_up_Caib:     Annotated[NDArray, Spec(shape='C+(qa, u, rb)')],       # the TT core over it: U[i]
+        H_KCaib:       Annotated[NDArray, Spec(shape='K+C+(qa, n, rb)')],     # the direction's TT core at site i: H[i]
         *,
         lens:          contractions.GroupLengths,
-        order:         typ.Tuple[int, ...],
+        order:         Tuple[int, ...],
         form:          str,
-) -> NDArray:                               # the carry at bond i+1, F+W+K+C+(rb,)
+) -> Annotated[NDArray, Spec(shape='F+W+K+C+(rb,)')]:  # the carry at bond i+1
     '''``mu_R_dot[i+1] = mu_term(mu_R_dot[i], R[i], xi[i]) + mu_term(mu[i], H[i], xi[i])
     + mu_term(mu[i], U[i], xi_U_dot[i])``: the carry, or the direction at site ``i`` (``H``, or ``U`` over ``V``).'''
     return (contractions.jet_contract('PWKCa,Caib,P~WCi->PWKCb', mu_dot_PWKCa, G_Caib, xi_PWCi,
@@ -352,18 +355,19 @@ def mu_dot_step(
 
 
 def nu_dot_step(
-        nu_dot_PWKCb:  NDArray,             # the carry at bond i+1: the direction at one of the sites i+1 .. d-1
-        G_Caib:        NDArray,             # the TT core the carry passes: L[i] (frame form)
-        nu_PWCb:       NDArray,             # nu at bond i+1
-        xi_PWCi:       NDArray,             # the leaf of site i
-        xi_dot_PWKCi:  NDArray,             # xi_U_dot[i]
-        G_up_Caib:     NDArray,             # U[i]
-        H_KCaib:       NDArray,             # H[i]
+        nu_dot_PWKCb:  Annotated[NDArray, Spec(shape='F+W+K+C+(rb,)')],       # the carry at bond i+1: the direction at one
+                                                                              #   of the sites i+1 .. d-1
+        G_Caib:        Annotated[NDArray, Spec(shape='C+(ra, n, rb)')],       # the core the carry passes: L[i] (frame form)
+        nu_PWCb:       Annotated[NDArray, Spec(shape='F+W+C+(qb,)')],         # nu at bond i+1
+        xi_PWCi:       Annotated[NDArray, Spec(shape='F_leaf+~W+C+(n,)')],    # the leaf of site i; F_leaf = min(F_in, F)
+        xi_dot_PWKCi:  Annotated[NDArray, Spec(shape='F_leaf+~W+K+C+(u,)')],  # xi_U_dot[i]
+        G_up_Caib:     Annotated[NDArray, Spec(shape='C+(ra, u, qb)')],       # U[i]
+        H_KCaib:       Annotated[NDArray, Spec(shape='K+C+(ra, n, qb)')],     # H[i]
         *,
         lens:          contractions.GroupLengths,
-        order:         typ.Tuple[int, ...],
+        order:         Tuple[int, ...],
         form:          str,
-) -> NDArray:                               # the carry at bond i, F+W+K+C+(ra,)
+) -> Annotated[NDArray, Spec(shape='F+W+K+C+(ra,)')]:  # the carry at bond i
     '''``nu_L_dot[i] = nu_term(L[i], xi[i], nu_L_dot[i+1]) + nu_term(H[i], xi[i], nu[i+1])
     + nu_term(U[i], xi_U_dot[i], nu[i+1])``.'''
     return (contractions.jet_contract('Caib,P~WCi,PWKCb->PWKCa', G_Caib, xi_PWCi, nu_dot_PWKCb,
@@ -375,18 +379,20 @@ def nu_dot_step(
 
 
 def eta_dot_step(
-        mu_dot_PWKCa:  NDArray,             # mu_R_dot at bond i
-        G_left_Caib:   NDArray,             # R[i]: the core of site i when the direction is to its left
-        mu_PWCa:       NDArray,             # mu at bond i
-        H_KCaib:       NDArray,             # H[i]: the direction at site i itself
-        G_right_Caib:  NDArray,             # L[i]: the core of site i when the direction is to its right
-        nu_dot_PWKCb:  NDArray,             # nu_L_dot at bond i+1
-        nu_PWCb:       NDArray,             # nu at bond i+1
+        mu_dot_PWKCa:  Annotated[NDArray, Spec(shape='F+W+K+C+(ra,)')],    # mu_R_dot at bond i
+        G_left_Caib:   Annotated[NDArray, Spec(shape='C+(ra, n, rb)')],    # R[i]: the core of site i when the direction is
+                                                                           #   to its left
+        mu_PWCa:       Annotated[NDArray, Spec(shape='F+W+C+(qa,)')],      # mu at bond i
+        H_KCaib:       Annotated[NDArray, Spec(shape='K+C+(qa, n, rb)')],  # H[i]: the direction at site i itself
+        G_right_Caib:  Annotated[NDArray, Spec(shape='C+(qa, n, qb)')],    # L[i]: the core of site i when the direction is
+                                                                           #   to its right
+        nu_dot_PWKCb:  Annotated[NDArray, Spec(shape='F+W+K+C+(qb,)')],    # nu_L_dot at bond i+1
+        nu_PWCb:       Annotated[NDArray, Spec(shape='F+W+C+(rb,)')],      # nu at bond i+1
         *,
         lens:          contractions.GroupLengths,
-        order:         typ.Tuple[int, ...],
+        order:         Tuple[int, ...],
         form:          str,
-) -> NDArray:                               # eta_D_dot[i], F+W+K+C+(n,)
+) -> Annotated[NDArray, Spec(shape='F+W+K+C+(n,)')]:  # eta_D_dot[i]
     '''``eta_D_dot[i] = eta_term(mu_R_dot[i], R[i], nu[i+1]) + eta_term(mu[i], H[i], nu[i+1])
     + eta_term(mu[i], L[i], nu_L_dot[i+1])``.'''
     return (contractions.jet_contract('PWKCa,Caib,PWCb->PWKCi', mu_dot_PWKCa, G_left_Caib, nu_PWCb,
@@ -398,15 +404,15 @@ def eta_dot_step(
 
 
 def Jp_step(
-        eta_dot_PWKCi:  NDArray,            # eta_D_dot[i], F+W+K+C+(nD,)
-        B_Cio:          NDArray,            # D[i]
-        eta_PWCi:       NDArray,            # eta[i], F+W+C+(nU,)
-        V_KCio:         NDArray,            # V[i], K+C+(nU, N)
+        eta_dot_PWKCi:  Annotated[NDArray, Spec(shape='F+W+K+C+(nD,)')],  # eta_D_dot[i]
+        B_Cio:          Annotated[NDArray, Spec(shape='C+(nD, N)')],      # D[i]
+        eta_PWCi:       Annotated[NDArray, Spec(shape='F+W+C+(nU,)')],    # eta[i]
+        V_KCio:         Annotated[NDArray, Spec(shape='K+C+(nU, N)')],    # V[i]
         *,
         lens:           contractions.GroupLengths,
-        order:          typ.Tuple[int, ...],
+        order:          Tuple[int, ...],
         form:           str,
-) -> NDArray:                               # Jp[i], F+W+K+C+(N,)
+) -> Annotated[NDArray, Spec(shape='F+W+K+C+(N,)')]:  # Jp[i]
     '''``Jp[i] = z_term(eta_D_dot[i], D[i]) + z_term(eta[i], V[i])``: the direction's output.'''
     return (contractions.jet_contract('PWKCi,Cio->PWKCo', eta_dot_PWKCi, B_Cio,
                                       lens=lens, order=order, over_orders=form)
@@ -421,34 +427,34 @@ def Jp_step(
 # of one input, summed over both. K sits on the dotted operand; the residual's seed and its tilde variables carry none.
 
 def xi_tilde_dot_step(
-        B_dot_KCio:     NDArray,            # the direction's Tucker core at site i: D_dot[i], K+C+(n, N)
-        w_tilde_PWCo:   NDArray,            # the residual's seed of mode i, F+W+C+(N,)
+        B_dot_KCio:    Annotated[NDArray, Spec(shape='K+C+(n, N)')],  # the direction's Tucker core at site i: D_dot[i]
+        w_tilde_PWCo:  Annotated[NDArray, Spec(shape='F+W+C+(N,)')],  # the residual's seed of mode i
         *,
-        lens:           contractions.GroupLengths,
-        order:          typ.Tuple[int, ...],
-        form:           str,
-) -> NDArray:                               # xi_tilde_dot[i], F+W+K+C+(n,)
+        lens:          contractions.GroupLengths,
+        order:         Tuple[int, ...],
+        form:          str,
+) -> Annotated[NDArray, Spec(shape='F+W+K+C+(n,)')]:  # xi_tilde_dot[i]
     '''``xi_tilde_dot[i] = xi_term(D_dot[i], w_tilde[i])``: the direction's Tucker core applied to the seed.'''
     return contractions.jet_contract('PWCo,KCio->PWKCi', w_tilde_PWCo, B_dot_KCio,
                                      lens=lens, order=order, over_orders=form)
 
 
 def mu_tilde_dot_step(
-        mu_tilde_dot_PWKCa:  NDArray,       # the carry at bond i
-        G_Caib:              NDArray,       # G[i]
-        mu_dot_PWKCa:        NDArray,       # mu_dot at bond i
-        mu_tilde_PWCa:       NDArray,       # mu_tilde at bond i
-        mu_PWCa:             NDArray,       # mu at bond i
-        xi_tilde_dot_PWKCi:  NDArray,       # xi_tilde_dot[i]
-        xi_dot_PWKCi:        NDArray,       # xi_dot[i]
-        xi_tilde_PWCi:       NDArray,       # xi_tilde[i]
-        xi_PWCi:             NDArray,       # xi[i]
-        G_dot_KCaib:         NDArray,       # G_dot[i]
+        mu_tilde_dot_PWKCa:  Annotated[NDArray, Spec(shape='F+W+K+C+(ra,)')],       # the carry at bond i
+        G_Caib:              Annotated[NDArray, Spec(shape='C+(ra, n, rb)')],       # G[i]
+        mu_dot_PWKCa:        Annotated[NDArray, Spec(shape='F+W+K+C+(ra,)')],       # mu_dot at bond i
+        mu_tilde_PWCa:       Annotated[NDArray, Spec(shape='F+W+C+(ra,)')],         # mu_tilde at bond i
+        mu_PWCa:             Annotated[NDArray, Spec(shape='F+W+C+(ra,)')],         # mu at bond i
+        xi_tilde_dot_PWKCi:  Annotated[NDArray, Spec(shape='F+W+K+C+(n,)')],        # xi_tilde_dot[i]
+        xi_dot_PWKCi:        Annotated[NDArray, Spec(shape='F_leaf+~W+K+C+(n,)')],  # xi_dot[i]; F_leaf = min(F_in, F)
+        xi_tilde_PWCi:       Annotated[NDArray, Spec(shape='F+W+C+(n,)')],          # xi_tilde[i]
+        xi_PWCi:             Annotated[NDArray, Spec(shape='F_leaf+~W+C+(n,)')],    # xi[i]
+        G_dot_KCaib:         Annotated[NDArray, Spec(shape='K+C+(ra, n, rb)')],     # G_dot[i]
         *,
         lens:                contractions.GroupLengths,
-        order:               typ.Tuple[int, ...],
+        order:               Tuple[int, ...],
         form:                str,
-) -> NDArray:                               # the carry at bond i+1, F+W+K+C+(rb,)
+) -> Annotated[NDArray, Spec(shape='F+W+K+C+(rb,)')]:  # the carry at bond i+1
     '''``mu_tilde_dot[i+1]``: six terms, the direction in the carry, the core or the leaf of site ``i``, and the seed
     in the carry or the leaf: ``mu_term`` of ``(mu_tilde_dot, G, xi)``, ``(mu_dot, G, xi_tilde)``, ``(mu_tilde, G,
     xi_dot)``, ``(mu, G, xi_tilde_dot)``, ``(mu_tilde, G_dot, xi)``, ``(mu, G_dot, xi_tilde)``.'''
@@ -467,21 +473,21 @@ def mu_tilde_dot_step(
 
 
 def nu_tilde_dot_step(
-        nu_tilde_dot_PWKCb:  NDArray,       # the carry at bond i+1
-        G_Caib:              NDArray,       # G[i]
-        nu_dot_PWKCb:        NDArray,       # the raw nu_L_dot at bond i+1
-        nu_tilde_PWCb:       NDArray,       # nu_L_tilde at bond i+1
-        nu_PWCb:             NDArray,       # nu_L at bond i+1
-        xi_tilde_dot_PWKCi:  NDArray,       # xi_tilde_dot[i]
-        xi_dot_PWKCi:        NDArray,       # xi_dot[i]
-        xi_tilde_PWCi:       NDArray,       # xi_tilde[i]
-        xi_PWCi:             NDArray,       # xi[i]
-        G_dot_KCaib:         NDArray,       # G_dot[i]
+        nu_tilde_dot_PWKCb:  Annotated[NDArray, Spec(shape='F+W+K+C+(rb,)')],       # the carry at bond i+1
+        G_Caib:              Annotated[NDArray, Spec(shape='C+(ra, n, rb)')],       # G[i]
+        nu_dot_PWKCb:        Annotated[NDArray, Spec(shape='F+W+K+C+(rb,)')],       # the raw nu_L_dot at bond i+1
+        nu_tilde_PWCb:       Annotated[NDArray, Spec(shape='F+W+C+(rb,)')],         # nu_L_tilde at bond i+1
+        nu_PWCb:             Annotated[NDArray, Spec(shape='F+W+C+(rb,)')],         # nu_L at bond i+1
+        xi_tilde_dot_PWKCi:  Annotated[NDArray, Spec(shape='F+W+K+C+(n,)')],        # xi_tilde_dot[i]
+        xi_dot_PWKCi:        Annotated[NDArray, Spec(shape='F_leaf+~W+K+C+(n,)')],  # xi_dot[i]; F_leaf = min(F_in, F)
+        xi_tilde_PWCi:       Annotated[NDArray, Spec(shape='F+W+C+(n,)')],          # xi_tilde[i]
+        xi_PWCi:             Annotated[NDArray, Spec(shape='F_leaf+~W+C+(n,)')],    # xi[i]
+        G_dot_KCaib:         Annotated[NDArray, Spec(shape='K+C+(ra, n, rb)')],     # G_dot[i]
         *,
         lens:                contractions.GroupLengths,
-        order:               typ.Tuple[int, ...],
+        order:               Tuple[int, ...],
         form:                str,
-) -> NDArray:                               # the carry at bond i, F+W+K+C+(ra,)
+) -> Annotated[NDArray, Spec(shape='F+W+K+C+(ra,)')]:  # the carry at bond i
     '''``nu_L_tilde_dot[i]``: the six mirror terms, ``nu_term`` of ``(G, xi, nu_L_tilde_dot)``, ``(G, xi_tilde,
     nu_L_dot)``, ``(G, xi_dot, nu_L_tilde)``, ``(G, xi_tilde_dot, nu_L)``, ``(G_dot, xi, nu_L_tilde)``, ``(G_dot,
     xi_tilde, nu_L)``.'''
@@ -500,21 +506,21 @@ def nu_tilde_dot_step(
 
 
 def eta_tilde_dot_step(
-        mu_tilde_dot_PWKCa:  NDArray,       # mu_tilde_dot at bond i
-        mu_dot_PWKCa:        NDArray,       # mu_dot at bond i
-        mu_tilde_PWCa:       NDArray,       # mu_tilde at bond i
-        mu_PWCa:             NDArray,       # mu at bond i
-        G_Caib:              NDArray,       # G[i]
-        nu_tilde_dot_PWKCb:  NDArray,       # nu_L_tilde_dot at bond i+1
-        nu_dot_PWKCb:        NDArray,       # the raw nu_L_dot at bond i+1
-        nu_tilde_PWCb:       NDArray,       # nu_L_tilde at bond i+1
-        nu_PWCb:             NDArray,       # nu_L at bond i+1
-        G_dot_KCaib:         NDArray,       # G_dot[i]
+        mu_tilde_dot_PWKCa:  Annotated[NDArray, Spec(shape='F+W+K+C+(ra,)')],    # mu_tilde_dot at bond i
+        mu_dot_PWKCa:        Annotated[NDArray, Spec(shape='F+W+K+C+(ra,)')],    # mu_dot at bond i
+        mu_tilde_PWCa:       Annotated[NDArray, Spec(shape='F+W+C+(ra,)')],      # mu_tilde at bond i
+        mu_PWCa:             Annotated[NDArray, Spec(shape='F+W+C+(ra,)')],      # mu at bond i
+        G_Caib:              Annotated[NDArray, Spec(shape='C+(ra, n, rb)')],    # G[i]
+        nu_tilde_dot_PWKCb:  Annotated[NDArray, Spec(shape='F+W+K+C+(rb,)')],    # nu_L_tilde_dot at bond i+1
+        nu_dot_PWKCb:        Annotated[NDArray, Spec(shape='F+W+K+C+(rb,)')],    # the raw nu_L_dot at bond i+1
+        nu_tilde_PWCb:       Annotated[NDArray, Spec(shape='F+W+C+(rb,)')],      # nu_L_tilde at bond i+1
+        nu_PWCb:             Annotated[NDArray, Spec(shape='F+W+C+(rb,)')],      # nu_L at bond i+1
+        G_dot_KCaib:         Annotated[NDArray, Spec(shape='K+C+(ra, n, rb)')],  # G_dot[i]
         *,
         lens:                contractions.GroupLengths,
-        order:               typ.Tuple[int, ...],
+        order:               Tuple[int, ...],
         form:                str,
-) -> NDArray:                               # eta_D_tilde_dot[i], F+W+K+C+(n,), every slot
+) -> Annotated[NDArray, Spec(shape='F+W+K+C+(n,)')]:  # eta_D_tilde_dot[i], every slot
     '''``eta_D_tilde_dot[i]``: six ``eta_term`` of ``(mu_tilde_dot, G, nu_L)``, ``(mu_dot, G, nu_L_tilde)``,
     ``(mu_tilde, G, nu_L_dot)``, ``(mu, G, nu_L_tilde_dot)``, ``(mu_tilde, G_dot, nu_L)``, ``(mu, G_dot,
     nu_L_tilde)``.'''
@@ -533,22 +539,22 @@ def eta_tilde_dot_step(
 
 
 def eta_tilde_dot_top_step(
-        mu_tilde_dot_PWKCa:  NDArray,       # as for eta_tilde_dot_step
-        mu_dot_PWKCa:        NDArray,
-        mu_tilde_PWCa:       NDArray,
-        mu_PWCa:             NDArray,
-        G_Caib:              NDArray,
-        nu_tilde_dot_PWKCb:  NDArray,
-        nu_dot_PWKCb:        NDArray,
-        nu_tilde_PWCb:       NDArray,
-        nu_PWCb:             NDArray,
-        G_dot_KCaib:         NDArray,
-        w_PWo:               NDArray,       # the input jet of site i: only its jet sizes are read
+        mu_tilde_dot_PWKCa:  Annotated[NDArray, Spec(shape='F+W+K+C+(ra,)')],    # mu_tilde_dot at bond i
+        mu_dot_PWKCa:        Annotated[NDArray, Spec(shape='F+W+K+C+(ra,)')],    # mu_dot at bond i
+        mu_tilde_PWCa:       Annotated[NDArray, Spec(shape='F+W+C+(ra,)')],      # mu_tilde at bond i
+        mu_PWCa:             Annotated[NDArray, Spec(shape='F+W+C+(ra,)')],      # mu at bond i
+        G_Caib:              Annotated[NDArray, Spec(shape='C+(ra, n, rb)')],    # G[i]
+        nu_tilde_dot_PWKCb:  Annotated[NDArray, Spec(shape='F+W+K+C+(rb,)')],    # nu_L_tilde_dot at bond i+1
+        nu_dot_PWKCb:        Annotated[NDArray, Spec(shape='F+W+K+C+(rb,)')],    # the raw nu_L_dot at bond i+1
+        nu_tilde_PWCb:       Annotated[NDArray, Spec(shape='F+W+C+(rb,)')],      # nu_L_tilde at bond i+1
+        nu_PWCb:             Annotated[NDArray, Spec(shape='F+W+C+(rb,)')],      # nu_L at bond i+1
+        G_dot_KCaib:         Annotated[NDArray, Spec(shape='K+C+(ra, n, rb)')],  # G_dot[i]
+        w_PWo:               Annotated[NDArray, Spec(shape='F_in+~W+(N,)')],     # the input jet: its jet sizes only
         *,
         lens:                contractions.GroupLengths,
-        order:               typ.Tuple[int, ...],
+        order:               Tuple[int, ...],
         form:                str,
-) -> NDArray:                               # the top slots of eta_D_tilde_dot[i]: a+W+K+C+(n,), a = min(F_in, F)
+) -> Annotated[NDArray, Spec(shape='F_leaf+W+K+C+(n,)')]:  # the top slots of eta_D_tilde_dot[i]; F_leaf = min(F_in, F)
     '''The short form of ``eta_D_tilde_dot[i]``: the slots ``V_tilde_dot`` reads, ``[c - a + 1 : c + 1]`` on every
     jet axis, each the six terms read at that slot (readouts at a lowered corner).'''
     xnp, _, _ = get_backend(False, tree_contains_jax((mu_tilde_dot_PWKCa, mu_dot_PWKCa, mu_tilde_PWCa, mu_PWCa,
@@ -574,16 +580,16 @@ def eta_tilde_dot_top_step(
 
 
 def V_tilde_dot_step(
-        top_PWKCi:      NDArray,            # the top slots of eta_D_tilde_dot[i], a+W+K+C+(nD,)
-        eta_dot_PWKCi:  NDArray,            # the raw eta_D_dot[i], F+W+K+C+(nD,)
-        w_PWo:          NDArray,            # the input jet of site i
-        w_tilde_PWCo:   NDArray,            # the residual's seed of mode i, F+W+C+(N,)
+        top_PWKCi:      Annotated[NDArray, Spec(shape='F_leaf+W+K+C+(nD,)')],  # the top slots of eta_D_tilde_dot[i]
+        eta_dot_PWKCi:  Annotated[NDArray, Spec(shape='F+W+K+C+(nD,)')],       # the raw eta_D_dot[i]
+        w_PWo:          Annotated[NDArray, Spec(shape='F_in+~W+(N,)')],        # the input jet; F_leaf = min(F_in, F)
+        w_tilde_PWCo:   Annotated[NDArray, Spec(shape='F+W+C+(N,)')],          # the residual's seed of mode i
         *,
         lens:           contractions.GroupLengths,
-        order:          typ.Tuple[int, ...],
+        order:          Tuple[int, ...],
         form:           str,
-        keep_W:         bool = False,       # True: W kept, one block per sample (sum_over_samples=False)
-) -> NDArray:                               # V_tilde_dot[i]: K+C+(nD, N), summed over W ([W]+...: keep_W)
+        keep_W:         bool = False,                                          # True: W kept (sum_over_samples=False)
+) -> Annotated[NDArray, Spec(shape='[W if keep_W]+K+C+(nD, N)')]:  # V_tilde_dot[i], summed over W unless keep_W
     '''``V_tilde_dot[i]``, the corner of ``V_term(eta_D_tilde_dot[i], w[i]) + V_term(eta_D_dot[i], w_tilde[i])``,
     the first from the top slots at the corner ``a - 1``.'''
     if keep_W:                              # W kept: the readouts with W first
@@ -598,24 +604,24 @@ def V_tilde_dot_step(
 
 
 def H_tilde_dot_step(
-        mu_tilde_dot_PWKCa:  NDArray,       # at bond i
-        mu_dot_PWKCa:        NDArray,
-        mu_tilde_PWCa:       NDArray,
-        mu_PWCa:             NDArray,
-        xi_tilde_dot_PWKCi:  NDArray,       # at site i
-        xi_dot_PWKCi:        NDArray,
-        xi_tilde_PWCi:       NDArray,
-        xi_PWCi:             NDArray,
-        nu_tilde_dot_PWKCb:  NDArray,       # at bond i+1, the L basis
-        nu_dot_PWKCb:        NDArray,
-        nu_tilde_PWCb:       NDArray,
-        nu_PWCb:             NDArray,
+        mu_tilde_dot_PWKCa:  Annotated[NDArray, Spec(shape='F+W+K+C+(ra,)')],       # at bond i
+        mu_dot_PWKCa:        Annotated[NDArray, Spec(shape='F+W+K+C+(ra,)')],
+        mu_tilde_PWCa:       Annotated[NDArray, Spec(shape='F+W+C+(ra,)')],
+        mu_PWCa:             Annotated[NDArray, Spec(shape='F+W+C+(ra,)')],
+        xi_tilde_dot_PWKCi:  Annotated[NDArray, Spec(shape='F+W+K+C+(n,)')],        # at site i
+        xi_dot_PWKCi:        Annotated[NDArray, Spec(shape='F_leaf+~W+K+C+(n,)')],  # F_leaf = min(F_in, F)
+        xi_tilde_PWCi:       Annotated[NDArray, Spec(shape='F+W+C+(n,)')],
+        xi_PWCi:             Annotated[NDArray, Spec(shape='F_leaf+~W+C+(n,)')],
+        nu_tilde_dot_PWKCb:  Annotated[NDArray, Spec(shape='F+W+K+C+(rb,)')],       # at bond i+1, the L basis
+        nu_dot_PWKCb:        Annotated[NDArray, Spec(shape='F+W+K+C+(rb,)')],
+        nu_tilde_PWCb:       Annotated[NDArray, Spec(shape='F+W+C+(rb,)')],
+        nu_PWCb:             Annotated[NDArray, Spec(shape='F+W+C+(rb,)')],
         *,
         lens:                contractions.GroupLengths,
-        order:               typ.Tuple[int, ...],
+        order:               Tuple[int, ...],
         form:                str,
-        keep_W:              bool = False,  # True: W kept, one block per sample (sum_over_samples=False)
-) -> NDArray:                               # H_tilde_dot[i]: K+C+(rL_i,nD_i,rL_(i+1)), summed over W ([W]+...: keep_W)
+        keep_W:              bool = False,                                          # True: W kept (sum_over_samples=False)
+) -> Annotated[NDArray, Spec(shape='[W if keep_W]+K+C+(ra, n, rb)')]:  # H_tilde_dot[i], of G[i]'s shape
     '''``H_tilde_dot[i]``, nine readouts of ``(mu, xi, nu_L)``: the tilde on one and the dot on one, both on one
     (its tilde-dot) in three, on two different ones in six.'''
     if keep_W:                              # W kept: the readouts with W first
@@ -667,15 +673,15 @@ def H_tilde_dot_step(
 # term: the short forms of eta_step and eta_dot_step, and the blocks with no seed at a leaf.
 
 def eta_top_step(
-        mu_PWCa:   NDArray,                 # mu at bond i, F+W+C+(ra,)
-        G_Caib:    NDArray,                 # U[i], or L[i] for eta_D_tilde
-        nu_PWKCb:  NDArray,                 # the apply kind's nu_tilde at bond i+1, F+W+[K]+C+(rb,)
-        w_PWo:     NDArray,                 # the input jet of site i: only its jet sizes are read
+        mu_PWCa:   Annotated[NDArray, Spec(shape='F+W+C+(ra,)')],    # mu at bond i
+        G_Caib:    Annotated[NDArray, Spec(shape='C+(ra, n, rb)')],  # U[i], or L[i] for eta_D_tilde
+        nu_PWKCb:  Annotated[NDArray, Spec(shape='F+W+K+C+(rb,)')],  # the apply kind's nu_tilde at bond i+1
+        w_PWo:     Annotated[NDArray, Spec(shape='F_in+~W+(N,)')],   # the input jet of site i: its jet sizes only
         *,
         lens:      contractions.GroupLengths,
-        order:     typ.Tuple[int, ...],
+        order:     Tuple[int, ...],
         form:      str,
-) -> NDArray:                               # the top slots of eta_tilde[i]: a+W+[K]+C+(n,), a = min(F_in, F)
+) -> Annotated[NDArray, Spec(shape='F_leaf+W+K+C+(n,)')]:  # the top slots of eta_tilde[i]; F_leaf = min(F_in, F)
     '''The short form of ``eta_step``: the slots ``[c - a + 1 : c + 1]`` of ``eta_term(mu[i], G[i], nu[i+1])`` on
     every jet axis (``c`` the corner, ``a`` the input's jet sizes clipped to the box), each a readout at a lowered
     corner. With the apply kind's ``nu_tilde`` it is the short form of its ``eta_tilde``.'''
@@ -690,19 +696,19 @@ def eta_top_step(
 
 
 def eta_dot_top_step(
-        mu_dot_PWKCa:  NDArray,             # as for eta_dot_step
-        G_left_Caib:   NDArray,
-        mu_PWCa:       NDArray,
-        H_KCaib:       NDArray,
-        G_right_Caib:  NDArray,
-        nu_dot_PWKCb:  NDArray,
-        nu_PWCb:       NDArray,
-        w_PWo:         NDArray,             # the input jet of site i: only its jet sizes are read
+        mu_dot_PWKCa:  Annotated[NDArray, Spec(shape='F+W+K+C+(ra,)')],  # as for eta_dot_step
+        G_left_Caib:   Annotated[NDArray, Spec(shape='C+(ra, n, rb)')],
+        mu_PWCa:       Annotated[NDArray, Spec(shape='F+W+C+(qa,)')],
+        H_KCaib:       Annotated[NDArray, Spec(shape='K+C+(qa, n, rb)')],
+        G_right_Caib:  Annotated[NDArray, Spec(shape='C+(qa, n, qb)')],
+        nu_dot_PWKCb:  Annotated[NDArray, Spec(shape='F+W+K+C+(qb,)')],
+        nu_PWCb:       Annotated[NDArray, Spec(shape='F+W+C+(rb,)')],
+        w_PWo:         Annotated[NDArray, Spec(shape='F_in+~W+(N,)')],   # the input jet of site i: its jet sizes only
         *,
         lens:          contractions.GroupLengths,
-        order:         typ.Tuple[int, ...],
+        order:         Tuple[int, ...],
         form:          str,
-) -> NDArray:                               # the top slots: a+W+K+C+(n,), a = min(F_in, F)
+) -> Annotated[NDArray, Spec(shape='F_leaf+W+K+C+(n,)')]:  # the top slots; F_leaf = min(F_in, F)
     '''The short form of ``eta_dot_step``: its three terms read at the slots ``[c - a + 1 : c + 1]``. With the
     apply kind's ``nu_L_tilde`` and ``nu_L_tilde_dot`` in the places of ``nu`` and ``nu_dot``, the short form of its
     ``eta_D_tilde_dot``.'''
@@ -722,14 +728,14 @@ def eta_dot_top_step(
 
 
 def V_top_step(
-        top_PWKCi:  NDArray,                # the top slots of a trunk's tilde, a+W+[K]+C+(n,)
-        w_PWo:      NDArray,                # the input jet of site i, F_in+W+(N,)
+        top_PWKCi:  Annotated[NDArray, Spec(shape='F_leaf+W+K+C+(n,)')],  # the top slots of a trunk's tilde
+        w_PWo:      Annotated[NDArray, Spec(shape='F_in+~W+(N,)')],       # the input jet of site i; F_leaf = min(F_in, F)
         *,
         lens:       contractions.GroupLengths,
-        order:      typ.Tuple[int, ...],
+        order:      Tuple[int, ...],
         form:       str,
-        keep_W:     bool = False,           # True: W kept, one block per sample (sum_over_samples=False)
-) -> NDArray:                               # the block: [K]+C+(n, N), summed over W ([W]+...: keep_W)
+        keep_W:     bool = False,                                         # True: W kept (sum_over_samples=False)
+) -> Annotated[NDArray, Spec(shape='[W if keep_W]+K+C+(n, N)')]:  # the block, summed over W unless keep_W
     '''The block ``V_term`` of a trunk's tilde and the input, read at the corner: from the top slots, a readout at
     the corner ``a - 1``. The apply kind's ``V_tilde`` and ``V_tilde_dot`` (no seed at a leaf: one term).'''
     if keep_W:                              # W kept: the readouts with W first
@@ -740,15 +746,15 @@ def V_top_step(
 
 
 def H_readout_step(
-        mu_PWCa:   NDArray,                 # mu at bond i
-        xi_PWCi:   NDArray,                 # xi[i], the leaf
-        nu_PWKCb:  NDArray,                 # the apply kind's nu_tilde at bond i+1, F+W+[K]+C+(rb,)
+        mu_PWCa:   Annotated[NDArray, Spec(shape='F+W+C+(ra,)')],       # mu at bond i
+        xi_PWCi:   Annotated[NDArray, Spec(shape='F_leaf+~W+C+(n,)')],  # xi[i], the leaf; F_leaf = min(F_in, F)
+        nu_PWKCb:  Annotated[NDArray, Spec(shape='F+W+K+C+(rb,)')],     # the apply kind's nu_tilde at bond i+1
         *,
         lens:      contractions.GroupLengths,
-        order:     typ.Tuple[int, ...],
+        order:     Tuple[int, ...],
         form:      str,
-        keep_W:    bool = False,            # True: W kept, one block per sample (sum_over_samples=False)
-) -> NDArray:                               # H_tilde[i]: [K]+C+(ra, n, rb), summed over W ([W]+...: keep_W)
+        keep_W:    bool = False,                                        # True: W kept (sum_over_samples=False)
+) -> Annotated[NDArray, Spec(shape='[W if keep_W]+K+C+(ra, n, rb)')]:  # H_tilde[i], summed over W unless keep_W
     '''The apply kind's ``H_tilde[i]``, the corner of ``H_term(mu[i], xi[i], nu_tilde[i+1])``: one readout, the
     seed being only on the right.'''
     if keep_W:                              # W kept: the readouts with W first
@@ -767,13 +773,13 @@ def H_readout_step(
 # index. No jets: the entries kind has order () only.
 
 def xi_gather_step(
-        B_Cio:     NDArray,                 # a Tucker core, or a direction in its shape: [K]+C+(n, N)
-        index_W:   NDArray,                 # the grid points' coordinate at this site, int, shape=W
+        B_Cio:    Annotated[NDArray, Spec(shape='K+C+(n, N)')],     # a Tucker core, or a direction in its shape
+        index_W:  Annotated[NDArray, Spec(tags='int', shape='W')],  # the grid points' coordinate at this site
         *,
-        lens:      contractions.GroupLengths,
-        order:     typ.Tuple[int, ...],     # () (the entries kind has no jets)
-        form:      str,
-) -> NDArray:                               # the leaf: W+[K]+C+(n,)
+        lens:     contractions.GroupLengths,
+        order:    Tuple[int, ...],                                  # () (the entries kind has no jets)
+        form:     str,
+) -> Annotated[NDArray, Spec(shape='W+K+C+(n,)')]:  # the leaf
     '''The entries kind's leaf, ``xi[i] = D[i][..., index[i]]`` moved to ``W + C + (n,)``: the columns of the core at
     the grid points (a gather, no contraction). Of ``V`` it is ``xi_U_dot``, of ``D_dot`` the raw ``xi_dot``.'''
     xnp, _, _ = get_backend(False, tree_contains_jax((B_Cio, index_W)))
@@ -783,16 +789,16 @@ def xi_gather_step(
 
 
 def w_one_hot_step(
-        index:  typ.Union[typ.Sequence[NDArray], NDArray],   # index^d, int: ragged len=d, elm_shape=W; uniform (d,)+W
+        index: Annotated[RaggedOrUniform, Spec(space='index^d', tags='int', len='d', elm_shape='W')],
 
-        D:      typ.Sequence[NDArray],      # the Tucker cores, read for the mode sizes N_i and the dtype
+        D:      Annotated[RaggedOrUniform, Spec(len='d', elm_shape='C+(n[i], N[i])')],  # the Tucker cores, read for the mode
+                                                                                        #   sizes N[i] and the dtype
         *,
         lens:   contractions.GroupLengths,
-        order:  typ.Tuple[int, ...],        # ()
+        order:  Tuple[int, ...],                                                        # ()
         form:   str,
         kind:   str,
-) -> typ.Union[typ.Tuple[NDArray, ...], NDArray]:   # w = e_index: ragged len=d, elm_shape=W+(Ni,); uniform
-                                                    #   (d,)+W+(N,), in D's dtype
+) -> Annotated[RaggedOrUniform, Spec(len='d', elm_shape='W+(N[i],)')]:  # w = e_index, in D's dtype
     '''The entries kind's input vectors, by their definition: the one-hot vectors ``e_index[i]``
     (:py:func:`~t3toolbox.backend.sampling.jets.index_to_one_hot`, so its index semantics: a numpy index outside ``[-N_i, N_i)``
     raises an ``IndexError``, as the gather does), in the dtype of ``D`` (the result dtype, ``D`` being cast). The
@@ -809,16 +815,16 @@ def w_one_hot_step(
 
 
 def V_scatter_step(
-        eta_WKCi:  NDArray,                 # a trunk's tilde at site i: W+[K]+C+(n,)
-        index_W:   NDArray,                 # the grid points' coordinate at this site, int, shape=W, an axis 1
-                                            #   where the trunk's is wider (it broadcasts)
-        B_Cio:     NDArray,                 # D[i]: read for its mode size N only
+        eta_WKCi:  Annotated[NDArray, Spec(shape='W+K+C+(n,)')],      # a trunk's tilde at site i
+        index_W:   Annotated[NDArray, Spec(tags='int', shape='~W')],  # the grid points' coordinate at this site: an axis 1
+                                                                      #   where the trunk's is wider (it broadcasts)
+        B_Cio:     Annotated[NDArray, Spec(shape='C+(nD, N)')],       # D[i]: read for its mode size N only
         *,
         lens:      contractions.GroupLengths,
-        order:     typ.Tuple[int, ...],     # ()
+        order:     Tuple[int, ...],                                   # ()
         form:      str,
-        keep_W:    bool = False,            # True: one block per sample, W+[K]+C+(n, N) (P10's sum_over_samples=False)
-) -> NDArray:                               # the block: [K]+C+(n, N), summed over the samples
+        keep_W:    bool = False,                                      # True: one block per sample (sum_over_samples=False)
+) -> Annotated[NDArray, Spec(shape='[W if keep_W]+K+C+(n, N)')]:  # the block, summed over the samples unless keep_W
     '''The entries kind's ``V_tilde`` (and ``V_tilde_dot``): ``V_term(eta_tilde[i], e_index[i])``, the trunk's tilde
     added into the column ``index[i]`` of each sample. A scatter-add, ``W x n`` in memory (not the one-hot product's
     ``W x N``); duplicate indices add up (``.at[].add`` on jax, ``np.add.at`` on numpy; a plain ``+=`` would keep
@@ -863,18 +869,23 @@ def _numpy_set(out, where, values):
 # product of a weight is jets._metric's.
 
 def _modes(
-        kind:          str,                     # 'probe' | 'apply' | 'entries'
-        value:         typ.Union[typ.Sequence[NDArray], NDArray, numbers.Number],
-                                                # of the type of z: probe len=d (or packed (d,)+...),
-                                                #   elm_shape=F+W+[K]+C+(Ni,); apply F+W+[K]+C; entries W+[K]+C
-        block_weight:  typ.Optional[NDArray],   # probe (d,)+F; apply F; entries (); None = ones
-        full_weight:   typ.Optional[typ.Union[typ.Sequence[NDArray], NDArray, numbers.Number]],
-                                                # of the type of z with [K] placed (_with_K); None = ones
+        kind: str,  # 'probe' | 'apply' | 'entries'
+
+        value: Union[
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+K+C+(N[i],)')],
+            Annotated[Union[NDArray, numbers.Number], Spec(shape='lead+F+W+K+C+edge')],
+        ],  # of the type of z; lead, edge: (d,), (N,) for a packed probe value; (), () for apply and entries
+        block_weight: Optional[Annotated[NDArray, Spec(shape='D+F')]],  # one per block; D: probe (d,), else (); None = ones
+        full_weight: Union[
+            None,
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+~K+~C+(N[i],)')],
+            Annotated[Union[NDArray, numbers.Number], Spec(shape='lead+F+~W+~K+~C+edge')],
+        ],  # of the type of z, K placed (_with_K); None = ones
         xnp,
-) -> typ.List[typ.Tuple[                         # one per array of the value:
+) -> List[Tuple[                                 # one per array of the value:
         NDArray,                                #   the array,
-        typ.Optional[NDArray],                  #   its block row,
-        typ.Optional[NDArray],                  #   its full weight's array,
+        Optional[NDArray],                      #   its block row,
+        Optional[NDArray],                      #   its full weight's array,
         int,                                    #   its edge axes
         int,                                    #   the mode axes leading: 1 for a packed probe object, else 0
 ]]:
@@ -892,11 +903,18 @@ def _modes(
 
 
 def _with_K(
-        full_weight:  typ.Optional[RaggedOrUniform],    # of the type of z with no K: probe len=d or
-                                                        #   (d,)+F+W+C+(N,); else F+W+C or W+C; None = ones
-        kind:         str,
-        lens:         contractions.GroupLengths,
-) -> typ.Optional[RaggedOrUniform]:                     # the full weight with lens.K size-1 axes after F + W, its form
+        full_weight: Union[
+            None,
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+~C+(N[i],)')],
+            Annotated[NDArray, Spec(shape='lead+F+~W+~C+edge')],
+        ],  # of the type of z, no K; lead, edge: (d,), (N,) for a packed probe value; (), () for apply and entries
+        kind:  str,
+        lens:  contractions.GroupLengths,
+) -> Union[
+    None,
+    Annotated[Tuple[NDArray, ...], Spec(len='d', elm_shape='F+~W+~K+~C+(N[i],)')],
+    Annotated[NDArray, Spec(shape='lead+F+~W+~K+~C+edge')],
+]:  # its form, with lens.K axes of 1 after F + W
     '''The full weight placed against a variable that carries the stack of directions ``K`` (``Jp`` and the adjoint it
     seeds): ``lens.K`` axes of size 1 inserted at index ``lead + m + len(W)``, ``lead`` 1 for a mode-leading array
     (a probe full weight packed, or given as one array) and 0 for each array of a tuple or a list and for apply and
@@ -916,15 +934,21 @@ def _with_K(
 
 
 def _weighted_sum(
-        kind:          str,
-        value:         typ.Union[typ.Sequence[NDArray], NDArray, numbers.Number],
-                                                # of the type of z (r, or Jp with K)
-        block_weight:  typ.Optional[NDArray],   # (d,)+F | F | (): on the leading axes, no placement; None = ones
-        full_weight:   typ.Optional[typ.Union[typ.Sequence[NDArray], NDArray, numbers.Number]],
-                                                # placed against value (with K where value has it); None = ones
-        n_sum:         int,                     # the leading axes summed: the jet axes and W
+        kind: str,
+
+        value: Union[
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+K+C+(N[i],)')],
+            Annotated[Union[NDArray, numbers.Number], Spec(shape='lead+F+W+K+C+edge')],
+        ],  # of the type of z, r or Jp; lead, edge: (d,), (N,) for a packed probe value; (), () for apply and entries
+        block_weight: Optional[Annotated[NDArray, Spec(shape='D+F')]],  # D: probe (d,), else (); None = ones
+        full_weight: Union[
+            None,
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+~K+~C+(N[i],)')],
+            Annotated[Union[NDArray, numbers.Number], Spec(shape='lead+F+~W+~K+~C+edge')],
+        ],  # placed against value (with K where value has it); None = ones
+        n_sum: int,  # the leading axes summed: the jet axes and W
         xnp,
-) -> NDArray:                                   # sum of value * M value at gamma = 1 over F, W and the edge
+) -> Annotated[NDArray, Spec(shape='K+C')]:  # sum of value * M value at gamma = 1 over F, W and the edge
     '''``<value, M value>`` at ``gamma = 1``, summed over the modes, the slots, the samples and the mode edge, keeping
     the stacks after ``W`` (``[K] + C``). ``M = block_weight**2 * full_weight**2``, formed by ``jets._metric``, the
     library's one place for it.'''
@@ -938,27 +962,28 @@ def _weighted_sum(
 
 
 def identity_step(
-        value:  typ.Any,                    # a whole variable
+        value:  Any,                        # a whole variable
         *,
         lens:   contractions.GroupLengths,
-        order:  typ.Tuple[int, ...],
+        order:  Tuple[int, ...],
         form:   str,
         kind:   str,
-) -> typ.Any:                               # the same object
+) -> Any:  # the same object
     '''A route row over a private node: the public name of a variable whose value another node makes (the frame form
     of ``nu_L_dot`` and ``eta_D_dot``).'''
     return value
 
 
 def close_step(
-        bonds:  typ.Sequence[NDArray],      # a left side, len=d+1, elm_shape=F+W+[K]+C+(r_i,)
-        b:      NDArray,                    # the boundary vector of bond d, Wb+C+(r_d,)
+        bonds: Annotated[RaggedOrUniform, Spec(len='d+1', elm_shape='F+W+K+C+(r[i],)')],  # a left side
+
+        b:      Annotated[NDArray, Spec(shape='~W+~C+(rb,)')],  # the boundary vector of bond d; rb = r[d] up to padding
         *,
         lens:   contractions.GroupLengths,
-        order:  typ.Tuple[int, ...],
+        order:  Tuple[int, ...],
         form:   str,
         kind:   str,
-) -> NDArray:                               # bond d closed by the vector: F+W+[K]+C
+) -> Annotated[NDArray, Spec(shape='F+W+K+C')]:  # bond d closed by the vector
     '''The apply kind's ``Jp``: the direction's left side at bond ``d``, ``mu_R_dot`` (or ``mu_dot``), closed by the
     boundary vector of bond ``d`` in the right basis (a product and a sum over the last axis).'''
     xnp, _, _ = get_backend(False, tree_contains_jax((bonds[-1], b)))
@@ -966,16 +991,18 @@ def close_step(
 
 
 def mu_close_step(
-        mu:     typ.Sequence[NDArray],      # the frame's left side, len=d+1, elm_shape=F+W+C+(rL_i,)
-        G:      typ.Sequence[NDArray],      # the point's TT cores, len=d, elm_shape=C+(rG_i, nD_i, rG_(i+1))
-        xi:     typ.Sequence[NDArray],      # the leaves, len=d, elm_shape=min(F_in_i, F)+W+C+(nD_i,)
-        b:      NDArray,                    # the boundary vector of bond d, Wb+C+(rG_d,)
+        mu:  Annotated[RaggedOrUniform, Spec(len='d+1', elm_shape='F+W+C+(rL[i],)')],           # the frame's left side
+        G:   Annotated[RaggedOrUniform, Spec(len='d', elm_shape='C+(rG[i], nD[i], rG[i+1])')],  # the point's TT cores
+        xi:  Annotated[RaggedOrUniform, Spec(len='d', elm_shape='F_leaf[i]+~W+C+(nD[i],)')],    # the leaves; F_leaf[i] =
+                                                                                                #   min(F_in[i], F)
+
+        b:      Annotated[NDArray, Spec(shape='~W+~C+(rb,)')],  # the boundary vector of bond d; rb = rG[d] up to padding
         *,
         lens:   contractions.GroupLengths,
-        order:  typ.Tuple[int, ...],
+        order:  Tuple[int, ...],
         form:   str,
         kind:   str,
-) -> NDArray:                               # z: F+W+C
+) -> Annotated[NDArray, Spec(shape='F+W+C')]:  # z
     '''The apply kind's ``z``: the last step of the left side through the point's last core ``G[d-1] = Hc[d-1]``,
     ``mu_term(mu[d-1], G[d-1], xi[d-1])``, closed by the boundary vector of bond ``d`` in the right basis. (``mu[d]``
     is the frame's left side through ``L[d-1]``, not the point.)'''
@@ -985,18 +1012,22 @@ def mu_close_step(
 
 
 def Jp_norm_sq_step(
-        Jp:            typ.Union[typ.Sequence[NDArray], NDArray],
-                                                # of the type of z: probe len=d, elm_shape=F+W+K+C+(Ni,) (or packed
-                                                #   (d,)+F+W+K+C+(N,)); apply F+W+K+C
-        block_weight:  typ.Optional[NDArray],   # one per block: probe (d,)+F, apply F, entries (); None = ones
-        full_weight:   typ.Optional[typ.Union[typ.Sequence[NDArray], NDArray, numbers.Number]],
-                                                # of the type of z, no K (placed here); None = ones
+        Jp: Union[
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+K+C+(N[i],)')],
+            Annotated[NDArray, Spec(shape='lead+F+W+K+C+edge')],
+        ],  # of the type of z; lead, edge: (d,), (N,) for a packed probe value; (), () for apply and entries
+        block_weight: Optional[Annotated[NDArray, Spec(shape='D+F')]],  # one per block; D: probe (d,), else (); None = ones
+        full_weight: Union[
+            None,
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+~C+(N[i],)')],
+            Annotated[Union[NDArray, numbers.Number], Spec(shape='lead+F+~W+~C+edge')],
+        ],  # of the type of z, no K (placed here); None = ones
         *,
-        lens:          contractions.GroupLengths,
-        order:         typ.Tuple[int, ...],
-        form:          str,
-        kind:          str,
-) -> NDArray:                                   # <Jp, M Jp> at gamma = 1, keeping K + C. shape=K+C
+        lens:   contractions.GroupLengths,
+        order:  Tuple[int, ...],
+        form:   str,
+        kind:   str,
+) -> Annotated[NDArray, Spec(shape='K+C')]:  # <Jp, M Jp> at gamma = 1
     '''The weighted sum of squares of the direction's output, ``<Jp, M Jp>`` with ``M = block_weight**2 *
     full_weight**2`` (the data metric at ``gamma = 1``), summed over the modes, the slots, the samples and the mode
     edge, keeping ``K + C`` (no half). The full weight is placed against ``K`` (``_with_K``); the block weight is
@@ -1006,17 +1037,25 @@ def Jp_norm_sq_step(
 
 
 def w_tilde_step(
-        r:             RaggedOrUniform,         # of the type of z: probe len=d (or packed), elm_shape=F+W+[K]+C+(Ni,);
-                                                #   apply F+W+[K]+C
-        block_weight:  typ.Optional[NDArray],   # one per block: probe (d,)+F, apply F, entries (); None = ones
-        full_weight:   typ.Optional[typ.Union[typ.Sequence[NDArray], NDArray, numbers.Number]],
-                                                # of the type of z, no K (placed here); None = ones
+        r: Union[
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+K+C+(N[i],)')],
+            Annotated[NDArray, Spec(shape='lead+F+W+K+C+edge')],
+        ],  # of the type of z; lead, edge: (d,), (N,) for a packed probe value; (), () for apply and entries
+        block_weight: Optional[Annotated[NDArray, Spec(shape='D+F')]],  # one per block; D: probe (d,), else (); None = ones
+        full_weight: Union[
+            None,
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+~C+(N[i],)')],
+            Annotated[Union[NDArray, numbers.Number], Spec(shape='lead+F+~W+~C+edge')],
+        ],  # of the type of z, no K (placed here); None = ones
         *,
-        lens:          contractions.GroupLengths,
-        order:         typ.Tuple[int, ...],
-        form:          str,
-        kind:          str,
-) -> RaggedOrUniform:                           # the seed: Y in the engine's flipped coordinates, r's form
+        lens:   contractions.GroupLengths,
+        order:  Tuple[int, ...],
+        form:   str,
+        kind:   str,
+) -> Union[
+    Annotated[Tuple[NDArray, ...], Spec(len='d', elm_shape='F+W+K+C+(N[i],)')],
+    Annotated[NDArray, Spec(shape='lead+F+W+K+C+edge')],
+]:  # the seed: Y in the engine's flipped coordinates, in r's form
     '''The seed of the adjoint: the data metric at ``gamma = 1``, ``block_weight**2 * full_weight**2 * r``, then
     the flip of every jet axis. The probe kind's is one array per mode (packed in, packed out on the uniform
     layout); the apply kind's one number per sample and slot, which sits on the vector that closes bond ``d``.
@@ -1031,14 +1070,17 @@ def w_tilde_step(
 
 
 def g_step(
-        V_tilde:  typ.Sequence[NDArray],    # len=d, elm_shape=C+(nUi, Ni)
-        H_tilde:  typ.Sequence[NDArray],    # len=d, elm_shape=C+(rLi, nDi, rR(i+1))
+        V_tilde:  Annotated[RaggedOrUniform, Spec(len='d', elm_shape='stack+(nU[i], N[i])')],
+        H_tilde:  Annotated[RaggedOrUniform, Spec(len='d', elm_shape='stack+(rL[i], nD[i], rR[i+1])')],
         *,
         lens:     contractions.GroupLengths,
-        order:    typ.Tuple[int, ...],
+        order:    Tuple[int, ...],
         form:     str,
         kind:     str,
-) -> typ.Tuple[typ.Tuple[NDArray, ...], typ.Tuple[NDArray, ...]]:   # g = (V_tilde, H_tilde)
+) -> Tuple[
+    Annotated[RaggedOrUniform, Spec(name='V_tilde', len='d', elm_shape='stack+(nU[i], N[i])')],
+    Annotated[RaggedOrUniform, Spec(name='H_tilde', len='d', elm_shape='stack+(rL[i], nD[i], rR[i+1])')],
+]:  # g = (V_tilde, H_tilde), in their form; stack = [W]+K+C; Kp's blocks have the sizes of D and G
     '''The gradient: the two families of blocks, paired (a tuple of ``d`` blocks each on ragged, a supercore each on
     the uniform layout, as given).'''
     if is_ndarray(V_tilde):
@@ -1047,16 +1089,23 @@ def g_step(
 
 
 def r_step(
-        z:      RaggedOrUniform,            # of the type of z: probe len=d (or packed), elm_shape=F+W+C+(Ni,);
-                                            #   apply F+W+C
-        y:      typ.Union[typ.Sequence[NDArray], NDArray, numbers.Number],
-                                            # the data, of the type of z: z's shape, C axes 1 or full (checked on entry)
+        z: Union[
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+C+(N[i],)')],
+            Annotated[NDArray, Spec(shape='lead+F+W+C+edge')],
+        ],  # of the type of z; lead, edge: (d,), (N,) for a packed probe value; (), () for apply and entries
+        y: Union[
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+~C+(N[i],)')],
+            Annotated[Union[NDArray, numbers.Number], Spec(shape='lead+F+W+~C+edge')],
+        ],  # the data, of the type of z: its C axes 1 or full (checked on entry)
         *,
         lens:   contractions.GroupLengths,
-        order:  typ.Tuple[int, ...],
+        order:  Tuple[int, ...],
         form:   str,
         kind:   str,
-) -> RaggedOrUniform:                       # r = z - y, of the type of z, z's form
+) -> Union[
+    Annotated[Tuple[NDArray, ...], Spec(len='d', elm_shape='F+W+C+(N[i],)')],
+    Annotated[NDArray, Spec(shape='lead+F+W+C+edge')],
+]:  # r = z - y, in z's form
     '''The residual, the library's sign: ``r = z - y``, mode by mode for the probe kind (one array on the uniform
     layout). ``y`` has ``z``'s shape but for ``C`` axes of 1, so ``z - y`` places it by position: data shared by a
     stack has size-1 ``C`` axes.'''
@@ -1067,18 +1116,22 @@ def r_step(
 
 
 def f_step(
-        r:             typ.Union[typ.Sequence[NDArray], NDArray, numbers.Number],
-                                                # of the type of z: probe len=d, elm_shape=F+W+C+(Ni,) (or packed
-                                                #   (d,)+F+W+C+(N,)); apply F+W+C
-        block_weight:  typ.Optional[NDArray],   # one per block: probe (d,)+F, apply F, entries (); None = ones
-        full_weight:   typ.Optional[typ.Union[typ.Sequence[NDArray], NDArray, numbers.Number]],
-                                                # of the type of z; None = ones
+        r: Union[
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+C+(N[i],)')],
+            Annotated[Union[NDArray, numbers.Number], Spec(shape='lead+F+W+C+edge')],
+        ],  # of the type of z; lead, edge: (d,), (N,) for a packed probe value; (), () for apply and entries
+        block_weight: Optional[Annotated[NDArray, Spec(shape='D+F')]],  # one per block; D: probe (d,), else (); None = ones
+        full_weight: Union[
+            None,
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+~C+(N[i],)')],
+            Annotated[Union[NDArray, numbers.Number], Spec(shape='lead+F+~W+~C+edge')],
+        ],  # of the type of z; None = ones
         *,
-        lens:          contractions.GroupLengths,
-        order:         typ.Tuple[int, ...],
-        form:          str,
-        kind:          str,
-) -> NDArray:                                   # f = 1/2 <r, M r> at gamma = 1, keeping C. shape=C
+        lens:   contractions.GroupLengths,
+        order:  Tuple[int, ...],
+        form:   str,
+        kind:   str,
+) -> Annotated[NDArray, Spec(shape='C')]:  # f = 1/2 <r, M r> at gamma = 1
     '''The misfit: ``1/2 <r, M r>`` with ``M = block_weight**2 * full_weight**2`` (``gamma = 1``), summed over the
     modes, the slots, the samples and the mode edge. The stack ``C`` is kept.'''
     xnp, _, _ = get_backend(False, tree_contains_jax((r, block_weight, full_weight)))
@@ -1088,18 +1141,22 @@ def f_step(
 
 
 def r_block_sumsq_step(
-        r:             typ.Union[typ.Sequence[NDArray], NDArray, numbers.Number],
-                                                # Y*, of the type of z: probe len=d, elm_shape=F+W+C+(Ni,) (or packed
-                                                #   (d,)+F+W+C+(N,)); apply F+W+C
-        block_weight:  typ.Optional[NDArray],   # one per block: probe (d,)+F, apply F, entries (); None = ones
-        full_weight:   typ.Optional[typ.Union[typ.Sequence[NDArray], NDArray, numbers.Number]],
-                                                # of the type of z; None = ones
+        r: Union[
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+W+C+(N[i],)')],
+            Annotated[Union[NDArray, numbers.Number], Spec(shape='lead+F+W+C+edge')],
+        ],  # Y*, of the type of z; lead, edge: (d,), (N,) for a packed probe value; (), () for apply and entries
+        block_weight: Optional[Annotated[NDArray, Spec(shape='D+F')]],  # one per block; D: probe (d,), else (); None = ones
+        full_weight: Union[
+            None,
+            Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~W+~C+(N[i],)')],
+            Annotated[Union[NDArray, numbers.Number], Spec(shape='lead+F+~W+~C+edge')],
+        ],  # of the type of z; None = ones
         *,
-        lens:          contractions.GroupLengths,
-        order:         typ.Tuple[int, ...],
-        form:          str,
-        kind:          str,
-) -> NDArray:                                   # <r, M r> at gamma = 1 per block: the block shape (d,)+F | F | ()
+        lens:   contractions.GroupLengths,
+        order:  Tuple[int, ...],
+        form:   str,
+        kind:   str,
+) -> Annotated[NDArray, Spec(shape='D+F')]:  # <r, M r> at gamma = 1 per block
     '''``<r, M r>`` per block, with ``M = block_weight**2 * full_weight**2`` (``gamma = 1``): per mode and slot for
     the probe kind (the block shape ``(d,) + F``), per slot for the apply kind (``F``), one number for entries.
     Summed over the samples, the stack ``C`` and the mode edge. With no weight it is the sum of squares of ``r``.'''
@@ -1115,10 +1172,10 @@ def r_block_sumsq_step(
 ###############################################
 
 def _at_width(
-        b:     NDArray,                     # a boundary vector, Wb+C+(r,): Wb the sample stack, or 1s
-        size:  int,                         # the padded width of the bond it meets
+        b:     Annotated[NDArray, Spec(shape='stack+(r,)')],  # a boundary vector: stack = W + C, each axis its size or 1
+        size:  int,                                           # the padded width of the bond it meets
         xnp,
-) -> NDArray:                               # Wb+C+(size,)
+) -> Annotated[NDArray, Spec(shape='stack+(size,)')]:
     '''The boundary vector at the padded width of the bond it meets. The widths differ only on the uniform layout,
     where the point's chains are read in the left basis's width and the vector of bond ``d`` is in the right basis's;
     its real slots lie within both (checked on entry), so the slots cut or added are padding.'''
@@ -1129,11 +1186,11 @@ def _at_width(
 
 
 def _placed(
-        b:     NDArray,                     # a boundary vector, Wb+C+(r,)
-        lens:  contractions.GroupLengths,   # of the variable it meets: P + W + [K] + C
-        size:  int,                         # the padded width of that variable's bond
+        b:     Annotated[NDArray, Spec(shape='~W+~C+(r,)')],  # a boundary vector
+        lens:  contractions.GroupLengths,                     # of the variable it meets: its P, W, K and C
+        size:  int,                                           # the padded width of that variable's bond
         xnp,
-) -> NDArray:                               # (1,)*P + Wb + (1,)*K + C + (size,)
+) -> NDArray:  # b at the width size, with lens.P axes of 1 before it and lens.K axes of 1 after its W
     '''The boundary vector placed against a variable on its bond: no jet axes (a constant jet), size-1 axes for the
     stack of directions.'''
     b = _at_width(b, size, xnp)
@@ -1142,14 +1199,14 @@ def _placed(
 
 
 def start_vector(
-        b:       NDArray,                   # the boundary vector of the sweep's end, Wb+C+(r,)
-        box:     typ.Tuple[int, ...],       # F, the full jet sizes
-        stacks:  typ.Tuple[int, ...],       # W + [K] + C: K for a row that carries it
-        size:    int,                       # the end bond, in the basis of the sweep's own store
-        lens:    contractions.GroupLengths, # of the sweep: P + W + [K] + C
-        dtype:   typ.Any,
+        b:       Annotated[NDArray, Spec(shape='~W+~C+(r,)')],     # the boundary vector of the sweep's end
+        box:     Annotated[Tuple[int, ...], Spec(value='F')],      # the full jet sizes
+        stacks:  Annotated[Tuple[int, ...], Spec(value='W+K+C')],  # K for a row that carries it
+        size:    int,                                              # the end bond, in the basis of the sweep's own store
+        lens:    contractions.GroupLengths,                        # of the sweep
+        dtype:   Any,
         xnp,
-) -> NDArray:                               # F+W+[K]+C+(size,): b in slot (0, ..., 0), zero in every other slot
+) -> Annotated[NDArray, Spec(shape='F+W+K+C+(size,)')]:  # b in slot (0, ..., 0), zero in every other slot
     '''The start of a sweep of the plain grade: the boundary vector of its end, as a constant polynomial on the
     full box (a scan carry has one shape at every site).'''
     corner = np.zeros(box)                                         # host: 1 in slot (0, ..., 0)
@@ -1160,25 +1217,25 @@ def start_vector(
 
 
 def start_zeros(
-        box:    typ.Tuple[int, ...],        # F
-        W:      typ.Tuple[int, ...],
-        KC:     typ.Tuple[int, ...],        # K + C for a row that carries K, else C
+        box:    Annotated[Tuple[int, ...], Spec(value='F')],
+        W:      Annotated[Tuple[int, ...], Spec(value='W')],
+        KC:     Annotated[Tuple[int, ...], Spec(value='K+C')],  # K + C for a row that carries K, else C
         size:   int,
-        dtype:  typ.Any,
+        dtype:  Any,
         xnp,
-) -> NDArray:                               # F+W+[K]+C+(size,), all zero
+) -> Annotated[NDArray, Spec(shape='F+W+K+C+(size,)')]:  # all zero
     '''The start of a sweep whose variable is zero at its end: a tilde sweep of the probe kind, a dot sweep (the
     direction is at one of the sites the carry has passed).'''
     return xnp.zeros(box + W + KC + (size,), dtype=dtype)
 
 
 def start_seeded(
-        node:   NDArray,                    # a whole variable of the graph: the apply kind's seed, F+W+[K]+C
-        b:      NDArray,                    # the boundary vector of the sweep's end, Wb+C+(r,)
-        lens:   contractions.GroupLengths,  # of the sweep: P + W + [K] + C
-        size:   int,                        # the end bond, in the basis of the sweep's own store
+        node:  Annotated[NDArray, Spec(shape='F+W+K+C')],     # a whole variable of the graph: the apply kind's seed
+        b:     Annotated[NDArray, Spec(shape='~W+~C+(r,)')],  # the boundary vector of the sweep's end
+        lens:  contractions.GroupLengths,                     # of the sweep
+        size:  int,                                           # the end bond, in the basis of the sweep's own store
         xnp,
-) -> NDArray:                               # F+W+[K]+C+(size,)
+) -> Annotated[NDArray, Spec(shape='F+W+K+C+(size,)')]:
     '''The start of a sweep that is a node times the boundary vector of its end. The apply kind's seed sits on the
     vector that closes bond ``d``, so its right sides start from the product.'''
     return node[..., None] * _placed(b, lens, size, xnp)

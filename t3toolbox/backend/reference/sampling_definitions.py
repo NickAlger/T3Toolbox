@@ -2115,9 +2115,10 @@ def nu_L_dot(
         left_boundary:   Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | W+(rL[0],)')]] = 'ones',
         right_boundary:  Union[None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | W+(rR[d],)')]] = 'ones',
 ) -> Union[
-    Annotated[NDArray, Spec(name='nu_L_dot', shape='F+W+(rG_i,)+[(rR[d],)]')],
-    Annotated[Tuple[NDArray, ...], Spec(name='nu_L_dot', len='d+1', elm_shape='F+W+(rG[i],)+[(rR[d],)]')],
-]:  # rG_i = rG[i] at the bond i; with i None, every bond; rG[i] = rL[i] for i < d, rG[d] = rR[d]
+    Annotated[NDArray, Spec(name='nu_L_dot', shape='F+W+(q_i,)+[(rR[d],)]')],
+    Annotated[Tuple[NDArray, ...], Spec(name='nu_L_dot', len='d+1', elm_shape='F+W+(q[i],)+[(rR[d],)]')],
+]:  # q_i = q[i] at the bond i; with i None, every bond; q[i] = rL[i] for i < d; q[d] = rL[d] in the frame's form
+    #   (coordinates alone), rR[d] in the raw form (core_directions)
     """``nu_L_dot[i]``: the right of bond ``i`` with the direction at one of the sites ``i .. d-1``, summed over the
     sites. Needs ``coordinates``, or ``core_directions`` and ``centers``.
 
