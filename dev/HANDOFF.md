@@ -67,6 +67,12 @@ out; the handoff as it stood just before is `dev/archive/handoff_2026-12-14_pre-
   | B7 optimization | built, 2026-12-19 (what the backend optimizers say of their point awaits the maintainer: `dev/optimizers_what_they_know_2026-12-19.html`) |
   | B8 the engine's entry | briefed (`B8_BRIEF.md`) |
 
+- **Right after the matcher arc: the fitting mini-arc** (the maintainer, 2026-12-19). The optimizers are for least-squares fitting of T3s to
+  sampling data, not general optimization. Fitting goes below (the batch, the model at a point), the optimizers above (algorithms that drive
+  the model); what served a user's geometry, oracle or batch is removed; the oracle argument goes. The proposal with its four steps:
+  `dev/fitting_and_optimization_layers_2026-12-19.html`; the decision in his words: the top of `dev/OPEN_QUESTION_extension_surface.md`. It
+  starts with a plan of its own.
+
   The maintainer's decisions, in his words, are in `dev/validator/workshop_2026-12-14/OUTCOMES.md`. When the last file is converted:
   remove what the docs say of the comment form (`docs/reading_signatures.md`, `signature_style.md`, `type_patterns.md`, the glossary,
   the last lines of the guide's section), and sweep for stale guidance.

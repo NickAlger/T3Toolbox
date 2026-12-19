@@ -21,9 +21,25 @@ Read so (the orchestrator's reading; firmness as he gave it): the purpose is the
 functions is a lean; the internal boundaries that give reuse are to be kept. He also said that another library's design (his own
 `nicks-optimizers` was one example) is not a model to match: "The T3Toolbox optimizers should do what is right for them."
 
-Consequences so far: the backend optimizers state their point as T3 cores (built in the matcher arc, B7b). Open: how the fitting and the
-optimization code are divided under this framing; a look is under way (after it, a page beside the investigation above). The text below is
-the question as it stood before.
+Consequences so far: the backend optimizers state their point as T3 cores (built in the matcher arc, B7b).
+
+**Decided the same day: the fitting mini-arc**, to be done right after the matcher arc completes. The proposal is
+`dev/fitting_and_optimization_layers_2026-12-19.html` ("fitting below, the optimizers above"; four steps). His answer: "I like this
+organization. Let's do it right after the matcher arc completes as a mini-arc. Responses to questions: 1. Yes. 2. Yes. 3. Yes. Your draft is
+fine." That is:
+
+1. Yes to the arrangement: fitting owns the data and the model at a point; the optimizers are algorithms that drive that model; steps 1
+   (say it in docs, docstrings and the guide), 2 (the backend `LocalModel`, `local_model`, `point_objective`, `flat_draw` move to the fitting
+   side; the optimizers import them) and 3 (remove what served a user's geometry, oracle or batch; the `Regularizer` base and the `draw`
+   argument stay), as one piece of work with its own plan.
+2. Yes to step 4: the oracle argument goes (`newton_cg(MANIFOLD, batch, x0)`), before the next release.
+3. Yes to rewording the guide's line on optimization in `CLAUDE.md` when step 1 is done, with the draft of the page: "The optimizers fit
+   T3s to sampling data by least squares. They see a fit through its model at a point, and reach T3s only through a geometry and the data
+   only through the engine, so one algorithm serves every geometry, layer and kind." (His word covers this one edit, at that step.)
+
+Not decided and not part of the mini-arc: splitting each optimizer into a blind algorithm and a T3 driver (to look at again when `fit(...)`,
+the ladder of ranks, is built). The text below is the question as it stood before; most of it describes a design (`SamplingKind`) that is no
+longer in the code.
 
 ## The unease
 
