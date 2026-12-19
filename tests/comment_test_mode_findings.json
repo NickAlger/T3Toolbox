@@ -1,9 +1,5 @@
 {
- "returns refused": [
-  "t3toolbox.optimizers:adam | adam: returned[#].tucker_cores[#] and x#.tucker_cores[#] disagree on n[#].",
-  "t3toolbox.optimizers:gradient_descent | gradient_descent: returned[#].tt_cores[#] and x#.tt_cores[#] disagree on r[#].",
-  "t3toolbox.optimizers:newton_cg | newton_cg: returned[#].tt_cores[#] and x#.tt_cores[#] disagree on r[#]."
- ],
+ "returns refused": [],
  "refused, returned": [
   "t3toolbox.backend.algebra.fv_operations:fv_weights_consistent | fv_weights_consistent: weights.down_weights and coordinates.V disagree on d.",
   "t3toolbox.backend.algebra.fv_operations:fv_weights_consistent | fv_weights_consistent: weights.down_weights[#] and coordinates.V[#] disagree on C.",
@@ -19,8 +15,6 @@
   "t3toolbox.backend.sampling.sampling_variables:_read_K | _read_K: coordinates.V must be a tuple or a list #; got one array of shape #. One array is the uniform form.  [len=d, elm_shape=K+C+#]",
   "t3toolbox.backend.sampling.sampling_variables:sampling_variables | sampling_variables: left_boundary must be one of: shape=# | shape=C+# | shape=W+C+# | None; got 'ones'",
   "t3toolbox.backend.sampling.sampling_variables:sampling_variables | sampling_variables: right_boundary must be one of: shape=# | shape=C+# | shape=W+C+# | None; got 'ones'",
-  "t3toolbox.optimizers:_old_point_data | _old_point_data: x#.tucker_cores[#] and x_old.tucker_cores[#] disagree on n[#].",
-  "t3toolbox.optimizers:newton_cg | newton_cg: padded_from.tucker_cores[#] and x#.tucker_cores[#] disagree on n[#].",
   "t3toolbox.uniform_tucker_tensor_train:UT3Masks.data | UT#Masks.data: self.tucker_edge_mask must have a bool dtype; got int#  [HOST bool, uniform, len=d, elm_shape=C+#]"
  ],
  "returns not checkable": []

@@ -269,7 +269,7 @@ class TestNewtonValidation(unittest.TestCase):
         ux0 = ut3.UniformTuckerTensorTrain.from_t3(self.x0)
         cases = (
             (dict(padded_from=ut3.UniformTuckerTensorTrain.from_t3(self.x_old)), TypeError, 'to_t3'),
-            (dict(padded_from=t3.TuckerTensorTrain.randn((5, 6, 4), *OLD)), ValueError, 'has shape'),
+            (dict(padded_from=t3.TuckerTensorTrain.randn((5, 6, 4), *OLD)), ValueError, r'disagree on N\[2\]'),
             (dict(start_base_point=ubv.ut3_orthogonal_representations(ux0)), TypeError, 'is a T3BasePoint'),
             (dict(geometry=t3m.COREWISE, padded_from=self.x_old), ValueError, 'manifold geometry'),
             (dict(geometry=t3m.COREWISE, g0_reference='cone'), ValueError, 'manifold geometry'),

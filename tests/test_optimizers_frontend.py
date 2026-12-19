@@ -518,20 +518,20 @@ class TestFrontendHeadsAndKeywords(unittest.TestCase):
         backend call; on corewise it is untouched."""
         x0 = t3.TuckerTensorTrain.randn((4, 5, 3), (2, 3, 2), (1, 2, 1, 1))
         self.assertFalse(x0.has_minimal_ranks())
-        sm = topt._setup(t3m.MANIFOLD, self.batch, x0, 'newton_cg')
-        xm = sm.rewrap(sm.x0_cores)
+        _, xr, _ = topt._setup(t3m.MANIFOLD, self.batch, x0, 'newton_cg')
+        xm = topt._rewrap(xr, xr.data[:2])
         self.assertTrue(xm.has_minimal_ranks())
         self.assertLess(float(np.linalg.norm(xm.to_dense() - x0.to_dense())),
                         1e-12 * float(np.linalg.norm(x0.to_dense())))                # the same tensor
-        sc = topt._setup(t3m.COREWISE, self.batch, x0, 'newton_cg')
-        self.assertTrue(sc.rewrap(sc.x0_cores).corewise_equal(x0))
+        _, xr, _ = topt._setup(t3m.COREWISE, self.batch, x0, 'newton_cg')
+        self.assertTrue(topt._rewrap(xr, xr.data[:2]).corewise_equal(x0))
 
     def test_gradient_matches_frontend_local_model(self):
         """The backend model at the setup's cores has the frontend local model's gradient (and the dense one)."""
         import t3toolbox.fitting as fitting
         import t3toolbox.backend.optimization.optimizers as bopt
-        s = topt._setup(t3m.MANIFOLD, self.batch, self.x0, 'newton_cg')
-        g_tucker, g_tt = bopt.local_model(s.geom, self.oracle, s.batch, s.x0_cores).gradient
+        geom, x0, bbatch = topt._setup(t3m.MANIFOLD, self.batch, self.x0, 'newton_cg')
+        g_tucker, g_tt = bopt.local_model(geom, self.oracle, bbatch, x0.data[:2]).gradient
         model = fitting.local_model(t3m.MANIFOLD, self.oracle, self.batch, self.x0)
         self.assertIsInstance(model, fitting.LocalModel)
         f_tucker, f_tt = model.gradient.coordinates

@@ -27,14 +27,21 @@ the frontend `t3toolbox/fitting.py`. Left open by it, for the closing step or th
   through a mismatch: accepted beyond the type, class (iii).
 - `space=` is not written in the geometries' signatures (it would bring them under the movement laws of `test_laws_from_comments`).
 
+**B7b is built** (2026-12-19): `backend/optimization/optimizers.py`, `optimizer_display.py`, `t3toolbox/optimizers.py`. Results state ranks of
+their own (`n_opt`, `r_opt`); the alias `Point` and the class `_Setup` are gone; one parse (`padded_from` against `x0`); the backend optimizers
+parse nothing, since the geometry they call parses the same point. Test mode's list is 15 keys. **Awaiting the maintainer:** the backend
+optimizers state their point as T3 cores (and `tests/test_import_graph.py` lets the module import `type_patterns`); whether that stands is
+question 2 of `dev/optimizers_what_they_know_2026-12-19.html`, his investigation of what the optimizers should know (question 1: blind
+algorithms with an open geometry protocol, or T3 fitters with an internal geometry interface; recommended the second, as work after the arc).
+Stale and left: `docs/fitting_and_optimization.md` (about line 325) and `docs/glossary.md` (line 606) describe `least_squares_problem`,
+`LeastSquaresSetup`, `.rewrap`, which do not exist.
+
 **Next, in order:**
-1. **B7b** (`B7_BRIEF.md`): `backend/optimization/optimizers.py`, `optimizer_display.py`, `t3toolbox/optimizers.py`. One implementer (Opus).
-   Arguments that are `Any` by design stay.
-2. **B8**: the engine's entry (`sampling_variables.py`, `sampling_steps.py`): `B8_BRIEF.md`, two parts. Notes for it:
+1. **B8**: the engine's entry (`sampling_variables.py`, `sampling_steps.py`): `B8_BRIEF.md`, two parts. Notes for it:
    `sampling_variables._require_layout` has no caller; the engine's refusals fire only for direct calls and the oracles; `probing._notes`
    duplicates their fix sentences; the uniform boundary vector's real leg size is checked only by the engine; one finding,
    `sampling_variables: block_weight and given disagree on the number of axes of F`, shows in chunked test-mode runs only.
-3. **Closing the arc**: the parser's reading of a `Union` with a stated class (above); remove what the docs say of the
+2. **Closing the arc**: the parser's reading of a `Union` with a stated class (above); remove what the docs say of the
    comment form (`reading_signatures.md`, `signature_style.md`, `type_patterns.md`, the glossary, the last lines of the guide's section) and
    sweep for stale guidance; the column checker's false alarm on a remark after `]:`; `docs/fitting_and_optimization.md` sections 2.1 and 3 and
    `entries_apply_probe.md` section 4 are stale beyond the weights; the report for the maintainer (briefing skill, html).

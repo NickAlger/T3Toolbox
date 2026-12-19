@@ -145,9 +145,11 @@ class TestImportGraph(unittest.TestCase):
         self.assertIsNone(find_cycle({'a': {'b', 'c'}, 'b': {'c'}, 'c': set()}, ['a']))
 
     def test_the_optimizer_layer_is_t3_free(self):
+        """No T3 code: the geometry does the T3 work. The type language is there for the signatures, which state the
+        point the library's geometries take; it parses nothing there."""
         self.assertEqual(GRAPH['t3toolbox.backend.optimization.optimizers'],
                          {'t3toolbox.backend.base.common', 't3toolbox.backend.base.corewise',
-                          't3toolbox.backend.optimization.regularization'})
+                          't3toolbox.backend.base.type_patterns', 't3toolbox.backend.optimization.regularization'})
 
     def test_the_padded_frame_modules_import_downward(self):
         base = {'t3toolbox.backend.base.' + n for n in ('common', 'contractions', 'linalg', 'type_patterns')}

@@ -40,12 +40,13 @@ import functools as ft
 import math
 import numbers
 import time
-import typing as typ
 import warnings
+from typing import Annotated, Any, Callable, ClassVar, Dict, Iterator, List, Optional, Protocol, Sequence, Tuple, Union
 
 import numpy as np
 
 from t3toolbox.backend.base.common import *
+from t3toolbox.backend.base.type_patterns import Spec
 from t3toolbox.backend.optimization.regularization import Regularizer, IdentityRegularizer   # re-exported for backend users
 from t3toolbox.backend.optimization.regularization import require_unstacked_for_regularizer
 import t3toolbox.backend.base.corewise as cw
@@ -69,11 +70,8 @@ __all__ = [
     'Oracle',
 ]
 
-Tangent = typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]]   # (tucker_coordinates, tt_coordinates)
-Cores = typ.Tuple[typ.Sequence[NDArray], typ.Sequence[NDArray]]     # (tucker_cores, tt_cores) -- a point
 
-
-class Geometry(typ.Protocol):
+class Geometry(Protocol):
     """What an optimizer needs of a geometry -- declared here, by the consumer, so this module stays
     independent of any particular tensor representation.
 
@@ -190,7 +188,7 @@ class Geometry(typ.Protocol):
 # --------------------------------------------------------------------------------------------------
 # The oracle
 # --------------------------------------------------------------------------------------------------
-class Oracle(typ.Protocol):
+class Oracle(Protocol):
     """What an optimizer asks of a fit (the fitting layer's extension point): one
     operation, ``query``, at a frame: a manifold frame with the point's ``centers``, or a corewise point (its own
     cores, no centers). Declared here, by the consumer, as documentation. The built-in implementation is
@@ -227,23 +225,22 @@ class Oracle(typ.Protocol):
     An oracle that reuses :py:class:`~t3toolbox.backend.optimization.fitting.LeastSquaresBatch` reads the kind and the jet shape
     off it.
     """
-    optional_outputs: typ.ClassVar[typ.Tuple[str, ...]]
+    optional_outputs: ClassVar[Tuple[str, ...]]
 
     def query(
             self,
-            frame:            typ.Tuple,                      # a manifold frame or a corewise point
-            batch:            typ.Any,                        # opaque to the optimizers; None if it has no data
-            want:             typ.Tuple[str, ...],            # required: f, g, JtJp, Jp_norm_sq; optional: Kp, Jp, r,
-                                                              #   r_block_sumsq, y_block_sumsq, f_resolution
-            centers:          typ.Optional[typ.Tuple] = None, # (Vc, Hc): the point at a manifold frame; None on a point
-            coordinates:      typ.Optional[typ.Tuple] = None, # X, (V, H): JtJp, Jp_norm_sq, Jp
-            core_directions:  typ.Optional[typ.Tuple] = None, # X, (D_dot, G_dot): Kp
-            held:             typ.Any = None,                 # what an earlier query at this frame and batch returned
-    ) -> typ.Tuple[
-            typ.Tuple[typ.Any, ...],                          # values, aligned with want: r, Jp Y*; g, JtJp, Kp T*;
-                                                              #   f, Jp_norm_sq, f_resolution ℝ; r_block_sumsq,
-                                                              #   y_block_sumsq ℝ per block
-            typ.Any,                                          # held: any object jax can carry in a compiled program
+            frame:            Tuple,                   # a manifold frame or a corewise point
+            batch:            Any,                     # opaque to the optimizers; None if it has no data
+            want:             Tuple[str, ...],         # required: f, g, JtJp, Jp_norm_sq; optional: Kp, Jp, r,
+                                                       #   r_block_sumsq, y_block_sumsq, f_resolution
+            centers:          Optional[Tuple] = None,  # (Vc, Hc): the point at a manifold frame; None on a point
+            coordinates:      Optional[Tuple] = None,  # X, (V, H): JtJp, Jp_norm_sq, Jp
+            core_directions:  Optional[Tuple] = None,  # X, (D_dot, G_dot): Kp
+            held:             Any = None,              # what an earlier query at this frame and batch returned
+    ) -> Tuple[
+        Tuple[Any, ...],  # values, aligned with want: r, Jp Y*; g, JtJp, Kp T*; f, Jp_norm_sq, f_resolution ℝ;
+                          #   r_block_sumsq, y_block_sumsq ℝ per block
+        Any,              # held: any object jax can carry in a compiled program
     ]:
         ...
 
@@ -254,10 +251,10 @@ _EXACT_GEOMETRY_MEMBERS = ('curvature_precompute', 'lift', 'lift_transpose', 'ta
 
 
 def _check_hessian(
-        hessian:  str,                                     # one of `modes` (case-insensitive)
-        who:      str,                                     # the caller, for the message
-        modes:    typ.Tuple[str, ...] = _HESSIAN_MODES,    # the caller's allowed modes
-) -> str:                                                  # the lower-cased mode
+        hessian:  str,                               # one of `modes` (case-insensitive)
+        who:      str,                               # the caller, for the message
+        modes:    Tuple[str, ...] = _HESSIAN_MODES,  # the caller's allowed modes
+) -> str:  # the lower-cased mode
     """Validate a ``hessian`` mode selector (structural: anything else raises, a ``bool`` included -- the
     keyword is the solver's string mode everywhere). ``modes`` are the caller's: a local model's two by default,
     ``newton_cg``'s three (``_NEWTON_HESSIAN_MODES``)."""
@@ -268,9 +265,9 @@ def _check_hessian(
 
 
 def _require_output(
-        oracle,                   # an Oracle
-        name:     str,            # an optional output: 'Kp', 'Jp', 'r', ...
-        needed:   str,            # what needs it, for the message
+        oracle,        # an Oracle
+        name:    str,  # an optional output: 'Kp', 'Jp', 'r', ...
+        needed:  str,  # what needs it, for the message
 ) -> None:
     """Structural: the oracle lists ``name`` in its ``optional_outputs`` (O-7), else a ``ValueError`` before any work."""
     if name not in tuple(getattr(oracle, 'optional_outputs', ())):
@@ -279,8 +276,8 @@ def _require_output(
 
 
 def _require_base_point(
-        base_point,               # what the caller passed as a base point
-        who:         str,         # the keyword, for the message: 'local_model: base_point', ...
+        base_point,  # what the caller passed as a base point
+        who: str,    # the keyword, for the message: 'local_model: base_point', ...
 ) -> None:
     """Structural: a given base point is the pair ``(frame, centers)`` with its centers, else a ``ValueError``."""
     if not (isinstance(base_point, (tuple, list)) and len(base_point) == 2 and base_point[1] is not None):
@@ -290,9 +287,9 @@ def _require_base_point(
 
 
 def _require_exact_capable(
-        oracle,                   # the fit's Oracle
-        geom,                     # the fit's Geometry
-        hessian:  str = 'exact',  # the mode that needs them, for the message: 'exact' | 'switch'
+        oracle,                  # the fit's Oracle
+        geom,                    # the fit's Geometry
+        hessian: str = 'exact',  # the mode that needs them, for the message: 'exact' | 'switch'
 ) -> None:
     """The structural checks of ``hessian='exact'`` (and ``'switch'``), run before any work: the oracle supplies
     ``Kp`` (it lists it in ``optional_outputs``, O-7) and the geometry has the four exact-mode members."""
@@ -314,8 +311,8 @@ class CurvatureState:
     curvature data's gradient, so exact mode costs no second transpose. ``geometry_data`` is
     ``geom.curvature_precompute(...)``; ``None`` means the curvature term vanishes at this frame (the manifold at
     ``d = 1``), and ``hvp`` is then the Gauss-Newton one."""
-    misfit_gradient:  typ.Any   # T*: J^T omega^2 r (no regularizer), the build's g
-    geometry_data:    typ.Any   # geom.curvature_precompute(frame, centers, riesz(misfit_gradient), aux, damping)
+    misfit_gradient:  Any       # T*: J^T omega^2 r (no regularizer), the build's g
+    geometry_data:    Any       # geom.curvature_precompute(frame, centers, riesz(misfit_gradient), aux, damping)
 
 
 @dc.dataclass(frozen=True)
@@ -363,17 +360,26 @@ class LocalModel:
     modes (``gn_quadratic`` is always ``<M J p, J p> (+ <H_R p, p>)``); ``quadratic`` is the mode's ``<H p, p>``.
     On a drawn batch every misfit value is the oracle's scaled one (an estimate of the full batch's), the
     regularizer's terms unscaled."""
-    geom:     typ.Any        # a Geometry (backend.optimization.geometry.*GeometryOps); aux_data, so it must hash by VALUE
-    oracle:   typ.Any        # an Oracle (backend.optimization.fitting.LeastSquaresOracle); aux_data, value-hashed
-    batch:    typ.Any        # the oracle's data (a LeastSquaresBatch); leaves; held belongs to it
-    frame:    typ.Tuple      # the frame: (D, U, L, R), a corewise point (B, G), or their uniform .data
-    centers:  typ.Any        # (Vc, Hc): the point at the frame (uniform: two supercores); None on a corewise point
-    held:     typ.Any        # what the build's query returned to hand back here (a HeldVariables): this frame, this batch
-    f:        typ.Any        # the misfit at the build, shape C (the oracle's f; scaled on a drawn batch)
+    geom:     Any                                                # a Geometry (backend.optimization.geometry.*
+                                                                 #   GeometryOps); aux_data, so it must hash by VALUE
+    oracle:   Any                                                # an Oracle (backend.optimization.fitting.
+                                                                 #   LeastSquaresOracle); aux_data, value-hashed
+    batch:    Any                                                # the oracle's data (a LeastSquaresBatch); leaves; held
+                                                                 #   belongs to it
+    frame:    Tuple                                              # the frame: (D, U, L, R), a corewise point (B, G), or
+                                                                 #   their uniform .data
+    centers:  Optional[Tuple[RaggedOrUniform, RaggedOrUniform]]  # (Vc, Hc): the point at the frame (uniform: two
+                                                                 #   supercores); None on a corewise point
+    held:     Any                                                # what the build's query returned to hand back here (a
+                                                                 #   HeldVariables): this frame, this batch
+    f:        Union[float, NDArray]                              # the misfit at the build, shape C (the oracle's f;
+                                                                 #   scaled on a drawn batch)
 
-    regularizer: typ.Any = None   # optional backend.optimization.regularization.Regularizer; ρ folded into obj/grad/gn_quadratic/hvp
-    geom_aux:    typ.Any = None   # = geom.precompute(frame, centers) (per-frame companion, e.g. SF-T3); a leaf
-    curvature:   typ.Any = None   # CurvatureState in exact mode, else None; a leaf
+    regularizer:  Any = None                       # optional backend.optimization.regularization.Regularizer; ρ folded
+                                                   #   into obj/grad/gn_quadratic/hvp
+    geom_aux:     Any = None                       # = geom.precompute(frame, centers) (per-frame companion, e.g. SF-T3);
+                                                   #   a leaf
+    curvature:    Optional[CurvatureState] = None  # CurvatureState in exact mode, else None; a leaf
 
     @property
     def is_exact(self) -> bool:                          # exact mode (hessian='exact'): derived, never stored
@@ -389,27 +395,27 @@ class LocalModel:
                              "this one is Gauss-Newton" % who)
 
     @property
-    def misfit(self):                                    # ½<r, M r>  (the weighted data misfit alone): the build's f
+    def misfit(self) -> Union[float, NDArray]:           # ½<r, M r>  (the weighted data misfit alone): the build's f
         return self.f
 
     @property
-    def regularization(self):                            # ρ(X) at X = geom.point_cores(frame, centers); 0 if none
+    def regularization(self) -> Union[float, NDArray]:   # ρ(X) at X = geom.point_cores(frame, centers); 0 if none
         if self.regularizer is None:
             return 0.0
         return self.regularizer.value(self.geom, self.geom.point_cores(self.frame, self.centers))
 
     @property
-    def objective(self):                                 # ½<r, M r>  (+ ρ(X) if regularized)
+    def objective(self) -> Union[float, NDArray]:        # ½<r, M r>  (+ ρ(X) if regularized)
         return self.misfit + self.regularization
 
     @property
-    def residual(self):                                  # r = z(X) - y: Y*, of the type of z (the oracle's optional r)
+    def residual(self) -> Any:                           # r = z(X) - y: Y*, of the type of z (the oracle's optional r)
         _require_output(self.oracle, 'r', 'LocalModel.residual')
         (r,), _ = self.oracle.query(self.frame, self.batch, ('r',), centers=self.centers, held=self.held)
         return r
 
     @property
-    def gradient(self) -> Tangent:                       # T*: g = Jᵀ(M r)  (+ g_R), M = gamma * omega**2
+    def gradient(self) -> Tuple[RaggedOrUniform, RaggedOrUniform]:  # T*: g = Jᵀ(M r)  (+ g_R), M = gamma * omega**2
         if self.curvature is not None:                   # exact: the build's g
             g = self.curvature.misfit_gradient
         else:
@@ -418,23 +424,35 @@ class LocalModel:
             g = cw.corewise_add(g, self.regularizer.gradient(self.geom, self.frame, self.centers, aux=self.geom_aux))
         return g
 
-    def riesz(self, covector: Tangent) -> Tangent:       # T* -> T: the geometry's Riesz map at this frame
+    def riesz(
+            self,
+            covector: Tuple[RaggedOrUniform, RaggedOrUniform],  # T*, coordinates at this frame
+    ) -> Tuple[RaggedOrUniform, RaggedOrUniform]:  # T: the geometry's Riesz map at this frame
         return self.geom.riesz(self.frame, covector, aux=self.geom_aux)
 
-    def jacobian(self, p: Tangent):                      # J p: Y*, of the type of z with K (the oracle's optional Jp)
+    def jacobian(
+            self,
+            p: Tuple[RaggedOrUniform, RaggedOrUniform],  # T, a vector at this frame
+    ) -> Any:  # J p: Y*, of the type of z with K (the oracle's optional Jp)
         _require_output(self.oracle, 'Jp', 'LocalModel.jacobian')
         (Jp,), _ = self.oracle.query(self.frame, self.batch, ('Jp',), centers=self.centers, coordinates=p,
                                      held=self.held)
         return Jp
 
-    def gn_quadratic(self, p: Tangent):                  # <M Jp, Jp>  (+ ⟨H_R p, p⟩) -- the Cauchy denominator; K+C
+    def gn_quadratic(
+            self,
+            p: Tuple[RaggedOrUniform, RaggedOrUniform],  # T, a vector at this frame
+    ) -> Union[float, NDArray]:  # <M Jp, Jp>  (+ ⟨H_R p, p⟩) -- the Cauchy denominator, by element of K and C
         (q,), _ = self.oracle.query(self.frame, self.batch, ('Jp_norm_sq',), centers=self.centers, coordinates=p,
                                     held=self.held)
         if self.regularizer is not None:
             q = q + self.regularizer.quadratic(self.geom, self.frame, p, aux=self.geom_aux)
         return q
 
-    def hvp(self, p: Tangent) -> Tangent:                # T -> T*. GN: H p = Jᵀ M J p  (+ H_R p)
+    def hvp(
+            self,
+            p: Tuple[RaggedOrUniform, RaggedOrUniform],  # T, a vector at this frame
+    ) -> Tuple[RaggedOrUniform, RaggedOrUniform]:  # T*. GN: H p = Jᵀ M J p  (+ H_R p)
         if not self._has_curvature_term:                 # exact: Jᵀ M J p + Lᵀ K_N L p  (+ H_R p)
             (Hp,), _ = self.oracle.query(self.frame, self.batch, ('JtJp',), centers=self.centers, coordinates=p,
                                          held=self.held)
@@ -447,53 +465,73 @@ class LocalModel:
             Hp = cw.corewise_add(Hp, self.regularizer.hessian(self.geom, self.frame, p, aux=self.geom_aux))
         return Hp
 
-    def _curvature_from(                                 # T*: Lᵀ (K_{Aᵀ M r} − K_{grad f}) θ̂, K+C
+    def _curvature_from(
             self,
-            theta_hat:  Tangent,                         # the lifted direction L p (raw core directions)
-            Kp:         Tangent,                         # the oracle's Kp along it: K_{Aᵀ M r} θ̂ (M inside)
-    ) -> Tangent:
+            theta_hat:  Tuple[RaggedOrUniform, RaggedOrUniform],  # the lifted direction L p (raw core directions)
+            Kp:         Tuple[RaggedOrUniform, RaggedOrUniform],  # the oracle's Kp along it: K_{Aᵀ M r} θ̂ (M inside)
+    ) -> Tuple[RaggedOrUniform, RaggedOrUniform]:  # T*: Lᵀ (K_{Aᵀ M r} − K_{grad f}) θ̂
         geom, data = self.geom, self.curvature.geometry_data
         K_grad = geom.tangential_curvature(self.frame, theta_hat, data)           # K_{grad f} θ̂, or None
         K = Kp if K_grad is None else cw.corewise_sub(Kp, K_grad)
         return geom.lift_transpose(self.frame, K, data)
 
-    def _curvature_block(self, p: Tangent) -> Tangent:   # T*: Lᵀ (K_{Aᵀ M r} − K_{grad f}) L p, K+C
+    def _curvature_block(
+            self,
+            p: Tuple[RaggedOrUniform, RaggedOrUniform],  # T, a vector at this frame
+    ) -> Tuple[RaggedOrUniform, RaggedOrUniform]:  # T*: Lᵀ (K_{Aᵀ M r} − K_{grad f}) L p
         theta_hat = self.geom.lift(self.frame, p, self.curvature.geometry_data)
         (Kp,), _ = self.oracle.query(self.frame, self.batch, ('Kp',), centers=self.centers, core_directions=theta_hat,
                                      held=self.held)
         return self._curvature_from(theta_hat, Kp)
 
-    def curvature_hvp(self, p: Tangent) -> Tangent:      # T -> T*: Lᵀ K_N L p, the exact Hessian's curvature term alone
+    def curvature_hvp(
+            self,
+            p: Tuple[RaggedOrUniform, RaggedOrUniform],  # T, a vector at this frame
+    ) -> Tuple[RaggedOrUniform, RaggedOrUniform]:  # T*: Lᵀ K_N L p, the exact Hessian's curvature term alone
         self._require_exact('curvature_hvp')
         if self.curvature.geometry_data is None:         # the term vanishes at this frame
             return cw.corewise_zeros_like(p)
         return self._curvature_block(p)
 
-    def quadratic(self, p: Tangent):                     # ⟨H p, p⟩ of this mode: gn_quadratic (+ curvature_quadratic)
+    def quadratic(
+            self,
+            p: Tuple[RaggedOrUniform, RaggedOrUniform],  # T, a vector at this frame
+    ) -> Union[float, NDArray]:  # ⟨H p, p⟩ of this mode: gn_quadratic (+ curvature_quadratic), by element of K and C
         q = self.gn_quadratic(p)
         if self._has_curvature_term:
             q = q + self.curvature_quadratic(p)
         return q
 
-    def curvature_quadratic(self, p: Tangent):           # ⟨Lᵀ K_N L p, p⟩, per K+C element
+    def curvature_quadratic(
+            self,
+            p: Tuple[RaggedOrUniform, RaggedOrUniform],  # T, a vector at this frame
+    ) -> Union[float, NDArray]:  # ⟨Lᵀ K_N L p, p⟩, by element of K and C
         self._require_exact('curvature_quadratic')
         if self.curvature.geometry_data is None:         # the term vanishes: an exact 0 of the stack's shape
             return self.geom.inner(p, cw.corewise_zeros_like(p))
         return self.geom.inner(p, self._curvature_block(p))
 
-    def retract(self, p: Tangent) -> Cores:              # chart step from this point -> new x_cores
+    def retract(
+            self,
+            p: Tuple[RaggedOrUniform, RaggedOrUniform],  # T, a step from this point
+    ) -> Tuple[RaggedOrUniform, RaggedOrUniform]:  # the point the chart step reaches: its tucker cores and its tt cores
         return self.geom.retract(self.frame, self.centers, p, aux=self.geom_aux)
 
 
 def local_model(
-        geom:               typ.Any,                       # a Geometry (backend.optimization.geometry.*GeometryOps)
-        oracle:             typ.Any,                       # an Oracle (backend.optimization.fitting.LeastSquaresOracle)
-        batch:              typ.Any,                       # its batch (a LeastSquaresBatch; None for an oracle with no data)
-        x_cores:            Cores,                         # the point to linearize at (uniform: the bare supercore pair)
-        regularizer:        typ.Any = None,                # optional backend.optimization.regularization.Regularizer
-        hessian:            str = 'gauss_newton',          # or 'exact' (case-insensitive): the model's Hessian
-        curvature_damping:  typ.Optional[float] = None,    # exact only: the lift damping; None -> the geometry's
-        base_point:         typ.Any = None,                # (frame, centers) of x_cores to linearize at; None -> geom.base_point(x_cores)
+        geom:    Any,  # a Geometry (backend.optimization.geometry.*GeometryOps)
+        oracle:  Any,  # an Oracle (backend.optimization.fitting.LeastSquaresOracle)
+        batch:   Any,  # its batch (a LeastSquaresBatch; None for an oracle with no data)
+        x_cores: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],  # the point to linearize at (uniform: the bare supercore pair)
+        regularizer:        Any = None,              # optional backend.optimization.regularization.Regularizer
+        hessian:            str = 'gauss_newton',    # or 'exact' (case-insensitive): the model's Hessian
+        curvature_damping:  Optional[float] = None,  # exact only: the lift damping; None -> the geometry's
+        base_point: Optional[
+            Tuple[Tuple, Tuple[RaggedOrUniform, RaggedOrUniform]]
+        ] = None,  # (frame, centers) of x_cores to linearize at; None -> geom.base_point(x_cores)
 ) -> LocalModel:
     """The local model at ``x_cores``: the frame and the point's centers from ``geom.base_point``, then **one** oracle
     query wanting ``f`` (and ``g`` in exact mode), at the point the centers give. The model keeps the build's ``f``
@@ -559,15 +597,18 @@ def local_model(
 
 
 def _local_model_phases(
-        geom:               typ.Any,                       # as local_model
-        oracle:             typ.Any,
-        batch:              typ.Any,
-        x_cores:            Cores,
-        regularizer:        typ.Any,
-        hessian:            str,                           # 'gauss_newton' | 'exact' (case-insensitive)
-        curvature_damping:  typ.Optional[float],
-        base_point:         typ.Any,                       # (frame, centers) of x_cores, or None -> geom.base_point(x_cores)
-        clock:              typ.Optional['_PhaseClock'],   # None: no synchronization, no clock reading
+        geom:    Any,  # as local_model
+        oracle:  Any,
+        batch:   Any,
+        x_cores: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],  # as local_model
+        regularizer:        Any,
+        hessian:            str,                      # 'gauss_newton' | 'exact' (case-insensitive)
+        curvature_damping:  Optional[float],
+        base_point:         Optional[Tuple],          # (frame, centers) of x_cores, or None -> geom.base_point(x_cores)
+        clock:              Optional['_PhaseClock'],  # None: no synchronization, no clock reading
 ) -> LocalModel:
     """:py:func:`local_model`'s body (the build phase), its parts lapped on ``clock`` in run order: ``frame``,
     ``oracle`` (the one query), ``companion`` and, in exact mode, ``gradient`` (the Riesz image of the build's ``g``)
@@ -609,12 +650,15 @@ def _local_model_phases(
 
 
 def point_objective(
-        geom:         typ.Any,                 # a Geometry
-        oracle:       typ.Any,                 # an Oracle
-        batch:        typ.Any,                 # its batch
-        x_cores:      Cores,                   # the raw cores (B, G), ragged or the uniform supercore pair
-        regularizer:  typ.Any = None,          # optional backend.optimization.regularization.Regularizer
-) -> NDArray:                                  # f (+ rho(x)), shape C
+        geom:    Any,  # a Geometry
+        oracle:  Any,  # an Oracle
+        batch:   Any,  # its batch
+        x_cores: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],  # the raw cores (B, G), ragged or the uniform supercore pair
+        regularizer: Any = None,  # optional backend.optimization.regularization.Regularizer
+) -> Annotated[NDArray, Spec(shape='C')]:  # f (+ rho(x))
     """The objective at a point with no local model: the oracle's ``f`` at the point read as a corewise frame
     (``geom.point_data(x_cores)``: one query wanting ``f``, nothing held), plus the regularizer's ``rho(x)`` read off
     the cores (``geom.point_norm_sq`` for :py:class:`~t3toolbox.backend.optimization.regularization.IdentityRegularizer`; exact for
@@ -641,7 +685,19 @@ def point_objective(
     return f if rho is None else f + rho
 
 
-def _point_objective_parts(geom, oracle, batch, x_cores, regularizer=None):
+def _point_objective_parts(
+        geom:    Any,  # as point_objective
+        oracle:  Any,
+        batch:   Any,
+        x_cores: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],  # as point_objective
+        regularizer: Any = None,
+) -> Tuple[
+    Annotated[NDArray, Spec(shape='C')],            # f
+    Optional[Annotated[NDArray, Spec(shape='C')]],  # rho(x); None without a regularizer
+]:
     """:py:func:`point_objective`'s two terms, ``(f, rho(x))`` (``rho`` ``None`` without a regularizer): the scored
     misfit and regularization that ``newton_cg`` carries and reports (D9)."""
     if regularizer is not None:
@@ -650,7 +706,20 @@ def _point_objective_parts(geom, oracle, batch, x_cores, regularizer=None):
     return f, (None if regularizer is None else regularizer.value(geom, x_cores))
 
 
-def _scored(geom, oracle, batch, x_cores, regularizer):
+def _scored(
+        geom:    Any,  # as point_objective
+        oracle:  Any,
+        batch:   Any,
+        x_cores: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],  # as point_objective
+        regularizer: Any,
+) -> Tuple[
+    float,            # misfit
+    Optional[float],  # regularization; None without a regularizer
+    float,            # objective
+]:
     """The point-route objective of ``x_cores`` as host floats ``(misfit, regularization, objective)``
     (``regularization`` ``None`` without a regularizer; ``objective = misfit + regularization``): what the step
     acceptance of ``newton_cg`` compares and carries (D9)."""
@@ -660,9 +729,9 @@ def _scored(geom, oracle, batch, x_cores, regularizer):
 
 
 def flat_draw(
-        batch:       typ.Any,       # the full batch: with the property n_measurements and take(indices)
-        batch_size:  int,           # samples per minibatch
-) -> typ.Callable:                  # draw(rng) -> a drawn batch
+        batch:       Any,  # the full batch: with the property n_measurements and take(indices)
+        batch_size:  int,  # samples per minibatch
+) -> Callable:  # draw(rng) -> a drawn batch
     """The **default** minibatch draw: a uniform random subset of ``min(batch_size, n)`` of the ``n`` samples
     (``batch.n_measurements``), flat across the whole sample stack ``W``, as ``batch.take(indices)`` returns it: for
     the least-squares batch a batch with ``minibatch_scale = n / b`` and the ``drawn_indices``. Returns
@@ -679,8 +748,8 @@ def flat_draw(
 
 
 def _require_draw(
-        batch:  typ.Any,
-        draw:   typ.Optional[typ.Callable],    # the user's draw, or None (the default flat_draw)
+        batch:  Any,
+        draw:   Optional[Callable],  # the user's draw, or None (the default flat_draw)
         who:    str,
 ) -> None:
     """Structural, at entry: without a ``draw`` the batch needs ``take(indices)`` and the property
@@ -703,9 +772,12 @@ def _require_draw(
 # Optimizers
 # --------------------------------------------------------------------------------------------------
 def _require_unstacked(
-        geom,             # the fit's geometry (supplies stack_shape)
-        x0,               # the initial point
-        who:      str,    # the optimizer name, for the message
+        geom: Any,  # the fit's geometry: it reads x0's leading axes
+        x0: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],  # the initial point; uniform: the bare supercore pair
+        who: str,  # the optimizer name, for the message
 ) -> None:
     """Structural guard: **optimizing a STACKED point is not supported.**
 
@@ -735,8 +807,8 @@ def _require_unstacked(
 
 
 def _array_leaves(
-        tree:  typ.Any,          # a pytree: nested tuples / lists, None, registered records (a batch), arrays
-) -> typ.List[typ.Any]:          # its numpy and jax array leaves
+        tree: Any,  # a pytree: nested tuples / lists, None, registered records (a batch), arrays
+) -> List[Any]:  # its numpy and jax array leaves
     """The array leaves of any pytree: through jax's own flattening when jax is importable (so a registered record,
     such as a :py:class:`~t3toolbox.backend.optimization.fitting.LeastSquaresBatch`, is walked), else through tuples and lists."""
     if jax_available:
@@ -754,7 +826,20 @@ def _array_leaves(
     return [leaf for leaf in leaves if is_ndarray(leaf)]
 
 
-def _prepare_jit_inputs(use_jit, x0, batch):
+def _prepare_jit_inputs(
+        use_jit: bool,
+        x0: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],  # the start; uniform: the bare supercore pair
+        batch: Any,  # the oracle's data: any pytree
+) -> Tuple[
+    Tuple[
+        Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+        Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+    ],  # x0, on jax when use_jit
+    Any,  # the batch, likewise
+]:
     """When ``use_jit``, move the optimizer inputs onto jax so the jit path actually engages -- the
     **auto-convert** contract: asking for jit is opting into "jax world" (device residency + jax's default
     float32), so we ``jnp.asarray`` ``x0`` and every array of the ``batch`` (any pytree: its sample, data and weights)
@@ -780,7 +865,14 @@ def _prepare_jit_inputs(use_jit, x0, batch):
     return converted(x0), converted(batch)
 
 
-def _jit_engaged(use_jit, x0, batch) -> bool:
+def _jit_engaged(
+        use_jit: bool,
+        x0: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],  # the start, after _prepare_jit_inputs; uniform: the bare supercore pair
+        batch: Any,  # the oracle's data: any pytree
+) -> bool:
     """Whether the jit path actually engages: asked for, jax present, ``x0`` jax and every array of the batch jax (a
     batch with no arrays, an oracle with no data, is no obstacle), so the minibatch gather and the kernel run on device.
     Under ``use_jit`` the inputs are guaranteed jax by :py:func:`_prepare_jit_inputs`; this stays a check because a
@@ -808,19 +900,25 @@ def _jitted(fn, static_argnums=()):
 # (point_objective) and the stochastic steps below -- module-level functions of pytrees and statics, so a phase can
 # be compiled as one program; with use_jit the CG solve and the stochastic step are, as before P16.
 def _model_gradient(
-        lm:  LocalModel,
-) -> Tangent:                # T*: the model's gradient, 𝒥ᵀ ω² r (+ g_R)
+        lm: LocalModel,
+) -> Tuple[RaggedOrUniform, RaggedOrUniform]:  # T*: the model's gradient, 𝒥ᵀ ω² r (+ g_R)
     """The gradient phase: :py:attr:`LocalModel.gradient` (one query wanting ``g`` with the model's ``held``)."""
     return lm.gradient
 
 
 def _mc_sgd_step(
-        geom,                # the Geometry (static)
-        oracle,              # the Oracle (static)
-        regularizer,         # the Regularizer or None (static)
-        cores:     Tangent,  # the current point
-        batch_B,             # the drawn batch (its misfit scaled by the oracle; the regularizer is not)
-) -> Tangent:                # the retracted next point
+        geom:         Any,  # the Geometry (static)
+        oracle:       Any,  # the Oracle (static)
+        regularizer:  Any,  # the Regularizer or None (static)
+        cores: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],  # the current point; uniform: the bare supercore pair
+        batch_B: Any,  # the drawn batch (its misfit scaled by the oracle; the regularizer is not)
+) -> Tuple[
+    Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n_next[i], N[i])')],
+    Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r_next[i], n_next[i], r_next[i+1])')],
+]:  # the retracted next point: n_next[i] <= n[i], r_next[i] <= r[i] (a manifold retraction may lower a rank)
     """One Manifold Cauchy SGD step on the drawn batch: a model built afresh there (nothing held across draws), its
     gradient's Riesz image ``g``, the tuning-free Cauchy length ``α = ‖g‖²/‖𝒥g‖²``, retract. The step objective is
     ``s misfit_B + rho`` (``s`` the batch's minibatch scale), an estimate of the full objective; the Cauchy step is
@@ -837,19 +935,29 @@ def _mc_sgd_step(
 
 
 def _adam_step(
-        geom,                # the Geometry (static)
-        oracle,              # the Oracle (static)
-        regularizer,         # the Regularizer or None (static)
-        cores:     Tangent,  # the current point
-        m:         Tangent,  # first-moment EMA, a tree matching the cores
-        v:         Tangent,  # second-moment EMA
-        batch_B,             # the drawn batch
-        lr_t,                # the scheduled learning rate for this step
-        t,                   # 1-based step index (bias correction)
-        b1,                  # beta_1
-        b2,                  # beta_2
-        eps,                 # denominator floor
-) -> typ.Tuple[Tangent, Tangent, Tangent]:   # (next point, m, v)
+        geom:         Any,  # the Geometry (static)
+        oracle:       Any,  # the Oracle (static)
+        regularizer:  Any,  # the Regularizer or None (static)
+        cores: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],  # the current point; uniform: the bare supercore pair
+        m:        Tuple[RaggedOrUniform, RaggedOrUniform],  # first-moment EMA, a tree matching the cores
+        v:        Tuple[RaggedOrUniform, RaggedOrUniform],  # second-moment EMA
+        batch_B:  Any,                                      # the drawn batch
+        lr_t:     Union[float, NDArray],                    # the scheduled learning rate for this step (traced under jit)
+        t:        Union[int, NDArray],                      # 1-based step index (bias correction)
+        b1:       Union[float, NDArray],                    # beta_1
+        b2:       Union[float, NDArray],                    # beta_2
+        eps:      Union[float, NDArray],                    # denominator floor
+) -> Tuple[
+    Tuple[
+        Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n_next[i], N[i])')],
+        Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r_next[i], n_next[i], r_next[i+1])')],
+    ],  # the next point: n_next[i] <= n[i], r_next[i] <= r[i] (a manifold retraction may lower a rank)
+    Tuple[RaggedOrUniform, RaggedOrUniform],  # m
+    Tuple[RaggedOrUniform, RaggedOrUniform],  # v
+]:
     """One Adam step over the cores, elementwise (so this IS per-core Adam), on a model built afresh at the drawn batch,
     its moments taken of the gradient's Riesz image. Module-level and closure-free; ``lr_t`` / ``t`` flow in as
     arguments so the schedule forces no recompile."""
@@ -870,9 +978,9 @@ _G0_REFERENCES = ('zero', 'warm_start', 'cone')
 
 
 def _check_g0_reference(
-        g0_reference:  typ.Optional[str],   # None | 'zero' | 'warm_start' | 'cone' (case-insensitive)
-        who:           str,                 # the optimizer name, for the message
-) -> typ.Optional[str]:                     # the lower-cased selector, or None
+        g0_reference:  Optional[str],  # None | 'zero' | 'warm_start' | 'cone' (case-insensitive)
+        who:           str,            # the optimizer name, for the message
+) -> Optional[str]:  # the lower-cased selector, or None
     """Validate the ``g0_reference`` selector (structural: an unknown string raises in both modes)."""
     if g0_reference is None:
         return None
@@ -884,8 +992,8 @@ def _check_g0_reference(
 
 
 def _check_positive_reference(
-        name:   str,                        # 'g0norm_newton' / 'g0norm_cg'
-        value:  typ.Optional[float],        # the explicit override, or None
+        name:   str,              # 'g0norm_newton' / 'g0norm_cg'
+        value:  Optional[float],  # the explicit override, or None
 ) -> None:
     """A reference gradient norm override must be ``> 0``: the stop and the forcing term divide by it
     (``g0norm_*=0.0`` used to crash with ``ZeroDivisionError`` in the forcing term)."""
@@ -895,12 +1003,12 @@ def _check_positive_reference(
 
 
 def _zero_reference_gnorm(
-        geom:      typ.Any,    # the fit's geometry
-        oracle:    typ.Any,    # the fit's oracle
-        batch:     typ.Any,    # the full batch
-        frame0:    typ.Any,    # the canonical frame at the zero tensor (geom.zero_base_point(frame)[0])
-        centers0:  typ.Any,    # the zero tensor's centers there: zeros (geom.zero_base_point(frame)[1])
-) -> float:                    # ‖riesz(𝒥ᵀ ω² r(0))‖ at frame0 -- the zero reference
+        geom:      Any,  # the fit's geometry
+        oracle:    Any,  # the fit's oracle
+        batch:     Any,  # the full batch
+        frame0:    Any,  # the canonical frame at the zero tensor (geom.zero_base_point(frame)[0])
+        centers0:  Any,  # the zero tensor's centers there: zeros (geom.zero_base_point(frame)[1])
+) -> float:  # ‖riesz(𝒥ᵀ ω² r(0))‖ at frame0 -- the zero reference
     """The gradient norm at the zero tensor of the frame's ranks, evaluated at the canonical zero-point frame.
 
     One query wanting ``g`` at ``(frame0, centers0)``, then its Riesz image: the cost of one Newton gradient. The
@@ -913,17 +1021,17 @@ def _zero_reference_gnorm(
 
 
 def _resolve_g0_reference(
-        geom:          typ.Any,             # the fit's geometry
-        oracle:        typ.Any,             # the fit's oracle
-        batch:         typ.Any,             # the full batch
-        frame:         typ.Any,             # iteration 0's local-model frame (its structure is copied)
-        g0_reference:  typ.Optional[str],   # the validated selector (_check_g0_reference)
-        compute:       bool,                # False when g0norm_newton is given: both references are fixed
-        who:           str,                 # the optimizer name, for the messages
-        hint:          str,                 # what to pass instead, for the explicit-zero ValueError
-) -> typ.Tuple[
-    typ.Optional[str],                      # 'zero' | 'warm_start', or None (nothing to resolve: compute=False)
-    typ.Optional[float],                    # the zero reference when resolved to 'zero' and computed, else None
+        geom:          Any,            # the fit's geometry
+        oracle:        Any,            # the fit's oracle
+        batch:         Any,            # the full batch
+        frame:         Any,            # iteration 0's local-model frame (its structure is copied)
+        g0_reference:  Optional[str],  # the validated selector (_check_g0_reference)
+        compute:       bool,           # False when g0norm_newton is given: both references are fixed
+        who:           str,            # the optimizer name, for the messages
+        hint:          str,            # what to pass instead, for the explicit-zero ValueError
+) -> Tuple[
+    Optional[str],    # 'zero' | 'warm_start', or None (nothing to resolve: compute=False)
+    Optional[float],  # the zero reference when resolved to 'zero' and computed, else None
 ]:
     """Resolve which reference ``‖g0‖`` the relative tests use (``docs/fitting_and_optimization.md`` §5).
 
@@ -975,9 +1083,9 @@ _ALIGNMENT_OPTIONS = ('oversampling', 'oversampled_passes', 'max_passes', 'tol',
 
 @ft.lru_cache(maxsize=None)     # unbounded: one entry per (geometry, oracle), i.e. one per rank level -- negligible
 def _alignment_projector(
-        geom:    typ.Any,     # the fit's geometry (value-hashed)
-        oracle:  typ.Any,     # the fit's oracle (value-hashed)
-) -> typ.Callable:            # project(frame, centers, batch) -> riesz(𝒥ᵀ ω² r) there (ragged / uniform bare pair)
+        geom:    Any,  # the fit's geometry (value-hashed)
+        oracle:  Any,  # the fit's oracle (value-hashed)
+) -> Callable:  # project(frame, centers, batch) -> riesz(𝒥ᵀ ω² r) there (ragged / uniform bare pair)
     """The alignment loops' projector of the misfit gradient: at each pass's ``frame``, one query wanting ``g`` on the
     batch (the loop's ``hint``) at the point the ``centers`` give, and its Riesz image by the geometry **at that frame's
     structure** (``geom.with_frame(frame)``: the loop's frames change width, and on the uniform layout the Riesz map's
@@ -996,10 +1104,10 @@ def _alignment_projector(
 
 
 def _alignment_options(
-        options:  typ.Dict[str, typ.Any],   # the six alignment options by name (None = unset)
-        prefix:   str,                      # '' (padded_start), 'padded_' or 'cone_' (the optimizers' keywords)
+        options:  Dict[str, Any],  # the six alignment options by name (None = unset)
+        prefix:   str,             # '' (padded_start), 'padded_' or 'cone_' (the optimizers' keywords)
         who:      str,
-) -> typ.Dict[str, typ.Any]:                # the set options only
+) -> Dict[str, Any]:  # the set options only
     """The set options; zero passes with an option they would not read is a structural error."""
     given = {k: v for k, v in options.items() if v is not None}
     if given.get('max_passes') == 0:
@@ -1011,23 +1119,31 @@ def _alignment_options(
 
 
 def padded_start(
-        geom:                typ.Any,                   # the fit's Geometry (a manifold one: it needs aligned_padded_frame)
-        oracle:              typ.Any,                   # the fit's Oracle
-        batch:               typ.Any,                   # its batch (uniform: packed)
-        x0:                  Cores,                     # the zero-padded point at the target ranks (minimal); uniform: bare pair
-        x_old:               typ.Optional[typ.Any],     # the old point at minimal ranks (ragged cores / uniform full .data, rank 0 allowed); None = the zero tensor (the cone)
+        geom:    Any,  # the fit's Geometry (a manifold one: it needs aligned_padded_frame)
+        oracle:  Any,  # the fit's Oracle
+        batch:   Any,  # its batch (uniform: packed)
+        x0: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],  # the zero-padded point at the target ranks (minimal); uniform: bare pair
+        x_old: Optional[Tuple],  # the old point at minimal ranks (ragged cores / uniform full .data, rank 0 allowed); None
+                                 #   = the zero tensor (the cone)
 
-        oversampling:        typ.Optional[int]   = None,   # None = the member's default (ALIGN_OVERSAMPLING = 5); forwarded only when set
-        oversampled_passes:  typ.Optional[int]   = None,   # None = 2
-        max_passes:          typ.Optional[int]   = None,   # None = 10
-        tol:                 typ.Optional[float] = None,   # None = 0.05
-        alternate:           typ.Optional[bool]  = None,   # None = True
-        seed:                typ.Optional[int]   = None,   # None = ZERO_FRAME_SEED
-        use_jit:             bool = False,                 # forwarded to the loop; newton_cg passes its own use_jit
-) -> typ.Tuple[
-    typ.Any,   # the aligned frame of x0 (ragged frame / uniform frame .data at the level's widths)
-    typ.Any,   # its centers (Vc, Hc): the old point's zero-padded (zeros from the zero tensor)
-    typ.Any,   # movements, as the member returns them (ragged tuple; uniform NaN-padded array)
+        oversampling:        Optional[int] = None,    # None = the member's default (ALIGN_OVERSAMPLING = 5); forwarded only
+                                                      #   when set
+        oversampled_passes:  Optional[int] = None,    # None = 2
+        max_passes:          Optional[int] = None,    # None = 10
+        tol:                 Optional[float] = None,  # None = 0.05
+        alternate:           Optional[bool] = None,   # None = True
+        seed:                Optional[int] = None,    # None = ZERO_FRAME_SEED
+        use_jit:             bool = False,            # forwarded to the loop; newton_cg passes its own use_jit
+) -> Tuple[
+    Tuple,                                    # the aligned frame of x0 (ragged frame / uniform frame .data at the
+                                              #   level's widths)
+    Tuple[RaggedOrUniform, RaggedOrUniform],  # its centers (Vc, Hc): the old point's zero-padded (zeros from the zero
+                                              #   tensor)
+    Union[Tuple[NDArray, ...], NDArray],      # movements, as the member returns them (ragged tuple; uniform NaN-padded
+                                              #   array)
 ]:
     """The frame of ``x0`` aligned with the misfit gradient, and its centers: the start of a Newton run after a rank
     increase (the aligned padded frame with the misfit gradient as its hint; user guide :doc:`/aligned_padded_frame`).
@@ -1073,8 +1189,8 @@ def padded_start(
 
 
 def _alignment_member(
-        geom:  typ.Any,      # the fit's geometry
-) -> typ.Callable:           # its aligned_padded_frame member
+        geom: Any,  # the fit's geometry
+) -> Callable:  # its aligned_padded_frame member
     """The geometry's ``aligned_padded_frame`` member; a geometry without one raises (a padded start needs it)."""
     member = getattr(geom, 'aligned_padded_frame', None)
     if member is None:
@@ -1084,19 +1200,22 @@ def _alignment_member(
 
 
 def _padded_start(
-        geom:     typ.Any,
-        oracle:   typ.Any,
-        batch:    typ.Any,
-        x0:       Cores,                     # as padded_start
-        x_old:    typ.Optional[typ.Any],     # as padded_start
-        options:  typ.Dict[str, typ.Any],    # the set alignment options (unprefixed, validated)
+        geom:    Any,
+        oracle:  Any,
+        batch:   Any,
+        x0: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],  # as padded_start
+        x_old:    Optional[Tuple],  # as padded_start
+        options:  Dict[str, Any],   # the set alignment options (unprefixed, validated)
         use_jit:  bool,
-        timing:   bool,                      # True: ask the member for its seconds per pass (_aligned_padded_frame)
-) -> typ.Tuple[
-    typ.Any,                                 # the aligned frame of x0
-    typ.Any,                                 # its centers
-    typ.Any,                                 # movements, as the member returns them
-    typ.Optional[typ.Tuple[float, ...]],     # the seconds per pass; None unless timing and the member reports them
+        timing:   bool,             # True: ask the member for its seconds per pass (_aligned_padded_frame)
+) -> Tuple[
+    Tuple,                                    # the aligned frame of x0
+    Tuple[RaggedOrUniform, RaggedOrUniform],  # its centers
+    Union[Tuple[NDArray, ...], NDArray],      # movements, as the member returns them
+    Optional[Tuple[float, ...]],              # the seconds per pass; None unless timing and the member reports them
 ]:
     """:py:func:`padded_start` after its option validation, with ``timing`` (``newton_cg(padded_from=)``'s call)."""
     return _aligned_padded_frame(geom, _alignment_member(geom), x0, x_old, _alignment_projector(geom, oracle),
@@ -1104,20 +1223,23 @@ def _padded_start(
 
 
 def _aligned_padded_frame(
-        geom:     typ.Any,                   # the fit's geometry: its class names the member in the message
-        member:   typ.Callable,              # its aligned_padded_frame
-        x0:       Cores,
-        x_old:    typ.Optional[typ.Any],
-        project:  typ.Callable,              # _alignment_projector(geom, oracle)
-        hint:     typ.Any,                   # the batch: the projector's second argument
-        options:  typ.Dict[str, typ.Any],    # the set alignment options (unprefixed)
+        geom:    Any,       # the fit's geometry: its class names the member in the message
+        member:  Callable,  # its aligned_padded_frame
+        x0: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],  # as padded_start
+        x_old:    Optional[Tuple],  # as padded_start
+        project:  Callable,         # _alignment_projector(geom, oracle)
+        hint:     Any,              # the batch: the projector's second argument
+        options:  Dict[str, Any],   # the set alignment options (unprefixed)
         use_jit:  bool,
         timing:   bool,
-) -> typ.Tuple[
-    typ.Any,                                 # the aligned frame of x0
-    typ.Any,                                 # its centers (None if the geometry has none)
-    typ.Any,                                 # movements, as the member returns them
-    typ.Optional[typ.Tuple[float, ...]],     # the member's seconds per pass, or None
+) -> Tuple[
+    Tuple,                                              # the aligned frame of x0
+    Optional[Tuple[RaggedOrUniform, RaggedOrUniform]],  # its centers (None if the geometry has none)
+    Union[Tuple[NDArray, ...], NDArray],                # movements, as the member returns them
+    Optional[Tuple[float, ...]],                        # the member's seconds per pass, or None
 ]:
     """The optimizers' one call of the member (``padded_start``, ``newton_cg(padded_from=)``, the ``'cone'``
     reference), with ``timing`` always, and the one check of what it returns: the protocol's tuple of four elements
@@ -1136,10 +1258,10 @@ def _aligned_padded_frame(
 
 
 def _cone_options(
-        options:  typ.Dict[str, typ.Any],   # the six cone_* options by name (None = unset)
-        engaged:  bool,                     # the cone reference is computed (g0_reference='cone', no g0norm_newton)
+        options:  Dict[str, Any],  # the six cone_* options by name (None = unset)
+        engaged:  bool,            # the cone reference is computed (g0_reference='cone', no g0norm_newton)
         who:      str,
-) -> typ.Dict[str, typ.Any]:                # the set options only
+) -> Dict[str, Any]:  # the set options only
     """The cone_* options, checked: set only when the cone is computed, and read by the pass count."""
     given = sorted(k for k, v in options.items() if v is not None)
     if given and not engaged:
@@ -1149,19 +1271,22 @@ def _cone_options(
 
 
 def _cone_reference(
-        geom:     typ.Any,
-        oracle:   typ.Any,
-        batch:    typ.Any,                   # the full batch
-        x0:       Cores,                     # the start point (its structure: the zero tensor at its ranks)
-        options:  typ.Dict[str, typ.Any],    # the set cone_* options (unprefixed)
+        geom:    Any,
+        oracle:  Any,
+        batch:   Any,  # the full batch
+        x0: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],  # the start point (its structure: the zero tensor at its ranks)
+        options:  Dict[str, Any],  # the set cone_* options (unprefixed)
         use_jit:  bool,
         who:      str,
-        hint:     str,                       # what to pass instead, for the vanishing-reference ValueError
-        timing:   bool,                      # True: ask the member for its seconds per pass (_aligned_padded_frame)
-) -> typ.Tuple[
-    float,                                   # ‖riesz(𝒥ᵀ ω² r(0))‖ at the aligned frame of the zero tensor
-    typ.Tuple[float, ...],                   # the alignment's movements, one per pass
-    typ.Optional[typ.Tuple[float, ...]],     # the seconds per pass; None unless timing and the member reports them
+        hint:     str,             # what to pass instead, for the vanishing-reference ValueError
+        timing:   bool,            # True: ask the member for its seconds per pass (_aligned_padded_frame)
+) -> Tuple[
+    float,                        # ‖riesz(𝒥ᵀ ω² r(0))‖ at the aligned frame of the zero tensor
+    Tuple[float, ...],            # the alignment's movements, one per pass
+    Optional[Tuple[float, ...]],  # the seconds per pass; None unless timing and the member reports them
 ]:
     """The 'cone' reference: the misfit gradient norm at the zero tensor, at the frame aligned with it."""
     member = getattr(geom, 'aligned_padded_frame', None)
@@ -1179,8 +1304,9 @@ def _cone_reference(
 
 
 def _movement_record(
-        movements:  typ.Any,   # the member's movements: a tuple of 0-d arrays (ragged) or a NaN-padded array (uniform)
-) -> typ.Tuple[float, ...]:    # one float per pass (the uniform record's NaN tail dropped)
+        movements: Union[Tuple[NDArray, ...], NDArray],  # the member's movements: a tuple of 0-d arrays (ragged) or a
+                                                         #   NaN-padded array (uniform)
+) -> Tuple[float, ...]:  # one float per pass (the uniform record's NaN tail dropped)
     """The alignment's movements as plain floats."""
     values = [float(m) for m in movements]
     if not isinstance(movements, tuple):
@@ -1190,24 +1316,35 @@ def _movement_record(
 
 
 def gradient_descent(
-        geom:     typ.Any,    # the Geometry
-        oracle:   typ.Any,    # the Oracle
-        batch:    typ.Any,    # its batch
-        x0:       Tangent,    # initial cores (B, G); uniform: the bare supercore pair
-        regularizer: typ.Any = None,   # optional backend.optimization.regularization.Regularizer
-        n_iter:   int   = 100,
-        gtol_rel: float = 1e-8,   # stop when ‖g‖ <= gtol_rel * ‖g_0‖
-        c_armijo: float = 1e-4,   # Armijo sufficient-decrease constant
-        on_line_search_failure: str = 'stop',  # Armijo exhausted (50 halvings): 'stop' = reject + terminate; 'accept' = take the last trial and continue
-        g0_reference: typ.Optional[str] = None,  # ‖g_0‖ for the stop: None = the geometry's own ('zero' on manifolds); 'zero' | 'warm_start' | 'cone'
+        geom:    Any,  # the Geometry
+        oracle:  Any,  # the Oracle
+        batch:   Any,  # its batch
+        x0: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],  # initial cores (B, G); uniform: the bare supercore pair
+        regularizer:              Any = None,              # optional backend.optimization.regularization.Regularizer
+        n_iter:                   int = 100,
+        gtol_rel:                 float = 1e-8,            # stop when ‖g‖ <= gtol_rel * ‖g_0‖
+        c_armijo:                 float = 1e-4,            # Armijo sufficient-decrease constant
+        on_line_search_failure:   str = 'stop',            # Armijo exhausted (50 halvings): 'stop' = reject + terminate;
+                                                           #   'accept' = take the last trial and continue
+        g0_reference:             Optional[str] = None,    # ‖g_0‖ for the stop: None = the geometry's own ('zero' on
+                                                           #   manifolds); 'zero' | 'warm_start' | 'cone'
         *,
-        cone_oversampling:        typ.Optional[int]   = None,   # None = 5    (g0_reference='cone' only, else a structural error)
-        cone_oversampled_passes:  typ.Optional[int]   = None,   # None = 2
-        cone_max_passes:          typ.Optional[int]   = None,   # None = 10
-        cone_tol:                 typ.Optional[float] = None,   # None = 0.05
-        cone_alternate:           typ.Optional[bool]  = None,   # None = True
-        cone_seed:                typ.Optional[int]   = None,   # None = ZERO_FRAME_SEED
-) -> typ.Tuple[Tangent, dict]:    # (x_cores, stats)
+        cone_oversampling:        Optional[int] = None,    # None = 5    (g0_reference='cone' only, else a structural error)
+        cone_oversampled_passes:  Optional[int] = None,    # None = 2
+        cone_max_passes:          Optional[int] = None,    # None = 10
+        cone_tol:                 Optional[float] = None,  # None = 0.05
+        cone_alternate:           Optional[bool] = None,   # None = True
+        cone_seed:                Optional[int] = None,    # None = ZERO_FRAME_SEED
+) -> Tuple[
+    Tuple[
+        Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n_opt[i], N[i])')],
+        Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r_opt[i], n_opt[i], r_opt[i+1])')],
+    ],  # x_cores, the last point: n_opt[i] <= n[i], r_opt[i] <= r[i] (a manifold retraction may lower a rank)
+    dict,  # stats
+]:
     """Steepest descent with a Cauchy initial step and an **Armijo backtracking line search**, along ``−g`` with ``g``
     the Riesz image of the model's gradient (the Riemannian gradient). The step
     length starts at the Cauchy value ``α = ‖g‖² / ‖𝒥g‖²`` (the 1D minimizer of the local GN quadratic
@@ -1277,20 +1414,31 @@ def gradient_descent(
 
 
 def mc_sgd(
-        geom:        typ.Any,    # the Geometry
-        oracle:      typ.Any,    # the Oracle
-        batch:       typ.Any,    # its full batch
-        x0:          Tangent,    # initial cores (B, G); uniform: the bare supercore pair
-        rng,                     # np.random.Generator -- passed to the draw each step
-        batch_size:  int,        # samples per minibatch (the default flat draw's; unread with a draw)
-        regularizer: typ.Any = None,   # optional backend.optimization.regularization.Regularizer (unscaled on a draw)
-        draw:        typ.Optional[typ.Callable] = None,  # custom draw(rng) -> a batch; None = flat_draw(batch, batch_size)
-        max_iter:    int   = 3000,
-        check_every: int   = 25,     # iterations between full-batch loss checks (the absolute-iteration window)
-        smooth_tau:  float = 2.0,    # EMA timescale of the loss check, in checks
-        plateau_lag: int   = 4,      # stop when the smoothed loss rises over this many checks
-        use_jit:     bool  = False,  # jit the per-step kernel (gradient + Cauchy step + retract) when jax
-) -> typ.Tuple[Tangent, dict]:       # (x_cores, stats)
+        geom:    Any,  # the Geometry
+        oracle:  Any,  # the Oracle
+        batch:   Any,  # its full batch
+        x0: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],  # initial cores (B, G); uniform: the bare supercore pair
+        rng:          np.random.Generator,        # passed to the draw each step
+        batch_size:   int,                        # samples per minibatch (the default flat draw's; unread with a draw)
+        regularizer:  Any = None,                 # optional backend.optimization.regularization.Regularizer (unscaled on
+                                                  #   a draw)
+        draw:         Optional[Callable] = None,  # custom draw(rng) -> a batch; None = flat_draw(batch, batch_size)
+        max_iter:     int = 3000,
+        check_every:  int = 25,                   # iterations between full-batch loss checks (the absolute-iteration
+                                                  #   window)
+        smooth_tau:   float = 2.0,                # EMA timescale of the loss check, in checks
+        plateau_lag:  int = 4,                    # stop when the smoothed loss rises over this many checks
+        use_jit:      bool = False,               # jit the per-step kernel (gradient + Cauchy step + retract) when jax
+) -> Tuple[
+    Tuple[
+        Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n_opt[i], N[i])')],
+        Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r_opt[i], n_opt[i], r_opt[i+1])')],
+    ],  # x_cores, the last point: n_opt[i] <= n[i], r_opt[i] <= r[i] (a manifold retraction may lower a rank)
+    dict,  # stats
+]:
     """Manifold Cauchy SGD: minibatch + the tuning-free Cauchy step
     ``α = ‖g‖² / ‖𝒥g‖²`` -- no learning rate. Intended for the **manifold** geometry (its bounded
     retraction makes the raw Cauchy step stable; on the additive corewise chart use ``adam``). Each step draws a batch
@@ -1329,21 +1477,31 @@ def mc_sgd(
 
 
 def adam(
-        geom:     typ.Any,    # the Geometry
-        oracle:   typ.Any,    # the Oracle
-        batch:    typ.Any,    # its full batch
-        x0:       Tangent,    # initial cores (B, G); uniform: the bare supercore pair
-        rng,                  # np.random.Generator -- passed to the draw each step
-        batch_size:  int,     # samples per minibatch (the default flat draw's; unread with a draw)
-        regularizer: typ.Any = None,   # optional backend.optimization.regularization.Regularizer (unscaled on a draw)
-        draw:     typ.Optional[typ.Callable] = None,  # custom draw(rng) -> a batch; None = flat_draw(batch, batch_size)
-        lr:       float = 1e-2,
-        max_iter: int   = 2000,
-        betas:    typ.Tuple[float, float] = (0.9, 0.999),
-        eps:      float = 1e-8,
-        cosine:   bool  = True,   # cosine-decay the learning rate over max_iter (helps it settle)
-        use_jit:  bool  = False,  # jit the per-step kernel (gradient + Adam update + retract) when jax
-) -> typ.Tuple[Tangent, dict]:    # (x_cores, stats)
+        geom:    Any,  # the Geometry
+        oracle:  Any,  # the Oracle
+        batch:   Any,  # its full batch
+        x0: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],  # initial cores (B, G); uniform: the bare supercore pair
+        rng:          np.random.Generator,        # passed to the draw each step
+        batch_size:   int,                        # samples per minibatch (the default flat draw's; unread with a draw)
+        regularizer:  Any = None,                 # optional backend.optimization.regularization.Regularizer (unscaled on
+                                                  #   a draw)
+        draw:         Optional[Callable] = None,  # custom draw(rng) -> a batch; None = flat_draw(batch, batch_size)
+        lr:           float = 1e-2,
+        max_iter:     int = 2000,
+        betas:        Tuple[float, float] = (0.9, 0.999),
+        eps:          float = 1e-8,
+        cosine:       bool = True,                # cosine-decay the learning rate over max_iter (helps it settle)
+        use_jit:      bool = False,               # jit the per-step kernel (gradient + Adam update + retract) when jax
+) -> Tuple[
+    Tuple[
+        Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n_opt[i], N[i])')],
+        Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r_opt[i], n_opt[i], r_opt[i+1])')],
+    ],  # x_cores, the last point: n_opt[i] <= n[i], r_opt[i] <= r[i] (a manifold retraction may lower a rank)
+    dict,  # stats
+]:
     """Adam over the cores -- the dependency-free first-order method for the **corewise** geometry, the one it is
     supported on (on a manifold geometry it runs, ill-advised and unsupported: its moments are taken over the core
     entries, which depend on the gauge; the frontend warns, this function does not). The
@@ -1390,8 +1548,8 @@ def adam(
 # loop-carried invariant like a constant, so this costs nothing (measured in the tier-2 chunking work).
 # --------------------------------------------------------------------------------------------------
 def _cg_cond(
-        state:  typ.Tuple,   # (p, r, d, rr, i, ok, local_model, tol2, maxiter, radius, boundary)
-) -> NDArray:                # 0-d bool: keep iterating
+        state: Tuple,  # the loop state: p, r, d, rr, i, ok, local_model, tol2, maxiter, radius and boundary
+) -> NDArray:  # 0-d bool: keep iterating
     """Continue while the residual is above tolerance, the cap is unreached, curvature stayed positive, and
     the iterate has not stopped on the trust-region boundary."""
     _p, _r, _d, rr, i, ok, _lm, tol2, maxiter, _radius, boundary = state
@@ -1399,8 +1557,8 @@ def _cg_cond(
 
 
 def _cg_body(
-        state:  typ.Tuple,   # (p, r, d, rr, i, ok, local_model, tol2, maxiter, radius, boundary)
-) -> typ.Tuple:              # the same, advanced one CG iteration
+        state: Tuple,  # the loop state: p, r, d, rr, i, ok, local_model, tol2, maxiter, radius and boundary
+) -> Tuple:  # the same, advanced one CG iteration
     """One Steihaug-Toint CG iteration (Steihaug 1983; Nocedal & Wright, *Numerical Optimization*, Alg. 7.2) on the
     sandwiched Newton system ``Π H Π p = Π rhs`` (``H: T -> T*``, ``rhs`` in ``T*``), plain CG in gauged coordinates:
     the iterate ``p``, the direction ``d`` and the residual ``r = Π rhs − Π H Π p`` are vectors (``T``), and
@@ -1442,18 +1600,22 @@ def _cg_body(
 
 
 def _cg_core(
-        local_model,            # the LocalModel supplying H (`hvp`, T -> T*), `riesz` and the metric (`geom.inner`)
-        rhs:      Tangent,      # T*: the right-hand side (= −g)
-        tol:      typ.Any,      # stop at ‖Π rhs − Π H Π p‖ ≤ tol
-        maxiter:  typ.Any,      # iteration cap
-        use_jit:  bool,         # STATIC: selects lax.while_loop vs the eager Python loop
-        radius:   typ.Any,      # the trust-region radius Δ (‖p‖ ≤ Δ); inf = none (plain truncated CG)
-) -> typ.Tuple[
-    Tangent,                    # p: T, the (approximate) solution, ‖p‖ ≤ radius
-    typ.Any,                    # i: CG iterations run
-    typ.Any,                    # rr: ‖Π rhs − Π H Π p‖², the squared norm of CG's (recursively updated) residual
-    typ.Any,                    # ok: the last curvature <d, Π H Π d> was positive (False: stopped on nonpositive curvature)
-    typ.Any,                    # boundary: stopped on the trust-region boundary ‖p‖ = Δ
+        local_model:  LocalModel,                               # supplies H (`hvp`, T -> T*), `riesz` and the
+                                                                #   metric (`geom.inner`)
+        rhs:          Tuple[RaggedOrUniform, RaggedOrUniform],  # T*: the right-hand side (= −g)
+        tol:          Union[float, NDArray],                    # stop at ‖Π rhs − Π H Π p‖ ≤ tol (traced under jit)
+        maxiter:      Union[int, NDArray],                      # iteration cap (traced under jit)
+        use_jit:      bool,                                     # STATIC: selects lax.while_loop vs the eager Python loop
+        radius:       Union[float, NDArray],                    # the trust-region radius Δ (‖p‖ ≤ Δ); inf = none (plain
+                                                                #   truncated CG)
+) -> Tuple[
+    Tuple[RaggedOrUniform, RaggedOrUniform],  # p: T, the (approximate) solution, ‖p‖ ≤ radius
+    Union[int, NDArray],                      # i: CG iterations run
+    NDArray,                                  # rr: ‖Π rhs − Π H Π p‖², the squared norm of CG's (recursively updated)
+                                              #   residual
+    NDArray,                                  # ok: the last curvature <d, Π H Π d> was positive (False: stopped on
+                                              #   nonpositive curvature)
+    NDArray,                                  # boundary: stopped on the trust-region boundary ‖p‖ = Δ
 ]:
     """Solve the Newton system ``H p = rhs`` (``H: T -> T*`` symmetric, ``rhs`` in ``T*``) by Steihaug-Toint
     conjugate gradients on the tangent space, to ``‖Π rhs − Π H Π p‖ ≤ tol`` inside the trust region
@@ -1479,7 +1641,14 @@ def _cg_core(
     return p, i, rr, ok, boundary
 
 
-def _cg_solve(local_model, rhs, tol, maxiter, use_jit, radius=math.inf):
+def _cg_solve(
+        local_model:  LocalModel,                               # as _cg_core
+        rhs:          Tuple[RaggedOrUniform, RaggedOrUniform],
+        tol:          float,
+        maxiter:      int,
+        use_jit:      bool,
+        radius:       float = math.inf,
+) -> Tuple[Tuple[RaggedOrUniform, RaggedOrUniform], Union[int, NDArray], NDArray, NDArray, NDArray]:  # as _cg_core
     """Dispatch CG to the compiled or the eager path -- the SAME core either way.
 
     Under jit the whole solve is one compiled function of ``(local_model, rhs, tol, maxiter, radius)``, so
@@ -1526,18 +1695,18 @@ class PhaseSeconds:
     * ``remainder`` -- the window minus the phases above (the forcing term, ``‖x‖``, the trust region's floor and the
       switch's rounding gate, which query the oracle's ``f_resolution`` on a rejection or a tracked row, Python
       bookkeeping); never ``None``, ``>= 0`` up to rounding."""
-    previous_callback:  typ.Optional[float]      # the previous row's record, callback and history append; None on row 0
-    frame:              typ.Optional[float]      # frame .. gradient: None on a row that reuses the model
-    oracle:             typ.Optional[float]      # the build's one query (O-17: in place of sweep and residual)
-    companion:          typ.Optional[float]
-    curvature:          typ.Optional[float]      # also None in Gauss-Newton mode
-    gradient:           typ.Optional[float]      # the misfit gradient (wherever it runs) .. the lift diagnostics
-    reference:          typ.Optional[float]      # row 0 only
-    cg:                 typ.Optional[float]      # cg .. trial_objective: None on the converged row
-    forms:              typ.Optional[float]
-    trial_retraction:   typ.Optional[float]      # every trial's retraction
-    trial_objective:    typ.Optional[float]      # every trial's objective
-    tracking:           typ.Optional[float]      # hessian='switch': a tracked row's tracking product, after the trials
+    previous_callback:  Optional[float]          # the previous row's record, callback and history append; None on row 0
+    frame:              Optional[float]          # frame .. gradient: None on a row that reuses the model
+    oracle:             Optional[float]          # the build's one query (O-17: in place of sweep and residual)
+    companion:          Optional[float]
+    curvature:          Optional[float]          # also None in Gauss-Newton mode
+    gradient:           Optional[float]          # the misfit gradient (wherever it runs) .. the lift diagnostics
+    reference:          Optional[float]          # row 0 only
+    cg:                 Optional[float]          # cg .. trial_objective: None on the converged row
+    forms:              Optional[float]
+    trial_retraction:   Optional[float]          # every trial's retraction
+    trial_objective:    Optional[float]          # every trial's objective
+    tracking:           Optional[float]          # hessian='switch': a tracked row's tracking product, after the trials
     remainder:          float                    # window minus the phases above (>= 0 up to rounding)
 
 
@@ -1558,16 +1727,16 @@ class NewtonTiming:
     the uniform whole-loop jit)."""
     window:               float                                  # this row's window (== wall_time on a step row)
     seconds:              PhaseSeconds
-    compile_seconds:      typ.Optional[PhaseSeconds]             # jax's compile wait per phase; None off jax / without unregister
-    trials:               typ.Optional[int]                      # retraction trials; None on the converged row
-    accepted_retraction:  typ.Optional[float]                    # the accepted trial's share of trial_retraction; None if none accepted
+    compile_seconds:      Optional[PhaseSeconds]                 # jax's compile wait per phase; None off jax / without unregister
+    trials:               Optional[int]                          # retraction trials; None on the converged row
+    accepted_retraction:  Optional[float]                        # the accepted trial's share of trial_retraction; None if none accepted
 
-    setup:                typ.Optional[float]                 = None   # row 0 only, from here down
-    setup_compile:        typ.Optional[float]                 = None
-    alignment:            typ.Optional[float]                 = None   # padded_from only
-    alignment_compile:    typ.Optional[float]                 = None
-    alignment_passes:     typ.Optional[typ.Tuple[float, ...]] = None   # per pass; None under the uniform whole-loop jit
-    reference_passes:     typ.Optional[typ.Tuple[float, ...]] = None   # 'cone' only
+    setup:                Optional[float]                 = None       # row 0 only, from here down
+    setup_compile:        Optional[float]                 = None
+    alignment:            Optional[float]                 = None       # padded_from only
+    alignment_compile:    Optional[float]                 = None
+    alignment_passes:     Optional[Tuple[float, ...]] = None           # per pass; None under the uniform whole-loop jit
+    reference_passes:     Optional[Tuple[float, ...]] = None           # 'cone' only
 
 
 class _CompileSeconds:
@@ -1592,8 +1761,11 @@ class _CompileSeconds:
     @classmethod
     def register(
             cls,
-            x0:  Cores,                           # the run's start point, after _prepare_jit_inputs
-    ) -> typ.Optional['_CompileSeconds']:         # registered, or None: a numpy run, or a jax that cannot unregister it
+            x0: Tuple[
+                Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+                Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            ],  # the run's start point, after _prepare_jit_inputs
+    ) -> Optional['_CompileSeconds']:  # registered, or None: a numpy run, or a jax that cannot unregister it
         """A registered listener on a jax run whose ``jax.monitoring`` can unregister it (jax 0.4.30 cannot), else
         ``None``. The caller unregisters it in a ``finally``."""
         if not (jax_available and tree_contains_jax(x0)):
@@ -1620,8 +1792,8 @@ class _PhaseClock:
 
     def __init__(
             self,
-            listener:  typ.Optional[_CompileSeconds],   # None: no compile column
-            t:         float,                           # the run's first reading: the setup stretch starts here
+            listener:  Optional[_CompileSeconds],  # None: no compile column
+            t:         float,                      # the run's first reading: the setup stretch starts here
     ) -> None:
         self.listener = listener
         self._laps = {}                                 # phase -> (seconds, compile seconds) in this stretch
@@ -1637,9 +1809,9 @@ class _PhaseClock:
 
     def lap(
             self,
-            phase:    str,               # a PhaseSeconds field, or a one-off ('alignment')
-            outputs:  typ.Any = None,    # waited on first (a lap ending in float(...) needs none)
-    ) -> float:                          # this lap's seconds
+            phase:    str,         # a PhaseSeconds field, or a one-off ('alignment')
+            outputs:  Any = None,  # waited on first (a lap ending in float(...) needs none)
+    ) -> float:  # this lap's seconds
         """End the lap at a synchronized reading, add it (and its compile wait) to ``phase``, and start the next."""
         tree_block_until_ready(outputs)
         t, c = time.perf_counter(), self._compile()
@@ -1651,10 +1823,10 @@ class _PhaseClock:
 
     def close(
             self,
-            t:  float,                   # the stretch's end: the loop's own clock reading
-    ) -> typ.Tuple[
-        typ.Dict[str, float],                  # seconds by phase, plus 'remainder'
-        typ.Optional[typ.Dict[str, float]],    # the compile wait likewise; None without a listener
+            t: float,  # the stretch's end: the loop's own clock reading
+    ) -> Tuple[
+        Dict[str, float],            # seconds by phase, plus 'remainder'
+        Optional[Dict[str, float]],  # the compile wait likewise; None without a listener
     ]:
         """End the stretch at ``t`` (the next one starts there) and return its laps and remainder."""
         c = self._compile()
@@ -1672,8 +1844,8 @@ class _PhaseClock:
     def row(
             self,
             t:                    float,                    # the row's t_now: its window ends here
-            trials:               typ.Optional[int],
-            accepted_retraction:  typ.Optional[float],
+            trials:               Optional[int],
+            accepted_retraction:  Optional[float],
             **one_offs,                                     # row 0: setup .. reference_passes (NewtonTiming's fields)
     ) -> NewtonTiming:
         """Close the row's window and return its record."""
@@ -1685,35 +1857,35 @@ class _PhaseClock:
 
 
 def _phase_seconds(
-        laps:  typ.Dict[str, float],     # a closed window's laps by phase, plus 'remainder'
-) -> PhaseSeconds:                       # the phases that did not run are None
+        laps: Dict[str, float],  # a closed window's laps by phase, plus 'remainder'
+) -> PhaseSeconds:  # the phases that did not run are None
     """A window's laps as a record (an unknown phase name is a ``TypeError``)."""
     return PhaseSeconds(**{**dict.fromkeys(f.name for f in dc.fields(PhaseSeconds)), **laps})
 
 
-def _mark(clock: typ.Optional[_PhaseClock]) -> None:
+def _mark(clock: Optional[_PhaseClock]) -> None:
     """``clock.mark()``, or nothing without a clock."""
     if clock is not None:
         clock.mark()
 
 
 def _lap(
-        clock:    typ.Optional[_PhaseClock],
+        clock:    Optional[_PhaseClock],
         phase:    str,
-        outputs:  typ.Any = None,
-) -> typ.Optional[float]:                # the lap's seconds; None without a clock
+        outputs:  Any = None,
+) -> Optional[float]:  # the lap's seconds; None without a clock
     """``clock.lap(phase, outputs)``, or nothing (no synchronization) without a clock."""
     return None if clock is None else clock.lap(phase, outputs)
 
 
 def _timing_stats(
-        rows:      typ.Sequence[NewtonTiming],   # the history rows' records, in order
-        history:   typ.Sequence[dict],           # the history rows (their cg_iters)
-        one_offs:  typ.Dict[str, typ.Any],       # setup .. alignment_passes, reference_passes (as row 0 carries them)
-        total:     float,                        # the run's entry to the loop's exit
+        rows:      Sequence[NewtonTiming],  # the history rows' records, in order
+        history:   Sequence[dict],          # the history rows (their cg_iters)
+        one_offs:  Dict[str, Any],          # setup .. alignment_passes, reference_passes (as row 0 carries them)
+        total:     float,                   # the run's entry to the loop's exit
 
-        last:      typ.Tuple[typ.Dict[str, float], typ.Optional[typ.Dict[str, float]]],   # the last callback's stretch (close)
-) -> dict:                                       # stats['timing']
+        last: Tuple[Dict[str, float], Optional[Dict[str, float]]],  # the last callback's stretch (close)
+) -> dict:  # stats['timing']
     """``stats['timing']``: the run's totals, by phase over the rows and one-off, and the rows' records as dicts. The
     pass tuples are breakdowns of ``alignment`` and of row 0's ``reference``, never added."""
     names = [f.name for f in dc.fields(PhaseSeconds)]
@@ -1798,43 +1970,43 @@ class NewtonInfo:
     gnorm:        float            # ‖g‖ = ‖riesz(g)‖ (the Riemannian gradient's norm, geom.inner)
     g0norm:       float            # ‖g₀‖ Newton-stop reference in effect (its kind: g0_reference)
     converged:    bool             # gnorm <= gtol_rel*g0norm -- this is the final line (step fields None)
-    x_cores:      typ.Any = None                       # the point BEFORE the step (for a val forward)
-    lm:           typ.Any = None                       # the LocalModel at x (oracle/batch/frame/held)
-    misfit:       typ.Optional[float] = None           # ½‖ω⊙r‖² data-misfit part of the objective
-    regularization: typ.Optional[float] = None         # ρ(X) regularization part (None when no regularizer is attached)
-    forcing_eta:  typ.Optional[float] = None           # inexact-Newton forcing term η
-    cg_tol:       typ.Optional[float] = None           # CG stop tolerance = η·‖g‖
-    cg_iters:     typ.Optional[int]   = None           # CG iterations run
-    cg_maxiter:   typ.Optional[int]   = None           # CG iteration cap (for the "iters/maxiter" display)
-    cg_resid:     typ.Optional[float] = None           # achieved ‖Π H Π p + Π g‖ (CG residual)
-    cg_converged: typ.Optional[bool]  = None           # CG hit its tolerance inside the region (not boundary / truncated / maxiter)
-    cg_truncated: typ.Optional[bool]  = None           # CG stopped on nonpositive curvature with no trust region (gauge-singular H)
-    ls_steps:     typ.Optional[int]   = None           # Armijo backtracks (0 = full step; 40 = exhausted); None in trust-region mode
-    ls_failed:    typ.Optional[bool]  = None           # Armijo exhausted all 40 halvings ('stop' rejected the step; 'accept' took it); None in TR mode
-    alpha:        typ.Optional[float] = None           # step length of the LAST TRIAL (= the step taken, unless ls_failed under 'stop'); 1.0 in TR mode
-    slope:        typ.Optional[float] = None           # ⟨g, p⟩ (the directional derivative along the step)
-    pHp:          typ.Optional[float] = None           # pᵀHp of the mode's model (GN: ‖𝒥p‖² (+ reg); exact: + pKp)
-    delta_f:      typ.Optional[float] = None           # actual objective change f_new − f
-    rho:          typ.Optional[float] = None           # actual / predicted reduction (model trust)
-    step_rel:     typ.Optional[float] = None           # ‖αp‖ / ‖x‖ (coordinate norms; relative step size)
-    wall_time:    typ.Optional[float] = None           # seconds spent in this iteration (host clock)
-    g0_reference: typ.Optional[str]   = None           # the Newton-stop reference: 'zero' | 'warm_start' | 'cone' | 'override'
-    cg_reference: typ.Optional[str]   = None           # the CG-forcing reference: 'override' iff g0norm_cg, else = g0_reference
-    step_control: typ.Optional[str]   = None           # 'line_search' | 'trust_region'
-    stop_reason:  typ.Optional[str]   = None           # last row only: 'gradient' | 'max_newton' | 'line_search' | 'objective_floor' | 'trust_region_floor'
-    hessian:      typ.Optional[str]   = None           # this row's model: 'gauss_newton' | 'exact'
-    tr_radius:    typ.Optional[float] = None           # trust-region radius Δ this trial was bounded by (TR mode)
-    tr_accepted:  typ.Optional[bool]  = None           # the trial was accepted (ρ > 0.1); False keeps x (TR mode)
-    cg_boundary:  typ.Optional[bool]  = None           # CG stopped on the trust-region boundary ‖p‖ = Δ (Steihaug)
-    pKp:          typ.Optional[float] = None           # ⟨p, Lᵀ K_N L p⟩: the curvature term's part of pHp (exact rows)
-    lift_sigma_min: typ.Optional[float] = None         # the smallest lift singular value at this frame (exact rows)
-    lift_eps:     typ.Optional[float] = None           # the absolute lift damping ε at this frame (exact rows)
-    timing:       typ.Optional[NewtonTiming] = None    # newton_cg(timing=True) only: this row's times; not a history field
-    switch_pKp:   typ.Optional[float] = None           # hessian='switch', tracked rows: ⟨p, Lᵀ K_N L p⟩ (not in pHp)
-    switch_e_gn:  typ.Optional[float] = None           # hessian='switch', GN-phase rows with a step: |Δf − m_GN(s)|
-    switch_e_n:   typ.Optional[float] = None           # hessian='switch', tracked rows: |Δf − m_N(s)|
-    switch_count: typ.Optional[int]   = None           # hessian='switch', GN-phase rows: the hit count after this row
-    switch_fired: typ.Optional[bool]  = None           # hessian='switch', every row: True on the row that switched
+    x_cores:      Optional[Tuple] = None               # the point BEFORE the step (for a val forward)
+    lm:           Optional[LocalModel] = None          # the LocalModel at x (oracle/batch/frame/held)
+    misfit:       Optional[float] = None               # ½‖ω⊙r‖² data-misfit part of the objective
+    regularization: Optional[float] = None             # ρ(X) regularization part (None when no regularizer is attached)
+    forcing_eta:  Optional[float] = None               # inexact-Newton forcing term η
+    cg_tol:       Optional[float] = None               # CG stop tolerance = η·‖g‖
+    cg_iters:     Optional[int]   = None               # CG iterations run
+    cg_maxiter:   Optional[int]   = None               # CG iteration cap (for the "iters/maxiter" display)
+    cg_resid:     Optional[float] = None               # achieved ‖Π H Π p + Π g‖ (CG residual)
+    cg_converged: Optional[bool]  = None               # CG hit its tolerance inside the region (not boundary / truncated / maxiter)
+    cg_truncated: Optional[bool]  = None               # CG stopped on nonpositive curvature with no trust region (gauge-singular H)
+    ls_steps:     Optional[int]   = None               # Armijo backtracks (0 = full step; 40 = exhausted); None in trust-region mode
+    ls_failed:    Optional[bool]  = None               # Armijo exhausted all 40 halvings ('stop' rejected the step; 'accept' took it); None in TR mode
+    alpha:        Optional[float] = None               # step length of the LAST TRIAL (= the step taken, unless ls_failed under 'stop'); 1.0 in TR mode
+    slope:        Optional[float] = None               # ⟨g, p⟩ (the directional derivative along the step)
+    pHp:          Optional[float] = None               # pᵀHp of the mode's model (GN: ‖𝒥p‖² (+ reg); exact: + pKp)
+    delta_f:      Optional[float] = None               # actual objective change f_new − f
+    rho:          Optional[float] = None               # actual / predicted reduction (model trust)
+    step_rel:     Optional[float] = None               # ‖αp‖ / ‖x‖ (coordinate norms; relative step size)
+    wall_time:    Optional[float] = None               # seconds spent in this iteration (host clock)
+    g0_reference: Optional[str]   = None               # the Newton-stop reference: 'zero' | 'warm_start' | 'cone' | 'override'
+    cg_reference: Optional[str]   = None               # the CG-forcing reference: 'override' iff g0norm_cg, else = g0_reference
+    step_control: Optional[str]   = None               # 'line_search' | 'trust_region'
+    stop_reason:  Optional[str]   = None               # last row only: 'gradient' | 'max_newton' | 'line_search' | 'objective_floor' | 'trust_region_floor'
+    hessian:      Optional[str]   = None               # this row's model: 'gauss_newton' | 'exact'
+    tr_radius:    Optional[float] = None               # trust-region radius Δ this trial was bounded by (TR mode)
+    tr_accepted:  Optional[bool]  = None               # the trial was accepted (ρ > 0.1); False keeps x (TR mode)
+    cg_boundary:  Optional[bool]  = None               # CG stopped on the trust-region boundary ‖p‖ = Δ (Steihaug)
+    pKp:          Optional[float] = None               # ⟨p, Lᵀ K_N L p⟩: the curvature term's part of pHp (exact rows)
+    lift_sigma_min: Optional[float] = None             # the smallest lift singular value at this frame (exact rows)
+    lift_eps:     Optional[float] = None               # the absolute lift damping ε at this frame (exact rows)
+    timing:       Optional[NewtonTiming] = None        # newton_cg(timing=True) only: this row's times; not a history field
+    switch_pKp:   Optional[float] = None               # hessian='switch', tracked rows: ⟨p, Lᵀ K_N L p⟩ (not in pHp)
+    switch_e_gn:  Optional[float] = None               # hessian='switch', GN-phase rows with a step: |Δf − m_GN(s)|
+    switch_e_n:   Optional[float] = None               # hessian='switch', tracked rows: |Δf − m_N(s)|
+    switch_count: Optional[int]   = None               # hessian='switch', GN-phase rows: the hit count after this row
+    switch_fired: Optional[bool]  = None               # hessian='switch', every row: True on the row that switched
 
 
 _SWITCH_FIELDS = ('switch_pKp', 'switch_e_gn', 'switch_e_n', 'switch_count', 'switch_fired')   # history: switch mode only
@@ -1869,9 +2041,9 @@ _TR_RADIUS_FLOOR_REL = 1e-12   # trust_region_floor iff Δ < this·Δ0          
 
 
 def _check_step_control(
-        step_control:  typ.Optional[str],   # None | 'line_search' | 'trust_region' (case-insensitive)
-        hessian:       str,                 # the validated mode: sets the default
-) -> str:                                   # the lower-cased step control
+        step_control:  Optional[str],  # None | 'line_search' | 'trust_region' (case-insensitive)
+        hessian:       str,            # the validated mode: sets the default
+) -> str:  # the lower-cased step control
     """Validate ``step_control``; ``None`` is the mode's default -- ``'line_search'`` with the Gauss-Newton
     Hessian (positive semidefinite: Armijo along the retraction suffices), ``'trust_region'`` with the
     exact one (indefinite away from a minimizer: the region bounds the step) and with ``'switch'``, which ends in it."""
@@ -1884,10 +2056,10 @@ def _check_step_control(
 
 
 def _floating_dtypes(
-        tree:  typ.Any,              # an array, or nested tuples / lists of numpy or jax arrays
-) -> typ.Iterator[np.dtype]:         # the dtype of each floating leaf, in tree order
+        tree: Any,  # an array, or nested tuples / lists of numpy or jax arrays
+) -> Iterator[np.dtype]:  # the dtype of each floating leaf, in tree order
     """The dtypes of a tree's floating leaves (nested tuples / lists of arrays), read off the leaves only."""
-    if isinstance(tree, typ.Sequence) and not isinstance(tree, (str, bytes)):
+    if isinstance(tree, Sequence) and not isinstance(tree, (str, bytes)):
         for t in tree:
             yield from _floating_dtypes(t)
         return
@@ -1897,8 +2069,8 @@ def _floating_dtypes(
 
 
 def _resolution_eps(
-        value:  typ.Any,             # the model's f (an array), or any tree of arrays; numpy or jax
-) -> float:                          # np.finfo(dtype).eps, maximised over the floating leaves
+        value: Any,  # the model's f (an array), or any tree of arrays; numpy or jax
+) -> float:  # np.finfo(dtype).eps, maximised over the floating leaves
     """The machine epsilon the objective is computed in -- host-side and **dtype-only** (no array is read, so no device
     sync): the largest ``np.finfo(dtype).eps`` over the floating leaves of ``value`` (the optimizers pass the model's
     ``f``), so a float32 run is judged at float32's resolution and a mixed tree at its coarsest. ``float64``'s eps if
@@ -1908,9 +2080,9 @@ def _resolution_eps(
 
 
 def _objective_resolution(
-        lm:              'LocalModel',         # the model at the point
-        regularization:  typ.Optional[float],  # rho(X) at the point; None when unregularized
-) -> float:                                    # f_resolution + eps |rho|, or eps (|f| + |rho|)
+        lm:              'LocalModel',     # the model at the point
+        regularization:  Optional[float],  # rho(X) at the point; None when unregularized
+) -> float:  # f_resolution + eps |rho|, or eps (|f| + |rho|)
     """The objective's floating-point resolution at the model's point, the scale below which a change of the objective
     cannot be measured. The trust region's ``objective_floor`` reads it (times ``_TR_RESOLUTION_FACTOR``), and so does
     the switch's rounding gate (times ``_SWITCH_ROUNDING`` on top).
@@ -1934,10 +2106,10 @@ _TINY = float(np.finfo(np.float64).tiny)   # the smallest positive normal float 
 
 
 def _initial_radius(
-        lm:     LocalModel,          # iteration 0's local model
-        g:      Tangent,             # T: the Riesz image of its gradient
-        gnorm:  float,               # ‖g‖ > 0
-) -> float:                          # Δ0 > 0
+        lm:     LocalModel,                               # iteration 0's local model
+        g:      Tuple[RaggedOrUniform, RaggedOrUniform],  # T: the Riesz image of its gradient
+        gnorm:  float,                                    # ‖g‖ > 0
+) -> float:  # Δ0 > 0
     """The default initial trust-region radius: the length of the Gauss-Newton Cauchy step,
     ``‖g‖³ / ⟨H_GN g, g⟩`` (the minimizer of the GN model along ``−g``), whatever the Hessian; ``‖g‖`` when
     that is not a positive finite number (a vanishing or non-finite ``⟨g, H_GN g⟩``)."""
@@ -1947,10 +2119,10 @@ def _initial_radius(
 
 
 def _lift_diagnostics(
-        lm: LocalModel,              # an exact- or GN-mode model
-) -> typ.Tuple[
-    typ.Optional[float],             # lift_sigma_min, or None
-    typ.Optional[float],             # lift_eps, or None
+        lm: LocalModel,  # an exact- or GN-mode model
+) -> Tuple[
+    Optional[float],  # lift_sigma_min, or None
+    Optional[float],  # lift_eps, or None
 ]:
     """The exact-mode lift diagnostics, read duck-typed off the geometry's curvature data (its optional
     ``sigma_min`` / ``eps`` attributes; :py:class:`Geometry`). ``None`` in Gauss-Newton mode, where the data
@@ -1974,15 +2146,15 @@ _SWITCH_ROUNDING = 100.0                # the rounding gate: floor = this·_TR_R
 
 def _check_switch_options(
         hessian:                  str,                    # the validated mode (_check_hessian)
-        switch_tau:               typ.Optional[float],    # None = _SWITCH_TAU; a number in [0, 1)
-        switch_k:                 typ.Optional[int],      # None = _SWITCH_K; an int >= 0, not a bool
-        switch_cg_forcing_power:  typ.Optional[float],    # None = _SWITCH_CG_FORCING_POWER; unchecked, as cg_forcing_power
-        switch_track:             typ.Optional[str],      # None = 'countable'; 'countable' | 'all' (case-insensitive)
-) -> typ.Optional[typ.Tuple[
+        switch_tau:               Optional[float],        # None = _SWITCH_TAU; a number in [0, 1)
+        switch_k:                 Optional[int],          # None = _SWITCH_K; an int >= 0, not a bool
+        switch_cg_forcing_power:  Optional[float],        # None = _SWITCH_CG_FORCING_POWER; unchecked, as cg_forcing_power
+        switch_track:             Optional[str],          # None = 'countable'; 'countable' | 'all' (case-insensitive)
+) -> Optional[Tuple[
     float,                                                # tau
     int,                                                  # k
     float,                                                # the forcing power from the switch on
-    typ.Optional[str],                                    # the tracked rows: 'countable' | 'all'; None iff k = 0
+    Optional[str],                                        # the tracked rows: 'countable' | 'all'; None iff k = 0
 ]]:                                                       # None outside switch mode
     """``newton_cg``'s ``switch_*`` options, checked (structural, before any work) and resolved to their values.
 
@@ -2019,16 +2191,16 @@ def _check_switch_options(
 
 
 def _switch_sample(
-        delta_f:    float,           # f(trial) − f
-        predicted:  float,           # m_GN(s): α·slope + ½α²·pHp (line search), slope + ½·pHp (trust region)
-        curvature:  float,           # m_N(s) − m_GN(s) = ½α²·switch_pKp
-        floor:      float,           # the rounding floor, >= 0
-        tau:        float,           # switch_tau
-) -> typ.Tuple[
-    float,                           # e_gn = |Δf − m_GN(s)|
-    float,                           # e_n  = |Δf − m_N(s)|
-    bool,                            # informative: both finite, and not both <= floor
-    bool,                            # hit: informative and e_n < tau·e_gn
+        delta_f:    float,  # f(trial) − f
+        predicted:  float,  # m_GN(s): α·slope + ½α²·pHp (line search), slope + ½·pHp (trust region)
+        curvature:  float,  # m_N(s) − m_GN(s) = ½α²·switch_pKp
+        floor:      float,  # the rounding floor, >= 0
+        tau:        float,  # switch_tau
+) -> Tuple[
+    float,  # e_gn = |Δf − m_GN(s)|
+    float,  # e_n  = |Δf − m_N(s)|
+    bool,   # informative: both finite, and not both <= floor
+    bool,   # hit: informative and e_n < tau·e_gn
 ]:
     """One tracked step of the switch: how far each quadratic model's predicted change missed the actual one.
 
@@ -2043,8 +2215,8 @@ def _switch_sample(
 
 
 def _gauss_newton_view(
-        local_model:  LocalModel,    # an exact-mode model (local_model(..., hessian='exact'))
-) -> LocalModel:                     # the same linearization in Gauss-Newton mode
+        local_model: LocalModel,  # an exact-mode model (local_model(..., hessian='exact'))
+) -> LocalModel:  # the same linearization in Gauss-Newton mode
     """The Gauss-Newton model of an exact-mode model's linearization: ``curvature=None``, every other field shared
     (frame, centers, held, f, companion, regularizer), so its ``hvp`` / ``quadratic`` / ``gn_quadratic`` / ``retract``
     are a Gauss-Newton model's bit for bit, gauge and regularizer included. Its ``gradient`` redoes the misfit
@@ -2055,56 +2227,77 @@ def _gauss_newton_view(
 
 
 def newton_cg(
-        geom:                   typ.Any,  # the Geometry
-        oracle:                 typ.Any,  # the Oracle
-        batch:                  typ.Any,  # its batch (a LeastSquaresBatch; uniform: packed, pack_batch)
-        x0:                     Tangent,  # initial cores (B, G); uniform: the bare supercore pair
-        regularizer:            typ.Any = None,  # optional backend.optimization.regularization.Regularizer
+        geom:    Any,  # the Geometry
+        oracle:  Any,  # the Oracle
+        batch:   Any,  # its batch (a LeastSquaresBatch; uniform: packed, pack_batch)
+        x0: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],  # initial cores (B, G); uniform: the bare supercore pair
+        regularizer: Any = None,  # optional backend.optimization.regularization.Regularizer
 
-        max_newton:             int   = 30,    # Newton iterations (history rows) -- rejected trust-region trials included
-        gtol_rel:               float = 1e-8,  # stop when ‖g‖ <= gtol_rel * ‖g0‖  (‖g0‖: g0norm_newton, else the g0_reference)
-        cg_maxiter:             int   = 200,
-        c_armijo:               float = 1e-4,  # Armijo constant (line search only)
-        on_line_search_failure: str = 'stop',  # Armijo exhausted (40 halvings): 'stop' = reject the step and terminate; 'accept' = take the last trial and continue
+        max_newton:              int = 30,      # Newton iterations (history rows) -- rejected trust-region trials included
+        gtol_rel:                float = 1e-8,  # stop when ‖g‖ <= gtol_rel * ‖g0‖  (‖g0‖: g0norm_newton, else the
+                                                #   g0_reference)
+        cg_maxiter:              int = 200,
+        c_armijo:                float = 1e-4,  # Armijo constant (line search only)
+        on_line_search_failure:  str = 'stop',  # Armijo exhausted (40 halvings): 'stop' = reject the step and terminate;
+                                                #   'accept' = take the last trial and continue
 
-        hessian:                str   = 'gauss_newton',      # or 'exact' | 'switch' (case-insensitive): the Hessian; 'switch' = GN, then exact
-        curvature_damping:      typ.Optional[float] = None,  # exact / switch only: the lift damping, relative to ‖X‖; None = the geometry's default
-        step_control:           typ.Optional[str]   = None,  # None = 'line_search' (GN) / 'trust_region' (exact, switch); either works with either
-        tr_radius0:             typ.Optional[float] = None,  # trust region only: Δ0 > 0; None = the GN Cauchy length ‖g‖³/⟨g, H_GN g⟩
+        hessian:            str = 'gauss_newton',    # or 'exact' | 'switch' (case-insensitive): the Hessian; 'switch' = GN,
+                                                     #   then exact
+        curvature_damping:  Optional[float] = None,  # exact / switch only: the lift damping, relative to ‖X‖; None = the
+                                                     #   geometry's default
+        step_control:       Optional[str] = None,    # None = 'line_search' (GN) / 'trust_region' (exact, switch); either
+                                                     #   works with either
+        tr_radius0:         Optional[float] = None,  # trust region only: Δ0 > 0; None = the GN Cauchy length
+                                                     #   ‖g‖³/⟨g, H_GN g⟩
 
-        g0_reference:           typ.Optional[str]   = None,  # which ‖g0‖: None = the geometry's own ('zero' on manifolds, 'warm_start' on corewise); 'zero' | 'warm_start' | 'cone'
-        g0norm_newton:          typ.Optional[float] = None,  # explicit ‖g0‖ for the Newton stop (wins; > 0). Also feeds CG unless g0norm_cg set.
-        g0norm_cg:              typ.Optional[float] = None,  # explicit ‖g0‖ for the CG forcing term (wins for CG; > 0); default = the Newton reference
+        g0_reference:   Optional[str] = None,    # which ‖g0‖: None = the geometry's own ('zero' on manifolds, 'warm_start'
+                                                 #   on corewise); 'zero' | 'warm_start' | 'cone'
+        g0norm_newton:  Optional[float] = None,  # explicit ‖g0‖ for the Newton stop (wins; > 0). Also feeds CG unless
+                                                 #   g0norm_cg set.
+        g0norm_cg:      Optional[float] = None,  # explicit ‖g0‖ for the CG forcing term (wins for CG; > 0); default = the
+                                                 #   Newton reference
 
-        cg_forcing_power:       float = 0.5,    # η = min(0.5, (‖g‖/‖g0‖)**power); larger => tighter CG, fewer Newton steps
-        use_jit:                bool  = False,  # jit the inner CG (lax.while_loop) when the inputs are jax; else eager
+        cg_forcing_power:  float = 0.5,   # η = min(0.5, (‖g‖/‖g0‖)**power); larger => tighter CG, fewer Newton steps
+        use_jit:           bool = False,  # jit the inner CG (lax.while_loop) when the inputs are jax; else eager
 
-        callback:               typ.Optional[typ.Callable] = None,  # callback(NewtonInfo) each iteration (host-side; e.g. a display)
+        callback:          Optional[Callable] = None,  # callback(NewtonInfo) each iteration (host-side; e.g. a display)
         *,
-        start_base_point:           typ.Any = None,             # x0 as (frame, centers) for iteration 0 (structurally checked)
-        padded_from:                typ.Any = None,             # the old point: start_base_point = padded_start(geom, oracle, batch, x0, padded_from, padded_*)[:2]
+        start_base_point:  Optional[Tuple] = None,     # x0 as (frame, centers) for iteration 0 (structurally checked)
+        padded_from:       Optional[Tuple] = None,     # the old point: start_base_point = padded_start(geom, oracle, batch,
+                                                       #   x0, padded_from, padded_*)[:2]
 
-        padded_oversampling:        typ.Optional[int]   = None, # None = 5    (padded_from only, else a structural error)
-        padded_oversampled_passes:  typ.Optional[int]   = None, # None = 2
-        padded_max_passes:          typ.Optional[int]   = None, # None = 10
-        padded_tol:                 typ.Optional[float] = None, # None = 0.05
-        padded_alternate:           typ.Optional[bool]  = None, # None = True
-        padded_seed:                typ.Optional[int]   = None, # None = ZERO_FRAME_SEED
+        padded_oversampling:        Optional[int] = None,    # None = 5    (padded_from only, else a structural error)
+        padded_oversampled_passes:  Optional[int] = None,    # None = 2
+        padded_max_passes:          Optional[int] = None,    # None = 10
+        padded_tol:                 Optional[float] = None,  # None = 0.05
+        padded_alternate:           Optional[bool] = None,   # None = True
+        padded_seed:                Optional[int] = None,    # None = ZERO_FRAME_SEED
 
-        cone_oversampling:          typ.Optional[int]   = None, # None = 5    (g0_reference='cone' without g0norm_newton only, else a structural error)
-        cone_oversampled_passes:    typ.Optional[int]   = None, # None = 2
-        cone_max_passes:            typ.Optional[int]   = None, # None = 10
-        cone_tol:                   typ.Optional[float] = None, # None = 0.05
-        cone_alternate:             typ.Optional[bool]  = None, # None = True
-        cone_seed:                  typ.Optional[int]   = None, # None = ZERO_FRAME_SEED
+        cone_oversampling:        Optional[int] = None,    # None = 5    (g0_reference='cone' without g0norm_newton only,
+                                                           #   else a structural error)
+        cone_oversampled_passes:  Optional[int] = None,    # None = 2
+        cone_max_passes:          Optional[int] = None,    # None = 10
+        cone_tol:                 Optional[float] = None,  # None = 0.05
+        cone_alternate:           Optional[bool] = None,   # None = True
+        cone_seed:                Optional[int] = None,    # None = ZERO_FRAME_SEED
 
-        timing:                     bool = False,               # NewtonInfo.timing per row, stats['timing'] per run
+        timing: bool = False,  # NewtonInfo.timing per row, stats['timing'] per run
 
-        switch_tau:                 typ.Optional[float] = None, # None = 0.25; in [0, 1); 0 = never switch (hessian='switch' only, else a structural error)
-        switch_k:                   typ.Optional[int]   = None, # None = 2; an int >= 0; 0 = exact from iteration 0
-        switch_cg_forcing_power:    typ.Optional[float] = None, # None = 1.0: the forcing power from the switch on
-        switch_track:               typ.Optional[str]   = None, # None = 'countable'; 'countable' | 'all': the rows that track
-) -> typ.Tuple[Tangent, dict]:      # (x_cores, stats)
+        switch_tau:               Optional[float] = None,  # None = 0.25; in [0, 1); 0 = never switch (hessian='switch'
+                                                           #   only, else a structural error)
+        switch_k:                 Optional[int] = None,    # None = 2; an int >= 0; 0 = exact from iteration 0
+        switch_cg_forcing_power:  Optional[float] = None,  # None = 1.0: the forcing power from the switch on
+        switch_track:             Optional[str] = None,    # None = 'countable'; 'countable' | 'all': the rows that track
+) -> Tuple[
+    Tuple[
+        Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n_opt[i], N[i])')],
+        Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r_opt[i], n_opt[i], r_opt[i+1])')],
+    ],  # x_cores, the last point: n_opt[i] <= n[i], r_opt[i] <= r[i] (a manifold retraction may lower a rank)
+    dict,  # stats
+]:
     """Inexact Riemannian Newton-CG -- the manifold workhorse. Each Newton step builds the local model once,
     solves ``H p = −g`` by (Steihaug) CG to an inexact forcing-term tolerance (the inner loop -- jit-able via
     :py:func:`_cg_solve`), then controls the step by a line search or a trust region. ``use_jit`` jits only

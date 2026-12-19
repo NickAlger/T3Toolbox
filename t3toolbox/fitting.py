@@ -718,7 +718,11 @@ def _coordinates_of(p):
     return p.coordinates
 
 
-def ragged_backend_geometry(geometry, shape=None):
+def ragged_backend_geometry(
+        geometry:  Any,                                                                         # a frontend geometry,
+                                                                                                #   or anything
+        shape:     Optional[Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')]] = None,  # a shared one needs it
+) -> Optional[Union[bgeo.ManifoldGeometryOps, bgeo.CorewiseGeometryOps]]:  # None: not a geometry it maps
     '''Map a ragged frontend geometry to its backend geometry (:py:mod:`t3toolbox.backend.optimization.geometry`),
     or ``None`` if ``geometry`` is not one.
 

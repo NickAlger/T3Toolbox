@@ -550,6 +550,8 @@ class TestCallsOnAnnotations(unittest.TestCase):
         **{'t3toolbox.fitting:local_model %s: may be an array, and has no pattern' % argument:
             'known only by what it can do, Any by design (what it must provide is open: '
             'dev/OPEN_QUESTION_extension_surface.md)' for argument in ('oracle', 'batch', 'regularizer')},
+        't3toolbox.optimizers:_old_point_data: the call is not the first statement':
+            'padded_from of the other layer than x0 is refused first, by a message that says how to convert it',
         't3toolbox.backend.optimization.uniform_fitting:uniform_minimal x0: may be an array, and has no pattern':
             'a UniformTuckerTensorTrain, read through its attributes: the backend does not import the frontend\'s class',
         't3toolbox.backend.algebra.fv_operations:fv_weights_consistent: the call is not the first statement':

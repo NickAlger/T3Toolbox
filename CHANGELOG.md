@@ -73,6 +73,15 @@ All notable changes to T3Toolbox are documented here. The format follows
   member of a point given as a list, a draw's indices of more than one axis, a sample whose members disagree on
   `W`, and uniform masks that are jax arrays outside `jit` (`from_point`, `from_frame`). The numbers do not change:
   every recorded call both versions accept gives the same result, bitwise.
+- **The optimizers state their types in annotations** (`backend/optimization/optimizers.py`, `optimizer_display.py`;
+  `t3toolbox/optimizers.py`). The start and every point they take is written out, `(tucker_cores, tt_cores)` ragged or
+  the uniform supercore pair, and each optimizer's result has ranks of its own (`n_opt[i] <= n[i]`), where the
+  aliases `Tangent`, `Cores` and `Point` stood and claimed the start's ranks. The backend optimizers parse nothing:
+  the geometry they call parses the point. `newton_cg(padded_from=)` is read against `x0` by a parse, so a
+  `padded_from` of other mode sizes or another stack is refused in the parser's words
+  (`x0.tucker_cores[2] and padded_from.tucker_cores[2] disagree on N[2]`, where it was `padded_from has shape ...
+  and stack ...`); one of the other layer still gets the message that says how to convert it. The numbers do not
+  change: every recorded call both versions accept gives the same result, bitwise.
 - **`match_types` reads a nested list of integers as numpy reads it**, under the tag `int`, where one array is due
   (an entries index's members): its shape from its lengths, its dtype from its leaves, refused if ragged; a
   traced leaf is read by its shape. And `match_types(..., first=(...))` reads the named arguments before the

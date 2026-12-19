@@ -35,20 +35,24 @@ runs eager on numpy with a one-time warning (the jax-absent policy, ``backend.ba
     >>> # x_opt, stats = optimizers.newton_cg(MANIFOLD, oracle, batch, x0)       # ragged
     >>> # x_opt, stats = optimizers.newton_cg(MANIFOLD, oracle, batch, ux0)          # uniform
 """
-import dataclasses as dc
-import typing as typ
 import warnings
+from typing import Annotated, Any, Callable, Dict, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
+import t3toolbox.tangent_vectors as bvf
+import t3toolbox.uniform_tangent_vectors as ubv
+import t3toolbox.manifold as t3m
 import t3toolbox.fitting as _fitting
 import t3toolbox.backend.optimization.optimizers as bopt
 import t3toolbox.backend.optimization.optimizer_display as bdisp
 import t3toolbox.backend.optimization.uniform_fitting as uf
 import t3toolbox.safety as safety
 import t3toolbox.backend.base.common as common
+from t3toolbox.backend.base.common import RaggedOrUniform
+from t3toolbox.backend.base.type_patterns import Spec, match_types
 
 # Regularizers live in the backend (check-free; a raw-.data user constructs them directly) and are
 # re-exported here for frontend convenience -- neither user is privileged (``docs/contributor/fitting_internals.md`` §Regularization).
@@ -63,12 +67,15 @@ __all__ = [
     'IdentityRegularizer',
 ]
 
-# A frontend point in either representation. The four optimizers infer ragged (TuckerTensorTrain) vs
-# uniform (UniformTuckerTensorTrain) from x0's type, and require a matching geometry.
-Point = typ.Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain]
 
-
-def _ragged_minimal(x0, sharing):
+def _ragged_minimal(
+        x0:       t3.TuckerTensorTrain,
+        sharing:  Optional[Sequence],   # the geometry's sharing labels
+) -> Annotated[
+    t3.TuckerTensorTrain,
+    Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])'),
+    Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')
+]:  # the same tensor at minimal ranks: m[i] <= n[i], q[i] <= r[i]
     """Reduce a ragged manifold start to minimal ranks (the SAME tensor) -- the mirror of
     :py:func:`~t3toolbox.backend.optimization.uniform_fitting.uniform_minimal`. A non-minimal ``x0`` is legal, but the
     first retraction drops the redundant rank anyway, and an optimizer that allocates state at ``x0``'s
@@ -81,24 +88,35 @@ def _ragged_minimal(x0, sharing):
     return y.rank_adjustment_sweep('right_to_left', sharing=sharing)  # minimal (the t3svd output is left-orthogonal)
 
 
-@dc.dataclass(frozen=True, eq=False)
-class _Setup:
-    geom:      typ.Any       # the backend geometry
-    x0:        Point         # x0 reduced (the same tensor), frontend
-    x0_cores:  typ.Any       # its backend cores: .data (ragged) / the bare supercore pair (uniform)
-    batch:     typ.Any       # the batch the backend takes: the frontend batch's .data (packed on the uniform layer)
-
-    def rewrap(self, cores) -> Point:                # backend cores -> the frontend point, in x0's representation
-        if isinstance(self.x0, ut3.UniformTuckerTensorTrain):
-            return ut3.UniformTuckerTensorTrain(cores[0], cores[1], self.x0.shape, self.x0.masks)
-        return t3.TuckerTensorTrain(*cores)
-
-
-def _setup(geometry, batch, x0: Point, who: str) -> _Setup:
+def _setup(
+        geometry:  Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],
+        batch:     Any,                                                         # a LeastSquaresBatch, or a user's own
+        x0:        Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],
+        who:       str,
+) -> Tuple[
+    Any,  # the backend geometry
+    Union[
+        Annotated[
+            t3.TuckerTensorTrain,
+            Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])'),
+            Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')
+        ],
+        Annotated[
+            ut3.UniformTuckerTensorTrain,
+            Spec(name='tucker_supercore',       len='d', elm_shape='C+(m[i], N[i])'),
+            Spec(name='tt_supercore',           len='d', elm_shape='C+(q[i], m[i], q[i+1])'),
+            Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+            Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(m[i],)'),
+            Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(q[i],)')
+        ],
+    ],  # x0 reduced, the same tensor, of x0's class: m[i] <= n[i], q[i] <= r[i]
+    Any,  # the batch the backend takes: the frontend batch's .data (packed on the uniform layer)
+]:
     """The frontend's work before a backend optimizer: the layer check, the batch's form, mode sizes and ``N`` against
     x0 and its check (structural, before any work: :py:func:`~t3toolbox.fitting.prepare_batch`), x0's factors tied on a
     shared geometry, its reduction to minimal ranks on a manifold geometry (which keeps the padded width N), the backend
-    geometry, and the batch's ``.data``."""
+    geometry, and the batch's ``.data``. The backend takes the reduced x0's cores, ``x0.data[:2]``: the ragged cores,
+    or the bare supercore pair."""
     _fitting._require_layer(geometry, x0)
     bbatch = _fitting.prepare_batch(batch, x0, who)
     sharing = _fitting._sharing_of(geometry)
@@ -108,13 +126,39 @@ def _setup(geometry, batch, x0: Point, who: str) -> _Setup:
             x0 = uf.uniform_minimal(x0, sharing=sharing)      # transparent SHARED-minimal reduction (no-op if minimal)
         else:
             x0 = _ragged_minimal(x0, sharing)                 # mirror of uniform_minimal (no-op if minimal)
-    return _Setup(_fitting.backend_geometry(geometry, x0), x0, (x0.data[0], x0.data[1]), bbatch)
+    return _fitting.backend_geometry(geometry, x0), x0, bbatch
+
+
+def _rewrap(
+        x0: Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],  # the reduced start: its class, shape and masks
+        cores: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')],
+        ],  # the backend's result; uniform: the bare supercore pair, at x0's padded widths
+) -> Union[
+    Annotated[
+        t3.TuckerTensorTrain,
+        Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])'),
+        Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')
+    ],
+    Annotated[
+        ut3.UniformTuckerTensorTrain,
+        Spec(name='tucker_supercore',       len='d', elm_shape='C+(m[i], N[i])'),
+        Spec(name='tt_supercore',           len='d', elm_shape='C+(q[i], m[i], q[i+1])'),
+        Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+        Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(m[i],)'),
+        Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(q[i],)')
+    ],
+]:  # the frontend point, in x0's representation
+    if isinstance(x0, ut3.UniformTuckerTensorTrain):
+        return ut3.UniformTuckerTensorTrain(cores[0], cores[1], x0.shape, x0.masks)
+    return t3.TuckerTensorTrain(*cores)
 
 
 def _same_kind_and_order(
-        batch,                       # the full batch: a LeastSquaresBatch, or a user's type (getattr, None if absent)
-        other,                       # a drawn or validation batch, likewise
-        who:   str,                  # for the message
+        batch:  Any,  # the full batch: a LeastSquaresBatch, or a user's type (getattr, None if absent)
+        other:  Any,  # a drawn or validation batch, likewise
+        who:    str,  # for the message
 ) -> None:
     """One kind and one jet shape per fit: each batch is read under its own, so a second batch of another kind or
     order would fit another objective with no error. Structural (two static tuples); a ``ValueError`` naming both."""
@@ -125,8 +169,12 @@ def _same_kind_and_order(
                          'jet shape' % ((who,) + given + full))
 
 
-def _frontend_draw(draw: typ.Optional[typ.Callable], batch, x0: Point,
-                   who: str) -> typ.Optional[typ.Callable]:
+def _frontend_draw(
+        draw:   Optional[Callable],                                         # the user's draw(rng) -> a batch, or None
+        batch:  Any,                                                        # the full batch
+        x0:     Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],  # the reduced start
+        who:    str,
+) -> Optional[Callable]:                                                    # draw, each batch handed over as its .data
     """Each batch a user's draw returns is handed over as its ``.data``, after its form, mode sizes and ``N`` against
     x0 (:py:func:`~t3toolbox.fitting.prepare_batch` with ``check=False``: two tuples per draw, no check of its arrays
     each step) and its kind and jet shape against the full batch's (a draw of another kind or order would fit another
@@ -147,8 +195,8 @@ def _frontend_draw(draw: typ.Optional[typ.Callable], batch, x0: Point,
 # The call form of 2026.5.0 is gone
 # --------------------------------------------------------------------------------------------------
 def _refuse_the_old_form(
-        name:    str,        # the optimizer
-        oracle:  typ.Any,    # its second argument
+        name:    str,  # the optimizer
+        oracle:  Any,  # its second argument
 ) -> None:
     """A string where the oracle goes is the call form of 2026.5.0, ``(geometry, kind, sample, data, x0, ...)``."""
     if isinstance(oracle, str):
@@ -161,14 +209,38 @@ def _refuse_the_old_form(
 # The optimizers
 # --------------------------------------------------------------------------------------------------
 def gradient_descent(
-        geometry,                       # ragged or uniform geometry (must match x0's representation)
-        oracle,                         # the objective, e.g. LeastSquaresOracle()
-        batch,                          # its data, e.g. LeastSquaresBatch('probe', (), ww, y)
-        x0:       Point,                # initial point (any cores; the geometry orthogonalizes internally)
-        regularizer: typ.Any = None,    # optional regularizer, e.g. optimizers.IdentityRegularizer(λ)
-        g0_reference: typ.Optional[str] = None,   # the stop's ‖g0‖: None = the geometry's own ('zero' on manifolds); 'zero' | 'warm_start' | 'cone'
-        **kwargs,                       # forwarded to backend.optimization.optimizers.gradient_descent (n_iter, gtol_rel, ...)
-) -> typ.Tuple[Point, dict]:            # (x_opt, stats)
+        geometry: Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],
+
+        oracle:  Any,                                                        # the objective, e.g. LeastSquaresOracle()
+        batch:   Any,                                                        # its data, e.g. LeastSquaresBatch('probe',
+                                                                             #   (), ww, y)
+        x0:      Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],  # initial point (any cores; the geometry
+                                                                             #   orthogonalizes internally)
+
+        regularizer:   Any = None,            # optional regularizer, e.g. optimizers.IdentityRegularizer(λ)
+        g0_reference:  Optional[str] = None,  # the stop's ‖g0‖: None = the geometry's own ('zero' on manifolds); 'zero' |
+                                              #   'warm_start' | 'cone'
+        **kwargs,                             # forwarded to backend.optimization.optimizers.gradient_descent (n_iter,
+                                              #   gtol_rel, ...)
+) -> Tuple[
+    Union[
+        Annotated[
+            t3.TuckerTensorTrain,
+            Spec(name='tucker_cores', len='d', elm_shape='C+(n_opt[i], N[i])'),
+            Spec(name='tt_cores',     len='d', elm_shape='C+(r_opt[i], n_opt[i], r_opt[i+1])')
+        ],
+        Annotated[
+            ut3.UniformTuckerTensorTrain,
+            Spec(name='tucker_supercore',       len='d', elm_shape='C+(n_opt[i], N[i])'),
+            Spec(name='tt_supercore',           len='d', elm_shape='C+(r_opt[i], n_opt[i], r_opt[i+1])'),
+            Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+            Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n_opt[i],)'),
+            Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r_opt[i],)')
+        ],
+    ],  # x_opt, in x0's representation: n_opt[i] <= n[i], r_opt[i] <= r[i] (x0 is reduced to minimal ranks on a
+        #   manifold geometry, and a manifold retraction may lower a rank)
+    dict,  # stats
+]:
     """Fit by steepest descent (Cauchy step + Armijo line search) on ``geometry``: minimize ``oracle``'s objective on
     ``batch`` (plus ``regularizer``'s ``ρ(x)``).
 
@@ -198,24 +270,48 @@ def gradient_descent(
     True
     """
     _refuse_the_old_form('gradient_descent', oracle)
-    s = _setup(geometry, batch, x0, 'gradient_descent')
-    x_cores, stats = bopt.gradient_descent(s.geom, oracle, s.batch, s.x0_cores, regularizer,
+    geom, x0, bbatch = _setup(geometry, batch, x0, 'gradient_descent')
+    x_cores, stats = bopt.gradient_descent(geom, oracle, bbatch, x0.data[:2], regularizer,
                                            g0_reference=g0_reference, **kwargs)
-    return s.rewrap(x_cores), stats
+    return _rewrap(x0, x_cores), stats
 
 
 def mc_sgd(
-        geometry,                       # MANIFOLD (intended), COREWISE, or shared(...) of one
-        oracle,                         # the objective
-        batch,                          # its full data (with n_measurements / take for the default draw)
-        x0:       Point,                # initial point
-        rng,                            # np.random.Generator -- passed to the draw each step
-        batch_size: int,                # measurements per minibatch (the default flat draw's; unread with a draw)
-        regularizer: typ.Any = None,    # optional regularizer, e.g. optimizers.IdentityRegularizer(λ); not scaled
-        draw:     typ.Optional[typ.Callable] = None,  # custom draw(rng) -> a batch; None = the flat draw
-        use_jit:  bool = False,         # jit the per-step kernel: auto-converts x0 and the batch to jax -> a jax-backed float32 result; warns + runs eager if jax absent
-        **kwargs,                       # forwarded to backend.optimization.optimizers.mc_sgd (max_iter, check_every, ...)
-) -> typ.Tuple[Point, dict]:
+        geometry: Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],  # MANIFOLD intended
+
+        oracle:      Any,                                                        # the objective
+        batch:       Any,                                                        # its full data (with n_measurements /
+                                                                                 #   take for the default draw)
+        x0:          Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],  # initial point
+        rng:         np.random.Generator,                                        # passed to the draw each step
+        batch_size:  int,                                                        # measurements per minibatch (the default
+                                                                                 #   flat draw's; unread with a draw)
+
+        regularizer:  Any = None,                 # optional regularizer, e.g. optimizers.IdentityRegularizer(λ); not scaled
+        draw:         Optional[Callable] = None,  # custom draw(rng) -> a batch; None = the flat draw
+        use_jit:      bool = False,               # jit the per-step kernel: auto-converts x0 and the batch to jax -> a
+                                                  #   jax-backed float32 result; warns + runs eager if jax absent
+        **kwargs,                                 # forwarded to backend.optimization.optimizers.mc_sgd (max_iter,
+                                                  #   check_every, ...)
+) -> Tuple[
+    Union[
+        Annotated[
+            t3.TuckerTensorTrain,
+            Spec(name='tucker_cores', len='d', elm_shape='C+(n_opt[i], N[i])'),
+            Spec(name='tt_cores',     len='d', elm_shape='C+(r_opt[i], n_opt[i], r_opt[i+1])')
+        ],
+        Annotated[
+            ut3.UniformTuckerTensorTrain,
+            Spec(name='tucker_supercore',       len='d', elm_shape='C+(n_opt[i], N[i])'),
+            Spec(name='tt_supercore',           len='d', elm_shape='C+(r_opt[i], n_opt[i], r_opt[i+1])'),
+            Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+            Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n_opt[i],)'),
+            Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r_opt[i],)')
+        ],
+    ],  # x_opt, in x0's representation: n_opt[i] <= n[i], r_opt[i] <= r[i] (x0 is reduced to minimal ranks on a
+        #   manifold geometry, and a manifold retraction may lower a rank)
+    dict,  # stats
+]:
     """Manifold Cauchy SGD -- minibatched, tuning-free Cauchy step. Ragged or uniform ``x0`` (see
     :py:func:`gradient_descent`). Each step builds a model afresh on a drawn batch: the oracle scales the misfit to
     estimate the full one, and the ``regularizer`` is not scaled. A custom ``draw(rng)`` returns a batch of the full
@@ -223,24 +319,47 @@ def mc_sgd(
     batch), checked on each draw (another kind or order raises a ``ValueError``, another form a ``TypeError``). See
     :py:func:`t3toolbox.backend.optimization.optimizers.mc_sgd`."""
     _refuse_the_old_form('mc_sgd', oracle)
-    s = _setup(geometry, batch, x0, 'mc_sgd')
-    x_cores, stats = bopt.mc_sgd(s.geom, oracle, s.batch, s.x0_cores, rng, batch_size, regularizer,
-                                 draw=_frontend_draw(draw, batch, s.x0, 'mc_sgd'), use_jit=use_jit, **kwargs)
-    return s.rewrap(x_cores), stats
+    geom, x0, bbatch = _setup(geometry, batch, x0, 'mc_sgd')
+    x_cores, stats = bopt.mc_sgd(geom, oracle, bbatch, x0.data[:2], rng, batch_size, regularizer,
+                                 draw=_frontend_draw(draw, batch, x0, 'mc_sgd'), use_jit=use_jit, **kwargs)
+    return _rewrap(x0, x_cores), stats
 
 
 def adam(
-        geometry,                       # COREWISE (intended), MANIFOLD, or shared(...) of one
-        oracle,                         # the objective
-        batch,                          # its full data (with n_measurements / take for the default draw)
-        x0:       Point,                # initial point
-        rng,                            # np.random.Generator -- passed to the draw each step
-        batch_size: int,                # measurements per minibatch (the default flat draw's; unread with a draw)
-        regularizer: typ.Any = None,    # optional regularizer, e.g. optimizers.IdentityRegularizer(λ); not scaled
-        draw:     typ.Optional[typ.Callable] = None,  # custom draw(rng) -> a batch; None = the flat draw
-        use_jit:  bool = False,         # jit the per-step kernel: auto-converts x0 and the batch to jax -> a jax-backed float32 result; warns + runs eager if jax absent
-        **kwargs,                       # forwarded to backend.optimization.optimizers.adam (lr, max_iter, ...)
-) -> typ.Tuple[Point, dict]:
+        geometry: Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],  # COREWISE intended
+
+        oracle:      Any,                                                        # the objective
+        batch:       Any,                                                        # its full data (with n_measurements /
+                                                                                 #   take for the default draw)
+        x0:          Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],  # initial point
+        rng:         np.random.Generator,                                        # passed to the draw each step
+        batch_size:  int,                                                        # measurements per minibatch (the default
+                                                                                 #   flat draw's; unread with a draw)
+
+        regularizer:  Any = None,                 # optional regularizer, e.g. optimizers.IdentityRegularizer(λ); not scaled
+        draw:         Optional[Callable] = None,  # custom draw(rng) -> a batch; None = the flat draw
+        use_jit:      bool = False,               # jit the per-step kernel: auto-converts x0 and the batch to jax -> a
+                                                  #   jax-backed float32 result; warns + runs eager if jax absent
+        **kwargs,                                 # forwarded to backend.optimization.optimizers.adam (lr, max_iter, ...)
+) -> Tuple[
+    Union[
+        Annotated[
+            t3.TuckerTensorTrain,
+            Spec(name='tucker_cores', len='d', elm_shape='C+(n_opt[i], N[i])'),
+            Spec(name='tt_cores',     len='d', elm_shape='C+(r_opt[i], n_opt[i], r_opt[i+1])')
+        ],
+        Annotated[
+            ut3.UniformTuckerTensorTrain,
+            Spec(name='tucker_supercore',       len='d', elm_shape='C+(n_opt[i], N[i])'),
+            Spec(name='tt_supercore',           len='d', elm_shape='C+(r_opt[i], n_opt[i], r_opt[i+1])'),
+            Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+            Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n_opt[i],)'),
+            Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r_opt[i],)')
+        ],
+    ],  # x_opt, in x0's representation: n_opt[i] <= n[i], r_opt[i] <= r[i] (x0 is reduced to minimal ranks on a
+        #   manifold geometry, and a manifold retraction may lower a rank)
+    dict,  # stats
+]:
     """Adam over the cores -- the dependency-free first-order method for the corewise geometry, the one it is
     supported on. On a manifold geometry it runs with a ``RuntimeWarning``: ill-advised and unsupported (its moments
     are taken over the core entries, which depend on the gauge). Ragged or uniform ``x0`` (see
@@ -255,22 +374,50 @@ def adam(
                       "rounding, and are not reproducible (from the second step the frame is fixed only up to a "
                       "rotation that rounding chooses). It runs, for experimentation; use COREWISE for adam, and "
                       "mc_sgd or newton_cg on a manifold geometry.", RuntimeWarning, stacklevel=3)
-    s = _setup(geometry, batch, x0, 'adam')
-    x_cores, stats = bopt.adam(s.geom, oracle, s.batch, s.x0_cores, rng, batch_size, regularizer,
-                               draw=_frontend_draw(draw, batch, s.x0, 'adam'), use_jit=use_jit, **kwargs)
-    return s.rewrap(x_cores), stats
+    geom, x0, bbatch = _setup(geometry, batch, x0, 'adam')
+    x_cores, stats = bopt.adam(geom, oracle, bbatch, x0.data[:2], rng, batch_size, regularizer,
+                               draw=_frontend_draw(draw, batch, x0, 'adam'), use_jit=use_jit, **kwargs)
+    return _rewrap(x0, x_cores), stats
 
 
 def _padded_start_keywords(
-        geometry,                                 # the frontend geometry
-        s:                 _Setup,                # the backend setup (x0 reduced)
-        x0:                Point,                 # the frontend start (as given)
-        start_base_point:  typ.Any,               # a T3BasePoint (ragged) / UT3BasePoint (uniform), or None
-        padded_from:       typ.Any,               # the old point, or None
+        geometry: Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],
+        x0_reduced: Union[
+            Annotated[
+                t3.TuckerTensorTrain,
+                Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])'),
+                Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')
+            ],
+            Annotated[
+                ut3.UniformTuckerTensorTrain,
+                Spec(name='tucker_supercore',       len='d', elm_shape='C+(m[i], N[i])'),
+                Spec(name='tt_supercore',           len='d', elm_shape='C+(q[i], m[i], q[i+1])'),
+                Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+                Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(m[i],)'),
+                Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(q[i],)')
+            ],
+        ],  # the backend's start: x0 reduced to minimal ranks, m[i] <= n[i], q[i] <= r[i]
+        x0:                Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],  # the frontend start (as given)
+        start_base_point:  Optional[Union[bvf.T3BasePoint, ubv.UT3BasePoint]],         # of x0_reduced; checked here
+        padded_from: Optional[Union[
+            Annotated[
+                t3.TuckerTensorTrain,
+                Spec(name='tucker_cores', len='d', elm_shape='C+(n_old[i], N[i])'),
+                Spec(name='tt_cores',     len='d', elm_shape='C+(r_old[i], n_old[i], r_old[i+1])')
+            ],
+            Annotated[
+                ut3.UniformTuckerTensorTrain,
+                Spec(name='tucker_supercore',       len='d', elm_shape='C+(n_old[i], N[i])'),
+                Spec(name='tt_supercore',           len='d', elm_shape='C+(r_old[i], n_old[i], r_old[i+1])'),
+                Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+                Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n_old[i],)'),
+                Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r_old[i],)')
+            ],
+        ]],  # the old point, or None
         to_jax:            bool,
-        g0_reference:      typ.Optional[str],
-        options:           typ.Dict[str, typ.Any],   # the twelve padded_* / cone_* options by keyword (None = unset)
-) -> typ.Dict[str, typ.Any]:                      # the backend keywords: only the set ones
+        g0_reference:      Optional[str],
+        options:           Dict[str, Any],  # the twelve padded_* / cone_* options by keyword (None = unset)
+) -> Dict[str, Any]:  # the backend keywords: only the set ones
     out = {k: v for k, v in options.items() if v is not None}
     cone = g0_reference is not None and str(g0_reference).lower() == 'cone'
     if (start_base_point is not None or padded_from is not None or cone) and not _fitting._is_manifold(geometry):
@@ -279,8 +426,8 @@ def _padded_start_keywords(
     uniform = isinstance(x0, ut3.UniformTuckerTensorTrain)
     sharing = _fitting._sharing_of(geometry)
     if start_base_point is not None:
-        frame, centers = _fitting._given_start(start_base_point, s.x0, 'newton_cg: start_base_point')
-        _fitting.check_given_base_point(geometry, frame, centers, s.x0, 'newton_cg: start_base_point')
+        frame, centers = _fitting._given_start(start_base_point, x0_reduced, 'newton_cg: start_base_point')
+        _fitting.check_given_base_point(geometry, frame, centers, x0_reduced, 'newton_cg: start_base_point')
         data = frame.data
         if to_jax:
             data = (tuple(common.to_jax(a) for a in data[:4]) + tuple(data[4:]) if uniform
@@ -293,92 +440,150 @@ def _padded_start_keywords(
 
 
 def _old_point_data(
-        x_old:    Point,                        # the frontend old point
-        x0:       Point,                        # the frontend start (the zero-padded point)
-        sharing:  typ.Optional[typ.Sequence],   # the geometry's sharing labels
-) -> typ.Any:                                   # the backend data of x_old (reduced; a structurally zero x_old as is)
-    """padded_from, checked against x0 (layer, shape, stack, N) and reduced to minimal ranks."""
+        padded_from: Union[
+        Annotated[
+            t3.TuckerTensorTrain,
+            Spec(name='tucker_cores', len='d', elm_shape='C+(n_old[i], N[i])'),
+            Spec(name='tt_cores',     len='d', elm_shape='C+(r_old[i], n_old[i], r_old[i+1])')
+        ],
+        Annotated[
+            ut3.UniformTuckerTensorTrain,
+            Spec(name='tucker_supercore',       len='d', elm_shape='C+(n_old[i], N[i])'),
+            Spec(name='tt_supercore',           len='d', elm_shape='C+(r_old[i], n_old[i], r_old[i+1])'),
+            Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+            Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n_old[i],)'),
+            Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r_old[i],)')
+        ],
+        ],  # the frontend old point
+        x0:       Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],  # the frontend start (the zero-padded point)
+        sharing:  Optional[Sequence],                                         # the geometry's sharing labels
+) -> Tuple:  # the backend data of padded_from, the ragged cores or a uniform T3's .data; reduced (a structurally zero
+             #   padded_from as is)
+    """padded_from, checked against x0 (layer, shape, stack, N) and reduced to minimal ranks. The layer first, with a
+    message that says how to convert it; then the parse (the shape and the stack); then the padded width ``N``, which
+    a parse does not compare."""
     uniform = isinstance(x0, ut3.UniformTuckerTensorTrain)
     kind = ut3.UniformTuckerTensorTrain if uniform else t3.TuckerTensorTrain
-    if not isinstance(x_old, kind):
+    if not isinstance(padded_from, kind):
         conversion = ('UniformTuckerTensorTrain.from_t3(padded_from, N=x0.N)' if uniform else 'padded_from.to_t3()')
         raise TypeError('newton_cg: padded_from must be a %s like x0, got %s (convert it: %s)'
-                        % (kind.__name__, type(x_old).__name__, conversion))
-    if tuple(x_old.shape) != tuple(x0.shape) or tuple(x_old.stack_shape) != tuple(x0.stack_shape):
-        raise ValueError('newton_cg: padded_from has shape %r and stack %r; x0 has %r and %r'
-                         % (tuple(x_old.shape), tuple(x_old.stack_shape), tuple(x0.shape), tuple(x0.stack_shape)))
-    if uniform and x_old.N != x0.N:
+                        % (kind.__name__, type(padded_from).__name__, conversion))
+    match_types(_old_point_data, locals(), who='newton_cg')
+    if uniform and padded_from.N != x0.N:
         raise ValueError('newton_cg: padded_from is padded to N=%d, x0 to N=%d; repack it with '
-                         'UniformTuckerTensorTrain.from_t3(padded_from.to_t3(), N=%d)' % (x_old.N, x0.N, x0.N))
-    tucker, tt = np.asarray(x_old.tucker_ranks), np.asarray(x_old.tt_ranks)
+                         'UniformTuckerTensorTrain.from_t3(padded_from.to_t3(), N=%d)' % (padded_from.N, x0.N, x0.N))
+    tucker, tt = np.asarray(padded_from.tucker_ranks), np.asarray(padded_from.tt_ranks)
     if np.any(tucker == 0) or np.any(tt[1:-1] == 0):                      # the zero tensor: no reduction (it breaks
-        return x_old.data                                                 #   at rank 0); the members read it as zero
-    arrays = x_old.supercores if uniform else x_old.data[0]
+        return padded_from.data                                           #   at rank 0); the members read it as zero
+    arrays = padded_from.supercores if uniform else padded_from.data[0]
     if safety.checks_active(*arrays):
         if sharing is not None:
-            safety.require(bool(np.all(x_old.has_shared_tucker_factors(sharing))),
+            safety.require(bool(np.all(padded_from.has_shared_tucker_factors(sharing))),
                            'newton_cg: padded_from does not have tied Tucker factors under the geometry\'s sharing')
-        safety.require(bool(np.all(x0.allclose(x_old))),
+        safety.require(bool(np.all(x0.allclose(padded_from))),
                        'newton_cg: x0 is not padded_from zero-padded (they represent different tensors)')
-    return (uf.uniform_minimal(x_old, sharing) if uniform else _ragged_minimal(x_old, sharing)).data
+    return (uf.uniform_minimal(padded_from, sharing) if uniform else _ragged_minimal(padded_from, sharing)).data
 
 
 def newton_cg(
-        geometry,                   # MANIFOLD (intended), COREWISE, or shared(...) of one
-        oracle,                     # the objective, e.g. LeastSquaresOracle()
-        batch,                      # its data, e.g. LeastSquaresBatch('probe', (1,), affine_jet(ww, pp), y)
-        x0:                     Point,    # initial point (zero is fine on the manifold)
+        geometry: Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],  # MANIFOLD intended
 
-        regularizer:            typ.Any = None,    # optional regularizer, e.g. optimizers.IdentityRegularizer(λ)
+        oracle:  Any,                                                        # the objective, e.g. LeastSquaresOracle()
+        batch:   Any,                                                        # its data, e.g. LeastSquaresBatch('probe',
+                                                                             #   order, affine_jet(ww, pp), y)
+        x0:      Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],  # initial point (zero is fine on the
+                                                                             #   manifold)
 
-        verbose:                bool = False,    # print per-iteration diagnostics (a relative-error table + more)
-        error_table:            bool = True,     # with verbose: False prints each row's header lines, no table
-        val_batch:              typ.Any = None,  # optional validation batch, batch's kind and order -> a train|val table
+        regularizer: Any = None,  # optional regularizer, e.g. optimizers.IdentityRegularizer(λ)
 
-        callback:               typ.Optional[typ.Callable] = None,  # custom callback(NewtonInfo) each iter (overrides `verbose`)
+        verbose:      bool = False,  # print per-iteration diagnostics (a relative-error table + more)
+        error_table:  bool = True,   # with verbose: False prints each row's header lines, no table
+        val_batch:    Any = None,    # optional validation batch, batch's kind and order -> a train|val table
 
-        use_jit:                bool = False,      # jit the inner CG: auto-converts x0 and the batch to jax -> a jax-backed float32 result; warns + runs eager if jax absent
+        callback: Optional[Callable] = None,  # custom callback(NewtonInfo) each iter (overrides `verbose`)
 
-        g0_reference:           typ.Optional[str]   = None,  # which ‖g0‖: None = the geometry's own ('zero' on manifolds, 'warm_start' on corewise); 'zero' | 'warm_start' | 'cone'
-        g0norm_newton:          typ.Optional[float] = None,  # explicit ‖g0‖ for the Newton stop (wins; > 0); also feeds CG unless g0norm_cg is given
-        g0norm_cg:              typ.Optional[float] = None,  # explicit ‖g0‖ for the CG forcing term (wins for CG; > 0); default = the Newton reference
+        use_jit: bool = False,  # jit the inner CG: auto-converts x0 and the batch to jax -> a jax-backed float32 result;
+                                #   warns + runs eager if jax absent
 
-        cg_forcing_power:       float = 0.5,   # η = min(0.5, (‖g‖/‖g0‖)**power); larger => tighter CG, fewer Newton steps
-        max_newton:             int   = 30,    # Newton-iteration cap (rejected trust-region trials included)
-        gtol_rel:               float = 1e-8,  # stop when ‖g‖ <= gtol_rel * ‖g0‖
-        cg_maxiter:             int   = 200,   # inner CG iteration cap per Newton step
-        c_armijo:               float = 1e-4,  # Armijo sufficient-decrease constant (line search only)
-        on_line_search_failure: str = 'stop',  # Armijo exhausted: 'stop' = reject the step and terminate; 'accept' = take the last trial
+        g0_reference:   Optional[str] = None,    # which ‖g0‖: None = the geometry's own ('zero' on manifolds, 'warm_start'
+                                                 #   on corewise); 'zero' | 'warm_start' | 'cone'
+        g0norm_newton:  Optional[float] = None,  # explicit ‖g0‖ for the Newton stop (wins; > 0); also feeds CG unless
+                                                 #   g0norm_cg is given
+        g0norm_cg:      Optional[float] = None,  # explicit ‖g0‖ for the CG forcing term (wins for CG; > 0); default = the
+                                                 #   Newton reference
 
-        hessian:                str = 'gauss_newton',        # or 'exact' | 'switch' (GN, then exact); case-insensitive
-        curvature_damping:      typ.Optional[float] = None,  # exact, switch: lift damping, relative to ‖X‖; None = the default
-        step_control:           typ.Optional[str]   = None,  # None = 'line_search' (GN) / 'trust_region' (exact, switch)
-        tr_radius0:             typ.Optional[float] = None,  # trust region only: Δ0 > 0; None = the GN Cauchy length
+        cg_forcing_power:        float = 0.5,   # η = min(0.5, (‖g‖/‖g0‖)**power); larger => tighter CG, fewer Newton steps
+        max_newton:              int = 30,      # Newton-iteration cap (rejected trust-region trials included)
+        gtol_rel:                float = 1e-8,  # stop when ‖g‖ <= gtol_rel * ‖g0‖
+        cg_maxiter:              int = 200,     # inner CG iteration cap per Newton step
+        c_armijo:                float = 1e-4,  # Armijo sufficient-decrease constant (line search only)
+        on_line_search_failure:  str = 'stop',  # Armijo exhausted: 'stop' = reject the step and terminate; 'accept' =
+                                                #   take the last trial
+
+        hessian:            str = 'gauss_newton',    # or 'exact' | 'switch' (GN, then exact); case-insensitive
+        curvature_damping:  Optional[float] = None,  # exact, switch: lift damping, relative to ‖X‖; None = the default
+        step_control:       Optional[str] = None,    # None = 'line_search' (GN) / 'trust_region' (exact, switch)
+        tr_radius0:         Optional[float] = None,  # trust region only: Δ0 > 0; None = the GN Cauchy length
         *,
-        start_base_point:           typ.Optional[typ.Any] = None,   # x0 (after its reduction) as a T3BasePoint / UT3BasePoint, for iteration 0
-        padded_from:                typ.Optional[Point] = None,   # the old point; rank 0 = the zero tensor
 
-        padded_oversampling:        typ.Optional[int]   = None,   # None = 5; padded_from only
-        padded_oversampled_passes:  typ.Optional[int]   = None,   # None = 2
-        padded_max_passes:          typ.Optional[int]   = None,   # None = 10
-        padded_tol:                 typ.Optional[float] = None,   # None = 0.05
-        padded_alternate:           typ.Optional[bool]  = None,   # None = True
-        padded_seed:                typ.Optional[int]   = None,   # None = ZERO_FRAME_SEED
+        start_base_point: Optional[Union[bvf.T3BasePoint, ubv.UT3BasePoint]] = None,  # x0 (after its reduction) as a
+                                                                                       #   base point of its layer, for
+                                                                                       #   iteration 0
+        padded_from: Optional[Union[
+            Annotated[
+                t3.TuckerTensorTrain,
+                Spec(name='tucker_cores', len='d', elm_shape='C+(n_old[i], N[i])'),
+                Spec(name='tt_cores',     len='d', elm_shape='C+(r_old[i], n_old[i], r_old[i+1])')
+            ],
+            Annotated[
+                ut3.UniformTuckerTensorTrain,
+                Spec(name='tucker_supercore',       len='d', elm_shape='C+(n_old[i], N[i])'),
+                Spec(name='tt_supercore',           len='d', elm_shape='C+(r_old[i], n_old[i], r_old[i+1])'),
+                Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+                Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n_old[i],)'),
+                Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r_old[i],)')
+            ],
+        ]] = None,  # the old point; rank 0 = the zero tensor
 
-        cone_oversampling:          typ.Optional[int]   = None,   # None = 5; g0_reference='cone' without g0norm_newton only
-        cone_oversampled_passes:    typ.Optional[int]   = None,   # None = 2
-        cone_max_passes:            typ.Optional[int]   = None,   # None = 10
-        cone_tol:                   typ.Optional[float] = None,   # None = 0.05
-        cone_alternate:             typ.Optional[bool]  = None,   # None = True
-        cone_seed:                  typ.Optional[int]   = None,   # None = ZERO_FRAME_SEED
+        padded_oversampling:        Optional[int] = None,    # None = 5; padded_from only
+        padded_oversampled_passes:  Optional[int] = None,    # None = 2
+        padded_max_passes:          Optional[int] = None,    # None = 10
+        padded_tol:                 Optional[float] = None,  # None = 0.05
+        padded_alternate:           Optional[bool] = None,   # None = True
+        padded_seed:                Optional[int] = None,    # None = ZERO_FRAME_SEED
 
-        timing:                     bool = False,                 # True: stats['timing'], the seconds by phase (changes no number)
+        cone_oversampling:        Optional[int] = None,    # None = 5; g0_reference='cone' without g0norm_newton only
+        cone_oversampled_passes:  Optional[int] = None,    # None = 2
+        cone_max_passes:          Optional[int] = None,    # None = 10
+        cone_tol:                 Optional[float] = None,  # None = 0.05
+        cone_alternate:           Optional[bool] = None,   # None = True
+        cone_seed:                Optional[int] = None,    # None = ZERO_FRAME_SEED
 
-        switch_tau:                 typ.Optional[float] = None,   # None = 0.25; in [0, 1); 0 = never switch; 'switch' only
-        switch_k:                   typ.Optional[int]   = None,   # None = 2; an int >= 0; 0 = exact from iteration 0
-        switch_cg_forcing_power:    typ.Optional[float] = None,   # None = 1.0: the forcing power from the switch on
-        switch_track:               typ.Optional[str]   = None,   # None = 'countable'; or 'all': the rows that track
-) -> typ.Tuple[Point, dict]:
+        timing: bool = False,  # True: stats['timing'], the seconds by phase (changes no number)
+
+        switch_tau:               Optional[float] = None,  # None = 0.25; in [0, 1); 0 = never switch; 'switch' only
+        switch_k:                 Optional[int] = None,    # None = 2; an int >= 0; 0 = exact from iteration 0
+        switch_cg_forcing_power:  Optional[float] = None,  # None = 1.0: the forcing power from the switch on
+        switch_track:             Optional[str] = None,    # None = 'countable'; or 'all': the rows that track
+) -> Tuple[
+    Union[
+        Annotated[
+            t3.TuckerTensorTrain,
+            Spec(name='tucker_cores', len='d', elm_shape='C+(n_opt[i], N[i])'),
+            Spec(name='tt_cores',     len='d', elm_shape='C+(r_opt[i], n_opt[i], r_opt[i+1])')
+        ],
+        Annotated[
+            ut3.UniformTuckerTensorTrain,
+            Spec(name='tucker_supercore',       len='d', elm_shape='C+(n_opt[i], N[i])'),
+            Spec(name='tt_supercore',           len='d', elm_shape='C+(r_opt[i], n_opt[i], r_opt[i+1])'),
+            Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+            Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n_opt[i],)'),
+            Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r_opt[i],)')
+        ],
+    ],  # x_opt, in x0's representation: n_opt[i] <= n[i], r_opt[i] <= r[i] (x0 is reduced to minimal ranks on a
+        #   manifold geometry, and a manifold retraction may lower a rank)
+    dict,  # stats
+]:
     """Inexact Riemannian Newton-CG with a line search or a trust region -- the manifold workhorse. Ragged or
     uniform ``x0`` (see :py:func:`gradient_descent`). See :py:func:`t3toolbox.backend.optimization.optimizers.newton_cg`.
 
@@ -544,8 +749,8 @@ def newton_cg(
     order the ``time`` line shows them (``None`` when one did not run on that row;
     :py:class:`t3toolbox.backend.optimization.optimizers.PhaseSeconds`):
 
-    * ``frame``, ``sweep``, ``companion``, ``residual``, ``curvature`` -- the local model's build: the orthonormal frame
-      at the point, the sampling kind's sweep at it, the geometry's per-frame data, the residual, and with
+    * ``frame``, ``oracle``, ``companion``, ``curvature`` -- the local model's build: the orthonormal frame at the
+      point, the oracle's one query there (its sweep and residual), the geometry's per-frame data, and with
       ``hessian='exact'`` or ``'switch'`` the curvature data. ``None`` on a row that reuses the model (after a rejected
       trust-region trial).
     * ``gradient`` -- the misfit transpose ``𝒥ᵀ r`` and its Riesz image (in every mode) and what reads them: the
@@ -729,15 +934,15 @@ def newton_cg(
         _same_kind_and_order(batch, val_batch, 'newton_cg: the validation batch')               # then the kind
         val_batch = handed
     _refuse_the_old_form('newton_cg', oracle)
-    s = _setup(geometry, batch, x0, 'newton_cg')
-    x0_cores, run_batch = s.x0_cores, s.batch
+    geom, x0_reduced, run_batch = _setup(geometry, batch, x0, 'newton_cg')
+    x0_cores = x0_reduced.data[:2]
     to_jax = bool(use_jit) and common.jax_available
     if to_jax:                                       # convert here, so the display holds the very batch the run uses
         x0_cores, run_batch = bopt._prepare_jit_inputs(True, x0_cores, run_batch)
     records = None
     if callback is None and verbose:
         callback, records = bdisp.make_newton_display(oracle, run_batch, val_batch, error_table=error_table)
-    seam = _padded_start_keywords(geometry, s, x0, start_base_point, padded_from, to_jax, g0_reference, dict(
+    seam = _padded_start_keywords(geometry, x0_reduced, x0, start_base_point, padded_from, to_jax, g0_reference, dict(
         padded_oversampling=padded_oversampling, padded_oversampled_passes=padded_oversampled_passes,
         padded_max_passes=padded_max_passes, padded_tol=padded_tol, padded_alternate=padded_alternate,
         padded_seed=padded_seed, cone_oversampling=cone_oversampling, cone_oversampled_passes=cone_oversampled_passes,
@@ -746,7 +951,7 @@ def newton_cg(
     switching = {name: value for name, value in (('switch_tau', switch_tau), ('switch_k', switch_k),
                                                  ('switch_cg_forcing_power', switch_cg_forcing_power),
                                                  ('switch_track', switch_track)) if value is not None}   # likewise
-    x_cores, stats = bopt.newton_cg(s.geom, oracle, run_batch, x0_cores, regularizer,
+    x_cores, stats = bopt.newton_cg(geom, oracle, run_batch, x0_cores, regularizer,
                                     max_newton=max_newton, gtol_rel=gtol_rel, cg_maxiter=cg_maxiter,
                                     c_armijo=c_armijo, on_line_search_failure=on_line_search_failure,
                                     g0_reference=g0_reference, g0norm_newton=g0norm_newton, g0norm_cg=g0norm_cg,
@@ -755,4 +960,4 @@ def newton_cg(
                                     step_control=step_control, tr_radius0=tr_radius0, **seam, **timed, **switching)
     if records is not None:
         stats['diagnostics'] = records
-    return s.rewrap(x_cores), stats
+    return _rewrap(x0_reduced, x_cores), stats
