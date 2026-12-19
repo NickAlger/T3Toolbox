@@ -212,6 +212,9 @@ the order as it stood before that, and still holds for everything else._
 6. Some time after the matcher arc: an audit of the complete API surface (the maintainer, 2026-12-15): which public
    functions are mathematics, which help a user with our conventions, and which are plumbing that need not be public.
    What was settled and what has been read: `dev/API_SURFACE_AUDIT.md`.
+7. After the matcher arc: think about the words "packed" and "uniform" (the maintainer, 2026-12-18: "maybe we can unify it at that
+   time"). Today `form_of` and the parser say `'uniform'` for the form, and the names `PackedVectors`, `pack_vectors`, `unpack_vectors`,
+   the module `packing` and the verb "pack" stay.
 
 ## Waiting on the maintainer
 

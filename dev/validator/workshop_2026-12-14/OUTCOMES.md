@@ -564,3 +564,11 @@ will pause."** (2026-12-16; done.)
   so comparing bits is still the cheap check there; for a change of an algorithm or a form, compare to rounding and look at stability.)
 - **`t3m` and the boundary legs**: "Leave the t3m boundary issue for graded boundary messages." Noted in `dev/graded_boundary_messages/README.md`.
 - **Uniform `+` and `-` on tangents keep their parse** ("Leave the parse in + and -"), though eager `v + w` went from 17 to 50 microseconds; nothing under `jit`.
+- **`MANIFOLD.transport` on uniform frames padded to different widths: "Yes, please fix it now."**
+- **`packing.form_of` returns `'uniform'`: "Yes, please use 'uniform' here. Make a note after this arc to think about the terminology packed vs
+  uniform more; maybe we can unify it at that time."** (Noted in `dev/HANDOFF.md`, "What is next", item 7.)
+- **The masks of a stacked uniform corewise vector**: undecided. "On one hand, the uniform vectors are not necessarily associated with a given uniform
+  T3, and this suggests not including the C stack. On the other hand, the masks of the uniform vectors have to match the masks of the uniform T3 when
+  both are used together, otherwise the objects are not interoperable." He asked how the other cases handle it; the summary went to him in the
+  conversation (a tangent holds its frame and has two stackings, over `K` and over `C`; a corewise vector holds a copy of the point's masks and has
+  one `stack`, which stacks the masks too).

@@ -849,3 +849,12 @@ Re-run an item before acting on it.
 | S17 | The dense reference calls the library's `dense_probe`, `dense_apply`, `dense_entries`, so it is not independent of what it checks | `backend/reference/sampling_definitions.py` | read: still so. Also candidate T16 of `dev/simplification/README.md` |
 | S18 | The safe-mode tolerance is chosen by "is this a jax array" as a stand-in for float32 | `safety.py` | read: still so |
 | S19 | The uniform manifold geometry in the backend reads masks from two places: `inner` from the masks the geometry object holds, `riesz`, `retract` and `lift` from the frame in the call. They agree on every path the optimizers reach; a direct backend caller who passes another frame gets them on different masks | `backend/optimization/geometry.py` | open; a check in the geometry, or `inner` taking the masks, would close it |
+
+## Found during the matcher arc, 2026-12-18 (open)
+
+- **`T3Tangent.stack_frame` and `UT3Tangent.stack_frame` (and the cotangents') fail on leaves whose frames are already stacked.** It is
+  written as the inverse of `unstack_frame`, whose leaves are at unstacked frames; `tv_stack_frame_stack` counts a leaf's own frame axes as tangent
+  axes, so the new axes land after them in the coordinates and before them in the frame, and the constructor refuses the result ("disagree on
+  C"). Three tangents at a frame with `C = (4,)`, with `K = ()` or `(2,)`: raises on both layers, before the arc too. Either a limitation to state
+  in the docstring or a case to support.
+
