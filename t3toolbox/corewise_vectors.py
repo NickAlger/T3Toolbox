@@ -17,7 +17,7 @@ vector as a direction and return a covector from a transpose or a Hessian produc
 import math
 import functools as ft
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Annotated, List, Optional, Sequence, Tuple, Union
+from typing import Annotated, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
@@ -32,18 +32,10 @@ import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 import t3toolbox.backend.algebra.ufv_operations as ufv_operations
 import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
 import t3toolbox.backend.algebra.utv_operations as utv_operations
-import t3toolbox.tucker_tensor_train as t3   # read when a signature is: the tensor module imports this one
+import t3toolbox.tucker_tensor_train as t3            # read when a signature is: the tensor modules import
+import t3toolbox.uniform_tucker_tensor_train as ut3   #   this one
 from t3toolbox.backend.base.common import NDArray, tree_contains_jax, to_jax, to_numpy
 from t3toolbox.backend.base.type_patterns import Spec, class_pattern, match_types
-
-if TYPE_CHECKING:   # the uniform tensor module imports this one: a name for the annotations only
-    import t3toolbox.uniform_tucker_tensor_train as ut3
-
-
-def _ut3():   # the uniform tensor module, which imports this one: read at call time
-    import t3toolbox.uniform_tucker_tensor_train as ut3
-    return ut3
-
 
 _NOT_A_TENSOR = ('{}: a corewise vector or covector is not a tensor. The point with the cores x + v is '
                  'COREWISE.retract(x, v); the tensor of v at x is x.pushforward(v)')
@@ -59,7 +51,7 @@ def _refuse_tensor_arithmetic(
 
 
 def _is_tensor(obj) -> bool:   # a TuckerTensorTrain or a UniformTuckerTensorTrain
-    return isinstance(obj, (t3.TuckerTensorTrain, _ut3().UniformTuckerTensorTrain))
+    return isinstance(obj, (t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain))
 
 
 def _core_shapes(arrays) -> Tuple:   # (tucker shapes, tt shapes), without the stack
@@ -69,6 +61,8 @@ def _core_shapes(arrays) -> Tuple:   # (tucker shapes, tt shapes), without the s
 # The point of a ragged vector is ragged: what to do with a uniform one.
 _RAGGED_POINT_NOTES = {'x': 'A uniform point takes the uniform vectors (UT3CorewiseTangent.zeros(x)); x.to_t3() is the '
                             'ragged point.'}
+_UNIFORM_POINT_NOTES = {'x': 'A ragged point takes the ragged vectors (T3CorewiseTangent.zeros(x)); '
+                             'UniformTuckerTensorTrain.from_t3(x) is the uniform point.'}
 
 
 ############################################
@@ -439,54 +433,46 @@ class T3CorewiseCotangent(_CorewiseCoordinates):
 class _UniformCorewiseCoordinates(common.ExplicitEquality):
     """Core-shaped supercores ``(dB, dG)`` with the point's ``shape`` and masks: the fields and members
     :py:class:`UT3CorewiseTangent` and :py:class:`UT3CorewiseCotangent` share. Not public."""
-    coordinates:  Tuple[NDArray, NDArray]   # (dB: (d,)+S+(n, N), dG: (d,)+S+(r, n, r))
-    shape:        Tuple[int, ...]           # len=d; the real mode sizes
-    masks:        'ut3.UT3Masks'                # the point's rank masks, stack M: a trailing part of S
+    coordinates: Tuple[
+        Annotated[NDArray, Spec(name='dB', len='d', elm_shape='K+C+(n[i], N[i])')],
+        Annotated[NDArray, Spec(name='dG', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
+    ]
+    shape:  Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')]  # the real mode sizes
+    masks:  'ut3.UT3Masks'                                               # the point's rank masks; their stack is C
 
     def __post_init__(self):
-        if not (isinstance(self.coordinates, (tuple, list)) and len(self.coordinates) == 2):
-            raise TypeError('%s takes a pair (dB, dG) of supercores; got %s'
-                            % (type(self).__name__, type(self.coordinates).__name__))
-        dB, dG = self.coordinates
-        object.__setattr__(self, 'coordinates', (dB, dG))
+        if isinstance(self.coordinates, (tuple, list)) and len(self.coordinates) == 2:
+            object.__setattr__(self, 'coordinates', tuple(self.coordinates))
         object.__setattr__(self, 'shape', tuple(int(s) for s in self.shape))
         self.validate()
 
     def validate(self) -> None:
-        """Check that ``(dB, dG)`` have the padded shapes of the masks' T3, with a stack ending in the masks' stack;
-        raise ``ValueError``."""
-        who = type(self).__name__
-        if not isinstance(self.masks, _ut3().UT3Masks):
-            raise TypeError('%s: masks must be a UT3Masks (the point\'s x.masks), got %s'
-                            % (who, type(self.masks).__name__))
-        dB, dG = self.coordinates
-        if np.ndim(dB) < 3:
-            raise ValueError('%s: dB is not a (stacked) supercore: shape %s' % (who, np.shape(dB)))
-        d, S, (n, N) = np.shape(dB)[0], tuple(np.shape(dB))[1:-2], tuple(np.shape(dB))[-2:]
-        tkm, ttm = self.masks.data
-        M, r = tuple(tkm.shape[1:-1]), ttm.shape[-1]
-        if len(self.shape) != d or any(s < 0 or s > N for s in self.shape):
-            raise ValueError('%s: shape %s must have d = %d mode sizes within the padded N = %d'
-                             % (who, self.shape, d, N))
-        if S[len(S) - len(M):] != M or len(M) > len(S):
-            raise ValueError('%s: the stack %s must end with the masks\' stack %s' % (who, S, M))
-        if tuple(tkm.shape) != (d,) + M + (n,) or tuple(ttm.shape) != (d + 1,) + M + (r,):
-            raise ValueError('%s: the masks (%s, %s) do not fit dB of shape %s'
-                             % (who, tkm.shape, ttm.shape, np.shape(dB)))
-        if tuple(np.shape(dG)) != (d,) + S + (r, n, r):
-            raise ValueError('%s: dG has shape %s; the masks and dB need %s'
-                             % (who, tuple(np.shape(dG)), (d,) + S + (r, n, r)))
+        """Check that ``(dB, dG)`` have the padded shapes of the masks' T3, with a stack ending in the masks' stack, and
+        that ``shape`` has ``d`` mode sizes within the padded ``N``. A misfit raises ``ValueError`` (``TypeError`` for a
+        wrong container) naming the part."""
+        match_types(_UniformCorewiseCoordinates.validate, locals(), who=type(self).__name__)
 
     @property
-    def tucker_coordinates(self) -> NDArray:   # dB: (d,)+S+(n, N)
+    def tucker_coordinates(self) -> Annotated[NDArray, Spec(len='d', elm_shape='K+C+(n[i], N[i])')]:
         return self.coordinates[0]
 
     @property
-    def tt_coordinates(self) -> NDArray:       # dG: (d,)+S+(r, n, r)
+    def tt_coordinates(self) -> Annotated[NDArray, Spec(len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')]:
         return self.coordinates[1]
 
     @property
-    def data(self) -> Tuple:   # (dB, dG, shape, (tucker_edge_mask, tt_edge_mask)), as UniformTuckerTensorTrain.data
+    def data(self) -> Tuple[
+        Annotated[NDArray, Spec(name='dB', len='d', elm_shape='K+C+(n[i], N[i])')],
+        Annotated[NDArray, Spec(name='dG', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
+        Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+        Annotated[
+            Tuple[
+                Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+                Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+            ],
+            Spec(name='masks')
+        ],
+    ]:  # as UniformTuckerTensorTrain.data, the supercores with the stack K+C
         return self.coordinates[0], self.coordinates[1], self.shape, self.masks.data
 
     @property
@@ -494,7 +480,7 @@ class _UniformCorewiseCoordinates(common.ExplicitEquality):
         return int(np.shape(self.coordinates[0])[0])
 
     @ft.cached_property
-    def stack_shape(self) -> Tuple[int, ...]:
+    def stack_shape(self) -> Annotated[Tuple[int, ...], Spec(value='K+C')]:
         """The stack axes of the supercores, after the leading site axis."""
         return tuple(np.shape(self.coordinates[0]))[1:-2]
 
@@ -508,11 +494,19 @@ class _UniformCorewiseCoordinates(common.ExplicitEquality):
         return sum(int(np.size(c)) for c in self.coordinates)
 
     @ft.cached_property
-    def _full_masks(self) -> Tuple[NDArray, NDArray]:   # the masks over the whole stack S
+    def _full_masks(self) -> Tuple[
+        Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='K+C+(n[i],)')],
+        Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='K+C+(r[i],)')],
+    ]:  # the masks over the whole stack
         return ufv_masking._masks_over_stack(self.masks.data, tuple(self.masks.data[0].shape[1:-1]), self.stack_shape)
 
     @ft.cached_property
-    def _coordinate_masks(self) -> Tuple:   # the corewise frame's four masks over S, for the backend
+    def _coordinate_masks(self) -> Tuple[
+        Annotated[NDArray, Spec(name='down',  tags='HOST bool', len='d', elm_shape='K+C+(n[i],)')],
+        Annotated[NDArray, Spec(name='up',    tags='HOST bool', len='d', elm_shape='K+C+(n[i],)')],
+        Annotated[NDArray, Spec(name='left',  tags='HOST bool', len='d', elm_shape='K+C+(r[i],)')],
+        Annotated[NDArray, Spec(name='right', tags='HOST bool', len='d', elm_shape='K+C+(r[i+1],)')],
+    ]:  # the corewise frame's four masks over the whole stack, for the backend
         return ufv_masking._masks_over_stack(ufv_masking.ufv_corewise_coordinate_masks(self.masks.data),
                                              tuple(self.masks.data[0].shape[1:-1]), self.stack_shape)
 
@@ -536,7 +530,20 @@ class _UniformCorewiseCoordinates(common.ExplicitEquality):
         """Deep copy."""
         return self._like(tuple(c.copy() for c in self.coordinates))
 
-    def _check_same(self, other, who: str, other_type: Optional[type] = None) -> None:
+    def _check_same(
+            self,
+            other: Annotated[
+                '_UniformCorewiseCoordinates',
+                Spec(name='coordinates.dB',         len='d', elm_shape='S+(n[i], N[i])'),
+                Spec(name='coordinates.dG',         len='d', elm_shape='S+(r[i], n[i], r[i+1])'),
+                Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+                Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='M+(n[i],)'),
+                Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='M+(r[i],)')
+            ],  # S is K+C, and the masks over S are self's, whether their stack M is C or more of S: checked in the body
+
+            who:         str,
+            other_type:  Optional[type] = None,  # None: this class
+    ) -> None:
         """``other`` of the class ``other_type`` (default this one), with the same padded shapes, mode sizes, stack and
         masks over the stack (structural, every mode)."""
         other_type = type(self) if other_type is None else other_type
@@ -544,6 +551,7 @@ class _UniformCorewiseCoordinates(common.ExplicitEquality):
             raise TypeError(_NOT_A_TENSOR.format('v %s x' % who if who in ('+', '-') else who))
         if type(other) is not other_type:
             raise TypeError('%s takes a %s, not a %s' % (who, other_type.__name__, type(other).__name__))
+        match_types(_UniformCorewiseCoordinates._check_same, locals(), who=who)
         if tuple(np.shape(c) for c in self.coordinates) != tuple(np.shape(c) for c in other.coordinates):
             raise ValueError('%s: different supercore shapes (%s vs %s)' % (
                 who, tuple(np.shape(c) for c in self.coordinates), tuple(np.shape(c) for c in other.coordinates)))
@@ -552,17 +560,40 @@ class _UniformCorewiseCoordinates(common.ExplicitEquality):
         if not all(np.array_equal(a, b) for a, b in zip(self._full_masks, other._full_masks)):
             raise ValueError('%s: different rank masks: the two are of points of different ranks' % who)
 
-    def __add__(self, other):
+    def __add__(
+            self,
+            other: Annotated[
+                '_UniformCorewiseCoordinates',
+                Spec(name='coordinates.dB',         len='d', elm_shape='S+(n[i], N[i])'),
+                Spec(name='coordinates.dG',         len='d', elm_shape='S+(r[i], n[i], r[i+1])'),
+                Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+                Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='M+(n[i],)'),
+                Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='M+(r[i],)')
+            ],  # of this class; S is K+C, with self's masks over it (its own may have more of S than C)
+    ):  # of this class
         """The sum, entry by entry; the same masks."""
         self._check_same(other, '+')
         return self._like(cw.corewise_add(self.coordinates, other.coordinates))
 
-    def __sub__(self, other):
+    def __sub__(
+            self,
+            other: Annotated[
+                '_UniformCorewiseCoordinates',
+                Spec(name='coordinates.dB',         len='d', elm_shape='S+(n[i], N[i])'),
+                Spec(name='coordinates.dG',         len='d', elm_shape='S+(r[i], n[i], r[i+1])'),
+                Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+                Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='M+(n[i],)'),
+                Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='M+(r[i],)')
+            ],  # of this class; S is K+C, with self's masks over it (its own may have more of S than C)
+    ):  # of this class
         """The difference, entry by entry; the same masks."""
         self._check_same(other, '-')
         return self._like(cw.corewise_sub(self.coordinates, other.coordinates))
 
-    def __mul__(self, scalar):
+    def __mul__(
+            self,
+            scalar: Union[float, NDArray],  # a scalar, or an array that numpy broadcasts to each supercore
+    ):                                      # of this class
         """Scaled by a scalar."""
         if _is_tensor(scalar):
             raise TypeError(_NOT_A_TENSOR.format('v * x'))
@@ -570,7 +601,10 @@ class _UniformCorewiseCoordinates(common.ExplicitEquality):
 
     __rmul__ = __mul__
 
-    def __truediv__(self, s):
+    def __truediv__(
+            self,
+            s: Annotated[Union[float, NDArray], Spec(shape='()')],
+    ):  # of this class
         """Scaled by ``1/s``, a scalar."""
         if np.ndim(s) != 0:
             raise TypeError('%s / s takes a scalar s; got %s' % (type(self).__name__, type(s).__name__))
@@ -579,17 +613,24 @@ class _UniformCorewiseCoordinates(common.ExplicitEquality):
     def __neg__(self):
         return self * (-1.0)
 
-    def _coordinate_dot(self, other) -> NDArray:   # the dot of the real entries, shape=stack_shape
+    def _coordinate_dot(self, other) -> Annotated[NDArray, Spec(shape='K+C')]:   # the dot of the real entries
         return utv_operations.utv_corewise_inner(self.coordinates, other.coordinates, self.shape,
                                                  self._coordinate_masks, len(self.stack_shape))
 
     def allclose(
             self,
-            other,
+            other: Annotated[
+                '_UniformCorewiseCoordinates',
+                Spec(name='coordinates.dB',         len='d', elm_shape='S+(n[i], N[i])'),
+                Spec(name='coordinates.dG',         len='d', elm_shape='S+(r[i], n[i], r[i+1])'),
+                Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+                Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='M+(n[i],)'),
+                Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='M+(r[i],)')
+            ],  # of this class; S is K+C, with self's masks over it (its own may have more of S than C)
 
-            rtol:  Optional[float] = None,   # None: the jax-aware default (safety.comparison_rtol)
+            rtol:  Optional[float] = None,  # None: the jax-aware default (safety.comparison_rtol)
             atol:  float = 0.0,
-    ) -> NDArray:                                # bool, shape=stack_shape
+    ) -> Annotated[NDArray, Spec(tags='bool', shape='K+C')]:
         """True, per stack element, where ``||self - other|| <= atol + rtol * max(||self||, ||other||)``, the
         norms of the real entries. Both of this class, with the same padded shapes, stack and masks."""
         self._check_same(other, '%s.allclose' % type(self).__name__)
@@ -602,10 +643,11 @@ class _UniformCorewiseCoordinates(common.ExplicitEquality):
     @classmethod
     def zeros(
             cls,
-            x:                    'ut3.UniformTuckerTensorTrain',  # the point
-            tangent_stack_shape:  Tuple[int, ...] = (),            # K
-    ):
+            x:                    'ut3.UniformTuckerTensorTrain',                    # the point
+            tangent_stack_shape:  Annotated[Sequence[int], Spec(value='K')] = (),
+    ):  # of this class, stack K+C, x's masks
         """Zero supercores of the padded shapes of ``x``'s, with the stack ``K + C`` and ``x``'s masks."""
+        match_types(_UniformCorewiseCoordinates.zeros, locals(), who='%s.zeros' % cls.__name__, notes=_UNIFORM_POINT_NOTES)
         full = (x.d,) + tuple(tangent_stack_shape) + tuple(x.stack_shape)
         xnp, _, _ = common.get_backend(True, tree_contains_jax(x.supercores))
         return cls((xnp.zeros(full + (x.n, x.N)), xnp.zeros(full + (x.r, x.n, x.r))), x.shape, x.masks)
@@ -615,21 +657,27 @@ class _UniformCorewiseCoordinates(common.ExplicitEquality):
         ufv_operations.ufv_save(file, self.data, kind=type(self).__name__)
 
     @classmethod
-    def load(cls, file, use_jax: bool = False):
+    def load(
+            cls,
+            file,                    # path or file-like (.npz saved by save)
+            use_jax: bool = False,
+    ):                               # of this class
         """Load what :py:meth:`save` saved; a file saved by another class raises ``ValueError``."""
         dB, dG, shape, masks = ufv_operations.ufv_load(file, use_jax=use_jax, kind=cls.__name__)
-        return cls((dB, dG), shape, _ut3().UT3Masks(*masks))
+        return cls((dB, dG), shape, ut3.UT3Masks(*masks))
 
-    def unstack(self):
+    def unstack(self):  # an array-like tree (shaped like the stack) of unstacked objects of this class
         """Unstack over the whole stack into a nested tuple shaped like :py:attr:`stack_shape`; each leaf has the
         masks of its stack element."""
         tree = ut3_operations.ut3_unstack(self.coordinates + (self.shape, self._full_masks))
-        UT3Masks = _ut3().UT3Masks
         return _leaves_map(tree, len(self.stack_shape),
-                           lambda leaf: type(self)((leaf[0], leaf[1]), self.shape, UT3Masks(*leaf[3])))
+                           lambda leaf: type(self)((leaf[0], leaf[1]), self.shape, ut3.UT3Masks(*leaf[3])))
 
     @classmethod
-    def stack(cls, tree):
+    def stack(
+            cls,
+            tree,  # an array-like tree of objects of this class
+    ):         # of this class; its masks have the whole stack
         """Stack a nested tuple of objects of this class, of one padded shape, mode sizes and stack, over new leading
         axes (the masks are stacked too); the inverse of :py:meth:`unstack`."""
         leaves = _flatten(tree, cls)
@@ -638,7 +686,7 @@ class _UniformCorewiseCoordinates(common.ExplicitEquality):
             raise ValueError('%s.stack: every leaf must have the same padded shapes, mode sizes and stack' % cls.__name__)
         dB, dG, shape, masks = ut3_operations.ut3_stack(
             _leaves_map(tree, None, lambda v: v.coordinates + (v.shape, v._full_masks)))
-        return cls((dB, dG), shape, _ut3().UT3Masks(*masks))
+        return cls((dB, dG), shape, ut3.UT3Masks(*masks))
 
 
     _ragged_class = None   # the ragged twin, set on the subclasses
@@ -657,10 +705,12 @@ class _UniformCorewiseCoordinates(common.ExplicitEquality):
     def _from_ragged(cls, v, x, who: str):
         if type(v) is not cls._ragged_class:
             raise TypeError('%s: expected a %s, got %s' % (who, cls._ragged_class.__name__, type(v).__name__))
-        if not isinstance(x, _ut3().UniformTuckerTensorTrain):
+        if not isinstance(x, ut3.UniformTuckerTensorTrain):
             raise TypeError('%s: x must be the UniformTuckerTensorTrain of the point, got %s' % (who, type(x).__name__))
         return cls(ut3_conversions.ut3_corewise_from_t3(x.data, v.coordinates), x.shape, x.masks)
 
+
+@dataclass(frozen=True, eq=False, repr=False)   # restates the coordinates' field with their space
 class UT3CorewiseTangent(_UniformCorewiseCoordinates):
     """A vector of the uniform core space: two supercores of the padded shapes of a uniform T3's, with its mode sizes
     and rank masks.
@@ -687,7 +737,22 @@ class UT3CorewiseTangent(_UniformCorewiseCoordinates):
     UT3CorewiseTangent (3, 2, 2, 4, 2) (2,)
     """
 
-    def coordinate_dot(self, other: 'UT3CorewiseTangent') -> NDArray:  # shape=stack_shape
+    coordinates: Tuple[
+        Annotated[NDArray, Spec(name='dB', space='X', len='d', elm_shape='K+C+(n[i], N[i])')],
+        Annotated[NDArray, Spec(name='dG', space='X', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
+    ]
+
+    def coordinate_dot(
+            self,
+            other: Annotated[
+                'UT3CorewiseTangent',
+                Spec(name='coordinates.dB',         space='X', len='d', elm_shape='S+(n[i], N[i])'),
+                Spec(name='coordinates.dG',         space='X', len='d', elm_shape='S+(r[i], n[i], r[i+1])'),
+                Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+                Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='M+(n[i],)'),
+                Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='M+(r[i],)')
+            ],  # of this class; S is K+C, with self's masks over it (its own may have more of S than C)
+    ) -> Annotated[NDArray, Spec(shape='K+C')]:
         """The dot of the real entries, per stack element: the metric of the core space.
 
         Examples
@@ -711,7 +776,7 @@ class UT3CorewiseTangent(_UniformCorewiseCoordinates):
         self._check_same(other, 'UT3CorewiseTangent.coordinate_dot')
         return self._coordinate_dot(other)
 
-    def to_t3corewisetangent(self):  # -> T3CorewiseTangent, or a nested tuple (shaped like the stack) of unstacked ones
+    def to_t3corewisetangent(self):  # a T3CorewiseTangent if unstacked, else a nested tree (shaped like the stack) of them
         """The ragged :py:class:`T3CorewiseTangent` of the real entries; stacked, a nested tuple shaped like the stack
         of unstacked ones (the ranks may vary across the stack). :py:meth:`from_t3corewisetangent` inverts it."""
         return self._to_ragged()
@@ -719,8 +784,8 @@ class UT3CorewiseTangent(_UniformCorewiseCoordinates):
     @classmethod
     def from_t3corewisetangent(
             cls,
-            v:  T3CorewiseTangent,                  # stack K+C, the real core shapes of x
-            x:  'ut3.UniformTuckerTensorTrain',     # the uniform point: padded widths, masks, stack C
+            v:  T3CorewiseTangent,               # the real core shapes of x
+            x:  'ut3.UniformTuckerTensorTrain',  # the uniform point: its padded widths and masks
     ) -> 'UT3CorewiseTangent':
         """The vector ``v`` at the uniform point ``x``: its arrays in ``x``'s padded shapes and real slots, the padding
         zero. ``v`` must have ``x``'s real core shapes on every stack element.
@@ -742,14 +807,16 @@ class UT3CorewiseTangent(_UniformCorewiseCoordinates):
         >>> print(bool(np.all(uv.to_t3corewisetangent().allclose(v))))
         True
         """
+        match_types(UT3CorewiseTangent.from_t3corewisetangent, locals(), notes=_UNIFORM_POINT_NOTES)
         return cls._from_ragged(v, x, 'UT3CorewiseTangent.from_t3corewisetangent')
 
-    def coordinate_norm(self) -> NDArray:  # shape=stack_shape
+    def coordinate_norm(self) -> Annotated[NDArray, Spec(shape='K+C')]:
         """The norm of the real entries, per stack element."""
         xnp, _, _ = common.get_backend(True, self.contains_jax)
         return xnp.sqrt(self._coordinate_dot(self))
 
 
+@dataclass(frozen=True, eq=False, repr=False)   # restates the coordinates' field with their space
 class UT3CorewiseCotangent(_UniformCorewiseCoordinates):
     """A covector of the uniform core space: supercores read as ``v ↦ Σ ⟨g, v⟩`` over the real entries.
 
@@ -771,13 +838,28 @@ class UT3CorewiseCotangent(_UniformCorewiseCoordinates):
     UT3CorewiseCotangent True
     """
 
-    def pair(self, v: UT3CorewiseTangent) -> NDArray:  # shape=stack_shape
+    coordinates: Tuple[
+        Annotated[NDArray, Spec(name='dB', space='X*', len='d', elm_shape='K+C+(n[i], N[i])')],
+        Annotated[NDArray, Spec(name='dG', space='X*', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
+    ]
+
+    def pair(
+            self,
+            v: Annotated[
+                UT3CorewiseTangent,
+                Spec(name='coordinates.dB',         space='X', len='d', elm_shape='S+(n[i], N[i])'),
+                Spec(name='coordinates.dG',         space='X', len='d', elm_shape='S+(r[i], n[i], r[i+1])'),
+                Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+                Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='M+(n[i],)'),
+                Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='M+(r[i],)')
+            ],  # of this class; S is K+C, with self's masks over it (its own may have more of S than C)
+    ) -> Annotated[NDArray, Spec(shape='K+C')]:
         """The covector applied to the vector ``v``: the dot of the real entries, per stack element. The same padded
         shapes, stack and masks."""
         self._check_same(v, 'UT3CorewiseCotangent.pair', UT3CorewiseTangent)
         return self._coordinate_dot(v)
 
-    def to_t3corewisecotangent(self):  # -> T3CorewiseCotangent, or a nested tuple (shaped like the stack) of them
+    def to_t3corewisecotangent(self):  # a T3CorewiseCotangent if unstacked, else a nested tree (shaped like the stack) of them
         """The ragged :py:class:`T3CorewiseCotangent` of the real entries; stacked, a nested tuple shaped like the stack
         of unstacked ones. :py:meth:`from_t3corewisecotangent` inverts it."""
         return self._to_ragged()
@@ -785,10 +867,11 @@ class UT3CorewiseCotangent(_UniformCorewiseCoordinates):
     @classmethod
     def from_t3corewisecotangent(
             cls,
-            g:  T3CorewiseCotangent,                # stack K+C, the real core shapes of x
-            x:  'ut3.UniformTuckerTensorTrain',     # the uniform point: padded widths, masks, stack C
+            g:  T3CorewiseCotangent,             # the real core shapes of x
+            x:  'ut3.UniformTuckerTensorTrain',  # the uniform point: its padded widths and masks
     ) -> 'UT3CorewiseCotangent':
         """The covector ``g`` at the uniform point ``x``, as :py:meth:`UT3CorewiseTangent.from_t3corewisetangent`."""
+        match_types(UT3CorewiseCotangent.from_t3corewisecotangent, locals(), notes=_UNIFORM_POINT_NOTES)
         return cls._from_ragged(g, x, 'UT3CorewiseCotangent.from_t3corewisecotangent')
 
 

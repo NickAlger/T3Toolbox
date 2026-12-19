@@ -1214,7 +1214,14 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             right_boundary: Union[
                 None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
             ] = 'ones',
-    ) -> 'cv.UT3CorewiseCotangent':  # X*, stack [W]+[K]+C, this tensor's masks
+    ) -> Annotated[
+        'cv.UT3CorewiseCotangent',
+        Spec(name='coordinates.dB',         space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(n[i], N[i])'),
+        Spec(name='coordinates.dG',         space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(r[i], n[i], r[i+1])'),
+        Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+        Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)'),
+        Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')
+    ]:  # this tensor's masks
         """Corewise (non-manifold) transpose of :py:meth:`apply`: the derivative of ``⟨c, apply(ww)⟩`` in the
         supercores, a covector of the uniform core space -- for a core-wise optimizer (Adam, L-BFGS).
 
@@ -1274,7 +1281,14 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             right_boundary: Union[
                 None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
             ] = 'ones',
-    ) -> 'cv.UT3CorewiseCotangent':  # X*, stack [W]+[K]+C, this tensor's masks
+    ) -> Annotated[
+        'cv.UT3CorewiseCotangent',
+        Spec(name='coordinates.dB',         space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(n[i], N[i])'),
+        Spec(name='coordinates.dG',         space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(r[i], n[i], r[i+1])'),
+        Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+        Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)'),
+        Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')
+    ]:  # this tensor's masks
         """Corewise transpose of :py:meth:`entries`: the derivative of ``⟨c, entries(index)⟩`` in the supercores (the
         one-hot :py:meth:`apply_corewise_transpose`, scattering ``c`` at ``index``). ``index`` is one integer array
         ``(d,) + W``, as for :py:meth:`entries` (a tuple or a list is refused, naming ``packing.pack_index``); ``c`` one
@@ -1300,7 +1314,14 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             right_boundary: Union[
                 None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
             ] = 'ones',
-    ) -> 'cv.UT3CorewiseCotangent':  # X*, stack [W]+[K]+C, this tensor's masks
+    ) -> Annotated[
+        'cv.UT3CorewiseCotangent',
+        Spec(name='coordinates.dB',         space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(n[i], N[i])'),
+        Spec(name='coordinates.dG',         space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(r[i], n[i], r[i+1])'),
+        Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+        Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)'),
+        Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')
+    ]:  # this tensor's masks
         """Corewise transpose of :py:meth:`probe`: the derivative of ``⟨c, probe(ww)⟩`` in the supercores. Like
         :py:meth:`apply_corewise_transpose` but ``c`` carries one free mode per probe: ``ww`` and ``c`` are
         :py:class:`~.PackedVectors` of this tensor's mode sizes and ``N`` (``c`` as :py:meth:`probe` returns it, or
@@ -1416,7 +1437,14 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             right_boundary: Union[
                 None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
             ] = 'ones',
-    ) -> 'cv.UT3CorewiseCotangent':  # X*, stack [W]+K+C, this tensor's masks
+    ) -> Annotated[
+        'cv.UT3CorewiseCotangent',
+        Spec(name='coordinates.dB',         space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(n[i], N[i])'),
+        Spec(name='coordinates.dG',         space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(r[i], n[i], r[i+1])'),
+        Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+        Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)'),
+        Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')
+    ]:  # this tensor's masks
         """The corewise Hessian of :py:meth:`probe` on supercores: the second derivative of ``<c, z>`` in the
         supercores, applied to ``core_directions`` (as :py:meth:`probe_corewise_tangent` takes it), a covector. The
         uniform mirror of :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.probe_corewise_hessian`. ``ww``
@@ -1477,7 +1505,14 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             right_boundary: Union[
                 None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
             ] = 'ones',
-    ) -> 'cv.UT3CorewiseCotangent':  # X*, stack [W]+K+C, this tensor's masks
+    ) -> Annotated[
+        'cv.UT3CorewiseCotangent',
+        Spec(name='coordinates.dB',         space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(n[i], N[i])'),
+        Spec(name='coordinates.dG',         space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(r[i], n[i], r[i+1])'),
+        Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+        Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)'),
+        Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')
+    ]:  # this tensor's masks
         """The corewise Hessian of :py:meth:`apply` on supercores, as :py:meth:`probe_corewise_hessian`. ``ww`` is a
         :py:class:`~.PackedVectors`, as for :py:meth:`apply`; ``c`` one array (a ``PackedVectors`` there raises a
         ``TypeError``: it has no mode axis). It is the Hessian of ``phi_c(x) = <c, z(x)>``, not of a fit; at
@@ -1526,7 +1561,14 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             right_boundary: Union[
                 None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
             ] = 'ones',
-    ) -> 'cv.UT3CorewiseCotangent':  # X*, stack [W]+K+C, this tensor's masks
+    ) -> Annotated[
+        'cv.UT3CorewiseCotangent',
+        Spec(name='coordinates.dB',         space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(n[i], N[i])'),
+        Spec(name='coordinates.dG',         space='X*', len='d', elm_shape='[W if not sum_over_samples]+K+C+(r[i], n[i], r[i+1])'),
+        Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+        Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)'),
+        Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')
+    ]:  # this tensor's masks
         """The corewise Hessian of :py:meth:`entries` on supercores, as :py:meth:`probe_corewise_hessian`. The uniform
         mirror of :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.entries_corewise_hessian`. ``index`` is
         one integer array ``(d,) + W``, as for :py:meth:`entries`; ``c`` one array. It is the Hessian of

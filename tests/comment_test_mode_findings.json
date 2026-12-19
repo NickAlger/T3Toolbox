@@ -1,7 +1,5 @@
 {
  "returns refused": [
-  "t3toolbox.manifold:ManifoldGeometry.retract | ManifoldGeometry.retract: returned.tucker_supercore and x.frame.down_tucker_supercore disagree on the number of axes of C.",
-  "t3toolbox.manifold:SharedManifoldGeometry.retract | SharedManifoldGeometry.retract: returned.tucker_supercore and x.frame.down_tucker_supercore disagree on the number of axes of C.",
   "t3toolbox.optimizers:adam | adam: returned[#].tucker_cores[#] and x#.tucker_cores[#] disagree on n[#].",
   "t3toolbox.optimizers:gradient_descent | gradient_descent: returned[#].tt_cores[#] and x#.tt_cores[#] disagree on r[#].",
   "t3toolbox.optimizers:newton_cg | newton_cg: returned[#].tt_cores[#] and x#.tt_cores[#] disagree on r[#]."
@@ -313,9 +311,6 @@
   "t3toolbox.backend.sampling.utv_sampling:utv_probe | utv_probe: left_boundary must be one of: shape=# | shape=C+# | shape=W+C+#; got 'ones'",
   "t3toolbox.backend.sampling.utv_sampling:utv_probe | utv_probe: left_boundary must be one of: shape=# | shape=C+# | shape=W+C+#; got None",
   "t3toolbox.backend.sampling.utv_sampling:utv_probe_transpose | utv_probe_transpose: left_boundary must be one of: shape=# | shape=C+# | shape=W+C+#; got 'ones'",
-  "t3toolbox.manifold:ManifoldGeometry.project_ambient | ManifoldGeometry.project_ambient: z.tucker_supercore and frame.down_tucker_supercore disagree on the number of axes of C.",
-  "t3toolbox.manifold:SharedManifoldGeometry.project_ambient | SharedManifoldGeometry.project_ambient: z.tucker_supercore and x.frame.down_tucker_supercore disagree on the number of axes of C.",
-  "t3toolbox.manifold:_project_ambient_uniform | _project_ambient_uniform: z.tucker_supercore and frame.down_tucker_supercore disagree on the number of axes of C.",
   "t3toolbox.optimizers:_old_point_data | _old_point_data: x#.tucker_cores[#] and x_old.tucker_cores[#] disagree on n[#].",
   "t3toolbox.optimizers:newton_cg | newton_cg: padded_from.tucker_cores[#] and x#.tucker_cores[#] disagree on n[#].",
   "t3toolbox.tangent_vectors:T3Frame.entries_transpose | T#Frame.entries_transpose: index[#] must be one array; got a list of #  [int, len=d, elm_shape=W]",

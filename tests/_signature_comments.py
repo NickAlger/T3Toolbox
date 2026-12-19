@@ -268,7 +268,8 @@ def read_source(file: str, source: str) -> typ.List[Comment]:
                                                ast.unparse(annotation), 'words', case=case), annotation))
         if case is not None:
             continue                                 # a stub's trailing comments are words for a person
-        targets = [t for t in targets if not any(a.startswith(t[0]) for a in annotated)]     # '->' holds '->[0][1]'
+        targets = [t for t in targets                                                    # '->' holds '->[0][1]'
+                   if not any(a == t[0] or (t[0].startswith('->') and a.startswith(t[0])) for a in annotated)]
         stack_word = 'C' if any(_has_group_C(text) for _, _, text in targets) else 'stack'
         for target, line, text in targets:
             out.append(classify(Comment(file, module, function, nested, line, target, text, 'words'), stack_word))

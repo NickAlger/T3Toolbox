@@ -244,6 +244,13 @@ All notable changes to T3Toolbox are documented here. The format follows
   layer) is a `TypeError`, as on the ragged layer (it was a `ValueError`). `fv_require_legs_open_or_size_one`
   (`backend/algebra/fv_operations.py`) is removed: each function checks its legs with `tt_operations.require_open_or_size_one`,
   on the uniform layer with a leg's largest number of real slots over the stack.
+- **The uniform corewise vectors and the geometries on the uniform layer parse their arguments.** `UT3CorewiseTangent` and
+  `UT3CorewiseCotangent` (`corewise_vectors.py`) state their types on their fields, and `MANIFOLD`, `shared(MANIFOLD, ...)` and
+  `COREWISE` (`manifold.py`) read uniform arguments with `match_types` as they read ragged ones; a call that mixes the layers
+  is still refused first, with the conversion to use. The numbers are unchanged, in the padding too. Newly refused: a uniform
+  corewise vector made of two lists of slices in place of two supercores. An object of another class given to a geometry on
+  the uniform layer (a tangent to `riesz`, a base point where a frame is due) is refused by the parse, still a `TypeError`;
+  `UT3CorewiseTangent.zeros` of a ragged point is a `TypeError` that says which class to use (it was an `AttributeError`).
 - **`+`, `-` and `*` on a `TuckerTensorTrain` state their ranks**, in one `typing.overload` case for each kind of operand (a T3: the ranks
   add, or multiply, at the boundary bonds too; a number: each rank grows by one, or stays; a dense tensor: a dense array). The API pages
   show the cases as written. `t3m`'s docstring said that its result always has boundary ranks 1: that holds when a truncation is asked

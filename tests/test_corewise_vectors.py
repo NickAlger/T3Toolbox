@@ -601,5 +601,41 @@ class TestGroupsWithUnequalTuckerRanks(unittest.TestCase):
                     f()
 
 
+class TestTheUniformClassesParseTheirParts(unittest.TestCase):
+    """A uniform corewise vector whose parts do not fit together is refused when it is made, by name; one whose masks
+    carry more of the stack than the point's is the same vector."""
+
+    def setUp(self):
+        np.random.seed(0)
+        self.x = ut3.UniformTuckerTensorTrain.randn((5, 6, 7), np.array([[2, 3], [3, 2], [2, 2]]),
+                                                    np.array([[1, 1], [2, 3], [2, 1], [1, 1]]), stack_shape=(2,))
+        self.v = t3m.COREWISE.randn(self.x, (4,))
+
+    def test_a_misfit_is_refused(self):
+        x, (dB, dG) = self.x, self.v.coordinates
+        make = cv.UT3CorewiseTangent
+        for name, parts, refusal in (
+                ('dB of another width', ((dB[..., :-1], dG), x.shape, x.masks), (ValueError, 'N is padded to 6')),
+                ('dG of another width', ((dB, dG[..., :-1, :]), x.shape, x.masks), (ValueError, 'padded width of n')),
+                ('a stack that does not end in the masks\'', ((dB[:, :, :1], dG[:, :, :1]), x.shape, x.masks),
+                 (ValueError, 'disagree on C')),
+                ('one mode size short', ((dB, dG), x.shape[:-1], x.masks), (ValueError, 'disagree on d')),
+                ('masks as a tuple', ((dB, dG), x.shape, x.masks.data), (TypeError, 'masks must be a UT3Masks')),
+                ('lists of slices', ((list(dB), list(dG)), x.shape, x.masks), (TypeError, 'must be one array')),
+                ('one supercore', ((dB,), x.shape, x.masks), (TypeError, 'coordinates'))):
+            with self.subTest(name), self.assertRaisesRegex(*refusal):
+                make(*parts)
+        with self.assertRaisesRegex(TypeError, 'x must be a UniformTuckerTensorTrain'):
+            make.zeros(t3.TuckerTensorTrain.randn((5, 6, 7), (2, 3, 2), (1, 2, 2, 1)))
+
+    def test_masks_over_more_of_the_stack(self):
+        stacked = cv.UT3CorewiseTangent.stack(self.v.unstack())            # its masks have the whole stack (4, 2)
+        self.assertEqual(stacked.masks.tucker_edge_mask.shape[1:-1], (4, 2))
+        np.testing.assert_array_equal((stacked + self.v).coordinates[0], 2 * self.v.coordinates[0])
+        np.testing.assert_array_equal(t3m.COREWISE.inner(self.v, stacked), self.v.coordinate_dot(self.v))
+        np.testing.assert_array_equal(t3m.COREWISE.retract(self.x, stacked).tucker_supercore,
+                                      t3m.COREWISE.retract(self.x, self.v).tucker_supercore)
+
+
 if __name__ == '__main__':
     unittest.main()

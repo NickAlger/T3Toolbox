@@ -49,8 +49,8 @@ out; the handoff as it stood just before is `dev/archive/handoff_2026-12-14_pre-
   be rerun against the redesigned interface before it counts as a check. **One commit on the branch does not
   import** (`61687421`: a notes commit swept in two staged file moves; the next commit completes it); the maintainer
   chose to leave it, so a bisect should skip it.
-- **The matcher arc is under way, on its own branch `matcher-arc`** (off `graded-messages` at `74f6bc35`), and **paused since
-  2026-12-16** (the maintainer needs his computer; everything is committed and pushed). **To pick it up, read
+- **The matcher arc is under way, on its own branch `matcher-arc`** (off `graded-messages` at `74f6bc35`), and **under way again since
+  2026-12-18**. **To pick it up, read
   `dev/validator/STATUS.md`.** In one paragraph: a signature states what its arguments and its return are in its annotations,
   Python's type with a `Spec` beside it for shapes, stacks and spaces, in one formal language (`docs/type_patterns.md`); `match_types`
   reads them, as the first statement of a function, checks the arguments and returns the sizes; the test suite checks the
@@ -61,10 +61,10 @@ out; the handoff as it stood just before is `dev/archive/handoff_2026-12-14_pre-
   | Part A: the language, the parser, the tests | built 2026-12-14/15 |
   | B1 to B4: `contract` exact; linear algebra; chains and T3s; frames and tangents, with their frontends | built, the last on 2026-12-16; check-in page `dev/validator/checkin4_2026-12-16.html` |
   | Types moved from comments into annotations (the maintainer's idea, adopted 2026-12-15) | done in every file of B1 to B4 |
-  | B5a: the uniform T3 functions and class | built |
-  | Returned objects say their structure (ranks that add, a tail squashed) | the language's part built; the frontend's signatures next (`RETURNS_BRIEF.md`) |
-  | B5b, B5c: uniform frames and tangents, with a second look at `LiftFactors` | briefed (`B5_BRIEF.md`) |
-  | B6 sampling, B7 optimization, B8 the engine's entry | planned (`PLAN.md`) |
+  | B5: the uniform layer, functions and classes; `LiftFactors` has one form in both layers | built, 2026-12-18 |
+  | Returned objects say their structure (ranks that add, a tail squashed); `+`, `-`, `*` by `typing.overload` cases | built, 2026-12-18; the test suite checks returns |
+  | B6 sampling | briefed (`B6_BRIEF.md`), under way |
+  | B7 optimization, B8 the engine's entry | planned (`PLAN.md`) |
 
   The maintainer's decisions, in his words, are in `dev/validator/workshop_2026-12-14/OUTCOMES.md`. When the last file is converted:
   remove what the docs say of the comment form (`docs/reading_signatures.md`, `signature_style.md`, `type_patterns.md`, the glossary,
@@ -215,9 +215,8 @@ the order as it stood before that, and still holds for everything else._
 
 ## Waiting on the maintainer
 
-- **The matcher arc:** whether a raw uniform object in a backend signature stays spelled out (about eleven lines each time) or gets one
-  small class with typed fields, used by name; whether a mask may be a concrete jax array outside `jit` (accepted today). Both are
-  wanted before B5b.
+- **The matcher arc:** whether `packing.form_of` returns `'uniform'` in place of `'packed'`; what else is open is at the top of
+  `dev/validator/STATUS.md`.
 - **GitHub.** The branch `graded-messages` is pushed (it is pushed after every slice now). Still to do, when you
   have looked:
 

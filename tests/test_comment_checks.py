@@ -570,6 +570,9 @@ class TestCallsOnAnnotations(unittest.TestCase):
             'by a message that names the class: the annotation names the shared base class, and the parser cannot '
             'say "the class of self"'
            for function in ('__add__', '__sub__', '_check_same_frame')},
+        't3toolbox.corewise_vectors:_UniformCorewiseCoordinates._check_same: the call is not the first statement':
+            'an operand of another class (a tensor, a covector beside a vector, a ragged vector) is refused first, by '
+            'a message that names the class',
         't3toolbox.uniform_tangent_vectors:_UniformCoordinatesAtFrame._check_same_frame: the call is not the first '
         'statement':
             'an operand of another class (a cotangent beside a tangent, a ragged tangent, a number) is refused first, '
@@ -590,16 +593,13 @@ class TestCallsOnAnnotations(unittest.TestCase):
                             '_CorewiseCoordinates.allclose', 'T3CorewiseTangent.coordinate_dot',
                             'T3CorewiseCotangent.pair')},
         **{'t3toolbox.manifold:%s: the call is not the first statement' % function:
-            'the uniform branch comes first and is not parsed: the uniform classes state no types yet (stage B5)'
-           for function in ('ManifoldGeometry.base_point', 'ManifoldGeometry.riesz', 'ManifoldGeometry.inner',
-                            'ManifoldGeometry.norm', 'ManifoldGeometry.retract', 'ManifoldGeometry.project_ambient',
-                            'ManifoldGeometry.transport', 'ManifoldGeometry.randn',
-                            'SharedManifoldGeometry.base_point', 'SharedManifoldGeometry.shared_frame_data',
-                            'SharedManifoldGeometry.riesz', 'SharedManifoldGeometry.retract',
-                            'SharedManifoldGeometry.project_ambient', 'SharedManifoldGeometry.transport',
-                            'SharedManifoldGeometry.randn', 'SharedManifoldGeometry.project_tied',
-                            'CorewiseGeometry.base_point', 'CorewiseGeometry.riesz', 'CorewiseGeometry.inner',
-                            'CorewiseGeometry.norm', 'CorewiseGeometry.retract', 'CorewiseGeometry.randn')},
+            'a call that mixes the layers (a ragged tangent at a uniform frame) is refused first, by a message that '
+            'says how to convert each argument'
+           for function in ('ManifoldGeometry.inner', 'ManifoldGeometry.retract', 'ManifoldGeometry.project_ambient',
+                            'ManifoldGeometry.transport', 'SharedManifoldGeometry.riesz',
+                            'SharedManifoldGeometry.retract', 'SharedManifoldGeometry.project_ambient',
+                            'SharedManifoldGeometry.transport', 'SharedManifoldGeometry.project_tied',
+                            'CorewiseGeometry.inner', 'CorewiseGeometry.retract')},
     }
 
     def test_the_records(self):
