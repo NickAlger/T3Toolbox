@@ -29,33 +29,35 @@ figcaption { color: #555; font-size: .9rem; }
 <main>
 
 <h1>What should the optimizers know about what they optimize?</h1>
-<p class="meta">For Nick. 2026-12-19. An investigation of T3Toolbox's optimization code, compared with
-<code>nicks-optimizers</code> (pulled today, 87 commits), with options. Sources: a read of both code bases and of
-<code>dev/OPEN_QUESTION_extension_surface.md</code>; nothing was changed.</p>
+<p class="meta">For Nick. 2026-12-19. An investigation of T3Toolbox's optimization code, with options. Sources: a read of the code and of
+<code>dev/OPEN_QUESTION_extension_surface.md</code>; nothing was changed. Revised the same day: the options are
+judged by what T3Toolbox's optimizers are for, and other libraries appear only as examples of points on the
+range.</p>
 
 <p class="ask"><strong>What I need from you:</strong> one direction (question 1 in the last table). Nothing in the
 matcher arc waits for it: the small question that started this (what the backend optimizers' signatures say about
 their point) has the same answer under every option but one.</p>
 
 <h2>Summary</h2>
-<p>On paper T3Toolbox's optimizers are at the same level as your own library: points on a manifold, vectors and
-covectors, and a geometry supplied from outside. In practice they are T3 fitters. The T3-specific features
+<p>On paper T3Toolbox's optimizers are blind at the level of a manifold: opaque points, vectors and covectors,
+and a geometry supplied from outside. In practice they are T3 fitters. The T3-specific features
 (the stopping reference at the zero tensor, starting from a lower rank, the exact Hessian's lift, the error tables)
 are all inside the optimizers, and they reach the T3 through optional members that the optimizer asks the geometry
 for. Nobody has ever run them on anything but a T3.</p>
-<p>The useful question turned out to be less "how much does the optimizer know" than
-<strong>"who directs the problem-specific steps"</strong>: the optimizer, by asking the geometry (today); a driver
-above a blind optimizer, which hands it plain values (your library's pattern); or an optimizer written for T3s.
-I think the second is the right direction, and that it can wait until after this arc.</p>
+<p>Two things are mixed in the present design and are worth separating. One is a <strong>discipline inside the
+code</strong>: the algorithms reach the T3 only through a geometry and the objective only through an oracle, so one
+optimizer serves both geometries, both layers and every objective. That has paid. The other is a <strong>promise to
+users</strong> that a geometry of their own can be plugged in. That is the part that costs, and nobody uses it.
+I would keep the first and drop the second (option B), after this arc.</p>
 
 <h2>The range of designs</h2>
 <table>
 <thead><tr><th></th><th>The optimizer is told</th><th>Problem-specific steps are directed by</th><th>Here today</th></tr></thead>
 <tbody>
 <tr><td><strong>Blind, flat</strong><br>scipy, optax</td><td>an array or a tree of arrays; a value and a gradient</td><td>the caller, outside</td><td>supported in the other direction: two examples drive the library's model with optax and with scipy's L-BFGS, through the corewise geometry</td></tr>
-<tr><td><strong>Blind, on a manifold</strong><br><code>nicks-optimizers</code></td><td>points, vectors and covectors it never opens; a record of vector-space functions; a metric; a retraction</td><td>the caller: a start point, a reference norm as a number, a callback</td><td>what the backend optimizers declare themselves to be</td></tr>
+<tr><td><strong>Blind, on a manifold</strong><br>general Riemannian optimizers; <code>nicks-optimizers</code> is one</td><td>points, vectors and covectors it never opens; a metric; a retraction</td><td>the caller: a start point, a reference norm as a number, a callback</td><td>what the backend optimizers declare themselves to be</td></tr>
 <tr><td><strong>Blind in code, aware by hooks</strong></td><td>the same, plus optional members the optimizer calls when a feature is asked for</td><td>the optimizer, through the geometry</td><td>what the backend optimizers are</td></tr>
-<tr><td><strong>Purpose-built</strong></td><td>that the point is a T3 and the objective a least-squares fit of sampling data</td><td>the optimizer itself</td><td>the display; the frontend</td></tr>
+<tr><td><strong>Purpose-built</strong><br>alternating least squares and its relatives in tensor-train codes</td><td>that the point is a T3 and the objective a least-squares fit of sampling data</td><td>the optimizer itself</td><td>the display; the frontend</td></tr>
 </tbody>
 </table>
 
@@ -95,72 +97,57 @@ through unread.</p>
 </tbody>
 </table>
 
-<h2>The same features in <code>nicks-optimizers</code></h2>
-<p>Your library is blind on a manifold and stays so. Its matrix completion example does what T3Toolbox's optimizers
-do inside: it starts from zero and fits ranks 1 to r in turn, adding a component of size zero each time. That logic
-is in the example. The optimizer sees a start point.</p>
-<table>
-<thead><tr><th>Need</th><th><code>nicks-optimizers</code></th><th>T3Toolbox</th></tr></thead>
-<tbody>
-<tr><td>Vector arithmetic</td><td>a <code>VectorSpace</code> record of functions; the optimizer never opens a vector</td><td>trees of arrays, through <code>corewise</code></td></tr>
-<tr><td>Covector to vector</td><td><code>metric_solve(x, w)</code></td><td><code>riesz(frame, coordinates, aux)</code></td></tr>
-<tr><td>Work shared at one point</td><td><code>point_data(x)</code>, once per iterate; <code>operators_at(x, data)</code></td><td><code>base_point</code>, <code>precompute</code>, the oracle's <code>held</code>, gathered in a <code>LocalModel</code></td></tr>
-<tr><td>A redundant (gauged) representation</td><td><code>project_covector(x, w)</code></td><td>the Riesz map is the projection</td></tr>
-<tr><td>Reference for the stopping test</td><td>a number, <code>gnorm0</code></td><td>the optimizer computes it, by asking the geometry for the zero tensor</td></tr>
-<tr><td>Starting from a lower rank</td><td>the caller builds <code>x0</code></td><td>the optimizer's keyword <code>padded_from</code>, through a geometry member</td></tr>
-<tr><td>Display</td><td>fixed generic columns; <code>callback(x, info)</code> for the rest</td><td>a display written for least-squares fits, which queries the oracle itself</td></tr>
-<tr><td>Gauss-Newton, then the full Hessian</td><td><code>hessian="switch"</code></td><td><code>hessian='switch'</code></td></tr>
-<tr><td>Compiling</td><td>a <code>Backend</code> record supplied by the caller; the library imports no framework</td><td>jax, built in</td></tr>
-<tr><td>Stochastic methods (SGD, Adam)</td><td>none</td><td><code>mc_sgd</code>, <code>adam</code>, with a draw</td></tr>
-</tbody>
-</table>
-<p>So the two are close enough that the difference is clear: in yours, what is specific to the problem crosses the
-seam as <strong>plain values</strong> (a point, a number, a callback). In T3Toolbox it crosses as <strong>questions
-the optimizer puts to the geometry</strong>, and each question is one more optional member.</p>
+<h2>One example of the blind design, for contrast</h2>
+<p>This is one point on the range, shown because it is the level the backend declares, and not as a model to
+follow. In <code>nicks-optimizers</code> what is specific to a problem crosses the seam as plain values: the caller
+builds the start point, passes the reference norm for the stopping test as a number, and adds its own output through
+a callback. Its matrix completion example raises the rank step by step outside the optimizer. In T3Toolbox the same
+three things (the padded start, the zero reference, the error tables) are done inside the optimizer, which asks the
+geometry or the oracle for what it needs. Neither is wrong. The first keeps the optimizer small and makes the caller
+do more; the second gives one call that does everything, and pays with members that only T3 geometries have.</p>
 
 <h2>Options</h2>
 <table>
 <thead><tr><th></th><th>What it means here</th><th>For</th><th>Against</th><th>Work</th></tr></thead>
 <tbody>
-<tr><td><strong>A. Leave it</strong></td><td>Blind in code, aware by hooks, as now.</td><td>No work. One optimizer serves both geometries on both layers.</td><td>The optional members and their cases stay. The declared generality is paid for and unused. Each new T3 feature adds a member.</td><td>none</td></tr>
-<tr><td><strong>B. Declare them T3 fitters; close the geometry</strong></td><td>The optimizers say they fit T3s. The geometry becomes an internal interface with its four implementations (manifold and corewise, each ragged and uniform) and no optional members. The objective stays open.</td><td>Matches use and your stated purpose. Signatures can be typed in full. Removes the absent-member cases.</td><td>Gives up custom geometries (no known user). Without the present discipline T3 code may creep into the algorithms: the import test would have to stay as a rule of the house.</td><td>small: remove the lookups by name and their tests; type the frames</td></tr>
-<tr class="lean"><td><strong>C. A blind optimizer under a T3 driver</strong></td><td>Split what is mixed today. The algorithms take a start point, a reference norm and a callback, and ask the geometry only for the ten generic members. A driver above them, which knows T3s and least squares, computes the zero reference, the padded start and the display.</td><td>The algorithms become what they claim to be, and the T3 features get a home where they can be written plainly. The protocol loses its T3 members. It is your own library's pattern, so the two could later be compared or joined.</td><td>A refactor of working, well-tested code. The compiled whole-loop path has to keep working across the split.</td><td>moderate: move the reference, the padded start and the display out of <code>newton_cg</code> and <code>gradient_descent</code>; perhaps 600 lines move</td></tr>
-<tr><td><strong>D. Use <code>nicks-optimizers</code> for Newton</strong></td><td>T3Toolbox supplies the problem pieces (space, retraction, <code>metric_solve</code>, <code>point_data</code>, <code>project_covector</code>, a jax backend) and keeps a T3 driver. Its own Newton-CG goes.</td><td>One home for the algorithms. T3Toolbox's optimizer code shrinks to what is about T3s.</td><td>A dependency for a core feature. Unknowns: uniform masks under a compiled backend, the cost of the generic vector space on small problems, reuse of sweeps across CG. SGD and Adam stay here anyway.</td><td>large, and uncertain until tried</td></tr>
-<tr><td><strong>E. Purpose-built</strong></td><td>Dissolve the geometry seam: a Newton-CG for T3 least squares.</td><td>Free use of every detail (for instance methods that update one core at a time, which no geometry-and-oracle protocol can express).</td><td>Two geometries, two layers and three kinds would multiply the code. Couples everything.</td><td>large</td></tr>
+<tr><td><strong>A. Leave it</strong></td><td>Blind in code, aware by hooks, with a geometry protocol open to users, as now.</td><td>No work. One optimizer serves both geometries on both layers.</td><td>The optional members and their cases stay. The declared generality is paid for and unused. Each new T3 feature adds a member. Signatures cannot say what a frame is.</td><td>none</td></tr>
+<tr class="lean"><td><strong>B. T3 fitters with an internal seam</strong></td><td>The optimizers say what they are: they fit T3s. The geometry stays as the interface between the algorithms and the T3 code, with its four implementations (manifold and corewise, each ragged and uniform), but it is no longer offered for users to implement. The objective stays open: any oracle, batch, regularizer, draw.</td><td>Matches use, and your statement of what the open surface is for. The members looked up by name, their messages and their tests go. Signatures can be typed in full. Where knowing the T3 helps (the display, a step size that leaves out padding, rank changes) the code may say so plainly.</td><td>Gives up user-written geometries (no known user). Without a rule, T3 code could creep into the algorithms: the import test stays as that rule.</td><td>small: remove the lookups by name and their tests; type the frames; reword the docs and the guide's line</td></tr>
+<tr><td><strong>C. Split the algorithms from a T3 driver</strong></td><td>B, and further: the algorithms take a start point, a reference norm and a callback, and use only the ten generic members. A driver above them computes the zero reference, the padded start and the display.</td><td>The algorithms could be tested on small problems with known answers, independent of any T3. The planned <code>fit(...)</code> (a ladder of ranks with validation) would have its home.</td><td>A refactor of working, well-tested code, with the compiled whole-loop path to keep. No present need asks for it: the split would be made for tidiness.</td><td>moderate: perhaps 600 lines move</td></tr>
+<tr><td><strong>D. Purpose-built</strong></td><td>Dissolve the geometry seam: a Newton-CG written for T3 least squares.</td><td>Free use of every detail, for instance methods that update one core at a time, which no geometry-and-oracle interface can express.</td><td>Two geometries, two layers and three kinds would multiply the code. It gives up what the seam has bought.</td><td>large</td></tr>
 </tbody>
 </table>
+<p>A method of another kind (one core at a time, or a rank-adaptive step) would not have to fit this interface under
+any option: it would be a function of its own beside these, as the docs already say of a Riemannian L-BFGS.</p>
 
 <h2>Perspectives</h2>
 <table>
 <thead><tr><th>View</th><th>What it suggests</th></tr></thead>
 <tbody>
-<tr><td><strong>A seam is not a promise.</strong> Keeping T3 code out of the algorithms is a discipline that has paid: one optimizer for the manifold and the corewise geometry, ragged and uniform, with or without shared factors. Offering users a pluggable geometry is a separate thing, and it is the part that costs and is unused.</td><td>Keep the seam whatever is chosen. Whether it is open to users is the real choice (B closes it; C makes it small enough to be honestly open).</td></tr>
-<tr><td><strong>The generic surface already exists, one level down.</strong> <code>fitting.local_model</code> gives a value, a gradient, Hessian products, the Riesz map and a retraction. That is what scipy, optax or your library need, and the docs already call the layer "a mid-level toolkit".</td><td>Users who want a blind optimizer have one road. The library's own optimizers need not also be that road.</td></tr>
-<tr><td><strong>Layers.</strong> The CG kernel, the line search and the trust-region logic need nothing but an inner product. The reference, the padded start and the display need the T3. Today one function holds both.</td><td>The question "what should the optimizer know" has two answers, one per layer (C).</td></tr>
-<tr><td><strong>Display and rank changes</strong> are the two things you named as helped by knowledge. Both are already purpose-built here, and both are what your matrix completion example keeps outside its optimizer.</td><td>They belong in a driver. A driver can know everything without the algorithm knowing anything.</td></tr>
-<tr><td><strong>Types.</strong> The type language can state a closed set of forms. It cannot state "whatever the geometry says".</td><td>Under B the optimizers' signatures can be complete. Under C the driver's can, and the algorithms' say "the geometry's point", in words.</td></tr>
+<tr><td><strong>A seam is not a promise.</strong> Keeping T3 code out of the algorithms is a discipline that has paid: one optimizer for the manifold and the corewise geometry, ragged and uniform, with or without shared factors. Offering users a pluggable geometry is a separate thing, and it is the part that costs and is unused.</td><td>Keep the seam whatever is chosen. Whether it is offered to users is the real choice.</td></tr>
+<tr><td><strong>The generic surface already exists, one level down.</strong> <code>fitting.local_model</code> gives a value, a gradient, Hessian products, the Riesz map and a retraction. That is what an outside optimizer needs (two examples use it with optax and scipy), and the docs already call the layer "a mid-level toolkit".</td><td>Users who want a blind optimizer have a road. The library's own optimizers need not also be that road.</td></tr>
+<tr><td><strong>Layers.</strong> The CG kernel, the line search and the trust-region logic need nothing but an inner product. The reference, the padded start and the display need the T3. Today one function holds both.</td><td>The question "what should the optimizer know" has two answers, one per layer. Whether the layers must be separate functions (C) or may share one (B) is a matter of need.</td></tr>
+<tr><td><strong>Display and rank changes</strong> are the two things you named as helped by knowledge. Both are already purpose-built here: the display knows least squares and the block structure, and rank changes are geometry members named after ranks.</td><td>The code already takes the benefit. What it lacks is the admission, so the benefit is taken through side doors (lookups by name, <code>getattr</code> on the batch).</td></tr>
+<tr><td><strong>Types.</strong> The type language can state a closed set of forms. It cannot state "whatever the geometry says".</td><td>Under B the optimizers' signatures can be complete: a point is T3 cores, a frame is one of the library's forms.</td></tr>
 </tbody>
 </table>
 
 <h2>What I would do</h2>
-<p><strong>C as the direction, after this arc.</strong> It keeps what the present design got right (the seam) and
-removes what you were uneasy about in August (generic machinery whose cases nobody wants), by moving the T3 steps
-up into a driver instead of reaching down for them through optional members. It also makes D a question that can be
-tried cheaply later: one example that runs <code>trust_region_newton</code> on a T3 fit through
-<code>local_model</code> would show whether the pieces fit, before anything is decided.</p>
-<p><strong>For the matcher arc now:</strong> keep the optimizers' signatures as built today (the point stated as T3
-cores). That is true of these functions as they are: <code>newton_cg</code> with <code>padded_from</code> and
-<code>'cone'</code> is a T3 driver in all but name. Under A and B it stays; under C the split would leave those types
-on the driver and words on the algorithms; only D or a strict reading of "blind" would take them out, about twenty
-signatures.</p>
+<p><strong>B, as a small piece of work after this arc.</strong> The optimizers exist to fit T3s, on the library's
+geometries, to an objective the user may supply. Saying so costs nothing that is used, removes the cases you were
+uneasy about in August (generic machinery whose cases nobody wants), and lets the code take the benefits of knowing
+its problem openly. The seam inside stays, because it is what lets one optimizer serve both geometries and both
+layers.</p>
+<p><strong>C only when something asks for it.</strong> The likeliest occasion is building <code>fit(...)</code>, the
+ladder of ranks. Until then the split would be a refactor without a need.</p>
+<p><strong>For the matcher arc now:</strong> keep the optimizers' signatures as built today, with the point stated
+as T3 cores. Under B that is simply right. Under A it is at least true of every call the library makes.</p>
 
 <h2>Decisions for you</h2>
 <table>
 <thead><tr><th>#</th><th>Question</th><th>What I would do</th><th>The alternatives</th><th>Cost to reverse</th></tr></thead>
 <tbody>
-<tr><td>1</td><td>Which direction for the optimizers: leave as is (A), declare them T3 fitters with a closed geometry (B), split a blind optimizer from a T3 driver (C), or move Newton to <code>nicks-optimizers</code> (D)?</td><td>C, as a piece of work of its own after the matcher arc, recorded in the open-question note. No change now.</td><td>B is the cheap half of C and could be done first. A costs nothing and keeps the unease. D is worth one trial example before any decision.</td><td>Nothing is built by choosing; the choice only sets what the note says is planned.</td></tr>
-<tr><td>2</td><td>Should the backend optimizers' signatures state the point as T3 cores for now?</td><td>Yes, as built (commit it with the rest of the optimizers' conversion).</td><td>Python types and words only, which is where C would later put the algorithms' signatures.</td><td>About twenty signatures either way.</td></tr>
-<tr><td>3</td><td>Do you want the trial of D (one example, T3Toolbox's local model under <code>trust_region_newton</code>) noted as a thing to do after the arc?</td><td>Yes, as a note. It is an afternoon, and it tests whether <code>local_model</code> is the right generic surface.</td><td>Leave it out.</td><td>none</td></tr>
+<tr><td>1</td><td>What are the optimizers: blind algorithms with a geometry protocol open to users (A, today), or T3 fitters whose geometry is an internal interface and whose objective is open (B)?</td><td>B, after the matcher arc, recorded in the open-question note. It would also reword the guide's line "an optimizer knows nothing of what is fitted" to say what the seam is for; that edit needs your word.</td><td>A: no work, the optional members stay. C or D if you see a need I have not.</td><td>Small. B removes lookups and messages; putting them back is the same size.</td></tr>
+<tr><td>2</td><td>Should the backend optimizers' signatures state the point as T3 cores now?</td><td>Yes, as built.</td><td>Python types and words only.</td><td>About twenty signatures either way.</td></tr>
 </tbody>
 </table>
 
