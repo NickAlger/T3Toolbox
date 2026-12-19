@@ -63,8 +63,9 @@ out; the handoff as it stood just before is `dev/archive/handoff_2026-12-14_pre-
   | Types moved from comments into annotations (the maintainer's idea, adopted 2026-12-15) | done in every file of B1 to B4 |
   | B5: the uniform layer, functions and classes; `LiftFactors` has one form in both layers | built, 2026-12-18 |
   | Returned objects say their structure (ranks that add, a tail squashed); `+`, `-`, `*` by `typing.overload` cases | built, 2026-12-18; the test suite checks returns |
-  | B6 sampling | briefed (`B6_BRIEF.md`), under way |
-  | B7 optimization, B8 the engine's entry | planned (`PLAN.md`) |
+  | B6 sampling | built, 2026-12-19 (the dense reference's conversion was in the working tree, its suite run under way: see `STATUS.md`) |
+  | B7 optimization | briefed (`B7_BRIEF.md`), next |
+  | B8 the engine's entry | planned (`PLAN.md`) |
 
   The maintainer's decisions, in his words, are in `dev/validator/workshop_2026-12-14/OUTCOMES.md`. When the last file is converted:
   remove what the docs say of the comment form (`docs/reading_signatures.md`, `signature_style.md`, `type_patterns.md`, the glossary,
@@ -218,8 +219,7 @@ the order as it stood before that, and still holds for everything else._
 
 ## Waiting on the maintainer
 
-- **The matcher arc:** whether `packing.form_of` returns `'uniform'` in place of `'packed'`; what else is open is at the top of
-  `dev/validator/STATUS.md`.
+- **The matcher arc:** nothing blocks; what was noted for later is at the top of `dev/validator/STATUS.md`.
 - **GitHub.** The branch `graded-messages` is pushed (it is pushed after every slice now). Still to do, when you
   have looked:
 

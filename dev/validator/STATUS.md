@@ -3,48 +3,53 @@
 _The orchestrator's page: read this first when picking the arc up. Keep it to a screen or two and edit it as
 stages land; it is not a log._
 
-## Under way again since 2026-12-18
+## Where the arc stands (2026-12-19, written before an intended compaction of the conversation)
 
-The maintainer is back; long test runs are free. In this order, each committed and pushed when its checks pass:
+**Done and pushed** (all on `matcher-arc`; each step had the whole suite in test mode, doctests, examples and `docs-check` green):
+Part A; B1 to B4 (the ragged layer); the types moved into annotations; B5 (the uniform layer; `LiftFactors` has one form); returned objects
+state their structure; `typing.overload` cases for `+`, `-`, `*`; B6a (`packing`, `jets`, `data_preparation`, `PackedVectors`; the parser's
+`first=`; nested lists of integers; `form_of` returns `'uniform'`); B6b (the typed sampling entries and the frontend's sampling methods); B6c's
+docs (fitting weights, the checking tools named); `MANIFOLD.transport` across padded widths.
 
-1. **Returned objects are done** (`RETURNS_BRIEF.md`; 2026-12-18), but for the uniform tangents and frames, which B5c takes. Test mode has
-   a third kind of finding, "returns not checkable". For the maintainer: `T3Frame.random_orthogonal_like` returns smaller ranks than
-   its docstring says when the given frame's ranks are not minimal; `__add__`, `__sub__`, `__mul__` say their ranks in a comment only,
-   since the result depends on what `other` is (idea put to him: `typing.overload` stubs, one per case). For B7: five keys on test
-   mode's list are `optimizers.py`'s `Point` alias, false of a result with other ranks.
-2. **B5b's first part is done** (2026-12-18): `ufv_masking`, `ufv_conversions`, `ufv_operations`, the uniform functions of `sharing.py`, and
-   **`LiftFactors` has one form in both layers** (`d` bond factors, the last an identity; told to the maintainer with its three corner cases: the
-   sign of a zero, a non-finite entry spreading along its row at an open wide leg, the last slot promoted like the others). `SharedFrameData`
-   keeps `layout`. `uniform_padded_frames.py` is done too (the backend of the uniform layer is complete but for `utv_operations`). Left: **B5c**. For him: a parse of a uniform object with masks costs about 15
-   microseconds, which is 20% of the eager uniform metric at small sizes and nothing under `jit`; a `Spec` on the array fields of `LiftFactors` and
-   `SharedFrameData` was not tried. (`B5_BRIEF.md`, its last section on `LiftFactors` and `SharedFrameData` included; "Uniform objects, from B5a" in
-   `ANNOTATED_DESIGN.md`). **Uniform objects stay spelled out in the backend** (his answer, 2026-12-18: "This is helpful to me").
-3. **The overload cases are done** (`OVERLOADS_BRIEF.md`; 2026-12-18): `+`, `-`, `*` state their ranks by case, test mode picks the case a call
-   fits, the docs page shows the cases as written. `match_types` does not read overloads (it would need Python 3.11). Put to the maintainer:
-   `t3m` closes its operands' boundary legs with ones whenever a truncation is asked for, and not otherwise.
-   **B5 is done** (2026-12-18): the uniform layer states and parses its types, the complete gate green and the how-do-I pages checked. The
-   pass-over rule (`_classes_passed_over`, `_passed_over`) has no class left to apply to and can go (parser, a docs bullet, a test class, test
-   mode): a small piece of its own, with the decision that a `Union` of a class that states its types and a dataclass that states none is
-   refused when the signature is read. For the maintainer: seven corewise signatures write `other` out because `UT3CorewiseTangent.stack`
-   returns masks with the whole stack, not the point's `C`; `MANIFOLD.transport` on the uniform layer fails with a numpy error when the new frame is
-   padded to another `N` (it did before).
-4. **B6** (`B6_BRIEF.md`, three parts). **B6a is done** (2026-12-19): `packing.py`, `PackedVectors`, `jets.py`, `data_preparation.py`. With it: the
-   parser's `first=` (arguments read first, so that a checker blames its data and not its reference); nested lists of integers read as numpy
-   does under the tag `int` (indexes parse; ten keys left test mode's list); `form_of` returns `'uniform'` (his decision); and
-   `MANIFOLD.transport` / `project_ambient` work across padded mode widths (his word: fix it now). **B6b is done** (2026-12-19): the typed entries and the frontend's sampling methods parse under their own names;
-   test mode's list fell from 312 to 216 keys. For the maintainer: a Python list of numbers as the `c` of an ambient transpose, and a nested list as
-   `dense_entries`' tensor, are refused (they were converted); the two apply-derivative examples' tables changed at the higher levels (the corrected
-   residual agrees to 5e-16; the stopping rule amplifies it). For B8: `sampling_variables._require_layout` has no caller left; the engine's own
-   refusals now fire only for direct calls and the oracles; `probing._notes` duplicates their fix sentences. **B6c is under way** (the dense
-   reference's comments, the docs). The ratchet's count for `fitting.py` is 22 until B7
-   converts it. Then **B7**, **B8** (`PLAN.md`), each with a brief.
+**In the working tree, not committed: the dense reference in the annotated form** (the maintainer chose (a), 2026-12-19: "allow Spec in the
+reference and use annotations there"). `t3toolbox/backend/reference/sampling_definitions.py` is `b6c_reference_annotations.patch` applied;
+`tests/test_sampling_definitions.py` has the guard widened (exactly `from ...type_patterns import Spec`, used in annotations only; six new roads
+tested). Checked so far: `TestStructure` passes, columns straight, Python 3.9 imports. **A whole-suite run in test mode was started** at 10:38 on
+2026-12-19: logs `/media/nick/Expansion/t3toolbox_work/gateR2` (`results.tsv`; `DONE` when finished), records
+`/media/nick/Expansion/t3toolbox_work/tmR2`. When it has passed: `PYTHONPATH=$PWD <python> tools/signature_comments.py check-findings <tmR2>`
+(expect about 195 keys of the reference no longer occurring, no new finding), then `write-findings <tmR2>` and `write-baseline`, rerun
+`tests/test_signature_comment_ratchet.py` and `test_comment_checks.py`, add a CHANGELOG line, commit ("The dense reference states its types in
+annotations"), push; then delete `b6c_reference_annotations.patch` and mark `B6C_REFERENCE.md` as decided and applied.
 
-**What is decided without him**: software decisions, layout, names of private things, how the parser unpacks nested objects.
-**What is left as it is and listed for him**: a change to the mathematics, to a public interface or convention beyond those he
-has settled; an input accepted today whose meaning is unclear (class (iii)); anything a permission check refuses. A slice
-goes around such a point and continues.
+**Next, in order:**
+1. **B7** (`B7_BRIEF.md`, two parts: B7a geometry, fitting, regularization and `t3toolbox/fitting.py`; B7b the optimizers). One implementer
+   each (Opus), committed before the next. Arguments that are `Any` by design stay.
+2. **B8**: the engine's entry (`sampling_variables.py`, `sampling_steps.py`); no brief yet (`PLAN.md` section 7). Notes for it:
+   `sampling_variables._require_layout` has no caller; the engine's refusals fire only for direct calls and the oracles; `probing._notes`
+   duplicates their fix sentences; the uniform boundary vector's real leg size is checked only by the engine; one finding,
+   `sampling_variables: block_weight and given disagree on the number of axes of F`, shows in chunked test-mode runs only.
+3. **Closing the arc**: remove the pass-over rule (`_classes_passed_over` in the parser, `_passed_over` in test mode; no class is left for it;
+   a `Union` of a class that states its types and a dataclass that states none is then refused when read); remove what the docs say of the
+   comment form (`reading_signatures.md`, `signature_style.md`, `type_patterns.md`, the glossary, the last lines of the guide's section) and
+   sweep for stale guidance; the column checker's false alarm on a remark after `]:`; `docs/fitting_and_optimization.md` sections 2.1 and 3 and
+   `entries_apply_probe.md` section 4 are stale beyond the weights; the report for the maintainer (briefing skill, html).
 
-The rest of this page is the record up to there; where it says that something waits for him, the above replaces it.
+**How the work is run**: one implementer agent at a time in the working tree, briefed by a page in this folder; a watchdog
+(`/media/nick/Expansion/t3toolbox_work/watch.sh TRANSCRIPT`); when it reports, read the diff, run the whole gate in test mode
+(`T3TOOLBOX_TYPE_TEST_MODE=FOLDER tools/run_gate.sh --detach -n 4 -l LOGDIR suite doctest-modules doctest-pages examples docs-check`), then
+`check-findings`, `write-findings`, commit, push. Scratch on the external drive (exFAT: never a worktree or commit there). At the end of a stage
+also the full docs build and `docs/howdoi/check_howdoi.py` page by page. Agents are told: checks in the foreground in pieces under two minutes,
+no `pgrep -f` loops, no `git stash`, no commit, a permission refusal is reported and not worked around.
+
+**Open with the maintainer**: nothing blocks. Noted for later by his word: the stacks of a corewise vector (`dev/simplification/README.md`);
+`t3m` closing its legs when truncating (`dev/graded_boundary_messages/README.md`); "packed" against "uniform" as words (`dev/HANDOFF.md`, what is
+next, item 7); the API surface audit. Told to him and not objected to: a list of numbers as the `c` of an ambient transpose is refused; uniform
+eager `+` costs 50 microseconds; `stack_frame` fails on leaves with stacked frames (`dev/howdoi/LIBRARY_FINDINGS.md`).
+His standing words: uniform objects are spelled out in the backend; masks are numpy arrays outside `jit` too; bitwise equality with earlier
+results is not required of numerical code; the parse stays in `+` and `-`; a signature is a table where it can be one (`CLAUDE.md`, "Types in
+signatures").
+
+The rest of this page is the record up to 2026-12-15; where it says that something waits for him or is next, the above replaces it.
 
 ## State (2026-12-15)
 

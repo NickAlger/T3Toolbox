@@ -574,3 +574,9 @@ will pause."** (2026-12-16; done.)
   one `stack`, which stacks the masks too).
 - **The stacks of a corewise vector: "Note it for later."** His model (the point carries `C`, the perturbations `K+C`), where the present form
   came from, and a sketch are in `dev/simplification/README.md`, "The stacks of a corewise vector". The seven written-out signatures stay.
+
+## 2026-12-19
+
+- **The dense reference: option (a).** "Go with option (a) to allow Spec in the reference and use annotations there." The guard allows exactly
+  `Spec`, in annotations only.
+- He asked for an intended compaction of the conversation at 94% of its window; `STATUS.md` was rewritten for it.
