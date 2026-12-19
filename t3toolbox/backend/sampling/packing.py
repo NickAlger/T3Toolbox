@@ -11,7 +11,7 @@ read from it):
 
 - **ragged**, a tuple or a list of ``d`` arrays, mode ``i``'s of its own width ``N_i``: the form of the ragged layer
   (``TuckerTensorTrain``, the ``t3_*`` and ``tv_*`` functions);
-- **packed**, one array whose first axis is the mode, every mode padded with zeros to one width ``N >= max(N_i)``:
+- **uniform**, one packed array whose first axis is the mode, every mode padded with zeros to one width ``N >= max(N_i)``:
   the form of the uniform layer (``UniformTuckerTensorTrain``, the ``ut3_*`` and ``utv_*`` functions), where ``N`` is
   the width of the supercores.
 
@@ -19,11 +19,11 @@ The tuple of the mode sizes ``(N_0, ..., N_(d-1))`` has two names here, for the 
 in the checkers (the shape of the tensor the object is for, as ``x.shape``) and ``mode_sizes`` in
 :py:func:`unpack_vectors` (the widths a packed object was packed from). They are the same tuple.
 
-The forms, ragged and packed:
+The forms, ragged and uniform:
 
-- the input jets ``ww``: ``len=d``, ``elm_shape=F_in_i+W+(Ni,)``; packed ``(d,)+F_in+W+(N,)``;
-- the entries index: ``len=d``, ``elm_shape=W``, integer; packed ``(d,)+W``;
-- a probe object of the type of ``z``: ``len=d``, ``elm_shape=F+W+[K]+C+(Ni,)``; packed ``(d,)+F+W+[K]+C+(N,)``.
+- the input jets ``ww``: ``len=d``, ``elm_shape=F_in_i+W+(Ni,)``; uniform ``(d,)+F_in+W+(N,)``;
+- the entries index: ``len=d``, ``elm_shape=W``, integer; uniform ``(d,)+W``;
+- a probe object of the type of ``z``: ``len=d``, ``elm_shape=F+W+[K]+C+(Ni,)``; uniform ``(d,)+F+W+[K]+C+(N,)``.
 
 Only the mode edge is padded. Input jets whose jet sizes differ by mode are brought to the largest, ``F_in``, by
 writing zero coefficients: the packed jet is the same polynomial. Apply's and entries' objects of the type of ``z``,
@@ -58,8 +58,9 @@ limitation of packing, not of the rule.
 **Errors**, the rule of the sampling layer: a wrong container is a ``TypeError`` (a packed array where the ragged
 form is due, or the reverse; a tuple or a list, or any other object, where one array is due, a number excepted, which
 is a 0-d array; integers, such as the mode sizes, that are not a sequence of integers); a wrong count, shape, size or
-dtype is a ``ValueError``. The structural arguments are read by :py:func:`~t3toolbox.backend.base.type_patterns.match_types`
-from the types the signatures state, and its refusals name the function and the argument.
+dtype is a ``ValueError``. The structural arguments are read by
+:py:func:`~t3toolbox.backend.base.type_patterns.match_types` from the types the signatures state, and its refusals
+name the function and the argument.
 The checkers are checkers, not guarantees: no backend function calls them but
 :py:meth:`~t3toolbox.backend.optimization.fitting.LeastSquaresBatch.check`, itself a checker. Shapes are static, so they also run
 under ``jax.jit``.
@@ -81,7 +82,7 @@ Check, pack, sample. A tensor of mode sizes ``(4, 5, 6)``, its uniform twin padd
 >>> packing.check_probe_data(y, ww, ())
 >>> ww_packed, y_packed = packing.pack_vectors(ww), packing.pack_vectors(y)
 >>> print(packing.form_of(ww), packing.form_of(ww_packed), ww_packed.shape)
-ragged packed (3, 7, 6)
+ragged uniform (3, 7, 6)
 >>> z = packing.unpack_vectors(ut3_probe(ux.data, ww_packed), x.shape)    # sample packed, unpack the output
 >>> print([zi.shape for zi in z], all(bool(np.allclose(a, b)) for a, b in zip(z, x.probe(ww))))
 [(7, 4), (7, 5), (7, 6)] True
@@ -127,9 +128,9 @@ __all__ = [
 
 def form_of(
         value: Union[Sequence[NDArray], NDArray],  # a per-mode object: only its container is read
-) -> Literal['ragged', 'packed']:  # anything else raises a TypeError
-    """The form of a per-mode object, read from its container alone: ``'ragged'`` for a tuple or a list, ``'packed'``
-    for a numpy or jax array (of any rank: a 0-d array is packed, and fails the structural checks that follow);
+) -> Literal['ragged', 'uniform']:  # anything else raises a TypeError
+    """The form of a per-mode object, read from its container alone: ``'ragged'`` for a tuple or a list, ``'uniform'``
+    for a numpy or jax array (of any rank: a 0-d array is uniform, and fails the structural checks that follow);
     anything else (a generator, a Python or numpy scalar, ``None``, any other object) raises a ``TypeError``.
     Nothing but the container is read: not the length of a sequence, not the members, not the shape of an array.
     It runs under ``jax.jit`` (a traced array is an array).
@@ -137,9 +138,9 @@ def form_of(
     >>> import numpy as np
     >>> from t3toolbox.backend.sampling.packing import form_of
     >>> print(form_of([np.ones(4), np.ones(5)]), form_of((np.ones(4),)), form_of(np.zeros((2, 5))))
-    ragged ragged packed
+    ragged ragged uniform
     >>> print(form_of(np.zeros(())))                                  # the container decides, whatever the rank
-    packed
+    uniform
     >>> form_of(w for w in [np.ones(4)])                             # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
         ...
@@ -148,28 +149,28 @@ def form_of(
     form = _form(value)
     if form is None:
         raise TypeError('form_of: a per-mode object is a tuple or a list of d arrays (ragged) or one array whose first '
-                        'axis is the mode (packed); got a %s' % type(value).__name__)
+                        'axis is the mode (uniform); got a %s' % type(value).__name__)
     return form
 
 
 def _form(
         value: Any,  # any object
-) -> Optional[str]:  # 'ragged' | 'packed' | None (neither form)
-    '''The one reading of "the container is the form": a tuple or a list is ragged, a numpy or jax array packed,
+) -> Optional[str]:  # 'ragged' | 'uniform' | None (neither form)
+    '''The one reading of "the container is the form": a tuple or a list is ragged, a numpy or jax array uniform,
     anything else neither. The callers raise their own messages.'''
     if isinstance(value, (tuple, list)):
         return 'ragged'
     if is_ndarray(value):
-        return 'packed'
+        return 'uniform'
     return None
 
 
 def _given(
         value: Any,  # what a caller was given where a form is due
-) -> str:  # how its message ends: 'one array (packed)', 'a tuple (ragged)', 'a dict'
+) -> str:  # how its message ends: 'one array (uniform)', 'a tuple (ragged)', 'a dict'
     form = _form(value)
-    if form == 'packed':
-        return 'one array (packed)'
+    if form == 'uniform':
+        return 'one array (uniform)'
     return 'a %s%s' % (type(value).__name__, ' (ragged)' if form == 'ragged' else '')
 
 
@@ -237,7 +238,7 @@ def _ragged_note(
     :py:func:`unpack_vectors`, the frontend's ``PackedVectors`` its ``.unpack()``.'''
     if type(value).__name__ == 'PackedVectors':
         return 'A PackedVectors is packed: its .unpack() is the ragged form.'
-    if _form(value) == 'packed':
+    if _form(value) == 'uniform':
         return ('One array is the packed form, which has lost the widths N_i: for one packed array use '
                 'packing.unpack_vectors(packed, mode_sizes).')
     return None
@@ -251,10 +252,6 @@ def _packed_note(
     if _form(value) == 'ragged':
         return 'A tuple or a list is the ragged form already.'
     return None
-
-
-def _notes(**values: Any) -> dict:          # argument -> its value as given: the notes of those given packed
-    return {name: note for name, note in ((name, _ragged_note(v)) for name, v in values.items()) if note}
 
 
 def _packed_notes(**values: Any) -> dict:   # argument -> its value as given: the notes of those given ragged
@@ -313,7 +310,9 @@ def pack_vectors(
         ...
     ValueError: pack_vectors: N = 4 is below the width of vectors[1], 5 ...
     """
-    s = match_types(pack_vectors, locals(), given={'F': _jet_axes(len_P, 'pack_vectors')})
+    s = match_types(pack_vectors, locals(), given={'F': _jet_axes(len_P, 'pack_vectors')},
+                    notes={'vectors': 'The first len_P axes of each array are jet axes, whose sizes may differ by mode; '
+                                      'the other axes but the edge agree across the modes.'})
     if s['d'] == 0:
         raise ValueError('pack_vectors: vectors has no mode (an empty %s)' % type(vectors).__name__)
     widths = s['N']
@@ -414,8 +413,9 @@ def _require_index_members(
 
 
 def pack_index(
-        index: Sequence[Union[NDArray, int, Sequence]],  # index^d, int, len=d, elm_shape=W; a member may also be an
-                                                         #   integer or a nested list of integers
+        index: Annotated[
+            Sequence[Union[NDArray, int, Sequence]], Spec(space='index^d', tags='int', len='d', elm_shape='W')
+        ],  # a member an integer array, an integer or a nested list of integers
 ) -> Annotated[NDArray, Spec(space='index^d', tags='int', len='d', elm_shape='W')]:
     """Pack an entries index: its ``d`` integer arrays stacked on a new first axis, ``(d,) + W``. The ragged index is
     numpy's own multi-index, the form :py:func:`numpy.nonzero` returns and ``dense[tuple(index)]`` reads; a member may
@@ -437,13 +437,10 @@ def pack_index(
     >>> print(packed.shape, all(bool(np.array_equal(a, b)) for a, b in zip(unpack_index(packed), index)))
     (3, 2) True
     """
-    name = 'pack_index: '
-    if _form(index) != 'ragged':
-        raise TypeError('pack_index: index is the ragged form, a tuple or a list of d integer arrays; got %s'
-                        % _given(index))
-    if len(index) == 0:
+    s = match_types(pack_index, locals(), notes=_index_notes(index))
+    if s['d'] == 0:
         raise ValueError('pack_index: index has no mode (an empty %s)' % type(index).__name__)
-    members = _require_index_members(index, name)
+    members = tuple(_index_member(member, 'pack_index: index[%d]' % i) for i, member in enumerate(index))
     xnp, _, _ = get_backend(False, tree_contains_jax(members))
     return xnp.stack(members)
 
@@ -473,32 +470,11 @@ def unpack_index(
 ########    The checkers of the ragged form    ##################
 #################################################################
 
-_INDEX = 'index^d, int, len=d, elm_shape=W'          # an index read as arrays: what the checkers parse it as
-
-
 def _box(
         order:  Tuple[int, ...],  # the jet shape, as given
         who:    str,              # the function, for the message
 ) -> Tuple[int, ...]:  # F = tuple(n+1 for n in order): the given of a parse
     return tuple(n + 1 for n in contractions._read_order(order, who))
-
-
-def _index_arrays(
-        index:  Any,        # an index as given
-        who:    str,        # the function, for the messages
-        after:  str = '',   # the end of a refusal of a member: what to run first
-) -> Tuple[NDArray, ...]:  # index^d, int, len=d, elm_shape=W: the members as arrays
-    '''An index read as numpy reads a multi-index, for a parse: a tuple or a list of ``d >= 1`` members, each an integer
-    array, an integer or a nested list of integers, of one shape ``W`` (:py:func:`_require_index_members`), returned as
-    arrays. A ``TypeError`` for another container, naming ``tuple(index)``; the members' ``ValueError`` ends with
-    ``after``.'''
-    if _form(index) != 'ragged':
-        raise TypeError("%s: index is a tuple or a list of d integer arrays, one per mode, each of shape W (numpy's "
-                        'multi-index); for one array of shape (d,)+W, pass tuple(index); got %s' % (who, _given(index)))
-    try:
-        return _require_index_members(index, who + ': ')
-    except ValueError as error:
-        raise ValueError(str(error) + after) from None
 
 
 def _require_jet_slots(
@@ -531,10 +507,21 @@ def _one_pattern_of_ones(
                              'np.broadcast_to' % (who, what, names, names, patterns[0], i, pattern))
 
 
-_CHECK_SAMPLE = ('The data are checked against a good sample: check it first, with check_vectors; if it passes, the '
-                 'fault is in the data.')
-_CHECK_INDEX = '; the data are checked against a good index: check it first, with check_index'
-_INDEX_FIRST = 'The data are checked against a good index: if check_index passes on it, the fault is in the data.'
+_JETS = ('The first len(order) axes of each array are its jet axes, then W, then the mode: all modes share one W (is '
+         'the jet shape right?).')
+_CHECK_SAMPLE = 'The data are checked against a good sample: check it first, with check_vectors. ' + _JETS
+_INDEX_RULE = ("An index is numpy's multi-index: d integer arrays (or nested lists of integers) of one shape W, "
+               'exactly (they are not broadcast).')
+_CHECK_INDEX = 'The data are checked against a good index: check it first, with check_index. ' + _INDEX_RULE
+
+
+def _index_notes(
+        index:  Any,                 # an index as given
+        rule:   str = _INDEX_RULE,   # the note for anything but one array
+) -> dict:                           # the note of the index's refusals
+    if _form(index) == 'uniform' or type(index).__name__ == 'PackedVectors':
+        return {'index': 'For one array of shape (d,)+W, pass tuple(index).'}
+    return {'index': rule}
 _STACK = 'stack_shape is C, the stack of base points of the model the data are for: () for an unstacked model.'
 _Y_RULE = ('y has the shape of z there, but that each axis of C may be 1 (data shared by the models of a stack); it '
            'never has the stack of directions K.')
@@ -585,12 +572,14 @@ def check_vectors(
     ValueError: check_vectors: shape and vectors[2] disagree on N[2].
         shape       has the value (4, 5, 6)  so N[2] = 6   [value=(N[0],...,N[d-1])]
         vectors[2]  has shape (7, 9)         so N[2] = 9   [len=d, elm_shape=F_in[i]+W+(N[i],)]
+        The first len(order) axes of each array are its jet axes, then W, then the mode: all modes share one W (is the jet shape right?).
 
     The trap: the line, checked with its jet shape forgotten, passes, its jet axis read as a sample axis:
 
     >>> check_vectors(affine_jet(ww, pp), (), shape)                  # passes: W read as (2, 7)
     """
-    s = match_types(check_vectors, locals(), given={'F': _box(order, 'check_vectors')}, notes=_notes(vectors=vectors))
+    s = match_types(check_vectors, locals(), given={'F': _box(order, 'check_vectors')},
+                    notes={'vectors': _ragged_note(vectors) or _JETS})
     if s['d'] == 0:
         raise ValueError('check_vectors: shape has no mode (an empty %s): a tensor has d >= 1 modes, '
                          '(N_0, ..., N_(d-1))' % type(shape).__name__)
@@ -598,10 +587,10 @@ def check_vectors(
 
 
 def check_index(
-        index:  Sequence[Union[NDArray, int, Sequence]],                   # index^d, int, len=d, elm_shape=W; a
-                                                                           #   member may also be an integer or a
-                                                                           #   nested list of integers
-        shape:  Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+        index: Annotated[
+            Sequence[Union[NDArray, int, Sequence]], Spec(space='index^d', tags='int', len='d', elm_shape='W')
+        ],  # a member an integer array, an integer or a nested list of integers
+        shape: Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
 ) -> None:
     """Check the sample of entries, the index, in its ragged form: a tuple or a list of ``d = len(shape)`` integer
     arrays (numpy's multi-index), all of one shape ``W`` exactly (they are not broadcast). A member may be an array, a
@@ -620,15 +609,12 @@ def check_index(
     >>> check_index(np.array([[9], [4], [7]]), (10, 10, 10))         # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
         ...
-    TypeError: index must be a tuple or a list of 3 integer arrays, one per mode, ... pass tuple(index) ...
+    TypeError: check_index: index must be a tuple or a list (one member per mode); got one array of shape (3, 1) ...
     """
-    s = match_types(check_index, locals())
-    if _form(index) != 'ragged':
-        raise TypeError('index must be a tuple or a list of %d integer arrays, one per mode, each of shape W (numpy\'s '
-                        'multi-index); for one array of shape (d,)+W, pass tuple(index); got %s' % (s['d'], _given(index)))
-    if len(index) != s['d']:
-        raise ValueError('index must have one integer array per mode: expected %d, got %d' % (s['d'], len(index)))
-    _require_index_members(index, '')
+    s = match_types(check_index, locals(), notes=_index_notes(index))
+    if s['d'] == 0:
+        raise ValueError('check_index: shape has no mode (an empty %s): a tensor has d >= 1 modes'
+                         % type(shape).__name__)
 
 
 def check_probe_data(
@@ -675,6 +661,7 @@ def check_probe_data(
     ValueError: check_probe_data: y[0] and given disagree on F. ...
     """
     s = match_types(check_probe_data, locals(), given={'F': _box(order, 'check_probe_data')},
+                    first=('sample', 'stack_shape'),     # the references first: a conflict blames the data
                     notes={'y': _ragged_note(y) or _Y_RULE, 'sample': _ragged_note(sample) or _CHECK_SAMPLE,
                            'stack_shape': _STACK})
     _require_data_sample(s, 'check_probe_data')
@@ -736,6 +723,7 @@ def check_apply_data(
     ValueError: check_apply_data: y and sample[0] disagree on W. ...
     """
     s = match_types(check_apply_data, locals(), given={'F': _box(order, 'check_apply_data')},
+                    first=('sample', 'stack_shape'),     # the references first: a conflict blames the data
                     notes={'y': _Y_RULE, 'sample': _ragged_note(sample) or _CHECK_SAMPLE, 'stack_shape': _STACK})
     _require_data_sample(s, 'check_apply_data')
     _require_member(y, 'y', 'check_apply_data')
@@ -744,9 +732,10 @@ def check_apply_data(
 def check_entries_data(
         y: Annotated[Union[NDArray, float], Spec(name='y', space='Y*', shape='W+~C')],  # a number is a 0-d array
 
-        index:        Sequence[Union[NDArray, int, Sequence]],         # index^d, int, len=d, elm_shape=W; a member may
-                                                                       #   also be an integer or a nested list of integers
-        stack_shape:  Annotated[Sequence[int], Spec(value='C')] = (),  # the model's stack of base points
+        index: Annotated[
+            Sequence[Union[NDArray, int, Sequence]], Spec(space='index^d', tags='int', len='d', elm_shape='W')
+        ],  # a member an integer array, an integer or a nested list of integers
+        stack_shape: Annotated[Sequence[int], Spec(value='C')] = (),  # the model's stack of base points
 ) -> None:
     """Check entries data ``y`` against an index, in its ragged form, and the model's stack: one array of the shape of
     ``z``, ``W + C``, with ``W`` read off the index (check it first, :py:func:`check_index`). Exactly that shape, but
@@ -768,8 +757,10 @@ def check_entries_data(
     >>> check_entries_data(np.zeros((24, 1)), index, stack_shape=(5,))     # shared by the 5 models of a stack
     >>> check_entries_data(np.float64(0.5), [1, 2, 3])               # one grid point, W = (): z is a number
     """
-    match_types(check_entries_data, locals(), notes={'y': _Y_RULE, 'index': _INDEX_FIRST, 'stack_shape': _STACK},
-                index=(_index_arrays(index, 'check_entries_data', _CHECK_INDEX), _INDEX))
+    s = match_types(check_entries_data, locals(), first=('index', 'stack_shape'),
+                    notes={'y': _Y_RULE, 'stack_shape': _STACK, **_index_notes(index, _CHECK_INDEX)})
+    if s['d'] == 0:
+        raise ValueError('check_entries_data: the index has no mode; ' + _CHECK_INDEX)
     _require_member(y, 'y', 'check_entries_data')
 
 
@@ -803,6 +794,7 @@ def check_probe_full_weight(
     ValueError: check_probe_full_weight: full_weight[0] and sample[0] disagree on N[0]. ...
     """
     s = match_types(check_probe_full_weight, locals(), given={'F': _box(order, 'check_probe_full_weight')},
+                    first=('sample', 'stack_shape'),     # the references first: a conflict blames the data
                     notes={'full_weight': _ragged_note(full_weight) or _WEIGHT_RULE,
                            'sample': _ragged_note(sample) or _CHECK_SAMPLE, 'stack_shape': _STACK})
     _require_data_sample(s, 'check_probe_full_weight')
@@ -831,6 +823,7 @@ def check_apply_full_weight(
     >>> check_apply_full_weight(np.ones((7, 2)), ww, (), stack_shape=(2,))    # one per sample and model
     """
     s = match_types(check_apply_full_weight, locals(), given={'F': _box(order, 'check_apply_full_weight')},
+                    first=('sample', 'stack_shape'),     # the references first: a conflict blames the data
                     notes={'full_weight': _WEIGHT_RULE, 'sample': _ragged_note(sample) or _CHECK_SAMPLE,
                            'stack_shape': _STACK})
     _require_data_sample(s, 'check_apply_full_weight')
@@ -838,11 +831,11 @@ def check_apply_full_weight(
 
 
 def check_entries_full_weight(
-        full_weight:  Annotated[Union[NDArray, float], Spec(shape='~W+~C')],  # a number is a 0-d array
-        index:        Sequence[Union[NDArray, int, Sequence]],                # index^d, int, len=d, elm_shape=W; a
-                                                                              #   member may also be an integer or a
-                                                                              #   nested list of integers
-        stack_shape:  Annotated[Sequence[int], Spec(value='C')] = (),         # the model's stack of base points
+        full_weight: Annotated[Union[NDArray, float], Spec(shape='~W+~C')],  # a number is a 0-d array
+        index: Annotated[
+            Sequence[Union[NDArray, int, Sequence]], Spec(space='index^d', tags='int', len='d', elm_shape='W')
+        ],  # a member an integer array, an integer or a nested list of integers
+        stack_shape: Annotated[Sequence[int], Spec(value='C')] = (),  # the model's stack of base points
 ) -> None:
     """Check an entries full weight against an index, in its ragged form, and the model's stack: one array of the
     shape of ``z``, ``W + C``, but that each ``W`` and each ``C`` axis may be 1; the rank exact. ``W`` is read off the
@@ -857,9 +850,10 @@ def check_entries_full_weight(
         ...
     ValueError: check_entries_full_weight: full_weight has shape (): 0 axes, where its pattern needs 1 ...
     """
-    match_types(check_entries_full_weight, locals(),
-                notes={'full_weight': _WEIGHT_RULE, 'index': _INDEX_FIRST, 'stack_shape': _STACK},
-                index=(_index_arrays(index, 'check_entries_full_weight', _CHECK_INDEX), _INDEX))
+    s = match_types(check_entries_full_weight, locals(), first=('index', 'stack_shape'),
+                    notes={'full_weight': _WEIGHT_RULE, 'stack_shape': _STACK, **_index_notes(index, _CHECK_INDEX)})
+    if s['d'] == 0:
+        raise ValueError('check_entries_full_weight: the index has no mode; ' + _CHECK_INDEX)
     _require_member(full_weight, 'full_weight', 'check_entries_full_weight')
 
 

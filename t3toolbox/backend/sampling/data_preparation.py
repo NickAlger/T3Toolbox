@@ -93,16 +93,15 @@ A tensor fitted to ``line3`` and ``y3`` lives in the rescaled mode coordinates; 
 gives it back in the original ones (its docstring has the example).
 """
 import numbers
-import typing as typ
+from typing import Annotated, Any, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
-import t3toolbox.backend.base.contractions as contractions
 import t3toolbox.backend.sampling.packing as packing
-from t3toolbox.backend.sampling.jets import _lowest_precision_dtype, _read_jet_axes, _require_one_array
-from t3toolbox.backend.sampling.jets import _is_packed_vectors, _require_probe_data, _require_ragged
-from t3toolbox.backend.sampling.jets import _require_same_count, _require_sample_members
+import t3toolbox.backend.sampling.jets as jets
+from t3toolbox.backend.sampling.jets import _lowest_precision_dtype
 from t3toolbox.backend.base.common import *
+from t3toolbox.backend.base.type_patterns import Spec, match_types
 
 __all__ = [
     'probe_data_block_norms',
@@ -120,11 +119,11 @@ __all__ = [
 
 
 def _scaled(
-        array_Xo:  typ.Any,             # shape=X+(Ni,)
-        scale_o:   typ.Any,             # shape=(Ni,)
-        xnp,                            # numpy or jax.numpy, chosen once over all the inputs of the call
-        divide:    bool = False,        # True: divided by the scale; False: multiplied
-) -> NDArray:                           # shape=X+(Ni,), the last axis scaled entry by entry
+        array_Xo:  Any,           # shape=X+(Ni,)
+        scale_o:   Any,           # shape=(Ni,)
+        xnp,                      # numpy or jax.numpy, chosen once over all the inputs of the call
+        divide:    bool = False,  # True: divided by the scale; False: multiplied
+) -> NDArray:  # shape=X+(Ni,), the last axis scaled entry by entry
     '''The last axis of an array multiplied (or divided) by one scale per mode coordinate, in the lower floating
     precision of the two.'''
     dtype = _lowest_precision_dtype(xnp, array_Xo, scale_o)
@@ -133,8 +132,8 @@ def _scaled(
 
 
 def _block_norms_F(
-        y_FX:   typ.Any,                # shape=F+X
-        m:      int,                    # the number of jet axes
+        y_FX:  Any,  # shape=F+X
+        m:     int,  # the number of jet axes
         xnp,
 ) -> NDArray:                           # shape=F: the norm of each slot of the jet axes
     y_FX = xnp.asarray(y_FX)
@@ -143,9 +142,9 @@ def _block_norms_F(
 
 
 def probe_data_block_norms(
-        order:  typ.Tuple[int, ...],       # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
-        y:      typ.Sequence[NDArray],     # Y*, the data: len=d, elm_shape=F+X+(Ni,)
-) -> NDArray:                              # ℝ per block, shape=(d,)+F: the norm of each mode at each slot
+        order:  Tuple[int, ...],                                                                   # the jet shape
+        y:      Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+X+(N[i],)')],  # the data
+) -> Annotated[NDArray, Spec(shape='(d,)+F')]:  # the norm of each mode at each slot, a real number per block
     """The norm of each block of probe data: one block per mode and slot of the box ``F``, so the result has the
     shape ``(d,) + F`` of a probe block weight.
 
@@ -200,16 +199,18 @@ def probe_data_block_norms(
     >>> print(prep.probe_data_block_norms((), [y_i[0] for y_i in y]).shape)     # no jets: (d,)
     (2,)
     """
-    order = contractions._read_order(order, 'probe_data_block_norms')
-    _require_probe_data(y, tuple(n + 1 for n in order), 'probe_data_block_norms', 'y')
+    s = match_types(probe_data_block_norms, locals(), given={'F': packing._box(order, 'probe_data_block_norms')},
+                    notes=jets._ragged_notes(y=y))
+    jets._require_modes(s['d'], 'probe_data_block_norms', 'y')
+    order = tuple(n - 1 for n in s['F'])
     xnp, _, _ = get_backend(False, tree_contains_jax(y))                    # once, over all the inputs
     return xnp.stack([_block_norms_F(y_FXo, len(order), xnp) for y_FXo in y])
 
 
 def apply_data_block_norms(
-        order:  typ.Tuple[int, ...],       # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
-        y:      NDArray,                   # Y*, the data: shape=F+X
-) -> NDArray:                              # ℝ per block, shape=F: the norm of each slot
+        order:  Tuple[int, ...],                                                  # the jet shape
+        y:      Annotated[Union[NDArray, float], Spec(space='Y*', shape='F+X')],  # the data
+) -> Annotated[NDArray, Spec(shape='F')]:  # the norm of each slot, a real number per block
     """The norm of each block of apply data: one block per slot of the box ``F``, so the result has the shape ``F`` of
     an apply block weight.
 
@@ -253,16 +254,16 @@ def apply_data_block_norms(
     >>> print(prep.apply_data_block_norms((1, 2), np.ones((2, 3, 4))).shape)    # two jet variables: F
     (2, 3)
     """
-    order = contractions._read_order(order, 'apply_data_block_norms')
-    _require_one_array(y, 'apply', 'apply_data_block_norms', 'y')
-    _read_jet_axes(y, tuple(n + 1 for n in order), 0, 0, 'apply_data_block_norms', 'y')
+    s = match_types(apply_data_block_norms, locals(), given={'F': packing._box(order, 'apply_data_block_norms')},
+                    notes=jets._one_array_notes('apply_data_block_norms', y=y))
+    order = tuple(n - 1 for n in s['F'])
     xnp, _, _ = get_backend(False, tree_contains_jax(y))                    # once, over all the inputs
     return _block_norms_F(y, len(order), xnp)
 
 
 def entries_data_block_norms(
-        y:  NDArray,                       # Y*, the data: shape=W+C
-) -> NDArray:                              # ℝ, shape=(): the norm of all the data, the entries kind's one block
+        y: Annotated[Union[NDArray, float], Spec(space='Y*', shape='X')],  # the data
+) -> Annotated[NDArray, Spec(space='ℝ', shape='()')]:  # the norm of all the data, the entries kind's one block
     """The norm of the entries kind's one block, all of its data: a 0-dimensional array, the shape ``()`` of an
     entries block weight.
 
@@ -299,15 +300,15 @@ def entries_data_block_norms(
     >>> print(type(norm).__name__, norm.shape, float(norm))
     ndarray () 5.0
     """
-    _require_one_array(y, 'entries', 'entries_data_block_norms', 'y')
+    match_types(entries_data_block_norms, locals(), notes=jets._one_array_notes('entries_data_block_norms', y=y))
     xnp, _, _ = get_backend(False, tree_contains_jax(y))                    # once, over all the inputs
     return _block_norms_F(y, 0, xnp)
 
 
 def equalizing_weight(
-        block_norms:  NDArray,             # ℝ per block, from a <kind>_data_block_norms: probe (d,)+F; apply F;
-                                           #   entries ()
-        floor:        float = 1e-6,        # relative to the largest block
+        block_norms:  NDArray,       # ℝ per block, from a <kind>_data_block_norms: probe (d,)+F; apply F;
+                                     #   entries ()
+        floor:        float = 1e-6,  # relative to the largest block
 ) -> NDArray:                              # same shape: 1 / max(x, floor * max(x))
     """The equalizing weight: the filtered inverse of the block norms, ``1 / max(x, floor * max(x))``.
 
@@ -364,9 +365,9 @@ def equalizing_weight(
 
 
 def _slot_factors(
-        lengths:  typ.Sequence[typ.Any],    # len=m: one length per jet variable (numbers or 0-d arrays, maybe traced)
-        sizes:    typ.Tuple[int, ...],      # the jet sizes of the array to scale, len=m
-        dtype:    typ.Any,
+        lengths:  Sequence[Any],    # len=m: one length per jet variable (numbers or 0-d arrays, maybe traced)
+        sizes:    Tuple[int, ...],  # the jet sizes of the array to scale, len=m
+        dtype:    Any,
         xnp,
 ) -> NDArray:                               # shape=sizes: slot k holds length_1**k_1 ... length_m**k_m
     m = len(sizes)
@@ -378,8 +379,8 @@ def _slot_factors(
 
 
 def _scale_jet(
-        jet_PX:   typ.Any,                  # shape=P+X: m leading jet axes of sizes of its own
-        lengths:  typ.Sequence[typ.Any],    # len=m
+        jet_PX:   Any,            # shape=P+X: m leading jet axes of sizes of its own
+        lengths:  Sequence[Any],  # len=m
         xnp,
 ) -> NDArray:                               # shape=P+X: slot k multiplied by length_1**k_1 ... length_m**k_m
     jet_PX = xnp.asarray(jet_PX)
@@ -389,10 +390,10 @@ def _scale_jet(
 
 
 def _read_lengths(
-        length:  typ.Union[numbers.Real, NDArray, typ.Sequence[typ.Union[numbers.Real, NDArray]]],   # as given
-        m:       int,                      # the number of jet variables, at least 1
-        name:    str,                      # the public function, for the message
-) -> typ.List[typ.Union[numbers.Real, NDArray]]:     # len=m: one length per jet variable
+        length:  Union[numbers.Real, NDArray, Sequence[Union[numbers.Real, NDArray]]],  # as given
+        m:       int,                                                                   # jet variables, at least 1
+        name:    str,                                                                   # the function, for the message
+) -> List[Union[numbers.Real, NDArray]]:     # len=m: one length per jet variable
     '''``length`` read as one length per jet variable: one number (or a 0-d array) for every variable, or ``m`` of
     them. A ``ValueError`` otherwise.'''
     if np.ndim(length) == 0:
@@ -403,28 +404,18 @@ def _read_lengths(
                      % (name, m, np.shape(length)))
 
 
-def _read_direction_order(
-        order:  typ.Tuple[int, ...],       # the jet shape, as given
-        name:   str,                       # the public function, for the messages
-) -> typ.Tuple[int, ...]:                  # the jet shape, read: at least one jet variable
-    order = contractions._read_order(order, name)
-    if len(order) == 0:
-        raise ValueError('%s needs a jet shape with at least one jet variable: with no jets a sample has no '
-                         'direction' % name)
-    return order
-
-
 def probe_rescale_direction(
-        order:   typ.Tuple[int, ...],      # the jet shape (n_1, ..., n_m), at least one jet variable
-        sample:  typ.Sequence[NDArray],    # the input jets ww: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
-        y:       typ.Sequence[NDArray],    # Y*, the data: len=d, elm_shape=F+X+(Ni,)
-        length:  typ.Union[numbers.Real, NDArray, typ.Sequence[typ.Union[numbers.Real, NDArray]]],
-                                           # a number or a 0-d array, or one per jet variable (len=m): slot k of the
-                                           #   input jets and of y times length_1**k_1 ... length_m**k_m (loss-only)
-) -> typ.Tuple[
-        typ.Tuple[NDArray, ...],           # the sample: P_in_i⊗V_i, the input jets rescaled, len=d
-        typ.Tuple[NDArray, ...],           # y: Y*, len=d, the shapes of y, rescaled the same way
-]:
+        order: Tuple[int, ...],  # the jet shape; F = tuple(n+1 for n in order)
+
+        sample:  Annotated[Sequence[NDArray], Spec(space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')],  # input jets
+        y:       Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+X+(N[i],)')],           # the data
+
+        length: Union[float, NDArray, Sequence[Union[float, NDArray]]],  # shape=() | len=m: one number, or one per jet
+                                                                         #   variable; slot k times length**k (loss-only)
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='sample', space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')],
+    Annotated[Tuple[NDArray, ...], Spec(name='y',      space='Y*',    len='d', elm_shape='F+X+(N[i],)')],
+]:  # rescaled
     """Rescale the jet variables of a probe sample by a length, and the data with them. Changes the loss only.
 
     A jet is the Taylor expansion of the output in the jet variables ``s_1 ... s_m``. A new variable
@@ -500,11 +491,15 @@ def probe_rescale_direction(
     >>> print(all(same))                                            # the data of the same tensor
     True
     """
+    s = match_types(probe_rescale_direction, locals(), given={'F': packing._box(order, 'probe_rescale_direction')},
+                    first=('sample',),     # the reference first: a conflict blames the data
+                    notes={**jets._ragged_notes(sample=sample), **jets._ragged_notes(y=y)})
     name = 'probe_rescale_direction'
-    order = _read_direction_order(order, name)
-    _require_ragged(sample, name, 'sample')
-    _require_sample_members(sample, name)
-    _require_probe_data(y, tuple(n + 1 for n in order), name, 'y')
+    jets._require_modes(s['d'], name, 'sample')
+    order = tuple(n - 1 for n in s['F'])
+    if not order:
+        raise ValueError('%s needs a jet shape with at least one jet variable: with no jets a sample has no '
+                         'direction' % name)
     lengths = _read_lengths(length, len(order), name)
     xnp, _, _ = get_backend(False, tree_contains_jax((sample, y, length)))  # once, over all the inputs
     return (tuple(_scale_jet(w_PWo, lengths, xnp) for w_PWo in sample),
@@ -512,16 +507,17 @@ def probe_rescale_direction(
 
 
 def apply_rescale_direction(
-        order:   typ.Tuple[int, ...],      # the jet shape (n_1, ..., n_m), at least one jet variable
-        sample:  typ.Sequence[NDArray],    # the input jets ww: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
-        y:       NDArray,                  # Y*, the data: shape=F+X
-        length:  typ.Union[numbers.Real, NDArray, typ.Sequence[typ.Union[numbers.Real, NDArray]]],
-                                           # a number or a 0-d array, or one per jet variable (len=m): slot k of the
-                                           #   input jets and of y times length_1**k_1 ... length_m**k_m (loss-only)
-) -> typ.Tuple[
-        typ.Tuple[NDArray, ...],           # the sample: P_in_i⊗V_i, the input jets rescaled, len=d
-        NDArray,                           # y: Y*, the shape of y, rescaled the same way
-]:
+        order: Tuple[int, ...],  # the jet shape; F = tuple(n+1 for n in order)
+
+        sample:  Annotated[Sequence[NDArray], Spec(space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')],  # input jets
+        y:       Annotated[Union[NDArray, float], Spec(space='Y*', shape='F+X')],                            # the data
+
+        length: Union[float, NDArray, Sequence[Union[float, NDArray]]],  # shape=() | len=m: one number, or one per jet
+                                                                         #   variable; slot k times length**k (loss-only)
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='sample', space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')],
+    Annotated[NDArray, Spec(name='y', space='Y*', shape='F+X')],
+]:  # rescaled
     """Rescale the jet variables of an apply sample by a length, and the data with them. Changes the loss only.
 
     As :py:func:`probe_rescale_direction`, for the apply kind: the data are one array, one number per sample at each
@@ -594,27 +590,31 @@ def apply_rescale_direction(
     >>> print(bool(np.allclose(y2, apply.dense_apply(T, plane2, (1, 2)))))    # the data of the same tensor
     True
     """
+    s = match_types(apply_rescale_direction, locals(), given={'F': packing._box(order, 'apply_rescale_direction')},
+                    first=('sample',),     # the reference first: a conflict blames the data
+                    notes={**jets._ragged_notes(sample=sample), **jets._one_array_notes('apply_rescale_direction', y=y)})
     name = 'apply_rescale_direction'
-    order = _read_direction_order(order, name)
-    _require_ragged(sample, name, 'sample')
-    _require_sample_members(sample, name)
-    _require_one_array(y, 'apply', name, 'y')
-    _read_jet_axes(y, tuple(n + 1 for n in order), 0, 0, name, 'y')
+    jets._require_modes(s['d'], name, 'sample')
+    order = tuple(n - 1 for n in s['F'])
+    if not order:
+        raise ValueError('%s needs a jet shape with at least one jet variable: with no jets a sample has no '
+                         'direction' % name)
     lengths = _read_lengths(length, len(order), name)
     xnp, _, _ = get_backend(False, tree_contains_jax((sample, y, length)))  # once, over all the inputs
     return tuple(_scale_jet(w_PWo, lengths, xnp) for w_PWo in sample), _scale_jet(y, lengths, xnp)
 
 
 def probe_rescale_modes(
-        order:   typ.Tuple[int, ...],      # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
-        sample:  typ.Sequence[NDArray],    # the input jets ww: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
-        y:       typ.Sequence[NDArray],    # Y*, the data: len=d, elm_shape=F+X+(Ni,)
-        scales:  typ.Sequence[NDArray],    # len=d, elm_shape=(Ni,): coordinate j of mode i times scales[i][j]
-) -> typ.Tuple[
-        typ.Tuple[NDArray, ...],           # the sample: P_in_i⊗V_i, every slot of every input jet times its mode's
-                                           #   scales
-        typ.Tuple[NDArray, ...],           # y: Y*, mode i's data divided by scales[i]
-]:
+        order: Tuple[int, ...],  # the jet shape; F = tuple(n+1 for n in order)
+
+        sample:  Annotated[Sequence[NDArray], Spec(space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')],  # input jets
+        y:       Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+X+(N[i],)')],           # the data
+
+        scales: Annotated[Sequence[NDArray], Spec(len='d', elm_shape='(S[i],)')],  # (N[i],), unchecked: (1,) broadcasts
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='sample', space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')],
+    Annotated[Tuple[NDArray, ...], Spec(name='y',      space='Y*',    len='d', elm_shape='F+X+(N[i],)')],
+]:  # the inputs times scales, the data divided by them
     """Rescale the mode coordinates of a probe sample: the inputs times ``scales``, the data divided by them.
 
     Coordinate ``j`` of mode ``i`` of every slot of every input jet is multiplied by ``scales[i][j]`` (the map is
@@ -701,28 +701,27 @@ def probe_rescale_modes(
     >>> print(bool(np.allclose(x_back[0][1], x[0][1])))
     True
     """
+    s = match_types(probe_rescale_modes, locals(), given={'F': packing._box(order, 'probe_rescale_modes')},
+                    first=('sample',),     # the reference first: a conflict blames the data
+                    notes={**jets._ragged_notes(sample=sample, scales=scales), **jets._ragged_notes(y=y)})
     name = 'probe_rescale_modes'
-    order = contractions._read_order(order, name)
-    _require_ragged(sample, name, 'sample')
-    _require_sample_members(sample, name)
-    _require_probe_data(y, tuple(n + 1 for n in order), name, 'y')
-    _require_ragged(scales, name, 'scales')
-    _require_same_count(name, (('sample', sample), ('y', y), ('scales', scales)))   # paired mode by mode
+    jets._require_modes(s['d'], name, 'sample')
     xnp, _, _ = get_backend(False, tree_contains_jax((sample, y, scales)))  # once, over all the inputs
     return (tuple(_scaled(w_PWo, s_o, xnp) for w_PWo, s_o in zip(sample, scales)),
             tuple(_scaled(y_FXo, s_o, xnp, divide=True) for y_FXo, s_o in zip(y, scales)))
 
 
 def apply_rescale_modes(
-        order:   typ.Tuple[int, ...],      # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
-        sample:  typ.Sequence[NDArray],    # the input jets ww: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
-        y:       NDArray,                  # Y*, the data: shape=F+X
-        scales:  typ.Sequence[NDArray],    # len=d, elm_shape=(Ni,): coordinate j of mode i times scales[i][j]
-) -> typ.Tuple[
-        typ.Tuple[NDArray, ...],           # the sample: P_in_i⊗V_i, every slot of every input jet times its mode's
-                                           #   scales
-        NDArray,                           # y: Y*, as given (the same object): a number per sample does not change
-]:
+        order: Tuple[int, ...],  # the jet shape; F = tuple(n+1 for n in order)
+
+        sample:  Annotated[Sequence[NDArray], Spec(space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')],  # input jets
+        y:       Annotated[Union[NDArray, float], Spec(space='Y*', shape='F+X')],                            # the data
+
+        scales: Annotated[Sequence[NDArray], Spec(len='d', elm_shape='(S[i],)')],  # (N[i],), unchecked: (1,) broadcasts
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='sample', space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')],
+    Annotated[NDArray, Spec(name='y', space='Y*', shape='F+X')],
+]:  # the inputs times scales; y as given (the same object)
     """Rescale the mode coordinates of an apply sample: the inputs times ``scales``; the data do not change.
 
     As :py:func:`probe_rescale_modes`, for the apply kind: the inputs are rescaled in the same way, and the
@@ -788,28 +787,27 @@ def apply_rescale_modes(
     >>> print(bool(np.allclose(apply.dense_apply(t3_conversions.t3_to_dense(x2), ww2), y)))
     True
     """
+    s = match_types(apply_rescale_modes, locals(), given={'F': packing._box(order, 'apply_rescale_modes')},
+                    first=('sample',),     # the reference first: a conflict blames the data
+                    notes={**jets._ragged_notes(sample=sample, scales=scales),
+                           **jets._one_array_notes('apply_rescale_modes', y=y)})
     name = 'apply_rescale_modes'
-    order = contractions._read_order(order, name)
-    _require_ragged(sample, name, 'sample')
-    _require_sample_members(sample, name)
-    _require_one_array(y, 'apply', name, 'y')
-    _read_jet_axes(y, tuple(n + 1 for n in order), 0, 0, name, 'y')
-    _require_ragged(scales, name, 'scales')
-    _require_same_count(name, (('sample', sample), ('scales', scales)))        # paired mode by mode
+    jets._require_modes(s['d'], name, 'sample')
     xnp, _, _ = get_backend(False, tree_contains_jax((sample, y, scales)))  # once, over all the inputs
     return tuple(_scaled(w_PWo, s_o, xnp) for w_PWo, s_o in zip(sample, scales)), y
 
 
 def t3_unscale_modes(
-        x:       typ.Tuple[
-                     typ.Sequence[NDArray],     # tucker_cores, len=d, elm_shape=C+(ni,Ni)
-                     typ.Sequence[NDArray],     # tt_cores,     len=d, elm_shape=C+(ri,ni,r(i+1))
-                 ],                             # fitted in rescaled mode coordinates
-        scales:  typ.Sequence[NDArray],         # len=d, elm_shape=(Ni,): as given to <kind>_rescale_modes
-) -> typ.Tuple[
-        typ.Tuple[NDArray, ...],                # tucker_cores, same shapes: column j of core i times scales[i][j]
-        typ.Tuple[NDArray, ...],                # tt_cores, as given
-]:
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],  # fitted in rescaled mode coordinates
+        scales: Annotated[Sequence[NDArray], Spec(len='d', elm_shape='(S[i],)')],  # as given to <kind>_rescale_modes:
+                                                                                   #   (N[i],), unchecked (1,) broadcasts
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+]:  # column j of Tucker core i times scales[i][j]; the TT cores as given
     """A Tucker tensor train fitted in rescaled mode coordinates, in the original mode coordinates.
 
     The inverse of :py:func:`probe_rescale_modes` (or :py:func:`apply_rescale_modes`) on the fitted
@@ -879,31 +877,40 @@ def t3_unscale_modes(
     >>> print([B.shape for B in x[0]] == [B.shape for B in x_fitted[0]])    # the ranks stay
     True
     """
-    if packing._form(x[0]) != 'ragged':                 # the layer, in the words of ut3_unscale_modes' mirror
-        raise TypeError("t3_unscale_modes is the ragged layer's function: x is a TuckerTensorTrain's .data "
-                        '(tuples of cores); got a uniform one (supercores); for a uniform tensor call '
-                        'ut3_unscale_modes')
-    _require_ragged(scales, 't3_unscale_modes', 'scales')
+    match_types(t3_unscale_modes, locals(), notes={**jets._ragged_notes(scales=scales), **_layer_note(x, 2, (
+        "t3_unscale_modes is the ragged layer's function: x is a TuckerTensorTrain's .data (tuples of cores); for a "
+        "uniform tensor's .data call ut3_unscale_modes."))})
     tucker_cores, tt_cores = x
-    _require_same_count('t3_unscale_modes', (('x[0] (the Tucker cores)', tucker_cores), ('scales', scales)))
     xnp, _, _ = get_backend(False, tree_contains_jax((tucker_cores, scales)))   # once, over the arrays that meet
     return tuple(_scaled(B_Cio, s_o, xnp) for B_Cio, s_o in zip(tucker_cores, scales)), tuple(tt_cores)
 
 
 def ut3_unscale_modes(
-        x:       typ.Tuple[
-                     NDArray,                           # tucker_supercore, shape=(d,)+C+(n,N)
-                     NDArray,                           # tt_supercore,     shape=(d,)+C+(r,n,r)
-                     typ.Tuple[int, ...],               # shape, len=d: the mode sizes Ni
-                     typ.Tuple[NDArray, NDArray],       # (tucker_edge_mask, tt_edge_mask), host bool
-                 ],                                     # fitted in rescaled mode coordinates
-        scales:  NDArray,                               # packed, shape=(d,N): one scale per mode coordinate
-) -> typ.Tuple[
-        NDArray,                                        # tucker_supercore, shape=(d,)+C+(n,N): the last axis scaled
-        NDArray,                                        # tt_supercore: its real slots as given
-        typ.Tuple[int, ...],                            # shape, as given
-        typ.Tuple[NDArray, NDArray],                    # masks, as given
-]:
+        x: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            Annotated[Sequence[int], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],  # fitted in rescaled mode coordinates
+        scales: Annotated[NDArray, Spec(len='d', elm_shape='(N[i],)')],  # packed to the supercores' N
+) -> Tuple[
+    Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
+    Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+    Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+        ],
+        Spec(name='masks')
+    ],
+]:  # the Tucker supercore's last axis scaled; the rest as given
     """A uniform Tucker tensor train fitted in rescaled mode coordinates, in the original mode coordinates.
 
     The uniform twin of :py:func:`t3_unscale_modes`: the last axis of the Tucker supercore is multiplied by
@@ -972,36 +979,17 @@ def ut3_unscale_modes(
     >>> print(bool(np.allclose(dense, t3_conversions.t3_to_dense(x_original))))
     True
     """
-    if packing._form(x[0]) != 'packed':                 # the layer, in the words of the sampling twins'
-        raise TypeError("ut3_unscale_modes is the uniform layer's function: x is a UniformTuckerTensorTrain's "
-                        '.data (supercores); got a ragged one (tuples of cores); for a ragged tensor call '
-                        't3_unscale_modes')
+    s = match_types(ut3_unscale_modes, locals(),
+                    notes={'scales': packing._packed_note(scales) if jets._is_packed_vectors(scales) else
+                                     "One scale per mode coordinate, packed to the supercores' N: pack them with "
+                                     'packing.pack_vectors(scales, N=N).',
+                           **_layer_note(x, 4, "ut3_unscale_modes is the uniform layer's function: x is a "
+                                               "UniformTuckerTensorTrain's .data (supercores); for a ragged tensor's "
+                                               '.data call t3_unscale_modes.')})
     tucker_supercore, tt_supercore, shape, masks = x
-    # The parts of x against the shapes its Tucker supercore gives, before anything is selected.
-    B_shape, G_shape = tuple(np.shape(tucker_supercore)), tuple(np.shape(tt_supercore))
-    if len(B_shape) < 3:
-        raise ValueError('ut3_unscale_modes: x[0] (the Tucker supercore) has shape %s; (d,)+C+(n,N), at least '
-                         '3 axes, is expected' % (B_shape,))
-    if packing._form(tt_supercore) != 'packed':
-        raise TypeError('ut3_unscale_modes: x[1] (the TT supercore) is one array, (d,)+C+(r,n,r); got %s'
-                        % packing._given(tt_supercore))
-    d, C, n, r = B_shape[0], B_shape[1:-2], B_shape[-2], (G_shape[-1] if G_shape else 0)
-    for part, got, due, expected in (
-            ('x[1] (the TT supercore)', G_shape, '(d,)+C+(r,n,r)', (d,) + C + (r, n, r)),
-            ('x[2] (the mode sizes)', tuple(np.shape(shape)), '(d,)', (d,)),
-            ('x[3][0] (the Tucker edge mask)', tuple(np.shape(masks[0])), '(d,)+C+(n,)', (d,) + C + (n,)),
-            ('x[3][1] (the TT edge mask)', tuple(np.shape(masks[1])), '(d+1,)+C+(r,)', (d + 1,) + C + (r,))):
-        if got != expected:
-            raise ValueError("ut3_unscale_modes: %s has shape %s; %s = %s is expected (d, C and n read off the "
-                             "Tucker supercore x[0], of shape %s; r off the TT supercore's last axis)"
-                             % (part, got, due, expected, B_shape))
     xnp, _, _ = get_backend(True, tree_contains_jax((tucker_supercore, scales)))
-    d, N = tucker_supercore.shape[0], tucker_supercore.shape[-1]
-    if packing._form(scales) != 'packed':               # one array, (d, N): its widths are not checked once packed
-        raise TypeError('ut3_unscale_modes: scales is one packed array, (d, N) = %s, one scale per mode coordinate%s'
-                        % ((d, N), packing._packed_refusal_end(scales, 'pack it with packing.pack_vectors(scales, N=%d)'
-                                                               % N)))
-    if tuple(np.shape(scales)) != (d, N):
+    d, N = s['d'], s.pads['x']['N']
+    if s.pads['scales']['N'] != N:
         raise ValueError('ut3_unscale_modes: scales has shape %s; one scale per mode coordinate, packed: (d, N) = %s'
                          % (tuple(np.shape(scales)), (d, N)))
     down, left = (np.asarray(mask, dtype=bool) for mask in masks)       # host: (d,)+C+(n,), (d+1,)+C+(r,)
@@ -1016,9 +1004,17 @@ def ut3_unscale_modes(
     return xnp.asarray(tucker_supercore, dtype=dtype) * scales_dCnN, tt_supercore, shape, masks
 
 
+def _layer_note(
+        x:      Any,  # a tensor's .data, as given
+        parts:  int,  # how many parts this layer's .data has: ragged 2, uniform 4
+        note:   str,  # the way out
+) -> dict:            # {'x': note} where x has the other layer's number of parts, else {}
+    return {'x': note} if isinstance(x, tuple) and len(x) in (2, 4) and len(x) != parts else {}
+
+
 def _selected(
-        x:     NDArray,                     # an array of the uniform layout
-        mask:  NDArray,                     # HOST bool, broadcastable to x's shape
+        x:     NDArray,  # an array of the uniform layout
+        mask:  NDArray,  # HOST bool, broadcastable to x's shape
 ) -> NDArray:                               # x, masked: x's dtype and array module
     '''``x`` masked, on ``x``'s own array module: nothing is promoted or moved.'''
     xnp, _, _ = get_backend(False, is_jax_ndarray(x))
@@ -1027,8 +1023,8 @@ def _selected(
 
 
 def check_mode_scales(
-        scales:  typ.Sequence[NDArray],    # expected: len=d, elm_shape=(Ni,)
-        shape:   typ.Sequence[int],        # the mode sizes N_i, len=d
+        scales:  Annotated[Sequence[NDArray], Spec(len='d', elm_shape='(N[i],)')],
+        shape:   Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
 ) -> None:
     """Check the form of coordinate scales against the mode sizes; raise if wrong.
 
@@ -1088,11 +1084,11 @@ def check_mode_scales(
     >>> prep.check_mode_scales([np.ones(4), np.ones(1), np.ones(6)], shape)   # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
         ...
-    ValueError: scales[1] has shape (1,); expected (N_1,) = (5,): one scale per coordinate of mode 1
+    ValueError: check_mode_scales: shape and scales[1] disagree on N[1]. ...
     >>> prep.check_mode_scales(scales[:2], shape)             # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
         ...
-    ValueError: scales must be a tuple or a list with one array per mode (len=d=3, elm_shape=(Ni,)); got length 2
+    ValueError: check_mode_scales: shape and scales disagree on d. ...
 
     Scales packed for the uniform layout are checked ragged, before packing:
 
@@ -1100,19 +1096,9 @@ def check_mode_scales(
     >>> prep.check_mode_scales(packing.pack_vectors(scales), shape)   # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
         ...
-    TypeError: scales must be a tuple or a list with one array per mode (len=d=3, elm_shape=(Ni,)); for one packed ...
+    TypeError: check_mode_scales: scales must be a tuple or a list (one member per mode); got one array ...
     """
-    d = len(shape)
-    if not isinstance(scales, (tuple, list)):
-        raise TypeError('scales must be a tuple or a list with one array per mode (len=d=%d, elm_shape=(Ni,))%s'
-                        % (d, packing._ragged_refusal_end(scales)))
-    if len(scales) != d:
-        raise ValueError('scales must be a tuple or a list with one array per mode (len=d=%d, elm_shape=(Ni,)); '
-                         'got length %d' % (d, len(scales)))
-    for i, (scale, N) in enumerate(zip(scales, shape)):
-        if isinstance(scale, (tuple, list)) or _is_packed_vectors(scale):
-            raise TypeError('scales[%d] is one array of shape (N_%d,) = (%d,); got a %s'
-                            % (i, i, N, type(scale).__name__))
-        if tuple(np.shape(scale)) != (N,):
-            raise ValueError('scales[%d] has shape %s; expected (N_%d,) = (%d,): one scale per coordinate of mode %d'
-                             % (i, tuple(np.shape(scale)), i, N, i))
+    s = match_types(check_mode_scales, locals(), notes=jets._ragged_notes(scales=scales) or {'scales': (
+        'One scale per coordinate of each mode: (N_i,), not broadcast.')})
+    if s['d'] == 0:
+        raise ValueError('check_mode_scales: shape has no mode')

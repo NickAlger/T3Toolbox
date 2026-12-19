@@ -101,6 +101,37 @@ def slot_factor(lengths, k):
     return math.prod(length ** k_j for length, k_j in zip(lengths, k))
 
 
+
+_WAYS_OUT = ('packing.unpack_vectors', '.unpack()', 'pass tuple(index)', 'call probe_', 'ut3_unscale_modes',
+             't3_unscale_modes', 'np.broadcast_to')
+_TWO_WORDS = {'the jet': 'jet', 'the dual jet': 'dual_jet', 'the full weight': 'full_weight',
+              'the block weight': 'block_weight', 'the minibatch scale': 'minibatch_scale', 'the index': 'index',
+              'the sample': 'sample', 'direction': 'directions',
+              'it converts a block weight chosen for derivative': 'block_weight'}
+
+
+def assert_refused(test, error, words, call):
+    """``call`` is refused with ``error``: in ``words`` exactly, or, where the function parses its arguments (B6),
+    in its parse's words: the function, the argument named in ``words`` on the first line, and every way out that
+    ``words`` names."""
+    with test.assertRaises(error) as caught:
+        call()
+    message = str(caught.exception)
+    if message == words:
+        return
+    head, _, rest = words.partition(': ')
+    function = head if re.fullmatch(r'[\w.]+', head) and rest else None
+    rest = rest if function else words
+    for phrase, name in _TWO_WORDS.items():
+        rest = name + rest[len(phrase):] if rest.startswith(phrase + ' ') else rest
+    argument = re.match(r'\w+', rest).group(0)
+    test.assertRegex(message.split('\n')[0], r'^%s(\w+: )?.*\b%s\b' % (re.escape(function + ': ') if function else '',
+                                                                       argument), message)
+    for way in _WAYS_OUT:                           # a way out for what it is for: unpack_vectors for one array
+        if way in words and (way != 'packing.unpack_vectors' or 'one array (uniform)' in words):
+            test.assertIn(way, message)
+
+
 class TestEqualizing(unittest.TestCase):
 
     def test_the_block_norms_have_the_block_shape(self):
@@ -381,22 +412,19 @@ class TestRescaleCoordinates(unittest.TestCase):
         ``SHAPE``. A wrong container, the outer one or a member's, is a ``TypeError`` (the whole message: the outer
         one names the ragged form's converter); a wrong count or shape a ``ValueError``."""
         s = self.scales
-        head = 'scales must be a tuple or a list with one array per mode (len=d=3, elm_shape=(Ni,))'
-        unpack = '; for one packed array use packing.unpack_vectors(packed, mode_sizes); got '
-        whole = lambda words: '^' + re.escape(words) + '$'
+        head = r'check_mode_scales: scales must be a tuple or a list \(one member per mode\); got '
         return (
-            (s[:2], ValueError, 'one array per mode .*got length 2'),                     # a wrong count
-            (s + s[:1], ValueError, 'one array per mode .*got length 4'),
-            (np.ones(3), TypeError, whole(head + unpack + 'one array (packed)')),           # one number per mode
-            (np.ones((3, 6)), TypeError, whole(head + unpack + 'one array (packed)')),      # packed to (d, N)
-            (ut3.PackedVectors.pack(s), TypeError,                                          # the frontend's packed form
-             whole(head + '; got a PackedVectors (its .unpack() is the ragged form)')),
-            ([s[0], np.ones(1), s[2]], ValueError, r'scales\[1\] has shape \(1,\); expected \(N_1,\) = \(5,\)'),
-            ([s[0], np.ones(6), s[2]], ValueError, r'scales\[1\] has shape \(6,\)'),  # a wrong length for the mode
-            ([s[0], 2.0, s[2]], ValueError, r'scales\[1\] has shape \(\)'),           # a wrong rank: a number
-            ([s[0], np.ones((1, 5)), s[2]], ValueError, r'scales\[1\] has shape \(1, 5\)'),   # two axes
-            ([s[0], [1.0] * 5, s[2]], TypeError, whole('scales[1] is one array of shape (N_1,) = (5,); got a list')),
-            ([s[0], tuple(s[1]), s[2]], TypeError, whole('scales[1] is one array of shape (N_1,) = (5,); got a tuple')),
+            (s[:2], ValueError, 'check_mode_scales: shape and scales disagree on d'),        # a wrong count
+            (s + s[:1], ValueError, 'check_mode_scales: shape and scales disagree on d'),
+            (np.ones(3), TypeError, head + r'one array(.|\n)*packing\.unpack_vectors'),       # one number per mode
+            (np.ones((3, 6)), TypeError, head + r'one array(.|\n)*packing\.unpack_vectors'),  # packed to (d, N)
+            (ut3.PackedVectors.pack(s), TypeError, head + r'a PackedVectors(.|\n)*\.unpack\(\)'),   # the frontend's
+            ([s[0], np.ones(1), s[2]], ValueError, r'shape and scales\[1\] disagree on N\[1\]'),
+            ([s[0], np.ones(6), s[2]], ValueError, r'shape and scales\[1\] disagree on N\[1\]'),  # a wrong length
+            ([s[0], 2.0, s[2]], ValueError, r'scales\[1\] has shape \(\): 0 axes'),             # a wrong rank: a number
+            ([s[0], np.ones((1, 5)), s[2]], ValueError, r'scales\[1\] has shape \(1, 5\): 2 axes'),   # two axes
+            ([s[0], [1.0] * 5, s[2]], TypeError, r'check_mode_scales: scales\[1\] must be one array; got a list'),
+            ([s[0], tuple(s[1]), s[2]], TypeError, r'check_mode_scales: scales\[1\] must be one array; got a tuple'),
         )
 
     def test_check_mode_scales_passes_good_scales_and_raises_on_each_wrong_form(self):
@@ -476,7 +504,7 @@ class TestRescaleCoordinates(unittest.TestCase):
             with self.subTest(kind=kind, check='the backend function broadcasts a length of 1, with no error'):
                 back((), ww, random_data(rng, kind, ()), [self.scales[0], np.ones(1), self.scales[2]])
             with self.subTest(kind=kind, check='the widths are read off the sample'):
-                with self.assertRaisesRegex(ValueError, r'scales\[0\] has shape \(5,\); expected \(N_0,\) = \(4,\)'):
+                with self.assertRaisesRegex(ValueError, r'shape and scales\[0\] disagree on N\[0\]'):
                     front((), ww, random_data(rng, kind, ()), [np.ones(5), np.ones(5), np.ones(6)])
             with self.subTest(kind=kind, check='through the backend checker'):
                 with unittest.mock.patch.object(prep, 'check_mode_scales', side_effect=ValueError('the checker')):
@@ -513,8 +541,7 @@ class TestRescaleCoordinates(unittest.TestCase):
         ]
         for label, call, words in rows:
             with self.subTest(row=label):
-                with self.assertRaisesRegex(ValueError, '^' + re.escape(words) + '$'):
-                    call()
+                assert_refused(self, ValueError, words, call)
         self.assertEqual(len(prep.t3_unscale_modes(x.data, scales)[0]), 3)          # the fix: every mode
         sample = [rng.standard_normal((2, 7, N)) for N in SHAPE]
         y = [rng.standard_normal((2, 7, N)) for N in SHAPE]
@@ -560,8 +587,7 @@ class TestRescaleCoordinates(unittest.TestCase):
                  ut3.PackedVectors(np.ones((len(x.shape), 2, N)), tuple(x.shape)))]
         for row, error, words, bad in rows:
             with self.subTest(layout='UniformTuckerTensorTrain', row=row):
-                with self.assertRaisesRegex(error, '^' + re.escape(words) + '$'):
-                    ux.unscale_modes(bad)
+                assert_refused(self, error, words, lambda: ux.unscale_modes(bad))
         self.assertTrue(np.allclose(ux.unscale_modes(ut3.PackedVectors.pack(s, N=N)).to_dense(),
                                     x.unscale_modes(s).to_dense()))
 
@@ -776,10 +802,10 @@ class TestTheRaggedOnlyHelpers(unittest.TestCase):
             head = '%s: y is a tuple or a list of d arrays, one per mode' % short
             rows += [
                 ('J1 %s one packed array' % name, lambda f=f: f(packed_y), TypeError,
-                 head + unpack + 'one array (packed)',
+                 head + unpack + 'one array (uniform)',
                  lambda f=f: f(packing.unpack_vectors(packed_y, SHAPE)), lambda f=f: f(y)),
                 ('J1 %s junk in the padding' % name, lambda f=f: f(junked), TypeError,
-                 head + unpack + 'one array (packed)',
+                 head + unpack + 'one array (uniform)',
                  lambda f=f: f(packing.unpack_vectors(junked, SHAPE)), lambda f=f: f(y)),
                 ('J1 %s a PackedVectors' % name, lambda f=f: f(pv_y), TypeError, head + pv_unpack,
                  lambda f=f: f(pv_y.unpack()), lambda f=f: f(y)),
@@ -851,7 +877,7 @@ class TestTheRaggedOnlyHelpers(unittest.TestCase):
             head = '%s: sample is a tuple or a list of d arrays, one per mode' % short
             rows += [
                 ('J9 %s the sample packed' % name, lambda f=f: f(packed_ww), TypeError,
-                 head + unpack + 'one array (packed)',
+                 head + unpack + 'one array (uniform)',
                  lambda f=f: f(packing.unpack_vectors(packed_ww, SHAPE)), lambda f=f: f(ww)),
                 ('J9 %s the sample a PackedVectors' % name, lambda f=f: f(pv_ww), TypeError, head + pv_unpack,
                  lambda f=f: f(pv_ww.unpack()), lambda f=f: f(ww)),
@@ -864,7 +890,7 @@ class TestTheRaggedOnlyHelpers(unittest.TestCase):
             head = '%s: scales is a tuple or a list of d arrays, one per mode' % name
             rows += [
                 ('J10 %s the scales packed' % name, lambda f=f: f(packed_s), TypeError,
-                 head + unpack + 'one array (packed)',
+                 head + unpack + 'one array (uniform)',
                  lambda f=f: f(packing.unpack_vectors(packed_s, SHAPE)), lambda f=f: f(scales)),
                 ('J10 %s the scales a PackedVectors' % name, lambda f=f: f(pv_s), TypeError, head + pv_unpack,
                  lambda f=f: f(pv_s.unpack()), lambda f=f: f(scales)),
@@ -906,7 +932,7 @@ class TestTheRaggedOnlyHelpers(unittest.TestCase):
                          '%s: sample is a tuple or a list of d arrays, one per mode' % short + pv_unpack, None, None))
             rows.append(('F1 %s the sample packed, before the scales' % name, lambda f=f: f(packed_ww, scales[:2]),
                          TypeError, '%s: sample is a tuple or a list of d arrays, one per mode' % short + unpack +
-                         'one array (packed)', None, None))
+                         'one array (uniform)', None, None))
         # F3: the frontend reads the form of the sample's members before their widths (a number there)
         for name, f, v in (('probe_rescale_modes', fitting.probe_rescale_modes, y),
                            ('apply_rescale_modes', fitting.apply_rescale_modes, ya)):
@@ -956,7 +982,7 @@ class TestTheRaggedOnlyHelpers(unittest.TestCase):
             member = 'scales[1] is one array of shape (N_1,) = (5,); got a '
             rows += [
                 ('D1 %s the scales packed' % name, lambda f=f: f(packed_s), TypeError,
-                 head + unpack + 'one array (packed)',
+                 head + unpack + 'one array (uniform)',
                  lambda f=f: f(packing.unpack_vectors(packed_s, SHAPE)), lambda f=f: f(scales)),
                 ('D1 %s the scales a PackedVectors' % name, lambda f=f: f(pv_s), TypeError, head + pv_unpack,
                  lambda f=f: f(pv_s.unpack()), lambda f=f: f(scales)),
@@ -981,7 +1007,7 @@ class TestTheRaggedOnlyHelpers(unittest.TestCase):
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
         rows += [
             ('D2 t3_unscale_modes the scales packed', lambda: unscale(packed_s), TypeError,
-             head + unpack + 'one array (packed)', lambda: unscale(packing.unpack_vectors(packed_s, SHAPE)),
+             head + unpack + 'one array (uniform)', lambda: unscale(packing.unpack_vectors(packed_s, SHAPE)),
              lambda: unscale(scales)),
             ('D2 t3_unscale_modes the scales a PackedVectors', lambda: unscale(pv_s), TypeError,
              head + pv_unpack, lambda: unscale(pv_s.unpack()), lambda: unscale(scales)),
@@ -1002,8 +1028,7 @@ class TestTheRaggedOnlyHelpers(unittest.TestCase):
     def test_every_refusal_with_its_words_and_its_fix(self):
         for label, call, error, words, fix, reference in self.rows():
             with self.subTest(row=label):
-                with self.assertRaisesRegex(error, '^' + re.escape(words) + '$'):
-                    call()
+                assert_refused(self, error, words, call)
                 if fix is not None:
                     out = fix()
                     if reference is not None:

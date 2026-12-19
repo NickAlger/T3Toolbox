@@ -146,14 +146,14 @@ def _member_form(
         kind:   str,                        # 'probe' | 'apply' | 'entries'
         name:   str,                        # the field
         value:  typ.Any,                    # the member as given
-) -> typ.Optional[str]:                     # 'ragged' | 'packed' | None (absent, or a member with no mode axis)
+) -> typ.Optional[str]:                     # 'ragged' | 'uniform' | None (absent, or a member with no mode axis)
     '''The form of one member of a frontend batch, read from its container; a ``TypeError`` (B1 to B3) for a member
     in neither of its field's forms.'''
     if value is None:
         return None
     if name in _PER_MODE_OF[kind]:
         if isinstance(value, ut3.PackedVectors):
-            return 'packed'
+            return 'uniform'
         if isinstance(value, (tuple, list)):
             return 'ragged'
         raise TypeError('%s: the %s of the %s kind is a tuple or a list of d arrays (ragged) or a PackedVectors '
@@ -163,9 +163,9 @@ def _member_form(
         if isinstance(value, (tuple, list)):
             return 'ragged'
         if is_ndarray(value) and not isinstance(value, ut3.PackedVectors):
-            return 'packed'
+            return 'uniform'
         raise TypeError('%s: the index of the entries kind is a tuple or a list of d integer arrays (ragged, numpy\'s '
-                        'multi-index) or one integer array of shape (d,)+W (packed); got a %s'
+                        'multi-index) or one integer array of shape (d,)+W (uniform); got a %s'
                         % (_WHO, type(value).__name__))
     if isinstance(value, (tuple, list, ut3.PackedVectors)):
         raise TypeError('%s: the %s of the %s kind is one array (it has no mode axis, so no forms); got %s'
@@ -220,7 +220,7 @@ class LeastSquaresBatch:
     t3toolbox.fitting.LeastSquaresBatch(kind='probe', order=(), ragged)
     >>> packed = batch.pack()                                          # once; N = the largest mode size
     >>> print(packed)
-    t3toolbox.fitting.LeastSquaresBatch(kind='probe', order=(), packed, mode_sizes=(4, 5, 6), N=6)
+    t3toolbox.fitting.LeastSquaresBatch(kind='probe', order=(), uniform, mode_sizes=(4, 5, 6), N=6)
     >>> print(type(packed.sample).__name__, packed.sample.array.shape, packed.n_measurements)
     PackedVectors (3, 30, 6) 30
 
@@ -302,7 +302,7 @@ class LeastSquaresBatch:
 
     __hash__ = None
 
-    def _form(self) -> typ.Optional[str]:          # 'ragged' | 'packed' | None (no per-mode member)
+    def _form(self) -> typ.Optional[str]:          # 'ragged' | 'uniform' | None (no per-mode member)
         forms = [_member_form(self.kind, name, getattr(self, name)) for name in _BATCH_FIELDS]
         return next((f for f in forms if f is not None), None)
 
@@ -360,7 +360,7 @@ class LeastSquaresBatch:
         form = self._form()
         if form is None:
             raise ValueError('%s.pack: this batch has no per-mode member (no sample): there is nothing to pack' % _WHO)
-        if form == 'packed':
+        if form == 'uniform':
             raise TypeError('%s.pack: this batch is packed already' % _WHO)
         ragged = [getattr(self, name) for name in _PER_MODE_OF[self.kind]
                   if isinstance(getattr(self, name), (tuple, list))]
@@ -419,7 +419,7 @@ class LeastSquaresBatch:
         if form is None:
             raise ValueError('%s.unpack: this batch has no per-mode member (no sample): there is nothing to unpack'
                              % _WHO)
-        if form != 'packed':
+        if form != 'uniform':
             raise TypeError('%s.unpack: this batch is ragged already' % _WHO)
 
         def ragged(name, value):
@@ -457,7 +457,7 @@ class LeastSquaresBatch:
         ``r`` of the other form raises a ``TypeError``; a ``PackedVectors`` of other mode sizes or width a
         ``ValueError``."""
         who = '%s.data_metric' % _WHO
-        if self.kind == 'probe' and self._form() == 'packed':
+        if self.kind == 'probe' and self._form() == 'uniform':
             sizes, N = self._mode_sizes()
             m = self.data.data_metric(ut3._require_packed(r, 'r', who, 'the batch', sizes, N))    # B9, B10
             xnp, _, _ = get_backend(False, is_jax_ndarray(m))
@@ -479,7 +479,7 @@ class LeastSquaresBatch:
         and on its packed form. A packed batch first compares its mode sizes with ``shape`` (a ``ValueError``), then is
         checked on its members unpacked with them. The frontend's entries make the checks they need themselves; this is
         for a user who wants a batch checked before it is used."""
-        if self._form() != 'packed':
+        if self._form() != 'uniform':
             return self.data.check(shape, stack_shape)
         sizes = self._mode_sizes()
         if sizes is not None and sizes[0] != tuple(shape):                                     # B12
@@ -871,7 +871,7 @@ class LocalModel:
     >>> type(umodel).__name__, type(umodel.gradient).__name__
     ('LocalModel', 'UT3Cotangent')
     >>> print(umodel.batch)                                  # the frontend batch, packed
-    t3toolbox.fitting.LeastSquaresBatch(kind='apply', order=(), packed, mode_sizes=(6, 7, 8), N=8)
+    t3toolbox.fitting.LeastSquaresBatch(kind='apply', order=(), uniform, mode_sizes=(6, 7, 8), N=8)
     >>> up = t3m.MANIFOLD.randn(umodel.frame)
     >>> bool(np.allclose(float(umodel.gn_quadratic(up)), float(umodel.gn_hessian(up).pair(up))))
     True
@@ -1148,13 +1148,13 @@ def prepare_batch(
         return batch
     uniform = isinstance(x, ut3.UniformTuckerTensorTrain)
     form = batch._form()
-    if form == 'packed' and not uniform:                                                        # E5
+    if form == 'uniform' and not uniform:                                                        # E5
         raise TypeError('%s: a TuckerTensorTrain takes a ragged batch; %s is packed (for a '
                         'UniformTuckerTensorTrain): batch.unpack() is the ragged batch' % (who, what))
     if form == 'ragged' and uniform:                                                            # E2
         raise TypeError('%s: a UniformTuckerTensorTrain takes a packed batch; %s is ragged: pack it once with '
                         'batch.pack(N=%d)' % (who, what, x.N))
-    sizes = batch._mode_sizes() if form == 'packed' else None    # None: an entries index has no edge
+    sizes = batch._mode_sizes() if form == 'uniform' else None    # None: an entries index has no edge
     if sizes is not None and sizes[0] != tuple(x.shape):                                        # E3
         raise ValueError('%s: %s has the mode sizes %s, where the point has the shape %s'
                          % (who, what, sizes[0], tuple(x.shape)))

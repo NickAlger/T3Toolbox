@@ -66,7 +66,7 @@ says the form (section 5) and the alternatives `None` and quoted strings, and a 
 
 | Body | Matches | Example |
 |---|---|---|
-| `shape=` expr (the keyword may be left out) | one array; a Python number is an array of shape `()` | `shape=K+C+(a, b)` |
+| `shape=` expr (the keyword may be left out) | one array; a Python number is an array of shape `()`; with the tag `int`, also a nested list or tuple of integers, read as numpy reads it (from its lengths and its leaves' dtypes; ragged is refused) | `shape=K+C+(a, b)` |
 | `len=` L `, elm_shape=` expr | a tuple or a list of arrays; `i` is the position | `len=d, elm_shape=C+(r[i], n[i], r[i+1])` |
 | `(` names `)`, `each len=` L (or `lens` L, L), `elm_shapes` expr, expr | a tuple of named parts, each a sequence of arrays | `(V, H), each len=d, elm_shapes K+C+(nU[i], N[i]), K+C+(rL[i], nD[i], rR[i+1])` |
 | `value=` expr | a sequence of integers (a tuple, a list, a `range`, a numpy or concrete jax integer array; not booleans, and not a traced value), read as a shape would be | `value=(N[0],...,N[d-1])`, `value=C` |
@@ -387,6 +387,8 @@ arguments as they were passed. Its messages start with the function's qualified 
 - `notes={'cores': 'Make them with ...'}`, a sentence added to the refusals of that argument, for a way out that
   only you know;
 - `who=`, the name messages start with, where a function speaks for its caller;
+- `first=('sample',)`, arguments to read before the others: where numbers of axes contradict each other, the refusal
+  names the argument read later, so the reference that the others are checked against is read first;
 - `name=(value, pattern)`, as in sections 1 to 6, for a value that is not a parameter.
 
 The return's annotation is not read: a call is not matched against it (the test suite's test mode matches returns).

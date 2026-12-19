@@ -212,6 +212,22 @@ class TestEveryIndexPath(unittest.TestCase):
                         self.assertTrue(_close(score(out), want, 1e-4))
 
 
+def _parsed_index(function):
+    '''The start of a parse's refusal of an index, by the case: the container, the members' dtype, then the counts.'''
+    container = '%s: index must be a tuple or a list (one member per mode)' % function
+    count = '%s: shape and index disagree on d.' % function
+    dtype = '%s: index[%%d] must have a int dtype' % function
+    return {'one array (d,)+W': container, 'one array of d + 1 rows': container, 'a 0-d array': container,
+            'a generator': container, 'None': container, 'one jax array': container,
+            '()': count, '[]': count, 'd + 1 members': count, 'd - 1 members': count,
+            'd + 1 members, one a float': dtype % 1, 'a float member': dtype % 1, 'a bool member': dtype % 1,
+            'a Python bool': dtype % 0, 'a float member of another shape': dtype % 1,
+            'members (7,), (1,), (7,)': '%s: index[1] and index[0] disagree on W.' % function,
+            'members (1,), (7,), (7,)': '%s: index[1] and index[0] disagree on W.' % function,
+            'an uneven nested list': '%s: index[0] is a nested list that numpy reads as no array of one shape'
+                                     % function}
+
+
 def _refusal_rows():
     '''(row, label, call, exception, the words before the first ';'): prose's table of refusals, written out.'''
     x, fr, var = _point()
@@ -230,10 +246,7 @@ def _refusal_rows():
               "sampling_variables: on a ragged frame the entries index is a tuple or a list of 3 integer arrays, each "
               "of shape W (numpy's multi-index)",
               'sampling_variables: the entries index has one member per mode, d = 3')
-    frontend = ('',
-                "index must be a tuple or a list of 3 integer arrays, one per mode, each of shape W (numpy's "
-                "multi-index)",
-                'index must have one integer array per mode: expected 3, got %d')
+    frontend = ('PARSED check_index',) * 3           # check_index parses: _parsed_index has its words
 
     def a1(f):
         return (f + ': ', f + ": the index is a tuple or a list of d integer arrays, each of shape W (numpy's "
@@ -251,8 +264,7 @@ def _refusal_rows():
         't3_entries_ambient_transpose': (lambda i: entries.t3_entries_ambient_transpose(i, SHAPE, c),)
         + a1('t3_entries_ambient_transpose')
         + ('t3_entries_ambient_transpose: the index has one member per mode, len(shape) = 3',),
-        'index_to_one_hot': (lambda i: jets.index_to_one_hot(i, SHAPE),) + a1('index_to_one_hot')
-        + ('index_to_one_hot: the index has one member per mode, len(shape) = 3',),
+        'index_to_one_hot': (lambda i: jets.index_to_one_hot(i, SHAPE),) + ('PARSED index_to_one_hot',) * 3,
         'check_index': (lambda i: packing.check_index(i, SHAPE),) + frontend,
         'TuckerTensorTrain.entries': (lambda i: x.entries(i),) + frontend,
         'TuckerTensorTrain.entries_corewise_transpose': (lambda i: x.entries_corewise_transpose(i, c).coordinates,) + frontend,
@@ -302,6 +314,8 @@ def _refusal_rows():
             cases.append(('one jax array', jnp.asarray(packed), TypeError, container))
         if name != 'dense_entries':                 # fewer members than T's axes: the leading ones are its stack
             cases.append(('d - 1 members', idx[:2], ValueError, n_words(2)))
+        if prefix.startswith('PARSED '):            # a parse: the start of its message, by the case
+            cases = [(label, index, exc, _parsed_index(prefix.split()[1])[label]) for label, index, exc, _ in cases]
         for label, index, exc, words in cases:
             rows.append((name, label, lambda call=call, index=index: call(index), exc, words))
     # the dense reference states the rule in its own lines
@@ -335,12 +349,12 @@ def _refusal_rows():
     for label, sample, exc, words in [
             ('()', (), ValueError, 'LeastSquaresBatch: the index has no member: one integer array per mode, d >= 1'),
             ('None', None, TypeError, 'LeastSquaresBatch: the sample is a tuple or a list of d arrays (ragged) or one '
-                                      'array whose first axis is the mode (packed)'),
+                                      'array whose first axis is the mode (uniform)'),
             ('a generator', (m for m in idx), TypeError, 'LeastSquaresBatch: the sample is a tuple or a list of d '
                                                          'arrays (ragged) or one array whose first axis is the mode '
-                                                         '(packed)'),
+                                                         '(uniform)'),
             ('a dict', {0: i0}, TypeError, 'LeastSquaresBatch: the sample is a tuple or a list of d arrays (ragged) '
-                                           'or one array whose first axis is the mode (packed)'),
+                                           'or one array whose first axis is the mode (uniform)'),
             ('a float member', (i0, i1.astype(float), i2), ValueError,
              'LeastSquaresBatch: index[1] must be an integer array'),
             ('members (7,), (1,), (7,)', (i0, i1[:1], i2), ValueError,
@@ -468,7 +482,10 @@ class TestTheRefusals(unittest.TestCase):
                     call()
                 self.assertIs(type(caught.exception), exc, str(caught.exception))
                 message = str(caught.exception)
-                self.assertEqual(message.split(';')[0], words)
+                if words.startswith(('check_index: ', 'index_to_one_hot: ')):     # a parse's message: its start
+                    self.assertTrue(message.startswith(words), message)
+                else:
+                    self.assertEqual(message.split(';')[0], words)
                 if clause is not None:
                     self.assertIn(clause, message)
 
@@ -477,17 +494,20 @@ class TestTheRefusals(unittest.TestCase):
         ``unpack_vectors``.'''
         x, fr, var = _point()
         packed = np.stack(_index((7,)))
-        for name, call in (('t3_entries', lambda: entries.t3_entries(x.data, packed)),
-                           ('TuckerTensorTrain.entries', lambda: x.entries(packed)),
-                           ('dense_entries', lambda: entries.dense_entries(x.to_dense(), packed)),
+        for name, call in (('TuckerTensorTrain.entries', lambda: x.entries(packed)),      # a parse, and its note
                            ('index_to_one_hot', lambda: jets.index_to_one_hot(packed, SHAPE))):
             with self.subTest(function=name):
-                with self.assertRaisesRegex(TypeError, r'pass tuple\(index\); got one array \(packed\)$'):
+                with self.assertRaisesRegex(TypeError, r'For one array of shape \(d,\)\+W, pass tuple\(index\)\.$'):
+                    call()
+        for name, call in (('t3_entries', lambda: entries.t3_entries(x.data, packed)),
+                           ('dense_entries', lambda: entries.dense_entries(x.to_dense(), packed))):
+            with self.subTest(function=name):
+                with self.assertRaisesRegex(TypeError, r'pass tuple\(index\); got one array \(uniform\)$'):
                     call()
         for name, call in (('t3_probe', lambda: probing.t3_probe(x.data, np.ones((3, 2, 6)))),):
             with self.subTest(function=name):
                 with self.assertRaisesRegex(TypeError, r'for one packed array use packing\.unpack_vectors\(packed, '
-                                                       r'mode_sizes\); got one array \(packed\)$'):
+                                                       r'mode_sizes\); got one array \(uniform\)$'):
                     call()
         with self.subTest(function='TuckerTensorTrain.probe'):                 # check_vectors' parse, and its note
             with self.assertRaisesRegex(TypeError, r'for one packed array use packing\.unpack_vectors\(packed, '
@@ -500,7 +520,7 @@ class TestTheRefusals(unittest.TestCase):
         count of what is not a sequence is not known).'''
         for name, call in (('probe_ambient_transpose', t3.TuckerTensorTrain.probe_ambient_transpose),
                            ('apply_ambient_transpose', t3.TuckerTensorTrain.apply_ambient_transpose)):
-            for label, ww, given in (('one packed array', np.ones((3, 2, 6)), 'one array (packed)'),
+            for label, ww, given in (('one packed array', np.ones((3, 2, 6)), 'one array (uniform)'),
                                      ('a generator', (w for w in ()), 'a generator'), ('None', None, 'a NoneType')):
                 with self.subTest(function=name, case=label):
                     with self.assertRaises(TypeError) as caught:
@@ -624,7 +644,7 @@ class TestTheBatchReadsAnIndexInItsForm(unittest.TestCase):
         x, fr, var = _point()
         idx = _index((7,))
         ww = [np.ones((7, N)) for N in SHAPE]
-        cases = (('entries', 'one array (packed)', np.stack(idx), np.ones(7), TypeError,
+        cases = (('entries', 'one array (uniform)', np.stack(idx), np.ones(7), TypeError,
                   "sampling_variables: on a ragged frame the entries index is a tuple or a list of 3 integer arrays, "
                   "each of shape W (numpy's multi-index)"),
                  ('probe', 'one packed array', np.ones((3, 7, 6)), ww, TypeError,
@@ -1184,20 +1204,21 @@ class TestTheUniformBackend(unittest.TestCase):
         import t3toolbox.backend.sampling.data_preparation as prep
         scales = [1.0 + self.rng.random(n) for n in self.SHAPE]
         packed = packing.pack_vectors(scales, N=7)
-        self.refused(TypeError, "ut3_unscale_modes is the uniform layer's function: x is a "
-                                "UniformTuckerTensorTrain's .data (supercores)",
-                     'got a ragged one (tuples of cores); for a ragged tensor call t3_unscale_modes',
-                     lambda: prep.ut3_unscale_modes(self.x.data, packed))
-        words = 'ut3_unscale_modes: scales is one packed array, (d, N) = (3, 7), one scale per mode coordinate'
-        self.refused(TypeError, words, 'got a list (ragged); pack it with packing.pack_vectors(scales, N=7)',
-                     lambda: prep.ut3_unscale_modes(self.u.data, list(scales)))
-        self.refused(TypeError, words, 'got a PackedVectors (its .array is the packed array)',
+        layer = ("ut3_unscale_modes is the uniform layer's function: x is a UniformTuckerTensorTrain's .data "
+                 "(supercores); for a ragged tensor's .data call t3_unscale_modes.")
+        self.refused(TypeError, 'ut3_unscale_modes: x must be a tuple (tucker_supercore, tt_supercore, shape, masks)',
+                     layer, lambda: prep.ut3_unscale_modes(self.x.data, packed))
+        self.refused(TypeError, 'ut3_unscale_modes: scales must be one array', 'pack them with '
+                     'packing.pack_vectors(scales, N=N).', lambda: prep.ut3_unscale_modes(self.u.data, list(scales)))
+        self.refused(TypeError, 'ut3_unscale_modes: scales must be one array',
+                     'A PackedVectors holds the packed array as its .array (and unpacks itself: .unpack()).',
                      lambda: prep.ut3_unscale_modes(self.u.data, self.packed_vectors(packed)))
         self.refused(ValueError, 'ut3_unscale_modes: scales has shape (3, 6)', 'packed: (d, N) = (3, 7)',
                      lambda: prep.ut3_unscale_modes(self.u.data, packing.pack_vectors(scales, N=6)))
         for d in (1, 2):                                        # another d: (1, N) would broadcast, never allowed
-            self.refused(ValueError, 'ut3_unscale_modes: scales has shape (%d, 7)' % d, 'packed: (d, N) = (3, 7)',
-                         lambda: prep.ut3_unscale_modes(self.u.data, packed[:d]))
+            with self.assertRaisesRegex(ValueError, r'^ut3_unscale_modes: scales and x.tucker_supercore disagree on '
+                                                    r'd\.'):
+                prep.ut3_unscale_modes(self.u.data, packed[:d])
         import t3toolbox.backend.algebra.t3_conversions as t3_conversions
         import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
         got = prep.ut3_unscale_modes(self.u.data, packed)                                     # the fix, run
@@ -1212,27 +1233,21 @@ class TestTheUniformBackend(unittest.TestCase):
         import t3toolbox.backend.sampling.data_preparation as prep
         packed = packing.pack_vectors([1.0 + self.rng.random(n) for n in self.SHAPE], N=7)
         B, G, shape, (down, left) = self.u.data                 # (3, 3, 7), (3, 2, 3, 2): d = 3, n = 3, N = 7, r = 2
-        self.refused(TypeError, 'ut3_unscale_modes: x[1] (the TT supercore) is one array, (d,)+C+(r,n,r)',
-                     'got a tuple (ragged)',
-                     lambda: prep.ut3_unscale_modes((B, tuple(G), shape, (down, left)), packed))
-        self.refused(ValueError, 'ut3_unscale_modes: x[0] (the Tucker supercore) has shape (3, 7)',
-                     '(d,)+C+(n,N), at least 3 axes, is expected',
-                     lambda: prep.ut3_unscale_modes((B[:, 0], G, shape, (down, left)), packed))
-        rows = (
-            ('x[1] (the TT supercore)', (3, 2, 3), '(d,)+C+(r,n,r) = (3, 3, 3, 3)',
-             (B, G[..., 0], shape, (down, left))),
-            ('x[1] (the TT supercore)', (3, 2, 3, 1), '(d,)+C+(r,n,r) = (3, 1, 3, 1)',
-             (B, G[..., :1], shape, (down, left))),
-            ('x[2] (the mode sizes)', (2,), '(d,) = (3,)', (B, G, shape[:2], (down, left))),
-            ('x[3][0] (the Tucker edge mask)', (3, 1), '(d,)+C+(n,) = (3, 3)', (B, G, shape, (down[:, :1], left))),
-            ('x[3][1] (the TT edge mask)', (3, 2), '(d+1,)+C+(r,) = (4, 2)', (B, G, shape, (down, left[:3]))),
+        rows = (                                                # the parse names the part that does not fit
+            (TypeError, 'x.tt_supercore', (B, tuple(G), shape, (down, left))),
+            (ValueError, 'x.tucker_supercore', (B[:, 0], G, shape, (down, left))),
+            (ValueError, 'x.tt_supercore', (B, G[..., 0], shape, (down, left))),
+            (ValueError, 'x.tt_supercore', (B, G[..., :1], shape, (down, left))),
+            (ValueError, 'x.shape', (B, G, shape[:2], (down, left))),
+            (ValueError, 'x.masks.tucker_edge_mask', (B, G, shape, (down[:, :1], left))),
+            (ValueError, 'x.masks.tt_edge_mask', (B, G, shape, (down, left[:3]))),
         )
-        for part, got, wanted, x in rows:
-            with self.subTest(part=part, shape=got):
-                self.refused(ValueError, 'ut3_unscale_modes: %s has shape %s' % (part, got),
-                             '; %s is expected (d, C and n read off the Tucker supercore x[0], of shape (3, 3, 7); r '
-                             "off the TT supercore's last axis)" % wanted,
-                             lambda: prep.ut3_unscale_modes(x, packed))
+        for error, part, x in rows:
+            with self.subTest(part=part, shapes=repr([np.shape(a) for a in x[:2]])):
+                with self.assertRaises(error) as caught:
+                    prep.ut3_unscale_modes(x, packed)
+                self.assertTrue(str(caught.exception).startswith('ut3_unscale_modes: '), str(caught.exception))
+                self.assertIn(part, str(caught.exception).split('\n')[0] + str(caught.exception))
         prep.ut3_unscale_modes((B, G, shape, (down, left)), packed)                      # the good parts: run
 
     def test_E1_E5_a_PackedVectors_through_the_twins(self):
@@ -1346,18 +1361,18 @@ class TestTheUniformBackend(unittest.TestCase):
              self.F_UNIFORM.format(S='G', given='a list (ragged)', **upoint),
              (ut3_conversions.t3_to_ut3(self.x.data, N=7), None, self.x.data, None, False)),
             ('F3 U a padded supercore', (self.rf.data[0], U) + tuple(self.rf.data[2:]), self.rc, False,
-             self.F_RAGGED.format(S='U', given='one array (packed)', **rframe),
+             self.F_RAGGED.format(S='U', given='one array (uniform)', **rframe),
              (ufv_conversions.ut3frame_to_t3frame(self.uf.data), self.rc, self.uf.data, self.uc, False)),
             ('F3 R a padded supercore', tuple(self.rf.data[:3]) + (R,), self.rc, False,
-             self.F_RAGGED.format(S='R', given='one array (packed)', **rframe), None),
+             self.F_RAGGED.format(S='R', given='one array (uniform)', **rframe), None),
             ('F3 L one array of d cores of one shape', (tight[0], tight[1], np.stack(tight[2]), tight[3]), tight_centers, False,
-             self.F_RAGGED.format(S='L', given='one array (packed)', **rframe),
+             self.F_RAGGED.format(S='L', given='one array (uniform)', **rframe),
              ((tight[0], tight[1], tuple(np.stack(tight[2])), tight[3]), tight_centers, tight, tight_centers, True)),
             ('F4 G a padded supercore', (self.x.data[0], G), None, False, self.F_RAGGED.format(
-                S='G', given='one array (packed)', **rpoint),
+                S='G', given='one array (uniform)', **rpoint),
              (ut3_conversions.ut3_to_t3(self.u.data), None, self.u.data, None, False)),
             ('F4 G one array of d cores of one shape', (tight_x.data[0], np.stack(tight_x.data[1])), None, False,
-             self.F_RAGGED.format(S='G', given='one array (packed)', **rpoint),
+             self.F_RAGGED.format(S='G', given='one array (uniform)', **rpoint),
              ((tight_x.data[0], tuple(np.stack(tight_x.data[1]))), None, tight_x.data, None, True)),
         )
         for label, frame, centers, uniform, words, fix in rows:
@@ -1372,9 +1387,9 @@ class TestTheUniformBackend(unittest.TestCase):
             with self.subTest(row=label, fix='run'):
                 tight_ww = [self.rng.standard_normal(self.W + (4,)) for _ in range(3)]
                 ww = tight_ww if fixed[0] is tight[0] or fixed[0] is tight_x.data[0] else self.ww
-                sample = lambda fr: packing.pack_vectors(ww, N=7) if packing._form(fr[0]) == 'packed' else ww
+                sample = lambda fr: packing.pack_vectors(ww, N=7) if packing._form(fr[0]) == 'uniform' else ww
                 y = [self.rng.standard_normal(self.W + (np.shape(w)[-1],)) for w in ww]
-                data = lambda fr: packing.pack_vectors(y, N=7) if packing._form(fr[0]) == 'packed' else y
+                data = lambda fr: packing.pack_vectors(y, N=7) if packing._form(fr[0]) == 'uniform' else y
                 got = sv.sampling_variables('probe', fixed, sample(fixed), ('z', 'g'), y=data(fixed),
                                             centers=fixed_centers)
                 want = sv.sampling_variables('probe', reference, sample(reference), ('z', 'g'), y=data(reference),
@@ -1382,7 +1397,7 @@ class TestTheUniformBackend(unittest.TestCase):
                 if bitwise:
                     self.assertTrue(all(np.array_equal(a, b) for a, b in zip(_leaves(got), _leaves(want))))
                 else:                                           # the other layer: z's real slots, mode by mode
-                    zu, zr = (got[0], want[0]) if packing._form(fixed[0]) == 'packed' else (want[0], got[0])
+                    zu, zr = (got[0], want[0]) if packing._form(fixed[0]) == 'uniform' else (want[0], got[0])
                     self.assert_probe_close(zu, zr)
 
     @unittest.skipUnless(jax_available, 'jax is not installed')
@@ -1516,7 +1531,7 @@ class TestTheUniformBackend(unittest.TestCase):
                      'packing.pack_index(index)', lambda: oracle.query(self.u.data, entries_batch, ('y_block_sumsq',)))
         pv = LeastSquaresBatch('probe', (), ut3.PackedVectors.pack(self.ww, N=7), None)
         self.refused(TypeError, 'LeastSquaresBatch: the sample is a tuple or a list of d arrays (ragged) or one array '
-                                'whose first axis is the mode (packed)',
+                                'whose first axis is the mode (uniform)',
                      'got a PackedVectors (its .unpack() is the ragged form, its .array the packed one)', pv._W)
 
     # ------------------------------------------------------------------------------- frame_padded_width; the names

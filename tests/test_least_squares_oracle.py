@@ -324,7 +324,7 @@ class TestQuery(Fixture):
                     pb = dc.replace(pb, sample=sample, y=y)
                 with self.subTest(kind=kind, order=order):
                     if kind != 'entries':
-                        self.assertTrue(packing.form_of(pb.sample) == 'packed')
+                        self.assertTrue(packing.form_of(pb.sample) == 'uniform')
                     want = ('f', 'r_block_sumsq', 'y_block_sumsq', 'f_resolution', 'g')
                     rag, _ = oracle.query(self.x.data, b, want)
                     uni, held = oracle.query(xu.data, pb, want)

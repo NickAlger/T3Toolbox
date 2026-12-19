@@ -65,7 +65,7 @@ class TestFormOf(unittest.TestCase):
                 self.assertEqual('ragged', packing.form_of(value))
         for value in (np.zeros(()), np.zeros(3), np.zeros((2, 3, 4))):
             with self.subTest(ndim=value.ndim):
-                self.assertEqual('packed', packing.form_of(value))
+                self.assertEqual('uniform', packing.form_of(value))
 
     def test_anything_else_raises_a_type_error(self):
         for value in ((w for w in [np.ones(3)]), 3, 3.0, np.float64(1.0), None, 'ab', {'a': 1}, range(3), Shaped((3,))):
@@ -75,10 +75,10 @@ class TestFormOf(unittest.TestCase):
 
     @unittest.skipIf(jax is None, 'jax')
     def test_jax_and_a_traced_array_are_packed(self):
-        self.assertEqual('packed', packing.form_of(jnp.zeros((2, 3))))
+        self.assertEqual('uniform', packing.form_of(jnp.zeros((2, 3))))
         seen = []
         jax.jit(lambda a: (seen.append(packing.form_of(a)), a)[1])(jnp.zeros(3))
-        self.assertEqual(['packed'], seen)
+        self.assertEqual(['uniform'], seen)
 
 
 class TestNeitherForm(unittest.TestCase):
@@ -113,8 +113,7 @@ class TestNeitherForm(unittest.TestCase):
                         call(value)
                     message = str(caught.exception)
                     self.assertNotIn('form_of', message)
-                    start = 'index must be' if name == 'check_index' else name.split()[0] + ': '   # check_index's own
-                    self.assertTrue(message.startswith(start), message)
+                    self.assertTrue(message.startswith(name.split()[0] + ': '), message)
                     self.assertIn(' got ', message)
 
 
@@ -290,17 +289,17 @@ class TestPackIndex(unittest.TestCase):
 
     def test_refusals(self):
         rows = [
-            ('an array', TypeError, 'pack_index: index is the ragged form', lambda: packing.pack_index(np.zeros((3, 2),
+            ('an array', TypeError, 'pack_index: index must be a tuple or a list', lambda: packing.pack_index(np.zeros((3, 2),
                                                                                                                  int))),
             ('no mode', ValueError, 'index has no mode', lambda: packing.pack_index([])),
-            ('(2,) and (1,)', ValueError, r'index\[1\] has shape \(1,\), where index\[0\] has \(2,\)',
+            ('(2,) and (1,)', ValueError, r'pack_index: index\[1\] and index\[0\] disagree on W',
              lambda: packing.pack_index([np.arange(2), np.arange(1)])),
-            ('a float member', ValueError, 'must be an integer array; got dtype float64',
+            ('a float member', ValueError, 'pack_index: index\\[0\\] must have a int dtype; got float64',
              lambda: packing.pack_index([np.arange(2.0), np.arange(2)])),
-            ('a bool member', ValueError, 'got dtype bool', lambda: packing.pack_index([np.array([True]), [1]])),
+            ('a bool member', ValueError, 'must have a int dtype; got bool', lambda: packing.pack_index([np.array([True]), [1]])),
             ('a nested list of uneven lengths', ValueError, r'pack_index: index\[0\]',
              lambda: packing.pack_index([[[1, 2], [3]], [[1, 2], [3, 4]]])),
-            ('unpack a tuple', TypeError, 'unpack_index: index must be one array; got a tuple',
+            ('unpack a tuple', TypeError, 'unpack_index: index must be one array whose first axis is the modes',
              lambda: packing.unpack_index((np.arange(2),))),
             ('unpack 0-d', TypeError, r'unpack_index: index must be one array whose first axis is the modes',
              lambda: packing.unpack_index(np.array(3))),
@@ -398,11 +397,11 @@ class TestCheckIndex(unittest.TestCase):
     def test_each_wrong_index_raises(self):
         index = self.index
         rows = [
-            ('the count', ValueError, 'one integer array per mode: expected 3, got 2', tuple(index[:2])),
+            ('the count', ValueError, 'check_index: shape and index disagree on d', tuple(index[:2])),
             ('one array', TypeError, r'pass tuple\(index\)', index),
             ('a 0-d array', TypeError, r'pass tuple\(index\)', np.asarray(3)),
-            ('floats', ValueError, 'must be an integer array', tuple(index.astype(float))),
-            ('index beside pp', ValueError, 'expected 3, got 2', (index, index)),
+            ('floats', ValueError, 'check_index: index\\[0\\] must have a int dtype', tuple(index.astype(float))),
+            ('index beside pp', ValueError, 'check_index: shape and index disagree on d', (index, index)),
             ('(7,) and (1,)', ValueError, 'they are not broadcast', (index[0], index[1][:1], index[2])),
             ('ranks 1 and 2', ValueError, 'they are not broadcast', (index[0], index[1][None], index[2])),
         ]
@@ -410,7 +409,7 @@ class TestCheckIndex(unittest.TestCase):
             with self.subTest(case=label):
                 with self.assertRaisesRegex(error, words):
                     packing.check_index(value, SHAPE)
-        with self.assertRaisesRegex(ValueError, 'the index has no member'):
+        with self.assertRaisesRegex(ValueError, 'check_index: shape has no mode'):
             packing.check_index([], ())
 
 
@@ -463,41 +462,41 @@ class TestCheckData(unittest.TestCase):
         good = [np.zeros((3, 7, N)) for N in SHAPE]
         plane = jets.affine_jet(self.ww, self.pp, self.pp)
         rows = [
-            ('probe', (2,), line, good[:2], (), ValueError, 'check_probe_data: sample and y disagree on d'),
+            ('probe', (2,), line, good[:2], (), ValueError, 'check_probe_data: y and sample disagree on d'),
             ('probe', (2,), line, np.zeros((1, 3, 7, 4)), (), TypeError, 'check_probe_data: y must be a tuple or a list'),
             ('probe', (2,), line, np.zeros((3, 3, 7, 6)), (), TypeError, r'y must be a tuple(.|\n)*packing\.unpack_vectors'),
             ('probe', (2,), line, good[:2] + [np.zeros((3, 7, 9))], (), ValueError,
-             r'check_probe_data: sample\[2\] and y\[2\] disagree on N\[2\]'),
-            ('probe', (2,), line, [np.zeros((7, N)) for N in SHAPE], (), ValueError,     # the count blames the sample
-             r'sample\[0\] has shape \(2, 7, 4\): the wrong number of axes.*\(from given, y\)(.|\n)*the fault is in the data'),
+             r'check_probe_data: y\[2\] and sample\[2\] disagree on N\[2\]'),
+            ('probe', (2,), line, [np.zeros((7, N)) for N in SHAPE], (), ValueError,     # the sample is read first
+             r'y\[0\] has shape \(7, 4\): 2 axes, where its pattern needs 3: F has 1 axis and W has 1 axis'),
             ('probe', (2,), line, [np.zeros((2, 7, N)) for N in SHAPE], (), ValueError, r'y\[0\] and given disagree on F'),
-            ('probe', (), ww, good, (), ValueError, r'stack_shape has the value \(\): the wrong count.*C has 1 axis'),
+            ('probe', (), ww, good, (), ValueError, r'y\[0\] has shape \(3, 7, 4\): 3 axes, where its pattern needs 2'),
             ('probe', (2,), line, [np.zeros((3, 8, N)) for N in SHAPE], (), ValueError,
              r'y\[0\] has shape \(3, 8, 4\)|disagree on W'),
             ('probe', (2,), line, [np.zeros((3, 7, 2, N)) for N in SHAPE], (), ValueError,
-             r'stack_shape has the value \(\): the wrong count'),
+             r'y\[0\] has shape \(3, 7, 2, 4\): 4 axes, where its pattern needs 3'),
             ('probe', (2,), line, [np.zeros((3, 7, 2, N)) for N in SHAPE], (3,), ValueError,
              r'y\[0\] has shape \(3, 7, 2, 4\)'),
-            ('apply', (1, 2), plane, np.zeros((2, 7)), (), ValueError, r'sample\[0\] has shape .* \(from given, y\)'),
-            ('apply', (2,), line, np.zeros(7), (), ValueError, r'sample\[0\] has shape .* \(from given, y\)'),
-            ('apply', (), ww, np.zeros((3, 7)), (), ValueError, r'stack_shape has the value \(\): the wrong count'),
-            ('apply', (2,), line, np.zeros((3, 8)), (), ValueError, r'sample\[0\] and y disagree on W'),
+            ('apply', (1, 2), plane, np.zeros((2, 7)), (), ValueError, r'y has shape \(2, 7\): 2 axes, .* needs 3'),
+            ('apply', (2,), line, np.zeros(7), (), ValueError, r'y has shape \(7,\): 1 axis, .* needs 2'),
+            ('apply', (), ww, np.zeros((3, 7)), (), ValueError, r'y has shape \(3, 7\): 2 axes, .* needs 1'),
+            ('apply', (2,), line, np.zeros((3, 8)), (), ValueError, r'y and sample\[0\] disagree on W'),
             ('apply', (2,), line, good, (), TypeError, 'check_apply_data: y must be one array'),
-            ('entries', (), index, np.zeros((3, 7)), (), ValueError, r'index\[0\] has shape \(7,\): 1 axis.*\(from y'),
-            ('apply', (2,), line, np.zeros((3, 1)), (), ValueError, r'sample\[0\] and y disagree on W'),
-            ('apply', (2,), line, np.zeros((3, 1, 1)), (2,), ValueError, r'sample\[0\] and y disagree on W'),
-            ('probe', (2,), line, [np.zeros((3, 7, 1))] * D, (), ValueError, r'sample\[0\] and y\[0\] disagree on N\[0\]'),
+            ('entries', (), index, np.zeros((3, 7)), (), ValueError, r'y has shape \(3, 7\): 2 axes, .* \(from index, stack_shape\)'),
+            ('apply', (2,), line, np.zeros((3, 1)), (), ValueError, r'y and sample\[0\] disagree on W'),
+            ('apply', (2,), line, np.zeros((3, 1, 1)), (2,), ValueError, r'y and sample\[0\] disagree on W'),
+            ('probe', (2,), line, [np.zeros((3, 7, 1))] * D, (), ValueError, r'y\[0\] and sample\[0\] disagree on N\[0\]'),
             ('probe', (2,), line, [np.zeros((1, 7, N)) for N in SHAPE], (), ValueError, r'y\[0\] and given disagree on F'),
             ('probe', (2,), line, [np.zeros((3, 7, 1 if i else 2, N)) for i, N in enumerate(SHAPE)], (2,), ValueError,
              'np.broadcast_to'),
-            ('entries', (), index, np.zeros((1,)), (), ValueError, r'check_entries_data: index\[0\] and y disagree on W'),
+            ('entries', (), index, np.zeros((1,)), (), ValueError, r'check_entries_data: y and index\[0\] disagree on W'),
             ('apply', (2,), line, Shaped((3, 7)), (), TypeError, r'check_apply_data: y must be one array; got a Shaped'),
             ('probe', (2,), line, [Shaped((3, 7, N)) for N in SHAPE], (), TypeError, r'y\[0\] must be one array'),
             ('probe', (2,), line, [[0.0] * N for N in SHAPE], (), TypeError, r'y\[0\] must be one array'),
             ('probe', (2,), np.stack([w[..., :4] for w in line]), good, (), TypeError,
              r'check_probe_data: sample must be a tuple or a list'),
             ('entries', (), np.stack(index), np.zeros(7), (), TypeError, r'pass tuple\(index\)'),
-            ('probe', (2,), [], good, (), ValueError, 'check_probe_data: sample and y disagree on d'),
+            ('probe', (2,), [], good, (), ValueError, 'check_probe_data: y and sample disagree on d'),
             ('apply', (2,), line, np.zeros((3, 7)), 2, TypeError, 'check_apply_data: stack_shape must be a sequence of '
                                                                    'integers'),
         ]
@@ -518,7 +517,7 @@ class TestCheckData(unittest.TestCase):
         self.assertIsNone(packing.check_probe_data(list(z_probe), ww, ()))
         self.assertIsNone(packing.check_entries_full_weight(2.0, (1, 2, 3)))
         self.assertIsNone(packing.check_apply_full_weight(np.float32(2.0), ww, ()))
-        with self.assertRaisesRegex(ValueError, r'check_apply_data: sample\[0\] has shape \(7, 4\)'):
+        with self.assertRaisesRegex(ValueError, r'check_apply_data: y has shape \(\): 0 axes'):
             packing.check_apply_data(1.0, self.ww, ())                                  # W = (7,): refused by shape
         with self.assertRaisesRegex(TypeError, 'got a str_'):
             packing.check_entries_data(np.str_('a'), (1, 2, 3))                         # not a number
@@ -531,7 +530,7 @@ class TestCheckData(unittest.TestCase):
                                                                                r'check_vectors'),
             ('apply', [self.ww[0], np.zeros((3, 5)), self.ww[2]], np.zeros(7), ValueError,
              r'sample\[1\] and (y|sample\[0\]) disagree on W(.|\n)*check_vectors'),
-            ('entries', (np.zeros(2),) * 3, np.zeros(2), ValueError, r'index\[0\] must be an integer.*check_index'),
+            ('entries', (np.zeros(2),) * 3, np.zeros(2), ValueError, r'index\[0\] must have a int dtype(.|\n)*check_index'),
         ]
         for kind, sample, y, error, words in rows:
             for check in (data_check, full_check):
@@ -766,8 +765,8 @@ class TestRaggedOrUniform(unittest.TestCase):
 
     def test_affine_jet_reads_a_number_as_a_0_d_array(self):
         self.assertEqual([(2,), (2,)], [a.shape for a in jets.affine_jet([1.0, np.float64(2.0)], [3.0, 4.0])])
-        with self.assertRaisesRegex(ValueError, 'direction 0 has the shape'):
-            jets.affine_jet([1.0, np.ones(2)], [np.ones(2), np.ones(2)])
+        with self.assertRaisesRegex(ValueError, r'affine_jet: directions\[0\]\[0\] and ww\[0\] disagree'):
+            jets.affine_jet([1.0, 2.0], [np.ones(2), np.ones(2)])
 
 
 class TestTheModule(unittest.TestCase):

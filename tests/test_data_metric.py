@@ -427,7 +427,7 @@ class TestTheThreeMetrics(unittest.TestCase):
             with self.subTest(case=label):
                 with self.assertRaises(error):
                     call()
-        with self.assertRaisesRegex(ValueError, r'\(mode 1\)'):                # the probe refusal names its mode
+        with self.assertRaisesRegex(ValueError, r'r\[1\]'):                    # the probe refusal names its mode
             cases['probe: an r with a W of 1 (mode 1), a full weight with W of 4'][1]()
 
     def test_every_argument_is_required(self):

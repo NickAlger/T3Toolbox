@@ -1412,15 +1412,39 @@ def _has_length(value) -> bool:
     return isinstance(value, collections.abc.Sequence)
 
 
+def _nested_integers(value) -> typ.Tuple[typ.Tuple[int, ...], np.dtype]:
+    """The shape and dtype numpy would read a nested list or tuple as, from its lengths and its leaves' dtypes only,
+    so that a leaf may be a traced value; ``ValueError`` if it is ragged or a leaf is no number or array."""
+    if isinstance(value, (tuple, list)):
+        read = [_nested_integers(v) for v in value]
+        if len({shape for shape, _ in read}) > 1:
+            raise ValueError('ragged')
+        return ((len(read),) + (read[0][0] if read else ()),
+                np.result_type(*[dtype for _, dtype in read]) if read else np.dtype(float))
+    if isinstance(value, (numbers.Number, np.generic)) and not isinstance(value, str):
+        return (), np.asarray(value).dtype
+    if hasattr(value, 'shape') and hasattr(value, 'dtype'):
+        return tuple(value.shape), np.dtype(value.dtype)
+    raise ValueError('not a number')
+
+
 def _array_occurrence(argument: str, path: str, value, items, index, pattern: TypePattern) -> _Occurrence:
-    """One array (or number) with its container and tags checked."""
-    if isinstance(value, numbers.Number):
+    """One array (or number) with its container and tags checked; under the tag ``int``, a nested list or tuple of
+    integers too, read as numpy reads it."""
+    if isinstance(value, (tuple, list)) and 'int' in pattern.tags:
+        try:
+            shape, dtype = _nested_integers(value)
+        except ValueError:
+            raise _Refusal(ValueError, (argument,), '%s is a nested list that numpy reads as no array of one shape: '
+                           'ragged, or with a member that is no number  [%s]' % (path, pattern.text)) from None
+    elif isinstance(value, numbers.Number):
         shape, dtype = (), np.asarray(value).dtype
     elif hasattr(value, 'shape') and hasattr(value, 'dtype'):
         shape, dtype = tuple(value.shape), value.dtype
     else:
-        raise _Refusal(TypeError, (argument,), '%s must be one array; got %s  [%s]'
-                       % (path, _describe(value), pattern.text))
+        raise _Refusal(TypeError, (argument,), '%s must be one array%s; got %s  [%s]'
+                       % (path, ' (or a nested list of integers)' if 'int' in pattern.tags else '', _describe(value),
+                          pattern.text))
     for tag in pattern.tags:
         if tag == 'HOST' and _traced(value):
             raise _Refusal(TypeError, (argument,), '%s is a traced value, where a host (numpy) array is due: static '
@@ -1542,8 +1566,9 @@ def _read_leaf(argument, path, value, pattern: TypePattern, tags, forms, occurre
     elif leaf.keyword == 'elm_shape' and 'ragged or uniform' in pattern.tags:
         form = forms[path] = 'ragged' if isinstance(value, (tuple, list)) else 'uniform'
     if form == 'uniform':                            # one array, its first axis the modes
-        whole = _array_occurrence(argument, path, value, items, None, pattern)
-        if len(whole.shape) == 0:
+        nested = isinstance(value, (tuple, list)) and 'int' in pattern.tags      # here the ragged form, not one array
+        whole = None if nested else _array_occurrence(argument, path, value, items, None, pattern)
+        if whole is None or len(whole.shape) == 0:
             raise _Refusal(TypeError, (argument,), '%s must be one array whose first axis is the modes (the uniform '
                            'form); got %s  [%s]' % (path, _describe(value), text))
         counts.append((leaf.length, whole.shape[0], whole.source))
@@ -2033,6 +2058,7 @@ def match_types(
         given:        typ.Optional[typ.Mapping[str, typ.Any]] = None,       # name -> a value known beforehand
         notes:        typ.Optional[typ.Mapping[str, str]] = None,           # argument -> a sentence for its refusals
         who:          typ.Optional[str] = None,                             # a name for messages, if not function's
+        first:        typ.Sequence[str] = (),                               # arguments read before the others
         **arguments:  typ.Tuple[typ.Any, typ.Union[str, TypePattern]],      # name=(value, pattern)
 ) -> TypeMatch:
     """Parse the arguments of a call against their type patterns: return what they determine, or refuse.
@@ -2056,6 +2082,9 @@ def match_types(
       end is open if and only if the value is ``None``. A bracketed leg, ``[(r[0],)]``, is present at an open end.
     - ``who``: the name that messages start with, where a function speaks for its caller. ``None``: its own name.
     - ``notes``: a sentence to add to the refusals of one argument, for a way out that only the caller knows.
+    - ``first``: the names of arguments to read before the others (the rest in their order). Where arguments
+      contradict each other in their numbers of axes, the refusal names the one read later, so a reference that others
+      are checked against (a sample, before the data on it) is named here.
 
     It reads containers, shapes, dtypes, integers, ``None`` and strings, never an array's values, so under
     ``jax.jit`` it runs once, at trace time, and under ``jax.vmap`` it sees the arrays without the mapped axis. A
@@ -2125,6 +2154,11 @@ def match_types(
             if value is not _PASSED:
                 taken[name] = (value, pattern)
         arguments = {**taken, **arguments}
+    if first:                                        # the arguments named first are read first: a conflict blames a later one
+        unknown = [name for name in first if name not in arguments]
+        if unknown:
+            raise TypeError('match_types: first names %s, which the call does not parse' % ', '.join(unknown))
+        arguments = {**{name: arguments[name] for name in first}, **arguments}
     try:                                             # the same patterns on the same shapes have the same parse
         key = [tuple([(name, _signature(value, True)) for name, value in given.items()])]
         for name, (value, pattern) in arguments.items():

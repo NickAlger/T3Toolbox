@@ -130,6 +130,37 @@ def dual_by_loops(jet, block, full, order):
     return out
 
 
+
+_WAYS_OUT = ('packing.unpack_vectors', '.unpack()', 'pass tuple(index)', 'call probe_', 'ut3_unscale_modes',
+             't3_unscale_modes', 'np.broadcast_to')
+_TWO_WORDS = {'the jet': 'jet', 'the dual jet': 'dual_jet', 'the full weight': 'full_weight',
+              'the block weight': 'block_weight', 'the minibatch scale': 'minibatch_scale', 'the index': 'index',
+              'the sample': 'sample', 'direction': 'directions',
+              'it converts a block weight chosen for derivative': 'block_weight'}
+
+
+def assert_refused(test, error, words, call):
+    """``call`` is refused with ``error``: in ``words`` exactly, or, where the function parses its arguments (B6),
+    in its parse's words: the function, the argument named in ``words`` on the first line, and every way out that
+    ``words`` names."""
+    with test.assertRaises(error) as caught:
+        call()
+    message = str(caught.exception)
+    if message == words:
+        return
+    head, _, rest = words.partition(': ')
+    function = head if re.fullmatch(r'[\w.]+', head) and rest else None
+    rest = rest if function else words
+    for phrase, name in _TWO_WORDS.items():
+        rest = name + rest[len(phrase):] if rest.startswith(phrase + ' ') else rest
+    argument = re.match(r'\w+', rest).group(0)
+    test.assertRegex(message.split('\n')[0], r'^%s(\w+: )?.*\b%s\b' % (re.escape(function + ': ') if function else '',
+                                                                       argument), message)
+    for way in _WAYS_OUT:                           # a way out for what it is for: unpack_vectors for one array
+        if way in words and (way != 'packing.unpack_vectors' or 'one array (uniform)' in words):
+            test.assertIn(way, message)
+
+
 class TestDualJet(unittest.TestCase):
     """K1 part 3: the four converters (``probe_jet_to_dual_jet``, ``apply_jet_to_dual_jet`` and their inverses), each
     against the definition written out by loops, with a block weight drawn at random (no two slots of a jet axis
@@ -253,7 +284,7 @@ class TestDualJet(unittest.TestCase):
                 (2,), jet, None, [np.ones((3, 1, 1))] * 3)),
             'a jet of a size-1 slot axis': (ValueError, 'jet', lambda: jets.probe_jet_to_dual_jet(
                 (2,), [x[:1] for x in jet], None, None)),
-            'an apply jet as a tuple': (TypeError, 'the jet', lambda: jets.apply_jet_to_dual_jet((2,), (a,), None,
+            'an apply jet as a tuple': (TypeError, 'jet must be one array', lambda: jets.apply_jet_to_dual_jet((2,), (a,), None,
                                                                                                None)),
             'an apply block weight of the probe shape': (ValueError, 'block weight', lambda:
                 jets.apply_jet_to_dual_jet((2,), a, block, None)),
@@ -345,8 +376,8 @@ class TestTheFlip(unittest.TestCase):
             with self.subTest(words=words):
                 with self.assertRaises(exception) as caught:
                     call()
-                if words is not None:
-                    self.assertEqual(str(caught.exception), words)
+                if words is not None:                   # the parse's words: the function, the argument, the way out
+                    assert_refused(self, exception, words, call)
 
 
 class TestTheDerivativeBlockWeight(unittest.TestCase):
@@ -724,11 +755,11 @@ class TestTheKindFirstConverters(unittest.TestCase):
                     head = '%s: jets is a tuple or a list of d arrays, one per mode' % name
                     rows += [
                         ('J1 %s one packed array' % name, lambda f=function: f(order, packed), TypeError,
-                         head + unpack + 'one array (packed)',
+                         head + unpack + 'one array (uniform)',
                          lambda f=function: f(order, packing.unpack_vectors(packed, SHAPE)),
                          lambda f=function: f(order, y)),
                         ('J1 %s junk in the padding' % name, lambda f=function: f(order, junked), TypeError,
-                         head + unpack + 'one array (packed)',
+                         head + unpack + 'one array (uniform)',
                          lambda f=function: f(order, packing.unpack_vectors(junked, SHAPE)),
                          lambda f=function: f(order, y)),
                         ('J1 %s a PackedVectors' % name, lambda f=function: f(order, pv), TypeError, head + pv_unpack,
@@ -763,8 +794,7 @@ class TestTheKindFirstConverters(unittest.TestCase):
                                  None, None))
         for label, call, error, words, fix, reference in rows:
             with self.subTest(row=label):
-                with self.assertRaisesRegex(error, '^' + re.escape(words) + '$'):
-                    call()
+                assert_refused(self, error, words, call)
                 if fix is not None:
                     self.assertTrue(same_values(fix(), reference()))
 
@@ -786,7 +816,7 @@ class TestTheCarriedRefusals(unittest.TestCase):
         full = [np.ones(F + (1, N)) for N in SHAPE]                                 # a full weight, a W of 1
         ww = [rng.standard_normal((7, N)) for N in SHAPE]
         packed, pv = packing.pack_vectors(y), ut3.PackedVectors.pack(y)
-        unpack = '; for one packed array use packing.unpack_vectors(packed, mode_sizes); got one array (packed)'
+        unpack = '; for one packed array use packing.unpack_vectors(packed, mode_sizes); got one array (uniform)'
         pv_unpack = '; got a PackedVectors (its .unpack() is the ragged form)'
         rows = []                                   # (label, call, exception, words, the fix, the call it names)
         # C1: the probe dual-jet converters and the probe preparation, the ragged form only
@@ -903,8 +933,7 @@ class TestTheCarriedRefusals(unittest.TestCase):
     def test_every_refusal_with_its_words_and_its_fix(self):
         for label, call, error, words, fix, reference in self.rows():
             with self.subTest(row=label):
-                with self.assertRaisesRegex(error, '^' + re.escape(words) + '$'):
-                    call()
+                assert_refused(self, error, words, call)
                 if fix is not None:
                     self.assertTrue(same_values(fix(), reference()))
 

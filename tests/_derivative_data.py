@@ -38,7 +38,7 @@ def _factorials(n):
 def _scale(kind, n, value):
     """Slot ``t`` of the leading jet axis multiplied by ``t!``. A ragged probe vector keeps the form of a tuple; a
     packed one, ``(d,) + (n+1,) + ...``, keeps the form of an array."""
-    if kind == 'probe' and packing.form_of(value) == 'packed':
+    if kind == 'probe' and packing.form_of(value) == 'uniform':
         f = _factorials(n).reshape((1, n + 1) + (1,) * (np.ndim(value) - 2))
         return value * f
     return {'probe': jets.probe_taylor_to_derivatives, 'apply': jets.apply_taylor_to_derivatives}[kind]((n,), value)

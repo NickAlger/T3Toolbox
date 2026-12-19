@@ -288,7 +288,7 @@ def _packed_already(
 ) -> Optional[dict]:                        # the note of its refusal where it is packed already; else None
     if isinstance(vectors, PackedVectors):
         return {'vectors': 'A PackedVectors is packed already.'}
-    if packing._form(vectors) == 'packed':
+    if packing._form(vectors) == 'uniform':
         return {'vectors': 'Wrap a packed array with its mode sizes: PackedVectors(array, mode_sizes).'}
     return None
 
@@ -301,7 +301,7 @@ def _given_where_packed(
     form = packing._form(value)
     if form == 'ragged':
         return 'a %s (ragged)' % type(value).__name__
-    if form == 'packed':
+    if form == 'uniform':
         return 'one bare array'
     return 'a %s' % type(value).__name__
 
@@ -347,7 +347,7 @@ def _require_packed(
         jets = ', order=%r' % (order,) if isinstance(order, tuple) and order else ''   # another order: its reader's
         if form == 'ragged':
             fix = 'pack it once with PackedVectors.pack(%s, N=%d%s)' % (name, N, jets)
-        elif form == 'packed':
+        elif form == 'uniform':
             fix = 'wrap a packed array with its mode sizes, PackedVectors(array, %s)' % (tuple(shape),)
         else:
             fix = 'make it with PackedVectors.pack(%s, N=%d%s)' % (name, N, jets)

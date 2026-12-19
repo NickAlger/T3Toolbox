@@ -171,13 +171,13 @@ A block weight per mode and slot, chosen for derivatives, is converted slot by s
 import itertools
 import math
 import numbers
-import typing as typ
+from typing import Annotated, Any, List, Optional, Sequence, Sized, Tuple, Union
 
 import numpy as np
 
-import t3toolbox.backend.base.contractions as contractions
 import t3toolbox.backend.sampling.packing as packing
 from t3toolbox.backend.base.common import *
+from t3toolbox.backend.base.type_patterns import Spec, match_types
 
 __all__ = [
     # The data metric
@@ -211,8 +211,8 @@ __all__ = [
 
 def _lowest_precision_dtype(
         xnp,                        # numpy or jax.numpy: the module the result will be made in
-        *arrays: typ.Any,
-) -> typ.Optional[np.dtype]:
+        *arrays: Any,
+) -> Optional[np.dtype]:
     '''The floating dtype of lowest precision among ``arrays`` (the absorbing rule: a result is no more precise
     than its inputs), or None if none of them is a floating array. Objects without a dtype do not count. On jax
     the result is no more precise than jax's own floating dtype either (float32 unless x64 is on), so a numpy
@@ -225,7 +225,7 @@ def _lowest_precision_dtype(
 
 
 def _is_packed_vectors(
-        value:  typ.Any,                    # anything a caller passed
+        value: Any,  # anything a caller passed
 ) -> bool:                                  # True for the frontend's PackedVectors
     '''The frontend's ``PackedVectors``, recognised by its type's name: the backend does not import the frontend (as
     ``packing._ragged_refusal_end`` does).'''
@@ -233,9 +233,9 @@ def _is_packed_vectors(
 
 
 def _require_ragged(
-        value:  typ.Any,                    # a per-mode argument, as given
-        name:   str,                        # the public function, for the message
-        what:   str,                        # the parameter, for the message
+        value:  Any,  # a per-mode argument, as given
+        name:   str,  # the public function, for the message
+        what:   str,  # the parameter, for the message
 ) -> None:
     '''A per-mode argument of a function that takes the ragged form only: a tuple or a list of ``d >= 1`` arrays. A
     ``TypeError`` for any other container (one packed array is told ``packing.unpack_vectors``, the frontend's
@@ -248,8 +248,8 @@ def _require_ragged(
 
 
 def _require_sample_members(
-        sample:  typ.Sequence[typ.Any],     # a ragged sample, its container already read (_require_ragged)
-        name:    str,                       # the public function, for the messages
+        sample:  Sequence[Any],  # a ragged sample, its container already read (_require_ragged)
+        name:    str,            # the public function, for the messages
 ) -> None:
     '''Each member of a ragged sample by the layer's rule (``packing._is_member``): an array, else a ``TypeError``;
     a number is an array of shape (), with no mode edge to read, a ``ValueError``.'''
@@ -262,39 +262,10 @@ def _require_sample_members(
                              % (name, i))
 
 
-def _require_probe_data(
-        value:  typ.Any,                    # a probe object of the type of z, as given
-        F:      typ.Tuple[int, ...],        # the box: the jet axes each array leads with
-        name:   str,                        # the public function, for the messages
-        what:   str,                        # the parameter, for the messages
-) -> None:
-    '''A probe object of the type of ``z`` on the ragged layer (:py:func:`_require_ragged`), each array leading with
-    the jet axes ``F`` exactly and then having a mode axis (a ``ValueError`` otherwise).'''
-    _require_ragged(value, name, what)
-    for i, value_X in enumerate(value):
-        _read_jet_axes(value_X, F, 0, 1, name, '%s (mode %d)' % (what, i))
-
-
-def _require_one_array(
-        value:  typ.Any,                    # an apply or entries object of the type of z, as given
-        kind:   str,                        # 'apply' | 'entries': for the message
-        name:   str,                        # the public function, for the message; its probe twin is named from it
-        what:   str,                        # the parameter, for the message
-) -> None:
-    '''An apply or entries object of the type of ``z``, which has no mode axis: one array. A ``TypeError`` for a tuple,
-    a list or the frontend's ``PackedVectors`` (each holds one array per mode: probe data), naming the probe twin, and
-    for a ``PackedVectors`` its ``.unpack()`` too (the twin takes the ragged form), so that one step fixes the call.'''
-    if isinstance(value, (tuple, list)) or _is_packed_vectors(value):
-        raise TypeError('%s: %s of the %s kind is one array, never a tuple or a list; got a %s (for probe data, one '
-                        'array per mode, call %s%s)'
-                        % (name, what, kind, type(value).__name__, name.replace(kind, 'probe', 1),
-                           ' on its .unpack()' if _is_packed_vectors(value) else ''))
-
-
 def _require_same_count(
-        name:   str,                                        # the public function, for the message
-        named:  typ.Sequence[typ.Tuple[str, typ.Sized]],    # (parameter, its per-mode sequence: only its len is
-                                                            #   read); the first is the one the others are read against
+        name:   str,                          # the public function, for the message
+        named:  Sequence[Tuple[str, Sized]],  # (parameter, its per-mode sequence: only its len is
+                                              #   read); the first is the one the others are read against
 ) -> None:
     '''Per-mode arguments that a function pairs mode by mode have one count: a ``ValueError`` naming the first that
     disagrees with the first argument, and both counts (a short one would otherwise be paired with the wrong modes, or
@@ -306,9 +277,71 @@ def _require_same_count(
                              % (name, what, len(value), first, n))
 
 
+def _require_modes(
+        d:     int,  # the number of modes, from the parse
+        who:   str,  # the function, for the message
+        name:  str,  # the argument, for the message
+) -> None:
+    '''A per-mode object has at least one mode: a ``ValueError`` otherwise.'''
+    if d == 0:
+        raise ValueError('%s: %s has no mode' % (who, name))
+
+
+def _by_mode(
+        r:             Any,   # a probe object, parsed: ragged or packed
+        block_weight:  Any,   # its block weight, or None
+        full_weight:   Any,   # its full weight, in its form, or None
+        ragged:        bool,  # True: one triple per mode; False: the packed arrays whole
+) -> List[Tuple[Any, Any, Any]]:  # (array, block part, full part)
+    '''The arrays a metric pairs: mode ``i`` with ``block_weight[i]`` and ``full_weight[i]``, or the packed array with
+    the whole table and the packed full weight.'''
+    if not ragged:
+        return [(r, block_weight, full_weight)]
+    return [(r[i], None if block_weight is None else block_weight[i], None if full_weight is None else full_weight[i])
+            for i in range(len(r))]
+
+
+def _ragged_notes(**values: Any) -> dict:   # argument -> as given: the way out for those given packed
+    return {name: note for name, note in ((name, packing._ragged_note(v)) for name, v in values.items()) if note}
+
+
+def _either_form_notes(**values: Any) -> dict:   # argument -> as given: the way out for a PackedVectors
+    return {name: 'A PackedVectors: its .unpack() is the ragged form, its .array the packed one.'
+            for name, value in values.items() if _is_packed_vectors(value)}
+
+
+def _one_array_notes(
+        who:       str,  # the public function of the apply or entries kind
+        **values:  Any,  # argument -> as given
+) -> dict:  # the way out for one array per mode, which is probe data
+    twin = who.replace('apply', 'probe', 1).replace('entries', 'probe', 1)
+    return {name: 'One array per mode is probe data: call %s%s.' % (twin, ' on its .unpack()' if _is_packed_vectors(v)
+                                                                    else '')
+            for name, v in values.items() if isinstance(v, (tuple, list)) or _is_packed_vectors(v)}
+
+
+_F_NOTE = 'Each array leads with the jet axes F = tuple(n+1 for n in order), exactly.'
+_BLOCK_NOTE = {'probe': 'The block weight has exactly the block shape (d,)+F: one number per mode and slot.',
+               'apply': 'The block weight has exactly the block shape F: one number per slot.',
+               'entries': 'The block weight of the entries kind is one number.'}
+_FULL_NOTE = ("The full weight has the data's rank, the jet axes and the edge exact, each other axis 1 or the data's "
+              'size.')
+
+
+def _rules(
+        notes:  dict,  # the ways out, by argument
+        kind:   str,   # 'probe' | 'apply' | 'entries'
+        *data:  str,   # the arguments that lead with the jet axes F
+) -> dict:             # a note for each argument: its way out, else the rule it breaks
+    return {**{name: _F_NOTE for name in data}, 'block_weight': _BLOCK_NOTE[kind], 'full_weight': _FULL_NOTE, **notes}
+
+
+_DIRECTION = 'ragged or uniform, len=d, elm_shape=X[i]'     # a direction of affine_jet: ww's form and shapes
+
+
 def _factorials(
-        order:  typ.Tuple[int, ...],    # the jet shape
-) -> np.ndarray:                        # HOST float64, shape=F: slot k holds k_1! ... k_m!
+        order: Tuple[int, ...],  # the jet shape
+) -> np.ndarray:  # HOST float64, shape=F: slot k holds k_1! ... k_m!
     '''The factor of slot ``k`` between a mixed derivative and a Taylor coefficient: ``d^k / ds^k`` of ``s^k`` is
     ``k_1! ... k_m!``. A 0-dimensional one with no jets.'''
     factors = np.ones(tuple(n + 1 for n in order))
@@ -319,9 +352,9 @@ def _factorials(
 
 
 def _taylor_block_weight(
-        block_weight:  typ.Union[NDArray, float],   # a block table: (d,)+F or F, checked by the caller
-        order:         typ.Tuple[int, ...],
-        lead:          int,                         # 1 for a probe table (its mode axis first), else 0
+        block_weight:  Union[NDArray, float],  # a block table: (d,)+F or F, checked by the caller
+        order:         Tuple[int, ...],
+        lead:          int,                    # 1 for a probe table (its mode axis first), else 0
         xnp,
 ) -> NDArray:                                       # a new array: slot k times k_1! ... k_m!; with no jets a copy
     '''The Taylor block weight of a block table chosen for derivative residuals: slot ``k`` of its jet axes (after
@@ -339,19 +372,19 @@ def _taylor_block_weight(
 
 
 def _flipped(
-        array_FX:  NDArray,         # m jet axes, after lead axes
+        array_FX:  NDArray,  # m jet axes, after lead axes
         m:         int,
-        lead:      int = 0,         # 1 for a packed probe array (the mode axis first), else 0
+        lead:      int = 0,  # 1 for a packed probe array (the mode axis first), else 0
 ) -> NDArray:                       # every jet axis flipped: slot k and slot order - k change places
     return array_FX[(slice(None),) * lead + (slice(None, None, -1),) * m]
 
 
 def _flipped_held(
-        c:     typ.Any,             # as given: a transpose's or a second-order transpose's c, any container
-        order: typ.Any,             # the jet shape as given (the engine checks it)
-        lead:  typ.Optional[int],   # None: a tuple or a list of arrays (ragged probe); else one array, its jet axes
-                                    #   after lead axes (1: packed probe; 0: apply)
-) -> typ.Any:                       # c flipped where its form is the expected one; anything else as given
+        c:      Any,            # as given: a transpose's or a second-order transpose's c, any container
+        order:  Any,            # the jet shape as given (the engine checks it)
+        lead:   Optional[int],  # None: a tuple or a list of arrays (ragged probe); else one array, its jet axes
+                                #   after lead axes (1: packed probe; 0: apply)
+) -> Any:                       # c flipped where its form is the expected one; anything else as given
     '''The flip of every jet axis of a ``c`` the wrappers hold as the engine's seed, with no check: the engine reads
     every held container on entry and is the one place that refuses a malformed one, so a ``c`` of another form is
     handed on untouched for it to refuse in its words. :py:func:`probe_flip_jet_axes` and
@@ -370,22 +403,13 @@ def _flipped_held(
 _BLOCKS = {'probe': 'a mode at a slot', 'apply': 'a slot', 'entries': 'all of the data'}
 
 
-def _read_scale(
-        minibatch_scale:  typ.Optional[typ.Union[float, NDArray]],
-        name:             str,              # the public function, for the message
-) -> None:
-    '''The minibatch scale is one number, a scalar or a 0-d array: a ``ValueError`` otherwise.'''
-    if minibatch_scale is not None and np.ndim(minibatch_scale) != 0:
-        raise ValueError('%s: the minibatch scale is one number (a scalar or a 0-d array), got shape %s; a weight per '
-                         'sample or per stack element belongs in the full weight' % (name, np.shape(minibatch_scale)))
-
-
 def _read_block_weight(
-        block_weight:  typ.Optional[typ.Union[NDArray, float]],
-        expected:      typ.Tuple[int, ...],     # the block shape: probe (d,)+F; apply F; entries ()
+        block_weight:  Optional[Union[NDArray, float]],
+        expected:      Tuple[int, ...],                  # the block shape: probe (d,)+F; apply F; entries ()
         kind:          str,
-        order:         typ.Tuple[int, ...],     # read
-        name:          str,                     # the public function, for the message
+        order:         Tuple[int, ...],                  # the jet shape; F = tuple(n+1 for n in order)
+
+        name: str,  # the public function, for the message
 ) -> None:
     '''The block weight is one array of exactly the block shape: a ``TypeError`` for a tuple or a list, a
     ``ValueError`` for another shape. ``None`` passes.'''
@@ -402,132 +426,12 @@ def _read_block_weight(
                          'shape %s (a block is %s)' % (name, got, kind, where, tuple(expected), _BLOCKS[kind]))
 
 
-def _read_jet_axes(
-        array:  NDArray,
-        F:      typ.Tuple[int, ...],        # the box
-        lead:   int,                        # 1 for a packed probe array (the mode axis first), else 0
-        edge:   int,                        # 1 for a probe array (the mode edge last), else 0
-        name:   str,                        # the public function, for the message
-        what:   str,                        # which array, for the message
-) -> None:
-    '''An array of a data-space object leads (after the mode axis of a packed one) with the jet axes ``F`` exactly,
-    and has room for the edge after them: a ``ValueError`` otherwise. Its own ``F`` is checked whatever the weights:
-    the block weight, left-aligned, would broadcast a size-1 slot axis into a larger result.'''
-    shape = tuple(np.shape(array))
-    if len(shape) < lead + len(F) + edge or shape[lead:lead + len(F)] != F:
-        raise ValueError('%s: %s has shape %s; it leads with %sthe jet axes F = %s exactly%s'
-                         % (name, what, shape, 'the mode axis, then ' if lead else '', F,
-                            ', then has a mode edge' if edge else ''))
-
-
-def _read_full_weight(
-        r_X:         NDArray,               # one array of r
-        full_X:      NDArray,               # its full weight
-        exact_lead:  int,                   # the leading axes that are exact: the jet axes (after a packed mode axis)
-        edge:        bool,                  # True: the last axis (the mode edge) is exact too
-        name:        str,                   # the public function, for the message
-        where:       str,                   # which mode, for the message
-) -> None:
-    '''The full weight of one array: ``r``'s rank, the leading ``exact_lead`` axes and (probe) the edge exact, each
-    axis between them 1 or ``r``'s size (the function is not told which of them are ``W``, ``K`` or ``C``).'''
-    r_shape, full_shape = tuple(np.shape(r_X)), tuple(np.shape(full_X))
-    if len(full_shape) != len(r_shape) or any(
-            a != b and (k < exact_lead or (edge and k == len(r_shape) - 1) or a != 1)
-            for k, (a, b) in enumerate(zip(full_shape, r_shape))):
-        if edge:                                            # probe: packed (no mode named), or one mode's array
-            exact = 'the mode axis, the jet axes and the edge' if not where else 'the jet axes and the edge'
-        else:                                               # apply; entries has no jets, so nothing but the rank
-            exact = 'the jet axes' if exact_lead else ''
-        raise ValueError('%s: the full weight%s has shape %s, against %s: it has their rank, %s' % (
-            name, where, full_shape, r_shape, ('%s exact, and each axis between them 1 or their size' % exact) if exact
-            else 'and each axis 1 or their size'))
-
-
-def _probe_pairs(
-        order:          typ.Tuple[int, ...],  # the jet shape as given
-        r:              typ.Any,              # probe: len=d, or packed (d,)+F+...+(N,)
-        block_weight:   typ.Optional[NDArray],
-        full_weight:    typ.Any,              # in r's form, or None
-        name:           str,                  # the public function, for the messages
-        ragged_only:    bool,                 # True: a single array is refused (a TypeError naming unpack_vectors)
-        what:           str,                  # r's role, for the messages
-) -> typ.Tuple[
-        typ.Tuple[int, ...],                                                         # the jet shape, read
-        typ.List[typ.Tuple[NDArray, typ.Optional[NDArray], typ.Optional[NDArray]]],  # (array, block part, full part)
-        bool,                                                                        # True for a tuple or a list r
-]:
-    '''The structural checks of the probe metric and its converters (the design note's §4.4 and §4.5), and the
-    arrays they pair: mode ``i`` with ``block_weight[i]`` and ``full_weight[i]`` for a tuple or a list, the packed
-    array with the whole table and the packed full weight.'''
-    order = contractions._read_order(order, name)
-    F, m = tuple(n + 1 for n in order), len(order)
-    if ragged_only:                                         # the converters: the ragged form only
-        _require_ragged(r, name, what)
-    elif _is_packed_vectors(r):                             # the metric takes both forms: either way out
-        raise TypeError('%s: %s is a tuple or a list of d arrays (ragged) or one packed array; got a PackedVectors '
-                        '(its .unpack() is the ragged form)' % (name, what))
-    if isinstance(r, (tuple, list)):
-        d = len(r)
-        if d == 0:
-            raise ValueError('%s: %s has no mode (an empty %s)' % (name, what, type(r).__name__))
-        for i, r_X in enumerate(r):
-            _read_jet_axes(r_X, F, 0, 1, name, '%s (mode %d)' % (what, i))
-        _read_block_weight(block_weight, (d,) + F, 'probe', order, name)
-        if full_weight is not None:
-            if not isinstance(full_weight, (tuple, list)):
-                raise TypeError('%s: the full weight is in the form of %s, a tuple or a list of d = %d arrays%s'
-                                % (name, what, d, packing._ragged_refusal_end(full_weight)
-                                   if ragged_only or _is_packed_vectors(full_weight) else '; pack both, or neither'))
-            if len(full_weight) != d:
-                raise ValueError('%s: %s has %d arrays (modes) but the full weight has %d'
-                                 % (name, what, d, len(full_weight)))
-            for i in range(d):
-                _read_full_weight(r[i], full_weight[i], m, True, name, ' (mode %d)' % i)
-        return order, [(r[i], None if block_weight is None else block_weight[i],
-                        None if full_weight is None else full_weight[i]) for i in range(d)], True
-    _read_jet_axes(r, F, 1, 1, name, what)
-    _read_block_weight(block_weight, (int(np.shape(r)[0]),) + F, 'probe', order, name)
-    if full_weight is not None:
-        if isinstance(full_weight, (tuple, list)):
-            raise TypeError('%s: the full weight is in the form of %s, one packed array; got a %s (pack both, or '
-                            'neither)' % (name, what, type(full_weight).__name__))
-        if _is_packed_vectors(full_weight):
-            raise TypeError('%s: the full weight is in the form of %s, one packed array; got a PackedVectors (its '
-                            '.array is the packed array, whose padding must be finite: this function holds no masks)'
-                            % (name, what))
-        _read_full_weight(r, full_weight, 1 + m, True, name, '')
-    return order, [(r, block_weight, full_weight)], False
-
-
-def _apply_pair(
-        kind:           str,                  # 'apply' | 'entries': for the block shape and the messages
-        order:          typ.Tuple[int, ...],  # the jet shape as given; entries: ()
-        r:              NDArray,              # one array: apply F+W+[K]+C; entries W+[K]+C
-        block_weight:   typ.Optional[typ.Union[NDArray, float]],
-        full_weight:    typ.Optional[NDArray],
-        name:           str,                  # the public function, for the messages
-        what:           str,                  # r's role, for the messages
-) -> typ.Tuple[int, ...]:                     # the jet shape, read
-    '''The structural checks of the apply and entries metrics and of the apply converters (the design note's §4.4
-    and §4.5): one array, leading with ``F``; the block weight of shape ``F``; the full weight of its rank, ``F``
-    exact, each other axis 1 or its size. A tuple or a list is a ``TypeError``.'''
-    order = contractions._read_order(order, name)
-    F, m = tuple(n + 1 for n in order), len(order)
-    for role, value in ((what, r), ('the full weight', full_weight)):
-        _require_one_array(value, kind, name, role)
-    _read_jet_axes(r, F, 0, 0, name, what)
-    _read_block_weight(block_weight, F, kind, order, name)
-    if full_weight is not None:
-        _read_full_weight(r, full_weight, m, False, name, '')
-    return order
-
-
 def _flipped_back(
-        dual_X:   NDArray,                  # one array of a dual jet, flipped
-        block_X:  typ.Optional[NDArray],    # its part of the block weight
-        full_X:   typ.Optional[NDArray],    # its full weight
-        m:        int,                      # the number of jet axes
-        use_jax:  bool,                     # read once, over all the inputs of the call
+        dual_X:   NDArray,            # one array of a dual jet, flipped
+        block_X:  Optional[NDArray],  # its part of the block weight
+        full_X:   Optional[NDArray],  # its full weight
+        m:        int,                # the number of jet axes
+        use_jax:  bool,               # read once, over all the inputs of the call
 ) -> NDArray:                               # every jet axis flipped back, divided by block_X**2 * full_X**2
     '''The inverse of the dual jet for one array: the metric's dtype rule, the flip back, then the division by the
     diagonal of the metric, :py:func:`_metric` of ones (a zero there divides by zero, silently).'''
@@ -546,35 +450,21 @@ def _flipped_back(
 
 
 def _prepare_derivative_data(
-        kind:          str,                     # 'probe' | 'apply'
-        order:         typ.Tuple[int, ...],     # the jet shape as given
+        kind:   str,              # 'probe' | 'apply'
+        order:  Tuple[int, ...],  # the jet shape; F = tuple(n+1 for n in order)
 
-        y:             typ.Union[typ.Sequence[NDArray], NDArray],   # probe len=d, elm_shape=F+W+C+(Ni,); apply F+W+C
-        block_weight:  typ.Optional[NDArray],
-
-        validation:    typ.Optional[typ.Union[typ.Sequence[NDArray], NDArray]],    # y's form, or None
-
-        name:          str,                     # the public function, for the messages
-) -> typ.Tuple[
-        typ.Union[typ.Tuple[NDArray, ...], NDArray],                # y in Taylor coordinates, in y's form
-        NDArray,                                                    # the Taylor block weight
-        typ.Optional[typ.Union[typ.Tuple[NDArray, ...], NDArray]],  # validation in Taylor coordinates, or None
+        y:             Union[Sequence[NDArray], NDArray],            # parsed by the caller
+        block_weight:  Optional[NDArray],                            # parsed by the caller
+        validation:    Optional[Union[Sequence[NDArray], NDArray]],  # parsed by the caller
+) -> Tuple[
+        Union[Tuple[NDArray, ...], NDArray],             # y in Taylor coordinates, in y's form
+        NDArray,                                         # the Taylor block weight
+        Optional[Union[Tuple[NDArray, ...], NDArray]],   # validation in Taylor coordinates, or None
 ]:
-    '''The body of :py:func:`prepare_probe_derivative_data` and :py:func:`prepare_apply_derivative_data`.'''
-    order = contractions._read_order(order, name)
+    '''The body of :py:func:`prepare_probe_derivative_data` and :py:func:`prepare_apply_derivative_data`, after their
+    parses.'''
     F, m = tuple(n + 1 for n in order), len(order)
-    for what, value in (('y', y), ('validation', validation)):
-        if value is None and what == 'validation':
-            continue
-        if kind == 'probe':
-            _require_probe_data(value, F, name, what)
-        else:
-            _require_one_array(value, 'apply', name, what)
-            _read_jet_axes(value, F, 0, 0, name, what)
-    if kind == 'probe' and validation is not None and len(validation) != len(y):
-        raise ValueError('%s: validation has %d arrays (modes) but y has %d' % (name, len(validation), len(y)))
     d = (len(y),) if kind == 'probe' else ()
-    _read_block_weight(block_weight, d + F, kind, order, name)
     xnp, _, _ = get_backend(False, tree_contains_jax((y, block_weight, validation)))   # once, over all the inputs
     taylor = lambda value: (tuple(_factorial_scaled(value_X, order, True, xnp) for value_X in value)
                             if kind == 'probe' else _factorial_scaled(value, order, True, xnp))
@@ -595,11 +485,10 @@ def _prepare_derivative_data(
 ##############################
 
 def probe_flip_jet_axes(
-        order:  typ.Tuple[int, ...],                    # the jet shape; F = tuple(n+1 for n in order)
-        c:      typ.Union[typ.Sequence[NDArray], NDArray],
-                                                        # Y: len=d, elm_shape=F+W+[K]+C+(Ni,); or packed,
-                                                        #   (d,)+F+W+[K]+C+(N,)
-) -> typ.Union[typ.Tuple[NDArray, ...], NDArray]:      # Y flipped: c's form and shapes, every jet axis flipped
+        order: Tuple[int, ...],  # the jet shape; F = tuple(n+1 for n in order)
+
+        c: Annotated[RaggedOrUniform, Spec(space='Y', len='d', elm_shape='F+X+(N[i],)')],  # X: W+K+C, or any
+) -> Annotated[RaggedOrUniform, Spec(space='Y flipped', len='d', elm_shape='F+X+(N[i],)')]:  # in c's form, a view of c
     """Flip every jet axis of a probe object: slot ``k`` and slot ``order - k`` change places.
 
     **Its type is** ``Y -> Y flipped`` (and back: it is its own inverse), a change of representation with no metric.
@@ -638,21 +527,22 @@ def probe_flip_jet_axes(
     >>> print(packed.shape, bool(np.array_equal(packed, pack_vectors(jets.probe_flip_jet_axes((2,), c)))))
     (2, 3, 2, 5) True
     """
-    name = 'probe_flip_jet_axes'
-    if _is_packed_vectors(c):
-        raise TypeError('%s: c is a tuple or a list of d arrays (ragged) or one packed array; got a PackedVectors '
-                        '(its .unpack() is the ragged form, its .array the packed one)' % name)
-    order, pairs, ragged = _probe_pairs(order, c, None, None, name, False, 'c')
+    s = match_types(probe_flip_jet_axes, locals(), given={'F': packing._box(order, 'probe_flip_jet_axes')},
+                    notes=_rules(_either_form_notes(c=c), 'probe', 'c'))
+    _require_modes(s['d'], 'probe_flip_jet_axes', 'c')
+    m = len(s['F'])
     xnp, _, _ = get_backend(False, tree_contains_jax(c))
-    if ragged:
-        return tuple(xnp.asarray(_flipped(xnp.asarray(c_X), len(order))) for c_X, _, _ in pairs)
-    return xnp.asarray(_flipped(xnp.asarray(c), len(order), lead=1))
+    if s['form'] == 'ragged':
+        return tuple(xnp.asarray(_flipped(xnp.asarray(c_X), m)) for c_X in c)
+    return xnp.asarray(_flipped(xnp.asarray(c), m, lead=1))
+
 
 
 def apply_flip_jet_axes(
-        order:  typ.Tuple[int, ...],    # the jet shape; F = tuple(n+1 for n in order)
-        c:      NDArray,                # Y: shape=F+W+[K]+C
-) -> NDArray:                           # Y flipped: c's shape, every jet axis flipped
+        order: Tuple[int, ...],  # the jet shape; F = tuple(n+1 for n in order)
+
+        c: Annotated[Union[NDArray, float], Spec(space='Y', shape='F+X')],  # X: W+K+C, or any
+) -> Annotated[NDArray, Spec(space='Y flipped', shape='F+X')]:  # may be a view of c
     """Flip every jet axis of an apply object: slot ``k`` and slot ``order - k`` change places.
 
     As :py:func:`probe_flip_jet_axes`, for the apply kind's one array, its leading axes the jet axes: ``Y -> Y
@@ -684,9 +574,11 @@ def apply_flip_jet_axes(
     >>> print(jets.apply_flip_jet_axes((1, 2), c)[:, :, 0].tolist())
     [[5.0, 4.0, 3.0], [2.0, 1.0, 0.0]]
     """
-    order = _apply_pair('apply', order, c, None, None, 'apply_flip_jet_axes', 'c')
+    s = match_types(apply_flip_jet_axes, locals(), given={'F': packing._box(order, 'apply_flip_jet_axes')},
+                    notes=_rules(_one_array_notes('apply_flip_jet_axes', c=c), 'apply', 'c'))
     xnp, _, _ = get_backend(False, tree_contains_jax(c))
-    return xnp.asarray(_flipped(xnp.asarray(c), len(order)))      # a 0-d one too: indexing by () gives a scalar
+    return xnp.asarray(_flipped(xnp.asarray(c), len(s['F'])))      # a 0-d one too: indexing by () gives a scalar
+
 
 
 ####################################
@@ -694,13 +586,13 @@ def apply_flip_jet_axes(
 ####################################
 
 def probe_jet_to_dual_jet(
-        order:         typ.Tuple[int, ...],     # the jet shape; F = tuple(n+1 for n in order)
-        jet:           typ.Sequence[NDArray],   # Y*: len=d, elm_shape=F+W+[K]+C+(Ni,)
-        block_weight:  typ.Optional[NDArray],   # shape=(d,)+F exactly; None = ones
+        order: Tuple[int, ...],  # the jet shape; F = tuple(n+1 for n in order)
 
-        full_weight:   typ.Optional[typ.Sequence[NDArray]],    # len=d, as probe_data_metric's; None = ones
-) -> typ.Tuple[NDArray, ...]:                   # Y, flipped: the metric at gamma = 1, every jet axis flipped;
-                                                #   len=d, elm_shape=F+W+[K]+C+(Ni,)
+        jet:           Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+X+(N[i],)')],
+        block_weight:  Optional[Annotated[NDArray, Spec(shape='(d,)+F')]],                                # None = ones
+
+        full_weight: Optional[Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~X+(N[i],)')]],  # None = ones
+) -> Annotated[Tuple[NDArray, ...], Spec(space='Y flipped', len='d', elm_shape='F+X+(N[i],)')]:
     """Make a probe jet into a dual jet: the data metric at ``gamma = 1``, then the flip of every jet axis.
 
     **Its type is** ``Y* -> Y`` **in the engine's flipped coordinates**: ``flip(probe_data_metric(order, jet, b, f,
@@ -794,21 +686,24 @@ def probe_jet_to_dual_jet(
     >>> jets.probe_jet_to_dual_jet((2,), pack_vectors(r), block, None)   # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
         ...
-    TypeError: probe_jet_to_dual_jet: the jet is one array per mode, a tuple or a list of d; a single array (packed ...
+    TypeError: probe_jet_to_dual_jet: jet must be a tuple or a list (one member per mode); got one array ...
     """
-    order, pairs, _ = _probe_pairs(order, jet, block_weight, full_weight, 'probe_jet_to_dual_jet', True, 'the jet')
+    s = match_types(probe_jet_to_dual_jet, locals(), given={'F': packing._box(order, 'probe_jet_to_dual_jet')},
+                    notes=_rules(_ragged_notes(jet=jet, full_weight=full_weight), 'probe', 'jet'))
+    _require_modes(s['d'], 'probe_jet_to_dual_jet', 'jet')
     xnp, _, _ = get_backend(False, tree_contains_jax((jet, block_weight, full_weight)))     # once, over all the inputs
-    return tuple(xnp.asarray(_flipped(_metric(jet_X, block_X, full_X, None, xnp), len(order)))
-                 for jet_X, block_X, full_X in pairs)
+    return tuple(xnp.asarray(_flipped(_metric(jet_X, block_X, full_X, None, xnp), len(s['F'])))
+                 for jet_X, block_X, full_X in _by_mode(jet, block_weight, full_weight, True))
+
 
 
 def apply_jet_to_dual_jet(
-        order:         typ.Tuple[int, ...],     # the jet shape; F = tuple(n+1 for n in order)
-        jet:           NDArray,                 # Y*: shape=F+W+[K]+C
-        block_weight:  typ.Optional[NDArray],   # shape=F exactly; None = ones
-        full_weight:   typ.Optional[NDArray],   # as apply_data_metric's; None = ones
-) -> NDArray:                                   # Y, flipped: the metric at gamma = 1, every jet axis flipped;
-                                                #   the jet's shape
+        order: Tuple[int, ...],  # the jet shape; F = tuple(n+1 for n in order)
+
+        jet:           Annotated[Union[NDArray, float], Spec(space='Y*', shape='F+X')],
+        block_weight:  Optional[Annotated[NDArray, Spec(shape='F')]],                    # None = ones
+        full_weight:   Optional[Annotated[Union[NDArray, float], Spec(shape='F+~X')]],   # None = ones
+) -> Annotated[NDArray, Spec(space='Y flipped', shape='F+X')]:
     """Make an apply jet into a dual jet: the data metric at ``gamma = 1``, then the flip of every jet axis.
 
     As :py:func:`probe_jet_to_dual_jet`, for the apply kind's jet: one array ``F + W + [K] + C``, its leading axes the
@@ -881,19 +776,22 @@ def apply_jet_to_dual_jet(
     >>> print(bool(np.allclose(corner, np.sum(full ** 2 * r * a, axis=(0, 1)))))
     True
     """
-    order = _apply_pair('apply', order, jet, block_weight, full_weight, 'apply_jet_to_dual_jet', 'the jet')
+    s = match_types(apply_jet_to_dual_jet, locals(), given={'F': packing._box(order, 'apply_jet_to_dual_jet')},
+                    notes=_rules(_one_array_notes('apply_jet_to_dual_jet', jet=jet, full_weight=full_weight),
+                                 'apply', 'jet'))
     xnp, _, _ = get_backend(False, tree_contains_jax((jet, block_weight, full_weight)))     # once, over all the inputs
-    return xnp.asarray(_flipped(_metric(jet, block_weight, full_weight, None, xnp), len(order)))
+    return xnp.asarray(_flipped(_metric(jet, block_weight, full_weight, None, xnp), len(s['F'])))
+
 
 
 def probe_dual_jet_to_jet(
-        order:         typ.Tuple[int, ...],     # the jet shape; F = tuple(n+1 for n in order)
-        dual_jet:      typ.Sequence[NDArray],   # Y, flipped: len=d, elm_shape=F+W+[K]+C+(Ni,)
-        block_weight:  typ.Optional[NDArray],   # shape=(d,)+F exactly; None = ones
+        order: Tuple[int, ...],  # the jet shape; F = tuple(n+1 for n in order)
 
-        full_weight:   typ.Optional[typ.Sequence[NDArray]],    # len=d, as probe_data_metric's; None = ones
-) -> typ.Tuple[NDArray, ...]:                   # Y*: every jet axis flipped back, divided by
-                                                #   block_weight**2 * full_weight**2; len=d
+        dual_jet:      Annotated[Sequence[NDArray], Spec(space='Y flipped', len='d', elm_shape='F+X+(N[i],)')],
+        block_weight:  Optional[Annotated[NDArray, Spec(shape='(d,)+F')]],                             # None = ones
+
+        full_weight: Optional[Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+~X+(N[i],)')]],  # None = ones
+) -> Annotated[Tuple[NDArray, ...], Spec(space='Y*', len='d', elm_shape='F+X+(N[i],)')]:  # divided by the weights
     """Make a probe dual jet into a jet: the inverse of :py:func:`probe_jet_to_dual_jet`.
 
     **Its type is** ``Y -> Y*`` **from the engine's flipped coordinates**, the inverse of the data metric at
@@ -953,19 +851,22 @@ def probe_dual_jet_to_jet(
     >>> print(all(np.allclose(b, r_i) for b, r_i in zip(back, r)))
     True
     """
-    order, pairs, _ = _probe_pairs(order, dual_jet, block_weight, full_weight, 'probe_dual_jet_to_jet', True,
-                                   'the dual jet')
+    s = match_types(probe_dual_jet_to_jet, locals(), given={'F': packing._box(order, 'probe_dual_jet_to_jet')},
+                    notes=_rules(_ragged_notes(dual_jet=dual_jet, full_weight=full_weight), 'probe', 'dual_jet'))
+    _require_modes(s['d'], 'probe_dual_jet_to_jet', 'dual_jet')
     use_jax = tree_contains_jax((dual_jet, block_weight, full_weight))                     # once, over all the inputs
-    return tuple(_flipped_back(dual_X, block_X, full_X, len(order), use_jax) for dual_X, block_X, full_X in pairs)
+    return tuple(_flipped_back(dual_X, block_X, full_X, len(s['F']), use_jax)
+                 for dual_X, block_X, full_X in _by_mode(dual_jet, block_weight, full_weight, True))
+
 
 
 def apply_dual_jet_to_jet(
-        order:         typ.Tuple[int, ...],     # the jet shape; F = tuple(n+1 for n in order)
-        dual_jet:      NDArray,                 # Y, flipped: shape=F+W+[K]+C
-        block_weight:  typ.Optional[NDArray],   # shape=F exactly; None = ones
-        full_weight:   typ.Optional[NDArray],   # as apply_data_metric's; None = ones
-) -> NDArray:                                   # Y*: every jet axis flipped back, divided by
-                                                #   block_weight**2 * full_weight**2; the dual jet's shape
+        order: Tuple[int, ...],  # the jet shape; F = tuple(n+1 for n in order)
+
+        dual_jet:      Annotated[Union[NDArray, float], Spec(space='Y flipped', shape='F+X')],
+        block_weight:  Optional[Annotated[NDArray, Spec(shape='F')]],                           # None = ones
+        full_weight:   Optional[Annotated[Union[NDArray, float], Spec(shape='F+~X')]],          # None = ones
+) -> Annotated[NDArray, Spec(space='Y*', shape='F+X')]:  # divided by the weights
     """Make an apply dual jet into a jet: the inverse of :py:func:`apply_jet_to_dual_jet`.
 
     As :py:func:`probe_dual_jet_to_jet`, for the apply kind's dual jet, one array ``F + W + [K] + C``, and the
@@ -1015,9 +916,12 @@ def apply_dual_jet_to_jet(
     >>> print(np.isfinite(back).all(axis=1).tolist())                   # slot 1 is lost
     [True, False, True]
     """
-    order = _apply_pair('apply', order, dual_jet, block_weight, full_weight, 'apply_dual_jet_to_jet', 'the dual jet')
+    s = match_types(apply_dual_jet_to_jet, locals(), given={'F': packing._box(order, 'apply_dual_jet_to_jet')},
+                    notes=_rules(_one_array_notes('apply_dual_jet_to_jet', dual_jet=dual_jet,
+                                                  full_weight=full_weight), 'apply', 'dual_jet'))
     use_jax = tree_contains_jax((dual_jet, block_weight, full_weight))                     # once, over all the inputs
-    return _flipped_back(dual_jet, block_weight, full_weight, len(order), use_jax)
+    return _flipped_back(dual_jet, block_weight, full_weight, len(s['F']), use_jax)
+
 
 
 ######################################
@@ -1025,11 +929,11 @@ def apply_dual_jet_to_jet(
 ######################################
 
 def _metric(                                                # the data metric's one formula
-        r_X:      NDArray,                                  # one array of r: a mode F+W+[K]+C+(Ni,); packed
-                                                            #   (d,)+F+W+[K]+C+(N,); apply F+W+[K]+C; entries W+[K]+C
-        block_X:  typ.Optional[typ.Union[NDArray, float]],  # on r_X's leading axes: F | (d,)+F | (); None = ones
-        full_X:   typ.Optional[NDArray],                    # r_X's rank, each axis 1 or r_X's size; None = ones
-        gamma:    typ.Optional[typ.Union[float, NDArray]],  # a number or a 0-d array; None = 1
+        r_X:      NDArray,                          # one array of r: a mode F+W+[K]+C+(Ni,); packed
+                                                    #   (d,)+F+W+[K]+C+(N,); apply F+W+[K]+C; entries W+[K]+C
+        block_X:  Optional[Union[NDArray, float]],  # on r_X's leading axes: F | (d,)+F | (); None = ones
+        full_X:   Optional[NDArray],                # r_X's rank, each axis 1 or r_X's size; None = ones
+        gamma:    Optional[Union[float, NDArray]],  # a number or a 0-d array; None = 1
         xnp,
 ) -> NDArray:                                               # gamma * (block_X**2 * full_X**2) * r_X: r_X's shape
     '''``gamma * (block_X**2 * full_X**2) * r_X`` for one array of ``r``: the data metric's one formula, the only
@@ -1065,15 +969,15 @@ def _metric(                                                # the data metric's 
 
 
 def probe_data_metric(
-        order:            typ.Tuple[int, ...],              # the jet shape; F = tuple(n+1 for n in order)
-        r:                RaggedOrUniform,                  # Y*: len=d, elm_shape=F+W+[K]+C+(Ni,); or packed
-                                                            #   (d,)+F+W+[K]+C+(N,)
-        block_weight:     typ.Optional[NDArray],            # shape=(d,)+F exactly; None = ones
-        full_weight:      typ.Optional[RaggedOrUniform],    # in r's form and rank: the mode, F and the edge exact,
-                                                            #   each other axis 1 or r's size; None = ones
+        order: Tuple[int, ...],  # the jet shape; F = tuple(n+1 for n in order)
 
-        minibatch_scale:  typ.Optional[typ.Union[float, NDArray]],   # gamma: a number or a 0-d array; None = 1
-) -> RaggedOrUniform:                                       # M r: Y, in r's form
+        r:             Annotated[RaggedOrUniform, Spec(space='Y*', len='d', elm_shape='F+X+(N[i],)')],
+        block_weight:  Optional[Annotated[NDArray, Spec(shape='(d,)+F')]],                              # None = ones
+
+        full_weight: Optional[Annotated[RaggedOrUniform, Spec(len='d', elm_shape='F+~X+(N[i],)')]],  # r's form; None: 1
+
+        minibatch_scale: Optional[Annotated[Union[float, NDArray], Spec(shape='()')]],  # gamma; None = 1
+) -> Annotated[RaggedOrUniform, Spec(space='Y', len='d', elm_shape='F+X+(N[i],)')]:  # M r, in r's form
     """The data metric ``M: Y* -> Y`` of the probe kind: ``gamma * block_weight**2 * full_weight**2 * r``.
 
     The misfit of a least-squares fit is ``f = 1/2 <M r, r>`` with ``r = z - y``, and its gradient is ``J^T (M r)``.
@@ -1134,7 +1038,7 @@ def probe_data_metric(
     >>> jets.probe_data_metric((1,), r1, np.array([1.0, 2.0]), None, None)   # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
         ...
-    ValueError: probe_data_metric: the block weight has shape (2,); the block weight of the probe kind at the jet ...
+    ValueError: probe_data_metric: block_weight and given disagree on the number of axes of F. ...
 
     The packed form, its full weight packed too. The mode axis is exact: a full weight with a mode axis of 1 would weigh
     every mode with mode 0's numbers.
@@ -1147,23 +1051,31 @@ def probe_data_metric(
     >>> jets.probe_data_metric((2,), packed, block, full[:1], None)  # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
         ...
-    ValueError: probe_data_metric: the full weight has shape (1, 3, 1, 6), against (2, 3, 4, 6): it has their rank, ...
+    ValueError: probe_data_metric: full_weight and r disagree on d. ...
     """
-    _read_scale(minibatch_scale, 'probe_data_metric')
-    order, pairs, ragged = _probe_pairs(order, r, block_weight, full_weight, 'probe_data_metric', False, 'r')
+    s = match_types(probe_data_metric, locals(), given={'F': packing._box(order, 'probe_data_metric')},
+                    notes=_rules(_either_form_notes(r=r, full_weight=full_weight), 'probe', 'r'))
+    _require_modes(s['d'], 'probe_data_metric', 'r')
+    ragged = s['form'] == 'ragged'
+    if not ragged and full_weight is not None and s.pads['full_weight']['N'] != s.pads['r']['N']:
+        raise ValueError('probe_data_metric: the full weight has shape %s, against %s: its edge, the packed width N, '
+                         "is r's" % (tuple(np.shape(full_weight)), tuple(np.shape(r))))
     xnp, _, _ = get_backend(False, tree_contains_jax((r, block_weight, full_weight, minibatch_scale)))
-    out = [_metric(r_X, block_X, full_X, minibatch_scale, xnp) for r_X, block_X, full_X in pairs]
+    out = [_metric(r_X, block_X, full_X, minibatch_scale, xnp)
+           for r_X, block_X, full_X in _by_mode(r, block_weight, full_weight, ragged)]
     return tuple(out) if ragged else out[0]
 
 
-def apply_data_metric(
-        order:            typ.Tuple[int, ...],      # the jet shape; F = tuple(n+1 for n in order)
-        r:                NDArray,                  # Y*: shape=F+W+[K]+C
-        block_weight:     typ.Optional[NDArray],    # shape=F exactly; None = ones
-        full_weight:      typ.Optional[NDArray],    # r's rank, F exact, each other axis 1 or r's size; None = ones
 
-        minibatch_scale:  typ.Optional[typ.Union[float, NDArray]],   # gamma: a number or a 0-d array; None = 1
-) -> NDArray:                                       # M r: Y, r's shape
+def apply_data_metric(
+        order: Tuple[int, ...],  # the jet shape; F = tuple(n+1 for n in order)
+
+        r:             Annotated[Union[NDArray, float], Spec(space='Y*', shape='F+X')],
+        block_weight:  Optional[Annotated[NDArray, Spec(shape='F')]],                    # None = ones
+        full_weight:   Optional[Annotated[Union[NDArray, float], Spec(shape='F+~X')]],   # None = ones
+
+        minibatch_scale: Optional[Annotated[Union[float, NDArray], Spec(shape='()')]],  # gamma; None = 1
+) -> Annotated[NDArray, Spec(space='Y', shape='F+X')]:  # M r
     """The data metric ``M: Y* -> Y`` of the apply kind: ``gamma * block_weight**2 * full_weight**2 * r``.
 
     As :py:func:`probe_data_metric`, for the apply kind's ``r``: one array ``F + W + [K] + C`` (one number per sample
@@ -1209,19 +1121,20 @@ def apply_data_metric(
     >>> print(bool(np.allclose(c, [r3[0], 4.0 * r3[1], 0.0 * r3[2]])))
     True
     """
-    _read_scale(minibatch_scale, 'apply_data_metric')
-    _apply_pair('apply', order, r, block_weight, full_weight, 'apply_data_metric', 'r')
+    match_types(apply_data_metric, locals(), given={'F': packing._box(order, 'apply_data_metric')},
+                notes=_rules(_one_array_notes('apply_data_metric', r=r, full_weight=full_weight), 'apply', 'r'))
     xnp, _, _ = get_backend(False, tree_contains_jax((r, block_weight, full_weight, minibatch_scale)))
     return _metric(r, block_weight, full_weight, minibatch_scale, xnp)
 
 
-def entries_data_metric(
-        r:                NDArray,                  # Y*: shape=W+[K]+C
 
-        block_weight:     typ.Optional[typ.Union[NDArray, float]],   # shape=() exactly (a number); None = 1
-        full_weight:      typ.Optional[NDArray],                     # r's rank, each axis 1 or r's size; None = ones
-        minibatch_scale:  typ.Optional[typ.Union[float, NDArray]],   # gamma: a number or a 0-d array; None = 1
-) -> NDArray:                                       # M r: Y, r's shape
+def entries_data_metric(
+        r:             Annotated[Union[NDArray, float], Spec(space='Y*', shape='X')],
+        block_weight:  Optional[Annotated[Union[NDArray, float], Spec(shape='()')]],   # None = 1
+        full_weight:   Optional[Annotated[Union[NDArray, float], Spec(shape='~X')]],   # None = ones
+
+        minibatch_scale: Optional[Annotated[Union[float, NDArray], Spec(shape='()')]],  # gamma; None = 1
+) -> Annotated[NDArray, Spec(space='Y', shape='X')]:  # M r
     """The data metric ``M: Y* -> Y`` of the entries kind, which has data and no jets: :py:func:`apply_data_metric`
     at ``order = ()``, with its own name in its messages. ``r`` is one number per grid point, ``W + [K] + C``; the
     block weight one number (the entries kind has one block, all of its data), a scalar or a 0-d array; the full
@@ -1236,10 +1149,11 @@ def entries_data_metric(
     >>> print(jets.entries_data_metric(r, 2.0, np.array([1.0, 0.0, 1.0]), None).tolist())   # 4 * full**2 * r
     [4.0, 0.0, 2.0]
     """
-    _read_scale(minibatch_scale, 'entries_data_metric')
-    _apply_pair('entries', (), r, block_weight, full_weight, 'entries_data_metric', 'r')
+    match_types(entries_data_metric, locals(),
+                notes=_rules(_one_array_notes('entries_data_metric', r=r, full_weight=full_weight), 'entries'))
     xnp, _, _ = get_backend(False, tree_contains_jax((r, block_weight, full_weight, minibatch_scale)))
     return _metric(r, block_weight, full_weight, minibatch_scale, xnp)
+
 
 
 #######################################
@@ -1247,11 +1161,11 @@ def entries_data_metric(
 #######################################
 
 def _factorial_scaled(
-        jet_FX:  NDArray,                   # F+X: the jet axes lead (a number at order (): a 0-d array)
-        order:   typ.Tuple[int, ...],       # the jet shape, read
-        divide:  bool,                      # True: slot k divided by k_1! ... k_m!; False: multiplied
-        xnp,                                # numpy or jax.numpy, chosen once over all the inputs of the call
-) -> NDArray:                               # F+X: slot k divided (multiplied) by k_1! ... k_m!; no jets: as given
+        jet_FX:  NDArray,          # F+X: the jet axes lead (a number at order (): a 0-d array)
+        order:   Tuple[int, ...],  # the jet shape, read
+        divide:  bool,             # True: slot k divided by k_1! ... k_m!; False: multiplied
+        xnp,                       # numpy or jax.numpy, chosen once over all the inputs of the call
+) -> NDArray:  # F+X: slot k divided (multiplied) by k_1! ... k_m!; no jets: as given
     '''Slot ``k`` of the jet axes of one array divided or multiplied by ``k_1! ... k_m!``, in the array's floating
     precision (the default float for an integer array): the array-level core of the four converters and of the
     preparation of derivative data. Nothing with no jets.'''
@@ -1264,11 +1178,10 @@ def _factorial_scaled(
 
 
 def probe_derivatives_to_taylor(
-        order:  typ.Tuple[int, ...],        # the jet shape; F = tuple(n+1 for n in order)
-        jets:   typ.Sequence[NDArray],      # Y* in derivative coordinates (or Y in Taylor ones: the contragredient):
-                                            #   len=d, elm_shape=F+X+(Ni,)
-) -> typ.Tuple[NDArray, ...]:               # Y* in Taylor coordinates (or Y in derivative ones): len=d, the shapes of
-                                            #   jets; slot k divided by k_1! ... k_m!
+        order: Tuple[int, ...],  # the jet shape; F = tuple(n+1 for n in order)
+
+        jets: Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+X+(N[i],)')],  # Y* as derivatives, or Y
+) -> Annotated[Tuple[NDArray, ...], Spec(len='d', elm_shape='F+X+(N[i],)')]:  # Taylor coefficients
     """Derivatives to Taylor coefficients, for the probe kind: slot ``k`` of the jet axes of every mode divided by
     ``k_1! ... k_m!``.
 
@@ -1335,20 +1248,23 @@ def probe_derivatives_to_taylor(
     >>> jets.probe_derivatives_to_taylor((3,), packing.pack_vectors(derivatives))   # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
         ...
-    TypeError: probe_derivatives_to_taylor: jets is a tuple or a list of d arrays, one per mode; for one packed ...
+    TypeError: probe_derivatives_to_taylor: jets must be a tuple or a list (one member per mode); got one array ...
     """
-    order = contractions._read_order(order, 'probe_derivatives_to_taylor')
-    _require_probe_data(jets, tuple(n + 1 for n in order), 'probe_derivatives_to_taylor', 'jets')
+    s = match_types(probe_derivatives_to_taylor, locals(),
+                    given={'F': packing._box(order, 'probe_derivatives_to_taylor')},
+                    notes=_rules(_ragged_notes(jets=jets), 'probe', 'jets'))
+    _require_modes(s['d'], 'probe_derivatives_to_taylor', 'jets')
+    order = tuple(n - 1 for n in s['F'])
     xnp, _, _ = get_backend(False, tree_contains_jax(jets))                 # once, over all the inputs
     return tuple(_factorial_scaled(jet_FX, order, True, xnp) for jet_FX in jets)
 
 
+
 def apply_derivatives_to_taylor(
-        order:  typ.Tuple[int, ...],        # the jet shape; F = tuple(n+1 for n in order)
-        jets:   NDArray,                    # Y* in derivative coordinates (or Y in Taylor ones: the contragredient):
-                                            #   shape=F+X
-) -> NDArray:                               # Y* in Taylor coordinates (or Y in derivative ones): the shape of jets;
-                                            #   slot k divided by k_1! ... k_m!
+        order: Tuple[int, ...],  # the jet shape; F = tuple(n+1 for n in order)
+
+        jets: Annotated[Union[NDArray, float], Spec(shape='F+X')],  # Y* as derivatives, or Y
+) -> Annotated[NDArray, Spec(shape='F+X')]:  # Taylor coefficients
     """Derivatives to Taylor coefficients, for the apply kind: slot ``k`` of the jet axes divided by ``k_1! ... k_m!``.
 
     As :py:func:`probe_derivatives_to_taylor`, for the apply kind's one array, whose leading axes are the jet axes
@@ -1406,21 +1322,21 @@ def apply_derivatives_to_taylor(
     >>> jets.apply_derivatives_to_taylor((3,), np.ones((1, 5)))     # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
         ...
-    ValueError: apply_derivatives_to_taylor: jets has shape (1, 5); it leads with the jet axes F = (4,) exactly
+    ValueError: apply_derivatives_to_taylor: jets and given disagree on F. ...
     """
-    order = contractions._read_order(order, 'apply_derivatives_to_taylor')
-    _require_one_array(jets, 'apply', 'apply_derivatives_to_taylor', 'jets')
-    _read_jet_axes(jets, tuple(n + 1 for n in order), 0, 0, 'apply_derivatives_to_taylor', 'jets')
+    s = match_types(apply_derivatives_to_taylor, locals(),
+                    given={'F': packing._box(order, 'apply_derivatives_to_taylor')},
+                    notes=_rules(_one_array_notes('apply_derivatives_to_taylor', jets=jets), 'apply', 'jets'))
     xnp, _, _ = get_backend(False, tree_contains_jax(jets))                 # once, over all the inputs
-    return _factorial_scaled(jets, order, True, xnp)
+    return _factorial_scaled(jets, tuple(n - 1 for n in s['F']), True, xnp)
+
 
 
 def probe_taylor_to_derivatives(
-        order:  typ.Tuple[int, ...],        # the jet shape; F = tuple(n+1 for n in order)
-        jets:   typ.Sequence[NDArray],      # Y* in Taylor coordinates (or Y in derivative ones: the contragredient):
-                                            #   len=d, elm_shape=F+X+(Ni,)
-) -> typ.Tuple[NDArray, ...]:               # Y* in derivative coordinates (or Y in Taylor ones): len=d, the shapes of
-                                            #   jets; slot k multiplied by k_1! ... k_m!
+        order: Tuple[int, ...],  # the jet shape; F = tuple(n+1 for n in order)
+
+        jets: Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F+X+(N[i],)')],  # Y* in Taylor coefficients, or Y
+) -> Annotated[Tuple[NDArray, ...], Spec(len='d', elm_shape='F+X+(N[i],)')]:  # as derivatives
     """Taylor coefficients to derivatives, for the probe kind: slot ``k`` of the jet axes of every mode multiplied by
     ``k_1! ... k_m!``.
 
@@ -1471,18 +1387,21 @@ def probe_taylor_to_derivatives(
     >>> print(bool(np.allclose(derivatives[0][2], 2.0 * taylor[0][2])))  # slot 2 times 2!
     True
     """
-    order = contractions._read_order(order, 'probe_taylor_to_derivatives')
-    _require_probe_data(jets, tuple(n + 1 for n in order), 'probe_taylor_to_derivatives', 'jets')
+    s = match_types(probe_taylor_to_derivatives, locals(),
+                    given={'F': packing._box(order, 'probe_taylor_to_derivatives')},
+                    notes=_rules(_ragged_notes(jets=jets), 'probe', 'jets'))
+    _require_modes(s['d'], 'probe_taylor_to_derivatives', 'jets')
+    order = tuple(n - 1 for n in s['F'])
     xnp, _, _ = get_backend(False, tree_contains_jax(jets))                 # once, over all the inputs
     return tuple(_factorial_scaled(jet_FX, order, False, xnp) for jet_FX in jets)
 
 
+
 def apply_taylor_to_derivatives(
-        order:  typ.Tuple[int, ...],        # the jet shape; F = tuple(n+1 for n in order)
-        jets:   NDArray,                    # Y* in Taylor coordinates (or Y in derivative ones: the contragredient):
-                                            #   shape=F+X
-) -> NDArray:                               # Y* in derivative coordinates (or Y in Taylor ones): the shape of jets;
-                                            #   slot k multiplied by k_1! ... k_m!
+        order: Tuple[int, ...],  # the jet shape; F = tuple(n+1 for n in order)
+
+        jets: Annotated[Union[NDArray, float], Spec(shape='F+X')],  # Y* in Taylor coefficients, or Y
+) -> Annotated[NDArray, Spec(shape='F+X')]:  # as derivatives
     """Taylor coefficients to derivatives, for the apply kind: slot ``k`` of the jet axes multiplied by
     ``k_1! ... k_m!``.
 
@@ -1521,17 +1440,19 @@ def apply_taylor_to_derivatives(
     >>> print(jets.apply_taylor_to_derivatives((3,), taylor)[:, 0].tolist())
     [1.0, 1.0, 2.0, 6.0]
     """
-    order = contractions._read_order(order, 'apply_taylor_to_derivatives')
-    _require_one_array(jets, 'apply', 'apply_taylor_to_derivatives', 'jets')
-    _read_jet_axes(jets, tuple(n + 1 for n in order), 0, 0, 'apply_taylor_to_derivatives', 'jets')
+    s = match_types(apply_taylor_to_derivatives, locals(),
+                    given={'F': packing._box(order, 'apply_taylor_to_derivatives')},
+                    notes=_rules(_one_array_notes('apply_taylor_to_derivatives', jets=jets), 'apply', 'jets'))
     xnp, _, _ = get_backend(False, tree_contains_jax(jets))                 # once, over all the inputs
-    return _factorial_scaled(jets, order, False, xnp)
+    return _factorial_scaled(jets, tuple(n - 1 for n in s['F']), False, xnp)
+
 
 
 def derivative_block_weight_to_taylor(
-        order:         typ.Tuple[int, ...],     # the jet shape; F = tuple(n+1 for n in order)
-        block_weight:  NDArray,                 # chosen for derivative residuals: probe (d,)+F; apply F
-) -> NDArray:                                   # the Taylor block weight, its shape: slot k times k_1! ... k_m!
+        order: Tuple[int, ...],  # the jet shape; F = tuple(n+1 for n in order)
+
+        block_weight: Annotated[NDArray, Spec(shape='D+F')],  # for derivatives; D: probe (d,), apply ()
+) -> Annotated[NDArray, Spec(shape='D+F')]:  # slot k times k_1! ... k_m!
     """The Taylor block weight that gives the misfit of a block weight chosen for derivative residuals: slot ``k``
     times ``k_1! ... k_m!``.
 
@@ -1563,35 +1484,37 @@ def derivative_block_weight_to_taylor(
     >>> jets.derivative_block_weight_to_taylor((3,), np.ones((4, 1)))    # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
         ...
-    ValueError: derivative_block_weight_to_taylor: the block weight has shape (4, 1); at the jet shape (3,) it is a ...
+    ValueError: derivative_block_weight_to_taylor: block_weight and given disagree on F. ...
     """
-    order = contractions._read_order(order, 'derivative_block_weight_to_taylor')
-    F, m = tuple(n + 1 for n in order), len(order)
-    if block_weight is None or isinstance(block_weight, (tuple, list)) or _is_packed_vectors(block_weight):
-        raise TypeError('derivative_block_weight_to_taylor: it converts a block weight chosen for derivative '
-                        'residuals, one array, (d,)+F or F; got %s (with no weight, prepare_probe_derivative_data and '
-                        'prepare_apply_derivative_data return the k! table)'
-                        % ('None' if block_weight is None else 'a ' + type(block_weight).__name__))
-    shape = tuple(np.shape(block_weight))
-    if len(shape) not in (m, m + 1) or shape[len(shape) - m:] != F:
+    s = match_types(derivative_block_weight_to_taylor, locals(),
+                    given={'F': packing._box(order, 'derivative_block_weight_to_taylor')},
+                    notes={'block_weight': 'It converts a block weight chosen for derivative residuals; with no '
+                                           'weight, '
+                                           'prepare_probe_derivative_data and prepare_apply_derivative_data return the '
+                                           'k! table.'})
+    if len(s['D']) > 1:
         raise ValueError('derivative_block_weight_to_taylor: the block weight has shape %s; at the jet shape %s it is '
                          'a table whose trailing axes are F = %s exactly, (d,)+F (probe) or F (apply)'
-                         % (shape, order, F))
+                         % (tuple(np.shape(block_weight)), order, s['F']))
     xnp, _, _ = get_backend(False, tree_contains_jax(block_weight))
-    return _taylor_block_weight(block_weight, order, len(shape) - m, xnp)
+    return _taylor_block_weight(block_weight, tuple(n - 1 for n in s['F']), len(s['D']), xnp)
+
 
 
 def prepare_probe_derivative_data(
-        order:         typ.Tuple[int, ...],            # the jet shape; F = tuple(n+1 for n in order)
-        y:             typ.Sequence[NDArray],          # Y* as derivatives: len=d, elm_shape=F+W+C+(Ni,)
-        block_weight:  typ.Optional[NDArray] = None,   # chosen for derivatives: (d,)+F; None = ones on them
+        order: Tuple[int, ...],  # the jet shape; F = tuple(n+1 for n in order)
 
-        validation:    typ.Optional[typ.Sequence[NDArray]] = None,    # as derivatives, y's form (len=d); or None
-) -> typ.Tuple[
-        typ.Tuple[NDArray, ...],                       # y: Y* in Taylor coordinates, len=d, the shapes of y
-        NDArray,                                       # the Taylor block weight, shape=(d,)+F: k! b, or the k! table
-        typ.Optional[typ.Tuple[NDArray, ...]],         # validation in Taylor coordinates, or None
-]:
+        y:             Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+X+(N[i],)')],  # derivatives
+        block_weight:  Optional[Annotated[NDArray, Spec(shape='(d,)+F')]] = None,                         # None: ones
+
+        validation: Optional[
+            Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+X_v+(N[i],)')]
+        ] = None,  # as derivatives, in the form of y
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='y', space='Y*', len='d', elm_shape='F+X+(N[i],)')],
+    Annotated[NDArray, Spec(name='block_weight', shape='(d,)+F')],
+    Optional[Annotated[Tuple[NDArray, ...], Spec(name='validation', space='Y*', len='d', elm_shape='F+X_v+(N[i],)')]],
+]:  # in Taylor coordinates; the block weight k! b, or the k! table
     """Prepare probe derivative data for a fit: the data, the validation data and the block weight, in one call.
 
     **The library's data coordinates are Taylor coefficients, everywhere.** Data measured as derivatives are converted
@@ -1619,8 +1542,8 @@ def prepare_probe_derivative_data(
     **The data are one array per mode**, a tuple or a list of ``d`` arrays ``F + W + C + (N_i,)``, and so are the
     validation data; the data come back as tuples. A single array (data packed for the uniform layout) raises a
     ``TypeError`` naming :py:func:`~t3toolbox.backend.sampling.packing.unpack_vectors`, and the frontend's ``PackedVectors``
-    is told its ``.unpack()``: prepare the data ragged, then pack. Each array leads with ``F`` exactly; nothing else
-    of its shape is read. The block weight returned is a new
+    is told its ``.unpack()``: prepare the data ragged, then pack. Each array leads with ``F`` exactly and ends with its mode's
+    edge; the validation data have the data's modes and widths, and samples of their own. The block weight returned is a new
     array, in the block weight's floating precision, or with none given in the lowest floating precision of the data
     (the default float for integer data). The result is on jax if any array given is a jax array. With nothing to
     apply to the data (no jets), the data and the validation data returned may be the input itself or a view of it;
@@ -1654,7 +1577,7 @@ def prepare_probe_derivative_data(
         tuple or a list.
     ValueError
         If a jet shape entry is negative, an array of ``y`` or ``validation`` does not lead with ``F``, ``validation``
-        has another count of arrays than ``y``, or the block weight is not of shape ``(d,) + F``.
+        has another count of arrays or other widths than ``y``, or the block weight is not of shape ``(d,) + F``.
 
     See Also
     --------
@@ -1675,19 +1598,25 @@ def prepare_probe_derivative_data(
     The module's docstring walks through the cases: a block weight chosen for derivatives, no weight, validation
     data, two jet variables.
     """
-    return _prepare_derivative_data('probe', order, y, block_weight, validation, 'prepare_probe_derivative_data')
+    s = match_types(prepare_probe_derivative_data, locals(),
+                    given={'F': packing._box(order, 'prepare_probe_derivative_data')},
+                    notes=_rules(_ragged_notes(y=y, validation=validation), 'probe', 'y', 'validation'))
+    _require_modes(s['d'], 'prepare_probe_derivative_data', 'y')
+    return _prepare_derivative_data('probe', tuple(n - 1 for n in s['F']), y, block_weight, validation)
+
 
 
 def prepare_apply_derivative_data(
-        order:         typ.Tuple[int, ...],            # the jet shape; F = tuple(n+1 for n in order)
-        y:             NDArray,                        # Y* as derivatives: shape=F+W+C
-        block_weight:  typ.Optional[NDArray] = None,   # chosen for derivatives: F; None = ones on them
-        validation:    typ.Optional[NDArray] = None,   # as derivatives, y's shape; or None
-) -> typ.Tuple[
-        NDArray,                                       # y: Y* in Taylor coordinates, the shape of y
-        NDArray,                                       # the Taylor block weight, shape=F: k! b, or the k! table
-        typ.Optional[NDArray],                         # validation in Taylor coordinates, or None
-]:
+        order: Tuple[int, ...],  # the jet shape; F = tuple(n+1 for n in order)
+
+        y:             Annotated[Union[NDArray, float], Spec(space='Y*', shape='F+X')],                     # derivatives
+        block_weight:  Optional[Annotated[NDArray, Spec(shape='F')]] = None,                                # None: ones
+        validation:    Optional[Annotated[Union[NDArray, float], Spec(space='Y*', shape='F+X_v')]] = None,
+) -> Tuple[
+    Annotated[NDArray, Spec(name='y', space='Y*', shape='F+X')],
+    Annotated[NDArray, Spec(name='block_weight', shape='F')],
+    Optional[Annotated[NDArray, Spec(name='validation', space='Y*', shape='F+X_v')]],
+]:  # in Taylor coordinates; the block weight k! b, or the k! table
     """Prepare apply derivative data for a fit: the data, the validation data and the block weight, in one call.
 
     As :py:func:`prepare_probe_derivative_data`, for the apply kind: the data and the validation data are one array
@@ -1743,7 +1672,12 @@ def prepare_apply_derivative_data(
     The module's docstring walks through the cases: a block weight chosen for derivatives, no weight, validation
     data, two jet variables, and the probe kind.
     """
-    return _prepare_derivative_data('apply', order, y, block_weight, validation, 'prepare_apply_derivative_data')
+    s = match_types(prepare_apply_derivative_data, locals(),
+                    given={'F': packing._box(order, 'prepare_apply_derivative_data')},
+                    notes=_rules(_one_array_notes('prepare_apply_derivative_data', y=y, validation=validation),
+                                 'apply', 'y', 'validation'))
+    return _prepare_derivative_data('apply', tuple(n - 1 for n in s['F']), y, block_weight, validation)
+
 
 
 #############################################
@@ -1751,9 +1685,9 @@ def prepare_apply_derivative_data(
 #############################################
 
 def _affine_jet_of_one_array(
-        w:          NDArray,                    # the point: shape=X
-        directions: typ.Sequence[NDArray],      # m of them, each shape=X
-        axis:       int,                        # where the m jet axes go
+        w:           NDArray,            # the point: shape=X
+        directions:  Sequence[NDArray],  # m of them, each shape=X
+        axis:        int,                # where the m jet axes go
         xnp,
 ) -> NDArray:                                   # shape=X[:axis]+(2,)*m+X[axis:]
     m = len(directions)
@@ -1767,10 +1701,9 @@ def _affine_jet_of_one_array(
 
 
 def affine_jet(
-        ww:             RaggedOrUniform,            # V_i, len=d, elm_shape=W+(Ni,); or packed (d,)+W+(N,)
-        *directions:    RaggedOrUniform,            # V_i, m of them, each of the form and shapes of ww
-) -> RaggedOrUniform:                               # P_in_i⊗V_i, len=d, elm_shape=(2,)*m+W+(Ni,); or packed
-                                                    #   (d,)+(2,)*m+W+(N,)
+        ww:           Annotated[RaggedOrUniform, Spec(len='d', elm_shape='X[i]')],  # W+(N[i],); or packed
+        *directions:  RaggedOrUniform,                                              # p_1 ... p_m: ww's form and shapes
+) -> Annotated[RaggedOrUniform, Spec(len='d', elm_shape='P+X[i]')]:  # input jets; P = (2,)*m, after the modes
     """The input jet of the point ``ww`` moved along ``m`` directions: ``w + s_1 p_1 + ... + s_m p_m``.
 
     A sampling function with a jet shape ``order`` takes input jets: per mode an array whose ``m = len(order)``
@@ -1784,8 +1717,8 @@ def affine_jet(
     It returns the form it is given: for a tuple or a list, a tuple, one array per mode; for vectors packed for the
     uniform layout, one array ``(d,) + W + (N,)``, the packed array ``(d,) + (2,) * m + W + (N,)``. With no
     direction it returns ``ww``'s arrays as they are (``m = 0``: no jets): a tuple of them, or the packed array
-    itself. The dtype is the one the point and the directions promote to. It checks only what it needs to stack: each
-    direction has the form and the shapes of ``ww``.
+    itself. The dtype is the one the point and the directions promote to. It checks only what it needs to stack: the arrays
+    of ``ww`` have one number of axes, and each direction has the form and the shapes of ``ww``.
 
     It holds no masks: it computes on the padded slots like any others.
 
@@ -1844,50 +1777,27 @@ def affine_jet(
     >>> print(affine_jet(packed, packed).shape)
     (2, 2, 5, 3)
     """
-    for j, value in enumerate((ww,) + directions):
-        if _is_packed_vectors(value):
-            raise TypeError('affine_jet: %s is a tuple or a list of d arrays (ragged) or one packed array; got a '
-                            'PackedVectors (its .unpack() is the ragged form)'
-                            % ('ww' if j == 0 else 'direction %d' % (j - 1)))
+    s = match_types(affine_jet, locals(),
+                    notes=_either_form_notes(ww=ww, **{'directions[%d]' % j: p for j, p in enumerate(directions)}),
+                    **{'directions[%d]' % j: (p, _DIRECTION) for j, p in enumerate(directions)})
     m = len(directions)
     if m == 0:
-        return ww if is_ndarray(ww) else tuple(ww)
+        return ww if s['form'] == 'uniform' else tuple(ww)
     xnp, _, _ = get_backend(True, tree_contains_jax((ww, directions)))
-    if is_ndarray(ww):
-        for j, p in enumerate(directions):
-            if not is_ndarray(p):
-                raise TypeError('affine_jet: direction %d must be packed like ww, one array of shape %s; got a %s'
-                                % (j, tuple(ww.shape), type(p).__name__))
-            if tuple(p.shape) != tuple(ww.shape):
-                raise ValueError('affine_jet: direction %d must be packed like ww, an array of shape %s; got %s'
-                                 % (j, tuple(ww.shape), tuple(p.shape)))
+    if s['form'] == 'uniform':
         return _affine_jet_of_one_array(ww, directions, 1, xnp)
-    d = len(ww)
-    for j, p in enumerate(directions):
-        if is_ndarray(p):
-            raise TypeError('affine_jet: direction %d must be a sequence of %d arrays, as ww is; got one array'
-                            % (j, d))
-        if len(p) != d:
-            raise ValueError('affine_jet: direction %d must be a sequence of %d arrays, as ww is' % (j, d))
-        for i, (w_i, p_i) in enumerate(zip(ww, p)):
-            for what, a in (('ww', w_i), ('direction %d' % j, p_i)):
-                if not packing._is_member(a):
-                    raise TypeError('affine_jet: mode %d of %s is one array (numpy or jax) or a number; got a %s'
-                                    % (i, what, type(a).__name__))
-            if tuple(np.shape(p_i)) != tuple(np.shape(w_i)):
-                raise ValueError('affine_jet: direction %d has the shape %s in mode %d, where ww has %s'
-                                 % (j, tuple(np.shape(p_i)), i, tuple(np.shape(w_i))))
     array = lambda a: a if is_ndarray(a) else np.asarray(a)                 # a number: a 0-d array
-    return tuple(_affine_jet_of_one_array(array(ww[i]), [array(p[i]) for p in directions], 0, xnp) for i in range(d))
+    return tuple(_affine_jet_of_one_array(array(ww[i]), [array(p[i]) for p in directions], 0, xnp)
+                 for i in range(s['d']))
+
 
 
 def index_to_one_hot(
-        index:  typ.Sequence[typ.Union[  # index^d: len=d, elm_shape=W, an integer dtype (not bool), one W exactly (not
-                    NDArray,             #   broadcast); a member is an array, an integer or a (nested) list of integers
-                    numbers.Integral,
-                    typ.Sequence]],
-        shape:  typ.Sequence[int],       # the mode sizes N_i, len=d
-) -> typ.Tuple[NDArray, ...]:            # e_index: V_i, len=d, elm_shape=W+(Ni,), in the default float dtype
+        index: Annotated[
+            Sequence[Union[NDArray, int, Sequence]], Spec(space='index^d', tags='int', len='d', elm_shape='W')
+        ],  # a member an integer array, an integer or a nested list of integers
+        shape: Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
+) -> Annotated[Tuple[NDArray, ...], Spec(name='e_index', space='V_i', len='d', elm_shape='W+(N[i],)')]:  # default float
     """The one-hot vectors of a grid point: ``e_index[i]`` in each mode ``i``.
 
     ``entries`` at ``index`` is ``apply`` at these vectors. The entries kind has no jets; the jets of a tensor
@@ -1906,15 +1816,15 @@ def index_to_one_hot(
 
     Parameters
     ----------
-    index: typ.Sequence[NDArray]
+    index: Sequence[NDArray]
         The grid points as numpy's multi-index: ``d`` integer arrays of one shape ``W`` (a member may be a Python
         integer or a list), ``index[i]`` the coordinates in mode ``i``. len=d, elm_shape=W
-    shape: typ.Sequence[int]
+    shape: Sequence[int]
         The mode sizes ``N_i``. len=d
 
     Returns
     -------
-    typ.Tuple[NDArray, ...]
+    Tuple[NDArray, ...]
         The one-hot vectors. len=d, elm_shape=W+(Ni,)
 
     Raises
@@ -1950,25 +1860,20 @@ def index_to_one_hot(
         ...
     IndexError: index_to_one_hot: mode 0 has the index or indices [3], outside [-3, 3)
     """
-    if packing._form(index) != 'ragged':                # the container, the count, the members (read once)
-        raise TypeError("index_to_one_hot: the index is a tuple or a list of d integer arrays, each of shape W "
-                        "(numpy's multi-index); for one array of shape (d,)+W, pass tuple(index); got %s"
-                        % packing._given(index))
-    if len(index) != len(shape):
-        raise ValueError('index_to_one_hot: the index has one member per mode, len(shape) = %d; got %d'
-                         % (len(shape), len(index)))
-    index = packing._require_index_members(index, 'index_to_one_hot: ')
+    s = match_types(index_to_one_hot, locals(), notes=packing._index_notes(index))
+    index = packing._require_index_members(index, 'index_to_one_hot: ')    # as arrays
     use_jax = tree_contains_jax(index)
     xnp, _, _ = get_backend(True, use_jax)
     if not use_jax:                             # a concrete numpy index: checked as numpy's indexing checks it
-        for i, N in enumerate(shape):
+        for i, N in enumerate(s['N']):
             outside = (index[i] < -N) | (index[i] >= N)
             if outside.any():
                 raise IndexError('index_to_one_hot: mode %d has the index or indices %s, outside [%d, %d)'
                                  % (i, sorted(set(index[i][outside].tolist()))[:5], -N, N))
     default_float = xnp.zeros(()).dtype
     vectors = []
-    for i, N in enumerate(shape):
+    for i, N in enumerate(s['N']):
         index_i = xnp.where(index[i] < 0, index[i] + N, index[i])
         vectors.append((index_i[..., None] == xnp.arange(N)).astype(default_float))
     return tuple(vectors)
+

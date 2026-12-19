@@ -7,6 +7,31 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Changed — breaking
 
+- **`packing.form_of` returns `'uniform'` for one array**, where it returned `'packed'`: the word of the parser
+  (`s['form']`) and of the uniform layer. Messages that name a per-mode object's form say "uniform" too
+  (`got one array (uniform)`), and the `repr` of a packed `LeastSquaresBatch` reads `uniform`. `PackedVectors`,
+  `pack_vectors`, `unpack_vectors` and the module `packing` keep their names.
+- **The sampling layer's supporting functions parse their arguments**: `pack_vectors`, `unpack_vectors`,
+  `pack_index`, `unpack_index`, the checkers `check_vectors`, `check_index`, `check_*_data`, `check_*_full_weight`
+  (`backend/sampling/packing.py`), the data metrics, the flips, the dual-jet and derivative converters,
+  `prepare_*_derivative_data`, `affine_jet`, `index_to_one_hot` (`jets.py`), the block norms, the rescalings,
+  `t3_unscale_modes`, `ut3_unscale_modes` and `check_mode_scales` (`data_preparation.py`), and the class
+  `PackedVectors`, whose fields state their types. A refusal names the function and the argument; where the
+  old message told the user what to do (unpack a packed array, call the probe twin, check the sample first, pass
+  `tuple(index)`, is the jet shape right?), a note under it still does. The data checkers read the sample (or the
+  index) and `stack_shape` before the data, so a `y` or a full weight with the wrong number of axes is the one
+  refused. Newly accepted: mode sizes and stack shapes as any sequence of integers (a numpy or concrete jax integer
+  array, a `range`). Newly refused, each a mistake: a negative or non-integer size; the arrays of one per-mode
+  object with different stacks (`affine_jet`'s `ww`, the probe converters and metrics); a member of a per-mode
+  object given as a list where an array is due; validation data of other widths than the data
+  (`prepare_probe_derivative_data`); a sample and its data with different numbers of modes or widths in the
+  rescalings; a scale with more than one axis. `unpack_index` of a 0-d array is a `TypeError` (it was a
+  `ValueError`).
+- **`match_types` reads a nested list of integers as numpy reads it**, under the tag `int`, where one array is due
+  (an entries index's members): its shape from its lengths, its dtype from its leaves, refused if ragged; a
+  traced leaf is read by its shape. And `match_types(..., first=(...))` reads the named arguments before the
+  others, so that a conflict in numbers of axes names a later one (`docs/type_patterns.md`).
+
 - **`LiftFactors.bond_pinvs` has `d` factors on the ragged layer too**, where it had `d - 1`: the bond factors
   `T_i^{+eps}` of the interior bonds, then the identity of size `rR[d]` at the last bond, as the uniform layer
   already had. `tv_corewise_lift` and `tv_corewise_lift_transpose` contract every site with its factor, the last

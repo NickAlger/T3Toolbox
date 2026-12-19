@@ -2233,13 +2233,13 @@ class TestInputJets(unittest.TestCase):
         w32 = [w.astype(np.float32) for w in self.ww]
         self.assertEqual(np.float32, jets.affine_jet(w32, [p.astype(np.float32) for p in self.directions[0]])[0].dtype)
         self.assertEqual(np.float64, jets.affine_jet(w32, self.directions[0])[0].dtype)
-        with self.assertRaisesRegex(ValueError, 'affine_jet: direction 0 has the shape'):
+        with self.assertRaisesRegex(ValueError, r'affine_jet: directions\[0\]\[0\] and ww\[0\] disagree'):
             jets.affine_jet(self.ww, [p[0] for p in self.directions[0]])                # a mode of another shape
-        with self.assertRaisesRegex(ValueError, 'affine_jet: direction 1 must be a sequence of 3'):
+        with self.assertRaisesRegex(ValueError, r'affine_jet: directions\[1\] and ww disagree on d'):
             jets.affine_jet(self.ww, self.directions[0], self.directions[1][:2])        # too few modes
-        with self.assertRaisesRegex(TypeError, 'affine_jet: direction 0 must be packed'):      # a container: K2
+        with self.assertRaisesRegex(TypeError, r'affine_jet: .*directions\[0\].* is ragged'):    # a container: K2
             jets.affine_jet(np.stack([w[:, :2] for w in self.ww]), self.directions[0])  # a tuple beside packed
-        with self.assertRaisesRegex(TypeError, 'affine_jet: direction 0 must be a sequence of 3 arrays'):
+        with self.assertRaisesRegex(TypeError, r'affine_jet: .*directions\[0\].* is uniform'):
             jets.affine_jet(self.ww, np.stack([w[:, :2] for w in self.ww]))             # packed beside a tuple
 
     def test_index_to_one_hot_is_the_rows_of_the_identity(self):

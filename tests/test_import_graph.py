@@ -187,16 +187,16 @@ class TestImportGraph(unittest.TestCase):
         self.assertIn('t3toolbox.safety', GRAPH['t3toolbox.manifold'])                     # a module that uses it today
 
     def test_the_jet_and_preparation_modules_import_downward(self):
-        # jets reads the jet shape with contractions' one reader (P4d); contractions does not import jets; jets reads
-        # the rule of the data with packing's core (K2), and packing imports only common, contractions and the parser;
-        # data_preparation reads the jet shape with the same reader (K6)
+        # jets and data_preparation read the jet shape through packing (packing._box, contractions' one reader, P4d) and
+        # parse with the parser; contractions does not import jets; packing imports only common, contractions and the
+        # parser
         common, contractions = 't3toolbox.backend.base.common', 't3toolbox.backend.base.contractions'
         parser = 't3toolbox.backend.base.type_patterns'
         jets, packing = 't3toolbox.backend.sampling.jets', 't3toolbox.backend.sampling.packing'
-        self.assertEqual(GRAPH[jets], {common, contractions, packing})
+        self.assertEqual(GRAPH[jets], {common, packing, parser})
         self.assertEqual(GRAPH[packing], {common, contractions, parser})
         self.assertNotIn(jets, GRAPH[contractions])
-        self.assertEqual(GRAPH['t3toolbox.backend.sampling.data_preparation'], {common, contractions, jets, packing})
+        self.assertEqual(GRAPH['t3toolbox.backend.sampling.data_preparation'], {common, jets, packing, parser})
 
     def test_the_uniform_sampling_backend_does_not_import_ut3_operations(self):
         # the packers are packing's (the re-export from ut3_operations is gone): the engine, the oracle's module and

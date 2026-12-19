@@ -423,8 +423,8 @@ class TestEveryUniformMethod(unittest.TestCase):
                  lambda: v.probe(other)),
                 ('U5f', ValueError, 'UT3Frame.apply_transpose: ww is packed to N = 8, where the frame is padded',
                  lambda: v.frame.apply_transpose(wide, np.ones(3))),
-                ('U6 (the backend S3)', ValueError, r'ut3_unscale_modes: scales has shape \(3, 2, 6\); one '
-                 r'scale per mode coordinate, packed: \(d, N\) = \(3, 6\)',
+                ('U6 (the backend S3)', ValueError, r'ut3_unscale_modes: scales has shape \(3, 2, 6\): 3 axes, where '
+                 r'its pattern needs 2',
                  lambda: ux.unscale_modes(PackedVectors(np.ones((3, 2, 6)), (4, 5, 6))))]
         for row, error, words, call in rows:
             with self.subTest(row=row):
@@ -484,7 +484,7 @@ class TestTheFrontendBatch(unittest.TestCase):
         b = fitting.LeastSquaresBatch('entries', (), index, self.x.entries(index))
         p = b.pack()
         self.assertTrue(np.array_equal(p.sample, np.stack(index)))
-        self.assertEqual(repr(p), "t3toolbox.fitting.LeastSquaresBatch(kind='entries', order=(), packed)")
+        self.assertEqual(repr(p), "t3toolbox.fitting.LeastSquaresBatch(kind='entries', order=(), uniform)")
         back = p.unpack()
         self.assertIsInstance(back.sample, tuple)
         self.assertTrue(all(np.array_equal(a, c) for a, c in zip(back.sample, index)))
@@ -542,7 +542,7 @@ class TestTheFrontendBatch(unittest.TestCase):
              lambda: fitting.LeastSquaresBatch('apply', (), self.ww, (np.zeros(10),))),
             ('B4', TypeError,
              W + ': the per-mode members of a batch are in one form; got the sample ragged, the data y '
-             'packed', lambda: fitting.LeastSquaresBatch('probe', (), self.ww, p.y)),
+             'uniform', lambda: fitting.LeastSquaresBatch('probe', (), self.ww, p.y)),
             ('B5', ValueError, W + r': the data y has the mode sizes \(4, 5, 5\), where the sample has \(4, 5, 6\)',
              lambda: fitting.LeastSquaresBatch('probe', (), p.sample, y_other)),
             ('B6', ValueError, W + ': the data y is packed to N = 8, where the sample is packed to N = 6',
@@ -585,7 +585,7 @@ class TestTheFrontendBatch(unittest.TestCase):
                 ('E5', TypeError, 'local_model: a TuckerTensorTrain takes a ragged batch; the batch is packed',
                  lambda: fitting.local_model(t3m.MANIFOLD, oracle, p, self.x)),
                 ('checked at entry', ValueError,                                 # the batch's check, not the engine's
-                 r'check_probe_data: sample\[0\] and y\[0\] disagree on W',
+                 r'check_probe_data: y\[0\] and sample\[0\] disagree on W',
                  lambda: fitting.local_model(t3m.MANIFOLD, oracle,
                                              dc.replace(self.batch, y=[a[:9] for a in self.y]).pack(), ux))]
         for row, error, words, call in rows:
@@ -596,10 +596,10 @@ class TestTheFrontendBatch(unittest.TestCase):
     def test_repr_and_data(self):
         self.assertEqual(repr(self.batch), "t3toolbox.fitting.LeastSquaresBatch(kind='probe', order=(), ragged)")
         p = self.batch.pack()
-        self.assertEqual(repr(p), "t3toolbox.fitting.LeastSquaresBatch(kind='probe', order=(), packed, "
+        self.assertEqual(repr(p), "t3toolbox.fitting.LeastSquaresBatch(kind='probe', order=(), uniform, "
                                   "mode_sizes=(4, 5, 6), N=6)")
         self.assertIs(type(p.data), fb.LeastSquaresBatch)
-        self.assertEqual(repr(p.data), "t3toolbox.backend.optimization.fitting.LeastSquaresBatch(kind='probe', order=(), packed)")
+        self.assertEqual(repr(p.data), "t3toolbox.backend.optimization.fitting.LeastSquaresBatch(kind='probe', order=(), uniform)")
         self.assertIs(p.data.sample, p.sample.array)
 
     @unittest.skipUnless(jax_available, 'jax')
@@ -947,7 +947,7 @@ class TestTheLocalModel(unittest.TestCase):
         for a, b in zip(Jp.unpack(), dense_probe(p.to_dense(), ww)):
             self.assertTrue(close(a, b))
         self.assertIsInstance(model.batch, fitting.LeastSquaresBatch)
-        self.assertEqual(repr(model.batch), "t3toolbox.fitting.LeastSquaresBatch(kind='probe', order=(), packed, "
+        self.assertEqual(repr(model.batch), "t3toolbox.fitting.LeastSquaresBatch(kind='probe', order=(), uniform, "
                                             "mode_sizes=(4, 5, 6), N=6)")
         m = model.batch.data_metric(r)                                     # composes: no weights, M r = r
         self.assertIsInstance(m, PackedVectors)
@@ -1064,7 +1064,7 @@ class TestARaggedMethodGivenAPackedVectors(unittest.TestCase):
     VECTORS = 'check_vectors: vectors'                     # a parse: its words, then a note with the way out
     DATA = 'check_probe_data: y'
     PARSED = (VECTORS, DATA)
-    NOTES = {'one array (packed)': 'One array is the packed form, which has lost the widths N_i: for one packed '
+    NOTES = {'one array (uniform)': 'One array is the packed form, which has lost the widths N_i: for one packed '
                                    'array use packing.unpack_vectors(packed, mode_sizes).',
              'a PackedVectors': 'A PackedVectors is packed: its .unpack() is the ragged form.'}
     HELD = 'sampling_variables: on a ragged frame the held %s is a tuple or a list of 3 arrays, one per mode'
@@ -1119,7 +1119,7 @@ class TestARaggedMethodGivenAPackedVectors(unittest.TestCase):
         the ``c`` of a corewise transpose or a Hessian was a ``KeyError`` or a ``ValueError`` before; its container is
         now read on entry, as ``y``'s is.)'''
         for row, call, value, f, words in self.calls():
-            for given, label, a in (('one array (packed)', 'one bare array', PackedVectors.pack(value).array),
+            for given, label, a in (('one array (uniform)', 'one bare array', PackedVectors.pack(value).array),
                                     ('a dict', 'a dict', {})):
                 with self.subTest(row=row, call=call, given=label):
                     ending = self.UNPACK + '; got ' + given if words not in self.PARSED else self.parsed(words, given)
@@ -1129,10 +1129,10 @@ class TestARaggedMethodGivenAPackedVectors(unittest.TestCase):
     def parsed(self, words, given):
         '''The end of a parse's refusal of a per-mode argument given in another form: what it got, the pattern, and
         the note with the way out (none for a dict).'''
-        got = {'a PackedVectors': 'a PackedVectors.', 'one array (packed)': 'one array of shape (3, 3, 6). One array '
+        got = {'a PackedVectors': 'a PackedVectors.', 'one array (uniform)': 'one array of shape (3, 3, 6). One array '
                'is the uniform form.', 'a dict': 'a dict.'}[given]
         pattern = {self.VECTORS: 'len=d, elm_shape=F_in[i]+W+(N[i],)', self.DATA: 'len=d, elm_shape=F+W+~C+(N[i],)'}
-        note = self.NOTES.get(given, packing._Y_RULE if words == self.DATA else None)    # y's rule where no way out
+        note = self.NOTES.get(given, packing._Y_RULE if words == self.DATA else packing._JETS)   # no way out: the rule
         return (' must be a tuple or a list (one member per mode); got %s  [%s]' % (got, pattern[words])
                 + ('\n    ' + note if note else ''))
 

@@ -1546,7 +1546,7 @@ def _check_form(where: str, value: typ.Any, expected: typ.Any, per: typ.Optional
         return
     if is_ndarray(value):                               # an indexed variable, held on a ragged frame: the container
         raise TypeError('sampling_variables: on a ragged frame the held %s is a tuple or a list of %d %s; got one '
-                        'array (packed)' % (where, len(expected), _PER[per]))
+                        'array (uniform)' % (where, len(expected), _PER[per]))
     if not isinstance(value, (tuple, list)) or len(value) != len(expected):
         raise ValueError('sampling_variables: the held %s must be a tuple of %d; got %s'
                          % (where, len(expected), type(value).__name__ if not isinstance(value, (tuple, list))
@@ -2291,7 +2291,7 @@ def _require_ragged_engine_sample(
     check of an input (a ``ValueError``); the entries index's after (``packing._require_index_members``). Also
     called by :py:meth:`~t3toolbox.backend.optimization.fitting.LeastSquaresOracle.query` for the sums of the data it
     computes without the engine, so that a batch is refused alike whatever is asked of it. Not to be confused with
-    ``packing._require_ragged_sample``, the data checkers' check of the container, in their words and with no count.'''
+    the parse of the data checkers of ``packing``, in their words and with no count.'''
     if packing._form(sample) != 'ragged':
         if kind == 'entries':
             raise TypeError('sampling_variables: on a ragged frame the entries index is a tuple or a list of %d '
@@ -2339,7 +2339,7 @@ def _require_uniform_engine_arguments(
     Also called by :py:meth:`~t3toolbox.backend.optimization.fitting.LeastSquaresOracle.query` for the sums of the data it computes
     without the engine, with the sample alone, as :py:func:`_require_ragged_engine_sample` is on a ragged frame.'''
     N, m, end = frame_padded_width(frame), len(order), packing._packed_refusal_end
-    if packing._form(sample) != 'packed':
+    if packing._form(sample) != 'uniform':
         if kind == 'entries':
             raise TypeError('sampling_variables: on a uniform frame the entries index is one integer array, (d,)+W'
                             + end(sample, "pack numpy's multi-index with packing.pack_index(index)"))
@@ -2348,12 +2348,12 @@ def _require_uniform_engine_arguments(
                               % (N, ', len_P=%d' % m if order else '')))
     if kind == 'probe':
         for what, name, given in (('y', 'y', y), ('the full weight', 'full_weight', full_weight)):
-            if given is not None and packing._form(given) != 'packed':
+            if given is not None and packing._form(given) != 'uniform':
                 raise TypeError('sampling_variables: on a uniform frame %s of the probe kind is one packed array, '
                                 '(d,)+F+W+C+(N,)%s' % (what, end(given, 'pack it with packing.pack_vectors(%s, N=%d)'
                                                                    % (name, N))))
     for name in (() if held is None else held.keys()):     # a held variable of the type of z, likewise
-        if _per(name, kind) == 'mode' and packing._form(held[name]) != 'packed':
+        if _per(name, kind) == 'mode' and packing._form(held[name]) != 'uniform':
             word = 'c' if name in ('JtJp_seed', 'w_tilde') else name    # a transpose or a Hessian holds its c there
             raise TypeError('sampling_variables: on a uniform frame the held %s is one packed array, '
                             '(d,)+F+W+[K]+C+(N,)%s'
@@ -2375,7 +2375,7 @@ def _require_uniform_engine_arguments(
                                % widths)):
         what, stack = ('the center', 'C') if names[0] == 'Vc' else ('the direction', 'K+C')
         for name, supercore in zip(names, () if given is None else given):
-            if packing._form(supercore) != 'packed':
+            if packing._form(supercore) != 'uniform':
                 raise TypeError('sampling_variables: on a uniform frame %s %s is one supercore, (d,)+%s+%s%s'
                                 % (what, name, stack, _DIRECTION_CORES[name], end(supercore, fix)))
     if kind != 'entries' and np.ndim(sample) < 2 + m:

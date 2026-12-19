@@ -1689,5 +1689,69 @@ class TestATupleInsideATuple(unittest.TestCase):
         self.assertEqual(with_masks(self.value(shape=(5, 5)))['N'], (5, 5))          # the sizes are read
 
 
+class TestNestedListsOfIntegers(unittest.TestCase):
+    """Under the tag ``int``, where one array is due, a nested list or tuple of integers is read as numpy reads it,
+    from its lengths and its leaves' dtypes: never a value."""
+
+    INDEX = 'int, len=d, elm_shape=W'
+
+    def test_read_as_numpy_reads_it(self):
+        for members, W in (([[1, 2, 3], [4, 5, 6]], (3,)), ([[[1], [2]], [[3], [4]]], (2, 1)), ([3, 4], ()),
+                           ([[True, 0], [1, 2]], (2,)), ([np.array([1, 2]), (3, 4)], (2,))):
+            with self.subTest(members=repr(members)):
+                s = match_types('f', index=(members, self.INDEX))
+                self.assertEqual((s['d'], s['W']), (len(members), W))
+                self.assertEqual(W, np.shape(np.asarray(members[0])))
+
+    def test_refused_if_ragged_not_integers_or_not_int(self):
+        rows = [([[1, 2], [3]], ValueError, r'index\[1\] and index\[0\] disagree on W'),
+                ([[[1, 2], [3]], [1, 2]], ValueError, r'index\[0\] is a nested list that numpy reads as no array'),
+                ([[1.0, 2.0], [3, 4]], ValueError, r'index\[0\] must have a int dtype; got float64'),
+                ([[True], [False]], ValueError, 'got bool'),
+                ([['a'], [1]], ValueError, 'no array of one shape'),
+                ([[], []], ValueError, 'got float64')]
+        for members, error, words in rows:
+            with self.subTest(members=repr(members)):
+                with self.assertRaisesRegex(error, words):
+                    match_types('f', index=(members, self.INDEX))
+        with self.assertRaisesRegex(TypeError, r'x must be one array; got a list'):     # without int: no
+            match_types('f', x=([1, 2], 'shape=(a,)'))
+
+    def test_a_traced_leaf_is_read_by_its_shape(self):
+        try:
+            import jax
+            import jax.numpy as jnp
+        except ImportError:
+            self.skipTest('jax')
+        seen = []
+        jax.jit(lambda a: (seen.append(match_types('f', index=([[a, a], [a, a]], self.INDEX))['W']), a)[1])(
+            jnp.int32(1))
+        self.assertEqual(seen, [(2,)])
+
+
+class TestFirst(unittest.TestCase):
+    """``first`` reads the arguments it names before the others: where counts contradict each other, the argument
+    read later is the one refused."""
+
+    def call(self, first):
+        sample = [np.zeros((2, 7, 4)), np.zeros((2, 7, 5))]
+        return match_types('check', y=(np.zeros(7), 'shape=F+W'), sample=(sample, 'len=d, elm_shape=F_in[i]+W+(N[i],)'),
+                           given={'F': (3,)}, first=first)
+
+    def test_the_later_argument_is_refused(self):
+        with self.assertRaisesRegex(ValueError, r'^check: sample\[0\] has shape \(2, 7, 4\)'):
+            self.call(())
+        with self.assertRaisesRegex(ValueError, r'^check: y has shape \(7,\): 1 axis, where its pattern needs 2'):
+            self.call(('sample',))
+
+    def test_a_good_call_is_the_same_and_an_unknown_name_raises(self):
+        sample = [np.zeros((2, 7, 4))]
+        both = dict(y=(np.zeros((3, 7)), 'shape=F+W'), sample=(sample, 'len=d, elm_shape=F_in[i]+W+(N[i],)'))
+        self.assertEqual(dict(match_types('f', given={'F': (3,)}, **both).sizes),
+                         dict(match_types('f', given={'F': (3,)}, first=('sample',), **both).sizes))
+        with self.assertRaisesRegex(TypeError, 'first names z'):
+            match_types('f', first=('z',), **both)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -303,14 +303,14 @@ class LeastSquaresBatch:
         form = packing._form(self.sample)
         if form is None:                                # the frontend's PackedVectors told its two ways back
             raise TypeError('LeastSquaresBatch: the sample is a tuple or a list of d arrays (ragged) or one array '
-                            'whose first axis is the mode (packed); got %s'
+                            'whose first axis is the mode (uniform); got %s'
                             % ('a PackedVectors (its .unpack() is the ragged form, its .array the packed one)'
                                if type(self.sample).__name__ == 'PackedVectors' else packing._given(self.sample)))
         if self.kind == 'entries' and form == 'ragged':
             members = packing._require_index_members(self.sample, 'LeastSquaresBatch: ')
             return tuple(int(n) for n in np.shape(members[0]))
         start, n_w = self._w_axes()
-        lead = self.sample if form == 'packed' else self.sample[0]
+        lead = self.sample if form == 'uniform' else self.sample[0]
         return tuple(int(n) for n in np.shape(lead)[start:start + n_w])
 
     @property
@@ -480,7 +480,7 @@ def _y_metric_y_terms(
     N = sampling_variables.frame_padded_width(frame)
     packed = (d,) + F + W + C + (N,)
     for value, size_one, what in ((y, ('C',), 'the data y'), (full, ('W', 'C'), 'the full weight')):
-        if value is not None and packing._form(value) != 'packed':     # the batch is packed once (pack_batch)
+        if value is not None and packing._form(value) != 'uniform':     # the batch is packed once (pack_batch)
             raise TypeError('LeastSquaresOracle.query: on a uniform frame %s of the probe kind is one packed array, '
                             '(d,)+F+W+C+(N,)%s' % (what, packing._packed_refusal_end(
                                 value, 'pack the batch once with uniform_fitting.pack_batch(batch, N=%d)' % N)))

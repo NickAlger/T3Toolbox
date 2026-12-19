@@ -901,9 +901,9 @@ class TestDispatch(unittest.TestCase):
                 on_numpy = fn(line, y, scales)
                 for a, b in zip(jax.tree_util.tree_leaves(on_numpy), jax.tree_util.tree_leaves(reference)):
                     self.assertTrue(common.is_numpy_ndarray(a) and np.array_equal(a, b))
-                wrong = {'a wrong count': (lambda s: s[:2], 'got length 2'),
-                         'a wrong length for a mode': (lambda s: [s[0], s[0], s[2]], r'scales\[1\] has shape \(4,\)'),
-                         'a length-1 scale': (lambda s: [s[0], s[1][:1], s[2]], r'scales\[1\] has shape \(1,\)')}
+                wrong = {'a wrong count': (lambda s: s[:2], 'shape and scales disagree on d'),
+                         'a wrong length for a mode': (lambda s: [s[0], s[0], s[2]], r'scales\[1\] disagree on N\[1\]'),
+                         'a length-1 scale': (lambda s: [s[0], s[1][:1], s[2]], r'scales\[1\] disagree on N\[1\]')}
                 for what, (spoil, pattern) in wrong.items():
                     bad = lambda line, y, scales: fn(line, y, spoil(scales))
                     with self.subTest(kind=kind, wrong=what):
@@ -987,7 +987,7 @@ class TestDispatch(unittest.TestCase):
                  'probe_rescale_modes': lambda v: prep.probe_rescale_modes(order, ww, v, scales)}
         for name, fn in probe.items():
             with self.subTest(function=name):
-                with self.assertRaisesRegex(TypeError, '^%s: [a-z]+ is a tuple or a list of d arrays, one per mode; '
+                with self.assertRaisesRegex(TypeError, '^%s: [a-z]+ must be a tuple or a list (.|\n)*'
                                             'for one packed array use packing.unpack_vectors' % name):
                     jax.jit(fn)(packed)
         ragged = [jnp.asarray(rng.standard_normal((3,) + W + (n,))) for n in shape]
@@ -996,7 +996,7 @@ class TestDispatch(unittest.TestCase):
                  'apply_rescale_modes': lambda *v: prep.apply_rescale_modes(order, ww, v, scales)}
         for name, fn in apply.items():
             with self.subTest(function=name):
-                with self.assertRaisesRegex(TypeError, r'call %s\)$' % name.replace('apply', 'probe', 1)):
+                with self.assertRaisesRegex(TypeError, r'call %s\.$' % name.replace('apply', 'probe', 1)):
                     jax.jit(fn)(*ragged)
 
     def test_one_dispatch_over_all_the_inputs_of_a_kind_first_call(self):
@@ -1073,9 +1073,9 @@ class TestDispatch(unittest.TestCase):
                 on_numpy = fn(line, y, scales)
                 for a, b in zip(jax.tree_util.tree_leaves(on_numpy), jax.tree_util.tree_leaves(reference)):
                     self.assertTrue(common.is_numpy_ndarray(a) and np.array_equal(a, b))
-                wrong = {'a wrong count': (lambda s: s[:2], 'got length 2'),
-                         'a wrong length for a mode': (lambda s: [s[0], s[0], s[2]], r'scales\[1\] has shape \(4,\)'),
-                         'a length-1 scale': (lambda s: [s[0], s[1][:1], s[2]], r'scales\[1\] has shape \(1,\)')}
+                wrong = {'a wrong count': (lambda s: s[:2], 'shape and scales disagree on d'),
+                         'a wrong length for a mode': (lambda s: [s[0], s[0], s[2]], r'scales\[1\] disagree on N\[1\]'),
+                         'a length-1 scale': (lambda s: [s[0], s[1][:1], s[2]], r'scales\[1\] disagree on N\[1\]')}
                 for what, (spoil, pattern) in wrong.items():
                     bad = lambda line, y, scales, spoil=spoil: fn(line, y, spoil(scales))
                     with self.subTest(kind=kind, wrong=what):
@@ -1116,7 +1116,7 @@ class TestDispatch(unittest.TestCase):
         import t3toolbox.backend.sampling.data_preparation as prep
         jscales = [jnp.ones(n) for n in shape]
         jax.jit(lambda scales: (prep.check_mode_scales(scales, shape), jnp.zeros(()))[1])(jscales)
-        with self.assertRaisesRegex(ValueError, r'scales\[0\] has shape'):
+        with self.assertRaisesRegex(ValueError, r'scales\[0\] disagree on N\[0\]'):
             jax.jit(lambda scales: (prep.check_mode_scales(scales[::-1], shape), jnp.zeros(()))[1])(jscales)
 
         for kind, order, sample, y, weight in (('probe', (2,), line, y_probe, w_probe), ('apply', (2,), line, y_apply, w_apply),
@@ -1124,9 +1124,9 @@ class TestDispatch(unittest.TestCase):
             with self.subTest(kind=kind):
                 b = blocks[kind]
                 jax.jit(lambda sample, y, full, b: check(kind, order, sample, y, full, b))(sample, y, weight, b)
-                with self.assertRaisesRegex(ValueError, 'shape and vectors disagree on d|one integer array per mode'):
+                with self.assertRaisesRegex(ValueError, 'shape and (vectors|index) disagree on d'):
                     jax.jit(lambda sample, y, full, b: check(kind, order, sample[:2], y, full, b))(sample, y, weight, b)
-                with self.assertRaisesRegex(ValueError, r'and y(\[0\])? disagree on W'):
+                with self.assertRaisesRegex(ValueError, r'y(\[0\])? and (sample|index)\[0\] disagree on W'):
                     jax.jit(lambda sample, y, full, b: check(kind, order, sample, bad_y[kind], full, b))(
                         sample, y, weight, b)
                 bad_full = [jnp.ones((3,))] * 3 if kind == 'probe' else jnp.ones((3,))    # probe: d arrays
@@ -1160,7 +1160,7 @@ class TestDispatch(unittest.TestCase):
         self.assertEqual(3, len(jax.jit(packing.unpack_index)(packed_index)))
         forms = []
         jax.jit(lambda p: (forms.append(packing.form_of(p)), p)[1])(packed)
-        self.assertEqual(['packed'], forms)
+        self.assertEqual(['uniform'], forms)
 
         def checked(*v):
             packing.check_vectors(list(v), (), shape)
@@ -1171,7 +1171,7 @@ class TestDispatch(unittest.TestCase):
         jax.jit(checked)(*ww)
         with self.assertRaisesRegex(ValueError, r'check_vectors: shape and vectors\[2\] disagree on N\[2\]'):
             jax.jit(lambda *v: (packing.check_vectors(list(v), (), (4, 3, 6)), jnp.zeros(()))[1])(*ww)
-        with self.assertRaisesRegex(ValueError, r'check_probe_data: sample\[0\] and y\[0\] disagree on W'):
+        with self.assertRaisesRegex(ValueError, r'check_probe_data: y\[0\] and sample\[0\] disagree on W'):
             jax.jit(lambda *v: (packing.check_probe_data([a[:1] for a in v], list(v), ()), jnp.zeros(()))[1])(*ww)
 
     # ---------------------------------------------------- jit bucket: the sampling engine

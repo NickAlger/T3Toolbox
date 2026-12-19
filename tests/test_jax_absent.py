@@ -248,7 +248,7 @@ with warnings.catch_warnings():
     packed = on_numpy(packing.pack_vectors(ww, N=8))
     assert all(np.array_equal(a, b) for a, b in zip(on_numpy(packing.unpack_vectors(packed, shape)), ww))
     assert np.array_equal(on_numpy(packing.unpack_index(on_numpy(packing.pack_index(tuple(index))))), index)
-    assert packing.form_of(ww) == 'ragged' and packing.form_of(packed) == 'packed'
+    assert packing.form_of(ww) == 'ragged' and packing.form_of(packed) == 'uniform'
     packing.check_vectors(ww, (), shape)
     packing.check_index(tuple(index), shape)
     packing.check_probe_data(ww, ww, ())

@@ -79,7 +79,7 @@ RaggedOrUniform = TypeVar('RaggedOrUniform', Tuple[NDArray, ...], NDArray)
 Ragged is a tuple of ``d`` arrays (a list is accepted where a tuple is, and a tuple is returned); uniform is one array
 with the site axis leading (a supercore, or packed vectors). A function annotated with it in several places takes
 them all in one form and returns that form; mixed forms are a structural error.
-:py:func:`~t3toolbox.backend.sampling.packing.form_of` tells the two apart (it calls the second ``'packed'``).'''
+:py:func:`~t3toolbox.backend.sampling.packing.form_of` tells the two apart (it calls the second ``'uniform'``).'''
 
 is_ndarray = lambda x: isinstance(x, np.ndarray)
 if jax_available:
