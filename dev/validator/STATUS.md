@@ -29,10 +29,10 @@ the frontend `t3toolbox/fitting.py`. Left open by it, for the closing step or th
 
 **B7b is built** (2026-12-19): `backend/optimization/optimizers.py`, `optimizer_display.py`, `t3toolbox/optimizers.py`. Results state ranks of
 their own (`n_opt`, `r_opt`); the alias `Point` and the class `_Setup` are gone; one parse (`padded_from` against `x0`); the backend optimizers
-parse nothing, since the geometry they call parses the same point. Test mode's list is 15 keys. **Awaiting the maintainer:** the backend
-optimizers state their point as T3 cores (and `tests/test_import_graph.py` lets the module import `type_patterns`); whether that stands is
-question 2 of `dev/optimizers_what_they_know_2026-12-19.html`, his investigation of what the optimizers should know (question 1: blind
-algorithms with an open geometry protocol, or T3 fitters with an internal geometry interface; recommended the second, as work after the arc).
+parse nothing, since the geometry they call parses the same point. Test mode's list is 15 keys. The backend optimizers state their point as T3 cores
+(and `tests/test_import_graph.py` lets the module import `type_patterns`): that stands, by the maintainer's framing of 2026-12-19 (the
+optimizers are for least-squares fitting of T3s to sampling data, not general optimization; `dev/OPEN_QUESTION_extension_surface.md`, top).
+What follows from the framing for how fitting and optimization are divided is being looked at, outside the matcher arc.
 Stale and left: `docs/fitting_and_optimization.md` (about line 325) and `docs/glossary.md` (line 606) describe `least_squares_problem`,
 `LeastSquaresSetup`, `.rewrap`, which do not exist.
 

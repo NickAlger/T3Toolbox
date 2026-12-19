@@ -3,6 +3,28 @@
 *Opened 2026-08-21, out of the optimization-layer restructuring. A standing question, not a thread:
 per `CLAUDE.md` it is unresolved rather than superseded, and must not be archived until it is answered.*
 
+## 2026-12-19: the framing that answers most of this (Nick)
+
+Out of the matcher arc's conversion of the optimizers, and the investigation `dev/optimizers_what_they_know_2026-12-19.html`:
+
+> "it is becoming clear that the purpose of the optimizers is laser focused to least squares fitting of Tucker tensor trains to sampling
+> data, and that trying to support more general optimization is complicating things more than simplifying them. Our decisions should start
+> from this basic framing. Even more general loss functions really aren't important at this time, and since they are nebulous my lean is to
+> not try to support them at this time. When a need arises in the future, we can expand at that time, with better knowledge of what exactly is
+> needed. But the thing we don't want to lose are simplifications and decouplings that come with clear internal boundaries. For example
+> ... some of the genericity has already paid off internally, with code being reused for corewise vs manifold, apply vs entries vs probes
+> (and vs jetted versions), and so on. I think initially the idea was that the optimization layer would be the generic one and fitting would
+> be where it gets specialized. Under this new conception, that may no longer make sense, and we should have a look at how the fitting and
+> optimization layers fit together."
+
+Read so (the orchestrator's reading; firmness as he gave it): the purpose is the starting point for decisions; not supporting general loss
+functions is a lean; the internal boundaries that give reuse are to be kept. He also said that another library's design (his own
+`nicks-optimizers` was one example) is not a model to match: "The T3Toolbox optimizers should do what is right for them."
+
+Consequences so far: the backend optimizers state their point as T3 cores (built in the matcher arc, B7b). Open: how the fitting and the
+optimization code are divided under this framing; a look is under way (after it, a page beside the investigation above). The text below is
+the question as it stood before.
+
 ## The unease
 
 Nick, reviewing the restructuring: *"it feels like there is something off with the architecture here.
