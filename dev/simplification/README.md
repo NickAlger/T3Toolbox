@@ -131,6 +131,25 @@ candidate of the same kind as those above.
 | About thirty uses of "raw core variations" (a direction of a core) keep that word | on purpose: another sense than "coordinates" |
 | A rule "algebraic code does not import analytic code" pinned in `tests/test_import_graph.py` | it would have come with a split of `backend/algebra/`, which was decided against |
 
+### The stacks of a corewise vector (noted 2026-12-18, from the matcher arc)
+
+The maintainer's view of the meaning: a corewise tangent is a perturbation `(G_1+dG_1)(B_1+dB_1) ... (G_d+dG_d)(B_d+dB_d)` of a point `(G, B)`,
+so "the most direct analogy to how we do it in the manifold case (which has had the most careful thought) is to let the base point (G,B) carry
+the C stack, and the perturbations (dG,dB) carry the extended K+C stack." The classes are not like this: a ragged corewise vector has one
+stack and does not know its split into `K` and `C`; a uniform one carries a copy of the point's masks at `C`, and its one `stack` stacks the
+masks too, so that a stacked vector's masks carry the whole stack. Every operation that also takes the point already follows his model
+(`randn(x, K)`, `zeros(x, K)`, `retract(x, v)`, `pushforward`).
+
+Where it came from: a weak call of the orchestrating session in slice 8 of the redesign (2026-12-12, "one leading stack, no separate K and C";
+"`stack` named as on the T3"), with no reason recorded beyond keeping the classes thin. The one constraint behind it is the decision of
+2026-12-09 that a corewise vector holds no base point, so that vectors at different points can be added (Adam); knowing the split is less than
+holding the point. What it costs today: seven signatures write the operand out (`+`, `-`, `allclose`, `coordinate_dot`, `pair`, and `v` in
+`COREWISE.inner` and `retract`); `stack` cannot tell more vectors at the same points from more points.
+
+The maintainer, 2026-12-18: "Note it for later. This requires more thinking about the meaning of corewise tangents, which is off task for this
+matcher arc." A sketch, not decided: the vector records its split (the uniform one has it in its masks), and has the two stackings the tangent
+classes have, over `K` and over `C`.
+
 ## Wrong answers found, and their state
 
 The arc found fourteen in its surveys and more in the redesign. **Fixed by the redesign** (they are in

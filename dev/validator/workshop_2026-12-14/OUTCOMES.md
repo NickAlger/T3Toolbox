@@ -572,3 +572,5 @@ will pause."** (2026-12-16; done.)
   both are used together, otherwise the objects are not interoperable." He asked how the other cases handle it; the summary went to him in the
   conversation (a tangent holds its frame and has two stackings, over `K` and over `C`; a corewise vector holds a copy of the point's masks and has
   one `stack`, which stacks the masks too).
+- **The stacks of a corewise vector: "Note it for later."** His model (the point carries `C`, the perturbations `K+C`), where the present form
+  came from, and a sketch are in `dev/simplification/README.md`, "The stacks of a corewise vector". The seven written-out signatures stay.
