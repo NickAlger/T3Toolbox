@@ -21,6 +21,7 @@ import t3toolbox.tangent_vectors as bvf
 import t3toolbox.fitting as fitting
 import t3toolbox.backend.optimization.fitting as fb
 import t3toolbox.backend.sampling.sampling_variables as sv
+import t3toolbox.backend.sampling.packing as packing
 import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 from t3toolbox import PackedVectors
@@ -110,30 +111,29 @@ class TestPackedVectors(unittest.TestCase):
     def test_the_refusals(self):
         a = hand_pack(self.y, 6)
         rows = [
-            ('P1', TypeError,
-             re.escape('PackedVectors: array is one array (numpy or jax), (d,)+lead+(N,); got a list (ragged)'),
+            ('P1', TypeError, r'PackedVectors: self.array must be one array; got a list(.|\n)*PackedVectors.pack\(vectors\)',
              lambda: PackedVectors(list(a), (4, 5, 6))),
-            ('P1i', TypeError,
-             re.escape('PackedVectors: array is one array (numpy or jax), (d,)+lead+(N,); got a int'),
+            ('P1i', TypeError, 'PackedVectors: self.array must be one array whose first axis is the modes.*got an int',
              lambda: PackedVectors(1, (4, 5, 6))),
-            ('P2', ValueError, re.escape('PackedVectors: array has shape (3,)'),
+            ('P2', ValueError, re.escape('PackedVectors: self.array has shape (3,): 1 axis'),
              lambda: PackedVectors(np.zeros(3), (1, 1, 1))),
             ('P3', ValueError, r'PackedVectors: array has shape \(0, 6\): no mode',
              lambda: PackedVectors(np.zeros((0, 6)), ())),
-            ('P4', TypeError, 'PackedVectors: mode_sizes is a tuple or a list of integers',
-             lambda: PackedVectors(a, np.array([4, 5, 6]))),
-            ('P5', TypeError, 'PackedVectors: each entry of mode_sizes is an integer; got 4.0',
+            ('P4', TypeError, 'PackedVectors: self.mode_sizes must be a sequence of integers',
+             lambda: PackedVectors(a, 'abc')),
+            ('P5', TypeError, 'PackedVectors: self.mode_sizes must be a sequence of integers; it holds 4.0',
              lambda: PackedVectors(a, (4.0, 5, 6))),
-            ('P5b', TypeError, 'PackedVectors: each entry of mode_sizes is an integer; got True',
+            ('P5b', TypeError, 'PackedVectors: self.mode_sizes must be a sequence of integers; it holds True',
              lambda: PackedVectors(a, (True, 5, 6))),
-            ('P6', ValueError, 'PackedVectors: mode_sizes has 2 sizes, where the array has d = 3 modes',
+            ('P6', ValueError, 'PackedVectors: self.mode_sizes and self.array disagree on d',
              lambda: PackedVectors(a, (4, 5))),
-            ('P7', ValueError, 'PackedVectors: mode size 2 is 7, outside', lambda: PackedVectors(a, (4, 5, 7))),
-            ('K1', TypeError, r'PackedVectors.pack: vectors is the ragged form.*got a PackedVectors \(packed already\)',
-             lambda: PackedVectors.pack(PackedVectors(a, (4, 5, 6)))),
-            ('K2', TypeError, 'PackedVectors.pack: vectors is the ragged form.*got one array: wrap',
-             lambda: PackedVectors.pack(a)),
-            ('K3', TypeError, 'PackedVectors.pack: vectors is the ragged form.*got a dict',
+            ('P7', ValueError, r'PackedVectors: .*N is padded to 6 .* but N\[2\] = 7 \(from self.mode_sizes\)',
+             lambda: PackedVectors(a, (4, 5, 7))),
+            ('K1', TypeError, r'PackedVectors.pack: vectors must be a tuple or a list.*got a PackedVectors(.|\n)*packed '
+                              r'already', lambda: PackedVectors.pack(PackedVectors(a, (4, 5, 6)))),
+            ('K2', TypeError, r'PackedVectors.pack: vectors must be a tuple or a list.*got one array(.|\n)*'
+                              r'PackedVectors\(array, mode_sizes\)', lambda: PackedVectors.pack(a)),
+            ('K3', TypeError, 'PackedVectors.pack: vectors must be a tuple or a list.*got a dict',
              lambda: PackedVectors.pack({})),
             ('K4', TypeError, 'PackedVectors.pack: order is the jet shape',
              lambda: PackedVectors.pack(self.y, order=1)),
@@ -208,7 +208,7 @@ class TestPackedVectors(unittest.TestCase):
         self.assertEqual((out.mode_sizes, tuple(out.array.shape)), ((4, 5, 6), (3, 7, 6)))
         mapped = jax.vmap(lambda v: v.array.sum(), in_axes=1)(p)        # the whole object: the axis after the modes
         self.assertTrue(np.allclose(np.asarray(mapped), p.array.sum(axis=(0, 2)), rtol=1e-5))     # float32 under jax
-        with self.assertRaisesRegex(TypeError, 'PackedVectors: array is one array'):
+        with self.assertRaisesRegex(TypeError, 'PackedVectors: self.array must be one array'):
             jax.vmap(lambda v: v.array.sum(), in_axes=(PackedVectors(1, (4, 5, 6)),))(p)
 
     @unittest.skipUnless(jax_available, 'jax')
@@ -234,13 +234,13 @@ class TestPackedVectors(unittest.TestCase):
                 for a, b in zip(leaves, jax.tree_util.tree_leaves(objects)):
                     self.assertTrue(np.allclose(np.asarray(a), b, rtol=1e-6))
             with self.subTest(case=label, rebuild='a wrong shape'):              # a real rebuild is checked
-                with self.assertRaisesRegex(ValueError, 'PackedVectors: mode size 0 is 4, outside'):
+                with self.assertRaisesRegex(ValueError, r'PackedVectors: .*N is padded to 2 .* but N\[0\] = 4'):
                     jax.tree_util.tree_map(lambda a: a[..., :2], objects)
             for rebuild, to in (('shapes', lambda a: a.shape), ('a list', lambda a: [1, 2]), ('None', lambda a: None)):
                 with self.subTest(case=label, rebuild=rebuild):                  # not a placeholder: checked
-                    with self.assertRaisesRegex(TypeError, 'PackedVectors: array is one array'):
+                    with self.assertRaisesRegex(TypeError, 'PackedVectors: self.array must be one array'):
                         jax.tree_util.tree_map(to, objects)
-        with self.assertRaisesRegex(TypeError, 'PackedVectors: array is one array'):  # the per-leaf in_axes form
+        with self.assertRaisesRegex(TypeError, 'PackedVectors: self.array must be one array'):  # the per-leaf in_axes
             PackedVectors(1, (4, 5, 6))
 
     @unittest.skipUnless(jax_available, 'jax')
@@ -585,7 +585,7 @@ class TestTheFrontendBatch(unittest.TestCase):
                 ('E5', TypeError, 'local_model: a TuckerTensorTrain takes a ragged batch; the batch is packed',
                  lambda: fitting.local_model(t3m.MANIFOLD, oracle, p, self.x)),
                 ('checked at entry', ValueError,                                 # the batch's check, not the engine's
-                 r'the data y of the probe kind \(mode 0\) has shape \(9, 4\); it is of the type of z',
+                 r'check_probe_data: sample\[0\] and y\[0\] disagree on W',
                  lambda: fitting.local_model(t3m.MANIFOLD, oracle,
                                              dc.replace(self.batch, y=[a[:9] for a in self.y]).pack(), ux))]
         for row, error, words, call in rows:
@@ -1061,8 +1061,12 @@ class TestARaggedMethodGivenAPackedVectors(unittest.TestCase):
 
     PV = '; got a PackedVectors (its .unpack() is the ragged form)'
     UNPACK = '; for one packed array use packing.unpack_vectors(packed, mode_sizes)'
-    VECTORS = ('vectors must be a tuple or a list of 3 arrays, one per mode, the i-th of shape W+(Ni,) (the ragged '
-               'form: check before packing, since a packed array has lost the widths N_i)')
+    VECTORS = 'check_vectors: vectors'                     # a parse: its words, then a note with the way out
+    DATA = 'check_probe_data: y'
+    PARSED = (VECTORS, DATA)
+    NOTES = {'one array (packed)': 'One array is the packed form, which has lost the widths N_i: for one packed '
+                                   'array use packing.unpack_vectors(packed, mode_sizes).',
+             'a PackedVectors': 'A PackedVectors is packed: its .unpack() is the ragged form.'}
     HELD = 'sampling_variables: on a ragged frame the held %s is a tuple or a list of 3 arrays, one per mode'
     SEED = HELD % 'JtJp_seed (the flipped c of a transpose)'
     W_TILDE = HELD % 'w_tilde (the flipped c of a Hessian)'
@@ -1086,7 +1090,7 @@ class TestARaggedMethodGivenAPackedVectors(unittest.TestCase):
             ('O5a', 'TuckerTensorTrain.apply, ww', ww, lambda a: x.apply(a), self.VECTORS),
             ('O5a', 'TuckerTensorTrain.probe_corewise_transpose, ww', ww,
              lambda a: x.probe_corewise_transpose(a, c).coordinates, self.VECTORS),
-            ('O5a', 'T3Tangent.probe, ww', ww, lambda a: vr.probe(a), self.VECTORS),
+            ('O5a', 'T3Tangent.probe, ww', ww, lambda a: vr.probe(a), self.VECTORS),       # the parse of check_vectors
             ('O5b', 'TuckerTensorTrain.probe_ambient_transpose, c', c,
              lambda a: t3.TuckerTensorTrain.probe_ambient_transpose(ww, a),
              't3_probe_ambient_transpose: c is a tuple or a list of d arrays, one per mode'),
@@ -1096,9 +1100,7 @@ class TestARaggedMethodGivenAPackedVectors(unittest.TestCase):
              lambda a: x.probe_corewise_hessian(ww, a, _cwd.direction(x, x.data)).coordinates, self.W_TILDE),
             ('O5c', 'T3Frame.probe_transpose, c', c, lambda a: T.probe_transpose(vr.frame, ww, a), self.SEED),
             ('O5d', 'a ragged fit, the batch of the backend: check, y', c,
-             lambda a: fb.LeastSquaresBatch('probe', (), ww, a).check(SHAPE),
-             'the data y of the probe kind is a tuple or a list of d arrays, one per mode (the ragged form: check '
-             'before packing, since a packed array has lost the widths N_i)'),
+             lambda a: fb.LeastSquaresBatch('probe', (), ww, a).check(SHAPE), self.DATA),   # check_probe_data's parse
             ('O5d', 'a ragged fit, the engine: y', c,
              lambda a: sv.sampling_variables('probe', vr.frame.data, ww, ('r',), y=a,
                                              centers=self.centers),
@@ -1108,7 +1110,8 @@ class TestARaggedMethodGivenAPackedVectors(unittest.TestCase):
     def test_a_packed_vectors_is_told_its_unpack(self):
         for row, call, value, f, words in self.calls():
             with self.subTest(row=row, call=call):
-                with self.assertRaisesRegex(TypeError, exactly(words + self.PV)):
+                ending = self.PV if words not in self.PARSED else self.parsed(words, 'a PackedVectors')
+                with self.assertRaisesRegex(TypeError, exactly(words + ending)):
                     f(PackedVectors.pack(value))
 
     def test_one_bare_array_and_a_dict_keep_their_words(self):
@@ -1119,8 +1122,19 @@ class TestARaggedMethodGivenAPackedVectors(unittest.TestCase):
             for given, label, a in (('one array (packed)', 'one bare array', PackedVectors.pack(value).array),
                                     ('a dict', 'a dict', {})):
                 with self.subTest(row=row, call=call, given=label):
-                    with self.assertRaisesRegex(TypeError, exactly(words + self.UNPACK + '; got ' + given)):
+                    ending = self.UNPACK + '; got ' + given if words not in self.PARSED else self.parsed(words, given)
+                    with self.assertRaisesRegex(TypeError, exactly(words + ending)):
                         f(a)
+
+    def parsed(self, words, given):
+        '''The end of a parse's refusal of a per-mode argument given in another form: what it got, the pattern, and
+        the note with the way out (none for a dict).'''
+        got = {'a PackedVectors': 'a PackedVectors.', 'one array (packed)': 'one array of shape (3, 3, 6). One array '
+               'is the uniform form.', 'a dict': 'a dict.'}[given]
+        pattern = {self.VECTORS: 'len=d, elm_shape=F_in[i]+W+(N[i],)', self.DATA: 'len=d, elm_shape=F+W+~C+(N[i],)'}
+        note = self.NOTES.get(given, packing._Y_RULE if words == self.DATA else None)    # y's rule where no way out
+        return (' must be a tuple or a list (one member per mode); got %s  [%s]' % (got, pattern[words])
+                + ('\n    ' + note if note else ''))
 
 
 if __name__ == '__main__':

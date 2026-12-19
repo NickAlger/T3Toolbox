@@ -188,12 +188,13 @@ class TestImportGraph(unittest.TestCase):
 
     def test_the_jet_and_preparation_modules_import_downward(self):
         # jets reads the jet shape with contractions' one reader (P4d); contractions does not import jets; jets reads
-        # the rule of the data with packing's core (K2), and packing imports only common and contractions;
+        # the rule of the data with packing's core (K2), and packing imports only common, contractions and the parser;
         # data_preparation reads the jet shape with the same reader (K6)
         common, contractions = 't3toolbox.backend.base.common', 't3toolbox.backend.base.contractions'
+        parser = 't3toolbox.backend.base.type_patterns'
         jets, packing = 't3toolbox.backend.sampling.jets', 't3toolbox.backend.sampling.packing'
         self.assertEqual(GRAPH[jets], {common, contractions, packing})
-        self.assertEqual(GRAPH[packing], {common, contractions})
+        self.assertEqual(GRAPH[packing], {common, contractions, parser})
         self.assertNotIn(jets, GRAPH[contractions])
         self.assertEqual(GRAPH['t3toolbox.backend.sampling.data_preparation'], {common, contractions, jets, packing})
 

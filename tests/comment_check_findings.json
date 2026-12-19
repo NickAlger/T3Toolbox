@@ -178,8 +178,5 @@
   "t3toolbox.uniform_tucker_tensor_train:UniformTuckerTensorTrain.up_orthogonalize_tt_cores": "intended: an SVD or a QR keeps a rank no input determines; the note says how it is tied to the input's"
  },
  "self_consistency": {
-  "t3toolbox.backend.sampling.packing:pack_index ->: index^d: the tag int is not written": "to correct in Part B: int is written after the body, where it reads as a note; the tag goes before it",
-  "t3toolbox.backend.sampling.packing:unpack_index ->: index^d: the tag int is not written": "to correct in Part B: int is written after the body, where it reads as a note; the tag goes before it",
-  "t3toolbox.backend.sampling.packing:unpack_index index: index^d: the tag int is not written": "to correct in Part B: int is written after the body, where it reads as a note; the tag goes before it"
  }
 }

@@ -1124,17 +1124,17 @@ class TestDispatch(unittest.TestCase):
             with self.subTest(kind=kind):
                 b = blocks[kind]
                 jax.jit(lambda sample, y, full, b: check(kind, order, sample, y, full, b))(sample, y, weight, b)
-                with self.assertRaisesRegex(ValueError, 'one array per mode|one integer array per mode'):
+                with self.assertRaisesRegex(ValueError, 'shape and vectors disagree on d|one integer array per mode'):
                     jax.jit(lambda sample, y, full, b: check(kind, order, sample[:2], y, full, b))(sample, y, weight, b)
-                with self.assertRaisesRegex(ValueError, 'the data y'):
+                with self.assertRaisesRegex(ValueError, r'and y(\[0\])? disagree on W'):
                     jax.jit(lambda sample, y, full, b: check(kind, order, sample, bad_y[kind], full, b))(
                         sample, y, weight, b)
                 bad_full = [jnp.ones((3,))] * 3 if kind == 'probe' else jnp.ones((3,))    # probe: d arrays
-                with self.assertRaisesRegex(ValueError, 'the full weight of the %s kind' % kind):
+                with self.assertRaisesRegex(ValueError, 'check_%s_full_weight: ' % kind):
                     jax.jit(lambda sample, y, full, b: check(kind, order, sample, y, bad_full, b))(
                         sample, y, weight, b)
                 if kind == 'probe':                         # one array: the container's TypeError (C2)
-                    with self.assertRaisesRegex(TypeError, 'the full weight of the probe kind is a tuple or a list'):
+                    with self.assertRaisesRegex(TypeError, 'check_probe_full_weight: full_weight must be a tuple'):
                         jax.jit(lambda sample, y, full, b: check(kind, order, sample, y, jnp.ones((3,)), b))(
                             sample, y, weight, b)
                 with self.assertRaisesRegex(ValueError, 'the block weight has shape'):
@@ -1169,9 +1169,9 @@ class TestDispatch(unittest.TestCase):
             packing.check_apply_full_weight(jnp.ones(W), list(v), ())
             return jnp.zeros(())
         jax.jit(checked)(*ww)
-        with self.assertRaisesRegex(ValueError, r'vectors\[2\] has the mode size'):
+        with self.assertRaisesRegex(ValueError, r'check_vectors: shape and vectors\[2\] disagree on N\[2\]'):
             jax.jit(lambda *v: (packing.check_vectors(list(v), (), (4, 3, 6)), jnp.zeros(()))[1])(*ww)
-        with self.assertRaisesRegex(ValueError, 'the data y of the probe kind'):
+        with self.assertRaisesRegex(ValueError, r'check_probe_data: sample\[0\] and y\[0\] disagree on W'):
             jax.jit(lambda *v: (packing.check_probe_data([a[:1] for a in v], list(v), ()), jnp.zeros(()))[1])(*ww)
 
     # ---------------------------------------------------- jit bucket: the sampling engine

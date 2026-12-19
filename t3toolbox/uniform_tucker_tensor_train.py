@@ -118,43 +118,23 @@ class PackedVectors(common.ExplicitEquality):
         ...
     ValueError: UniformTuckerTensorTrain.probe: ww has the mode sizes (4, 5, 5), where this tensor ...
     """
-    array:       NDArray            # (d,)+lead+(N,), ndim >= 2: the packed object; a jax pytree leaf
-    mode_sizes:  Tuple[int, ...]    # len=d, (N_0, ..., N_(d-1)), each 0 <= N_i <= N: the real widths; static (aux)
+    array:       Annotated[NDArray, Spec(len='d', elm_shape='stack+(N[i],)')]        # the packed object; a jax pytree leaf
+    mode_sizes:  Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')]      # the real widths; static (aux)
 
     def __post_init__(self) -> None:
-        sizes = self.mode_sizes                                  # P4, P5 first: the sizes are normalized before use
-        if not isinstance(sizes, (tuple, list)):
-            raise TypeError('PackedVectors: mode_sizes is a tuple or a list of integers, (N_0, ..., N_(d-1)); got a %s'
-                            % type(sizes).__name__)
-        for n in sizes:
-            if not isinstance(n, numbers.Integral) or isinstance(n, bool):
-                raise TypeError('PackedVectors: each entry of mode_sizes is an integer; got %r' % (n,))
-        object.__setattr__(self, 'mode_sizes', tuple(int(n) for n in sizes))
         self.validate()
+        object.__setattr__(self, 'mode_sizes', tuple(int(n) for n in self.mode_sizes))     # Python ints: a static key
 
     def validate(self) -> None:
         """Check the structure: ``array`` one array with at least the mode axis and the edge and at least one mode,
         ``mode_sizes`` one size per mode, each in ``[0, N]``. A ``TypeError`` for a wrong container, a ``ValueError``
-        for a wrong count or size. Run when the object is made, and when jax rebuilds it."""
-        array = self.array                                       # read by its structure: jax's abstract values pass
-        if isinstance(array, (tuple, list)) or not all(hasattr(array, a) for a in ('shape', 'ndim', 'dtype')):
-            raise TypeError('PackedVectors: array is one array (numpy or jax), (d,)+lead+(N,); got %s%s'
-                            % (_given_where_packed(array), '; to pack a tuple or a list of d arrays use '
-                               'PackedVectors.pack(vectors)' if isinstance(array, (tuple, list)) else ''))
-        shape = tuple(int(n) for n in array.shape)
-        if len(shape) < 2:
-            raise ValueError('PackedVectors: array has shape %s; it has at least the mode axis and the edge, '
-                             '(d,)+lead+(N,)' % (shape,))
-        d, N = shape[0], shape[-1]
-        if d == 0:
-            raise ValueError('PackedVectors: array has shape %s: no mode (d >= 1)' % (shape,))
-        if len(self.mode_sizes) != d:
-            raise ValueError('PackedVectors: mode_sizes has %d sizes, where the array has d = %d modes (shape %s)'
-                             % (len(self.mode_sizes), d, shape))
-        for i, n in enumerate(self.mode_sizes):
-            if not 0 <= n <= N:
-                raise ValueError('PackedVectors: mode size %d is %d, outside [0, N] with N = %d the width of the array'
-                                 % (i, n, N))
+        for a wrong count or size. Run when the object is made, and when jax rebuilds it; ``array`` is read by its
+        shape and dtype, so jax's abstract values pass."""
+        match_types(PackedVectors.validate, locals(), who='PackedVectors',
+                    notes={'self': 'To pack a tuple or a list of d arrays use PackedVectors.pack(vectors).'}
+                    if isinstance(self.array, (tuple, list)) else None)
+        if int(self.array.shape[0]) == 0:
+            raise ValueError('PackedVectors: array has shape %s: no mode (d >= 1)' % (tuple(self.array.shape),))
 
     @property
     def d(self) -> int:                            # the number of modes
@@ -175,11 +155,15 @@ class PackedVectors(common.ExplicitEquality):
     @classmethod
     def pack(
             cls,
-            vectors:  Sequence[NDArray],           # len=d, elm_shape=F_in_i+lead+(Ni,): lead agrees across the modes
-            N:        Optional[int] = None,        # the packed width; None = max(Ni); a uniform tensor's N to match it
-            order:    Tuple[int, ...] = (),        # the jet shape of input jets: len(order) leading jet axes, whose
-                                                   #   sizes may differ by mode; () for anything else
-    ) -> 'PackedVectors':                          # (d,)+F_in+lead+(N,), the edge zero-padded; mode_sizes the Ni
+            vectors:  Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F_in[i]+stack+(N[i],)')],
+            N:        Optional[int] = None,        # the packed width; None = max(N[i]); a uniform tensor's N to match it
+            order:    Tuple[int, ...] = (),        # the jet shape of input jets: len(order) leading jet axes F_in[i],
+                                                   #   whose sizes may differ by mode; () for anything else
+    ) -> Annotated[
+        'PackedVectors',
+        Spec(name='array',      len='d', elm_shape='P+stack+(N[i],)'),
+        Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
+    ]:  # P[j] = max over i of F_in[i][j]; the edge zero-padded to N
         """Pack a ragged per-mode object: its ``d`` arrays, each mode's edge padded with zeros to ``N``, stacked on a
         new first axis, with the widths ``N_i`` kept as ``mode_sizes``.
 
@@ -208,23 +192,18 @@ class PackedVectors(common.ExplicitEquality):
         >>> print(PackedVectors.pack([line, still], order=(1,)).array.shape)
         (2, 2, 3, 5)
         """
-        if isinstance(vectors, PackedVectors) or not isinstance(vectors, (tuple, list)):
-            got = ('a PackedVectors (packed already)' if isinstance(vectors, PackedVectors)
-                   else 'one array: wrap a packed array with its mode sizes, PackedVectors(array, mode_sizes)'
-                   if packing._form(vectors) == 'packed' else 'a %s' % type(vectors).__name__)
-            raise TypeError('PackedVectors.pack: vectors is the ragged form, a tuple or a list of d arrays, one per '
-                            'mode; got %s' % got)
-        order = contractions._read_order(order, 'PackedVectors.pack')
+        s = match_types(PackedVectors.pack, locals(), given={'F': packing._box(order, 'PackedVectors.pack')},
+                        notes=_packed_already(vectors))
         try:
-            array = packing.pack_vectors(vectors, N, len(order))
+            array = packing.pack_vectors(vectors, N, len(s['F']))
         except (TypeError, ValueError) as e:                     # the backend's refusal, in this method's words
             words = str(e)
             if not words.startswith('pack_vectors: '):
                 raise
             raise type(e)('PackedVectors.pack: ' + words[len('pack_vectors: '):]) from e
-        return cls(array, tuple(int(np.shape(v)[-1]) for v in vectors))
+        return cls(array, s['N'])
 
-    def unpack(self) -> Tuple[NDArray, ...]:      # len=d, elm_shape=lead+(Ni,): the padding cut off
+    def unpack(self) -> Annotated[Tuple[NDArray, ...], Spec(len='d', elm_shape='stack+(N[i],)')]:   # the padding cut off
         """The ragged form: ``array[i, ..., :N_i]`` for each mode (:py:func:`t3toolbox.backend.sampling.packing.unpack_vectors`
         with ``mode_sizes``), the padding cut off. On numpy, views of ``array`` (copy one before writing
         into it). Input jets packed with jet sizes that differed by mode come back with the largest, the extra
@@ -241,12 +220,12 @@ class PackedVectors(common.ExplicitEquality):
 
     def allclose(
             self,
-            other:  'PackedVectors',
+            other:  'PackedVectors',               # its own padded width N
             rtol:   Optional[float] = None,        # None: the ambient jax-aware default (safety.comparison_rtol)
             atol:   Optional[float] = None,        # None: 0.0
-    ) -> NDArray:                                  # bool, shape=(): one verdict for the whole object, its stacks
-                                                   #   included (a norm-relative test over the real slots); numpy or
-                                                   #   jax, traceable; the padding and N not read; other sizes raise
+    ) -> Annotated[NDArray, Spec(tags='bool', shape='()')]:  # one verdict for the whole object, its stacks included (a
+                                                            #   norm-relative test over the real slots); numpy or jax,
+                                                            #   traceable; the padding and N not read; other sizes raise
         """Whether what the two objects REPRESENT is numerically equal: their real parts, all modes together,
         ``||self - other|| <= atol + rtol * max(||self||, ||other||)`` over the real slots (the library's other
         ``allclose``), **one verdict for the whole object, its stacks included** (the class cannot tell a stack of base
@@ -292,8 +271,8 @@ class PackedVectors(common.ExplicitEquality):
 
     def corewise_equal(
             self,
-            other: 'PackedVectors',
-    ) -> bool:                                     # the same mode sizes and width, equal arrays on the real slots
+            other: Any,  # a PackedVectors; anything else is not equal
+    ) -> bool:  # the same mode sizes and width, equal arrays on the real slots
         """Bitwise equality of the REPRESENTATIONS: the same mode sizes, the same array shape (width ``N`` included),
         and equal stored arrays on the real slots, compared by numpy's rule for ``nan``; the padding is not compared
         (it is don't-care: ``nan`` there leaves an object corewise-equal to itself). A Python ``bool``, ``False`` on
@@ -302,6 +281,16 @@ class PackedVectors(common.ExplicitEquality):
         return (type(other) is type(self) and self.mode_sizes == other.mode_sizes
                 and cw.corewise_equal(self.array, other.array,
                                       mask=_real_slots(self.mode_sizes, self.N, np.ndim(self.array))))
+
+
+def _packed_already(
+        vectors: Any,                       # what PackedVectors.pack was given
+) -> Optional[dict]:                        # the note of its refusal where it is packed already; else None
+    if isinstance(vectors, PackedVectors):
+        return {'vectors': 'A PackedVectors is packed already.'}
+    if packing._form(vectors) == 'packed':
+        return {'vectors': 'Wrap a packed array with its mode sizes: PackedVectors(array, mode_sizes).'}
+    return None
 
 
 def _given_where_packed(
@@ -737,7 +726,11 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
 
     def unscale_modes(
             self,
-            scales: 'PackedVectors',  # (d, N), mode_sizes = self.shape: as given to the rescaling, packed
+            scales: Annotated[
+                'PackedVectors',
+                Spec(name='array',      len='d', elm_shape='(N[i],)'),
+                Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
+            ],  # as given to the rescaling, packed
     ) -> 'UniformTuckerTensorTrain':  # the Tucker supercore's last axis scaled
         """This tensor, fitted in rescaled mode coordinates, as a function of the original mode coordinates.
 
@@ -1089,8 +1082,12 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
 
     def apply(
             self,
-            ww:     'PackedVectors',       # input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,), mode_sizes = self.shape
-            order:  Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
+            ww: Annotated[
+                'PackedVectors',
+                Spec(name='array',      space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)'),
+                Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
+            ],  # input jets
+            order: Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
 
             left_boundary: Union[
                 None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
@@ -1140,8 +1137,12 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
 
     def probe(
             self,
-            ww:     'PackedVectors',       # input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,), mode_sizes = self.shape
-            order:  Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
+            ww: Annotated[
+                'PackedVectors',
+                Spec(name='array',      space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)'),
+                Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
+            ],  # input jets
+            order: Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
 
             left_boundary: Union[
                 None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
@@ -1149,7 +1150,11 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             right_boundary: Union[
                 None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
             ] = 'ones',
-    ) -> 'PackedVectors':  # z: P⊗V_i*, (d,)+F+W+C+[(r0,)]+(N,), mode_sizes = self.shape
+    ) -> Annotated[
+        'PackedVectors',
+        Spec(name='array',      space='P⊗V_i*', len='d', elm_shape='F+W+C+[(r[0],)]+(N[i],)'),
+        Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
+    ]:  # z
         """Probe: contract all-but-one mode, for each mode (leaving mode ``i`` free), without forming the dense tensor:
         the uniform twin of :py:meth:`~t3toolbox.tucker_tensor_train.TuckerTensorTrain.probe` (one call of
         :py:func:`~t3toolbox.backend.sampling.ut3_sampling.ut3_probe` on ``ww.array``).
@@ -1201,7 +1206,11 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
     # --------------------------------------------------------- corewise (non-manifold) sampling transposes
     def apply_corewise_transpose(
             self,
-            ww: 'PackedVectors',  # input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,), mode_sizes = self.shape
+            ww: Annotated[
+                'PackedVectors',
+                Spec(name='array',      space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)'),
+                Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
+            ],  # input jets
 
             c: Annotated[NDArray, Spec(space='P*', shape='F+W+K+C+[(r[0],)]+[(r[d],)]')],
 
@@ -1302,8 +1311,16 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
 
     def probe_corewise_transpose(
             self,
-            ww:  'PackedVectors',  # input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,), mode_sizes = self.shape
-            c:   'PackedVectors',  # P*⊗V_i, (d,)+F+W+[K]+C+[(r0,)]+(N,), mode_sizes = self.shape
+            ww: Annotated[
+                'PackedVectors',
+                Spec(name='array',      space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)'),
+                Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
+            ],  # input jets
+            c: Annotated[
+                'PackedVectors',
+                Spec(name='array',      space='P*⊗V_i', len='d', elm_shape='F+W+K+C+[(r[0],)]+(N[i],)'),
+                Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
+            ],
 
             order:             Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
             sum_over_samples:  bool = True,           # False: W joins the stack
@@ -1388,7 +1405,11 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
 
     def probe_corewise_tangent(
             self,
-            ww: 'PackedVectors',  # input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,), mode_sizes = self.shape
+            ww: Annotated[
+                'PackedVectors',
+                Spec(name='array',      space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)'),
+                Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
+            ],  # input jets
 
             core_directions:  'cv.UT3CorewiseTangent',  # X, stack K+C, this tensor's masks
             order:            Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
@@ -1399,7 +1420,11 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
             right_boundary: Union[
                 None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[d],) | C+(r[d],) | W+C+(r[d],)')]
             ] = 'ones',
-    ) -> 'PackedVectors':  # J v: P⊗V_i*, (d,)+F+W+K+C+[(r0,)]+(N,), mode_sizes = self.shape
+    ) -> Annotated[
+        'PackedVectors',
+        Spec(name='array',      space='P⊗V_i*', len='d', elm_shape='F+W+K+C+[(r[0],)]+(N[i],)'),
+        Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
+    ]:  # J v
         """The corewise forward derivative of :py:meth:`probe` on supercores: ``J v`` along the core-space vector
         ``core_directions``.
 
@@ -1424,8 +1449,16 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
 
     def probe_corewise_hessian(
             self,
-            ww:  'PackedVectors',  # input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,), mode_sizes = self.shape
-            c:   'PackedVectors',  # P*⊗V_i, (d,)+F+W+C+[(r0,)]+(N,), mode_sizes = self.shape
+            ww: Annotated[
+                'PackedVectors',
+                Spec(name='array',      space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)'),
+                Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
+            ],  # input jets
+            c: Annotated[
+                'PackedVectors',
+                Spec(name='array',      space='P*⊗V_i', len='d', elm_shape='F+W+C+[(r[0],)]+(N[i],)'),
+                Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
+            ],
 
             core_directions:   'cv.UT3CorewiseTangent',  # X, stack K+C, this tensor's masks
             order:             Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
@@ -1468,7 +1501,11 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
 
     def apply_corewise_tangent(
             self,
-            ww: 'PackedVectors',  # input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,), mode_sizes = self.shape
+            ww: Annotated[
+                'PackedVectors',
+                Spec(name='array',      space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)'),
+                Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
+            ],  # input jets
 
             core_directions:  'cv.UT3CorewiseTangent',  # X, stack K+C, this tensor's masks
             order:            Tuple[int, ...] = (),     # the jet shape; F=tuple(n+1 for n in order)
@@ -1491,7 +1528,11 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
 
     def apply_corewise_hessian(
             self,
-            ww: 'PackedVectors',  # input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,), mode_sizes = self.shape
+            ww: Annotated[
+                'PackedVectors',
+                Spec(name='array',      space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)'),
+                Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
+            ],  # input jets
 
             c: Annotated[NDArray, Spec(space='P*', shape='F+W+C+[(r[0],)]+[(r[d],)]')],
 

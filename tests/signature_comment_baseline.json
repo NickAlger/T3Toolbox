@@ -23,18 +23,17 @@
  "t3toolbox/backend/sampling/data_preparation.py": 8,
  "t3toolbox/backend/sampling/entries.py": 11,
  "t3toolbox/backend/sampling/jets.py": 17,
- "t3toolbox/backend/sampling/packing.py": 10,
  "t3toolbox/backend/sampling/probing.py": 14,
  "t3toolbox/backend/sampling/sampling_steps.py": 44,
  "t3toolbox/backend/sampling/sampling_variables.py": 14,
  "t3toolbox/backend/sampling/ut3_sampling.py": 28,
  "t3toolbox/backend/sampling/utv_sampling.py": 16,
  "t3toolbox/corewise_vectors.py": 1,
- "t3toolbox/fitting.py": 7,
+ "t3toolbox/fitting.py": 22,
  "t3toolbox/manifold.py": 4,
  "t3toolbox/optimizers.py": 4,
  "t3toolbox/tangent_vectors.py": 6,
  "t3toolbox/tucker_tensor_train.py": 3,
  "t3toolbox/uniform_tangent_vectors.py": 6,
- "t3toolbox/uniform_tucker_tensor_train.py": 8
+ "t3toolbox/uniform_tucker_tensor_train.py": 7
 }

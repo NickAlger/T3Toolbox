@@ -184,7 +184,7 @@ class TestCheckBatch(Base):
                        (LeastSquaresBatch(kind, order, sample, shared_y, full_weight=unstacked), C)}
             for label, (batch, stack) in bad.items():
                 with self.subTest(kind=kind, case=label):
-                    with self.assertRaisesRegex(ValueError, 'of the type of z'):
+                    with self.assertRaisesRegex(ValueError, r'check_\w+_(data|full_weight): '):   # its checker's parse
                         batch.check(SHAPE, stack_shape=stack)
 
 
@@ -209,15 +209,15 @@ class TestCheckBatch(Base):
                     SHAPE, stack_shape=C)
             y_W1 = of_type(kind, patterned(self.rng, shapes, [[True] * m + [False] + [True] * (len(s) - m - 1)
                                                               for s in shapes]))
-            bad = {'y with a W axis of 1': ('the data y', dict(y=y_W1)),
+            bad = {'y with a W axis of 1': (r'check_\w+_data: ', dict(y=y_W1)),
                    'a block weight of another shape': ('block weight',
                                                        dict(block_weight=np.ones(np.shape(block) + (2,)))),
                    'a block weight as a tuple': (TypeError, dict(block_weight=tuple(np.atleast_1d(block))))}
             if m:
-                bad['a full weight with a jet axis of 1'] = ('the full weight', dict(full_weight=of_type(
+                bad['a full weight with a jet axis of 1'] = (r'check_\w+_full_weight: ', dict(full_weight=of_type(
                     kind, patterned(self.rng, shapes, [[False] + [True] * (len(s) - 1) for s in shapes], True))))
             if kind == 'probe':
-                bad['a full weight with an edge of 1'] = ('the full weight', dict(full_weight=patterned(
+                bad['a full weight with an edge of 1'] = (r'check_\w+_full_weight: ', dict(full_weight=patterned(
                     self.rng, shapes, [[True] * (len(s) - 1) + [False] for s in shapes], True)))
                 disagreeing = [np.ones(s) for s in shapes]
                 disagreeing[2] = np.ones(shapes[2][:m] + (1,) + shapes[2][m + 1:])      # W's axis 0 of 1, mode 2 only

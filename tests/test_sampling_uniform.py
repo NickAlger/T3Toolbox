@@ -405,7 +405,7 @@ class TestPackedJets(unittest.TestCase):
         self.assertTrue(np.array_equal(packing.pack_vectors(old), packing.pack_vectors(old, len_P=0)))
         for len_P in (0, 1):
             with self.subTest(len_P=len_P):
-                with self.assertRaisesRegex(ValueError, 'every vector must have the stack shape of the first'):
+                with self.assertRaisesRegex(ValueError, r'pack_vectors: vectors\[1\] and vectors\[0\] disagree on stack'):
                     packing.pack_vectors([np.ones((2, 4, 5)), np.ones((2, 3, 3))], len_P=len_P)
 
 

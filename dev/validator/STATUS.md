@@ -28,7 +28,11 @@ The maintainer is back; long test runs are free. In this order, each committed a
    refused when the signature is read. For the maintainer: seven corewise signatures write `other` out because `UT3CorewiseTangent.stack`
    returns masks with the whole stack, not the point's `C`; `MANIFOLD.transport` on the uniform layer fails with a numpy error when the new frame is
    padded to another `N` (it did before).
-4. **B6** (`B6_BRIEF.md`, three parts; B6a under way), then **B7**, **B8** (`PLAN.md`), each with a brief. He said on 2026-12-18 that numerical code need not match earlier results bit for bit.
+4. **B6** (`B6_BRIEF.md`, three parts). **B6a, first half, is done** (2026-12-18): `packing.py` and `PackedVectors`. Its second half is under way
+   (`jets.py`, `data_preparation.py`), with three additions decided by the orchestrator: the parser reads named arguments first where a checker
+   wants its data blamed, not its reference; a lost hint comes back as a note; under the tag `int` a nested list of integers is read as numpy
+   reads it, so that an index parses. The ratchet's count for `fitting.py` rose from 7 to 22 (it names `PackedVectors` in a `Union` beside
+   unannotated types): B7 converts that file. Then **B7**, **B8** (`PLAN.md`), each with a brief. He said on 2026-12-18 that numerical code need not match earlier results bit for bit.
 
 Settled on 2026-12-18 (OUTCOMES, last section): masks are numpy arrays outside `jit` too (strict again). Not yet heard: his reading of
 `checkin4_2026-12-16.html` beyond what he answered on the 16th.

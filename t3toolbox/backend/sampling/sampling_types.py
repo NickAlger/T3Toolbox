@@ -10,8 +10,8 @@ in :py:func:`~t3toolbox.backend.base.type_patterns.match_types` calls (the langu
 
 The letters: ``W`` the stack of samples and ``C`` the stack of base points; ``F``, the jet axes of a value, is
 ``tuple(n + 1 for n in order)`` and is passed as ``given``; ``F_in[i]`` are the jet axes of the input jets of mode
-``i``, as many axes as ``F`` and each no longer; ``N`` the mode sizes; ``r[0]`` and ``r[d]`` the boundary legs,
-axes of a value where the end is open (:doc:`/boundary_legs`).
+``i``, as many axes as ``F``, of sizes of their own (a slot beyond ``F`` is not read, a missing one is zero); ``N`` the
+mode sizes; ``r[0]`` and ``r[d]`` the boundary legs, axes of a value where the end is open (:doc:`/boundary_legs`).
 
     >>> import numpy as np
     >>> import t3toolbox.tucker_tensor_train as t3

@@ -359,8 +359,7 @@ def _refusal_rows():
     packed_ww = np.ones((3, 2, 6))
     unpack = '; for one packed array use packing.unpack_vectors(packed, mode_sizes)'
     jets_words = 'sampling_variables: on a ragged frame the input jets are a tuple or a list of 3 arrays, one per mode'
-    vectors = ('vectors must be a tuple or a list of 3 arrays, one per mode, the i-th of shape W+(Ni,) (the ragged '
-               'form: check before packing, since a packed array has lost the widths N_i)')
+    vectors = 'check_vectors: vectors must be a tuple or a list (one member per mode)'     # its parse's words
     rows += [
         ('t3_probe', 'one packed array', lambda: probing.t3_probe(x.data, packed_ww), TypeError, jets_words),
         ('t3_apply', 'one packed array', lambda: apply.t3_apply(x.data, packed_ww), TypeError, jets_words),
@@ -386,16 +385,13 @@ def _refusal_rows():
          TypeError, 'the data y of the entries kind is one array, of the type of z'),
         ('check_probe_data', 'one packed array',
          lambda: packing.check_probe_data(np.ones((3, 2, 6)), ww, (), ()), TypeError,
-         'the data y of the probe kind is a tuple or a list of d arrays, one per mode (the ragged form: check before '
-         'packing, since a packed array has lost the widths N_i)'),
+         'check_probe_data: y must be a tuple or a list (one member per mode)'),
         ('check_probe_full_weight', 'one packed array',
          lambda: packing.check_probe_full_weight(np.ones((3, 2, 6)), ww, (), ()), TypeError,
-         'the full weight of the probe kind is a tuple or a list of d arrays, one per mode (the ragged form: check '
-         'before packing, since a packed array has lost the widths N_i)'),
+         'check_probe_full_weight: full_weight must be a tuple or a list (one member per mode)'),
         ('the batch, check', 'a packed probe y',
          lambda: LeastSquaresBatch('probe', (), ww, np.ones((3, 2, 6))).check(SHAPE), TypeError,
-         'the data y of the probe kind is a tuple or a list of d arrays, one per mode (the ragged form: check before '
-         'packing, since a packed array has lost the widths N_i)'),
+         'check_probe_data: y must be a tuple or a list (one member per mode)'),
         ('_check_against_z', 'a probe object as one array',
          lambda: packing._check_against_z('probe', np.ones((3, 2, 4)), ((2, 4), (2, 5), (2, 6)), (0,), ('W',),
                                           'the full weight', ''), TypeError,
@@ -488,12 +484,15 @@ class TestTheRefusals(unittest.TestCase):
             with self.subTest(function=name):
                 with self.assertRaisesRegex(TypeError, r'pass tuple\(index\); got one array \(packed\)$'):
                     call()
-        for name, call in (('t3_probe', lambda: probing.t3_probe(x.data, np.ones((3, 2, 6)))),
-                           ('TuckerTensorTrain.probe', lambda: x.probe(np.ones((3, 2, 6))))):
+        for name, call in (('t3_probe', lambda: probing.t3_probe(x.data, np.ones((3, 2, 6)))),):
             with self.subTest(function=name):
                 with self.assertRaisesRegex(TypeError, r'for one packed array use packing\.unpack_vectors\(packed, '
                                                        r'mode_sizes\); got one array \(packed\)$'):
                     call()
+        with self.subTest(function='TuckerTensorTrain.probe'):                 # check_vectors' parse, and its note
+            with self.assertRaisesRegex(TypeError, r'for one packed array use packing\.unpack_vectors\(packed, '
+                                                   r'mode_sizes\)\.$'):
+                x.probe(np.ones((3, 2, 6)))
 
     def test_the_ambient_transposes_read_the_form_first(self):
         '''The frontend ambient transposes read the mode sizes off ``ww``; given one array or no sequence, the form is
@@ -506,11 +505,11 @@ class TestTheRefusals(unittest.TestCase):
                 with self.subTest(function=name, case=label):
                     with self.assertRaises(TypeError) as caught:
                         call(ww, np.ones(2))
-                    self.assertEqual(str(caught.exception),
-                                     'vectors must be a tuple or a list of d arrays, one per mode, the i-th of shape '
-                                     'W+(Ni,) (the ragged form: check before packing, since a packed array has lost '
-                                     'the widths N_i); for one packed array use packing.unpack_vectors(packed, '
-                                     'mode_sizes); got ' + given)
+                    message = str(caught.exception)                     # check_vectors' parse, before any size
+                    self.assertTrue(message.startswith('check_vectors: vectors must be a tuple or a list (one member '
+                                                       'per mode); got '), message)
+                    self.assertEqual('packing.unpack_vectors(packed, mode_sizes)' in message, ww is not None
+                                     and not isinstance(ww, type(w for w in ())), message)
 
 
 class TestRaggedFacesRefuseAUniformObject(unittest.TestCase):
@@ -732,7 +731,7 @@ class TestTheUniformLayer(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, words):
                     LeastSquaresOracle().query(frame, batch, ('f',), centers=(Vc_sc, Hc_sc))
             with self.subTest(dtype=label, path='newton_cg, a packed batch (checked where it enters)'):
-                with self.assertRaisesRegex(ValueError, '^unpack_index: index must be an integer array; got dtype'):
+                with self.assertRaisesRegex(ValueError, '^unpack_index: index must have a int dtype; got'):
                     topt.newton_cg(t3m.MANIFOLD, LeastSquaresOracle(),
                                    fitting.LeastSquaresBatch('entries', (), index, np.zeros(7)), self.ux, max_newton=1)
             if jax_available:

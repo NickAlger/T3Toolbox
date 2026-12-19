@@ -334,6 +334,10 @@ class TestCallAgainstComment(unittest.TestCase):
         **{'t3toolbox.backend.algebra.ut3_orthogonalization:%s_supercores %s_mask' % (function, mask):
             'handed to pad_safe_svd, so its types: one for the whole stack, or per element with axes of size 1'
            for function in ('down_orthogonalize_tucker', 'up_orthogonalize_tt') for mask in ('row', 'col', 'out')},
+        't3toolbox.backend.sampling.packing:check_index index':
+            "numpy's multi-index, whose member may be an integer or a nested list of integers, which the language reads "
+            'as no array; read by packing._require_index_members, in the order the frontend\'s refusals of an index '
+            'keep (the container, the count against shape, the members)',
         't3toolbox.tangent_vectors:_validate_at_frame obj':
             'the constructors\' check: it parses the fields of obj one by one, under the names of the constructor\'s '
             'arguments (frame, and centers or coordinates), so that a refusal names what the caller passed',
@@ -578,6 +582,12 @@ class TestCallsOnAnnotations(unittest.TestCase):
             'an operand of another class (a cotangent beside a tangent, a ragged tangent, a number) is refused first, '
             'by a message that names the class: the annotation names the shared base class, and the parser cannot '
             'say "the class of self"',
+        **{'t3toolbox.backend.sampling.packing:%s index: may be an array, and has no pattern' % function:
+            "numpy's multi-index, whose member may be an integer or a nested list of integers, which the language reads "
+            'as no array: the call parses the index as packing._index_arrays reads it, under the same name'
+           for function in ('check_entries_data', 'check_entries_full_weight')},
+        't3toolbox.backend.sampling.packing:check_index index: may be an array, and has no pattern':
+            'unparsed, with the reason in TestCallAgainstComment.UNPARSED',
         't3toolbox.backend.algebra.utv_operations:utv_gauge_residual scale: may be an array, and has no pattern':
             'as tv_gauge_residual: any array that numpy broadcasts to the stack K+C; checked in the body',
         't3toolbox.uniform_tangent_vectors:ufv_aligned_padded_frame hint: may be an array, and has no pattern':

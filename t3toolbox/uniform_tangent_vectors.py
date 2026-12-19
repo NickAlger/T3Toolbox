@@ -646,9 +646,16 @@ class UT3Frame(common.ExplicitEquality):
     # ------------------------------------------------------------- the sampling transposes
     def probe_transpose(
             self,
-            ww:                ut3.PackedVectors,          # input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,),
-                                                           #   mode_sizes=self.shape
-            c:                 ut3.PackedVectors,          # P*⊗V_i, (d,)+F+W+[K]+C+[(r0,)]+(N,), mode_sizes=self.shape
+            ww: Annotated[
+                'ut3.PackedVectors',
+                Spec(name='array',      space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)'),
+                Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
+            ],  # input jets
+            c: Annotated[
+                'ut3.PackedVectors',
+                Spec(name='array',      space='P*⊗V_i', len='d', elm_shape='F+W+K+C+[(rL[0],)]+(N[i],)'),
+                Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
+            ],
             order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
             sum_over_samples:  bool = True,                # False: keep the sample stack W
 
@@ -708,8 +715,11 @@ class UT3Frame(common.ExplicitEquality):
 
     def apply_transpose(
             self,
-            ww:                ut3.PackedVectors,          # input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,),
-                                                           #   mode_sizes=self.shape
+            ww: Annotated[
+                'ut3.PackedVectors',
+                Spec(name='array',      space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)'),
+                Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
+            ],  # input jets
             c:                 Annotated[NDArray, Spec(space='P*', shape='F+W+K+C+[(rL[0],)]+[(rR[d],)]')],
             order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
             sum_over_samples:  bool = True,                # False: keep the sample stack W
@@ -1880,9 +1890,12 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
     # ---- sampling -------------------------------------------------------------------------------------------------
     def probe(
             self,
-            ww:                ut3.PackedVectors,          # input jets: P_in_i⊗V_i, (d,)+F_in+W+(N,),
-                                                           #   mode_sizes=self.shape
-            order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
+            ww: Annotated[
+                'ut3.PackedVectors',
+                Spec(name='array',      space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)'),
+                Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
+            ],  # input jets
+            order: Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
 
             left_boundary: Union[
                 None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],) | W+C+(rL[0],)')]
@@ -1890,7 +1903,11 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
             right_boundary: Union[
                 None, Literal['ones'], Annotated[NDArray, Spec(shape='(rR[d],) | C+(rR[d],) | W+C+(rR[d],)')]
             ] = 'ones',
-    ) -> ut3.PackedVectors:  # J v: P⊗V_i*, (d,)+F+W+K+C+[(rL[0],)]+(N,), mode_sizes=self.shape
+    ) -> Annotated[
+        'ut3.PackedVectors',
+        Spec(name='array',      space='P⊗V_i*', len='d', elm_shape='F+W+K+C+[(rL[0],)]+(N[i],)'),
+        Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
+    ]:  # J v
         """Probe the vector's tensor (``J v``): the uniform twin of
         :py:meth:`T3Tangent.probe <t3toolbox.tangent_vectors.T3Tangent.probe>`, with ``ww`` and the result
         :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors` of this tangent's mode sizes and its frame's
@@ -1927,8 +1944,12 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
 
     def apply(
             self,
-            ww:                ut3.PackedVectors,          # input jets: as in probe
-            order:             Tuple[int, ...] = (),       # the jet shape; F=tuple(n+1 for n in order)
+            ww: Annotated[
+                'ut3.PackedVectors',
+                Spec(name='array',      space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)'),
+                Spec(name='mode_sizes', value='(N[0],...,N[d-1])')
+            ],  # input jets
+            order: Tuple[int, ...] = (),  # the jet shape; F=tuple(n+1 for n in order)
 
             left_boundary: Union[
                 None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],) | W+C+(rL[0],)')]
