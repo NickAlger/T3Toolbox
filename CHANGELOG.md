@@ -49,6 +49,12 @@ All notable changes to T3Toolbox are documented here. The format follows
   they passed the residual itself, an element of `Y*` where one of `Y` is due. The gradient is the same up to
   rounding (5e-16 relative); MC-SGD's stopping rule amplifies that rounding, so the printed tables change from the
   third rank level on.
+- **The dense reference states its types in annotations** (`backend/reference/sampling_definitions.py`), as the
+  rest of the library does: every variable's signature says its shapes in a `Spec`, and the docs page of the module
+  shows them. It imports `Spec` for that and calls no parser: its independence test allows that one name, in
+  annotations only. Eight statements its signature comments had made were false and are corrected, the largest:
+  every variable's return now states the open boundary legs it carries; `y` is one array for apply and entries;
+  a frame is `(D, U, L, R)`. No number it computes has changed.
 - **`match_types` reads a nested list of integers as numpy reads it**, under the tag `int`, where one array is due
   (an entries index's members): its shape from its lengths, its dtype from its leaves, refused if ragged; a
   traced leaf is read by its shape. And `match_types(..., first=(...))` reads the named arguments before the

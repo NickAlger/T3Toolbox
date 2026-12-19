@@ -11,20 +11,14 @@ state their structure; `typing.overload` cases for `+`, `-`, `*`; B6a (`packing`
 `first=`; nested lists of integers; `form_of` returns `'uniform'`); B6b (the typed sampling entries and the frontend's sampling methods); B6c's
 docs (fitting weights, the checking tools named); `MANIFOLD.transport` across padded widths.
 
-**In the working tree, not committed: the dense reference in the annotated form** (the maintainer chose (a), 2026-12-19: "allow Spec in the
-reference and use annotations there"). `t3toolbox/backend/reference/sampling_definitions.py` is `b6c_reference_annotations.patch` applied;
-`tests/test_sampling_definitions.py` has the guard widened (exactly `from ...type_patterns import Spec`, used in annotations only; six new roads
-tested). Checked so far: `TestStructure` passes, columns straight, Python 3.9 imports. **A whole-suite run in test mode was started** at 10:38 on
-2026-12-19: logs `/media/nick/Expansion/t3toolbox_work/gateR2` (`results.tsv`; `DONE` when finished), records
-`/media/nick/Expansion/t3toolbox_work/tmR2`. When it has passed: `PYTHONPATH=$PWD <python> tools/signature_comments.py check-findings <tmR2>`
-(expect about 195 keys of the reference no longer occurring, no new finding), then `write-findings <tmR2>` and `write-baseline`, rerun
-`tests/test_signature_comment_ratchet.py` and `test_comment_checks.py`, add a CHANGELOG line, commit ("The dense reference states its types in
-annotations"), push; then delete `b6c_reference_annotations.patch` and mark `B6C_REFERENCE.md` as decided and applied.
+**The dense reference is in the annotated form** (the maintainer chose (a), 2026-12-19; `B6C_REFERENCE.md`): the guard of
+`tests/test_sampling_definitions.py` allows exactly `from ...type_patterns import Spec`, in annotations only. With it B6 is complete, and test
+mode's list of known findings is 21 keys (it was 216): 3 returns refused, 18 inputs accepted beyond the stated type.
 
 **Next, in order:**
 1. **B7** (`B7_BRIEF.md`, two parts: B7a geometry, fitting, regularization and `t3toolbox/fitting.py`; B7b the optimizers). One implementer
    each (Opus), committed before the next. Arguments that are `Any` by design stay.
-2. **B8**: the engine's entry (`sampling_variables.py`, `sampling_steps.py`); no brief yet (`PLAN.md` section 7). Notes for it:
+2. **B8**: the engine's entry (`sampling_variables.py`, `sampling_steps.py`): `B8_BRIEF.md`, two parts. Notes for it:
    `sampling_variables._require_layout` has no caller; the engine's refusals fire only for direct calls and the oracles; `probing._notes`
    duplicates their fix sentences; the uniform boundary vector's real leg size is checked only by the engine; one finding,
    `sampling_variables: block_weight and given disagree on the number of axes of F`, shows in chunked test-mode runs only.

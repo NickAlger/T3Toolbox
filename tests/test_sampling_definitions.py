@@ -1291,7 +1291,7 @@ class TestJetsTwoWays(unittest.TestCase):
                 for name in NAMES['plain'] + NAMES['dot, frame form'] + NAMES['dot, raw form'] + ('z', 'Jp'):
                     with self.subTest(kind=kind, jets=case.label, name=name):
                         plain = getattr(sdef, name)(kind, P.frame, P.sample(kind, NO_JETS), **args)
-                        jet = getattr(sdef, name)(kind, P.frame, P.sample(kind, case), **dict(args, order=case.order))
+                        jet = getattr(sdef, name)(kind, P.frame, P.sample(kind, case), **P.arguments(kind, case))
                         as_list = lambda value: list(value) if isinstance(value, tuple) else [value]
                         self.assertEqual(len(as_list(jet)), len(as_list(plain)))
                         for jet_i, plain_i in zip(as_list(jet), as_list(plain)):
@@ -1481,12 +1481,13 @@ class TestCorewiseFrame(unittest.TestCase):
         raw = (P.D_dot, P.G_dot)
         for kind in KINDS:
             for case in ((NO_JETS,) if kind == 'entries' else (NO_JETS, LINE_3, MIXED_MODES)):
-                sample, args = P.sample(kind, case), dict(P.arguments(kind, case), centers=(P.D, P.G))
+                # a direction at a corewise point is a raw direction, so the coordinates are raw too: P's own (V, H)
+                # are coordinates in the manifold frame's bases, of other sizes
+                sample, args = P.sample(kind, case), dict(P.arguments(kind, case), centers=(P.D, P.G), coordinates=raw)
                 get = lambda name, **more: getattr(sdef, name)(kind, corewise, sample, **dict(args, **more))
                 pairs = [('nu', 'nu_L', {}), ('eta', 'eta_D', {}), ('nu_tilde', 'nu_L_tilde', {}),
                          ('eta_tilde', 'eta_D_tilde', {}),
-                         # a direction at a corewise point is a raw direction: the frame's dots are the raw ones
-                         ('mu_R_dot', 'mu_dot', dict(coordinates=raw)), ('xi_U_dot', 'xi_dot', dict(coordinates=raw))]
+                         ('mu_R_dot', 'mu_dot', {}), ('xi_U_dot', 'xi_dot', {})]    # the frame's dots are the raw ones
                 for one, other, more in pairs:
                     with self.subTest(kind=kind, jets=case.label, one=one, other=other):
                         for a, b in zip(get(one, **more), get(other, **more)):
@@ -1517,7 +1518,9 @@ ALLOWED_MODULES = {'probing': ('t3toolbox.backend.sampling.probing', 'dense_prob
                    'entries': ('t3toolbox.backend.sampling.entries', 'dense_entries')}   #   the reference may touch)
 ALLOWED_OUTSIDE = {'math', 'typing', 'dataclasses', 'numpy', 'jax'}              # everything else it imports
 ALLOWED_FROM_COMMON = {'NDArray', 'jax_available', 'get_backend', 'tree_contains_jax', 'tree_to_jax'}
+SPEC_IMPORT = ('t3toolbox.backend.base.type_patterns', [('Spec', None)])   # the one name of the parser's module
 FORBIDDEN_NAMES = {'contract', 'jet_contract', 'contractions', 'safety', 'xscan', 'xmap', 't3toolbox',
+                   'match_types', 'type_pattern', 'signature_patterns', 'type_patterns',
                    # no dynamic road to a module's contents either
                    'getattr', 'vars', 'globals', 'locals', 'eval', 'exec', 'compile', '__import__', 'importlib',
                    'sys', '__dict__', '__getattribute__', 'modules'}
@@ -1527,8 +1530,10 @@ def independence_violations(source):
     """What a source of the reference module reaches of the library beyond what it may: a list of messages, empty
     if it is independent. It may: ``from t3toolbox.backend.base.common import *`` and use the names in
     `ALLOWED_FROM_COMMON`; import the three sampling modules under their own names and touch, of each, the one
-    dense function, as ``probing.dense_probe``. Nothing else of the library, by any road: no other import of it,
-    no name imported from a module, no other attribute, no module passed around or looked into by name."""
+    dense function, as ``probing.dense_probe``; and ``from t3toolbox.backend.base.type_patterns import Spec``, to
+    state the types of its signatures, with ``Spec`` written in annotations only (a declaration: the module parses
+    nothing, the maintainer's decision of 2026-12-19). Nothing else of the library, by any road: no other import of
+    it, no name imported from a module, no other attribute, no module passed around or looked into by name."""
     tree = ast.parse(source)
     found = []
     for node in ast.walk(tree):
@@ -1545,10 +1550,24 @@ def independence_violations(source):
             if node.level > 0:
                 found.append('a relative import')
             elif (node.module or '').split('.')[0] == 't3toolbox':
-                if node.module != 't3toolbox.backend.base.common' or [alias.name for alias in node.names] != ['*']:
+                imported = [(alias.name, alias.asname) for alias in node.names]
+                if (node.module, imported) not in (('t3toolbox.backend.base.common', [('*', None)]), SPEC_IMPORT):
                     found.append('from %s import %s' % (node.module, ', '.join(alias.name for alias in node.names)))
             elif (node.module or '').split('.')[0] not in ALLOWED_OUTSIDE:
                 found.append('from %s import ...' % node.module)
+
+    # Spec occurs only in the annotations of signatures: it declares, and nothing of the module calls the parser
+    in_annotations = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            arguments = node.args.posonlyargs + node.args.args + node.args.kwonlyargs + [node.args.vararg, node.args.kwarg]
+            for annotation in [a.annotation for a in arguments if a is not None] + [node.returns]:
+                in_annotations |= {id(n) for n in ast.walk(annotation)} if annotation is not None else set()
+        elif isinstance(node, ast.AnnAssign):
+            in_annotations |= {id(n) for n in ast.walk(node.annotation)}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and node.id == 'Spec' and id(node) not in in_annotations:
+            found.append('Spec used outside an annotation (line %d)' % node.lineno)
 
     # a module's name occurs only as `module.its_dense_function`
     allowed_uses = set()
@@ -1653,6 +1672,12 @@ class TestStructure(unittest.TestCase):
             "_old = sys.modules['t3toolbox.backend.sampling.probing']",
             "_old = globals()['probing']",
             "_old = eval('probing.t3_probe')",
+            "from t3toolbox.backend.base.type_patterns import match_types",         # the parser: only Spec may come
+            "from t3toolbox.backend.base.type_patterns import Spec, match_types",
+            "from t3toolbox.backend.base.type_patterns import Spec as _S",          # ... and under its own name
+            "import t3toolbox.backend.base.type_patterns as _tp",
+            "_spec = Spec(shape='(a,)')",                                           # Spec outside an annotation
+            "_read = Spec",
         )
         for line in roads:
             with self.subTest(line=line):

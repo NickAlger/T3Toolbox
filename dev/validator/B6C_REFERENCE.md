@@ -1,4 +1,10 @@
-# The dense reference and the annotated form: waiting for the maintainer (2026-12-19)
+# The dense reference and the annotated form: decided and applied (2026-12-19)
+
+**Decided: (a)**, by the maintainer on 2026-12-19 ("allow Spec in the reference and use annotations there"). The conversion is applied,
+the guard allows exactly `Spec` in annotations, and the patch file is removed. The whole suite in test mode showed 75 findings more than
+the conversion's own runs had: two tests of `tests/test_sampling_definitions.py` passed, to functions that do not read them, a `y` made
+for another jet shape and coordinates of another frame; the tests now pass arguments that fit. Test mode's list went from 216 keys to 21.
+The rest of this page is the record of the question.
 
 `backend/reference/sampling_definitions.py` is the one file of the sampling layer still in the comment form. Part B6c converted it and then
 put it back, because the conversion needs `from t3toolbox.backend.base.type_patterns import Spec`, and the reference's own guard refuses it:

@@ -63,7 +63,7 @@ out; the handoff as it stood just before is `dev/archive/handoff_2026-12-14_pre-
   | Types moved from comments into annotations (the maintainer's idea, adopted 2026-12-15) | done in every file of B1 to B4 |
   | B5: the uniform layer, functions and classes; `LiftFactors` has one form in both layers | built, 2026-12-18 |
   | Returned objects say their structure (ranks that add, a tail squashed); `+`, `-`, `*` by `typing.overload` cases | built, 2026-12-18; the test suite checks returns |
-  | B6 sampling | built, 2026-12-19 (the dense reference's conversion was in the working tree, its suite run under way: see `STATUS.md`) |
+  | B6 sampling | built, 2026-12-19, the dense reference included |
   | B7 optimization | briefed (`B7_BRIEF.md`), next |
   | B8 the engine's entry | planned (`PLAN.md`) |
 

@@ -18,7 +18,7 @@
  "t3toolbox/backend/optimization/optimizer_display.py": 3,
  "t3toolbox/backend/optimization/optimizers.py": 9,
  "t3toolbox/backend/optimization/regularization.py": 1,
- "t3toolbox/backend/reference/sampling_definitions.py": 176,
+ "t3toolbox/backend/reference/sampling_definitions.py": 9,
  "t3toolbox/backend/sampling/data_preparation.py": 5,
  "t3toolbox/backend/sampling/jets.py": 10,
  "t3toolbox/backend/sampling/probing.py": 3,
