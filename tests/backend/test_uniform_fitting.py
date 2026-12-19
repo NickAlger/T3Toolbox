@@ -410,12 +410,13 @@ class TestPackBatchPacksARaggedBatchOnce(unittest.TestCase):
 
     def test_each_member_packed_alone_is_refused(self):
         good = dict(sample=self.ww, y=self.y, full_weight=self.full)
-        for member, name in (('sample', 'the sample'), ('y', 'y'), ('full_weight', 'the full weight')):
+        for member in ('sample', 'y', 'full_weight'):
             given = dict(good, **{member: self.padded(good[member], 7)})
             with self.subTest(member=member):
-                with self.assertRaisesRegex(TypeError, r'^pack_batch: packs a ragged batch, once: each per-mode member '
-                                                       r'a tuple or a list of d arrays; %s is one array \(packed '
-                                                       r'already\)$' % name):
+                with self.assertRaisesRegex(TypeError, r'^pack_batch: %s must be one of: None \| len=d, .*; got one array '
+                                                       r'.*\n    pack_batch packs a ragged batch, once: each per-mode '
+                                                       r'member a tuple or a list of d arrays; one array is packed '
+                                                       r'already\.$' % member):
                     uf.pack_batch(bfit.LeastSquaresBatch('probe', (), given['sample'], given['y'],
                                                          full_weight=given['full_weight']), 7)
 

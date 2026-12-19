@@ -582,24 +582,27 @@ class TestTheCorewiseFrameIsThePoint(unittest.TestCase):
             ('ragged manifold, a corewise point', bgeo.ManifoldGeometryOps(), x.data),
             ('uniform manifold, a uniform point', bgeo.UniformManifoldGeometryOps.from_point(xu.data), xu.data),
         ]
-        for label, geom, frame in cases:
+        fix = r'(.|\n)*The corewise frame is the point: pass geom.base_point\(x\)\[0\]'
+        for label, geom, frame in cases:          # a parse: the container's count, then the way out
             with self.subTest(case=label):
-                with self.assertRaisesRegex(ValueError, 'point_cores: expected'):
+                with self.assertRaisesRegex(TypeError, r'point_cores: frame(_data)? must be a tuple \(' + fix):
                     geom.point_cores(frame, None)
-                with self.assertRaisesRegex(ValueError, '(point_cores|point_tangent): expected'):
+                with self.assertRaisesRegex(TypeError, r'(point_cores|point_tangent): frame(_data)? must be a tuple' + fix):
                     geom.point_tangent(frame, None)
-                with self.assertRaisesRegex(ValueError, '(point_cores|point_tangent): expected'):
+                with self.assertRaisesRegex(TypeError, r'(point_cores|point_tangent): frame(_data)? must be a tuple' + fix):
                     breg.IdentityRegularizer(1.0).gradient(geom, frame, None)
         geom = bgeo.CorewiseGeometryOps()                                 # the right form still gives the cores back
         frame, centers = geom.base_point(x.data)
         reg = breg.IdentityRegularizer(2.0)
         decay = sum(float(np.sum(np.asarray(a) ** 2)) for part in x.data for a in part)
         self.assertLess(abs(float(reg.value(geom, geom.point_cores(frame, centers))) - decay) / decay, 1e-13)
-        with self.assertRaisesRegex(ValueError, r'base_point: expected the point.s cores.*point_cores\(frame, centers\)'):
+        with self.assertRaisesRegex(TypeError, r'base_point: x_cores must be a tuple \(tucker_cores, tt_cores\); got a '
+                                               r'tuple of 4(.|\n)*point_cores\(frame, centers\)'):
             bgeo.ManifoldGeometryOps().base_point(t3_orthogonal_representations(x.data)[0])     # the old meaning
         ugeom = bgeo.UniformManifoldGeometryOps.from_point(xu.data)
         for wrong in (ugeom.base_point((xu.data[0], xu.data[1]))[0], xu.data):                   # a frame; full .data
-            with self.assertRaisesRegex(ValueError, 'UniformManifoldGeometryOps.base_point: expected'):
+            with self.assertRaisesRegex(TypeError, r'UniformManifoldGeometryOps.base_point: x_sc must be a tuple '
+                                                   r'\(tucker_supercore, tt_supercore\)(.|\n)*the bare pair'):
                 ugeom.base_point(wrong)
         mframe, mcenters = t3_orthogonal_representations(x.data)          # and a manifold base point its point's cores
         point = bgeo.ManifoldGeometryOps().point_cores(mframe, mcenters)

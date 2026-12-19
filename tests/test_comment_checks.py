@@ -544,6 +544,14 @@ class TestCallsOnAnnotations(unittest.TestCase):
            for argument in ('filtered_reciprocal rcond', 'damped_pseudo_inverse rcond', 'pad_safe_svd row_mask',
                             'pad_safe_svd col_mask', 'pad_safe_pinned_completion pinned_mask',
                             'pad_safe_pinned_completion seed_mask', 'pad_safe_pinned_completion row_mask')},
+        **{'t3toolbox.backend.optimization.geometry:%s.aligned_padded_frame hint: may be an array, and has no pattern'
+           % geometry: 'opaque: handed to the caller\'s project unread'
+           for geometry in ('ManifoldGeometryOps', 'UniformManifoldGeometryOps')},
+        **{'t3toolbox.fitting:local_model %s: may be an array, and has no pattern' % argument:
+            'known only by what it can do, Any by design (what it must provide is open: '
+            'dev/OPEN_QUESTION_extension_surface.md)' for argument in ('oracle', 'batch', 'regularizer')},
+        't3toolbox.backend.optimization.uniform_fitting:uniform_minimal x0: may be an array, and has no pattern':
+            'a UniformTuckerTensorTrain, read through its attributes: the backend does not import the frontend\'s class',
         't3toolbox.backend.algebra.fv_operations:fv_weights_consistent: the call is not the first statement':
             'a predicate: the call is inside a try, and a refusal is its answer, False',
         't3toolbox.backend.algebra.fv_operations:fv_centers_consistency_residual: the call is not the first statement':

@@ -553,7 +553,7 @@ class TestTheFrontendBatch(unittest.TestCase):
              lambda: fitting.LeastSquaresBatch('apply', (), None, np.zeros(3)).pack()),
             ('B7nu', ValueError, W + '.unpack: this batch has no per-mode member',
              lambda: fitting.LeastSquaresBatch('apply', (), None, np.zeros(3)).unpack()),
-            ('B8', ValueError, W + r'.pack: y \(mode 1\) has the mode size 6, where the sample has 5',
+            ('B8', ValueError, W + r'.pack: y\[1\] and sample\[1\] disagree on N\[1\]',
              lambda: fitting.LeastSquaresBatch('probe', (), self.ww, [self.y[0], np.zeros((10, 6)), self.y[2]]).pack()),
             ('B9', TypeError, W + '.data_metric: r is a PackedVectors', lambda: p.data_metric(list(self.y))),
             ('B10', ValueError, W + r'.data_metric: r has the mode sizes \(4, 5, 5\), where the batch has',

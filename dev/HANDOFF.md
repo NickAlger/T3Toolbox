@@ -64,8 +64,8 @@ out; the handoff as it stood just before is `dev/archive/handoff_2026-12-14_pre-
   | B5: the uniform layer, functions and classes; `LiftFactors` has one form in both layers | built, 2026-12-18 |
   | Returned objects say their structure (ranks that add, a tail squashed); `+`, `-`, `*` by `typing.overload` cases | built, 2026-12-18; the test suite checks returns |
   | B6 sampling | built, 2026-12-19, the dense reference included |
-  | B7 optimization | briefed (`B7_BRIEF.md`), next |
-  | B8 the engine's entry | planned (`PLAN.md`) |
+  | B7 optimization | B7a (geometries, fitting) built 2026-12-19; B7b (the optimizers) next |
+  | B8 the engine's entry | briefed (`B8_BRIEF.md`) |
 
   The maintainer's decisions, in his words, are in `dev/validator/workshop_2026-12-14/OUTCOMES.md`. When the last file is converted:
   remove what the docs say of the comment form (`docs/reading_signatures.md`, `signature_style.md`, `type_patterns.md`, the glossary,

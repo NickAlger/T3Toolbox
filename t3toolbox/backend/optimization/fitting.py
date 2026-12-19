@@ -17,8 +17,9 @@ the identity, or the per-group mean of tied factors), which turns a covector int
 
 import math
 import numbers
-import typing as typ
 from dataclasses import dataclass
+from types import ModuleType
+from typing import Annotated, Any, ClassVar, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
@@ -26,7 +27,9 @@ import t3toolbox.backend.base.contractions as contractions
 import t3toolbox.backend.sampling.sampling_variables as sampling_variables
 import t3toolbox.backend.sampling.jets as jets
 import t3toolbox.backend.sampling.packing as packing
+from t3toolbox.backend.sampling.sampling_types import INDEX, INPUT_JETS
 from t3toolbox.backend.base.common import *
+from t3toolbox.backend.base.type_patterns import Spec, match_types
 
 if jax_available:
     import jax
@@ -68,12 +71,12 @@ _SCALED = ('f', 'g', 'JtJp', 'Jp_norm_sq', 'Kp', 'r_block_sumsq')   # the miniba
 
 
 def _read_kind_and_order(
-        kind:   str,                        # 'probe' | 'apply' | 'entries'
-        order:  typ.Tuple[int, ...],        # a tuple of nonnegative ints; entries: ()
-        who:    str,                        # the class the words name: 'LeastSquaresBatch', or the frontend's
-) -> typ.Tuple[
-        str,                                # the kind
-        typ.Tuple[int, ...],                # the order, Python ints
+        kind:   str,               # 'probe' | 'apply' | 'entries'
+        order:  Tuple[int, ...],   # a tuple of nonnegative ints; entries: ()
+        who:    str,               # the class the words name: 'LeastSquaresBatch', or the frontend's
+) -> Tuple[
+    str,                           # the kind
+    Tuple[int, ...],               # the order, Python ints
 ]:
     '''The kind and the order of a least-squares batch, checked (structural, always): the kind one of ``_KINDS``, the
     order a tuple of nonnegative integers, ``()`` for entries. The one reader of the two batch classes, the backend's
@@ -141,37 +144,28 @@ class LeastSquaresBatch:
         ...
     TypeError: LeastSquaresBatch.__init__() missing 1 required positional argument: 'sample'
     """
-    kind:             str                                         # 'probe' | 'apply' | 'entries'; static (aux_data)
-    order:            typ.Tuple[int, ...]                         # the jet shape, Python ints; entries (); static
-    sample:           typ.Union[                                  # P_in_i⊗V_i (the input jets ww) | index^d
-                          typ.Sequence[typ.Union[                 #   (entries): ragged len=d (a member of an index
-                              NDArray,                            #   an array, an integer or a nested list), or
-                              numbers.Integral,                   #   packed (d,)+...
-                              typ.Sequence]],
-                          NDArray,
-                      ]
-    y:                typ.Optional[typ.Union[                     # Y*: probe len=d, F+W+C+(Ni,), or packed
-                          typ.Sequence[NDArray], NDArray,         #   (d,)+F+W+C+(N,); apply F+W+C; entries W+C (a
-                          numbers.Number]] = None                 #   number: 0-d)
+    # The patterns of the members are their kind's (the class doc; sampling_types names them): no one pattern per field.
+    kind:             str                                                        # 'probe' | 'apply' | 'entries'; static
+    order:            Tuple[int, ...]                                            # the jet shape, Python ints; static
+    sample:           Union[Sequence[Union[NDArray, int, Sequence]], NDArray]    # the input jets, or the index
+    y:                Optional[Union[Sequence[NDArray], NDArray, float]] = None  # Y*, of the type of z
 
-    block_weight:     typ.Optional[typ.Union[NDArray, float]] = None   # probe (d,)+F, apply F, entries (); None = ones
-    full_weight:      typ.Optional[typ.Union[                          # z's shape, W and C axes 1 or full, in y's
-                          typ.Sequence[NDArray], NDArray,              #   form; None = ones
-                          numbers.Number]] = None
-    minibatch_scale:  typ.Optional[typ.Union[float, NDArray]] = None   # gamma: n / b on a drawn batch; None = 1
-    drawn_indices:    typ.Optional[NDArray] = None                     # int, (batch_size,): the draw, flat over W
+    block_weight:     Optional[Union[NDArray, float]] = None                     # one number per block; None = ones
+    full_weight:      Optional[Union[Sequence[NDArray], NDArray, float]] = None  # of z's type, in y's form; None = ones
+    minibatch_scale:  Optional[Union[float, NDArray]] = None                     # gamma: n / b on a drawn batch; None = 1
+    drawn_indices:    Optional[NDArray] = None                                   # the draw, flat over the samples W
 
     def __init__(
             self,
-            kind:             str,                               # 'probe' | 'apply' | 'entries'
-            order:            typ.Tuple[int, ...],               # a tuple of nonnegative ints; entries: ()
-            sample:           typ.Union[typ.Sequence[typ.Union[NDArray, numbers.Integral, typ.Sequence]], NDArray],
-            y:                typ.Optional[typ.Union[typ.Sequence[NDArray], NDArray, numbers.Number]] = None,
+            kind:             str,              # 'probe' | 'apply' | 'entries'
+            order:            Tuple[int, ...],  # nonnegative ints; entries: ()
+            sample:           Union[Sequence[Union[NDArray, int, Sequence]], NDArray],
+            y:                Optional[Union[Sequence[NDArray], NDArray, float]] = None,
             *,
-            block_weight:     typ.Optional[typ.Union[NDArray, float]] = None,
-            full_weight:      typ.Optional[typ.Union[typ.Sequence[NDArray], NDArray, numbers.Number]] = None,
-            minibatch_scale:  typ.Optional[typ.Union[float, NDArray]] = None,
-            drawn_indices:    typ.Optional[NDArray] = None,
+            block_weight:     Optional[Union[NDArray, float]] = None,
+            full_weight:      Optional[Union[Sequence[NDArray], NDArray, float]] = None,
+            minibatch_scale:  Optional[Union[float, NDArray]] = None,
+            drawn_indices:    Optional[NDArray] = None,
     ) -> None:
         kind, order = _read_kind_and_order(kind, order, 'LeastSquaresBatch')
         for name, value in (('kind', kind), ('order', order), ('sample', sample), ('y', y),
@@ -194,8 +188,9 @@ class LeastSquaresBatch:
 
     def data_metric(
             self,
-            r:  typ.Any,        # Y*, of the type of z (no K), on this batch's samples
-    ) -> typ.Any:               # M r: Y, gamma * block_weight**2 * full_weight**2 * r, in r's form
+            r: Union[Sequence[NDArray], NDArray, float],   # Y*, of the type of z (no K), on this batch's samples: the
+                                                           #   kind's metric parses it
+    ) -> Union[Tuple[NDArray, ...], NDArray]:              # M r: Y, gamma * block_weight**2 * full_weight**2 * r
         """The data metric of this batch, ``M r = gamma * block_weight**2 * full_weight**2 * r``: the metric of its kind
         (:py:func:`~t3toolbox.backend.sampling.jets.probe_data_metric`, ``apply_data_metric`` or ``entries_data_metric``) with
         the batch's order, its two weights and its minibatch scale. The call that cannot forget the scale of a drawn
@@ -227,8 +222,8 @@ class LeastSquaresBatch:
     # ------------------------------------------------------------------ checks, counts, draws
     def check(
             self,
-            shape:        typ.Sequence[int],                  # the mode sizes (N0, ..., N(d-1))
-            stack_shape:  typ.Tuple[int, ...] = (),           # C, the model's stack of base points; () unstacked
+            shape:        Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],   # the model's mode sizes
+            stack_shape:  Annotated[Sequence[int], Spec(value='C')] = (),              # its stack of base points
     ) -> None:
         '''Check this batch structurally against a model's mode sizes ``shape`` and stack ``stack_shape``, on its
         ragged form (check before packing), with the checkers of :py:mod:`~t3toolbox.backend.sampling.packing` for its kind:
@@ -262,6 +257,7 @@ class LeastSquaresBatch:
             ...
         ValueError: LeastSquaresBatch.check: the block weight has shape (10,); the block weight of the apply kind ...
         '''
+        s = match_types(LeastSquaresBatch.check, locals())
         if self.kind == 'entries':
             packing.check_index(self.sample, shape)
             if self.y is not None:
@@ -279,50 +275,36 @@ class LeastSquaresBatch:
             if self.full_weight is not None:
                 check_full_weight(self.full_weight, self.sample, self.order, stack_shape)
         F = tuple(n + 1 for n in self.order)
-        block_shape = ((len(shape),) if self.kind == 'probe' else ()) + (F if self.kind != 'entries' else ())
+        block_shape = ((s['d'],) if self.kind == 'probe' else ()) + (F if self.kind != 'entries' else ())
         jets._read_block_weight(self.block_weight, block_shape, self.kind, self.order, 'LeastSquaresBatch.check')
 
-    def _w_axes(self):
-        '''(where W starts in the sample, the number of W axes): after the jets in each array of ragged input jets,
-        after the mode axis and the jets in packed ones; at 0 in each member of a ragged index, after the mode axis in
-        a packed one.'''
-        m = len(self.order)
-        if self.kind == 'entries':
-            if packing._form(self.sample) == 'ragged':
-                return 0, len(self._W())
-            return 1, np.ndim(self.sample) - 1
-        if isinstance(self.sample, (tuple, list)):
-            return m, np.ndim(self.sample[0]) - m - 1
-        return 1 + m, np.ndim(self.sample) - m - 2
-
-    def _W(self) -> typ.Tuple[int, ...]:
-        '''The sample stack ``W``, read off the sample in its form (the container): off ``sample[0]`` for ragged input
-        jets; for a ragged index off the first of the members the index reader returns (every member read, an int
-        or a list too, and one ``W`` required); off the axes after the first for a packed one. A sample of
-        neither form is a ``TypeError``.'''
-        form = packing._form(self.sample)
-        if form is None:                                # the frontend's PackedVectors told its two ways back
-            raise TypeError('LeastSquaresBatch: the sample is a tuple or a list of d arrays (ragged) or one array '
-                            'whose first axis is the mode (uniform); got %s'
-                            % ('a PackedVectors (its .unpack() is the ragged form, its .array the packed one)'
-                               if type(self.sample).__name__ == 'PackedVectors' else packing._given(self.sample)))
-        if self.kind == 'entries' and form == 'ragged':
-            members = packing._require_index_members(self.sample, 'LeastSquaresBatch: ')
-            return tuple(int(n) for n in np.shape(members[0]))
-        start, n_w = self._w_axes()
-        lead = self.sample if form == 'uniform' else self.sample[0]
-        return tuple(int(n) for n in np.shape(lead)[start:start + n_w])
+    def _sample_stack(
+            self,
+    ) -> Tuple[
+        Tuple[int, ...],   # W, the sample stack
+        int,               # where W starts: in each array of a ragged sample, or in the one array of a packed one
+    ]:
+        '''The sample stack ``W`` and where it starts, read by a parse of the sample with its kind's pattern, in either
+        form: ``INPUT_JETS`` with ``len(order)`` jet axes first (``W`` after the jets in each array of ragged input
+        jets, after the mode axis and the jets in packed ones), ``INDEX`` (``W`` the whole of each member of a ragged
+        index, every axis after the mode axis of a packed one). A sample of neither form is a ``TypeError``.'''
+        s = match_types('LeastSquaresBatch', given={'F': (0,) * len(self.order)},
+                        notes={'sample': _sample_note(self.sample)},
+                        sample=(self.sample, INDEX if self.kind == 'entries' else INPUT_JETS))
+        if s['d'] == 0:
+            raise ValueError('LeastSquaresBatch: the sample has no member: one array per mode, d >= 1')
+        return s['W'], len(self.order) + (1 if s['form'] == 'uniform' else 0)
 
     @property
     def n_measurements(self) -> int:                          # |W|, the number of samples
         '''The number of samples, ``prod(W)``: the population a draw takes from
         (:py:func:`~t3toolbox.backend.optimization.optimizers.flat_draw`).'''
-        return math.prod(self._W())
+        return math.prod(self._sample_stack()[0])
 
     def take(
             self,
-            indices:  NDArray,                                # int, (b,): flat positions over W; len(indices) static
-    ) -> 'LeastSquaresBatch':                                 # the drawn batch, W flattened to (b,)
+            indices: Annotated[NDArray, Spec(tags='int', shape='(b,)')],   # flat positions over W; b static
+    ) -> 'LeastSquaresBatch':                                              # the drawn batch, W flattened to (b,)
         '''A draw: the samples at ``indices`` (flat over ``W``, which becomes one axis of ``b = len(indices)``), with
         ``minibatch_scale = n / b`` (times this batch's own scale) and ``drawn_indices = indices``, relative to this
         batch. The scale makes the drawn ``f`` (and every scaled output) an unbiased estimate of the full one under a
@@ -365,26 +347,32 @@ class LeastSquaresBatch:
         >>> print(type(sub.sample).__name__, [i.tolist() for i in sub.sample], sub.y.tolist())
         tuple [[0, 1], [1, 2], [1, 0]] [1.0, 4.0]
         '''
-        n = self.n_measurements
-        start, n_w = self._w_axes()
-        W = self._W()
-        m = len(self.order)
+        s = match_types(LeastSquaresBatch.take, locals())
+        W, start = self._sample_stack()
+        n, n_w, m = math.prod(W), len(W), len(self.order)
         if self.kind == 'entries' and isinstance(self.sample, (tuple, list)):     # a tuple: numpy's index
-            sample = tuple(_flat_gather(member, 0, n_w, indices)
+            sample = tuple(_flat_gather(member, start, n_w, indices)
                            for member in packing._require_index_members(self.sample, 'LeastSquaresBatch: '))
-        elif self.kind == 'entries':
-            sample = _flat_gather(self.sample, 1, n_w, indices)
         elif isinstance(self.sample, (tuple, list)):
-            sample = [_flat_gather(w, m, n_w, indices) for w in self.sample]
+            sample = [_flat_gather(w, start, n_w, indices) for w in self.sample]
         else:
-            sample = _flat_gather(self.sample, 1 + m, n_w, indices)
+            sample = _flat_gather(self.sample, start, n_w, indices)
         y = _take_data_space(self.kind, m, W, self.y, indices, 'the data y')
         full = _take_data_space(self.kind, m, W, self.full_weight, indices, 'the full weight')
-        scale = n / len(indices)
+        scale = n / s['b']
         if self.minibatch_scale is not None:
             scale = self.minibatch_scale * scale
         return LeastSquaresBatch(self.kind, self.order, sample, y, block_weight=self.block_weight, full_weight=full,
                                  minibatch_scale=scale, drawn_indices=indices)
+
+
+def _sample_note(
+        sample: Any,  # the sample of a batch, as given
+) -> str:         # the sentence a parse adds to its refusals
+    if type(sample).__name__ == 'PackedVectors':
+        return 'A PackedVectors is the frontend\'s: its .unpack() is the ragged form, its .array the packed one.'
+    return ('The sample is a tuple or a list of d arrays (ragged) or one array whose first axis is the mode '
+            '(uniform).')
 
 
 _BATCH_LEAVES = ('sample', 'y', 'block_weight', 'full_weight', 'minibatch_scale', 'drawn_indices')
@@ -397,9 +385,9 @@ if jax_available:
 
 
 def _same_leaves(
-        a:  typ.Any,                        # a direction: a pair of tuples of arrays, or a pair of supercores
-        b:  typ.Any,
-) -> bool:                                  # the same object, or the same arrays leaf by leaf (identity)
+        a:  Any,   # a direction: a pair of tuples of arrays, or a pair of supercores
+        b:  Any,
+) -> bool:         # the same object, or the same arrays leaf by leaf (identity)
     '''Whether two directions are the one direction: the same object, or containers of the very same arrays (a rebuilt
     tuple of the same arrays is the same direction). Never compares values.'''
     if a is b:
@@ -410,22 +398,21 @@ def _same_leaves(
 
 
 def _scale_tree(
-        value:  typ.Any,                    # an array, or nested tuples of arrays (the blocks)
-        scale:  typ.Any,                    # a float or a 0-d array (traced under jit)
-) -> typ.Any:
+        value:  Any,   # an array, or nested tuples of arrays (the blocks)
+        scale:  Any,   # a float or a 0-d array (traced under jit)
+) -> Any:
     if isinstance(value, (tuple, list)):
         return tuple(_scale_tree(item, scale) for item in value)
     return value * scale
 
 
 def _y_metric_y_terms(
-        batch:  LeastSquaresBatch,          # its kind, order, y (not None), block_weight and full_weight
-        frame:  typ.Tuple,                  # a manifold frame or a corewise point: its layout, its N_i and its N
-        W:      typ.Tuple[int, ...],        # the sample stack, read off the sample
-        C:      typ.Tuple[int, ...],        # the stack of base points (frame_stack_shape)
-) -> typ.List[NDArray]:                     # y * M y at gamma = 1, at z's shape: one array per mode for a probe y on a
-                                            #   ragged frame; else one: packed (d,)+F+W+C+(N,), apply
-                                            #   F+W+C, entries W+C
+        batch:  LeastSquaresBatch,   # its kind, order, y (not None), block_weight and full_weight
+        frame:  Tuple,               # any of the engine's four forms (frame_form): its layout, its N_i and its N
+        W:      Tuple[int, ...],     # the sample stack, read off the sample
+        C:      Tuple[int, ...],     # the stack of base points (frame_stack_shape)
+) -> List[NDArray]:                  # y * M y at gamma = 1, of the type of z: one array per mode for a probe y on a
+                                     #   ragged frame, else one array (the docstring)
     '''``y * M y`` at ``gamma = 1``, entry by entry at ``z``'s shape: the terms of the oracle's two sums of the data,
     ``<y, M y>`` per element of ``C`` and ``y_block_sumsq`` per block. ``M`` is the batch's data metric with its two
     weights, by :py:func:`~t3toolbox.backend.sampling.jets._metric` (the scale is ``query``'s, applied once to the sums).
@@ -494,14 +481,14 @@ def _y_metric_y_terms(
 
 def _check_data_space(
         kind:      str,
-        value:     typ.Any,                 # y or the full weight (None: nothing to check)
-        expected:  typ.Union[typ.Tuple[int, ...], typ.Sequence[typ.Tuple[int, ...]]],   # z's shape: one, or d
-        first:     int,                     # where W starts in each shape
-        size_one:  typ.Tuple[str, ...],     # ('C',) for y, ('W', 'C') for the full weight
-        what:      str,                     # 'the data y' or 'the full weight', for the messages
+        value:     Any,                                                 # y or the full weight (None: nothing to check)
+        expected:  Union[Tuple[int, ...], Sequence[Tuple[int, ...]]],   # z's shape: one, or d
+        first:     int,                                                 # where W starts in each shape
+        size_one:  Tuple[str, ...],                                     # ('C',) for y, ('W', 'C') for the full weight
+        what:      str,                                                 # 'the data y' or 'the full weight'
         n_W:       int,
         n_C:       int,
-        describe:  str,                     # what z's shape is made of, for the messages
+        describe:  str,                                                 # what z's shape is made of, for the messages
 ) -> None:
     """``value`` against ``z``'s shapes read off the frame, by the rule core of :py:mod:`~t3toolbox.backend.sampling.packing`,
     the checkers' own: the axes of the stacks in ``size_one`` may be 1."""
@@ -512,11 +499,12 @@ def _check_data_space(
 
 
 def _selected(
-        x:           NDArray,               # packed: (d,)+...+(N,)
-        mode_sizes:  typ.Tuple[int, ...],   # the real N_i
-        xnp,
-) -> NDArray:                               # x, masked
+        x:           Annotated[NDArray, Spec(len='d', elm_shape='stack+(N[i],)')],  # packed: the edge padded
+        mode_sizes:  Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],     # the real widths
+        xnp:         ModuleType,                                                    # the array module of x
+) -> Annotated[NDArray, Spec(len='d', elm_shape='stack+(N[i],)')]:                  # x, its padding zero
     """``x`` masked: the mask is on the mode axis and the edge (host numpy)."""
+    match_types(_selected, locals())
     x = xnp.asarray(x)
     mask = prefix_mask(np.asarray(mode_sizes), x.shape[-1])
     mask = mask.reshape(mask.shape[:1] + (1,) * (x.ndim - 2) + mask.shape[-1:])
@@ -524,12 +512,12 @@ def _selected(
 
 
 def _take_W(
-        array:    NDArray,                  # one array of a data-space object, its W axes at w_start
-        w_start:  int,                      # m (an apply or entries array, a ragged probe mode); 1 + m (mode-leading)
-        W:        typ.Tuple[int, ...],      # the batch's sample stack
-        indices:  NDArray,                  # int, (b,): flat positions over W
-        what:     str,                      # 'the data y' or 'the full weight', for the message
-) -> NDArray:                               # W replaced by one axis: (1,) if every W axis was 1, else (b,)
+        array:    NDArray,           # one array of a data-space object, its W axes at w_start
+        w_start:  int,               # m (an apply or entries array, a ragged probe mode); 1 + m (mode-leading)
+        W:        Tuple[int, ...],   # the batch's sample stack
+        indices:  NDArray,           # integers, flat positions over W
+        what:     str,               # 'the data y' or 'the full weight', for the message
+) -> NDArray:                        # W replaced by one axis: of 1 if every W axis was 1, else of len(indices)
     '''One array of ``y`` or the full weight, drawn: its ``W`` axes (each 1 or ``W``'s size) kept as one axis of 1 when
     every one is 1, else broadcast to ``W``, flattened and gathered at ``indices``.'''
     n_w = len(W)
@@ -546,14 +534,14 @@ def _take_W(
 
 
 def _take_data_space(
-        kind:     str,                      # 'probe' | 'apply' | 'entries'
-        m:        int,                      # the number of jet axes
-        W:        typ.Tuple[int, ...],      # the batch's sample stack
-        value:    typ.Any,                  # y or the full weight, of the type of z: probe a tuple or a list of d
-                                            #   arrays (ragged), or one packed array; else one array; None
-        indices:  NDArray,                  # int, (b,): flat positions over W
-        what:     str,                      # 'the data y' or 'the full weight', for the message
-) -> typ.Any:                               # value drawn, its form kept; None for None
+        kind:     str,               # 'probe' | 'apply' | 'entries'
+        m:        int,               # the number of jet axes
+        W:        Tuple[int, ...],   # the batch's sample stack
+        value:    Any,               # y or the full weight, of the type of z: probe a tuple or a list of d arrays
+                                     #   (ragged), or one packed array; else one array; None
+        indices:  NDArray,           # integers, flat positions over W
+        what:     str,               # 'the data y' or 'the full weight', for the message
+) -> Any:                            # value drawn, its form kept; None for None
     '''``y`` or the full weight of a drawn batch (:py:meth:`LeastSquaresBatch.take`): its ``W`` axes start at ``m`` in
     an apply or entries array and in each array of a ragged probe object, and at ``1 + m`` in a packed probe array.'''
     if value is None:
@@ -645,24 +633,24 @@ class LeastSquaresOracle(ValueHashedFields):
     >>> print(float(f_mixed) > 1.0)                    # the slots of the line are not the probes at ww and pp
     True
     """
-    optional_outputs: typ.ClassVar[typ.Tuple[str, ...]] = (
+    optional_outputs: ClassVar[Tuple[str, ...]] = (
         'Kp', 'Jp', 'r', 'r_block_sumsq', 'y_block_sumsq', 'f_resolution')
 
     # ------------------------------------------------------------------ the operation
     def query(
             self,
-            frame:            typ.Tuple,                      # a manifold frame or a corewise point (frame_form)
-            batch:            LeastSquaresBatch,              # its data
-            want:             typ.Sequence[str],              # f, g, JtJp, Jp_norm_sq; optional: optional_outputs
-            centers:          typ.Optional[typ.Tuple] = None, # (Vc, Hc): the point at a manifold frame; None on a point
-            coordinates:      typ.Optional[typ.Tuple] = None, # X, (V, H): JtJp, Jp_norm_sq, Jp; raw on a point
-            core_directions:  typ.Optional[typ.Tuple] = None, # X, (D_dot, G_dot): Kp
-            held:             typ.Any = None,                 # a HeldVariables from an earlier query here, or None
-    ) -> typ.Tuple[
-            typ.Tuple[typ.Any, ...],                          # values, aligned with want: r, Jp Y*; g, JtJp, Kp T*;
-                                                              #   f, Jp_norm_sq, f_resolution ℝ; r_block_sumsq,
-                                                              #   y_block_sumsq ℝ per block
-            typ.Any,                                          # held: a HeldVariables
+            frame:            Tuple,                    # any of the engine's four forms, told by frame_form
+            batch:            LeastSquaresBatch,        # its data
+            want:             Sequence[str],            # f, g, JtJp, Jp_norm_sq; optional: optional_outputs
+            centers:          Optional[Tuple] = None,   # (Vc, Hc): the point at a manifold frame; None on a point
+            coordinates:      Optional[Tuple] = None,   # X, (V, H): JtJp, Jp_norm_sq, Jp; raw on a point
+            core_directions:  Optional[Tuple] = None,   # X, (D_dot, G_dot): Kp
+            held:             Any = None,               # a HeldVariables from an earlier query here, or None
+    ) -> Tuple[
+        Tuple[Any, ...],                                # values, aligned with want: r, Jp Y*; g, JtJp, Kp T*; f,
+                                                        #   Jp_norm_sq, f_resolution ℝ; r_block_sumsq, y_block_sumsq ℝ
+                                                        #   per block
+        Any,                                            # held: a HeldVariables
     ]:
         '''The values ``want`` at ``frame`` on ``batch``, and what to hold for a later query here (the class doc).'''
         want = tuple(want)
@@ -706,7 +694,7 @@ class LeastSquaresOracle(ValueHashedFields):
                                                                  batch.order)
             else:
                 sampling_variables._require_uniform_engine_arguments(batch.kind, frame, batch.sample, batch.order)
-            W, C = batch._W(), sampling_variables.frame_stack_shape(frame)
+            W, C = batch._sample_stack()[0], sampling_variables.frame_stack_shape(frame)
             terms = _y_metric_y_terms(batch, frame, W, C)
             xnp, _, _ = get_backend(False, tree_contains_jax((terms,)))
             n_C, edge = len(C), (1 if batch.kind == 'probe' else 0)

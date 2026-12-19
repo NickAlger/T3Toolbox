@@ -171,7 +171,7 @@ A block weight per mode and slot, chosen for derivatives, is converted slot by s
 import itertools
 import math
 import numbers
-from typing import Annotated, Any, List, Optional, Sequence, Sized, Tuple, Union
+from typing import Annotated, Any, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
@@ -245,36 +245,6 @@ def _require_ragged(
                         % (name, what, packing._ragged_refusal_end(value)))
     if len(value) == 0:
         raise ValueError('%s: %s has no mode (an empty %s)' % (name, what, type(value).__name__))
-
-
-def _require_sample_members(
-        sample:  Sequence[Any],  # a ragged sample, its container already read (_require_ragged)
-        name:    str,            # the public function, for the messages
-) -> None:
-    '''Each member of a ragged sample by the layer's rule (``packing._is_member``): an array, else a ``TypeError``;
-    a number is an array of shape (), with no mode edge to read, a ``ValueError``.'''
-    for i, w_PWo in enumerate(sample):
-        if not packing._is_member(w_PWo):
-            raise TypeError('%s: sample (mode %d) is one array (numpy or jax) of shape F_in_i+W+(N_i,); got a %s'
-                            % (name, i, type(w_PWo).__name__))
-        if np.ndim(w_PWo) == 0:
-            raise ValueError('%s: sample (mode %d) has shape (); an input jet has at least one axis, its mode edge last'
-                             % (name, i))
-
-
-def _require_same_count(
-        name:   str,                          # the public function, for the message
-        named:  Sequence[Tuple[str, Sized]],  # (parameter, its per-mode sequence: only its len is
-                                              #   read); the first is the one the others are read against
-) -> None:
-    '''Per-mode arguments that a function pairs mode by mode have one count: a ``ValueError`` naming the first that
-    disagrees with the first argument, and both counts (a short one would otherwise be paired with the wrong modes, or
-    drop modes, silently).'''
-    first, n = named[0][0], len(named[0][1])
-    for what, value in named[1:]:
-        if len(value) != n:
-            raise ValueError('%s: %s has %d arrays (modes) but %s has %d; they are paired mode by mode'
-                             % (name, what, len(value), first, n))
 
 
 def _require_modes(

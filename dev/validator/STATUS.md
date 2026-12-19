@@ -15,15 +15,26 @@ docs (fitting weights, the checking tools named); `MANIFOLD.transport` across pa
 `tests/test_sampling_definitions.py` allows exactly `from ...type_patterns import Spec`, in annotations only. With it B6 is complete, and test
 mode's list of known findings is 21 keys (it was 216): 3 returns refused, 18 inputs accepted beyond the stated type.
 
+**B7a is built** (2026-12-19): `backend/optimization/geometry.py` (about 80 parses), `fitting.py`, `uniform_fitting.py`, `regularization.py` and
+the frontend `t3toolbox/fitting.py`. Left open by it, for the closing step or the maintainer:
+- The frontend `LeastSquaresBatch` cannot state its fields: a field is a tuple or a list in one form and a `PackedVectors` in the other, and
+  the parser refuses a `Union` of a sequence and a class with stated fields. So the reader calls the class unreadable and its methods do not
+  parse `self` (the backend batch they hand to does). 15 unreadable comments remain in `t3toolbox/fitting.py`. Proposed for the closing step:
+  the parser picks a stated class of a `Union` by the value's class, the other members as today. The backend batch states no field types
+  (they depend on the kind): it is a class the parser passes over, so **the pass-over rule is still in use and is not to be removed**.
+- `LocalModel`'s methods do not parse the trial vector `p` (its class checked its structure, the same-frame guard the rest).
+- `aligned_padded_frame` (both layers) lets `x_old` have a stack of its own (`C_old`), since `test_zero_rank_old_points` reaches a guard
+  through a mismatch: accepted beyond the type, class (iii).
+- `space=` is not written in the geometries' signatures (it would bring them under the movement laws of `test_laws_from_comments`).
+
 **Next, in order:**
-1. **B7** (`B7_BRIEF.md`, two parts: B7a geometry, fitting, regularization and `t3toolbox/fitting.py`; B7b the optimizers). One implementer
-   each (Opus), committed before the next. Arguments that are `Any` by design stay.
+1. **B7b** (`B7_BRIEF.md`): `backend/optimization/optimizers.py`, `optimizer_display.py`, `t3toolbox/optimizers.py`. One implementer (Opus).
+   Arguments that are `Any` by design stay.
 2. **B8**: the engine's entry (`sampling_variables.py`, `sampling_steps.py`): `B8_BRIEF.md`, two parts. Notes for it:
    `sampling_variables._require_layout` has no caller; the engine's refusals fire only for direct calls and the oracles; `probing._notes`
    duplicates their fix sentences; the uniform boundary vector's real leg size is checked only by the engine; one finding,
    `sampling_variables: block_weight and given disagree on the number of axes of F`, shows in chunked test-mode runs only.
-3. **Closing the arc**: remove the pass-over rule (`_classes_passed_over` in the parser, `_passed_over` in test mode; no class is left for it;
-   a `Union` of a class that states its types and a dataclass that states none is then refused when read); remove what the docs say of the
+3. **Closing the arc**: the parser's reading of a `Union` with a stated class (above); remove what the docs say of the
    comment form (`reading_signatures.md`, `signature_style.md`, `type_patterns.md`, the glossary, the last lines of the guide's section) and
    sweep for stale guidance; the column checker's false alarm on a remark after `]:`; `docs/fitting_and_optimization.md` sections 2.1 and 3 and
    `entries_apply_probe.md` section 4 are stale beyond the weights; the report for the maintainer (briefing skill, html).

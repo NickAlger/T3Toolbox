@@ -59,13 +59,10 @@ import from ``t3toolbox.backend``:
     also reachable from ``t3toolbox`` itself.
 '''
 
-from __future__ import annotations
-
 import dataclasses as dc
 import functools as ft
-import numbers
-import typing as typ
 from dataclasses import dataclass
+from typing import Annotated, Any, Dict, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
@@ -82,7 +79,6 @@ import t3toolbox.backend.optimization.optimizers as bopt         # exact mode: i
 import t3toolbox.backend.optimization.regularization as breg     # the backend geometry a Regularizer leans on (no cycle: backend never imports fitting)
 import t3toolbox.backend.optimization.uniform_fitting as ufit
 import t3toolbox.backend.sampling.packing as packing
-import t3toolbox.backend.sampling.jets as backend_jets
 import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
 import t3toolbox.backend.algebra.fv_operations as fv_operations
 import t3toolbox.backend.algebra.ufv_operations as ufv_operations
@@ -117,6 +113,7 @@ from t3toolbox.backend.sampling.data_preparation import (    # reachable here un
     t3_unscale_modes,
 )
 from t3toolbox.backend.base.common import *
+from t3toolbox.backend.base.type_patterns import Spec, match_types
 
 __all__ = ['LocalModel', 'local_model',
            'LeastSquaresOracle', 'LeastSquaresBatch',
@@ -143,10 +140,10 @@ _FIELD_WORDS = {'sample': 'sample', 'y': 'data y', 'full_weight': 'full weight',
 
 
 def _member_form(
-        kind:   str,                        # 'probe' | 'apply' | 'entries'
-        name:   str,                        # the field
-        value:  typ.Any,                    # the member as given
-) -> typ.Optional[str]:                     # 'ragged' | 'uniform' | None (absent, or a member with no mode axis)
+        kind:   str,   # 'probe' | 'apply' | 'entries'
+        name:   str,   # the field
+        value:  Any,   # the member as given
+) -> Optional[str]:    # 'ragged' | 'uniform' | None (absent, or a member with no mode axis)
     '''The form of one member of a frontend batch, read from its container; a ``TypeError`` (B1 to B3) for a member
     in neither of its field's forms.'''
     if value is None:
@@ -174,8 +171,8 @@ def _member_form(
 
 
 def _unwrapped(
-        value:  typ.Optional[typ.Union[ut3.PackedVectors, typ.Sequence, NDArray, numbers.Number]],  # a member, as given
-) -> typ.Optional[typ.Union[typ.Sequence, NDArray, numbers.Number]]:    # a PackedVectors' array; any other as given
+        value: Any,   # a member, as given: a PackedVectors, a tuple or a list, an array, a number, or None
+) -> Any:             # a PackedVectors' array; any other as given
     '''A member as the backend batch holds it: a PackedVectors as its array, anything else as it is.'''
     return value.array if isinstance(value, ut3.PackedVectors) else value
 
@@ -238,44 +235,29 @@ class LeastSquaresBatch:
         ...
     ValueError: t3toolbox.fitting.LeastSquaresBatch: the data y has the mode sizes (4, 5, 5), where the sample ...
     """
-    kind:             str                                  # 'probe' | 'apply' | 'entries'; static (aux_data)
-    order:            typ.Tuple[int, ...]                  # the jet shape, Python ints; entries (); static
-    sample:           typ.Union[                           # ragged: input jets ww, len=d, F_in_i+W+(Ni,); or the index,
-                          typ.Sequence[typ.Union[          #   len=d, W (a member an array, an integer or a nested
-                              NDArray,                     #   list). Packed: the input jets a PackedVectors
-                              numbers.Integral,            #   (d,)+F_in+W+(N,); the index one array (d,)+W
-                              typ.Sequence]],
-                          ut3.PackedVectors,
-                          NDArray,
-                      ]
-    y:                typ.Optional[typ.Union[              # Y*: probe len=d, F+W+C+(Ni,), or a PackedVectors
-                          typ.Sequence[NDArray],           #   (d,)+F+W+C+(N,); apply F+W+C; entries W+C (a number:
-                          ut3.PackedVectors,               #   0-d)
-                          NDArray,
-                          numbers.Number]] = None
-    block_weight:     typ.Optional[typ.Union[NDArray, float]] = None   # probe (d,)+F, apply F, entries (); None = ones
-    full_weight:      typ.Optional[typ.Union[                          # z's shape, W and C axes 1 or full, in y's form
-                          typ.Sequence[NDArray],                       #   (a PackedVectors when packed); None = ones
-                          ut3.PackedVectors,
-                          NDArray,
-                          numbers.Number]] = None
-    minibatch_scale:  typ.Optional[typ.Union[float, NDArray]] = None   # gamma: n / b on a drawn batch; None = 1
-    drawn_indices:    typ.Optional[NDArray] = None                     # int, (batch_size,): the draw, flat over W
+    # The patterns of the members are their kind's and their form's: the language has no one pattern for a field that is a
+    # tuple or a list in one form and a PackedVectors in the other. The Python types stand alone (the class doc).
+    kind:             str                                                       # 'probe' | 'apply' | 'entries'; static
+    order:            Tuple[int, ...]                                           # the jet shape, Python ints; static
+    sample:           Union[Sequence[Union[NDArray, int, Sequence]], ut3.PackedVectors, NDArray]   # jets, or the index
+    y:                Optional[Union[Sequence[NDArray], ut3.PackedVectors, NDArray, float]] = None   # Y*, of z's type
+
+    block_weight:     Optional[Union[NDArray, float]] = None                    # one number per block; None = ones
+    full_weight:      Optional[Union[Sequence[NDArray], ut3.PackedVectors, NDArray, float]] = None   # in y's form
+    minibatch_scale:  Optional[Union[float, NDArray]] = None                    # gamma: n / b on a drawn batch; None = 1
+    drawn_indices:    Optional[NDArray] = None                                  # the draw, flat over the samples W
 
     def __init__(
             self,
-            kind:             str,                               # 'probe' | 'apply' | 'entries'
-            order:            typ.Tuple[int, ...],               # a tuple of nonnegative ints; entries: ()
-            sample:           typ.Union[typ.Sequence[typ.Union[NDArray, numbers.Integral, typ.Sequence]],
-                                        ut3.PackedVectors, NDArray],
-            y:                typ.Optional[typ.Union[typ.Sequence[NDArray], ut3.PackedVectors, NDArray,
-                                                     numbers.Number]] = None,
+            kind:             str,                                             # 'probe' | 'apply' | 'entries'
+            order:            Tuple[int, ...],                                 # nonnegative ints; entries: ()
+            sample:           Union[Sequence[Union[NDArray, int, Sequence]], ut3.PackedVectors, NDArray],
+            y:                Optional[Union[Sequence[NDArray], ut3.PackedVectors, NDArray, float]] = None,
             *,
-            block_weight:     typ.Optional[typ.Union[NDArray, float]] = None,
-            full_weight:      typ.Optional[typ.Union[typ.Sequence[NDArray], ut3.PackedVectors, NDArray,
-                                                     numbers.Number]] = None,
-            minibatch_scale:  typ.Optional[typ.Union[float, NDArray]] = None,
-            drawn_indices:    typ.Optional[NDArray] = None,
+            block_weight:     Optional[Union[NDArray, float]] = None,
+            full_weight:      Optional[Union[Sequence[NDArray], ut3.PackedVectors, NDArray, float]] = None,
+            minibatch_scale:  Optional[Union[float, NDArray]] = None,
+            drawn_indices:    Optional[NDArray] = None,
     ) -> None:
         kind, order = fb._read_kind_and_order(kind, order, _WHO)                  # B0: the backend's checks
         values = dict(sample=sample, y=y, block_weight=block_weight, full_weight=full_weight,
@@ -302,11 +284,11 @@ class LeastSquaresBatch:
 
     __hash__ = None
 
-    def _form(self) -> typ.Optional[str]:          # 'ragged' | 'uniform' | None (no per-mode member)
+    def _form(self) -> Optional[str]:              # 'ragged' | 'uniform' | None (no per-mode member)
         forms = [_member_form(self.kind, name, getattr(self, name)) for name in _BATCH_FIELDS]
         return next((f for f in forms if f is not None), None)
 
-    def _mode_sizes(self) -> typ.Optional[typ.Tuple[typ.Tuple[int, ...], int]]:   # (mode sizes, N) of a packed member
+    def _mode_sizes(self) -> Optional[Tuple[Tuple[int, ...], int]]:   # (mode sizes, N) of a packed member
         for name in _BATCH_FIELDS:
             value = getattr(self, name)
             if isinstance(value, ut3.PackedVectors):
@@ -330,9 +312,9 @@ class LeastSquaresBatch:
     @classmethod
     def _from_data(
             cls,
-            b:           'fb.LeastSquaresBatch',                 # a backend batch
-            mode_sizes:  typ.Optional[typ.Tuple[int, ...]],      # its packed per-mode members' sizes; None: ragged
-    ) -> 'LeastSquaresBatch':                                    # the frontend batch of the same fields
+            b:           fb.LeastSquaresBatch,         # a backend batch
+            mode_sizes:  Optional[Tuple[int, ...]],    # its packed per-mode members' sizes; None: ragged
+    ) -> 'LeastSquaresBatch':                          # the frontend batch of the same fields
         '''The frontend batch of a backend one: with ``mode_sizes``, each per-mode member that is one array wrapped
         as a PackedVectors of those sizes.'''
         def wrap(name, value):
@@ -345,8 +327,8 @@ class LeastSquaresBatch:
 
     def pack(
             self,
-            N:  typ.Optional[int] = None,                # the packed width; None = the largest mode size
-    ) -> 'LeastSquaresBatch':                            # the same batch packed: PackedVectors, an index (d,)+W
+            N: Optional[int] = None,   # the packed width; None = the largest mode size
+    ) -> 'LeastSquaresBatch':          # the same batch packed: PackedVectors, an index packed
         """This batch packed for the uniform layer: the sample of probe and apply and a probe ``y`` and full weight as
         :py:class:`~t3toolbox.uniform_tucker_tensor_train.PackedVectors` of the mode sizes they were given with, the
         entries index as one array ``(d,) + W``; the rest unchanged. ``N`` is the width, by default the largest mode
@@ -434,8 +416,8 @@ class LeastSquaresBatch:
 
     def take(
             self,
-            indices:  NDArray,                           # int, (b,): flat positions over W; len(indices) static
-    ) -> 'LeastSquaresBatch':                            # the drawn batch, in this batch's form, W flattened to (b,)
+            indices: Annotated[NDArray, Spec(tags='int', shape='(b,)')],   # flat positions over W; b static
+    ) -> 'LeastSquaresBatch':                                              # the drawn batch, in this batch's form
         """A draw: the samples at ``indices`` (flat over ``W``), in this batch's form, with ``minibatch_scale = n / b``
         and ``drawn_indices = indices``: :py:meth:`t3toolbox.backend.optimization.fitting.LeastSquaresBatch.take` on :py:attr:`data`,
         its packed members wrapped again with this batch's mode sizes. Traceable, ``b`` static; what a draw for the
@@ -445,9 +427,8 @@ class LeastSquaresBatch:
 
     def data_metric(
             self,
-            r:  typ.Union[typ.Sequence[NDArray], ut3.PackedVectors, NDArray],   # Y*, of the type of z, in the form
-                                                                                #   of this batch
-    ) -> typ.Union[typ.Tuple[NDArray, ...], ut3.PackedVectors, NDArray]:        # M r: Y, in r's form
+            r: Union[Sequence[NDArray], ut3.PackedVectors, NDArray],   # Y*, of the type of z, in this batch's form
+    ) -> Union[Tuple[NDArray, ...], ut3.PackedVectors, NDArray]:       # M r: Y, in r's form
         """The data metric of this batch, ``M r = gamma * block_weight**2 * full_weight**2 * r``
         (:py:meth:`t3toolbox.backend.optimization.fitting.LeastSquaresBatch.data_metric` on :py:attr:`data`), ``r`` in this batch's
         form: for the probe kind a tuple or a list of ``d`` arrays on a ragged batch, a
@@ -471,8 +452,8 @@ class LeastSquaresBatch:
 
     def check(
             self,
-            shape:        typ.Sequence[int],             # the mode sizes (N0, ..., N(d-1))
-            stack_shape:  typ.Tuple[int, ...] = (),      # C, the model's stack of base points; () unstacked
+            shape:        Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],   # the model's mode sizes
+            stack_shape:  Annotated[Sequence[int], Spec(value='C')] = (),              # its stack of base points
     ) -> None:
         """Check this batch structurally against a model's mode sizes ``shape`` and stack ``stack_shape``: the backend
         :py:meth:`~t3toolbox.backend.optimization.fitting.LeastSquaresBatch.check` on the ragged members, the same verdict on a batch
@@ -493,29 +474,27 @@ class LeastSquaresBatch:
         return self.data.n_measurements
 
 
-def _sample_widths(
-        sample:  typ.Sequence[NDArray],    # the input jets ww: len=d, elm_shape=F_in_i+W+(Ni,)
-        name:    str,                      # the calling function, for the messages
-) -> typ.Tuple[int, ...]:                  # (N_0, ..., N_{d-1}): the last axis of each member
-    """The mode sizes read off a ragged sample, its form first: the container (``jets._require_ragged``: a single
-    array names :py:func:`~t3toolbox.backend.sampling.packing.unpack_vectors`, a ``PackedVectors`` its ``.unpack()``), then
-    each member by ``jets._require_sample_members`` (one that is not an array, a ``TypeError``; one with no axis, a
-    number, has no width to read: a ``ValueError``)."""
-    backend_jets._require_ragged(sample, name, 'sample')
-    backend_jets._require_sample_members(sample, name)
-    return tuple(np.shape(w_PWo)[-1] for w_PWo in sample)
+def _rescale_notes(
+        sample:  Any,   # as given
+        y:       Any,   # as given
+        scales:  Any,   # as given
+) -> Dict[str, str]:    # the sentences a parse adds to the refusals of these arguments
+    notes = {name: note for name, note in (('sample', packing._ragged_note(sample)), ('y', packing._ragged_note(y)),
+                                           ('scales', packing._ragged_note(scales))) if note}
+    notes.setdefault('scales', 'One positive scale per coordinate of each mode: d vectors, the i-th of the mode size N[i] '
+                               'that the sample has there.')
+    return notes
 
 
 def probe_rescale_modes(
-        order:   typ.Tuple[int, ...],      # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
-        sample:  typ.Sequence[NDArray],    # the input jets ww: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
-        y:       typ.Sequence[NDArray],    # Y*, the data: len=d, elm_shape=F+X+(Ni,)
-        scales:  typ.Sequence[NDArray],    # len=d, elm_shape=(Ni,): coordinate j of mode i times scales[i][j]
-) -> typ.Tuple[
-        typ.Tuple[NDArray, ...],           # the sample: P_in_i⊗V_i, every slot of every input jet times its mode's
-                                           #   scales
-        typ.Tuple[NDArray, ...],           # y: Y*, mode i's data divided by scales[i]
-]:
+        order:   Tuple[int, ...],                                                                            # F = order+1
+        sample:  Annotated[Sequence[NDArray], Spec(space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')],  # input jets
+        y:       Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+X+(N[i],)')],           # the data
+        scales:  Annotated[Sequence[NDArray], Spec(len='d', elm_shape='(N[i],)')],                           # a scale each
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='sample', space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')],
+    Annotated[Tuple[NDArray, ...], Spec(name='y',      space='Y*',    len='d', elm_shape='F+X+(N[i],)')],
+]:  # every slot of every input jet times its mode's scales; mode i's data divided by scales[i]
     """Rescale the mode coordinates of a probe sample: the inputs times ``scales``, the data divided by them.
 
     The frontend's function over :py:func:`t3toolbox.backend.sampling.data_preparation.probe_rescale_modes`, with the
@@ -524,17 +503,13 @@ def probe_rescale_modes(
     ``scales[i]``. This changes the unknowns: after the fit, ``x.unscale_modes(scales)`` gives the fitted tensor
     in the original mode coordinates.
 
-    **What this function adds is the check of the widths**, which the backend function does not make: one vector of
-    ``Ni`` scales per mode, with the mode sizes read off the sample (the last axis of each ``ww[i]``), through
-    :py:func:`t3toolbox.backend.sampling.data_preparation.check_mode_scales`, and the last axis of each ``y[i]`` the
-    sample's ``Ni``. Scales that are not a tuple or a list raise a ``TypeError``; scales of a wrong count, of a wrong
-    length for a mode (a length of 1 included) or that are not vectors, and data whose mode sizes are not the
-    sample's, raise a ``ValueError``, where the backend function would broadcast, or read one mode's data against
-    another mode's scales on a coincidence of sizes. The sample is read first, so a single array or a
-    ``PackedVectors`` there is refused before any width is read off it (its ``.unpack()`` is the ragged form), and so
-    is a member with no axis to read a width from (a number: a ``ValueError``). The checks are structural, so they are
-    made always: in safe and in unsafe mode, and under ``jax.jit`` (shapes are static). No value is checked: a zero
-    scale passes.
+    **What this function adds is the check of the scales' widths**, which the backend function does not make: its
+    signature states one vector of ``N_i`` scales per mode, ``N_i`` the mode size of the sample (the last axis of each
+    ``ww[i]``) and of ``y``, and the parse of the call checks it, the sample read first. Scales that are not a tuple or
+    a list raise a ``TypeError``; scales of a wrong count, of a wrong length for a mode (a length of 1 included) or
+    that are not vectors raise a ``ValueError``, where the backend function would broadcast. The checks are
+    structural, so they are made always: in safe and in unsafe mode, and under ``jax.jit`` (shapes are static). No
+    value is checked: a zero scale passes.
 
     Parameters
     ----------
@@ -557,13 +532,12 @@ def probe_rescale_modes(
     Raises
     ------
     TypeError
-        If ``sample``, ``y`` or ``scales`` is not a tuple or a list, a member of ``sample`` is not an array (numpy
-        or jax), or ``order`` is not a tuple of integers.
+        If ``sample``, ``y`` or ``scales`` is not a tuple or a list, a member of one is not an array (numpy or jax),
+        or ``order`` is not a tuple of integers.
     ValueError
-        If a member of ``sample`` has no axis, ``scales`` is not one vector of ``Ni`` scales per mode, ``y`` has
-        another count than the sample, or an array of ``y`` another mode size; or (from the backend function) a jet
-        shape entry is negative, ``sample`` has no mode, or an array of ``y`` does not lead with ``F`` exactly and then
-        have a mode axis.
+        If a member of ``sample`` has too few axes, ``scales`` is not one vector of ``Ni`` scales per mode, ``y`` has
+        another count than the sample or an array of ``y`` another mode size, or a jet shape entry is negative; or
+        (from the backend function) ``sample`` has no mode.
 
     See Also
     --------
@@ -590,28 +564,20 @@ def probe_rescale_modes(
         ...
     ValueError: scales[0] has shape (1,); expected (N_0,) = (4,): one scale per coordinate of mode 0
     """
-    name = 'probe_rescale_modes'
-    widths = _sample_widths(sample, name)                               # the form first: the widths are read off it
-    backend_preparation.check_mode_scales(scales, widths)
-    backend_jets._require_ragged(y, name, 'y')                          # y's widths against the sample's: a mode of
-    backend_jets._require_same_count(name, (('sample', sample), ('y', y)))   #   y that is another mode's is named here
-    for i, (y_FXo, N) in enumerate(zip(y, widths)):
-        if tuple(np.shape(y_FXo)[-1:]) != (N,):
-            raise ValueError('%s: y (mode %d) has shape %s, whose last axis is not the mode size of the sample there, '
-                             'N_%d = %d' % (name, i, tuple(np.shape(y_FXo)), i, N))
+    match_types(probe_rescale_modes, locals(), given={'F': packing._box(order, 'probe_rescale_modes')}, first=('sample',),
+                notes=_rescale_notes(sample, y, scales))
     return backend_preparation.probe_rescale_modes(order, sample, y, scales)
 
 
 def apply_rescale_modes(
-        order:   typ.Tuple[int, ...],      # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
-        sample:  typ.Sequence[NDArray],    # the input jets ww: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
-        y:       NDArray,                  # Y*, the data: shape=F+X
-        scales:  typ.Sequence[NDArray],    # len=d, elm_shape=(Ni,): coordinate j of mode i times scales[i][j]
-) -> typ.Tuple[
-        typ.Tuple[NDArray, ...],           # the sample: P_in_i⊗V_i, every slot of every input jet times its mode's
-                                           #   scales
-        NDArray,                           # y: Y*, as given (the same object): a number per sample does not change
-]:
+        order:   Tuple[int, ...],                                                                            # F = order+1
+        sample:  Annotated[Sequence[NDArray], Spec(space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')],  # input jets
+        y:       Annotated[NDArray, Spec(space='Y*', shape='F+X')],                                          # the data
+        scales:  Annotated[Sequence[NDArray], Spec(len='d', elm_shape='(N[i],)')],                           # a scale each
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='sample', space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')],
+    Annotated[NDArray, Spec(name='y', space='Y*', shape='F+X')],
+]:  # every slot of every input jet times its mode's scales; y as given (the same object)
     """Rescale the mode coordinates of an apply sample: the inputs times ``scales``; the data do not change.
 
     The frontend's function over :py:func:`t3toolbox.backend.sampling.data_preparation.apply_rescale_modes`, with the
@@ -672,8 +638,8 @@ def apply_rescale_modes(
         ...
     ValueError: scales[0] has shape (1,); expected (N_0,) = (4,): one scale per coordinate of mode 0
     """
-    name = 'apply_rescale_modes'
-    backend_preparation.check_mode_scales(scales, _sample_widths(sample, name))   # the sample's form first
+    match_types(apply_rescale_modes, locals(), given={'F': packing._box(order, 'apply_rescale_modes')}, first=('sample',),
+                notes=_rescale_notes(sample, y, scales))
     return backend_preparation.apply_rescale_modes(order, sample, y, scales)
 
 
@@ -884,8 +850,8 @@ class LocalModel:
     ValueError: trial tangent must live at the model's frame (it is at a different frame)
     '''
 
-    geometry:  typ.Any             # the frontend geometry (MANIFOLD, COREWISE, or shared(...) of one)
-    backend:   bopt.LocalModel     # the backend model: oracle, batch, frame, centers, held, f, ...
+    geometry:  Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry]   # MANIFOLD, COREWISE, shared
+    backend:   bopt.LocalModel                                                                 # oracle, batch, frame, ...
 
     # ------------------------------------------------------------------ what the model holds
     @property
@@ -987,7 +953,7 @@ class LocalModel:
 
     # ------------------------------------------------------------------ the values
     @ft.cached_property
-    def objective_value(self) -> NDArray:        # f = ½<r, M r> (+ ρ(X)), shape C
+    def objective_value(self) -> NDArray:        # f = ½<r, M r> (+ ρ(X)), one number per element of C
         return self.backend.objective
 
     @property
@@ -1005,14 +971,14 @@ class LocalModel:
 
     def jacobian(
             self,
-            p,      # a trial tangent at this model's frame
-    ) -> typ.Any:   # J p: Y*, of the type of z with p's stack K; a PackedVectors for the probe kind on a uniform point
+            p,       # a trial vector at this model's frame
+    ) -> Any:        # J p: Y*, of the type of z with p's stack K; a PackedVectors for the probe kind on a uniform point
         return self._per_mode(self.backend.jacobian(self._vector(p)))
 
     def gn_quadratic(
             self,
-            p,      # a trial tangent at this model's frame
-    ) -> NDArray:   # <H p, p> = <M J p, J p> (+ <H_R p, p>), shape K+C
+            p,       # a trial vector at this model's frame
+    ) -> NDArray:    # <H p, p> = <M J p, J p> (+ <H_R p, p>), one number per element of p's stacks K and C
         return self.backend.gn_quadratic(self._vector(p))
 
     def gn_hessian(self, p):                     # T -> T*: H p = Jᵀ M J p (+ H_R p), Gauss-Newton in either mode
@@ -1022,18 +988,18 @@ class LocalModel:
     def hessian(self, p):                        # T -> T*: the mode's Hessian, gn_hessian or the exact one
         return self._covector(self.backend.hvp(self._vector(p)))
 
-    def quadratic(self, p) -> NDArray:           # <H p, p> of this mode, shape K+C
+    def quadratic(self, p) -> NDArray:           # <H p, p> of this mode, per element of the stacks K and C
         return self.backend.quadratic(self._vector(p))
 
     def curvature_hessian(self, p):              # T -> T*: Lᵀ K_N L p, the exact Hessian's curvature term
         self._require_exact('curvature_hessian')
         return self._covector(self.backend.curvature_hvp(self._vector(p)))
 
-    def curvature_quadratic(self, p) -> NDArray:  # <Lᵀ K_N L p, p>, shape K+C
+    def curvature_quadratic(self, p) -> NDArray:  # <Lᵀ K_N L p, p>, per element of the stacks K and C
         self._require_exact('curvature_quadratic')
         return self.backend.curvature_quadratic(self._vector(p))
 
-    def evaluate(self, p) -> NDArray:            # m(p) = f + <g, p> + ½ <H p, p>, shape K+C
+    def evaluate(self, p) -> NDArray:            # m(p) = f + <g, p> + ½ <H p, p>, per element of K and C
         v = self._vector(p)
         g = self.gradient
         dot = g.pair(self._tangent(v)) if _is_corewise_frame(self._frame) else g.coordinate_dot(self._tangent(v))
@@ -1083,14 +1049,31 @@ def _sharing_of(geometry):
 
 
 def backend_geometry(
-        geometry,                    # a frontend geometry
-        x,                           # the point (ragged or uniform): its shape, and on the uniform layer its masks
-        frame_data:  typ.Any = None, # uniform manifold: the frame of x, for the geometry's masks (from_frame)
-):                                   # the backend geometry (backend.optimization.geometry.*GeometryOps)
+        geometry:  Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],
+        x:         Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],   # its shape; uniform: its masks
+        frame_data: Optional[Tuple[
+            Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(nD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='C+(nD[i],)')],
+                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='C+(nU[i],)')],
+                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(rL[i],)')],
+                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(rR[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ]] = None,  # a uniform manifold geometry: the frame of x, for the geometry's masks (from_frame)
+) -> Union[bgeo.ManifoldGeometryOps, bgeo.CorewiseGeometryOps, bgeo.UniformManifoldGeometryOps,
+           bgeo.UniformCorewiseGeometryOps]:
     '''The backend geometry of a frontend geometry at ``x`` (private to the frontend; the optimizers and
     :py:func:`local_model` share it). On the uniform layer the masks are ``x``'s: ``from_point`` for a corewise
     geometry; for a manifold one ``from_frame`` when ``frame_data`` is given (a local model at a point that need not
     be minimal, D5's path), else ``from_point`` (which requires a minimal point, D5).'''
+    match_types(backend_geometry, locals())
     _require_layer(geometry, x)
     sharing = _sharing_of(geometry)
     if isinstance(x, t3.TuckerTensorTrain):
@@ -1102,7 +1085,10 @@ def backend_geometry(
     return bgeo.UniformCorewiseGeometryOps.from_point(x.data, sharing)
 
 
-def _tied(geometry, x):
+def _tied(
+        geometry:  Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],
+        x:         Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],
+) -> Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain]:   # x's class, its Tucker factors tied
     '''``x`` with its Tucker factors tied by the geometry's sharing (a shared geometry's base point is on the shared
     set; :py:meth:`~t3toolbox.manifold.SharedManifoldGeometry.base_point`); ``x`` itself otherwise.'''
     sharing = _sharing_of(geometry)
@@ -1116,15 +1102,13 @@ def _tied(geometry, x):
 
 
 def prepare_batch(
-        batch:  typ.Optional[typ.Union[LeastSquaresBatch, object]],   # the frontend batch, or a batch of a user's
-                                                                      #   own type (passed through unread); None
+        batch:  Any,                                                        # a frontend LeastSquaresBatch, a user's, None
+        x:      Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],  # its shape; uniform: its width N
 
-        x:      typ.Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],   # its shape; uniform: its width N
-
-        who:    str,                         # the entry, for the messages: 'local_model', 'newton_cg', ...
-        what:   str = 'the batch',           # 'the validation batch' | 'the batch a draw returned'
-        check:  bool = True,                 # False: the batch is not checked (a draw's, every step)
-) -> typ.Optional[typ.Union['t3toolbox.backend.optimization.fitting.LeastSquaresBatch', object]]:   # what the backend takes
+        who:    str,                  # the entry, for the messages: 'local_model', 'newton_cg', ...
+        what:   str = 'the batch',    # 'the validation batch' | 'the batch a draw returned'
+        check:  bool = True,          # False: the batch is not checked (a draw's, every step)
+) -> Any:                             # what the backend takes: the backend LeastSquaresBatch, a user's batch, or None
     '''The frontend's handling of a batch where it enters (private to the frontend; :py:func:`local_model`, the
     optimizers, a validation batch and each batch a user's draw returns share it): a frontend
     :py:class:`LeastSquaresBatch` is refused in the other layer's form and, on the uniform layer, of other mode sizes or
@@ -1167,10 +1151,13 @@ def prepare_batch(
 
 
 def _given_start(
-        start,                       # a T3BasePoint (ragged) / UT3BasePoint (uniform) the caller supplied
-        x,                           # the point it must be
-        who:  str,
-) -> typ.Tuple:                      # (the frame object, its point's centers (Vc, Hc); uniform: two supercores)
+        start:  Any,                                                        # a T3BasePoint or a UT3BasePoint: checked here
+        x:      Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],  # the point it must be
+        who:    str,
+) -> Tuple[
+    Union[bvf.T3Frame, ubv.UT3Frame],   # the frame object
+    Tuple,                              # its point's centers (Vc, Hc); uniform: two supercores
+]:
     '''A given start, a base point of ``x``'s layer: its type checked (structural), and its frame and centers.'''
     if isinstance(x, ut3.UniformTuckerTensorTrain):
         if not isinstance(start, ubv.UT3BasePoint):
@@ -1184,17 +1171,23 @@ def _given_start(
 
 
 def check_given_base_point(
-        geometry,                    # a manifold geometry (a corewise one has no frame of its own: the point)
-        frame,                       # a T3Frame / UT3Frame the caller supplied
-        centers:   typ.Tuple,        # its point's centers (Vc, Hc) (uniform: two supercores)
-        x,                           # the point (frame, centers) must be
-        who:       str,
+        geometry:  Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry],   # a corewise one has no frame of its own
+        frame:     Union[bvf.T3Frame, ubv.UT3Frame],                          # the caller's
+        centers: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='Vc', len='d', elm_shape='C+(nU[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='Hc', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
+        ],  # its point's centers; uniform: two supercores
+        x:    Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],   # the point (frame, centers) must be
+        who:  str,                                                         # the caller, for the messages
 ) -> None:
     '''Safe mode: a base point the caller supplies is checked once, numerically: that the frame is orthonormal
     and the base point consistent (within ``safety.effective_rtol``, so a float32 frame passes: the centers'
     :py:attr:`~t3toolbox.tangent_vectors.T3BasePoint.consistency_residual`), that the
     point's cores (``fv_point_cores``) represent ``x``, and on a shared geometry that the frame's down cores are tied
-    under the geometry's sharing. Skipped in unsafe mode and under a jax trace.'''
+    under the geometry's sharing. Skipped in unsafe mode and under a jax trace. Before them, always, the parse of the
+    frame, the centers and the point against one another (structural: a frame of other mode sizes, or of another
+    stack, is not a frame of ``x``).'''
+    match_types(check_given_base_point, locals(), who=who)
     uniform = isinstance(x, ut3.UniformTuckerTensorTrain)
     data = frame.data
     arrays = data[:4] if uniform else data[0]
@@ -1221,15 +1214,16 @@ def check_given_base_point(
 
 
 def local_model(
-        geometry,                                  # MANIFOLD / COREWISE / shared(...) of one
-        oracle,                                    # e.g. LeastSquaresOracle()
-        batch,                                     # e.g. LeastSquaresBatch('probe', (3,), affine_jet(ww, pp), y)
-        x,                                         # the point: a TuckerTensorTrain or a UniformTuckerTensorTrain
-        regularizer:        typ.Any = None,        # e.g. IdentityRegularizer(lam)
-        hessian:            str = 'gauss_newton',  # or 'exact'
-        curvature_damping:  typ.Optional[float] = None,   # exact only; None = the geometry's default
-        base_point:         typ.Any = None,        # manifold only: x as a T3BasePoint / UT3BasePoint
-) -> LocalModel:                                   # tangents in and out, the same-frame guard
+        geometry:  Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],
+        oracle:    Any,                                                     # known by what it can do: a LeastSquaresOracle
+        batch:     Any,                                                     # a LeastSquaresBatch, or a user's own batch
+        x:         Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],
+
+        regularizer:        Any = None,                                                 # known by what it can do
+        hessian:            str = 'gauss_newton',                                       # or 'exact'
+        curvature_damping:  Optional[float] = None,                                     # exact only; None: the default
+        base_point:         Optional[Union[bvf.T3BasePoint, ubv.UT3BasePoint]] = None,  # manifold only: x as one
+) -> LocalModel:                                                                        # tangents in and out
     '''The local model of ``oracle`` on ``batch`` at ``x`` through ``geometry`` (:py:class:`LocalModel`).
 
     It takes the batch in the point's form (a frontend :py:class:`LeastSquaresBatch`, ragged for a ragged ``x``, packed
@@ -1271,6 +1265,7 @@ def local_model(
     Traceback (most recent call last):
     ValueError: ...
     '''
+    match_types(local_model, locals())
     _require_layer(geometry, x)
     uniform, manifold = isinstance(x, ut3.UniformTuckerTensorTrain), _is_manifold(geometry)
     if base_point is not None and not manifold:

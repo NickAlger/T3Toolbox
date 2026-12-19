@@ -407,24 +407,29 @@ class TestRescaleCoordinates(unittest.TestCase):
                 for a, b in zip(from_method.tucker_cores + from_method.tt_cores, from_function[0] + from_function[1]):
                     self.assertTrue(np.array_equal(a, b))
 
-    def wrong_scales(self):
+    def wrong_scales(self, who='check_mode_scales'):
         """(wrong scales, the exception, the message's pattern): each wrong form of ``scales`` for the mode sizes
         ``SHAPE``. A wrong container, the outer one or a member's, is a ``TypeError`` (the whole message: the outer
-        one names the ragged form's converter); a wrong count or shape a ``ValueError``."""
+        one names the ragged form's converter); a wrong count or shape a ``ValueError``. ``who``: the checker, or a
+        frontend function whose parse reads the scales against the sample."""
         s = self.scales
-        head = r'check_mode_scales: scales must be a tuple or a list \(one member per mode\); got '
+        head = who + r': scales must be a tuple or a list \(one member per mode\); got '
+        count = who + (': shape and scales disagree on d' if who == 'check_mode_scales' else
+                       ': scales and sample disagree on d')
+        width = (r'shape and scales\[1\] disagree on N\[1\]' if who == 'check_mode_scales' else
+                 r'scales\[1\] and sample\[1\] disagree on N\[1\]')
         return (
-            (s[:2], ValueError, 'check_mode_scales: shape and scales disagree on d'),        # a wrong count
-            (s + s[:1], ValueError, 'check_mode_scales: shape and scales disagree on d'),
+            (s[:2], ValueError, count),                                                       # a wrong count
+            (s + s[:1], ValueError, count),
             (np.ones(3), TypeError, head + r'one array(.|\n)*packing\.unpack_vectors'),       # one number per mode
             (np.ones((3, 6)), TypeError, head + r'one array(.|\n)*packing\.unpack_vectors'),  # packed to (d, N)
             (ut3.PackedVectors.pack(s), TypeError, head + r'a PackedVectors(.|\n)*\.unpack\(\)'),   # the frontend's
-            ([s[0], np.ones(1), s[2]], ValueError, r'shape and scales\[1\] disagree on N\[1\]'),
-            ([s[0], np.ones(6), s[2]], ValueError, r'shape and scales\[1\] disagree on N\[1\]'),  # a wrong length
+            ([s[0], np.ones(1), s[2]], ValueError, width),
+            ([s[0], np.ones(6), s[2]], ValueError, width),                                    # a wrong length
             ([s[0], 2.0, s[2]], ValueError, r'scales\[1\] has shape \(\): 0 axes'),             # a wrong rank: a number
             ([s[0], np.ones((1, 5)), s[2]], ValueError, r'scales\[1\] has shape \(1, 5\): 2 axes'),   # two axes
-            ([s[0], [1.0] * 5, s[2]], TypeError, r'check_mode_scales: scales\[1\] must be one array; got a list'),
-            ([s[0], tuple(s[1]), s[2]], TypeError, r'check_mode_scales: scales\[1\] must be one array; got a tuple'),
+            ([s[0], [1.0] * 5, s[2]], TypeError, who + r': scales\[1\] must be one array; got a list'),
+            ([s[0], tuple(s[1]), s[2]], TypeError, who + r': scales\[1\] must be one array; got a tuple'),
         )
 
     def test_check_mode_scales_passes_good_scales_and_raises_on_each_wrong_form(self):
@@ -468,7 +473,7 @@ class TestRescaleCoordinates(unittest.TestCase):
         """``fitting.probe_rescale_modes`` and ``fitting.apply_rescale_modes`` are the frontend's own: the
         backend's parameters; each wrong form of the scales raises (a wrong container a ``TypeError``, a wrong count,
         length or rank a ``ValueError``, a length of 1 included, where the backend function broadcasts), in safe and
-        in unsafe mode (structural), through ``check_mode_scales``, with the mode sizes read off the sample; on
+        in unsafe mode (structural), by the function's parse, the mode sizes read off the sample; on
         good input, the backend function's arrays exactly (the probe face's of the probe face, the apply face's of the
         apply face: the same object ``y`` for apply)."""
         rng = self.rng
@@ -492,7 +497,7 @@ class TestRescaleCoordinates(unittest.TestCase):
                         self.assertEqual(type(out[1]), type(reference[1]))
                         if kind == 'apply':
                             self.assertIs(out[1], y)
-                        for bad, error, pattern in self.wrong_scales():
+                        for bad, error, pattern in self.wrong_scales('%s_rescale_modes' % kind):
                             with self.subTest(kind=kind, order=order, mode=mode, pattern=pattern):
                                 with self.assertRaisesRegex(error, pattern):
                                     if mode == 'safe':
@@ -504,12 +509,8 @@ class TestRescaleCoordinates(unittest.TestCase):
             with self.subTest(kind=kind, check='the backend function broadcasts a length of 1, with no error'):
                 back((), ww, random_data(rng, kind, ()), [self.scales[0], np.ones(1), self.scales[2]])
             with self.subTest(kind=kind, check='the widths are read off the sample'):
-                with self.assertRaisesRegex(ValueError, r'shape and scales\[0\] disagree on N\[0\]'):
+                with self.assertRaisesRegex(ValueError, r'scales\[0\] and sample\[0\] disagree on N\[0\]'):
                     front((), ww, random_data(rng, kind, ()), [np.ones(5), np.ones(5), np.ones(6)])
-            with self.subTest(kind=kind, check='through the backend checker'):
-                with unittest.mock.patch.object(prep, 'check_mode_scales', side_effect=ValueError('the checker')):
-                    with self.assertRaisesRegex(ValueError, 'the checker'):
-                        front((), ww, random_data(rng, kind, ()), self.scales)
 
     def test_the_counts_of_the_per_mode_arguments_paired_by_index(self):
         """A cubic tensor, where every mode has the same size: a ``y`` missing a mode would be paired with the wrong
@@ -546,9 +547,7 @@ class TestRescaleCoordinates(unittest.TestCase):
         sample = [rng.standard_normal((2, 7, N)) for N in SHAPE]
         y = [rng.standard_normal((2, 7, N)) for N in SHAPE]
         scales = [0.5 + rng.random(N) for N in SHAPE]
-        with self.assertRaisesRegex(ValueError, '^' + re.escape(
-                'probe_rescale_modes: y (mode 0) has shape (2, 7, 5), whose last axis is not the mode size of '
-                'the sample there, N_0 = 4') + '$'):
+        with self.assertRaisesRegex(ValueError, '^' + re.escape('probe_rescale_modes: y[0] and sample[0] disagree on N[0].')):
             fitting.probe_rescale_modes(order, sample, [y[1], y[0], y[2]], scales)
         self.assertTrue(same_values(fitting.probe_rescale_modes(order, sample, y, scales),      # in their order
                                     prep.probe_rescale_modes(order, sample, y, scales)))

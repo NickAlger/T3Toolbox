@@ -12,7 +12,7 @@ geometry (:py:mod:`t3toolbox.backend.optimization.geometry`, ``from_point``). :p
 uniform start to minimal ranks, which the uniform manifold geometry requires.
 """
 import dataclasses as dc
-import typing as typ
+from typing import Annotated, Any, Optional, Sequence
 
 import numpy as np
 
@@ -20,6 +20,7 @@ from t3toolbox.backend.optimization import fitting as bfit
 from t3toolbox.backend.sampling import packing
 from t3toolbox.backend.algebra import ranks
 from t3toolbox.backend.base.common import *
+from t3toolbox.backend.base.type_patterns import Spec, match_types
 
 __all__ = [
     'uniform_minimal',
@@ -36,12 +37,33 @@ __all__ = [
 # is the bare supercore pair (x0.data[0], x0.data[1]); the masks of x0's fixed rank are held by the geometry
 # (docs/uniform_backend_jit_recipe.md).
 # --------------------------------------------------------------------------------------------------
+_RAGGED_MEMBERS = {   # the per-mode members of a ragged batch, by kind: what pack_batch packs (one pattern each)
+    'probe': (('sample',      "None | len=d, elm_shape=F_in[i]+W+(N[i],)"),
+              ('y',           "None | len=d, elm_shape=y_head+(N[i],)"),
+              ('full_weight', "None | len=d, elm_shape=weight_head+(N[i],)")),
+    'apply': (('sample',      "None | len=d, elm_shape=F_in[i]+W+(N[i],)"),),
+    'entries': (('sample',    "None | int, len=d, elm_shape=W"),),
+}
+_PACKED_ONCE = ('pack_batch packs a ragged batch, once: each per-mode member a tuple or a list of d arrays; one array '
+                'is packed already.')
+_ONE_WIDTH = ('Packed, mode sizes that differ from the sample\'s could not be told apart from valid data; and the d '
+              'arrays agree in everything but the edge (write the shared axes out with np.broadcast_to).')
+
+
+def _member_note(
+        name:   str,  # the member: 'sample', 'y' or 'full_weight'
+        value:  Any,  # the member as given
+) -> Optional[str]:   # the sentence added to its refusals
+    if packing._form(value) == 'uniform' or type(value).__name__ == 'PackedVectors':
+        return _PACKED_ONCE
+    return None if name == 'sample' else _ONE_WIDTH
+
+
 def pack_batch(
-        batch:  'bfit.LeastSquaresBatch',           # ragged: every per-mode member a tuple or a list
-        N:      typ.Optional[int] = None,           # the packed mode width; None = the largest mode size of its
-                                                    #   ragged members
-) -> 'bfit.LeastSquaresBatch':                      # the sample of probe and apply, a probe y and full weight packed;
-                                                    #   an entries index packed
+        batch:  'bfit.LeastSquaresBatch',   # ragged: every per-mode member a tuple or a list, of its kind's pattern
+        N:      Optional[int] = None,       # the packed mode width; None = the largest mode size of its ragged members
+) -> 'bfit.LeastSquaresBatch':              # the sample of probe and apply, a probe y and full weight packed; an
+                                            #   entries index packed
     """Pack a ragged :py:class:`~t3toolbox.backend.optimization.fitting.LeastSquaresBatch` once for the uniform layout, by its kind
     and jet shape: the input jets with :py:func:`~t3toolbox.backend.sampling.packing.pack_vectors` and ``len_P=len(order)``,
     which brings each jet axis to its largest size across the modes by writing zero coefficients (data, not padding:
@@ -54,11 +76,13 @@ def pack_batch(
 
     **What raises**, before anything is packed: a ``TypeError`` for a member already packed (one array: the batch is
     packed once; a packed batch is not packed again), a ``ValueError`` for a batch with no per-mode member; and a
-    ``ValueError`` naming the object and the mode for: a probe batch whose
+    ``ValueError`` naming the member and the mode for: a probe batch whose
     ragged members disagree in their mode sizes (the last axis of the sample's, ``y``'s and the full weight's arrays,
     mode by mode, and their number), whose widths the padding would lose; the ``d`` arrays of a probe ``y`` or full
     weight that differ in anything but the edge (write the shared axes out with ``np.broadcast_to``); an ``N`` below
-    the largest mode size of a ragged member.
+    the largest mode size of a ragged member. The members are read by the patterns of their kind, chosen before the
+    parse: the sample ``len=d, elm_shape=F_in[i]+W+(N[i],)`` (an index ``len=d, elm_shape=W``, integers), a probe
+    ``y`` and full weight each ``len=d`` arrays of one shape but for the edge ``N[i]``.
 
     >>> import numpy as np
     >>> from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
@@ -76,7 +100,7 @@ def pack_batch(
     ... # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
         ...
-    ValueError: pack_batch: y (mode 1) has the mode size 6, where the sample has 5; packed, the widths ...
+    ValueError: pack_batch: y[1] and sample[1] disagree on N[1]. ...
 
     An entries index is packed, ``(d,) + W``:
 
@@ -91,51 +115,25 @@ def pack_batch(
     ... # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
         ...
-    TypeError: pack_batch: packs a ragged batch, once: ...
+    TypeError: pack_batch: sample must be a tuple or a list (one member per mode); got one array ...
     """
-    kind, order = batch.kind, batch.order
-    members = [('the sample', batch.sample)]
-    if kind == 'probe':
-        members += [('y', batch.y), ('the full weight', batch.full_weight)]
-    ragged = [(name, value) for name, value in members if value is not None]
-    for name, value in ragged:                              # a ragged batch, packed once
-        if packing._form(value) != 'ragged':
-            raise TypeError('pack_batch: packs a ragged batch, once: each per-mode member a tuple or a list of d '
-                            'arrays; %s is %s' % (name, 'one array (packed already)' if is_ndarray(value)
-                                                  else packing._given(value)))
-    if not ragged:
+    s = match_types('pack_batch', given={'F': (0,) * len(batch.order)},
+                    notes={name: note for name, note in ((name, _member_note(name, getattr(batch, name)))
+                                                         for name, _ in _RAGGED_MEMBERS[batch.kind]) if note},
+                    **{name: (getattr(batch, name), pattern) for name, pattern in _RAGGED_MEMBERS[batch.kind]})
+    if all(getattr(batch, name) is None for name, _ in _RAGGED_MEMBERS[batch.kind]):
         raise ValueError('pack_batch: this batch has no per-mode member (%s): there is nothing to pack'
-                         % ('no sample, no y and no full weight' if kind == 'probe' else 'no sample'))
-    if kind == 'entries':                                   # nothing to pad: pack_index
+                         % ('no sample, no y and no full weight' if batch.kind == 'probe' else 'no sample'))
+    if batch.kind == 'entries':                             # nothing to pad: pack_index
         return dc.replace(batch, sample=packing.pack_index(batch.sample))
-    sizes = {name: tuple(int(np.shape(a)[-1]) for a in value) for name, value in ragged}
-    if kind == 'probe' and ragged:                          # 1. the members' mode sizes agree, mode by mode
-        first, reference = ragged[0][0], sizes[ragged[0][0]]
-        for name, value in ragged[1:]:
-            if len(sizes[name]) != len(reference):
-                raise ValueError('pack_batch: %s has %d modes, where %s has %d; packed, the mode sizes could not be '
-                                 'told apart from valid data' % (name, len(sizes[name]), first, len(reference)))
-            for i, (a, b) in enumerate(zip(sizes[name], reference)):
-                if a != b:
-                    raise ValueError('pack_batch: %s (mode %d) has the mode size %d, where %s has %d; packed, the '
-                                     'widths could not be told apart from valid data' % (name, i, a, first, b))
-        for name, value in ragged:                          # 2. a probe y or full weight: its modes agree but the edge
-            if name == 'the sample':
-                continue
-            heads = [tuple(np.shape(a)[:-1]) for a in value]
-            for i, head in enumerate(heads):
-                if head != heads[0]:
-                    raise ValueError('pack_batch: the d arrays of %s agree in everything but the edge: mode 0 has the '
-                                     'shape %s before its edge, mode %d %s; write the shared axes out with '
-                                     'np.broadcast_to' % (name, heads[0], i, head))
     if N is None:                                           # the largest mode size of the ragged members
-        N = max(max(mode_sizes) for mode_sizes in sizes.values())
-    for name in sizes:                                      # 3. N is no smaller than any ragged member's mode size
-        if max(sizes[name]) > N:
-            raise ValueError('pack_batch: N = %d is below the largest mode size of %s, %d'
-                             % (N, name, max(sizes[name])))
-    sample = None if batch.sample is None else packing.pack_vectors(batch.sample, N, len_P=len(order))
-    if kind != 'probe':
+        N = max(s['N'])
+    if max(s['N']) > N:                                     # N is no smaller than any ragged member's mode size
+        first = next(name for name, _ in _RAGGED_MEMBERS[batch.kind] if getattr(batch, name) is not None)
+        raise ValueError('pack_batch: N = %d is below the largest mode size of %s, %d'
+                         % (N, {'sample': 'the sample', 'y': 'y', 'full_weight': 'the full weight'}[first], max(s['N'])))
+    sample = None if batch.sample is None else packing.pack_vectors(batch.sample, N, len_P=len(batch.order))
+    if batch.kind != 'probe':
         return dc.replace(batch, sample=sample)
     y = None if batch.y is None else packing.pack_vectors(batch.y, N)
     full = None if batch.full_weight is None else packing.pack_vectors(batch.full_weight, N)
@@ -143,9 +141,12 @@ def pack_batch(
 
 
 def uniform_minimal(
-        x0:  typ.Any,   # UniformTuckerTensorTrain
-        sharing: typ.Optional[typ.Sequence] = None,  # len=d, static; one hashable group label per mode (None = unshared)
-) -> typ.Any:           # the same tensor with structurally-minimal ranks (x0 itself if already minimal)
+        x0:       Any,                                                   # a UniformTuckerTensorTrain (the backend
+                                                                         #   does not import the frontend's class)
+        sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,   # static; one hashable group label per mode;
+                                                                         #   None = unshared
+) -> Any:                                                                # a UniformTuckerTensorTrain: the same tensor
+                                                                         #   with structurally-minimal ranks
     """Reduce ``x0`` to its **structurally-minimal ranks** -- the SAME tensor, with any unrealizable nominal
     rank dropped (e.g. a TT bond rank exceeding what the Tucker ranks can realize). A no-op (returns ``x0``
     unchanged) when it is already minimal, which is the common case.
@@ -164,6 +165,7 @@ def uniform_minimal(
     for a shared start: the per-mode reduction can clip a group rank the group ceiling admits (untying
     the group), and even at shared-minimal ranks its per-mode SVDs rotate each factor independently
     (untying the values). The grouped path keeps the factors tied and the group rank shared."""
+    match_types(uniform_minimal, locals(), given={'d': len(x0.shape)})
     tucker_ranks = np.asarray(x0.tucker_ranks)
     tt_ranks = np.asarray(x0.tt_ranks)
     min_tucker, min_tt = ranks.compute_minimal_ranks(x0.shape, tucker_ranks, tt_ranks, sharing=sharing)

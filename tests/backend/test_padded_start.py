@@ -831,6 +831,7 @@ class TestNewtonTimingAtTheSeam(unittest.TestCase):
         calls = []
         absent = 'not passed'
 
+        @functools.wraps(real)                       # the member parses: its annotations stay readable
         def member(self, *args, timing=absent, **kwargs):
             calls.append(timing)
             return real(self, *args, **kwargs) if timing is absent else real(self, *args, timing=timing, **kwargs)

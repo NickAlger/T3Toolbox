@@ -55,6 +55,24 @@ All notable changes to T3Toolbox are documented here. The format follows
   annotations only. Eight statements its signature comments had made were false and are corrected, the largest:
   every variable's return now states the open boundary legs it carries; `y` is one array for apply and entries;
   a frame is `(D, U, L, R)`. No number it computes has changed.
+- **The backend geometries, the least-squares batch's readers and the fitting frontend parse their arguments**
+  (`backend/optimization/geometry.py`, `fitting.py`, `uniform_fitting.py`, `regularization.py`; `t3toolbox/fitting.py`).
+  Every member of `ManifoldGeometryOps`, `CorewiseGeometryOps` and their uniform twins states its frame, centers,
+  coordinates and returns, the uniform frames and points spelled out, and parses its call; the uniform geometries
+  state the types of their fields, so a frame or a point of another stack or number of modes than the geometry's is
+  refused by name. A frame of another form (a corewise point where a manifold frame is due, the old four-store
+  corewise frame) is a `TypeError`, where it was a `ValueError`; the note keeps the way out
+  (`pass geom.base_point(x)[0]`). A traced mask is a `TypeError` (it was a `ValueError`). `pack_batch` reads a
+  batch's per-mode members by the patterns of its kind in one parse: its refusals are the parser's
+  (`y[1] and sample[1] disagree on N[1]`), with a note. The batch reads its sample stack by a parse (`INPUT_JETS`,
+  `INDEX`), so a bad sample or index is refused in the parser's words. `local_model` parses the point with a given
+  base point, `check_given_base_point` the frame, the centers and the point before its numerical checks, and the
+  frontend's `probe_rescale_modes` and `apply_rescale_modes` read the scales' widths against the sample's in their
+  parse, where they called `check_mode_scales`. Newly refused, each a mistake: malformed frames, points and
+  directions that a member never read (an identity lift, a corewise `precompute`, `stack_shape`, `point_data`), a
+  member of a point given as a list, a draw's indices of more than one axis, a sample whose members disagree on
+  `W`, and uniform masks that are jax arrays outside `jit` (`from_point`, `from_frame`). The numbers do not change:
+  every recorded call both versions accept gives the same result, bitwise.
 - **`match_types` reads a nested list of integers as numpy reads it**, under the tag `int`, where one array is due
   (an entries index's members): its shape from its lengths, its dtype from its leaves, refused if ragged; a
   traced leaf is read by its shape. And `match_types(..., first=(...))` reads the named arguments before the

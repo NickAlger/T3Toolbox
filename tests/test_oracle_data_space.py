@@ -350,7 +350,7 @@ class TestPacking(Base):
                 self.assertTrue(np.array_equal(packed.y, self.expected_packed(y)))
                 self.assertIs(packed.block_weight, block)
                 self.assertEqual(packed.minibatch_scale, 2.0)
-                with self.assertRaisesRegex(TypeError, 'pack_batch: packs a ragged batch, once'):
+                with self.assertRaisesRegex(TypeError, 'pack_batch packs a ragged batch, once'):
                     pack_batch(packed, NPACK)                   # a packed batch: refused, it is packed once
         for kind in ('apply', 'entries'):                                       # no mode edge: not packed
             order = ORDERS[kind][-1]
@@ -379,12 +379,12 @@ class TestPacking(Base):
         disagreeing = [np.ones(s) for s in shapes]
         disagreeing[2] = np.ones(shapes[2][:1] + (1,) + shapes[2][2:])                 # W of 1 on mode 2 only
         cases = (("a y mode wider than the sample's", LeastSquaresBatch('probe', order, sample, wide), NPACK,
-                  r'y \(mode 1\) has the mode size 6, where the sample has 5'),
+                  r'y\[1\] and sample\[1\] disagree on N\[1\](.|\n)*mode sizes that differ from the sample.s'),
                  ('a y of another mode count', LeastSquaresBatch('probe', order, sample, y[:2]), NPACK,
-                  'y has 2 modes, where the sample has 3'),
+                  'y and sample disagree on d'),
                  ('full-weight modes disagreeing before the edge',
                   LeastSquaresBatch('probe', order, sample, y, full_weight=disagreeing), NPACK,
-                  r'the full weight agree in everything but the edge: mode 0 .* mode 2 .*np\.broadcast_to'),
+                  r'full_weight\[2\] and full_weight\[0\] disagree on weight_head(.|\n)*np\.broadcast_to'),
                  ('N too small', LeastSquaresBatch('probe', order, sample, y), max(SHAPE) - 1,
                   'N = 4 is below the largest mode size of the sample, 5'))
         for label, batch, N, words in cases:

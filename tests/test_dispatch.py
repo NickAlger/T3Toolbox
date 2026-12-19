@@ -901,9 +901,11 @@ class TestDispatch(unittest.TestCase):
                 on_numpy = fn(line, y, scales)
                 for a, b in zip(jax.tree_util.tree_leaves(on_numpy), jax.tree_util.tree_leaves(reference)):
                     self.assertTrue(common.is_numpy_ndarray(a) and np.array_equal(a, b))
-                wrong = {'a wrong count': (lambda s: s[:2], 'shape and scales disagree on d'),
-                         'a wrong length for a mode': (lambda s: [s[0], s[0], s[2]], r'scales\[1\] disagree on N\[1\]'),
-                         'a length-1 scale': (lambda s: [s[0], s[1][:1], s[2]], r'scales\[1\] disagree on N\[1\]')}
+                wrong = {'a wrong count': (lambda s: s[:2], 'scales and sample disagree on d'),
+                         'a wrong length for a mode': (lambda s: [s[0], s[0], s[2]], r'scales\[1\] and sample\[1\] '
+                                                                                     r'disagree on N\[1\]'),
+                         'a length-1 scale': (lambda s: [s[0], s[1][:1], s[2]], r'scales\[1\] and sample\[1\] disagree '
+                                                                                r'on N\[1\]')}
                 for what, (spoil, pattern) in wrong.items():
                     bad = lambda line, y, scales: fn(line, y, spoil(scales))
                     with self.subTest(kind=kind, wrong=what):
@@ -1073,9 +1075,11 @@ class TestDispatch(unittest.TestCase):
                 on_numpy = fn(line, y, scales)
                 for a, b in zip(jax.tree_util.tree_leaves(on_numpy), jax.tree_util.tree_leaves(reference)):
                     self.assertTrue(common.is_numpy_ndarray(a) and np.array_equal(a, b))
-                wrong = {'a wrong count': (lambda s: s[:2], 'shape and scales disagree on d'),
-                         'a wrong length for a mode': (lambda s: [s[0], s[0], s[2]], r'scales\[1\] disagree on N\[1\]'),
-                         'a length-1 scale': (lambda s: [s[0], s[1][:1], s[2]], r'scales\[1\] disagree on N\[1\]')}
+                wrong = {'a wrong count': (lambda s: s[:2], 'scales and sample disagree on d'),
+                         'a wrong length for a mode': (lambda s: [s[0], s[0], s[2]], r'scales\[1\] and sample\[1\] '
+                                                                                     r'disagree on N\[1\]'),
+                         'a length-1 scale': (lambda s: [s[0], s[1][:1], s[2]], r'scales\[1\] and sample\[1\] disagree '
+                                                                                r'on N\[1\]')}
                 for what, (spoil, pattern) in wrong.items():
                     bad = lambda line, y, scales, spoil=spoil: fn(line, y, spoil(scales))
                     with self.subTest(kind=kind, wrong=what):
@@ -1087,7 +1091,7 @@ class TestDispatch(unittest.TestCase):
                 if kind == 'probe':
                     swapped = lambda line, y, scales: fn(line, [y[1], y[0], y[2]], scales)
                     with self.subTest(kind=kind, wrong='the modes of y in another order'):
-                        with self.assertRaisesRegex(ValueError, r'y \(mode 0\) has shape \(3, 2, 3\), whose last axis'):
+                        with self.assertRaisesRegex(ValueError, r'y\[0\] and sample\[0\] disagree on N\[0\]'):
                             jax.jit(swapped)(*jargs)
 
     def test_the_checkers_run_under_jit(self):

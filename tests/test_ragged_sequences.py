@@ -249,8 +249,8 @@ def _parsed_vectors(function, name='ww'):
 
 def _is_parse(words):
     '''A row's words are the start of a parse's message (read whole), not a reader's words up to its first ';'.'''
-    return not words.startswith(('sampling_variables', 'the dense reference', 'LeastSquaresBatch', 'the data y',
-                                 'the full weight', 'check_probe'))
+    return words.startswith('LeastSquaresBatch: sample') or not words.startswith((
+        'sampling_variables', 'the dense reference', 'LeastSquaresBatch', 'the data y', 'the full weight', 'check_probe'))
 
 
 def _refusal_rows():
@@ -368,25 +368,19 @@ def _refusal_rows():
     rows.append(('the dense reference', 'a stacked frame', lambda: sdef.z('entries', stacked, good), ValueError,
                  'the dense reference has no stack C (D[0] has shape (2, 2, 4)): apply it to each element of the '
                  'stack'))
-    # the batch's readers, which do not know d: the reader's own guard (R0), a sample of neither form (B0)
+    # the batch's readers, which do not know d: a parse of the sample with its kind's pattern
+    neither = 'LeastSquaresBatch: sample must be one array (or a nested list of integers); got '
     for label, sample, exc, words in [
-            ('()', (), ValueError, 'LeastSquaresBatch: the index has no member: one integer array per mode, d >= 1'),
-            ('None', None, TypeError, 'LeastSquaresBatch: the sample is a tuple or a list of d arrays (ragged) or one '
-                                      'array whose first axis is the mode (uniform)'),
-            ('a generator', (m for m in idx), TypeError, 'LeastSquaresBatch: the sample is a tuple or a list of d '
-                                                         'arrays (ragged) or one array whose first axis is the mode '
-                                                         '(uniform)'),
-            ('a dict', {0: i0}, TypeError, 'LeastSquaresBatch: the sample is a tuple or a list of d arrays (ragged) '
-                                           'or one array whose first axis is the mode (uniform)'),
+            ('()', (), ValueError, 'LeastSquaresBatch: the sample has no member: one array per mode, d >= 1'),
+            ('None', None, TypeError, neither + 'None'),
+            ('a generator', (m for m in idx), TypeError, neither + 'a generator'),
+            ('a dict', {0: i0}, TypeError, neither + 'a dict'),
             ('a float member', (i0, i1.astype(float), i2), ValueError,
-             'LeastSquaresBatch: index[1] must be an integer array'),
+             'LeastSquaresBatch: sample[1] must have an int dtype; got float64'),
             ('members (7,), (1,), (7,)', (i0, i1[:1], i2), ValueError,
-             'LeastSquaresBatch: index[1] has shape (1,), where index[0] has (7,): the d arrays of an index have one '
-             'shape W, exactly (they are not broadcast)'),
+             'LeastSquaresBatch: sample[1] and sample[0] disagree on W.'),
             ('an uneven nested list', ([[1, 2], [3]], i1, i2), ValueError,
-             'LeastSquaresBatch: index[0] must be an integer array' if uneven_is_object else
-             'LeastSquaresBatch: index[0] is neither an integer array nor an integer or a (nested) list of integers of '
-             'one shape: numpy cannot read it as one array')]:
+             'LeastSquaresBatch: sample[0] is a nested list that numpy reads as no array of one shape')]:
         rows.append(('the batch, n_measurements', label,
                      lambda s=sample: LeastSquaresBatch('entries', (), s, None).n_measurements, exc, words))
         rows.append(('the batch, take', label,
@@ -653,7 +647,7 @@ class TestTheBatchReadsAnIndexInItsForm(unittest.TestCase):
                     np.testing.assert_array_equal(packed.sample, np.stack(idx))
                     self.assertEqual(packed.n_measurements, n)
                     np.testing.assert_array_equal(packed.take(draw).sample, np.stack([np.ravel(m)[draw] for m in idx]))
-                    with self.assertRaisesRegex(TypeError, 'pack_batch: packs a ragged batch, once'):
+                    with self.assertRaisesRegex(TypeError, 'pack_batch packs a ragged batch, once'):
                         pack_batch(packed)                                      # a packed index: packed once
 
     def test_a_packed_index_is_read_along_its_samples(self):
@@ -1528,17 +1522,17 @@ class TestTheUniformBackend(unittest.TestCase):
     def test_B1_B2_pack_batch(self):
         y, full = list(self.y), [0.5 + self.rng.random(self.W + (n,)) for n in self.SHAPE]
         good = dict(sample=list(self.ww), y=y, full_weight=full)
-        for member, name in (('sample', 'the sample'), ('y', 'y'), ('full_weight', 'the full weight')):
+        once = 'pack_batch packs a ragged batch, once: each per-mode member a tuple or a list of d arrays; one array ' \
+               'is packed already.'
+        for member in ('sample', 'y', 'full_weight'):
             arguments = dict(good, **{member: packing.pack_vectors(good[member], N=7)})
             batch = LeastSquaresBatch('probe', (), arguments['sample'], arguments['y'],
                                       full_weight=arguments['full_weight'])
             with self.subTest(member=member):
-                self.refused(TypeError, 'pack_batch: packs a ragged batch, once: each per-mode member a tuple or a '
-                                        'list of d arrays', '%s is one array (packed already)' % name,
-                             lambda: pack_batch(batch, 7))
-        self.refused(TypeError, 'pack_batch: packs a ragged batch, once: each per-mode member a tuple or a list of d '
-                                'arrays', 'the sample is one array (packed already)',
-                     lambda: pack_batch(LeastSquaresBatch('entries', (), packing.pack_index(self.index), np.zeros(6))))
+                self.parsed(TypeError, 'pack_batch: %s must be one of: None | len=d' % member, once,
+                            lambda: pack_batch(batch, 7))
+        self.parsed(TypeError, 'pack_batch: sample must be one of: None | int, len=d', once,
+                    lambda: pack_batch(LeastSquaresBatch('entries', (), packing.pack_index(self.index), np.zeros(6))))
         for kind, what in (('probe', 'no sample, no y and no full weight'), ('apply', 'no sample')):
             with self.subTest(kind=kind):
                 self.refused(ValueError, 'pack_batch: this batch has no per-mode member (%s): there is nothing to pack'
@@ -1568,9 +1562,9 @@ class TestTheUniformBackend(unittest.TestCase):
         self.refused(TypeError, 'sampling_variables: on a uniform frame the entries index is one integer array, (d,)+W',
                      'packing.pack_index(index)', lambda: oracle.query(self.u.data, entries_batch, ('y_block_sumsq',)))
         pv = LeastSquaresBatch('probe', (), ut3.PackedVectors.pack(self.ww, N=7), None)
-        self.refused(TypeError, 'LeastSquaresBatch: the sample is a tuple or a list of d arrays (ragged) or one array '
-                                'whose first axis is the mode (uniform)',
-                     'got a PackedVectors (its .unpack() is the ragged form, its .array the packed one)', pv._W)
+        self.parsed(TypeError, 'LeastSquaresBatch: sample must be one array; got a PackedVectors',
+                    "A PackedVectors is the frontend's: its .unpack() is the ragged form, its .array the packed one.",
+                    lambda: pv.n_measurements)
 
     # ------------------------------------------------------------------------------- frame_padded_width; the names
     def test_F1_frame_padded_width(self):

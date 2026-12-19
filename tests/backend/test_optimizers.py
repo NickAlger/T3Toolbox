@@ -20,6 +20,7 @@ run and switch_k=0 the exact run, bit for bit; the junction; what counts and wha
 options; the stats and row contract; the tracking phase of a timed run. T5 and T9 jit: `tests/test_dispatch.py`."""
 import collections
 import contextlib
+import functools
 import itertools
 import dataclasses as dc
 import typing as typ
@@ -2037,6 +2038,7 @@ class TestNewtonTiming(unittest.TestCase):
             events = []
 
             def wrap(name, fn):
+                @functools.wraps(fn)                     # a geometry's member parses: its annotations stay readable
                 def wrapper(*args, **kwargs):
                     events.append(('call', name))
                     return fn(*args, **kwargs)
@@ -2364,12 +2366,17 @@ class TestSwitchNewton(unittest.TestCase):
                         def query(oracle, frame, batch, want, **more):
                             wants.append(tuple(want))
                             return real_query(oracle, frame, batch, want, **more)
+                        real_precompute, companions = bgeo.ManifoldGeometryOps.precompute, []
+
+                        @functools.wraps(real_precompute)    # the member parses: its annotations stay readable
+                        def precompute(*args, **more):
+                            companions.append(1)
+                            return real_precompute(*args, **more)
                         with unittest.mock.patch.object(LeastSquaresOracle, 'query', query), \
-                                unittest.mock.patch.object(bgeo.ManifoldGeometryOps, 'precompute', autospec=True,
-                                                           side_effect=bgeo.ManifoldGeometryOps.precompute) as comp:
+                                unittest.mock.patch.object(bgeo.ManifoldGeometryOps, 'precompute', precompute):
                             problem.newton_cg(x0, max_newton=6, step_control=step_control, **kw)
                         counts.append(dict(transposes=sum(('g' in w) + ('JtJp' in w) for w in wants),
-                                           companion=comp.call_count))
+                                           companion=len(companions)))
                     self.assertEqual(counts[1], counts[0])
                     self.assertGreater(counts[0]['companion'], 0)
                     self.assertGreater(counts[0]['transposes'], 0)
@@ -2677,11 +2684,16 @@ class TestSwitchNewton(unittest.TestCase):
         _, stats = problem.newton_cg(x0, max_newton=2, hessian='switch', step_control='line_search',
                                  switch_k=np.int64(3), switch_tau=np.float32(0.5))
         self.assertEqual(stats['history'][0]['step_control'], 'line_search')
-        with unittest.mock.patch.object(bgeo.ManifoldGeometryOps, 'curvature_precompute', autospec=True,
-                                        side_effect=bgeo.ManifoldGeometryOps.curvature_precompute) as build:
+        real_build, builds = bgeo.ManifoldGeometryOps.curvature_precompute, []
+
+        @functools.wraps(real_build)                    # the member parses: its annotations stay readable
+        def build(*args, **more):
+            builds.append(args)
+            return real_build(*args, **more)
+        with unittest.mock.patch.object(bgeo.ManifoldGeometryOps, 'curvature_precompute', build):
             problem.newton_cg(x0, max_newton=9, hessian='switch', curvature_damping=1e-3)
-        self.assertGreater(build.call_count, 7)                                             # both phases' builds
-        self.assertTrue(all(call.args[5] == 1e-3 for call in build.call_args_list))
+        self.assertGreater(len(builds), 7)                                                  # both phases' builds
+        self.assertTrue(all(args[5] == 1e-3 for args in builds))
         with self.assertRaisesRegex(ValueError, "local_model: hessian must be 'gauss_newton' or 'exact'"):
             problem.local_model(x0, hessian='switch')
         with self.assertRaisesRegex(ValueError, "_NoKpOracle does not supply 'Kp'"):
