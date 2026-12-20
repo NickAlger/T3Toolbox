@@ -3,9 +3,9 @@
 > `dev/REORGANIZATION_2026-12-20_items.md` (every open item under its proposed unit). Nothing has been moved yet: the maintainer decides
 > first. Until then the sections below stand, with these corrections: the matcher arc is finished, including a removal of old acceptances,
 > a rebuilt padded start and six follow-up items (commits `52cb1c95`, `11493cc8`, `94a5a713`); the list of known mismatches between
-> signatures and calls is empty; one decided change may be uncommitted in the working tree (the frontend `fitting.probe_rescale_modes` and
-> `apply_rescale_modes` becoming re-exports of the backend functions: run the whole gate, then commit). The surveys the reorganisation
-> rests on are on the maintainer's scratch drive, not in the repository.
+> signatures and calls is empty; the frontend `fitting.probe_rescale_modes` and `apply_rescale_modes` are re-exports of the backend
+> functions. Everything is committed and pushed, and the whole gate passed on the last commit. The surveys the reorganisation rests on are
+> outside the repository (the maintainer's scratch drive).
 
 # T3Toolbox — current handoff
 

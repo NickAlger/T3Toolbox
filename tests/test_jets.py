@@ -995,28 +995,20 @@ class TestFrontendReach(unittest.TestCase):
         self.assertEqual(len(fitting.__all__), len(set(fitting.__all__)))
 
     def test_the_kind_first_names_of_t3toolbox_fitting(self):
-        """The kind-first names are reachable from ``t3toolbox.fitting``: nine are the backend functions themselves, and
-        two, ``probe_rescale_modes`` and ``apply_rescale_modes``, are the frontend's own, with the backend's
-        names and parameters (they check the scales, then call the backend's). Each is in its module's ``__all__``."""
+        """The kind-first names are reachable from ``t3toolbox.fitting``, the backend functions themselves. Each is in
+        its module's ``__all__``."""
         import t3toolbox.backend.sampling.data_preparation as data_preparation
         from_jets = ('probe_derivatives_to_taylor', 'apply_derivatives_to_taylor', 'probe_taylor_to_derivatives',
                      'apply_taylor_to_derivatives')
         from_preparation = ('probe_data_block_norms', 'apply_data_block_norms', 'entries_data_block_norms',
-                            'probe_rescale_direction', 'apply_rescale_direction')
+                            'probe_rescale_direction', 'apply_rescale_direction', 'probe_rescale_modes',
+                            'apply_rescale_modes')
         for module, names in ((jets, from_jets), (data_preparation, from_preparation)):
             for name in names:
                 with self.subTest(name=name):
                     self.assertIs(getattr(fitting, name), getattr(module, name))
                     self.assertIn(name, fitting.__all__)
                     self.assertIn(name, module.__all__)
-        for name in ('probe_rescale_modes', 'apply_rescale_modes'):
-            with self.subTest(own=name):
-                own, backend = getattr(fitting, name), getattr(data_preparation, name)
-                self.assertIsNot(own, backend)
-                self.assertEqual(own.__module__, 't3toolbox.fitting')
-                self.assertEqual(list(inspect.signature(own).parameters), list(inspect.signature(backend).parameters))
-                self.assertIn(name, fitting.__all__)
-                self.assertIn(name, data_preparation.__all__)
         self.assertEqual(len(fitting.__all__), len(set(fitting.__all__)))
 
     def test_the_input_jet_helpers_are_reachable_from_t3toolbox(self):

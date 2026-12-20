@@ -221,8 +221,6 @@ with warnings.catch_warnings():
                 order, sample, y, 2.0))
             on_numpy({'probe': prep.probe_rescale_modes, 'apply': prep.apply_rescale_modes}[kind](
                 order, sample, y, scales))
-            on_numpy({'probe': fitting.probe_rescale_modes, 'apply': fitting.apply_rescale_modes}[kind](
-                order, sample, y, scales))
     zero = np.array([[1.0], [0.0], [1.0]])                  # per slot, of the type of z
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')  # the backend divides by zero silently by design

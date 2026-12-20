@@ -17,6 +17,7 @@ All notable changes to T3Toolbox are documented here. The format follows
   a new argument. Weights at another train's masks were absorbed silently before, zeroing real slots. `check_mode_scales`
   is gone: `probe_rescale_modes`, `apply_rescale_modes` and `t3_unscale_modes` state one scale per coordinate and
   refuse a scale of another length, 1 included, which they broadcast over its mode before.
+  `fitting.probe_rescale_modes` and `fitting.apply_rescale_modes` are now these backend functions, re-exported.
 - **`shared(geometry, sharing)` parses its labels**: an ordered sequence of `d` hashable labels. A set or a generator
   is refused with a `TypeError`, where a set was stored in an arbitrary order.
 - **The padded start is one function, called before `newton_cg`.** A fit continued at higher ranks is two calls:
@@ -110,10 +111,8 @@ All notable changes to T3Toolbox are documented here. The format follows
   batch's per-mode members by the patterns of its kind in one parse: its refusals are the parser's
   (`y[1] and sample[1] disagree on N[1]`), with a note. The batch reads its sample stack by a parse (`INPUT_JETS`,
   `INDEX`), so a bad sample or index is refused in the parser's words. `local_model` parses the point with a given
-  base point, `check_given_base_point` the frame, the centers and the point before its numerical checks, and the
-  frontend's `probe_rescale_modes` and `apply_rescale_modes` read the scales' widths against the sample's in their
-  parse, where they called `check_mode_scales`. Newly refused, each a mistake: malformed frames, points and
-  directions that a member never read (an identity lift, a corewise `precompute`, `stack_shape`, `point_data`), a
+  base point, and `check_given_base_point` the frame, the centers and the point before its numerical checks. Newly
+  refused, each a mistake: malformed frames, points and directions that a member never read (an identity lift, a corewise `precompute`, `stack_shape`, `point_data`), a
   member of a point given as a list, a draw's indices of more than one axis, a sample whose members disagree on
   `W`, and uniform masks that are jax arrays outside `jit` (`from_point`, `from_frame`). The numbers do not change:
   every recorded call both versions accept gives the same result, bitwise.

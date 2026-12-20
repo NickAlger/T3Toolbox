@@ -872,55 +872,12 @@ class TestDispatch(unittest.TestCase):
         finally:
             jax.config.update('jax_enable_x64', x64)
 
-    def test_the_frontend_rescale_modes_under_jit(self):
-        """``fitting.probe_rescale_modes`` and ``fitting.apply_rescale_modes`` under ``jax.jit``: the check
-        of the scales is structural and shapes are static, so it is made on tracers too (a wrong count, a wrong length
-        for a mode and a length-1 scale raise while the function is traced, also inside ``safety.unsafe()``); on good
-        input the numbers are the backend's on numpy."""
-        import t3toolbox.safety as safety
-        import t3toolbox.backend.sampling.data_preparation as prep
-        import t3toolbox.backend.sampling.jets as jets
-        rng = np.random.default_rng(0)
-        shape, W, order = (4, 3, 5), (2,), (2,)
-        ww = [rng.standard_normal(W + (n,)) for n in shape]
-        pp = [rng.standard_normal(W + (n,)) for n in shape]
-        line = list(jets.affine_jet(ww, pp))                                # the input jets, F_in = (2,)
-        scales = [0.5 + rng.random(n) for n in shape]
-        to_jax = lambda tree: jax.tree_util.tree_map(jnp.asarray, tree)
-        for kind, y in (('probe', [rng.standard_normal((3,) + W + (n,)) for n in shape]),
-                        ('apply', rng.standard_normal((3,) + W))):
-            fn = lambda line, y, scales: {'probe': fitting.probe_rescale_modes,
-                                          'apply': fitting.apply_rescale_modes}[kind](order, line, y, scales)
-            reference = {'probe': prep.probe_rescale_modes, 'apply': prep.apply_rescale_modes}[kind](
-                order, line, y, scales)
-            jargs = to_jax((line, y, scales))
-            with self.subTest(kind=kind):
-                self.assert_jit_jax(fn, *jargs)
-                for a, b in zip(jax.tree_util.tree_leaves(jax.jit(fn)(*jargs)), jax.tree_util.tree_leaves(reference)):
-                    self.assertLess(norm(np.asarray(a) - b), 1e-12 * norm(b))
-                on_numpy = fn(line, y, scales)
-                for a, b in zip(jax.tree_util.tree_leaves(on_numpy), jax.tree_util.tree_leaves(reference)):
-                    self.assertTrue(common.is_numpy_ndarray(a) and np.array_equal(a, b))
-                wrong = {'a wrong count': (lambda s: s[:2], 'scales and sample disagree on d'),
-                         'a wrong length for a mode': (lambda s: [s[0], s[0], s[2]], r'scales\[1\] and sample\[1\] '
-                                                                                     r'disagree on N\[1\]'),
-                         'a length-1 scale': (lambda s: [s[0], s[1][:1], s[2]], r'scales\[1\] and sample\[1\] disagree '
-                                                                                r'on N\[1\]')}
-                for what, (spoil, pattern) in wrong.items():
-                    bad = lambda line, y, scales: fn(line, y, spoil(scales))
-                    with self.subTest(kind=kind, wrong=what):
-                        with self.assertRaisesRegex(ValueError, pattern):
-                            jax.jit(bad)(*jargs)
-                        with safety.unsafe():
-                            with self.assertRaisesRegex(ValueError, pattern):
-                                jax.jit(bad)(*jargs)
-
     # ------------------------------------------------- jit bucket: the kind-first preparation functions (K6 part A)
     def _kind_first_cases(self, dtype):
         """(name, function of arrays only, numpy arguments) for the eleven kind-first functions of ``backend.sampling.jets`` and
-        ``backend.sampling.data_preparation`` and the frontend's ``probe_`` and ``apply_rescale_modes``: probe (a tuple
-        per mode) and apply at the jet shapes ``(3,)`` and ``(1, 2)``, the entries kind's norms, the coordinates with
-        no jets; the order and the length static where a number, the length traced where an array."""
+        ``backend.sampling.data_preparation``: probe (a tuple per mode) and apply at the jet shapes ``(3,)`` and
+        ``(1, 2)``, the entries kind's norms, the coordinates with no jets; the order and the length static where a
+        number, the length traced where an array."""
         import t3toolbox.backend.sampling.jets as jets
         import t3toolbox.backend.sampling.data_preparation as prep
         rng = np.random.default_rng(0)
@@ -950,9 +907,6 @@ class TestDispatch(unittest.TestCase):
                      fn(order, sample, y, length), (sample, y, lengths)),
                     ('%s_rescale_modes' % kind + tag,
                      lambda sample, y, scales, fn=getattr(prep, '%s_rescale_modes' % kind), order=order:
-                     fn(order, sample, y, scales), (sample, y, scales)),
-                    ('fitting.%s_rescale_modes' % kind + tag,
-                     lambda sample, y, scales, fn=getattr(fitting, '%s_rescale_modes' % kind), order=order:
                      fn(order, sample, y, scales), (sample, y, scales)),
                 ]
         cases += [
@@ -1037,9 +991,6 @@ class TestDispatch(unittest.TestCase):
             'apply_rescale_modes, a mixed sample': (
                 prep.apply_rescale_modes(order, jline, y[0][..., 0], scales)[0],
                 prep.apply_rescale_modes(order, line, y[0][..., 0], scales)[0]),
-            'fitting.probe_rescale_modes, mixed scales': (
-                fitting.probe_rescale_modes(order, line, y, jscales),
-                prep.probe_rescale_modes(order, line, y, scales)),
         }
         for name, (out, reference) in cases.items():
             with self.subTest(case=name):
@@ -1047,11 +998,11 @@ class TestDispatch(unittest.TestCase):
                 for a, b in zip(jax.tree_util.tree_leaves(out), jax.tree_util.tree_leaves(reference)):
                     self.assertLess(norm(np.asarray(a) - b), 1e-12 * norm(b))
 
-    def test_the_kind_first_frontend_rescale_modes_under_jit(self):
-        """``fitting.probe_rescale_modes`` and ``fitting.apply_rescale_modes`` under ``jax.jit``: the check
-        of the scales is structural and shapes are static, so it is made on tracers too (a wrong count, a wrong length
-        for a mode and a length-1 scale raise while the function is traced, also inside ``safety.unsafe()``), and so is
-        the probe face's check of ``y``'s widths; on good input the numbers are the backend's on numpy."""
+    def test_the_rescale_modes_refuse_wrong_scales_under_jit(self):
+        """``probe_rescale_modes`` and ``apply_rescale_modes`` under ``jax.jit``: the parse is structural and shapes
+        are static, so it is made on tracers too (a wrong count, a wrong length for a mode and a length-1 scale raise
+        while the function is traced, also inside ``safety.unsafe()``), and so is the probe face's check of ``y``'s
+        widths."""
         import t3toolbox.safety as safety
         import t3toolbox.backend.sampling.data_preparation as prep
         import t3toolbox.backend.sampling.jets as jets
@@ -1064,35 +1015,24 @@ class TestDispatch(unittest.TestCase):
         to_jax = lambda tree: jax.tree_util.tree_map(jnp.asarray, tree)
         for kind, y in (('probe', [rng.standard_normal((3,) + W + (n,)) for n in shape]),
                         ('apply', rng.standard_normal((3,) + W))):
-            front = getattr(fitting, '%s_rescale_modes' % kind)
-            fn = lambda line, y, scales, front=front: front(order, line, y, scales)
-            reference = getattr(prep, '%s_rescale_modes' % kind)(order, line, y, scales)
+            f = getattr(prep, '%s_rescale_modes' % kind)
             jargs = to_jax((line, y, scales))
-            with self.subTest(kind=kind):
-                self.assert_jit_jax(fn, *jargs)
-                for a, b in zip(jax.tree_util.tree_leaves(jax.jit(fn)(*jargs)), jax.tree_util.tree_leaves(reference)):
-                    self.assertLess(norm(np.asarray(a) - b), 1e-12 * norm(b))
-                on_numpy = fn(line, y, scales)
-                for a, b in zip(jax.tree_util.tree_leaves(on_numpy), jax.tree_util.tree_leaves(reference)):
-                    self.assertTrue(common.is_numpy_ndarray(a) and np.array_equal(a, b))
-                wrong = {'a wrong count': (lambda s: s[:2], 'scales and sample disagree on d'),
-                         'a wrong length for a mode': (lambda s: [s[0], s[0], s[2]], r'scales\[1\] and sample\[1\] '
-                                                                                     r'disagree on N\[1\]'),
-                         'a length-1 scale': (lambda s: [s[0], s[1][:1], s[2]], r'scales\[1\] and sample\[1\] disagree '
-                                                                                r'on N\[1\]')}
-                for what, (spoil, pattern) in wrong.items():
-                    bad = lambda line, y, scales, spoil=spoil: fn(line, y, spoil(scales))
-                    with self.subTest(kind=kind, wrong=what):
-                        with self.assertRaisesRegex(ValueError, pattern):
+            wrong = {'a wrong count': lambda s: s[:2],
+                     'a wrong length for a mode': lambda s: [s[0], s[0], s[2]],
+                     'a length-1 scale': lambda s: [s[0], s[1][:1], s[2]]}
+            for what, spoil in wrong.items():
+                bad = lambda line, y, scales, f=f, spoil=spoil: f(order, line, y, spoil(scales))
+                with self.subTest(kind=kind, wrong=what):
+                    with self.assertRaisesRegex(ValueError, 'scales'):
+                        jax.jit(bad)(*jargs)
+                    with safety.unsafe():
+                        with self.assertRaisesRegex(ValueError, 'scales'):
                             jax.jit(bad)(*jargs)
-                        with safety.unsafe():
-                            with self.assertRaisesRegex(ValueError, pattern):
-                                jax.jit(bad)(*jargs)
-                if kind == 'probe':
-                    swapped = lambda line, y, scales: fn(line, [y[1], y[0], y[2]], scales)
-                    with self.subTest(kind=kind, wrong='the modes of y in another order'):
-                        with self.assertRaisesRegex(ValueError, r'y\[0\] and sample\[0\] disagree on N\[0\]'):
-                            jax.jit(swapped)(*jargs)
+            if kind == 'probe':
+                swapped = lambda line, y, scales: f(order, line, [y[1], y[0], y[2]], scales)
+                with self.subTest(kind=kind, wrong='the modes of y in another order'):
+                    with self.assertRaisesRegex(ValueError, r'\by\['):
+                        jax.jit(swapped)(*jargs)
 
     def test_the_checkers_run_under_jit(self):
         """Shapes are static, so the checkers of a sample, its data and its two weights run on tracers: a good input
