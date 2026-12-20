@@ -642,4 +642,12 @@ defeats the purpose of what we are doing here"). Each case was argued from the m
   complicated rather than less." His use: many fits computed, their quality compared. The criterion found for a capability with no present
   user: if it is the same code path as something supported and its meaning is fixed by the mathematics, it stays (removing it means adding
   a guard); if it needs code of its own, it waits for a need. An acceptance is fine when the type states it, with its meaning.
+- **Case 5, the predicates (`*_weights_consistent`) and the checkers generally**: "Most of these are historical. Before the matcher, we left
+  correctness checking out of most of the backend functions, because it was too complicated and would bloat the codebase. But we wanted to
+  allow the user to do checks if they so desired. Hence these checker functions. Now with the matcher in place, these checking functions may
+  no longer be necessary. So my lean is D [remove], but cautiously. If there is a checker whose functionality is subsumed by the matcher
+  engine, we can remove it, and that is viewed as a win for the matcher arc. For cases where it is not totally clear (maybe the matcher does
+  most of the work but there is a small piece it cannot do), we have to look at it case by case. My lean in these cases is to remove the
+  checker and hoist the small remaining checks into the functions themselves. But this cannot be done as a blanket rule, judgement is needed
+  based on the circumstances." An inventory of the structural checkers is being made for him to judge from, one by one.
 
