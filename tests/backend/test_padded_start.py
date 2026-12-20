@@ -1,78 +1,49 @@
 # Authors: Nick Alger and Blake Christierson
 # Copyright: MIT License (2026)
 # https://github.com/NickAlger/T3Toolbox
-"""Tests for the padded start: its working-rank rule and its optimizer seam (the aligned-padded-frame plan's T19 and
-T14).
+"""Tests for the padded start: its working-rank rule and ``geometry.padded_start`` (the aligned-padded-frame plan's
+T19 and T14, as the padded start now stands: one function beside the geometry, called before ``newton_cg``).
 
 T19: ``ranks.oversampled_ranks``, the one home of the working-rank rule ("``+p`` on every Tucker rank and interior
 bond, structurally minimal, never below the input"), on integer sequences (Python-int tuples out) and on
 per-stack-element ``(d,)+C`` / ``(d+1,)+C`` rank arrays (each element its own sequence call).
 
-T14, the seam (both layers unless stated):
+T14 (both layers unless stated):
 
 - **(a)** ``require_frame_structure`` through ``local_model(base_point=)``: one rejection per family with every
   other byte identical (each ragged store's shapes; each uniform coordinate-mask family; each boundary entry;
-  ``shape``; a padded width); it accepts ``geom.base_point(x)`` and the aligned frame; a geometry without the member
+  ``shape``; a padded width); it accepts ``geom.base_point(x)`` and the padded start; a geometry without the member
   raises.
-- **(b)** ``newton_cg(padded_from=)`` is ``newton_cg(start_base_point=padded_start(...)[:2])``.
-- **(c)** The G-bit: without a new keyword the ``stats`` keys and history keys are unchanged; the new keys only with
-  the new keywords. (The before/after equality of a seeded run is recorded in the N7 handoff.)
-- **(d)** ``'cone'``: deterministic; independent of ``x0``'s values; ``cone_max_passes=0`` equals ``'zero'``;
-  ``padded_max_passes=0`` starts from the hint-free padded frame with no projection; zero passes with an unread
-  option raises (newton_cg, gradient_descent, padded_start, one option at a time; the seed allowed); the structural
-  errors (both keywords, a group's option without its group, ``cone_*`` with ``g0norm_newton``, corewise, a
-  geometry without the member, a vanishing explicit cone); ``'cone'`` with ``g0norm_newton`` runs no loop;
-  ``gradient_descent``'s cone.
-- **(e)** ``padded_start`` on ``probe_derivatives`` at d = 4: the uniform loop against the ragged one, pass by pass.
+- **(b)** ``padded_start`` gives a start of ``x0`` (``x_old`` zero-padded) that ``newton_cg(start_base_point=)`` takes;
+  its movements are floats, one per pass; its seconds a positive float; ``max_passes=0`` is the hint-free padded frame
+  (compacted on the uniform layer); from the zero tensor the aligned start sees more of the gradient than the hint-free
+  one (the reference a caller computes there); a stack is refused.
+- **(e)** ``padded_start`` on ``probe_derivatives`` at d = 4: the uniform loop against the ragged one.
 - **(f)** A shared problem, both layers: one pass against the dense oracle with the TIED tangent projection, from
   each layer's own old frame and start (they differ in span at a shared point: a basis choice at singular-value
   ties).
 - **(g1)** At a full-rank point and a gauge-rotated frame of it, the exact model passes the FD criterion and matches
   the default frame's quadratic; **(g2)** exact Newton from a padded start is finite and descends.
-- **(h)** A rank-0 and a partially-zero-rank ``padded_from`` through the members give the empty frame's start; a
-  stack mixing zero and nonzero old points raises.
+- **(h)** A rank-0 and a partially-zero-rank old point give the empty frame's start.
 
 (T14 (i), the uniform ``use_jit`` paths, is in ``tests/test_dispatch.py``, where x64 is on.) numpy-only.
 
-P16 part 1 (``TestThePaddedFrameCenters``): both members return the aligned frame's centers, the old point's zero-padded
-(zeros from the zero tensor): consistent with the frame to rounding (``fv_centers_consistency_residual`` and its uniform
-twin) with zero, one and the default passes; the probe ``z`` read through them equals ``dense_probe`` of ``x0``; the
-uniform helper ignores garbage in the old centers' padding; and zero-padding at the trailing slots instead (a mutant)
-would fail the residual.
-
-The Newton timing plan's T7 at the member level (``TestMemberTiming``): both members return four elements always (the
-frame, its centers -- P16 part 1 --, the movements and the seconds), the seconds ``None`` without ``timing``; with
-``timing=True`` the frame, centers and movements bitwise those of ``timing=False``, and one positive float per pass
-run, every kind of pass included; ``()`` when no pass runs; the start frame synchronized before pass 1, each
-pass ending synchronized, and nothing synchronized when off; the public loops and ``padded_start`` keep their
-signatures and return two; the uniform kernel refuses a clock under ``use_jit``. (Its jax and ``use_jit`` cases are in
-``tests/test_dispatch.py``.)
-
-The Newton timing plan's T7 through ``newton_cg`` and its T2/T3 with ``padded_from`` and ``'cone'``
-(``TestNewtonTimingAtTheSeam``): row 0 carries the alignment's and the cone's seconds per pass, one per movement and
-inside their phase; the records tile the run; timing changes no number; every call passes ``timing`` (``True`` only
-from a timed ``newton_cg``); a custom member that reads no seconds (``None`` there) runs timed, its passes ``None``, the
-run the stock member's; a member without ``timing`` meets Python's ``TypeError``; and one that returns anything but a
-tuple of four elements (2026.5.0's two, P16's three, five, a list of four) is refused in the optimizers' words, through
-``padded_start``, ``newton_cg(padded_from=)`` and the ``'cone'`` reference.
+P16 part 1 (``TestThePaddedFrameCenters``): ``padded_start`` returns the aligned frame's centers, the old point's
+zero-padded (zeros from the zero tensor): consistent with the frame to rounding (``fv_centers_consistency_residual`` and
+its uniform twin) with zero, one and the default passes; the probe ``z`` read through them equals ``dense_probe`` of
+``x0``; garbage in the uniform old point's padding does not reach them; the uniform helper ignores garbage in the old
+centers' padding and reads real slots anywhere.
 """
-import dataclasses as dc
-import functools
-import inspect
 import itertools
 import os
-import re
 import sys
 import unittest
-import unittest.mock
-import warnings
 
 import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
-import t3toolbox.backend.optimization.optimizers as bopt
 import t3toolbox.backend.optimization.geometry as bgeo
 import t3toolbox.backend.algebra.padded_frames as padded_frames
 import t3toolbox.backend.algebra.uniform_padded_frames as uniform_padded_frames
@@ -80,9 +51,7 @@ import t3toolbox.backend.algebra.fv_conversions as fvc
 import t3toolbox.backend.algebra.ufv_conversions as ufc
 import t3toolbox.backend.algebra.ranks as ranks
 import t3toolbox.backend.algebra.sharing as sharing_module
-import t3toolbox.backend.base.common as common
 import t3toolbox.backend.algebra.tv_operations as tvo
-import t3toolbox.backend.algebra.utv_operations as utvo
 import t3toolbox.backend.algebra.fv_operations as fvo
 import t3toolbox.backend.algebra.ufv_operations as ufvo
 import t3toolbox.backend.algebra.ufv_masking as umasking
@@ -90,12 +59,13 @@ import t3toolbox.backend.sampling.packing as packing
 import t3toolbox.backend.sampling.probing as probing
 import t3toolbox.backend.sampling.sampling_variables as sv
 import t3toolbox.backend.base.corewise as cw
+import t3toolbox.backend.optimization.uniform_fitting as uf
+from t3toolbox.backend.optimization.fitting import LeastSquaresOracle, LeastSquaresBatch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _padded_frame_oracles as oracles
 import _uniform_padded_frame_testing as testing
 import test_uniform_padded_frame as uniform_tests      # loop_case: both layers' loop level (a module: no re-collection)
-import test_optimizers as optimizer_tests              # check_timing, untimed (a module: no re-collection)
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))   # tests/
 import _derivative_data as dd       # derivative data from the merged methods (P13b)
@@ -284,24 +254,6 @@ def fit_case(layer, shape=SHAPE, old=OLD, target=TARGET, seed=0, kind='probe', s
     return Setup(*F.uniform(fit, ux0, sharing)), ut3.UniformTuckerTensorTrain.from_t3(x_old, N=ux0.N).data, x_old, x0
 
 
-def _project_fixed_hint(frame, centers, hint):
-    """A member's ``project`` for a fixed tensor ``hint``: its projection at the frame, which needs no point."""
-    return tvo.tv_project_t3_onto_tangent_space(frame, hint)
-
-
-def _uniform_project_fixed_hint(frame, centers, hint):
-    """The uniform twin of :func:`_project_fixed_hint`."""
-    return utvo.utv_project_ut3_onto_tangent_space(frame, hint)
-
-
-def _no_projection(message):
-    """``_alignment_projector`` patched to a projector that raises ``AssertionError(message)`` when called: no alignment
-    pass may project."""
-    def project(frame, centers, hint):
-        raise AssertionError(message)
-    return unittest.mock.patch.object(bopt, '_alignment_projector', lambda geom, oracle: project)
-
-
 def ragged_view(layer, frame):
     """A frame of either layer as a ragged frame (the uniform read-back)."""
     return frame if layer == 'ragged' else testing.ragged(tuple(np.asarray(a) for a in frame[:4]) + tuple(frame[4:]))
@@ -324,8 +276,8 @@ class TestFrameStructure(unittest.TestCase):
                 problem, x = setup.problem, setup.x0_cores
                 frame, centers = problem.geom.base_point(x)
                 problem.local_model(x, base_point=(frame, centers))
-                frame, centers, _ = problem.padded_start(x, old, max_passes=2)
-                problem.local_model(x, base_point=(frame, centers))
+                start, _, _ = problem.padded_start(old, *TARGET, max_passes=2)
+                problem.local_model(x, base_point=start)
 
     def test_ragged_rejections(self):
         setup, _, _, _ = fit_case('ragged')
@@ -372,127 +324,66 @@ class TestFrameStructure(unittest.TestCase):
             fit.local_model(x, base_point=bgeo.ManifoldGeometryOps().base_point(x))
 
 
-class TestNewtonKeywords(unittest.TestCase):
-    """(b), (c), (d)."""
+class TestPaddedStart(unittest.TestCase):
+    """(b)."""
 
-    def test_padded_from_is_the_padded_start(self):
+    def test_a_start_of_x0_for_newton(self):
+        """The start is x0 as a base point: its model's objective is x0's, and Newton takes it."""
         for layer in LAYERS:
             with self.subTest(layer=layer):
                 setup, old, _, _ = fit_case(layer)
-                x_a, a = setup.problem.newton_cg(setup.x0_cores, max_newton=4, padded_from=old)
-                frame, centers, movements = setup.problem.padded_start(setup.x0_cores, old)
-                x_b, b = setup.problem.newton_cg(setup.x0_cores, max_newton=4, start_base_point=(frame, centers))
-                # the same base point, the same centers
-                np.testing.assert_allclose(a['losses'], b['losses'], rtol=1e-12, atol=0.0)
-                self.assertEqual(len(a['losses']), len(b['losses']))
-                self.assertEqual((a['start_base_point'], b['start_base_point']), ('padded', 'given'))
-                self.assertEqual(len(a['start_movements']), int(np.sum(~np.isnan(np.asarray(movements, float)))))
-                self.assertNotIn('start_movements', b)
-
-    def test_the_stats_keys(self):
-        """The G-bit: the keys of stats and of the history rows without the new keywords; the new keys only with them."""
-        setup, old, _, _ = fit_case('ragged')
-        _, plain = setup.problem.newton_cg(setup.x0_cores, max_newton=3)
-        self.assertEqual(set(plain), {'losses', 'newton_steps', 'newton_accepted', 'stop_reason', 'history'})
-        keys = set(plain['history'][0])
-        _, padded = setup.problem.newton_cg(setup.x0_cores, max_newton=3, padded_from=old)
-        _, cone = setup.problem.newton_cg(setup.x0_cores, max_newton=3, g0_reference='cone')
-        self.assertEqual(set(padded) - set(plain), {'start_base_point', 'start_movements'})
-        self.assertEqual(set(cone) - set(plain), {'cone_movements'})
-        self.assertEqual(set(padded['history'][0]), keys)
-        self.assertEqual(cone['history'][0]['g0_reference'], 'cone')
-        _, gd = setup.problem.gradient_descent(setup.x0_cores, n_iter=2)
-        self.assertEqual(set(gd), {'losses', 'n_iter', 'line_search_failed'})
-
-    def test_the_cone(self):
-        """Deterministic; independent of x0's values (its structure only); cone_max_passes=0 is the misfit gradient
-        norm at the zero tensor's hint-free start (D-41: no longer 'zero', whose frame has coordinate TT cores);
-        gradient_descent's cone is newton_cg's."""
-        for layer in LAYERS:
-            with self.subTest(layer=layer):
-                setup, _, _, _ = fit_case(layer)
                 problem, x = setup.problem, setup.x0_cores
-                g0 = lambda x_, **kw: problem.newton_cg(x_, max_newton=1, **kw)[1]['history'][0]['g0norm']
-                cone = g0(x, g0_reference='cone')
-                self.assertEqual(cone, g0(x, g0_reference='cone'))
-                self.assertEqual(cone, g0(cw.corewise_scale(x, -2.0), g0_reference='cone'))
-                F0, C0, _ = problem.padded_start(x, None, max_passes=0)
-                g = bopt._alignment_projector(problem.geom, problem.oracle)(F0, C0, problem.batch)
-                hint_free = float(problem.geom.with_frame(F0).inner(g, g)) ** 0.5
-                self.assertLessEqual(abs(g0(x, g0_reference='cone', cone_max_passes=0) - hint_free), 1e-12 * hint_free)
-                self.assertGreater(cone, hint_free)                            # the aligned frame sees more gradient
-                _, gd = problem.gradient_descent(x, n_iter=1, g0_reference='cone')
-                _, nc = problem.newton_cg(x, max_newton=1, g0_reference='cone')
-                self.assertEqual(gd['cone_movements'], nc['cone_movements'])
+                start, movements, seconds = problem.padded_start(old, *TARGET)
+                lm = problem.local_model(x, base_point=start)
+                self.assertAlmostEqual(float(lm.f), float(problem.objective(x)), delta=1e-11 * float(lm.f))
+                _, stats = problem.newton_cg(x, max_newton=3, start_base_point=start)
+                self.assertLess(stats['losses'][-1], stats['losses'][0])
+                self.assertTrue(all(type(m) is float for m in movements) and 0 < len(movements) <= 10)
+                self.assertTrue(type(seconds) is float and seconds > 0.0)
 
-    def test_zero_padded_passes_start_from_the_hint_free_frame(self):
+    def test_zero_passes_is_the_hint_free_start(self):
         for layer in LAYERS:
             with self.subTest(layer=layer):
-                setup, old, x_old, x0 = fit_case(layer)
-                seen = []
-                with _no_projection('projected'):
-                    setup.problem.newton_cg(setup.x0_cores, max_newton=1, padded_from=old, padded_max_passes=0,
-                                   padded_seed=3, callback=lambda info: seen.append(info.lm.frame))
+                setup, old, _, _ = fit_case(layer)
+                (got, _), movements, _ = setup.problem.padded_start(old, *TARGET, max_passes=0, seed=3)
+                self.assertEqual(movements, ())
                 if layer == 'ragged':
                     want = padded_frames.fv_padded_frame(fvc.t3_orthogonal_representations(old)[0], *TARGET, seed=3)
                 else:
                     widths = tuple(m.shape[-1] for m in setup.problem.geom.coordinate_masks)
                     want = uniform_padded_frames.ufv_compact_frame(uniform_padded_frames.ufv_padded_frame(
                         ufc.ut3_orthogonal_representations(old)[0], *TARGET, seed=3)[0], widths)
-                got = seen[0]
                 for a, b in zip(got[:4], want[:4]):
                     for x_, y_ in (zip(a, b) if layer == 'ragged' else ((a, b),)):
                         self.assertLessEqual(float(np.max(np.abs(np.asarray(x_) - y_), initial=0.0)), 1e-14)
 
-    def test_zero_passes_with_an_unread_option(self):
-        setup, old, _, _ = fit_case('ragged')
-        problem, x = setup.problem, setup.x0_cores
-        for option, value in (('oversampling', 3), ('oversampled_passes', 1), ('tol', 0.1), ('alternate', False)):
-            with self.subTest(option=option):
-                with self.assertRaisesRegex(ValueError, 'max_passes=0'):
-                    problem.padded_start(x, old, max_passes=0, **{option: value})
-                with self.assertRaisesRegex(ValueError, 'padded_max_passes=0'):
-                    problem.newton_cg(x, padded_from=old, padded_max_passes=0, **{'padded_' + option: value})
-                with self.assertRaisesRegex(ValueError, 'cone_max_passes=0'):
-                    problem.newton_cg(x, g0_reference='cone', cone_max_passes=0, **{'cone_' + option: value})
-                with self.assertRaisesRegex(ValueError, 'cone_max_passes=0'):
-                    problem.gradient_descent(x, g0_reference='cone', cone_max_passes=0,
-                                          **{'cone_' + option: value})
-        problem.padded_start(x, old, max_passes=0, seed=4)              # the seed is read
-        problem.newton_cg(x, max_newton=1, padded_from=old, padded_max_passes=0, padded_seed=4)
-        problem.newton_cg(x, max_newton=1, g0_reference='cone', cone_max_passes=0, cone_seed=4)
+    def test_from_the_zero_tensor(self):
+        """From the zero tensor: zero centers, and the aligned frame sees more of the misfit gradient there than the
+        hint-free start (the reference ``‖Π g(0)‖`` a caller computes at it, as the cone reference was)."""
+        for layer in LAYERS:
+            with self.subTest(layer=layer):
+                setup, _, _, _ = fit_case(layer)
+                problem, x = setup.problem, setup.x0_cores
+                zero = t3.TuckerTensorTrain.zeros(SHAPE, (0,) * 4, (1, 0, 0, 0, 1))
+                zero = zero.data if layer == 'ragged' else ut3.UniformTuckerTensorTrain.from_t3(
+                    zero, N=x[0].shape[-1]).data
 
-    def test_structural_errors(self):
-        setup, old, _, _ = fit_case('ragged')
-        problem, x = setup.problem, setup.x0_cores
-        frame, centers = problem.geom.base_point(x)
-        cases = ((dict(start_base_point=(frame, centers), padded_from=old), 'not both'),
-                 (dict(padded_tol=0.1), 'without padded_from'),
-                 (dict(cone_tol=0.1), "cone reference is not computed"),
-                 (dict(g0_reference='zero', cone_seed=1), "cone reference is not computed"),
-                 (dict(g0_reference='cone', g0norm_newton=1.0, cone_tol=0.1), "cone reference is not computed"))
-        for kw, message in cases:
-            with self.subTest(**{k: repr(v)[:20] for k, v in kw.items()}), self.assertRaisesRegex(ValueError, message):
-                problem.newton_cg(x, max_newton=1, **kw)
-        with self.assertRaisesRegex(ValueError, "cone reference is not computed"):
-            problem.gradient_descent(x, n_iter=1, cone_tol=0.1)
-        corewise = Setup(problem.with_(geom=bgeo.CorewiseGeometryOps()), x)
-        for kw, message in ((dict(g0_reference='cone'), 'aligned_padded_frame member'),
-                            (dict(padded_from=old), 'aligned_padded_frame member'),
-                            (dict(start_base_point=(frame, centers)), 'require_frame_structure')):
-            with self.subTest(corewise=list(kw)), self.assertRaisesRegex(ValueError, message):
-                corewise.problem.newton_cg(corewise.x0_cores, max_newton=1, **kw)
-        zero_data = Setup(problem.with_(batch=dc.replace(problem.batch, y=[np.zeros_like(y) for y in problem.batch.y])), x)
-        with self.assertRaisesRegex(ValueError, 'the cone reference is 0'):
-            zero_data.problem.newton_cg(zero_data.x0_cores, max_newton=1, g0_reference='cone')
+                def gradient_norm(**kw):
+                    start, _, _ = problem.padded_start(zero, *TARGET, **kw)
+                    self.assertTrue(all(not np.any(c) for part in start[1] for c in (
+                        part if isinstance(part, tuple) else (part,))))
+                    lm = problem.local_model(cw.corewise_scale(x, 0.0), base_point=start)
+                    g = lm.riesz(lm.gradient)
+                    return float(problem.geom.inner(g, g)) ** 0.5
+                cone = gradient_norm()
+                self.assertEqual(cone, gradient_norm())                                      # deterministic
+                self.assertGreater(cone, gradient_norm(max_passes=0))
 
-    def test_cone_with_g0norm_newton_runs_no_loop(self):
+    def test_a_stack_is_refused(self):
         setup, _, _, _ = fit_case('ragged')
-        with _no_projection('the loop ran'):
-            _, stats = setup.problem.newton_cg(setup.x0_cores, max_newton=1, g0_reference='cone',
-                                      g0norm_newton=2.0)
-        self.assertEqual(stats['history'][0]['g0_reference'], 'override')
-        self.assertNotIn('cone_movements', stats)
+        x_old = t3.TuckerTensorTrain.randn(SHAPE, *OLD, stack_shape=(2,))
+        with self.assertRaisesRegex(ValueError, 'padded_start: x_old has a stack'):
+            setup.problem.padded_start(x_old.data, *TARGET)
 
 
 class TestSeamNumerics(unittest.TestCase):
@@ -507,10 +398,10 @@ class TestSeamNumerics(unittest.TestCase):
         for tol, bound in ((1e-10, 1e-9), (None, 0.2)):
             with self.subTest(tol=tol):
                 kw = {} if tol is None else {'tol': tol, 'max_passes': 300}
-                Fr, _, mr = rs.problem.padded_start(rs.x0_cores, rold, **kw)
-                Fu, _, mu = us.problem.padded_start(us.x0_cores, uold, **kw)
+                (Fr, _), mr, _ = rs.problem.padded_start(rold, *TARGET, **kw)
+                (Fu, _), mu, _ = us.problem.padded_start(uold, *TARGET, **kw)
                 if tol is not None:                                           # both stopped on tol, not the cap
-                    self.assertLess(max(len(mr), len(bopt._movement_record(mu))), 300)
+                    self.assertLess(max(len(mr), len(mu)), 300)
                 self.assertLessEqual(frame_distance(ragged_view('uniform', Fu), Fr), bound)
 
     def shared_one_pass(self, layer):
@@ -523,13 +414,13 @@ class TestSeamNumerics(unittest.TestCase):
         groups = sharing_module.validate_sharing(sharing, shape)
         stores = ranks.compute_orthogonal_representation_ranks(shape, *TARGET)
         setup, old, x_old, x0 = fit_case(layer, shape=shape, sharing=sharing, M=60)
-        F, _, movements = setup.problem.padded_start(setup.x0_cores, old, oversampling=0, max_passes=1)
+        (F, _), movements, _ = setup.problem.padded_start(old, *TARGET, oversampling=0, max_passes=1)
         if layer == 'ragged':
             old_frame = fvc.t3_orthogonal_representations(old)[0]
             start = padded_frames.fv_padded_frame(old_frame, *TARGET, sharing=sharing)
         else:
             old_frame = ragged_view(layer, ufc.ut3_orthogonal_representations(old)[0])
-            start = ragged_view(layer, setup.problem.padded_start(setup.x0_cores, old, max_passes=0)[0])
+            start = ragged_view(layer, setup.problem.padded_start(old, *TARGET, max_passes=0)[0][0])
         ragged_problem = fit_case('ragged', shape=shape, sharing=sharing, M=60)[0].problem   # the same fit
         residual = [a - b for a, b in zip(x0.probe(ragged_problem.batch.sample), ragged_problem.batch.y)]
         G = dense_probe_gradient(ragged_problem.batch.sample, residual)
@@ -538,7 +429,7 @@ class TestSeamNumerics(unittest.TestCase):
                                      dense_tied_project(start_dense, G, groups, x0.to_dense()), stores,
                                      ('D', 'U', 'L', 'R'), groups)
         self.assertLessEqual(max(oracles.distances(oracles.dense_frames(ragged_view(layer, F)), dense).values()), 1e-9)
-        self.assertLessEqual(abs(bopt._movement_record(movements)[0] - move), 1e-9)
+        self.assertLessEqual(abs(movements[0] - move), 1e-9)
 
     def test_shared_one_pass(self):
         """(f), both layers: the tied projection at a padded frame is the dense tied projection."""
@@ -574,347 +465,32 @@ class TestSeamNumerics(unittest.TestCase):
     def test_exact_newton_from_a_padded_start(self):
         """(g2): finite, and the objective decreases."""
         setup, old, _, _ = fit_case('ragged', kind='probe_derivatives')
-        frame, centers, _ = setup.problem.padded_start(setup.x0_cores, old)
-        _, stats = setup.problem.newton_cg(setup.x0_cores, max_newton=6, hessian='exact',
-                                           start_base_point=(frame, centers))
+        start, _, _ = setup.problem.padded_start(old, *TARGET)
+        _, stats = setup.problem.newton_cg(setup.x0_cores, max_newton=6, hessian='exact', start_base_point=start)
         self.assertTrue(all(np.isfinite(stats['losses'])))
         self.assertLess(stats['losses'][-1], stats['losses'][0])
 
     def test_zero_rank_old_points(self):
-        """(h): a rank-0 and a partially-zero-rank padded_from (Tucker (0,2,2), TT (1,0,2,1)) through the members:
-        the empty frame's start, equal to the zero tensor's; a stack mixing zero and nonzero old points raises."""
+        """(h): a rank-0 and a partially-zero-rank old point (Tucker (0,2,2), TT (1,0,2,1)): the empty frame's
+        start."""
         shape, target = (4, 5, 6), ((2, 2, 2), (1, 2, 2, 1))
-        np.random.seed(2)
-        project = lambda frame, hint: hint                                     # unused: zero passes
-        olds = {'rank 0': ((0, 0, 0), (1, 0, 0, 1)), 'partially zero': ((0, 2, 2), (1, 0, 2, 1))}
-        x0 = t3.TuckerTensorTrain.zeros(shape, *target)
-        ragged_geom = bgeo.ManifoldGeometryOps()
-        want = ragged_geom.aligned_padded_frame(x0.data, None, project, None, max_passes=0)[0]
-        ux0 = ut3.UniformTuckerTensorTrain.from_t3(x0)
-        ugeom = bgeo.UniformManifoldGeometryOps.from_point(ux0.data)
-        uwant = ugeom.aligned_padded_frame((ux0.data[0], ux0.data[1]), None, project, None, max_passes=0)[0]
-        for name, ranks_ in olds.items():
+        oracle = LeastSquaresOracle()
+        ww = [np.random.RandomState(2).randn(7, n) for n in shape]
+        batch = LeastSquaresBatch('probe', (), ww, [np.zeros((7, n)) for n in shape])
+        want = padded_frames.fv_padded_frame(padded_frames.fv_empty_frame(shape), *target)
+        uwant = uniform_padded_frames.ufv_compact_frame(uniform_padded_frames.ufv_padded_frame(
+            uniform_padded_frames.ufv_empty_frame(shape, 6), *target)[0], umasking.ufv_frame_widths(6, 2, 2))
+        ubatch = uf.pack_batch(batch, 6)
+        for name, ranks_ in {'rank 0': ((0, 0, 0), (1, 0, 0, 1)), 'partially zero': ((0, 2, 2), (1, 0, 2, 1))}.items():
             with self.subTest(old=name):
                 x_old = t3.TuckerTensorTrain.zeros(shape, *ranks_)
-                got = ragged_geom.aligned_padded_frame(x0.data, x_old.data, project, None, max_passes=0)[0]
+                (got, _), _, _ = bgeo.padded_start(oracle, batch, x_old.data, *target, max_passes=0)
                 for a, b in zip(got, want):
                     self.assertTrue(all(np.array_equal(x_, y_) for x_, y_ in zip(a, b)))
-                uold = (np.zeros((3, 2, 6)), np.zeros((3, 2, 2, 2)), shape,
-                        (np.arange(2) < np.array(ranks_[0])[:, None], np.arange(2) < np.array(ranks_[1])[:, None]))
-                ugot = ugeom.aligned_padded_frame((ux0.data[0], ux0.data[1]), uold, project, None, max_passes=0)[0]
+                ux_old = ut3.UniformTuckerTensorTrain.from_t3(x_old, N=6)
+                (ugot, _), _, _ = bgeo.padded_start(oracle, ubatch, ux_old.data, *target, max_passes=0)
                 for a, b in zip(ugot[:4], uwant[:4]):
                     self.assertLessEqual(float(np.max(np.abs(a - b), initial=0.0)), 1e-14)
-        mixed = (np.zeros((3, 2, 2, 6)), np.zeros((3, 2, 2, 2, 2)), shape,
-                 (np.stack([np.arange(2) < np.array(r[0])[:, None] for r in (olds['rank 0'], target)], axis=1),
-                  np.stack([np.arange(2) < np.array(r[1])[:, None] for r in (olds['rank 0'], target)], axis=1)))
-        ux0s = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.zeros(shape, *target, stack_shape=(2,)))
-        with self.assertRaisesRegex(ValueError, 'mixes structurally zero and nonzero'):      # x0 on the old stack
-            bgeo.UniformManifoldGeometryOps.from_point(ux0s.data).aligned_padded_frame(
-                (ux0s.data[0], ux0s.data[1]), mixed, project, None, max_passes=0)
-
-
-# ------------------------------------------------------------------------------------------------------------------
-# The Newton timing plan's T7, member level: the members' timing keyword
-# ------------------------------------------------------------------------------------------------------------------
-def aligned_by_member(layer, x_old='old', **kw):
-    """The member's return for fit_case's level, called as padded_start calls it (the misfit gradient at x0 as the
-    hint), plus ``kw``. ``x_old``: 'old' (the case's old point) or None (the zero tensor)."""
-    setup, old, _, _ = fit_case(layer)
-    problem, x = setup.problem, setup.x0_cores
-    return problem.geom.aligned_padded_frame(x, old if x_old == 'old' else None,
-                                             bopt._alignment_projector(problem.geom, problem.oracle), problem.batch,
-                                             **kw)
-
-
-def frame_arrays(layer, frame):
-    """A frame's arrays in order (ragged: every core; uniform: the supercores, then the host masks)."""
-    if layer == 'ragged':
-        return [c for cores in frame for c in cores]
-    return list(frame[:4]) + list(frame[5])
-
-
-def center_arrays(centers):
-    """The centers' arrays in order (ragged: every core of Vc then Hc; uniform: the two supercores)."""
-    return [np.asarray(a) for part in centers for a in (part if isinstance(part, (tuple, list)) else (part,))]
-
-
-def passes_run(layer, movements):
-    """The passes a member's movements record (ragged: one per pass; uniform: the non-NaN slots, C = ())."""
-    return len(movements) if layer == 'ragged' else int(np.sum(~np.isnan(np.asarray(movements))))
-
-
-class TestMemberTiming(unittest.TestCase):
-    """The Newton timing plan's T7, at the member level (numpy)."""
-
-    # every kind of pass: oversampled, truncating, pairs and the odd remainder's final ('D', 'L') (tol 0, cap 6:
-    # 2 + 1 + one pair + 1); simultaneous passes; the defaults (an early stop may end the pairs); the zero tensor
-    CASES = {'two-colour, final pass': ('old', dict(tol=0.0, max_passes=6)),
-             'simultaneous':           ('old', dict(alternate=False, tol=0.0, max_passes=4)),
-             'defaults':               ('old', {}),
-             'the zero tensor':        (None, dict(max_passes=5))}
-
-    def test_four_elements_off_and_on(self):
-        """A tuple of four elements always: (frame, centers, movements, seconds) (P16 part 1: the centers). Off (the
-        keyword absent, or False): the seconds None. On: the same frame, centers and movements bitwise, then one
-        positive float per pass run."""
-        for layer in LAYERS:
-            for name, (x_old, kw) in self.CASES.items():
-                with self.subTest(layer=layer, case=name):
-                    off = aligned_by_member(layer, x_old, **kw)
-                    off_explicit = aligned_by_member(layer, x_old, timing=False, **kw)
-                    on = aligned_by_member(layer, x_old, timing=True, **kw)
-                    self.assertTrue(all(type(out) is tuple for out in (off, off_explicit, on)))
-                    self.assertEqual((len(off), len(off_explicit), len(on)), (4, 4, 4))
-                    self.assertEqual((off[3], off_explicit[3]), (None, None))
-                    for got in (off_explicit, on):
-                        self.assertTrue(all(np.array_equal(a, b) for a, b in zip(frame_arrays(layer, got[0]),
-                                                                                 frame_arrays(layer, off[0]))))
-                        self.assertTrue(all(np.array_equal(a, b) for a, b in zip(center_arrays(got[1]),
-                                                                                 center_arrays(off[1]))))
-                        np.testing.assert_array_equal(np.asarray(got[2], dtype=float), np.asarray(off[2], dtype=float))
-                    seconds = on[3]
-                    self.assertIsInstance(seconds, tuple)
-                    self.assertEqual(len(seconds), passes_run(layer, off[2]))
-                    self.assertGreater(len(seconds), 0)
-                    self.assertTrue(all(isinstance(t, float) and t > 0.0 for t in seconds))
-
-    def test_no_pass(self):
-        """No pass runs -- zero passes (members) or nothing to complete (the loops' private twins, the old frame at
-        the target) -- so the seconds are ()."""
-        for layer in LAYERS:
-            with self.subTest(layer=layer, case='max_passes=0'):
-                self.assertEqual(aligned_by_member(layer, max_passes=0, timing=True)[3], ())
-        _, old, uold, _, _, widths = uniform_tests.loop_case(SHAPE, OLD, OLD)
-        with self.subTest(layer='ragged', case='nothing to complete'):
-            self.assertEqual(padded_frames._fv_aligned_padded_frame(old, *OLD, None, None, timing=True)[2], ())
-        with self.subTest(layer='uniform', case='nothing to complete'):
-            self.assertEqual(uniform_padded_frames._ufv_aligned_padded_frame(uold, *OLD, None, None, widths,
-                                                                             timing=True)[2], ())
-
-    def test_the_start_frame_is_synchronized_first(self):
-        """With timing=True the first synchronization is the start frame's (the padded start the loop builds), and
-        each pass then ends with one, on its own output (its frame and movement): passes + 1 in all, pass k's
-        synchronized movement pass k's (ragged: the object itself; uniform: record slot k's value, the record being a
-        ``where`` copy). With timing off, none."""
-        recorded = {'ragged': (padded_frames, 'fv_padded_frame'),
-                    'uniform': (uniform_padded_frames, 'ufv_padded_frame')}
-        for layer in LAYERS:
-            module, start_name = recorded[layer]
-            starts = []
-            real_start = getattr(module, start_name)
-
-            @functools.wraps(real_start)     # the real start reads its annotations through its own name, now this one
-            def start(*args, **kwargs):
-                starts.append(real_start(*args, **kwargs))
-                return starts[-1]
-            for timing in (True, False):
-                with self.subTest(layer=layer, timing=timing):
-                    starts.clear()
-                    with unittest.mock.patch.object(module, start_name, start), \
-                            unittest.mock.patch.object(module, 'tree_block_until_ready',
-                                                       wraps=common.tree_block_until_ready) as sync:
-                        out = aligned_by_member(layer, timing=timing, tol=0.0, max_passes=6)
-                    if not timing:
-                        sync.assert_not_called()
-                        continue
-                    self.assertEqual(len(starts), 1)
-                    trees = [c.args[0] for c in sync.call_args_list]
-                    self.assertEqual(len(trees), passes_run(layer, out[2]) + 1)
-                    if layer == 'ragged':
-                        self.assertIs(trees[0], starts[0])                              # the start frame itself
-                        self.assertTrue(all(t[1] is m for t, m in zip(trees[1:], out[2])))   # pass k's movement
-                    else:
-                        cores, _ = trees[0]                                             # (start cores, the record)
-                        self.assertTrue(all(a is b for a, b in zip(cores, starts[0][0][:4])))
-                        self.assertTrue(all(len(t) == 2 and len(t[0]) == 4 for t in trees[1:]))
-                        record = np.asarray(out[2])
-                        self.assertTrue(all(np.array_equal(np.asarray(t[1]), record[k])   # pass k's own movement
-                                            for k, t in enumerate(trees[1:])))
-
-    def test_public_loops_and_padded_start_are_unchanged(self):
-        """The public loops and padded_start keep their signatures (no timing keyword); the loops return two elements
-        and padded_start three, the frame with its centers (D2, P16)."""
-        for fn in (padded_frames.fv_aligned_padded_frame, uniform_padded_frames.ufv_aligned_padded_frame,
-                   bopt.padded_start):
-            self.assertNotIn('timing', inspect.signature(fn).parameters)
-        for layer in LAYERS:
-            with self.subTest(layer=layer):
-                setup, old, _, _ = fit_case(layer)
-                self.assertEqual(len(setup.problem.padded_start(setup.x0_cores, old, max_passes=3)), 3)
-        _, old, uold, hint, uhint, widths = uniform_tests.loop_case(SHAPE, OLD, TARGET)
-        self.assertEqual(len(padded_frames.fv_aligned_padded_frame(
-            old, *TARGET, hint.data, tvo.tv_project_t3_onto_tangent_space, max_passes=3)), 2)
-        self.assertEqual(len(uniform_padded_frames.ufv_aligned_padded_frame(
-            uold, *TARGET, uhint.data, utvo.utv_project_ut3_onto_tangent_space, widths, max_passes=3)), 2)
-
-    def test_the_kernel_refuses_a_clock_under_jit(self):
-        """A clock with use_jit=True would time the trace, not the passes: a ValueError, raised before anything runs
-        (so the placeholder arguments are never read)."""
-        with self.assertRaisesRegex(ValueError, 'eager only'):
-            uniform_padded_frames._ufv_aligned_loop_kernel(None, 0.05, None, None, None, True, clock=[])
-
-
-@dc.dataclass(frozen=True, eq=False)
-class _NoSecondsMember(bgeo.ManifoldGeometryOps):
-    """A custom geometry whose member takes ``timing`` and reads no seconds: ``None`` there, timed or not (the
-    protocol allows it)."""
-
-    def aligned_padded_frame(self, *args, timing=False, **kwargs):
-        frame, centers, movements, _ = super().aligned_padded_frame(*args, **kwargs)
-        return frame, centers, movements, None
-
-
-@dc.dataclass(frozen=True, eq=False)
-class _WithoutTimingMember(bgeo.ManifoldGeometryOps):
-    """A custom geometry written for 2026.4.0: its member has a fixed signature, without ``timing``."""
-
-    def aligned_padded_frame(self, x0, x_old, project, hint, oversampling=5, oversampled_passes=2, max_passes=10,
-                             tol=0.05, alternate=True, seed=bgeo.ZERO_FRAME_SEED, use_jit=False):
-        return super().aligned_padded_frame(x0, x_old, project, hint, oversampling, oversampled_passes, max_passes,
-                                            tol, alternate, seed, use_jit)[:3]
-
-
-def _member_returning(cut):
-    """A custom geometry, of the class ``MyGeometry``, whose member takes ``timing`` and returns ``cut`` of the stock
-    member's four elements."""
-    @dc.dataclass(frozen=True, eq=False)
-    class MyGeometry(bgeo.ManifoldGeometryOps):
-        def aligned_padded_frame(self, *args, **kwargs):
-            return cut(super().aligned_padded_frame(*args, **kwargs))
-    return MyGeometry()
-
-
-class TestNewtonTimingAtTheSeam(unittest.TestCase):
-    """The Newton timing plan's T7 through newton_cg, and T2/T3 with padded_from and 'cone' (numpy)."""
-
-    def test_row_zero_carries_the_passes(self):
-        """newton_cg(padded_from=, g0_reference='cone', timing=True), both layers: row 0's alignment_passes and
-        reference_passes have one positive float per movement and fit inside alignment and reference; stats['timing']
-        repeats them; the records tile the run; and the run is the untimed one, bitwise."""
-        for layer in LAYERS:
-            with self.subTest(layer=layer):
-                setup, old, _, _ = fit_case(layer)
-                kw = dict(max_newton=3, padded_from=old, g0_reference='cone', cone_tol=0.0, cone_max_passes=4)
-                seen = []
-                on = setup.problem.newton_cg(setup.x0_cores, timing=True, callback=seen.append, **kw)
-                stats, record = on[1], seen[0].timing
-                optimizer_tests.check_timing(self, stats, seen)
-                for passes, movements, phase in ((record.alignment_passes, stats['start_movements'], record.alignment),
-                                                 (record.reference_passes, stats['cone_movements'],
-                                                  record.seconds.reference)):
-                    self.assertIsInstance(passes, tuple)
-                    self.assertEqual(len(passes), len(movements))
-                    self.assertGreater(len(passes), 0)
-                    self.assertTrue(all(isinstance(t, float) and t > 0.0 for t in passes))
-                    self.assertLessEqual(sum(passes), phase)
-                self.assertEqual(len(record.reference_passes), 4)
-                self.assertEqual(stats['timing']['alignment_passes'], record.alignment_passes)
-                self.assertEqual(stats['timing']['reference_passes'], record.reference_passes)
-                self.assertEqual(optimizer_tests.untimed(on),
-                                 optimizer_tests.untimed(setup.problem.newton_cg(setup.x0_cores, **kw)))
-
-    def test_a_given_start_base_point_and_the_zero_reference(self):
-        """start_base_point (no alignment) and the 'zero' reference: no one-off but setup, no pass tuple."""
-        setup, old, _, _ = fit_case('ragged')
-        frame, centers, _ = setup.problem.padded_start(setup.x0_cores, old)
-        seen = []
-        x, stats = setup.problem.newton_cg(setup.x0_cores, max_newton=2, start_base_point=(frame, centers),
-                                           timing=True, callback=seen.append)
-        optimizer_tests.check_timing(self, stats, seen)
-        record = seen[0].timing
-        self.assertEqual((record.alignment, record.alignment_passes, record.reference_passes), (None, None, None))
-
-    def test_every_call_passes_timing(self):
-        """Every call of the member passes ``timing``: ``False`` from padded_start, gradient_descent's cone and an
-        untimed newton_cg; ``True`` from a timed newton_cg, to both its calls (padded_from, 'cone')."""
-        setup, old, _, _ = fit_case('ragged')
-        problem, x = setup.problem, setup.x0_cores
-        real = bgeo.ManifoldGeometryOps.aligned_padded_frame
-        calls = []
-        absent = 'not passed'
-
-        @functools.wraps(real)                       # the member parses: its annotations stay readable
-        def member(self, *args, timing=absent, **kwargs):
-            calls.append(timing)
-            return real(self, *args, **kwargs) if timing is absent else real(self, *args, timing=timing, **kwargs)
-        with unittest.mock.patch.object(bgeo.ManifoldGeometryOps, 'aligned_padded_frame', member):
-            for name, call in (('padded_start', lambda: problem.padded_start(x, old, max_passes=2)),
-                               ('gradient_descent', lambda: problem.gradient_descent(x, n_iter=1,
-                                                                                  g0_reference='cone')),
-                               ('newton_cg', lambda: problem.newton_cg(x, max_newton=1, padded_from=old,
-                                                                    g0_reference='cone')),
-                               ('newton_cg(timing=True)', lambda: problem.newton_cg(x, max_newton=1, timing=True,
-                                                                                 padded_from=old, g0_reference='cone'))):
-                with self.subTest(call=name):
-                    calls.clear()
-                    call()
-                    want = {'padded_start': [False], 'gradient_descent': [False], 'newton_cg': [False, False],
-                            'newton_cg(timing=True)': [True, True]}[name]
-                    self.assertEqual(calls, want)
-
-    def test_a_member_that_reads_no_seconds(self):
-        """A custom member that takes ``timing`` and returns ``None`` for the seconds: the timed run succeeds, reports
-        its passes ``None`` (the alignment is still timed whole), and equals the untimed run and the stock member's,
-        bitwise."""
-        setup, old, _, _ = fit_case('ragged')
-        kw = dict(max_newton=2, padded_from=old, g0_reference='cone')
-        stock = optimizer_tests.untimed(setup.problem.newton_cg(setup.x0_cores, **kw))
-        problem = setup.problem.with_(geom=_NoSecondsMember())
-        seen = []
-        on = problem.newton_cg(setup.x0_cores, timing=True, callback=seen.append, **kw)
-        optimizer_tests.check_timing(self, on[1], seen)
-        record = seen[0].timing
-        self.assertIsNone(record.alignment_passes)
-        self.assertIsNone(record.reference_passes)
-        self.assertGreater(record.alignment, 0.0)
-        self.assertEqual(optimizer_tests.untimed(on), optimizer_tests.untimed(problem.newton_cg(setup.x0_cores, **kw)))
-        self.assertEqual(optimizer_tests.untimed(on), stock)
-
-    def test_a_member_without_timing_meets_python_s_type_error(self):
-        """The optimizers pass ``timing`` always, so a member without it (2026.4.0's fixed signature) raises Python's
-        own ``TypeError`` at its first call, timed or not (the words are Python's: the type only)."""
-        setup, old, _, _ = fit_case('ragged')
-        problem, x = setup.problem.with_(geom=_WithoutTimingMember()), setup.x0_cores
-        for name, call in (('padded_start', lambda: problem.padded_start(x, old, max_passes=2)),
-                           ('newton_cg', lambda: problem.newton_cg(x, max_newton=1, padded_from=old)),
-                           ('newton_cg(timing=True)', lambda: problem.newton_cg(x, max_newton=1, padded_from=old,
-                                                                                timing=True)),
-                           ('gradient_descent', lambda: problem.gradient_descent(x, n_iter=1, g0_reference='cone'))):
-            with self.subTest(call=name):
-                with self.assertRaises(TypeError):
-                    call()
-
-    def test_the_member_s_return_is_checked(self):
-        """A member that takes ``timing`` and returns anything but a tuple of four elements -- 2026.5.0's two, P16's
-        three, five, or a list of four -- is refused where the optimizers call it, through ``padded_start``,
-        ``newton_cg(padded_from=)`` and the ``'cone'`` reference, in the optimizers' words naming the geometry's class
-        and the protocol (the whole message): a ``ValueError`` for a tuple of another length, a ``TypeError`` for
-        anything else. Returning the stock member's four, each call gives the stock member's result, bitwise."""
-        setup, old, _, _ = fit_case('ragged')
-        x = setup.x0_cores
-        protocol = ("; the Geometry protocol's member returns a tuple of four elements, (frame, centers, movements, "
-                    "seconds), seconds None unless timing=True (see t3toolbox.backend.optimization.optimizers.Geometry)")
-        calls = {'padded_start': lambda p: p.padded_start(x, old, max_passes=2),
-                 'newton_cg(padded_from=)': lambda p: optimizer_tests.untimed(p.newton_cg(x, max_newton=1,
-                                                                                          padded_from=old)),
-                 "g0_reference='cone'": lambda p: p.gradient_descent(x, n_iter=1, g0_reference='cone')[0]}
-        for label, cut, error, given in (('two elements (2026.5.0)', lambda out: (out[0], out[2]), ValueError,
-                                          'a tuple of 2 elements'),
-                                         ('three elements (P16)', lambda out: out[:3], ValueError,
-                                          'a tuple of 3 elements'),
-                                         ('five elements', lambda out: out + (None,), ValueError,
-                                          'a tuple of 5 elements'),
-                                         ('a list of four', list, TypeError, 'a list')):
-            problem = setup.problem.with_(geom=_member_returning(cut))
-            words = 'MyGeometry.aligned_padded_frame returned %s%s' % (given, protocol)
-            for name, call in calls.items():
-                with self.subTest(member=label, call=name):
-                    with self.assertRaisesRegex(error, '^' + re.escape(words) + '$'):
-                        call(problem)
-        four = setup.problem.with_(geom=_member_returning(lambda out: out))
-        for name, call in calls.items():
-            with self.subTest(member='four elements', call=name):
-                self.assertEqual(optimizer_tests.canonical(call(four)), optimizer_tests.canonical(call(setup.problem)))
 
 
 def dense_probe_gradient(ww, residual):
@@ -950,12 +526,8 @@ def dense_tied_project(dense, S, groups, X):
     return (Q @ (Q.T @ S.ravel())).reshape(S.shape)
 
 
-if __name__ == '__main__':
-    unittest.main()
-
-
 class TestThePaddedFrameCenters(unittest.TestCase):
-    """P16 part 1: the members return the aligned frame's centers, the old point's zero-padded (zeros from the zero
+    """P16 part 1: padded_start returns the aligned frame's centers, the old point's zero-padded (zeros from the zero
     tensor). Checked against the frame through the consistency residual (the tensor with each center in the frame's
     hole, against the base point), and against an independent dense construction: the probe ``z`` read through the
     centers equals ``dense_probe`` of ``x0``."""
@@ -969,17 +541,21 @@ class TestThePaddedFrameCenters(unittest.TestCase):
 
     def test_consistent_and_reproducing_x0(self):
         for layer in LAYERS:
-            setup, _, _, x0 = fit_case(layer)
+            setup, old, _, x0 = fit_case(layer)
             ww = [np.random.RandomState(5).randn(9, n) for n in SHAPE]
             want = probing.dense_probe(np.asarray(x0.to_dense()), ww)
+            zero = t3.TuckerTensorTrain.zeros(SHAPE, (0,) * 4, (1, 0, 0, 0, 1))
+            zero = zero.data if layer == 'ragged' else ut3.UniformTuckerTensorTrain.from_t3(
+                zero, N=setup.x0_cores[0].shape[-1]).data
             for name, kw in self.PASSES.items():
-                for x_old in ('old', None):
-                    with self.subTest(layer=layer, passes=name, old='the old point' if x_old else 'the zero tensor'):
-                        frame, centers, movements, seconds = aligned_by_member(layer, x_old, **kw)
-                        self.assertIsNone(seconds)                                  # untimed
+                for x_old in (old, None):
+                    with self.subTest(layer=layer, passes=name, old='the zero tensor' if x_old is None else 'x_old'):
+                        (frame, centers), _, _ = setup.problem.padded_start(zero if x_old is None else x_old, *TARGET,
+                                                                            **kw)
                         self.assertLess(float(self.residual(layer, frame, centers).max()), 1e-12)
-                        if x_old is None:                                   # the cone: zero centers, a zero point
-                            self.assertTrue(all(not np.any(a) for a in center_arrays(centers)))
+                        if x_old is None:                                   # zero centers: the zero tensor
+                            self.assertTrue(all(not np.any(a) for part in centers for a in (
+                                part if isinstance(part, tuple) else (part,))))
                             continue
                         sample = ww if layer == 'ragged' else packing.pack_vectors(ww, N=frame[0].shape[-1])
                         (z,) = sv.sampling_variables('probe', frame, sample, ('z',), centers=centers)
@@ -987,33 +563,19 @@ class TestThePaddedFrameCenters(unittest.TestCase):
                         self.assertLess(max(float(np.max(np.abs(a - b))) for a, b in zip(z, want)),
                                         1e-12 * max(float(np.max(np.abs(b))) for b in want))
 
-    def test_a_stack_and_garbage_in_the_old_point(self):
-        """C = (2,), both layers through the members with a fixed hint (one tensor projected at each frame); on the
-        uniform layer the old point carries garbage in its padding, which must not reach the centers."""
-        np.random.seed(17)
-        C = (2,)
-        x_old = t3.TuckerTensorTrain.randn(SHAPE, *OLD, stack_shape=C)
-        x0 = x_old.resize(SHAPE, *TARGET)
-        hint = t3.TuckerTensorTrain.randn(SHAPE, *TARGET, stack_shape=C)
-        geom = bgeo.ManifoldGeometryOps()
-        frame, centers, _, _ = geom.aligned_padded_frame(x0.data, x_old.data, _project_fixed_hint, hint.data,
-                                                         max_passes=3)
-        self.assertEqual(self.residual('ragged', frame, centers).shape, C)
-        self.assertLess(float(self.residual('ragged', frame, centers).max()), 1e-12)
-        ux0 = ut3.UniformTuckerTensorTrain.from_t3(x0, N=8)
-        ux_old = ut3.UniformTuckerTensorTrain.from_t3(x_old, N=8, n=4, r=4)
+    def test_garbage_in_the_old_point(self):
+        """On the uniform layer the old point carries garbage in its padding, which must not reach the centers."""
+        setup, _, x_old, _ = fit_case('uniform')
+        ux_old = ut3.UniformTuckerTensorTrain.from_t3(x_old, N=setup.x0_cores[0].shape[-1], n=4, r=4)
         ind = type(ux_old)(np.ones_like(ux_old.data[0]), np.ones_like(ux_old.data[1]), ux_old.shape,
                            ux_old.masks).apply_masks()
         dirty = (ux_old.data[0] + 1e3 * (1 - np.asarray(ind.data[0])), ux_old.data[1] - 1e3 * (1 - np.asarray(ind.data[1])),
                  ux_old.data[2], ux_old.data[3])
-        uhint = ut3.UniformTuckerTensorTrain.from_t3(hint, N=8)
-        ugeom = bgeo.UniformManifoldGeometryOps.from_point(ux0.data)
+        clean = setup.problem.padded_start(ux_old.data, *TARGET, max_passes=3)[0]
         for old in (ux_old.data, dirty):
-            uframe, ucenters, _, _ = ugeom.aligned_padded_frame((ux0.data[0], ux0.data[1]), old,
-                                                                _uniform_project_fixed_hint, uhint.data, max_passes=3)
-            residual = self.residual('uniform', uframe, ucenters)
-            self.assertEqual(residual.shape, C)
-            self.assertLess(float(residual.max()), 1e-12)
+            (frame, centers), _, _ = setup.problem.padded_start(old, *TARGET, max_passes=3)
+            self.assertLess(float(self.residual('uniform', frame, centers).max()), 1e-12)
+            self.assertTrue(all(np.array_equal(a, b) for a, b in zip(centers, clean[1])))
 
     def test_the_uniform_helper_ignores_garbage_in_the_old_centers(self):
         _, _, _, x0 = fit_case('uniform')
@@ -1055,3 +617,7 @@ class TestThePaddedFrameCenters(unittest.TestCase):
         got = uniform_padded_frames.ufv_padded_centers((V2, H2), masks2, frame)
         for a, b in zip(got, want):
             self.assertTrue(np.array_equal(a, b))
+
+
+if __name__ == '__main__':
+    unittest.main()

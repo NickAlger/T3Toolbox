@@ -688,13 +688,13 @@ is needed in between: the formula gives zero there by itself.
 `newton_cg(..., timing=True)` records where a run's time goes. Each history row's `wall_time` window is split into
 **phases**, with jax's compile wait beside each phase on a jax run, and the run's one-off costs are recorded beside
 them. It answers questions like: is CG the cost, or the model build? the retraction or the line search's extra trials?
-the alignment of a padded start? the compiler? It changes no number: `x` and every other `stats` field are bitwise
+the compiler? It changes no number: `x` and every other `stats` field are bitwise
 those of the untimed run, the `wall_time` clock readings aside. It is off by default, and the frontend and the backend
 take the same keyword.
 
-A worked example, one level of a rank continuation: a noisy probe-derivative fit at rank 2, zero-padded to rank 3
-and restarted from the aligned frame (`padded_from`, [`aligned_padded_frame.md`](aligned_padded_frame.md)) with the
-`'cone'` reference and the exact Hessian:
+A worked example, one level of a rank continuation: a noisy probe-derivative fit at rank 2, continued at rank 3 from
+its padded start (`padded_start`, [`aligned_padded_frame.md`](aligned_padded_frame.md), which reports its own seconds)
+with the exact Hessian:
 
 ```python
 >>> np.random.seed(0)
@@ -706,13 +706,13 @@ and restarted from the aligned frame (`padded_from`, [`aligned_padded_frame.md`]
 >>> pd_batch = LeastSquaresBatch('probe', (1,), affine_jet(*probes), y_taylor, block_weight=block_taylor)
 >>> x_old, _ = topt.newton_cg(t3m.MANIFOLD, oracle, pd_batch,
 ...                           t3.TuckerTensorTrain.randn((5, 5, 5), (2, 2, 2), (1, 2, 2, 1)), max_newton=5)
->>> x_new = x_old.resize((5, 5, 5), (3, 3, 3), (1, 3, 3, 1))              # the next level, zero-padded
->>> level = dict(max_newton=40, hessian='exact', cg_forcing_power=1.0, padded_from=x_old,
-...              g0_reference='cone')
+>>> start, _, _ = topt.padded_start(t3m.MANIFOLD, oracle, pd_batch, x_old, (3, 3, 3), (1, 3, 3, 1))
+>>> x_new = start.to_t3()                                       # the next level: x_old zero-padded
+>>> level = dict(max_newton=40, hessian='exact', cg_forcing_power=1.0, start_base_point=start)
 >>> _, st = topt.newton_cg(t3m.MANIFOLD, oracle, pd_batch, x_new, timing=True, **level)
 >>> T = st['timing']
 >>> list(T)
-['total', 'setup', 'alignment', 'alignment_passes', 'reference_passes', 'last_callback', 'phases', 'compile', 'cg_per_iteration', 'rows']
+['total', 'setup', 'last_callback', 'phases', 'compile', 'cg_per_iteration', 'rows']
 >>> rows = T['rows']                                           # one record per history row
 >>> len(rows) == len(st['history'])
 True
@@ -720,18 +720,18 @@ True
 True
 >>> all(row['window'] == h['wall_time'] for row, h in zip(rows, st['history']) if h['wall_time'] is not None)
 True
->>> abs(T['total'] - (T['setup'] + T['alignment'] + sum(row['window'] for row in rows) + T['last_callback'])) < 1e-6
+>>> abs(T['total'] - (T['setup'] + sum(row['window'] for row in rows) + T['last_callback'])) < 1e-6
 True
->>> T['compile'] is None, len(T['alignment_passes']) == len(st['start_movements'])     # numpy: no compiler to time
-(True, True)
+>>> T['compile'] is None                                       # numpy: no compiler to time
+True
 >>> _, plain = topt.newton_cg(t3m.MANIFOLD, oracle, pd_batch, x_new, **level)
 >>> 'timing' in plain, plain['losses'] == st['losses']        # the same run, untimed
 (False, True)
 
 ```
 
-The phases of one row tile its window (the second check above) and the windows, the setup, the alignment and the
-last callback tile the run (the fourth); the window is the same float as the row's `wall_time` (the third).
+The phases of one row tile its window (the second check above) and the windows, the setup and the last callback tile
+the run (the fourth); the window is the same float as the row's `wall_time` (the third).
 
 **The phases** (`backend.optimization.optimizers.PhaseSeconds`, in run order; `None` when the phase did not run on that row):
 
@@ -744,7 +744,7 @@ last callback tile the run (the fourth); the window is the same float as the row
 | `residual` | the residual `S(x) − y` | as `frame` |
 | `curvature` | the exact Hessian's curvature data (`geom.curvature_precompute`): with `hessian='exact'`, and with `'switch'` on every build, the Gauss-Newton phase's included (§4.14) | `hessian='gauss_newton'`; as `frame` |
 | `gradient` | the misfit transpose `𝒥ᵀ r` and its Riesz image (in every mode; exact and switch mode run them inside the build), the objective's parts, the gradient, `‖g‖`, the lift diagnostics | as `frame` |
-| `reference` | the reference `‖g0‖` (`g0_reference`): one sweep and transpose for `'zero'`, the alignment loop for `'cone'` | every row but row 0 |
+| `reference` | the reference `‖g0‖` (`g0_reference`): one sweep and transpose for `'zero'` | every row but row 0 |
 | `cg` | the CG solve (under `use_jit`, one compiled call) | the converged row |
 | `forms` | the step's scalars: the first trust radius, the slope, the descent fallback, `pᵀHp`, `‖p‖` | the converged row |
 | `trial_retraction` | every trial's retraction (the line search may try several; the trust region tries one) | the converged row |
@@ -754,21 +754,19 @@ last callback tile the run (the fourth); the window is the same float as the row
 
 A row's record (`NewtonInfo.timing`, a `NewtonTiming`; `stats['timing']['rows']` holds them as dicts) adds `window`,
 `compile_seconds` (the same phases, jax's compile wait), `trials` (the retractions tried) and `accepted_retraction`
-(the accepted trial's share of `trial_retraction`, `None` on a rejection). Row 0 also carries the run's **one-offs**,
+(the accepted trial's share of `trial_retraction`, `None` on a rejection). Row 0 also carries the run's **one-off**,
 which no window contains: `setup` (from the call to the loop: validation, the jax conversion, the start frame's
-bookkeeping) and `alignment` (`padded_from`'s padded start) with their compile waits, and the seconds per pass of the
-alignment and of the `'cone'` reference's loop (`alignment_passes`, `reference_passes`; breakdowns of `alignment` and
-of row 0's `reference`).
+bookkeeping) with its compile wait.
 
 **`stats['timing']`** is a plain dict:
 
 | key | what |
 |---|---|
-| `total` | the call's entry to the loop's exit: `setup + (alignment or 0) + Σ window + last_callback` |
-| `setup`, `alignment`, `alignment_passes`, `reference_passes` | the one-offs, as row 0 carries them (`alignment` `None` without `padded_from`) |
+| `total` | the call's entry to the loop's exit: `setup + Σ window + last_callback` |
+| `setup` | the one-off, as row 0 carries it |
 | `last_callback` | the last row's callback, which is in no window |
 | `phases` | each phase summed over the rows |
-| `compile` | the same for the compile wait, with `setup`, `alignment` and `last_callback`; `None` when not measured |
+| `compile` | the same for the compile wait, with `setup` and `last_callback`; `None` when not measured |
 | `cg_per_iteration` | CG's seconds less its compile wait, per CG iteration |
 | `rows` | every row's record, as a dict |
 
@@ -777,54 +775,51 @@ of row 0's `reference`).
 (numpy; timings vary run to run, so this block is not checked):
 
 ```
-iter  0 | obj 2.547e+05  ‖g‖ 1.26e+04 (2.2e-01·g₀) | CG 1/200 tol 2.8e+03 resid 4.9e+03 ∂ | TR Δ 3.46e+01 ✓ ‖Δx‖/‖x‖ 2.6e-01 | Δf -2.19e+05 ρ 1.00 | 0.17s | κ -1.2e-03 σ 0.0e+00 ε 1.3e-04
-  time  model 3.9e-03 [frame 7.9e-05 sweep 1.1e-03 comp 4.8e-06 resid 1.0e-03 curv 1.7e-03] | grad 2.8e-03 | ref 1.2e-01 ×9 | cg 2.1e-02 (2.1e-02/it) | forms 1.6e-02 | trials 1.9e-03 ×1 [retr 7.9e-04 obj 1.1e-03] | rest 1.9e-04 | setup 1.9e-04 | align 5.8e-02 ×5
+iter  0 | obj 2.547e+05  ‖g‖ 1.26e+04 (3.1e-01·g₀) | CG 1/200 tol 3.9e+03 resid 4.9e+03 ∂ | TR Δ 3.46e+01 ✓ ‖Δx‖/‖x‖ 2.6e-01 | Δf -2.19e+05 ρ 1.00 | 0.20s | κ -1.2e-03 σ 0.0e+00 ε 1.3e-04
+  time  model 1.6e-02 [frame 2.6e-04 oracle 1.1e-02 comp 4.2e-05 curv 5.7e-03] | grad 6.1e-04 | ref 2.3e-02 | cg 8.3e-02 (8.3e-02/it) | forms 6.6e-02 | trials 6.6e-03 ×1 [retr 3.1e-03 obj 3.5e-03] | rest 2.4e-04 | setup 1.8e-04
   rel err  rows=mode  cols=order
            ord0     ord1
     m0  3.7e-01  1.9e-01
     m1  2.7e-01  2.8e-01
     m2  2.8e-01  2.6e-01
-iter  1 | obj 3.617e+04  ‖g‖ 4.79e+03 (8.5e-02·g₀) | CG 3/200 tol 4.1e+02 resid 2.3e+02 ✓ | TR Δ 6.92e+01 ✓ ‖Δx‖/‖x‖ 1.2e-01 | Δf -3.57e+04 ρ 1.01 | 0.07s | κ +3.6e-03 σ 1.3e+01 ε 1.4e-04
-  time  model 3.6e-03 [frame 4.9e-04 sweep 9.9e-04 comp 3.3e-06 resid 1.0e-03 curv 1.1e-03] | grad 2.8e-03 | cg 4.5e-02 (1.5e-02/it) | forms 1.2e-02 | trials 1.9e-03 ×1 [retr 7.9e-04 obj 1.2e-03] | cb 2.9e-04 | rest 1.8e-04
+iter  1 | obj 3.617e+04  ‖g‖ 4.79e+03 (1.2e-01·g₀) | CG 3/200 tol 5.5e+02 resid 2.3e+02 ✓ | TR Δ 6.92e+01 ✓ ‖Δx‖/‖x‖ 1.2e-01 | Δf -3.57e+04 ρ 1.01 | 0.20s | κ +3.6e-03 σ 1.3e+01 ε 1.4e-04
+  time  model 1.3e-02 [frame 1.1e-03 oracle 1.0e-02 comp 3.9e-05 curv 1.8e-03] | grad 4.2e-04 | cg 1.4e-01 (4.6e-02/it) | forms 3.9e-02 | trials 4.7e-03 ×1 [retr 1.3e-03 obj 3.4e-03] | cb 1.6e-03 | rest 2.0e-04
   rel err  rows=mode  cols=order
            ord0     ord1
     m0  1.1e-01  8.9e-02
     m1  1.2e-01  1.1e-01
     m2  1.1e-01  8.3e-02
 …
-iter  5 | obj 6.024e-02  ‖g‖ 2.65e-08 (4.7e-13·g₀) | converged (‖g‖ ≤ gtol·‖g₀‖, g₀ = cone (aligned zero tensor))
-  time  model 3.6e-03 [frame 4.7e-04 sweep 9.5e-04 comp 2.9e-06 resid 1.0e-03 curv 1.1e-03] | grad 2.8e-03 | cb 2.6e-04 | rest 1.9e-05
+iter  5 | obj 6.024e-02  ‖g‖ 2.64e-08 (6.4e-13·g₀) | converged (‖g‖ ≤ gtol·‖g₀‖, g₀ = zero tensor)
+  time  model 1.2e-02 [frame 8.7e-04 oracle 9.4e-03 comp 3.4e-05 curv 1.7e-03] | grad 4.2e-04 | cb 8.5e-04 | rest 2.2e-05
   rel err  rows=mode  cols=order
            ord0     ord1
     m0  1.6e-04  9.5e-05
     m1  1.9e-04  1.2e-04
     m2  1.8e-04  1.0e-04
-  timing  6 rows, Σ window 7.0e-01 s (the last row's callback is not in it)
+  timing  6 rows, Σ window 1.9e+00 s (the last row's callback is not in it)
                        seconds  % window  compile  mean/row
-    previous_callback  1.6e-03       0.2        —   3.2e-04
-    frame              2.6e-03       0.4        —   4.3e-04
-    sweep              5.9e-03       0.8        —   9.8e-04
-    companion          2.1e-05       0.0        —   3.4e-06
-    residual           6.1e-03       0.9        —   1.0e-03
-    curvature          7.4e-03       1.1        —   1.2e-03
-    gradient           1.7e-02       2.4        —   2.8e-03
-    reference          1.2e-01      17.4        —   1.2e-01
-    cg                 4.7e-01      66.3        —   9.3e-02
-    forms              6.4e-02       9.1        —   1.3e-02
-    trial_retraction   3.9e-03       0.6        —   7.8e-04
-    trial_objective    5.5e-03       0.8        —   1.1e-03
-    remainder          8.8e-04       0.1        —   1.5e-04
-    setup              1.9e-04         —        —         —
-    alignment          5.8e-02         —        —         —
-    alignment 5 passes, reference 9 passes, cg 1.5e-02 s per CG iteration
+    previous_callback  5.4e-03       0.3        —   1.1e-03
+    frame              5.1e-03       0.3        —   8.5e-04
+    oracle             6.0e-02       3.2        —   1.0e-02
+    companion          2.3e-04       0.0        —   3.9e-05
+    curvature          1.4e-02       0.8        —   2.4e-03
+    gradient           2.7e-03       0.1        —   4.5e-04
+    reference          2.3e-02       1.2        —   2.3e-02
+    cg                 1.5e+00      80.7        —   3.0e-01
+    forms              2.3e-01      12.1        —   4.6e-02
+    trial_retraction   8.2e-03       0.4        —   1.6e-03
+    trial_objective    1.7e-02       0.9        —   3.3e-03
+    remainder          1.0e-03       0.1        —   1.7e-04
+    setup              1.8e-04         —        —         —
+    cg 4.9e-02 s per CG iteration
 ```
 
-`model` is the build with its parts in brackets, `grad` the gradient phase, `ref` the reference with the cone loop's
-pass count, `cg` its seconds and its seconds per CG iteration, `trials` the retractions and objectives with the trial
-count (on a backtracked row, `accepted` is the accepted trial's retraction), `track` the switch's tracking product
-(§4.14), `cb` the previous row's callback, `rest` the remainder; row 0 adds `setup` and `align` with its pass count,
-and a jax run a `compile` cell (the phases that compiled, or `0`). In this run CG took two thirds of the rows' time
-and row 0's `'cone'` reference a sixth.
+`model` is the build with its parts in brackets, `grad` the gradient phase, `ref` the reference, `cg` its seconds and
+its seconds per CG iteration, `trials` the retractions and objectives with the trial count (on a backtracked row,
+`accepted` is the accepted trial's retraction), `track` the switch's tracking product (§4.14), `cb` the previous row's
+callback, `rest` the remainder; row 0 adds `setup`, and a jax run a `compile` cell (the phases that compiled, or `0`).
+In this run CG took four fifths of the rows' time.
 
 **What it costs.** Every phase ends by waiting for its results (`common.tree_block_until_ready`), because jax
 dispatches asynchronously: without the wait, a phase's work would be charged to whichever later phase first needed
@@ -836,41 +831,27 @@ numpy 2.4, jax 0.10.2 in x64):
 
 | case | layer | numpy | jax, `use_jit` | jax, eager |
 |---|---|---|---|---|
-| the example above (d = 3; 6 rows, 31 CG iterations) | ragged | 0.77 → 0.74 (−3.9 %) | 3.49 → 3.55 (+1.7 %) | 13.98 → 13.82 (−1.1 %) |
-| | uniform | 0.86 → 0.86 (−0.1 %) | 0.82 → 0.81 (−0.8 %) | 3.21 → 3.24 (+1.1 %) |
 | d = 6: shape `(8,)*6`, 200 probes, order 1, rank 3, the default Gauss-Newton from a random start (10 rows, 27 CG iterations) | ragged | 0.81 → 0.81 (+0.2 %) | 3.96 → 3.97 (+0.3 %) | 9.64 → 9.68 (+0.4 %) |
 | | uniform | 1.02 → 1.02 (+0.1 %) | 0.95 → 0.91 (−3.6 %) | 1.27 → 1.28 (+1.0 %) |
 
 Every difference is within the run-to-run spread (single runs of one numpy call varied by up to 15 %): on this CPU,
-timing costs nothing measurable. The waits themselves cost 0.1 % of a numpy run (71 waits of 10–13 µs in the
-example), and on a CPU, jax's dispatch of these small operations overlaps little with the host's work, so there is
+timing costs nothing measurable. The waits themselves cost about 0.1 % of a numpy run (waits of 10–13 µs), and on a
+CPU, jax's dispatch of these small operations overlaps little with the host's work, so there is
 little to lose.
 
-On a GPU (an A100-SXM4-80GB, jax 0.10.2 in x64, the same protocol) the two cases above and one level of a downstream
-fit (dof 12,352) measured −1.4 % to +3.1 %, jit and eager, each within its run-to-run spread (up to 10 %): the waits
-cost nothing measurable there either. The small cases are dispatch-bound on the GPU and run slower than on the laptop
-(the example, uniform `use_jit`: 1.62 s against 0.82 s), with CG at 1–4 ms per iteration and the eager phases around
-it dominating the split, while on the downstream level CG takes 66 % of the rows' time. Cold runs compile a little
-longer than on the laptop (the example under `use_jit`: 43 s ragged and uniform, against 31 and 36 s).
+On a GPU (an A100-SXM4-80GB, jax 0.10.2 in x64, the same protocol) the case above and one level of a downstream fit
+(dof 12,352) measured within −1.4 % to +3.1 %, jit and eager, each within its run-to-run spread (up to 10 %): the
+waits cost nothing measurable there either. Small cases are dispatch-bound on the GPU and run slower than on the
+laptop, with CG at 1–4 ms per iteration and the eager phases around it dominating the split, while on the downstream
+level CG takes 66 % of the rows' time.
 
 **Jit or eager, as the compile column shows it.** On a cold run (empty program caches) the compile wait is most of the
-run, and where it sits tells jit from eager. The example above on jax (x64), `use_jit=True`, cold and then again at
-the same structure (rows 0 and 1 of the cold run, row 0 of the second):
+run, and where it sits tells jit from eager.
 
-```
-  time  model 2.3e+00 [frame 2.1e-04 sweep 2.2e-02 comp 1.1e-05 resid 2.0e-02 curv 2.3e+00] | grad 6.0e-01 | ref 5.6e+00 ×9 | cg 3.1e+00 (8.4e-02/it) | forms 1.3e+00 | trials 2.8e+00 ×1 [retr 2.7e+00 obj 3.0e-02] | rest 5.5e-01 | setup 1.2e-01 | align 1.7e+01 ×5 | compile curv 2.1e+00 grad 5.1e-01 ref 4.4e+00 cg 3.0e+00 forms 9.4e-01 retr 2.6e+00 rest 5.2e-01 align 1.6e+01
-  time  model 1.1e+00 [frame 1.0e+00 sweep 2.1e-02 comp 7.3e-06 resid 2.0e-02 curv 1.3e-02] | grad 6.5e-02 | cg 2.8e-03 (9.2e-04/it) | forms 2.4e-01 | trials 2.9e-02 ×1 [retr 9.8e-03 obj 1.9e-02] | cb 1.0e-01 | rest 1.6e-03 | compile cb 9.9e-02 frame 9.6e-01
-
-  time  model 5.0e-02 [frame 1.3e-04 sweep 1.8e-02 comp 5.6e-06 resid 1.9e-02 curv 1.3e-02] | grad 6.3e-02 | ref 8.7e-01 ×9 | cg 1.8e-03 (1.8e-03/it) | forms 2.9e-01 | trials 3.3e-02 ×1 [retr 1.0e-02 obj 2.2e-02] | rest 1.8e-03 | setup 1.1e-03 | align 4.5e-01 ×5 | compile 0
-```
-
-- **`use_jit=True`**: CG is one program, compiled on its first call, so row 0's `cg` carries it (3.0 s here) and a
-  second run at the same structure compiles nothing (`compile 0` on every row). The phases around CG stay eager and
-  compile their operations the first time they run: mostly on row 0, but also later (above, row 1's first
-  `geom.base_point`, since row 0 started from the aligned frame, and the display's first error table in `cb`). The ragged
-  alignment is a host loop around jitted steps, so its passes are timed (`×5`) and its compile is in `alignment`;
-  the uniform alignment is one whole-loop program, compiled inside `alignment` (9.0 s of 9.4 s in the example) with
-  `alignment_passes` `None`, and so is the `'cone'` loop inside row 0's `reference`.
+- **`use_jit=True`**: CG is one program, compiled on its first call, so row 0's `cg` carries it and a second run at
+  the same structure compiles nothing (`compile 0` on every row). The phases around CG stay eager and compile their
+  operations the first time they run: mostly on row 0, but also later (row 1's first `geom.base_point` when row 0
+  started from a given frame, and the display's first error table in `cb`).
 - **Eager jax** compiles every operation of a new structure on first use, spread over the phases that run them; a
   rerun at the same structure compiles nothing, but every operation is dispatched one by one.
 
@@ -879,20 +860,14 @@ when it is not among them), and the same call again at the same structure:
 
 | case | layer | backend | cold run | compile | the four largest compile cells; `cg` | rerun |
 |---|---|---|---|---|---|---|
-| the example | ragged | `use_jit` | 36 | 31 | `alignment` 15.8, `reference` 4.5, `cg` 2.9, `trial_retraction` 2.6 | 3.5 |
-| | uniform | `use_jit` | 39 | 36 | `alignment` 9.0, `reference` 8.0, `trial_retraction` 5.9, `frame` 4.2; `cg` 1.6 | 0.82 |
-| | ragged | eager | 71 | 54 | `alignment` 32.7, `reference` 13.2, `trial_retraction` 2.2, `curvature` 2.1; `cg` 1.7 | 14.0 |
-| | uniform | eager | 80 | 73 | `alignment` 34.9, `reference` 28.0, `curvature` 3.3, `trial_retraction` 2.1; `cg` 1.9 | 3.2 |
 | d = 6 | ragged | `use_jit` | 17 | 12 | `gradient` 3.8, `trial_retraction` 2.7, `cg` 2.1, `sweep` 1.4 | 4.0 |
 | | uniform | `use_jit` | 17 | 15 | `trial_retraction` 5.4, `frame` 5.4, `gradient` 1.4, `reference` 1.1; `cg` 0.8 | 0.95 |
 | | ragged | eager | 21 | 11 | `gradient` 3.7, `trial_retraction` 2.7, `frame` 1.4, `sweep` 1.4; `cg` 1.0 | 9.6 |
 | | uniform | eager | 18 | 16 | `frame` 5.5, `trial_retraction` 5.5, `gradient` 1.4, `reference` 1.2; `cg` 1.1 | 1.3 |
 
-The warm split is what the timing is for. In the ragged example, `use_jit` brought CG to 0.9 ms per iteration
-(numpy: 15 ms; eager jax: 300 ms), yet the run took 3.5 s against numpy's 0.74 s: the eager phases around CG cost
-more on jax than on numpy at this size, the exact `pᵀHp` in `forms` (42 % of the rows' time), the `'cone'` loop
-(28 %) and `gradient` (12 %). See also [Jit or eager](aligned_padded_frame.md#jit-or-eager) for the alignment's
-compiles and memory.
+The warm split is what the timing is for: at small sizes the eager phases around a jitted CG can cost more on jax than
+on numpy. A padded start's alignment is outside the run and reports its own seconds; see
+[Jit or eager](aligned_padded_frame.md#jit-or-eager) for its compiles and memory.
 
 **Caveats.**
 
@@ -906,11 +881,7 @@ compiles and memory.
   finishes inside `cg` (tiny), and so does any jax work a callback starts without waiting.
 - A `Problem` subclass that overrides `local_model` is called as without timing; its whole build is reported in
   `frame`, and `sweep` through `curvature` are `None`.
-- A geometry's `aligned_padded_frame` takes `timing` and returns four elements, the seconds per pass last; a custom
-  member that cannot read them returns `None` there, and `alignment_passes` and `reference_passes` are then `None`
-  (the alignment is still timed whole). Under the uniform whole-loop jit they are `None` too
-  ([`aligned_padded_frame.md`](aligned_padded_frame.md#jit-or-eager)).
-- The frontend's own setup (building the problem, reducing `x0` and `padded_from` to minimal ranks, building the
+- The frontend's own setup (building the problem, reducing `x0` to minimal ranks, building the
   display) runs before the backend's clock starts: `stats['timing']` describes the backend call, the same for a
   raw-`.data` user.
 
@@ -1126,7 +1097,7 @@ jax x64, `use_jit`, an A100 GPU). Ladder totals, apply-equivalents in Gauss-Newt
 
 The switch fired on every level after 5–8 Gauss-Newton steps, its tracking took 3 % of its time, and at the rank level
 the validation error selected its errors were no worse than Gauss-Newton's. Restarted from the aligned frame
-(`padded_from`) it fired everywhere too, but took 303 Newton steps to the exact Hessian's 231; on a 20 × 1000 ladder
+(`padded_start`) it fired everywhere too, but took 303 Newton steps to the exact Hessian's 231; on a 20 × 1000 ladder
 of 11 levels the two were even, at both starts.
 
 **When to use it, and when not.**
@@ -1184,8 +1155,12 @@ repo, maintainer-local):
   |---|---|
   | `None` (default) | the geometry's own: `'zero'` on `MANIFOLD` and its shared wrappers, `'warm_start'` on the corewise geometries |
   | `'zero'` | the gradient norm at the **zero tensor of `x0`'s ranks** (one extra sweep and transpose per run) |
-  | `'warm_start'` | the initial gradient norm `‖g(x0)‖` — the 2026.2.0 default; with a start base point (`start_base_point` / `padded_from`), `‖g‖` at its frame |
-  | `'cone'` | the gradient norm at the zero tensor of `x0`'s ranks on the frame **aligned with the data gradient there** (options `cone_*`), like-for-like with the gradient norms the stop compares; use it with a looser `gtol_rel` (about `1e-4`). Manifold geometries only; [`aligned_padded_frame.md`](aligned_padded_frame.md) |
+  | `'warm_start'` | the initial gradient norm `‖g(x0)‖` — the 2026.2.0 default; with a start base point (`start_base_point`), `‖g‖` at its frame |
+
+  A third reference, the **cone reference**, is the gradient norm at the zero tensor of `x0`'s ranks on the frame
+  **aligned with the data gradient there**, like-for-like with the gradient norms the stop compares; use it with a
+  looser `gtol_rel` (about `1e-4`). It is computed before the run, from `padded_start` at the zero tensor, and passed
+  as `g0norm_newton` ([`aligned_padded_frame.md`](aligned_padded_frame.md#continuing-a-fit-at-higher-ranks)).
 
   *Why the zero tensor.* After a warm start — a zero-padded `resize` in rank continuation — the initial
   gradient is already small (the guess is near the solution), so a warm-start reference over-tightens
@@ -1212,11 +1187,10 @@ repo, maintainer-local):
   - **It is nested across rank-continuation levels.** A mode's factor at rank `r` is the leading block of
     its factor at rank `r + 1`, and is unchanged when another mode's rank grows.
 
-  *The start frame after a rank increase.* `newton_cg(..., padded_from=x_old)` starts from the frame of `x0`
-  (`x_old` zero-padded) whose new directions are aligned with the misfit gradient, and `start_base_point=P` starts from
-  a base point you built; `cone_max_passes=0` / `padded_max_passes=0` use the hint-free padded frame instead. The
-  `'cone'` reference with zero passes is measured at a different frame from `'zero'`'s, so the two differ. See
-  [`aligned_padded_frame.md`](aligned_padded_frame.md).
+  *The start frame after a rank increase.* `padded_start` builds `x0` (`x_old` zero-padded) as a base point whose
+  new directions are aligned with the misfit gradient, and `newton_cg(..., start_base_point=start)` starts there;
+  `max_passes=0` gives the hint-free padded frame instead. The cone reference with zero passes is measured at a
+  different frame from `'zero'`'s, so the two differ. See [`aligned_padded_frame.md`](aligned_padded_frame.md).
 
   A **vanishing** zero reference (e.g. all-zero data) is never replaced silently: by default it falls
   back to the warm start with a `RuntimeWarning`, and an explicit `'zero'` raises. Every history row

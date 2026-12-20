@@ -7,6 +7,27 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Changed — breaking
 
+- **The padded start is one function, called before `newton_cg`.** A fit continued at higher ranks is two calls:
+  `start, movements, seconds = optimizers.padded_start(geometry, oracle, batch, x_old, tucker_ranks, tt_ranks)`, then
+  `newton_cg(..., start.to_t3(), start_base_point=start)` (uniform: `start.to_ut3()`). `padded_start` takes the old
+  point and the target ranks, aligns with the misfit gradient and returns the start as a base point, the movement of
+  each pass and the seconds of the whole call; its backend form is `backend.optimization.geometry.padded_start(oracle,
+  batch, x_old, tucker_ranks, tt_ranks, sharing=...)`. Removed: `newton_cg`'s `padded_from` and its six `padded_*`
+  options; `g0_reference='cone'` and its six `cone_*` options on `newton_cg` and `gradient_descent` (the cone
+  reference is the gradient norm at `padded_start` from the zero tensor, passed as `g0norm_newton`;
+  `docs/aligned_padded_frame.md` has the recipe); the geometry members `aligned_padded_frame` and `with_frame`;
+  `backend.optimization.optimizers.padded_start`; the stats keys `start_base_point`, `start_movements` and
+  `cone_movements`; and `newton_cg(timing=True)`'s `alignment`, `alignment_compile`, `alignment_passes` and
+  `reference_passes` (the per-pass seconds are gone; `padded_start` reports its total).
+- **The aligned padded frame's loops take no stack, and their frontend twins take a frame.** `fv_aligned_padded_frame`
+  and `ufv_aligned_padded_frame` stop on a tolerance, so each element of a stack would need its own number of passes:
+  they refuse a stack (align the elements one at a time), and their movements are one per pass run (floats on the
+  ragged layer, a `(passes,)` array on the uniform one, where it was a NaN-padded `(max_passes,)+C` record). The
+  frontend `tangent_vectors.fv_aligned_padded_frame` and `uniform_tangent_vectors.ufv_aligned_padded_frame` have the
+  backend's signature with frontend objects: the old frame (`T3Frame`, `UT3Frame`) in, the aligned frame out, and
+  `project(frame, hint)` a tangent at a frontend frame (`MANIFOLD.project_ambient` for a T3 or a dense hint; the
+  default projection by the hint's class is gone); the uniform twin takes `level_widths`. The single pass and the
+  hint-free start keep their stack.
 - **An array is given as an array.** A nested list or tuple of numbers is refused, with a `TypeError` naming the
   argument, wherever one array is due: a member of an entries index (`x.entries([[3, 0], [1, 2], [2, 1]])`, a
   `LeastSquaresBatch` index, `pack_index`, `check_index`, `index_to_one_hot`, the engine), the drawn indices of
@@ -14,8 +35,8 @@ All notable changes to T3Toolbox are documented here. The format follows
   `pad_safe_svd`, `damped_pseudo_inverse`, `filtered_reciprocal`, `pinned_completion`, `pinned_leading_columns`
   and `pad_safe_pinned_completion`. A member of an index may still be a Python integer (one entry), and the
   index itself a tuple or a list. The masks of a uniform frame given to the sampling engine are numpy boolean
-  arrays, as everywhere else (float 0/1 masks are refused). `aligned_padded_frame` takes the old point on the stack
-  of `x0`, and the corewise `curvature_precompute` a gradient (it no longer takes `None`).
+  arrays, as everywhere else (float 0/1 masks are refused). The corewise `curvature_precompute` takes a gradient (it
+  no longer takes `None`).
 
 - **`packing.form_of` returns `'uniform'` for one array**, where it returned `'packed'`: the word of the parser
   (`s['form']`) and of the uniform layer. Messages that name a per-mode object's form say "uniform" too

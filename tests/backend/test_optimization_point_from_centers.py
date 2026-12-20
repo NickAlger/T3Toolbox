@@ -8,8 +8,8 @@ A frame's last left core ``L[d-1]`` and first right core ``R[0]`` appear in no s
 centers, must give the same numbers as the clean geometry: the local model's value, gradient, Gauss-Newton and exact
 Hessian products, the retraction, the regularizer's terms, and a few iterations of ``newton_cg`` (Gauss-Newton and
 exact) and of ``gradient_descent``. Both layers, shared and unshared, probe and apply data, ``d = 2, 4``, with ``|x|``
-far from 1. The padded starts (``padded_from``, hint-free and aligned) and the cone reference likewise, with the junk
-in the old point's frame too.
+far from 1. The padded starts (``padded_start``, hint-free and aligned) and Newton from them likewise, with the junk in
+the old point's frame too.
 """
 import dataclasses as dc
 import os
@@ -179,36 +179,33 @@ def _padded_problem(labels, kind, layer):
     return ufit, junk, start, old, dense
 
 
-def _junk_old_frames():
-    '''The uniform member orthogonalizes the old point itself (its masks are not the geometry's), not through
-    ``base_point``: junk its frames there too.'''
-    real = ufv_conversions.ut3_orthogonal_representations
+def _junk_old_frames(layer):
+    '''``padded_start`` orthogonalizes the old point itself, not through ``base_point``: junk its frames there too.'''
+    module, name, junk = ((bgeo, 't3_orthogonal_representations', _junk_ragged) if layer == 'ragged' else
+                          (ufv_conversions, 'ut3_orthogonal_representations', _junk_uniform))
+    real = getattr(module, name)
 
     @functools.wraps(real)   # the function reads its annotations through its own name, now this function's
     def junky(*args, **kwargs):
         frame, coordinates = real(*args, **kwargs)
-        return _junk_uniform(frame, 3), coordinates
-    return unittest.mock.patch.object(ufv_conversions, 'ut3_orthogonal_representations', junky)
+        return junk(frame, 3), coordinates
+    return unittest.mock.patch.object(module, name, junky)
 
 
 class TestJunkInThePaddedStarts(unittest.TestCase):
 
-    def test_padded_from_and_the_cone_reference(self):
+    def test_padded_start_and_newton_from_it(self):
         for layer in ('ragged', 'uniform'):
             for labels in (None, (0, 1, 0, 1)):
                 for kind in ('probe', 'apply'):
                     clean, junk, x0, old, dense = _padded_problem(labels, kind, layer)
-                    runs = {'padded, hint-free': dict(padded_from=old, padded_max_passes=0),
-                            'padded, aligned': dict(padded_from=old, padded_max_passes=3),
-                            'cone reference': dict(g0_reference='cone', cone_max_passes=3)}
-                    for name, kw in runs.items():
+                    for name, passes in (('hint-free', 0), ('aligned', 3)):
                         with self.subTest(layer=layer, shared=labels is not None, kind=kind, run=name):
-                            x_c, stats_c = clean.newton_cg(x0, max_newton=2, **kw)
-                            if layer == 'uniform':
-                                with _junk_old_frames():
-                                    x_j, stats_j = junk.newton_cg(x0, max_newton=2, **kw)
-                            else:
-                                x_j, stats_j = junk.newton_cg(x0, max_newton=2, **kw)
+                            start_c, _, _ = clean.padded_start(old, *TARGET, max_passes=passes)
+                            with _junk_old_frames(layer):
+                                start_j, _, _ = junk.padded_start(old, *TARGET, max_passes=passes)
+                            x_c, stats_c = clean.newton_cg(x0, max_newton=2, start_base_point=start_c)
+                            x_j, stats_j = junk.newton_cg(x0, max_newton=2, start_base_point=start_j)
                             self.assertTrue(np.array_equal(dense(x_c), dense(x_j)), name)
                             self.assertEqual(stats_c['losses'], stats_j['losses'])
 

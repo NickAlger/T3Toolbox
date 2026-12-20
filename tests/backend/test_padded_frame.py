@@ -40,8 +40,8 @@ T4 and T6, the loop ``fv_aligned_padded_frame``:
   ``tol``, the same pass count. The schedule itself, recorded call by call: no oversampled phase when working =
   target; the cap counting the truncating pass; ``max_passes`` = 0, 1 and 2; target stores = old stores; the PAIR
   stop rule on prescribed movements (the stop tested only after a ``(('D', 'L'), ('U', 'R'))`` pair, never on the
-  truncating pass nor across two pairs; an odd remainder running one final ('D', 'L') only when not stopped; the stack
-  maximum; the cap). Movements are a tuple of ``C`` arrays. ``use_jit=True`` without jax warns once and runs eagerly on
+  truncating pass nor across two pairs; an odd remainder running one final ('D', 'L') only when not stopped; the cap).
+  The loop refuses a stack, and its movements are floats. ``use_jit=True`` without jax warns once and runs eagerly on
   numpy (the optimizers' jax-absent policy). Eager = jit and T13 (a), the compile count, need jax with x64 and live in
   ``tests/test_dispatch.py`` (``TestAlignedLoopJit``).
 - **T4.** Two-colour is transport of the other stores, against the dense loop (in T6's two-colour rows); the cycle
@@ -926,19 +926,16 @@ class TestLoopAgainstDense(StepAsserts):
                 self.assertLess(len(movements), passes)                           # it did stop early
                 self.assertLessEqual(max(abs(float(a) - b) for a, b in zip(movements, moves)), 1e-9)
 
-    def test_stacked(self):
-        """A stack C = (2,): movements are a tuple of C arrays, and each element is the per-element loop."""
+    def test_a_stack_is_refused(self):
+        """The loop stops on a tolerance, so it takes no stack (each element would need its own pass count); the
+        movements of an unstacked loop are floats."""
         shape, old_ranks, target = (4, 5, 4), ((2, 2, 2), (1, 2, 2, 1)), ((3, 4, 3), (1, 3, 3, 1))
-        old, _, X_old, _, S = step_case(shape, old_ranks, target, stack_shape=(2,))
+        old, _, _, _, S = step_case(shape, old_ranks, target, stack_shape=(2,))
         project = lambda frame, Y: tvo.tv_project_dense_onto_tangent_space(frame, Y)
-        F, movements = padded_frames.fv_aligned_padded_frame(old, *target, S, project, max_passes=6, tol=0.0)
-        self.assertEqual(len(movements), 6)
-        self.assertTrue(all(isinstance(m, np.ndarray) and m.shape == (2,) for m in movements))
-        for e in range(2):
-            F_e, movements_e = padded_frames.fv_aligned_padded_frame(element(old, e), *target, S[e], project,
-                                                                     max_passes=6, tol=0.0)
-            self.assertLessEqual(worst(element(F, e), F_e), 1e-12)
-            self.assertLessEqual(max(abs(float(a[e]) - float(b)) for a, b in zip(movements, movements_e)), 1e-12)
+        with self.assertRaisesRegex(ValueError, 'fv_aligned_padded_frame: old_frame(.|\\n)*one at a time'):
+            padded_frames.fv_aligned_padded_frame(old, *target, S, project)
+        _, movements = padded_frames.fv_aligned_padded_frame(element(old, 0), *target, S[0], project, max_passes=3)
+        self.assertTrue(all(type(m) is float for m in movements))
 
 
 class TestLoopSchedule(unittest.TestCase):
@@ -1040,13 +1037,11 @@ class TestLoopSchedule(unittest.TestCase):
             self.assertTrue(all(np.array_equal(g, w) for g, w in zip(got, want)))
 
     def stop_after(self, prescribed, **kw):
-        """The number of passes the loop runs when the step returns the prescribed movements in turn: on a stack of two
-        frames (a number is both elements' movement, a pair one each), as a step's movement has the frame's stack."""
+        """The number of passes the loop runs when the step returns the prescribed movements in turn."""
         moves = iter(prescribed)
-        old = tuple(tuple(np.broadcast_to(c, (2,) + c.shape) for c in cores) for cores in self.old)
-        fake = lambda frame, coordinates, *args, **kws: (frame, np.broadcast_to(np.asarray(next(moves), float), (2,)))
+        fake = lambda frame, coordinates, *args, **kws: (frame, np.asarray(next(moves), float))
         with unittest.mock.patch.object(padded_frames, 'tv_align_padded_frame', side_effect=fake):
-            _, movements = padded_frames.fv_aligned_padded_frame(old, *self.target, None, lambda F, h: None, **kw)
+            _, movements = padded_frames.fv_aligned_padded_frame(self.old, *self.target, None, lambda F, h: None, **kw)
         return len(movements)
 
     def test_the_stop_rule(self):
@@ -1054,13 +1049,12 @@ class TestLoopSchedule(unittest.TestCase):
         after the truncating one come in (('D', 'L'), ('U', 'R')) pairs (3-4, 5-6, 7-8) and the stop is tested after
         each pair, both movements below tol; never on the truncating pass, never across two pairs; the odd slot left by
         the cap (pass 9) runs one final ('D', 'L') only when not stopped. Simultaneous: the first pass from the
-        truncating one on below tol. Oversampled passes never stop. The stack maximum decides; the cap stops."""
+        truncating one on below tol. Oversampled passes never stop. The cap stops."""
         lo, hi = 0.01, 0.9
         self.assertEqual(self.stop_after([hi, hi, hi, lo, lo, hi]), 5)                   # the first pair
         self.assertEqual(self.stop_after([hi, hi, lo, lo, hi, lo, lo, hi]), 7)           # not the truncating pass
         self.assertEqual(self.stop_after([hi, hi, hi, hi, lo, lo, hi, hi, hi, hi]), 10)  # not across pairs (4-5)
         self.assertEqual(self.stop_after([lo, lo, lo, lo, lo, hi]), 5)                   # not during oversampling
-        self.assertEqual(self.stop_after([hi, hi, hi, [lo, hi], lo, lo, lo, hi]), 7)     # the max over the stack
         self.assertEqual(self.stop_after([hi] * 9 + [lo]), 10)                           # the cap: 3 pairs, a final ('D', 'L')
         self.assertEqual(self.stop_after([hi] * 9, max_passes=9), 9)                     # an even cap: no final ('D', 'L')
         self.assertEqual(self.stop_after([hi, hi, hi, lo, lo, hi], max_passes=6), 5)     # stopped: no final ('D', 'L')
@@ -1068,13 +1062,11 @@ class TestLoopSchedule(unittest.TestCase):
         self.assertEqual(self.stop_after([hi] * 3, max_passes=3), 3)
         self.assertEqual(self.stop_after([hi, lo, lo, hi], alternate=False), 3)          # simultaneous
         self.assertEqual(self.stop_after([lo, lo, hi, lo, hi], alternate=False), 4)
-        self.assertEqual(self.stop_after([hi, hi, [lo, hi], lo, hi], alternate=False), 4)
         nan = np.nan                                                                     # a NaN never stops,
         self.assertEqual(self.stop_after([hi, hi, nan, lo, hi], alternate=False), 4)     #   in either place
         self.assertEqual(self.stop_after([hi, hi, hi, nan, lo, hi], alternate=False), 5)
         self.assertEqual(self.stop_after([hi, hi, hi, nan, lo, lo, lo, hi]), 7)          #   of a pair
         self.assertEqual(self.stop_after([hi, hi, hi, lo, nan, lo, lo, hi]), 7)
-        self.assertEqual(self.stop_after([hi, hi, hi, [lo, nan], lo, lo, lo, hi]), 7)    #   or of a stack
 
     def test_the_stopping_pass_types(self):
         """Recorded: a stop after the first pair leaves (oversampled x2, truncating, ('D', 'L'), ('U', 'R')) and no

@@ -11,6 +11,10 @@ beside the frame: the frame alone does not determine the point. The frontend twi
 :py:class:`t3toolbox.manifold.ManifoldGeometry` and ``CorewiseGeometry``, which serve both layers;
 these are the check-free versions a raw-``.data`` user calls directly.
 
+The module also holds :py:func:`padded_start`, the start of a fit continued at higher ranks: the aligned padded frame
+with the misfit gradient as its hint, through these geometries' Riesz maps. It lives here, beside them, because the
+optimizers' module imports no T3 algebra.
+
 **Parameters are fields, not closures.** Each geometry is a frozen dataclass whose fields *are* its
 defining data -- the mode ``shape``, the rank ``masks`` it is fixed at, and the sharing ``groups``. This
 matters for more than tidiness: a geometry rides as jax ``aux_data``, so its ``__hash__``/``__eq__`` are
@@ -51,6 +55,8 @@ own masks -- shared (``groups``) included, through the uniform tied lift
 (:py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_tied_lift_factors`).
 """
 import dataclasses as dc
+import functools as ft
+import time
 from typing import Annotated, Any, Callable, Optional, Sequence, Tuple
 
 import numpy as np
@@ -92,6 +98,7 @@ __all__ = [
     'canonical_groups',
     't3_left_orthogonal_norm_sq',
     't3_alias_tied_tucker_factors',
+    'padded_start',
 ]
 
 
@@ -224,34 +231,6 @@ def _manifold_curvature_data(
 # --------------------------------------------------------------------------------------------------
 # Ragged geometries
 # --------------------------------------------------------------------------------------------------
-def _sharing_labels(
-        groups:  Tuple[Tuple[int, ...], ...],   # a canonical sharing partition; () = unshared
-        d:       int,
-) -> Optional[Tuple[int, ...]]:                 # d group labels, or None when unshared
-    """The partition as the per-mode labels the frame loops take."""
-    if not groups:
-        return None
-    labels = list(range(d))
-    for k, group in enumerate(groups):
-        for i in group:
-            labels[i] = d + k
-    return tuple(labels)
-
-
-def _structurally_zero(
-        tucker_counts:  Annotated[NDArray, Spec(tags='HOST int', len='d',   elm_shape='C')],
-        tt_counts:      Annotated[NDArray, Spec(tags='HOST int', len='d+1', elm_shape='C')],
-        who:            str,
-) -> bool:  # every element is zero (raises when the stack mixes zero and nonzero elements)
-    """A point is structurally zero when any Tucker rank or any interior TT rank is 0 (per stack element)."""
-    match_types(_structurally_zero, locals(), who=who)
-    zero = np.any(np.asarray(tucker_counts) == 0, axis=0) | np.any(np.asarray(tt_counts)[1:-1] == 0, axis=0)
-    if np.any(zero) and not np.all(zero):
-        raise ValueError('%s: a stack mixes structurally zero and nonzero old points; align the elements '
-                         'separately' % who)
-    return bool(np.all(zero))
-
-
 _FRAME_NOTE = {'frame': 'The corewise frame is the point: pass geom.base_point(x)[0]; the point of a manifold frame '
                          'with its centers is point_cores(frame, centers).'}      # a frame of another form
 _FRAME_DATA_NOTE = {'frame_data': _FRAME_NOTE['frame']}                                 # the same, uniform
@@ -283,22 +262,6 @@ def _require_aux(
         raise ValueError('%s: a shared geometry needs its companion here: pass aux=geom.precompute(frame, centers)'
                          % who)
     return aux
-
-
-@dc.dataclass(frozen=True, eq=False)   # eq=False + ValueHashedFields: equal fields, one jit cache key
-class _AtPaddedCenters(ValueHashedFields):
-    """``project`` in the form the alignment loops call, ``loop_project(frame, (hint, *old))``. Every frame of
-    a loop is a padded frame of the old point, whose centers there are the old centers padded; the old centers ride
-    in the loop's hint (``old``: the arguments of ``padded_centers`` before the frame, the old centers and, on the
-    uniform layout, their masks), and each pass's ``project(frame, centers, hint)`` receives its frame's centers. A
-    frozen object compared by its two fields, so that the uniform whole-loop jit, which takes it as a static, sees the
-    same key for the same ``project``."""
-    project:         Callable   # project(frame, centers, hint) -> coordinates: the member's argument
-    padded_centers:  Callable   # padded_frames.fv_padded_centers or uniform_padded_frames.ufv_padded_centers
-
-    def __call__(self, frame, hint_and_old):
-        hint, *old = hint_and_old
-        return self.project(frame, self.padded_centers(*old, frame), hint)
 
 
 @dc.dataclass(frozen=True, eq=False)   # eq=False + ValueHashedFields: value hash/eq, see the module docstring
@@ -570,89 +533,6 @@ class ManifoldGeometryOps(ValueHashedFields):
         match_types(ManifoldGeometryOps.zero_base_point, locals())
         frame0 = fv_operations.fv_zero_point_frame(frame, self.groups)
         return frame0, padded_frames.fv_padded_centers(None, frame0)
-
-    # ---- the padded start (the optimizers' start_base_point / padded_from / 'cone') ------------------------
-    def with_frame(
-            self,
-            frame: Tuple[
-                Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
-                Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
-                Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
-                Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
-            ],  # a frame of this layer at any structure
-    ) -> 'ManifoldGeometryOps':  # this geometry: the ragged geometry holds no rank structure
-        """The geometry at ``frame``'s structure."""
-        match_types(ManifoldGeometryOps.with_frame, locals())
-        return self
-
-    def aligned_padded_frame(
-            self,
-            x0: Tuple[
-                Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
-                Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
-            ],  # the point at the target ranks
-            x_old: Optional[Tuple[
-                Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n_old[i], N[i])')],
-                Annotated[
-                    Sequence[NDArray], Spec(name='tt_cores', len='d', elm_shape='C+(r_old[i], n_old[i], r_old[i+1])')
-                ],
-            ]],  # the old point at minimal ranks (rank 0 allowed); None = the zero tensor
-            project:  Callable,   # project(frame, centers, hint) -> coordinates
-            hint:     Any,        # opaque
-
-            oversampling:        int   = ALIGN_OVERSAMPLING,
-            oversampled_passes:  int   = ALIGN_OVERSAMPLED_PASSES,
-            max_passes:          int   = ALIGN_MAX_PASSES,
-            tol:                 float = ALIGN_TOL,
-            alternate:           bool  = ALIGN_ALTERNATE,
-            seed:                int   = ZERO_FRAME_SEED,
-            use_jit:             bool  = False,             # passed to the loop
-            timing:              bool  = False,             # True: the fourth element is the seconds per pass
-    ) -> Tuple[
-        Tuple[
-            Annotated[Tuple[NDArray, ...], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
-            Annotated[Tuple[NDArray, ...], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
-            Annotated[Tuple[NDArray, ...], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
-            Annotated[Tuple[NDArray, ...], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
-        ],  # the aligned frame of x0
-        Tuple[
-            Annotated[Tuple[NDArray, ...], Spec(name='Vc', len='d', elm_shape='C+(nU[i], N[i])')],
-            Annotated[Tuple[NDArray, ...], Spec(name='Hc', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
-        ],  # the old point's, zero-padded (zeros from the zero tensor)
-        Annotated[Tuple[NDArray, ...], Spec(len='passes', elm_shape='C')],   # the movement of each pass
-        Optional[Tuple[float, ...]],                                         # the seconds per pass; None unless timing
-    ]:
-        """The aligned padded frame of ``x0`` from ``x_old``
-        (:py:func:`~t3toolbox.backend.algebra.padded_frames.fv_aligned_padded_frame`), with its centers, as
-        :py:meth:`base_point` returns them: the old point's centers zero-padded on every rank axis
-        (:py:func:`~t3toolbox.backend.algebra.padded_frames.fv_padded_centers`). Every frame of the alignment keeps the
-        old frame bitwise in its leading slots and ``x0`` has zero coordinates on the new slots, so these are centers
-        of each pass's frame and of the aligned frame; from the zero tensor they are zeros. Each pass calls
-        ``project(frame, centers, hint)`` with its frame's centers.
-
-        Four elements always: the fourth is ``None`` unless ``timing=True``, which gives the seconds per pass (``()``
-        when no pass runs), each from a synchronized start to a synchronized end; the frame, centers and movements are
-        those of ``timing=False``, bitwise."""
-        match_types(ManifoldGeometryOps.aligned_padded_frame, locals())
-        tucker = tuple(int(B.shape[-2]) for B in x0[0])
-        tt = (int(x0[1][0].shape[-3]),) + tuple(int(G.shape[-1]) for G in x0[1])
-        point = x0 if x_old is None else x_old
-        shape = tuple(int(B.shape[-1]) for B in point[0])
-        old_tucker = np.array([B.shape[-2] for B in point[0]])
-        old_tt = np.array([point[1][0].shape[-3]] + [G.shape[-1] for G in point[1]])
-        if x_old is None or _structurally_zero(old_tucker, old_tt, 'aligned_padded_frame'):
-            old = padded_frames.fv_empty_frame(shape, self.stack_shape(point), use_jax=tree_contains_jax(point))
-            old_centers = None
-        else:
-            old, old_centers = self.base_point(x_old)
-        options = dict(sharing=_sharing_labels(self.groups, len(tucker)), oversampling=oversampling,
-                       oversampled_passes=oversampled_passes, max_passes=max_passes, tol=tol, alternate=alternate,
-                       seed=seed, use_jit=use_jit)
-        frame, movements, seconds = padded_frames._fv_aligned_padded_frame(
-            old, tucker, tt, (hint, old_centers), _AtPaddedCenters(project, padded_frames.fv_padded_centers),
-            **options, timing=timing)
-        centers = padded_frames.fv_padded_centers(old_centers, frame)
-        return frame, centers, movements, seconds
 
     def require_frame_structure(
             self,
@@ -1656,127 +1536,6 @@ class UniformManifoldGeometryOps(ValueHashedFields):
         frame0 = ufv_operations.ufv_zero_point_frame(frame_data, self.groups)
         return frame0, uniform_padded_frames.ufv_padded_centers(None, None, frame0)
 
-    # ---- the padded start (the optimizers' start_base_point / padded_from / 'cone') ------------------------
-    def with_frame(
-            self,
-            frame_data: Tuple[
-                Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(nD[i], N[i])')],
-                Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
-                Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
-                Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
-                Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
-                Annotated[
-                    Tuple[
-                        Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='C+(nD[i],)')],
-                        Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='C+(nU[i],)')],
-                        Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(rL[i],)')],
-                        Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(rR[i],)')],
-                    ],
-                    Spec(name='masks')
-                ],
-            ],  # at any widths and masks (a block-layout frame too)
-    ) -> 'UniformManifoldGeometryOps':  # the geometry at that frame's structure, this geometry's groups
-        """The geometry whose coordinate masks are ``frame_data``'s own (``from_frame`` with its down and left masks)."""
-        match_types(UniformManifoldGeometryOps.with_frame, locals())
-        return dc.replace(self.from_frame(frame_data, (frame_data[5][0], frame_data[5][2])), groups=self.groups)
-
-    def aligned_padded_frame(
-            self,
-            x0: Tuple[
-                Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
-                Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
-            ],  # at this geometry's masks
-            x_old: Optional[Tuple[
-                Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n_old[i], N[i])')],
-                Annotated[
-                    NDArray, Spec(name='tt_supercore', len='d', elm_shape='C+(r_old[i], n_old[i], r_old[i+1])')
-                ],
-                Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
-                Annotated[
-                    Tuple[
-                        Annotated[
-                            NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d', elm_shape='C+(n_old[i],)')
-                        ],
-                        Annotated[
-                            NDArray, Spec(name='tt_edge_mask', tags='HOST bool', len='d+1', elm_shape='C+(r_old[i],)')
-                        ],
-                    ],
-                    Spec(name='masks')
-                ],
-            ]],  # the old point at minimal ranks (rank 0 allowed); None = the zero tensor
-
-            project:  Callable,   # project(frame_data, centers, hint) -> coordinates (stable under use_jit)
-            hint:     Any,        # opaque
-
-            oversampling:        int   = ALIGN_OVERSAMPLING,
-            oversampled_passes:  int   = ALIGN_OVERSAMPLED_PASSES,
-            max_passes:          int   = ALIGN_MAX_PASSES,
-            tol:                 float = ALIGN_TOL,
-            alternate:           bool  = ALIGN_ALTERNATE,
-            seed:                int   = ZERO_FRAME_SEED,
-            use_jit:             bool  = False,             # passed to the loop (the whole-loop jit)
-            timing:              bool  = False,             # True: the fourth element is the seconds per pass
-    ) -> Tuple[
-        Tuple[
-            Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(nD[i], N[i])')],
-            Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
-            Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
-            Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='C+(nD[i],)')],
-                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='C+(nU[i],)')],
-                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(rL[i],)')],
-                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(rR[i],)')],
-                ],
-                Spec(name='masks')
-            ],
-        ],  # at the widths of self.coordinate_masks, prefix masks
-        Tuple[
-            Annotated[NDArray, Spec(name='Vc', len='d', elm_shape='C+(nU[i], N[i])')],
-            Annotated[NDArray, Spec(name='Hc', len='d', elm_shape='C+(rL[i], nD[i], rR[i+1])')],
-        ],  # the old point's, zero-padded (zeros from the zero tensor)
-        Annotated[NDArray, Spec(shape='(passes,)+C')],   # the movement of each pass, NaN after the last
-        Optional[Tuple[float, ...]],                     # the seconds per pass; None unless timing, and under use_jit
-    ]:
-        """The aligned padded frame of ``x0`` from ``x_old``
-        (:py:func:`~t3toolbox.backend.algebra.uniform_padded_frames.ufv_aligned_padded_frame`), with its centers as the two
-        supercores :py:meth:`base_point` returns: the old point's centers in the leading real slots, zeros elsewhere
-        (zeros from the zero tensor; :py:func:`~t3toolbox.backend.algebra.uniform_padded_frames.ufv_padded_centers`), as
-        on the ragged layout (:py:meth:`ManifoldGeometryOps.aligned_padded_frame`), which also says what ``project``
-        receives.
-
-        Four elements always: the fourth is ``None`` unless ``timing=True``, which gives the seconds per pass (``()``
-        when no pass runs), each from a synchronized start to a synchronized end; under ``use_jit`` the whole loop is
-        one program and the fourth element is ``None`` then too. The frame, centers and movements are those of
-        ``timing=False``, bitwise."""
-        match_types(UniformManifoldGeometryOps.aligned_padded_frame, locals())
-        tucker, tt = (np.asarray(m).sum(axis=-1) for m in self.masks)
-        C = self.stack_shape(x0)
-        N = int(x0[0].shape[-1])
-        old_centers, old_masks = None, None
-        if x_old is None:
-            old = uniform_padded_frames.ufv_empty_frame(self.shape, N, C, use_jax=tree_contains_jax(x0))
-        else:
-            old_tucker, old_tt = (np.asarray(m).sum(axis=-1) for m in x_old[3])
-            if _structurally_zero(old_tucker, old_tt, 'aligned_padded_frame'):
-                old = uniform_padded_frames.ufv_empty_frame(tuple(x_old[2]), int(x_old[0].shape[-1]),
-                                                            tuple(x_old[0].shape[1:-2]),
-                                                            use_jax=tree_contains_jax(x_old[:2]))
-            else:
-                old, old_centers = ufv_conversions.ut3_orthogonal_representations(x_old)
-                old_masks = ufv_masking.ufv_coordinate_masks(old[5])
-        widths = tuple(int(m.shape[-1]) for m in self.coordinate_masks)
-        options = dict(sharing=_sharing_labels(self.groups, len(self.shape)), oversampling=oversampling,
-                       oversampled_passes=oversampled_passes, max_passes=max_passes, tol=tol, alternate=alternate,
-                       seed=seed, use_jit=use_jit)
-        frame, movements, seconds = uniform_padded_frames._ufv_aligned_padded_frame(
-            old, tucker, tt, (hint, old_centers, old_masks),
-            _AtPaddedCenters(project, uniform_padded_frames.ufv_padded_centers), widths, **options, timing=timing)
-        centers = uniform_padded_frames.ufv_padded_centers(old_centers, old_masks, frame)
-        return frame, centers, movements, seconds
-
     def require_frame_structure(
             self,
             x_cores: Tuple[
@@ -2421,6 +2180,127 @@ class UniformCorewiseGeometryOps(ValueHashedFields):
         """``None``: no tangential term (the corewise Hessian is the plain Hessian of ``f o Phi``)."""
         match_types(UniformCorewiseGeometryOps.tangential_curvature, locals(), notes=_FRAME_DATA_NOTE)
         return None
+
+
+# --------------------------------------------------------------------------------------------------
+# The padded start: the start of a fit continued at higher ranks
+# --------------------------------------------------------------------------------------------------
+@ft.lru_cache(maxsize=None)     # one entry per (sharing, oracle): a stable function, a static of the uniform loop's jit
+def _padded_misfit_gradient(
+        sharing:  Optional[Tuple],  # a group label per mode, as a tuple; None = unshared
+        oracle:   Any,              # the fit's oracle (value-hashed)
+) -> Callable:  # project(frame, (batch, *old)) -> riesz(𝒥ᵀ M r) at frame, the old point's centers padded to frame
+    """The alignment's ``project``: at each pass's frame, the old point's centers padded to that frame (``old`` is the
+    arguments of ``fv_padded_centers`` / ``ufv_padded_centers`` before the frame), one query of the oracle wanting
+    ``g`` on the batch there, and its Riesz image by the manifold geometry at that frame."""
+    def project(frame, hint):
+        batch, *old = hint
+        if len(frame) == 6:                                     # uniform: the geometry at this frame's structure
+            centers = uniform_padded_frames.ufv_padded_centers(*old, frame)
+            geom = UniformManifoldGeometryOps.from_frame(frame, (frame[5][0], frame[5][2]), sharing)
+        else:
+            centers = padded_frames.fv_padded_centers(*old, frame)
+            geom = ManifoldGeometryOps().with_sharing(sharing, tuple(int(D.shape[-1]) for D in frame[0]))
+        (g,), _ = oracle.query(frame, batch, ('g',), centers=centers)
+        return geom.riesz(frame, g, aux=geom.precompute(frame, centers))
+    return project
+
+
+def padded_start(
+        oracle:        Any,                                                        # the fit's oracle, e.g.
+                                                                                   #   LeastSquaresOracle()
+        batch:         Any,                                                        # its batch (uniform: packed)
+        x_old:         Tuple,                                                      # the old point at minimal ranks, no
+                                                                                   #   stack: ragged (tucker_cores,
+                                                                                   #   tt_cores) or a uniform T3's .data;
+                                                                                   #   rank 0 = the zero tensor
+        tucker_ranks:  Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],  # the target's
+        tt_ranks:      Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],    # the target's, r[0] = r[d] = 1
+
+        sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a group label per mode: the geometry's
+
+        oversampling:        int   = ALIGN_OVERSAMPLING,        # as fv_aligned_padded_frame
+        oversampled_passes:  int   = ALIGN_OVERSAMPLED_PASSES,
+        max_passes:          int   = ALIGN_MAX_PASSES,
+        tol:                 float = ALIGN_TOL,
+        alternate:           bool  = ALIGN_ALTERNATE,
+        seed:                int   = ZERO_FRAME_SEED,
+        use_jit:             bool  = False,
+) -> Tuple[
+    Tuple[Tuple, Tuple],  # the start (frame, centers), at the target ranks; uniform: frame .data at the level's widths,
+                          #   centers two supercores
+    Tuple[float, ...],    # the movement of each pass
+    float,                # the seconds of the whole call, to a synchronized end
+]:
+    """The start of a fit continued at higher ranks: the old point at the target ranks, as a base point whose frame is
+    aligned with the misfit gradient (user guide :doc:`/aligned_padded_frame`).
+
+    The old frame is the frame of ``x_old`` (the empty frame for the zero tensor); the alignment is the layer's
+    ``fv_aligned_padded_frame`` / ``ufv_aligned_padded_frame`` with the hint ``g``, the oracle's misfit gradient on
+    ``batch``, which each pass evaluates at its own frame with the old point's centers padded there, through the
+    Riesz map of the manifold geometry with ``sharing``. The centers of the start are the old point's, padded: the
+    start is ``x_old`` at the target ranks. A uniform start is compacted to the widths of a uniform T3 at the target
+    ranks (``ufv_frame_widths(N, max(tucker_ranks), max(tt_ranks))``). ``max_passes=0`` is the hint-free padded start.
+    ``x_old`` has minimal ranks and no stack (the loop stops on a tolerance; align the elements one at a time). The
+    seconds are those of the whole call, so that the alignment's cost can be set against the fit's.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> import t3toolbox.tucker_tensor_train as t3
+    >>> import t3toolbox.backend.optimization.optimizers as bopt
+    >>> from t3toolbox.backend.optimization.fitting import LeastSquaresOracle, LeastSquaresBatch
+    >>> from t3toolbox.backend.optimization.geometry import ManifoldGeometryOps, padded_start
+    >>> np.random.seed(0)
+    >>> shape = (5, 6, 5)
+    >>> ww = [np.random.randn(60, n) for n in shape]
+    >>> batch = LeastSquaresBatch('probe', (), ww, t3.TuckerTensorTrain.randn(shape, (3, 4, 3), (1, 3, 3, 1)).probe(ww))
+    >>> oracle = LeastSquaresOracle()
+    >>> x_old = t3.TuckerTensorTrain.randn(shape, (2, 2, 2), (1, 2, 2, 1))
+    >>> start, movements, seconds = padded_start(oracle, batch, x_old.data, (3, 4, 3), (1, 3, 3, 1))
+    >>> [D.shape[0] for D in start[0][0]], len(movements) <= 10
+    ([3, 4, 3], True)
+
+    Newton starts from it, at ``x_old`` zero-padded to the target ranks:
+
+    >>> x0 = x_old.resize(shape, (3, 4, 3), (1, 3, 3, 1))
+    >>> x, stats = bopt.newton_cg(ManifoldGeometryOps(), oracle, batch, x0.data, max_newton=3, start_base_point=start)
+    >>> bool(np.isclose(stats['losses'][0], bopt.point_objective(ManifoldGeometryOps(), oracle, batch, x0.data)))
+    True
+    """
+    match_types(padded_start, locals())
+    t_start = time.perf_counter()
+    uniform = len(x_old) == 4
+    if np.ndim(x_old[0] if uniform else x_old[0][0]) != (3 if uniform else 2):
+        raise ValueError('padded_start: x_old has a stack; the alignment stops on a tolerance, so each element needs its '
+                         'own number of passes. Start the elements one at a time.')
+    tucker, tt = ((np.asarray(m).sum(axis=-1) for m in x_old[3]) if uniform else
+                  (np.array([B.shape[-2] for B in x_old[0]]), np.array([G.shape[-3] for G in x_old[1]])))
+    zero = bool(np.any(tucker == 0) or np.any(tt[1:] == 0))     # any Tucker or interior TT rank 0: the zero tensor
+    use_jax = tree_contains_jax(x_old[:2])
+    sharing = None if sharing is None else tuple(sharing)
+    project = _padded_misfit_gradient(sharing, oracle)
+    options = dict(sharing=sharing, oversampling=oversampling, oversampled_passes=oversampled_passes,
+                   max_passes=max_passes, tol=tol, alternate=alternate, seed=seed, use_jit=use_jit)
+    if uniform:
+        N = int(x_old[0].shape[-1])
+        old_frame, old_centers, old_masks = uniform_padded_frames.ufv_empty_frame(x_old[2], N, (), use_jax), None, None
+        if not zero:
+            old_frame, old_centers = ufv_conversions.ut3_orthogonal_representations(x_old)
+            old_masks = ufv_masking.ufv_coordinate_masks(old_frame[5])
+        widths = ufv_masking.ufv_frame_widths(N, max(tucker_ranks), max(tt_ranks))
+        frame, movements = uniform_padded_frames.ufv_aligned_padded_frame(
+            old_frame, tucker_ranks, tt_ranks, (batch, old_centers, old_masks), project, widths, **options)
+        centers = uniform_padded_frames.ufv_padded_centers(old_centers, old_masks, frame)
+    else:
+        old_frame, old_centers = padded_frames.fv_empty_frame([B.shape[-1] for B in x_old[0]], (), use_jax), None
+        if not zero:
+            old_frame, old_centers = t3_orthogonal_representations(x_old)
+        frame, movements = padded_frames.fv_aligned_padded_frame(
+            old_frame, tucker_ranks, tt_ranks, (batch, old_centers), project, **options)
+        centers = padded_frames.fv_padded_centers(old_centers, frame)
+    tree_block_until_ready((frame, centers))
+    return (frame, centers), tuple(float(m) for m in movements), time.perf_counter() - t_start
 
 
 if jax_available:

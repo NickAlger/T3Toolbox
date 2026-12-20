@@ -1,7 +1,7 @@
 # Padded and aligned frames: internals
 
 For someone changing `backend/algebra/padded_frames.py`, `backend/algebra/uniform_padded_frames.py` or the
-optimizer seam that uses them. The user-facing story is [`../aligned_padded_frame.md`](../aligned_padded_frame.md);
+padded start that uses them. The user-facing story is [`../aligned_padded_frame.md`](../aligned_padded_frame.md);
 the mathematics, with proofs and measurements, is the note [`../padded_frame_cone.tex`](../padded_frame_cone.tex)
 (+pdf).
 
@@ -11,7 +11,7 @@ the mathematics, with proofs and measurements, is the note [`../padded_frame_con
 | the uniform step or the compaction | [The uniform layer: block layout](#the-uniform-layer-block-layout) |
 | the hint-free start | [The start](#the-start-the-pad-safe-pinned-completion-and-why-a-qr) |
 | what is jitted, or compile counts | [Jit](#jit-kernels-getters-and-compile-accounting) |
-| how the optimizers call it | [The optimizer seam](#the-optimizer-seam-t3-free) |
+| the start of a fit at higher ranks | [The padded start](#the-padded-start-beside-the-geometry) |
 | anything: which tests guard it | [Where the guarantees live](#where-the-guarantees-live) |
 
 ## The step as message passing
@@ -86,7 +86,7 @@ assumes the junk comes last on input.
 
 - **The empty frame** (`fv_empty_frame` / `ufv_empty_frame`, `Na = 0`, `Rb = 1`) is the orthogonal representation
   of the rank-0 T3: zero-width rank axes except the boundary bonds. The zero point then needs no special case: every
-  slot is a completion, and the cone reference and a structurally zero `padded_from` run the same code.
+  slot is a completion, and the zero tensor and a structurally zero old point run the same code.
 - **The edge** (`_u_edge`, `_pad_safe_basis`) is the ragged edge's `pinned_leading_columns` in padded form: one
   `linalg.pad_safe_svd` of `[Ā | Y⊥/(4‖Y⊥‖_F)]`. The pins have singular value 1, and the scaled content's are at
   most 1/4, so the pins lead. A host one-hot (`_selection`) then picks the `k⁺` triplets after the pin count. Every
@@ -139,39 +139,36 @@ Nothing jits unless asked.
     recompile.
   - The loop bodies are bound with `functools.partial`; inside the one jit this is harmless (a body inside a jit is
     traced once per compile; [`scan_body_principles.md`](scan_body_principles.md)).
-- **The record.** The jitted loop needs a static output shape, so the uniform movements are `(max_passes,)+C`, NaN
-  after the last pass, in both modes. The stop uses `np.max` / `xnp.max`, so a NaN never stops the loop.
+- **The record.** The jitted loop needs a static output shape, so inside it the uniform movements are a
+  `(max_passes,)` record, NaN after the last pass; the loop also returns its pass count, and the function returns the
+  record cut to it. A NaN movement compares false with `tol`, so it never stops the loop.
+- **No stack.** The loops stop on a tolerance, so they take no stack: each element of one would need its own pass
+  count. The single pass and the hint-free start, which have no tolerance, keep theirs.
 - **Eager jax.** Each op compiles on first use. The first eager ragged step at d = 4 issued 932 compilations. Each
   eager-jax alignment at a new structure adds 8,000–9,500 process memory mappings, and `vm.max_map_count` is
   65,530. The tests release them with `jax.clear_caches()` (`_release_jax_programs` in `tests/test_dispatch.py`).
   The loops do not warn; the user doc recommends `use_jit=True` for jax.
 
-## The optimizer seam (T3-free)
+## The padded start (beside the geometry)
 
-`backend/optimization/optimizers.py` imports no T3 module for this feature. Three optional geometry members carry the
-layer-specific work. They are defined on `ManifoldGeometryOps` and `UniformManifoldGeometryOps`, with sharing
-through their `groups` field:
+`backend/optimization/optimizers.py` imports no T3 module, so the function that starts a fit at higher ranks lives in
+`backend/optimization/geometry.py`, beside the manifold geometries whose Riesz maps it uses, and with their imports:
+`padded_start(oracle, batch, x_old, tucker_ranks, tt_ranks, sharing=, ...)`. It makes the old frame (the empty frame
+when `x_old` is structurally zero, any Tucker or interior TT rank 0; else `t3_orthogonal_representations` or its
+uniform twin), calls the layer's loop with the hint `(batch, old centers[, old masks])` and the projection
+`_padded_misfit_gradient(sharing, oracle)`, and pads the old centers to the aligned frame. The projection pads the old
+centers to each pass's frame (`fv_padded_centers`, `ufv_padded_centers`), makes one oracle query wanting `g` at that
+point, and takes its Riesz image by the manifold geometry at that frame (the ragged geometry with `sharing`; on the
+uniform layer `from_frame` with the frame's own masks, since the loop's frames change width). It is memoized on
+`(sharing, oracle)`, so the uniform whole-loop jit, which takes it as a static, sees one key per fit. On the uniform
+layer the start is compacted to `ufv_frame_widths(N, max(tucker_ranks), max(tt_ranks))`, the widths of a uniform T3 at
+the target ranks, so `newton_cg(start_base_point=)` takes it without a new structure.
 
-- `with_frame(frame)`: the geometry at a frame's structure. The ragged geometry holds no structure and returns
-  itself. The uniform one takes the frame's down and left masks as its coordinate masks.
-- `require_frame_structure(x_cores, frame)`: a structural check for `local_model(base_point=)` and `start_base_point`. It
-  works from integers (the frame's core shapes against `compute_orthogonal_representation_ranks` of `x`'s ranks,
-  plus `C` and `N`) and from held masks (the uniform coordinate masks), and never orthogonalizes `x`. Reading the
-  structure from an orthogonalization would cost a sweep and could decide ranks from content.
-- `aligned_padded_frame(x0, x_old, project, hint, ...)`: the empty frame when `x_old` is `None` or structurally zero
-  (any Tucker or interior TT rank 0), else `self.base_point(x_old)`; then the layer's loop. The optimizers pass
-  `_alignment_projector(geom, oracle)` as `project` and the batch as the hint. The member hands the loop the old
-  centers inside its hint, and each pass's `project(frame, centers, hint)` the centers of the old point at that
-  frame (`fv_padded_centers`, `ufv_padded_centers`): each pass makes one oracle query wanting `g` at that point,
-  projected by `geom.with_frame(frame)`.
-
-`_cone_reference` runs the alignment at the zero tensor (`x_old=None`) with the batch. It then
-evaluates the frame-gradient norm with `with_frame(frame).inner`.
-
-**An aligned frame without Newton.** `backend.optimization.optimizers.padded_start(geom, oracle, batch, x0, x_old,
-...)` returns `(frame, centers, movements)`; `local_model(geom, oracle, batch, x0, base_point=(frame, centers))`
-linearizes there. That is the route for a custom optimizer, and the one `newton_cg(padded_from=)` takes
-internally.
+`require_frame_structure(x_cores, frame)`, a geometry member, is the structural check for `local_model(base_point=)`
+and `start_base_point`. It works from integers (the frame's core shapes against
+`compute_orthogonal_representation_ranks` of `x`'s ranks, plus `C` and `N`) and from held masks (the uniform
+coordinate masks), and never orthogonalizes `x`. Reading the structure from an orthogonalization would cost a sweep
+and could decide ranks from content.
 
 ## Where the guarantees live
 
@@ -179,6 +176,6 @@ internally.
   oracles) and loop (the pair rule).
 - `tests/backend/test_uniform_padded_frame.py`: the uniform twins against the ragged ones per element,
   the chains.
-- `tests/backend/test_padded_start.py`: the seam.
-- `tests/test_aligned_padded_frame_frontend.py`: the frontend twins.
+- `tests/backend/test_padded_start.py`: `padded_start` and the start it gives Newton.
+- `tests/test_aligned_padded_frame_frontend.py`: the frontend twins and the frontend `padded_start`.
 - `tests/test_dispatch.py`: dispatch rows for every public function, and the jit equivalence and compile counts.

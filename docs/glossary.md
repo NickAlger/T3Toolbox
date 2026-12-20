@@ -349,7 +349,7 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **Grasedyck–Kramer metric** (also: Grasedyck–Kramer preconditioner, inverse-σ weighting). Tangent-coordinate weights
   `1/σ` from the base point's singular values, penalizing poorly determined directions. [Edge weighting](weighting.md)
 - **hint**. A tensor whose projection onto the frame's tangent space the alignment makes large: a T3, a dense array, or
-  anything the `project` callable accepts. `newton_cg` uses the misfit gradient. [The alignment](aligned_padded_frame.md#the-alignment)
+  anything the `project` callable accepts. `padded_start` uses the misfit gradient. [The alignment](aligned_padded_frame.md#the-alignment)
 - **hint-free start** (`T3BasePoint.padded`, `UT3BasePoint.padded`; `max_passes=0`; also: seeded start, hint-free padded
   frame). The padded frame by a data-independent convention: seed rows completed against the old block by a
   sign-fixed QR. [The padded frame](aligned_padded_frame.md#the-padded-frame)
@@ -359,9 +359,9 @@ different pages are collected at the end, in [Symbols](#symbols).
   metric, gauge projection, T3-SVD retraction. [Choosing a geometry](fitting_and_optimization.md#24-choosing-a-geometry)
 - **manifold dimension** (`manifold_dim`, `tangent_space_dimension`). The dimension of the fixed-rank (or shared)
   manifold at given ranks; correct for any ranks. [Rank machinery](sharing.md#rank-machinery-minimal-ranks-dimension-continuation)
-- **movement** (`start_movements`, `cone_movements`). How far a pass turned the new directions: the largest over stores
-  of `‖g_old − P⁺P⁺ᵀ g_old‖_F`; 0 at a fixed point. `ufv_aligned_padded_frame` returns a `(max_passes,)+C` array, NaN
-  after the last pass; the `stats` keys hold one float per pass run. [The schedule](aligned_padded_frame.md#the-schedule)
+- **movement** (the loops' and `padded_start`'s `movements`). How far a pass turned the new directions: the largest
+  over stores of `‖g_old − P⁺P⁺ᵀ g_old‖_F`; 0 at a fixed point. One per pass run.
+  [The schedule](aligned_padded_frame.md#the-schedule)
 - **old block / new block** (also: A-block / P-block, old slots / new slots). In each store of a padded frame, the
   leading slots holding `x_old`'s frame bitwise, and the trailing slots the rank increase adds.
   [The padded frame](aligned_padded_frame.md#the-padded-frame)
@@ -398,10 +398,10 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **same-mask precondition**. Uniform tangents combine at the same frame, whose structural part compares the frames'
   masks; weight absorption requires the weights' masks to equal the frame's. A host-side check, since padding would
   hide a mismatch. [Tangent masks](uniform_masks_vs_ranks.md#tangent-masks-the-frames)
-- **schedule** (`oversampling`, `oversampled_passes`, `max_passes`, `tol`, `alternate`; mirrored by `padded_*`,
-  `cone_*`). Oversampled passes, one truncating pass, then two-colour pairs until both movements of a pair are below
-  `tol` (0.05) or `max_passes` (10) is reached. [The schedule](aligned_padded_frame.md#the-schedule)
-- **seed rows** (`padded_seed`, `cone_seed`, `ZERO_FRAME_SEED`; also: keyed Gaussian stream, slot-indexed seeds). New
+- **schedule** (`oversampling`, `oversampled_passes`, `max_passes`, `tol`, `alternate`). Oversampled passes, one
+  truncating pass, then two-colour pairs until both movements of a pair are below `tol` (0.05) or `max_passes` (10) is
+  reached. [The schedule](aligned_padded_frame.md#the-schedule)
+- **seed rows** (`seed`, `ZERO_FRAME_SEED`; also: keyed Gaussian stream, slot-indexed seeds). New
   slot `s` of a store is seeded by row `s` of a Gaussian stream keyed by seed, store and mode (or a group's first mode).
   [The padded frame](aligned_padded_frame.md#the-padded-frame)
 - **shared geometry** (`shared(geometry, sharing)`; `SharedManifoldGeometry`, `CorewiseGeometry` with `sharing`). A
@@ -548,9 +548,10 @@ different pages are collected at the end, in [Symbols](#symbols).
   [Practical guidance](fitting_and_optimization.md#5-practical-guidance-from-the-field)
 - **Cauchy step**. The step length `α = ‖g‖² / ‖𝒥g‖²` that minimizes the Gauss-Newton quadratic along `−g`;
   `gradient_descent` starts from it and `mc_sgd` takes it. [Drive a library optimizer](fitting_and_optimization.md#21-drive-a-library-optimizer-the-common-case)
-- **cone reference** (`g0_reference='cone'`; `cone_*` options). `‖Π_{T(F)} g(0)‖`: the misfit-gradient norm at the
-  zero tensor of `x0`'s ranks, on the frame aligned with that gradient. `cone_max_passes=0` uses the hint-free start
-  there, a different frame from `'zero'`'s, so the two values differ. [In the optimizers](aligned_padded_frame.md#in-the-optimizers)
+- **cone reference**. `‖Π_{T(F)} g(0)‖`: the misfit-gradient norm at the zero tensor of `x0`'s ranks, on the frame
+  aligned with that gradient (`padded_start` from the zero tensor), passed to Newton as `g0norm_newton`. With
+  `max_passes=0` it is taken at the hint-free start there, a different frame from `'zero'`'s, so the two values
+  differ. [In the optimizers](aligned_padded_frame.md#continuing-a-fit-at-higher-ranks)
 - **`continuation_ranks`** (`compute_continuation_ranks`; `tau`, `n_chunk`, `max_grow`, `kappa_guard`; also:
   condition-number continuation). Propose the next ranks from the iterate's spectra, growing edges with `κi` at least a
   factor `tau` below the worst; the current ranks mean stop. [The idea](rank_continuation.md#the-idea-section-541)
@@ -582,7 +583,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   error squares each step). In switch mode `cg_forcing_power` is the Gauss-Newton phase's and
   `switch_cg_forcing_power` (default 1.0) the exact phase's.
   [Practical guidance](fitting_and_optimization.md#5-practical-guidance-from-the-field)
-- **g0 reference** (`g0_reference`: `None`, `'zero'`, `'warm_start'`, `'cone'`; `g0norm_newton`, `g0norm_cg`; also:
+- **g0 reference** (`g0_reference`: `None`, `'zero'`, `'warm_start'`; `g0norm_newton`, `g0norm_cg`; also:
   Newton reference, `‖g0‖`). The gradient norm the relative stop and forcing term divide by. `None` is the geometry's
   own: `'zero'` on manifold geometries, `'warm_start'` on corewise ones. Explicit `g0norm_*` values win.
   [Practical guidance](fitting_and_optimization.md#5-practical-guidance-from-the-field)
@@ -634,10 +635,10 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **oversampled ranks** (`oversampled_ranks`; also: working ranks). The ranks plus `p` on every Tucker rank and
   interior bond, made structurally minimal and never below the input: the alignment's ranks before truncation.
   [The schedule](aligned_padded_frame.md#the-schedule)
-- **padded start** (`newton_cg(padded_from=x_old)`, `padded_*` options, `start_base_point=`; backend `padded_start`).
-  Iteration 0's frame: the aligned padded frame of `x_old` with the misfit gradient as hint, or the frame of a given
+- **padded start** (`padded_start`; `newton_cg(start_base_point=)`). The start of a fit continued at higher ranks:
+  `x_old` at the target ranks, at its aligned padded frame with the misfit gradient as hint; Newton takes it as
   `start_base_point`.
-  [In the optimizers](aligned_padded_frame.md#in-the-optimizers)
+  [In the optimizers](aligned_padded_frame.md#continuing-a-fit-at-higher-ranks)
 - **phase timing** (`newton_cg(timing=True)`; `PhaseSeconds`, `NewtonTiming`, `stats['timing']`; also: phase, window,
   one-offs, compile wait, compile column). Splits each row's `wall_time` window into phases (the model build's parts,
   the gradient, the reference, CG, the step's forms, the trials, the tracking product, the remainder), with jax's
@@ -657,8 +658,8 @@ different pages are collected at the end, in [Symbols](#symbols).
   [The switch](fitting_and_optimization.md#414-starting-with-gauss-newton-and-switching-to-the-exact-hessian)
 - **stacked point** (also: stacked optimization). A point with a frame stack `C`: the local model accepts it; the four
   optimizers raise `NotImplementedError`. [Stacked points](fitting_and_optimization.md#410-stacked-points-build-the-model-not-the-fit)
-- **stats** (`newton_steps`, `newton_accepted`, `stop_reason`, `history`, `losses`; `start_base_point`, `start_movements`,
-  `cone_movements`; `hessian`, `switch_track`, `switched_at` in switch mode; `timing` with `timing=True`). The dict an
+- **stats** (`newton_steps`, `newton_accepted`, `stop_reason`, `history`, `losses`; `hessian`, `switch_track`,
+  `switched_at` in switch mode; `timing` with `timing=True`). The dict an
   optimizer returns. `newton_steps` counts CG solves, `newton_accepted` steps taken.
   [Drive a library optimizer](fitting_and_optimization.md#21-drive-a-library-optimizer-the-common-case)
 - **step control** (`step_control`: `'line_search'`, `'trust_region'`). How a Newton step is accepted: Armijo
@@ -772,7 +773,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   it is static structure (the masks). [The decode table](reading_signatures.md#the-decode-table)
 - **import-graph test** (`tests/test_import_graph.py`). Checks that the backend import graph is acyclic and that
   `backend/optimization/optimizers.py` imports only `common`, `regularization` and `corewise`.
-  [The optimizer seam](contributor/padded_frame_internals.md#the-optimizer-seam-t3-free)
+  [The padded start](contributor/padded_frame_internals.md#the-padded-start-beside-the-geometry)
 - **intended asymmetries**. Places where the uniform layer deliberately offers less (no `to_vector`, no `rtol`/`atol`
   truncation, …); not TODOs. [Intended asymmetries](naming_conventions.md#intended-asymmetries-uniform-vs-ragged)
 - **jax-absent policy** (`common.jax_or_warn`). A request for jax (`use_jax=True`, `to_jax`, `use_jit=True`) without
@@ -814,7 +815,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   program silently reuses the old one. [The principles](contributor/scan_body_principles.md#the-principles)
 - **seam**. A boundary where two parts of the library hand data across in a fixed form: the ragged/uniform seam
   (`t3_to_ut3`, `ut3_to_t3`), the split `precompute` → `*_from_sweep` seam, the optimizer seam (geometry members).
-  [The optimizer seam](contributor/padded_frame_internals.md#the-optimizer-seam-t3-free)
+  [The padded start](contributor/padded_frame_internals.md#the-padded-start-beside-the-geometry)
 - **semantic markers** (`corewise`, `numerically_`, `_trs`, `_hessian`, `_tangent`, `_from_sweep`, `lift`). Name parts
   that separate same-looking near-twins with different math; `corewise` and `numerically_` are rename-invariant.
   [Semantic markers](naming_conventions.md#semantic-markers-load-bearing--you-can-trust-them)

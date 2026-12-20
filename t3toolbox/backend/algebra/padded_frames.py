@@ -20,7 +20,6 @@ A limitation of this implementation, not of the mathematics: ``fv_padded_frame``
 ranks 1, and refuse others.
 """
 import functools as ft
-import time
 from typing import Annotated, Any, Callable, Collection, Optional, Sequence, Tuple
 import numpy as np
 
@@ -54,6 +53,9 @@ ALIGN_OVERSAMPLED_PASSES = 2
 ALIGN_MAX_PASSES = 10
 ALIGN_TOL = 0.05
 ALIGN_ALTERNATE = True
+
+_NO_STACK_NOTES = {'old_frame': 'The alignment loop takes no stack: it stops on a tolerance, so each element needs its own '
+                                'number of passes. Align the elements one at a time.'}   # the loops' refusal of a stack
 
 _STORE_NAMES = ('down', 'up', 'left', 'right')
 _STORE_LETTERS = ('D', 'U', 'L', 'R')                       # a frame's stores in physical order (T3Frame.data)
@@ -952,10 +954,10 @@ _STEP_STATICS = (2, 3, 4, 5, 6, 7)   # tv_align_padded_frame's old ranks, output
 def _aligning_pass(
         step: Callable,  # tv_align_padded_frame, or its jitted wrapper
         frame: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
-            Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
-            Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='(nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
         ],
         hint:       Any,                                                          # handed to `project` unread
         project:    Callable,                                                     # project(frame, hint) -> the coordinates
@@ -967,40 +969,24 @@ def _aligning_pass(
                                                                                   #   under jit)
         update:     Tuple[str, ...],                                              # the store letters: all four, ('D', 'L')
                                                                                   #   or ('U', 'R')
-
-        clock: Optional[list] = None,  # timing only: the pass's seconds appended (host loop)
 ) -> Tuple[
     Tuple[
         Tuple[NDArray, ...], Tuple[NDArray, ...], Tuple[NDArray, ...], Tuple[NDArray, ...]
     ],  # the frame after the pass, at the output ranks
-    Annotated[NDArray, Spec(name='movement', shape='C')],  # its movement
+    float,  # its movement
 ]:
-    """One pass: project at the frame, then one step; the arguments positional, as the jitted step's statics are.
-    With a ``clock`` the pass ends synchronized (``tree_block_until_ready``) before its seconds are appended; the loop
-    synchronizes the start frame, so each interval is [synchronized start, synchronized end]. Without one, no
-    synchronization and no clock reading."""
-    start = None if clock is None else time.perf_counter()
+    """One pass: project at the frame, then one step; the arguments positional, as the jitted step's statics are."""
     frame, movement = step(frame, project(frame, hint), *old_ranks, *out_ranks, sharing, update)
-    if clock is not None:
-        tree_block_until_ready((frame, movement))
-        clock.append(time.perf_counter() - start)
-    return frame, movement
-
-
-def _peak(
-        movements: Annotated[Sequence[NDArray], Spec(len='passes', elm_shape='C')],
-) -> float:  # the largest movement, over the passes and the stack
-    """The stop test's quantity; a NaN propagates, so it never stops the loop."""
-    return float(np.max([np.max(np.asarray(m)) for m in movements]))
+    return frame, float(movement)
 
 
 def fv_aligned_padded_frame(
         old_frame: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(old_nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(old_rL[i], old_nU[i], old_rR[i+1])')],
-            Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(old_rL[i], old_nD[i], old_rL[i+1])')],
-            Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(old_rR[i], old_nD[i], old_rR[i+1])')],
-        ],  # fv_empty_frame for the zero tensor
+            Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='(old_nD[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='(old_rL[i], old_nU[i], old_rR[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='(old_rL[i], old_nD[i], old_rL[i+1])')],
+            Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='(old_rR[i], old_nD[i], old_rR[i+1])')],
+        ],  # the frame of the old point at its minimal ranks; fv_empty_frame for the zero tensor
         tucker_ranks:  Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],  # the target's
         tt_ranks:      Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],    # the target's, r[0] = r[d] = 1
         hint:          Any,                                                        # opaque: handed to `project` unread
@@ -1022,68 +1008,27 @@ def fv_aligned_padded_frame(
                                                                 #   jitted step; else eager
 ) -> Tuple[
     Tuple[
-        Annotated[Tuple[NDArray, ...], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
-        Annotated[Tuple[NDArray, ...], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
-        Annotated[Tuple[NDArray, ...], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
-        Annotated[Tuple[NDArray, ...], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='down',  len='d', elm_shape='(nD[i], N[i])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='up',    len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='left',  len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
+        Annotated[Tuple[NDArray, ...], Spec(name='right', len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
     ],  # the aligned padded frame at the target ranks, (nD, nU, rL, rR) = compute_orthogonal_representation_ranks(N, n, r)
-    Annotated[Tuple[NDArray, ...], Spec(name='movements', len='passes', elm_shape='C')],  # one per pass
+    Tuple[float, ...],  # the movement of each pass
 ]:
     """The aligned padded frame: the hint-free start, then alignment passes against ``project(frame, hint)``.
 
-    The old frame has the layout of an orthogonal representation, and each target store is at least the old frame's.
-    The old frame's boundary legs and the target's boundary TT ranks are 1: a limitation of this implementation."""
-    return _fv_aligned_padded_frame(old_frame, tucker_ranks, tt_ranks, hint, project, sharing=sharing,
-                                    oversampling=oversampling, oversampled_passes=oversampled_passes,
-                                    max_passes=max_passes, tol=tol, alternate=alternate, seed=seed, use_jit=use_jit,
-                                    timing=False)[:2]
-
-
-def _fv_aligned_padded_frame(
-        old_frame: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='down',  len='d', elm_shape='C+(old_nD[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='up',    len='d', elm_shape='C+(old_rL[i], old_nU[i], old_rR[i+1])')],
-            Annotated[Sequence[NDArray], Spec(name='left',  len='d', elm_shape='C+(old_rL[i], old_nD[i], old_rL[i+1])')],
-            Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(old_rR[i], old_nD[i], old_rR[i+1])')],
-        ],
-        tucker_ranks:  Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],
-        tt_ranks:      Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],
-        hint:          Any,
-        project:       Callable,
-
-        sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,
-
-        oversampling:        int   = ALIGN_OVERSAMPLING,
-        oversampled_passes:  int   = ALIGN_OVERSAMPLED_PASSES,
-        max_passes:          int   = ALIGN_MAX_PASSES,
-        tol:                 float = ALIGN_TOL,
-        alternate:           bool  = ALIGN_ALTERNATE,
-        seed:                int   = ZERO_FRAME_SEED,
-        use_jit:             bool  = False,
-        timing:              bool  = False,  # True: every pass clocked (a host loop in both modes)
-) -> Tuple[
-    Tuple[
-        Annotated[Tuple[NDArray, ...], Spec(name='down',  len='d', elm_shape='C+(nD[i], N[i])')],
-        Annotated[Tuple[NDArray, ...], Spec(name='up',    len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
-        Annotated[Tuple[NDArray, ...], Spec(name='left',  len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
-        Annotated[Tuple[NDArray, ...], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
-    ],  # the aligned padded frame at the target ranks
-    Annotated[Tuple[NDArray, ...], Spec(name='movements', len='passes', elm_shape='C')],  # one per pass
-    Optional[Tuple[float, ...]],                                                          # timing=True: the seconds per
-                                                                                          #   pass (() when no pass runs);
-                                                                                          #   else None
-]:
-    """:py:func:`fv_aligned_padded_frame`, its arguments, with the seconds per pass (the geometry member's ``timing``).
-    Each pass is clocked from a synchronized start to a synchronized end (the start frame is synchronized before pass
-    1), so its seconds are its own work on jax too; ``timing=False`` adds no synchronization and no clock reading."""
-    s = match_types(_fv_aligned_padded_frame, locals(), who='fv_aligned_padded_frame')  # the public name: this is its body
+    The old frame is the frame of the old point at its minimal ranks (the layout of an orthogonal representation), and
+    each target store is at least the old frame's. It takes no stack: the loop stops on a tolerance, so each element
+    would need its own number of passes; align the elements one at a time. The old frame's boundary legs and the
+    target's boundary TT ranks are 1: a limitation of this implementation."""
+    s = match_types(fv_aligned_padded_frame, locals(), notes=_NO_STACK_NOTES)
     for name, value in (('max_passes', max_passes), ('oversampled_passes', oversampled_passes),
                         ('oversampling', oversampling)):
         if isinstance(value, bool) or not isinstance(value, (int, np.integer)) or value < 0:
             raise ValueError('%s must be a non-negative int, got %r' % (name, value))
     shape = s['N']
     old_stores = (s['old_nD'], s['old_nU'], s['old_rL'], s['old_rR'])
-    _require_padded_layout('fv_aligned_padded_frame', 'old_frame', shape, s['C'], old_stores)
+    _require_padded_layout('fv_aligned_padded_frame', 'old_frame', shape, (), old_stores)
     tucker_ranks, tt_ranks = tuple(int(n) for n in tucker_ranks), tuple(int(r) for r in tt_ranks)
     jitted = bool(use_jit) and jax_or_warn('use_jit=True')      # no jax: a warning, then eager on numpy
     if jitted:                                                  # asking for jit opts into jax: the old frame is
@@ -1093,9 +1038,8 @@ def _fv_aligned_padded_frame(
     old_tt_ranks = old_stores[2][:-1] + old_stores[3][-1:]              #   bonds, then its right leg
     target_stores = _rank_stores(shape, tucker_ranks, tt_ranks, 'target')
     _require_contains(old_stores, target_stores)
-    no_pass = () if timing else None
     if max_passes == 0 or target_stores == old_stores:          # zero passes: the hint-free start at the target;
-        return fv_padded_frame(old_frame, tucker_ranks, tt_ranks, sharing, seed), (), no_pass   # or nothing to complete
+        return fv_padded_frame(old_frame, tucker_ranks, tt_ranks, sharing, seed), ()   # or nothing to complete
 
     working = ranks.oversampled_ranks(shape, tucker_ranks, tt_ranks, oversampling, sharing)
     n_over = 0 if _rank_stores(shape, *working, 'working') == target_stores else oversampled_passes
@@ -1105,28 +1049,25 @@ def _fv_aligned_padded_frame(
     target = (tucker_ranks, tt_ranks)
     sharing = None if sharing is None else tuple(sharing)       # hashable: a static argument of the jitted step
     frame = fv_padded_frame(old_frame, *working, sharing, seed)
-    clock = [] if timing else None
-    if timing:
-        tree_block_until_ready(frame)                           # pass 1 starts synchronized
     movements = []
     for it in range(n_over + 1):                                # the oversampled passes, then the truncating pass
         out = (None, None) if it < n_over else target
-        frame, movement = _aligning_pass(step, frame, hint, project, old, out, sharing, _STORE_LETTERS, clock)
+        frame, movement = _aligning_pass(step, frame, hint, project, old, out, sharing, _STORE_LETTERS)
         movements.append(movement)
     if alternate:                                               # (('D', 'L'), ('U', 'R')) pairs while a whole pair
         stop = False                                            #   fits; the stop is tested after each pair (both
-        while not stop and len(movements) + 2 <= max_passes:    #   below tol)
+        while not stop and len(movements) + 2 <= max_passes:    #   below tol; a NaN never stops)
             for update in _COLOURS:
-                frame, movement = _aligning_pass(step, frame, hint, project, old, target, sharing, update, clock)
+                frame, movement = _aligning_pass(step, frame, hint, project, old, target, sharing, update)
                 movements.append(movement)
-            stop = _peak(movements[-2:]) < tol
+            stop = all(m < tol for m in movements[-2:])
         if not stop and len(movements) < max_passes:            # an odd remainder: one final ('D', 'L') pass
-            frame, movement = _aligning_pass(step, frame, hint, project, old, target, sharing, _COLOURS[0], clock)
+            frame, movement = _aligning_pass(step, frame, hint, project, old, target, sharing, _COLOURS[0])
             movements.append(movement)
     else:                                                       # all-store passes, the stop tested after each (the
-        stop = _peak(movements[-1:]) < tol                      #   truncating pass included)
+        stop = movements[-1] < tol                              #   truncating pass included)
         while not stop and len(movements) < max_passes:
-            frame, movement = _aligning_pass(step, frame, hint, project, old, target, sharing, _STORE_LETTERS, clock)
+            frame, movement = _aligning_pass(step, frame, hint, project, old, target, sharing, _STORE_LETTERS)
             movements.append(movement)
-            stop = _peak([movement]) < tol
-    return frame, tuple(movements), None if clock is None else tuple(clock)
+            stop = movement < tol
+    return frame, tuple(movements)

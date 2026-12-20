@@ -632,14 +632,14 @@ class TestFrontendHeadsAndKeywords(unittest.TestCase):
         self.assertEqual(spy.call_args.kwargs, dict(opts, callback=cb))
 
     def test_newton_cg_forwards_timing_only_when_set(self):
-        """T9: ``timing`` is keyword-only, right after ``cone_seed`` (as on the backend); it reaches the
+        """T9: ``timing`` is keyword-only, right after ``start_base_point`` (as on the backend); it reaches the
         backend as ``timing=True`` only when set; a numpy bool is a bool."""
         import inspect
         from unittest import mock
         import t3toolbox.backend.optimization.optimizers as bopt
         front = inspect.signature(topt.newton_cg).parameters
         names = list(front)
-        self.assertEqual(names[names.index('timing') - 1], 'cone_seed')
+        self.assertEqual(names[names.index('timing') - 1], 'start_base_point')
         self.assertIs(front['timing'].kind, inspect.Parameter.KEYWORD_ONLY)
         for value, forwarded in ((True, True), (np.True_, True), (False, False), (np.False_, False), (None, None)):
             kwargs = {} if value is None else dict(timing=value)

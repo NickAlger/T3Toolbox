@@ -2487,11 +2487,18 @@ def _old_base_point_data(
 
 
 def fv_aligned_padded_frame(
-        x_old:         't3.TuckerTensorTrain',                     # the old point; rank 0 = the zero tensor
-        tucker_ranks:  Annotated[Sequence[int], Spec(len='d')],    # target
-        tt_ranks:      Annotated[Sequence[int], Spec(len='d+1')],  # target
-        hint:          Any,                                        # TuckerTensorTrain / dense array, or anything with `project`
-        project:       Optional[Callable] = None,                  # project(frame.data, hint) -> coordinates data; None = by the hint's class
+        old_frame: Annotated[
+            T3Frame,
+            Spec(name='down_tucker_cores', len='d', elm_shape='(old_nD[i], N[i])'),
+            Spec(name='up_tt_cores',       len='d', elm_shape='(old_rL[i], old_nU[i], old_rR[i+1])'),
+            Spec(name='left_tt_cores',     len='d', elm_shape='(old_rL[i], old_nD[i], old_rL[i+1])'),
+            Spec(name='right_tt_cores',    len='d', elm_shape='(old_rR[i], old_nD[i], old_rR[i+1])')
+        ],  # of the old point at its minimal ranks
+        tucker_ranks:  Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],  # the target's
+        tt_ranks:      Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],    # the target's, r[0] = r[d] = 1
+        hint:          Any,                                                        # opaque: handed to `project` unread
+        project:       Callable,                                                   # project(frame, hint) -> a T3Tangent at
+                                                                                   #   frame, e.g. MANIFOLD.project_ambient
 
         sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode; None = unshared
 
@@ -2503,22 +2510,30 @@ def fv_aligned_padded_frame(
         seed:                int   = ZERO_FRAME_SEED,
         use_jit:             bool  = False,                       # jax inputs: a memoized jitted step in the host loop
 ) -> Tuple[
-    T3BasePoint,                                                                     # x_old at the aligned padded frame, at the target ranks
-    Annotated[Tuple[NDArray, ...], Spec(name='movements', len='p', elm_shape='C')],  # one per pass
+    Annotated[
+        T3Frame,
+        Spec(name='down_tucker_cores', len='d', elm_shape='(nD[i], N[i])'),
+        Spec(name='up_tt_cores',       len='d', elm_shape='(rL[i], nU[i], rR[i+1])'),
+        Spec(name='left_tt_cores',     len='d', elm_shape='(rL[i], nD[i], rL[i+1])'),
+        Spec(name='right_tt_cores',    len='d', elm_shape='(rR[i], nD[i], rR[i+1])')
+    ],  # the aligned padded frame at the target ranks, (nD, nU, rL, rR) = compute_orthogonal_representation_ranks(N, n, r)
+    Tuple[float, ...],  # the movement of each pass
 ]:
-    """``x_old`` at larger ranks, at a padded frame whose new directions are aligned with a hint.
+    """A padded frame of the old point at larger ranks, whose new directions are aligned with a hint: the frontend
+    twin of :py:func:`~t3toolbox.backend.algebra.padded_frames.fv_aligned_padded_frame`.
 
-    **Purpose.** At a zero-padded rank increase the point ``x_old`` gains zero slots, and its orthonormal frame needs
-    new directions in every rank store (the four families of frame cores; see :doc:`/frame_variations`, "Four rank
+    **Purpose.** At a zero-padded rank increase the old point gains zero slots, and its orthonormal frame needs new
+    directions in every rank store (the four families of frame cores; see :doc:`/frame_variations`, "Four rank
     stores"). Any completion represents the same point, but the tangent space -- and so the first Newton step from it --
     depends on the choice. This function biases the completion toward a HINT: a tensor whose tangent projection should
-    be as large as possible. ``optimizers.newton_cg(padded_from=x_old)`` uses the misfit gradient as the hint; here
-    the hint is yours. The user guide is :doc:`/aligned_padded_frame`.
+    be as large as possible. ``optimizers.padded_start`` uses the misfit gradient as the hint; here the hint is yours.
+    The user guide is :doc:`/aligned_padded_frame`.
 
     **Method.** A fixed-point iteration on projections. It starts from the hint-free padded frame
     (:py:meth:`T3BasePoint.padded`). Each pass projects the hint onto the current frame's tangent space and, at every
     store, replaces the new slots by the leading new directions of that projection's content there, given the other
-    stores' current completions, with the old slots held fixed (:py:meth:`T3Tangent.align_padded` is one pass). The schedule:
+    stores' current completions, with the old slots held fixed (:py:meth:`T3Tangent.align_padded` is one pass). The
+    schedule:
 
     - ``oversampled_passes`` passes at the target ranks plus ``oversampling``;
     - one truncating pass to the target;
@@ -2543,20 +2558,23 @@ def fv_aligned_padded_frame(
       edges is captured only when every edge it crosses is aligned with it), and the one reached depends on the start
       and the schedule.
       Oversampling sees such excursions through each edge and usually helps (see the second example).
-    - **Representation dependence.** The hint-free start is a function of ``x_old``'s frame AS REPRESENTED, slot signs
+    - **Representation dependence.** The hint-free start is a function of the old frame AS REPRESENTED, slot signs
       included: its Gaussian seeds do not flip with a slot's sign, and bases chosen differently at singular-value
       ties (a ``t3svd`` output, a shared point) give different starts. Different BLAS builds can therefore give
       different hint-free starts. The aligned output does not have this dependence, up to ``tol``.
     - **Uninformative hints.** Where the hint has no content at an edge (its projection there has rank below the new
       slots), the remaining directions are an arbitrary valid completion.
-    - The old slots are bitwise ``x_old``'s frame, and the centers are ``x_old``'s, zero-padded.
+    - The old slots are bitwise the old frame's. The old point at the new frame has its centers zero-padded
+      (``fv_padded_centers``; :py:func:`~t3toolbox.backend.algebra.padded_frames.fv_padded_centers`).
 
     **Parameters.**
 
-    - ``hint``: a ``TuckerTensorTrain`` (projected by ``tv_project_t3_onto_tangent_space``) or a dense array of
-      ``x_old``'s shape (``tv_project_dense_onto_tangent_space``). Anything else needs ``project(frame_data, hint)``,
-      returning raw coordinate data. A ``UniformTuckerTensorTrain`` hint must be converted first (``hint.to_t3()``);
-      passing one raises a ``TypeError`` naming the conversion.
+    - ``old_frame``: the frame of the old point at its minimal ranks (``MANIFOLD.base_point(x_old).frame`` of a
+      minimal ``x_old``; the empty frame ``fv_empty_frame`` for the zero tensor). No stack: the loop stops on a
+      tolerance, so each element needs its own number of passes; align the elements one at a time.
+    - ``hint`` and ``project``: each pass calls ``project(frame, hint)`` at its frame, a :py:class:`T3Frame`, for a
+      :py:class:`T3Tangent` there: ONE fixed tensor projected at each frame. For a ``TuckerTensorTrain`` or a dense
+      hint, ``MANIFOLD.project_ambient``.
     - ``oversampling`` and ``oversampled_passes``: passes at wider working ranks before the truncation. The phase is
       skipped when the working ranks give the target's stores.
     - ``max_passes``: the cap, the truncating pass included. ``0`` returns the hint-free start.
@@ -2565,9 +2583,8 @@ def fv_aligned_padded_frame(
     - ``alternate``: the two-colour switch. ``False`` runs simultaneous all-store passes, stopping on one movement.
     - ``seed``: the hint-free start's seed streams.
     - ``use_jit``: see the gotchas.
-    - Returns ``(base_point, movements)``: ``x_old`` at the aligned frame, a ``T3BasePoint``, and one movement per pass
-      run (each of shape ``C``). When the target adds nothing to ``x_old``'s structure, the frame is ``x_old``'s and
-      there are no passes.
+    - Returns ``(frame, movements)``: the aligned frame and one movement per pass run. When the target adds nothing to
+      the old structure, the frame is the old one and there are no passes.
 
     **Gotchas.**
 
@@ -2578,11 +2595,6 @@ def fv_aligned_padded_frame(
       jitted program, two to four per level. numpy inputs need nothing.
     - ``max_passes`` counts the truncating pass, and the stop is tested on pairs only, never on the truncating pass.
     - A NaN movement never stops the loop.
-    - Zero passes at the zero tensor give the hint-free start, which is not ``fv_zero_point_frame``'s frame. So in
-      ``newton_cg``, ``g0_reference='cone'`` with ``cone_max_passes=0`` is a different reference from ``'zero'``.
-
-    ``x_old`` is reduced to minimal ranks first. A structurally zero ``x_old`` (any Tucker or interior TT rank 0) is
-    the zero tensor, with an empty frame.
 
     Examples
     --------
@@ -2597,8 +2609,9 @@ def fv_aligned_padded_frame(
     >>> x_old = t3.TuckerTensorTrain.randn(shape, *old)
     >>> hint = t3.TuckerTensorTrain.randn(shape, (5, 6, 5, 6), (1, 5, 25, 6, 1))
     >>> captured = lambda F: float(t3m.MANIFOLD.norm(t3m.MANIFOLD.project_ambient(F, hint)))   # ‖Π_T(F) hint‖
-    >>> p, movements = bvf.fv_aligned_padded_frame(x_old, *target, hint, tol=1e-10, max_passes=300)
-    >>> F = p.frame
+    >>> old_frame = t3m.MANIFOLD.base_point(x_old).frame
+    >>> F, movements = bvf.fv_aligned_padded_frame(old_frame, *target, hint, t3m.MANIFOLD.project_ambient,
+    ...                                            tol=1e-10, max_passes=300)
     >>> F.down_ranks, len(movements) < 300                        # stopped on tol, not on the cap
     ((3, 4, 4, 3), True)
 
@@ -2622,33 +2635,18 @@ def fv_aligned_padded_frame(
     held for every start seed tried):
 
     >>> np.random.seed(0)
-    >>> y_old = t3.TuckerTensorTrain.randn((5,) * 5, (2,) * 5, (1, 2, 2, 2, 2, 1))
+    >>> y_old = t3m.MANIFOLD.base_point(t3.TuckerTensorTrain.randn((5,) * 5, (2,) * 5, (1, 2, 2, 2, 2, 1))).frame
     >>> y_hint = t3.TuckerTensorTrain.randn((5,) * 5, (4,) * 5, (1, 4, 6, 6, 4, 1))
     >>> y_target = ((3,) * 5, (1, 3, 3, 3, 3, 1))
     >>> y_captured = lambda F: float(t3m.MANIFOLD.norm(t3m.MANIFOLD.project_ambient(F, y_hint)))
-    >>> F0 = bvf.fv_aligned_padded_frame(y_old, *y_target, y_hint, oversampling=0, max_passes=2, tol=0.0)[0].frame
-    >>> F5 = bvf.fv_aligned_padded_frame(y_old, *y_target, y_hint, oversampling=5, max_passes=2, tol=0.0)[0].frame
-    >>> y_captured(F5) > 1.2 * y_captured(F0)
+    >>> align = lambda p: bvf.fv_aligned_padded_frame(y_old, *y_target, y_hint, t3m.MANIFOLD.project_ambient,
+    ...                                               oversampling=p, max_passes=2, tol=0.0)[0]
+    >>> y_captured(align(5)) > 1.2 * y_captured(align(0))
     True
     """
-    match_types(fv_aligned_padded_frame, locals(), notes=_X_OLD_NOTES)
-    old, old_centers = _old_base_point_data(x_old, sharing, 'fv_aligned_padded_frame')
-    if project is None:
-        if isinstance(hint, t3.TuckerTensorTrain):
-            project, hint = tv_operations.tv_project_t3_onto_tangent_space, hint.data
-        elif common.is_ndarray(hint):
-            if tuple(hint.shape[-len(x_old.shape):]) != tuple(x_old.shape):
-                raise ValueError('fv_aligned_padded_frame: a dense hint of shape %r; x_old has shape %r'
-                                 % (tuple(hint.shape), tuple(x_old.shape)))
-            project = tv_operations.tv_project_dense_onto_tangent_space
-        elif hasattr(hint, 'to_t3'):
-            raise TypeError('fv_aligned_padded_frame: a %s hint on the ragged layer; convert it with hint.to_t3()'
-                            % type(hint).__name__)
-        else:
-            raise TypeError('fv_aligned_padded_frame: no default projection for a %s hint; pass project=' %
-                            type(hint).__name__)
+    match_types(fv_aligned_padded_frame, locals())
     frame, movements = padded_frames.fv_aligned_padded_frame(
-        old, tucker_ranks, tt_ranks, hint, project, sharing=sharing, oversampling=oversampling,
-        oversampled_passes=oversampled_passes, max_passes=max_passes, tol=tol, alternate=alternate, seed=seed,
-        use_jit=use_jit)
-    return T3BasePoint(T3Frame(*frame), padded_frames.fv_padded_centers(old_centers, frame)), movements
+        old_frame.data, tucker_ranks, tt_ranks, hint, lambda F, z: project(T3Frame(*F), z).coordinates,
+        sharing=sharing, oversampling=oversampling, oversampled_passes=oversampled_passes, max_passes=max_passes,
+        tol=tol, alternate=alternate, seed=seed, use_jit=use_jit)
+    return T3Frame(*frame), movements

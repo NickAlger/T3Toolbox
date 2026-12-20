@@ -78,7 +78,7 @@ cross-references.
 - **The Newton schedule: an open, empirical question.** Which mode a continuation level should start in
   (Gauss-Newton, exact, or `hessian='switch'`, [`../fitting_and_optimization.md`](../fitting_and_optimization.md)
   §4.14) is unsettled: on the downstream measurements the switch beat exact from the library start and
-  lost to it from the aligned start (`padded_from`). Every schedule knob is a per-call `newton_cg`
+  lost to it from the aligned start (`padded_start`). Every schedule knob is a per-call `newton_cg`
   keyword, so a continuation loop can run a per-level schedule. Numbers:
   [`verification_records.md`](verification_records.md).
 - **What the Gauss-Newton-to-exact switch leaves out**, each reachable from the shipped pieces.

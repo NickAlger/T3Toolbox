@@ -199,14 +199,13 @@ group, so the zero point is exactly tied), and needs no pin.
 ## The start frame after a rank increase
 
 A zero-padded `x0` is the old point, and its frame's new directions are a free choice that shapes the first Newton
-step. `newton_cg(..., padded_from=x_old)` builds that frame by aligning the new directions with the misfit gradient,
-and `g0_reference='cone'` gives the relative stop a reference measured on such a frame at the zero tensor. See
-[the aligned padded frame](aligned_padded_frame.md).
+step. `padded_start` builds that start by aligning the new directions with the misfit gradient, and Newton starts
+from it. The same from the zero tensor gives the relative stop a reference measured on such a frame (the cone
+reference). See [the aligned padded frame](aligned_padded_frame.md#continuing-a-fit-at-higher-ranks).
 
 ```python
-x_old = x
-x = x.resize(x.shape, new_tucker, new_tt)
-x, stats = newton_cg(MANIFOLD, oracle, batch, x, padded_from=x_old, g0_reference='cone', gtol_rel=1e-4)
+start, movements, seconds = padded_start(MANIFOLD, oracle, batch, x, new_tucker, new_tt)
+x, stats = newton_cg(MANIFOLD, oracle, batch, start.to_t3(), start_base_point=start)
 ```
 
 ## On the uniform layer
@@ -234,10 +233,10 @@ for level in range(max_levels):
     x = x.resize(x.shape, new_tucker, new_tt)
 ```
 
-The start frame's twins exist on both layers: inside this loop, `newton_cg(MANIFOLD, ...,
-padded_from=ux_old)` takes the previous level's uniform point (same padded `N`) and aligns on the uniform layer,
-and `ufv_aligned_padded_frame` returns the frame at the level's widths. Only the bookkeeping (`continuation_ranks`,
-`resize`) stays ragged.
+The padded start exists on both layers: inside this loop, `padded_start(MANIFOLD, oracle, packed_batch, ux_old,
+new_tucker, new_tt)` takes the previous level's uniform point (the batch's padded `N`) and aligns on the uniform layer,
+returning a `UT3BasePoint` at the level's widths, whose point `start.to_ut3()` is the next level's start. Only the
+bookkeeping (`continuation_ranks`, `resize`) stays ragged.
 
 `examples/fit_hilbert_uniform_newton_cg.py` runs this end to end. Each level's reference is computed on
 the uniform layer itself, and equals the ragged one (the canonical zero-point frame has the same real

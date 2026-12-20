@@ -47,12 +47,16 @@ import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.manifold as t3m
 import t3toolbox.fitting as _fitting
 import t3toolbox.backend.optimization.optimizers as bopt
+import t3toolbox.backend.optimization.geometry as bgeo
 import t3toolbox.backend.optimization.optimizer_display as bdisp
 import t3toolbox.backend.optimization.uniform_fitting as uf
 import t3toolbox.safety as safety
 import t3toolbox.backend.base.common as common
 from t3toolbox.backend.base.common import RaggedOrUniform
 from t3toolbox.backend.base.type_patterns import Spec, match_types
+from t3toolbox.backend.algebra.fv_operations import ZERO_FRAME_SEED
+from t3toolbox.backend.algebra.padded_frames import (ALIGN_OVERSAMPLING, ALIGN_OVERSAMPLED_PASSES, ALIGN_MAX_PASSES,
+                                                     ALIGN_TOL, ALIGN_ALTERNATE)
 
 # Regularizers live in the backend (check-free; a raw-.data user constructs them directly) and are
 # re-exported here for frontend convenience -- neither user is privileged (``docs/contributor/fitting_internals.md`` §Regularization).
@@ -63,6 +67,7 @@ __all__ = [
     'mc_sgd',
     'adam',
     'newton_cg',
+    'padded_start',
     'Regularizer',
     'IdentityRegularizer',
 ]
@@ -219,7 +224,7 @@ def gradient_descent(
 
         regularizer:   Any = None,            # optional regularizer, e.g. optimizers.IdentityRegularizer(λ)
         g0_reference:  Optional[str] = None,  # the stop's ‖g0‖: None = the geometry's own ('zero' on manifolds); 'zero' |
-                                              #   'warm_start' | 'cone'
+                                              #   'warm_start'
         **kwargs,                             # forwarded to backend.optimization.optimizers.gradient_descent (n_iter,
                                               #   gtol_rel, ...)
 ) -> Tuple[
@@ -249,10 +254,7 @@ def gradient_descent(
     only**: there is no ``use_jit`` here (that kwarg lives on :py:func:`mc_sgd` / :py:func:`adam` /
     :py:func:`newton_cg`); this is the reference/pedagogical optimizer, ``newton_cg`` the performance path. ``on_line_search_failure`` ('stop' default / 'accept') controls
     Armijo-exhaustion behavior as in :py:func:`newton_cg`, and ``g0_reference`` picks the reference ``‖g0‖`` of the
-    relative stop as there (by default the zero tensor of ``x0``'s ranks on a manifold geometry).
-    ``g0_reference='cone'`` and its six ``cone_*`` options (``cone_oversampling``, ``cone_oversampled_passes``,
-    ``cone_max_passes``, ``cone_tol``, ``cone_alternate``, ``cone_seed``) reach the backend through ``**kwargs``;
-    they are as in :py:func:`newton_cg`, and the alignment runs eagerly here. See
+    relative stop as there (by default the zero tensor of ``x0``'s ranks on a manifold geometry). See
     :py:func:`t3toolbox.backend.optimization.optimizers.gradient_descent`.
 
     >>> import numpy as np
@@ -380,111 +382,6 @@ def adam(
     return _rewrap(x0, x_cores), stats
 
 
-def _padded_start_keywords(
-        geometry: Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],
-        x0_reduced: Union[
-            Annotated[
-                t3.TuckerTensorTrain,
-                Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])'),
-                Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')
-            ],
-            Annotated[
-                ut3.UniformTuckerTensorTrain,
-                Spec(name='tucker_supercore',       len='d', elm_shape='C+(m[i], N[i])'),
-                Spec(name='tt_supercore',           len='d', elm_shape='C+(q[i], m[i], q[i+1])'),
-                Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-                Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(m[i],)'),
-                Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(q[i],)')
-            ],
-        ],  # the backend's start: x0 reduced to minimal ranks, m[i] <= n[i], q[i] <= r[i]
-        x0:                Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],  # the frontend start (as given)
-        start_base_point:  Optional[Union[bvf.T3BasePoint, ubv.UT3BasePoint]],         # of x0_reduced; checked here
-        padded_from: Optional[Union[
-            Annotated[
-                t3.TuckerTensorTrain,
-                Spec(name='tucker_cores', len='d', elm_shape='C+(n_old[i], N[i])'),
-                Spec(name='tt_cores',     len='d', elm_shape='C+(r_old[i], n_old[i], r_old[i+1])')
-            ],
-            Annotated[
-                ut3.UniformTuckerTensorTrain,
-                Spec(name='tucker_supercore',       len='d', elm_shape='C+(n_old[i], N[i])'),
-                Spec(name='tt_supercore',           len='d', elm_shape='C+(r_old[i], n_old[i], r_old[i+1])'),
-                Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-                Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n_old[i],)'),
-                Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r_old[i],)')
-            ],
-        ]],  # the old point, or None
-        to_jax:            bool,
-        g0_reference:      Optional[str],
-        options:           Dict[str, Any],  # the twelve padded_* / cone_* options by keyword (None = unset)
-) -> Dict[str, Any]:  # the backend keywords: only the set ones
-    out = {k: v for k, v in options.items() if v is not None}
-    cone = g0_reference is not None and str(g0_reference).lower() == 'cone'
-    if (start_base_point is not None or padded_from is not None or cone) and not _fitting._is_manifold(geometry):
-        raise ValueError('newton_cg: start_base_point, padded_from and g0_reference=\'cone\' need a manifold geometry '
-                         '(MANIFOLD, or shared(MANIFOLD, ...))')
-    uniform = isinstance(x0, ut3.UniformTuckerTensorTrain)
-    sharing = _fitting._sharing_of(geometry)
-    if start_base_point is not None:
-        frame, centers = _fitting._given_start(start_base_point, x0_reduced, 'newton_cg: start_base_point')
-        _fitting.check_given_base_point(geometry, frame, centers, x0_reduced, 'newton_cg: start_base_point')
-        data = frame.data
-        if to_jax:
-            data = (tuple(common.to_jax(a) for a in data[:4]) + tuple(data[4:]) if uniform
-                    else common.tree_to_jax(data))
-            centers = common.tree_to_jax(centers)
-        out['start_base_point'] = (data, centers)
-    if padded_from is not None:
-        out['padded_from'] = _old_point_data(padded_from, x0, sharing)
-    return out
-
-
-def _old_point_data(
-        padded_from: Union[
-        Annotated[
-            t3.TuckerTensorTrain,
-            Spec(name='tucker_cores', len='d', elm_shape='C+(n_old[i], N[i])'),
-            Spec(name='tt_cores',     len='d', elm_shape='C+(r_old[i], n_old[i], r_old[i+1])')
-        ],
-        Annotated[
-            ut3.UniformTuckerTensorTrain,
-            Spec(name='tucker_supercore',       len='d', elm_shape='C+(n_old[i], N[i])'),
-            Spec(name='tt_supercore',           len='d', elm_shape='C+(r_old[i], n_old[i], r_old[i+1])'),
-            Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-            Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n_old[i],)'),
-            Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r_old[i],)')
-        ],
-        ],  # the frontend old point
-        x0:       Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],  # the frontend start (the zero-padded point)
-        sharing:  Optional[Sequence],                                         # the geometry's sharing labels
-) -> Tuple:  # the backend data of padded_from, the ragged cores or a uniform T3's .data; reduced (a structurally zero
-             #   padded_from as is)
-    """padded_from, checked against x0 (layer, shape, stack, N) and reduced to minimal ranks. The layer first, with a
-    message that says how to convert it; then the parse (the shape and the stack); then the padded width ``N``, which
-    a parse does not compare."""
-    uniform = isinstance(x0, ut3.UniformTuckerTensorTrain)
-    kind = ut3.UniformTuckerTensorTrain if uniform else t3.TuckerTensorTrain
-    if not isinstance(padded_from, kind):
-        conversion = ('UniformTuckerTensorTrain.from_t3(padded_from, N=x0.N)' if uniform else 'padded_from.to_t3()')
-        raise TypeError('newton_cg: padded_from must be a %s like x0, got %s (convert it: %s)'
-                        % (kind.__name__, type(padded_from).__name__, conversion))
-    match_types(_old_point_data, locals(), who='newton_cg')
-    if uniform and padded_from.N != x0.N:
-        raise ValueError('newton_cg: padded_from is padded to N=%d, x0 to N=%d; repack it with '
-                         'UniformTuckerTensorTrain.from_t3(padded_from.to_t3(), N=%d)' % (padded_from.N, x0.N, x0.N))
-    tucker, tt = np.asarray(padded_from.tucker_ranks), np.asarray(padded_from.tt_ranks)
-    if np.any(tucker == 0) or np.any(tt[1:-1] == 0):                      # the zero tensor: no reduction (it breaks
-        return padded_from.data                                           #   at rank 0); the members read it as zero
-    arrays = padded_from.supercores if uniform else padded_from.data[0]
-    if safety.checks_active(*arrays):
-        if sharing is not None:
-            safety.require(bool(np.all(padded_from.has_shared_tucker_factors(sharing))),
-                           'newton_cg: padded_from does not have tied Tucker factors under the geometry\'s sharing')
-        safety.require(bool(np.all(x0.allclose(padded_from))),
-                       'newton_cg: x0 is not padded_from zero-padded (they represent different tensors)')
-    return (uf.uniform_minimal(padded_from, sharing) if uniform else _ragged_minimal(padded_from, sharing)).data
-
-
 def newton_cg(
         geometry: Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],  # MANIFOLD intended
 
@@ -506,7 +403,7 @@ def newton_cg(
                                 #   warns + runs eager if jax absent
 
         g0_reference:   Optional[str] = None,    # which ‖g0‖: None = the geometry's own ('zero' on manifolds, 'warm_start'
-                                                 #   on corewise); 'zero' | 'warm_start' | 'cone'
+                                                 #   on corewise); 'zero' | 'warm_start'
         g0norm_newton:  Optional[float] = None,  # explicit ‖g0‖ for the Newton stop (wins; > 0); also feeds CG unless
                                                  #   g0norm_cg is given
         g0norm_cg:      Optional[float] = None,  # explicit ‖g0‖ for the CG forcing term (wins for CG; > 0); default = the
@@ -529,35 +426,6 @@ def newton_cg(
         start_base_point: Optional[Union[bvf.T3BasePoint, ubv.UT3BasePoint]] = None,  # x0 (after its reduction) as a
                                                                                        #   base point of its layer, for
                                                                                        #   iteration 0
-        padded_from: Optional[Union[
-            Annotated[
-                t3.TuckerTensorTrain,
-                Spec(name='tucker_cores', len='d', elm_shape='C+(n_old[i], N[i])'),
-                Spec(name='tt_cores',     len='d', elm_shape='C+(r_old[i], n_old[i], r_old[i+1])')
-            ],
-            Annotated[
-                ut3.UniformTuckerTensorTrain,
-                Spec(name='tucker_supercore',       len='d', elm_shape='C+(n_old[i], N[i])'),
-                Spec(name='tt_supercore',           len='d', elm_shape='C+(r_old[i], n_old[i], r_old[i+1])'),
-                Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-                Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n_old[i],)'),
-                Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r_old[i],)')
-            ],
-        ]] = None,  # the old point; rank 0 = the zero tensor
-
-        padded_oversampling:        Optional[int] = None,    # None = 5; padded_from only
-        padded_oversampled_passes:  Optional[int] = None,    # None = 2
-        padded_max_passes:          Optional[int] = None,    # None = 10
-        padded_tol:                 Optional[float] = None,  # None = 0.05
-        padded_alternate:           Optional[bool] = None,   # None = True
-        padded_seed:                Optional[int] = None,    # None = ZERO_FRAME_SEED
-
-        cone_oversampling:        Optional[int] = None,    # None = 5; g0_reference='cone' without g0norm_newton only
-        cone_oversampled_passes:  Optional[int] = None,    # None = 2
-        cone_max_passes:          Optional[int] = None,    # None = 10
-        cone_tol:                 Optional[float] = None,  # None = 0.05
-        cone_alternate:           Optional[bool] = None,   # None = True
-        cone_seed:                Optional[int] = None,    # None = ZERO_FRAME_SEED
 
         timing: bool = False,  # True: stats['timing'], the seconds by phase (changes no number)
 
@@ -632,23 +500,12 @@ def newton_cg(
     overrides ``verbose``. Works on both the ragged and uniform layers (``batch`` and ``val_batch`` in ``x0``'s form:
     packed with ``LeastSquaresBatch.pack`` for a uniform ``x0``).
 
-    **After a rank increase** (``padded_from`` / ``start_base_point`` / ``g0_reference='cone'``). Rank continuation
-    restarts Newton from ``x0`` = the previous level's ``x_old`` zero-padded to the new ranks. The orthonormal frame of
-    such a point is arbitrary on the new slots, so the first Gauss-Newton step can miss the directions the fit needs.
-    ``padded_from=x_old`` builds iteration 0's frame by aligning the new slots with the misfit gradient
-    (:py:func:`t3toolbox.backend.optimization.optimizers.padded_start`; the ``padded_*`` options: ``padded_max_passes=0`` is the
-    hint-free padded frame). ``x_old`` must be ``x0``'s layer, shape, stack and padded ``N``; it is reduced to minimal
-    ranks first, and a structurally zero ``x_old`` (any Tucker or interior TT rank 0) is the zero tensor. In safe
-    mode ``x0`` must equal ``x_old`` (the zero padding) and, with sharing, ``x_old``'s factors must be tied.
-    ``start_base_point`` gives the start directly (``x0`` after its reduction as a base point of its layer, a
-    ``T3BasePoint`` or a ``UT3BasePoint``; checked
-    structurally, and in safe mode orthonormal, consistent, tied on a shared geometry and representing ``x0``).
-    ``g0_reference='cone'`` takes the reference
-    ``‖g0‖`` at the zero tensor at the frame aligned with the data gradient there (the ``cone_*`` options;
-    ``cone_max_passes=0`` evaluates it at the zero tensor's hint-free start). ``use_jit`` governs the alignment as well as CG. These need a
-    manifold geometry. Every set option is forwarded and unset ones are not, so without these keywords the run and
-    its ``stats`` are exactly as before; with them ``stats`` gains ``'start_base_point'``, ``'start_movements'`` and
-    ``'cone_movements'``.
+    **After a rank increase** (``start_base_point``). Rank continuation restarts Newton from ``x0`` = the previous
+    level's ``x_old`` zero-padded to the new ranks. The orthonormal frame of such a point is arbitrary on the new slots,
+    so the first Gauss-Newton step can miss the directions the fit needs. :py:func:`padded_start` builds a start
+    whose new slots are aligned with the misfit gradient, and ``start_base_point`` gives it to Newton (``x0`` after its
+    reduction as a base point of its layer, a ``T3BasePoint`` or a ``UT3BasePoint``; checked structurally, and in safe
+    mode orthonormal, consistent, tied on a shared geometry and representing ``x0``). It needs a manifold geometry.
 
     >>> import numpy as np
     >>> import t3toolbox.tucker_tensor_train as t3
@@ -662,10 +519,10 @@ def newton_cg(
     >>> oracle, batch = LeastSquaresOracle(), LeastSquaresBatch('probe', (), ww, data)
     >>> x_old, _ = optimizers.newton_cg(t3m.MANIFOLD, oracle, batch,
     ...                                 t3.TuckerTensorTrain.randn(shape, (2, 2, 2), (1, 2, 2, 1)), max_newton=5)
-    >>> x0 = x_old.resize(shape, (3, 4, 3), (1, 3, 3, 1))                  # the next level, zero-padded
-    >>> x, stats = optimizers.newton_cg(t3m.MANIFOLD, oracle, batch, x0, max_newton=5, padded_from=x_old)
-    >>> stats['start_base_point'], len(stats['start_movements']) <= 10
-    ('padded', True)
+    >>> start, movements, seconds = optimizers.padded_start(t3m.MANIFOLD, oracle, batch, x_old, (3, 4, 3), (1, 3, 3, 1))
+    >>> x, stats = optimizers.newton_cg(t3m.MANIFOLD, oracle, batch, start.to_t3(), max_newton=5, start_base_point=start)
+    >>> bool(stats['losses'][-1] < 1e-3 * stats['losses'][0])
+    True
 
     **Switching from Gauss-Newton to the exact Hessian** (``hessian='switch'``). Gauss-Newton converges linearly on
     a nonzero-residual fit, at a rate set by the curvature term it drops; the exact Hessian gives the superlinear tail
@@ -743,7 +600,7 @@ def newton_cg(
     The rule, the options, the cost, when to use it and a worked run: :doc:`/fitting_and_optimization` §4.14.
 
     **Timing a run** (``timing=True``). Where does a Newton run's time go -- CG or the model build, the retraction or
-    the line search's extra trials, the alignment of a padded start, the compiler? ``timing=True`` splits each history
+    the line search's extra trials, the compiler? ``timing=True`` splits each history
     row's ``wall_time`` window into phases and adds ``stats['timing']``. It changes no number: ``x`` and every other
     ``stats`` field are bitwise the untimed run's, the ``wall_time`` clock readings aside. A row's phases, in the
     order the ``time`` line shows them (``None`` when one did not run on that row;
@@ -755,7 +612,7 @@ def newton_cg(
       trust-region trial).
     * ``gradient`` -- the misfit transpose ``𝒥ᵀ r`` and its Riesz image (in every mode) and what reads them: the
       objective's parts, the gradient and its norm.
-    * ``reference`` -- row 0 only: the reference ``‖g0‖`` of ``g0_reference``, the ``'cone'`` alignment included.
+    * ``reference`` -- row 0 only: the reference ``‖g0‖`` of ``g0_reference``.
     * ``cg`` -- the CG solve (under ``use_jit``, one compiled call). ``forms`` -- the step's scalars (the slope,
       ``pᵀHp``, ``‖p‖``, the first trust radius).
     * ``trial_retraction``, ``trial_objective`` -- every trial's retraction and objective (``trials`` counts them).
@@ -764,12 +621,12 @@ def newton_cg(
     * ``previous_callback`` -- the previous row's ``callback`` (a display) and bookkeeping, so a heavy display appears
       a row late; ``remainder`` -- what no phase covers.
 
-    ``stats['timing']`` carries the run's ``total``, its one-offs (``setup``; ``alignment`` and ``alignment_passes``
-    with ``padded_from``; ``reference_passes`` with ``'cone'``; ``last_callback``), each phase summed over the rows
-    (``phases``), the compile wait likewise (``compile``), CG's seconds per iteration (``cg_per_iteration``) and every
-    row's record (``rows``). ``total`` is the setup, the alignment, the rows' windows and the last callback, end to
-    end. With ``verbose=True`` each row also prints a ``time`` line, and the run ends with a closing table; a custom
-    ``callback`` reads the row's record as ``NewtonInfo.timing``.
+    ``stats['timing']`` carries the run's ``total``, its one-offs (``setup``, ``last_callback``), each phase summed over
+    the rows (``phases``), the compile wait likewise (``compile``), CG's seconds per iteration (``cg_per_iteration``)
+    and every row's record (``rows``). ``total`` is the setup, the rows' windows and the last callback, end to end. The
+    seconds of a padded start are :py:func:`padded_start`'s own. With ``verbose=True`` each row also prints a ``time``
+    line, and the run ends with a closing table; a custom ``callback`` reads the row's record as
+    ``NewtonInfo.timing``.
 
     *What it costs.* Every phase ends by waiting for its results, because jax dispatches asynchronously: without the
     wait, one phase's work would be charged to whichever later phase first needed it. On numpy the waits are free.
@@ -779,20 +636,17 @@ def newton_cg(
     run-to-run noise. On an A100 GPU the same cases and a downstream level differed by -1.4 % to +3.1 %, also within
     the noise.
 
-    *The compile column.* On a jax run each phase also carries jax's compile wait (``compile_seconds``: tracing,
-    lowering and backend compilation, from ``jax.monitoring``). With ``use_jit=True`` CG is one program, compiled on
-    its first call (row 0's ``cg``), and a second run at the same structure compiles nothing; the eager phases around
-    CG compile their operations the first time they run, and the uniform alignment's whole-loop program is compiled
-    inside ``alignment``. Eager jax compiles every operation of a new structure on first use. On the laptop, the
-    example below run on jax (x64) took 36 s cold under ``use_jit``, 31 s of it compiling (16 s in the alignment,
-    2.9 s CG's program), and 3.5 s at the same structure again; eager, 71 s cold (54 s compiling) and 14 s again. The
+    *The compile column.* On a jax run each phase also carries jax's compile wait (``compile_seconds``: tracing, lowering
+    and backend compilation, from ``jax.monitoring``). With ``use_jit=True`` CG is one program, compiled on its first
+    call (row 0's ``cg``), and a second run at the same structure compiles nothing; the eager phases around CG compile
+    their operations the first time they run. Eager jax compiles every operation of a new structure on first use. The
     column is ``None`` on numpy and on a jax whose ``jax.monitoring`` cannot unregister a listener (jax 0.4.30). The
     listener is process-global: compiles in other threads, or in a timed run inside a callback, are counted too.
 
-    *What is not timed.* This function's own setup -- checking and packing the batch, reducing ``x0`` and ``padded_from`` to
-    minimal ranks, building the display -- runs before the backend's clock starts, so ``stats['timing']`` describes
-    the backend call, the same for a raw-``.data`` user. The phases, the costs and the display in full:
-    :doc:`/fitting_and_optimization` §4.13.
+    *What is not timed.* This function's own setup -- checking and packing the batch, reducing ``x0`` to minimal ranks,
+    building the display -- runs before the backend's clock starts, so ``stats['timing']`` describes the backend call,
+    the same for a raw-``.data`` user. The phases, the costs and the display in full: :doc:`/fitting_and_optimization`
+    §4.13.
 
     Examples
     --------
@@ -862,15 +716,13 @@ def newton_cg(
     >>> sw['newton_steps'] < gn['newton_steps'] / 2             # gn: Gauss-Newton with its line search
     True
 
-    **Timing a run.** The same problem one level up: the rank-2 fit ``x0`` zero-padded to rank 3, restarted from the
-    aligned frame (``padded_from``) with the ``'cone'`` reference. ``timing=True`` adds ``stats['timing']``; the
-    phases tile each row's window, and the run is the untimed run:
+    **Timing a run.** The same problem one level up: the rank-2 fit ``x0`` continued at rank 3 from its padded start.
+    ``timing=True`` adds ``stats['timing']``; the phases tile each row's window, and the run is the untimed run:
 
-    >>> x_new = x0.resize(shape, (3, 3, 3), (1, 3, 3, 1))                      # the next level, zero-padded
-    >>> level = dict(max_newton=40, hessian='exact', cg_forcing_power=1.0, padded_from=x0,
-    ...              g0_reference='cone')
-    >>> _, timed = optimizers.newton_cg(t3m.MANIFOLD, oracle, batch, x_new, timing=True,
-    ...                                 **level)
+    >>> start, _, _ = optimizers.padded_start(t3m.MANIFOLD, oracle, batch, x0, (3, 3, 3), (1, 3, 3, 1))
+    >>> x_new = start.to_t3()                                                   # x0 zero-padded to rank 3
+    >>> level = dict(max_newton=40, hessian='exact', cg_forcing_power=1.0, start_base_point=start)
+    >>> _, timed = optimizers.newton_cg(t3m.MANIFOLD, oracle, batch, x_new, timing=True, **level)
     >>> T = timed['timing']
     >>> rows = T['rows']                                                        # one record per history row
     >>> len(rows) == len(timed['history'])
@@ -880,8 +732,8 @@ def newton_cg(
     True
     >>> rows[0]['seconds']['reference'] is not None, rows[1]['seconds']['reference']     # row 0 only
     (True, None)
-    >>> T['compile'] is None, len(T['alignment_passes']) == len(timed['start_movements'])   # numpy: no compiler
-    (True, True)
+    >>> T['compile'] is None                                                    # numpy: no compiler
+    True
     >>> _, plain = optimizers.newton_cg(t3m.MANIFOLD, oracle, batch, x_new, **level)
     >>> 'timing' in plain, plain['losses'] == timed['losses']                   # the same run, untimed
     (False, True)
@@ -942,12 +794,20 @@ def newton_cg(
     records = None
     if callback is None and verbose:
         callback, records = bdisp.make_newton_display(oracle, run_batch, val_batch, error_table=error_table)
-    seam = _padded_start_keywords(geometry, x0_reduced, x0, start_base_point, padded_from, to_jax, g0_reference, dict(
-        padded_oversampling=padded_oversampling, padded_oversampled_passes=padded_oversampled_passes,
-        padded_max_passes=padded_max_passes, padded_tol=padded_tol, padded_alternate=padded_alternate,
-        padded_seed=padded_seed, cone_oversampling=cone_oversampling, cone_oversampled_passes=cone_oversampled_passes,
-        cone_max_passes=cone_max_passes, cone_tol=cone_tol, cone_alternate=cone_alternate, cone_seed=cone_seed))
-    timed = {'timing': True} if timing else {}           # forwarded only when set, like the seam's options
+    start = {}                                       # start_base_point: checked, its data handed over
+    if start_base_point is not None:
+        if not _fitting._is_manifold(geometry):
+            raise ValueError('newton_cg: start_base_point needs a manifold geometry (MANIFOLD, or shared(MANIFOLD, ...))')
+        frame, centers = _fitting._given_start(start_base_point, x0_reduced, 'newton_cg: start_base_point')
+        _fitting.check_given_base_point(geometry, frame, centers, x0_reduced, 'newton_cg: start_base_point')
+        data = frame.data
+        if to_jax:
+            uniform = isinstance(x0, ut3.UniformTuckerTensorTrain)
+            data = (tuple(common.to_jax(a) for a in data[:4]) + tuple(data[4:]) if uniform
+                    else common.tree_to_jax(data))
+            centers = common.tree_to_jax(centers)
+        start['start_base_point'] = (data, centers)
+    timed = {'timing': True} if timing else {}           # forwarded only when set, like the start
     switching = {name: value for name, value in (('switch_tau', switch_tau), ('switch_k', switch_k),
                                                  ('switch_cg_forcing_power', switch_cg_forcing_power),
                                                  ('switch_track', switch_track)) if value is not None}   # likewise
@@ -957,7 +817,97 @@ def newton_cg(
                                     g0_reference=g0_reference, g0norm_newton=g0norm_newton, g0norm_cg=g0norm_cg,
                                     cg_forcing_power=cg_forcing_power, use_jit=use_jit, callback=callback,
                                     hessian=hessian, curvature_damping=curvature_damping,
-                                    step_control=step_control, tr_radius0=tr_radius0, **seam, **timed, **switching)
+                                    step_control=step_control, tr_radius0=tr_radius0, **start, **timed, **switching)
     if records is not None:
         stats['diagnostics'] = records
     return _rewrap(x0_reduced, x_cores), stats
+
+
+def padded_start(
+        geometry: Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry],
+
+        oracle:  Any,  # the objective, e.g. LeastSquaresOracle()
+        batch:   Any,  # its data, in x_old's form
+        x_old: Union[
+            Annotated[
+                t3.TuckerTensorTrain,
+                Spec(name='tucker_cores', len='d', elm_shape='C+(old_n[i], N[i])'),
+                Spec(name='tt_cores',     len='d', elm_shape='C+(old_r[i], old_n[i], old_r[i+1])')
+            ],
+            Annotated[
+                ut3.UniformTuckerTensorTrain,
+                Spec(name='tucker_supercore',       len='d', elm_shape='C+(old_n[i], N[i])'),
+                Spec(name='tt_supercore',           len='d', elm_shape='C+(old_r[i], old_n[i], old_r[i+1])'),
+                Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+                Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(old_n[i],)'),
+                Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(old_r[i],)')
+            ],
+        ],  # the old point, C = (); rank 0 = the zero tensor
+        tucker_ranks:  Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],  # the target's
+        tt_ranks:      Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],    # the target's, r[0] = r[d] = 1
+
+        oversampling:        int   = ALIGN_OVERSAMPLING,          # as tangent_vectors.fv_aligned_padded_frame
+        oversampled_passes:  int   = ALIGN_OVERSAMPLED_PASSES,
+        max_passes:          int   = ALIGN_MAX_PASSES,
+        tol:                 float = ALIGN_TOL,
+        alternate:           bool  = ALIGN_ALTERNATE,
+        seed:                int   = ZERO_FRAME_SEED,
+        use_jit:             bool  = False,
+) -> Tuple[
+    Union[bvf.T3BasePoint, ubv.UT3BasePoint],  # x_old at the target ranks, at a frame aligned with the misfit gradient
+    Tuple[float, ...],                         # the movement of each pass
+    float,                                     # the seconds of the alignment, to a synchronized end
+]:
+    """The start of a fit continued at higher ranks: ``x_old`` at the target ranks, as a base point whose new
+    directions are aligned with the misfit gradient on ``batch``. Pass it to :py:func:`newton_cg` as
+    ``start_base_point``, with its point ``start.to_t3()`` (uniform: ``start.to_ut3()``) as ``x0``.
+
+    At a zero-padded rank increase any completion of ``x_old``'s frame represents the same point, but the first Newton
+    step depends on it. The alignment (:py:func:`~t3toolbox.tangent_vectors.fv_aligned_padded_frame`, its uniform twin
+    on the uniform layer) takes the misfit gradient as its hint, evaluated at each pass's own frame; the options are
+    the alignment's, and ``max_passes=0`` is the hint-free padded start. ``x_old`` is reduced to minimal ranks first;
+    a structurally zero ``x_old`` (any Tucker or interior TT rank 0) is the zero tensor. In safe mode, on a shared
+    geometry ``x_old``'s factors must be tied. The movements and the seconds are there to tune the alignment against
+    the fit (``tol``, ``max_passes``) or to decide to go without it. User guide: :doc:`/aligned_padded_frame`.
+
+    >>> import numpy as np
+    >>> import t3toolbox.tucker_tensor_train as t3
+    >>> import t3toolbox.manifold as t3m
+    >>> import t3toolbox.optimizers as optimizers
+    >>> from t3toolbox.fitting import LeastSquaresOracle, LeastSquaresBatch
+    >>> np.random.seed(0)
+    >>> shape = (5, 6, 5)
+    >>> ww = [np.random.randn(80, n) for n in shape]
+    >>> oracle = LeastSquaresOracle()
+    >>> batch = LeastSquaresBatch('probe', (), ww, t3.TuckerTensorTrain.randn(shape, (3, 4, 3), (1, 3, 3, 1)).probe(ww))
+    >>> x_old, _ = optimizers.newton_cg(t3m.MANIFOLD, oracle, batch,
+    ...                                 t3.TuckerTensorTrain.randn(shape, (2, 2, 2), (1, 2, 2, 1)), max_newton=5)
+    >>> start, movements, seconds = optimizers.padded_start(t3m.MANIFOLD, oracle, batch, x_old, (3, 4, 3), (1, 3, 3, 1))
+    >>> start.frame.down_ranks, bool(start.to_t3().allclose(x_old)), len(movements) <= 10
+    ((3, 4, 3), True, True)
+    >>> x, stats = optimizers.newton_cg(t3m.MANIFOLD, oracle, batch, start.to_t3(), start_base_point=start)
+    """
+    match_types(padded_start, locals())
+    if not _fitting._is_manifold(geometry):
+        raise ValueError('padded_start: a padded start needs a manifold geometry (MANIFOLD, or shared(MANIFOLD, ...))')
+    if x_old.stack_shape:
+        raise ValueError('padded_start: x_old has a stack; the alignment stops on a tolerance, so each element needs its '
+                         'own number of passes. Start the elements one at a time.')
+    bbatch = _fitting.prepare_batch(batch, x_old, 'padded_start')
+    sharing = _fitting._sharing_of(geometry)
+    uniform = isinstance(x_old, ut3.UniformTuckerTensorTrain)
+    tucker, tt = np.asarray(x_old.tucker_ranks), np.asarray(x_old.tt_ranks)
+    if not (np.any(tucker == 0) or np.any(tt[1:-1] == 0)):          # the zero tensor as it is (a reduction breaks at
+        arrays = x_old.supercores if uniform else x_old.data[0]     #   rank 0)
+        if sharing is not None and safety.checks_active(*arrays):
+            safety.require(bool(np.all(x_old.has_shared_tucker_factors(sharing))),
+                           'padded_start: x_old does not have tied Tucker factors under the geometry\'s sharing (share '
+                           'it first: x_old.share(sharing))')
+        x_old = uf.uniform_minimal(x_old, sharing) if uniform else _ragged_minimal(x_old, sharing)
+    (frame, centers), movements, seconds = bgeo.padded_start(
+        oracle, bbatch, x_old.data, tucker_ranks, tt_ranks, sharing=sharing, oversampling=oversampling,
+        oversampled_passes=oversampled_passes, max_passes=max_passes, tol=tol, alternate=alternate, seed=seed,
+        use_jit=use_jit)
+    if uniform:
+        return ubv.UT3BasePoint(ubv._frame_of(frame), centers), movements, seconds
+    return bvf.T3BasePoint(bvf.T3Frame(*frame), centers), movements, seconds

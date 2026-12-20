@@ -201,8 +201,7 @@ def _format_table(
     return _format_columns(train_err, val_err, fmt, lead, cols, "m%d", "mode", "order multi-index (row-major)")
 
 
-_REFERENCE_NAMES = {'zero': 'zero tensor', 'warm_start': 'warm start', 'cone': 'cone (aligned zero tensor)',
-                    'override': 'override'}   # NewtonInfo.g0_reference
+_REFERENCE_NAMES = {'zero': 'zero tensor', 'warm_start': 'warm start', 'override': 'override'}   # NewtonInfo.g0_reference
 
 
 def _num(value: Optional[float], fmt: str) -> str:
@@ -307,11 +306,6 @@ def _seconds(value: float) -> str:
     return "%.1e" % value
 
 
-def _passes(passes: Optional[Tuple[float, ...]]) -> str:
-    """`` ×n`` for a tuple of n per-pass times; nothing when the passes were not timed."""
-    return "" if passes is None else " ×%d" % len(passes)
-
-
 def _format_timing(
         info: "bopt.NewtonInfo",  # a row with timing (newton_cg(timing=True))
 ) -> str:  # the row's time line
@@ -319,14 +313,13 @@ def _format_timing(
     the previous row's callback and the remainder.
 
     ``model`` is the local model's build, its parts in brackets (an overriding ``Problem.local_model`` is timed whole,
-    in ``frame``); ``grad`` the misfit transpose to the lift diagnostics; ``ref`` the reference ``‖g0‖`` (row 0; ``×n``
-    the ``'cone'`` loop's passes); ``cg`` the CG solve, with its seconds per CG iteration less its compile wait;
-    ``forms`` the step's scalars; ``trials`` the retractions and objectives tried (``×n`` trials; on a backtracked
-    row, ``accepted`` is the accepted trial's retraction); ``track`` the switch's tracking product; ``cb`` the previous
-    row's callback; ``rest`` the window's remainder. Row 0 adds the run's one-offs, outside every window: ``setup``
-    and ``align`` (``padded_from``'s alignment, ``×n`` its passes). ``compile`` lists jax's compile wait by phase (on
-    a jax run whose ``jax.monitoring`` can unregister a listener; ``0`` when nothing compiled). A phase that did not
-    run on this row is left out."""
+    in ``frame``); ``grad`` the misfit transpose to the lift diagnostics; ``ref`` the reference ``‖g0‖`` (row 0); ``cg``
+    the CG solve, with its seconds per CG iteration less its compile wait; ``forms`` the step's scalars; ``trials`` the
+    retractions and objectives tried (``×n`` trials; on a backtracked row, ``accepted`` is the accepted trial's
+    retraction); ``track`` the switch's tracking product; ``cb`` the previous row's callback; ``rest`` the window's
+    remainder. Row 0 adds the run's one-off, outside every window: ``setup``. ``compile`` lists jax's compile wait by
+    phase (on a jax run whose ``jax.monitoring`` can unregister a listener; ``0`` when nothing compiled). A phase that
+    did not run on this row is left out."""
     timing = info.timing
     seconds, compile_seconds = timing.seconds, timing.compile_seconds
     parts = []
@@ -337,7 +330,7 @@ def _format_timing(
     if seconds.gradient is not None:
         parts.append("grad %s" % _seconds(seconds.gradient))
     if seconds.reference is not None:
-        parts.append("ref %s%s" % (_seconds(seconds.reference), _passes(timing.reference_passes)))
+        parts.append("ref %s" % _seconds(seconds.reference))
     if seconds.cg is not None:
         cg = "cg %s" % _seconds(seconds.cg)
         if info.cg_iters:
@@ -360,11 +353,9 @@ def _format_timing(
     parts.append("rest %s" % _seconds(seconds.remainder))
     if timing.setup is not None:
         parts.append("setup %s" % _seconds(timing.setup))
-    if timing.alignment is not None:
-        parts.append("align %s%s" % (_seconds(timing.alignment), _passes(timing.alignment_passes)))
     if compile_seconds is not None:
         waits = [(_PHASE_LABELS[name], getattr(compile_seconds, name)) for name in _PHASE_LABELS]
-        waits += [('setup', timing.setup_compile), ('align', timing.alignment_compile)]
+        waits += [('setup', timing.setup_compile)]
         shown = ["%s %s" % (label, _seconds(c)) for label, c in waits if c is not None and c > _COMPILE_SHOWN]
         parts.append("compile %s" % (" ".join(shown) if shown else "0"))
     return "  time  " + " | ".join(parts)
@@ -373,10 +364,10 @@ def _format_timing(
 def _format_timing_table(
         rows: Sequence[Tuple["bopt.NewtonTiming", Optional[int]]],  # each timed row's (timing, cg_iters)
 ) -> str:  # the run's closing table
-    """The closing table of a timed run: per phase, its seconds over the rows, its share of the summed windows, its
-    compile wait, and its mean over the rows it ran on; then the one-offs (``setup``, ``alignment``) and the pass
-    counts and CG's seconds per iteration (less its compile wait). Phases that ran on no row are left out. The last
-    row's callback is not in it (it is running): ``stats['timing']['last_callback']`` has it."""
+    """The closing table of a timed run: per phase, its seconds over the rows, its share of the summed windows, its compile
+    wait, and its mean over the rows it ran on; then the one-off (``setup``) and CG's seconds per iteration (less its
+    compile wait). Phases that ran on no row are left out. The last row's callback is not in it (it is running):
+    ``stats['timing']['last_callback']`` has it."""
     timings = [timing for timing, _ in rows]
     window = sum(timing.window for timing in timings)
     listened = timings[0].compile_seconds is not None
@@ -391,18 +382,13 @@ def _format_timing_table(
         cells.append([_seconds(seconds), "%.1f" % (100.0 * seconds / window) if window > 0 else "—",
                       _num(compiling, "%.1e"), _seconds(seconds / len(ran))])
     first = timings[0]
-    for name, seconds, compiling in (('setup', first.setup, first.setup_compile),
-                                     ('alignment', first.alignment, first.alignment_compile)):
-        if seconds is not None:
-            labels.append(name)
-            cells.append([_seconds(seconds), "—", _num(compiling, "%.1e"), "—"])
+    if first.setup is not None:
+        labels.append('setup')
+        cells.append([_seconds(first.setup), "—", _num(first.setup_compile, "%.1e"), "—"])
     lines = ["  timing  %d row%s, Σ window %s s (the last row's callback is not in it)"
              % (len(rows), '' if len(rows) == 1 else 's', _seconds(window)),
              _grid(["seconds", "% window", "compile", "mean/row"], labels, cells)]
     notes = []
-    for name, passes in (('alignment', first.alignment_passes), ('reference', first.reference_passes)):
-        if passes is not None:
-            notes.append("%s %d passes" % (name, len(passes)))
     iterations = sum(cg_iters or 0 for _, cg_iters in rows)
     if iterations > 0:
         cg = sum(timing.seconds.cg - (timing.compile_seconds.cg if listened else 0.0)
@@ -598,13 +584,12 @@ def make_newton_display(
     model object, so a callback shared by several runs, e.g. continuation levels, recomputes the next run's first row
     even after a run that ended on a rejected trial.)
 
-    **Timed rows** (``newton_cg(timing=True)``) print their ``time`` line (:py:func:`format_newton_iter`), and after a
-    run's last row (converged, or a ``stop_reason`` set) the callback prints a closing table: per phase that ran, its
-    seconds over the rows, its share of the summed windows, its compile wait (``—`` without one) and its mean over the
-    rows it ran on; then the setup and the alignment, the pass counts, and CG's seconds per iteration less its compile
-    wait. The last row's own callback is not in it (it is still running; ``stats['timing']['last_callback']`` has it).
-    A callback reused across runs starts a new table at each run's row 0. The records are unchanged: ``timing`` is not
-    a history field.
+    **Timed rows** (``newton_cg(timing=True)``) print their ``time`` line (:py:func:`format_newton_iter`), and after a run's
+    last row (converged, or a ``stop_reason`` set) the callback prints a closing table: per phase that ran, its seconds
+    over the rows, its share of the summed windows, its compile wait (``—`` without one) and its mean over the rows it
+    ran on; then the setup, and CG's seconds per iteration less its compile wait. The last row's own callback is not in
+    it (it is still running; ``stats['timing']['last_callback']`` has it). A callback reused across runs starts a new
+    table at each run's row 0. The records are unchanged: ``timing`` is not a history field.
 
     **Switch rows** (``newton_cg(hessian='switch')``): each Gauss-Newton-phase step row's header carries the ``sw``
     segment, before a last row's stop reason (:py:func:`format_newton_iter`), and every record of such a run carries

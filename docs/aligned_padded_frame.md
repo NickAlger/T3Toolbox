@@ -6,14 +6,15 @@ slots, and the Newton step from a frame depends on those new directions. This pa
 
 Two tools come out of it:
 
-- **`newton_cg(padded_from=x_old)`** builds iteration 0's frame by *aligning* the new directions with the misfit
-  gradient, instead of taking whatever `x0`'s own orthogonalization produces;
-- **`g0_reference='cone'`** measures the reference gradient norm `‖g₀‖` of the relative stopping test at the zero
-  tensor, on a frame aligned with the data gradient there.
+- **`optimizers.padded_start(geometry, oracle, batch, x_old, tucker_ranks, tt_ranks)`** builds `x0` as a base point
+  whose new directions are *aligned* with the misfit gradient, instead of taking whatever `x0`'s own orthogonalization
+  produces; `newton_cg(..., start_base_point=start)` starts there;
+- the same from the zero tensor gives a frame on which the gradient norm at the zero tensor is a reference `‖g₀‖` for
+  the relative stopping test, passed as `newton_cg(..., g0norm_newton=...)` (the cone reference, below).
 
-The frame twins behind them are public: `T3BasePoint.padded` / `UT3BasePoint.padded` (the hint-free start),
-`fv_aligned_padded_frame` / `ufv_aligned_padded_frame` (the alignment with any hint), and `T3Tangent.align_padded` /
-`UT3Tangent.align_padded` (one pass).
+The frame functions behind them are public: `T3BasePoint.padded` / `UT3BasePoint.padded` (the hint-free start),
+`fv_aligned_padded_frame` / `ufv_aligned_padded_frame` (the alignment with any hint, a frame in and a frame out), and
+`T3Tangent.align_padded` / `UT3Tangent.align_padded` (one pass).
 
 ## The padded frame
 
@@ -25,15 +26,21 @@ bitwise, and fills the new slots with an orthonormal completion. Whatever the co
 The end cores `left[d-1]` and `right[0]` gain no slot on their outer legs, except from the zero tensor, whose frame
 has none there.
 
-**The hint-free start** (`T3BasePoint.padded`, `newton_cg(..., padded_max_passes=0)`) fills the new slots by a
+**The hint-free start** (`T3BasePoint.padded`, `padded_start(..., max_passes=0)`) fills the new slots by a
 data-independent convention. In every store, new slot `s` is seeded by row `s` of a keyed Gaussian stream, and the
 seeds are completed against the old block by a sign-fixed QR. It is cheap and isotropic (a random subspace of the old
 block's complement) and well conditioned. Because it is slot-indexed, successive starts never reuse a seed.
 
 ## The alignment
 
-`fv_aligned_padded_frame(x_old, tucker_ranks, tt_ranks, hint)` refines the start toward a **hint**: a tensor whose
-projection onto the frame's tangent space should be large. For `newton_cg` the hint is the misfit gradient.
+`fv_aligned_padded_frame(old_frame, tucker_ranks, tt_ranks, hint, project)` refines the start toward a **hint**: a
+tensor whose projection onto the frame's tangent space should be large, given through `project(frame, hint)`, a
+tangent at each frame the loop visits (`MANIFOLD.project_ambient` for a T3 or a dense hint). `old_frame` is the frame
+of the old point at its minimal ranks (`MANIFOLD.base_point(x_old).frame`). For `padded_start` the hint is the misfit
+gradient.
+
+The loop takes no stack. It stops on a tolerance, so each element of a stack would need its own number of passes:
+align the elements one at a time.
 
 **The method is a fixed-point iteration on projections.** Each pass projects the hint onto the current frame's tangent
 space and, at every store, replaces the new slots by the leading new directions of that projection's content there,
@@ -70,29 +77,51 @@ remaining directions there are an arbitrary valid completion.
 The **movement** of a pass is how far the new directions turned: the largest, over the stores, of
 `‖g_old − P⁺P⁺ᵀ g_old‖_F`. It is 0 at a fixed point.
 
-**Zero passes** (`max_passes=0`, `padded_max_passes=0`, `cone_max_passes=0`) return the hint-free start: no
-projection is computed, and the other schedule options are not read. On the optimizers, setting another option of
-the same group together with zero passes is an error, except the seed (`padded_seed`, `cone_seed`), which the
-hint-free start uses.
+**Zero passes** (`max_passes=0`) return the hint-free start: no projection is computed, and the other schedule
+options are not read, except the seed, which the hint-free start uses.
 
 When the target ranks add nothing to `x_old`'s structure, the frame is `x_old`'s and no pass runs.
 
-### In the optimizers
+### Continuing a fit at higher ranks
 
-- `newton_cg(..., padded_from=x_old)` aligns with the misfit gradient at `x0` (options `padded_*`).
-  `start_base_point=P` gives the start directly, a base point of `x0`; it is checked structurally and, in safe mode,
-  for orthonormality and for representing `x0`.
-- `g0_reference='cone'` computes `‖Π_{T(F)} g(0)‖` at the frame `F` aligned with the misfit gradient at the zero
-  tensor (options `cone_*`). It is like-for-like with the gradient norms the stop compares. A relative tolerance near
-  `gtol_rel=1e-4` is the natural scale with it. `cone_max_passes=0` evaluates it at the zero tensor's hint-free
-  start, which is a different frame from `'zero'`'s (`fv_zero_point_frame`), so the two references differ.
-- `g0_reference='warm_start'` with a start frame is `‖g‖` at that frame.
-- The alignment's hint is the misfit gradient alone; the regularizer's gradient is left out. For the library's
+A continuation is two calls: the padded start, then Newton from it.
+
+```python
+start, movements, seconds = optimizers.padded_start(MANIFOLD, oracle, batch, x_old, tucker_ranks, tt_ranks)
+x, stats = optimizers.newton_cg(MANIFOLD, oracle, batch, start.to_t3(), start_base_point=start)
+```
+
+- `padded_start` aligns with the misfit gradient on `batch`, evaluated at each pass's own frame (the old point's
+  centers padded there). It takes the alignment's options (`oversampling`, `max_passes`, `tol`, ...) and `use_jit`.
+  It returns `x_old` at the target ranks as a `T3BasePoint` (a `UT3BasePoint` on the uniform layer, whose point is
+  `start.to_ut3()`), the movement of each pass, and the seconds of the whole call. The movements and the seconds are
+  there to tune the alignment against the fit (`tol`, `max_passes`) or to decide to go without it.
+- `x_old` is reduced to minimal ranks first; on a shared geometry its factors must be tied (safe mode). It takes no
+  stack.
+- `newton_cg(start_base_point=start)` checks the start structurally and, in safe mode, for orthonormality and for
+  representing `x0`.
+- The hint is the misfit gradient alone; the regularizer's gradient is left out. For the library's
   `IdentityRegularizer` this changes nothing: its gradient is a multiple of `x0`, which lies in every padded frame's
   tangent space, and the step uses only the normal content.
-- `gradient_descent` takes `'cone'` and the `cone_*` options too, and runs the alignment eagerly.
-- Both need a manifold geometry. `x_old` must be `x0`'s layer, shape, stack and padded `N`. It is reduced to
-  minimal ranks first, and must have tied factors under sharing (safe mode).
+- It needs a manifold geometry.
+
+**The cone reference.** The relative stop `‖g‖ ≤ gtol_rel·‖g₀‖` needs a scale. The default `'zero'` is the gradient
+norm at the zero tensor on a fixed, data-independent frame, which can miss most of the gradient. The cone reference is
+the gradient norm at the zero tensor on the frame aligned with that gradient: the padded start from the zero tensor,
+then the norm of the Riesz image of the gradient there. A relative tolerance near `gtol_rel=1e-4` is the natural scale
+with it.
+
+```python
+zero = TuckerTensorTrain.zeros(x0.shape, (0,) * d, (1,) + (0,) * (d - 1) + (1,))
+start0, _, _ = optimizers.padded_start(MANIFOLD, oracle, batch, zero, tucker_ranks, tt_ranks)
+model = fitting.local_model(MANIFOLD, oracle, batch, start0.to_t3(), base_point=start0)
+g0 = float(MANIFOLD.norm(MANIFOLD.riesz(model.gradient)))
+x, stats = optimizers.newton_cg(MANIFOLD, oracle, batch, start.to_t3(), start_base_point=start, g0norm_newton=g0)
+```
+
+On the uniform layer the zero tensor is `UniformTuckerTensorTrain.from_t3(zero, N=...)` at the batch's `N`, and its
+point `start0.to_ut3()`. `max_passes=0` there gives the zero tensor's hint-free start, a different frame from
+`'zero'`'s, so the two references differ.
 
 ### The zero point
 
@@ -124,25 +153,25 @@ one width with its own mask. The old block is `x_old`'s frame as its masks give 
 `(Na, Rb)` is the old block's Tucker and bond widths. `UT3BasePoint.padded` returns this layout and the split, which
 `UT3Tangent.align_padded` takes.
 
-`ufv_aligned_padded_frame` returns the frame **compacted** to the level's widths: real slots first, with the prefix
-masks of the frame `ut3_orthogonal_representations` gives a point padded to that level. Newton can start from it
-without compiling anything new.
+`ufv_aligned_padded_frame` returns the frame **compacted** to the level's widths (`level_widths`): real slots first,
+with the prefix masks of the frame `ut3_orthogonal_representations` gives a point padded to that level. Newton can
+start from it without compiling anything new. A uniform T3 at ranks `n`, `r` with padded mode size `N` is at the level
+`ufv_frame_widths(N, max(n), max(r))`, the widths `padded_start` uses.
 
-Its **movement record** is a fixed-length `(max_passes,)+C` array, NaN after the last pass, because the jitted loop
-needs a static shape. It cannot tell a NaN movement from a pass that never ran.
+Its movements are one per pass run, as on the ragged layer.
 
 ## Jit or eager
 
-Nothing jits unless asked. `use_jit=True` on the loop twins -- or `newton_cg`'s own `use_jit`, which governs the
-alignment as well as CG -- selects it:
+Nothing jits unless asked. `use_jit=True` on the loops, or on `padded_start`, selects it:
 
 - **ragged**: the host loop calls a memoized jitted step. A level compiles two to four step programs (the oversampled
   `('D', 'U', 'L', 'R')`, the truncating `('D', 'U', 'L', 'R')`, `('D', 'L')` and `('U', 'R')`), about 2 s each at
   d = 4, and nothing recompiles across passes. The projection runs eagerly;
 - **uniform**: the WHOLE loop -- the start, every pass, the projections, the compaction -- is one program, compiled once
   per structure: about 9 s at d = 6 and at d = 24 (first call), then 0.02–0.08 s. `tol` and the hint's arrays are
-  traced, so new values do not recompile. A custom `project` must then be traceable and module-level. The library's
-  projections and the optimizers' misfit gradient are.
+  traced, so new values do not recompile. A custom `project` must then be traceable and the same function object
+  from call to call (module-level, or a bound method such as `MANIFOLD.project_ambient`). The library's projections
+  and `padded_start`'s misfit gradient are.
 
 **Eager jax is expensive.** On jax arrays without `use_jit`, every new structure compiles its operations one by one.
 The first eager step at d = 4 issued 932 compilations, about 22 s, and 0.16 s after that. Each eager alignment at a new
@@ -151,29 +180,23 @@ continuation that aligns at every level can therefore pass Linux's `vm.max_map_c
 levels and abort with `LLVM ERROR: Unable to allocate section memory!`. **With jax inputs, pass `use_jit=True`.** The
 loops do not warn. numpy inputs need nothing; they are fast and eager.
 
-**Timing the passes.** Both geometry members take `timing` and return four elements, `(frame, centers, movements,
-seconds)`; the fourth is `None` unless `timing=True`, when it holds the seconds of each pass, each from a synchronized
-start to a synchronized end (so on jax it is the pass's work, not its dispatch). `newton_cg(timing=True)` reports them
-as `alignment_passes` and `reference_passes`
-([Timing a Newton run](fitting_and_optimization.md#413-timing-a-newton-run)). Only a host loop can be clocked by
-pass: the ragged loop (eager, or around its jitted step) and the uniform loop when run eagerly. Under the uniform
-whole-loop jit the passes are one program, so the fourth element is `None` then too (`newton_cg` still times the
-alignment whole). The public loops (`fv_aligned_padded_frame`, `ufv_aligned_padded_frame`) and `padded_start` do not
-take `timing`.
+**Timing.** `padded_start` returns the seconds of the whole call, from its start to a synchronized end (so on jax it
+is the work, not its dispatch). The passes are not clocked one by one.
 
 ## What the measurements showed
 
 **The shipped code on full rank-continuation ladders** (A100, exact Hessian, `gtol_rel=1e-3`, the Darcy ladder of
 the downstream T3Polynomial project, 2026-11-10). On 10 points × 100 directions (six levels), the Newton totals were
-254 for the library's own start frame with the `'zero'` reference, 119 with `'cone'`, 110 for the hint-free padded
-start with `'cone'` and 115 for the aligned start with `'cone'`; CG totals 10,175 / 2,610 / 2,576 / 1,839. The
-reference, not the start, halves Newton: `'cone'` was 20–100× larger than `'zero'` there, so the same `gtol_rel` stops
-at a larger `‖g‖`, with best test errors within 4 % (p50 0.0607–0.0631). Within `'cone'`, the aligned start took about
+254 for the library's own start frame with the `'zero'` reference, 119 with the cone reference, 110 for the
+hint-free padded start with the cone reference and 115 for the aligned start with it; CG totals 10,175 / 2,610 / 2,576
+/ 1,839. The reference, not the start, halves Newton: the cone reference was 20–100× larger than `'zero'` there, so
+the same `gtol_rel` stops at a larger `‖g‖`, with best test errors within 4 % (p50 0.0607–0.0631). With the cone
+reference, the aligned start took about
 30 % fewer CG iterations than either other start, mostly at levels 3–5. At 20 points × 1000 directions (eleven
 levels, the same reference), the aligned start took 166 Newton / 4,130 CG against the hint-free start's 191 / 4,719,
 with identical test error; a library-start run from 2026-11-01 (zero-type reference, another card) took 167 / 4,688.
 **Every alignment stopped on the 10-pass cap, never on `tol=0.05`** (last movements 0.27–0.43): in practice
-`padded_max_passes` is the knob that sets the alignment's cost.
+`max_passes` is the knob that sets the alignment's cost.
 
 **Earlier, from a laptop Darcy ladder** (exact Hessian, the same absolute stop for every start, two start seeds; the
 prototype, with an earlier hint-free convention):

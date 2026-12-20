@@ -538,14 +538,12 @@ class TestCallsOnAnnotations(unittest.TestCase):
            for argument in ('filtered_reciprocal rcond', 'damped_pseudo_inverse rcond', 'pad_safe_svd row_mask',
                             'pad_safe_svd col_mask', 'pad_safe_pinned_completion pinned_mask',
                             'pad_safe_pinned_completion seed_mask', 'pad_safe_pinned_completion row_mask')},
-        **{'t3toolbox.backend.optimization.geometry:%s.aligned_padded_frame hint: may be an array, and has no pattern'
-           % geometry: 'opaque: handed to the caller\'s project unread'
-           for geometry in ('ManifoldGeometryOps', 'UniformManifoldGeometryOps')},
         **{'t3toolbox.fitting:local_model %s: may be an array, and has no pattern' % argument:
             'known only by what it can do, Any by design (what it must provide is open: '
             'dev/OPEN_QUESTION_extension_surface.md)' for argument in ('oracle', 'batch', 'regularizer')},
-        't3toolbox.optimizers:_old_point_data: the call is not the first statement':
-            'padded_from of the other layer than x0 is refused first, by a message that says how to convert it',
+        **{'t3toolbox.%s:padded_start %s: may be an array, and has no pattern' % (module, argument):
+            'known only by what it can do, Any by design, as local_model\'s'
+           for module in ('optimizers', 'backend.optimization.geometry') for argument in ('oracle', 'batch')},
         't3toolbox.backend.optimization.uniform_fitting:uniform_minimal x0: may be an array, and has no pattern':
             'a UniformTuckerTensorTrain, read through its attributes: the backend does not import the frontend\'s class',
         't3toolbox.backend.algebra.fv_operations:fv_weights_consistent: the call is not the first statement':
@@ -564,13 +562,13 @@ class TestCallsOnAnnotations(unittest.TestCase):
         't3toolbox.backend.algebra.fv_conversions:t3_orthogonal_representations uniform_masks: may be an array, and '
         'has no pattern':
             "a uniform object's shape and masks, a tuple whose parts have no names yet: to settle with the uniform layer",
-        't3toolbox.backend.algebra.padded_frames:_fv_aligned_padded_frame hint: may be an array, and has no pattern':
+        't3toolbox.backend.algebra.padded_frames:fv_aligned_padded_frame hint: may be an array, and has no pattern':
             "opaque: handed to project unread, so its type is project's",
-        't3toolbox.backend.algebra.uniform_padded_frames:_ufv_aligned_padded_frame hint: may be an array, and has no '
+        't3toolbox.backend.algebra.uniform_padded_frames:ufv_aligned_padded_frame hint: may be an array, and has no '
         'pattern':
             "opaque: handed to project unread, so its type is project's",
         't3toolbox.tangent_vectors:fv_aligned_padded_frame hint: may be an array, and has no pattern':
-            "opaque: a T3, a dense array or anything project takes, so its type is project's",
+            "opaque: anything project takes, so its type is project's",
         't3toolbox.tangent_vectors:t3svd_orthogonal_representations t3svd_kwargs: may be an array, and has no pattern':
             'passed on to TuckerTensorTrain.t3svd, which parses them',
         **{'t3toolbox.tangent_vectors:_CoordinatesAtFrame.%s: the call is not the first statement' % function:
@@ -594,7 +592,7 @@ class TestCallsOnAnnotations(unittest.TestCase):
         't3toolbox.backend.algebra.utv_operations:utv_gauge_residual scale: may be an array, and has no pattern':
             'as tv_gauge_residual: any array that numpy broadcasts to the stack K+C; checked in the body',
         't3toolbox.uniform_tangent_vectors:ufv_aligned_padded_frame hint: may be an array, and has no pattern':
-            "opaque: a uniform T3 or anything project takes, so its type is project's",
+            "opaque: anything project takes, so its type is project's",
         't3toolbox.uniform_tangent_vectors:ut3svd_orthogonal_representations t3svd_kwargs: may be an array, and has '
         'no pattern':
             'passed on to UniformTuckerTensorTrain.t3svd, which parses them',

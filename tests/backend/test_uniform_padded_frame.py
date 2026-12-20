@@ -612,12 +612,6 @@ def loop_case(shape, old_ranks, target, sharing=None, seed=0, garbage=True):
     return x_old, old, uold, hint, uhint, level_of(x_old, shape, target)[1]
 
 
-def passes_of(movements):
-    """The number of passes a NaN-padded movement record holds."""
-    m = np.asarray(movements).reshape(len(movements), -1)
-    return int(np.sum(~np.isnan(m[:, 0])))
-
-
 class TestCompaction(unittest.TestCase):
     """T11."""
 
@@ -703,10 +697,7 @@ class TestLoopAgainstRagged(unittest.TestCase):
                                                                      sharing=sharing, **kw)
                 Fu, mu = uniform_padded_frames.ufv_aligned_padded_frame(
                     uold, *target, uhint.data, utvo.utv_project_ut3_onto_tangent_space, widths, sharing=sharing, **kw)
-                max_passes = kw.get('max_passes', padded_frames.ALIGN_MAX_PASSES)
-                self.assertEqual(np.shape(mu), (max_passes,))
-                self.assertEqual(passes_of(mu), len(movements))
-                self.assertTrue(np.all(np.isnan(np.asarray(mu)[len(movements):])))
+                self.assertEqual(np.shape(mu), (len(movements),))                   # one per pass run
                 self.assertLessEqual(max(abs(float(a) - float(b)) for a, b in zip(mu, movements)), 1e-12)
                 self.assertLessEqual(frame_distance(testing.ragged(Fu), F), 1e-9)
                 stores = ranks.compute_orthogonal_representation_ranks(shape, *target)
@@ -715,15 +706,14 @@ class TestLoopAgainstRagged(unittest.TestCase):
                 self.assertTrue(testing.junk_is_zero(Fu))
 
     def test_nothing_to_complete(self):
-        """Target stores = old stores: no pass, no projection; the old frame compacted; all-NaN movements."""
+        """Target stores = old stores: no pass, no projection; the old frame compacted; no movements."""
         _, _, uold, _, _, _ = loop_case((5, 6, 5, 6), ((2, 3, 3, 2), (1, 2, 3, 2, 1)), ((2, 3, 3, 2), (1, 2, 3, 2, 1)))
         widths = (4, 4, 4, 4)
         with unittest.mock.patch.object(uniform_padded_frames, 'utv_align_padded_frame') as step:
             F, movements = uniform_padded_frames.ufv_aligned_padded_frame(
                 uold, (2, 3, 3, 2), (1, 2, 3, 2, 1), None, ragged_tests.raising_project, widths)
         step.assert_not_called()
-        self.assertEqual(movements.shape, (padded_frames.ALIGN_MAX_PASSES,))
-        self.assertTrue(np.all(np.isnan(movements)))
+        self.assertEqual(movements.shape, (0,))
         want = uniform_padded_frames.ufv_compact_frame(uold, widths)
         self.assertTrue(all(np.array_equal(a, b) for a, b in zip(F[:4], want[:4])))
         self.assertTrue(all(np.array_equal(a, b) for a, b in zip(F[5], want[5])))
@@ -742,33 +732,13 @@ class TestLoopAgainstRagged(unittest.TestCase):
                 self.assertEqual(movements.shape, (0,))
                 self.assertTrue(all(np.array_equal(a, b) for a, b in zip(F[:4], want[:4])))
 
-    def test_a_stack(self):
-        """C = (2,) with per-element old and target ranks, tol 0 (every pass runs): each element is its own loop. The
-        stack computes every element at the stack's padded widths (the maxima), its own call at its own, so six passes
-        agree to roundoff, not bitwise (measured 1.0e-14): frames to 1e-13, movements to 1e-14."""
-        shape = (5, 6, 5, 6)
-        pairs = [(((2, 3, 3, 2), (1, 2, 3, 2, 1)), ((3, 5, 5, 3), (1, 3, 5, 3, 1))),
-                 (((2, 2, 2, 2), (1, 2, 2, 2, 1)), ((3, 4, 4, 3), (1, 3, 4, 3, 1)))]
-        rng = np.random.default_rng(4)
-        np.random.seed(4)
-        olds = [testing.scatter_frame(rng, fvc.t3_orthogonal_representations(
-            t3.TuckerTensorTrain.randn(shape, *o).data)[0], (4, 4, 4, 4, 6))[0] for o, _ in pairs]
-        uhint = ut3.UniformTuckerTensorTrain.from_t3(full_rank_hint(shape, 8), N=6)
-        widths = (5, 5, 5, 5)
-        target = tuple(np.stack([np.array(t[j]) for _, t in pairs], axis=1) for j in range(2))
-        stacked_hint = tuple(np.stack([a, a], axis=1) for a in uhint.data[:2]) + uhint.data[2:3] + (tuple(
-            np.stack([m, m], axis=1) for m in uhint.data[3]),)
-        project = utvo.utv_project_ut3_onto_tangent_space
-        F, movements = uniform_padded_frames.ufv_aligned_padded_frame(testing.stack_frames(olds), *target,
-                                                                      stacked_hint, project, widths, tol=0.0,
-                                                                      max_passes=6)
-        self.assertEqual(movements.shape, (6, 2))
-        for e, (_, t) in enumerate(pairs):
-            F_e, m_e = uniform_padded_frames.ufv_aligned_padded_frame(olds[e], *t, uhint.data, project, widths,
-                                                                      tol=0.0, max_passes=6)
-            self.assertLessEqual(frame_distance(testing.ragged(testing.element(F, e)), testing.ragged(F_e)), 1e-13)
-            self.assertLessEqual(float(np.max(np.abs(movements[:, e] - m_e))), 1e-14)
-            self.assertTrue(all(np.array_equal(a, b) for a, b in zip(testing.element(F, e)[5], F_e[5])))
+    def test_a_stack_is_refused(self):
+        """The loop stops on a tolerance, so it takes no stack: align the elements one at a time."""
+        shape, target = (5, 6, 5, 6), ((3, 5, 5, 3), (1, 3, 5, 3, 1))
+        _, _, uold, _, uhint, widths = loop_case(shape, ((2, 3, 3, 2), (1, 2, 3, 2, 1)), target)
+        with self.assertRaisesRegex(ValueError, 'ufv_aligned_padded_frame: old_frame_data(.|\\n)*one at a time'):
+            uniform_padded_frames.ufv_aligned_padded_frame(testing.stack_frames([uold, uold]), *target, uhint.data,
+                                                           utvo.utv_project_ut3_onto_tangent_space, widths)
 
 
 class TestLoopSchedule(unittest.TestCase):
@@ -808,7 +778,7 @@ class TestLoopSchedule(unittest.TestCase):
 
     def stop_after(self, prescribed, **kw):
         """The passes the loop runs when the step returns the prescribed movements in turn (the real frames); each is
-        recorded in its slot, NaN after the last pass."""
+        recorded, in order."""
         moves = iter(prescribed)
         real = uniform_padded_frames.utv_align_padded_frame
         seen = []
@@ -821,7 +791,7 @@ class TestLoopSchedule(unittest.TestCase):
         with unittest.mock.patch.object(uniform_padded_frames, 'utv_align_padded_frame', fake):
             _, movements = uniform_padded_frames.ufv_aligned_padded_frame(self.old, *self.target, self.hint.data,
                                                                           self.project, self.widths, **kw)
-        np.testing.assert_array_equal(movements, seen + [np.nan] * (len(movements) - len(seen)))
+        np.testing.assert_array_equal(movements, seen)
         return len(seen)
 
     def test_the_stop_rule(self):

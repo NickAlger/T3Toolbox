@@ -66,7 +66,6 @@ __all__ = [
     'mc_sgd',
     'adam',
     'newton_cg',
-    'padded_start',
     'Oracle',
 ]
 
@@ -114,26 +113,12 @@ class Geometry(Protocol):
       corewise geometries return ``None`` (the zero cores are a critical point there); a geometry without
       the member, or one returning ``None``, gets the warm-start reference by default.
 
-    **The start-frame members** -- optional, looked up duck-typed, needed only by the features that use them (an
-    absent member raises a ``ValueError`` naming it); the manifold geometries define them, the corewise ones do not:
+    **The start-frame member** -- optional, looked up duck-typed, needed only by the features that use it (an
+    absent member raises a ``ValueError`` naming it); the manifold geometries define it, the corewise ones do not:
 
-    * ``with_frame(frame)`` -- this geometry at ``frame``'s structure (the uniform geometry's coordinate masks are
-      the frame's own; the ragged geometry returns itself).
     * ``require_frame_structure(x_cores, frame)`` -- raises ``ValueError`` unless ``frame`` has the structure of
       this geometry's frame at ``x_cores``, from integers and held masks only (never orthogonalizes); needed by
       ``local_model(frame=)``.
-    * ``aligned_padded_frame(x0, x_old, project, hint, oversampling, oversampled_passes, max_passes, tol,
-      alternate, seed, use_jit, timing)`` -- a tuple of four elements always, ``(frame, centers, movements,
-      seconds)``: the padded frame of ``x0`` from ``x_old`` (``None``: the zero tensor) aligned with ``hint`` through
-      ``project(frame, centers, hint)``, called at each pass's frame with the point's centers there, the aligned
-      frame's centers as ``base_point(x)`` returns them (the old point's zero-padded; zeros from the zero tensor), the
-      movements, and the seconds per pass: ``None`` unless
-      ``timing=True`` (and ``None`` then too when the member cannot read them, as under the uniform whole-loop jit);
-      needed by ``padded_start``, ``newton_cg(padded_from=)`` and ``g0_reference='cone'``. The optimizers always pass
-      the keyword ``timing``, ``True`` only from ``newton_cg(timing=True)``, which reports a member's ``None`` as
-      ``alignment_passes`` and ``reference_passes`` of ``None``. A member that does not take ``timing`` meets
-      Python's ``TypeError``; one that returns anything but a tuple of four, the optimizers' ``ValueError`` (a
-      ``TypeError`` if it is not a tuple), naming this protocol.
 
     **The exact-mode members** -- needed **only** for ``hessian='exact'``.
     ``local_model(hessian='exact')`` checks that all four exist (a structural ``ValueError`` naming
@@ -974,11 +959,11 @@ def _adam_step(
 # --------------------------------------------------------------------------------------------------
 # The reference gradient norm ‖g0‖ of the relative stopping tests (g0_reference; the zero reference)
 # --------------------------------------------------------------------------------------------------
-_G0_REFERENCES = ('zero', 'warm_start', 'cone')
+_G0_REFERENCES = ('zero', 'warm_start')
 
 
 def _check_g0_reference(
-        g0_reference:  Optional[str],  # None | 'zero' | 'warm_start' | 'cone' (case-insensitive)
+        g0_reference:  Optional[str],  # None | 'zero' | 'warm_start' (case-insensitive)
         who:           str,            # the optimizer name, for the message
 ) -> Optional[str]:  # the lower-cased selector, or None
     """Validate the ``g0_reference`` selector (structural: an unknown string raises in both modes)."""
@@ -986,8 +971,8 @@ def _check_g0_reference(
         return None
     ref = str(g0_reference).lower()
     if ref not in _G0_REFERENCES:
-        raise ValueError("%s: g0_reference must be None (the geometry's own reference), 'zero', "
-                         "'warm_start' or 'cone'; got %r" % (who, g0_reference))
+        raise ValueError("%s: g0_reference must be None (the geometry's own reference), 'zero' or 'warm_start'; "
+                         "got %r" % (who, g0_reference))
     return ref
 
 
@@ -1073,248 +1058,6 @@ def _resolve_g0_reference(
     return 'warm_start', None
 
 
-# --------------------------------------------------------------------------------------------------
-# The padded start: an aligned frame at a zero-padded rank increase (start_base_point / padded_from) and the
-# 'cone' reference (the gradient norm at the zero tensor, at the frame aligned with the data gradient there).
-# The layer-specific work is the geometry's (its aligned_padded_frame member); this module imports nothing new.
-# --------------------------------------------------------------------------------------------------
-_ALIGNMENT_OPTIONS = ('oversampling', 'oversampled_passes', 'max_passes', 'tol', 'alternate', 'seed')
-
-
-@ft.lru_cache(maxsize=None)     # unbounded: one entry per (geometry, oracle), i.e. one per rank level -- negligible
-def _alignment_projector(
-        geom:    Any,  # the fit's geometry (value-hashed)
-        oracle:  Any,  # the fit's oracle (value-hashed)
-) -> Callable:  # project(frame, centers, batch) -> riesz(𝒥ᵀ ω² r) there (ragged / uniform bare pair)
-    """The alignment loops' projector of the misfit gradient: at each pass's ``frame``, one query wanting ``g`` on the
-    batch (the loop's ``hint``) at the point the ``centers`` give, and its Riesz image by the geometry **at that frame's
-    structure** (``geom.with_frame(frame)``: the loop's frames change width, and on the uniform layout the Riesz map's
-    masks are the frame's own). Nothing is held across passes: each pass has its own frame. The geometry's member hands
-    each pass the centers of the loop's point (``x0``, or the zero tensor at the cone) at its frame, so the residual
-    each pass reads is the one the alignment is for.
-
-    A factory memoized on its two value-hashed statics (``scan_body_principles.md``, rule 4): the projector is a stable
-    function object per ``(geom, oracle)``, a static argument of the uniform whole-loop jit, and the batch rides as
-    the loop's pytree hint."""
-    def project(frame, centers, batch):
-        frame_geom = geom.with_frame(frame)
-        (g,), _ = oracle.query(frame, batch, ('g',), centers=centers)
-        return frame_geom.riesz(frame, g, aux=frame_geom.precompute(frame, centers))
-    return project
-
-
-def _alignment_options(
-        options:  Dict[str, Any],  # the six alignment options by name (None = unset)
-        prefix:   str,             # '' (padded_start), 'padded_' or 'cone_' (the optimizers' keywords)
-        who:      str,
-) -> Dict[str, Any]:  # the set options only
-    """The set options; zero passes with an option they would not read is a structural error."""
-    given = {k: v for k, v in options.items() if v is not None}
-    if given.get('max_passes') == 0:
-        unread = [prefix + k for k in ('oversampling', 'oversampled_passes', 'tol', 'alternate') if k in given]
-        if unread:
-            raise ValueError('%s: %smax_passes=0 (the hint-free padded start) does not read %s; remove it, or set a '
-                             'positive pass count' % (who, prefix, ', '.join(unread)))
-    return given
-
-
-def padded_start(
-        geom:    Any,  # the fit's Geometry (a manifold one: it needs aligned_padded_frame)
-        oracle:  Any,  # the fit's Oracle
-        batch:   Any,  # its batch (uniform: packed)
-        x0: Tuple[
-            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
-            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
-        ],  # the zero-padded point at the target ranks (minimal); uniform: bare pair
-        x_old: Optional[Tuple],  # the old point at minimal ranks (ragged cores / uniform full .data, rank 0 allowed); None
-                                 #   = the zero tensor (the cone)
-
-        oversampling:        Optional[int] = None,    # None = the member's default (ALIGN_OVERSAMPLING = 5); forwarded only
-                                                      #   when set
-        oversampled_passes:  Optional[int] = None,    # None = 2
-        max_passes:          Optional[int] = None,    # None = 10
-        tol:                 Optional[float] = None,  # None = 0.05
-        alternate:           Optional[bool] = None,   # None = True
-        seed:                Optional[int] = None,    # None = ZERO_FRAME_SEED
-        use_jit:             bool = False,            # forwarded to the loop; newton_cg passes its own use_jit
-) -> Tuple[
-    Tuple,                                    # the aligned frame of x0 (ragged frame / uniform frame .data at the
-                                              #   level's widths)
-    Tuple[RaggedOrUniform, RaggedOrUniform],  # its centers (Vc, Hc): the old point's zero-padded (zeros from the zero
-                                              #   tensor)
-    Union[Tuple[NDArray, ...], NDArray],      # movements, as the member returns them (ragged tuple; uniform NaN-padded
-                                              #   array)
-]:
-    """The frame of ``x0`` aligned with the misfit gradient, and its centers: the start of a Newton run after a rank
-    increase (the aligned padded frame with the misfit gradient as its hint; user guide :doc:`/aligned_padded_frame`).
-
-    ``x0`` is the zero-padded point at the target ranks and ``x_old`` the old point (``None``: the zero tensor, the
-    ``'cone'`` reference's frame). The alignment runs on the geometry's ``aligned_padded_frame`` member; each pass
-    projects the oracle's ``g`` on ``batch`` at its own frame (every frame of the loop has ``x0`` as its base point, the
-    zero tensor at the cone). Unset options take the member's defaults; ``max_passes=0`` returns the hint-free padded
-    start, and an option it would not read then raises. The centers are the old point's zero-padded: ``(frame,
-    centers)`` is ``x0`` as a base point, which ``local_model(..., base_point=(frame, centers))`` and
-    ``newton_cg(start_base_point=(frame, centers))`` take.
-
-    Examples
-    --------
-    >>> import numpy as np
-    >>> import t3toolbox.tucker_tensor_train as t3
-    >>> import t3toolbox.tangent_vectors as bvf
-    >>> import t3toolbox.backend.optimization.optimizers as bopt
-    >>> from t3toolbox.backend.optimization.fitting import LeastSquaresOracle, LeastSquaresBatch
-    >>> from t3toolbox.backend.optimization.geometry import ManifoldGeometryOps
-    >>> np.random.seed(0)
-    >>> shape = (5, 6, 5)
-    >>> ww = [np.random.randn(60, n) for n in shape]
-    >>> batch = LeastSquaresBatch('probe', (), ww, t3.TuckerTensorTrain.randn(shape, (3, 4, 3), (1, 3, 3, 1)).probe(ww))
-    >>> geom, oracle = ManifoldGeometryOps(), LeastSquaresOracle()
-    >>> x_old = t3.TuckerTensorTrain.randn(shape, (2, 2, 2), (1, 2, 2, 1))
-    >>> x0 = x_old.resize(shape, (3, 4, 3), (1, 3, 3, 1))                 # zero-padded to the target ranks
-    >>> frame, centers, movements = bopt.padded_start(geom, oracle, batch, x0.data, x_old.data)
-    >>> bvf.T3Frame(*frame).down_ranks, len(movements) <= 10               # rewrap
-    ((3, 4, 3), True)
-
-    Newton can start from it (``newton_cg(start_base_point=...)``; ``padded_from=x_old.data`` does both steps):
-
-    >>> lm = bopt.local_model(geom, oracle, batch, x0.data, base_point=(frame, centers))
-    >>> print(bool(np.isclose(lm.objective, bopt.point_objective(geom, oracle, batch, x0.data))))
-    True
-    """
-    _alignment_member(geom)                             # a geometry without the member raises before the options
-    options = _alignment_options(dict(oversampling=oversampling, oversampled_passes=oversampled_passes,
-                                      max_passes=max_passes, tol=tol, alternate=alternate, seed=seed),
-                                 '', 'padded_start')
-    return _padded_start(geom, oracle, batch, x0, x_old, options, use_jit, False)[:3]
-
-
-def _alignment_member(
-        geom: Any,  # the fit's geometry
-) -> Callable:  # its aligned_padded_frame member
-    """The geometry's ``aligned_padded_frame`` member; a geometry without one raises (a padded start needs it)."""
-    member = getattr(geom, 'aligned_padded_frame', None)
-    if member is None:
-        raise ValueError('padded_start: the geometry %s has no aligned_padded_frame member (a padded start needs a '
-                         'manifold geometry)' % type(geom).__name__)
-    return member
-
-
-def _padded_start(
-        geom:    Any,
-        oracle:  Any,
-        batch:   Any,
-        x0: Tuple[
-            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
-            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
-        ],  # as padded_start
-        x_old:    Optional[Tuple],  # as padded_start
-        options:  Dict[str, Any],   # the set alignment options (unprefixed, validated)
-        use_jit:  bool,
-        timing:   bool,             # True: ask the member for its seconds per pass (_aligned_padded_frame)
-) -> Tuple[
-    Tuple,                                    # the aligned frame of x0
-    Tuple[RaggedOrUniform, RaggedOrUniform],  # its centers
-    Union[Tuple[NDArray, ...], NDArray],      # movements, as the member returns them
-    Optional[Tuple[float, ...]],              # the seconds per pass; None unless timing and the member reports them
-]:
-    """:py:func:`padded_start` after its option validation, with ``timing`` (``newton_cg(padded_from=)``'s call)."""
-    return _aligned_padded_frame(geom, _alignment_member(geom), x0, x_old, _alignment_projector(geom, oracle),
-                                 batch, options, use_jit, timing)
-
-
-def _aligned_padded_frame(
-        geom:    Any,       # the fit's geometry: its class names the member in the message
-        member:  Callable,  # its aligned_padded_frame
-        x0: Tuple[
-            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
-            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
-        ],  # as padded_start
-        x_old:    Optional[Tuple],  # as padded_start
-        project:  Callable,         # _alignment_projector(geom, oracle)
-        hint:     Any,              # the batch: the projector's second argument
-        options:  Dict[str, Any],   # the set alignment options (unprefixed)
-        use_jit:  bool,
-        timing:   bool,
-) -> Tuple[
-    Tuple,                                              # the aligned frame of x0
-    Optional[Tuple[RaggedOrUniform, RaggedOrUniform]],  # its centers (None if the geometry has none)
-    Union[Tuple[NDArray, ...], NDArray],                # movements, as the member returns them
-    Optional[Tuple[float, ...]],                        # the member's seconds per pass, or None
-]:
-    """The optimizers' one call of the member (``padded_start``, ``newton_cg(padded_from=)``, the ``'cone'``
-    reference), with ``timing`` always, and the one check of what it returns: the protocol's tuple of four elements
-    (:py:class:`Geometry`), a ``ValueError`` for a tuple of another length and a ``TypeError`` for anything else, so
-    that a member written to an older protocol is told so where it first answers, and ``padded_start`` passes no other
-    shape on. A member that does not take ``timing`` meets Python's own ``TypeError``."""
-    out = member(x0, x_old, project, hint, use_jit=use_jit, timing=timing, **options)
-    if not isinstance(out, tuple) or len(out) != 4:
-        given = 'a tuple of %d elements' % len(out) if isinstance(out, tuple) else 'a %s' % type(out).__name__
-        raise (ValueError if isinstance(out, tuple) else TypeError)(
-            "%s.aligned_padded_frame returned %s; the Geometry protocol's member returns a tuple of four elements, "
-            "(frame, centers, movements, seconds), seconds None unless timing=True (see "
-            "t3toolbox.backend.optimization.optimizers.Geometry)"
-            % (type(geom).__name__, given))
-    return out
-
-
-def _cone_options(
-        options:  Dict[str, Any],  # the six cone_* options by name (None = unset)
-        engaged:  bool,            # the cone reference is computed (g0_reference='cone', no g0norm_newton)
-        who:      str,
-) -> Dict[str, Any]:  # the set options only
-    """The cone_* options, checked: set only when the cone is computed, and read by the pass count."""
-    given = sorted(k for k, v in options.items() if v is not None)
-    if given and not engaged:
-        raise ValueError("%s: %s set, but the cone reference is not computed (it needs g0_reference='cone' and no "
-                         "g0norm_newton)" % (who, ', '.join('cone_' + k for k in given)))
-    return _alignment_options(options, 'cone_', who)
-
-
-def _cone_reference(
-        geom:    Any,
-        oracle:  Any,
-        batch:   Any,  # the full batch
-        x0: Tuple[
-            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
-            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
-        ],  # the start point (its structure: the zero tensor at its ranks)
-        options:  Dict[str, Any],  # the set cone_* options (unprefixed)
-        use_jit:  bool,
-        who:      str,
-        hint:     str,             # what to pass instead, for the vanishing-reference ValueError
-        timing:   bool,            # True: ask the member for its seconds per pass (_aligned_padded_frame)
-) -> Tuple[
-    float,                        # ‖riesz(𝒥ᵀ ω² r(0))‖ at the aligned frame of the zero tensor
-    Tuple[float, ...],            # the alignment's movements, one per pass
-    Optional[Tuple[float, ...]],  # the seconds per pass; None unless timing and the member reports them
-]:
-    """The 'cone' reference: the misfit gradient norm at the zero tensor, at the frame aligned with it."""
-    member = getattr(geom, 'aligned_padded_frame', None)
-    if member is None:
-        raise ValueError("%s: g0_reference='cone' needs a geometry with an aligned_padded_frame member; %s has none "
-                         "(pass %s)" % (who, type(geom).__name__, hint))
-    project = _alignment_projector(geom, oracle)
-    frame, centers, movements, pass_seconds = _aligned_padded_frame(geom, member, x0, None, project, batch,
-                                                                    options, use_jit, timing)
-    g = project(frame, centers, batch)              # the centers of the cone's frames are zero: the zero tensor
-    value = float(geom.with_frame(frame).inner(g, g)) ** 0.5
-    if not value > 0.0:
-        raise ValueError("%s: the cone reference is 0 at these ranks; pass %s" % (who, hint))
-    return value, _movement_record(movements), pass_seconds
-
-
-def _movement_record(
-        movements: Union[Tuple[NDArray, ...], NDArray],  # the member's movements: a tuple of 0-d arrays (ragged) or a
-                                                         #   NaN-padded array (uniform)
-) -> Tuple[float, ...]:  # one float per pass (the uniform record's NaN tail dropped)
-    """The alignment's movements as plain floats."""
-    values = [float(m) for m in movements]
-    if not isinstance(movements, tuple):
-        while values and math.isnan(values[-1]):
-            values.pop()
-    return tuple(values)
-
-
 def gradient_descent(
         geom:    Any,  # the Geometry
         oracle:  Any,  # the Oracle
@@ -1330,14 +1073,7 @@ def gradient_descent(
         on_line_search_failure:   str = 'stop',            # Armijo exhausted (50 halvings): 'stop' = reject + terminate;
                                                            #   'accept' = take the last trial and continue
         g0_reference:             Optional[str] = None,    # ‖g_0‖ for the stop: None = the geometry's own ('zero' on
-                                                           #   manifolds); 'zero' | 'warm_start' | 'cone'
-        *,
-        cone_oversampling:        Optional[int] = None,    # None = 5    (g0_reference='cone' only, else a structural error)
-        cone_oversampled_passes:  Optional[int] = None,    # None = 2
-        cone_max_passes:          Optional[int] = None,    # None = 10
-        cone_tol:                 Optional[float] = None,  # None = 0.05
-        cone_alternate:           Optional[bool] = None,   # None = True
-        cone_seed:                Optional[int] = None,    # None = ZERO_FRAME_SEED
+                                                           #   manifolds); 'zero' | 'warm_start'
 ) -> Tuple[
     Tuple[
         Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n_opt[i], N[i])')],
@@ -1361,17 +1097,12 @@ def gradient_descent(
 
     ``g0_reference``: the reference ``‖g_0‖`` of the relative stop, resolved exactly as in
     :py:func:`newton_cg` -- by default the gradient norm at the zero tensor of ``x0``'s ranks on a manifold
-    geometry, the warm-start ``‖g(x0)‖`` on a corewise one; ``'cone'`` and its ``cone_*`` options as in
-    :py:func:`newton_cg` (the alignment runs eagerly here)."""
+    geometry, the warm-start ``‖g(x0)‖`` on a corewise one."""
     _require_unstacked(geom, x0, 'gradient_descent')
     olsf = str(on_line_search_failure).lower()
     if olsf not in ('stop', 'accept'):
         raise ValueError("on_line_search_failure must be 'stop' or 'accept'; got %r" % (on_line_search_failure,))
     ref_selector = _check_g0_reference(g0_reference, 'gradient_descent')
-    cone_options = _cone_options(dict(oversampling=cone_oversampling, oversampled_passes=cone_oversampled_passes,
-                                      max_passes=cone_max_passes, tol=cone_tol, alternate=cone_alternate,
-                                      seed=cone_seed), ref_selector == 'cone', 'gradient_descent')
-    extra = {}
     x = x0
     losses = []
     any_ls_failed = False
@@ -1384,10 +1115,6 @@ def gradient_descent(
         losses.append(f)
         g = lm.riesz(_model_gradient(lm))                   # the direction: the gradient's Riesz image
         gg = float(geom.inner(g, g))                        # ‖g‖²
-        if g0norm is None and ref_selector == 'cone':       # iteration 0: the cone reference (once)
-            g0norm, extra['cone_movements'], _ = _cone_reference(geom, oracle, batch, x0, cone_options, False,
-                                                                 'gradient_descent', "g0_reference='warm_start'",
-                                                                 False)
         if g0norm is None:                                  # iteration 0: resolve the reference (once)
             ref, zero_ref = _resolve_g0_reference(geom, oracle, batch, lm.frame, ref_selector, True,
                                                   'gradient_descent', "g0_reference='warm_start'")
@@ -1410,7 +1137,7 @@ def gradient_descent(
             if olsf == 'stop':
                 break                                        # reject the step: x unchanged
         x, f = x_trial, f_trial                              # 'accept' after exhaustion: the last trial's value
-    return x, {'losses': losses, 'n_iter': len(losses), 'line_search_failed': any_ls_failed, **extra}
+    return x, {'losses': losses, 'n_iter': len(losses), 'line_search_failed': any_ls_failed}
 
 
 def mc_sgd(
@@ -1686,7 +1413,7 @@ class PhaseSeconds:
     * ``gradient`` -- the misfit gradient's query ``𝒥ᵀ ω² r`` and its Riesz image (in exact mode, and with
       ``hessian='switch'``, the Riesz image of the build's ``g``, inside the build and counted here), the misfit and
       regularization values, the gradient, ``‖g‖`` and the lift diagnostics; ``None`` as ``frame``.
-    * ``reference`` -- resolving the reference ``‖g0‖`` (``g0_reference``; the ``'cone'`` loop included): row 0 only.
+    * ``reference`` -- resolving the reference ``‖g0‖`` (``g0_reference``): row 0 only.
     * ``cg`` -- the CG solve (under ``use_jit``, one compiled call); ``forms`` -- the first trust-region radius, the
       slope, the descent fallback, ``pᵀHp`` and ``‖p‖``; ``trial_retraction`` / ``trial_objective`` -- every trial's
       retraction / objective. All four ``None`` on the converged row.
@@ -1720,11 +1447,8 @@ class NewtonTiming:
     unregister a listener). ``trials`` counts the retractions tried (``None`` on the converged row) and
     ``accepted_retraction`` is the accepted trial's share of ``trial_retraction`` (``None`` when none was accepted).
 
-    Row 0 also carries the run's one-offs (``None`` on later rows): ``setup`` (the entry to the loop, the alignment
-    excluded), ``alignment`` (``padded_from``'s padded start) and their compile twins; ``alignment_passes`` and
-    ``reference_passes``, the seconds per pass of the alignment and of the ``'cone'`` reference's loop, breakdowns
-    of ``alignment`` and of ``seconds.reference`` (``None`` when the geometry member cannot report them, e.g. under
-    the uniform whole-loop jit)."""
+    Row 0 also carries the run's one-off (``None`` on later rows): ``setup``, the entry to the loop, and its compile
+    twin."""
     window:               float                                  # this row's window (== wall_time on a step row)
     seconds:              PhaseSeconds
     compile_seconds:      Optional[PhaseSeconds]                 # jax's compile wait per phase; None off jax / without unregister
@@ -1733,10 +1457,6 @@ class NewtonTiming:
 
     setup:                Optional[float]                 = None       # row 0 only, from here down
     setup_compile:        Optional[float]                 = None
-    alignment:            Optional[float]                 = None       # padded_from only
-    alignment_compile:    Optional[float]                 = None
-    alignment_passes:     Optional[Tuple[float, ...]] = None           # per pass; None under the uniform whole-loop jit
-    reference_passes:     Optional[Tuple[float, ...]] = None           # 'cone' only
 
 
 class _CompileSeconds:
@@ -1809,7 +1529,7 @@ class _PhaseClock:
 
     def lap(
             self,
-            phase:    str,         # a PhaseSeconds field, or a one-off ('alignment')
+            phase:    str,         # a PhaseSeconds field
             outputs:  Any = None,  # waited on first (a lap ending in float(...) needs none)
     ) -> float:  # this lap's seconds
         """End the lap at a synchronized reading, add it (and its compile wait) to ``phase``, and start the next."""
@@ -1846,7 +1566,7 @@ class _PhaseClock:
             t:                    float,                    # the row's t_now: its window ends here
             trials:               Optional[int],
             accepted_retraction:  Optional[float],
-            **one_offs,                                     # row 0: setup .. reference_passes (NewtonTiming's fields)
+            **one_offs,                                     # row 0: setup, setup_compile (NewtonTiming's fields)
     ) -> NewtonTiming:
         """Close the row's window and return its record."""
         window = t - self._start                            # the loop's own wall_time: the same two readings
@@ -1881,25 +1601,23 @@ def _lap(
 def _timing_stats(
         rows:      Sequence[NewtonTiming],  # the history rows' records, in order
         history:   Sequence[dict],          # the history rows (their cg_iters)
-        one_offs:  Dict[str, Any],          # setup .. alignment_passes, reference_passes (as row 0 carries them)
+        one_offs:  Dict[str, Any],          # setup, setup_compile (as row 0 carries them)
         total:     float,                   # the run's entry to the loop's exit
 
         last: Tuple[Dict[str, float], Optional[Dict[str, float]]],  # the last callback's stretch (close)
 ) -> dict:  # stats['timing']
-    """``stats['timing']``: the run's totals, by phase over the rows and one-off, and the rows' records as dicts. The
-    pass tuples are breakdowns of ``alignment`` and of row 0's ``reference``, never added."""
+    """``stats['timing']``: the run's totals, by phase over the rows and one-off, and the rows' records as dicts."""
     names = [f.name for f in dc.fields(PhaseSeconds)]
     total_of = lambda field: {name: sum(getattr(getattr(row, field), name) or 0.0 for row in rows) for name in names}
     listened = last[1] is not None
     compile_seconds = None
     if listened:
         compile_seconds = dict(total_of('compile_seconds'), setup=one_offs['setup_compile'],
-                               alignment=one_offs['alignment_compile'], last_callback=last[1]['remainder'])
+                               last_callback=last[1]['remainder'])
     iterations = sum(row['cg_iters'] or 0 for row in history)
     cg = sum(row.seconds.cg - (row.compile_seconds.cg if listened else 0.0)
              for row in rows if row.seconds.cg is not None)
-    return {'total': total, 'setup': one_offs['setup'], 'alignment': one_offs['alignment'],
-            'alignment_passes': one_offs['alignment_passes'], 'reference_passes': one_offs['reference_passes'],
+    return {'total': total, 'setup': one_offs['setup'],
             'last_callback': last[0]['remainder'], 'phases': total_of('seconds'), 'compile': compile_seconds,
             'cg_per_iteration': cg / iterations if iterations > 0 else None,
             'rows': [dc.asdict(row) for row in rows]}
@@ -1921,8 +1639,7 @@ class NewtonInfo:
 
     * ``g0_reference`` -- which **Newton-stop** reference ``g0norm`` is: ``'zero'`` (the gradient norm at
       the zero tensor of these ranks, at the canonical zero-point frame), ``'warm_start'`` (the initial
-      ``‖g‖``), ``'cone'`` (the gradient norm at the zero tensor on the aligned frame), or ``'override'``
-      (``g0norm_newton`` was given).
+      ``‖g‖``), or ``'override'`` (``g0norm_newton`` was given).
     * ``cg_reference`` -- the CG forcing term's reference: ``'override'`` iff ``g0norm_cg`` was given, else
       equal to ``g0_reference`` (CG inherits the Newton reference).
     * ``step_control`` -- the step-acceptance mode: ``'line_search'`` (Armijo backtracking along the
@@ -1990,7 +1707,7 @@ class NewtonInfo:
     rho:          Optional[float] = None               # actual / predicted reduction (model trust)
     step_rel:     Optional[float] = None               # ‖αp‖ / ‖x‖ (coordinate norms; relative step size)
     wall_time:    Optional[float] = None               # seconds spent in this iteration (host clock)
-    g0_reference: Optional[str]   = None               # the Newton-stop reference: 'zero' | 'warm_start' | 'cone' | 'override'
+    g0_reference: Optional[str]   = None               # the Newton-stop reference: 'zero' | 'warm_start' | 'override'
     cg_reference: Optional[str]   = None               # the CG-forcing reference: 'override' iff g0norm_cg, else = g0_reference
     step_control: Optional[str]   = None               # 'line_search' | 'trust_region'
     stop_reason:  Optional[str]   = None               # last row only: 'gradient' | 'max_newton' | 'line_search' | 'objective_floor' | 'trust_region_floor'
@@ -2254,7 +1971,7 @@ def newton_cg(
                                                      #   ‖g‖³/⟨g, H_GN g⟩
 
         g0_reference:   Optional[str] = None,    # which ‖g0‖: None = the geometry's own ('zero' on manifolds, 'warm_start'
-                                                 #   on corewise); 'zero' | 'warm_start' | 'cone'
+                                                 #   on corewise); 'zero' | 'warm_start'
         g0norm_newton:  Optional[float] = None,  # explicit ‖g0‖ for the Newton stop (wins; > 0). Also feeds CG unless
                                                  #   g0norm_cg set.
         g0norm_cg:      Optional[float] = None,  # explicit ‖g0‖ for the CG forcing term (wins for CG; > 0); default = the
@@ -2266,23 +1983,6 @@ def newton_cg(
         callback:          Optional[Callable] = None,  # callback(NewtonInfo) each iteration (host-side; e.g. a display)
         *,
         start_base_point:  Optional[Tuple] = None,     # x0 as (frame, centers) for iteration 0 (structurally checked)
-        padded_from:       Optional[Tuple] = None,     # the old point: start_base_point = padded_start(geom, oracle, batch,
-                                                       #   x0, padded_from, padded_*)[:2]
-
-        padded_oversampling:        Optional[int] = None,    # None = 5    (padded_from only, else a structural error)
-        padded_oversampled_passes:  Optional[int] = None,    # None = 2
-        padded_max_passes:          Optional[int] = None,    # None = 10
-        padded_tol:                 Optional[float] = None,  # None = 0.05
-        padded_alternate:           Optional[bool] = None,   # None = True
-        padded_seed:                Optional[int] = None,    # None = ZERO_FRAME_SEED
-
-        cone_oversampling:        Optional[int] = None,    # None = 5    (g0_reference='cone' without g0norm_newton only,
-                                                           #   else a structural error)
-        cone_oversampled_passes:  Optional[int] = None,    # None = 2
-        cone_max_passes:          Optional[int] = None,    # None = 10
-        cone_tol:                 Optional[float] = None,  # None = 0.05
-        cone_alternate:           Optional[bool] = None,   # None = True
-        cone_seed:                Optional[int] = None,    # None = ZERO_FRAME_SEED
 
         timing: bool = False,  # NewtonInfo.timing per row, stats['timing'] per run
 
@@ -2386,22 +2086,12 @@ def newton_cg(
       with no zero-point frame raises ``ValueError``.
     * ``'warm_start'`` -- the initial gradient norm ``‖g(x0)‖`` (the 2026.2.0 default; ``1.0`` if it is 0,
       when x0 is stationary and the stop fires at once).
-    * ``'cone'`` -- the gradient norm at the zero tensor of x0's ranks, at the frame there ALIGNED with the
-      data gradient (:py:func:`padded_start` from the zero tensor; the ``cone_*`` options, ``use_jit`` as
-      below). ``'zero'`` evaluates it at a fixed, data-independent frame, which can miss most of the gradient;
-      ``cone_max_passes=0`` evaluates it at the zero tensor's hint-free start (random orthonormal cores, a
-      different frame from ``'zero'``'s). ``stats['cone_movements']`` records the passes.
 
-    **The start base point** (``start_base_point`` / ``padded_from``). Iteration 0 linearizes at
-    ``geom.base_point(x0)`` by default. ``start_base_point=(frame, centers)`` gives ``x0`` at another frame instead
-    (the frame structurally checked by the geometry's ``require_frame_structure``, the two vouched for by the caller);
-    ``padded_from=x_old`` builds it: ``x0`` is ``x_old`` zero-padded to the target
-    ranks, whose own frame is arbitrary on the new slots, and :py:func:`padded_start` aligns the new slots with the
-    misfit gradient (the ``padded_*`` options; ``padded_max_passes=0`` is the hint-free padded frame). Both
-    need a manifold geometry. ``use_jit`` governs the alignment as well as CG. With either keyword,
-    ``stats['start_base_point']`` is ``'given'`` or ``'padded'`` and ``stats['start_movements']`` the passes. An
-    option of a group set without its group engaged (``padded_*`` without ``padded_from``, ``cone_*`` without
-    ``'cone'`` or with ``g0norm_newton``) raises, as does zero passes with an option they would not read.
+    **The start base point** (``start_base_point``). Iteration 0 linearizes at ``geom.base_point(x0)`` by default.
+    ``start_base_point=(frame, centers)`` gives ``x0`` at another frame instead (the frame structurally checked by the
+    geometry's ``require_frame_structure``, the two vouched for by the caller), such as the aligned padded start of a
+    fit continued at higher ranks (:py:func:`~t3toolbox.backend.optimization.geometry.padded_start`). It needs a
+    manifold geometry.
 
     A **vanishing** zero reference (the data gradient at the zero tensor is 0, e.g. all-zero data) is never
     silently replaced by a constant: by default it falls back to the warm start with a ``RuntimeWarning``;
@@ -2449,16 +2139,14 @@ def newton_cg(
     **Timing** (``timing=True``; it changes no number). Each row's ``wall_time`` window is split by phase into
     :py:attr:`NewtonInfo.timing` (a :py:class:`NewtonTiming`; :py:class:`PhaseSeconds` lists the phases), with jax's
     compile wait per phase on a jax run (``None`` on numpy, and on a jax whose ``jax.monitoring`` cannot unregister a
-    listener). ``stats['timing']`` is a plain dict: ``total``, ``setup``, ``alignment``, ``alignment_passes``,
-    ``reference_passes``, ``last_callback`` (the last row's callback, outside every window), ``phases`` (each phase
-    summed over the rows), ``compile`` (the same for the compile wait, with ``setup``, ``alignment`` and
-    ``last_callback``; ``None`` as above), ``cg_per_iteration`` (CG's seconds less its compile wait, per CG iteration)
-    and ``rows`` (each row's record as a dict). ``total == setup + (alignment or 0) + Σ window + last_callback``.
+    listener). ``stats['timing']`` is a plain dict: ``total``, ``setup``, ``last_callback`` (the last row's callback,
+    outside every window), ``phases`` (each phase summed over the rows), ``compile`` (the same for the compile wait,
+    with ``setup`` and ``last_callback``; ``None`` as above), ``cg_per_iteration`` (CG's seconds less its compile wait,
+    per CG iteration) and ``rows`` (each row's record as a dict). ``total == setup + Σ window + last_callback``.
     Every phase ends by waiting on its outputs (jax dispatch is asynchronous), so a timed jax run is serialized and
     slower than an untimed one; work dispatched without waiting (a callback's, or ``-g`` before CG) is charged to the
     next phase that waits for it. The compile listener is process-global: compiles in other threads, or in a timed
-    run nested inside a callback, are counted too. The geometry member ``aligned_padded_frame`` is
-    asked for its seconds per pass with ``timing=True`` (see :py:class:`Geometry`). With
+    run nested inside a callback, are counted too. With
     :py:func:`~t3toolbox.backend.optimization.optimizer_display.make_newton_display` as the callback, each row prints a ``time``
     line and the run ends with a closing table. What each phase covers, what the synchronization costs and how the
     compile column reads under ``use_jit`` and eager jax: the user guide, ``docs/fitting_and_optimization.md`` §4.13.
@@ -2521,36 +2209,14 @@ def newton_cg(
     _check_positive_reference('g0norm_cg', g0norm_cg)
     if start_base_point is not None:
         _require_base_point(start_base_point, 'newton_cg: start_base_point')
-    if start_base_point is not None and padded_from is not None:
-        raise ValueError('newton_cg: pass start_base_point or padded_from, not both (padded_from builds the start '
-                         'base point)')
-    padded = dict(oversampling=padded_oversampling, oversampled_passes=padded_oversampled_passes,
-                  max_passes=padded_max_passes, tol=padded_tol, alternate=padded_alternate, seed=padded_seed)
-    unread = sorted('padded_' + k for k, v in padded.items() if v is not None)
-    if unread and padded_from is None:
-        raise ValueError('newton_cg: %s set without padded_from' % ', '.join(unread))
-    padded_options = _alignment_options(padded, 'padded_', 'newton_cg')
-    cone = ref_selector == 'cone' and g0norm_newton is None             # the cone reference is computed
-    cone_options = _cone_options(dict(oversampling=cone_oversampling, oversampled_passes=cone_oversampled_passes,
-                                      max_passes=cone_max_passes, tol=cone_tol, alternate=cone_alternate,
-                                      seed=cone_seed), cone, 'newton_cg')
     x0, batch = _prepare_jit_inputs(use_jit, x0, batch)                 # auto-convert to jax when jitting
     clock = None                                                        # timing: the phase clock
     if timing:
         tree_block_until_ready((x0, batch))
         clock = _PhaseClock(_CompileSeconds.register(x0), t_entry)      # the compile listener, unregistered below
     try:
-        extra = {}                                                      # stats keys of the new keywords only
-        one_offs = dict(alignment_passes=None, reference_passes=None)   # timing: row 0's run-level fields
-        if padded_from is not None:
-            _mark(clock)
-            frame, centers, movements, one_offs['alignment_passes'] = _padded_start(
-                geom, oracle, batch, x0, padded_from, padded_options, use_jit, timing)
-            start_base_point = (frame, centers)
-            _lap(clock, 'alignment', (frame, centers, movements))
-            extra.update(start_base_point='padded', start_movements=_movement_record(movements))
-        elif start_base_point is not None:
-            extra['start_base_point'] = 'given'
+        extra = {}                                                      # stats keys of switch mode and timing only
+        one_offs = {}                                                   # timing: row 0's run-level fields
         if switch is not None:
             tau, k, switch_power, track = switch
         switched = switch is not None and k == 0                        # switch mode: the exact phase (k = 0: from 0)
@@ -2573,9 +2239,8 @@ def newton_cg(
         t_prev = time.perf_counter()
         if clock is not None:                                           # the setup ends here
             seconds, compile_seconds = clock.close(t_prev)
-            one_offs.update(setup=seconds['remainder'], alignment=seconds.get('alignment'),
-                            setup_compile=None if compile_seconds is None else compile_seconds['remainder'],
-                            alignment_compile=None if compile_seconds is None else compile_seconds.get('alignment'))
+            one_offs.update(setup=seconds['remainder'],
+                            setup_compile=None if compile_seconds is None else compile_seconds['remainder'])
         for it in range(max_newton):
             if it > 0:
                 _lap(clock, 'previous_callback')
@@ -2594,22 +2259,13 @@ def newton_cg(
             if newton_ref is None:                                       # iteration 0: resolve the references
                 _mark(clock)
                 scored = _scored(geom, oracle, batch, x, regularizer)    # the start's point-route objective (D9)
-                if ref_selector == 'cone':
-                    ref, zero_ref = 'cone', None                         # no zero reference: the cone's (below)
-                else:
-                    ref, zero_ref = _resolve_g0_reference(geom, oracle, batch, lm.frame, ref_selector,
-                                                          g0norm_newton is None, 'newton_cg',
-                                                          "g0_reference='warm_start' or g0norm_newton")
+                ref, zero_ref = _resolve_g0_reference(geom, oracle, batch, lm.frame, ref_selector,
+                                                      g0norm_newton is None, 'newton_cg',
+                                                      "g0_reference='warm_start' or g0norm_newton")
                 if g0norm_newton is not None:
                     newton_ref, g0_ref_kind = g0norm_newton, 'override'
                 elif ref == 'zero':
                     newton_ref, g0_ref_kind = zero_ref, 'zero'
-                elif ref == 'cone':
-                    newton_ref, extra['cone_movements'], one_offs['reference_passes'] = _cone_reference(
-                        geom, oracle, batch, x0, cone_options, use_jit, 'newton_cg',
-                        "g0_reference='warm_start' or g0norm_newton",
-                        timing)
-                    g0_ref_kind = 'cone'
                 else:
                     newton_ref, g0_ref_kind = (gnorm if gnorm > 0 else 1.0), 'warm_start'  # the initial ‖g‖
                 if g0norm_cg is not None:

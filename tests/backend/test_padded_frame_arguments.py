@@ -37,6 +37,7 @@ class TestRefusals(unittest.TestCase):
     def test_refusals_name_the_function_and_the_argument(self):
         rng = np.random.default_rng(0)
         old, centers = _old(stack=(2,))
+        old1, _ = _old()
         start = padded_frames.fv_padded_frame(old, *TARGET)
         S = rng.standard_normal((2, 5, 6, 7))
         coordinates = _project(start, S)
@@ -70,11 +71,14 @@ class TestRefusals(unittest.TestCase):
             ('tv_align_padded_frame', 'tt_ranks', ValueError,
              lambda: padded_frames.tv_align_padded_frame(start, coordinates, *OLD_RANKS, TARGET[0], (1, 3, 1))),
             ('fv_aligned_padded_frame', 'old_frame', ValueError,
-             lambda: padded_frames.fv_aligned_padded_frame((old[0], old[1], old[2][:2], old[3]), *TARGET, S, _project)),
+             lambda: padded_frames.fv_aligned_padded_frame((old1[0], old1[1], old1[2][:2], old1[3]), *TARGET, S[0],
+                                                           _project)),
+            ('fv_aligned_padded_frame', 'old_frame', ValueError,                            # a stack: no tolerance loop
+             lambda: padded_frames.fv_aligned_padded_frame(old, *TARGET, S, _project)),
             ('fv_aligned_padded_frame', 'tucker_ranks', TypeError,
-             lambda: padded_frames.fv_aligned_padded_frame(old, (3.0, 4, 3), TARGET[1], S, _project)),
-            ('fv_aligned_padded_frame', 'tt_ranks', ValueError,                             # the geometry's path
-             lambda: padded_frames._fv_aligned_padded_frame(old, TARGET[0], (1, 3, 4), S, _project, timing=True)),
+             lambda: padded_frames.fv_aligned_padded_frame(old1, (3.0, 4, 3), TARGET[1], S[0], _project)),
+            ('fv_aligned_padded_frame', 'tt_ranks', ValueError,
+             lambda: padded_frames.fv_aligned_padded_frame(old1, TARGET[0], (1, 3, 4), S[0], _project)),
         ]
         for name, argument, kind, call in rows:
             with self.subTest(function=name, argument=argument):

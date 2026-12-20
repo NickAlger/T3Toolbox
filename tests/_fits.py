@@ -39,6 +39,7 @@ import numpy as np
 
 import t3toolbox.backend.optimization.optimizers as opt
 import t3toolbox.backend.optimization.geometry as bgeo
+import t3toolbox.backend.algebra.sharing as sharing_module
 import t3toolbox.backend.sampling.jets as jets
 import t3toolbox.backend.optimization.uniform_fitting as uf
 from t3toolbox.backend.optimization.fitting import LeastSquaresOracle, LeastSquaresBatch
@@ -71,8 +72,9 @@ class Fit(typ.NamedTuple):
     def adam(self, x0, rng, batch_size, **kw):
         return opt.adam(self.geom, self.oracle, self.batch, x0, rng, batch_size, regularizer=self.regularizer, **kw)
 
-    def padded_start(self, x0, x_old, **kw):
-        return opt.padded_start(self.geom, self.oracle, self.batch, x0, x_old, **kw)
+    def padded_start(self, x_old, tucker_ranks, tt_ranks, **kw):   # with the geometry's sharing
+        sharing = sharing_module.groups_to_labels(self.geom.groups) if self.geom.groups else None
+        return bgeo.padded_start(self.oracle, self.batch, x_old, tucker_ranks, tt_ranks, sharing=sharing, **kw)
 
     def with_(self, **fields):                       # a copy with fields replaced (a regularizer, a batch)
         return self._replace(**fields)

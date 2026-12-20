@@ -1312,7 +1312,7 @@ class TestOracleSeam(unittest.TestCase):
     # ---- the head ------------------------------------------------------------------------------------------------
     def test_the_heads(self):
         """The four optimizers' heads (plan 2.4, N30): (geom, oracle, batch, x0, ...), regularizer after the positional
-        arguments; local_model and point_objective likewise; padded_start (D2) and flat_draw."""
+        arguments; local_model and point_objective likewise; flat_draw."""
         import inspect
         heads = {'newton_cg': ['geom', 'oracle', 'batch', 'x0', 'regularizer'],
                  'gradient_descent': ['geom', 'oracle', 'batch', 'x0', 'regularizer'],
@@ -1321,12 +1321,11 @@ class TestOracleSeam(unittest.TestCase):
                  'local_model': ['geom', 'oracle', 'batch', 'x_cores', 'regularizer', 'hessian', 'curvature_damping',
                                  'base_point'],
                  'point_objective': ['geom', 'oracle', 'batch', 'x_cores', 'regularizer'],
-                 'padded_start': ['geom', 'oracle', 'batch', 'x0', 'x_old'],
                  'flat_draw': ['batch', 'batch_size']}
         for name, head in heads.items():
             with self.subTest(function=name):
                 self.assertEqual(list(inspect.signature(getattr(opt, name)).parameters)[:len(head)], head)
-        for gone in ('Problem', 'least_squares_problem', '_minibatch_step_problem', '_STOCK_LOCAL_MODEL'):
+        for gone in ('Problem', 'least_squares_problem', '_minibatch_step_problem', '_STOCK_LOCAL_MODEL', 'padded_start'):
             self.assertFalse(hasattr(opt, gone), gone)
         import t3toolbox.backend.optimization.regularization as breg
         import t3toolbox.backend.optimization.uniform_fitting as uf
@@ -1533,7 +1532,7 @@ class TestOracleSeam(unittest.TestCase):
         x = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT)
         x_old = t3.TuckerTensorTrain.randn(SHAPE, (2, 2, 2), (1, 2, 2, 1))
         x_pad = x_old.resize(SHAPE, TUCKER, TT).data
-        frame, centers, _ = fit.padded_start(x_pad, x_old.data, max_passes=2)
+        (frame, centers), _, _ = fit.padded_start(x_old.data, TUCKER, TT, max_passes=2)
         cases = [('corewise point', fit.with_(geom=bgeo.CorewiseGeometryOps()), x.data, {}),
                  ('base_point(x)', fit, x.data, {}),
                  ('a given base point', fit, x.data, dict(base_point=bgeo.ManifoldGeometryOps().base_point(x.data))),
@@ -1821,7 +1820,7 @@ _HISTORY_FIELDS_2026_4 = (                       # _NEWTON_SCALAR_FIELDS before 
 _PHASES = tuple(f.name for f in dc.fields(opt.PhaseSeconds))
 _MODEL_PHASES = ('frame', 'oracle', 'companion', 'curvature', 'gradient')
 _STEP_PHASES = ('cg', 'forms', 'trial_retraction', 'trial_objective')
-_ONE_OFFS = ('setup', 'setup_compile', 'alignment', 'alignment_compile', 'alignment_passes', 'reference_passes')
+_ONE_OFFS = ('setup', 'setup_compile')
 
 
 def canonical(tree):
@@ -1855,8 +1854,7 @@ def check_timing(test, stats, seen, compiled=False, switch=False):
     product). (The build is always the library's: a Problem whose local_model a subclass overrode, timed whole, went
     with Problem in P16; the extension point is the oracle, whose query is the build's 'oracle' lap.)"""
     T = stats['timing']
-    test.assertEqual(list(T), ['total', 'setup', 'alignment', 'alignment_passes', 'reference_passes', 'last_callback',
-                               'phases', 'compile', 'cg_per_iteration', 'rows'])
+    test.assertEqual(list(T), ['total', 'setup', 'last_callback', 'phases', 'compile', 'cg_per_iteration', 'rows'])
     test.assertEqual(len(seen), len(stats['history']))
     trust_region = bool(seen) and seen[0].step_control == 'trust_region'
     for k, info in enumerate(seen):
@@ -1909,18 +1907,15 @@ def check_timing(test, stats, seen, compiled=False, switch=False):
             if k == 0:
                 test.assertGreaterEqual(record.setup, 0.0)
                 test.assertEqual(record.setup_compile is not None, compiled)
-                test.assertEqual(record.alignment is not None, 'start_movements' in stats and stats['start_base_point'] == 'padded')
-                test.assertEqual(record.alignment_compile is not None, compiled and record.alignment is not None)
                 for name in _ONE_OFFS:
                     test.assertEqual(T.get(name, getattr(record, name)), getattr(record, name))
     test.assertEqual(T['rows'], [dc.asdict(info.timing) for info in seen])
     test.assertEqual(T['phases'], {n: sum(getattr(i.timing.seconds, n) or 0.0 for i in seen) for n in _PHASES})
     test.assertGreaterEqual(T['last_callback'], 0.0)
-    test.assertAlmostEqual(T['setup'] + (T['alignment'] or 0.0) + sum(i.timing.window for i in seen) + T['last_callback'],
-                           T['total'], delta=1e-6)
+    test.assertAlmostEqual(T['setup'] + sum(i.timing.window for i in seen) + T['last_callback'], T['total'], delta=1e-6)
     iterations = sum(info.cg_iters or 0 for info in seen)
     if compiled:
-        test.assertEqual(set(T['compile']), set(_PHASES) | {'setup', 'alignment', 'last_callback'})
+        test.assertEqual(set(T['compile']), set(_PHASES) | {'setup', 'last_callback'})
         cg = sum(i.timing.seconds.cg - i.timing.compile_seconds.cg for i in seen if i.timing.seconds.cg is not None)
     else:
         test.assertIsNone(T['compile'])
@@ -2087,7 +2082,7 @@ class TestNewtonTiming(unittest.TestCase):
     def waited_run(self, problem, x0, **kw):
         """A timed run whose every wait (``common.tree_block_until_ready``, mocked) sleeps ``WAIT`` and is recorded with
         the lap it ends. Returns (stats, seen, stretches): ``stretches[0]`` the waits before the loop (the setup's,
-        phase None; the alignment's), ``stretches[k + 1]`` row k's, each a list of (phase, tree)."""
+        phase None), ``stretches[k + 1]`` row k's, each a list of (phase, tree)."""
         stretches, phase = [[]], [None]
         lap, close = opt._PhaseClock.lap, opt._PhaseClock.close
 
@@ -2117,10 +2112,6 @@ class TestNewtonTiming(unittest.TestCase):
         pre = stretches[0]
         self.assertEqual(pre[0][0], None)                                   # the setup's wait comes first
         self.assertGreaterEqual(seen[0].timing.setup, self.WAIT)
-        aligning = sum(name == 'alignment' for name, _ in pre)
-        if aligning:
-            self.assertGreaterEqual(seen[0].timing.alignment, aligning * self.WAIT)
-            self.assertLess(seen[0].timing.setup, 2 * self.WAIT)            # the alignment's wait is not in setup
         for k, (info, waits) in enumerate(zip(seen, stretches[1:])):
             with self.subTest(row=k):
                 for name, n in collections.Counter(name for name, _ in waits).items():
@@ -2131,9 +2122,8 @@ class TestNewtonTiming(unittest.TestCase):
         """With timing, every lap first waits on its own outputs (common.tree_block_until_ready), inside the lap: the
         start point and batch once at entry; by identity, the model's frame with its centers, the build query's f and
         held, the companion, the misfit gradient and the curvature data; CG's five outputs, the step and each trial's
-        point; the alignment's frame, centers and movements; the laps ending in a float wait on nothing. Exact + trust
-        region (two rows, the first a rejected trial, so the second reuses its model), Gauss-Newton + line search and a
-        padded start. Without timing nothing is waited on."""
+        point; the laps ending in a float wait on nothing. Exact + trust region (two rows, the first a rejected trial, so
+        the second reuses its model) and Gauss-Newton + line search. Without timing nothing is waited on."""
         problem, x0 = _pd_problem(0), _rank2_start()
         with unittest.mock.patch.object(opt, 'tree_block_until_ready') as sync:
             problem.newton_cg(x0, max_newton=2, hessian='exact')
@@ -2171,17 +2161,6 @@ class TestNewtonTiming(unittest.TestCase):
             self.assertTrue(all(len(t) == 2 and len(t[0]) == len(x0[0]) for t in trials))
             self.assertIs(seen[0].ls_failed, False)
             self.assertIs(trials[-1], seen[1].x_cores)                      # the accepted trial is the next point
-        with self.subTest(case='a padded start'):
-            x_old = _rank2_start()
-            padded = t3.TuckerTensorTrain(*x_old).resize(_PD_SHAPE, (3, 3, 3), (1, 3, 3, 1)).data
-            stats, seen, stretches = self.waited_run(problem, padded, max_newton=1, padded_from=x_old,
-                                                     padded_max_passes=2)
-            self.check_waits_inside_laps(seen, stretches)
-            self.assertEqual([name for name, _ in stretches[0]], [None, 'alignment'])
-            frame, centers, movements = stretches[0][1][1]
-            self.assertIs(frame, seen[0].lm.frame)                          # the start frame the model is built at
-            self.assertIs(centers, seen[0].lm.centers)                      # ... with the padded centers (D3)
-            self.assertEqual(len(movements), len(stats['start_movements']))
 
     def test_the_compile_listener_counts_three_events(self):
         """T5's listener: exactly jax's three compile events are summed (any other event, e.g. the persistent cache's

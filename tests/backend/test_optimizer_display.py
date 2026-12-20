@@ -111,8 +111,7 @@ class TestFormatter(unittest.TestCase):
         hand-built row with no reference kind prints exactly as in 2026.2.0 (a display change only)."""
         conv = dict(converged=True, cg_iters=None, cg_converged=None)
         self.assertTrue(bdisp._format_header(_info(**conv)).endswith("| converged (‖g‖ ≤ gtol·‖g₀‖)"))
-        for kind, name in (('zero', 'zero tensor'), ('warm_start', 'warm start'), ('cone', 'cone (aligned zero tensor)'),
-                           ('override', 'override')):
+        for kind, name in (('zero', 'zero tensor'), ('warm_start', 'warm start'), ('override', 'override')):
             with self.subTest(g0_reference=kind):
                 line = bdisp._format_header(_info(g0_reference=kind, **conv))
                 self.assertTrue(line.endswith("| converged (‖g‖ ≤ gtol·‖g₀‖, g₀ = %s)" % name), line)
@@ -790,18 +789,13 @@ class TestTimingDisplay(unittest.TestCase):
         self.assertNotIn('/it', cell(cg_iters=0))                        # no CG iteration: no per-iteration time
 
     def test_row_zero_carries_the_one_offs(self):
-        """Row 0: the reference with the cone's pass count, then the setup and the alignment with its pass count,
-        after the window's cells; no callback cell (row 0 has no previous row)."""
-        row0 = _timing(_seconds(previous_callback=None, reference=0.11), setup=1.3e-4, alignment=0.08,
-                       alignment_passes=(0.02,) * 5, reference_passes=(0.01,) * 9)
+        """Row 0: the reference, then the setup after the window's cells; no callback cell (row 0 has no previous
+        row)."""
+        row0 = _timing(_seconds(previous_callback=None, reference=0.11), setup=1.3e-4)
         line = bdisp._format_timing(_info(iteration=0, timing=row0))
-        self.assertIn('| grad 3.0e-02 | ref 1.1e-01 ×9 | cg ', line)
-        self.assertTrue(line.endswith('| rest 1.0e-02 | setup 1.3e-04 | align 8.0e-02 ×5'), line)
+        self.assertIn('| grad 3.0e-02 | ref 1.1e-01 | cg ', line)
+        self.assertTrue(line.endswith('| rest 1.0e-02 | setup 1.3e-04'), line)
         self.assertNotIn('| cb ', line)
-        untimed_passes = bdisp._format_timing(_info(iteration=0, timing=dc.replace(row0, alignment_passes=None,
-                                                                                   reference_passes=None)))
-        self.assertIn('| ref 1.1e-01 | cg ', untimed_passes)            # the member did not report its passes
-        self.assertTrue(untimed_passes.endswith('| align 8.0e-02'), untimed_passes)
 
     def test_the_compile_cell(self):
         """The compile wait by phase (above a microsecond) on a listened run, ``compile 0`` when nothing compiled,
@@ -812,16 +806,15 @@ class TestTimingDisplay(unittest.TestCase):
         self.assertTrue(line(_timing(compile_seconds=_zero_compile(remainder=1e-12)))   # rounding, not a compile
                         .endswith('| compile 0'))
         compiled = _timing(_seconds(cg=2.0), compile_seconds=_zero_compile(cg=1.5, frame=5e-5),
-                           setup_compile=0.0, alignment=4.0, alignment_compile=3.0)
+                           setup_compile=3.0)
         text = line(compiled)
         self.assertIn('| cg 2.0e+00 (3.6e-02/it) |', text)                             # (2.0 - 1.5) / 14
-        self.assertTrue(text.endswith('| compile frame 5.0e-05 cg 1.5e+00 align 3.0e+00'), text)   # 50 µs is shown
+        self.assertTrue(text.endswith('| compile frame 5.0e-05 cg 1.5e+00 setup 3.0e+00'), text)   # 50 µs is shown
 
     def test_the_closing_table(self):
         """Per phase that ran: seconds over the rows, % of the summed windows, compile ('—' without a listener),
-        the mean over the rows it ran on; then the one-offs and the pass counts and CG's seconds per iteration."""
-        row0 = _timing(_seconds(previous_callback=None, reference=0.2), window=1.0, setup=1e-3, alignment=0.5,
-                       alignment_passes=(0.1,) * 5, reference_passes=(0.02,) * 9)
+        the mean over the rows it ran on; then the one-off and CG's seconds per iteration."""
+        row0 = _timing(_seconds(previous_callback=None, reference=0.2), window=1.0, setup=1e-3)
         last = _timing(_seconds(cg=None, forms=None, trial_retraction=None, trial_objective=None), window=0.6,
                        trials=None, accepted_retraction=None)
         run = [(row0, 10), (_timing(window=0.4), 6), (last, None)]
@@ -832,21 +825,19 @@ class TestTimingDisplay(unittest.TestCase):
         rows = {line.split()[0]: line.split()[1:] for line in lines[2:-1]}
         self.assertEqual(list(rows), ['previous_callback', 'frame', 'oracle', 'companion', 'gradient',
                                       'reference', 'cg', 'forms', 'trial_retraction', 'trial_objective', 'remainder',
-                                      'setup', 'alignment'])             # no curvature, no tracking: they never ran
+                                      'setup'])                          # no curvature, no tracking: they never ran
         self.assertEqual(rows['cg'], ['8.0e-01', '40.0', '—', '4.0e-01'])   # two rows ran CG
         self.assertEqual(rows['previous_callback'], ['2.0e-02', '1.0', '—', '1.0e-02'])
         self.assertEqual(rows['reference'], ['2.0e-01', '10.0', '—', '2.0e-01'])
-        self.assertEqual(rows['alignment'], ['5.0e-01', '—', '—', '—'])
-        self.assertEqual(lines[-1], '    alignment 5 passes, reference 9 passes, cg 5.0e-02 s per CG iteration')
+        self.assertEqual(lines[-1], '    cg 5.0e-02 s per CG iteration')
         listened = [(dc.replace(timing, compile_seconds=_compile_like(timing.seconds)), n) for timing, n in run]
-        listened[0] = (dc.replace(row0, compile_seconds=_compile_like(row0.seconds, cg=0.3), setup_compile=2e-4,
-                                  alignment_compile=0.4), 10)               # CG and the one-offs compiled
+        listened[0] = (dc.replace(row0, compile_seconds=_compile_like(row0.seconds, cg=0.3), setup_compile=2e-4),
+                       10)                                                  # CG and the one-off compiled
         lines = bdisp._format_timing_table(listened).split('\n')
         rows = {line.split()[0]: line.split()[1:] for line in lines[2:-1]}
         self.assertEqual(rows['cg'], ['8.0e-01', '40.0', '3.0e-01', '4.0e-01'])
         self.assertEqual(rows['setup'], ['1.0e-03', '—', '2.0e-04', '—'])
-        self.assertEqual(rows['alignment'], ['5.0e-01', '—', '4.0e-01', '—'])
-        self.assertEqual(lines[-1], '    alignment 5 passes, reference 9 passes, cg 3.1e-02 s per CG iteration')
+        self.assertEqual(lines[-1], '    cg 3.1e-02 s per CG iteration')
 
     def _problem(self):
         np.random.seed(0)

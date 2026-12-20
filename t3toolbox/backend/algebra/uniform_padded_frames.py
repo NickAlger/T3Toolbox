@@ -20,7 +20,6 @@ twin of ``padded_frames.fv_aligned_padded_frame`` (the same schedule and pair st
 eagerly, or under ``use_jit`` as ONE ``jax.jit`` of the whole loop.
 """
 import functools as ft
-import time
 from typing import Annotated, Any, Callable, Collection, Optional, Sequence, Tuple, Union
 import numpy as np
 
@@ -37,7 +36,8 @@ from t3toolbox.backend.base.type_patterns import Spec, match_types
 from t3toolbox.backend.algebra.padded_frames import (ALIGN_OVERSAMPLING, ALIGN_OVERSAMPLED_PASSES, ALIGN_MAX_PASSES,
                                              ALIGN_TOL, ALIGN_ALTERNATE, _seed_rows, _unfold, _fold, _root,
                                              _new_coordinates, _edge_content, _left_message_step,
-                                             _right_message_step, _jitted, _STORE_LETTERS, _COLOURS, _update_stores)
+                                             _right_message_step, _jitted, _STORE_LETTERS, _COLOURS, _update_stores,
+                                             _NO_STACK_NOTES)
 
 __all__ = [
     'ufv_empty_frame',
@@ -1008,37 +1008,28 @@ def ufv_compact_frame(
 
 
 def _record(
-        movements:  Annotated[NDArray, Spec(shape='(passes,)+C')],  # passes = max_passes
-        i:          Any,                                            # the pass index (int, or traced)
-        movement:   Annotated[NDArray, Spec(shape='C')],
-) -> Annotated[NDArray, Spec(shape='(passes,)+C')]:  # movements with slot i set
+        movements:  Annotated[NDArray, Spec(shape='(passes,)')],  # passes = max_passes
+        i:          Any,                                          # the pass index (int, or traced)
+        movement:   Annotated[NDArray, Spec(shape='()')],
+) -> Annotated[NDArray, Spec(shape='(passes,)')]:  # movements with slot i set
     """One pass's movement written into the fixed-length record (branch-free)."""
     xnp, _, _ = get_backend(True, tree_contains_jax((movements, movement)))
-    hit = (xnp.arange(movements.shape[0]) == i).reshape((-1,) + (1,) * (movements.ndim - 1))
-    return xnp.where(hit, movement, movements)
+    return xnp.where(xnp.arange(movements.shape[0]) == i, movement, movements)
 
 
 def _aligning_pass(
         statics:  Tuple,                # (project, hint, shape, masks, split, (tucker, tt) output ranks or (None, None),
-                                        #   sharing, update, clock)
+                                        #   sharing, update)
         cores:    Tuple[NDArray, ...],  # (D, U, L, R) in block layout at `masks`
 ) -> Tuple[
-    Tuple[NDArray, ...],                                   # the cores after the pass
-    Tuple[NDArray, NDArray, NDArray, NDArray],             # their masks (host)
-    Annotated[NDArray, Spec(name='movement', shape='C')],  # the pass's movement
+    Tuple[NDArray, ...],                                    # the cores after the pass
+    Tuple[NDArray, NDArray, NDArray, NDArray],              # their masks (host)
+    Annotated[NDArray, Spec(name='movement', shape='()')],  # the pass's movement
 ]:
-    """One pass: project at the block-layout frame, then one step. With a ``clock`` (a host list; eager only, the
-    kernel refuses one under ``use_jit``) the pass ends synchronized and appends its seconds; the kernel synchronizes
-    the start frame, so each interval is [synchronized start, synchronized end]. One write is not synchronized: the
-    movement record's (``_record``, one ``where`` between passes), which on jax may land in the next pass's interval.
-    Every pass of the loop runs here."""
-    project, hint, shape, masks, split, out_ranks, sharing, update, clock = statics
+    """One pass: project at the block-layout frame, then one step. Every pass of the loop runs here."""
+    project, hint, shape, masks, split, out_ranks, sharing, update = statics
     frame = tuple(cores) + (shape, masks)
-    start = None if clock is None else time.perf_counter()
     F, movement = utv_align_padded_frame(frame, project(frame, hint), split, *out_ranks, sharing=sharing, update=update)
-    if clock is not None:
-        tree_block_until_ready((F[:4], movement))
-        clock.append(time.perf_counter() - start)
     return tuple(F[:4]), F[5], movement
 
 
@@ -1065,14 +1056,13 @@ def _pairs_body(
         statics:  Tuple[Tuple, Tuple],  # the ('D', 'L') and ('U', 'R') statics, at the target structure
         state:    Tuple,                # (pass index, cores, movements, stop, tol, max_passes)
 ) -> Tuple:
-    """One (('D', 'L'), ('U', 'R')) pair; the stop: both movements below tol (the max over the stack; a NaN never
-    stops)."""
+    """One (('D', 'L'), ('U', 'R')) pair; the stop: both movements below tol (a NaN never stops)."""
     xnp, _, _ = get_backend(True, tree_contains_jax(state[1:3]))
     i, cores, movements, _, tol, cap = state
     cores, _, a = _aligning_pass(statics[0], cores)
     cores, _, b = _aligning_pass(statics[1], cores)
     movements = _record(_record(movements, i, a), i + 1, b)
-    return i + 2, cores, movements, xnp.maximum(xnp.max(a), xnp.max(b)) < tol, tol, cap
+    return i + 2, cores, movements, xnp.maximum(a, b) < tol, tol, cap
 
 
 def _final_pass(
@@ -1105,10 +1095,9 @@ def _single_body(
         state:    Tuple,
 ) -> Tuple:
     """One simultaneous pass; the stop: its movement below tol."""
-    xnp, _, _ = get_backend(True, tree_contains_jax(state[1:3]))
     i, cores, movements, _, tol, cap = state
     cores, _, movement = _aligning_pass(statics, cores)
-    return i + 1, cores, _record(movements, i, movement), xnp.max(movement) < tol, tol, cap
+    return i + 1, cores, _record(movements, i, movement), movement < tol, tol, cap
 
 
 def _fori(n, body, state, use_jit):
@@ -1144,76 +1133,64 @@ def _ufv_aligned_loop_kernel(
         schedule:  Tuple,            # (working ranks, target ranks, sharing, seed, n_over, max_passes, alternate,
                                      #   level_widths), hashable
         use_jit:   bool,             # True: inside jax.jit (lax loops); False: Python loops, eager
-
-        clock: Optional[list] = None,  # eager only: one float appended per pass, its seconds; with use_jit, a
-                                       #   ValueError
 ) -> Tuple[
-    Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(nD[i], N[i])')],
-    Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
-    Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
-    Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
-    Annotated[NDArray, Spec(name='movements', shape='(passes,)+C')],
-]:  # the aligned frame's supercores, compacted to level_widths; passes = max_passes, NaN after the last pass
+    Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='(nD[i], N[i])')],
+    Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
+    Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
+    Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
+    Annotated[NDArray, Spec(name='movements', shape='(passes,)')],
+    Annotated[NDArray, Spec(name='count', shape='()')],
+]:  # the aligned frame's supercores, compacted to level_widths; passes = max_passes, NaN after the last pass; the
+    #   number of passes run
     """The loop of :py:func:`ufv_aligned_padded_frame`: the start, the passes on the pair schedule, the compaction.
 
     Its loop bodies are bound with ``functools.partial``; those partials reach a lax primitive only under
     ``use_jit=True``, inside the one memoized jit whose cache is keyed on ``skeleton``, ``project``, ``schedule`` and
     ``use_jit``; eagerly the loops are Python loops. This binding is accepted in this instance only and sets no
-    precedent for other loop bodies. The bound statics carry one more slot, ``clock`` (the last): a host list each
-    pass appends its seconds to, for the geometry member's ``timing``. It is eager only. Under a trace an append would
-    record tracing time, once per trace, and the synchronization would meet tracers, so ``clock`` with
-    ``use_jit=True`` raises; the jitted call never passes it, so its program and cache key are the untimed ones."""
-    if clock is not None and use_jit:
-        raise ValueError('_ufv_aligned_loop_kernel: the per-pass clock is eager only (under use_jit=True it would time '
-                         'the trace, not the passes); pass clock=None')
+    precedent for other loop bodies."""
     old_frame_data, hint = rebuild_static(dynamic, skeleton)
     working, target, sharing, seed, n_over, max_passes, alternate, level_widths = schedule
     working, target = tuple(tuple(np.asarray(r) for r in ranks_) for ranks_ in (working, target))
     frame, split = ufv_padded_frame(old_frame_data, *working, sharing=sharing, seed=seed)
     xnp, _, _ = get_backend(True, tree_contains_jax(frame[:4]))
     shape, masks = frame[4], frame[5]
-    C = tuple(frame[0].shape[1:-2])
-    movements = xnp.full((max_passes,) + C, np.nan, dtype=frame[0].dtype)
-    if clock is not None:
-        tree_block_until_ready((frame[:4], movements))          # pass 1 starts synchronized
+    movements = xnp.full((max_passes,), np.nan, dtype=frame[0].dtype)
 
-    statics = (project, hint, shape, masks, split, (None, None), sharing, _STORE_LETTERS, clock)
+    statics = (project, hint, shape, masks, split, (None, None), sharing, _STORE_LETTERS)
     cores, movements = _fori(n_over, ft.partial(_oversampled_body, statics), (tuple(frame[:4]), movements), use_jit)
     cores, masks, movement = _aligning_pass(statics[:5] + (target,) + statics[6:], cores)   # the truncating pass
     movements = _record(movements, n_over, movement)
-    at = lambda update: (project, hint, shape, masks, split, (None, None), sharing, update, clock)
+    at = lambda update: (project, hint, shape, masks, split, (None, None), sharing, update)
     if alternate:
         state = (xnp.asarray(n_over + 1), cores, movements, xnp.asarray(False), tol, max_passes)
         state = xwhile(_pairs_cond, ft.partial(_pairs_body, (at(_COLOURS[0]), at(_COLOURS[1]))), state, use_jit)
         state = _cond(_single_cond(state), ft.partial(_final_pass, at(_COLOURS[0])), _no_pass, state, use_jit)
     else:
-        state = (xnp.asarray(n_over + 1), cores, movements, xnp.max(movement) < tol, tol, max_passes)
+        state = (xnp.asarray(n_over + 1), cores, movements, movement < tol, tol, max_passes)
         state = xwhile(_single_cond, ft.partial(_single_body, at(_STORE_LETTERS)), state, use_jit)
     compact = ufv_compact_frame(tuple(state[1]) + (shape, masks), level_widths)
-    return tuple(compact[:4]) + (state[2],)
+    return tuple(compact[:4]) + (state[2], state[0])
 
 
 def ufv_aligned_padded_frame(
         old_frame_data: Tuple[
-            Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(old_nD[i], N[i])')],
-            Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(old_rL[i], old_nU[i], old_rR[i+1])')],
-            Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(old_rL[i], old_nD[i], old_rL[i+1])')],
-            Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(old_rR[i], old_nD[i], old_rR[i+1])')],
+            Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='(old_nD[i], N[i])')],
+            Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='(old_rL[i], old_nU[i], old_rR[i+1])')],
+            Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='(old_rL[i], old_nD[i], old_rL[i+1])')],
+            Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='(old_rR[i], old_nD[i], old_rR[i+1])')],
             Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
             Annotated[
                 Tuple[
-                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='C+(old_nD[i],)')],
-                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='C+(old_nU[i],)')],
-                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(old_rL[i],)')],
-                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(old_rR[i],)')],
+                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='(old_nD[i],)')],
+                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='(old_nU[i],)')],
+                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='(old_rL[i],)')],
+                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='(old_rR[i],)')],
                 ],
                 Spec(name='masks')
             ],
-        ],  # ufv_empty_frame for the zero tensor
-        tucker_ranks:  Annotated[Union[Sequence[int], NDArray], Spec(len='d')],    # the target's: a rank per mode, or a HOST
-        tt_ranks:      Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')],  #   int array (d,)+C, a rank per mode and
-                                                                                   #   stack element; (d+1,)+C for the TT
-                                                                                   #   ranks, the boundary ranks 1
+        ],  # the frame of the old point at its minimal ranks; ufv_empty_frame for the zero tensor
+        tucker_ranks:  Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],  # the target's
+        tt_ranks:      Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],    # the target's, r[0] = r[d] = 1
         hint:          Any,                                                        # opaque: handed to `project` unread
         project:       Callable,                                                   # project(frame_data, hint) -> (V, H);
                                                                                    #   traceable and module-level under
@@ -1224,8 +1201,7 @@ def ufv_aligned_padded_frame(
         oversampling:        int   = ALIGN_OVERSAMPLING,                           # as fv_aligned_padded_frame (constants
                                                                                    #   from padded_frames)
         oversampled_passes:  int   = ALIGN_OVERSAMPLED_PASSES,
-        max_passes:          int   = ALIGN_MAX_PASSES,                             # static under use_jit (the movements'
-                                                                                   #   length)
+        max_passes:          int   = ALIGN_MAX_PASSES,                             # static under use_jit
         tol:                 float = ALIGN_TOL,                                    # traced under use_jit
         alternate:           bool  = ALIGN_ALTERNATE,
         seed:                int   = ZERO_FRAME_SEED,
@@ -1233,89 +1209,26 @@ def ufv_aligned_padded_frame(
                                                                                    #   host loop, eager kernel
 ) -> Tuple[
     Tuple[
-        Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(nD[i], N[i])')],
-        Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
-        Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
-        Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
+        Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='(nD[i], N[i])')],
+        Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='(rL[i], nU[i], rR[i+1])')],
+        Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='(rL[i], nD[i], rL[i+1])')],
+        Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='(rR[i], nD[i], rR[i+1])')],
         Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
         Annotated[
             Tuple[
-                Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='C+(nD[i],)')],
-                Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='C+(nU[i],)')],
-                Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(rL[i],)')],
-                Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(rR[i],)')],
+                Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='(nD[i],)')],
+                Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='(nU[i],)')],
+                Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='(rL[i],)')],
+                Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='(rR[i],)')],
             ],
             Spec(name='masks')
         ],
     ],  # the aligned frame compacted to level_widths, prefix masks
-    Annotated[NDArray, Spec(name='movements', shape='(passes,)+C')],  # passes = max_passes; NaN after the last pass (both
-                                                                      #   modes)
+    Annotated[NDArray, Spec(name='movements', shape='(passes,)')],  # the movement of each pass
 ]:
-    """The aligned padded frame in block layout, compacted to ``level_widths``: the uniform twin of ``fv_aligned_padded_frame``."""
-    return _ufv_aligned_padded_frame(old_frame_data, tucker_ranks, tt_ranks, hint, project, level_widths,
-                                     sharing=sharing, oversampling=oversampling, oversampled_passes=oversampled_passes,
-                                     max_passes=max_passes, tol=tol, alternate=alternate, seed=seed, use_jit=use_jit,
-                                     timing=False)[:2]
-
-
-def _ufv_aligned_padded_frame(
-        old_frame_data: Tuple[
-            Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(old_nD[i], N[i])')],
-            Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(old_rL[i], old_nU[i], old_rR[i+1])')],
-            Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(old_rL[i], old_nD[i], old_rL[i+1])')],
-            Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(old_rR[i], old_nD[i], old_rR[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='C+(old_nD[i],)')],
-                    Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='C+(old_nU[i],)')],
-                    Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(old_rL[i],)')],
-                    Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(old_rR[i],)')],
-                ],
-                Spec(name='masks')
-            ],
-        ],  # the arguments of ufv_aligned_padded_frame, then timing
-        tucker_ranks:  Annotated[Union[Sequence[int], NDArray], Spec(len='d')],
-        tt_ranks:      Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')],
-        hint:          Any,
-        project:       Callable,
-        level_widths:  Annotated[Tuple[int, int, int, int], Spec(value='(WD, WU, WL, WR)')],
-
-        sharing:             Optional[Annotated[Sequence, Spec(len='d')]] = None,
-        oversampling:        int   = ALIGN_OVERSAMPLING,
-        oversampled_passes:  int   = ALIGN_OVERSAMPLED_PASSES,
-        max_passes:          int   = ALIGN_MAX_PASSES,
-        tol:                 float = ALIGN_TOL,
-        alternate:           bool  = ALIGN_ALTERNATE,
-        seed:                int   = ZERO_FRAME_SEED,
-        use_jit:             bool  = False,
-        timing:              bool  = False,  # True: every pass clocked when eager
-) -> Tuple[
-    Tuple[
-        Annotated[NDArray, Spec(name='down_tucker_supercore', len='d', elm_shape='C+(nD[i], N[i])')],
-        Annotated[NDArray, Spec(name='up_tt_supercore',       len='d', elm_shape='C+(rL[i], nU[i], rR[i+1])')],
-        Annotated[NDArray, Spec(name='left_tt_supercore',     len='d', elm_shape='C+(rL[i], nD[i], rL[i+1])')],
-        Annotated[NDArray, Spec(name='right_tt_supercore',    len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
-        Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
-        Annotated[
-            Tuple[
-                Annotated[NDArray, Spec(name='down_mask',        tags='HOST bool', len='d',   elm_shape='C+(nD[i],)')],
-                Annotated[NDArray, Spec(name='up_mask',          tags='HOST bool', len='d',   elm_shape='C+(nU[i],)')],
-                Annotated[NDArray, Spec(name='frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(rL[i],)')],
-                Annotated[NDArray, Spec(name='frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(rR[i],)')],
-            ],
-            Spec(name='masks')
-        ],
-    ],  # the aligned frame compacted to level_widths, prefix masks
-    Annotated[NDArray, Spec(name='movements', shape='(passes,)+C')],  # passes = max_passes; NaN after the last pass
-    Optional[Tuple[float, ...]],                                      # timing=True: the seconds per pass (() when no pass
-                                                                      #   runs; None under use_jit); else None
-]:
-    """:py:func:`ufv_aligned_padded_frame` with the seconds per pass (the geometry member's ``timing``). Eagerly, each
-    pass is clocked from a synchronized start to a synchronized end (the start frame is synchronized before pass 1);
-    under ``use_jit`` the whole loop is one program, so there is nothing per pass to read: ``None``, and the program is
-    the untimed one. ``timing=False`` adds no synchronization and no clock reading."""
-    match_types(_ufv_aligned_padded_frame, locals(), who='ufv_aligned_padded_frame')  # the public name: this is its body
+    """The aligned padded frame in block layout, compacted to ``level_widths``: the uniform twin of
+    ``fv_aligned_padded_frame``, which it follows in its preconditions; it takes no stack either."""
+    match_types(ufv_aligned_padded_frame, locals(), notes={'old_frame_data': _NO_STACK_NOTES['old_frame']})
     for name, value in (('max_passes', max_passes), ('oversampled_passes', oversampled_passes),
                         ('oversampling', oversampling)):
         if isinstance(value, bool) or not isinstance(value, (int, np.integer)) or value < 0:
@@ -1325,41 +1238,38 @@ def _ufv_aligned_padded_frame(
         old_frame_data = tuple(tree_to_jax(a) for a in old_frame_data[:4]) + tuple(old_frame_data[4:])   # supercores
     D0, _, _, _, shape, masks = old_frame_data
     shape = tuple(int(n) for n in shape)
-    d, C = len(shape), tuple(D0.shape[1:-2])
+    d = len(shape)
     level_widths = tuple(int(w) for w in level_widths)
     old = tuple(np.asarray(m, dtype=bool).sum(axis=-1) for m in masks)
-    tucker = _rank_array(tucker_ranks, d, C, 'tucker_ranks')
-    tt = _rank_array(tt_ranks, d + 1, C, 'tt_ranks')
-    if np.any(tt[0] != 1) or np.any(tt[-1] != 1):
+    tucker = _rank_array(tucker_ranks, d, (), 'tucker_ranks')
+    tt = _rank_array(tt_ranks, d + 1, (), 'tt_ranks')
+    if tt[0] != 1 or tt[-1] != 1:
         raise ValueError("the target boundary TT ranks are not 1; a frame's boundary bonds are 1")
-    target_stores = tuple(np.broadcast_to(s, o.shape) for s, o in zip(
-        ranks.compute_orthogonal_representation_ranks(shape, tucker, tt), old))
+    target_stores = tuple(np.asarray(s) for s in ranks.compute_orthogonal_representation_ranks(shape, tucker, tt))
     for name, s, o, W in zip(('down', 'up', 'left', 'right'), target_stores, old, level_widths):
         if np.any(s < o):
             raise ValueError("the target %s stores are below the old frame's: the target ranks must contain the old "
                              "structure" % name)
         if np.any(s > W):
-            raise ValueError('a target %s store (%d) exceeds its level width %d' % (name, int(s.max()), W))
-    dtype = D0.dtype
-    no_pass = () if timing else None
+            raise ValueError('a target %s store (%d) exceeds its level width %d' % (name, int(np.max(s)), W))
+    no_pass = np.zeros((0,), dtype=D0.dtype)
     if max_passes == 0:                                         # the hint-free start at the target, compacted
         start, _ = ufv_padded_frame(old_frame_data, tucker, tt, sharing=sharing, seed=seed)
-        return ufv_compact_frame(start, level_widths), np.full((0,) + C, np.nan, dtype=dtype), no_pass
+        return ufv_compact_frame(start, level_widths), no_pass
     if all(np.array_equal(s, o) for s, o in zip(target_stores, old)):   # nothing to complete
-        return ufv_compact_frame(old_frame_data, level_widths), np.full((max_passes,) + C, np.nan, dtype=dtype), no_pass
+        return ufv_compact_frame(old_frame_data, level_widths), no_pass
 
     working = ranks.oversampled_ranks(shape, tucker, tt, oversampling, sharing)
     working_stores = ranks.compute_orthogonal_representation_ranks(shape, *working)
-    same = all(np.array_equal(np.broadcast_to(w, t.shape), t) for w, t in zip(working_stores, target_stores))
+    same = all(np.array_equal(w, t) for w, t in zip(working_stores, target_stores))
     n_over = min(0 if same else oversampled_passes, max_passes - 1)   # the cap counts the truncating pass
     schedule = (tuple(_nested_tuple(np.asarray(r)) for r in working), (_nested_tuple(tucker), _nested_tuple(tt)),
                 None if sharing is None else tuple(sharing), int(seed), int(n_over), int(max_passes), bool(alternate),
                 level_widths)
     dynamic, skeleton = partition_static((old_frame_data, hint))
-    clock = [] if timing and not jitted else None               # the whole-loop jit has no per-pass reading
     if jitted:
         out = _jitted(_ufv_aligned_loop_kernel, (2, 3, 4, 5))(dynamic, tol, skeleton, project, schedule, True)
     else:
-        out = _ufv_aligned_loop_kernel(dynamic, tol, skeleton, project, schedule, False, clock)
+        out = _ufv_aligned_loop_kernel(dynamic, tol, skeleton, project, schedule, False)
     level_masks = ufv_masking.ufv_make_frame_masks(*target_stores, *level_widths)
-    return tuple(out[:4]) + (shape, level_masks), out[4], None if clock is None else tuple(clock)
+    return tuple(out[:4]) + (shape, level_masks), out[4][:int(out[5])]

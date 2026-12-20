@@ -67,15 +67,22 @@ engine's entry are boolean; two annotations state the mathematics; the rule for 
 refusals assert the exception's type and the argument named, not a sentence. The library is 137 lines shorter and the tests 614. Test mode's
 list is 4 keys (the two predicates). The whole gate passed on it.
 
-**Under way: the padded start** (`dev/PADDED_START_BRIEF.md`; the maintainer's design at the top of
-`dev/OPEN_QUESTION_extension_surface.md`), one implementer on Opus at medium effort: the alignment loop without a stack, frontend twins of
-the algebra functions, `padded_start` from the old point and the target ranks, and `padded_from`, `'cone'` and their twelve options out of
-`newton_cg`. When it reports: the whole gate, commit, push.
+**The padded start is built** (2026-12-20; `dev/PADDED_START_BRIEF.md`; the maintainer's design at the top of
+`dev/OPEN_QUESTION_extension_surface.md`): the alignment loop takes no stack; the frontend twins are frame in, frame out; `padded_start`
+takes the old point and the target ranks and returns a base point, the movement of each pass and the total seconds; `padded_from`,
+`'cone'` and their twelve options are out of `newton_cg`, with the cone reference computed outside (the recipe in
+`docs/aligned_padded_frame.md`); both geometry members are gone. The library is 678 lines shorter, the tests 625. The backend `padded_start`
+takes `sharing`, not a geometry (a uniform backend geometry is tied to one set of ranks).
+
+**Under way: a follow-up of six decided things** (`dev/FOLLOWUP_BRIEF_2026-12-20.md`), one implementer on Opus at medium effort:
+`gradient_descent(g0norm=)`; `at_padded_frame` on the base points; `shared()` parses its labels; the weight predicates removed, the uniform
+ones after hoisting their mask check; `check_mode_scales` removed with the rescale functions stating `(N[i],)`. After it test mode's list
+should be empty. When it reports: the whole gate, commit, push.
 
 **In conversation with the maintainer (2026-12-20):** a walk through concrete cases for the rule on inputs outside the stated type (question
 3 of the audit). He asked that his earlier rulings not be used as constraints in that discussion. Case 1 (`aligned_padded_frame`) led to
 the padded start; case 2 (`batch.take([0, 3])`): the representation is part of the type, with a short list of equivalences to be named one
-by one; case 3 (containers: a list for a tuple of parts, ranks as a list or range, sharing labels as a string) is next. Still waiting on
+by one; cases 3 to 5 are decided (`workshop_2026-12-14/OUTCOMES.md`, last section). Two cases remain to talk through: a precondition on boundary legs (is a precondition part of the type?), and the uniform core direction in the lift's wider padding (is a padded layout part of the type?). Still waiting on
 him: the `CLAUDE.md` line (question 1 of the arc's report).
 
 **The arc's report for the maintainer: `REPORT_matcher_arc_2026-12-19.html`.** Waiting on him: one line of `CLAUDE.md` ("Files not yet

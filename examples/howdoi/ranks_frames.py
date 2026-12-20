@@ -32,9 +32,8 @@ print(F.tangent_space_dimension() == t3m.manifold_dim(x0.structure))
 # --- Align the new directions with a tensor ---
 
 hint = y - x  # a T3, or a dense array of the same shape
-Pa, movements = fv_aligned_padded_frame(x, n, r, hint)
-Fa = Pa.frame
-print(Fa.down_ranks, Fa.is_orthogonal(), Pa.to_t3().allclose(x0))
+Fa, movements = fv_aligned_padded_frame(old, n, r, hint, t3m.MANIFOLD.project_ambient)
+print(Fa.down_ranks, Fa.is_orthogonal())
 
 captured = lambda frame, h: float(t3m.MANIFOLD.norm(t3m.MANIFOLD.project_ambient(frame, h)))  # norm of the projection
 print(captured(Fa, hint) > 1.5 * captured(F, hint))
@@ -43,8 +42,8 @@ v = t3m.MANIFOLD.project_ambient(F, hint)
 F1, movement = v.align_padded(*x.minimal_ranks())
 print(F1.down_ranks, float(movement) > 0.1)
 
-Pc, _ = fv_aligned_padded_frame(x, n, r, hint, tol=1e-10, max_passes=300)
-_, movement = t3m.MANIFOLD.project_ambient(Pc.frame, hint).align_padded(*x.minimal_ranks())
+Fc, _ = fv_aligned_padded_frame(old, n, r, hint, t3m.MANIFOLD.project_ambient, tol=1e-10, max_passes=300)
+_, movement = t3m.MANIFOLD.project_ambient(Fc, hint).align_padded(*x.minimal_ranks())
 print(float(movement) < 1e-8)
 
 x_big = x.resize(x.shape, (3, 5, 2), (1, 3, 5, 1))  # the same tensor, TT rank 2 not minimal
@@ -55,7 +54,6 @@ print(v_big.align_padded(x_big.tucker_ranks, x_big.tt_ranks)[0].is_orthogonal())
 # --- Start from the zero tensor ---
 
 zero = t3t.TuckerTensorTrain.zeros((10, 11, 12), (0, 0, 0), (1, 0, 0, 1))
-Pz, _ = fv_aligned_padded_frame(zero, n, r, y)
-Fz = Pz.frame
-print(Fz.down_ranks, Fz.is_orthogonal(), np.allclose(Pz.to_t3().to_dense(), 0))
+Fz, _ = fv_aligned_padded_frame(t3m.MANIFOLD.base_point(zero).frame, n, r, y, t3m.MANIFOLD.project_ambient)
+print(Fz.down_ranks, Fz.is_orthogonal())
 print(captured(Fz, y) > 1.5 * captured(t3t.T3BasePoint.padded(zero, n, r).frame, y))

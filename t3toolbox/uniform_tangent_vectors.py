@@ -2818,17 +2818,34 @@ def _old_base_point_data(
     return ufv_conversions.ut3_orthogonal_representations(uniform_fitting.uniform_minimal(x_old, sharing).data)
 
 
-def ufv_aligned_padded_frame(
-        x_old:         'ut3.UniformTuckerTensorTrain',                             # the old point; rank 0 = the zero tensor
-        tucker_ranks:  Annotated[Union[Sequence[int], NDArray], Spec(len='d')],    # target: per mode, or HOST int (d,)+C
-        tt_ranks:      Annotated[Union[Sequence[int], NDArray], Spec(len='d+1')],  # target: per bond, or HOST int (d+1,)+C
-        hint:          Any,                                                        # a UniformTuckerTensorTrain at x_old's
-                                                                                   #   padded N, or anything project takes
-        project:       Optional[Callable] = None,                                  # project(frame_data, hint) -> (V, H);
-                                                                                   #   None = by the hint's class
+@ft.lru_cache(maxsize=None)     # one function per projection: the whole-loop jit keys on it
+def _projection_on_data(
+        project: Callable,  # project(frame, hint) -> a UT3Tangent at frame
+) -> Callable:  # (frame data, hint) -> the tangent's coordinates
+    """A projection on frontend objects as the backend loop calls it, on raw data."""
+    return lambda frame, hint: project(_frame_of(frame), hint).coordinates
 
-        level_widths: Optional[Tuple[int, int, int, int]] = None,  # the widths WU, WD, WL, WR; None = ufv_frame_widths(
-                                                                   #   x_old.N, max target Tucker rank, max target TT rank)
+
+def ufv_aligned_padded_frame(
+        old_frame: Annotated[
+            UT3Frame,
+            Spec(name='down_tucker_supercore',  len='d', elm_shape='(old_nD[i], N[i])'),
+            Spec(name='up_tt_supercore',        len='d', elm_shape='(old_rL[i], old_nU[i], old_rR[i+1])'),
+            Spec(name='left_tt_supercore',      len='d', elm_shape='(old_rL[i], old_nD[i], old_rL[i+1])'),
+            Spec(name='right_tt_supercore',     len='d', elm_shape='(old_rR[i], old_nD[i], old_rR[i+1])'),
+            Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+            Spec(name='masks.down_mask',        tags='HOST bool', len='d',   elm_shape='(old_nD[i],)'),
+            Spec(name='masks.up_mask',          tags='HOST bool', len='d',   elm_shape='(old_nU[i],)'),
+            Spec(name='masks.frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='(old_rL[i],)'),
+            Spec(name='masks.frame_right_mask', tags='HOST bool', len='d+1', elm_shape='(old_rR[i],)')
+        ],  # of the old point at its minimal ranks
+        tucker_ranks:  Annotated[Sequence[int], Spec(value='(n[0],...,n[d-1])')],  # the target's
+        tt_ranks:      Annotated[Sequence[int], Spec(value='(r[0],...,r[d])')],    # the target's, r[0] = r[d] = 1
+        hint:          Any,                                                        # opaque: handed to `project` unread
+        project:       Callable,                                                   # project(frame, hint) -> a UT3Tangent
+                                                                                   #   at frame, e.g.
+                                                                                   #   MANIFOLD.project_ambient
+        level_widths:  Annotated[Tuple[int, int, int, int], Spec(value='(WD, WU, WL, WR)')],
 
         sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode; None = unshared
 
@@ -2840,12 +2857,23 @@ def ufv_aligned_padded_frame(
         seed:                int   = ZERO_FRAME_SEED,
         use_jit:             bool  = False,                       # the whole loop as one jax.jit; project must be traceable
 ) -> Tuple[
-    UT3BasePoint,                                                # x_old at the aligned frame, at level_widths, prefix masks
-    Annotated[NDArray, Spec(name='movements', shape='(p,)+C')],  # p = max_passes; NaN after the last pass
+    Annotated[
+        UT3Frame,
+        Spec(name='down_tucker_supercore',  len='d', elm_shape='(nD[i], N[i])'),
+        Spec(name='up_tt_supercore',        len='d', elm_shape='(rL[i], nU[i], rR[i+1])'),
+        Spec(name='left_tt_supercore',      len='d', elm_shape='(rL[i], nD[i], rL[i+1])'),
+        Spec(name='right_tt_supercore',     len='d', elm_shape='(rR[i], nD[i], rR[i+1])'),
+        Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+        Spec(name='masks.down_mask',        tags='HOST bool', len='d',   elm_shape='(nD[i],)'),
+        Spec(name='masks.up_mask',          tags='HOST bool', len='d',   elm_shape='(nU[i],)'),
+        Spec(name='masks.frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='(rL[i],)'),
+        Spec(name='masks.frame_right_mask', tags='HOST bool', len='d+1', elm_shape='(rR[i],)')
+    ],  # the aligned frame at level_widths, prefix masks
+    Annotated[NDArray, Spec(name='movements', shape='(passes,)')],  # the movement of each pass
 ]:
-    """The uniform twin of :py:func:`~t3toolbox.tangent_vectors.fv_aligned_padded_frame`: a padded frame of
-    ``x_old`` whose new directions are aligned with a hint, returned at a level's padded widths with ``x_old``'s
-    centers there.
+    """The uniform twin of :py:func:`~t3toolbox.tangent_vectors.fv_aligned_padded_frame`, and the frontend twin of
+    :py:func:`~t3toolbox.backend.algebra.uniform_padded_frames.ufv_aligned_padded_frame`: a padded frame of the old
+    point whose new directions are aligned with a hint, returned at a level's padded widths.
 
     **Purpose, method, fixed point, properties** are those of the ragged twin, whose docstring explains them; the user
     guide is :doc:`/aligned_padded_frame`. In short, it biases the new directions of every rank store toward the hint's tangent
@@ -2867,23 +2895,21 @@ def ufv_aligned_padded_frame(
       split.
       This function returns the frame COMPACTED to ``level_widths``: real slots first, prefix masks. That is the
       structure of the frame ``ut3_orthogonal_representations`` gives a point padded to that level, so Newton can
-      start from it without recompiling. ``level_widths=None`` uses ``ufv_frame_widths(x_old.N, max target Tucker
-      rank, max target TT rank)``.
-    - ``hint``: a ``UniformTuckerTensorTrain`` with ``x_old``'s padded ``N`` (``utv_project_ut3_onto_tangent_space``).
-      Otherwise pass ``project(frame_data, hint)``, which receives the raw block-layout frame data and returns raw
-      coordinate data.
-    - Target ranks may vary per stack element.
-    - Returns ``(base_point, movements)``: ``x_old`` at the aligned frame, a ``UT3BasePoint`` at the level's widths
-      (the centers ``x_old``'s, zero-padded), and **the movement record**, a
-      fixed-length ``(max_passes,)+C`` array, NaN after the last pass. The record cannot tell a NaN movement (which
-      never stops the loop) from an unrun pass.
+      start from it without recompiling. The level of a uniform T3 at ranks ``n``, ``r`` with padded mode size ``N``
+      is ``ufv_frame_widths(N, max(n), max(r))``
+      (:py:func:`~t3toolbox.backend.algebra.ufv_masking.ufv_frame_widths`).
+    - ``project(frame, hint)`` receives a :py:class:`UT3Frame` and returns a :py:class:`UT3Tangent` there; for a
+      ``UniformTuckerTensorTrain`` hint, ``MANIFOLD.project_ambient``.
+    - Returns ``(frame, movements)``: the aligned frame and one movement per pass run. The old point at the new frame
+      has its centers zero-padded (:py:func:`~t3toolbox.backend.algebra.uniform_padded_frames.ufv_padded_centers`).
 
     **Jit.** ``use_jit=True`` runs the WHOLE loop -- the start, every pass, the projections and the compaction -- as one
     ``jax.jit`` program. It compiles once per structure (about 9 s at d = 6 and d = 24); ``tol`` and the hint's
-    arrays are traced, so new values do not recompile. A custom ``project`` must then be traceable and module-level
-    (the library's projections and the optimizers' misfit gradient are). numpy inputs are converted to jax. Without
-    ``use_jit``, jax inputs run eagerly: their first run at a new structure compiles hundreds of operations and adds
-    thousands of process memory mappings (see the ragged twin and the user guide). Pass ``use_jit=True`` for jax.
+    arrays are traced, so new values do not recompile. ``project`` must then be traceable, and the same function
+    object from call to call (a module-level function or a bound method such as ``MANIFOLD.project_ambient``, not a
+    new ``lambda``). numpy inputs are converted to jax. Without ``use_jit``, jax inputs run eagerly: their first run at
+    a new structure compiles hundreds of operations and adds thousands of process memory mappings (see the ragged twin
+    and the user guide). Pass ``use_jit=True`` for jax.
 
     Examples
     --------
@@ -2896,46 +2922,26 @@ def ufv_aligned_padded_frame(
     >>> import t3toolbox.uniform_tangent_vectors as ubv
     >>> import t3toolbox.tangent_vectors as bvf
     >>> import t3toolbox.manifold as t3m
+    >>> from t3toolbox.backend.algebra.ufv_masking import ufv_frame_widths
     >>> np.random.seed(0)
     >>> shape, old, target = (5, 6, 5, 6), ((2, 2, 2, 2), (1, 2, 2, 2, 1)), ((3, 4, 4, 3), (1, 3, 4, 3, 1))
     >>> x_old = t3.TuckerTensorTrain.randn(shape, *old)
     >>> hint = t3.TuckerTensorTrain.randn(shape, (5, 6, 5, 6), (1, 5, 25, 6, 1))
     >>> ux_old, uhint = ut3.UniformTuckerTensorTrain.from_t3(x_old), ut3.UniformTuckerTensorTrain.from_t3(hint)
-    >>> up, movements = ubv.ufv_aligned_padded_frame(ux_old, *target, uhint, tol=1e-10, max_passes=300)
-    >>> F = bvf.fv_aligned_padded_frame(x_old, *target, hint, tol=1e-10, max_passes=300)[0].frame
-    >>> uniform = float(t3m.MANIFOLD.norm(t3m.MANIFOLD.project_ambient(up.frame, uhint)))
-    >>> ragged = float(t3m.MANIFOLD.norm(t3m.MANIFOLD.project_ambient(F, hint)))
-    >>> bool(abs(uniform - ragged) < 1e-8 * ragged), bool(up.to_ut3().allclose(ux_old))
-    (True, True)
-
-    The record: one entry per pass run, NaN after; the last pair below ``tol``:
-
-    >>> ran = movements[~np.isnan(movements)]
-    >>> movements.shape, len(ran) < 300, bool(np.all(ran[-2:] < 1e-10))
-    ((300,), True, True)
+    >>> project = t3m.MANIFOLD.project_ambient
+    >>> uF, movements = ubv.ufv_aligned_padded_frame(t3m.MANIFOLD.base_point(ux_old).frame, *target, uhint, project,
+    ...                                              ufv_frame_widths(ux_old.N, 4, 4), tol=1e-10, max_passes=300)
+    >>> F, _ = bvf.fv_aligned_padded_frame(t3m.MANIFOLD.base_point(x_old).frame, *target, hint, project,
+    ...                                    tol=1e-10, max_passes=300)
+    >>> uniform = float(t3m.MANIFOLD.norm(project(uF, uhint)))
+    >>> ragged = float(t3m.MANIFOLD.norm(project(F, hint)))
+    >>> bool(abs(uniform - ragged) < 1e-8 * ragged), len(movements) < 300, bool(np.all(movements[-2:] < 1e-10))
+    (True, True, True)
     """
-    match_types(ufv_aligned_padded_frame, locals(), notes=_X_OLD_NOTES)
-    old, old_centers = _old_base_point_data(x_old, sharing, 'ufv_aligned_padded_frame')
-    if project is None:
-        if isinstance(hint, ut3.UniformTuckerTensorTrain):
-            if hint.N != x_old.N:
-                raise ValueError('ufv_aligned_padded_frame: the hint is padded to N=%d, x_old to N=%d; repack it with '
-                                 'UniformTuckerTensorTrain.from_t3(hint.to_t3(), N=%d)' % (hint.N, x_old.N, x_old.N))
-            project, hint = utv_operations.utv_project_ut3_onto_tangent_space, hint.data
-        elif hasattr(hint, 'tucker_cores'):
-            raise TypeError('ufv_aligned_padded_frame: a %s hint on the uniform layer; convert it with '
-                            'UniformTuckerTensorTrain.from_t3(hint, N=%d)' % (type(hint).__name__, x_old.N))
-        else:
-            raise TypeError('ufv_aligned_padded_frame: no default projection for a %s hint; pass project=' %
-                            type(hint).__name__)
-    if level_widths is None:
-        n, r = int(np.max(tucker_ranks)), int(np.max(tt_ranks))
-        level_widths = masking.ufv_frame_widths(x_old.N, n, r)
+    match_types(ufv_aligned_padded_frame, locals())
     frame, movements = uniform_padded_frames.ufv_aligned_padded_frame(
-        old, tucker_ranks, tt_ranks, hint, project, level_widths, sharing=sharing, oversampling=oversampling,
-        oversampled_passes=oversampled_passes, max_passes=max_passes, tol=tol, alternate=alternate, seed=seed,
-        use_jit=use_jit)
-    old_masks = None if old_centers is None else masking.ufv_coordinate_masks(old[5])
-    return (UT3BasePoint(_frame_of(frame), uniform_padded_frames.ufv_padded_centers(old_centers, old_masks, frame)),
-            movements)
+        old_frame.data, tucker_ranks, tt_ranks, hint, _projection_on_data(project), level_widths, sharing=sharing,
+        oversampling=oversampling, oversampled_passes=oversampled_passes, max_passes=max_passes, tol=tol,
+        alternate=alternate, seed=seed, use_jit=use_jit)
+    return _frame_of(frame), movements
 

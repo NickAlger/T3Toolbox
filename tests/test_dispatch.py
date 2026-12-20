@@ -3311,7 +3311,7 @@ class TestDispatch(unittest.TestCase):
         every leaf -- two oversampled passes, the truncating pass and one ('D', 'L') / ('U', 'R') pair (tol 0,
         max_passes 5), at d = 2, with the dense projection of a hint of the matching array type -- eagerly, and with
         use_jit=True (the memoized jitted step; numpy in is converted to jax, the numpy hint handed on as is, jax out).
-        The movements equal numpy's (x64 on in this module; they do not depend on the gauge)."""
+        The movements are floats equal to numpy's (x64 on in this module; they do not depend on the gauge)."""
         self.addCleanup(_release_jax_programs)
         np.random.seed(5)
         x_old = t3.TuckerTensorTrain.randn((3, 4), (1, 1), (1, 1, 1))
@@ -3322,16 +3322,16 @@ class TestDispatch(unittest.TestCase):
         F_np, mv_np = padded_frames.fv_aligned_padded_frame(old, (2, 2), (1, 2, 1), S, project, **kw)
         self.assertEqual(len(mv_np), 5)
         self.assertTrue(all(common.is_numpy_ndarray(c) for c in jax.tree_util.tree_leaves(F_np)))
-        self.assertTrue(all(isinstance(m, (np.ndarray, np.generic)) for m in mv_np))   # C = (): numpy's scalars
+        self.assertTrue(all(type(m) is float for m in mv_np))
         for use_jit in (False, True):
             with self.subTest(use_jit=use_jit):
                 F, mv = padded_frames.fv_aligned_padded_frame(jax.tree_util.tree_map(jnp.asarray, old), (2, 2),
                                                               (1, 2, 1), jnp.asarray(S), project, use_jit=use_jit, **kw)
                 self.assertEqual(len(mv), 5)
-                self._leaves_all_jax((F, mv))
+                self._leaves_all_jax(F)
                 self.assertLessEqual(max(abs(float(a) - float(b)) for a, b in zip(mv, mv_np)), 1e-10)
         F_n, mv_n = padded_frames.fv_aligned_padded_frame(old, (2, 2), (1, 2, 1), S, project, use_jit=True, **kw)
-        self._leaves_all_jax((F_n, mv_n))
+        self._leaves_all_jax(F_n)
         self.assertLessEqual(max(abs(float(a) - float(b)) for a, b in zip(mv_n, mv_np)), 1e-12)
 
     def test_tree_block_until_ready_dispatch(self):
@@ -3549,8 +3549,8 @@ class TestDispatch(unittest.TestCase):
 
     def test_uniform_aligned_padded_frame_dispatch(self):
         """The uniform loop at d = 2: numpy in -> numpy out, eagerly; jax in -> jax out, eagerly and under use_jit
-        (the whole-loop jit); numpy in with use_jit converted, jax out. The masks host numpy, the movements a
-        (max_passes,) record equal to numpy's (x64 on in this module)."""
+        (the whole-loop jit); numpy in with use_jit converted, jax out. The masks host numpy, the movements one per
+        pass, equal to numpy's (x64 on in this module)."""
         self.addCleanup(_release_jax_programs)
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'backend'))
         import test_uniform_padded_frame as uniform_tests
@@ -3648,7 +3648,7 @@ class TestAlignedLoopJit(unittest.TestCase):
 
     def test_eager_equals_jit(self):
         """numpy eager vs use_jit=True on jax inputs (and, for one case, on numpy inputs, converted): the same passes;
-        frames to 1e-12; movements to 1e-10; every leaf of the jitted run jax."""
+        frames to 1e-12; movements to 1e-10; every leaf of the jitted frame jax, the movements floats."""
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'backend'))
         import _padded_frame_oracles as oracles
         project = tops.tv_project_dense_onto_tangent_space
@@ -3665,7 +3665,8 @@ class TestAlignedLoopJit(unittest.TestCase):
                     F_j, movements_j = padded_frames.fv_aligned_padded_frame(old_in, *target, S_in, project,
                                                                              use_jit=True, **kw)
                     self.assertEqual(len(movements_j), len(movements))
-                    self.assertTrue(all(common.is_jax_ndarray(c) for c in jax.tree_util.tree_leaves((F_j, movements_j))))
+                    self.assertTrue(all(common.is_jax_ndarray(c) for c in jax.tree_util.tree_leaves(F_j)))
+                    self.assertTrue(all(type(m) is float for m in movements_j))
                     F_j = tuple(tuple(np.asarray(c) for c in cores) for cores in F_j)
                     self.assertLessEqual(max(oracles.distances(oracles.dense_frames(F_j),
                                                                oracles.dense_frames(F)).values()), 1e-12)
@@ -3733,8 +3734,8 @@ class TestUniformAlignedLoopJit(unittest.TestCase):
 
     def test_eager_equals_jit(self):
         """T12's cases, plus the odd remainder's final ('D', 'L') (tol 0, cap 10: 2 + 1 + 3 pairs + 1): the numpy
-        (eager) loop and the jitted loop run the same passes (NaN in the same slots), frames to 1e-12, movements to
-        1e-10; early stops included (the defaults stop at 9)."""
+        (eager) loop and the jitted loop run the same passes, frames to 1e-12, movements to 1e-10; early stops included
+        (the defaults stop at 9)."""
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'backend'))
         import test_uniform_padded_frame as uniform_tests
         import _uniform_padded_frame_testing as testing
@@ -3751,9 +3752,9 @@ class TestUniformAlignedLoopJit(unittest.TestCase):
                 F_j, mv_j = uniform_padded_frames.ufv_aligned_padded_frame(uold, *target, uhint.data, project, widths,
                                                                            sharing=sharing, use_jit=True, **kw)
                 mv_j = np.asarray(mv_j)
-                lengths[name] = uniform_tests.passes_of(mv)
-                np.testing.assert_array_equal(np.isnan(mv_j), np.isnan(mv))
-                self.assertLessEqual(float(np.nanmax(np.abs(mv_j - mv))), 1e-10)
+                lengths[name] = len(mv)
+                self.assertEqual(mv_j.shape, mv.shape)
+                self.assertLessEqual(float(np.max(np.abs(mv_j - mv))), 1e-10)
                 F_j = tuple(np.asarray(a) for a in F_j[:4]) + tuple(F_j[4:])
                 self.assertLessEqual(uniform_tests.frame_distance(testing.ragged(F_j), testing.ragged(F)), 1e-12)
         self.assertEqual((lengths['defaults'], lengths['the final DL']), (9, 10))
@@ -3815,9 +3816,11 @@ class TestUniformAlignedLoopJit(unittest.TestCase):
 
 @unittest.skipUnless(HAS_JAX, "jax not available")
 class TestPaddedStartSeam(unittest.TestCase):
-    """The optimizer seam's dispatch (T16) and T14 (i): the geometry members and padded_start take numpy and jax
-    in and give the same out; on the uniform layer newton_cg's use_jit runs the alignment, the problem's gradient
-    included, inside the whole-loop jit, equal to the eager run (x64 on in this module)."""
+    """The padded start's dispatch (T16) and T14 (i): ``geometry.padded_start`` takes numpy and jax in and gives the
+    same out; its ``use_jit`` (the ragged jitted step, the uniform whole-loop jit, the misfit gradient inside it) equals
+    the eager run (x64 on in this module)."""
+
+    TARGET = ((3, 3, 3), (1, 3, 3, 1))
 
     def setUp(self):
         self.addCleanup(_release_jax_programs)
@@ -3828,128 +3831,52 @@ class TestPaddedStartSeam(unittest.TestCase):
         import test_padded_start as seam
         return seam.fit_case(layer, shape=shape, old=((2, 2, 2), (1, 2, 2, 1)), target=((3, 3, 3), (1, 3, 3, 1)), M=M)
 
-    def test_members_and_padded_start(self):
-        """numpy in -> numpy out, jax in -> jax out, the same movements; and (the Newton timing plan's T7, eager jax)
-        the member's four elements, the seconds None untimed, and with timing=True on jax its frame, centers (P16
-        part 1) and movements those of the untimed call, bitwise, then one positive float per pass. The member's
-        centers are jax too."""
-        import t3toolbox.backend.optimization.optimizers as bopt
+    def test_padded_start(self):
+        """numpy in -> numpy out, jax in -> jax out (eagerly and under use_jit, and numpy in under use_jit converted),
+        the same movements; a start the geometry's frame check accepts."""
         to_jax = lambda tree: jax.tree_util.tree_map(jnp.asarray, tree)
         for layer in ('ragged', 'uniform'):
             with self.subTest(layer=layer):
                 setup, old, _, _ = self.case(layer)
                 problem, x = setup.problem, setup.x0_cores
-                geom = problem.geom
-                F_np, _, m_np = problem.padded_start(x, old, max_passes=2, tol=0.0)
                 arrays = (lambda F: F) if layer == 'ragged' else (lambda F: F[:4])
-                self.assertTrue(all(common.is_numpy_ndarray(a) for a in jax.tree_util.tree_leaves(arrays(F_np))))
-                self.assertIs(type(geom.with_frame(F_np)), type(geom))
-                geom.require_frame_structure(x, F_np)
-                jx = to_jax(x)
+                (F_np, C_np), m_np, _ = problem.padded_start(old, *self.TARGET, max_passes=2, tol=0.0)
+                self.assertTrue(all(common.is_numpy_ndarray(a) for a in jax.tree_util.tree_leaves((arrays(F_np), C_np))))
+                problem.geom.require_frame_structure(x, F_np)
                 jold = to_jax(old) if layer == 'ragged' else tuple(jnp.asarray(a) for a in old[:2]) + tuple(old[2:])
                 jproblem = problem.with_(batch=bopt._prepare_jit_inputs(True, x, problem.batch)[1])
-                for name, args in (('member', None), ('padded_start', None)):
-                    if name == 'member':
-                        F, centers, m, seconds = geom.aligned_padded_frame(
-                            jx, jold, bopt._alignment_projector(jproblem.geom, jproblem.oracle), jproblem.batch,
-                            max_passes=2, tol=0.0)
-                        self.assertIsNone(seconds)                                  # untimed: four, the fourth None
-                        timed = geom.aligned_padded_frame(jx, jold, bopt._alignment_projector(jproblem.geom, jproblem.oracle), jproblem.batch,
-                                                          max_passes=2, tol=0.0, timing=True)
-                        self.assertEqual(len(timed), 4)
-                        for a, b in zip(jax.tree_util.tree_leaves(arrays(timed[0])) + jax.tree_util.tree_leaves(timed[1])
-                                        + [timed[2]],
-                                        jax.tree_util.tree_leaves(arrays(F)) + jax.tree_util.tree_leaves(centers) + [m]):
-                            self.assertTrue(np.array_equal(np.asarray(a, dtype=float), np.asarray(b, dtype=float),
-                                                           equal_nan=True))
-                        self._leaves(arrays(timed[0]))
-                        self._leaves(centers)
-                        self.assertEqual(len(timed[3]), len(bopt._movement_record(m)))
-                        self.assertTrue(all(isinstance(t, float) and t > 0.0 for t in timed[3]))
-                    else:
-                        F, centers, m = jproblem.padded_start(jx, jold, max_passes=2, tol=0.0)
-                        self._leaves(centers)
-                    self._leaves(arrays(F))
-                    geom.require_frame_structure(jx, F)
-                    self.assertLessEqual(max(abs(float(a) - float(b)) for a, b in zip(bopt._movement_record(m),
-                                                                                     bopt._movement_record(m_np))), 1e-10)
+                for name, old_in, use_jit in (('jax', jold, False), ('jax, use_jit', jold, True),
+                                              ('numpy, use_jit', old, True)):
+                    with self.subTest(case=name):
+                        (F, C), m, seconds = jproblem.padded_start(old_in, *self.TARGET, max_passes=2, tol=0.0,
+                                                                   use_jit=use_jit)
+                        self._leaves((arrays(F), C))
+                        problem.geom.require_frame_structure(to_jax(x), F)
+                        self.assertEqual(len(m), len(m_np))
+                        self.assertLessEqual(max(abs(a - b) for a, b in zip(m, m_np)), 1e-10)
+                        self.assertTrue(type(seconds) is float and seconds > 0.0)
 
     def _leaves(self, tree):
         for leaf in jax.tree_util.tree_leaves(tree):
             self.assertTrue(common.is_jax_ndarray(leaf), 'a numpy leaf: %s' % type(leaf))
 
     def test_uniform_use_jit_runs_the_alignment_jitted(self):
-        """T14 (i): padded_from and 'cone' with use_jit=True on the uniform layer equal use_jit=False: the same passes,
-        the iteration-0 frame (the plan's frame measure) and the cone value to 1e-12 relative."""
+        """T14 (i): on the uniform layer, the padded start with use_jit=True (the whole loop one program, the misfit
+        gradient inside it) equals use_jit=False: the same passes and the frame (the plan's frame measure), from the old
+        point and from the zero tensor."""
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'backend'))
         import test_padded_start as seam
-        import t3toolbox.backend.optimization.optimizers as bopt
         setup, old, _, _ = self.case('uniform')
-        runs = {}
-        for use_jit in (False, True):
-            frames = []
-            _, stats = setup.problem.newton_cg(setup.x0_cores, max_newton=1, padded_from=old,
-                                      g0_reference='cone', use_jit=use_jit,
-                                      callback=lambda info: frames.append(info.lm.frame))
-            runs[use_jit] = (stats, frames[0])
-        (eager, F_e), (jitted, F_j) = runs[False], runs[True]
-        self.assertEqual(len(jitted['start_movements']), len(eager['start_movements']))
-        self.assertEqual(len(jitted['cone_movements']), len(eager['cone_movements']))
-        cone_e, cone_j = eager['history'][0]['g0norm'], jitted['history'][0]['g0norm']
-        self.assertLessEqual(abs(cone_j - cone_e), 1e-12 * cone_e)
-        self.assertTrue(common.is_jax_ndarray(F_j[0]))
-        self.assertLessEqual(seam.frame_distance(seam.ragged_view('uniform', F_j), seam.ragged_view('uniform', F_e)),
-                             1e-12)
-
-
-@unittest.skipUnless(HAS_JAX, "jax not available")
-class TestAlignmentTiming(unittest.TestCase):
-    """The Newton timing plan's T6 (timing adds no compiled program) and T7's use_jit cases, at the geometry members
-    (x64 on in this module). Its eager-jax case is in ``TestPaddedStartSeam.test_members_and_padded_start``."""
-
-    def setUp(self):
-        self.addCleanup(_release_jax_programs)
-
-    def test_timing_adds_no_program(self):
-        """use_jit=True, timing off then on at one structure: the ragged jitted step and the uniform whole-loop program
-        compile nothing more for the timed run (the jitted kernel never receives the clock), and the frame and
-        movements are equal. The caches are cleared first, so the untimed run's compiles prove the member uses that
-        very program. Both runs return four elements, the untimed one's fourth None; the timed uniform member's fourth
-        is None too (the whole loop is one program), the ragged member's one positive float per pass (a host loop
-        around the jitted step)."""
-        import t3toolbox.backend.optimization.optimizers as bopt
-        programs = {'ragged': padded_frames._jitted(padded_frames.tv_align_padded_frame, padded_frames._STEP_STATICS),
-                    'uniform': padded_frames._jitted(uniform_padded_frames._ufv_aligned_loop_kernel, (2, 3, 4, 5))}
-        if not all(hasattr(program, '_cache_size') for program in programs.values()):
-            self.skipTest("this jax has no jit _cache_size()")
-        for layer in ('ragged', 'uniform'):
-            with self.subTest(layer=layer):
-                setup, old, _, _ = TestPaddedStartSeam.case(layer)
-                problem, x = setup.problem, setup.x0_cores
-                jproblem = problem.with_(batch=bopt._prepare_jit_inputs(True, x, problem.batch)[1])
-                jx = jax.tree_util.tree_map(jnp.asarray, x)
-                call = lambda **kw: problem.geom.aligned_padded_frame(jx, old, bopt._alignment_projector(jproblem.geom, jproblem.oracle), jproblem.batch,
-                                                                      use_jit=True, max_passes=2, tol=0.0, **kw)
-                program = programs[layer]
-                _release_jax_programs()                                   # every program's cache now empty
-                off = call()
-                size = program._cache_size()
-                self.assertGreater(size, 0, 'the untimed run did not use this program')
-                on = call(timing=True)
-                self.assertEqual(program._cache_size(), size, 'timing=True compiled another program')
-                arrays = (lambda F: F) if layer == 'ragged' else (lambda F: F[:4])
-                self.assertEqual((len(off), len(on)), (4, 4))                 # (frame, centers, movements, seconds)
-                self.assertIsNone(off[3])
-                for a, b in zip(jax.tree_util.tree_leaves(arrays(on[0])) + jax.tree_util.tree_leaves(on[1]) + [on[2]],
-                                jax.tree_util.tree_leaves(arrays(off[0])) + jax.tree_util.tree_leaves(off[1])
-                                + [off[2]]):
-                    self.assertTrue(np.array_equal(np.asarray(a, dtype=float), np.asarray(b, dtype=float),
-                                                   equal_nan=True))
-                if layer == 'uniform':
-                    self.assertIsNone(on[3])
-                else:
-                    self.assertEqual(len(on[3]), len(off[2]))
-                    self.assertTrue(all(isinstance(t, float) and t > 0.0 for t in on[3]))
+        zero = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.zeros((4, 5, 4), (0, 0, 0), (1, 0, 0, 1)),
+                                                    N=setup.x0_cores[0].shape[-1]).data
+        for name, x_old in (('the old point', old), ('the zero tensor', zero)):
+            with self.subTest(old=name):
+                (F_e, _), m_e, _ = setup.problem.padded_start(x_old, *self.TARGET)
+                (F_j, _), m_j, _ = setup.problem.padded_start(x_old, *self.TARGET, use_jit=True)
+                self.assertEqual(len(m_j), len(m_e))
+                self.assertTrue(common.is_jax_ndarray(F_j[0]))
+                self.assertLessEqual(seam.frame_distance(seam.ragged_view('uniform', F_j),
+                                                         seam.ragged_view('uniform', F_e)), 1e-12)
 
 
 @unittest.skipUnless(HAS_JAX, "jax not available")
@@ -3994,8 +3921,7 @@ class TestNewtonTiming(unittest.TestCase):
 
     def test_eager_jax(self):
         """Eager jax (ragged, line search): the records tile the run, timing changes no number, and the listener count
-        is back to its baseline after a timed run, and after one whose callback raises. (Eager padded_from and 'cone'
-        compile per operation, ~40 s more; their timed paths are covered on numpy and under use_jit.)"""
+        is back to its baseline after a timed run, and after one whose callback raises."""
         problem, x0, _ = self.jax_case('ragged')
         before = self.listeners()
         (x, stats), seen, untimed = self.timed(problem, x0, max_newton=2)
@@ -4011,17 +3937,15 @@ class TestNewtonTiming(unittest.TestCase):
 
     def check_no_new_program(self, problem, x0, layer, **kw):
         """T6 + T3 at one structure on empty program caches: an untimed run, then a timed one that compiles no new
-        program (CG's and the uniform whole-loop alignment's caches keep their sizes) and has no CG compile on any
-        row; the two runs bitwise equal (stats['timing'] and wall_time aside). Returns the timed run's rows."""
+        program (CG's cache keeps its size) and has no CG compile on any row; the two runs bitwise equal
+        (stats['timing'] and wall_time aside). Returns the timed run's rows."""
         cg = bopt._jitted(bopt._cg_core, (4,))
-        loop = padded_frames._jitted(uniform_padded_frames._ufv_aligned_loop_kernel, (2, 3, 4, 5))
         _release_jax_programs()
         off = problem.newton_cg(x0, use_jit=True, **kw)
-        sizes = (cg._cache_size(), loop._cache_size())
-        self.assertGreater(sizes[0], 0, 'the untimed run did not use this CG program')
-        self.assertEqual(sizes[1] > 0, layer == 'uniform' and 'padded_from' in kw)
+        size = cg._cache_size()
+        self.assertGreater(size, 0, 'the untimed run did not use this CG program')
         on, seen, untimed = self.timed(problem, x0, use_jit=True, **kw)
-        self.assertEqual((cg._cache_size(), loop._cache_size()), sizes, 'timing=True compiled another program')
+        self.assertEqual(cg._cache_size(), size, 'timing=True compiled another program')
         if self.listening():
             self.assertTrue(all(i.timing.compile_seconds.cg in (None, 0.0) for i in seen))
         self.assertEqual(untimed(on), untimed(off))
@@ -4045,16 +3969,13 @@ class TestNewtonTiming(unittest.TestCase):
         self.assertEqual(untimed(first), untimed(problem.newton_cg(x0, max_newton=3, use_jit=True)))
 
     def test_use_jit_uniform_padded(self):
-        """use_jit, uniform, padded_from: the whole-loop alignment is one program, so row 0's alignment_passes is None
-        while the alignment is timed whole; T6 + T3 (check_no_new_program), the loop's program cache included."""
+        """use_jit, uniform, from a padded start (computed before the run, under its own use_jit): T6 + T3
+        (check_no_new_program)."""
         if not hasattr(bopt._jitted(bopt._cg_core, (4,)), '_cache_size'):
             self.skipTest("this jax has no jit _cache_size()")
         problem, x0, old = self.jax_case('uniform')
-        seen = self.check_no_new_program(problem, x0, 'uniform', max_newton=3, padded_from=old)
-        record = seen[0].timing
-        self.assertIsNone(record.alignment_passes)
-        self.assertGreater(record.alignment, 0.0)
-        self.assertEqual(record.alignment_compile is not None, self.listening())
+        start, _, _ = problem.padded_start(old, *TestPaddedStartSeam.TARGET, use_jit=True)
+        self.check_no_new_program(problem, x0, 'uniform', max_newton=3, start_base_point=start)
 
 
 @unittest.skipUnless(HAS_JAX, "jax not available")
@@ -4223,13 +4144,15 @@ class TestAlignedPaddedFrameFrontend(unittest.TestCase):
         with self.subTest(twin='T3Frame.padded'):
             F = bvf_.T3BasePoint.padded(jx_old, *target)
             self.assertTrue(all(common.is_jax_ndarray(a) for a in jax.tree_util.tree_leaves(F.data)))
+        project = t3m.MANIFOLD.project_ambient
         with self.subTest(twin='fv_aligned_padded_frame'):
-            F_np, m_np = bvf_.fv_aligned_padded_frame(x_old, *target, hint, **kw)
+            F_np, m_np = bvf_.fv_aligned_padded_frame(t3m.MANIFOLD.base_point(x_old).frame, *target, hint, project, **kw)
             for use_jit in (False, True):
-                F, m = bvf_.fv_aligned_padded_frame(jx_old, *target, jhint, use_jit=use_jit, **kw)
-                self.assertTrue(all(common.is_jax_ndarray(a) for a in jax.tree_util.tree_leaves((F.data, m))))
-                self.assertLessEqual(distance(tuple(tuple(np.asarray(c) for c in cores) for cores in F.frame.data),
-                                              F_np.frame.data),
+                F, m = bvf_.fv_aligned_padded_frame(t3m.MANIFOLD.base_point(jx_old).frame, *target, jhint, project,
+                                                    use_jit=use_jit, **kw)
+                self.assertTrue(all(common.is_jax_ndarray(a) for a in jax.tree_util.tree_leaves(F.data)))
+                self.assertEqual(len(m), len(m_np))
+                self.assertLessEqual(distance(tuple(tuple(np.asarray(c) for c in cores) for cores in F.data), F_np.data),
                                      1e-12)
         with self.subTest(twin='T3Tangent.align_padded'):
             v = t3m.MANIFOLD.project_ambient(bvf_.T3BasePoint.padded(jx_old, *target).frame, jhint)
@@ -4242,21 +4165,24 @@ class TestAlignedPaddedFrameFrontend(unittest.TestCase):
             self.assertTrue(all(common.is_jax_ndarray(a) for a in UF.centers))
             self.assertTrue(all(common.is_numpy_ndarray(m) for m in UF.frame.data[5]))
         with self.subTest(twin='ufv_aligned_padded_frame'):
-            UF_np, um_np = ubv.ufv_aligned_padded_frame(ux_old, *target, uhint, **kw)
+            widths = ufv_masking.ufv_frame_widths(ux_old.N, 3, 3)
+            UF_np, um_np = ubv.ufv_aligned_padded_frame(t3m.MANIFOLD.base_point(ux_old).frame, *target, uhint, project,
+                                                        widths, **kw)
             for use_jit in (False, True):
-                UF, um = ubv.ufv_aligned_padded_frame(jux_old, *target, juhint, use_jit=use_jit, **kw)
-                self.assertTrue(all(common.is_jax_ndarray(a) for a in UF.frame.data[:4] + (um,)))
-                self.assertLessEqual(distance(testing.ragged(tuple(np.asarray(a) for a in UF.frame.data[:4])
-                                                             + UF.frame.data[4:]),
-                                              testing.ragged(UF_np.frame.data)), 1e-12)
+                UF, um = ubv.ufv_aligned_padded_frame(t3m.MANIFOLD.base_point(jux_old).frame, *target, juhint, project,
+                                                      widths, use_jit=use_jit, **kw)
+                self.assertTrue(all(common.is_jax_ndarray(a) for a in UF.data[:4] + (um,)))
+                self.assertLessEqual(distance(testing.ragged(tuple(np.asarray(a) for a in UF.data[:4]) + UF.data[4:]),
+                                              testing.ragged(UF_np.data)), 1e-12)
         with self.subTest(twin='UT3Tangent.align_padded'):
             UF, split = ubv.UT3BasePoint.padded(jux_old, *target)
             uv = t3m.MANIFOLD.project_ambient(UF.frame, juhint)
             UF1, umv = uv.align_padded(split)
             self.assertTrue(all(common.is_jax_ndarray(a) for a in UF1.data[:4] + (umv,)))
 
-    def test_newton_cg_keywords(self):
-        """The frontend newton_cg with padded_from and 'cone' under use_jit: a jax result equal to the eager run."""
+    def test_padded_start_and_newton_cg(self):
+        """The frontend padded_start, and newton_cg from it, under use_jit: a jax start and result equal to the eager
+        run's."""
         import t3toolbox.optimizers as topt_
         np.random.seed(7)
         shape = (4, 5, 4)
@@ -4271,15 +4197,17 @@ class TestAlignedPaddedFrameFrontend(unittest.TestCase):
                 old = x_old if layer == 'ragged' else ut3.UniformTuckerTensorTrain.from_t3(x_old, N=start.N)
                 batch = fitting.LeastSquaresBatch('probe', (), ww, data)
                 batch = batch if layer == 'ragged' else batch.pack(N=start.N)
-                runs = [topt_.newton_cg(geometry, fitting.LeastSquaresOracle(), batch, start, max_newton=2,
-                                        padded_from=old, g0_reference='cone', use_jit=use_jit)
-                        for use_jit in (False, True)]
-                (_, eager), (x_j, jitted) = runs
+                runs = []
+                for use_jit in (False, True):
+                    P, movements, _ = topt_.padded_start(geometry, fitting.LeastSquaresOracle(), batch, old,
+                                                         (3, 3, 3), (1, 3, 3, 1), use_jit=use_jit)
+                    runs.append((movements,) + topt_.newton_cg(geometry, fitting.LeastSquaresOracle(), batch, start,
+                                                               max_newton=2, start_base_point=P, use_jit=use_jit))
+                (m_e, _, eager), (m_j, x_j, jitted) = runs
                 leaves = x_j.data if layer == 'ragged' else x_j.data[:2]
                 self.assertTrue(all(common.is_jax_ndarray(a) for a in jax.tree_util.tree_leaves(leaves)))
-                self.assertEqual(len(jitted['start_movements']), len(eager['start_movements']))
-                self.assertLessEqual(abs(jitted['history'][0]['g0norm'] - eager['history'][0]['g0norm']),
-                                     1e-10 * eager['history'][0]['g0norm'])
+                self.assertEqual(len(m_j), len(m_e))
+                self.assertLessEqual(abs(jitted['losses'][-1] - eager['losses'][-1]), 1e-8 * eager['losses'][0])
 
 
 class TestJitStack(unittest.TestCase):
