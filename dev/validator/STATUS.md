@@ -53,6 +53,16 @@ built.** For later, by his word: whether the engine should take only a frame (`d
 Weaker messages accepted with the merge of the layouts: a ragged argument at a uniform frame is told the two forms and the fix but not its
 shape; `D_dot` and `G_dot` of different padded widths are named without the frame's width.
 
+**The closing step is under way** (2026-12-19, evening): one implementer (Opus) on `CLOSING_BRIEF.md` (what is still in the comment form;
+the docs on the comment form; a sweep for stale docs; the column checker; the seven findings left on test mode's list). When it reports: read
+the diff, run the whole gate in test mode, `check-findings`, commit, push. Then, by the orchestrator: the complete gate with the docs build
+(`tools/run_gate.sh` with `quickstart` and `sphinx` added) and `docs/howdoi/check_howdoi.py` on all 21 pages; CI on the last commits; the
+report of the arc for the maintainer (briefing skill: an html page in `dev/validator/`, with what was built, how to see it, what looks
+different, the decisions he might have made differently, what was left, and the agents' token totals from the private log); `dev/HANDOFF.md`
+refreshed; superseded notes of `dev/validator/` to `dev/archive/`. To ask him then: the wording of the `CLAUDE.md` line on files not yet
+converted. Deferred to the fitting mini-arc, which follows: the parser's reading of a `Union` with a stated class (the frontend batch), and
+the stale sections of `docs/fitting_and_optimization.md`.
+
 **Next, in order:**
 1. **Closing the arc**: the parser's reading of a `Union` with a stated class (above); remove what the docs say of the
    comment form (`reading_signatures.md`, `signature_style.md`, `type_patterns.md`, the glossary, the last lines of the guide's section) and
