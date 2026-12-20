@@ -60,6 +60,15 @@ pages; 14 examples; the full docs build), all 21 how-do-I pages pass their guard
 predicates `fv_weights_consistent` and `t3_weights_consistent` (they return `False` for a misfit by design), two a matrix given as a nested
 list to `truncated_svd` and `down_svd_pair` (accepted on purpose; the language reads nested lists only under `int`).
 
+**After the report (2026-12-20): a removal is under way.** The maintainer asked whether the last stages kept behaviour that does not
+matter; the audit (`AUDIT_kept_looseness_2026-12-20.html`) says yes, and he ruled (`workshop_2026-12-14/OUTCOMES.md`, last section): arrays
+are given as arrays (no nested lists); a Python number may stand for an array with no axes (firm); the notes on refusals stay and tests stop
+pinning their wording (a lean); the rule of check-in 2 ("never refused on a default") stands until he has talked concrete examples through.
+One implementer (Opus) is on `REMOVAL_BRIEF.md` (items A to G). When it reports: read the diff, the whole gate in test mode,
+`check-findings` (4 keys expected, the two predicates), commit, push. Still waiting on him: the `CLAUDE.md` line (question 1 of the report).
+Then `dev/validator/` to `dev/archive/`, and the fitting mini-arc with its plan; after that, his session on the annotations
+(`dev/HANDOFF.md`).
+
 **The arc's report for the maintainer: `REPORT_matcher_arc_2026-12-19.html`.** Waiting on him: one line of `CLAUDE.md` ("Files not yet
 converted say the same in a trailing `#` comment": delete it, question 1 of the report). When he has read it: this folder goes to
 `dev/archive/` as a dated folder, with the references to it updated (`dev/HANDOFF.md`, `dev/OPEN_QUESTION_extension_surface.md`,
