@@ -295,8 +295,12 @@ class TestTheCoreSizesOfTheDirections(unittest.TestCase):
                                 argument = {'Vc': 'centers', 'V': 'coordinates', 'H': 'coordinates'}.get(
                                     name, 'core_directions')
                                 words = (r'sampling_variables: %s\.%s\[%d\] (and \S+ disagree on|has shape)'
-                                         % (argument, name, i) if layout == 'ragged' else
-                                         r"padded to the frame's widths: %s\.%s has shape" % (argument, name))
+                                         % (argument, name, i) if layout == 'ragged' else   # uniform: the frame's
+                                         # widths; within one direction and against the mode sizes, the parse's
+                                         r"sampling_variables: (on a uniform frame every argument is padded to the "
+                                         r"frame's widths: %(a)s\.%(n)s has shape|%(a)s\.\w+ and %(a)s\.\w+ disagree "
+                                         r"on the padded width of|%(a)s\.%(n)s has shape .*, so N is padded to)"
+                                         % dict(a=argument, n=name))
                                 with self.assertRaisesRegex(ValueError, words):
                                     self.call(frame, centers, ww, corewise, cores, name, bad)
                             seen += 1

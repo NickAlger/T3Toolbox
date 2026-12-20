@@ -144,6 +144,39 @@ class TestAgainstTheManifoldCall(unittest.TestCase):
                         for x_, y_ in zip(tsv.arrays_of(a), tsv.arrays_of(b)):
                             self.assertLessEqual(defs.relative_error(x_, y_), 1e-9)
 
+    def test_a_point_stands_for_the_frame_B_G_G_G(self):
+        """A corewise point ``(B, G)`` is a short way of writing the frame ``(B, G, G, G)`` with the centers
+        ``(B, G)``: the call at that frame, the direction given as ``coordinates``, gives the same variables (end bonds
+        wider than 1, both closed with ones and open). So the arguments of a corewise call have a frame's types, and a
+        refusal names what the caller wrote: the point's ``frame.G``, never a store it did not pass."""
+        import t3toolbox.tucker_tensor_train as t3
+        rng = np.random.default_rng(5)
+        np.random.seed(5)
+        shape = (4, 5, 6)
+        B, G = t3.TuckerTensorTrain.randn(shape, (2, 3, 2), (2, 2, 3, 2)).data
+        ww = [rng.standard_normal((3, N)) for N in shape]
+        y = [rng.standard_normal((3, N)) for N in shape]
+        dB, dG = (tuple(rng.standard_normal(A.shape) for A in cores) for cores in (B, G))
+        names = ('z', 'mu', 'nu', 'eta', 'Jp', 'g', 'JtJp')
+        got = sv.sampling_variables('probe', (B, G), ww, names, y=y, core_directions=(dB, dG))
+        want = sv.sampling_variables('probe', (B, G, G, G), ww, names, y=y, coordinates=(dB, dG), centers=(B, G))
+        for name, a, b in zip(names, got, want):
+            with self.subTest(name=name):
+                for x_, y_ in zip(tsv.arrays_of(a), tsv.arrays_of(b)):
+                    self.assertLessEqual(defs.relative_error(x_, y_), 1e-13)
+        legs = dict(left_boundary=None, right_boundary=None)
+        (z,) = sv.sampling_variables('probe', (B, G), ww, ('z',), **legs)
+        (z_frame,) = sv.sampling_variables('probe', (B, G, G, G), ww, ('z',), centers=(B, G), **legs)
+        for a, b in zip(z, z_frame):
+            self.assertLessEqual(defs.relative_error(a, b), 1e-13)
+        with self.assertRaisesRegex(ValueError, r'right_boundary and frame\.G\[2\] disagree on rL\[3\]'):
+            sv.sampling_variables('probe', (B, G), ww, ('z',), right_boundary=np.ones(3))
+        wide = dG[:2] + (np.concatenate([dG[2], dG[2][..., :1]], axis=-1),)     # bond d of G_dot, one more
+        with self.assertRaisesRegex(ValueError, r"core_directions\.G_dot\[2\] has shape \(3, 2, 3\), where the point's "
+                                                r'TT core G\[2\] has the axes \(3, 2, 2\)$'):
+            sv.sampling_variables('probe', (B, G), ww, ('Jp',), core_directions=(dB, wide))
+
+
 class TestTheDerivedGraph(unittest.TestCase):
 
     def test_the_rename_table(self):

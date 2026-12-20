@@ -377,7 +377,7 @@ class TestPackedJets(unittest.TestCase):
         ragged engine's values (zero coefficients on the jet axes, zero mode padding)."""
         case = UniformCase('probe', (2,), (), True, False, (1, 2), ((3, 2), (1, 1), (2, 3)), '_corewise', seed=9)
         names = ('z', 'g', 'xi')
-        with self.assertRaisesRegex(TypeError, r'^sampling_variables: sample must be one array; got a list of 3 .*\n'
+        with self.assertRaisesRegex(TypeError, r'^sampling_variables: frame\.B is uniform and sample is ragged: .*\n'
                                                r' *A tuple or a list is the ragged form: pack it once with '
                                                r'packing\.pack_vectors\(ww, N=%d, len_P=2\)\.$' % case.Np):
             sv.sampling_variables('probe', case.frame, list(case.ragged_sample), names, **case.arguments())
@@ -463,8 +463,8 @@ class TestTheIndex(unittest.TestCase):
             for layout, frame in (('ragged', case.ragged_frame(())), ('uniform', case.frame)):
                 with self.subTest(rows=rows, layout=layout):
                     if layout == 'ragged':                  # one array is refused; its members, by their count
-                        with self.assertRaisesRegex(TypeError, r'sample must be a tuple or a list \(one member per '
-                                                               r'mode\); got one array(.|\n)*pass tuple\(index\)'):
+                        with self.assertRaisesRegex(TypeError, r'frame\.D is ragged and sample is uniform(.|\n)*pass '
+                                                               r'tuple\(index\)'):
                             sv.sampling_variables('entries', frame, index, ('xi',))
                         with self.assertRaisesRegex(ValueError, r'sample and frame\.D disagree on d\.\n +sample +has '
                                                                 r'%d members' % rows):
@@ -608,12 +608,30 @@ class TestTheUniformStackCheck(unittest.TestCase):
         sample = self.case.sample
         with self.assertRaisesRegex(ValueError, r'sample and frame\.D disagree on d\.'):
             sv.sampling_variables('probe', self.case.frame, sample[:2], ('xi',))
-        wider = np.concatenate([sample, sample[..., :1]], axis=-1)
-        for bad in (sample[..., :1], wider):                                    # narrower than the frame's N, and wider
-            with self.assertRaisesRegex(ValueError, r"padded to the frame's widths: sample has shape .*, where the "
-                                                    r'frame gives the last axis \(N\) = \(%d,\); pack the sample with '
-                                                    r'packing\.pack_vectors\(ww, N=%d\)' % ((sample.shape[-1],) * 2)):
-                sv.sampling_variables('probe', self.case.frame, bad, ('xi',))
+        with self.assertRaisesRegex(ValueError, 'N is padded to 1 in sample; but N'):       # below a true size
+            sv.sampling_variables('probe', self.case.frame, sample[..., :1], ('xi',))
+        wider = np.concatenate([sample, sample[..., :1]], axis=-1)                           # not the frame's width
+        with self.assertRaisesRegex(ValueError, r"padded to the frame's widths: sample has shape .*, where the frame "
+                                                r'gives the last axis \(N\) = \(%d,\); pack the sample with '
+                                                r'packing\.pack_vectors\(ww, N=%d\)' % ((sample.shape[-1],) * 2)):
+            sv.sampling_variables('probe', self.case.frame, wider, ('xi',))
+
+    def test_G_dot_at_the_frame_s_width_or_in_the_lift_s_layout(self):
+        """At a uniform frame ``G_dot`` has ``L``'s padded width on both bond axes, or is in the layout of the uniform
+        lift, both bond axes one wider width (then cut to ``L``'s: the same values). Bond axes of two widths are no
+        supercore of bonds: refused, naming the frame's widths."""
+        s = self.case.supercores
+        D_dot, G_dot, rL = s['D_dot'], s['G_dot'], self.case.frame[2].shape[-1]
+        G_dot = G_dot[..., :rL, :, :rL]                                         # at L's width
+        pad = lambda G, a, b: np.pad(G, [(0, 0)] * (G.ndim - 3) + [(0, a), (0, 0), (0, b)])
+        call = lambda G: sv.sampling_variables('probe', self.case.frame, self.case.sample, ('Jp',),
+                                               core_directions=(D_dot, G), centers=(s['Vc'], s['Hc']))[0]
+        np.testing.assert_array_equal(call(pad(G_dot, 2, 2)), call(G_dot))
+        for a, b in ((0, 2), (2, 0), (1, 2)):
+            with self.subTest(wider=(a, b)):
+                with self.assertRaisesRegex(ValueError, r"padded to the frame's widths: core_directions\.G_dot has "
+                                                        r'shape .*or both bond axes wider'):
+                    call(pad(G_dot, a, b))
 
     def test_a_size_1_C_on_one_supercore(self):
         D, U, L, R, shape, masks = self.case.frame

@@ -44,19 +44,17 @@ before the engine's checks and meets a malformed `G_dot` (a key added to test mo
 of shape `(3,)` from `tests/test_engine_data_space.py` (in chunked runs only); `tools/check_signature_columns.py` reports 22 lines in the
 entry's untouched signatures; `import typing as typ` and `typ.` remain in the entry.
 
-**B8b is built and committed** (`a64d922f`, 2026-12-19): the entry parses in one `match_types` call with patterns picked from the table
-`_ARGUMENT_TYPES` beside it; eight hand-written readers gone; the fix sentences in `packing._notes`. **Under way on top of it (the maintainer's
-option C):** the entry reads a corewise point `(B, G)` as the frame `(B, G, G, G)` it stands for, and the ragged and uniform rows merge, so
-that each argument has one type where the mathematics has one (only the kind is a real dependence). The same implementer (Fable) is on it;
-one finding of test mode (`_in_the_left_width`) stays listed until it reports. His words and the item for later (the engine takes only a
-frame): `workshop_2026-12-14/OUTCOMES.md`, 2026-12-19; `dev/graded_boundary_messages/README.md`, last section.
+**B8b is built** (2026-12-19; `a64d922f`, then the reduction of its table): the entry parses in one `match_types` call. `centers`,
+`coordinates`, `core_directions` and the two boundary arguments state their types in the signature, once for both layouts and for a frame and
+a point; the table `_ARGUMENT_TYPES` beside the entry holds only the frame's four forms and the sample's two kinds (the maintainer's option C:
+a corewise point `(B, G)` is read as the frame `(B, G, G, G)` it stands for; `tests/test_sampling_corewise.py` fixes that identity). Eight
+hand-written readers are gone; the fix sentences are in `packing._notes`. Test mode's list is 7 keys. **With this every stage of Part B is
+built.** For later, by his word: whether the engine should take only a frame (`dev/graded_boundary_messages/README.md`, last section).
+Weaker messages accepted with the merge of the layouts: a ragged argument at a uniform frame is told the two forms and the fix but not its
+shape; `D_dot` and `G_dot` of different padded widths are named without the frame's width.
 
 **Next, in order:**
-1. **B8b's follow-up** (above); then nothing of B8 remains. Notes that were for B8b:
-   `sampling_variables._require_layout` has no caller; the engine's refusals fire only for direct calls and the oracles; `probing._notes`
-   duplicates their fix sentences; the uniform boundary vector's real leg size is checked only by the engine; one finding,
-   `sampling_variables: block_weight and given disagree on the number of axes of F`, shows in chunked test-mode runs only.
-2. **Closing the arc**: the parser's reading of a `Union` with a stated class (above); remove what the docs say of the
+1. **Closing the arc**: the parser's reading of a `Union` with a stated class (above); remove what the docs say of the
    comment form (`reading_signatures.md`, `signature_style.md`, `type_patterns.md`, the glossary, the last lines of the guide's section) and
    sweep for stale guidance; the column checker's false alarm on a remark after `]:`; `docs/fitting_and_optimization.md` sections 2.1 and 3 and
    `entries_apply_probe.md` section 4 are stale beyond the weights; the report for the maintainer (briefing skill, html).

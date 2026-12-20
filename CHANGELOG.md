@@ -83,8 +83,10 @@ All notable changes to T3Toolbox are documented here. The format follows
   and stack ...`); one of the other layer still gets the message that says how to convert it. The numbers do not
   change: every recorded call both versions accept gives the same result, bitwise.
 - **The sampling engine parses its call** (`backend/sampling/sampling_variables.py`). `sampling_variables` reads the
-  frame, the sample, the centers, the directions and the boundary vectors in one parse, each against its row of the
-  table `_ARGUMENT_TYPES` beside it, the row picked by the frame's form and the kind. A refusal names the argument as
+  frame, the sample, the centers, the directions and the boundary vectors in one parse: the centers, the directions
+  and the boundary vectors against the types its signature states, one for both layouts (`ragged or uniform`) and
+  for a frame and a corewise point alike (a point `(B, G)` stands for the frame `(B, G, G, G)`), the frame and the
+  sample against their rows of the table `_ARGUMENT_TYPES` beside it. A refusal names the argument as
   it was passed (`sampling_variables: sample[2] and sample[0] disagree on W.`, `frame.U[1]`, `coordinates.H`,
   `core_directions.G_dot`), shows both shapes, and ends with the way out the old message gave (`pack_vectors` with the
   frame's padded width, `unpack_vectors`, `pack_index`, `tuple(index)`, the converters of a direction); those
@@ -95,7 +97,9 @@ All notable changes to T3Toolbox are documented here. The format follows
   core, a center or a direction's core given as a nested list where an array is due; on a ragged frame, a
   direction's or the centers' part given as one stacked array (pass `tuple(...)`). Exception types that changed: a
   boundary argument that is another string than `'ones'` is a `TypeError` (as in the typed functions; it was a
-  `ValueError`), and so is a 0-d array given as a packed sample or index. The steps of the engine
+  `ValueError`), and so is a 0-d array given as a packed sample or index. At a uniform frame a `G_dot` whose two
+  bond axes have different widths is refused (it has `L`'s width on both, or the lift's wider one on both). The
+  steps of the engine
   (`sampling_steps.py`) and its private helpers state their types in annotations, and a test holds the engine's
   table of shapes to the dense reference's return annotations (`tests/test_engine_table_against_reference.py`); it
   found the reference's `nu_L_dot` stated wrongly at bond `d` in the frame's form, now corrected.

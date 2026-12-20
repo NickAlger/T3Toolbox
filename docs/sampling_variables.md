@@ -344,8 +344,9 @@ sums. A held variable depends on the boundary data it was computed with.
 
 ## On a corewise point
 
-A call may pass the point's own cores `(B, G)` where a frame `(D, U, L, R)` would go. There is then one basis on
-each edge, so names lose their basis:
+A call may pass the point's own cores `(B, G)` where a frame `(D, U, L, R)` would go: a short way of writing the
+frame `(B, G, G, G)` with the centers `(B, G)`, at which a call with the direction as `coordinates` computes the same
+variables. There is then one basis on each edge, so names lose their basis:
 
 | Grade | Names on a corewise point | What they are called on a frame |
 | --- | --- | --- |
