@@ -44,8 +44,15 @@ before the engine's checks and meets a malformed `G_dot` (a key added to test mo
 of shape `(3,)` from `tests/test_engine_data_space.py` (in chunked runs only); `tools/check_signature_columns.py` reports 22 lines in the
 entry's untouched signatures; `import typing as typ` and `typ.` remain in the entry.
 
+**B8b is built and committed** (`a64d922f`, 2026-12-19): the entry parses in one `match_types` call with patterns picked from the table
+`_ARGUMENT_TYPES` beside it; eight hand-written readers gone; the fix sentences in `packing._notes`. **Under way on top of it (the maintainer's
+option C):** the entry reads a corewise point `(B, G)` as the frame `(B, G, G, G)` it stands for, and the ragged and uniform rows merge, so
+that each argument has one type where the mathematics has one (only the kind is a real dependence). The same implementer (Fable) is on it;
+one finding of test mode (`_in_the_left_width`) stays listed until it reports. His words and the item for later (the engine takes only a
+frame): `workshop_2026-12-14/OUTCOMES.md`, 2026-12-19; `dev/graded_boundary_messages/README.md`, last section.
+
 **Next, in order:**
-1. **B8b**: the engine's entry parses (`B8_BRIEF.md`). Notes for it:
+1. **B8b's follow-up** (above); then nothing of B8 remains. Notes that were for B8b:
    `sampling_variables._require_layout` has no caller; the engine's refusals fire only for direct calls and the oracles; `probing._notes`
    duplicates their fix sentences; the uniform boundary vector's real leg size is checked only by the engine; one finding,
    `sampling_variables: block_weight and given disagree on the number of axes of F`, shows in chunked test-mode runs only.
