@@ -73,6 +73,10 @@ out; the handoff as it stood just before is `dev/archive/handoff_2026-12-14_pre-
   the model); what served a user's geometry, oracle or batch is removed; the oracle argument goes. The proposal with its four steps:
   `dev/fitting_and_optimization_layers_2026-12-19.html`; the decision in his words: the top of `dev/OPEN_QUESTION_extension_surface.md`. It
   starts with a plan of its own.
+- **After the mini-arc: a session with the maintainer on the annotations and the language** (his word, 2026-12-20): back and forth, not
+  independent work, to align the stated types with the intended mathematics where they differ. "Getting the annotations right is key because
+  they serve as the definitions which all future work will build on." Open with it: the rule for inputs outside the stated type
+  (`dev/validator/AUDIT_kept_looseness_2026-12-20.html`, question 3: he wants to talk through concrete examples first).
 
   The maintainer's decisions, in his words, are in `dev/validator/workshop_2026-12-14/OUTCOMES.md`. When the last file is converted:
   remove what the docs say of the comment form (`docs/reading_signatures.md`, `signature_style.md`, `type_patterns.md`, the glossary,

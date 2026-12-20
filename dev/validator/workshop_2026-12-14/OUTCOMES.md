@@ -604,4 +604,12 @@ will pause."** (2026-12-16; done.)
   things built over the last part of the arc which were done just to match existing behavior, but don't make sense in the bigger picture? One
   of the points of the arc was to use judgement to decide what the mathematical definition of the functions is when it is unclear from the
   code, and annotate appropriately." An audit is under way (read-only).
+- **His answers to the audit** (`AUDIT_kept_looseness_2026-12-20.html`), in his words: "1. Yes, a python number may stand where an array
+  with no axes is due. (firm) 2. Keep the notes, stop pinning their wording to the tests (lean). 3. The proposal sounds right (\"an input
+  outside the mathematical type is refused\"), but I would like to talk through some concrete examples before making a decision. 4. Yes. Do
+  those now. And after the mini-arc, we will have a more detailed session where we look more carefully at the annotations and language and
+  try to align things with the intended mathematics where there are differences; this will be back and forth discussion rather than
+  independent work. Getting the annotations right is key because they serve as the definitions which all future work will build on."
+  So: items A to F of the audit are removed now (`REMOVAL_BRIEF.md`); for G the notes stay and tests stop pinning their wording; the rule of
+  check-in 2 stands until he has talked examples through; a session on the annotations follows the fitting mini-arc.
 
