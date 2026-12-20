@@ -1,0 +1,51 @@
+# U8. Boundary conventions across the library
+
+**Purpose.** Decide the default environment of a boundary leg (closed with ones, or open) and how a boundary argument
+is written, then apply that to the ~35 functions with `left_boundary=` / `right_boundary=` and to the sampling
+functions. This is the first of the three units of the planned "graded boundary messages" (with U9 and U11): it is a
+principle the engine must be given, and it reaches far outside the engine.
+
+**Words.** A T3, frame or tangent is "a segment in an environment" (`CLAUDE.md`): the caller knows the rest of the
+network. A boundary leg (the first or last TT rank) is **open** (left as an axis of the result), **closed with ones**,
+or **closed with a vector** the caller gives. Today the default is `'ones'`.
+
+**Kind of session.** Interactive decisions with the maintainer, then mostly mechanical independent work. **Size:**
+medium, with a wide reach. **Depends on:** U2 (the annotations, since this changes many signatures). **Waiting on
+it:** U9 (the engine at its boundaries).
+
+**Standing word of the maintainer.** Never propose forcing boundary size 1: arbitrary boundary ranks stay ("a hard
+no" on forcing them to 1). On preconditions (2026-12-20): "Boundary conditions are only enforced where necessary. If a
+function needs legs of size one, we enforce it right there in that function, and we do not allow the requirement to
+creep outwards to other functions or classes. The question of whether to squash and proceed or raise is made on a
+case-by-case basis; we have not found a general rule."
+
+## Items
+
+Sources: `GBM` = `dev/units/engine_boundaries/graded_boundary_messages.md`; `SEG` =
+`dev/units/engine_boundaries/SEGMENTS_AND_ENVIRONMENTS.md`; `LF` = `dev/archive/howdoi_pages_2026-12-05/LIBRARY_FINDINGS.md`;
+`SR` = `dev/archive/simplification_surveys_2026-12-08/README.md`. The relevant parts of GBM are also in `carried_over.md`.
+
+| # | What | Came from | Checked | Kind |
+|---|---|---|---|---|
+| 1 | The default environment, ones or open. The maintainer, 2026-12-14: "we need to do this eventually". And how a boundary argument is written: `None` / `'ones'` / a vector is "somewhat awkward" (2026-12-15, in his words in `carried_over.md`); one idea, not decided: `'ones'` / `'open'` and no `None`. The default is not to be changed before he decides | GBM "Open"; SEG §4 item 10 | read (defaults are `'ones'`) | D (wide reach) |
+| 2 | `t3m` closes its operands' legs with ones only when it truncates (`tucker_tensor_train.py:2309`): take boundary arguments, keep the legs, or raise on a wide leg closed by default. The maintainer, 2026-12-18: "Leave the t3m boundary issue for graded boundary messages" | GBM "Open" | no (documented) | D |
+| 3 | A second look at the redesign's boundary calls (the maintainer, 2026-12-13: they stand, and are worth revisiting): partial `sum`; `+`, `*`, `to_t3`, retract without boundary arguments; truncation squashing a closed leg first; metric members refusing an array; `squash_tails` on frames; optimizers closing a T3 start's wide legs; rank functions; uniform closing vectors | SEG §4 item 9 | no | D |
+| 4 | Small boundary behaviours chosen with only vectors in view: `x + s` on an open leg; `concatenate` meaning two things; `allclose` / `to_vector` without boundary arguments; ambient transposes' open legs; uniform stacks with different real leg lengths; size-1 data on open legs; `has_minimal_ranks()` on a wide leg (table in `carried_over.md`) | GBM; SEG | no | D |
+| 5 | `left_orthogonalize_tt_cores()`'s result is not `is_left_orthogonal()`; with boundary ranks above 1 the centre core does not hold the norm (1082.9 against 1531.4): what the two mean with wide legs (LF #73, S5) | LF | ran | D |
+| 6 | No frontend left/right-form call; the uniform layer has no `orthogonalize_relative_to_*` (LF #74), after item 5 | LF | ran | F |
+| 7 | The uniform `from_point` message on wide boundary legs speaks of minimal rank (LF S14) | LF | no | message |
+| 8 | T2, a rule for the boundary ranks of every result: closed as settled by `docs/boundary_legs.md` (the maintainer, 2026-12-20), "but these are subject to re-consideration in graded boundary messages units" | SR T2 | — | closed; may reopen |
+
+## Records not to plan from
+
+- The order "this arc's place among the arcs is not set" (GBM's header): it is set now (`dev/HANDOFF.md`).
+
+## Read first
+
+`docs/boundary_legs.md`; `docs/contributor/boundary_internals.md` (what holds for every caller today without the code
+relying on it); `dev/units/engine_boundaries/SEGMENTS_AND_ENVIRONMENTS.md` and `SEGMENT_VIEW.html`; `carried_over.md`.
+
+## Questions for the maintainer
+
+1. The default environment, and how a boundary argument is written (item 1).
+2. `t3m` (item 2); each of the redesign's boundary calls (item 3).

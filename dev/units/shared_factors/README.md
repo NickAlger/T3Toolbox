@@ -1,0 +1,30 @@
+# U15. Shared factors: what "tied" promises
+
+**Purpose.** Decide what rank, dimension and conversion functions promise for tied (shared) Tucker factors, fix the
+silent untying and the silent acceptance of a companion made elsewhere, and rewrite `sharing.py` to one partition form.
+
+**Kind of session.** A planning session with the maintainer, then independent work. **Size:** medium. **Depends on:**
+nothing.
+
+## Items
+
+Sources: `LF` = `dev/archive/howdoi_pages_2026-12-05/LIBRARY_FINDINGS.md`; `SR` =
+`dev/archive/simplification_surveys_2026-12-08/README.md`; `08` = `dev/archive/refactor_notes_2026-12-20/08_ROADMAP.md`.
+
+| # | What | Came from | Checked | Kind |
+|---|---|---|---|---|
+| 1 | A shared companion (`shared_data=`) made at another base point is accepted and gives a wrong answer (`_companion` checks only the layer, `manifold.py:835`) (LF S1) | LF | read | F (silent) |
+| 2 | `has_minimal_ranks()` ignores sharing; `tangent_space_dimension()` of a shared frame gives the unshared count (69 against 55) (LF #97, #98). A `sharing=` argument? | LF | ran | D |
+| 3 | A tied tangent's `to_t3` has untied factors; several operations silently untie (LF #99, #100) | LF | #99 ran | D |
+| 4 | Backend grouped operations trust ties (by design); `fv_share_tucker_variations_corewise` with manifold coordinates: a numpy error, or silent on the uniform layer (LF #102, #103) | LF | no | D / message |
+| 5 | T13: one partition form; the tied projection as `U diag(keep) Uᵀ`; the continuation rule on explicit edges; a leafwise stack (the four-way dispatch of the old shared geometry is gone) | SR T13 | partly | B |
+| 6 | The uniform tied projection clips (17% off the ragged one near a singular point) | 08 §5d | no | F/I |
+
+## Read first
+
+`docs/contributor/sharing_internals.md`; `docs/numerical_contracts.md`; `t3toolbox/backend/algebra/sharing.py`;
+`dev/archive/simplification_surveys_2026-12-08/survey2/R9_sharing_ranks_stacking.md` and `survey2/checks_r9/` (old names).
+
+## Questions for the maintainer that belong here
+
+1. What rank and dimension functions report for a shared frame (item 2), and whether conversions may untie (item 3).

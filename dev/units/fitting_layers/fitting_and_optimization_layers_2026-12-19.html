@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How fitting and optimization fit together</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; max-width: 46rem; }
+svg text { font: 13px system-ui, sans-serif; }
+.two { display: flex; gap: 2rem; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>How fitting and optimization fit together</h1>
+<p class="meta">For Nick. 2026-12-19. The present division of the fitting and optimization code, and a proposal under
+your framing: the optimizers exist for least-squares fitting of Tucker tensor trains to sampling data. From a read of
+the code; nothing was changed. It follows <code>dev/archive/matcher_arc_2026-12-20/optimizers_what_they_know_2026-12-19.html</code>.</p>
+
+<p class="ask"><strong>What I need from you:</strong> your reaction to the proposal, and the three questions in the
+last table. All of it is work for after the matcher arc.</p>
+
+<h2>Summary</h2>
+<p>Today the code is arranged as you remembered the idea: an optimization module that is meant to be generic, and a
+fitting module that plugs into it as an "oracle". The two do not import each other and meet only through
+arguments. But the central object of a fit, the least-squares model at a point, lives in the optimization module, and
+the "oracle" is a thin wrapper around the sampling engine with no parameters and one implementation.</p>
+<p>Under your framing I would turn the arrangement over: <strong>fitting below, the optimizers above</strong>. Fitting
+owns the data and the model at a point. The optimizers are algorithms that drive that model. The boundaries that
+give reuse all survive, and they turn out to sit at the geometry, the engine and the model, not at the oracle.</p>
+
+<h2>Today</h2>
+<div class="two">
+<figure>
+<svg width="430" height="300" viewBox="0 0 430 300" role="img" aria-label="Today's modules and imports">
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker></defs>
+  <rect x="10" y="10" width="190" height="44" fill="#e9eef6" stroke="#8aa"/><text x="20" y="28">frontend optimizers</text><text x="20" y="45" fill="#555">adapters</text>
+  <rect x="230" y="10" width="190" height="44" fill="#e9eef6" stroke="#8aa"/><text x="240" y="28">frontend fitting</text><text x="240" y="45" fill="#555">batch, local model, checks</text>
+  <rect x="10" y="110" width="190" height="62" fill="#f6ecdc" stroke="#ba8"/><text x="20" y="128">backend optimizers</text><text x="20" y="145" fill="#555">algorithms, the local model,</text><text x="20" y="162" fill="#555">the two protocols</text>
+  <rect x="230" y="110" width="190" height="62" fill="#f6ecdc" stroke="#ba8"/><text x="240" y="128">backend fitting</text><text x="240" y="145" fill="#555">batch, oracle</text>
+  <rect x="10" y="230" width="190" height="44" fill="#e8f1e4" stroke="#8a8"/><text x="20" y="248">backend geometry</text><text x="20" y="265" fill="#555">four classes</text>
+  <rect x="230" y="230" width="190" height="44" fill="#e8f1e4" stroke="#8a8"/><text x="240" y="248">sampling engine</text><text x="240" y="265" fill="#555">r, f, g, JᵀJp, Kp as rules</text>
+  <line x1="200" y1="32" x2="228" y2="32" stroke="#555" marker-end="url(#a)"/>
+  <line x1="105" y1="54" x2="105" y2="108" stroke="#555" marker-end="url(#a)"/>
+  <line x1="300" y1="54" x2="300" y2="108" stroke="#555" marker-end="url(#a)"/>
+  <line x1="260" y1="54" x2="170" y2="108" stroke="#555" marker-end="url(#a)"/>
+  <line x1="325" y1="172" x2="325" y2="228" stroke="#555" marker-end="url(#a)"/>
+  <line x1="250" y1="54" x2="120" y2="228" stroke="#bbb" marker-end="url(#a)"/>
+  <text x="208" y="146" fill="#a33">no import</text>
+</svg>
+<figcaption>Imports today. The backend optimizers import neither fitting nor geometry: a geometry, an oracle and a
+batch are handed to them as arguments.</figcaption>
+</figure>
+</div>
+
+<h3>What sits where</h3>
+<table>
+<thead><tr><th>Thing</th><th>Where it is</th><th>Remark</th></tr></thead>
+<tbody>
+<tr><td>The model at a point (backend <code>LocalModel</code>, <code>local_model</code>), the objective at a point (<code>point_objective</code>)</td><td>backend <code>optimizers.py</code></td><td>It is the least-squares Newton system: its members are named <code>JtJp</code>, <code>Jp_norm_sq</code>, <code>Kp</code>, <code>r</code>. The frontend's <code>LocalModel</code> is in <code>fitting.py</code>.</td></tr>
+<tr><td>The default minibatch draw (<code>flat_draw</code>)</td><td>backend <code>optimizers.py</code></td><td>It calls <code>batch.take</code>, which is in backend <code>fitting.py</code>.</td></tr>
+<tr><td>The <code>Oracle</code> and <code>Geometry</code> protocols</td><td>backend <code>optimizers.py</code></td><td>The oracle's own docstring calls it "the fitting layer's extension point".</td></tr>
+<tr><td><code>LeastSquaresOracle</code></td><td>backend <code>fitting.py</code></td><td>No fields. One method, <code>query</code>, which passes the batch's kind, jet shape, sample, data and weights to the engine. Its own work: one block sum of the data, a rounding floor, the minibatch scale.</td></tr>
+<tr><td>Reduction of a start to minimal ranks</td><td>uniform: backend <code>uniform_fitting.py</code>; ragged: frontend <code>optimizers.py</code></td><td>Two homes for one step.</td></tr>
+<tr><td><code>prepare_batch</code>, <code>backend_geometry</code>, <code>check_given_base_point</code></td><td>frontend <code>fitting.py</code></td><td>Used by frontend <code>optimizers.py</code> as private helpers of another module.</td></tr>
+<tr><td>The relative-error table</td><td>backend <code>optimizer_display.py</code></td><td>Asks the oracle for block sums; reads the batch's kind and jet shape.</td></tr>
+</tbody>
+</table>
+<p>By a rough count, of the backend optimizer module about 700 lines are specific to least squares or to sampling
+data, about 480 to T3s, and about 600 would read the same for any smooth objective on any manifold (the CG loop,
+step control, compiling, timing).</p>
+
+<h2>Where the boundaries really are</h2>
+<p>Followed through one Newton step, the code has three working boundaries, and a fourth that is nominal.</p>
+<pre><code>f(X) = ½ ⟨r, M r⟩ + ρ(X),   r = S(X) − y                    the fit
+m(p) = f + ⟨g, p⟩ + ½ ⟨H p, p⟩,   g = Jᵀ M r + ∇ρ,   H = Jᵀ M J (+ K) + ∇²ρ      the model at X</code></pre>
+<table>
+<thead><tr><th>Boundary</th><th>Who is on each side</th><th>What it lets one piece of code serve</th></tr></thead>
+<tbody>
+<tr><td><strong>The model at a point</strong></td><td>The algorithms above: CG computes <code>riesz(hvp(riesz(d)))</code> and inner products, takes a step with <code>retract</code>, and accepts it by the objective at the new point. The data, the kind, the frame below.</td><td>Newton-CG, gradient descent, SGD and Adam, for every geometry, layer, kind and jet shape. With and without a regularizer. Gauss-Newton, the exact Hessian and the switch.</td></tr>
+<tr><td><strong>The geometry</strong></td><td>The model and the algorithms above; the T3 algebra below.</td><td>Manifold and corewise. Ragged and uniform.</td></tr>
+<tr><td><strong>The engine</strong></td><td>The model asks for variables by name (<code>f</code>, <code>g</code>, <code>JtJp</code>, ...); the kind and the jet shape are fields of the batch.</td><td>Probe, apply and entries. Jets of any shape. The reuse of sweeps across CG iterations (<code>held</code>).</td></tr>
+<tr><td><em>The oracle</em></td><td>The model calls <code>oracle.query</code>, which calls the engine.</td><td>Nothing that the engine and the batch do not already give. It is where a user's own objective was meant to enter.</td></tr>
+</tbody>
+</table>
+<p>So the reuse you want to keep (corewise against manifold, the three kinds, jets) comes from the geometry and the
+engine, with the model at a point as the one thing the algorithms see. None of it depends on the oracle being an
+object, or on the optimizer module being ignorant of fitting.</p>
+
+<h2>What the framing makes unnecessary</h2>
+<table>
+<thead><tr><th>Exists for</th><th>What</th><th>Also used inside?</th></tr></thead>
+<tbody>
+<tr><td>A user's geometry</td><td>Eight members looked up by name, with a message for each absence and a check of what one returns; about 50 lines of protocol text; three tests.</td><td>One absence is real inside: the corewise geometry has no padded frame. A plain check on the library's own classes covers it.</td></tr>
+<tr><td>A user's oracle</td><td><code>optional_outputs</code> and the checks for a missing output; a fallback for the rounding floor; the display's switch for an oracle without block sums; the <code>Oracle</code> protocol; about seven tests.</td><td>No: the one oracle supplies everything.</td></tr>
+<tr><td>A user's batch</td><td>Branches for a batch without <code>take</code>, <code>n_measurements</code> or <code>check</code>; kind and jet shape read with defaults; about five tests.</td><td>No. (The <code>draw</code> argument is a different thing, a user's way of sampling a minibatch of data, and stays.)</td></tr>
+<tr><td>A user's regularizer</td><td>The <code>Regularizer</code> base class.</td><td>Yes: <code>IdentityRegularizer</code>, and a planned second one. It stays, as an internal base.</td></tr>
+<tr><td>Docs</td><td>"Writing your own" in <code>fitting_and_optimization.md</code> §3.</td><td>§1, §3, §4.3 and §4.4 are stale anyway: they describe <code>SamplingKind</code> and <code>Problem</code>, which no longer exist.</td></tr>
+</tbody>
+</table>
+
+<h2>Proposal: fitting below, the optimizers above</h2>
+<figure>
+<svg width="640" height="250" viewBox="0 0 640 250" role="img" aria-label="Proposed layers">
+  <defs><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker></defs>
+  <rect x="10" y="10" width="620" height="50" fill="#f6ecdc" stroke="#ba8"/><text x="20" y="30"><tspan font-weight="bold">optimizers</tspan>: Newton-CG, gradient descent, SGD, Adam; the stopping reference, the padded start, the display</text><text x="20" y="48" fill="#555">algorithms that build a model at a point, solve it, step, and accept by the objective</text>
+  <rect x="10" y="95" width="620" height="50" fill="#f3e6ee" stroke="#b8a"/><text x="20" y="115"><tspan font-weight="bold">fitting</tspan>: the batch (data, weights, kind, jet shape); the model at a point; the objective at a point; draws</text><text x="20" y="133" fill="#555">m(p) = f + ⟨g, p⟩ + ½⟨H p, p⟩, put together from the engine, a geometry and a regularizer</text>
+  <rect x="10" y="180" width="300" height="50" fill="#e8f1e4" stroke="#8a8"/><text x="20" y="200"><tspan font-weight="bold">geometry</tspan>: frames, Riesz map, retraction</text><text x="20" y="218" fill="#555">manifold, corewise; ragged, uniform</text>
+  <rect x="330" y="180" width="300" height="50" fill="#e8f1e4" stroke="#8a8"/><text x="340" y="200"><tspan font-weight="bold">sampling engine</tspan>: r, f, g, JᵀJp, Kp</text><text x="340" y="218" fill="#555">probe, apply, entries; jets</text>
+  <line x1="320" y1="60" x2="320" y2="93" stroke="#555" marker-end="url(#b)"/>
+  <line x1="160" y1="145" x2="160" y2="178" stroke="#555" marker-end="url(#b)"/>
+  <line x1="480" y1="145" x2="480" y2="178" stroke="#555" marker-end="url(#b)"/>
+</svg>
+<figcaption>Each layer imports only what is below it. The frontend is already arranged this way: its optimizers
+import its fitting module.</figcaption>
+</figure>
+
+<table>
+<thead><tr><th>Step</th><th>What changes</th><th>What a user sees</th><th>Size</th></tr></thead>
+<tbody>
+<tr><td><strong>1. Say it</strong></td><td>The docs, the module docstrings and the guide's line on optimization state the purpose and the four layers. The stale sections of <code>fitting_and_optimization.md</code> are rewritten to the code as it is.</td><td>Docs that match the library.</td><td>small; the guide's line needs your word</td></tr>
+<tr><td><strong>2. Move the model to fitting</strong></td><td>Backend <code>LocalModel</code>, <code>local_model</code>, <code>point_objective</code> and <code>flat_draw</code> move from <code>optimizers.py</code> to the fitting side. The optimizers import them. The two rank reductions get one home, and the frontend helpers that the optimizers borrow become that module's public functions or move. The import test states the new rule: the optimizers reach T3s and data only through the model and the geometry.</td><td>Nothing: no behaviour, no public name of the frontend.</td><td>moderate, mechanical; backend import paths change</td></tr>
+<tr><td><strong>3. Close what is unused</strong></td><td>The lookups by name, the checks for a missing output, the branches for a user's batch, and their tests go. The geometry and the batch become what they are: the library's own classes. The optimizers' signatures can then say what a frame, coordinates and a batch are, which the matcher arc had to leave as <code>Any</code>.</td><td>A geometry, an oracle or a batch written by a user no longer works. None is known.</td><td>a few hundred lines and about fifteen tests removed</td></tr>
+<tr><td><strong>4. Drop the oracle argument</strong> (your call)</td><td><code>LeastSquaresOracle</code> has no fields and one implementation. Its work becomes plain functions of the fitting module, and the calls lose an argument.</td><td><code>newton_cg(MANIFOLD, batch, x0)</code> in place of <code>newton_cg(MANIFOLD, LeastSquaresOracle(), batch, x0)</code>; the same for <code>local_model</code> and the other optimizers.</td><td>162 call sites in code, tests, examples and docs; mechanical</td></tr>
+</tbody>
+</table>
+<p>On step 4: the form with an oracle and a batch came in after the last release, so no released code uses it. If a
+general loss is wanted one day, an <code>objective=</code> keyword with least squares as its default would add it
+without breaking a call. That makes removal now cheap to take back.</p>
+<p>Not proposed: splitting each optimizer into a blind algorithm and a T3 driver (option C of the earlier page). Nothing
+asks for it yet; building <code>fit(...)</code>, the ladder of ranks, would be the occasion to look again.</p>
+
+<h2>Alternatives</h2>
+<table>
+<thead><tr><th>Alternative</th><th>For</th><th>Against</th></tr></thead>
+<tbody>
+<tr><td>Leave the arrangement, change only the words (step 1 alone)</td><td>No code moves.</td><td>The model of a least-squares fit stays in a module whose rule is that it knows nothing of fitting, so the words and the code keep disagreeing.</td></tr>
+<tr><td>One module for everything (<code>fitting</code> absorbs the optimizers)</td><td>One name for one purpose.</td><td>A very large module, and public names move (<code>t3toolbox.optimizers.newton_cg</code>). The two words already mean two things a user recognises: the data and the model; the algorithms.</td></tr>
+<tr><td>Keep the oracle argument, closed (steps 1 to 3 only)</td><td>No change to any call.</td><td>An argument with exactly one possible value in every call.</td></tr>
+</tbody>
+</table>
+
+<h2>Decisions for you</h2>
+<table>
+<thead><tr><th>#</th><th>Question</th><th>What I would do</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>Is "fitting below, the optimizers above", with the model at a point as what the algorithms see, the right way for the two to fit together?</td><td>Yes: steps 1 to 3, after the matcher arc, as one piece of work with its own plan.</td><td>Step 1 alone; or another arrangement you see.</td><td>Step 2 is moves; step 3 removes code that git keeps.</td></tr>
+<tr><td>2</td><td>Should the oracle argument go (step 4)?</td><td>Yes, before the next release, since the present form is unreleased too.</td><td>Keep <code>LeastSquaresOracle()</code> in the calls.</td><td>An <code>objective=</code> keyword later restores the capability without breaking calls.</td></tr>
+<tr><td>3</td><td>May the guide's line "An optimizer knows nothing of what is fitted: it speaks to a geometry and an oracle" be reworded when step 1 is done? A draft: "The optimizers fit T3s to sampling data by least squares. They see a fit through its model at a point, and reach T3s only through a geometry and the data only through the engine, so one algorithm serves every geometry, layer and kind."</td><td>Yes, with your wording.</td><td>Leave it until the code has moved.</td><td>one line</td></tr>
+</tbody>
+</table>
+
+</main>
+</body>
+</html>

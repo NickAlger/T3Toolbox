@@ -3,7 +3,7 @@
 # https://github.com/NickAlger/T3Toolbox
 """The named type patterns (``backend/algebra/algebra_types.py``, ``backend/sampling/sampling_types.py``) on real
 objects built by the library, and the ten worked examples of the matcher arc
-(``dev/validator/WORKED_EXAMPLES.md``).
+(``dev/archive/matcher_arc_2026-12-20/WORKED_EXAMPLES.md``).
 
 Each named pattern is matched against the ``.data`` of the object it describes, with a stack ``C``, a stack ``K``
 for coordinates, and sizes that differ from each other where the object allows; what it deduces is compared with
@@ -417,8 +417,9 @@ class TestSamplingObjects(_Objects):
 
 
 class TestWorkedExamples(_Objects):
-    """The ten functions of ``dev/validator/WORKED_EXAMPLES.md``: the call each shows (or implies), what it deduces,
-    and the refusals each lists. ``dev/validator/demo_worked_examples.py`` prints the same."""
+    """The ten functions of ``dev/archive/matcher_arc_2026-12-20/WORKED_EXAMPLES.md``: the call each shows (or
+    implies), what it deduces, and the refusals each lists. ``dev/archive/matcher_arc_2026-12-20/demo_worked_examples.py``
+    prints the same."""
 
     def test_01_t3_zeros(self):
         def parse(shape, tucker_ranks, tt_ranks, stack_shape=()):

@@ -87,7 +87,7 @@ class TestTheReaderKeepsTheNameAndTheSpace(unittest.TestCase):
 
 
 class TestSelfConsistency(unittest.TestCase):
-    """Each row of the table in ``dev/validator/A3_BRIEF.md``, section 1, once each way."""
+    """Each row of the table in ``dev/archive/matcher_arc_2026-12-20/A3_BRIEF.md``, section 1, once each way."""
 
     def test_P_and_the_jet_block(self):
         self.assertEqual(problems('P, shape=F+W+C'), [])
@@ -535,8 +535,8 @@ class TestCallsOnAnnotations(unittest.TestCase):
                             'pad_safe_svd col_mask', 'pad_safe_pinned_completion pinned_mask',
                             'pad_safe_pinned_completion seed_mask', 'pad_safe_pinned_completion row_mask')},
         **{'t3toolbox.fitting:local_model %s: may be an array, and has no pattern' % argument:
-            'known only by what it can do, Any by design (what it must provide is open: '
-            'dev/OPEN_QUESTION_extension_surface.md)' for argument in ('oracle', 'batch', 'regularizer')},
+            'known only by what it can do, Any by design (what it must provide: '
+            'dev/units/fitting_layers/README.md)' for argument in ('oracle', 'batch', 'regularizer')},
         **{'t3toolbox.%s:padded_start %s: may be an array, and has no pattern' % (module, argument):
             'known only by what it can do, Any by design, as local_model\'s'
            for module in ('optimizers', 'backend.optimization.geometry') for argument in ('oracle', 'batch')},

@@ -1,0 +1,39 @@
+# U18. Gaps between the layers, and conveniences
+
+**Purpose.** Missing features and asymmetries between the ragged and the uniform layer, each small. None is cut for
+lack of a local consumer: the library is general-purpose, and most of these were found by writing the how-do-I pages
+as a user would.
+
+**Kind of session.** A short triage with the maintainer (mostly "add it"), then independent work through the list.
+**Size:** large, as a list. **Depends on:** nothing.
+
+## Items
+
+Sources: `LF` = `dev/archive/howdoi_pages_2026-12-05/LIBRARY_FINDINGS.md`; `08` =
+`dev/archive/refactor_notes_2026-12-20/08_ROADMAP.md`.
+
+| # | What | Came from | Checked | Kind |
+|---|---|---|---|---|
+| 1 | No `__radd__`: `1.5 + x` and `sum([x, y])` raise (LF #1) | LF | ran | F |
+| 2 | No backend helper to read ranks off raw cores (LF #13) | LF | grep | F |
+| 3 | No indexing or slicing of stacks; the uniform `sum_stack` has no `axis`; `to_t3()` of a stacked uniform T3 returns a tuple (LF #15, #16, #20) | LF | ran | F |
+| 4 | No backend whole-tangent ragged-uniform conversion; no uniform flat-vector helper (`UT3Tangent` has `save`, no `to_vector`) (LF #21, #45, #36) | LF | grep/ran | F |
+| 5 | No uniform backend sum, scale or norm of coordinates (maybe moot: coordinates are bare pairs now) (LF #23) | LF | read | F? |
+| 6 | `UniformTuckerTensorTrain` lacks `size`, `data_size`, `core_shapes`, `to_vector`, `from_vector`, `has_numerically_minimal_ranks` (LF #40) | LF | ran | F |
+| 7 | No uniform partial `sum(axis=)`; tangents have no `sum`; no helper to weight one mode's index (LF #69, #71) | LF | ran/grep | F |
+| 8 | No uniform `share`, `resize`, `continuation_ranks` (LF #104) | LF | ran | F |
+| 9 | `UT3Masks` not exported at the top level (LF #110; two readings of 2026-12-20 disagreed on whether it is fixed: the re-run in U4 settles it) | LF | ran | F |
+| 10 | No frontend dense TT-SVD or Tucker SVD; no warning when a tolerance yields a T3 bigger than the array (LF #114) | LF | ran | F |
+| 11 | No random constructor takes a `seed` or `rng`; jax draws come from numpy; the legacy global random stream caused two test flakes. A small design of its own (LF #115) | LF; 08 §5d | ran (signatures) | D then B |
+| 12 | Pytree and jax utilities: over raw uniform data, frames as leaves, `ravel_pytree`, no `tree_to_numpy` (LF #46, #47, #48, #52) | LF | no | Doc/F |
+| 13 | `UT3Tangent.__truediv__` absent | 08 §5d | no | F |
+| 14 | From the 2026.2 recon backlog (re-verify): frontend access to `edge_condition_numbers` and `t3_tie_tucker_factors` (renamed `tucker_tie_factors` in the matcher arc); `core_shapes` against `get_core_shapes` | 08 §5g item 51 | no | I |
+
+## Read first
+
+`docs/ragged_uniform.md`; `docs/contributor/uniform_polymorphism.md`; the "Stacking" and "Ragged and uniform" sections
+of `LIBRARY_FINDINGS.md`.
+
+## Questions for the maintainer
+
+1. The triage: which to add (most are "add it"); item 11's design.

@@ -2,7 +2,8 @@
 
 _Tentative guidance (the maintainer, 2026-12-20): "Let's make this guidance tentative and see how it goes over the next couple arcs.
 If things go well we can adopt it and move it into docs/contributor/. If issues arise we can edit it." Written after walking through
-seven concrete cases with him (the matcher arc's decision record, sections dated 2026-12-20, in `dev/archive/`). He may edit it at any time._
+seven concrete cases with him (the matcher arc's decision record, sections dated 2026-12-20, in
+`dev/archive/matcher_arc_2026-12-20/workshop_2026-12-14/OUTCOMES.md`). He may edit it at any time._
 
 ## How to read this page
 

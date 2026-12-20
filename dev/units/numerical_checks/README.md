@@ -1,0 +1,40 @@
+# U13. Gauges, closeness and tolerances
+
+**Purpose.** One answer, class by class, to what "equal", "close" and "gauged" mean, and how a tolerance is chosen
+(today by "is it jax" rather than by dtype): the numerical checks of `CLAUDE.md` "Errors and checks". Includes the
+`allclose` audit the maintainer asked for on 2026-12-11.
+
+**Words.** A **gauge** is the choice of representative among the coordinates that give one tangent vector; **gauged**
+coordinates satisfy the gauge conditions (`docs/numerical_contracts.md`).
+
+**Kind of session.** A planning session with the maintainer (a design table), then independent work. **Size:**
+medium. **Depends on:** better after U2.
+
+## Items
+
+Sources: `SR` = `dev/archive/simplification_surveys_2026-12-08/README.md`; `LF` =
+`dev/archive/howdoi_pages_2026-12-05/LIBRARY_FINDINGS.md`; `08`, `09` = files of `dev/archive/refactor_notes_2026-12-20/`.
+
+| # | What | Came from | Checked | Kind |
+|---|---|---|---|---|
+| 1 | The `allclose` audit: does `allclose` compare arrays or the represented object, and consistently? Settled by the redesign for frames, tangents and cotangents; a base point's open (in `carried_over.md`) | SR, last section (asked 2026-12-11) | not started | I then D |
+| 2 | Default tolerances follow "is it jax" rather than dtype (`safety.py` 27-32, 149-155); float32 numpy frames refused by safe-mode preconditions; float32 roundoff grows with `d` (LF C, #54, S18) | LF; 08 §1 | #54 ran; read | D |
+| 3 | `is_orthogonal` / `is_gauged` keep a fixed `atol=1e-9` (LF #93) | LF | ran | D |
+| 4 | `x == x` is `True` by identity while `x == y` raises (LF #113) | LF | ran | D |
+| 5 | The uniform orthogonal representation's `U` store differs between `jit` and eager (LF S7) | LF | no | I |
+| 6 | `safety.frames_equal` takes `.data` and raises on frame objects (LF #22; marked high priority 2026-12-04) | LF | ran | F/D |
+| 7 | `x.to_jax().to_numpy()` stays float32 (LF #49) | LF | ran | D |
+| 8 | Gauges (09 A24, in `carried_over.md`): mirrored-gauge vectors refused though correct; mixed gauges wrong silently; weighted metrics check no gauge; a possible "centre-k" gauge check | 09 A24 | no | D |
+| 9 | Weighted metrics do not gauge (LF #119) | LF | no | D |
+| 10 | Ten gauge-moving methods on the tensor class: carry or drop (S11, fourth case) | SR S11 | no | D |
+| 11 | float32 end to end (a patch exists for pre-refactor code) | 08 §5d | no | D then B |
+| 12 | The local model's same-frame guard is partly structural now (compared in every mode and under `jit`), while `docs/numerical_contracts.md` and the catalog call it numerical (04 §6 item 11) | `dev/archive/refactor_notes_2026-12-20/04_DESIGN_data_space_and_packing.md` §6 | no | D/Doc |
+
+## Read first
+
+`CLAUDE.md` "Errors and checks"; `docs/numerical_contracts.md`; `docs/contributor/numerical_contract_catalog.md`;
+`t3toolbox/safety.py`; `carried_over.md`.
+
+## Questions for the maintainer that belong here
+
+1. Whether a base point's `allclose` compares the point in any gauge (item 1); tolerances by dtype (item 2).

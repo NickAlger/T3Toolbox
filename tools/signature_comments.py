@@ -7,7 +7,7 @@ ratchet's baseline, and report test mode.
     python tools/signature_comments.py write-baseline
                                                      # tests/signature_comment_baseline.json := today's counts
     python tools/signature_comments.py report FOLDER # merge test mode's records in FOLDER into
-                                                     #   dev/validator/a2_findings/report.md and records.json
+                                                     #   tool_reports/report.md and records.json
     python tools/signature_comments.py check-findings FOLDER
                                                      # fails on a finding of sections 2 and 3 of that report not
                                                      #   on tests/comment_test_mode_findings.json
@@ -16,11 +16,12 @@ ratchet's baseline, and report test mode.
     python tools/signature_comments.py write-check-findings
                                                      # tests/comment_check_findings.json := today's findings of
                                                      #   the three static checks, keeping each status written
-    python tools/signature_comments.py check-report  # dev/validator/a3_findings.md: their counts and findings
+    python tools/signature_comments.py check-report  # tool_reports/check_report.md: their counts and findings
 
 The reader is ``tests/_signature_comments.py``; test mode is ``tests/_comment_test_mode.py``, switched on by
 running the tests with ``T3TOOLBOX_TYPE_TEST_MODE=FOLDER``; the static checks are ``tests/_comment_checks.py``. Run
-from the repository root with ``PYTHONPATH=$PWD``.
+from the repository root with ``PYTHONPATH=$PWD``. The two reports go to ``tool_reports/`` at the repository root, made
+when needed and ignored by git.
 """
 import collections
 import functools
@@ -36,7 +37,7 @@ sys.path.insert(0, os.path.join(REPO, 'tests'))
 import _signature_comments as reader      # noqa: E402
 
 BASELINE = os.path.join(REPO, 'tests', 'signature_comment_baseline.json')
-FINDINGS = os.path.join(REPO, 'dev', 'validator', 'a2_findings')
+FINDINGS = os.path.join(REPO, 'tool_reports')
 FOLDERS = ('base', 'algebra', 'sampling', 'optimization', 'reference', 'frontend')
 
 
@@ -378,7 +379,7 @@ def write_findings(args) -> None:
 ###############################################################################
 
 CHECK_FINDINGS = os.path.join(REPO, 'tests', 'comment_check_findings.json')
-CHECK_REPORT = os.path.join(REPO, 'dev', 'validator', 'a3_findings.md')
+CHECK_REPORT = os.path.join(FINDINGS, 'check_report.md')
 CHECKS = (('self_consistency', '1. A comment agrees with itself',
            'Its space against its shape, a registered sampling variable\'s name against the engine\'s table, its '
            'stacks in the order W, K, C. Counts are of comments.'),
@@ -434,6 +435,7 @@ def check_report(_args) -> None:
               'comments for their space.' % len(lost), '', '| where | class | comment as written |', '|---|---|---|']
     lines += ['| %s:%d %s %s | %s | %s |' % (c.file, c.line, c.function, c.target, c.cls, _cell(c.written))
               for c in lost]
+    os.makedirs(FINDINGS, exist_ok=True)
     with open(CHECK_REPORT, 'w', encoding='utf-8') as f:
         f.write('\n'.join(lines) + '\n')
     print('wrote %s' % CHECK_REPORT)

@@ -1,0 +1,35 @@
+# U11. Per-site data: the packed layout
+
+**Purpose.** Decide what per-site data is as an object: `PackedVectors` (the frontend's per-mode vectors, padded into
+one array with the mode axis last) as a typed object or a plain packed array; and per-site data that carries axes
+after the mode axis ("PackedTensors", the maintainer's idea of 2026-12-14, "not thought through"), which an open right
+leg on the uniform `probe` needs. The third unit of the graded boundary messages, after U9's answer on open legs.
+
+**Kind of session.** Interactive design with the maintainer, then independent work. **Size:** medium. **Depends on:**
+U9 (how open legs appear in the output).
+
+## Items
+
+Sources: `GBM` = `dev/units/engine_boundaries/graded_boundary_messages.md` (the relevant rows also in
+`carried_over.md`); `SR` = `dev/archive/simplification_surveys_2026-12-08/README.md`; `04` =
+`dev/archive/refactor_notes_2026-12-20/04_DESIGN_data_space_and_packing.md`; old HANDOFF =
+`dev/archive/handoff_2026-12-20_pre-reorganisation.md`.
+
+| # | What | Came from | Checked | Kind |
+|---|---|---|---|---|
+| 1 | T5: `PackedVectors`, a typed object or a plain packed array (simplification question 4) | SR T5 | read `uniform_tucker_tensor_train.py:60` | D |
+| 2 | "PackedTensors": per-site data with axes after the mode axis. To settle: how the mode axis is located once axes follow it; whether trailing axes are the same for every site; which consumers accept them; the name (`PackedVectors` is in no release) | GBM | — | D |
+| 3 | An open right leg on the uniform frontend's `probe`, its transposes and Hessian products raises only because `PackedVectors` keeps the mode axis last (a stated limitation; `_require_right_leg_closed`) | GBM | read | B after D |
+| 4 | "packed" against "uniform" as words: `form_of` says `'uniform'`; `PackedVectors`, `pack_vectors`, the module `packing` say "pack". The maintainer, 2026-12-18: "Make a note after this arc to think about the terminology packed vs uniform more; maybe we can unify it at that time" | old HANDOFF "What is next" 7 | read | D (naming) |
+| 5 | The soft spots of the data-space design (old 04 §6, in `carried_over.md`). A first sorting, unverified: 4-8 (rulings recorded firmer than given; refusal rules) were largely overtaken by the matcher arc and belong with U2 if anything is left; 10 is U10/U7; 11 (the same-frame guard now partly structural) is U13; 12 answered (`T3Cotangent` exists); 13 is U1; 14 overtaken (the padded start was rebuilt 2026-12-20) | 04 §6 | no | sort |
+
+U1 may settle a `Union` with `PackedVectors` for its own needs (its item 5); this unit may revisit it.
+
+## Read first
+
+`carried_over.md`; `docs/ragged_uniform.md`; `t3toolbox/backend/sampling/packing.py`;
+`dev/archive/refactor_notes_2026-12-20/04_DESIGN_data_space_and_packing.md` §2.
+
+## Questions for the maintainer that belong here
+
+1. `PackedVectors` and "PackedTensors" (items 1, 2); the words (item 4).

@@ -158,4 +158,5 @@ cython_debug/
 
 # Scratch array artifacts written by tests/examples (regenerable, never fixtures)
 *.npz
-dev/validator/a2_findings/records.json
+# Reports written by tools/signature_comments.py (report, check-report)
+/tool_reports/

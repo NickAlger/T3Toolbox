@@ -1,0 +1,27 @@
+# Parked ideas
+
+Ideas waiting on a use case, or on a design the maintainer has not asked for. None is to be dropped for lack of a
+consumer in this repository: the library is general-purpose, and its users cannot be seen from here. When one is taken
+up it becomes part of a unit (`dev/HANDOFF.md`) or a unit of its own.
+
+`08 §5c` below is the backlog section of the old roadmap, now whole in `dev/units/bugs/carried_over.md`; its items carry
+the detail and their sources.
+
+| Idea | Where it is written |
+|---|---|
+| The ambient derivative transpose (to be rewritten in jets if taken up) | `parked_ambient_derivative_transpose_note.md` (this folder) |
+| Compressing a dense array too large for memory, slab by slab, with its program | `FEATURE_IDEAS.md`, `slab_compression/compress_slabs.py` (this folder) |
+| The `fit(...)` facade: automatic geometry, optimizer, ranks and start; the ladder of ranks (the largest single item). Splitting each optimizer into a blind algorithm and a T3 driver is to be looked at again when it is built (U12) | 08 §5c item 5 |
+| Riemannian Adam: transported moments and a coordinate-free second moment; new design work ("doesn't make sense" on the manifold as the optimizers stand) | 08 §5c item 7 |
+| Re-gauging for corewise optimization (recorded as "agreed": treat it as a proposal) | 08 §5c item 8 |
+| Forward-only probing (a probe with output for some modes only; T3Polynomial would use it) | 08 §5c item 9 |
+| Shared sample vectors: compute `xi` once per sharing group | 08 §5c item 10 |
+| Weights on internal edges as (pseudo-)inner products, and orthogonality with respect to them | 08 §5c item 11 |
+| Unsummed per-sample blocks from the oracle, and their low-rank structure | 08 §5c item 12 |
+| The default weight may change "if and when we figure out a more robust 'just works' method" | 08 §5c item 13 |
+| Input-space weighting (an input metric on a mode); an operator data metric | 08 §5c item 15 |
+| The switch's other deferred items (switching back, a delayed tracking start, ...) | 08 §5c item 18 |
+| Drawing a variable's picture and its dense contraction from one specification ("not examined") | 08 §5c item 20 |
+| A display for the other optimizers (through `callback=`) and per-stack tables for batched fits | 08 §5c item 21 |
+| The standalone grouped-contractions library | 08 §5c item 22 |
+| Fitting an open tensor: the data space, the oracle, the model and the optimizers carry no legs and work at boundary size 1 (a stated limitation). After U9 and U1 | `dev/units/engine_boundaries/graded_boundary_messages.md`, "What else belongs to this arc" |
