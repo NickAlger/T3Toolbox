@@ -104,7 +104,7 @@ stays orthonormal and untouched, so this is `O(ranks)` and does not disturb the 
 it, or re-gauge with `T3Tangent.gauged()` for Hilbert–Schmidt semantics. (The backend
 `fv_operations.fv_absorb_weights(coordinates, W.data)` returns the weighted coordinates.) All-ones
 weights recover `tangent.coordinate_norm()`. Like `T3Weights`, `T3FrameWeights` has `reciprocal` / `sqrt` /
-`concatenate` / `kronecker` / `reverse` / `stack` / `unstack` / `is_consistent_with`.
+`concatenate` / `kronecker` / `reverse` / `stack` / `unstack`.
 
 **From a base-point weight.** `T3FrameWeights.from_t3weights(W)` builds a tangent metric from a
 `T3Weights` — `down = up =` the Tucker weights, and `left` / `right` are the TT-bond weights sliced by the
@@ -167,8 +167,6 @@ carries no `shape` — weights live only on internal edges.
 >>> W  = ut3.UT3Weights.from_ut3svd(ux)          # or .from_t3weights(ragged_W, n=ux.n, r=ux.r)
 >>> gk = W.reciprocal()                          # inverse-σ; also .sqrt() / .concatenate() / .kronecker()
 >>> n  = ut3.ut3_weighted_norm(ux, gk)           # + absorb_weights / weighted_inner
->>> print(W.is_consistent_with(ux))              # a weight declares the SAME edge masks as its train
-True
 >>> print(bool(np.allclose(n, t3.t3_weighted_norm(x, t3.T3Weights.from_t3svd(x).reciprocal()))))
 True
 
@@ -177,8 +175,9 @@ True
 Three differences from ragged are worth knowing, and none of them are ports-in-progress:
 
 - **The masks must match.** Ragged catches a rank mismatch as a shape error; uniform pads both sides to a
-  common width, so a mismatched weight would *silently* zero a real slot. Hence `is_consistent_with`, and
-  every `(train, weights)` op enforces it — the one precondition uniform adds. For a train padded *above*
+  common width, so a mismatched weight would *silently* zero a real slot. So `ut3_absorb_weights` compares
+  the masks and refuses a misfit, and every `(train, weights)` op goes through it — the one precondition
+  uniform adds. For a train padded *above*
   its minimal ranks (the rank-continuation warm start), build the weights at the train's own widths —
   `UT3Weights.from_ut3svd(ux, n=ux.n, r=ux.r)`, mirroring `from_t3weights` — since the default pads
   tightly to the t3svd result and would be rejected against `ux` and its frame.

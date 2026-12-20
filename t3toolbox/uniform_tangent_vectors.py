@@ -1294,6 +1294,64 @@ class UT3BasePoint(common.ExplicitEquality):
         return UT3BasePoint(_frame_of(frame), uniform_padded_frames.ufv_padded_centers(old_centers, old_masks,
                                                                                        frame)), split
 
+    def at_padded_frame(
+            self,
+            frame: Annotated[
+                UT3Frame,
+                Spec(name='down_tucker_supercore',  len='d', elm_shape='C+(new_nD[i], N[i])'),
+                Spec(name='up_tt_supercore',        len='d', elm_shape='C+(new_rL[i], new_nU[i], new_rR[i+1])'),
+                Spec(name='left_tt_supercore',      len='d', elm_shape='C+(new_rL[i], new_nD[i], new_rL[i+1])'),
+                Spec(name='right_tt_supercore',     len='d', elm_shape='C+(new_rR[i], new_nD[i], new_rR[i+1])'),
+                Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+                Spec(name='masks.down_mask',        tags='HOST bool', len='d',   elm_shape='C+(new_nD[i],)'),
+                Spec(name='masks.up_mask',          tags='HOST bool', len='d',   elm_shape='C+(new_nU[i],)'),
+                Spec(name='masks.frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(new_rL[i],)'),
+                Spec(name='masks.frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(new_rR[i],)')
+            ],  # holds this point's frame in its leading real slots of every store
+    ) -> Annotated[
+        'UT3BasePoint',
+        Spec(name='frame.down_tucker_supercore',  len='d', elm_shape='C+(new_nD[i], N[i])'),
+        Spec(name='frame.up_tt_supercore',        len='d', elm_shape='C+(new_rL[i], new_nU[i], new_rR[i+1])'),
+        Spec(name='frame.left_tt_supercore',      len='d', elm_shape='C+(new_rL[i], new_nD[i], new_rL[i+1])'),
+        Spec(name='frame.right_tt_supercore',     len='d', elm_shape='C+(new_rR[i], new_nD[i], new_rR[i+1])'),
+        Spec(name='frame.shape',                  value='(N[0],...,N[d-1])'),
+        Spec(name='frame.masks.down_mask',        tags='HOST bool', len='d',   elm_shape='C+(new_nD[i],)'),
+        Spec(name='frame.masks.up_mask',          tags='HOST bool', len='d',   elm_shape='C+(new_nU[i],)'),
+        Spec(name='frame.masks.frame_left_mask',  tags='HOST bool', len='d+1', elm_shape='C+(new_rL[i],)'),
+        Spec(name='frame.masks.frame_right_mask', tags='HOST bool', len='d+1', elm_shape='C+(new_rR[i],)'),
+        Spec(name='centers.Vc',                   len='d', elm_shape='C+(new_nU[i], N[i])'),
+        Spec(name='centers.Hc',                   len='d', elm_shape='C+(new_rL[i], new_nD[i], new_rR[i+1])')
+    ]:  # the same point at frame
+        """This point at a padded frame of its own: the uniform twin of
+        :py:meth:`T3BasePoint.at_padded_frame <t3toolbox.tangent_vectors.T3BasePoint.at_padded_frame>`, the centers
+        by :py:func:`~t3toolbox.backend.algebra.uniform_padded_frames.ufv_padded_centers`.
+
+        ``frame`` holds this point's frame in its leading real slots of every store, as :py:meth:`padded` (block
+        layout) and :py:func:`ufv_aligned_padded_frame` (compacted) give it. What the structure says is checked: the
+        stack and the mode sizes, and a store with fewer real slots than this frame's raises ``ValueError``.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.tucker_tensor_train as t3
+        >>> import t3toolbox.uniform_tucker_tensor_train as ut3
+        >>> import t3toolbox.uniform_tangent_vectors as ubv
+        >>> import t3toolbox.manifold as t3m
+        >>> from t3toolbox.backend.algebra.ufv_masking import ufv_frame_widths
+        >>> np.random.seed(0)
+        >>> x_old = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((5, 6, 5), (2, 2, 2), (1, 2, 2, 1)))
+        >>> old = t3m.MANIFOLD.base_point(x_old)
+        >>> hint = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn((5, 6, 5), (5, 6, 5), (1, 5, 5, 1)))
+        >>> frame, _ = ubv.ufv_aligned_padded_frame(old.frame, (3, 4, 3), (1, 3, 3, 1), hint, t3m.MANIFOLD.project_ambient,
+        ...                                         ufv_frame_widths(x_old.N, 4, 3))
+        >>> start = old.at_padded_frame(frame)
+        >>> bool(start.is_consistent()), bool(start.to_ut3().allclose(x_old))
+        (True, True)
+        """
+        match_types(UT3BasePoint.at_padded_frame, locals())
+        return UT3BasePoint(frame, uniform_padded_frames.ufv_padded_centers(
+            self.centers, masking.ufv_coordinate_masks(self.frame.data[5]), frame.data))
+
 
 def _packed_frame(
         frame:  bvf.T3Frame,
@@ -2085,10 +2143,8 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         :py:meth:`T3Tangent.absorb_weights <t3toolbox.tangent_vectors.T3Tangent.absorb_weights>`. Its
         :py:meth:`coordinate_norm` is :py:meth:`weighted_norm`. The result is not gauged in general."""
         match_types(UT3Tangent.absorb_weights, locals())
-        _check_ufw_pair(self.frame, weights)
-        if not weights.is_consistent_with(self):
-            raise ValueError('UT3Tangent.absorb_weights: the weights do not fit the coordinates\' slots and masks')
-        return UT3Tangent(self.frame, ufv_operations.ufv_absorb_weights(self.coordinates, weights.data))
+        return UT3Tangent(self.frame, ufv_operations.ufv_absorb_weights(self.coordinates, self._coordinate_masks,
+                                                                        weights.data))
 
     def weighted_norm(
             self,
@@ -2097,7 +2153,6 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
         """The coordinate norm with the metric ``weights`` absorbed (Grasedyck-Kramer); ``weights`` has the frame
         stack ``C`` exactly (:py:func:`~t3toolbox.backend.algebra.utv_operations.ufv_weighted_norm`)."""
         match_types(UT3Tangent.weighted_norm, locals())
-        _check_ufw_pair(self.frame, weights)
         return utv_operations.ufv_weighted_norm(self.coordinates, self.frame.shape, self._coordinate_masks, weights.data,
                                                 len(self.stack_shape))
 
@@ -2107,8 +2162,8 @@ class UT3Tangent(_UniformCoordinatesAtFrame):
             weights:  'UT3FrameWeights',  # at this frame: its stack C exactly, its masks the slots'
     ) -> Annotated[NDArray, Spec(shape='K+C')]:
         """The coordinate dot with the metric ``weights`` absorbed into both; at the same frame."""
+        match_types(UT3Tangent.weighted_inner, locals())
         self._check_same_frame(other, 'UT3Tangent.weighted_inner')
-        _check_ufw_pair(self.frame, weights)
         return utv_operations.ufv_weighted_inner(self.coordinates, other.coordinates, self.frame.shape,
                                                  self._coordinate_masks, weights.data, len(self.stack_shape))
 
@@ -2468,22 +2523,6 @@ class UT3FrameWeights(common.ExplicitEquality):
                 % (self.d, self.nD, self.nU, self.rL, self.rR, ss))
 
     # ----------------------------------------------------------------- operations
-    def is_consistent_with(
-            self,
-            tangent,  # a UT3Tangent or a UT3Cotangent
-    ) -> bool:
-        """True iff this metric can be absorbed into a ``UT3Tangent``'s coordinates (non-raising): padded widths
-        match, this weight's stack ``C`` is the **trailing part** of the coordinates' stack ``K + C``, and the masks
-        agree with the slot masks (broadcast constant over ``K``). Whether the metric belongs to a particular frame
-        is checked where both meet (:py:meth:`UT3Tangent.weighted_norm`). On backend data:
-        :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_weights_consistent`.
-        """
-        if not isinstance(tangent, _UniformCoordinatesAtFrame):
-            raise TypeError('UT3FrameWeights.is_consistent_with: expected a UT3Tangent or a UT3Cotangent, got %s; '
-                            'on backend data, ufv_operations.ufv_weights_consistent(coordinates, masks, weights)'
-                            % type(tangent).__name__)
-        return ufv_operations.ufv_weights_consistent(tangent.coordinates, tangent._coordinate_masks, self.data)
-
     def reciprocal(self) -> 'UT3FrameWeights':
         """Elementwise ``1/w`` on the real slots of all four families (e.g. the inverse-singular-value /
         Grasedyck-Kramer metric); the padding stays a canonical, **finite** zero rather than becoming
@@ -2575,8 +2614,8 @@ class UT3FrameWeights(common.ExplicitEquality):
         hence a named method.
 
         The result pairs with a **minimal-rank** tangent (where the complement rank ``nU`` equals the
-        Tucker rank ``nD``, as for ``ut3svd`` output); a non-minimal tangent has ``nU < nD`` and is
-        rejected by :py:meth:`is_consistent_with` rather than silently absorbed. The Grasedyck-Kramer
+        Tucker rank ``nD``, as for ``ut3svd`` output); a non-minimal tangent has ``nU < nD``, and absorbing the
+        metric into it is refused. The Grasedyck-Kramer
         metric is ``UT3FrameWeights.from_ut3weights(UT3Weights.from_ut3svd(x)).reciprocal()``.
         """
         match_types(UT3FrameWeights.from_ut3weights, locals(), who='%s.from_ut3weights' % cls.__name__)
@@ -2699,57 +2738,6 @@ def ut3svd_orthogonal_representations(
     xs, tucker_svals, tt_svals = x.t3svd(left_boundary=left_boundary, right_boundary=right_boundary, **t3svd_kwargs)
     return (ut3_orthogonal_representations(xs, already_left_orthogonal=True, left_boundary=None, right_boundary=None),
             ut3.UT3Weights(tucker_svals, tt_svals, xs.masks))
-
-
-def _check_ufw_pair(
-        frame:   UT3Frame,          # stack_shape = C
-        weights: UT3FrameWeights,   # stack_shape = C -- a weight is FRAME-LIKE: one metric per base point
-) -> None:
-    """Check that ``weights`` is a metric on the tangent coordinates **at this frame**.
-
-    The uniform twin of the ragged tangent's weight check (made by
-    :py:meth:`~t3toolbox.tangent_vectors.T3Tangent.weighted_norm`). The stack must equal ``frame.stack_shape`` **exactly** (not
-    merely be a trailing part of it, as when pairing with coordinates alone), and the four families must
-    match the frame's coordinate holes -- ``down`` <-> ``nD``, ``up`` <-> ``nU``, ``left`` <-> ``rL``,
-    ``right`` <-> ``rR`` -- in both padded width and **rank mask**.
-
-    Two things uniform must check that ragged gets for free:
-
-    - **The exact stack.** Absorption only needs the weight's stack to be the *trailing* part of the
-      coordinate stack (:py:meth:`UT3FrameWeights.is_consistent_with`, blind to the frame). A ``K + C``
-      weight satisfies that too -- it reads as ``C_w = K + C`` -- so it would silently weight one frame's
-      ``K`` tangents with ``K`` different metrics. Only here are both objects present.
-    - **The masks.** Uniform pads every family to a common width, so a mask mismatch is invisible to the
-      shapes and would silently zero a real coordinate slot. The frame's bond masks are taken to the slots
-      (``frame_left_mask[:-1]`` / ``frame_right_mask[1:]``, as in
-      :py:func:`~t3toolbox.backend.algebra.ufv_masking.ufv_coordinate_masks`).
-
-    Structural (shapes + host-numpy masks) -> raises in both safety modes; jit-safe.
-    """
-    if weights.stack_shape != frame.stack_shape:
-        raise ValueError(
-            'Inconsistent (UT3Frame, UT3FrameWeights) pair.\n'
-            'A UT3FrameWeights is a metric at a base point, so it carries the FRAME stack C exactly (the\n'
-            'coordinates carry K + C; a K-batch of tangents at one frame shares the one metric).\n'
-            + str(weights.stack_shape) + ' = weights.stack_shape != '
-            + str(frame.stack_shape) + ' = frame.stack_shape')
-
-    frame_masks = (frame.masks.down_mask, frame.masks.up_mask,
-                   frame.masks.frame_left_mask[:-1], frame.masks.frame_right_mask[1:])
-    sizes = (frame.nD, frame.nU, frame.rL, frame.rR)
-    names = ('down', 'up', 'left', 'right')
-    for name, supercore, weight_mask, frame_mask, size in zip(
-            names, weights.supercores, weights.masks.data, frame_masks, sizes):
-        if supercore.shape[-1] != size:
-            raise ValueError(
-                'Inconsistent (UT3Frame, UT3FrameWeights) pair.\n%s_weight_supercore has padded width %d, '
-                'but the frame\'s %s coordinate hole is %d wide.'
-                % (name, supercore.shape[-1], name, size))
-        if not np.array_equal(weight_mask, frame_mask):
-            raise ValueError(
-                'Inconsistent (UT3Frame, UT3FrameWeights) pair.\nThe %s rank mask differs from the frame\'s '
-                '%s coordinate-hole mask -- absorbing it would silently zero a real coordinate slot.'
-                % (name, name))
 
 
 if common.jax_available:

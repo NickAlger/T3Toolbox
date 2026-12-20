@@ -977,7 +977,7 @@ def _check_g0_reference(
 
 
 def _check_positive_reference(
-        name:   str,              # 'g0norm_newton' / 'g0norm_cg'
+        name:   str,              # 'g0norm_newton' / 'g0norm_cg' / 'g0norm'
         value:  Optional[float],  # the explicit override, or None
 ) -> None:
     """A reference gradient norm override must be ``> 0``: the stop and the forcing term divide by it
@@ -1074,6 +1074,7 @@ def gradient_descent(
                                                            #   'accept' = take the last trial and continue
         g0_reference:             Optional[str] = None,    # ‖g_0‖ for the stop: None = the geometry's own ('zero' on
                                                            #   manifolds); 'zero' | 'warm_start'
+        g0norm:                   Optional[float] = None,  # explicit ‖g_0‖ for the stop (wins; > 0)
 ) -> Tuple[
     Tuple[
         Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n_opt[i], N[i])')],
@@ -1097,16 +1098,17 @@ def gradient_descent(
 
     ``g0_reference``: the reference ``‖g_0‖`` of the relative stop, resolved exactly as in
     :py:func:`newton_cg` -- by default the gradient norm at the zero tensor of ``x0``'s ranks on a manifold
-    geometry, the warm-start ``‖g(x0)‖`` on a corewise one."""
+    geometry, the warm-start ``‖g(x0)‖`` on a corewise one. ``g0norm``, a number, is the reference itself, as
+    ``g0norm_newton`` is :py:func:`newton_cg`'s: given, it wins and nothing is resolved."""
     _require_unstacked(geom, x0, 'gradient_descent')
     olsf = str(on_line_search_failure).lower()
     if olsf not in ('stop', 'accept'):
         raise ValueError("on_line_search_failure must be 'stop' or 'accept'; got %r" % (on_line_search_failure,))
     ref_selector = _check_g0_reference(g0_reference, 'gradient_descent')
+    _check_positive_reference('g0norm', g0norm)
     x = x0
     losses = []
     any_ls_failed = False
-    g0norm = None
     f = None            # D9: the point-route objective of exactly the current x (the start's, then the accepted trial's)
     for it in range(n_iter):
         lm = local_model(geom, oracle, batch, x, regularizer)
@@ -1117,7 +1119,7 @@ def gradient_descent(
         gg = float(geom.inner(g, g))                        # ‖g‖²
         if g0norm is None:                                  # iteration 0: resolve the reference (once)
             ref, zero_ref = _resolve_g0_reference(geom, oracle, batch, lm.frame, ref_selector, True,
-                                                  'gradient_descent', "g0_reference='warm_start'")
+                                                  'gradient_descent', "g0_reference='warm_start' or g0norm")
             g0norm = zero_ref if ref == 'zero' else (gg ** 0.5 if gg > 0 else 1.0)
         if gg ** 0.5 <= gtol_rel * g0norm:                  # converged
             break

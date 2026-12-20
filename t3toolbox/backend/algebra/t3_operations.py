@@ -5,7 +5,7 @@
 """Structural operations on ragged t3 data.
 
 Squash tails, segment/concatenate, stack/unstack, core-shape utilities, and the weighted-layer core ops
-(``t3_absorb_weights`` / ``t3_{concatenate,kronecker}_weights`` / ``t3_weights_consistent``).
+(``t3_absorb_weights`` / ``t3_{concatenate,kronecker}_weights``).
 """
 from typing import Annotated, Any, List, Literal, Optional, Sequence, Tuple, Union
 import math
@@ -29,7 +29,6 @@ __all__ = [
     't3_core_shapes',
     't3_sum',
     't3_absorb_weights',
-    't3_weights_consistent',
     't3_concatenate_weights',
     't3_kronecker_weights',
 ]
@@ -415,27 +414,6 @@ def t3_absorb_weights(
         tt_cores.append(Gk)
 
     return tucker_cores, tuple(tt_cores)
-
-
-def t3_weights_consistent(
-        x0: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
-        ],
-        weights: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='tucker_weights', len='d', elm_shape='S+(n[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='tt_weights',     len='d+1', elm_shape='S+(r[i],)')],
-        ],  # S is C or ()
-) -> bool:  # whether the weights fit x0
-    """True iff the weights fit the T3 ``x0`` as :py:func:`t3_absorb_weights` takes them: their lengths ``d`` and
-    ``d+1``, their widths the T3's ranks, and their stack the T3's or none. A predicate: it does not raise on any
-    such misfit.
-    """
-    try:
-        s = match_types(t3_weights_consistent, locals())
-    except (TypeError, ValueError):
-        return False
-    return s['S'] in ((), s['C'])
 
 
 def t3_concatenate_weights(

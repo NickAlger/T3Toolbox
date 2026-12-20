@@ -133,6 +133,27 @@ class TestTwinsAreTheirBackendCalls(unittest.TestCase):
         UFb, umvb = uniform_padded_frames.utv_align_padded_frame(UF.data, uv.coordinates, split, update=('D', 'L'))
         self.assertTrue(equal_trees(UF1.data, UFb) and np.array_equal(umv, umvb))
 
+    def test_at_padded_frame(self):
+        """A base point at a padded frame of its own: at the hint-free frame it is ``padded``'s result; at an aligned
+        frame it is the same point; a frame with a store narrower than its own is refused."""
+        x_old, hint, ux_old, uhint = points()
+        np.random.seed(5)
+        narrow = t3.TuckerTensorTrain.randn(SHAPE, (1, 1, 1), (1, 1, 1, 1))
+        old, uold = bvf.t3_orthogonal_representations(x_old), ubv.ut3_orthogonal_representations(ux_old)
+        P = bvf.T3BasePoint.padded(x_old, *TARGET)
+        self.assertTrue(equal_trees(old.at_padded_frame(P.frame).centers, P.centers))
+        UP, _ = ubv.UT3BasePoint.padded(ux_old, *TARGET)
+        self.assertTrue(uold.at_padded_frame(UP.frame).allclose(UP))
+        F, _ = bvf.fv_aligned_padded_frame(old.frame, *TARGET, hint, t3m.MANIFOLD.project_ambient, max_passes=3)
+        self.assertTrue(old.at_padded_frame(F).to_t3().allclose(x_old))
+        UF, _ = ubv.ufv_aligned_padded_frame(uold.frame, *TARGET, uhint, t3m.MANIFOLD.project_ambient,
+                                             ufv_masking.ufv_frame_widths(ux_old.N, 4, 3), max_passes=3)
+        self.assertTrue(uold.at_padded_frame(UF).to_ut3().allclose(ux_old))
+        with self.assertRaisesRegex(ValueError, 'old_centers'):
+            old.at_padded_frame(bvf.t3_orthogonal_representations(narrow).frame)
+        with self.assertRaisesRegex(ValueError, 'old_masks'):
+            uold.at_padded_frame(ubv.ut3_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(narrow)).frame)
+
     def test_oversampled_ranks(self):
         x_old, _, ux_old, _ = points()
         self.assertEqual(x_old.oversampled_ranks(2, sharing=(0, 1, 0)),

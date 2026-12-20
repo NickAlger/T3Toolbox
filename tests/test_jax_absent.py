@@ -229,7 +229,6 @@ with warnings.catch_warnings():
         assert not np.isfinite(jets.apply_dual_jet_to_jet((2,), np.ones((3, 7)), zero[:, 0], None)[1]).any()
     x = t3.TuckerTensorTrain.randn(shape, (2, 2, 2), (1, 2, 2, 1))
     ux = ut3.UniformTuckerTensorTrain.from_t3(x)
-    prep.check_mode_scales(scales, shape)
     on_numpy(prep.t3_unscale_modes(x.data, scales))
     on_numpy(prep.ut3_unscale_modes(ux.data, packing.pack_vectors(scales, N=ux.N))[:2])
     assert isinstance(x.unscale_modes(scales).tucker_cores[0], np.ndarray)

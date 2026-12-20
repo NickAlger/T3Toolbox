@@ -49,26 +49,25 @@ These are two separate questions:
 
 A metric is one per base point, shared by the `K` tangent vectors there. The leading `'...'` broadcasts
 `C` over `K + C` because `C` is innermost ([`../batching_and_stacking.md`](../batching_and_stacking.md)).
-So `fv_weights_consistent` accepts a `C`-stacked weight with a `K + C` stack of coordinates; the
+So `fv_absorb_weights` accepts a `C`-stacked weight with a `K + C` stack of coordinates; the
 canonical Grasedyck–Kramer weight `T3FrameWeights.from_t3weights(T3Weights.from_t3svd(x))` is
 `C`-stacked. Reading the weight as carrying `K + C` has caused a real bug.
 
 ### Two checks, for two pairings
 
-- **`fv_weights_consistent(coordinates, weights)`: the trailing rule, blind to the frame.** The
-  weight's stack is the trailing part of the coordinates' stack, the same rule a `T3Tangent` applies to
+- **`fv_absorb_weights(coordinates, weights)`: the trailing rule, blind to the frame.** Its parse reads
+  the weight's stack as the trailing part of the coordinates' stack, the same rule a `T3Tangent` applies to
   its frame and its coordinates, with the weight in the frame's place. It is blind to the frame because the
-  coordinates are, and because the standalone `fv_absorb_weights(coordinates, weights)` has no frame to
-  consult.
-- **`_check_fw_pair(frame, weights)` (private, in `tangent_vectors`): the exact stack, where the
-  frame is present.** A `K + C` weight
+  coordinates are, and it has no frame to consult.
+- **The tangent's weighted members: the exact stack, where the frame is present.** A `K + C` weight
   passes the trailing rule (it reads as `K + C` base points with one tangent each, a coherent object but
-  not this frame's metric), so only here is there enough information to reject it.
-  `T3Tangent.weighted_norm`, `weighted_inner` and `absorb_weights` call it.
+  not this frame's metric), so only where the frame is present is there enough information to refuse it.
+  The parse of `T3Tangent.weighted_norm`, `weighted_inner` and `absorb_weights` (and their uniform twins)
+  reads the weight's stack as the frame's `C`.
 
-Checking the weight against the frame inside the backend predicate was considered and not taken: it
-would add a second pairing pattern where the library has one, and tie the predicate to a frame the
-standalone absorb does not have.
+Checking the weight against the frame inside the backend absorption was considered and not taken: it
+would add a second pairing pattern where the library has one, and tie the absorption to a frame it does
+not have.
 
 ## The uniform weights
 
@@ -158,7 +157,8 @@ the shape when it traces (`NonConcreteBooleanIndexError` comes only from a trace
 In ragged, a weight whose ranks do not match the object fails loudly, as an einsum shape error. Uniform
 pads both to a common width, so a mismatched mask passes the shapes and corrupts silently: a weight whose
 mask calls slot `i` padding has a canonical zero there, so absorbing it zeroes a real slot. So
-`ut3_weights_consistent` and `ufv_weights_consistent` check the masks, and the frontend enforces them.
+`ut3_absorb_weights` and `ufv_absorb_weights` compare the masks and refuse a misfit; `ufv_absorb_weights`
+takes the masks the coordinates are read through for that comparison.
 Uniform coordinate add and subtract carry the same precondition
 ([`../uniform_masks_vs_ranks.md`](../uniform_masks_vs_ranks.md)).
 

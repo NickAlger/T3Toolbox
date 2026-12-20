@@ -21,7 +21,12 @@ w = t3t.T3Weights(
     tucker_weights=tuple(np.random.rand(n) + 0.5 for n in x.tucker_ranks),
     tt_weights=tuple(np.random.rand(r) + 0.5 for r in x.tt_ranks),
 )
-print(w.tucker_ranks, w.tt_ranks, w.is_consistent_with(x))
+print(w.tucker_ranks, w.tt_ranks)
+
+try:
+    t3t.t3_absorb_weights(y, w)  # w has x's ranks, not y's
+except ValueError as e:
+    print('ValueError:', str(e).splitlines()[0])
 
 xw = t3t.t3_absorb_weights(x, w)
 print(xw.tucker_ranks, xw.tt_ranks)

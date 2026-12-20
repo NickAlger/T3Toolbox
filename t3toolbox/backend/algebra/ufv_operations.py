@@ -56,7 +56,6 @@ __all__ = [
     'ufv_lift_factors',
     'ufv_tied_lift_factors',
     'ufv_absorb_weights',
-    'ufv_weights_consistent',
     'ufv_weights_from_ut3_weights',
     'ufv_reciprocal_weights',
     'ufv_sqrt_weights',
@@ -1103,6 +1102,12 @@ def ufv_absorb_weights(
             Annotated[NDArray, Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
             Annotated[NDArray, Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
         ],
+        masks: Tuple[
+            Annotated[NDArray, Spec(name='down',  tags='HOST bool', len='d', elm_shape='K+C+(nD[i],)')],
+            Annotated[NDArray, Spec(name='up',    tags='HOST bool', len='d', elm_shape='K+C+(nU[i],)')],
+            Annotated[NDArray, Spec(name='left',  tags='HOST bool', len='d', elm_shape='K+C+(rL[i],)')],
+            Annotated[NDArray, Spec(name='right', tags='HOST bool', len='d', elm_shape='K+C+(rR[i+1],)')],
+        ],  # of the legs of the coordinates
         weights: Tuple[
             Annotated[NDArray, Spec(name='down_weight_supercore',  len='d', elm_shape='C+(nD[i],)')],
             Annotated[NDArray, Spec(name='up_weight_supercore',    len='d', elm_shape='C+(nU[i],)')],
@@ -1137,11 +1142,18 @@ def ufv_absorb_weights(
     each edge axis, not a reduction, so garbage never mixes into a real slot (garbage-transparent). The
     reduction that follows (``ufv_weighted_norm``/``_inner``) masks its own input.
 
-    **Precondition (structural, NOT enforced here):** the weight's masks, broadcast over ``K``, must equal
-    the masks the coordinates are read through -- ``ufv_weights_consistent``. Uniform padding hides a mismatch
-    that ragged would raise as a shape error; the frontend enforces it.
+    **The weight's masks, the same for every tangent in ``K``, equal ``masks``**, those the coordinates are read
+    through, and a misfit raises ``ValueError``. Ragged sees a rank mismatch in the shapes, but uniform pads both to
+    the common widths, so only the masks show it: a weight whose mask calls slot ``i`` padding carries a canonical
+    zero there, and absorbing it would zero a real coordinate slot.
     """
-    match_types(ufv_absorb_weights, locals())
+    s = match_types(ufv_absorb_weights, locals())
+    every_tangent = (1,) * len(s['K'])     # the weight's masks, against every tangent in K
+    for name, w_mask, mask in zip(('down', 'up', 'left', 'right'), weights[4], masks):
+        w_mask = np.reshape(w_mask, w_mask.shape[:1] + every_tangent + w_mask.shape[1:])
+        if w_mask.shape[-1] != mask.shape[-1] or not np.all(w_mask == mask):      # a padded width, or a slot
+            raise ValueError('ufv_absorb_weights: weights.masks.%s_mask differs from masks.%s, the masks the '
+                             'coordinates are read through' % (name, name))
     xnp, _, _ = get_backend(True, tree_contains_jax((tuple(coordinates), weights[:4])))
     tucker_coordinates, tt_coordinates = coordinates
     down, up, left, right, _ = weights
@@ -1149,79 +1161,6 @@ def ufv_absorb_weights(
     weighted_tucker = xnp.einsum('d...i,d...io->d...io', up, tucker_coordinates)
     weighted_tt = xnp.einsum('d...aib,d...a,d...i,d...b->d...aib', tt_coordinates, left, down, right)
     return weighted_tucker, weighted_tt
-
-
-def ufv_weights_consistent(
-        coordinates: Tuple[
-            Annotated[NDArray, Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
-            Annotated[NDArray, Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
-        ],
-        masks: Tuple[
-            Annotated[NDArray, Spec(name='down',  tags='HOST bool', len='d', elm_shape='K+C+(nD[i],)')],
-            Annotated[NDArray, Spec(name='up',    tags='HOST bool', len='d', elm_shape='K+C+(nU[i],)')],
-            Annotated[NDArray, Spec(name='left',  tags='HOST bool', len='d', elm_shape='K+C+(rL[i],)')],
-            Annotated[NDArray, Spec(name='right', tags='HOST bool', len='d', elm_shape='K+C+(rR[i+1],)')],
-        ],  # of the legs of the coordinates
-        weights: Tuple[
-            Annotated[NDArray, Spec(name='down_weight_supercore',  len='d', elm_shape='C+(nD[i],)')],
-            Annotated[NDArray, Spec(name='up_weight_supercore',    len='d', elm_shape='C+(nU[i],)')],
-            Annotated[NDArray, Spec(name='left_weight_supercore',  len='d', elm_shape='C+(rL[i],)')],
-            Annotated[NDArray, Spec(name='right_weight_supercore', len='d', elm_shape='C+(rR[i+1],)')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='down_mask',  tags='HOST bool', len='d', elm_shape='C+(nD[i],)')],
-                    Annotated[NDArray, Spec(name='up_mask',    tags='HOST bool', len='d', elm_shape='C+(nU[i],)')],
-                    Annotated[NDArray, Spec(name='left_mask',  tags='HOST bool', len='d', elm_shape='C+(rL[i],)')],
-                    Annotated[NDArray, Spec(name='right_mask', tags='HOST bool', len='d', elm_shape='C+(rR[i+1],)')],
-                ],
-                Spec(name='masks')
-            ],
-        ],
-) -> bool:  # whether the weights can be absorbed into the coordinates
-    """True iff the four weight families fit ``coordinates`` (non-raising): padded widths match, the weight
-    stack is the **trailing part** of the coordinate stack, and the weight's masks -- broadcast constant
-    over the excess ``K`` -- equal ``masks``, those the coordinates are read through.
-
-    Two checks ragged does not need, both because uniform pads:
-
-    - **The trailing-stack rule** is ragged's too (a weight is frame-like: it carries ``C``, the coordinates
-      carry ``K + C``; ``fv_weights_consistent``), but here it must be spelled out against padded shapes.
-    - **Mask equality** is uniform-only. Ragged catches a rank mismatch as an einsum shape error; uniform
-      pads both to the common ``(nD, nU, rL, rR)``, so a mismatch is invisible to the shapes and would
-      silently corrupt -- a weight whose mask calls slot ``i`` padding carries a canonical zero there, so
-      absorbing it **zeroes a real coordinate slot**. The coordinate masks are constant along ``K``.
-    """
-    require_concrete_masks(*masks, *weights[-1])  # a traced mask is a mistake of the caller, not a misfit
-    try:
-        match_types(ufv_weights_consistent, locals())
-    except (TypeError, ValueError):
-        return False
-    tucker_coordinates, tt_coordinates = coordinates
-    coordinate_masks = masks
-    down, up, left, right, weight_masks = weights
-
-    d = tucker_coordinates.shape[0]
-    var_stack = tucker_coordinates.shape[1:-2]
-    weight_stack = down.shape[1:-1]
-    n_K = len(var_stack) - len(weight_stack)
-    if n_K < 0 or var_stack[n_K:] != weight_stack:   # C must be the trailing part of K + C
-        return False
-
-    nU = tucker_coordinates.shape[-2]
-    rL, nD, rR = tt_coordinates.shape[-3], tt_coordinates.shape[-2], tt_coordinates.shape[-1]
-    for arr, size in ((down, nD), (up, nU), (left, rL), (right, rR)):
-        if tuple(arr.shape) != (d,) + weight_stack + (size,):
-            return False
-
-    # np (host): masks are static structure. Reshape each C-mask to insert n_K size-1 axes after the
-    # leading mode axis, broadcast up to K+C, and compare.
-    for a, b in zip(weight_masks, coordinate_masks):
-        if tuple(a.shape) != tuple(b.shape[:1]) + weight_stack + tuple(b.shape[-1:]):
-            return False
-        a_bcast = np.broadcast_to(a.reshape(a.shape[:1] + (1,) * n_K + a.shape[1:]), b.shape)
-        if not np.array_equal(a_bcast, b):
-            return False
-    return True
 
 
 def ufv_weights_from_ut3_weights(
@@ -1260,7 +1199,7 @@ def ufv_weights_from_ut3_weights(
 
     The result pairs with a **minimal-rank** tangent (where the complement rank ``nU`` equals the Tucker
     rank ``nD``, as for ``ut3svd`` output). A non-minimal tangent has ``nU < nD`` and would mismatch the
-    ``up`` family at use -- caught by ``ufv_weights_consistent`` rather than silently absorbed.
+    ``up`` family at use, which :py:func:`ufv_absorb_weights` refuses.
     """
     match_types(ufv_weights_from_ut3_weights, locals())
     tucker_weight_supercore, tt_weight_supercore, (tucker_mask, tt_mask) = weights

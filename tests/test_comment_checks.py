@@ -519,16 +519,12 @@ class TestCallsOnAnnotations(unittest.TestCase):
            for function in ('allclose', '__add__', '__sub__', 'inner')},
         't3toolbox.uniform_tucker_tensor_train:UT3Weights.from_ut3svd kwargs: may be an array, and has no pattern':
             'passed on to UniformTuckerTensorTrain.t3svd, which parses them',
-        't3toolbox.backend.algebra.ut3_operations:ut3_weights_consistent: the call is not the first statement':
-            'a predicate: the call is inside a try, and a refusal is its answer, False; a traced mask is refused before it',
         **{'t3toolbox.backend.algebra.%s like: may be an array, and has no pattern' % function:
             'any array: only its dtype is read, and whether it is a jax array'
            for function in ('ut3_masking:ut3_boundary_vector', 'ut3_linalg:ut3_zipper_boundary')},
         **{'t3toolbox.backend.algebra.ut3_orthogonalization:%s_supercores %s_mask: may be an array, and has no pattern'
            % (function, mask): 'unparsed, with the reason in TestCallAgainstComment.UNPARSED'
            for function in ('down_orthogonalize_tucker', 'up_orthogonalize_tt') for mask in ('row', 'col', 'out')},
-        't3toolbox.backend.algebra.t3_operations:t3_weights_consistent: the call is not the first statement':
-            'a predicate: the call is inside a try, and a refusal is its answer, False',
         **{'t3toolbox.backend.algebra.tt_orthogonalization:tt_%s_orthogonalize pad_masks: may be an array, and has '
            'no pattern' % side: "the masks of the sweep's steps, made by "
            'ut3_orthogonalization._tt_left_sweep_pad_masks; their widths have no letters in the signature'
@@ -546,8 +542,6 @@ class TestCallsOnAnnotations(unittest.TestCase):
            for module in ('optimizers', 'backend.optimization.geometry') for argument in ('oracle', 'batch')},
         't3toolbox.backend.optimization.uniform_fitting:uniform_minimal x0: may be an array, and has no pattern':
             'a UniformTuckerTensorTrain, read through its attributes: the backend does not import the frontend\'s class',
-        't3toolbox.backend.algebra.fv_operations:fv_weights_consistent: the call is not the first statement':
-            'a predicate: the call is inside a try, and a refusal is its answer, False',
         't3toolbox.backend.algebra.fv_operations:fv_centers_consistency_residual: the call is not the first statement':
             'centers = (Vc, None) is refused first, by a message that says Hc is required',
         **{'t3toolbox.backend.algebra.%s curvature_damping: may be an array, and has no pattern' % function:
@@ -555,8 +549,6 @@ class TestCallsOnAnnotations(unittest.TestCase):
             'a shorter shape'
            for function in ('fv_operations:fv_lift_factors', 'sharing:fv_tied_lift_factors',
                             'ufv_operations:ufv_lift_factors', 'ufv_operations:ufv_tied_lift_factors')},
-        't3toolbox.backend.algebra.ufv_operations:ufv_weights_consistent: the call is not the first statement':
-            'a predicate: the call is inside a try, and a refusal is its answer, False; a traced mask is refused before it',
         't3toolbox.backend.algebra.ufv_operations:ufv_centers_consistency_residual: the call is not the first statement':
             'centers = (Vc, None) is refused first, by a message that says Hc is required',
         't3toolbox.backend.algebra.fv_conversions:t3_orthogonal_representations uniform_masks: may be an array, and '

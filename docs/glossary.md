@@ -106,7 +106,7 @@ different pages are collected at the end, in [Symbols](#symbols).
   [What minimal ranks means](t3svd_minimal_ranks.md#what-minimal-ranks-means)
 - **mode** (also: index, physical index, leg; `d` = number of modes, the tensor's order). One index of the represented
   tensor. "Order" also means derivative order; see **jet**. [Notation](entries_apply_probe.md#notation)
-- **mode coordinates** (`probe_rescale_modes`, `apply_rescale_modes`, `unscale_modes`, `check_mode_scales`). The entries
+- **mode coordinates** (`probe_rescale_modes`, `apply_rescale_modes`, `unscale_modes`). The entries
   of a mode's input vector: coordinate `j` of mode `i`. Rescaling them changes the unknowns of a fit, and
   `unscale_modes` turns the fitted tensor back. Not the **coordinates** of a tangent.
 - **mode size** (`Ni`; `shape`). The length of mode `i` of the represented tensor, `shape = (N0, …, N(d-1))`. On the

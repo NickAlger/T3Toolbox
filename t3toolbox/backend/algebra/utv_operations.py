@@ -1193,8 +1193,8 @@ def ufv_weighted_norm(
     absorbing weights **breaks the gauge**, so the HS reading does not survive the weighting.
 
     Weighting does not mask; the reduction does (``utv_corewise_inner`` masks its own input), so garbage
-    padding is zeroed where the sum happens. **Precondition:** the weight's masks (broadcast over ``K``)
-    must equal ``masks`` -- ``ufv_weights_consistent``; the frontend enforces it.
+    padding is zeroed where the sum happens. The weight's masks equal ``masks`` (a ``ValueError`` otherwise, from
+    :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_absorb_weights`).
 
     **Named for its operand, placed for its imports.** The prefix is ``ufv_`` because the operands are
     coordinates + weights with no frame (the ``fv`` family), matching the ragged twin ``fv_weighted_norm``
@@ -1206,7 +1206,7 @@ def ufv_weighted_norm(
     ``corewise`` module.)
     """
     match_types(ufv_weighted_norm, locals())
-    weighted = ufv_operations.ufv_absorb_weights(coordinates, weights)
+    weighted = ufv_operations.ufv_absorb_weights(coordinates, masks, weights)
     xnp, _, _ = get_backend(True, tree_contains_jax(weighted))
     return xnp.sqrt(xnp.abs(utv_corewise_inner(weighted, weighted, shape, masks, n_stack)))
 
@@ -1246,10 +1246,10 @@ def ufv_weighted_inner(
 ) -> Annotated[NDArray, Spec(shape='stack')]:  # the leading n_stack axes of K+C
     """Weighted coordinate inner product ``<absorb(W, A), absorb(W, B)>`` w.r.t. **one** metric -- absorb
     into both tangents' coordinates and dot. Uniform twin of ``fv_weighted_inner``. The caller checks
-    same-frame; the frontend also checks the metric against the frame."""
+    same-frame."""
     match_types(ufv_weighted_inner, locals())
-    weighted_a = ufv_operations.ufv_absorb_weights(coordinates_a, weights)
-    weighted_b = ufv_operations.ufv_absorb_weights(coordinates_b, weights)
+    weighted_a = ufv_operations.ufv_absorb_weights(coordinates_a, masks, weights)
+    weighted_b = ufv_operations.ufv_absorb_weights(coordinates_b, masks, weights)
     return utv_corewise_inner(weighted_a, weighted_b, shape, masks, n_stack)
 
 

@@ -20,7 +20,10 @@ wy = (tuple(np.random.rand(n) + 0.5 for n in (2, 3, 2)), tuple(np.random.rand(r)
 XW = t3_to_dense(t3_operations.t3_absorb_weights(x, w))
 YW = t3_to_dense(t3_operations.t3_absorb_weights(y, wy))
 
-print(t3_operations.t3_weights_consistent(x, w), t3_operations.t3_weights_consistent(y, w))
+try:
+    t3_operations.t3_absorb_weights(y, w)  # w has x's ranks, not y's
+except ValueError as e:
+    print('ValueError:', str(e).splitlines()[0])
 print(np.isclose(t3_linalg.t3_weighted_norm(x, w), np.linalg.norm(XW), atol=0))
 print(np.isclose(t3_linalg.t3_weighted_inner(x, w, y, wy), np.sum(XW * YW), atol=0))
 
@@ -40,6 +43,5 @@ u = tv_operations.tv_orthogonal_gauge_projection(frame, fv_operations.fv_coordin
 v = tv_operations.tv_orthogonal_gauge_projection(frame, fv_operations.fv_coordinates_randn(shapes))
 
 uw, vw = fv_operations.fv_absorb_weights(u, fw), fv_operations.fv_absorb_weights(v, fw)
-print(fv_operations.fv_weights_consistent(u, fw))
 print(np.isclose(fv_operations.fv_weighted_norm(u, fw, 0), cw.corewise_norm(uw), atol=0))  # 0: no stack axes
 print(np.isclose(fv_operations.fv_weighted_inner(u, v, fw, 0), cw.corewise_dot(uw, vw), atol=0))

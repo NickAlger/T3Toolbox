@@ -46,9 +46,8 @@ import from ``t3toolbox.backend``:
     :py:func:`entries_data_block_norms`, :py:func:`equalizing_weight`, :py:func:`probe_rescale_direction`,
     :py:func:`apply_rescale_direction` and :py:func:`t3_unscale_modes`
     (:py:mod:`t3toolbox.backend.sampling.data_preparation`), and this module's own :py:func:`probe_rescale_modes` and
-    :py:func:`apply_rescale_modes`, which check the form of the scales (one per mode coordinate) and then call the
-    backend function of the same name, which does not; a tensor fitted in rescaled mode coordinates also has the
-    method ``x.unscale_modes(scales)``, which makes the same check;
+    :py:func:`apply_rescale_modes` over the backend functions of the same name; a tensor fitted in rescaled mode
+    coordinates also has the method ``x.unscale_modes(scales)``;
   * the kind is in each name; the functions take the ragged form, and refuse a ``PackedVectors``, naming its
     ``.unpack()``: prepare the data ragged, then pack the batch once;
   * the data metric: :py:func:`probe_data_metric`, :py:func:`apply_data_metric`, :py:func:`entries_data_metric`,
@@ -503,13 +502,11 @@ def probe_rescale_modes(
     ``scales[i]``. This changes the unknowns: after the fit, ``x.unscale_modes(scales)`` gives the fitted tensor
     in the original mode coordinates.
 
-    **What this function adds is the check of the scales' widths**, which the backend function does not make: its
-    signature states one vector of ``N_i`` scales per mode, ``N_i`` the mode size of the sample (the last axis of each
-    ``ww[i]``) and of ``y``, and the parse of the call checks it, the sample read first. Scales that are not a tuple or
-    a list raise a ``TypeError``; scales of a wrong count, of a wrong length for a mode (a length of 1 included) or
-    that are not vectors raise a ``ValueError``, where the backend function would broadcast. The checks are
-    structural, so they are made always: in safe and in unsafe mode, and under ``jax.jit`` (shapes are static). No
-    value is checked: a zero scale passes.
+    The signature states one vector of ``N_i`` scales per mode, ``N_i`` the mode size of the sample (the last axis of
+    each ``ww[i]``) and of ``y``, and the parse of the call checks it, the sample read first. Scales that are not a
+    tuple or a list raise a ``TypeError``; scales of a wrong count, of a wrong length for a mode (a length of 1
+    included) or that are not vectors raise a ``ValueError``. The checks are structural, so they are made always: in
+    safe and in unsafe mode, and under ``jax.jit`` (shapes are static). No value is checked: a zero scale passes.
 
     Parameters
     ----------
@@ -557,7 +554,7 @@ def probe_rescale_modes(
     >>> print(bool(np.allclose(ww_rescaled[1], ww[1] * scales[1])), bool(np.allclose(y_rescaled[1], y[1] / scales[1])))
     True True
 
-    One number per mode is not the form, and is refused here (the backend function would broadcast it):
+    One number per mode is not the form, and is refused:
 
     >>> fitting.probe_rescale_modes((), ww, y, [np.ones(1)] * 3)   # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
@@ -582,8 +579,8 @@ def apply_rescale_modes(
 
     The frontend's function over :py:func:`t3toolbox.backend.sampling.data_preparation.apply_rescale_modes`, with the
     same arguments and the same result: the inputs as in :py:func:`probe_rescale_modes`, the data returned as
-    given (an apply output is a number per sample, which the change of mode coordinates does not change). What it adds is
-    :py:func:`probe_rescale_modes`' check of ``scales``, made in the same way and order.
+    given (an apply output is a number per sample, which the change of mode coordinates does not change). ``scales`` is
+    checked as in :py:func:`probe_rescale_modes`.
 
     Parameters
     ----------
@@ -631,7 +628,7 @@ def apply_rescale_modes(
     >>> print(bool(np.allclose(ww_rescaled[1], ww[1] * scales[1])), y_rescaled is y)
     True True
 
-    One number per mode is not the form, and is refused here (the backend function would broadcast it):
+    One number per mode is not the form, and is refused:
 
     >>> fitting.apply_rescale_modes((), ww, y, [np.ones(1)] * 3)   # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):

@@ -100,21 +100,21 @@ class TestT3Weights(unittest.TestCase):
                     x = t3.TuckerTensorTrain.randn(*struct, stack_shape=ss)
                     W = t3.T3Weights.from_t3svd(x)
                     self.assertEqual((W.tucker_ranks, W.tt_ranks), x.ranks)
-                    self.assertTrue(W.is_consistent_with(x))
                     for w in W.tucker_weights + W.tt_weights:
                         self.assertTrue(np.all(w >= -1e-12))                  # singular values are >= 0
 
-    def test_is_consistent_with(self):
-        """is_consistent_with: True for a matching weight; False for wrong rank / length / stack_shape."""
+    def test_absorb_refuses_weights_that_do_not_fit(self):
+        """A weight of a wrong rank or stack is refused by the absorption, naming the weights."""
         rng = np.random.default_rng(2)
         x = t3.TuckerTensorTrain.randn((6, 7, 8), (2, 2, 2), (1, 2, 2, 1), stack_shape=(3,))
-        self.assertTrue(rand_weights(x, rng).is_consistent_with(x))
+        t3.t3_absorb_weights(x, rand_weights(x, rng))
         bad_rank = t3.T3Weights(tuple(rng.standard_normal((3,) + (n,)) for n in (2, 2, 2)),
                                 tuple(rng.standard_normal((3,) + (r,)) for r in (1, 2, 3, 1)))  # tt bond 3 != 2
-        self.assertFalse(bad_rank.is_consistent_with(x))
         bad_stack = t3.T3Weights(tuple(rng.standard_normal((5,) + (n,)) for n in (2, 2, 2)),
                                  tuple(rng.standard_normal((5,) + (r,)) for r in (1, 2, 2, 1)))  # stack 5 != 3
-        self.assertFalse(bad_stack.is_consistent_with(x))
+        for bad in (bad_rank, bad_stack):
+            with self.assertRaisesRegex(ValueError, 'weights'):
+                t3.t3_absorb_weights(x, bad)
 
     def test_validate_raises(self):
         """Structural inconsistency raises (wrong tt length; ragged stack_shape)."""
@@ -243,7 +243,6 @@ class TestT3FrameWeights(unittest.TestCase):
                 with self.subTest(struct=struct, C=C, K=K):
                     v = make_tangent(struct, C, K)
                     W = rand_frame_weights(v, rng)
-                    self.assertTrue(W.is_consistent_with(v))
                     ref = np.sqrt(np.asarray(hand_frame_metric_sq(v, W)))
                     self.assertLess(np.abs(np.asarray(v.weighted_norm(W)) - ref).max(), 1e-10 * (ref.max() + 1))
                     ones = bvf.T3FrameWeights(*[tuple(np.ones_like(w) for w in fam) for fam in W.data])
@@ -273,14 +272,15 @@ class TestT3FrameWeights(unittest.TestCase):
         back = fv.fv_absorb_weights(wvar, W.reciprocal().data)
         self.assertLess(cw.corewise_norm(cw.corewise_sub(back, v.coordinates)), 1e-9)
 
-    def test_consistent_and_validate(self):
-        """is_consistent_with rejects a wrong rank; validate rejects a wrong family length / ragged stack."""
+    def test_absorb_and_validate_refuse(self):
+        """absorb_weights refuses a wrong rank; validate refuses a wrong family length / ragged stack."""
         rng = np.random.default_rng(3)
         v = make_tangent(STRUCTURES[0], (), ())
         W = rand_frame_weights(v, rng)
         bad = bvf.T3FrameWeights(W.down_weights, W.up_weights, W.left_weights,
                                  tuple(np.ones(r + 1) for r in W.right_ranks))   # perturb right ranks
-        self.assertFalse(bad.is_consistent_with(v))
+        with self.assertRaisesRegex(ValueError, 'weights'):
+            v.absorb_weights(bad)
         with self.assertRaises(ValueError):
             bvf.T3FrameWeights((np.ones(2),), (np.ones(2),), (np.ones(1),), (np.ones(2), np.ones(1)))  # ragged lengths
 
@@ -298,7 +298,6 @@ class TestT3FrameWeights(unittest.TestCase):
 
         W = rand_frame_weights(v, rng)                    # stack C -- frame-like
         self.assertEqual(W.stack_shape, C)
-        self.assertTrue(W.is_consistent_with(v))          # C is the trailing part of K + C
 
         # Tiling the metric over K must change nothing: the leading '...' broadcast IS the tiling.
         # (Reference via the backend, which is blind to the frame -- the frontend now rejects a K+C weight.)
@@ -317,26 +316,23 @@ class TestT3FrameWeights(unittest.TestCase):
         self.assertEqual(np.asarray(t3m.MANIFOLD.randn(frame, tangent_stack_shape=K, entrywise=True).weighted_norm(gk)).shape, K + C)
 
     def test_tangent_rejects_non_frame_stack(self):
-        """check_fw_pair rejects a weight whose stack is not the frame's C: a K+C weight would silently
-        weight the K tangents at ONE frame with K DIFFERENT metrics. The backend predicate is blind to the
-        frame and still accepts it (it reads as C_w = K+C -- that many base points, one tangent each), so a
-        raw absorption is legitimate; only the tangent has enough information to reject. Two levels, both
-        deliberate."""
+        """The tangent's methods refuse a weight whose stack is not the frame's C: a K+C weight would silently
+        weight the K tangents at ONE frame with K DIFFERENT metrics. The backend absorption is blind to the
+        frame and accepts it (it reads as C_w = K+C -- that many base points, one tangent each); only the
+        tangent has enough information to refuse."""
         rng = np.random.default_rng(12)
         C, K = (3,), (5,)
         v = make_tangent(STRUCTURES[0], C, K)
 
         W_bad = rand_frame_weights(v, rng, stack_shape=K + C)   # NOT frame-like
-        self.assertTrue(W_bad.is_consistent_with(v))            # blind predicate: a legitimate absorption
         for name, op in (('weighted_norm',  lambda: v.weighted_norm(W_bad)),
                          ('weighted_inner', lambda: v.weighted_inner(v, W_bad)),
                          ('absorb_weights', lambda: v.absorb_weights(W_bad))):
             with self.subTest(op=name), self.assertRaises(ValueError):
                 op()
 
-        # A stack that is not even a trailing part of the coordinate stack fails BOTH levels.
+        # A stack that is not even a trailing part of the coordinate stack.
         W_worse = rand_frame_weights(v, rng, stack_shape=K)      # (5,) is not a suffix of (5, 3)
-        self.assertFalse(W_worse.is_consistent_with(v))
         with self.assertRaises(ValueError):
             v.weighted_norm(W_worse)
 
@@ -380,7 +376,7 @@ class TestT3FrameWeights(unittest.TestCase):
                 for a, b in zip(Wf.left_weights, Wt.tt_weights[:-1]):  self.assertTrue(np.array_equal(a, b))
                 for a, b in zip(Wf.right_weights, Wt.tt_weights[1:]):  self.assertTrue(np.array_equal(a, b))
                 frame = bvf.t3_orthogonal_representations(x).frame        # nU==nD for minimal x
-                self.assertTrue(Wf.is_consistent_with(t3m.MANIFOLD.randn(frame, entrywise=True)))
+                t3m.MANIFOLD.randn(frame, entrywise=True).absorb_weights(Wf)              # fits: not refused
 
     def test_concat_kron_reverse(self):
         """concatenate ranks add; kronecker ranks multiply; reverse swaps left<->right and reverses."""
@@ -410,7 +406,7 @@ class TestT3FrameWeights(unittest.TestCase):
         v = t3m.MANIFOLD.project_ambient(F, t3.TuckerTensorTrain.randn((5, 6, 7), (5, 6, 7), (1, 5, 7, 1)))
         self.assertEqual(W.down_ranks, tuple(h.shape[1] for h in v.tt_coordinates))
         self.assertEqual(W.up_ranks, tuple(g.shape[0] for g in v.tucker_coordinates))
-        self.assertTrue(W.is_consistent_with(v))
+        v.absorb_weights(W)                                                             # fits: not refused
 
 
 class TestT3svdFrameGauge(unittest.TestCase):
@@ -433,7 +429,7 @@ class TestT3svdFrameGauge(unittest.TestCase):
                     self.assertLess(float(np.max(np.abs(np.asarray(p.to_t3().to_dense()) - np.asarray(x.to_dense())))),
                                     1e-9 * (1 + float(np.max(np.abs(np.asarray(x.to_dense()))))))
                     W = bvf.T3FrameWeights.from_t3weights(sigma)
-                    self.assertTrue(W.is_consistent_with(bvf.T3Tangent(frame, p.centers)))
+                    bvf.T3Tangent(frame, p.centers).absorb_weights(W)                  # fits: not refused
                     self.assertTrue(all(np.allclose(a, b) for a, b in zip(sigma.tucker_weights, st)))
                     # the default sweep (no flag) is NOT in that gauge -- the bug the helper exists for
                     if max(structure[1]) > 1:
@@ -455,7 +451,7 @@ class TestT3svdFrameGauge(unittest.TestCase):
                     frame = p.frame
                     up, usigma = ubvf.ut3svd_orthogonal_representations(ut3.UniformTuckerTensorTrain.from_t3(x))
                     uframe = up.frame
-                    self.assertTrue(ubvf.UT3FrameWeights.from_ut3weights(usigma).is_consistent_with(up.as_tangent()))
+                    up.as_tangent().absorb_weights(ubvf.UT3FrameWeights.from_ut3weights(usigma))   # fits: not refused
                     self.assertTrue(np.all(uframe.is_orthogonal()))
                     self.assertLess(float(np.max(np.abs(np.asarray(up.to_ut3().to_dense()) - np.asarray(p.to_t3().to_dense())))),
                                     1e-9 * (1 + float(np.max(np.abs(np.asarray(x.to_dense()))))))

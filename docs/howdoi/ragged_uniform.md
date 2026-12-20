@@ -356,7 +356,6 @@ weights = t3t.T3Weights(  # positive vectors as long as the ranks of x
 ux = t3t.UniformTuckerTensorTrain.from_t3(x, n=8, r=6)
 uw = t3t.UT3Weights.from_t3weights(weights, n=ux.n, r=ux.r)
 print(uw)
-print(uw.is_consistent_with(ux))
 print(np.isclose(t3t.ut3_weighted_norm(ux, uw), t3t.t3_weighted_norm(x, weights)))
 print(uw.to_t3weights().allclose(weights))
 ```
@@ -365,17 +364,19 @@ print(uw.to_t3weights().allclose(weights))
 UT3Weights(d=3, n=8, r=6)
 True
 True
-True
 ```
 
 With the default padding the weights fit only a T3 that is padded tightly too:
 
 ```python
-print(t3t.UT3Weights.from_t3weights(weights).is_consistent_with(ux))
+try:
+    t3t.ut3_weighted_norm(ux, t3t.UT3Weights.from_t3weights(weights))
+except ValueError as e:
+    print('ValueError:', str(e).splitlines()[0])
 ```
 
 ```text
-False
+ValueError: ut3_absorb_weights: weights.masks.tucker_edge_mask differs from x.masks.tucker_edge_mask; the weights' edges are the edges of x, so their masks are the same
 ```
 
 [`UT3FrameWeights.from_t3frameweights`](#t3toolbox.uniform_tangent_vectors.UT3FrameWeights.from_t3frameweights)
@@ -671,8 +672,7 @@ Weights. [`T3Weights`](#t3toolbox.tucker_tensor_train.T3Weights):
 [`t3_weighted_norm`](#t3toolbox.tucker_tensor_train.t3_weighted_norm).
 [`UT3Weights`](#t3toolbox.uniform_tucker_tensor_train.UT3Weights):
 [`from_t3weights`](#t3toolbox.uniform_tucker_tensor_train.UT3Weights.from_t3weights),
-[`to_t3weights`](#t3toolbox.uniform_tucker_tensor_train.UT3Weights.to_t3weights),
-[`is_consistent_with`](#t3toolbox.uniform_tucker_tensor_train.UT3Weights.is_consistent_with);
+[`to_t3weights`](#t3toolbox.uniform_tucker_tensor_train.UT3Weights.to_t3weights);
 [`ut3_weighted_norm`](#t3toolbox.uniform_tucker_tensor_train.ut3_weighted_norm).
 [`T3FrameWeights`](#t3toolbox.tangent_vectors.T3FrameWeights):
 [`from_t3weights`](#t3toolbox.tangent_vectors.T3FrameWeights.from_t3weights),

@@ -13,8 +13,9 @@ Two tools come out of it:
   the relative stopping test, passed as `newton_cg(..., g0norm_newton=...)` (the cone reference, below).
 
 The frame functions behind them are public: `T3BasePoint.padded` / `UT3BasePoint.padded` (the hint-free start),
-`fv_aligned_padded_frame` / `ufv_aligned_padded_frame` (the alignment with any hint, a frame in and a frame out), and
-`T3Tangent.align_padded` / `UT3Tangent.align_padded` (one pass).
+`fv_aligned_padded_frame` / `ufv_aligned_padded_frame` (the alignment with any hint, a frame in and a frame out),
+`T3Tangent.align_padded` / `UT3Tangent.align_padded` (one pass), and `T3BasePoint.at_padded_frame` /
+`UT3BasePoint.at_padded_frame` (a point at a padded frame of its own, its centers zero-padded).
 
 ## The padded frame
 
@@ -105,6 +106,21 @@ x, stats = optimizers.newton_cg(MANIFOLD, oracle, batch, start.to_t3(), start_ba
   tangent space, and the step uses only the normal content.
 - It needs a manifold geometry.
 
+The same continuation with a hint of your own goes through the frame-level function: the old base point, its frame
+aligned, and the old point at the new frame.
+
+```python
+old = MANIFOLD.base_point(x_old)
+frame, movements = fv_aligned_padded_frame(old.frame, tucker_ranks, tt_ranks, hint, MANIFOLD.project_ambient)
+start = old.at_padded_frame(frame)
+x, stats = optimizers.newton_cg(MANIFOLD, oracle, batch, start.to_t3(), start_base_point=start)
+```
+
+`at_padded_frame` needs a frame that holds the old point's frame in the leading slots of every store, as the
+alignment's result does from the frame of the old point at its minimal ranks. It checks what shapes say (a store
+narrower than the old frame's raises `ValueError`), not the slots' numbers. On the uniform layer the frame function is
+`ufv_aligned_padded_frame`, which also takes the level's widths.
+
 **The cone reference.** The relative stop `‖g‖ ≤ gtol_rel·‖g₀‖` needs a scale. The default `'zero'` is the gradient
 norm at the zero tensor on a fixed, data-independent frame, which can miss most of the gradient. The cone reference is
 the gradient norm at the zero tensor on the frame aligned with that gradient: the padded start from the zero tensor,
@@ -118,6 +134,8 @@ model = fitting.local_model(MANIFOLD, oracle, batch, start0.to_t3(), base_point=
 g0 = float(MANIFOLD.norm(MANIFOLD.riesz(model.gradient)))
 x, stats = optimizers.newton_cg(MANIFOLD, oracle, batch, start.to_t3(), start_base_point=start, g0norm_newton=g0)
 ```
+
+`gradient_descent(..., g0norm=g0)` takes the same number.
 
 On the uniform layer the zero tensor is `UniformTuckerTensorTrain.from_t3(zero, N=...)` at the batch's `N`, and its
 point `start0.to_ut3()`. `max_passes=0` there gives the zero tensor's hint-free start, a different frame from

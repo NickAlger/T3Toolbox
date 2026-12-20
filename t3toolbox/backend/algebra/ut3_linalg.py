@@ -629,8 +629,8 @@ def ut3_weighted_norm(
     masks its own input on entry -- so the garbage padding ``absorb`` passes through is zeroed there,
     where reductions are, not here (``docs/contributor/weighted_internals.md``, "Masking and weighting are kept apart").
 
-    **Precondition:** ``weights``' masks must equal ``x``'s masks
-    (:py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_weights_consistent`); the frontend enforces it.
+    ``weights``' masks equal ``x``'s (a ``ValueError`` otherwise, from
+    :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_absorb_weights`).
     """
     match_types(ut3_weighted_norm, locals())
     weighted = ut3_operations.ut3_absorb_weights(x, weights)
@@ -690,8 +690,8 @@ def ut3_weighted_inner(
     weighted uniform Tucker tensor trains. Uniform twin of ``t3_weighted_inner``.
 
     A and B must share physical ``shape`` (the same ambient space); their ranks, masks and weights may
-    differ from each other. Each operand's weights must match *its own* object's masks
-    (:py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_weights_consistent`); the frontend enforces it.
+    differ from each other. Each operand's weights have *its own* object's masks (a ``ValueError`` otherwise, from
+    :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_absorb_weights`).
     """
     match_types(ut3_weighted_inner, locals())
     weighted_A = ut3_operations.ut3_absorb_weights(x_A, weights_A)

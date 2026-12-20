@@ -20,7 +20,7 @@ x1 = xs.unstack()[1]
 print(np.isclose(t3t.t3_weighted_norm(xs, ws)[1], t3t.t3_weighted_norm(x1, ws.unstack()[1]), atol=0))
 
 w1 = ws.unstack()[1]
-print(t3t.t3_weighted_norm(xs, w1).shape, w1.is_consistent_with(xs))
+print(t3t.t3_weighted_norm(xs, w1).shape)
 print(np.isclose(t3t.t3_weighted_norm(xs, w1)[0], t3t.t3_weighted_norm(xs.unstack()[0], w1), atol=0))
 
 frame = t3t.MANIFOLD.base_point(xs).frame                  # C = (2,)
@@ -40,7 +40,6 @@ except ValueError:
 from t3toolbox.backend.algebra import fv_operations
 
 fw_kc = t3t.T3FrameWeights(*(tuple(np.stack([a, a, a]) for a in f) for f in fw.data))
-print(fw_kc.is_consistent_with(u))
 try:
     u.weighted_norm(fw_kc)
 except ValueError as e:

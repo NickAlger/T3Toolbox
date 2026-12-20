@@ -149,15 +149,6 @@ class TestRefusals(unittest.TestCase):
         self.assertIn('(4, 2', str(caught.exception))
         self.assertIn('(3,', str(caught.exception))
 
-    def test_a_predicate_does_not_raise(self):
-        rng = np.random.default_rng(2)
-        frame, _ = _frame_and_centers(rng, stack=(3,))
-        v = _coordinates(rng, frame, K=(4,))
-        self.assertTrue(fvo.fv_weights_consistent(v, _frame_weights(rng, frame, (3,))))
-        self.assertTrue(fvo.fv_weights_consistent(v, _frame_weights(rng, frame, ())))
-        self.assertFalse(fvo.fv_weights_consistent(v, _frame_weights(rng, frame, (1,))))
-        self.assertFalse(fvo.fv_weights_consistent(v, tuple(f[:2] for f in _frame_weights(rng, frame, (3,)))))
-
 
 class TestAccepted(unittest.TestCase):
     """Inputs the mathematics has, written into the patterns, give what a computation without them gives."""

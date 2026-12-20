@@ -25,8 +25,7 @@ Three kinds of preparation, in the order in which they are usually applied:
   sample is the original one seen in the new mode coordinates. :py:func:`t3_unscale_modes` (and
   :py:func:`ut3_unscale_modes` on the uniform layout) gives the fitted tensor back in the original
   coordinates. For the probe kind the data of a mode live in that mode's coordinates, so they are divided by the
-  scales, which also changes the loss. :py:func:`check_mode_scales` checks the form of the scales; the
-  functions that take them do not.
+  scales, which also changes the loss. The scales are one per coordinate: a scale of another length is refused.
 - **Rescale the direction** (:py:func:`probe_rescale_direction`, :py:func:`apply_rescale_direction`). A new jet
   variable ``s_j = length_j s'_j``: slot ``k`` of
   every input jet and of the data is multiplied by ``length_1^k_1 ... length_m^k_m`` (for the line ``w + s p``,
@@ -114,7 +113,6 @@ __all__ = [
     'apply_rescale_modes',
     't3_unscale_modes',
     'ut3_unscale_modes',
-    'check_mode_scales',
 ]
 
 
@@ -610,7 +608,7 @@ def probe_rescale_modes(
         sample:  Annotated[Sequence[NDArray], Spec(space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')],  # input jets
         y:       Annotated[Sequence[NDArray], Spec(space='Y*', len='d', elm_shape='F+X+(N[i],)')],           # the data
 
-        scales: Annotated[Sequence[NDArray], Spec(len='d', elm_shape='(S[i],)')],  # (N[i],), unchecked: (1,) broadcasts
+        scales: Annotated[Sequence[NDArray], Spec(len='d', elm_shape='(N[i],)')],  # one per coordinate of mode i
 ) -> Tuple[
     Annotated[Tuple[NDArray, ...], Spec(name='sample', space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')],
     Annotated[Tuple[NDArray, ...], Spec(name='y',      space='Y*',    len='d', elm_shape='F+X+(N[i],)')],
@@ -633,11 +631,10 @@ def probe_rescale_modes(
     exactly. ``order`` is read only for that check of ``y``: the change of mode coordinates acts on the mode axis, whatever
     the jets. A single array (packed for the uniform layout) raises a ``TypeError`` naming
     :py:func:`~t3toolbox.backend.sampling.packing.unpack_vectors`, and the frontend's ``PackedVectors`` is told its
-    ``.unpack()``: prepare the data ragged, then pack. **The widths of ``scales`` are not checked here:** a scale of
-    length 1 is broadcast over its mode, and a zero scale divides the data by zero. :py:func:`check_mode_scales`
-    checks them; call it first if you want the error (the frontend's
-    :py:func:`t3toolbox.fitting.probe_rescale_modes` does). Each result is in the lower floating precision of
-    the arrays that meet, and on jax if any of them is.
+    ``.unpack()``: prepare the data ragged, then pack. ``scales[i]`` has one scale per coordinate of mode ``i``, of
+    the sample's length ``N[i]`` (a ``ValueError`` otherwise, a length of 1 included). No value is checked: a zero
+    scale divides the data by zero. Each result is in the lower floating precision of the arrays that meet, and on
+    jax if any of them is.
 
     Parameters
     ----------
@@ -665,13 +662,12 @@ def probe_rescale_modes(
         of ``sample`` is not an array (numpy or jax).
     ValueError
         If a jet shape entry is negative, ``sample``, ``y`` or ``scales`` has no mode, their counts differ, a member of
-        ``sample`` is a number (it has no mode edge), or an array of ``y`` does not lead with ``F`` exactly and then
-        have a mode axis.
+        ``sample`` is a number (it has no mode edge), an array of ``y`` does not lead with ``F`` exactly and then
+        have a mode axis, or ``scales`` is not one vector of ``Ni`` scales per mode.
 
     See Also
     --------
     apply_rescale_modes
-    check_mode_scales
     t3_unscale_modes
     ut3_unscale_modes
     probe_rescale_direction
@@ -717,7 +713,7 @@ def apply_rescale_modes(
         sample:  Annotated[Sequence[NDArray], Spec(space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')],  # input jets
         y:       Annotated[Union[NDArray, float], Spec(space='Y*', shape='F+X')],                            # the data
 
-        scales: Annotated[Sequence[NDArray], Spec(len='d', elm_shape='(S[i],)')],  # (N[i],), unchecked: (1,) broadcasts
+        scales: Annotated[Sequence[NDArray], Spec(len='d', elm_shape='(N[i],)')],  # one per coordinate of mode i
 ) -> Tuple[
     Annotated[Tuple[NDArray, ...], Spec(name='sample', space='P⊗V_i', len='d', elm_shape='F_in[i]+W+(N[i],)')],
     Annotated[NDArray, Spec(name='y', space='Y*', shape='F+X')],
@@ -730,8 +726,8 @@ def apply_rescale_modes(
     for the tensor in the old ones, so the data are returned as given, the same object. ``y`` is still read: one
     array leading with the jet axes ``F`` exactly (``order`` is read only for that check); a tuple, a list or the
     frontend's ``PackedVectors`` (one array per mode: probe data) raises a ``TypeError`` naming
-    :py:func:`probe_rescale_modes`. The sample and the scales (of one count), what of ``scales`` is not checked,
-    jax and the precision are :py:func:`probe_rescale_modes`'s. The entries kind takes grid points, which have
+    :py:func:`probe_rescale_modes`. The sample and the scales (one scale per coordinate), jax and the precision are
+    :py:func:`probe_rescale_modes`'s. The entries kind takes grid points, which have
     no mode coordinates to rescale.
 
     Parameters
@@ -759,12 +755,12 @@ def apply_rescale_modes(
         ``sample`` is not an array (numpy or jax), or ``y`` is a tuple, a list or a ``PackedVectors``.
     ValueError
         If a jet shape entry is negative, ``sample`` or ``scales`` has no mode, their counts differ, a member of
-        ``sample`` is a number (it has no mode edge), or ``y`` does not lead with ``F`` exactly.
+        ``sample`` is a number (it has no mode edge), ``scales`` is not one vector of ``Ni`` scales per mode, or ``y``
+        does not lead with ``F`` exactly.
 
     See Also
     --------
     probe_rescale_modes
-    check_mode_scales
     t3_unscale_modes
 
     Examples
@@ -802,8 +798,7 @@ def t3_unscale_modes(
             Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
             Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
         ],  # fitted in rescaled mode coordinates
-        scales: Annotated[Sequence[NDArray], Spec(len='d', elm_shape='(S[i],)')],  # as given to <kind>_rescale_modes:
-                                                                                   #   (N[i],), unchecked (1,) broadcasts
+        scales: Annotated[Sequence[NDArray], Spec(len='d', elm_shape='(N[i],)')],  # as given to <kind>_rescale_modes
 ) -> Tuple[
     Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
     Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
@@ -817,13 +812,10 @@ def t3_unscale_modes(
     the original inputs it gives what ``x'`` gives at the rescaled ones. Only the Tucker cores change: column
     ``j`` of core ``i`` is multiplied by ``scales[i][j]``. The ranks stay.
 
-    **``scales`` is checked here for its container and its count only**: a tuple or a list, one array per mode (a
-    single array, scales packed for the uniform layout, raises a ``TypeError`` naming
-    :py:func:`~t3toolbox.backend.sampling.packing.unpack_vectors`, the frontend's ``PackedVectors`` its ``.unpack()``; another
-    count than the Tucker cores', a ``ValueError``). Its widths are not: a scale of length 1 is broadcast over its mode.
-    :py:func:`check_mode_scales` checks them (the ``unscale_modes`` method of the tensor calls it). ``x``
-    is the ragged layer's: a uniform tensor's ``.data`` raises a ``TypeError`` naming
-    :py:func:`ut3_unscale_modes`.
+    ``scales`` is a tuple or a list, one vector of ``Ni`` scales per mode (a single array, scales packed for the
+    uniform layout, raises a ``TypeError`` naming :py:func:`~t3toolbox.backend.sampling.packing.unpack_vectors`, the
+    frontend's ``PackedVectors`` its ``.unpack()``; another count or length, a ``ValueError``). ``x`` is the ragged
+    layer's: a uniform tensor's ``.data`` raises a ``TypeError`` naming :py:func:`ut3_unscale_modes`.
 
     Parameters
     ----------
@@ -844,11 +836,10 @@ def t3_unscale_modes(
     TypeError
         If ``x`` is a uniform tensor's ``.data``, or ``scales`` is not a tuple or a list.
     ValueError
-        If ``scales`` has no mode, or another count than the Tucker cores.
+        If ``scales`` has no mode, or is not one vector of ``Ni`` scales per mode.
 
     See Also
     --------
-    check_mode_scales
     probe_rescale_modes
     apply_rescale_modes
     ut3_unscale_modes
@@ -927,8 +918,7 @@ def ut3_unscale_modes(
     **What is checked.** ``x`` is a uniform tensor's ``.data``: its TT supercore one array (a ``TypeError``), and
     the TT supercore, the mode sizes and the two masks of the shapes its Tucker supercore gives (a ``ValueError``
     naming the part). ``scales`` is one array of shape ``(d, N)`` (a tuple or a list: a ``TypeError``; another shape:
-    a ``ValueError``); its widths cannot be checked once packed: :py:func:`check_mode_scales` checks the ragged
-    form first.
+    a ``ValueError``); the scales beyond each mode's size are padding, and read as such.
 
     Parameters
     ----------
@@ -954,7 +944,6 @@ def ut3_unscale_modes(
 
     See Also
     --------
-    check_mode_scales
     t3_unscale_modes
     probe_rescale_modes
 
@@ -1020,85 +1009,3 @@ def _selected(
     xnp, _, _ = get_backend(False, is_jax_ndarray(x))
     x = xnp.asarray(x)
     return xnp.where(mask, x, xnp.zeros((), dtype=x.dtype))
-
-
-def check_mode_scales(
-        scales:  Annotated[Sequence[NDArray], Spec(len='d', elm_shape='(N[i],)')],
-        shape:   Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
-) -> None:
-    """Check the form of coordinate scales against the mode sizes; raise if wrong.
-
-    Good ``scales`` are a tuple or a list with one array per mode, the ``i``-th of shape ``(N_i,)``: one scale
-    per coordinate. This is the ragged form :py:func:`probe_rescale_modes`,
-    :py:func:`apply_rescale_modes` and :py:func:`t3_unscale_modes` take (and, packed,
-    :py:func:`ut3_unscale_modes`). Refused with a ``TypeError``: anything that is not a tuple or a list (scales
-    packed to one array ``(d, N)`` included: check before packing, and the message names
-    :py:func:`~t3toolbox.backend.sampling.packing.unpack_vectors`, or the frontend's ``PackedVectors``' ``.unpack()``), and a
-    member that is a tuple or a list. Refused with a ``ValueError``: a wrong count of arrays, an array of the wrong
-    length for its mode, an array that is not a vector (a number per mode, or a 2-dimensional array).
-
-    This is a checker, not a guarantee: those functions read the container and the count only. What they do with
-    wrong widths, silently: a scale of length 1, or a number, is broadcast over all the coordinates of its mode. The
-    ``unscale_modes`` methods of the two tensor classes and the frontend's ``probe_`` and
-    ``apply_rescale_modes`` functions call this checker.
-
-    Only the form is checked, never a value (shapes are static, so the check also runs under ``jax.jit``).
-    A scale should be positive. A zero scale is not refused: the rescaling then zeroes that
-    coordinate of every input and, for the probe kind, divides the data there by zero; and
-    :py:func:`t3_unscale_modes` multiplies that column of the Tucker core by zero, so every entry of the
-    tensor with that coordinate becomes zero. An infinite or ``nan`` scale goes through the arithmetic in the
-    same way.
-
-    Parameters
-    ----------
-    scales: Sequence[NDArray]
-        One scale per coordinate: ``len=d``, ``elm_shape=(Ni,)``.
-    shape: Sequence[int]
-        The mode sizes ``(N_0, ..., N_(d-1))`` of the tensor.
-
-    Raises
-    ------
-    TypeError
-        If ``scales``, or a member of it, is not of its container: naming what is wrong.
-    ValueError
-        If the count, a length or a rank is wrong: naming what is wrong.
-
-    See Also
-    --------
-    probe_rescale_modes
-    apply_rescale_modes
-    t3_unscale_modes
-    ut3_unscale_modes
-
-    Examples
-    --------
-    >>> import numpy as np
-    >>> import t3toolbox.backend.sampling.data_preparation as prep
-    >>> shape = (4, 5, 6)
-    >>> scales = [np.ones(N) for N in shape]
-    >>> prep.check_mode_scales(scales, shape)                 # good: returns nothing
-
-    One number per mode is not the form (it would be broadcast without an error by the functions that take
-    ``scales``):
-
-    >>> prep.check_mode_scales([np.ones(4), np.ones(1), np.ones(6)], shape)   # doctest: +IGNORE_EXCEPTION_DETAIL
-    Traceback (most recent call last):
-        ...
-    ValueError: check_mode_scales: shape and scales[1] disagree on N[1]. ...
-    >>> prep.check_mode_scales(scales[:2], shape)             # doctest: +IGNORE_EXCEPTION_DETAIL
-    Traceback (most recent call last):
-        ...
-    ValueError: check_mode_scales: shape and scales disagree on d. ...
-
-    Scales packed for the uniform layout are checked ragged, before packing:
-
-    >>> import t3toolbox.backend.sampling.packing as packing
-    >>> prep.check_mode_scales(packing.pack_vectors(scales), shape)   # doctest: +IGNORE_EXCEPTION_DETAIL
-    Traceback (most recent call last):
-        ...
-    TypeError: check_mode_scales: scales must be a tuple or a list (one member per mode); got one array ...
-    """
-    s = match_types(check_mode_scales, locals(), notes=jets._ragged_notes(scales=scales) or {'scales': (
-        'One scale per coordinate of each mode: (N_i,), not broadcast.')})
-    if s['d'] == 0:
-        raise ValueError('check_mode_scales: shape has no mode')

@@ -222,11 +222,12 @@ def gradient_descent(
         x0:      Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],  # initial point (any cores; the geometry
                                                                              #   orthogonalizes internally)
 
-        regularizer:   Any = None,            # optional regularizer, e.g. optimizers.IdentityRegularizer(λ)
-        g0_reference:  Optional[str] = None,  # the stop's ‖g0‖: None = the geometry's own ('zero' on manifolds); 'zero' |
-                                              #   'warm_start'
-        **kwargs,                             # forwarded to backend.optimization.optimizers.gradient_descent (n_iter,
-                                              #   gtol_rel, ...)
+        regularizer:   Any = None,              # optional regularizer, e.g. optimizers.IdentityRegularizer(λ)
+        g0_reference:  Optional[str] = None,    # the stop's ‖g0‖: None = the geometry's own ('zero' on manifolds); 'zero'
+                                                #   | 'warm_start'
+        g0norm:        Optional[float] = None,  # explicit ‖g0‖ for the stop (wins; > 0)
+        **kwargs,                               # forwarded to backend.optimization.optimizers.gradient_descent (n_iter,
+                                                #   gtol_rel, ...)
 ) -> Tuple[
     Union[
         Annotated[
@@ -254,7 +255,8 @@ def gradient_descent(
     only**: there is no ``use_jit`` here (that kwarg lives on :py:func:`mc_sgd` / :py:func:`adam` /
     :py:func:`newton_cg`); this is the reference/pedagogical optimizer, ``newton_cg`` the performance path. ``on_line_search_failure`` ('stop' default / 'accept') controls
     Armijo-exhaustion behavior as in :py:func:`newton_cg`, and ``g0_reference`` picks the reference ``‖g0‖`` of the
-    relative stop as there (by default the zero tensor of ``x0``'s ranks on a manifold geometry). See
+    relative stop as there (by default the zero tensor of ``x0``'s ranks on a manifold geometry); ``g0norm``, a
+    number, is that reference itself, as ``g0norm_newton`` is :py:func:`newton_cg`'s. See
     :py:func:`t3toolbox.backend.optimization.optimizers.gradient_descent`.
 
     >>> import numpy as np
@@ -274,7 +276,7 @@ def gradient_descent(
     _refuse_the_old_form('gradient_descent', oracle)
     geom, x0, bbatch = _setup(geometry, batch, x0, 'gradient_descent')
     x_cores, stats = bopt.gradient_descent(geom, oracle, bbatch, x0.data[:2], regularizer,
-                                           g0_reference=g0_reference, **kwargs)
+                                           g0_reference=g0_reference, g0norm=g0norm, **kwargs)
     return _rewrap(x0, x_cores), stats
 
 

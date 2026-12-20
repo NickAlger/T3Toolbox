@@ -1,10 +1,5 @@
 {
  "returns refused": [],
- "refused, returned": [
-  "t3toolbox.backend.algebra.fv_operations:fv_weights_consistent | fv_weights_consistent: weights.down_weights and coordinates.V disagree on d.",
-  "t3toolbox.backend.algebra.fv_operations:fv_weights_consistent | fv_weights_consistent: weights.down_weights[#] and coordinates.V[#] disagree on C.",
-  "t3toolbox.backend.algebra.fv_operations:fv_weights_consistent | fv_weights_consistent: weights.right_weights[#] and coordinates.H[#] disagree on rR[#].",
-  "t3toolbox.backend.algebra.t3_operations:t3_weights_consistent | t#_weights_consistent: weights.tt_weights[#] and x#.tt_cores[#] disagree on r[#]."
- ],
+ "refused, returned": [],
  "returns not checkable": []
 }

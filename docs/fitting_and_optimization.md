@@ -1234,10 +1234,8 @@ repo, maintainer-local):
 - **Mode coordinates of very different scales** can be rescaled before the fit:
   `fitting.probe_rescale_modes(order, sample, y, scales)` (or `apply_rescale_modes`) multiplies coordinate `j` of
   mode `i` of every input by `scales[i][j]` and divides the probe data there by it, and `x.unscale_modes(scales)`
-  turns the fitted tensor back to the original coordinates. `scales` is one vector of `Nᵢ` numbers per mode. The
-  frontend functions check that, against the sample's mode sizes; a backend user calls `check_mode_scales`
-  (`backend.sampling.data_preparation`) first, since the backend functions would broadcast a scale of length 1 over
-  its mode without an error.
+  turns the fitted tensor back to the original coordinates. `scales` is one vector of `Nᵢ` numbers per mode, checked
+  against the sample's mode sizes (a scale of length 1 is refused).
 - **On the fixed-rank manifold, the rank is already your main regularizer.** Before reaching for a
   `regularizer` (§4.9), check whether an appropriate rank — or rank continuation — gives what you need;
   in the maintainer's toy studies identity `λ` was a modest secondary denoiser (most useful on

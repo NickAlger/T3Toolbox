@@ -1117,12 +1117,6 @@ class TestDispatch(unittest.TestCase):
             LeastSquaresBatch(kind, order, sample, y, block_weight=block, full_weight=full).check(shape)
             return jnp.zeros(())
 
-        import t3toolbox.backend.sampling.data_preparation as prep
-        jscales = [jnp.ones(n) for n in shape]
-        jax.jit(lambda scales: (prep.check_mode_scales(scales, shape), jnp.zeros(()))[1])(jscales)
-        with self.assertRaisesRegex(ValueError, r'scales\[0\] disagree on N\[0\]'):
-            jax.jit(lambda scales: (prep.check_mode_scales(scales[::-1], shape), jnp.zeros(()))[1])(jscales)
-
         for kind, order, sample, y, weight in (('probe', (2,), line, y_probe, w_probe), ('apply', (2,), line, y_apply, w_apply),
                                                ('entries', (), index, jnp.zeros(W), jnp.ones((1,)))):
             with self.subTest(kind=kind):

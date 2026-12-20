@@ -2242,8 +2242,8 @@ class UT3Weights(common.ExplicitEquality):
     - ``tucker_weight_supercore``: ``(d,) + stack_shape + (n,)`` -- the Tucker-rank edges
     - ``tt_weight_supercore``: ``(d+1,) + stack_shape + (r,)`` -- the TT-bond edges
     - ``masks``: **the same two edge masks as the train it weights** (a weight's edges *are* the tensor's
-      edges, so it declares the same ranks). This is a genuine precondition, not bookkeeping -- see
-      :py:meth:`is_consistent_with`.
+      edges, so it declares the same ranks). This is a genuine precondition, not bookkeeping: under padding the
+      masks are all that tell the ranks apart, and :py:func:`ut3_absorb_weights` refuses weights whose masks differ.
 
     There is deliberately **no ``shape`` field** (unlike ``UniformTuckerTensorTrain``): weights live only
     on the *internal* edges, so a weight has no physical mode legs at all.
@@ -2257,8 +2257,6 @@ class UT3Weights(common.ExplicitEquality):
     >>> x  = t3.TuckerTensorTrain.randn((6, 7, 8), (2, 2, 2), (1, 2, 2, 1))
     >>> ux = ut3.UniformTuckerTensorTrain.from_t3(x, n=4, r=3)   # padded ABOVE the real ranks
     >>> W  = ut3.UT3Weights.from_t3weights(t3.T3Weights.from_t3svd(x), n=ux.n, r=ux.r)
-    >>> print(W.is_consistent_with(ux))     # same edges -> same masks
-    True
     >>> print(W.tucker_weight_supercore.shape, np.asarray(W.tucker_ranks).tolist())  # padded to 4, real 2
     (3, 4) [2, 2, 2]
     >>> xw = ut3.ut3_absorb_weights(ux, W)      # shape-preserving; masks unchanged
@@ -2358,20 +2356,6 @@ class UT3Weights(common.ExplicitEquality):
         return 'UT3Weights(d=%d, n=%d, r=%d%s)' % (self.d, self.n, self.r, ss)
 
     # ----------------------------------------------------------------- operations
-    def is_consistent_with(self, x: 'UniformTuckerTensorTrain') -> bool:
-        """True iff these weights can be absorbed into ``x`` (non-raising).
-
-        Requires that the padded shapes fit **and that the edge masks are equal**.
-
-        The mask equality is the real content, and it is a check ragged does not need: ragged catches a
-        rank mismatch as an einsum shape error (a length-``n`` weight vector against a rank-``n`` core),
-        but uniform pads both to the common ``(n, r)``, so a mismatch is invisible to the shapes and would
-        silently corrupt -- a weight whose mask calls slot ``i`` padding carries a canonical zero there,
-        and absorbing it would **zero a real slot** of ``x``. The same precondition uniform adds to
-        coordinate add/sub (``docs/uniform_masks_vs_ranks.md``).
-        """
-        return ut3_operations.ut3_weights_consistent(x.data, self.data)
-
     def has_shared_tucker_weights(
             self,
             sharing:  Annotated[Sequence, Spec(len='d')],  # a hashable group label per mode
@@ -2522,7 +2506,7 @@ class UT3Weights(common.ExplicitEquality):
 
         On a train padded ABOVE its minimal ranks -- the rank-continuation warm start -- pass
         ``n``/``r`` (typically ``n=x.n, r=x.r``, mirroring :py:meth:`from_t3weights`) to zero-pad the
-        weights to the train's own widths, so ``W.is_consistent_with(x)`` holds and the headline GK
+        weights to the train's own widths, so ``W`` has ``x``'s masks and the headline GK
         route ``UT3FrameWeights.from_ut3weights(W).reciprocal()`` pairs with ``x``'s frame with no
         ragged detour. Padding only grows: smaller-than-tight ``n``/``r`` raise.
         """
@@ -2613,7 +2597,6 @@ def ut3_absorb_weights(
     Uniform twin of :py:func:`t3toolbox.tucker_tensor_train.t3_absorb_weights`; see
     :py:func:`~t3toolbox.backend.algebra.ut3_operations.ut3_absorb_weights` for the side-conventions."""
     match_types(ut3_absorb_weights, locals())
-    _check_weights_pair(x, weights, 'absorb_weights')
     return _from_data(ut3_operations.ut3_absorb_weights(x.data, weights.data))
 
 
@@ -2627,7 +2610,6 @@ def ut3_weighted_norm(
     when unstacked). The plain norm squares the inserted diagonal, so ``diag(1/sigma)`` penalises by
     ``1/sigma^2``. Uniform twin of :py:func:`t3toolbox.tucker_tensor_train.t3_weighted_norm`."""
     match_types(ut3_weighted_norm, locals())
-    _check_weights_pair(x, weights, 'weighted_norm')
     return ut3_linalg.ut3_weighted_norm(x.data, weights.data, use_orthogonalization=use_orthogonalization)
 
 
@@ -2670,30 +2652,8 @@ def ut3_weighted_inner(
     ranks/masks/weights may differ. Uniform twin of
     :py:func:`t3toolbox.tucker_tensor_train.t3_weighted_inner`."""
     match_types(ut3_weighted_inner, locals())
-    _check_weights_pair(x_A, weights_A, 'weighted_inner')
-    _check_weights_pair(x_B, weights_B, 'weighted_inner')
     return ut3_linalg.ut3_weighted_inner(x_A.data, weights_A.data, x_B.data, weights_B.data,
                                          use_orthogonalization=use_orthogonalization)
-
-
-def _check_weights_pair(
-        x:        'UniformTuckerTensorTrain',
-        weights:  'UT3Weights',
-        op:       str,                         # the function, for the message
-) -> None:
-    """Structural precondition for every ``(train, weights)`` op: the weights must fit ``x`` and declare
-    the SAME edge masks. Enforced in the frontend (the backend twin is the non-raising
-    ``ut3_weights_consistent``), because uniform padding hides a mismatch that ragged would catch as a
-    numpy shape error. Masks are host numpy, so this is a
-    cheap ``array_equal``, valid even under jit."""
-    if not weights.is_consistent_with(x):
-        raise ValueError(
-            'Inconsistent (UniformTuckerTensorTrain, UT3Weights) pair in %s.\n'
-            'The weights must match the train\'s padded (n, r) and declare the SAME edge masks (a '
-            'weight\'s edges ARE the tensor\'s edges).\n'
-            'train: n=%d, r=%d, stack_shape=%s ; weights: n=%d, r=%d, stack_shape=%s ; masks equal: %s'
-            % (op, x.n, x.r, x.stack_shape, weights.n, weights.r, weights.stack_shape,
-               weights.masks == x.masks))
 
 
 if common.jax_available:

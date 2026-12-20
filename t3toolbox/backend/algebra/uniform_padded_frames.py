@@ -342,7 +342,8 @@ def ufv_padded_centers(
     :py:func:`ufv_padded_frame` and of each alignment pass (the old block, then the completion), and the compacted
     result of :py:func:`ufv_aligned_padded_frame` (real slots first). The masks of both arguments are host arrays.
     In the frame's array type and dtype. From the zero tensor, which has no centers, ``old_centers`` and
-    ``old_masks`` are both ``None`` and the result is zero.
+    ``old_masks`` are both ``None`` and the result is zero. A store of the frame with fewer real slots than the old
+    centers' raises ``ValueError``.
 
     Examples
     --------
@@ -368,6 +369,11 @@ def ufv_padded_centers(
     shapes = ufv_operations.ufv_coordinate_shapes(frame_data)
     if old_centers is None:
         return tuple(xnp.zeros(s, dtype=dtype) for s in shapes)
+    new_masks = ufv_masking.ufv_coordinate_masks(frame_data[5])
+    for name, old_mask, new_mask in zip(('down', 'up', 'left', 'right'), old_masks, new_masks):
+        if np.any(np.sum(old_mask, axis=-1) > np.sum(new_mask, axis=-1)):
+            raise ValueError("ufv_padded_centers: old_masks.%s has more real slots than the frame's %s store. A padded "
+                             "frame holds the old one, so each of its ranks is at least the old centers'." % (name, name))
     first = lambda m: np.argsort(~np.asarray(m, dtype=bool), axis=-1, kind='stable')    # real slots first
     place = lambda m: np.argsort(first(m), axis=-1, kind='stable')                     # and back, at m's real slots
     take = lambda A, index, axis: xnp.take_along_axis(A, xnp.asarray(index), axis=axis)
@@ -378,7 +384,7 @@ def ufv_padded_centers(
     H = take(take(take(H, a3(first(left)), -3), b3(first(down)), -2), c3(first(right)), -1)
     V = linalg.pad_or_truncate(V, [(0, 0)] * (V.ndim - 2) + [(0, t - a) for t, a in zip(shapes[0][-2:], V.shape[-2:])])
     H = linalg.pad_or_truncate(H, [(0, 0)] * (H.ndim - 3) + [(0, t - a) for t, a in zip(shapes[1][-3:], H.shape[-3:])])
-    down, up, left, right = ufv_masking.ufv_coordinate_masks(frame_data[5])
+    down, up, left, right = new_masks
     V = take(V, place(up)[..., :, None], -2)
     H = take(take(take(H, a3(place(left)), -3), b3(place(down)), -2), c3(place(right)), -1)
     return xnp.asarray(V, dtype=dtype), xnp.asarray(H, dtype=dtype)

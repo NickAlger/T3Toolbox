@@ -8,7 +8,7 @@
 (packing, unpacking, the form reader) are :py:mod:`~t3toolbox.backend.sampling.packing`'s.
 
 The weighted layer (uniform twins of the ragged ``t3_*_weights`` ops, same module split):
-``ut3_absorb_weights`` / ``ut3_weights_consistent`` / ``ut3_reciprocal_weights`` /
+``ut3_absorb_weights`` / ``ut3_reciprocal_weights`` /
 ``ut3_sqrt_weights`` / ``ut3_concatenate_weights`` / ``ut3_kronecker_weights``. Note the weighted layer
 does **not** use the masking layer: weighting and masking are kept apart, and the shared mechanics they
 both need (``prefix_mask``, ``require_concrete_masks``) live in ``common``
@@ -40,7 +40,6 @@ __all__ = [
     'ut3_stack',
     'ut3_leaf_structure',
     'ut3_absorb_weights',
-    'ut3_weights_consistent',
     'ut3_reciprocal_weights',
     'ut3_sqrt_weights',
     'ut3_concatenate_weights',
@@ -553,17 +552,21 @@ def ut3_absorb_weights(
     (``docs/uniform_equivalence_contract.md``). Do not add a defensive entry-mask: it would be dead work,
     and masking is a separate concern from weighting (``docs/contributor/weighted_internals.md``, "Masking and weighting are kept apart").
 
-    **Precondition (structural; NOT enforced here):** ``weights``' masks must equal ``x``'s masks --
-    :py:func:`ut3_weights_consistent`. Ragged catches a rank mismatch as a loud einsum shape error, but
-    uniform pads both to the common ``(n, r)``, so a mismatch is **silent and corrupting** (a weight whose
-    mask calls slot ``i`` padding carries a canonical zero there, and absorbing it would zero a *real*
-    slot of ``x``). The frontend enforces it; a raw-``.data`` user should call the predicate first. This
-    is the same precondition uniform adds to coordinate add/sub (``docs/uniform_masks_vs_ranks.md``).
+    **The weights' masks equal ``x``'s** (with ``S = ()``, those of every stack element), and a misfit raises
+    ``ValueError``. A weight's edges are the tensor's edges. Ragged sees a rank mismatch in the shapes, but uniform
+    pads both to the common ``(n, r)``, so only the masks show it: a weight whose mask calls slot ``i`` padding
+    carries a canonical zero there, and absorbing it would zero a *real* slot of ``x``.
     """
     s = match_types(ut3_absorb_weights, locals())
     if s['S'] not in ((), s['C']):
         raise ValueError('ut3_absorb_weights: weights have the stack %s and x has the stack %s; the weights have the stack '
                          'of x, or none (one set of weights for the whole stack)' % (s['S'], s['C']))
+    one_set = (1,) * (len(s['C']) - len(s['S']))     # S = (): the one set of masks, against every stack element
+    for name, w_mask, x_mask in zip(('tucker_edge_mask', 'tt_edge_mask'), weights[2], x[3]):
+        w_mask = np.reshape(w_mask, w_mask.shape[:1] + one_set + w_mask.shape[1:])
+        if w_mask.shape[-1] != x_mask.shape[-1] or not np.all(w_mask == x_mask):      # a padded width, or a slot
+            raise ValueError('ut3_absorb_weights: weights.masks.%s differs from x.masks.%s; the weights\' edges are the '
+                             'edges of x, so their masks are the same' % (name, name))
     xnp, _, _ = get_backend(True, tree_contains_jax((x[:2], weights[:2])))
     tucker_supercore, tt_supercore, shape, masks = x
     tucker_weight_supercore, tt_weight_supercore, _ = weights
@@ -578,55 +581,6 @@ def ut3_absorb_weights(
     weighted_tt = xnp.concatenate([G0, weighted_tt[1:]], axis=0)
 
     return weighted_tucker, weighted_tt, shape, masks
-
-
-def ut3_weights_consistent(
-        x: Tuple[
-            Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
-            Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
-            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
-                ],
-                Spec(name='masks')
-            ],
-        ],
-        weights: Tuple[
-            Annotated[NDArray, Spec(name='tucker_weight_supercore', len='d',   elm_shape='C+(n[i],)')],
-            Annotated[NDArray, Spec(name='tt_weight_supercore',     len='d+1', elm_shape='C+(r[i],)')],
-            Annotated[
-                Tuple[
-                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
-                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
-                ],
-                Spec(name='masks')
-            ],
-        ],
-) -> bool:  # whether the weights can be absorbed into x
-    """True iff ``weights`` fits ``x``: the padded weight shapes match, **and the edge masks are equal**.
-
-    Mask equality is the substance, and it is what the ragged twin (``t3_weights_consistent``, which
-    compares lengths/ranks/stack) gets for free from shapes. A weight's edges *are* the tensor's edges, so
-    it declares the same ranks; ragged enforces that structurally (a length-``n`` weight vector against a
-    rank-``n`` core -- a mismatch is an einsum shape error). Uniform pads both to the common ``(n, r)``, so
-    a mismatched mask is invisible to the shapes and would silently corrupt: a weight whose mask calls slot
-    ``i`` padding carries a canonical zero there, so absorbing it **zeroes a real slot** of ``x``. Hence an
-    explicit structural predicate -- the same precondition uniform adds to coordinate add/sub
-    (``docs/uniform_masks_vs_ranks.md``). Non-raising (the frontend raises).
-    """
-    require_concrete_masks(*x[-1], *weights[-1])  # a traced mask is a mistake of the caller, not a misfit
-    try:
-        match_types(ut3_weights_consistent, locals())
-    except (TypeError, ValueError):
-        return False
-    (tucker_edge_mask, tt_edge_mask), (weight_tucker_mask, weight_tt_mask) = x[3], weights[2]
-
-    # np (host): masks are static structure, so this is a cheap host-side compare -- valid under jit. Each object's
-    # masks have its padded widths, so equal masks are equal widths.
-    return (np.array_equal(weight_tucker_mask, tucker_edge_mask)
-            and np.array_equal(weight_tt_mask, tt_edge_mask))
 
 
 def _ut3_map_real_weights(

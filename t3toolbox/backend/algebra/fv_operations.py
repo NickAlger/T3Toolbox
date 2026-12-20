@@ -46,7 +46,6 @@ __all__ = [
     'LiftFactors',
     'fv_lift_factors',
     'fv_absorb_weights',
-    'fv_weights_consistent',
     'fv_concatenate_weights',
     'fv_kronecker_weights',
     't3weights_to_t3frameweights',
@@ -1140,42 +1139,6 @@ def fv_absorb_weights(
     wH = tuple(xnp.einsum('...aib,...a,...i,...b->...aib', H, lf, w, rt)
                for H, lf, w, rt in zip(H_cores, left, down, right))
     return wV, wH
-
-
-def fv_weights_consistent(
-        coordinates: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='V', space='X', len='d', elm_shape='K+C+(nU[i], N[i])')],
-            Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
-        ],
-        weights: Tuple[
-            Annotated[Sequence[NDArray], Spec(name='down_weights',  len='d', elm_shape='C+(nD[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='up_weights',    len='d', elm_shape='C+(nU[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='left_weights',  len='d', elm_shape='C+(rL[i],)')],
-            Annotated[Sequence[NDArray], Spec(name='right_weights', len='d', elm_shape='C+(rR[i+1],)')],
-        ],
-) -> bool:  # whether the weights fit the coordinates
-    """True iff the four weight families (each len=d) can be absorbed into ``coordinates``, as
-    :py:func:`fv_absorb_weights` takes them. A predicate: it does not raise on any such misfit.
-
-    Ranks: down<->H.nD (axis -2), up<->V.nU (axis -2), left<->H.rL (axis -3), right<->H.rR (axis -1).
-
-    Stacks -- the **trailing rule**: a weight is **frame-like**, carrying the frame stack ``C``, while the
-    coordinates carry ``K + C`` (a ``K``-batch of tangents at one frame shares the one metric). So the
-    weight's stack must be the **trailing (inner) part** of the coordinate stack -- exactly the rule
-    a tangent applies to its (frame, coordinates) pair, with the weight playing the frame's role.
-    Absorption then broadcasts ``C`` over ``K + C`` for free through the leading ``'...'`` (which works
-    because ``C`` is innermost). ``K`` may be empty, the common case.
-
-    Like the coordinates themselves, this predicate is **blind to the frame**: a weight whose stack is the
-    whole coordinate stack also passes, reading as ``C_w = K + C`` (that many base points, one tangent each)
-    -- a legitimate absorption. Whether the weight is the metric of *this* tangent's frame needs the frame,
-    and is checked by the weighted members of ``T3Tangent`` at the tangent level.
-    """
-    try:
-        match_types(fv_weights_consistent, locals())
-    except (TypeError, ValueError):
-        return False
-    return True
 
 
 def fv_concatenate_weights(

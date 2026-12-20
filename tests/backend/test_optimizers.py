@@ -292,6 +292,18 @@ class TestBackendOptimizers(unittest.TestCase):
                 self.assertTrue(all(L[i + 1] <= L[i] + 1e-9 * L[0] for i in range(len(L) - 1)), "not monotone")
                 self.assertLess(L[-1], 0.5 * L[0], "did not make substantial progress")
 
+    def test_gradient_descent_g0norm(self):
+        """g0norm is the reference of the relative stop ‖g‖ <= gtol_rel * g0norm: a huge one stops at the start, a
+        tiny one never stops; one that is not > 0 is refused, naming it."""
+        for gname, geom_b, _ in self.GEOMS:
+            with self.subTest(geometry=gname):
+                problem, _ = self._fit_and_dense(geom_b, 'probe')
+                self.assertEqual(problem.gradient_descent(self.X.data, n_iter=3, g0norm=1e30)[1]['n_iter'], 1)
+                self.assertEqual(problem.gradient_descent(self.X.data, n_iter=3, g0norm=1e-30)[1]['n_iter'], 3)
+                for bad in (0.0, -1.0):
+                    with self.assertRaisesRegex(ValueError, 'g0norm'):
+                        problem.gradient_descent(self.X.data, n_iter=3, g0norm=bad)
+
     def test_stochastic_optimizers_recover(self):
         """mc_sgd (manifold) and adam (corewise) reduce the true error substantially from a scaled start."""
         rng = np.random.default_rng(2)

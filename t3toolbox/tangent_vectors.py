@@ -1192,6 +1192,52 @@ class T3BasePoint(common.ExplicitEquality):
         frame = padded_frames.fv_padded_frame(old_frame, tucker_ranks, tt_ranks, sharing=sharing, seed=seed)
         return T3BasePoint(T3Frame(*frame), padded_frames.fv_padded_centers(old_centers, frame))
 
+    def at_padded_frame(
+            self,
+            frame: Annotated[
+                T3Frame,
+                Spec(name='down_tucker_cores', len='d', elm_shape='C+(new_nD[i], N[i])'),
+                Spec(name='up_tt_cores',       len='d', elm_shape='C+(new_rL[i], new_nU[i], new_rR[i+1])'),
+                Spec(name='left_tt_cores',     len='d', elm_shape='C+(new_rL[i], new_nD[i], new_rL[i+1])'),
+                Spec(name='right_tt_cores',    len='d', elm_shape='C+(new_rR[i], new_nD[i], new_rR[i+1])')
+            ],  # holds this point's frame in the leading slots of every store
+    ) -> Annotated[
+        'T3BasePoint',
+        Spec(name='frame.down_tucker_cores', len='d', elm_shape='C+(new_nD[i], N[i])'),
+        Spec(name='frame.up_tt_cores',       len='d', elm_shape='C+(new_rL[i], new_nU[i], new_rR[i+1])'),
+        Spec(name='frame.left_tt_cores',     len='d', elm_shape='C+(new_rL[i], new_nD[i], new_rL[i+1])'),
+        Spec(name='frame.right_tt_cores',    len='d', elm_shape='C+(new_rR[i], new_nD[i], new_rR[i+1])'),
+        Spec(name='centers.Vc',              len='d', elm_shape='C+(new_nU[i], N[i])'),
+        Spec(name='centers.Hc',              len='d', elm_shape='C+(new_rL[i], new_nD[i], new_rR[i+1])')
+    ]:  # the same point at frame
+        """This point at a padded frame of its own: ``frame``, with the centers zero-padded.
+
+        The precondition: ``frame`` holds this point's frame in the leading slots of every store, as
+        :py:meth:`padded` and :py:func:`fv_aligned_padded_frame` give it from this point's frame (at minimal ranks).
+        The centers then go to the leading slots and zeros elsewhere
+        (:py:func:`~t3toolbox.backend.algebra.padded_frames.fv_padded_centers`), and the result is the same point. What
+        shapes say is checked: the stack and the mode sizes are this point's, and a store narrower than this frame's
+        raises ``ValueError``. The leading slots' numbers are not checked; :py:meth:`is_consistent` measures the
+        result.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> import t3toolbox.tucker_tensor_train as t3
+        >>> import t3toolbox.tangent_vectors as bvf
+        >>> import t3toolbox.manifold as t3m
+        >>> np.random.seed(0)
+        >>> x_old = t3.TuckerTensorTrain.randn((5, 6, 5), (2, 2, 2), (1, 2, 2, 1))
+        >>> old = t3m.MANIFOLD.base_point(x_old)
+        >>> hint = t3.TuckerTensorTrain.randn((5, 6, 5), (5, 6, 5), (1, 5, 5, 1))
+        >>> frame, _ = bvf.fv_aligned_padded_frame(old.frame, (3, 4, 3), (1, 3, 3, 1), hint, t3m.MANIFOLD.project_ambient)
+        >>> start = old.at_padded_frame(frame)
+        >>> start.frame.down_ranks, bool(start.is_consistent()), bool(start.to_t3().allclose(x_old))
+        ((3, 4, 3), True, True)
+        """
+        match_types(T3BasePoint.at_padded_frame, locals())
+        return T3BasePoint(frame, padded_frames.fv_padded_centers(self.centers, frame.data))
+
 
 def _pair_of_tuples(pair):   # (V, H) as two tuples; anything else as it is, for the parse to refuse
     if isinstance(pair, (tuple, list)) and len(pair) == 2:
@@ -2279,14 +2325,6 @@ class T3FrameWeights(common.ExplicitEquality):
     def __post_init__(self):
         self.validate()
 
-    def is_consistent_with(
-            self,
-            tangent,  # a T3Tangent, or its coordinates (V, H)
-    ) -> bool:
-        """True iff these weights match the coordinates' ranks and stack of a ``T3Tangent`` (or coordinates ``(V, H)``)."""
-        coordinates = tangent.coordinates if hasattr(tangent, 'coordinates') else tangent
-        return fv_operations.fv_weights_consistent(coordinates, self.data)
-
     def reciprocal(self) -> 'T3FrameWeights':
         """Elementwise ``1/w`` on every family (e.g. inverse-singular-value weights)."""
         return T3FrameWeights(*[tuple(1.0 / w for w in fam) for fam in self.data])
@@ -2416,8 +2454,8 @@ def t3svd_orthogonal_representations(
     >>> print(all(np.allclose(D, B) for D, B in zip(p.frame.down_tucker_cores, xs.tucker_cores)))  # same gauge
     True
     >>> W = bvf.T3FrameWeights.from_t3weights(sigma)     # the sigma-metric on this frame's coordinates
-    >>> print(W.is_consistent_with(bvf.T3Tangent.zeros(p.frame)))
-    True
+    >>> print(float(bvf.T3Tangent.zeros(p.frame).weighted_norm(W)))
+    0.0
     '''
     match_types(t3svd_orthogonal_representations, locals())
     xs, tucker_svals, tt_svals = x.t3svd(left_boundary=left_boundary, right_boundary=right_boundary, **t3svd_kwargs)

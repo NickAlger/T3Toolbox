@@ -26,7 +26,12 @@ XW = ut3_to_dense(ut3_operations.ut3_absorb_weights(x, w))
 YW = ut3_to_dense(ut3_operations.ut3_absorb_weights(y, wy))
 
 print(w[0].shape, w[1].shape)
-print(ut3_operations.ut3_weights_consistent(x, w), ut3_operations.ut3_weights_consistent(y, w))
+tucker_mask = w[2][0].copy()
+tucker_mask[2, -1] = True  # mode 2 has Tucker rank 2: claim a padded slot as real
+try:
+    ut3_operations.ut3_absorb_weights(x, (w[0], w[1], (tucker_mask, w[2][1])))
+except ValueError as e:
+    print('ValueError:', str(e).splitlines()[0])
 print(np.isclose(ut3_linalg.ut3_weighted_norm(x, w), np.linalg.norm(XW), atol=0))
 print(np.isclose(ut3_linalg.ut3_weighted_inner(x, w, y, wy), np.sum(XW * YW), atol=0))
 
@@ -36,7 +41,6 @@ print(np.allclose(ut3_to_dense(ut3_operations.ut3_absorb_weights(ut3_operations.
 
 xy = ut3_linalg.ut3_add(x, y)  # not squashed: boundary TT ranks 2
 ws = ut3_operations.ut3_concatenate_weights(w, wy)
-print(ut3_operations.ut3_weights_consistent(xy, ws))
 print(np.allclose(ut3_to_dense(ut3_operations.ut3_absorb_weights(xy, ws)), XW + YW))
 
 wp = ut3_operations.ut3_kronecker_weights(w, wy)  # ranks multiply; no uniform product to absorb into
@@ -51,8 +55,7 @@ def randn_gauged():
     return utv_operations.utv_orthogonal_gauge_projection(frame, g)
 
 u, v = randn_gauged(), randn_gauged()
-uw, vw = ufv_operations.ufv_absorb_weights(u, fw), ufv_operations.ufv_absorb_weights(v, fw)
-print(ufv_operations.ufv_weights_consistent(u, masks, fw))
+uw, vw = ufv_operations.ufv_absorb_weights(u, masks, fw), ufv_operations.ufv_absorb_weights(v, masks, fw)
 print(np.isclose(utv_operations.ufv_weighted_norm(u, shape, masks, fw, 0),
                  utv_operations.utv_corewise_inner(uw, uw, shape, masks, 0) ** 0.5, atol=0))
 print(np.isclose(utv_operations.ufv_weighted_inner(u, v, shape, masks, fw, 0),

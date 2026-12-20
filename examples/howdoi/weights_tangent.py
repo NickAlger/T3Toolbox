@@ -20,7 +20,10 @@ u = t3t.MANIFOLD.randn(frame)              # two tangent vectors at x
 v = t3t.MANIFOLD.randn(frame)
 
 print(fw.down_ranks, fw.up_ranks, fw.left_ranks, fw.right_ranks)
-print(fw.is_consistent_with(u))
+try:
+    u.absorb_weights(fw.concatenate(fw))  # a metric of twice the ranks does not fit
+except ValueError as e:
+    print('ValueError:', str(e).splitlines()[0])
 
 # --- What the metric does ---
 

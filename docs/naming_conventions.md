@@ -149,7 +149,7 @@ which layer you are holding.
     **property**.
   - **Backend: `<family>_<subject>_<predicate>`, adjective last.** The family prefix comes first
     (that is the whole grammar), so `t3_is_...` would read badly and bury the subject. Hence
-    `tucker_factors_shared`, `ut3_tucker_weights_shared`, `fv_weights_consistent`
+    `tucker_factors_shared`, `ut3_tucker_weights_shared`
     (`ranks.frame_has_minimal_ranks` is an exception). The paired *residual* — the continuous quantity the boolean
     thresholds — takes the same stem with `_residual` (`tucker_sharing_residual`,
     `fv_tied_coordinates_residual`), and both keep the stack.

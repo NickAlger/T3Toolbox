@@ -300,10 +300,9 @@ the coordinates' stack.* A base point's centers have the stack `C` exactly.
 
 **`T3FrameWeights` is frame-like, and follows the same rule.** A tangent metric
 ([`weighting.md`](weighting.md)) is one metric *per base point*, so it carries `C` — not `K + C` — even
-though it is *absorbed into* the coordinates. Where it batches and what it acts on are different questions;
-conflating them is what put an over-strict `K + C` stack check on the weight predicate until it was fixed.
-So pairing a weight with coordinates uses the trailing-suffix rule (`fv_weights_consistent`, blind to the
-frame like the coordinates themselves), and the tangent's weighted members enforce the exact
+though it is *absorbed into* the coordinates. Where it batches and what it acts on are different questions.
+So absorbing a weight into bare coordinates uses the trailing-suffix rule (`fv_absorb_weights`, blind to the
+frame like the coordinates themselves), and the tangent's weighted members require the exact
 `weights.stack_shape == frame.stack_shape` wherever the frame is present.
 
 Because the split is not recoverable from a *bare tree of objects*, the two-axis stack/unstack (§ below)

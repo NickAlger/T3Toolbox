@@ -133,9 +133,9 @@ class TestAccepted(unittest.TestCase):
         wC = tuple(tuple(np.broadcast_to(v, (3,) + v.shape) for v in part) for part in w)
         shared, per_element = t3o.t3_absorb_weights(x, w), t3o.t3_absorb_weights(x, wC)
         self.assertTrue(all(np.allclose(a, b) for p, q in zip(shared, per_element) for a, b in zip(p, q)))
-        self.assertTrue(t3o.t3_weights_consistent(x, w) and t3o.t3_weights_consistent(x, wC))
-        self.assertFalse(t3o.t3_weights_consistent(x, _weights(rng, (2, 3), (2, 3, 1), stack=(1,))))
-        self.assertFalse(t3o.t3_weights_consistent(x, _weights(rng, (2, 3), (2, 3, 2), stack=(3,))))
+        for bad in (_weights(rng, (2, 3), (2, 3, 1), stack=(1,)), _weights(rng, (2, 3), (2, 3, 2), stack=(3,))):
+            with self.assertRaisesRegex(ValueError, 'weights'):
+                t3o.t3_absorb_weights(x, bad)
 
     def test_the_zippers_take_two_chains_of_one_form(self):
         """A supercore for one chain beside a tuple for the other is refused, either way round."""

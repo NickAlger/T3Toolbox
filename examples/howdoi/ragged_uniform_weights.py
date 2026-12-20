@@ -20,11 +20,13 @@ weights = t3t.T3Weights(  # positive vectors as long as the ranks of x
 ux = t3t.UniformTuckerTensorTrain.from_t3(x, n=8, r=6)
 uw = t3t.UT3Weights.from_t3weights(weights, n=ux.n, r=ux.r)
 print(uw)
-print(uw.is_consistent_with(ux))
 print(np.isclose(t3t.ut3_weighted_norm(ux, uw), t3t.t3_weighted_norm(x, weights)))
 print(uw.to_t3weights().allclose(weights))
 
-print(t3t.UT3Weights.from_t3weights(weights).is_consistent_with(ux))
+try:
+    t3t.ut3_weighted_norm(ux, t3t.UT3Weights.from_t3weights(weights))
+except ValueError as e:
+    print('ValueError:', str(e).splitlines()[0])
 
 frame_weights = t3t.T3FrameWeights.from_t3weights(weights)
 u = t3t.MANIFOLD.randn(t3t.MANIFOLD.base_point(x).frame)

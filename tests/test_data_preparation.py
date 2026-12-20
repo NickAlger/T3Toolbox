@@ -21,8 +21,8 @@ apply kinds is its input jets ``ww`` (``F_in_i + W + (Ni,)``); the entries kind 
    frontend's two give the backend's arrays and refuse wrong scales (a wrong container a ``TypeError``, a wrong count
    or shape a ``ValueError``); per-mode arguments paired by index have one count (a cubic tensor, where a short one
    would be read silently).
-4. **The refusals** (`TestTheRaggedOnlyHelpers`): of the kind-first functions, the frontend's two,
-   ``check_mode_scales`` and ``t3_unscale_modes``, each with its whole message and its fix run.
+4. **The refusals** (`TestTheRaggedOnlyHelpers`): of the kind-first functions, the frontend's two and
+   ``t3_unscale_modes``, each with its whole message and its fix run.
 5. **The uniform twin** (`TestUniformUnscaleCoordinates`), by the three prongs of
    ``docs/contributor/testing_strategy.md``: equal to ragged on real parts over the ``(C, force_pad)`` matrix and
    a stack of varying ranks; the output masks exactly the input's; garbage in every padded slot of the input.
@@ -401,67 +401,41 @@ class TestRescaleCoordinates(unittest.TestCase):
                 for a, b in zip(from_method.tucker_cores + from_method.tt_cores, from_function[0] + from_function[1]):
                     self.assertTrue(np.array_equal(a, b))
 
-    def wrong_scales(self, who='check_mode_scales'):
-        """(wrong scales, the exception, the message's pattern): each wrong form of ``scales`` for the mode sizes
-        ``SHAPE``. A wrong container, the outer one or a member's, is a ``TypeError`` (the whole message: the outer
-        one names the ragged form's converter); a wrong count or shape a ``ValueError``. ``who``: the checker, or a
-        frontend function whose parse reads the scales against the sample."""
+    def wrong_scales(self):
+        """Each wrong form of ``scales`` for the mode sizes ``SHAPE``, with its exception: a wrong container, the outer
+        one or a member's, a ``TypeError``; a wrong count, length (1 included) or rank a ``ValueError``."""
         s = self.scales
-        head = who + r': scales must be a tuple or a list \(one member per mode\); got '
-        count = who + (': shape and scales disagree on d' if who == 'check_mode_scales' else
-                       ': scales and sample disagree on d')
-        width = (r'shape and scales\[1\] disagree on N\[1\]' if who == 'check_mode_scales' else
-                 r'scales\[1\] and sample\[1\] disagree on N\[1\]')
-        return (
-            (s[:2], ValueError, count),                                                       # a wrong count
-            (s + s[:1], ValueError, count),
-            (np.ones(3), TypeError, head + r'one array'),                                    # one number per mode
-            (np.ones((3, 6)), TypeError, head + r'one array'),                               # packed to (d, N)
-            (ut3.PackedVectors.pack(s), TypeError, head + r'a PackedVectors'),               # the frontend's
-            ([s[0], np.ones(1), s[2]], ValueError, width),
-            ([s[0], np.ones(6), s[2]], ValueError, width),                                    # a wrong length
-            ([s[0], 2.0, s[2]], ValueError, r'scales\[1\] has shape \(\): 0 axes'),             # a wrong rank: a number
-            ([s[0], np.ones((1, 5)), s[2]], ValueError, r'scales\[1\] has shape \(1, 5\): 2 axes'),   # two axes
-            ([s[0], [1.0] * 5, s[2]], TypeError, who + r': scales\[1\] must be one array; got a list'),
-            ([s[0], tuple(s[1]), s[2]], TypeError, who + r': scales\[1\] must be one array; got a tuple'),
-        )
+        return ((s[:2], ValueError), (s + s[:1], ValueError),                                  # a wrong count
+                (np.ones(3), TypeError), (np.ones((3, 6)), TypeError),                       # one array
+                (ut3.PackedVectors.pack(s), TypeError),                                      # the frontend's packed
+                ([s[0], np.ones(1), s[2]], ValueError), ([s[0], np.ones(6), s[2]], ValueError),  # a wrong length
+                ([s[0], 2.0, s[2]], ValueError), ([s[0], np.ones((1, 5)), s[2]], ValueError),    # a wrong rank
+                ([s[0], [1.0] * 5, s[2]], TypeError), ([s[0], tuple(s[1]), s[2]], TypeError))    # not an array
 
-    def test_check_mode_scales_passes_good_scales_and_raises_on_each_wrong_form(self):
-        s = self.scales
-        self.assertIsNone(prep.check_mode_scales(s, SHAPE))
-        self.assertIsNone(prep.check_mode_scales(tuple(s), list(SHAPE)))
-        self.assertIsNone(prep.check_mode_scales([x.astype(np.float32) for x in s], SHAPE))
-        self.assertIsNone(prep.check_mode_scales([np.ones(2)], (2,)))               # one mode
-        for bad, error, pattern in self.wrong_scales():
-            with self.subTest(pattern=pattern):
-                with self.assertRaisesRegex(error, pattern):
-                    prep.check_mode_scales(bad, SHAPE)
-
-    def test_check_mode_scales_looks_at_no_value(self):
-        """Form only: the backend raises on no numerical condition. A zero, a negative, an infinite and a nan
-        scale pass, and do what the docstring says: a zero scale zeroes that coordinate's slice of the tensor."""
+    def test_no_value_of_the_scales_is_checked(self):
+        """Form only: a zero, a negative, an infinite and a nan scale pass, and do what the docstring says: a zero
+        scale zeroes that coordinate's slice of the tensor."""
         s = [x.copy() for x in self.scales]
         s[0][1], s[1][0], s[2][2], s[2][3] = 0.0, -1.0, np.inf, np.nan
-        self.assertIsNone(prep.check_mode_scales(s, SHAPE))
+        self.assertIsNotNone(prep.t3_unscale_modes(self.x.data, s))
         zero_scale = [x.copy() for x in self.scales]
         zero_scale[0][1] = 0.0
         dense = t3.TuckerTensorTrain(*prep.t3_unscale_modes(self.x.data, zero_scale)).to_dense()
         self.assertFalse(dense[1].any())
         self.assertTrue(dense[0].any())
 
-    def test_the_backend_functions_do_not_check_scales(self):
-        """Checkers, not guarantees: the backend functions read the container and the count of ``scales`` (a short
-        list is refused: ``test_the_counts_of_the_per_mode_arguments_paired_by_index``), not its widths. What a scale
-        of length 1 silently does, as the docstrings say: it is broadcast over its mode."""
-        rng, s = self.rng, self.scales
-        ww = random_sample(rng, 'apply', ())
-        broadcast = [s[0], np.array([3.0]), s[2]]
-        with self.assertRaises(ValueError):
-            prep.check_mode_scales(broadcast, SHAPE)
-        scaled, _ = prep.apply_rescale_modes((), ww, np.zeros(7), broadcast)
-        self.assertLessEqual(relerr(scaled[1], 3.0 * ww[1]), TOL)
-        self.assertLessEqual(relerr(prep.t3_unscale_modes(self.x.data, broadcast)[0][1],
-                                    3.0 * self.x.tucker_cores[1]), TOL)
+    def test_the_backend_functions_refuse_scales_of_the_wrong_form(self):
+        """One scale per coordinate: each wrong form, a length of 1 included, is refused by the parse, naming
+        ``scales``."""
+        ww = random_sample(self.rng, 'apply', ())
+        yp = [np.zeros((7, N)) for N in SHAPE]
+        for name, f in (('probe', lambda b: prep.probe_rescale_modes((), ww, yp, b)),
+                        ('apply', lambda b: prep.apply_rescale_modes((), ww, np.zeros(7), b)),
+                        ('unscale', lambda b: prep.t3_unscale_modes(self.x.data, b))):
+            for bad, error in self.wrong_scales():
+                with self.subTest(function=name, bad=repr(bad)[:40]):
+                    with self.assertRaisesRegex(error, 'scales'):
+                        f(bad)
 
     def test_the_frontend_functions_check_the_scales_and_give_the_backend_s_arrays(self):
         """``fitting.probe_rescale_modes`` and ``fitting.apply_rescale_modes`` are the frontend's own: the
@@ -491,17 +465,15 @@ class TestRescaleCoordinates(unittest.TestCase):
                         self.assertEqual(type(out[1]), type(reference[1]))
                         if kind == 'apply':
                             self.assertIs(out[1], y)
-                        for bad, error, pattern in self.wrong_scales('%s_rescale_modes' % kind):
-                            with self.subTest(kind=kind, order=order, mode=mode, pattern=pattern):
-                                with self.assertRaisesRegex(error, pattern):
+                        for bad, error in self.wrong_scales():
+                            with self.subTest(kind=kind, order=order, mode=mode, bad=repr(bad)[:40]):
+                                with self.assertRaisesRegex(error, 'scales'):
                                     if mode == 'safe':
                                         front(order, sample, y, bad)
                                     else:
                                         with safety.unsafe():
                                             front(order, sample, y, bad)
             ww = random_sample(rng, kind, ())
-            with self.subTest(kind=kind, check='the backend function broadcasts a length of 1, with no error'):
-                back((), ww, random_data(rng, kind, ()), [self.scales[0], np.ones(1), self.scales[2]])
             with self.subTest(kind=kind, check='the widths are read off the sample'):
                 with self.assertRaisesRegex(ValueError, r'scales\[0\] and sample\[0\] disagree on N\[0\]'):
                     front((), ww, random_data(rng, kind, ()), [np.ones(5), np.ones(5), np.ones(6)])
@@ -547,19 +519,16 @@ class TestRescaleCoordinates(unittest.TestCase):
                                     prep.probe_rescale_modes(order, sample, y, scales)))
 
     def test_the_methods_raise_on_scales_of_the_wrong_form(self):
-        """Structural, so always an error. The ragged method checks its ragged scales through the backend checker:
+        """Structural, so always an error. The ragged method's ragged scales are parsed by the backend function:
         one vector of ``Ni`` scales per mode (O-35). The uniform method takes a ``PackedVectors`` of the tensor's
         mode sizes and ``N``, of shape ``(d, N)``, and refuses anything else in its own words."""
         s = self.scales
         x = self.x
         with self.subTest(layout='TuckerTensorTrain'):
-            for bad, error, pattern in self.wrong_scales():
-                with self.assertRaisesRegex(error, pattern):
+            for bad, error in self.wrong_scales():
+                with self.assertRaisesRegex(error, 'scales'):
                     x.unscale_modes(bad)
             self.assertIsNotNone(x.unscale_modes(tuple(s)))
-            with unittest.mock.patch.object(prep, 'check_mode_scales', side_effect=ValueError('the checker')):
-                with self.assertRaisesRegex(ValueError, 'the checker'):     # the method calls the backend checker
-                    x.unscale_modes(s)
         ux = ut3.UniformTuckerTensorTrain.from_t3(x)
         who, N = 'UniformTuckerTensorTrain.unscale_modes', ux.N
         head = who + ': scales is a PackedVectors, the packed array with the mode sizes it was packed from; got '
@@ -760,8 +729,8 @@ def same_values(a, b):
 
 
 class TestTheRaggedOnlyHelpers(unittest.TestCase):
-    """The refusals of the kind-first functions of this module, of the frontend's two, of ``check_mode_scales``
-    and of ``t3_unscale_modes`` (``k6/prose_edits.md`` §0, rows J1 to J5, J7 to J10, S2, F1 to F3, D1, D2, M4;
+    """The refusals of the kind-first functions of this module, of the frontend's two and of ``t3_unscale_modes``
+    (``k6/prose_edits.md`` §0, rows J1 to J5, J7 to J10, S2, F1 to F3, D1, D2, M4;
     ``k7/prose_edits.md`` §0, rows F5, F5b, F5c: a member of the sample that is not an array, or a number):
     the exception type and the whole message, and each named fix run to its end against the ragged call it names
     (equal values). A packed array with ``nan`` and ``inf`` in its padding is refused, and the fix,
@@ -962,12 +931,11 @@ class TestTheRaggedOnlyHelpers(unittest.TestCase):
             rows.append(('F5c %s a member a number' % name, lambda f=f: f(with_member(3.0)), ValueError,
                          '%s: sample (mode 1) has shape (); an input jet has at least one axis, its mode edge last'
                          % name, lambda f=f: f(with_member(np.array(ww[1]))), lambda f=f: f(ww)))
-        # D1: the scales' containers, through the checker and the three functions that call it
+        # D1: the scales' containers, through the three frontend functions that take them
         np.random.seed(39)
         x = t3.TuckerTensorTrain.randn(*STRUCTURE)
         head = 'scales must be a tuple or a list with one array per mode (len=d=3, elm_shape=(Ni,))'
-        for name, f in (('check_mode_scales', lambda s: prep.check_mode_scales(s, SHAPE)),
-                        ('TuckerTensorTrain.unscale_modes', lambda s: x.unscale_modes(s)),
+        for name, f in (('TuckerTensorTrain.unscale_modes', lambda s: x.unscale_modes(s)),
                         ('fitting.probe_rescale_modes',
                          lambda s: fitting.probe_rescale_modes(order, ww, y, s)),
                         ('fitting.apply_rescale_modes',
@@ -1046,7 +1014,6 @@ class TestPublicNames(unittest.TestCase):
                 'apply_rescale_modes',
                 't3_unscale_modes',
                 'ut3_unscale_modes',
-                'check_mode_scales',
             ),
         )
 

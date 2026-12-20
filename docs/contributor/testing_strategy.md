@@ -115,8 +115,8 @@ A test that builds a bad object and asserts it is rejected passes. The question 
 rejected it. Mutation testing (delete the check, run the tests) found two such tests that proved
 nothing:
 
-- `test_mask_mismatch_is_rejected` perturbed only the Tucker mask. Deleting the TT-mask comparison
-  from `ut3_weights_consistent`, leaving the predicate half blind, left the suite green.
+- `test_mask_mismatch_is_rejected` perturbed only the Tucker mask. Deleting the TT-mask comparison,
+  leaving the check half blind, left the suite green.
 - The frame-weight version widened the supercores as well as perturbing the mask, so the shape check
   rejected it and the mask comparison was never reached. Deleting the mask comparison left the suite
   green.

@@ -23,7 +23,7 @@ residuals.)
 | To do | [Frontend, ragged](#tucker-tensor-trains) | [Frontend, uniform](#uniform-tucker-tensor-trains) | [Backend, ragged](#backend-ragged) | [Backend, uniform](#backend-uniform) |
 |---|---|---|---|---|
 | Make weights | [`T3Weights(tucker, tt)`](#t3toolbox.tucker_tensor_train.T3Weights) | [`UT3Weights.from_t3weights(w, n, r)`](#t3toolbox.uniform_tucker_tensor_train.UT3Weights.from_t3weights), or [`UT3Weights(tucker, tt, masks)`](#t3toolbox.uniform_tucker_tensor_train.UT3Weights) | a pair of tuples of vectors | two supercores and the T3's masks, or [`t3weights_to_ut3weights(w, n, r)`](#t3toolbox.backend.algebra.ut3_conversions.t3weights_to_ut3weights) |
-| Check that they fit | [`w.is_consistent_with(x)`](#t3toolbox.tucker_tensor_train.T3Weights.is_consistent_with) | [`w.is_consistent_with(x)`](#t3toolbox.uniform_tucker_tensor_train.UT3Weights.is_consistent_with) | [`t3_weights_consistent(x, w)`](#t3toolbox.backend.algebra.t3_operations.t3_weights_consistent) | [`ut3_weights_consistent(x, w)`](#t3toolbox.backend.algebra.ut3_operations.ut3_weights_consistent) |
+| Weights that do not fit | refused: `ValueError` | refused, masks included: `ValueError` | refused: `ValueError` | refused, masks included: `ValueError` |
 | Absorb into the cores | [`t3_absorb_weights(x, w)`](#t3toolbox.tucker_tensor_train.t3_absorb_weights) | [`ut3_absorb_weights(x, w)`](#t3toolbox.uniform_tucker_tensor_train.ut3_absorb_weights) | [`t3_absorb_weights(x, w)`](#t3toolbox.backend.algebra.t3_operations.t3_absorb_weights) | [`ut3_absorb_weights(x, w)`](#t3toolbox.backend.algebra.ut3_operations.ut3_absorb_weights) |
 | Weighted norm | [`t3_weighted_norm(x, w)`](#t3toolbox.tucker_tensor_train.t3_weighted_norm) | [`ut3_weighted_norm(x, w)`](#t3toolbox.uniform_tucker_tensor_train.ut3_weighted_norm) | [`t3_weighted_norm(x, w)`](#t3toolbox.backend.algebra.t3_linalg.t3_weighted_norm) | [`ut3_weighted_norm(x, w)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_weighted_norm) |
 | Weighted inner product | [`t3_weighted_inner(x, w, y, wy)`](#t3toolbox.tucker_tensor_train.t3_weighted_inner) | [`ut3_weighted_inner(x, w, y, wy)`](#t3toolbox.uniform_tucker_tensor_train.ut3_weighted_inner) | [`t3_weighted_inner(x, w, y, wy)`](#t3toolbox.backend.algebra.t3_linalg.t3_weighted_inner) | [`ut3_weighted_inner(x, w, y, wy)`](#t3toolbox.backend.algebra.ut3_linalg.ut3_weighted_inner) |
@@ -36,8 +36,8 @@ residuals.)
 | To do | [Frontend, ragged](#tangent-vectors) | [Frontend, uniform](#uniform-tangent-vectors) | [Backend, ragged](#backend-ragged) | [Backend, uniform](#backend-uniform) |
 |---|---|---|---|---|
 | Metric from T3 weights | [`T3FrameWeights.from_t3weights(w)`](#t3toolbox.tangent_vectors.T3FrameWeights.from_t3weights) | [`UT3FrameWeights.from_ut3weights(w)`](#t3toolbox.uniform_tangent_vectors.UT3FrameWeights.from_ut3weights) | [`t3weights_to_t3frameweights(w)`](#t3toolbox.backend.algebra.fv_operations.t3weights_to_t3frameweights) | [`ufv_weights_from_ut3_weights(w)`](#t3toolbox.backend.algebra.ufv_operations.ufv_weights_from_ut3_weights) |
-| Check that it fits | [`fw.is_consistent_with(u)`](#t3toolbox.tangent_vectors.T3FrameWeights.is_consistent_with); against the frame, `u.weighted_norm(fw)` raises | [`fw.is_consistent_with(u)`](#t3toolbox.uniform_tangent_vectors.UT3FrameWeights.is_consistent_with); against the frame, `u.weighted_norm(fw)` raises | [`fv_weights_consistent(u, fw)`](#t3toolbox.backend.algebra.fv_operations.fv_weights_consistent) | [`ufv_weights_consistent(u, masks, fw)`](#t3toolbox.backend.algebra.ufv_operations.ufv_weights_consistent) |
-| Absorb into the coordinates | [`u.absorb_weights(fw)`](#t3toolbox.tangent_vectors.T3Tangent.absorb_weights); on bare coordinates, the backend's `fv_absorb_weights(u.coordinates, fw.data)` | [`u.absorb_weights(fw)`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.absorb_weights); on bare coordinates, the backend's `ufv_absorb_weights` | [`fv_absorb_weights(u, fw)`](#t3toolbox.backend.algebra.fv_operations.fv_absorb_weights) | [`ufv_absorb_weights(u, fw)`](#t3toolbox.backend.algebra.ufv_operations.ufv_absorb_weights) |
+| A metric that does not fit | refused, against the coordinates and the frame: `ValueError` | refused, against the coordinates, the frame and the masks: `ValueError` | refused, against the coordinates: `ValueError` | refused, against the coordinates and `masks`: `ValueError` |
+| Absorb into the coordinates | [`u.absorb_weights(fw)`](#t3toolbox.tangent_vectors.T3Tangent.absorb_weights); on bare coordinates, the backend's `fv_absorb_weights(u.coordinates, fw.data)` | [`u.absorb_weights(fw)`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.absorb_weights); on bare coordinates, the backend's `ufv_absorb_weights` | [`fv_absorb_weights(u, fw)`](#t3toolbox.backend.algebra.fv_operations.fv_absorb_weights) | [`ufv_absorb_weights(u, masks, fw)`](#t3toolbox.backend.algebra.ufv_operations.ufv_absorb_weights) |
 | Weighted norm | [`u.weighted_norm(fw)`](#t3toolbox.tangent_vectors.T3Tangent.weighted_norm) | [`u.weighted_norm(fw)`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.weighted_norm) | [`fv_weighted_norm(u, fw, 0)`](#t3toolbox.backend.algebra.fv_operations.fv_weighted_norm) | [`ufv_weighted_norm(u, fw, 0)`](#t3toolbox.backend.algebra.utv_operations.ufv_weighted_norm) |
 | Weighted inner product | [`u.weighted_inner(v, fw)`](#t3toolbox.tangent_vectors.T3Tangent.weighted_inner) | [`u.weighted_inner(v, fw)`](#t3toolbox.uniform_tangent_vectors.UT3Tangent.weighted_inner) | [`fv_weighted_inner(u, v, fw, 0)`](#t3toolbox.backend.algebra.fv_operations.fv_weighted_inner) | [`ufv_weighted_inner(u, v, fw, 0)`](#t3toolbox.backend.algebra.utv_operations.ufv_weighted_inner) |
 | Reciprocal, square root | [`fw.reciprocal()`](#t3toolbox.tangent_vectors.T3FrameWeights.reciprocal), [`fw.sqrt()`](#t3toolbox.tangent_vectors.T3FrameWeights.sqrt) | [`fw.reciprocal()`](#t3toolbox.uniform_tangent_vectors.UT3FrameWeights.reciprocal), [`fw.sqrt()`](#t3toolbox.uniform_tangent_vectors.UT3FrameWeights.sqrt) | `tuple(tuple(1 / a for a in f) for f in fw)`, `tuple(tuple(np.sqrt(a) for a in f) for f in fw)` | [`ufv_reciprocal_weights(fw)`](#t3toolbox.backend.algebra.ufv_operations.ufv_reciprocal_weights), [`ufv_sqrt_weights(fw)`](#t3toolbox.backend.algebra.ufv_operations.ufv_sqrt_weights) |
@@ -72,11 +72,24 @@ w = t3t.T3Weights(
     tucker_weights=tuple(np.random.rand(n) + 0.5 for n in x.tucker_ranks),
     tt_weights=tuple(np.random.rand(r) + 0.5 for r in x.tt_ranks),
 )
-print(w.tucker_ranks, w.tt_ranks, w.is_consistent_with(x))
+print(w.tucker_ranks, w.tt_ranks)
 ```
 
 ```text
-(3, 5, 2) (1, 3, 2, 1) True
+(3, 5, 2) (1, 3, 2, 1)
+```
+
+Weights of other lengths do not fit, and the functions that take them refuse them:
+
+```python
+try:
+    t3t.t3_absorb_weights(y, w)  # w has x's ranks, not y's
+except ValueError as e:
+    print('ValueError:', str(e).splitlines()[0])
+```
+
+```text
+ValueError: t3_absorb_weights: weights.tucker_weights[0] and x.tucker_cores[0] disagree on n[0].
 ```
 
 [`t3_absorb_weights`](#t3toolbox.tucker_tensor_train.t3_absorb_weights) multiplies the diagonals
@@ -217,12 +230,15 @@ u = t3t.MANIFOLD.randn(frame)              # two tangent vectors at x
 v = t3t.MANIFOLD.randn(frame)
 
 print(fw.down_ranks, fw.up_ranks, fw.left_ranks, fw.right_ranks)
-print(fw.is_consistent_with(u))
+try:
+    u.absorb_weights(fw.concatenate(fw))  # a metric of twice the ranks does not fit
+except ValueError as e:
+    print('ValueError:', str(e).splitlines()[0])
 ```
 
 ```text
 (3, 5, 2) (3, 5, 2) (1, 3, 2) (3, 2, 1)
-True
+ValueError: T3Tangent.absorb_weights: weights.down_weights[0] and self.frame.down_tucker_cores[0] disagree on nD[0].
 ```
 
 ### What the metric does
@@ -313,16 +329,16 @@ print(np.isclose(t3t.t3_weighted_norm(xs, ws)[1], t3t.t3_weighted_norm(x1, ws.un
 True
 ```
 
-Unstacked weights apply to every element of the stack, and `is_consistent_with` says they fit:
+Unstacked weights apply to every element of the stack:
 
 ```python
 w1 = ws.unstack()[1]
-print(t3t.t3_weighted_norm(xs, w1).shape, w1.is_consistent_with(xs))
+print(t3t.t3_weighted_norm(xs, w1).shape)
 print(np.isclose(t3t.t3_weighted_norm(xs, w1)[0], t3t.t3_weighted_norm(xs.unstack()[0], w1), atol=0))
 ```
 
 ```text
-(2,) True
+(2,)
 True
 ```
 
@@ -354,15 +370,13 @@ an unstacked metric raises ValueError
 ```
 
 A metric with the stack `K + C` would weight the vectors at one base point differently. It fits the
-coordinates, so `is_consistent_with` cannot tell, but it does not fit the frame.
-The tangent methods check the metric against the frame. The backend `fv_absorb_weights` on bare coordinates
+coordinates, but not the frame. The tangent methods check the metric against the frame. The backend `fv_absorb_weights` on bare coordinates
 has no frame to check against, and accepts it:
 
 ```python
 from t3toolbox.backend.algebra import fv_operations
 
 fw_kc = t3t.T3FrameWeights(*(tuple(np.stack([a, a, a]) for a in f) for f in fw.data))
-print(fw_kc.is_consistent_with(u))
 try:
     u.weighted_norm(fw_kc)
 except ValueError as e:
@@ -371,7 +385,6 @@ print(fv_operations.fv_absorb_weights(u.coordinates, fw_kc.data)[0][0].shape[:-2
 ```
 
 ```text
-True
 ValueError: T3Tangent.weighted_norm: weights.down_weights[0] and self.frame.down_tucker_cores[0] disagree on the number of axes of C.
 (3, 2)
 ```
@@ -404,14 +417,14 @@ wy = t3t.T3Weights(tuple(np.random.rand(n) + 0.5 for n in y.tucker_ranks),
 
 ux, uy = t3t.UniformTuckerTensorTrain.from_t3(x), t3t.UniformTuckerTensorTrain.from_t3(y)
 uw, uwy = t3t.UT3Weights.from_t3weights(w), t3t.UT3Weights.from_t3weights(wy)
-print(uw, uw.is_consistent_with(ux))
+print(uw)
 print(np.allclose(t3t.ut3_absorb_weights(ux, uw).to_dense(), t3t.t3_absorb_weights(x, w).to_dense()))
 print(np.isclose(t3t.ut3_weighted_norm(ux, uw), t3t.t3_weighted_norm(x, w), atol=0))
 print(np.isclose(t3t.ut3_weighted_inner(ux, uw, uy, uwy), t3t.t3_weighted_inner(x, w, y, wy), atol=0))
 ```
 
 ```text
-UT3Weights(d=3, n=5, r=3) True
+UT3Weights(d=3, n=5, r=3)
 True
 True
 True
@@ -423,7 +436,8 @@ to fit:
 
 ```python
 print(uw.concatenate(uwy).tt_ranks.tolist(), (ux + uy).tt_ranks.tolist())
-print(uw.concatenate(uwy).is_consistent_with(ux + uy))
+print(np.allclose(t3t.ut3_absorb_weights(ux + uy, uw.concatenate(uwy)).to_dense(),
+                  t3t.t3_absorb_weights(x + y, w.concatenate(wy)).to_dense()))
 ```
 
 ```text
@@ -441,16 +455,16 @@ upad = t3t.UniformTuckerTensorTrain.from_t3(x, n=8, r=6)
 print(upad, t3t.UT3Weights.from_t3weights(w))
 try:
     t3t.ut3_weighted_norm(upad, t3t.UT3Weights.from_t3weights(w))
-except ValueError:
-    print('ut3_weighted_norm raises ValueError')
+except ValueError as e:
+    print('ValueError:', str(e).splitlines()[0])
 
 uwpad = t3t.UT3Weights.from_t3weights(w, n=upad.n, r=upad.r)
-print(uwpad, uwpad.is_consistent_with(upad))
+print(uwpad, np.isclose(t3t.ut3_weighted_norm(upad, uwpad), t3t.t3_weighted_norm(x, w)))
 ```
 
 ```text
 UniformTuckerTensorTrain(shape=(10, 11, 12), N=12, n=8, r=6) UT3Weights(d=3, n=5, r=3)
-ut3_weighted_norm raises ValueError
+ValueError: ut3_absorb_weights: weights.masks.tucker_edge_mask differs from x.masks.tucker_edge_mask; the weights' edges are the edges of x, so their masks are the same
 UT3Weights(d=3, n=8, r=6) True
 ```
 
@@ -514,7 +528,10 @@ wy = (tuple(np.random.rand(n) + 0.5 for n in (2, 3, 2)), tuple(np.random.rand(r)
 XW = t3_to_dense(t3_operations.t3_absorb_weights(x, w))
 YW = t3_to_dense(t3_operations.t3_absorb_weights(y, wy))
 
-print(t3_operations.t3_weights_consistent(x, w), t3_operations.t3_weights_consistent(y, w))
+try:
+    t3_operations.t3_absorb_weights(y, w)  # w has x's ranks, not y's
+except ValueError as e:
+    print('ValueError:', str(e).splitlines()[0])
 print(np.isclose(t3_linalg.t3_weighted_norm(x, w), np.linalg.norm(XW), atol=0))
 print(np.isclose(t3_linalg.t3_weighted_inner(x, w, y, wy), np.sum(XW * YW), atol=0))
 
@@ -529,7 +546,7 @@ print(np.allclose(t3_to_dense(t3_operations.t3_absorb_weights(t3_linalg.t3_mult(
 ```
 
 ```text
-True False
+ValueError: t3_absorb_weights: weights.tucker_weights[0] and x0.tucker_cores[0] disagree on n[0].
 True
 True
 True
@@ -549,13 +566,11 @@ u = tv_operations.tv_orthogonal_gauge_projection(frame, fv_operations.fv_coordin
 v = tv_operations.tv_orthogonal_gauge_projection(frame, fv_operations.fv_coordinates_randn(shapes))
 
 uw, vw = fv_operations.fv_absorb_weights(u, fw), fv_operations.fv_absorb_weights(v, fw)
-print(fv_operations.fv_weights_consistent(u, fw))
 print(np.isclose(fv_operations.fv_weighted_norm(u, fw, 0), cw.corewise_norm(uw), atol=0))  # 0: no stack axes
 print(np.isclose(fv_operations.fv_weighted_inner(u, v, fw, 0), cw.corewise_dot(uw, vw), atol=0))
 ```
 
 ```text
-True
 True
 True
 ```
@@ -567,8 +582,8 @@ Complete program: [weights_backend_uniform.py](../../examples/howdoi/weights_bac
 Uniform T3 weights are `(tucker_weights, tt_weights, masks)`: two supercores of shapes `(d, n)` and
 `(d + 1, r)`, and the masks of the T3 they weight, which have the same shapes. Keep the padding
 zero. The functions are in [`ut3_operations`](#t3toolbox.backend.algebra.ut3_operations) and
-[`ut3_linalg`](#t3toolbox.backend.algebra.ut3_linalg). They do not check the masks, so call
-`ut3_weights_consistent` first:
+[`ut3_linalg`](#t3toolbox.backend.algebra.ut3_linalg). They refuse weights whose masks differ from the T3's,
+which the padded shapes alone would not show:
 
 ```python
 import numpy as np
@@ -590,7 +605,12 @@ XW = ut3_to_dense(ut3_operations.ut3_absorb_weights(x, w))
 YW = ut3_to_dense(ut3_operations.ut3_absorb_weights(y, wy))
 
 print(w[0].shape, w[1].shape)
-print(ut3_operations.ut3_weights_consistent(x, w), ut3_operations.ut3_weights_consistent(y, w))
+tucker_mask = w[2][0].copy()
+tucker_mask[2, -1] = True  # mode 2 has Tucker rank 2: claim a padded slot as real
+try:
+    ut3_operations.ut3_absorb_weights(x, (w[0], w[1], (tucker_mask, w[2][1])))
+except ValueError as e:
+    print('ValueError:', str(e).splitlines()[0])
 print(np.isclose(ut3_linalg.ut3_weighted_norm(x, w), np.linalg.norm(XW), atol=0))
 print(np.isclose(ut3_linalg.ut3_weighted_inner(x, w, y, wy), np.sum(XW * YW), atol=0))
 
@@ -600,7 +620,6 @@ print(np.allclose(ut3_to_dense(ut3_operations.ut3_absorb_weights(ut3_operations.
 
 xy = ut3_linalg.ut3_add(x, y)  # not squashed: boundary TT ranks 2
 ws = ut3_operations.ut3_concatenate_weights(w, wy)
-print(ut3_operations.ut3_weights_consistent(xy, ws))
 print(np.allclose(ut3_to_dense(ut3_operations.ut3_absorb_weights(xy, ws)), XW + YW))
 
 wp = ut3_operations.ut3_kronecker_weights(w, wy)  # ranks multiply; no uniform product to absorb into
@@ -609,8 +628,7 @@ print(wp[2][0].sum(axis=-1).tolist())             # the Tucker ranks, from the m
 
 ```text
 (3, 5) (4, 3)
-True False
-True
+ValueError: ut3_absorb_weights: weights.masks.tucker_edge_mask differs from x.masks.tucker_edge_mask; the weights' edges are the edges of x, so their masks are the same
 True
 True
 True
@@ -635,8 +653,7 @@ def randn_gauged():
     return utv_operations.utv_orthogonal_gauge_projection(frame, g)
 
 u, v = randn_gauged(), randn_gauged()
-uw, vw = ufv_operations.ufv_absorb_weights(u, fw), ufv_operations.ufv_absorb_weights(v, fw)
-print(ufv_operations.ufv_weights_consistent(u, masks, fw))
+uw, vw = ufv_operations.ufv_absorb_weights(u, masks, fw), ufv_operations.ufv_absorb_weights(v, masks, fw)
 print(np.isclose(utv_operations.ufv_weighted_norm(u, shape, masks, fw, 0),
                  utv_operations.utv_corewise_inner(uw, uw, shape, masks, 0) ** 0.5, atol=0))
 print(np.isclose(utv_operations.ufv_weighted_inner(u, v, shape, masks, fw, 0),
@@ -644,7 +661,6 @@ print(np.isclose(utv_operations.ufv_weighted_inner(u, v, shape, masks, fw, 0),
 ```
 
 ```text
-True
 True
 True
 ```
@@ -671,7 +687,6 @@ Everything used on this page.
 [`tucker_ranks`](#t3toolbox.tucker_tensor_train.T3Weights.tucker_ranks),
 [`tt_ranks`](#t3toolbox.tucker_tensor_train.T3Weights.tt_ranks),
 [`stack_shape`](#t3toolbox.tucker_tensor_train.T3Weights.stack_shape),
-[`is_consistent_with`](#t3toolbox.tucker_tensor_train.T3Weights.is_consistent_with),
 [`reciprocal`](#t3toolbox.tucker_tensor_train.T3Weights.reciprocal),
 [`sqrt`](#t3toolbox.tucker_tensor_train.T3Weights.sqrt),
 [`concatenate`](#t3toolbox.tucker_tensor_train.T3Weights.concatenate),
@@ -701,7 +716,6 @@ Functions: [`t3_absorb_weights`](#t3toolbox.tucker_tensor_train.t3_absorb_weight
 [`left_ranks`](#t3toolbox.tangent_vectors.T3FrameWeights.left_ranks),
 [`right_ranks`](#t3toolbox.tangent_vectors.T3FrameWeights.right_ranks),
 [`stack_shape`](#t3toolbox.tangent_vectors.T3FrameWeights.stack_shape),
-[`is_consistent_with`](#t3toolbox.tangent_vectors.T3FrameWeights.is_consistent_with),
 [`reciprocal`](#t3toolbox.tangent_vectors.T3FrameWeights.reciprocal),
 [`sqrt`](#t3toolbox.tangent_vectors.T3FrameWeights.sqrt),
 [`concatenate`](#t3toolbox.tangent_vectors.T3FrameWeights.concatenate),
@@ -732,7 +746,6 @@ Uniform. [`UniformTuckerTensorTrain`](#t3toolbox.uniform_tucker_tensor_train.Uni
 [`from_t3`](#t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.from_t3).
 [`UT3Weights`](#t3toolbox.uniform_tucker_tensor_train.UT3Weights):
 [`from_t3weights`](#t3toolbox.uniform_tucker_tensor_train.UT3Weights.from_t3weights),
-[`is_consistent_with`](#t3toolbox.uniform_tucker_tensor_train.UT3Weights.is_consistent_with),
 [`reciprocal`](#t3toolbox.uniform_tucker_tensor_train.UT3Weights.reciprocal),
 [`sqrt`](#t3toolbox.uniform_tucker_tensor_train.UT3Weights.sqrt),
 [`concatenate`](#t3toolbox.uniform_tucker_tensor_train.UT3Weights.concatenate),
@@ -744,7 +757,6 @@ Functions: [`ut3_absorb_weights`](#t3toolbox.uniform_tucker_tensor_train.ut3_abs
 [`ut3_weighted_inner`](#t3toolbox.uniform_tucker_tensor_train.ut3_weighted_inner).
 [`UT3FrameWeights`](#t3toolbox.uniform_tangent_vectors.UT3FrameWeights):
 [`from_ut3weights`](#t3toolbox.uniform_tangent_vectors.UT3FrameWeights.from_ut3weights),
-[`is_consistent_with`](#t3toolbox.uniform_tangent_vectors.UT3FrameWeights.is_consistent_with),
 [`reciprocal`](#t3toolbox.uniform_tangent_vectors.UT3FrameWeights.reciprocal),
 [`sqrt`](#t3toolbox.uniform_tangent_vectors.UT3FrameWeights.sqrt),
 [`concatenate`](#t3toolbox.uniform_tangent_vectors.UT3FrameWeights.concatenate),
@@ -758,7 +770,6 @@ Functions: [`ut3_absorb_weights`](#t3toolbox.uniform_tucker_tensor_train.ut3_abs
 
 Backend, ragged. [`t3_operations`](#t3toolbox.backend.algebra.t3_operations):
 [`t3_absorb_weights`](#t3toolbox.backend.algebra.t3_operations.t3_absorb_weights),
-[`t3_weights_consistent`](#t3toolbox.backend.algebra.t3_operations.t3_weights_consistent),
 [`t3_concatenate_weights`](#t3toolbox.backend.algebra.t3_operations.t3_concatenate_weights),
 [`t3_kronecker_weights`](#t3toolbox.backend.algebra.t3_operations.t3_kronecker_weights).
 [`t3_linalg`](#t3toolbox.backend.algebra.t3_linalg):
@@ -771,7 +782,6 @@ Backend, ragged. [`t3_operations`](#t3toolbox.backend.algebra.t3_operations):
 [`fv_operations`](#t3toolbox.backend.algebra.fv_operations):
 [`t3weights_to_t3frameweights`](#t3toolbox.backend.algebra.fv_operations.t3weights_to_t3frameweights),
 [`fv_absorb_weights`](#t3toolbox.backend.algebra.fv_operations.fv_absorb_weights),
-[`fv_weights_consistent`](#t3toolbox.backend.algebra.fv_operations.fv_weights_consistent),
 [`fv_weighted_norm`](#t3toolbox.backend.algebra.fv_operations.fv_weighted_norm),
 [`fv_weighted_inner`](#t3toolbox.backend.algebra.fv_operations.fv_weighted_inner),
 [`fv_concatenate_weights`](#t3toolbox.backend.algebra.fv_operations.fv_concatenate_weights),
@@ -785,7 +795,6 @@ Backend, ragged. [`t3_operations`](#t3toolbox.backend.algebra.t3_operations):
 
 Backend, uniform. [`ut3_operations`](#t3toolbox.backend.algebra.ut3_operations):
 [`ut3_absorb_weights`](#t3toolbox.backend.algebra.ut3_operations.ut3_absorb_weights),
-[`ut3_weights_consistent`](#t3toolbox.backend.algebra.ut3_operations.ut3_weights_consistent),
 [`ut3_reciprocal_weights`](#t3toolbox.backend.algebra.ut3_operations.ut3_reciprocal_weights),
 [`ut3_sqrt_weights`](#t3toolbox.backend.algebra.ut3_operations.ut3_sqrt_weights),
 [`ut3_concatenate_weights`](#t3toolbox.backend.algebra.ut3_operations.ut3_concatenate_weights),
@@ -802,7 +811,6 @@ Backend, uniform. [`ut3_operations`](#t3toolbox.backend.algebra.ut3_operations):
 [`ufv_operations`](#t3toolbox.backend.algebra.ufv_operations):
 [`ufv_weights_from_ut3_weights`](#t3toolbox.backend.algebra.ufv_operations.ufv_weights_from_ut3_weights),
 [`ufv_absorb_weights`](#t3toolbox.backend.algebra.ufv_operations.ufv_absorb_weights),
-[`ufv_weights_consistent`](#t3toolbox.backend.algebra.ufv_operations.ufv_weights_consistent),
 [`ufv_reciprocal_weights`](#t3toolbox.backend.algebra.ufv_operations.ufv_reciprocal_weights),
 [`ufv_sqrt_weights`](#t3toolbox.backend.algebra.ufv_operations.ufv_sqrt_weights),
 [`ufv_concatenate_weights`](#t3toolbox.backend.algebra.ufv_operations.ufv_concatenate_weights),

@@ -7,6 +7,18 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Changed — breaking
 
+- **The weight checkers and `check_mode_scales` are removed; the functions they guarded refuse a misfit.**
+  `t3_weights_consistent`, `fv_weights_consistent`, `ut3_weights_consistent`, `ufv_weights_consistent` and the
+  `is_consistent_with` methods of `T3Weights`, `T3FrameWeights`, `UT3Weights` and `UT3FrameWeights` are gone: the
+  absorb functions and the weighted norms and inner products raise `ValueError` on weights that do not fit, naming
+  them. On the uniform layer the absorptions compare the weights' masks with those they are absorbed into, which the
+  padded shapes do not show and which only the frontend checked before: `ut3_absorb_weights` against the train's
+  masks, and `ufv_absorb_weights(coordinates, masks, weights)` against the masks the coordinates are read through,
+  a new argument. Weights at another train's masks were absorbed silently before, zeroing real slots. `check_mode_scales`
+  is gone: `probe_rescale_modes`, `apply_rescale_modes` and `t3_unscale_modes` state one scale per coordinate and
+  refuse a scale of another length, 1 included, which they broadcast over its mode before.
+- **`shared(geometry, sharing)` parses its labels**: an ordered sequence of `d` hashable labels. A set or a generator
+  is refused with a `TypeError`, where a set was stored in an arbitrary order.
 - **The padded start is one function, called before `newton_cg`.** A fit continued at higher ranks is two calls:
   `start, movements, seconds = optimizers.padded_start(geometry, oracle, batch, x_old, tucker_ranks, tt_ranks)`, then
   `newton_cg(..., start.to_t3(), start_base_point=start)` (uniform: `start.to_ut3()`). `padded_start` takes the old
@@ -14,10 +26,10 @@ All notable changes to T3Toolbox are documented here. The format follows
   each pass and the seconds of the whole call; its backend form is `backend.optimization.geometry.padded_start(oracle,
   batch, x_old, tucker_ranks, tt_ranks, sharing=...)`. Removed: `newton_cg`'s `padded_from` and its six `padded_*`
   options; `g0_reference='cone'` and its six `cone_*` options on `newton_cg` and `gradient_descent` (the cone
-  reference is the gradient norm at `padded_start` from the zero tensor, passed as `g0norm_newton`;
-  `docs/aligned_padded_frame.md` has the recipe); the geometry members `aligned_padded_frame` and `with_frame`;
-  `backend.optimization.optimizers.padded_start`; the stats keys `start_base_point`, `start_movements` and
-  `cone_movements`; and `newton_cg(timing=True)`'s `alignment`, `alignment_compile`, `alignment_passes` and
+  reference is the gradient norm at `padded_start` from the zero tensor, passed as `g0norm_newton`, or as
+  `gradient_descent`'s new `g0norm`; `docs/aligned_padded_frame.md` has the recipe); the geometry members
+  `aligned_padded_frame` and `with_frame`; `backend.optimization.optimizers.padded_start`; the stats keys
+  `start_base_point`, `start_movements` and `cone_movements`; and `newton_cg(timing=True)`'s `alignment`, `alignment_compile`, `alignment_passes` and
   `reference_passes` (the per-pass seconds are gone; `padded_start` reports its total).
 - **The aligned padded frame's loops take no stack, and their frontend twins take a frame.** `fv_aligned_padded_frame`
   and `ufv_aligned_padded_frame` stop on a tolerance, so each element of a stack would need its own number of passes:
@@ -26,8 +38,9 @@ All notable changes to T3Toolbox are documented here. The format follows
   frontend `tangent_vectors.fv_aligned_padded_frame` and `uniform_tangent_vectors.ufv_aligned_padded_frame` have the
   backend's signature with frontend objects: the old frame (`T3Frame`, `UT3Frame`) in, the aligned frame out, and
   `project(frame, hint)` a tangent at a frontend frame (`MANIFOLD.project_ambient` for a T3 or a dense hint; the
-  default projection by the hint's class is gone); the uniform twin takes `level_widths`. The single pass and the
-  hint-free start keep their stack.
+  default projection by the hint's class is gone); the uniform twin takes `level_widths`. The old point at the
+  aligned frame is the new `old.at_padded_frame(frame)` (`T3BasePoint`, `UT3BasePoint`), its centers zero-padded. The
+  single pass and the hint-free start keep their stack.
 - **An array is given as an array.** A nested list or tuple of numbers is refused, with a `TypeError` naming the
   argument, wherever one array is due: a member of an entries index (`x.entries([[3, 0], [1, 2], [2, 1]])`, a
   `LeastSquaresBatch` index, `pack_index`, `check_index`, `index_to_one_hot`, the engine), the drawn indices of

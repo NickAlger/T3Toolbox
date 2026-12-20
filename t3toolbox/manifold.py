@@ -1598,7 +1598,8 @@ def shared(
 
     ``shared(MANIFOLD, sharing)`` is a :py:class:`SharedManifoldGeometry`, ``shared(COREWISE, sharing)`` a
     :py:class:`CorewiseGeometry` with that ``sharing``; each serves both layers. Equal partitions give equal
-    geometries; a geometry already shared raises ``ValueError``.
+    geometries; a geometry already shared raises ``ValueError``. ``sharing`` is an ordered sequence of ``d`` labels,
+    a tuple or a list; a set or a generator, which has no order, raises ``TypeError``.
 
     Examples
     --------
@@ -1608,6 +1609,7 @@ def shared(
     >>> t3m.shared(t3m.COREWISE, ('a', 'a', 'b')) == t3m.shared(t3m.COREWISE, (0, 0, 1))
     True
     '''
+    match_types(shared, locals())
     if isinstance(geometry, ManifoldGeometry):
         return SharedManifoldGeometry(tuple(sharing))
     if isinstance(geometry, CorewiseGeometry) and geometry.sharing is None:

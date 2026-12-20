@@ -811,6 +811,10 @@ class TestSharedGeometry(unittest.TestCase):
             t3m.shared('not a geometry', (0, 0))
         with self.assertRaises(ValueError):
             t3m.shared(t3m.shared(t3m.COREWISE, (0, 0, 1)), (0, 0, 1))
+        self.assertEqual(t3m.shared(t3m.MANIFOLD, ['a', 'a', 'b']), a)      # a list: labels in their order
+        for unordered in ({0, 1}, (label for label in (0, 0, 1))):          # no order: refused
+            with self.assertRaisesRegex(TypeError, 'sharing'):
+                t3m.shared(t3m.MANIFOLD, unordered)
 
     def test_retraction_axioms(self):
         # matrix test 10: retract(0) == x; second-order agreement (manifold) / exactness

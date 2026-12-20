@@ -20,13 +20,14 @@ wy = t3t.T3Weights(tuple(np.random.rand(n) + 0.5 for n in y.tucker_ranks),
 
 ux, uy = t3t.UniformTuckerTensorTrain.from_t3(x), t3t.UniformTuckerTensorTrain.from_t3(y)
 uw, uwy = t3t.UT3Weights.from_t3weights(w), t3t.UT3Weights.from_t3weights(wy)
-print(uw, uw.is_consistent_with(ux))
+print(uw)
 print(np.allclose(t3t.ut3_absorb_weights(ux, uw).to_dense(), t3t.t3_absorb_weights(x, w).to_dense()))
 print(np.isclose(t3t.ut3_weighted_norm(ux, uw), t3t.t3_weighted_norm(x, w), atol=0))
 print(np.isclose(t3t.ut3_weighted_inner(ux, uw, uy, uwy), t3t.t3_weighted_inner(x, w, y, wy), atol=0))
 
 print(uw.concatenate(uwy).tt_ranks.tolist(), (ux + uy).tt_ranks.tolist())
-print(uw.concatenate(uwy).is_consistent_with(ux + uy))
+print(np.allclose(t3t.ut3_absorb_weights(ux + uy, uw.concatenate(uwy)).to_dense(),
+                  t3t.t3_absorb_weights(x + y, w.concatenate(wy)).to_dense()))
 
 # --- The padding ---
 
@@ -34,11 +35,11 @@ upad = t3t.UniformTuckerTensorTrain.from_t3(x, n=8, r=6)
 print(upad, t3t.UT3Weights.from_t3weights(w))
 try:
     t3t.ut3_weighted_norm(upad, t3t.UT3Weights.from_t3weights(w))
-except ValueError:
-    print('ut3_weighted_norm raises ValueError')
+except ValueError as e:
+    print('ValueError:', str(e).splitlines()[0])
 
 uwpad = t3t.UT3Weights.from_t3weights(w, n=upad.n, r=upad.r)
-print(uwpad, uwpad.is_consistent_with(upad))
+print(uwpad, np.isclose(t3t.ut3_weighted_norm(upad, uwpad), t3t.t3_weighted_norm(x, w)))
 
 inv = uwpad.reciprocal()
 print(np.isfinite(inv.tucker_weight_supercore).all())

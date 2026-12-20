@@ -1261,10 +1261,9 @@ class TuckerTensorTrain(common.ExplicitEquality):
         Raises
         ------
         TypeError
-            If ``scales`` is not a tuple or a list (a ``PackedVectors``: its ``.unpack()``; checked, always, by
-            :py:func:`t3toolbox.backend.sampling.data_preparation.check_mode_scales`).
+            If ``scales`` is not a tuple or a list (a ``PackedVectors``: its ``.unpack()``).
         ValueError
-            If ``scales`` is not one vector of length ``Ni`` per mode (the same checker).
+            If ``scales`` is not one vector of length ``Ni`` per mode.
 
         Examples
         --------
@@ -1292,7 +1291,6 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> print(np.allclose(x.to_dense(), x_true.to_dense()))
         True
         """
-        data_preparation.check_mode_scales(scales, self.shape)
         return TuckerTensorTrain(*data_preparation.t3_unscale_modes(self.data, scales))
 
     def resize(
@@ -5535,8 +5533,6 @@ class T3Weights(common.ExplicitEquality):
     >>> W = t3.T3Weights.from_t3svd(x)          # the singular values are the canonical weight object
     >>> print(W.tucker_ranks, W.tt_ranks)
     (2, 2, 2) (1, 2, 2, 1)
-    >>> print(W.is_consistent_with(x))
-    True
     >>> xw = t3.t3_absorb_weights(x, W)            # shape-preserving; ranks unchanged
     >>> print(xw.ranks == x.ranks)
     True
@@ -5580,17 +5576,6 @@ class T3Weights(common.ExplicitEquality):
 
     def __post_init__(self) -> None:
         self.validate()
-
-    def is_consistent_with(
-            self,
-            x: Annotated[
-                'TuckerTensorTrain',
-                Spec(name='tucker_cores', len='d_x', elm_shape='C_x+(n_x[i], N[i])'),
-                Spec(name='tt_cores',     len='d_x', elm_shape='C_x+(r_x[i], n_x[i], r_x[i+1])')
-            ],  # any T3: True where d_x = d, n_x = n, r_x = r and C_x is C or the weights' stack is ()
-    ) -> bool:
-        """True iff these weights' ranks + stack_shape match the ``TuckerTensorTrain`` ``x`` (non-raising)."""
-        return ragged_operations.t3_weights_consistent(x.data, self.data)
 
     def has_shared_tucker_weights(
             self,
