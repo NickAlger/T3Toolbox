@@ -613,3 +613,28 @@ will pause."** (2026-12-16; done.)
   So: items A to F of the audit are removed now (`REMOVAL_BRIEF.md`); for G the notes stay and tests stop pinning their wording; the rule of
   check-in 2 stands until he has talked examples through; a session on the annotations follows the fitting mini-arc.
 
+## 2026-12-20: concrete cases for the rule on inputs outside the stated type
+
+He asked that in this discussion his earlier rulings not be used as constraints ("relying on my earlier rulings as hard constraints
+defeats the purpose of what we are doing here"). Each case was argued from the mathematics. Decided so far:
+
+- **Case 1, `aligned_padded_frame` with an old point on another stack**: the argument should not exist; it led to the padded start
+  (`dev/PADDED_START_BRIEF.md`). A step before "refuse or accept": should the argument exist?
+- **Case 2, `batch.take([0, 3])`**: refused. "it simplifies things ... and ... it is a relatively low-level function used mostly internally.
+  For highly user-facing functions, we may consider allowing lists of indices in place of arrays; My gut says to disallow it even there, but
+  I can't completely rule it out as a blanket rule; there may be exceptional edge cases." Reasons on the merits: a list carries no array
+  library; under `jit` it is a container of separately traced scalars; its dtype is numpy's guess; a conversion at the door has to be at every
+  door.
+- **Case 3, containers**:
+  - A collection of `d` arrays as a list or a tuple: fine (a list comprehension is how people make `d` arrays). Not a generator, not a set.
+  - A record of fixed parts (`(tucker_cores, tt_cores)`, a frame's four stores) given as a list: **allowed**. "The very first thing a new
+    user will try to do is create a TuckerTensorTrain with their list [tucker_cores, tt_cores], and this common operation is immediately
+    rejected. It's an unexpected harsh introduction, and a frictional cost ... I think we have to allow lists for situations like this, even
+    though I agree that a tuple is more natural when the number of elements is known."
+  - Integer parameters (ranks, shape) as a list, a `range` or an integer array: fine. The criterion found: where the body uses the parsed
+    value (`s['n']`, a tuple of integers whatever was passed), other representations are harmless; where the body uses the argument itself
+    (arrays), the representation has to be exact.
+  - Sharing labels: "Keep \"any hashable\""; "the user must provide a definite ordered sequence of hashable labels. Sets and generators are
+    out." (`shared()` calls `tuple()` on anything today, so a set is stored in arbitrary order: to correct.) A string of labels is left as
+    it falls out, without a rule.
+
