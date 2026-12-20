@@ -80,3 +80,24 @@ Noted by the implementer of slice 9: the starts of sweeps become sums (the apply
 plus a tilde partner); the partners need arguments with masks in the other basis; held chains need a conversion
 under open legs; and the public tilde chains contract the legs they do not carry by the convention that the seed
 carries both, which may want restating once partners exist.
+
+## To look at here: should the engine take only a frame? (the maintainer, 2026-12-19)
+
+Raised in the matcher arc, when the engine's entry was given types. Its `frame` argument has two forms, a manifold frame's four stores
+`(D, U, L, R)` and a corewise point's two `(B, G)`, and the maintainer's first reading was that an argument whose type depends on the call is
+"a code smell and typically mean[s] that one piece of code is trying to bundle things which should be kept separate".
+
+The facts found: a corewise call is the same sampling variables at one particular frame. The redesign note of 2026-12-14 says "The corewise
+frame `(B, G, G, G)` is `dπ` written as a frame, which is why the backend can take the point `(B, G)` in its place", and a check on
+2026-12-19 (probe kind, ragged, wide end bonds) found the call on `(B, G)` and the call at the frame `(B, G, G, G)` with centers `(B, G)` and
+the raw direction as coordinates bitwise equal for `z`, `mu`, `nu`, `eta`, `Jp`, `g`, `JtJp`, at the same cost. At that frame the two bases on
+each edge coincide (`nu` is `nu_L`).
+
+Decided for now (option C): the entry keeps the short form as a convenience and reads it as the frame it stands for, so every other argument
+has one type. **To look at here (option B): the engine takes only a frame, and the corewise callers convert before calling.** Then the
+engine's derived corewise graph and its facts of the call type could go; it would reverse the ruling that a name with a basis is refused on
+a corewise call. His reason for looking at it in this arc: "we need to think about whether the environments have different meaning between
+corewise and manifold, and this has bearing on the issue here."
+
+Also noted then: the kind is the one dependence that is real. Entries is probing with one-hot vectors made from the index, so the index is
+a different argument that shares the `sample` slot; a separate `index=` would change the engine's call and the batch.

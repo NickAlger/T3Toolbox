@@ -580,3 +580,12 @@ will pause."** (2026-12-16; done.)
 - **The dense reference: option (a).** "Go with option (a) to allow Spec in the reference and use annotations there." The guard allows exactly
   `Spec`, in annotations only.
 - He asked for an intended compaction of the conversation at 94% of its window; `STATUS.md` was rewritten for it.
+- **An argument whose type depends on another argument** (the engine's `frame`, `sample`): "Argument dependent types are a code smell and
+  typically mean that one piece of code is trying to bundle things which should be kept separate." Ragged against uniform is one function in
+  two representations and needs no case (`len=d` serves both; the constrained type variable outside the parser). For manifold against
+  corewise, after the finding that the corewise call is the call at the frame `(B, G, G, G)`: "Let's do C now and plan to look at B during
+  graded boundary messages" (C: the entry reads the short form `(B, G)` as the frame it stands for, one set of types; B: the engine takes
+  only a frame; noted in `dev/graded_boundary_messages/README.md`).
+- **The optimizers are for least-squares fitting of T3s to sampling data**; a mini-arc after this one puts fitting below and the optimizers
+  above and removes the oracle argument (`dev/OPEN_QUESTION_extension_surface.md`, top; `dev/fitting_and_optimization_layers_2026-12-19.html`).
+
