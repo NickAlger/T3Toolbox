@@ -669,4 +669,12 @@ defeats the purpose of what we are doing here"). Each case was argued from the m
 - **Padded start, the points left open by its build**: `gradient_descent` gets a `g0norm=` keyword ("Yes"); the centers of a point at a new
   frame are computed by zero padding from the old centers (the backend's `fv_padded_centers`), not by projection, and the frontend form is
   a method of the base point named `at_padded_frame` ("Yes, use at_padded_frame").
+- **Case 6, a precondition on boundary legs**: "Boundary conditions are only enforced where necessary. If a function needs legs of size one,
+  we enforce it right there in that function, and we do not allow the requirement to creep outwards to other functions or classes. The
+  question of whether to squash and proceed or raise is made on a case-by-case basis; we have not found a general rule. Previously we had a
+  recurring problem where bugs were found in a function with requirements, and to fix it the agents started propagating the limitations
+  outwards broader and broader, until things like boundary legs were not really supported any more, or were supported inconsistently."
+- **Case 7, the uniform core direction in the lift's wider padding**: "the padded layout is part of the type (lean)." So the engine's entry
+  should take one layout; how the uniform lift comes to produce a wider one, and the smallest change, is to be looked at (item H of the
+  audit).
 
