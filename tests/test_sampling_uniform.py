@@ -377,9 +377,9 @@ class TestPackedJets(unittest.TestCase):
         ragged engine's values (zero coefficients on the jet axes, zero mode padding)."""
         case = UniformCase('probe', (2,), (), True, False, (1, 2), ((3, 2), (1, 1), (2, 3)), '_corewise', seed=9)
         names = ('z', 'g', 'xi')
-        with self.assertRaisesRegex(TypeError, r'^sampling_variables: on a uniform frame the input jets are one packed '
-                                               r'array, \(d,\)\+F_in\+W\+\(N,\); got a list \(ragged\); pack them '
-                                               r'once with packing\.pack_vectors\(ww, N=%d, len_P=2\)$' % case.Np):
+        with self.assertRaisesRegex(TypeError, r'^sampling_variables: sample must be one array; got a list of 3 .*\n'
+                                               r' *A tuple or a list is the ragged form: pack it once with '
+                                               r'packing\.pack_vectors\(ww, N=%d, len_P=2\)\.$' % case.Np):
             sv.sampling_variables('probe', case.frame, list(case.ragged_sample), names, **case.arguments())
         packed = packing.pack_vectors(case.ragged_sample, N=case.Np, len_P=2)                       # the fix, run
         got = sv.sampling_variables('probe', case.frame, packed, names, **case.arguments())
@@ -463,14 +463,14 @@ class TestTheIndex(unittest.TestCase):
             for layout, frame in (('ragged', case.ragged_frame(())), ('uniform', case.frame)):
                 with self.subTest(rows=rows, layout=layout):
                     if layout == 'ragged':                  # one array is refused; its members, by their count
-                        with self.assertRaisesRegex(TypeError, r'on a ragged frame the entries index is a tuple or a '
-                                                               r'list of 3 integer arrays'):
+                        with self.assertRaisesRegex(TypeError, r'sample must be a tuple or a list \(one member per '
+                                                               r'mode\); got one array(.|\n)*pass tuple\(index\)'):
                             sv.sampling_variables('entries', frame, index, ('xi',))
-                        with self.assertRaisesRegex(ValueError, r'the entries index has one member per mode, d = 3; '
-                                                                r'got %d' % rows):
+                        with self.assertRaisesRegex(ValueError, r'sample and frame\.D disagree on d\.\n +sample +has '
+                                                                r'%d members' % rows):
                             sv.sampling_variables('entries', frame, tuple(index), ('xi',))
                     else:
-                        with self.assertRaisesRegex(ValueError, r'one row per mode, shape \(d,\) \+ W with d = 3'):
+                        with self.assertRaisesRegex(ValueError, r'sample and frame\.D disagree on d\.'):
                             sv.sampling_variables('entries', frame, index, ('xi',))
 
     def test_one_hot_w_has_the_padded_length(self):
@@ -598,27 +598,31 @@ class TestAgainstTheDenseReference(unittest.TestCase):
 
 
 class TestTheUniformStackCheck(unittest.TestCase):
-    """The uniform branch of ``_check_stacks`` (removable with it): each family alone."""
+    """The stacks and the widths of a uniform call are exact: the entry's parse, and its check of the padded widths
+    (``_check_padded_widths``); each family alone."""
 
     def setUp(self):
         self.case = UniformCase('probe', (2,), (), False, False, (), None, '_manifold', seed=17)
 
     def test_a_wrong_d_or_N_of_the_packed_sample(self):
         sample = self.case.sample
-        with self.assertRaisesRegex(ValueError, "the packed sample must have the frame's d and N"):
+        with self.assertRaisesRegex(ValueError, r'sample and frame\.D disagree on d\.'):
             sv.sampling_variables('probe', self.case.frame, sample[:2], ('xi',))
-        with self.assertRaisesRegex(ValueError, "the packed sample must have the frame's d and N"):
-            sv.sampling_variables('probe', self.case.frame, sample[..., :1], ('xi',))
+        wider = np.concatenate([sample, sample[..., :1]], axis=-1)
+        for bad in (sample[..., :1], wider):                                    # narrower than the frame's N, and wider
+            with self.assertRaisesRegex(ValueError, r"padded to the frame's widths: sample has shape .*, where the "
+                                                    r'frame gives the last axis \(N\) = \(%d,\); pack the sample with '
+                                                    r'packing\.pack_vectors\(ww, N=%d\)' % ((sample.shape[-1],) * 2)):
+                sv.sampling_variables('probe', self.case.frame, bad, ('xi',))
 
     def test_a_size_1_C_on_one_supercore(self):
         D, U, L, R, shape, masks = self.case.frame
-        with self.assertRaisesRegex(ValueError, r"every supercore must have the frame's d and its stack C, read off "
-                                                r'D: U has shape'):
+        with self.assertRaisesRegex(ValueError, r'frame\.U and frame\.D disagree on C\.'):
             sv.sampling_variables('probe', (D, U[:, :1], L, R, shape, masks), self.case.sample, ('xi',))
 
     def test_a_mask_of_another_C(self):
         D, U, L, R, shape, (down, up, left, right) = self.case.frame
-        with self.assertRaisesRegex(ValueError, 'the up mask has shape'):
+        with self.assertRaisesRegex(ValueError, r'frame\.masks\.up and frame\.D disagree on C\.'):
             sv.sampling_variables('probe', (D, U, L, R, shape, (down, up[:, :1], left, right)), self.case.sample,
                                   ('xi',))
 

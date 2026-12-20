@@ -217,14 +217,14 @@ class TestTheDirectionStack(unittest.TestCase):
         problem = defs.small()
         V, H = stacked_directions(problem)
         bad = {
-            'a size-1 K on H[1]':      (V, [H[0], H[1][:1], H[2]], r'H\[1\] has shape \(1, 2, 3, 2\)'),
-            'no K on V[2]':            ([V[0], V[1], V[2][0]], H, r'V\[2\] has shape \(3, 5\)'),
-            'one K axis more on H[0]': (V, [H[0][None]] + H[1:], r'H\[0\] has shape \(1, 2, 1, 2, 3\)'),
-            'a C on V[1]':             ([V[0], V[1][:, None], V[2]], H, r'V\[1\] has shape \(2, 1, 2, 3\)'),
+            'a size-1 K on H[1]':      (V, [H[0], H[1][:1], H[2]], r'coordinates\.H\[1\]\s+has shape \(1, 2, 3, 2\)'),
+            'no K on V[2]':            ([V[0], V[1], V[2][0]], H, r'coordinates\.V\[2\] has shape \(3, 5\)'),
+            'one K axis more on H[0]': (V, [H[0][None]] + H[1:], r'coordinates\.H\[0\] has shape \(1, 2, 1, 2, 3\)'),
+            'a C on V[1]':             ([V[0], V[1][:, None], V[2]], H, r'coordinates\.V\[1\] has shape \(2, 1, 2, 3\)'),
         }
         for label, (V_, H_, pattern) in bad.items():
             with self.subTest(case=label):
-                with self.assertRaisesRegex(ValueError, 'the directions must share one stack of directions K'):
+                with self.assertRaisesRegex(ValueError, r'disagree on K\.|: K has 1 axis and C has 0 axes'):
                     sv.sampling_variables('probe', problem.frame, problem.ww, ('Jp',), coordinates=(V_, H_),
                                           centers=problem.centers)
                 with self.assertRaisesRegex(ValueError, pattern):
@@ -234,10 +234,12 @@ class TestTheDirectionStack(unittest.TestCase):
         D_dot, G_dot = stacked_core_directions(problem)
         bad = {
             'raw K of another size':  ((V, H), ([B[:1] for B in D_dot], [G[:1] for G in G_dot]),
-                                       r'D_dot\[0\] has shape \(1, 2, 4\), where V\[0\] gives K = \(2,\)'),
-            'a size-1 K on G_dot[2]': ((V, H), (D_dot, G_dot[:2] + [G_dot[2][:1]]), r'G_dot\[2\] has shape \(1, '),
-            'no K on D_dot[0]':       (None, ([D_dot[0][0]] + D_dot[1:], G_dot), r'D_dot\[1\] has shape \(2, 3, 3\), '
-                                                                                 r'where D_dot\[0\] gives K = \(\)'),
+                                       r'core_directions\.D_dot\[0\] and coordinates\.V\[0\] disagree on K'),
+            'a size-1 K on G_dot[2]': ((V, H), (D_dot, G_dot[:2] + [G_dot[2][:1]]),
+                                       r'core_directions\.G_dot\[2\] and coordinates\.V\[0\] disagree on K'),
+            'no K on D_dot[0]':       (None, ([D_dot[0][0]] + D_dot[1:], G_dot),
+                                       r'core_directions\.D_dot\[1\] has shape \(2, 3, 3\): 3 axes, where its '
+                                       r'pattern needs 2: K has 0 axes'),
         }
         for label, (coordinates, core_directions, pattern) in bad.items():
             with self.subTest(case=label):
@@ -251,6 +253,21 @@ class TestTheDirectionStack(unittest.TestCase):
                                                 r'directions give K = \(2,\)'):
             sv.sampling_variables('probe', problem.frame, problem.ww, ('Jp_norm_sq',), coordinates=(V, H),
                                   held=sv.HeldVariables(Jp=tuple(a[:, 0] for a in Jp)), centers=problem.centers)
+
+    def test_the_right_bond_of_G_dot_is_that_of_the_point_s_cores(self):
+        """``G_dot[i]`` has the bonds of ``G = (L[0], ..., L[d-2], Hc[d-1])``: those of ``L``, but ``R``'s at bond
+        ``d``. A right bond that is neither is refused, naming the core (the left bond is the parse's, ``rL[i]``)."""
+        problem = defs.small()
+        D_dot, G_dot = list(problem.D_dot), list(problem.G_dot)
+        wide = np.concatenate([G_dot[0], G_dot[0][..., :1]], axis=-1)           # the right bond of G_dot[0], one more
+        with self.assertRaisesRegex(ValueError, r"core_directions\.G_dot\[0\] has shape .*, where the point's TT core "
+                                                r'G\[0\] has the axes'):
+            sv.sampling_variables('probe', problem.frame, problem.ww, ('z',), centers=problem.centers,
+                                  core_directions=(D_dot, [wide] + G_dot[1:]))
+        last = np.concatenate([G_dot[-1], G_dot[-1][..., :1]], axis=-1)         # bond d, which is R's
+        with self.assertRaisesRegex(ValueError, r'core_directions\.G_dot\[%d\] has shape' % (len(G_dot) - 1)):
+            sv.sampling_variables('probe', problem.frame, problem.ww, ('z',), centers=problem.centers,
+                                  core_directions=(D_dot, G_dot[:-1] + [last]))
 
 
 class TestAgainstTheGenericTwin(unittest.TestCase):
@@ -340,9 +357,11 @@ class TestDeclaredJetSizes(unittest.TestCase):
             problem = make()
             for case in defs.JET_CASES:
                 sample = problem.input_jets(case)
-                setting = sv._read_setting('probe', dict(zip('DULR', problem.frame)),
-                                           sv.frame_stack_shape(problem.frame), sample, case.order,
-                                           (problem.V, problem.H), sv._PROBE_GRAPH, (problem.D_dot, problem.G_dot))
+                parse = sv._parse_arguments('probe', problem.frame, sample, case.order,
+                                            coordinates=(problem.V, problem.H),
+                                            core_directions=(problem.D_dot, problem.G_dot))
+                setting = sv._read_setting(parse, 'probe', '_manifold', case.order, sv._PROBE_GRAPH, frame_dot=False,
+                                           keep_W=False, masks=None, legs=())
                 got = dict(zip(names, engine(problem, case, names)))
                 for name in names:
                     with self.subTest(problem=problem_name, jets=case.label, name=name):

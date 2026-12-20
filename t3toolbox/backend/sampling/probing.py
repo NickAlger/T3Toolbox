@@ -26,9 +26,7 @@ chain to close.
 """
 import itertools
 import math
-from typing import Annotated, Any, Literal, Optional, Sequence, Tuple, Union
-
-import numpy as np
+from typing import Annotated, Literal, Optional, Sequence, Tuple, Union
 
 import t3toolbox.backend.base.contractions as contractions
 import t3toolbox.backend.sampling.jets as jets
@@ -56,83 +54,6 @@ __all__ = [
 # cheaper to absorb any edge weights into the cores once, up front, then probe the weighted cores
 # with the plain functions below (rather than threading weights through every probe). The up-front
 # weighting helper is ``t3_absorb_weights`` (see ``docs/weighting.md``).
-
-
-_CONVERTERS = {('point', 'ragged'): 'ut3_conversions.ut3_to_t3', ('point', 'uniform'): 'ut3_conversions.t3_to_ut3',
-               ('frame', 'ragged'): 'ufv_conversions.ut3frame_to_t3frame',
-               ('frame', 'uniform'): 'ufv_conversions.t3frame_to_ut3frame'}
-
-
-def _notes(
-        layer:       str,              # 'ragged' | 'uniform': the layer of the function
-        twin:        Optional[str],    # its twin on the other layer, 'ut3_sampling.ut3_probe'; None: it has none
-        jets:        bool = True,      # False: the function takes no jet shape (an ambient transpose)
-        order:       Any = (),         # the jet shape as given: the packer of uniform input jets is told its len_P
-        c_per_mode:  bool = True,      # False: c has no mode axis (apply, entries)
-        **values:    Any,              # argument -> as given: the point or the frame ('x', 'frame', 'data'), then
-                                       #   'coordinates', 'core_directions' and the per-mode 'ww', 'c', 'index'
-) -> dict:  # argument -> the sentence its refusal ends with: the way out
-    '''The ways out a parse adds to the refusals of a sampling function's arguments, read from what was given, as the
-    engine words them: a point or a frame of the other layer is told the twin and the converter, a store in the other
-    form how to mend it; a per-mode argument in the other form, or the frontend's ``PackedVectors``, how to convert it,
-    with the point's padded widths on the uniform layer; an index numpy's rule; ragged input jets otherwise the rule of
-    their axes (as :py:func:`~t3toolbox.backend.sampling.packing.check_vectors` tells it).'''
-    notes = {}
-    point = next((values[k] for k in ('x', 'frame', 'data') if k in values), None)
-    held = lambda value: isinstance(value, (tuple, list)) and len(value) > 0
-    for name, value in values.items():
-        if name in ('x', 'frame', 'data'):
-            kind = 'frame' if name == 'frame' else 'point'
-            if not held(value):
-                continue
-            stores = value[:4 if kind == 'frame' else 2]
-            if layer == 'ragged' and any(not isinstance(part, (tuple, list)) for part in stores):
-                notes[name] = ("A ragged %s's stores are tuples or lists of d cores: for d cores of one shape pass "
-                               "tuple(...) of the store; a uniform %s (supercores) is the uniform layer's: call %s, or "
-                               "convert it whole with %s." % (kind, kind, twin, _CONVERTERS[kind, 'ragged']))
-            elif layer == 'uniform' and any(not is_ndarray(part) for part in stores):
-                notes[name] = ("A uniform %s's stores are supercores, one array each: stack padded slices with "
-                               "np.stack(...); a ragged %s (tuples of cores) is the ragged layer's: call %s, or "
-                               "convert it whole with %s." % (kind, kind, twin, _CONVERTERS[kind, 'uniform']))
-        elif name in ('coordinates', 'core_directions'):
-            if not held(value):
-                continue
-            if layer == 'ragged' and any(is_ndarray(part) for part in value):
-                notes[name] = ('Each part is a tuple or a list of d arrays, one per mode: for d arrays of one shape '
-                               'pass tuple(...) of the part.')
-            elif layer == 'uniform' and any(isinstance(part, (tuple, list)) for part in value) and held(point):
-                frame = len(point) == 6
-                widths = dict(N=np.shape(point[0])[-1], nD=np.shape(point[0])[-2],
-                              nU=np.shape(point[1 if frame else 0])[-2], rL=np.shape(point[2 if frame else 1])[-3],
-                              rR=np.shape(point[3 if frame else 1])[-3])
-                notes[name] = ("A UT3Tangent's .coordinates is (V, H), and ufv_conversions.t3coordinates_to_"
-                               "ut3coordinates(coordinates, N=%(N)d, nD=%(nD)d, nU=%(nU)d, rL=%(rL)d, rR=%(rR)d) "
-                               "converts ragged coordinates at this frame's widths." % widths if frame else
-                               "A uniform tensor's .data[:2] is (dB, dG), and ut3_conversions.t3_to_ut3(direction, "
-                               "N=%(N)d, n=%(nD)d, r=%(rL)d) converts a ragged one at this point's widths." % widths)
-        elif name == 'index':
-            if layer == 'ragged':
-                notes[name] = packing._index_notes(value)['index']
-            elif type(value).__name__ == 'PackedVectors':
-                notes[name] = 'An index has no edge: it is one bare integer array, not a PackedVectors.'
-            elif isinstance(value, (tuple, list)):
-                notes[name] = ("numpy's multi-index, a tuple or a list of d arrays, is the ragged form: pack it with "
-                               't3toolbox.backend.sampling.packing.pack_index(index).')
-        elif name == 'c' and not c_per_mode:
-            if type(value).__name__ == 'PackedVectors':
-                notes[name] = 'c has no mode axis: it is one array; a PackedVectors holds a per-mode object.'
-        elif layer == 'ragged':
-            note = packing._ragged_note(value) or (packing._JETS if name == 'ww' and jets else None)
-            if note:
-                notes[name] = note
-        elif type(value).__name__ == 'PackedVectors':
-            notes[name] = packing._packed_note(value)
-        elif isinstance(value, (tuple, list)):
-            N = '%d' % np.shape(point[0])[-1] if held(point) and is_ndarray(point[0]) else 'N'
-            len_P = ', len_P=%d' % len(order) if name == 'ww' and isinstance(order, tuple) and order else ''
-            notes[name] = ('A tuple or a list is the ragged form: pack it once with packing.pack_vectors(%s, N=%s%s).'
-                           % (name, N, len_P))
-    return notes
 
 
 #####################################################
@@ -179,7 +100,7 @@ def t3_probe(
     [(3, 4), (3, 5), (3, 6)]
     '''
     match_types(t3_probe, locals(), given={'F': packing._box(order, 't3_probe')},
-                notes=_notes('ragged', 'ut3_sampling.ut3_probe', x=x, ww=ww))
+                notes=packing._notes('ragged', 'ut3_sampling.ut3_probe', x=x, ww=ww))
     (z,) = sampling_variables.sampling_variables('probe', x, ww, ('z',), order=order,
                                                  left_boundary=left_boundary, right_boundary=right_boundary)
     return z
@@ -236,7 +157,7 @@ def tv_probe(
     [(3, 4), (3, 5), (3, 6)]
     '''
     match_types(tv_probe, locals(), given={'F': packing._box(order, 'tv_probe')},
-                notes=_notes('ragged', 'utv_sampling.utv_probe', frame=frame, coordinates=coordinates, ww=ww))
+                notes=packing._notes('ragged', 'utv_sampling.utv_probe', frame=frame, coordinates=coordinates, ww=ww))
     (Jp,) = sampling_variables.sampling_variables('probe', frame, ww, ('Jp',), order=order, coordinates=coordinates,
                                                   left_boundary=left_boundary, right_boundary=right_boundary)
     return Jp
@@ -309,7 +230,7 @@ def tv_probe_transpose(
     True
     '''
     match_types(tv_probe_transpose, locals(), given={'F': packing._box(order, 'tv_probe_transpose')},
-                notes=_notes('ragged', 'utv_sampling.utv_probe_transpose', frame=frame, ww=ww, c=c))
+                notes=packing._notes('ragged', 'utv_sampling.utv_probe_transpose', frame=frame, ww=ww, c=c))
     held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, None))
     (blocks,) = sampling_variables.sampling_variables('probe', frame, ww, ('JtJp',), order=order, held=held,
                                                        sum_over_samples=sum_over_samples,
@@ -370,7 +291,7 @@ def t3_probe_ambient_transpose(
     >>> print(abs(lhs - pair(right)) < 1e-12 * abs(lhs), abs(lhs - pair(wrong)) < 1e-12 * abs(lhs))
     True False
     '''
-    s = match_types(t3_probe_ambient_transpose, locals(), notes=_notes('ragged', None, jets=False, ww=ww, c=c))
+    s = match_types(t3_probe_ambient_transpose, locals(), notes=packing._notes('ragged', None, jets=False, ww=ww, c=c))
     jets._require_modes(s['d'], 't3_probe_ambient_transpose', 'ww')
     use_jax = tree_contains_jax((c, ww))
     xnp, _, _ = get_backend(False, use_jax)
@@ -449,8 +370,8 @@ def t3_probe_corewise_tangent(
     '''
     match_types(t3_probe_corewise_tangent, locals(),
                 given={'F': packing._box(order, 't3_probe_corewise_tangent')},
-                notes=_notes('ragged', 'ut3_sampling.ut3_probe_corewise_tangent', x=x, core_directions=core_directions,
-                             ww=ww))
+                notes=packing._notes('ragged', 'ut3_sampling.ut3_probe_corewise_tangent', x=x,
+                                     core_directions=core_directions, ww=ww))
     (Jp,) = sampling_variables.sampling_variables('probe', x, ww, ('Jp',), order=order,
                                                    core_directions=core_directions,
                                                    left_boundary=left_boundary, right_boundary=right_boundary)
@@ -530,7 +451,7 @@ def t3_probe_corewise_transpose(
     True False
     '''
     match_types(t3_probe_corewise_transpose, locals(), given={'F': packing._box(order, 't3_probe_corewise_transpose')},
-                notes=_notes('ragged', 'ut3_sampling.ut3_probe_corewise_transpose', x=x, ww=ww, c=c))
+                notes=packing._notes('ragged', 'ut3_sampling.ut3_probe_corewise_transpose', x=x, ww=ww, c=c))
     held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, None))
     (blocks,) = sampling_variables.sampling_variables('probe', x, ww, ('JtJp',), order=order, held=held,
                                                        sum_over_samples=sum_over_samples,
@@ -609,8 +530,8 @@ def t3_probe_corewise_hessian(
     '''
     match_types(t3_probe_corewise_hessian, locals(),
                 given={'F': packing._box(order, 't3_probe_corewise_hessian')},
-                notes=_notes('ragged', 'ut3_sampling.ut3_probe_corewise_hessian', x=x, core_directions=core_directions,
-                             ww=ww, c=c))
+                notes=packing._notes('ragged', 'ut3_sampling.ut3_probe_corewise_hessian', x=x,
+                                     core_directions=core_directions, ww=ww, c=c))
     held = sampling_variables.HeldVariables(w_tilde=jets._flipped_held(c, order, None))
     (blocks,) = sampling_variables.sampling_variables('probe', x, ww, ('Kp',), order=order, held=held,
                                                        core_directions=core_directions,
@@ -844,6 +765,6 @@ def dense_probe(
     TypeError: dense_probe: order is the jet shape, a tuple of maximum orders, ...
     """
     s = match_types(dense_probe, locals(), given={'F': packing._box(order, 'dense_probe')},
-                    notes=_notes('ragged', None, ww=ww))
+                    notes=packing._notes('ragged', None, ww=ww))
     packing._require_jet_slots(s['F_in'], 'ww', 'dense_probe')
     return tuple(_dense_jet(T, ww, s['F'], s['W'], len(s['C']), ii) for ii in range(s['d']))

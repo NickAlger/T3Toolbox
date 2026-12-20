@@ -28,7 +28,6 @@ import t3toolbox.backend.algebra.ut3_masking as ut3_masking
 import t3toolbox.backend.algebra.ut3_operations as ut3_operations
 import t3toolbox.backend.algebra.ut3_orthogonalization as ut3_orthogonalization
 import t3toolbox.backend.algebra.ut3_linalg as ut3_linalg
-import t3toolbox.backend.sampling.probing as probing
 import t3toolbox.backend.sampling.ut3_sampling as ut3_sampling
 import t3toolbox.backend.sampling.packing as packing
 import t3toolbox.backend.base.contractions as contractions
@@ -397,7 +396,7 @@ def _sample_notes(
     notes = {}
     for name, value in values.items():
         if name == 'index':
-            notes.update(probing._notes('uniform', None, index=value))
+            notes.update(packing._notes('uniform', None, index=value))
         elif name == 'c_array':
             if isinstance(value, PackedVectors):
                 notes['c'] = 'c has no mode axis: it is one array; a PackedVectors holds the packed array as its .array.'

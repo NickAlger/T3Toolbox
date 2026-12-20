@@ -522,6 +522,93 @@ def _index_notes(
     if _form(index) == 'uniform' or type(index).__name__ == 'PackedVectors':
         return {'index': 'For one array of shape (d,)+W, pass tuple(index).'}
     return {'index': rule}
+
+
+_CONVERTERS = {('point', 'ragged'): 'ut3_conversions.ut3_to_t3', ('point', 'uniform'): 'ut3_conversions.t3_to_ut3',
+               ('frame', 'ragged'): 'ufv_conversions.ut3frame_to_t3frame',
+               ('frame', 'uniform'): 'ufv_conversions.t3frame_to_ut3frame'}
+
+
+def _notes(
+        layer:       str,              # 'ragged' | 'uniform': the layer of the function
+        twin:        Optional[str],    # its twin on the other layer, 'ut3_sampling.ut3_probe'; None: it has none
+        jets:        bool = True,      # False: the function takes no jet shape (an ambient transpose)
+        order:       Any = (),         # the jet shape as given: the packer of uniform input jets is told its len_P
+        c_per_mode:  bool = True,      # False: c has no mode axis (apply, entries)
+        **values:    Any,              # argument -> as given: the point or the frame ('x', 'frame', 'data'), then
+                                       #   'coordinates', 'core_directions', 'centers' and the per-mode 'ww', 'c',
+                                       #   'index'
+) -> dict:  # argument -> the sentence its refusal ends with: the way out
+    '''The ways out a parse adds to the refusals of a sampling function's arguments, read from what was given: the one
+    home of these sentences, for the typed sampling functions and for the engine's own parse
+    (:py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables`). A point or a frame of the other
+    layer is told the twin and the converter, a store in the other form how to mend it; a per-mode argument, a
+    direction or the centers in the other form, or the frontend's ``PackedVectors``, how to convert it, with the
+    point's padded widths on the uniform layer; an index numpy's rule; ragged input jets otherwise the rule of their
+    axes (as :py:func:`~t3toolbox.backend.sampling.packing.check_vectors` tells it).'''
+    notes = {}
+    point = next((values[k] for k in ('x', 'frame', 'data') if k in values), None)
+    held = lambda value: isinstance(value, (tuple, list)) and len(value) > 0
+    for name, value in values.items():
+        if name in ('x', 'frame', 'data'):
+            kind = 'frame' if name == 'frame' else 'point'
+            if not held(value):
+                continue
+            stores = value[:4 if kind == 'frame' else 2]
+            if layer == 'ragged' and any(not isinstance(part, (tuple, list)) for part in stores):
+                notes[name] = ("A ragged %s's stores are tuples or lists of d cores: for d cores of one shape pass "
+                               "tuple(...) of the store; a uniform %s (supercores) is the uniform layer's: call %s, or "
+                               "convert it whole with %s." % (kind, kind, twin, _CONVERTERS[kind, 'ragged']))
+            elif layer == 'uniform' and any(not is_ndarray(part) for part in stores):
+                notes[name] = ("A uniform %s's stores are supercores, one array each: stack padded slices with "
+                               "np.stack(...); a ragged %s (tuples of cores) is the ragged layer's: call %s, or "
+                               "convert it whole with %s." % (kind, kind, twin, _CONVERTERS[kind, 'uniform']))
+        elif name in ('coordinates', 'core_directions', 'centers'):
+            if not held(value):
+                continue
+            if layer == 'ragged' and any(is_ndarray(part) for part in value):
+                notes[name] = ('Each part is a tuple or a list of d arrays, one per mode: for d arrays of one shape '
+                               'pass tuple(...) of the part.')
+            elif layer == 'uniform' and any(isinstance(part, (tuple, list)) for part in value) and held(point):
+                frame = len(point) == 6
+                widths = dict(N=np.shape(point[0])[-1], nD=np.shape(point[0])[-2],
+                              nU=np.shape(point[1 if frame else 0])[-2], rL=np.shape(point[2 if frame else 1])[-3],
+                              rR=np.shape(point[3 if frame else 1])[-3])
+                notes[name] = ("A UT3BasePoint's .centers is (Vc, Hc), and ufv_conversions.t3coordinates_to_"
+                               "ut3coordinates(centers, N=%(N)d, nD=%(nD)d, nU=%(nU)d, rL=%(rL)d, rR=%(rR)d) "
+                               "converts ragged centers at this frame's widths." % widths if name == 'centers' else
+                               "A UT3Tangent's .coordinates is (V, H), and ufv_conversions.t3coordinates_to_"
+                               "ut3coordinates(coordinates, N=%(N)d, nD=%(nD)d, nU=%(nU)d, rL=%(rL)d, rR=%(rR)d) "
+                               "converts ragged coordinates at this frame's widths." % widths
+                               if name == 'coordinates' else
+                               "A uniform tensor's .data[:2] is (dB, dG), and ut3_conversions.t3_to_ut3(direction, "
+                               "N=%(N)d, n=%(nD)d, r=%(rL)d) converts a ragged one at this %(s)s's widths."
+                               % dict(widths, s='frame' if frame else 'point'))
+        elif name == 'index':
+            if layer == 'ragged':
+                notes[name] = _index_notes(value)['index']
+            elif type(value).__name__ == 'PackedVectors':
+                notes[name] = 'An index has no edge: it is one bare integer array, not a PackedVectors.'
+            elif isinstance(value, (tuple, list)):
+                notes[name] = ("numpy's multi-index, a tuple or a list of d arrays, is the ragged form: pack it with "
+                               't3toolbox.backend.sampling.packing.pack_index(index).')
+        elif name == 'c' and not c_per_mode:
+            if type(value).__name__ == 'PackedVectors':
+                notes[name] = 'c has no mode axis: it is one array; a PackedVectors holds a per-mode object.'
+        elif layer == 'ragged':
+            note = _ragged_note(value) or (_JETS if name == 'ww' and jets else None)
+            if note:
+                notes[name] = note
+        elif type(value).__name__ == 'PackedVectors':
+            notes[name] = _packed_note(value)
+        elif isinstance(value, (tuple, list)):
+            N = '%d' % np.shape(point[0])[-1] if held(point) and is_ndarray(point[0]) else 'N'
+            len_P = ', len_P=%d' % len(order) if name == 'ww' and isinstance(order, tuple) and order else ''
+            notes[name] = ('A tuple or a list is the ragged form: pack it once with packing.pack_vectors(%s, N=%s%s).'
+                           % (name, N, len_P))
+    return notes
+
+
 _STACK = 'stack_shape is C, the stack of base points of the model the data are for: () for an unstacked model.'
 _Y_RULE = ('y has the shape of z there, but that each axis of C may be 1 (data shared by the models of a stack); it '
            'never has the stack of directions K.')

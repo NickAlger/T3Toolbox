@@ -82,6 +82,23 @@ All notable changes to T3Toolbox are documented here. The format follows
   (`x0.tucker_cores[2] and padded_from.tucker_cores[2] disagree on N[2]`, where it was `padded_from has shape ...
   and stack ...`); one of the other layer still gets the message that says how to convert it. The numbers do not
   change: every recorded call both versions accept gives the same result, bitwise.
+- **The sampling engine parses its call** (`backend/sampling/sampling_variables.py`). `sampling_variables` reads the
+  frame, the sample, the centers, the directions and the boundary vectors in one parse, each against its row of the
+  table `_ARGUMENT_TYPES` beside it, the row picked by the frame's form and the kind. A refusal names the argument as
+  it was passed (`sampling_variables: sample[2] and sample[0] disagree on W.`, `frame.U[1]`, `coordinates.H`,
+  `core_directions.G_dot`), shows both shapes, and ends with the way out the old message gave (`pack_vectors` with the
+  frame's padded width, `unpack_vectors`, `pack_index`, `tuple(index)`, the converters of a direction); those
+  sentences have one home, `packing._notes`, for the engine and the typed functions on top of it.
+  `LeastSquaresOracle.query` reads the sample by the same parse. `y` and the full weight keep their rule
+  (`packing._check_against_z`), held variables the shape table. Newly refused, each a mistake that ran or failed
+  deep in a contraction: a sample, centers or a direction with fewer or more members than the frame has modes; a
+  core, a center or a direction's core given as a nested list where an array is due; on a ragged frame, a
+  direction's or the centers' part given as one stacked array (pass `tuple(...)`). Exception types that changed: a
+  boundary argument that is another string than `'ones'` is a `TypeError` (as in the typed functions; it was a
+  `ValueError`), and so is a 0-d array given as a packed sample or index. The steps of the engine
+  (`sampling_steps.py`) and its private helpers state their types in annotations, and a test holds the engine's
+  table of shapes to the dense reference's return annotations (`tests/test_engine_table_against_reference.py`); it
+  found the reference's `nu_L_dot` stated wrongly at bond `d` in the frame's form, now corrected.
 - **`match_types` reads a nested list of integers as numpy reads it**, under the tag `int`, where one array is due
   (an entries index's members): its shape from its lengths, its dtype from its leaves, refused if ragged; a
   traced leaf is read by its shape. And `match_types(..., first=(...))` reads the named arguments before the

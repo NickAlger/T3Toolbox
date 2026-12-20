@@ -292,9 +292,11 @@ class TestTheCoreSizesOfTheDirections(unittest.TestCase):
                             cut = np.take(core, [0], axis=axis)
                             bad = cut if layout == 'uniform' else good[:i] + (cut,) + good[i + 1:]
                             with self.subTest(layout=layout, corewise=corewise, operand=name, i=i, axis=axis):
-                                words = (r'core sizes of the frame: %s\[%d\] has shape' % (name, i)
-                                         if layout == 'ragged' else
-                                         r"the frame's d and its core sizes: %s has shape" % name)
+                                argument = {'Vc': 'centers', 'V': 'coordinates', 'H': 'coordinates'}.get(
+                                    name, 'core_directions')
+                                words = (r'sampling_variables: %s\.%s\[%d\] (and \S+ disagree on|has shape)'
+                                         % (argument, name, i) if layout == 'ragged' else
+                                         r"padded to the frame's widths: %s\.%s has shape" % (argument, name))
                                 with self.assertRaisesRegex(ValueError, words):
                                     self.call(frame, centers, ww, corewise, cores, name, bad)
                             seen += 1

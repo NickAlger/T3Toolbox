@@ -83,7 +83,7 @@ def utv_probe(
     ``ww`` is packed, and so is the result."""
     match_types(utv_probe, locals(),
                 given={'F': packing._box(order, 'utv_probe')},
-                notes=probing._notes('uniform', 'probing.tv_probe', order=order, frame=frame, coordinates=coordinates,
+                notes=packing._notes('uniform', 'probing.tv_probe', order=order, frame=frame, coordinates=coordinates,
                                      ww=ww))
     (Jp,) = sampling_variables.sampling_variables('probe', frame, ww, ('Jp',), order=order,
                                                    coordinates=tuple(coordinates),
@@ -127,7 +127,7 @@ def utv_apply(
     call of the engine on the frame wanting ``Jp``. The coordinates are masked by the frame's gauge-shifted masks."""
     match_types(utv_apply, locals(),
                 given={'F': packing._box(order, 'utv_apply')},
-                notes=probing._notes('uniform', 'apply.tv_apply', order=order, frame=frame, coordinates=coordinates,
+                notes=packing._notes('uniform', 'apply.tv_apply', order=order, frame=frame, coordinates=coordinates,
                                      ww=ww))
     (Jp,) = sampling_variables.sampling_variables('apply', frame, ww, ('Jp',), order=order,
                                                    coordinates=tuple(coordinates),
@@ -169,7 +169,7 @@ def utv_entries(
     one call of the engine on the frame wanting ``Jp``. The coordinates are masked by the frame's gauge-shifted
     masks."""
     match_types(utv_entries, locals(),
-                notes=probing._notes('uniform', 'entries.tv_entries', frame=frame, coordinates=coordinates,
+                notes=packing._notes('uniform', 'entries.tv_entries', frame=frame, coordinates=coordinates,
                                      index=index))
     (Jp,) = sampling_variables.sampling_variables('entries', frame, index, ('Jp',),
                                                    coordinates=tuple(coordinates),
@@ -243,7 +243,7 @@ def utv_probe_transpose(
     ``c`` packed), then the output re-masked with the frame's gauge masks broadcast over the new tangent stack
     ``K_new`` (``W+K`` if ``sum_over_samples=False``, else ``K``)."""
     match_types(utv_probe_transpose, locals(), given={'F': packing._box(order, 'utv_probe_transpose')},
-                notes=probing._notes('uniform', 'probing.tv_probe_transpose', order=order, frame=frame, ww=ww, c=c))
+                notes=packing._notes('uniform', 'probing.tv_probe_transpose', order=order, frame=frame, ww=ww, c=c))
     held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, 1))
     ((V_tilde, H_tilde),) = sampling_variables.sampling_variables('probe', frame, ww, ('JtJp',), order=order, held=held,
                                                                    sum_over_samples=sum_over_samples,
@@ -293,7 +293,7 @@ def utv_apply_transpose(
     output re-masked with the frame's gauge masks broadcast over the new tangent stack ``K_new`` (``W+K`` if
     ``sum_over_samples=False``, else ``K``)."""
     match_types(utv_apply_transpose, locals(), given={'F': packing._box(order, 'utv_apply_transpose')},
-                notes=probing._notes('uniform', 'apply.tv_apply_transpose', c_per_mode=False, order=order, frame=frame,
+                notes=packing._notes('uniform', 'apply.tv_apply_transpose', c_per_mode=False, order=order, frame=frame,
                                      ww=ww, c=c))
     held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, 0))
     ((V_tilde, H_tilde),) = sampling_variables.sampling_variables('apply', frame, ww, ('JtJp',), order=order, held=held,
@@ -342,7 +342,7 @@ def utv_entries_transpose(
     ``JtJp_seed`` (no jet axes: ``c`` is its own flip), then the output re-masked with the frame's gauge masks
     broadcast over the new tangent stack ``K_new`` (``W+K`` if ``sum_over_samples=False``, else ``K``)."""
     match_types(utv_entries_transpose, locals(),
-                notes=probing._notes('uniform', 'entries.tv_entries_transpose', c_per_mode=False, frame=frame,
+                notes=packing._notes('uniform', 'entries.tv_entries_transpose', c_per_mode=False, frame=frame,
                                      index=index, c=c))
     held = sampling_variables.HeldVariables(JtJp_seed=c)     # no jet axes: c is its own flip
     ((V_tilde, H_tilde),) = sampling_variables.sampling_variables('entries', frame, index, ('JtJp',), held=held,

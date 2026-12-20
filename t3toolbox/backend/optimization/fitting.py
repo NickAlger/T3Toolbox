@@ -689,11 +689,8 @@ class LeastSquaresOracle(ValueHashedFields):
                              'needs the batch\'s data y, which is None (f alone can come from a held r; the '
                              'resolution cannot)')
         if 'y_block_sumsq' in want or 'f_resolution' in want:      # the terms once, for both sums
-            if sampling_variables.frame_form(frame)[0] == 'ragged':     # the sample by the engine's rule, as for f
-                sampling_variables._require_ragged_engine_sample(batch.kind, batch.sample, len(frame[0]),
-                                                                 batch.order)
-            else:
-                sampling_variables._require_uniform_engine_arguments(batch.kind, frame, batch.sample, batch.order)
+            # the frame and the sample by the engine's rule, as for f
+            sampling_variables._parse_arguments(batch.kind, frame, batch.sample, batch.order)
             W, C = batch._sample_stack()[0], sampling_variables.frame_stack_shape(frame)
             terms = _y_metric_y_terms(batch, frame, W, C)
             xnp, _, _ = get_backend(False, tree_contains_jax((terms,)))

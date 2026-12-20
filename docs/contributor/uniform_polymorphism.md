@@ -35,7 +35,7 @@ Which of the two a new operation should follow is the maintainer's call when it 
 its neighbours.
 
 The sampling twins refuse the other layout with a `TypeError` that names the twin
-(`sampling_variables._require_layout`), so a user who calls the wrong one learns the right name.
+(the notes of `packing._notes`, added to each twin's parse), so a user who calls the wrong one learns the right name.
 
 ## Inside a shared kernel: scans and maps
 

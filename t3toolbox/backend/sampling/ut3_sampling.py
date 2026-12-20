@@ -80,7 +80,7 @@ def ut3_entries(
     """Entries of a uniform Tucker tensor train at ``index``: the uniform twin of
     :py:func:`~t3toolbox.backend.sampling.entries.t3_entries`, one call of the engine on ``x`` wanting ``z``. ``index`` is one
     integer array ``(d,) + W`` (numpy's multi-index packed: :py:func:`~t3toolbox.backend.sampling.packing.pack_index`)."""
-    match_types(ut3_entries, locals(), notes=probing._notes('uniform', 'entries.t3_entries', x=x, index=index))
+    match_types(ut3_entries, locals(), notes=packing._notes('uniform', 'entries.t3_entries', x=x, index=index))
     (z,) = sampling_variables.sampling_variables('entries', x, index, ('z',),
                                                  left_boundary=left_boundary, right_boundary=right_boundary)
     return z
@@ -114,7 +114,7 @@ def ut3_apply(
     :py:func:`~t3toolbox.backend.sampling.apply.t3_apply`, one call of the engine on ``x`` wanting ``z`` (``ww`` packed; one
     array per sample comes out)."""
     match_types(ut3_apply, locals(), given={'F': packing._box(order, 'ut3_apply')},
-                notes=probing._notes('uniform', 'apply.t3_apply', order=order, x=x, ww=ww))
+                notes=packing._notes('uniform', 'apply.t3_apply', order=order, x=x, ww=ww))
     (z,) = sampling_variables.sampling_variables('apply', x, ww, ('z',), order=order,
                                                  left_boundary=left_boundary, right_boundary=right_boundary)
     return z
@@ -149,7 +149,7 @@ def ut3_probe(
     and so is the result: :py:func:`~t3toolbox.backend.sampling.packing.unpack_vectors` with
     ``x[2]`` gives the ragged twin's ``d`` arrays."""
     match_types(ut3_probe, locals(), given={'F': packing._box(order, 'ut3_probe')},
-                notes=probing._notes('uniform', 'probing.t3_probe', order=order, x=x, ww=ww))
+                notes=packing._notes('uniform', 'probing.t3_probe', order=order, x=x, ww=ww))
     (z,) = sampling_variables.sampling_variables('probe', x, ww, ('z',), order=order,
                                                  left_boundary=left_boundary, right_boundary=right_boundary)
     return z
@@ -171,7 +171,7 @@ def ut3_full_sum(
 ) -> Annotated[NDArray, Spec(shape='C')]:  # the sum over all of the real entries
     """Sum the represented dense tensor over all physical modes: ``apply`` with all-ones vectors (the engine selects
     the ones' padding away, so ones over ``N`` sum only the real ``Ni``)."""
-    match_types(ut3_full_sum, locals(), notes=probing._notes('uniform', 't3_operations.t3_sum', data=data))
+    match_types(ut3_full_sum, locals(), notes=packing._notes('uniform', 't3_operations.t3_sum', data=data))
     use_jax = tree_contains_jax(data[:2])
     xnp, _, _ = get_backend(True, use_jax)
     d, N = data[0].shape[0], data[0].shape[-1]
@@ -221,7 +221,7 @@ def ut3_apply_corewise_tangent(
     of the engine on ``x`` wanting ``Jp`` (its raw route); the engine masks the directions with the point's masks."""
     match_types(ut3_apply_corewise_tangent, locals(),
                 given={'F': packing._box(order, 'ut3_apply_corewise_tangent')},
-                notes=probing._notes('uniform', 'apply.t3_apply_corewise_tangent', order=order, x=x,
+                notes=packing._notes('uniform', 'apply.t3_apply_corewise_tangent', order=order, x=x,
                                      core_directions=core_directions, ww=ww))
     (Jp,) = sampling_variables.sampling_variables('apply', x, ww, ('Jp',), order=order,
                                                    core_directions=core_directions,
@@ -267,7 +267,7 @@ def ut3_apply_corewise_transpose(
     masked by the point's masks."""
     match_types(ut3_apply_corewise_transpose, locals(),
                 given={'F': packing._box(order, 'ut3_apply_corewise_transpose')},
-                notes=probing._notes('uniform', 'apply.t3_apply_corewise_transpose', c_per_mode=False, order=order, x=x,
+                notes=packing._notes('uniform', 'apply.t3_apply_corewise_transpose', c_per_mode=False, order=order, x=x,
                                      ww=ww, c=c))
     held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, 0))
     (blocks,) = sampling_variables.sampling_variables('apply', x, ww, ('JtJp',), order=order, held=held,
@@ -307,7 +307,7 @@ def ut3_entries_corewise_tangent(
     call of the engine on ``x`` wanting ``Jp`` (its raw route); the engine masks the directions with the point's
     masks."""
     match_types(ut3_entries_corewise_tangent, locals(),
-                notes=probing._notes('uniform', 'entries.t3_entries_corewise_tangent', x=x,
+                notes=packing._notes('uniform', 'entries.t3_entries_corewise_tangent', x=x,
                                      core_directions=core_directions, index=index))
     (Jp,) = sampling_variables.sampling_variables('entries', x, index, ('Jp',),
                                                    core_directions=core_directions,
@@ -350,7 +350,7 @@ def ut3_entries_corewise_transpose(
     (``c`` an element of ``Y``, with no metric, as there). The engine's ``JtJp`` with ``c`` held as its seed,
     ``JtJp_seed`` (no jet axes: ``c`` is its own flip); the output is masked by the point's masks."""
     match_types(ut3_entries_corewise_transpose, locals(),
-                notes=probing._notes('uniform', 'entries.t3_entries_corewise_transpose', c_per_mode=False, x=x,
+                notes=packing._notes('uniform', 'entries.t3_entries_corewise_transpose', c_per_mode=False, x=x,
                                      index=index, c=c))
     held = sampling_variables.HeldVariables(JtJp_seed=c)     # no jet axes: c is its own flip
     (blocks,) = sampling_variables.sampling_variables('entries', x, index, ('JtJp',), held=held,
@@ -395,7 +395,7 @@ def ut3_probe_corewise_tangent(
     Packed in, packed out, as :py:func:`ut3_probe`."""
     match_types(ut3_probe_corewise_tangent, locals(),
                 given={'F': packing._box(order, 'ut3_probe_corewise_tangent')},
-                notes=probing._notes('uniform', 'probing.t3_probe_corewise_tangent', order=order, x=x,
+                notes=packing._notes('uniform', 'probing.t3_probe_corewise_tangent', order=order, x=x,
                                      core_directions=core_directions, ww=ww))
     (Jp,) = sampling_variables.sampling_variables('probe', x, ww, ('Jp',), order=order,
                                                    core_directions=core_directions,
@@ -441,7 +441,7 @@ def ut3_probe_corewise_transpose(
     ``c`` packed); the output is masked by the point's masks."""
     match_types(ut3_probe_corewise_transpose, locals(),
                 given={'F': packing._box(order, 'ut3_probe_corewise_transpose')},
-                notes=probing._notes('uniform', 'probing.t3_probe_corewise_transpose', order=order, x=x, ww=ww, c=c))
+                notes=packing._notes('uniform', 'probing.t3_probe_corewise_transpose', order=order, x=x, ww=ww, c=c))
     held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, 1))
     (blocks,) = sampling_variables.sampling_variables('probe', x, ww, ('JtJp',), order=order, held=held,
                                                        sum_over_samples=sum_over_samples,
@@ -524,7 +524,7 @@ def ut3_probe_corewise_hessian(
     """
     match_types(ut3_probe_corewise_hessian, locals(),
                 given={'F': packing._box(order, 'ut3_probe_corewise_hessian')},
-                notes=probing._notes('uniform', 'probing.t3_probe_corewise_hessian', order=order, x=x,
+                notes=packing._notes('uniform', 'probing.t3_probe_corewise_hessian', order=order, x=x,
                                      core_directions=core_directions, ww=ww, c=c))
     held = sampling_variables.HeldVariables(w_tilde=jets._flipped_held(c, order, 1))
     (blocks,) = sampling_variables.sampling_variables('probe', x, ww, ('Kp',), order=order, held=held,
@@ -574,7 +574,7 @@ def ut3_apply_corewise_hessian(
     :py:func:`ut3_probe_corewise_hessian`: the Hessian of ``phi_c``, not of a fit."""
     match_types(ut3_apply_corewise_hessian, locals(),
                 given={'F': packing._box(order, 'ut3_apply_corewise_hessian')},
-                notes=probing._notes('uniform', 'apply.t3_apply_corewise_hessian', c_per_mode=False, order=order, x=x,
+                notes=packing._notes('uniform', 'apply.t3_apply_corewise_hessian', c_per_mode=False, order=order, x=x,
                                      core_directions=core_directions, ww=ww, c=c))
     held = sampling_variables.HeldVariables(w_tilde=jets._flipped_held(c, order, 0))
     (blocks,) = sampling_variables.sampling_variables('apply', x, ww, ('Kp',), order=order, held=held,
@@ -622,7 +622,7 @@ def ut3_entries_corewise_hessian(
     array ``(d,) + W``; the one-hot vectors are never formed: the kernel gathers and scatters columns; ``c`` held as
     ``w_tilde``, its own flip), as :py:func:`ut3_apply_corewise_hessian`: the Hessian of ``phi_c``, not of a fit."""
     match_types(ut3_entries_corewise_hessian, locals(),
-                notes=probing._notes('uniform', 'entries.t3_entries_corewise_hessian', c_per_mode=False, x=x,
+                notes=packing._notes('uniform', 'entries.t3_entries_corewise_hessian', c_per_mode=False, x=x,
                                      core_directions=core_directions, index=index, c=c))
     held = sampling_variables.HeldVariables(w_tilde=c)       # no jet axes: c is its own flip
     (blocks,) = sampling_variables.sampling_variables('entries', x, index, ('Kp',), held=held,

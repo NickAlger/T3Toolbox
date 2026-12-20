@@ -87,7 +87,7 @@ def t3_apply(
     (3,)
     '''
     match_types(t3_apply, locals(), given={'F': packing._box(order, 't3_apply')},
-                notes=probing._notes('ragged', 'ut3_sampling.ut3_apply', x=x, ww=ww))
+                notes=packing._notes('ragged', 'ut3_sampling.ut3_apply', x=x, ww=ww))
     (z,) = sampling_variables.sampling_variables('apply', x, ww, ('z',), order=order,
                                                  left_boundary=left_boundary, right_boundary=right_boundary)
     return z
@@ -128,7 +128,7 @@ def t3_apply_ambient_transpose(
         If ``ww`` is not a tuple or a list of arrays, one per mode (one packed array: use
         :py:func:`~t3toolbox.backend.sampling.packing.unpack_vectors`).
     '''
-    s = match_types(t3_apply_ambient_transpose, locals(), notes=probing._notes('ragged', None, jets=False, ww=ww))
+    s = match_types(t3_apply_ambient_transpose, locals(), notes=packing._notes('ragged', None, jets=False, ww=ww))
     jets._require_modes(s['d'], 't3_apply_ambient_transpose', 'ww')
     use_jax = tree_contains_jax((c, ww))
     xnp, _, _ = get_backend(False, use_jax)
@@ -207,7 +207,7 @@ def tv_apply(
     (3,)
     '''
     match_types(tv_apply, locals(), given={'F': packing._box(order, 'tv_apply')},
-                notes=probing._notes('ragged', 'utv_sampling.utv_apply', frame=frame, coordinates=coordinates, ww=ww))
+                notes=packing._notes('ragged', 'utv_sampling.utv_apply', frame=frame, coordinates=coordinates, ww=ww))
     (Jp,) = sampling_variables.sampling_variables('apply', frame, ww, ('Jp',), order=order, coordinates=coordinates,
                                                   left_boundary=left_boundary, right_boundary=right_boundary)
     return Jp
@@ -276,7 +276,7 @@ def tv_apply_transpose(
     True
     '''
     match_types(tv_apply_transpose, locals(), given={'F': packing._box(order, 'tv_apply_transpose')},
-                notes=probing._notes('ragged', 'utv_sampling.utv_apply_transpose', frame=frame, ww=ww))
+                notes=packing._notes('ragged', 'utv_sampling.utv_apply_transpose', frame=frame, ww=ww))
     held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, 0))
     (blocks,) = sampling_variables.sampling_variables('apply', frame, ww, ('JtJp',), order=order, held=held,
                                                        sum_over_samples=sum_over_samples,
@@ -340,7 +340,7 @@ def t3_apply_corewise_tangent(
     '''
     match_types(t3_apply_corewise_tangent, locals(),
                 given={'F': packing._box(order, 't3_apply_corewise_tangent')},
-                notes=probing._notes('ragged', 'ut3_sampling.ut3_apply_corewise_tangent', x=x,
+                notes=packing._notes('ragged', 'ut3_sampling.ut3_apply_corewise_tangent', x=x,
                                      core_directions=core_directions, ww=ww))
     (Jp,) = sampling_variables.sampling_variables('apply', x, ww, ('Jp',), order=order,
                                                    core_directions=core_directions,
@@ -409,7 +409,7 @@ def t3_apply_corewise_transpose(
     [(2, 4), (3, 5), (2, 6)] [(1, 2, 2), (2, 3, 2), (2, 2, 1)]
     '''
     match_types(t3_apply_corewise_transpose, locals(), given={'F': packing._box(order, 't3_apply_corewise_transpose')},
-                notes=probing._notes('ragged', 'ut3_sampling.ut3_apply_corewise_transpose', x=x, ww=ww))
+                notes=packing._notes('ragged', 'ut3_sampling.ut3_apply_corewise_transpose', x=x, ww=ww))
     held = sampling_variables.HeldVariables(JtJp_seed=jets._flipped_held(c, order, 0))
     (blocks,) = sampling_variables.sampling_variables('apply', x, ww, ('JtJp',), order=order, held=held,
                                                        sum_over_samples=sum_over_samples,
@@ -485,7 +485,7 @@ def t3_apply_corewise_hessian(
     '''
     match_types(t3_apply_corewise_hessian, locals(),
                 given={'F': packing._box(order, 't3_apply_corewise_hessian')},
-                notes=probing._notes('ragged', 'ut3_sampling.ut3_apply_corewise_hessian', x=x,
+                notes=packing._notes('ragged', 'ut3_sampling.ut3_apply_corewise_hessian', x=x,
                                      core_directions=core_directions, ww=ww))
     held = sampling_variables.HeldVariables(w_tilde=jets._flipped_held(c, order, 0))
     (blocks,) = sampling_variables.sampling_variables('apply', x, ww, ('Kp',), order=order, held=held,
@@ -610,7 +610,7 @@ def dense_apply(
     True
     """
     s = match_types(dense_apply, locals(), given={'F': packing._box(order, 'dense_apply')},
-                    notes=probing._notes('ragged', None, ww=ww))
+                    notes=packing._notes('ragged', None, ww=ww))
     jets._require_modes(s['d'], 'dense_apply', 'ww')
     packing._require_jet_slots(s['F_in'], 'ww', 'dense_apply')
     return probing._dense_jet(T, ww, s['F'], s['W'], len(s['C']), None)

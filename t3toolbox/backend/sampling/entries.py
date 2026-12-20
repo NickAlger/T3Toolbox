@@ -103,7 +103,7 @@ def t3_entries(
     >>> print(np.array_equal(entries.t3_entries(x, tuple(rows)), z))
     True
     '''
-    match_types(t3_entries, locals(), notes=probing._notes('ragged', 'ut3_sampling.ut3_entries', x=x, index=index))
+    match_types(t3_entries, locals(), notes=packing._notes('ragged', 'ut3_sampling.ut3_entries', x=x, index=index))
     (z,) = sampling_variables.sampling_variables('entries', x, index, ('z',),
                                                  left_boundary=left_boundary, right_boundary=right_boundary)
     return z
@@ -152,7 +152,7 @@ def t3_entries_ambient_transpose(
     >>> print(float(T[3, 5, 7]), float(T[0, 1, 2]), float(np.abs(T).sum()))   # c scattered at the index, zero elsewhere
     2.0 -1.0 3.0
     '''
-    s = match_types(t3_entries_ambient_transpose, locals(), notes=probing._notes('ragged', None, index=index))
+    s = match_types(t3_entries_ambient_transpose, locals(), notes=packing._notes('ragged', None, index=index))
     jets._require_modes(s['d'], 't3_entries_ambient_transpose', 'index')
     index = tuple(packing._index_member(member, 't3_entries_ambient_transpose: index[%d]' % i)
                   for i, member in enumerate(index))
@@ -210,7 +210,7 @@ def tv_entries(
     (3,)
     '''
     match_types(tv_entries, locals(),
-                notes=probing._notes('ragged', 'utv_sampling.utv_entries', frame=frame, coordinates=coordinates,
+                notes=packing._notes('ragged', 'utv_sampling.utv_entries', frame=frame, coordinates=coordinates,
                                      index=index))
     (Jp,) = sampling_variables.sampling_variables('entries', frame, index, ('Jp',), coordinates=coordinates,
                                                   left_boundary=left_boundary, right_boundary=right_boundary)
@@ -281,7 +281,7 @@ def tv_entries_transpose(
     True
     '''
     match_types(tv_entries_transpose, locals(),
-                notes=probing._notes('ragged', 'utv_sampling.utv_entries_transpose', frame=frame, index=index))
+                notes=packing._notes('ragged', 'utv_sampling.utv_entries_transpose', frame=frame, index=index))
     held = sampling_variables.HeldVariables(JtJp_seed=c)     # no jet axes: c is its own flip
     (blocks,) = sampling_variables.sampling_variables('entries', frame, index, ('JtJp',), held=held,
                                                        sum_over_samples=sum_over_samples,
@@ -344,7 +344,7 @@ def t3_entries_corewise_tangent(
     True
     '''
     match_types(t3_entries_corewise_tangent, locals(),
-                notes=probing._notes('ragged', 'ut3_sampling.ut3_entries_corewise_tangent', x=x,
+                notes=packing._notes('ragged', 'ut3_sampling.ut3_entries_corewise_tangent', x=x,
                                      core_directions=core_directions, index=index))
     (Jp,) = sampling_variables.sampling_variables('entries', x, index, ('Jp',),
                                                    core_directions=core_directions,
@@ -413,7 +413,7 @@ def t3_entries_corewise_transpose(
     [(2, 4), (3, 5), (2, 6)] [(1, 2, 2), (2, 3, 2), (2, 2, 1)]
     '''
     match_types(t3_entries_corewise_transpose, locals(),
-                notes=probing._notes('ragged', 'ut3_sampling.ut3_entries_corewise_transpose', x=x, index=index))
+                notes=packing._notes('ragged', 'ut3_sampling.ut3_entries_corewise_transpose', x=x, index=index))
     held = sampling_variables.HeldVariables(JtJp_seed=c)     # no jet axes: c is its own flip
     (blocks,) = sampling_variables.sampling_variables('entries', x, index, ('JtJp',), held=held,
                                                        sum_over_samples=sum_over_samples,
@@ -488,7 +488,7 @@ def t3_entries_corewise_hessian(
     [(2, 4), (3, 5), (2, 6)] [(1, 2, 2), (2, 3, 2), (2, 2, 1)]
     '''
     match_types(t3_entries_corewise_hessian, locals(),
-                notes=probing._notes('ragged', 'ut3_sampling.ut3_entries_corewise_hessian', x=x,
+                notes=packing._notes('ragged', 'ut3_sampling.ut3_entries_corewise_hessian', x=x,
                                      core_directions=core_directions, index=index))
     held = sampling_variables.HeldVariables(w_tilde=c)       # no jet axes: c is its own flip
     (blocks,) = sampling_variables.sampling_variables('entries', x, index, ('Kp',), held=held,
@@ -609,7 +609,7 @@ def dense_entries(
     >>> print(bool(np.allclose(z[1], slope)))
     True
     """
-    s = match_types(dense_entries, locals(), notes=probing._notes('ragged', None, index=index))
+    s = match_types(dense_entries, locals(), notes=packing._notes('ragged', None, index=index))
     jets._require_modes(s['d'], 'dense_entries', 'index')
     xnp, _, _ = get_backend(True, tree_contains_jax((T, index)))
     T = xnp.asarray(T)

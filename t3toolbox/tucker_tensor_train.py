@@ -3915,7 +3915,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         True
         >>> jax.config.update("jax_enable_x64", False)  # restore the default (no leak into later doctests)
         '''
-        match_types(TuckerTensorTrain.entries, locals(), notes=probing._notes('ragged', None, index=index))
+        match_types(TuckerTensorTrain.entries, locals(), notes=packing._notes('ragged', None, index=index))
         return entries.t3_entries(self.data, index, left_boundary=left_boundary, right_boundary=right_boundary)
 
     def apply(
@@ -4025,7 +4025,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> jax.config.update("jax_enable_x64", False)  # restore the default (no leak into later doctests)
         '''
         s = match_types(TuckerTensorTrain.apply, locals(), given={'F': packing._box(order, 'TuckerTensorTrain.apply')},
-                        notes=probing._notes('ragged', None, ww=ww))
+                        notes=packing._notes('ragged', None, ww=ww))
         packing._require_jet_slots(s['F_in'], 'ww', 'TuckerTensorTrain.apply')
         return apply.t3_apply(self.data, ww, order=order, left_boundary=left_boundary, right_boundary=right_boundary)
 
@@ -4148,7 +4148,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         (2, 7, 4) (2, 7, 4) False
         """
         s = match_types(TuckerTensorTrain.probe, locals(), given={'F': packing._box(order, 'TuckerTensorTrain.probe')},
-                        notes=probing._notes('ragged', None, ww=ww))
+                        notes=packing._notes('ragged', None, ww=ww))
         packing._require_jet_slots(s['F_in'], 'ww', 'TuckerTensorTrain.probe')
         return probing.t3_probe(self.data, ww, order=order, left_boundary=left_boundary, right_boundary=right_boundary)
 
@@ -4218,7 +4218,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         True False
         """
         match_types(TuckerTensorTrain.probe_ambient_transpose, locals(),
-                    notes=probing._notes('ragged', None, jets=False, ww=ww, c=c))
+                    notes=packing._notes('ragged', None, jets=False, ww=ww, c=c))
         return probing.t3_probe_ambient_transpose(ww, c, sum_over_samples=sum_over_samples)
 
     def probe_corewise_transpose(
@@ -4282,7 +4282,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         """
         s = match_types(TuckerTensorTrain.probe_corewise_transpose, locals(),
                         given={'F': packing._box(order, 'TuckerTensorTrain.probe_corewise_transpose')},
-                        notes=probing._notes('ragged', None, ww=ww, c=c))
+                        notes=packing._notes('ragged', None, ww=ww, c=c))
         packing._require_jet_slots(s['F_in'], 'ww', 'TuckerTensorTrain.probe_corewise_transpose')
         return cv.T3CorewiseCotangent(probing.t3_probe_corewise_transpose(self.data, ww, c, order=order,
                                                                           sum_over_samples=sum_over_samples,
@@ -4357,7 +4357,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         True
         """
         match_types(TuckerTensorTrain.apply_ambient_transpose, locals(),
-                    notes=probing._notes('ragged', None, jets=False, ww=ww))
+                    notes=packing._notes('ragged', None, jets=False, ww=ww))
         return apply.t3_apply_ambient_transpose(ww, c, sum_over_samples=sum_over_samples)
 
     @staticmethod
@@ -4419,7 +4419,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         True
         """
         match_types(TuckerTensorTrain.entries_ambient_transpose, locals(),
-                    notes=probing._notes('ragged', None, index=index))
+                    notes=packing._notes('ragged', None, index=index))
         return entries.t3_entries_ambient_transpose(index, shape, c, sum_over_samples=sum_over_samples)
 
     def apply_corewise_transpose(
@@ -4495,7 +4495,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         """
         s = match_types(TuckerTensorTrain.apply_corewise_transpose, locals(),
                         given={'F': packing._box(order, 'TuckerTensorTrain.apply_corewise_transpose')},
-                        notes=probing._notes('ragged', None, ww=ww))
+                        notes=packing._notes('ragged', None, ww=ww))
         packing._require_jet_slots(s['F_in'], 'ww', 'TuckerTensorTrain.apply_corewise_transpose')
         return cv.T3CorewiseCotangent(apply.t3_apply_corewise_transpose(self.data, ww, c, order=order,
                                                                         sum_over_samples=sum_over_samples,
@@ -4541,7 +4541,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         apply_corewise_transpose
         """
         match_types(TuckerTensorTrain.entries_corewise_transpose, locals(),
-                    notes=probing._notes('ragged', None, index=index))
+                    notes=packing._notes('ragged', None, index=index))
         return cv.T3CorewiseCotangent(entries.t3_entries_corewise_transpose(self.data, index, c,
                                                                             sum_over_samples=sum_over_samples,
                                                                             left_boundary=left_boundary,
@@ -4644,7 +4644,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         """
         s = match_types(TuckerTensorTrain.probe_corewise_tangent, locals(),
                         given={'F': packing._box(order, 'TuckerTensorTrain.probe_corewise_tangent')},
-                        notes=probing._notes('ragged', None, ww=ww))
+                        notes=packing._notes('ragged', None, ww=ww))
         packing._require_jet_slots(s['F_in'], 'ww', 'TuckerTensorTrain.probe_corewise_tangent')
         directions = _core_directions(self, core_directions, 'TuckerTensorTrain.probe_corewise_tangent')
         return probing.t3_probe_corewise_tangent(self.data, ww, directions, order=order,
@@ -4667,7 +4667,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         """The corewise forward derivative of :py:meth:`apply`, as :py:meth:`probe_corewise_tangent`."""
         s = match_types(TuckerTensorTrain.apply_corewise_tangent, locals(),
                         given={'F': packing._box(order, 'TuckerTensorTrain.apply_corewise_tangent')},
-                        notes=probing._notes('ragged', None, ww=ww))
+                        notes=packing._notes('ragged', None, ww=ww))
         packing._require_jet_slots(s['F_in'], 'ww', 'TuckerTensorTrain.apply_corewise_tangent')
         directions = _core_directions(self, core_directions, 'TuckerTensorTrain.apply_corewise_tangent')
         return apply.t3_apply_corewise_tangent(self.data, ww, directions, order=order,
@@ -4691,7 +4691,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
     ) -> Annotated[NDArray, Spec(name='J v', space='Y*', shape='W+K+C+[(r[0],)]+[(r[d],)]')]:
         """The corewise forward derivative of :py:meth:`entries`, as :py:meth:`probe_corewise_tangent`."""
         match_types(TuckerTensorTrain.entries_corewise_tangent, locals(),
-                    notes=probing._notes('ragged', None, index=index))
+                    notes=packing._notes('ragged', None, index=index))
         directions = _core_directions(self, core_directions, 'TuckerTensorTrain.entries_corewise_tangent')
         return entries.t3_entries_corewise_tangent(self.data, index, directions,
                                                    left_boundary=left_boundary, right_boundary=right_boundary)
@@ -4754,7 +4754,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         """
         s = match_types(TuckerTensorTrain.probe_corewise_hessian, locals(),
                         given={'F': packing._box(order, 'TuckerTensorTrain.probe_corewise_hessian')},
-                        notes=probing._notes('ragged', None, ww=ww, c=c))
+                        notes=packing._notes('ragged', None, ww=ww, c=c))
         packing._require_jet_slots(s['F_in'], 'ww', 'TuckerTensorTrain.probe_corewise_hessian')
         directions = _core_directions(self, core_directions, 'TuckerTensorTrain.probe_corewise_hessian')
         return cv.T3CorewiseCotangent(probing.t3_probe_corewise_hessian(
@@ -4786,7 +4786,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         ``phi_c(x) = <c, z(x)>``, not of a fit; at ``c = M r`` it is the term the exact Hessian adds to Gauss-Newton."""
         s = match_types(TuckerTensorTrain.apply_corewise_hessian, locals(),
                         given={'F': packing._box(order, 'TuckerTensorTrain.apply_corewise_hessian')},
-                        notes=probing._notes('ragged', None, ww=ww))
+                        notes=packing._notes('ragged', None, ww=ww))
         packing._require_jet_slots(s['F_in'], 'ww', 'TuckerTensorTrain.apply_corewise_hessian')
         directions = _core_directions(self, core_directions, 'TuckerTensorTrain.apply_corewise_hessian')
         return cv.T3CorewiseCotangent(apply.t3_apply_corewise_hessian(
@@ -4819,7 +4819,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         """The corewise Hessian of :py:meth:`entries`, as :py:meth:`probe_corewise_hessian`. It is the Hessian of
         ``phi_c(x) = <c, z(x)>``, not of a fit; at ``c = M r`` it is the term the exact Hessian adds to Gauss-Newton."""
         match_types(TuckerTensorTrain.entries_corewise_hessian, locals(),
-                    notes=probing._notes('ragged', None, index=index))
+                    notes=packing._notes('ragged', None, index=index))
         directions = _core_directions(self, core_directions, 'TuckerTensorTrain.entries_corewise_hessian')
         return cv.T3CorewiseCotangent(entries.t3_entries_corewise_hessian(
             self.data, index, c, directions, sum_over_samples=sum_over_samples,

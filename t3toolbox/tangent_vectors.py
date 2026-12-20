@@ -693,7 +693,7 @@ class T3Frame(common.ExplicitEquality):
         (2,)
         """
         s = match_types(T3Frame.probe_transpose, locals(), given={'F': packing._box(order, 'T3Frame.probe_transpose')},
-                        notes=probing._notes('ragged', None, ww=ww, c=c))
+                        notes=packing._notes('ragged', None, ww=ww, c=c))
         packing._require_jet_slots(s['F_in'], 'ww', 'T3Frame.probe_transpose')
         V, H = probing.tv_probe_transpose(self.data, ww, c, order=order, sum_over_samples=sum_over_samples,
                                           left_boundary=left_boundary, right_boundary=right_boundary)
@@ -739,7 +739,7 @@ class T3Frame(common.ExplicitEquality):
         True
         """
         s = match_types(T3Frame.apply_transpose, locals(), given={'F': packing._box(order, 'T3Frame.apply_transpose')},
-                        notes=probing._notes('ragged', None, ww=ww))
+                        notes=packing._notes('ragged', None, ww=ww))
         packing._require_jet_slots(s['F_in'], 'ww', 'T3Frame.apply_transpose')
         V, H = apply.tv_apply_transpose(self.data, ww, c, order=order, sum_over_samples=sum_over_samples,
                                         left_boundary=left_boundary, right_boundary=right_boundary)
@@ -774,7 +774,7 @@ class T3Frame(common.ExplicitEquality):
 
         As :py:meth:`apply_transpose`, with unit vectors at ``index``: ``(Jᵀ c).pair(v) = Σ c · v.entries(index)``.
         """
-        match_types(T3Frame.entries_transpose, locals(), notes=probing._notes('ragged', None, index=index))
+        match_types(T3Frame.entries_transpose, locals(), notes=packing._notes('ragged', None, index=index))
         V, H = entries.tv_entries_transpose(self.data, index, c, sum_over_samples=sum_over_samples,
                                             left_boundary=left_boundary, right_boundary=right_boundary)
         return T3Cotangent(self, (V, H))
@@ -1844,7 +1844,7 @@ class T3Tangent(_CoordinatesAtFrame):
         True
         """
         s = match_types(T3Tangent.probe, locals(), given={'F': packing._box(order, 'T3Tangent.probe')},
-                        notes=probing._notes('ragged', None, ww=ww))
+                        notes=packing._notes('ragged', None, ww=ww))
         packing._require_jet_slots(s['F_in'], 'ww', 'T3Tangent.probe')
         return probing.tv_probe(self.frame.data, self.coordinates, ww, order=order,
                                 left_boundary=left_boundary, right_boundary=right_boundary)
@@ -1879,7 +1879,7 @@ class T3Tangent(_CoordinatesAtFrame):
         True
         """
         s = match_types(T3Tangent.apply, locals(), given={'F': packing._box(order, 'T3Tangent.apply')},
-                        notes=probing._notes('ragged', None, ww=ww))
+                        notes=packing._notes('ragged', None, ww=ww))
         packing._require_jet_slots(s['F_in'], 'ww', 'T3Tangent.apply')
         return apply.tv_apply(self.frame.data, self.coordinates, ww, order=order,
                               left_boundary=left_boundary, right_boundary=right_boundary)
@@ -1913,7 +1913,7 @@ class T3Tangent(_CoordinatesAtFrame):
         >>> bool(np.isclose(v.entries((3, 5, 7)), v.to_dense()[3, 5, 7]))
         True
         """
-        match_types(T3Tangent.entries, locals(), notes=probing._notes('ragged', None, index=index))
+        match_types(T3Tangent.entries, locals(), notes=packing._notes('ragged', None, index=index))
         return entries.tv_entries(self.frame.data, self.coordinates, index,
                                   left_boundary=left_boundary, right_boundary=right_boundary)
 

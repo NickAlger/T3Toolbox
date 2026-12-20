@@ -20,7 +20,7 @@ core, ``sum_over_samples=False``, the stack check, and the dtype rule.
    (``(2, 3)`` for entries), ``C`` and entries.
 4. **The reference anchor** (`TestTheReferenceAnchor`): the probe kind at ``(2,)`` and ``W = (2, 2)`` with
    ``C = (2, 3)``, with ``K = (2, 3)``, and the maximal case, element by element against the reference module.
-5. **The stack check** (`TestTheStackCheck`, removable with ``_check_stacks``): a size-1 ``W`` or ``C`` beside a larger
+5. **The stack check** (`TestTheStackCheck`, the parse of the entry): a size-1 ``W`` or ``C`` beside a larger
    one, a missing ``C``, on both call types, raise naming the operand; a consistent ``C = (1,)`` passes.
 6. **The dtype rule** (`TestTheDtypeMatrix`): every output on numpy and jax, float64 and float32 (jax float64 in
    ``jax_in_double_precision``), the mixed cases of the plan's P10, held variables of another precision, an integer
@@ -344,26 +344,26 @@ class TestTheReferenceAnchor(unittest.TestCase):
 
 
 class TestTheStackCheck(unittest.TestCase):
-    """``_check_stacks``: removable with it (O-18, pending the maintainer)."""
+    """The stacks are exact: the engine's parse refuses a size-1 ``W`` or ``C`` beside a larger one, naming both."""
 
     def test_a_stray_stack_raises(self):
         case = Case('probe', (2,), (), (3,), (2,), '_manifold', seed=41)
         D, U, L, R = case.frame
         bad_w = list(case.sample)
         bad_w[2] = bad_w[2][:, :1]                                         # W = (1,) beside (3,)
-        with self.assertRaisesRegex(ValueError, r'w\[2\] has shape \(2, 1, 3\), where W = \(3,\)'):
+        with self.assertRaisesRegex(ValueError, r'sample\[2\] and sample\[0\] disagree on W'):
             sv.sampling_variables('probe', case.frame, bad_w, ('z',), order=(2,), centers=case.centers)
         bad_U = list(U)
         bad_U[1] = U[1][:1]                                                # C = (1,) beside (2,)
-        with self.assertRaisesRegex(ValueError, r'U\[1\] has shape \(1, 2, 2, 2\), where C = \(2,\)'):
+        with self.assertRaisesRegex(ValueError, r'frame\.U\[1\] and frame\.D\[0\] disagree on C'):
             sv.sampling_variables('probe', (D, bad_U, L, R), case.sample, ('z',), order=(2,), centers=case.centers)
         Vc = [np.zeros((2,) + (nU[i], N[i])) for i in range(D_SITES)]
         Vc[0] = Vc[0][0]                                                   # no C at all
-        with self.assertRaisesRegex(ValueError, r'Vc\[0\] has shape \(3, 4\), where C = \(2,\)'):
+        with self.assertRaisesRegex(ValueError, r'centers\.Vc\[0\] and frame\.D\[0\] disagree on the number of axes of C'):
             sv.sampling_variables('probe', case.frame, case.sample, ('z',), order=(2,), centers=(Vc, case.centers[1]))
         bad_G = list(L)
         bad_G[2] = L[2][:1]
-        with self.assertRaisesRegex(ValueError, r'L\[2\] has shape \(1, 3, 2, 2\), where C = \(2,\)'):
+        with self.assertRaisesRegex(ValueError, r'frame\.G\[2\] and frame\.B\[0\] disagree on C'):
             sv.sampling_variables('apply', (D, bad_G), case.sample, ('z',), order=(2,))
 
     def test_consistent_stacks_pass(self):
