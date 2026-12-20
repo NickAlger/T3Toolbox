@@ -650,4 +650,23 @@ defeats the purpose of what we are doing here"). Each case was argued from the m
   most of the work but there is a small piece it cannot do), we have to look at it case by case. My lean in these cases is to remove the
   checker and hoist the small remaining checks into the functions themselves. But this cannot be done as a blanket rule, judgement is needed
   based on the circumstances." An inventory of the structural checkers is being made for him to judge from, one by one.
+- **The checkers, decided one by one** (the inventory found 4 weight predicates, 10 data checkers in `packing` with
+  `LeastSquaresBatch.check`, `check_mode_scales`, and things that are not checkers: `validate_sharing` a converter, `frame_form` a reader,
+  `check_given_base_point` numerical, `require_frame_structure` and `tt_require_open_or_size_one` checks already inside functions):
+  - The ragged predicates `t3_weights_consistent`, `fv_weights_consistent` and their `is_consistent_with` methods: "Yes, remove." They are
+    copies of the absorb functions' parse.
+  - The uniform predicates carry a check the absorb functions lack (the weights' masks equal the object's: `ut3_absorb_weights` and
+    `ufv_absorb_weights` return a wrong answer silently without it): hoist it into the two functions, the second gaining a masks argument,
+    and remove the predicates. "Ok, but weakly and not precedent. The concern is forcing backend functions to become heavier (more
+    arguments) just for the purpose of checking things. Here I guess it is ok. I don't want this to become a pattern applied blindly going
+    forward."
+  - `check_mode_scales`: the backend rescale functions state one scale per coordinate, `(N[i],)`, and parse it; the length-1 broadcast is
+    refused; the checker goes. ("Yes.") The two regimes he named are two mechanisms: one scale per mode and jet order is a block weight;
+    a scale per component of a mode is a mode rescaling (a change of coordinates, undone by `unscale_modes`) or a full weight.
+  - A non-raising entry point of the parser: "Nothing now. The user can use your try/except recipe."
+  - The data checkers of `packing`: to the fitting mini-arc, with the idea that the batch checks its own arrays when it is built, as the
+    other frontend classes do.
+- **Padded start, the points left open by its build**: `gradient_descent` gets a `g0norm=` keyword ("Yes"); the centers of a point at a new
+  frame are computed by zero padding from the old centers (the backend's `fv_padded_centers`), not by projection, and the frontend form is
+  a method of the base point named `at_padded_frame` ("Yes, use at_padded_frame").
 
