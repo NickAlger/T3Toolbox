@@ -589,3 +589,19 @@ will pause."** (2026-12-16; done.)
 - **The optimizers are for least-squares fitting of T3s to sampling data**; a mini-arc after this one puts fitting below and the optimizers
   above and removes the oracle argument (`dev/OPEN_QUESTION_extension_surface.md`, top; `dev/fitting_and_optimization_layers_2026-12-19.html`).
 
+## 2026-12-20, after the arc's report
+
+- **Arrays are given as arrays.** "There is no intention to support representation of arrays as nested lists; quite the opposite, the caller
+  should supply arrays essentially everywhere. The caveats are in the ragged layer, where each site may be provided as an array within a
+  list ..., and during stacking and unstacking, where unstacked objects may be given as a tree like recursive sequence of sequences ... But our
+  functions do not support operations on the tree like sequence of sequences; the user must either stack then call the desired function on
+  the stack object, or call the function on each object within the tree separately. And this nesting does not extend down into the objects
+  themselves." So: a matrix given as a nested list of floats is refused (`truncated_svd`, `down_svd_pair`; item B of the report), and refusing
+  a core given as a nested list was right (item C).
+- **His concern, to be looked into before anything else is built:** that the last stages kept behaviour that does not matter and built code
+  for it. "Sometimes at the end of a long arc I have seen that agents get fixated on things that don't matter (holding themselves tightly to
+  slightly mis-specified constraints, often self-imposed, rather than using judgement and thinking of the bigger picture) ... Are there any
+  things built over the last part of the arc which were done just to match existing behavior, but don't make sense in the bigger picture? One
+  of the points of the arc was to use judgement to decide what the mathematical definition of the functions is when it is unclear from the
+  code, and annotate appropriately." An audit is under way (read-only).
+
