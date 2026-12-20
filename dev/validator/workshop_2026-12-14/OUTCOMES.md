@@ -637,4 +637,9 @@ defeats the purpose of what we are doing here"). Each case was argued from the m
   - Sharing labels: "Keep \"any hashable\""; "the user must provide a definite ordered sequence of hashable labels. Sets and generators are
     out." (`shared()` calls `tuple()` on anything today, so a set is stored in arbitrary order: to correct.) A string of labels is left as
     it falls out, without a rule.
+- **Case 4, data shared by a stack of models** (`y` and the full weight with an axis of 1 on `C`, written `~C`; a `LocalModel` at a stack
+  of base points): kept. "Let's keep it. My reasoning is that it is mathematically well-founded, and getting rid of it makes the code more
+  complicated rather than less." His use: many fits computed, their quality compared. The criterion found for a capability with no present
+  user: if it is the same code path as something supported and its meaning is fixed by the mathematics, it stays (removing it means adding
+  a guard); if it needs code of its own, it waits for a need. An acceptance is fine when the type states it, with its meaning.
 
