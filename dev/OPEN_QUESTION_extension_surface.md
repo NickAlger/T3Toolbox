@@ -37,6 +37,33 @@ fine." That is:
    T3s to sampling data by least squares. They see a fit through its model at a point, and reach T3s only through a geometry and the data
    only through the engine, so one algorithm serves every geometry, layer and kind." (His word covers this one edit, at that step.)
 
+**Added to the mini-arc on 2026-12-20: the padded start** (from a walk through `aligned_padded_frame` with the maintainer). What the
+alignment is, in his words: at a degenerate point the tangent space is a family, one for each limit of tangent spaces of non-degenerate
+points; the function selects the one that best approximates a hint in a Galerkin sense, by a fixed-point iteration on projections of the
+hint. Its inputs: the degenerate point's subspaces (its frame at minimal ranks), the target ranks, the hint as a projection, the method's
+parameters, and (not built) an initial guess for the frame. Found: four versions exist (the algebra functions in `padded_frames.py` and
+`uniform_padded_frames.py`; frontend functions in `tangent_vectors.py` and `uniform_tangent_vectors.py` that take the old point and return a
+base point; a member of the two backend manifold geometries with another signature, `(x0, x_old, project, hint, ..., timing)`, which exists
+only because the optimizers could not call T3 algebra; `padded_start` in the optimizers, which calls the member). His design:
+
+- "we should have the backend algebra functions, frontend twins which match its signature exactly but with frontend objects replacing backend
+  ones (e.g., old_frame), the padded_start function, and everything else is deleted."
+- **No stack in the alignment loop**: "each element of the stack may require different numbers of iterations to converge. I would prefer that
+  the user unstack and call the function on each element individually, then restack ... for now I do not think stacking should be supported
+  inside any iterative method which ends based on a numerical tolerance. Even in things like truncated_svd we refuse a stack when a numerical
+  tolerance is provided." (The loop stops on the largest movement over the stack, so today an element's result depends on the others.) The
+  single pass and the hint-free start have no tolerance and may keep a stack.
+- "Do not worry about breaking old releases. The next release breaks almost everything already."
+
+Consequences to carry into the plan: the frontend twins become frame in, frame out (padding the centers is a separate call, which exists;
+the default projection by the hint's class goes or is a stated exception); "the frame of the point at its minimal ranks" becomes a stated
+precondition; `padded_start` takes the old point and the target ranks, makes the old frame, chooses the layer's algebra function, reads the
+sharing groups and pads the centers at each pass, so it lives with the fitting code that knows T3s and not in the file of algorithms; the
+`'cone'` reference is rebuilt as `padded_start` from the zero tensor; the guard against a stack that mixes structurally zero and nonzero old
+points goes with the stack. **Two questions put to him and not yet answered:** whether the seconds of each alignment pass
+(`newton_cg(timing=True)`) may be dropped for the total; whether `newton_cg` loses `padded_from=` in favour of `start_base_point=` with a
+separate call of `padded_start`. Also offered: a search for other iterative functions that stop on a tolerance and take a stack.
+
 Not decided and not part of the mini-arc: splitting each optimizer into a blind algorithm and a T3 driver (to look at again when `fit(...)`,
 the ladder of ranks, is built). The text below is the question as it stood before; most of it describes a design (`SamplingKind`) that is no
 longer in the code.
