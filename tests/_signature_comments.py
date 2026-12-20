@@ -2,11 +2,13 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""The library's signature comments read as type patterns: a test helper (not a test file), shared by the ratchet
-(``test_signature_comment_ratchet.py``), test mode (``_comment_test_mode.py``) and ``tools/signature_comments.py``.
+"""The types the library's signatures state, read as type patterns: a test helper (not a test file), shared by the
+ratchet (``test_signature_comment_ratchet.py``), test mode (``_comment_test_mode.py``) and
+``tools/signature_comments.py``.
 
-Every trailing ``#`` comment of a parameter, and of a return or each commented element of a returned tuple, in
-``t3toolbox/`` is put in one class:
+A signature states its types in its annotations (below, "A signature that writes its patterns in its annotations").
+Where a parameter, a return or an element of a returned tuple has no annotation that states a pattern, its trailing
+``#`` comment, in ``t3toolbox/``, is put in one class:
 
 - **words**: it claims no shape, value or container. Not counted, not checked.
 - **read**: :py:func:`t3toolbox.backend.base.type_patterns.type_pattern` reads it, as written or after the

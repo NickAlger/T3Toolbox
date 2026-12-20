@@ -169,10 +169,3 @@ result, and the comment on `order` says how it follows from it:
 - **Small things.** An obvious scalar, a closure inside a `map`, or a `contract` call whose string already states
   the shapes needs nothing more.
 - **Other signatures.** A change touches the signatures it needs to. Restyling others is work of its own.
-
-## Files not yet converted
-
-Some files still state these types in a trailing `#` comment after the Python type: the same language, written as
-one string, `name: space, tags, body; note` (see [Signatures with
-comments](../reading_signatures.md#signatures-with-comments)). Such a signature keeps its comments in one column,
-and a change to it keeps them true by hand.

@@ -51,9 +51,9 @@ def _pad_stack(
 
 
 def _broadcast_ranks_over_stack(
-        ranks_seq:    Sequence[int],    # len=d or d+1, one rank per edge (shared across the stack)
-        stack_shape:  Tuple[int, ...],  # C
-) -> NDArray:                           # HOST int, (len,)+stack_shape
+        ranks_seq:    Annotated[Sequence[int], Spec(len='L')],      # one rank per edge, L = d or d+1, shared by the stack
+        stack_shape:  Annotated[Tuple[int, ...], Spec(value='C')],
+) -> Annotated[NDArray, Spec(tags='HOST int', shape='(L,)+C')]:
     """Broadcast a per-edge rank sequence (one ragged object -> ranks shared across its ``C`` stack) to the
     ``(edge,)+stack_shape`` array ``ufv_make_frame_masks`` expects. HOST numpy -- masks are static structure."""
     ones_stack = np.ones(stack_shape, dtype=int)

@@ -66,6 +66,7 @@ out; the handoff as it stood just before is `dev/archive/handoff_2026-12-14_pre-
   | B6 sampling | built, 2026-12-19, the dense reference included |
   | B7 optimization | built, 2026-12-19 (what the backend optimizers say of their point awaits the maintainer: `dev/optimizers_what_they_know_2026-12-19.html`) |
   | B8 the engine's entry | built, 2026-12-19 |
+  | Closing (docs, tools, leftovers) | built, 2026-12-19; the report: `dev/validator/REPORT_matcher_arc_2026-12-19.html` |
 
 - **Right after the matcher arc: the fitting mini-arc** (the maintainer, 2026-12-19). The optimizers are for least-squares fitting of T3s to
   sampling data, not general optimization. Fitting goes below (the batch, the model at a point), the optimizers above (algorithms that drive

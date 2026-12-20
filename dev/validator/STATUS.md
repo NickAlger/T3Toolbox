@@ -53,21 +53,26 @@ built.** For later, by his word: whether the engine should take only a frame (`d
 Weaker messages accepted with the merge of the layouts: a ragged argument at a uniform frame is told the two forms and the fix but not its
 shape; `D_dot` and `G_dot` of different padded widths are named without the frame's width.
 
-**The closing step is under way** (2026-12-19, evening): one implementer (Opus) on `CLOSING_BRIEF.md` (what is still in the comment form;
-the docs on the comment form; a sweep for stale docs; the column checker; the seven findings left on test mode's list). When it reports: read
-the diff, run the whole gate in test mode, `check-findings`, commit, push. Then, by the orchestrator: the complete gate with the docs build
-(`tools/run_gate.sh` with `quickstart` and `sphinx` added) and `docs/howdoi/check_howdoi.py` on all 21 pages; CI on the last commits; the
-report of the arc for the maintainer (briefing skill: an html page in `dev/validator/`, with what was built, how to see it, what looks
-different, the decisions he might have made differently, what was left, and the agents' token totals from the private log); `dev/HANDOFF.md`
-refreshed; superseded notes of `dev/validator/` to `dev/archive/`. To ask him then: the wording of the `CLAUDE.md` line on files not yet
-converted. Deferred to the fitting mini-arc, which follows: the parser's reading of a `Union` with a stated class (the frontend batch), and
-the stale sections of `docs/fitting_and_optimization.md`.
+**The closing step is built** (2026-12-19): the docs and the tools' descriptions no longer speak of a comment form; 33 straggler comments
+became annotations; the column checker no longer ties the comment on a closing bracket to the block above it (and has tests); one finding
+resolved (a test built masks from `int8`). On the last commit the complete gate passed (suite 2,708; module doctests 422; quickstart; 52 docs
+pages; 14 examples; the full docs build), all 21 how-do-I pages pass their guard, and test mode has 6 findings, all listed: four are the two
+predicates `fv_weights_consistent` and `t3_weights_consistent` (they return `False` for a misfit by design), two a matrix given as a nested
+list to `truncated_svd` and `down_svd_pair` (accepted on purpose; the language reads nested lists only under `int`).
 
-**Next, in order:**
-1. **Closing the arc**: the parser's reading of a `Union` with a stated class (above); remove what the docs say of the
-   comment form (`reading_signatures.md`, `signature_style.md`, `type_patterns.md`, the glossary, the last lines of the guide's section) and
-   sweep for stale guidance; the column checker's false alarm on a remark after `]:`; `docs/fitting_and_optimization.md` sections 2.1 and 3 and
-   `entries_apply_probe.md` section 4 are stale beyond the weights; the report for the maintainer (briefing skill, html).
+**The arc's report for the maintainer: `REPORT_matcher_arc_2026-12-19.html`.** Waiting on him: one line of `CLAUDE.md` ("Files not yet
+converted say the same in a trailing `#` comment": delete it, question 1 of the report). When he has read it: this folder goes to
+`dev/archive/` as a dated folder, with the references to it updated (`dev/HANDOFF.md`, `dev/OPEN_QUESTION_extension_surface.md`,
+`dev/graded_boundary_messages/README.md`, `dev/simplification/README.md`, the tools that write here).
+
+Left by the closing step, not the arc's: the `sum_over_probes` story in `docs/batching_and_stacking.md` section 11, `docs/transposes.md` and
+`docs/user_guide.rst` (old name and default); older stale names in the glossary (`chunk_size`, `estimate_chunk_size`, `entries_derivatives`,
+`val_data`, `val_sample`, `from_ut3`, `down_tt_cores`, `_shift_up`); `entries_apply_probe.md` section 8; `t3_svd.py`'s docstring writes
+`typ.`; the column checker still reports about fifteen older lines and the compact overload stubs of `manifold.py`; `HeldVariables`' fields
+are comments beside the table `_SHAPES`; the dtype is still in the masks' hash key; the engine's entry accepts float 0/1 masks.
+
+**What follows this arc: the fitting mini-arc** (`dev/HANDOFF.md`; it starts with a plan), which also takes the parser's reading of a
+`Union` with a stated class (the frontend batch) and the stale sections of `docs/fitting_and_optimization.md`.
 
 **How the work is run**: one implementer agent at a time in the working tree, briefed by a page in this folder; a watchdog
 (`/media/nick/Expansion/t3toolbox_work/watch.sh TRANSCRIPT`); when it reports, read the diff, run the whole gate in test mode

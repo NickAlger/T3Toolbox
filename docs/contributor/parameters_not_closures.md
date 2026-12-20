@@ -53,7 +53,7 @@ corewise geometry), it raises.
 ```python
 @dc.dataclass(frozen=True, eq=False)
 class ManifoldGeometryOps(ValueHashedFields):
-    groups:  typ.Tuple[typ.Tuple[int, ...], ...] = ()   # sharing partition; () = unshared
+    groups: Tuple[Tuple[int, ...], ...] = ()  # sharing partition; () = unshared
 ```
 
 - **Parameters are dataclass fields; behaviour is methods.** `common.ValueHashedFields` builds the

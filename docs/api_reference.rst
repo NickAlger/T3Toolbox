@@ -132,8 +132,8 @@ Backend modules follow the family-prefix grammar (``t3_`` ragged tensor, ``ut3_`
 
 .. note::
 	The rendered signatures show the Python types, and each parameter's description starts with its
-	shapes, the ``Spec`` from its annotation (:doc:`reading_signatures`). A function not yet moved to
-	annotations shows its **verbatim source signature** instead, with the trailing shape comments.
+	shapes, the ``Spec`` from its annotation (:doc:`reading_signatures`). A function whose signature states no
+	``Spec`` shows its **verbatim source signature** instead, with its trailing comments.
 
 Complete module pages
 ---------------------

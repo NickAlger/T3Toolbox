@@ -519,7 +519,7 @@ def _tt_left_orthogonal_norm(
 def _tt_core_direct_sum(
         A_aib:  Annotated[NDArray, Spec(shape='C+(a0, n, a1)')],
         B_aib:  Annotated[NDArray, Spec(shape='C+(b0, n, b1)')],
-) -> NDArray:  # shape=C+(a0+b0, n, a1+b1): A in the leading block of both bonds, B in the trailing one
+) -> Annotated[NDArray, Spec(shape='C+(a0+b0, n, a1+b1)')]:  # A in the leading block of both bonds, B in the trailing one
     """The block-diagonal TT core ``[[A, 0], [0, B]]`` over the two bonds: the core of the sum of two TTs.
 
     Twin: the TT cores of ``t3_linalg.t3_add`` (which also stacks the Tucker cores)."""

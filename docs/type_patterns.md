@@ -349,8 +349,8 @@ value:
   path, `Spec(name='frame.left_tt_cores', ...)`;
 - in a `Union` of several such classes, `Union[TuckerTensorTrain, UniformTuckerTensorTrain]`, the class of the value
   says which is meant, and the value is matched against that one's pattern;
-- in a `Union` beside such a class, a dataclass whose fields state no types yet is passed over: an object of it is
-  not matched (`Union[T3Tangent, UT3Tangent]`, while the uniform class states none);
+- in a `Union` beside such a class, a dataclass whose fields state no types is passed over: an object of it is not
+  matched;
 - in the annotation of a return the same holds: the class's name alone has the class's letters, so the same sizes
   as `self`; a result whose sizes are its own (a sum's ranks, an SVD's) has them written out.
 

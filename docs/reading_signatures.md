@@ -63,26 +63,3 @@ written as `name: space, tags, body`: for `frame`, the four lines `down: len=d, 
 | `# for numerical stability` | words about the argument, after the annotation |
 
 The whole language: [Type patterns](type_patterns.md).
-
-## Signatures with comments
-
-Some modules have not yet moved to annotations. There the Python type stands alone, and the same text follows it in
-a trailing `#` comment, the pattern as one string (`name: space, tags, body; note`). From
-`t3toolbox.fitting`:
-
-```python
-def probe_rescale_modes(
-        order:   typ.Tuple[int, ...],      # the jet shape (n_1, ..., n_m); F = (n_1 + 1, ...)
-        sample:  typ.Sequence[NDArray],    # the input jets ww: P_in_i⊗V_i, len=d, elm_shape=F_in_i+W+(Ni,)
-        y:       typ.Sequence[NDArray],    # Y*, the data: len=d, elm_shape=F+X+(Ni,)
-        scales:  typ.Sequence[NDArray],    # len=d, elm_shape=(Ni,): coordinate j of mode i times scales[i][j]
-) -> typ.Tuple[
-        typ.Tuple[NDArray, ...],           # the sample: P_in_i⊗V_i, every slot of every input jet times its mode's
-                                           #   scales
-        typ.Tuple[NDArray, ...],           # y: Y*, mode i's data divided by scales[i]
-]:
-```
-
-Many comments write a family's member without brackets: `Ni`, `F_in_i`, `r0`, `r(i+1)` are `N[i]`, `F_in[i]`, `r[0]`,
-`r[i+1]`; and the space `P_in_i` is `P`, on the input jets' own box.
-The API page shows such a signature as it is in the source, comments included.

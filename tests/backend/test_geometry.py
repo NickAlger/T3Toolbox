@@ -323,8 +323,8 @@ class TestAuxKeyHygiene(unittest.TestCase):
     def test_masks_hash_eq_share_one_key(self):
         import t3toolbox.uniform_tucker_tensor_train as ut3_mod
         m_bool = ut3_mod.UT3Masks(np.ones((2, 3), bool), np.ones((3, 2), bool))
-        m_int8 = ut3_mod.UT3Masks(np.ones((2, 3), np.int8), np.ones((3, 2), np.int8))
-        self.assertNotEqual(m_bool, m_int8)                    # dtype-strict now (was eq-True/hash-diff)
+        m_other = ut3_mod.UT3Masks(np.ones((2, 3), bool), np.zeros((3, 2), bool))
+        self.assertNotEqual(m_bool, m_other)                   # other mask values: another key
         m_bool2 = ut3_mod.UT3Masks(np.ones((2, 3), bool), np.ones((3, 2), bool))
         self.assertEqual(m_bool, m_bool2)
         self.assertEqual(hash(m_bool), hash(m_bool2))          # the contract, by construction

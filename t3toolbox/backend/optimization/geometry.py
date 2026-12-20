@@ -160,7 +160,7 @@ class ManifoldCurvatureData:
     sigma_min:     NDArray                     # the smallest lift singular value (Tucker, bond; s_g if shared), per C
 
     @property
-    def eps(self) -> NDArray:                  # the absolute lift damping used, shape=C (a diagnostic; newton_cg's lift_eps)
+    def eps(self) -> Annotated[NDArray, Spec(shape='C')]:  # the absolute lift damping used (a diagnostic; newton_cg's lift_eps)
         return self.lift_factors.eps
 
 

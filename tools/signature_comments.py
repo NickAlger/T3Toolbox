@@ -1,4 +1,5 @@
-"""The signature comments read as type patterns: print them, keep the ratchet's baseline, and report test mode.
+"""The types the signatures state, read as type patterns (``tests/_signature_comments.py``): print them, keep the
+ratchet's baseline, and report test mode.
 
     python tools/signature_comments.py corpus [--class read|words|unreadable] [FILE ...]
                                                      # each comment: where, its class, its reading or reason

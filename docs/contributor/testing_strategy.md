@@ -157,7 +157,7 @@ before it.
 
 On the Python 3.11 leg, CI runs the suite in test mode (`T3TOOLBOX_TYPE_TEST_MODE=FOLDER`), which
 matches each library function's arguments and returns against the types its signature states (its
-`Spec`s, or its comments in a file not yet converted), and then
+`Spec`s), and then
 `python tools/signature_comments.py check-findings FOLDER` compares what it found with the committed
 list `tests/comment_test_mode_findings.json`. A finding not on the list fails the step, printed with
 the stated type, the pattern it was read as and one example. It means one of two things: a return's

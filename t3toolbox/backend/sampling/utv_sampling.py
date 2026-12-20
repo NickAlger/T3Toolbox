@@ -192,10 +192,13 @@ def _gauge_masks_over_Knew(
 
 
 def _remasked_transpose_output(
-        frame_data,   # UT3Frame .data
-        V_tilde,      # bare transpose-output tucker coordinate supercore, (d,)+K_new+C+(nU, N)
-        H_tilde,      # bare transpose-output tt coordinate supercore,    (d,)+K_new+C+(rL, nD, rR)
-) -> Tuple[NDArray, NDArray]:   # (V_tilde, H_tilde), re-masked
+        frame_data,                                                             # UT3Frame .data
+        V_tilde:  Annotated[NDArray, Spec(shape='(d,)+K_new+C+(nU, N)')],       # bare transpose-output tucker coordinates
+        H_tilde:  Annotated[NDArray, Spec(shape='(d,)+K_new+C+(rL, nD, rR)')],  # bare transpose-output tt coordinates
+) -> Tuple[
+    Annotated[NDArray, Spec(name='V_tilde', shape='(d,)+K_new+C+(nU, N)')],       # re-masked
+    Annotated[NDArray, Spec(name='H_tilde', shape='(d,)+K_new+C+(rL, nD, rR)')],  # re-masked
+]:
     """Re-mask the supercores with the result tangent's coordinate masks (:py:func:`_gauge_masks_over_Knew`). One
     multiply by a host mask: the real block is unchanged bit for bit, and under jit the masks are folded constants."""
     return ufv_masking.ufv_apply_coordinates_masks((V_tilde, H_tilde), frame_data[4],

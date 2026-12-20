@@ -545,11 +545,11 @@ def t3_probe_corewise_hessian(
 ###############################################
 
 def _dense_contract_one_mode(
-        A:       NDArray,  # shape=[W]+C+(the modes not yet contracted)
-        has_W:   bool,     # does A lead with the sample stack W?
-        vector:  NDArray,  # shape=W+(N_mode,): one coefficient of the input jet of the mode
-        n_C:     int,      # the number of axes of C
-        axis:    int,      # the place of the mode among the modes not yet contracted
+        A:       NDArray,                                        # shape=[W]+C+(the modes not yet contracted)
+        has_W:   bool,                                           # does A lead with the sample stack W?
+        vector:  Annotated[NDArray, Spec(shape='W+(N_mode,)')],  # one coefficient of the input jet of the mode
+        n_C:     int,                                            # the number of axes of C
+        axis:    int,                                            # the place of the mode among the modes not yet contracted
 ) -> NDArray:                   # shape=W+C+(the modes not yet contracted, but this one)
     '''Contract one mode of a dense tensor (partly contracted already) with one vector: one einsum.'''
     xnp, _, _ = get_backend(True, tree_contains_jax((A, vector)))
@@ -568,8 +568,9 @@ def _dense_contract_one_mode(
 
 
 def _dense_jet(
-        T:          NDArray,            # E, shape=C+(N[0],...,N[d-1]), parsed by the caller
-        ww:         Sequence[NDArray],  # input jets, len=d, elm_shape=F_in[i]+W+(N[i],), parsed by the caller
+        T:   Annotated[NDArray, Spec(space='E', shape='C+(N[0],...,N[d-1])')],            # parsed by the caller
+        ww:  Annotated[Sequence[NDArray], Spec(len='d', elm_shape='F_in[i]+W+(N[i],)')],  # input jets, parsed by the caller
+
         box:        Tuple[int, ...],    # F = tuple(n+1 for n in order)
         W:          Tuple[int, ...],    # the stack of samples
         n_C:        int,                # the number of axes of C

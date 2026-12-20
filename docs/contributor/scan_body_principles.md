@@ -208,7 +208,7 @@ or through `contractions.jet_contract` (principle 3).
 
 ```python
 @functools.lru_cache(maxsize=None)
-def _sweep_body(step_name: str, lens: contractions.GroupLengths, order: typ.Tuple[int, ...], form: str):
+def _sweep_body(step_name: str, lens: contractions.GroupLengths, order: Tuple[int, ...], form: str):
     '''The scan body of a sweep step: the carry first, then the site's arrays.'''
     def body(carry, x):
         new = getattr(sampling_steps, step_name)(carry, *x, lens=lens, order=order, form=form)

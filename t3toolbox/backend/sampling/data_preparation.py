@@ -132,10 +132,10 @@ def _scaled(
 
 
 def _block_norms_F(
-        y_FX:  Any,  # shape=F+X
-        m:     int,  # the number of jet axes
+        y_FX:  Annotated[Any, Spec(shape='F+X')],
+        m:     int,                                # the number of jet axes
         xnp,
-) -> NDArray:                           # shape=F: the norm of each slot of the jet axes
+) -> Annotated[NDArray, Spec(shape='F')]:  # the norm of each slot of the jet axes
     y_FX = xnp.asarray(y_FX)
     axes = tuple(range(m, y_FX.ndim))
     return xnp.asarray(xnp.sqrt(xnp.sum(y_FX * y_FX, axis=axes)))      # an array with no jets too, not a numpy scalar
@@ -365,11 +365,11 @@ def equalizing_weight(
 
 
 def _slot_factors(
-        lengths:  Sequence[Any],    # len=m: one length per jet variable (numbers or 0-d arrays, maybe traced)
-        sizes:    Tuple[int, ...],  # the jet sizes of the array to scale, len=m
+        lengths:  Annotated[Sequence[Any], Spec(len='m')],      # one per jet variable: numbers or 0-d arrays, maybe traced
+        sizes:    Annotated[Tuple[int, ...], Spec(value='P')],  # the jet sizes of the array to scale, m of them
         dtype:    Any,
         xnp,
-) -> NDArray:                               # shape=sizes: slot k holds length_1**k_1 ... length_m**k_m
+) -> Annotated[NDArray, Spec(shape='P')]:  # slot k holds length_1**k_1 ... length_m**k_m
     m = len(sizes)
     factors = xnp.ones(sizes, dtype=dtype)
     for j, size in enumerate(sizes):
@@ -379,10 +379,10 @@ def _slot_factors(
 
 
 def _scale_jet(
-        jet_PX:   Any,            # shape=P+X: m leading jet axes of sizes of its own
-        lengths:  Sequence[Any],  # len=m
+        jet_PX:   Annotated[Any, Spec(shape='P+X')],        # m leading jet axes of sizes of its own
+        lengths:  Annotated[Sequence[Any], Spec(len='m')],
         xnp,
-) -> NDArray:                               # shape=P+X: slot k multiplied by length_1**k_1 ... length_m**k_m
+) -> Annotated[NDArray, Spec(shape='P+X')]:  # slot k multiplied by length_1**k_1 ... length_m**k_m
     jet_PX = xnp.asarray(jet_PX)
     m = len(lengths)
     factors_P = _slot_factors(lengths, tuple(jet_PX.shape[:m]), _lowest_precision_dtype(xnp, jet_PX), xnp)
@@ -393,7 +393,7 @@ def _read_lengths(
         length:  Union[numbers.Real, NDArray, Sequence[Union[numbers.Real, NDArray]]],  # as given
         m:       int,                                                                   # jet variables, at least 1
         name:    str,                                                                   # the function, for the message
-) -> List[Union[numbers.Real, NDArray]]:     # len=m: one length per jet variable
+) -> Annotated[List[Union[numbers.Real, NDArray]], Spec(len='m')]:  # one length per jet variable
     '''``length`` read as one length per jet variable: one number (or a 0-d array) for every variable, or ``m`` of
     them. A ``ValueError`` otherwise.'''
     if np.ndim(length) == 0:

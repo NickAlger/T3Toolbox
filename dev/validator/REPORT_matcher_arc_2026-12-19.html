@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The matcher arc: report</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; font-size: .86rem; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>The matcher arc: report</h1>
+<p class="meta">For Nick. 2026-12-19. What the arc was asked to do, what it built, how to see it, what looks different
+in the code, the decisions you might have made differently, and what was left. Branch <code>matcher-arc</code>,
+everything pushed; nothing is merged to <code>main</code>.</p>
+
+<p class="ask"><strong>What I need from you:</strong> one line of <code>CLAUDE.md</code> (question 1, last table).
+The five rows of "Decisions you might have made differently" are for reading; say so if you want one the other
+way.</p>
+
+<h2>Summary</h2>
+<p>The library now states the implicit types of its signatures (shapes, which axes are stacks, the space a thing
+lives in) in annotations, in one small language, and a parser reads them at the head of every function that has
+such constraints. The test suite checks the same statements against every call it makes, returns included. The
+conversion found a number of statements that were false and a few silent wrong answers, which are corrected. What
+follows is the fitting mini-arc you approved, then the graded boundary messages.</p>
+
+<h2>What was asked, and what was built</h2>
+<table>
+<thead><tr><th>Asked</th><th>Built</th><th>Size</th></tr></thead>
+<tbody>
+<tr><td>One formal language for the implicit type information of signatures</td><td>The type patterns: a <code>Spec</code> with named fields (<code>name, space, tags, shape, len, elm_shape, value, elm_value</code>) beside the Python type in an <code>Annotated</code>. A class states its types once, on its fields; its name in a signature means those. Documented in <code>docs/type_patterns.md</code> and, for users, <code>docs/reading_signatures.md</code>.</td><td>7,060 <code>Spec</code>s in 54 of the library's 67 files</td></tr>
+<tr><td>A parser that functions call first</td><td><code>s = match_types(f, locals())</code>: checks every argument against its annotation and against the others, returns the sizes (<code>s['d']</code>, <code>s['C']</code>), and refuses with a message that names the arguments as the caller wrote them.</td><td>682 calls; the parser is one file, 2,183 lines</td></tr>
+<tr><td>Tests that keep the types true</td><td><strong>Test mode</strong>: with one environment variable set, every call the suite makes is checked against the called function's signature, inputs and returns. Known mismatches are a list in the repository, and a new one fails the check. Beside it: static checks of the signatures, a ratchet on what the reader cannot read, and a test that holds the engine's table of variables to the dense reference.</td><td>the list went from 216 entries to 6 on the last day</td></tr>
+<tr><td>Apply it to the library, family by family</td><td>Done for every folder: base, algebra (ragged and uniform), sampling, optimization, the dense reference, and the frontend classes. The API page of the docs shows the shapes, read from the annotations by the build.</td><td>Part A and stages B1 to B8</td></tr>
+</tbody>
+</table>
+
+<h3>What the conversion found and corrected</h3>
+<table>
+<thead><tr><th>Kind</th><th>Examples</th></tr></thead>
+<tbody>
+<tr><td>Silent wrong answers</td><td>The uniform projection of a tensor onto a tangent space accepted a tensor of other mode sizes; it also failed across padded widths. <code>MANIFOLD.transport</code> failed across padded widths. The engine trimmed a uniform core direction before checking its width.</td></tr>
+<tr><td>False statements in signatures</td><td>The dense reference: every variable's return omitted its open boundary legs, and <code>nu_L_dot</code> was wrong at the last bond (9 in all). The engine's steps: 8, the main one that a leaf's sample axes may have size 1. The optimizers' results were said to have the start's ranks.</td></tr>
+<tr><td>False docstrings</td><td><code>t3m</code> said boundary ranks are always 1; <code>random_orthogonal_like</code> on its ranks (your ruling: reduced, not minimal); the retraction's overload cases with a stack of tangents.</td></tr>
+<tr><td>Errors from deep inside</td><td>A wrong bond in a core used to surface as a failure inside a contraction step; a wrong number of inputs as a length error in a helper. Both are now refused at the entry by name.</td></tr>
+</tbody>
+</table>
+
+<h2>How to see it working</h2>
+<pre><code>import numpy as np, t3toolbox.tucker_tensor_train as t3
+x  = t3.TuckerTensorTrain.randn((10, 11, 12), (3, 4, 5), (1, 2, 6, 1))
+ww = [np.random.randn(7, N) for N in (10, 11, 13)]        # the last mode size is wrong
+x.probe(ww)
+
+ValueError: TuckerTensorTrain.probe: ww[2] and self.tucker_cores[2] disagree on N[2].
+    ww[2]                 has shape (7, 13)  so N[2] = 13   [len=d, elm_shape=F_in[i]+W+(N[i],)]
+    self.tucker_cores[2]  has shape (5, 12)  so N[2] = 12   [len=d, elm_shape=C+(n[i], N[i])]
+    The first len(order) axes of each array are its jet axes, then W, then the mode: all modes share one W ...</code></pre>
+<table>
+<thead><tr><th>To see</th><th>Do</th></tr></thead>
+<tbody>
+<tr><td>A signature in the form</td><td>Open <code>backend/algebra/t3_operations.py</code>, <code>t3_squash_tails</code>; or the engine's entry, <code>backend/sampling/sampling_variables.py</code>, <code>sampling_variables</code>.</td></tr>
+<tr><td>The suite checking the types</td><td><code>T3TOOLBOX_TYPE_TEST_MODE=FOLDER tools/run_gate.sh -n 4 suite</code>, then <code>python tools/signature_comments.py check-findings FOLDER</code>. It prints "6 findings, all on the list".</td></tr>
+<tr><td>The shapes in the docs</td><td>Build the docs and open the API page of any backend module: each parameter's <code>Spec</code> stands at the head of its description.</td></tr>
+<tr><td>What a parse returns</td><td><code>match_types(t3_squash_tails, dict(data=x.data, left_boundary='ones', right_boundary='ones'))</code> gives <code>d = 3</code>, <code>C = ()</code>, <code>n = (3, 4, 5)</code>, <code>r = (1, 2, 6, 1)</code>, <code>N = (10, 11, 12)</code>.</td></tr>
+</tbody>
+</table>
+
+<h2>What will look different in the code</h2>
+<table>
+<thead><tr><th>What</th><th>Before</th><th>Now</th></tr></thead>
+<tbody>
+<tr><td>A signature</td><td>a Python type and a trailing comment with the shape</td><td><code>Annotated[Sequence[NDArray], Spec(name='tt_cores', len='d', elm_shape='C+(r[i], n[i], r[i+1])')]</code>; bare <code>typing</code> names; one line while it fits, else a block broken at its first bracket</td></tr>
+<tr><td>The head of a body</td><td>shape reads and hand-written checks</td><td><code>s = match_types(f, locals())</code>, then <code>s['d']</code>, <code>s['C']</code></td></tr>
+<tr><td>Classes</td><td>a <code>validate</code> of hand-written checks</td><td>fields with a <code>Spec</code>; <code>validate</code> reads them; <code>self</code> and a bare class name mean the class's own letters; other ranks are written beside the name, on the way in and out</td></tr>
+<tr><td><code>+</code>, <code>-</code>, <code>*</code></td><td>one signature for several cases</td><td><code>typing.overload</code> cases, one per kind of operand, shown as written in the docs</td></tr>
+<tr><td>Refusals</td><td>each function's own wording</td><td>the parser's: both arguments named as written, both shapes, the letter they disagree on, and a sentence with the fix where there is one (<code>packing._notes</code> is the home of those sentences in sampling)</td></tr>
+<tr><td>Helpers that only checked or read sizes</td><td>many, in every folder</td><td>removed where a parse says the same</td></tr>
+<tr><td>The engine's entry</td><td>eight hand-written readers</td><td>one parse; five arguments typed in the signature for both layouts and for a frame and a point; a table of six rows beside it for the frame's forms and the sample's kinds</td></tr>
+<tr><td>Names</td><td><code>RaggedOrPacked</code>; <code>form_of</code> returning <code>'packed'</code></td><td><code>RaggedOrUniform</code>; <code>'uniform'</code></td></tr>
+<tr><td>New files</td><td></td><td><code>backend/base/type_patterns.py</code>; <code>algebra_types.py</code>, <code>sampling_types.py</code> (named patterns); the test tools <code>tests/_signature_comments.py</code>, <code>_comment_test_mode.py</code>, <code>_comment_checks.py</code>, <code>tools/signature_comments.py</code>, <code>tools/check_signature_columns.py</code>; the lists <code>tests/comment_test_mode_findings.json</code>, <code>comment_check_findings.json</code>, <code>signature_comment_baseline.json</code></td></tr>
+</tbody>
+</table>
+
+<h3>What it costs</h3>
+<table>
+<thead><tr><th>Where</th><th>Cost</th></tr></thead>
+<tbody>
+<tr><td>Under <code>jit</code></td><td>nothing: a parse runs when a function is traced</td></tr>
+<tr><td>One parse, eager, shapes seen before</td><td>3 to 4 µs for a ragged object, about 15 µs for a uniform one with its masks (85 µs the first time for new shapes)</td></tr>
+<tr><td>Small eager operations</td><td><code>+</code> on tangents 25 to 45 µs ragged, 17 to 50 µs uniform (you kept the parse there); the uniform metric 14% slower; corewise arithmetic about 2.5 times</td></tr>
+<tr><td>A fit step, eager</td><td>within noise to 4% (the uniform corewise step); the engine's entry costs what its hand-written checks did</td></tr>
+</tbody>
+</table>
+
+<h2>Decisions you might have made differently</h2>
+<table>
+<thead><tr><th></th><th>What I did</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td>A</td><td><strong>The two predicates stay on the list of known mismatches.</strong> <code>fv_weights_consistent</code> and <code>t3_weights_consistent</code> state the type for which they return <code>True</code>, and return <code>False</code> for anything else. Test mode sees "accepted an input the signature does not state" and cannot know it is a predicate. Four of the six entries left are these.</td><td>Give test mode a way to know a predicate (a new notion); or state only containers in their signatures.</td><td>none: they are listed with the reason</td></tr>
+<tr><td>B</td><td><strong>A matrix given as a nested list of floats is accepted and cannot be stated.</strong> <code>truncated_svd</code> and <code>down_svd_pair</code> take one on purpose (a test fixes it). The language reads a nested list as numpy does only under the tag <code>int</code>. The other two entries left are these.</td><td>Let the language read nested lists of floats too; or refuse them.</td><td>small either way</td></tr>
+<tr><td>C</td><td><strong>At the engine's entry a core given as a nested list is refused</strong>, as the typed entries on top of it refuse it. Before, it ran in some positions and crashed in others. No recorded call did this; it showed in the mutated replays.</td><td>Accept it (it would need B's extension).</td><td>small</td></tr>
+<tr><td>D</td><td><strong>Two messages got weaker when the engine's ragged and uniform rows were merged</strong>: a ragged argument at a uniform frame is told both forms and the fix but not its own shape; two parts of a direction padded differently are named without the frame's width.</td><td>Keep separate uniform rows for those arguments.</td><td>a few rows of the table</td></tr>
+<tr><td>E</td><td><strong>Some things do not parse, on purpose</strong>: the backend optimizers (the geometry they call parses the same point at the same call); the frontend <code>LeastSquaresBatch</code>'s own methods and <code>LocalModel</code>'s trial vector (the language cannot state a field that is a list in one form and a <code>PackedVectors</code> in the other); <code>HeldVariables</code> (checked against the engine's table, its field comments restated but still comments); the geometries write no <code>space=</code>.</td><td>The batch needs a small extension of the parser (pick a stated class of a <code>Union</code> by the value's class), put off to the fitting mini-arc, which reshapes the batch.</td><td>each is local</td></tr>
+</tbody>
+</table>
+
+<h2>Noticed and left alone</h2>
+<table>
+<thead><tr><th>What</th><th>Where it is noted</th></tr></thead>
+<tbody>
+<tr><td>The engine's entry accepts uniform masks of floats 0 and 1 (an earlier decision, with a test), while your ruling of this arc is that masks are numpy boolean arrays. The typed entries above it are strict. The dtype is also still part of the masks' hash key.</td><td>here; worth a word from you</td></tr>
+<tr><td>The stacks of a corewise vector (your model: the base point carries <code>C</code>, the perturbations <code>K+C</code>)</td><td><code>dev/simplification/README.md</code></td></tr>
+<tr><td><code>t3m</code> closing its legs when it truncates; the form of the boundary arguments; whether the engine should take only a frame</td><td><code>dev/graded_boundary_messages/README.md</code></td></tr>
+<tr><td>"Packed" against "uniform" as words; the audit of the API surface; <code>stack_frame</code> failing on stacked frames</td><td><code>dev/HANDOFF.md</code>; <code>dev/howdoi/LIBRARY_FINDINGS.md</code></td></tr>
+<tr><td>The audit of <code>typ.Any</code>. Your framing of the optimizers settles most of it: a geometry, an oracle and a batch are the library's own, so they can be typed.</td><td>the fitting mini-arc</td></tr>
+<tr><td>Stale docs the arc did not make: the <code>sum_over_probes</code> story in <code>batching_and_stacking.md</code> §11, <code>transposes.md</code> and the user guide (old name, old default); older names in the glossary (<code>chunk_size</code>, <code>entries_derivatives</code>, <code>val_data</code>, ...); <code>entries_apply_probe.md</code> §8. The fitting page's stale sections go with the mini-arc.</td><td><code>dev/validator/STATUS.md</code></td></tr>
+<tr><td>The column checker still reports about fifteen older lines, and the compact overload stubs of <code>manifold.py</code> (probably a false alarm of a second kind).</td><td><code>STATUS.md</code></td></tr>
+<tr><td>Two things seen and not explained: under test mode a float32 SVD in a padded-frame test once failed to converge; the parser sometimes adds a hint that two arguments "fit exchanged" where that is beside the point.</td><td><code>STATUS.md</code></td></tr>
+</tbody>
+</table>
+
+<h2>How it was checked</h2>
+<p>Each stage: one implementer with a written brief; a replay of recorded calls, old code against new (no differing
+result on any call both accept, in any stage; three accepted corner cases in the lift factors); then the whole gate in
+test mode by me, the diff read, and a commit. At the end, on the last commit: the complete gate (the suite, 2,708 tests; the docstring examples of the modules, 422; the quickstart; the 52 docs pages; the 14 examples; the full docs build with no warning), the guard of all 21 how-do-I pages, and test mode with 6 findings, all on the list.</p>
+<p>Agents used roughly 29 million tokens over the arc, about 10 million of them since 2026-12-18 (Opus for most
+stages; Fable for the uniform layer and the engine's entry; Sonnet for one survey).</p>
+
+<h2>What comes next</h2>
+<table>
+<thead><tr><th>Arc</th><th>What</th><th>Where</th></tr></thead>
+<tbody>
+<tr><td>The fitting mini-arc (approved, next)</td><td>Fitting below, the optimizers above; what served a user's geometry, oracle or batch removed; the oracle argument dropped; the guide's line on optimization reworded with your approved draft. It starts with a plan.</td><td><code>dev/fitting_and_optimization_layers_2026-12-19.html</code>; your words at the top of <code>dev/OPEN_QUESTION_extension_surface.md</code></td></tr>
+<tr><td>Graded boundary messages</td><td>As planned, with three items added by this arc (above).</td><td><code>dev/graded_boundary_messages/README.md</code></td></tr>
+</tbody>
+</table>
+
+<h2>Decisions for you</h2>
+<table>
+<thead><tr><th>#</th><th>Question</th><th>What I would do</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><code>CLAUDE.md</code>, "Types in signatures", ends: "Files not yet converted say the same in a trailing <code>#</code> comment. Examples and judgement calls: <code>docs/contributor/signature_style.md</code>." No file is left in that state. May I delete the first sentence?</td><td>Delete it, keeping "Examples and judgement calls: ...".</td><td>Replace it with: "Where the language cannot state a type (a tree of objects, an axis argument), the Python type stands alone, with words in a trailing <code>#</code> comment."</td><td>one line</td></tr>
+</tbody>
+</table>
+
+</main>
+</body>
+</html>

@@ -831,10 +831,10 @@ def ufv_zero_point_frame(
 
 
 def _real_rcond(
-        rows:   NDArray,   # HOST bool row masks of a factor family, (slots,)+C+(m,)
-        cols:   NDArray,   # HOST bool column masks,                 (slots,)+C+(n,)
-        dtype:  Any,       # the factors' dtype
-) -> NDArray:              # HOST float, (slots,)+C+(1,): dtype eps * max(m_real, n_real) per slot and element
+        rows:   Annotated[NDArray, Spec(tags='HOST bool', shape='(slots,)+C+(m,)')],  # row masks of a factor family
+        cols:   Annotated[NDArray, Spec(tags='HOST bool', shape='(slots,)+C+(n,)')],  # column masks
+        dtype:  Any,                                                                  # the factors' dtype
+) -> Annotated[NDArray, Spec(tags='HOST float', shape='(slots,)+C+(1,)')]:  # dtype eps * max(m_real, n_real)
     """``numpy.linalg.pinv``'s default relative clip, ``dtype eps * max(m, n)``, evaluated at each block's REAL
     dimensions -- the ragged lift's clip, slot by slot and stack element by stack element, so the uniform
     lift keeps exactly the singular values the ragged one keeps (the padded dimensions would loosen it)."""
@@ -843,10 +843,10 @@ def _real_rcond(
 
 
 def _real_values(
-        rows:   NDArray,   # HOST bool row masks of a factor family, (slots,)+C+(m,)
-        cols:   NDArray,   # HOST bool column masks,                 (slots,)+C+(n,)
-        k:      int,       # the padded spectrum length, min(m_pad, n_pad)
-) -> NDArray:              # HOST bool, (slots,)+C+(k,): True on the min(m_real, n_real) leading (real) values
+        rows:   Annotated[NDArray, Spec(tags='HOST bool', shape='(slots,)+C+(m,)')],  # row masks of a factor family
+        cols:   Annotated[NDArray, Spec(tags='HOST bool', shape='(slots,)+C+(n,)')],  # column masks
+        k:      int,                                                                  # the padded spectrum length, min(m, n)
+) -> Annotated[NDArray, Spec(tags='HOST bool', shape='(slots,)+C+(k,)')]:  # True on the leading min(m_real, n_real)
     """Which entries of a padded block's descending spectrum are its real block's: the first ``min(m, n)`` at the
     real dimensions (the masked block's padded singular values are exactly 0 and sort last)."""
     q = np.minimum(np.sum(rows, axis=-1), np.sum(cols, axis=-1))
@@ -993,8 +993,8 @@ def _real_group_levels(
         group:        Tuple[int, ...],                            # one nontrivial sharing group
         k:            int,                                        # the padded group spectrum length q
 ) -> Tuple[
-    NDArray,  # HOST bool, C+(k,): the REAL levels of s_g
-    NDArray,  # HOST float, C+(1,): max(sum_i nU_i, nD), real
+    Annotated[NDArray, Spec(tags='HOST bool', shape='C+(k,)')],   # the REAL levels of s_g
+    Annotated[NDArray, Spec(tags='HOST float', shape='C+(1,)')],  # max(sum_i nU_i, nD), real
 ]:
     """Which levels of a uniform group spectrum ``s_g`` are the group's real ones, and the real dimensions its clip
     is taken at. The uniform companion's stacked ``M_g = [S_i1^T; ...]`` is the real block (``sum_i nU_i`` rows,

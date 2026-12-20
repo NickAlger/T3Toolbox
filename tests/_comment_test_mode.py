@@ -2,25 +2,25 @@
 # Copyright: MIT License (2026)
 # Github: https://github.com/NickAlger/T3Toolbox
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
-"""Test mode: while the ordinary suite runs, every library function's arguments and returns are matched against its
-own signature comments. A test helper (not a test file), switched on in ``tests/conftest.py`` by the environment
+"""Test mode: while the ordinary suite runs, every library function's arguments and returns are matched against the
+types its own signature states, as ``_signature_comments.py`` reads them. A test helper (not a test file), switched on in ``tests/conftest.py`` by the environment
 variable ``T3TOOLBOX_TYPE_TEST_MODE``, whose value is the folder the records go to.
 
-:py:func:`install` replaces every function and method of ``t3toolbox`` that has a comment of class "read"
+:py:func:`install` replaces every function and method of ``t3toolbox`` that has a record of class "read"
 (``_signature_comments.py``) by a wrapper, in every module and class that holds that same function object. The
 wrapper binds the call's arguments by name and
 
 1. matches the inputs the caller passed (a default is the function's own value, not an input), in one
    ``match_types`` call;
 2. calls the function;
-3. if it returned, matches the inputs and the commented returns together, so that a return's sizes are compared with
+3. if it returned, matches the inputs and the stated returns together, so that a return's sizes are compared with
    the inputs'.
 
 A function with ``typing.overload`` stubs has one case for each: its call is matched, as above, against the first
 case whose parameters fit it as well (an object fits a parameter that names its class), and a call that fits none is
 refused. It records and never raises: whatever the function returns or raises passes through untouched. Beyond the
 arguments it supplies: each boolean parameter that a guard names, as a flag of its own name; ``left_open`` and
-``right_open`` from ``left_boundary`` and ``right_boundary`` when their comments are not matched; ``F`` from
+``right_open`` from ``left_boundary`` and ``right_boundary`` when their types are not matched; ``F`` from
 ``order`` (``tuple(n + 1 for n in order)``). A weak reading (``[W]``, kinds) passes if any of its readings fits; the
 readings of one call take one kind. Outcomes, keyed by function and the first line of the message:
 
@@ -28,9 +28,9 @@ readings of one call take one kind. Outcomes, keyed by function and the first li
 |---|---|
 | ``fit`` | inputs fit, returns fit |
 | ``raised`` | inputs fit, the function raised |
-| ``refused, raised`` | inputs refused, and the function raised too: the comment and the code agree |
-| ``refused, returned`` | inputs refused, the function returned: the comment is false or stricter than the code |
-| ``returns refused`` | inputs fit, returns refused: a return comment (or an input comment) is false |
+| ``refused, raised`` | inputs refused, and the function raised too: the signature and the code agree |
+| ``refused, returned`` | inputs refused, the function returned: the stated type is false or stricter than the code |
+| ``returns refused`` | inputs fit, returns refused: a return's stated type (or an input's) is false |
 | ``not checkable`` | a pattern could not be used, or a value it needs was not supplied: why |
 | ``returns not checkable`` | as ``not checkable``, where a return is an object or writes a sum: its claim goes unchecked |
 | ``unsplit`` | (beside ``fit``) the parse left a block of groups unsplit |

@@ -311,7 +311,7 @@ _DIRECTION = 'ragged or uniform, len=d, elm_shape=X[i]'     # a direction of aff
 
 def _factorials(
         order: Tuple[int, ...],  # the jet shape
-) -> np.ndarray:  # HOST float64, shape=F: slot k holds k_1! ... k_m!
+) -> Annotated[np.ndarray, Spec(tags='HOST float', shape='F')]:  # float64; slot k holds k_1! ... k_m!
     '''The factor of slot ``k`` between a mixed derivative and a Taylor coefficient: ``d^k / ds^k`` of ``s^k`` is
     ``k_1! ... k_m!``. A 0-dimensional one with no jets.'''
     factors = np.ones(tuple(n + 1 for n in order))
@@ -1655,9 +1655,9 @@ def prepare_apply_derivative_data(
 #############################################
 
 def _affine_jet_of_one_array(
-        w:           NDArray,            # the point: shape=X
-        directions:  Sequence[NDArray],  # m of them, each shape=X
-        axis:        int,                # where the m jet axes go
+        w:           Annotated[NDArray, Spec(shape='X')],                       # the point
+        directions:  Annotated[Sequence[NDArray], Spec(len='m', elm_shape='X')],
+        axis:        int,                                                       # where the m jet axes go
         xnp,
 ) -> NDArray:                                   # shape=X[:axis]+(2,)*m+X[axis:]
     m = len(directions)

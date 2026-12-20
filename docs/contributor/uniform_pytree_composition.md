@@ -34,15 +34,15 @@ So the masks belong in `aux_data`. A raw array, numpy or jax, cannot go there: i
 ```python
 @dataclass(frozen=True, eq=False)   # eq=False -> the mixin's VALUE-based __hash__/__eq__ stand
 class UT3Masks(common.ValueHashedMasks):
-    tucker_edge_mask: NDArray  # HOST bool, static, shape=(d,)   + stack_shape + (n,)
-    tt_edge_mask:     NDArray  # HOST bool, static, shape=(d+1,) + stack_shape + (r,)
+    tucker_edge_mask:  Annotated[NDArray, Spec(tags='HOST bool', len='d',   elm_shape='C+(n[i],)')]
+    tt_edge_mask:      Annotated[NDArray, Spec(tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')]
 
 @dataclass(frozen=True, eq=False)   # eq=False -> the ExplicitEquality mixin stands
 class UniformTuckerTensorTrain(common.ExplicitEquality):
-    tucker_supercore: NDArray         # shape=(d,)+stack_shape+(n,N)
-    tt_supercore:     NDArray         # shape=(d,)+stack_shape+(r,n,r)
-    shape:            Tuple[int, ...] # len=d; (N0,...,N(d-1)) real mode dims, shared across the stack
-    masks:            UT3Masks        # static rank structure (the two edge masks)
+    tucker_supercore:  Annotated[NDArray, Spec(len='d', elm_shape='C+(n[i], N[i])')]
+    tt_supercore:      Annotated[NDArray, Spec(len='d', elm_shape='C+(r[i], n[i], r[i+1])')]
+    shape:             Annotated[Tuple[int, ...], Spec(value='(N[0],...,N[d-1])')]  # the real mode sizes, one for the stack
+    masks:             UT3Masks                                                     # static rank structure: two edge masks
 ```
 
 (abridged from `uniform_tucker_tensor_train.py`; the registration is at the end of that module).

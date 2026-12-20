@@ -71,7 +71,7 @@ autoapi_options = [
 html_theme = 'pydata_sphinx_theme'
 
 # -- Verbatim source signatures ----------------------------------------------
-# A signature not yet moved to annotations states its types in trailing `#` shape comments
+# A signature that states no Spec may say what its arguments are in trailing `#` comments
 # (docs/contributor/signature_style.md) -- but autoapi regenerates signatures from the parsed AST, where
 # comments no longer exist. So the function/method templates (docs/_templates/autoapi/) call the
 # `verbatim_signature` filter below to pull each object's signature -- comments, alignment and
@@ -130,7 +130,7 @@ def overload_cases(obj):
 
 
 def verbatim_signature(obj):
-    """The object's signature exactly as written in the source (shape comments included).
+    """The object's signature exactly as written in the source (trailing comments included).
 
     Returns '' whenever anything is unavailable -- the template then just omits the block.
     """

@@ -7,18 +7,20 @@ A signature is read as the table the style page describes (`docs/contributor/sig
 annotations and trailing `#` comments, each in a column. The script does not decide what a block is. A block is
 whatever the author made: a run of lines with no blank line in it (the arguments and the return are separate
 tables). The lines inside a type that spans several lines are a block of their own, apart from the arguments
-around them.
+around them. The line that closes such a type (`],  # ...`, `]:  # ...`) belongs to neither: its comment is a remark
+on the whole argument or return, and is aligned with nothing.
 
-A file whose types are in its annotations (a signature writes `Spec(`) is a table where it can be one, a clean block where it
-cannot: a broken argument (a type that spans lines) also ends a block, and nothing is aligned with or across it.
-There the script checks:
+A signature is a table where it can be one, a clean block where it cannot: a broken argument (a type that spans
+lines) also ends a block, and nothing is aligned with or across it. In a file whose signatures write a `Spec(`, the
+script checks:
 
 - within a block, the annotations of its arguments start in the same column;
 - an argument alone in its block, or broken, has one space after its colon;
 - within a block, every trailing comment starts in the same column.
 
-In a file still on comments, every argument's annotation starts in the same column across the whole signature, but
-for a type that spans several lines, and within a block every trailing comment starts in the same column.
+In a file whose signatures write no `Spec(`, every argument's annotation starts in the same column across the whole
+signature, but for a type that spans several lines, and within a block every trailing comment starts in the same
+column.
 
 So splitting a long signature into blocks to keep the comments on the page is the author's call, and the script
 accepts any split. It says nothing about what a comment contains, nor about the length of a line.
@@ -108,8 +110,9 @@ def check(path, only_changed):
                     annotation[number], runs[number] = match.end(), run
             elif match and depth == base and depths.get(number + 1, base) == base:   # a type that spans lines
                 annotation[number] = match.end()                                     #   starts where its author put it
-            if number in comments and line[:comments[number]].strip():          # a trailing comment, not a
-                table[run, depth].append(number)                                #   comment-only line
+            if number in comments and line[:comments[number]].strip() \
+                    and line.lstrip()[0] not in ')]}':                          # a trailing comment, not a comment-
+                table[run, depth].append(number)                                #   only line nor a closing bracket's
         blocks = list(table.values())
         if annotated:
             for block in set(runs.values()):

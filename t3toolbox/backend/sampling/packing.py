@@ -386,10 +386,11 @@ def _index_member(
 
 
 def _require_index_members(
-        index:  Sequence[Union[NDArray, numbers.Integral, Sequence]],  # index^d: len=d; each member an array, an
-                                                                       #   integer or a nested list of integers
-        name:   str,                                                   # the caller's prefix, 'sampling_variables: '
-) -> Tuple[NDArray, ...]:  # the members as arrays: len=d, elm_shape=W, an integer dtype (not bool)
+        index: Annotated[
+            Sequence[Union[NDArray, numbers.Integral, Sequence]], Spec(space='index^d', len='d')
+        ],  # each member an array, an integer or a nested list of integers
+        name: str,  # the caller's prefix, 'sampling_variables: '
+) -> Annotated[Tuple[NDArray, ...], Spec(tags='int', len='d', elm_shape='W')]:  # the members as arrays; not bool
     '''The one reader of the members of a ragged index, for every function that takes one: at least one member,
     each of an integer dtype that is not bool (a ``True`` would be read by numpy as a mask), all of one shape ``W``
     exactly (numpy's fancy indexing would broadcast members of two shapes); a ``ValueError`` otherwise. A member's

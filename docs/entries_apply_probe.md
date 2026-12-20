@@ -340,9 +340,10 @@ Notes:
   its adjoint. The full Riemannian operators factor as **`J = 𝒥 ∘ Π`** and **`Jᵀ = Π ∘ 𝒥ᵀ`**, where
   `Π = MANIFOLD.riesz` maps a covector to the vector that represents it. Compose `Π` yourself: take the
   gradient as `MANIFOLD.riesz(frame.op_transpose(…, r, sum_over_samples=True))`.
-- **`sum_over_probes`** (transpose only): `False` (primary) keeps the probe stack `W` — one
-  tangent per sample; `True` sums it — the Gauss-Newton data-misfit gradient `Jᵀr` (a single tangent
-  when `W` is the only extra stack). See [`batching_and_stacking.md`](batching_and_stacking.md) §11.
+- **`sum_over_samples`** (transpose only): `True` sums the sample stack `W` — the Gauss-Newton
+  data-misfit gradient `Jᵀr` (a single covector when `W` is the only extra stack); `False` keeps it,
+  one result per sample. The tangent and corewise transposes default to `True`; the ambient ones to
+  `False`, where `True` folds `W` into the CP rank. See [`batching_and_stacking.md`](batching_and_stacking.md) §11.
 
 ### All three are Riemannian-compatible (verified)
 
@@ -400,12 +401,12 @@ sum-of-products: `Σ aᵢbᵢ` for the scalar cases, `Σ_modes Σ a[m]·b[m]` fo
 
 ## 7. Code pointers
 
-- Frontend: `TuckerTensorTrain.{entries,apply,probe}` and `{entries,apply}_transpose`
+- Frontend: `TuckerTensorTrain.{entries,apply,probe}` with their `_corewise_transpose` and `_ambient_transpose`
   (`t3toolbox/tucker_tensor_train.py`); `T3Tangent.{entries,apply,probe}` and
-  `{entries,apply,probe}_transpose` (`t3toolbox/manifold.py`).
+  `T3Frame.{entries,apply,probe}_transpose` (`t3toolbox/tangent_vectors.py`).
 - Backend: `backend/sampling/entries.py`, `backend/sampling/apply.py`, `backend/sampling/probing.py`.
-- Stacking semantics: [`batching_and_stacking.md`](batching_and_stacking.md) (§11 for the transpose /
-  `sum_over_probes` modes). Paper ↔ code map: §8 below.
+- Stacking semantics: [`batching_and_stacking.md`](batching_and_stacking.md) (§11 for the transposes'
+  `sum_over_samples`). Paper ↔ code map: §8 below.
 
 ---
 

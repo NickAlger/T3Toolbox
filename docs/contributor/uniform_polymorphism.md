@@ -77,6 +77,7 @@ built the same way meets the same problem.
 
 ## Dispatch
 
-Where a function serves both layers, the layout is inferred at the lowest level, as numpy-or-jax is:
-`is_ndarray` on the operand, true for one stacked supercore and false for a tuple of cores. There is
-no flag.
+Where a function serves both layers, the layout is read off the operand, as numpy-or-jax is, and there is
+no flag. Its arguments are annotated `RaggedOrUniform`, and its parse returns the layout as `s['form']`,
+`'ragged'` or `'uniform'` ([Type patterns](../type_patterns.md), section 7). A function that does not parse
+asks `is_ndarray` of the operand: true for one stacked supercore, false for a tuple of cores.

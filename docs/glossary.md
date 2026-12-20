@@ -517,16 +517,17 @@ different pages are collected at the end, in [Symbols](#symbols).
   misfit `½ Σ b² f² r²`: one number per block (a mode at a jet slot, for probe), and one per measured number. Unrelated to
   edge weights (`weights`, `*Weights`).
   [The weights](fitting_and_optimization.md#46-the-weights-a-block-weight-and-a-full-weight)
-- **sample** (`sample=`; also: measurement). The measurement inputs: `ww` or `index`, or `(ww, pp)` / `(index, pp)` for
-  derivative kinds. Their stack is `W`. [Drive a library optimizer](fitting_and_optimization.md#21-drive-a-library-optimizer-the-common-case)
-- **sampling kind** (`kind`, `'apply'` … `'probe_derivatives'`; `SamplingKind`; also: kind). What a fit measures. A
-  kind implements six operations: `precompute`, `forward` (bare `𝒥`), `transpose` (bare `𝒥ᵀ`), `point_forward`
-  (`S(x)`), `take` (a minibatch gather) and `corewise_hessian` (exact Hessian only), plus norm reductions.
-  [The pieces](fitting_and_optimization.md#3-the-pieces-structure)
+- **sample** (`sample=`; also: measurement). The measurement inputs: the input jets `ww`, one per mode (probe, apply;
+  `affine_jet(ww, pp)` for the derivatives along `w + s p`), or the index (entries). Their stack is `W`.
+  [Drive a library optimizer](fitting_and_optimization.md#21-drive-a-library-optimizer-the-common-case)
+- **sampling kind** (`kind`: `'probe'`, `'apply'`, `'entries'`; also: kind). What a fit measures: the sampling operation
+  that made the data. The jet shape `order` says which derivatives are measured with it.
+  [Entries, applies, probes](entries_apply_probe.md)
 - **sampling operations** (`entries`, `apply`, `probe`). The three ways to evaluate the represented tensor without
   forming it, by contraction with vectors in all or all-but-one modes. [Entries, applies, probes](entries_apply_probe.md)
-- **`sum_over_probes`**. Transpose flag. `False` (default) keeps `W` as an output stack; `True` sums over it, giving
-  the Gauss-Newton gradient `Jᵀr`. [Transposes and `sum_over_probes`](batching_and_stacking.md#11-transposes-adjoints-and-sum_over_probes)
+- **`sum_over_samples`**. Transpose flag. `True` sums the sample stack `W`, giving the Gauss-Newton gradient `Jᵀr`
+  (the default of the tangent and corewise transposes); `False` keeps `W` as an output stack (the default of the
+  ambient transposes, where `True` folds `W` into the CP rank). [Transposes and `sum_over_probes`](batching_and_stacking.md#11-transposes-adjoints-and-sum_over_probes)
 - **symmetric directional derivatives** (`*_derivatives`, `'*_derivatives'` kinds). `y⁽ᵗ⁾ = dᵗ/dsᵗ op(X + sP)` at
   `s = 0`, for `t = 0..order`, in one repeated direction `P`; returned as a jet.
   [Symmetric directional derivatives](entries_apply_probe.md#symmetric-directional-derivatives-a-fourth-dimension)
@@ -817,9 +818,6 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **semantic markers** (`corewise`, `numerically_`, `_trs`, `_hessian`, `_tangent`, `_from_sweep`, `lift`). Name parts
   that separate same-looking near-twins with different math; `corewise` and `numerically_` are rename-invariant.
   [Semantic markers](naming_conventions.md#semantic-markers-load-bearing--you-can-trust-them)
-- **shape comment** (`# len=d, elm_shape=…`, `shape=`). The trailing comment on a signature line, stating what
-  Python types cannot, in a file not yet moved to `Spec`.
-  [Signatures with comments](reading_signatures.md#signatures-with-comments)
 - **`Spec`** (`Annotated[NDArray, Spec(shape='C+(a,)')]`). What an argument is beyond its Python type (shape,
   lengths, space, tags), beside it in a signature; `match_types` reads it. [Reading signatures](reading_signatures.md)
 - **stack matrix**. The standard parametrization of uniform tests: no stack, `C`, `K`, `K + C`, forced padding,
@@ -855,15 +853,15 @@ The letters below also carry other meanings on some pages.
 
 | symbol | meanings, and the pages that use each |
 |---|---|
-| `C` | the frame stack (batching, shape comments, every backend signature); the central core (`t3m_methods.md`); the binomial coefficient `C(t,r)` in `trs` (`naming_conventions.md`) |
+| `C` | the frame stack (batching, every backend signature); the central core (`t3m_methods.md`); the binomial coefficient `C(t,r)` in `trs` (`naming_conventions.md`) |
 | `N` | mode size `Ni` (user guide, ragged `shape`); the padded mode width (uniform pages and classes); the normal part `N` of a gradient (the exact-Hessian and padded-frame math notes); sample counts `N_X`, `N_P` (derivative examples) |
 | `n` | Tucker rank `ni`; the padded Tucker width (uniform); the measurement count in `batch/n` (the `mc_sgd`/`adam` regularizer scaling) |
 | `r` | TT rank `ri`; the padded TT width (uniform); the residual `r` (fitting pages) |
-| `K` | the tangent stack (batching, naming conventions, shape comments); the curvature operators `K_{Aᵀω²r}`, `K_{grad f}` (§4.12, `LocalModel` docstrings) and `K_N = K_{Aᵀω²r} − K_{grad f}` (§4.14). Before 2026.5.0 some pages also wrote `K` for the derivative order, now `order` |
-| `W` | the probe stack (batching, shape comments); a `T3Weights` variable (`weighting.md`); the Khatri–Rao factor `Wi` (`t3m_methods.md`); the up-matricization `Wi` (shared-factor math note) |
+| `K` | the tangent stack (batching, naming conventions, signatures); the curvature operators `K_{Aᵀω²r}`, `K_{grad f}` (§4.12, `LocalModel` docstrings) and `K_N = K_{Aᵀω²r} − K_{grad f}` (§4.14). Before 2026.5.0 some pages also wrote `K` for the derivative order, now `order` |
+| `W` | the probe stack (batching, signatures); a `T3Weights` variable (`weighting.md`); the Khatri–Rao factor `Wi` (`t3m_methods.md`); the up-matricization `Wi` (shared-factor math note) |
 | `P` | the jets on the box `F` (Taylor coefficients, the product truncated to `F`): the ring, and its group of jet axes in contraction strings (`'PWCa,Caib,PWCi->PWCb'`) and shape families (`P + W + [K] + C`); `P*` its dual, in slot coordinates; `P_in,i` the input jets of mode `i`, on their own box `F_in,i` (written `P_in_i` in comments: `ww[i]` is in `P_in_i⊗V_i`); `index^d` the entries sample, `d` indices per sample, which stand for the basis vectors `e_index` and do not move with a change of coordinates. Also: the derivative direction (`pp`); a completion `P⁺` (`aligned_padded_frame.md` movement, the padded-frame note); the tangent projector `P_X` / `P_F`; the core parameter space (`CorewiseGeometry`); T4S's left frame core, our `L` (see **T4S**; the paper ↔ code maps, `batching_and_stacking.md` §8 and `entries_apply_probe.md` §8, keep the paper's letters) |
 | `Q` | the dual-jet group (dual jets held in the sampling engine's flipped form); reserved, in no string yet |
-| `F` | the box `F = (n_1 + 1, ..., n_m + 1)` of a jet shape `order = (n_1, ..., n_m)`, the sizes of a full jet's axes; `F_in,i`, the jet sizes of the input jets `w[i]`, written `F_in_i` in shape comments (packed for the uniform layout, `F_in`: the largest `F_in_i` on each axis); a frame in `P_F`, `T(F)`, `Π_{T(F)}` and the padded-frame note's edge frame `F_{x→t}` |
+| `F` | the box `F = (n_1 + 1, ..., n_m + 1)` of a jet shape `order = (n_1, ..., n_m)`, the sizes of a full jet's axes; `F_in,i`, the jet sizes of the input jets `w[i]`, written `F_in[i]` in signatures (packed for the uniform layout, `F_in`: the largest `F_in[i]` on each axis); a frame in `P_F`, `T(F)`, `Π_{T(F)}` and the padded-frame note's edge frame `F_{x→t}` |
 | `M` | the data metric `M: Y* → Y`, `γ · diag(ω²)` in the misfit `½ <r, M r>`, possibly a loss Hessian later; the manifold (**manifold**, `T_xM`), a collision accepted |
 | `Y*`, `Y` | `Y*`: the measurements, the type of `z`, `y` and the residual `r` (the Jacobian maps `T → Y*`); `Y`: its predual, where `M` lands and the transposes start (`Jᵀ: Y → T*`). `*` is the algebraic dual throughout (`P*`, `V_i*`, `X*`, `T*`) |
 | `L` | the left frame cores `Li` and the left store's letter (user guide, `frame_variations.md`, `update`); the lift `L` (§4.12, curvature pages) |
