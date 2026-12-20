@@ -60,8 +60,8 @@ def t3_entries(
             Annotated[Sequence[NDArray], Spec(name='tt_cores',     space='X', len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
         ],
         index: Annotated[
-            Sequence[Union[NDArray, int, Sequence]], Spec(space='index^d', tags='int', len='d', elm_shape='W')
-        ],  # one W exactly (not broadcast); a member an integer array, an integer or a nested list of integers
+            Sequence[Union[NDArray, int]], Spec(space='index^d', tags='int', len='d', elm_shape='W')
+        ],  # one W exactly (not broadcast)
 
         left_boundary: Union[
             None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
@@ -88,7 +88,7 @@ def t3_entries(
     >>> np.random.seed(0)
     >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
     >>> frame, coordinates = t3_orthogonal_representations(x)                  # a frame, and a direction at it
-    >>> index = ([0, 3, 1], [4, 0, 2], [5, 1, 0])                              # d = 3 members, each of shape W = (3,)
+    >>> index = tuple(np.array([[0, 3, 1], [4, 0, 2], [5, 1, 0]]))             # d = 3 members, each of shape W = (3,)
     >>> z = entries.t3_entries(x, index)
     >>> print(z.shape)
     (3,)
@@ -111,8 +111,8 @@ def t3_entries(
 
 def t3_entries_ambient_transpose(
         index: Annotated[
-            Sequence[Union[NDArray, int, Sequence]], Spec(space='index^d', tags='int', len='d', elm_shape='W')
-        ],  # one W exactly (not broadcast); a member an integer array, an integer or a nested list of integers
+            Sequence[Union[NDArray, int]], Spec(space='index^d', tags='int', len='d', elm_shape='W')
+        ],  # one W exactly (not broadcast)
         shape:  Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],  # sizes the one-hot vectors
         c:      Annotated[NDArray, Spec(space='Y', shape='W+C')],
 
@@ -143,7 +143,7 @@ def t3_entries_ambient_transpose(
     --------
     >>> import numpy as np
     >>> import t3toolbox.backend.sampling.entries as entries
-    >>> index = ([3, 0], [5, 1], [7, 2])                                       # two grid points, W = (2,)
+    >>> index = tuple(np.array([[3, 0], [5, 1], [7, 2]]))                      # two grid points, W = (2,)
     >>> shape, c = (10, 11, 12), np.array([2.0, -1.0])                     # c: one number per sample
     >>> factors = entries.t3_entries_ambient_transpose(index, shape, c, sum_over_samples=True)
     >>> print([f.shape for f in factors])                                     # one rank-1 term per sample: R = 2
@@ -154,8 +154,6 @@ def t3_entries_ambient_transpose(
     '''
     s = match_types(t3_entries_ambient_transpose, locals(), notes=packing._notes('ragged', None, index=index))
     jets._require_modes(s['d'], 't3_entries_ambient_transpose', 'index')
-    index = tuple(packing._index_member(member, 't3_entries_ambient_transpose: index[%d]' % i)
-                  for i, member in enumerate(index))
     use_jax = tree_contains_jax((c, index))
     xnp, _, _ = get_backend(False, use_jax)
     # one-hot CP factors e_{index_i}, elm_shape = W + (Ni,). eye(N)[index] follows numpy index semantics
@@ -177,8 +175,8 @@ def tv_entries(
             Annotated[Sequence[NDArray], Spec(name='H', space='X', len='d', elm_shape='K+C+(rL[i], nD[i], rR[i+1])')],
         ],
         index: Annotated[
-            Sequence[Union[NDArray, int, Sequence]], Spec(space='index^d', tags='int', len='d', elm_shape='W')
-        ],  # one W exactly (not broadcast); a member an integer array, an integer or a nested list of integers
+            Sequence[Union[NDArray, int]], Spec(space='index^d', tags='int', len='d', elm_shape='W')
+        ],  # one W exactly (not broadcast)
 
         left_boundary: Union[
             None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],) | W+C+(rL[0],)')]
@@ -204,7 +202,7 @@ def tv_entries(
     >>> np.random.seed(0)
     >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
     >>> frame, coordinates = t3_orthogonal_representations(x)                  # a frame, and a direction at it
-    >>> index = ([0, 3, 1], [4, 0, 2], [5, 1, 0])                              # d = 3 members, each of shape W = (3,)
+    >>> index = tuple(np.array([[0, 3, 1], [4, 0, 2], [5, 1, 0]]))             # d = 3 members, each of shape W = (3,)
     >>> Jp = entries.tv_entries(frame, coordinates, index)
     >>> print(Jp.shape)
     (3,)
@@ -225,8 +223,8 @@ def tv_entries_transpose(
             Annotated[Sequence[NDArray], Spec(name='right', len='d', elm_shape='C+(rR[i], nD[i], rR[i+1])')],
         ],
         index: Annotated[
-            Sequence[Union[NDArray, int, Sequence]], Spec(space='index^d', tags='int', len='d', elm_shape='W')
-        ],  # one W exactly (not broadcast); a member an integer array, an integer or a nested list of integers
+            Sequence[Union[NDArray, int]], Spec(space='index^d', tags='int', len='d', elm_shape='W')
+        ],  # one W exactly (not broadcast)
         c: Annotated[NDArray, Spec(space='Y', shape='W+K+C+[(rL[0],)]+[(rR[d],)]')],
 
         sum_over_samples: bool = True,  # False: W joins the blocks' stack
@@ -272,7 +270,7 @@ def tv_entries_transpose(
     >>> np.random.seed(0)
     >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
     >>> frame, coordinates = t3_orthogonal_representations(x)                  # a frame, and a direction at it
-    >>> index = ([0, 3, 1], [4, 0, 2], [5, 1, 0])                              # d = 3 members, each of shape W = (3,)
+    >>> index = tuple(np.array([[0, 3, 1], [4, 0, 2], [5, 1, 0]]))             # d = 3 members, each of shape W = (3,)
     >>> Jp = entries.tv_entries(frame, coordinates, index)
     >>> c = jets.entries_data_metric(Jp, None, None, None)                     # Y* -> Y: with no weight, Jp itself
     >>> V, H = entries.tv_entries_transpose(frame, index, c)
@@ -295,8 +293,8 @@ def t3_entries_corewise_tangent(
             Annotated[Sequence[NDArray], Spec(name='tt_cores',     space='X', len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
         ],
         index: Annotated[
-            Sequence[Union[NDArray, int, Sequence]], Spec(space='index^d', tags='int', len='d', elm_shape='W')
-        ],  # one W exactly (not broadcast); a member an integer array, an integer or a nested list of integers
+            Sequence[Union[NDArray, int]], Spec(space='index^d', tags='int', len='d', elm_shape='W')
+        ],  # one W exactly (not broadcast)
         core_directions: Tuple[
             Annotated[Sequence[NDArray], Spec(name='dB', space='X', len='d', elm_shape='K+C+(n[i], N[i])')],
             Annotated[Sequence[NDArray], Spec(name='dG', space='X', len='d', elm_shape='K+C+(r[i], n[i], r[i+1])')],
@@ -335,7 +333,7 @@ def t3_entries_corewise_tangent(
     >>> from t3toolbox.backend.algebra.t3_constructors import t3_corewise_randn
     >>> np.random.seed(0)
     >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
-    >>> index = ([0, 3, 1], [4, 0, 2], [5, 1, 0])                              # d = 3 members, each of shape W = (3,)
+    >>> index = tuple(np.array([[0, 3, 1], [4, 0, 2], [5, 1, 0]]))             # d = 3 members, each of shape W = (3,)
     >>> z = entries.t3_entries(x, index)
     >>> Jx = entries.t3_entries_corewise_tangent(x, index, x)
     >>> print(Jx.shape)
@@ -358,8 +356,8 @@ def t3_entries_corewise_transpose(
             Annotated[Sequence[NDArray], Spec(name='tt_cores',     space='X', len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
         ],
         index: Annotated[
-            Sequence[Union[NDArray, int, Sequence]], Spec(space='index^d', tags='int', len='d', elm_shape='W')
-        ],  # one W exactly (not broadcast); a member an integer array, an integer or a nested list of integers
+            Sequence[Union[NDArray, int]], Spec(space='index^d', tags='int', len='d', elm_shape='W')
+        ],  # one W exactly (not broadcast)
         c: Annotated[NDArray, Spec(space='Y', shape='W+K+C+[(r[0],)]+[(r[d],)]')],
 
         sum_over_samples: bool = True,  # False: W joins the blocks' stack
@@ -406,7 +404,7 @@ def t3_entries_corewise_transpose(
     >>> np.random.seed(0)
     >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
     >>> frame, coordinates = t3_orthogonal_representations(x)                  # a frame, and a direction at it
-    >>> index = ([0, 3, 1], [4, 0, 2], [5, 1, 0])                              # d = 3 members, each of shape W = (3,)
+    >>> index = tuple(np.array([[0, 3, 1], [4, 0, 2], [5, 1, 0]]))             # d = 3 members, each of shape W = (3,)
     >>> c = jets.entries_data_metric(entries.t3_entries(x, index), None, None, None)   # z, through the metric: Y
     >>> B, G = entries.t3_entries_corewise_transpose(x, index, c)
     >>> print([b.shape for b in B], [g.shape for g in G])
@@ -427,8 +425,8 @@ def t3_entries_corewise_hessian(
             Annotated[Sequence[NDArray], Spec(name='tt_cores',     space='X', len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
         ],
         index: Annotated[
-            Sequence[Union[NDArray, int, Sequence]], Spec(space='index^d', tags='int', len='d', elm_shape='W')
-        ],  # one W exactly (not broadcast); a member an integer array, an integer or a nested list of integers
+            Sequence[Union[NDArray, int]], Spec(space='index^d', tags='int', len='d', elm_shape='W')
+        ],  # one W exactly (not broadcast)
         c: Annotated[NDArray, Spec(space='Y', shape='W+C+[(r[0],)]+[(r[d],)]')],
         core_directions: Tuple[
             Annotated[Sequence[NDArray], Spec(name='dB', space='X', len='d', elm_shape='K+C+(n[i], N[i])')],
@@ -481,7 +479,7 @@ def t3_entries_corewise_hessian(
     >>> np.random.seed(0)
     >>> x = t3_corewise_randn((4, 5, 6), (2, 3, 2), (1, 2, 2, 1))
     >>> frame, coordinates = t3_orthogonal_representations(x)                  # a frame, and a direction at it
-    >>> index = ([0, 3, 1], [4, 0, 2], [5, 1, 0])                              # d = 3 members, each of shape W = (3,)
+    >>> index = tuple(np.array([[0, 3, 1], [4, 0, 2], [5, 1, 0]]))             # d = 3 members, each of shape W = (3,)
     >>> c = jets.entries_data_metric(entries.t3_entries(x, index), None, None, None)   # z, through the metric: Y
     >>> KB, KG = entries.t3_entries_corewise_hessian(x, index, c, x)    # the direction x itself
     >>> print([b.shape for b in KB], [g.shape for g in KG])
@@ -505,8 +503,8 @@ def t3_entries_corewise_hessian(
 def dense_entries(
         T: Annotated[NDArray, Spec(space='E', shape='C+(N[0],...,N[d-1])')],
         index: Annotated[
-            Sequence[Union[NDArray, int, Sequence]], Spec(space='index^d', tags='int', len='d', elm_shape='W')
-        ],  # one W exactly (not broadcast); a member an integer array, an integer or a nested list of integers
+            Sequence[Union[NDArray, int]], Spec(space='index^d', tags='int', len='d', elm_shape='W')
+        ],  # one W exactly (not broadcast)
 ) -> Annotated[NDArray, Spec(name='z', space='Y*', shape='W+C')]:
     """Entries of a dense tensor: ``T[index]``, numpy's multi-index, one number per sample.
 
@@ -559,7 +557,7 @@ def dense_entries(
     >>> import t3toolbox.backend.sampling.entries as t3e
     >>> np.random.seed(0)
     >>> T = np.random.randn(10, 11, 12)
-    >>> index = ([3, 0, 9, 9], [1, 10, 4, 4], [0, 11, 2, 5])                  # d = 3 members, W = (4,)
+    >>> index = tuple(np.array([[3, 0, 9, 9], [1, 10, 4, 4], [0, 11, 2, 5]]))  # d = 3 members, W = (4,)
     >>> z = t3e.dense_entries(T, index)
     >>> print(z.shape)                           # one number per sample: W
     (4,)
@@ -572,7 +570,7 @@ def dense_entries(
     >>> import t3toolbox.backend.sampling.entries as t3e
     >>> np.random.seed(0)
     >>> T = np.random.randn(2, 10, 11, 12)       # C=(2,) stack on the tensor
-    >>> index = ([3, 0, 9, 9], [1, 10, 4, 4], [0, 11, 2, 5])
+    >>> index = tuple(np.array([[3, 0, 9, 9], [1, 10, 4, 4], [0, 11, 2, 5]]))
     >>> z = t3e.dense_entries(T, index)
     >>> print(z.shape)                           # W + C
     (4, 2)
@@ -581,7 +579,7 @@ def dense_entries(
 
     Members of two shapes are refused, where numpy's own indexing would broadcast them:
 
-    >>> t3e.dense_entries(T, ([3, 0], [1], [0, 11]))      # doctest: +IGNORE_EXCEPTION_DETAIL
+    >>> t3e.dense_entries(T, (np.array([3, 0]), np.array([1]), np.array([0, 11])))  # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
         ...
     ValueError: dense_entries: index[1] and index[0] disagree on W. ...
@@ -596,7 +594,7 @@ def dense_entries(
     >>> from t3toolbox.backend.sampling.jets import affine_jet, index_to_one_hot
     >>> np.random.seed(0)
     >>> T = np.random.randn(10, 11, 12)
-    >>> index = ([3, 0, 9, 9], [1, 10, 4, 4], [0, 11, 2, 5])
+    >>> index = tuple(np.array([[3, 0, 9, 9], [1, 10, 4, 4], [0, 11, 2, 5]]))
     >>> pp = [np.random.randn(4, N) for N in (10, 11, 12)]
     >>> z = t3a.dense_apply(T, affine_jet(index_to_one_hot(index, T.shape), pp), order=(2,))
     >>> print(z.shape)                           # F=(3,) outermost, then W=(4,)
@@ -613,8 +611,7 @@ def dense_entries(
     jets._require_modes(s['d'], 'dense_entries', 'index')
     xnp, _, _ = get_backend(True, tree_contains_jax((T, index)))
     T = xnp.asarray(T)
-    index = tuple(packing._index_member(member, 'dense_entries: index[%d]' % i) for i, member in enumerate(index))
     n_C, n_W = len(s['C']), len(s['W'])
-    z_CW = T[(Ellipsis,) + index]                                               # numpy's multi-index: no arithmetic
+    z_CW = T[(Ellipsis,) + tuple(index)]                                        # numpy's multi-index: no arithmetic
     return xnp.moveaxis(z_CW, tuple(range(n_C, n_C + n_W)), tuple(range(n_W)))  # C + W -> W + C
 

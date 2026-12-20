@@ -104,7 +104,7 @@ def pack_batch(
 
     An entries index is packed, ``(d,) + W``:
 
-    >>> index = ([0, 3], [1, 4], [2, 5])                              # d = 3 members, W = (2,)
+    >>> index = tuple(np.array([[0, 3], [1, 4], [2, 5]]))             # d = 3 members, W = (2,)
     >>> print(pack_batch(LeastSquaresBatch('entries', (), index, np.zeros(2))).sample.tolist())     # packed: (d,) + W
     [[0, 3], [1, 4], [2, 5]]
 

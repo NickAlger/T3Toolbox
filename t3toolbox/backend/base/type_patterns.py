@@ -971,15 +971,6 @@ def _union_members(annotation) -> typ.Tuple:
     return typ.get_args(annotation) if typ.get_origin(annotation) is typ.Union else (annotation,)
 
 
-def _classes_passed_over(members, namespace) -> typ.Tuple[type, ...]:
-    """The classes of a ``Union`` whose fields state no types yet, beside a class whose fields do: an object of one of
-    them is passed over by the parse (the uniform twin of a ragged class, until its own fields state their types)."""
-    if not any(_object_class(member, namespace) for member in members):
-        return ()
-    classes = [_evaluated(member, namespace) for member in members]
-    return tuple(c for c in classes if isinstance(c, type) and dataclasses.is_dataclass(c) and not _class_fields(c))
-
-
 def _annotation_pattern(annotation, namespace: typ.Optional[typ.Dict[str, typ.Any]] = None) -> TypePattern:
     """The pattern an annotation states. Its alternatives are in the order strings, ``None``, the rest, however the
     ``Union`` orders them. A class written as text is looked up in ``namespace``."""
@@ -1013,9 +1004,7 @@ def _annotation_members(annotation, namespace) -> typ.List[TypePattern]:
     if annotation is int:                                        # beside a pattern in a Union: one integer
         return list(_spec_members(Spec(tags='int', shape='()')))
     if origin is typ.Union:
-        passed = _classes_passed_over(arguments, namespace)
-        return [member for argument in arguments if _evaluated(argument, namespace) not in passed
-                for member in _annotation_members(argument, namespace)]
+        return [member for argument in arguments for member in _annotation_members(argument, namespace)]
     if origin is tuple and Ellipsis not in arguments:            # a tuple of parts: each part says its name
         names = tuple(spec.name for spec in specs)
         if len(names) != len(arguments) or None in names or len(set(names)) < len(names):
@@ -1095,8 +1084,7 @@ class _Object(typ.NamedTuple):
     alone:   bool                     # nothing else is allowed: any other value is refused
     fields:  typ.Tuple[typ.Tuple[str, typ.Optional['_Object']], ...]   # its parts in order: each field, and the
                                                                        #   object it holds if it holds one
-    beside:  typ.Tuple[type, ...] = ()  # the other classes of its Union: an object of one whose fields state no types
-                                        #   is passed over (_classes_passed_over), of another has its own _Object
+    beside:  typ.Tuple[type, ...] = ()  # the other classes of its Union, each with its own _Object: named in a refusal
 
 
 @functools.lru_cache(maxsize=None)                   # a class is read once
@@ -1147,7 +1135,7 @@ def _read_signature(
                                       'size is a name')
                 if choices[0][0] is not None:
                     members = _union_members(annotation)
-                    classes = tuple(cls for cls, _ in choices) + _classes_passed_over(members, namespace)
+                    classes = tuple(cls for cls, _ in choices)
                     objects[name] = tuple(
                         (_object_of(cls, len(classes) == len(members), tuple(c for c in classes if c is not cls)), pattern)
                         for cls, pattern in choices)
@@ -1183,9 +1171,7 @@ def signature_patterns(
     - a field that holds an object of such a class (a tangent's ``frame``) is a part with parts of its own;
     - in a ``Union`` of several such classes, ``Union['TuckerTensorTrain', 'UniformTuckerTensorTrain']``, the value's
       class says which is meant, and the value is matched against that one's pattern. The pattern returned here is that
-      of the first;
-    - in a ``Union`` beside such a class, a dataclass whose fields state no types yet is passed over: an object of it
-      is not matched (``Union['T3Tangent', 'UT3Tangent']``, while the uniform class states none).
+      of the first.
 
     :py:func:`match_types` then takes the fields of the value, which must be an object of the class (also where the
     class stands in a ``Union`` with an array or ``None``: a tuple there is refused), and an object in a field apart in
@@ -1248,15 +1234,10 @@ def _fields_of(value, obj: _Object, path: str, argument: str):
         return tuple(getattr(value, field) if inner is None else
                      _fields_of(getattr(value, field), inner, '%s.%s' % (path, field), argument)
                      for field, inner in obj.fields)
-    if obj.beside and isinstance(value, obj.beside):
-        return _PASSED
     if obj.alone or isinstance(value, (tuple, list)):
         classes = ' or a '.join(c.__name__ for c in (obj.cls,) + obj.beside)
         raise _Refusal(TypeError, (argument,), '%s must be a %s; got %s' % (path, classes, _describe(value)))
     return value
-
-
-_PASSED = object()   # what _fields_of gives for an object passed over: its argument is not matched
 
 
 ###############################################################################
@@ -1412,39 +1393,15 @@ def _has_length(value) -> bool:
     return isinstance(value, collections.abc.Sequence)
 
 
-def _nested_integers(value) -> typ.Tuple[typ.Tuple[int, ...], np.dtype]:
-    """The shape and dtype numpy would read a nested list or tuple as, from its lengths and its leaves' dtypes only,
-    so that a leaf may be a traced value; ``ValueError`` if it is ragged or a leaf is no number or array."""
-    if isinstance(value, (tuple, list)):
-        read = [_nested_integers(v) for v in value]
-        if len({shape for shape, _ in read}) > 1:
-            raise ValueError('ragged')
-        return ((len(read),) + (read[0][0] if read else ()),
-                np.result_type(*[dtype for _, dtype in read]) if read else np.dtype(float))
-    if isinstance(value, (numbers.Number, np.generic)) and not isinstance(value, str):
-        return (), np.asarray(value).dtype
-    if hasattr(value, 'shape') and hasattr(value, 'dtype'):
-        return tuple(value.shape), np.dtype(value.dtype)
-    raise ValueError('not a number')
-
-
 def _array_occurrence(argument: str, path: str, value, items, index, pattern: TypePattern) -> _Occurrence:
-    """One array (or number) with its container and tags checked; under the tag ``int``, a nested list or tuple of
-    integers too, read as numpy reads it."""
-    if isinstance(value, (tuple, list)) and 'int' in pattern.tags:
-        try:
-            shape, dtype = _nested_integers(value)
-        except ValueError:
-            raise _Refusal(ValueError, (argument,), '%s is a nested list that numpy reads as no array of one shape: '
-                           'ragged, or with a member that is no number  [%s]' % (path, pattern.text)) from None
-    elif isinstance(value, numbers.Number):
+    """One array (or number) with its container and tags checked."""
+    if isinstance(value, numbers.Number):
         shape, dtype = (), np.asarray(value).dtype
     elif hasattr(value, 'shape') and hasattr(value, 'dtype'):
         shape, dtype = tuple(value.shape), value.dtype
     else:
-        raise _Refusal(TypeError, (argument,), '%s must be one array%s; got %s  [%s]'
-                       % (path, ' (or a nested list of integers)' if 'int' in pattern.tags else '', _describe(value),
-                          pattern.text))
+        raise _Refusal(TypeError, (argument,), '%s must be one array; got %s  [%s]'
+                       % (path, _describe(value), pattern.text))
     for tag in pattern.tags:
         if tag == 'HOST' and _traced(value):
             raise _Refusal(TypeError, (argument,), '%s is a traced value, where a host (numpy) array is due: static '
@@ -1566,9 +1523,8 @@ def _read_leaf(argument, path, value, pattern: TypePattern, tags, forms, occurre
     elif leaf.keyword == 'elm_shape' and 'ragged or uniform' in pattern.tags:
         form = forms[path] = 'ragged' if isinstance(value, (tuple, list)) else 'uniform'
     if form == 'uniform':                            # one array, its first axis the modes
-        nested = isinstance(value, (tuple, list)) and 'int' in pattern.tags      # here the ragged form, not one array
-        whole = None if nested else _array_occurrence(argument, path, value, items, None, pattern)
-        if whole is None or len(whole.shape) == 0:
+        whole = _array_occurrence(argument, path, value, items, None, pattern)
+        if len(whole.shape) == 0:
             raise _Refusal(TypeError, (argument,), '%s must be one array whose first axis is the modes (the uniform '
                            'form); got %s  [%s]' % (path, _describe(value), text))
         counts.append((leaf.length, whole.shape[0], whole.source))
@@ -2151,8 +2107,7 @@ def match_types(
                     value = _fields_of(value, obj, name, name)
                 except _Refusal as refusal:
                     raise _refused(refusal, who, notes) from None
-            if value is not _PASSED:
-                taken[name] = (value, pattern)
+            taken[name] = (value, pattern)
         arguments = {**taken, **arguments}
     if first:                                        # the arguments named first are read first: a conflict blames a later one
         unknown = [name for name in first if name not in arguments]

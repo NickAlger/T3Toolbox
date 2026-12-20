@@ -292,7 +292,7 @@ def _setting(
     '''Read the common arguments. Raises only on what cannot be run: a jet shape that is not one, an unknown kind,
     an entries call with jets, a frame that is not four stores or that is stacked, more sites than the einsum letters
     allow, a sample that is not a tuple or a list, an index whose count is not ``d`` or whose members are not each one
-    array (numpy cannot read an uneven nested list) of an integer dtype (not bool) and of one shape, a probe ``y`` or
+    array of an integer dtype (not bool) and of one shape, a probe ``y`` or
     full weight that is not a tuple or a list, an apply or entries one that is (stated here in the reference's own
     lines: it uses nothing of the library but the ``dense_*`` functions).
 
@@ -330,13 +330,7 @@ def _setting(
         if len(sample) != d:
             raise ValueError('the dense reference: the index has one member per mode, d = %d; got %d'
                              % (d, len(sample)))
-        index = []
-        for i, given in enumerate(sample):
-            try:
-                index.append(xnp.asarray(given))
-            except (TypeError, ValueError):
-                raise ValueError('the dense reference: index[%d] is not one array of integers (numpy cannot read it)'
-                                 % i) from None
+        index = [xnp.asarray(given) for given in sample]                                # a Python integer: 0-d
         for i, member in enumerate(index):
             if not np.issubdtype(member.dtype, np.integer):                            # bool is not an np.integer
                 raise ValueError('the dense reference: index[%d] is an integer array (not bool); got dtype %s'
@@ -1201,7 +1195,7 @@ def w(
     >>> R = [rng.standard_normal((rR[i], nD[i], rR[i + 1])) for i in range(3)]
     >>> frame = (D, U, L, R)
     >>> ww = [rng.standard_normal((7, n)) for n in N]                      # W=(7,)
-    >>> index = ([3, 0, 1], [4, 4, 2], [0, 5, 5])                          # d members, each of shape W=(3,)
+    >>> index = tuple(np.array([[3, 0, 1], [4, 4, 2], [0, 5, 5]]))         # d members, each of shape W=(3,)
     >>> w0 = sdef.w('entries', frame, index, 0)
     >>> print(w0.shape, w0[0].tolist())                                    # W + (N0,); sample 0 is at index 3
     (3, 4) [0.0, 0.0, 0.0, 1.0]
@@ -3707,7 +3701,7 @@ def z(
     >>> T = np.einsum('aib,bjc,ckd,io,jp,kq->opq', G[0], G[1], G[2], D[0], D[1], D[2])     # the base point (D, G)
     >>> print(bool(np.allclose(sdef.z('apply', frame, ww, centers=centers), np.einsum('opq,Wo,Wp,Wq->W', T, *ww))))
     True
-    >>> index = ([3, 0, 1], [4, 4, 2], [0, 5, 5])                          # d members, each of shape W=(3,)
+    >>> index = tuple(np.array([[3, 0, 1], [4, 4, 2], [0, 5, 5]]))         # d members, each of shape W=(3,)
     >>> print(bool(np.allclose(sdef.z('entries', frame, index, centers=centers), T[index])))
     True
     >>> z = sdef.z('probe', frame, ww, centers=centers)
@@ -3749,7 +3743,7 @@ def z(
     Traceback (most recent call last):
         ...
     TypeError: order is the jet shape, a tuple of maximum orders, one per jet variable (() for none, (n,) for one), got 2
-    >>> sdef.z('entries', frame, ([3], [4], [0]), order=(1,))            # doctest: +IGNORE_EXCEPTION_DETAIL
+    >>> sdef.z('entries', frame, tuple(np.array([[3], [4], [0]])), order=(1,))  # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
         ...
     ValueError: the entries kind has no jets: its order is (), got (1,). ...

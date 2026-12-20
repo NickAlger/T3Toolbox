@@ -607,8 +607,10 @@ class TestSeamNumerics(unittest.TestCase):
         mixed = (np.zeros((3, 2, 2, 6)), np.zeros((3, 2, 2, 2, 2)), shape,
                  (np.stack([np.arange(2) < np.array(r[0])[:, None] for r in (olds['rank 0'], target)], axis=1),
                   np.stack([np.arange(2) < np.array(r[1])[:, None] for r in (olds['rank 0'], target)], axis=1)))
-        with self.assertRaisesRegex(ValueError, 'mixes structurally zero and nonzero'):
-            ugeom.aligned_padded_frame((ux0.data[0], ux0.data[1]), mixed, project, None, max_passes=0)
+        ux0s = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.zeros(shape, *target, stack_shape=(2,)))
+        with self.assertRaisesRegex(ValueError, 'mixes structurally zero and nonzero'):      # x0 on the old stack
+            bgeo.UniformManifoldGeometryOps.from_point(ux0s.data).aligned_padded_frame(
+                (ux0s.data[0], ux0s.data[1]), mixed, project, None, max_passes=0)
 
 
 # ------------------------------------------------------------------------------------------------------------------

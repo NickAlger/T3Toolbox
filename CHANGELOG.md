@@ -7,6 +7,16 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Changed — breaking
 
+- **An array is given as an array.** A nested list or tuple of numbers is refused, with a `TypeError` naming the
+  argument, wherever one array is due: a member of an entries index (`x.entries([[3, 0], [1, 2], [2, 1]])`, a
+  `LeastSquaresBatch` index, `pack_index`, `check_index`, `index_to_one_hot`, the engine), the drawn indices of
+  `LeastSquaresBatch.take`, and the matrices of `truncated_svd`, `left_svd_pair`, `up_svd_pair`, `down_svd_pair`,
+  `pad_safe_svd`, `damped_pseudo_inverse`, `filtered_reciprocal`, `pinned_completion`, `pinned_leading_columns`
+  and `pad_safe_pinned_completion`. A member of an index may still be a Python integer (one entry), and the
+  index itself a tuple or a list. The masks of a uniform frame given to the sampling engine are numpy boolean
+  arrays, as everywhere else (float 0/1 masks are refused). `aligned_padded_frame` takes the old point on the stack
+  of `x0`, and the corewise `curvature_precompute` a gradient (it no longer takes `None`).
+
 - **`packing.form_of` returns `'uniform'` for one array**, where it returned `'packed'`: the word of the parser
   (`s['form']`) and of the uniform layer. Messages that name a per-mode object's form say "uniform" too
   (`got one array (uniform)`), and the `repr` of a packed `LeastSquaresBatch` reads `uniform`. `PackedVectors`,

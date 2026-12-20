@@ -2021,7 +2021,6 @@ class TestDenseFunctions(unittest.TestCase):
         # numpy's index semantics: a negative index wraps
         self.assertTrue(np.array_equal(entries.dense_entries(self.T, tuple(self.index - np.array(self.shape)[:, None, None])),
                                        self.T[i0, i1, i2]))
-        self.check(entries.dense_entries(self.T, self.index.tolist()), self.T[i0, i1, i2])    # a nested list
         # indexing, with no arithmetic: an entry does not see the others. A non-finite entry elsewhere leaves
         # it as it is (a contraction with unit vectors would make it nan, 0 times inf).
         T = self.T.copy()

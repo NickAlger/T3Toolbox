@@ -750,10 +750,10 @@ class TestUniformGeometryExactMembers(unittest.TestCase):
                 self.assertTrue(np.array_equal(again.lift_factors.tied_filters[0], data.lift_factors.tied_filters[0]))
         cgeo = bgeo.UniformCorewiseGeometryOps.from_point(ux.data)
         f = cgeo.base_point((ux.data[0], ux.data[1]))[0]
-        self.assertEqual(cgeo.curvature_precompute(f, None, None, None, None), ())
+        v = (ux.data[0], ux.data[1])                                                  # a corewise tangent
+        self.assertEqual(cgeo.curvature_precompute(f, None, v, None, None), ())
         with self.assertRaisesRegex(ValueError, 'no effect on a corewise geometry'):
-            cgeo.curvature_precompute(f, None, None, None, 1e-6)
-        v = (ux.data[0], ux.data[1])
+            cgeo.curvature_precompute(f, None, v, None, 1e-6)
         self.assertIs(cgeo.lift(f, v, ()), v)
         self.assertIs(cgeo.lift_transpose(f, v, ()), v)
         self.assertIsNone(cgeo.tangential_curvature(f, v, ()))

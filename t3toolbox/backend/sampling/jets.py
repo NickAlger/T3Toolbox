@@ -1764,8 +1764,8 @@ def affine_jet(
 
 def index_to_one_hot(
         index: Annotated[
-            Sequence[Union[NDArray, int, Sequence]], Spec(space='index^d', tags='int', len='d', elm_shape='W')
-        ],  # a member an integer array, an integer or a nested list of integers
+            Sequence[Union[NDArray, int]], Spec(space='index^d', tags='int', len='d', elm_shape='W')
+        ],
         shape: Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
 ) -> Annotated[Tuple[NDArray, ...], Spec(name='e_index', space='V_i', len='d', elm_shape='W+(N[i],)')]:  # default float
     """The one-hot vectors of a grid point: ``e_index[i]`` in each mode ``i``.
@@ -1777,8 +1777,8 @@ def index_to_one_hot(
     a tuple or a list of ``d`` members (a tuple of them is numpy's multi-index): one array of shape ``(d,) + W`` is
     refused, ``tuple(index)`` makes it one.
 
-    The vectors are numpy when every member is numpy (or a Python integer or list), and jax when a member is or holds a
-    jax array (a traced one, or a list of traced scalars, included), in the library's default floating dtype (float64 on
+    The vectors are numpy when every member is numpy (or a Python integer), and jax when a member is a jax array (a
+    traced one included), in the library's default floating dtype (float64 on
     numpy; on jax float32 unless x64 is on); there is no ``dtype`` argument, and the sampling functions lower it to the
     cores' precision. Index semantics are numpy's indexing, as in :py:func:`~t3toolbox.backend.sampling.entries.dense_entries`:
     an index in ``[-N_i, 0)`` wraps, and a numpy index outside ``[-N_i, N_i)`` raises an ``IndexError``. A jax index (a
@@ -1788,7 +1788,7 @@ def index_to_one_hot(
     ----------
     index: Sequence[NDArray]
         The grid points as numpy's multi-index: ``d`` integer arrays of one shape ``W`` (a member may be a Python
-        integer or a list), ``index[i]`` the coordinates in mode ``i``. len=d, elm_shape=W
+        integer), ``index[i]`` the coordinates in mode ``i``. len=d, elm_shape=W
     shape: Sequence[int]
         The mode sizes ``N_i``. len=d
 
@@ -1816,7 +1816,7 @@ def index_to_one_hot(
     --------
     >>> import numpy as np
     >>> from t3toolbox.backend.sampling.jets import index_to_one_hot
-    >>> index = ([0, 2], [1, -1])                             # d = 2 arrays, each of shape W = (2,)
+    >>> index = tuple(np.array([[0, 2], [1, -1]]))           # d = 2 arrays, each of shape W = (2,)
     >>> e = index_to_one_hot(index, (3, 4))
     >>> print([x.shape for x in e], e[0].dtype)
     [(2, 3), (2, 4)] float64
@@ -1825,15 +1825,16 @@ def index_to_one_hot(
 
     An index outside the grid has no one-hot vector (structural gotcha):
 
-    >>> index_to_one_hot(([0, 3], [1, 0]), (3, 4))      # doctest: +IGNORE_EXCEPTION_DETAIL
+    >>> index_to_one_hot(tuple(np.array([[0, 3], [1, 0]])), (3, 4))  # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
         ...
     IndexError: index_to_one_hot: mode 0 has the index or indices [3], outside [-3, 3)
     """
     s = match_types(index_to_one_hot, locals(), notes=packing._index_notes(index))
-    index = packing._require_index_members(index, 'index_to_one_hot: ')    # as arrays
+    _require_modes(s['d'], 'index_to_one_hot', 'index')
     use_jax = tree_contains_jax(index)
     xnp, _, _ = get_backend(True, use_jax)
+    index = tuple(xnp.asarray(member) for member in index)     # a Python integer as an array with no axes
     if not use_jax:                             # a concrete numpy index: checked as numpy's indexing checks it
         for i, N in enumerate(s['N']):
             outside = (index[i] < -N) | (index[i] >= N)

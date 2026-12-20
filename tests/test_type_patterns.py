@@ -1551,44 +1551,8 @@ class TestLettersOfPartsByPath(unittest.TestCase):
             self.assertIn(says, str(caught.exception))
 
 
-@dataclasses.dataclass(frozen=True)
-class Unstated:
-    """A class whose fields state no types yet: beside a Box in a Union, its objects are passed over."""
-    cores:  Array
-
-
-def box_or_unstated(
-        x:  Union[Box, 'Unstated'],
-        y:  Union[Box, 'Unstated'],
-):
-    return match_types(box_or_unstated, locals())
-
-
-class TestAClassWhoseFieldsStateNothing(unittest.TestCase):
-    """In a ``Union`` beside a class whose fields state their types, a dataclass whose fields state none (a uniform
-    class before it states its types): its objects are passed over, the other class's are matched."""
-
-    def test_the_pattern_is_that_of_the_class_that_states_its_types(self):
-        self.assertIs(signature_patterns(box_or_unstated)['x'], signature_patterns(Box.pair)['self'])
-
-    def test_an_object_of_it_is_not_matched(self):
-        x, u = box((7,), (2, 3), (4, 5), (1, 6, 1)), Unstated(zeros(3))
-        self.assertNotIn('n', box_or_unstated(u, u).sizes)
-        self.assertEqual(box_or_unstated(x, u)['n'], (2, 3))
-        self.assertEqual(box_or_unstated(u, x)['n'], (2, 3))
-        with self.assertRaisesRegex(ValueError, r'^box_or_unstated: y.cores\[1\] and x.cores\[1\] disagree on n\[1\]'):
-            box_or_unstated(x, box((7,), (2, 9), (4, 5), (1, 6, 1)))
-
-    def test_another_value_is_refused_naming_both_classes(self):
-        x = box((), (2,), (4,), (1, 1))
-        for value, got in ((zeros(2), 'one array of shape'), ((x.cores, x.weights), 'a tuple of 2'), (None, 'None')):
-            with self.subTest(got=got), self.assertRaisesRegex(
-                    TypeError, r'^box_or_unstated: y must be a Box or a Unstated; got ' + got):
-                box_or_unstated(x, value)
-
-
 def box_or_twin(
-        x:  Union[Box, 'Twin', 'Unstated', Annotated[Array, Spec(shape='C+(q,)')]],
+        x:  Union[Box, 'Twin', Annotated[Array, Spec(shape='C+(q,)')]],
         y:  Union[Annotated['Box', Spec(name='cores', len='d', elm_shape='K+(m[i], N[i])'),
                                    Spec(name='weights', len='d+1', elm_shape='K+(s[i],)')], 'Twin'],
 ):
@@ -1611,11 +1575,6 @@ class TestSeveralClassesInAUnion(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r'^box_or_twin: y.cores\[1\] and x.cores\[1\] disagree on N\[1\]'):
             box_or_twin(x, Twin((zeros(2, 4), zeros(3, 9))))
 
-    def test_beside_another_alternative_and_a_class_that_states_nothing(self):
-        t = Twin((zeros(2, 4),))
-        s = box_or_twin(Unstated(zeros(3)), t)                                       # passed over
-        self.assertEqual((s['n'], s['N']), ((2,), (4,)))
-
     def test_the_pattern_returned_is_that_of_the_first(self):
         found = signature_patterns(box_or_twin)
         self.assertIs(found['x'], type_pattern('(cores, weights), %s | shape=C+(q,)' % BOX))
@@ -1623,12 +1582,11 @@ class TestSeveralClassesInAUnion(unittest.TestCase):
 
     def test_another_value_is_refused_naming_the_classes(self):
         t = Twin((zeros(2, 4),))
-        for value, got in ((zeros(2), 'one array of shape'), ((t.cores,), 'a tuple of 1'), (Unstated(zeros(2)), 'a Unst'),
-                           (None, 'None')):
+        for value, got in ((zeros(2), 'one array of shape'), ((t.cores,), 'a tuple of 1'), (None, 'None')):
             with self.subTest(got=got), self.assertRaisesRegex(TypeError, r'^box_or_twin: y must be a Box or a Twin; got '
                                                                           + got):
                 box_or_twin(t, value)
-        with self.assertRaisesRegex(TypeError, r'^box_or_twin: x must be a Box or a Twin or a Unstated; got a tuple'):
+        with self.assertRaisesRegex(TypeError, r'^box_or_twin: x must be a Box or a Twin; got a tuple'):
             box_or_twin((t.cores,), t)
 
 
@@ -1687,46 +1645,6 @@ class TestATupleInsideATuple(unittest.TestCase):
         s = with_masks(self.value())
         self.assertIs(with_masks(self.value(a=np.zeros((2, 7, 3), bool))), s)        # only its shape and dtype are read
         self.assertEqual(with_masks(self.value(shape=(5, 5)))['N'], (5, 5))          # the sizes are read
-
-
-class TestNestedListsOfIntegers(unittest.TestCase):
-    """Under the tag ``int``, where one array is due, a nested list or tuple of integers is read as numpy reads it,
-    from its lengths and its leaves' dtypes: never a value."""
-
-    INDEX = 'int, len=d, elm_shape=W'
-
-    def test_read_as_numpy_reads_it(self):
-        for members, W in (([[1, 2, 3], [4, 5, 6]], (3,)), ([[[1], [2]], [[3], [4]]], (2, 1)), ([3, 4], ()),
-                           ([[True, 0], [1, 2]], (2,)), ([np.array([1, 2]), (3, 4)], (2,))):
-            with self.subTest(members=repr(members)):
-                s = match_types('f', index=(members, self.INDEX))
-                self.assertEqual((s['d'], s['W']), (len(members), W))
-                self.assertEqual(W, np.shape(np.asarray(members[0])))
-
-    def test_refused_if_ragged_not_integers_or_not_int(self):
-        rows = [([[1, 2], [3]], ValueError, r'index\[1\] and index\[0\] disagree on W'),
-                ([[[1, 2], [3]], [1, 2]], ValueError, r'index\[0\] is a nested list that numpy reads as no array'),
-                ([[1.0, 2.0], [3, 4]], ValueError, r'index\[0\] must have an int dtype; got float64'),
-                ([[True], [False]], ValueError, 'got bool'),
-                ([['a'], [1]], ValueError, 'no array of one shape'),
-                ([[], []], ValueError, 'got float64')]
-        for members, error, words in rows:
-            with self.subTest(members=repr(members)):
-                with self.assertRaisesRegex(error, words):
-                    match_types('f', index=(members, self.INDEX))
-        with self.assertRaisesRegex(TypeError, r'x must be one array; got a list'):     # without int: no
-            match_types('f', x=([1, 2], 'shape=(a,)'))
-
-    def test_a_traced_leaf_is_read_by_its_shape(self):
-        try:
-            import jax
-            import jax.numpy as jnp
-        except ImportError:
-            self.skipTest('jax')
-        seen = []
-        jax.jit(lambda a: (seen.append(match_types('f', index=([[a, a], [a, a]], self.INDEX))['W']), a)[1])(
-            jnp.int32(1))
-        self.assertEqual(seen, [(2,)])
 
 
 class TestFirst(unittest.TestCase):

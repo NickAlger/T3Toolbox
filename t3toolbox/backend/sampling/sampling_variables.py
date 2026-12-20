@@ -369,9 +369,8 @@ array there is refused with a ``TypeError`` naming the fix: for vectors
 ``tuple(index)``, since one array is not numpy's multi-index and its first axis is not read as the mode by guess. An
 index is parsed like every argument (``_ARGUMENT_TYPES``): one member per mode (the empty index included), each of
 an integer dtype that is not bool, all of one shape ``W`` exactly (members of two shapes would broadcast silently in
-the gathers), a ``ValueError`` otherwise. Its members are then read as arrays, once
-(``packing._index_member``), and stay a tuple through the run: the site rows read ``index[i]``, and nothing stacks
-them.
+the gathers), a ``ValueError`` otherwise. It stays a tuple through the run: the site rows read ``index[i]``, and
+nothing stacks them.
 
 **The uniform layout takes the packed form only.** A uniform frame is ``(D, U, L, R, shape, masks)``, today's
 uniform frame ``.data``, and a uniform point ``(B, G, shape, masks)``, ``UniformTuckerTensorTrain.data`` (the layout
@@ -1756,7 +1755,7 @@ def _families(
         up, right = down, left
     require_concrete_masks(down, up, left, right)
     width = np.shape(left)[-1]                                  # the point's cores G, read in L's padded width
-    fit = lambda mask: np.pad(np.asarray(mask, dtype=bool), [(0, 0)] * (np.ndim(mask) - 1)
+    fit = lambda mask: np.pad(mask, [(0, 0)] * (np.ndim(mask) - 1)
                               + [(0, max(width - np.shape(mask)[-1], 0))])[..., :width]
     G = np.concatenate([fit(left[:-1]), fit(right[-1:])], axis=0)
     return dict(down=down, up=up, left=left, right=right, G=G,
@@ -1778,7 +1777,7 @@ def _masked(
     n_stack = np.ndim(x) - 1 - n_core
     total = None
     for j, (family, part) in enumerate(spec):
-        mask = np.asarray(masks[family], dtype=bool)     # host bool, for the AND (a 0/1 float mask runs, as before)
+        mask = masks[family]                             # host bool
         mask = mask[:-1] if part == 'lo' else (mask[1:] if part == 'hi' else mask)
         stack = mask.shape[1:-1]
         mask = mask.reshape(mask.shape[:1] + (1,) * (n_stack - len(stack)) + stack + (1,) * j + mask.shape[-1:]
@@ -2001,7 +2000,7 @@ def computed_names(
         ],                                                                                      # its form is read
         sample: Union[
             Sequence[NDArray],                        # probe, apply: the input jets, one array per mode
-            Sequence[Union[NDArray, int, Sequence]],  # entries: the index, numpy's multi-index
+            Sequence[Union[NDArray, int]],            # entries: the index, numpy's multi-index
             NDArray,                                  # on a uniform frame: either, as one array
         ],                                            # not read (None allowed)
         want: Sequence[str],  # variable names
@@ -2307,8 +2306,7 @@ def _annotated_types(
 #     its row is in the frame's letters: nD and rL (there nU = nD and rR = rG = rL).
 #   ('sample', what): the input jets of the probe and apply kinds, or the index of the entries kind.
 # "ragged or uniform": one form in one call, the frame's, so that every argument is in the layout of the frame (a
-# tuple or a list of d arrays, or one array with the mode axis first). A uniform frame's masks are read for their
-# shapes only (their dtype is not: float 0/1 masks act as the boolean ones).
+# tuple or a list of d arrays, or one array with the mode axis first).
 _ARGUMENT_TYPES = {
     ('frame', 'ragged',  'manifold'): 'ragged or uniform, (D, U, L, R), each len=d, elm_shapes C+(nD[i], N[i]), '
                                       'C+(rL[i], nU[i], rR[i+1]), C+(rL[i], nD[i], rL[i+1]), C+(rR[i], nD[i], rR[i+1])',
@@ -2320,16 +2318,16 @@ _ARGUMENT_TYPES = {
         L='ragged or uniform, len=d, elm_shape=C+(rL[i], nD[i], rL[i+1])',
         R='ragged or uniform, len=d, elm_shape=C+(rR[i], nD[i], rR[i+1])',
         shape='value=(N[0],...,N[d-1])',
-        masks=tuple_pattern(down='uniform, len=d, elm_shape=C+(nD[i],)',
-                            up='uniform, len=d, elm_shape=C+(nU[i],)',
-                            left='uniform, len=d+1, elm_shape=C+(rL[i],)',
-                            right='uniform, len=d+1, elm_shape=C+(rR[i],)')),
+        masks=tuple_pattern(down='HOST bool, uniform, len=d, elm_shape=C+(nD[i],)',
+                            up='HOST bool, uniform, len=d, elm_shape=C+(nU[i],)',
+                            left='HOST bool, uniform, len=d+1, elm_shape=C+(rL[i],)',
+                            right='HOST bool, uniform, len=d+1, elm_shape=C+(rR[i],)')),
     ('frame', 'uniform', 'corewise'): tuple_pattern(
         B='ragged or uniform, len=d, elm_shape=C+(nD[i], N[i])',
         G='ragged or uniform, len=d, elm_shape=C+(rL[i], nD[i], rL[i+1])',
         shape='value=(N[0],...,N[d-1])',
-        masks=tuple_pattern(tucker='uniform, len=d, elm_shape=C+(nD[i],)',
-                            tt='uniform, len=d+1, elm_shape=C+(rL[i],)')),
+        masks=tuple_pattern(tucker='HOST bool, uniform, len=d, elm_shape=C+(nD[i],)',
+                            tt='HOST bool, uniform, len=d+1, elm_shape=C+(rL[i],)')),
     ('sample', 'jets'):  'ragged or uniform, len=d, elm_shape=F_in[i]+W+(N[i],)',
     ('sample', 'index'): 'int, ragged or uniform, len=d, elm_shape=W',
 }
@@ -2346,7 +2344,7 @@ def sampling_variables(
         ],  # X; type: _ARGUMENT_TYPES; a point (B, G) stands for the frame (B, G, G, G)
         sample: Union[
             Sequence[NDArray],                        # probe, apply: the input jets, one array per mode
-            Sequence[Union[NDArray, int, Sequence]],  # entries: the index, numpy's multi-index
+            Sequence[Union[NDArray, int]],            # entries: the index, numpy's multi-index
             NDArray,                                  # on a uniform frame: either, as one array
         ],                                            # P⊗V_i or index^d; type: _ARGUMENT_TYPES
         want: Sequence[str],  # variable names; the return is aligned with them
@@ -2589,7 +2587,7 @@ def sampling_variables(
     jets): ``apply`` at the unit vectors.
 
     >>> from t3toolbox.backend.sampling.jets import index_to_one_hot
-    >>> index = ([0, 3, 3], [1, 1, 4], [5, 0, 2])                         # d members, each of shape W = (3,)
+    >>> index = tuple(np.array([[0, 3, 3], [1, 1, 4], [5, 0, 2]]))        # d members, each of shape W = (3,)
     >>> z, xi = sv.sampling_variables('entries', frame, index, ('z', 'xi'), centers=(Vc, Hc))
     >>> print(z.shape, [x.shape for x in xi])                             # the leaves are columns of D
     (3,) [(3, 2), (3, 3), (3, 2)]
@@ -2630,9 +2628,8 @@ def sampling_variables(
             core_directions = (core_directions[0], _in_the_left_width(core_directions[1], frame, 'G_dot'))
         if kind == 'entries':                           # its range, by the real mode sizes
             sample = _uniform_index(sample, frame[-2])
-    elif kind == 'entries':                             # the members as arrays: read once, kept as a tuple
-        sample = tuple(packing._index_member(member, 'sampling_variables: sample[%d]' % i)
-                       for i, member in enumerate(sample))
+    elif kind == 'entries':                             # kept as a tuple
+        sample = tuple(sample)
     if call == '_corewise':                             # a point: its TT cores are G, and L for the shared rows
         stores['G'] = stores['L']
     elif 'G' in read:                                   # the point's TT cores, from the frame and the centers

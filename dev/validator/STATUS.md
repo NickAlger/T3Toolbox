@@ -60,14 +60,23 @@ pages; 14 examples; the full docs build), all 21 how-do-I pages pass their guard
 predicates `fv_weights_consistent` and `t3_weights_consistent` (they return `False` for a misfit by design), two a matrix given as a nested
 list to `truncated_svd` and `down_svd_pair` (accepted on purpose; the language reads nested lists only under `int`).
 
-**After the report (2026-12-20): a removal is under way.** The maintainer asked whether the last stages kept behaviour that does not
-matter; the audit (`AUDIT_kept_looseness_2026-12-20.html`) says yes, and he ruled (`workshop_2026-12-14/OUTCOMES.md`, last section): arrays
-are given as arrays (no nested lists); a Python number may stand for an array with no axes (firm); the notes on refusals stay and tests stop
-pinning their wording (a lean); the rule of check-in 2 ("never refused on a default") stands until he has talked concrete examples through.
-One implementer (Opus) is on `REMOVAL_BRIEF.md` (items A to G). When it reports: read the diff, the whole gate in test mode,
-`check-findings` (4 keys expected, the two predicates), commit, push. Still waiting on him: the `CLAUDE.md` line (question 1 of the report).
-Then `dev/validator/` to `dev/archive/`, and the fitting mini-arc with its plan; after that, his session on the annotations
-(`dev/HANDOFF.md`).
+**After the report (2026-12-20): what the arc kept that did not matter is removed** (`AUDIT_kept_looseness_2026-12-20.html`,
+`REMOVAL_BRIEF.md`; the maintainer's words in `workshop_2026-12-14/OUTCOMES.md`, last section). Arrays are given as arrays: the parser no
+longer reads nested lists, an entries index member is an integer array or a Python integer, ten `linalg` functions parse first; masks at the
+engine's entry are boolean; two annotations state the mathematics; the rule for a class without stated field types is gone; tests of
+refusals assert the exception's type and the argument named, not a sentence. The library is 137 lines shorter and the tests 614. Test mode's
+list is 4 keys (the two predicates). The whole gate passed on it.
+
+**Under way: the padded start** (`dev/PADDED_START_BRIEF.md`; the maintainer's design at the top of
+`dev/OPEN_QUESTION_extension_surface.md`), one implementer on Opus at medium effort: the alignment loop without a stack, frontend twins of
+the algebra functions, `padded_start` from the old point and the target ranks, and `padded_from`, `'cone'` and their twelve options out of
+`newton_cg`. When it reports: the whole gate, commit, push.
+
+**In conversation with the maintainer (2026-12-20):** a walk through concrete cases for the rule on inputs outside the stated type (question
+3 of the audit). He asked that his earlier rulings not be used as constraints in that discussion. Case 1 (`aligned_padded_frame`) led to
+the padded start; case 2 (`batch.take([0, 3])`): the representation is part of the type, with a short list of equivalences to be named one
+by one; case 3 (containers: a list for a tuple of parts, ranks as a list or range, sharing labels as a string) is next. Still waiting on
+him: the `CLAUDE.md` line (question 1 of the arc's report).
 
 **The arc's report for the maintainer: `REPORT_matcher_arc_2026-12-19.html`.** Waiting on him: one line of `CLAUDE.md` ("Files not yet
 converted say the same in a trailing `#` comment": delete it, question 1 of the report). When he has read it: this folder goes to

@@ -365,65 +365,16 @@ def unpack_vectors(
     return tuple(packed[i, ..., :n] for i, n in enumerate(s['N']))
 
 
-def _index_member(
-        member:  Union[NDArray, numbers.Integral, Sequence],  # one mode's member of an index: an array, an
-                                                              #   integer or a (nested) list of integers
-        where:   str,                                         # 'pack_index: index[1]', for the message
-) -> NDArray:                                                 # the member as one array: itself if an array,
-                                                                      #   else read by the array module of its leaves
-    '''One member of a ragged index as one array: the member itself if it is an array (numpy or jax, a tracer
-    included); otherwise an integer or a (nested) list read by the array module of its leaves (jax when a leaf is a
-    jax array, a list of traced scalars under ``jax.jit`` included; numpy otherwise). A ``ValueError`` naming
-    ``where`` if it cannot be read as one array.'''
-    if is_ndarray(member):
-        return member
-    xnp, _, _ = get_backend(False, tree_contains_jax(member))        # jax when a leaf is: a list of traced scalars
-    try:
-        return xnp.asarray(member)
-    except (TypeError, ValueError):                         # numpy 2: a nested list of uneven lengths
-        raise ValueError('%s is neither an integer array nor an integer or a (nested) list of integers of one shape: '
-                         'numpy cannot read it as one array' % where) from None
-
-
-def _require_index_members(
-        index: Annotated[
-            Sequence[Union[NDArray, numbers.Integral, Sequence]], Spec(space='index^d', len='d')
-        ],  # each member an array, an integer or a nested list of integers
-        name: str,  # the caller's prefix, 'sampling_variables: '
-) -> Annotated[Tuple[NDArray, ...], Spec(tags='int', len='d', elm_shape='W')]:  # the members as arrays; not bool
-    '''The one reader of the members of a ragged index, for every function that takes one: at least one member,
-    each of an integer dtype that is not bool (a ``True`` would be read by numpy as a mask), all of one shape ``W``
-    exactly (numpy's fancy indexing would broadcast members of two shapes); a ``ValueError`` otherwise. A member's
-    dtype is numpy's reading of it: a list mixing bools and integers, ``[True, 0]``, reads as integers, its bools as 1
-    and 0, as numpy's own indexing reads it. Returns the members as arrays (:py:func:`_index_member`), so that a caller
-    converts nothing before or after it. Reads shapes and dtypes only, so it runs under ``jax.jit``. The caller has
-    checked the container and, where it knows ``d``, the count.'''
-    if len(index) == 0:
-        raise ValueError('%sthe index has no member: one integer array per mode, d >= 1' % name)
-    members = tuple(_index_member(member, '%sindex[%d]' % (name, i)) for i, member in enumerate(index))
-    for i, member in enumerate(members):
-        dtype = np.dtype(member.dtype)
-        if not np.issubdtype(dtype, np.integer):
-            raise ValueError('%sindex[%d] must be an integer array; got dtype %s' % (name, i, dtype))
-    shapes = [tuple(int(n) for n in np.shape(member)) for member in members]
-    for i, shape in enumerate(shapes):
-        if shape != shapes[0]:
-            raise ValueError('%sindex[%d] has shape %s, where index[0] has %s: the d arrays of an index have one shape '
-                             'W, exactly (they are not broadcast)' % (name, i, shape, shapes[0]))
-    return members
-
-
 def pack_index(
         index: Annotated[
-            Sequence[Union[NDArray, int, Sequence]], Spec(space='index^d', tags='int', len='d', elm_shape='W')
-        ],  # a member an integer array, an integer or a nested list of integers
+            Sequence[Union[NDArray, int]], Spec(space='index^d', tags='int', len='d', elm_shape='W')
+        ],
 ) -> Annotated[NDArray, Spec(space='index^d', tags='int', len='d', elm_shape='W')]:
     """Pack an entries index: its ``d`` integer arrays stacked on a new first axis, ``(d,) + W``. The ragged index is
     numpy's own multi-index, the form :py:func:`numpy.nonzero` returns and ``dense[tuple(index)]`` reads; a member may
-    be an array, a Python integer or a (nested) list of integers. An index has no edge: nothing is padded.
+    be a Python integer for one entry. An index has no edge: nothing is padded.
 
-    A new array, numpy, or jax if any member is or holds a jax array (a list of traced scalars under ``jax.jit``
-    included). Raises a ``TypeError`` for anything but a tuple or a list (an array is packed already), a ``ValueError``
+    A new array, numpy, or jax if any member is a jax array. Raises a ``TypeError`` for anything but a tuple or a list (an array is packed already), a ``ValueError``
     for no mode, a member that is not of an integer dtype, or members of different shapes (one ``W``, exactly: they are
     not broadcast). The values are not read (an index out of range is not caught here).
 
@@ -441,9 +392,8 @@ def pack_index(
     s = match_types(pack_index, locals(), notes=_index_notes(index))
     if s['d'] == 0:
         raise ValueError('pack_index: index has no mode (an empty %s)' % type(index).__name__)
-    members = tuple(_index_member(member, 'pack_index: index[%d]' % i) for i, member in enumerate(index))
-    xnp, _, _ = get_backend(False, tree_contains_jax(members))
-    return xnp.stack(members)
+    xnp, _, _ = get_backend(False, tree_contains_jax(index))
+    return xnp.stack(index)
 
 
 def unpack_index(
@@ -511,8 +461,7 @@ def _one_pattern_of_ones(
 _JETS = ('The first len(order) axes of each array are its jet axes, then W, then the mode: all modes share one W (is '
          'the jet shape right?).')
 _CHECK_SAMPLE = 'The data are checked against a good sample: check it first, with check_vectors. ' + _JETS
-_INDEX_RULE = ("An index is numpy's multi-index: d integer arrays (or nested lists of integers) of one shape W, "
-               'exactly (they are not broadcast).')
+_INDEX_RULE = "An index is numpy's multi-index: d integer arrays of one shape W, exactly (they are not broadcast)."
 _CHECK_INDEX = 'The data are checked against a good index: check it first, with check_index. ' + _INDEX_RULE
 
 
@@ -676,13 +625,13 @@ def check_vectors(
 
 def check_index(
         index: Annotated[
-            Sequence[Union[NDArray, int, Sequence]], Spec(space='index^d', tags='int', len='d', elm_shape='W')
-        ],  # a member an integer array, an integer or a nested list of integers
+            Sequence[Union[NDArray, int]], Spec(space='index^d', tags='int', len='d', elm_shape='W')
+        ],
         shape: Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
 ) -> None:
     """Check the sample of entries, the index, in its ragged form: a tuple or a list of ``d = len(shape)`` integer
-    arrays (numpy's multi-index), all of one shape ``W`` exactly (they are not broadcast). A member may be an array, a
-    Python integer or a (nested) list of integers. Raise if wrong; return nothing.
+    arrays (numpy's multi-index), all of one shape ``W`` exactly (they are not broadcast). A member may be a Python
+    integer for one entry. Raise if wrong; return nothing.
 
     Raises a ``TypeError`` for anything but a tuple or a list (a single array, ``(d,) + W``: pass ``tuple(index)``) or a
     ``shape`` that is not a sequence of integers; a ``ValueError`` for a ``shape`` with no mode, the wrong number of
@@ -821,8 +770,8 @@ def check_entries_data(
         y: Annotated[Union[NDArray, float], Spec(name='y', space='Y*', shape='W+~C')],  # a number is a 0-d array
 
         index: Annotated[
-            Sequence[Union[NDArray, int, Sequence]], Spec(space='index^d', tags='int', len='d', elm_shape='W')
-        ],  # a member an integer array, an integer or a nested list of integers
+            Sequence[Union[NDArray, int]], Spec(space='index^d', tags='int', len='d', elm_shape='W')
+        ],
         stack_shape: Annotated[Sequence[int], Spec(value='C')] = (),  # the model's stack of base points
 ) -> None:
     """Check entries data ``y`` against an index, in its ragged form, and the model's stack: one array of the shape of
@@ -921,8 +870,8 @@ def check_apply_full_weight(
 def check_entries_full_weight(
         full_weight: Annotated[Union[NDArray, float], Spec(shape='~W+~C')],  # a number is a 0-d array
         index: Annotated[
-            Sequence[Union[NDArray, int, Sequence]], Spec(space='index^d', tags='int', len='d', elm_shape='W')
-        ],  # a member an integer array, an integer or a nested list of integers
+            Sequence[Union[NDArray, int]], Spec(space='index^d', tags='int', len='d', elm_shape='W')
+        ],
         stack_shape: Annotated[Sequence[int], Spec(value='C')] = (),  # the model's stack of base points
 ) -> None:
     """Check an entries full weight against an index, in its ragged form, and the model's stack: one array of the

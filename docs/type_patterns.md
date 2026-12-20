@@ -66,7 +66,7 @@ says the form (section 5) and the alternatives `None` and quoted strings, and a 
 
 | Body | Matches | Example |
 |---|---|---|
-| `shape=` expr (the keyword may be left out) | one array; a Python number is an array of shape `()`; with the tag `int`, also a nested list or tuple of integers, read as numpy reads it (from its lengths and its leaves' dtypes; ragged is refused) | `shape=K+C+(a, b)` |
+| `shape=` expr (the keyword may be left out) | one array; a Python number is an array of shape `()` | `shape=K+C+(a, b)` |
 | `len=` L `, elm_shape=` expr | a tuple or a list of arrays; `i` is the position | `len=d, elm_shape=C+(r[i], n[i], r[i+1])` |
 | `(` names `)`, `each len=` L (or `lens` L, L), `elm_shapes` expr, expr | a tuple of named parts, each a sequence of arrays | `(V, H), each len=d, elm_shapes K+C+(nU[i], N[i]), K+C+(rL[i], nD[i], rR[i+1])` |
 | `value=` expr | a sequence of integers (a tuple, a list, a `range`, a numpy or concrete jax integer array; not booleans, and not a traced value), read as a shape would be | `value=(N[0],...,N[d-1])`, `value=C` |
@@ -349,8 +349,6 @@ value:
   path, `Spec(name='frame.left_tt_cores', ...)`;
 - in a `Union` of several such classes, `Union[TuckerTensorTrain, UniformTuckerTensorTrain]`, the class of the value
   says which is meant, and the value is matched against that one's pattern;
-- in a `Union` beside such a class, a dataclass whose fields state no types is passed over: an object of it is not
-  matched;
 - in the annotation of a return the same holds: the class's name alone has the class's letters, so the same sizes
   as `self`; a result whose sizes are its own (a sum's ranks, an SVD's) has them written out.
 

@@ -54,8 +54,8 @@ def _flat_gather(
     '''Flatten ``arr``'s ``n_w`` W-axes (from ``w_start``) into one and gather ``idx`` along it.'''
     use_jax = is_jax_ndarray(arr)
     xnp, _, _ = get_backend(False, use_jax)
-    sh = arr.shape
-    return xnp.take(arr.reshape(sh[:w_start] + (-1,) + sh[w_start + n_w:]), idx, axis=w_start)
+    sh = np.shape(arr)
+    return xnp.take(xnp.reshape(arr, sh[:w_start] + (-1,) + sh[w_start + n_w:]), idx, axis=w_start)
 
 
 #####################################################################
@@ -147,7 +147,7 @@ class LeastSquaresBatch:
     # The patterns of the members are their kind's (the class doc; sampling_types names them): no one pattern per field.
     kind:             str                                                        # 'probe' | 'apply' | 'entries'; static
     order:            Tuple[int, ...]                                            # the jet shape, Python ints; static
-    sample:           Union[Sequence[Union[NDArray, int, Sequence]], NDArray]    # the input jets, or the index
+    sample:           Union[Sequence[Union[NDArray, int]], NDArray]              # the input jets, or the index
     y:                Optional[Union[Sequence[NDArray], NDArray, float]] = None  # Y*, of the type of z
 
     block_weight:     Optional[Union[NDArray, float]] = None                     # one number per block; None = ones
@@ -159,7 +159,7 @@ class LeastSquaresBatch:
             self,
             kind:             str,              # 'probe' | 'apply' | 'entries'
             order:            Tuple[int, ...],  # nonnegative ints; entries: ()
-            sample:           Union[Sequence[Union[NDArray, int, Sequence]], NDArray],
+            sample:           Union[Sequence[Union[NDArray, int]], NDArray],
             y:                Optional[Union[Sequence[NDArray], NDArray, float]] = None,
             *,
             block_weight:     Optional[Union[NDArray, float]] = None,
@@ -308,10 +308,10 @@ class LeastSquaresBatch:
         '''A draw: the samples at ``indices`` (flat over ``W``, which becomes one axis of ``b = len(indices)``), with
         ``minibatch_scale = n / b`` (times this batch's own scale) and ``drawn_indices = indices``, relative to this
         batch. The scale makes the drawn ``f`` (and every scaled output) an unbiased estimate of the full one under a
-        uniform draw of ``b`` of the ``n`` samples. Traceable, ``b`` static. A ragged entries index is read by the index
-        reader (each member one array, of the array module of its leaves), drawn member by member and returned as a
-        tuple (numpy's multi-index; a ragged sample of input jets keeps its container). For a plain subset with no
-        scale, such as a fixed validation slice, drop it: ``dataclasses.replace(sub, minibatch_scale=None)``.
+        uniform draw of ``b`` of the ``n`` samples. Traceable, ``b`` static. A ragged entries index is drawn member by
+        member and returned as a tuple (numpy's multi-index; a ragged sample of input jets keeps its container). For a
+        plain subset with no scale, such as a fixed validation slice, drop it:
+        ``dataclasses.replace(sub, minibatch_scale=None)``.
 
         ``y`` is exactly ``z``'s shape on ``W``, and is gathered at ``indices``. The full weight is drawn like ``y``, or
         kept as it is when every one of its ``W`` axes is 1 (the same for every sample: one axis of 1 in their place,
@@ -351,8 +351,7 @@ class LeastSquaresBatch:
         W, start = self._sample_stack()
         n, n_w, m = math.prod(W), len(W), len(self.order)
         if self.kind == 'entries' and isinstance(self.sample, (tuple, list)):     # a tuple: numpy's index
-            sample = tuple(_flat_gather(member, start, n_w, indices)
-                           for member in packing._require_index_members(self.sample, 'LeastSquaresBatch: '))
+            sample = tuple(_flat_gather(member, start, n_w, indices) for member in self.sample)
         elif isinstance(self.sample, (tuple, list)):
             sample = [_flat_gather(w, start, n_w, indices) for w in self.sample]
         else:

@@ -533,12 +533,6 @@ class TestCallsOnAnnotations(unittest.TestCase):
            'no pattern' % side: "the masks of the sweep's steps, made by "
            'ut3_orthogonalization._tt_left_sweep_pad_masks; their widths have no letters in the signature'
            for side in ('left', 'right')},
-        **{'t3toolbox.backend.base.linalg:%s: the call is not the first statement' % function:
-            'a nested list is an array, as numpy reads it: the arrays are converted before the call, which refuses a '
-            'list where an array is due'
-           for function in ('truncated_svd', 'left_svd_pair', 'up_svd_pair', 'down_svd_pair', 'pad_safe_svd',
-                            'filtered_reciprocal', 'damped_pseudo_inverse', 'pinned_completion',
-                            'pinned_leading_columns', 'pad_safe_pinned_completion')},
         **{'t3toolbox.backend.base.linalg:%s: may be an array, and has no pattern' % argument:
             'unparsed, with the reason in TestCallAgainstComment.UNPARSED'
            for argument in ('filtered_reciprocal rcond', 'damped_pseudo_inverse rcond', 'pad_safe_svd row_mask',

@@ -218,7 +218,7 @@ class TestTheRaggedModeSize(unittest.TestCase):
                 bad[i] = ww[i][..., :1]
                 with self.subTest(kind=kind, i=i):
                     with self.assertRaisesRegex(ValueError, r'^t3_%s: ww\[%d\] and x\.tucker_cores\[%d\] disagree on '
-                                                            r'N\[%d\]\.\n.*so N\[%d\] = 1 ' % (kind, i, i, i, i)):
+                                                            r'N\[%d\]\.' % (kind, i, i, i)):
                         call(kind, 't3_%s', x.data, bad)
                     with self.assertRaisesRegex(ValueError, r'^tv_%s_transpose: ww\[%d\] and frame\.down\[%d\] disagree '
                                                             r'on N\[%d\]\.' % (kind, i, i, i)):

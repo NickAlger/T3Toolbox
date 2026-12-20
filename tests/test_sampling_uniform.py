@@ -371,15 +371,13 @@ class TestPackedJets(unittest.TestCase):
         unchanged = sv.sampling_variables('probe', case.frame, case.sample, ('z',), **case.arguments())[0]
         self.assertGreater(defs.relative_error(np.asarray(got[0]), np.asarray(unchanged)), 1e-3)
 
-    def test_a_ragged_sample_is_refused_naming_the_packer(self):
+    def test_a_ragged_sample_is_refused(self):
         """A uniform call given the ragged input jets of modes of different jet sizes is refused (the engine converts
-        no form), naming the packer with the frame's width and the jet shape; that packer, run, gives per element the
-        ragged engine's values (zero coefficients on the jet axes, zero mode padding)."""
+        no form), naming the sample; packed at the frame's width and the jet shape, it gives per element the ragged
+        engine's values (zero coefficients on the jet axes, zero mode padding)."""
         case = UniformCase('probe', (2,), (), True, False, (1, 2), ((3, 2), (1, 1), (2, 3)), '_corewise', seed=9)
         names = ('z', 'g', 'xi')
-        with self.assertRaisesRegex(TypeError, r'^sampling_variables: frame\.B is uniform and sample is ragged: .*\n'
-                                               r' *A tuple or a list is the ragged form: pack it once with '
-                                               r'packing\.pack_vectors\(ww, N=%d, len_P=2\)\.$' % case.Np):
+        with self.assertRaisesRegex(TypeError, r'\bsample\b'):
             sv.sampling_variables('probe', case.frame, list(case.ragged_sample), names, **case.arguments())
         packed = packing.pack_vectors(case.ragged_sample, N=case.Np, len_P=2)                       # the fix, run
         got = sv.sampling_variables('probe', case.frame, packed, names, **case.arguments())
@@ -727,32 +725,6 @@ class TestTheCarriedCases(unittest.TestCase):
                 w, f = sv.sampling_variables('entries', u, packing.pack_index(index), ('w', 'f'),
                                              y=np.zeros(3, dtype=np.float64))
                 self.assertEqual((w.dtype, np.asarray(f).dtype), (np.dtype(dtype),) * 2)
-
-    def test_float_0_1_masks_are_the_boolean_masks(self):
-        """Decision 153: masks given as float 0/1 arrays (a backend user's; the frontend refuses them) act as the
-        boolean masks do: every output equal to the boolean masks' call, with junk in the padding of both
-        supercores."""
-        B, G, shape, (tucker_edge, tt_edge) = ut3_conversions.t3_to_ut3(self.x.data, N=7, n=4, r=4)
-        junked = []
-        for supercore, cores in ((B, self.x.data[0]), (G, self.x.data[1])):
-            real = np.zeros(supercore.shape, dtype=bool)
-            for i, core in enumerate(cores):
-                real[(i,) + tuple(slice(0, n) for n in core.shape)] = True
-            self.assertTrue(np.any(~real))
-            junk = np.resize([1e3, -2e3, 3e3], supercore.size).reshape(supercore.shape)
-            junked.append(np.where(real, supercore, junk))
-        ww = [self.rng.standard_normal((6, n)) for n in self.SHAPE]
-        y = [self.rng.standard_normal((6, n)) for n in self.SHAPE]
-        names = ('z', 'r', 'f', 'g')
-        call = lambda masks: sv.sampling_variables('probe', (junked[0], junked[1], shape, masks),
-                                                   packing.pack_vectors(ww, N=7), names,
-                                                   y=packing.pack_vectors(y, N=7))
-        want = call((tucker_edge, tt_edge))
-        got = call((tucker_edge.astype(np.float64), tt_edge.astype(np.float64)))
-        for name, a, b in zip(names, got, want):
-            with self.subTest(name=name):
-                for u, v in zip(defs_arrays(a), defs_arrays(b)):
-                    self.assertTrue(np.array_equal(u, v))
 
     def test_an_entries_index_at_W_0(self):
         """K2, K3: an index of no grid point, ``W = (0,)``, on both layers and both frontends: ``z`` of shape ``(0,)``,

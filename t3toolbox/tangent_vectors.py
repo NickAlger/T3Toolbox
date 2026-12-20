@@ -748,9 +748,9 @@ class T3Frame(common.ExplicitEquality):
     def entries_transpose(
             self,
             index: Annotated[
-                Sequence[Union[NDArray, numbers.Integral, Sequence]],
+                Sequence[Union[NDArray, numbers.Integral]],
                 Spec(space='index^d', tags='int', len='d', elm_shape='W')
-            ],  # a member is an array, an integer or a (nested) list of integers
+            ],
             c: Annotated[NDArray, Spec(space='Y', shape='W+K+C+[(rL[0],)]+[(rR[d],)]')],
 
             sum_over_samples: bool = True,  # False: keep the sample stack W
@@ -1887,9 +1887,9 @@ class T3Tangent(_CoordinatesAtFrame):
     def entries(
             self,
             index: Annotated[
-                Sequence[Union[NDArray, numbers.Integral, Sequence]],
+                Sequence[Union[NDArray, numbers.Integral]],
                 Spec(space='index^d', tags='int', len='d', elm_shape='W')
-            ],  # one W exactly (not broadcast); a member is an array, an integer or a (nested) list of integers
+            ],  # one W exactly (not broadcast)
 
             left_boundary: Union[
                 None, Literal['ones'], Annotated[NDArray, Spec(shape='(rL[0],) | C+(rL[0],) | W+C+(rL[0],)')]

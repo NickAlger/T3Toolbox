@@ -592,11 +592,11 @@ class ManifoldGeometryOps(ValueHashedFields):
                 Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
             ],  # the point at the target ranks
             x_old: Optional[Tuple[
-                Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C_old+(n_old[i], N[i])')],
+                Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n_old[i], N[i])')],
                 Annotated[
-                    Sequence[NDArray], Spec(name='tt_cores', len='d', elm_shape='C_old+(r_old[i], n_old[i], r_old[i+1])')
+                    Sequence[NDArray], Spec(name='tt_cores', len='d', elm_shape='C+(r_old[i], n_old[i], r_old[i+1])')
                 ],
-            ]],  # the old point at minimal ranks (rank 0 allowed), its own stack; None = the zero tensor
+            ]],  # the old point at minimal ranks (rank 0 allowed); None = the zero tensor
             project:  Callable,   # project(frame, centers, hint) -> coordinates
             hint:     Any,        # opaque
 
@@ -1012,10 +1012,10 @@ class CorewiseGeometryOps(ValueHashedFields):
                 Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
             ],  # the point (B, G)
             centers: None,  # a corewise frame has none
-            misfit_riemannian_gradient: Optional[Tuple[
+            misfit_riemannian_gradient: Tuple[
                 Annotated[Sequence[NDArray], Spec(name='B_dot', len='d', elm_shape='C+(n[i], N[i])')],
                 Annotated[Sequence[NDArray], Spec(name='G_dot', len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
-            ]],  # unused here: the corewise exact Hessian has no tangential term
+            ],  # unused here: the corewise exact Hessian has no tangential term
             aux:                None,              # this geometry has no companion
             curvature_damping:  Optional[float],   # must be None: there is no lift to damp
     ) -> Tuple[()]:
@@ -1687,23 +1687,23 @@ class UniformManifoldGeometryOps(ValueHashedFields):
                 Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
             ],  # at this geometry's masks
             x_old: Optional[Tuple[
-                Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C_old+(n_old[i], N[i])')],
+                Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n_old[i], N[i])')],
                 Annotated[
-                    NDArray, Spec(name='tt_supercore', len='d', elm_shape='C_old+(r_old[i], n_old[i], r_old[i+1])')
+                    NDArray, Spec(name='tt_supercore', len='d', elm_shape='C+(r_old[i], n_old[i], r_old[i+1])')
                 ],
                 Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
                 Annotated[
                     Tuple[
                         Annotated[
-                            NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d', elm_shape='C_old+(n_old[i],)')
+                            NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d', elm_shape='C+(n_old[i],)')
                         ],
                         Annotated[
-                            NDArray, Spec(name='tt_edge_mask', tags='HOST bool', len='d+1', elm_shape='C_old+(r_old[i],)')
+                            NDArray, Spec(name='tt_edge_mask', tags='HOST bool', len='d+1', elm_shape='C+(r_old[i],)')
                         ],
                     ],
                     Spec(name='masks')
                 ],
-            ]],  # the old point at minimal ranks (rank 0 allowed), its own stack; None = the zero tensor
+            ]],  # the old point at minimal ranks (rank 0 allowed); None = the zero tensor
 
             project:  Callable,   # project(frame_data, centers, hint) -> coordinates (stable under use_jit)
             hint:     Any,        # opaque
@@ -2329,10 +2329,10 @@ class UniformCorewiseGeometryOps(ValueHashedFields):
                 ],
             ],  # the point (B_sc, G_sc, shape, masks)
             centers: None,  # a corewise frame has none
-            misfit_riemannian_gradient: Optional[Tuple[
+            misfit_riemannian_gradient: Tuple[
                 Annotated[NDArray, Spec(name='B_dot', len='d', elm_shape='C+(n[i], N[i])')],
                 Annotated[NDArray, Spec(name='G_dot', len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
-            ]],  # unused here: the corewise exact Hessian has no tangential term
+            ],  # unused here: the corewise exact Hessian has no tangential term
             aux:                None,              # this geometry has no companion
             curvature_damping:  Optional[float],   # must be None: there is no lift to damp
     ) -> Tuple[()]:

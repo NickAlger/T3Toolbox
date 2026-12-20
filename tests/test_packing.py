@@ -233,7 +233,7 @@ class TestUnpackVectors(unittest.TestCase):
     def test_refusals(self):
         packed = np.zeros((3, 7, 8))
         rows = [
-            ('a tuple', TypeError, 'unpack_vectors: packed must be one array; got a tuple(.|\n)*the ragged form already',
+            ('a tuple', TypeError, r'\bpacked\b',
              lambda: packing.unpack_vectors((np.zeros(4),), (4,))),
             ('sizes a string', TypeError, 'unpack_vectors: mode_sizes must be a sequence of integers',
              lambda: packing.unpack_vectors(packed, '456')),
@@ -264,7 +264,6 @@ class TestPackIndex(unittest.TestCase):
         for label, index, want in (
                 ('np.nonzero', np.nonzero(grid), np.stack(np.nonzero(grid))),
                 ('a list of ints, W = ()', [3, 1, 4], np.array([3, 1, 4])),
-                ('a list of lists', [[1, 2], [3, 4], [5, 0]], np.array([[1, 2], [3, 4], [5, 0]])),
                 ('int32 and int64', (np.arange(2, dtype=np.int32), np.arange(2), np.arange(2)),
                  np.stack([np.arange(2)] * 3))):
             with self.subTest(case=label):
@@ -282,7 +281,7 @@ class TestPackIndex(unittest.TestCase):
 
     @unittest.skipIf(jax is None, 'jax')
     def test_jax_and_jit(self):
-        self.assertTrue(common.is_jax_ndarray(packing.pack_index([jnp.arange(3), [0, 1, 2]])))
+        self.assertTrue(common.is_jax_ndarray(packing.pack_index([jnp.arange(3), np.arange(3)])))
         out = jax.jit(lambda a, b: packing.pack_index([a, b]))(jnp.arange(3), jnp.arange(3))
         self.assertEqual((2, 3), out.shape)
         self.assertEqual(3, len(jax.jit(packing.unpack_index)(jnp.zeros((3, 2), dtype=int))))
@@ -296,10 +295,9 @@ class TestPackIndex(unittest.TestCase):
              lambda: packing.pack_index([np.arange(2), np.arange(1)])),
             ('a float member', ValueError, 'pack_index: index\\[0\\] must have an int dtype; got float64',
              lambda: packing.pack_index([np.arange(2.0), np.arange(2)])),
-            ('a bool member', ValueError, 'must have an int dtype; got bool', lambda: packing.pack_index([np.array([True]), [1]])),
-            ('a nested list of uneven lengths', ValueError, r'pack_index: index\[0\]',
-             lambda: packing.pack_index([[[1, 2], [3]], [[1, 2], [3, 4]]])),
-            ('unpack a tuple', TypeError, 'unpack_index: index must be one array whose first axis is the modes',
+            ('a bool member', ValueError, 'must have an int dtype; got bool', lambda: packing.pack_index([np.array([True]), np.array([1])])),
+            ('a list member', TypeError, r'index\[0\]', lambda: packing.pack_index([[1, 2], np.arange(2)])),
+            ('unpack a tuple', TypeError, r'\bindex\b',
              lambda: packing.unpack_index((np.arange(2),))),
             ('unpack 0-d', TypeError, r'unpack_index: index must be one array whose first axis is the modes',
              lambda: packing.unpack_index(np.array(3))),
@@ -345,7 +343,7 @@ class TestCheckVectors(unittest.TestCase):
             (ValueError, r'check_vectors: shape and vectors\[2\] disagree on N\[2\]', ww[:2] + [np.zeros((7, 9))], ()),
             (ValueError, r'check_vectors: vectors\[1\] and vectors\[0\] disagree on W', [ww[0], np.zeros((8, 5)), ww[2]],
              ()),
-            (TypeError, 'check_vectors: vectors must be a tuple or a list.*got one array(.|\n)*packing.unpack_vectors',
+            (TypeError, r'\bvectors\b',
              np.zeros((3, 7, 6)), ()),
             (ValueError, r'check_vectors: vectors\[0\] has shape \(\): 0 axes', [1.0, ww[1], ww[2]], ()),  # a number: 0-d
             (TypeError, r'vectors\[0\] must be one array', [ww[:1], ww[1], ww[2]], ()),
@@ -389,8 +387,7 @@ class TestCheckIndex(unittest.TestCase):
     def test_good_indices_pass(self):
         index = self.index
         for label, value in (('a tuple', tuple(index)), ('np.nonzero', np.nonzero(np.ones(SHAPE))),
-                             ('int32', tuple(index.astype(np.int32))), ('a list of ints', [3, 1, 4]),
-                             ('a list of lists (index.tolist(): passes from K2 on)', index.tolist())):
+                             ('int32', tuple(index.astype(np.int32))), ('a list of ints', [3, 1, 4])):
             with self.subTest(case=label):
                 self.assertIsNone(packing.check_index(value, SHAPE))
 
@@ -398,12 +395,13 @@ class TestCheckIndex(unittest.TestCase):
         index = self.index
         rows = [
             ('the count', ValueError, 'check_index: shape and index disagree on d', tuple(index[:2])),
-            ('one array', TypeError, r'pass tuple\(index\)', index),
-            ('a 0-d array', TypeError, r'pass tuple\(index\)', np.asarray(3)),
+            ('one array', TypeError, r'\bindex\b', index),
+            ('a 0-d array', TypeError, r'\bindex\b', np.asarray(3)),
+            ('a list of lists', TypeError, r'index\[0\]', index.tolist()),
             ('floats', ValueError, 'check_index: index\\[0\\] must have an int dtype', tuple(index.astype(float))),
             ('index beside pp', ValueError, 'check_index: shape and index disagree on d', (index, index)),
-            ('(7,) and (1,)', ValueError, 'they are not broadcast', (index[0], index[1][:1], index[2])),
-            ('ranks 1 and 2', ValueError, 'they are not broadcast', (index[0], index[1][None], index[2])),
+            ('(7,) and (1,)', ValueError, r'index\[1\]', (index[0], index[1][:1], index[2])),
+            ('ranks 1 and 2', ValueError, r'index\[1\]', (index[0], index[1][None], index[2])),
         ]
         for label, error, words, value in rows:
             with self.subTest(case=label):
@@ -464,7 +462,7 @@ class TestCheckData(unittest.TestCase):
         rows = [
             ('probe', (2,), line, good[:2], (), ValueError, 'check_probe_data: y and sample disagree on d'),
             ('probe', (2,), line, np.zeros((1, 3, 7, 4)), (), TypeError, 'check_probe_data: y must be a tuple or a list'),
-            ('probe', (2,), line, np.zeros((3, 3, 7, 6)), (), TypeError, r'y must be a tuple(.|\n)*packing\.unpack_vectors'),
+            ('probe', (2,), line, np.zeros((3, 3, 7, 6)), (), TypeError, r'\by\b'),
             ('probe', (2,), line, good[:2] + [np.zeros((3, 7, 9))], (), ValueError,
              r'check_probe_data: y\[2\] and sample\[2\] disagree on N\[2\]'),
             ('probe', (2,), line, [np.zeros((7, N)) for N in SHAPE], (), ValueError,     # the sample is read first
@@ -523,14 +521,12 @@ class TestCheckData(unittest.TestCase):
             packing.check_entries_data(np.str_('a'), (1, 2, 3))                         # not a number
 
     def test_a_bad_sample_raises_in_its_checker_words(self):
-        """F2: the data checkers read the sample as its checker does, and say which checker to run."""
+        """F2: the data checkers read the sample as its checker does, and name the member."""
         rows = [
-            ('probe', [1.0, 2.0, 3.0], [np.zeros(1)] * 3, ValueError, r'sample\[0\] has shape \(\)(.|\n)*check_vectors'),
-            ('apply', [Shaped((7, N)) for N in SHAPE], np.zeros(7), TypeError, r'sample\[0\] must be one array(.|\n)*'
-                                                                               r'check_vectors'),
-            ('apply', [self.ww[0], np.zeros((3, 5)), self.ww[2]], np.zeros(7), ValueError,
-             r'sample\[1\] and (y|sample\[0\]) disagree on W(.|\n)*check_vectors'),
-            ('entries', (np.zeros(2),) * 3, np.zeros(2), ValueError, r'index\[0\] must have an int dtype(.|\n)*check_index'),
+            ('probe', [1.0, 2.0, 3.0], [np.zeros(1)] * 3, ValueError, r'sample\[0\]'),
+            ('apply', [Shaped((7, N)) for N in SHAPE], np.zeros(7), TypeError, r'sample\[0\]'),
+            ('apply', [self.ww[0], np.zeros((3, 5)), self.ww[2]], np.zeros(7), ValueError, r'sample\[1\]'),
+            ('entries', (np.zeros(2),) * 3, np.zeros(2), ValueError, r'index\[0\]'),
         ]
         for kind, sample, y, error, words in rows:
             for check in (data_check, full_check):

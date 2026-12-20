@@ -199,10 +199,8 @@ def truncated_svd(
         ...
     ValueError
     '''
-    use_jax = is_jax_ndarray(A)
-    xnp, _, _ = get_backend(False, use_jax)
-    A = xnp.asarray(A)                          # a nested list is a matrix, as numpy reads it
     s = match_types(truncated_svd, locals())
+    xnp, _, _ = get_backend(False, is_jax_ndarray(A))
 
     #
     U0, ss0, Vt0 = xnp.linalg.svd(A, full_matrices=False)
@@ -392,10 +390,8 @@ def left_svd_pair(
     >>> print(np.allclose(Um.T @ Um, np.eye(Um.shape[1])))   # new_G0 is left-orthonormal
     True
     '''
-    use_jax = is_jax_ndarray(G0_i_a_j) or is_jax_ndarray(G1_j_b_k)
-    xnp, _, _ = get_backend(False, use_jax)
-    G1_j_b_k = xnp.asarray(G1_j_b_k)            # a nested list is an array, as numpy reads it
     match_types(left_svd_pair, locals())
+    xnp, _, _ = get_backend(False, is_jax_ndarray(G0_i_a_j) or is_jax_ndarray(G1_j_b_k))
 
     #
     U_i_a_x, ss_x, Vt_x_j = left_svd(G0_i_a_j, min_rank, max_rank, rtol, atol)
@@ -485,10 +481,8 @@ def up_svd_pair(
     >>> print(np.allclose(Um.T @ Um, np.eye(Um.shape[1])))   # new_G is up-orthonormal
     True
     '''
-    use_jax = is_jax_ndarray(G_i_a_j) or is_jax_ndarray(B_a_o)
-    xnp, _, _ = get_backend(False, use_jax)
-    B_a_o = xnp.asarray(B_a_o)                  # a nested list is a matrix, as numpy reads it
     match_types(up_svd_pair, locals())
+    xnp, _, _ = get_backend(False, is_jax_ndarray(G_i_a_j) or is_jax_ndarray(B_a_o))
 
     #
     U_i_x_j, ss_x, Vt_x_a = up_svd(
@@ -534,10 +528,8 @@ def down_svd_pair(
     >>> print(np.allclose(new_B @ new_B.T, np.eye(new_B.shape[0])))   # new_B has orthonormal rows
     True
     '''
-    use_jax = is_jax_ndarray(G_i_a_j) or is_jax_ndarray(B_a_o)
-    xnp, _, _ = get_backend(False, use_jax)
-    G_i_a_j, B_a_o = xnp.asarray(G_i_a_j), xnp.asarray(B_a_o)    # nested lists are arrays, as numpy reads them
     match_types(down_svd_pair, locals())
+    xnp, _, _ = get_backend(False, is_jax_ndarray(G_i_a_j) or is_jax_ndarray(B_a_o))
 
     #
     U_a_x, ss_x, Vt_x_o = truncated_svd(
@@ -674,11 +666,8 @@ def pad_safe_svd(
     >>> print(np.allclose(sw[:2], np.linalg.svd(B[:2, :4], compute_uv=False)), bool(np.all(sw[2:] == 0.0)))
     True True
     '''
-    use_jax = tree_contains_jax((A, row_mask, col_mask))
-    xnp, _, _ = get_backend(False, use_jax)
-
-    A = xnp.asarray(A)
     s = match_types(pad_safe_svd, locals())
+    xnp, _, _ = get_backend(False, tree_contains_jax((A, row_mask, col_mask)))
     N, M = s['N'], s['M']
     if N < M:  # static branch on concrete padded shapes: run tall, swap the factors back
         U_T, ss, Vt_T = pad_safe_svd(A.swapaxes(-2, -1), col_mask, row_mask)
@@ -777,12 +766,9 @@ def filtered_reciprocal(
     >>> print(linalg.filtered_reciprocal(S, np.array([0.0, 1.0])).round(3).tolist())
     [[0.25, 0.5], [0.5, 0.4]]
     '''
-    use_jax = tree_contains_jax((s, eps))
-    xnp, _, _ = get_backend(False, use_jax)
-
-    s = xnp.asarray(s)
-    eps = None if eps is None else xnp.asarray(eps)
     sizes = match_types(filtered_reciprocal, locals())
+    xnp, _, _ = get_backend(False, tree_contains_jax((s, eps)))
+    eps = None if eps is None else xnp.asarray(eps)                    # a number: one value for all
     eff_rcond = float(np.finfo(s.dtype).eps) * sizes['k'] if rcond is None else rcond
     keep = s > eff_rcond * s[..., :1]                                  # relative clip against s_1
     if eps is None:
@@ -830,12 +816,8 @@ def damped_pseudo_inverse(
     >>> print(np.allclose(Mp_eps, np.linalg.solve(M.T @ M + 0.25 * np.eye(3), M.T)))
     True
     '''
-    use_jax = tree_contains_jax((M, eps))
-    xnp, _, _ = get_backend(False, use_jax)
-
-    M = xnp.asarray(M)
-    eps = None if eps is None else xnp.asarray(eps)
     sizes = match_types(damped_pseudo_inverse, locals())
+    xnp, _, _ = get_backend(False, tree_contains_jax((M, eps)))
     m, n = sizes['m'], sizes['n']
     eff_rcond = float(np.finfo(M.dtype).eps) * max(m, n) if rcond is None else rcond
     U_mk, s_k, Vt_kn = xnp.linalg.svd(M, full_matrices=False)
@@ -922,12 +904,8 @@ def pinned_completion(
     ...
     ValueError: s + k = 2 + 4 exceeds n = 5
     '''
-    use_jax = tree_contains_jax((pinned, seeds))
-    xnp, _, _ = get_backend(False, use_jax)
-
-    pinned = xnp.asarray(pinned)
-    seeds = xnp.asarray(seeds)
     sizes = match_types(pinned_completion, locals())
+    xnp, _, _ = get_backend(False, tree_contains_jax((pinned, seeds)))
     C, n, s, m = sizes['stack'], sizes['n'], sizes['s'], sizes['m']
     _pinned_count('pinned_completion', k, s, n)
     dtype = xnp.result_type(pinned, seeds)
@@ -988,12 +966,8 @@ def pinned_leading_columns(
     >>> print(bool(np.linalg.norm(PU.T @ PU - np.eye(5)) < 1e-14))
     True
     '''
-    use_jax = tree_contains_jax((pinned, A))
-    xnp, _, _ = get_backend(False, use_jax)
-
-    pinned = xnp.asarray(pinned)
-    A = xnp.asarray(A)
     sizes = match_types(pinned_leading_columns, locals())
+    xnp, _, _ = get_backend(False, tree_contains_jax((pinned, A)))
     C, n = sizes['stack'], sizes['n']
     _pinned_count('pinned_leading_columns', k, sizes['s'], n)
     if k == 0:
@@ -1067,11 +1041,9 @@ def pad_safe_pinned_completion(
     ...                                                  linalg.pinned_completion(P_real, seeds[row_mask][:, 1:], 1)))
     True True
     '''
+    sizes = match_types(pad_safe_pinned_completion, locals())
     require_concrete_masks(pinned_mask, seed_mask, row_mask)
     xnp, _, _ = get_backend(False, tree_contains_jax((pinned, seeds)))
-    pinned = xnp.asarray(pinned)
-    seeds = xnp.asarray(seeds)
-    sizes = match_types(pad_safe_pinned_completion, locals())
     n, s, m = sizes['n'], sizes['s'], sizes['m']
     lead = np.broadcast_shapes(sizes['stack'], np.shape(pinned_mask)[:-1], np.shape(seed_mask)[:-1],
                                np.shape(row_mask)[:-1])

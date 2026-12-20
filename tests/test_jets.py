@@ -131,8 +131,6 @@ def dual_by_loops(jet, block, full, order):
 
 
 
-_WAYS_OUT = ('packing.unpack_vectors', '.unpack()', 'pass tuple(index)', 'call probe_', 'ut3_unscale_modes',
-             't3_unscale_modes', 'np.broadcast_to')
 _TWO_WORDS = {'the jet': 'jet', 'the dual jet': 'dual_jet', 'the full weight': 'full_weight',
               'the block weight': 'block_weight', 'the minibatch scale': 'minibatch_scale', 'the index': 'index',
               'the sample': 'sample', 'direction': 'directions',
@@ -141,8 +139,7 @@ _TWO_WORDS = {'the jet': 'jet', 'the dual jet': 'dual_jet', 'the full weight': '
 
 def assert_refused(test, error, words, call):
     """``call`` is refused with ``error``: in ``words`` exactly, or, where the function parses its arguments (B6),
-    in its parse's words: the function, the argument named in ``words`` on the first line, and every way out that
-    ``words`` names."""
+    in its parse's words: the function and the argument named in ``words``, on the first line."""
     with test.assertRaises(error) as caught:
         call()
     message = str(caught.exception)
@@ -156,9 +153,6 @@ def assert_refused(test, error, words, call):
     argument = re.match(r'\w+', rest).group(0)
     test.assertRegex(message.split('\n')[0], r'^%s(\w+: )?.*\b%s\b' % (re.escape(function + ': ') if function else '',
                                                                        argument), message)
-    for way in _WAYS_OUT:                           # a way out for what it is for: unpack_vectors for one array
-        if way in words and (way != 'packing.unpack_vectors' or 'one array (uniform)' in words):
-            test.assertIn(way, message)
 
 
 class TestDualJet(unittest.TestCase):

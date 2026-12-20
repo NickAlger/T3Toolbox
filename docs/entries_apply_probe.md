@@ -74,10 +74,9 @@ axes, such as a grid from `np.meshgrid(..., indexing='ij')`, gives a result of i
 broadcast** against each other (numpy's own indexing would broadcast them; here members of two shapes are an error,
 so that a slip in the shapes cannot silently become a grid): the open grid `np.ix_` makes is broadcast first, by
 `np.broadcast_arrays`. numpy's own makers give the form directly: `np.unravel_index` for flat positions, `np.nonzero`
-for the entries a mask selects, a tuple of random integer arrays for `n` random entries (the samples of a fit). A
-member may be a list, and so may the container; but compare against the tuple, not the list: from numpy 1.23
-`X[list]` is a fancy index along axis 0, and earlier versions read a list of lists as a multi-index, with a
-`FutureWarning`. One array of shape `(d,) + W`, the form 2026.5.0 took, is refused: `tuple(index)` gives its rows. On
+for the entries a mask selects, a tuple of random integer arrays for `n` random entries (the samples of a fit). The
+container may be a list; but compare against the tuple, not the list: from numpy 1.23 `X[list]` is a fancy index
+along axis 0, and earlier versions read a list of arrays as a multi-index, with a `FutureWarning`. One array of shape `(d,) + W`, the form 2026.5.0 took, is refused: `tuple(index)` gives its rows. On
 a stack `C` of tensors the result is `W + C` (the stack inner), while `x.to_dense()` puts `C` first.
 
 ```python
@@ -116,9 +115,6 @@ True
 (100,)
 >>> idx = np.nonzero(X > 1.0)                                           # every entry above 1
 >>> print(bool(np.allclose(x.entries(idx), X[idx])))
-True
->>> e = x.entries([[3, 0], [1, 2], [2, 1]])                             # a list of lists: d members, W = (2,)
->>> print(bool(np.allclose(e, [X[3, 1, 2], X[0, 2, 1]])))
 True
 >>> old = np.array([[3, 0], [1, 4], [2, 5]])                            # one array (d,) + W, the form of 2026.5.0
 >>> x.entries(old)                                                      # doctest: +IGNORE_EXCEPTION_DETAIL

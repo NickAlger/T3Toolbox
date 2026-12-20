@@ -557,12 +557,12 @@ class TestArguments(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r'^damped_pseudo_inverse: .*\beps\b'):
             linalg.damped_pseudo_inverse(M[0], np.ones((5, 3)))
 
-    def test_a_nested_list_is_still_a_matrix(self):
+    def test_a_nested_list_is_not_a_matrix(self):
         A = [[3.0, 0.0], [0.0, 2.0], [0.0, 0.0]]
-        U, ss, Vt = linalg.truncated_svd(A)
-        self.assertTrue(np.allclose(ss, [3.0, 2.0]))
-        new_G, new_B, _ = linalg.down_svd_pair(np.ones((1, 2, 1)).tolist(), A[:2])
-        self.assertEqual((new_G.shape, new_B.shape), ((1, 2, 1), (2, 2)))
+        with self.assertRaisesRegex(TypeError, r'\bA\b'):
+            linalg.truncated_svd(A)
+        with self.assertRaisesRegex(TypeError, 'G_i_a_j'):
+            linalg.down_svd_pair(np.ones((1, 2, 1)).tolist(), np.array(A[:2]))
 
 
 if __name__ == '__main__':

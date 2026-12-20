@@ -239,7 +239,7 @@ class LeastSquaresBatch:
     # tuple or a list in one form and a PackedVectors in the other. The Python types stand alone (the class doc).
     kind:             str                                                       # 'probe' | 'apply' | 'entries'; static
     order:            Tuple[int, ...]                                           # the jet shape, Python ints; static
-    sample:           Union[Sequence[Union[NDArray, int, Sequence]], ut3.PackedVectors, NDArray]   # jets, or the index
+    sample:           Union[Sequence[Union[NDArray, int]], ut3.PackedVectors, NDArray]   # jets, or the index
     y:                Optional[Union[Sequence[NDArray], ut3.PackedVectors, NDArray, float]] = None   # Y*, of z's type
 
     block_weight:     Optional[Union[NDArray, float]] = None                    # one number per block; None = ones
@@ -251,7 +251,7 @@ class LeastSquaresBatch:
             self,
             kind:             str,                                             # 'probe' | 'apply' | 'entries'
             order:            Tuple[int, ...],                                 # nonnegative ints; entries: ()
-            sample:           Union[Sequence[Union[NDArray, int, Sequence]], ut3.PackedVectors, NDArray],
+            sample:           Union[Sequence[Union[NDArray, int]], ut3.PackedVectors, NDArray],
             y:                Optional[Union[Sequence[NDArray], ut3.PackedVectors, NDArray, float]] = None,
             *,
             block_weight:     Optional[Union[NDArray, float]] = None,

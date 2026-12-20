@@ -49,15 +49,13 @@ import json
 import os
 import pkgutil
 import re
-import sys
 import types
 import typing as typ
 
 import numpy as np
 
 import _signature_comments
-from t3toolbox.backend.base.type_patterns import (Sum, _class_fields, _classes_passed_over, _evaluated, _leaves, _terms,
-                                                  _union_members, match_types, type_pattern)
+from t3toolbox.backend.base.type_patterns import Sum, _class_fields, _leaves, _terms, match_types, type_pattern
 
 ENV = 'T3TOOLBOX_TYPE_TEST_MODE'
 MAX_COMBINATIONS = 64
@@ -297,8 +295,7 @@ def _before(spec: _Spec, args, kwargs):
         given['F'] = tuple(n + 1 for n in values['order'])
     used = {name: _of_class(c, values[name]) for name, c in spec.inputs.items() if name in passed and name != 'cls'
             and spec.signature.parameters[name].kind not in (inspect.Parameter.VAR_POSITIONAL,
-                                                             inspect.Parameter.VAR_KEYWORD)
-            and not _passed_over(spec, spec.signature.parameters[name].annotation, values[name])}
+                                                             inspect.Parameter.VAR_KEYWORD)}
     for name, end in (('left_boundary', 'left_open'), ('right_boundary', 'right_open')):
         if name in values and name not in used:
             given[end] = values[name] is None
@@ -336,17 +333,6 @@ def _of_class(comment: _signature_comments.Comment, value) -> _signature_comment
     them): the value is matched against the pattern of its own class, as ``match_types`` matches it."""
     own = tuple(r for r, cls in zip(comment.readings, comment.classes) if cls is not None and cls == type(value).__name__)
     return comment._replace(readings=own) if own else comment
-
-
-def _passed_over(spec: _Spec, annotation, value) -> bool:
-    """A value the parse passes over, and so does test mode: an object of a dataclass whose fields state no types,
-    where the annotation names its class beside a class whose fields do (a uniform object, until its class states
-    its types)."""
-    if annotation is inspect.Parameter.empty:
-        return False
-    namespace = vars(sys.modules.get(spec.name.split(':')[0], types))       # a function's module (a toy has none)
-    passed = _classes_passed_over(_union_members(_evaluated(annotation, namespace)), namespace)
-    return bool(passed) and isinstance(value, passed)
 
 
 def _speaks_of(comment: _signature_comments.Comment, kind: typ.Optional[str]) -> bool:
@@ -408,8 +394,6 @@ def _check_returns(spec, key, combos, given, values, fitting, result, kind) -> N
             continue
         try:
             value = _element(result, c.target)
-            if _fields(value) is value and dataclasses.is_dataclass(value) and _passed_over(spec, c.written, value):
-                continue                             # an object of a class whose fields state no types yet
             c = _of_class(c, value)
             returns[c.target] = (_fields(value), c)                           # an object: its fields
             claims = claims or _fields(value) is not value or _has_sum(c)

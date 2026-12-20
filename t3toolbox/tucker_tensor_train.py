@@ -3763,9 +3763,9 @@ class TuckerTensorTrain(common.ExplicitEquality):
     def entries(
             self,
             index: Annotated[
-                Sequence[Union[NDArray, numbers.Integral, Sequence]],
+                Sequence[Union[NDArray, numbers.Integral]],
                 Spec(space='index^d', tags='int', len='d', elm_shape='W')
-            ],  # one W exactly (not broadcast); a member is an array, an integer or a (nested) list of integers
+            ],  # one W exactly (not broadcast)
 
             left_boundary: Union[
                 None, Literal['ones'], Annotated[NDArray, Spec(shape='(r[0],) | C+(r[0],) | W+C+(r[0],)')]
@@ -3790,11 +3790,10 @@ class TuckerTensorTrain(common.ExplicitEquality):
         index: Sequence[NDArray]
             The grid points as numpy's multi-index: a tuple or a list of ``d`` integer arrays, all of one shape
             ``W`` (``idx_stack_shape``; not broadcast), ``index[i]`` the coordinates in mode ``i``. A member may be a
-            Python integer or a (nested) list of integers. Every way of writing one (a grid, flat positions, random
-            samples, lists, a stack) is shown on the user guide's page on entries, applies and probes. For a tuple and
-            an unstacked ``x`` the same object indexes the dense tensor: ``x.entries(idx)`` is ``x.to_dense()[idx]``
-            (not for a list: from numpy 1.23 a list is a fancy index along axis 0, and earlier versions read a list of
-            lists as a multi-index, with a ``FutureWarning``). numpy index semantics throughout (``entries`` and all
+            Python integer for one entry. Every way of writing one (a grid, flat positions, random samples, a stack)
+            is shown on the user guide's page on entries, applies and probes. For a tuple and an unstacked ``x`` the
+            same object indexes the dense tensor: ``x.entries(idx)`` is ``x.to_dense()[idx]`` (not for a list: from numpy 1.23 a list is a fancy index along axis 0, and earlier versions read a list of
+            arrays as a multi-index, with a ``FutureWarning``). numpy index semantics throughout (``entries`` and all
             three transposes agree): a negative index wraps. An out-of-range index raises under numpy but **clamps
             silently under jax** (gather semantics) -- validate indices yourself on the jax path.
 
@@ -4363,9 +4362,9 @@ class TuckerTensorTrain(common.ExplicitEquality):
     @staticmethod
     def entries_ambient_transpose(
             index: Annotated[
-                Sequence[Union[NDArray, numbers.Integral, Sequence]],
+                Sequence[Union[NDArray, numbers.Integral]],
                 Spec(space='index^d', tags='int', len='d', elm_shape='W')
-            ],  # one W exactly (not broadcast); a member is an array, an integer or a (nested) list of integers
+            ],  # one W exactly (not broadcast)
             shape:  Annotated[Sequence[int], Spec(value='(N[0],...,N[d-1])')],
             c:      Annotated[NDArray, Spec(space='Y', shape='W+C')],
 
@@ -4505,9 +4504,9 @@ class TuckerTensorTrain(common.ExplicitEquality):
     def entries_corewise_transpose(
             self,
             index: Annotated[
-                Sequence[Union[NDArray, numbers.Integral, Sequence]],
+                Sequence[Union[NDArray, numbers.Integral]],
                 Spec(space='index^d', tags='int', len='d', elm_shape='W')
-            ],  # one W exactly (not broadcast); a member is an array, an integer or a (nested) list of integers
+            ],  # one W exactly (not broadcast)
             c: Annotated[NDArray, Spec(space='Y', shape='W+K+C+[(r[0],)]+[(r[d],)]')],
 
             sum_over_samples: bool = True,  # False: W joins the stack
@@ -4676,9 +4675,9 @@ class TuckerTensorTrain(common.ExplicitEquality):
     def entries_corewise_tangent(
             self,
             index: Annotated[
-                Sequence[Union[NDArray, numbers.Integral, Sequence]],
+                Sequence[Union[NDArray, numbers.Integral]],
                 Spec(space='index^d', tags='int', len='d', elm_shape='W')
-            ],  # one W exactly (not broadcast); a member is an array, an integer or a (nested) list of integers
+            ],  # one W exactly (not broadcast)
 
             core_directions: 'cv.T3CorewiseTangent',  # X, stack K+C
 
@@ -4797,9 +4796,9 @@ class TuckerTensorTrain(common.ExplicitEquality):
     def entries_corewise_hessian(
             self,
             index: Annotated[
-                Sequence[Union[NDArray, numbers.Integral, Sequence]],
+                Sequence[Union[NDArray, numbers.Integral]],
                 Spec(space='index^d', tags='int', len='d', elm_shape='W')
-            ],  # one W exactly (not broadcast); a member is an array, an integer or a (nested) list of integers
+            ],  # one W exactly (not broadcast)
             c: Annotated[NDArray, Spec(space='Y', shape='W+C+[(r[0],)]+[(r[d],)]')],
 
             core_directions:   'cv.T3CorewiseTangent',  # X, stack K+C
