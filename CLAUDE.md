@@ -277,8 +277,7 @@ they are the function's contract.
   One that does not fit becomes a block broken at its first bracket, with as much as possible on one line inside, and nothing is
   aligned across it.
 
-Files not yet converted say the same in a trailing `#` comment. Examples and judgement calls:
-`docs/contributor/signature_style.md`.
+Examples and judgement calls: `docs/contributor/signature_style.md`.
 
 ### Other conventions
 
