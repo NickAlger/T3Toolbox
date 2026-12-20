@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reorganising dev/: what is done, what remains, and a proposed layout</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+h3 { font-size: 1.08rem; margin: 1.5rem 0 .4rem; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+pre { background: #f0f0ea; padding: .8rem 1rem; overflow-x: auto; border-radius: 4px; }
+pre code { background: none; padding: 0; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+figure { margin: 1.2rem 0; }
+figcaption { color: #555; font-size: .9rem; max-width: 46rem; }
+svg text { font: 13px system-ui, sans-serif; }
+.two { display: flex; gap: 2rem; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Reorganising <code>dev/</code>: what is done, what remains, and a proposed layout</h1>
+<p class="meta">For Nick. 2026-12-20, branch <code>matcher-arc</code>. Built from three read-only surveys of
+<code>dev/</code>, each checked against today's code (many findings were re-run). Nothing has been moved. Every open
+item, with where it is written and how it was checked, is in the companion page
+<code>dev/REORGANIZATION_2026-12-20_items.md</code>.</p>
+
+<p class="ask"><strong>What I need from you:</strong> your reaction to the units of work proposed below and their order,
+and answers to the nine questions in the last table. Questions 1 to 4 shape the reorganisation; 5 to 9 are small and let
+the archiving start.</p>
+
+<h2>Summary</h2>
+<p><code>dev/</code> holds about 370 live files beside a 2,450-file archive. Most of the live part records finished
+work (the matcher arc, Part 1 of the refactor, the redesign, two survey rounds, the how-do-I writing), and much of
+what it lists as open is already fixed or overtaken: about a third of the bug list, the order of arcs, several
+"decisions" the code no longer follows.</p>
+<p>What remains sorts into <strong>23 units of work</strong>, a long-horizon page (math notes and the paper) and a
+page of parked ideas. Your two big ones both split: <strong>the graded boundary messages</strong> into a convention
+decision, the engine's design and a container design; <strong>Part 2</strong> into a benchmark, the contraction
+interpreters, a decision on padding, the engine's open legs (which go with the boundary messages) and the user-facing
+performance options. "Part 3" is a backlog, not a unit, and is spread by kind.</p>
+<p>The first move is the one you named: separate what the matcher arc left open from what it finished, then archive
+<code>dev/validator/</code> whole.</p>
+
+<h2>The state of <code>dev/</code> today</h2>
+<table>
+<tr><th>Folder or files</th><th>Size</th><th>What it is</th><th>Verdict</th></tr>
+<tr><td><code>validator/</code></td><td>159 files, 8.4 MB</td><td>The matcher arc: plans, briefs, check-ins, the workshop's decisions, the report, prototypes, tool output</td><td>Finished record. About 30 open items, all listed elsewhere too or carried into units</td></tr>
+<tr><td>Loose matcher files: <code>FOLLOWUP_BRIEF_2026-12-20.md</code>, <code>PADDED_START_BRIEF.md</code>, <code>optimizers_what_they_know_2026-12-19.html</code></td><td>3</td><td>Briefs of the last three days</td><td>Finished (the follow-up once committed)</td></tr>
+<tr><td><code>OPEN_QUESTION_extension_surface.md</code>, <code>fitting_and_optimization_layers_2026-12-19.html</code></td><td>2</td><td>The fitting decision of 2026-12-19 and its proposal</td><td>Live: the next unit's plan</td></tr>
+<tr><td><code>GUIDANCE_tentative_what_a_signature_says.md</code>, <code>API_SURFACE_AUDIT.md</code></td><td>2</td><td>Guidance on trial; an audit not started</td><td>Live</td></tr>
+<tr><td><code>refactor/</code></td><td>31 files</td><td>The ten documents of the sampling refactor, its story, its tools, two later notes</td><td>Mostly record. Live parts: the P19 checklist (07 §6), the only inventory of Part 2 (08 §4), the backlog (08 §5), the open rows of 09 Part A, two notes</td></tr>
+<tr><td><code>graded_boundary_messages/</code></td><td>4</td><td>The planned tier-3 arc: README, design note, the analysis page, a numpy check</td><td>Live; checked against the code</td></tr>
+<tr><td><code>simplification/</code></td><td>59 files, 2.6 MB</td><td>README with candidates T2-T20 and ten questions; two survey rounds; two report pages</td><td>README live but partly stale (pre-redesign names); surveys are records</td></tr>
+<tr><td><code>howdoi/</code></td><td>97 files</td><td>The bug list <code>LIBRARY_FINDINGS.md</code>, page ideas, reviews, drafts, the CI wiring plan</td><td>Bug list about two-thirds live; reviews are records; three drafts and the wiring live</td></tr>
+<tr><td><code>HANDOFF.md</code>, <code>README.md</code></td><td>2</td><td>Entry pages</td><td>Both stale in their order of work and layout; HANDOFF's "Noticed" list still mostly true</td></tr>
+<tr><td>Older loose notes: sharding plan, CPU cost attribution, CI floor fix, ambient transpose note, paper scope, dry port, two glossary records, the old-to-new names table</td><td>10</td><td>Notes from July to December</td><td>Mostly record or stale; three live (paper scope, ambient transpose idea, the dry port's consumer notes)</td></tr>
+</table>
+
+<h2>What is done</h2>
+<table>
+<tr><th>Arc</th><th>Built</th><th>Where its record lives</th></tr>
+<tr><td>The sampling refactor, Part 1</td><td>One engine computes every sampling quantity from a declared graph of rules; jets; the data metric; packing; <code>from_t3</code>; the seed route; P17, P18. Only its documentation (P19) is left</td><td><code>dev/refactor/</code></td></tr>
+<tr><td>The redesign of frames, base points, tangents, cotangents, geometries</td><td>Ten slices, 2026-12-12 to 12-14; boundary arguments on ~35 functions</td><td><code>dev/archive/simplification_redesign_2026-12-14/</code></td></tr>
+<tr><td>The matcher arc</td><td>Types stated in annotations with <code>Spec</code>; <code>match_types</code> first in ~680 functions; every folder converted; the test mode with an empty findings list; silent wrong answers fixed; the removals after the audit; the padded start; the six-item follow-up (in the working tree); the tentative guidance</td><td><code>dev/validator/</code>, report <code>REPORT_matcher_arc_2026-12-19.html</code></td></tr>
+<tr><td>How-do-I pages</td><td>The waves of task pages, their review, the consistency pass</td><td><code>dev/howdoi/</code></td></tr>
+</table>
+
+<h3>Already fixed or overtaken, though the notes still list it as open</h3>
+<table>
+<tr><th>Listed as open</th><th>Today</th><th>How we know</th></tr>
+<tr><td>About a third of the bug list: A, B, 2, 3, 5, 6, 7, 12, 14, 27, 29, 30, 31, 32, 37, 53, 57, 68, 70, 82-85, 92, 101, 105, 106, 109, 111, 116-118, 121, S10, S11, S13; zip truncations; <code>tt_squash_tails</code> promoting float32</td><td>Fixed or moot (by the redesign or the matcher arc)</td><td>Re-run on 2026-12-20 for most</td></tr>
+<tr><td>Bug 4, <code>X * x</code> with a dense <code>X</code></td><td>No longer an object array; now an elementwise product through <code>__array__</code>. Whether that is wanted is a one-line question (in the bug unit)</td><td>Ran</td></tr>
+<tr><td>Complex cores give a wrong <code>norm</code></td><td>Not reproduced</td><td>Ran</td></tr>
+<tr><td>The "promoted set" of bugs to fix before the matcher arc</td><td>Most fixed; the matcher arc ran first anyway</td><td>Ran</td></tr>
+<tr><td>The <code>typ.Any</code> audit "begins the matcher arc"</td><td>Now part of the annotations session</td><td>The arc's record</td></tr>
+<tr><td>Packing per-mode vectors owed on <code>ragged_uniform.md</code></td><td>Done</td><td>Read the page</td></tr>
+<tr><td>Open questions 09 A1-A3, A8, A11, A12, A14, A18, A23; simplification question 6</td><td>Answered, withdrawn, or overtaken by the redesign and the matcher arc</td><td>Read against the code</td></tr>
+<tr><td>Removing the comment-form docs; float 0/1 masks; the padded start's two questions</td><td>Done (<code>f18d7c0b</code>, <code>52cb1c95</code>, <code>11493cc8</code>)</td><td>History</td></tr>
+</table>
+
+<h2>What remains: the proposed units</h2>
+<p>A <em>unit</em> here is what one planning session can hold: one purpose, and items whose decisions interact or
+that share a region of code and a kind of session. Session kinds: <strong>with you</strong> throughout;
+<strong>plan, then build</strong> (a planning session with you, then independent work); <strong>a list</strong>
+(independent work through small items, with an occasional one-line ruling). Sizes: small = a session or two; medium =
+a few sessions; large = an arc.</p>
+
+<h3>Decided, next</h3>
+<table>
+<tr><th>#</th><th>Unit</th><th>Purpose</th><th>Main items</th><th>Session</th><th>Depends on</th><th>Size</th></tr>
+<tr><td>U1</td><td>Fitting below, optimizers above</td><td>The model at a point and its data on the fitting side, the algorithms above; the oracle argument gone</td><td>The four steps of the layers page; the batch checks itself and the <code>packing</code> checkers one by one; a <code>Union</code> the parser can read; the stale fitting docs; the rescale re-exports; the regularizer under minibatching; two objective values; two classes named <code>LeastSquaresBatch</code>; the uniform geometry's minimal-rank start; the dry port re-run at the end</td><td>plan, then build</td><td>nothing</td><td>large</td></tr>
+<tr><td>U2</td><td>The annotations and the type language</td><td>Stated types that match the mathematics, since later work builds on them; the first trial of the tentative guidance</td><td>The 293 <code>typ.Any</code> lines; the stacks of corewise vectors; <code>stack_frame</code> on stacked leaves; <code>HeldVariables</code>; <code>space=</code> on the geometries; the data side as classes; arrows; unconfirmed readings (09 A9, A22)</td><td>with you</td><td>U1</td><td>large</td></tr>
+</table>
+
+<h3>Independent lists, any time</h3>
+<table>
+<tr><th>#</th><th>Unit</th><th>Purpose</th><th>Main items</th><th>Session</th><th>Depends on</th><th>Size</th></tr>
+<tr><td>U3</td><td>Docs that are false today, and the how-do-I guard</td><td>Remove statements false of today's code, which readers and agents plan from</td><td><code>sum_over_probes</code> on three pages; glossary names not in the code; the <code>t3svd_minimal_ranks</code> false claim; stale docstrings from HANDOFF; the guard in CI and re-run (the matcher arc rewrote quoted messages); linking the how-do-I index</td><td>a list</td><td>nothing</td><td>medium</td></tr>
+<tr><td>U4</td><td>The bug list: re-run, then fix</td><td>One scripted re-run of every finding, then the small defects one by one</td><td>Pytree <code>tree_map</code> silently broadcasting; <code>from_vector</code> views; <code>load</code>; <code>safe(None, None)</code>; lossy <code>rank_adjustment_sweep</code>; <code>(x-y).norm()</code> accuracy; the search for iterative functions that take a stack</td><td>a list</td><td>nothing</td><td>medium</td></tr>
+<tr><td>U20</td><td>CI, tests and tooling</td><td>Small fixes to CI, tests and tools</td><td>Page doctests one at a time; Sphinx <code>nitpicky</code>; 07 §7 loose ends (verify first); long lines</td><td>a list</td><td>nothing</td><td>small</td></tr>
+</table>
+
+<h3>Design units</h3>
+<table>
+<tr><th>#</th><th>Unit</th><th>Purpose</th><th>Main items</th><th>Session</th><th>Depends on</th><th>Size</th></tr>
+<tr><td>U5</td><td>The contraction interpreters: speed and layout</td><td><code>contract</code> and <code>jet_contract</code> laid out as their specification, and the numpy contraction order inside a jet step fixed (measured 2-6x slower than the old kernels at scale)</td><td>The <code>PART 2 (row 5.5)</code> markers and the expected-failure test; T12; the dead <code>_grouped_einsum</code>; wrong coefficients past a truncated jet; required <code>lens=</code>; an internals section; the contractions draft</td><td>plan, then build</td><td>nothing</td><td>medium</td></tr>
+<tr><td>U6</td><td>A benchmark against 2026.5.0 at scale</td><td>Measured ground for "no loss", CPU and GPU, T3Polynomial on the branch</td><td>The benchmark; the consumer's migration</td><td>a list (investigation)</td><td>U1 (dry port)</td><td>medium</td></tr>
+<tr><td>U7</td><td>What padding may hold</td><td>Your ruling on what uniform code promises about padding, nan included</td><td>The 12-06 proposal; <code>out_mask</code> threading; code for bitwise equality; the display reading padding</td><td>with you, then a list</td><td>nothing</td><td>medium</td></tr>
+<tr><td>U8</td><td>Boundary conventions across the library</td><td>The default environment (ones or open) and how a boundary argument is written, applied everywhere</td><td><code>None</code>/<code>'ones'</code>/vector; <code>t3m</code> closing legs only when truncating; a second look at the redesign's boundary calls; small boundary behaviours; left-orthogonal with wide legs</td><td>with you, then a list</td><td>U2</td><td>medium (wide reach)</td></tr>
+<tr><td>U9</td><td>The engine at its boundaries: tier 3 and open legs</td><td>The engine takes every incoming message at its two boundary bonds, and open legs run one settled way</td><td>Tier 3 and its ten questions; open legs as sample axes or a leg letter in ~92 step strings; whether the engine takes only a frame (with <code>t3_corewise_frame</code>); held values; <code>G_dot</code> at two widths; the engine's smaller efficiencies afterwards</td><td>with you, then build in slices</td><td>U8, U6, U2</td><td>large: the biggest</td></tr>
+<tr><td>U10</td><td>Performance options</td><td>Users control memory and speed with good defaults; 2026.5.0's chunking has no replacement today</td><td>The plan and sample chunking; sharding over devices; traced masks; sites scanned or vectorized as an option; defaults of 09 A15; the plan's tests</td><td>with you, then build</td><td>U1, U6, U7; U9 for sites</td><td>large</td></tr>
+<tr><td>U11</td><td>Per-site data: the packed layout</td><td>What per-site data is as an object</td><td><code>PackedVectors</code> typed or plain; "PackedTensors"; the open right leg on uniform <code>probe</code>; the words "packed" and "uniform"</td><td>with you, then build</td><td>U9 (open legs)</td><td>medium</td></tr>
+<tr><td>U12</td><td>The optimizers after the mini-arc</td><td>A readable Newton loop and settled options, on U1's layering</td><td>T7; which options stay; the trust-region radius tie; the Newton mode at a continuation level; <code>adam</code> across layers</td><td>plan, then build</td><td>U1</td><td>medium</td></tr>
+<tr><td>U13</td><td>Gauges, closeness and tolerances</td><td>Per class, what "equal", "close" and "gauged" mean, and tolerances chosen by dtype rather than by "is it jax"</td><td>The <code>allclose</code> audit you asked for; float32 numpy frames refused; fixed <code>atol</code>; <code>frames_equal</code>; mirrored and mixed gauges</td><td>plan, then build</td><td>U2 (better after)</td><td>medium</td></tr>
+<tr><td>U14</td><td>Rank 0, <code>d = 1</code> and non-minimal points</td><td>One ruling on degenerate chains, then the cases made to follow it</td><td>T3; <code>truncated_svd</code> floors rank at 1; <code>MANIFOLD.base_point</code> fails on a rank-0 uniform T3; ranks of zeros; retraction at a non-minimal point</td><td>a ruling, then a list</td><td>nothing</td><td>medium</td></tr>
+<tr><td>U15</td><td>Shared factors: what "tied" promises</td><td>What rank and conversion functions promise for tied factors; no silent untying</td><td>A companion made at another point accepted (silent); ranks ignoring sharing; untied <code>to_t3</code>; T13</td><td>plan, then build</td><td>nothing</td><td>medium</td></tr>
+<tr><td>U16</td><td>Weights and regularizers: the experimental folder</td><td>Your decision on an experimental folder (your lean; a move, not a removal), then the weights' open questions</td><td>T4; uniform weight stacking; the reciprocal guard (deferred research); the regularizer's stale refusal</td><td>with you, then a list</td><td>U1</td><td>medium</td></tr>
+<tr><td>U17</td><td>Rewrites toward the mathematics</td><td>No change of behaviour; code closer to its statement</td><td>Padded frames (T9), uniform SVD (T10, S28), ragged algebra (T11), the dense reference made independent (T16), compatibility code, dead code, the packing-arc rulings of 2026-11-24</td><td>sketches shown, then a list</td><td>U1 for padded frames</td><td>large (a list)</td></tr>
+<tr><td>U18</td><td>Gaps between the layers, and conveniences</td><td>Missing features and ragged/uniform asymmetries</td><td><code>__radd__</code>; slicing stacks; the uniform T3's missing members; uniform <code>share</code>/<code>resize</code>; random constructors with a seed</td><td>a triage, then a list</td><td>nothing</td><td>large (a list)</td></tr>
+</table>
+
+<h3>Late</h3>
+<table>
+<tr><th>#</th><th>Unit</th><th>Purpose</th><th>Main items</th><th>Session</th><th>Depends on</th><th>Size</th></tr>
+<tr><td>U19</td><td>The API surface and names</td><td>Which public names are mathematics, conventions, or plumbing</td><td>The audit you asked for on 12-15; the prefixes <code>fv_ tv_ utv_</code>; the reference tier</td><td>with you</td><td>U1, U2, most building</td><td>large</td></tr>
+<tr><td>U21</td><td>How-do-I pages</td><td>Each task page written once what it shows is settled</td><td>Sampling pages (ready now); contractions (after U5); fitting pages (after U1); performance pages (after U10)</td><td>writer and critic, then you</td><td>per page</td><td>medium per wave</td></tr>
+<tr><td>U22</td><td>Release documentation (P19)</td><td>The record for a 2026.5.0 user: CHANGELOG, upgrade notes, pages rewritten</td><td>The 07 §6 checklist re-counted; what the redesign owes; the sampling-variable grammar in public docs; changes made without you, to confirm</td><td>with you</td><td>every interface-changing unit</td><td>large</td></tr>
+<tr><td>U23</td><td>Release mechanics</td><td>What is done once</td><td>Full review; release gates; the <code>archive/*</code> tags and side branches on <code>origin</code>; PR #26; Zenodo; <code>gh-pages</code></td><td>with you</td><td>everything</td><td>small</td></tr>
+</table>
+<p>Beside the units: <strong><code>dev/paper/</code></strong> (the paper's scope, and 62 glossary rows waiting on the
+<code>.tex</code> notes, one of which the removal of <code>'cone'</code> changed) and <strong><code>dev/parked/</code></strong>
+(ideas waiting for a use case: the ambient derivative transpose, slab compression, forward-only probing, Riemannian
+Adam, the <code>fit(...)</code> facade, fitting an open tensor, and others).</p>
+
+<h3>Order, and what can run in parallel</h3>
+<p>The units with you run one at a time, since you are in each. Independent ones run beside them.</p>
+<figure>
+<svg width="900" height="230" viewBox="0 0 900 230" role="img" aria-label="Order of the units">
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker></defs>
+  <rect x="10" y="20" width="120" height="34" fill="#fff7dc" stroke="#ba8"/><text x="20" y="42">U1 fitting</text>
+  <rect x="170" y="20" width="130" height="34" fill="#fff7dc" stroke="#ba8"/><text x="180" y="42">U2 annotations</text>
+  <rect x="340" y="20" width="140" height="34" fill="#e9eef6" stroke="#8aa"/><text x="350" y="42">U8 boundary conv.</text>
+  <rect x="520" y="20" width="130" height="34" fill="#e9eef6" stroke="#8aa"/><text x="530" y="42">U9 engine</text>
+  <rect x="690" y="20" width="150" height="34" fill="#e9eef6" stroke="#8aa"/><text x="700" y="42">U11 packed layout</text>
+  <rect x="170" y="100" width="130" height="34" fill="#e8f1e4" stroke="#8a8"/><text x="180" y="122">U6 benchmark</text>
+  <rect x="340" y="100" width="140" height="34" fill="#e9eef6" stroke="#8aa"/><text x="350" y="122">U7 padding</text>
+  <rect x="690" y="100" width="150" height="34" fill="#e9eef6" stroke="#8aa"/><text x="700" y="122">U10 performance</text>
+  <rect x="170" y="170" width="130" height="34" fill="#e9eef6" stroke="#8aa"/><text x="180" y="192">U12 optimizers</text>
+  <line x1="130" y1="37" x2="168" y2="37" stroke="#555" marker-end="url(#a)"/>
+  <line x1="300" y1="37" x2="338" y2="37" stroke="#555" marker-end="url(#a)"/>
+  <line x1="480" y1="37" x2="518" y2="37" stroke="#555" marker-end="url(#a)"/>
+  <line x1="650" y1="37" x2="688" y2="37" stroke="#555" marker-end="url(#a)"/>
+  <line x1="70" y1="54" x2="200" y2="98" stroke="#555" marker-end="url(#a)"/>
+  <line x1="70" y1="54" x2="200" y2="168" stroke="#555" marker-end="url(#a)"/>
+  <line x1="300" y1="112" x2="540" y2="56" stroke="#555" marker-end="url(#a)"/>
+  <line x1="300" y1="122" x2="688" y2="120" stroke="#555" marker-end="url(#a)"/>
+  <line x1="480" y1="117" x2="688" y2="117" stroke="#555" marker-end="url(#a)"/>
+  <line x1="600" y1="54" x2="740" y2="98" stroke="#555" marker-end="url(#a)"/>
+  <text x="520" y="200" fill="#555">Beside all of these, any time: U3, U4, U5, U20 (lists);</text>
+  <text x="520" y="218" fill="#555">U13-U18 after U2; late: U19, U21 by page, U22, U23.</text>
+</svg>
+<figcaption>Yellow: decided and next. Blue: design with you. Green: independent. An arrow means "needs what the
+earlier one decides".</figcaption>
+</figure>
+<table>
+<tr><th>When</th><th>With you, in turn</th><th>Independent, beside it</th></tr>
+<tr><td>Now</td><td>The archive move (small); then U1</td><td>U3, U4 (its re-run first), U20; U5 once its plan is agreed</td></tr>
+<tr><td>After U1</td><td>U2</td><td>U6 (needs U1's dry port), U12 (its plan needs a short sitting)</td></tr>
+<tr><td>After U2</td><td>U8 → U9 → U11, with U7 → U10 when you choose; the smaller design calls U13-U16 interleaved</td><td>U17, U18, the sampling how-do-I pages</td></tr>
+<tr><td>Late</td><td>U19, U22, U23</td><td>U21 as its pages unblock</td></tr>
+</table>
+
+<h3>The three hard boundaries, and where I drew them</h3>
+<table>
+<tr><th>Boundary</th><th>Where I drew it</th><th>Why</th></tr>
+<tr><td>Rewrites of the fitting code against the decided mini-arc</td><td>Into U1: T15 (the metric and the frontend translation in one place), the checks half of T14, the regularizer's scaling, the two objective values, the two <code>LeastSquaresBatch</code> names, S19. Out, into U12 after it: T7 (the Newton loop's readability), the choice of options and defaults, the trust-radius and Newton-mode experiments</td><td>The first group changes the same objects U1 moves, and settling U1 decides them (planned apart, they would be written twice). T7 changes no behaviour and only reads well on the layering U1 leaves; the option and default questions are a different conversation (what the optimizers offer) from U1's (where things live)</td></tr>
+<tr><td>The sampling engine's design against the graded boundary messages</td><td>The boundary messages split three ways. The engine's part (tier 3, the engine taking only a frame) goes with Part 2's open-leg question into U9. The conventions (the default environment, how a boundary argument is written, <code>t3m</code>, the redesign's boundary calls) are U8, before it. The packed layout is U11, after it. Part 2's contraction order is U5, separate; site vectorization is a user option in U10</td><td>Tier 3 and "open legs as sample axes or a leg letter" both rewrite the same ~92 step strings and sweep starts, so one changes the right answer for the other. The default environment is one of tier 3's ten questions, but it is a principle that reaches ~35 functions outside the engine and that the engine must be given, so it comes first and is decided in a different kind of session. The contraction order lives inside <code>jet_contract</code>, touches no step string, and has a measured target, so it need not wait for anything. PackedTensors waits on how open legs appear in the output. I agree with survey B here, having checked each dependency</td></tr>
+<tr><td>Fixes to the docs against the P19 slice</td><td>Statements false of today's code, with no new prose, go to U3 now. The CHANGELOG, the upgrade notes and the page rewrites stay in U22, late. The fitting page goes with U1</td><td>False docs mislead every reader and agent in the meantime, and the fixes do not depend on what is still to change; the cost is that a few pages U22 later rewrites are touched twice. The rewrites and the record describe the interface after U1, U2 and U8, so doing them earlier writes them twice</td></tr>
+</table>
+
+<h2>Against what you remembered</h2>
+<table>
+<tr><th>You remembered</th><th>Where it went</th><th>Why</th></tr>
+<tr><td>The fitting/optimization mini-arc</td><td>U1, kept whole and extended; its readability tail is U12</td><td>Its decided scope, plus the open items on the same objects (above)</td></tr>
+<tr><td>The detailed annotations work-through</td><td>U2, kept; with the corewise-vector stacks and <code>stack_frame</code> added</td><td>Both are "what is this object" questions, the session's own question</td></tr>
+<tr><td>The remaining P19 docs slice</td><td>U22, minus the false-today fixes (U3) and the fitting page (U1)</td><td>The third boundary above</td></tr>
+<tr><td>Remaining ideas for simplification</td><td>Split by region: U17 the rewrites; U14 rank 0; U15 sharing; U16 weights; U13 the <code>allclose</code> audit; U7 padding cleaning; U9 held values; U11 <code>PackedVectors</code>; U12 the Newton loop; U5 contractions</td><td>The candidates are about different code, and several are a design question in an area another unit decides</td></tr>
+<tr><td>A number of bugs to be fixed</td><td>U4 for the stand-alone ones, after a re-run; the rest with the unit that owns their area (S1 in U15, rank-0 in U14, tolerances in U13, the jet coefficients in U5)</td><td>A third of the list is fixed; a fix that needs a ruling belongs with the ruling</td></tr>
+<tr><td>Graded boundary messages (a big one)</td><td>Split: U8, U9, U11; fitting an open tensor parked</td><td>The second boundary above</td></tr>
+<tr><td>The Part 2 performance arc (a big one)</td><td>Split: U5, U6, U7, U10, and the open legs and engine efficiencies in U9</td><td>An interface design (U10), a fix with a measured target (U5), a measurement (U6) and a principle (U7) are different sessions</td></tr>
+<tr><td>The Part 3 assortment of deferred things</td><td>Not a unit: spread into U17, U18, U20, U13, U16 and the parked page</td><td>It is the whole backlog of 08 §5, of every kind</td></tr>
+<tr><td>How-do-I things waiting on features</td><td>U21, each page tied to the unit it waits on; the sampling pages can be written now</td><td>The sampling API they waited for exists</td></tr>
+<tr><td>Not on your list</td><td>U3, U7, U13, U14, U15, U16, U19 (the audit you asked for on 12-15), U20, U23, the paper</td><td>Found in the notes</td></tr>
+</table>
+
+<h2>Records not to plan from</h2>
+<table>
+<tr><th>Recorded</th><th>Where</th><th>What holds now</th></tr>
+<tr><td>Order: bug fixes, then the matcher arc, then Part 2</td><td>HANDOFF "What is next"; 08 §0; <code>LIBRARY_FINDINGS</code> top; howdoi README</td><td>The matcher arc ran first; most promoted bugs were fixed in passing</td></tr>
+<tr><td>The oracle is the fitting layer's extension point; an upgrade note for custom oracles and geometries</td><td>09 A7; 03 §5; <code>P19_owed</code> §3</td><td>Overturned 2026-12-19: the optimizers are for least-squares fitting of T3s; the oracle argument goes</td></tr>
+<tr><td><code>newton_cg(padded_from=, g0_reference='cone')</code>; stats <code>start_frame</code>, <code>cone_movements</code>; a geometry's <code>aligned_padded_frame</code> returning timing</td><td>07 §5; the dry port; 08 §4d; 09 A6; 04 §6</td><td>Removed 2026-12-20; <code>padded_start</code> is one function</td></tr>
+<tr><td>"P18 done: T3Polynomial runs on the branch"</td><td>07 §1; dry port <code>NOTES.md</code></td><td>Stale: the script uses removed options</td></tr>
+<tr><td>The plan object lives on <code>LocalModel</code></td><td>08 §4; 09 A15.4</td><td>U1 moves <code>LocalModel</code>; re-derive in U10</td></tr>
+<tr><td>Masks may be float 0/1</td><td>09 B.2</td><td>Masks are numpy booleans</td></tr>
+<tr><td>Every public backend function calls the matcher; automatic gauge checks (A11, A12)</td><td>09</td><td>The matcher arc settled it its own way</td></tr>
+<tr><td><code>T3Tangent</code> holds cotangents too; <code>T3Frame.to_t3</code> reads <code>(D, R)</code></td><td>08 §5c; 04 §6; 09 A18</td><td><code>T3Cotangent</code> exists; a point is frame and centers</td></tr>
+<tr><td><code>point_value_and_gradient</code> as the bridge to external optimizers</td><td>07 §4; 08</td><td>Removed 2026-12-08; the recipe is <code>local_model</code></td></tr>
+<tr><td>Page idea 17, "minimize my own objective"</td><td><code>PAGE_IDEAS.md</code></td><td>To re-pose under the 12-19 scope</td></tr>
+<tr><td>Bug 8 (uniform <code>+</code> squashes), 105 (<code>from_t3</code> squashes), 29, the gauge scout's mismatches</td><td><code>LIBRARY_FINDINGS</code>; reviews</td><td>No longer so (ran)</td></tr>
+<tr><td>8 cores, <code>-n 2</code>, the gate in <code>dev/refactor/tools/</code>; pages "on <code>graded-messages</code>"</td><td>10 §8; HANDOFF; howdoi README</td><td>4 cores, <code>-n 4</code>, <code>tools/</code>; work is on <code>matcher-arc</code></td></tr>
+<tr><td>Every line number and many names in the simplification surveys</td><td><code>simplification/survey2/</code></td><td>Predate the redesign and the matcher arc: evidence only</td></tr>
+<tr><td>09 Part B ("designs recorded as agreed", RD 1, RD 8)</td><td>09</td><td>Proposals, not decisions; kept as a caution list</td></tr>
+</table>
+
+<h2>The layout of <code>dev/</code> afterwards</h2>
+<pre><code>dev/
+  README.md                 what dev/ is; the routing rule (rewritten)
+  HANDOFF.md                the entry page (rewritten)
+  GUIDANCE_tentative_what_a_signature_says.md   on trial; stays here until it moves to docs/contributor/
+  units/
+    fitting_layers/         README.md + the layers page
+    annotations/            README.md
+    docs_corrections/       README.md + the how-do-I wiring and test_howdoi.py
+    bugs/  contractions/  benchmark/  padding/  boundary_conventions/
+    engine_boundaries/      README.md + SEGMENTS_AND_ENVIRONMENTS.md, SEGMENT_VIEW.html, S3_check.py,
+                            IDEA_open_leg_leaves_for_part2.md
+    performance_options/    README.md + IDEA_traced_masks, jit_recompile_scout.md
+    packed_layout/  optimizers/  numerical_checks/  degenerate_chains/  shared_factors/
+    weights/                README.md + the singular-value weights draft
+    readability/  layer_gaps/  ci_tooling/  howdoi/  release_docs/ (+ P19_owed)  release/
+    api_surface/            README.md + API_SURFACE_AUDIT.md
+  paper/                    paper_scope.md, the math-note rows
+  parked/                   one page of ideas + the ambient transpose note, slab compression
+  archive/</code></pre>
+<table>
+<tr><th>Page</th><th>What it holds</th></tr>
+<tr><td>A unit's <code>README.md</code></td><td>Its purpose in a sentence; why these items belong together; the table of items with where each came from (file and section) and how it was checked; what is known to be stale in its sources; what to read first; what it depends on and blocks; the questions parked for its session. The tables of the companion page are its first draft</td></tr>
+<tr><td><code>HANDOFF.md</code></td><td>Where the branches stand (<code>graded-messages</code>, <code>matcher-arc</code>, nothing released since 2026.5.0, PR #26); one row per unit with its state, what it waits on and its page; the order you set and where none is set; the standing facts (gate command, <code>-n 4</code>, one heavy run at a time, read <code>boundary_internals.md</code> before touching boundaries); pointers to the archive's <code>ARCHIVED.md</code> files and to 09 Part B</td></tr>
+</table>
+
+<h2>The archival plan</h2>
+<p>Follow the archive's habit: a dated folder per closed body of work, with an <code>ARCHIVED.md</code> saying what is
+there and where each live part went; single files keep a date. Before anything moves, its live items are copied into
+the unit pages (the companion page lists them file by file). The order:</p>
+<table>
+<tr><th>Step</th><th>What moves</th><th>To</th><th>Folded first</th></tr>
+<tr><td>1</td><td><code>validator/</code> whole; <code>FOLLOWUP_BRIEF</code> (after its commit), <code>PADDED_START_BRIEF</code>, <code>optimizers_what_they_know</code>; <code>OPEN_QUESTION_extension_surface.md</code> (question 5)</td><td><code>archive/matcher_arc_2026-12-20/</code></td><td>The open items into U1, U2, U4, U8, U9, U11, U19; the checkers' list of OUTCOMES into U1; OQ's live top into U1</td></tr>
+<tr><td>2</td><td><code>refactor/</code> except two notes; <code>names_after_the_redesign.md</code></td><td><code>archive/refactor_notes_2026-12-20/</code></td><td>07 §6 into U22, §7 into U20; 08 §4 into U5, U6, U9, U10, §1 into U4, §5 by item, §7 into U23; 09's open rows; the two soft-spot lists. The open-leg note goes to U9, <code>P19_owed</code> to U22</td></tr>
+<tr><td>3</td><td><code>simplification/</code> surveys, report pages, then its README</td><td><code>archive/simplification_surveys_2026-12-08/</code></td><td>The README's live sections into nine units; "Withdrawn" kept as one line in U17</td></tr>
+<tr><td>4</td><td><code>howdoi/</code> reviews, page ideas, README, the handoff note; <code>LIBRARY_FINDINGS.md</code> whole</td><td><code>archive/howdoi_pages_2026-12-05/</code></td><td>Every still-open finding into its unit; drafts, the wiring and the traced-masks note into their units</td></tr>
+<tr><td>5</td><td>Loose notes: the sharding plan (as <code>_stale</code>), CPU cost attribution, CI floor fix, the dry port, two glossary records (into the existing <code>glossary_docs_pass_2026-11-15/</code>); HANDOFF copied as <code>handoff_2026-12-20_pre-reorganisation.md</code></td><td><code>archive/</code></td><td>The sharding goal into U10; the radius tie into U12; the port's consumer notes into U1; the 62 rows into <code>paper/</code></td></tr>
+<tr><td>—</td><td>Deleted, not archived: <code>__pycache__/</code> in <code>validator/</code>, <code>validator/prototype/</code>, <code>simplification/survey2/checks_r7/</code>, <code>howdoi/wiring/</code>; the git-ignored <code>a2_findings/records.json</code></td><td>—</td><td>—</td></tr>
+</table>
+
+<h3>What must change when <code>dev/validator/</code> moves</h3>
+<table>
+<tr><th>File</th><th>Why</th><th>Change</th></tr>
+<tr><td><code>tools/signature_comments.py:39</code> (<code>FINDINGS</code>) and <code>:381</code> (<code>CHECK_REPORT</code>)</td><td>Both write into <code>dev/validator/</code>: the first would silently re-create the folder, the second fails without it (no <code>makedirs</code>). CI uses neither</td><td>Point both at one git-ignored folder outside <code>dev/</code>, with <code>makedirs</code> (question 9); update the usage text at lines 10 and 19</td></tr>
+<tr><td><code>.gitignore:161</code></td><td>Ignores <code>dev/validator/a2_findings/records.json</code></td><td>The new folder</td></tr>
+<tr><td><code>tests/test_comment_checks.py:90</code>; <code>tests/test_type_patterns_named.py:6, 420-421</code></td><td>Docstrings cite files in <code>dev/validator/</code></td><td>The archive path</td></tr>
+<tr><td><code>dev/API_SURFACE_AUDIT.md:31</code>; <code>dev/GUIDANCE_tentative_...md:5</code></td><td>Point into the folder; the guidance says only "<code>dev/archive/</code>"</td><td>Exact archive paths</td></tr>
+<tr><td><code>dev/HANDOFF.md</code>, <code>dev/README.md</code></td><td>Eight and one mentions</td><td>Rewritten anyway</td></tr>
+<tr><td><code>dev/refactor/*</code>, the simplification surveys</td><td>Prose mentions in records</td><td>Archived with them; leave as written</td></tr>
+<tr><td>Your memory notes (<code>MEMORY.md</code>, <code>validator-plan.md</code>)</td><td>"Resume at <code>dev/validator/STATUS.md</code>"</td><td>Outside the repo: update after the move</td></tr>
+</table>
+
+<h2>Decisions for you</h2>
+<table>
+<tr><th>#</th><th>Question</th><th>What I would do</th><th>The alternative</th><th>Cost to reverse</th></tr>
+<tr><td>1</td><td>Are these the right units, and is the order right (U1, U2, then the boundary chain and the performance chain at your choosing, with the lists beside)?</td><td>Adopt them as the pages of <code>dev/units/</code>, editing names and seams as you see fit</td><td>Fewer, larger units closer to your remembered list</td><td>Low: pages can be merged or split before each is planned</td></tr>
+<tr><td>2</td><td>Do the graded boundary messages split into U8 (conventions, first), U9 (the engine, with Part 2's open legs) and U11 (the packed layout, after)?</td><td>Yes: the default environment is a principle the engine must be given, and it reaches far outside the engine</td><td>One arc, the conventions decided inside the engine's design</td><td>Low before U8 is planned</td></tr>
+<tr><td>3</td><td>Does Part 2 split into U5, U6, U7, U10 and the open legs in U9?</td><td>Yes; U5 can start soon on its own, and U6 as soon as U1 is done</td><td>One performance arc planned in one sitting</td><td>Low</td></tr>
+<tr><td>4</td><td>Fix docs that are false today now (U3), separate from P19?</td><td>Yes, limited to correcting false statements, no new prose</td><td>Leave them all for P19</td><td>Low; a few pages are touched twice</td></tr>
+<tr><td>5</td><td>May <code>OPEN_QUESTION_extension_surface.md</code> be archived? Its header says not until its question is answered</td><td>Yes: your framing of 2026-12-19 answers it; its live top becomes part of U1's page</td><td>Keep it open until U1 ends</td><td>None: it can be moved back</td></tr>
+<tr><td>6</td><td>Is the old rule of check-in 2 for inputs outside the stated type withdrawn, replaced by the tentative guidance?</td><td>Record it so in the archive's <code>ARCHIVED.md</code> and U2's page</td><td>Leave the question open for U2</td><td>None</td></tr>
+<tr><td>7</td><td>Delete the <code>CLAUDE.md</code> sentence "Files not yet converted say the same in a trailing <code>#</code> comment"? Every folder is converted</td><td>Delete it; keep the pointer after it</td><td>Keep it, for files outside the library</td><td>A line</td></tr>
+<tr><td>8</td><td>Two simplification candidates are settled in effect: T2 (a rule for boundary ranks, now <code>docs/boundary_legs.md</code>) and T6 (the tangent stack independent of the frame stack). Close them?</td><td>Close both</td><td>Carry them to U8 and U2</td><td>None</td></tr>
+<tr><td>9</td><td>Where should <code>tools/signature_comments.py</code> write its reports once <code>dev/validator/</code> is gone?</td><td>A git-ignored folder outside <code>dev/</code>, created when needed</td><td>Into the archive folder (the archive would then change); or require an output path on the command line</td><td>A two-line change</td></tr>
+</table>
+<p>Questions that can wait for their unit's session are parked in that unit: whether <code>T3BasePoint.padded</code>
+takes a frame (U1); whether the parser may read a <code>Union</code> mixing classes (U1); the masks of a stacked
+uniform corewise vector (U2); whether the uniform <code>G_dot</code> widths wait for U9 or go alone (U9); the
+remaining simplification questions (rank 0 in U14, the experimental folder in U16, padding in U7, held values in U9,
+<code>PackedVectors</code> in U11, the rewrites in U17); pushing the archive tags (U23).</p>
+
+<h3>Where the surveys disagreed</h3>
+<table>
+<tr><th>Point</th><th>Disagreement</th><th>Resolved as</th></tr>
+<tr><td>Bug 29, <code>COREWISE.retract</code> on a manifold tangent</td><td>B listed it open (09 A13); C ran it: refused by type</td><td>Fixed (C ran it)</td></tr>
+<tr><td>Complex cores give a wrong <code>norm</code></td><td>A carried it as open; B ran it: agrees with dense</td><td>Fixed; the unchecked <code>assume_orthogonal</code> half stays in U4</td></tr>
+<tr><td>Bug 4, <code>X * x</code></td><td>C: fixed; B: changed, and whether wanted is a question</td><td>A one-line question in U4</td></tr>
+<tr><td>How-do-I stopgap passages for bugs A and B</td><td>B: still on four pages; C: removed when A and B were fixed</td><td>Checked by the guard re-run in U3</td></tr>
+<tr><td>Finding 110</td><td>Survey C lists it both as fixed (clearer messages) and as open (<code>UT3Masks</code> not exported)</td><td>Kept open in U18; the re-run in U4 settles it</td></tr>
+<tr><td>Where the how-do-I reviews are archived</td><td>C named <code>archive/howdoi_2026-12-05/</code>, which does not exist</td><td>A new folder, <code>howdoi_pages_2026-12-05/</code></td></tr>
+<tr><td>The corewise-vector stacks and the engine taking only a frame</td><td>A put both near the boundary design; C with the stacks of tangents</td><td>Stacks in U2 (what the object is); the frame question in U9 (the engine's entry)</td></tr>
+</table>
+
+</main>
+</body>
+</html>
