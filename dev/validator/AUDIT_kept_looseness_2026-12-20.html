@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What the matcher arc kept that does not matter</title>
+<style>
+body { font: 16px/1.55 system-ui, sans-serif; color: #1c1c1c; background: #fcfcfa; margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+h1 { font-size: 1.7rem; margin: 0 0 .4rem; }
+h2 { font-size: 1.3rem; margin: 2.2rem 0 .6rem; padding-top: .8rem; border-top: 1px solid #ddd; }
+p, li { max-width: 46rem; }
+.meta { color: #666; font-size: .92rem; }
+table { border-collapse: collapse; margin: 1rem 0; width: 100%; font-size: .94rem; }
+th, td { border: 1px solid #cfcfc8; padding: .45rem .65rem; text-align: left; vertical-align: top; }
+th { background: #eeeee8; }
+tr:nth-child(even) td { background: #f6f6f1; }
+code { font: .9em ui-monospace, monospace; background: #eeeee8; padding: .08em .3em; border-radius: 3px; }
+.ask { background: #fff7dc; border: 1px solid #e6d79a; padding: .6rem .9rem; border-radius: 4px; max-width: 46rem; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>What the matcher arc kept that does not matter</h1>
+<p class="meta">For Nick. 2026-12-20. An audit, after your question whether the last part of the arc built things
+only to match existing behaviour. From a read of the code at <code>f18d7c0b</code>; nothing was changed.</p>
+
+<p class="ask"><strong>What I need from you:</strong> the four questions in the last table. With your answers this
+is one small piece of removal, to do before the fitting mini-arc.</p>
+
+<h2>Summary</h2>
+<p>You were right. The arc kept a set of old acceptances, wrote them into signatures as if they were the types, and
+in one case grew the parser to read them. It also built a layer of sentences and tests around the wording of
+refusals. None of it is large as code. What it does is bind: each item is a test, an annotation or a language
+feature that a later change would have to respect or argue with.</p>
+<p>No library code was shaped to keep bits identical, and no guard for padding was added. Comparing old and new
+results bitwise was only how the stages were checked.</p>
+
+<h2>Where it came from</h2>
+<table>
+<thead><tr><th>Cause</th><th>What it did</th></tr></thead>
+<tbody>
+<tr><td>A rule recorded at check-in 2 (2026-12-15): inputs accepted beyond the stated type are "judged function by function from what the function means, never refused on a default", with a class for "no meaning found: leave accepted and list".</td><td>It was meant to stop careless narrowing. I applied it as a default of keeping: an input with no meaning stayed accepted, and its acceptance was then written down.</td></tr>
+<tr><td>My briefs to the implementers: equal results on every recorded call, nothing newly refused unless the mathematics excludes it, and "a message at least as good" as the hand-written one it replaces.</td><td>The third was mine alone, and is where the sentences and their tests come from.</td></tr>
+<tr><td>Replays that changed one argument at a time.</td><td>Every changed call that used to run became a case to classify, and often to keep.</td></tr>
+</tbody>
+</table>
+
+<h2>The items, by what they bind</h2>
+<table>
+<thead><tr><th></th><th>What</th><th>What binds later work</th><th>Size</th><th>Proposal</th></tr></thead>
+<tbody>
+<tr><td>A</td><td><strong>The parser reads a nested list of integers as an array</strong> (under the tag <code>int</code>), built so that an entries index with list members would parse.</td><td>A feature of the language, documented. It silently widens all 73 integer-tagged arguments: <code>batch.take([0, 3])</code> is accepted and stores a Python list.</td><td>about 40 lines, 3 tests, a docs line</td><td>Remove.</td></tr>
+<tr><td>B</td><td><strong>An entries index whose members may be nested lists, or lists of traced scalars</strong>, beside arrays.</td><td>About 25 annotations that say so; about 150 lines of tests that run every form; a helper that reads lists under <code>jit</code>.</td><td>about 45 lines of code</td><td>A member is an integer array. A Python <code>int</code> for one entry is question 1.</td></tr>
+<tr><td>C</td><td><strong>A matrix as a nested list</strong> in four <code>linalg</code> functions (an <code>asarray</code> before the parse).</td><td>A test named <code>test_a_nested_list_is_still_a_matrix</code>; 10 entries excusing those functions from a check; 2 of the 6 known mismatches.</td><td>4 lines</td><td>Remove, as you ruled.</td></tr>
+<tr><td>D</td><td><strong>The engine's entry accepts uniform masks of floats 0 and 1.</strong> Its frame type reads masks for shape only, unlike the 1,249 other mask statements in the library.</td><td>A test, and a recorded "decision 153" of 2026-12-05, against your ruling of this arc.</td><td>a few lines</td><td>Masks are boolean arrays there too; the test and the old decision go.</td></tr>
+<tr><td>E</td><td><strong>Two annotations bent to one test each</strong>: the old point of <code>aligned_padded_frame</code> has a stack of its own, because a test reaches a guard through a mismatched stack; the corewise <code>curvature_precompute</code> takes <code>None</code> for a gradient it does not use, because a test passes it.</td><td>The signature states the looseness as the type.</td><td>4 signatures</td><td>State the mathematics (one stack; a tangent) and correct the two tests' calls.</td></tr>
+<tr><td>F</td><td><strong>The rule for a class that states no field types</strong> ("passed over").</td><td>Tested and documented. A sweep over every signature of the library found no use of it. (Yesterday I told you it was still needed, by inference; removing it will show which is right.)</td><td>about 30 lines, a test class</td><td>Remove.</td></tr>
+<tr><td>G</td><td><strong>Sentences attached to refusals</strong> (<code>notes=</code>), and an option that changes which argument is read first so that a message blames a better one (<code>first=</code>).</td><td>197 call sites carry notes, 175 of them added in the arc; about 230 lines of helpers that build the sentences; about 470 lines of tables in one test file that pin them; about 490 assertions across the suite that depend on message text.</td><td>the largest item</td><td>Question 2.</td></tr>
+<tr><td>H</td><td><strong>A uniform core direction accepted at two widths</strong>: the frame's, or wider on both bonds, then trimmed.</td><td>A helper, a branch of a check, a test.</td><td>about 80 lines</td><td>Leave for now. The library's own uniform lift produces the wider layout, so this is an internal representation, not a user's looseness. To look at with the engine in the graded boundary messages.</td></tr>
+</tbody>
+</table>
+<p>Not in this list, on purpose: a number where an array with no axes is due (<code>y</code> for one entry, a constant
+weight; 49 annotations), which reads as mathematics; a list or tuple of arrays in the ragged layer; the two
+predicates that return <code>False</code> for a misfit.</p>
+
+<h2>What would be left standing</h2>
+<table>
+<thead><tr><th>Statement</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>A signature says what the function is.</td><td>Where the code is looser than the mathematics, the signature states the mathematics and the code is made to refuse the rest.</td></tr>
+<tr><td>An array is given as an array.</td><td>Your words of 2026-12-20, with the ragged layer's sequence of arrays and the stacking trees as the exceptions.</td></tr>
+<tr><td>A test of a refusal checks that it is refused and which argument is named.</td><td>It does not pin a sentence.</td></tr>
+</tbody>
+</table>
+
+<h2>Decisions for you</h2>
+<table>
+<thead><tr><th>#</th><th>Question</th><th>What I would do</th><th>The alternative</th><th>Cost to reverse</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>May a Python number stand where an array with no axes is due? The cases: an index for one entry, <code>x.entries((1, 2, 3))</code>; <code>y</code> for one entry; a constant weight.</td><td>Yes: a number is a number. It is one rule, already stated in 49 signatures, and it is how numpy indexes.</td><td>No: arrays only, <code>np.array(1)</code>.</td><td>small</td></tr>
+<tr><td>2</td><td>What should a refusal say? The parser alone already names both arguments as the caller wrote them, their shapes and the letter they disagree on.</td><td>Keep a sentence only where you ruled one: an object of the other layer is told how to convert (<code>pack_vectors</code>, <code>unpack_vectors</code>, <code>to_uniform</code>). Drop the rest of the notes and <code>first=</code>. Tests assert the exception's type and the argument's name.</td><td>Keep the notes as they are, and stop pinning their wording in tests.</td><td>The sentences are in git; putting some back is small.</td></tr>
+<tr><td>3</td><td>The rule of check-in 2, "never refused on a default": may it be replaced by "an input outside the mathematical type is refused; what the mathematics has is accepted; a doubt goes to you as a question, and is not kept and listed"?</td><td>Yes. It removes the class that let these through.</td><td>Keep the rule and apply it with more judgement.</td><td>a line in the notes</td></tr>
+<tr><td>4</td><td>Do A to G now, as one piece before the fitting mini-arc?</td><td>Yes, one implementer with a short brief written from this page. It makes the code smaller; the known mismatches would go from 6 to 4 (the predicates).</td><td>Fold it into the mini-arc, which touches the batch and the index anyway.</td><td>none</td></tr>
+</tbody>
+</table>
+
+</main>
+</body>
+</html>
