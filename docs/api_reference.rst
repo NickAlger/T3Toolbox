@@ -66,7 +66,7 @@ Everything below is importable directly from ``t3toolbox``.
 - :py:class:`t3toolbox.fitting.LocalModel` -- the geometry-generic local model
   (one class for both the ragged and the uniform representation; Gauss-Newton by default, the exact
   Riemannian Hessian with ``hessian='exact'``); the frontend twin of the backend
-  :py:class:`t3toolbox.backend.optimization.optimizers.LocalModel`.
+  :py:class:`t3toolbox.backend.optimization.fitting.LocalModel`.
 - The four optimizers (in :py:mod:`~t3toolbox.optimizers`):
   :py:func:`~t3toolbox.optimizers.gradient_descent`, :py:func:`~t3toolbox.optimizers.mc_sgd`,
   :py:func:`~t3toolbox.optimizers.adam`, :py:func:`~t3toolbox.optimizers.newton_cg`.

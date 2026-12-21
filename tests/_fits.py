@@ -38,6 +38,8 @@ import typing as typ
 import numpy as np
 
 import t3toolbox.backend.optimization.optimizers as opt
+
+import t3toolbox.backend.optimization.fitting as bfit
 import t3toolbox.backend.optimization.geometry as bgeo
 import t3toolbox.backend.algebra.sharing as sharing_module
 import t3toolbox.backend.sampling.jets as jets
@@ -54,10 +56,10 @@ class Fit(typ.NamedTuple):
     regularizer:  typ.Any = None
 
     def local_model(self, x, **kw):
-        return opt.local_model(self.geom, self.oracle, self.batch, x, regularizer=self.regularizer, **kw)
+        return bfit.local_model(self.geom, self.oracle, self.batch, x, regularizer=self.regularizer, **kw)
 
     def objective(self, x, batch=None):
-        return opt.point_objective(self.geom, self.oracle, self.batch if batch is None else batch, x,
+        return bfit.point_objective(self.geom, self.oracle, self.batch if batch is None else batch, x,
                                    regularizer=self.regularizer)
 
     def newton_cg(self, x0, **kw):

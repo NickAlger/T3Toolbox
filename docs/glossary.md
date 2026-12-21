@@ -612,7 +612,7 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **lift** (`L`; `tv_corewise_lift`, `LiftFactors`, `fv_lift_factors`; `lift_sigma_min`). Map gauged frame coordinates
   to raw core directions of the base point, `θ̂ = L v`, through damped pseudo-inverses; `lift_sigma_min` is the
   smallest singular value it inverts. [The exact Hessian](fitting_and_optimization.md#412-the-exact-hessian-and-the-trust-region)
-- **local model** (`fitting.LocalModel`, `backend.optimization.optimizers.LocalModel`; formerly `GaussNewtonModel`). The objective's
+- **local model** (`fitting.LocalModel`, `backend.optimization.fitting.LocalModel`; formerly `GaussNewtonModel`). The objective's
   model at a base point, over one geometry: value, gradient, Hessian actions and retraction, with the frame sweep
   computed once; it states the **Newton system**. Built by the `*_model` factories. It has one Hessian, so `'switch'` is
   a `newton_cg` option only.

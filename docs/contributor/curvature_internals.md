@@ -48,7 +48,7 @@ retraction.
 | the filter `f(σ) = σ/(σ²+ε²)`, clipped, `f(0) = 0` | `linalg.filtered_reciprocal`, `damped_pseudo_inverse` | `ε = curvature_damping·‖X‖_HS`; `eps=None` is the tied solve's filter, bit for bit |
 | `K_c θ̂ = d/ds ∇_θ⟨c, S(Φ(θ + sθ̂))⟩` | `t3_{probe,apply,entries}_corewise_hessian` and the `ut3_*` twins (`backend/sampling/`), each one engine call wanting `Kp`; in a fit, the oracle's `Kp` | the two-hole sweep; raw `K + C` |
 | `Z = grad f` as a doubled-rank T3; `K_Z θ̂` | `tv_to_t3(frame, g)`; `t3_linalg.t3_inner_product_corewise_hessian[_from_sweep]` | the geometry's `tangential_curvature` |
-| the model | `backend.optimization.optimizers.LocalModel.hvp`, `curvature_hvp`; `optimizers.local_model(..., hessian='exact')` | a covector, no Riesz map; `p` must be gauged (below) |
+| the model | `backend.optimization.fitting.LocalModel.hvp`, `curvature_hvp`; `fitting.local_model(..., hessian='exact')` | a covector, no Riesz map; `p` must be gauged (below) |
 | corewise exact | `GN + K_{AᵀMr}` | no lift and no gradient term: the plain Hessian of `f ∘ Φ` |
 | regularizer | `H_R p = λp` (the lowered `p`, on gauged coordinates) | already exact (`X` lies in its own tangent space); the curvature uses the **misfit** gradient only |
 

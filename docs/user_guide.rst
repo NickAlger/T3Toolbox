@@ -358,7 +358,7 @@ find a T3 of the chosen ranks that matches them.
   representations -- on the manifold, hand it a ragged ``TuckerTensorTrain`` and its gradient is a
   ``T3Cotangent`` (``MANIFOLD.riesz`` of it is the Riemannian gradient), hand it a
   ``UniformTuckerTensorTrain`` and you get a ``UT3Cotangent``. (Its backend twin, which works on raw
-  ``.data`` tuples, is ``backend.optimization.optimizers.LocalModel``.)
+  ``.data`` tuples, is ``backend.optimization.fitting.LocalModel``.)
 - The six factories -- ``entries_model`` / ``apply_model`` / ``probe_model`` and their
   ``*_derivatives_model`` twins -- assemble the model from sample data.
 - The four optimizers -- ``gradient_descent``, ``mc_sgd``, ``adam``, ``newton_cg`` -- drive it.

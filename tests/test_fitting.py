@@ -11,7 +11,7 @@ checked against the independent dense oracle ``tests/oracle_sweeps/oracle.py`` (
 library jet code). We also check the two-form consistency, that the model reads the vector (any representative of
 ``p`` gives its gauged form's result), the matched pair (manifold covectors annihilate the gauge directions, corewise
 is the bare transpose), GN symmetry, the ``J`` / ``Jᵀ`` adjoint against the frame's transposes, the residual weights,
-and that the frontend model is its backend twin (``bopt.local_model`` on the same oracle and batch, built here).
+and that the frontend model is its backend twin (``bfit.local_model`` on the same oracle and batch, built here).
 '''
 
 import contextlib
@@ -30,6 +30,7 @@ import t3toolbox.corewise_vectors as cv
 import t3toolbox.backend.optimization.geometry as bgeo
 import t3toolbox.backend.algebra.sharing as bsharing
 import t3toolbox.backend.optimization.optimizers as bopt
+import t3toolbox.backend.optimization.fitting as bfit
 import t3toolbox.backend.optimization.uniform_fitting as ufit
 import t3toolbox.fitting as fitting
 import t3toolbox.backend.base.corewise as cw
@@ -179,7 +180,7 @@ def _backend_model(geometry, oracle, batch, x, **kw):
     already).'''
     if isinstance(x, ut3.UniformTuckerTensorTrain) and isinstance(batch.sample, (tuple, list)):
         batch = ufit.pack_batch(batch, x.N)
-    return bopt.local_model(_backend_geometry(geometry, x), oracle, batch, (x.data[0], x.data[1]), **kw)
+    return bfit.local_model(_backend_geometry(geometry, x), oracle, batch, (x.data[0], x.data[1]), **kw)
 
 
 def _model(geometry, x, kind, sample, data, order=None, weight=None, **kw):
@@ -1166,7 +1167,7 @@ class TestUniformBackendGeometryFromFrame(unittest.TestCase):
 
 class TestExactLocalModel(unittest.TestCase):
     '''T18: the frontend exact mode. ``fitting.local_model(..., hessian='exact')`` equals its backend twin
-    (``bopt.local_model(..., hessian='exact')`` on the same oracle and batch, built here); ``is_exact`` is derived
+    (``bfit.local_model(..., hessian='exact')`` on the same oracle and batch, built here); ``is_exact`` is derived
     (no ``hessian`` field); the exact gradient is the Gauss-Newton one bit for bit; ``hessian`` / ``quadratic`` /
     ``evaluate`` are mode-dependent and the ``curvature_*`` actions exist only in exact mode; ``retract`` is the
     geometry's (a shared model's with its companion) and the backend model's; ``curvature_damping`` reaches the lift
@@ -1188,7 +1189,7 @@ class TestExactLocalModel(unittest.TestCase):
         self.assertFalse(gn.is_exact)
         self.assertIsNone(gn.backend.curvature)
         self.assertTrue(ex.is_exact)
-        self.assertIsInstance(ex.backend.curvature, bopt.CurvatureState)
+        self.assertIsInstance(ex.backend.curvature, bfit.CurvatureState)
         names = [f.name for f in dataclasses.fields(fitting.LocalModel)]
         self.assertEqual(names, ['geometry', 'backend'])
         self.assertNotIn('hessian', vars(ex))                                  # no instance attribute
@@ -1302,7 +1303,7 @@ class TestExactLocalModel(unittest.TestCase):
                                         companion='ufv_shared_frame_data')
                     if name == 'ceiling' and gname == 'manifold':                     # the tied lift matters
                         gd = blm.curvature.geometry_data
-                        untied = dataclasses.replace(blm, curvature=bopt.CurvatureState(
+                        untied = dataclasses.replace(blm, curvature=bfit.CurvatureState(
                             blm.curvature.misfit_gradient,
                             dataclasses.replace(gd, lift_factors=ufo.ufv_lift_factors(
                                 blm.frame, blm.centers, 1e-6))))
@@ -1613,7 +1614,7 @@ class TestExactLocalModel(unittest.TestCase):
                 self.assertLess(_relerr_trees(dense(m.retract(p).data), dense(blm.retract(_raw(p)))), 1e-12)
                 if name == 'ceiling':                                                   # the tied lift matters
                     gd = blm.curvature.geometry_data
-                    untied = dataclasses.replace(blm, curvature=bopt.CurvatureState(blm.curvature.misfit_gradient,
+                    untied = dataclasses.replace(blm, curvature=bfit.CurvatureState(blm.curvature.misfit_gradient,
                         dataclasses.replace(gd, lift_factors=fvo.fv_lift_factors(
                             blm.frame, blm.centers, 0.0))))
                     p = _randn(geom, m)

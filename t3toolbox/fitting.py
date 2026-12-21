@@ -10,7 +10,7 @@ ragged for a ``TuckerTensorTrain``, packed once with :py:meth:`LeastSquaresBatch
 exposing the objective value ``c``, the gradient ``g``, the Gauss-Newton Hessian action ``H p = JᵀJ p`` and the
 quadratic-model value ``m(p) = c + <g, p> + ½ <H p, p>``. Built with ``hessian='exact'`` its
 :py:meth:`~LocalModel.hessian` is the **exact** Riemannian Hessian instead (the Gauss-Newton term plus the
-curvature term). It wraps the backend :py:class:`~t3toolbox.backend.optimization.optimizers.LocalModel` (same name, one level
+curvature term). It wraps the backend :py:class:`~t3toolbox.backend.optimization.fitting.LocalModel` (same name, one level
 down) with frontend vectors and covectors in and out. The geometry is one of
 
   * :py:data:`~t3toolbox.manifold.MANIFOLD` (optimize on the fixed-rank manifold) or
@@ -574,7 +574,7 @@ def ragged_backend_geometry(
 class LocalModel:
     '''The local model of a least-squares objective at a point, generic over the geometry: the objective value,
     the gradient, and the curvature actions there. The frontend twin of the backend
-    :py:class:`~t3toolbox.backend.optimization.optimizers.LocalModel`, which it holds (D6): ``geometry`` is the
+    :py:class:`~t3toolbox.backend.optimization.fitting.LocalModel`, which it holds (D6): ``geometry`` is the
     frontend geometry, ``backend`` the backend model (its oracle, batch, frame, centers and ``held``), and
     :py:attr:`base_point` the point the model is built at, derived from the backend one (a ``T3BasePoint`` or
     ``UT3BasePoint``, whose :py:attr:`frame` the tangents live at; on a corewise geometry the point itself, a
@@ -604,7 +604,7 @@ class LocalModel:
 
     ``gradient``, ``jacobian``, ``residual``, ``gn_hessian``, ``gn_quadratic``, ``objective_value`` and
     :py:meth:`retract` mean the same in both modes. Each action is one query of the oracle at the model's frame, on
-    its batch, with the ``held`` of its build (:py:class:`~t3toolbox.backend.optimization.optimizers.LocalModel`). A trial step
+    its batch, with the ``held`` of its build (:py:class:`~t3toolbox.backend.optimization.fitting.LocalModel`). A trial step
     must be a tangent at :py:attr:`frame`. The same-frame guard refuses other core shapes, mode sizes or rank masks
     always (a structural check, in safe mode, under ``safety.unsafe()`` and under a jax trace), other values on the
     real slots by a numerical check (made in safe mode, skipped under ``safety.unsafe()`` and a jax trace).
@@ -684,7 +684,7 @@ class LocalModel:
     '''
 
     geometry:  Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry]   # MANIFOLD, COREWISE, shared
-    backend:   bopt.LocalModel                                                                 # oracle, batch, frame, ...
+    backend:   fb.LocalModel                                                                 # oracle, batch, frame, ...
 
     # ------------------------------------------------------------------ what the model holds
     @property
@@ -1046,6 +1046,72 @@ def check_given_base_point(
     safety.require(bool(np.all(base.allclose(x))), '%s: the frame does not represent the point' % who)
 
 
+def _minimal(
+        x:        Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],
+        sharing:  Optional[Sequence] = None,   # the geometry's sharing labels; None = unshared
+) -> Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain]:  # the same tensor at minimal ranks, of x's class
+    '''``x`` reduced to minimal ranks by the fitting layer's reduction
+    (:py:func:`~t3toolbox.backend.optimization.fitting.ragged_minimal`,
+    :py:func:`~t3toolbox.backend.optimization.fitting.uniform_minimal`); ``x`` itself when already minimal.'''
+    if isinstance(x, ut3.UniformTuckerTensorTrain):
+        data = fb.uniform_minimal(x.data, sharing)
+        return x if data is x.data else ubv._ut3_from_data(data)
+    data = fb.ragged_minimal(x.data, sharing)
+    return x if data is x.data else t3.TuckerTensorTrain(*data)
+
+
+def prepare_fit(
+        geometry:  Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],
+        batch:     Any,                                                         # a LeastSquaresBatch, or a user's own
+        x0:        Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],
+        who:       str,                                                         # the optimizer, for the messages
+
+        start_base_point: Optional[Union[bvf.T3BasePoint, ubv.UT3BasePoint]] = None,  # manifold only: x0, reduced, as
+                                                                                      #   a base point of its layer
+) -> Tuple[
+    Any,  # the backend geometry
+    Union[
+        Annotated[
+            t3.TuckerTensorTrain,
+            Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])'),
+            Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')
+        ],
+        Annotated[
+            ut3.UniformTuckerTensorTrain,
+            Spec(name='tucker_supercore',       len='d', elm_shape='C+(m[i], N[i])'),
+            Spec(name='tt_supercore',           len='d', elm_shape='C+(q[i], m[i], q[i+1])'),
+            Spec(name='shape',                  value='(N[0],...,N[d-1])'),
+            Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(m[i],)'),
+            Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(q[i],)')
+        ],
+    ],  # x0 tied and reduced, the same tensor, of x0's class: m[i] <= n[i], q[i] <= r[i]
+    Any,  # the batch the backend takes: the frontend batch's .data (packed on the uniform layer)
+    Optional[Tuple[Union[bvf.T3Frame, ubv.UT3Frame], Tuple]],  # start_base_point's (frame, centers), checked; or None
+]:
+    '''The frontend's work before a backend optimizer, in one place: the batch's form, mode sizes and ``N`` against
+    ``x0`` and its check (structural, before any work: :py:func:`prepare_batch`), ``x0``'s factors tied on a shared
+    geometry, its reduction to minimal ranks on a manifold geometry (which keeps the padded width ``N``;
+    :py:func:`~t3toolbox.backend.optimization.fitting.ragged_minimal` and its uniform twin), the backend geometry,
+    and a given start checked against the reduced ``x0`` (:py:func:`check_given_base_point`). A corewise geometry
+    keeps the cores it was given. The backend takes the reduced ``x0``'s cores, ``x0.data[:2]``: the ragged cores, or
+    the bare supercore pair. The optimizers call it; :py:func:`local_model`, which keeps the user's point, does not.'''
+    match_types(prepare_fit, locals())
+    bbatch = prepare_batch(batch, x0, who)
+    sharing = _sharing_of(geometry)
+    x0 = _tied(geometry, x0)                         # a shared geometry's base point (tied x0: a fixed point)
+    manifold = _is_manifold(geometry)
+    if manifold:                                     # the manifold: x0 at minimal ranks, the same tensor
+        x0 = _minimal(x0, sharing)
+    start = None
+    if start_base_point is not None:
+        if not manifold:
+            raise ValueError('%s: start_base_point needs a manifold geometry (MANIFOLD, or shared(MANIFOLD, ...))' % who)
+        frame, centers = _given_start(start_base_point, x0, '%s: start_base_point' % who)
+        check_given_base_point(geometry, frame, centers, x0, '%s: start_base_point' % who)
+        start = (frame, centers)
+    return backend_geometry(geometry, x0), x0, bbatch, start
+
+
 def local_model(
         geometry:  Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],
         oracle:    Any,                                                     # known by what it can do: a LeastSquaresOracle
@@ -1067,7 +1133,7 @@ def local_model(
     :py:class:`~t3toolbox.uniform_tangent_vectors.UT3BasePoint`) (:py:func:`check_given_base_point`: orthonormal,
     consistent, tied on a shared
     geometry, representing ``x``), then calls the
-    backend :py:func:`~t3toolbox.backend.optimization.optimizers.local_model`. The model keeps the user's point: no reduction to
+    backend :py:func:`~t3toolbox.backend.optimization.fitting.local_model`. The model keeps the user's point: no reduction to
     minimal ranks (the tangents the user builds live at its frame). A shared geometry ties ``x``'s factors first, as
     its ``frame`` does. A uniform manifold model is built from the frame (``from_frame``), so a non-minimal ``x``
     works (D5). ``base_point=`` is for a manifold geometry; on a corewise one the base point is the point itself, and
@@ -1115,7 +1181,7 @@ def local_model(
     if frame is None and uniform and manifold:                           # the geometry from the frame
         frame_data, centers = ufv_conversions.ut3_orthogonal_representations(x.data)
     geom = backend_geometry(geometry, x, frame_data if uniform and manifold else None)
-    bmodel = bopt.local_model(geom, oracle, bbatch, (x.data[0], x.data[1]), regularizer, hessian, curvature_damping,
+    bmodel = fb.local_model(geom, oracle, bbatch, (x.data[0], x.data[1]), regularizer, hessian, curvature_damping,
                               base_point=None if frame_data is None else (frame_data, centers))
     model = LocalModel(geometry, bmodel)
     if base_point is not None:               # the caller's base point, carried: seed the cached properties with it

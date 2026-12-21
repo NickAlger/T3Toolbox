@@ -297,7 +297,7 @@ submanifold, `shared(COREWISE, sharing)` to tied cores, and every optimizer work
   aux exists so a geometry with per-frame setup pays for it once per local model rather than once per
   matvec (the shared-factor wrapper's SVD companion is the motivating case); it is `None` for
   `MANIFOLD`/`COREWISE`, and a custom geometry need only accept and ignore `aux=None`. It is
-  carried as a leaf on `backend.optimization.optimizers.LocalModel` (`geom_aux`) and on `fitting.LocalModel`
+  carried as a leaf on `backend.optimization.fitting.LocalModel` (`geom_aux`) and on `fitting.LocalModel`
   (`geometry_aux`) — [`contributor/precompute_and_caching.md`](contributor/precompute_and_caching.md). One more member is
   **optional** (looked up duck-typed): `zero_base_point(frame)`, the canonical frame at the zero tensor with zero
   centers, where the default Newton reference is evaluated (§5). The manifold geometries define it, the corewise
@@ -311,10 +311,10 @@ submanifold, `shared(COREWISE, sharing)` to tied cores, and every optimizer work
   (§4.12) needs four more, checked only when `hessian='exact'` asks for them: `curvature_precompute`, `lift`,
   `lift_transpose` and `tangential_curvature` (the `Geometry` protocol documents them); the four built-in
   geometries, and their shared wrappers, have them.
-- **`Problem` + `backend.optimization.optimizers.LocalModel`** (`backend/optimization/optimizers.py`) — the backend oracle.
+- **`Problem` + `backend.optimization.fitting.LocalModel`** (`backend/optimization/optimizers.py`) — the backend oracle.
   `Problem(geom, kind, sample, data)` is **layout-agnostic**: `local_model(x [, sample_B, data_B])`
   linearizes at a point on the full data or an explicit minibatch, returning a
-  `backend.optimization.optimizers.LocalModel` with `.gradient` / `.objective` / `.hvp` / `.gn_quadratic` /
+  `backend.optimization.fitting.LocalModel` with `.gradient` / `.objective` / `.hvp` / `.gn_quadratic` /
   `.retract` / `.quadratic` (the mode's form; built with `hessian='exact'` it adds the curvature term, and
   `.curvature_hvp` / `.curvature_quadratic` give that term alone; §4.12). Its `.gradient` and `.hvp(p)` are
   covectors and apply no Riesz map; the members that take a vector read gauged coordinates (tied on a shared

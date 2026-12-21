@@ -503,7 +503,7 @@ class ManifoldGeometryOps(ValueHashedFields):
         Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
     ]:  # (B, G): the point as an oracle reads it, a ragged corewise frame
         """The point as an oracle reads it, a corewise frame: on the ragged layout the cores themselves. The
-        optimizers sample a point with no local model through it (``backend.optimization.optimizers.point_objective``)."""
+        optimizers sample a point with no local model through it (``backend.optimization.fitting.point_objective``)."""
         match_types(ManifoldGeometryOps.point_data, locals())
         return x_cores
 
@@ -1095,7 +1095,7 @@ class UniformManifoldGeometryOps(ValueHashedFields):
     already in hand, as the frontend local model has -- with :py:meth:`from_frame` (the same geometry, no
     re-orthogonalization).
 
-    The uniform layer requires a **minimal-rank** start (:py:func:`~t3toolbox.backend.optimization.uniform_fitting.uniform_minimal`):
+    The uniform layer requires a **minimal-rank** start (:py:func:`~t3toolbox.backend.optimization.fitting.uniform_minimal`):
     from a non-minimal frame the retraction truncates to the realizable rank, which no longer matches the
     fixed masks held here."""
 
@@ -1137,7 +1137,7 @@ class UniformManifoldGeometryOps(ValueHashedFields):
         **``x0`` must have minimal ranks** (with ``sharing``, the shared notion), checked structurally from its host
         masks: from a non-minimal point the retraction truncates to the realizable rank, which no longer matches the
         masks held here, so an optimizer's next step would desync mid-run. Reduce it first with
-        :py:func:`~t3toolbox.backend.optimization.uniform_fitting.uniform_minimal` (the same tensor). A local model at a
+        :py:func:`~t3toolbox.backend.optimization.fitting.uniform_minimal` (the same tensor). A local model at a
         non-minimal point (which is never retracted) builds its geometry from the frame in hand with
         :py:meth:`from_frame`, which does not check."""
         match_types(UniformManifoldGeometryOps.from_point, locals())
@@ -1150,7 +1150,7 @@ class UniformManifoldGeometryOps(ValueHashedFields):
             raise ValueError(
                 'UniformManifoldGeometryOps.from_point requires a minimal-rank point (Tucker ranks %s, TT ranks %s; '
                 'minimal: %s, %s%s): a non-minimal nominal rank is unrealizable and would desync the retraction from the '
-                'held masks mid-optimization. Reduce it first: uniform_minimal(x0%s); or, for a local model at this '
+                'held masks mid-optimization. Reduce it first: backend.optimization.fitting.uniform_minimal(x0_data%s); or, for a local model at this '
                 'point, build the geometry with from_frame'
                 % (tucker_ranks.tolist(), tt_ranks.tolist(), np.asarray(min_tucker).tolist(), np.asarray(min_tt).tolist(),
                    '; with sharing, the shared notion' if sharing is not None else '',
@@ -1483,7 +1483,7 @@ class UniformManifoldGeometryOps(ValueHashedFields):
     ]:  # the point's UniformTuckerTensorTrain.data, this geometry's masks
         """The point as an oracle reads it, a uniform corewise frame: the bare pair with this geometry's ``shape`` and
         point ``masks`` (the plain-UT3 masks, never the frame's), which the bare pair does not carry. The optimizers
-        sample a point with no local model through it (``backend.optimization.optimizers.point_objective``); a point retracted from
+        sample a point with no local model through it (``backend.optimization.fitting.point_objective``); a point retracted from
         this geometry's frame keeps its ranks, so these masks are its own."""
         match_types(UniformManifoldGeometryOps.point_data, locals())
         return (x_sc[0], x_sc[1], self.shape, self.masks)
@@ -2249,6 +2249,7 @@ def padded_start(
     >>> import numpy as np
     >>> import t3toolbox.tucker_tensor_train as t3
     >>> import t3toolbox.backend.optimization.optimizers as bopt
+    >>> import t3toolbox.backend.optimization.fitting as bfit
     >>> from t3toolbox.backend.optimization.fitting import LeastSquaresOracle, LeastSquaresBatch
     >>> from t3toolbox.backend.optimization.geometry import ManifoldGeometryOps, padded_start
     >>> np.random.seed(0)
@@ -2265,7 +2266,7 @@ def padded_start(
 
     >>> x0 = x_old.resize(shape, (3, 4, 3), (1, 3, 3, 1))
     >>> x, stats = bopt.newton_cg(ManifoldGeometryOps(), oracle, batch, x0.data, max_newton=3, start_base_point=start)
-    >>> bool(np.isclose(stats['losses'][0], bopt.point_objective(ManifoldGeometryOps(), oracle, batch, x0.data)))
+    >>> bool(np.isclose(stats['losses'][0], bfit.point_objective(ManifoldGeometryOps(), oracle, batch, x0.data)))
     True
     """
     match_types(padded_start, locals())

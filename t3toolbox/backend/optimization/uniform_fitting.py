@@ -23,7 +23,6 @@ from t3toolbox.backend.base.common import *
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 
 __all__ = [
-    'uniform_minimal',
     'pack_batch',
 ]
 
@@ -138,38 +137,3 @@ def pack_batch(
     y = None if batch.y is None else packing.pack_vectors(batch.y, N)
     full = None if batch.full_weight is None else packing.pack_vectors(batch.full_weight, N)
     return dc.replace(batch, sample=sample, y=y, full_weight=full)
-
-
-def uniform_minimal(
-        x0:       Any,                                                   # a UniformTuckerTensorTrain (the backend
-                                                                         #   does not import the frontend's class)
-        sharing:  Optional[Annotated[Sequence, Spec(len='d')]] = None,   # static; one hashable group label per mode;
-                                                                         #   None = unshared
-) -> Any:                                                                # a UniformTuckerTensorTrain: the same tensor
-                                                                         #   with structurally-minimal ranks
-    """Reduce ``x0`` to its **structurally-minimal ranks** -- the SAME tensor, with any unrealizable nominal
-    rank dropped (e.g. a TT bond rank exceeding what the Tucker ranks can realize). A no-op (returns ``x0``
-    unchanged) when it is already minimal, which is the common case.
-
-    **Uniform fitting requires a minimal frame**
-    (:py:meth:`~t3toolbox.backend.optimization.geometry.UniformManifoldGeometryOps.from_point` raises otherwise). The reason is
-    structural: from a *non*-minimal frame the manifold retraction truncates to the realizable (minimal)
-    rank, which no longer matches the fixed masks the optimizer holds loop-invariant -- so the next step's
-    masking desyncs and crashes. The ragged layer tolerates non-minimal ranks (per-core shapes adapt); the
-    uniform layer cannot (its masks are fixed), so it must start minimal and stay minimal (from a minimal
-    frame the retraction provably preserves the ranks). Reduction: ``t3svd`` (-> left-orthogonal) then a
-    ``'right_to_left'`` :py:meth:`~t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.rank_adjustment_sweep`
-    (-> minimal, right-orthogonal). Same-tensor, done once at setup (eager).
-
-    With ``sharing``, minimality is the SHARED notion and the reduction is the grouped one -- REQUIRED
-    for a shared start: the per-mode reduction can clip a group rank the group ceiling admits (untying
-    the group), and even at shared-minimal ranks its per-mode SVDs rotate each factor independently
-    (untying the values). The grouped path keeps the factors tied and the group rank shared."""
-    match_types(uniform_minimal, locals(), given={'d': len(x0.shape)})
-    tucker_ranks = np.asarray(x0.tucker_ranks)
-    tt_ranks = np.asarray(x0.tt_ranks)
-    min_tucker, min_tt = ranks.compute_minimal_ranks(x0.shape, tucker_ranks, tt_ranks, sharing=sharing)
-    if bool(np.all(tucker_ranks == np.asarray(min_tucker)) and np.all(tt_ranks == np.asarray(min_tt))):
-        return x0
-    left_orthogonal, _ss_tk, _ss_tt = x0.t3svd(sharing=sharing)
-    return left_orthogonal.rank_adjustment_sweep('right_to_left', sharing=sharing)

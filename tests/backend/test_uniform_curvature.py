@@ -48,6 +48,7 @@ import t3toolbox.backend.algebra.fv_conversions as fvc
 import t3toolbox.backend.algebra.fv_operations as fvo
 import t3toolbox.backend.optimization.geometry as bgeo
 import t3toolbox.backend.optimization.optimizers as bopt
+import t3toolbox.backend.optimization.fitting as bfit
 import t3toolbox.backend.algebra.sharing as sharing
 import t3toolbox.backend.algebra.stacking as stacking
 import t3toolbox.backend.algebra.t3_conversions as t3c
@@ -600,18 +601,18 @@ def _uniform_exact_model(uframe, plain_masks, oracle, batch, curvature_damping=N
     ``(B, G, G, G, shape, masks)`` is read as the point ``(B, G)``."""
     geom = geom or bgeo.UniformManifoldGeometryOps.from_frame(uframe, plain_masks)
     if isinstance(geom, bgeo.UniformCorewiseGeometryOps):
-        return bopt.local_model(geom, oracle, batch, (uframe[0], uframe[1]), hessian='exact',
+        return bfit.local_model(geom, oracle, batch, (uframe[0], uframe[1]), hessian='exact',
                                 curvature_damping=curvature_damping)
-    return bopt.local_model(geom, oracle, batch, (uframe[0], uframe[2]), hessian='exact',
+    return bfit.local_model(geom, oracle, batch, (uframe[0], uframe[2]), hessian='exact',
                             curvature_damping=curvature_damping, base_point=(uframe, centers))
 
 
 def _ragged_exact_model(rframe, oracle, batch, curvature_damping=None, geom=_MANIFOLD, centers=None):
     """The ragged twin: at the frame ``rframe`` (corewise: the point ``(B, G)`` of a four-store frame)."""
     if isinstance(geom, bgeo.CorewiseGeometryOps):
-        return bopt.local_model(geom, oracle, batch, (tuple(rframe[0]), tuple(rframe[1])), hessian='exact',
+        return bfit.local_model(geom, oracle, batch, (tuple(rframe[0]), tuple(rframe[1])), hessian='exact',
                                 curvature_damping=curvature_damping)
-    return bopt.local_model(geom, oracle, batch, (rframe[0], rframe[2]), hessian='exact',
+    return bfit.local_model(geom, oracle, batch, (rframe[0], rframe[2]), hessian='exact',
                             curvature_damping=curvature_damping, base_point=(rframe, centers))
 
 
@@ -1509,7 +1510,7 @@ def _uniform_per_mode_twin(lm, cd):
     prevent (the uniform twin of test_curvature's ``_per_mode_twin``)."""
     data = lm.curvature.geometry_data
     untied = dc.replace(data, lift_factors=ufo.ufv_lift_factors(lm.frame, lm.centers, cd))
-    return dc.replace(lm, curvature=bopt.CurvatureState(lm.curvature.misfit_gradient, untied))
+    return dc.replace(lm, curvature=bfit.CurvatureState(lm.curvature.misfit_gradient, untied))
 
 
 def _shared_second_derivative(f, h):

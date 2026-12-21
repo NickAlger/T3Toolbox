@@ -17,6 +17,7 @@ import warnings
 import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
+from t3toolbox.fitting import _minimal as _fitting_minimal   # the fit's reduction to minimal ranks
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
 import t3toolbox.backend.base.corewise as cw
@@ -273,7 +274,7 @@ class TestReferenceResolution(unittest.TestCase):
                  ('shared COREWISE', F.fit(corewise.with_sharing(spec, (6, 6, 5)), 'apply', wws, ds), xs.data,
                   'warm_start'),
                  ('shared UNIFORM_MANIFOLD', *F.uniform(F.fit(manifold.with_sharing(spec, (6, 6, 5)), 'apply', wws, ds),
-                                                         uf.uniform_minimal(uxs, spec), spec), 'zero')]
+                                                         _fitting_minimal(uxs, spec), spec), 'zero')]
         for label, fit, x0, expected in cases:
             with self.subTest(geometry=label):
                 _, stats = fit.newton_cg(x0, max_newton=1)
@@ -416,7 +417,7 @@ class TestLayerIndependence(unittest.TestCase):
             pp = _unit_rows(rng, 40, shape)
             omega = np.tile(np.array([1.0, 0.5, 0.25]), (len(shape), 1))      # per order, every mode
             fit = F.derivative_fit(geom, 'probe', 2, ww, pp, dd.forward(A, 'probe', ww, pp, 2), block_weight=omega)
-        ufit, ux = F.uniform(fit, uf.uniform_minimal(ut3.UniformTuckerTensorTrain.from_t3(x), sharing), sharing)
+        ufit, ux = F.uniform(fit, _fitting_minimal(ut3.UniformTuckerTensorTrain.from_t3(x), sharing), sharing)
         return (fit, x.data), (ufit, ux)
 
     def test_reference_is_layer_independent(self):

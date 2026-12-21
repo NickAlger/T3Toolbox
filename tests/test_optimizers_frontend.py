@@ -10,6 +10,8 @@ import warnings
 import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
+import t3toolbox.backend.optimization.fitting as bfit
+from t3toolbox.fitting import _minimal as _fitting_minimal   # the fit's reduction to minimal ranks
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
 import t3toolbox.backend.algebra.sharing as bsharing
@@ -518,20 +520,20 @@ class TestFrontendHeadsAndKeywords(unittest.TestCase):
         backend call; on corewise it is untouched."""
         x0 = t3.TuckerTensorTrain.randn((4, 5, 3), (2, 3, 2), (1, 2, 1, 1))
         self.assertFalse(x0.has_minimal_ranks())
-        _, xr, _ = topt._setup(t3m.MANIFOLD, self.batch, x0, 'newton_cg')
+        _, xr, _, _ = topt._fitting.prepare_fit(t3m.MANIFOLD, self.batch, x0, 'newton_cg')
         xm = topt._rewrap(xr, xr.data[:2])
         self.assertTrue(xm.has_minimal_ranks())
         self.assertLess(float(np.linalg.norm(xm.to_dense() - x0.to_dense())),
                         1e-12 * float(np.linalg.norm(x0.to_dense())))                # the same tensor
-        _, xr, _ = topt._setup(t3m.COREWISE, self.batch, x0, 'newton_cg')
+        _, xr, _, _ = topt._fitting.prepare_fit(t3m.COREWISE, self.batch, x0, 'newton_cg')
         self.assertTrue(topt._rewrap(xr, xr.data[:2]).corewise_equal(x0))
 
     def test_gradient_matches_frontend_local_model(self):
         """The backend model at the setup's cores has the frontend local model's gradient (and the dense one)."""
         import t3toolbox.fitting as fitting
         import t3toolbox.backend.optimization.optimizers as bopt
-        geom, x0, bbatch = topt._setup(t3m.MANIFOLD, self.batch, self.x0, 'newton_cg')
-        g_tucker, g_tt = bopt.local_model(geom, self.oracle, bbatch, x0.data[:2]).gradient
+        geom, x0, bbatch, _ = topt._fitting.prepare_fit(t3m.MANIFOLD, self.batch, self.x0, 'newton_cg')
+        g_tucker, g_tt = bfit.local_model(geom, self.oracle, bbatch, x0.data[:2]).gradient
         model = fitting.local_model(t3m.MANIFOLD, self.oracle, self.batch, self.x0)
         self.assertIsInstance(model, fitting.LocalModel)
         f_tucker, f_tt = model.gradient.coordinates
@@ -539,13 +541,20 @@ class TestFrontendHeadsAndKeywords(unittest.TestCase):
             self.assertTrue(np.allclose(a, b, rtol=1e-12, atol=1e-14))
 
     def test_the_four_optimizers_set_up_through_it(self):
+        import functools
         from unittest import mock
-        with mock.patch.object(topt, '_setup', wraps=topt._setup) as spy:
+        real, calls = topt._fitting.prepare_fit, []
+
+        @functools.wraps(real)        # its annotations too: prepare_fit parses its arguments against its own name
+        def spy(*args, **kwargs):
+            calls.append(args[3])
+            return real(*args, **kwargs)
+        with mock.patch.object(topt._fitting, 'prepare_fit', spy):
             topt.gradient_descent(t3m.MANIFOLD, self.oracle, self.batch, self.x0, n_iter=1)
             topt.mc_sgd(t3m.MANIFOLD, self.oracle, self.batch, self.x0, np.random.default_rng(0), 6, max_iter=1)
             topt.adam(t3m.COREWISE, self.oracle, self.batch, self.x0, np.random.default_rng(0), 6, max_iter=1)
             topt.newton_cg(t3m.MANIFOLD, self.oracle, self.batch, self.x0, max_newton=1)
-        self.assertEqual(spy.call_count, 4)
+        self.assertEqual(calls, ['gradient_descent', 'mc_sgd', 'adam', 'newton_cg'])
 
     def test_removed_and_public_names(self):
         import t3toolbox
@@ -568,7 +577,7 @@ class TestFrontendHeadsAndKeywords(unittest.TestCase):
     def test_newton_cg_misspelt_option_raises_before_setup(self):
         """A misspelt option is a TypeError at the frontend call: the setup never runs."""
         from unittest import mock
-        with mock.patch.object(topt, '_setup') as spy:
+        with mock.patch.object(topt._fitting, 'prepare_fit') as spy:
             with self.assertRaises(TypeError):
                 topt.newton_cg(t3m.MANIFOLD, self.oracle, self.batch, self.x0, max_newtn=3)
         spy.assert_not_called()
@@ -583,12 +592,12 @@ class TestFrontendHeadsAndKeywords(unittest.TestCase):
         calls = (('newton_cg', lambda: topt.newton_cg(t3m.MANIFOLD, self.oracle, bad, self.x0, max_newton=1)),
                  ('gradient_descent', lambda: topt.gradient_descent(t3m.MANIFOLD, self.oracle, bad, self.x0, n_iter=1)))
         for name, call in calls:
-            with mock.patch.object(topt, '_ragged_minimal') as reduce, mock.patch.object(bopt, name) as run:
+            with mock.patch.object(topt._fitting, '_minimal') as reduce, mock.patch.object(bopt, name) as run:
                 with self.assertRaises(ValueError):
                     call()
             reduce.assert_not_called()
             run.assert_not_called()
-        with mock.patch.object(topt, '_setup') as setup:                # a bad val_batch: before the setup too
+        with mock.patch.object(topt._fitting, 'prepare_fit') as setup:                # a bad val_batch: before the setup too
             with self.assertRaises(ValueError):
                 topt.newton_cg(t3m.MANIFOLD, self.oracle, self.batch, self.x0, val_batch=bad, verbose=True,
                                max_newton=1)
@@ -658,7 +667,7 @@ class TestFrontendHeadsAndKeywords(unittest.TestCase):
         from unittest import mock
         for value in ('yes', 1, 0, None, 1.0):
             with self.subTest(timing=value):
-                with mock.patch.object(topt, '_setup') as spy:
+                with mock.patch.object(topt._fitting, 'prepare_fit') as spy:
                     with self.assertRaisesRegex(TypeError, 'timing must be a bool'):
                         topt.newton_cg(t3m.MANIFOLD, self.oracle, self.batch, self.x0, timing=value)
                 spy.assert_not_called()
@@ -734,14 +743,14 @@ def _twin(geometry, oracle, batch, x0):
               else t3.TuckerTensorTrain(bsharing.tucker_tie_factors(x0.tucker_cores, sharing), x0.tt_cores))
     manifold = isinstance(base, t3m.ManifoldGeometry)
     if isinstance(x0, ut3.UniformTuckerTensorTrain):
-        x = ufit.uniform_minimal(x0, sharing=sharing) if manifold else x0
+        x = _fitting_minimal(x0, sharing=sharing) if manifold else x0
         cls = bgeo.UniformManifoldGeometryOps if isinstance(base, t3m.ManifoldGeometry) else bgeo.UniformCorewiseGeometryOps
         return _Twin(cls.from_point(x.data, sharing), (x.data[0], x.data[1]),
                      ufit.pack_batch(batch, x.N))
     geom = bgeo.ManifoldGeometryOps() if manifold else bgeo.CorewiseGeometryOps()
     if sharing is not None:
         geom = geom.with_sharing(sharing, x0.shape)
-    x = topt._ragged_minimal(x0, sharing) if manifold else x0
+    x = _fitting_minimal(x0, sharing) if manifold else x0
     return _Twin(geom, x.data, batch)
 
 
@@ -871,7 +880,7 @@ class TestFrontendExactNewton(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'step_control'):
             call(t3m.MANIFOLD, restart, hessian='exact', step_control='dogleg')
         from unittest import mock
-        with mock.patch.object(topt, '_setup') as setup:
+        with mock.patch.object(topt._fitting, 'prepare_fit') as setup:
             with self.assertRaisesRegex(ValueError, "newton_cg: hessian must be 'gauss_newton', 'exact' or 'switch'"):
                 call(t3m.MANIFOLD, restart, hessian='newton')
         setup.assert_not_called()
@@ -1142,7 +1151,7 @@ class TestFrontendSwitchNewton(unittest.TestCase):
                 "newton_cg: hessian must be 'gauss_newton', 'exact' or 'switch' (case-insensitive); got 'swich'")]
         for kw, message in bad:
             with self.subTest(**{k: repr(v) for k, v in kw.items()}):
-                with mock.patch.object(topt, '_setup') as setup:
+                with mock.patch.object(topt._fitting, 'prepare_fit') as setup:
                     with self.assertRaisesRegex(ValueError, re.escape(message)):
                         topt.newton_cg(t3m.MANIFOLD, self.oracle, self.batch, self.x0, **kw)
                 setup.assert_not_called()
@@ -1387,7 +1396,7 @@ class TestOneKindAndOrderPerFit(unittest.TestCase):
         from unittest import mock
         for label, val in (('order', self.other_order), ('kind', self.other_kind)):
             with self.subTest(other=label):
-                with mock.patch.object(topt, '_setup') as setup:
+                with mock.patch.object(topt._fitting, 'prepare_fit') as setup:
                     with self.assertRaisesRegex(ValueError, 'the validation batch is of kind'):
                         topt.newton_cg(t3m.MANIFOLD, self.oracle, self.batch, self.x0, val_batch=val, max_newton=1)
                 setup.assert_not_called()                               # before any work
@@ -1475,7 +1484,7 @@ class TestFrontendOnlyAndUserOracles(unittest.TestCase):
                            ('adam', lambda: topt.adam(t3m.COREWISE, oracle, bare, x0, np.random.default_rng(0), 8,
                                                       max_iter=1))):
             with self.subTest(optimizer=name):
-                with mock.patch.object(bopt, 'local_model', wraps=bopt.local_model) as work:
+                with mock.patch.object(bfit, 'local_model', wraps=bfit.local_model) as work:
                     with self.assertRaisesRegex(ValueError, '_NoDrawBatch has no take'):
                         call()
                 work.assert_not_called()

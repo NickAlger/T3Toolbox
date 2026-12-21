@@ -20,6 +20,7 @@ import unittest
 import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
+from t3toolbox.fitting import _minimal as _fitting_minimal   # the fit's reduction to minimal ranks
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.tangent_vectors as bvf
 import t3toolbox.uniform_tangent_vectors as ubv
@@ -70,7 +71,7 @@ class TestTwinsAreTheirBackendCalls(unittest.TestCase):
         self.assertTrue(equal_trees(P.frame.data, want))
         self.assertTrue(equal_trees(P.centers, padded_frames.fv_padded_centers(old_centers, want)))
         UP, split = ubv.UT3BasePoint.padded(ux_old, *TARGET, seed=3)
-        uold_frame, uold_centers = ufc.ut3_orthogonal_representations(uniform_fitting.uniform_minimal(ux_old).data)
+        uold_frame, uold_centers = ufc.ut3_orthogonal_representations(_fitting_minimal(ux_old).data)
         uwant, usplit = uniform_padded_frames.ufv_padded_frame(uold_frame, *TARGET, seed=3)
         self.assertTrue(equal_trees(UP.frame.data, uwant) and split == usplit)
         self.assertTrue(equal_trees(UP.centers, uniform_padded_frames.ufv_padded_centers(
@@ -93,7 +94,7 @@ class TestTwinsAreTheirBackendCalls(unittest.TestCase):
         targets = (np.array([[3, 3], [4, 3], [3, 3]]), np.array([[1, 1], [3, 3], [3, 3], [1, 1]]))
         UF = ubv.UT3BasePoint.padded(ux, *targets)[0].frame
         uwant, _ = uniform_padded_frames.ufv_padded_frame(ufc.ut3_orthogonal_representations(
-            uniform_fitting.uniform_minimal(ux).data)[0], *targets)
+            _fitting_minimal(ux).data)[0], *targets)
         self.assertTrue(equal_trees(UF.data, uwant))
 
     def test_loop_twins(self):

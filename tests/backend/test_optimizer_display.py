@@ -14,6 +14,7 @@ import numpy as np
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.backend.optimization.optimizers as bopt
+import t3toolbox.backend.optimization.fitting as bfit
 import t3toolbox.backend.optimization.geometry as bgeo
 import t3toolbox.backend.optimization.uniform_fitting as uf
 import t3toolbox.backend.optimization.optimizer_display as bdisp
@@ -704,7 +705,7 @@ class TestMakeNewtonDisplay(unittest.TestCase):
         x0 = _start()
         _, on_drawn, printed, infos = self.run_display(oracle, drawn, x0=x0, max_newton=1)
         display, on_plain = bdisp.make_newton_display(oracle, plain, print_fn=None)
-        lm = bopt.local_model(bgeo.ManifoldGeometryOps(), oracle, plain, x0)
+        lm = bfit.local_model(bgeo.ManifoldGeometryOps(), oracle, plain, x0)
         display(dc.replace(infos[0], lm=lm))
         np.testing.assert_allclose(on_drawn[0]['train_err'], on_plain[0]['train_err'], rtol=1e-12)
         T = t3.TuckerTensorTrain(*infos[0].x_cores).to_dense()

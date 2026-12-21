@@ -19,6 +19,7 @@ from dataclasses import dataclass
 
 import t3toolbox.backend.algebra.t3_conversions as t3_conversions
 import t3toolbox.backend.algebra.tt_operations as tt_operations
+import t3toolbox.backend.optimization.fitting as backend_fitting
 import t3toolbox.backend.algebra.stacking as stacking
 import t3toolbox.backend.algebra.fv_conversions as fv_conversions
 import t3toolbox.tucker_tensor_train as t3
@@ -2518,9 +2519,7 @@ def _old_base_point_data(
         safety.require(bool(np.all(x_old.has_shared_tucker_factors(sharing))),
                        '%s: x_old does not have tied Tucker factors under sharing=%r (share it first: '
                        'x_old.share(sharing))' % (who, tuple(sharing)))
-    minimal = t3.TuckerTensorTrain.get_minimal_ranks(x_old.shape, x_old.tucker_ranks, x_old.tt_ranks, sharing=sharing)
-    if (tuple(x_old.tucker_ranks), tuple(x_old.tt_ranks)) != (tuple(minimal[0]), tuple(minimal[1])):
-        x_old = x_old.t3svd(sharing=sharing)[0].rank_adjustment_sweep('right_to_left', sharing=sharing)
+    x_old = t3.TuckerTensorTrain(*backend_fitting.ragged_minimal(x_old.data, sharing))
     return t3_orthogonal_representations(x_old).data
 
 

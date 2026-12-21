@@ -75,13 +75,13 @@ geom = bgeo.ManifoldGeometryOps()
 line = jets_.affine_jet(wwe, ppe)
 oracle = bfit.LeastSquaresOracle()
 batch = bfit.LeastSquaresBatch('probe', (order,), line, target.probe(line, (order,)))     # the Taylor coefficients
-lm = bopt.local_model(geom, oracle, batch, xe.data, hessian='exact')
-assert type(lm.curvature) is bopt.CurvatureState and lm.is_exact
+lm = bfit.local_model(geom, oracle, batch, xe.data, hessian='exact')
+assert type(lm.curvature) is bfit.CurvatureState and lm.is_exact
 assert type(lm.curvature.geometry_data) is bgeo.ManifoldCurvatureData
 cdata = geom.curvature_precompute(lm.frame, lm.centers, lm.riesz(lm.curvature.misfit_gradient), lm.geom_aux, None)
 assert type(cdata) is bgeo.ManifoldCurvatureData
-state = bopt.CurvatureState(lm.curvature.misfit_gradient, cdata)
-assert type(state) is bopt.CurvatureState
+state = bfit.CurvatureState(lm.curvature.misfit_gradient, cdata)
+assert type(state) is bfit.CurvatureState
 front = fitting.LeastSquaresBatch(batch.kind, batch.order, batch.sample, batch.y)   # the frontend's (K4)
 model = fitting.local_model(t3m.MANIFOLD, oracle, front, xe, hessian='exact')
 assert type(model) is fitting.LocalModel and model.is_exact

@@ -18,6 +18,7 @@ import unittest
 import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
+from t3toolbox.fitting import _minimal as _fitting_minimal   # the fit's reduction to minimal ranks
 import t3toolbox.manifold as t3m
 import t3toolbox.tangent_vectors as bvf
 import t3toolbox.uniform_tucker_tensor_train as ut3
@@ -33,7 +34,7 @@ def uniform_point(shape=SHAPE, tucker=TUCKER, tt=TT, sharing=None, seed=0):
     A = t3.TuckerTensorTrain.randn(shape, tucker, tt)
     if sharing is not None:
         A = A.share(sharing)
-    return uf.uniform_minimal(ut3.UniformTuckerTensorTrain.from_t3(A), sharing=sharing)
+    return _fitting_minimal(ut3.UniformTuckerTensorTrain.from_t3(A), sharing=sharing)
 
 
 class TestGeometryStackSemantics(unittest.TestCase):
@@ -162,7 +163,7 @@ class TestStackShape(unittest.TestCase):
                 A = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT, stack_shape=stack)
                 self.assertEqual(bgeo.ManifoldGeometryOps().stack_shape(A.data), stack)
                 self.assertEqual(bgeo.CorewiseGeometryOps().stack_shape(A.data), stack)
-                x = uf.uniform_minimal(ut3.UniformTuckerTensorTrain.from_t3(A))
+                x = _fitting_minimal(ut3.UniformTuckerTensorTrain.from_t3(A))
                 bare = (x.tucker_supercore, x.tt_supercore)
                 for cls in (bgeo.UniformManifoldGeometryOps, bgeo.UniformCorewiseGeometryOps):
                     geom = cls.from_point(x.data)
@@ -262,7 +263,7 @@ class TestBasePointTangent(unittest.TestCase):
                 self.assertLess(float(np.linalg.norm(np.asarray(tangent.to_dense()) - dense)) / hs_norm, 1e-13)
                 self.assertLess(abs(float(geom.inner(v_x, v_x)) ** 0.5 - hs_norm) / hs_norm, 1e-13)
 
-                x = uf.uniform_minimal(ut3.UniformTuckerTensorTrain.from_t3(A))
+                x = _fitting_minimal(ut3.UniformTuckerTensorTrain.from_t3(A))
                 ugeom = bgeo.UniformManifoldGeometryOps.from_point(x.data)
                 uv_x = ugeom.point_tangent(*ugeom.base_point((x.tucker_supercore, x.tt_supercore)))
                 _fd, coordinate_data = ufv_conversions.ut3_orthogonal_representations(x.data)
@@ -282,7 +283,7 @@ class TestBasePointTangent(unittest.TestCase):
         self.assertAlmostEqual(float(geom.inner(v_x, v_x)) ** 0.5, hs_norm, places=10)
         self.assertAlmostEqual(float(geom.point_norm_sq(geom.point_cores(frame, centers))) ** 0.5, hs_norm, places=10)
 
-        x = uf.uniform_minimal(ut3.UniformTuckerTensorTrain.from_t3(A))
+        x = _fitting_minimal(ut3.UniformTuckerTensorTrain.from_t3(A))
         ugeom = bgeo.UniformManifoldGeometryOps.from_point(x.data)
         uv_x = ugeom.point_tangent(*ugeom.base_point((x.tucker_supercore, x.tt_supercore)))
         self.assertAlmostEqual(float(ugeom.inner(uv_x, uv_x)) ** 0.5, hs_norm, places=10)

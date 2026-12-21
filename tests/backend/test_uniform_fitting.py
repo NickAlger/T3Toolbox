@@ -11,6 +11,7 @@ import unittest
 import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
+from t3toolbox.fitting import _minimal as _fitting_minimal   # the fit's reduction to minimal ranks
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.manifold as t3m
@@ -336,16 +337,16 @@ class TestUniformMinimalRank(unittest.TestCase):
 
     def test_uniform_minimal_reduces_same_tensor(self):
         x0 = self._x0((2, 2, 2), (1, 3, 3, 1))
-        x0m = uf.uniform_minimal(x0)
+        x0m = _fitting_minimal(x0)
         self.assertTrue(bool(np.all(x0m.has_minimal_ranks())))
         self.assertTrue(np.allclose(x0m.to_dense(), x0.to_dense()))   # lossless: the same tensor
 
     def test_uniform_minimal_noop_on_minimal(self):
         x0 = self._x0((2, 2, 2), (1, 2, 2, 1))           # already minimal
-        self.assertIs(uf.uniform_minimal(x0), x0)        # returned unchanged (no re-gauge)
+        self.assertIs(_fitting_minimal(x0), x0)        # returned unchanged (no re-gauge)
 
     def test_optimizer_runs_after_minimal(self):
-        x0 = uf.uniform_minimal(self._x0((2, 2, 2), (1, 3, 3, 1)))
+        x0 = _fitting_minimal(self._x0((2, 2, 2), (1, 3, 3, 1)))
         prob, xc = F.uniform(F.fit(bgeo.ManifoldGeometryOps(), 'apply', self.ww, self.data), x0)
         _, s = prob.gradient_descent(xc, n_iter=10)
         self.assertLess(s['losses'][-1], s['losses'][0])

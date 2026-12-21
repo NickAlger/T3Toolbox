@@ -20,7 +20,7 @@ re-wraps the result. Design: ``docs/contributor/fitting_internals.md`` §"Backen
   re-orthogonalized internally each step.
 * a **uniform** ``UniformTuckerTensorTrain`` x0 -- the optimizer runs on the packed supercore pair (``lax.scan`` over
   the mode axis; the speed path). On a manifold geometry the uniform path requires a **minimal-rank** start; it calls
-  :py:func:`~t3toolbox.backend.optimization.uniform_fitting.uniform_minimal` transparently so a frontend user
+  :py:func:`~t3toolbox.backend.optimization.fitting.uniform_minimal` transparently so a frontend user
   never meets that requirement.
 
 Every geometry (``MANIFOLD``, ``COREWISE``, ``shared(...)`` of one) serves both representations. The result is
@@ -47,9 +47,9 @@ import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.manifold as t3m
 import t3toolbox.fitting as _fitting
 import t3toolbox.backend.optimization.optimizers as bopt
+import t3toolbox.backend.optimization.fitting as bfit
 import t3toolbox.backend.optimization.geometry as bgeo
 import t3toolbox.backend.optimization.optimizer_display as bdisp
-import t3toolbox.backend.optimization.uniform_fitting as uf
 import t3toolbox.safety as safety
 import t3toolbox.backend.base.common as common
 from t3toolbox.backend.base.common import RaggedOrUniform
@@ -71,67 +71,6 @@ __all__ = [
     'Regularizer',
     'IdentityRegularizer',
 ]
-
-
-def _ragged_minimal(
-        x0:       t3.TuckerTensorTrain,
-        sharing:  Optional[Sequence],   # the geometry's sharing labels
-) -> Annotated[
-    t3.TuckerTensorTrain,
-    Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])'),
-    Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')
-]:  # the same tensor at minimal ranks: m[i] <= n[i], q[i] <= r[i]
-    """Reduce a ragged manifold start to minimal ranks (the SAME tensor) -- the mirror of
-    :py:func:`~t3toolbox.backend.optimization.uniform_fitting.uniform_minimal`. A non-minimal ``x0`` is legal, but the
-    first retraction drops the redundant rank anyway, and an optimizer that allocates state at ``x0``'s
-    core shapes (adam's moments) then broke at step 2. With ``sharing`` the SHARED-minimal notion applies.
-    No-op when already minimal, so a minimal start is untouched (same gauge, same trajectory)."""
-    minimal = t3.TuckerTensorTrain.get_minimal_ranks(x0.shape, x0.tucker_ranks, x0.tt_ranks, sharing=sharing)
-    if (tuple(x0.tucker_ranks), tuple(x0.tt_ranks)) == (tuple(minimal[0]), tuple(minimal[1])):
-        return x0
-    y, _, _ = x0.t3svd(sharing=sharing)                               # lossless, left-orthogonal
-    return y.rank_adjustment_sweep('right_to_left', sharing=sharing)  # minimal (the t3svd output is left-orthogonal)
-
-
-def _setup(
-        geometry:  Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],
-        batch:     Any,                                                         # a LeastSquaresBatch, or a user's own
-        x0:        Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],
-        who:       str,
-) -> Tuple[
-    Any,  # the backend geometry
-    Union[
-        Annotated[
-            t3.TuckerTensorTrain,
-            Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])'),
-            Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')
-        ],
-        Annotated[
-            ut3.UniformTuckerTensorTrain,
-            Spec(name='tucker_supercore',       len='d', elm_shape='C+(m[i], N[i])'),
-            Spec(name='tt_supercore',           len='d', elm_shape='C+(q[i], m[i], q[i+1])'),
-            Spec(name='shape',                  value='(N[0],...,N[d-1])'),
-            Spec(name='masks.tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(m[i],)'),
-            Spec(name='masks.tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(q[i],)')
-        ],
-    ],  # x0 reduced, the same tensor, of x0's class: m[i] <= n[i], q[i] <= r[i]
-    Any,  # the batch the backend takes: the frontend batch's .data (packed on the uniform layer)
-]:
-    """The frontend's work before a backend optimizer: the layer check, the batch's form, mode sizes and ``N`` against
-    x0 and its check (structural, before any work: :py:func:`~t3toolbox.fitting.prepare_batch`), x0's factors tied on a
-    shared geometry, its reduction to minimal ranks on a manifold geometry (which keeps the padded width N), the backend
-    geometry, and the batch's ``.data``. The backend takes the reduced x0's cores, ``x0.data[:2]``: the ragged cores,
-    or the bare supercore pair."""
-    _fitting._require_layer(geometry, x0)
-    bbatch = _fitting.prepare_batch(batch, x0, who)
-    sharing = _fitting._sharing_of(geometry)
-    x0 = _fitting._tied(geometry, x0)                         # a shared geometry's base point (tied x0: a fixed point)
-    if _fitting._is_manifold(geometry):                       # the manifold: x0 at minimal ranks, the same tensor
-        if isinstance(x0, ut3.UniformTuckerTensorTrain):      #   (a corewise geometry keeps the cores it was given)
-            x0 = uf.uniform_minimal(x0, sharing=sharing)      # transparent SHARED-minimal reduction (no-op if minimal)
-        else:
-            x0 = _ragged_minimal(x0, sharing)                 # mirror of uniform_minimal (no-op if minimal)
-    return _fitting.backend_geometry(geometry, x0), x0, bbatch
 
 
 def _rewrap(
@@ -274,7 +213,7 @@ def gradient_descent(
     True
     """
     _refuse_the_old_form('gradient_descent', oracle)
-    geom, x0, bbatch = _setup(geometry, batch, x0, 'gradient_descent')
+    geom, x0, bbatch, _ = _fitting.prepare_fit(geometry, batch, x0, 'gradient_descent')
     x_cores, stats = bopt.gradient_descent(geom, oracle, bbatch, x0.data[:2], regularizer,
                                            g0_reference=g0_reference, g0norm=g0norm, **kwargs)
     return _rewrap(x0, x_cores), stats
@@ -323,7 +262,7 @@ def mc_sgd(
     batch), checked on each draw (another kind or order raises a ``ValueError``, another form a ``TypeError``). See
     :py:func:`t3toolbox.backend.optimization.optimizers.mc_sgd`."""
     _refuse_the_old_form('mc_sgd', oracle)
-    geom, x0, bbatch = _setup(geometry, batch, x0, 'mc_sgd')
+    geom, x0, bbatch, _ = _fitting.prepare_fit(geometry, batch, x0, 'mc_sgd')
     x_cores, stats = bopt.mc_sgd(geom, oracle, bbatch, x0.data[:2], rng, batch_size, regularizer,
                                  draw=_frontend_draw(draw, batch, x0, 'mc_sgd'), use_jit=use_jit, **kwargs)
     return _rewrap(x0, x_cores), stats
@@ -370,7 +309,7 @@ def adam(
     :py:func:`gradient_descent`); the minibatch rule as in :py:func:`mc_sgd`. See
     :py:func:`t3toolbox.backend.optimization.optimizers.adam`."""
     _refuse_the_old_form('adam', oracle)
-    if _fitting._is_manifold(geometry):
+    if isinstance(geometry, (t3m.ManifoldGeometry, t3m.SharedManifoldGeometry)):
         warnings.warn("adam on a manifold geometry is ill-advised and unsupported. Adam's per-coordinate moments "
                       "are taken over the entries of the core representation, which have no meaning on the "
                       "manifold: they depend on the gauge, and the moments are carried from one tangent space to the "
@@ -378,7 +317,7 @@ def adam(
                       "rounding, and are not reproducible (from the second step the frame is fixed only up to a "
                       "rotation that rounding chooses). It runs, for experimentation; use COREWISE for adam, and "
                       "mc_sgd or newton_cg on a manifold geometry.", RuntimeWarning, stacklevel=3)
-    geom, x0, bbatch = _setup(geometry, batch, x0, 'adam')
+    geom, x0, bbatch, _ = _fitting.prepare_fit(geometry, batch, x0, 'adam')
     x_cores, stats = bopt.adam(geom, oracle, bbatch, x0.data[:2], rng, batch_size, regularizer,
                                draw=_frontend_draw(draw, batch, x0, 'adam'), use_jit=use_jit, **kwargs)
     return _rewrap(x0, x_cores), stats
@@ -778,17 +717,16 @@ def newton_cg(
     >>> dtype_x64, ok_x64
     ('float64', True)
     """
-    mode = bopt._check_hessian(hessian, 'newton_cg', bopt._NEWTON_HESSIAN_MODES)   # structural, before the setup work
+    mode = bfit._check_hessian(hessian, 'newton_cg', bopt._NEWTON_HESSIAN_MODES)   # structural, before the setup work
     bopt._check_switch_options(mode, switch_tau, switch_k, switch_cg_forcing_power, switch_track)   # likewise
     if not isinstance(timing, (bool, np.bool_)):
         raise TypeError('newton_cg: timing must be a bool, got %r' % (timing,))
     if val_batch is not None:                        # in x0's form and checked (structural, before any work)
-        _fitting._require_layer(geometry, x0)
         handed = _fitting.prepare_batch(val_batch, x0, 'newton_cg', 'the validation batch')     # the type first
         _same_kind_and_order(batch, val_batch, 'newton_cg: the validation batch')               # then the kind
         val_batch = handed
     _refuse_the_old_form('newton_cg', oracle)
-    geom, x0_reduced, run_batch = _setup(geometry, batch, x0, 'newton_cg')
+    geom, x0_reduced, run_batch, given = _fitting.prepare_fit(geometry, batch, x0, 'newton_cg', start_base_point)
     x0_cores = x0_reduced.data[:2]
     to_jax = bool(use_jit) and common.jax_available
     if to_jax:                                       # convert here, so the display holds the very batch the run uses
@@ -797,11 +735,8 @@ def newton_cg(
     if callback is None and verbose:
         callback, records = bdisp.make_newton_display(oracle, run_batch, val_batch, error_table=error_table)
     start = {}                                       # start_base_point: checked, its data handed over
-    if start_base_point is not None:
-        if not _fitting._is_manifold(geometry):
-            raise ValueError('newton_cg: start_base_point needs a manifold geometry (MANIFOLD, or shared(MANIFOLD, ...))')
-        frame, centers = _fitting._given_start(start_base_point, x0_reduced, 'newton_cg: start_base_point')
-        _fitting.check_given_base_point(geometry, frame, centers, x0_reduced, 'newton_cg: start_base_point')
+    if given is not None:
+        frame, centers = given
         data = frame.data
         if to_jax:
             uniform = isinstance(x0, ut3.UniformTuckerTensorTrain)
@@ -905,7 +840,7 @@ def padded_start(
             safety.require(bool(np.all(x_old.has_shared_tucker_factors(sharing))),
                            'padded_start: x_old does not have tied Tucker factors under the geometry\'s sharing (share '
                            'it first: x_old.share(sharing))')
-        x_old = uf.uniform_minimal(x_old, sharing) if uniform else _ragged_minimal(x_old, sharing)
+        x_old = _fitting._minimal(x_old, sharing)              # until padded_start moves to fitting (U1 piece D)
     (frame, centers), movements, seconds = bgeo.padded_start(
         oracle, bbatch, x_old.data, tucker_ranks, tt_ranks, sharing=sharing, oversampling=oversampling,
         oversampled_passes=oversampled_passes, max_passes=max_passes, tol=tol, alternate=alternate, seed=seed,

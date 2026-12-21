@@ -33,6 +33,7 @@ import t3toolbox.uniform_tangent_vectors as ubv
 import t3toolbox.backend.base.corewise as cw
 import t3toolbox.backend.optimization.geometry as bgeo
 import t3toolbox.backend.optimization.optimizers as bopt
+import t3toolbox.backend.optimization.fitting as bfit
 import t3toolbox.backend.optimization.uniform_fitting as ufit
 import t3toolbox.backend.algebra.sharing as bsharing
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
@@ -111,7 +112,7 @@ def _problem(layer, sharing, lam=0.0, hessian='gauss_newton', seed=0):
         batch = ufit.pack_batch(batch, ux.N)
         cores = (ux.data[0], ux.data[1])
     kw = dict(curvature_damping=0.0) if hessian == 'exact' else {}
-    lm = bopt.local_model(geom, LeastSquaresOracle(), batch, cores, hessian=hessian,
+    lm = bfit.local_model(geom, LeastSquaresOracle(), batch, cores, hessian=hessian,
                           regularizer=bopt.IdentityRegularizer(lam) if lam else None, **kw)
     A = np.einsum('wi,wj,wk->wijk', *ww).reshape(60, -1)                  # the apply map on dense tensors
     M = np.diag(fw ** 2)

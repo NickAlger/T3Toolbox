@@ -16,6 +16,7 @@ import t3toolbox.manifold as t3m
 import t3toolbox.fitting as fitting
 import t3toolbox.backend.optimization.geometry as bgeo
 import t3toolbox.backend.optimization.optimizers as bopt
+import t3toolbox.backend.optimization.fitting as bfit
 from t3toolbox.backend.optimization.regularization import IdentityRegularizer
 from t3toolbox.backend.algebra.t3_conversions import t3_to_vector
 
@@ -184,7 +185,7 @@ class TestValueAndGradient(unittest.TestCase):
         batch = fitting.LeastSquaresBatch('entries', (), sample, y)
         reg = IdentityRegularizer(0.3)
         f, g = _value_and_gradient(t3m.COREWISE, batch, x, regularizer=reg)
-        np.testing.assert_allclose(f, bopt.point_objective(bgeo.CorewiseGeometryOps(), ORACLE, batch.data, x.data,
+        np.testing.assert_allclose(f, bfit.point_objective(bgeo.CorewiseGeometryOps(), ORACLE, batch.data, x.data,
                                                            reg), rtol=1e-12)
         fd = lambda cores: (_dense_f(cores, 'entries', sample, y)
                             + 0.15 * sum(np.sum(a ** 2) for grp in cores for a in grp))

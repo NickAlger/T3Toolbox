@@ -82,6 +82,7 @@ import t3toolbox.backend.algebra.fv_conversions as fvc
 import t3toolbox.backend.algebra.fv_operations as fvo
 import t3toolbox.backend.optimization.geometry as bgeo
 import t3toolbox.backend.optimization.optimizers as bopt
+import t3toolbox.backend.optimization.fitting as bfit
 import t3toolbox.backend.base.linalg as linalg
 import t3toolbox.backend.algebra.sharing as sharing
 import t3toolbox.backend.algebra.t3_constructors as t3k
@@ -1067,7 +1068,7 @@ class _GaussNewtonOnlyGeometry:
         self._g = _MANIFOLD
 
     def __getattr__(self, name):
-        if name in bopt._EXACT_GEOMETRY_MEMBERS:
+        if name in bfit._EXACT_GEOMETRY_MEMBERS:
             raise AttributeError(name)
         return getattr(self._g, name)
 
@@ -1304,7 +1305,7 @@ class TestExactLocalModel(unittest.TestCase):
         self.assertFalse(gn.is_exact)
         self.assertIsNone(gn.curvature)
         self.assertTrue(ex.is_exact)
-        self.assertIsInstance(ex.curvature, bopt.CurvatureState)
+        self.assertIsInstance(ex.curvature, bfit.CurvatureState)
         self.assertTrue(all(np.array_equal(a, b) for a, b in zip(sum(gn.gradient, ()), sum(ex.gradient, ()))))
         p = _unit_tangent(prob.geom, gn.frame)
         self.assertEqual(float(gn.gn_quadratic(p)), float(ex.gn_quadratic(p)))
@@ -2210,7 +2211,7 @@ def _per_mode_twin(lm):
     tied lift -- the mutation every T12 check must catch on the discriminating structures."""
     data = lm.curvature.geometry_data
     untied = dc.replace(data, lift_factors=fvo.fv_lift_factors(lm.frame, lm.centers, 0.0))
-    return dc.replace(lm, curvature=bopt.CurvatureState(lm.curvature.misfit_gradient, untied))
+    return dc.replace(lm, curvature=bfit.CurvatureState(lm.curvature.misfit_gradient, untied))
 
 
 def _groups_of(labels, shape):

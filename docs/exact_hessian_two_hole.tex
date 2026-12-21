@@ -458,7 +458,7 @@ doubled-rank $Z=\grad f$, one T3-to-T3 sweep and $2d-1$ small SVDs.
 \State $k\gets k-\K_{\grad f}\,\thh$ \Comment{T3--T3 two-hole, \code{geom.tangential_curvature} (Alg.~\ref{alg:t3t3})}
 \State $y\gets\Lift^\T k$ \Comment{\code{geom.lift_transpose}, ungauged}
 \State \Return $\Pi\big(\Jac^\T\omega^2 z+y\big)+\lambda\Pi p$ \Comment{one projection for both terms}
-\Impl{\code{optimizers.LocalModel.hvp}, \code{LocalModel._curvature_block}, \code{curvature_hvp},
+\Impl{\code{fitting.LocalModel.hvp}, \code{LocalModel._curvature_block}, \code{curvature_hvp},
 \code{quadratic} $=$ \code{gn_quadratic} $+$ \code{curvature_quadratic}; per frame:
 \code{Problem.local_model}, \code{CurvatureState}, \code{ManifoldGeometryOps.curvature_precompute}
 (\code{ManifoldCurvatureData}: \code{fv_lift_factors}, \code{tv_to_t3}, \code{t3_precompute_inner_product_sweep},

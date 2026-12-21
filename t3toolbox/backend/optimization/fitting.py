@@ -1,4 +1,6 @@
-'''The least-squares oracle and its batch: what the optimizers ask of the data.
+'''The least-squares fit: its data (the batch), its rule (the oracle), the model at a point that the optimizers drive
+(:py:class:`LocalModel`, :py:func:`local_model`, :py:func:`point_objective`), the default draw and the reduction of a
+start to minimal ranks (:py:func:`ragged_minimal`, :py:func:`uniform_minimal`).
 
 A fit is ``f = 1/2 <M r, r>`` with ``r = z(x) - y`` the residual of a sampling kind (probe, apply or entries) at
 a jet shape ``order``, and ``M`` the batch's data metric. :py:class:`LeastSquaresBatch` holds the measurements: their
@@ -19,7 +21,9 @@ import math
 import numbers
 from dataclasses import dataclass
 from types import ModuleType
-from typing import Annotated, Any, ClassVar, List, Optional, Sequence, Tuple, Union
+from typing import Annotated, Any, Callable, ClassVar, List, Optional, Sequence, Tuple, Union
+
+import dataclasses as dc
 
 import numpy as np
 
@@ -30,6 +34,11 @@ import t3toolbox.backend.sampling.packing as packing
 from t3toolbox.backend.sampling.sampling_types import INDEX, INPUT_JETS
 from t3toolbox.backend.base.common import *
 from t3toolbox.backend.base.type_patterns import Spec, match_types
+import t3toolbox.backend.base.corewise as cw
+import t3toolbox.backend.algebra.ranks as ranks
+import t3toolbox.backend.algebra.t3_svd as t3_svd
+import t3toolbox.backend.algebra.ut3_svd as ut3_svd
+from t3toolbox.backend.optimization.regularization import require_unstacked_for_regularizer
 
 if jax_available:
     import jax
@@ -37,6 +46,13 @@ if jax_available:
 __all__ = [
     'LeastSquaresOracle',
     'LeastSquaresBatch',
+    'LocalModel',
+    'CurvatureState',
+    'local_model',
+    'point_objective',
+    'flat_draw',
+    'ragged_minimal',
+    'uniform_minimal',
 ]
 
 
@@ -298,7 +314,7 @@ class LeastSquaresBatch:
     @property
     def n_measurements(self) -> int:                          # |W|, the number of samples
         '''The number of samples, ``prod(W)``: the population a draw takes from
-        (:py:func:`~t3toolbox.backend.optimization.optimizers.flat_draw`).'''
+        (:py:func:`~t3toolbox.backend.optimization.fitting.flat_draw`).'''
         return math.prod(self._sample_stack()[0])
 
     def take(
@@ -715,3 +731,670 @@ class LeastSquaresOracle(ValueHashedFields):
                 if name in values and name in want:
                     values[name] = _scale_tree(values[name], scale)
         return tuple(values[name] for name in want), held_out
+
+
+
+# --------------------------------------------------------------------------------------------------
+# The model at a point: what the optimizers see of a fit (moved from backend/optimization/optimizers.py,
+# U1 piece A)
+# --------------------------------------------------------------------------------------------------
+_HESSIAN_MODES = ('gauss_newton', 'exact')                # a local model's modes
+_EXACT_GEOMETRY_MEMBERS = ('curvature_precompute', 'lift', 'lift_transpose', 'tangential_curvature')
+
+
+def _check_hessian(
+        hessian:  str,                               # one of `modes` (case-insensitive)
+        who:      str,                               # the caller, for the message
+        modes:    Tuple[str, ...] = _HESSIAN_MODES,  # the caller's allowed modes
+) -> str:  # the lower-cased mode
+    """Validate a ``hessian`` mode selector (structural: anything else raises, a ``bool`` included -- the
+    keyword is the solver's string mode everywhere). ``modes`` are the caller's: a local model's two by default,
+    ``newton_cg``'s three (``_NEWTON_HESSIAN_MODES``)."""
+    if not isinstance(hessian, str) or hessian.lower() not in modes:
+        raise ValueError("%s: hessian must be %s or %r (case-insensitive); got %r"
+                         % (who, ', '.join(map(repr, modes[:-1])), modes[-1], hessian))
+    return hessian.lower()
+
+
+def _require_output(
+        oracle,        # an Oracle
+        name:    str,  # an optional output: 'Kp', 'Jp', 'r', ...
+        needed:  str,  # what needs it, for the message
+) -> None:
+    """Structural: the oracle lists ``name`` in its ``optional_outputs`` (O-7), else a ``ValueError`` before any work."""
+    if name not in tuple(getattr(oracle, 'optional_outputs', ())):
+        raise ValueError("%s does not supply %r (it is not in its optional_outputs), which %s needs"
+                         % (type(oracle).__name__, name, needed))
+
+
+def _require_base_point(
+        base_point,  # what the caller passed as a base point
+        who: str,    # the keyword, for the message: 'local_model: base_point', ...
+) -> None:
+    """Structural: a given base point is the pair ``(frame, centers)`` with its centers, else a ``ValueError``."""
+    if not (isinstance(base_point, (tuple, list)) and len(base_point) == 2 and base_point[1] is not None):
+        raise ValueError('%s= takes the pair (frame, centers), the point and its centers, as geom.base_point(x) '
+                         'returns it; got %s' % (who, 'a pair with no centers' if isinstance(base_point, (tuple, list))
+                                                 and len(base_point) == 2 else 'something else (a bare frame?)'))
+
+
+def _require_exact_capable(
+        oracle,                  # the fit's Oracle
+        geom,                    # the fit's Geometry
+        hessian: str = 'exact',  # the mode that needs them, for the message: 'exact' | 'switch'
+) -> None:
+    """The structural checks of ``hessian='exact'`` (and ``'switch'``), run before any work: the oracle supplies
+    ``Kp`` (it lists it in ``optional_outputs``, O-7) and the geometry has the four exact-mode members."""
+    _require_output(oracle, 'Kp', "hessian=%r (it still works with hessian='gauss_newton')" % hessian)
+    missing = [name for name in _EXACT_GEOMETRY_MEMBERS if not callable(getattr(geom, name, None))]
+    if missing:
+        raise ValueError("%s does not implement %s, which hessian=%r needs (the exact-mode geometry "
+                         "members: %s); it still works with hessian='gauss_newton'"
+                         % (type(geom).__name__, ', '.join(missing), hessian, ', '.join(_EXACT_GEOMETRY_MEMBERS)))
+
+
+@dc.dataclass(frozen=True, eq=False)   # eq=False -> identity hash/eq: array fields (a leaf container)
+class CurvatureState:
+    """The exact-mode companion of a :py:class:`~t3toolbox.backend.optimization.fitting.LocalModel` (``hessian='exact'``):
+    a pytree LEAF beside ``held`` / ``geom_aux``, built once per model by :py:func:`local_model`.
+
+    ``misfit_gradient`` is the misfit's derivative ``J^T omega^2 r``, a covector: the build's one ``g``, read by
+    :py:attr:`~t3toolbox.backend.optimization.fitting.LocalModel.gradient`; its Riesz image is the geometry's
+    curvature data's gradient, so exact mode costs no second transpose. ``geometry_data`` is
+    ``geom.curvature_precompute(...)``; ``None`` means the curvature term vanishes at this frame (the manifold at
+    ``d = 1``), and ``hvp`` is then the Gauss-Newton one."""
+    misfit_gradient:  Any       # T*: J^T omega^2 r (no regularizer), the build's g
+    geometry_data:    Any       # geom.curvature_precompute(frame, centers, riesz(misfit_gradient), aux, damping)
+
+
+@dc.dataclass(frozen=True)
+class LocalModel:
+    """The local model at one frame: the geometry, the oracle, the batch and the regularizer put together, and the
+    holder of what the oracle computed there -- the backend twin of the frontend
+    :py:class:`t3toolbox.fitting.LocalModel` (same name, one level down). Built by :py:func:`local_model`, never
+    changed after: its ``f`` and ``held`` are the build's, and every method below is one oracle query at the frame on
+    the batch, with ``held`` passed back and a literal ``want``.
+
+    **The Newton system.** With ``J: T -> Y*`` the derivative of the sampling map, ``M: Y* -> Y`` the batch's data
+    metric (``gamma * omega**2``; in this module ``omega`` is the product of the batch's two weights,
+    ``block_weight * full_weight``) and ``r`` the residual, the model states::
+
+        H p = -g,      H = J^T M J : T -> T*  (symmetric),      g = J^T M r  in T*
+
+    :py:attr:`gradient` is the covector ``g`` and :py:meth:`hvp` takes a vector ``p`` and returns the covector
+    ``H p``; both are coordinate arrays (``T*`` read on gauged coordinates, :py:class:`Geometry`). Nothing here
+    applies the Riesz map: a solver or an optimizer that needs a direction applies :py:meth:`riesz`. A regularizer
+    adds its terms (covectors too).
+
+    **Two modes**, derived rather than stored (:py:attr:`is_exact` is ``curvature is not None``):
+
+    * **Gauss-Newton** (``hessian='gauss_newton'``, the default): ``hvp(p) = J^T M J p (+ H_R p)``, the oracle's
+      ``JtJp`` at ``p``.
+    * **Exact** (``hessian='exact'``): the exact Riemannian Hessian,
+
+      ``hvp(p) = J^T M J p + L^T (K_{A^T M r} - K_{grad f}) L p (+ H_R p)``,
+
+      with ``L`` the geometry's lift from coordinates to raw core variations, ``K_{A^T M r}`` the oracle's
+      ``Kp`` along the lifted direction (the second derivative of ``<M r, z>`` at the fixed residual; one query
+      with ``JtJp``) and ``K_{grad f}`` the geometry's tangential curvature (Absil, Mahony & Trumpf (2013), "An
+      extrinsic look at the Riemannian Hessian": the Weingarten term as ``<N, d^2 Phi>`` with ``N`` the normal part
+      of ``A^T M r``). On a corewise geometry it is the plain Hessian of ``f o Phi`` (no lift, no tangential
+      term).
+
+    **What must hold of a vector argument** ``p`` (coordinates, stack ``K + C``): its coordinates are gauged (on a
+    shared geometry, also tied), as the iterates of Newton-CG and the Riesz images of covectors are. The
+    Gauss-Newton product ``J^T M J p`` and :py:meth:`jacobian` do not need it (``J p`` is the same for every
+    representative of ``p``); the exact mode's lift, the regularizer's terms and the quadratic forms do (a gauge
+    direction added to ``p`` moves the shared exact product by a few per cent). Gauge an arbitrary vector first
+    (:py:func:`~t3toolbox.backend.algebra.tv_operations.tv_oblique_gauge_projection`).
+
+    ``gn_quadratic`` (the oracle's ``Jp_norm_sq``) / ``jacobian`` / ``residual`` / ``retract`` mean the same in both
+    modes (``gn_quadratic`` is always ``<M J p, J p> (+ <H_R p, p>)``); ``quadratic`` is the mode's ``<H p, p>``.
+    On a drawn batch every misfit value is the oracle's scaled one (an estimate of the full batch's), the
+    regularizer's terms unscaled."""
+    geom:     Any                                                # a Geometry (backend.optimization.geometry.*
+                                                                 #   GeometryOps); aux_data, so it must hash by VALUE
+    oracle:   Any                                                # an Oracle (backend.optimization.fitting.
+                                                                 #   LeastSquaresOracle); aux_data, value-hashed
+    batch:    Any                                                # the oracle's data (a LeastSquaresBatch); leaves; held
+                                                                 #   belongs to it
+    frame:    Tuple                                              # the frame: (D, U, L, R), a corewise point (B, G), or
+                                                                 #   their uniform .data
+    centers:  Optional[Tuple[RaggedOrUniform, RaggedOrUniform]]  # (Vc, Hc): the point at the frame (uniform: two
+                                                                 #   supercores); None on a corewise point
+    held:     Any                                                # what the build's query returned to hand back here (a
+                                                                 #   HeldVariables): this frame, this batch
+    f:        Union[float, NDArray]                              # the misfit at the build, shape C (the oracle's f;
+                                                                 #   scaled on a drawn batch)
+
+    regularizer:  Any = None                       # optional backend.optimization.regularization.Regularizer; ρ folded
+                                                   #   into obj/grad/gn_quadratic/hvp
+    geom_aux:     Any = None                       # = geom.precompute(frame, centers) (per-frame companion, e.g. SF-T3);
+                                                   #   a leaf
+    curvature:    Optional[CurvatureState] = None  # CurvatureState in exact mode, else None; a leaf
+
+    @property
+    def is_exact(self) -> bool:                          # exact mode (hessian='exact'): derived, never stored
+        return self.curvature is not None
+
+    @property
+    def _has_curvature_term(self) -> bool:               # exact AND the term does not vanish at this frame
+        return self.curvature is not None and self.curvature.geometry_data is not None
+
+    def _require_exact(self, who: str) -> None:
+        if self.curvature is None:
+            raise ValueError("LocalModel.%s needs an exact-mode model (local_model(..., hessian='exact')); "
+                             "this one is Gauss-Newton" % who)
+
+    @property
+    def misfit(self) -> Union[float, NDArray]:           # ½<r, M r>  (the weighted data misfit alone): the build's f
+        return self.f
+
+    @property
+    def regularization(self) -> Union[float, NDArray]:   # ρ(X) at X = geom.point_cores(frame, centers); 0 if none
+        if self.regularizer is None:
+            return 0.0
+        return self.regularizer.value(self.geom, self.geom.point_cores(self.frame, self.centers))
+
+    @property
+    def objective(self) -> Union[float, NDArray]:        # ½<r, M r>  (+ ρ(X) if regularized)
+        return self.misfit + self.regularization
+
+    @property
+    def residual(self) -> Any:                           # r = z(X) - y: Y*, of the type of z (the oracle's optional r)
+        _require_output(self.oracle, 'r', 'LocalModel.residual')
+        (r,), _ = self.oracle.query(self.frame, self.batch, ('r',), centers=self.centers, held=self.held)
+        return r
+
+    @property
+    def gradient(self) -> Tuple[RaggedOrUniform, RaggedOrUniform]:  # T*: g = Jᵀ(M r)  (+ g_R), M = gamma * omega**2
+        if self.curvature is not None:                   # exact: the build's g
+            g = self.curvature.misfit_gradient
+        else:
+            (g,), _ = self.oracle.query(self.frame, self.batch, ('g',), centers=self.centers, held=self.held)
+        if self.regularizer is not None:
+            g = cw.corewise_add(g, self.regularizer.gradient(self.geom, self.frame, self.centers, aux=self.geom_aux))
+        return g
+
+    def riesz(
+            self,
+            covector: Tuple[RaggedOrUniform, RaggedOrUniform],  # T*, coordinates at this frame
+    ) -> Tuple[RaggedOrUniform, RaggedOrUniform]:  # T: the geometry's Riesz map at this frame
+        return self.geom.riesz(self.frame, covector, aux=self.geom_aux)
+
+    def jacobian(
+            self,
+            p: Tuple[RaggedOrUniform, RaggedOrUniform],  # T, a vector at this frame
+    ) -> Any:  # J p: Y*, of the type of z with K (the oracle's optional Jp)
+        _require_output(self.oracle, 'Jp', 'LocalModel.jacobian')
+        (Jp,), _ = self.oracle.query(self.frame, self.batch, ('Jp',), centers=self.centers, coordinates=p,
+                                     held=self.held)
+        return Jp
+
+    def gn_quadratic(
+            self,
+            p: Tuple[RaggedOrUniform, RaggedOrUniform],  # T, a vector at this frame
+    ) -> Union[float, NDArray]:  # <M Jp, Jp>  (+ ⟨H_R p, p⟩) -- the Cauchy denominator, by element of K and C
+        (q,), _ = self.oracle.query(self.frame, self.batch, ('Jp_norm_sq',), centers=self.centers, coordinates=p,
+                                    held=self.held)
+        if self.regularizer is not None:
+            q = q + self.regularizer.quadratic(self.geom, self.frame, p, aux=self.geom_aux)
+        return q
+
+    def hvp(
+            self,
+            p: Tuple[RaggedOrUniform, RaggedOrUniform],  # T, a vector at this frame
+    ) -> Tuple[RaggedOrUniform, RaggedOrUniform]:  # T*. GN: H p = Jᵀ M J p  (+ H_R p)
+        if not self._has_curvature_term:                 # exact: Jᵀ M J p + Lᵀ K_N L p  (+ H_R p)
+            (Hp,), _ = self.oracle.query(self.frame, self.batch, ('JtJp',), centers=self.centers, coordinates=p,
+                                         held=self.held)
+        else:
+            theta_hat = self.geom.lift(self.frame, p, self.curvature.geometry_data)    # raw core directions
+            (JtJp, Kp), _ = self.oracle.query(self.frame, self.batch, ('JtJp', 'Kp'), centers=self.centers,
+                                              coordinates=p, core_directions=theta_hat, held=self.held)
+            Hp = cw.corewise_add(JtJp, self._curvature_from(theta_hat, Kp))
+        if self.regularizer is not None:
+            Hp = cw.corewise_add(Hp, self.regularizer.hessian(self.geom, self.frame, p, aux=self.geom_aux))
+        return Hp
+
+    def _curvature_from(
+            self,
+            theta_hat:  Tuple[RaggedOrUniform, RaggedOrUniform],  # the lifted direction L p (raw core directions)
+            Kp:         Tuple[RaggedOrUniform, RaggedOrUniform],  # the oracle's Kp along it: K_{Aᵀ M r} θ̂ (M inside)
+    ) -> Tuple[RaggedOrUniform, RaggedOrUniform]:  # T*: Lᵀ (K_{Aᵀ M r} − K_{grad f}) θ̂
+        geom, data = self.geom, self.curvature.geometry_data
+        K_grad = geom.tangential_curvature(self.frame, theta_hat, data)           # K_{grad f} θ̂, or None
+        K = Kp if K_grad is None else cw.corewise_sub(Kp, K_grad)
+        return geom.lift_transpose(self.frame, K, data)
+
+    def _curvature_block(
+            self,
+            p: Tuple[RaggedOrUniform, RaggedOrUniform],  # T, a vector at this frame
+    ) -> Tuple[RaggedOrUniform, RaggedOrUniform]:  # T*: Lᵀ (K_{Aᵀ M r} − K_{grad f}) L p
+        theta_hat = self.geom.lift(self.frame, p, self.curvature.geometry_data)
+        (Kp,), _ = self.oracle.query(self.frame, self.batch, ('Kp',), centers=self.centers, core_directions=theta_hat,
+                                     held=self.held)
+        return self._curvature_from(theta_hat, Kp)
+
+    def curvature_hvp(
+            self,
+            p: Tuple[RaggedOrUniform, RaggedOrUniform],  # T, a vector at this frame
+    ) -> Tuple[RaggedOrUniform, RaggedOrUniform]:  # T*: Lᵀ K_N L p, the exact Hessian's curvature term alone
+        self._require_exact('curvature_hvp')
+        if self.curvature.geometry_data is None:         # the term vanishes at this frame
+            return cw.corewise_zeros_like(p)
+        return self._curvature_block(p)
+
+    def quadratic(
+            self,
+            p: Tuple[RaggedOrUniform, RaggedOrUniform],  # T, a vector at this frame
+    ) -> Union[float, NDArray]:  # ⟨H p, p⟩ of this mode: gn_quadratic (+ curvature_quadratic), by element of K and C
+        q = self.gn_quadratic(p)
+        if self._has_curvature_term:
+            q = q + self.curvature_quadratic(p)
+        return q
+
+    def curvature_quadratic(
+            self,
+            p: Tuple[RaggedOrUniform, RaggedOrUniform],  # T, a vector at this frame
+    ) -> Union[float, NDArray]:  # ⟨Lᵀ K_N L p, p⟩, by element of K and C
+        self._require_exact('curvature_quadratic')
+        if self.curvature.geometry_data is None:         # the term vanishes: an exact 0 of the stack's shape
+            return self.geom.inner(p, cw.corewise_zeros_like(p))
+        return self.geom.inner(p, self._curvature_block(p))
+
+    def retract(
+            self,
+            p: Tuple[RaggedOrUniform, RaggedOrUniform],  # T, a step from this point
+    ) -> Tuple[RaggedOrUniform, RaggedOrUniform]:  # the point the chart step reaches: its tucker cores and its tt cores
+        return self.geom.retract(self.frame, self.centers, p, aux=self.geom_aux)
+
+
+def local_model(
+        geom:    Any,  # a Geometry (backend.optimization.geometry.*GeometryOps)
+        oracle:  Any,  # an Oracle (backend.optimization.fitting.LeastSquaresOracle)
+        batch:   Any,  # its batch (a LeastSquaresBatch; None for an oracle with no data)
+        x_cores: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],  # the point to linearize at (uniform: the bare supercore pair)
+        regularizer:        Any = None,              # optional backend.optimization.regularization.Regularizer
+        hessian:            str = 'gauss_newton',    # or 'exact' (case-insensitive): the model's Hessian
+        curvature_damping:  Optional[float] = None,  # exact only: the lift damping; None -> the geometry's
+        base_point: Optional[
+            Tuple[Tuple, Tuple[RaggedOrUniform, RaggedOrUniform]]
+        ] = None,  # (frame, centers) of x_cores to linearize at; None -> geom.base_point(x_cores)
+) -> LocalModel:
+    """The local model at ``x_cores``: the frame and the point's centers from ``geom.base_point``, then **one** oracle
+    query wanting ``f`` (and ``g`` in exact mode), at the point the centers give. The model keeps the build's ``f``
+    and the ``held`` the query returned, and every later method of the model is one query at this frame on this batch
+    with that ``held`` (:py:class:`LocalModel`). On a corewise geometry the model's ``objective`` and ``gradient`` (the partial
+    derivatives with respect to the cores; on a shared one ``model.riesz(model.gradient)``, each group's mean) are what
+    an external optimizer needs.
+
+    It checks only what is structural, before any work: the ``hessian`` mode; ``hessian='exact'`` needs an oracle that
+    supplies ``Kp`` (``'Kp'`` in ``oracle.optional_outputs``) and a geometry with the four exact-mode members (see
+    :py:class:`Geometry`); ``curvature_damping`` with Gauss-Newton raises, where nothing would read it; a regularizer
+    on a stacked point raises (``regularization.require_unstacked_for_regularizer``);
+    a given start is a base point ``(frame, centers)``, whose frame's structure is checked by the geometry's
+    ``require_frame_structure`` (integers and held masks only; a geometry without that member raises). Nothing
+    numerical: **a given frame and its centers are the caller's to vouch for**. The model is the model at the point
+    of ``(frame, centers)``; ``x_cores`` gives only its structure and stack. A frame not orthonormal, or centers of
+    another point, give wrong values with no error: check them with
+    :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_frame_orthogonality_residual` and
+    :py:func:`~t3toolbox.backend.algebra.fv_operations.fv_centers_consistency_residual` (uniform:
+    :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_frame_orthogonality_residual`,
+    :py:func:`~t3toolbox.backend.algebra.ufv_operations.ufv_centers_consistency_residual`).
+
+    Examples
+    --------
+    A backend-only fit's model, from the oracle and the batch (no frontend object), and its gradient check:
+
+    >>> import numpy as np
+    >>> import t3toolbox.backend.optimization.fitting as bfit
+    >>> import t3toolbox.backend.base.corewise as cw
+    >>> from t3toolbox.backend.optimization.fitting import LeastSquaresOracle, LeastSquaresBatch
+    >>> from t3toolbox.backend.optimization.geometry import ManifoldGeometryOps
+    >>> from t3toolbox.backend.algebra.t3_constructors import t3_corewise_randn
+    >>> from t3toolbox.backend.sampling.probing import t3_probe
+    >>> np.random.seed(0)
+    >>> shape, ranks = (4, 5, 6), ((2, 2, 2), (1, 2, 2, 1))
+    >>> ww = [np.random.randn(20, N) for N in shape]
+    >>> oracle = LeastSquaresOracle()
+    >>> batch = LeastSquaresBatch('probe', (), ww, t3_probe(t3_corewise_randn(shape, *ranks), ww))
+    >>> geom = ManifoldGeometryOps()
+    >>> x = t3_corewise_randn(shape, *ranks)
+    >>> model = bfit.local_model(geom, oracle, batch, x)
+    >>> print(model.held.keys(), bool(np.isclose(model.objective, bfit.point_objective(geom, oracle, batch, x))))
+    ('xi', 'mu', 'nu', 'eta', 'r') True
+    >>> g = model.gradient                                        # a covector (T*)
+    >>> v = model.riesz(g)                                        # the Riemannian gradient, a vector (T)
+    >>> print(bool(np.isclose(geom.inner(g, v), geom.inner(v, v))))          # <g, v> = ‖v‖²: v represents g
+    True
+    >>> print(bool(np.isclose(geom.inner(model.hvp(v), v), model.gn_quadratic(v))))   # <H v, v> = ‖J v‖²
+    True
+
+    The exact model's quadratic form is the objective's second derivative along the retraction (the T3-SVD retraction
+    is second order on a minimal, numerically full-rank frame, as here), where the Gauss-Newton one misses the
+    curvature term:
+
+    >>> exact = bfit.local_model(geom, oracle, batch, x, hessian='exact')
+    >>> p = cw.corewise_scale(v, 1.0 / float(geom.inner(v, v)) ** 0.5)
+    >>> f = lambda t: float(bfit.point_objective(geom, oracle, batch, exact.retract(cw.corewise_scale(p, t))))
+    >>> fd = (f(1e-3) - 2 * f(0.0) + f(-1e-3)) / 1e-6
+    >>> bool(abs(float(exact.quadratic(p)) - fd) < 1e-4 * abs(fd)), bool(abs(float(model.quadratic(p)) - fd) < 1e-2 * abs(fd))
+    (True, False)
+    """
+    return _local_model_phases(geom, oracle, batch, x_cores, regularizer, hessian, curvature_damping, base_point, None)
+
+
+def _lap(
+        lap:      Optional[Callable],  # lap(phase, outputs), or None
+        phase:    str,
+        outputs:  Any,
+) -> None:
+    """``lap(phase, outputs)``, or nothing without a ``lap``."""
+    if lap is not None:
+        lap(phase, outputs)
+
+
+def _local_model_phases(
+        geom:    Any,  # as local_model
+        oracle:  Any,
+        batch:   Any,
+        x_cores: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],  # as local_model
+        regularizer:        Any,
+        hessian:            str,                      # 'gauss_newton' | 'exact' (case-insensitive)
+        curvature_damping:  Optional[float],
+        base_point:         Optional[Tuple],          # (frame, centers) of x_cores, or None -> geom.base_point(x_cores)
+        lap:                Optional[Callable],       # lap(phase, outputs) after each phase; None: nothing timed
+) -> LocalModel:
+    """:py:func:`local_model`'s body (the build phase), each part reported to ``lap(phase, outputs)`` in run order:
+    ``frame``, ``oracle`` (the one query), ``companion`` and, in exact mode, ``gradient`` (the Riesz image of the
+    build's ``g``) then ``curvature``. ``local_model`` calls it with ``lap=None``: the same operations in the same order,
+    nothing else; ``newton_cg(timing=True)`` passes its clock's ``lap``."""
+    exact = _check_hessian(hessian, 'local_model') == 'exact'
+    if curvature_damping is not None and not exact:
+        raise ValueError("local_model: curvature_damping is only meaningful with hessian='exact'")
+    if exact:
+        _require_exact_capable(oracle, geom)
+    if regularizer is not None:
+        require_unstacked_for_regularizer(geom.stack_shape(x_cores), 'local_model')
+    if base_point is None:
+        frame, centers = geom.base_point(x_cores)
+    else:
+        _require_base_point(base_point, 'local_model: base_point')
+        frame, centers = base_point
+        require = getattr(geom, 'require_frame_structure', None)
+        if require is None:
+            raise ValueError('local_model: base_point= needs a geometry with a require_frame_structure member; '
+                             '%s has none' % type(geom).__name__)
+        require(x_cores, frame)
+    _lap(lap, 'frame', (frame, centers))
+    if exact:
+        (f, g), held = oracle.query(frame, batch, ('f', 'g'), centers=centers)
+    else:
+        (f,), held = oracle.query(frame, batch, ('f',), centers=centers)
+    _lap(lap, 'oracle', (f, held))
+    geom_aux = geom.precompute(frame, centers)    # None when the geometry has no companion
+    _lap(lap, 'companion', geom_aux)
+    curvature = None
+    if exact:                                     # the build's g (LocalModel.gradient reads it); its Riesz image
+        riesz_g = geom.riesz(frame, g, aux=geom_aux)   #   is the gradient the curvature data holds
+        _lap(lap, 'gradient', riesz_g)
+        curvature = CurvatureState(g, geom.curvature_precompute(frame, centers, riesz_g, geom_aux, curvature_damping))
+        _lap(lap, 'curvature', curvature)
+    return LocalModel(geom, oracle, batch, frame, centers, held, f, regularizer, geom_aux, curvature)
+
+
+def point_objective(
+        geom:    Any,  # a Geometry
+        oracle:  Any,  # an Oracle
+        batch:   Any,  # its batch
+        x_cores: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],  # the raw cores (B, G), ragged or the uniform supercore pair
+        regularizer: Any = None,  # optional backend.optimization.regularization.Regularizer
+) -> Annotated[NDArray, Spec(shape='C')]:  # f (+ rho(x))
+    """The objective at a point with no local model: the oracle's ``f`` at the point read as a corewise frame
+    (``geom.point_data(x_cores)``: one query wanting ``f``, nothing held), plus the regularizer's ``rho(x)`` read off
+    the cores (``geom.point_norm_sq`` for :py:class:`~t3toolbox.backend.optimization.regularization.IdentityRegularizer`; exact for
+    any point). The trial points of the line search and the trust region (policy a) and the full-batch checks of
+    ``mc_sgd`` and ``adam`` evaluate it. On a drawn batch ``f`` is the oracle's scaled one and ``rho`` is not scaled.
+    A regularizer on a stacked point raises (structural).
+
+    >>> import numpy as np
+    >>> import t3toolbox.backend.optimization.fitting as bfit
+    >>> from t3toolbox.backend.optimization.fitting import LeastSquaresOracle, LeastSquaresBatch
+    >>> from t3toolbox.backend.optimization.geometry import CorewiseGeometryOps
+    >>> from t3toolbox.backend.algebra.t3_constructors import t3_corewise_randn
+    >>> from t3toolbox.backend.sampling.apply import t3_apply
+    >>> np.random.seed(0)
+    >>> x = t3_corewise_randn((4, 5, 6), (2, 2, 2), (1, 2, 2, 1))
+    >>> ww = [np.random.randn(10, N) for N in (4, 5, 6)]
+    >>> y = np.random.randn(10)
+    >>> f = bfit.point_objective(CorewiseGeometryOps(), LeastSquaresOracle(),
+    ...                          LeastSquaresBatch('apply', (), ww, y), x)
+    >>> print(bool(np.isclose(f, 0.5 * np.sum((t3_apply(x, ww) - y) ** 2))))
+    True
+    """
+    f, rho = _point_objective_parts(geom, oracle, batch, x_cores, regularizer)
+    return f if rho is None else f + rho
+
+
+def _point_objective_parts(
+        geom:    Any,  # as point_objective
+        oracle:  Any,
+        batch:   Any,
+        x_cores: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],  # as point_objective
+        regularizer: Any = None,
+) -> Tuple[
+    Annotated[NDArray, Spec(shape='C')],            # f
+    Optional[Annotated[NDArray, Spec(shape='C')]],  # rho(x); None without a regularizer
+]:
+    """:py:func:`point_objective`'s two terms, ``(f, rho(x))`` (``rho`` ``None`` without a regularizer): the scored
+    misfit and regularization that ``newton_cg`` carries and reports (D9)."""
+    if regularizer is not None:
+        require_unstacked_for_regularizer(geom.stack_shape(x_cores), 'point_objective')
+    (f,), _ = oracle.query(geom.point_data(x_cores), batch, ('f',))
+    return f, (None if regularizer is None else regularizer.value(geom, x_cores))
+
+
+def _scored(
+        geom:    Any,  # as point_objective
+        oracle:  Any,
+        batch:   Any,
+        x_cores: Tuple[
+            Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],  # as point_objective
+        regularizer: Any,
+) -> Tuple[
+    float,            # misfit
+    Optional[float],  # regularization; None without a regularizer
+    float,            # objective
+]:
+    """The point-route objective of ``x_cores`` as host floats ``(misfit, regularization, objective)``
+    (``regularization`` ``None`` without a regularizer; ``objective = misfit + regularization``): what the step
+    acceptance of ``newton_cg`` compares and carries (D9)."""
+    f, rho = _point_objective_parts(geom, oracle, batch, x_cores, regularizer)
+    misfit, reg = float(f), (None if rho is None else float(rho))
+    return misfit, reg, misfit + (reg or 0.0)
+
+
+def flat_draw(
+        batch:       Any,  # the full batch: with the property n_measurements and take(indices)
+        batch_size:  int,  # samples per minibatch
+) -> Callable:  # draw(rng) -> a drawn batch
+    """The **default** minibatch draw: a uniform random subset of ``min(batch_size, n)`` of the ``n`` samples
+    (``batch.n_measurements``), flat across the whole sample stack ``W``, as ``batch.take(indices)`` returns it: for
+    the least-squares batch a batch with ``minibatch_scale = n / b`` and the ``drawn_indices``. Returns
+    ``draw(rng) -> batch``, which calls ``rng.choice(n, size=min(batch_size, n), replace=False)`` once per draw. A user
+    may pass **any** ``draw`` instead (slice ``W``, importance-sample, ...), returning a batch of the same kind and jet
+    shape as the full batch: the backend does not check it (the frontend optimizers do). Host numpy indices; on a jax
+    batch the gather runs on device (the optimizer never compiles the draw, only the step)."""
+    n = batch.n_measurements
+    size = min(batch_size, n)
+
+    def draw(rng):
+        return batch.take(rng.choice(n, size=size, replace=False))
+    return draw
+
+
+if jax_available:
+    import jax
+
+    # Register LocalModel as a jax pytree. The DATA are leaves (the batch, the frame, the centers, held, f, the
+    # per-frame geometry companion, the curvature state); the STATICS are aux (geometry, oracle, regularizer).
+    #
+    # This is what makes the jit cache key value-based: geometry and oracle are frozen dataclasses whose parameters
+    # are FIELDS, so a model rebuilt at each Newton iteration -- which the outer loop does, every iteration, by
+    # construction -- hashes and compares EQUAL to the previous one, and `jit(_cg_core)` compiles once per fit. The
+    # regularizers are frozen dataclasses of floats, hence hashable by value already. Which slots `held` fills is its
+    # own pytree structure (HeldVariables), so it is static too.
+    # The data tuples are partitioned rather than handed over whole: a backend frame is
+    # `(supercores..., shape, masks)`, so flattening it naively would TRACE the masks and the shape ints -- which
+    # `require_concrete_masks` rejects outright, and which would break the host-integer shape arithmetic the uniform
+    # layer runs on. `partition_static` keeps them in the aux, exactly as the frontend `UT3Frame` keeps its masks in
+    # aux. A registered record among the leaves (the batch, held) is flattened by jax itself.
+    #
+    # The exact-mode companion rides in the same tuple: its arrays are leaves, and its PRESENCE (curvature is
+    # None or not; geometry_data None or not) is tree structure, so the mode is static under the treedef --
+    # there is no mode aux to carry.
+    def _flatten_local_model(m):
+        dyn, skel = partition_static((m.batch, m.frame, m.centers, m.held, m.f, m.geom_aux, m.curvature))
+        return dyn, (m.geom, m.oracle, m.regularizer, skel)
+
+    def _unflatten_local_model(aux, children):
+        batch, frame, centers, held, f, geom_aux, curvature = rebuild_static(children, aux[3])
+        return LocalModel(aux[0], aux[1], batch, frame, centers, held, f, aux[2], geom_aux, curvature)
+
+    def _flatten_curvature_state(c):
+        return partition_static((c.misfit_gradient, c.geometry_data))
+
+    def _unflatten_curvature_state(skeleton, children):
+        return CurvatureState(*rebuild_static(children, skeleton))
+
+    jax.tree_util.register_pytree_node(LocalModel, _flatten_local_model, _unflatten_local_model)
+    jax.tree_util.register_pytree_node(CurvatureState, _flatten_curvature_state, _unflatten_curvature_state)
+
+
+
+# --------------------------------------------------------------------------------------------------
+# The start of a fit at minimal ranks
+# --------------------------------------------------------------------------------------------------
+def _is_minimal(
+        shape:         Sequence[int],
+        tucker_ranks:  Union[Sequence[int], NDArray],   # (d,) or, uniform, (d,)+C
+        tt_ranks:      Union[Sequence[int], NDArray],   # (d+1,) or, uniform, (d+1,)+C
+        sharing:       Optional[Sequence],
+) -> bool:  # every element of the stack has its minimal ranks (integer arithmetic only)
+    minimal_tucker, minimal_tt = ranks.compute_minimal_ranks(shape, tucker_ranks, tt_ranks, sharing=sharing)
+    return bool(np.all(np.asarray(tucker_ranks) == np.asarray(minimal_tucker))
+                and np.all(np.asarray(tt_ranks) == np.asarray(minimal_tt)))
+
+
+def ragged_minimal(
+        x: Tuple[
+            Annotated[Sequence[NDArray], Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[Sequence[NDArray], Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+        ],
+        sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode; None = unshared
+) -> Tuple[
+    Annotated[Tuple[NDArray, ...], Spec(name='tucker_cores', len='d', elm_shape='C+(m[i], N[i])')],
+    Annotated[Tuple[NDArray, ...], Spec(name='tt_cores',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')],
+]:  # the same tensor at minimal ranks: m[i] <= n[i], q[i] <= r[i]; x itself if already minimal
+    """The start of a fit reduced to minimal ranks, the same tensor: the fitting layer's reduction (fitting and
+    optimization may require minimal ranks; the rest of the library asks for them only where strictly necessary, so
+    this lives here and not beside :py:func:`~t3toolbox.backend.algebra.t3_svd.t3svd`).
+
+    ``x`` itself when its ranks are minimal. Otherwise the uncapped T3-SVD, which is lossless and left-orthogonal;
+    then, only if its ranks are still not minimal, a right-to-left
+    :py:func:`~t3toolbox.backend.algebra.t3_svd.t3_rank_adjustment_sweep` (``docs/t3svd_minimal_ranks.md``: a sweep
+    repairs a rank left behind by a capped truncation). Each check is integer arithmetic on the ranks. With
+    ``sharing`` minimality is the shared notion and both steps are the grouped ones, which keep tied factors tied;
+    the factors are the caller's to tie. The legs are closed with ones (fitting works at boundary size 1).
+
+    >>> import numpy as np
+    >>> from t3toolbox.backend.algebra.t3_constructors import t3_corewise_randn
+    >>> from t3toolbox.backend.optimization.fitting import ragged_minimal
+    >>> np.random.seed(0)
+    >>> x = t3_corewise_randn((3, 5, 2), (3, 5, 2), (1, 6, 6, 1))          # TT ranks above what the modes allow
+    >>> y = ragged_minimal(x)
+    >>> print([B.shape[-2] for B in y[0]], [G.shape[-3] for G in y[1]] + [y[1][-1].shape[-1]])
+    [3, 5, 2] [1, 3, 2, 1]
+    >>> ragged_minimal(y) is y                                              # already minimal: itself
+    True
+    """
+    s = match_types(ragged_minimal, locals())
+    shape = s['N']
+    if _is_minimal(shape, s['n'], s['r'], sharing):
+        return x
+    y, _, _ = t3_svd.t3svd(x, sharing=sharing)
+    tucker_cores, tt_cores = y
+    tucker_ranks = tuple(B.shape[-2] for B in tucker_cores)
+    tt_ranks = tuple(G.shape[-3] for G in tt_cores) + (tt_cores[-1].shape[-1],)
+    if _is_minimal(shape, tucker_ranks, tt_ranks, sharing):
+        return y
+    return t3_svd.t3_rank_adjustment_sweep(y, 'right_to_left', sharing=sharing)
+
+
+def uniform_minimal(
+        x: Tuple[
+            Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(n[i], N[i])')],
+            Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
+            Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+            Annotated[
+                Tuple[
+                    Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(n[i],)')],
+                    Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(r[i],)')],
+                ],
+                Spec(name='masks')
+            ],
+        ],
+        sharing: Optional[Annotated[Sequence, Spec(len='d')]] = None,  # a hashable group label per mode; None = unshared
+) -> Tuple[
+    Annotated[NDArray, Spec(name='tucker_supercore', len='d', elm_shape='C+(m[i], N[i])')],
+    Annotated[NDArray, Spec(name='tt_supercore',     len='d', elm_shape='C+(q[i], m[i], q[i+1])')],
+    Annotated[Tuple[int, ...], Spec(name='shape', value='(N[0],...,N[d-1])')],
+    Annotated[
+        Tuple[
+            Annotated[NDArray, Spec(name='tucker_edge_mask', tags='HOST bool', len='d',   elm_shape='C+(m[i],)')],
+            Annotated[NDArray, Spec(name='tt_edge_mask',     tags='HOST bool', len='d+1', elm_shape='C+(q[i],)')],
+        ],
+        Spec(name='masks')
+    ],
+]:  # the same tensor at minimal ranks, read through its masks; x itself if already minimal
+    """The uniform twin of :py:func:`ragged_minimal`: the same three steps on the uniform layer
+    (:py:func:`~t3toolbox.backend.algebra.ut3_svd.ut3svd`, then if needed
+    :py:func:`~t3toolbox.backend.algebra.ut3_svd.ut3_rank_adjustment_sweep`), the ranks read from the masks, per
+    element of the stack. The padded widths are kept. A uniform manifold fit needs this: its geometry holds the
+    masks of the start fixed, and from a start that is not minimal the retraction drops to the realizable rank and
+    leaves those masks behind (:py:meth:`~t3toolbox.backend.optimization.geometry.UniformManifoldGeometryOps.from_point`).
+
+    >>> import numpy as np
+    >>> from t3toolbox.backend.algebra.t3_constructors import t3_corewise_randn
+    >>> from t3toolbox.backend.algebra.ut3_conversions import t3_to_ut3
+    >>> from t3toolbox.backend.optimization.fitting import uniform_minimal
+    >>> np.random.seed(0)
+    >>> x = t3_to_ut3(t3_corewise_randn((3, 5, 2), (3, 5, 2), (1, 6, 6, 1)))
+    >>> y = uniform_minimal(x)
+    >>> print(y[3][0].sum(axis=-1), y[3][1].sum(axis=-1))                   # the ranks, read through the masks
+    [3 5 2] [1 3 2 1]
+    """
+    s = match_types(uniform_minimal, locals())
+    shape = s['N']
+    rank_of = lambda masks: tuple(np.asarray(m).sum(axis=-1) for m in masks)
+    if _is_minimal(shape, *rank_of(x[3]), sharing):
+        return x
+    y, _, _ = ut3_svd.ut3svd(x, sharing=sharing)
+    if _is_minimal(shape, *rank_of(y[3]), sharing):
+        return y
+    return ut3_svd.ut3_rank_adjustment_sweep(y, 'right_to_left', sharing=sharing)

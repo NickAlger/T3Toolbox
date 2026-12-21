@@ -31,7 +31,7 @@ import t3toolbox.backend.algebra.uniform_padded_frames as uniform_padded_frames
 import t3toolbox.backend.algebra.utv_operations as utv_operations
 import t3toolbox.backend.sampling.packing as packing
 import t3toolbox.backend.sampling.utv_sampling as utv_sampling
-import t3toolbox.backend.optimization.uniform_fitting as uniform_fitting
+import t3toolbox.backend.optimization.fitting as backend_fitting
 from t3toolbox.backend.algebra.fv_operations import ZERO_FRAME_SEED
 from t3toolbox.backend.algebra.padded_frames import (ALIGN_OVERSAMPLING, ALIGN_OVERSAMPLED_PASSES, ALIGN_MAX_PASSES,
                                              ALIGN_TOL, ALIGN_ALTERNATE)
@@ -2803,7 +2803,7 @@ def _old_base_point_data(
         safety_mod.require(bool(np.all(x_old.has_shared_tucker_factors(sharing))),
                            '%s: x_old does not have tied Tucker factors under sharing=%r (share it first)'
                            % (who, tuple(sharing)))
-    return ufv_conversions.ut3_orthogonal_representations(uniform_fitting.uniform_minimal(x_old, sharing).data)
+    return ufv_conversions.ut3_orthogonal_representations(backend_fitting.uniform_minimal(x_old.data, sharing))
 
 
 @ft.lru_cache(maxsize=None)     # one function per projection: the whole-loop jit keys on it

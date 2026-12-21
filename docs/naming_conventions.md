@@ -225,7 +225,7 @@ the idiomatic term in manifold optimization for exactly this kind of possibly-re
     exists in *both* `tangent_vectors` (objects) and `backend/algebra/fv_conversions` (raw `.data`).
     Same operation, two levels; the module namespace tells them apart, and the backend is never
     re-exported flat, so they never meet. Likewise the fitting pairs `fitting.LocalModel` /
-    `backend.optimization.optimizers.LocalModel` and `fitting.LeastSquaresBatch` /
+    `backend.optimization.fitting.LocalModel` and `fitting.LeastSquaresBatch` /
     `backend.optimization.fitting.LeastSquaresBatch`; where a page mentions both levels, qualify each.
   - **The prefix is what makes the root export possible.** Ragged/uniform × tensor/tangent gives
     **four** distinct "absorb the weights" operations; unprefixed they would all be `absorb_weights`

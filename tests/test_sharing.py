@@ -5,6 +5,7 @@ import numpy as np
 import unittest
 
 import t3toolbox.tucker_tensor_train as t3
+from t3toolbox.fitting import _minimal as _fitting_minimal   # the fit's reduction to minimal ranks
 import t3toolbox.manifold as t3m
 import t3toolbox.corewise_vectors as cv
 import t3toolbox.fitting as fitting
@@ -1713,14 +1714,14 @@ class TestUniformShared(unittest.TestCase):
         spec = (0, 0, 1)
         x = _tied_t3((6, 6, 4), (4, 4, 2), (1, 2, 2, 1), spec)     # shared-minimal, NOT unshared-minimal
         u = ut3.UniformTuckerTensorTrain.from_t3(x)
-        um_plain = uf.uniform_minimal(u)
+        um_plain = _fitting_minimal(u)
         self.assertEqual(tuple(int(v) for v in um_plain.tucker_ranks), (2, 4, 2))   # untied ranks
-        um_shared = uf.uniform_minimal(u, sharing=spec)
+        um_shared = _fitting_minimal(u, sharing=spec)
         self.assertIs(um_shared, u)                                 # already shared-minimal: no-op
         # a padded (non-minimal) shared start reduces to the shared minimal ranks, tied, same tensor
         x_pad = x.resize(x.shape, (4, 4, 2), (1, 5, 5, 1), sharing=spec)
         u_pad = ut3.UniformTuckerTensorTrain.from_t3(x_pad)
-        um2 = uf.uniform_minimal(u_pad, sharing=spec)
+        um2 = _fitting_minimal(u_pad, sharing=spec)
         self.assertEqual(tuple(int(v) for v in um2.tucker_ranks), (4, 4, 2))
         self.assertTrue(np.all(np.asarray(um2.has_shared_tucker_factors(spec))))
         self.assertTrue(np.allclose(np.asarray(um2.to_dense()), np.asarray(u_pad.to_dense())))

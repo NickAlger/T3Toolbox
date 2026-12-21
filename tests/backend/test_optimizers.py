@@ -35,9 +35,11 @@ import unittest.mock
 import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
+from t3toolbox.fitting import _minimal as _fitting_minimal   # the fit's reduction to minimal ranks
 import t3toolbox.manifold as t3m
 import t3toolbox.backend.optimization.geometry as bgeo
 import t3toolbox.backend.optimization.optimizers as opt
+import t3toolbox.backend.optimization.fitting as bfit
 import t3toolbox.backend.base.corewise as cw
 import t3toolbox.optimizers as topt
 import t3toolbox.uniform_tucker_tensor_train as ut3
@@ -368,9 +370,9 @@ class TestBackendOptimizers(unittest.TestCase):
                 self.assertLess(abs(inner - fd) / max(abs(fd), 1e-30), 1e-5)
                 # default flat draw: a multi-axis W=(NP,NX) flattens to NP*NX; a minibatch local model builds
                 self.assertEqual(prob.batch.n_measurements, NP * NX)
-                drawn = opt.flat_draw(prob.batch, 5)(rng)
+                drawn = bfit.flat_draw(prob.batch, 5)(rng)
                 self.assertEqual(drawn.minibatch_scale, NP * NX / 5)
-                self.assertTrue(np.isfinite(float(opt.local_model(prob.geom, prob.oracle, drawn, X0.data).objective)))
+                self.assertTrue(np.isfinite(float(bfit.local_model(prob.geom, prob.oracle, drawn, X0.data).objective)))
         # recovery: mc_sgd (manifold) from a zero start, apply-derivative data + the flat default draw
         prob_m = F.derivative_fit(bgeo.ManifoldGeometryOps(), 'apply', order, ww, pp,
                                   dd.forward(Xtrue, 'apply', ww, pp, order), block_weight=omega)
@@ -725,7 +727,7 @@ class TestBackendOptimizers(unittest.TestCase):
         import t3toolbox.backend.algebra.ut3_masking as ut3mask
         Xr = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT)
         Xn2 = float(np.linalg.norm(Xr.to_dense())) ** 2
-        Xum = uf.uniform_minimal(ut3.UniformTuckerTensorTrain.from_t3(Xr))
+        Xum = _fitting_minimal(ut3.UniformTuckerTensorTrain.from_t3(Xr))
         tk, tt, shape, masks = Xum.data
         gops = bgeo.UniformManifoldGeometryOps.from_point(Xum.data)
         self.assertAlmostEqual(float(gops.point_norm_sq((tk, tt))) / Xn2, 1.0, places=5)     # == ‖X‖²_HS
@@ -746,11 +748,11 @@ class TestBackendOptimizers(unittest.TestCase):
         reg = opt.IdentityRegularizer(0.5)
         prob = F.fit(bgeo.ManifoldGeometryOps(), 'probe', ww, data, regularizer=reg)
         geom, x = prob.geom, t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT).data
-        drawn = opt.flat_draw(prob.batch, b)(np.random.default_rng(1))
+        drawn = bfit.flat_draw(prob.batch, b)(np.random.default_rng(1))
         self.assertEqual(drawn.minibatch_scale, n / b)
         plain = dc.replace(drawn, minibatch_scale=None)                          # the same samples, unscaled
-        lm, lm_plain = (opt.local_model(geom, prob.oracle, B, x, regularizer=reg) for B in (drawn, plain))
-        lm_free = opt.local_model(geom, prob.oracle, plain, x)                    # no regularizer
+        lm, lm_plain = (bfit.local_model(geom, prob.oracle, B, x, regularizer=reg) for B in (drawn, plain))
+        lm_free = bfit.local_model(geom, prob.oracle, plain, x)                    # no regularizer
         s = n / b
         rho = float(reg.value(geom, geom.point_cores(lm.frame, lm.centers)))
         self.assertGreater(rho, 0.0)
@@ -763,7 +765,7 @@ class TestBackendOptimizers(unittest.TestCase):
         self.assertAlmostEqual(float(lm.gn_quadratic(g)), q_want, delta=1e-10 * q_want)
         self.assertAlmostEqual(float(lm_plain.objective), float(lm_free.objective) + rho,       # the unscaled control
                                delta=1e-10 * float(lm_plain.objective))
-        self.assertAlmostEqual(float(prob.objective(x)), float(opt.local_model(geom, prob.oracle, prob.batch, x,
+        self.assertAlmostEqual(float(prob.objective(x)), float(bfit.local_model(geom, prob.oracle, prob.batch, x,
                                                                                regularizer=reg).objective),
                                delta=1e-10 * float(prob.objective(x)))           # the full-batch objective
 
@@ -1231,7 +1233,7 @@ class TestProblemContracts(unittest.TestCase):
         other = LeastSquaresBatch('apply', (), ww, b + 5.0)
         truth = 0.5 * float(np.sum((x.apply(ww) - (b + 5.0)) ** 2))
         self.assertAlmostEqual(float(problem.objective(x.data, batch=other)), truth, places=8)
-        self.assertAlmostEqual(float(opt.local_model(problem.geom, problem.oracle, other, x.data).objective), truth,
+        self.assertAlmostEqual(float(bfit.local_model(problem.geom, problem.oracle, other, x.data).objective), truth,
                                places=8)
         self.assertNotAlmostEqual(float(problem.objective(x.data)), truth, places=3)
 
@@ -1336,7 +1338,8 @@ class TestOracleSeam(unittest.TestCase):
                  'flat_draw': ['batch', 'batch_size']}
         for name, head in heads.items():
             with self.subTest(function=name):
-                self.assertEqual(list(inspect.signature(getattr(opt, name)).parameters)[:len(head)], head)
+                home = bfit if name in ('local_model', 'point_objective', 'flat_draw') else opt
+                self.assertEqual(list(inspect.signature(getattr(home, name)).parameters)[:len(head)], head)
         for gone in ('Problem', 'least_squares_problem', '_minibatch_step_problem', '_STOCK_LOCAL_MODEL', 'padded_start'):
             self.assertFalse(hasattr(opt, gone), gone)
         import t3toolbox.backend.optimization.regularization as breg
@@ -1345,13 +1348,13 @@ class TestOracleSeam(unittest.TestCase):
         self.assertFalse(hasattr(uf, 'uniform_least_squares_problem'))
 
     def test_want_is_a_literal_at_every_query(self):
-        """Every oracle query of backend/optimization/optimizers.py names its want as a literal tuple of strings (the compile key is
-        static and the call site readable; plan 7.7)."""
+        """Every oracle query of the optimizers and of the model at a point (backend/optimization/optimizers.py and
+        fitting.py) names its want as a literal tuple of strings (the compile key is static and the call site readable;
+        plan 7.7)."""
         import ast
         import inspect
-        tree = ast.parse(inspect.getsource(opt))
-        calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call)
-                 and isinstance(node.func, ast.Attribute) and node.func.attr == 'query']
+        calls = [node for module in (opt, bfit) for node in ast.walk(ast.parse(inspect.getsource(module)))
+                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == 'query']
         self.assertGreaterEqual(len(calls), 10)
         for call in calls:
             with self.subTest(line=call.lineno):
@@ -1426,7 +1429,7 @@ class TestOracleSeam(unittest.TestCase):
         fit = self._probe_fit()
         x0 = t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT).data
         trials = []
-        real = opt._point_objective_parts
+        real = bfit._point_objective_parts
 
         def recording(geom, oracle, batch, x_cores, regularizer=None):
             f, rho = real(geom, oracle, batch, x_cores, regularizer)
@@ -1435,7 +1438,7 @@ class TestOracleSeam(unittest.TestCase):
         for step_control in ('trust_region', 'line_search'):
             with self.subTest(step_control=step_control):
                 trials.clear()
-                with unittest.mock.patch.object(opt, '_point_objective_parts', recording):
+                with unittest.mock.patch.object(bfit, '_point_objective_parts', recording):
                     fit.newton_cg(x0, max_newton=3, step_control=step_control)
                 self.assertGreater(len(trials), 1)
                 self.assertIs(trials[0][0], x0)
@@ -1485,7 +1488,7 @@ class TestOracleSeam(unittest.TestCase):
                             else:
                                 self.assertEqual(nxt['objective'], row['objective'])
                         for row, info in zip(h, seen):
-                            f, rho = opt._point_objective_parts(fit.geom, fit.oracle, fit.batch, info.x_cores,
+                            f, rho = bfit._point_objective_parts(fit.geom, fit.oracle, fit.batch, info.x_cores,
                                                                 fit.regularizer)
                             self.assertEqual((row['misfit'], row['regularization']), (float(f), float(rho)))
                             self.assertEqual(row['objective'], row['misfit'] + row['regularization'])
@@ -2022,7 +2025,7 @@ class TestNewtonTiming(unittest.TestCase):
         CG.)"""
         geom_cls = bgeo.ManifoldGeometryOps
         traced = {'geom.base_point': (geom_cls, 'base_point'), 'oracle.query': (LeastSquaresOracle, 'query'),
-                  'geom.precompute': (geom_cls, 'precompute'), 'point_objective': (opt, '_point_objective_parts'),
+                  'geom.precompute': (geom_cls, 'precompute'), 'point_objective': (bfit, '_point_objective_parts'),
                   'geom.curvature_precompute': (geom_cls, 'curvature_precompute'),
                   '_objective_resolution': (opt, '_objective_resolution'),
                   'geom.retract': (geom_cls, 'retract'), '_lift_diagnostics': (opt, '_lift_diagnostics'),
@@ -2258,7 +2261,7 @@ def _switch_case(layer, geometry, seed=11, regularizer=None):
     fit = F.derivative_fit(geom, 'probe', 1, ww, pp, data, regularizer=regularizer)
     if layer == 'ragged':
         return fit, x0.data
-    return F.uniform(fit, uf.uniform_minimal(ut3.UniformTuckerTensorTrain.from_t3(x0), sharing), sharing)
+    return F.uniform(fit, _fitting_minimal(ut3.UniformTuckerTensorTrain.from_t3(x0), sharing), sharing)
 
 
 def _cg_stub_at(n, change):
@@ -2281,13 +2284,13 @@ def _objective_stub_at(n, change):
     (1-based; the start's one value is not a trial) has its misfit ``change(f)`` in place of ``f``. Under the trust
     region ``newton_cg`` scores one trial per row, so the ``n``-th trial is row ``n - 1``'s. A changed value is the
     trial's on either side of the comparison: carried if the trial is accepted, dropped if it is rejected (D9)."""
-    real, calls = opt._point_objective_parts, []
+    real, calls = bfit._point_objective_parts, []
 
     def stub(*args, **kwargs):
         calls.append(1)
         f, rho = real(*args, **kwargs)
         return (change(f), rho) if len(calls) == n + 1 else (f, rho)
-    return unittest.mock.patch.object(opt, '_point_objective_parts', stub)
+    return unittest.mock.patch.object(bfit, '_point_objective_parts', stub)
 
 
 def _untied_radius(problem, x0):

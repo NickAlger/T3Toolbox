@@ -15,8 +15,10 @@ Eight facts are pinned:
 - the backend's five folders import downward only: a module imports from its own folder and from the folders
   before it in the order ``base``, ``algebra``, ``sampling``, ``optimization``, ``reference``, and from nothing
   else of the library;
-- ``backend/optimization/optimizers.py`` imports only ``common``, ``regularization`` and ``corewise`` -- the
-  optimizer layer stays T3-free, reaching every T3-specific operation through the geometry;
+- ``backend/optimization/optimizers.py`` imports from ``base`` and, of ``optimization``, only ``fitting``,
+  ``geometry`` and ``regularization``, never from ``algebra`` or ``sampling``; and ``fitting`` does not import the
+  optimizers. The optimizers fit T3s to sampling data by least squares: they see a fit through its model at a point
+  (``fitting``), and reach T3s only through a geometry and the data only through the engine;
 - the padded-frame modules import only the modules their plan names (downward; no new cycle);
 - no backend module imports ``t3toolbox.safety``: there is no safe mode in the backend, which gives checkers and not
   guarantees, and the frontend enforces (graded messages, P3);
@@ -144,12 +146,18 @@ class TestImportGraph(unittest.TestCase):
         self.assertEqual(find_cycle({'a': {'b'}, 'b': {'c'}, 'c': {'a'}}, ['a']), ['a', 'b', 'c', 'a'])
         self.assertIsNone(find_cycle({'a': {'b', 'c'}, 'b': {'c'}, 'c': set()}, ['a']))
 
-    def test_the_optimizer_layer_is_t3_free(self):
-        """No T3 code: the geometry does the T3 work. The type language is there for the signatures, which state the
-        point the library's geometries take; it parses nothing there."""
-        self.assertEqual(GRAPH['t3toolbox.backend.optimization.optimizers'],
-                         {'t3toolbox.backend.base.common', 't3toolbox.backend.base.corewise',
-                          't3toolbox.backend.base.type_patterns', 't3toolbox.backend.optimization.regularization'})
+    def test_the_optimizers_sit_above_fitting(self):
+        """The algorithms above, the fit below: the optimizers reach T3s only through a geometry and the data only
+        through the model at a point, so they import nothing of ``algebra`` or ``sampling``; and the fit does not
+        import the algorithms."""
+        optimizers = 't3toolbox.backend.optimization.optimizers'
+        allowed = {'t3toolbox.backend.optimization.' + n for n in ('fitting', 'geometry', 'regularization')}
+        for imported in sorted(GRAPH[optimizers]):
+            with self.subTest(imported=imported):
+                self.assertTrue(imported.startswith('t3toolbox.backend.base.') or imported in allowed,
+                                '%s imports %s' % (optimizers, imported))
+        self.assertIn('t3toolbox.backend.optimization.fitting', GRAPH[optimizers])
+        self.assertNotIn(optimizers, GRAPH['t3toolbox.backend.optimization.fitting'])
 
     def test_the_padded_frame_modules_import_downward(self):
         base = {'t3toolbox.backend.base.' + n for n in ('common', 'contractions', 'linalg', 'type_patterns')}

@@ -8,6 +8,7 @@ import oracle as O
 import sweep_models as SM
 import _fits as F
 import t3toolbox.tucker_tensor_train as t3
+from t3toolbox.fitting import _minimal as _fitting_minimal   # the fit's reduction to minimal ranks
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
 import t3toolbox.optimizers as topt
@@ -28,7 +29,7 @@ def hand_objective(pt, kind, sample, y, weight, order, geom_name, reg):
 import t3toolbox.backend.optimization.uniform_fitting as uf
 def rewrap(x_cores, x0):
     if isinstance(x0, ut3.UniformTuckerTensorTrain):
-        x0m = uf.uniform_minimal(x0)           # the frontend optimizes the minimal-reduced point
+        x0m = _fitting_minimal(x0)           # the frontend optimizes the minimal-reduced point
         return ut3.UniformTuckerTensorTrain(x_cores[0], x_cores[1], x0m.shape, x0m.masks)
     return t3.TuckerTensorTrain(*x_cores)
 
