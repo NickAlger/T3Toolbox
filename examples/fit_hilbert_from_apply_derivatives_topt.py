@@ -5,7 +5,7 @@ the Hilbert tensor from symmetric apply-derivative jets by Manifold Cauchy SGD, 
 but the optimizer is the library's ``t3toolbox.optimizers.mc_sgd`` over a batch of the ``apply`` kind with a jet
 shape ``(ORDER,)``, instead of an inline loop. Three things the library carries that the reference inlines:
 
-  * **The apply operator on jets** -- the oracle ``LeastSquaresOracle()`` and a batch of the ``apply`` kind at the
+  * **The apply operator on jets** -- a batch of the ``apply`` kind at the
     jet shape ``(ORDER,)`` bundle the forward jet Jacobian ``J``, its transpose ``Jᵀ``, and the per-order
     squared-norm reduction. No inline forward/transpose closures.
   * **The per-order normalization** -- a *residual weight* ``ω = 1/s_vec`` (``s_vec`` = the order-``t``
@@ -31,8 +31,7 @@ import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.manifold as t3m
 import t3toolbox.optimizers as topt
 from t3toolbox.backend.sampling.apply import dense_apply
-from t3toolbox.fitting import (affine_jet, apply_taylor_to_derivatives, prepare_apply_derivative_data,
-                               LeastSquaresOracle, LeastSquaresBatch)
+from t3toolbox.fitting import (affine_jet, apply_taylor_to_derivatives, prepare_apply_derivative_data, LeastSquaresBatch)
 
 
 # --------------------------------------------------------------------------------------------------
@@ -161,7 +160,6 @@ def main():
     print(header)
     print("-" * len(header))
 
-    oracle = LeastSquaresOracle()
     y_tr, block, _ = prepare_apply_derivative_data((ORDER,), b_tr, omega)
     batch = LeastSquaresBatch('apply', (ORDER,), affine_jet(ww_tr, pp_tr), y_tr, block_weight=block)
     X = t3.TuckerTensorTrain.zeros(SHAPE, *level_ranks(RANK_LEVELS[0], SHAPE))
@@ -173,7 +171,7 @@ def main():
         X0 = X.resize(SHAPE, tucker_ranks, tt_ranks)             # warm start: zero-pad to the new ranks
         draw = x_minibatch_draw(ww_tr, pp_tr, b_tr, omega, N_X_BATCH)
         X, stats = topt.mc_sgd(
-            t3m.MANIFOLD, oracle, batch, X0,
+            t3m.MANIFOLD, batch, X0,
             rng_opt, N_X_BATCH * N_P,            # batch_size -- overridden by the custom draw (= its measurement count)
             draw=draw, max_iter=MCSGD_MAXITER,
             # Stopping window, tuned for this toy scale: check the full-batch loss once per "epoch"

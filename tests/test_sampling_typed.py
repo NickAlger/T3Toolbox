@@ -37,6 +37,7 @@ import unittest
 import numpy as np
 
 import t3toolbox.safety as safety
+import t3toolbox.backend.optimization.fitting as bfit
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
@@ -54,7 +55,7 @@ import t3toolbox.backend.sampling.sampling_variables as sv
 import t3toolbox.backend.algebra.t3_constructors as t3_constructors
 import t3toolbox.backend.algebra.fv_conversions as fv_conversions
 import t3toolbox.backend.algebra.tv_operations as tv_operations
-from t3toolbox.backend.optimization.fitting import LeastSquaresOracle, LeastSquaresBatch
+from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
 
 from _typing_laws import JetLaw, InputLaw, assert_law, law_error
 import _corewise as _cwd
@@ -360,9 +361,8 @@ class TestTheOracle(Fixture):
         return (y, weight) if kind == 'probe' else (y[0], weight[0])
 
     def query(self, kind, order, base, centers, sample, y, weight, directions):
-        oracle = LeastSquaresOracle()
         drawn = LeastSquaresBatch(kind, order, sample, y, full_weight=weight).take(self.INDICES)
-        values, _ = oracle.query(base, drawn, self.WANT, **directions, centers=centers)
+        values, _ = bfit.fit_variables(base, drawn, self.WANT, **directions, centers=centers)
         return values
 
     def full_sample(self, kind, order):

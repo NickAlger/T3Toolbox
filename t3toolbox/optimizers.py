@@ -4,9 +4,9 @@
 """Frontend adapter for the geometry-agnostic optimizers.
 
 A thin wrapper over :py:mod:`t3toolbox.backend.optimization.optimizers` (where the algorithms live -- check-free, so a
-raw-``.data`` user can call them directly). Each optimizer takes ``(geometry, oracle, batch, x0, ...)``: the
-frontend geometry, the objective's **oracle** (e.g. :py:class:`~t3toolbox.fitting.LeastSquaresOracle`), its **batch**
-of data (e.g. :py:class:`~t3toolbox.fitting.LeastSquaresBatch`) and the start. This layer (1) takes the batch in
+raw-``.data`` user can call them directly). Each optimizer takes ``(geometry, batch, x0, ...)``: the
+frontend geometry, the **batch** of data of the least-squares fit (a :py:class:`~t3toolbox.fitting.LeastSquaresBatch`)
+and the start. This layer (1) takes the batch in
 ``x0``'s form (ragged for a ``TuckerTensorTrain``, packed once with :py:meth:`~t3toolbox.fitting.LeastSquaresBatch.pack`
 for a ``UniformTuckerTensorTrain``, of its mode sizes and ``N``) and checks it (``batch.check``, structural, before any
 work), (2) maps the geometry to the backend one, ties ``x0``'s factors on a shared geometry (the geometry's base
@@ -32,8 +32,8 @@ back **jax-backed** in jax's default float32 (enable jax x64 for float64); if ja
 runs eager on numpy with a one-time warning (the jax-absent policy, ``backend.base.common.jax_or_warn``). See
 :py:func:`t3toolbox.backend.optimization.optimizers.newton_cg`.
 
-    >>> # x_opt, stats = optimizers.newton_cg(MANIFOLD, oracle, batch, x0)       # ragged
-    >>> # x_opt, stats = optimizers.newton_cg(MANIFOLD, oracle, batch, ux0)          # uniform
+    >>> # x_opt, stats = optimizers.newton_cg(MANIFOLD, batch, x0)       # ragged
+    >>> # x_opt, stats = optimizers.newton_cg(MANIFOLD, batch, ux0)          # uniform
 """
 import warnings
 from typing import Annotated, Any, Callable, Dict, Optional, Sequence, Tuple, Union
@@ -142,26 +142,11 @@ def _frontend_draw(
 
 
 # --------------------------------------------------------------------------------------------------
-# The call form of 2026.5.0 is gone
-# --------------------------------------------------------------------------------------------------
-def _refuse_the_old_form(
-        name:    str,  # the optimizer
-        oracle:  Any,  # its second argument
-) -> None:
-    """A string where the oracle goes is the call form of 2026.5.0, ``(geometry, kind, sample, data, x0, ...)``."""
-    if isinstance(oracle, str):
-        raise TypeError('%s: the call form (geometry, kind, sample, data, x0, ...) of 2026.5.0 is gone; build batch = '
-                        'LeastSquaresBatch(kind, order, sample, y) and call %s(geometry, LeastSquaresOracle(), batch, '
-                        'x0, ...)' % (name, name))
-
-
-# --------------------------------------------------------------------------------------------------
 # The optimizers
 # --------------------------------------------------------------------------------------------------
 def gradient_descent(
         geometry: Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],
 
-        oracle:  Any,                                                        # the objective, e.g. LeastSquaresOracle()
         batch:   Any,                                                        # its data, e.g. LeastSquaresBatch('probe',
                                                                              #   (), ww, y)
         x0:      Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],  # initial point (any cores; the geometry
@@ -192,7 +177,7 @@ def gradient_descent(
         #   manifold geometry, and a manifold retraction may lower a rank)
     dict,  # stats
 ]:
-    """Fit by steepest descent (Cauchy step + Armijo line search) on ``geometry``: minimize ``oracle``'s objective on
+    """Fit by steepest descent (Cauchy step + Armijo line search) on ``geometry``: minimize the least-squares objective on
     ``batch`` (plus ``regularizer``'s ``ρ(x)``).
 
     Accepts a ragged ``TuckerTensorTrain`` or a uniform ``UniformTuckerTensorTrain`` with any geometry (``MANIFOLD``,
@@ -208,19 +193,18 @@ def gradient_descent(
     >>> import t3toolbox.tucker_tensor_train as t3
     >>> import t3toolbox.manifold as t3m
     >>> import t3toolbox.optimizers as optimizers
-    >>> from t3toolbox.fitting import LeastSquaresOracle, LeastSquaresBatch
+    >>> from t3toolbox.fitting import LeastSquaresBatch
     >>> np.random.seed(0)
     >>> A = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 2, 2), (1, 2, 2, 1))
     >>> ww = [np.random.randn(60, N) for N in (4, 5, 6)]
     >>> x0 = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 2, 2), (1, 2, 2, 1))
-    >>> x, stats = optimizers.gradient_descent(t3m.MANIFOLD, LeastSquaresOracle(),
+    >>> x, stats = optimizers.gradient_descent(t3m.MANIFOLD, 
     ...                                        LeastSquaresBatch('apply', (), ww, A.apply(ww)), x0, n_iter=20)
     >>> stats['losses'][-1] < 0.1 * stats['losses'][0]
     True
     """
-    _refuse_the_old_form('gradient_descent', oracle)
     geom, x0, bbatch, _ = _fitting.prepare_fit(geometry, batch, x0, 'gradient_descent')
-    x_cores, stats = bopt.gradient_descent(geom, oracle, bbatch, x0.data[:2], regularizer,
+    x_cores, stats = bopt.gradient_descent(geom, bbatch, x0.data[:2], regularizer,
                                            g0_reference=g0_reference, g0norm=g0norm, **kwargs)
     return _rewrap(x0, x_cores), stats
 
@@ -228,7 +212,6 @@ def gradient_descent(
 def mc_sgd(
         geometry: Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],  # MANIFOLD intended
 
-        oracle:      Any,                                                        # the objective
         batch:       Any,                                                        # its full data (with n_measurements /
                                                                                  #   take for the default draw)
         x0:          Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],  # initial point
@@ -267,9 +250,8 @@ def mc_sgd(
     ``(batch, gamma)``: a batch of the full batch's kind and jet shape and in ``x0``'s form (packed for a uniform ``x0``: ``batch.take(...)`` of the packed
     batch), checked on each draw (another kind or order raises a ``ValueError``, another form a ``TypeError``). See
     :py:func:`t3toolbox.backend.optimization.optimizers.mc_sgd`."""
-    _refuse_the_old_form('mc_sgd', oracle)
     geom, x0, bbatch, _ = _fitting.prepare_fit(geometry, batch, x0, 'mc_sgd')
-    x_cores, stats = bopt.mc_sgd(geom, oracle, bbatch, x0.data[:2], rng, batch_size, regularizer,
+    x_cores, stats = bopt.mc_sgd(geom, bbatch, x0.data[:2], rng, batch_size, regularizer,
                                  draw=_frontend_draw(draw, batch, x0, 'mc_sgd'), use_jit=use_jit, **kwargs)
     return _rewrap(x0, x_cores), stats
 
@@ -277,7 +259,6 @@ def mc_sgd(
 def adam(
         geometry: Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],  # COREWISE intended
 
-        oracle:      Any,                                                        # the objective
         batch:       Any,                                                        # its full data (with n_measurements /
                                                                                  #   take for the default draw)
         x0:          Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],  # initial point
@@ -314,7 +295,6 @@ def adam(
     are taken over the core entries, which depend on the gauge). Ragged or uniform ``x0`` (see
     :py:func:`gradient_descent`); the minibatch rule as in :py:func:`mc_sgd`. See
     :py:func:`t3toolbox.backend.optimization.optimizers.adam`."""
-    _refuse_the_old_form('adam', oracle)
     if isinstance(geometry, (t3m.ManifoldGeometry, t3m.SharedManifoldGeometry)):
         warnings.warn("adam on a manifold geometry is ill-advised and unsupported. Adam's per-coordinate moments "
                       "are taken over the entries of the core representation, which have no meaning on the "
@@ -324,7 +304,7 @@ def adam(
                       "rotation that rounding chooses). It runs, for experimentation; use COREWISE for adam, and "
                       "mc_sgd or newton_cg on a manifold geometry.", RuntimeWarning, stacklevel=3)
     geom, x0, bbatch, _ = _fitting.prepare_fit(geometry, batch, x0, 'adam')
-    x_cores, stats = bopt.adam(geom, oracle, bbatch, x0.data[:2], rng, batch_size, regularizer,
+    x_cores, stats = bopt.adam(geom, bbatch, x0.data[:2], rng, batch_size, regularizer,
                                draw=_frontend_draw(draw, batch, x0, 'adam'), use_jit=use_jit, **kwargs)
     return _rewrap(x0, x_cores), stats
 
@@ -332,7 +312,6 @@ def adam(
 def newton_cg(
         geometry: Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],  # MANIFOLD intended
 
-        oracle:  Any,                                                        # the objective, e.g. LeastSquaresOracle()
         batch:   Any,                                                        # its data, e.g. LeastSquaresBatch('probe',
                                                                              #   order, affine_jet(ww, pp), y)
         x0:      Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],  # initial point (zero is fine on the
@@ -413,8 +392,7 @@ def newton_cg(
     ``tr_radius0`` is the initial trust radius and ``curvature_damping`` the exact Hessian's lift damping
     (relative to ``‖X‖``; ``None`` = the geometry's default); each raises where it would have no effect. The
     exact Hessian is implemented for every sampling kind, on every geometry (``MANIFOLD``, ``COREWISE`` and
-    ``shared(...)`` of each, on both layers); it needs an oracle that supplies ``Kp`` (the
-    least-squares oracle does). Details,
+    ``shared(...)`` of each, on both layers); Details,
     stop reasons and the trust-region rules: the backend :py:func:`t3toolbox.backend.optimization.optimizers.newton_cg`.
 
     Both stopping tests are relative to a reference ‖g0‖. By default (``g0_reference=None``) a manifold
@@ -458,16 +436,16 @@ def newton_cg(
     >>> import t3toolbox.tucker_tensor_train as t3
     >>> import t3toolbox.manifold as t3m
     >>> import t3toolbox.optimizers as optimizers
-    >>> from t3toolbox.fitting import LeastSquaresOracle, LeastSquaresBatch
+    >>> from t3toolbox.fitting import LeastSquaresBatch
     >>> np.random.seed(0)
     >>> shape = (5, 6, 5)
     >>> ww = [np.random.randn(80, n) for n in shape]
     >>> data = t3.TuckerTensorTrain.randn(shape, (3, 4, 3), (1, 3, 3, 1)).probe(ww)
-    >>> oracle, batch = LeastSquaresOracle(), LeastSquaresBatch('probe', (), ww, data)
-    >>> x_old, _ = optimizers.newton_cg(t3m.MANIFOLD, oracle, batch,
+    >>> batch = LeastSquaresBatch('probe', (), ww, data)
+    >>> x_old, _ = optimizers.newton_cg(t3m.MANIFOLD, batch,
     ...                                 t3.TuckerTensorTrain.randn(shape, (2, 2, 2), (1, 2, 2, 1)), max_newton=5)
-    >>> start, movements, seconds = optimizers.padded_start(t3m.MANIFOLD, oracle, batch, x_old, (3, 4, 3), (1, 3, 3, 1))
-    >>> x, stats = optimizers.newton_cg(t3m.MANIFOLD, oracle, batch, start.to_t3(), max_newton=5, start_base_point=start)
+    >>> start, movements, seconds = optimizers.padded_start(t3m.MANIFOLD, batch, x_old, (3, 4, 3), (1, 3, 3, 1))
+    >>> x, stats = optimizers.newton_cg(t3m.MANIFOLD, batch, start.to_t3(), max_newton=5, start_base_point=start)
     >>> bool(stats['losses'][-1] < 1e-3 * stats['losses'][0])
     True
 
@@ -554,7 +532,7 @@ def newton_cg(
     :py:class:`t3toolbox.backend.optimization.optimizers.PhaseSeconds`):
 
     * ``frame``, ``oracle``, ``companion``, ``curvature`` -- the local model's build: the orthonormal frame at the
-      point, the oracle's one query there (its sweep and residual), the geometry's per-frame data, and with
+      point, the build's one query of the engine there (its sweep and residual), the geometry's per-frame data, and with
       ``hessian='exact'`` or ``'switch'`` the curvature data. ``None`` on a row that reuses the model (after a rejected
       trust-region trial).
     * ``gradient`` -- the misfit transpose ``𝒥ᵀ r`` and its Riesz image (in every mode) and what reads them: the
@@ -606,14 +584,14 @@ def newton_cg(
     >>> import t3toolbox.uniform_tucker_tensor_train as ut3
     >>> import t3toolbox.manifold as t3m
     >>> import t3toolbox.optimizers as optimizers
-    >>> from t3toolbox.fitting import LeastSquaresOracle, LeastSquaresBatch
+    >>> from t3toolbox.fitting import LeastSquaresBatch
     >>> np.random.seed(0)
     >>> A = t3.TuckerTensorTrain.randn((6, 7, 8), (2, 2, 2), (1, 2, 2, 1))
     >>> ww = [np.random.randn(120, N) for N in (6, 7, 8)]
     >>> ww = [w / np.linalg.norm(w, axis=1, keepdims=True) for w in ww]   # unit-norm rows
     >>> b = A.apply(ww)
     >>> x0 = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.zeros((6, 7, 8), (2, 2, 2), (1, 2, 2, 1)))
-    >>> x_opt, stats = optimizers.newton_cg(t3m.MANIFOLD, LeastSquaresOracle(),
+    >>> x_opt, stats = optimizers.newton_cg(t3m.MANIFOLD, 
     ...                                     LeastSquaresBatch('apply', (), ww, b).pack(), x0, max_newton=30)
     >>> type(x_opt).__name__                              # returned in the same (uniform) representation
     'UniformTuckerTensorTrain'
@@ -635,12 +613,12 @@ def newton_cg(
     >>> from t3toolbox.fitting import affine_jet
     >>> jet = affine_jet(ww, pp)                                   # the lines ww + s pp
     >>> data = [z + 0.01 * rng.standard_normal(z.shape) for z in target.probe(jet, (1,))]   # noisy, along lines
-    >>> oracle, batch = LeastSquaresOracle(), LeastSquaresBatch('probe', (1,), jet, data)
-    >>> x0, _ = optimizers.newton_cg(t3m.MANIFOLD, oracle, batch,
+    >>> batch = LeastSquaresBatch('probe', (1,), jet, data)
+    >>> x0, _ = optimizers.newton_cg(t3m.MANIFOLD, batch,
     ...                              t3.TuckerTensorTrain.randn(shape, (2, 2, 2), (1, 2, 2, 1)), max_newton=5)
     >>> opts = dict(max_newton=40, g0_reference='warm_start')
-    >>> _, gn = optimizers.newton_cg(t3m.MANIFOLD, oracle, batch, x0, **opts)
-    >>> _, ex = optimizers.newton_cg(t3m.MANIFOLD, oracle, batch, x0, hessian='exact',
+    >>> _, gn = optimizers.newton_cg(t3m.MANIFOLD, batch, x0, **opts)
+    >>> _, ex = optimizers.newton_cg(t3m.MANIFOLD, batch, x0, hessian='exact',
     ...                              cg_forcing_power=1.0, **opts)
     >>> ex['history'][0]['step_control'], ex['stop_reason'] in ('gradient', 'objective_floor')
     ('trust_region', True)
@@ -651,7 +629,7 @@ def newton_cg(
     steps until the exact model has twice running predicted the objective four times better, then the exact Hessian,
     in a fraction of Gauss-Newton's steps:
 
-    >>> _, sw = optimizers.newton_cg(t3m.MANIFOLD, oracle, batch, x0, hessian='switch', **opts)
+    >>> _, sw = optimizers.newton_cg(t3m.MANIFOLD, batch, x0, hessian='switch', **opts)
     >>> sw['hessian'], sw['switch_track'], sw['stop_reason'] in ('gradient', 'objective_floor')
     ('switch', 'countable', True)
     >>> j = sw['switched_at']                                   # the first row whose model is exact
@@ -666,10 +644,10 @@ def newton_cg(
     **Timing a run.** The same problem one level up: the rank-2 fit ``x0`` continued at rank 3 from its padded start.
     ``timing=True`` adds ``stats['timing']``; the phases tile each row's window, and the run is the untimed run:
 
-    >>> start, _, _ = optimizers.padded_start(t3m.MANIFOLD, oracle, batch, x0, (3, 3, 3), (1, 3, 3, 1))
+    >>> start, _, _ = optimizers.padded_start(t3m.MANIFOLD, batch, x0, (3, 3, 3), (1, 3, 3, 1))
     >>> x_new = start.to_t3()                                                   # x0 zero-padded to rank 3
     >>> level = dict(max_newton=40, hessian='exact', cg_forcing_power=1.0, start_base_point=start)
-    >>> _, timed = optimizers.newton_cg(t3m.MANIFOLD, oracle, batch, x_new, timing=True, **level)
+    >>> _, timed = optimizers.newton_cg(t3m.MANIFOLD, batch, x_new, timing=True, **level)
     >>> T = timed['timing']
     >>> rows = T['rows']                                                        # one record per history row
     >>> len(rows) == len(timed['history'])
@@ -681,7 +659,7 @@ def newton_cg(
     (True, None)
     >>> T['compile'] is None                                                    # numpy: no compiler
     True
-    >>> _, plain = optimizers.newton_cg(t3m.MANIFOLD, oracle, batch, x_new, **level)
+    >>> _, plain = optimizers.newton_cg(t3m.MANIFOLD, batch, x_new, **level)
     >>> 'timing' in plain, plain['losses'] == timed['losses']                   # the same run, untimed
     (False, True)
 
@@ -695,19 +673,19 @@ def newton_cg(
     >>> ww = [np.random.randn(60, N) for N in (4, 5, 6)]
     >>> ww = [w / np.linalg.norm(w, axis=1, keepdims=True) for w in ww]
     >>> b = A.probe(ww)
-    >>> oracle, batch = LeastSquaresOracle(), LeastSquaresBatch('probe', (), ww, b)
+    >>> batch = LeastSquaresBatch('probe', (), ww, b)
     >>> x0 = t3.TuckerTensorTrain.zeros((4, 5, 6), (2, 2, 2), (1, 2, 2, 1))
     >>> def rel_err(x): return float(np.linalg.norm(np.asarray(x.to_dense()) - A.to_dense()) / np.linalg.norm(A.to_dense()))
 
     (1) The numpy path is float64 and recovers to near machine precision (~1e-10):
 
-    >>> x_np, _ = optimizers.newton_cg(t3m.MANIFOLD, oracle, batch, x0, max_newton=20)
+    >>> x_np, _ = optimizers.newton_cg(t3m.MANIFOLD, batch, x0, max_newton=20)
     >>> str(x_np.data[0][0].dtype), bool(rel_err(x_np) < 1e-8)
     ('float64', True)
 
     (2) ``use_jit=True`` runs the SAME code in jax's default float32 and stalls ~1000x coarser (~1e-7):
 
-    >>> x_jit, _ = optimizers.newton_cg(t3m.MANIFOLD, oracle, batch, x0, max_newton=20, use_jit=True)
+    >>> x_jit, _ = optimizers.newton_cg(t3m.MANIFOLD, batch, x0, max_newton=20, use_jit=True)
     >>> str(x_jit.data[0][0].dtype), bool(rel_err(x_jit) > 1e-8)
     ('float32', True)
 
@@ -717,7 +695,7 @@ def newton_cg(
 
     >>> import jax
     >>> jax.config.update("jax_enable_x64", True)
-    >>> x_x64, _ = optimizers.newton_cg(t3m.MANIFOLD, oracle, batch, x0, max_newton=20, use_jit=True)
+    >>> x_x64, _ = optimizers.newton_cg(t3m.MANIFOLD, batch, x0, max_newton=20, use_jit=True)
     >>> dtype_x64, ok_x64 = str(x_x64.data[0][0].dtype), bool(rel_err(x_x64) < 1e-8)
     >>> jax.config.update("jax_enable_x64", False)          # restore the default before asserting (no leak)
     >>> dtype_x64, ok_x64
@@ -731,7 +709,6 @@ def newton_cg(
         handed = _fitting.prepare_batch(val_batch, x0, 'newton_cg', 'the validation batch')     # the type first
         _same_kind_and_order(batch, val_batch, 'newton_cg: the validation batch')               # then the kind
         val_batch = handed
-    _refuse_the_old_form('newton_cg', oracle)
     geom, x0_reduced, run_batch, given = _fitting.prepare_fit(geometry, batch, x0, 'newton_cg', start_base_point)
     x0_cores = x0_reduced.data[:2]
     to_jax = bool(use_jit) and common.jax_available
@@ -739,7 +716,7 @@ def newton_cg(
         x0_cores, run_batch = bopt._prepare_jit_inputs(True, x0_cores, run_batch)
     records = None
     if callback is None and verbose:
-        callback, records = bdisp.make_newton_display(oracle, run_batch, val_batch, error_table=error_table)
+        callback, records = bdisp.make_newton_display(run_batch, val_batch, error_table=error_table)
     start = {}                                       # start_base_point: checked, its data handed over
     if given is not None:
         frame, centers = given
@@ -754,7 +731,7 @@ def newton_cg(
     switching = {name: value for name, value in (('switch_tau', switch_tau), ('switch_k', switch_k),
                                                  ('switch_cg_forcing_power', switch_cg_forcing_power),
                                                  ('switch_track', switch_track)) if value is not None}   # likewise
-    x_cores, stats = bopt.newton_cg(geom, oracle, run_batch, x0_cores, regularizer,
+    x_cores, stats = bopt.newton_cg(geom, run_batch, x0_cores, regularizer,
                                     max_newton=max_newton, gtol_rel=gtol_rel, cg_maxiter=cg_maxiter,
                                     c_armijo=c_armijo, on_line_search_failure=on_line_search_failure,
                                     g0_reference=g0_reference, g0norm_newton=g0norm_newton, g0norm_cg=g0norm_cg,
@@ -769,7 +746,6 @@ def newton_cg(
 def padded_start(
         geometry: Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry],
 
-        oracle:  Any,  # the objective, e.g. LeastSquaresOracle()
         batch:   Any,  # its data, in x_old's form
         x_old: Union[
             Annotated[
@@ -817,18 +793,17 @@ def padded_start(
     >>> import t3toolbox.tucker_tensor_train as t3
     >>> import t3toolbox.manifold as t3m
     >>> import t3toolbox.optimizers as optimizers
-    >>> from t3toolbox.fitting import LeastSquaresOracle, LeastSquaresBatch
+    >>> from t3toolbox.fitting import LeastSquaresBatch
     >>> np.random.seed(0)
     >>> shape = (5, 6, 5)
     >>> ww = [np.random.randn(80, n) for n in shape]
-    >>> oracle = LeastSquaresOracle()
     >>> batch = LeastSquaresBatch('probe', (), ww, t3.TuckerTensorTrain.randn(shape, (3, 4, 3), (1, 3, 3, 1)).probe(ww))
-    >>> x_old, _ = optimizers.newton_cg(t3m.MANIFOLD, oracle, batch,
+    >>> x_old, _ = optimizers.newton_cg(t3m.MANIFOLD, batch,
     ...                                 t3.TuckerTensorTrain.randn(shape, (2, 2, 2), (1, 2, 2, 1)), max_newton=5)
-    >>> start, movements, seconds = optimizers.padded_start(t3m.MANIFOLD, oracle, batch, x_old, (3, 4, 3), (1, 3, 3, 1))
+    >>> start, movements, seconds = optimizers.padded_start(t3m.MANIFOLD, batch, x_old, (3, 4, 3), (1, 3, 3, 1))
     >>> start.frame.down_ranks, bool(start.to_t3().allclose(x_old)), len(movements) <= 10
     ((3, 4, 3), True, True)
-    >>> x, stats = optimizers.newton_cg(t3m.MANIFOLD, oracle, batch, start.to_t3(), start_base_point=start)
+    >>> x, stats = optimizers.newton_cg(t3m.MANIFOLD, batch, start.to_t3(), start_base_point=start)
     """
     match_types(padded_start, locals())
     if not _fitting._is_manifold(geometry):
@@ -847,8 +822,8 @@ def padded_start(
                            'padded_start: x_old does not have tied Tucker factors under the geometry\'s sharing (share '
                            'it first: x_old.share(sharing))')
         x_old = _fitting._minimal(x_old, sharing)              # until padded_start moves to fitting (U1 piece D)
-    (frame, centers), movements, seconds = bgeo.padded_start(
-        oracle, bbatch, x_old.data, tucker_ranks, tt_ranks, sharing=sharing, oversampling=oversampling,
+    (frame, centers), movements, seconds = bfit.padded_start(
+        bbatch, x_old.data, tucker_ranks, tt_ranks, sharing=sharing, oversampling=oversampling,
         oversampled_passes=oversampled_passes, max_passes=max_passes, tol=tol, alternate=alternate, seed=seed,
         use_jit=use_jit)
     if uniform:

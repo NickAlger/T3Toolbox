@@ -140,12 +140,11 @@ def corewise_lbfgs(X0, index, y, tucker_ranks, tt_ranks,
     entries fit there, and return ``(f, grad_flat)``. The gradient is the *corewise* ``J^T r`` (no gauge
     projection -- ``COREWISE.riesz`` is the identity); its ``to_vector()`` shares the point's flat layout,
     which is what makes the round-trip exact."""
-    oracle = fitting.LeastSquaresOracle()                        # the objective 1/2 ||X[index] - y||^2
     batch = fitting.LeastSquaresBatch('entries', (), index, y)   # its data
 
     def objective_and_grad(x_flat):
         X = t3.TuckerTensorTrain.from_vector(x_flat, SHAPE, tucker_ranks, tt_ranks)
-        model = fitting.local_model(t3m.COREWISE, oracle, batch, X)   # corewise model at X
+        model = fitting.local_model(t3m.COREWISE, batch, X)   # corewise model at X
         f = float(model.objective_value)                          # 1/2 ||r||^2
         g_flat = np.asarray(model.gradient.to_vector(), dtype=float)   # corewise J^T r, point's layout
         return f, g_flat

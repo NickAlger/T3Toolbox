@@ -487,23 +487,23 @@ class TestTheOptimizersCloseAT3Start(unittest.TestCase):
         for layer, x, batch in self.layers:
             closed = x.squash_tails()
             with self.subTest(layer=layer, what='local_model'):
-                a = fitting.local_model(t3m.MANIFOLD, fitting.LeastSquaresOracle(), batch, x)
-                b = fitting.local_model(t3m.MANIFOLD, fitting.LeastSquaresOracle(), batch, closed)
+                a = fitting.local_model(t3m.MANIFOLD, batch, x)
+                b = fitting.local_model(t3m.MANIFOLD, batch, closed)
                 self.assertAlmostEqual(float(a.objective_value), float(b.objective_value), places=8)
             with self.subTest(layer=layer, what='newton_cg'):
-                a, _ = optimizers.newton_cg(t3m.MANIFOLD, fitting.LeastSquaresOracle(), batch, x, max_newton=3)
-                b, _ = optimizers.newton_cg(t3m.MANIFOLD, fitting.LeastSquaresOracle(), batch, closed, max_newton=3)
+                a, _ = optimizers.newton_cg(t3m.MANIFOLD, batch, x, max_newton=3)
+                b, _ = optimizers.newton_cg(t3m.MANIFOLD, batch, closed, max_newton=3)
                 np.testing.assert_allclose(self.dense(a), self.dense(b), atol=1e-8 * np.max(np.abs(self.dense(b))))
             with self.subTest(layer=layer, what='gradient_descent'):
-                a, _ = optimizers.gradient_descent(t3m.MANIFOLD, fitting.LeastSquaresOracle(), batch, x, n_iter=3)
-                b, _ = optimizers.gradient_descent(t3m.MANIFOLD, fitting.LeastSquaresOracle(), batch, closed, n_iter=3)
+                a, _ = optimizers.gradient_descent(t3m.MANIFOLD, batch, x, n_iter=3)
+                b, _ = optimizers.gradient_descent(t3m.MANIFOLD, batch, closed, n_iter=3)
                 np.testing.assert_allclose(self.dense(a), self.dense(b), atol=1e-8 * np.max(np.abs(self.dense(b))))
 
     def test_a_given_start_base_point_with_a_wide_leg_raises(self):
         import t3toolbox.fitting as fitting
         for layer, x, batch in self.layers:
             with self.subTest(layer=layer), self.assertRaisesRegex(ValueError, 'boundary size 1.*squash_tails'):
-                fitting.local_model(t3m.MANIFOLD, fitting.LeastSquaresOracle(), batch, x,
+                fitting.local_model(t3m.MANIFOLD, batch, x,
                                     base_point=t3m.MANIFOLD.base_point(x, **OPEN))
 
 

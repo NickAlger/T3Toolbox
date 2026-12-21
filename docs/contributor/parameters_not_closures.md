@@ -40,7 +40,7 @@ the third, ask whether the value changes the set optimized over. `groups` does, 
 field. The exact Hessian's lift damping does not, so it is a keyword:
 
     newton_cg(hessian='exact', curvature_damping=…)
-      → local_model(geom, oracle, batch, x_cores, ..., hessian=, curvature_damping=)
+      → local_model(geom, batch, x_cores, ..., hessian=, curvature_damping=)
       → geom.curvature_precompute(frame, centers, misfit_riemannian_gradient, aux, curvature_damping)
 
 The last call resolves `None` to `backend.optimization.geometry.DEFAULT_CURVATURE_DAMPING`. The

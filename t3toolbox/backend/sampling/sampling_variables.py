@@ -1319,7 +1319,7 @@ def _check_data_space(
         what:      str,                                                # 'the data y' or 'the full weight', for the messages
 ) -> None:
     '''``y`` or the full weight against ``z``'s shape by the rule core of :py:mod:`~t3toolbox.backend.sampling.packing`
-    (``packing._check_against_z``, the one statement of the rule, the checkers' and the oracle's too), the shapes read
+    (``packing._check_against_z``, the one statement of the rule, and the checkers' too), the shapes read
     off the setting: a probe object mode by mode against ``N_i`` on a ragged frame and whole against
     ``(d,) + F + W + C + (N,)`` on a uniform one; an apply or entries object whole. Structural, static.'''
     kind, F, W, C = setting.kind, setting.box, setting.W, setting.C
@@ -2067,7 +2067,7 @@ def computed_names(
     It returns the **public** names (the graph's private nodes are internals), as a ``frozenset``. A name that
     ``held`` fills is not in it, wanted or not: the engine reuses it and does not compute it. The sample ``'w'`` is not
     in it either. A route is chosen from the call's facts, never from ``want``, so wanting a name the call computes
-    anyway adds no work: an oracle that holds what is free adds to ``want`` the names it would like to hold that this
+    anyway adds no work: a caller that holds what is free adds to ``want`` the names it would like to hold that this
     returns.
 
     Examples
@@ -2088,7 +2088,7 @@ def computed_names(
     >>> sorted(computed_names('probe', frame, ww, ('f', 'g'), y=y, centers=centers) - line_search)    # what g adds
     ['H_tilde', 'V_tilde', 'g', 'mu_tilde', 'nu_tilde', 'w_tilde', 'xi_tilde']
 
-    The pattern of an oracle that holds what is free: one dictionary of arguments for both calls, the hold-list names
+    The pattern of a caller that holds what is free (:py:func:`~t3toolbox.backend.optimization.fitting.fit_variables`): one dictionary of arguments for both calls, the hold-list names
     the call computes anyway added to ``want``, and split off:
 
     >>> args = dict(y=y, centers=centers)
@@ -2121,7 +2121,7 @@ def frame_form(
     one), then the count: a ragged frame has four stores ``(D, U, L, R)`` and a corewise point two ``(B, G)``; a
     uniform frame six elements ``(D, U, L, R, shape, masks)`` and a uniform point four ``(B, G, shape, masks)``. **A
     count of four is a ragged frame or a uniform point**, which only the layout tells apart. The engine reads a frame
-    with this function, and so should an oracle that passes a direction in the form the call takes (on a corewise
+    with this function, and so should a caller that passes a direction in the form the call takes (on a corewise
     point, as ``core_directions``). Anything else raises a ``ValueError``.
 
     **Then each store's container**, the first excepted (it gave the layout): on the uniform layout every other store
@@ -2292,7 +2292,7 @@ def _parse_arguments(
     corewise point). On the uniform layout two more are the entry's own (:py:func:`_check_padded_widths`, and the
     real length of a boundary vector).
 
-    :py:meth:`~t3toolbox.backend.optimization.fitting.LeastSquaresOracle.query` calls it too, with the frame and the
+    :py:func:`~t3toolbox.backend.optimization.fitting.fit_variables` calls it too, with the frame and the
     sample alone, for the sums of the data it computes without the engine, so that a batch is refused alike whatever
     is asked of it.'''
     layout, call = frame_form(frame)

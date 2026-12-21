@@ -60,9 +60,8 @@ the least-squares well conditioned):
 ...     (n,), getattr(X, kind)(affine_jet(ww, pp), (n,)))                    #   the old optimizers' data form
 >>> jets  = derivative_data('apply', A, ww, pp, order)   # the apply-derivative jets, shape (order+1,)+W
 >>> x0 = t3.TuckerTensorTrain.zeros(shape, tucker_ranks, tt_ranks)
->>> from t3toolbox.fitting import LeastSquaresOracle, LeastSquaresBatch
+>>> from t3toolbox.fitting import LeastSquaresBatch
 >>> from t3toolbox.fitting import prepare_apply_derivative_data, prepare_probe_derivative_data
->>> oracle = LeastSquaresOracle()
 
 ```
 
@@ -71,13 +70,13 @@ Every fit is then one call:
 ```python
 >>> # fit from applies, on the fixed-rank manifold, by Newton-CG (zero start is fine on the manifold):
 >>> apply_batch = LeastSquaresBatch('apply', (), ww, data)
->>> x_opt, stats = topt.newton_cg(t3m.MANIFOLD, oracle, apply_batch, x0, max_newton=30)
+>>> x_opt, stats = topt.newton_cg(t3m.MANIFOLD, apply_batch, x0, max_newton=30)
 >>> bool(np.linalg.norm(x_opt.to_dense() - A.to_dense()) < 1e-8 * np.linalg.norm(A.to_dense()))
 True
 
 >>> # fit from probes, on the raw cores (corewise), by Adam (corewise needs a NONZERO start):
 >>> x0c = t3.TuckerTensorTrain.randn(shape, tucker_ranks, tt_ranks)
->>> x_ad, stats = topt.adam(t3m.COREWISE, oracle, LeastSquaresBatch('probe', (), ww, pdata), x0c, rng, 20, max_iter=50)
+>>> x_ad, stats = topt.adam(t3m.COREWISE, LeastSquaresBatch('probe', (), ww, pdata), x0c, rng, 20, max_iter=50)
 >>> misfit = lambda z: float(sum(np.sum((zi - yi) ** 2) for zi, yi in zip(z.probe(ww), pdata)))
 >>> bool(misfit(x_ad) < misfit(x0c))                    # 50 Adam steps descend
 True
@@ -86,7 +85,7 @@ True
 >>> w_order = [1.0, 0.5, 0.25]                          # ω, shape (order+1,) -- per order
 >>> y_jets, block_jets, _ = prepare_apply_derivative_data((order,), jets, np.array(w_order))   # in Taylor coordinates
 >>> jet_batch = LeastSquaresBatch('apply', (order,), affine_jet(ww, pp), y_jets, block_weight=block_jets)
->>> x_mc, stats = topt.mc_sgd(t3m.MANIFOLD, oracle, jet_batch, x0,
+>>> x_mc, stats = topt.mc_sgd(t3m.MANIFOLD, jet_batch, x0,
 ...                           rng, 20, max_iter=60, check_every=20)
 >>> bool(stats['losses'][-1] < stats['losses'][0])      # the (EMA-smoothed) full-batch loss checks descend
 True
@@ -94,12 +93,12 @@ True
 >>> # fit from probes with a PER-MODE weight (discount a noisier mode; probe-only, see §4.6):
 >>> w_mode = [1.0, 1.0, 0.5]                            # a block weight, shape (d,)
 >>> mode_batch = LeastSquaresBatch('probe', (), ww, pdata, block_weight=np.array(w_mode))
->>> x_pm, stats = topt.newton_cg(t3m.MANIFOLD, oracle, mode_batch, x0, max_newton=20)
+>>> x_pm, stats = topt.newton_cg(t3m.MANIFOLD, mode_batch, x0, max_newton=20)
 >>> bool(np.linalg.norm(x_pm.to_dense() - A.to_dense()) < 1e-6 * np.linalg.norm(A.to_dense()))
 True
 
 >>> # add identity (Tikhonov) regularization ½λ‖x‖² to any fit (any optimizer/geometry/kind, see §4.9):
->>> x_rg, stats = topt.newton_cg(t3m.MANIFOLD, oracle, apply_batch, x0,
+>>> x_rg, stats = topt.newton_cg(t3m.MANIFOLD, apply_batch, x0,
 ...                              regularizer=topt.IdentityRegularizer(1e-3), max_newton=10)
 >>> last = stats['history'][-1]                         # the objective splits as misfit + reg
 >>> bool(np.allclose(last['objective'], last['misfit'] + last['regularization']))
@@ -155,9 +154,8 @@ If you want to write your own iteration (a custom trust region, a different line
 ```python
 >>> import t3toolbox.fitting as fitting
 >>> x = t3.TuckerTensorTrain.randn(shape, tucker_ranks, tt_ranks)   # the current point
->>> oracle = fitting.LeastSquaresOracle()                            # the objective ½‖apply(x) − y‖²
 >>> batch = fitting.LeastSquaresBatch('apply', (), ww, data)         # its data: apply at no jets
->>> model = fitting.local_model(t3m.MANIFOLD, oracle, batch, x)
+>>> model = fitting.local_model(t3m.MANIFOLD, batch, x)
 >>> g  = model.gradient                   # 𝒥ᵀr, a covector (T3Cotangent)
 >>> v  = t3m.MANIFOLD.randn(model.frame)  # any tangent at the model's frame
 >>> Hv = model.gn_hessian(v)              # 𝒥ᵀ𝒥 v, a covector (the GN normal operator; symmetric PSD)
@@ -172,7 +170,7 @@ True
 
 ```
 
-`fitting.local_model(geometry, oracle, batch, x)` takes any oracle and its batch: the kind (`'apply'`, `'entries'`,
+`fitting.local_model(geometry, batch, x)` takes any oracle and its batch: the kind (`'apply'`, `'entries'`,
 `'probe'`) and the jet shape `order` are the oracle's; the sample, the data and the optional weights (§4.6) the batch's.
 The model is generic over the geometry — pass `t3m.MANIFOLD` or `t3m.COREWISE`. On a manifold geometry steps are
 `T3Tangent`s at `model.frame` and the gradient and the Hessian products are `T3Cotangent`s there (each member that
@@ -194,7 +192,7 @@ curvature term of §4.12 to the Hessian actions and leaves everything else as it
 | `retract(p)` | `geometry.retract(p)` at the model's frame | the same |
 
 ```python
->>> emodel = fitting.local_model(t3m.MANIFOLD, oracle, batch, x, hessian='exact')
+>>> emodel = fitting.local_model(t3m.MANIFOLD, batch, x, hessian='exact')
 >>> emodel.is_exact, model.is_exact
 (True, False)
 >>> bool(np.allclose(float(emodel.quadratic(v)),                    # exact = Gauss-Newton + curvature
@@ -214,7 +212,7 @@ function that returns a random sub-batch of the measurements and the scale of it
 >>> def my_draw(rng):
 ...     idx = rng.choice(120, size=16, replace=False)   # any index expression on YOUR arrays
 ...     return apply_batch.take(idx), 120 / 16                # the restricted batch, and n / b
->>> x_mb, stats = topt.mc_sgd(t3m.MANIFOLD, oracle, apply_batch, x0,
+>>> x_mb, stats = topt.mc_sgd(t3m.MANIFOLD, apply_batch, x0,
 ...                           rng, 16, draw=my_draw, max_iter=60, check_every=20)
 >>> bool(stats['losses'][-1] < stats['losses'][0])
 True
@@ -439,14 +437,14 @@ weights multiply, so a relative full weight can ride beside the `k!` block weigh
 >>> blocks = np.outer(mode_w, order_w)                                          # one per (mode, order), (3, 4)
 >>> y, block, _ = fitting.prepare_probe_derivative_data((3,), y3, blocks)      # the Taylor block weight, k! blocks
 >>> batch = fitting.LeastSquaresBatch('probe', (3,), affine_jet(ww3, pp3), y, block_weight=block)
->>> model = fitting.local_model(t3m.MANIFOLD, fitting.LeastSquaresOracle(), batch, x)
+>>> model = fitting.local_model(t3m.MANIFOLD, batch, x)
 >>> np.shape(block)                                                             # the block shape (d,) + F
 (3, 4)
 >>> # plain probe: a block weight of one number per mode, and a full weight of one per coordinate:
 >>> b = np.array([0.5, 1.0, 2.0])                                               # (d,)
 >>> f = [np.linspace(1.0, 2.0, N)[None, :] for N in shape]                      # (1,) + (Ni,): the same for every sample
 >>> batch = fitting.LeastSquaresBatch('probe', (), ww, pdata, block_weight=b, full_weight=f)
->>> model = fitting.local_model(t3m.MANIFOLD, fitting.LeastSquaresOracle(), batch, x)
+>>> model = fitting.local_model(t3m.MANIFOLD, batch, x)
 >>> r = [zi - yi for zi, yi in zip(x.probe(ww), pdata)]
 >>> bool(np.isclose(float(model.objective_value), 0.5 * sum(np.sum((b[i] * f[i] * r[i]) ** 2) for i in range(3))))
 True
@@ -500,7 +498,7 @@ geometry, sampling kind, and the ragged/uniform layers, because it acts on `x`, 
 measurements. The one shipped regularizer is **identity (Tikhonov)**, `ρ(x) = ½λ‖x‖²`:
 
 ```python
->>> x_opt, stats = topt.newton_cg(t3m.MANIFOLD, oracle, apply_batch, x0, max_newton=10,
+>>> x_opt, stats = topt.newton_cg(t3m.MANIFOLD, apply_batch, x0, max_newton=10,
 ...                               regularizer=topt.IdentityRegularizer(1e-3))   # λ = 1e-3
 >>> last = stats['history'][-1]
 >>> sorted(k for k in last if k in ('objective', 'misfit', 'regularization'))
@@ -602,10 +600,10 @@ A Gauss-Newton warm start followed by exact steps is the natural pattern — the
 >>> y = [z + 0.01 * np.random.randn(*z.shape) for z in derivative_data('probe', target, ww3, pp3, 1)]
 >>> y_taylor, block_taylor, _ = prepare_probe_derivative_data((1,), y)
 >>> pd_batch = LeastSquaresBatch('probe', (1,), affine_jet(ww3, pp3), y_taylor, block_weight=block_taylor)
->>> xw, _ = topt.newton_cg(t3m.MANIFOLD, oracle, pd_batch, x0, max_newton=8)
+>>> xw, _ = topt.newton_cg(t3m.MANIFOLD, pd_batch, x0, max_newton=8)
 >>> kw = dict(max_newton=60, gtol_rel=1e-10, g0_reference='warm_start')   # a tight stop, from xw
->>> _, gn = topt.newton_cg(t3m.MANIFOLD, oracle, pd_batch, xw, **kw)
->>> _, ex = topt.newton_cg(t3m.MANIFOLD, oracle, pd_batch, xw, hessian='exact',
+>>> _, gn = topt.newton_cg(t3m.MANIFOLD, pd_batch, xw, **kw)
+>>> _, ex = topt.newton_cg(t3m.MANIFOLD, pd_batch, xw, hessian='exact',
 ...                        cg_forcing_power=1.0, **kw)
 >>> ex['stop_reason'] in ('gradient', 'objective_floor')    # exact converges to the resolution floor ...
 True
@@ -708,12 +706,12 @@ with the exact Hessian:
 >>> noisy = [z + 0.01 * rng.standard_normal(z.shape) for z in derivative_data('probe', truth, *probes, 1)]
 >>> y_taylor, block_taylor, _ = prepare_probe_derivative_data((1,), noisy)
 >>> pd_batch = LeastSquaresBatch('probe', (1,), affine_jet(*probes), y_taylor, block_weight=block_taylor)
->>> x_old, _ = topt.newton_cg(t3m.MANIFOLD, oracle, pd_batch,
+>>> x_old, _ = topt.newton_cg(t3m.MANIFOLD, pd_batch,
 ...                           t3.TuckerTensorTrain.randn((5, 5, 5), (2, 2, 2), (1, 2, 2, 1)), max_newton=5)
->>> start, _, _ = topt.padded_start(t3m.MANIFOLD, oracle, pd_batch, x_old, (3, 3, 3), (1, 3, 3, 1))
+>>> start, _, _ = topt.padded_start(t3m.MANIFOLD, pd_batch, x_old, (3, 3, 3), (1, 3, 3, 1))
 >>> x_new = start.to_t3()                                       # the next level: x_old zero-padded
 >>> level = dict(max_newton=40, hessian='exact', cg_forcing_power=1.0, start_base_point=start)
->>> _, st = topt.newton_cg(t3m.MANIFOLD, oracle, pd_batch, x_new, timing=True, **level)
+>>> _, st = topt.newton_cg(t3m.MANIFOLD, pd_batch, x_new, timing=True, **level)
 >>> T = st['timing']
 >>> list(T)
 ['total', 'setup', 'last_callback', 'phases', 'compile', 'cg_per_iteration', 'rows']
@@ -728,7 +726,7 @@ True
 True
 >>> T['compile'] is None                                       # numpy: no compiler to time
 True
->>> _, plain = topt.newton_cg(t3m.MANIFOLD, oracle, pd_batch, x_new, **level)
+>>> _, plain = topt.newton_cg(t3m.MANIFOLD, pd_batch, x_new, **level)
 >>> 'timing' in plain, plain['losses'] == st['losses']        # the same run, untimed
 (False, True)
 
@@ -992,7 +990,7 @@ gradient:
 
 ```python
 >>> warm = dict(max_newton=40, g0_reference='warm_start')
->>> _, sw = topt.newton_cg(t3m.MANIFOLD, oracle, pd_batch, x_old, hessian='switch', **warm)
+>>> _, sw = topt.newton_cg(t3m.MANIFOLD, pd_batch, x_old, hessian='switch', **warm)
 >>> sw['hessian'], sw['switch_track'], sw['stop_reason'] in ('gradient', 'objective_floor')
 ('switch', 'countable', True)
 >>> j = sw['switched_at']                                     # the first row whose model is exact
@@ -1003,7 +1001,7 @@ gradient:
 (True, 2, True)
 >>> fired['pKp'], fired['switch_pKp'] is not None             # the tracking product is not in the row's pHp
 (None, True)
->>> _, gntr = topt.newton_cg(t3m.MANIFOLD, oracle, pd_batch, x_old, step_control='trust_region',
+>>> _, gntr = topt.newton_cg(t3m.MANIFOLD, pd_batch, x_old, step_control='trust_region',
 ...                          **warm)                          # Gauss-Newton under the same step control
 >>> sw['newton_steps'] < gntr['newton_steps'] / 2
 True
@@ -1201,10 +1199,10 @@ repo, maintainer-local):
   records which reference was used:
 
   ```python
-  >>> _, st = topt.newton_cg(t3m.MANIFOLD, oracle, apply_batch, x0, max_newton=30)
+  >>> _, st = topt.newton_cg(t3m.MANIFOLD, apply_batch, x0, max_newton=30)
   >>> st['history'][0]['g0_reference'], st['stop_reason']     # the default on the manifold
   ('zero', 'gradient')
-  >>> _, st = topt.newton_cg(t3m.COREWISE, oracle, apply_batch, x0c, max_newton=2)
+  >>> _, st = topt.newton_cg(t3m.COREWISE, apply_batch, x0c, max_newton=2)
   >>> st['history'][0]['g0_reference']                        # ... and on corewise
   'warm_start'
 

@@ -53,7 +53,7 @@ retraction.
 | regularizer | `H_R p = λp` (the lowered `p`, on gauged coordinates) | already exact (`X` lies in its own tangent space); the curvature uses the **misfit** gradient only |
 
 The curvature part of `LocalModel.hvp` (with `_curvature_from`) is four calls, each a member of the
-geometry or the oracle: `θ̂ = geom.lift(frame, p, data)`; one `oracle.query(..., ('JtJp', 'Kp'),
+geometry or the oracle: `θ̂ = geom.lift(frame, p, data)`; one `bfit.fit_variables(..., ('JtJp', 'Kp'),
 core_directions=θ̂)`, shared with the Gauss-Newton product; `k = Kp − geom.tangential_curvature(frame, θ̂,
 data)` (`None` on corewise); and `y = geom.lift_transpose(frame, k, data)`. Everything specific to T3s is
 behind those members, so `backend/optimization/optimizers.py` imports no T3 module. A change that needs

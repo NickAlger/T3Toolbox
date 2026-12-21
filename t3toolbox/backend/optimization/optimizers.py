@@ -20,7 +20,7 @@ only through a geometry and the data only through the engine, so one algorithm s
 * the geometry  -- the *where you optimize* axis: base_point / riesz / retract / inner on raw data, implemented in
   :py:mod:`t3toolbox.backend.optimization.geometry`.
 * the fit         -- the model at a point, :py:class:`~t3toolbox.backend.optimization.fitting.LocalModel`, built by
-  :py:func:`~t3toolbox.backend.optimization.fitting.local_model` from the geometry, the oracle, the batch and the
+  :py:func:`~t3toolbox.backend.optimization.fitting.local_model` from the geometry, the batch and the
   regularizer (``.gradient`` / ``.objective`` / ``.hvp`` / ``.gn_quadratic`` / ``.riesz`` / ``.retract``; Gauss-Newton
   by default, the exact Riemannian Hessian with ``hessian='exact'``), and the objective at a point with no model,
   :py:func:`~t3toolbox.backend.optimization.fitting.point_objective` (a trial point, a full-batch check). Both live in
@@ -128,7 +128,7 @@ def _prepare_jit_inputs(
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
             Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
         ],  # the start; uniform: the bare supercore pair
-        batch: Any,  # the oracle's data: any pytree
+        batch: Any,  # the fit's data: any pytree
 ) -> Tuple[
     Tuple[
         Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
@@ -139,7 +139,7 @@ def _prepare_jit_inputs(
     """When ``use_jit``, move the optimizer inputs onto jax so the jit path actually engages -- the
     **auto-convert** contract: asking for jit is opting into "jax world" (device residency + jax's default
     float32), so we ``jnp.asarray`` ``x0`` and every array of the ``batch`` (any pytree: its sample, data and weights)
-    rather than silently dropping the request. The geometry, the oracle and the regularizer (and any uniform masks
+    rather than silently dropping the request. The geometry and the regularizer (and any uniform masks
     they hold) are left untouched -- masks stay host-numpy per the uniform jit recipe. Returns ``(x0, batch)``
     unchanged when ``use_jit`` is False.
 
@@ -167,10 +167,10 @@ def _jit_engaged(
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
             Annotated[RaggedOrUniform, Spec(name='tt_cores',     len='d', elm_shape='C+(r[i], n[i], r[i+1])')],
         ],  # the start, after _prepare_jit_inputs; uniform: the bare supercore pair
-        batch: Any,  # the oracle's data: any pytree
+        batch: Any,  # the fit's data: any pytree
 ) -> bool:
     """Whether the jit path actually engages: asked for, jax present, ``x0`` jax and every array of the batch jax (a
-    batch with no arrays, an oracle with no data, is no obstacle), so the minibatch gather and the kernel run on device.
+    batch with no arrays is no obstacle), so the minibatch gather and the kernel run on device.
     Under ``use_jit`` the inputs are guaranteed jax by :py:func:`_prepare_jit_inputs`; this stays a check because a
     raw-``.data`` caller may reach these functions directly."""
     return bool(use_jit and jax_available and tree_contains_jax(x0)
@@ -204,7 +204,6 @@ def _model_gradient(
 
 def _mc_sgd_step(
         geom:         Any,  # the geometry (static)
-        oracle:       Any,  # the oracle (static)
         regularizer:  Any,  # the Regularizer or None (static)
         cores: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
@@ -223,7 +222,7 @@ def _mc_sgd_step(
     ``rho`` against the misfit's estimate).
 
     Module-level and closure-free so the jit wrapper memoized on it is stable -- see :py:func:`_jitted`."""
-    lm = bfit.local_model(geom, oracle, batch_B, cores, regularizer, misfit_scale=gamma)
+    lm = bfit.local_model(geom, batch_B, cores, regularizer, misfit_scale=gamma)
     g = lm.riesz(lm.gradient)                           # the direction: the Riesz image of the gradient
     gg = geom.inner(lm.frame, g, g)
     xnp, _, _ = get_backend(False, tree_contains_jax(g))
@@ -233,7 +232,6 @@ def _mc_sgd_step(
 
 def _adam_step(
         geom:         Any,  # the geometry (static)
-        oracle:       Any,  # the oracle (static)
         regularizer:  Any,  # the Regularizer or None (static)
         cores: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
@@ -259,7 +257,7 @@ def _adam_step(
     """One Adam step over the cores, elementwise (so this IS per-core Adam), on a model built afresh at the drawn batch,
     its moments taken of the gradient's Riesz image. Module-level and closure-free; ``lr_t`` / ``t`` flow in as
     arguments so the schedule forces no recompile."""
-    lm = bfit.local_model(geom, oracle, batch_B, cores, regularizer, misfit_scale=gamma)
+    lm = bfit.local_model(geom, batch_B, cores, regularizer, misfit_scale=gamma)
     g = lm.riesz(lm.gradient)
     m = cw.corewise_map(lambda mi, gi: b1 * mi + (1.0 - b1) * gi, m, g)
     v = cw.corewise_map(lambda vi, gi: b2 * vi + (1.0 - b2) * gi * gi, v, g)
@@ -302,7 +300,6 @@ def _check_positive_reference(
 
 def _zero_reference_gnorm(
         geom:      Any,  # the fit's geometry
-        oracle:    Any,  # the fit's oracle
         batch:     Any,  # the full batch
         frame0:    Any,  # the canonical frame at the zero tensor (geom.zero_base_point(frame)[0])
         centers0:  Any,  # the zero tensor's centers there: zeros (geom.zero_base_point(frame)[1])
@@ -310,17 +307,15 @@ def _zero_reference_gnorm(
     """The gradient norm at the zero tensor of the frame's ranks, evaluated at the canonical zero-point frame.
 
     One query wanting ``g`` at ``(frame0, centers0)``, then its Riesz image: the cost of one Newton gradient. The
-    centers are zero, so the point is the zero tensor exactly and the oracle's residual there is ``z(0) - y`` (``-y``
-    for the least-squares oracle). A regularizer is not included: its gradient vanishes at the zero tensor, so the
+    centers are zero, so the point is the zero tensor exactly and the residual there is ``z(0) - y = -y``. A regularizer is not included: its gradient vanishes at the zero tensor, so the
     reference is the data-gradient scale alone."""
-    (g,), _ = oracle.query(frame0, batch, ('g',), centers=centers0)
+    (g,), _ = bfit.fit_variables(frame0, batch, ('g',), centers=centers0)
     g = geom.riesz(frame0, g, aux=geom.precompute(frame0, centers0))
     return float(geom.inner(frame0, g, g)) ** 0.5
 
 
 def _resolve_g0_reference(
         geom:          Any,            # the fit's geometry
-        oracle:        Any,            # the fit's oracle
         batch:         Any,            # the full batch
         frame:         Any,            # iteration 0's local-model frame (its structure is copied)
         g0_reference:  Optional[str],  # the validated selector (_check_g0_reference)
@@ -352,7 +347,7 @@ def _resolve_g0_reference(
         return 'warm_start', None
     if not compute:
         return 'zero', None
-    zero_ref = _zero_reference_gnorm(geom, oracle, batch, *base0)
+    zero_ref = _zero_reference_gnorm(geom, batch, *base0)
     if zero_ref > 0.0:
         return 'zero', zero_ref
     if explicit:
@@ -365,7 +360,6 @@ def _resolve_g0_reference(
 
 def gradient_descent(
         geom:    Any,  # the geometry
-        oracle:  Any,  # the oracle
         batch:   Any,  # its batch
         x0: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
@@ -416,14 +410,14 @@ def gradient_descent(
     any_ls_failed = False
     f = None            # D9: the point-route objective of exactly the current x (the start's, then the accepted trial's)
     for it in range(n_iter):
-        lm = bfit.local_model(geom, oracle, batch, x, regularizer)
+        lm = bfit.local_model(geom, batch, x, regularizer)
         if f is None:
-            f = float(bfit.point_objective(geom, oracle, batch, x, regularizer))
+            f = float(bfit.point_objective(geom, batch, x, regularizer))
         losses.append(f)
         g = lm.riesz(_model_gradient(lm))                   # the direction: the gradient's Riesz image
         gg = float(geom.inner(lm.frame, g, g))              # ‖g‖²
         if g0norm is None:                                  # iteration 0: resolve the reference (once)
-            ref, zero_ref = _resolve_g0_reference(geom, oracle, batch, lm.frame, ref_selector, True,
+            ref, zero_ref = _resolve_g0_reference(geom, batch, lm.frame, ref_selector, True,
                                                   'gradient_descent', "g0_reference='warm_start' or g0norm")
             g0norm = zero_ref if ref == 'zero' else (gg ** 0.5 if gg > 0 else 1.0)
         if gg ** 0.5 <= gtol_rel * g0norm:                  # converged
@@ -433,7 +427,7 @@ def gradient_descent(
         ls_failed = True
         for _bt in range(50):                               # Armijo backtracking
             x_trial = lm.retract(cw.corewise_scale(g, -alpha))
-            f_trial = float(bfit.point_objective(geom, oracle, batch, x_trial, regularizer))
+            f_trial = float(bfit.point_objective(geom, batch, x_trial, regularizer))
             if f_trial <= f - c_armijo * alpha * gg:
                 ls_failed = False
                 break
@@ -449,7 +443,6 @@ def gradient_descent(
 
 def mc_sgd(
         geom:    Any,  # the geometry
-        oracle:  Any,  # the oracle
         batch:   Any,  # its full batch
         x0: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
@@ -492,16 +485,16 @@ def mc_sgd(
     draw = draw if draw is not None else bfit.flat_draw(batch, batch_size)
     a_smooth = 1.0 - math.exp(-1.0 / smooth_tau)
 
-    step = _jitted(_mc_sgd_step, (0, 1, 2)) if _jit_engaged(use_jit, x0, batch) else _mc_sgd_step
+    step = _jitted(_mc_sgd_step, (0, 1)) if _jit_engaged(use_jit, x0, batch) else _mc_sgd_step
 
     x = x0
     s_hist = []
     n_iter = 0
     for k in range(max_iter):
         n_iter = k + 1
-        x = step(geom, oracle, regularizer, x, *draw(rng))
+        x = step(geom, regularizer, x, *draw(rng))
         if n_iter % check_every == 0:                       # full-batch loss check (the stop signal, host)
-            L = float(bfit.point_objective(geom, oracle, batch, x, regularizer))
+            L = float(bfit.point_objective(geom, batch, x, regularizer))
             s = L if not s_hist else a_smooth * L + (1.0 - a_smooth) * s_hist[-1]
             s_hist.append(s)
             if len(s_hist) > plateau_lag and (s_hist[-1] - s_hist[-1 - plateau_lag]) > 0.0:
@@ -511,7 +504,6 @@ def mc_sgd(
 
 def adam(
         geom:    Any,  # the geometry
-        oracle:  Any,  # the oracle
         batch:   Any,  # its full batch
         x0: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
@@ -551,7 +543,7 @@ def adam(
     x0, batch = _prepare_jit_inputs(use_jit, x0, batch)
     b1, b2 = betas
 
-    step = _jitted(_adam_step, (0, 1, 2)) if _jit_engaged(use_jit, x0, batch) else _adam_step
+    step = _jitted(_adam_step, (0, 1)) if _jit_engaged(use_jit, x0, batch) else _adam_step
 
     draw = draw if draw is not None else bfit.flat_draw(batch, batch_size)
     cores = x0
@@ -561,9 +553,9 @@ def adam(
     for k in range(max_iter):
         batch_B, gamma = draw(rng)
         lr_t = lr * (0.5 * (1.0 + math.cos(math.pi * k / max_iter)) if cosine else 1.0)
-        cores, m, v = step(geom, oracle, regularizer, cores, m, v, batch_B, gamma, lr_t, k + 1, b1, b2, eps)
+        cores, m, v = step(geom, regularizer, cores, m, v, batch_B, gamma, lr_t, k + 1, b1, b2, eps)
         if (k + 1) % 50 == 0:
-            losses.append(float(bfit.point_objective(geom, oracle, batch, cores, regularizer)))
+            losses.append(float(bfit.point_objective(geom, batch, cores, regularizer)))
     return cores, {'losses': losses, 'n_iter': max_iter}
 
 
@@ -712,7 +704,7 @@ class PhaseSeconds:
     * ``previous_callback`` -- the previous row's records, its ``callback`` and its history append (so a heavy
       display appears on the next row); ``None`` on row 0.
     * ``frame``, ``oracle``, ``companion``, ``curvature`` -- the local model's build (:py:func:`local_model`):
-      ``geom.base_point`` (or the start frame's structure check), the build's one oracle query (wanting ``f``, and ``g`` in
+      ``geom.base_point`` (or the start frame's structure check), the build's one query (wanting ``f``, and ``g`` in
       exact mode), ``geom.precompute``, and in exact mode ``geom.curvature_precompute`` (with ``hessian='switch'``
       every build is exact-mode, the Gauss-Newton phase's included). ``None`` on a row that reuses the model (after a
       rejected trust-region trial); ``curvature`` also in Gauss-Newton mode.
@@ -726,7 +718,7 @@ class PhaseSeconds:
     * ``tracking`` -- ``hessian='switch'``: the tracking product ``⟨p, Lᵀ K_N L p⟩`` of the point's exact build, on a
       tracked Gauss-Newton-phase row (:py:class:`NewtonInfo`'s ``switch_pKp``); ``None`` on every other row.
     * ``remainder`` -- the window minus the phases above (the forcing term, ``‖x‖``, the trust region's floor and the
-      switch's rounding gate, which query the oracle's ``f_resolution`` on a rejection or a tracked row, Python
+      switch's rounding gate, which query the fit's ``f_resolution`` on a rejection or a tracked row, Python
       bookkeeping); never ``None``, ``>= 0`` up to rounding."""
     previous_callback:  Optional[float]          # the previous row's record, callback and history append; None on row 0
     frame:              Optional[float]          # frame .. gradient: None on a row that reuses the model
@@ -934,7 +926,7 @@ class NewtonInfo:
     """Per-iteration diagnostics passed to a ``newton_cg`` ``callback`` -- everything one Newton step
     produces, so a custom callback (or the display in :py:mod:`t3toolbox.backend.optimization.optimizer_display`) can
     report anything without the loop anticipating it. ``x_cores`` (the point *before* the step) and ``lm``
-    (its :py:class:`LocalModel` -- oracle / batch / frame / held) are carried so a callback can compute
+    (its :py:class:`LocalModel` -- batch / frame / held) are carried so a callback can compute
     per-block errors or evaluate a validation forward. The step-related fields are ``None`` on the final
     **converged** line (no CG / line search ran). The scalar subset (all but ``x_cores`` / ``lm`` / ``timing``) is
     what lands in ``stats['history']``.
@@ -994,7 +986,7 @@ class NewtonInfo:
     g0norm:       float            # ‖g₀‖ Newton-stop reference in effect (its kind: g0_reference)
     converged:    bool             # gnorm <= gtol_rel*g0norm -- this is the final line (step fields None)
     x_cores:      Optional[Tuple] = None               # the point BEFORE the step (for a val forward)
-    lm:           Optional[bfit.LocalModel] = None          # the LocalModel at x (oracle/batch/frame/held)
+    lm:           Optional[bfit.LocalModel] = None          # the LocalModel at x (batch/frame/held)
     misfit:       Optional[float] = None               # ½‖ω⊙r‖² data-misfit part of the objective
     regularization: Optional[float] = None             # ρ(X) regularization part (None when no regularizer is attached)
     forcing_eta:  Optional[float] = None               # inexact-Newton forcing term η
@@ -1110,15 +1102,15 @@ def _objective_resolution(
     cannot be measured. The trust region's ``objective_floor`` reads it (times ``_TR_RESOLUTION_FACTOR``), and so does
     the switch's rounding gate (times ``_SWITCH_ROUNDING`` on top).
 
-    The misfit's part is the oracle's ``f_resolution`` (for least squares the cancellation error of
+    The misfit's part is the fit's ``f_resolution`` (for least squares the cancellation error of
     ``1/2 <r, M r>``, ``eps (|y|_M |r|_M + |f|)`` with ``|v|_M = <v, M v>^(1/2)``, ``M`` with a draw's scale), queried
-    here at the model's frame with its ``held``; the regularizer adds ``eps |rho|`` (the oracle's covers the misfit
+    here at the model's frame with its ``held``; the regularizer adds ``eps |rho|`` (the fit's covers the misfit
     only; together they are the 2026.5.0 floor ``eps (|omega y| |omega r| + |f + rho|)``). ``eps`` is read off the dtype of the model's ``f``
     (TARGET_DECISIONS 8.4). The resolution is a scale estimate, so either route's ``|r|`` serves: the frame route's here
     sizes the point-route values the acceptance compares (D9) as well."""
     eps = _resolution_eps(lm.f)
     rho = 0.0 if regularization is None else abs(float(regularization))
-    (f_resolution,), _ = lm.oracle.query(lm.frame, lm.batch, ('f_resolution',), centers=lm.centers, held=lm.held)
+    (f_resolution,), _ = bfit.fit_variables(lm.frame, lm.batch, ('f_resolution',), centers=lm.centers, held=lm.held)
     return float(f_resolution) + eps * rho
 
 
@@ -1248,7 +1240,6 @@ def _gauss_newton_view(
 
 def newton_cg(
         geom:    Any,  # the geometry
-        oracle:  Any,  # the oracle
         batch:   Any,  # its batch (a LeastSquaresBatch; uniform: packed, pack_batch)
         x0: Tuple[
             Annotated[RaggedOrUniform, Spec(name='tucker_cores', len='d', elm_shape='C+(n[i], N[i])')],
@@ -1317,7 +1308,7 @@ def newton_cg(
     **The Hessian** (``hessian``). ``'gauss_newton'`` (default): ``H = 𝒥ᵀω²𝒥`` (+ the regularizer's),
     positive semidefinite -- positive-definite on the gauged vectors of the manifold, and CG truncates on the
     gauge-singular corewise ``H``. ``'exact'``: the exact Riemannian Hessian, which adds the curvature term
-    ``Lᵀ(K_{Aᵀω²r} − K_{grad f}) L`` (:py:func:`local_model`; it needs an oracle supplying ``Kp`` and a geometry
+    ``Lᵀ(K_{Aᵀω²r} − K_{grad f}) L`` (:py:func:`local_model`; it needs a geometry
     with the four exact-mode members). Gauss-Newton converges linearly at
     a rate set by that missing term (``|1 − ρ|`` measures it); the exact Hessian gives the superlinear Newton
     tail -- q-quadratic with ``cg_forcing_power=1.0``, order about 1.5 at the default ``0.5``. It costs a
@@ -1364,9 +1355,9 @@ def newton_cg(
       local model, which is rebuilt only after an accepted step -- emits its own history row
       (``tr_accepted=False``) and counts toward ``max_newton``. Two **floors**, checked only after a rejection
       (an accepted step never stops the run): ``'objective_floor'`` when the predicted change is below the
-      objective's floating-point resolution, ``|pred| ≤ 10·(f_resolution + ε|ρ|)`` with ``f_resolution`` the oracle's
+      objective's floating-point resolution, ``|pred| ≤ 10·(f_resolution + ε|ρ|)`` with ``f_resolution`` the fit's
       (for least squares ``ε·(‖y‖_M·‖r‖_M + |f|)``, ``‖v‖_M = ⟨v, M v⟩^½`` the norm of the data metric, scale
-      included; ``ε|f|`` for an oracle without it) and ``ε`` the machine epsilon
+      included) and ``ε`` the machine epsilon
       of ``f``'s dtype -- the attainable accuracy is reached, which is **not a failure** (``converged``
       stays ``False`` because the gradient test did not fire); else ``'trust_region_floor'`` when ``Δ`` has
       fallen below ``10⁻¹²·Δ0``. ``tr_radius0`` with ``'line_search'`` raises, as does
@@ -1456,28 +1447,27 @@ def newton_cg(
 
     Examples
     --------
-    A backend-only fit: the geometry, the oracle and its batch, and ``newton_cg``. The exact Hessian with its default
+    A backend-only fit: the geometry, the batch, and ``newton_cg``. The exact Hessian with its default
     trust region, against Gauss-Newton with its default line search, on a noisy fit of probes along lines (the jet
     shape ``(1,)``) warm-started near the solution:
 
     >>> import numpy as np
     >>> import t3toolbox.tucker_tensor_train as t3
     >>> import t3toolbox.backend.optimization.optimizers as bopt
-    >>> from t3toolbox.backend.optimization.fitting import LeastSquaresOracle, LeastSquaresBatch
+    >>> from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
     >>> from t3toolbox.backend.optimization.geometry import ManifoldGeometryOps
     >>> from t3toolbox.backend.sampling.jets import affine_jet
     >>> from t3toolbox.backend.sampling.probing import t3_probe
     >>> np.random.seed(0)
     >>> shape, rng = (5, 5, 5), np.random.default_rng(0)
     >>> ww, pp = ([rng.standard_normal((40, n)) for n in shape] for _ in range(2))
-    >>> oracle = LeastSquaresOracle()
     >>> target = t3.TuckerTensorTrain.randn(shape, (3, 3, 3), (1, 3, 3, 1)).data
     >>> y = [z + 0.01 * rng.standard_normal(z.shape) for z in t3_probe(target, affine_jet(ww, pp), (1,))]
     >>> geom, batch = ManifoldGeometryOps(), LeastSquaresBatch('probe', (1,), affine_jet(ww, pp), y)
-    >>> x0, _ = bopt.newton_cg(geom, oracle, batch, t3.TuckerTensorTrain.randn(shape, (2, 2, 2), (1, 2, 2, 1)).data,
+    >>> x0, _ = bopt.newton_cg(geom, batch, t3.TuckerTensorTrain.randn(shape, (2, 2, 2), (1, 2, 2, 1)).data,
     ...                        max_newton=5)
-    >>> _, gn = bopt.newton_cg(geom, oracle, batch, x0, max_newton=40, g0_reference='warm_start')
-    >>> _, ex = bopt.newton_cg(geom, oracle, batch, x0, max_newton=40, g0_reference='warm_start',
+    >>> _, gn = bopt.newton_cg(geom, batch, x0, max_newton=40, g0_reference='warm_start')
+    >>> _, ex = bopt.newton_cg(geom, batch, x0, max_newton=40, g0_reference='warm_start',
     ...                        hessian='exact', cg_forcing_power=1.0)
     >>> ex['history'][0]['step_control'], ex['stop_reason'] in ('gradient', 'objective_floor')
     ('trust_region', True)
@@ -1547,7 +1537,7 @@ def newton_cg(
                 _lap(clock, 'previous_callback')
             if lm is None:                                              # a new point: build its model there (fresh held)
                 _mark(clock)
-                lm = bfit._local_model_phases(geom, oracle, batch, x, regularizer, model_hessian, curvature_damping,
+                lm = bfit._local_model_phases(geom, batch, x, regularizer, model_hessian, curvature_damping,
                                               start_base_point, None if clock is None else clock.lap)
                 if switch is not None and not switched:                 # the GN phase: the exact build tracks, and
                     lm_track, lm = lm, _gauss_newton_view(lm)           #   CG, the step and the row use its GN view
@@ -1560,8 +1550,8 @@ def newton_cg(
                 _lap(clock, 'gradient')
             if newton_ref is None:                                       # iteration 0: resolve the references
                 _mark(clock)
-                scored = bfit._scored(geom, oracle, batch, x, regularizer)    # the start's point-route objective (D9)
-                ref, zero_ref = _resolve_g0_reference(geom, oracle, batch, lm.frame, ref_selector,
+                scored = bfit._scored(geom, batch, x, regularizer)    # the start's point-route objective (D9)
+                ref, zero_ref = _resolve_g0_reference(geom, batch, lm.frame, ref_selector,
                                                       g0norm_newton is None, 'newton_cg',
                                                       "g0_reference='warm_start' or g0norm_newton")
                 if g0norm_newton is not None:
@@ -1641,7 +1631,7 @@ def newton_cg(
                     _mark(clock)
                     x_trial = lm.retract(cw.corewise_scale(p, alpha))
                     retraction = _lap(clock, 'trial_retraction', x_trial)
-                    trial_scored = bfit._scored(geom, oracle, batch, x_trial, regularizer)            # policy a
+                    trial_scored = bfit._scored(geom, batch, x_trial, regularizer)            # policy a
                     f_new = trial_scored[2]
                     _lap(clock, 'trial_objective')
                     if f_new <= f + c_armijo * alpha * slope:
@@ -1662,7 +1652,7 @@ def newton_cg(
                 _mark(clock)
                 x_trial = lm.retract(p)
                 retraction = _lap(clock, 'trial_retraction', x_trial)
-                trial_scored = bfit._scored(geom, oracle, batch, x_trial, regularizer)                # policy a
+                trial_scored = bfit._scored(geom, batch, x_trial, regularizer)                # policy a
                 f_new = trial_scored[2]
                 _lap(clock, 'trial_objective')
                 trials = 1

@@ -36,7 +36,7 @@ with warnings.catch_warnings(record=True) as w:
     xnp, _, _ = common.get_backend(False, True)
     ww = tuple(np.random.randn(6, n) for n in x.shape)
     fbatch = fitting.LeastSquaresBatch('apply', (), ww, x.apply(ww))
-    x_opt, stats = topt.newton_cg(t3m.MANIFOLD, fitting.LeastSquaresOracle(), fbatch, x, max_newton=2, use_jit=True)
+    x_opt, stats = topt.newton_cg(t3m.MANIFOLD, fbatch, x, max_newton=2, use_jit=True)
 assert all(isinstance(c, np.ndarray) for c in x.tucker_cores), 'randn(use_jax=True) must fall back to numpy'
 assert isinstance(xj.tucker_cores[0], np.ndarray) and isinstance(ux.tucker_supercore, np.ndarray)
 assert xnp is np
@@ -73,9 +73,8 @@ lift = fvo.fv_lift_factors(frame.data, centers, 1e-6)
 assert type(lift) is fvo.LiftFactors
 geom = bgeo.ManifoldGeometryOps()
 line = jets_.affine_jet(wwe, ppe)
-oracle = bfit.LeastSquaresOracle()
 batch = bfit.LeastSquaresBatch('probe', (order,), line, target.probe(line, (order,)))     # the Taylor coefficients
-lm = bfit.local_model(geom, oracle, batch, xe.data, hessian='exact')
+lm = bfit.local_model(geom, batch, xe.data, hessian='exact')
 assert type(lm.curvature) is bfit.CurvatureState and lm.is_exact
 assert type(lm.curvature.geometry_data) is bgeo.ManifoldCurvatureData
 cdata = geom.curvature_precompute(lm.frame, lm.centers, lm.riesz(lm.curvature.misfit_gradient), lm.geom_aux, None)
@@ -83,7 +82,7 @@ assert type(cdata) is bgeo.ManifoldCurvatureData
 state = bfit.CurvatureState(lm.curvature.misfit_gradient, cdata)
 assert type(state) is bfit.CurvatureState
 front = fitting.LeastSquaresBatch(batch.kind, batch.order, batch.sample, batch.y)   # the frontend's (K4)
-model = fitting.local_model(t3m.MANIFOLD, oracle, front, xe, hessian='exact')
+model = fitting.local_model(t3m.MANIFOLD, front, xe, hessian='exact')
 assert type(model) is fitting.LocalModel and model.is_exact
 p = t3m.MANIFOLD.randn(model.frame)
 Hp = model.hessian(p)
@@ -94,7 +93,7 @@ with warnings.catch_warnings(record=True) as w2:
     warnings.simplefilter('always')
     y_taylor, block, _ = fitting.prepare_probe_derivative_data((order,), data)
     dbatch = fitting.LeastSquaresBatch('probe', (order,), fitting.affine_jet(wwe, ppe), y_taylor, block_weight=block)
-    xe_opt, st = topt.newton_cg(t3m.MANIFOLD, fitting.LeastSquaresOracle(), dbatch, xe,
+    xe_opt, st = topt.newton_cg(t3m.MANIFOLD, dbatch, xe,
                                 hessian='exact', use_jit=True, max_newton=4)
 assert isinstance(xe_opt, t3.TuckerTensorTrain) and isinstance(xe_opt.tucker_cores[0], np.ndarray)
 assert st['history'][0]['hessian'] == 'exact' and st['history'][0]['step_control'] == 'trust_region'

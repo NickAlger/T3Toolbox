@@ -538,10 +538,10 @@ class TestCallsOnAnnotations(unittest.TestCase):
             'known only by what it can do, Any by design, as local_model\'s (typed in U1 piece B or E)',
         **{'t3toolbox.fitting:local_model %s: may be an array, and has no pattern' % argument:
             'known only by what it can do, Any by design (what it must provide: '
-            'dev/units/fitting_layers/README.md)' for argument in ('oracle', 'batch', 'regularizer')},
+            'dev/units/fitting_layers/README.md)' for argument in ('batch', 'regularizer')},
         **{'t3toolbox.%s:padded_start %s: may be an array, and has no pattern' % (module, argument):
             'known only by what it can do, Any by design, as local_model\'s'
-           for module in ('optimizers', 'backend.optimization.geometry') for argument in ('oracle', 'batch')},
+           for module in ('optimizers', 'backend.optimization.fitting') for argument in ('batch',)},
         't3toolbox.backend.algebra.fv_operations:fv_centers_consistency_residual: the call is not the first statement':
             'centers = (Vc, None) is refused first, by a message that says Hc is required',
         **{'t3toolbox.backend.algebra.%s curvature_damping: may be an array, and has no pattern' % function:

@@ -153,7 +153,7 @@ Nothing jits unless asked.
 
 `backend/optimization/optimizers.py` imports no T3 module, so the function that starts a fit at higher ranks lives in
 `backend/optimization/geometry.py`, beside the manifold geometries whose Riesz maps it uses, and with their imports:
-`padded_start(oracle, batch, x_old, tucker_ranks, tt_ranks, sharing=, ...)`. It makes the old frame (the empty frame
+`padded_start(batch, x_old, tucker_ranks, tt_ranks, sharing=, ...)`. It makes the old frame (the empty frame
 when `x_old` is structurally zero, any Tucker or interior TT rank 0; else `t3_orthogonal_representations` or its
 uniform twin), calls the layer's loop with the hint `(batch, old centers[, old masks])` and the projection
 `_padded_misfit_gradient(sharing, oracle)`, and pads the old centers to the aligned frame. The projection pads the old

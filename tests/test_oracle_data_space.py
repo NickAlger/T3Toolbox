@@ -40,10 +40,11 @@ import unittest
 import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
+import t3toolbox.backend.optimization.fitting as bfit
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
 import t3toolbox.backend.sampling.jets as jets
-from t3toolbox.backend.optimization.fitting import LeastSquaresOracle, LeastSquaresBatch
+from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
 from t3toolbox.backend.optimization.uniform_fitting import pack_batch
 from t3toolbox.backend.sampling.packing import pack_vectors
 from t3toolbox.backend.algebra.fv_conversions import t3_orthogonal_representations
@@ -163,7 +164,6 @@ class TestCheckBatch(Base):
             per_element = of_type(kind, patterned(self.rng, full, [[True] * len(s) for s in full], positive=True))
             unstacked = of_type(kind, patterned(self.rng, z_shapes(kind, order, W, ()),
                                                 [[True] * len(s) for s in z_shapes(kind, order, W, ())]))
-            oracle = LeastSquaresOracle()
             with self.subTest(kind=kind, case='good'):
                 LeastSquaresBatch(kind, order, sample, shared_y, full_weight=per_element).check(SHAPE, stack_shape=C)
                 LeastSquaresBatch(kind, order, sample, per_element).check(SHAPE, stack_shape=C)
@@ -266,7 +266,6 @@ class TestTake(Base):
                 m = len(order)
                 sample = sample_of(kind, self.rng, order, self.W)
                 full = z_shapes(kind, order, self.W, ())
-                oracle = LeastSquaresOracle()
                 for wk in self.W_KEEPS:
                     for yk in ((True, True), (False, False)):          # y full, or constant over W
                         rest = lambda s, keepW: [bool(self.rng.integers(2)) for _ in range(m)] + list(keepW) + \
@@ -311,7 +310,6 @@ class TestTake(Base):
         """A full weight that is not of the type of ``z`` (one value per block: its W axes are missing) raises at the
         draw, instead of being read with its jet axes in W's place."""
         sample = sample_of('apply', self.rng, (1,), self.W)
-        oracle = LeastSquaresOracle()
         for label, w in (('blocks', np.ones(2)), ('a W of another size', np.ones((2, 4, 3)))):
             with self.subTest(case=label):
                 with self.assertRaisesRegex(ValueError, 'not of the type of z'):
@@ -407,7 +405,6 @@ class TestPacking(Base):
         weights = {label: (None, written_out(w, full)) for label, w in weights.items()}
         weights['both weights'] = (block_of('probe', self.rng, order), weights['mixed edges'][1])
         want = ('f', 'f_resolution', 'r_block_norm_sq', 'g')
-        oracle = LeastSquaresOracle()
         for label, (block, w) in weights.items():
             batch = LeastSquaresBatch('probe', order, sample, y, block_weight=block, full_weight=w)
             pb = pack_batch(batch, NPACK)
@@ -420,8 +417,8 @@ class TestPacking(Base):
                 garbage[name] = a
             pb = dc.replace(pb, **garbage)
             with self.subTest(weight=label):
-                rag, _ = oracle.query(self.x.data, batch, want)
-                uni, _ = oracle.query(xu.data, pb, want)
+                rag, _ = bfit.fit_variables(self.x.data, batch, want)
+                uni, _ = bfit.fit_variables(xu.data, pb, want)
                 for name, a, c in zip(want[:3], uni[:3], rag[:3]):
                     self.assertLess(relerr(a, c), 1e-12, name)
                 gB, gG = uni[3]
@@ -450,7 +447,6 @@ class TestFResolution(Base):
                     xu = ut3.UniformTuckerTensorTrain.from_t3(x, N=NPACK, n=4, r=4)
                     sample = sample_of(kind, self.rng, order, W)
                     full = z_shapes(kind, order, W, C)
-                    oracle = LeastSquaresOracle()
                     stacks_y = range(m + len(W), m + len(W) + len(C))          # y's C axes
                     stacks_w = range(m, m + len(W) + len(C))                   # the full weight's W and C axes
                     for trial in range(5):
@@ -475,7 +471,7 @@ class TestFResolution(Base):
                                  ('uniform point', (xu.data, None), pack_batch(batch, NPACK))]
                         for label, (frame, centers), b in calls:
                             with self.subTest(kind=kind, order=order, C=C, trial=trial, call=label):
-                                (f, fres), _ = oracle.query(frame, b, ('f', 'f_resolution'), centers=centers)
+                                (f, fres), _ = bfit.fit_variables(frame, b, ('f', 'f_resolution'), centers=centers)
                                 self.assertEqual(np.shape(fres), C)
                                 f = np.asarray(f)
                                 ref = eps * (np.sqrt(expected_yMy) * np.sqrt(2 * f) + np.abs(f))
@@ -488,12 +484,11 @@ class TestFResolution(Base):
         ``ValueError``."""
         sample = sample_of('apply', self.rng, (), (4,))
         batch = LeastSquaresBatch('apply', (), sample, self.data('apply', self.target, sample, ()))
-        oracle = LeastSquaresOracle()
-        (f,), held = oracle.query(self.x.data, batch, ('f',))
-        (f_held,), _ = oracle.query(self.x.data, dc.replace(batch, y=None), ('f',), held=held)
+        (f,), held = bfit.fit_variables(self.x.data, batch, ('f',))
+        (f_held,), _ = bfit.fit_variables(self.x.data, dc.replace(batch, y=None), ('f',), held=held)
         self.assertEqual(float(f_held), float(f))
         with self.assertRaisesRegex(ValueError, "'y_norm_sq' needs the argument y"):
-            oracle.query(self.x.data, dc.replace(batch, y=None), ('f', 'f_resolution'), held=held)
+            bfit.fit_variables(self.x.data, dc.replace(batch, y=None), ('f', 'f_resolution'), held=held)
 
 
 class TestTheDataSums(Base):
@@ -536,16 +531,15 @@ class TestTheDataSums(Base):
             ('uniform', 'a ragged y on a uniform frame', xu.data, dc.replace(packed, y=wide),
              r'on a uniform frame y of the probe kind is one packed array'),         # O1: a TypeError
         )
-        oracle = LeastSquaresOracle()
-        self.assertEqual(len(oracle.query(x.data, good, ('y_block_norm_sq',))[0][0]), 3)       # the good batch passes
-        oracle.query(xu.data, packed, ('y_block_norm_sq',))
+        self.assertEqual(len(bfit.fit_variables(x.data, good, ('y_block_norm_sq',))[0][0]), 3)       # the good batch passes
+        bfit.fit_variables(xu.data, packed, ('y_block_norm_sq',))
         for layout, label, frame, batch, words in cases:
             for want in (('y_block_norm_sq',), ('f',)):
                 with self.subTest(layout=layout, case=label, want=want):
                     wrong_container = label in ('a padded y on a ragged frame', 'a ragged y on a uniform frame')
                     with self.assertRaisesRegex(TypeError if wrong_container else ValueError,
                                                 words if want == ('y_block_norm_sq',) else ''):
-                        oracle.query(frame, batch, want)
+                        bfit.fit_variables(frame, batch, want)
 
 
 class TestAZeroWeightDeletesASample(Base):
@@ -594,9 +588,8 @@ class TestAZeroWeightDeletesASample(Base):
         batch with full weight 1 there."""
         with_zero = LeastSquaresBatch(kind, order, sample, y, block_weight=block, full_weight=full)
         deleted = LeastSquaresBatch(kind, order, sample_cut, y_cut, block_weight=block, full_weight=w_cut)
-        oracle = LeastSquaresOracle()
         # the residual at j is not zero (the deletion is visible)
-        (r,), _ = oracle.query(frame.data, with_zero, ('r',), centers=self.centers)
+        (r,), _ = bfit.fit_variables(frame.data, with_zero, ('r',), centers=self.centers)
         r_j = [np.take(a, j, axis=m) for a in r] if kind == 'probe' else np.take(r, j, axis=m)
         self.assertGreater(min(float(np.max(np.abs(a))) for a in leaves(r_j)), 1e-3)
         calls = [('ragged', frame.data, self.centers, v, with_zero, deleted),
@@ -604,8 +597,8 @@ class TestAZeroWeightDeletesASample(Base):
                   pack_batch(deleted, NPACK))]
         for label, fr, centers, dirs, a_batch, b_batch in calls:
             with self.subTest(kind=kind, order=order, layout=label, blocks=block is not None):
-                got, _ = oracle.query(fr, a_batch, want, coordinates=dirs, centers=centers)
-                ref, _ = oracle.query(fr, b_batch, want, coordinates=dirs, centers=centers)
+                got, _ = bfit.fit_variables(fr, a_batch, want, coordinates=dirs, centers=centers)
+                ref, _ = bfit.fit_variables(fr, b_batch, want, coordinates=dirs, centers=centers)
                 for name, p, q in zip(want, got, ref):
                     self.assertLess(relerr(p, q), 1e-13, name)
                 w_one = [a.copy() for a in w]
@@ -614,7 +607,7 @@ class TestAZeroWeightDeletesASample(Base):
                 one = LeastSquaresBatch(kind, order, sample, y, block_weight=block,
                                         full_weight=of_type(kind, w_one))
                 one = one if label == 'ragged' else pack_batch(one, NPACK)
-                (f_one,), _ = oracle.query(fr, one, ('f',), centers=centers)
+                (f_one,), _ = bfit.fit_variables(fr, one, ('f',), centers=centers)
                 b_r_j = dense_oracle.weighted_two(kind, r_j, r_j, block, None)    # the block row placed by loops
                 term_j = 0.5 * sum(float(np.sum(a ** 2)) for a in leaves(b_r_j))  # full weight 1 at j
                 self.assertGreater(term_j, 1e-6 * float(got[0]))
@@ -645,8 +638,7 @@ class TestStackedDataAreSeparateFits(Base):
                 full = z_shapes(kind, order, W, C)
                 weight = of_type(kind, patterned(self.rng, full, [[True] * len(s) for s in full], positive=True))
                 for block in (None, block_of(kind, self.rng, order)):
-                    oracle = LeastSquaresOracle()
-                    stacked, _ = oracle.query(frame, LeastSquaresBatch(kind, order, sample, y, block_weight=block,
+                    stacked, _ = bfit.fit_variables(frame, LeastSquaresBatch(kind, order, sample, y, block_weight=block,
                                                                        full_weight=weight), want, coordinates=v,
                                               centers=centers)
                     f_elements = []
@@ -654,7 +646,7 @@ class TestStackedDataAreSeparateFits(Base):
                         with self.subTest(kind=kind, order=order, element=c, blocks=block is not None):
                             b_c = LeastSquaresBatch(kind, order, sample, element(kind, y, axis, c), block_weight=block,
                                                     full_weight=element(kind, weight, axis, c))
-                            single, _ = oracle.query(tree_at(frame, c), b_c, want, coordinates=tree_at(v, c),
+                            single, _ = bfit.fit_variables(tree_at(frame, c), b_c, want, coordinates=tree_at(v, c),
                                                      centers=tree_at(centers, c))
                             f_elements.append(float(single[0]))
                             self.assertLess(abs(float(stacked[0][c]) - float(single[0])), 1e-13 * float(single[0]))
@@ -665,13 +657,13 @@ class TestStackedDataAreSeparateFits(Base):
                             other = LeastSquaresBatch(kind, order, sample, element(kind, y, axis, 1 - c),
                                                       block_weight=block,
                                                       full_weight=element(kind, weight, axis, 1 - c))
-                            (f_other,), _ = oracle.query(tree_at(frame, c), other, ('f',), centers=tree_at(centers, c))
+                            (f_other,), _ = bfit.fit_variables(tree_at(frame, c), other, ('f',), centers=tree_at(centers, c))
                             self.assertGreater(abs(float(f_other) - float(single[0])), 1e-3 * float(single[0]))
                     with self.subTest(kind=kind, order=order, layout='uniform', blocks=block is not None):
                         batch = LeastSquaresBatch(kind, order, sample, y, block_weight=block, full_weight=weight)
-                        (f_u, g_u, fres_u), _ = oracle.query(xu.data, pack_batch(batch, NPACK),
+                        (f_u, g_u, fres_u), _ = bfit.fit_variables(xu.data, pack_batch(batch, NPACK),
                                                              ('f', 'g', 'f_resolution'))
-                        (f_r, g_r, fres_r), _ = oracle.query(x.data, batch, ('f', 'g', 'f_resolution'))
+                        (f_r, g_r, fres_r), _ = bfit.fit_variables(x.data, batch, ('f', 'g', 'f_resolution'))
                         self.assertLess(relerr(f_u, f_r), 1e-12)
                         self.assertLess(relerr(fres_u, fres_r), 1e-12)
                         for i, (B, G) in enumerate(zip(*g_r)):
@@ -710,7 +702,6 @@ class TestUnbiasedOverEverySubset(Base):
                       'y constant over W': of_type(kind, written_out(patterned(
                           self.rng, full, [[True] * m + [False] * n_w + [True] * (kind == 'probe') for _ in full]),
                           full))}
-                oracle = LeastSquaresOracle()
                 X = self.x.to_dense()
                 block = block_of(kind, self.rng, order)
                 misfit = lambda X, y, b: 0.5 * dense_oracle.sumsq(dense_oracle.weighted_residual_two(
@@ -718,7 +709,7 @@ class TestUnbiasedOverEverySubset(Base):
                 for (label, y), b in itertools.product(ys.items(), (None, block)):
                     with self.subTest(kind=kind, order=order, y=label, blocks=b is not None):
                         batch = LeastSquaresBatch(kind, order, sample, y, block_weight=b, full_weight=w)
-                        (f, g), _ = oracle.query(self.x.data, batch, ('f', 'g'))
+                        (f, g), _ = bfit.fit_variables(self.x.data, batch, ('f', 'g'))
                         f_dense = misfit(X, y, b)
                         self.assertLess(abs(float(f) - f_dense), 1e-12 * f_dense)
                         # <g, p> along one Tucker core: (f(1) - f(-1)) / 2, the misfit quadratic in t
@@ -732,7 +723,7 @@ class TestUnbiasedOverEverySubset(Base):
                                         1e-10 * max(f_dense, 1.0))
                         fs, gs, gamma = [], [], math.prod(W) / 2            # the draw's scale, n / b
                         for subset in itertools.combinations(range(math.prod(W)), 2):
-                            (fb, gb), _ = oracle.query(self.x.data, batch.take(np.array(subset)), ('f', 'g'))
+                            (fb, gb), _ = bfit.fit_variables(self.x.data, batch.take(np.array(subset)), ('f', 'g'))
                             fs.append(gamma * float(fb))
                             gs.append([gamma * a for a in leaves(gb)])
                         self.assertEqual(len(fs), 15)

@@ -41,6 +41,7 @@ import unittest
 
 import numpy as np
 
+import t3toolbox.backend.optimization.fitting as bfit
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
@@ -60,7 +61,7 @@ import t3toolbox.backend.sampling.probing as probing
 import t3toolbox.backend.sampling.sampling_variables as sv
 import t3toolbox.backend.base.corewise as cw
 import t3toolbox.backend.optimization.uniform_fitting as uf
-from t3toolbox.backend.optimization.fitting import LeastSquaresOracle, LeastSquaresBatch
+from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _padded_frame_oracles as oracles
@@ -475,7 +476,6 @@ class TestSeamNumerics(unittest.TestCase):
         """(h): a rank-0 and a partially-zero-rank old point (Tucker (0,2,2), TT (1,0,2,1)): the empty frame's
         start."""
         shape, target = (4, 5, 6), ((2, 2, 2), (1, 2, 2, 1))
-        oracle = LeastSquaresOracle()
         ww = [np.random.RandomState(2).randn(7, n) for n in shape]
         batch = LeastSquaresBatch('probe', (), ww, [np.zeros((7, n)) for n in shape])
         want = padded_frames.fv_padded_frame(padded_frames.fv_empty_frame(shape), *target)
@@ -485,11 +485,11 @@ class TestSeamNumerics(unittest.TestCase):
         for name, ranks_ in {'rank 0': ((0, 0, 0), (1, 0, 0, 1)), 'partially zero': ((0, 2, 2), (1, 0, 2, 1))}.items():
             with self.subTest(old=name):
                 x_old = t3.TuckerTensorTrain.zeros(shape, *ranks_)
-                (got, _), _, _ = bgeo.padded_start(oracle, batch, x_old.data, *target, max_passes=0)
+                (got, _), _, _ = bfit.padded_start(batch, x_old.data, *target, max_passes=0)
                 for a, b in zip(got, want):
                     self.assertTrue(all(np.array_equal(x_, y_) for x_, y_ in zip(a, b)))
                 ux_old = ut3.UniformTuckerTensorTrain.from_t3(x_old, N=6)
-                (ugot, _), _, _ = bgeo.padded_start(oracle, ubatch, ux_old.data, *target, max_passes=0)
+                (ugot, _), _, _ = bfit.padded_start(ubatch, ux_old.data, *target, max_passes=0)
                 for a, b in zip(ugot[:4], uwant[:4]):
                     self.assertLessEqual(float(np.max(np.abs(a - b), initial=0.0)), 1e-14)
 

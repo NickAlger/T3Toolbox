@@ -43,7 +43,7 @@ Five groups of functions:
   :py:func:`derivative_block_weight_to_taylor`, and :py:func:`prepare_probe_derivative_data` /
   :py:func:`prepare_apply_derivative_data`, which do the data, the validation data and the block weight in one
   call. The mixed derivative ``d^k / ds^k`` of ``s^k`` is ``k_1! ... k_m!``, the factor of slot ``k``. No fitting
-  function, oracle or sampling method has a keyword for derivative data.
+  function or sampling method has a keyword for derivative data.
 - **The input jets.** A sampling function with a jet shape takes input jets, the Taylor coefficients of its input
   vectors as polynomials in the jet variables. :py:func:`affine_jet` makes the input jet of a point moved along
   directions, ``w + s_1 p_1 + ... + s_m p_m`` (the line ``w + s p`` with one), and :py:func:`index_to_one_hot` the
@@ -917,7 +917,7 @@ def _metric(                                                # the data metric's 
     when both are given; then ``* r_X``. ``None`` is ones for either weight. It checks nothing: its callers check (the engine on entry; the metrics
     and the dual-jet converters of this module, the converters' divisor being ``_metric`` of ones, the diagonal of
     ``M``). Values in a packed ``r_X``'s padding come back multiplied by the
-    weights; masking them is the caller's (the engine's and the oracle's).'''
+    weights; masking them is the caller's (the engine's).'''
     dtype = _lowest_precision_dtype(xnp, r_X, block_X, full_X)
     if dtype is None:
         dtype = np.dtype(xnp.result_type(float))

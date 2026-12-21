@@ -36,7 +36,7 @@ import t3toolbox.fitting as fitting
 import t3toolbox.backend.base.corewise as cw
 import t3toolbox.safety as safety
 from t3toolbox.backend.base.common import jax_available
-from t3toolbox.fitting import LeastSquaresOracle, LeastSquaresBatch
+from t3toolbox.fitting import LeastSquaresBatch
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
 _sys.path.insert(0, _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), 'oracle_sweeps'))
@@ -174,27 +174,27 @@ def _backend_geometry(geometry, x):
     return geom if sharing is None else geom.with_sharing(sharing, x.shape)
 
 
-def _backend_model(geometry, oracle, batch, x, **kw):
+def _backend_model(geometry, batch, x, **kw):
     '''The backend twin of ``fitting.local_model(geometry, oracle, batch, x, **kw)``, built here from the backend pieces
     (the batch packed for a uniform ``x`` when its sample is ragged; an entries index given as one array is packed
     already).'''
     if isinstance(x, ut3.UniformTuckerTensorTrain) and isinstance(batch.sample, (tuple, list)):
         batch = ufit.pack_batch(batch, x.N)
-    return bfit.local_model(_backend_geometry(geometry, x), oracle, batch, (x.data[0], x.data[1]), **kw)
+    return bfit.local_model(_backend_geometry(geometry, x), batch, (x.data[0], x.data[1]), **kw)
 
 
 def _model(geometry, x, kind, sample, data, order=None, weight=None, **kw):
     '''The frontend model of a fit stated in the 2026.5.0 vocabulary (``F.old_vocabulary``: derivative data along lines,
     a derivative-convention weight).'''
-    oracle, batch = F.old_vocabulary(kind, sample, data, tuple(x.shape), order, weight)
-    return fitting.local_model(geometry, oracle, F.frontend_batch(batch, x), x, **kw)
+    batch = F.old_vocabulary(kind, sample, data, tuple(x.shape), order, weight)
+    return fitting.local_model(geometry, F.frontend_batch(batch, x), x, **kw)
 
 
 def _pair(geometry, x, kind, sample, data, order=None, weight=None, **kw):
     '''(the frontend model, its backend twin) on the same oracle and batch.'''
-    oracle, batch = F.old_vocabulary(kind, sample, data, tuple(x.shape), order, weight)
-    return (fitting.local_model(geometry, oracle, F.frontend_batch(batch, x), x, **kw),
-            _backend_model(geometry, oracle, batch, x, **kw))
+    batch = F.old_vocabulary(kind, sample, data, tuple(x.shape), order, weight)
+    return (fitting.local_model(geometry, F.frontend_batch(batch, x), x, **kw),
+            _backend_model(geometry, batch, x, **kw))
 
 
 def apply_dense(T, ww, n_c):
@@ -276,10 +276,10 @@ def _setup(kind, geom_name, C):
         samp_dot = lambda a, b: np.sum(a * b, axis=tuple(range(n_w)))
         samp_add = lambda a, b: a + b
         rand_like = lambda v: np.random.randn(*v.shape)
-    oracle, batch = LeastSquaresOracle(), LeastSquaresBatch(kind, (), sample, y)
-    model = fitting.local_model(geometry, oracle, batch, x)
-    return dict(x=x, geometry=geometry, geom_name=geom_name, model=model, frame=_at(model), oracle=oracle,
-                batch=batch, kind=kind, sample=sample, y=y, r=r, c=0.5 * samp_dot(r, r), n_c=n_c, n_w=n_w,
+    batch = LeastSquaresBatch(kind, (), sample, y)
+    model = fitting.local_model(geometry, batch, x)
+    return dict(x=x, geometry=geometry, geom_name=geom_name, model=model, frame=_at(model), batch=batch, kind=kind,
+                sample=sample, y=y, r=r, c=0.5 * samp_dot(r, r), n_c=n_c, n_w=n_w,
                 dense_fwd=dense_fwd, samp_dot=samp_dot, samp_add=samp_add, rand_like=rand_like)
 
 
@@ -305,8 +305,8 @@ class TestLocalModel(unittest.TestCase):
                         p = _raw_step(s)
                         Pp_dense = _dense(s['geometry'], _project(s['geometry'], p, s['model']), s['model'])
                         res = s['samp_add'](s['r'], s['dense_fwd'](Pp_dense))
-                        oracle = 0.5 * s['samp_dot'](res, res)
-                        self.assertTrue(np.allclose(s['model'].evaluate(p), oracle, rtol=RTOL, atol=ATOL))
+                        expected = 0.5 * s['samp_dot'](res, res)
+                        self.assertTrue(np.allclose(s['model'].evaluate(p), expected, rtol=RTOL, atol=ATOL))
                         self.assertTrue(np.allclose(s['model'].objective_value, s['c'], rtol=RTOL, atol=ATOL))
                         self.assertEqual(np.shape(s['model'].objective_value), C)
 
@@ -333,7 +333,7 @@ class TestLocalModel(unittest.TestCase):
                 with self.subTest(kind=kind, geom=geom_name):
                     s = _setup(kind, geom_name, ())
                     R = bopt.IdentityRegularizer(lam)
-                    model = fitting.local_model(s['geometry'], s['oracle'], s['batch'], s['x'], regularizer=R)
+                    model = fitting.local_model(s['geometry'], s['batch'], s['x'], regularizer=R)
                     p = _raw_step(s)
                     two_form = (model.objective_value + _act(model.gradient, p)
                                 + 0.5 * _act(model.gn_hessian(p), p))
@@ -353,11 +353,11 @@ class TestLocalModel(unittest.TestCase):
         Xu = ut3.UniformTuckerTensorTrain.from_t3(Xr)
         ww = [np.random.randn(20, N) for N in (6, 7, 8)]
         y = [np.random.randn(20, N) for N in (6, 7, 8)]
-        oracle, batch = LeastSquaresOracle(), LeastSquaresBatch('probe', (), ww, y)
+        batch = LeastSquaresBatch('probe', (), ww, y)
         for ug, rg in [(t3m.MANIFOLD, t3m.MANIFOLD), (t3m.COREWISE, t3m.COREWISE)]:
             with self.subTest(geom=type(ug).__name__):
-                um = fitting.local_model(ug, oracle, batch.pack(N=Xu.N), Xu, regularizer=R)
-                rm = fitting.local_model(rg, oracle, batch, Xr, regularizer=R)
+                um = fitting.local_model(ug, batch.pack(N=Xu.N), Xu, regularizer=R)
+                rm = fitting.local_model(rg, batch, Xr, regularizer=R)
                 p = ug.randn(_at(um))
                 two_form = (um.objective_value + _act(um.gradient, p)
                             + 0.5 * _act(um.gn_hessian(p), p))
@@ -625,13 +625,12 @@ class TestResidualWeighting(unittest.TestCase):
         z = dense_probe(x.to_dense(), ww, 0)
         r = [a - b for a, b in zip(z, y)]
         y2 = [z[i] - omega[i] ** 2 * r[i] for i in range(d)]      # residual ω²⊙r, unweighted
-        oracle = LeastSquaresOracle()
         for geom in (t3m.MANIFOLD, t3m.COREWISE):
             with self.subTest(geom=type(geom).__name__):   # name, not the object -- xdist reports must serialize (execnet)
-                w = fitting.local_model(geom, oracle, LeastSquaresBatch('probe', (), ww, y, block_weight=omega), x)
+                w = fitting.local_model(geom, LeastSquaresBatch('probe', (), ww, y, block_weight=omega), x)
                 obj_oracle = 0.5 * sum((omega[i] ** 2) * np.sum(r[i] ** 2) for i in range(d))
                 self.assertTrue(np.allclose(float(w.objective_value), obj_oracle))
-                u = fitting.local_model(geom, oracle, LeastSquaresBatch('probe', (), ww, y2), x)
+                u = fitting.local_model(geom, LeastSquaresBatch('probe', (), ww, y2), x)
                 self.assertTrue(_coordinates_close(w.gradient, u.gradient, 1e-9, 1e-11).all())
                 p = t3m.MANIFOLD.randn(_at(w), entrywise=True) if geom is t3m.MANIFOLD else geom.randn(_at(w))
                 self.assertTrue(np.allclose(float(w.gn_quadratic(p)), float(_act(w.gn_hessian(p), p))))
@@ -650,18 +649,14 @@ class TestPerModeWeightRowCount(unittest.TestCase):
         self.w5 = np.array([1.0, 2.0, 3.0, 4.0, 5.0])
 
     def test_over_long_is_rejected(self):
-        oracle = LeastSquaresOracle()
         with self.assertRaisesRegex(ValueError, 'weight'):
-            fitting.local_model(t3m.MANIFOLD, oracle,
-                                LeastSquaresBatch('probe', (), self.ww, self.y, block_weight=self.w5),
+            fitting.local_model(t3m.MANIFOLD, LeastSquaresBatch('probe', (), self.ww, self.y, block_weight=self.w5),
                                 self.x)
-        fitting.local_model(t3m.MANIFOLD, oracle,
-                            LeastSquaresBatch('probe', (), self.ww, self.y, block_weight=self.w5[:3]), self.x)
+        fitting.local_model(t3m.MANIFOLD, LeastSquaresBatch('probe', (), self.ww, self.y, block_weight=self.w5[:3]), self.x)
 
     def test_short_is_rejected(self):
         with self.assertRaisesRegex(ValueError, 'weight'):
-            fitting.local_model(t3m.MANIFOLD, LeastSquaresOracle(),
-                                LeastSquaresBatch('probe', (), self.ww, self.y, block_weight=self.w5[:2]), self.x)
+            fitting.local_model(t3m.MANIFOLD, LeastSquaresBatch('probe', (), self.ww, self.y, block_weight=self.w5[:2]), self.x)
 
 
 class TestUniformLayerLocalModel(unittest.TestCase):
@@ -745,12 +740,11 @@ class TestUniformLayerLocalModel(unittest.TestCase):
         shape = (5, 6, 7)
         ux = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn(shape, (2, 3, 2), (1, 2, 2, 1)))
         rx = t3.TuckerTensorTrain.randn(shape, (2, 3, 2), (1, 2, 2, 1))
-        oracle = LeastSquaresOracle()
         batch = LeastSquaresBatch('apply', (), [rng.standard_normal((10, N)) for N in shape], rng.standard_normal(10))
-        self.assertIs(fitting.local_model(t3m.COREWISE, oracle, batch.pack(N=ux.N), ux).base_point, ux)
-        self.assertIs(fitting.local_model(t3m.COREWISE, oracle, batch, rx).base_point, rx)
-        self.assertIsInstance(fitting.local_model(t3m.MANIFOLD, oracle, batch.pack(N=ux.N), ux).frame, ubv.UT3Frame)
-        self.assertIsInstance(fitting.local_model(t3m.MANIFOLD, oracle, batch, rx).frame, bvf.T3Frame)
+        self.assertIs(fitting.local_model(t3m.COREWISE, batch.pack(N=ux.N), ux).base_point, ux)
+        self.assertIs(fitting.local_model(t3m.COREWISE, batch, rx).base_point, rx)
+        self.assertIsInstance(fitting.local_model(t3m.MANIFOLD, batch.pack(N=ux.N), ux).frame, ubv.UT3Frame)
+        self.assertIsInstance(fitting.local_model(t3m.MANIFOLD, batch, rx).frame, bvf.T3Frame)
 
     def test_same_frame_guard(self):
         '''A trial tangent at a different frame is rejected (the numerical same-frame guard).'''
@@ -759,7 +753,7 @@ class TestUniformLayerLocalModel(unittest.TestCase):
         x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn(shape, (2, 3, 2), (1, 2, 2, 1)))
         other = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn(shape, (2, 3, 2), (1, 2, 2, 1)))
         batch = LeastSquaresBatch('apply', (), [rng.standard_normal((10, N)) for N in shape], rng.standard_normal(10))
-        m = fitting.local_model(t3m.MANIFOLD, LeastSquaresOracle(), batch.pack(N=x.N), x)
+        m = fitting.local_model(t3m.MANIFOLD, batch.pack(N=x.N), x)
         p_other = t3m.MANIFOLD.randn(t3m.MANIFOLD.base_point(other).frame)
         with self.assertRaises(ValueError):
             m.gn_hessian(p_other)
@@ -787,7 +781,7 @@ class TestTheUniformSameFrameGuard(unittest.TestCase):
         ww = [rng.standard_normal((6, n)) for n in self.SHAPE]
         y = [rng.standard_normal((6, n)) for n in self.SHAPE]
         batch = LeastSquaresBatch('probe', (), ut3.PackedVectors.pack(ww, N=7), ut3.PackedVectors.pack(y, N=7))
-        self.model = fitting.local_model(t3m.MANIFOLD, LeastSquaresOracle(), batch, ux)
+        self.model = fitting.local_model(t3m.MANIFOLD, batch, ux)
         self.frame = self.model.frame
         self.coordinates = t3m.MANIFOLD.randn(self.frame).coordinates
         self.rng = rng
@@ -947,8 +941,8 @@ class TestTheCallersFrameIsCarried(unittest.TestCase):
     def models(self, geometry, x, batch):
         start = geometry.base_point(x)
         F_ = start.frame                                      # a base point is given, of either layer
-        given = fitting.local_model(geometry, LeastSquaresOracle(), batch, x, base_point=start)
-        derived = fitting.local_model(geometry, LeastSquaresOracle(), batch, x, base_point=start)
+        given = fitting.local_model(geometry, batch, x, base_point=start)
+        derived = fitting.local_model(geometry, batch, x, base_point=start)
         derived.__dict__.pop('_frame', None)                  # the same backend model, its frame derived
         derived.__dict__.pop('base_point', None)
         return F_, given, derived
@@ -982,7 +976,7 @@ class TestTheCallersFrameIsCarried(unittest.TestCase):
     def test_no_frame_given_the_frame_is_derived(self):
         for name, geometry, x, batch in self.cases():
             with self.subTest(layer=name):
-                model = fitting.local_model(geometry, LeastSquaresOracle(), batch, x)
+                model = fitting.local_model(geometry, batch, x)
                 self.assertIsInstance(model.frame, ubv.UT3Frame if name == 'uniform' else bvf.T3Frame)
                 self.assertIs(model.gradient.frame, model.frame)
                 self.assertTrue(_frames_bitwise(model.frame, _frame(geometry, x)))
@@ -1012,7 +1006,7 @@ class TestFactoryValidation(unittest.TestCase):
         x = t3.TuckerTensorTrain.randn((4, 5, 6), (2, 2, 2), (1, 2, 2, 1))
         ww = tuple(np.random.randn(7, n) for n in x.shape)
         model = lambda kind, sample, y, order=(): fitting.local_model(
-            t3m.MANIFOLD, LeastSquaresOracle(), LeastSquaresBatch(kind, order, sample, y), x)
+            t3m.MANIFOLD, LeastSquaresBatch(kind, order, sample, y), x)
         y = x.apply(ww)
         model('apply', ww, y)                                                          # the good case
         with self.assertRaises(ValueError):
@@ -1115,7 +1109,7 @@ class TestUniformBackendGeometryFromFrame(unittest.TestCase):
                 geom = t3m.MANIFOLD if sharing is None else t3m.shared(t3m.MANIFOLD, sharing)
                 ww = [rng.standard_normal((6, N)) for N in struct[0]]
                 y = [rng.standard_normal((6,) + (1,) * len(C) + (N,)) for N in struct[0]]   # shared by C: size 1
-                oracle, batch = LeastSquaresOracle(), LeastSquaresBatch('probe', (), ww, y)
+                batch = LeastSquaresBatch('probe', (), ww, y)
                 real = ufc.ut3_orthogonal_representations
                 spy = mock.MagicMock(wraps=real)
 
@@ -1123,7 +1117,7 @@ class TestUniformBackendGeometryFromFrame(unittest.TestCase):
                 def counted(*args, **kwargs):
                     return spy(*args, **kwargs)
                 with mock.patch.object(ufc, 'ut3_orthogonal_representations', counted):
-                    m = fitting.local_model(geom, oracle, batch.pack(N=x.N), x)
+                    m = fitting.local_model(geom, batch.pack(N=x.N), x)
                 self.assertEqual(spy.call_count, 1)                           # the frame's, and no other
                 built = m.backend.geom
                 self.assertIsInstance(built, bgeo.UniformManifoldGeometryOps)
@@ -1133,7 +1127,7 @@ class TestUniformBackendGeometryFromFrame(unittest.TestCase):
                     self.assertFalse(rx.has_minimal_ranks())
                     with self.assertRaises(ValueError):
                         bgeo.UniformManifoldGeometryOps.from_point(x.data, sharing)
-                    rm = fitting.local_model(t3m.MANIFOLD, oracle, batch, rx)
+                    rm = fitting.local_model(t3m.MANIFOLD, batch, rx)
                     p = t3m.MANIFOLD.randn(m.frame)
                     self.assertTrue(np.allclose(float(m.objective_value), float(rm.objective_value), rtol=1e-10))
                     gnorm = lambda g: float(t3m.MANIFOLD.norm(t3m.MANIFOLD.riesz(g)))   # the gradient's norm
@@ -1321,12 +1315,11 @@ class TestExactLocalModel(unittest.TestCase):
             for geom in (t3m.MANIFOLD, t3m.COREWISE):
                 with self.subTest(regularizer=reg is not None, geometry=type(geom).__name__):
                     gn = _model(geom, x, 'probe_derivatives', sample, data, 2, [1.0, 0.5, 0.25], regularizer=reg)
-                    with mock.patch.object(LeastSquaresOracle, 'query', autospec=True,
-                                           side_effect=LeastSquaresOracle.query) as spy:
+                    with mock.patch.object(bfit, 'fit_variables', wraps=bfit.fit_variables) as spy:
                         ex = _model(geom, x, 'probe_derivatives', sample, data, 2, [1.0, 0.5, 0.25],
                                     regularizer=reg, hessian='exact')
                         self.assertEqual(spy.call_count, 1)                    # the one build query
-                        self.assertIn('g', spy.call_args.args[3])               # it wants g
+                        self.assertIn('g', spy.call_args.args[2])               # it wants g
                         g_ex = ex.gradient
                         self.assertEqual(spy.call_count, 1)                    # read, not recomputed
                     self.assertTrue(_bitwise(_raw(g_ex), _raw(gn.gradient)))

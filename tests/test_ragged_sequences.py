@@ -19,6 +19,7 @@ import unittest
 import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
+import t3toolbox.backend.optimization.fitting as bfit
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
 import t3toolbox.uniform_tangent_vectors as ufv
@@ -36,7 +37,7 @@ import t3toolbox.backend.sampling.ut3_sampling as ut3_sampling
 import t3toolbox.backend.sampling.utv_sampling as utv_sampling
 import t3toolbox.backend.algebra.ufv_conversions as ufv_conversions
 import t3toolbox.backend.algebra.ut3_conversions as ut3_conversions
-from t3toolbox.backend.optimization.fitting import LeastSquaresBatch, LeastSquaresOracle
+from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
 from t3toolbox.backend.optimization.uniform_fitting import pack_batch
 from t3toolbox.backend.base.common import jax_available
 import _corewise as _cwd
@@ -524,14 +525,14 @@ class TestTheBatchReadsAnIndexInItsForm(unittest.TestCase):
             for want in (('y_block_norm_sq',), ('f',)):
                 with self.subTest(kind=kind, case=label, want=want[0]):
                     with self.assertRaises(exc) as caught:
-                        LeastSquaresOracle().query(fr.data, batch, want, centers=var)
+                        bfit.fit_variables(fr.data, batch, want, centers=var)
                     self.assertTrue(_names(str(caught.exception), 'sample'), str(caught.exception))
                     messages.append(str(caught.exception))
             with self.subTest(kind=kind, case=label, want='both'):
                 self.assertEqual(len(messages), 2)
                 self.assertEqual(messages[0], messages[1])
         batch = LeastSquaresBatch('entries', (), idx, np.arange(7.0))
-        (sums,), _ = LeastSquaresOracle().query(fr.data, batch, ('y_block_norm_sq',))
+        (sums,), _ = bfit.fit_variables(fr.data, batch, ('y_block_norm_sq',))
         self.assertTrue(np.isclose(float(sums), float(np.sum(np.arange(7.0) ** 2))))
 
     @unittest.skipUnless(jax_available, 'jax is not installed')
@@ -579,11 +580,10 @@ class TestTheUniformLayer(unittest.TestCase):
             batch = LeastSquaresBatch('entries', (), index, np.zeros(7))
             with self.subTest(dtype=label, path='the oracle, a packed batch'):
                 with self.assertRaisesRegex(ValueError, r'\bsample\b'):
-                    LeastSquaresOracle().query(frame, batch, ('f',), centers=(Vc_sc, Hc_sc))
+                    bfit.fit_variables(frame, batch, ('f',), centers=(Vc_sc, Hc_sc))
             with self.subTest(dtype=label, path='newton_cg, a packed batch (checked where it enters)'):
                 with self.assertRaisesRegex(ValueError, r'\bindex\b'):
-                    topt.newton_cg(t3m.MANIFOLD, LeastSquaresOracle(),
-                                   fitting.LeastSquaresBatch('entries', (), index, np.zeros(7)), self.ux, max_newton=1)
+                    topt.newton_cg(t3m.MANIFOLD, fitting.LeastSquaresBatch('entries', (), index, np.zeros(7)), self.ux, max_newton=1)
             if jax_available:
                 with self.subTest(dtype=label, path='ut3_entries under jit'):
                     with self.assertRaisesRegex(ValueError, r'\bindex\b'):
@@ -623,7 +623,7 @@ class TestAnEntriesFitInEveryFormOfIndex(unittest.TestCase):
             geometry = t3m.MANIFOLD
             def fit(s, y):
                 batch = fitting.LeastSquaresBatch('entries', (), s, y)
-                return topt.newton_cg(geometry, LeastSquaresOracle(), batch.pack() if uniform else batch,
+                return topt.newton_cg(geometry, batch.pack() if uniform else batch,
                                       self._x0(uniform), max_newton=4)
             with warnings_ignored():
                 want = fit(tuple(index), data)
@@ -1037,7 +1037,7 @@ class TestTheUniformBackend(unittest.TestCase):
                 (False, 2): lambda: probing.t3_probe(frame, ww)}[uniform, len(frame)]
         return (('the engine', lambda: sv.sampling_variables('probe', frame, ww, ('z',))),
                 ('the twin', twin),
-                ('the oracle', lambda: LeastSquaresOracle().query(frame, batch, ('f',), centers=centers)),
+                ('the oracle', lambda: bfit.fit_variables(frame, batch, ('f',), centers=centers)),
                 ('frame_stack_shape', lambda: sv.frame_stack_shape(frame)))
 
     def test_F1_to_F4_a_store_in_the_other_layout_s_form(self):
@@ -1208,21 +1208,20 @@ class TestTheUniformBackend(unittest.TestCase):
         self.assertEqual(packed.y.shape, (3,) + self.W + (7,))
 
     def test_O1_O2_W1_the_oracle_and_the_batch(self):
-        oracle = LeastSquaresOracle()
         packed = pack_batch(LeastSquaresBatch('probe', (), list(self.ww), list(self.y)), 7)
         ragged = LeastSquaresBatch('probe', (), list(self.ww), list(self.y))
-        want = oracle.query(self.x.data, ragged, ('y_block_norm_sq',))[0][0]
+        want = bfit.fit_variables(self.x.data, ragged, ('y_block_norm_sq',))[0][0]
         for member, named in (('y', 'y'), ('full_weight', 'full weight')):
             value = list(self.y) if member == 'y' else [np.ones(self.W + (n,)) for n in self.SHAPE]
             batch = dc.replace(packed, **{member: value})
             with self.subTest(member=member):
-                self.refused(TypeError, named, lambda: oracle.query(self.u.data, batch, ('y_block_norm_sq',)))
-        got = oracle.query(self.u.data, pack_batch(ragged, 7), ('y_block_norm_sq',))[0][0]           # the fix, run
+                self.refused(TypeError, named, lambda: bfit.fit_variables(self.u.data, batch, ('y_block_norm_sq',)))
+        got = bfit.fit_variables(self.u.data, pack_batch(ragged, 7), ('y_block_norm_sq',))[0][0]           # the fix, run
         self.assertLess(_rel(got, want), 1e-12)
         self.refused(TypeError, 'sample',
-                     lambda: oracle.query(self.u.data, dc.replace(packed, sample=list(self.ww)), ('y_block_norm_sq',)))
+                     lambda: bfit.fit_variables(self.u.data, dc.replace(packed, sample=list(self.ww)), ('y_block_norm_sq',)))
         entries_batch = LeastSquaresBatch('entries', (), self.index, np.zeros(6))
-        self.refused(TypeError, 'sample', lambda: oracle.query(self.u.data, entries_batch, ('y_block_norm_sq',)))
+        self.refused(TypeError, 'sample', lambda: bfit.fit_variables(self.u.data, entries_batch, ('y_block_norm_sq',)))
         pv = LeastSquaresBatch('probe', (), ut3.PackedVectors.pack(self.ww, N=7), None)
         self.refused(TypeError, 'sample', lambda: pv.n_measurements)
 
@@ -1284,7 +1283,6 @@ class TestASampleMemberThatIsNotAnArray(unittest.TestCase):
     def calls(self):
         '''(label, the call on a sample): the engine for both kinds, the ragged sampling functions, the oracle on f and
         on its own sums alone.'''
-        oracle = LeastSquaresOracle()
         batch = lambda s: LeastSquaresBatch('probe', (), tuple(s), tuple(self.y))
         return (
             ('the engine, probe', lambda s: sv.sampling_variables('probe', self.x.data, s, ('z',))[0]),
@@ -1292,8 +1290,8 @@ class TestASampleMemberThatIsNotAnArray(unittest.TestCase):
             ('t3_probe', lambda s: probing.t3_probe(self.x.data, s)),
             ('t3_apply', lambda s: apply.t3_apply(self.x.data, s)),
             ('tv_probe', lambda s: probing.tv_probe(self.frame.data, self.coordinates, s)),
-            ('the oracle, f', lambda s: oracle.query(self.x.data, batch(s), ('f',))[0]),
-            ('the oracle, its own sums alone', lambda s: oracle.query(self.x.data, batch(s), ('y_block_norm_sq',))[0]),
+            ('the oracle, f', lambda s: bfit.fit_variables(self.x.data, batch(s), ('f',))[0]),
+            ('the oracle, its own sums alone', lambda s: bfit.fit_variables(self.x.data, batch(s), ('y_block_norm_sq',))[0]),
         )
 
     def test_each_reader_refuses_it_and_the_fix_runs(self):
@@ -1326,14 +1324,14 @@ class TestASampleMemberThatIsNotAnArray(unittest.TestCase):
         for want in (('f',), ('y_block_norm_sq',)):
             with self.subTest(order=(1,), want=want):
                 with self.assertRaises(ValueError) as caught:
-                    LeastSquaresOracle().query(self.x.data, batch, want)
+                    bfit.fit_variables(self.x.data, batch, want)
                 self.assertTrue(_names(str(caught.exception), 'sample[1]'), str(caught.exception))
 
     def test_members_of_one_axis_at_W_empty_still_run(self):
         '''W = (): each member one axis, its mode edge (not a number): every query runs, as before.'''
         ww = [self.rng.standard_normal((n,)) for n in self.SHAPE]
         y = tuple(self.rng.standard_normal((n,)) for n in self.SHAPE)
-        (sums, f), _ = LeastSquaresOracle().query(self.x.data, LeastSquaresBatch('probe', (), tuple(ww), y),
+        (sums, f), _ = bfit.fit_variables(self.x.data, LeastSquaresBatch('probe', (), tuple(ww), y),
                                                   ('y_block_norm_sq', 'f'))
         self.assertEqual((np.shape(sums), np.shape(f)), ((3,), ()))
         self.assertEqual([np.shape(z) for z in probing.t3_probe(self.x.data, ww)], [(n,) for n in self.SHAPE])

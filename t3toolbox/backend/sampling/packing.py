@@ -909,8 +909,7 @@ def _check_against_z(
         describe:  str,                                                 # what z's shape is made of, '(F = ..., ...)'
 ) -> None:
     '''The rule of a data-space object, ``y`` or the full weight, against ``z``'s shape: its one statement for the
-    checkers of this module (``check_*_data``, ``check_*_full_weight``), for the batch's ``check``, which calls them,
-    and for the oracle's own sums of the data, which read ``y`` and the full weight without the engine.
+    checkers of this module (``check_*_data``, ``check_*_full_weight``) and for the batch's ``check``, which calls them.
 
     **Each array has exactly the shape of** ``z`` **there, its rank included, but that an axis of a stack named in**
     ``size_one`` **may be 1.** The stacks, ``W`` (the samples) and ``C`` (the base points), are collections of
@@ -923,7 +922,7 @@ def _check_against_z(
     ``expected`` says how ``value`` is read: one shape, ``value`` one array read whole (apply; entries; a probe object
     packed for a uniform frame, against ``(d,) + F + W + C + (N,)``); ``d`` shapes, a probe object read mode by mode, a
     tuple or a list of exactly ``d`` arrays, each mode against its own edge. The caller reads the shapes: off a ragged
-    sample (this module's checkers) or off the frame (the oracle). A wrong container is a ``TypeError`` (one array where
+    sample (this module's checkers) or off the frame (the engine). A wrong container is a ``TypeError`` (one array where
     the ``d`` arrays are read mode by mode, naming :py:func:`unpack_vectors`; a tuple or a list where one array is read
     whole), anything else a ``ValueError`` naming the mode and the shapes. The engine calls it too, on both layouts
     (:py:func:`~t3toolbox.backend.sampling.sampling_variables.sampling_variables`).'''

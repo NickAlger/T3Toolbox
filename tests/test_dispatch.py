@@ -62,8 +62,8 @@ def _fmodel(geometry, x, kind, sample, data, order=None, weight=None, **kw):
     '''The frontend local model of a fit stated in the 2026.5.0 vocabulary (``F.old_vocabulary``): plain kinds at the
     jet shape (), derivative data along lines through ``prepare_probe_derivative_data`` /
     ``prepare_apply_derivative_data``.'''
-    oracle, batch = F.old_vocabulary(kind, sample, data, tuple(x.shape), order, weight)
-    return fitting.local_model(geometry, oracle, F.frontend_batch(batch, x), x, **kw)
+    batch = F.old_vocabulary(kind, sample, data, tuple(x.shape), order, weight)
+    return fitting.local_model(geometry, F.frontend_batch(batch, x), x, **kw)
 
 try:
     import jax
@@ -84,7 +84,6 @@ def _release_jax_programs():
 STRUCT = ((4, 5, 6), (2, 2, 2), (1, 2, 2, 1))  # small -> fast compiles
 tol = 1e-9
 norm = np.linalg.norm
-
 
 
 @unittest.skipUnless(HAS_JAX, "jax not available")
@@ -1120,9 +1119,8 @@ class TestDispatch(unittest.TestCase):
         import t3toolbox.backend.sampling.jets as jets
         import t3toolbox.backend.sampling.sampling_variables as sv
         import t3toolbox.uniform_tangent_vectors as ubv
-        from t3toolbox.backend.optimization.fitting import LeastSquaresOracle, LeastSquaresBatch
+        from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
         from t3toolbox.backend.optimization.uniform_fitting import pack_batch
-        oracle = LeastSquaresOracle()
         jet = [jnp.asarray(w) for w in jets.affine_jet(list(self.ww), list(self.zz))]
         y = [jnp.asarray(a) for a in self.x_other.probe(jet, (1,))]
         batch = LeastSquaresBatch('probe', (1,), jet, y, block_weight=jnp.ones((3, 2)))
@@ -1134,24 +1132,24 @@ class TestDispatch(unittest.TestCase):
             with self.subTest(layout=name):
                 cores, statics = frame[:4], frame[4:]
                 cen = v                                         # the centers: self.var, as the coordinates
-                f_and_held = jax.jit(lambda c, cc, bb: oracle.query(tuple(c) + statics, bb, ('f',), centers=cc))
+                f_and_held = jax.jit(lambda c, cc, bb: bfit.fit_variables(tuple(c) + statics, bb, ('f',), centers=cc))
                 (f,), held = f_and_held(cores, cen, b)
                 self._leaves_all_jax((f, held))
                 self.assertTrue(set(held.keys()) <= {'xi', 'mu', 'nu', 'eta', 'r'} and 'r' in held)
-                g_from_held = jax.jit(lambda c, cc, bb, h, vv: oracle.query(tuple(c) + statics, bb, ('g', 'JtJp'),
+                g_from_held = jax.jit(lambda c, cc, bb, h, vv: bfit.fit_variables(tuple(c) + statics, bb, ('g', 'JtJp'),
                                                                             coordinates=vv, held=h, centers=cc))
                 (g, JtJp), held2 = g_from_held(cores, cen, b, held, v)
                 self._leaves_all_jax((g, JtJp, held2))
-                (g_eager, _), _ = oracle.query(frame, b, ('g', 'JtJp'), coordinates=v, centers=cen)
+                (g_eager, _), _ = bfit.fit_variables(frame, b, ('g', 'JtJp'), coordinates=v, centers=cen)
                 for p, q in zip(jax.tree_util.tree_leaves(g), jax.tree_util.tree_leaves(g_eager)):
                     self.assertLess(norm(np.asarray(p) - np.asarray(q)), 1e-10 * max(norm(np.asarray(q)), 1.0))
-                self.assertEqual(held.keys(), oracle.query(frame, b, ('f',), centers=cen)[1].keys())
+                self.assertEqual(held.keys(), bfit.fit_variables(frame, b, ('f',), centers=cen)[1].keys())
                 # the two block sums (M3; y_block_norm_sq is the oracle's own, its C read off the frame's shapes)
-                sums = jax.jit(lambda c, cc, bb: oracle.query(tuple(c) + statics, bb,
+                sums = jax.jit(lambda c, cc, bb: bfit.fit_variables(tuple(c) + statics, bb,
                                                               ('r_block_norm_sq', 'y_block_norm_sq'), centers=cc)[0])
                 traced = sums(cores, cen, b)
                 self._leaves_all_jax(traced)
-                eager, _ = oracle.query(frame, b, ('r_block_norm_sq', 'y_block_norm_sq'), centers=cen)
+                eager, _ = bfit.fit_variables(frame, b, ('r_block_norm_sq', 'y_block_norm_sq'), centers=cen)
                 for p, q in zip(traced, eager):
                     self.assertLess(norm(np.asarray(p) - np.asarray(q)), 1e-10 * norm(np.asarray(q)))
 
@@ -2152,7 +2150,7 @@ class TestDispatch(unittest.TestCase):
         pp = [jnp.asarray(rng.standard_normal((W, n))) for n in SH]
         data = [z + 0.1 for z in dd.forward(tied_point(), 'probe', ww, pp, order)]
         geom = bgeo.ManifoldGeometryOps().with_sharing(labels, SH)
-        problem = F.Fit(geom, *F.old_vocabulary('probe_derivatives', (ww, pp), data, SH, order))
+        problem = F.Fit(geom, F.old_vocabulary('probe_derivatives', (ww, pp), data, SH, order))
         x0 = tied_point()
         fd, fc = geom.base_point(x0.data)
         sfd = geom.precompute(fd, fc)
@@ -2330,7 +2328,7 @@ class TestDispatch(unittest.TestCase):
         self.assertLess(first, 300.0)
         y, block, _ = fitting.prepare_probe_derivative_data((1,), data, weight)
         batch = fitting.LeastSquaresBatch('probe', (1,), fitting.affine_jet(*sample), y, block_weight=block)
-        xf, fst = topt.newton_cg(t3m.MANIFOLD, fitting.LeastSquaresOracle(), batch.pack(N=ux0.N), ux0,
+        xf, fst = topt.newton_cg(t3m.MANIFOLD, batch.pack(N=ux0.N), ux0,
                                  max_newton=2, hessian='exact', use_jit=True)
         self._leaves_all_jax(xf)
         self.assertEqual(fst['history'][0]['hessian'], 'exact')
@@ -2363,8 +2361,8 @@ class TestDispatch(unittest.TestCase):
         pp = [jnp.asarray(rng.standard_normal((W, n))) for n in SH]
         data = [jnp.asarray(z) + 0.1 for z in dd.forward(tied_ragged().to_jax(), 'probe', ww, pp, order)]
         ux0 = tied_point()
-        oracle, batch = F.old_vocabulary('probe_derivatives', (ww, pp), data, SH, order)
-        prob = F.uniform(F.Fit(bgeo.ManifoldGeometryOps(), oracle, batch), ux0, labels)[0]
+        batch = F.old_vocabulary('probe_derivatives', (ww, pp), data, SH, order)
+        prob = F.uniform(F.Fit(bgeo.ManifoldGeometryOps(), batch), ux0, labels)[0]
         frame, cen = prob.geom.base_point((ux0.data[0], ux0.data[1]))
         sfd = prob.geom.precompute(frame, cen)
         sc4, shape, fmasks = tuple(frame[:4]), tuple(frame[4]), frame[5]
@@ -2389,7 +2387,7 @@ class TestDispatch(unittest.TestCase):
         for geometry, dampings in (('manifold', (None, 1e-3, 0.0)), ('corewise', (None, None, None))):
             with self.subTest(geometry=geometry):
                 base = bgeo.ManifoldGeometryOps() if geometry == 'manifold' else bgeo.CorewiseGeometryOps()
-                gprob = F.uniform(F.Fit(base, oracle, batch), ux0, labels)[0]
+                gprob = F.uniform(F.Fit(base, batch), ux0, labels)[0]
                 traces = [0]
 
                 @jax.jit
@@ -2427,8 +2425,7 @@ class TestDispatch(unittest.TestCase):
             (np.asarray(x[0]), np.asarray(x[1])) + ux0.data[2:], labels))))
         y, block, _ = fitting.prepare_probe_derivative_data((order,), data)
         fbatch = fitting.LeastSquaresBatch('probe', (order,), fitting.affine_jet(ww, pp), y, block_weight=block)
-        xf, fst = topt.newton_cg(t3m.shared(t3m.MANIFOLD, labels), fitting.LeastSquaresOracle(),
-                                 fbatch.pack(N=ux0.N), ux0, max_newton=2, hessian='exact', use_jit=True)
+        xf, fst = topt.newton_cg(t3m.shared(t3m.MANIFOLD, labels), fbatch.pack(N=ux0.N), ux0, max_newton=2, hessian='exact', use_jit=True)
         self._leaves_all_jax(xf)
         self.assertEqual(fst['history'][0]['hessian'], 'exact')
         self.assertTrue(bool(np.all(xf.has_shared_tucker_factors(labels))))
@@ -2446,7 +2443,7 @@ class TestDispatch(unittest.TestCase):
         x0 = t3.TuckerTensorTrain.randn(*STRUCT)
         y, block, _ = fitting.prepare_probe_derivative_data((ORDER,), data)
         batch = fitting.LeastSquaresBatch('probe', (ORDER,), fitting.affine_jet(ww, pp), y, block_weight=block)
-        x, stats = topt.newton_cg(t3m.MANIFOLD, fitting.LeastSquaresOracle(), batch, x0, max_newton=3,
+        x, stats = topt.newton_cg(t3m.MANIFOLD, batch, x0, max_newton=3,
                                   hessian='exact', curvature_damping=1e-5, use_jit=True)
         self._leaves_all_jax(x)
         self.assertEqual(stats['history'][0]['hessian'], 'exact')
@@ -2563,42 +2560,6 @@ class TestDispatch(unittest.TestCase):
         self.assertLessEqual(pred, 10.0 * float(np.finfo(np.float32).eps) * scale)
         self.assertGreater(pred, 10.0 * float(np.finfo(np.float64).eps) * scale)
 
-    def test_a_derived_kind_does_not_inherit_its_parents_cache_key(self):
-        """An oracle with DIFFERENT math must not share a jit cache key with the one it derives from.
-
-        Regression test for a silent miscompile in the pre-class design: kinds were a dataclass of lambdas plus a
-        hand-maintained ``identity`` tuple, and ``dataclasses.replace`` copied that tuple unchanged -- so a variant
-        compared EQUAL to its parent, jax reused the parent's compiled program, and jit returned the parent's answer
-        while eager returned the variant's (measured on the fitting.LocalModel docstring's fixture: 115.302888 vs
-        28.825722). The oracle rides as aux_data of the model. Parameters are fields and behaviour is methods, so a
-        variant is a subclass, which is a different type, which the value-based ``__eq__`` rejects up front."""
-        SH, TK, TT = STRUCT
-
-        @dc.dataclass(frozen=True, eq=False)
-        class HalfOracle(bfit.LeastSquaresOracle):
-            def query(self, frame, batch, want, *args, **kwargs):
-                values, held = super().query(frame, batch, want, *args, **kwargs)
-                return tuple(0.5 * v if name == 'Jp_norm_sq' else v for name, v in zip(want, values)), held
-
-        self.assertNotEqual(HalfOracle(), bfit.LeastSquaresOracle())
-        self.assertNotEqual(hash(HalfOracle()), hash(bfit.LeastSquaresOracle()))
-
-        np.random.seed(0)
-        x = t3.TuckerTensorTrain.randn(SH, TK, TT)
-        x = t3.TuckerTensorTrain(tuple(jnp.asarray(c) for c in x.data[0]),
-                                 tuple(jnp.asarray(c) for c in x.data[1]))
-        ww = [jnp.asarray(np.random.randn(15, n)) for n in SH]
-        y = jnp.asarray(np.random.randn(15))
-
-        quad = jax.jit(lambda m, p: m.gn_quadratic(p))
-        plain = _fmodel(t3m.MANIFOLD, x, 'apply', ww, y)
-        derived = dc.replace(plain, backend=dc.replace(plain.backend, oracle=HalfOracle()))
-        p0 = t3m.MANIFOLD.randn(plain.frame)
-
-        q_plain = float(quad(plain, p0))
-        q_derived = float(quad(derived, p0))
-        self.assertAlmostEqual(q_derived, float(derived.gn_quadratic(p0)), places=10)  # jit == eager
-        self.assertNotAlmostEqual(q_derived, q_plain, places=6)                        # and NOT the parent's
 
     def test_jit_ragged_local_model_parameterized_kind(self):
         # The ragged twin of the test above, for the PARAMETERIZED fits. A fitting.LocalModel carries its oracle as
@@ -2662,11 +2623,10 @@ class TestDispatch(unittest.TestCase):
             x = t3.TuckerTensorTrain(tuple(jnp.asarray(c) for c in x.data[0]),
                                      tuple(jnp.asarray(c) for c in x.data[1]))
             y = [jnp.asarray(np.random.randn(*np.shape(z))) for z in dd.forward(x, 'probe', ww, pp, ORDER)]
-            oracle, batch = F.old_vocabulary('probe_derivatives', (ww, pp), y, tuple(x.shape), ORDER, weight)
+            batch = F.old_vocabulary('probe_derivatives', (ww, pp), y, tuple(x.shape), ORDER, weight)
             b = jnp.asarray(batch.block_weight)                           # (d,) + F: the block weight, no W
             full = [scale * jnp.broadcast_to(b[i][:, None, None], np.shape(y_i)) for i, y_i in enumerate(batch.y)]
-            return fitting.local_model(t3m.MANIFOLD, oracle,
-                                       F.frontend_batch(dc.replace(batch, block_weight=None, full_weight=full), x), x)
+            return fitting.local_model(t3m.MANIFOLD, F.frontend_batch(dc.replace(batch, block_weight=None, full_weight=full), x), x)
 
         traces = [0]
         @jax.jit
@@ -3550,7 +3510,6 @@ class TestDispatch(unittest.TestCase):
             close(a, b)
 
 
-
 @unittest.skipUnless(HAS_JAX, "jax not available")
 class TestAlignedLoopJit(unittest.TestCase):
     """The ragged alignment loop under ``use_jit=True`` (the plan's T6 eager = jit and T13 (a); here because x64 is on
@@ -4140,9 +4099,9 @@ class TestAlignedPaddedFrameFrontend(unittest.TestCase):
                 batch = batch if layer == 'ragged' else batch.pack(N=start.N)
                 runs = []
                 for use_jit in (False, True):
-                    P, movements, _ = topt_.padded_start(geometry, fitting.LeastSquaresOracle(), batch, old,
+                    P, movements, _ = topt_.padded_start(geometry, batch, old,
                                                          (3, 3, 3), (1, 3, 3, 1), use_jit=use_jit)
-                    runs.append((movements,) + topt_.newton_cg(geometry, fitting.LeastSquaresOracle(), batch, start,
+                    runs.append((movements,) + topt_.newton_cg(geometry, batch, start,
                                                                max_newton=2, start_base_point=P, use_jit=use_jit))
                 (m_e, _, eager), (m_j, x_j, jitted) = runs
                 leaves = x_j.data if layer == 'ragged' else x_j.data[:2]
@@ -4583,7 +4542,7 @@ class TestTheProgramIsTheSameInD(unittest.TestCase):
         if extra == 'oracle':                           # given centers, as the optimizers give them
             def f(D, U, L, R, w, yy, bw, fw, Vc, Hc):
                 batch = bfit.LeastSquaresBatch(kind, order, w, yy, block_weight=bw, full_weight=fw)
-                return bfit.LeastSquaresOracle().query((D, U, L, R) + statics, batch, want, centers=(Vc, Hc))[0]
+                return bfit.fit_variables((D, U, L, R) + statics, batch, want, centers=(Vc, Hc))[0]
             extras = tuple(centers)
         else:
             def f(D, U, L, R, w, yy, bw, fw, VV, HH, Vc, Hc):

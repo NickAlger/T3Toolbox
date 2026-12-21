@@ -7,7 +7,7 @@ a uniform start.
 :py:func:`pack_batch` packs the loop-invariant sample and data of a ragged
 :py:class:`~t3toolbox.backend.optimization.fitting.LeastSquaresBatch` ONCE (with :py:func:`~t3toolbox.backend.sampling.packing.pack_vectors`
 and :py:func:`~t3toolbox.backend.sampling.packing.pack_index`), so the optimizers run fully packed -- no per-matvec
-pack/unpack: ``newton_cg(geom, oracle, pack_batch(batch, N), (x_sc[0], x_sc[1]))`` with a uniform
+pack/unpack: ``newton_cg(geom, pack_batch(batch, N), (x_sc[0], x_sc[1]))`` with a uniform
 geometry (:py:mod:`t3toolbox.backend.optimization.geometry`, ``from_point``). :py:func:`uniform_minimal` reduces a
 uniform start to minimal ranks, which the uniform manifold geometry requires.
 """

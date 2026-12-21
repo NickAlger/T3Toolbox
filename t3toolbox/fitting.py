@@ -3,9 +3,8 @@
 # https://github.com/NickAlger/T3Toolbox
 '''Frontend for the least-squares fitting layer: one geometry-generic local model.
 
-:py:func:`local_model` builds the local model of an **oracle** (the objective's description, e.g.
-:py:class:`LeastSquaresOracle` for ``½‖ω⊙(S(X) − y)‖²``) on a **batch** of data (e.g. :py:class:`LeastSquaresBatch`,
-ragged for a ``TuckerTensorTrain``, packed once with :py:meth:`LeastSquaresBatch.pack` for a
+:py:func:`local_model` builds the local model of the least-squares objective ``½‖ω⊙(S(X) − y)‖²`` on a **batch**
+of data (a :py:class:`LeastSquaresBatch`, ragged for a ``TuckerTensorTrain``, packed once with :py:meth:`LeastSquaresBatch.pack` for a
 ``UniformTuckerTensorTrain``) at a point ``X``, linearized through a **geometry**: a :py:class:`LocalModel`
 exposing the objective value ``c``, the gradient ``g``, the Gauss-Newton Hessian action ``H p = JᵀJ p`` and the
 quadratic-model value ``m(p) = c + <g, p> + ½ <H p, p>``. Built with ``hessian='exact'`` its
@@ -27,7 +26,7 @@ is refused: other core shapes, mode sizes or rank masks always (a structural che
 ``safety.unsafe()`` and under a jax trace), on a manifold geometry other frame values on the real slots by a numerical
 check (made in safe mode, skipped under ``safety.unsafe()`` and a jax trace).
 
-The model's build makes one oracle query and keeps what it computed (``held``); each action is one more query
+The model's build makes one query of the engine and keeps what it computed (``held``); each action is one more query
 at the same frame on the same batch with it. ``LocalModel`` is a registered jax pytree (the backend model is
 its child, the geometry its aux), so a jitted matvec ``jax.jit(lambda model, p: model.gn_hessian(p))`` compiles
 once across frames. See ``docs/fitting_and_optimization.md``.
@@ -85,7 +84,6 @@ import t3toolbox.backend.algebra.tv_operations as tv_operations
 import t3toolbox.backend.algebra.utv_operations as utv_operations
 import t3toolbox.backend.algebra.sharing as backend_sharing
 import t3toolbox.backend.base.common as common
-from t3toolbox.backend.optimization.fitting import LeastSquaresOracle   # one oracle class for both tiers; each tier has its batch
 from t3toolbox.backend.sampling.jets import (       # reachable here under their backend names
     probe_derivatives_to_taylor,
     apply_derivatives_to_taylor,
@@ -115,7 +113,7 @@ from t3toolbox.backend.base.common import *
 from t3toolbox.backend.base.type_patterns import Spec, match_types
 
 __all__ = ['LocalModel', 'local_model',
-           'LeastSquaresOracle', 'LeastSquaresBatch',
+           'LeastSquaresBatch',
            # derivative data and the data metric (the backend functions)
            'probe_derivatives_to_taylor', 'apply_derivatives_to_taylor', 'probe_taylor_to_derivatives',
            'apply_taylor_to_derivatives', 'derivative_block_weight_to_taylor',
@@ -295,7 +293,7 @@ class LeastSquaresBatch:
     @property
     def data(self) -> 't3toolbox.backend.optimization.fitting.LeastSquaresBatch':   # the same fields, a PackedVectors as .array
         """The backend batch (:py:class:`t3toolbox.backend.optimization.fitting.LeastSquaresBatch`) of the same fields, each
-        PackedVectors as its array: what the frontend hands the backend, and what an oracle receives."""
+        PackedVectors as its array: what the frontend hands the backend."""
         return fb.LeastSquaresBatch(self.kind, self.order, _unwrapped(self.sample), _unwrapped(self.y),
                                     block_weight=self.block_weight, full_weight=_unwrapped(self.full_weight))
 
@@ -565,7 +563,7 @@ class LocalModel:
     '''The local model of a least-squares objective at a point, generic over the geometry: the objective value,
     the gradient, and the curvature actions there. The frontend twin of the backend
     :py:class:`~t3toolbox.backend.optimization.fitting.LocalModel`, which it holds (D6): ``geometry`` is the
-    frontend geometry, ``backend`` the backend model (its oracle, batch, frame, centers and ``held``), and
+    frontend geometry, ``backend`` the backend model (its batch, frame, centers and ``held``), and
     :py:attr:`base_point` the point the model is built at, derived from the backend one (a ``T3BasePoint`` or
     ``UT3BasePoint``, whose :py:attr:`frame` the tangents live at; on a corewise geometry the point itself, a
     ``TuckerTensorTrain`` or ``UniformTuckerTensorTrain``, and no frame).
@@ -593,7 +591,7 @@ class LocalModel:
       :py:meth:`quadratic` likewise.
 
     ``gradient``, ``jacobian``, ``residual``, ``gn_hessian``, ``gn_quadratic``, ``objective_value`` and
-    :py:meth:`retract` mean the same in both modes. Each action is one query of the oracle at the model's frame, on
+    :py:meth:`retract` mean the same in both modes. Each action is one query of the engine at the model's frame, on
     its batch, with the ``held`` of its build (:py:class:`~t3toolbox.backend.optimization.fitting.LocalModel`). A trial step
     must be a tangent at :py:attr:`frame`. The same-frame guard refuses other core shapes, mode sizes or rank masks
     always (a structural check, in safe mode, under ``safety.unsafe()`` and under a jax trace), other values on the
@@ -609,13 +607,12 @@ class LocalModel:
     >>> x = t3.TuckerTensorTrain.randn((6, 7, 8), (2, 3, 2), (1, 2, 2, 1))
     >>> ww = [np.random.randn(15, N) for N in (6, 7, 8)]    # 15 samples, each a (w_1, w_2, w_3)
     >>> y = x.apply(ww) - np.random.randn(15)                # data whose residual at x is known
-    >>> oracle = fitting.LeastSquaresOracle()
     >>> batch = fitting.LeastSquaresBatch('apply', (), ww, y)
 
     On the **manifold** geometry the gradient ``g = Jᵀ(M r)`` is a covector, and its Riesz image the Riemannian
     gradient:
 
-    >>> model = fitting.local_model(t3m.MANIFOLD, oracle, batch, x)
+    >>> model = fitting.local_model(t3m.MANIFOLD, batch, x)
     >>> print(round(float(model.objective_value), 6))
     8.295196
     >>> g = model.gradient
@@ -643,7 +640,7 @@ class LocalModel:
     The **corewise** geometry is the same call with a different geometry: the gradient is a covector of the core
     space, the derivative in the cores, and the base point is the point ``x`` itself:
 
-    >>> cmodel = fitting.local_model(t3m.COREWISE, oracle, batch, x)
+    >>> cmodel = fitting.local_model(t3m.COREWISE, batch, x)
     >>> print(type(cmodel.gradient).__name__, cmodel.base_point is x)
     T3CorewiseCotangent True
     >>> cp = t3m.COREWISE.randn(cmodel.base_point)
@@ -656,7 +653,7 @@ class LocalModel:
 
     >>> import t3toolbox.uniform_tucker_tensor_train as ut3
     >>> ux = ut3.UniformTuckerTensorTrain.from_t3(x)
-    >>> umodel = fitting.local_model(t3m.MANIFOLD, oracle, batch.pack(), ux)
+    >>> umodel = fitting.local_model(t3m.MANIFOLD, batch.pack(), ux)
     >>> type(umodel).__name__, type(umodel.gradient).__name__
     ('LocalModel', 'UT3Cotangent')
     >>> print(umodel.batch)                                  # the frontend batch, packed
@@ -674,14 +671,9 @@ class LocalModel:
     '''
 
     geometry:  Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry]   # MANIFOLD, COREWISE, shared
-    backend:   fb.LocalModel                                                                 # oracle, batch, frame, ...
+    backend:   fb.LocalModel                                                                 # batch, frame, ...
 
     # ------------------------------------------------------------------ what the model holds
-    @property
-    def oracle(self):
-        '''The oracle (read-only; the backend model's).'''
-        return self.backend.oracle
-
     @property
     def batch(self):
         '''The batch (read-only): the frontend :py:class:`~t3toolbox.fitting.LeastSquaresBatch`, rebuilt from the
@@ -777,7 +769,7 @@ class LocalModel:
         return self.backend.objective
 
     @property
-    def residual(self):                          # r = z(X) - y: Y*, of the type of z (the oracle's optional output):
+    def residual(self):                          # r = z(X) - y: Y*, of the type of z (the fit's optional output):
                                                  #   for the probe kind on a uniform point a PackedVectors of the
                                                  #   frame's mode sizes; else as the backend gives it
         return self._per_mode(self.backend.residual)
@@ -1098,7 +1090,6 @@ def prepare_fit(
 
 def local_model(
         geometry:  Union[t3m.ManifoldGeometry, t3m.SharedManifoldGeometry, t3m.CorewiseGeometry],
-        oracle:    Any,                                                     # known by what it can do: a LeastSquaresOracle
         batch:     Any,                                                     # a LeastSquaresBatch
         x:         Union[t3.TuckerTensorTrain, ut3.UniformTuckerTensorTrain],
 
@@ -1108,7 +1099,7 @@ def local_model(
         base_point:         Optional[Union[bvf.T3BasePoint, ubv.UT3BasePoint]] = None,  # manifold only: x as one
         misfit_scale:       Optional[float] = None,                                     # gamma: gamma misfit + rho
 ) -> LocalModel:                                                                        # tangents in and out
-    '''The local model of ``oracle`` on ``batch`` at ``x`` through ``geometry`` (:py:class:`LocalModel`).
+    '''The local model of the least-squares fit on ``batch`` at ``x`` through ``geometry`` (:py:class:`LocalModel`).
 
     It takes the batch in the point's form (a frontend :py:class:`LeastSquaresBatch`, ragged for a ragged ``x``, packed
     with :py:meth:`LeastSquaresBatch.pack` for a uniform one, of its mode sizes and ``N``), checks it structurally before any work (``batch.check``), and in safe
@@ -1136,9 +1127,8 @@ def local_model(
     >>> target, x = (t3.TuckerTensorTrain.randn((4, 5, 6), (2, 2, 2), (1, 2, 2, 1)) for _ in range(2))
     >>> ww, pp = ([np.random.randn(30, N) for N in (4, 5, 6)] for _ in range(2))
     >>> jet = fitting.affine_jet(ww, pp)                       # the lines ww + s pp
-    >>> oracle = fitting.LeastSquaresOracle()
     >>> batch = fitting.LeastSquaresBatch('probe', (1,), jet, target.probe(jet, (1,)))
-    >>> model = fitting.local_model(t3m.MANIFOLD, oracle, batch, x, hessian='exact')
+    >>> model = fitting.local_model(t3m.MANIFOLD, batch, x, hessian='exact')
     >>> p = t3m.MANIFOLD.randn(model.frame)
     >>> bool(np.isclose(float(model.quadratic(p)), float(model.gn_quadratic(p) + model.curvature_quadratic(p))))
     True
@@ -1146,7 +1136,7 @@ def local_model(
     A bad batch raises before any work:
 
     >>> bad = fitting.LeastSquaresBatch('probe', (1,), ww, batch.y)       # the points, not their lines
-    >>> fitting.local_model(t3m.MANIFOLD, oracle, bad, x)   # doctest: +IGNORE_EXCEPTION_DETAIL
+    >>> fitting.local_model(t3m.MANIFOLD, bad, x)   # doctest: +IGNORE_EXCEPTION_DETAIL
     Traceback (most recent call last):
     ValueError: ...
     '''
@@ -1167,7 +1157,7 @@ def local_model(
     if frame is None and uniform and manifold:                           # the geometry from the frame
         frame_data, centers = ufv_conversions.ut3_orthogonal_representations(x.data)
     geom = backend_geometry(geometry, x, frame_data if uniform and manifold else None)
-    bmodel = fb.local_model(geom, oracle, bbatch, (x.data[0], x.data[1]), regularizer, hessian, curvature_damping,
+    bmodel = fb.local_model(geom, bbatch, (x.data[0], x.data[1]), regularizer, hessian, curvature_damping,
                             base_point=None if frame_data is None else (frame_data, centers), misfit_scale=misfit_scale)
     model = LocalModel(geometry, bmodel)
     if base_point is not None:               # the caller's base point, carried: seed the cached properties with it
@@ -1182,7 +1172,7 @@ if jax_available:
     import jax
 
     # Register LocalModel as a jax pytree: the backend model is the one child (a registered pytree: its data are
-    # leaves, its geometry, oracle and regularizer aux, value-hashed), the frontend geometry the aux. The frontend
+    # leaves, its geometry and regularizer aux, value-hashed), the frontend geometry the aux. The frontend
     # frame is derived from the backend frame, so a model crossing a jit boundary does not recompile when the
     # frame changes (a caller's base point given to local_model is carried only by the eager model; rebuilt, it is derived).
     jax.tree_util.register_pytree_node(

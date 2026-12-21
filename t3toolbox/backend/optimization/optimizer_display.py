@@ -6,8 +6,8 @@ identical display without touching the frontend (the anti-drift rule):
 
     import t3toolbox.backend.optimization.optimizers as bopt
     import t3toolbox.backend.optimization.optimizer_display as bdisp
-    cb, records = bdisp.make_newton_display(oracle, batch, val_batch=val_batch)
-    x, stats = bopt.newton_cg(geom, oracle, batch, x0, callback=cb)     # prints each row; records == the history
+    cb, records = bdisp.make_newton_display(batch, val_batch=val_batch)
+    x, stats = bopt.newton_cg(geom, batch, x0, callback=cb)     # prints each row; records == the history
 
 Two layers, so the pure algorithm modules stay pure and the I/O is isolated:
 
@@ -15,7 +15,7 @@ Two layers, so the pure algorithm modules stay pure and the I/O is isolated:
   header line, a ``time`` line on a timed row, and the relative-error table). Testable without capturing stdout.
 * :py:func:`make_newton_display` -- builds a ``callback(NewtonInfo)`` for
   :py:func:`t3toolbox.backend.optimization.optimizers.newton_cg`: it reads the data's block norms once (the denominators), then
-  per row the residual's block norms through the oracle (train, and validation when a ``val_batch`` is given),
+  per row the residual's block norms through ``fit_variables`` (train, and validation when a ``val_batch`` is given),
   prints via an injectable ``print_fn``, and records each row.
 
 A run with ``newton_cg(timing=True)`` adds a ``time`` line to each row's block (the row's window by phase) and a
@@ -24,7 +24,7 @@ run, each Gauss-Newton-phase step row's header carries an ``sw`` segment, before
 tracking ratio ``e_N / e_GN`` and the hit count, the switching row marked ``⇒ exact``); its exact-phase rows, its
 converged line and every row of the other modes print as before.
 
-The relative-error table is ``‖ω⊙r_b‖ / ‖ω⊙y_b‖`` per block ``b``, from the oracle's block sums ``<r, M r>`` and
+The relative-error table is ``‖ω⊙r_b‖ / ‖ω⊙y_b‖`` per block ``b``, from the fit's block sums ``<r, M r>`` and
 ``<y, M y>`` (``r_block_norm_sq`` at the model's frame with its ``held``, ``y_block_norm_sq``), ``M`` the data metric: the
 per-block recovery error under the fit's own weights. A draw's scale is in both sums and cancels, and so does the block
 weight, one number per block (a block weighted zero shows ``—``); a full weight constant within each block cancels too
@@ -34,8 +34,7 @@ records keep them in that shape. The printed layout follows the jet shape ``orde
 model): with at most one jet variable it is the 2026.5.0 table -- modes in rows and the orders in columns
 (``train|val`` cells) for probe along a line, a single axis in columns with ``train``/``val`` rows otherwise, a one-line
 scalar for a plain apply or entries fit; with two or more, one column per multi-index of the jet axes in row-major
-order (O-42). ``error_table=False`` prints the header lines only and changes no record. An oracle without both block
-sums gets the header lines and no table.
+order (O-42). ``error_table=False`` prints the header lines only and changes no record.
 
 Formatting uses ``%.1e`` (Python pads the exponent to a signed 2-digit field, so every cell is exactly 7
 chars -> columns align with no extra work). The callback is **host-side** (it reads concrete block sums),
@@ -48,6 +47,7 @@ import numpy as np
 
 from t3toolbox.backend.base.common import *   # NDArray
 import t3toolbox.backend.optimization.optimizers as bopt
+import t3toolbox.backend.optimization.fitting as bfit
 
 __all__ = ['format_newton_iter', 'make_newton_display', 'relative_errors']
 
@@ -56,8 +56,8 @@ __all__ = ['format_newton_iter', 'make_newton_display', 'relative_errors']
 # Relative-error matrix
 # --------------------------------------------------------------------------------------------------
 def relative_errors(
-        residual_block_norm_sq:  NDArray,  # the oracle's r_block_norm_sq, <r, M r> by block (its axes: the block shape)
-        data_block_norm_sq:      NDArray,  # the oracle's y_block_norm_sq: <y, M y> by block, in the same shape
+        residual_block_norm_sq:  NDArray,  # the fit's r_block_norm_sq, <r, M r> by block (its axes: the block shape)
+        data_block_norm_sq:      NDArray,  # the fit's y_block_norm_sq: <y, M y> by block, in the same shape
 ) -> NDArray:  # sqrt(num/den) by block, in the same shape; NaN where the data block norm is 0
     """Per-block relative error ``‖ω⊙r_b‖ / ‖ω⊙y_b‖ = sqrt(r_block_norm_sq / y_block_norm_sq)``, elementwise (a draw's
     scale, in both sums, cancels), in the block shape: ``(d,) + F`` for probe, ``F`` for apply, ``()`` for entries. A zero data block (no signal in that block, or a weight of zero throughout it) is
@@ -539,7 +539,6 @@ def _host(value: Union[float, NDArray]) -> NDArray:
 
 
 def make_newton_display(
-        oracle:       Any,                         # the fit's Oracle (its block sums: r_block_norm_sq, y_block_norm_sq)
         batch:        Any,                         # its batch (the training data: the denominators)
         val_batch:    Any = None,                  # optional validation batch, laid out like batch -> a train|val table
         print_fn:     Optional[Callable] = print,  # where to send each row's text (None = silent)
@@ -598,16 +597,15 @@ def make_newton_display(
     >>> import t3toolbox.backend.optimization.optimizers as bopt
     >>> import t3toolbox.backend.optimization.optimizer_display as bdisp
     >>> from t3toolbox.backend.optimization.geometry import ManifoldGeometryOps
-    >>> from t3toolbox.backend.optimization.fitting import LeastSquaresOracle, LeastSquaresBatch
+    >>> from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
     >>> np.random.seed(0)
     >>> target = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 2, 2), (1, 2, 2, 1))
     >>> ww, wv = ([np.random.randn(W, N) for N in target.shape] for W in (60, 20))
-    >>> oracle = LeastSquaresOracle()
     >>> batch = LeastSquaresBatch('probe', (), ww, target.probe(ww))
     >>> val_batch = LeastSquaresBatch('probe', (), wv, target.probe(wv))
-    >>> cb, records = bdisp.make_newton_display(oracle, batch, val_batch, print_fn=None)
+    >>> cb, records = bdisp.make_newton_display( batch, val_batch, print_fn=None)
     >>> x0 = t3.TuckerTensorTrain.randn((5, 6, 7), (2, 2, 2), (1, 2, 2, 1)).data
-    >>> x, stats = bopt.newton_cg(ManifoldGeometryOps(), oracle, batch, x0, max_newton=4, callback=cb)
+    >>> x, stats = bopt.newton_cg(ManifoldGeometryOps(), batch, x0, max_newton=4, callback=cb)
     >>> print(len(records) == len(stats['history']), records[0]['train_err'].shape, records[0]['val_err'].shape)
     True (3,) (3,)
     >>> print(bool(records[-1]['val_err'].max() < records[0]['val_err'].min()))
@@ -627,21 +625,21 @@ def make_newton_display(
 
     def errors(lm):
         if not denominators:
-            (y_bs,), _ = oracle.query(lm.frame, batch, ('y_block_norm_sq',))
+            (y_bs,), _ = bfit.fit_variables(lm.frame, batch, ('y_block_norm_sq',))
             denominators['train'] = _host(y_bs)
             if val_batch is not None:
-                (y_bs,), _ = oracle.query(lm.frame, val_batch, ('y_block_norm_sq',))
+                (y_bs,), _ = bfit.fit_variables(lm.frame, val_batch, ('y_block_norm_sq',))
                 denominators['val'] = _host(y_bs)
         own = lm.batch is batch                                         # the run's batch: its held r, no sweep
         if own:
-            (r_bs,), _ = lm.oracle.query(lm.frame, batch, ('r_block_norm_sq',), centers=lm.centers, held=lm.held)
+            (r_bs,), _ = bfit.fit_variables(lm.frame, batch, ('r_block_norm_sq',), centers=lm.centers, held=lm.held)
         else:                                                           # another batch: a forward on it, never held
-            (r_bs,), _ = lm.oracle.query(lm.frame, batch, ('r_block_norm_sq',), centers=lm.centers)
+            (r_bs,), _ = bfit.fit_variables(lm.frame, batch, ('r_block_norm_sq',), centers=lm.centers)
         r_bs = _host(r_bs)
         train_err = relative_errors(r_bs, denominators['train'])
         val_err = None
         if val_batch is not None:
-            (r_val,), _ = lm.oracle.query(lm.frame, val_batch, ('r_block_norm_sq',),     # never the model's held
+            (r_val,), _ = bfit.fit_variables(lm.frame, val_batch, ('r_block_norm_sq',),     # never the model's held
                                           centers=lm.centers)
             val_err = relative_errors(_host(r_val), denominators['val'])
         return train_err, val_err

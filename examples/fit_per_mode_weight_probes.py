@@ -88,11 +88,10 @@ def fit_once(seed, verbose=False):
     x0 = t3.TuckerTensorTrain.zeros(SHAPE, TUCKER, TT)                # manifold zero-start is valid
     omega = 1.0 / np.asarray(SIGMA)                                   # inverse-noise per-mode weight (d,)
 
-    oracle = fitting.LeastSquaresOracle()
     unweighted = fitting.LeastSquaresBatch('probe', (), ww, noisy)
     weighted = fitting.LeastSquaresBatch('probe', (), ww, noisy, block_weight=omega)
-    x_unw, _ = topt.newton_cg(t3m.MANIFOLD, oracle, unweighted, x0, max_newton=MAX_NEWTON)
-    x_wtd, _ = topt.newton_cg(t3m.MANIFOLD, oracle, weighted, x0, max_newton=MAX_NEWTON)
+    x_unw, _ = topt.newton_cg(t3m.MANIFOLD, unweighted, x0, max_newton=MAX_NEWTON)
+    x_wtd, _ = topt.newton_cg(t3m.MANIFOLD, weighted, x0, max_newton=MAX_NEWTON)
 
     err_unw = float(np.linalg.norm(x_unw.to_dense() - A)) / A_norm
     err_wtd = float(np.linalg.norm(x_wtd.to_dense() - A)) / A_norm

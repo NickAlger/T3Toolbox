@@ -5,7 +5,7 @@
 
 A ``Regularizer`` is an additive objective term ``ρ(X)`` folded into the local Gauss-Newton model
 (:py:class:`t3toolbox.backend.optimization.fitting.LocalModel`) and :py:func:`~t3toolbox.backend.optimization.fitting.point_objective`, so
-it composes with **every** optimizer, oracle, geometry, and representation with no changes to any of them. This
+it composes with **every** optimizer, geometry, and representation with no changes to any of them. This
 layer is **check-free** -- a raw-``.data`` user constructs and attaches a regularizer directly, exactly as
 a frontend user does (design record + the razor check: ``docs/contributor/fitting_internals.md`` §Regularization).
 

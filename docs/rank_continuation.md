@@ -137,7 +137,7 @@ def schedule(level):                                       # your choice, per le
     return dict(hessian='gauss_newton', max_newton=20) if level == 0 else dict(hessian='exact', max_newton=30)
 
 for level in range(max_levels):
-    X, stats = optimizers.newton_cg(t3m.MANIFOLD, oracle, batch, X, **schedule(level))
+    X, stats = optimizers.newton_cg(t3m.MANIFOLD, batch, X, **schedule(level))
     ...                                                    # continuation_ranks / resize as above
 ```
 
@@ -204,8 +204,8 @@ from it. The same from the zero tensor gives the relative stop a reference measu
 reference). See [the aligned padded frame](aligned_padded_frame.md#continuing-a-fit-at-higher-ranks).
 
 ```python
-start, movements, seconds = padded_start(MANIFOLD, oracle, batch, x, new_tucker, new_tt)
-x, stats = newton_cg(MANIFOLD, oracle, batch, start.to_t3(), start_base_point=start)
+start, movements, seconds = padded_start(MANIFOLD, batch, x, new_tucker, new_tt)
+x, stats = newton_cg(MANIFOLD, batch, start.to_t3(), start_base_point=start)
 ```
 
 ## On the uniform layer
@@ -225,7 +225,7 @@ keep every tangent direction — see `uniform_equivalence_contract.md`, "Gauge-c
 x = x0                                        # ragged
 for level in range(max_levels):
     ux = UniformTuckerTensorTrain.from_t3(x)              # pack for the fit
-    ux, stats = newton_cg(MANIFOLD, oracle, batch.pack(N=ux.N), ux)   # zero reference at this level's ranks
+    ux, stats = newton_cg(MANIFOLD, batch.pack(N=ux.N), ux)   # zero reference at this level's ranks
     x = ux.to_t3()                                        # back to ragged for the bookkeeping
     new_tucker, new_tt = x.continuation_ranks()
     if (new_tucker, new_tt) == (x.tucker_ranks, x.tt_ranks):
@@ -233,7 +233,7 @@ for level in range(max_levels):
     x = x.resize(x.shape, new_tucker, new_tt)
 ```
 
-The padded start exists on both layers: inside this loop, `padded_start(MANIFOLD, oracle, packed_batch, ux_old,
+The padded start exists on both layers: inside this loop, `padded_start(MANIFOLD, packed_batch, ux_old,
 new_tucker, new_tt)` takes the previous level's uniform point (the batch's padded `N`) and aligns on the uniform layer,
 returning a `UT3BasePoint` at the level's widths, whose point `start.to_ut3()` is the next level's start. Only the
 bookkeeping (`continuation_ranks`, `resize`) stays ragged.

@@ -33,12 +33,13 @@ import unittest
 import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
+import t3toolbox.backend.optimization.fitting as bfit
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
 import t3toolbox.backend.sampling.sampling_variables as sv
 import t3toolbox.backend.reference.sampling_definitions as sdef
 import t3toolbox.backend.sampling.data_preparation as data_preparation
-from t3toolbox.backend.optimization.fitting import LeastSquaresOracle, LeastSquaresBatch
+from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
 from t3toolbox.backend.optimization.uniform_fitting import pack_batch
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'oracle_sweeps'))
@@ -207,7 +208,6 @@ class TestAgainstDenseSums(unittest.TestCase):
                 xu = ut3.UniformTuckerTensorTrain.from_t3(x, N=NPACK, n=4, r=4)
                 sample = sample_of(kind, rng, order, W)
                 full = z_shapes(kind, order, W, C)
-                oracle = LeastSquaresOracle()
                 for y_label, keep in y_forms(kind, order, C).items():
                     y = of_type(kind, patterned(rng, full, keep))
                     for w_label, weight in weight_forms(rng, kind, order, C).items():
@@ -227,7 +227,7 @@ class TestAgainstDenseSums(unittest.TestCase):
                             self.assertEqual(np.shape(engine), np.shape(r_ref))
                             self.assertLess(relerr(engine, r_ref), 1e-12, 'engine')
                             for label, fr, b, cen in calls:
-                                (rbs, ybs, f), _ = oracle.query(fr, b, ('r_block_norm_sq', 'y_block_norm_sq', 'f'),
+                                (rbs, ybs, f), _ = bfit.fit_variables(fr, b, ('r_block_norm_sq', 'y_block_norm_sq', 'f'),
                                                                  centers=cen)
                                 self.assertEqual(np.shape(rbs), np.shape(r_ref), label)
                                 self.assertEqual(np.shape(ybs), np.shape(y_ref), label)
@@ -259,7 +259,6 @@ class TestSharedData(unittest.TestCase):
             m = len(order)
             sample = sample_of(kind, rng, order, Wb)
             F = tuple(n + 1 for n in order)
-            oracle = LeastSquaresOracle()
             arrays = len(SHAPE) if kind == 'probe' else 1
             for label, counted, shape_of in [
                     ('stack', C[0], lambda N: F + Wb + (1,) + ((N,) if kind == 'probe' else ())),
@@ -272,12 +271,12 @@ class TestSharedData(unittest.TestCase):
                 batch = (LeastSquaresBatch(kind, order, sample, y) if label == 'stack' else
                          LeastSquaresBatch(kind, order, sample, of_type(kind, z_like), full_weight=y))
                 with self.subTest(kind=kind, shared_by=label):
-                    (ybs,), _ = oracle.query(frame, batch, ('y_block_norm_sq',))
+                    (ybs,), _ = bfit.fit_variables(frame, batch, ('y_block_norm_sq',))
                     self.assertLess(relerr(ybs, counted * one_copy), 1e-13)
                 if label == 'samples':
                     with self.subTest(kind=kind, refused='a y shared by the samples'):
                         with self.assertRaisesRegex(ValueError, 'the data y'):
-                            oracle.query(frame, LeastSquaresBatch(kind, order, sample, y), ('y_block_norm_sq',))
+                            bfit.fit_variables(frame, LeastSquaresBatch(kind, order, sample, y), ('y_block_norm_sq',))
 
 
 class TestNoWeight(unittest.TestCase):
@@ -309,7 +308,7 @@ class TestNoWeight(unittest.TestCase):
                         self.assertEqual(np.asarray(got).tobytes(), np.asarray(plain).tobytes())
                 if not C:
                     with self.subTest(kind=kind, order=order, name='y_block_norm_sq'):
-                        (ybs,), _ = LeastSquaresOracle().query(frame, LeastSquaresBatch(kind, order, sample, y),
+                        (ybs,), _ = bfit.fit_variables(frame, LeastSquaresBatch(kind, order, sample, y),
                                                                           ('y_block_norm_sq',))
                         ref = (data_preparation.entries_data_block_norms(y) if kind == 'entries' else
                                {'probe': data_preparation.probe_data_block_norms,
@@ -336,7 +335,6 @@ class TestTheScale(unittest.TestCase):
             weight = of_type(kind, patterned(rng, full, [[False] * m + [True] + [False] * (len(s) - m - 1)
                                                          for s in full], positive=True))
             weight = written_out(kind, order, weight, (), 'W')      # K1 part 4: the jet axes and edge written out
-            oracle = LeastSquaresOracle()
             drawn = LeastSquaresBatch(kind, order, sample, y, full_weight=weight).take(indices)
             pick = lambda a: np.take(np.asarray(a), indices, axis=m)           # W is the axis after the jets
             if kind == 'entries':
@@ -350,7 +348,7 @@ class TestTheScale(unittest.TestCase):
             r_ref = dense_oracle.block_sumsq_full(kind, dense_oracle.weighted_residual_full(kind, z, sub_y, sub_w), m)
             y_ref = dense_oracle.block_sumsq_full(kind, dense_oracle.weighted_full(kind, z, sub_y, sub_w), m)
             with self.subTest(kind=kind):
-                (rbs, ybs), _ = oracle.query(frame, drawn, ('r_block_norm_sq', 'y_block_norm_sq'), centers=centers)
+                (rbs, ybs), _ = bfit.fit_variables(frame, drawn, ('r_block_norm_sq', 'y_block_norm_sq'), centers=centers)
                 self.assertLess(relerr(rbs, r_ref), 1e-12)
                 self.assertLess(relerr(ybs, y_ref), 1e-12)
                 np.testing.assert_allclose(np.sqrt(np.asarray(rbs) / np.asarray(ybs)), np.sqrt(r_ref / y_ref),

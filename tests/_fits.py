@@ -3,15 +3,15 @@
 # https://github.com/NickAlger/T3Toolbox
 """Test-only: a fit for the backend optimizers, built from plain specs (graded messages, P16).
 
-A backend fit is a geometry, an oracle, its batch and an optional regularizer. :class:`Fit` holds the four and
+A backend fit is a geometry, its batch and an optional regularizer. :class:`Fit` holds the three and
 forwards each call to the backend function of the same name, every argument by keyword after the four, so a test reads
-``fit.newton_cg(x0, max_newton=8)`` for ``newton_cg(geom, oracle, batch, x0, regularizer=..., max_newton=8)``. It is
-a convenience of the tests only: the library has no such object (the optimizers take the four), and the real call
+``fit.newton_cg(x0, max_newton=8)`` for ``newton_cg(geom, batch, x0, regularizer=..., max_newton=8)``. It is
+a convenience of the tests only: the library has no such object (the optimizers take the three), and the real call
 forms are pinned by the module doctests, by ``tests/backend/test_optimizers.py``'s own tests of the head, and by
 ``tests/test_dispatch.py``.
 
 The builders:
-- :func:`fit` -- a plain fit (or a fit of Taylor data at a jet shape ``order``): ``LeastSquaresOracle()`` and
+- :func:`fit` -- a plain fit (or a fit of Taylor data at a jet shape ``order``):
   ``LeastSquaresBatch(kind, order, sample, y, block_weight=block_weight, full_weight=full_weight)``;
 - :func:`derivative_fit` -- a fit of derivative data along the line ``w + s p`` (what the old derivative kinds fitted):
   the sample ``affine_jet(ww, pp)`` (entries: the apply kind at ``affine_jet(index_to_one_hot(index, shape), pp)``),
@@ -44,39 +44,38 @@ import t3toolbox.backend.optimization.geometry as bgeo
 import t3toolbox.backend.algebra.sharing as sharing_module
 import t3toolbox.backend.sampling.jets as jets
 import t3toolbox.backend.optimization.uniform_fitting as uf
-from t3toolbox.backend.optimization.fitting import LeastSquaresOracle, LeastSquaresBatch
+from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
 
 import _junk
 
 
 class Fit(typ.NamedTuple):
     geom:         typ.Any
-    oracle:       typ.Any
     batch:        typ.Any
     regularizer:  typ.Any = None
 
     def local_model(self, x, **kw):
-        return bfit.local_model(self.geom, self.oracle, self.batch, x, regularizer=self.regularizer, **kw)
+        return bfit.local_model(self.geom, self.batch, x, regularizer=self.regularizer, **kw)
 
     def objective(self, x, batch=None):
-        return bfit.point_objective(self.geom, self.oracle, self.batch if batch is None else batch, x,
+        return bfit.point_objective(self.geom, self.batch if batch is None else batch, x,
                                    regularizer=self.regularizer)
 
     def newton_cg(self, x0, **kw):
-        return opt.newton_cg(self.geom, self.oracle, self.batch, x0, regularizer=self.regularizer, **kw)
+        return opt.newton_cg(self.geom, self.batch, x0, regularizer=self.regularizer, **kw)
 
     def gradient_descent(self, x0, **kw):
-        return opt.gradient_descent(self.geom, self.oracle, self.batch, x0, regularizer=self.regularizer, **kw)
+        return opt.gradient_descent(self.geom, self.batch, x0, regularizer=self.regularizer, **kw)
 
     def mc_sgd(self, x0, rng, batch_size, **kw):
-        return opt.mc_sgd(self.geom, self.oracle, self.batch, x0, rng, batch_size, regularizer=self.regularizer, **kw)
+        return opt.mc_sgd(self.geom, self.batch, x0, rng, batch_size, regularizer=self.regularizer, **kw)
 
     def adam(self, x0, rng, batch_size, **kw):
-        return opt.adam(self.geom, self.oracle, self.batch, x0, rng, batch_size, regularizer=self.regularizer, **kw)
+        return opt.adam(self.geom, self.batch, x0, rng, batch_size, regularizer=self.regularizer, **kw)
 
     def padded_start(self, x_old, tucker_ranks, tt_ranks, **kw):   # with the geometry's sharing
         sharing = sharing_module.groups_to_labels(self.geom.groups) if self.geom.groups else None
-        return bgeo.padded_start(self.oracle, self.batch, x_old, tucker_ranks, tt_ranks, sharing=sharing, **kw)
+        return bfit.padded_start(self.batch, x_old, tucker_ranks, tt_ranks, sharing=sharing, **kw)
 
     def with_(self, **fields):                       # a copy with fields replaced (a regularizer, a batch)
         return self._replace(**fields)
@@ -95,7 +94,7 @@ def fit(
 ) -> Fit:
     order = tuple(order)
     block = None if block_weight is None else np.asarray(block_weight)
-    return Fit(geom, LeastSquaresOracle(), LeastSquaresBatch(kind, order, sample, y, block_weight=block,
+    return Fit(geom, LeastSquaresBatch(kind, order, sample, y, block_weight=block,
                                                              full_weight=full_weight), regularizer)
 
 
@@ -116,7 +115,7 @@ def derivative_fit(
         kind, sample = 'apply', jets.index_to_one_hot(sample, shape)
     prepare = jets.prepare_probe_derivative_data if kind == 'probe' else jets.prepare_apply_derivative_data
     y, block, _ = prepare(o, derivatives, None if block_weight is None else np.asarray(block_weight))
-    return Fit(geom, LeastSquaresOracle(), LeastSquaresBatch(kind, o, jets.affine_jet(sample, pp), y,
+    return Fit(geom, LeastSquaresBatch(kind, o, jets.affine_jet(sample, pp), y,
                                                              block_weight=block), regularizer)
 
 
@@ -192,7 +191,7 @@ def uniform(
     start = (ux.data[0], ux.data[1])
     if junk:                                                     # finite junk in the start's padding
         start = _junk.point_pair(ux.data[0], ux.data[1], ux.shape, ux.data[3])
-    return Fit(geom, ragged.oracle, batch, ragged.regularizer), start
+    return Fit(geom, batch, ragged.regularizer), start
 
 
 def old_vocabulary(
@@ -202,8 +201,8 @@ def old_vocabulary(
         shape,                        # the mode sizes
         order=None,                   # derivative kinds: the highest order
         weight=None,                  # plain probe (d,); a derivative kind: (n+1,) per order, or probe (d, n+1)
-):                                    # (oracle, batch)
-    """(oracle, batch) of a fit stated in the 2026.5.0 vocabulary, built with the public helpers: a plain kind at the
+):                                    # the batch
+    """The batch of a fit stated in the 2026.5.0 vocabulary, built with the public helpers: a plain kind at the
     jet shape ``()``; a derivative kind along the lines ``affine_jet(ww, pp)`` (entries: the apply kind at the one-hot
     jet) with ``prepare_probe_derivative_data`` / ``prepare_apply_derivative_data``; a 1-D per-order weight of a probe
     fit broadcast over the modes. (Test-only; independent of ``optimizers``' translation of the old call form.)"""
@@ -216,7 +215,7 @@ def old_vocabulary(
     else:
         fit = globals()['fit'](None, kind, sample, data,
                                block_weight=None if weight is None else np.asarray(weight, dtype=float))
-    return fit.oracle, fit.batch
+    return fit.batch
 
 
 def frontend_batch(
@@ -279,9 +278,9 @@ def old_model(
         y = np.asarray(z) - np.asarray(residual)
         if stack:
             y = _one_over_the_stack(y, (Ellipsis,), stack)
-    oracle, batch = old_vocabulary(kind, sample, y, tuple(rx.shape), order, weight)
-    shared = shared_over(Fit(None, oracle, batch), tuple(rx.stack_shape))
-    return fitting.local_model(geometry, oracle, frontend_batch(shared.batch, x), x, **kwargs)
+    batch = old_vocabulary(kind, sample, y, tuple(rx.shape), order, weight)
+    shared = shared_over(Fit(None, batch), tuple(rx.stack_shape))
+    return fitting.local_model(geometry, frontend_batch(shared.batch, x), x, **kwargs)
 
 
 def _one_over_the_stack(y, lead, stack):

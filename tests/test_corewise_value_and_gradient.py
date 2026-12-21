@@ -24,14 +24,13 @@ SHAPE = (4, 5, 6)
 TUCKER_RANKS = (2, 3, 2)
 TT_RANKS = (1, 2, 3, 1)
 W = 7                                    # samples
-ORACLE = fitting.LeastSquaresOracle()
 
 
 def _value_and_gradient(geometry, batch, x, regularizer=None, misfit_scale=None):
     '''``(f, g)`` read off the frontend local model: the objective and the gradient vector with respect to the cores
     (the Riesz image of the model's covector: on a shared geometry each group's mean), a pair of core tuples (on a
     uniform ``x`` the supercore pair).'''
-    model = fitting.local_model(geometry, ORACLE, batch, x, regularizer=regularizer, misfit_scale=misfit_scale)
+    model = fitting.local_model(geometry, batch, x, regularizer=regularizer, misfit_scale=misfit_scale)
     return model.objective_value, tuple(geometry.riesz(model.gradient).coordinates)
 
 
@@ -185,7 +184,7 @@ class TestValueAndGradient(unittest.TestCase):
         batch = fitting.LeastSquaresBatch('entries', (), sample, y)
         reg = IdentityRegularizer(0.3)
         f, g = _value_and_gradient(t3m.COREWISE, batch, x, regularizer=reg)
-        np.testing.assert_allclose(f, bfit.point_objective(bgeo.CorewiseGeometryOps(), ORACLE, batch.data, x.data,
+        np.testing.assert_allclose(f, bfit.point_objective(bgeo.CorewiseGeometryOps(), batch.data, x.data,
                                                            reg), rtol=1e-12)
         fd = lambda cores: (_dense_f(cores, 'entries', sample, y)
                             + 0.15 * sum(np.sum(a ** 2) for grp in cores for a in grp))

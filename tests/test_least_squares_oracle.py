@@ -46,7 +46,7 @@ import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m
 import t3toolbox.backend.sampling.sampling_variables as sv
 import t3toolbox.backend.sampling.packing as packing
-from t3toolbox.backend.optimization.fitting import LeastSquaresOracle, LeastSquaresBatch
+from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
 import t3toolbox.backend.optimization.fitting as bfit
 import t3toolbox.backend.optimization.geometry as bgeo
 import t3toolbox.backend.base.corewise as cw
@@ -207,7 +207,6 @@ class TestTheEngineAdditions(Fixture):
     def test_the_oracle_holds_what_is_free(self):
         for kind in ('probe', 'apply', 'entries'):
             order = ORDERS[kind][-1]
-            oracle = LeastSquaresOracle()
             b = self.batch(kind, order)
             for want in [('f',), ('f', 'g'), ('JtJp',), ('r', 'f')]:
                 with self.subTest(kind=kind, want=want):
@@ -218,7 +217,7 @@ class TestTheEngineAdditions(Fixture):
                         ran.append(rule.name)
                         return original(rule, *a, **k)
                     with unittest.mock.patch.object(sv, '_run', side_effect=counting):
-                        _, held = oracle.query(self.frame.data, b, want, **d, centers=self.centers)
+                        _, held = bfit.fit_variables(self.frame.data, b, want, **d, centers=self.centers)
                     args = dict(order=order, y=b.y, block_weight=b.block_weight, full_weight=b.full_weight,
                                 **d)                                       # the oracle's form (K1 part 4)
                     free = sv.computed_names(kind, self.frame.data, b.sample, want, **args,
@@ -231,7 +230,7 @@ class TestTheEngineAdditions(Fixture):
                     for name, value in zip(held.keys(), fresh):
                         self.assertEqual(relerr(held[name], value), 0.0, name)
                     # a later query at the same frame and batch: the held passed in comes back, plus what is new
-                    _, held2 = oracle.query(self.frame.data, b, ('g',), held=held, centers=self.centers)
+                    _, held2 = bfit.fit_variables(self.frame.data, b, ('g',), held=held, centers=self.centers)
                     for name in held.keys():
                         self.assertIs(held2[name], held[name])
                     self.assertEqual(set(held2.keys()) - set(held.keys()),
@@ -280,13 +279,12 @@ class TestQuery(Fixture):
         point = self.x.data
         for kind in ('probe', 'apply', 'entries'):
             for order in ORDERS[kind]:
-                oracle = LeastSquaresOracle()
                 b = self.batch(kind, order)
                 for call, frame, centers in (('manifold', self.frame.data, self.centers), ('corewise', point, None)):
                     with self.subTest(kind=kind, order=order, call=call):
                         # a manifold frame takes both forms; a point the raw one only
                         d = dict(core_directions=self.dirs, **({'coordinates': self.v} if call == 'manifold' else {}))
-                        got, held = oracle.query(frame, b, WANT, **d, centers=centers)
+                        got, held = bfit.fit_variables(frame, b, WANT, **d, centers=centers)
                         ref = sv.sampling_variables(kind, frame, b.sample, WANT, order=order, y=b.y,
                                                     block_weight=b.block_weight, full_weight=b.full_weight, **d,
                                                     centers=centers)
@@ -297,7 +295,7 @@ class TestQuery(Fixture):
                                                  block_weight=b.block_weight, full_weight=b.full_weight, **d,
                                                  centers=centers)
                         self.assertEqual(set(held.keys()), free & set(HOLD))
-                        (ybs, fres, f), _ = oracle.query(frame, b, ('y_block_norm_sq', 'f_resolution', 'f'),
+                        (ybs, fres, f), _ = bfit.fit_variables(frame, b, ('y_block_norm_sq', 'f_resolution', 'f'),
                                                          centers=centers)
                         ybs_ref = y_block_metric_y(kind, order, b.y, b.block_weight, b.full_weight,
                                                    dict(zip(WANT, got))['r'])
@@ -311,7 +309,6 @@ class TestQuery(Fixture):
         xu = ut3.UniformTuckerTensorTrain.from_t3(self.x, N=6, n=4, r=4)
         for kind in ('probe', 'apply', 'entries'):
             for order in ORDERS[kind]:
-                oracle = LeastSquaresOracle()
                 b = self.batch(kind, order)
                 pb = pack_batch(b, 6)
                 if kind != 'entries':                    # garbage in the mode padding of every packed form (round 1)
@@ -328,8 +325,8 @@ class TestQuery(Fixture):
                     if kind != 'entries':
                         self.assertTrue(packing.form_of(pb.sample) == 'uniform')
                     want = ('f', 'r_block_norm_sq', 'y_block_norm_sq', 'f_resolution', 'g')
-                    rag, _ = oracle.query(self.x.data, b, want)
-                    uni, held = oracle.query(xu.data, pb, want)
+                    rag, _ = bfit.fit_variables(self.x.data, b, want)
+                    uni, held = bfit.fit_variables(xu.data, pb, want)
                     for name, a, c in zip(want[:4], uni[:4], rag[:4]):
                         self.assertLess(relerr(a, c), 1e-12, name)
                     gB, gG = uni[4]
@@ -348,7 +345,7 @@ class TestTheResolutionDtype(Fixture):
         f32 = lambda t: tuple(f32(a) for a in t) if isinstance(t, (tuple, list)) else np.asarray(t, np.float32)
         frame = f32(self.frame.data)
         b32 = LeastSquaresBatch('apply', (2,), f32(b.sample), f32(b.y), block_weight=f32(b.block_weight))
-        (f, fres, ybs), _ = LeastSquaresOracle().query(frame, b32, ('f', 'f_resolution', 'y_block_norm_sq'),
+        (f, fres, ybs), _ = bfit.fit_variables(frame, b32, ('f', 'f_resolution', 'y_block_norm_sq'),
                                                        centers=f32(self.centers))
         self.assertEqual(np.asarray(f).dtype, np.float32)
         self.assertEqual(np.asarray(ybs).dtype, np.float32)                  # the block sums in the result dtype too
@@ -361,22 +358,21 @@ class TestTheResolutionDtype(Fixture):
 class TestTheCorewiseDirection(Fixture):
 
     def test_the_three_cases(self):
-        oracle = LeastSquaresOracle()
         b = self.batch('apply', ())
         point = self.x.data
-        ref, _ = oracle.query(point, b, ('JtJp', 'Jp', 'Kp'), core_directions=self.dirs)
-        renamed, _ = oracle.query(point, b, ('JtJp', 'Jp', 'Kp'), coordinates=self.dirs)
+        ref, _ = bfit.fit_variables(point, b, ('JtJp', 'Jp', 'Kp'), core_directions=self.dirs)
+        renamed, _ = bfit.fit_variables(point, b, ('JtJp', 'Jp', 'Kp'), coordinates=self.dirs)
         self.assertEqual(relerr(renamed, ref), 0.0)
-        same, _ = oracle.query(point, b, ('JtJp', 'Jp', 'Kp'), coordinates=self.dirs, core_directions=self.dirs)
+        same, _ = bfit.fit_variables(point, b, ('JtJp', 'Jp', 'Kp'), coordinates=self.dirs, core_directions=self.dirs)
         self.assertEqual(relerr(same, ref), 0.0)
         rebuilt = (tuple(self.dirs[0]), list(self.dirs[1]))                     # a rebuilt container, the same arrays
-        same, _ = oracle.query(point, b, ('JtJp', 'Jp', 'Kp'), coordinates=rebuilt, core_directions=self.dirs)
+        same, _ = bfit.fit_variables(point, b, ('JtJp', 'Jp', 'Kp'), coordinates=rebuilt, core_directions=self.dirs)
         self.assertEqual(relerr(same, ref), 0.0)
         other = (tuple(a.copy() for a in self.dirs[0]), self.dirs[1])           # equal values, other arrays
         with self.assertRaisesRegex(ValueError, 'one form of a direction'):
-            oracle.query(point, b, ('JtJp',), coordinates=other, core_directions=self.dirs)
+            bfit.fit_variables(point, b, ('JtJp',), coordinates=other, core_directions=self.dirs)
         # on a manifold frame both forms go through as given
-        (JtJp, Kp), _ = oracle.query(self.frame.data, b, ('JtJp', 'Kp'), coordinates=self.v, core_directions=self.dirs,
+        (JtJp, Kp), _ = bfit.fit_variables(self.frame.data, b, ('JtJp', 'Kp'), coordinates=self.v, core_directions=self.dirs,
                                      centers=self.centers)
         ref = sv.sampling_variables('apply', self.frame.data, b.sample, ('JtJp', 'Kp'), y=b.y,
                                     block_weight=b.block_weight, full_weight=b.full_weight, coordinates=self.v,
@@ -393,13 +389,12 @@ class TestTheDraw(Fixture):
         geom = bgeo.ManifoldGeometryOps()
         for kind in ('probe', 'apply', 'entries'):
             order = ORDERS[kind][-1]
-            oracle = LeastSquaresOracle()
             full = self.batch(kind, order)
-            model = bfit.local_model(geom, oracle, full, self.x.data)
+            model = bfit.local_model(geom, full, self.x.data)
             n, b = full.n_measurements, 2
             fs, gs = [], []
             for subset in itertools.combinations(range(n), b):
-                drawn = bfit.local_model(geom, oracle, full.take(np.array(subset)), self.x.data, misfit_scale=n / b)
+                drawn = bfit.local_model(geom, full.take(np.array(subset)), self.x.data, misfit_scale=n / b)
                 fs.append(float(drawn.misfit))
                 gs.append(leaves(drawn.gradient))
             with self.subTest(kind=kind):
@@ -421,10 +416,10 @@ class TestTheDraw(Fixture):
                     self.assertEqual(gamma, full.n_measurements / 2)
                     self.assertIsInstance(sub, LeastSquaresBatch)
                     self.assertIs(sub.block_weight, full.block_weight)
-                    args = (geom, LeastSquaresOracle(), sub, self.x.data, reg)
+                    args = (geom, sub, self.x.data, reg)
                     plain = bfit.local_model(*args, hessian='exact')
                     scaled = bfit.local_model(*args, hessian='exact', misfit_scale=gamma)
-                    bare = bfit.local_model(*args[:4], hessian='exact')         # no regularizer: the misfit alone
+                    bare = bfit.local_model(*args[:3], hessian='exact')         # no regularizer: the misfit alone
                     p = plain.riesz(self.v)
                     rho = float(plain.regularization)
                     self.assertLess(abs(float(scaled.objective) - (gamma * float(bare.misfit) + rho)),
@@ -451,7 +446,6 @@ class TestTheBatch(Fixture):
     def test_take(self):
         for kind in ('probe', 'apply', 'entries'):
             for order in ORDERS[kind]:
-                oracle = LeastSquaresOracle()
                 full = self.batch(kind, order)
                 idx = np.array([5, 0, 2])
                 sub = full.take(idx)
@@ -524,25 +518,15 @@ class TestTheBatch(Fixture):
         self.assertIsNone(none.y)
 
 
-class TestTheOracle(unittest.TestCase):
-
-    def test_value_hash_and_equality(self):
-        """Fieldless since K1 (the kind and the order are the batch's): every instance equal, one hash; a subclass is
-        another type (test_dispatch pins that it compiles apart)."""
-        a, b = LeastSquaresOracle(), LeastSquaresOracle()
-        self.assertEqual(a, b)
-        self.assertEqual(hash(a), hash(b))
-        with self.assertRaises(TypeError):
-            LeastSquaresOracle('probe', (2,))                        # the form before K1: the kind is the batch's
+class TestTheBatchClasses(unittest.TestCase):
 
     def test_reachable_from_the_frontend(self):
         import t3toolbox.fitting as fitting
-        self.assertIs(fitting.LeastSquaresOracle, LeastSquaresOracle)
         self.assertIsNot(fitting.LeastSquaresBatch, LeastSquaresBatch)              # each tier has its batch class
         front = fitting.LeastSquaresBatch('apply', (), [np.ones((2, 3)), np.ones((2, 4))], np.zeros(2))
         self.assertIs(type(front.data), LeastSquaresBatch)                            # the frontend hands over .data
-        self.assertIn('LeastSquaresOracle', fitting.__all__)
         self.assertIn('LeastSquaresBatch', fitting.__all__)
+        self.assertNotIn('LeastSquaresOracle', fitting.__all__)                       # U1 piece C: no oracle
 
 
 class TestTheBatchConstructor(unittest.TestCase):

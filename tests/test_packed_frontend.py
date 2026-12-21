@@ -569,24 +569,22 @@ class TestTheFrontendBatch(unittest.TestCase):
 
     def test_where_it_enters_packed(self):
         ux = ut3.UniformTuckerTensorTrain.from_t3(self.x)
-        oracle = fitting.LeastSquaresOracle()
         p = self.batch.pack()
-        model = fitting.local_model(t3m.MANIFOLD, oracle, p, ux)
-        ragged = fitting.local_model(t3m.MANIFOLD, oracle, self.batch, self.x)
+        model = fitting.local_model(t3m.MANIFOLD, p, ux)
+        ragged = fitting.local_model(t3m.MANIFOLD, self.batch, self.x)
         self.assertTrue(close(model.objective_value, ragged.objective_value))
         rows = [('E3', ValueError,
                  r'local_model: the batch has the mode sizes \(4, 5, 6\), where the point has the shape',
-                 lambda: fitting.local_model(t3m.MANIFOLD, oracle, p,
+                 lambda: fitting.local_model(t3m.MANIFOLD, p,
                                              ut3.UniformTuckerTensorTrain.from_t3(
                                                  t3.TuckerTensorTrain.randn((4, 5, 7), (2, 3, 2), (1, 2, 2, 1))))),
                 ('E4', ValueError, 'local_model: the batch is packed to N = 9, where the point is padded to N = 6',
-                 lambda: fitting.local_model(t3m.MANIFOLD, oracle, self.batch.pack(N=9), ux)),
+                 lambda: fitting.local_model(t3m.MANIFOLD, self.batch.pack(N=9), ux)),
                 ('E5', TypeError, 'local_model: a TuckerTensorTrain takes a ragged batch; the batch is packed',
-                 lambda: fitting.local_model(t3m.MANIFOLD, oracle, p, self.x)),
+                 lambda: fitting.local_model(t3m.MANIFOLD, p, self.x)),
                 ('checked at entry', ValueError,                                 # the batch's check, not the engine's
                  r'check_probe_data: y\[0\] and sample\[0\] disagree on W',
-                 lambda: fitting.local_model(t3m.MANIFOLD, oracle,
-                                             dc.replace(self.batch, y=[a[:9] for a in self.y]).pack(), ux))]
+                 lambda: fitting.local_model(t3m.MANIFOLD, dc.replace(self.batch, y=[a[:9] for a in self.y]).pack(), ux))]
         for row, error, words, call in rows:
             with self.subTest(row=row):
                 with self.assertRaisesRegex(error, words):
@@ -614,8 +612,7 @@ class TestTheFrontendBatch(unittest.TestCase):
         back = jax.jit(lambda b: b.unpack())(p)
         self.assertTrue(all(np.allclose(np.asarray(a), c, rtol=1e-5) for a, c in zip(back.y, self.y)))   # float32
         ux = ut3.UniformTuckerTensorTrain.from_t3(self.x)
-        shape = jax.eval_shape(lambda u, b: fitting.local_model(t3m.COREWISE, fitting.LeastSquaresOracle(),
-                                                                b, u).objective_value, ux, p)
+        shape = jax.eval_shape(lambda u, b: fitting.local_model(t3m.COREWISE, b, u).objective_value, ux, p)
         self.assertEqual(tuple(shape.shape), ())
 
 
@@ -816,23 +813,22 @@ class TestWhereABatchEnters(unittest.TestCase):
         self.ww = [rng.standard_normal((20, n)) for n in SHAPE]
         self.ragged = fitting.LeastSquaresBatch('apply', (), self.ww, self.x.apply(self.ww))
         self.packed = self.ragged.pack()
-        self.oracle = fitting.LeastSquaresOracle()
 
     def draw_of(self, batch):
         return lambda rng: (batch, 1.0)
 
     def test_a_batch_of_another_type_is_refused(self):
         '''Only the library's batch: anything else is a TypeError where it enters, before any work.'''
-        o, x = self.oracle, self.x
-        for who, call in (('local_model', lambda b: fitting.local_model(t3m.MANIFOLD, o, b, x)),
-                          ('newton_cg', lambda b: topt.newton_cg(t3m.MANIFOLD, o, b, x, max_newton=1))):
+        x = self.x
+        for who, call in (('local_model', lambda b: fitting.local_model(t3m.MANIFOLD, b, x)),
+                          ('newton_cg', lambda b: topt.newton_cg(t3m.MANIFOLD, b, x, max_newton=1))):
             with self.subTest(entry=who):
                 with self.assertRaisesRegex(TypeError, '%s: the batch is a t3toolbox.fitting.LeastSquaresBatch; got a '
                                                        'dict' % who):
                     call({'kind': 'apply'})
 
     def test_the_rows(self):
-        o, x, ux, rg, pk = self.oracle, self.x, self.ux, self.ragged, self.packed
+        x, ux, rg, pk = self.x, self.ux, self.ragged, self.packed
         rng = np.random.default_rng
         mine = dc.dataclass(frozen=True, eq=False, init=False)(type('Mine', (fb.LeastSquaresBatch,), {}))
         other_order = fb.LeastSquaresBatch('apply', (1,), self.ww, np.zeros((2, 20)))
@@ -841,47 +837,47 @@ class TestWhereABatchEnters(unittest.TestCase):
         e2 = '%s: a UniformTuckerTensorTrain takes a packed batch; %s is ragged: pack it once with batch.pack(N=6)'
         rows = [
             ('E1 local_model, ragged', TypeError, E1_WORDS % ('local_model', 'the batch'),
-             lambda: fitting.local_model(t3m.MANIFOLD, o, rg.data, x)),
+             lambda: fitting.local_model(t3m.MANIFOLD, rg.data, x)),
             ('E1 local_model, uniform', TypeError, E1_WORDS % ('local_model', 'the batch'),
-             lambda: fitting.local_model(t3m.MANIFOLD, o, pk.data, ux)),
+             lambda: fitting.local_model(t3m.MANIFOLD, pk.data, ux)),
             ('E1 a subclass of the backend batch', TypeError, E1_WORDS % ('local_model', 'the batch'),
-             lambda: fitting.local_model(t3m.MANIFOLD, o, mine('apply', (), self.ww, rg.y), x)),
+             lambda: fitting.local_model(t3m.MANIFOLD, mine('apply', (), self.ww, rg.y), x)),
             ('E1 gradient_descent', TypeError, E1_WORDS % ('gradient_descent', 'the batch'),
-             lambda: topt.gradient_descent(t3m.MANIFOLD, o, rg.data, x, n_iter=1)),
+             lambda: topt.gradient_descent(t3m.MANIFOLD, rg.data, x, n_iter=1)),
             ('E1 newton_cg, the validation batch', TypeError, E1_WORDS % ('newton_cg', 'the validation batch'),
-             lambda: topt.newton_cg(t3m.MANIFOLD, o, rg, x, val_batch=rg.data, max_newton=1)),
+             lambda: topt.newton_cg(t3m.MANIFOLD, rg, x, val_batch=rg.data, max_newton=1)),
             ('E1 mc_sgd, a draw', TypeError, E1_WORDS % ('mc_sgd', 'the batch a draw returned'),
-             lambda: topt.mc_sgd(t3m.MANIFOLD, o, rg, x, rng(0), 8, draw=self.draw_of(rg.take(np.arange(8)).data),
+             lambda: topt.mc_sgd(t3m.MANIFOLD, rg, x, rng(0), 8, draw=self.draw_of(rg.take(np.arange(8)).data),
                                  max_iter=1)),
             ('E1 before the kind and order of a draw', TypeError, E1_WORDS % ('adam', 'the batch a draw returned'),
-             lambda: topt.adam(t3m.COREWISE, o, rg, x, rng(0), 8, draw=self.draw_of(other_order), max_iter=1)),
+             lambda: topt.adam(t3m.COREWISE, rg, x, rng(0), 8, draw=self.draw_of(other_order), max_iter=1)),
             ('E1 before the kind and order of the validation batch', TypeError,
              E1_WORDS % ('newton_cg', 'the validation batch'),
-             lambda: topt.newton_cg(t3m.MANIFOLD, o, rg, x, val_batch=other_order, max_newton=1)),
+             lambda: topt.newton_cg(t3m.MANIFOLD, rg, x, val_batch=other_order, max_newton=1)),
             ('E2 local_model', TypeError, e2 % ('local_model', 'the batch'),
-             lambda: fitting.local_model(t3m.MANIFOLD, o, rg, ux)),
+             lambda: fitting.local_model(t3m.MANIFOLD, rg, ux)),
             ('E2 newton_cg', TypeError, e2 % ('newton_cg', 'the batch'),
-             lambda: topt.newton_cg(t3m.MANIFOLD, o, rg, ux, max_newton=1)),
+             lambda: topt.newton_cg(t3m.MANIFOLD, rg, ux, max_newton=1)),
             ('E2 adam', TypeError, e2 % ('adam', 'the batch'),
-             lambda: topt.adam(t3m.COREWISE, o, rg, ux, rng(0), 8, max_iter=1)),
+             lambda: topt.adam(t3m.COREWISE, rg, ux, rng(0), 8, max_iter=1)),
             ('E2 mc_sgd, a draw', TypeError, e2 % ('mc_sgd', 'the batch a draw returned'),
-             lambda: topt.mc_sgd(t3m.MANIFOLD, o, pk, ux, rng(0), 8,
+             lambda: topt.mc_sgd(t3m.MANIFOLD, pk, ux, rng(0), 8,
                                  draw=self.draw_of(rg.take(np.arange(8))), max_iter=1)),
             ('E3 mc_sgd, a draw of other mode sizes', ValueError,
              'mc_sgd: the batch a draw returned has the mode sizes (4, 5, 5), where the point has the shape (4, 5, 6)',
-             lambda: topt.mc_sgd(t3m.MANIFOLD, o, pk, ux, rng(0), 8, draw=self.draw_of(narrow.pack(N=6)),
+             lambda: topt.mc_sgd(t3m.MANIFOLD, pk, ux, rng(0), 8, draw=self.draw_of(narrow.pack(N=6)),
                                  max_iter=1)),
             ('E3 before E4', ValueError,
              'local_model: the batch has the mode sizes (4, 5, 5), where the point has the shape (4, 5, 6)',
-             lambda: fitting.local_model(t3m.MANIFOLD, o, narrow.pack(N=8), ux)),
+             lambda: fitting.local_model(t3m.MANIFOLD, narrow.pack(N=8), ux)),
             ('E4 newton_cg, the validation batch', ValueError,
              'newton_cg: the validation batch is packed to N = 8, where the point is padded to N = 6; pack its ragged '
              'form with batch.pack(N=6)',
-             lambda: topt.newton_cg(t3m.MANIFOLD, o, pk, ux, val_batch=rg.pack(N=8), max_newton=1)),
+             lambda: topt.newton_cg(t3m.MANIFOLD, pk, ux, val_batch=rg.pack(N=8), max_newton=1)),
             ('E5 gradient_descent', TypeError,
              'gradient_descent: a TuckerTensorTrain takes a ragged batch; the batch is packed (for a '
              'UniformTuckerTensorTrain): batch.unpack() is the ragged batch',
-             lambda: topt.gradient_descent(t3m.MANIFOLD, o, pk, x, n_iter=1))]
+             lambda: topt.gradient_descent(t3m.MANIFOLD, pk, x, n_iter=1))]
         for row, error, words, call in rows:
             with self.subTest(row=row):
                 with self.assertRaisesRegex(error, exactly(words)):
@@ -898,7 +894,7 @@ class TestTheLocalModel(unittest.TestCase):
         ww = [rng.standard_normal((10, n)) for n in SHAPE]
         y = [rng.standard_normal((10, n)) for n in SHAPE]
         batch = junked_batch(fitting.LeastSquaresBatch('probe', (), ww, y).pack())
-        model = fitting.local_model(t3m.MANIFOLD, fitting.LeastSquaresOracle(), batch, ux)
+        model = fitting.local_model(t3m.MANIFOLD, batch, ux)
         r = model.residual
         self.assertIsInstance(r, PackedVectors)
         self.assertTrue(r.mode_sizes == SHAPE and padding_is_zero(r))
@@ -926,7 +922,7 @@ class TestTheLocalModel(unittest.TestCase):
         for kind, sample, y in (('apply', ww, rng.standard_normal(10)), ('entries', index, rng.standard_normal(10))):
             with self.subTest(kind=kind):
                 batch = fitting.LeastSquaresBatch(kind, (), sample, y).pack()
-                model = fitting.local_model(t3m.COREWISE, fitting.LeastSquaresOracle(), batch, ux)
+                model = fitting.local_model(t3m.COREWISE, batch, ux)
                 z = x.apply(ww) if kind == 'apply' else x.to_dense()[index]
                 self.assertIs(type(model.residual), np.ndarray)
                 self.assertTrue(close(model.residual, z - y))
@@ -949,10 +945,10 @@ class TestAUniformFitNamesNoBackendModule(unittest.TestCase):
         for kind, sample, y in (('probe', ww, target.probe(ww)), ('entries', index, target.entries(index))):
             with self.subTest(kind=kind):
                 batch = t3t.LeastSquaresBatch(kind, (), sample, y).pack()
-                x, stats = t3t.newton_cg(t3t.MANIFOLD, t3t.LeastSquaresOracle(), batch, ux0, max_newton=5)
+                x, stats = t3t.newton_cg(t3t.MANIFOLD, batch, ux0, max_newton=5)
                 self.assertIsInstance(x, t3t.UniformTuckerTensorTrain)
                 self.assertLess(stats['losses'][-1], stats['losses'][0])
-                model = t3t.local_model(t3t.MANIFOLD, t3t.LeastSquaresOracle(), batch, x)
+                model = t3t.local_model(t3t.MANIFOLD, batch, x)
                 self.assertEqual(isinstance(model.residual, t3t.PackedVectors), kind == 'probe')
         self.assertNotIn('back' + 'end', inspect.getsource(TestAUniformFitNamesNoBackendModule))   # the word, split
 
@@ -974,7 +970,7 @@ class TestAdamOnAUniformManifold(unittest.TestCase):
         def loss(x):
             return 0.5 * float(np.sum((x.to_t3().apply(ww) - ya) ** 2))
         with self.assertWarnsRegex(RuntimeWarning, 'ill-advised and unsupported'):
-            x, _ = topt.adam(t3m.MANIFOLD, fitting.LeastSquaresOracle(), batch, x0, np.random.default_rng(0),
+            x, _ = topt.adam(t3m.MANIFOLD, batch, x0, np.random.default_rng(0),
                              20, max_iter=10)
         self.assertIsInstance(x, ut3.UniformTuckerTensorTrain)
         self.assertLess(loss(x), loss(x0))
@@ -996,9 +992,8 @@ class TestAFitAtAPaddedWidth(unittest.TestCase):
     def fits(self, batch, start):
         '''(name, the fitted tensor dense) of newton_cg and mc_sgd from ``start`` on ``batch``.'''
         G = t3m.MANIFOLD
-        o = fitting.LeastSquaresOracle()
-        xn, _ = topt.newton_cg(G, o, batch, start, max_newton=4)
-        xs, _ = topt.mc_sgd(G, o, batch, start, np.random.default_rng(0), 20, max_iter=4)
+        xn, _ = topt.newton_cg(G, batch, start, max_newton=4)
+        xs, _ = topt.mc_sgd(G, batch, start, np.random.default_rng(0), 20, max_iter=4)
         return [('newton_cg', xn), ('mc_sgd', xs)]
 
     def test_the_fit_at_a_padded_width_is_the_fit_on_the_real_modes(self):

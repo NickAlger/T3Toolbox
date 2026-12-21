@@ -1,5 +1,5 @@
 """Tests for the backend-first optimizers (dev/archive/optimizers_plan.md, G3), on the graded-messages seam (P16):
-a fit is a geometry, an oracle, its batch and a regularizer (`tests/_fits.py` builds them from plain specs).
+a fit is a geometry, its batch and a regularizer (`tests/_fits.py` builds them from plain specs).
 
 Correctness gold standard: the backend LocalModel's values against DENSE ground truth (the dense tensor, its
 Jacobian along a direction, finite differences of the dense objective), never the model against itself; and its
@@ -44,13 +44,13 @@ import t3toolbox.backend.base.corewise as cw
 import t3toolbox.optimizers as topt
 import t3toolbox.uniform_tucker_tensor_train as ut3
 from t3toolbox.backend.base.common import is_jax_ndarray
-from t3toolbox.backend.optimization.fitting import LeastSquaresOracle, LeastSquaresBatch
+from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
 from t3toolbox.backend.sampling.jets import affine_jet
 from t3toolbox.backend.sampling.sampling_variables import frame_form
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))   # tests/
 import _derivative_data as dd       # derivative data from the merged methods (P13b)
-import _fits as F                   # a backend fit (geometry, oracle, batch, regularizer) from plain specs (P16)
+import _fits as F                   # a backend fit (geometry, batch, regularizer) from plain specs (P16)
 
 SHAPE, TUCKER, TT = (8, 8, 8), (3, 3, 3), (1, 3, 3, 1)
 
@@ -374,7 +374,7 @@ class TestBackendOptimizers(unittest.TestCase):
                 self.assertEqual(prob.batch.n_measurements, NP * NX)
                 drawn, gamma = bfit.flat_draw(prob.batch, 5)(rng)
                 self.assertEqual(gamma, NP * NX / 5)
-                self.assertTrue(np.isfinite(float(bfit.local_model(prob.geom, prob.oracle, drawn, X0.data).objective)))
+                self.assertTrue(np.isfinite(float(bfit.local_model(prob.geom, drawn, X0.data).objective)))
         # recovery: mc_sgd (manifold) from a zero start, apply-derivative data + the flat default draw
         prob_m = F.derivative_fit(bgeo.ManifoldGeometryOps(), 'apply', order, ww, pp,
                                   dd.forward(Xtrue, 'apply', ww, pp, order), block_weight=omega)
@@ -752,9 +752,9 @@ class TestBackendOptimizers(unittest.TestCase):
         geom, x = prob.geom, t3.TuckerTensorTrain.randn(SHAPE, TUCKER, TT).data
         drawn, gamma = bfit.flat_draw(prob.batch, b)(np.random.default_rng(1))
         self.assertEqual(gamma, n / b)
-        lm = bfit.local_model(geom, prob.oracle, drawn, x, regularizer=reg, misfit_scale=gamma)
-        lm_plain = bfit.local_model(geom, prob.oracle, drawn, x, regularizer=reg)    # the same samples, scale 1
-        lm_free = bfit.local_model(geom, prob.oracle, drawn, x)                      # no regularizer
+        lm = bfit.local_model(geom, drawn, x, regularizer=reg, misfit_scale=gamma)
+        lm_plain = bfit.local_model(geom, drawn, x, regularizer=reg)    # the same samples, scale 1
+        lm_free = bfit.local_model(geom, drawn, x)                      # no regularizer
         s = n / b
         rho = float(reg.value(geom, geom.point_cores(lm.frame, lm.centers)))
         self.assertGreater(rho, 0.0)
@@ -767,7 +767,7 @@ class TestBackendOptimizers(unittest.TestCase):
         self.assertAlmostEqual(float(lm.gn_quadratic(g)), q_want, delta=1e-10 * q_want)
         self.assertAlmostEqual(float(lm_plain.objective), float(lm_free.objective) + rho,       # the unscaled control
                                delta=1e-10 * float(lm_plain.objective))
-        self.assertAlmostEqual(float(prob.objective(x)), float(bfit.local_model(geom, prob.oracle, prob.batch, x,
+        self.assertAlmostEqual(float(prob.objective(x)), float(bfit.local_model(geom, prob.batch, x,
                                                                                regularizer=reg).objective),
                                delta=1e-10 * float(prob.objective(x)))           # the full-batch objective
 
@@ -909,28 +909,41 @@ def _point_key(frame):
     return float(sum(np.sum(np.asarray(a, dtype=float) ** 2) for a in leaves(frame[:2])))
 
 
-@dc.dataclass(frozen=True, eq=False)
-class _OffsetOracle(LeastSquaresOracle):
-    """A least-squares oracle whose ``f`` at every POINT other than the run's start (a corewise frame whose cores are
-    not the start's, ``start_key``: where the optimizers score a trial step) is raised by a constant. While the run
-    stays at its start, every trial then looks like an ascent, so every one is rejected while the model stays accurate
-    -- the only way to drive the radius to its floor with |pred| far above the resolution. The mechanism does not depend
-    on which route reads the current point's value: that point IS the start, unshifted on either route (D9). (A user
-    oracle: the fitting layer's extension point.)"""
-    offset: float = 0.0
-    start_key: typ.Optional[float] = None            # None: every point is shifted
+class _Offset:
+    """A fit whose ``f`` at every POINT other than the run's start (a corewise frame whose cores are not the start's,
+    ``start_key``: where the optimizers score a trial step) is raised by a constant, ``fit_variables`` patched for the
+    duration of each call. While the run stays at its start, every trial then looks like an ascent, so every one is
+    rejected while the model stays accurate -- the only way to drive the radius to its floor with |pred| far above the
+    resolution. The mechanism does not depend on which route reads the current point's value: that point IS the start,
+    unshifted on either route (D9)."""
 
-    def query(self, frame, batch, want, **kwargs):
-        values, held = super().query(frame, batch, want, **kwargs)
+    def __init__(self, fit, offset, start_key):
+        self.fit, self.offset, self.start_key = fit, offset, start_key
+
+    def fit_variables(self, frame, batch, want, **kwargs):
+        values, held = _REAL_FIT_VARIABLES(frame, batch, want, **kwargs)
         if frame_form(frame)[1] == 'corewise' and (self.start_key is None or _point_key(frame) != self.start_key):
             values = tuple(v + self.offset if name == 'f' else v for name, v in zip(want, values))
         return values, held
 
+    def __getattr__(self, name):
+        member = getattr(self.fit, name)
+        if not callable(member):
+            return member
+
+        def patched(*args, **kwargs):
+            with unittest.mock.patch.object(bfit, 'fit_variables', self.fit_variables):
+                return member(*args, **kwargs)
+        return patched
+
+
+_REAL_FIT_VARIABLES = bfit.fit_variables
+
 
 def _offset(fit, offset, x0=None):
-    """``fit`` with its oracle's objective raised by ``offset`` away from the start ``x0`` (:class:`_OffsetOracle`)."""
+    """``fit`` with its objective raised by ``offset`` away from the start ``x0`` (:class:`_Offset`)."""
     key = None if x0 is None else _point_key(fit.geom.point_data(x0))
-    return fit.with_(oracle=_OffsetOracle(offset, key))
+    return _Offset(fit, offset, key)
 
 
 def _restart_problem(W=60, order=1):
@@ -1139,7 +1152,7 @@ class TestTrustRegionNewton(unittest.TestCase):
 
     def test_floor_d_trust_region_floor(self):
         """(d) 'trust_region_floor' fires only after rejections drive Δ below 1e-12·Δ0 -- here every trial is
-        rejected (every point but the start carries an offset, _OffsetOracle) while |pred| stays far above
+        rejected (every point but the start carries an offset, _Offset) while |pred| stays far above
         the resolution, so the objective floor never applies; with GN + trust region too."""
         base = _pd_problem(0)
         f0 = float(base.objective(_rank2_start()))
@@ -1234,7 +1247,7 @@ class TestProblemContracts(unittest.TestCase):
         other = LeastSquaresBatch('apply', (), ww, b + 5.0)
         truth = 0.5 * float(np.sum((x.apply(ww) - (b + 5.0)) ** 2))
         self.assertAlmostEqual(float(problem.objective(x.data, batch=other)), truth, places=8)
-        self.assertAlmostEqual(float(bfit.local_model(problem.geom, problem.oracle, other, x.data).objective), truth,
+        self.assertAlmostEqual(float(bfit.local_model(problem.geom, other, x.data).objective), truth,
                                places=8)
         self.assertNotAlmostEqual(float(problem.objective(x.data)), truth, places=3)
 
@@ -1293,15 +1306,15 @@ class TestOracleSeam(unittest.TestCase):
     def _direct_gradient(fit, x, batch, gamma=1.0):
         """The model's gradient, gn_quadratic of it and objective at x on batch, its misfit scaled by ``gamma``, by
         DIRECT oracle queries with no held and no LocalModel (the reference the optimizer loops are compared with)."""
-        geom, oracle, reg = fit.geom, fit.oracle, fit.regularizer
+        geom, reg = fit.geom, fit.regularizer
         frame, centers = geom.base_point(x)
         aux = geom.precompute(frame, centers)
-        (f, g), _ = oracle.query(frame, batch, ('f', 'g'), centers=centers)
+        (f, g), _ = bfit.fit_variables(frame, batch, ('f', 'g'), centers=centers)
         f, g = gamma * f, cw.corewise_scale(geom.riesz(frame, g, aux=aux), gamma)
         if reg is not None:
             g = cw.corewise_add(g, reg.gradient(geom, frame, centers, aux=aux))
             f = f + reg.value(geom, geom.point_cores(frame, centers))
-        (q,), _ = oracle.query(frame, batch, ('Jp_norm_sq',), centers=centers, coordinates=geom.riesz(frame, g, aux=aux))
+        (q,), _ = bfit.fit_variables(frame, batch, ('Jp_norm_sq',), centers=centers, coordinates=geom.riesz(frame, g, aux=aux))
         q = gamma * q
         if reg is not None:
             q = q + reg.quadratic(geom, frame, g, aux=aux)
@@ -1327,16 +1340,16 @@ class TestOracleSeam(unittest.TestCase):
 
     # ---- the head ------------------------------------------------------------------------------------------------
     def test_the_heads(self):
-        """The four optimizers' heads (plan 2.4, N30): (geom, oracle, batch, x0, ...), regularizer after the positional
+        """The four optimizers' heads (plan 2.4, N30): (geom, batch, x0, ...), regularizer after the positional
         arguments; local_model and point_objective likewise; flat_draw."""
         import inspect
-        heads = {'newton_cg': ['geom', 'oracle', 'batch', 'x0', 'regularizer'],
-                 'gradient_descent': ['geom', 'oracle', 'batch', 'x0', 'regularizer'],
-                 'mc_sgd': ['geom', 'oracle', 'batch', 'x0', 'rng', 'batch_size', 'regularizer', 'draw'],
-                 'adam': ['geom', 'oracle', 'batch', 'x0', 'rng', 'batch_size', 'regularizer', 'draw'],
-                 'local_model': ['geom', 'oracle', 'batch', 'x_cores', 'regularizer', 'hessian', 'curvature_damping',
+        heads = {'newton_cg': ['geom', 'batch', 'x0', 'regularizer'],
+                 'gradient_descent': ['geom', 'batch', 'x0', 'regularizer'],
+                 'mc_sgd': ['geom', 'batch', 'x0', 'rng', 'batch_size', 'regularizer', 'draw'],
+                 'adam': ['geom', 'batch', 'x0', 'rng', 'batch_size', 'regularizer', 'draw'],
+                 'local_model': ['geom', 'batch', 'x_cores', 'regularizer', 'hessian', 'curvature_damping',
                                  'base_point'],
-                 'point_objective': ['geom', 'oracle', 'batch', 'x_cores', 'regularizer'],
+                 'point_objective': ['geom', 'batch', 'x_cores', 'regularizer'],
                  'flat_draw': ['batch', 'batch_size']}
         for name, head in heads.items():
             with self.subTest(function=name):
@@ -1350,13 +1363,14 @@ class TestOracleSeam(unittest.TestCase):
         self.assertFalse(hasattr(uf, 'uniform_least_squares_problem'))
 
     def test_want_is_a_literal_at_every_query(self):
-        """Every oracle query of the optimizers and of the model at a point (backend/optimization/optimizers.py and
-        fitting.py) names its want as a literal tuple of strings (the compile key is static and the call site readable;
-        plan 7.7)."""
+        """Every call of fit_variables by the optimizers and the model at a point (backend/optimization/optimizers.py
+        and fitting.py) names its want as a literal tuple of strings (the compile key is static and the call site
+        readable; plan 7.7)."""
         import ast
         import inspect
+        name = lambda f: f.attr if isinstance(f, ast.Attribute) else getattr(f, 'id', None)
         calls = [node for module in (opt, bfit) for node in ast.walk(ast.parse(inspect.getsource(module)))
-                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == 'query']
+                 if isinstance(node, ast.Call) and name(node.func) == 'fit_variables']
         self.assertGreaterEqual(len(calls), 10)
         for call in calls:
             with self.subTest(line=call.lineno):
@@ -1412,7 +1426,7 @@ class TestOracleSeam(unittest.TestCase):
         for draw in range(3):
             batch = fit.batch.take(rng.choice(n, size=40, replace=False))
             seen = []
-            x, stats = opt.newton_cg(fit.geom, fit.oracle, batch, x, max_newton=3, callback=seen.append,
+            x, stats = opt.newton_cg(fit.geom, batch, x, max_newton=3, callback=seen.append,
                                      g0_reference='warm_start')
             ww = batch.sample
             for k, info in enumerate(seen):
@@ -1433,8 +1447,8 @@ class TestOracleSeam(unittest.TestCase):
         trials = []
         real = bfit._point_objective_parts
 
-        def recording(geom, oracle, batch, x_cores, regularizer=None):
-            f, rho = real(geom, oracle, batch, x_cores, regularizer)
+        def recording(geom, batch, x_cores, regularizer=None):
+            f, rho = real(geom, batch, x_cores, regularizer)
             trials.append((x_cores, float(f)))
             return f, rho
         for step_control in ('trust_region', 'line_search'):
@@ -1490,7 +1504,7 @@ class TestOracleSeam(unittest.TestCase):
                             else:
                                 self.assertEqual(nxt['objective'], row['objective'])
                         for row, info in zip(h, seen):
-                            f, rho = bfit._point_objective_parts(fit.geom, fit.oracle, fit.batch, info.x_cores,
+                            f, rho = bfit._point_objective_parts(fit.geom, fit.batch, info.x_cores,
                                                                 fit.regularizer)
                             self.assertEqual((row['misfit'], row['regularization']), (float(f), float(rho)))
                             self.assertEqual(row['objective'], row['misfit'] + row['regularization'])
@@ -1932,19 +1946,12 @@ class TestNewtonTiming(unittest.TestCase):
         self.assertEqual(stats['timing']['phases'], dict.fromkeys(_PHASES, 0.0))
 
     def test_timing_changes_no_number(self):
-        """T3: x and stats bitwise on vs off (stats['timing'] and wall_time aside), the stock oracle and a user
-        oracle (whose query the build's 'oracle' lap times)."""
+        """T3: x and stats bitwise on vs off (stats['timing'] and wall_time aside)."""
         problem, x0 = _pd_problem(0), _rank2_start()
         for name, (_, kw) in self.CASES.items():
             with self.subTest(case=name):
                 self.assertEqual(untimed(problem.newton_cg(x0, timing=True, **kw)),
                                  untimed(problem.newton_cg(x0, **kw)))
-        user = _offset(problem, 0.0)                                       # a user oracle, here a no-op one
-        off = user.newton_cg(x0, max_newton=4)
-        (on, seen) = self.newton(user, x0, max_newton=4, timing=True)
-        self.assertEqual(untimed(on), untimed(off))
-        self.assertEqual(untimed(off), untimed(problem.newton_cg(x0, max_newton=4)))
-        check_timing(self, on[1], seen)
 
     def test_each_phase_is_its_own_work(self):
         """Every phase carries exactly its own work: the run's calls of the parts each phase names, and the clock's
@@ -1957,7 +1964,7 @@ class TestNewtonTiming(unittest.TestCase):
         (Two library-wide helpers are traced too, so the remainder's own work is pinned: ``‖x‖`` and ``-g`` before
         CG.)"""
         geom_cls = bgeo.ManifoldGeometryOps
-        traced = {'geom.base_point': (geom_cls, 'base_point'), 'oracle.query': (LeastSquaresOracle, 'query'),
+        traced = {'geom.base_point': (geom_cls, 'base_point'), 'fit_variables': (bfit, 'fit_variables'),
                   'geom.precompute': (geom_cls, 'precompute'), 'point_objective': (bfit, '_point_objective_parts'),
                   'geom.curvature_precompute': (geom_cls, 'curvature_precompute'),
                   '_objective_resolution': (opt, '_objective_resolution'),
@@ -2005,7 +2012,7 @@ class TestNewtonTiming(unittest.TestCase):
 
         problem = _pd_problem(0)
         common = {'geom.base_point': {'frame'},
-                  'oracle.query': {'oracle', 'gradient', 'reference', 'cg', 'forms', 'trial_objective'},
+                  'fit_variables': {'oracle', 'gradient', 'reference', 'cg', 'forms', 'trial_objective'},
                   'geom.precompute': {'companion', 'reference'}, 'point_objective': {'reference', 'trial_objective'},
                   'geom.retract': {'trial_retraction'},
                   '_lift_diagnostics': {'gradient'}, '_resolve_g0_reference': {'reference'}, '_cg_solve': {'cg'},
@@ -2016,7 +2023,7 @@ class TestNewtonTiming(unittest.TestCase):
             phases, seen = traced_run(problem, max_newton=4, hessian='exact')        # the default radius: forms
             self.assertTrue(any(i.tr_accepted is False for i in seen) and any(i.tr_accepted for i in seen))
             self.assertEqual(phases, dict(common, **{'geom.curvature_precompute': {'curvature'},
-                                                     'oracle.query': {'oracle', 'reference', 'cg', 'forms',
+                                                     'fit_variables': {'oracle', 'reference', 'cg', 'forms',
                                                                       'trial_objective', 'remainder'},
                                                      '_objective_resolution': {'remainder'},
                                                      '_initial_radius': {'forms'},
@@ -2282,18 +2289,18 @@ class TestSwitchNewton(unittest.TestCase):
                     counts = []
                     for kw in (dict(), dict(hessian='switch', switch_tau=0.0)):
                         wants = []
-                        real_query = LeastSquaresOracle.query
+                        real_query = bfit.fit_variables
 
-                        def query(oracle, frame, batch, want, **more):
+                        def query(frame, batch, want, **more):
                             wants.append(tuple(want))
-                            return real_query(oracle, frame, batch, want, **more)
+                            return real_query(frame, batch, want, **more)
                         real_precompute, companions = bgeo.ManifoldGeometryOps.precompute, []
 
                         @functools.wraps(real_precompute)    # the member parses: its annotations stay readable
                         def precompute(*args, **more):
                             companions.append(1)
                             return real_precompute(*args, **more)
-                        with unittest.mock.patch.object(LeastSquaresOracle, 'query', query), \
+                        with unittest.mock.patch.object(bfit, 'fit_variables', query), \
                                 unittest.mock.patch.object(bgeo.ManifoldGeometryOps, 'precompute', precompute):
                             problem.newton_cg(x0, max_newton=6, step_control=step_control, **kw)
                         counts.append(dict(transposes=sum(('g' in w) + ('JtJp' in w) for w in wants),

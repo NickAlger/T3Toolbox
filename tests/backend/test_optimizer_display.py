@@ -18,7 +18,7 @@ import t3toolbox.backend.optimization.fitting as bfit
 import t3toolbox.backend.optimization.geometry as bgeo
 import t3toolbox.backend.optimization.uniform_fitting as uf
 import t3toolbox.backend.optimization.optimizer_display as bdisp
-from t3toolbox.backend.optimization.fitting import LeastSquaresOracle, LeastSquaresBatch
+from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
 from t3toolbox.backend.optimization.regularization import IdentityRegularizer
 from t3toolbox.backend.sampling.jets import affine_jet
 import _derivative_data as dd
@@ -339,15 +339,15 @@ class TestMakeNewtonDisplay(unittest.TestCase):
         self.rng = np.random.default_rng(0)
         self.target = t3.TuckerTensorTrain.randn(SH, (2, 2, 2), (1, 2, 2, 1))
 
-    def run_display(self, oracle, batch, val_batch=None, x0=None, max_newton=3, newton=None, **kw):
+    def run_display(self, batch, val_batch=None, x0=None, max_newton=3, newton=None, **kw):
         """A newton_cg run with the display: (stats, records, printed, infos)."""
         printed, infos = [], []
-        display, records = bdisp.make_newton_display(oracle, batch, val_batch, print_fn=printed.append, **kw)
+        display, records = bdisp.make_newton_display(batch, val_batch, print_fn=printed.append, **kw)
 
         def callback(info):
             infos.append(info)
             display(info)
-        _, stats = bopt.newton_cg(bgeo.ManifoldGeometryOps(), oracle, batch, _start() if x0 is None else x0,
+        _, stats = bopt.newton_cg(bgeo.ManifoldGeometryOps(), batch, _start() if x0 is None else x0,
                                   max_newton=max_newton, callback=callback, **(newton or {}))
         return stats, records, printed, infos
 
@@ -355,14 +355,13 @@ class TestMakeNewtonDisplay(unittest.TestCase):
         """K1 part 0: the table's layout is read off the batch's order, and a validation batch of another kind or order
         is refused at once (its table would set two quantities side by side); a batch type without a kind and an order
         (a user's) is labelled by position and not refused against another such type."""
-        oracle = LeastSquaresOracle()
         batch = _batch('probe', (1,), 40, self.rng, self.target)
         for label, val in (('order', _batch('probe', (), 15, self.rng, self.target)),
                            ('kind', _batch('apply', (1,), 15, self.rng, self.target))):
             with self.subTest(other=label):
                 with self.assertRaisesRegex(ValueError, 'the validation batch is of kind'):
-                    bdisp.make_newton_display(oracle, batch, val, print_fn=None)
-        bdisp.make_newton_display(oracle, batch, _batch('probe', (1,), 15, self.rng, self.target), print_fn=None)
+                    bdisp.make_newton_display(batch, val, print_fn=None)
+        bdisp.make_newton_display(batch, _batch('probe', (1,), 15, self.rng, self.target), print_fn=None)
 
     def test_records_in_the_weights_shape(self):
         """train_err and val_err keep the block shape, nothing reduced: () per kind, (2,) and (1, 1) for probe and
@@ -370,12 +369,11 @@ class TestMakeNewtonDisplay(unittest.TestCase):
         cases = [('probe', ()), ('apply', ()), ('entries', ()), ('probe', (1,)), ('apply', (1,)), ('probe', (1, 1)),
                  ('apply', (1, 1))]
         for kind, order in cases:
-            oracle = LeastSquaresOracle()
             batch = _batch(kind, order, 40, self.rng, self.target)
             for validation in (False, True):
                 with self.subTest(kind=kind, order=order, validation=validation):
                     val_batch = _batch(kind, order, 15, self.rng, self.target) if validation else None
-                    stats, records, printed, _ = self.run_display(oracle, batch, val_batch, max_newton=2)
+                    stats, records, printed, _ = self.run_display(batch, val_batch, max_newton=2)
                     self.assertEqual(len(records), len(stats['history']))
                     for rec in records:
                         self.assertEqual(np.shape(rec['train_err']), _weight_shape(kind, order))
@@ -400,7 +398,7 @@ class TestMakeNewtonDisplay(unittest.TestCase):
                 batch = _batch(kind, (), 40, self.rng, self.target, weight)
                 batch = dc.replace(batch, y=_perturb(batch.y, y_noise, self.rng))
                 val_batch = _batch(kind, (), 15, self.rng, self.target)
-                _, records, printed, infos = self.run_display(LeastSquaresOracle(), batch, val_batch)
+                _, records, printed, infos = self.run_display(batch, val_batch)
                 for rec, info, text in zip(records, infos, printed):
                     T = t3.TuckerTensorTrain(*info.x_cores).to_dense()
                     for b, err in ((batch, rec['train_err']), (val_batch, rec['val_err'])):
@@ -431,7 +429,7 @@ class TestMakeNewtonDisplay(unittest.TestCase):
                     a[(slice(None),) * m + (bad,)] = 0.0
                 batch = LeastSquaresBatch(kind, order, batch.sample, ys if kind == 'probe' else ys[0],
                                           full_weight=omega)
-                _, records, _, infos = self.run_display(LeastSquaresOracle(), batch, max_newton=12)
+                _, records, _, infos = self.run_display(batch, max_newton=12)
                 for rec, info in zip(records, infos):
                     z = getattr(t3.TuckerTensorTrain(*info.x_cores), kind)(batch.sample, order)
                     zs = list(z) if kind == 'probe' else [z]
@@ -458,7 +456,7 @@ class TestMakeNewtonDisplay(unittest.TestCase):
                                    if kind == 'probe' else omega)
                 val_batch = _batch(kind, (), 40, self.rng, self.target)
                 val_batch = dc.replace(val_batch, y=_perturb(val_batch.y, 0.2, self.rng))
-                _, records, _, infos = self.run_display(LeastSquaresOracle(), batch, val_batch, max_newton=2)
+                _, records, _, infos = self.run_display(batch, val_batch, max_newton=2)
                 dense = (lambda T, b: _dense_probe(T, b.sample)) if kind == 'probe' else \
                     (lambda T, b: [_dense_apply(T, b.sample)])
                 as_list = (lambda y: list(y)) if kind == 'probe' else (lambda y: [y])
@@ -478,13 +476,12 @@ class TestMakeNewtonDisplay(unittest.TestCase):
 
     def test_no_unwt_figure_on_any_run(self):
         """M3: no row prints an ``(unwt …)`` figure: weighted, regularized, or on a drawn batch."""
-        oracle = LeastSquaresOracle()
         weighted = dc.replace(_batch('apply', (), 40, self.rng, self.target), full_weight=0.5 + self.rng.random(40))
         runs = [dict(batch=weighted), dict(batch=weighted, newton=dict(regularizer=IdentityRegularizer(1e-2))),
                 dict(batch=weighted.take(np.arange(0, 40, 2)))]
         for i, run in enumerate(runs):
             with self.subTest(run=i):
-                _, _, printed, _ = self.run_display(oracle, run['batch'], max_newton=2, newton=run.get('newton'))
+                _, _, printed, _ = self.run_display(run['batch'], max_newton=2, newton=run.get('newton'))
                 for text in printed:
                     self.assertNotIn('unwt', text)
 
@@ -497,7 +494,7 @@ class TestMakeNewtonDisplay(unittest.TestCase):
         batch = _batch('probe', (2,), 40, self.rng, self.target)
         val_batch = dc.replace(_batch('probe', (2,), 15, self.rng, self.target), block_weight=np.array([1., .5, .25]))
         with self.assertRaisesRegex(ValueError, r'sampling_variables: the block weight has shape \(3,\)'):
-            self.run_display(LeastSquaresOracle(), batch, val_batch, max_newton=1)
+            self.run_display(batch, val_batch, max_newton=1)
 
     def test_the_queries(self):
         """What the display asks of the oracle: y_block_norm_sq once per batch for the callback's life (two runs); each
@@ -505,19 +502,18 @@ class TestMakeNewtonDisplay(unittest.TestCase):
         the validation r_block_norm_sq at the same frame on val_batch, never with a held (the training one belongs to
         the training batch)."""
         import unittest.mock
-        oracle = LeastSquaresOracle()
         batch, val_batch = (_batch('probe', (1,), W, self.rng, self.target) for W in (40, 15))
         calls = []
-        real = LeastSquaresOracle.query
+        real = bfit.fit_variables
 
-        def recording(self_, frame, b, want, **kw):
+        def recording(frame, b, want, **kw):
             calls.append((frame, b, tuple(want), kw.get('held'), kw.get('centers')))
-            return real(self_, frame, b, want, **kw)
-        display, records = bdisp.make_newton_display(oracle, batch, val_batch, print_fn=None)
+            return real(frame, b, want, **kw)
+        display, records = bdisp.make_newton_display(batch, val_batch, print_fn=None)
         infos = []
-        with unittest.mock.patch.object(LeastSquaresOracle, 'query', recording):
+        with unittest.mock.patch.object(bfit, 'fit_variables', recording):
             for x0 in (_start(), t3.TuckerTensorTrain.randn(SH, (2, 2, 2), (1, 2, 2, 1)).data):
-                bopt.newton_cg(bgeo.ManifoldGeometryOps(), oracle, batch, x0, max_newton=3,
+                bopt.newton_cg(bgeo.ManifoldGeometryOps(), batch, x0, max_newton=3,
                                callback=lambda info: (infos.append(info), display(info)))
         y_calls = [c for c in calls if 'y_block_norm_sq' in c[2]]
         self.assertEqual([(c[1] is batch, c[1] is val_batch) for c in y_calls], [(True, False), (False, True)])
@@ -538,21 +534,20 @@ class TestMakeNewtonDisplay(unittest.TestCase):
         the row's point (the measured case: 2.469 on the drawn third against 0.550 recorded before); those queries get
         no held (the run's held belongs to the drawn batch); and no (unwt …) figure is printed (dropped in M3)."""
         import unittest.mock
-        oracle = LeastSquaresOracle()
         full = _batch('apply', (), 60, self.rng, self.target)
         full = dc.replace(full, y=_perturb(full.y, 0.05, self.rng))
         geom = bgeo.ManifoldGeometryOps()
         printed, infos, calls = [], [], []
-        display, records = bdisp.make_newton_display(oracle, full, print_fn=printed.append)
-        real = LeastSquaresOracle.query
+        display, records = bdisp.make_newton_display(full, print_fn=printed.append)
+        real = bfit.fit_variables
 
-        def recording(self_, frame, b, want, **kw):
+        def recording(frame, b, want, **kw):
             calls.append((b, tuple(want), kw.get('held')))
-            return real(self_, frame, b, want, **kw)
-        with unittest.mock.patch.object(LeastSquaresOracle, 'query', recording):
+            return real(frame, b, want, **kw)
+        with unittest.mock.patch.object(bfit, 'fit_variables', recording):
             for start in (0, 1):
                 drawn = full.take(np.arange(start, 60, 3))
-                bopt.newton_cg(geom, oracle, drawn, _start(), max_newton=3,
+                bopt.newton_cg(geom, drawn, _start(), max_newton=3,
                                callback=lambda info: (infos.append(info), display(info)))
         self.assertEqual(len(records), len(infos))
         for rec, info, text in zip(records, infos, printed):
@@ -571,9 +566,8 @@ class TestMakeNewtonDisplay(unittest.TestCase):
         none of the plain sweep's rules (xi, mu, nu, eta, z, r) while the display works."""
         import t3toolbox.backend.sampling.sampling_variables as sv
         import unittest.mock
-        oracle = LeastSquaresOracle()
         batch = _batch('probe', (1,), 40, self.rng, self.target)
-        display, records = bdisp.make_newton_display(oracle, batch, print_fn=None)
+        display, records = bdisp.make_newton_display(batch, print_fn=None)
         ran, real = [], sv._run
 
         def recording(rule, *args, **kwargs):
@@ -583,7 +577,7 @@ class TestMakeNewtonDisplay(unittest.TestCase):
         def callback(info):
             with unittest.mock.patch.object(sv, '_run', recording):
                 display(info)
-        bopt.newton_cg(bgeo.ManifoldGeometryOps(), oracle, batch, _start(), max_newton=3, callback=callback)
+        bopt.newton_cg(bgeo.ManifoldGeometryOps(), batch, _start(), max_newton=3, callback=callback)
         self.assertEqual(len(records), 3)
         self.assertFalse({'xi', 'mu', 'nu', 'eta', 'z', 'r'} & set(ran), ran)
 
@@ -594,20 +588,19 @@ class TestMakeNewtonDisplay(unittest.TestCase):
         import unittest.mock
         np.random.seed(0)
         target = t3.TuckerTensorTrain.randn(SH, (3, 3, 3), (1, 3, 3, 1))
-        oracle = LeastSquaresOracle()
         batch, val_batch = (_batch('probe', (1,), W, self.rng, target) for W in (40, 15))
         geom = bgeo.ManifoldGeometryOps()
         x0 = _start()
-        real = LeastSquaresOracle.query
+        real = bfit.fit_variables
         val_queries = []
 
-        def recording(self_, frame, b, want, **kw):
+        def recording(frame, b, want, **kw):
             if b is val_batch and 'r_block_norm_sq' in want:
                 val_queries.append(1)
-            return real(self_, frame, b, want, **kw)
-        cb, records = bdisp.make_newton_display(oracle, batch, val_batch, print_fn=None)
-        with unittest.mock.patch.object(LeastSquaresOracle, 'query', recording):
-            _, stats = bopt.newton_cg(geom, oracle, batch, x0, max_newton=10, hessian='exact', tr_radius0=1e3,
+            return real(frame, b, want, **kw)
+        cb, records = bdisp.make_newton_display(batch, val_batch, print_fn=None)
+        with unittest.mock.patch.object(bfit, 'fit_variables', recording):
+            _, stats = bopt.newton_cg(geom, batch, x0, max_newton=10, hessian='exact', tr_radius0=1e3,
                                       callback=cb)
         rows = stats['history']
         after_rejection = [k for k in range(1, len(rows)) if rows[k - 1]['tr_accepted'] is False]
@@ -619,12 +612,12 @@ class TestMakeNewtonDisplay(unittest.TestCase):
         for k in set(range(1, len(rows))) - set(after_rejection):
             self.assertIsNot(records[k]['val_err'], records[k - 1]['val_err'])
         first_rejection = after_rejection[0]
-        cb2, records2 = bdisp.make_newton_display(oracle, batch, val_batch, print_fn=None)
-        bopt.newton_cg(geom, oracle, batch, x0, max_newton=first_rejection, hessian='exact', tr_radius0=1e3,
+        cb2, records2 = bdisp.make_newton_display(batch, val_batch, print_fn=None)
+        bopt.newton_cg(geom, batch, x0, max_newton=first_rejection, hessian='exact', tr_radius0=1e3,
                        callback=cb2)
         self.assertIs(records2[-1]['tr_accepted'], False)
         np.random.seed(6)
-        bopt.newton_cg(geom, oracle, batch, t3.TuckerTensorTrain.randn(SH, (2, 2, 2), (1, 2, 2, 1)).data,
+        bopt.newton_cg(geom, batch, t3.TuckerTensorTrain.randn(SH, (2, 2, 2), (1, 2, 2, 1)).data,
                        max_newton=1, callback=cb2)
         self.assertIsNot(records2[-1]['train_err'], records2[-2]['train_err'])
         self.assertFalse(np.allclose(records2[-1]['val_err'], records2[-2]['val_err']))
@@ -635,9 +628,8 @@ class TestMakeNewtonDisplay(unittest.TestCase):
         (arrays bitwise)."""
         import re
         clock = re.compile(r'\| \d+\.\d\ds\b')
-        oracle = LeastSquaresOracle()
         batch, val_batch = (_batch('apply', (1, 1), W, self.rng, self.target) for W in (40, 15))
-        runs = [self.run_display(oracle, batch, val_batch, error_table=flag) for flag in (True, False)]
+        runs = [self.run_display(batch, val_batch, error_table=flag) for flag in (True, False)]
         (_, rec_on, text_on, _), (_, rec_off, text_off, _) = runs
         self.assertEqual([clock.sub('| T', t) for t in text_off],
                          [clock.sub('| T', t.split('\n')[0]) for t in text_on])
@@ -654,15 +646,14 @@ class TestMakeNewtonDisplay(unittest.TestCase):
 
     def test_uniform_equals_ragged(self):
         """The uniform layout: the packed batches give the ragged run's errors, in the same (unpadded) shape."""
-        oracle = LeastSquaresOracle()
         batch, val_batch = (_batch('probe', (1,), W, self.rng, self.target) for W in (40, 15))
         x0 = _start()
         ux = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain(*x0), N=8, n=3, r=3)
-        ufit, usc = F.uniform(F.Fit(bgeo.ManifoldGeometryOps(), oracle, batch), ux)
+        ufit, usc = F.uniform(F.Fit(bgeo.ManifoldGeometryOps(), batch), ux)
         uval = uf.pack_batch(val_batch, ux.N)
-        _, ragged, _, _ = self.run_display(oracle, batch, val_batch, x0=x0)
-        display, uniform = bdisp.make_newton_display(oracle, ufit.batch, uval, print_fn=None)
-        bopt.newton_cg(ufit.geom, oracle, ufit.batch, usc, max_newton=3, callback=display)
+        _, ragged, _, _ = self.run_display(batch, val_batch, x0=x0)
+        display, uniform = bdisp.make_newton_display(ufit.batch, uval, print_fn=None)
+        bopt.newton_cg(ufit.geom, ufit.batch, usc, max_newton=3, callback=display)
         self.assertEqual(len(ragged), len(uniform))
         for a, b in zip(ragged, uniform):
             for key in ('train_err', 'val_err'):
@@ -672,11 +663,10 @@ class TestMakeNewtonDisplay(unittest.TestCase):
     def test_a_drawn_batch(self):
         """A drawn batch is plain data, of fewer samples: a run on it reports its own misfit, unscaled (the scale of an
         estimate is the optimizer's, not the batch's), and no (unwt …) figure is printed."""
-        oracle = LeastSquaresOracle()
         full = _batch('apply', (), 60, self.rng, self.target)
         drawn = full.take(np.arange(0, 60, 3))
         x0 = _start()
-        _, on_drawn, printed, infos = self.run_display(oracle, drawn, x0=x0, max_newton=1)
+        _, on_drawn, printed, infos = self.run_display(drawn, x0=x0, max_newton=1)
         T = t3.TuckerTensorTrain(*infos[0].x_cores).to_dense()
         own = 0.5 * float(np.sum((_dense_apply(T, drawn.sample) - drawn.y) ** 2))
         self.assertAlmostEqual(infos[0].objective / own, 1.0, delta=1e-6)
@@ -831,9 +821,9 @@ class TestTimingDisplay(unittest.TestCase):
                          ('converged at row 0', dict(max_newton=30, gtol_rel=10.0))):
             with self.subTest(name):
                 timed, untimed = [], []
-                cb, _ = bdisp.make_newton_display(problem.oracle, problem.batch, print_fn=timed.append)
+                cb, _ = bdisp.make_newton_display(problem.batch, print_fn=timed.append)
                 _, stats = problem.newton_cg(x0, timing=True, callback=cb, **kw)
-                cb_plain, _ = bdisp.make_newton_display(problem.oracle, problem.batch, print_fn=untimed.append)
+                cb_plain, _ = bdisp.make_newton_display(problem.batch, print_fn=untimed.append)
                 problem.newton_cg(x0, callback=cb_plain, **kw)
                 rows = len(stats['history'])
                 self.assertEqual(len(timed), rows + 1)                       # a block per row, then the table
@@ -863,7 +853,7 @@ class TestTimingDisplay(unittest.TestCase):
         infos = []
         problem.newton_cg(x0, timing=True, max_newton=3, callback=infos.append)
         printed = []
-        cb, _ = bdisp.make_newton_display(problem.oracle, problem.batch, print_fn=printed.append)
+        cb, _ = bdisp.make_newton_display(problem.batch, print_fn=printed.append)
         last = dc.replace(infos[-1], converged=True, stop_reason=None)
         for info in infos[:-1] + [last]:
             cb(info)
@@ -876,9 +866,9 @@ class TestTimingDisplay(unittest.TestCase):
         problem, x0 = self._problem()
         for name, kw in (('capped', dict(max_newton=4)), ('converged at row 0', dict(max_newton=30, gtol_rel=10.0))):
             with self.subTest(name):
-                cb, timed = bdisp.make_newton_display(problem.oracle, problem.batch, print_fn=None)
+                cb, timed = bdisp.make_newton_display(problem.batch, print_fn=None)
                 problem.newton_cg(x0, timing=True, callback=cb, **kw)
-                cb_plain, untimed = bdisp.make_newton_display(problem.oracle, problem.batch, print_fn=None)
+                cb_plain, untimed = bdisp.make_newton_display(problem.batch, print_fn=None)
                 problem.newton_cg(x0, callback=cb_plain, **kw)
                 self.assertEqual(len(timed), len(untimed))
                 for a, b in zip(timed, untimed):
@@ -976,7 +966,7 @@ class TestSwitchDisplay(unittest.TestCase):
         import re
         problem, x0 = self._problem()
         printed, rows = [], []
-        display, _ = bdisp.make_newton_display(problem.oracle, problem.batch, print_fn=printed.append)
+        display, _ = bdisp.make_newton_display(problem.batch, print_fn=printed.append)
 
         def callback(info):
             rows.append(info)
@@ -1002,7 +992,7 @@ class TestSwitchDisplay(unittest.TestCase):
         texts = []
         for kw in (dict(hessian='switch', switch_tau=0.0), dict(step_control='trust_region')):
             text = []
-            cb, _ = bdisp.make_newton_display(problem.oracle, problem.batch, print_fn=text.append)
+            cb, _ = bdisp.make_newton_display(problem.batch, print_fn=text.append)
             problem.newton_cg(x0, max_newton=6, callback=cb, **kw)
             texts.append('\n'.join(text))
         self.assertEqual(texts[0].count(' | sw '), 6)                   # every row a Gauss-Newton-phase step row

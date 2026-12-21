@@ -39,7 +39,7 @@ import t3toolbox.backend.algebra.sharing as bsharing
 import t3toolbox.backend.algebra.ufv_masking as ufv_masking
 import t3toolbox.backend.algebra.tv_operations as tv
 from t3toolbox.backend.base.common import _supercore_real_slots
-from t3toolbox.backend.optimization.fitting import LeastSquaresOracle, LeastSquaresBatch
+from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
 
 SHAPE, TUCKER, TT, SHARING = (4, 4, 5), (2, 2, 3), (1, 2, 3, 1), (0, 0, 1)
 CASES = [(layer, sharing) for layer in ('ragged', 'uniform') for sharing in (None, SHARING)]
@@ -112,7 +112,7 @@ def _problem(layer, sharing, lam=0.0, hessian='gauss_newton', seed=0):
         batch = ufit.pack_batch(batch, ux.N)
         cores = (ux.data[0], ux.data[1])
     kw = dict(curvature_damping=0.0) if hessian == 'exact' else {}
-    lm = bfit.local_model(geom, LeastSquaresOracle(), batch, cores, hessian=hessian,
+    lm = bfit.local_model(geom, batch, cores, hessian=hessian,
                           regularizer=bopt.IdentityRegularizer(lam) if lam else None, **kw)
     A = np.einsum('wi,wj,wk->wijk', *ww).reshape(60, -1)                  # the apply map on dense tensors
     M = np.diag(fw ** 2)

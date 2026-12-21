@@ -8,7 +8,7 @@ stored as a tensor train.
 This package root re-exports the **frontend** surface: the tensor classes (ragged and uniform) and the uniform layer's
 per-mode object ``PackedVectors``, the frame/coordinates/tangent classes, the core-space vector classes, the geometry
 singletons, the local model
-(``local_model``, ``LocalModel``, the least-squares ``LeastSquaresOracle`` and the frontend ``LeastSquaresBatch``), and
+(``local_model``, ``LocalModel`` and the frontend ``LeastSquaresBatch``), and
 the optimizers. **Backend users import submodules explicitly** (e.g.
 ``from t3toolbox.backend.sampling import probing``) -- the backend is namespaced by module and
 deliberately not re-exported here. Naming conventions: ``docs/naming_conventions.md``.
@@ -41,7 +41,6 @@ from t3toolbox.manifold import MANIFOLD, COREWISE, shared
 from t3toolbox.fitting import (
     LocalModel,
     local_model,
-    LeastSquaresOracle,
     LeastSquaresBatch,
     affine_jet,
     index_to_one_hot,
@@ -102,8 +101,7 @@ __all__ = [
     # fitting models
     'LocalModel',
     'local_model',
-    # the least-squares objective (the oracle) and its data (the batch), for the optimizers and local_model (D7)
-    'LeastSquaresOracle',
+    # the data of a least-squares fit (the batch), for the optimizers and local_model (D7)
     'LeastSquaresBatch',
     # the input jets of a sampling function with a jet shape: a point moved along directions, and one-hot vectors
     'affine_jet',

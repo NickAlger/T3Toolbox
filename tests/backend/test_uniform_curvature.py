@@ -227,7 +227,7 @@ def _hvp_term_scale(m, p, K, curvature_only=False):
     geom, data = m.geom, m.curvature.geometry_data
     pp = geom.riesz(m.frame, p, aux=m.geom_aux)
     terms = [] if curvature_only else [
-        m.oracle.query(m.frame, m.batch, ('JtJp',), centers=m.centers, coordinates=pp, held=m.held)[0][0]]
+        bfit.fit_variables(m.frame, m.batch, ('JtJp',), centers=m.centers, coordinates=pp, held=m.held)[0][0]]
     if data is not None:
         th = geom.lift(m.frame, pp, data)
         k_g = geom.tangential_curvature(m.frame, th, data)
@@ -590,29 +590,29 @@ _DERIV_KINDS = ('apply_derivatives', 'entries_derivatives')
 # ---------------------------------------------------------------------------------------------------
 def _K_r(lm, theta_hat):
     """``K_{A^T omega^2 r} theta_hat``: the oracle's ``Kp`` along raw core directions at the model's frame (its held)."""
-    (Kp,), _ = lm.oracle.query(lm.frame, lm.batch, ('Kp',), centers=lm.centers, core_directions=theta_hat, held=lm.held)
+    (Kp,), _ = bfit.fit_variables(lm.frame, lm.batch, ('Kp',), centers=lm.centers, core_directions=theta_hat, held=lm.held)
     return Kp
 
 
-def _uniform_exact_model(uframe, plain_masks, oracle, batch, curvature_damping=None, geom=None, centers=None):
+def _uniform_exact_model(uframe, plain_masks, batch, curvature_damping=None, geom=None, centers=None):
     """A backend exact LocalModel AT A GIVEN uniform frame (``local_model(base_point=(frame, centers))``: ``geom.base_point`` would
     build its own, only gauge-equivalent to the ragged one), so the coordinates match the ragged model's slot for slot;
     ``centers`` are the bare centers of that point. On a corewise geometry the frame is the point: a six-element
     ``(B, G, G, G, shape, masks)`` is read as the point ``(B, G)``."""
     geom = geom or bgeo.UniformManifoldGeometryOps.from_frame(uframe, plain_masks)
     if isinstance(geom, bgeo.UniformCorewiseGeometryOps):
-        return bfit.local_model(geom, oracle, batch, (uframe[0], uframe[1]), hessian='exact',
+        return bfit.local_model(geom, batch, (uframe[0], uframe[1]), hessian='exact',
                                 curvature_damping=curvature_damping)
-    return bfit.local_model(geom, oracle, batch, (uframe[0], uframe[2]), hessian='exact',
+    return bfit.local_model(geom, batch, (uframe[0], uframe[2]), hessian='exact',
                             curvature_damping=curvature_damping, base_point=(uframe, centers))
 
 
-def _ragged_exact_model(rframe, oracle, batch, curvature_damping=None, geom=_MANIFOLD, centers=None):
+def _ragged_exact_model(rframe, batch, curvature_damping=None, geom=_MANIFOLD, centers=None):
     """The ragged twin: at the frame ``rframe`` (corewise: the point ``(B, G)`` of a four-store frame)."""
     if isinstance(geom, bgeo.CorewiseGeometryOps):
-        return bfit.local_model(geom, oracle, batch, (tuple(rframe[0]), tuple(rframe[1])), hessian='exact',
+        return bfit.local_model(geom, batch, (tuple(rframe[0]), tuple(rframe[1])), hessian='exact',
                                 curvature_damping=curvature_damping)
-    return bfit.local_model(geom, oracle, batch, (rframe[0], rframe[2]), hessian='exact',
+    return bfit.local_model(geom, batch, (rframe[0], rframe[2]), hessian='exact',
                             curvature_damping=curvature_damping, base_point=(rframe, centers))
 
 
@@ -704,10 +704,10 @@ class TestUniformGeometryExactMembers(unittest.TestCase):
         ubatch = _uniform_batch(fit, shape, ux.N)
         geom = bgeo.UniformManifoldGeometryOps.from_frame(frame, ux.data[3])          # held masks: the POINT's
         self.assertFalse(np.array_equal(geom.masks[1], frame[5][2]))
-        clean = _uniform_exact_model(frame, ux.data[3], fit.oracle, ubatch, 1e-5, geom=geom, centers=ucenters)
-        dirty = _uniform_exact_model(_dirty_frame(frame, seed=43), ux.data[3], fit.oracle, ubatch, 1e-5, geom=geom,
+        clean = _uniform_exact_model(frame, ux.data[3], ubatch, 1e-5, geom=geom, centers=ucenters)
+        dirty = _uniform_exact_model(_dirty_frame(frame, seed=43), ux.data[3], ubatch, 1e-5, geom=geom,
                                      centers=ucenters)
-        ragged = _ragged_exact_model(rframe, fit.oracle, fit.batch, 1e-5, centers=rcenters)
+        ragged = _ragged_exact_model(rframe, fit.batch, 1e-5, centers=rcenters)
         for K in _KS:
             with self.subTest(K=K):
                 p = _random_coordinate_sc(frame, K, rng)
@@ -796,15 +796,15 @@ def _exact_models(name, seed, rng, geometry='manifold', order=1, W=7, block_weig
     masks = (uframe[5][0], uframe[5][2])
     fit, ubatch = _kind_setup(kind, shape, W, n, rng, masks, N, order, block_weight)
     if geometry == 'manifold':
-        lm = _uniform_exact_model(uframe, masks, fit.oracle, ubatch, 1e-4, centers=ucenters)
-        rlm = [_ragged_exact_model(rframes[c], fit.oracle, fit.batch, 1e-4, centers=rcenters[c]) for c in range(n)]
+        lm = _uniform_exact_model(uframe, masks, ubatch, 1e-4, centers=ucenters)
+        rlm = [_ragged_exact_model(rframes[c], fit.batch, 1e-4, centers=rcenters[c]) for c in range(n)]
         vshapes = lambda c: _var_shapes(rframes[c])
     else:                                       # the corewise frame is the point; cframe (B, G, G, G, ...) for shapes
         cframe = ufc.ut3_corewise_frame(_theta_data(uframe))
         geom = bgeo.UniformCorewiseGeometryOps(shape, masks)
-        lm = _uniform_exact_model(cframe, masks, fit.oracle, ubatch, None, geom=geom)
+        lm = _uniform_exact_model(cframe, masks, ubatch, None, geom=geom)
         rcf = [fvc.t3_corewise_frame((f[0], f[2])) for f in rframes]
-        rlm = [_ragged_exact_model(rcf[c], fit.oracle, fit.batch, None, geom=_COREWISE) for c in range(n)]
+        rlm = [_ragged_exact_model(rcf[c], fit.batch, None, geom=_COREWISE) for c in range(n)]
         vshapes = lambda c: _var_shapes(rcf[c])
         uframe = cframe
     return lm, rlm, uframe, vshapes, n
@@ -866,7 +866,7 @@ class TestUniformExactLocalModel(unittest.TestCase):
                     left = uframe[5][2]
                     self.assertTrue(np.all(~left[0][..., 1:]) and np.all(~left[-1][..., 1:]))   # the boundary pads
                     self.assertGreater(float(np.abs(dirty[2][0][..., 1:, :, :]).max()), 1.0)    # ... hold garbage
-                lmd = _uniform_exact_model(dirty, (uframe[5][0], uframe[5][2]), lm.oracle, lm.batch,
+                lmd = _uniform_exact_model(dirty, (uframe[5][0], uframe[5][2]), lm.batch,
                                            1e-4 if geometry == 'manifold' else None,
                                            geom=None if geometry == 'manifold' else lm.geom,
                                            centers=lm.centers)
@@ -1047,7 +1047,7 @@ class TestUniformPlainKindsExactLocalModel(unittest.TestCase):
                         left = uframe[5][2]
                         self.assertTrue(np.all(~left[0][..., 1:]) and np.all(~left[-1][..., 1:]))   # the boundary pads
                         self.assertGreater(float(np.abs(dirty[2][0][..., 1:, :, :]).max()), 1.0)    # ... hold garbage
-                    lmd = _uniform_exact_model(dirty, (uframe[5][0], uframe[5][2]), lm.oracle, lm.batch,
+                    lmd = _uniform_exact_model(dirty, (uframe[5][0], uframe[5][2]), lm.batch,
                                                1e-4 if geometry == 'manifold' else None,
                                                geom=None if geometry == 'manifold' else lm.geom,
                                            centers=lm.centers)
@@ -1488,18 +1488,18 @@ def _shared_exact_models(name, seed, rng, geometry='manifold', order=1, W=7, blo
     fit, ubatch = _kind_setup(kind, shape, W, n, rng, masks, N, order, block_weight)
     if geometry == 'manifold':
         geom = bgeo.UniformManifoldGeometryOps.from_frame(uframe, masks, labels)
-        lm = _uniform_exact_model(uframe, masks, fit.oracle, ubatch, cd, geom=geom, centers=ucenters)
+        lm = _uniform_exact_model(uframe, masks, ubatch, cd, geom=geom, centers=ucenters)
         rgeom = _MANIFOLD.with_sharing(labels, shape)
-        rlm = [_ragged_exact_model(rframes[c], fit.oracle, fit.batch, cd, geom=rgeom, centers=rcenters[c])
+        rlm = [_ragged_exact_model(rframes[c], fit.batch, cd, geom=rgeom, centers=rcenters[c])
                for c in range(n)]
         vshapes = lambda c: _var_shapes(rframes[c])
     else:
         cframe = ufc.ut3_corewise_frame(_theta_data(uframe))
         geom = bgeo.UniformCorewiseGeometryOps(shape, masks, bgeo.canonical_groups(labels, shape))
-        lm = _uniform_exact_model(cframe, masks, fit.oracle, ubatch, None, geom=geom)
+        lm = _uniform_exact_model(cframe, masks, ubatch, None, geom=geom)
         rcf = [fvc.t3_corewise_frame((f[0], f[2])) for f in rframes]
         rgeom = _COREWISE.with_sharing(labels, shape)
-        rlm = [_ragged_exact_model(rcf[c], fit.oracle, fit.batch, None, geom=rgeom) for c in range(n)]
+        rlm = [_ragged_exact_model(rcf[c], fit.batch, None, geom=rgeom) for c in range(n)]
         vshapes = lambda c: _var_shapes(rcf[c])
         uframe = cframe
     return lm, rlm, uframe, vshapes, n
@@ -1582,7 +1582,7 @@ class TestUniformSharedExactModel(unittest.TestCase):
                 dirty = _dirty_frame(uframe, seed=79)
                 if geometry == 'corewise':                     # (B, G, G, G): ONE garbage-padded G, three times
                     dirty = (dirty[0], dirty[2], dirty[2], dirty[2]) + tuple(uframe[4:])
-                lmd = _uniform_exact_model(dirty, (uframe[5][0], uframe[5][2]), lm.oracle, lm.batch,
+                lmd = _uniform_exact_model(dirty, (uframe[5][0], uframe[5][2]), lm.batch,
                                            1e-4 if geometry == 'manifold' else None, geom=lm.geom,
                                            centers=lm.centers)
                 p = _random_coordinate_sc(uframe, (2,), rng)
@@ -1612,10 +1612,10 @@ class TestUniformSharedExactModel(unittest.TestCase):
         ubatch = _uniform_batch(fit, shape, ux.N)
         geom = bgeo.UniformManifoldGeometryOps.from_frame(frame, ux.data[3], labels)    # held masks: the POINT's
         self.assertFalse(np.array_equal(geom.masks[1], frame[5][2]))
-        clean = _uniform_exact_model(frame, ux.data[3], fit.oracle, ubatch, 1e-5, geom=geom, centers=ucenters)
-        dirty = _uniform_exact_model(_dirty_frame(frame, seed=83), ux.data[3], fit.oracle, ubatch, 1e-5, geom=geom,
+        clean = _uniform_exact_model(frame, ux.data[3], ubatch, 1e-5, geom=geom, centers=ucenters)
+        dirty = _uniform_exact_model(_dirty_frame(frame, seed=83), ux.data[3], ubatch, 1e-5, geom=geom,
                                      centers=ucenters)
-        ragged = _ragged_exact_model(rframe, fit.oracle, fit.batch, 1e-5, geom=_MANIFOLD.with_sharing(labels, shape),
+        ragged = _ragged_exact_model(rframe, fit.batch, 1e-5, geom=_MANIFOLD.with_sharing(labels, shape),
                                      centers=rcenters)
         for K in _KS:
             with self.subTest(K=K):
@@ -1679,8 +1679,8 @@ class TestUniformSharedExactModel(unittest.TestCase):
         masks = (uframe[5][0], uframe[5][2])
         fit = _pd(_MANIFOLD, ww, pp, r, 1)
         geom = bgeo.UniformManifoldGeometryOps.from_frame(uframe, masks, labels)
-        lm = _uniform_exact_model(uframe, masks, fit.oracle, uf.pack_batch(fit.batch, N), None, geom=geom, centers=ucenters)
-        rlm = _ragged_exact_model(rframe, fit.oracle, fit.batch, None, geom=_MANIFOLD.with_sharing(labels, shape),
+        lm = _uniform_exact_model(uframe, masks, uf.pack_batch(fit.batch, N), None, geom=geom, centers=ucenters)
+        rlm = _ragged_exact_model(rframe, fit.batch, None, geom=_MANIFOLD.with_sharing(labels, shape),
                                   centers=rcenters)
         P = _random_coordinate_sc(uframe, (3,), rng)
         HP = lm.hvp(P)
@@ -1783,7 +1783,7 @@ class TestUniformSharedExactModel(unittest.TestCase):
         ucenters = _pack_centers([rcenters], _frame_dims([rframe]))
         N = uframe[0].shape[-1]
         masks = (uframe[5][0], uframe[5][2])
-        ulm = _uniform_exact_model(uframe, masks, rprob.oracle, _uniform_batch(rprob, shape, N, seed=90), 0.0,
+        ulm = _uniform_exact_model(uframe, masks, _uniform_batch(rprob, shape, N, seed=90), 0.0,
                                    geom=bgeo.UniformManifoldGeometryOps.from_frame(uframe, masks, labels),
                                    centers=ucenters)
         omega, line = rprob.batch.block_weight, rprob.batch.sample            # the Taylor weight, (d, order+1)

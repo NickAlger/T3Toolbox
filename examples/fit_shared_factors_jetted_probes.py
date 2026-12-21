@@ -58,8 +58,7 @@ import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.manifold as t3m
 import t3toolbox.optimizers as optimizers
 from t3toolbox.backend.sampling.probing import dense_probe   # dense ground-truth jets (data generation only)
-from t3toolbox.fitting import (affine_jet, probe_taylor_to_derivatives, prepare_probe_derivative_data,
-                               LeastSquaresOracle, LeastSquaresBatch)
+from t3toolbox.fitting import (affine_jet, probe_taylor_to_derivatives, prepare_probe_derivative_data, LeastSquaresBatch)
 
 
 # --------------------------------------------------------------------------------------------------
@@ -128,7 +127,7 @@ def continuation_fit(geometry, sharing, label, T, T_norm, ww_tr, pp_tr, data_tr,
     for level in range(MAX_LEVELS):
         # No reference bookkeeping: each level's Newton stop is relative to the gradient at the zero tensor
         # of that level's ranks (the default g0_reference), not to the deflated warm-start gradient.
-        X, stats = optimizers.newton_cg(geometry, LeastSquaresOracle(), batch, X, max_newton=MAX_NEWTON)
+        X, stats = optimizers.newton_cg(geometry, batch, X, max_newton=MAX_NEWTON)
         dof = t3m.manifold_dim((SHAPE, X.tucker_ranks, X.tt_ranks), sharing=sharing)
         tr_e = weighted_misfit([np.asarray(z) for z in probe_taylor_to_derivatives(
                                    (ORDER,), X.probe(affine_jet(ww_tr, pp_tr), (ORDER,)))],

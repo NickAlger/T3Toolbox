@@ -94,12 +94,11 @@ to `1e-8` of itself, has the right norm in safe mode. (The backend `tv_gauge_res
 >>> derivatives = lambda t: fitting.probe_taylor_to_derivatives((1,), t.probe(fitting.affine_jet(ww, pp), (1,)))
 >>> y = derivatives(t3.TuckerTensorTrain.randn(shape, *ranks))
 >>> taylor_y, taylor_block, _ = fitting.prepare_probe_derivative_data((1,), y)       # Taylor coefficients
->>> oracle = fitting.LeastSquaresOracle()
 >>> batch = fitting.LeastSquaresBatch('probe', (1,), fitting.affine_jet(ww, pp), taylor_y, block_weight=taylor_block)
 >>> def model_at(x, hessian='gauss_newton'):
-...     return fitting.local_model(M, oracle, batch, x, hessian=hessian)
+...     return fitting.local_model(M, batch, x, hessian=hessian)
 >>> x0 = M.base_point(t3.TuckerTensorTrain.randn(shape, *ranks))
->>> model = fitting.local_model(M, oracle, batch, x0.to_t3(), hessian='exact', base_point=x0)
+>>> model = fitting.local_model(M, batch, x0.to_t3(), hessian='exact', base_point=x0)
 >>> p = M.randn(model.frame)
 >>> p = p / float(M.norm(p))
 >>> grad_at = lambda t: M.project_ambient(model.frame, M.riesz(model_at(M.retract(x0, p * t)).gradient).to_t3())

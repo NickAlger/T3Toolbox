@@ -36,7 +36,7 @@ free and contracts the other ``d-1``, so the restriction to the line ``X + sP`` 
 The method + rank continuation
 ------------------------------
 Riemannian inexact Newton-CG on the fixed-rank manifold, via ``optimizers.newton_cg(t3m.MANIFOLD,
-LeastSquaresOracle(), batch, ux0)``, the batch made from the derivative data and ω by
+batch, ux0)``, the batch made from the derivative data and ω by
 ``prepare_probe_derivative_data``. Continuation keeps the cheap ``resize`` /
 zero-pad bookkeeping in the **ragged** layer and drops into the **uniform** layer only for the fit (see
 ``fit_hilbert_uniform_newton_cg.py`` for why the zero-padded start is structurally minimal, so
@@ -52,8 +52,7 @@ import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.manifold as t3m                     # MANIFOLD (both layers), manifold_dim (the tangent-space DOF)
 import t3toolbox.optimizers as optimizers
 from t3toolbox.backend.sampling.probing import dense_probe  # dense ground-truth jets (data generation only)
-from t3toolbox.fitting import (affine_jet, probe_taylor_to_derivatives, prepare_probe_derivative_data,
-                               LeastSquaresOracle, LeastSquaresBatch)
+from t3toolbox.fitting import (affine_jet, probe_taylor_to_derivatives, prepare_probe_derivative_data, LeastSquaresBatch)
 
 
 # --------------------------------------------------------------------------------------------------
@@ -169,7 +168,7 @@ def main():
         ux0 = ut3.UniformTuckerTensorTrain.from_t3(X0)       # -> uniform for the fit
         # (no reference bookkeeping: each level's Newton stop is relative to the zero tensor of its ranks)
         ux, stats = optimizers.newton_cg(
-            t3m.MANIFOLD, LeastSquaresOracle(), batch, ux0, max_newton=MAX_NEWTON)
+            t3m.MANIFOLD, batch, ux0, max_newton=MAX_NEWTON)
         X = ux.to_t3()                                       # -> ragged for the next resize
 
         train_e = weighted_misfit([np.asarray(z) for z in probe_taylor_to_derivatives(

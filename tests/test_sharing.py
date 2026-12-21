@@ -982,7 +982,7 @@ class TestSharedGeometry(unittest.TestCase):
         ww = [np.random.randn(150, N) for N in shape]
         ww = [w / np.linalg.norm(w, axis=1, keepdims=True) for w in ww]
         b = A.apply(ww)
-        oracle, batch = fitting.LeastSquaresOracle(), fitting.LeastSquaresBatch('apply', (), ww, b)
+        batch = fitting.LeastSquaresBatch('apply', (), ww, b)
         spec = (0, 0, 0)
         tied_per_iter = []
 
@@ -991,7 +991,7 @@ class TestSharedGeometry(unittest.TestCase):
                 sharing.tucker_factors_shared(info.x_cores[0], spec)))))
 
         x0 = t3.TuckerTensorTrain.zeros(shape, n, r)
-        x_fit, stats = optimizers.newton_cg(t3m.shared(t3m.MANIFOLD, spec), oracle, batch, x0,
+        x_fit, stats = optimizers.newton_cg(t3m.shared(t3m.MANIFOLD, spec), batch, x0,
                                             max_newton=25, callback=cb)
         rel = float(np.linalg.norm(np.asarray(x_fit.to_dense()) - Ad) / np.linalg.norm(Ad))
         self.assertLess(rel, 1e-6)
@@ -1002,7 +1002,7 @@ class TestSharedGeometry(unittest.TestCase):
         x0c0 = t3.TuckerTensorTrain.randn(shape, n, r)
         tkc, ttc = x0c0.data
         x0c = t3.TuckerTensorTrain((tkc[0],) * 3, tuple(0.3 * np.asarray(G) for G in ttc))
-        xc, _ = optimizers.adam(t3m.shared(t3m.COREWISE, spec), oracle, batch, x0c,
+        xc, _ = optimizers.adam(t3m.shared(t3m.COREWISE, spec), batch, x0c,
                                 np.random.default_rng(0), batch_size=64, lr=3e-2, max_iter=1500)
         relc = float(np.linalg.norm(np.asarray(xc.to_dense()) - Ad) / np.linalg.norm(Ad))
         self.assertLess(relc, 1e-4)
@@ -1100,12 +1100,12 @@ class TestSharedContinuation(unittest.TestCase):
         ww = [np.random.randn(150, N) for N in shape]
         ww = [w / np.linalg.norm(w, axis=1, keepdims=True) for w in ww]
         b = A.apply(ww)
-        oracle, batch = fitting.LeastSquaresOracle(), fitting.LeastSquaresBatch('apply', (), ww, b)
+        batch = fitting.LeastSquaresBatch('apply', (), ww, b)
         x_lo, _, _ = A.t3svd(max_tucker_ranks=2, max_tt_ranks=2, sharing=spec)
         xp = x_lo.resize(shape, (3, 3, 3), (1, 3, 3, 1), sharing=spec)
         _, s_pad, _ = xp.t3svd(sharing=spec)
         self.assertEqual(float(np.asarray(s_pad[0])[-1]), 0.0)
-        x2, _ = optimizers.newton_cg(t3m.shared(t3m.MANIFOLD, spec), oracle, batch, xp, max_newton=2)
+        x2, _ = optimizers.newton_cg(t3m.shared(t3m.MANIFOLD, spec), batch, xp, max_newton=2)
         _, s_2, _ = x2.t3svd(sharing=spec)
         self.assertGreater(float(np.asarray(s_2[0])[-1]), 1e-3 * float(np.asarray(s_2[0])[0]))
         self.assertTrue(bool(np.all(np.asarray(x2.has_shared_tucker_factors(spec)))))
@@ -1121,11 +1121,11 @@ class TestSharedContinuation(unittest.TestCase):
         ww = [np.random.randn(150, N) for N in shape]
         ww = [w / np.linalg.norm(w, axis=1, keepdims=True) for w in ww]
         b = A.apply(ww)
-        oracle, batch = fitting.LeastSquaresOracle(), fitting.LeastSquaresBatch('apply', (), ww, b)
+        batch = fitting.LeastSquaresBatch('apply', (), ww, b)
         X = t3.TuckerTensorTrain.zeros(shape, (1, 1, 1), (1, 1, 1, 1))
         rel = np.inf
         for level in range(6):
-            X, stats = optimizers.newton_cg(t3m.shared(t3m.MANIFOLD, spec), oracle, batch, X, max_newton=30)
+            X, stats = optimizers.newton_cg(t3m.shared(t3m.MANIFOLD, spec), batch, X, max_newton=30)
             self.assertEqual(stats['history'][0]['g0_reference'], 'zero')
             self.assertTrue(bool(np.all(np.asarray(X.has_shared_tucker_factors(spec)))))
             rel = float(np.linalg.norm(np.asarray(X.to_dense()) - Ad) / np.linalg.norm(Ad))
@@ -1320,7 +1320,7 @@ class TestUniformSharedGeometry(unittest.TestCase):
     def test_trajectories_match_ragged_and_recovery_stays_tied(self):
         shape, spec = (6, 6, 5), (0, 0, 1)
         A, ww, b = self._problem(shape, spec)
-        oracle, batch = fitting.LeastSquaresOracle(), fitting.LeastSquaresBatch('apply', (), ww, b)
+        batch = fitting.LeastSquaresBatch('apply', (), ww, b)
         ubatch = batch.pack()
         Ad = np.asarray(A.to_dense())
         # deterministic gradient descent from a tied NONZERO, SHARED-MINIMAL start (an exact-zero
@@ -1329,8 +1329,8 @@ class TestUniformSharedGeometry(unittest.TestCase):
         x00 = _tied_t3(shape, (3, 3, 2), (1, 3, 2, 1), spec)
         X0 = t3.TuckerTensorTrain(x00.tucker_cores, tuple(0.5 * np.asarray(G) for G in x00.tt_cores))
         uX0 = ut3.UniformTuckerTensorTrain.from_t3(X0)
-        xr, s_r = optimizers.gradient_descent(t3m.shared(t3m.MANIFOLD, spec), oracle, batch, X0, n_iter=8)
-        xu, s_u = optimizers.gradient_descent(t3m.shared(t3m.MANIFOLD, spec), oracle, ubatch,
+        xr, s_r = optimizers.gradient_descent(t3m.shared(t3m.MANIFOLD, spec), batch, X0, n_iter=8)
+        xu, s_u = optimizers.gradient_descent(t3m.shared(t3m.MANIFOLD, spec), ubatch,
                                               uX0, n_iter=8)
         self.assertIsInstance(xu, ut3.UniformTuckerTensorTrain)
         self.assertTrue(np.allclose(s_r['losses'], s_u['losses']))
@@ -1339,15 +1339,15 @@ class TestUniformSharedGeometry(unittest.TestCase):
         # corewise: the additive geometry, tied start
         x0c = t3.TuckerTensorTrain(x00.tucker_cores, tuple(0.3 * np.asarray(G) for G in x00.tt_cores))
         ux0c = ut3.UniformTuckerTensorTrain.from_t3(x0c)
-        xr2, _ = optimizers.gradient_descent(t3m.shared(t3m.COREWISE, spec), oracle, batch, x0c, n_iter=8)
-        xu2, _ = optimizers.gradient_descent(t3m.shared(t3m.COREWISE, spec), oracle, ubatch,
+        xr2, _ = optimizers.gradient_descent(t3m.shared(t3m.COREWISE, spec), batch, x0c, n_iter=8)
+        xu2, _ = optimizers.gradient_descent(t3m.shared(t3m.COREWISE, spec), ubatch,
                                              ux0c, n_iter=8)
         self.assertTrue(np.allclose(np.asarray(xu2.to_dense()), np.asarray(xr2.to_dense()), atol=1e-8))
         self.assertTrue(np.all(np.asarray(xu2.has_shared_tucker_factors(spec))))
         # newton_cg at the true shared ranks: recovers, every output tied
         uX03 = ut3.UniformTuckerTensorTrain.from_t3(
             t3.TuckerTensorTrain.zeros(shape, (3, 3, 3), (1, 3, 3, 1)))
-        xu3, _ = optimizers.newton_cg(t3m.shared(t3m.MANIFOLD, spec), oracle, ubatch, uX03,
+        xu3, _ = optimizers.newton_cg(t3m.shared(t3m.MANIFOLD, spec), ubatch, uX03,
                                       max_newton=25)
         rel = float(np.linalg.norm(np.asarray(xu3.to_dense()) - Ad) / np.linalg.norm(Ad))
         self.assertLess(rel, 1e-8)
@@ -1501,7 +1501,7 @@ def _apply_model(geometry, x, ww, y, **kw):
     batch = fitting.LeastSquaresBatch('apply', (), ww, y)
     if isinstance(x, ut3.UniformTuckerTensorTrain):
         batch = batch.pack(N=x.N)
-    return fitting.local_model(geometry, fitting.LeastSquaresOracle(), batch, x, **kw)
+    return fitting.local_model(geometry, batch, x, **kw)
 
 
 def _tied_t3(shape, tucker_ranks, tt_ranks, spec):

@@ -19,6 +19,7 @@ import unittest
 
 import numpy as np
 
+import t3toolbox.backend.optimization.fitting as bfit
 import t3toolbox.tucker_tensor_train as t3
 from t3toolbox.fitting import _minimal as _fitting_minimal   # the fit's reduction to minimal ranks
 import t3toolbox.uniform_tucker_tensor_train as ut3
@@ -37,7 +38,7 @@ import t3toolbox.backend.algebra.tv_operations as tvo
 import t3toolbox.backend.algebra.utv_operations as utvo
 import t3toolbox.backend.optimization.uniform_fitting as uniform_fitting
 import t3toolbox.backend.optimization.geometry as bgeo
-from t3toolbox.fitting import LeastSquaresOracle, LeastSquaresBatch
+from t3toolbox.fitting import LeastSquaresBatch
 import t3toolbox.backend.algebra.ranks as ranks
 
 SHAPE, OLD, TARGET = (5, 6, 5), ((2, 2, 2), (1, 2, 2, 1)), ((3, 4, 3), (1, 3, 3, 1))
@@ -170,14 +171,14 @@ class TestTwinsAreTheirBackendCalls(unittest.TestCase):
         ww = [np.random.randn(60, n) for n in SHAPE]
         data = t3.TuckerTensorTrain.randn(SHAPE, *TARGET).probe(ww)
         x_old = t3.TuckerTensorTrain.randn(SHAPE, *OLD)
-        oracle, batch = LeastSquaresOracle(), LeastSquaresBatch('probe', (), ww, data)
+        batch = LeastSquaresBatch('probe', (), ww, data)
         for layer in ('ragged', 'uniform'):
             with self.subTest(layer=layer):
                 old = x_old if layer == 'ragged' else ut3.UniformTuckerTensorTrain.from_t3(x_old)
                 fbatch = batch if layer == 'ragged' else batch.pack(N=old.N)
                 bbatch = batch.data if layer == 'ragged' else uniform_fitting.pack_batch(batch.data, old.N)
-                P, m, seconds = topt.padded_start(t3m.MANIFOLD, oracle, fbatch, old, *TARGET, max_passes=4)
-                (Fb, Cb), mb, _ = bgeo.padded_start(oracle, bbatch, old.data, *TARGET, max_passes=4)
+                P, m, seconds = topt.padded_start(t3m.MANIFOLD, fbatch, old, *TARGET, max_passes=4)
+                (Fb, Cb), mb, _ = bfit.padded_start(bbatch, old.data, *TARGET, max_passes=4)
                 self.assertTrue(equal_trees(P.frame.data, Fb) and equal_trees(P.centers, Cb) and m == mb)
                 self.assertIsInstance(P, bvf.T3BasePoint if layer == 'ragged' else ubv.UT3BasePoint)
                 self.assertTrue((P.to_t3() if layer == 'ragged' else P.to_ut3()).allclose(old))
@@ -218,7 +219,7 @@ class TestZeroOldPoint(unittest.TestCase):
                 for old_ranks in (ZERO, PARTIAL):
                     old = t3.TuckerTensorTrain.zeros(SHAPE, *old_ranks)
                     old = old if layer == 'ragged' else ut3.UniformTuckerTensorTrain.from_t3(old, N=6)
-                    starts.append(topt.padded_start(t3m.MANIFOLD, LeastSquaresOracle(), batch, old, *TARGET)[0])
+                    starts.append(topt.padded_start(t3m.MANIFOLD, batch, old, *TARGET)[0])
                 self.assertTrue(equal_trees(starts[0].frame.data, starts[1].frame.data))
                 self.assertTrue(all(not np.any(c) for cores in starts[0].centers for c in cores))
 
@@ -239,11 +240,11 @@ class TestValidation(unittest.TestCase):
 
     def run_newton(self, x0=None, geometry=t3m.MANIFOLD, **kw):
         x0 = self.x0 if x0 is None else x0
-        return topt.newton_cg(geometry, LeastSquaresOracle(), self.batch(x0), x0, max_newton=1, **kw)
+        return topt.newton_cg(geometry, self.batch(x0), x0, max_newton=1, **kw)
 
     def run_start(self, x_old=None, geometry=t3m.MANIFOLD, **kw):
         x_old = self.x_old if x_old is None else x_old
-        return topt.padded_start(geometry, LeastSquaresOracle(), self.batch(x_old), x_old, *TARGET, **kw)
+        return topt.padded_start(geometry, self.batch(x_old), x_old, *TARGET, **kw)
 
     def test_structural_messages(self):
         ux0 = ut3.UniformTuckerTensorTrain.from_t3(self.x0)

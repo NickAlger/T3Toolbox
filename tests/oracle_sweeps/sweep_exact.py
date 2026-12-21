@@ -154,8 +154,8 @@ def sampling_matrix(kind, shape, sample, order, weight):
 # ---- one case ----------------------------------------------------------------------------------------------
 def build_exact_model(geom, x, kind, sample, y, order, weight, reg, damping):
     """The exact frontend local model of a fit stated in the 2026.5.0 vocabulary (``sweep_models.build_model``)."""
-    oracle, batch = SM.F.old_vocabulary(kind, sample, y, tuple(x.shape), order, weight)
-    return fitting.local_model(geom, oracle, SM.F.frontend_batch(batch, x), x, regularizer=reg, hessian='exact',
+    batch = SM.F.old_vocabulary(kind, sample, y, tuple(x.shape), order, weight)
+    return fitting.local_model(geom, SM.F.frontend_batch(batch, x), x, regularizer=reg, hessian='exact',
                                curvature_damping=damping)
 
 

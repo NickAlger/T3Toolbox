@@ -74,6 +74,7 @@ import dataclasses as dc
 import os
 import sys
 import unittest
+import unittest.mock
 import numpy as np
 
 import t3toolbox.tucker_tensor_train as t3
@@ -99,7 +100,7 @@ import _curvature_oracles as oracles
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # tests/
 import _derivative_data as dd       # derivative data from the merged methods (P13b)
 import _fits as F                   # a backend fit (geometry, oracle, batch, regularizer) from plain specs (P16)
-from t3toolbox.backend.optimization.fitting import LeastSquaresOracle, LeastSquaresBatch
+from t3toolbox.backend.optimization.fitting import LeastSquaresBatch
 from t3toolbox.backend.sampling.sampling_variables import frame_form
 
 _MINIMAL = ((5, 6, 7), (2, 3, 2), (1, 2, 2, 1))
@@ -983,7 +984,7 @@ def _pd_fit(struct, order, W, rng, C=(), block_weight=None, geom=_MANIFOLD, regu
 
 def _K_r(lm, theta_hat):
     """``K_{A^T omega^2 r} theta_hat``: the oracle's ``Kp`` along raw core directions at the model's frame (its held)."""
-    (Kp,), _ = lm.oracle.query(lm.frame, lm.batch, ('Kp',), centers=lm.centers, core_directions=theta_hat, held=lm.held)
+    (Kp,), _ = bfit.fit_variables(lm.frame, lm.batch, ('Kp',), centers=lm.centers, core_directions=theta_hat, held=lm.held)
     return Kp
 
 
@@ -1034,24 +1035,24 @@ def _flat_inner(a, b):
     return float(sum(np.sum(np.asarray(p) * np.asarray(q)) for p, q in zip(a[0] + a[1], b[0] + b[1])))
 
 
-@dc.dataclass(frozen=True, eq=False)
-class _BlockSumApplyOracle(LeastSquaresOracle):
-    """The apply oracle with an ORACLE ``Kp`` (the block-sum, F5: the one-hole at the doubled-rank ``Y``, read back,
-    of the corewise transpose at ``omega^2 r``) -- so the exact local model's machinery can be checked on a second
-    kind, independently of the engine's two-hole. (A user oracle: the fitting layer's extension point.)"""
+_REAL_FIT_VARIABLES = bfit.fit_variables
 
-    def query(self, frame, batch, want, **kwargs):
-        if 'Kp' not in want:
-            return super().query(frame, batch, want, **kwargs)
-        base = (frame[0], frame[1]) if frame_form(frame)[1] == 'corewise' else fvo.fv_point_cores(frame,
-                                                                                                    kwargs['centers'])
-        (r,), held = super().query(frame, batch, ('r',), centers=kwargs.get('centers'), held=kwargs.get('held'))
-        Y = oracles.doubled(base, kwargs['core_directions'])
-        Kp = oracles.blocksum(bapply.t3_apply_corewise_transpose(Y, batch.sample, r), base)
-        rest = tuple(name for name in want if name != 'Kp')
-        values = dict(zip(rest, super().query(frame, batch, rest, **kwargs)[0])) if rest else {}
-        values['Kp'] = Kp
-        return tuple(values[name] for name in want), held
+
+def _block_sum_fit_variables(frame, batch, want, **kwargs):
+    """``fit_variables`` of the apply kind with an independent ``Kp`` (the block-sum, F5: the one-hole at the
+    doubled-rank ``Y``, read back, of the corewise transpose at ``omega^2 r``), patched in, so the exact local model's
+    machinery can be checked on a second kind, independently of the engine's two-hole."""
+    if 'Kp' not in want:
+        return _REAL_FIT_VARIABLES(frame, batch, want, **kwargs)
+    base = (frame[0], frame[1]) if frame_form(frame)[1] == 'corewise' else fvo.fv_point_cores(frame,
+                                                                                                kwargs['centers'])
+    (r,), held = _REAL_FIT_VARIABLES(frame, batch, ('r',), centers=kwargs.get('centers'), held=kwargs.get('held'))
+    Y = oracles.doubled(base, kwargs['core_directions'])
+    Kp = oracles.blocksum(bapply.t3_apply_corewise_transpose(Y, batch.sample, r), base)
+    rest = tuple(name for name in want if name != 'Kp')
+    values = dict(zip(rest, _REAL_FIT_VARIABLES(frame, batch, rest, **kwargs)[0])) if rest else {}
+    values['Kp'] = Kp
+    return tuple(values[name] for name in want), held
 
 
 class TestExactLocalModel(unittest.TestCase):
@@ -1080,14 +1081,15 @@ class TestExactLocalModel(unittest.TestCase):
                 with self.subTest(case=name, curvature_damping=cd):
                     prob, x = _pd_fit(struct, order, (12,), rng, block_weight=weight)
                     self._check_retraction_fd(prob, x, cd)
-        # the apply kind (block-sum oracle two-hole): the model's machinery is kind-generic
+        # the apply kind (block-sum two-hole, patched in): the model's machinery is kind-generic
         for cd in (0.0, None):
             with self.subTest(case='apply_blocksum', curvature_damping=cd):
                 x, other = _unit_point(_MINIMAL), _unit_point(_MINIMAL)
                 ww = [rng.standard_normal((40, N)) for N in _MINIMAL[0]]
                 data = bapply.t3_apply(other, ww) + 0.1 * rng.standard_normal(40)
-                prob = F.Fit(_MANIFOLD, _BlockSumApplyOracle(), LeastSquaresBatch('apply', (), ww, data))
-                self._check_retraction_fd(prob, x, cd)
+                prob = F.Fit(_MANIFOLD, LeastSquaresBatch('apply', (), ww, data))
+                with unittest.mock.patch.object(bfit, 'fit_variables', _block_sum_fit_variables):
+                    self._check_retraction_fd(prob, x, cd)
 
     def _check_retraction_fd(self, prob, x, cd):
         lm = prob.local_model(x, hessian='exact', curvature_damping=cd)
@@ -1300,13 +1302,13 @@ class TestExactLocalModel(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'needs an exact-mode model'):
                 getattr(gn, method)(p)
         # the ONE misfit transpose: the exact build's query wants g, then the gradient is read (GN queries on demand)
-        wants, real = [], LeastSquaresOracle.query
+        wants, real = [], bfit.fit_variables
 
-        def spy(oracle, frame, batch, want, **kwargs):
+        def spy(frame, batch, want, **kwargs):
             wants.append(tuple(want))
-            return real(oracle, frame, batch, want, **kwargs)
+            return real(frame, batch, want, **kwargs)
         g_count = lambda: sum('g' in w for w in wants)
-        with mock.patch.object(LeastSquaresOracle, 'query', spy):
+        with mock.patch.object(bfit, 'fit_variables', spy):
             ex2 = prob.local_model(x, hessian='exact')
             self.assertEqual((g_count(), wants), (1, [('f', 'g')]))
             ex2.gradient, ex2.gradient
@@ -1410,12 +1412,12 @@ class TestExactLocalModel(unittest.TestCase):
         unweighted = oracles.blocksum(probing.t3_probe_corewise_transpose(oracles.doubled(base, th), prob.batch.sample,
                                                                           lm.residual, (2,)), base)
         self.assertGreater(_relerr_tree(got, unweighted), 1e-2)          # the weight is not dropped
-        calls, real = [], LeastSquaresOracle.query
+        calls, real = [], bfit.fit_variables
 
-        def spy(oracle, frame, batch, want, **kwargs):
+        def spy(frame, batch, want, **kwargs):
             calls.append((tuple(want), frame is lm.frame, batch is lm.batch, kwargs.get('held') is lm.held))
-            return real(oracle, frame, batch, want, **kwargs)
-        with mock.patch.object(LeastSquaresOracle, 'query', spy):
+            return real(frame, batch, want, **kwargs)
+        with mock.patch.object(bfit, 'fit_variables', spy):
             lm.hvp(_unit_tangent(prob.geom, lm.frame))
         self.assertEqual(calls, [(('JtJp', 'Kp'), True, True, True)])
 
@@ -1579,12 +1581,12 @@ class TestPlainKindsExactLocalModel(unittest.TestCase):
                 got = _K_r(lm, th)
                 ref = _plain_ops(kind)[0](_w2r(lm), prob.batch.sample, base, th)
                 self.assertLess(_relerr_tree(got, ref), 1e-12)
-                calls, real = [], LeastSquaresOracle.query
+                calls, real = [], bfit.fit_variables
 
-                def spy(oracle, frame, batch, want, **kwargs):
+                def spy(frame, batch, want, **kwargs):
                     calls.append((tuple(want), frame is lm.frame, kwargs.get('held') is lm.held))
-                    return real(oracle, frame, batch, want, **kwargs)
-                with mock.patch.object(LeastSquaresOracle, 'query', spy):
+                    return real(frame, batch, want, **kwargs)
+                with mock.patch.object(bfit, 'fit_variables', spy):
                     lm.hvp(_unit_tangent(prob.geom, lm.frame))
                 self.assertEqual(calls, [(('JtJp', 'Kp'), True, True)])
 
@@ -1736,12 +1738,12 @@ class TestDerivativeKindsExactLocalModel(unittest.TestCase):
                 self.assertLess(_relerr_tree(got, ref), 1e-12)
                 unweighted = bapply.t3_apply_corewise_hessian(base, prob.batch.sample, lm.residual, th, (2,))
                 self.assertGreater(_relerr_tree(unweighted, got), 1e-2)                 # the weight is not a no-op
-                calls, real = [], LeastSquaresOracle.query
+                calls, real = [], bfit.fit_variables
 
-                def spy(oracle, frame, batch, want, **kwargs):
+                def spy(frame, batch, want, **kwargs):
                     calls.append((tuple(want), frame is lm.frame, kwargs.get('held') is lm.held))
-                    return real(oracle, frame, batch, want, **kwargs)
-                with mock.patch.object(LeastSquaresOracle, 'query', spy):
+                    return real(frame, batch, want, **kwargs)
+                with mock.patch.object(bfit, 'fit_variables', spy):
                     lm.hvp(_unit_tangent(prob.geom, lm.frame))
                 self.assertEqual(calls, [(('JtJp', 'Kp'), True, True)])
 

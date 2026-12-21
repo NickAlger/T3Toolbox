@@ -26,8 +26,7 @@ import numpy as np
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.manifold as t3m
 import t3toolbox.optimizers as topt
-from t3toolbox.fitting import (affine_jet, probe_taylor_to_derivatives, prepare_probe_derivative_data,
-                               LeastSquaresOracle, LeastSquaresBatch)
+from t3toolbox.fitting import (affine_jet, probe_taylor_to_derivatives, prepare_probe_derivative_data, LeastSquaresBatch)
 
 
 # --------------------------------------------------------------------------------------------------
@@ -71,7 +70,7 @@ def main():
     print("=" * 100)
     y_tr = A.probe(ww)                                    # d per-mode data vectors (train)
     y_va = A.probe(wwv)                                   # ... and validation
-    topt.newton_cg(t3m.MANIFOLD, LeastSquaresOracle(), LeastSquaresBatch('probe', (), ww, y_tr), x0,
+    topt.newton_cg(t3m.MANIFOLD, LeastSquaresBatch('probe', (), ww, y_tr), x0,
                    verbose=True, val_batch=LeastSquaresBatch('probe', (), wwv, y_va), max_newton=MAX_NEWTON)
 
     # ---- 2. probe derivatives: two data axes (mode x order) -> modes rows, orders cols, train|val cells
@@ -91,7 +90,7 @@ def main():
     taylor_va, block_va, _ = prepare_probe_derivative_data((ORDER,), jet_va)      # the validation batch is unweighted
     batch = LeastSquaresBatch('probe', (ORDER,), affine_jet(ww, pp), taylor_tr, block_weight=block)
     val_batch = LeastSquaresBatch('probe', (ORDER,), affine_jet(wwv, ppv), taylor_va, block_weight=block_va)
-    _, stats = topt.newton_cg(t3m.MANIFOLD, LeastSquaresOracle(), batch, x0, verbose=True, val_batch=val_batch,
+    _, stats = topt.newton_cg(t3m.MANIFOLD, batch, x0, verbose=True, val_batch=val_batch,
                               max_newton=MAX_NEWTON)
 
     # the same per-iteration diagnostics are returned for plotting / inspection:
