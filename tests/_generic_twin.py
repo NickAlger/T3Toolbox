@@ -4,8 +4,7 @@
 # Documentation: https://nickalger.github.io/T3Toolbox/index.html
 """Test-only: the generic twin of the sampling engine, a second check of the written-out terms.
 
-The prototype ``dev/graded_messages/scripts/graded_messages_prototype.py`` brought to the decided names and forms:
-the whole probe kind as ONE message-passing program over a graded algebra. A message is a dict ``{grade: jet}``, the
+The whole probe kind as ONE message-passing program over a graded algebra. A message is a dict ``{grade: jet}``, the
 grade ``''`` (plain) or ``'z'`` (the seed put in once: the tilde grade). A core is a ``PointedCore``: which plain core
 it is depends on where the hole lies (the gauge of the frame). Seven leg rules, multiplied as truncated polynomials in
 any number of jet variables (``order = (n_1, ..., n_m)``), make every variable; a block is the coefficient at the

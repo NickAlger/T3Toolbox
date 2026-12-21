@@ -110,7 +110,7 @@ class TestNamedEqualityChecks(unittest.TestCase):
         uf2 = ubvf.ut3_orthogonal_representations(
             ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain(*x.data))).frame
         self.assertTrue(bool(uf.allclose(uf2).all()))
-        self.assertTrue(_real_slots_bitwise_equal(uf, uf2))     # deterministic sweep: bitwise too
+        self.assertTrue(_real_slots_bitwise_equal(uf, uf2))     # deterministic sweep: the real slots are bitwise equal too
 
     def test_tangent_weights_coordinates_checks(self):
         x, fr, p, v, g, W, fw, ux, uf, up, uv, ug, uW, ufw = _fixtures()

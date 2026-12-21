@@ -22,7 +22,7 @@ stacks); the T3-T3 two-hole ``ut3_inner_product_corewise_*``; the plain kinds' t
 ``ut3_{probe,apply,entries}_corewise_hessian``; the uniform geometries' exact members (``d = 1`` -> ``None``;
 shared -> the tied lift on the companion); the backend exact
 ``LocalModel`` (hvp / curvature_hvp / quadratic / curvature_quadratic / gradient, ``K`` stacks) per element and,
-through ``uniform_least_squares_problem``, against the ragged problem's dense actions; the Gauss-Newton forward and
+through ``least_squares_problem``, against the ragged problem's dense actions; the Gauss-Newton forward and
 hvp on a ``K`` stack (the S0c m1 gap); the uniform m27 (the exact gradient IS the Gauss-Newton one); T20 (flat
 slots). End to end (T21 / T25): exact ``newton_cg`` from slack starts (reduced to full rank), uniform backend and
 frontend row by row equal to the ragged runs; from a zero-padded restart (rank-deficient: the layers' frames
@@ -511,22 +511,17 @@ def _tt_slack_uniform(seed):
 _PLAIN_KINDS = ('probe', 'apply', 'entries')
 
 
-def _by_old_order(hess):
-    """A uniform corewise Hessian called in the tests' order (residual, sample, point, directions); P12b moved the
-    twins to the object first, ``hess(x, sample, residual, core_directions)``."""
-    return lambda c, s, theta, D: hess(theta, s, c, D)
-_PLAIN_UNIFORM = {'probe': _by_old_order(ut3s.ut3_probe_corewise_hessian),
-                  'apply': _by_old_order(ut3s.ut3_apply_corewise_hessian),
-                  'entries': _by_old_order(ut3s.ut3_entries_corewise_hessian)}
+_PLAIN_UNIFORM = {'probe': ut3s.ut3_probe_corewise_hessian,
+                  'apply': ut3s.ut3_apply_corewise_hessian,
+                  'entries': ut3s.ut3_entries_corewise_hessian}
 
 
 def _plain_ragged_hessian(kind):
     import t3toolbox.backend.sampling.apply as bapply
     import t3toolbox.backend.sampling.entries as bentries
     import t3toolbox.backend.sampling.probing as probing
-    new = {'probe': probing.t3_probe_corewise_hessian, 'apply': bapply.t3_apply_corewise_hessian,
+    return {'probe': probing.t3_probe_corewise_hessian, 'apply': bapply.t3_apply_corewise_hessian,
            'entries': bentries.t3_entries_corewise_hessian}[kind]
-    return lambda c, s, theta, D: new(theta, s, c, D)          # the tests' order (c, sample, point, directions)
 
 
 def _plain_sample(kind, shape, W, n, rng):
@@ -566,8 +561,8 @@ class TestUniformPlainKindsTwoHole(unittest.TestCase):
                         N = uframe[0].shape[-1]                                  # the uniform calls: packed
                         su = s if kind == 'entries' else packing.pack_vectors(s, N=N)
                         zu = packing.pack_vectors(z, N=N) if kind == 'probe' else z
-                        out = hess(zu, su, theta, D)
-                        ref = [ragged_hess(z_of(c), tuple(s), (rframes[c][0], rframes[c][2]), D_r[c]) for c in range(n)]
+                        out = hess(theta, su, zu, D)
+                        ref = [ragged_hess((rframes[c][0], rframes[c][2]), tuple(s), z_of(c), D_r[c]) for c in range(n)]
                         for j in range(2):
                             _compare(self, out[j], lambda c, j=j: ref[c][j], K, n, 'two-hole %d' % j)
                         # garbage everywhere padded: theta (the frame), the residual and the vectors (beyond N_i)
@@ -575,7 +570,7 @@ class TestUniformPlainKindsTwoHole(unittest.TestCase):
                         pk = lambda v, sd_: _dirty_packed_vectors(packing.pack_vectors(v, N), shape, sd_)
                         dz = pk(z, 4) if kind == 'probe' else z
                         ds = s if kind == 'entries' else pk(s, 5)
-                        again = hess(dz, ds, dirty_theta, D)
+                        again = hess(dirty_theta, ds, dz, D)
                         self.assertTrue(all(np.array_equal(a, b) for a, b in zip(out, again)), 'garbage leaked')
 
 
@@ -876,7 +871,7 @@ class TestUniformExactLocalModel(unittest.TestCase):
                     self.assertTrue(all(np.array_equal(a, b) for a, b in zip(act(lm), act(lmd))))
 
     def test_m27_the_exact_gradient_is_the_gauss_newton_gradient(self):
-        """Through ``uniform_least_squares_problem``: the exact model's gradient is the Gauss-Newton model's, bit
+        """Through ``least_squares_problem``: the exact model's gradient is the Gauss-Newton model's, bit
         for bit, on both uniform geometries (the misfit transpose is done once, by the same expression)."""
         rng = np.random.default_rng(27)
         np.random.seed(28)
@@ -893,7 +888,7 @@ class TestUniformExactLocalModel(unittest.TestCase):
                 self.assertTrue(all(np.array_equal(a, b) for a, b in zip(gn.gradient, ex.gradient)))
 
     def test_problem_path_matches_the_ragged_problem_densely(self):
-        """``uniform_least_squares_problem(...).local_model(hessian='exact')`` builds its own (gauge-equivalent)
+        """``least_squares_problem(...).local_model(hessian='exact')`` builds its own (gauge-equivalent)
         frame, so compare GEOMETRY: the dense ``hvp`` of a tangent transported through the ambient space, and the
         quadratic forms, against the ragged problem's (manifold; K = (2,))."""
         rng = np.random.default_rng(29)
@@ -1698,7 +1693,7 @@ class TestUniformSharedExactModel(unittest.TestCase):
         self.assertLess(np.abs(gram - gram.T).max(), 1e-12 * np.abs(gram).max())
 
     def test_quadratic_form_is_the_second_derivative_along_the_shared_retraction(self):
-        """On the uniform Problem path (``uniform_least_squares_problem(..., sharing=)``, its own frame):
+        """On the uniform Problem path (``least_squares_problem(..., sharing=)``, its own frame):
         ``<p, H p> == d^2/dt^2 f(R_sh(t p))`` along the SHARED uniform retraction to the finite difference's
         resolution, which also separates it from Gauss-Newton and from the per-mode-lift twin; orders 0-2."""
         rng = np.random.default_rng(87)
@@ -1818,7 +1813,7 @@ class TestUniformSharedExactModel(unittest.TestCase):
             self.assertGreater(pm_err, 1e4 * max(err, 1e-16))
 
     def test_m27_the_exact_gradient_is_the_gauss_newton_gradient(self):
-        """Through ``uniform_least_squares_problem(..., sharing=)``: the shared exact model's gradient is the
+        """Through ``least_squares_problem(..., sharing=)``: the shared exact model's gradient is the
         Gauss-Newton model's (the TIED gradient), bit for bit, on both shared uniform geometries."""
         rng = np.random.default_rng(93)
         np.random.seed(94)
@@ -1874,8 +1869,7 @@ class TestUniformSharedExactNewton(unittest.TestCase):
     reporting the zero ``s_g`` level -- reach the ragged run's minimizer, and stay tied; the frontend run IS the
     backend run. From a numerically FULL-RANK shared start the uniform run IS the ragged run (the same outer /
     accepted / CG counts, the objective row by row). The zero-padded run is the template at ``seed=9``: the
-    completion is LAPACK's choice, so the outer count is a draw over the rounding (the M2 CI fix,
-    ``dev/graded_messages/implementation/M2_CI_FIX.md``) -- uniform 6 to 12 over 160 rounding-level restarts and
+    completion is LAPACK's choice, so the outer count is a draw over the rounding -- uniform 6 to 12 over 160 rounding-level restarts and
     BLAS kernels (ragged 8 every time), against 7 to 17 at the old seed 7; Gauss-Newton needs 28, half the
     curvature term 18. Observed: ragged 8 / 0 / 22 outer / rejected / CG, uniform 8 / 0 / 30, the same final
     objective to the last bit. The group-ceiling restart (``(7,7,4)``, shared rank ``(3,3,2) -> (4,4,2)``, target

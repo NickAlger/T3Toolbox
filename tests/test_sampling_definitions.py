@@ -64,7 +64,7 @@ import t3toolbox.backend.algebra.tv_operations as tv_operations
 KINDS = ('probe', 'apply', 'entries')
 TOL = 1e-10                 # relative, float64: sums of products of a dozen O(1) arrays, and a small solve
 
-# The names of PART1_PLAN.md section 2.3, "The names the engine accepts", by group.
+# The names the engine accepts, by group.
 NAMES = {
     'inputs and seed':  ('w', 'w_tilde'),
     'plain':            ('xi', 'mu', 'nu', 'eta', 'nu_L', 'eta_D'),
@@ -1699,7 +1699,7 @@ class TestStructure(unittest.TestCase):
                 'eta_D_tilde_dot': nD}
 
     def test_the_shapes_are_those_of_the_table(self):
-        # PART1_PLAN.md section 2.3, the table of declared jet sizes, and SAMPLE_VARIABLES.md section 7: the input
+        # The declared jet sizes: the input
         # w[i] has its own jet sizes, as given; the leaves (xi, xi_dot, xi_U_dot) the input's clipped to the box F;
         # every other variable F. Then W + (size,); one array per bond (d + 1) or per site (d); the blocks have the
         # shapes of the cores they stand for; the block sums the block shape.

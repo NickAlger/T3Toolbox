@@ -208,7 +208,7 @@ class TestTheInputLaw(Fixture):
                 ambient = mover == 'ambient'
                 s = self.sample(kind, () if ambient else order)
                 if kind == 'entries' and name.startswith(('u', 'U')):
-                    s = np.stack(s)                     # the uniform layer's index stays one (d,)+W array until K4, K5
+                    s = np.stack(s)                     # the uniform layer takes the index as one (d,)+W array
                 c = self.c(kind, () if ambient else order)
                 b = {'frame': self.frame, 'point': self.x.data, None: None}[base]
                 moved_b = {'frame': law.frame, 'point': law.tucker, None: lambda v: None}[base](b)

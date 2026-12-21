@@ -750,6 +750,7 @@ class TestUniformLayerLocalModel(unittest.TestCase):
     def test_same_frame_guard(self):
         '''A trial tangent at a different frame is rejected (the numerical same-frame guard).'''
         rng = np.random.default_rng(0)
+        np.random.seed(0)
         shape = (5, 6, 7)
         x = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn(shape, (2, 3, 2), (1, 2, 2, 1)))
         other = ut3.UniformTuckerTensorTrain.from_t3(t3.TuckerTensorTrain.randn(shape, (2, 3, 2), (1, 2, 2, 1)))

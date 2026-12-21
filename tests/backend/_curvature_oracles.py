@@ -3,7 +3,7 @@
 # https://github.com/NickAlger/T3Toolbox
 """Test-only oracles for the exact Riemannian Hessian's building blocks (the lift, the two-hole sweeps).
 
-Two oracles, each independent of the kernel it checks:
+Three oracles, each independent of the kernel it checks:
 
 * **The block-sum oracle.** For a function ``F(theta) = <c, S(Phi(theta))>`` that is LINEAR in the
   tensor (a sampling transpose, or an inner product with a fixed ``Z``), the core-coordinate Hessian

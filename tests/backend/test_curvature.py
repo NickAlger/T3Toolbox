@@ -1031,10 +1031,6 @@ def _fd_step(lm):
     return 0.05 * sigma
 
 
-def _flat_inner(a, b):
-    return float(sum(np.sum(np.asarray(p) * np.asarray(q)) for p, q in zip(a[0] + a[1], b[0] + b[1])))
-
-
 _REAL_FIT_VARIABLES = bfit.fit_variables
 
 

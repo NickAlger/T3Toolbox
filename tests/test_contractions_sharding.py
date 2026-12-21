@@ -201,6 +201,7 @@ class TestInterpreterAnyAxisSharding(unittest.TestCase):
 
 
 
+@unittest.skipUnless(common.jax_available, 'jax not available')
 class TestTheEngineShardsOverW(unittest.TestCase):
     """``g`` and ``Kp`` from ``sampling_variables`` under ``shard_map`` with ``W`` sharded (the sample, the data and
     the weight, which is of the type of ``z`` and so carries ``W``) and everything else replicated (closed over): no all-gather in the compiled program, and the result equal to the

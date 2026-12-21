@@ -188,7 +188,7 @@ class TestTheForwardsAndTangents(Fixture):
             for name, base, direction, f in forwards_and_tangents(kind, order):
                 s = self.sample(kind, order)
                 if kind == 'entries' and name.startswith(('u', 'U')):
-                    s = np.stack(s)                     # the uniform layer's index stays one (d,)+W array until K4, K5
+                    s = np.stack(s)                     # the uniform layer takes the index as one (d,)+W array
                 b = self.frame if base == 'frame' else self.x.data
                 moved_b = law.frame(b) if base == 'frame' else law.tucker(b)
                 p = {'coordinates': self.coordinates, 'core': self.core, None: None}[direction]
@@ -441,7 +441,10 @@ def type_column():
         if not line.startswith('|'):
             break
         name, index, _, size, kind = [cell.strip() for cell in line.strip().strip('|').split('|')]
-        out[re.findall(r'`([^`]+)`', name)[0]] = (index, size, kind)
+        variable = re.findall(r'`([^`]+)`', name)[0]
+        if variable in out:
+            raise AssertionError('the engine\'s variable table has two rows for %s' % variable)
+        out[variable] = (index, size, kind)
     return out
 
 

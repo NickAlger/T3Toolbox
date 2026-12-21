@@ -3892,8 +3892,7 @@ class TestSwitchNewton(unittest.TestCase):
         floor reads (``_objective_resolution`` queries ``f_resolution`` at the model's frame). The row's ``misfit`` /
         ``objective`` are the point route's (D9): at the floor its float32 residual is a different rounding noise of
         the same size, so a hand floor built from it is off by O(1) on the last rows (measured: 6.6e-5 relative on this
-        laptop, 5.9e-4 to 0.47 under a 1e-7 relative perturbation of the start, 4.8e-4 and 7.3e-4 on CI). See
-        ``dev/graded_messages/implementation/P16_CI_FIX.md``."""
+        laptop, 5.9e-4 to 0.47 under a 1e-7 relative perturbation of the start, 4.8e-4 and 7.3e-4 on CI)."""
         SH = STRUCT[0]
         rng = np.random.default_rng(7)
         np.random.seed(7)
