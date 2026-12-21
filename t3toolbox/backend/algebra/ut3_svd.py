@@ -202,7 +202,8 @@ def ut3svd(
             (masked_tucker, masked_tt), cap_masks, squash_tails_first=False,
             skip_orthogonalization=assume_orthogonal, content=(shape, tucker_mask, tt_mask))
         raw_tucker, raw_tt = ranks.compute_raw_sweep_ranks(
-            shape, tucker_mask.sum(axis=-1), tt_mask.sum(axis=-1), capped_tucker, capped_tt, **boundaries)
+            shape, tucker_mask.sum(axis=-1), tt_mask.sum(axis=-1), capped_tucker, capped_tt,
+            assume_orthogonal=assume_orthogonal, **boundaries)
     else:
         (out_tucker, out_tt), ss_tucker, ss_tt = _ut3svd_shared_supercores(
             (masked_tucker, masked_tt), cap_masks, groups, skip_orthogonalization=assume_orthogonal,
@@ -210,7 +211,7 @@ def ut3svd(
         # the grouped recurrence also validates within-group equality of the input ranks AND the caps
         raw_tucker, raw_tt = ranks.compute_raw_sweep_ranks(
             shape, tucker_mask.sum(axis=-1), tt_mask.sum(axis=-1), capped_tucker, capped_tt,
-            sharing=sharing, **boundaries)
+            sharing=sharing, assume_orthogonal=assume_orthogonal, **boundaries)
 
     # Shrink the (left-orthogonal) result to the raw-sweep content ranks -- the actual ranks the SVDs
     # kept (= what the masks would be once the loose padding is removed; possibly non-minimal).
@@ -258,16 +259,15 @@ def ut3_rank_adjustment_sweep(
         ],
         Spec(name='masks')
     ],
-]:  # at the minimal ranks
+]:  # at the ranks one sweep reaches: the minimal ones if the input is orthogonal in the opposite direction
     """A single lossless directional sweep that drops structurally-redundant ranks -- the uniform analog
     of ragged ``rank_adjustment_sweep`` (the minimization step; :py:func:`ut3svd` does not minimize).
 
     ``'right_to_left'`` returns a **right-orthogonal** result; ``'left_to_right'`` a **left-orthogonal**
-    one. It reaches the minimal ranks **only if the input is already orthogonal in the opposite
-    direction** -- a :py:func:`ut3svd` result is left-orthogonal, so ``'right_to_left'`` minimizes it.
-    (The precondition is required here: unlike ragged, the static masks shrink to the minimal ranks, so a
-    wrong-direction call on a non-oppositely-orthogonal input is lossy. Compose both directions for a
-    minimal result in a chosen gauge.)
+    one. It is lossless on any input, and reaches the minimal ranks if the input is already orthogonal in the
+    opposite direction -- a :py:func:`ut3svd` result is left-orthogonal, so ``'right_to_left'`` minimizes it.
+    On another input it is a partial reduction, to the ranks the ragged sweep gives; compose both directions
+    for a minimal result in a chosen gauge.
 
     With ``sharing``, the reduction is the grouped one (SHARED minimal ranks -- the group ceiling, so a
     shared rank exceeding a single mode's local ceiling is kept, where the per-mode reduction would clip
@@ -276,17 +276,13 @@ def ut3_rank_adjustment_sweep(
 
     Boundary legs as in :py:func:`ut3svd`: a closed leg is contracted into its end core first; an open one is
     kept, its real slots moved to a prefix, and bounds the minimal ranks next to it (:doc:`/boundary_legs`).
-    Closing a leg wider than one slot at the end the input must be orthogonal at (the left end for
-    ``'right_to_left'``, the right end for ``'left_to_right'``) would void that orthogonality, so it raises
-    ``ValueError``.
+    Closing a leg wider than one slot at the end the input is orthogonal at voids that orthogonality, so the
+    result may then not be minimal.
     """
     match_types(ut3_rank_adjustment_sweep, locals())
-    if data[0].shape[0] > 1:
-        side, end, b = (('left', 0, left_boundary) if direction == 'right_to_left' else
-                        ('right', -1, right_boundary))
-        tt_operations.tt_require_open_or_size_one(b, _leg_size(data[3][1][end]), side,
-                                                  'rank_adjustment_sweep(%r)' % (direction,))
     data = _close_or_compact_ends(data, left_boundary, right_boundary)
+    if np.any(np.moveaxis(data[3][0].sum(axis=-1), 0, -1) > np.asarray(data[2])):   # n_i > N_i, which the TT steps cannot see
+        data = ut3_orthogonalization.ut3_down_orthogonalize_tucker_cores(data)
     if direction == 'right_to_left':
         rev_sharing = None if sharing is None else tuple(reversed(tuple(sharing)))
         return ut3_operations.ut3_reverse(
@@ -326,10 +322,10 @@ def _reduce_left_to_right(
         ],
         Spec(name='masks')
     ],
-]:  # at the minimal ranks
-    """Single left-to-right reduction to minimal ranks, skipping orthogonalization (assumes the input is
-    right-orthogonal). Only whether a boundary argument is ``None`` is read. Lossless when that precondition holds. Shrinks the padded supercore to minimal
-    (with ``sharing``: to the SHARED minimal ranks, via the grouped two-phase sweep)."""
+]:  # at the ranks of the left-to-right pass
+    """Single left-to-right pass with no orthogonalization first and no caps, lossless on any input; the padded
+    supercores and masks shrink to the ranks it reaches (with ``sharing``: those of the grouped two-phase sweep).
+    Only whether a boundary argument is ``None`` is read."""
     masked_tucker, masked_tt = ut3_masking.ut3_apply_masks(data)   # guards: masks must be host
     shape = data[2]                                                     # static int tuple
     tucker_mask, tt_mask = data[3]                                      # HOST bool rank masks
@@ -341,25 +337,26 @@ def _reduce_left_to_right(
         if sharing_module.nontrivial_groups(all_groups):
             groups = all_groups
 
-    # ranks/masks on the host (np); compute_minimal_ranks defaults to numpy. See docs/contributor/uniform_pytree_composition.md.
-    min_tucker, min_tt = ranks.compute_minimal_ranks(shape, tucker_mask.sum(axis=-1), tt_mask.sum(axis=-1),
-                                                     sharing=sharing, left_boundary=left_boundary,
-                                                     right_boundary=right_boundary)
-    min_masks = ut3_masking.ut3_make_masks(min_tucker, min_tt, n, r)
+    # ranks/masks on the host (np). See docs/contributor/uniform_pytree_composition.md.
+    n_in, r_in = tucker_mask.sum(axis=-1), tt_mask.sum(axis=-1)
+    new_tucker, new_tt = ranks.compute_raw_sweep_ranks(shape, n_in, r_in, n_in, r_in, sharing=sharing,
+                                                       left_boundary=left_boundary, right_boundary=right_boundary,
+                                                       assume_orthogonal=True)
+    no_caps = ut3_masking.ut3_make_masks(n_in, r_in, n, r)
     if groups is None:
         (out_tucker, out_tt), _, _ = ut3svd_supercores(
-            (masked_tucker, masked_tt), min_masks, squash_tails_first=False, skip_orthogonalization=True,
+            (masked_tucker, masked_tt), no_caps, squash_tails_first=False, skip_orthogonalization=True,
             content=(shape, tucker_mask, tt_mask))
     else:
         (out_tucker, out_tt), _, _ = _ut3svd_shared_supercores(
-            (masked_tucker, masked_tt), min_masks, groups, skip_orthogonalization=True,
+            (masked_tucker, masked_tt), no_caps, groups, skip_orthogonalization=True,
             content=(shape, tucker_mask, tt_mask))
 
-    n2 = int(np.max(min_tucker))
-    r2 = int(np.max(min_tt))
+    n2 = int(np.max(new_tucker))
+    r2 = int(np.max(new_tt))
     out_tucker = out_tucker[..., :n2, :]
     out_tt = out_tt[..., :r2, :n2, :r2]
-    new_masks = (min_masks[0][..., :n2], min_masks[1][..., :r2])
+    new_masks = ut3_masking.ut3_make_masks(new_tucker, new_tt, n2, r2)
     return (out_tucker, out_tt, shape, new_masks)
 
 
@@ -479,6 +476,7 @@ def _raw_sweep_step_masks(
                                                                                                   #   boundaries POST-SQUASH
         cap_tkm:  Annotated[NDArray, Spec(tags='HOST bool', len='d', elm_shape='C+(cn[i],)')],    # the truncation cap masks
         cap_ttm:  Annotated[NDArray, Spec(tags='HOST bool', len='d+1', elm_shape='C+(cr[i],)')],  # the truncation cap masks
+        skip_orthogonalization: bool = False,  # the scan starts from the input's own content ranks
 ) -> Tuple[
     Tuple[
         Annotated[NDArray, Spec(name='row1', tags='HOST bool', len='d', elm_shape='C+(rr,)')],  # rr = r r, the padded widths
@@ -497,10 +495,12 @@ def _raw_sweep_step_masks(
     n_w = tkm.shape[-1]
     r_w = ttm_sq.shape[-1]
     shape_col = np.asarray(shape).reshape((d,) + (1,) * (tkm.ndim - 2))
-    n0 = np.minimum(tkm.sum(axis=-1), shape_col)               # after down-orthogonalization
-    rr = ttm_sq.sum(axis=-1).copy()                            # after right-orthogonalization
-    for ii in range(d - 1, 0, -1):
-        rr[ii] = np.minimum(rr[ii], n0[ii] * rr[ii + 1])
+    n0 = tkm.sum(axis=-1)
+    rr = ttm_sq.sum(axis=-1).copy()
+    if not skip_orthogonalization:
+        n0 = np.minimum(n0, shape_col)                         # after down-orthogonalization
+        for ii in range(d - 1, 0, -1):                         # after right-orthogonalization
+            rr[ii] = np.minimum(rr[ii], n0[ii] * rr[ii + 1])
     cap_n = cap_tkm.sum(axis=-1)
     cap_r = cap_ttm.sum(axis=-1)
     rin = rr[0]                                                # evolving capped left bond
@@ -584,7 +584,8 @@ def ut3svd_supercores(
         stack_c = tkm_c.shape[1:-1]
         one_r = prefix_mask(np.ones((1,) + stack_c, dtype=int), r)     # squash -> boundary rank 1
         ttm_sq = np.concatenate([one_r, ttm_c[1:-1], one_r], axis=0) if squash_tails_first else ttm_c
-        step_masks, n0_c, rr_c = _raw_sweep_step_masks(shape_c, tkm_c, ttm_sq, frame_masks, tt_masks)
+        step_masks, n0_c, rr_c = _raw_sweep_step_masks(shape_c, tkm_c, ttm_sq, frame_masks, tt_masks,
+                                                          skip_orthogonalization)
 
     if not skip_orthogonalization:
         if content is None:
@@ -762,10 +763,12 @@ def _ut3svd_shared_supercores(
         stack_c = tkm_c.shape[1:-1]
         ttm_sq = ttm_c                                                 # the ends as given (prefix masks)
         shape_col = np.asarray(shape_c).reshape((d,) + (1,) * len(stack_c))
-        n0 = np.minimum(tkm_c.sum(axis=-1), shape_col)                 # after down-orth
-        rr = ttm_sq.sum(axis=-1).copy()                                # after right-orth
-        for ii in range(d - 1, 0, -1):
-            rr[ii] = np.minimum(rr[ii], n0[ii] * rr[ii + 1])
+        n0 = tkm_c.sum(axis=-1)
+        rr = ttm_sq.sum(axis=-1).copy()
+        if not skip_orthogonalization:
+            n0 = np.minimum(n0, shape_col)                             # after down-orth
+            for ii in range(d - 1, 0, -1):                             # after right-orth
+                rr[ii] = np.minimum(rr[ii], n0[ii] * rr[ii + 1])
         n0m = prefix_mask(n0, n)
         cap_r = tt_masks.sum(axis=-1)
         rin = list(rr)                                                 # phase 1: capped bond rounding

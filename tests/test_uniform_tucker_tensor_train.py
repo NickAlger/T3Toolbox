@@ -7,6 +7,7 @@ import unittest
 import t3toolbox.tucker_tensor_train as t3
 import t3toolbox.uniform_tucker_tensor_train as ut3
 import t3toolbox.backend.sampling.packing as packing
+import t3toolbox.safety as safety
 
 np.random.seed(0)
 norm = np.linalg.norm
@@ -335,6 +336,55 @@ class TestUniformTuckerTensorTrain(unittest.TestCase):
                     self.assertLessEqual(relerr(both.to_dense(), ux2.to_dense()), TOL)
         with self.assertRaises(ValueError):
             ut3.UniformTuckerTensorTrain.from_t3(x).rank_adjustment_sweep('sideways')
+
+    def test_rank_adjustment_sweep_is_lossless_on_any_input(self):
+        # No orthogonality and no minimal ranks: both directions keep the tensor, and give the ragged sweep's ranks.
+        # The second sweep, back the other way, reaches the minimal ranks.
+        rng = np.random.default_rng(0)
+        np.random.seed(0)
+        back = {'right_to_left': 'left_to_right', 'left_to_right': 'right_to_left'}
+        partial = 0
+        for trial in range(60):
+            d = int(rng.integers(1, 5))
+            sharing = (0,) * d if trial % 3 == 1 else None
+            N = (5,) * d if sharing else tuple(int(a) for a in rng.integers(3, 7, d))
+            n = (int(rng.integers(1, 8)),) * d if sharing else tuple(int(a) for a in rng.integers(1, 8, d))
+            open_legs = trial % 3 == 2
+            ends = [int(a) for a in rng.integers(1, 4, 2)] if open_legs else [1, 1]
+            r = (ends[0],) + tuple(int(a) for a in rng.integers(1, 7, d - 1)) + (ends[1],)
+            ss = (2,) if trial % 2 else ()
+            kw = dict(left_boundary=None, right_boundary=None) if open_legs else {}
+            x = t3.TuckerTensorTrain.randn(N, n, r, stack_shape=ss)
+            if sharing:
+                x = t3.TuckerTensorTrain((x.tucker_cores[0],) * d, x.tt_cores)
+            ux = ut3.UniformTuckerTensorTrain.from_t3(x)
+            for direction in back:
+                with self.subTest(N=N, n=n, r=r, stack=ss, sharing=sharing, open=open_legs, direction=direction):
+                    y = ux.rank_adjustment_sweep(direction, sharing=sharing, **kw)
+                    z = y.rank_adjustment_sweep(back[direction], sharing=sharing, **kw)
+                    ragged = x.rank_adjustment_sweep(direction, sharing=sharing, **kw)
+                    minimal = t3.TuckerTensorTrain.get_minimal_ranks(N, n, r, sharing=sharing, **kw)
+                    for w in (y, z, ragged):
+                        self.assertLessEqual(relerr(w.to_dense(**kw), x.to_dense(**kw)), TOL)
+                    self.assertEqual(self._first_elem_ranks(y, ss), ragged.ranks)
+                    self.assertEqual(self._first_elem_ranks(z, ss), minimal)
+                    partial += ragged.ranks != minimal
+        self.assertGreater(partial, 10)      # the inputs do include ones a single sweep leaves non-minimal
+
+    def test_t3svd_assume_orthogonal_is_checked_in_safe_mode(self):
+        for ss in ((), (2,)):
+            x = t3.TuckerTensorTrain.randn((6, 7, 8), (3, 4, 3), (1, 3, 3, 1), stack_shape=ss)
+            for y in (x, ut3.UniformTuckerTensorTrain.from_t3(x)):
+                with self.subTest(stack=ss, layer=type(y).__name__):
+                    left = y.t3svd()[0]                          # left-orthogonal: the other form
+                    for bad in (y, left):
+                        with self.assertRaisesRegex(ValueError, 'requires a right-orthogonal input'):
+                            bad.t3svd(max_tt_ranks=2, assume_orthogonal=True)
+                    with safety.unsafe():
+                        y.t3svd(max_tt_ranks=2, assume_orthogonal=True)
+                    right = left.rank_adjustment_sweep('right_to_left')
+                    self.assertLessEqual(relerr(right.t3svd(max_tt_ranks=2, assume_orthogonal=True)[0].to_dense(),
+                                                right.t3svd(max_tt_ranks=2)[0].to_dense()), TOL)
 
     def test_is_left_right_orthogonal(self):
         for shape, tr, ttr, ss in self._cases():

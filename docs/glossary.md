@@ -149,7 +149,7 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **ragged layer** (also: ragged representation). The default representation: tuples of per-core arrays, each with its
   own true shape. [Glossary of batching](batching_and_stacking.md#glossary)
 - **rank adjustment sweep** (`rank_adjustment_sweep(direction)`). One lossless directional sweep that drops
-  structurally redundant ranks; it reaches minimal ranks when the input is orthogonal in the opposite direction.
+  structurally redundant ranks; it reaches minimal ranks if the input is orthogonal in the opposite direction.
   [How to minimize](t3svd_minimal_ranks.md#how-to-minimize-rank_adjustment_sweep)
 - **ranks** (`ranks`, `structure`, `uniform_structure`). `ranks = (tucker_ranks, tt_ranks)`;
   `structure = (shape, tucker_ranks, tt_ranks, stack_shape)`; uniform `uniform_structure = (d, N, n, r, stack_shape)`.

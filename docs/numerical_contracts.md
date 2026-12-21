@@ -153,6 +153,12 @@ always, in both modes).
 | `MANIFOLD.randn` | **ORTH** (via the Riesz map) | minimal (for a *true* Gaussian on `T_xM`) |
 | `MANIFOLD.base_point`, `COREWISE.{base_point, randn, riesz, inner, norm, retract}` | — | `base_point` *produces* the orthonormal frame; the core space has no frame and no gauge |
 
+### `t3svd(assume_orthogonal=True)`
+
+The input is claimed to be right-orthogonal (`is_right_orthogonal`), so that the orthogonalization can be
+skipped. Safe mode checks the claim, on both layers: on another input the truncation is poor and the
+singular values are not the tensor's.
+
 ### The shared (SF-T3) surface
 
 The sharing partition itself is structural (validated always: lengths, hashable labels, equal mode
@@ -216,7 +222,7 @@ region; a non-positive `g0norm_*`). What the result *means* carries caveats, nev
 | surface | why |
 |---|---|
 | `TuckerTensorTrain.inner`/`norm` | **exact HS for any cores** (`use_orthogonalization` is a stability option, not a correctness requirement) |
-| `TuckerTensorTrain` arithmetic, sampling, `t3svd`, `t3m`, conversions, constructors | exact for any cores; only structural checks |
+| `TuckerTensorTrain` arithmetic, sampling, `t3svd` (without `assume_orthogonal`), `rank_adjustment_sweep`, `t3m`, conversions, constructors | exact for any cores; only structural checks |
 | `corewise.*` | the raw coordinate layer; structural shape-match only |
 | the backend sampling machinery (`probing`/`apply`/`entries` sweeps and transposes) | bare `𝒥`/`𝒥ᵀ` contractions, frame/gauge-agnostic |
 | `t3_orthogonal_representations`, the `T3Frame`/`T3BasePoint`/`T3Tangent`/`T3Cotangent` constructors | structural validation always (both modes); the orthogonal representation *produces* an orthonormal frame |

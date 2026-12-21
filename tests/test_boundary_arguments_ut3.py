@@ -374,11 +374,14 @@ class TestOrthogonalityClaims(_Case):
         with self.assertRaisesRegex(ValueError, 'squash_tails_first=False'):
             ut3_svd.ut3svd_supercores(masked, u.masks.data, skip_orthogonalization=True)
 
-    def test_uniform_rank_adjustment_with_a_wide_closed_leg_at_its_orthogonal_end_raises(self):
+    def test_uniform_rank_adjustment_with_a_wide_closed_leg_keeps_the_tensor(self):
+        # Closing the leg voids the orthogonality at that end; the sweep is lossless without it.
         x = self.randn_t3((4, 5, 6), (3, 4, 3), (3, 4, 4, 1), ())
         u = UT3.from_t3(x).t3svd(left_boundary=None)[0]                         # left-orthogonal, left leg 3
-        with self.assertRaisesRegex(ValueError, 'left_boundary=None'):
-            u.rank_adjustment_sweep('right_to_left')
+        for direction in ('right_to_left', 'left_to_right'):
+            y, ref = u.rank_adjustment_sweep(direction), _ragged(u).rank_adjustment_sweep(direction)
+            np.testing.assert_allclose(y.to_dense(), x.to_dense(), atol=1e-10)
+            self.assertEqual((tuple(y.tucker_ranks), tuple(y.tt_ranks)), ref.ranks)
         v = u.rank_adjustment_sweep('right_to_left', left_boundary=None)
         np.testing.assert_allclose(v.to_dense(left_boundary=None), x.to_dense(left_boundary=None), atol=1e-10)
 

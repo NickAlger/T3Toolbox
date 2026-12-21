@@ -7,6 +7,9 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Changed — breaking
 
+- **`t3svd(assume_orthogonal=True)` checks its input in safe mode.** Both `TuckerTensorTrain.t3svd` and
+  `UniformTuckerTensorTrain.t3svd` raise a `ValueError` on an input that is not right-orthogonal, where the truncation
+  was silently worse. Leave the argument out, or run in unsafe mode.
 - **A regularizer is a `Regularizer`.** `local_model`, `point_objective` and the optimizers refuse any other object with a
   `TypeError`; an object with the same methods was accepted before, and a wrong one failed inside the run. Subclass
   `Regularizer` to write your own.
@@ -430,6 +433,10 @@ All notable changes to T3Toolbox are documented here. The format follows
 
 ### Fixed
 
+- **The uniform `rank_adjustment_sweep` keeps the tensor on any input.** It could change the tensor when a rank was
+  redundant from the side opposite to the sweep, for example `'left_to_right'` after a capped `t3svd`. Its ranks are
+  now those of the ragged sweep. It also accepts a boundary leg of size greater than 1, which it refused.
+- **`rank_adjustment_sweep(sharing=)` reduces a Tucker rank larger than its mode**, as its docstring said.
 - **Uniform objects padded to different mode widths project and transport.** `MANIFOLD.transport(v, frame)` and
   `MANIFOLD.project_ambient(frame, z)` on the uniform layer (backend: `utv_project_ut3_onto_tangent_space`) failed with a numpy
   broadcasting error when `v` or `z` was padded to another mode width `N` than `frame`, for example a frame made with

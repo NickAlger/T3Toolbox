@@ -317,17 +317,19 @@ print(um.tucker_ranks, um.has_minimal_ranks(), np.allclose(um.to_dense(), uc.to_
 [3 4 3] True True
 ```
 
-The direction matters more here. A `t3svd` result needs `'right_to_left'`. In the ragged layer the
-other direction only leaves some waste; in the uniform layer it can silently change the tensor:
+The direction matters. A `t3svd` result needs `'right_to_left'`; the other direction keeps the tensor
+but can leave some of the waste:
 
 ```python
 uc2, _, _ = uz.t3svd(max_tucker_ranks=(5, 1, 4))
 right = uc2.rank_adjustment_sweep('right_to_left')
-wrong = uc2.rank_adjustment_sweep('left_to_right')
-print(np.allclose(right.to_dense(), uc2.to_dense()), np.allclose(wrong.to_dense(), uc2.to_dense()))
+other = uc2.rank_adjustment_sweep('left_to_right')
+print(np.allclose(right.to_dense(), uc2.to_dense()), right.has_minimal_ranks())
+print(np.allclose(other.to_dense(), uc2.to_dense()), other.has_minimal_ranks())
 ```
 
 ```text
+True True
 True False
 ```
 

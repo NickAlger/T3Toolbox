@@ -357,6 +357,8 @@ def t3_rank_adjustment_sweep(
     if sharing is not None:
         groups = sharing_module.validate_sharing(sharing, s['N'])
         if sharing_module.nontrivial_groups(groups):
+            if any(n > N for n, N in zip(s['n'], s['N'])):    # only the Tucker cores can reduce n_i > N_i
+                x = ragged_orth.t3_down_orthogonalize_tucker_cores(x)
             no_tk = (None,) * num_cores
             no_tt = (None,) * (num_cores + 1)
             if direction == 'left_to_right':

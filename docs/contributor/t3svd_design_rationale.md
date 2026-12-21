@@ -60,28 +60,25 @@ included) only when the input's Tucker cores are already orthonormal, since the 
 Tucker orthonormality but never creates it; and a Tucker rank above its mode size (`n_i > N_i`) is
 reduced by a Tucker down-SVD first, the one case the TT-side steps cannot see.
 
-## The precondition, and the ragged/uniform asymmetry
+## Opposite orthogonality governs minimality, not the tensor
 
-The opposite-orthogonality precondition is not checked, in safe mode or out of it; the docstrings
-tell the caller to verify with `is_left_orthogonal` / `is_right_orthogonal`. On the wrong
-direction the two layers fail differently:
+The sweep keeps the tensor on any input, on both layers: each edge is cut to `min(rows, cols)` of the
+matrix there, so only directions that are exactly zero are dropped. Opposite orthogonality is what
+makes one sweep reach the *minimal* ranks. So it is a caveat, stated in the docstrings and not
+checked, and an input of any ranks or with boundary legs of any size is welcome.
 
-| Layer | Wrong direction gives | Why |
-|---|---|---|
-| ragged | under-minimized, lossless | it truncates each edge to `min(rows, cols)` with no cap, so it can only discard directions that are exactly zero |
-| uniform | **lossy**: real content is discarded | static array shapes force it to commit to the minimal output shape up front and fit the supercore into it |
-
-Uniform cannot match ragged here: its left-to-right scan needs a right-orthogonal start, so it can
-either assume the precondition (cheap, lossy if violated) or orthogonalize internally (always
-minimal, but no longer one directional pass). It assumes it. Both methods document and doctest
-their failure mode.
+The uniform layer needs the output ranks before the sweep runs, as static masks. They are those of the
+same `min(rows, cols)` recurrence, on integers (`compute_raw_sweep_ranks` with
+`assume_orthogonal=True`), not the minimal ranks: cutting to the minimal ranks on an input that is not
+orthogonal in the opposite direction discards real content.
 
 ## Smaller choices
 
 - **`assume_orthogonal` is one bool**: "the input is already right-orthogonal", the form the
   left-to-right sweep needs. Accepting the other gauge would mean reversing internally and returning
   a different gauge; a caller with a left-orthogonal T3 reverses it (a reversed left-orthogonal T3 is
-  right-orthogonal). Not checked.
+  right-orthogonal). The frontend checks it in safe mode: a false claim gives a poor truncation and
+  wrong singular values.
 - **Uniform `t3svd` takes no `rtol`/`atol`.** A tolerance makes the truncated shape depend on the
   data, which static shapes cannot express; uniform truncates by max rank only. Ragged keeps both.
 

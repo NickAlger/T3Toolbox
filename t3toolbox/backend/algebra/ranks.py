@@ -604,6 +604,8 @@ def compute_raw_sweep_ranks(
         right_boundary: Union[
             None, Literal['ones'], Annotated[NDArray, Spec(shape='(b,) | C+(b,)')]
         ] = 'ones',  # only whether it is None is read
+
+        assume_orthogonal: bool = False,  # no orthogonalization before the pass, as in t3svd
 ) -> Tuple[
     Union[
         Annotated[Tuple[int, ...], Spec(name='tucker ranks', value='(m[0],...,m[d-1])')],
@@ -620,7 +622,8 @@ def compute_raw_sweep_ranks(
     keeps ``min(structural rank, cap)``, so a downstream cap can leave an upstream rank above the
     structural minimum (non-minimal -- see :py:func:`compute_minimal_ranks`). The caps enter the forward
     pass via the pre-capped ranks. (Used by uniform ``ut3svd`` to shrink the padded supercore to the
-    actual content ranks.)
+    actual content ranks.) With ``assume_orthogonal`` the two orthogonalizations are skipped, and with them the
+    ranks they drop: these are the ranks of the left-to-right pass alone.
 
     With ``sharing`` (a partition with a real group), the predicted ranks are those of the TWO-PHASE
     grouped sweep (``_t3svd_shared`` / its uniform twin), which is a different pipeline: TT-bond
@@ -664,16 +667,18 @@ def compute_raw_sweep_ranks(
     n = list(tucker_ranks)
     r = list(tt_ranks)
 
-    for ii in range(d):
-        n[ii] = xnp.minimum(n[ii], shape[ii])              # down-orthogonalize: n_i <= N_i
+    if not assume_orthogonal:
+        for ii in range(d):
+            n[ii] = xnp.minimum(n[ii], shape[ii])          # down-orthogonalize: n_i <= N_i
 
     if not s['left_open']:
         r[0] = xnp.ones(tt_ranks.shape[1:], dtype=int)
     if not s['right_open']:
         r[-1] = xnp.ones(tt_ranks.shape[1:], dtype=int)
     rd = r[-1]                                              # an open right leg is never truncated
-    for ii in range(d - 1, 0, -1):                          # right-orthogonalize: r_i <- min(r_i, n_i*r_{i+1})
-        r[ii] = xnp.minimum(r[ii], n[ii] * r[ii + 1])
+    if not assume_orthogonal:
+        for ii in range(d - 1, 0, -1):                      # right-orthogonalize: r_i <- min(r_i, n_i*r_{i+1})
+            r[ii] = xnp.minimum(r[ii], n[ii] * r[ii + 1])
 
     if groups is None:
         for ii in range(d):                                 # L->R sweep, each edge capped

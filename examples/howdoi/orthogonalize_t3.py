@@ -97,9 +97,15 @@ a, _, _ = xr.t3svd(max_tt_ranks=1, assume_orthogonal=True)
 b, _, _ = x.t3svd(max_tt_ranks=1)
 print(xr.is_right_orthogonal(), xr.tt_ranks, np.allclose(a.to_dense(), b.to_dense()))
 
-c, _, _ = x.t3svd(max_tt_ranks=1, assume_orthogonal=True)  # x is not right-orthogonal
-print(x.is_right_orthogonal(), np.allclose(c.to_dense(), b.to_dense()))
-c, _, _ = x.t3svd(assume_orthogonal=True)
+try:
+    x.t3svd(max_tt_ranks=1, assume_orthogonal=True)  # x is not right-orthogonal
+except ValueError as e:
+    print('ValueError:', str(e).split(',')[0])
+
+with t3t.unsafe():
+    c, _, _ = x.t3svd(max_tt_ranks=1, assume_orthogonal=True)
+    print(np.allclose(c.to_dense(), b.to_dense()))
+    c, _, _ = x.t3svd(assume_orthogonal=True)
 print(np.allclose(c.to_dense(), X), c.is_left_orthogonal())
 
 s = x + t3t.TuckerTensorTrain.randn((10, 11, 12), (3, 5, 2), (1, 3, 2, 1))

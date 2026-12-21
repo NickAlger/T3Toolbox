@@ -1885,8 +1885,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         """Mask-truncated T3-SVD -- the basic algorithm, matching ragged :py:meth:`TuckerTensorTrain.t3svd`
         on real parts. Always **left-orthogonal**; under truncation **not** necessarily minimal (use
         :py:meth:`rank_adjustment_sweep` to minimize). ``assume_orthogonal=True`` skips the
-        orthogonalization, asserting the input is already right-orthogonal (verify with
-        :py:meth:`is_right_orthogonal` -- not checked). Uniform truncates by **max rank only** -- unlike
+        orthogonalization, asserting the input is already right-orthogonal (:py:meth:`is_right_orthogonal`;
+        checked in safe mode). Uniform truncates by **max rank only** -- unlike
         ragged ``t3svd`` there is no ``rtol``/``atol`` (a tolerance would make the output shape
         data-dependent, which the uniform layer forbids; see ``docs/uniform_ranks_and_varieties.md``).
         Per-stack-element ``max_*_ranks`` arrays are allowed. Returns ``(new UT3, Tucker svals, TT svals)``.
@@ -1909,6 +1909,11 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
                            't3svd(sharing=...) requires the Tucker factors to be tied within each '
                            'sharing group (grouped truncation picks ONE basis per group). Tie them '
                            'first, or run in unsafe mode (safety.unsafe()).')
+        if assume_orthogonal and safety.checks_active(self.data[:2]):
+            safety.require(self.is_right_orthogonal(safety.effective_rtol(self.data[:2])).all(),
+                           't3svd(assume_orthogonal=True) requires a right-orthogonal input '
+                           '(is_right_orthogonal()), and this one is not. Leave out assume_orthogonal, or run in '
+                           'unsafe mode (safety.unsafe()).')
         new_data, ss_tucker, ss_tt = ut3_svd.ut3svd(
             self.data, max_tucker_ranks=max_tucker_ranks, max_tt_ranks=max_tt_ranks,
             assume_orthogonal=assume_orthogonal, sharing=sharing,
@@ -1966,10 +1971,8 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         if the input is orthogonal in the opposite direction** (a :py:meth:`t3svd` result is
         left-orthogonal, so ``'right_to_left'`` minimizes it).
 
-        That precondition is **required**, not just optimal, and is **not enforced**: because the uniform
-        layer commits to fixed (minimal) output shapes, sweeping the wrong direction for the input's gauge
-        is **lossy** -- it discards real content (unlike the ragged version, which only under-minimizes).
-        Verify the gauge with :py:meth:`is_left_orthogonal` / :py:meth:`is_right_orthogonal` first.
+        In the other direction it is a partial reduction, as on the ragged layer: the tensor is unchanged and
+        some redundant rank may stay. The ranks are those of the ragged sweep.
         See :py:func:`~t3toolbox.backend.algebra.ut3_svd.ut3_rank_adjustment_sweep`.
 
         Examples
@@ -1985,9 +1988,9 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
         >>> good = x2.rank_adjustment_sweep('right_to_left')       # CORRECT (x2 is left-orthogonal)
         >>> print(good.has_minimal_ranks(), np.allclose(good.to_dense(), x2.to_dense()))
         True True
-        >>> bad = x2.rank_adjustment_sweep('left_to_right')        # WRONG direction -> corrupts the tensor
-        >>> print(np.allclose(bad.to_dense(), x2.to_dense()))
-        False
+        >>> other = x2.rank_adjustment_sweep('left_to_right')      # the other direction: same tensor, not minimal
+        >>> print(other.has_minimal_ranks(), np.allclose(other.to_dense(), x2.to_dense()))
+        False True
 
         With ``sharing``, the reduction is the SHARED one (the group ceiling; tied factors stay tied --
         the per-mode reduction would clip a group rank the ceiling admits and untie the group). The
@@ -1995,7 +1998,7 @@ class UniformTuckerTensorTrain(common.ExplicitEquality):
 
         Boundary legs as in :py:meth:`t3svd`: a closed leg is contracted into its end core first; an open one is
         kept and bounds the minimal ranks next to it (:doc:`/boundary_legs`). Closing a leg of more than one real
-        slot at the end the input must be orthogonal at (left for ``'right_to_left'``) raises ``ValueError``.
+        slot at the end the input is orthogonal at voids that orthogonality, so the result may not be minimal.
         """
         match_types(UniformTuckerTensorTrain.rank_adjustment_sweep, locals())
         if sharing is not None and safety.checks_active(self.data[:2]):

@@ -34,11 +34,12 @@ functions never check. Structural problems (shapes and ranks that do not fit) ra
 | [`MANIFOLD.retract(p, u)`](#t3toolbox.manifold.ManifoldGeometry.retract) | `u` at the frame of `p` |
 | [`MANIFOLD.transport(u, new_frame)`](#t3toolbox.manifold.ManifoldGeometry.transport) | an orthogonal `new_frame` |
 | [`x.t3svd(sharing=...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd), [`x.rank_adjustment_sweep(..., sharing=...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.rank_adjustment_sweep), [`x.resize(..., sharing=...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.resize) and [`x.continuation_ranks(..., sharing=...)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.continuation_ranks) (ragged only), [`T3BasePoint.padded(x_old, ..., sharing=...)`](#t3toolbox.tangent_vectors.T3BasePoint.padded) | tied Tucker factors ([Shared Tucker factors](../sharing.md)) |
+| [`x.t3svd(assume_orthogonal=True)`](#t3toolbox.tucker_tensor_train.TuckerTensorTrain.t3svd) | `x` is right-orthogonal |
 | [`shared(MANIFOLD, sharing)`](#t3toolbox.manifold.shared): `riesz`, `project_ambient`, `randn`, `project_tied` | an orthogonal frame, tied factors (and for `riesz`, `project_tied`: the argument at the frame of `p`) |
 | `shared(MANIFOLD, sharing).retract(p, u)` | an orthogonal frame, `u` at the frame of `p`, tied factors, `u` tied |
 | `shared(MANIFOLD, sharing).transport(u, x_new)` | the base point `x_new`: an orthogonal frame, tied factors |
 | [`shared(COREWISE, sharing).retract(x, v)`](#t3toolbox.manifold.CorewiseGeometry.retract) | tied factors, `v` tied |
-| Everything else: `TuckerTensorTrain` operations, scaling a tangent vector, `to_t3`, `to_dense`, `u.coordinate_norm()`, `MANIFOLD.base_point`, `COREWISE` and the rest of `shared(COREWISE, sharing)`, the checkers, the [`corewise`](#t3toolbox.backend.base.corewise) module, every backend function | nothing numerical |
+| Everything else: the other `TuckerTensorTrain` operations, scaling a tangent vector, `to_t3`, `to_dense`, `u.coordinate_norm()`, `MANIFOLD.base_point`, `COREWISE` and the rest of `shared(COREWISE, sharing)`, the checkers, the [`corewise`](#t3toolbox.backend.base.corewise) module, every backend function | nothing numerical |
 
 The sections run each part: [turn the checks off and on](#turn-the-checks-off-and-on),
 [what each operation checks](#what-each-operation-checks), [tolerances](#tolerances),

@@ -32,8 +32,9 @@ print(um.tucker_ranks, um.has_minimal_ranks(), np.allclose(um.to_dense(), uc.to_
 
 uc2, _, _ = uz.t3svd(max_tucker_ranks=(5, 1, 4))
 right = uc2.rank_adjustment_sweep('right_to_left')
-wrong = uc2.rank_adjustment_sweep('left_to_right')
-print(np.allclose(right.to_dense(), uc2.to_dense()), np.allclose(wrong.to_dense(), uc2.to_dense()))
+other = uc2.rank_adjustment_sweep('left_to_right')
+print(np.allclose(right.to_dense(), uc2.to_dense()), right.has_minimal_ranks())
+print(np.allclose(other.to_dense(), uc2.to_dense()), other.has_minimal_ranks())
 
 zz = t3t.UniformTuckerTensorTrain.from_t3(t3t.TuckerTensorTrain.stack([z, z]))
 r2, _, _ = zz.t3svd(max_tucker_ranks=np.array([[2, 4]] * 3), max_tt_ranks=np.array([[2, 4]] * 4))

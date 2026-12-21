@@ -936,9 +936,9 @@ class TuckerTensorTrain(common.ExplicitEquality):
 
         Non-enforcing convenience checker (see :py:meth:`is_left_orthogonal`). The result of
         ``rank_adjustment_sweep('right_to_left')`` is right-orthogonal when its input's Tucker cores were
-        orthonormal (any ``t3svd`` result); on a generic input only the TT cores are. Use this to verify
-        before asserting ``t3svd(..., assume_orthogonal=True)``, which is **not** checked. **Per-stack-element
-        bool array** (scalar when unstacked); reduce with ``.all()``.
+        orthonormal (any ``t3svd`` result); on a generic input only the TT cores are. This is the form
+        ``t3svd(..., assume_orthogonal=True)`` needs. **Per-stack-element bool array** (scalar when unstacked);
+        reduce with ``.all()``.
         """
         return ragged_orthogonalization.t3_orthogonality_residual(self.data, 'right') <= atol
 
@@ -4871,8 +4871,9 @@ class TuckerTensorTrain(common.ExplicitEquality):
         assume_orthogonal: bool, optional
             If ``True``, skip the initial orthogonalization, asserting the input is already
             **right-orthogonal** (every Tucker core down-orthogonal **and** every TT core
-            right-orthogonal -- the form the left-to-right sweep needs). **Not enforced** -- a wrong
-            assertion silently corrupts the result; verify first with :py:meth:`is_right_orthogonal`. A
+            right-orthogonal -- the form the left-to-right sweep needs; see :py:meth:`is_right_orthogonal`).
+            Checked in safe mode; unchecked (unsafe mode, ``jit``), a wrong assertion gives a poor truncation
+            and wrong singular values. A
             *left*-orthogonal input (e.g. a prior :py:meth:`t3svd` result) is not the right form; reverse
             it yourself (a left-orthogonal T3 reversed is right-orthogonal) if you want to skip. Default:
             ``False`` (always orthogonalize -- safe).
@@ -5012,7 +5013,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         True (2, 4, 2) True
 
         ``assume_orthogonal=True`` skips the initial orthogonalization, asserting the input is already
-        right-orthogonal (verify with :py:meth:`is_right_orthogonal` first -- it is not checked):
+        right-orthogonal (safe mode checks it):
 
         >>> import numpy as np
         >>> import t3toolbox.tucker_tensor_train as t3
@@ -5025,6 +5026,10 @@ class TuckerTensorTrain(common.ExplicitEquality):
         >>> b, _, _ = xr.t3svd(max_tt_ranks=2)
         >>> print(np.allclose(a.to_dense(), b.to_dense()))
         True
+        >>> x.t3svd(max_tt_ranks=2, assume_orthogonal=True)   # doctest: +ELLIPSIS
+        Traceback (most recent call last):
+            ...
+        ValueError: t3svd(assume_orthogonal=True) requires a right-orthogonal input ...
 
         Shared Tucker factors (``sharing``): tie modes into groups; each group truncates by ONE
         SVD of its concatenated centers, coming back with a single shared basis (the same array
@@ -5089,6 +5094,11 @@ class TuckerTensorTrain(common.ExplicitEquality):
                            'sharing group (grouped truncation picks ONE basis per group). Tie them '
                            'first (backend.algebra.sharing.tucker_tie_factors), or run in unsafe mode '
                            '(safety.unsafe()).')
+        if assume_orthogonal and safety.checks_active(self.data):
+            safety.require(self.is_right_orthogonal(safety.effective_rtol(self.data)).all(),
+                           't3svd(assume_orthogonal=True) requires a right-orthogonal input '
+                           '(is_right_orthogonal()), and this one is not. Leave out assume_orthogonal, or run in '
+                           'unsafe mode (safety.unsafe()).')
 
         result = ragged_t3svd.t3svd(
             self.data,
@@ -5330,9 +5340,7 @@ class TuckerTensorTrain(common.ExplicitEquality):
         if the input is already orthogonal in the opposite direction** -- e.g. a :py:meth:`t3svd` result is left-orthogonal, so
         ``result.rank_adjustment_sweep('right_to_left')`` minimizes it (check with
         :py:meth:`has_minimal_ranks`). That precondition is **not enforced**: sweeping the wrong
-        direction for the input's gauge just under-minimizes (it stays lossless here -- but the uniform
-        :py:meth:`~t3toolbox.uniform_tucker_tensor_train.UniformTuckerTensorTrain.rank_adjustment_sweep`
-        is *lossy* in that case). Verify the gauge with :py:meth:`is_left_orthogonal` /
+        direction for the input's gauge just under-minimizes (it stays lossless). Verify the gauge with :py:meth:`is_left_orthogonal` /
         :py:meth:`is_right_orthogonal` first, or compose both directions for guaranteed minimal ranks.
         The represented tensor is unchanged (when used correctly). Boundary legs as in :py:meth:`t3svd`: a
         closed leg is contracted in first, an open leg kept (:doc:`/boundary_legs`).
