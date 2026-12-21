@@ -62,7 +62,7 @@ Using either formula in the other geometry gives a wrong projection, and an adve
 directions. In the strongest case the mean is not even defined: gauged manifold coordinates can differ in
 shape across a group when the `nU_i` differ.
 
-Means are computed in drift form, `ref + mean(differences)`, so an exactly tied group is a bitwise fixed
+Means are computed in drift form, `ref + mean(differences)`, so an exactly tied group is a fixed
 point; the plain `(ΣB_i)/k` already changes the last bit at `k = 3`.
 
 ## Grouped `t3svd`: why two-phase, and what it implies
@@ -71,7 +71,7 @@ A group's Tucker step cannot fire inside the interlaced sweep: the sweep's singl
 has all of a group's matricizations orthogonal at once. So the grouped `t3svd` follows the paper in two
 phases: round the TT, collect all centers of that one rounded tensor, do all Tucker SVDs at once, then
 re-orthogonalize to the left without loss. With `sharing=None` or all singletons it is the plain
-interlaced sweep, bit for bit.
+interlaced sweep.
 
 What this implies:
 
@@ -168,7 +168,7 @@ guarantee exact zeros at the padded levels of `s_g` (exactly 0 in all but 5 of 1
 ≤ 3e-17·s_1). So the uniform tied lift (`ufv_tied_lift_factors`):
 
 - zeroes its damped filter on the padded levels **by the masks**; the relative clip alone would keep a
-  padded level lifted above it by garbage (in the survey the roundoff stayed below 5 % of the clip);
+  padded level lifted above it by junk (in the survey the roundoff stayed below 5 % of the clip);
 - clips at the group's real dimensions, `eps·max(Σ_i nU_i, n_g)`, as the ragged solve does; a clip at the
   padded dimensions is higher and can drop a real level the ragged solve keeps;
 - reads only the real levels for `lift_sigma_min`, which would otherwise report a padded 0 for every

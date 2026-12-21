@@ -335,14 +335,15 @@ about what measurements your problem provides, not about what the manifold code 
 
 ### Symmetric directional derivatives (a fourth dimension)
 
-Each sampling op also has a **derivative** version: `y⁽ᵗ⁾ = dᵗ/dsᵗ [op(X + sP)]|₀` for `t = 0..order`,
-the symmetric directional derivatives in one repeated direction `P` (orders ≥ tensor degree vanish).
-They **strictly generalize** the plain op (`order 0` == the plain op) by adding a leading **order axis**
-(`(order+1)+W+K+C+…`). Frontend: separate methods `{probe,apply,entries}_derivatives(ww | index, pp,
-order)` on both `TuckerTensorTrain` and `T3Tangent` (the points `X` and directions `P` share the sample
-stack `W`), with the same transpose flavors — **tangent** (`*_derivatives_transpose`) and **corewise**
-(`*_corewise_derivatives_transpose`); the **ambient** derivative transpose is not built.
-Full `W+K+C` stacking. Math:
+`apply` and `probe` also compute the symmetric directional derivatives `y⁽ᵗ⁾ = dᵗ/dsᵗ [op(X + sP)]|₀`, for
+`t = 0..n`, in one repeated direction `P` (orders above the tensor degree vanish). They are the same methods
+called with a **jet shape**: `x.probe(affine_jet(ww, pp), (n,))`, where `affine_jet` (from `t3toolbox.fitting`)
+builds the input jet of the line `w + s p` and the points `X` and directions `P` share the sample stack `W`.
+The jet shape `()`, the default, is the plain op. The result has a leading **order axis** (`(n+1)+W+K+C+…`)
+holding **Taylor coefficients**, `y⁽ᵗ⁾/t!`; `probe_taylor_to_derivatives` and `apply_taylor_to_derivatives`
+multiply by `t!`. The tangent and corewise transposes take the same jet shape; the **ambient** transpose with
+jets is not built. `entries` has no jets: the derivatives at a grid point are those of `apply` at the one-hot
+vectors (`index_to_one_hot`). Full `W+K+C` stacking. Math:
 [`docs/symmetric_probe_derivatives.tex`](https://github.com/NickAlger/T3Toolbox/blob/main/docs/symmetric_probe_derivatives.tex).
 
 ## 5. Measurement spaces (for fitting)
@@ -385,7 +386,7 @@ sum-of-products: `Σ aᵢbᵢ` for the scalar cases, `Σ_modes Σ a[m]·b[m]` fo
 
 ## 8. Paper ↔ code map (probing, T4S §6)
 
-How `backend/sampling/probing.py` maps to Section 6 of the paper (algorithm numbers per the arXiv version,
+How the sampling engine (`backend/sampling/sampling_variables.py`) maps to Section 6 of the paper (algorithm numbers per the arXiv version,
 which is current). The Riemannian least-squares operators factor as **`J = 𝒥 ∘ Π`** and **`Jᵀ = Π ∘ 𝒥ᵀ`**:
 `Π` is the orthogonal gauge projector (`MANIFOLD.riesz` on a covector; backend `tv_orthogonal_gauge_projection`,
 enforcing gauge conditions (47)–(48)), and `𝒥` is the bare tangent sampling op below.
@@ -393,16 +394,23 @@ Notation: hat `^` = base-point quantities, `δ` = perturbation, tilde `~` = adjo
 Letters are the paper's: T4S writes U, O, P, Q for our D, U, L, R; its δU is our V (`tucker_coordinates`), its δG
 our H (`tt_coordinates`) ([Four rank stores](frame_variations.md#four-rank-stores--and-why-excess-rank-is-inert)).
 
+The engine names a sampling variable `<letter>[_<basis>][_tilde][_dot]`. The letter is the side of an edge that is
+contracted; `_dot` marks a direction put in, `_tilde` the residual put in (the transpose sweep); the basis is the
+frame store the open edge is written in, spelled only where it is not the usual one (`L` for `mu`, `R` for `nu`, `D`
+for `xi`, `U` for `eta`). Each variable is defined, as one dense contraction, by the function of its name in
+`backend/reference/sampling_definitions.py`. The paper numbers the cores from 1 and the code from 0; the bonds
+are `0..d` in both, so the paper's `μᵢ`, `νᵢ` are `mu[i]`, `nu[i]`, and its `ξᵢ`, `ηᵢ` are `xi[i-1]`, `eta[i-1]`.
+
 **A probe (§6.2.1, Algorithm 5)** — the `i`-th probe contracts with all probing vectors except the
 `i`-th, leaving index `i` free. Edge variables ↔ code:
 
 | Paper | code | meaning |
 |---|---|---|
-| `ξᵢ = Uᵢᵀwᵢ` (contract up) | `compute_xi` | probe vec through the Tucker frame |
-| `μᵢᵀ = μᵢ₋₁ᵀ Gᵢ(ξᵢ)` (left sweep) | `compute_mu` | left partial product |
-| `νᵢ = Gᵢ(ξᵢ) νᵢ₊₁` (right sweep) | `compute_nu` | right partial product |
-| `ηᵢ = μᵢ₋₁ᵀ Gᵢ νᵢ` (central) | `compute_eta` | leaves the Tucker middle free |
-| `zᵢ = Uᵢ ηᵢ` (contract down) | `assemble_z` | back to the ambient index |
+| `ξᵢ = Uᵢᵀwᵢ` (contract up) | `xi` | probe vec through the Tucker frame |
+| `μᵢᵀ = μᵢ₋₁ᵀ Gᵢ(ξᵢ)` (left sweep) | `mu` | left partial product |
+| `νᵢ = Gᵢ₊₁(ξᵢ₊₁) νᵢ₊₁` (right sweep) | `nu_L` (`nu` in the `R` basis) | right partial product |
+| `ηᵢ = μᵢ₋₁ᵀ Gᵢ νᵢ` (central) | `eta_D` (`eta` in the `U` basis) | leaves the Tucker middle free |
+| `zᵢ = Uᵢ ηᵢ` (contract down) | `z` | back to the ambient index |
 
 `t3_probe` = Algorithm 5 (wrapped by `TuckerTensorTrain.probe`).
 
@@ -414,17 +422,18 @@ sweep:
 
 | Paper (Algorithm 7) | code |
 |---|---|
-| `δξᵢ = δUᵢᵀwᵢ` | `compute_dxi` |
-| `σᵢᵀ = σᵢ₋₁ᵀQᵢ(ξ̂) + μ̂ᵢ₋₁ᵀδGᵢ(ξ̂) + μ̂ᵢ₋₁ᵀOᵢ(δξ)` | `compute_sigma` |
-| `τᵢ = δGᵢ₊₁(ξ̂)ν̂ + Oᵢ₊₁(δξ)ν̂ + Pᵢ₊₁(ξ̂)τ` | `compute_tau` |
-| `δηᵢ = σᵢ₋₁ᵀQᵢν̂ + μ̂Pᵢτ + μ̂δGᵢν̂` | `compute_deta` |
-| `δzᵢ = Uᵢδηᵢ + δUᵢη̂ᵢ` | `assemble_tangent_z` |
+| `δξᵢ = δUᵢᵀwᵢ` | `xi_U_dot` |
+| `σᵢᵀ = σᵢ₋₁ᵀQᵢ(ξ̂) + μ̂ᵢ₋₁ᵀδGᵢ(ξ̂) + μ̂ᵢ₋₁ᵀOᵢ(δξ)` | `mu_R_dot` |
+| `τᵢ = δGᵢ₊₁(ξ̂)ν̂ + Oᵢ₊₁(δξ)ν̂ + Pᵢ₊₁(ξ̂)τ` | `nu_L_dot` |
+| `δηᵢ = σᵢ₋₁ᵀQᵢν̂ + μ̂Pᵢτ + μ̂δGᵢν̂` | `eta_D_dot` |
+| `δzᵢ = Uᵢδηᵢ + δUᵢη̂ᵢ` | `Jp` |
 
 `tv_probe` = Algorithms 6 + 7 = `𝒥⁽ˢ⁾`.
 
 **The transpose `(𝒥⁽ˢ⁾)ᵀ` (§6.2.3, Algorithm 8)** — given a residual-like `z̃`, the adjoint sweep
-over the same edge variables (`compute_deta_tilde` / `tau_tilde` / `sigma_tilde` / `dxi_tilde` +
-`assemble_tucker_variations` / `assemble_tt_variations`) returns `((δŨᵢ), (δG̃ᵢ))`:
+over the same edge variables returns `((δŨᵢ), (δG̃ᵢ))`, in code `V_tilde` and `H_tilde`. The paper's `δη̃`, `τ̃`, `σ̃`,
+`δξ̃` are the multipliers of `δη`, `τ`, `σ`, `δξ`; in code they are `xi_tilde`, `mu_tilde`, `nu_tilde`, `eta_tilde`,
+each named for the side of the edge it contracts, which is the opposite side.
 `δŨᵢ = z̃ᵢη̂ᵢᵀ + wᵢδξ̃ᵢᵀ` and `δG̃ᵢ = τ̃⊗ξ̂⊗ν̂ + μ̂⊗ξ̂⊗σ̃ + μ̂⊗δη̃⊗ν̂`. This is `tv_probe_transpose`.
 
 **The corewise substitution (§6.3)** — the same Algorithms 7/8 with the plain cores `Gᵢ`

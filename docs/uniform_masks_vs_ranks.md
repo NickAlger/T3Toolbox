@@ -11,7 +11,7 @@
 ## What a mask means
 
 A padded core cannot tell you its rank by itself: a "real" slot may be numerically zero, and a
-padded slot may carry garbage. The mask is the stored answer — for each edge, a 0/1 vector over the
+padded slot may carry junk. The mask is the stored answer — for each edge, a 0/1 vector over the
 padded size marking which slots are real; equivalently, a diagonal **projector** onto the real
 subspace. The integer rank is *derived*: `mask.sum(-1)`. The two views cooperate: the integer
 **names** the stratum of the determinantal variety your object lives in

@@ -224,9 +224,9 @@ The frame stack ``C`` is *shared* across the ``K`` tangent vectors at it (never 
 broadcasting handles that for free).
 
 The **transposes** (``probe_transpose``, ``apply_transpose``, ``entries_transpose``) take a
-``sum_over_probes`` flag: ``False`` (default) keeps ``W`` as an output stack -- one tangent/tensor per
-probe -- while ``True`` sums ``W`` to give the Gauss-Newton back-projection ``Jᵀr`` used in
-optimization. The two agree up to that sum (``True`` is ``Σ_W`` of ``False``).
+``sum_over_samples`` flag: ``True`` (the default) sums ``W`` to give the Gauss-Newton back-projection
+``Jᵀr`` used in optimization, while ``False`` keeps ``W`` as an output stack -- one covector per sample.
+The two agree up to that sum (``True`` is ``Σ_W`` of ``False``).
 
 Contractions over these blocks are written in one grouped-einsum dialect --
 ``contract('WCa,Caib,WCi->WCb', *operands)``, where an uppercase letter stands for a *group* of zero or
@@ -268,7 +268,7 @@ working-form masks (the real slots are no longer a prefix) which the T3-SVD re-c
 
 The governing principle is the **equivalence contract**: the uniform layer is a faster ragged
 layer -- ``to_uniform -> op -> to_ragged`` equals the ragged op on the real (masked) content, and
-the padding is don't-care garbage (:doc:`uniform_equivalence_contract`). The masks are boolean
+the padding is don't-care junk (:doc:`uniform_equivalence_contract`). The masks are boolean
 vectors rather than integer ranks so that rank metadata stays closed under addition and
 multiplication (:doc:`uniform_masks_vs_ranks`), and they are deliberately **host numpy** (static
 pytree structure) while the supercores flow through numpy or jax (:doc:`contributor/uniform_pytree_composition`).
@@ -359,8 +359,8 @@ find a T3 of the chosen ranks that matches them.
   ``T3Cotangent`` (``MANIFOLD.riesz`` of it is the Riemannian gradient), hand it a
   ``UniformTuckerTensorTrain`` and you get a ``UT3Cotangent``. (Its backend twin, which works on raw
   ``.data`` tuples, is ``backend.optimization.fitting.LocalModel``.)
-- The six factories -- ``entries_model`` / ``apply_model`` / ``probe_model`` and their
-  ``*_derivatives_model`` twins -- assemble the model from sample data.
+- ``fitting.local_model(geometry, batch, x)`` assembles the model from sample data, held in an ``EntriesBatch``,
+  ``ApplyBatch`` or ``ProbeBatch`` (with a jet shape for derivative data).
 - The four optimizers -- ``gradient_descent``, ``mc_sgd``, ``adam``, ``newton_cg`` -- drive it.
   ``newton_cg(..., hessian='exact')`` adds the manifold's curvature to the Newton steps and controls
   them by a trust region: the superlinear Newton tail on a fit whose residual does not vanish.

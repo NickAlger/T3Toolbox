@@ -1,7 +1,3 @@
----
-orphan: true
----
-
 # How do I ...?
 
 Short answers to common tasks. Each page shows the code and what it prints, covers the task in

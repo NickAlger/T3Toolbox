@@ -123,7 +123,7 @@ Only each run's **total** must be determined by the linear system. Members whose
 happen to be pinned (including by a redundant `len_*`) keep their values; the remainder is assigned
 arbitrarily to the first free member — legitimate precisely because the expansion, and the size
 check, are invariant to the split (the members' fresh letters concatenate identically for every
-split, and their marks agree; this is pinned bitwise by `TestSplitInvariance`, and the marks by
+split, and their marks agree; this is pinned by `TestSplitInvariance`, and the marks by
 `TestExactSizes`).
 
 ## 5. Letter assignment and expansion
@@ -167,7 +167,7 @@ would count as three shared indices where it used to count as one.
 Because every group axis is a named index in the expanded einsum, extent agreement can be checked
 **per axis, per operand**. A flatten could not do this: a transposed batch (`W=(2,3)` on one
 operand, `(3,2)` on another) flattens to the same size 6, so a reshape would succeed and the
-contraction would silently compute garbage. Expanded, the axes carry sizes 2,3 vs 3,2.
+contraction would silently compute a wrong number. Expanded, the axes carry sizes 2,3 vs 3,2.
 
 The check is the interpreter's own (`_checked_subscripts`), not einsum's, because einsum broadcasts
 a size of 1 against any other size. The rule: every letter of the expanded string has one size on
@@ -207,7 +207,7 @@ seven lines of evidence, each independent of the implementation's mechanism:
    demanded, pinned as data, added as call sites appeared;
 3. **call-site consistency** — every literal `contract(...)` call in the library supplies a
    sufficient supplement set;
-4. **split invariance** — all valid splits of a co-traveling run give bitwise-identical results;
+4. **split invariance** — all valid splits of a co-traveling run give the same results;
 5. **the error contract**, plus generic strings beyond the library's letters;
 6. **`jet_contract`'s derived strings** (`TestJetContractDerivedStrings`) — every string
    `jet_contract` hands `contract` is valid, carries every group length, and matches the definition;

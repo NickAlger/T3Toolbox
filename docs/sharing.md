@@ -54,8 +54,7 @@ collected at once, then all Tucker truncations happen simultaneously — each gr
 of its concatenated centers, applying the rotation to the shared factor once. Two consequences worth
 knowing:
 
-- **Dispatch rule.** `sharing=None` and all-singleton partitions run the *literal* unshared sweep
-  (bit-identical). Any partition with a real group runs the two-phase algorithm for **all** modes —
+- **Dispatch rule.** `sharing=None` and all-singleton partitions run the unshared sweep itself. Any partition with a real group runs the two-phase algorithm for **all** modes —
   so under truncation, even the singleton modes are handled slightly differently than the unshared
   sweep would (all Tucker steps see the same TT-rounded tensor). Lossless calls agree exactly.
 - **The reported Tucker singular values at group modes are the group spectrum `s_g`** — the next

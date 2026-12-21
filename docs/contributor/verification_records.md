@@ -42,7 +42,7 @@ verification runs, on the 2026.3.0 kernels; the sampling engine has since replac
 | `<p, H p>` vs `d²/dt² f(R(tp))` (Richardson), resolving the curvature term itself | within 1e-3 of the curvature term (every kind) |
 | the exact `hvp` vs the dense extrinsic oracle (Weingarten form through the exact Jacobians), every kind × geometry × representation × sharing × weight × regularizer, d ∈ {3, 2, 1} | always-on 720 cases, max 2.5e-14; slow tier 8000 cases (4 seeds, `W ∈ {(12,), (3, 4)}`, orders 1–3), max 2.6e-11 (bar 1e-9); a Gauss-Newton mutant fails 72/72, a per-mode-lift mutant 9/9 |
 | `jax.jvp` of each corewise transpose along θ̂ vs its two-hole (float64, 7 ragged + the uniform probe derivative) | ≤ 1e-12 |
-| uniform two-holes vs ragged, per element (varying-rank stacks, forced padding, a TT-slack element) | 5.4e-16 (kernels), 1.4e-14 (model hvp); finite garbage in θ, θ̂ (boundary bonds included), the frame and the samples: bitwise |
+| uniform two-holes vs ragged, per element (varying-rank stacks, forced padding, a TT-slack element) | 5.4e-16 (kernels), 1.4e-14 (model hvp); finite junk in θ, θ̂ (boundary bonds included), the frame and the samples: bitwise |
 | shared: the tied lift identity / the shared retraction's FD ratios / the dense Lagrangian of `Φ ∘ T` | 4.7e-16 / 4.0, 4.25 (O(h²)) / 1.1e-14 (a per-mode lift: off by 0.68–3.4) |
 | downstream (T3Polynomial e01, L3 checkpoint, dof 1001): `‖H_fd p − hessian(p)‖ / ‖hessian(p)‖` along the retraction, `t = 1e-2 … 3e-6` | O(t²) down to a ~1e-9 floor (4.3e-2 → 4.3e-9); Gauss-Newton off by 0.10–0.94 at every `t` |
 

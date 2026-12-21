@@ -17,7 +17,7 @@ The measurements from the verification runs are in
 | Which function computes which term? | [The formula](#the-formula-and-where-each-piece-lives) |
 | Is the lift exact? What does the damping do? | [The lift](#the-lift-and-its-one-sided-exactness) |
 | How are the curvature variables computed and tested? | [The two-hole sweep](#the-two-hole-sweep) |
-| How is the exact model built, and what must stay bit-identical? | [Model-level rules](#model-level-rules) |
+| How is the exact model built, and what must stay the same as Gauss-Newton's? | [Model-level rules](#model-level-rules) |
 | Which masks does a uniform direction use? | [Masking from the frame](#masking-from-the-frame-uniform) |
 | Where does the default Newton reference come from? | [The zero-point frame](#the-canonical-zero-point-frame-the-default-newton-reference) |
 | What changes with shared factors? | [Shared factors](#shared-factors) |
@@ -45,7 +45,7 @@ retraction.
 |---|---|---|
 | frame factors `T_i = ⟨L_i, H_i⟩`, `S_iᵀ = ⟨U_i, H_i⟩`, from the centers `H_i` (so `H_i = L_i T_i`) | `fv_operations.fv_center_factors(frame, centers)` | one local contraction each, never stored on the frame; `σ(S_i)` is the mode-`i` Tucker spectrum, `σ(T_i)` the bond spectrum; `‖X‖² = Σσ(S_0)² = Σσ(T_i)²` (≤ 1.4e-15) |
 | the lift `L`: `Ḃ_i = (S_iᵀ)^{+ε} V_i`, `Ġ_i = H_i ×₃ T_i^{+ε}` (`i ≤ d−2`), `Ġ_{d−1} = H_{d−1}` | `tv_operations.tv_corewise_lift`, `tv_corewise_lift_transpose`; factors `fv_lift_factors` | raw core directions of the point's cores `θ = (D, (L_0, …, L_{d−2}, H_{d−1}))` (`fv_point_cores`) |
-| the filter `f(σ) = σ/(σ²+ε²)`, clipped, `f(0) = 0` | `linalg.filtered_reciprocal`, `damped_pseudo_inverse` | `ε = curvature_damping·‖X‖_HS`; `eps=None` is the tied solve's filter, bit for bit |
+| the filter `f(σ) = σ/(σ²+ε²)`, clipped, `f(0) = 0` | `linalg.filtered_reciprocal`, `damped_pseudo_inverse` | `ε = curvature_damping·‖X‖_HS`; `eps=None` is the tied solve's filter |
 | `K_c θ̂ = d/ds ∇_θ⟨c, S(Φ(θ + sθ̂))⟩` | `t3_{probe,apply,entries}_corewise_hessian` and the `ut3_*` twins (`backend/sampling/`), each one engine call wanting `Kp`; in a fit, the oracle's `Kp` | the two-hole sweep; raw `K + C` |
 | `Z = grad f` as a doubled-rank T3; `K_Z θ̂` | `tv_to_t3(frame, g)`; `t3_linalg.t3_inner_product_corewise_hessian[_from_sweep]` | the geometry's `tangential_curvature` |
 | the model | `backend.optimization.fitting.LocalModel.hvp`, `curvature_hvp`; `fitting.local_model(..., hessian='exact')` | a covector, no Riesz map; `p` must be gauged (below) |
@@ -136,7 +136,7 @@ dotted zippers `tt_zipper_tangent_*`. Its cost does not depend on the number of 
 **The misfit gradient is computed once.** Exact mode costs no second transpose: `local_model` computes the
 covector `g = 𝒥ᵀMr` once and stores it in `CurvatureState.misfit_gradient`; `LocalModel.gradient` (plus `g_R`)
 reads it, and the geometry's `curvature_precompute` is given its Riesz image. So an exact model's gradient is the
-Gauss-Newton one bit for bit, and the overhead per Newton step is the `Z` build, one T3-to-T3 sweep and
+Gauss-Newton one, and the overhead per Newton step is the `Z` build, one T3-to-T3 sweep and
 `2d − 1` small SVDs (the lift's `d` Tucker and `d − 1` bond pseudo-inverses).
 
 **The companion pytrees.** `LiftFactors`, `ManifoldCurvatureData` and `CurvatureState` are registered
@@ -150,7 +150,7 @@ companion's host masks are never traced. The mode is derived, never stored (`is_
 **The Gauss-Newton view** (`hessian='switch'`). In the switch's Gauss-Newton phase each point is built
 once, in exact mode, and CG, the step control and the history row get `_gauss_newton_view(lm)`, which is
 `dc.replace(lm, curvature=None)`. Frame, centers, held, `f`, companion and regularizer are shared, so its
-`hvp`, `quadratic`, `gn_quadratic` and `retract` are a Gauss-Newton model's bit for bit, and since the
+`hvp`, `quadratic`, `gn_quadratic` and `retract` are a Gauss-Newton model's, and since the
 mode is derived from `curvature`, so is its pytree structure.
 
 - **One build, one transpose.** The loop reads `g` from the exact build
@@ -200,7 +200,7 @@ and identity-prefix TT cores (the end cores `L[d−1]`, `R[0]` unit cores, as th
 the zero tensor). Three properties hold by construction:
 
 - **Rank independence.** Each group draws from its own keyed stream, so a factor never depends on
-  another mode's rank or size (bit-identical when they change).
+  another mode's rank or size.
 - **Nesting.** QR column `j` depends only on draw rows `≤ j`, so level `r`'s factor is exactly the
   leading-row prefix of level `r + 1`'s: the references along a continuation ladder are taken on nested
   subspaces.
@@ -234,7 +234,7 @@ so identity prefixes are exact and simple.
 The reference is therefore a convention: a deterministic scale of the data gradient at these ranks,
 good to an O(1) factor (another seed, or a rotation of the problem, moved it by up to about 1.7×), which
 is harmless for a relative stop. `RandomState`'s legacy stream is frozen (NEP 19), so `G` is
-bit-identical across numpy versions; the QR is reproducible to about 1e-15 across BLAS builds.
+the same across numpy versions; the QR is reproducible to about 1e-15 across BLAS builds.
 
 The corewise geometries have no zero-point frame: the zero cores are a critical point, so the reference
 would be exactly 0, so their `zero_base_point` returns `None` and their default is the warm start. Alternatives considered: [`deferred_and_rejected.md`](deferred_and_rejected.md).
@@ -244,7 +244,7 @@ would be exactly 0, so their `zero_base_point` returns `None` and their default 
 The shared set is the tied parametrization `Φ(Tθ)` (`T` copies each group's factor to its modes), so
 its Hessian is the same formula through a **tied lift** (`sharing.fv_tied_lift_factors`). Each group's
 coordinates lift to one raw factor direction, `Ḃ_g = M_g^{+ε}[V_{i₁}; …]`, against the stacked-`S` SVD
-the tied projection already uses (the two share `_tied_filtered_solve`, bit-identical); the transpose
+the tied projection already uses (the two share `_tied_filtered_solve`); the transpose
 sums the group's copies; and the normal part is taken against the **tied** misfit gradient. A per-mode
 lift represents the same tangent but not a tied direction. The two coincide exactly when every `S_iᵀ` is
 square, so the tests use **group-ceiling** structures (a group rank above some member's own ceiling
@@ -275,7 +275,7 @@ take one explicitly.
 ## The trust region (Steihaug–Toint)
 
 One CG body serves both step controls: its state carries `radius` and `boundary`, and with
-`radius = inf` it is plain CG on the sandwiched system `Π H Π p = −Π g`, bit for bit on eager numpy
+`radius = inf` it is plain CG on the sandwiched system `Π H Π p = −Π g`
 ([`fitting_internals.md`](fitting_internals.md#the-newton-system-and-its-solver)). Steihaug stops on the boundary at
 nonpositive curvature or when the next iterate would leave the region; a boundary stop is not a
 truncation (`cg_truncated` excludes it).

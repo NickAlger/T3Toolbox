@@ -5,7 +5,7 @@
 > **three** different transposes. They are **not interchangeable**, they return different things, and
 > the one most people reach for by default (the *corewise* gradient) is deliberately **not** given the
 > unqualified name. This doc explains what each one is, which to use, and what each costs. For the
-> forward operations see [`entries_apply_probe.md`](entries_apply_probe.md); for the `sum_over_probes`
+> forward operations see [`entries_apply_probe.md`](entries_apply_probe.md); for the `sum_over_samples`
 > stacking mechanics see [`batching_and_stacking.md`](batching_and_stacking.md) §11.
 
 Math reference: **§6.2.3** ("Transpose of tangent vector to probes map", Algorithm 8) and **§6.3**
@@ -68,7 +68,7 @@ cores (an instance method, `self` is the base point).
 
 ## The three, in detail
 
-### Ambient — `apply_ambient_transpose(c, ww, sum_over_probes=…)`  *(static)*
+### Ambient — `apply_ambient_transpose(c, ww, sum_over_samples=…)`  *(static)*
 
 The literal adjoint of `apply`, returned as a **raw tuple of canonical (CP) factors** — `len = d`, one
 factor per mode, `c` folded into the first. It depends on nothing but `c` and the probe vectors; there
@@ -92,7 +92,7 @@ information.)
   conversion is expensive).
 - **Defining property (and how you test it):** once realized as a tensor,
   `⟨from_canonical(apply_ambient_transpose(c, ww)), X⟩ == c · X.apply(ww)` for every `X`.
-- **`sum_over_probes`** picks where the probe stack `W` lands — and both are cheap in CP:
+- **`sum_over_samples`** picks where the probe stack `W` lands — and both are cheap in CP:
   - `False` (default): `W` is a **stacking** axis; the result is a `W`-stack of rank-1 CP tensors
     (`R = 1`) — one back-projection per probe.
   - `True`: `W` becomes the **CP rank**; the result is one rank-`|W|` CP tensor `Σ_W c_W (⊗w^W)`,
@@ -102,7 +102,7 @@ information.)
   And because it's a plain factor tuple — not a bespoke class — it hands off directly to dedicated CP /
   general-tensor libraries. (This library is deliberately laser-focused on T3, not a general CP
   library; the raw tuple is the clean boundary.)
-- **`entries` variant** (`entries_ambient_transpose(c, index, shape, sum_over_probes=…)`): the CP
+- **`entries` variant** (`entries_ambient_transpose(c, index, shape, sum_over_samples=…)`): the CP
   factors are the one-hot vectors `e_{indexᵢ}`, fully determined by the indices (`shape` supplies the
   ambient dims, which `c` and `index` alone don't). Same semantics otherwise.
 
@@ -128,9 +128,8 @@ Tucker factors, `shared(COREWISE, s).riesz(g)` is their mean over each group).
   core direction `θ̂` — the core-coordinate Hessian of `θ ↦ ⟨c, apply(Φ(θ))⟩` applied to `θ̂` — is
   `X.apply_corewise_hessian(ww, c, v)`, a covector again, from
   `backend.sampling.apply.t3_apply_corewise_hessian(cores, ww, c, directions)` (and `t3_entries_…`,
-  `t3_probe_…`, `t3_*_corewise_derivatives_hessian` for the jets, each with a `_from_sweep` variant and a
-  uniform `ut3_*` twin): a hand-written **two-hole** sweep, two cores replaced at a time, exact and
-  symmetric. The exact Riemannian Hessian (`newton_cg(..., hessian='exact')`) lifts tangent coordinates to
+  `t3_probe_…`; apply and probe take a jet shape `order`; each has a uniform `ut3_*` twin): a hand-written
+  **two-hole** sweep, two cores replaced at a time, exact and symmetric. The exact Riemannian Hessian (`newton_cg(..., hessian='exact')`) lifts tangent coordinates to
   raw core directions and applies it there ([`fitting_and_optimization.md`](fitting_and_optimization.md)
   §4.12; the derivation and the kernels: [`contributor/curvature_internals.md`](contributor/curvature_internals.md)).
 - **Caveat (from §6.3):** the cores are a *representation*, not an intrinsic object, so a corewise
@@ -156,7 +155,7 @@ The crucial fact is **where the cost lives**, and CP versus T3 puts it in differ
   rank-`|W|` CP. Summed is *not* more expensive, because **CP keeps the shared rank index implicit** —
   `Σ_W c_W (⊗w^W)` is just the factor matrices `[wᵢ^W] ∈ ℝ^{|W|×Nᵢ}` plus the weights `c`. Linear in
   `|W|`. This is the whole reason CP is the right output type, and why `apply_ambient_transpose` *keeps*
-  `sum_over_probes`.
+  `sum_over_samples`.
 - **The `|W|²` cost is real, but it lives in `from_canonical` (CP → T3), not in the transpose.** A
   *dense Tucker tensor train* of a rank-`|W|` object must materialize the "all factors share one index"
   coupling as a diagonal/copy core — `≥ |W|²` storage (and there's no exact, data-independent way
@@ -164,10 +163,10 @@ The crucial fact is **where the cost lives**, and CP versus T3 puts it in differ
   results). By returning CP, the transpose stays cheap and that conversion cost becomes the user's
   **explicit opt-in** — incurred only if and when they actually convert to T3, which is exactly where it
   belongs.
-- **Corewise / tangent, summed (`sum_over_probes=True`):** the gradient is shaped like the **cores**
+- **Corewise / tangent, summed (`sum_over_samples=True`, their default):** the gradient is shaped like the **cores**
   (corewise) or the **tangent space** (tangent) — a *fixed* size set by `X`, not by `|W|`. Summing over
   `W` collapses the `|W|` rank-1 contributions **into** those fixed-shape objects. **No `|W|` ever
-  appears in a rank.** `sum_over_probes=True` here is the Gauss–Newton `Jᵀr`, and it is cheap.
+  appears in a rank.** `sum_over_samples=True` here is the Gauss–Newton `Jᵀr`, and it is cheap.
 
 So for an optimization gradient, prefer corewise/tangent (fixed-size, fused). The summed *ambient* CP
 is the honest "ambient Euclidean gradient as a tensor" — cheap to form, but to *use* it (project, fit)
@@ -201,8 +200,8 @@ Are you doing Riemannian optimization on the fixed-rank manifold?
 ```
 
 All three have `entries` **and `probe`** counterparts with the same semantics, and **all three take
-`sum_over_probes`** (`True` = sum the probe stack `W`; `False` = keep it as a stack, one result per
-probe — useful for assembling `JᵀJ` matrix-vector products). The difference is *where the sum lands*:
+`sum_over_samples`** (`True` = sum the sample stack `W`, the default of corewise and tangent; `False` = keep it
+as a stack, one result per sample, the default of ambient). The difference is *where the sum lands*:
 cheap in all three (CP rank for ambient; the fixed-size cores/tangent for corewise/tangent), but only
 corewise/tangent keep the result at a fixed size independent of `|W|`.
 

@@ -22,11 +22,26 @@ and a mask-based **uniform** (padded, GPU/`jit`-friendly) mirror of the whole st
 
    getting_started
    user_guide
+   howdoi/index
    glossary
    design_notes
    contributor_guide
    api_reference
    release_notes
+
+
+How do I ...?
+-------------
+
+Short, runnable answers to common tasks, each in every layer of the library
+(:doc:`all of them <howdoi/index>`):
+
+* :doc:`do arithmetic with Tucker tensor trains <howdoi/arithmetic>`
+* :doc:`round a Tucker tensor train with t3svd <howdoi/rounding>`
+* :doc:`compress a dense tensor to a given accuracy <howdoi/compress>`
+* :doc:`work with tangent vectors <howdoi/tangent_vectors>`
+* :doc:`use NumPy or JAX arrays, and jit-compile my code <howdoi/numpy_jax>`
+* :doc:`fix a shape or rank error <howdoi/errors>`
 
 
 Installation

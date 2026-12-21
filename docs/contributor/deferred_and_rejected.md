@@ -39,6 +39,13 @@ cross-references.
   seeds (each draw is a one-sweep estimate of a frame-averaged norm; the O(1) spread across seeds is
   that estimate's sampling variance).
 
+- **Riemannian Adam as a supported optimizer.** Adam's moments are kept entry by entry, and on the manifold the
+  entries of tangent coordinates depend on the gauge of the frame, so they have no meaning from one point to the
+  next. `adam` on a manifold geometry runs with a warning. A version that makes sense needs transported moments and
+  a coordinate-free second moment, which is new design work; `newton_cg` and `gradient_descent` cover the manifold.
+- **Ambient transposes with jets.** Deliberately not built: the back-projection has intrinsically exponential
+  rank, and there is no use case. The tangent and corewise transposes take jets.
+
 ## Deferred (would be built if the need arises)
 
 ### The uniform layer
@@ -55,7 +62,7 @@ cross-references.
   clips (~1e-15 relative) is kept by the lift and the ragged layer but dropped by the projection: 17 %
   off ragged at a near-singular point, which the equivalence contract exempts (at the default damping
   the Hessian cannot see the difference). The fix touches Gauss-Newton code and needs its own
-  bit-identity run.
+  check.
 
 ### Optimization
 
@@ -127,8 +134,9 @@ cross-references.
 
 ### Operations and internals
 
-- **The ambient derivative transpose.** Its back-projection has intrinsically exponential rank, and
-  there is no use case. Its mathematics is kept in the maintainers' working notes, not in the library.
+- **Fast algorithms for jets in several variables.** With two or more jet variables, `jet_contract` loops over the
+  partners' multi-indices, so the compiled program grows with the box of the jet shape. The results are right; a scan
+  over more than one jet axis, a better order of the multi-indices, or transforms would live inside `jet_contract`.
 - **Consolidating the sharing-partition normalization.** "`None` or all singletons → skip the shared
   path" is open-coded at seven sites in `backend/algebra/ranks.py`, `t3_svd.py` and `ut3_svd.py`, each
   normalizing to a `None` sentinel. `sharing.canonical_groups` is the named form (it normalizes to
@@ -148,7 +156,7 @@ cross-references.
   (`W` indexes the samples being fitted, so it is large; the core dims are tied to it, `r ≈ a ≈ i ≈ b`
   from 1 to `sqrt(W)/2` for probing and `cbrt(W)/2` for entries and apply), but numpy is not the
   performance path (jax is, and its einsum selects paths well), so the bar is "nothing dumb", not
-  "optimal". The BLAS path is also not bit-identical (~1.7e-16, one ULP; a different summation order).
+  "optimal". The BLAS path also sums in another order (a difference of about 1.7e-16).
   The MULTI-operand case is different: there numpy's own optimizer picks a FLOP-tied non-BLAS path, and
   `_pairwise_path` was measured 22× faster on a 4-operand contraction.
 - **Small dtype and dispatch leftovers** (measured before the sampling engine; to re-check on it).
@@ -157,7 +165,7 @@ cross-references.
   `tt_squash_tails`'s tail vectors, so `t3_orthogonal_representations` builds the frame in float64; the
   TT zipper boundaries; the tangent-to-T3 block builders; the uniform T3-SVD and shared-retraction
   paddings; `to_dense`'s tail vectors). Passing the operands' dtype at each site keeps a float32 numpy
-  fit float32 end to end and leaves float64 bit for bit. It is a piece of work of its own because each
+  fit float32 end to end and leaves float64 as it is. It is a piece of work of its own because each
   scan init must take the dtype of ALL its scan's operands (a jax carry may not change type under x64
   with mixed-precision inputs), which wants a mixed-dtype jax test per site. Separately,
   `sharing.fv_share_tucker_coordinates` infers the redistribution's backend from the coordinates only

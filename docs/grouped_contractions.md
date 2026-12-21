@@ -245,7 +245,7 @@ one call that covers every batch configuration — use `contract`. See
   (Compiler-verified over every subscripts string in the library:
   `tests/test_contractions_sharding.py`.)
 - **Per-axis shape checking.** Each group axis is checked on its own, so mismatched extents
-  between operands raise instead of silently computing garbage — a size of 1 against another size
+  between operands raise instead of silently computing a wrong number — a size of 1 against another size
   where no `~` allows it, and the treacherous case where a transposed batch (`W=(2,3)` vs `(3,2)`)
   has the same total size.
 - **Negligible overhead.** The parse/solve/expansion is cached on `(subscripts, operand ndims,

@@ -168,7 +168,7 @@ would silently discard the differences), so safe mode checks it at the entry poi
 
 | op | precondition | caveat (never checked) |
 |---|---|---|
-| `t3svd(sharing=…)`, `rank_adjustment_sweep(…, sharing=…)`, `resize(…, sharing=…)` (ragged and uniform) | **TIED** | |
+| `t3svd(sharing=…)`, `rank_adjustment_sweep(…, sharing=…)` (ragged and uniform); `resize(…, sharing=…)` (ragged) | **TIED** | |
 | `continuation_ranks(sharing=…)` | **TIED** (via its internal grouped `t3svd`) | |
 | `shared(…)`: `transport(v, new_point)` | **TIED** (the new point's factors) + the base geometry's preconditions | |
 | `shared(…).base_point(x)` | none: it *ties* an untied `x` itself (quasi-optimally on the manifold, by the group mean on the core space) | |

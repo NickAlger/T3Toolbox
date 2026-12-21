@@ -112,8 +112,8 @@ case: the Grasedyck–Kramer metric is `UT3Weights.from_ut3svd(x).reciprocal()`.
 `reciprocal` and `sqrt` use a double `where`: set the padding to `1`, apply the function, then set the
 padding to `0` (`_ut3_map_real_weights`). Both halves matter. The inner one keeps the gradient finite (a
 `nan` in an unused branch still propagates backward through a single `where`), and it also neutralizes
-large finite garbage, so no separate entry mask is needed. `sqrt` needs it too: it is finite at `0` but
-not differentiable there, and garbage padding can be negative.
+large finite junk, so no separate entry mask is needed. `sqrt` needs it too: it is finite at `0` but
+not differentiable there, and junk padding can be negative.
 
 A zero in a real slot is not guarded: a genuinely zero singular value gives `inf`, as in ragged. That is
 real data, and clamping it would hide a rank-deficient point.

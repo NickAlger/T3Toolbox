@@ -30,7 +30,7 @@ its name (the up store's edges point down, from chain to leaf;
 
 The end cores `left[d-1]` and `right[0]` face no edge of the tree: their outer legs are the boundary bonds. From a
 nonzero old point they keep the old content, which spans those legs; from the zero tensor the padded start seeds
-their one new slot like any other, and an alignment step sets them to the unit core with a one in the first entry. A padded frame has the old frame bitwise in the leading slots of each store (the **old block**) and the
+their one new slot like any other, and an alignment step sets them to the unit core with a one in the first entry. A padded frame has the old frame in the leading slots of each store (the **old block**) and the
 completion in the trailing ones (the **new block**).
 
 `tv_align_padded_frame` replaces every completion by the leading new directions of a tangent vector's normal content

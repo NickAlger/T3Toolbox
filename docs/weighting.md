@@ -29,7 +29,8 @@ values are the canonical weight:
 >>> import numpy as np
 >>> import t3toolbox.tucker_tensor_train as t3
 >>> np.random.seed(0)
->>> x = t3.TuckerTensorTrain.randn((6, 7, 8), (2, 2, 2), (1, 2, 2, 1))   # a minimal-rank point
+>>> x = t3.TuckerTensorTrain.randn((6, 7, 8), (2, 2, 2), (1, 2, 2, 1))
+>>> x, _, _ = x.t3svd()                    # the same tensor, on the cores its singular values belong to
 >>> W  = t3.T3Weights.from_t3svd(x)        # the singular values of x (unmodified)
 >>> Wp = W.reciprocal()                    # inverse-σ (Grasedyck–Kramer) weighting; also .sqrt()
 >>> xw = t3.t3_absorb_weights(x, Wp)       # a plain TuckerTensorTrain: the fully-weighted network
@@ -38,7 +39,7 @@ values are the canonical weight:
 True
 >>> print(xw.shape == x.shape, xw.ranks == x.ranks)   # absorb is shape- and rank-preserving
 True True
->>> y  = t3.TuckerTensorTrain.randn((6, 7, 8), (2, 3, 3), (1, 2, 3, 1))
+>>> y  = t3.TuckerTensorTrain.randn((6, 7, 8), (2, 3, 3), (1, 2, 3, 1)).t3svd()[0]
 >>> W2 = t3.T3Weights.from_t3svd(y)
 >>> g  = t3.t3_weighted_inner(x, W, y, W2)    # <absorb(x,W), absorb(y,W2)>  (same physical shape)
 >>> print(bool(np.allclose(g, t3.t3_absorb_weights(x, W).inner(t3.t3_absorb_weights(y, W2)))))
@@ -48,6 +49,10 @@ True
 
 `absorb` is shape-preserving (the diagonals fold into the cores). Convention: Tucker weights go into the
 Tucker cores; TT-bond weights are absorbed leftward (the leftmost bond rightward into the first core).
+
+**Absorb singular-value weights into the cores `t3svd` returns.** A weight multiplies the slots of a rank edge, and
+slot `j` belongs to the `j`-th singular value only in those cores. Other cores of the same tensor with the same ranks
+are accepted, since only the ranks and the stack are checked, and give a different, meaningless weighted tensor.
 
 **The `+` / `⊙` duality.** Two ways to combine weighted tensors map onto two elementary vector operations
 on the per-edge diagonals:

@@ -18,7 +18,7 @@
 > to_uniform → op_uniform → to_ragged   ==   op_ragged
 > ```
 >
-> **on the masked ("real") parts only.** The padded ("garbage") parts are explicitly don't-care.
+> **on the masked ("real") parts only.** The padded parts are junk, explicitly don't-care.
 
 That is the whole thing. The uniform layer exists for GPU efficiency and `jit` (no loop unrolling); it
 introduces **no new semantics**. Anything a uniform op produces in the real blocks must match what the
@@ -63,8 +63,8 @@ gauge-invariant per-iteration objective:
 | numerically full rank | `0.0e+00` | `7.0e-10` |
 | rank-deficient (zero-padded) | `3.1e-04` | `5.6e-01` |
 
-Nine orders of magnitude, from the start's numerical rank alone. `uniform` and `uniform_jax` stay
-bit-identical to each other throughout, so this is the ragged/uniform seam, not a jax effect; and
+Nine orders of magnitude, from the start's numerical rank alone. `uniform` and `uniform_jax` agree
+with each other throughout, so this is the ragged/uniform seam, not a jax effect; and
 neither layer is systematically better, which is what an arbitrary-but-valid choice looks like.
 
 **Why this matters more than it sounds:** a zero-padded `resize` warm start *is* rank-deficient, so
@@ -112,10 +112,10 @@ probe result with `unpack_vectors`.
 
 **The padding convention is a prefix**, and it is *not* obvious (internal rank edge-vectors scatter; only
 the mode/shape padding is a prefix): real data sits in `[0:Ni]`, zeros in `[Ni:N]`, keyed on the `shape`
-ints — no mask needed. `pack`/`unpack` encode exactly this, so packed reductions (e.g. `sumsq_over_probes`
+ints — no mask needed. `pack`/`unpack` encode exactly this, so packed reductions (e.g. a sum of squares
 over a packed array) are correct because the padding is inert zeros.
 
-**The fill must be finite.** "Garbage don't-care" assumes finite garbage: much of the masking works by
+**The fill must be finite.** "Junk is don't-care" assumes finite junk: much of the masking works by
 multiplication, and `0 × NaN = NaN`, so padding filled with `NaN`/`inf` ("to be safe") can poison masked
 reductions. Zeros are the robust fill, and packed vectors always travel with their shape information (the
 fill is never used to infer shape).
@@ -132,7 +132,7 @@ fill is never used to infer shape).
   Relatedly, rank-changing ops (e.g. `ut3svd`) move to the **minimal *structural* ranks** (computable
   from shape + rank structure → static, jit-safe; they only ever shrink), never the **numerical** rank
   (value-dependent, would break `jit` — it is the forbidden `rtol=0`).
-- **The contract says nothing about the garbage** — only the masked real parts are meaningful.
+- **The contract says nothing about the junk** — only the masked real parts are meaningful.
 - **Orthogonalization at reduced numerical rank completes the prefix with *arbitrary* orthonormal
   vectors.** When a slot's structural rank exceeds its numerical rank, the extra prefix columns are
   legitimate-but-arbitrary orthonormal directions (deterministic per run, not meaningful data) —

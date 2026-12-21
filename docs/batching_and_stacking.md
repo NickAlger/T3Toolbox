@@ -83,7 +83,7 @@ The codebase states shapes in signatures ([How to read T3Toolbox signatures](rea
 | **`frame_stack_shape` / `tangent_stack_shape`** | a `T3Tangent`'s `C` and `K` parts, *derived* from the (frame, coordinates) pairing (§6), not stored. |
 | **heterogeneous stack** | cores of one T3 with different stacks (frame `C`, coordinate `K+C`). Not a T3: the T3 functions refuse it; a term of a tangent made into a T3 has every core at `K+C` (§5). |
 | **"the split is recovered"** | `C`/`K`/`W` lengths are read off operand shapes wherever the shapes can pin them; `contract` demands an explicit `len_<G>=` exactly when they cannot (§4). The tangent `K`/`C` split is derived from the (frame, coordinates) pairing (§6). |
-| **`sum_over_probes`** | transpose flag (§11): `False` (default, **primary**) keeps the probe stack `W` as an output stack — one tangent/tensor per probe; `True` sums `W` (`= Σ_W` of `False`) for the optimization `Jᵀr`. |
+| **`sum_over_samples`** | transpose flag (§11): `False` keeps the sample stack `W` as an output stack, one covector/tensor per sample; `True` sums `W` (`= Σ_W` of `False`), the `Jᵀr` of optimization. The tangent and corewise transposes default to `True`, the ambient ones to `False`. |
 | **ragged / uniform / weighted** | the three representations. **ragged** (tuples of arrays) is the default; **uniform** (supercores + masks) is the jit/GPU mirror of the whole stack (`docs/uniform_equivalence_contract.md`); **weighted** is diagonal edge weights on the internal edges — a data format + `absorb` into cores, not a separate object layer (`docs/weighting.md`). |
 
 > The block letters `W`/`K`/`C` are deliberately disjoint from the core/coordinate symbols
@@ -152,8 +152,8 @@ Key facts:
   coordinate cores; `C` is only on the cores. This is exactly why a single `'...'` is not enough (§4):
   `'...'` broadcasts a *shared* prefix, but `W`/`K` are present on a *subset* of operands.
 - In the **transpose** of probing, the probe stack and the tangent stack coincide: `K == W` (each
-  probe residual becomes one tangent) — when `sum_over_probes=False`; setting it `True` sums `W` away.
-  See §11 for the full story on transposes and `sum_over_probes`.
+  probe residual becomes one tangent) — when `sum_over_samples=False`; `True` sums `W` away.
+  See §11 for the full story on transposes and `sum_over_samples`.
 
 **Concrete shapes (frame-inner, see §3):**
 - a T3 core: `C + (rL, n, rR)` (tt core) or `C + (n, N)` (tucker core)
@@ -432,10 +432,10 @@ The naming scheme encodes axis layout — once you know it, the einsums read the
 
 ---
 
-## 11. Transposes, adjoints, and `sum_over_probes`
+## 11. Transposes, adjoints, and `sum_over_samples`
 
-Every transpose in the library — `probe_transpose`, and the `apply`/`entries` adjoints on both
-`T3Tangent` and `TuckerTensorTrain` — takes a `sum_over_probes` flag. This is the one
+Every transpose in the library — the `probe`, `apply` and `entries` transposes on both
+`T3Frame` and `TuckerTensorTrain` — takes a `sum_over_samples` flag. This is the one
 place where the probe stack `W` does something subtle, so here is the whole story.
 
 ### The mental model
@@ -443,13 +443,13 @@ place where the probe stack `W` does something subtle, so here is the whole stor
 The **atomic** operation is single-probe: one set of vectors `ww`, one residual. Everything batched is
 that atom **lifted over the stacks** `W`/`K`/`C` (§2). The transpose lifts the same way:
 
-- **`sum_over_probes=False` (default) is the primary transpose.** It lifts the atomic adjoint over `W`,
-  so `W` stays a passthrough **stacking** axis — *one tangent (or tensor) per probe*. This is the plain
+- **`sum_over_samples=False` is the primary transpose.** It lifts the atomic adjoint over `W`,
+  so `W` stays a passthrough **stacking** axis — *one covector (or tensor) per sample*. This is the plain
   Jacobian-transpose; it is well-defined on its own, with no reference to summing. Here `W` behaves
   exactly like `C` and `K`: unstack → transpose each → restack.
-- **`sum_over_probes=True` is a derived convenience** that additionally **contracts** `W`:
+- **`sum_over_samples=True` is a derived convenience** that additionally **contracts** `W`:
   ```
-  sum_over_probes=True   ==   (sum over the W axes of   sum_over_probes=False)
+  sum_over_samples=True   ==   (sum over the W axes of   sum_over_samples=False)
   ```
   It exists because, in optimization, the `W` probes are the *outputs of one operator on one shared
   input* — the forward broadcasts that single input across all `W` probes, and **the transpose of a
@@ -461,10 +461,11 @@ a special case. It is the reverse — `False` is the fundamental object, `True` 
 
 ### Which mode do I want?
 
-- **Using `J` and `Jᵀ` as standalone linear operators**, or you want one output per probe → **`False`**
-  (default).
+- **Using `J` and `Jᵀ` as standalone linear operators**, or you want one output per sample → **`False`**
+  (the default of the ambient transposes).
 - **Assembling a gradient `g = Jᵀr`, or a Gauss-Newton Hessian apply `JᵀJ v`** in an optimizer (one
-  residual *vector* over the `W` data points → one gradient) → **`True`**.
+  residual *vector* over the `W` data points → one gradient) → **`True`** (the default of the tangent and
+  corewise transposes).
 
 Either way the two agree by the invariant above, so when in doubt use `False` and sum the `W` axes
 yourself once you actually need the gradient.

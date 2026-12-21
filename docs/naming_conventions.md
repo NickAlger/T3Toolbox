@@ -110,7 +110,7 @@ survives inside each file through the function prefixes (`t3_apply`, `tv_apply`,
 Within the **uniform** classes, `t3`-flavored names mean "the ragged layer":
 `UniformTuckerTensorTrain.from_t3(x, ...)` converts a *ragged* T3 to uniform, and
 `UT3Frame.from_t3frame` / `UT3Tangent.to_t3tangent` are the cross-layer converters, while
-`from_ut3`/`to_ut3` are same-layer. On the ragged classes there is no such ambiguity, so
+`to_ut3` is same-layer. On the ragged classes there is no such ambiguity, so
 `T3BasePoint.to_t3` and `T3Tangent.to_t3` are same-layer. The names carry the types.
 
 Some frontend modules also export a **same-named function pair** with the backend: e.g.
@@ -192,8 +192,8 @@ $J^m$ precedent) with running index $t = 0, \dots, m$ and binomial split $\binom
 The orthogonal representation of a tangent space (`T3Frame`, the `fv_`/`ufv_` families) is
 deliberately **not** called a basis. "Basis" implies minimality — a linearly independent spanning
 set — and the orthogonal representation does **not** require minimal ranks: at a non-minimal-rank
-point it is *overcomplete*, and the library supports that on purpose: minimal rank is a
-precondition of nothing
+point it is *overcomplete*, and the library supports that on purpose: no operation
+on frames or tangents needs minimal ranks
 ([`numerical_contracts.md`](numerical_contracts.md#minimal-ranks-the-settled-verdict)). "Frame" is
 the idiomatic term in manifold optimization for exactly this kind of possibly-redundant orthogonal spanning system.
 

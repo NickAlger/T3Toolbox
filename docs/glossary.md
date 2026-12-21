@@ -154,10 +154,10 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **ranks** (`ranks`, `structure`, `uniform_structure`). `ranks = (tucker_ranks, tt_ranks)`;
   `structure = (shape, tucker_ranks, tt_ranks, stack_shape)`; uniform `uniform_structure = (d, N, n, r, stack_shape)`.
   [User guide](user_guide.rst)
-- **raw sweep ranks** (`ranks.compute_raw_sweep_ranks`). The ranks `t3svd` returns under hard caps: no truncation or a
-  tolerance gives minimal ranks, but a cap can orphan the rank before it.
+- **raw sweep ranks** (`ranks.compute_raw_sweep_ranks`). The ranks `t3svd` returns under hard caps: no truncation
+  gives minimal ranks, but a cap can orphan the rank before it (a tolerance can too, less often).
   [Non-minimal ranks](t3svd_minimal_ranks.md#why-the-truncating-sweep-can-leave-non-minimal-ranks)
-- **real slot / padding** (also: junk slot, the padded-frame code's word; padded slot, garbage, don't-care). On the
+- **real slot / padding** (also: junk slot, the padded-frame code's word; padded slot, don't-care). On the
   uniform layer a slot is real iff its mask is `True`; every other entry is padding, whose values are ignored but
   must be finite (`0·NaN = NaN`). Not the new slots of a zero-padded point, which are real.
   [The contract](uniform_equivalence_contract.md#the-contract)
@@ -467,10 +467,10 @@ different pages are collected at the end, in [Symbols](#symbols).
   cores, a corewise covector; for Adam or L-BFGS. [Transposes](transposes.md)
 - **data** (`data=`; `y`, also `b`). The observed measurements, laid out like the forward `S(x)`. Not the `.data` raw
   tuple. [Drive a library optimizer](fitting_and_optimization.md#21-drive-a-library-optimizer-the-common-case)
-- **draw** (`draw(rng)`, `flat_draw`; also: minibatch). A user function `rng → (sample_B, data_B)` called each step by
-  `mc_sgd`/`adam`; the default draws `batch` measurements uniformly from the flattened `W`.
+- **draw** (`draw(rng)`, `flat_draw`; also: minibatch). A user function `rng → (batch, gamma)`, the drawn batch and
+  its scale `n/b`, called each step by `mc_sgd`/`adam`; the default draws `batch` measurements uniformly from the flattened `W`.
   [Custom minibatching](fitting_and_optimization.md#23-custom-minibatching--the-draw)
-- **edge variables** (`xi`, `mu`, `nu`, `eta`; tangent `sigma`, `tau`, `dxi`, `deta`; adjoint `*_tilde`). The partial
+- **edge variables** (`xi`, `mu`, `nu`, `eta`; with a direction put in `*_dot`; in the transpose `*_tilde`). The partial
   contractions of a sample through the network, one per edge: `ξ` up the Tucker cores, `μ`/`ν` along the left/right
   TT sweeps, `η` combined at each free mode. [Paper ↔ code map](entries_apply_probe.md#8-paper--code-map-probing-t4s-6)
 - **entries** (`entries`, `index`). Read off `X[i0, …, i(d-1)]` at multi-indices `index`, numpy's: `d` integer arrays of
@@ -483,14 +483,17 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **Jacobian** (`J: T → Y*`, `Jᵀ: Y → T*`). The derivative of the sampling map at the point, on tangent vectors, and
   its transpose; `J p` is the same for every representative of `p`. `Jᵀ M r` is the gradient, a covector.
   [The one idea](fitting_and_optimization.md#1-the-one-idea-a-fit-factors-into-four-orthogonal-axes)
-- **jet** (order axis `t`; `order`). The order-stacked derivatives `(y⁽⁰⁾, …, y⁽ᵒʳᵈᵉʳ⁾)` on a leading axis of length
-  `order + 1`; order 0 is the plain operation. The maximum order is spelled `order`, never `K`.
+- **jet** (order axis `t`; `order`). The Taylor coefficients `y⁽ᵗ⁾/t!` of a quantity along the
+  input jet, one leading axis of length `n + 1` per jet variable; slot 0 is the plain operation. `order = (n,)` is the
+  jet shape, a tuple, `()` for no jets. `probe_taylor_to_derivatives` and `apply_taylor_to_derivatives` give the
+  derivatives `y⁽ᵗ⁾`.
   [Index letters](naming_conventions.md#index-letters-stacks-vs-derivative-order)
 - **measurement space**. Where residuals live: one scalar per sample for `entries`/`apply`, `d` vectors per sample for
   `probe`, with the plain sum-of-products inner product. [Measurement spaces](entries_apply_probe.md#5-measurement-spaces-for-fitting)
 - **misfit**. The data term of the objective, `½‖ω ⊙ (S(x) − y)‖²`. [Regularization](fitting_and_optimization.md#49-regularization-an-optional-objective-term)
-- **multilinear extension** (also: Taylor data, grid corner). `entries_derivatives` returns the Taylor data of the
-  represented tensor's multilinear extension at the grid corner `index`: the jet of `apply(e_index + sP)`.
+- **multilinear extension** (also: Taylor data, grid corner). The represented tensor as a function of `d` vectors,
+  `apply`. Its derivatives at the grid corner `index` are the jet of `apply(e_index + sP)`, with
+  `index_to_one_hot(index, shape)` for `e_index`.
   [Symmetric directional derivatives](entries_apply_probe.md#symmetric-directional-derivatives-a-fourth-dimension)
 - **objective** (`f`). The misfit plus the optional regularizer, `½‖ω ⊙ r‖² + ρ(x)`; the history splits it as
   `obj = misfit + reg`. [Regularization](fitting_and_optimization.md#49-regularization-an-optional-objective-term)
@@ -526,9 +529,9 @@ different pages are collected at the end, in [Symbols](#symbols).
   forming it, by contraction with vectors in all or all-but-one modes. [Entries, applies, probes](entries_apply_probe.md)
 - **`sum_over_samples`**. Transpose flag. `True` sums the sample stack `W`, giving the Gauss-Newton gradient `Jᵀr`
   (the default of the tangent and corewise transposes); `False` keeps `W` as an output stack (the default of the
-  ambient transposes, where `True` folds `W` into the CP rank). [Transposes and `sum_over_probes`](batching_and_stacking.md#11-transposes-adjoints-and-sum_over_probes)
+  ambient transposes, where `True` folds `W` into the CP rank). [Transposes and `sum_over_samples`](batching_and_stacking.md#11-transposes-adjoints-and-sum_over_samples)
 - **symmetric directional derivatives** (a `ProbeBatch` or `ApplyBatch` of jet shape `(k,)`). `y⁽ᵗ⁾ = dᵗ/dsᵗ op(X + sP)` at
-  `s = 0`, for `t = 0..order`, in one repeated direction `P`; returned as a jet.
+  `s = 0`, for `t = 0..order`, in one repeated direction `P`; the sampling operations return the Taylor coefficients `y⁽ᵗ⁾/t!`, a jet.
   [Symmetric directional derivatives](entries_apply_probe.md#symmetric-directional-derivatives-a-fourth-dimension)
 - **tangent transpose** (`T3Frame.*_transpose`, uniform `UT3Frame.*_transpose`; also: `𝒥ᵀ`). Back-project a
   residual into a covector at a frame (`T3Cotangent`), without the Riesz map. [Transposes](transposes.md)
@@ -685,7 +688,7 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **useless-rank removal**. Make proposed ranks non-degenerate from shapes and ranks alone. (The *uniform bump*, a
   separate step, is the fallback growth when every edge is comparably conditioned.)
   [The idea](rank_continuation.md#the-idea-section-541)
-- **verbose display** (`verbose=True`, `callback`, `make_newton_display`, `val_sample`/`val_data`). A per-iteration
+- **verbose display** (`verbose=True`, `callback`, `make_newton_display`, `val_batch`). A per-iteration
   block with a per-`(mode, order)` relative-error table, train and validation; `callback(NewtonInfo)` replaces it.
   Switch mode adds the `sw` segment (`e_N / e_GN`, the count, `⇒ exact`); `timing=True` a `time` line per row and a
   closing table.
@@ -727,7 +730,7 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **`contract`** (`backend.base.contractions.contract`; also: grouped einsum, grouped contraction, `len_<G>=`). An einsum
   whose uppercase letters each stand for a group of zero or more axes, solved from the operand shapes; `len_<G>=`
   pins a split the string cannot. No reshape ever happens. [Grouped contractions](grouped_contractions.md)
-- **converters** (`from_t3`, `to_t3`, `from_ut3`, `to_ut3`, `from_t3frame`, `to_t3tangent`, …). On uniform classes `t3`
+- **converters** (`from_t3`, `to_t3`, `to_ut3`, `from_t3frame`, `to_t3tangent`, …). On uniform classes `t3`
   names the ragged layer and `ut3` the same layer; on ragged classes `from_t3`/`to_t3` are same-layer.
   [Converters](naming_conventions.md#converters-encode-the-operand-type)
 - **corewise** (marker; `COREWISE`, `corewise_dot`, `sum_stack_corewise`). Coordinate-space math on the core arrays,
@@ -751,8 +754,8 @@ different pages are collected at the end, in [Symbols](#symbols).
   `allclose` compares what objects represent, per stack element; `corewise_equal` compares stored bits (a uniform
   object's on its real slots).
   [Equality is explicit](numerical_contracts.md#equality-is-explicit)
-- **exact output-mask assertion / garbage-padded inputs** (also: tautology trap). The two uniform test tools: assert
-  output masks against an independent derivation, and fill padding with large finite garbage and require the same
+- **exact output-mask assertion / junk-padded inputs** (also: tautology trap). The two uniform test tools: assert
+  output masks against an independent derivation, and fill padding with large finite junk and require the same
   result. [The two tools](contributor/testing_strategy.md#the-two-tools-that-close-it)
 - **family prefix** (`t3_`, `ut3_`, `tv_`, `utv_`, `fv_`, `ufv_`, `tt_`, `dense_`; brand names `t3svd`, `t3m`). The
   prefix naming a backend function's primary operand; `u` marks uniform-specific logic.
@@ -776,7 +779,7 @@ different pages are collected at the end, in [Symbols](#symbols).
 - **limitation**. A restriction that comes from the implementation and not from the mathematics (fitting at boundary
   size 1; no uniform tangent at `d = 1`). Not a **precondition**. [Limitations](tiers_and_preconditions.md#limitations)
 - **mask-once** (also: mask on entry; re-mask on exit). Zero the padding once on entry, then run mask-free, since
-  `0 × finite garbage = 0`; re-mask after a step that writes into padding.
+  `0 × finite junk = 0`; re-mask after a step that writes into padding.
   [The mask-once mechanism](contributor/uniform_polymorphism.md#the-mask-once-mechanism-and-why-it-works)
 - **mask-representation contract** (`prefix_mask`, `ValueHashedMasks`, `require_concrete_masks`). Every uniform mask is
   a concrete host array, value-hashed, with prefix as its canonical form. [Cataloged exceptions](naming_conventions.md#cataloged-exceptions-deliberate)
@@ -874,7 +877,7 @@ The letters below also carry other meanings on some pages.
 | `X`, `x` | the T3 iterate; the sample location of a derivative measurement (derivative examples, "probe vectors X" in derivative-model docstrings) |
 | `T` | the frame factors `Ti` (exact-Hessian note); the tangent space `T(F)` (padded-frame pages); the represented tensor (shared-factor note) |
 | `d` | the number of modes; the leading supercore axis (uniform layer); a leading `d` in a local name's suffix is the supercore or derivative axis; upright, the differential (`dΦ`, `d²Φ`: `curvature_internals.md`, the exact-Hessian and symmetric-probe notes), told apart from the mode count by context. Before 2026.5.0 the differential was `D` |
-| `sh` | the jet shift: forward `(sh x)^(t) = t x^(t-1)` and its adjoint, reverse `(shᵀ x)^(s) = (s+1) x^(s+1)` (`backend/sampling_derivatives.py`, whose functions `_shift_down`, `_shift_up` keep their names; the exact-Hessian note's `\mathsf{sh}`); before 2026.5.0 written `D` and `U` |
+| `sh` | the jet shift: forward `(sh x)^(t) = t x^(t-1)` and its adjoint, reverse `(shᵀ x)^(s) = (s+1) x^(s+1)` (the exact-Hessian note's `\mathsf{sh}`); before 2026.5.0 written `D` and `U` |
 | `m` | the number of jet variables, `len(order)` (the sampling engine, `jet_contract`); the maximum derivative order in `symmetric_probe_derivatives.tex` (the code's `order`); the cone merit `m_c`; the Gauss-Newton model `m(p)`; the switch's two models' predicted changes `m_GN(s)`, `m_N(s)` (§4.14) |
 | `γ` | the minibatch scale: a draw of `b` of `n` samples returns it, `n / b`, and the optimizer fits `γ · misfit + ρ` on the drawn batch (`local_model`'s `misfit_scale`); not part of `M` |
 | `ℓ` | `ℓ_j`, the scale of the jet variable `s_j` (`probe_rescale_direction`'s and `apply_rescale_direction`'s `length`: slot `k` multiplied by `ℓ_1^{k_1} ... ℓ_m^{k_m}`); not `λ`, the regularizer's strength |

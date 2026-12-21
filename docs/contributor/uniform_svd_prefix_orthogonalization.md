@@ -71,7 +71,7 @@ For the masks to mark them real, though, they have to lie on the real slots, and
 promise that: the zero-σ subspace contains the pad coordinates, and LAPACK may put the completion
 there, where the masks erase it. A tangent direction is then lost without an error. So every SVD in
 the uniform sweeps that keeps its basis is `backend.base.linalg.pad_safe_svd`. It takes the masks as
-data and keeps the completion on the real rows bitwise, so the prefix property and the real-support
+data and keeps the completion on the real rows, so the prefix property and the real-support
 property come from the same mechanism. It is deterministic, and one `jit` compile covers every mask
 pattern.
 

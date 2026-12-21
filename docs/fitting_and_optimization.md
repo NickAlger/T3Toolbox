@@ -181,7 +181,7 @@ curvature term of §4.12 to the Hessian actions and leaves everything else as it
 
 | member | Gauss-Newton model | exact model (`hessian='exact'`) |
 |---|---|---|
-| `objective_value`, `gradient`, `jacobian(p)` | `½‖ω⊙r‖²` (+ `ρ`), `𝒥ᵀω²r` (+ `g_R`, a covector), `𝒥p` | the same (the gradient bit for bit) |
+| `objective_value`, `gradient`, `jacobian(p)` | `½‖ω⊙r‖²` (+ `ρ`), `𝒥ᵀω²r` (+ `g_R`, a covector), `𝒥p` | the same |
 | `gn_hessian(p)`, `gn_quadratic(p)` | the Gauss-Newton action / form | the same — the Gauss-Newton term alone |
 | `hessian(p)`, `quadratic(p)` | `gn_hessian(p)`, `gn_quadratic(p)` | plus the curvature term: the exact Riemannian Hessian |
 | `curvature_hessian(p)`, `curvature_quadratic(p)` | raise (structural) | the curvature term alone (it can be negative) |
@@ -630,7 +630,7 @@ is needed in between: the formula gives zero there by itself.
 `newton_cg(..., timing=True)` records where a run's time goes. Each history row's `wall_time` window is split into
 **phases**, with jax's compile wait beside each phase on a jax run, and the run's one-off costs are recorded beside
 them. It answers questions like: is CG the cost, or the model build? the retraction or the line search's extra trials?
-the compiler? It changes no number: `x` and every other `stats` field are bitwise
+the compiler? It changes no number: `x` and every other `stats` field are
 those of the untimed run, the `wall_time` clock readings aside. It is off by default, and the frontend and the backend
 take the same keyword.
 
@@ -909,7 +909,7 @@ before any work, when set without `hessian='switch'`:
 | keyword | default | meaning |
 |---|---|---|
 | `hessian` | `'gauss_newton'` | `'switch'` (case-insensitive): Gauss-Newton, then the exact Hessian |
-| `switch_tau` | `None` = `0.25` | the hit threshold `τ`, a number in `[0, 1)`; `0` tracks and never switches (the Gauss-Newton run with the same step control, bit for bit, plus the tracking) |
+| `switch_tau` | `None` = `0.25` | the hit threshold `τ`, a number in `[0, 1)`; `0` tracks and never switches (the Gauss-Newton run with the same step control, plus the tracking) |
 | `switch_k` | `None` = `2` | the consecutive hits `k` that switch, an int `≥ 0`; `0` is exact from iteration 0 (the exact run with `cg_forcing_power=switch_cg_forcing_power`) |
 | `switch_cg_forcing_power` | `None` = `1.0` | the CG forcing power from the switch on; `cg_forcing_power` stays the Gauss-Newton phase's |
 | `switch_track` | `None` = `'countable'` | the steps the tracking product runs on: the countable ones, or `'all'` (case-insensitive), every Gauss-Newton-phase step, which reports `e_N` on the non-countable steps too, at one product each, and moves no count, so the switch fires at the same row |

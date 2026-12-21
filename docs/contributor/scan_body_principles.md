@@ -187,8 +187,8 @@ then jax's own: the model's pytree structure, whose aux is value-hashed, and the
 `tol`, `maxiter` and `radius` are traced arguments, so they cannot go stale. The loop bodies
 (`_cg_cond`, `_cg_body`) are module-level, so the same pair drives the eager loop: the state is
 `(p, r, d, rr, i, ok, local_model, tol2, maxiter, radius, boundary)`, every branch is a `where` (a
-boundary step, a nonpositive-curvature stop), and a radius of `inf` gives plain CG on the tangent space (bit for bit
-eagerly, to rounding under jit). On the uniform probe-derivative Newton-CG path this took the
+boundary step, a nonpositive-curvature stop), and a radius of `inf` gives plain CG on the tangent space
+(to rounding). On the uniform probe-derivative Newton-CG path this took the
 compiles per Newton iteration from 1 to 0.
 
 The general advice: **when the values a body reads are awkward to move into its arguments, put the

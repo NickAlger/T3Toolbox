@@ -43,17 +43,19 @@ reduction on a shared structure clips such ranks and unties the group.
 ## Why the truncating sweep can leave non-minimal ranks
 
 `t3svd` sweeps left to right. At mode `i` it first truncates the **Tucker** rank `n_i` (against the
-current right bond `rR_i`), then truncates the **TT bond** `rR_i`. With **no truncation** — or with a
-tolerance (`rtol`/`atol`) — each SVD keeps exactly `min(rows, cols)`, the structural rank, and a bond
+current right bond `rR_i`), then truncates the **TT bond** `rR_i`. With **no truncation**,
+each SVD keeps exactly `min(rows, cols)`, the structural rank, and a bond
 only ever shrinks to its structural value `rL_i * n_i`. That can never orphan the Tucker rank computed
-just before it (`n_i <= rL_i * rR_i^new = rL_i^2 * n_i` holds automatically), so **the no-truncation and
-tolerance results are already minimal**.
+just before it (`n_i <= rL_i * rR_i^new = rL_i^2 * n_i` holds automatically), so **the untruncated
+result is already minimal**.
 
-A **hard rank cap** breaks this. A `max_tt_ranks` cap can force `rR_i` *below* its structural value
+A **truncation** breaks this, most often a hard rank cap. A `max_tt_ranks` cap can force `rR_i` *below* its structural value
 `rL_i * n_i`. Then `n_i`, fixed moments earlier against the larger pre-cap bond, ends up `> rL_i * rR_i`
 — a Tucker rank pointing into a subspace the truncated bond can no longer reach. It is **structurally
 redundant**: the represented tensor is unaffected, but the reported rank is not minimal. (The symmetric
-thing happens to a bond when a downstream `max_tucker_ranks` cap bites.)
+thing happens to a bond when a downstream `max_tucker_ranks` cap bites.) A **tolerance** (`rtol`, `atol`) can do
+the same, less often: a rank kept because its singular values are above the threshold can be more than the edges
+truncated after it support.
 
 Worked example — `shape=(5,6,7)`, truncate the TT bonds to 2 but leave the Tucker ranks uncapped:
 
@@ -78,7 +80,7 @@ ranks (re-SVD each Tucker edge and TT bond with no cap). The represented tensor 
 for any `t3svd` result; the sweep re-SVDs the TT cores and bonds and *preserves* Tucker orthonormality but
 never creates it, so on a generic input only the TT cores come out orthogonal).
 
-**A single sweep reaches minimal ranks only if the input is already orthogonal in the *opposite*
+**A single sweep is sure to reach minimal ranks if the input is already orthogonal in the *opposite*
 direction.** A left-orthogonal input already satisfies the forward (left) bounds, so a `'right_to_left'`
 sweep adds the backward (right) bounds and the result is fully minimal — and a `t3svd` result *is*
 left-orthogonal, so this is the common path:
@@ -119,9 +121,9 @@ orthogonal frame and gauged coordinates; the settled audit is
 
 Plain TT-SVD / TT-rounding (Oseledets) has the same phenomenon: hard per-bond rank caps applied in a
 single directional sweep can leave an upstream bond above its structural minimum, because a downstream
-cap shrinks what that bond can support *after* it was already fixed. Tolerance-based rounding does not
-exhibit it — each truncation, after orthogonalization, sees the *true* matricization and unfolding singular values and
-adapts. The cure is the same: a structural sweep that propagates the post-cap bottlenecks. T3 simply adds
+cap shrinks what that bond can support *after* it was already fixed. Tolerance-based rounding exhibits
+it less often, since each truncation, after orthogonalization, sees the *true* matricization and unfolding singular
+values and adapts to what is left of the tensor. The cure is the same: a structural sweep that propagates the post-cap bottlenecks. T3 simply adds
 one more flavor (a bond cap orphaning a Tucker rank).
 
 ## See also
